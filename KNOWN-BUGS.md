@@ -175,3 +175,22 @@ line, and its finding in the [findings register](research/findings-register.md) 
   game exe as LWR's installer patches it. The editor's pack export and Install.cmd write the card and the beta 15
   folder.
 - **Finding.** [F-172](research/findings-register.md).
+
+### KB-29: A Build stops when a piece stands in an edited map building that has no listing of the shape it needs
+
+- **What happens.** The Build stops while making the edit in the map: `native_copy.py failed (exit 1)`, and its log
+  ends in `ValueError: no floor entry of the right shape to list <number> with`. Seen in two reports on
+  Act1_IntroLevel (0.7.2): both of the map's buildings were moved, and a civilian body brought from
+  URB_HighwayBridge (a physics prop) stands in the small one, `XComBuildingVolume_1`. Both builds stop the same way
+  on main.
+- **Since.** 0.5.0, which made the maps' own buildings editable.
+- **Workaround.** Move the piece out of that building's floor boxes, or leave the building where the map has it
+  (the Build edits a map building only when it changed). A copy of one of the reported projects with the body taken
+  out builds.
+- **Cause.** To list a piece in an edited building by the rule, the Build copies a floor entry of the map's: one
+  with a CutdownFloor for a piece cut down, else one without. It takes them from a template building, which passes
+  over every building that saves mesh groups, and failing that only from the edited building's own entries. On
+  Act1_IntroLevel the one building with entries saves mesh groups and the small one lists nothing. 22 of the
+  install's maps have no template and a building that lacks one of the shapes; on eight of them a building lists
+  nothing at all.
+- **Finding.** [F-173](research/findings-register.md).

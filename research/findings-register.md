@@ -12,6 +12,11 @@ Statuses:
 
 ## Open now
 
+- F-173 (27 November, two reports on Act1_IntroLevel): a Build stops with `no floor entry of the right shape to list
+  <n> with` when it has to list a piece by the rule in an edited map building and finds no floor entry of that shape
+  to copy: the template building passes over buildings that save mesh groups, and the fallback reads only the edited
+  building's own entries. 40 of the install's 95 maps with buildings have no template; on 22 of them a building
+  lacks one of the shapes. Open (KB-29).
 - F-172 (26 November, laying LWR 3.00.00 beta 18 over the LWR v3 copies): beta 18 reads a map pack only as a
   folder in `CookedPCConsole\LWRMapPacks\` holding an `XComLWRMapPacks.ini` (first line
   `[XComMutator.LWRMapPacks]`, then the pack's `+Maps=`, `+Pictures=`, `+LZArray=` and `+MapInfo=` lines, no byte
@@ -276,6 +281,40 @@ Statuses:
 ### F-03: Paint per object
 **Verified** (EXP-05 run 5).
 - Fix: set `TintColor` and call `UpdateTintColor()` on both the car and its glass.
+
+### F-173: An edited map building with no floor entry of the shape a piece needs stops the Build
+**Open** (found 27 November 2026 from two build reports of editor 0.7.2 on Act1_IntroLevel; both projects rebuilt on
+main offline with `build.py --quick`, and the map step run again with `buildings.rule_entry` logged; every installed
+map's buildings surveyed offline).
+- **Seen.** Both builds stop in `native_copy.py` (making the edit in the map) at `buildings.edit`, line 583, with
+  `ValueError: no floor entry of the right shape to list <n> with` from `rule_entry`. Main gives the same.
+- **What the projects do.** Both move the map's two buildings with floors seven tiles along y (+672):
+  `XComBuildingVolume_0`, the large one, and `XComBuildingVolume_1`, a small two-floor box (320 by 208, 256 high).
+  Both place a copy of URB_HighwayBridge's `KAsset_144` (a KAsset whose mesh is a civilian body,
+  `CHH_FoggedMaleCivs.Rigidbodies.CivFlatA`) at (-2119, 517, 19), inside the small building's new floor 0. The rule
+  lists it on floor 0 with no CutdownFloor (it collides, and touches only that floor's box), and it has no saved entry
+  to carry, so `rule_entry` is asked for an entry without a CutdownFloor.
+- **Why there is none.** `rule_entry` takes the template building's two entry shapes (`building_template`), else the
+  first entry of the right shape among the edited building's own floors. On Act1_IntroLevel `building_template` finds
+  none: `XComBuildingVolume_0` saves `ExternalMeshGroups` (passed over), `XComBuildingVolume_1` lists nothing on
+  either floor, and `XComBuildingVolume_3` has an archetype and no floors. The small building has no entries of its
+  own, so nothing is left. In a build without the body, the large building's 31 pieces listed by the rule took their
+  shape from its own entries (the map saves 39 with a CutdownFloor and 138 without).
+- **Only that piece.** A copy of the first project with that one piece taken out builds (quick build; the bake not
+  run). The small building is then edited with no piece listed.
+- **Over the install.** Of the 95 maps that have buildings, 40 have no template building (their buildings save mesh
+  groups, have archetypes or are not plain volumes, or lack one of the two shapes). On 22 of them at least one
+  building lacks a shape. On 14, the buildings that lack one list only entries without a CutdownFloor, so a cut-down
+  (`bCutoutMask`) piece over two of their floors stops the Build. On 8 (Act1_IntroLevel, AlienBase01,
+  DLC1_2_CnfndLight, LSmallScout_RiverValley, TempleShip, URB_HighwayConstruction_EWI, URB_HighwayFallen,
+  URB_TrainStation) a building lists nothing, so any listed piece in it does. No building on TempleShip saves an entry with a CutdownFloor, so copying from another building of
+  the same map would not cover every case.
+- **The same fallback elsewhere.** `native_copy.list_made_walls` lists walls made from numbers in the map's
+  unedited buildings through the same `rule_entry`, with the same template; read from the code, not run.
+- **What a fix needs.** The entry's shape does not depend on the building's mesh groups, which matter only when
+  `make` clones the whole building volume. A fix can take the shape from any building of the map, and where none has
+  it, from a template the shell stage stages (as `shell.py --building` does for buildings made from nothing) or
+  from an entry written from nothing.
 
 ### F-170: A made building's floor and building volumes are stretched copies of brushes that need not be boxes
 **Verified** (found 24 November 2026: the BoatAbduction project's quick build of revision 26 in a hidden run on the
