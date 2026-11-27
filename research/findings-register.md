@@ -300,8 +300,12 @@ map's buildings surveyed offline).
   either floor, and `XComBuildingVolume_3` has an archetype and no floors. The small building has no entries of its
   own, so nothing is left. In a build without the body, the large building's 31 pieces listed by the rule took their
   shape from its own entries (the map saves 39 with a CutdownFloor and 138 without).
-- **Only that piece.** A copy of the first project with that one piece taken out builds (quick build; the bake not
-  run). The small building is then edited with no piece listed.
+- **Moving the pieces out.** The small building is the map's bus stop (its back, sides and roof, and a Chryssalid
+  victim), moved with its building; it lists nothing in the map as shipped. With the body and its webbing effect (a
+  locked prefab group) moved 144 units out of the shelter's open front, the first project builds (the editor's
+  Build, no bake), the small building edited with no piece listed. The second project then stops on a copy of
+  URB_OfficePaper_EWI's `XComDestructibleActor_143` (a trash heap, `Trashcan_D.Meshes.Trashcan_DTrash`) behind the
+  back wall, whose box reaches 5 units into floor 0 (y 683 against the box's 688). Moved 16 units away it builds too.
 - **Over the install.** Of the 95 maps that have buildings, 40 have no template building (their buildings save mesh
   groups, have archetypes or are not plain volumes, or lack one of the two shapes). On 22 of them at least one
   building lacks a shape. On 14, the buildings that lack one list only entries without a CutdownFloor, so a cut-down

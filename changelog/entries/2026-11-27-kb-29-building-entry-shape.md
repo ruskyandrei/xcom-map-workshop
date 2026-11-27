@@ -10,7 +10,8 @@ install's 95 with buildings) and names what a fix needs.
 - Where: [KNOWN-BUGS.md](../../KNOWN-BUGS.md) (KB-29 added) and
   [findings-register.md](../../research/findings-register.md) (F-173).
 - Checked: both reported projects built again on main with `build.py --quick` stop the same way; the map step run
-  again with `rule_entry` logged named the piece and the building; the first project with that piece taken out
-  builds (quick build, no bake); every installed map's buildings surveyed for the template and the entry shapes.
+  again with `rule_entry` logged named the piece and the building; both projects build with the pieces moved out of
+  the building's floor boxes (the editor's Build, no bake); every installed map's buildings surveyed for the template
+  and the entry shapes.
 - Known gaps: no fix; the walls made from numbers that go through the same fallback (`list_made_walls`) are read from
   the code, not run.
