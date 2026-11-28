@@ -567,6 +567,7 @@ class Compiler:
         # (an override or an added piece) leaves that piece out and the build goes on; `errors` are the document's
         self.left_out = []
         self.copies, self.hides = [], []
+        self.full_tiles = None      # the map's fully occupied tiles (index_export; F-71)
         self.kismet_cuts = []       # the deleted pieces the map's Kismet names, which it lets go of (kismet_named)
         # walls, floors, roofs and ground shapes made from numbers (custom geometry plan): the made copies add records
         # for the family's checks, and the blasts of each cut piece's whole: their own module (review finding 23)
@@ -700,6 +701,8 @@ class Compiler:
         # ladders (plan section 5): the original floor tiles their ends are checked against, and the streamed patches'
         # hidden ladders that stand in for the map's own (ladders.helpers), hidden with them (stream copies, G6)
         self.floors = ladders.floor_tiles(self.scene)
+        # the map's fully occupied tiles (export 51's tactical.fullTiles; None before): no floor under them (F-71)
+        self.full_tiles = ladders.full_tiles(self.scene)
         # the building floors' volume boxes (export 15; None before): the floor a copy stands in (floor_note)
         self.floor_boxes = None
         if (self.scene.get('exporterVersion') or 0) >= 15:
@@ -1886,6 +1889,7 @@ class Compiler:
             self.made_edits.made_slab_cursors()
             self.made_edits.made_tilted()
             self.made_edits.made_slab_tiles()
+            self.made_edits.made_slabs_under_map_pieces()
             self.mission_edits.landing_zones()
             self.mission_edits.missions_check()
             self.mission_edits.stage_outside()

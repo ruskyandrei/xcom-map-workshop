@@ -1010,6 +1010,43 @@ class MadeEdits:
                             'they are' if many else 'it is', len(t['floor']), 'tile' if len(t['floor']) == 1 else 'tiles'),
                         tiles=[[i, j, level] for i, j, _ in t['part']][:12], **w['where'])
 
+    def made_slabs_under_map_pieces(self):
+        """A warning for each made floor or roof, as drawn and not pitched or rolled, with tiles where one of the map's
+        own pieces fills the tile or the one over it (the map's static flags, export 51's fullTiles; F-71): the game
+        gives no floor to a tile a soldier can't stand on. Its tiles are made_cursors.tiles' floor tiles at the level
+        of its top; the map's flags count as floor_edits.map_full_tiles has them (not where a deleted or moved piece
+        of the map stood). floor_headroom's twin for the made floors (slab-headroom is the map's floor under one)."""
+        corner = tile_corner(self.c.scene.get('tileGrid'))
+        grid = self.c.scene.get('tileGrid') or {}
+        if not corner or not self.slabs or not grid.get('origin'):
+            return
+        stage = self.c.mission_edits.stage_grid or [0, 0, 0]
+        dims = grid.get('dimensions')
+        full = self.c.floor_edits.map_full_tiles(grid['origin'], [max(dims[k], stage[k]) for k in range(3)] if dims else None)
+        if not full:
+            return
+        wholes = {}
+        for c, where in self.slabs:
+            pitch, _, roll = (round(v) for v in c['rotation'])
+            if pitch % 65536 or roll % 65536 or not c.get('box'):
+                continue
+            n = c['generated']['slab']
+            w = wholes.setdefault(c.get('whole') or c['label'], dict(solids=[], where=where, top=c['box'][5]))
+            w['solids'].append(dict(outline=made_cursors.outline(c['location'], c['rotation'], n),
+                                    holes=[made_cursors.outline(c['location'], c['rotation'], h) for h in n.get('holes') or []]))
+        for name, w in sorted(wholes.items()):
+            level = math.floor((w['top'] - corner[2] + 2) / STOREY)
+            tiles = sorted([i, j, level] for i, j in made_cursors.tiles(w['solids'], corner)['floor']
+                           if (i, j, level) in full or (i, j, level + 1) in full)
+            if tiles:
+                many = len(tiles) > 1
+                self.c.warn('slab-headroom', "%s has no standing room at %d %s: one of the map's own pieces fills %s or "
+                            "the %s over %s, and the game gives no floor to a tile a soldier can't stand on, so %s "
+                            "won't be walked on" % (name, len(tiles), 'tiles' if many else 'tile',
+                                                    'those tiles' if many else 'that tile', 'ones' if many else 'one',
+                                                    'them' if many else 'it', 'they' if many else 'it'),
+                            tiles=tiles[:12], **w['where'])
+
     def made_slabs_in_floors(self):
         """A warning for each floor or roof made from numbers that stands in a building but counts for none of its
         floors by the game editor's rule (tools/bake/buildings.py, F-87): a piece is listed in a floor only when it

@@ -134,10 +134,13 @@ import settings
 #     struct property field by field; an emitter that only sends events keeps a record (`kind: events`, its `why`)
 # 50: draw version 8: a mesh emitter's sections take the materials its MeshMaterial modules set (effects_draw.
 #     mesh_materials), before its own override and the mesh's own (P_Plasma_Fire_A's burst, the seagulls, the rats)
+# 51: the map's fully occupied tiles (`tactical.fullTiles`: runs [x, y, z0, z1] up a column of the tiles whose static
+#     flags say a piece fills them; scene_metadata.saved_full_tiles), so the compiler warns of a copied floor under one
+#     of the map's own pieces (F-71: the game gives no floor to a tile with no standing room)
 # The library's pieces are not kept by this version (since 24 November 2026: library.piece_folder): a change here to
 # what a piece of another map carries (its meshes, materials or textures as written, or a field of its record) raises
 # library.PIECE_VERSION as well, and tests/test_piece_version.py's fingerprints are written again.
-EXPORT_VERSION = 50
+EXPORT_VERSION = 51
 LIGHT_METADATA_VERSION = 1
 # What reading one piece, texture, record or streamed package of a damaged or modded package can raise, caught alike by
 # every per-piece guard of the export so one unreadable actor never ends the whole map's (review finding 50): the

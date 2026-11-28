@@ -133,12 +133,15 @@ class FloorEdits:
 
     def added_floors(self):
         """The floor the copies made so far are expected to give (prefab plan, stage B2): ({tile: the copy's label},
-        {tile: (the copy's label, what hangs over it)}). A copy counts when it is flat (no more than FLOOR_THICK
-        high): each tile whose centre it covers, at the level of its top, is floor if nothing else the project adds
-        hangs less than HEADROOM over it there (F-71: the game gives no floor to a tile without standing room);
-        the second answer holds the tiles that fail that. Only the tiles of the grid as the project has it count: a
-        tile outside it is none of the game's. It is a guess from the drawn boxes: the game goes by the piece's
-        collision, and whether a piece can be stood on is the piece's own."""
+        {tile: (the copy's label, what hangs over it, or None for one of the map's own pieces)}). A copy counts when
+        it is flat (no more than FLOOR_THICK high): each tile whose centre it covers, at the level of its top, is floor
+        if nothing else the project adds hangs less than HEADROOM over it there, and the map's static flags (export
+        51's fullTiles) say no piece of the map's fills that tile or the one over it (F-71: the game gives no floor to
+        a tile without standing room); the second answer holds the tiles that fail that. A tile where a deleted or
+        moved piece of the map stood, or one whose flags change, is not asked of the map's flags (they are the map's
+        before the edit), nor is any on a map whose pieces are cleared. Only the tiles of the grid as the project has
+        it count: a tile outside it is none of the game's. It is a guess from the drawn boxes and the map's flags: the
+        game goes by the piece's collision, and whether a piece can be stood on is the piece's own."""
         grid = self.c.scene.get('tileGrid') or {}
         origin, dims = grid.get('origin'), grid.get('dimensions')
         if not origin:
@@ -157,6 +160,7 @@ class FloorEdits:
         flat += [dict(box=[b[0], b[1], b[2], b[3], b[4], b[5]], label=name) for name, b in self.c.flag_edits.floor_on.values()]
         # an invisible floor is made to carry floor (EXP-32): a plate with its top at its place
         flat += [c for c in self.c.covers if c.get('kind') == 'floor']
+        full = self.map_full_tiles(origin, span or dims)
         tiles, blocked = {}, {}
         for c in flat:
             b = c['box']
@@ -182,17 +186,41 @@ class FloorEdits:
                     over = next((o for o in near if o['box'][0] <= cx <= o['box'][1] and o['box'][2] <= cy <= o['box'][3]), None)
                     if over:
                         blocked[(x, y, z)] = (c['label'], over['label'])
+                    elif (x, y, z) in full or (x, y, z + 1) in full:
+                        blocked[(x, y, z)] = (c['label'], None)
                     else:
                         tiles[(x, y, z)] = c['label']
         return tiles, blocked
 
+    def map_full_tiles(self, origin, dims):
+        """The map's fully occupied tiles (the compiler's full_tiles, export 51) the project leaves as the map has
+        them: less the tiles a deleted or moved piece of the map stood on and those of a piece whose flags change
+        (scene_metadata.changed_tiles, as the Build counts a change's tiles), where the map's flags are stale. Empty
+        for an older export and on a map whose pieces are cleared."""
+        import scene_metadata
+        c = self.c
+        if not c.full_tiles or not dims or c.mission_edits.pieces_cleared:
+            return set()
+        boxes = [x['box'] for x in c.hides if x.get('box')] + [x['box'] for x in c.flag_edits.edits if x.get('box')]
+        size = (c.scene.get('tileGrid') or {}).get('size') or (TILE, TILE, 64.0)
+        return c.full_tiles - scene_metadata.changed_tiles(boxes, origin, dims, size) if boxes else c.full_tiles
+
     def floor_headroom(self):
-        """The warning for a flat piece the project adds with less than standing room over some of its tiles (F-71)."""
+        """The warning for a flat piece the project adds with less than standing room over some of its tiles (F-71):
+        another piece the project adds hanging low over it, or one of the map's own pieces filling those tiles or the
+        ones over them (the map's static flags)."""
         _, blocked = self.added_floors()
         by_piece = {}
         for tile, (label, over) in sorted(blocked.items()):
             by_piece.setdefault((label, over), []).append(list(tile))
-        for (label, over), tiles in sorted(by_piece.items()):
+        for (label, over), tiles in sorted(by_piece.items(), key=lambda kv: (kv[0][0], kv[0][1] or '')):
+            if over is None:
+                self.c.warn('floor-headroom', "%s has no standing room at %d of its tiles: one of the map's own pieces fills "
+                            "%s or the %s over %s, and the game gives no floor to a tile a soldier can't stand on, so %s "
+                            "won't be walked on" % (label, len(tiles), 'that tile' if len(tiles) == 1 else 'those tiles',
+                                                    'one' if len(tiles) == 1 else 'ones', 'it' if len(tiles) == 1 else 'them',
+                                                    'it' if len(tiles) == 1 else 'they'), tiles=tiles[:12])
+                continue
             self.c.warn('floor-headroom', '%s has %s less than %d units over %d of its tiles: the game gives no floor to a tile a '
                       'soldier can\'t stand on, so they won\'t be walked on' % (label, over, HEADROOM, len(tiles)), tiles=tiles[:12])
 

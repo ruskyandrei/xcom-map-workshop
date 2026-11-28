@@ -31,9 +31,10 @@ import { recordName } from './effects_rules.js';
 import { allRoots, buildingMeta, data, effectRoots, effectsOn, families, lightRoots, lightsOn, lightsShown,
          normalEffects, ownSet, pickedEffect, roots, selected, setAreaShown, setEffectsDirty, setOwnPickedValue,
          setPickedEffect, setSelected, setWallFocus, volumeRoots, volumesOn, wallFocus,
-         zonesOn, diagonalOn } from './editor_state.js';
+         zonesOn, diagonalOn, clearedParts } from './editor_state.js';
 import { placedPose } from './gizmo.js';
-import { addedFloors, ladderEnds } from './ladders.js';
+import { changedTiles, worldBox } from './floors.js';
+import { addedFloors, fullTiles, ladderEnds } from './ladders.js';
 import { plan as planFlags, rawOf as flagRaw } from './piece_flags.js';
 import { destructionNote, lootNote } from './pieces.js';
 import { isFree } from './made_free.js';
@@ -263,17 +264,22 @@ export function createSelection({ $, actorPose, allBuildings, AREA_SHOWN, areaOw
   // end has floor only by a piece of the project. The floor is counted as the compiler's ladder check counts it
   // (floor_edits.py added_floors, ladder_ends; review finding 34): a piece whose flags make it no floor gives none, and
   // the tiles of the map's own pieces made no floor, moved or deleted are taken out (floor_edits.py floor_now);
-  // one of the map's own pieces made floor where it stands gives floor; a grown grid's new levels count.
-  let floorSet = null, ladderChip = null, gridChip = null;
+  // one of the map's own pieces made floor where it stands gives floor; a grown grid's new levels count. A flat piece
+  // gives none on a tile one of the map's own pieces fills, or under one (export 51's fullTiles, F-71), less where a
+  // deleted or moved piece of the map, or one whose flags change, stood (floor_edits.py map_full_tiles); none of the
+  // map's tiles count on a map whose pieces are cleared.
+  let floorSet = null, fullSet, ladderChip = null, gridChip = null;
   function ladderNow(root) {
     const o = root?.userData.source;
     if (!o || o.actorClass !== 'XComLadder' || isStream(o) || !data.tileGrid || !data.tactical?.floorTiles) return null;
     floorSet ??= new Set(data.tactical.floorTiles.map(f => f.tile.join(',')));
-    const boxes = [], off = new Set(), gone = new Set();
+    if (fullSet === undefined) fullSet = fullTiles(data.tactical);
+    const boxes = [], off = new Set(), gone = new Set(), stale = [];
     for (const r of roots.values()) {
       const s = r.userData.source;
       if (isStream(s) || s.actorClass === 'XComLadder') continue;
       if (!s.added && (r.userData.deleted || r.userData.edit)) gone.add(s.actor);
+      if (!s.added && (r.userData.deleted || r.userData.edit || r.userData.flags)) stale.push(worldBox([s], data.meshes));
       if (r.userData.deleted) continue;
       const floor = floorPlan(r);
       if (!s.added && !r.userData.edit) {
@@ -288,7 +294,12 @@ export function createSelection({ $, actorPose, allBuildings, AREA_SHOWN, areaOw
       boxes.push(boxOf(r));
     }
     const dims = data.tileGrid.dimensions, own = ownSize()?.dims;
-    const added = addedFloors(boxes, data.tileGrid.origin, dims && [dims[0], dims[1], Math.max(dims[2], own?.[2] ?? 0)]);
+    let full = clearedParts?.pieces ? null : fullSet;
+    if (full && dims && stale.length) {
+      const changed = changedTiles(stale.filter(b => Number.isFinite(b[0])), data.tileGrid.origin, dims);
+      full = new Set([...full].filter(t => !changed.has(t)));
+    }
+    const added = addedFloors(boxes, data.tileGrid.origin, dims && [dims[0], dims[1], Math.max(dims[2], own?.[2] ?? 0)], full);
     const floors = off.size || gone.size ? new Set(data.tactical.floorTiles.filter(f => !off.has(f.actor) && !gone.has(f.actor)).map(f => f.tile.join(',')))
       : floorSet;
     const pose = placedPose(o, root.matrix);

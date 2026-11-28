@@ -54,6 +54,16 @@ def floor_tiles(scene):
     return {tuple(f['tile']) for f in ((scene.get('tactical') or {}).get('floorTiles') or [])}
 
 
+def full_tiles(scene):
+    """The map's fully occupied tiles (the export's tactical fullTiles, export 51: runs [x, y, z0, z1] up a column) as
+    a set of (x, y, z), or None for an older export. The game gives no floor to a tile that is full or whose tile
+    above is (F-71). web/ladders.js fullTiles is the twin."""
+    runs = (scene.get('tactical') or {}).get('fullTiles')
+    if runs is None:
+        return None
+    return {(x, y, z) for x, y, z0, z1 in runs for z in range(z0, z1 + 1)}
+
+
 def extent_z(scene, obj):
     bounds = ((scene.get('meshes') or {}).get(obj.get('mesh')) or {}).get('bounds')
     return float(bounds[5]) if bounds else None

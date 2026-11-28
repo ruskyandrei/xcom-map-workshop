@@ -936,6 +936,20 @@ the map has it (KNOWN-BUGS.md KB-3). A record:
 The game draws each part with the surface it was stored for, where the map has that surface; what a part does when its
 piece is moved, hidden or broken is still to be checked in the game.
 
+## 14. The map's fully occupied tiles in the export (export 51)
+
+`tactical.fullTiles`: the tiles of the map's own bake that a piece fills, read from the world data's first store, the
+static flags (`scene_metadata.saved_full_tiles`): a tile whose flags hold OCCUPIED (0x8000) without PARTLY (0x10000),
+so something that counts for occupancy meets the tile's middle (research/native/cover-build.md, section 2, item 7).
+They are runs up a column, `[[x, y, z0, z1]]`, z0 to z1 both full, sorted, in the game's tile indices (those of
+`tactical.floorTiles`). Absent before export 51, and where the store does not read (with a diagnostic).
+
+The game gives no floor to a tile that is full or whose tile above is (F-71). The compiler (`ladders.full_tiles`,
+`floor_edits.added_floors`) blocks a flat piece's tile so, less the tiles a deleted or moved piece of the map, or one
+whose flags change, stood on (the map's flags are stale there), and none on a map whose pieces are cleared; it warns
+`floor-headroom` for a copy, a piece the project's flags make floor or an invisible floor, and `slab-headroom` for a
+made floor or roof. web/ladders.js `fullTiles` and `addedFloors` are the page's twin (tests/added_floor_cases.json).
+
 ## What E0 still lacks
 
 - **Resolver discrepancy fixtures.** Test cases capturing the known differences between the preview resolver and the

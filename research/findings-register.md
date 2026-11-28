@@ -318,7 +318,8 @@ Statuses:
 - F-70: physics props build since 9 November as clones made in the map; Bar's corpses show in the game (EXP-28
   run 1). What their tag `deleteme` is for, and a clone that isn't a corpse lying flat, are open.
 - F-71: a floor's copy gets floor only on tiles with standing room over them (EXP-28 run 1: 4 of 10 tiles, the rest
-  under an air duct); the editor doesn't warn of it.
+  under an air duct); since 28 November (export 51) the compiler warns of a flat piece under one of the map's own
+  pieces too, by the map's static flags.
 - T-20: a quick build (no bake) matches a full build everywhere but the lighting, offline; still to play one.
 - T-26: a copy of a piece lit per vertex (CLrgScout_Stonewall's vine, Temple Ship's four door volumes) builds
   since 9 November but keeps its original's light: the relight writes textures only. Not played.
@@ -3987,9 +3988,18 @@ run's save with `tools/lab/save_tiles.py`).
   told from its notes: its run 3b had 188 units and still no floor.
 - Warned in part (the compiler's HEADROOM, 150 units): a flat piece the project adds with another piece the project
   adds hanging less than that over some of its tiles (`floor-headroom`), and a made slab standing less than that over
-  the map's own floor tiles (`slab-headroom`). Not warned: this finding's own case, a copy under one of the map's own
-  pieces (the duct here). The saved tiles are in the export (`tactical`), so a floor copy's tiles could be checked
-  against the map's occupied tiles over them.
+  the map's own floor tiles (`slab-headroom`). Until 28 November this finding's own case, a copy under one of the
+  map's own pieces (the duct here), was warned by nothing; and the export held the saved floor tiles but not the
+  map's occupied tiles (the static flags), which it stepped over.
+- Warned since 28 November (export 51): the export holds the map's fully occupied tiles (`tactical.fullTiles`, runs
+  up a column, from the static flags: OCCUPIED without PARTLY), and the compiler blocks a flat piece's tile when that
+  tile or the one above is full, less the tiles a deleted or moved piece of the map, or one whose flags change, stood
+  on, and says nothing on a map whose pieces are cleared. A copy, a piece made floor by its flags or an invisible
+  floor is warned `floor-headroom` with its tiles ("one of the map's own pieces fills those tiles or the ones over
+  them"), a made floor or roof `slab-headroom`; the ladder chip counts the same floor (web/ladders.js). Checked on
+  URB_Bar's export 51: this strip copied two tiles north is warned for (13..18, 23, 3) and not for (19..22, 23, 3),
+  the run's own numbers. Not changed: the project's own overhangs still go by HEADROOM's round 150 rather than the
+  level rule (a tile's middle 60 to 92 over its level's bottom), which a floor near its level's top meets lower.
 
 ## Starting a battle without a campaign (EXP-29)
 
