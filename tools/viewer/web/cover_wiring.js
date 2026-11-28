@@ -20,8 +20,8 @@
 import * as THREE from 'three';
 import { ask } from './api.js';
 import { PL, TILE } from './constants.js';
-import { COVER_KIND, COVER_MATERIAL, coverBox, coverFaces, coverFrame, coverGameWords, coverMaterial, coverMeshId,
-         coverMeshRecord, coverScene, coverSightWords, coverStart, coverTiles, floorStart, isBlocker, isFloor,
+import { COVER_KIND, COVER_MATERIAL, coverAcross, coverBox, coverFaces, coverFrame, coverGameWords, coverMaterial, coverMeshId,
+         coverMeshRecord, coverScene, coverSightWords, coverStart, coverTiles, floorStart, frameOf, isBlocker, isFloor,
          lengthWords, normalCover, resizedCover, retyped, sizeWords } from './cover.js';
 import { onHub } from './edit_hub.js';
 import { activeMapId, builderMode, coverDrag, data, families, geometryCache, lightsOn, lineCollision,
@@ -44,16 +44,17 @@ export function createCoverWiring({ $, alongLine, camera, editChanged, gizmo, gr
     const r = coverRecipe();
     return version != null && r?.types?.[version]?.includes(type) ? version : r?.latest;
   };
-  // A record this page can make (cover.js, in units), as compiler.cover_shape reads one: up to the recipe's tiles across,
-  // and a block's heights at most the tallest whole-tile block's apart.
+  // A record this page can make (cover.js, in units), as compiler.cover_shape reads one: up to the recipe's tiles across
+  // for its kind (coverAcross), and a block's heights within the recipe's reach of its floor and at most the tallest
+  // whole-tile block's apart.
   const validCoverValues = c => {
     const r = coverRecipe();
     if (!r || !c || !Object.hasOwn(r.heights, c.type) || !Array.isArray(c.size) || c.size.length !== 2) return false;
-    const across = r.maxTiles * TILE, flat = r.flat?.includes(c.type);
+    const across = coverAcross(r, c.type), flat = r.flat?.includes(c.type), reach = r.heightReach ?? 16 * TILE;
     if (!c.size.every(v => Number.isFinite(v) && v > 0 && v <= across)) return false;
     if (flat) return Object.keys(c).length === 2;
     const span = r.heights.high[1] - r.heights.high[0] + r.heightStep * (r.maxHeight - 1), h = c.heights;
-    return Object.keys(c).length === 3 && Array.isArray(h) && h.length === 2 && h.every(v => Number.isFinite(v) && Math.abs(v) <= across)
+    return Object.keys(c).length === 3 && Array.isArray(h) && h.length === 2 && h.every(v => Number.isFinite(v) && Math.abs(v) <= reach)
       && h[1] - h[0] > 0 && h[1] - h[0] <= span;
   };
   function ensureCover(c) {
@@ -99,11 +100,12 @@ export function createCoverWiring({ $, alongLine, camera, editChanged, gizmo, gr
             'An invisible block, as LWR\'s patches place them: hidden in the game, it blocks movement and gives units beside it high '
             + 'or low cover (units see over low cover), or with Cover set to None no cover at all (units see past it). Placed by its '
             + 'first tile under the cursor as one tile of high cover; drag its handles to size it (with the snap setting\'s steps, '
-            + `up to ${recipe.maxTiles} tiles across) and set its cover in the piece panel. The Build makes it on any install`),
+            + `up to ${coverAcross(recipe, block.type) / TILE} tiles across, so one long block can wall off an area) and set its `
+            + 'cover in the piece panel. The Build makes it on any install'),
       entry(floor, 'floor-plate', 'invisible-floor', 'Invisible floor', 'invisible floor hidden plate walkway walkable',
             'An invisible floor units can stand on: a thin plate hidden in the game, its top at the height it is placed at '
-            + '(EXP-32). Placed by its first tile under the cursor; drag its handles to size it, its height with the Z arrow. '
-            + 'The Build makes it on any install')];
+            + `(EXP-32). Placed by its first tile under the cursor; drag its handles to size it (up to ${coverAcross(recipe, floor.type) / TILE} `
+            + 'tiles across), its height with the Z arrow. The Build makes it on any install')];
   }
   // A saved cover block's template at its pose, or null for one this page can't make (an unknown recipe version or size).
   function coverOf(entity) {
@@ -217,6 +219,25 @@ export function createCoverWiring({ $, alongLine, camera, editChanged, gizmo, gr
     const { tiles, top } = coverTilesOf(root);
     return tiles.filter(t => t.carried).map(t => [...t.centre, top]);
   }
+  /** The height an invisible floor's top is fitted to: FLOOR_CLEARANCE over the highest ground under its tiles'
+   *  centres ([x, y, z] each, the ground looked for from 96 over z), or null where none is under any. Fit to ground and
+   *  a floor placed or pasted alone share it (KB-4). */
+  function fittedTop(centres) {
+    const grounds = centres.map(([x, y, z]) => groundAt(x, y, z + 96)).filter(g => g != null);
+    return grounds.length ? Math.max(...grounds) + FLOOR_CLEARANCE : null;
+  }
+  /** Where a floor record `c` drawn at viewer matrix `matrix`, its top at `z`, has its top fitted (fittedTop over the
+   *  tiles whose centre it covers there); one that covers no tile's centre takes the tile under its middle. */
+  function placedFloorTop(c, matrix, z) {
+    const frame = frameOf(matrix), o = gridOrigin();
+    const { tiles } = coverTiles(c, frame, [...(o ?? [0, 0]), data?.tileGrid?.origin?.[2] ?? 0], coverRecipe());
+    let centres = tiles.filter(t => t.carried).map(t => [...t.centre, z]);
+    if (!centres.length) {
+      const mid = frame.at(c.size[0] / 2, c.size[1] / 2);
+      centres = [[...[0, 1].map(k => (o ? o[k] + TILE * Math.floor((mid[k] - o[k]) / TILE) + TILE / 2 : mid[k])), z]];
+    }
+    return fittedTop(centres);
+  }
   /** How far an invisible floor's top stands over the ground at each of its tiles' centres (null where none is under). */
   const floorClearances = root => floorCentres(root).map(([x, y, z]) => { const g = groundAt(x, y, z + 96); return g == null ? null : z - g; });
   const units = v => `${Math.round(v * 10) / 10} unit${Math.abs(Math.round(v * 10) / 10) === 1 ? '' : 's'}`;
@@ -246,9 +267,9 @@ export function createCoverWiring({ $, alongLine, camera, editChanged, gizmo, gr
   function fitFloor() {
     const root = roots.get(selected), pose = gizmo.pose();
     if (!root || !isFloor(root.userData.source.cover) || !pose) return;
-    const gaps = floorClearances(root).filter(v => v != null);
-    if (!gaps.length) return;
-    const shift = FLOOR_CLEARANCE - Math.min(...gaps);
+    const centres = floorCentres(root), top = fittedTop(centres);
+    if (top == null) return;
+    const shift = top - centres[0][2];
     if (Math.abs(shift) < 0.01) { floorNote(root); return; }
     gizmo.setPose([pose.location[0], pose.location[1], pose.location[2] + shift], null);
   }
@@ -429,5 +450,5 @@ export function createCoverWiring({ $, alongLine, camera, editChanged, gizmo, gr
 
   return { askLineCollision, collisionMesh, commitCover, coverEntries, coverFacesNow, coverHandleNear, coverHandlePoint,
            coverOf, coverPanel, coverRecipe, coverVersion, endCoverDrag, fitFloor, FLOOR_CLEARANCE, groundAt,
-           handleCover, hoverCoverHandle, moveCoverDrag, setCover, startCoverDrag, updateCoverHandles };
+           handleCover, hoverCoverHandle, moveCoverDrag, placedFloorTop, setCover, startCoverDrag, updateCoverHandles };
 }

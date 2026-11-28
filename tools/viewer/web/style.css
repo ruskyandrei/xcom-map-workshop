@@ -180,7 +180,6 @@ canvas { display: block; width: 100%; height: 100%; }
 .libitem > span:nth-child(2) { flex: 1; min-width: 0; }
 .libitem strong { display: block; font-weight: 400; font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .libitem small { display: block; color: var(--muted); font-size: 11px; margin-top: 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.libitem .tag.test { color: var(--warn); border-color: #6f5a35; }
 .libitem .tags { align-self: flex-start; display: flex; flex-direction: column; align-items: flex-end; gap: 3px; margin-top: 2px; }
 .tag.later { border-color: #6f5a35; color: var(--warn); }
 .libscope { margin: 6px 12px 2px; display: flex; flex-shrink: 0; }
@@ -379,7 +378,8 @@ canvas { display: block; width: 100%; height: 100%; }
 .groupbox .check input { accent-color: var(--group); }
 /* Align: tick any of the game axes, choose what lines up, then Align. */
 .alignbox { border-top: 1px solid var(--line); margin-top: 12px; padding-top: 10px; }
-.alignrow { display: flex; align-items: center; gap: 5px; }
+/* (it wraps where the panel is too narrow for its ticks, the edge choice and the button on one line) */
+.alignrow { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; }
 /* the Align section's Align to row (Grid, Level, Game pose), and a made wall's Taller than its look row: a .row whose
    label stands before its buttons */
 .walltall { align-items: center; margin: 2px 0 0; flex-wrap: wrap; }
@@ -395,7 +395,9 @@ canvas { display: block; width: 100%; height: 100%; }
 .alignrow .axis:has(input:checked) { border-color: currentColor; background: #22303a; }
 .alignrow .axis input { margin: 0; accent-color: currentColor; }
 .alignrow .axis.x { color: #e06c6c; } .alignrow .axis.y { color: #6c9de0; } .alignrow .axis.z { color: #6cc47d; }
-.alignrow select { flex: 1; min-width: 0; background: var(--field); color: #d3e2e8; border: 1px solid var(--border); border-radius: 3px;
+/* Align's Turn tick (Discord S24): an axis tick's look in the text colour, since it is no axis */
+.alignrow .axis.turn { color: #d3e2e8; }
+.alignrow select { flex: 1; min-width: 92px; background: var(--field); color: #d3e2e8; border: 1px solid var(--border); border-radius: 3px;
   padding: 3px 4px; font-size: 11px; }
 .alignrow button { border: 1px solid var(--border); border-radius: 4px; background: #1b252e; color: #d3e2e8; padding: 4px 10px;
   cursor: pointer; font-size: 12px; }

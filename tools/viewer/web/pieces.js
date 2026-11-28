@@ -10,10 +10,9 @@ import { pieceKind, inKind, setKindOptions } from './piece_categories.js';
 import { short } from './dom_words.js';
 import { stateOfRoot } from './piece_records.js';
 // Every piece is in a family (the compiler's FAMILIES, served by tools/viewer/families.py with the map's assemblies),
-// which says whether the Build makes it and, while it doesn't, the milestone that will: static scenery, destructible
-// props, collectibles, ladders, doors, cars, vans, fracturing pieces (walls, storey floors) and physics props
-// build. A class with no family of its own comes with M3. Until then such edits are drawn and
-// saved, not built. A piece of one of the map's assemblies (a car's parts,
+// which says whether the Build makes it: static scenery, destructible props, collectibles, ladders, doors, cars, vans,
+// fracturing pieces (walls, storey floors) and physics props build; a class with no family of its own is drawn and
+// saved, and the Build leaves its edits out with the reason. A piece of one of the map's assemblies (a car's parts,
 // a door's leaf and frame, a ladder) takes the assembly's family, any other piece its class's; a piece naming a
 // partner it isn't assembled with counts as a car's, as the compiler counts it (tools/editor/compiler.py family_of).
 // A fracturing piece keeps the pose rule on its own (pieceGrid), as the assemblies do.
@@ -226,8 +225,7 @@ export function pieceRow(entry, pixelRatio, choose, size = THUMB) {
   if (entry.light) {
     return listRow(entry, pixelRatio, choose, { size, draw: c => drawLightIcon(c, entry.light, entry.colour), sub: `${LIGHTS} · ${entry.pkg}`,
       detail: entry.detail, title: entry.title, tags: [
-        ...(entry.count ? [{ textContent: `×${entry.count}`, title: `${entry.count} ${entry.light} lights in this map` }] : []),
-        ...(entry.builds ? [] : [{ className: 'tag test', textContent: 'Test', title: entry.note }])] });
+        ...(entry.count ? [{ textContent: `×${entry.count}`, title: `${entry.count} ${entry.light} lights in this map` }] : [])] });
   }
   const parts = entry.sources.length > 1 ? ` · ${entry.sources.length} parts` : '';
   const [w, d, h] = entry.size.map(Math.round);

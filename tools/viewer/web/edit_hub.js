@@ -79,6 +79,7 @@ export const RUNS = {
     'cutaway',       // cutaway.js: the streamed patches' pieces drawn or not (not in the prefab builder)
     'ground-grid',   // clear_map.js: the ground grid, drawn again
     'zones',         // zones_wiring.js: the zones drawn
+    'buildings',     // buildings_wiring.js: the map's grey buildings drawn again (a cleared map's are none)
   ],
   // The project's missions set again (delete_reset.js: Reset all done or undone, after the landing-zones run).
   'project-missions': [

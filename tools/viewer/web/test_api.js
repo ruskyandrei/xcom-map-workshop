@@ -158,7 +158,7 @@ export function createTestApi({ $, showOpen, precachePictures, pageTables, addVo
     pasteSnapshot, snapshot, dirty, copySerial: () => copySerial,
     placementProblem: at => {
       if (!placing) return 'No placement';
-      const target = dropTarget(placing.clip, at);
+      const target = dropTarget(placing.clip, at, placing.turns);
       return target ? prefabPlacementProblem(placing.clip, placeMove(placing.clip, target, placing.turns)) : 'No target';
     },
     gridNow: id => gridNow(roots.get(id)),
@@ -258,7 +258,8 @@ export function createTestApi({ $, showOpen, precachePictures, pageTables, addVo
     // box select, for the browser smoke test
     boxesShown: () => boxesShown, setBoxesShown, pickVolumeEdge,
     ownSelected: () => [...ownSet].map(b => b.name), ownEdge: (x, y) => pickBoxEdge(x, y)?.own?.userData.own.building.name ?? null,
-    ownBoxes: () => ownVolumeLayer.children.filter(c => c.userData.own).map(c => ({ building: c.userData.own.building.name, floor: c.userData.own.floor, box: c.userData.own.box })),
+    ownBoxes: () => ownVolumeLayer.children.filter(c => c.userData.own).map(c => ({ building: c.userData.own.building.name, floor: c.userData.own.floor, box: c.userData.own.box,
+                                                                                 van: Boolean(c.userData.own.building.van), moved: Boolean(c.userData.own.moved) })),
     lightsOn: () => lightsOn, normalLights: () => normalLights, setNormalLights, setNormalView,
     pickBox: () => pickBox && [...pickBox], pickTool: () => pickTool, setPickTool, takePickBox, pickHits: () => pickHits.map(c => c.id),
     setPickBox: box => { setPickBoxValue([...box]); setPickToolValue(false); refreshPickBox(true); },

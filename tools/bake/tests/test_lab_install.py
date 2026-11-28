@@ -137,5 +137,70 @@ class LabInstall(unittest.TestCase):
         self.assertEqual([m['variant'] for m, _ in lab_install.packages(self.builds)], ['URB_Bar_Add_1'])
 
 
+class NamedCopy(unittest.TestCase):
+    """--game (E4): the lab copy named by its folder or its copy's name; with none, the folder Steam runs only while it
+    is a lab copy, so a run with the user's own copy active stops and changes nothing. The copies are made-up folders
+    side by side, the settings pointed at them."""
+    package, tearDown = LabInstall.package, LabInstall.tearDown      # (LabInstall's lab layout and packages)
+
+    def setUp(self):
+        LabInstall.setUp(self)
+        import contextlib
+        import io
+        import os
+        from unittest import mock
+        root = Path(self.tmp.name)
+        self.common = root / 'common'
+        self.mine = self.copy('XCom-Enemy-Unknown', 'The user\'s own LWR v3 copy.\r\ncopy=lwr3\r\n')
+        self.lab3 = self.copy('XCom-Enemy-Unknown.Lab3', 'The LWR v3 lab copy.\r\ncopy=lab3\r\n')
+        settings = root / 'settings.json'
+        settings.write_text(json.dumps(dict(game=str(self.common), lab=str(root / 'lab'), output=str(self.builds))),
+                            encoding='utf-8', newline='\n')
+        patcher = mock.patch.dict(os.environ, {'XCOM_MAP_WORKSHOP_SETTINGS': str(settings)})
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        self.said = io.StringIO()
+        self.quiet = lambda: contextlib.redirect_stdout(self.said)
+
+    def copy(self, name, marker):
+        """A made-up game folder holding the test slot's config as self.game does, and `marker` as its XComLab-copy.txt."""
+        import shutil
+        folder = self.common / name
+        shutil.copytree(self.game, folder)
+        (folder / 'XComLab-copy.txt').write_text(marker, encoding='utf-8', newline='')
+        return folder
+
+    def maps(self, game):
+        return (game / 'XEW/XComGame/Config/DefaultMaps.ini').read_bytes()
+
+    def test_install_into_the_copy_named_by_its_folder_or_name(self):
+        folder, m = self.package()
+        with self.quiet():
+            self.assertEqual(lab_install.main(['install', str(folder), '--game', str(self.game)]), 0)
+        self.assertIn(b'Name="URB_Bar_Add_1"', self.maps(self.game))
+        ledger = lab_install.read_ledger(Path(self.tmp.name) / 'lab' / 'bake-fixtures')
+        self.assertEqual(ledger[m['buildId']]['game'], 'game')
+        folder, m = self.package('URB_Bar_Add_2', 'patch_urb_bar_add_2')
+        with self.quiet():
+            self.assertEqual(lab_install.main(['install', str(folder), '--game', 'lab3']), 0)
+        self.assertIn(b'Name="URB_Bar_Add_2"', self.maps(self.lab3))
+        self.assertEqual(lab_install.read_ledger(Path(self.tmp.name) / 'lab' / 'bake-fixtures')[m['buildId']]['game'],
+                         'XCom-Enemy-Unknown.Lab3')
+
+    def test_no_game_with_the_user_s_copy_active_stops_and_changes_nothing(self):
+        folder, _ = self.package()
+        before = {g: self.maps(g) for g in (self.mine, self.lab3)}
+        with self.quiet():
+            self.assertEqual(lab_install.main(['install', str(folder)]), 2)
+            self.assertEqual(lab_install.main(['install', str(folder), '--game', 'lwr3']), 2)
+            self.assertEqual(dep.main(['reset', str(self.game)]), 2)
+        words = self.said.getvalue()
+        self.assertIn('FAIL: No lab copy to use: Steam runs XCom-Enemy-Unknown, which is the copy lwr3, not a lab copy', words)
+        self.assertIn('Name one with --game lab3', words)
+        self.assertIn('is not a lab copy: a lab tool takes it only by its folder', words)
+        self.assertEqual({g: self.maps(g) for g in (self.mine, self.lab3)}, before)
+        self.assertFalse((self.mine / 'XEW/XComGame/CookedPCConsole/URB_Bar_Add_1.upk').exists())
+
+
 if __name__ == '__main__':
     unittest.main()

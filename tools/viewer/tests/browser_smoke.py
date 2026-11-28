@@ -1347,6 +1347,53 @@ def check_map_buildings(page):
     assert page.evaluate(saved) == '[]'
     page.evaluate('viewer.select(null)')
     page.evaluate('viewer.setVolumesShown(false)')
+    check_van_buildings(page)
+
+
+def check_van_buildings(page):
+    """Discord B15: the grey boxes of a van's own building show what the Build does with it: its van deleted, they go;
+    moved, they follow it; with the map's pieces cleared, no grey box is left; each undone."""
+    vans = [a for a in (page.evaluate('viewer.families()') or {}).get('assemblies', []) if a['family'] == 'van']
+    if not vans or not any(o['van'] for o in page.evaluate('viewer.ownBoxes()')):
+        return skip('map-buildings', 'the map has no van with a building of its own')
+    van = vans[0]
+    short = lambda a: a.split('.')[-1]  # noqa: E731
+    parts = {short(m) for m in van['members']}
+    [building] = page.evaluate("""parts => viewer.data.buildings.filter(b => b.van && b.floors.some(f => (f.members ?? [])
+      .some(m => parts.includes(m.actor.split('.').at(-1))))).map(b => b.name)""", sorted(parts))
+    pivot = page.evaluate("a => [...viewer.roots.keys()].find(k => { const o = viewer.roots.get(k).userData.source; "
+                          "return !o.added && o.actor.split('.').at(-1) === a; })", short(van['pivot']))
+    before = page.evaluate('viewer.ownBoxes()')
+    mine = [o for o in before if o['building'] == building]
+    assert mine and not any(o['moved'] for o in before), before
+    depth = page.evaluate('viewer.gizmo.undoDepth()')
+    # deleted: its boxes go, the others stay; the floors code no longer has it; undone, back
+    page.evaluate('id => viewer.select(id)', pivot)
+    page.evaluate('document.activeElement?.blur?.()'); page.keyboard.press('Delete')
+    after = page.evaluate('viewer.ownBoxes()')
+    assert [o for o in after if o['building'] == building] == [] and len(after) == len(before) - len(mine), after
+    assert building not in page.evaluate('viewer.allBuildings().map(b => b.name)')
+    page.keyboard.press('Control+z')
+    assert page.evaluate('viewer.ownBoxes()') == before
+    # moved two tiles east: its boxes two tiles east, read as moved with it
+    page.evaluate('id => viewer.select(id)', pivot)
+    page.evaluate("async () => { const T = await import('/vendor/three/three.module.js'); viewer.gizmo.moveBy(new T.Matrix4().makeTranslation(192, 0, 0)); }")
+    moved = [o for o in page.evaluate('viewer.ownBoxes()') if o['building'] == building]
+    assert len(moved) == len(mine) and all(o['moved'] for o in moved), moved
+    for o, m in zip(mine, moved):
+        assert all(abs(m['box'][k] - o['box'][k] - (192 if k in (0, 3) else 0)) < 0.01 for k in range(6)), (o, m)
+    carried = page.evaluate('n => viewer.allBuildings().find(b => b.name === n).floors[0].boxes[0].min[0]', building)
+    assert abs(carried - min(o['box'][0] for o in moved if o['floor'] == 0)) < 0.01, carried
+    page.keyboard.press('Control+z')
+    assert page.evaluate('viewer.ownBoxes()') == before
+    # the map's pieces cleared: no grey box (the Build takes every building of a cleared map); undone, back
+    page.evaluate('viewer.select(null)')
+    dims = page.evaluate('viewer.data.tileGrid.dimensions')
+    page.evaluate('dims => viewer.clearParts(["pieces"], { size: dims, ask: false })', dims)
+    assert page.evaluate('viewer.ownBoxes()') == []
+    page.keyboard.press('Control+z')
+    assert page.evaluate('viewer.ownBoxes()') == before and not page.evaluate('viewer.cleared()')
+    assert page.evaluate('viewer.gizmo.undoDepth()') == depth
 
 
 # the parts a clear marks in the project (web/clear_parts.js CLEAR_PARTS)
@@ -1711,14 +1758,25 @@ def check_clear_map(page):
     marked = page.evaluate('viewer.zones().filter(z => z.ew).map(z => z.id)')
     unmarked = page.evaluate('viewer.zones().filter(z => !z.ew).map(z => z.id)')
     if unmarked and len(marked) >= page.evaluate('viewer.ownLandingCount()'):
+        # (B13: a tick past the map's landings moves the mark from the marked zone next in the list, else the last
+        # before it; one undo step)
+        order = [z['id'] for z in page.evaluate('viewer.zones()')]
+        k = order.index(unmarked[0])
+        after = [m for m in marked if order.index(m) > k]
+        gone = after[0] if after else max(marked, key=order.index)
         page.evaluate('id => viewer.pickZone(id)', unmarked[0])
-        page.locator('#landingEw').click()           # (refused: the box goes back)
-        assert not page.locator('#landingEw').is_checked() and 'uncheck Plain EW' in page.locator('#projectBanner').inner_text()
-        assert page.evaluate('viewer.zones().filter(z => z.ew).length') == own
+        page.locator('#landingEw').click()
+        assert page.locator('#landingEw').is_checked()
+        now = page.evaluate('viewer.zones().filter(z => z.ew).map(z => z.id)')
+        assert len(now) == own and unmarked[0] in now and gone not in now, (now, marked, gone)
+        hint = page.locator('#dragHint').inner_text()
+        assert f'no longer at zone {order.index(gone) + 1}' in hint, hint
+        page.evaluate('document.activeElement?.blur?.()'); page.keyboard.press('Control+z')
+        assert page.evaluate('viewer.zones().filter(z => z.ew).map(z => z.id)') == marked
     if len(marked) == 1:
         page.evaluate('id => viewer.pickZone(id)', marked[0])
-        page.locator('#landingEw').click()
-        assert page.locator('#landingEw').is_checked() and 'check Plain EW on another' in page.locator('#projectBanner').inner_text()
+        page.locator('#landingEw').click()           # (the last mark stays: a list with none goes by order)
+        assert page.locator('#landingEw').is_checked() and 'tick Plain EW on the zone it should land at' in page.locator('#projectBanner').inner_text()
     page.evaluate('id => viewer.pickZone(id)', z0['id'])
     lwr = page.locator('#landingLwr').is_checked()
     page.locator('#landingLwr').click()
@@ -2028,10 +2086,13 @@ def check_time_of_day(page):
     page.keyboard.press('Escape')
     assert not page.evaluate('viewer.mapSettings().open')
     # the marker in the Lights view: dragged up its arc, one undo step
-    page.evaluate('viewer.setLightsShown(true)')
+    # (the map framed as it opens: an earlier check of the whole run, clear-map's among them, can leave the camera where
+    # the marker is off the view)
+    page.evaluate('viewer.setLightsShown(true); viewer.frame()')
     page.wait_for_function('viewer.timeOfDay().marker !== null', timeout=5000)
-    point = page.evaluate('viewer.timeOfDay().markerAt')
+    point, size = page.evaluate('viewer.timeOfDay().markerAt'), page.viewport_size
     assert point, 'the marker is behind the camera'
+    assert 0 <= point[0] < size['width'] and 0 <= point[1] < size['height'], f'the marker is off the view at {point}'
     page.mouse.move(*point); page.mouse.down()
     page.mouse.move(point[0] + 60, point[1] + 120, steps=6)
     assert page.evaluate('viewer.timeOfDay().dragging')
@@ -2419,6 +2480,7 @@ def check_align(page):
     assert near(na, ba) and not near(nb, bb) and abs(na[0] - nb[0]) < 0.01 and abs(na[1] - nb[1]) < 0.01 and abs(nb[2] - bb[2]) < 0.01, (ba, na, bb, nb)
     page.keyboard.press('Control+z')
     assert near(page.evaluate(boxes, [b])[0], bb)
+    check_align_turn(page, a, b, target, boxes, near)
     # A group (a and c) lines up as one: both move by the same step. A new selection starts again from the
     # last one picked.
     page.evaluate('([a, c]) => { viewer.select(a); viewer.select(c, true); }', [a, c])
@@ -2438,9 +2500,87 @@ def check_align(page):
     # The group's box centre meets b's on X and Y.
     for i in (0, 2):
         assert abs((min(na[i], nc[i]) + max(na[i + 3], nc[i + 3])) / 2 - (nb[i] + nb[i + 3]) / 2) < 0.01, (na, nc, nb)
+    # Turn on the group (a and c): both turned by one move, about one point, so that one of them stands as b does
+    page.evaluate('b => { viewer.select(b); viewer.gizmo.setPose(null, [0, 30, 0]); }', b)
+    page.evaluate('([a, b]) => { viewer.select(a); viewer.select(b, true); }', [a, b])
+    for axis in 'XYZ': page.locator(f'#align{axis}').set_checked(False)
+    page.locator('#alignTurn').set_checked(True)
+    ma, mc = page.evaluate(ALIGN_MATRIX, a), page.evaluate(ALIGN_MATRIX, c)
+    page.locator('#alignGo').click()
+    ta, tc = page.evaluate(ALIGN_MOVE, [a, ma]), page.evaluate(ALIGN_MOVE, [c, mc])
+    assert all(abs(x - y) < 1e-4 for x, y in zip(ta, tc)), (ta, tc)
+    yaw = page.evaluate(ALIGN_POSE, b)['rotation'][1]
+    assert any(abs((page.evaluate(ALIGN_POSE, k)['rotation'][1] - yaw + 180) % 360 - 180) < 0.01 for k in (a, c))
+    page.locator('#alignTurn').set_checked(False)
     page.locator('#editResetAll').click()
     assert page.evaluate('viewer.changes().total') == 0 and page.evaluate('viewer.editState().groups') == []
     page.evaluate('id => viewer.select(id)', original)
+
+
+# Align's Turn: a piece's pose (game units, degrees) where it is drawn; its render matrix; the move from a matrix it had
+ALIGN_POSE = """async k => { const g = await import('/gizmo.js'), r = viewer.roots.get(k), p = g.placedPose(r.userData.source, r.matrix);
+  return { location: p.location, rotation: p.rotation.map(v => v * 360 / 65536) }; }"""
+ALIGN_MATRIX = 'k => viewer.roots.get(k).matrix.toArray()'
+ALIGN_MOVE = """async ([k, before]) => { const T = await import('/vendor/three/three.module.js');
+  return viewer.roots.get(k).matrix.clone().multiply(new T.Matrix4().fromArray(before).invert()).toArray(); }"""
+
+
+def check_align_turn(page, a, b, target, boxes, near):
+    """Discord S24: Align's Turn gives the others the target's rotation, all three angles, about each one's own pivot
+    (its box's middle with the rail's Pivot on Centre), one undo step; with an axis ticked, the box is measured after
+    the turn; a piece with a pose rule is turned all the same and the hint says it left its game pose. `a` and `b` are
+    two free pieces, `b` the target."""
+    same = lambda p, q: all(abs((x - y + 180) % 360 - 180) < 0.01 for x, y in zip(p, q))  # noqa: E731
+    depth = lambda: page.evaluate('viewer.gizmo.undoDepth()')  # noqa: E731
+    hint = lambda: page.locator('#dragHint').inner_text()  # noqa: E731
+    b0 = page.evaluate(ALIGN_POSE, b)
+    page.evaluate('b => { viewer.select(b); viewer.gizmo.setPose(null, [10, 30, 5]); }', b)     # (so that the rotations differ)
+    page.evaluate('([a, b]) => { viewer.select(a); viewer.select(b, true); }', [a, b])
+    target.select_option(b)
+    for axis in 'XYZ': page.locator(f'#align{axis}').set_checked(False)
+    assert page.locator('#alignGo').is_disabled()
+    page.locator('#alignTurn').set_checked(True)
+    assert page.locator('#alignGo').is_enabled()
+    pa, pb, n = page.evaluate(ALIGN_POSE, a), page.evaluate(ALIGN_POSE, b), depth()
+    page.locator('#alignGo').click()
+    na = page.evaluate(ALIGN_POSE, a)
+    assert same(na['rotation'], pb['rotation']) and near(na['location'], pa['location']), (pa, na, pb)
+    assert page.evaluate(ALIGN_POSE, b) == pb and depth() == n + 1 and "rotation" in hint(), hint()
+    page.keyboard.press('Control+z')
+    assert same(page.evaluate(ALIGN_POSE, a)['rotation'], pa['rotation']) and near(page.evaluate(ALIGN_POSE, a)['location'], pa['location'])
+    # Turn and X by low edges: turned, then measured: its low X edge on the target's, one undo step
+    page.locator('#alignX').set_checked(True); page.locator('#alignBy').select_option('min')
+    page.locator('#alignGo').click()
+    (xa, xb) = page.evaluate(boxes, [a, b])
+    assert same(page.evaluate(ALIGN_POSE, a)['rotation'], pb['rotation']) and abs(xa[0] - xb[0]) < 0.01, (xa, xb)
+    assert depth() == n + 1 and 'aligned them on X' in hint(), hint()
+    page.keyboard.press('Control+z')
+    page.locator('#alignX').set_checked(False)
+    # the Centre pivot: the turn is about the middle of a's box, which its move leaves where it is
+    pivot = page.evaluate('viewer.gizmo.pivot')
+    page.evaluate("viewer.gizmo.setPivot('centre')")
+    page.evaluate('([a, b]) => { viewer.select(a); viewer.select(b, true); }', [a, b])
+    (ba,) = page.evaluate(boxes, [a])
+    middle, before = [(ba[k] + ba[k + 3]) / 2 for k in range(3)], page.evaluate(ALIGN_MATRIX, a)
+    page.locator('#alignGo').click()
+    move = page.evaluate(ALIGN_MOVE, [a, before])
+    moved = [sum(move[j * 4 + i] * v for j, v in enumerate([*middle, 1])) for i in range(3)]
+    assert near(moved, middle) and same(page.evaluate(ALIGN_POSE, a)['rotation'], pb['rotation']), (middle, moved)
+    page.keyboard.press('Control+z')
+    page.evaluate('p => viewer.gizmo.setPivot(p)', pivot)
+    # a piece with a pose rule (a door, a car...) turned to the target's odd angles: turned, and said
+    ruled = page.evaluate("[...viewer.roots.keys()].find(k => viewer.recipeOf(k) && !viewer.roots.get(k).userData.source.added && viewer.roots.get(k).visible)")
+    if ruled:
+        page.evaluate('([d, b]) => { viewer.select(d); viewer.select(b, true); }', [ruled, b])
+        n = depth()
+        page.locator('#alignGo').click()
+        assert depth() == n + 1 and 'game pose' in hint(), hint()
+        page.keyboard.press('Control+z')
+    page.locator('#alignTurn').set_checked(False)
+    page.keyboard.press('Control+z')        # (b's own turn)
+    back = page.evaluate(ALIGN_POSE, b)
+    assert same(back['rotation'], b0['rotation']) and near(back['location'], b0['location']), (b0, back)
+    page.evaluate('([a, b]) => { viewer.select(a); viewer.select(b, true); }', [a, b])
 
 
 def check_library(page, is_bar):
@@ -3125,6 +3265,24 @@ def check_cover(page):
     assert cover()['size'][0] > 150, cover()
     page.keyboard.press('Escape'); page.mouse.up()
     assert cover()['size'] == [96, 96], cover()
+    # Discord S26: a block grows past 16 tiles, to the recipe's 128, and stops there (the floor's 16 is checked below)
+    assert (recipe['maxTiles'], recipe['flatMaxTiles']) == (128, 16), recipe
+    depth, at = page.evaluate('viewer.gizmo.undoDepth()'), page.evaluate('viewer.gizmo.pose()')['location']
+
+    def grown(c, tiles):        # (the block is not turned: its +x face `tiles` tiles from its corner, looked down on)
+        page.evaluate('c => viewer.setCover(viewer.gizmo.active, c)', c)
+        look_down(page, [at[0] + 96 * tiles, at[1] + 48, at[2]], 900)
+        drag_handle(page, '+x', 1.3)
+        return cover()['size']
+    set_snap(page, 'tile')
+    assert grown(dict(type='high', size=[96 * 40, 96], heights=high), 40) == [96 * 41, 96], cover()
+    assert grown(dict(type='high', size=[96 * 127, 96], heights=high), 127) == [96 * 128, 96], cover()
+    assert grown(dict(type='high', size=[96 * 128, 96], heights=high), 128) == [96 * 128, 96], cover()     # the cap
+    set_snap(page, 'off')
+    while page.evaluate('viewer.gizmo.undoDepth()') > depth:
+        page.keyboard.press('Control+z')
+    assert cover() == dict(type='high', size=[96, 96], heights=high), cover()
+    page.keyboard.press('f')
     # what the panel says the game makes of blocks smaller than a tile (coverTiles, research/native/cover-build.md),
     # each put on the tile lines by the position fields: EXP-59's five places
     ox, oy, oz = page.evaluate('viewer.data.tileGrid.origin')
@@ -3219,9 +3377,69 @@ def check_cover(page):
     added = page.evaluate('viewer.editState().added')
     assert len(added) == 1 and added[0]['cover'] == dict(type='floor', size=[192, 96]), added
     assert '_copy' in added[0]['actor'] and 'InvisibleFloor' in added[0]['actor'], added[0]['actor']
+    # S26: an invisible floor stops at 16 tiles (the Build makes it one actor a tile)
+    depth, at = page.evaluate('viewer.gizmo.undoDepth()'), page.evaluate('viewer.gizmo.pose()')['location']
+    set_snap(page, 'tile')
+    for tiles in (15, 16):
+        page.evaluate('c => viewer.setCover(viewer.gizmo.active, c)', dict(type='floor', size=[96 * tiles, 96]))
+        look_down(page, [at[0] + 96 * tiles, at[1] + 48, at[2]], 900)
+        drag_handle(page, '+x', 1.3)
+        assert cover()['size'] == [96 * 16, 96], cover()
+    set_snap(page, 'off')
+    while page.evaluate('viewer.gizmo.undoDepth()') > depth:
+        page.keyboard.press('Control+z')
+    assert cover() == dict(type='floor', size=[192, 96]), cover()
+    check_floor_paste(page, cx, cy)
     for _ in range(4):      # the width, Fit to ground, the Z typed, the placing
         page.keyboard.press('Control+z')
     assert page.evaluate('viewer.roots.size') == count and page.evaluate('viewer.changes().total') == 0
+
+
+def check_floor_paste(page, cx, cy):
+    """KB-4: the selected two-tile invisible floor copied and pasted elsewhere stands 1 unit over the highest ground under
+    its tiles' centres, as Fit to ground puts it (a paste had no ground measure); a typed Z and a Shift+drag copy keep
+    the height they are given. Everything undone after."""
+    depth, n = page.evaluate('viewer.gizmo.undoDepth()'), page.evaluate('viewer.roots.size')
+    page.keyboard.press('f')
+    settled(page, CAMERA)
+    page.evaluate('document.activeElement?.blur?.()')
+    page.keyboard.press('Control+c'); page.keyboard.press('Control+v')
+    page.mouse.move(cx + 140, cy + 60)
+    page.wait_for_function('viewer.placing()?.ghost.visible')
+    page.mouse.click(cx + 140, cy + 60)
+    page.wait_for_function('n => viewer.roots.size === n + 1', arg=n)
+    note = page.locator('#coverNote').inner_text()
+    assert re.search(r'Its top is 1 unit( to [\d.]+ units)? over the ground', note) and 'Below the ground' not in note, note
+    pasted = page.evaluate('viewer.gizmo.pose()')['location']
+    # a typed Z keeps the height typed: the floor 20 units higher, nothing fitted
+    page.locator('#posZ').fill(str(pasted[2] + 20)); page.locator('#posZ').press('Enter')
+    note = page.locator('#coverNote').inner_text()
+    assert re.search(r'Its top is 21 units', note), note
+    page.evaluate('document.activeElement?.blur?.()'); page.keyboard.press('Control+z')
+    # a Shift+drag copy along X keeps the height it was dragged at
+    if page.evaluate("viewer.gizmo.mode !== 'translate'"): page.evaluate("viewer.gizmo.setMode('translate')")
+    if page.evaluate("viewer.gizmo.space !== 'world'"): page.evaluate('viewer.gizmo.toggleSpace()')
+    ends = page.evaluate("""async () => { const T = await import('/vendor/three/three.module.js');
+      const c = viewer.gizmo.controls, at = c.object.getWorldPosition(new T.Vector3()), box = viewer.renderer.domElement.getBoundingClientRect();
+      const screen = v => { const p = v.clone().project(viewer.camera); return [box.left + (p.x + 1) / 2 * box.width, box.top + (1 - p.y) / 2 * box.height]; };
+      return [screen(at), screen(at.clone().add(new T.Vector3(viewer.camera.position.distanceTo(at) * 0.1, 0, 0)))]; }""")
+    (x0, y0), (x1, y1) = ends
+    length = ((x1 - x0) ** 2 + (y1 - y0) ** 2) ** 0.5
+    ux, uy = (x1 - x0) / length, (y1 - y0) / length
+    for d in range(20, 140, 6):
+        page.mouse.move(x0 + ux * d, y0 + uy * d)
+        if page.evaluate('viewer.gizmo.controls.axis') == 'X': break
+    assert page.evaluate('viewer.gizmo.controls.axis') == 'X', ends
+    hx, hy = x0 + ux * d, y0 + uy * d
+    page.keyboard.down('Shift'); page.mouse.down(); page.mouse.move(hx + ux * 80, hy + uy * 80, steps=5)
+    page.mouse.up(); page.keyboard.up('Shift')
+    page.wait_for_function('n => viewer.roots.size === n + 2', arg=n)
+    dragged = page.evaluate('viewer.gizmo.pose()')['location']
+    assert abs(dragged[2] - pasted[2]) < 0.01 and abs(dragged[0] - pasted[0]) > 1, (pasted, dragged)
+    page.evaluate('document.activeElement?.blur?.()')
+    while page.evaluate('viewer.gizmo.undoDepth()') > depth:
+        page.keyboard.press('Control+z')
+    assert page.evaluate('viewer.roots.size') == n
 
 
 def set_snap(page, mode):
@@ -3517,6 +3735,7 @@ def check_lights(page, is_bar):
     # drag handles: a spot light's outer cone and a point light's radius follow the pointer live, the camera stays, the
     # release is one undo step, and Escape during a drag puts it back
     values_of = lambda i: page.evaluate('id => viewer.lightRoots.get(id).userData.values', i)
+    dragged = {}
     for kind, field, keys in (('spot', 'outerConeAngle', {'radius', 'outer', 'inner'}), ('point', 'radius', {'radius'})):
         lid = page.evaluate("""([kind, skip]) => { const r = [...viewer.lightRoots.values()].find(r => r.userData.source.kind === kind
             && r.userData.source.role === 'static' && !r.userData.source.channels && !r.userData.source.added && r.visible
@@ -3552,7 +3771,9 @@ def check_lights(page, is_bar):
         blur()
         page.keyboard.press('Control+z')
         assert values_of(lid) == before, (before, values_of(lid))
+        dragged[kind] = (lid, start_at, to)
     page.keyboard.press('Escape')
+    check_light_set(page, dragged['spot'][0], dragged['point'], values_of, blur)
     if is_bar:
         # the claw machine glows: its 33 generated lights follow it, and its copy gets copies of them
         claw = page.evaluate("""() => { const r = [...viewer.roots.values()].find(r => !r.userData.source.added
@@ -3585,6 +3806,73 @@ def check_lights(page, is_bar):
     page.keyboard.press('Shift+N')
     assert not page.evaluate('viewer.lightsShown() || viewer.lightsOn()')
     page.evaluate('id => viewer.select(id)', original)
+
+
+def check_light_set(page, spot, point, values_of, blur):
+    """Discord S25: a spot and a point light picked together take one edit each from the panel, one undo step: the kind
+    line, a field reading mixed, a brightness, one colour channel (each keeping its others), the colour picker, a cone
+    (the spot alone), the On tick (indeterminate where they differ); a handle drag changes the active light alone."""
+    point, handle_at, handle_to = point
+    depth = lambda: page.evaluate('viewer.gizmo.undoDepth()')  # noqa: E731
+    both = lambda: page.evaluate('([s, p]) => { viewer.select(s); viewer.select(p, true); }', [spot, point])  # noqa: E731
+    def typed(field, value):
+        page.locator(field).fill(str(value)); page.locator(field).press('Enter'); blur()
+    s0, n0 = values_of(spot), depth()
+    # the point light's brightness made to differ (one step of its own)
+    page.evaluate('p => viewer.select(p)', point)
+    typed('#lightBrightness', s0['brightness'] + 1.5)
+    p0 = values_of(point)
+    both()
+    assert page.locator('#lightKind').inner_text() == '2 lights · 1 spot, 1 point', page.locator('#lightKind').inner_text()
+    assert page.locator('#lightBrightness').input_value() == '' and page.locator('#lightBrightness').get_attribute('placeholder') == 'mixed'
+    assert page.locator('#lightOuterRow').is_visible() and 'cones go to the 1 spot light' in page.locator('#lightNote').inner_text()
+    # a brightness typed: both lights, one undo step
+    n = depth()
+    typed('#lightBrightness', 3.5)
+    assert values_of(spot)['brightness'] == 3.5 and values_of(point)['brightness'] == 3.5 and depth() == n + 1
+    page.keyboard.press('Control+z')
+    assert values_of(spot) == s0 and values_of(point) == p0
+    # red typed alone: each light keeps its own green and blue
+    both(); typed('#lightR', 200)
+    assert values_of(spot)['color'] == [200, *s0['color'][1:]] and values_of(point)['color'] == [200, *p0['color'][1:]], (values_of(spot), values_of(point))
+    page.keyboard.press('Control+z')
+    # the colour picker: the whole colour on both
+    both()
+    page.locator('#lightColor').evaluate("e => { e.value = '#102030'; e.dispatchEvent(new Event('change', { bubbles: true })); }")
+    assert values_of(spot)['color'] == [16, 32, 48] and values_of(point)['color'] == [16, 32, 48] and depth() == n + 1
+    page.keyboard.press('Control+z')
+    # an outer cone typed: the spot light's alone
+    both(); typed('#lightOuter', 70)
+    assert values_of(spot)['outerConeAngle'] == 70 and values_of(point) == p0 and depth() == n + 1, (values_of(spot), values_of(point))
+    page.keyboard.press('Control+z')
+    assert values_of(spot) == s0 and values_of(point) == p0
+    # On: the point switched off alone, then both picked: indeterminate; a click switches both on, one undo step
+    page.evaluate('p => viewer.select(p)', point)
+    page.locator('#lightOn').click(); blur()
+    assert values_of(point)['enabled'] is False
+    both()
+    assert page.locator('#lightOn').evaluate('e => e.indeterminate')
+    n = depth()
+    page.locator('#lightOn').click(); blur()
+    assert values_of(point)['enabled'] is True and values_of(spot)['enabled'] is True and depth() == n + 1
+    page.keyboard.press('Control+z'); page.keyboard.press('Control+z')
+    assert values_of(point) == p0
+    # a handle drag: the active light's alone (the point, picked last), said in the hint
+    both()
+    page.evaluate("""id => { const r = viewer.lightRoots.get(id), e = r.matrix.elements, R = r.userData.values.radius;
+      viewer.controls.target.set(e[12], e[13], e[14]); viewer.camera.position.set(e[12] + R * 1.8, e[13] + R * 1.2, e[14] + R * 1.8);
+      viewer.controls.update(); }""", point)
+    settled(page, CAMERA)
+    radius = {h['key']: h for h in page.evaluate('viewer.lightHandles()')}['radius']
+    at, o = radius['screen'], radius['origin']
+    page.mouse.move(*at); page.mouse.down()
+    page.mouse.move(at[0] + (at[0] - o[0]) * 0.4, at[1] + (at[1] - o[1]) * 0.4, steps=8)
+    assert 'type it in the panel for all 2' in page.locator('#dragHint').inner_text(), page.locator('#dragHint').inner_text()
+    page.mouse.up()
+    assert values_of(point)['radius'] != p0['radius'] and values_of(spot) == s0, (values_of(point), values_of(spot))
+    blur(); page.keyboard.press('Control+z'); page.keyboard.press('Control+z')
+    assert values_of(spot) == s0 and depth() == n0, (depth(), n0)
+    page.keyboard.press('Escape')
 
 
 def check_library_assembly(browser, url):
@@ -6761,6 +7049,8 @@ ALL_RUNS = (
                                                                         'grid-panel,made-break,made-openings,rock-corner,select-kind,diagonal,'
                                                                         'flags-gate,prepare-routes']),
     dict(name='documents', map='URB_Bar', smoke=['--projects', '--only', 'documents']),
+    dict(name='controls', map='URB_Bar', smoke=['--projects', '--only', 'step-pick,step-views,carried-copy,same-controls,rail-lists,'
+                                                                         'open-window,precache-pictures']),
     dict(name='police', map='URB_PoliceStation', smoke=['--projects', '--only', 'walls,looks,room-buttons,light-bar,free-handles,texture-mapping,'
                                                                           'floor-listing']),
     dict(name='temple', map='TempleShip', smoke=['--only', 'temple-interior,temple-look']),
@@ -6891,6 +7181,9 @@ def run_all(args):
     checks ran and skipped, with why, and its errors (all.json in the scratch folder)."""
     left = all_covered()
     assert not left, f'--all runs no check called {", ".join(left)}: add it to ALL_RUNS'
+    # (a run's last line may hold any character, a failed check's words: printed into a file, Windows' code page stopped
+    # the whole of --all at the first one it lacked)
+    if hasattr(sys.stdout, 'reconfigure'): sys.stdout.reconfigure(encoding='utf-8', errors='replace')
     # (whole: the servers run from the repository, and take their folders and the Play install from here)
     root = (Path(args.scratch) if args.scratch else Path(tempfile.mkdtemp(prefix='workshop-smoke-'))).resolve()
     root.mkdir(parents=True, exist_ok=True)

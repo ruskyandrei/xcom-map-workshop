@@ -34,16 +34,17 @@ they are still the ones it wrote. A deploy made over an earlier one records it a
 chain, so one restore of the latest record gets back to the slot as it was before the first. The copied map and cache
 stay (they are harmless until a slot names them).
 
-Refuses to run unless the lab copy is the active install (its XComLab-copy.txt marker) and XCOM is closed.
+Refuses to run unless the game folder is a lab copy (its XComLab-copy.txt marker) and its game is closed.
 
-The folders come from the settings (tools/lab/labpaths.py), read when first used: the game folder is the one Steam runs
-(<Steam common>\\XCom-Enemy-Unknown, from the lwr setting), <work> is <lab>\\bake-fixtures and the lab's patchtool
+The folders come from the settings (tools/lab/labpaths.py), read when first used: the game folder is the lab copy
+--game names (its folder, or its copy's name: lab, lab3), else the folder Steam runs while it is a lab copy
+(labpaths.lab_copy: never the user's own copy by default); <work> is <lab>\\bake-fixtures and the lab's patchtool
 work folder <lab>\\patchtool. Each function's game, work and patchtool arguments override them.
 
   python -B tools/bake/deploy_fixture.py deploy <out>/<variant>.fixture.json [--stream <patch>] [--seed-plan <tsv>]
-      [--dry-run]
-  python -B tools/bake/deploy_fixture.py reset <the LWR game folder> [--dry-run]
-  python -B tools/bake/deploy_fixture.py restore <work>/deploys/<record>.json [--dry-run]
+      [--game <lab copy>] [--dry-run]
+  python -B tools/bake/deploy_fixture.py reset <the LWR game folder> [--game <lab copy>] [--dry-run]
+  python -B tools/bake/deploy_fixture.py restore <work>/deploys/<record>.json [--game <lab copy>] [--dry-run]
 """
 import argparse
 import contextlib
@@ -69,8 +70,9 @@ import seed_tiles  # noqa: E402
 
 
 def default_game():
-    """The game folder Steam runs (the lab copy while it is active), from the settings."""
-    return labpaths.active_game()
+    """The game folder Steam runs, only while it is a lab copy (labpaths.lab_copy: else a ValueError saying which
+    copies there are and how to name one)."""
+    return labpaths.lab_copy()
 
 
 def default_work():
@@ -164,7 +166,7 @@ def game_running(game=None):
     if viewer not in sys.path:
         sys.path.append(viewer)
     import procs
-    return procs.running('XComEW.exe', game)
+    return procs.game_running(game)
 
 
 def checks(game):
@@ -395,7 +397,7 @@ def _restore_one(r, game, dry):
     return dict(testSlotLine=k + 1, lzLinesRemoved=len(r['lzLines']))
 
 
-def main():
+def main(argv=None):
     a = argparse.ArgumentParser(description=__doc__.split('\n')[0])
     a.add_argument('action', choices=['deploy', 'reset', 'restore'])
     a.add_argument('file', type=Path, help='deploy: the fixture manifest; reset: the LWR game folder; restore: a deploy record')
@@ -403,18 +405,28 @@ def main():
                    help='deploy: also stream this patch map (already in the lab) in a free slot of the test slot line')
     a.add_argument('--seed-plan', action='append', default=[], metavar='TSV',
                    help="deploy: seed the variant map with this plan (patchtool's seed-plan-built.tsv)")
+    a.add_argument('--game', help='the lab copy: its folder, or its copy\'s name (lab, lab3); default: the folder Steam '
+                   'runs, when it is a lab copy')
     a.add_argument('--dry-run', action='store_true')
-    args = a.parse_args()
+    args = a.parse_args(argv)
     if (args.stream or args.seed_plan) and args.action != 'deploy':
         a.error('--stream and --seed-plan are for deploy')
+    try:
+        game = labpaths.lab_copy(args.game)
+    except ValueError as error:
+        print(f'FAIL: {error}')
+        return 2
+    note = labpaths.copy_note(game)
+    if note: print(note)
     if args.action == 'deploy':
-        result = deploy(args.file, dry=args.dry_run, streams=args.stream, seed_plans=args.seed_plan)
+        result = deploy(args.file, game=game, dry=args.dry_run, streams=args.stream, seed_plans=args.seed_plan)
     elif args.action == 'reset':
-        result = reset(args.file, dry=args.dry_run) or "the test slot holds LWR's own record already"
+        result = reset(args.file, game=game, dry=args.dry_run) or "the test slot holds LWR's own record already"
     else:
-        result = restore(args.file, dry=args.dry_run)
+        result = restore(args.file, game=game, dry=args.dry_run)
     print(json.dumps(result, indent=1))
+    return 0
 
 
 if __name__ == '__main__':
-    main()
+    sys.exit(main())

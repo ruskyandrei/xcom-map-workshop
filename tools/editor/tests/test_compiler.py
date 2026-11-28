@@ -2668,6 +2668,22 @@ class FamilyTests(unittest.TestCase):
         self.assertEqual(warning['ends']['top'][2], 7)
         self.assertFalse(any(c for o in spec['objects'] for c in (o.get('ladders') or [])))
 
+    def test_a_ladders_height_runs_from_its_place_when_its_mesh_box_stands_off_it(self):
+        """F-154: the game's ladder height runs from the actor's place to the top of its mesh's box grown by 1; a box
+        that starts above its place (the supply ship's ladder) reaches that much higher than 2 x (extent + 1)."""
+        s = assembly_scene()
+        ladder = next(o for o in s['objects'] if o['actor'] == PL + 'XComLadder_20')
+        bounds = s['meshes'][ladder['mesh']]['bounds']
+        before = compiler.ladders.height(bounds)
+        bounds[2] = bounds[5] + 64           # its box from 64 over its place: its top a level higher
+        self.assertAlmostEqual(compiler.ladders.height(bounds) - before, 63)
+        moved = [dict(target=target('XComLadder_20'), **dict(zip(('location', 'rotation'), grid_moved(0, (0, -3))(LADDER()))))]
+        spec, report = compile_project(document(moved), s, enable=['ladder'])
+        self.assertTrue(report['ok'], refused(report))
+        # its top tile (33, 29, 7) before, with the roof under it; now (33, 29, 8), with no floor under it either
+        [warning] = [w for w in report['warnings'] if w['code'] == 'ladder-climb']
+        self.assertEqual(warning['ends']['top'], [33, 29, 8])
+
     def test_a_ladder_does_not_climb_to_the_floor_of_a_piece_the_project_deletes(self):
         # a deleted or moved piece takes its floor with it (floor_now), as the compiler's other floor checks count it,
         # whether or not a piece's flags take a floor away too (selection.js ladderNow is the twin)
@@ -3425,7 +3441,12 @@ class CoverTests(unittest.TestCase):
     def test_malformed_cover_blocks_are_refused(self):
         bad = {
             'an unknown version': cover(1, (0, 0, 0), template=dict(kind='cover', version=9)),
-            'too wide': cover(1, (0, 0, 0), width=17),
+            'too wide': cover(1, (0, 0, 0), width=129),
+            'a floor too wide': cover(1, (0, 0, 0), kind='floor', width=17),
+            'too wide in units': dict(cover(1, (0, 0, 0)), cover=dict(type='block', size=[128 * 96 + 1, 96], heights=[-12, 96]),
+                                      template=dict(kind='cover', version=2)),
+            'a floor too wide in units': dict(cover(1, (0, 0, 0)), cover=dict(type='floor', size=[96, 16 * 96 + 1])),
+            'heights past their reach': dict(cover(1, (0, 0, 0)), cover=dict(type='high', size=[96, 96], heights=[1537, 1600])),
             'no tiles': cover(1, (0, 0, 0), length=0),
             'a fractional size': cover(1, (0, 0, 0), width=1.5),
             'an unknown type': cover(1, (0, 0, 0), kind='medium'),
@@ -3442,6 +3463,26 @@ class CoverTests(unittest.TestCase):
                 spec, report = compile_project(document(added=[rec]), scene())
                 self.assertEqual((len(left_out(report)), built(report)), (1, 0))
                 self.assertTrue(set(codes(report)) <= {'malformed', 'cover-recipe'}, codes(report))
+
+    def test_a_long_blocker_compiles(self):
+        """Discord S26: a block may be 128 tiles across (an invisible floor 16): a blocker 64 tiles long across a street,
+        in units as the handles make it, and one of whole tiles, compile with their boxes; a floor of 16 tiles too."""
+        long = dict(cover(1, (0, 0, 0)), cover=dict(type='block', size=[64 * 96, 96], heights=[-12, 96]),
+                    template=dict(kind='cover', version=2))
+        turned = dict(cover(2, (0, 960, 0), rot=(0, 8192, 0)), cover=dict(type='block', size=[64 * 96, 48], heights=[-12, 180]),
+                      template=dict(kind='cover', version=2))
+        doc = document(added=[long, turned, cover(3, (0, 1920, 0), width=128, length=1), cover(4, (0, 2880, 64), 16, 16, 'floor')])
+        spec, report = compile_project(doc, scene())
+        self.assertTrue(report['ok'], refused(report))
+        self.assertEqual(left_out(report), [])
+        blocks = [o for o in spec['objects'] if o['type'] == 'covers'][0]['blocks']
+        self.assertEqual([(b['kind'], b['size']) for b in blocks],
+                         [('block', [6144.0, 96.0]), ('block', [6144.0, 48.0]), ('high', [12288.0, 96.0]), ('floor', [1536.0, 1536.0])])
+        self.assertEqual(blocks[0]['box'], [0.0, 6144.0, 0.0, 96.0, -12.0, 96.0])
+        # turned 45 degrees: its 64 tiles run diagonally, about 4,344 units each way from its corner
+        box = blocks[1]['box']
+        self.assertAlmostEqual(box[1] - box[0], (6144 + 48) / 2 ** 0.5, places=1)
+        self.assertAlmostEqual(box[3] - box[2], (6144 + 48) / 2 ** 0.5, places=1)
 
     def test_a_cover_block_in_a_group_that_breaks_together_breaks_with_its_one_prop(self):
         doc = document(added=[cover(1, (0, 0, 0)), add('XComDestructibleActor_4', 2, (96, 96, 0)), cover(3, (192, 0, 0))],
@@ -3502,8 +3543,8 @@ class CoverTests(unittest.TestCase):
     def test_the_page_gets_the_recipe(self):
         import families
         t = families.table()['coverRecipes']
-        self.assertEqual((t['versions'], t['latest'], t['maxTiles'], t['maxHeight'], t['heightStep'], t['flat']),
-                         ([1, 2], 2, 16, 8, 96.0, ['floor']))
+        self.assertEqual((t['versions'], t['latest'], t['maxTiles'], t['flatMaxTiles'], t['heightReach'], t['maxHeight'],
+                          t['heightStep'], t['flat']), ([1, 2], 2, 128, 16, 1536.0, 8, 96.0, ['floor']))
         self.assertEqual(t['heights'], {'high': [-12.0, 96.0], 'low': [-12.0, 84.0], 'floor': [-2.0, 0.0],
                                         'block': [-12.0, 96.0]})
         self.assertEqual(t['types'], {'1': ['floor', 'high', 'low'], '2': ['block', 'floor', 'high', 'low']})
@@ -3565,7 +3606,8 @@ class CoverTests(unittest.TestCase):
         bad = {
             'one number across': dict(type='high', size=[96], heights=[-12, 96]),
             'nothing across': dict(type='high', size=[0, 96], heights=[-12, 96]),
-            'too wide': dict(type='high', size=[1537, 96], heights=[-12, 96]),
+            'too wide': dict(type='high', size=[128 * 96 + 1, 96], heights=[-12, 96]),
+            'a floor too wide': dict(type='floor', size=[1537, 96]),
             'upside down': dict(type='high', size=[96, 96], heights=[96, -12]),
             'too tall': dict(type='high', size=[96, 96], heights=[-12, 800]),
             'no heights': dict(type='high', size=[96, 96]),

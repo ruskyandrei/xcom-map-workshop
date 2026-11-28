@@ -34,7 +34,7 @@ import { allRoots, buildingMeta, data, effectRoots, effectsOn, families, lightRo
          zonesOn, diagonalOn, clearedParts } from './editor_state.js';
 import { placedPose } from './gizmo.js';
 import { changedTiles, worldBox } from './floors.js';
-import { addedFloors, fullTiles, ladderEnds } from './ladders.js';
+import { addedFloors, fullTiles, ladderEnds, ladderHeight } from './ladders.js';
 import { plan as planFlags, rawOf as flagRaw } from './piece_flags.js';
 import { destructionNote, lootNote } from './pieces.js';
 import { isFree } from './made_free.js';
@@ -303,7 +303,7 @@ export function createSelection({ $, actorPose, allBuildings, AREA_SHOWN, areaOw
     const floors = off.size || gone.size ? new Set(data.tactical.floorTiles.filter(f => !off.has(f.actor) && !gone.has(f.actor)).map(f => f.tile.join(',')))
       : floorSet;
     const pose = placedPose(o, root.matrix);
-    const ends = ladderEnds(pose.location, pose.rotation, data.meshes[o.mesh].bounds[5], tileCorner(), new Set([...floors, ...added]));
+    const ends = ladderEnds(pose.location, pose.rotation, ladderHeight(data.meshes[o.mesh].bounds), tileCorner(), new Set([...floors, ...added]));
     ends.newFloor = ends.climbs && [ends.footTile, ends.linkedTop].some(t => !floors.has(t.join(',')));
     return ends;
   }

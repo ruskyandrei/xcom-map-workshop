@@ -1209,8 +1209,11 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
       </ul></li>
     <li data-n="2"><b>Target:</b> the piece or group the others line up with. It is the last one you picked unless you
       choose another here. A white box marks it in the view.</li>
-    <li data-n="3"><b>Axes and edge:</b> tick any of X, Y (across the floor) and Z (up), choose what lines up (centres,
-      low edges or high edges), then <b class="ui">Align</b>. The others move; nothing turns. It is one undo step.</li>
+    <li data-n="3"><b>Axes, Turn and edge:</b> tick any of X, Y (across the floor) and Z (up), choose what lines up
+      (centres, low edges or high edges), then <b class="ui">Align</b>. Tick <b class="ui">Turn</b> and each also takes
+      the target's rotation, about its own pivot (its middle with the Centre pivot), before it lines up; a door, car
+      or ladder turned off its game pose is said in the hint, and <b class="ui">Game pose</b> puts it back. It is one
+      undo step.</li>
     <li data-n="4"><b>What will happen</b>, in words: shown by the section's ⓘ.</li>
   </ol>
 </div>
@@ -1672,8 +1675,9 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
   <li><b>Off:</b> smooth.</li>
 </ul>
 <p>A drag on a low side (−X, −Y) moves the block's corner, so the far side stays where it is. <kbd>Esc</kbd> during
-  the drag puts it back, and each drag is one undo step. A block can be 8 units to 16 tiles across, and its bottom can
-  leave the floor.</p>
+  the drag puts it back, and each drag is one undo step. A block can be 8 units to 128 tiles across (an invisible floor
+  up to 16 tiles), and its bottom can leave the floor. One long blocker walls off an area in place of several side by
+  side.</p>
 <p><b>A block smaller than a tile</b> does what the game's tile rules make of it. The panel says which, for where it
   stands:</p>
 <ul>
@@ -1707,10 +1711,12 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
 <ul>
   <li><b>Units only get onto it from somewhere they can already reach</b> at that height, or by a ladder. A
     <a href="#rules">ladder</a> counts an invisible floor as floor for its foot or its top.</li>
-  <li><b>Placed from the list, its top goes just above the ground</b> at the centre of its tile, which is where the
-    game looks for a floor. The ground there is the game's collision, which can stand a few units above the ground
-    you see, so a floor may look raised. The piece panel says how high it stands there, and
-    <b class="ui">Fit to ground</b> puts it back just above the ground.</li>
+  <li><b>Placed from the list or pasted on its own, its top goes just above the ground</b> under the centres of its
+    tiles, which is where the game looks for a floor: 1 unit over the highest of them, as
+    <b class="ui">Fit to ground</b> puts it. The ground there is the game's collision, which can stand a few units
+    above the ground you see, so a floor may look raised. Moving it, sizing it or typing its height keeps the height
+    you give it, and so does a paste of several floors or of a floor with other pieces; the piece panel says how high
+    it stands, and Fit to ground puts it back just above the ground.</li>
   <li><b>Over a ramp, a floor makes the tile flat</b>, so a soldier on it gets cover. A floor gives no cover itself,
     so the tile below it on a ramp doesn't get cover from it as from a step.</li>
   <li><b>It does not break.</b> In a group that breaks together, an invisible floor stays.</li>
@@ -1934,6 +1940,10 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
 </ol>
 <ul>
   <li>A typed value applies on <kbd>Enter</kbd>; <kbd>Esc</kbd> puts it back.</li>
+  <li><b>Several lights at once:</b> select them (<kbd>Ctrl</kbd> or <kbd>Shift</kbd>+click, or box select in the
+    Lights view) and a value typed or picked in the panel goes to all of them, as one undo step. A field reads
+    <i>mixed</i> where they differ, and a colour channel typed changes that channel on each; the cones go to the spot
+    lights. The handles in the view stay the last-picked light's.</li>
   <li><b>New lights</b> are in the piece list: Add, then Kind: <b class="ui">Lights</b>. Point Light and Spot Light are
     placed as pieces are. Each starts as a copy of one of the map's lights of that kind; on a map with none, the
     editor makes its own.</li>
@@ -2303,8 +2313,9 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
     Bar's ground floor has several); the editor draws their outer box, and the panel says so. Moved, such a volume
     keeps its shape; stretched, the Build puts a plain box in its place, filling the notches.</li>
   <li><b>Grey boxes</b> are the buildings that stay as the map has them: a van's own building (it goes with the
-    van), and the rare one with a floor that has no box. They can be clicked and read; selected with their pieces
-    and copied, the copy gets a building of your own with the same boxes.</li>
+    van: move the van and its boxes follow, delete it and they go), and the rare one with a floor that has no box.
+    They can be clicked and read; selected with their pieces and copied, the copy gets a building of your own with
+    the same boxes. A map whose pieces are cleared has none.</li>
   <li><b>A copy</b> of one of the map's buildings is a new building of yours with the same boxes, named after the
     original; saved into a prefab, likewise. A copied alien ship is a plain building until you set its Kind to UFO
     in the panel.</li>
@@ -2490,8 +2501,8 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
       <li><b class="ui">Long War</b>: Long War Rebalance picks among all the zones ticked for it.</li>
       <li><b class="ui">Plain EW</b>: plain Enemy Within lands only at the map's own landings, and the Build moves
         them to the zones ticked for it. A map has only as many as it came with (Bar one, the Farm three), so only
-        that many zones can be ticked. Ticking one more asks you to untick another first. At least one zone stays
-        ticked: deleting the last one ticks the first zone left.</li>
+        that many zones can be ticked. Ticking one more moves the tick from another zone (the hint line says which).
+        At least one zone stays ticked: deleting the last one ticks the first zone left.</li>
     </ul>
     With fewer zones ticked than the map has landings, plain EW also lands at the others where the map has them.
     The panel says so.</li>

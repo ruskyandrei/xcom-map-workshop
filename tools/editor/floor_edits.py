@@ -236,8 +236,8 @@ class FloorEdits:
         a floor the project adds is warned of (ladder-new-floor): that floor is made by the game's rebuild, where the
         piece can be stood on. Run by ladder_climbs, once every copy, cover block and the stage are known."""
         grid = self.c.scene.get('tileGrid') or {}
-        extent = ladders.extent_z(dict(meshes=self.c.meshes), src)
-        if not self.c.floors or not grid.get('origin') or extent is None:
+        height = ladders.height_of(dict(meshes=self.c.meshes), src)
+        if not self.c.floors or not grid.get('origin') or height is None:
             self.c.warn('ladder-climb', 'the export of %s has no floor data to check %s\'s ends against: it is built with no '
                       'climb of its own' % (self.c.map, name), family='ladder', **where)
             return None
@@ -245,7 +245,7 @@ class FloorEdits:
         # (the floor of a piece deleted or moved, or that the project's flags make no floor, is gone: floor_now, as the
         # other floor checks count it; a moved piece's copy gives floor where it lands, in `new`)
         floors = self.c.floors & self.floor_now()
-        e = ladders.ends(loc, rot, extent, tile_corner(grid), floors | set(new))
+        e = ladders.ends(loc, rot, height, tile_corner(grid), floors | set(new))
         if e['climbs']:
             counted = sorted({new[t] for t in (tuple(e['footTile']), tuple(e['linkedTop'])) if t not in floors})
             if counted:
@@ -278,10 +278,10 @@ class FloorEdits:
         for o in self.c.scene.get('objects') or []:
             if o.get('actorClass') != 'XComLadder' or o.get('actor') in gone or o.get('layer') != 'base':
                 continue
-            extent = ladders.extent_z(dict(meshes=self.c.meshes), o)
-            if extent is None:
+            height = ladders.height_of(dict(meshes=self.c.meshes), o)
+            if height is None:
                 continue
-            e = ladders.ends(o['location'], o['rotation'], extent, tile_corner(grid), self.c.floors)
+            e = ladders.ends(o['location'], o['rotation'], height, tile_corner(grid), self.c.floors)
             ends = [t for t in (e.get('footTile'), e.get('linkedTop')) if t is not None]
             if any(tuple(t) in lost for t in ends):
                 self.c.warn('flags-floor', '%s climbs to or from a floor that a flags edit takes away: it may no longer climb'
@@ -305,10 +305,10 @@ class FloorEdits:
         for o in self.c.scene.get('objects') or []:
             if o.get('actorClass') != 'XComLadder' or o.get('layer') != 'base' or o.get('actor') in gone:
                 continue
-            extent = ladders.extent_z(dict(meshes=self.c.meshes), o)
-            if extent is None:
+            height = ladders.height_of(dict(meshes=self.c.meshes), o)
+            if height is None:
                 continue
-            e = ladders.ends(o['location'], o['rotation'], extent, corner, self.c.floors)
+            e = ladders.ends(o['location'], o['rotation'], height, corner, self.c.floors)
             if not e['climbs']:
                 continue
             ends = [tuple(e['footTile']), tuple(e['linkedTop'])]

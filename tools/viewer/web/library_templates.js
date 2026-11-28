@@ -73,10 +73,11 @@ export function createLibraryTemplates({ boundsOf, buildRoot, collisionMesh, eff
         // diagonal_wiring.js carriedNow)
         const foreign = { package: record.source.package, key: record.key, buildings: record.buildings ?? [], areaLights: record.areaLights ?? {},
                           diagonal: (record.diagonal ?? []).map(m => ({ ...m, at: m.at.map((v, k) => v + shift[k]) })) };
+        // (its painted vertex colours, export 43, are a file beside its meshes: served from its record's folder too)
         const rebased = o => {
           const matrix = [...o.matrix];
           matrix[12] += shift[0]; matrix[13] += shift[2]; matrix[14] += shift[1];
-          return { ...o, matrix, location: o.location.map((v, k) => v + shift[k]) };
+          return { ...o, matrix, location: o.location.map((v, k) => v + shift[k]), ...(o.paint ? { paint: record.base + o.paint } : {}) };
         };
         const sources = record.objects.map(o => {
           const source = { ...rebased(o), layer: 'base', floorLocation: o.location, referencedBy: [], foreign };

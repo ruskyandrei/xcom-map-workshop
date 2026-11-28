@@ -583,6 +583,78 @@ class BlocksSmallerThanATile(unittest.TestCase):
 
 
 
+def turned_box(location, rotation, size, heights):
+    """A block's world box [x0, x1, y0, y1, z0, z1] (compiler.cover_add's): its corners through its axes."""
+    axes = cover_blocks._axes(rotation)
+    pts = [[location[k] + x * axes[0][k] + y * axes[1][k] + z * axes[2][k] for k in range(3)]
+           for x in (0, size[0]) for y in (0, size[1]) for z in heights]
+    return [round(f(p[k] for p in pts), 3) for k in range(3) for f in (min, max)]
+
+
+@unittest.skipUnless(BAR and BAR.exists(), NO_BAR)
+class LongBlockers(unittest.TestCase):
+    """Discord S26: blocks past 16 tiles (compiler.COVER_RECIPES' 128). A blocker 64 tiles long along X from near the
+    Bar's west edge (it runs past the map's 52 tiles: the part outside has no tiles), and one 64 tiles by half a tile
+    turned 45 degrees: each one actor on a box mesh of its size, with one rebuild volume over the tiles it crosses."""
+    LONG = dict(name='Blocker_copy21', kind='block', version=2, location=[-2688.0, -960.0, 0.0], rotation=[0, 0, 0],
+                size=[6144.0, 96.0], heights=[-12.0, 96.0])
+    TURNED = dict(name='Blocker_copy22', kind='block', version=2, location=[-2400.0, -1700.0, 0.0], rotation=[0, 8192, 0],
+                  size=[6144.0, 48.0], heights=[-12.0, 180.0])
+
+    @classmethod
+    def setUpClass(cls):
+        cls.tmp = tempfile.TemporaryDirectory()
+        out = Path(cls.tmp.name) / 'long.upk'
+        p = lighting.Package(BAR)
+        g = package_grow.Grower(str(BAR))
+        cls.blocks = [dict(b, box=turned_box(b['location'], b['rotation'], b['size'], b['heights'])) for b in (cls.LONG, cls.TURNED)]
+        cls.actors, cls.records = cover_blocks.add_blocks(g, p, cls.blocks, version=2)
+        native_copy.add_to_level(g, p, cls.actors)
+        g.write(str(out))
+        cls.grid = native_copy.level_grid(p)
+        cls.q = lighting.Package(out)
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.tmp.cleanup()
+
+    def test_each_is_one_actor_on_a_box_of_its_size(self):
+        q = self.q
+        for b, rec in zip(self.blocks, self.records):
+            self.assertEqual(len(rec['cells']), 1, b['name'])
+            self.assertEqual(q.own(rec['actor'], 'Location'), b['location'])
+            self.assertEqual(q.own(rec['actor'], 'Rotation', [0, 0, 0]), b['rotation'])
+            self.assertIsNone(q.own(rec['actor'], 'CoverForceFlag'))       # a blocker gives no cover
+            m = viewer_mesh.read_mesh(q, rec['mesh'])
+            lo = [round(c - e, 3) for c, e in zip(m['bounds'][:3], m['bounds'][3:6])]
+            hi = [round(c + e, 3) for c, e in zip(m['bounds'][:3], m['bounds'][3:6])]
+            self.assertEqual((lo, hi), ([0.0, 0.0, b['heights'][0]], [*b['size'], b['heights'][1]]), b['name'])
+            version, names, h = hull(q, q.own(rec['mesh'], 'BodySetup'))
+            self.assertEqual([[round(v, 3) for v in h['ElemBox'][k]] for k in range(2)], [lo, hi])
+
+    def test_one_rebuild_volume_over_the_tiles_it_crosses(self):
+        """The tiles record runs from the block's first tile to the map's last column (the block runs past it), its
+        row with a tile's ring round it, and its volume is in the level."""
+        g = self.grid
+        level = self.q.by_name['TheWorld.PersistentLevel']
+        _, end = self.q.properties(level)
+        owner, count = struct.unpack_from('<ii', self.q.data, end)
+        listed = set(struct.unpack_from(f'<{count}i', self.q.data, end + 8))
+        long, turned = self.records
+        x0, x1, y0, y1, z0, z1 = long['tiles']['tiles']
+        first = int((self.LONG['location'][0] - g['ox']) // 96)
+        row = int((self.LONG['location'][1] - g['oy']) // 96)
+        self.assertTrue(0 <= x0 <= max(first, 0) and x1 == g['nx'] - 1, (x0, x1, first, g['nx']))
+        self.assertTrue(y0 <= row <= y1 and y1 - y0 <= 4, (y0, y1, row))      # (its row, a quarter tile past and a ring)
+        for rec in (long, turned):
+            self.assertIn(rec['tiles']['volume']['export'], listed)
+            self.assertIn(rec['actor'], listed)
+        # turned 45 degrees: about 4,380 units each way, so it crosses most of the map's 52 x 39 tiles' box
+        tx0, tx1, ty0, ty1 = turned['tiles']['tiles'][:4]
+        self.assertGreater(tx1 - tx0, 30)
+        self.assertGreater(ty1 - ty0, 30)
+
+
 def breaking_digest(version):
     """SHA-256 of a breaking block's recipe, pinned as recipe_digest's is."""
     text = json.dumps(cover_blocks.breaking_recipe(version), sort_keys=True, separators=(',', ':'))

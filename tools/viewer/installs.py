@@ -250,11 +250,12 @@ def sha256(path):
 
 
 def game_running(game=None):
-    """Whether XCOM: Enemy Within is running: one look at the process table (procs.running). With `game` (an
-    install's folder), only that install's game counts: another copy's game (the user's own play) may run beside while
-    the editor changes this one's files (T-52); a game whose exe's folder can't be read counts."""
+    """Whether XCOM: Enemy Within is running: one look at the process table (procs.game_running: XComEW.exe, or a
+    renamed copy of it, KB-7). With `game` (an install's folder), only that install's game counts: another copy's game
+    (the user's own play) may run beside while the editor changes this one's files (T-52); an XComEW.exe whose folder
+    can't be read counts."""
     import procs
-    return procs.running('XComEW.exe', game)
+    return procs.game_running(game)
 
 
 def plan_variant_lz(lz, m, note, zone=None):

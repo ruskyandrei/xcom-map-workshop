@@ -1,0 +1,9 @@
+[
+  {"why": "nothing of it hidden", "listed": ["Van_1", "Van_2", "Van_3", "Van_4", "Skid_1"], "parts": [], "own": false},
+  {"why": "half hidden: the rule is more than half", "listed": ["Van_1", "Van_2", "Van_3", "Van_4"], "parts": ["Van_1", "Van_2"], "own": false},
+  {"why": "more than half hidden", "listed": ["Van_1", "Van_2", "Van_3", "Van_4", "Skid_1"], "parts": ["Van_1", "Van_2", "Van_3"], "own": true},
+  {"why": "the van's parts, not the litter under it", "listed": ["Van_1", "Van_2", "Van_3", "Van_4", "Skid_1"], "parts": ["Van_1", "Van_2", "Van_3", "Van_4"], "own": true},
+  {"why": "only the litter under it", "listed": ["Van_1", "Van_2", "Van_3", "Van_4", "Skid_1"], "parts": ["Skid_1"], "own": false},
+  {"why": "pieces it doesn't list count for nothing", "listed": ["Van_1", "Van_2"], "parts": ["Car_1", "Car_2", "Car_3"], "own": false},
+  {"why": "a building that lists nothing", "listed": [], "parts": ["Van_1"], "own": false}
+]

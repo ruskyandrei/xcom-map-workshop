@@ -516,7 +516,7 @@ def reason_of(piece, family, families, placeable=None):
         return 'family', 'It is %s: pieces of this kind from other maps come with a later step.' % what
     import compiler
     if set(held_by(piece, family)) & set(compiler.FOREIGN_UNCHECKED):
-        return 'check', 'Pieces brought this way wait for their game test.'
+        return 'check', 'Brought as any other piece.'
     return None, None
 
 

@@ -16,13 +16,13 @@ first and restore_config puts it back after the game closes (F-73).
 
 Through Steam the game is started with `steam.exe -applaunch 200510 -EXEC=<file>`, which needs no launch option set:
 Steam hands the argument on, and the game's own launcher (where Enemy Within is picked) hands it to XComEW.exe. An install
-whose launcher was replaced starts the game at once: a stand-in that starts XComEW.exe keeps the process name
-installs.game_running looks for, a copy of XComEW.exe under the launcher's name would not (F-84). Steam
+whose launcher was replaced starts the game at once: a stand-in that starts XComEW.exe, or a copy of XComEW.exe under
+the launcher's name, which procs.game_running tells by its bytes (F-84, KB-7). Steam
 runs the folder its manifest names, so a game folder parked under another name beside it is refused.
 
 Steam starts none of XCOM's while a game of any copy runs ("game is already running"), and the game itself allows one
 instance per Windows session (T-52). So while another install's game is open (the user's own play of another copy:
-procs.running_elsewhere), the play starts this install's XComEW.exe itself, beside it: side_by_side.py, the lab's
+procs.game_running_elsewhere), the play starts this install's XComEW.exe itself, beside it: side_by_side.py, the lab's
 XComSideBySide trick (the one-instance check changed in the new process's memory, no file changed), with
 -FROMLAUNCHER as the launcher passes it and Steam's two variables (F-84). The game of the install played in is never
 started twice: installs.ready refuses a play while it runs. A game folder outside a Steam library is started the same
@@ -141,8 +141,9 @@ def steam_folder(steamapps):
 
 
 def other_game_running(game):
-    """Whether another install's game (XComEW.exe from outside `game`) is open."""
-    return procs.running_elsewhere('XComEW.exe', game)
+    """Whether another install's game (XComEW.exe, or a renamed copy of it, from outside `game`) is open
+    (procs.game_running_elsewhere)."""
+    return procs.game_running_elsewhere(game)
 
 
 def command(game, file_name, steam=steam_exe, others=None):

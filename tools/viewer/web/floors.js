@@ -718,6 +718,18 @@ export function carriedListing(saved, oldRule, newRule, floorMap) {
   return { entries: now, kept: false };
 }
 
+/** What the Build makes of a van's own building (Discord B15): `listed` the actors its floors list, `deleted` and
+ *  `moved` the pieces the project deleted and moved (actor names). The half rule is piece_flags.py van_building's
+ *  (van_building_cases.json both sides read): the Build takes the building out when more than half of what it lists is
+ *  hidden (native_copy.py hide_van_buildings; a moved original is hidden and copied), and a moved van's copy brings a
+ *  clone of it carried by the van's move when more than half of what it lists moved. 'stays', 'moved' or 'gone'. */
+export function vanBuildingFate(listed, deleted, moved) {
+  const own = new Set(listed), gone = new Set(deleted), went = new Set(moved);
+  const half = set => [...own].filter(a => set.has(a)).length * 2 > own.size;
+  if (!own.size || !half(new Set([...gone, ...went]))) return 'stays';
+  return half(went) ? 'moved' : 'gone';
+}
+
 /** The tiles world boxes stand on, as the Build's native_copy.changed_tiles works them out: each box
  *  [x0, y0, z0, x1, y1, z1] (game axes) with a quarter tile round it in x and y, every level it reaches (the ground's
  *  included), on the grid `origin` (the level volume's corner) and `dims`. A Set of 'x,y,z'. The Build writes a

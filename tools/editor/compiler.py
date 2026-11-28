@@ -263,9 +263,13 @@ LIGHT_METADATA = 1
 # (its top), one tile tall only ('flat'): under 4 units thick, the tile rebuild's occupancy test skips it, so it carries
 # a floor without filling its tiles (research/native-code-notes.md). Version 2 (15 November 2026, Discord feedback S6)
 # adds the blocker ('block'): the high block's box, which blocks movement and gives no cover (cover_blocks.py).
-# A version only ever adds types; a block keeps the version it was saved with.
-COVER_RECIPES = {1: dict(heights={'high': [-12.0, 96.0], 'low': [-12.0, 84.0], 'floor': [-2.0, 0.0]}, maxTiles=16,
-                         maxHeight=8, heightStep=96.0, flat=['floor'])}
+# A version only ever adds types; a block keeps the version it was saved with. The sizes are checks on the record, not
+# a version (28 November 2026, Discord S26): a block up to `maxTiles` across each way (the made walls' and floors' own
+# bound; it was 16, a bound chosen with the first records: the Build's box mesh, hull and rebuild volume take any
+# size), an invisible floor up to `flatMaxTiles` (the Build makes it one actor a tile), a block's heights within
+# `heightReach` of its floor (16 tiles, as before).
+COVER_RECIPES = {1: dict(heights={'high': [-12.0, 96.0], 'low': [-12.0, 84.0], 'floor': [-2.0, 0.0]}, maxTiles=128,
+                         flatMaxTiles=16, heightReach=16 * TILE, maxHeight=8, heightStep=96.0, flat=['floor'])}
 COVER_RECIPES[2] = dict(COVER_RECIPES[1], heights=dict(COVER_RECIPES[1]['heights'], block=[-12.0, 96.0]))
 COVER_KEYS = ('width', 'length', 'type', 'height')
 # Since 15 November 2026 (private/plans/done/cover-block-handles-plan.md) a record may give its size in units, as the
@@ -293,11 +297,13 @@ def cover_shape(cover, recipe):
         return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
     if not isinstance(cover, dict) or cover.get('type') not in recipe['heights']:
         return None
-    kind, flat, across = cover['type'], cover['type'] in recipe['flat'], recipe['maxTiles'] * TILE
+    kind, flat = cover['type'], cover['type'] in recipe['flat']
+    tiles = recipe['flatMaxTiles'] if flat else recipe['maxTiles']
+    across = tiles * TILE
     if set(cover) == set(COVER_KEYS):
         def whole(v, top):
             return isinstance(v, int) and not isinstance(v, bool) and 1 <= v <= top
-        if not (whole(cover['width'], recipe['maxTiles']) and whole(cover['length'], recipe['maxTiles'])
+        if not (whole(cover['width'], tiles) and whole(cover['length'], tiles)
                 and whole(cover['height'], 1 if flat else recipe['maxHeight'])):
             return None
         z0, z1 = recipe['heights'][kind]
@@ -310,7 +316,7 @@ def cover_shape(cover, recipe):
     if flat:
         return kind, [float(v) for v in size], [float(v) for v in recipe['heights'][kind]]
     heights = cover['heights']
-    if not (isinstance(heights, list) and len(heights) == 2 and all(number(v) and abs(v) <= across for v in heights)
+    if not (isinstance(heights, list) and len(heights) == 2 and all(number(v) and abs(v) <= recipe['heightReach'] for v in heights)
             and 0 < heights[1] - heights[0] <= cover_span(recipe)):
         return None
     return kind, [float(v) for v in size], [float(v) for v in heights]
@@ -1642,11 +1648,13 @@ class Compiler:
             cover = dict(width=cover['width'], length=cover['length'], type=cover['height'], height=1)   # the first records
         shape = cover_shape(cover, recipe)
         if shape is None:
-            limit, tall = recipe['maxTiles'], recipe['maxHeight']
+            limit, flat, tall = recipe['maxTiles'], recipe['flatMaxTiles'], recipe['maxHeight']
             self.error('malformed', '%s: a cover block has a type of %s and either a size across of up to %d units each way '
-                       'and heights below and above its floor at most %d units apart (an invisible floor: a size alone), '
-                       'or a width and a length of 1 to %d tiles and a height of 1 to %d tiles'
-                       % (name, ' or '.join(sorted(recipe['heights'])), limit * TILE, cover_span(recipe), limit, tall), **where)
+                       '(an invisible floor %d) and heights below and above its floor at most %d units apart (an invisible '
+                       'floor: a size alone), or a width and a length of 1 to %d tiles (an invisible floor 1 to %d) and a '
+                       'height of 1 to %d tiles'
+                       % (name, ' or '.join(sorted(recipe['heights'])), limit * TILE, flat * TILE, cover_span(recipe), limit,
+                          flat, tall), **where)
             return
         kind, size, (z0, z1) = shape
         p = self.pose(rec, where)

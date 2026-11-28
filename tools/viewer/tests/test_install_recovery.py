@@ -6,6 +6,7 @@ in between kept and reported. On the temporary game installs of viewer_fixtures.
 import os
 from pathlib import Path
 import sys
+import tempfile
 import unittest
 from unittest import mock
 
@@ -170,11 +171,11 @@ class Recovery(unittest.TestCase):
 
     def test_the_game_running_is_one_look_at_the_process_table(self):
         """Review finding 50: no tasklist is started to ask whether XCOM runs."""
-        with mock.patch.object(procs, 'running', return_value=True) as running, mock.patch('subprocess.run') as run:
+        with mock.patch.object(procs, 'game_running', return_value=True) as running, mock.patch('subprocess.run') as run:
             self.assertTrue(REAL_GAME_RUNNING())
             self.assertTrue(REAL_DEP_GAME_RUNNING())
             self.assertTrue(REAL_GAME_RUNNING(Path('C:/Games/One')))
-        self.assertEqual(running.call_args_list, [mock.call('XComEW.exe', None)] * 2 + [mock.call('XComEW.exe', Path('C:/Games/One'))])
+        self.assertEqual(running.call_args_list, [mock.call(None)] * 2 + [mock.call(Path('C:/Games/One'))])
         run.assert_not_called()
         self.assertFalse(procs.running('NoSuchProgram-XMW.exe'))
 
@@ -194,6 +195,52 @@ class Recovery(unittest.TestCase):
             paths.clear()
             self.assertTrue(procs.running('XComEW.exe', r'C:\Games\One'))
         self.assertTrue(procs.exe_path(os.getpid()).lower().endswith('.exe'))
+
+    @unittest.skipUnless(procs.WINDOWS, 'the process table is read on Windows only')
+    def test_a_renamed_copy_of_the_game_s_exe_is_the_game(self):
+        """KB-7 (F-84): a game started from a copy of XComEW.exe under another name is the install's game, told by its
+        bytes (the same size and first 64 KB as the XComEW.exe beside it): a launcher of another size, or one of the
+        same size with other bytes, never is; another install's renamed copy runs beside (T-52)."""
+        game, other = b'MZ' + bytes(range(256)) * 300, None
+        other = bytearray(game); other[100] ^= 0xFF
+        with tempfile.TemporaryDirectory() as root:
+            def install(name, launcher):
+                bins = Path(root, name, 'XEW', 'Binaries', 'Win32')
+                bins.mkdir(parents=True)
+                (bins / 'XComEW.exe').write_bytes(game)
+                if launcher is not None: (bins / 'XCOMLauncher.exe').write_bytes(launcher)
+                return Path(root, name), str(bins)
+            one, one_bins = install('One', game)                 # the renamed copy
+            two, two_bins = install('Two', bytes(other))         # the same size, other bytes
+            three, three_bins = install('Three', b'MZ' + bytes(4606))     # the stand-in launcher (4.6 KB)
+            Path(one_bins, 'Renamed.exe').write_bytes(game)      # a copy under a name of its own, in its install
+            table, paths = {}, {}
+
+            def look(rows):
+                table.clear(); paths.clear()
+                for pid, (name, folder) in rows.items():
+                    table[pid] = (1, name)
+                    if folder: paths[pid] = str(Path(folder, name))
+            with mock.patch.object(procs, '_processes', side_effect=lambda: dict(table)), \
+                    mock.patch.object(procs, 'exe_path', side_effect=lambda pid: paths.get(pid)):
+                look({21: ('XCOMLauncher.exe', one_bins)})
+                self.assertEqual([procs.game_running(one), procs.game_running(), procs.game_running(two)], [True, True, False])
+                self.assertEqual([procs.game_running_elsewhere(two), procs.game_running_elsewhere(one)], [True, False])
+                look({22: ('XCOMLauncher.exe', two_bins)})
+                self.assertEqual([procs.game_running(two), procs.game_running(), procs.game_running_elsewhere(one)], [False, False, False])
+                look({23: ('XCOMLauncher.exe', three_bins)})
+                self.assertEqual([procs.game_running(three), procs.game_running_elsewhere(one)], [False, False])
+                look({23: ('XCOMLauncher.exe', three_bins), 24: ('XComEW.exe', three_bins)})
+                self.assertEqual([procs.game_running(three), procs.game_running_elsewhere(three), procs.game_running_elsewhere(one)], [True, False, True])
+                look({25: ('Renamed.exe', one_bins)})        # (found by the install's own exe names; elsewhere, by the known name only)
+                self.assertEqual([procs.game_running(one), procs.game_running(), procs.game_running_elsewhere(two)], [True, False, False])
+                look({26: ('XCOMLauncher.exe', None)})       # a copy whose path can't be read: not counted
+                self.assertEqual([procs.game_running(one), procs.game_running()], [False, False])
+                look({27: ('XComEW.exe', None)})             # an XComEW.exe whose path can't be read: running, as before
+                self.assertTrue(procs.game_running(one))
+                # side by side: the user plays Two's game while a run uses One
+                look({28: ('XComEW.exe', two_bins), 29: ('explorer.exe', r'C:\Windows')})
+                self.assertEqual([procs.game_running(one), procs.game_running_elsewhere(one), procs.game_running(two)], [False, True, True])
 
 
 class Pruning(unittest.TestCase):

@@ -2084,7 +2084,8 @@ the fix).
   doors from interact points and lines, drops down the neighbour's column, jumps up the columns), then the ladders.
 - **What it corrects**: the runtime rebuild makes typed links too (the same function: native-code-notes.md said plain
   only); a ladder takes only the first DropDown of its top tile; a ladder's height is its component's Bounds' (the
-  editor's tools/viewer/ladders.py is 0.1 to 33 units short); bit 0x100000 does not test the tile's own floor and its
+  editor's tools/viewer/ladders.py was 0.1 to 33 units short; since 28 November 2026 it counts from the actor's place as
+  the game does, and is up to 0.13 short: the collision's box, not in the export); bit 0x100000 does not test the tile's own floor and its
   reads wrap at the grid's +X edge.
 - **Left**: 1,815 diagonal sweeps of 1,111,854 disagree (pieces tile_world does not model: bushes saved without
   collision, skeletal meshes, fracturing pieces' fragments; and slope faces the bake's sweep passes); four links into
@@ -4357,8 +4358,14 @@ CSmallScout_Farm's ramp gave no cover; raised a few units by hand, they did.
   arguments nor the folder alone ends it; what the stub does differently wasn't found. Without the two variables a
   start by hand logs up to the memory line and ends (`appRequestExit(1)`).
 - It is reported to work on other machines (a user's Play in game went straight into the game with it). There the
-  game runs as `XCOMLauncher.exe`, a name the editor's `installs.game_running` doesn't look for: it would not see
-  the game running or closing (F-73's config put back too early, installs allowed while it runs). Not handled.
+  game runs as `XCOMLauncher.exe`, a name the editor's `installs.game_running` didn't look for: it would not see
+  the game running or closing (F-73's config put back too early, installs allowed while it runs; KB-7).
+  **Handled since 28 November 2026:** `tools/viewer/procs.py` (`game_running`, `game_running_elsewhere`, the one
+  home of the question) tells the game by its image: `XComEW.exe`, or a copy of the `XComEW.exe` beside it under
+  another name (the same size and first 64 KB). A launcher, the real one (1.2 MB) or the stand-in (4.6 KB), is no
+  copy of the game's 27.8 MB, so it never counts. The renamed copy is seen for an install under any exe name in its
+  `XEW\Binaries\Win32`, and for another install as `XCOMLauncher.exe`. Checked on made-up folders and a mocked
+  process table (`test_install_recovery.py`); not seen with a real renamed copy here, where it quits.
 - Fix here: a stand-in launcher, `tools/lab/XComLauncherSkip.cs` (4.6 KB, built with `csc`), that starts the
   `XComEW.exe` beside it with `-FROMLAUNCHER` and its own arguments, as the real launcher does after the click, with
   no `-LANGUAGE=`. Through Steam in the lab copy: stub, stand-in, `XComEW.exe -FROMLAUNCHER -nostartupmovies

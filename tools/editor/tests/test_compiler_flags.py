@@ -296,7 +296,7 @@ class FlagsAndFloorTests(unittest.TestCase):
     def test_a_maps_ladder_whose_end_loses_its_floor_is_warned_of(self):
         s = flagged(assembly_scene())
         ladder = next(o for o in s['objects'] if o['actor'] == PL + 'XComLadder_20')
-        e = ladders.ends(ladder['location'], ladder['rotation'], ladders.extent_z(dict(meshes=s['meshes']), ladder),
+        e = ladders.ends(ladder['location'], ladder['rotation'], ladders.height_of(dict(meshes=s['meshes']), ladder),
                          compiler.tile_corner(s['tileGrid']), ladders.floor_tiles(s))
         self.assertTrue(e['climbs'])
         for f in s['tactical']['floorTiles']:

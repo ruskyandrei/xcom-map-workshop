@@ -311,7 +311,9 @@ const { addToGroup, changeGroups, groupShortcut, liveGroup, liveKeys, liveMember
 // Align (align.js): the others of the selection lined up with a target, the selection aligned to the grid, its
 // levels or its game pose, the piece panel's Align section and its white box on the target.
 const { align, alignPanel, alignToGamePose, alignToGrid, alignToLevel, saveAlignPrefs } = createAlign({
-  $, flashHint, floorBaseOf, floorSupportOf, gizmo, liveGroup, memberOf, world,
+  $, assemblyOf, flashHint, floorBaseOf, floorSupportOf, gizmo, liveGroup, memberOf, world,
+  // a piece's pose rule, as the gizmo has it (Align's Turn says when it turns one off its game pose)
+  poseRule: root => (isFree(root.userData.source.added?.generated) ? null : recipeOf(root.userData.source)),
   // the tile grid's corner and lowest level (the world's middle without one): where Align to grid counts from
   gridBase: () => { const o = gridOrigin(); return o ? [o[0], o[1], data?.tileGrid?.origin?.[2] ?? 0] : [0, 0, 0]; },
   // (made with the selection, further down: called through, since it is not made yet while this runs)
@@ -337,7 +339,7 @@ const { showPop } = createPopups({
 // area lights following their glowing pieces, the reach, the drag handles (the picked effect's and sound's too),
 // and the project's light records.
 const { addedLight, addedLightOf, addLightRoots, applyLightRecord, applyMapLighting, areaOwner, assignOwner,
-        buildLights, changeLight, clearLightEdits, commitColour, commitLightField, endLightDrag, handlesNear,
+        buildLights, changeLight, clearLightEdits, commitChannel, commitColour, commitLightField, endLightDrag, handlesNear,
         hoverHandle, lightClip, lightEdited,
         lightEntries, lightingModes, lightPanel, lightPose, lightRecords, lightsBlocked, lightShapes, lightSource,
         lookOptions, setLook, toggleLook,
@@ -824,8 +826,8 @@ const { kindButton, selectKind } = createSelectKind({
 // Invisible kind, the ground under an invisible floor, the piece panel's cover section, and the handles on a
 // picked cover piece and their drags.
 const { askLineCollision, collisionMesh, commitCover, coverEntries, coverFacesNow, coverHandleNear, coverHandlePoint,
-        coverOf, coverPanel, coverRecipe, coverVersion, endCoverDrag, fitFloor, FLOOR_CLEARANCE, groundAt,
-        handleCover, hoverCoverHandle, moveCoverDrag, setCover, startCoverDrag,
+        coverOf, coverPanel, coverRecipe, coverVersion, endCoverDrag, fitFloor, groundAt,
+        handleCover, hoverCoverHandle, moveCoverDrag, placedFloorTop, setCover, startCoverDrag,
         updateCoverHandles } = createCoverWiring({
   $, alongLine, camera, editChanged, gizmo, gridOrigin, HANDLE_PICK, materialCache, pickables, projector, renderer,
   restingHint, sceneChanged, select, showPop, track, volumeHint, world });
@@ -838,11 +840,11 @@ const { addLarge, announceCarried, boxMatrix, carryCopy, chooseEntry, chooseLibr
         stopPlacing } = createClipboard({
   $, actorPose, addedEffect, addedLight, addedObject, addEffectRoots, addLightRoots, addRoots, askLineCollision,
   assemblyOf, banner, boundsOf, buildRoots, busy, BUSY_PIECES, busyStart, cloneGroup, cloneGroups,
-  copyVolumes, coverEntries, effectFollows, effectTemplate, effectViewOnly, flashHint, FLOOR_CLEARANCE, floorSupportOf,
-  ghostEdges, ghostLikeness, ghostLine, gizmo, gridOrigin, groundAt, groundHeight, groupChain, hoverLikeness,
+  copyVolumes, coverEntries, effectFollows, effectTemplate, effectViewOnly, flashHint, floorSupportOf,
+  ghostEdges, ghostLikeness, ghostLine, gizmo, gridOrigin, groundHeight, groupChain, hoverLikeness,
   isForeignTarget, libraryTemplate, lightClip, lightEntries, lightViewOnly, loaded, madeShape,
   makeVolume, materialCache, materialKey, memberOf, memberRecord, newBuildingId, nextFrame, ownerRoot, ownVolumeLayer,
-  partsOf, pasteVolumes, pick, prefabClip, prefabPlacementProblem, prefabRecords, rayAt, removeEffectRoots, removeLightRoots,
+  partsOf, pasteVolumes, pick, placedFloorTop, prefabClip, prefabPlacementProblem, prefabRecords, rayAt, removeEffectRoots, removeLightRoots,
   removeRoots, restingHint, sceneChanged, selectionWords, setLightsShown, setNormalLights, setVolumeBox,
   spawnAddEntries, startSpawnPlacing, startZonePlacing, stopSpawnPlacing, stopZonePlacing, unscaled,
   volumeBox, volumeCopy, world, zoneEntries, diagonalEntries, startDiagonalPlacing, stopDiagonalPlacing, zoneClip, spawnClip, markClip,
@@ -1366,7 +1368,7 @@ $('editKind').onclick = e => selectKind(e.shiftKey);
 $('effectKind').onclick = e => { selectKind(e.shiftKey); e.target.blur(); };
 $('editCopy').onclick = () => copySelection();
 $('editDelete').onclick = () => deleteSelection();
-for (const id of ['alignX', 'alignY', 'alignZ', 'alignBy']) $(id).onchange = e => { saveAlignPrefs(); e.target.blur(); };
+for (const id of ['alignX', 'alignY', 'alignZ', 'alignTurn', 'alignBy']) $(id).onchange = e => { saveAlignPrefs(); e.target.blur(); };
 $('alignGo').onclick = () => align();
 $('alignGrid').onclick = e => { alignToGrid(); e.currentTarget.blur(); };
 $('alignLevel').onclick = e => { alignToLevel(); e.currentTarget.blur(); };
@@ -1388,12 +1390,7 @@ for (const [id, key] of [['lightBrightness', 'brightness'], ['lightRadius', 'rad
                          ['lightInner', 'innerConeAngle'], ['lightOuter', 'outerConeAngle']])
   $(id).addEventListener('change', e => commitLightField(key, e.target));
 for (const [k, id] of ['lightR', 'lightG', 'lightB'].entries())
-  $(id).addEventListener('change', e => {
-    const root = lightRoots.get(selected);
-    if (!root) return;
-    const bytes = [...root.userData.values.color]; bytes[k] = Number(e.target.value);
-    commitColour(bytes);
-  });
+  $(id).addEventListener('change', e => commitChannel(k, e.target.value));
 $('lightColor').addEventListener('change', e => {
   const hex = e.target.value;
   commitColour([1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16)));

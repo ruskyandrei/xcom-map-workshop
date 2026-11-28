@@ -22,6 +22,12 @@ const COLOURS = { high: 0xe0a040, low: 0x6fc0e0, floor: 0x7fd07f, block: 0xd07ad
 
 export const isFloor = c => c?.type === 'floor';
 export const isBlocker = c => c?.type === 'block';
+/** The most a piece of `type` may be across each way, in units (compiler.cover_shape): the recipe's maxTiles for a
+ *  block, its flatMaxTiles for an invisible floor (the Build makes a floor one actor a tile). */
+export function coverAcross(recipe, type) {
+  const tiles = recipe.flat?.includes(type) ? recipe.flatMaxTiles ?? recipe.maxTiles : recipe.maxTiles;
+  return (tiles ?? 16) * TILE;
+}
 /** What a block gives units beside it, in words: "high cover", "low cover", "no cover". */
 export const coverWords = c => (isBlocker(c) ? 'no cover' : `${c.type} cover`);
 /** A type's first heights (below and above the floor): the recipe's. */
@@ -109,7 +115,7 @@ export function resizedCover(c, recipe, [, axis, side], delta, snap) {
   // the least a side or height moved in steps can come to: the nearest step that keeps `least` (or `least` itself)
   const kept = (from, least, step) => (step ? from - Math.floor((from - least) / step + 1e-9) * step : least);
   if (axis < 2) {
-    const step = steps.across, max = (recipe.maxTiles ?? 16) * TILE;
+    const step = steps.across, max = coverAcross(recipe, c.type);
     let size = c.size[axis] + stepped(delta, step);
     if (size < MIN_ACROSS) size = kept(c.size[axis], MIN_ACROSS, step);
     if (size > max) size = Math.max(c.size[axis], step ? c.size[axis] + Math.floor((max - c.size[axis]) / step + 1e-9) * step : max);
@@ -134,13 +140,17 @@ export function retyped(c, recipe, type) {
 // ---- what the game makes of a cover piece (moved from app.js, review finding 22)
 // A cover piece's footprint against the map's tiles, as the game's tile rebuild reads it (research/native/cover-build.md,
 // sections 2 to 5; cover-block-handles-plan.md, section 1; EXP-59 to play). `at(u, v)` is a point of the piece's own
-// frame (its corner's floor, game axes) in the world, `local(x, y)` a world point across in its frame.
-export function coverFrame(root) {
-  root.updateMatrixWorld(true);
-  const toLocal = root.matrixWorld.clone().invert();
-  const at = (u, v, w = 0) => { const p = new THREE.Vector3(u, w, v).applyMatrix4(root.matrixWorld); return [p.x, p.z, p.y]; };
+// frame (its corner's floor, game axes) in the world, `local(x, y)` a world point across in its frame. frameOf gives
+// it for a piece drawn at a matrix (viewer space), so a place it is not at yet can be asked (a floor placed: KB-4).
+export function frameOf(matrix) {
+  const toLocal = matrix.clone().invert();
+  const at = (u, v, w = 0) => { const p = new THREE.Vector3(u, w, v).applyMatrix4(matrix); return [p.x, p.z, p.y]; };
   const local = (x, y, z) => { const p = new THREE.Vector3(x, z, y).applyMatrix4(toLocal); return [p.x, p.z, p.y]; };
   return { at, local };
+}
+export function coverFrame(root) {
+  root.updateMatrixWorld(true);
+  return frameOf(root.matrixWorld);
 }
 // The game's numbers (cover-build.md): a tile is occupied when its box, 48 each way across and 28 to 92 over its level's
 // bottom, meets a piece at least 4 units through every way (or 384 across); fully occupied, with no floor to stand on,

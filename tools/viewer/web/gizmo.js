@@ -57,6 +57,16 @@ export function recipeMove(delta, actor, from, origin) {
   return actorMatrix(near.location, near.rotation).multiply(actor.clone().invert());
 }
 
+/** The move (viewer space) that gives an actor (its matrix `actor`, viewer space, no scale) the rotation `rotation`
+ *  (rotator units), about its own pivot, or about the point `about` (viewer space) when one is given: Align's Turn. */
+export function turnMove(actor, rotation, about = null) {
+  const at = new THREE.Vector3().setFromMatrixPosition(actor);
+  const delta = actorMatrix([at.x, at.z, at.y], rotation).multiply(actor.clone().invert());
+  if (!about) return delta;
+  return new THREE.Matrix4().makeTranslation(about.x, about.y, about.z).multiply(new THREE.Matrix4().extractRotation(delta))
+    .multiply(new THREE.Matrix4().makeTranslation(-about.x, -about.y, -about.z));
+}
+
 // lockedGroup(source): the id of the locked group (the user's own, kept in the project) this piece belongs to, or null.
 // fixed(source): a piece that never moves (a streamed package's, shown for reference): it can be picked to inspect, but
 // no selection takes it in.

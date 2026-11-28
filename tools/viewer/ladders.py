@@ -3,7 +3,7 @@ streamed patches that stand in for one (private/plans/done/cars-doors-ladders-pl
 research/native/ladder-links.md).
 
 The rebuild makes a ladder's two links from its foot tile: the foot tile (the tile of B = L − 16·fwd + (0, 0, 8)) must
-have floor, and the top tile (the tile of T = L + 76·fwd + (0, 0, h + 8), h = 2 × (the mesh's bounds extent z + 1)), or
+have floor, and the top tile (the tile of T = L + 76·fwd + (0, 0, h + 8), h the ladder's height, `height`), or
 the tile below it, must have floor too: that one is the linked top tile T′, which gets the down link. These reproduce
 Bar's baked links exactly. LWR's patches hold hidden ladders beside some of a map's own (patch_bar's XComLadder_11 and
 _15 beside Bar's two): one whose ends are a map ladder's, or the nearest within half a tile, goes with that ladder, and
@@ -19,12 +19,21 @@ NEAR = 48.0          # how far a near helper may stand from its ladder (half a t
 TURN = 65536
 
 
-def points(location, rotation, extent_z):
+def height(bounds):
+    """A ladder's height (the game's GetHeight, research/native/neighbour-links.md section 0): its mesh's bounds box
+    (the export's seven floats: origin, extent, radius) grown by 1, against the actor's own place:
+    max(top, 0) - min(bottom, 0) in z. A box that starts above its origin (SupplyShipLadder_448's) counts from the
+    origin; for one about it this is 2 × (extent z + 1), as before. The collision's own box, which the game unites
+    with the mesh's (0.1 to 0.13 more on most ladders, F-154), is not in the export."""
+    oz, ez = float(bounds[2]), float(bounds[5])
+    return max(oz + ez + 1, 0.0) - min(oz - ez - 1, 0.0)
+
+
+def points(location, rotation, h):
     """(top T, foot B): the climb's two points, for a ladder at `location` turned `rotation` (rotator units; pitch and
-    roll are 0 on every ladder seen) whose mesh's bounds extent in z is `extent_z`."""
+    roll are 0 on every ladder seen) whose height is `h` (height)."""
     yaw = rotation[1] * 2 * math.pi / TURN
     fx, fy = math.cos(yaw), math.sin(yaw)
-    h = 2 * (extent_z + 1)
     top = (location[0] + TOP_REACH * fx, location[1] + TOP_REACH * fy, location[2] + h + END_LIFT)
     foot = (location[0] - FOOT_BACK * fx, location[1] - FOOT_BACK * fy, location[2] + END_LIFT)
     return top, foot
@@ -35,12 +44,12 @@ def tile_of(point, origin, size=TILE_SIZE):
     return tuple(int(math.floor((point[k] - origin[k]) / size[k])) for k in range(3))
 
 
-def ends(location, rotation, extent_z, origin, floors):
+def ends(location, rotation, h, origin, floors):
     """A ladder's ends against `floors` (a set of tiles with floor: the export's floorTiles), their tiles counted from
     `origin`, the corner the game counts its tiles from (compiler.tile_corner): dict(top, foot (points),
     topTile, footTile, linkedTop (T′: the top tile, or the one below it, with floor; None if neither has), footFloor,
     climbs, why (what is missing: 'foot', 'top'))."""
-    top, foot = points(location, rotation, extent_z)
+    top, foot = points(location, rotation, h)
     t, f = tile_of(top, origin), tile_of(foot, origin)
     below = (t[0], t[1], t[2] - 1)
     linked = t if t in floors else below if below in floors else None
@@ -64,9 +73,10 @@ def full_tiles(scene):
     return {(x, y, z) for x, y, z0, z1 in runs for z in range(z0, z1 + 1)}
 
 
-def extent_z(scene, obj):
+def height_of(scene, obj):
+    """The height of a ladder of the export (height of its mesh's bounds), or None when its mesh has none."""
     bounds = ((scene.get('meshes') or {}).get(obj.get('mesh')) or {}).get('bounds')
-    return float(bounds[5]) if bounds else None
+    return height(bounds) if bounds else None
 
 
 def helpers(scene):
@@ -82,10 +92,10 @@ def helpers(scene):
             and o.get('sourcePackage') == scene.get('name')]
 
     def tiles(o):
-        e = extent_z(scene, o)
-        if e is None:
+        h = height_of(scene, o)
+        if h is None:
             return None
-        top, foot = points(o['location'], o['rotation'], e)
+        top, foot = points(o['location'], o['rotation'], h)
         return tile_of(top, origin, size), tile_of(foot, origin, size)
 
     mine = {o['actor']: tiles(o) for o in base}

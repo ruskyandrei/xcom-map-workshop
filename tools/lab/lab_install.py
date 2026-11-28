@@ -6,10 +6,10 @@ Until 9 November 2026 the editor's Project menu ran the same install (Install as
 starts the game on a map by name instead (tools/viewer/play.py, EXP-29), and the test slot is this tool's alone
 (deploy_fixture.py reset puts LWR's own first mission back).
 
-  python -B tools/lab/lab_install.py install [<package folder>] [--dry-run]
-  python -B tools/lab/lab_install.py watch [--every 10] [--pending]
-  python -B tools/lab/lab_install.py status
-  python -B tools/lab/lab_install.py uninstall <deploy record> [--dry-run]
+  python -B tools/lab/lab_install.py install [<package folder>] [--game lab|lab3|<folder>] [--dry-run]
+  python -B tools/lab/lab_install.py watch [--every 10] [--pending] [--game ...]
+  python -B tools/lab/lab_install.py status [--game ...]
+  python -B tools/lab/lab_install.py uninstall <deploy record> [--game ...] [--dry-run]
 
 - install: the given package, or else the newest package in the builds folder that is new (its manifest's buildId is
   not in the ledger, <work>/installed-builds.json). It is tools/bake/deploy_fixture.py's deploy with the package's
@@ -27,8 +27,10 @@ starts the game on a map by name instead (tools/viewer/play.py, EXP-29), and the
 - uninstall: deploy_fixture.py restore of an install's deploy record (the record named in the ledger), which also
   undoes the deploys it replaced.
 
-The builds folder is the editor's settings' output folder (tools/viewer/settings.py), or --builds. The lab copy and
-the work folder are deploy_fixture's, from the same settings (tools/lab/labpaths.py).
+The builds folder is the editor's settings' output folder (tools/viewer/settings.py), or --builds. The lab copy is the
+one --game names (its folder, or its copy's name: lab, lab3), else the folder Steam runs while it is a lab copy
+(labpaths.lab_copy: a default never lands on the user's own copy); the work folder is deploy_fixture's, from the same
+settings (tools/lab/labpaths.py). The ledger says which copy each install went into.
 """
 import argparse
 import datetime
@@ -41,6 +43,7 @@ TOOLS = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(TOOLS / 'bake'))
 sys.path.insert(0, str(TOOLS / 'viewer'))
 import deploy_fixture  # noqa: E402
+import labpaths  # noqa: E402  (beside this file; deploy_fixture puts tools/lab on the path too)
 
 SCHEMA = 'xcom-map-workshop/variant-package'
 
@@ -107,7 +110,8 @@ def install(folder, game=None, work=None, dry=False, now=None):
     if not dry:
         ledger = read_ledger(work)
         ledger[m['buildId']] = dict(package=str(folder), project=m['project'], variant=m['variant'],
-                                    record=plan['record'], installedAt=(now or datetime.datetime.now()).isoformat(timespec='seconds'))
+                                    record=plan['record'], game=game.name,
+                                    installedAt=(now or datetime.datetime.now()).isoformat(timespec='seconds'))
         write_ledger(work, ledger)
     return m, plan
 
@@ -120,7 +124,7 @@ def new_packages(builds, work):
 def ready(game):
     """None when the lab can take an install, else why not."""
     if not (Path(game) / 'XComLab-copy.txt').exists():
-        return 'the lab copy is not the active install'
+        return f'{game} is not a lab copy (no XComLab-copy.txt)'
     if deploy_fixture.game_running(game):
         return 'XCOM is running'
     return None
@@ -171,7 +175,7 @@ def status(work, game=None):
     game = deploy_fixture.default_game() if game is None else Path(game)
     ledger = read_ledger(work)
     for build, entry in sorted(ledger.items(), key=lambda kv: kv[1].get('installedAt') or kv[1].get('at') or '')[-5:]:
-        state = ('installed ' + entry['installedAt']) if 'installedAt' in entry else (
+        state = ('installed ' + entry['installedAt'] + (f' into {entry["game"]}' if entry.get('game') else '')) if 'installedAt' in entry else (
             'failed: ' + entry['failed'] if 'failed' in entry else 'superseded by ' + entry.get('superseded', '?'))
         print(f'{build}: {state}')
     maps = deploy_fixture.lines_of((Path(game) / 'XEW' / 'XComGame' / 'Config' / 'DefaultMaps.ini').read_bytes())
@@ -190,8 +194,17 @@ def main(argv=None):
     a.add_argument('--every', type=float, default=10.0, help='watch: seconds between looks (default %(default)g)')
     a.add_argument('--pending', action='store_true',
                    help='watch: also install new packages that were in the builds folder before it started')
+    a.add_argument('--game', help='the lab copy to install into: its folder, or its copy\'s name (lab, lab3); default: '
+                   'the folder Steam runs, when it is a lab copy')
     a.add_argument('--dry-run', action='store_true')
     args = a.parse_args(argv)
+    try:
+        game = labpaths.lab_copy(args.game)
+    except ValueError as error:
+        print(f'FAIL: {error}')
+        return 2
+    note = labpaths.copy_note(game)
+    if note: print(note)
     if args.builds is None:
         import settings
         args.builds = settings.load_settings()['output']
@@ -203,19 +216,19 @@ def main(argv=None):
                 print(f'no new package in {args.builds}')
                 return 0
             folder = new[-1][1]
-        m, plan = install(folder, dry=args.dry_run)
+        m, plan = install(folder, game=game, dry=args.dry_run)
         print(json.dumps(dict(buildId=m['buildId'], **plan), indent=1))
     elif args.action == 'watch':
         try:
-            watch(args.builds, args.every, pending=args.pending)
+            watch(args.builds, args.every, game=game, pending=args.pending)
         except KeyboardInterrupt:
             pass
     elif args.action == 'status':
-        status(deploy_fixture.default_work())
+        status(deploy_fixture.default_work(), game=game)
     else:
         if args.target is None:
             a.error('uninstall needs the deploy record')
-        print(json.dumps(deploy_fixture.restore(args.target, dry=args.dry_run), indent=1))
+        print(json.dumps(deploy_fixture.restore(args.target, game=game, dry=args.dry_run), indent=1))
     return 0
 
 

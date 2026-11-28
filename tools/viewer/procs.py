@@ -15,6 +15,10 @@ processes, or the process group). `identity(pid)` is a process's creation time, 
 alone is reused), and `tree_alive(pid, created)` lists what is still running of a tree a server started before it
 restarted: the process itself and every live descendant reached through live parents. A PID read from a file is
 never killed: it is only asked about.
+
+It is also the one home of whether a game runs (`game_running`, `game_running_elsewhere`): a process is an install's
+game when its exe is `XComEW.exe`, or a copy of the `XComEW.exe` beside it under another name (KB-7, F-84: some
+players start the game from a copy named `XCOMLauncher.exe`), told by its bytes, not by its name.
 """
 import os
 from pathlib import Path
@@ -308,6 +312,107 @@ def running(image, folder=None):
     for pid in pids:
         path = exe_path(pid)
         if path is None or os.path.normcase(os.path.abspath(path)).startswith(root):
+            return True
+    return False
+
+
+# The game (KB-7, F-84): its exe, the folder an install keeps it in, and the name a renamed copy of it is known by
+GAME_EXE = 'XComEW.exe'
+GAME_FOLDER = ('XEW', 'Binaries', 'Win32')
+COPY_NAMES = frozenset({'xcomlauncher.exe'})
+_COPY_HEAD = 64 * 1024
+_copies, _listings = {}, {}     # is_game_image's answers by the two files' sizes and times; a folder's exe names by its time
+
+
+def is_game_image(path):
+    """Whether the exe at `path` is the game: named XComEW.exe, or a copy of the XComEW.exe beside it (the same size
+    and the same first 64 KB). A launcher, the real one (1.2 MB) or the lab's stand-in (4.6 KB), is no copy of the
+    game's 27.8 MB, so no list of launcher names is needed. A file that can't be read says False."""
+    if os.path.basename(path).lower() == GAME_EXE.lower():
+        return True
+    game = os.path.join(os.path.dirname(path), GAME_EXE)
+    try:
+        mine, theirs = os.stat(path), os.stat(game)
+    except OSError:
+        return False
+    if mine.st_size != theirs.st_size:
+        return False
+    key = (os.path.normcase(os.path.abspath(path)), mine.st_size, mine.st_mtime_ns, theirs.st_mtime_ns)
+    if key not in _copies:
+        try:
+            with open(path, 'rb') as a, open(game, 'rb') as b:
+                _copies[key] = a.read(_COPY_HEAD) == b.read(_COPY_HEAD)
+        except OSError:
+            return False
+    return _copies[key]
+
+
+def _game_names(folder=None):
+    """The exe names a game may run under (lower case): XComEW.exe, the renamed copies' known name, and with `folder`
+    (an install) every .exe in its XEW\\Binaries\\Win32 (one listing, kept while the folder's time is the same).
+    Only these are asked for their path, so a look costs a handful of calls, not one a process."""
+    names = {GAME_EXE.lower()} | COPY_NAMES
+    if folder is None:
+        return names
+    bins = os.path.join(folder, *GAME_FOLDER)
+    try:
+        key = (os.path.normcase(os.path.abspath(bins)), os.stat(bins).st_mtime_ns)
+    except OSError:
+        return names
+    if key not in _listings:
+        try:
+            _listings[key] = {n.lower() for n in os.listdir(bins) if n.lower().endswith('.exe')}
+        except OSError:
+            _listings[key] = set()
+    return names | _listings[key]
+
+
+def _under(path, folder):
+    return os.path.normcase(os.path.abspath(path)).startswith(os.path.join(os.path.normcase(os.path.abspath(folder)), ''))
+
+
+def game_running(folder=None):
+    """Whether XCOM: Enemy Within runs now, from one snapshot of the process table: a process named XComEW.exe, or one
+    whose exe is a copy of the XComEW.exe beside it (is_game_image: KB-7's renamed copy). With `folder` (an install),
+    only a game whose exe lies in it counts: another install's may run beside (T-52). As `running`: unknown process
+    state, and an XComEW.exe whose path can't be read, count as running; a copy whose path can't be read does not;
+    elsewhere than Windows, False."""
+    if not WINDOWS:
+        return False
+    try:
+        table = _processes()
+    except OSError:
+        return True
+    names = _game_names(folder)
+    for pid, (_, name) in table.items():
+        if name.lower() not in names:
+            continue
+        path = exe_path(pid)
+        if name.lower() == GAME_EXE.lower():
+            if folder is None or path is None or _under(path, folder):
+                return True
+        elif path is not None and is_game_image(path) and (folder is None or _under(path, folder)):
+            return True
+    return False
+
+
+def game_running_elsewhere(folder):
+    """Whether another install's game runs: XComEW.exe, or a copy of it named as the renamed copies are
+    (XCOMLauncher.exe), from outside `folder`; beside it a game of `folder` is started by side_by_side.py (T-52). A
+    process whose path can't be read is game_running's, not here; a table that can't be read, and anywhere but
+    Windows, say False."""
+    if not WINDOWS:
+        return False
+    try:
+        table = _processes()
+    except OSError:
+        return False
+    names = _game_names()
+    for pid, (_, name) in table.items():
+        if name.lower() not in names:
+            continue
+        path = exe_path(pid)
+        if path is not None and not _under(path, folder) and (name.lower() == GAME_EXE.lower() or is_game_image(path)):
             return True
     return False
 

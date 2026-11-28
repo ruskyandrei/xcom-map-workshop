@@ -9,7 +9,8 @@ import unittest
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import ladders  # noqa: E402
 
-CASES = json.loads(Path(__file__).with_name('ladder_cases.json').read_text(encoding='utf-8'))['cases']
+FILE = json.loads(Path(__file__).with_name('ladder_cases.json').read_text(encoding='utf-8'))
+CASES = FILE['cases']
 
 
 class Ends(unittest.TestCase):
@@ -17,7 +18,7 @@ class Ends(unittest.TestCase):
         self.assertGreaterEqual(len(CASES), 10)
         for c in CASES:
             with self.subTest(c['why']):
-                got = ladders.ends(c['location'], c['rotation'], c['extentZ'], c['origin'],
+                got = ladders.ends(c['location'], c['rotation'], c['height'], c['origin'],
                                    {tuple(t) for t in c['floors']})
                 want = dict(c['ends'])
                 for key in ('top', 'foot'):
@@ -30,9 +31,20 @@ class Ends(unittest.TestCase):
         # the tiles are those of the points, on the grid from the case's corner
         for c in CASES:
             with self.subTest(c['why']):
-                top, foot = ladders.points(c['location'], c['rotation'], c['extentZ'])
+                top, foot = ladders.points(c['location'], c['rotation'], c['height'])
                 self.assertEqual(list(ladders.tile_of(top, c['origin'])), c['ends']['topTile'])
                 self.assertEqual(list(ladders.tile_of(foot, c['origin'])), c['ends']['footTile'])
+
+    def test_the_heights(self):
+        """A ladder's height from its mesh's bounds, as the game's GetHeight has it (less the collision's box): a box
+        about its origin gives 2 x (extent + 1) as before; one standing off it counts from the origin (F-154: the
+        supply ship's ladder 33 units short before)."""
+        self.assertGreaterEqual(len(FILE['heights']), 5)
+        for c in FILE['heights']:
+            with self.subTest(c['why']):
+                self.assertAlmostEqual(ladders.height(c['bounds']), c['height'], delta=1e-9)
+        self.assertIsNone(ladders.height_of(dict(meshes={}), dict(mesh='none')))
+        self.assertEqual(ladders.height_of(dict(meshes=dict(m=dict(bounds=[0, 0, 0, 1, 1, 95, 9]))), dict(mesh='m')), 192)
 
     def test_every_verdict_is_among_the_cases(self):
         self.assertEqual({'+'.join(c['ends']['why']) for c in CASES}, {'', 'foot', 'top', 'foot+top'})

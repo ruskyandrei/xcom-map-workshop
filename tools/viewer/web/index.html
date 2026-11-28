@@ -54,7 +54,7 @@
     <button id="projectButton" class="pick projectpick" type="button" data-pop="projectMenu" aria-expanded="false" aria-haspopup="menu" title="Project: save, save as, open (Ctrl+S saves, Ctrl+O opens)"><small>Project</small><span id="projectTitle">None</span></button>
     <button id="mapButton" class="pick projectpick mappick" type="button" data-pop="mapMenu" aria-expanded="false" aria-haspopup="menu" title="The map that is open: its settings, missions and picture, and Open: another map or a prefab"><small>Map</small><span id="mapTitle">…</span></button>
     <label class="pick" id="missionPick" hidden><small>Mission</small><select id="mission" aria-label="Mission"></select></label>
-    <span id="previewChip" class="chip warn" hidden title="This layout is a patch preview built by the viewer; the game has not confirmed it">Experimental preview · not verified in game</span>
+    <span id="previewChip" class="chip warn" hidden title="A patch laid over its map as the viewer reads it. Projects are made on a map opened from the map browser.">Patch preview</span>
     <span class="spacer"></span>
     <span id="editCount" class="chip warn" hidden></span>
     <button id="queueChip" class="chip queuechip" type="button" hidden title="The build queue: open the project manager to follow it"></button>
@@ -300,7 +300,7 @@
       </div>
       <div class="landingusers"><span>Used by</span>
         <label class="check" title="Long War Rebalance lands here: the zone gets a line in the variant's landing zones"><input id="landingLwr" type="checkbox"> Long War</label>
-        <label class="check" title="Plain Enemy Within lands here: one of the map's own landings is moved to this zone in the package. A plain install has only as many landings as the map came with"><input id="landingEw" type="checkbox"> Plain EW</label>
+        <label class="check" title="Plain Enemy Within lands here: one of the map's own landings is moved to this zone in the package. A plain install has only as many landings as the map came with: ticking one more moves the mark from another zone"><input id="landingEw" type="checkbox"> Plain EW</label>
       </div>
       <div class="row">
         <button id="landingCopy" type="button" title="Copy this zone (Ctrl+C): Ctrl+V places the copy where you click. Ctrl+D makes one two tiles east at once">Copy</button>
@@ -532,10 +532,11 @@
           <label class="axis x" title="Line up along game X"><input id="alignX" type="checkbox">X</label>
           <label class="axis y" title="Line up along game Y"><input id="alignY" type="checkbox">Y</label>
           <label class="axis z" title="Line up along game Z (up)"><input id="alignZ" type="checkbox">Z</label>
+          <label class="axis turn" title="Turn each to stand as the target does: its rotation becomes the target's, about its own pivot (its middle with the Centre pivot)"><input id="alignTurn" type="checkbox">Turn</label>
           <select id="alignBy" aria-label="Align by" title="What lines up: the boxes' centres, their low edges (Z: their bottoms) or their high edges (Z: their tops)">
             <option value="centre">centres</option><option value="min">low edges</option><option value="max">high edges</option>
           </select>
-          <button id="alignGo" type="button" title="Move the other selected pieces (or groups) along the ticked axes so that they line up with the target; one undo step">Align</button>
+          <button id="alignGo" type="button" title="Move the other selected pieces (or groups) along the ticked axes so that they line up with the target, and with Turn ticked turn each to the target's rotation first; one undo step">Align</button>
         </div>
         <div id="alignText" class="grouptext how"></div>
         </div>
@@ -613,7 +614,7 @@
       <h3>Effects and sounds</h3>
       <dl class="keys"><dt>Shift+X</dt><dd>The Effects view (in the rail's Views list): the map's effects (sparks), sounds (speakers) and lens flares (stars), and those of the mission picked in the header, drawn over everything. Hover one for its name; click one to see what it plays, whether it starts with the mission, what of the mission's script names it and which floor hides it. A picked effect shows its system's fixed box, a picked sound where it is heard. The switches under its row in the Views list choose which kinds show</dd><dt>Edit one</dt><dd>Where the panel says the gizmo moves it: a picked effect or sound moves, turns, copies (Ctrl+C, Ctrl+V) and deletes as a piece does, groups with pieces (Ctrl+G) and goes back with Reset. One a piece carries moves with it until moved by itself; its panel's Keep where it is leaves it where the map has it. The Normal row's Effects and sounds switch draws and selects them with the pieces</dd><dt>Esc</dt><dd>In the Effects view: let the picked one go</dd></dl>
       <p>Gizmo axes: red is game X, blue is game Y, green is up (game Z). Edits are a trial until saved as a project (Ctrl+S); Build (Ctrl+B) saves it and makes its variant package, ready to install. Its panel's Bake the lighting is off by default: the build takes seconds and the edit's lighting is not right in the game, but its pathing, cover and line of sight are, for checking those first; tick it for the proper lighting, which takes minutes. Play (the header) starts XCOM straight in a battle on the open map, or on the project's build, with a test squad: pick Enemy Within if the game's launcher asks, and the battle starts by itself, with no campaign to start. With a project open it opens Build's panel first, to build it (Bake the lighting off by default) and play it once built, or to play its last build as it is when that is of what is on screen; the build is installed in your game under its own name, nothing of the game's own is changed, and it is taken out again when the game closes. Manage projects (Project menu) installs builds for campaigns, as additional maps or in place of the originals, and Game maps (the arrow beside Play) shows what the game uses and undoes any of it.</p>
-      <p class="helpscope"><b>What builds:</b> moving, rotating, deleting and copying scenery, props, breakable props (windows among them), collectibles, ladders, framed and frameless doors, cars, vans, fracturing walls and floors, physics props and lights. Ladders, doors and fracturing pieces use whole tiles and quarter turns. Pieces awaiting a build recipe carry a milestone in the inspector. A mission's own pieces and LWR's patches show for reference and can't be edited.</p>
+      <p class="helpscope"><b>What builds:</b> moving, rotating, deleting and copying scenery, props, breakable props (windows among them), collectibles, ladders, framed and frameless doors, cars, vans, fracturing walls and floors, physics props and lights. Ladders, doors and fracturing pieces use whole tiles and quarter turns. A mission's own pieces and LWR's patches show for reference and can't be edited.</p>
       <p id="helpVersion" class="helpversion"></p>
     </section>
     <div class="dock panel" role="toolbar" aria-label="View">

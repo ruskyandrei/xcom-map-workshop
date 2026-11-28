@@ -1,43 +1,46 @@
 // Align (refactor stage P8; the custom geometry improvements plan, 3.1 and 3.3, decisions D4, D5 and D12): the piece
 // panel's Align section. With two or more pieces or groups selected, the others lined up with one of them, the target,
-// along the chosen game axes (any of X, Y and Z), their boxes' centres, low edges or high edges meeting. With one or
+// along the chosen game axes (any of X, Y and Z), their boxes' centres, low edges or high edges meeting, and with Turn
+// ticked (Discord S24) each given the target's rotation first. With one or
 // more, its Align to row: Grid (L) puts the selection's pivot on the nearest multiple of the snap setting's steps
 // (gizmo.js alignToGrid), Level puts a floor piece's height on its map height's levels (alignToLevel), Game pose puts
 // a ladder, door, car, van or fracturing piece on its pose rule (gizmo.js alignToGamePose). What moves as one stays
 // together (a locked group, and with linked pieces on, linked pieces), and each is one undo step. Here: the choices
 // remembered in the browser (alignPrefs, saveAlignPrefs), the units moved and their names (alignUnits, unitBox,
-// unitName, unitLabel), the section with the white box on the target (alignPanel, targetHelper: the edit hub runs it
+// unitName, unitLabel), a unit's lead piece, whose rotation is the unit's (leadOf), the section with the white box on the target (alignPanel, targetHelper: the edit hub runs it
 // after an edit, edit_hub.js) and the moves (align, alignToGrid, alignToLevel, alignToGamePose).
 //
 // createAlign takes what it needs of app.js as one argument object, when app.js makes it: the gizmo, the scene, the
-// pieces that can be copied, a piece's member key and its group (groups.js), a floor piece's support and levels
-// (level_snap.js),
+// pieces that can be copied, a piece's member key and its group (groups.js), its assembly (map_families.js) and its pose
+// rule (scene_pieces.js recipeOf), a floor piece's support and levels (level_snap.js),
 // the tile grid's corner and lowest level, and the hints. Its own state is inside it (the white box); the target chosen
 // in the panel (alignTarget) is editor_state.js's, since app.js's handler of the target list sets it.
 import * as THREE from 'three';
 import { onHub } from './edit_hub.js';
 import { alignTarget, data, groupIndex, selected, setAlignTarget, snapMode, volumeRoots } from './editor_state.js';
 import { nearestLevel } from './floors.js';
-import { actorMatrix } from './gizmo.js';
+import { actorMatrix, placedPose, recipeMove, turnMove } from './gizmo.js';
 import { stepsOf } from './snap_steps.js';
 import { recall, remember } from './storage.js';
 import { plural, short } from './dom_words.js';
 
-export function createAlign({ $, copyablePieces, flashHint, floorBaseOf, floorSupportOf, gizmo, gridBase, liveGroup, memberOf,
-                              world }) {
+export function createAlign({ $, assemblyOf, copyablePieces, flashHint, floorBaseOf, floorSupportOf, gizmo, gridBase, liveGroup,
+                              memberOf, poseRule, world }) {
   // Align (the piece panel, with two or more pieces or groups selected): lines the others up with one of them, the
   // target, along the chosen game axes, any of X, Y and Z: their boxes' centres, low edges or high edges meet. The
   // target is the last one picked (the one the gizmo sits on) unless another is chosen in the panel; a white box marks
-  // it in the view. What moves as one stays together: a locked group, and with linked pieces on, linked pieces. Only
-  // moves, never turns; one undo step.
+  // it in the view. What moves as one stays together: a locked group, and with linked pieces on, linked pieces. With
+  // Turn ticked each is first turned to the target's rotation, about its lead's pivot (or its box's middle with the
+  // rail's Pivot on Centre), and its box measured after the turn. An explicit command: it rounds nothing, whatever the
+  // snap. One undo step.
   const AXES = { x: 'x', y: 'z', z: 'y' };   // game axis -> the viewer's
   const ALIGN = 'workshop.align';
   const targetHelper = new THREE.Box3Helper(new THREE.Box3(), 0xffffff);
   targetHelper.visible = false; world.add(targetHelper);
   // (alignTarget, the id of a piece of the chosen target or null for the last one picked: editor_state.js)
   function alignPrefs() {
-    try { const p = JSON.parse(recall(ALIGN)); if (p && Array.isArray(p.axes)) return p; } catch { /* the defaults */ }
-    return { axes: ['x'], by: 'centre' };
+    try { const p = JSON.parse(recall(ALIGN)); if (p && Array.isArray(p.axes)) return { ...p, turn: p.turn === true }; } catch { /* the defaults */ }
+    return { axes: ['x'], by: 'centre', turn: false };
   }
   function alignUnits() {
     const units = gizmo.units(copyablePieces()), holding = id => units.find(u => u.some(r => r.userData.source.id === id));
@@ -45,6 +48,27 @@ export function createAlign({ $, copyablePieces, flashHint, floorBaseOf, floorSu
     return { units, last, ref: holding(alignTarget) ?? last };
   }
   const unitBox = u => { const b = new THREE.Box3(); for (const r of u) b.expandByObject(r); return b; };
+  // a unit's box were it moved by `m` (viewer space): its roots put there for the measure, and back
+  function boxAt(u, m) {
+    const saved = u.map(r => r.matrix.clone());
+    for (const r of u) { r.matrix.premultiply(m); r.updateMatrixWorld(true); }
+    const b = unitBox(u);
+    u.forEach((r, i) => { r.matrix.copy(saved[i]); r.updateMatrixWorld(true); });
+    return b;
+  }
+  // A unit's lead, whose rotation is the unit's: its assembly's pivot piece (a car's body, a door's leaf), else the
+  // active piece when the unit holds it, else its first. Its actor's matrix where it is drawn now (viewer space).
+  function leadOf(u) {
+    const pivot = assemblyOf(u[0].userData.source)?.pivot, own = s => short(s.added?.from?.actor ?? s.actor);
+    return (pivot && u.find(r => own(r.userData.source) === short(pivot))) ?? u.find(r => r.userData.source.id === gizmo.active) ?? u[0];
+  }
+  const actorNow = (r, m = r.matrix) => { const s = r.userData.source;
+    return m.clone().multiply(new THREE.Matrix4().fromArray(s.matrix).invert()).multiply(actorMatrix(s.location, s.rotation)); };
+  // whether a move moves nothing (its turn within 1e-6, its shift within a hundredth of a unit: the maps' places are
+  // thousands of units out, so a matrix worked out and back keeps that much of a float's error)
+  const still = m => m.elements.every((v, k) => Math.abs(v - (k % 5 === 0 ? 1 : 0)) < (k >= 12 ? 1e-2 : 1e-6));
+  // whether a piece with a pose rule stands at a game pose at render matrix `m`
+  const atGamePose = (r, from, m) => still(recipeMove(new THREE.Matrix4(), actorNow(r, m), from, gridBase()));
   const unitName = u => {
     const g = liveGroup(memberOf(u[0].userData.source)), name = short(data.meshes[u[0].userData.source.mesh].name);
     return g && u.every(r => groupIndex.get(memberOf(r.userData.source)) === g) ? `the group of ${name}` : name;
@@ -74,7 +98,8 @@ export function createAlign({ $, copyablePieces, flashHint, floorBaseOf, floorSu
     const prefs = alignPrefs();
     for (const a of ['x', 'y', 'z']) $(`align${a.toUpperCase()}`).checked = prefs.axes.includes(a);
     $('alignBy').value = prefs.by;
-    $('alignGo').disabled = !prefs.axes.length;
+    $('alignTurn').checked = prefs.turn;
+    $('alignGo').disabled = !prefs.axes.length && !prefs.turn;
     // The target list: one entry per piece or group selected, the target chosen.
     const select = $('alignTarget'), options = units.map(u => [u[0].userData.source.id, unitLabel(u, last)]);
     if (select.dataset.key !== JSON.stringify(options)) {
@@ -83,30 +108,46 @@ export function createAlign({ $, copyablePieces, flashHint, floorBaseOf, floorSu
     }
     select.value = ref[0].userData.source.id;
     $('alignText').textContent = `Moves ${units.length === 2 ? 'the other one' : `the other ${units.length - 1}`} to line up with the target`
-      + ' (the white box in the view). X and Y are across the floor, Z is up.';
+      + ' (the white box in the view). X and Y are across the floor, Z is up. Turn also gives each the target\'s rotation,'
+      + ' about its own pivot (its middle with the Centre pivot), before it lines up.';
   }
   function saveAlignPrefs() {
-    const axes = ['x', 'y', 'z'].filter(a => $(`align${a.toUpperCase()}`).checked);
-    remember(ALIGN, JSON.stringify({ axes, by: $('alignBy').value }));
-    $('alignGo').disabled = !axes.length;
+    const axes = ['x', 'y', 'z'].filter(a => $(`align${a.toUpperCase()}`).checked), turn = $('alignTurn').checked;
+    remember(ALIGN, JSON.stringify({ axes, by: $('alignBy').value, turn }));
+    $('alignGo').disabled = !axes.length && !turn;
   }
   function align() {
-    const { axes, by } = alignPrefs(), { units, ref } = alignUnits();
-    if (units.length < 2 || !axes.length) return;
+    const { axes, by, turn } = alignPrefs(), { units, ref } = alignUnits();
+    if (units.length < 2 || (!axes.length && !turn)) return;
     const at = (b, k) => (by === 'min' ? b.min[k] : by === 'max' ? b.max[k] : (b.min[k] + b.max[k]) / 2);
+    // the target's rotation (rotator units), as its Place fields show it
+    const rotation = turn ? placedPose(leadOf(ref).userData.source, leadOf(ref).matrix).rotation : null;
     const goal = unitBox(ref), targets = [], before = [], after = [];
+    let turned = 0, offPose = 0;
     for (const u of units) {
       if (u === ref) continue;
-      const b = unitBox(u), d = new THREE.Vector3();
+      // turned first, about its lead's pivot or its box's middle (the choice a typed turn makes), then measured
+      let move = new THREE.Matrix4();
+      if (turn) {
+        const t = turnMove(actorNow(leadOf(u)), rotation, gizmo.pivot === 'centre' ? unitBox(u).getCenter(new THREE.Vector3()) : null);
+        if (!still(t)) { move = t; turned++; }
+      }
+      const b = still(move) ? unitBox(u) : boxAt(u, move), d = new THREE.Vector3();
       for (const a of axes) d[AXES[a]] = at(goal, AXES[a]) - at(b, AXES[a]);
-      if (d.lengthSq() < 1e-8) continue;
-      const move = new THREE.Matrix4().makeTranslation(d.x, d.y, d.z);
+      if (d.lengthSq() >= 1e-8) move = new THREE.Matrix4().makeTranslation(d.x, d.y, d.z).multiply(move);
+      if (still(move)) continue;
+      // (a ladder, door, car, van or fracturing piece turned off its game pose: turned all the same, and said)
+      if (u.some(r => { const from = poseRule(r); return from && atGamePose(r, from, r.matrix) && !atGamePose(r, from, move.clone().multiply(r.matrix)); })) offPose++;
       for (const r of u) { targets.push(r); before.push(r.matrix.clone()); after.push(move.clone().multiply(r.matrix)); }
     }
-    const what = `${axes.map(a => a.toUpperCase()).join(', ')} (${by === 'centre' ? 'centres' : by === 'min' ? 'low edges' : 'high edges'})`;
-    if (!targets.length) { flashHint(`Already aligned on ${what}`); return; }
+    const where = axes.length ? `${axes.map(a => a.toUpperCase()).join(', ')} (${by === 'centre' ? 'centres' : by === 'min' ? 'low edges' : 'high edges'})` : '';
+    if (!targets.length) { flashHint(turn ? `Already turned as the target${where ? ` and aligned on ${where}` : ''}` : `Already aligned on ${where}`); return; }
     gizmo.record({ redo: () => gizmo.applyMatrices(targets, after), undo: () => gizmo.applyMatrices(targets, before) });
-    flashHint(`Aligned ${plural(units.length - 1, 'piece')} with ${unitName(ref)} on ${what} · Ctrl+Z undoes it`);
+    const others = plural(units.length - 1, 'piece');
+    const done = turn ? `Turned ${turned === units.length - 1 ? others : `${turned} of ${others}`} to ${unitName(ref)}'s rotation${where ? ` and aligned them on ${where}` : ''}`
+      : `Aligned ${others} with ${unitName(ref)} on ${where}`;
+    const pose = offPose ? `; ${offPose === 1 ? 'one left its' : `${offPose} left their`} game pose (Game pose puts one back)` : '';
+    flashHint(`${done}${pose} · Ctrl+Z undoes it`);
   }
   // Align to grid (L): the selection's pivot on the nearest multiple of the snap setting's steps from the tile grid's
   // corner and lowest level (the world's middle without a grid).

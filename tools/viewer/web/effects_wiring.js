@@ -600,7 +600,7 @@ export function createEffectsWiring({ $, actorPose, assetUrl, baseMatrix, camera
         el.textContent = p && p.state !== 'failed' ? 'Stop' : 'Play';
         el.classList.toggle('on', Boolean(p && p.state !== 'failed'));
       } else {
-        el.textContent = !p ? '' : p.state === 'loading' ? 'loading…' : p.state === 'failed' ? (p.why ? `Not played: ${p.why}` : 'Not played…')
+        el.textContent = !p ? '' : p.state === 'loading' ? 'loading…' : p.state === 'failed' ? (p.why ? `Could not play: ${p.why}` : 'Could not play…')
           : `${time(p.audio.currentTime)} / ${time(p.audio.duration)}`;
         el.classList.toggle('bad', p?.state === 'failed');
       }
