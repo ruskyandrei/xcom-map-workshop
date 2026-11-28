@@ -244,6 +244,46 @@ class StageTests(unittest.TestCase):
         self.assertNotIn('blasts', made)
         self.assertTrue({'generated', 'blasts', 'breaksFurther'} <= set(stage.PIECE_FIELDS))
 
+    def test_a_prefabs_car_without_a_part_is_tested_as_one_car(self):
+        # (the broken props and car parts plan, S22) a prefab whose car lost its door in the builder: the stage's
+        # compile makes the body and its glass one car of the pieces it has, with no warning; the door copied alone
+        # in another prefab place is a prop of its own
+        class Library:
+            """A donor map's car: body XComDestructibleActor_1 naming its glass, and a door."""
+            def record(self, target, sky=False):
+                cls = dict(XComDestructibleActor_1='XComDestructibleActor', XComFracLevelActor_1='XComFracLevelActor',
+                           XComDestructibleActor_2='XComDestructibleActor')
+                objs = [dict(id=n, actor=stage.LEVEL + '.' + n, component=n + '.StaticMeshComponent_0',
+                             sourcePackage='Donor', layer='base', actorClass=c, mesh='m', materials=[], location=[0, 0, 64],
+                             rotation=[0, 0, 0], scale=[1, 1, 1], hidden=False, floors=[], prefab='PrefabInstance_1',
+                             partner=stage.LEVEL + '.XComFracLevelActor_1' if n == 'XComDestructibleActor_1' else None,
+                             componentTransform=[[1, 0, 0, 0], [0, 1, 0, 0], [0, 0, 1, 0], [0, 0, 0, 1]],
+                             matrix=[1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 64, 1])
+                        for n, c in cls.items()]
+                members = sorted(o['actor'] for o in objs)
+                record = dict(version=13, key='car', grid=list(GRID['origin']),
+                              source=dict(package='Donor', level='base', actor=target['actor'].split('.')[-1], sha256='d' * 64),
+                              objects=objs, meshes={'m': dict(bounds=[0, 0, 50, 48, 48, 50, 100])},
+                              assembly=dict(family='car', members=members, pivot=stage.LEVEL + '.XComDestructibleActor_1', leaves=[]))
+                cls_of = cls[target['actor'].split('.')[-1]]
+                return record, dict(key='car', actorClass=cls_of, placeable=True, reason=None, family='car',
+                                    assembly=dict(family='car', members=3))
+        body, glass, door = source('Body'), source('Glass', actor='XComFracLevelActor_1'), source('Door', actor='XComDestructibleActor_2')
+        body.update(prefab='car-instance', partner='Glass')
+        glass.update(prefab='car-instance')
+        door['location'] = [240, 48, 64]
+        doc = snapshot(pieces=[body, glass, door])
+        scene = dict(name=stage.MAP, source=dict(sha256='a' * 64), exporterVersion=20, tileGrid=GRID, objects=[], meshes={},
+                     buildings=[], lights=[], lightMetadata=dict(version=1, areaMatcher=1), diagnostics=[])
+        with patch.object(stage, 'stock_overrides', return_value=[]):
+            project, ids = stage.make_project(doc, scene, dict(grid=[36, 36], translation=[0, 0, 0]),
+                                              {p['actor']: p['from'] for p in (body, glass, door)}, TEST)
+        report, errors, issues = stage.compile_stage(project, scene, Library(), ids, {'Donor': 'd' * 64})
+        self.assertEqual((errors, [i['code'] for i in issues if i.get('leftOut') or i['code'].startswith('assembly')]), ([], []))
+        (car,) = report['assemblies']
+        self.assertEqual((car['family'], len(car['members'])), ('car', 2))
+        self.assertEqual(sorted(e.get('assembly') is None for e in report['entities']), [False, False, True])
+
     def test_a_map_lights_wide_stored_cone_becomes_the_cone_it_lights_as(self):
         # a prefab saved before the page capped them: the Small Landed UFO's blue spots hold the map's stored 100
         spot = light('spot')

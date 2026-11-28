@@ -27,8 +27,9 @@ breakable pieces (its copies, and the map's own pieces of it left in place), so 
 with it. A group's lock is the editor's alone.
 
 Every piece is in a family (FAMILIES; private/plans/done/cars-doors-ladders-plan.md, section 3.4). Ladders, doors, cars and vans
-are assemblies (assemblies(): a car's parts, a door's leaf and its frame, a ladder alone): an edit names all of an
-assembly's pieces with one move. On the grid (grid_move: whole tiles, whole storeys and quarter turns from the
+are assemblies (assemblies(): a car's parts, a door's leaf and its frame, a ladder alone): an edit moves or deletes
+an assembly's core (a car's body and its glass, a door's leaf, the ladder) as one, with the parts it takes along by
+the same move or delete; a part edited on its own is a piece of its own (since 28 November 2026, S22). On the grid (grid_move: whole tiles, whole storeys and quarter turns from the
 original) everything the map saves per tile maps exactly; since 10 November 2026 any other pose builds too, with an
 off-grid warning naming the nearest pose on the grid (the user took the editor's snapping limits away; the Build
 carries the per-tile data by the exact move). A family builds once it has passed in the game (ladders, doors with a
@@ -44,7 +45,7 @@ columns are saved one to a tile and the Build carries them with the copy, which 
 storeys and quarter turns (off the grid: the off-grid warning). A physics prop takes any pose. The Build makes both in the map itself (NATIVE_CLASSES).
 
 Anything else is never built partly or approximately: families not built yet (they name their milestone),
-assemblies edited in part, pieces of other levels than the base map's, components offset from their actor, and
+pieces of other levels than the base map's, components offset from their actor, and
 records the export lacks. A record of that kind, or one that is malformed, is left out and named (the report's
 `leftOut`) and the rest builds; an error (a document or export the compiler can't read, a project that would build
 nothing) stops the build: the Build goes on only when the report has no errors.
@@ -321,6 +322,9 @@ def cover_shape(cover, recipe):
         return None
     return kind, [float(v) for v in size], [float(v) for v in heights]
 FRAME_MATCH = 1.0        # how far a door's frame stands from its leaf (units): they stand at one place
+# what an assembly's core is, for the warning of a core edited in part (assembly_core; only a car's or van's has two
+# pieces)
+CORE_WORDS = {'car': "a car's body and its glass", 'van': "a van's cab and its glass"}
 PART_AT = 8.0            # how far a car's part its glass names stands from the body (units; Police Station's light bars: 2)
 INSTANCE_MATCH = 1.0     # how far apart two parts' moves may be and still be one copy of an assembly (units)
 # The game counts every collectible in the level's actor list at the end of a mission as loot, an intact one as its
@@ -436,9 +440,27 @@ def same_moves(moves, slack=INSTANCE_MATCH):
 
 
 # ---------------------------------------------------------------- assemblies (plan section 3.3)
+def assembly_core(assembly, partner_of):
+    """An assembly's core (the broken props and car parts plan, S22): the members that always go together, sorted. A
+    car's or van's is each body and the glass it names (its HidingPartner, `partner_of(member)`), a door's its leaves,
+    a ladder itself. Every other member is a part (a car's door or light bar, a flat-bed's side cover, a van's walls,
+    base and roof, a door's frame): the page's Linked pieces switch takes it along or leaves it, and the compiler
+    builds it with its core when the same edit moves or deletes them, else as a piece of its own."""
+    members = set(assembly['members'])
+    core = set()
+    if assembly['family'] in ('car', 'van'):
+        for m in members:
+            if partner_of(m) in members:
+                core |= {m, partner_of(m)}
+    elif assembly.get('leaves'):
+        core = set(assembly['leaves']) & members
+    return sorted(core | {assembly['pivot']})
+
+
 def assemblies(scene, package):
     """The map's assemblies: {actor path: assembly}, each a dict of family, members (actor paths, sorted), pivot (the
-    piece that names it: a car's body, a door's leaf, the ladder) and leaves (a door's leaves). Pieces of the base level
+    piece that names it: a car's body, a door's leaf, the ladder), leaves (a door's leaves) and core (assembly_core:
+    a car's body and glass, a door's leaf, the ladder). Pieces of the base level
     of `package` are joined by their prefab instance, their partner (a car's body names its glass), a car's parts
     (an XComDestructibleActor standing at the body's place, within PART_AT, that the glass's fragment columns break:
     export 16's `breaks`; Police Station's standalone light bars, which no prefab places) and a door's leaf to its
@@ -504,8 +526,9 @@ def assemblies(scene, package):
         else:
             for a in members:
                 if objs[a]['actorClass'] == 'XComLadder':
-                    out[a] = dict(family='ladder', members=[a], pivot=a, leaves=[])
+                    out[a] = dict(family='ladder', members=[a], pivot=a, leaves=[], core=[a])
             continue
+        entry['core'] = assembly_core(entry, lambda m: objs[m].get('partner'))
         for a in members:
             out[a] = entry
     return out
@@ -896,6 +919,10 @@ class Compiler:
         # an assembly's parts are edited as one, as the map's own are (assembly_added); a ladder is one of its own
         if whole or family == 'ladder':
             a = whole or dict(family='ladder', members=[target['actor']], pivot=target['actor'], leaves=[])
+            if not a.get('core'):
+                # (a record the library wrote before S22 names no core: worked out from its parts' partners)
+                partners = {o['actor']: o.get('partner') for o in record['objects']}
+                a = dict(a, core=assembly_core(a, partners.get))
             kept = self.foreign_assemblies.setdefault((package.casefold(), a['pivot']), dict(a))
             self.foreign_assemblies[(target['package'].casefold(), target['actor'])] = kept
         return [o for o in parts if short(o['actor']) == short(target['actor'])]
@@ -1195,7 +1222,7 @@ class Compiler:
         if not extra.get('assembly') and self.single_grid_rule(name, src, loc, rot, where) is None:
             return
         new = self.boxes(parts, loc, rot)
-        self.floor_edits.floor_note(name, src, new, where, old)
+        self.floor_edits.floor_note(name, src, new, where, old, family=extra.get('family'))
         self.light_edits.owner_edits.append(('move', target['actor'], target['actor'],
                                  rigid_move(src['location'], src['rotation'], loc, rot), where))
         self.copies.append(dict(order=(0, target['actor']), source=name, label='move:' + name, location=loc, rotation=rot, box=new,
@@ -1220,38 +1247,47 @@ class Compiler:
                                   newBox=[tidy(v, 3) for v in new], **extra))
 
     def assembly_overrides(self, assembly, recs):
-        """The records of one assembly's originals: all deleted, or all moved by one grid move (plan section 3.3)."""
+        """The records of one assembly's originals (plan section 3.3; the broken props and car parts plan, S22). Its
+        core (assembly_core: a car's body and glass, a door's leaf, the ladder) all deleted, or all moved by one grid
+        move, builds as one assembly with the parts the same edit takes along: the parts deleted with a deleted core,
+        the parts moved by the core's move. A part deleted or moved on its own, with or without its core, is a piece
+        of its own (a flat-bed's side cover deleted, a car's door moved away, a door's frame without its leaf: an open
+        doorway), and a part with no record stays where it stands. A core edited in part (a body without its glass)
+        is warned of, and each record built as a piece of its own."""
         family, pivot, members = assembly['family'], assembly['pivot'], assembly['members']
+        core = assembly.get('core') or [pivot]
         first = sorted(recs)[0]
         where = recs[first][2]
-        if family == 'door' and not set(assembly['leaves']) & set(recs):
-            # a door's frame without its leaf is a destructible prop of its own (an open doorway)
-            for actor in sorted(recs):
-                self.override(*recs[actor])
+        alone = lambda actors: [self.override(*recs[a]) for a in sorted(actors)]   # noqa: E731
+        edited = [a for a in core if a in recs]
+        if not edited:
+            alone(recs)
             return
         if not self.builds(family):
             self.refuse(family, pivot if pivot in recs else first, recs[first][3], where, assembly)
             return
-        deleted = [a for a in sorted(recs) if recs[a][1].get('deleted') is True]
-        missing = [a for a in members if a not in recs]
-        what = FAMILIES[family]['what']
-        if missing:
-            self.split_overrides(recs, '%s %s without %s: %s moves, copies and deletes as one (turn on Linked pieces). '
-                                 'Each part is edited on its own, and still names the others where they were'
-                                 % (short(first), 'is deleted' if recs[first][1].get('deleted') is True else 'moves',
-                                    ', '.join(short(a) for a in missing), what), family, where)
+        if len(edited) < len(core):
+            self.split_overrides(recs, '%s %s without %s: %s always go together, as the editor moves them. Each is '
+                                 'edited on its own, and still names the other where it was'
+                                 % (short(edited[0]), 'is deleted' if recs[edited[0]][1].get('deleted') is True else 'moves',
+                                    ', '.join(short(a) for a in core if a not in recs), CORE_WORDS.get(family, 'they')),
+                                 family, where)
             return
-        if deleted and len(deleted) != len(recs):
-            self.split_overrides(recs, '%s: some of its parts are deleted and others moved; %s moves, copies and '
-                                 'deletes as one. Each part is edited on its own' % (short(pivot), what), family, where)
+        deleted = [a for a in core if recs[a][1].get('deleted') is True]
+        if deleted and len(deleted) != len(core):
+            self.split_overrides(recs, '%s: %s is deleted and %s moved, though they always go together. Each is '
+                                 'edited on its own' % (short(pivot), ', '.join(short(a) for a in deleted),
+                                                        ', '.join(short(a) for a in core if a not in deleted)), family, where)
             return
-        aid = '%s:%s' % ('delete' if deleted else 'move', short(pivot))
         if deleted:
-            for actor in members:
+            aid = 'delete:%s' % short(pivot)
+            together = [a for a in members if a in recs and recs[a][1].get('deleted') is True]
+            for actor in together:
                 self.override(*recs[actor], extra=dict(family=family, assembly=aid))
+            alone(set(recs) - set(together))
             return
         poses = {}
-        for actor in members:
+        for actor in core:
             target, rec, w, parts = recs[actor]
             if 'location' not in rec and 'rotation' not in rec:
                 self.error('malformed', 'an override is either deleted or gives a pose', **w)
@@ -1263,24 +1299,45 @@ class Compiler:
             poses[actor] = (src, p[0], p[1])
         if all(all(abs(a - b) < EPS_LOCATION for a, b in zip(loc, src['location'])) and rot == [int(v) for v in src['rotation']]
                for src, loc, rot in poses.values()):
+            # (its parts at their own pose too are said with it; a part deleted or moved is a piece of its own)
             self.note('unchanged', '%s is at its own pose; nothing to build for it' % short(pivot), family=family, **where)
+            alone(a for a in recs if a not in core and (recs[a][1].get('deleted') is True
+                                                        or self.pose_moves(recs[a][1], recs[a][3][0])))
             return
-        if not same_moves([rigid_move(src['location'], src['rotation'], loc, rot) for src, loc, rot in poses.values()]):
-            self.split_overrides(recs, '%s\'s parts don\'t move together: %s moves as one (turn on Linked pieces). '
-                                 'Each part is moved on its own' % (short(pivot), what), family, where)
+        moves = [rigid_move(src['location'], src['rotation'], loc, rot) for src, loc, rot in poses.values()]
+        if not same_moves(moves):
+            self.split_overrides(recs, '%s and %s don\'t move together: %s always go together, as the editor moves '
+                                 'them. Each is moved on its own' % (short(pivot), ', '.join(short(a) for a in core if a != pivot),
+                                                                     CORE_WORDS.get(family, 'they')), family, where)
             return
+        together = [a for a in members if a in core or (a in recs and self.moved_with(recs[a], moves[0]))]
         move = self.grid_rule(family, pivot, *poses[pivot], where)
         if move is None:
             return
-        self.moves.append(dict(id=aid, family=family, members=['move:' + short(a) for a in members], turns=move['turns'],
+        aid = 'move:%s' % short(pivot)
+        self.moves.append(dict(id=aid, family=family, members=['move:' + short(a) for a in together], turns=move['turns'],
                                translation=[tidy(v) for v in move['translation']],
                                **({'grid': False} if move.get('grid') is False else {})))
-        for actor in members:
+        for actor in together:
             self.override(*recs[actor], extra=dict(family=family, assembly=aid))
+        alone(set(recs) - set(together))
+
+    def moved_with(self, record, move):
+        """Whether an assembly part's record (target, record, where, parts) moves it by the rigid move `move` (its
+        core's): such a part goes with its core. A part deleted, at its own pose or moved otherwise does not."""
+        _, rec, _, parts = record
+        if rec.get('deleted') is True or ('location' not in rec and 'rotation' not in rec):
+            return False
+        src = parts[0]
+        loc, rot = rec.get('location', src['location']), rec.get('rotation', src['rotation'])
+        if not finite(loc, 3) or not finite(rot, 3) or any(abs(game_round(r)) > 2 ** 31 - 1 for r in rot):
+            return False        # (malformed: its own record's path says so)
+        return same_moves([move, rigid_move(src['location'], src['rotation'], [tidy(v) for v in loc],
+                                            [game_round(r) for r in rot])])
 
     def split_overrides(self, recs, message, family, where):
-        """An assembly edited in part (a refusal until 14 November 2026): a warning, and each record built as a
-        piece of its own."""
+        """An assembly whose core is edited in part (a refusal until 14 November 2026): a warning, and each record
+        built as a piece of its own."""
         extra = self.untried('assembly-split', message, family=family, **where)
         for actor in sorted(recs):
             self.override(*recs[actor], extra=dict(extra))
@@ -1500,7 +1557,8 @@ class Compiler:
             # (a made piece's pieces: once, for the whole)
             if not (made and made['kind'] == 'ground'):
                 # (a ground shape is listed in the building it stands in by its own box, as a made wall is)
-                self.floor_edits.floor_note(whole or short(out), src, new, where, self.boxes(parts, src['location'], src['rotation']))
+                self.floor_edits.floor_note(whole or short(out), src, new, where, self.boxes(parts, src['location'], src['rotation']),
+                                            family=extra.get('family'))
             self.light_edits.owner_edits.append(('copy', rec['from']['actor'], out,
                                      rigid_move(src['location'], src['rotation'], loc, rot), where))
         self.copies.append(dict(order=(1, out), source=name, label=short(out), location=loc, rotation=rot, box=new,
@@ -1574,12 +1632,16 @@ class Compiler:
                                   rotationRounding=tidy(rounding, 6), newBox=[tidy(v, 3) for v in new], **extra))
 
     def assembly_added(self, assembly, items):
-        """The copies of one assembly's pieces, sorted into copies of the whole by their moves: each copy names every
-        piece once, with one grid move (plan section 3.3)."""
+        """The copies of one assembly's pieces, sorted into copies of the whole by their moves (plan section 3.3; the
+        broken props and car parts plan, S22): each copy with its whole core (assembly_core) is one assembly of the
+        pieces it has, each named once, with one grid move (a car copied without its light bar); a copy of parts alone
+        (a car's door, a door's frame) is pieces of their own; a copy of a core in part is warned of and its pieces
+        made on their own."""
         family, pivot, members = assembly['family'], assembly['pivot'], assembly['members']
+        core = assembly.get('core') or [pivot]
         items = sorted(items, key=lambda i: i[1]['actor'])
-        if family == 'door' and not {i[0] for i in items} & set(assembly['leaves']):
-            for _, rec, where, parts, pose in items:     # frames alone: destructible props of their own
+        if not {i[0] for i in items} & set(core):
+            for _, rec, where, parts, pose in items:     # parts alone: pieces of their own
                 self.add(rec, where, parts, pose)
             return
         if not self.builds(family):
@@ -1601,18 +1663,24 @@ class Compiler:
             first = min((i for group in by_source.values() for i in group), key=lambda i: i[1]['actor'])
             where = first[2]
             twice = sorted(short(group[1][1]['actor']) for group in by_source.values() if len(group) > 1)
-            missing = [a for a in members if a not in by_source]
+            missing = [a for a in core if a not in by_source]
             if twice:
                 self.error('malformed', '%s and another copy of the same piece stand at one place: %s copies as one'
                            % (', '.join(twice), what), family=family, **where)
                 continue
+            if len(missing) == len(core):
+                # (parts copied by another move than their core's: pieces of their own)
+                for group in by_source.values():
+                    _, rec, w, parts, pose = group[0]
+                    self.add(rec, w, parts, pose)
+                continue
             if missing:
                 # (a refusal until 14 November 2026: the parts that are here are copied as pieces of their own)
-                extra = self.untried('assembly-split', '%s copies %s without %s: %s moves, copies and deletes as one '
-                                     '(turn on Linked pieces). The parts copied are made as pieces of their own, and '
-                                     'still name the original\'s other parts' % (
+                extra = self.untried('assembly-split', '%s copies %s without %s: %s always go together, as the editor '
+                                     'copies them. The pieces copied are made on their own, and still name the '
+                                     'original\'s other pieces' % (
                                          short(first[1]['actor']), short(first[0]), ', '.join(short(a) for a in missing),
-                                         what), family=family, **where)
+                                         CORE_WORDS.get(family, 'they')), family=family, **where)
                 for group in by_source.values():
                     _, rec, w, parts, pose = group[0]
                     self.add(rec, w, parts, pose, extra=dict(extra))
@@ -1622,10 +1690,11 @@ class Compiler:
             if move is None:
                 continue
             aid = 'add:' + short(head[1]['actor'])
-            self.moves.append(dict(id=aid, family=family, members=sorted(short(by_source[a][0][1]['actor']) for a in members),
+            present = [a for a in members if a in by_source]
+            self.moves.append(dict(id=aid, family=family, members=sorted(short(by_source[a][0][1]['actor']) for a in present),
                                    turns=move['turns'], translation=[tidy(v) for v in move['translation']],
                                    **({'grid': False} if move.get('grid') is False else {})))
-            for actor in members:
+            for actor in present:
                 _, rec, w, parts, pose = by_source[actor][0]
                 self.add(rec, w, parts, pose, extra=dict(family=family, assembly=aid))
 

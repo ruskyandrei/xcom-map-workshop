@@ -817,6 +817,19 @@ def piece(cache, game, source, shared=None):
         return kept_piece(record) or _make_piece(cache, actor, shared, path, digest, generation, folder, record)
 
 
+def with_core(record):
+    """A piece record as the page is given it: its assembly says its core (compiler.assembly_core: a car's body and its
+    glass, a door's leaf), worked out from its parts' partners as it is served, not kept in the record (the broken
+    props and car parts plan, S22): the page takes an assembly's other parts with its core only while Linked pieces is
+    on. (The compiler works it out the same way where its library's record names none.)"""
+    whole = record.get('assembly')
+    if whole and not whole.get('core'):
+        import compiler
+        partners = {o['actor']: o.get('partner') for o in record.get('objects') or []}
+        whole['core'] = compiler.assembly_core(whole, partners.get)
+    return record
+
+
 PIECE_WAIT = 120.0      # seconds a piece waits for another process writing the same donor's pieces
 
 
@@ -1427,7 +1440,7 @@ class LibraryRunner:
 
     def piece(self, source):
         with self.piece_lock:       # one export at a time: two requests for one donor would write the same files
-            return piece(self.cache, self.install(), source)
+            return with_core(piece(self.cache, self.install(), source))
 
     def pieces(self, sources):
         with self.piece_lock:
@@ -1436,7 +1449,7 @@ class LibraryRunner:
     def records(self, sources):
         """Many pieces' records in one answer (a prefab's opening): [{record} or {error}], in the order asked."""
         with self.piece_lock:
-            return [dict(error=error.message) if error else dict(record=record)
+            return [dict(error=error.message) if error else dict(record=with_core(record))
                     for record, error in read_pieces(self.cache, self.install(), sources)]
 
     def effect(self, source):

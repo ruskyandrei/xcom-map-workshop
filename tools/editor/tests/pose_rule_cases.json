@@ -571,6 +571,57 @@
      0
     ]
    }
+  },
+  {
+   "case": "a sedan's body without its driver's door (Bar's XComDestructibleActor_55) turned a quarter about a tile corner and moved three tiles: a car moved without a part keeps its body's rule",
+   "origin": [
+    -2783.999755859375,
+    -1920.0
+   ],
+   "source": {
+    "location": [
+     191.000244140625,
+     -566.0,
+     0.0
+    ],
+    "rotation": [
+     0,
+     -16384,
+     0
+    ]
+   },
+   "pose": {
+    "location": [
+     470.0,
+     -576.9998,
+     0.0
+    ],
+    "rotation": [
+     0,
+     0,
+     0
+    ]
+   },
+   "valid": true,
+   "why": [],
+   "turns": 1,
+   "translation": [
+    -96.0,
+    -768.000044,
+    0.0
+   ],
+   "nearest": {
+    "location": [
+     470.0002,
+     -577.0,
+     0.0
+    ],
+    "rotation": [
+     0,
+     0,
+     0
+    ]
+   }
   }
  ]
 }

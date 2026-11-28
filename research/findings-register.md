@@ -2710,6 +2710,31 @@ quick build; the cursor lands on an arch and a soldier is sent onto it and along
 
 ## Damage and glass
 
+### F-256: A car's parts are actors of their own, linked four ways; the game's maps place cars with a part missing
+**Read** (27 November 2026: a survey of every level package of the install, LWR 3.00.00 beta 19, for the broken props
+and car parts plan; what the editor builds on since 28 November, S22).
+- **No attachment.** A car's or van's parts are level actors placed by one prefab instance: no part has a `Base`, an
+  owner or an attach reference to another. A part kept alone is an ordinary destructible prop (a door, a flat-bed's
+  side cover, a van's wall: `METAL`, gone or a wreck mesh when destroyed) or plain scenery (a van's base and roof, a
+  flat-bed's rear).
+- **The links.** Over 535 car and van groups on 63 maps (526 prefab instances of 42 templates and 9 bare pairs; the
+  grounded Skyrangers left out): the body's `HidingPartner` names its glass (535); the glass's fragment columns
+  (`DestructibleCache`) name the body and parts (533); `AffectedChildren` of a body or a van's wall name its doors and
+  panels (115: open-door cars and vans only); a van's building volume lists its parts in its floors' cached actors and
+  mesh groups (53), its floor volumes' inclusion and exclusion lists a part (21).
+- **The blast** is the body's own destroyed event (`RadialDamage`); nothing in it names a part, so a car without a door
+  burns and explodes as a car.
+- **The game's own cars without a part.** 31 of the 526 car and van prefab instances have a member with no instance:
+  `PRE_FlatBedTruck` on EWI_ChryssalidHive without its left side cover, a `PRE_CarCompactAAllOpen` (DLC2_1_Portent)
+  and a `PRE_SUVDriver` (URB_Highway1) without the driver's door, moving vans without doors, walls, or (two short
+  vans) their building.
+- **What the editor makes of it** (S22). An assembly's core always goes together: a car's or van's body and its glass,
+  a door's leaf, a ladder (`compiler.assembly_core`, `families.json`'s `core`). The other parts go with it while the
+  page's Linked pieces is on; with it off each is picked, moved, copied and deleted alone. The compiler builds the core
+  with the parts the same edit takes along as one assembly, a part edited on its own as a piece of its own, and warns
+  of a core edited in part. The Build already takes a deleted piece out of every other's `AffectedChildren` and every
+  fragment column, and a copy of an assembly keeps only its own members' links.
+
 ### F-139: A broken roof the game keeps whole broke further in battle
 **Verified** (19 November 2026: fixed the same day, played in [EXP-83](experiments/EXP-83-kept-roofs.md) run A).
 - **What.** F-138's fix turned `bPreventChunkRemoval` off on a broken piece that keeps its fragments, so its saved hole
