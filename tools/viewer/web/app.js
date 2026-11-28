@@ -311,7 +311,9 @@ const { addToGroup, changeGroups, groupShortcut, liveGroup, liveKeys, liveMember
 // Align (align.js): the others of the selection lined up with a target, the selection aligned to the grid, its
 // levels or its game pose, the piece panel's Align section and its white box on the target.
 const { align, alignPanel, alignToGamePose, alignToGrid, alignToLevel, saveAlignPrefs } = createAlign({
-  $, flashHint, floorBaseOf, floorSupportOf, gizmo, liveGroup, memberOf, world,
+  $, assemblyOf, flashHint, floorBaseOf, floorSupportOf, gizmo, liveGroup, memberOf, world,
+  // a piece's pose rule, as the gizmo has it (Align's Turn says when it turns one off its game pose)
+  poseRule: root => (isFree(root.userData.source.added?.generated) ? null : recipeOf(root.userData.source)),
   // the tile grid's corner and lowest level (the world's middle without one): where Align to grid counts from
   gridBase: () => { const o = gridOrigin(); return o ? [o[0], o[1], data?.tileGrid?.origin?.[2] ?? 0] : [0, 0, 0]; },
   // (made with the selection, further down: called through, since it is not made yet while this runs)
@@ -1366,7 +1368,7 @@ $('editKind').onclick = e => selectKind(e.shiftKey);
 $('effectKind').onclick = e => { selectKind(e.shiftKey); e.target.blur(); };
 $('editCopy').onclick = () => copySelection();
 $('editDelete').onclick = () => deleteSelection();
-for (const id of ['alignX', 'alignY', 'alignZ', 'alignBy']) $(id).onchange = e => { saveAlignPrefs(); e.target.blur(); };
+for (const id of ['alignX', 'alignY', 'alignZ', 'alignTurn', 'alignBy']) $(id).onchange = e => { saveAlignPrefs(); e.target.blur(); };
 $('alignGo').onclick = () => align();
 $('alignGrid').onclick = e => { alignToGrid(); e.currentTarget.blur(); };
 $('alignLevel').onclick = e => { alignToLevel(); e.currentTarget.blur(); };

@@ -532,10 +532,11 @@
           <label class="axis x" title="Line up along game X"><input id="alignX" type="checkbox">X</label>
           <label class="axis y" title="Line up along game Y"><input id="alignY" type="checkbox">Y</label>
           <label class="axis z" title="Line up along game Z (up)"><input id="alignZ" type="checkbox">Z</label>
+          <label class="axis turn" title="Turn each to stand as the target does: its rotation becomes the target's, about its own pivot (its middle with the Centre pivot)"><input id="alignTurn" type="checkbox">Turn</label>
           <select id="alignBy" aria-label="Align by" title="What lines up: the boxes' centres, their low edges (Z: their bottoms) or their high edges (Z: their tops)">
             <option value="centre">centres</option><option value="min">low edges</option><option value="max">high edges</option>
           </select>
-          <button id="alignGo" type="button" title="Move the other selected pieces (or groups) along the ticked axes so that they line up with the target; one undo step">Align</button>
+          <button id="alignGo" type="button" title="Move the other selected pieces (or groups) along the ticked axes so that they line up with the target, and with Turn ticked turn each to the target's rotation first; one undo step">Align</button>
         </div>
         <div id="alignText" class="grouptext how"></div>
         </div>

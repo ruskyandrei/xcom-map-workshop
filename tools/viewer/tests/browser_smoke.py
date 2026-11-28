@@ -2478,6 +2478,7 @@ def check_align(page):
     assert near(na, ba) and not near(nb, bb) and abs(na[0] - nb[0]) < 0.01 and abs(na[1] - nb[1]) < 0.01 and abs(nb[2] - bb[2]) < 0.01, (ba, na, bb, nb)
     page.keyboard.press('Control+z')
     assert near(page.evaluate(boxes, [b])[0], bb)
+    check_align_turn(page, a, b, target, boxes, near)
     # A group (a and c) lines up as one: both move by the same step. A new selection starts again from the
     # last one picked.
     page.evaluate('([a, c]) => { viewer.select(a); viewer.select(c, true); }', [a, c])
@@ -2497,9 +2498,87 @@ def check_align(page):
     # The group's box centre meets b's on X and Y.
     for i in (0, 2):
         assert abs((min(na[i], nc[i]) + max(na[i + 3], nc[i + 3])) / 2 - (nb[i] + nb[i + 3]) / 2) < 0.01, (na, nc, nb)
+    # Turn on the group (a and c): both turned by one move, about one point, so that one of them stands as b does
+    page.evaluate('b => { viewer.select(b); viewer.gizmo.setPose(null, [0, 30, 0]); }', b)
+    page.evaluate('([a, b]) => { viewer.select(a); viewer.select(b, true); }', [a, b])
+    for axis in 'XYZ': page.locator(f'#align{axis}').set_checked(False)
+    page.locator('#alignTurn').set_checked(True)
+    ma, mc = page.evaluate(ALIGN_MATRIX, a), page.evaluate(ALIGN_MATRIX, c)
+    page.locator('#alignGo').click()
+    ta, tc = page.evaluate(ALIGN_MOVE, [a, ma]), page.evaluate(ALIGN_MOVE, [c, mc])
+    assert all(abs(x - y) < 1e-4 for x, y in zip(ta, tc)), (ta, tc)
+    yaw = page.evaluate(ALIGN_POSE, b)['rotation'][1]
+    assert any(abs((page.evaluate(ALIGN_POSE, k)['rotation'][1] - yaw + 180) % 360 - 180) < 0.01 for k in (a, c))
+    page.locator('#alignTurn').set_checked(False)
     page.locator('#editResetAll').click()
     assert page.evaluate('viewer.changes().total') == 0 and page.evaluate('viewer.editState().groups') == []
     page.evaluate('id => viewer.select(id)', original)
+
+
+# Align's Turn: a piece's pose (game units, degrees) where it is drawn; its render matrix; the move from a matrix it had
+ALIGN_POSE = """async k => { const g = await import('/gizmo.js'), r = viewer.roots.get(k), p = g.placedPose(r.userData.source, r.matrix);
+  return { location: p.location, rotation: p.rotation.map(v => v * 360 / 65536) }; }"""
+ALIGN_MATRIX = 'k => viewer.roots.get(k).matrix.toArray()'
+ALIGN_MOVE = """async ([k, before]) => { const T = await import('/vendor/three/three.module.js');
+  return viewer.roots.get(k).matrix.clone().multiply(new T.Matrix4().fromArray(before).invert()).toArray(); }"""
+
+
+def check_align_turn(page, a, b, target, boxes, near):
+    """Discord S24: Align's Turn gives the others the target's rotation, all three angles, about each one's own pivot
+    (its box's middle with the rail's Pivot on Centre), one undo step; with an axis ticked, the box is measured after
+    the turn; a piece with a pose rule is turned all the same and the hint says it left its game pose. `a` and `b` are
+    two free pieces, `b` the target."""
+    same = lambda p, q: all(abs((x - y + 180) % 360 - 180) < 0.01 for x, y in zip(p, q))  # noqa: E731
+    depth = lambda: page.evaluate('viewer.gizmo.undoDepth()')  # noqa: E731
+    hint = lambda: page.locator('#dragHint').inner_text()  # noqa: E731
+    b0 = page.evaluate(ALIGN_POSE, b)
+    page.evaluate('b => { viewer.select(b); viewer.gizmo.setPose(null, [10, 30, 5]); }', b)     # (so that the rotations differ)
+    page.evaluate('([a, b]) => { viewer.select(a); viewer.select(b, true); }', [a, b])
+    target.select_option(b)
+    for axis in 'XYZ': page.locator(f'#align{axis}').set_checked(False)
+    assert page.locator('#alignGo').is_disabled()
+    page.locator('#alignTurn').set_checked(True)
+    assert page.locator('#alignGo').is_enabled()
+    pa, pb, n = page.evaluate(ALIGN_POSE, a), page.evaluate(ALIGN_POSE, b), depth()
+    page.locator('#alignGo').click()
+    na = page.evaluate(ALIGN_POSE, a)
+    assert same(na['rotation'], pb['rotation']) and near(na['location'], pa['location']), (pa, na, pb)
+    assert page.evaluate(ALIGN_POSE, b) == pb and depth() == n + 1 and "rotation" in hint(), hint()
+    page.keyboard.press('Control+z')
+    assert same(page.evaluate(ALIGN_POSE, a)['rotation'], pa['rotation']) and near(page.evaluate(ALIGN_POSE, a)['location'], pa['location'])
+    # Turn and X by low edges: turned, then measured: its low X edge on the target's, one undo step
+    page.locator('#alignX').set_checked(True); page.locator('#alignBy').select_option('min')
+    page.locator('#alignGo').click()
+    (xa, xb) = page.evaluate(boxes, [a, b])
+    assert same(page.evaluate(ALIGN_POSE, a)['rotation'], pb['rotation']) and abs(xa[0] - xb[0]) < 0.01, (xa, xb)
+    assert depth() == n + 1 and 'aligned them on X' in hint(), hint()
+    page.keyboard.press('Control+z')
+    page.locator('#alignX').set_checked(False)
+    # the Centre pivot: the turn is about the middle of a's box, which its move leaves where it is
+    pivot = page.evaluate('viewer.gizmo.pivot')
+    page.evaluate("viewer.gizmo.setPivot('centre')")
+    page.evaluate('([a, b]) => { viewer.select(a); viewer.select(b, true); }', [a, b])
+    (ba,) = page.evaluate(boxes, [a])
+    middle, before = [(ba[k] + ba[k + 3]) / 2 for k in range(3)], page.evaluate(ALIGN_MATRIX, a)
+    page.locator('#alignGo').click()
+    move = page.evaluate(ALIGN_MOVE, [a, before])
+    moved = [sum(move[j * 4 + i] * v for j, v in enumerate([*middle, 1])) for i in range(3)]
+    assert near(moved, middle) and same(page.evaluate(ALIGN_POSE, a)['rotation'], pb['rotation']), (middle, moved)
+    page.keyboard.press('Control+z')
+    page.evaluate('p => viewer.gizmo.setPivot(p)', pivot)
+    # a piece with a pose rule (a door, a car...) turned to the target's odd angles: turned, and said
+    ruled = page.evaluate("[...viewer.roots.keys()].find(k => viewer.recipeOf(k) && !viewer.roots.get(k).userData.source.added && viewer.roots.get(k).visible)")
+    if ruled:
+        page.evaluate('([d, b]) => { viewer.select(d); viewer.select(b, true); }', [ruled, b])
+        n = depth()
+        page.locator('#alignGo').click()
+        assert depth() == n + 1 and 'game pose' in hint(), hint()
+        page.keyboard.press('Control+z')
+    page.locator('#alignTurn').set_checked(False)
+    page.keyboard.press('Control+z')        # (b's own turn)
+    back = page.evaluate(ALIGN_POSE, b)
+    assert same(back['rotation'], b0['rotation']) and near(back['location'], b0['location']), (b0, back)
+    page.evaluate('([a, b]) => { viewer.select(a); viewer.select(b, true); }', [a, b])
 
 
 def check_library(page, is_bar):
