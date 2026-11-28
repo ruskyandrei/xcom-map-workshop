@@ -892,6 +892,42 @@ def brush_box(p, volume, location=None, scale=None):
     return lo, hi
 
 
+def hull_box(walker, p, volume):
+    """A volume's world box (lo, hi) from its brush component's saved convex collision: BrushAggGeom's ConvexElems,
+    each KConvexElem's ElemBox in the volume's own space, moved, scaled and turned with the volume. A cooked volume
+    that saves no brush model keeps its shape there (the maps' camera blocking volumes: findings register F-252). None
+    when it saves no hull."""
+    import export_math
+    component = p.own(volume, 'BrushComponent', 0) or p.own(volume, 'CollisionComponent', 0)
+    if component <= 0:
+        return None
+    e = p.exports[component - 1]
+    b = bytes(p.data[e['off']:e['off'] + e['size']])
+    agg = find_prop(walker, b, legacy_props.props_start(p.data, e, p.names) - e['off'], len(b), 'BrushAggGeom[0]')
+    if agg is None:
+        return None
+    convex = find_prop(walker, b, agg[2], agg[2] + agg[3], 'ConvexElems[0]')
+    if convex is None:
+        return None
+    scale = [v * p.own(volume, 'DrawScale', 1.0) for v in p.own(volume, 'DrawScale3D', [1.0, 1.0, 1.0])]
+    matrix = export_math.transform(p.own(volume, 'Location', [0.0, 0.0, 0.0]), p.own(volume, 'Rotation', [0, 0, 0]),
+                                   scale)
+    corners = []
+    for start, end in struct_elements(walker, b, convex[2], convex[3]):
+        box = find_prop(walker, b, start, end, 'ElemBox[0]')
+        if box is None:
+            continue
+        v = struct.unpack_from('<6f', b, box[2])
+        for x in (v[0], v[3]):
+            for y in (v[1], v[4]):
+                for z in (v[2], v[5]):
+                    corners.append([sum(matrix[j][k] * c for k, c in enumerate((x, y, z))) + matrix[j][3]
+                                    for j in range(3)])
+    if not corners:
+        return None
+    return [min(c[k] for c in corners) for k in range(3)], [max(c[k] for c in corners) for k in range(3)]
+
+
 def static_mesh(p, ci):
     """The static mesh a mesh component draws, or 0: a door leaf saves an unused StaticMeshComponent beside the
     skeletal one it draws with (private/plans/done/cars-doors-ladders-plan.md, 2.2 and step G4)."""

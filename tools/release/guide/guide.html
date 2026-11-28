@@ -2318,7 +2318,8 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
     Bar's ground floor has several); the editor draws their outer box, and the panel says so. Moved, such a volume
     keeps its shape; stretched, the Build puts a plain box in its place, filling the notches.</li>
   <li><b>Grey boxes</b> are the buildings that stay as the map has them: a van's own building (it goes with the
-    van: move the van and its boxes follow, delete it and they go), and the rare one with a floor that has no box.
+    van: move the van and its boxes follow, delete it and they go; copy it and the copy has boxes of its own), and
+    the rare one with a floor that has no box.
     They can be clicked and read; selected with their pieces and copied, the copy gets a building of your own with
     the same boxes. A map whose pieces are cleared has none.</li>
   <li><b>A copy</b> of one of the map's buildings is a new building of yours with the same boxes, named after the
@@ -2384,6 +2385,9 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
     Farm's raised fields too). The map's ground is laid only where no such piece is. Taller scenery (the backdrop's
     buildings, a hill's mesh) stays as it is: no floor, no cover. Lay floors where there is none. A copy of such a
     ground piece placed in the grid is floor too.</li>
+  <li><b>The camera is free over the new area.</b> Many maps place invisible boxes just outside their play area
+    that turn the battle's camera to look straight down while it stands in one. The Build takes out those the
+    grown grid reaches into; the ones inside the map's own play area stay.</li>
   <li><b>On a cleared map</b> the grid can also shrink and get lower. The corner and the bottom stay where they
     are.</li>
   <li>Every drag is one undo step. The panel gives the size against the map's own and warns about landing zones the

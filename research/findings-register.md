@@ -14,7 +14,8 @@ Statuses:
 
 - F-252 (28 November, a report on Act1_IntroLevel; read offline): over a grown grid's new area
   the battle's camera turns straight down. The map's camera blocking volumes stand just outside its own grid, the
-  game's camera turns down whenever it stands inside one, and the Build grows the grid into them. Open (KB-37).
+  game's camera turns down whenever it stands inside one, and the Build grew the grid into them. Fixed (KB-37 out):
+  the Build takes out the volumes outside the map's own grid that the grown grid reaches into; verified in EXP-104.
 - F-251 (28 November, EXP-103): a cover blocker one tile wide, its faces on tile lines, leaves the occupied bit on
   every tile of the column past its +X face (with their floor), in the build's tiles and the battle's save alike,
   and none on the column past its -X face; a soldier still walks onto those tiles, and nothing else was seen to come
@@ -436,10 +437,11 @@ Statuses:
 **Verified** (EXP-05 run 5).
 - Fix: set `TintColor` and call `UpdateTintColor()` on both the car and its glass.
 
-### F-252: A grown grid reaches into the map's camera blocking volumes, and the camera turns straight down in them
-**Open** (28 November 2026, a report on Act1_IntroLevel: the battle's camera often turned to look straight down, as
-if inside a wall, on a map whose grid was grown; read offline from the decompiled game scripts and the install's
-packages; not played).
+### F-252: A grown grid reached into the map's camera blocking volumes, and the camera turned straight down in them
+**Verified** (28 November 2026, a report on Act1_IntroLevel: the battle's camera often turned to look straight down,
+as if inside a wall, on a map whose grid was grown; read offline from the decompiled game scripts and the install's
+packages; fixed the same day; played in [EXP-104](experiments/EXP-104-grown-grid-camera.md): straight down over the
+new strip before the fix, the usual angle after).
 - **The camera's rule.** `XGCameraView.PitchCameraToAvoidObstacles`, run while a view keeps its target in sight
   (`m_bKeepTargetInView`): when the target is hidden from the camera (`Helpers.isVisibilityBlocked`) or the camera
   stands inside any `GameCameraBlockingVolume` (`EncompassesPoint`; the list is gathered once, in `PostBeginPlay`), it
@@ -455,9 +457,14 @@ packages; not played).
   the first. A camera looking at a tile there stands about 900 units back and 900 up, inside the volume, so it turns
   straight down. The Build's grid growth (`shell.py --grid`) lays ground and tiles over the new area and leaves the
   volumes; only a clear of the pieces takes them out (`native_copy.CLEAR_PARTS`).
-- **A likely fix.** When the grid grows, take out the camera blocking volumes that stand outside the map's own grid and
-  reach into the area it adds, and say so in the Build's notes; a volume that overlaps the map's own grid is the
-  designer's and stays.
+- **Only the camera reads them.** `GameCameraBlockingVolume` ignores every collision but a camera's (its class's own
+  words), and the camera rule's sight test traces volumes only: units, shots, sight and paths go through them, and a
+  cleared map has taken all of them out since the Clear map plan.
+- **Fixed.** When the grid grows, the Build's shell stage (`shell.camera_volumes_out`) takes out of the level's actor
+  list each camera blocking volume that stands outside the map's own grid and reaches into the grown one (its box
+  from its brush, else from its saved hull: `native_copy.hull_box`); one that reaches into the map's own grid is the
+  designer's and stays. The build's manifest names them (`shell.grid.cameraVolumesOut`). On Act1_IntroLevel grown
+  to 62 by 35, `GameCameraBlockingVolume_0` and `_9` go and the two to the south stay.
 
 ### F-251: A cover blocker's +X face on a tile line leaves the next column's tiles marked occupied
 **Open** (28 November 2026, [EXP-103](experiments/EXP-103-long-blocker-and-hiding-gable.md): read with
