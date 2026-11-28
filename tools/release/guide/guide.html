@@ -3622,8 +3622,32 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
 </ul>
 
 <h2 id="new">New in this version</h2>
-<p>What has been added since version 0.4.1, each with the section that explains it: first what 0.7.2 adds, then
-  0.7.1, 0.7.0, 0.6.0, 0.5.3, 0.5.2, 0.5.1 and 0.5.0.</p>
+<p>What has been added since version 0.4.1, each with the section that explains it: first what 0.8.0 adds, then
+  0.7.2, 0.7.1, 0.7.0, 0.6.0, 0.5.3, 0.5.2, 0.5.1 and 0.5.0.</p>
+<table class="wrapfirst">
+  <tr><th>New in 0.8.0</th><th>What it is</th></tr>
+  <tr><td><a href="#game-look">The Game look</a></td><td>The map as the game draws it (<kbd>K</kbd>, or Look in the
+    <a href="#bottom">bottom bar</a>): its materials by the game's shaders, its baked light and sun shadows, its fog,
+    colour grade and sky, and effects by their own shaders. After a baked build, it is
+    <a href="#build-light">lit by that build's light</a>.</td></tr>
+  <tr><td><a href="#time-of-day">The time of day</a></td><td>A time bar and a dial in Map settings: the sun or moon,
+    the sky light, the fog's colours and the grade follow the hour, and the <a href="#sky-choice">sky</a> can be another
+    of the game's. The Build writes it, and a baked build casts a turned sun's shadows again.</td></tr>
+  <tr><td><a href="#fog-colour">Fog and colour</a></td><td>Another map's look in one click, or the height fog, tint,
+    shadows, grey and bloom set by hand, in Map settings.</td></tr>
+  <tr><td><a href="#damage">Props built broken</a></td><td>A window, crate, car or van starts the battle damaged or
+    destroyed: Break (<kbd>B</kbd>) in its Damage section.</td></tr>
+  <tr><td><a href="#rules">A car's parts on their own</a></td><td>With Linked pieces off, a car's door, a flat-bed's
+    side cover or a van's wall is moved, copied or deleted alone; the car stays a car in the game.</td></tr>
+  <tr><td><a href="#lights">Several lights at once</a></td><td>The light panel changes every picked light in one
+    undo step.</td></tr>
+  <tr><td><a href="#align-to">Align turns too</a></td><td>The Turn tick: the others take the target's rotation before
+    they line up.</td></tr>
+  <tr><td><a href="#flags-hides">Hides with its building's floor</a></td><td>A piece that collides with nothing hides
+    with the floor it stands in.</td></tr>
+  <tr><td><a href="#map-packs">Map packs for LWR 3 beta 18</a></td><td>A pack is a folder for <code>LWRMapPacks</code>
+    with its <code>XComLWRMapPacks.ini</code>, as Long War Rebalance 3.00.00 beta 18 and later read them.</td></tr>
+</table>
 <table class="wrapfirst">
   <tr><th>New in 0.7.2</th><th>What it is</th></tr>
   <tr><td><a href="#cache-everything">Cache everything draws every picture</a></td><td>A third option,

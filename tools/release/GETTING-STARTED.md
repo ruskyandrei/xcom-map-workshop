@@ -61,6 +61,16 @@ checks, if something seems wrong.
 
 Each of these has its own section in the user guide, with pictures.
 
+New in 0.8.0:
+- **The Game look** (the K key, or Look in the bottom bar): the map as the game draws it, with its materials, baked
+  light, fog, colour grade, sky and effects.
+- **The time of day** and **Fog and colour** in Map settings: the sun or moon, the sky, the fog and the colour grade
+  set by the hour or by hand, and built into the map.
+- **Props built broken** with Break (B), and **a car's parts on their own** with Linked pieces off.
+- **One edit for every picked light**, **Align's Turn tick**, and **Hides with its building's floor** in the Flags
+  group.
+- **Map packs** are a folder for LWRMapPacks, as Long War Rebalance 3.00.00 beta 18 and later read them.
+
 New in 0.7.2:
 - **Cache everything** (Settings, the gear) can draw every picture of the look picker and the Add panel's All maps
   at once, so none of them says Drawing… when it first shows.
