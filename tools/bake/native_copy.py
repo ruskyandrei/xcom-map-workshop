@@ -2601,6 +2601,7 @@ class BuildState:
     spawns: object = None           # spawns
     background_sound: object = None     # backgroundSound
     piece_blasts: tuple = ()        # pieceBlasts
+    piece_states: tuple = ()        # pieceStates (the map's props built broken where they stand: prop_state.py)
     diagonal_cover: object = None   # diagonalCover (the project's diagonal cover marks, diagonal_edit)
     kismet_cuts: tuple = ()         # kismetCuts (the deleted pieces the map's Kismet names: kismet_cut.py)
     atmosphere: object = None       # atmosphere (the project's fog and post-process members: native_world.py)
@@ -2627,6 +2628,7 @@ class BuildState:
     vans: list = filled(list)           # each van's building and floor volumes, carried with it
     flag_copies: list = filled(list)    # the copies' flags written on their clones (set_roles)
     blast_copies: list = filled(list)   # the copies broken by their blasts (break_component)
+    state_copies: list = filled(list)   # the copies of props built broken (prop_state.apply)
     # the fracturing copies and the walls made from numbers (fracturing_copies)
     poses: list = filled(list)          # each copy's (original, clone, its pose before, after, family)
     fracturing: list = filled(list)     # the fracturing copies, as (original, clone), their columns moved with them
@@ -2655,6 +2657,7 @@ class BuildState:
     atmosphere_record: object = filled()    # the map's fog and post-process settings written (native_world.apply)
     flag_record: object = filled()      # the map's own pieces' flags written (flags_in_place), or None
     blast_record: object = filled()     # the map's own pieces broken where they stand (blasts_in_place), or None
+    state_record: object = filled()     # the map's own props built broken where they stand (states_in_place), or None
     stream_record: list = filled(list)  # a mission's pieces' tiles moved in their stream
     priority: tuple = filled(tuple)     # the ladders' top tile volumes the rebuild queues first, on a resized map
     # the floors' effect lists and the cursor floors (floors_and_cursors), and what it reads that build made
@@ -2736,6 +2739,7 @@ def manifest_parts(st, q, bake):
                                 if m['staged'] else {}),
                              **({'columns': info['columns']} if info.get('columns') else {}),
                              **({'generated': m['generated']['kind']} if m.get('generated') else {}),
+                             **({'state': m['state']} if m.get('state') else {}),
                              parts=children[new],
                              **({'assembly': m['assembly'], 'family': m['family']} if m.get('assembly') else {})))
     tool = dict(path='tools/bake/native_copy.py', sha256=lighting.digest(__file__))
@@ -2809,6 +2813,13 @@ def manifest_parts(st, q, bake):
                   **({'pieceBlasts': dict(onCopies=blast_copies, inPlace=(blast_record or {}).get('pieces') or [],
                                           tiles=(blast_record or {}).get('tiles'))}
                      if blast_copies or blast_record else {}),
+                  **({'pieceStates': dict(
+                      onCopies=[dict({k: v for k, v in r.items() if k not in ('actor', 'component', 'copy')},
+                                     copy=q.name(r['copy']).split('.')[-1]) for r in st.state_copies],
+                      inPlace=[{k: v for k, v in r.items() if k not in ('actor', 'component')}
+                               for r in (st.state_record or {}).get('pieces') or []],
+                      tiles=(st.state_record or {}).get('tiles'))}
+                     if st.state_copies or st.state_record else {}),
                   vans=[dict(v, building=dict(v['building'], copy=q.name(v['building']['export'])),
                              floorVolumes=[dict(f, copy=q.name(f['export'])) for f in v['floorVolumes']]) for v in vans])
     st.sections, st.copy_members = sections, copy_members
@@ -2843,9 +2854,9 @@ def relight_command(st, dst, out, variant, cache, receivers_near, edit_spec, job
            '--receivers-near', str(receivers_near)]
     pieces = []     # the per-piece arguments, for the file
     for sec in sections:
-        if sec.get('generated'):
-            # a generated wall (or its reference beside it): its cloned lightmap holds its donor's bake on another
-            # shape, so it is lit from nothing
+        if sec.get('generated') or sec.get('state'):
+            # a generated wall (or its reference beside it), or a copy of a prop built broken (prop_state.py): its
+            # cloned lightmap holds its donor's bake on another shape, so it is lit from nothing
             pieces += ['--fresh-copy', sec['copy'].split('.')[-1]]
             continue
         pieces += ['--foreign-copy' if sec.get('staged') else '--native-copy',
@@ -2856,6 +2867,11 @@ def relight_command(st, dst, out, variant, cache, receivers_near, edit_spec, job
     hidden = [h for h in hidden if not sky_dome(p, h['export'])]
     for h in hidden:
         pieces += ['--remove-caster', h['name']]
+    # the map's own props built broken where they stand: each keeps the game's own bake of its state's mesh (its swap
+    # record), and its old mesh leaves the receivers' shadows for the new one (the broken props plan, S21)
+    for r in (st.state_record or {}).get('pieces') or []:
+        if r.get('mesh'):
+            pieces += ['--swapped-in-place', '%s=%s' % (r['label'], r['wholeMesh'])]
     if edit_spec:
         cmd += ['--edit-spec', str(edit_spec)]
     # the baked lights the clear took out by their class (the lights the editor only shows, which no light edit
@@ -2914,10 +2930,11 @@ def sun_in_place(st):
 def clone_copies(st):
     """The Build `st`'s copies (BuildState) made as new actors, an assembly's together (clone_assembly), each with
     the lights its lightmap may list, its tiles and rebuild volume, a van's building, a ladder's top tile, its flags
-    and its blasts: build's first step after the light edits. Fills the state's made, actors, firsts, ladders, vans,
-    flag_copies and blast_copies."""
+    and its blasts, a prop's state: build's first step after the light edits. Fills the state's made, actors, firsts,
+    ladders, vans, flag_copies, blast_copies and state_copies."""
     import frac_walls
     import native_lights
+    import prop_state
     p, g, copies, bake, tiles, state = st.p, st.g, st.copies, st.bake, st.tiles, st.light_state
     # the lights a copy's lightmap may list: the after registry (plan 4.3, step 3)
     after_lights = None
@@ -2925,7 +2942,7 @@ def clone_copies(st):
         after_lights = list(state['after'].values()) if state else list(native_lights.source_registry(p).values())
     meshes = {}
     made, actors, firsts, ladders, vans = [], [], [], [], []
-    flag_copies, blast_copies = [], []
+    flag_copies, blast_copies, state_copies = [], [], []
     scenery_grid = None     # the tile grid, read when a copy of low scenery needs it (F-100)
     for assembly, group in by_assembly(copies):
         members = []
@@ -3020,6 +3037,14 @@ def clone_copies(st):
             if c.get('blasts') and not c.get('generated'):
                 blast_copies.append(break_component(g, p, ai, info['mapping'], c['blasts'], label=c.get('label') or c['actor'],
                                                     breaks_further=bool(c.get('breaksFurther'))))
+        # a prop built broken (the broken props plan, S21): its state on its clone, with its swap record's light on a
+        # quick build (the bake its original had); a baked build lights it from nothing (relight_command: its cloned
+        # textures are its own)
+        for (c, ai, *_), info in zip(members, infos):
+            if c.get('state'):
+                state_copies.append(dict(prop_state.apply(g, p, ai, info['mapping'], c['state'],
+                                                          label=c.get('label') or c['actor'], light=not bake),
+                                         copy=info['actor']))
         # (a piece that collides with nothing, a sky dome 127,000 units across, changes no tile: seeding the whole
         # grid under it only made the game re-check every tile, F-93)
         box = None
@@ -3029,6 +3054,11 @@ def clone_copies(st):
             gen = [(c, ai, loc, rot) for c, ai, loc, rot, _ in members if c.get('generated')]
             if gen:
                 box = frac_walls.wall_box(p, gen[0][1], gen[0][2], gen[0][3], gen[0][0]['generated']) or box
+            # a prop built broken stands in the box of both its meshes
+            for c, ai, loc, rot, _ in members:
+                if c.get('state'):
+                    b = prop_state.state_box(p, ai, c['state'], loc, rot)
+                    box = [f(box[k], b[k]) for k, f in zip(range(6), (min, max) * 3)]
         tile_info = add_tiles_box(g, p, box) if box is not None else None
         if tile_info:
             # where a copy of the map's own piece carries a slanted corner with diagonal cover (diagonal_keep.write)
@@ -3049,12 +3079,12 @@ def clone_copies(st):
             made.append(dict(actor=c['actor'], label=c.get('label'), location=location, rotation=rotation, info=info, extra=extra,
                              staged=bool(c.get('staged')), donor=c.get('donor'), generated=c.get('generated'),
                              breakGroup=c.get('breakGroup') or 0, wallGroup=c.get('wallGroup') or 0,
-                             tiles=tile_info if k == 0 else None,
+                             tiles=tile_info if k == 0 else None, state=c.get('state'),
                              walkable=ai in walked,
                              **({'hidesWithFloor': True} if c.get('hidesWithFloor') else {}),
                              **({'assembly': assembly, 'family': c.get('family')} if assembly else {})))
     st.made, st.actors, st.firsts, st.ladders, st.vans = made, actors, firsts, ladders, vans
-    st.flag_copies, st.blast_copies = flag_copies, blast_copies
+    st.flag_copies, st.blast_copies, st.state_copies = flag_copies, blast_copies, state_copies
 
 
 def fracturing_copies(st):
@@ -3261,10 +3291,10 @@ def edit_buildings(st):
 def edits_in_place(st):
     """The map's own actors edited in place once every copy is made from them (BuildState `st`): the added and
     changed lights listed in the receivers they reach (native_lights.register), the clear (clear_level), the map's
-    landings moved (native_spawns.apply), pieces' flags (flags_in_place) and blasts (blasts_in_place) where they
-    stand, a mission's pieces' tiles moved in their stream, and the ladders' top tiles first in the rebuild order.
-    Fills the state's registration, cleared_record, landing_record, flag_record, blast_record, stream_record and
-    priority, and adds to its hide_volumes, firsts and ladders."""
+    landings moved (native_spawns.apply), pieces' flags (flags_in_place), blasts (blasts_in_place) and props' states
+    (prop_state.states_in_place) where they stand, a mission's pieces' tiles moved in their stream, and the ladders'
+    top tiles first in the rebuild order. Fills the state's registration, cleared_record, landing_record, flag_record,
+    blast_record, state_record, stream_record and priority, and adds to its hide_volumes, firsts and ladders."""
     import native_lights
     p, g, bake, tiles, state, light_result = st.p, st.g, st.bake, st.tiles, st.light_state, st.light_result
     cleared, building_edits, landing_zones, stream_tiles = (st.cleared, st.building_edits, st.landing_zones,
@@ -3319,6 +3349,13 @@ def edits_in_place(st):
         gone_now = st.gone()
         blast_record, blast_volumes = blasts_in_place(g, p, piece_blasts, gone_now, tiles=tiles, volumes=not st.pieces_cleared)
         hide_volumes = hide_volumes + blast_volumes
+    # the map's own props built broken where they stand (the broken props plan, S21): after every copy is made from
+    # them, so a copy of one is made whole unless it asks for its own state
+    if st.piece_states:
+        import prop_state
+        st.state_record, state_volumes = prop_state.states_in_place(g, p, st.piece_states, st.gone(), tiles=tiles,
+                                                                    volumes=not st.pieces_cleared)
+        hide_volumes = hide_volumes + state_volumes
     # a mission's solid pieces moved in their stream (mission types plan, Part E; stream_copy.tile_boxes): the map's
     # baked tiles rebuilt where each stood, and seeded and rebuilt where it stands now, as a moved landing's are
     stream_record = []
@@ -3511,6 +3548,11 @@ def write_and_verify(st):
     # the flags read back with a fresh reader: an edit not in the map is an error, never a success
     for rec in flag_copies + (flag_record['pieces'] if flag_record else []):
         verify_roles(q, rec)
+    # the props built broken read back the same way (prop_state.check)
+    if st.state_copies or st.state_record:
+        import prop_state
+        for rec in st.state_copies + ((st.state_record or {}).get('pieces') or []):
+            prop_state.check(q, rec)
     ladders = ladder_order(q, [dict(l, copy=q.name(l['export']).split('.')[-1]) for l in ladders]) if ladders else []
     st.level, st.dst, st.report, st.q, st.ladders = level, dst, report, q, ladders
 
@@ -3614,7 +3656,13 @@ def build(st):
     the map's components after every copy is made (blasts_in_place), their tiles worked out again: the fragments each
     blast reaches saved painted out with those the map paints out. A piece the game keeps whole (most roofs and floors)
     draws a copy of its mesh with those fragments cut away and stays whole in battle, unless its `breaksFurther` asks
-    it to break further (break_component). The manifest's `pieceBlasts` section lists them."""
+    it to break further (break_component). The manifest's `pieceBlasts` section lists them.
+
+    Props built broken (the broken props plan, S21): a copy's `state` is written on its clone, and `piece_states` (the
+    compiler's `pieceStates`: the map's own props built damaged or destroyed where they stand) on the map's pieces after
+    every copy is made (prop_state.py): the state's mesh with its swap record's light, or its materials, collision off
+    where its swap says, its events emptied, its tiles worked out again. The manifest's `pieceStates` section lists
+    them; a baked build's relight lights a copy so built from nothing and swaps a piece's old shadow for its new one's."""
     import cover_blocks
     import native_lights
     st.src, st.out = Path(st.src), Path(st.out)
@@ -3760,7 +3808,7 @@ def edit_state(src, out, variant, doc, **options):
     cleared = landing_zones = carried_effects = effects = sounds = flares = spawns = background_sound = None
     diagonal_cover = atmosphere = sun = None
     kismet_cuts, floor_listings = [], []
-    stream_tiles, piece_flags, flag_ladders, piece_blasts = [], [], [], []
+    stream_tiles, piece_flags, flag_ladders, piece_blasts, piece_states = [], [], [], [], []
     if isinstance(doc, dict):
         assemblies = doc.get('assemblies') or []
         lights = doc.get('lights')
@@ -3777,6 +3825,7 @@ def edit_state(src, out, variant, doc, **options):
         piece_flags = doc.get('pieceFlags') or []
         flag_ladders = doc.get('pieceFlagLadders') or []
         piece_blasts = doc.get('pieceBlasts') or []
+        piece_states = doc.get('pieceStates') or []
         diagonal_cover = doc.get('diagonalCover')
         kismet_cuts = doc.get('kismetCuts') or []
         floor_listings = doc.get('floorListings') or []
@@ -3790,7 +3839,7 @@ def edit_state(src, out, variant, doc, **options):
                       landing_zones=landing_zones, carried_effects=carried_effects, stream_tiles=stream_tiles,
                       piece_flags=piece_flags, flag_ladders=flag_ladders, effects=effects, sounds=sounds, flares=flares,
                       spawns=spawns, background_sound=background_sound, piece_blasts=piece_blasts,
-                      diagonal_cover=diagonal_cover, kismet_cuts=kismet_cuts, atmosphere=atmosphere, sun=sun,
+                      piece_states=piece_states, diagonal_cover=diagonal_cover, kismet_cuts=kismet_cuts, atmosphere=atmosphere, sun=sun,
                       floor_listings=floor_listings, **options)
 
 
@@ -3848,7 +3897,8 @@ def main():
     if not st.copies and not st.hides and not st.covers and not st.buildings and not st.building_edits \
             and not st.cleared and not st.landing_zones and not st.stream_tiles and not st.piece_flags \
             and native_lights.is_empty(st.lights) and not st.effects and not st.sounds and not st.flares \
-            and not st.spawns and not st.background_sound and not st.piece_blasts and not st.atmosphere \
+            and not st.spawns and not st.background_sound and not st.piece_blasts and not st.piece_states \
+            and not st.atmosphere \
             and not st.sun and not ((st.diagonal_cover or {}).get('marks') or (st.diagonal_cover or {}).get('removed')) \
             and not st.sun_turned and not st.floor_listings:
         a.error('give --copy, --copies (or --actor with --at)')

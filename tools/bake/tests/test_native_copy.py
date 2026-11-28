@@ -138,7 +138,7 @@ class CommandLine(unittest.TestCase):
                  covers='covers', buildings='buildings', buildingEdits='building_edits', cleared='cleared',
                  landingZones='landing_zones', carriedEffects='carried_effects', effects='effects', sounds='sounds',
                  flares='flares', spawns='spawns', backgroundSound='background_sound', streamTiles='stream_tiles', pieceFlags='piece_flags',
-                 pieceFlagLadders='flag_ladders', pieceBlasts='piece_blasts', diagonalCover='diagonal_cover',
+                 pieceFlagLadders='flag_ladders', pieceBlasts='piece_blasts', pieceStates='piece_states', diagonalCover='diagonal_cover',
                  kismetCuts='kismet_cuts', atmosphere='atmosphere', sun='sun', floorListings='floor_listings')
 
     def run_main(self, doc, *more):
@@ -247,14 +247,22 @@ class CommandLine(unittest.TestCase):
                     + [dict(copy='TheWorld.PersistentLevel.XComDestructibleActor_%d' % (9000 + k),
                             actor='XComDestructibleActor_%d' % k, staged=True) for k in range(300)]
                     + [dict(copy='TheWorld.PersistentLevel.XComFracLevelActor_%d' % (9000 + k), actor='-', generated=True)
-                       for k in range(100)])
+                       for k in range(100)]
+                    # (a copy of a prop built broken, the broken props plan: lit from nothing, as a made wall is)
+                    + [dict(copy='TheWorld.PersistentLevel.XComDestructibleActor_9900', actor='XComDestructibleActor_1',
+                            state='destroyed')])
         hidden = [dict(name='XComLevelActor_%d' % k, export=k + 1) for k in range(gone)]
         landing = [dict(actors=[dict(path='TheWorld.PersistentLevel.XComLevelActor_138', old=([1.5, -2.0, 3.0], [0, 16384, 0]),
                                      new=([0, 0, 0], [0, 0, 0]))])]
         lights = ['PointLight_%d' % k for k in range(150)]
+        # (a prop built broken where it stands keeps its bake, its old mesh's shadow swapped for its new one's; a material
+        # look swaps no mesh)
+        states = dict(pieces=[dict(label='XComDestructibleActor_103', mesh='Kit.Meshes.Window_DAMAGE',
+                                   wholeMesh='Kit.Meshes.Window'), dict(label='XComDestructibleActor_7', look='material')])
         st = types.SimpleNamespace(p=types.SimpleNamespace(by_name={'TheWorld.PersistentLevel.XComLevelActor_138': 7}),
                                    sections=sections, hidden=hidden, landing_record=landing, light_state=None,
-                                   registration=None, copy_members={}, cleared_record=None, sun_turned=True)
+                                   registration=None, copy_members={}, cleared_record=None, sun_turned=True,
+                                   state_record=states)
         with tempfile.TemporaryDirectory() as d, mock.patch.object(native_copy, 'sky_dome', lambda p, i: False), \
                 mock.patch.object(native_copy, 'has_mesh', lambda p, i: True), \
                 mock.patch.object(native_copy, 'cleared_lights', lambda st: lights):
@@ -267,7 +275,8 @@ class CommandLine(unittest.TestCase):
             a = relight_args(cmd)
         self.assertEqual(a.native_copy, ['XComLevelActor_%d=XComLevelActor_%d' % (9000 + k, k) for k in range(n - 400)])
         self.assertEqual(a.foreign_copy, ['XComDestructibleActor_%d=XComDestructibleActor_%d' % (9000 + k, k) for k in range(300)])
-        self.assertEqual(a.fresh_copy, ['XComFracLevelActor_%d' % (9000 + k) for k in range(100)])
+        self.assertEqual(a.fresh_copy, ['XComFracLevelActor_%d' % (9000 + k) for k in range(100)] + ['XComDestructibleActor_9900'])
+        self.assertEqual(a.swapped_in_place, ['XComDestructibleActor_103=Kit.Meshes.Window'])
         self.assertEqual(a.remove_caster, [h['name'] for h in hidden])
         self.assertEqual(a.remove_light, lights)
         self.assertEqual(a.moved_in_place, ['XComLevelActor_138=1.5,-2.0,3.0,0.0,16384.0,0.0'])
@@ -1617,7 +1626,7 @@ class NativeCopy(unittest.TestCase):
         self.assertFalse(native_copy.sky_dome(p, p.by_name[PL + 'XComDestructibleActor_45']))
         hidden = [dict(name=n, export=p.by_name[PL + n]) for n in ('XComLevelActor_63', 'XComLevelActor_257', 'XComDestructibleActor_45')]
         st = types.SimpleNamespace(p=p, sections=[], hidden=hidden, landing_record=None, light_state=None, registration=None,
-                                   copy_members={}, cleared_record=None, sun_turned=False)
+                                   copy_members={}, cleared_record=None, sun_turned=False, state_record=None)
         with tempfile.TemporaryDirectory() as d:
             cmd = native_copy.relight_command(st, Path(d) / 'grown.upk', Path(d), 'URB_Bar_Sky', 'URB_Bar_Sky_Lighting', 600.0,
                                               None, None, None, None)

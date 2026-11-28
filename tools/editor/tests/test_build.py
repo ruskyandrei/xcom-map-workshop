@@ -944,6 +944,25 @@ class Builds(unittest.TestCase):
         self.assertEqual(self.tool('relight.py'), [])
         self.assertTrue(m['lightingUnchanged'])
 
+    def test_a_prop_built_broken_where_it_stands_is_an_edit_of_the_light(self):
+        """A project whose only change is a prop built broken where it stands (the broken props plan, S21): its mesh
+        changes, so a full build bakes (native_copy.py with --bake, which hands the relight the old mesh's shadow to take
+        out), and a quick build makes it without; the native edit carries the pieceStates lane."""
+        broken = dict(name='XComDestructibleActor_103', target='TheWorld.PersistentLevel.XComDestructibleActor_103',
+                      state='damaged')
+        self.spec['objects'] = [dict(type='pieceStates', pieces=[broken])]
+        m = self.make().run()
+        self.assertEqual((next(s for s in m['stages'] if s['stage'] == 'compile')['pieceStates'], m['pieceStates']), (1, 1))
+        light, = self.tool('native_copy.py')
+        self.assertIn('--bake', light)
+        edit = json.loads(Path(light[light.index('--copies') + 1]).read_text(encoding='utf-8'))
+        self.assertEqual((edit['copies'], edit['hides'], edit['pieceStates']),
+                         ([], [], [dict(name='XComDestructibleActor_103', state='damaged')]))
+        self.ran.clear()
+        self.make(stamp='110100', quick=True).run()
+        light, = self.tool('native_copy.py')
+        self.assertNotIn('--bake', light)
+
     def test_a_grown_grid_leaves_a_piece_whose_floor_is_turned_off_as_it_is(self):
         """F-100's scenery floor on a grown grid gives way to the user's Floor off (piece flags plan, 6.2): shell.py is
         told which pieces to leave."""

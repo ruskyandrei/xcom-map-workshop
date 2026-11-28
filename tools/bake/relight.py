@@ -38,6 +38,11 @@ scene before the edit leaves it out where it stands and has a posed copy of it a
 map as it is. The receivers around both places are relit as for a moved piece. Its own lightmap and shadow maps keep
 their bake.
 
+`--swapped-in-place ACTOR=MESH` names an actor of the map that stands where it stood with another mesh, MESH (the
+mesh it had: a prop built broken, prop_state.py): the scene before has the actor with MESH, the scene after as it
+stands. The receivers around it are relit as for a moved piece. Its own lightmap and shadow maps keep their bake (the
+game's own bake of its new mesh where it stands: its mesh-swap record, F-261).
+
 `--foreign-copy COPY=STAGED` names an actor that is a copy of STAGED, a piece of another map staged in this one
 (transplant.py; no level lists STAGED, and both scenes leave it out). The copy has no bake of this map to build on:
 its lightmap is our light on it where it stands, from the lights its lightmap lists (native_copy.py gave it this map's),
@@ -447,7 +452,8 @@ class Scene:
 
     An edit leaves out casters (`remove_casters`) and lights (`remove_lights`), each named by its actor (as
     `XComLevelActor_123`) or its component path, and adds copies of casters at new poses (`add_casters`: dicts of
-    `source`, an actor name, and its copy's `location` and `rotation`, as the editor's compiler writes them). A copy
+    `source`, an actor name, and its copy's `location` and `rotation`, as the editor's compiler writes them, and
+    `mesh`, a mesh's path, where the copy draws another mesh than its source: a piece swapped in place, before). A copy
     casts shadows and reflects light as its source does; its triangles' owners are negative (-1 for the first).
 
     `lights`, when given, are the lights of this state (resolve_light_states: an edit's before or after state), in
@@ -466,7 +472,8 @@ class Scene:
         self.source_estimate, self.source_per_disc = source_estimate, source_per_disc
         self.source_bounces, self.source_box = source_bounces, source_box
         adds = [dict(source=a['source'], location=[float(v) for v in a['location']],
-                     rotation=[int(v) for v in a['rotation']]) for a in add_casters]
+                     rotation=[int(v) for v in a['rotation']], **({'mesh': a['mesh']} if a.get('mesh') else {}))
+                for a in add_casters]
         self.edit = dict(removeCasters=sorted(remove_casters), removeLights=sorted(remove_lights),
                          addCasters=sorted(adds, key=json.dumps))
         self.edit.update(note or {})
@@ -510,7 +517,8 @@ class Scene:
             comps = [int(o) for o in casters if names_match(p.name(int(o)), [add['source']])]
             n = 0
             if comps:
-                t, _, m = shadows.caster_triangles(p, comps, materials=True, pose=(add['location'], add['rotation']))
+                t, _, m = shadows.caster_triangles(p, comps, materials=True, pose=(add['location'], add['rotation']),
+                                                   mesh=add.get('mesh'))
                 tris.append(t), owners.append(np.full(len(t), -(k + 1), np.int32)), mats.append(m)
                 n = int(len(t))
                 self.edit_boxes.append(box_of(t))
@@ -1597,6 +1605,10 @@ def arguments():
                    help='edit: the actor ACTOR stands at its new pose in the map, moved there from this old pose '
                         '(native_spawns.py, F-98): the scene before has it at the old pose; it keeps its own bake '
                         '(delta mode)')
+    a.add_argument('--swapped-in-place', action='append', default=[], metavar='ACTOR=MESH',
+                   help='edit: the actor ACTOR stands where it stood with another mesh than MESH, its own before '
+                        '(prop_state.py: a prop built broken): the scene before has it with MESH; it keeps its own bake '
+                        '(delta mode)')
     a.add_argument('--foreign-copy', action='append', default=[], metavar='COPY=STAGED',
                    help='edit: the actor COPY is a copy of STAGED, a piece of another map staged in this one '
                         '(transplant.py): both scenes leave STAGED out, and COPY is lit from nothing')
@@ -1707,6 +1719,13 @@ def edit_arguments(a, args):
             a.error(f'--moved-in-place takes ACTOR=X,Y,Z,PITCH,YAW,ROLL, not {item}')
         moved.append(dict(source=actor, location=[float(v) for v in values[:3]],
                           rotation=[int(round(float(v))) for v in values[3:]]))
+    # (a piece swapped in place is moved in place to where it stands, with its old mesh: its pose is the map's, read
+    # with the map: edit_scenes)
+    for item in args.swapped_in_place:
+        actor, _, mesh = item.partition('=')
+        if not actor or not mesh:
+            a.error(f'--swapped-in-place takes ACTOR=MESH, not {item}')
+        moved.append(dict(source=actor, location=None, rotation=None, mesh=mesh))
     # the staged pieces are in the package and in no level: no scene has them
     ignore = sorted({s for _, s in foreign})
     if args.out.resolve() == args.src.resolve().parent:
@@ -1738,7 +1757,15 @@ def edit_scenes(a, args, p, add_casters, natives, foreign, moved, ignore):
     # the scene before the edit has no native copies: they are new actors of this map
     before_args = (dict(remove_casters=[c for c, _ in natives + foreign] + list(args.fresh_copy))
                    if natives or foreign or args.fresh_copy else {})
-    # an actor moved in place stands at its new pose in the map: the scene before has it at its old one instead
+    # an actor moved in place stands at its new pose in the map: the scene before has it at its old one instead (one
+    # swapped in place, where it stands with its old mesh)
+    for m in moved:
+        if m.get('mesh'):
+            actor = p.by_name.get('TheWorld.PersistentLevel.' + m['source'])
+            if actor is None or m['mesh'] not in p.by_name:
+                a.error(f"--swapped-in-place: no actor {m['source']} or mesh {m['mesh']} in the map")
+            m.update(location=p.effective(actor, 'Location', [0.0, 0.0, 0.0]),
+                     rotation=p.effective(actor, 'Rotation', [0, 0, 0]))
     if moved:
         before_args['remove_casters'] = before_args.get('remove_casters', []) + [m['source'] for m in moved]
         before_args.update(add_casters=moved, note=dict(movedInPlace=[m['source'] for m in moved]))
@@ -1759,9 +1786,10 @@ def edit_scenes(a, args, p, add_casters, natives, foreign, moved, ignore):
             after_args.update(lights=states['after'], note=dict(
                 removeLights=sorted(args.remove_light),
                 lightEdits=sorted(f"{e['op']} {e['name']}" for e in states['edits'])))
-        if moved:       # (the record says what moved in place, with its old pose)
+        if moved:       # (the record says what moved in place, with its old pose, or its old mesh)
             after_args['note'] = dict(after_args.get('note') or {}, movedInPlace=[
-                dict(actor=m['source'], oldLocation=m['location'], oldRotation=m['rotation']) for m in moved])
+                dict(actor=m['source'], oldLocation=m['location'], oldRotation=m['rotation'],
+                     **({'oldMesh': m['mesh']} if m.get('mesh') else {})) for m in moved])
         after = Scene(p, **scene_args, **after_args)
         print('edit:', json.dumps(after.edit), 'casters', after.counts['casters'], 'of', scene.counts['casters'],
               'lights', len(after.lights), 'of', len(scene.lights),
@@ -2097,7 +2125,8 @@ def edit_given(args):
     casters or lights, light edits, copies, pieces moved in place, a patch's spec), a turned sun, or components asked
     for. Without, --receivers-near is the parser's error ('needs an edit')."""
     return bool(args.remove_caster or args.remove_light or args.light_edits or args.edit_spec or args.native_copy
-                or args.foreign_copy or args.fresh_copy or args.moved_in_place or args.sun_turned or args.component
+                or args.foreign_copy or args.fresh_copy or args.moved_in_place or args.swapped_in_place
+                or args.sun_turned or args.component
                 or args.component_list)
 
 

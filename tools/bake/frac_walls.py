@@ -979,10 +979,11 @@ def cut_copy(g, p, mesh, gone):
     return rec
 
 
-def use_mesh(g, walker, data, start, index, mesh):
-    """A fracturing component's bytes `data` (its tagged properties from `start`) drawing mesh export `index` (`mesh`,
-    gen_mesh's form): its StaticMesh, written at the properties' start where it saves none (its archetype's), and its
-    NumResourceIndices where it saves one."""
+def use_mesh(g, walker, data, start, index, mesh=None):
+    """A mesh component's bytes `data` (its tagged properties from `start`) drawing mesh export `index`: its
+    StaticMesh, written at the properties' start where it saves none (its archetype's), and, for a fracturing
+    component given its mesh (`mesh`, gen_mesh's form), its NumResourceIndices where it saves one. The one writer of a
+    component's mesh: the made pieces' and a prop built broken (prop_state.py)."""
     data = bytearray(data)
     at = walker.value(bytes(data), start, len(data), 'StaticMesh[0]')
     if at is None:
@@ -991,7 +992,7 @@ def use_mesh(g, walker, data, start, index, mesh):
     else:
         struct.pack_into('<i', data, at, index)
     at = walker.value(bytes(data), start, len(data), 'NumResourceIndices[0]')
-    if at is not None:
+    if at is not None and mesh is not None:
         struct.pack_into('<i', data, at, len(mesh['lods'][0]['indices'][1]))
     return bytes(data)
 

@@ -36,12 +36,12 @@ def world_matrix(p, component, location=None, rotation=None):
     return np.array(multiply(am, cm), float)
 
 
-def component_mesh(p, component):
-    """Game-space vertex arrays of the component's static mesh: positions, normals, tangents, binormal signs,
-    lightmap UVs, triangle indices. `uv` is None for a mesh without the UV channel its LightMapCoordinateIndex names
+def component_mesh(p, component, mesh=None):
+    """Game-space vertex arrays of the component's static mesh (or of the mesh export `mesh` in its place): positions,
+    normals, tangents, binormal signs, lightmap UVs, triangle indices. `uv` is None for a mesh without the UV channel its LightMapCoordinateIndex names
     (CLrgScout_Stonewall's CemeteryFoliage.Meshes.VineTop_2: one channel, index 1, lit per vertex): it still casts
     shadows and has a box, and only `rasterise` refuses it."""
-    mi = p.effective(component, 'StaticMesh', 0)
+    mi = mesh or p.effective(component, 'StaticMesh', 0)
     if mi <= 0:
         raise ValueError(f'{p.name(component)} has no static mesh in this package')
     m = read_mesh(p, mi)

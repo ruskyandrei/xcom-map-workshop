@@ -60,18 +60,20 @@ def is_caster(p, component):
     return bool(lods) and (lods[0]['lightmap']['type'] != 0 or bool(lods[0].get('shadowMaps')))
 
 
-def caster_triangles(p, components=None, materials=False, pose=None):
+def caster_triangles(p, components=None, materials=False, pose=None, mesh=None):
     """World-space triangles (n, 3, 3) float32 of the casters and the component of each triangle; with `materials`,
     also each triangle's material export index. With `pose` (location, rotation), the components' actor stands there
-    instead: a copy of it (lightmap_texels.world_matrix)."""
+    instead: a copy of it (lightmap_texels.world_matrix); with `mesh` (a mesh's path), the components draw that mesh
+    instead of their own (a piece swapped in place, before: relight.py --swapped-in-place)."""
+    swap = p.by_name[mesh] if mesh else None
     if components is None:
         components = [i for i in range(1, len(p.exports) + 1) if is_caster(p, i)]
     cache = {}
     tris, owners, mats = [], [], []
     for ci in components:
-        mi = p.effective(ci, 'StaticMesh', 0)
+        mi = swap or p.effective(ci, 'StaticMesh', 0)
         if mi not in cache:
-            cache[mi] = lightmap_texels.component_mesh(p, ci)
+            cache[mi] = lightmap_texels.component_mesh(p, ci, mesh=swap)
         m = cache[mi]
         m3 = lightmap_texels.world_matrix(p, ci, *(pose or (None, None)))
         world = m['positions'][m['triangles']] @ m3[:3, :3].T + m3[:3, 3]

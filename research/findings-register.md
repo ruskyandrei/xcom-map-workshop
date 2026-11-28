@@ -2745,6 +2745,8 @@ saves; a game run settles it, the plan's D5).
   `CollisionType` `COLLIDE_NoCollision`, `bCollideActors` and `bBlockActors` off on the actor, its component as it
   was, its tiles worked out again under a rebuild volume. Whether the battle's tiles then match a piece broken in play
   by a grenade is the plan's D5, item 5.
+- **The Build** (28 November, the plan's D3): `tools/bake/prop_state.py` writes it so (`apply`), over the box of both
+  meshes (`state_box`, `flag_tiles`), and reads it back (`check`).
 
 ### F-261: A destructible's mesh component keeps the lighting of each of its swap meshes
 **Read** (28 November 2026, the broken props plan's D0: `research/evidence/prop-states-survey.py` over the install's
@@ -2766,6 +2768,11 @@ saves; a game run settles it, the plan's D5).
 - **So** a piece built in a state takes the state's record into its first LOD as the game's swap does (its own
   lightmap kept where the actor saves `bReuseOriginalMeshLightMap`): it is lit as the game lights it broken, with no
   bake of its own.
+- **The Build** (28 November, the plan's D3: `tools/bake/prop_state.py`): one of the map's pieces built broken where
+  it stands takes its record so, and a baked Build's relight leaves it as it is and swaps its old mesh's shadow on the
+  receivers round it for its new one's (`relight.py --swapped-in-place`); a copy takes its record on a quick Build (its
+  original's bake) and is lit from nothing on a baked one (its cloned textures are its own, the record's are its
+  original's).
 
 ### F-260: A prop's broken looks are events on the actor; the maps place pieces broken by their mesh
 **Read** (28 November 2026, the broken props plan's D0; the survey of 27 November in the plan's research and

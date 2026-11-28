@@ -884,6 +884,7 @@ class Build:
         self.stage_kept = True
         self.covers = self.buildings = self.building_edits = self.any_buildings = None
         self.piece_flags = self.piece_blasts = self.flags_edit = self.spawn_edits = self.effects_edit = None
+        self.states_edit = None
         self.marks_edit, self.diagonal = None, None
         self.background_sound = self.sound_brought = self.atmosphere = None
         self.sun = self.time_of_day = None
@@ -1143,6 +1144,10 @@ class Build:
         # (and the map's own pieces listed with their building's floor where they stand, F-148: a floor's list grows,
         # no light changes)
         self.flags_edit = bool(self.piece_flags or self.piece_blasts or self.native.get('floorListings'))
+        # the map's own props built broken where they stand (the broken props plan, S21): a mesh changes, so it is an
+        # edit of the light as a copy is (the relight takes the old mesh's shadow out and the new one's in), made in
+        # the map by native_copy.py (tools/bake/prop_state.py)
+        self.states_edit = bool(self.native.get('pieceStates'))
         # effects and ambient sounds moved, copied or deleted (the effects and sounds plan, Part D): made in the map by
         # native_copy.py in both kinds of build; on their own they change no baked light (an effect and a sound are
         # dynamic), so a full build makes them as cover blocks are made, with the map's lighting kept. Lens flares
@@ -1232,6 +1237,9 @@ class Build:
                    **({'coverBlocks': len(self.covers)} if self.covers else {}),
                    **({'pieceFlags': len(self.piece_flags)} if self.piece_flags else {}),
                    **({'flagCopies': n} if (n := sum(1 for c in self.natives if c.get('flags'))) else {}),
+                   # props built broken (the broken props plan, S21): where they stand, and copies
+                   **({'pieceStates': len(self.native['pieceStates'])} if self.native.get('pieceStates') else {}),
+                   **({'stateCopies': n} if (n := sum(1 for c in self.natives if c.get('state'))) else {}),
                    **({'buildings': len(self.buildings)} if self.buildings else {}),
                    **({'buildingEdits': len(self.building_edits)} if self.building_edits else {}),
                    **({'cleared': self.cleared} if self.cleared else {}),
@@ -1254,7 +1262,7 @@ class Build:
         return bool(self.natives or self.native['hides'] or self.covers or self.has_patch or self.has_lights
                     or self.resizes or self.any_buildings or self.cleared or self.landing_zones is not None
                     or self.stream_moves or self.native.get('streamHides') or self.flags_edit or self.effects_edit
-                    or self.marks_edit or self.spawn_rules or self.map_info or self.missions_listed is not None or pictures.named(self.doc))
+                    or self.states_edit or self.marks_edit or self.spawn_rules or self.map_info or self.missions_listed is not None or pictures.named(self.doc))
 
     def claims(self):
         """Who holds which names now (outputnames.Claims), this project's own left out."""
@@ -1527,7 +1535,7 @@ class Build:
             return self.edit_unbaked()
         if not (self.natives or self.native['hides'] or self.covers or self.has_lights or self.any_buildings or self.cleared
                 or self.moves_landings or self.has_patch or self.flags_edit or self.effects_edit
-                or self.marks_edit or self.sun_turned):
+                or self.marks_edit or self.sun_turned or self.states_edit):
             # landing-zone lines alone (Clear map plan, section 4), a spawn rule (spawns plan, SP8), or a larger grid
             # (the shell stage's, with a mission's objects moved in their stream or not): nothing in the map's light
             # changes, so nothing is relit, and the variant reads the map's own lightmaps (lighting unchanged; the
@@ -1537,7 +1545,7 @@ class Build:
         if (self.covers or self.any_buildings or self.cleared or self.flags_edit or self.effects_edit
                 or self.marks_edit) and not (
                 self.natives or self.native['hides'] or self.has_lights or self.clears_lights or self.has_patch
-                or self.moves_landings or self.sun_turned):
+                or self.moves_landings or self.sun_turned or self.states_edit):
             # cover blocks alone: hidden pieces change no baked light (a hidden actor casts no baked shadow,
             # shadows.py), so there is nothing to relight. The map is made as a quick build makes it and keeps the
             # original's lightmaps: lighting unchanged, no texture cache. The same for buildings made from nothing:
@@ -1559,7 +1567,7 @@ class Build:
         # piece's lights and reaching edits as they were (relight.py PieceCache; faster-bake plan, 3.7)
         pieces = ['--piece-cache', self.output / '.work' / 'pieces' / self.variant, '--base', sha256(self.base)]
         if (self.natives or self.native['hides'] or self.covers or self.has_lights or self.clears_lights or self.any_buildings
-                or self.moves_landings or self.stream_tiles or self.flags_edit or self.sun_turned):
+                or self.moves_landings or self.stream_tiles or self.flags_edit or self.sun_turned or self.states_edit):
             # the edit made in the map (copies, hides, light edits), lit there; anything left in the patch modelled
             # as an edit
             # (the map is the base map, or the staged one with the pieces of other maps in it: those are lit from
@@ -1780,7 +1788,8 @@ class Build:
         self.cache_name = None
         self.unchanged = unchanged
         if (self.natives or self.native['hides'] or self.covers or self.has_lights or self.any_buildings or self.cleared
-                or self.moves_landings or self.stream_tiles or self.flags_edit or self.effects_edit or self.marks_edit):
+                or self.moves_landings or self.stream_tiles or self.flags_edit or self.effects_edit or self.marks_edit
+                or self.states_edit):
             # light edits too: the same actor and component changes as a full build's, receivers' lightmap lists left
             # as they are (editor lights plan, 4.3). The map is the base map, or the staged one with the pieces of
             # other maps in it (transplant)
@@ -2145,6 +2154,8 @@ class Build:
                  families=list(self.enable),
                  nativeCopies=len(self.natives), nativeHides=len(self.native['hides']), coverBlocks=len(self.covers),
                  **({'pieceFlags': len(self.piece_flags)} if self.piece_flags else {}),
+                 **({'pieceStates': n} if (n := len(self.native.get('pieceStates') or [])
+                                                + sum(1 for c in self.natives if c.get('state'))) else {}),
                  **({'spawnEdits': dict(moved=self.spawn_edits['moves'], valued=self.spawn_edits['values'],
                                         added=self.spawn_edits['copies'], deleted=self.spawn_edits['deletes'])}
                     if any(self.spawn_edits.values()) else {}),
