@@ -1659,7 +1659,10 @@ CLEAR_PARTS = dict(
     # the map's trigger volumes (touch triggers, water volumes units wade in, the empty ones) and sight points (F-159).
     # Left, water still makes units wade where the stream was, a crashed UFO's entry narration plays on an empty field
     # and a console's narration when its place is seen. A trigger volume taken out has its events switched off too
-    # (switch_off_events). A mission stream's are the mission's, and stay.
+    # (switch_off_events). With the Build's talk plan (clear_level's `talk`: the fixes batch plan, C3), a sight point
+    # whose remote events start more than talk stays (the Chryssalid Hive's, the Meld tutorial's, the Temple Ship's),
+    # and the events of the level's script that only speak are switched off (the alien bases' closing line). A mission
+    # stream's are taken by the same rule in the variant's copy of it (stream_copy.py --clear-talk).
     triggers=('TriggerVolume', 'XComSquadVisiblePoint'),
 )
 # every part's classes: what a clear of the whole map takes
@@ -1702,7 +1705,7 @@ def landing_actor(p, i):
     return scene_metadata.landing_archetype(archetype_path(p, i))
 
 
-def clear_level(g, p, gone=(), keep=(), parts=None):
+def clear_level(g, p, gone=(), keep=(), parts=None, talk=None):
     """The parts of the map a project clears (the clear-by-parts plan, section 4): every actor of each part's classes
     (CLEAR_PARTS) in the persistent level's actor list taken out (empty_slots, as a delete is made), a trigger volume's
     touch events switched off with it (switch_off_events), but for the landing's prefabs' actors and those already gone
@@ -1714,14 +1717,26 @@ def clear_level(g, p, gone=(), keep=(), parts=None):
     stood on carry the bake's marks, so the battle works them out again. Returns (the report: {parts: [the parts],
     out: {class: count}, kept: {class: count}, odd (with the pieces: {class: [names]} of classes on no list),
     landing: [names], outside: {class: count}, taken, eventsOff: [names], rebuildVolume (with the pieces)}, the
-    volume's export to add to the level, or None without the pieces)."""
+    volume's export to add to the level, or None without the pieces). `talk` (the Build's, with the triggers part:
+    {events, keepSight}, tools/viewer/kismet_talk.py's plan of the map's own level): the events that only speak
+    (paths under the level) switched off too, and the sight points it names kept; the report then has talkOff (their
+    short names) and sightKept."""
     parts = {k: None for k in CLEAR_PARTS} if parts is None else dict(parts)
     unknown = set(parts) - set(CLEAR_PARTS)
     if unknown:
         raise ValueError('no part of a clear is called %s' % ', '.join(sorted(unknown)))
     part_of = {c: k for k in parts for c in CLEAR_PARTS[k]}
     gone = set(gone)
+    talk = talk if 'triggers' in parts and talk else None
+    keep_sight = set((talk or {}).get('keepSight') or [])
+    talk_events = []
+    for path in (talk or {}).get('events') or []:
+        i = p.by_name.get(PL + path)
+        if i is None or not p.cls(i).startswith('SeqEvent'):
+            raise ValueError('the map has no sequence event %s to switch off' % path)
+        talk_events.append(i)
     out, kept, odd, landing, take, beyond = {}, {}, {}, [], set(), {}
+    sight_kept = []
     # the actor list as the edit has left it so far (a van's or an emptied building's volumes may be out already)
     level, _, listed = actor_list(p, g.export_data(p.by_name['TheWorld.PersistentLevel']))
     for i in listed:
@@ -1735,6 +1750,11 @@ def clear_level(g, p, gone=(), keep=(), parts=None):
             landing.append(p.name(i).split('.')[-1])
             continue
         part = part_of.get(cls)
+        if part == 'triggers' and cls == 'XComSquadVisiblePoint' and p.name(i).split('.')[-1] in keep_sight:
+            # what it starts does more than speak (the talk rule): it stays
+            sight_kept.append(p.name(i).split('.')[-1])
+            kept[cls] = kept.get(cls, 0) + 1
+            continue
         box = parts.get(part)
         if box and cls in KEEP_OUTSIDE:
             x, y = p.own(i, 'Location', [0.0, 0.0, 0.0])[:2]
@@ -1751,11 +1771,13 @@ def clear_level(g, p, gone=(), keep=(), parts=None):
     if take:
         empty_slots(g, p, take)
     events_off = switch_off_events(g, p, [i for i in take if p.cls(i) == 'TriggerVolume'])
+    talk_off = switch_off(g, p, talk_events) if talk_events else []
     report = dict(parts=[k for k in CLEAR_PARTS if k in parts], out=dict(sorted(out.items())),
                   kept=dict(sorted(kept.items())), landing=sorted(landing),
                   **({'odd': {k: sorted(v) for k, v in sorted(odd.items())}} if 'pieces' in parts else {}),
                   **({'outside': dict(sorted(beyond.items()))} if any(parts.values()) else {}),
-                  taken=sorted(p.name(i).split('.')[-1] for i in take), eventsOff=events_off)
+                  taken=sorted(p.name(i).split('.')[-1] for i in take), eventsOff=sorted(set(events_off) | set(talk_off)),
+                  **({'talkOff': talk_off, 'sightKept': sorted(sight_kept)} if talk else {}))
     if 'pieces' not in parts:
         return report, None
     grid = level_grid(p)
@@ -3197,7 +3219,7 @@ def edits_in_place(st):
                 for n in [e['actor']] + [v for f in e.get('floors') or [] for v in f.get('volumes') or [] if v]
                 if PL + n in p.by_name} | effect_moved      # a moved piece's effects stay with it
         parts = {k: (v or {}).get('keepOutside') for k, v in (cleared.get('parts') or {}).items()}
-        cleared_record, clear_volume = clear_level(g, p, taken, keep, parts)
+        cleared_record, clear_volume = clear_level(g, p, taken, keep, parts, talk=cleared.get('talk'))
         st.cleared_record = cleared_record
         if clear_volume:
             hide_volumes = hide_volumes + [clear_volume]

@@ -1165,6 +1165,13 @@ class Build:
         if self.stream_moves:
             self.native['streamTiles'] = self.stream_tile_boxes()
         self.stream_tiles = bool(self.native.get('streamTiles'))
+        # a clear of the triggers takes what only speaks in the map's own level by the talk rule (the fixes batch plan,
+        # C3; F-165): its events that only speak switched off (the alien bases' closing line), and its sight points but
+        # those whose remote events start more than talk (native_copy.clear_level's `talk`)
+        if 'triggers' in ((self.cleared or {}).get('parts') or {}):
+            own = self.talk_plan().get(Path(self.install_base).stem)
+            if own:
+                self.cleared['talk'] = dict(events=own['events'], keepSight=own['keepSight'])
         if not self.has_work():
             if self.left_out:
                 raise BuildError('nothing of the project can be built: %s left out (%s)' % (

@@ -23,6 +23,27 @@ from package import Package  # noqa: E402
 BAR, NO_BAR = labpaths.install_map('URB_Bar')
 ROADHOUSE, NO_ROADHOUSE = labpaths.install_map('CSmallScout_Roadhouse')
 SLAUGHTERHOUSE, NO_SLAUGHTERHOUSE = labpaths.install_map('URB_SlaughterhouseA')
+ALIEN_BASE, NO_ALIEN_BASE = labpaths.install_map('AlienBase01')
+MELD, NO_MELD = labpaths.install_map('EWI_MeldTutorial')
+
+
+def talk_plan(path):
+    """The talk rule's plan of the map at `path`'s own level (tools/viewer/kismet_talk.py), with every level the
+    install's records stream with it, as the Build reads it (build.Build.talk_plan): {events, keepSight} for
+    clear_level, and the whole plan."""
+    import installs
+    import kismet_talk
+    import maplist
+    import mapsini
+    import settings
+    game = Path(path).parents[3]
+    names = {s for line in maplist.records(installs.maps_text(game).replace('\r\n', '\n'))
+             if (mapsini.field(line, 'Name') or '').casefold() == Path(path).stem.casefold()
+             for s in mapsini.slot_streams(line)} | {'URB_Slaughterhouse_Stream'}
+    folders = settings.cooked_folders(game)
+    found = {n: next((f / (n + '.upk') for f in folders if (f / (n + '.upk')).is_file()), None) for n in names}
+    own = kismet_talk.read_world(Path(path), found)[0][Path(path).stem]
+    return dict(events=own['events'], keepSight=own['keepSight']), own
 
 
 @unittest.skipUnless(BAR and BAR.exists(), NO_BAR)
@@ -300,6 +321,76 @@ class ClearedLightsToTheRelight(unittest.TestCase):
         g = package_grow.Grower(str(SLAUGHTERHOUSE))
         report, _ = native_copy.clear_level(g, p, parts={'triggers': None})
         self.assertEqual(native_copy.cleared_lights(types.SimpleNamespace(cleared_record=report, p=p)), [])
+
+
+class ClearLevelTalk(unittest.TestCase):
+    """The talk rule on the map's own level (the fixes batch plan, C3; F-165): clear_level with the Build's plan takes
+    the events that only speak (AlienBase01's closing line when the base is won) and keeps the sight points whose
+    remote events start more than talk (the Meld tutorial's three); on Roadhouse it takes what it took before."""
+
+    def clear(self, path, talk, parts=None):
+        p = Package(path)
+        g = package_grow.Grower(str(path))
+        report, volume = native_copy.clear_level(g, p, parts=parts or {'triggers': None}, talk=talk)
+        if volume:
+            native_copy.add_to_level(g, p, [volume])
+        out = Path(self.tmp.name) / ('%d' % len(list(Path(self.tmp.name).iterdir()))) / Path(path).name
+        out.parent.mkdir()
+        g.write(str(out))
+        return p, report, Package(out)
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    @unittest.skipUnless(ALIEN_BASE and ALIEN_BASE.exists(), NO_ALIEN_BASE)
+    def test_an_alien_bases_closing_line_is_switched_off(self):
+        talk, own = talk_plan(ALIEN_BASE)
+        self.assertEqual((talk, own['voiceLines']), (dict(events=['Main_Sequence.SeqEvent_OnMissionVictory_0'], keepSight=[]), 1))
+        p, report, q = self.clear(ALIEN_BASE, talk)
+        self.assertEqual((report['talkOff'], report['sightKept']), (['SeqEvent_OnMissionVictory_0'], []))
+        self.assertIn('SeqEvent_OnMissionVictory_0', report['eventsOff'])
+        self.assertEqual(report['out'].get('XComSquadVisiblePoint'), 8)
+        i = q.by_name['TheWorld.PersistentLevel.Main_Sequence.SeqEvent_OnMissionVictory_0']
+        self.assertFalse(q.effective(i, 'bEnabled', True))
+        # every other event of the map as it was, but the trigger volumes' (switched off with them)
+        volumes = {j for j in range(1, len(p.exports) + 1) if p.cls(j) == 'TriggerVolume'}
+        for j in range(1, len(p.exports) + 1):
+            if p.cls(j).startswith('SeqEvent') and j != i and p.own(j, 'Originator') not in volumes:
+                a, b = p.exports[j - 1], q.exports[j - 1]
+                self.assertEqual(q.data[b['off']:b['off'] + b['size']], p.data[a['off']:a['off'] + a['size']], p.name(j))
+        # the plan is the triggers part's: a clear of the lights alone switches nothing off
+        _, report, _ = self.clear(ALIEN_BASE, talk, parts={'lights': None})
+        self.assertEqual(report['eventsOff'], [])
+        self.assertNotIn('talkOff', report)
+
+    @unittest.skipUnless(MELD and MELD.exists(), NO_MELD)
+    def test_the_meld_tutorials_sight_points_that_start_its_mission_stay(self):
+        talk, _ = talk_plan(MELD)
+        self.assertEqual(len(talk['keepSight']), 3)
+        p, report, q = self.clear(MELD, talk)
+        self.assertEqual(report['sightKept'], sorted(talk['keepSight']))
+        self.assertNotIn('XComSquadVisiblePoint', report['out'])
+        live = set(native_copy.level_actors(q))
+        self.assertTrue({q.by_name['TheWorld.PersistentLevel.' + n] for n in talk['keepSight']} <= live)
+
+    @unittest.skipUnless(ROADHOUSE and ROADHOUSE.exists(), NO_ROADHOUSE)
+    def test_roadhouse_takes_what_it_took_before(self):
+        talk, _ = talk_plan(ROADHOUSE)
+        self.assertEqual(talk, dict(events=[], keepSight=[]))
+        _, with_talk, _ = self.clear(ROADHOUSE, talk)
+        _, without, _ = self.clear(ROADHOUSE, None)
+        self.assertEqual((with_talk['taken'], with_talk['eventsOff']), (without['taken'], without['eventsOff']))
+        self.assertEqual((with_talk['talkOff'], with_talk['sightKept']), ([], []))
+        self.assertEqual(with_talk['out'].get('XComSquadVisiblePoint'), 1)
+
+    @unittest.skipUnless(ALIEN_BASE and ALIEN_BASE.exists(), NO_ALIEN_BASE)
+    def test_an_event_the_map_lacks_is_refused(self):
+        with self.assertRaises(ValueError):
+            native_copy.clear_level(package_grow.Grower(str(ALIEN_BASE)), Package(ALIEN_BASE), parts={'triggers': None},
+                                    talk=dict(events=['Main_Sequence.SeqEvent_Nothing_9'], keepSight=[]))
 
 
 if __name__ == '__main__':

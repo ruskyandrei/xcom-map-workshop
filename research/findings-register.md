@@ -207,7 +207,10 @@ Statuses:
 - F-165 (24 November, the clear-by-parts plan): eleven of the 99 base maps have scripts the game starts at a moment
   of the battle, with no place and no name (the alien bases' closing narration when won, the Chryssalid Hive's and
   the Temple Ship's turn-by-turn mission scripts, a pod-reveal hook on one scout map that leads nowhere). A clear
-  leaves them on. Set aside: only the alien bases' narration looks worth taking out.
+  left them on. Fixed 28 November (the fixes batch plan's C3) by the talk rule (F-245): a clear of the triggers
+  switches off the events that only speak (the alien bases' closing line; the Temple Ship's turn line and ten named
+  lines) and leaves the scripts that do more; the map's sight points go but five whose events start the mission. Not
+  seen in the game yet.
 - F-161 (22 November, a report): Play in game of a project whose map a map pack had installed in the game failed:
   the play installed the build under the project's own names, which the pack's copy holds too. Fixed: a play installs
   under play names of its own (<Map>_Play). Not played yet.
@@ -1380,10 +1383,21 @@ played).
   KNOWN-BUGS.md KB-24, taken out with the fix.
 
 ### F-165: Eleven base maps' scripts act at moments of the battle, with no place and no name; a clear leaves them
-**Set aside** (24 November 2026; read offline from the install's 99 base maps: every sequence event of a
-class other than `SeqEvent_Touch`, `SeqEvent_RemoteEvent`, `SeqEvent_LevelLoaded` and
-`SeqEvent_OnKismetDataSerialized`, and what two of them lead to with [kismet_links.py](../tools/upk/kismet_links.py).
-None was played.)
+**Fixed** (28 November 2026, the fixes batch plan's C3, for the lines that only speak; set aside on 24 November 2026;
+read offline from the install's 99 base maps: every sequence event of a class other than `SeqEvent_Touch`,
+`SeqEvent_RemoteEvent`, `SeqEvent_LevelLoaded` and `SeqEvent_OnKismetDataSerialized`, and what two of them lead to
+with [kismet_links.py](../tools/upk/kismet_links.py). None was played.)
+- **Fixed by the talk rule** (F-245, 28 November 2026). A clear of the triggers now takes the map's own level by the
+  same rule as a mission's: an event whose chain reaches nothing but talk and flow is switched off, whatever starts it
+  (a moment of the battle, a name), and a sight point goes unless its remote events start more than talk. Over the
+  install's base maps: the alien bases' closing line (`SeqEvent_OnMissionVictory` on AlienBase01 and AlienBase02) and
+  the Temple Ship's turn line and ten named lines (`OnElderSpotted`, `OnSoldierDeath` and the others: 16 lines) are
+  switched off; the Chryssalid Hive's and the Temple Ship's turn-by-turn scripts stay (they spawn, toggle and enable).
+  216 of the 221 sight points still go; five stay (the Meld tutorial's three, whose events its mission's level hears,
+  the hive's `SharkSpotted` and one on the Temple Ship). The research had counted six to stay: Act2_Pier_Asian's fires
+  `AlienC_Spotted`, which no level loaded with it listens for, so it goes as before. The Build reads the plan from the
+  install (`Build.talk_plan`) and hands it to the copy tool in the clear's mark (`native_copy.clear_level`'s `talk`).
+  To be seen in the game: a cleared AlienBase01 won says no closing line, and a quicksave loads with the event off.
 - **What the maps have.** Besides the scripts a place starts (F-159: touch volumes, sight points), a name starts
   (remote events: the landing intro, a breaking hologram, the multiplayer hides), the level's load starts (F-160) and
   a loaded save starts, a map's script can listen for events the game fires at a moment of the battle. 88 of the 99
