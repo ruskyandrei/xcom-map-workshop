@@ -12,6 +12,22 @@ Statuses:
 
 ## Open now
 
+- F-262 (28 November, the broken props plan's D0): what the game's `DisableCollision` turns off, read from the
+  executable: the actor's collision type set to `COLLIDE_NoCollision` (and its replicated copy) and the engine's rule
+  for it applied, which turns the actor's `bCollideActors` off; the mesh component's own settings are not touched. A
+  save keeps no collision setting of a destroyed prop, only its script record (state, health, which events ran). So a
+  piece built broken with its collision off saves `CollisionType`, `bCollideActors` and `bBlockActors` on the actor.
+  Open until a game run compares a piece built broken with one broken in play (the plan's D5).
+- F-261 (28 November, D0): each destructible's mesh component keeps a lighting record for each of its swap meshes
+  (Enemy Within's two mesh-swap records: slot 0 the damaged mesh, slot 1 the destroyed one), baked by the game's
+  editor where the piece stands; a swap in play copies the record's shadow maps and lightmap into the component's
+  first LOD. 2,660 of 2,661 damaged swaps and 18,918 of 19,011 destroyed ones on the install have their mesh in the
+  record. So a piece built broken takes the state's record as the game's swap does, and is lit as the game lights it
+  broken. Read, not played.
+- F-260 (28 November, D0): a prop's damaged and destroyed looks are events on the actor (`DamagedEvents`,
+  `DestroyedEvents`), saved by every placed actor; no map saves a state; the maps place 29 pieces broken by their mesh
+  alone, and use `SeqAct_SetDestructibleActorState` 28 times on one map, all for mission progress. Read: the look the
+  editor builds (the broken props plan, S21).
 - F-251 (28 November, EXP-103): a cover blocker one tile wide, its faces on tile lines, leaves the occupied bit on
   every tile of the column past its +X face (with their floor), in the build's tiles and the battle's save alike,
   and none on the column past its -X face; a soldier still walks onto those tiles, and nothing else was seen to come
@@ -2709,6 +2725,69 @@ quick build; the cursor lands on an arch and a soldier is sent onto it and along
   each piece, any class but a door (EXP-60 played it on the arches). `cursor_pick.py` is retired.
 
 ## Damage and glass
+
+### F-262: What the game's DisableCollision turns off, and what a save keeps of a destroyed prop
+**Open** (28 November 2026: read offline for the broken props plan's D0, from the executable (`tools/re`) and the lab's
+saves; a game run settles it, the plan's D5).
+- **What the executable does.** `XComDestructibleActor.DisableCollision` (its native, `0x460E80`) calls a function of
+  the actor with 1 (`0xB13380`): it sets the actor's collision type byte and its replicated copy (`+0x9D`, `+0x9E`) to
+  1, `COLLIDE_NoCollision`, and calls the engine's rule for the type (`0xF42250`, which walks the actor's components),
+  then compares `bCollideActors` (`+0xA8` bit 7) before and after: the engine's `SetCollisionType`, whose
+  `COLLIDE_NoCollision` turns the actor's `bCollideActors` (and `bBlockActors`) off. The mesh component's
+  `CollideActors`, `BlockActors` and the rest are not written by it (medium confidence: the rule's body was not
+  followed to its end). The native `SetStaticMesh` calls it only with no mesh (a `Hide`); a mesh swap with
+  `bDisableCollision` calls it after the swap.
+- **What a save holds.** A tactical save of the lab (EXP-73 run A, 17 destroyed props and 2 damaged) keeps, for a
+  prop out of `_Pristine`, its script record (`SavedStateName`, health, the events that ran and their turns) and no
+  collision property: on load the events that ran are run again (`Load`), which swaps the mesh and turns collision
+  off again. So a save shows the tiles the battle worked out (`tools/lab/save_tiles.py`), not the setting.
+- **So** a piece built in a state whose swap turns collision off is written as the closest reading has it:
+  `CollisionType` `COLLIDE_NoCollision`, `bCollideActors` and `bBlockActors` off on the actor, its component as it
+  was, its tiles worked out again under a rebuild volume. Whether the battle's tiles then match a piece broken in play
+  by a grenade is the plan's D5, item 5.
+
+### F-261: A destructible's mesh component keeps the lighting of each of its swap meshes
+**Read** (28 November 2026, the broken props plan's D0: `research/evidence/prop-states-survey.py` over the install's
+355 packages with a level, output `prop-states-survey-2026-11-28.json`; the executable's swap read with `tools/re`).
+- **What.** Enemy Within's static mesh component saves, after its LODs, two mesh-swap LOD records and their two meshes
+  (`native_fields.mesh_lods`): slot 0 holds the damaged state's swap mesh and slot 1 the destroyed state's, each record
+  with that mesh's own shadow maps and lightmap, baked by the game's editor where the piece stands (the actor's
+  `UpdateSMCWithSwapMeshes`). Of the install's mesh swaps, 2,660 of 2,661 damaged and 18,918 of 19,011 destroyed name
+  their mesh in their slot (35 name another, 58 components have no records); 2,587 and 18,623 of the records hold a
+  texture lightmap, the rest none where the whole mesh has none either.
+- **What the game does with it** (`UStaticMeshComponent::SwapStaticMeshLODInfos`, `0x4ECB70`, and the copy it calls,
+  `0xA6E1E0`): it finds the new mesh among the two swap meshes and copies that record's shadow maps, shadow vertex
+  buffers, lightmap (unless told to keep the old one) and painted colours into the component's first LOD; the record
+  stays as it was, and later LODs are not touched. 56 destroyed swaps' actors save `bReuseOriginalMeshLightMap`.
+- **Why it matters.** A swap mesh's lightmap channel is there on all but one, but its lightmap resolution is smaller
+  than the whole mesh's on 2,264 of 2,661 damaged and 15,549 of 19,011 destroyed swaps, and its vertices differ on
+  all but 54: the whole mesh's lightmap does not fit it. The game never draws a swap mesh with it; it draws the
+  record's.
+- **So** a piece built in a state takes the state's record into its first LOD as the game's swap does (its own
+  lightmap kept where the actor saves `bReuseOriginalMeshLightMap`): it is lit as the game lights it broken, with no
+  bake of its own.
+
+### F-260: A prop's broken looks are events on the actor; the maps place pieces broken by their mesh
+**Read** (28 November 2026, the broken props plan's D0; the survey of 27 November in the plan's research and
+`research/evidence/prop-states-survey.py`, 42,435 destructible actors on 355 packages).
+- **States.** A destructible's state is its script state (`_Pristine`, `_Damaged`, `_Destroyed`, `Dead`), entered by
+  damage; `PostBeginPlay` enters `_Pristine` at full health. What a state does is two lists of events on the actor,
+  `DamagedEvents` and `DestroyedEvents` (`{Time, Turns, Action}`), each action an object under the actor: a mesh swap
+  (with or without collision), hide, a material swap, effects, sounds, a radial blast, damage over time, a remote event.
+  Every placed actor saves its own lists and actions (2,161 differ from their archetype's).
+- **What the looks are.** Of `XComDestructibleActor`: damaged a mesh on 2,661, a material on 44, gone on 44, the same
+  look on 38,607 (a car's damaged state burns); destroyed a mesh on 18,879, gone on 22,212. Doors and collectibles
+  have their own (gone when damaged, mostly).
+- **No map saves a state** (`InitialState`, `SavedStateName` and the activation lists on none). The maps place 29
+  pieces broken by their mesh alone: the component draws one of the actor's own swap meshes and the actor is otherwise
+  ordinary (the dam's barriers on DLC2_2_Deluge and DEMO_SonOfFacemelt, shop pieces on the convenience stores, a bench
+  on URB_StreetHurricane_Terror); DLC2_1_Portent's broken skylight corner is the corner's damaged mesh placed as a
+  piece of its own.
+- **Kismet.** `SeqAct_SetDestructibleActorState` is used 28 times, all on EWI_ChryssalidHive and for mission progress:
+  it deals damage, so every event runs live. Long War's patch levels add events at load with
+  `SeqAct_AddDestructibleActorEvent` (122 uses on 27 levels), finding pieces by archetype (`ArchetypeFilter`) or class.
+- **So** the editor builds a prop broken by its look (the broken props plan, S21): the state's mesh, materials and
+  collision written on the piece, its events emptied, as the maps' own pre-broken pieces are (F-261, F-262).
 
 ### F-139: A broken roof the game keeps whole broke further in battle
 **Verified** (19 November 2026: fixed the same day, played in [EXP-83](experiments/EXP-83-kept-roofs.md) run A).

@@ -1,0 +1,609 @@
+{
+ "packages": 355,
+ "actors": 42435,
+ "states": {
+  "XComCollectible|damaged|same": 352,
+  "XComCollectible|destroyed|gone": 216,
+  "XComCollectible|destroyed|mesh": 132,
+  "XComCollectible|destroyed|same": 4,
+  "XComDestructibleActor|damaged|gone": 44,
+  "XComDestructibleActor|damaged|material": 44,
+  "XComDestructibleActor|damaged|mesh": 2661,
+  "XComDestructibleActor|damaged|same": 38607,
+  "XComDestructibleActor|destroyed|gone": 22212,
+  "XComDestructibleActor|destroyed|material": 1,
+  "XComDestructibleActor|destroyed|mesh": 18879,
+  "XComDestructibleActor|destroyed|same": 264,
+  "XComInteractiveLevelActor|damaged|gone": 646,
+  "XComInteractiveLevelActor|damaged|same": 81,
+  "XComInteractiveLevelActor|destroyed|gone": 658,
+  "XComInteractiveLevelActor|destroyed|same": 69
+ },
+ "swaps": {
+  "damaged|collisionOff|False": 2579,
+  "damaged|collisionOff|True": 82,
+  "damaged|cue|1": 2661,
+  "damaged|materials|OVERRIDE_Keep": 722,
+  "damaged|materials|OVERRIDE_Remove (default)": 1939,
+  "damaged|painted|False": 2630,
+  "damaged|painted|True": 31,
+  "damaged|removeLightmap|False": 2657,
+  "damaged|removeLightmap|True": 4,
+  "damaged|reuseOriginal|False": 2661,
+  "damaged|shadowMaps|False": 1,
+  "damaged|shadowMaps|True": 2660,
+  "damaged|slotLightmap|no record": 1,
+  "damaged|slotLightmap|none": 73,
+  "damaged|slotLightmap|texture": 2587,
+  "damaged|slot|names none": 1,
+  "damaged|slot|names the swap mesh": 2660,
+  "damaged|wholeLightmap|None": 1,
+  "damaged|wholeLightmap|none": 73,
+  "damaged|wholeLightmap|texture": 2587,
+  "destroyed|collisionOff|False": 5163,
+  "destroyed|collisionOff|True": 13848,
+  "destroyed|cue|1": 18983,
+  "destroyed|cue|2": 28,
+  "destroyed|materials|OVERRIDE_Keep": 3634,
+  "destroyed|materials|OVERRIDE_Remove": 56,
+  "destroyed|materials|OVERRIDE_Remove (default)": 15321,
+  "destroyed|painted|False": 18773,
+  "destroyed|painted|True": 238,
+  "destroyed|removeLightmap|False": 19011,
+  "destroyed|reuseOriginal|False": 18955,
+  "destroyed|reuseOriginal|True": 56,
+  "destroyed|shadowMaps|False": 58,
+  "destroyed|shadowMaps|True": 18953,
+  "destroyed|slotLightmap|no record": 58,
+  "destroyed|slotLightmap|none": 330,
+  "destroyed|slotLightmap|texture": 18623,
+  "destroyed|slot|names another mesh": 35,
+  "destroyed|slot|names none": 58,
+  "destroyed|slot|names the swap mesh": 18918,
+  "destroyed|wholeLightmap|None": 59,
+  "destroyed|wholeLightmap|none": 19,
+  "destroyed|wholeLightmap|texture": 18933
+ },
+ "uv": {
+  "damaged|channel missing": 1,
+  "damaged|channel there": 2660,
+  "damaged|resolution larger": 27,
+  "damaged|resolution same": 370,
+  "damaged|resolution smaller": 2264,
+  "damaged|same channel": 2661,
+  "damaged|vertices differ": 2634,
+  "damaged|vertices same": 27,
+  "destroyed|another channel": 334,
+  "destroyed|channel there": 19009,
+  "destroyed|mesh not read here": 2,
+  "destroyed|resolution larger": 328,
+  "destroyed|resolution same": 3132,
+  "destroyed|resolution smaller": 15549,
+  "destroyed|same channel": 18675,
+  "destroyed|vertices differ": 18982,
+  "destroyed|vertices same": 27
+ },
+ "records": {
+  "lods|0|swaps|0": 86,
+  "lods|0|swaps|2": 796,
+  "lods|1|swaps|2": 40774,
+  "lods|2|swaps|2": 69,
+  "lods|3|swaps|2": 709
+ },
+ "premade": [
+  {
+   "actor": "XComDestructibleActor_105",
+   "mesh": "DamBarrierWall.Meshes.DamBarrierWallADMGA",
+   "archetype": "DamBarrierWall.Archetypes.ARC_DamnBarrierWallA_DESTRO",
+   "map": "DEMO_SonOfFacemelt"
+  },
+  {
+   "actor": "XComDestructibleActor_114",
+   "mesh": "DamBarrierWall.Meshes.DamBarrierWallBDMG",
+   "archetype": "DamBarrierWall.Archetypes.ARC_DamnBarrierWallBCap_DESTRO",
+   "map": "DEMO_SonOfFacemelt"
+  },
+  {
+   "actor": "XComDestructibleActor_123",
+   "mesh": "DamBarrierWall.Meshes.DamBarrierColumnDMGA",
+   "archetype": "DamBarrierWall.Archetypes.ARC_DamnBarrierColumnA_DESTRO",
+   "map": "DEMO_SonOfFacemelt"
+  },
+  {
+   "actor": "XComDestructibleActor_136",
+   "mesh": "DamBarrierWall.Meshes.DamBarrierColumnDMGA",
+   "archetype": "DamBarrierWall.Archetypes.ARC_DamnBarrierColumnA_DESTRO",
+   "map": "DEMO_SonOfFacemelt"
+  },
+  {
+   "actor": "XComDestructibleActor_153",
+   "mesh": "DamBarrierWall.Meshes.DamBarrierWallBDMG",
+   "archetype": "DamBarrierWall.Archetypes.ARC_DamnBarrierWallBCap_DESTRO",
+   "map": "DEMO_SonOfFacemelt"
+  },
+  {
+   "actor": "XComDestructibleActor_167",
+   "mesh": "DamBarrierWall.Meshes.DamBarrierWallCornerADMG",
+   "archetype": "DamBarrierWall.Archetypes.ARC_DamnBarrierWallCornerA_DESTRO",
+   "map": "DEMO_SonOfFacemelt"
+  },
+  {
+   "actor": "XComDestructibleActor_66",
+   "mesh": "DamBarrierWall.Meshes.DamBarrierColumnDMGA",
+   "archetype": "DamBarrierWall.Archetypes.ARC_DamnBarrierColumnA_DESTRO",
+   "map": "DEMO_SonOfFacemelt"
+  },
+  {
+   "actor": "XComDestructibleActor_71",
+   "mesh": "DamBarrierWall.Meshes.DamBarrierColumnDMGA",
+   "archetype": "DamBarrierWall.Archetypes.ARC_DamnBarrierColumnA_DESTRO",
+   "map": "DEMO_SonOfFacemelt"
+  },
+  {
+   "actor": "XComDestructibleActor_85",
+   "mesh": "DamBarrierWall.Meshes.DamBarrierWallADMGA",
+   "archetype": "DamBarrierWall.Archetypes.ARC_DamnBarrierWallA_DESTRO",
+   "map": "DEMO_SonOfFacemelt"
+  },
+  {
+   "actor": "XComDestructibleActor_87",
+   "mesh": "DamBarrierWall.Meshes.DamBarrierWallADMGA",
+   "archetype": "DamBarrierWall.Archetypes.ARC_DamnBarrierWallA_DESTRO",
+   "map": "DEMO_SonOfFacemelt"
+  },
+  {
+   "actor": "XComDestructibleActor_105",
+   "mesh": "DamBarrierWall.Meshes.DamBarrierWallADMGA",
+   "archetype": "DamBarrierWall.Archetypes.ARC_DamnBarrierWallA_DESTRO",
+   "map": "DLC2_2_Deluge"
+  },
+  {
+   "actor": "XComDestructibleActor_114",
+   "mesh": "DamBarrierWall.Meshes.DamBarrierWallBDMG",
+   "archetype": "DamBarrierWall.Archetypes.ARC_DamnBarrierWallBCap_DESTRO",
+   "map": "DLC2_2_Deluge"
+  },
+  {
+   "actor": "XComDestructibleActor_123",
+   "mesh": "DamBarrierWall.Meshes.DamBarrierColumnDMGA",
+   "archetype": "DamBarrierWall.Archetypes.ARC_DamnBarrierColumnA_DESTRO",
+   "map": "DLC2_2_Deluge"
+  },
+  {
+   "actor": "XComDestructibleActor_136",
+   "mesh": "DamBarrierWall.Meshes.DamBarrierColumnDMGA",
+   "archetype": "DamBarrierWall.Archetypes.ARC_DamnBarrierColumnA_DESTRO",
+   "map": "DLC2_2_Deluge"
+  },
+  {
+   "actor": "XComDestructibleActor_153",
+   "mesh": "DamBarrierWall.Meshes.DamBarrierWallBDMG",
+   "archetype": "DamBarrierWall.Archetypes.ARC_DamnBarrierWallBCap_DESTRO",
+   "map": "DLC2_2_Deluge"
+  },
+  {
+   "actor": "XComDestructibleActor_167",
+   "mesh": "DamBarrierWall.Meshes.DamBarrierWallCornerADMG",
+   "archetype": "DamBarrierWall.Archetypes.ARC_DamnBarrierWallCornerA_DESTRO",
+   "map": "DLC2_2_Deluge"
+  },
+  {
+   "actor": "XComDestructibleActor_66",
+   "mesh": "DamBarrierWall.Meshes.DamBarrierColumnDMGA",
+   "archetype": "DamBarrierWall.Archetypes.ARC_DamnBarrierColumnA_DESTRO",
+   "map": "DLC2_2_Deluge"
+  },
+  {
+   "actor": "XComDestructibleActor_71",
+   "mesh": "DamBarrierWall.Meshes.DamBarrierColumnDMGA",
+   "archetype": "DamBarrierWall.Archetypes.ARC_DamnBarrierColumnA_DESTRO",
+   "map": "DLC2_2_Deluge"
+  },
+  {
+   "actor": "XComDestructibleActor_85",
+   "mesh": "DamBarrierWall.Meshes.DamBarrierWallADMGA",
+   "archetype": "DamBarrierWall.Archetypes.ARC_DamnBarrierWallA_DESTRO",
+   "map": "DLC2_2_Deluge"
+  },
+  {
+   "actor": "XComDestructibleActor_87",
+   "mesh": "DamBarrierWall.Meshes.DamBarrierWallADMGA",
+   "archetype": "DamBarrierWall.Archetypes.ARC_DamnBarrierWallA_DESTRO",
+   "map": "DLC2_2_Deluge"
+  },
+  {
+   "actor": "XComDestructibleActor_143",
+   "mesh": "WallLights.Meshes.WallLightA_DEST",
+   "archetype": "WallLights.Archetypes.ARC_WallLightA_Broken",
+   "map": "URB_ConvienienceStore"
+  },
+  {
+   "actor": "XComDestructibleActor_144",
+   "mesh": "WallLights.Meshes.WallLightA_DEST",
+   "archetype": "WallLights.Archetypes.ARC_WallLightA_Broken",
+   "map": "URB_ConvienienceStore"
+  },
+  {
+   "actor": "XComDestructibleActor_143",
+   "mesh": "WallLights.Meshes.WallLightA_DEST",
+   "archetype": "WallLights.Archetypes.ARC_WallLightA_Broken",
+   "map": "URB_ConvienienceStore_EWI"
+  },
+  {
+   "actor": "XComDestructibleActor_144",
+   "mesh": "WallLights.Meshes.WallLightA_DEST",
+   "archetype": "WallLights.Archetypes.ARC_WallLightA_Broken",
+   "map": "URB_ConvienienceStore_EWI"
+  },
+  {
+   "actor": "XComDestructibleActor_143",
+   "mesh": "WallLights.Meshes.WallLightA_DEST",
+   "archetype": "WallLights.Archetypes.ARC_WallLightA_Broken",
+   "map": "URB_ConvienienceStore_Terror"
+  },
+  {
+   "actor": "XComDestructibleActor_144",
+   "mesh": "WallLights.Meshes.WallLightA_DEST",
+   "archetype": "WallLights.Archetypes.ARC_WallLightA_Broken",
+   "map": "URB_ConvienienceStore_Terror"
+  },
+  {
+   "actor": "XComDestructibleActor_212",
+   "mesh": "WallLights.Meshes.WallLightA_DEST",
+   "archetype": "WallLights.Archetypes.ARC_WallLightA_Broken",
+   "map": "URB_ConvienienceStore_Terror"
+  },
+  {
+   "actor": "XComDestructibleActor_52",
+   "mesh": "VEH_SemiTruckB.OLD.SemiCabBWreckA",
+   "archetype": "VEH_SemiTruckB.OLD.ARC_VEH_SemiTruckBWreck",
+   "map": "URB_Highway1"
+  },
+  {
+   "actor": "XComDestructibleActor_15",
+   "mesh": "ParkBench_D.Meshes.ParkBench_D_Destro",
+   "archetype": "ParkBench_D.Archetypes.ARC_ParkBench_D",
+   "map": "URB_StreetHurricane_Terror"
+  }
+ ],
+ "setState": {
+  "EWI_ChryssalidHive": 28
+ },
+ "addEvents": {
+  "patch_bar": {
+   "uses": 2,
+   "archetypes": []
+  },
+  "patch_barrens": {
+   "uses": 5,
+   "archetypes": []
+  },
+  "patch_clean_battleship": {
+   "uses": 2,
+   "archetypes": []
+  },
+  "patch_commercialstreet2": {
+   "uses": 5,
+   "archetypes": []
+  },
+  "patch_commercialstreet2_terror": {
+   "uses": 5,
+   "archetypes": []
+  },
+  "patch_deepwoods": {
+   "uses": 5,
+   "archetypes": [
+    "ARC_GnarlyTree",
+    "ARC_PineTree_Destro",
+    "treeCoverSplitTree02"
+   ]
+  },
+  "patch_deluge": {
+   "uses": 1,
+   "archetypes": [
+    "ARC_DamTowerLadder_384",
+    "ARC_LadderVehicleA_256"
+   ]
+  },
+  "patch_farm": {
+   "uses": 8,
+   "archetypes": [
+    "ARC_LadderMetalB_320",
+    "ARC_LadderWoodA_192",
+    "PRE_PickupTruckFull_Arc1"
+   ]
+  },
+  "patch_fastfood": {
+   "uses": 3,
+   "archetypes": []
+  },
+  "patch_forestgrove_computerfix": {
+   "uses": 2,
+   "archetypes": []
+  },
+  "patch_gasstationewi": {
+   "uses": 8,
+   "archetypes": [
+    "ARC_DinerChair",
+    "ARC_RoadBarrel_A",
+    "ARC_RustedCarB",
+    "ARC_Trashcan_DB",
+    "PRE_PickupTruckFull_Arc1"
+   ]
+  },
+  "patch_marshlands": {
+   "uses": 4,
+   "archetypes": [
+    "ARC_RocksNoWalk96B_DEST",
+    "RocksNoWalk96",
+    "RocksNoWalk96B",
+    "RocksNoWalk96_HCover"
+   ]
+  },
+  "patch_museum_multi": {
+   "uses": 5,
+   "archetypes": []
+  },
+  "patch_officepaper": {
+   "uses": 2,
+   "archetypes": []
+  },
+  "patch_officepaper2": {
+   "uses": 3,
+   "archetypes": []
+  },
+  "patch_officepaper_terror": {
+   "uses": 7,
+   "archetypes": []
+  },
+  "patch_pickuptruckfix": {
+   "uses": 8,
+   "archetypes": [
+    "PRE_PickupTruckFull_Arc1"
+   ]
+  },
+  "patch_policestation": {
+   "uses": 5,
+   "archetypes": []
+  },
+  "patch_portent": {
+   "uses": 1,
+   "archetypes": []
+  },
+  "patch_researchoutpost": {
+   "uses": 5,
+   "archetypes": [
+    "RailingMetalA_PostCap",
+    "RailingMetalA_PostL",
+    "RailingMetalA_PostT",
+    "RailingMetalA_StairsA",
+    "RailingMetalA_StairsB",
+    "RailingMetalA_StairsC",
+    "RailingMetalA_Strx1",
+    "RailingMetalA_Strx2"
+   ]
+  },
+  "patch_roadhouse": {
+   "uses": 6,
+   "archetypes": [
+    "ARC_BushBFlower_DESTRO",
+    "ARC_GasPumpModern",
+    "ARC_LadderMetalA_320",
+    "ARC_LadderVehicleA_256",
+    "ARC_Planter_A",
+    "ARC_Trashcan_B",
+    "ARC_Wildflowers_B"
+   ]
+  },
+  "patch_rockygorge_computerfix": {
+   "uses": 2,
+   "archetypes": []
+  },
+  "patch_scoutriver": {
+   "uses": 5,
+   "archetypes": []
+  },
+  "patch_scoutrivervalley": {
+   "uses": 5,
+   "archetypes": []
+  },
+  "patch_smallcemetery": {
+   "uses": 5,
+   "archetypes": []
+  },
+  "patch_streetoverpassewi": {
+   "uses": 5,
+   "archetypes": [
+    "ARC_LadderMetalA_256",
+    "ARC_LadderMetalC_192",
+    "ARC_LadderVehicleA_256",
+    "ARC_RustedCarB",
+    "ARC_WallLightC_nodestro",
+    "PRE_EuroSeda_PassCollision_Arc0",
+    "PRE_EuroSedan_Full_Arc1"
+   ]
+  },
+  "patch_trainyard": {
+   "uses": 8,
+   "archetypes": []
+  }
+ },
+ "remote": 702,
+ "examples": {
+  "resolution differs": [
+   {
+    "actor": "XComDestructibleActor_0",
+    "state": "destroyed",
+    "whole": [
+     "barrelMetal.Meshes.BarrelMetalonPalletC",
+     72
+    ],
+    "swap": [
+     "barrelMetal.Meshes.BarrelMetalonPallet_Destro",
+     32
+    ],
+    "map": "Act1_IntroLevel"
+   },
+   {
+    "actor": "XComDestructibleActor_106",
+    "state": "destroyed",
+    "whole": [
+     "CommercialSink.Meshes.CommercialSink",
+     48
+    ],
+    "swap": [
+     "CommercialSink.Meshes.CommercialSink_Destroyed",
+     32
+    ],
+    "map": "Act1_IntroLevel"
+   },
+   {
+    "actor": "XComDestructibleActor_12",
+    "state": "damaged",
+    "whole": [
+     "ComKitWindows.Meshes.ComKitWindow_StandardSingleB",
+     48
+    ],
+    "swap": [
+     "ComKitWindows.Meshes.ComKitWindow_StandardSingle_DAMAGE",
+     32
+    ],
+    "map": "Act1_IntroLevel"
+   },
+   {
+    "actor": "XComDestructibleActor_14",
+    "state": "damaged",
+    "whole": [
+     "ComKitWindows.Meshes.ComKitWindow_StandardSingleB",
+     48
+    ],
+    "swap": [
+     "ComKitWindows.Meshes.ComKitWindow_StandardSingle_DAMAGE",
+     32
+    ],
+    "map": "Act1_IntroLevel"
+   },
+   {
+    "actor": "XComDestructibleActor_15",
+    "state": "damaged",
+    "whole": [
+     "ComKitWindows.Meshes.ComKitWindow_StandardSingleB",
+     48
+    ],
+    "swap": [
+     "ComKitWindows.Meshes.ComKitWindow_StandardSingle_DAMAGE",
+     32
+    ],
+    "map": "Act1_IntroLevel"
+   },
+   {
+    "actor": "XComDestructibleActor_18",
+    "state": "destroyed",
+    "whole": [
+     "SupplyCrate_B.Meshes.SupplyCrate_B",
+     64
+    ],
+    "swap": [
+     "WoodenCrate_B.MeshesRev.WoodenCrateStackB_DestroC",
+     32
+    ],
+    "map": "Act1_IntroLevel"
+   }
+  ],
+  "several meshes in a cue": [
+   {
+    "actor": "XComDestructibleActor_120",
+    "meshes": [
+     "AlienNavigation.Meshes.AlienNav_TableB_DEST",
+     "AlienCoverDestro.Meshes.AlienDestro_2x1_B"
+    ],
+    "slot": "AlienNavigation.Meshes.AlienNav_TableB_DEST",
+    "map": "CAbductor_Cliffside"
+   },
+   {
+    "actor": "XComDestructibleActor_253",
+    "meshes": [
+     "AlienNavigation.Meshes.AlienNav_TableB_DEST",
+     "AlienCoverDestro.Meshes.AlienDestro_2x1_B"
+    ],
+    "slot": "AlienNavigation.Meshes.AlienNav_TableB_DEST",
+    "map": "CAbductor_Cliffside"
+   },
+   {
+    "actor": "XComDestructibleActor_120",
+    "meshes": [
+     "AlienNavigation.Meshes.AlienNav_TableB_DEST",
+     "AlienCoverDestro.Meshes.AlienDestro_2x1_B"
+    ],
+    "slot": "AlienNavigation.Meshes.AlienNav_TableB_DEST",
+    "map": "CAbductor_ScorchedEarth"
+   },
+   {
+    "actor": "XComDestructibleActor_253",
+    "meshes": [
+     "AlienNavigation.Meshes.AlienNav_TableB_DEST",
+     "AlienCoverDestro.Meshes.AlienDestro_2x1_B"
+    ],
+    "slot": "AlienNavigation.Meshes.AlienNav_TableB_DEST",
+    "map": "CAbductor_ScorchedEarth"
+   },
+   {
+    "actor": "XComDestructibleActor_12",
+    "meshes": [
+     "AlienNavigation.Meshes.AlienNav_TableB_DEST",
+     "AlienCoverDestro.Meshes.AlienDestro_2x1_B"
+    ],
+    "slot": "AlienNavigation.Meshes.AlienNav_TableB_DEST",
+    "map": "DLC2_3_Furies"
+   },
+   {
+    "actor": "XComDestructibleActor_120",
+    "meshes": [
+     "AlienNavigation.Meshes.AlienNav_TableB_DEST",
+     "AlienCoverDestro.Meshes.AlienDestro_2x1_B"
+    ],
+    "slot": "AlienNavigation.Meshes.AlienNav_TableB_DEST",
+    "map": "DLC2_3_Furies"
+   }
+  ],
+  "slot not the swap mesh": [
+   {
+    "actor": "XComDestructibleActor_488",
+    "state": "destroyed",
+    "slot": "names another mesh",
+    "map": "DLC1_2_CnfndLight"
+   },
+   {
+    "actor": "XComDestructibleActor_884",
+    "state": "destroyed",
+    "slot": "names another mesh",
+    "map": "DLC1_2_CnfndLight"
+   },
+   {
+    "actor": "XComDestructibleActor_34",
+    "state": "destroyed",
+    "slot": "names none",
+    "map": "URB_Boulevard"
+   },
+   {
+    "actor": "XComDestructibleActor_104",
+    "state": "destroyed",
+    "slot": "names another mesh",
+    "map": "URB_Demolition_EWI"
+   },
+   {
+    "actor": "XComDestructibleActor_155",
+    "state": "destroyed",
+    "slot": "names another mesh",
+    "map": "URB_Demolition_EWI"
+   },
+   {
+    "actor": "XComDestructibleActor_157",
+    "state": "destroyed",
+    "slot": "names another mesh",
+    "map": "URB_Demolition_EWI"
+   }
+  ]
+ },
+ "errors": []
+}
