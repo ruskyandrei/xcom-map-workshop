@@ -654,6 +654,11 @@ class GameTests(unittest.TestCase):
         self.assertIn(body['partner'], whole['members'])                        # its glass
         glass = next(o for o in record['objects'] if o['actor'] == body['partner'])
         self.assertIn(whole['pivot'], glass['breaks'])
+        # the body's wreck (export 52, library piece version 14): its look and mesh, written with the piece's others
+        wreck = body['destruction']['states']['destroyed']
+        self.assertEqual((wreck['look'], wreck['blast']), ('mesh', True))
+        self.assertIn(wreck['mesh'], record['meshes'])
+        self.assertTrue(all(m in record['materials'] for m in wreck['materials']))
         self.assertEqual(len(record['grid']), 3)
         # asked for by another part, it is the same assembly
         other = library.piece(self.cache, self.game, dict(package='URB_PoliceStation', level='base',

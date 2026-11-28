@@ -33,6 +33,7 @@ import collision
 import effects_draw
 import effects_metadata
 import piece_flags
+import prop_looks
 import settings
 
 # 13: the map's missions and the packages they stream (`missions`, `streams`); textures from compiled shaders
@@ -142,10 +143,15 @@ import settings
 #     and the map's fully occupied tiles (`tactical.fullTiles`: runs [x, y, z0, z1] up a column of the tiles whose static
 #     flags say a piece fills them; scene_metadata.saved_full_tiles), so the compiler warns of a copied floor under one
 #     of the map's own pieces (F-71: the game gives no floor to a tile with no standing room)
+# 52: a prop's looks in its damaged and destroyed states (the broken props plan, S21, D1; prop_looks.py): `destruction`
+#     gains `states` ({damaged?, destroyed?}: each its look, mesh, materials, collisionOff, blast, burns and remote
+#     events, read from the actor's own events), the swap meshes written with the map's others; and each Long War
+#     patch level that adds destruction events says which archetypes its script picks
+#     (`streams[<name>].destructionArchetypes`: prop_looks.patch_archetypes)
 # The library's pieces are not kept by this version (since 24 November 2026: library.piece_folder): a change here to
 # what a piece of another map carries (its meshes, materials or textures as written, or a field of its record) raises
 # library.PIECE_VERSION as well, and tests/test_piece_version.py's fingerprints are written again.
-EXPORT_VERSION = 51
+EXPORT_VERSION = 52
 LIGHT_METADATA_VERSION = 1
 # What reading one piece, texture, record or streamed package of a damaged or modded package can raise, caught alike by
 # every per-piece guard of the export so one unreadable actor never ends the whole map's (review finding 50): the
@@ -348,6 +354,36 @@ class Exporter:
                 pose=None, origin=mesh.get('origin'), rotOrigin=mesh.get('rotOrigin'),
                 collision=self.mesh_collision(mi))
         return mesh_key
+
+    def prop_states(self, actor, component, mi, material_refs):
+        """The prop's looks in its states (export 52; prop_looks.states): {state: dict(look ('mesh', 'material',
+        'gone' or None: none of them), and for a mesh look its mesh (a key, None where it can't be drawn: an import),
+        meshName and collisionOff, for a mesh or material look the materials it is drawn with (a key for each drawn
+        section), and blast, burns, remoteEvents)} for each state with events, {} for none. A mesh look's sections take
+        the component's material overrides where its swap keeps them (OVERRIDE_Keep), else the mesh's own; a material
+        look's are the component's with its swaps made. A streamed or inherited package's pieces carry none (the
+        editor doesn't edit them)."""
+        if self.prefix.startswith(('stream-', 'inherited-')):
+            return {}
+        p, out = self.p, {}
+        for state, s in prop_looks.states(p, actor).items():
+            rec = dict(look=s['look'], blast=s['blast'], burns=s['burns'], remoteEvents=s['remoteEvents'])
+            if s['look'] == 'mesh':
+                key = self.static_mesh(s['mesh'], 'Swap mesh') if s['mesh'] > 0 and p.cls(s['mesh']) == 'StaticMesh' else None
+                rec.update(mesh=key, meshName=p.name(s['mesh']) if s['mesh'] else None, collisionOff=s['collisionOff'])
+                if key:
+                    keep = material_refs if s['keepMaterials'] else []
+                    rec['materials'] = [self.section_material(
+                        (keep[x['slot']] if 0 <= x['slot'] < len(keep) else 0) or x['material'], s['mesh'])
+                        for x in self.meshes[key]['sections'] if x['count']]
+            elif s['look'] == 'material':
+                swapped = prop_looks.swapped_materials(material_refs, s['materialSwaps'])
+                rec['materials'] = [self.section_material(
+                    (swapped[x['slot']] if 0 <= x['slot'] < len(swapped) else 0) or x['material'], mi)
+                    for x in self.meshes[self.prefix + str(mi)]['sections'] if x['count']] \
+                    if self.prefix + str(mi) in self.meshes else []
+            out[state] = rec
+        return out
 
     def particle_mesh(self, mi, override=0, chosen=()):
         """A mesh particle's mesh as the export keeps a piece's: (mesh key, a material key for each drawn section, the
@@ -700,6 +736,17 @@ class Exporter:
             override = material_refs[slot] if 0 <= slot < len(material_refs) else 0
             # the component's own material, else the mesh's; an import of either is looked for in the base map
             mats.append(self.section_material(override if override > 0 else s["material"] or override, mi))
+        # its toughness and health (export 17), and its looks in its states (export 52)
+        broken = destruction(p, actor)
+        if broken and broken['kind'] == 'prop' and p.cls(component) == 'StaticMeshComponent' \
+                and component == prop_looks.component(p, actor):
+            try:
+                states = self.prop_states(actor, component, mi, material_refs)
+            except UNREADABLE as error:
+                self.warn(p.name(actor), f'Its broken looks not read: {error}')
+                states = {}
+            if states:
+                broken['states'] = states
         location = p.effective(actor, "Location", [0,0,0])
         rotation = p.effective(actor, "Rotation", [0,0,0])
         scale = [v * p.effective(actor, "DrawScale", 1) for v in p.effective(actor, "DrawScale3D", [1,1,1])]
@@ -724,8 +771,8 @@ class Exporter:
                     referencedBy=self.kismet.get(actor, []),
                     # what its fragment columns break (export 16): a car's glass names its body and parts
                     breaks=[p.name(v) for v in self.breaks.get(actor, [])],
-                    # its toughness and health, None when it has none (export 17)
-                    destruction=destruction(p, actor),
+                    # its toughness and health, None when it has none (export 17); its states' looks (export 52)
+                    destruction=broken,
                     environment=p.name(mi).startswith("Skybox."),
                     cutout=bool(p.effective(component,"bCutoutMask",False)),
                     # a fracturing piece the game keeps whole (export 36)
@@ -903,6 +950,9 @@ def stream_layers(p, result, stage, records, progress=None, base=None):
         else:
             # an LWR patch's spawn points (export 33), shown read only with the layer named
             entry['spawns'] = spawn_metadata(package, [], report_to)
+            # the archetypes its script adds destruction events to at load (export 52): a piece built broken of one
+            # of them gets events again (the broken props plan, 2.7)
+            entry['destructionArchetypes'] = prop_looks.patch_archetypes(package)
         for key in ('meshes','materials','textures'):
             if set(result[key]) & set(layer[key]): raise ValueError(f'Asset identity collision in {name}')
             result[key].update(layer[key])

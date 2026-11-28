@@ -970,6 +970,28 @@ Build (native_copy.edit_buildings) puts those pieces through `buildings.rule` wi
 buildings it makes and edits, and appends their entries in the map's other buildings (`list_forced`); the manifest's
 `nativeCopies.forcedListings` says where: `[{piece, building, floors: [[floor, CutdownFloor]]}]`.
 
+## 16. A prop's broken looks in the export (export 52)
+
+A destructible prop's (`XComDestructibleActor`'s: doors and collectibles are left out) `destruction` record gains
+`states`, the looks of its damaged and destroyed states, read by [prop_looks.py](../tools/viewer/prop_looks.py) from
+the actor's own events (its archetype's where it saves none; findings register F-260):
+`{damaged?: state, destroyed?: state}`, one for each list that has events, where a state is
+`{look, blast, burns, remoteEvents}` and, by its look:
+
+- `look: "mesh"`: a mesh swap. `mesh` is the swap mesh's key in `meshes` (written as any piece's, `mesh-<key>.glb`;
+  null for a mesh in another package, which the page can't draw), `meshName` its path, `collisionOff` whether the swap
+  turns the piece's collision off, `materials` a key for each drawn section: the component's material overrides where
+  the swap keeps them (`OVERRIDE_Keep`), else the swap mesh's own.
+- `look: "material"`: a material swap. `materials` are the component's with the swaps made, a key for each drawn
+  section of its own mesh.
+- `look: "gone"`: the piece is taken away (a `Hide`, or a swap to no mesh).
+- `look: null`: nothing changes how it looks (a car's damaged state burns).
+
+`blast` is whether the state's actions include a radial blast, `burns` damage over time, and `remoteEvents` the names
+of the Kismet remote events they fire. A piece of a streamed or inherited package carries none. Each Long War patch
+level that adds destruction events at load says which archetypes its script picks pieces by
+(`streams[<name>].destructionArchetypes`, short names; `[]` for a level that adds none). Absent before export 52.
+
 ## What E0 still lacks
 
 - **Resolver discrepancy fixtures.** Test cases capturing the known differences between the preview resolver and the
