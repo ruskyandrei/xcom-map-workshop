@@ -229,6 +229,11 @@ game install, LWR or plain Enemy Within, and takes it back out:
   lines) and its landing zones;
 - it never changes a line the install had, except when the project manager puts a variant in the base map's place.
 
+Whether a game runs, the install's own or another copy's, is asked in one place, [`procs.py`](tools/viewer/procs.py)
+(`game_running`, `game_running_elsewhere`): the game is told by its exe's folder and bytes (a renamed copy of
+`XComEW.exe` is the game too), never by its name alone. The install steps, Play in game, the lab's tools and the
+hidden runs all ask it.
+
 Play in game ([`play.py`](tools/viewer/play.py), [`gamelaunch.py`](tools/viewer/gamelaunch.py)) installs one build
 with a record no campaign draws, under play names of its own ([`play_names.py`](tools/viewer/play_names.py)), and starts
 a battle on it. The project manager ([`manager.py`](tools/viewer/manager.py))

@@ -29,6 +29,27 @@ def make_dxvk(root, *versions):
     return Path(root) / 'lab'
 
 
+class GamesRunning(unittest.TestCase):
+    """games_running asks tools/viewer/procs.py, the one home of the question (KB-7: a renamed copy of the game's exe
+    is the game too): this copy's game, and another copy's beside it (T-52)."""
+    def test_this_copy_s_and_another_s(self):
+        import procs
+        from unittest import mock
+        with tempfile.TemporaryDirectory() as root:
+            game, other = make_game(Path(root) / 'a'), make_game(Path(root) / 'b')
+            (hidden_game.win32(game) / 'XCOMLauncher.exe').write_bytes(b'exe')       # a renamed copy of its game
+            rows = {}
+            with mock.patch.object(procs, 'WINDOWS', True), \
+                    mock.patch.object(procs, '_processes', side_effect=lambda: {pid: (1, Path(p).name) for pid, p in rows.items()}), \
+                    mock.patch.object(procs, 'exe_path', side_effect=lambda pid: rows.get(pid)):
+                self.assertEqual(hidden_game.games_running(game), (False, False))
+                rows[5] = str(hidden_game.win32(game) / 'XCOMLauncher.exe')
+                self.assertEqual(hidden_game.games_running(game), (True, False))
+                self.assertEqual(hidden_game.games_running(other), (False, True))
+                rows.clear(); rows[6] = str(hidden_game.win32(other) / 'XComEW.exe')
+                self.assertEqual(hidden_game.games_running(game), (False, True))
+
+
 class Steps(unittest.TestCase):
     def test_comments_and_blank_lines_dropped(self):
         self.assertEqual(hidden_game.check_steps(['# first', '', '  wait 5 ', 'SHOT start']), ['wait 5', 'SHOT start'])

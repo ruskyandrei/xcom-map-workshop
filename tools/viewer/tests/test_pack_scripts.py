@@ -26,7 +26,7 @@ WINDOWS_POWERSHELL = sys.platform == 'win32' and shutil.which('powershell')
 
 def xcom_running():
     import procs
-    return procs.running('XComEW.exe')
+    return procs.game_running()
 
 
 @unittest.skipUnless(WINDOWS_POWERSHELL, 'the pack\'s scripts run with Windows PowerShell')

@@ -561,10 +561,11 @@ On a usage limit or a pause instruction: finish the step in hand, send quit, wri
     with `--game`: a copy with a marker of its own would otherwise be taken for the lab copy.
   - A game the user started the usual way (Steam, or the exe by hand) holds the mutex: `hidden_game.py` then
     stops before the start and says so. Ask the user to start it with `XComSideBySide.exe` instead; do not close it.
-  - Staging a map still waits: the editor's install and Play in game steps,
+  - Staging a map waits only for the lab copy's own game: the editor's install and Play in game steps,
     [lab_install.py](../../../tools/lab/lab_install.py) and `deploy_fixture.py` refuse with "XCOM is running" while
-    any copy's game is open, the user's too (they look at the process name alone). A run on a map already in the lab
-    copy starts meanwhile.
+    a game runs from the copy they change (told by its exe's folder and bytes: `tools/viewer/procs.py`
+    `game_running`, which also sees a renamed copy of `XComEW.exe`). The user's game of another copy does not stop
+    them.
 - **After a run**, check no `XComEW.exe` of the lab copy is running (the user's own game of another copy may be) and
   no `d3d9.dll` or `dinput8.dll` is left in `<game>\XEW\Binaries\Win32`.
 - **Pictures and run files stay in `<lab>`.** This repository is public: nothing from a run is committed. A note or a

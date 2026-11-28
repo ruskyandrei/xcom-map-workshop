@@ -227,8 +227,9 @@ def game_arguments(res, play_file=None):
 
 
 def running(name):
-    out = subprocess.run(['tasklist', '/FI', f'IMAGENAME eq {name}', '/NH', '/FO', 'CSV'], capture_output=True, text=True).stdout
-    return name.lower() in out.lower()
+    """Whether a process of this exe name runs (tools/viewer/procs.py: one look at the process table)."""
+    import procs
+    return procs.running(name)
 
 
 GAME_EXE = 'XComEW.exe'
@@ -236,38 +237,13 @@ ONE_INSTANCE_MUTEX = 'UnrealEngine3_8'      # the game makes it as it starts and
 SIDE_BY_SIDE = '<lab>\\bin\\XComSideBySide.exe (tools/lab/XComSideBySide.cs)'
 
 
-def process_path(pid):
-    """The full path of a running process's exe, or None when it can't be asked (gone, or not ours to ask)."""
-    import ctypes
-    from ctypes import wintypes
-    kernel32 = ctypes.WinDLL('kernel32', use_last_error=True)
-    kernel32.OpenProcess.restype = wintypes.HANDLE
-    kernel32.OpenProcess.argtypes = (wintypes.DWORD, wintypes.BOOL, wintypes.DWORD)
-    kernel32.QueryFullProcessImageNameW.argtypes = (wintypes.HANDLE, wintypes.DWORD, wintypes.LPWSTR, ctypes.POINTER(wintypes.DWORD))
-    kernel32.CloseHandle.argtypes = (wintypes.HANDLE,)
-    handle = kernel32.OpenProcess(0x1000, False, pid)      # PROCESS_QUERY_LIMITED_INFORMATION
-    if not handle: return None
-    try:
-        size = wintypes.DWORD(32768)
-        buffer = ctypes.create_unicode_buffer(size.value)
-        return buffer.value if kernel32.QueryFullProcessImageNameW(handle, 0, buffer, ctypes.byref(size)) else None
-    finally:
-        kernel32.CloseHandle(handle)
-
-
 def games_running(game):
-    """(this copy's game runs, another copy's game runs): the XComEW.exe processes now, told apart by their exe's
-    folder. A game of another copy (the user's own play) may run beside a hidden run (T-52); one whose path can't be
-    read counts as this copy's."""
-    import csv
-    out = subprocess.run(['tasklist', '/FI', f'IMAGENAME eq {GAME_EXE}', '/NH', '/FO', 'CSV'], capture_output=True, text=True).stdout
-    mine, here, other = os.path.normcase(os.path.abspath(win32(game) / GAME_EXE)), False, False
-    for row in csv.reader(out.splitlines()):
-        if len(row) < 2 or row[0].lower() != GAME_EXE.lower() or not row[1].isdigit(): continue
-        path = process_path(int(row[1]))
-        if path is None or os.path.normcase(os.path.abspath(path)) == mine: here = True
-        else: other = True
-    return here, other
+    """(this copy's game runs, another copy's game runs), from the process table (tools/viewer/procs.py, the one home of
+    the question: XComEW.exe or a renamed copy of it, KB-7), told apart by their exe's folder. A game of another copy
+    (the user's own play) may run beside a hidden run (T-52); an XComEW.exe whose path can't be read counts as this
+    copy's."""
+    import procs
+    return procs.game_running(game), procs.game_running_elsewhere(game)
 
 
 def one_instance_mutex_held():

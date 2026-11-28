@@ -72,17 +72,6 @@ line, and its finding in the [findings register](research/findings-register.md) 
   fragments don't.
 - **Finding.** [T-47](research/findings-register.md) ([EXP-83](research/experiments/EXP-83-kept-roofs.md) run A).
 
-### KB-7: A game started from a renamed copy of its exe is not seen as running
-
-- **What happens.** If XCOM runs from a copy of `XComEW.exe` renamed `XCOMLauncher.exe` (a way some players skip the
-  launcher), the editor does not see it running or closing: Game maps and Play in game allow installs and Undo while
-  it runs, and a play's kept config can be put back too early.
-- **Since.** Every version.
-- **Workaround.** Start the game the usual way (Steam or its own launcher), or close it before using Game maps or
-  Play in game.
-- **Cause.** The editor looks for `XComEW.exe` in the process list.
-- **Finding.** [F-84](research/findings-register.md).
-
 ### KB-16: A map pack made by 0.6.0 or before names folders of the computer that made it
 
 - **What happens.** In the pack's zip, `packages\<map>\manifest.json` is the build's manifest as it was: it names the

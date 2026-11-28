@@ -164,7 +164,7 @@ def game_running(game=None):
     if viewer not in sys.path:
         sys.path.append(viewer)
     import procs
-    return procs.running('XComEW.exe', game)
+    return procs.game_running(game)
 
 
 def checks(game):
