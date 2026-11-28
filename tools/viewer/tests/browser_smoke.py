@@ -2026,10 +2026,13 @@ def check_time_of_day(page):
     page.keyboard.press('Escape')
     assert not page.evaluate('viewer.mapSettings().open')
     # the marker in the Lights view: dragged up its arc, one undo step
-    page.evaluate('viewer.setLightsShown(true)')
+    # (the map framed as it opens: an earlier check of the whole run, clear-map's among them, can leave the camera where
+    # the marker is off the view)
+    page.evaluate('viewer.setLightsShown(true); viewer.frame()')
     page.wait_for_function('viewer.timeOfDay().marker !== null', timeout=5000)
-    point = page.evaluate('viewer.timeOfDay().markerAt')
+    point, size = page.evaluate('viewer.timeOfDay().markerAt'), page.viewport_size
     assert point, 'the marker is behind the camera'
+    assert 0 <= point[0] < size['width'] and 0 <= point[1] < size['height'], f'the marker is off the view at {point}'
     page.mouse.move(*point); page.mouse.down()
     page.mouse.move(point[0] + 60, point[1] + 120, steps=6)
     assert page.evaluate('viewer.timeOfDay().dragging')
