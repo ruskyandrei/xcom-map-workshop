@@ -12,22 +12,35 @@ Statuses:
 
 ## Open now
 
+- F-263 (28 November, EXP-105): a prop built destroyed keeps its full health in the battle (a box pile 20 of 20, a
+  van's cab 500 of 500), where one destroyed in play reads 0; a sedan built destroyed took a grenade's damage and,
+  its events emptied, neither burnt nor blew. Nothing else was seen to come of it. Accepted.
+- F-259 (28 November, EXP-105): loading a save replays each car blown in play: the load runs the car's destroyed
+  events again, its radial blast with them, so a burnt car beside it burns again after the load and the blast's
+  splash takes its neighbours' health below 0. The game's own, the same for a car the editor moved as for the map's
+  own. Accepted.
+- F-258 (28 November, EXP-105): a moving van's roof does not cut away over a soldier inside it, in the LWR 2.x lab
+  copy, on an unedited van as on one with walls deleted (its building volume is there); the delivery van's does. The
+  game's own; the cause not looked into. Accepted.
 - F-262 (28 November, the broken props plan's D0): what the game's `DisableCollision` turns off, read from the
   executable: the actor's collision type set to `COLLIDE_NoCollision` (and its replicated copy) and the engine's rule
   for it applied, which turns the actor's `bCollideActors` off; the mesh component's own settings are not touched. A
   save keeps no collision setting of a destroyed prop, only its script record (state, health, which events ran). So a
   piece built broken with its collision off saves `CollisionType`, `bCollideActors` and `bBlockActors` on the actor.
-  Open until a game run compares a piece built broken with one broken in play (the plan's D5).
+  Verified in EXP-105: a box stack built destroyed and its twin destroyed by a grenade give the same cover (none)
+  and the same tiles in a save.
 - F-261 (28 November, D0): each destructible's mesh component keeps a lighting record for each of its swap meshes
   (Enemy Within's two mesh-swap records: slot 0 the damaged mesh, slot 1 the destroyed one), baked by the game's
   editor where the piece stands; a swap in play copies the record's shadow maps and lightmap into the component's
   first LOD. 2,660 of 2,661 damaged swaps and 18,918 of 19,011 destroyed ones on the install have their mesh in the
   record. So a piece built broken takes the state's record as the game's swap does, and is lit as the game lights it
-  broken. Read, not played.
+  broken. Verified in EXP-105: a box pile built destroyed cannot be told from one destroyed in play beside it, and a
+  van built destroyed is lit like the street round it.
 - F-260 (28 November, D0): a prop's damaged and destroyed looks are events on the actor (`DamagedEvents`,
   `DestroyedEvents`), saved by every placed actor; no map saves a state; the maps place 29 pieces broken by their mesh
-  alone, and use `SeqAct_SetDestructibleActorState` 28 times on one map, all for mission progress. Read: the look the
-  editor builds (the broken props plan, S21).
+  alone, and use `SeqAct_SetDestructibleActorState` 28 times on one map, all for mission progress. The look the
+  editor builds (the broken props plan, S21); verified in EXP-105 (a window, a skylight, a van, a box stack and a sedan
+  built broken: each broken from the start and inert where its state empties its events).
 - F-252 (28 November, a report on Act1_IntroLevel; read offline): over a grown grid's new area
   the battle's camera turns straight down. The map's camera blocking volumes stand just outside its own grid, the
   game's camera turns down whenever it stands inside one, and the Build grew the grid into them. Fixed (KB-37 out):
@@ -2760,8 +2773,8 @@ quick build; the cursor lands on an arch and a soldier is sent onto it and along
 ## Damage and glass
 
 ### F-262: What the game's DisableCollision turns off, and what a save keeps of a destroyed prop
-**Open** (28 November 2026: read offline for the broken props plan's D0, from the executable (`tools/re`) and the lab's
-saves; a game run settles it, the plan's D5).
+**Verified** (28 November 2026: read offline for the broken props plan's D0, from the executable (`tools/re`) and the
+lab's saves; played in [EXP-105](experiments/EXP-105-broken-props-and-car-parts.md) run A).
 - **What the executable does.** `XComDestructibleActor.DisableCollision` (its native, `0x460E80`) calls a function of
   the actor with 1 (`0xB13380`): it sets the actor's collision type byte and its replicated copy (`+0x9D`, `+0x9E`) to
   1, `COLLIDE_NoCollision`, and calls the engine's rule for the type (`0xF42250`, which walks the actor's components),
@@ -2780,9 +2793,25 @@ saves; a game run settles it, the plan's D5).
   by a grenade is the plan's D5, item 5.
 - **The Build** (28 November, the plan's D3): `tools/bake/prop_state.py` writes it so (`apply`), over the box of both
   meshes (`state_box`, `flag_tiles`), and reads it back (`check`).
+- **In the game** (EXP-105): URB_Bar's box stack `XComDestructibleActor_12` built destroyed, beside its twin `_238`
+  destroyed by a grenade: a soldier on the tile south of each has no cover, and the quicksave's tiles read the same
+  flags for the two stacks' tiles and for the tiles south of them. The battle reads `bCollideActors` off on the stack
+  and on the delivery van's back walls built destroyed, on as the game has it on the van's cab and on a sedan built
+  destroyed (their destroyed swaps keep collision: the wrecks stand). A skylight section built damaged keeps its
+  collision as its damaged swap does.
+
+### F-263: A prop built destroyed keeps its full health
+**Accepted** (28 November 2026, seen in [EXP-105](experiments/EXP-105-broken-props-and-car-parts.md) run A).
+- **What.** The battle reads a prop built destroyed at its full health (URB_Bar's box pile 20 of 20, the delivery
+  van's cab 500 of 500, the sedan 500 of 500), where a prop destroyed in play reads 0: the Build writes the state's
+  look and empties the events, and the health stays as the map saved it. A quicksave and its load keep it.
+- **What comes of it.** Nothing seen: the sedan built destroyed took an HE grenade's damage (500 to 111), and with its
+  events emptied it neither burnt nor blew; the box pile gives the same cover and tiles as one destroyed in play
+  (F-262). The plan left a damaged piece's halved health for later.
 
 ### F-261: A destructible's mesh component keeps the lighting of each of its swap meshes
-**Read** (28 November 2026, the broken props plan's D0: `research/evidence/prop-states-survey.py` over the install's
+**Verified** (in [EXP-105](experiments/EXP-105-broken-props-and-car-parts.md) run A; read 28 November 2026, the broken
+props plan's D0: `research/evidence/prop-states-survey.py` over the install's
 355 packages with a level, output `prop-states-survey-2026-11-28.json`; the executable's swap read with `tools/re`).
 - **What.** Enemy Within's static mesh component saves, after its LODs, two mesh-swap LOD records and their two meshes
   (`native_fields.mesh_lods`): slot 0 holds the damaged state's swap mesh and slot 1 the destroyed state's, each record
@@ -2806,9 +2835,13 @@ saves; a game run settles it, the plan's D5).
   receivers round it for its new one's (`relight.py --swapped-in-place`); a copy takes its record on a quick Build (its
   original's bake) and is lit from nothing on a baked one (its cloned textures are its own, the record's are its
   original's).
+- **In the game** (EXP-105, a baked Build): URB_Bar's box pile built destroyed and its twin destroyed by a grenade,
+  side by side, are the same brown and shaded alike by the railing's shadow, and cannot be told apart; the delivery van
+  built destroyed is lit like the police car and the street beside it.
 
 ### F-260: A prop's broken looks are events on the actor; the maps place pieces broken by their mesh
-**Read** (28 November 2026, the broken props plan's D0; the survey of 27 November in the plan's research and
+**Verified** (the look the editor builds on it, in [EXP-105](experiments/EXP-105-broken-props-and-car-parts.md); read
+28 November 2026, the broken props plan's D0; the survey of 27 November in the plan's research and
 `research/evidence/prop-states-survey.py`, 42,435 destructible actors on 355 packages).
 - **States.** A destructible's state is its script state (`_Pristine`, `_Damaged`, `_Destroyed`, `Dead`), entered by
   damage; `PostBeginPlay` enters `_Pristine` at full health. What a state does is two lists of events on the actor,
@@ -2828,9 +2861,34 @@ saves; a game run settles it, the plan's D5).
   `SeqAct_AddDestructibleActorEvent` (122 uses on 27 levels), finding pieces by archetype (`ArchetypeFilter`) or class.
 - **So** the editor builds a prop broken by its look (the broken props plan, S21): the state's mesh, materials and
   collision written on the piece, its events emptied, as the maps' own pre-broken pieces are (F-261, F-262).
+- **In the game** (EXP-105): a window built damaged is an empty frame from the start, a soldier goes through it with
+  no second shatter, and a grenade then takes it; a skylight section built damaged has its sloping panes gone; a
+  delivery van built destroyed stands as a wreck a soldier walks into; a sedan built destroyed neither burns nor
+  blows when hit. Each loads with no error line naming it, and a quicksave and its load keep it as built.
+
+### F-259: Loading a save replays each blown car's blast
+**Accepted** (28 November 2026, seen in [EXP-105](experiments/EXP-105-broken-props-and-car-parts.md) run A).
+- **What.** After a quicksave and its load on URB_Bar, a red car blown in play (not edited) burns again, though it no
+  longer burnt before the save. The log shows the load applying each blown car's record and its radial blast again
+  (`XComDestructibleActor_Action_RadialDamage` with `Accessed None 'm_kBattle'` and the blast's splash lines); the
+  splash took the health of the car beside it, already 0, to -185.
+- **Why it is the game's own.** The load runs again the events a prop ran (F-262's save reading); a car's destroyed
+  events hold its blast. The sedan the editor moved without a door, blown in play, is replayed as the map's own car
+  is, and nothing new is lost: no error line names a car part, and every edited piece reads the same as before the
+  save.
+
+### F-258: A moving van's roof does not cut away over a soldier inside
+**Accepted** (28 November 2026, seen in [EXP-105](experiments/EXP-105-broken-props-and-car-parts.md) run A, the LWR
+2.x lab copy; the cause not looked into).
+- **What.** With a soldier on a moving van's cargo floor, active, and the cursor on the cargo tile beside him, the
+  van's roof stays drawn and he shows as an outline under it. An unedited moving van on URB_Bar does exactly the same
+  as the one built with two walls and its rear door deleted, whose building volume (`XComBuildingVolume_1`) is in the
+  battle. The delivery van's roof cuts away over a soldier inside it.
+- **So** the editor's moving vans behave as the game's own; the roof is not the editor's to change.
 ### F-257: A van's building lists its parts, not always its cab; whose it is, its parts tell
-**Fixed** (28 November 2026, the broken props and car parts plan's P2: read offline over every level package of the
-install, LWR 3.00.00 beta 19, with `native_copy.level_cars` and `van_buildings`).
+**Verified** (28 November 2026, the broken props and car parts plan's P2: read offline over every level package of the
+install, LWR 3.00.00 beta 19, with `native_copy.level_cars` and `van_buildings`; played in
+[EXP-105](experiments/EXP-105-broken-props-and-car-parts.md) run A).
 - **What a van's building lists.** Of the install's 535 cars and vans (52 maps), 49 vans have a building of their
   own: one whose floors list mostly the van's parts (`piece_flags.van_building`, more than half). Its cab is listed in
   32 of them and its glass in 27; a moving van's building lists neither (URB_Bar's XComBuildingVolume_1 lists the van's
@@ -2847,10 +2905,14 @@ install, LWR 3.00.00 beta 19, with `native_copy.level_cars` and `van_buildings`)
 - **Whole vans as before.** For each of the 535 the rule gives the building the half rule gave it before, deleted or
   copied whole and by its cab alone; a car parked in a building (CSmallScout_Roadhouse's two inside the roadhouse) takes
   none.
+- **In the game** (EXP-105): URB_Bar's moving van with two walls and its rear door deleted keeps its building in the
+  battle; a soldier walks onto its cargo floor, and a grenade breaks the walls left. Its roof stays drawn over a
+  soldier inside, as an unedited moving van's does (F-258).
 
 ### F-256: A car's parts are actors of their own, linked four ways; the game's maps place cars with a part missing
-**Read** (27 November 2026: a survey of every level package of the install, LWR 3.00.00 beta 19, for the broken props
-and car parts plan; what the editor builds on since 28 November, S22).
+**Verified** (what the editor builds on it, in [EXP-105](experiments/EXP-105-broken-props-and-car-parts.md); read 27
+November 2026: a survey of every level package of the install, LWR 3.00.00 beta 19, for the broken props and car
+parts plan; what the editor builds on since 28 November, S22).
 - **No attachment.** A car's or van's parts are level actors placed by one prefab instance: no part has a `Base`, an
   owner or an attach reference to another. A part kept alone is an ordinary destructible prop (a door, a flat-bed's
   side cover, a van's wall: `METAL`, gone or a wreck mesh when destroyed) or plain scenery (a van's base and roof, a
@@ -2872,6 +2934,11 @@ and car parts plan; what the editor builds on since 28 November, S22).
   with the parts the same edit takes along as one assembly, a part edited on its own as a piece of its own, and warns
   of a core edited in part. The Build already takes a deleted piece out of every other's `AffectedChildren` and every
   fragment column, and a copy of an assembly keeps only its own members' links.
+- **In the game** (EXP-105): URB_Bar's sedan moved two bays without its deleted driver's door burns after a grenade
+  and blows at the turn's change as one car (one 1000-damage blast, its glass cleared), with no error line; the farm's
+  flat-bed without its left side cover leaves none of the cover's blocking in the battle's tiles (the quicksave against
+  the original map's tiles), and its right cover moved to the ground stands alone, gives low cover, and is gone after a
+  grenade. A quicksave and its load keep both maps' edits.
 
 ### F-139: A broken roof the game keeps whole broke further in battle
 **Verified** (19 November 2026: fixed the same day, played in [EXP-83](experiments/EXP-83-kept-roofs.md) run A).
