@@ -43,7 +43,7 @@ import { allRoots, boxesShown, builderMode, buildingMeta, buildings, buildingsVe
          setVolumesOn, setVolumeToolValue, spawnPlacing, volumeDrag, volumeRoots, volumesOn, volumeTool,
          zonesOn } from './editor_state.js';
 import { buildingProblems, buildingUnordered, CURSOR_NEAR, cursorAreas, cursorMiss, floorsAround, floorsOf, LISTED_CLASSES,
-         STOREY_HEIGHT, storeysOver, touchedFloors, vanBuildingFate } from './floors.js';
+         STOREY_HEIGHT, storeysOver, touchedFloors, vanBuildingFate, vanCopies } from './floors.js';
 import { scaleMarker } from './lights_view.js';
 import { PREFAB_MAX_Z, PREFAB_MIN_Z } from './prefab_document.js';
 import { BUILDING_FLOORS_MAX, BUILDING_SAME, mapBuildingId, targetKey, tidyBuilding,
@@ -72,7 +72,7 @@ export function createBuildingsWiring({ $, boxOf, builderBounds, camera, chosenS
   const PROJECT_BUILDING = 'project:';
   function allBuildings() {
     if (!mergedBuildings) {
-      const edits = mapEdits(), fixed = new Map(fixedBuildings().map(f => [f.building, f.delta]));
+      const edits = mapEdits(), fixed = new Map(fixedBuildings().filter(f => !f.copy).map(f => [f.building, f.delta]));
       setMergedBuildings([...(data?.buildings ?? []).filter(b => !edits.exportIds.has(b.id) && (mapEditable(b) || fixed.has(b)))
         .map(b => (fixed.get(b) ? carriedBuilding(b, fixed.get(b)) : b)),
         ...buildings.filter(b => !buildingMeta.get(b.id)?.map || edits.changed.has(b.id))
@@ -126,6 +126,24 @@ export function createBuildingsWiring({ $, boxOf, builderBounds, camera, chosenS
       const fate = vanBuildingFate(listed, deleted, moved);
       if (fate === 'gone') continue;
       out.push({ building: b, delta: fate === 'moved' ? index.get(moved[0]).find(r => r.userData.edit).userData.edit.clone() : null });
+    }
+    // a copied van brings a clone of its building, carried from the van to the copy (floors.js vanCopies): drawn as a
+    // building of its own (`copyOf` the map's), which the floors code doesn't read
+    const vans = data.buildings.filter(b => b.van && !mapEditable(b));
+    if (vans.length) {
+      const index = originalRoots(), copies = [];
+      for (const r of roots.values()) {
+        const o = r.userData.source;
+        if (!o?.added?.from || o.foreign || r.userData.deleted || isStream(o)) continue;
+        const from = short(o.added.from.actor), original = index.get(from)?.[0];
+        if (original) copies.push({ from, move: r.matrix.clone().multiply(new THREE.Matrix4().fromArray(original.userData.source.matrix).invert()).elements });
+      }
+      for (const b of copies.length ? vans : []) {
+        const listed = [...new Set((b.floors ?? []).flatMap(f => (f.members ?? []).map(m => short(m.actor))))];
+        for (const { move, actors } of vanCopies(listed, copies))
+          out.push({ building: { ...b, id: `${b.id}|copy:${actors[0]}:${move.slice(12, 15).map(v => Math.round(v)).join(',')}`, copyOf: b },
+                     delta: new THREE.Matrix4().fromArray(move), copy: true });
+      }
     }
     return out;
   }
@@ -894,7 +912,8 @@ export function createBuildingsWiring({ $, boxOf, builderBounds, camera, chosenS
       volumeUi.floor.value = own.floor + 1; volumeUi.name.value = own.volume ? short(own.volume) : '';
       volumeUi.note.textContent = `Floor ${own.floor + 1} of ${own.building.floors.length} of the map's own ${short(own.building.name)}`
         + `${floor.boxes.length > 1 ? `, one of this floor's ${floor.boxes.length} boxes` : ''}. The map lists ${plural(members.length, 'piece')} on this floor`
-        + `${cut ? `, ${cut} cutting down` : ''}. It is shown to be read: ${own.building.van ? `a van's own building goes with its van${own.moved ? ' (moved with it)' : ''}` : 'this building stays as the map has it'}.`
+        + `${cut ? `, ${cut} cutting down` : ''}. It is shown to be read: ${own.building.copyOf ? 'a copy of a van gets a building of its own, made from its van\'s and carried with the copy'
+          : own.building.van ? `a van's own building goes with its van${own.moved ? ' (moved with it)' : ''}` : 'this building stays as the map has it'}.`
         + `${volumesOn ? '' : ' Selected with its pieces and copied (Ctrl+C, Ctrl+V), the copy gets a building of your own with the same boxes; this one stays where it is.'}`
         + `${storeysNow() ? ` ${cursorLine(storeysOver(storeysNow(), b), false)}` : ''}`;
       volumeUi.warn.hidden = true;

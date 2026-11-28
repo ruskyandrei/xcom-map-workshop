@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { validBuilding, tidyBuilding, sortState, mapBuildingId } from '../web/project.js';
-import { carriedListing, floorMapOf, buildingProblems, vanBuildingFate } from '../web/floors.js';
+import { carriedListing, floorMapOf, buildingProblems, vanBuildingFate, vanCopies } from '../web/floors.js';
 
 const replaces = { package: 'URB_Bar', level: 'base', actor: 'TheWorld.PersistentLevel.XComBuildingVolume_2' };
 const box = [0, 0, 16, 96, 96, 208];
@@ -68,5 +68,15 @@ const van = ['Van_1', 'Van_2', 'Van_3', 'Van_4', 'Skid_1'];
 assert.equal(vanBuildingFate(van, ['Van_1', 'Van_2'], ['Van_3']), 'gone');         // hidden, but no more than half moved
 assert.equal(vanBuildingFate(van, ['Skid_1'], ['Van_1', 'Van_2', 'Van_3']), 'moved');
 assert.equal(vanBuildingFate(van, ['Van_1', 'Van_2', 'Van_3', 'Van_4'], []), 'gone');
+
+// a copied van brings a clone of its building: each group of copies sharing one move from their originals that copies
+// more than half of what the building lists (the Build's assembly and half rule)
+const at = (x, y) => [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, x, 0, y, 1];
+const copied = (names, x, y) => names.map(from => ({ from, move: at(x, y) }));
+assert.deepEqual(vanCopies(van, copied(['Van_1', 'Van_2', 'Van_3'], 192, 0)), [{ move: at(192, 0), actors: ['Van_1', 'Van_2', 'Van_3'] }]);
+assert.deepEqual(vanCopies(van, copied(['Van_1', 'Van_2'], 192, 0)), []);                      // two of five: no building
+assert.equal(vanCopies(van, [...copied(van, 192, 0), ...copied(van, 0, 384)]).length, 2);     // two copies, two buildings
+assert.equal(vanCopies(van, [...copied(['Van_1', 'Van_2'], 192, 0), ...copied(['Van_3'], 192.2, 0)]).length, 1); // one move
+assert.deepEqual(vanCopies(van, copied(['Crate_1', 'Crate_2', 'Crate_3'], 192, 0)), []);       // not the van's
 
 console.log('map buildings: ok');

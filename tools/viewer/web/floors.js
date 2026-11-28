@@ -730,6 +730,25 @@ export function vanBuildingFate(listed, deleted, moved) {
   return half(went) ? 'moved' : 'gone';
 }
 
+/** The copies of a van's pieces that bring a clone of its building: the Build gives each assembly of copies (copies
+ *  made together, one move from their originals: compiler.py groups them so) a clone of the van's building when the
+ *  originals it copies are more than half of what the building lists (native_copy.py van_buildings, the half rule
+ *  vanBuildingFate reads too), carried by that move. `listed` the actors the building's floors list, `copies`
+ *  [{ from: the original's actor, move: the copy's move from its original, 16 numbers column-major }].
+ *  [{ move, actors }]: each group of copies sharing one move (to a thousandth in its turn, half a unit in its place)
+ *  that copies more than half of what the building lists. */
+export function vanCopies(listed, copies) {
+  const own = new Set(listed), groups = [];
+  const same = (a, b) => a.every((v, k) => Math.abs(v - b[k]) < (k >= 12 ? 0.5 : 1e-3));
+  for (const c of copies) {
+    if (!own.has(c.from)) continue;
+    let group = groups.find(g => same(g.move, c.move));
+    if (!group) groups.push(group = { move: [...c.move], actors: new Set() });
+    group.actors.add(c.from);
+  }
+  return groups.filter(g => g.actors.size * 2 > own.size).map(g => ({ move: g.move, actors: [...g.actors].sort() }));
+}
+
 /** The tiles world boxes stand on, as the Build's native_copy.changed_tiles works them out: each box
  *  [x0, y0, z0, x1, y1, z1] (game axes) with a quarter tile round it in x and y, every level it reaches (the ground's
  *  included), on the grid `origin` (the level volume's corner) and `dims`. A Set of 'x,y,z'. The Build writes a
