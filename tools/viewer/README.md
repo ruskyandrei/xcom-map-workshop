@@ -80,7 +80,10 @@ the same); without it, or when serving one exact generation, only exported maps 
 
 **Updated maps prepare themselves again.** A map of the install whose export is older than the editor's exporter
 (`EXPORT_VERSION`: an update since the map was prepared, such as export 19's masked props) is exported again when it
-opens: `/maps.json` marks it `outdated` (only from a server that exports maps), and the page opens the Prepare
+opens: `/maps.json` marks it `outdated` (only from a server that exports maps). The map browser lists it as
+**Re-export ≈ 30 s**, not ready (Prepared only and the prepared count leave it out), and its **Re-export and open**
+exports it again there (`{"prepare": true}`) before opening it; should that fail, Open opens the older export. A map
+opened another way (a link, the page's last map) is re-exported by the page, which opens the Prepare
 dialog under the map's name with just "Map schema updated. Re-exporting.", already running (about half a minute;
 projects and edits are kept), then reloads on the new export. Should the export fail, the dialog says why and Later
 leaves a short banner with **Re-export**; a map that comes

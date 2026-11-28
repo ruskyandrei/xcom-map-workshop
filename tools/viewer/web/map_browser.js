@@ -1,15 +1,22 @@
 // The map browser: every map the game install plays (the server's /maps.json), in sections by mission type, with a
 // search over names, packages and missions. A map that serves several mission types (an abduction map that is also a
 // terror site, say) is listed under each. A map not exported yet is prepared the first time it is opened: the server
-// exports it in the background (tools/viewer/exports.py, about half a minute), and the page then opens it. It is the
-// Open window's Maps side: its head carries the window's switch (map_menu.js draws it; prefab_browser.js openSwitch).
+// exports it in the background (tools/viewer/exports.py, about half a minute), and the page then opens it. A map whose
+// export is older than the server's exporter (/maps.json's outdated: the editor was updated since it was prepared) is
+// no more ready than one never exported: it reads Re-export, Prepared only leaves it out, and Open exports it again
+// here before opening it. It is the Open window's Maps side: its head carries the window's switch (map_menu.js draws
+// it; prefab_browser.js openSwitch).
 import { nextStop, tabOrder } from './modal.js';
 import { call as callServer } from './api.js';
+import { rememberSession } from './storage.js';
 
 const GROUPS = [['abduction', 'Abduction'], ['ufo', 'UFO'], ['terror', 'Terror'], ['council', 'Council'],
   ['exalt', 'EXALT'], ['story', 'Story'], ['other', 'Other']];
 
-const call = (url, post = false) => callServer(post ? 'POST' : 'GET', url, undefined, { fallback: r => `${r.status} ${r.statusText}` });
+// (body: a POST's, or none for a GET)
+const call = (url, body) => callServer(body ? 'POST' : 'GET', url, body === true ? undefined : body, { fallback: r => `${r.status} ${r.statusText}` });
+// A map that opens at once: exported, by this exporter (or one whose re-export failed here, opened as it was).
+const opensNow = m => m.ready && (!m.outdated || m.keepOld);
 
 /**
  * els: the dialog's elements (root, form, search, prepared, groups, list, count, message, bar, ok, cancel, close).
@@ -22,7 +29,7 @@ export function createMapBrowser({ els, maps, current, onOpen }) {
   const words = m => [m.label, m.name, ...m.missions.flatMap(x => [x.label, x.display])].join(' ').toLowerCase();
   const matches = m => {
     const typed = els.search.value.trim().toLowerCase();
-    return (!els.prepared.checked || m.ready) && (!typed || typed.split(/\s+/).every(w => words(m).includes(w)));
+    return (!els.prepared.checked || opensNow(m)) && (!typed || typed.split(/\s+/).every(w => words(m).includes(w)));
   };
   const rows = () => [...els.list.querySelectorAll('.maprow')];
   const element = (tag, className, textContent = '') => Object.assign(document.createElement(tag), { className, textContent });
@@ -38,16 +45,19 @@ export function createMapBrowser({ els, maps, current, onOpen }) {
   }
   function status(m) {
     if (preparing?.id === m.id) {
-      const f = preparing.progress?.fraction;
-      return [f != null ? `Preparing… ${Math.round(100 * f)}%` : `Preparing… ${Math.round(preparing.seconds ?? 0)} s`, 'busy'];
+      const f = preparing.progress?.fraction, doing = preparing.again ? 'Re-exporting' : 'Preparing';
+      return [f != null ? `${doing}… ${Math.round(100 * f)}%` : `${doing}… ${Math.round(preparing.seconds ?? 0)} s`, 'busy'];
     }
-    if (m.checked) return ['Checked in game', 'checked'];
-    return m.ready ? ['Ready', 'ready'] : ['First open ≈ 30 s', 'new'];
+    // (what opening it costs comes first: a map checked in the game but not exported, or exported by an older
+    // exporter, still takes its half minute)
+    if (!m.ready) return ['First open ≈ 30 s', 'new'];
+    if (!opensNow(m)) return ['Re-export ≈ 30 s', 'new'];
+    return m.checked ? ['Checked in game', 'checked'] : ['Ready', 'ready'];
   }
   function update() {
     const m = byId.get(chosen);
-    els.ok.disabled = !m || preparing?.id === m.id || (m.id === current && m.ready);
-    els.ok.textContent = m && !m.ready ? 'Prepare and open' : 'Open';
+    els.ok.disabled = !m || preparing?.id === m.id || (m.id === current && opensNow(m));
+    els.ok.textContent = !m || opensNow(m) ? 'Open' : m.ready ? 'Re-export and open' : 'Prepare and open';
   }
   // A map can have a row in several sections: all of them show it chosen; `at` is the one the arrow keys move from.
   function choose(id, at = null, focus = false) {
@@ -101,7 +111,8 @@ export function createMapBrowser({ els, maps, current, onOpen }) {
     }
     if (!parts.length) parts.push(element('div', 'empty', els.prepared.checked ? 'No prepared map matches. Untick “Prepared only” to see the others.' : 'No map matches.'));
     els.list.replaceChildren(...parts);
-    els.count.textContent = `${listed.size} of ${maps.length} maps · ${maps.filter(m => m.ready).length} prepared`;
+    const old = maps.filter(m => m.ready && !opensNow(m)).length;
+    els.count.textContent = `${listed.size} of ${maps.length} maps · ${maps.filter(opensNow).length} prepared${old ? ` · ${old} to re-export` : ''}`;
     choose(listed.has(chosen) ? chosen : rows()[0]?.dataset.id ?? null);
   }
   function refreshRow(id) {
@@ -116,38 +127,55 @@ export function createMapBrowser({ els, maps, current, onOpen }) {
     update();
   }
 
+  // A map not exported yet, or exported by an older exporter (again, with prepare: the server keeps the older export
+  // until the new one is made).
   async function prepare(m) {
     if (preparing) { say(`${byId.get(preparing.id)?.label ?? preparing.id} is being prepared first: one map at a time.`, true); return; }
-    preparing = { id: m.id, seconds: 0 };
-    say(`Preparing ${m.label}: reading its package for the first time (about half a minute).`);
+    const again = m.ready;
+    preparing = { id: m.id, seconds: 0, again };
+    say(again ? `Re-exporting ${m.label}: the editor was updated since it was prepared (about half a minute).`
+      : `Preparing ${m.label}: reading its package for the first time (about half a minute).`);
     bar(0);
     refreshRow(m.id);
     let state;
-    try { state = await call(`/maps/${encodeURIComponent(m.id)}/export`, true); }
-    catch (e) { preparing = null; bar(null); refreshRow(m.id); say(`${m.label} could not be prepared: ${e.message}`, true); return; }
-    follow(m, state);
+    try { state = await call(`/maps/${encodeURIComponent(m.id)}/export`, again ? { prepare: true } : true); }
+    catch (e) { preparing = null; bar(null); refreshRow(m.id); failed(m, again, e.message); return; }
+    follow(m, state, again);
   }
-  function follow(m, state) {
+  function failed(m, again, why) {
+    if (!again) { say(`${m.label} could not be prepared: ${why}`, true); return; }
+    // the older export still serves: Open now opens it, and the page's Prepare then waits for a click rather than
+    // trying again at once (prepare.js prepareOpened's mark of this tab)
+    m.keepOld = true;
+    rememberSession(`workshop.updated.${m.id}`, '1');
+    refreshRow(m.id);
+    say(`${m.label} could not be re-exported: ${why}. Open opens the copy an older version prepared.`, true);
+  }
+  function follow(m, state, again = false) {
     clearTimeout(timer);
     if (state.state === 'running') {
-      preparing = { id: m.id, seconds: state.seconds, progress: state.progress };
+      preparing = { id: m.id, seconds: state.seconds, progress: state.progress, again };
       refreshRow(m.id);
-      const p = state.progress, seconds = Math.round(state.seconds ?? 0);
-      say(p ? `Preparing ${m.label}: ${p.what}, ${p.done} of ${p.total} pieces · ${seconds} s`
-        : `Preparing ${m.label}: starting · ${seconds} s (the first open of a map takes about half a minute).`);
+      const p = state.progress, seconds = Math.round(state.seconds ?? 0), doing = again ? 'Re-exporting' : 'Preparing';
+      say(p ? `${doing} ${m.label}: ${p.what}, ${p.done} of ${p.total} pieces · ${seconds} s`
+        : `${doing} ${m.label}: starting · ${seconds} s (${again ? 'a re-export' : 'the first open of a map'} takes about half a minute).`);
       bar(p?.fraction ?? 0);
       timer = setTimeout(async () => {
-        try { follow(m, await call(`/maps/${encodeURIComponent(m.id)}/export.json`)); }
+        try { follow(m, await call(`/maps/${encodeURIComponent(m.id)}/export.json`), again); }
         catch (e) { preparing = null; bar(null); refreshRow(m.id); say(`Lost track of ${m.label}'s export: ${e.message}`, true); }
       }, 1000);
       return;
     }
     preparing = null;
-    bar(state.state === 'ready' || state.ready ? 1 : null);
-    if (state.state === 'ready' || state.ready) {
-      m.ready = true; refreshRow(m.id);
+    // (a re-export that failed answers ready too, of the older export it leaves: only its state says it is done)
+    const done = state.state === 'ready' || (state.ready && !again);
+    bar(done ? 1 : null);
+    if (done) {
+      m.ready = true; delete m.outdated; refreshRow(m.id);
       if (!els.root.hidden && chosen === m.id) { say(`${m.label} is ready: opening it.`); onOpen(m.id); }
       else say(`${m.label} is ready.`);
+    } else if (again) {
+      failed(m, true, `${state.error ?? 'the export failed'} (the server's log has more)`);
     } else {
       refreshRow(m.id);
       say(`${m.label} could not be prepared: ${state.error ?? 'the export failed'}. The server's log has more.`, true);
@@ -156,8 +184,8 @@ export function createMapBrowser({ els, maps, current, onOpen }) {
   function submit() {
     const m = byId.get(chosen);
     if (!m) { say('Choose a map.', true); return; }
-    if (m.id === current && m.ready) { close(); return; }
-    if (m.ready) { onOpen(m.id); return; }
+    if (m.id === current && opensNow(m)) { close(); return; }
+    if (opensNow(m)) { onOpen(m.id); return; }
     prepare(m);
   }
   // From the search box the arrows move the choice and leave the typing where it is; from a row they move the focus.

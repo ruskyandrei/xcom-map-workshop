@@ -944,12 +944,14 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
   <li data-n="1"><b>The switch:</b> Maps and Prefabs, each with how many. A click on Prefabs shows the prefabs in the
     window's place.</li>
   <li data-n="2"><b>Search</b> by the map's name, its package or a mission.</li>
-  <li data-n="3"><b>Prepared only</b> hides maps the editor hasn't read yet.</li>
+  <li data-n="3"><b>Prepared only</b> hides maps that don't open at once: those the editor hasn't read yet, and those
+    an older version read.</li>
   <li data-n="4"><b>Mission types:</b> click one to show only its section.</li>
   <li data-n="5"><b>A map:</b> its name, its package (the file's name in the game), and the missions it serves.</li>
   <li data-n="6"><b>Its state:</b> <b>Checked in game</b> (the editor's work on this map has been checked in the game), <b>Ready</b> (already read:
-    opens at once) or <b>First open ≈ 30 s</b> (the editor reads it from the game when you open it).</li>
-  <li data-n="7"><b>How many</b> maps match, and how many are ready.</li>
+    opens at once), <b>First open ≈ 30 s</b> (the editor reads it from the game when you open it) or <b>Re-export ≈ 30 s</b>
+    (an older version of the editor read it: opening it reads it again first, and Open says <b>Re-export and open</b>).</li>
+  <li data-n="7"><b>How many</b> maps match, how many are ready, and how many need a re-export.</li>
   <li data-n="8"><b>Open</b> (or double-click a map, or <kbd>Enter</kbd>). <kbd>Esc</kbd> closes the window.</li>
 </ol>
 

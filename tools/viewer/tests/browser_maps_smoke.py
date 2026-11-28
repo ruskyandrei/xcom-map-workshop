@@ -38,6 +38,71 @@ def pick(page,map_id):
     with page.expect_navigation(wait_until='load'):page.locator('#mapOk').click()
 
 
+OLD='TempleShip'
+
+
+def check_outdated(browser,base,errors):
+    """A map exported by an older exporter (/maps.json's outdated, stood in for on Temple Ship) is no more ready than one
+    never exported: it reads Re-export, not Ready or Checked in game; Prepared only and the prepared count leave it out;
+    Open says Re-export and open and exports it again (POST with prepare, stood in for) before the map opens, and opens
+    it then with no Prepare dialog. A re-export that fails leaves Open opening the older export, and the page's Prepare
+    then waits for a click."""
+    def stand_in(page,fail=False):
+        stage=dict(done=False,posted=[])
+        def listing(route):
+            answer=route.fetch();body=answer.json()
+            for m in body['maps']:
+                if m['id']==OLD and not stage['done']:m['outdated']=True
+            route.fulfill(response=answer,json=body)
+        def export(route):
+            stage['posted'].append(route.request.post_data_json);route.fulfill(json=dict(state='running'))
+        def status(route):
+            if fail:route.fulfill(json=dict(state='failed',ready=True,error='Simulated re-export failure'))
+            else:stage['done']=True;route.fulfill(json=dict(state='ready',ready=True))
+        page.route('**/maps.json',listing)
+        page.route(f'**/maps/{OLD}/export',export)
+        page.route(f'**/maps/{OLD}/export.json',status)
+        return stage
+    def browse(page):
+        page.goto(base+'?map=URB_Bar');ready(page,'URB_Bar')
+        page.keyboard.press('m')
+        page.locator('#mapSearch').fill('temple ship')
+        page.locator(f'#mapList .maprow[data-id="{OLD}"]').first.click()
+    page=browser.new_page(viewport=dict(width=1600,height=1000))
+    page.on('pageerror',lambda e:errors.add(str(e)))
+    stage=stand_in(page);browse(page)
+    state=page.locator(f'#mapList .maprow[data-id="{OLD}"] .mstate').first
+    assert state.text_content()=='Re-export ≈ 30 s',state.text_content()
+    assert page.locator('#mapOk').text_content()=='Re-export and open',page.locator('#mapOk').text_content()
+    count=page.locator('#mapCount').text_content()
+    old=page.evaluate("fetch('/maps.json').then(r=>r.json()).then(c=>c.maps.filter(m=>m.ready&&m.outdated).length)")
+    assert count.endswith(f' · {old} to re-export'),(count,old)
+    page.locator('#mapPrepared').check()
+    assert page.locator(f'#mapList .maprow[data-id="{OLD}"]').count()==0
+    page.locator('#mapPrepared').uncheck()
+    page.locator(f'#mapList .maprow[data-id="{OLD}"]').first.click()
+    with page.expect_navigation(wait_until='load',timeout=60000):page.locator('#mapOk').click()
+    ready(page,OLD)
+    assert stage['posted']==[dict(prepare=True)],stage['posted']
+    assert page.locator('#prepareModal').is_hidden()
+    page.close()
+    # the re-export fails: the browser says so, the map reads as it was and Open opens it; Prepare waits for a click
+    page=browser.new_page(viewport=dict(width=1600,height=1000))
+    page.on('pageerror',lambda e:errors.add(str(e)))
+    stage=stand_in(page,fail=True);browse(page)
+    page.locator('#mapOk').click()
+    page.locator('#mapMessage',has_text='could not be re-exported').wait_for(timeout=60000)
+    assert 'Simulated re-export failure' in page.locator('#mapMessage').text_content()
+    assert page.locator('#mapOk').text_content()=='Open'
+    with page.expect_navigation(wait_until='load',timeout=60000):page.locator('#mapOk').click()
+    ready(page,OLD)
+    page.wait_for_selector('#prepareModal:not([hidden])')
+    assert page.locator('#prepareOk').is_enabled() and page.locator('#prepareStatus').text_content()==''
+    assert stage['posted']==[dict(prepare=True)],stage['posted']      # (no second export started by itself)
+    page.close()
+    return dict(map=OLD,count=count)
+
+
 def main():
     ap=argparse.ArgumentParser()
     ap.add_argument('--url',required=True,help='a test server, as http://127.0.0.1:<port>/ (never 8768, the main server)')
@@ -84,7 +149,7 @@ def main():
             assert shown=={m['id'] for m in maps.values() if group in m['groups']},group
         page.locator('#mapGroups [data-group="all"]').click()
         page.locator('#mapPrepared').check()
-        assert {r.get_attribute('data-id') for r in rows(page).all()}&set(maps)=={m['id'] for m in maps.values() if m['ready']}   # (prefabs' rows aside)
+        assert {r.get_attribute('data-id') for r in rows(page).all()}&set(maps)=={m['id'] for m in maps.values() if m['ready'] and not m.get('outdated')}   # (prefabs' rows aside)
         page.locator('#mapPrepared').uncheck()
         page.screenshot(path=str(args.screenshot.with_stem(args.screenshot.stem+'-browser')))
         page.keyboard.press('Escape')
@@ -129,6 +194,8 @@ def main():
         assert 'NotListed' in recovery.locator('#mapMessage').text_content()
         pick(recovery,'TempleShip');ready(recovery,'TempleShip');recovery.close()
 
+        outdated=check_outdated(browser,base,errors)
+
         prepared=None
         if args.prepare:
             # Export on first open: the browser prepares the map asked for, then the page opens it.
@@ -144,7 +211,8 @@ def main():
             fresh.screenshot(path=str(args.screenshot.with_stem(args.screenshot.stem+'-prepared')))
             fresh.close()
         result=dict(maps=len(maps),ready=sorted(m for m in maps if maps[m]['ready']),sections=sections,
-                    switched=True,layoutReset=True,history=True,compactHeader=True,prepared=prepared,errors=sorted(errors))
+                    switched=True,layoutReset=True,history=True,compactHeader=True,outdated=outdated,prepared=prepared,
+                    errors=sorted(errors))
         args.screenshot.with_suffix('.json').write_text(json.dumps(result,indent=2),encoding='utf8',newline='\n')
         print(json.dumps(result,indent=2));browser.close()
     if errors:raise SystemExit(1)

@@ -49,17 +49,19 @@ export function createMapMenu({ $, dirty, flashHint, goTo, haveMap, recoverPrefa
   function makeMapBrowser(activeMap, parameters) {
       // (the map the address asks for, when it isn't prepared yet: kept now, as the browser marks its entry ready)
       const askedUnprepared = !builderMode && activeMap && !activeMap.ready ? activeMapId : null;
+      // On a patch preview the open map counts as not open: choosing it opens its original layout.
+      const current = activeMap?.ready && !parameters.get('scene') ? activeMapId : null;
       setMapBrowser(createMapBrowser({ els: { root: $('mapDialog'), form: $('mapForm'), search: $('mapSearch'), prepared: $('mapPrepared'),
         groups: $('mapGroups'), list: $('mapList'), count: $('mapCount'), message: $('mapMessage'), bar: $('mapBar'), ok: $('mapOk'),
-        // On a patch preview the open map counts as not open: choosing it opens its original layout.
-        cancel: $('mapCancel'), close: $('mapClose') }, maps: mapCatalogue.maps,
-        current: activeMap?.ready && !parameters.get('scene') ? activeMapId : null,
+        cancel: $('mapCancel'), close: $('mapClose') }, maps: mapCatalogue.maps, current,
         // The map asked for but not prepared yet opens as asked once it is ready: the address as it was, its project,
-        // mission and layout too (review finding 7; nothing is open meanwhile). Any other map chosen is a switch of map,
-        // which opens it alone.
+        // mission and layout too (review finding 7; nothing is open meanwhile). The open map, re-exported in the
+        // browser, opens again as it is, as Prepare's re-export does (prepare.js). Any other map chosen is a switch of
+        // map, which opens it alone.
         onOpen: id => {
           mapBrowser.close();
           if (id === askedUnprepared) { setLeaving(true); location.reload(); return; }
+          if (id === current) { location.reload(); return; }
           goTo({ map: id, scene: null, project: null, mission: null });
         } }));
       prefabWindow = createPrefabBrowserWindow({
