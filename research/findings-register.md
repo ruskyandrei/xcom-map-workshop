@@ -12,6 +12,12 @@ Statuses:
 
 ## Open now
 
+- F-247 (28 November, the fixes batch plan's C4): what makes a battle on EXALT HQ an EXALT one, read from the game's
+  and Long War's scripts: the battle's mission type (5, 6 or 13) for Long War's start-up save and reload (which beta
+  18 took out), the record's display name for the buildings kept revealed and, in Long War, for EXALT's leaders' levels
+  (the words "Exalt Headquarters Assault", which an added kind's record kept: fixed, it takes none of its template's
+  words now). A reported save that never ends on a cleared EXALT HQ is not explained: Long War's reset of a hung alien
+  turn saves on any map. Open for that report.
 - F-246 (28 November, the fixes batch plan's C2): a clear of a map's triggers took nothing from the levels the
   missions it keeps stream, which hold most of the game's voice lines (627 narrations in 46 of the 47 missions'
   levels). Fixed: the Build copies each such level with what only speaks taken by the talk rule (F-245): over the 47,
@@ -411,6 +417,31 @@ Statuses:
 ### F-03: Paint per object
 **Verified** (EXP-05 run 5).
 - Fix: set `TintColor` and call `UpdateTintColor()` on both the car and its glass.
+
+### F-247: What makes a battle on EXALT HQ an EXALT battle
+**Read** (28 November 2026; the decompiled game scripts and Long War Rebalance's `RebalanceMutator` of beta 17 and
+beta 19; not played). The voice lines were F-245's.
+- **By the battle's mission type.** Long War knows an EXALT battle by `m_kDesc.m_iMissionType` 5, 6 or 13 (covert
+  extraction, data recovery, EXALT raid: `RebalanceMutator.IsExaltMission`), never by its map; in a play that number is
+  the installed record's `MissionType`. Up to beta 17 it saves every such battle as it starts and loads the save
+  (`ReloadExaltMission`, F-109); beta 18 took that out (beta 19's mutator has no such name). An added abduction's
+  record is type 2, so neither a play nor a campaign reloads it. The editor's "Enable saving: always on" for EXALT
+  kinds is left as it is: harmless where the reload is gone.
+- **By the record's display name.** In a campaign the game keeps EXALT HQ's buildings revealed when the battle's map
+  name is the record's whole display name, `EWI_ExaltHQAssault (Exalt Headquarters Assault)` (`XComBuildingVolume`); a
+  variant's record never matches it (a play leaves the name empty). Long War's `SetAlienLeaderLevel` gives EXALT's
+  leaders the raid's levels when the display name holds the words "Exalt Headquarters Assault": a variant's added kind
+  kept them ("<variant> (Exalt Headquarters Assault, Abduction)"). Fixed: an added kind made from a record of another
+  mission takes none of its words ("<variant> (Abduction)"), which changes the display names of added kinds on the
+  eight maps with no abduction record only; a kept raid record keeps them, as it should.
+- **Not EXALT's.** The fast-rope intro, `CIN_FastropeIntros`, is the map's landing, shared with 14 other maps, and is
+  kept. `CIN_Exalt` (a GlamCamMaps entry) is the EXALT units' pod-reveal and death cameras, tied to the units.
+  Nothing else found keys on the map in a way a variant keeps.
+- **The save that never ends (a report): not explained.** By the reading above the start-up reload does not run on an
+  abduction. One other road saves on any map: when the alien turn hangs, the game asks Long War (`AIIsHanging`),
+  whose `ResolveHang` resets the AI by a save and a load, which never finishes in a battle with saving off (F-89).
+  Which one the report met needs its `Launch.log` ("LWR SAVE: Exalt first-load" or "AI reset") or its project file.
+  Nothing is changed for it; no saving by map.
 
 ### F-246: A clear of the triggers reached only the map's own level; the missions' levels hold most voice lines
 **Fixed** (28 November 2026; read offline from the install, LWR 3.00.00 beta 19, with

@@ -361,6 +361,14 @@ class ConfigLines(unittest.TestCase):
         self.assertIn('MissionType=eMission_Abduction', abduction)
         self.assertEqual(mapsini.slot_streams(bomb)[-2:], ['URB_Slaughterhouse_Stream', PATCH])
         self.assertNotIn('EWI_ExaltHQAssault_Stream', bomb)
+        # C4: an added kind made from another mission's record takes none of its words (LWR reads "Exalt Headquarters
+        # Assault" in a display name); the kept raid keeps them
+        self.assertEqual([mapsini.field(line, 'DisplayName') for line in c['maps']],
+                         ['%s (Exalt Headquarters Assault)' % VARIANT, '%s (Abduction)' % VARIANT, '%s_Bomb (Council bomb)' % VARIANT])
+        c = build.config_lines(maps, [], [], 'EWI_ExaltHQAssault', VARIANT, PATCH, dict(tail=' |0'),
+                               missions_list=[dict(kind='Abduction'), dict(kind='Crash', ship='eShip_UFOAbductor')])
+        self.assertEqual([mapsini.field(line, 'DisplayName') for line in c['maps']],
+                         ['%s (Abduction) |0' % VARIANT, '%s (Crashed Abductor UFO) |0' % VARIANT])
         # without an added kind, or without a level to leave out, the records are as before
         c = build.config_lines(maps, [], [], 'EWI_ExaltHQAssault', VARIANT, PATCH, None, leave_out=['EWI_ExaltHQAssault_Stream'])
         self.assertNotIn('leftOutStreams', c)

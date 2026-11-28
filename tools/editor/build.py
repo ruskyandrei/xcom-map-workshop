@@ -580,10 +580,16 @@ def config_lines(maps, lz, minimods, base, variant, patch, display, intros=None,
     timeOfDay. leave_out (the fixes batch plan, C1): levels of the template an added kind's record streams none of
     (Build.talk_left_out: a level that holds nothing but the template mission's voice lines, EXALT HQ's raid stream);
     the result then lists those it took out in leftOutStreams. A kept record of the template's mission still streams
-    them."""
+    them. An added kind made from a template of another mission (the map has no abduction record) takes none of the
+    template's words: '<variant> (Abduction) |0'."""
     records, missions, slots, stands, matched, dropped = [], [], [], [], [], []
     found = base_records(maps, base)
     template = template_record(found)
+    # an added kind made from a record of another mission (a map without an abduction, as EXALT HQ) takes no words of
+    # its display name: LWR reads "Exalt Headquarters Assault" there to give EXALT's leaders the raid's levels (the
+    # fixes batch plan, C4; findings register F-247)
+    fallback = (mapsini.unquoted(template, 'MissionType') != mapsini.FIRST_MISSION
+                or (mapsini.unquoted(template, 'CouncilType') or 'eFCMType_None') != 'eFCMType_None')
     left_out = []
     seen = {}
     with record_edits():
@@ -610,7 +616,8 @@ def config_lines(maps, lz, minimods, base, variant, patch, display, intros=None,
                 else:
                     shown = mapsini.field(template, 'DisplayName') or ''
                     words, ending = mission_kinds.record_words(shown)
-                    own = '%s%s (%s)%s' % (variant, marks, ', '.join(w for w in (words, mission_kinds.added_words(entry)) if w),
+                    own = '%s%s (%s)%s' % (variant, marks, ', '.join(w for w in ('' if fallback else words,
+                                                                              mission_kinds.added_words(entry)) if w),
                                            ending or tail)
 
             def named(label, again=False):

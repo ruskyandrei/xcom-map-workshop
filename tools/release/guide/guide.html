@@ -2403,10 +2403,13 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
         alike (copy it for more).</li>
       <li><b class="ui">Triggers and scripts</b>: the map's triggers, which the editor doesn't show: the touch volumes
         that set animals going or play a narration (a crashed UFO's "entering the ship"), the water volumes that make
-        units wade, and the spots that speak when a soldier sees them (a UFO's power core, an alien base's rooms). The
-        Build takes them out and switches off what they would start. The landing's intro script and the background
-        sound stay, and so does what a few special maps' scripts do at a moment of the battle (an alien base's closing
-        narration). A mission's own streamed objects keep theirs.</li>
+        units wade, the spots that speak when a soldier sees them (a UFO's power core, an alien base's rooms), and the
+        voice lines the map's script plays at a moment of the battle (an alien base's closing narration). The Build
+        takes them out and switches off what they would start. A spot whose sighting starts more than a line (a
+        mission's next step) stays. In the level of each mission the map keeps (a council mission, a bomb, a data
+        recovery) the Build takes what only speaks too, its opening and victory lines among them, and leaves the
+        mission's own script whole, with the lines that script runs through; the Build's notes count both. The
+        landing's intro script and the background sound stay.</li>
     </ul></li>
   <li><b>A part already cleared</b> says so (<b class="ui">Cleared</b>) and counts only what stands since: clear it
     again to take that too. A part with nothing to take says none. The window then opens with the parts not yet
@@ -2691,6 +2694,10 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
   Build writes a map record for each, and the header's Mission picker and the <a href="#play">play window</a> list them. Each line says what
   that kind needs. A map that isn't cleared starts with all of its base map's missions; a cleared map is asked when it
   is cleared.</p>
+<p>An added kind is made from the base map's abduction record. A map without one (EXALT HQ, the Temple Ship, base
+  defence and a few others) gives it its first mission's record, less a level of that mission that holds nothing but
+  its voice lines, and none of its name: an abduction added on EXALT HQ plays without the EXALT raid's lines, and
+  lands as the map's own missions do (the fast-rope intro).</p>
 <div class="split">
   <figure><img src="shots/missions.webp" width="512" height="571" alt="The Missions window on the Bar: Abduction ticked, Terror ticked as an added kind, and the other kinds with what they need"></figure>
   <ol class="legend">
