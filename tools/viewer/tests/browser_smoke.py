@@ -1347,6 +1347,53 @@ def check_map_buildings(page):
     assert page.evaluate(saved) == '[]'
     page.evaluate('viewer.select(null)')
     page.evaluate('viewer.setVolumesShown(false)')
+    check_van_buildings(page)
+
+
+def check_van_buildings(page):
+    """Discord B15: the grey boxes of a van's own building show what the Build does with it: its van deleted, they go;
+    moved, they follow it; with the map's pieces cleared, no grey box is left; each undone."""
+    vans = [a for a in (page.evaluate('viewer.families()') or {}).get('assemblies', []) if a['family'] == 'van']
+    if not vans or not any(o['van'] for o in page.evaluate('viewer.ownBoxes()')):
+        return skip('map-buildings', 'the map has no van with a building of its own')
+    van = vans[0]
+    short = lambda a: a.split('.')[-1]  # noqa: E731
+    parts = {short(m) for m in van['members']}
+    [building] = page.evaluate("""parts => viewer.data.buildings.filter(b => b.van && b.floors.some(f => (f.members ?? [])
+      .some(m => parts.includes(m.actor.split('.').at(-1))))).map(b => b.name)""", sorted(parts))
+    pivot = page.evaluate("a => [...viewer.roots.keys()].find(k => { const o = viewer.roots.get(k).userData.source; "
+                          "return !o.added && o.actor.split('.').at(-1) === a; })", short(van['pivot']))
+    before = page.evaluate('viewer.ownBoxes()')
+    mine = [o for o in before if o['building'] == building]
+    assert mine and not any(o['moved'] for o in before), before
+    depth = page.evaluate('viewer.gizmo.undoDepth()')
+    # deleted: its boxes go, the others stay; the floors code no longer has it; undone, back
+    page.evaluate('id => viewer.select(id)', pivot)
+    page.evaluate('document.activeElement?.blur?.()'); page.keyboard.press('Delete')
+    after = page.evaluate('viewer.ownBoxes()')
+    assert [o for o in after if o['building'] == building] == [] and len(after) == len(before) - len(mine), after
+    assert building not in page.evaluate('viewer.allBuildings().map(b => b.name)')
+    page.keyboard.press('Control+z')
+    assert page.evaluate('viewer.ownBoxes()') == before
+    # moved two tiles east: its boxes two tiles east, read as moved with it
+    page.evaluate('id => viewer.select(id)', pivot)
+    page.evaluate("async () => { const T = await import('/vendor/three/three.module.js'); viewer.gizmo.moveBy(new T.Matrix4().makeTranslation(192, 0, 0)); }")
+    moved = [o for o in page.evaluate('viewer.ownBoxes()') if o['building'] == building]
+    assert len(moved) == len(mine) and all(o['moved'] for o in moved), moved
+    for o, m in zip(mine, moved):
+        assert all(abs(m['box'][k] - o['box'][k] - (192 if k in (0, 3) else 0)) < 0.01 for k in range(6)), (o, m)
+    carried = page.evaluate('n => viewer.allBuildings().find(b => b.name === n).floors[0].boxes[0].min[0]', building)
+    assert abs(carried - min(o['box'][0] for o in moved if o['floor'] == 0)) < 0.01, carried
+    page.keyboard.press('Control+z')
+    assert page.evaluate('viewer.ownBoxes()') == before
+    # the map's pieces cleared: no grey box (the Build takes every building of a cleared map); undone, back
+    page.evaluate('viewer.select(null)')
+    dims = page.evaluate('viewer.data.tileGrid.dimensions')
+    page.evaluate('dims => viewer.clearParts(["pieces"], { size: dims, ask: false })', dims)
+    assert page.evaluate('viewer.ownBoxes()') == []
+    page.keyboard.press('Control+z')
+    assert page.evaluate('viewer.ownBoxes()') == before and not page.evaluate('viewer.cleared()')
+    assert page.evaluate('viewer.gizmo.undoDepth()') == depth
 
 
 # the parts a clear marks in the project (web/clear_parts.js CLEAR_PARTS)

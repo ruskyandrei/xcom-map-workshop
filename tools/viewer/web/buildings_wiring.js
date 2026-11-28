@@ -43,7 +43,7 @@ import { allRoots, boxesShown, builderMode, buildingMeta, buildings, buildingsVe
          setVolumesOn, setVolumeToolValue, spawnPlacing, volumeDrag, volumeRoots, volumesOn, volumeTool,
          zonesOn } from './editor_state.js';
 import { buildingProblems, buildingUnordered, CURSOR_NEAR, cursorAreas, cursorMiss, floorsAround, floorsOf, LISTED_CLASSES,
-         STOREY_HEIGHT, storeysOver, touchedFloors } from './floors.js';
+         STOREY_HEIGHT, storeysOver, touchedFloors, vanBuildingFate } from './floors.js';
 import { scaleMarker } from './lights_view.js';
 import { PREFAB_MAX_Z, PREFAB_MIN_Z } from './prefab_document.js';
 import { BUILDING_FLOORS_MAX, BUILDING_SAME, mapBuildingId, targetKey, tidyBuilding,
@@ -72,8 +72,9 @@ export function createBuildingsWiring({ $, boxOf, builderBounds, camera, chosenS
   const PROJECT_BUILDING = 'project:';
   function allBuildings() {
     if (!mergedBuildings) {
-      const edits = mapEdits();
-      setMergedBuildings([...(data?.buildings ?? []).filter(b => !edits.exportIds.has(b.id) && !(cleared && !mapEditable(b))),
+      const edits = mapEdits(), fixed = new Map(fixedBuildings().map(f => [f.building, f.delta]));
+      setMergedBuildings([...(data?.buildings ?? []).filter(b => !edits.exportIds.has(b.id) && (mapEditable(b) || fixed.has(b)))
+        .map(b => (fixed.get(b) ? carriedBuilding(b, fixed.get(b)) : b)),
         ...buildings.filter(b => !buildingMeta.get(b.id)?.map || edits.changed.has(b.id))
           .map(b => ({ id: PROJECT_BUILDING + b.id, name: b.name || 'Building', project: b, floors: floorsOf(b), map: buildingMeta.get(b.id)?.map ?? null }))]);
     }
@@ -88,6 +89,65 @@ export function createBuildingsWiring({ $, boxOf, builderBounds, camera, chosenS
   const mapIdOf = b => mapBuildingId(b.level ?? 'PersistentLevel', b.actor);
   const mapTarget = b => ({ package: data.name, level: 'base', actor: b.name });
   const mapKind = b => (b.isUfo ? 'ufo' : 'building');
+  // The map's buildings that stay fixed (drawn grey, to be read) as the Build will have them (Discord B15): none on a
+  // map whose pieces are cleared (the Build takes them all); a van's left out when its van is deleted, and carried by
+  // its van's move when the van is moved (floors.js vanBuildingFate, the half rule of piece_flags.py van_building).
+  // [{ building (the export's record), delta (a Matrix4 in the view's axes: the move of the van's first moved part,
+  // as the Build carries the clone, or null) }].
+  let originals = null;          // the map's own pieces by actor name: { data, roots: Map(actor -> [root]) }
+  function originalRoots() {
+    const stale = !originals || originals.data !== data
+      || [...originals.roots.values()].some(list => list.some(r => roots.get(r.userData.source.id) !== r));
+    if (stale) {
+      const byActor = new Map();
+      for (const r of roots.values()) {
+        const s = r.userData.source;
+        if (s.added || s.layer !== 'base' || !s.actor) continue;
+        const actor = short(s.actor);
+        if (!byActor.has(actor)) byActor.set(actor, []);
+        byActor.get(actor).push(r);
+      }
+      originals = { data, roots: byActor };
+    }
+    return originals.roots;
+  }
+  function fixedBuildings() {
+    if (cleared || !data?.buildings) return [];
+    const out = [];
+    for (const b of data.buildings.filter(b => !mapEditable(b))) {
+      if (!b.van) { out.push({ building: b, delta: null }); continue; }
+      const index = originalRoots(), deleted = [], moved = [];
+      const listed = [...new Set((b.floors ?? []).flatMap(f => (f.members ?? []).map(m => short(m.actor))))];
+      for (const actor of listed) {
+        const parts = index.get(actor) ?? [];
+        if (parts.some(r => r.userData.deleted)) deleted.push(actor);
+        else if (parts.some(r => r.userData.edit)) moved.push(actor);
+      }
+      const fate = vanBuildingFate(listed, deleted, moved);
+      if (fate === 'gone') continue;
+      out.push({ building: b, delta: fate === 'moved' ? index.get(moved[0]).find(r => r.userData.edit).userData.edit.clone() : null });
+    }
+    return out;
+  }
+  // what the grey boxes were last drawn for: they are drawn again when it changes
+  const fixedKey = list => JSON.stringify([cleared, data?.name ?? null, list.map(f => [f.building.id, f.delta && f.delta.elements.map(v => Math.round(v * 1000))])]);
+  let fixedDrawn = null;
+  // a box [x0, y0, z0, x1, y1, z1] (game axes) carried by `delta` (the view's axes): the bounds of its corners
+  function carriedBox(box, delta) {
+    const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
+    for (const x of [box[0], box[3]]) for (const y of [box[1], box[4]]) for (const z of [box[2], box[5]]) {
+      const v = gameToView([x, y, z]).applyMatrix4(delta), g = [v.x, v.z, v.y];
+      g.forEach((c, k) => { lo[k] = Math.min(lo[k], c); hi[k] = Math.max(hi[k], c); });
+    }
+    return [...lo, ...hi];
+  }
+  // a fixed building's record with its floors' boxes where its van's move carries them (for the floors code)
+  function carriedBuilding(b, delta) {
+    return { ...b, floors: (b.floors ?? []).map(f => {
+      const boxes = (f.boxes ?? []).map(({ min, max }) => { const c = carriedBox([...min, ...max], delta); return { min: c.slice(0, 3), max: c.slice(3) }; });
+      return { ...f, boxes, ...(boxes.length ? { bottom: Math.min(...boxes.map(x => x.min[2])), top: Math.max(...boxes.map(x => x.max[2])) } : {}) };
+    }) };
+  }
   // a map building's floors as the map has them, as a record's: boxes and the floor volume each is
   const mapFloors = b => b.floors.map(f => ({ boxes: f.boxes.map(x => [...x.min, ...x.max]), volumes: f.volumes.map(short) }));
   // Whether a live record of a map building differs from the map's: its name, kind or a floor (every box within
@@ -283,22 +343,34 @@ export function createBuildingsWiring({ $, boxOf, builderBounds, camera, chosenS
       paintVolume(root, picked.has(root));
     }
     const ownShown = volumesOn || (boxesShown && !lightsOn);
-    if (ownShown && !ownVolumeLayer.children.length && data?.buildings?.some(b => !mapEditable(b))) drawOwnVolumes();
+    if (ownShown && fixedDrawn !== fixedKey(fixedBuildings())) drawOwnVolumes();
     ownVolumeLayer.visible = ownShown;
     for (const part of ownVolumeLayer.children) if (part.userData.own)
       part.material = part === ownPicked || ownSet.has(part.userData.own.building) ? ownVolumeMaterials.picked : ownVolumeMaterials.fill;
   }
+  // The grey boxes: the fixed buildings as the Build will have them (fixedBuildings), a moved van's carried by its
+  // van's move (a turn turning them)
   function drawOwnVolumes() {
     for (const child of [...ownVolumeLayer.children]) { child.geometry.dispose(); ownVolumeLayer.remove(child); }
+    const picked = ownPicked?.userData.own;
     setOwnPickedValue(null);
-    for (const b of (data?.buildings ?? []).filter(b => !mapEditable(b))) (b.floors ?? []).forEach((floor, k) => (floor.boxes ?? []).forEach(({ min, max }, n) => {
+    const fixed = fixedBuildings();
+    fixedDrawn = fixedKey(fixed);
+    for (const { building: b, delta } of fixed) (b.floors ?? []).forEach((floor, k) => (floor.boxes ?? []).forEach(({ min, max }, n) => {
       const geometry = new THREE.BoxGeometry(max[0] - min[0], max[2] - min[2], max[1] - min[1]);
       const fill = new THREE.Mesh(geometry, ownVolumeMaterials.fill), line = new THREE.LineSegments(new THREE.EdgesGeometry(geometry), ownVolumeMaterials.line);
-      // picked to be read, never changed: the building, the floor and the floor volume it is
-      fill.userData.own = { building: b, floor: k, box: [...min, ...max],
+      // picked to be read, never changed: the building, the floor and the floor volume it is, and where its box stands
+      fill.userData.own = { building: b, floor: k, box: delta ? carriedBox([...min, ...max], delta) : [...min, ...max], moved: Boolean(delta),
                             volume: (floor.volumes ?? []).length === (floor.boxes ?? []).length ? floor.volumes[n] : null };
       line.raycast = () => {};
-      for (const part of [fill, line]) { part.position.set((min[0] + max[0]) / 2, (min[2] + max[2]) / 2, (min[1] + max[1]) / 2); part.renderOrder = 1; ownVolumeLayer.add(part); }
+      const centre = new THREE.Matrix4().makeTranslation((min[0] + max[0]) / 2, (min[2] + max[2]) / 2, (min[1] + max[1]) / 2);
+      for (const part of [fill, line]) {
+        part.matrixAutoUpdate = false;
+        part.matrix.copy(delta ? delta.clone().multiply(centre) : centre); part.matrixWorldNeedsUpdate = true;
+        part.renderOrder = 1; ownVolumeLayer.add(part);
+      }
+      // (the box picked to be read stays picked through a redraw)
+      if (picked && picked.building === b && picked.floor === k && picked.volume === fill.userData.own.volume) setOwnPickedValue(fill);
     }));
   }
   function setOwnPicked(mesh) {
@@ -795,7 +867,7 @@ export function createBuildingsWiring({ $, boxOf, builderBounds, camera, chosenS
     $('volumeHead').replaceChildren(volumesOn ? 'Buildings view ' : 'Building ');
     text($('volumeHead'), 'span', volumesOn ? 'pieces are locked' : 'picked whole');
     const targets = pickedVolumes(), one = targets.length === 1 ? targets[0] : null, grid = volumeGrid();
-    const live = liveVolumes().length, ownCount = (data?.buildings ?? []).filter(b => !mapEditable(b) && b.floors?.length).length;
+    const live = liveVolumes().length, ownCount = fixedBuildings().filter(f => f.building.floors?.length).length;
     $('volumeHow').textContent = live && volumesOn ? 'Click a box to select it; the gizmo moves it, the white dots stretch it.' : '';
     $('volumeIntro').textContent = live ? `${boxCount(live)} in ${plural(buildings.length, 'building')}${ownCount ? `; ${ownCount} more of the map's own, in grey` : ''}.`
       : 'A building is boxes laid over its floors: the game hides the pieces in the upper boxes when a soldier is inside, and cuts the walls down. Draw one with New box.';
@@ -822,7 +894,7 @@ export function createBuildingsWiring({ $, boxOf, builderBounds, camera, chosenS
       volumeUi.floor.value = own.floor + 1; volumeUi.name.value = own.volume ? short(own.volume) : '';
       volumeUi.note.textContent = `Floor ${own.floor + 1} of ${own.building.floors.length} of the map's own ${short(own.building.name)}`
         + `${floor.boxes.length > 1 ? `, one of this floor's ${floor.boxes.length} boxes` : ''}. The map lists ${plural(members.length, 'piece')} on this floor`
-        + `${cut ? `, ${cut} cutting down` : ''}. It is shown to be read: ${own.building.van ? 'a van\'s own building goes with its van' : 'this building stays as the map has it'}.`
+        + `${cut ? `, ${cut} cutting down` : ''}. It is shown to be read: ${own.building.van ? `a van's own building goes with its van${own.moved ? ' (moved with it)' : ''}` : 'this building stays as the map has it'}.`
         + `${volumesOn ? '' : ' Selected with its pieces and copied (Ctrl+C, Ctrl+V), the copy gets a building of your own with the same boxes; this one stays where it is.'}`
         + `${storeysNow() ? ` ${cursorLine(storeysOver(storeysNow(), b), false)}` : ''}`;
       volumeUi.warn.hidden = true;
@@ -1210,12 +1282,24 @@ export function createBuildingsWiring({ $, boxOf, builderBounds, camera, chosenS
     // the Buildings view: the project's buildings follow the boxes; a box is never turned
     if (data) {
       if (volumesOn && gizmo.mode === 'rotate') { gizmo.setMode('translate'); return STOP; }
+      fixedChanged();
       syncVolumes(); refreshVolumes(); volumePanel();
     }
   });
+  // a van deleted, moved (as it is dragged too) or brought back, or the pieces cleared: the grey boxes drawn again and
+  // the floors code's buildings worked out again
+  function fixedChanged() {
+    if (fixedDrawn === fixedKey(fixedBuildings())) return;
+    setMergedBuildings(null);
+    drawOwnVolumes();
+  }
+  onHub('cleared', 'buildings', () => {
+    if (!data) return;
+    fixedChanged(); refreshVolumes(); volumePanel();
+  });
 
   return { addVolumes, allBuildings, buildingsFromVolumes, copyVolumes, deleteVolumes, drawCursorRings, endPickDrag,
-           endVolumeDrag, FACES, handlePoint, hoverVolumeHandle, liveVolumes, makeVolume, mapEdits, mapIdOf,
+           endVolumeDrag, FACES, fixedBuildings, handlePoint, hoverVolumeHandle, liveVolumes, makeVolume, mapEdits, mapIdOf,
            mapRestoreChange, movePickDrag, moveVolumeDrag, newBuilding, newBuildingId, ownVolumeLayer, pasteVolumes,
            PICK_SLACK, boxEdgesAt, pickBoxEdge, pickMoveNear, pickMovePoint, pickOwn, pickVolumeEdge, recordVolumes, refreshPickBox,
            refreshVolumes, restoreMapBuildings, savedBuildings, setBoxesShown, setBuildings, setOwnPicked, setPickTool,

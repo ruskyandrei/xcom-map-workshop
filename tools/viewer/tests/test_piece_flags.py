@@ -379,6 +379,15 @@ class Parity(unittest.TestCase):
             self.assertIn(cls, pf.CLASSES, cls)
 
 
+class VanBuilding(unittest.TestCase):
+    def test_the_half_rule_the_page_shares(self):
+        """van_building over van_building_cases.json, which the page's floors.js vanBuildingFate reads too
+        (map_buildings_test.mjs): more than half of what a building lists among the pieces."""
+        for c in json.loads((HERE / 'van_building_cases.json').read_text(encoding='utf-8')):
+            with self.subTest(c['why']):
+                self.assertEqual(pf.van_building(set(c['listed']), set(c['parts'])), c['own'])
+
+
 if __name__ == '__main__':
     if '--write-cases' in sys.argv:
         CASES.write_text(json.dumps(make_cases(), indent=None, separators=(',', ':')) + '\n', encoding='utf-8', newline='\n')

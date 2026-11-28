@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { validBuilding, tidyBuilding, sortState, mapBuildingId } from '../web/project.js';
-import { carriedListing, floorMapOf, buildingProblems } from '../web/floors.js';
+import { carriedListing, floorMapOf, buildingProblems, vanBuildingFate } from '../web/floors.js';
 
 const replaces = { package: 'URB_Bar', level: 'base', actor: 'TheWorld.PersistentLevel.XComBuildingVolume_2' };
 const box = [0, 0, 16, 96, 96, 208];
@@ -56,5 +56,17 @@ const shed = { floors: [{ boxes: [[0, 0, 16, 384, 384, 300]] }, { boxes: [[0, 0,
 assert.equal(buildingProblems(shed, grid, []).length, 2);
 assert.equal(buildingProblems(shed, grid, [], false, () => false).length, 0);
 assert.deepEqual(buildingProblems(shed, grid, [], false, k => k === 0), ['floor 1 overlaps floor 2']);
+
+// ---- B15: what the Build makes of a van's own building, the half rule piece_flags.py van_building holds (the same
+// cases): taken out when more than half of what it lists is deleted or moved, carried with its van when more than half
+// moved
+for (const c of JSON.parse(readFileSync(new URL('./van_building_cases.json', import.meta.url)))) {
+  assert.equal(vanBuildingFate(c.listed, c.parts, []) !== 'stays', c.own, c.why);
+  assert.equal(vanBuildingFate(c.listed, [], c.parts), c.own ? 'moved' : 'stays', c.why);
+}
+const van = ['Van_1', 'Van_2', 'Van_3', 'Van_4', 'Skid_1'];
+assert.equal(vanBuildingFate(van, ['Van_1', 'Van_2'], ['Van_3']), 'gone');         // hidden, but no more than half moved
+assert.equal(vanBuildingFate(van, ['Skid_1'], ['Van_1', 'Van_2', 'Van_3']), 'moved');
+assert.equal(vanBuildingFate(van, ['Van_1', 'Van_2', 'Van_3', 'Van_4'], []), 'gone');
 
 console.log('map buildings: ok');
