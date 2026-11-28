@@ -330,11 +330,9 @@ class Exporter:
                                                                     effects_draw.RULES, self.warn), None)
         return found
 
-    def particle_mesh(self, mi, override=0, chosen=()):
-        """A mesh particle's mesh as the export keeps a piece's: (mesh key, a material key for each drawn section, the
-        material export each drawn section is drawn with), or (None, [], []) where it doesn't read. Each section is
-        drawn with `chosen`'s entry for it (its MeshMaterial modules' material, effects_draw.mesh_materials; 0 for
-        none), else `override` (the emitter's own material where it overrides the mesh's), else its own."""
+    def static_mesh(self, mi, what):
+        """The key of a whole static mesh written as the export keeps a piece's (mesh-<key>.glb and its record in
+        `meshes`, once), or None where it doesn't read (a warning: `what` not read)."""
         p = self.p
         mesh_key = self.prefix + str(mi)
         if mesh_key not in self.meshes:
@@ -342,13 +340,23 @@ class Exporter:
                 mesh = read_mesh(p, mi)
                 write_glb(mesh, self.folder / f"mesh-{mesh_key}.glb")
             except UNREADABLE as error:
-                self.warn(p.name(mi), f'Particle mesh not read: {error}')
-                return None, [], []
+                self.warn(p.name(mi), f'{what} not read: {error}')
+                return None
             self.meshes[mesh_key] = dict(name=p.name(mi), url=f"mesh-{mesh_key}.glb",
                 vertices=len(mesh["positions"])//3, triangles=len(mesh["indices"])//3,
                 sections=mesh["sections"], bounds=mesh["bounds"], fragmentMask=None, kind='static', bones=[],
                 pose=None, origin=mesh.get('origin'), rotOrigin=mesh.get('rotOrigin'),
                 collision=self.mesh_collision(mi))
+        return mesh_key
+
+    def particle_mesh(self, mi, override=0, chosen=()):
+        """A mesh particle's mesh as the export keeps a piece's: (mesh key, a material key for each drawn section, the
+        material export each drawn section is drawn with), or (None, [], []) where it doesn't read. Each section is
+        drawn with `chosen`'s entry for it (its MeshMaterial modules' material, effects_draw.mesh_materials; 0 for
+        none), else `override` (the emitter's own material where it overrides the mesh's), else its own."""
+        mesh_key = self.static_mesh(mi, 'Particle mesh')
+        if mesh_key is None:
+            return None, [], []
         used = [(chosen[i] if i < len(chosen) else 0) or (override if override > 0 else 0) or s["material"]
                 for i, s in enumerate(self.meshes[mesh_key]["sections"]) if s["count"]]
         return mesh_key, [self.section_material(m, mi) for m in used], used

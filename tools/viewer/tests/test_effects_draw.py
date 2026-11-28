@@ -219,6 +219,7 @@ class MeshMaterials(unittest.TestCase):
         import export
         sections = [dict(material=20, count=3), dict(material=21, count=0), dict(material=0, count=3), dict(material=23, count=3)]
         fake = types.SimpleNamespace(p=None, prefix='', meshes={'7': dict(sections=sections)},
+                                     static_mesh=lambda mi, what: str(mi),
                                      section_material=lambda m, mesh: 'key-%d' % m)
 
         def drawn(override, chosen):
