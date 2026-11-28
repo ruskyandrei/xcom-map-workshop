@@ -1,6 +1,6 @@
 // The parts of a map a clear takes (private/plans/done/modular-clear-plan.md, section 2): the rules the page shares for
 // them, with no state of its own (clear_map.js makes the clear and its window; editor_state.js keeps the parts the
-// project cleared).
+// project cleared), and the words of the window's rows that read only the export.
 //
 // A project's `cleared` (schema 9) is { part: { keepOutside?: true } } for the parts of CLEAR_PARTS it cleared, the
 // marks the Build acts on (tools/bake/native_copy.py CLEAR_PARTS): its pieces and ground, its lights, its effects and
@@ -8,6 +8,8 @@
 // area. `cleared: true` (schema 1 to 8) is every part, `clearKeepsOutside` on each and the triggers left out with
 // `clearKeepsTriggers`. The window's other rows, the spawn points and the landing zones, leave no mark: a clear deletes
 // them by records, as a hand edit does.
+
+import { plural } from './dom_words.js';
 
 // the parts the project marks, in the order the Build and the window name them (the compiler's mission_edits.py
 // CLEAR_PARTS and the server's projects.py, pinned in tests/twin_constants.json)
@@ -49,4 +51,17 @@ export function partsAfter(before, asked, keepOutside) {
     out[k] = keepOutside && (!before?.[k] || before[k].keepOutside === true) ? { keepOutside: true } : {};
   }
   return clearedPartsOf({ cleared: out });
+}
+
+// The map's triggers (F-159; export 39's triggerCounts): its touch and water volumes and its sight points, none of
+// which the editor shows, and (export 51, the fixes batch plan C2) the voice lines its script plays at a moment of the
+// battle, which the clear switches off. In words for the window, or '' for a map with none (an older export says
+// nothing of them).
+export const triggerCount = t => t ? t.volumes + t.sight + (t.talk || 0) : 0;
+export function triggerWords(t) {
+  if (!triggerCount(t)) return '';
+  const touch = t.volumes - t.water;
+  return [touch && plural(touch, 'touch trigger'), t.water && plural(t.water, 'water volume'), t.sight && plural(t.sight, 'sight point'),
+          t.talk && plural(t.talk, 'voice line')]
+    .filter(Boolean).join(', ').replace(/, ([^,]*)$/, ' and $1');
 }

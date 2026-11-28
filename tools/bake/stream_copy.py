@@ -17,8 +17,13 @@ copy is streamed by the variant's records for that mission alone, so the Switch 
 base map's baked tiles are rebuilt at the old place and seeded and rebuilt at the new one (native_copy.py
 --copies' streamTiles).
 
+A mission's stream is copied the same way when a clear of the map's triggers finds in it what only speaks (the fixes
+batch plan, C2; tools/viewer/kismet_talk.py, the Build's talk_plan): `--clear-talk` names a JSON record {events,
+sight, volumes}: the events switched off (bEnabled false, native_copy.switch_off, named by their path under the level),
+the sight points and trigger volumes out of the level's list. The mission's own script is left whole.
+
   python -B tools/bake/stream_copy.py <stream.upk> <copy.upk> [--hide XComLadder_11 ...] [--moves moves.json]
-                                      [--base <map> --variant <variant>] [--report report.json]
+                                      [--base <map> --variant <variant>] [--clear-talk talk.json] [--report report.json]
 """
 import argparse
 import json
@@ -97,19 +102,37 @@ def tile_boxes(src, moves):
     return out
 
 
-def make(src, dst, hides, moves=(), base=None, variant=None):
+def talk_events(p, paths, src):
+    """The export of each sequence event `paths` names (its path under the persistent level, as
+    Main_Sequence.SeqEvent_Touch_3), or a ValueError."""
+    out = {}
+    for path in paths:
+        i = p.by_name.get('TheWorld.PersistentLevel.' + path)
+        if i is None or not p.cls(i).startswith('SeqEvent'):
+            raise ValueError(f'{Path(src).name} has no sequence event {path}')
+        out[path] = i
+    return out
+
+
+def make(src, dst, hides, moves=(), base=None, variant=None, clear_talk=None):
     """<dst>: <src> with the actors `hides` (names in its persistent level, as XComLadder_11) out of its level's actor
     list, the actors `moves` names moved in place, and, with `base` and `variant` and moves, the Switch String entries
-    naming `base` naming `variant`. Returns the report: source, copy, hidden [{name, export}], moved, renamed, the
-    list's length."""
+    naming `base` naming `variant`. `clear_talk` ({events, sight, volumes}, kismet_talk's plan of the level): what only
+    speaks taken, the events switched off and the sight points and trigger volumes out of the level's list. Returns the
+    report: source, copy, hidden [{name, export}], moved, renamed, talk ({events, sight, volumes} as taken), the list's
+    length."""
     src, dst = Path(src), Path(dst)
     p = lighting.Package(src)
-    gone = {name: level_actor(p, name, src) for name in hides}
+    talk = dict(dict(events=[], sight=[], volumes=[]), **(clear_talk or {}))
+    gone = {name: level_actor(p, name, src) for name in list(hides) + list(talk['sight']) + list(talk['volumes'])}
     if set(gone) & {m['actor'] for m in moves}:
         raise ValueError('an actor is both moved and taken out: %s' % sorted(set(gone) & {m['actor'] for m in moves}))
+    events = talk_events(p, talk['events'], src)
     g = package_grow.Grower(str(src))
     if gone:
         native_copy.empty_slots(g, p, set(gone.values()))
+    if events:
+        native_copy.switch_off(g, p, events.values())
     moved = move_actors(g, p, moves, src) if moves else []
     renamed = []
     if moves and base and variant:
@@ -126,8 +149,12 @@ def make(src, dst, hides, moves=(), base=None, variant=None):
         at = q.own(i, 'Location', [0.0, 0.0, 0.0])
         if any(abs(at[k] - row['new']['location'][k]) > 1e-3 for k in range(3)):
             raise ValueError(f"the copy has {row['actor']} at {at}, not {row['new']['location']}")
+    still = [path for path, i in events.items() if q.effective(i, 'bEnabled', True)]
+    if still:
+        raise ValueError(f'the copy still has {still} switched on')
     return dict(source=str(src), sourceSha256=lighting.digest(src), copy=str(dst), copySha256=lighting.digest(dst),
-                hidden=[dict(name=n, export=i) for n, i in sorted(gone.items())], moved=moved, renamed=renamed,
+                hidden=[dict(name=n, export=i) for n, i in sorted(gone.items()) if n in hides], moved=moved, renamed=renamed,
+                talk=dict(events=sorted(events), sight=sorted(talk['sight']), volumes=sorted(talk['volumes'])),
                 actors=len(native_copy.level_actors(q)),
                 writer=writer, tool=dict(path='tools/bake/stream_copy.py', sha256=lighting.digest(__file__)))
 
@@ -140,16 +167,21 @@ def main(argv=None):
     a.add_argument('--moves', type=Path, help='a JSON list of {actor, location, rotation}: actors moved in place')
     a.add_argument('--base', help='the base map whose name the copy\'s map switches name (with --moves)')
     a.add_argument('--variant', help='the variant\'s name, which they name instead')
+    a.add_argument('--clear-talk', type=Path, help='a JSON record {events, sight, volumes}: what only speaks, taken')
     a.add_argument('--report', type=Path, help='write the report here too')
     args = a.parse_args(argv)
     moves = json.loads(args.moves.read_text(encoding='utf-8')) if args.moves else []
-    if not args.hide and not moves:
-        a.error('nothing to do: give --hide or --moves')
-    report = make(args.src, args.dst, args.hide, moves, args.base, args.variant)
+    talk = json.loads(args.clear_talk.read_text(encoding='utf-8')) if args.clear_talk else None
+    if not args.hide and not moves and not talk:
+        a.error('nothing to do: give --hide, --moves or --clear-talk')
+    report = make(args.src, args.dst, args.hide, moves, args.base, args.variant, clear_talk=talk)
     if args.report:
         args.report.write_text(json.dumps(report, indent=1) + '\n', encoding='utf-8', newline='\n')
+    said = report['talk']
     print(f"{args.dst.name}: {', '.join(h['name'] for h in report['hidden']) or 'nothing'} out of its level, "
-          f"{len(report['moved'])} moved, {len(report['renamed'])} switches renamed ({report['actors']} slots)")
+          f"{len(report['moved'])} moved, {len(report['renamed'])} switches renamed"
+          + (f", {len(said['events'])} events that only speak switched off, {len(said['sight'])} sight points and "
+             f"{len(said['volumes'])} trigger volumes out" if talk else '') + f" ({report['actors']} slots)")
 
 
 if __name__ == '__main__':

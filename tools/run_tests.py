@@ -17,8 +17,8 @@ counted by reason under their suite, so a run on a computer with no game install
   python -B tools/run_tests.py editor --times      and then the twenty slowest tests and classes of each suite
   python -B tools/run_tests.py --times --log <folder>   the slowest of logs already there, running nothing
 
-The checks over every map of the install (tools/upk/tests/test_game_grid.py: two minutes, most of it opening the maps)
-run when every suite runs, as the release does, or with --install; they skip otherwise (XCOM_INSTALL_TESTS is how
+The checks over every map of the install (tools/upk/tests/test_game_grid.py and tools/viewer/tests/test_kismet_talk.py:
+two minutes each, most of it opening the maps) run when every suite runs, as the release does, or with --install; they skip otherwise (XCOM_INSTALL_TESTS is how
 the suites are told).
 
 Each line of a log starts with two times in seconds since its suite started, `[begun ended] `: when the line's first
@@ -100,7 +100,8 @@ ENVIRONMENT = (
     )),
     ('Longer checks, off unless set', (
         Var('XCOM_INSTALL_TESTS',
-            'Runs the checks over every map of the install (tools/upk/tests/test_game_grid.py, about two minutes). This '
+            'Runs the checks over every map of the install (tools/upk/tests/test_game_grid.py and '
+            'tools/viewer/tests/test_kismet_talk.py, about two minutes each). This '
             'runner sets it when every suite runs, as the release does, or with --install.',
             'those checks skip.'),
         Var('XCOM_TRANSPLANT_RING',

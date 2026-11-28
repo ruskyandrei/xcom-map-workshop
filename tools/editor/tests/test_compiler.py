@@ -1436,6 +1436,75 @@ ZONE = dict(id='z1', location=[719, -1681, 64], direction='north', kind='normal'
 EVERY_PART = {'pieces': {}, 'lights': {}, 'effects': {}, 'triggers': {}}
 
 
+def talk_scene():
+    """Bar's cleared scene with the missions and streams of EXALT HQ's kind (export 51): its first record a raid's whose
+    level only speaks, a data recovery whose level speaks in its mission's script and in lines that only speak, a patch
+    level, the bomb donor; the map's own script with one line at a moment of the battle."""
+    s = clear_scene()
+    s['missions'] = [dict(type='ExaltRaid', kind='ExaltRaid', label='EXALT raid', streams=['URB_Bar_Talk', 'patch_bar']),
+                     dict(type='CaptureAndHold', kind='CaptureAndHold', label='Data recovery', streams=['URB_Bar_CNH'])]
+    s['streams'] = {'URB_Bar_Talk': dict(kind='mission', objects=[], lights=[], missionObjects=[], talkOnly=True,
+                                         talk=dict(events=6, voiceLines=9, sight=4, volumes=0, left=0)),
+                    'URB_Bar_CNH': dict(kind='mission', objects=[], lights=[], missionObjects=[], talkOnly=False,
+                                        talk=dict(events=9, voiceLines=10, sight=0, volumes=0, left=9)),
+                    'patch_bar': dict(kind='lwr', objects=[], lights=[], talkOnly=False,
+                                      talk=dict(events=0, voiceLines=0, sight=0, volumes=0, left=0))}
+    s['donors'] = {'Special/Bomb': dict(stream='URB_Slaughterhouse_Stream', missionObjects=[],
+                                        talk=dict(events=18, voiceLines=3, sight=0, volumes=15, left=6))}
+    s['triggerCounts'] = dict(volumes=2, water=0, sight=0, talk=1)
+    return s
+
+
+class TalkTests(unittest.TestCase):
+    """What of the missions' scripts only speaks (the fixes batch plan, C1 and C2; export 51): the notes, and the
+    levels the Build copies with what only speaks taken (streamClears)."""
+
+    def notes(self, report, code):
+        return [n['message'] for n in report['notes'] if n['code'] == code]
+
+    def test_an_added_kind_on_a_map_whose_first_record_only_speaks_is_noted(self):
+        s = talk_scene()
+        spec, report = compile_project(document(missions=[dict(kind='Abduction')]), s)
+        self.assertTrue(report['ok'], refused(report))
+        self.assertEqual(self.notes(report, 'talk-cleared'), [
+            'the added Abduction streams none of URB_Bar_Talk: it holds only the voice lines of URB_Bar\'s EXALT raid'])
+        # the triggers kept: no level is copied
+        self.assertNotIn('streamClears', spec)
+        # an empty level (the Temple Ship's) holds nothing the battle needs
+        s['streams']['URB_Bar_Talk']['talk'] = dict(events=0, voiceLines=0, sight=0, volumes=0, left=0)
+        _, report = compile_project(document(missions=[dict(kind='Abduction')]), s)
+        self.assertEqual(self.notes(report, 'talk-cleared'), ['the added Abduction streams none of URB_Bar_Talk: it holds nothing the battle needs'])
+
+    def test_a_clear_of_the_triggers_lists_the_missions_levels_that_speak(self):
+        s = talk_scene()
+        spec, report = compile_project(document(everything(s), cleared=True, missions=[dict(record=1), dict(kind='Abduction'),
+                                                                                       dict(kind='Special/Bomb')]), s)
+        self.assertTrue(report['ok'], refused(report))
+        # the kept data recovery's level and the added bomb's donor; not the raid's level the added kinds leave out, not
+        # the patch level (a cleared map streams none)
+        self.assertEqual(spec['streamClears'], ['URB_Bar_CNH', 'URB_Slaughterhouse_Stream'])
+        self.assertEqual(native_split(spec)[1]['streamClears'], ['URB_Bar_CNH', 'URB_Slaughterhouse_Stream'])
+        cleared = self.notes(report, 'talk-cleared')
+        self.assertIn('the clear switches off 1 voice line the map\'s script plays at a moment of the battle', cleared)
+        self.assertIn('in URB_Bar_CNH (Data recovery) the clear takes what only speaks: 10 voice lines; the mission\'s own '
+                      'script stays', cleared)
+        self.assertIn('in URB_Slaughterhouse_Stream (Council bomb (added)) the clear takes what only speaks: 3 voice lines, '
+                      '15 touch triggers; the mission\'s own script stays', cleared)
+        self.assertEqual(self.notes(report, 'talk-left'), [
+            '9 voice lines of URB_Bar_CNH (Data recovery) stay: the mission\'s script runs through them',
+            '6 voice lines of URB_Slaughterhouse_Stream (Council bomb (added)) stay: the mission\'s script runs through them'])
+        self.assertFalse(warned(report, 'talk'))
+        # the raid kept: its level is copied with its talk taken
+        spec, _ = compile_project(document(everything(s), cleared=True, missions=[dict(record=0)]), s)
+        self.assertEqual(spec['streamClears'], ['URB_Bar_Talk'])
+        # an export before 51 counts nothing: no level is copied
+        for entry in s['streams'].values():
+            entry.pop('talk')
+        s['donors']['Special/Bomb'].pop('talk')
+        spec, _ = compile_project(document(everything(s), cleared=True, missions=[dict(record=1), dict(kind='Special/Bomb')]), s)
+        self.assertNotIn('streamClears', spec)
+
+
 class ClearTests(unittest.TestCase):
     """A cleared map, its size and its landing zones (private/plans/done/clear-map-plan.md, sections 4 and 6)."""
 

@@ -160,3 +160,14 @@ line, and its finding in the [findings register](research/findings-register.md) 
 - **Cause.** Not settled: the data the Build writes for moving things (the light's map of the level, the lighting
   samples' marks) reads as the game's own maps' do. A follow-up plan reads the game's light environment code.
 - **Finding.** [F-203](research/findings-register.md).
+
+### KB-36: A battle on a cleared EXALT HQ, played without Enable saving, can stay in a save that never ends
+
+- **What happens.** A report of a play of an abduction made on a cleared EXALT HQ: with Enable saving unticked, the
+  game tried to save and never finished, and ran slowly.
+- **Since.** Reported on 24 November 2026 (0.7.2); not reproduced.
+- **Workaround.** Tick Enable saving in the play window.
+- **Cause.** Not settled. Long War's save and reload of an EXALT battle as it starts goes by the battle's mission type,
+  which an abduction is not, and Long War 3 beta 18 took it out; Long War's reset of a hung alien turn saves and loads
+  on any map, and a battle with saving off never finishes that save. Which one the report met needs its game log.
+- **Finding.** [F-247](research/findings-register.md).

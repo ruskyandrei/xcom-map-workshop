@@ -59,6 +59,19 @@ def record(name):
     return editor_fixtures.record(name).decode('latin-1')
 
 
+def _stream(k, name):
+    return 'StreamingMaps[%d]=( MapName="%s", Loc=( X=0, Y=0, Z=0 ), Rot=( Pitch=0, Yaw=0, Roll=0 ) )' % (k, name)
+
+
+# EXALT HQ's one record under LWR 3, the EXALT raid's (its level of voice lines in slot 0), shortened
+EXALT_RAID = ('Maps=( MapFamily="EWI_ExaltHQAssault", Name="EWI_ExaltHQAssault", DisplayName="EWI_ExaltHQAssault (Exalt '
+              'Headquarters Assault)", MissionType=eMission_ExaltRaid, bInRotation=True, TimeOfDay=eMissionTime_Night, '
+              'ShipType=eShip_None, eRegion=eMissionRegion_None, CouncilType=eFCMType_None, NewMap=True, '
+              'DynamicAliens[0]=eChar_None, DynamicAliens[1]=eChar_None, '
+              + ', '.join(_stream(k, n) for k, n in ((0, 'EWI_ExaltHQAssault_Stream'), (1, 'CIN_FastropeIntros'),
+                                                     (2, 'patch_exalthq'), (5, 'patch_hide_randomized_objects'))) + ' )')
+
+
 class ConfigLines(unittest.TestCase):
     def test_the_base_record_renamed_out_of_rotation_with_the_patch_in_a_free_slot(self):
         bar = record('bar')
@@ -330,6 +343,41 @@ class ConfigLines(unittest.TestCase):
                          (VARIANT, 'False', 'eMission_TerrorSite'))
         self.assertEqual(mapsini.field(mine, 'DisplayName'), '%s (Beta/Functionality Complete Urban Bar, Terror) |0' % VARIANT)
         self.assertIn('StreamingMaps[2]=( MapName="%s"' % PATCH, mine)
+
+    def test_an_added_kind_leaves_out_its_templates_level_that_only_speaks(self):
+        # the fixes batch plan, C1: EXALT HQ has one record, the raid's, so an added abduction is made from it; its
+        # record streams none of the raid's talk level (Build.talk_left_out names it), keeps the landing intro and
+        # the patch levels, and a kept raid record still streams it; an added bomb's own stream stays
+        maps = ['[XComGame.XComMapManager]', EXALT_RAID]
+        c = build.config_lines(maps, [], [], 'EWI_ExaltHQAssault', VARIANT, PATCH, None,
+                               missions_list=[dict(record=0), dict(kind='Abduction'), dict(kind='Special/Bomb')],
+                               leave_out=['EWI_ExaltHQAssault_Stream'])
+        raid, abduction, bomb = c['maps']
+        self.assertEqual(c['leftOutStreams'], ['EWI_ExaltHQAssault_Stream'])
+        self.assertEqual(mapsini.slot_streams(raid)[0], 'EWI_ExaltHQAssault_Stream')
+        self.assertEqual(mapsini.slot_streams(abduction),
+                         ['CIN_FastropeIntros', 'patch_exalthq', 'patch_hide_randomized_objects', PATCH])
+        self.assertEqual(mapsini.stream_slots(abduction), [0, 1, 2, 3])
+        self.assertIn('MissionType=eMission_Abduction', abduction)
+        self.assertEqual(mapsini.slot_streams(bomb)[-2:], ['URB_Slaughterhouse_Stream', PATCH])
+        self.assertNotIn('EWI_ExaltHQAssault_Stream', bomb)
+        # C4: an added kind made from another mission's record takes none of its words (LWR reads "Exalt Headquarters
+        # Assault" in a display name); the kept raid keeps them
+        self.assertEqual([mapsini.field(line, 'DisplayName') for line in c['maps']],
+                         ['%s (Exalt Headquarters Assault)' % VARIANT, '%s (Abduction)' % VARIANT, '%s_Bomb (Council bomb)' % VARIANT])
+        c = build.config_lines(maps, [], [], 'EWI_ExaltHQAssault', VARIANT, PATCH, dict(tail=' |0'),
+                               missions_list=[dict(kind='Abduction'), dict(kind='Crash', ship='eShip_UFOAbductor')])
+        self.assertEqual([mapsini.field(line, 'DisplayName') for line in c['maps']],
+                         ['%s (Abduction) |0' % VARIANT, '%s (Crashed Abductor UFO) |0' % VARIANT])
+        # without an added kind, or without a level to leave out, the records are as before
+        c = build.config_lines(maps, [], [], 'EWI_ExaltHQAssault', VARIANT, PATCH, None, leave_out=['EWI_ExaltHQAssault_Stream'])
+        self.assertNotIn('leftOutStreams', c)
+        self.assertIn('MapName="EWI_ExaltHQAssault_Stream"', c['maps'][0])
+        c = build.config_lines(maps, [], [], 'EWI_ExaltHQAssault', VARIANT, PATCH, None, missions_list=[dict(kind='Abduction')])
+        self.assertNotIn('leftOutStreams', c)
+        self.assertIn('MapName="EWI_ExaltHQAssault_Stream"', c['maps'][0])
+        self.assertTrue(build.mission_level('EWI_ExaltHQAssault_Stream') and build.mission_level('URB_Bar_CNH'))
+        self.assertFalse(build.mission_level('CIN_FastropeIntros') or build.mission_level('Patch_ExaltHQ'))
 
     def test_cache_names_are_the_variants_own(self):
         # output names plan 4: <Variant>_Lighting, a plain name (lighting_fixture.cache_fname gives number 0)
@@ -1217,6 +1265,50 @@ class Builds(unittest.TestCase):
         self.assertEqual(native['streamTiles'], [dict(stream='URB_Bar_CNH', **tiles[0])])
         self.assertEqual(native['streamMoves'], {'URB_Bar_CNH': [move]})
 
+    def test_a_clear_of_the_triggers_copies_a_missions_level_without_what_only_speaks(self):
+        # the fixes batch plan, C2: the compiler's streamClears; the Build copies each level in which the talk rule
+        # (talk_plan, stubbed here) takes something, hands stream_copy.py what to take, streams the copy in the
+        # mission's record and says what it took in the manifest; a level the rule takes nothing from is not copied
+        bar = record('bar')
+        cnh = mapsini.set_field(mapsini.add_stream(bar, 'URB_Bar_CNH')[0], 'MissionType', 'eMission_CaptureAndHold', quoted=False)
+        bomb = mapsini.set_field(mapsini.add_stream(bar, 'URB_Bar_Bomb')[0], 'MissionType', 'eMission_Special', quoted=False)
+        (self.lwr / 'XEW/XComGame/Config/DefaultMaps.ini').write_bytes(
+            ('[XComGame.XComMapManager]\r\n%s\r\n%s\r\n%s\r\n' % (bar, cnh, bomb)).encode('latin-1'))
+        (self.lwr / 'XEW/XComGame/CookedPCConsole/URB_Bar_CNH.upk').write_bytes(b'the data recovery stream')
+        self.spec = dict(self.spec, objects=[COPY], streamClears=['URB_Bar_Bomb', 'URB_Bar_CNH'])
+        talk = dict(events=['Main_Sequence.SeqEvent_OnUnitKilled_0'], sight=['XComSquadVisiblePoint_0'], volumes=[],
+                    voiceLines=2, left=9, keepSight=[], talkOnly=False, unread=[])
+        nothing = dict(talk, events=[], sight=[], voiceLines=0)
+        with mock.patch.object(build.Build, 'talk_plan', lambda b: dict(URB_Bar_CNH=talk, URB_Bar_Bomb=nothing)):
+            m = self.make().run()
+        copy = 'URB_Bar_CNH_%s' % VARIANT
+        self.assertEqual(m['streamCopies'], [dict(stream='URB_Bar_CNH', copy=copy, hidden=[],
+                                                  cleared=dict(events=1, voiceLines=2, sight=1, volumes=0, left=9))])
+        run, = self.tool('stream_copy.py')
+        self.assertEqual(json.loads(Path(run[run.index('--clear-talk') + 1]).read_text(encoding='utf-8')),
+                         dict(events=['Main_Sequence.SeqEvent_OnUnitKilled_0'], sight=['XComSquadVisiblePoint_0'], volumes=[]))
+        self.assertNotIn('--moves', run)
+        abduction, recovery, council = m['config']['maps']
+        self.assertIn('MapName="%s"' % copy, recovery)
+        self.assertNotIn(copy, abduction)
+        self.assertIn('MapName="URB_Bar_Bomb"', council)
+        self.assertEqual(m['stages'][[s['stage'] for s in m['stages']].index('streams')]['cleared'],
+                         {'URB_Bar_CNH': dict(events=1, voiceLines=2, sight=1, volumes=0, left=9)})
+
+    def test_a_clear_of_the_triggers_hands_the_copy_tool_the_maps_own_talk(self):
+        # the fixes batch plan, C3 (F-165): with the triggers part cleared, the talk rule's plan of the map's own level
+        # (talk_plan, stubbed here) goes to native_copy.py in the clear's mark: its events that only speak, the sight
+        # points that stay; without the triggers part, nothing
+        own = dict(events=['Main_Sequence.SeqEvent_OnMissionVictory_0'], sight=['XComSquadVisiblePoint_0'],
+                   keepSight=['XComSquadVisiblePoint_1'], volumes=[], voiceLines=1, left=0, talkOnly=False, unread=[])
+        for parts, wanted in (({'triggers': {}}, dict(events=own['events'], keepSight=own['keepSight'])), ({'lights': {}}, None)):
+            self.spec = dict(self.spec, objects=[COPY], cleared=dict(parts=parts))
+            with mock.patch.object(build.Build, 'talk_plan', lambda b: dict(URB_Bar=own)):
+                b = self.make('11%02d00' % len(parts) + ('1' if wanted else '2'))
+                b.run()
+            native = json.loads(b.copies.read_text(encoding='utf-8'))
+            self.assertEqual(native['cleared'].get('talk'), wanted)
+
     def test_a_build_makes_the_variant_package(self):
         m = self.make().run()
         pkg = self.output / VARIANT
@@ -1592,6 +1684,30 @@ class Builds(unittest.TestCase):
         self.report['missions'] = None          # none of its entries could be written: every record
         m = self.make('111500').run()
         self.assertNotIn('missionsFromProject', m['config'])
+
+    def test_an_added_kind_streams_none_of_a_level_of_its_template_that_only_speaks(self):
+        """The fixes batch plan, C1: a map whose one record is a raid's that streams a level of voice lines alone (as
+        EXALT HQ's): an added abduction's record leaves the level out, the kept raid's streams it, the manifest and the
+        readme say so. Which levels only speak is the talk rule's (kismet_talk; Build.talk_plan, stubbed here)."""
+        raid = mapsini.set_field(mapsini.add_stream(record('bar'), 'URB_Bar_Talk')[0], 'MissionType', 'eMission_ExaltRaid', quoted=False)
+        (self.lwr / 'XEW/XComGame/Config/DefaultMaps.ini').write_bytes(('[XComGame.XComMapManager]\r\n%s\r\n' % raid).encode('latin-1'))
+        self.doc['missions'] = self.report['missions'] = [dict(record=0), dict(kind='Abduction')]
+        self.project.write_text(json.dumps(self.doc), encoding='utf-8')
+        plans = dict(URB_Bar_Talk=dict(talkOnly=True), patch_bar=dict(talkOnly=True))     # (a patch level is never left out)
+        with mock.patch.object(build.Build, 'talk_plan', lambda b: plans):
+            m = self.make().run()
+        kept, added = m['config']['maps']
+        self.assertEqual(m['config']['leftOutStreams'], ['URB_Bar_Talk'])
+        self.assertIn('MapName="URB_Bar_Talk"', kept)
+        self.assertNotIn('URB_Bar_Talk', added)
+        self.assertIn('MapName="patch_bar"', added)
+        self.assertIn('records: the added missions stream none of URB_Bar_Talk, which holds nothing the battle needs', self.said)
+        self.assertIn('the added missions stream none of URB_Bar_Talk', (self.output / VARIANT / 'README.txt').read_text(encoding='utf-8'))
+        # a level the rule finds more in, or the levels unread (the install's stand-ins here): every record as before
+        m = self.make('111500').run()
+        self.assertNotIn('leftOutStreams', m['config'])
+        self.assertTrue(any(line.startswith('warning: the map\'s script could not be read') for line in self.said), self.said)
+        self.assertIn('URB_Bar_Talk', m['config']['maps'][1])
 
     def test_a_map_size_the_compiler_left_out_is_not_read(self):
         """(review finding 39) The compiler leaves out a size it can't build (record `stage`) and the rest builds: the

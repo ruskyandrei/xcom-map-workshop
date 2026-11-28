@@ -12,6 +12,23 @@ Statuses:
 
 ## Open now
 
+- F-247 (28 November, the fixes batch plan's C4): what makes a battle on EXALT HQ an EXALT one, read from the game's
+  and Long War's scripts: the battle's mission type (5, 6 or 13) for Long War's start-up save and reload (which beta
+  18 took out), the record's display name for the buildings kept revealed and, in Long War, for EXALT's leaders' levels
+  (the words "Exalt Headquarters Assault", which an added kind's record kept: fixed, it takes none of its template's
+  words now). A reported save that never ends on a cleared EXALT HQ is not explained: Long War's reset of a hung alien
+  turn saves on any map. Open for that report.
+- F-246 (28 November, the fixes batch plan's C2): a clear of a map's triggers took nothing from the levels the
+  missions it keeps stream, which hold most of the game's voice lines (627 narrations in 46 of the 47 missions'
+  levels). Fixed: the Build copies each such level with what only speaks taken by the talk rule (F-245): over the 47,
+  274 events off (217 lines), 9 sight points and 65 touch triggers out; 385 lines stay in the missions' own scripts.
+  Not seen in the game yet.
+- F-245 (28 November, the fixes batch plan's C1): an abduction made on EXALT HQ played the EXALT raid's voice lines
+  (the opening line as the battle starts, the hologlobe, the robot voice at the turns' ends): EXALT HQ has one record,
+  the raid's, so an added kind's record was made from it and streamed its level `EWI_ExaltHQAssault_Stream`, which
+  holds nothing but the raid's talk. Fixed: an added kind's record leaves out a level of its template that holds
+  nothing but talk, read by a rule of what a script only speaks (kismet_talk.py); over the install's 47 missions'
+  levels it finds that one and the Temple Ship's empty one. Not seen in the game yet.
 - F-233 (27 November): a mesh emitter's MeshMaterial module sets the materials its mesh's sections are drawn with,
   before the emitter's own override and the mesh's own; the export read none, so CLrgScout_TheBarrens' plasma fire
   (P_Plasma_Fire_A), whose burst mesh has no material of its own, was drawn as a flat green stand-in. Fixed: draw
@@ -189,7 +206,10 @@ Statuses:
 - F-165 (24 November, the clear-by-parts plan): eleven of the 99 base maps have scripts the game starts at a moment
   of the battle, with no place and no name (the alien bases' closing narration when won, the Chryssalid Hive's and
   the Temple Ship's turn-by-turn mission scripts, a pod-reveal hook on one scout map that leads nowhere). A clear
-  leaves them on. Set aside: only the alien bases' narration looks worth taking out.
+  left them on. Fixed 28 November (the fixes batch plan's C3) by the talk rule (F-245): a clear of the triggers
+  switches off the events that only speak (the alien bases' closing line; the Temple Ship's turn line and ten named
+  lines) and leaves the scripts that do more; the map's sight points go but five whose events start the mission. Not
+  seen in the game yet.
 - F-161 (22 November, a report): Play in game of a project whose map a map pack had installed in the game failed:
   the play installed the build under the project's own names, which the pack's copy holds too. Fixed: a play installs
   under play names of its own (<Map>_Play). Not played yet.
@@ -390,6 +410,86 @@ Statuses:
 ### F-03: Paint per object
 **Verified** (EXP-05 run 5).
 - Fix: set `TintColor` and call `UpdateTintColor()` on both the car and its glass.
+
+### F-247: What makes a battle on EXALT HQ an EXALT battle
+**Read** (28 November 2026; the decompiled game scripts and Long War Rebalance's `RebalanceMutator` of beta 17 and
+beta 19; not played). The voice lines were F-245's.
+- **By the battle's mission type.** Long War knows an EXALT battle by `m_kDesc.m_iMissionType` 5, 6 or 13 (covert
+  extraction, data recovery, EXALT raid: `RebalanceMutator.IsExaltMission`), never by its map; in a play that number is
+  the installed record's `MissionType`. Up to beta 17 it saves every such battle as it starts and loads the save
+  (`ReloadExaltMission`, F-109); beta 18 took that out (beta 19's mutator has no such name). An added abduction's
+  record is type 2, so neither a play nor a campaign reloads it. The editor's "Enable saving: always on" for EXALT
+  kinds is left as it is: harmless where the reload is gone.
+- **By the record's display name.** In a campaign the game keeps EXALT HQ's buildings revealed when the battle's map
+  name is the record's whole display name, `EWI_ExaltHQAssault (Exalt Headquarters Assault)` (`XComBuildingVolume`); a
+  variant's record never matches it (a play leaves the name empty). Long War's `SetAlienLeaderLevel` gives EXALT's
+  leaders the raid's levels when the display name holds the words "Exalt Headquarters Assault": a variant's added kind
+  kept them ("<variant> (Exalt Headquarters Assault, Abduction)"). Fixed: an added kind made from a record of another
+  mission takes none of its words ("<variant> (Abduction)"), which changes the display names of added kinds on the
+  eight maps with no abduction record only; a kept raid record keeps them, as it should.
+- **Not EXALT's.** The fast-rope intro, `CIN_FastropeIntros`, is the map's landing, shared with 14 other maps, and is
+  kept. `CIN_Exalt` (a GlamCamMaps entry) is the EXALT units' pod-reveal and death cameras, tied to the units.
+  Nothing else found keys on the map in a way a variant keeps.
+- **The save that never ends (a report): not explained.** By the reading above the start-up reload does not run on an
+  abduction. One other road saves on any map: when the alien turn hangs, the game asks Long War (`AIIsHanging`),
+  whose `ResolveHang` resets the AI by a save and a load, which never finishes in a battle with saving off (F-89).
+  Which one the report met needs its `Launch.log` ("LWR SAVE: Exalt first-load" or "AI reset") or its project file.
+  Nothing is changed for it; no saving by map.
+
+### F-246: A clear of the triggers reached only the map's own level; the missions' levels hold most voice lines
+**Fixed** (28 November 2026; read offline from the install, LWR 3.00.00 beta 19, with
+[kismet_talk.py](../tools/viewer/kismet_talk.py); every copy written and read back; not played).
+- **What the missions' levels hold.** No abduction, terror or UFO record streams a mission's level; a council, EXALT,
+  DLC or story mission's record does (47 levels). 46 of them hold narration: 627 narration actions. A clear of the
+  triggers worked on the map's own level alone, so a cleared map keeping its council assault or its bomb kept every
+  line of the mission's level: the opening line, the victory line, the turn's chatter, the proximity lines.
+- **What the rule takes** (F-245's rule, over the map and every level loaded with it). Of the 47 levels: 274 events
+  switched off, which silence 217 lines; 9 sight points out (32 stay: what they start does more than speak, as the
+  sight point that finds the bomb, `FoundBomb`); 65 touch triggers out (the bomb maps' tutorial lines by the power
+  nodes, a covert extraction's proximity line). 385 lines stay: they sit in chains that also run the mission, and on
+  some the script waits for the line to end, so silencing them would stop the script there. Two levels hold nothing
+  but talk (F-245). Every copy reads back with each event the rule leaves byte for byte as it was.
+- **Fix.** With the triggers cleared, the compiler lists every mission's level the variant streams (its kept records',
+  an added kind's template's that stays, the added bomb's donor) in which the clear takes something (`streamClears`,
+  from export 51's counts); the Build copies each (`stream_copy.py --clear-talk`: the events off by
+  `native_copy.switch_off`, the sight points and touch triggers out of the level's list) and the records stream the
+  copy. The compiler notes what goes and what stays in each. The window's Triggers and scripts row counts the map's own
+  voice lines (`triggerCounts.talk`) and its tooltip says the missions' levels are cleared too.
+- **To be seen in the game:** a cleared URB_IndustrialOffice keeping its council assault and a cleared Slaughterhouse
+  keeping its bomb load their copies, the bomb's objective advances when the bomb is seen, and a quicksave loads.
+
+### F-245: An added kind on EXALT HQ streamed the raid's level of voice lines; what of a script only speaks
+**Fixed** (28 November 2026; read offline from the install, LWR 3.00.00 beta 19: every base map's records, their 238
+packages, with [kismet_talk.py](../tools/viewer/kismet_talk.py); not played).
+- **Why the abduction spoke.** EXALT HQ has one live record, the EXALT raid's. A cleared map's missions default to an
+  added Abduction, and an added kind's record is the base map's template record (its abduction, else its first that is
+  no council mission) with its mission, council and ship types set. So the variant's abduction streamed the raid's
+  `EWI_ExaltHQAssault_Stream`. That level lists its WorldInfo, one trigger volume no event names, three points the
+  camera looks at and four sight points, and its script is the raid's talk alone: nine narrations, started by six
+  events (the battle's start, `XGBattle_Running_BeginBlockFinished`; the player's turn's end, counted to turns 1, 4, 6
+  and 8; the victory; the sight points' `LoungeSpottedLeft`, `HologlobeSpotted`, `TechSpotted`) and flags the map's
+  breakable pieces set (`Left1Destro` and the others) so a line is not said of a broken piece. The Build's clear works
+  on the map's own level and took nothing from a streamed one. The fast-rope intro is the map's landing, shared with
+  14 other maps; `CIN_Exalt` is the EXALT units' pod-reveal and death cameras: neither is the raid's.
+- **The talk rule** (one for a map's own level and a streamed one). An event is followed through everything it can
+  set going: its outputs, flow (a delay, a compare, a switch, a gate's way in), a sub-sequence's entries and from its
+  finish the sub-sequence's outputs, the remote events it fires (to their listeners in its level), and every op that
+  reads a variable it writes, with that op's outputs. It is clean when all of that is narration, the camera's look and
+  its end, the record of having spoken (`SeqAct_SaveLoadData`) or flow, and every remote event it fires that a level
+  loaded with it hears is heard only by clean listeners (worked out over the map and every level its records stream,
+  with the bomb's donor stream, from the events that fire nothing across). A clean event that reaches talk is
+  talk-only. A gate's other ways in, a delay stopped and a variable a sub-sequence shares count as doing more. A level
+  holds nothing but talk when it lists only its WorldInfo, brushes, points, notes, sight points and trigger volumes
+  (no water volume), every event of its script is clean and every sight point starts only talk.
+- **What it finds over the install.** Of the 47 levels the missions' records stream, two hold nothing but talk:
+  EXALT HQ's and the Temple Ship's (`TempleShip_Stream`, empty). Every other one holds spawn points, pods, capture
+  points, the mission's handler or its pieces. The rule reads the level, not the map's name.
+- **Fix.** An added kind's record leaves out a level of its template that holds nothing but talk (the Build's
+  `talk_left_out`, `config_lines`' `leave_out`, mapsini's `drop_streams`, the slots closed up). A kept raid record
+  still streams it. The manifest's `config.leftOutStreams` and the package's README name what was left out. Added kinds
+  on the other seven maps without an abduction record keep their template's level (it holds the landing or the spawn
+  points). To be seen in the game: the abduction loads no `EWI_ExaltHQAssault_Stream`, the intro ends and no raid
+  line is said.
 
 ### F-233: A mesh emitter's MeshMaterial module sets its sections' materials
 **Fixed** (27 November 2026; read offline from the 43 maps the editor's cache held, the editor's side checked on a
@@ -1307,10 +1407,21 @@ played).
   KNOWN-BUGS.md KB-24, taken out with the fix.
 
 ### F-165: Eleven base maps' scripts act at moments of the battle, with no place and no name; a clear leaves them
-**Set aside** (24 November 2026; read offline from the install's 99 base maps: every sequence event of a
-class other than `SeqEvent_Touch`, `SeqEvent_RemoteEvent`, `SeqEvent_LevelLoaded` and
-`SeqEvent_OnKismetDataSerialized`, and what two of them lead to with [kismet_links.py](../tools/upk/kismet_links.py).
-None was played.)
+**Fixed** (28 November 2026, the fixes batch plan's C3, for the lines that only speak; set aside on 24 November 2026;
+read offline from the install's 99 base maps: every sequence event of a class other than `SeqEvent_Touch`,
+`SeqEvent_RemoteEvent`, `SeqEvent_LevelLoaded` and `SeqEvent_OnKismetDataSerialized`, and what two of them lead to
+with [kismet_links.py](../tools/upk/kismet_links.py). None was played.)
+- **Fixed by the talk rule** (F-245, 28 November 2026). A clear of the triggers now takes the map's own level by the
+  same rule as a mission's: an event whose chain reaches nothing but talk and flow is switched off, whatever starts it
+  (a moment of the battle, a name), and a sight point goes unless its remote events start more than talk. Over the
+  install's base maps: the alien bases' closing line (`SeqEvent_OnMissionVictory` on AlienBase01 and AlienBase02) and
+  the Temple Ship's turn line and ten named lines (`OnElderSpotted`, `OnSoldierDeath` and the others: 16 lines) are
+  switched off; the Chryssalid Hive's and the Temple Ship's turn-by-turn scripts stay (they spawn, toggle and enable).
+  216 of the 221 sight points still go; five stay (the Meld tutorial's three, whose events its mission's level hears,
+  the hive's `SharkSpotted` and one on the Temple Ship). The research had counted six to stay: Act2_Pier_Asian's fires
+  `AlienC_Spotted`, which no level loaded with it listens for, so it goes as before. The Build reads the plan from the
+  install (`Build.talk_plan`) and hands it to the copy tool in the clear's mark (`native_copy.clear_level`'s `talk`).
+  To be seen in the game: a cleared AlienBase01 won says no closing line, and a quicksave loads with the event off.
 - **What the maps have.** Besides the scripts a place starts (F-159: touch volumes, sight points), a name starts
   (remote events: the landing intro, a breaking hologram, the multiplayer hides), the level's load starts (F-160) and
   a loaded save starts, a map's script can listen for events the game fires at a moment of the battle. 88 of the 99

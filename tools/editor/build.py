@@ -147,6 +147,7 @@ import compiler  # noqa: E402
 import decomp  # noqa: E402
 import folder_scrub  # noqa: E402
 import installs  # noqa: E402
+import kismet_talk  # noqa: E402
 import maplist  # noqa: E402
 import mapsini  # noqa: E402
 import missions as mission_kinds  # noqa: E402
@@ -547,8 +548,14 @@ def mission_entries(records, listed):
     return [dict(record=i) for i in picked] + added
 
 
+def mission_level(name):
+    """Whether a level a record streams is a mission's own: no landing intro or other cinematic (CIN_) and none of
+    LWR's patch levels."""
+    return not (name.upper().startswith('CIN_') or mapsini.is_patch(name))
+
+
 def config_lines(maps, lz, minimods, base, variant, patch, display, intros=None, zones=None, missions_list=None,
-                 drop_patches=False, time_of_day=None):
+                 drop_patches=False, time_of_day=None, leave_out=()):
     """The variant's config lines from the game install's (lists of lines): one DefaultMaps.ini record per record of
     the base map (its missions), each under the variant's name and out of rotation, streaming `patch` unless it is
     None and the variant's own intro copies in place of the originals (`intros`, {original: copy}); landing zones and
@@ -570,19 +577,33 @@ def config_lines(maps, lz, minimods, base, variant, patch, display, intros=None,
     levels (mapsini.drop_patches), and the result lists those it took out in droppedStreams. time_of_day (the project's
     time of day: the compiler's report `sun`, eMissionTime_Day or eMissionTime_Night): each record's TimeOfDay (every
     record of the game's has one), which a campaign draws the map for missions of that time by; the result then says
-    timeOfDay."""
+    timeOfDay. leave_out (the fixes batch plan, C1): levels of the template an added kind's record streams none of
+    (Build.talk_left_out: a level that holds nothing but the template mission's voice lines, EXALT HQ's raid stream);
+    the result then lists those it took out in leftOutStreams. A kept record of the template's mission still streams
+    them. An added kind made from a template of another mission (the map has no abduction record) takes none of the
+    template's words: '<variant> (Abduction) |0'."""
     records, missions, slots, stands, matched, dropped = [], [], [], [], [], []
     found = base_records(maps, base)
     template = template_record(found)
+    # an added kind made from a record of another mission (a map without an abduction, as EXALT HQ) takes no words of
+    # its display name: LWR reads "Exalt Headquarters Assault" there to give EXALT's leaders the raid's levels (the
+    # fixes batch plan, C4; findings register F-247)
+    fallback = (mapsini.unquoted(template, 'MissionType') != mapsini.FIRST_MISSION
+                or (mapsini.unquoted(template, 'CouncilType') or 'eFCMType_None') != 'eFCMType_None')
+    left_out = []
     seen = {}
     with record_edits():
+        if leave_out and any('kind' in e for e in mission_entries(found, missions_list)):
+            added_template, left_out = mapsini.drop_streams(template, leave_out)
+        else:
+            added_template = template
         for entry in mission_entries(found, missions_list):
             if 'record' in entry:
                 index, base_line = entry['record'], found[entry['record']]
                 mission = mission_label(base_line)
                 base_display = mapsini.field(base_line, 'DisplayName') or ''
             else:
-                index, base_line = entry['kind'], mission_kinds.added_record(template, entry)
+                index, base_line = entry['kind'], mission_kinds.added_record(added_template, entry)
                 mission = mission_kinds.label(entry['kind'])
                 base_display = '_Bomb' if entry['kind'] == 'Special/Bomb' else ''     # what the game matches for the kind
             marks = mission_kinds.markers(base_display, variant)
@@ -595,7 +616,8 @@ def config_lines(maps, lz, minimods, base, variant, patch, display, intros=None,
                 else:
                     shown = mapsini.field(template, 'DisplayName') or ''
                     words, ending = mission_kinds.record_words(shown)
-                    own = '%s%s (%s)%s' % (variant, marks, ', '.join(w for w in (words, mission_kinds.added_words(entry)) if w),
+                    own = '%s%s (%s)%s' % (variant, marks, ', '.join(w for w in ('' if fallback else words,
+                                                                              mission_kinds.added_words(entry)) if w),
                                            ending or tail)
 
             def named(label, again=False):
@@ -650,6 +672,7 @@ def config_lines(maps, lz, minimods, base, variant, patch, display, intros=None,
     return dict(maps=records, missions=missions, recordMissions=stands, matchedNames=matched, streamSlots=slots,
                 landingZones=zones, miniMods=rules, **({'missionsFromProject': True} if isinstance(missions_list, list) else {}),
                 **({'droppedStreams': dropped} if drop_patches else {}),
+                **({'leftOutStreams': left_out} if left_out else {}),
                 **({'timeOfDay': time_of_day} if time_of_day else {}),
                 **({'landingZonesFromProject': True, 'landingZoneIds': ids} if own is not None and lz is not None else {}))
 
@@ -726,7 +749,9 @@ def readme(m):
         % ('; streams %s in slot %s' % (m['patch'], ' or '.join(map(str, slots))) if m['patch'] else '',
            ''.join('; streams %s in place of %s' % (i['copy'], i['stream']) for i in intros)
            + ('; streams none of %s, the patch levels Long War made for the map the project clears'
-              % ', '.join(c['droppedStreams']) if c.get('droppedStreams') else ''),
+              % ', '.join(c['droppedStreams']) if c.get('droppedStreams') else '')
+           + ('; the added missions stream none of %s, which holds nothing the battle needs' % ', '.join(c['leftOutStreams'])
+              if c.get('leftOutStreams') else ''),
            ('; one record for each mission the project is for (%s): keep the ones you want' % ', '.join(c['missions'])
             if c.get('missionsFromProject') else
             '; one record for each mission %s serves (%s): keep the ones you want' % (m['source']['map'], ', '.join(c['missions'])))
@@ -877,6 +902,9 @@ class Build:
         self.unchanged = False
         # the map's own landings the project moves, read once, when the intro copies (package) first ask (landing_moves)
         self._landing_moves = None
+        # the talk rule over the map and the levels loaded with it, read once, when the compile, the preflight or the
+        # records first ask (talk_plan)
+        self._talk = None
         # package: the seeds' report, the map picture written (or the note why not), the lightmaps put inside the map,
         # and the manifest and folder of the finished package
         self.seeded = self.pictured = self.picture_note = self.inside = self.manifest = self.folder = None
@@ -1144,6 +1172,13 @@ class Build:
         if self.stream_moves:
             self.native['streamTiles'] = self.stream_tile_boxes()
         self.stream_tiles = bool(self.native.get('streamTiles'))
+        # a clear of the triggers takes what only speaks in the map's own level by the talk rule (the fixes batch plan,
+        # C3; F-165): its events that only speak switched off (the alien bases' closing line), and its sight points but
+        # those whose remote events start more than talk (native_copy.clear_level's `talk`)
+        if 'triggers' in ((self.cleared or {}).get('parts') or {}):
+            own = self.talk_plan().get(Path(self.install_base).stem)
+            if own:
+                self.cleared['talk'] = dict(events=own['events'], keepSight=own['keepSight'])
         if not self.has_work():
             if self.left_out:
                 raise BuildError('nothing of the project can be built: %s left out (%s)' % (
@@ -1216,7 +1251,7 @@ class Build:
         names = [self.variant] + ([self.patch] if self.has_patch else [])
         maps = installs.maps_text(self.lwr).replace('\r\n', '\n').split('\n')
         names += ['%s_%s' % (s, self.variant) for s in intro_streams(base_records(maps, self.map))]
-        streams = set(self.native.get('streamHides') or {}) | set(self.native.get('streamMoves') or {})
+        streams = set(self.native.get('streamHides') or {}) | set(self.native.get('streamMoves') or {}) | set(self.talk_clears())
         names += ['%s_%s' % (s, self.variant) for s in sorted(streams)]
         return names
 
@@ -1873,14 +1908,55 @@ class Build:
                 raise BuildError('%s: %s' % (stream, error))
         return out
 
+    def talk_plan(self):
+        """The talk rule over the base map and every level loaded with it (kismet_talk.read_world: the map's own level,
+        every level its records stream, and the bomb's donor stream), read from the install once, when first asked:
+        {level: its plan}. {} where a level can't be read, said in the log: no level is then left out of a record and
+        no voice line is switched off by the rule."""
+        if self._talk is None:
+            maps = installs.maps_text(self.lwr).replace('\r\n', '\n').split('\n')
+            names = {s for r in base_records(maps, self.map) for s in mapsini.slot_streams(r)} | {mission_kinds.BOMB_STREAM}
+            folders = settings_module.cooked_folders(self.lwr)
+            found = {n: next((f / ('%s.upk' % n) for f in folders if (f / ('%s.upk' % n)).is_file()), None) for n in names}
+            try:
+                self._talk, _, missing = kismet_talk.read_world(Path(self.install_base), found)
+            except (OSError, ValueError, struct.error, IndexError) as error:
+                self.echo('warning: the map\'s script could not be read for the voice lines it plays (%s): no level is '
+                          'left out of a record and no voice line is switched off' % error)
+                self._talk = {}
+            else:
+                missing = [n for n in missing if n != mission_kinds.BOMB_STREAM]
+                if missing:
+                    self.echo('note: the voice lines were read without %s, which the game install lacks' % ', '.join(missing))
+        return self._talk
+
+    def talk_left_out(self, records):
+        """The levels of the template record (template_record) that hold nothing but talk (kismet_talk.talk_only_level:
+        EXALT HQ's raid stream), which an added kind's record leaves out (config_lines, the fixes batch plan, C1)."""
+        plan = self.talk_plan()
+        return [s for s in mapsini.slot_streams(template_record(records))
+                if mission_level(s) and kismet_talk.talk_only_level(plan.get(s))]
+
+    def talk_clears(self):
+        """{stream: what a clear of the triggers takes of it}: the compiler's streamClears (the missions' levels the
+        variant streams, where the export finds talk to clear) with the talk rule's plan of each that takes something
+        (talk_plan; the fixes batch plan, C2)."""
+        listed = self.native.get('streamClears') or [] if self.native else []
+        if not listed:
+            return {}
+        plan = self.talk_plan()
+        return {s: plan[s] for s in listed if kismet_talk.clears(plan.get(s))}
+
     def stream_copies(self, cooked_dir):
         """The streamed patches with pieces taken out (the compiler's streamHides: a moved or deleted ladder's
-        helpers), and the mission streams whose objects the project moves (streamMoves, Part E: moved in place, the
-        map switches naming the variant), each copied under the variant's name (tools/bake/stream_copy.py):
-        {stream: copy}."""
+        helpers), the mission streams whose objects the project moves (streamMoves, Part E: moved in place, the
+        map switches naming the variant), and the missions' levels a clear of the triggers takes what only speaks from
+        (talk_clears: its events off, its sight points and touch triggers out), each copied under the variant's name
+        (tools/bake/stream_copy.py): {stream: copy}."""
         copies = {}
         hides, moves = self.native.get('streamHides') or {}, self.native.get('streamMoves') or {}
-        for stream in sorted(set(hides) | set(moves)):
+        clears = self.talk_clears()
+        for stream in sorted(set(hides) | set(moves) | set(clears)):
             src = lwr_file(self.lwr, 'CookedPCConsole', '%s.upk' % stream)
             if not src.is_file():
                 raise BuildError('the game install has no %s' % src)
@@ -1891,6 +1967,11 @@ class Build:
                 listed.write_text(json.dumps([dict(actor=m['actor'], location=m['location'], rotation=m['rotation'])
                                               for m in moves[stream]], indent=1) + '\n', encoding='utf-8', newline='\n')
                 extra = ['--moves', listed, '--base', self.map, '--variant', self.variant]
+            if stream in clears:
+                talk = self.work / ('stream-talk-%s.json' % stream)
+                talk.write_text(json.dumps({k: clears[stream][k] for k in ('events', 'sight', 'volumes')}, indent=1) + '\n',
+                                encoding='utf-8', newline='\n')
+                extra += ['--clear-talk', talk]
             self.tool(None, [sys.executable, '-B', '-u', STREAM_COPY, src, cooked_dir / ('%s.upk' % copy)]
                             + [x for n in hides.get(stream) or [] for x in ('--hide', n)] + extra
                             + ['--report', self.work / ('stream-copy-%s.json' % stream)],
@@ -1900,7 +1981,8 @@ class Build:
             copies[stream] = copy
         if copies:
             self.stage('streams', copies=copies, hidden=hides, **({'moved': {s: len(v) for s, v in moves.items()}} if moves else {}),
-                       **({'tiles': len(self.native.get('streamTiles') or [])} if moves else {}))
+                       **({'tiles': len(self.native.get('streamTiles') or [])} if moves else {}),
+                       **({'cleared': {s: kismet_talk.counts(v) for s, v in clears.items()}} if clears else {}))
         return copies
 
     def lighting_inside(self, cooked_dir):
@@ -1969,6 +2051,7 @@ class Build:
         records = base_records(maps, self.map)
         intros = self.intro_copies(cooked_dir, records)
         streams = self.stream_copies(cooked_dir)
+        clears = self.talk_clears()
         replace = dict(intros, **streams)
         files = {'CookedPCConsole/%s' % f.name: sha256(f) for f in sorted(cooked_dir.iterdir())}
         name = re.sub(r'[^\x20-\x7E]|"|\|', '', self.doc.get('name') or '').strip() or 'variant'
@@ -1976,12 +2059,18 @@ class Build:
         tail = ' |0' if any(re.search(r'\|\d+$', mapsini.field(r, 'DisplayName') or '') for r in records) else ''
         listed = self.missions_listed     # the compiler's: the entries it can write, or None (every record)
         display = dict(tail=tail)       # each record keeps its base record's own words (config_lines)
+        # an added kind leaves out a level of its template that holds nothing but talk (the fixes batch plan, C1)
+        leave = self.talk_left_out(records) if any('kind' in e for e in listed or []) else []
         lines = config_lines(maps, cfg('DefaultLZMutator.ini'), cfg('DefaultMiniMods.ini'), self.map, self.variant,
                              patch, display, intros=replace, missions_list=listed,
                              zones=(self.native.get('landingZones') or {}).get('zones') if 'landingZones' in self.native else None,
-                             drop_patches=bool(self.native.get('dropPatches')), time_of_day=self.time_of_day)
+                             drop_patches=bool(self.native.get('dropPatches')), time_of_day=self.time_of_day,
+                             leave_out=leave)
         if lines.get('droppedStreams'):
             self.echo('records: stream none of the map\'s patch levels (a cleared map): %s' % ', '.join(lines['droppedStreams']))
+        if lines.get('leftOutStreams'):
+            self.echo('records: the added missions stream none of %s, which holds nothing the battle needs'
+                      % ', '.join(lines['leftOutStreams']))
         if self.spawn_rules:
             lines['dropInExclusion'] = drop_in_exclusion(self.lwr, self.variant)
             if lines['dropInExclusion'].get('why'):
@@ -2019,7 +2108,9 @@ class Build:
                  **({'dropPatches': True} if self.native.get('dropPatches') else {}),
                  intros=[dict(stream=s, copy=c) for s, c in intros.items()], replaceStreams=replace,
                  streamCopies=[dict(stream=s, copy=c, hidden=(self.native.get('streamHides') or {}).get(s) or [],
-                                    **({'moved': [m['actor'] for m in self.stream_moves[s]]} if self.stream_moves.get(s) else {}))
+                                    **({'moved': [m['actor'] for m in self.stream_moves[s]]} if self.stream_moves.get(s) else {}),
+                                    # what a clear of the triggers took of it by the talk rule (the fixes batch plan, C2)
+                                    **({'cleared': kismet_talk.counts(clears[s])} if s in clears else {}))
                                for s, c in streams.items()],
                  families=list(self.enable),
                  nativeCopies=len(self.natives), nativeHides=len(self.native['hides']), coverBlocks=len(self.covers),

@@ -1767,6 +1767,10 @@ class Compiler:
         extra = dict(streamHides={k: sorted(v) for k, v in sorted(self.stream_hides.items())}) if self.stream_hides else {}
         if drop:
             extra['dropPatches'] = True
+        # the missions' levels in which a clear of the triggers takes what only speaks (the fixes batch plan, C2): the
+        # Build copies each with it taken
+        if self.mission_edits.stream_clears:
+            extra['streamClears'] = list(self.mission_edits.stream_clears)
         # a mission's objects moved in their streams (Part E): {stream: [move]}, moved in place in the stream's copy
         if self.stream_moves:
             extra['streamMoves'] = {k: sorted(v, key=lambda m: m['actor']) for k, v in sorted(self.stream_moves.items())}

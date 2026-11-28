@@ -102,16 +102,30 @@ def is_patch(name):
 
 def drop_patches(line):
     """(the record line without any stream that is one of Long War's patch levels (is_patch), the names taken out in
-    order): a cleared map's record (KNOWN-BUGS.md KB-23, F-163), whose map the patches were made for is gone. The
-    streams left keep their order and their slots, renumbered from 0 only where a taken slot would leave a gap before
-    one of them (a travel loads only the slots before the first gap: T-08). None of LWR's records leaves one."""
+    order): a cleared map's record (KNOWN-BUGS.md KB-23, F-163), whose map the patches were made for is gone. As
+    drop_streams leaves a record."""
+    return drop_streams(line, is_patch)
+
+
+def drop_streams(line, names):
+    """(the record line without the streams `names` names, the names taken out in order). `names`: stream names,
+    matched whatever their case as the game matches a map's name, or a test of a stream's name (drop_patches gives
+    is_patch). The streams left keep their order and their slots, renumbered from 0 only where a taken slot would
+    leave a gap before one of them (a travel loads only the slots before the first gap: T-08). An added kind's record
+    leaves out a level of its template that only speaks this way (kismet_talk.talk_only_level; the fixes batch plan,
+    C1)."""
+    if callable(names):
+        wanted = names
+    else:
+        lowered = {n.lower() for n in names}
+        wanted = lambda n: n.lower() in lowered  # noqa: E731
     text = _text(line)
     # an entry: StreamingMaps[k]=( MapName="...", Loc=( ... ), Rot=( ... ) ), with the comma before it
     entry = re.compile(r',?[ \t]*StreamingMaps\[\s*(\d+)\s*\]\s*=\s*\(\s*MapName\s*=\s*"([^"]*)"(?:[^()]|\([^()]*\))*\)',
                        re.ASCII)
     dropped, kept = [], []
     for m in entry.finditer(text):
-        (dropped if is_patch(m.group(2)) else kept).append(m)
+        (dropped if wanted(m.group(2)) else kept).append(m)
     if not dropped:
         return line, []
     out = text
@@ -121,8 +135,8 @@ def drop_patches(line):
     if sorted(slots) != list(range(len(slots))):
         order = {k: n for n, k in enumerate(sorted(slots))}
         out = re.sub(r'StreamingMaps\[\s*(\d+)\s*\]', lambda m: 'StreamingMaps[%d]' % order[int(m.group(1))], out, flags=re.ASCII)
-    if any(is_patch(n) for n in slot_streams(out)) or len(slot_streams(out)) != len(kept):
-        raise ValueError('a record\'s streams could not be read to take its patch levels out')
+    if any(wanted(n) for n in slot_streams(out)) or len(slot_streams(out)) != len(kept):
+        raise ValueError('a record\'s streams could not be read to take %s out' % ', '.join(m.group(2) for m in dropped))
     return _like(out, line), [m.group(2) for m in dropped]
 
 

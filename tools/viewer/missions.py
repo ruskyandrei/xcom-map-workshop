@@ -137,7 +137,12 @@ DISPLAY_MARKERS = (
     ('TempleShip', 'Long War orders the squad on its points as on the Temple Ship'),
 )
 NAMED_MAPS = {
-    'EWI_ExaltHQAssault': 'the game reveals its buildings by the map\'s name',
+    # (read in the scripts: XComBuildingVolume matches the record's whole display name, a campaign's only, and LWR's
+    # SetAlienLeaderLevel the words "Exalt Headquarters Assault" in it, which the variant's kept raid record keeps and an
+    # added kind's drops: build.config_lines; findings register F-247)
+    'EWI_ExaltHQAssault': 'in a campaign the game keeps its buildings revealed by its record\'s whole display name, '
+                          'and Long War gives EXALT\'s leaders the raid\'s levels by the words Exalt Headquarters '
+                          'Assault in it, which a kept raid record keeps and an added kind\'s does not',
     'EWI_HQAssault_MP': 'the game spawns no Meld there by the map\'s name',
     'EWI_MeldTutorial': 'the game gives the Meld tutorial its council type by the map\'s family',
     'DLC1_1_LowFriends': 'Zhang and the mission\'s script are tied to the map\'s name, and Long War lands there by it',
