@@ -58,11 +58,12 @@ NO_LEAD_MISSING = ('With only SHIVs in the squad the covert operative gets no lo
 # F-109, LWRebalance's RebalanceMutator.ReloadExaltMission saves every EXALT battle as it starts and loads the save,
 # and a battle opened before the main menu's login can't finish a save (F-89; EXP-53 runs 2, 3 and 7 stopped at
 # "Mission Briefing: Please Wait"). With saving on the battle opens after the login, and the reload went through
-# (EXP-57 run 2, 15 November). Plain Enemy Within doesn't reload them; it hasn't been played.
+# (EXP-57 run 2, 15 November). Plain Enemy Within doesn't reload them; it hasn't been played. LWR 3.00.00 beta 18
+# took the reload out (F-247); saving stays on there, which does no harm.
 EXALT_KINDS = ('CaptureAndHold', 'CovertOpsExtraction', 'ExaltRaid')
 EXALT_ALIENS = 'eChar_ExaltOperative'
 SAVING_KINDS = EXALT_KINDS
-SAVING_WHY = 'Always on: Long War saves and reloads EXALT missions as they start.'
+SAVING_WHY = 'Always on: Long War before 3.00.00 beta 18 saves and reloads EXALT missions as they start.'
 
 # kind -> label, group (maplist.GROUPS), state, the experiment run that tries it, the open line's options, the
 # commands it may need (LINES) and anything else known of it on this path.
