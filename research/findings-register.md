@@ -12,6 +12,11 @@ Statuses:
 
 ## Open now
 
+- F-266 (28 November, a built map of 77 MB beside the game's 17 MB): what the Build writes is stored with no
+  compression. Every chunk the tools write is literal LZO, so the built map keeps the game's 28.5 MB at the game's
+  17.5 MB and adds 59.6 MB at full size: 43.1 MB of lightmaps and shadow maps (the 59 atlases the relight changed,
+  which the game keeps in `Lighting.tfc`, and the copies' own), 7.6 MB of other new objects, and 7.2 MB nothing
+  reads (tables and objects a later stage replaced). At the game's compression the file would be about 40 MB. Open.
 - F-265 (28 November, a report on a project built on URB_Bar): deleting a map piece that Long War's patch level backs
   with a hidden cover block (`patch_bar`'s 15 on Bar's dumpsters and moving vans) leaves the block giving cover and
   blocking sight where nothing is drawn; 24 of 40 exported maps have such blocks. Open, KB-39. Clear map's new part,
@@ -5586,6 +5591,48 @@ its copies look as before near and far, and the battle holds 275 MiB less in tex
 - **Left.** A copy's lower mips are made from its own texels, where they were the atlas's (its neighbours blended in
   at the far zoom; no difference seen). Compressed storage was left out (the plan's decision D3).
 - **Known bug** KB-15, taken out with the fix.
+
+### F-266: What the Build writes is stored with no compression, so a built map is several times the game's
+**Open** (28 November 2026: a full Build by 0.8.0 on URB_Bar, 330 copies, 129 pieces of other maps, 44 lights added
+and 98 deleted, read offline with [built-map-size.py](evidence/built-map-size.py) and
+`tools/bake/lighting_size.py`; nothing played, the map loads and plays as it is).
+- **Seen.** The built map is 77.4 MB; the game's URB_Bar is 16.8 MB, and the game's maps have a median of 12.4 MB
+  (131 maps, the largest 32.7 MB).
+- **Where the bytes are.** The built map decodes to 88.1 MB (URB_Bar to 28.5 MB). Its chunks are of two kinds:
+  - the game's own, untouched: 28.5 MB stored as 17.5 MB;
+  - the ones the tools wrote: 59.6 MB stored as 59.6 MB. `package_edit.py` writes every block an edit touches, and
+    everything a stage adds at the package's end, as literal LZO (`lzo_literals`): the tools read LZO and have no
+    compressor.
+- **What the literal chunks hold.**
+  - Lightmaps and shadow maps, 43.1 MB (19.5 MB of DXT1 lightmaps, 23.6 MB of G8 shadow maps). URB_Bar holds 0.7 MB
+    of them inside and 9.9 MB, compressed, in the game's `Lighting.tfc`. Of the built map's:
+    - 26.5 MB are the map's own textures: the relight changed 59 atlases (the manifest's `lightingInside`: 214 mips,
+      28.7 MB), and `inline_lighting.py` holds each inside the map with every mip uncompressed (F-140). Sixteen
+      lightmap atlases of 1,024 by 1,024 are 11.2 MB, four shadow maps of that size 5.6 MB;
+    - 16.6 MB are 1,105 new textures of the copies, the made pieces and the pieces of other maps, each the size of
+      what it reads (F-151); the largest are 17 shadow maps of 512 by 512 or more, 8.7 MB.
+  - Other objects the Build added or wrote again, 7.6 MB (43 more meshes, 3.2 MB; the copies' actors and
+    components; the hide volumes).
+  - 7.2 MB no export and no table in use covers (9.9 MB in the whole file): each stage that adds names or exports
+    writes the tables again at the package's end and leaves the old ones (`package_grow.py`), and an export written
+    again longer leaves its old bytes (the map's tile data, 0.9 MB).
+- **What compression would give** (zlib level 1 on each 128 KB block, scaled by 1.15, what the game's LZO takes
+  against it on URB_Bar): the literal chunks about 22 MB (lightmaps 9.1, shadow maps 7.2, other objects 4.6, the
+  unread bytes 2.1), the file about 40 MB. The game's map with its share of `Lighting.tfc` is 26.7 MB, so the rest of
+  the difference is what the project added.
+- **Which builds.** Any build is larger by what it changes; the ones that stand out relight many atlases (a light
+  added, deleted or moved near many pieces, a changed sun) or hold many copies. Builds of small edits on URB_Bar
+  are 18 to 21 MB.
+- **Fix to make.**
+  1. An LZO1X compressor (`tools/upk/lzo1x.py` beside its decoder), used in a last pass of the Build over the chunks
+     still literal, so no stage's edit method changes. The game reads the result as it reads its own maps. A plain
+     Python LZO1X-1 on 60 MB adds to the Build's time: measure it, and bring a compiled one with the release if it
+     is too slow.
+  2. In that pass, zero the bytes nothing reads before compressing: no offset moves, and they then cost almost
+     nothing.
+  3. The same compressor for the blocks of a `<Map>_Lighting.tfc`, where a build still writes one.
+- **Not the cause.** The texture memory a battle holds is F-151's matter (every mip of a texture inside the map is
+  resident) and does not change with how the file is stored.
 
 ## Toolchain
 
