@@ -3,14 +3,26 @@ and takes it out again the same way, without the editor: Install.cmd and Uninsta
 with Windows' own PowerShell (5.1 or later).
 
 Install asks for the game folder (or takes it as its argument; it offers the Steam installs it finds) and refuses
-while XCOM runs. Then one of two ways (a third argument, cards or classic, forces one):
+while that game runs: a process whose image lies in the game's XEW\\Binaries\\Win32 and is XComEW.exe or a copy of
+it under another name (the same size as the XComEW.exe there and the same first 64 KB; a launcher, the real one or
+a stand-in, is no copy), the editor's own test of a running game (procs.py, KB-7); a game of another folder does not
+stop it, and where the processes' images can't be read any XComEW does. Before either way, this pack as the editor
+0.6.0 to 0.7.2 left it is taken out: by its state file (an earlier Install.cmd, either way, below), and a folder
+CookedPCConsole\\<Folder> holding this pack's own card (pack.json's oldCard, copied by hand): its card, README and
+map files are deleted and the script says so (left there, the game would have each map file twice); a folder of
+that name with another pack's card is left and named. Then one of two ways (a third argument, packs or classic,
+forces one):
 
-- The game's script reads map pack cards (its XComMutator.u holds the name LWRMapPackCard: Long War Rebalance 3.00.00
-  beta 15 or later): the pack's folder is copied into CookedPCConsole (each map holds its baked lighting inside it,
-  so nothing goes beside the folder), and the drop-in exclusion lines added where a map asks for them (a card can't carry them). No other file of the game is
-  touched. It names another pack's card of the same number and a file of the same name elsewhere under
-  CookedPCConsole. Uninstall deletes the files it copied (the folder too, once empty) and those lines.
-- Any other install, the classic way: it keeps copies of DefaultMaps.ini and DefaultLZMutator.ini as they are, copies the pack's files, adds each
+- The game reads map pack folders (its XComMutator.u holds the class LWRPackEnumerator: Long War Rebalance 3.00.00
+  beta 18 or later): the pack's folder is copied into CookedPCConsole\\LWRMapPacks (made if it is not there; each map
+  holds its baked lighting inside it, so nothing goes beside the folder), and the drop-in exclusion lines added
+  where a map asks for them (the pack's ini can't carry them: LWR undoes a pack folder's config once it has read its
+  lines). No other file of the game is touched. It names a file of the same name elsewhere under CookedPCConsole.
+  Uninstall deletes the folder whole (and LWRMapPacks, when the install made it and nothing else is in it) and takes
+  those lines back. Finding the folders needs the game's exe as LWR's installer patches it, which the script can't
+  tell: its closing lines say how to check, and what "Removing : <Folder>" in Launch.log means.
+- Any other install (plain Enemy Within, Long War, LWR 2.x, an LWR 3 beta before 18, which reads cards and no
+  folders: the script says so), the classic way: it keeps copies of DefaultMaps.ini and DefaultLZMutator.ini as they are, copies the pack's files, adds each
 map's records after its base map's (and, for a map made to replace its original, comments out the base map's own
 records it has records for, by their DisplayName in pack.json's switch, leaving the others in use (F-118): each map
 says which way in pack.json, so one pack can hold both kinds), adds its landing zones where the install has Long War's file,
@@ -22,9 +34,10 @@ undoes exactly that: the lines it added go, the lines it
 commented out come back, the files it copied are deleted if unchanged; it says whether DefaultMaps.ini is then byte
 for byte as it was before the pack (it is, unless something else changed the file meanwhile, whose changes stay).
 What it can't take out (lines changed since, a file changed since) stays noted in the state file for the next
-Uninstall, and a map whose records stay in the game keeps its files, as a card changed since keeps the pack's maps
-(review finding 26): a record naming a map that is not there could be drawn by the game. An install over an earlier
-one with such leftovers stops until they are put right.
+Uninstall, and a map whose records stay in the game keeps its files (review finding 26): a record naming a map that
+is not there could be drawn by the game. An install over an earlier one with such leftovers stops until they are put
+right. A state file of the cards way (route "cards", from 0.6.0 to 0.7.2) is still taken out: its files by checksum,
+its folder once empty.
 
 The lines come from pack.json, worked out from the install the pack was made from (installs.rotation_plan): a map whose
 base map has no record in the target install is left out, and so is one that already has a record of its name there.
@@ -46,11 +59,11 @@ INSTALL_CMD = CMD.format(what='Installs', name='Install', action='install').repl
 UNINSTALL_CMD = CMD.format(what='Takes out', name='Uninstall', action='uninstall').replace('\n', '\r\n')
 
 PS1 = r'''# Installs a map pack made with the XCOM Map Workshop into a game folder, or takes it out again.
-#   pack.ps1 install [<game folder> [cards|classic]]      pack.ps1 uninstall [<game folder>]
+#   pack.ps1 install [<game folder> [packs|classic]]      pack.ps1 uninstall [<game folder>]
 # Run by Install.cmd and Uninstall.cmd beside the pack's README. What it does is in the README.
-# An install whose script reads map pack cards (Long War Rebalance 3.00.00 beta 15 or later) gets the pack's folder
-# copied into CookedPCConsole; any other gets the maps' files and their lines in
-# DefaultMaps.ini. The third argument forces one way.
+# An install whose game reads map pack folders (Long War Rebalance 3.00.00 beta 18 or later) gets the pack's folder
+# copied into CookedPCConsole\LWRMapPacks; any other gets the maps' files and their lines in DefaultMaps.ini. The
+# third argument forces one way.
 param([Parameter(Position = 0)][string]$Action = 'install', [Parameter(Position = 1)][string]$Game = '',
       [Parameter(Position = 2)][string]$Route = '')
 $ErrorActionPreference = 'Stop'
@@ -113,6 +126,33 @@ function Find-Games {
     } catch { }
     return $found
 }
+# The first 64 KB of a file, as text to compare.
+function Read-Head([string]$path) {
+    $stream = [IO.File]::Open($path, [IO.FileMode]::Open, [IO.FileAccess]::Read, [IO.FileShare]'ReadWrite, Delete')
+    try { $buffer = New-Object byte[] 65536; $count = $stream.Read($buffer, 0, 65536); return [Convert]::ToBase64String($buffer, 0, $count) }
+    finally { $stream.Close() }
+}
+# Whether the game of this folder runs: a process whose image lies in its XEW\Binaries\Win32 and is XComEW.exe, or a
+# copy of it under another name (the same size as the XComEW.exe there and the same first 64 KB; a launcher is no
+# copy). A game of another folder does not count; where the images can't be read, any XComEW does.
+function Test-Running([string]$game) {
+    $bin = [IO.Path]::GetFullPath((Join-Path $game 'XEW\Binaries\Win32')).TrimEnd('\')
+    $exe = Join-Path $bin 'XComEW.exe'
+    $size = -1; $head = $null
+    try { if (Test-Path -LiteralPath $exe) { $size = (Get-Item -LiteralPath $exe).Length; $head = Read-Head $exe } } catch { }
+    try { $all = @(Get-CimInstance Win32_Process -ErrorAction Stop) }
+    catch { return [bool](Get-Process -Name XComEW -ErrorAction SilentlyContinue) }
+    foreach ($process in $all) {
+        $path = $process.ExecutablePath
+        if (-not $path) { if ($process.Name -ieq 'XComEW.exe') { return $true }; continue }
+        try { $path = [IO.Path]::GetFullPath($path) } catch { continue }
+        if ([IO.Path]::GetDirectoryName($path).TrimEnd('\') -ine $bin) { continue }
+        if ([IO.Path]::GetFileName($path) -ieq 'XComEW.exe') { return $true }
+        if ($size -lt 0) { continue }
+        try { if ((Get-Item -LiteralPath $path).Length -eq $size -and (Read-Head $path) -eq $head) { return $true } } catch { }
+    }
+    return $false
+}
 # Where a run of lines starts in a list, or -1.
 function Find-Run($lines, [string[]]$run) {
     if ($run.Count -eq 0) { return -1 }
@@ -138,7 +178,7 @@ if (-not $Game) {
 }
 if (-not (Test-Game $Game)) { Fail "'$Game' is not an XCOM game folder: it has no XEW\XComGame\Config\DefaultMaps.ini." }
 $Game = (Resolve-Path -LiteralPath $Game).Path
-if (Get-Process -Name XComEW -ErrorAction SilentlyContinue) { Fail 'XCOM is running. Close it and run this again.' }
+if (Test-Running $Game) { Fail 'XCOM is running. Close it and run this again.' }
 
 $mapsPath = Join-Path $Game 'XEW\XComGame\Config\DefaultMaps.ini'
 $lzPath = Join-Path $Game 'XEW\XComGame\Config\DefaultLZMutator.ini'
@@ -150,15 +190,34 @@ $statePath = Join-Path $stateFolder "$($pack.id).json"
 $backup = Join-Path $stateFolder "$($pack.id)-before"
 $packFolder = $pack.folder
 $sourceRoot = Join-Path $root 'CookedPCConsole'
+$packsRoot = Join-Path $cooked 'LWRMapPacks'
 $sourceFolder = Join-Path (Join-Path $sourceRoot 'LWRMapPacks') $packFolder
 
 # Where a file of the pack lies in the unzipped pack: in the pack's folder.
 function Source-Of([string]$name) { return Join-Path $sourceFolder $name }
-# Whether the game's script reads map pack cards: its XComMutator.u has the card's class.
-function Test-Cards {
+# Whether the game's script has a class: LWRPackEnumerator, which reads map pack folders (Long War Rebalance 3.00.00
+# beta 18 or later), or LWRMapPackCard, which read cards (betas 15 to 17).
+function Test-Script([string]$class) {
     $script = Join-Path $cooked 'XComMutator.u'
     if (-not (Test-Path -LiteralPath $script)) { return $false }
-    return $latin.GetString([IO.File]::ReadAllBytes($script)).Contains('LWRMapPackCard')
+    return $latin.GetString([IO.File]::ReadAllBytes($script)).Contains($class)
+}
+# This pack as the editor 0.6.0 to 0.7.2 left it when it was copied by hand: a folder CookedPCConsole\<Folder> with
+# this pack's card (pack.json's oldCard). Its card, README and map files are deleted (left there, the game would have
+# each map file twice), the folder too once empty. A folder of that name with another pack's card is left. Returns
+# what to say.
+function Remove-OldPlace {
+    $old = Join-Path $cooked $packFolder
+    if (-not $pack.oldCard -or $packFolder -ieq 'LWRMapPacks' -or -not (Test-Path -LiteralPath $old -PathType Container)) { return @() }
+    $cards = @(Get-ChildItem -LiteralPath $old -File | Where-Object { $_.Name -match '^LWRMapPack_\d{4}\.upk$' })
+    if (-not @($cards | Where-Object { $_.Name -ieq $pack.oldCard }).Count) {
+        if ($cards.Count) { return @("CookedPCConsole\$packFolder holds another pack's card ($($cards[0].Name)): it is left as it is") }
+        return @()
+    }
+    $gone = @(Get-ChildItem -LiteralPath $old -File | Where-Object { $_.Extension -ieq '.upk' -or $_.Name -ieq 'README.txt' })
+    foreach ($file in $gone) { Remove-Item -LiteralPath $file.FullName }
+    if (-not @(Get-ChildItem -LiteralPath $old -Force).Count) { Remove-Item -LiteralPath $old }
+    return @("this pack's copy in CookedPCConsole\$packFolder (with its card $($pack.oldCard), which LWR 3.00.00 beta 18 no longer reads) was taken out: $($gone.Count) file(s)")
 }
 # A map's drop-in exclusion lines put into the lines of DefaultRandomSpawns.ini: after the last ExcludeMaps line of
 # the drop-in section (live or commented), else at the section's end. Returns the lines added, or $null where a live
@@ -201,21 +260,36 @@ function Uninstall-Pack {
     if (-not (Test-Path -LiteralPath $statePath)) { return $false }
     $state = Get-Content -Raw -Encoding UTF8 -LiteralPath $statePath | ConvertFrom-Json
     $left = @()
-    if ($state.route -eq 'cards') {
-        # the files it copied, each deleted if unchanged; the folder goes once empty. While the
-        # card stays (changed since), it names the maps, and they stay too.
-        $keep = @{ files = @(); exclusions = @() }
-        $cardStays = $false
-        foreach ($file in @($state.files | Where-Object { $_.name -match 'LWRMapPack_\d{4}\.upk$' })) {
-            $path = Join-Path $cooked $file.name
-            if ((Test-Path -LiteralPath $path) -and (Sha $path) -ne $file.sha256) { $cardStays = $true }
+    if ($state.route -eq 'packs') {
+        # the pack's folder in LWRMapPacks, deleted whole (installing is copying it, taking it out deleting it), and
+        # LWRMapPacks too when the install made it and nothing else is in it
+        $keep = @{ exclusions = @() }
+        $there = Join-Path $cooked $state.folder
+        $gone = 0
+        if ($state.folder -match '^LWRMapPacks\\[A-Za-z][A-Za-z0-9_]*$' -and (Test-Path -LiteralPath $there -PathType Container)) {
+            $gone = @(Get-ChildItem -LiteralPath $there -Recurse -File -Force).Count
+            Remove-Item -LiteralPath $there -Recurse -Force
         }
+        if ($state.madeRoot -and (Test-Path -LiteralPath $packsRoot) -and -not @(Get-ChildItem -LiteralPath $packsRoot -Force).Count) { Remove-Item -LiteralPath $packsRoot }
+        $kept = @()
+        Remove-Exclusions $state ([ref]$left) ([ref]$kept)
+        $keep.exclusions = $kept
+        Write-Host "Taken out: the pack's folder $($state.folder), $gone file(s)."
+        foreach ($note in $left) { Write-Host "  Left: $note" -ForegroundColor Yellow }
+        if (@($keep.exclusions).Count) { Save-Left $state $keep; return $true }
+        Remove-Item -LiteralPath $statePath
+        if (Test-Path -LiteralPath $backup) { Remove-Item -LiteralPath $backup -Recurse }
+        return $true
+    }
+    if ($state.route -eq 'cards') {
+        # a pack installed the cards way (the editor 0.6.0 to 0.7.2, on LWR 3.00.00 betas 15 to 17): the files it
+        # copied, each deleted if unchanged; the folder goes once empty
+        $keep = @{ files = @(); exclusions = @() }
         $gone = 0
         foreach ($file in @($state.files)) {
             $path = Join-Path $cooked $file.name
             if (-not (Test-Path -LiteralPath $path)) { continue }
             if ((Sha $path) -ne $file.sha256) { $left += "$($file.name) has changed since: it stays"; $keep.files += $file; continue }
-            if ($cardStays) { $left += "$($file.name) stays: the pack's card, changed since, still names it"; $keep.files += $file; continue }
             Remove-Item -LiteralPath $path
             $gone++
         }
@@ -304,27 +378,30 @@ if (Test-Path -LiteralPath $statePath) {
     [void](Uninstall-Pack)
     if (Test-Path -LiteralPath $statePath) { Fail 'Part of the earlier install could not be taken out (above), and it stays noted: put it right and run Install.cmd again.' }
 }
-$useCards = Test-Cards
-if ($Route -eq 'classic') { $useCards = $false } elseif ($Route -eq 'cards') { $useCards = $true } elseif ($Route) { Fail "Unknown way '$Route': cards or classic." }
+$usePacks = Test-Script 'LWRPackEnumerator'
+if ($Route -eq 'classic') { $usePacks = $false } elseif ($Route -eq 'packs') { $usePacks = $true } elseif ($Route) { Fail "Unknown way '$Route': packs or classic." }
+if (-not $pack.ini) { Fail 'pack.json has no map pack ini: this pack was made by an older XCOM Map Workshop. Ask its maker for a new export.' }
 $names = @($pack.files.PSObject.Properties | ForEach-Object { $_.Name })
 foreach ($name in $names) {
     $from = Source-Of $name
     if (-not (Test-Path -LiteralPath $from)) { Fail "$name is missing from the pack: unzip the whole pack first." }
     if ((Sha $from) -ne $pack.files.$name) { Fail "$name in the pack is damaged (its checksum differs)." }
     # in CookedPCConsole itself go every file the classic way
-    if ($useCards) { continue }
+    if ($usePacks) { continue }
     $to = Join-Path $cooked $name
     if ((Test-Path -LiteralPath $to) -and (Sha $to) -ne $pack.files.$name) {
         Fail "The game already has another $name. Nothing was changed; take that file's owner out first."
     }
 }
-if ($useCards) {
-    # ---- an install that reads map pack cards: the folder copied, nothing else
+$oldNotes = @(Remove-OldPlace)
+if ($usePacks) {
+    # ---- an install that reads map pack folders: the folder copied into LWRMapPacks, nothing else
     $iniPath = Join-Path $sourceFolder $pack.ini.file
     if (-not (Test-Path -LiteralPath $iniPath)) { Fail "$($pack.ini.file) is missing from the pack: unzip the whole pack first." }
-    $target = Join-Path $cooked $packFolder
+    $target = Join-Path $packsRoot $packFolder
+    $madeRoot = -not (Test-Path -LiteralPath $packsRoot)
     $notes = @()
-    # another pack's card of the same number, or a file of the same name elsewhere: the game finds one of the two
+    # a file of the same name elsewhere: the game finds one of the two
     $mine = @(Get-ChildItem -LiteralPath $sourceFolder -File | ForEach-Object { $_.Name })
     $lower = @($mine | ForEach-Object { $_.ToLower() })
     foreach ($other in @(Get-ChildItem -LiteralPath $cooked -Recurse -File | Where-Object { $_.Extension -eq '.upk' -and $lower -contains $_.Name.ToLower() -and $_.DirectoryName -ne $target })) {
@@ -352,24 +429,31 @@ if ($useCards) {
     foreach ($name in $mine) {
         $to = Join-Path $target $name
         Copy-Item -LiteralPath (Join-Path $sourceFolder $name) -Destination $to -Force
-        $copied += @{ name = "$packFolder\$name"; sha256 = (Sha $to) }
+        $copied += @{ name = "LWRMapPacks\$packFolder\$name"; sha256 = (Sha $to) }
     }
-    $state = @{ pack = $pack.id; name = $pack.name; mode = $pack.mode; route = 'cards'; folder = $packFolder;
-                installedAt = (Get-Date).ToString('s'); exclusions = $exclusions; files = $copied }
+    $state = @{ pack = $pack.id; name = $pack.name; mode = $pack.mode; route = 'packs'; folder = "LWRMapPacks\$packFolder";
+                madeRoot = $madeRoot; installedAt = (Get-Date).ToString('s'); exclusions = $exclusions; files = $copied }
     ConvertTo-Json $state -Depth 6 | Set-Content -Encoding UTF8 -LiteralPath $statePath
     if ($exclusions.Count) { Write-Lines $rsPath $rs }
-    Write-Host "Installed $(@($pack.maps).Count) map(s) in $Game as the map pack folder $packFolder." -ForegroundColor Green
+    foreach ($note in $oldNotes) { Write-Host "  $note" }
+    Write-Host "Installed $(@($pack.maps).Count) map(s) in $Game as the map pack folder LWRMapPacks\$packFolder." -ForegroundColor Green
     foreach ($map in @($pack.maps)) {
         $how = 'beside it in the rotation'
         if ($map.mode -eq 'replace' -or (-not $map.mode -and $pack.mode -eq 'replace')) { $how = 'in its place' }
         Write-Host "  $($map.variant): $($map.name), a variant of $($map.base), $how"
     }
-    if ($exclusions.Count) { Write-Host "$($exclusions.Count) drop-in exclusion(s) were added to DefaultRandomSpawns.ini (a card can't carry them)." }
+    if ($exclusions.Count) { Write-Host "$($exclusions.Count) drop-in exclusion(s) were added to DefaultRandomSpawns.ini (the pack's ini can't carry them)." }
     foreach ($note in $notes) { Write-Host "  Note: $note" -ForegroundColor Yellow }
     $changed = 'No file of the game was changed.'
     if ($exclusions.Count) { $changed = 'No other file of the game was changed.' }
-    Write-Host "$changed In the game's console, Mutate LWRMapTest Packs lists the pack. Uninstall.cmd takes it out again."
+    Write-Host "$changed Uninstall.cmd takes the pack out again (or delete the folder LWRMapPacks\$packFolder)."
+    Write-Host "To check it: in the game's console, Mutate LWRMapTest Packs lists the pack. If it is not listed and the game's"
+    Write-Host "Launch.log says 'Removing : $packFolder', the game's exe is not the one LWR's installer patches (Steam may"
+    Write-Host "have put the original back): run LWR's installer again."
     exit 0
+}
+if (Test-Script 'LWRMapPackCard') {
+    Write-Host 'This Long War Rebalance reads map packs from cards and no pack folders (a beta before 3.00.00 beta 18): the pack goes in the classic way. LWR 3.00.00 beta 18 or later reads its folder.' -ForegroundColor Yellow
 }
 $maps = Read-Lines $mapsPath
 $lz = $null
@@ -461,6 +545,7 @@ Write-Lines $mapsPath $maps
 if ($zones.Count) { Write-Lines $lzPath $lz }
 if ($exclusions.Count) { Write-Lines $rsPath $rs }
 
+foreach ($note in $oldNotes) { Write-Host "  $note" }
 Write-Host "Installed $($done.Count) map(s) in $Game." -ForegroundColor Green
 foreach ($map in $done) {
     $how = 'beside it in the rotation'

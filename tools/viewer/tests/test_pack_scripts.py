@@ -1,7 +1,10 @@
 """A map pack's Install.cmd and Uninstall.cmd (pack_scripts.py) on the temporary game installs of viewer_fixtures.PlayInstalls:
 - review finding 26: Uninstall keeps a map whose records were edited since in the game, with its files, and keeps
-  noting what it left; a card changed since keeps the pack's maps; the cards install no longer says no file was
-  changed after adding drop-in lines;
+  noting what it left; the folder install does not say no file was changed after adding drop-in lines;
+- the fixes batch plan's B3: the folder way's drop-in lines taken back with the folder; this pack as 0.6.0 to 0.7.2
+  left it taken out first (by its state file of the cards way, and a folder copied by hand with its card), another
+  pack's folder left; a classic install whose lines an LWR update took away; an LWR 3 beta that reads cards; the
+  running-game test by the image's folder (KB-7: a renamed copy of the exe);
 - review finding 25: the scripts run the same from a shell that set PowerShell 7's module path;
 - a config is written beside itself and put in its place, or left as it was."""
 import json
@@ -24,23 +27,24 @@ from viewer_fixtures import SECOND_ID as OTHER_ID, SECOND_VARIANT as OTHER  # no
 WINDOWS_POWERSHELL = sys.platform == 'win32' and shutil.which('powershell')
 
 
-def xcom_running():
-    import procs
-    return procs.running('XComEW.exe')
+def packed_files(folder):
+    """{the pack's folder's file names: bytes} of an unzipped pack."""
+    described = json.loads((folder / 'pack.json').read_text(encoding='utf-8'))
+    there = folder / 'CookedPCConsole' / 'LWRMapPacks' / described['folder']
+    return described, {p.name: p.read_bytes() for p in there.iterdir()}
 
 
 @unittest.skipUnless(WINDOWS_POWERSHELL, 'the pack\'s scripts run with Windows PowerShell')
 class PackScripts(unittest.TestCase):
     setUp = PlayInstalls.setUp
     M = ManagerInstalls
-    player, package, files, records, more_missions, second, card_game = (
-        M.player, M.package, M.files, M.records, M.more_missions, M.second, M.card_game)
+    player, package, files, records, more_missions, second, card_game, packs_game = (
+        M.player, M.package, M.files, M.records, M.more_missions, M.second, M.card_game, M.packs_game)
     run_script, run_script_with = M.run_script, M.run_script_with
     del M
 
     def setup_pack(self, name, **request):
         """Two projects on Bar built and packed (the request's mode, additional by default), unzipped: its folder."""
-        if xcom_running(): self.skipTest('XCOM is running: the scripts refuse, as they should')
         self.package()
         self.second()
         r = manager.pack(self.store, self.builds, self.player(), dict(dict(projects=[ID, OTHER_ID], mode='additional'),
@@ -88,34 +92,159 @@ class PackScripts(unittest.TestCase):
         self.assertEqual(sorted(p.name for p in cooked.iterdir()), own)
         self.assertFalse(state.exists())
 
-    def test_a_card_changed_since_keeps_the_packs_maps(self):
-        """The cards way: the card names the folder's maps, so while it stays (changed since) they stay too. And the
-        install says what it changed: with a drop-in line added, not that no file was changed."""
-        for game in (self.copy,):
-            self.card_game(game)
-            (game / 'XEW/XComGame/Config/DefaultMutatorLoader.ini').write_bytes(MUTATOR_LOADER)
-            (game / 'XEW/XComGame/Config/DefaultRandomSpawns.ini').write_bytes(RANDOM_SPAWNS)
-        if xcom_running(): self.skipTest('XCOM is running: the scripts refuse, as they should')
+    def test_the_folder_way_takes_its_drop_in_lines_back_with_the_folder(self):
+        """On LWR 3.00.00 beta 18 and later the drop-in exclusion is the one line the scripts write in a config (the
+        pack's ini can't carry it); the install says it changed that file, and Uninstall takes the line back with the
+        folder, an ini the player edited included."""
+        game = self.copy
+        self.packs_game(game)
+        (game / 'XEW/XComGame/Config/DefaultMutatorLoader.ini').write_bytes(MUTATOR_LOADER)
+        spawns = game / 'XEW/XComGame/Config/DefaultRandomSpawns.ini'
+        spawns.write_bytes(RANDOM_SPAWNS)
         self.package(exclusion=True)
         self.second()
-        r = manager.pack(self.store, self.builds, self.player(), dict(projects=[ID, OTHER_ID], mode='additional', name='Card kept'))
-        folder = Path(self.temp.name) / 'unzipped card kept'
+        r = manager.pack(self.store, self.builds, self.player(), dict(projects=[ID, OTHER_ID], mode='additional', name='Dropped'))
+        folder = Path(self.temp.name) / 'unzipped dropped'
         with zipfile.ZipFile(r['zip']) as z: z.extractall(folder)
-        out = self.run_script(folder, 'Install.cmd', self.copy)
+        out = self.run_script(folder, 'Install.cmd', game)
         self.assertIn('drop-in exclusion(s) were added', out)
         self.assertIn('No other file of the game was changed', out)
         self.assertNotIn('No file of the game was changed', out)
-        there = self.copy / 'XEW/XComGame/CookedPCConsole' / r['folder']
-        card = there / ('LWRMapPack_%04d.upk' % r['card'])
-        card.write_bytes(card.read_bytes() + b'edited')
-        out = self.run_script(folder, 'Uninstall.cmd', self.copy)
-        self.assertIn('changed since: it stays', out)
-        self.assertTrue((there / f'{VARIANT}.upk').is_file() and (there / f'{OTHER}.upk').is_file())
-        state = self.copy / 'XCOM Map Workshop/packs' / f'{r["folder"]}.json'
-        self.assertTrue(state.is_file())
-        card.unlink()
-        self.run_script(folder, 'Uninstall.cmd', self.copy)
-        self.assertFalse(there.exists() or state.exists())
+        self.assertIn(VARIANT.encode(), spawns.read_bytes())
+        there = game / 'XEW/XComGame/CookedPCConsole/LWRMapPacks' / r['folder']
+        (there / 'XComLWRMapPacks.ini').write_bytes((there / 'XComLWRMapPacks.ini').read_bytes() + b'; edited by a player\r\n')
+        out = self.run_script(folder, 'Uninstall.cmd', game)
+        self.assertIn('Taken out', out)
+        self.assertFalse(there.exists())
+        self.assertEqual(spawns.read_bytes(), RANDOM_SPAWNS)
+        self.assertFalse((game / 'XCOM Map Workshop/packs' / f'{r["folder"]}.json').exists())
+
+    def test_this_pack_installed_the_cards_way_is_taken_out_first(self):
+        """A state file of the cards way (Install.cmd of 0.6.0 to 0.7.2 on LWR 3.00.00 betas 15 to 17): its files are
+        deleted by checksum and its folder once empty, then the pack goes into LWRMapPacks."""
+        import hashlib
+        game = self.copy
+        self.packs_game(game)
+        folder, r = self.setup_pack('Carded')
+        described, mine = packed_files(folder)
+        cooked = game / 'XEW/XComGame/CookedPCConsole'
+        old = cooked / r['folder']
+        old.mkdir()
+        files = dict(mine, **{described['oldCard']: b'an old card'})
+        files.pop('XComLWRMapPacks.ini')
+        for name, data in files.items(): (old / name).write_bytes(data)
+        state = game / 'XCOM Map Workshop/packs' / f'{r["folder"]}.json'
+        state.parent.mkdir(parents=True)
+        state.write_text(json.dumps(dict(pack=r['folder'], name='Carded', mode='additional', route='cards', folder=r['folder'],
+                                         installedAt='2026-11-20T10:00:00', exclusions=[],
+                                         files=[dict(name=f'{r["folder"]}\\{n}', sha256=hashlib.sha256(d).hexdigest())
+                                                for n, d in files.items()])), encoding='utf-8')
+        out = self.run_script(folder, 'Install.cmd', game)
+        self.assertIn('taking the earlier install out first', out)
+        self.assertIn(f'Taken out: the pack\'s folder {r["folder"]}, {len(files)} file(s)', out)
+        self.assertFalse(old.exists())
+        self.assertEqual(sorted(p.name for p in (cooked / 'LWRMapPacks' / r['folder']).iterdir()), sorted(mine))
+        self.assertEqual(json.loads(state.read_text(encoding='utf-8-sig'))['route'], 'packs')
+
+    def test_this_packs_copy_by_hand_in_the_old_place_is_taken_out_and_another_packs_folder_left(self):
+        """A folder CookedPCConsole\\<Folder> holding this pack's own card (pack.json's oldCard), copied by hand: its card,
+        README and map files deleted before the install, and said; a file of another kind stays, with the folder. A
+        folder of that name with another pack's card is left as it is, and named."""
+        game = self.copy
+        self.packs_game(game)
+        folder, r = self.setup_pack('By hand')
+        described, mine = packed_files(folder)
+        cooked = game / 'XEW/XComGame/CookedPCConsole'
+        old = cooked / r['folder']
+        old.mkdir()
+        for name in (described['oldCard'], 'README.txt', f'{VARIANT}.upk', f'{OTHER}.upk'): (old / name).write_bytes(b'old')
+        (old / 'My notes.txt').write_bytes(b'mine')
+        out = self.run_script(folder, 'Install.cmd', game)
+        self.assertIn(f'this pack\'s copy in CookedPCConsole\\{r["folder"]} (with its card {described["oldCard"]}', out)
+        self.assertIn('was taken out: 4 file(s)', out)
+        self.assertNotIn('is also in', out)
+        self.assertEqual([p.name for p in old.iterdir()], ['My notes.txt'])
+        self.assertTrue((cooked / 'LWRMapPacks' / r['folder'] / f'{VARIANT}.upk').is_file())
+        self.run_script(folder, 'Uninstall.cmd', game)
+        # another pack's card in a folder of that name: left, and named
+        other = 'LWRMapPack_%04d.upk' % ((r['card'] + 1) % 10000)
+        (old / other).write_bytes(b'someone else')
+        (old / f'{VARIANT}.upk').write_bytes(b'theirs')
+        out = self.run_script(folder, 'Install.cmd', game)
+        self.assertIn(f'CookedPCConsole\\{r["folder"]} holds another pack\'s card ({other}): it is left as it is', out)
+        self.assertIn(f'{VARIANT}.upk is also in {r["folder"]}', out)
+        self.assertEqual(sorted(p.name for p in old.iterdir()), sorted(['My notes.txt', other, f'{VARIANT}.upk']))
+
+    def test_a_classic_install_whose_lines_an_lwr_update_took_away_is_taken_out_first(self):
+        """An Install.cmd of 0.6.0 to 0.7.2 on beta 18 found no card class and went the classic way; LWR's installer
+        then put its own DefaultMaps.ini back. The new install takes the old one out (its lines are gone: as if taken
+        out by hand; its files deleted) and puts the folder in LWRMapPacks."""
+        game = self.copy
+        self.more_missions(game)
+        folder, r = self.setup_pack('Updated')
+        maps = game / 'XEW/XComGame/Config/DefaultMaps.ini'
+        before = maps.read_bytes()
+        cooked = game / 'XEW/XComGame/CookedPCConsole'
+        self.run_script_with(folder, 'Install.cmd', game, 'classic')
+        self.assertTrue((cooked / f'{VARIANT}.upk').is_file())
+        maps.write_bytes(before)                    # LWR's installer replaced the file
+        self.packs_game(game)
+        out = self.run_script(folder, 'Install.cmd', game)
+        self.assertIn('taking the earlier install out first', out)
+        self.assertNotIn('Left:', out)
+        self.assertFalse((cooked / f'{VARIANT}.upk').exists() or (cooked / f'{OTHER}.upk').exists())
+        self.assertEqual(maps.read_bytes(), before)
+        self.assertTrue((cooked / 'LWRMapPacks' / r['folder'] / f'{OTHER}.upk').is_file())
+
+    def test_an_lwr_beta_that_reads_cards_gets_the_classic_way(self):
+        """LWR 3.00.00 betas 15 to 17 read cards and no folders: no card is made any more, so the pack goes in the
+        classic way there, and the script says why."""
+        game = self.copy
+        self.more_missions(game)
+        self.card_game(game)
+        folder, r = self.setup_pack('Old beta')
+        out = self.run_script(folder, 'Install.cmd', game)
+        self.assertIn('reads map packs from cards and no pack folders', out)
+        self.assertIn('Installed 2 map(s)', out)
+        self.assertTrue((game / 'XEW/XComGame/CookedPCConsole' / f'{VARIANT}.upk').is_file())
+        self.assertFalse((game / 'XEW/XComGame/CookedPCConsole/LWRMapPacks').exists())
+        self.run_script(folder, 'Uninstall.cmd', game)
+
+    def test_a_renamed_copy_of_the_games_exe_running_from_its_folder_stops_the_install(self):
+        """KB-7's test on the players' side: a process whose image lies in the game's XEW\\Binaries\\Win32 and is a copy of
+        the XComEW.exe there under another name (the same size and first 64 KB) is the game, and Install.cmd refuses;
+        a program of another size there under a launcher's name is not. (A small Windows program stands in for the
+        game: it runs a minute, with no window.)"""
+        import os
+        stand_in = Path(os.environ.get('SystemRoot', r'C:\Windows')) / 'System32' / 'PING.EXE'
+        other = Path(os.environ.get('SystemRoot', r'C:\Windows')) / 'System32' / 'whoami.exe'
+        if not stand_in.is_file() or not other.is_file(): self.skipTest('no PING.EXE or whoami.exe to stand in for the game')
+        game = self.copy
+        folder, r = self.setup_pack('Running')
+        binaries = game / 'XEW/Binaries/Win32'
+        binaries.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(stand_in, binaries / 'XComEW.exe')
+        shutil.copyfile(stand_in, binaries / 'XCOMLauncher.exe')
+        flags = getattr(subprocess, 'CREATE_NO_WINDOW', 0)
+        running = subprocess.Popen([str(binaries / 'XCOMLauncher.exe'), '-n', '60', '127.0.0.1'], stdout=subprocess.DEVNULL,
+                                   stderr=subprocess.DEVNULL, creationflags=flags)
+        try:
+            out = self.run_script_with(folder, 'Install.cmd', game, code=1)
+            self.assertIn('XCOM is running', out)
+            self.assertFalse((game / 'XCOM Map Workshop/packs' / f'{r["folder"]}.json').exists())
+        finally:
+            running.kill()
+            running.wait(timeout=30)
+        # the game's exe another program: what runs under the launcher's name is no copy of it
+        shutil.copyfile(other, binaries / 'XComEW.exe')
+        running = subprocess.Popen([str(binaries / 'XCOMLauncher.exe'), '-n', '60', '127.0.0.1'], stdout=subprocess.DEVNULL,
+                                   stderr=subprocess.DEVNULL, creationflags=flags)
+        try:
+            self.assertIn('Installed 2 map(s)', self.run_script(folder, 'Install.cmd', game))
+        finally:
+            running.kill()
+            running.wait(timeout=30)
+        self.run_script(folder, 'Uninstall.cmd', game)
 
     def test_replace_switches_off_a_record_written_by_hand_with_spaces_around_its_equals_signs(self):
         """KB-11's twin for map packs: a base map's record written by hand as Name = "URB_Bar", DisplayName = "..."

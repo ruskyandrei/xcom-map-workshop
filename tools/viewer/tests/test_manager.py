@@ -8,7 +8,6 @@ import json
 from pathlib import Path
 import re
 import shutil
-import subprocess
 import sys
 import threading
 import unittest
@@ -609,11 +608,13 @@ class Manager(ManagerInstalls, unittest.TestCase):
         self.assertEqual(packs.load(self.store.root, 'Old_pack')['card'], r['card'])
 
     @unittest.skipUnless(sys.platform == 'win32' and shutil.which('powershell'), 'the pack\'s scripts run with Windows PowerShell')
-    def test_a_packs_scripts_copy_the_folder_where_the_game_reads_cards(self):
-        real = subprocess.run(['tasklist', '/FI', 'IMAGENAME eq XComEW.exe'], capture_output=True, text=True).stdout
-        if 'XComEW.exe' in real: self.skipTest('XCOM is running: the scripts refuse, as they should')
+    def test_a_packs_scripts_copy_the_folder_into_lwrmappacks_where_the_game_reads_pack_folders(self):
+        """LWR 3.00.00 beta 18 and later (XComMutator.u holds LWRPackEnumerator): Install.cmd copies the pack's folder
+        into CookedPCConsole\\LWRMapPacks and touches no config; a newer version goes over it; a file of a map's name
+        elsewhere is named; Uninstall.cmd deletes the folder whole and LWRMapPacks with it when the install made it,
+        back to the files before; the classic way asked for on that install, then the folder way over it."""
         self.more_missions(self.copy)
-        self.card_game(self.copy)
+        self.packs_game(self.copy)
         cooked = self.copy / 'XEW/XComGame/CookedPCConsole'
         (cooked / 'Other pack').mkdir()
         before = self.files(self.copy)
@@ -621,41 +622,52 @@ class Manager(ManagerInstalls, unittest.TestCase):
         self.package()
         self.second()
         player = self.player()
-        r = manager.pack(self.store, self.builds, player, dict(projects=[ID, OTHER_ID], mode='additional', name='Card pack'))
-        folder = Path(self.temp.name) / 'unzipped cards'
+        r = manager.pack(self.store, self.builds, player, dict(projects=[ID, OTHER_ID], mode='additional', name='Folder pack'))
+        folder = Path(self.temp.name) / 'unzipped folder'
         with zipfile.ZipFile(r['zip']) as z: z.extractall(folder)
-        card = 'XComLWRMapPacks.ini'
+        ini = 'XComLWRMapPacks.ini'
         out = self.run_script(folder, 'Install.cmd', self.copy)
-        self.assertIn('as the map pack folder Card_pack', out)
+        self.assertIn('as the map pack folder LWRMapPacks\\Folder_pack', out)
         self.assertIn('No file of the game was changed', out)
+        self.assertIn('Mutate LWRMapTest Packs', out)
+        self.assertIn('Removing : Folder_pack', out)
         self.assertEqual(self.files(self.copy), before)                  # no config file is touched
-        there = cooked / 'Card_pack'
+        there = cooked / 'LWRMapPacks' / 'Folder_pack'
         self.assertEqual(sorted(p.name for p in there.iterdir()),
-                         sorted([card, 'README.txt', f'{VARIANT}.upk', f'CIN_DropshipIntros_{VARIANT}.upk', f'{OTHER}.upk']))
+                         sorted([ini, 'README.txt', f'{VARIANT}.upk', f'CIN_DropshipIntros_{VARIANT}.upk', f'{OTHER}.upk']))
         self.assertFalse((cooked / f'{VARIANT}.upk').exists())
-        self.assertEqual((there / card).read_bytes(), (folder / 'CookedPCConsole' / 'LWRMapPacks' / 'Card_pack' / card).read_bytes())
-        # a newer version over it: the earlier one's files go first, the folder is the new version's
-        (there / 'Stray.upk').write_bytes(b'someone else\'s')
-        r2 = manager.pack(self.store, self.builds, player, dict(projects=[ID], mode='additional', pack='Card_pack'))
-        newer = Path(self.temp.name) / 'unzipped cards 2'
+        self.assertEqual((there / ini).read_bytes(), (folder / 'CookedPCConsole' / 'LWRMapPacks' / 'Folder_pack' / ini).read_bytes())
+        state = json.loads((self.copy / 'XCOM Map Workshop/packs/Folder_pack.json').read_text(encoding='utf-8-sig'))
+        self.assertEqual((state['route'], state['folder'], state['madeRoot']), ('packs', 'LWRMapPacks\\Folder_pack', True))
+        # a newer version over it: the earlier one taken out first (its folder whole), the folder is the new version's
+        (there / 'Stray.upk').write_bytes(b'left in the folder')
+        r2 = manager.pack(self.store, self.builds, player, dict(projects=[ID], mode='additional', pack='Folder_pack'))
+        newer = Path(self.temp.name) / 'unzipped folder 2'
         with zipfile.ZipFile(r2['zip']) as z: z.extractall(newer)
-        self.run_script(newer, 'Install.cmd', self.copy)
-        self.assertFalse((there / f'{OTHER}.upk').exists())
-        self.assertTrue((there / 'Stray.upk').is_file())                 # not the pack's: it stays
-        self.assertIn(b'Card pack v2', (there / card).read_bytes())
+        out = self.run_script(newer, 'Install.cmd', self.copy)
+        self.assertIn('taking the earlier install out first', out)
+        self.assertEqual(sorted(p.name for p in there.iterdir()),
+                         sorted([ini, 'README.txt', f'{VARIANT}.upk', f'CIN_DropshipIntros_{VARIANT}.upk']))
+        self.assertIn(b'; ===== Folder pack v2 =====', (there / ini).read_bytes())
         # a map of the same name elsewhere is named
         (cooked / 'Other pack' / f'{VARIANT}.upk').write_bytes(b'x')
         out = self.run_script(newer, 'Install.cmd', self.copy)
         self.assertIn(f'{VARIANT}.upk is also in Other pack', out)
         (cooked / 'Other pack' / f'{VARIANT}.upk').unlink()
-        (there / 'Stray.upk').unlink()
-        # taken out: the folder and the cache gone, everything else as it was
+        # taken out: the folder and LWRMapPacks (made by the install) gone, everything else as it was
         out = self.run_script(newer, 'Uninstall.cmd', self.copy)
-        self.assertIn('Taken out', out)
+        self.assertIn('Taken out: the pack\'s folder LWRMapPacks\\Folder_pack, 4 file(s)', out)
         self.assertEqual(sorted(str(p.relative_to(cooked)) for p in cooked.rglob('*')), held)
         self.assertEqual(self.files(self.copy), before)
         self.assertEqual(list((self.copy / 'XCOM Map Workshop/packs').iterdir()), [])
-        # the classic way asked for on that install, then the cards way over it: the lines come out again
+        # with LWRMapPacks there before (another pack in it), it stays
+        (cooked / 'LWRMapPacks' / 'Someone').mkdir(parents=True)
+        (cooked / 'LWRMapPacks' / 'Someone' / ini).write_bytes(b'[XComMutator.LWRMapPacks]\r\n')
+        self.run_script(newer, 'Install.cmd', self.copy)
+        self.run_script(newer, 'Uninstall.cmd', self.copy)
+        self.assertEqual(sorted(p.name for p in (cooked / 'LWRMapPacks').iterdir()), ['Someone'])
+        shutil.rmtree(cooked / 'LWRMapPacks')
+        # the classic way asked for on that install, then the folder way over it: the lines come out again
         self.run_script_with(newer, 'Install.cmd', self.copy, 'classic')
         self.assertTrue((cooked / f'{VARIANT}.upk').is_file())
         self.assertEqual(len(self.records(self.copy, VARIANT)), 1)
@@ -668,8 +680,6 @@ class Manager(ManagerInstalls, unittest.TestCase):
 
     @unittest.skipUnless(sys.platform == 'win32' and shutil.which('powershell'), 'the pack\'s scripts run with Windows PowerShell')
     def test_a_packs_scripts_install_it_as_the_editor_does_and_take_it_out_byte_for_byte(self):
-        real = subprocess.run(['tasklist', '/FI', 'IMAGENAME eq XComEW.exe'], capture_output=True, text=True).stdout
-        if 'XComEW.exe' in real: self.skipTest('XCOM is running: the scripts refuse, as they should')
         self.more_missions(self.lwr)
         self.more_missions(self.copy)
         before = self.files(self.copy)
@@ -728,8 +738,6 @@ class Manager(ManagerInstalls, unittest.TestCase):
     def test_a_packs_scripts_and_the_editor_install_a_projects_own_landing_zones_alike(self):
         """Clear map plan, step C7: the project's own lines, on a game whose landing-zone file has none for the base
         map (they go at its end), by the pack's scripts and by the editor, and out again byte for byte."""
-        real = subprocess.run(['tasklist', '/FI', 'IMAGENAME eq XComEW.exe'], capture_output=True, text=True).stdout
-        if 'XComEW.exe' in real: self.skipTest('XCOM is running: the scripts refuse, as they should')
         for game in (self.lwr, self.copy):
             (game / 'XEW/XComGame/Config/DefaultLZMutator.ini').write_bytes(
                 dep.EOL.join([b'[XComLZMutator.XComLZMutator]', b'LZArray=(MapName="URB_Other",StartLoc=(X=1,Y=2,Z=3))', b'']))
@@ -795,8 +803,6 @@ class Manager(ManagerInstalls, unittest.TestCase):
         ExcludeMaps lines, the README a step for DefaultRandomSpawns.ini, and the pack's scripts and the editor's
         campaign install write the same lines after the drop-in section's ExcludeMaps lines; the scripts take them out
         byte for byte. A game whose file has no drop-in section gets nothing from the scripts."""
-        real = subprocess.run(['tasklist', '/FI', 'IMAGENAME eq XComEW.exe'], capture_output=True, text=True).stdout
-        if 'XComEW.exe' in real: self.skipTest('XCOM is running: the scripts refuse, as they should')
         for game in (self.lwr, self.copy):
             (game / 'XEW/XComGame/Config/DefaultMutatorLoader.ini').write_bytes(MUTATOR_LOADER)
             (game / 'XEW/XComGame/Config/DefaultRandomSpawns.ini').write_bytes(RANDOM_SPAWNS)
@@ -880,8 +886,6 @@ class Manager(ManagerInstalls, unittest.TestCase):
 
     @unittest.skipUnless(sys.platform == 'win32' and shutil.which('powershell'), 'the pack\'s scripts run with Windows PowerShell')
     def test_a_packs_scripts_give_the_first_missions_name_to_the_variant_that_replaces_its_map(self):
-        real = subprocess.run(['tasklist', '/FI', 'IMAGENAME eq XComEW.exe'], capture_output=True, text=True).stdout
-        if 'XComEW.exe' in real: self.skipTest('XCOM is running: the scripts refuse, as they should')
         self.first_mission_bar(self.lwr)
         self.first_mission_bar(self.copy)
         before = self.files(self.copy)
@@ -948,8 +952,6 @@ class Manager(ManagerInstalls, unittest.TestCase):
 
     @unittest.skipUnless(sys.platform == 'win32' and shutil.which('powershell'), 'the pack\'s scripts run with Windows PowerShell')
     def test_a_packs_scripts_leave_the_records_its_maps_have_none_for_in_use(self):
-        real = subprocess.run(['tasklist', '/FI', 'IMAGENAME eq XComEW.exe'], capture_output=True, text=True).stdout
-        if 'XComEW.exe' in real: self.skipTest('XCOM is running: the scripts refuse, as they should')
         first, covert = self.covert_only(self.lwr, self.copy)
         before = self.files(self.copy)
         player = self.player()
