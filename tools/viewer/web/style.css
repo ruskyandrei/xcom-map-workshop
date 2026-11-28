@@ -805,13 +805,13 @@ canvas { display: block; width: 100%; height: 100%; }
 .maplook { display: flex; flex-direction: column; gap: 8px; }
 .maplook .settingshead .chip { margin-left: 6px; padding: 1px 7px; font-size: 9px; letter-spacing: .5px; border-color: #6f5a35; color: var(--warn); background: #2b2519; }
 .looksrow { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
-.lookcard { display: flex; flex-direction: column; gap: 0; padding: 0; border: 1px solid var(--border); border-radius: 5px; background: #141c22; color: #c9d6dc; cursor: pointer; overflow: hidden; text-align: left; font-size: 11px; }
-.lookcard .swatch { height: 34px; }
-.lookcard span { padding: 4px 6px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.lookcard.on { border-color: var(--accent); color: var(--accent-text); }
-.lookcard:disabled { opacity: .5; cursor: default; }
-.lookcard select { margin: 4px 6px; min-width: 0; background: var(--field); color: #dce8ee; border: 1px solid var(--border); border-radius: 4px; font-size: 11px; }
-.lookcard.all { cursor: default; justify-content: center; }
+.fogcard { display: flex; flex-direction: column; gap: 0; padding: 0; border: 1px solid var(--border); border-radius: 5px; background: #141c22; color: #c9d6dc; cursor: pointer; overflow: hidden; text-align: left; font-size: 11px; }
+.fogcard .swatch { height: 34px; }
+.fogcard span { padding: 4px 6px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.fogcard.on { border-color: var(--accent); color: var(--accent-text); }
+.fogcard:disabled { opacity: .5; cursor: default; }
+.fogcard select { margin: 4px 6px; min-width: 0; background: var(--field); color: #dce8ee; border: 1px solid var(--border); border-radius: 4px; font-size: 11px; }
+.fogcard.all { cursor: default; justify-content: center; }
 .lookfold .slider { margin-top: 4px; }
 .lookfold .slider span { flex: none; width: 62px; }
 .lookfold .slider output { width: 44px; text-align: right; color: var(--muted); }

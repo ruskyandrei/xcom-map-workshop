@@ -113,7 +113,7 @@ export function createAtmosphereSettings({ $, gizmo, projectsAvailable, changed 
   // the looks' swatches: the map's own, four spread apart, and every map's in a list
   function card(look, name, record) {
     const button = document.createElement('button');
-    button.type = 'button'; button.className = 'lookcard';
+    button.type = 'button'; button.className = 'fogcard';
     const [top, middle, near] = lookSwatch(look);
     const swatch = document.createElement('div');
     swatch.className = 'swatch'; swatch.style.background = `linear-gradient(${top}, ${middle} 55%, ${near})`;
@@ -133,7 +133,7 @@ export function createAtmosphereSettings({ $, gizmo, projectsAvailable, changed 
     for (const look of spreadPicks(others, mine, 4)) els.looks.append(card(look, lookName(look), lookRecord(look, map)));
     if (others.length) {
       const all = document.createElement('label');
-      all.className = 'lookcard all'; all.title = 'The fog and colour of any of the game\'s maps. One undo step';
+      all.className = 'fogcard all'; all.title = 'The fog and colour of any of the game\'s maps. One undo step';
       const list = document.createElement('select');
       list.setAttribute('aria-label', 'All maps\' looks');
       list.append(new Option('All maps…', ''));
@@ -177,7 +177,7 @@ export function createAtmosphereSettings({ $, gizmo, projectsAvailable, changed 
     show(sliders.Bloom_Scale, v.postProcess.bEnableBloom === false ? 0 : v.postProcess.Bloom_Scale ?? 1);
     words();
     const current = JSON.stringify(projectAtmosphere);
-    for (const b of els.looks.querySelectorAll('button.lookcard')) b.classList.toggle('on', b.dataset.record === current);
+    for (const b of els.looks.querySelectorAll('button.fogcard')) b.classList.toggle('on', b.dataset.record === current);
     // the map's volumes that set its colour where the camera is inside them: named, read only
     const volumes = gradeVolumes(map), over = new Map(volumesOver(map, projectAtmosphere).map(v => [v.name, v.members]));
     els.volumes.hidden = !volumes.length;
@@ -194,7 +194,7 @@ export function createAtmosphereSettings({ $, gizmo, projectsAvailable, changed 
     looks(); paint();
   }
   // What the browser checks read
-  const atmosphereState = () => ({ looks: [...els.looks.querySelectorAll('button.lookcard')].map(b => ({ name: b.textContent, on: b.classList.contains('on'),
+  const atmosphereState = () => ({ looks: [...els.looks.querySelectorAll('button.fogcard')].map(b => ({ name: b.textContent, on: b.classList.contains('on'),
                                                                                                       record: JSON.parse(b.dataset.record) })),
                                    all: els.looks.querySelector('select')?.options.length ?? 0, fog: els.fogWords.textContent,
                                    colour: els.colourWords.textContent, changed: !els.changedChip.hidden, note: els.note.textContent,

@@ -95,6 +95,10 @@ def check_looks(browser, url, open_viewer, at=(-1200.0, -2200.0, 16.0), start=(-
     # the cards in view draw their sample's picture
     shown = pictures(page)
     out['pictures'] = len(shown)
+    # each card as tall as its 4:3 picture and its lines (another panel's cards of the same class name, their overflow
+    # hidden, once let the grid squash these into thin bars)
+    sizes = page.evaluate("s => [...document.querySelectorAll(s)].slice(0, 6).map(c => [c.offsetWidth, c.offsetHeight])", CARDS)
+    assert sizes and all(h > w * 0.75 for w, h in sizes), sizes
     # the find box narrows them by the look's name
     word = listed[0]['name'].split('_')[0][:6].lower()
     page.locator('.lookpicker input[type=search]').fill(word)       # (the cards are laid again in its input listener)

@@ -1981,7 +1981,7 @@ def check_fog_and_colour(page, steps):
     assert 3 <= len(st['looks']) <= 5 and st['all'] > 10 and not st['changed'], st
     assert st['fog'] and st['colour'].startswith('tint '), st
     # a look of another map: one undo step, the project's record, the view's grade, the header
-    page.locator('#mapLooks button.lookcard').nth(1).click()
+    page.locator('#mapLooks button.fogcard').nth(1).click()
     taken = page.evaluate('viewer.mapSettings().atmosphere')
     assert taken['record'] and taken['looks'][1]['on'] and taken['changed'], taken
     assert page.evaluate('viewer.editState().atmosphere') == taken['record']
