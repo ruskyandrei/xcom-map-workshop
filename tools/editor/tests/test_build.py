@@ -1701,7 +1701,7 @@ class Builds(unittest.TestCase):
         self.assertIn('MapName="URB_Bar_Talk"', kept)
         self.assertNotIn('URB_Bar_Talk', added)
         self.assertIn('MapName="patch_bar"', added)
-        self.assertIn('records: the added missions stream none of URB_Bar_Talk, which holds only voice lines', self.said)
+        self.assertIn('records: the added missions stream none of URB_Bar_Talk, which holds nothing the battle needs', self.said)
         self.assertIn('the added missions stream none of URB_Bar_Talk', (self.output / VARIANT / 'README.txt').read_text(encoding='utf-8'))
         # a level the rule finds more in, or the levels unread (the install's stand-ins here): every record as before
         m = self.make('111500').run()

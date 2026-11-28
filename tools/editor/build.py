@@ -750,7 +750,7 @@ def readme(m):
            ''.join('; streams %s in place of %s' % (i['copy'], i['stream']) for i in intros)
            + ('; streams none of %s, the patch levels Long War made for the map the project clears'
               % ', '.join(c['droppedStreams']) if c.get('droppedStreams') else '')
-           + ('; the added missions stream none of %s, which holds only voice lines' % ', '.join(c['leftOutStreams'])
+           + ('; the added missions stream none of %s, which holds nothing the battle needs' % ', '.join(c['leftOutStreams'])
               if c.get('leftOutStreams') else ''),
            ('; one record for each mission the project is for (%s): keep the ones you want' % ', '.join(c['missions'])
             if c.get('missionsFromProject') else
@@ -2069,7 +2069,7 @@ class Build:
         if lines.get('droppedStreams'):
             self.echo('records: stream none of the map\'s patch levels (a cleared map): %s' % ', '.join(lines['droppedStreams']))
         if lines.get('leftOutStreams'):
-            self.echo('records: the added missions stream none of %s, which holds only voice lines'
+            self.echo('records: the added missions stream none of %s, which holds nothing the battle needs'
                       % ', '.join(lines['leftOutStreams']))
         if self.spawn_rules:
             lines['dropInExclusion'] = drop_in_exclusion(self.lwr, self.variant)

@@ -42,7 +42,7 @@ stage C2. The window has no new choice: the part does more.
   a level the rule takes nothing from not copied). `viewer`:
   [test_kismet_talk.py](../../tools/viewer/tests/test_kismet_talk.py) (the export's counts on EXALT HQ). `node`:
   [clear_parts_test.mjs](../../tools/viewer/tests/clear_parts_test.mjs) (the row's words and count). The browser's
-  `clear-map` check ([browser_smoke.py](../../tools/viewer/tests/browser_smoke.py)) reads the voice lines in the row;
-  it was not run (it needs a version 51 export in a scratch cache).
+  `clear-map` check ([browser_smoke.py](../../tools/viewer/tests/browser_smoke.py)) reads the voice lines in the row:
+  passed on AlienBase01 ("1 voice line"), exported at version 51 into a scratch cache, on a test server.
 - **Known gaps:** not seen in the game yet (a hidden run with a council assault and a bomb kept is prepared).
   [build_outputs.py](../../tools/editor/tests/build_outputs.py) names the new lane; its records were not made again.
