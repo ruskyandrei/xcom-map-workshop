@@ -301,6 +301,8 @@ export function createClearMap({ $, addEffectRoots, addLightRoots, addRoots, all
       if (!has('pieces') && !cleared) notes.push('The pieces keep the light baked into them until a Build with the bake.');
       notes.push('The sun, moon and sky light stay.');
     }
+    // (the landings the kept zone doesn't hold go whole in the Build: KB-38)
+    if (has('zones') && ownLandings(data).length > 1) notes.push('The map\'s other landings go with their zones, their Skyrangers too.');
     if (has('spawns') && plainEw()) warn.push('Plain Enemy Within puts the aliens at the map\'s pods and Meld points, and the clear deletes them: place new ones on your floors with the Add panel\'s Spawn points.');
     $('clearMapPlan').textContent = notes.join(' '); $('clearMapPlan').hidden = !notes.length;
     $('clearMapWarn').textContent = warn.join(' '); $('clearMapWarn').hidden = !warn.length;

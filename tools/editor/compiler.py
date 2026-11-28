@@ -1215,7 +1215,8 @@ class Compiler:
         named = sorted({r for o in parts for r in o.get('referencedBy') or []})
         if named:
             self.kismet_named(target, rec, name, named, where)
-        if any(is_landing(o) for o in parts):
+        # (a piece of a landing no zone holds goes with its landing: the Build takes it out whole, KB-38)
+        if any(is_landing(o) for o in parts) and target['actor'] not in self.mission_edits.unheld_paths():
             self.warn('landing-zone', "%s is one of the map's landing-zone pieces (%s): LWR's landing-zone mutator spawns "
                       "the landing from the original pieces, so moved or deleted the dropship's landing breaks (F-45)"
                       % (name, src.get('archetype')), **where)
@@ -1972,7 +1973,9 @@ class Compiler:
         if self.mission_edits.zones is not None:
             extra['landingZones'] = dict(zones=self.mission_edits.zones,
                                          own=spawns.own_slots(self.mission_edits.zones, self.mission_edits.own_count),
-                                         ownLandings=self.mission_edits.own_count)
+                                         ownLandings=self.mission_edits.own_count,
+                                         # the landings no zone holds, by their prefabs: the Build takes them out
+                                         **({'takenOut': self.mission_edits.taken_out} if self.mission_edits.taken_out else {}))
         return dict(
             **extra,
             name=self.out['patch'], base='',

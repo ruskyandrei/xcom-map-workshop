@@ -66,7 +66,7 @@ assert.deepEqual(sortState({ overrides: [], added: [], stage: { grid: [46, 300],
 assert.equal(sortState({ overrides: [], added: [], stage: { grid: [46, 300.5] } }).stage, null);
 
 // ---- C4: spawns.js, the twin of spawns.py
-import { place, evacBox, zoneOfFrame, ownSlots, samePlace, startingZones, ownLandings } from '../web/spawns.js';
+import { place, evacBox, zoneOfFrame, ownSlots, samePlace, startingZones, ownLandings, unheldActors, unheldLandings } from '../web/spawns.js';
 const bar1 = { location: [719, -1681, 64], direction: 'north', kind: 'normal' };
 assert.deepEqual(place(bar1).frame, { location: [719, -1681, 0], yaw: 0 });
 assert.deepEqual(place({ location: [0, 0, 64], direction: 'east' }).soldiers[3], { location: [-288, 0, 48], yaw: 32768 });
@@ -90,6 +90,24 @@ assert.deepEqual(startingZones(far, lines, id).map(z => [z.lwr, z.direction, z.e
 assert.deepEqual(ownSlots([{}, { ew: true }, {}, { ew: true }], 1), [1]);
 assert.deepEqual(ownSlots([{}, { ew: true }, {}, { ew: true }], 3), [1, 3]);
 assert.deepEqual(ownSlots([{}, {}], 1), [0]);
+// KB-38: the landings no zone holds go, the last groups, each with its Skyranger unless a kept landing has the same;
+// none while no zone holds any (spawns.py unheld, unheld_actors)
+assert.deepEqual(unheldLandings([{ ew: true }], 3), [1, 2]);
+assert.deepEqual(unheldLandings([{ ew: true }, { ew: true }], 2), []);
+assert.deepEqual(unheldLandings([{ missionType: 'eMission_Abduction' }], 2), []);
+{
+  const sky = (prefab, path) => ({ prefab, actors: [{ role: 'mesh', path }] });
+  const landing = (prefab, frame, skyranger) => ({ landing: { prefab, actors: [{ role: 'frame', path: frame }], skyranger } });
+  const two = [landing('PI_0', 'F0', sky('PI_11', 'S0')), landing('PI_2', 'F1', sky('PI_10', 'S1'))];
+  const out = unheldActors(two, [{ ew: true }]);
+  assert.deepEqual(out.prefabs, ['PI_2', 'PI_10']);
+  assert.deepEqual([...out.actors].sort(), ['F1', 'S1']);
+  const shared = [two[0], landing('PI_2', 'F1', two[0].landing.skyranger)];
+  assert.deepEqual(unheldActors(shared, [{ ew: true }]).prefabs, ['PI_2']);
+  assert.deepEqual(unheldActors(two, [{ ew: true }, { ew: true }]).actors.size, 0);
+  // an export before 22: no record to name
+  assert.deepEqual(unheldActors([{ landing: null }, { landing: null }], [{ ew: true }]).prefabs, []);
+}
 assert.ok(validLandingZone({ ...zone, ew: true }) && !validLandingZone({ ...zone, ew: false }));
 assert.deepEqual(tidyLandingZone({ ...zone, ew: true }), { ...zone, ew: true });
 // B13: a tick past the map's landings moves the mark from the marked zone next in the list (else the last before it),

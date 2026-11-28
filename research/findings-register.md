@@ -15,7 +15,8 @@ Statuses:
 - F-264 (28 November, a report on a cleared LAbductor_FarmOutskirts): a clear that keeps one landing zone leaves the
   map's other landings in the map. Their frame stays drawn but is no zone, and their Skyranger's lights, dust and
   sound can't be deleted ("it goes with its zone"). A plain install still lands at them (the Build's
-  `landing-ew-fewer`). Under Long War they don't show. Open (KB-38).
+  `landing-ew-fewer`). Fixed the same day (KB-38 out): a landing no zone holds is taken out of the map whole,
+  its Skyranger with it, and the page no longer shows it. Verified in EXP-106.
 - F-263 (28 November, EXP-105): a prop built destroyed keeps its full health in the battle (a box pile 20 of 20, a
   van's cab 500 of 500), where one destroyed in play reads 0; a sedan built destroyed took a grenade's damage and,
   its events emptied, neither burnt nor blew. Nothing else was seen to come of it. Accepted.
@@ -4909,6 +4910,9 @@ read 1, [clear-audit-2026-11-13.json](evidence/clear-audit-2026-11-13.json)). A 
 - **The install** (97 base maps): the three-landing maps (22) tag them `Group0` to `Group2`, the two-landing ones (8)
   `Group0` and `Group1`; every one-landing map has a single tag. The cooked maps keep the prefab instances and
   their maps.
+- **Seen** (EXP-106, LWR v3, a map with no lines): `?SpawnGroup=Group1` put the squad on the Farm's Group1 points;
+  on the Farm with Group1 taken out it fell back to Group0, and the intro's landed ship still flew to group 1's
+  place. So the option's number is the intro's group whether or not a group has that tag.
 - **So**: a landing can be removed by taking its prefab instance (and its actors) out of the level. The groups after
   it then shift down an index, and their Meld and intro with them, unless their tags are renamed back into
   order. A landing can be added only with a cloned prefab instance as well as the ten actors, under a new tag.
@@ -5129,8 +5133,9 @@ offline). A reference fact for the plan's one list of landing zones.
 - **13 maps tag their one landing `deleteme`.** It is still the only group, so it plays.
 
 ### F-264: A clear that keeps one landing zone leaves the map's other landings in the map, their pieces stuck
-**Open** (28 November 2026: a report on a cleared LAbductor_FarmOutskirts, reproduced on a test server with the
-project and read from the page, the export and the compiler; not seen in the game). Known bug KB-38.
+**Verified** (28 November 2026: a report on a cleared LAbductor_FarmOutskirts, reproduced on a test server with the
+project and read from the page, the export and the compiler; fixed the same day, and played in
+[EXP-106](experiments/EXP-106-landing-taken-out.md)). Was known bug KB-38.
 - **The map.** LAbductor_FarmOutskirts has two landings of its own, `Group0` (frame `XComLevelActor_543`) and
   `Group1` (frame `XComLevelActor_544`). Each has its own grounded Skyranger: the hull (`XComLevelActor_1149`,
   `_1150`), its idle emitter (`Emitter_319`, `_320`), its dust (`Emitter_6`, `_8`) and its sound
@@ -5153,9 +5158,24 @@ project and read from the page, the export and the compiler; not seen in the gam
   battles land at `Group1`, here over the cleared area with no floor. Long War with the project's one line lands at
   zone 1, and its `HideDropShip` destroys every grounded Skyranger's hull, emitters and sound (F-98), so the
   leftovers don't show under it.
-- **Fix to make.** Take a landing no zone holds out of a cleared map, as F-96 says a landing can be removed: its
-  prefab instance and its actors, its Skyranger's with them, with the groups after it kept in order. The page
-  then stops drawing those pieces, and the clear's note says the other landings go.
+- **The same came of deleting a zone** that held one of the map's landings, or unticking its Plain EW, on any map.
+- **Fix.** A landing no zone holds is taken out of the map, as F-96 says a landing can be removed (the change ledger,
+  28 November 2026):
+  - which: `spawns.unheld` / `unheld_actors` (and their twins in web/spawns.js), the landings past the zones
+    `own_slots` gives them, each with its grounded Skyranger unless a landing kept has the same one. They are the
+    last groups, so the groups kept keep their numbers, their Meld and their intro;
+  - the compiler names their prefab instances (`landingZones.takenOut`) and notes it (`landing-own-out`);
+  - the Build (native_spawns.take_out) takes out each prefab instance, the actors of its ArchetypeToInstanceMap and
+    the Skyranger's dust; the Kismet lets go of them (on the Farm, the intro's hide list `SeqVar_ObjectList_10` named
+    both prefabs and the dust, `SeqVar_Object_3` the evac volume, `SeqVar_Object_4` the sound); the hull's tiles
+    are rebuilt and the relight takes it out as a caster;
+  - the page stops drawing their frame, Skyranger, emitters and sound.
+- **Checked offline**: the Farm's second landing taken out, written and read back (17 actors off the level's list,
+  5 Kismet references emptied, the first landing untouched); full Builds of test projects; the page on a test
+  server.
+- **Played** (EXP-106, LWR v3): the Farm with its second landing taken out loads and plays. Under Long War the squad
+  lands at the zone's line. With no line the game lands at the landing left, and nothing of the landing taken out
+  shows, its Skyranger's lights and smoke among it.
 
 ### F-100: A grown map's new area has no floor where only the map's scenery lies
 **Fixed offline, to confirm in the game** (13 November 2026: the intro+ project played, Act1_IntroLevel grown from 62

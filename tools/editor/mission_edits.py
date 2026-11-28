@@ -123,6 +123,9 @@ class MissionEdits:
         self.map_info = None        # what Long War Rebalance is told of the map (map_info_mark)
         self.stage_grid = None
         self.zones, self.own_landings_found, self.own_count = None, None, None
+        # the map's landings no zone holds, which the Build takes out (landing_zones: spawns.unheld_actors' prefabs),
+        # and their actors' paths as overrides() asks before landing_zones() has run (unheld_paths)
+        self.taken_out, self._unheld = [], None
         # the missions the project keeps (missions_kept), made the first time they are asked for, then kept
         self._missions_kept = None
         # the missions' levels a clear of the triggers takes what only speaks from (talk_check)
@@ -428,19 +431,45 @@ class MissionEdits:
                                                       zone_words(marked[self.own_count:]),
                                                       's' if len(marked) - self.own_count == 1 else ''),
                       zones=marked[self.own_count:])
-        if len(slots) < self.own_count:
+        # the landings no zone holds go, each with its grounded Skyranger (KB-38, F-264): the last groups, so the
+        # groups kept keep their numbers (an export before 22 names no landing's prefab: those stay)
+        gone = spawns.unheld(self.zones, self.own_count)
+        self.taken_out = spawns.unheld_actors(own, self.zones)['prefabs'] if gone else []
+        if gone and self.taken_out:
+            self.c.note('landing-own-out', "the map's own landing%s %s (%s) %s taken out of the map with %s grounded "
+                        "Skyranger%s: no zone is marked Plain EW for %s" % (
+                            '' if len(gone) == 1 else 's', numbers([k + 1 for k in gone]),
+                            ', '.join(str(own[k].get('group') or '?') for k in gone), 'is' if len(gone) == 1 else 'are',
+                            'its' if len(gone) == 1 else 'their', '' if len(gone) == 1 else 's',
+                            'it' if len(gone) == 1 else 'them'),
+                        landings=[k + 1 for k in gone], prefabs=self.taken_out)
+        elif len(slots) < self.own_count:
             self.c.warn('landing-ew-fewer', 'a plain install also lands at %d of the map\'s own landing%s where the map has '
-                      '%s: only %d zone%s %s marked Plain EW' % (
-                          self.own_count - len(slots), '' if self.own_count - len(slots) == 1 else 's',
-                          'it' if self.own_count - len(slots) == 1 else 'them', len(slots), '' if len(slots) == 1 else 's',
-                          'is' if len(slots) == 1 else 'are'),
-                      missing=self.own_count - len(slots))
+                        '%s: only %d zone%s %s marked Plain EW' % (
+                            self.own_count - len(slots), '' if self.own_count - len(slots) == 1 else 's',
+                            'it' if self.own_count - len(slots) == 1 else 'them', len(slots), '' if len(slots) == 1 else 's',
+                            'is' if len(slots) == 1 else 'are'),
+                        missing=self.own_count - len(slots))
         if nowhere:
             self.c.warn('landing-unused', '%s %s no line for Long War and %s none of the map\'s own landings, so %s '
                       'never played' % (zone_words(nowhere), 'has' if len(nowhere) == 1 else 'have',
                                         'is' if len(nowhere) == 1 else 'are', 'it is' if len(nowhere) == 1 else 'they are'),
                       zones=nowhere)
         self.check_zones(self.zones)
+
+    def unheld_paths(self):
+        """The actors (paths) of the map's landings no zone of the project holds (spawns.unheld_actors), which the
+        Build takes out whole. Read from the project's list as landing_zones keeps it (its valid zones, ids unique),
+        so that overrides(), which runs first, can ask; worked out once."""
+        if self._unheld is None:
+            raw = self.c.doc.get('landingZones')
+            kept, ids = [], set()
+            for z in raw if isinstance(raw, list) else []:
+                if spawns.valid_zone(z) and z['id'] not in ids:
+                    ids.add(z['id'])
+                    kept.append(z)
+            self._unheld = spawns.unheld_actors(spawns.own_landings(self.c.scene), kept)['actors'] if kept else set()
+        return self._unheld
 
     def missions_kept(self):
         """The project's `missions` as the Build writes them (mission types plan, D1): (its entries the Build can

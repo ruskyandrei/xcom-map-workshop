@@ -187,6 +187,69 @@ class BarMovedBaked(unittest.TestCase):
             self.assertTrue(native_copy.has_mesh(p, p.by_name['TheWorld.PersistentLevel.' + name]), name)
 
 
+FARM, NO_FARM = labpaths.install_map('LAbductor_FarmOutskirts')
+
+
+@unittest.skipUnless(FARM and FARM.exists(), NO_FARM)
+class FarmLandingTakenOut(unittest.TestCase):
+    """KB-38, F-264: the Farm's second landing (Group1), which no zone holds, taken out with its grounded Skyranger,
+    the Kismet letting go of it, written and read back."""
+    KEPT = ['PrefabInstance_0', 'PrefabInstance_11', 'XComLevelActor_543', 'XComLevelActor_1149', 'Emitter_6', 'Emitter_319',
+            'XComSpawnPoint_36', 'PlayerStart_6', 'XComBuildingVolume_8', 'AmbientSoundSimpleToggleable_10']
+    ZONES = dict(zones=[dict(OWN, location=[2352, -332, 64], direction='east', ew=True)], own=[0], ownLandings=2,
+                 takenOut=['PrefabInstance_2', 'PrefabInstance_10'])
+
+    @classmethod
+    def setUpClass(cls):
+        import kismet_cut
+        cls.tmp = tempfile.TemporaryDirectory()
+        cls.p = Package(FARM)
+        g = package_grow.Grower(str(FARM))
+        cls.kismet = kismet_cut.cut(g, cls.p, native_spawns.unheld_actors(cls.p, cls.ZONES))
+        cls.record, cls.taken, volumes = native_spawns.take_out(g, cls.p, cls.ZONES)
+        native_copy.add_to_level(g, cls.p, volumes)
+        cls.volumes = volumes
+        out = Path(cls.tmp.name) / Path(FARM).name
+        g.write(str(out))
+        cls.q = Package(out)
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.tmp.cleanup()
+
+    def test_the_landing_and_its_skyranger_are_off_the_level_and_the_first_stays(self):
+        self.assertEqual(len(self.record['taken']), 17)     # two prefab instances, ten landing actors, five Skyranger's
+        for name in ('PrefabInstance_2', 'PrefabInstance_10', 'XComLevelActor_544', 'XComLevelActor_1150', 'Emitter_320',
+                     'Emitter_8', 'AmbientSoundSimpleToggleable_9', 'XComBuildingVolume_9', 'PlayerStart_7', 'XComSpawnPoint_47'):
+            self.assertIn(name, self.record['taken'])
+        native_spawns.verify_taken(self.q, self.record)
+        listed = {self.q.name(i).split('.')[-1] for i in native_copy.level_actors(self.q) if i > 0}
+        for name in self.KEPT:
+            self.assertIn(name, listed)
+        # the hull goes to the relight as a removed caster with the frame; its tiles are rebuilt
+        self.assertEqual(sorted(self.record['casters']), ['XComLevelActor_1150', 'XComLevelActor_544'])
+        self.assertEqual([t['actor'] for t in self.record['tiles']], ['XComLevelActor_1150'])
+        self.assertEqual(len(self.volumes), 1)
+
+    def test_the_kismet_lets_go_of_it(self):
+        import kismet_cut
+        kismet_cut.verify(self.q, self.kismet)
+        self.assertEqual(sorted(c['actor'] for c in self.kismet['cut']),
+                         ['AmbientSoundSimpleToggleable_9', 'Emitter_8', 'PrefabInstance_10', 'PrefabInstance_2', 'XComBuildingVolume_9'])
+
+    def test_what_the_edit_took_out_already_and_a_cleared_map_are_left_alone(self):
+        g = package_grow.Grower(str(FARM))
+        hull = self.p.by_name['TheWorld.PersistentLevel.XComLevelActor_1150']
+        native_copy.empty_slots(g, self.p, {hull})      # (the project deleted the hull itself)
+        record, taken, volumes = native_spawns.take_out(g, self.p, self.ZONES, gone={hull}, volumes=False)
+        self.assertNotIn(hull, taken)
+        self.assertEqual(len(record['taken']), 16)
+        self.assertEqual(volumes, [])
+        self.assertEqual(native_spawns.take_out(g, self.p, dict(self.ZONES, takenOut=[])), (None, set(), []))
+        with self.assertRaises(ValueError):
+            native_spawns.unheld_actors(self.p, dict(self.ZONES, takenOut=['PrefabInstance_99']))
+
+
 class SpawnValueBytes(unittest.TestCase):
     """The spawns lane's values as bytes (the editor spawns plan, SP6): a bool one byte, a whole number four, the Meld
     difficulty its enum value's name and number 0."""

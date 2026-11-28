@@ -2777,7 +2777,7 @@ class BuildState:
 
     gone() is the one answer to what the edit has taken out: the pieces hidden, the slots the building edits emptied,
     the lights the light edits deleted, the effects, sounds, flares and spawn points the lanes took out (and the
-    carried effects of deleted pieces), and what the clear took. The manifest (manifest_parts) and the relight
+    carried effects of deleted pieces), the landings no zone holds, and what the clear took. The manifest (manifest_parts) and the relight
     command (relight_command) are made from its fields once build has filled them."""
     src: object                     # the pristine map (its path)
     out: object                     # the folder the variant map and its fixture manifest go to
@@ -2866,6 +2866,8 @@ class BuildState:
     effect_moved: set = filled(set)     # the effects moved (carried or by a lane), which a clear keeps
     registration: object = filled()     # the light edits listed in the receivers' lightmaps (baked), or None
     landing_record: object = filled()   # the map's landings moved (native_spawns.apply), or None
+    landing_out: object = filled()      # the map's landings no zone holds taken out (native_spawns.take_out), or None
+    landing_gone: set = filled(set)     # their actors (export indices)
     sound_record: object = filled()     # the map's background sound written (native_sounds.background), or None
     atmosphere_record: object = filled()    # the map's fog and post-process settings written (native_world.apply)
     flag_record: object = filled()      # the map's own pieces' flags written (flags_in_place), or None
@@ -2910,7 +2912,8 @@ class BuildState:
 
     def gone(self):
         """Every actor (export index) the edit has taken out so far."""
-        out = {h['export'] for h in self.hidden} | self.edit_slots | self.lights_gone | set(self.effects_gone)
+        out = ({h['export'] for h in self.hidden} | self.edit_slots | self.lights_gone | set(self.effects_gone)
+               | self.landing_gone)
         if self.cleared_record:
             out |= {self.p.by_name[PL + n] for n in self.cleared_record['taken'] if PL + n in self.p.by_name}
         return out
@@ -3016,6 +3019,7 @@ def manifest_parts(st, q, bake):
                      if neighbour_listings else {}),
                   **({'cleared': cleared_record} if cleared_record else {}),
                   **({'landings': landing_record} if landing_record else {}),
+                  **({'landingsOut': st.landing_out} if st.landing_out else {}),
                   **({'madeCursors': dict(cursor_record, added=[dict({k: v for k, v in a.items() if k != 'export'},
                                                                      copy=q.name(a['export']).split('.')[-1])
                                                                 for a in cursor_record['added']])}
@@ -3095,6 +3099,10 @@ def relight_command(st, dst, out, variant, cache, receivers_near, edit_spec, job
     # names): taken away in the relight too, so their light leaves the pieces that stay (KNOWN-BUGS.md KB-24, F-166)
     for n in cleared_lights(st):
         pieces += ['--remove-light', n]
+    # the map's landings no zone holds, taken out whole: each piece with a mesh (the grounded Skyranger, the frame) a
+    # removed caster, as a deleted piece is (native_spawns.take_out; KB-38)
+    for n in (st.landing_out or {}).get('casters') or []:
+        pieces += ['--remove-caster', n]
     # the map's own landings moved in place (native_spawns.py): each piece with a mesh (the grounded Skyranger)
     # goes to the relight with its old pose, so its shadow leaves the old place and falls at the new one (F-98)
     for move in landing_record or []:
@@ -3515,8 +3523,10 @@ def edits_in_place(st):
     changed lights listed in the receivers they reach (native_lights.register), the clear (clear_level), the map's
     landings moved (native_spawns.apply), pieces' flags (flags_in_place), blasts (blasts_in_place) and props' states
     (prop_state.states_in_place) where they stand, a mission's pieces' tiles moved in their stream, and the ladders'
-    top tiles first in the rebuild order. Fills the state's registration, cleared_record, landing_record, flag_record,
-    blast_record, state_record, stream_record and priority, and adds to its hide_volumes, firsts and ladders."""
+    top tiles first in the rebuild order, and before all but the light edits the map's landings no zone holds taken
+    out (native_spawns.take_out). Fills the state's registration, cleared_record, landing_record, landing_out and
+    landing_gone, flag_record, blast_record, state_record, stream_record and priority, and adds to its hide_volumes,
+    firsts and ladders."""
     import native_lights
     p, g, bake, tiles, state, light_result = st.p, st.g, st.bake, st.tiles, st.light_state, st.light_result
     cleared, building_edits, landing_zones, stream_tiles = (st.cleared, st.building_edits, st.landing_zones,
@@ -3533,6 +3543,16 @@ def edits_in_place(st):
                                               exclude={h['export'] for h in hidden})
     if light_result and light_result['gone']:
         empty_slots(g, p, light_result['gone'])
+    # the map's landings no zone holds taken out whole (native_spawns.take_out; KB-38, F-264): before the clear, which
+    # keeps a landing's actors, and the moves, which never move these
+    if landing_zones:
+        import native_spawns
+        st.landing_out, st.landing_gone, out_volumes = native_spawns.take_out(g, p, landing_zones, st.gone(),
+                                                                             volumes=not st.pieces_cleared)
+        hide_volumes = hide_volumes + out_volumes
+        if st.landing_out:
+            print("    the map's landings no zone holds taken out (%s): %d actors" % (
+                ', '.join(st.landing_out['prefabs']), len(st.landing_out['taken'])))
     cleared_record = None
     if cleared:
         taken = st.gone()
@@ -3757,6 +3777,9 @@ def write_and_verify(st):
         import native_world
         from package import Package as Reader
         native_world.read_back(Reader(dst), st.atmosphere_record, st.atmosphere)
+    # the landings no zone holds read back: none of their actors on the level's list
+    if st.landing_out:
+        native_spawns.verify_taken(q, st.landing_out)
     # the map's Kismet read back: none of the deleted pieces it let go of held
     if st.kismet_record:
         import kismet_cut
@@ -3927,11 +3950,16 @@ def build(st):
     # the map's Kismet lets go of the deleted pieces it names (kismet_cut.py: its references emptied, an event left with
     # no originator switched off), so its script acts on nothing that is no longer in the map
     st.kismet_record = None
-    if st.kismet_cuts:
+    hidden_now = {h['export'] for h in st.hidden}
+    cut_now = {p.by_name[PL + n] for n in st.kismet_cuts or () if PL + n in p.by_name and p.by_name[PL + n] in hidden_now}
+    # and of the landings no zone holds, which edits_in_place takes out whole (native_spawns.take_out; KB-38): the
+    # intro's hide list names their prefabs and the Skyranger's dust, a variable their evac volume or sound
+    if st.landing_zones:
+        import native_spawns
+        cut_now |= native_spawns.unheld_actors(p, st.landing_zones)
+    if cut_now:
         import kismet_cut
-        hidden_now = {h['export'] for h in st.hidden}
-        st.kismet_record = kismet_cut.cut(g, p, {p.by_name[PL + n] for n in st.kismet_cuts
-                                                 if PL + n in p.by_name and p.by_name[PL + n] in hidden_now})
+        st.kismet_record = kismet_cut.cut(g, p, cut_now)
         if st.kismet_record:
             print("    the map's Kismet lets go of %d deleted %s: %d references emptied, %d %s switched off" % (
                 len({r['actor'] for r in st.kismet_record['cut']}),

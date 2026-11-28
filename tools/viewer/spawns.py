@@ -8,7 +8,8 @@ six soldier points. Each goes to the line's StartLoc plus a fixed offset turned 
 takes StartDir's turn, the others their own yaw turned as the frame's is (AdjRotation), and the soldier points face a
 quarter turn on (FaceRot). An "inside" line (ESL_Inside) puts the six points 288 units further back (AdjustOffsets).
 A plain Enemy Within install plays the map's own landings where they stand; the Build moves them by the same offsets
-(tools/bake/native_spawns.py), so one list of zones gives the same landing both ways.
+(tools/bake/native_spawns.py), so one list of zones gives the same landing both ways, and takes out each landing no
+zone holds (unheld, unheld_actors; KNOWN-BUGS.md KB-38).
 
 A zone, as the project saves it (research/editor-contracts.md, `landingZones`):
   {id, location: [x, y, z] (StartLoc), direction: north | east | south | west (StartDir), kind (ESpawnLoc),
@@ -382,20 +383,20 @@ def frame_archetype(archetype):
 def own_landings(scene):
     """The map's own landings as zones, in order: export 22's `landings` (each with its group and actors), else the
     drop zone frames among the export's pieces (no group, ordered by actor name). Each: dict(zone, group, frame
-    (actor path), actors (export 22's list or None)); a landing with no frame (fit_zone) has frame None and
-    fitted True."""
+    (actor path), actors (export 22's list or None), landing (export 22's record or None)); a landing with no frame
+    (fit_zone) has frame None and fitted True."""
     found = []
     bottom = ((scene.get('tileGrid') or {}).get('origin') or [None, None, None])[2]
     for landing in scene.get('landings') or []:
         frame = next((a for a in landing.get('actors') or [] if a.get('role') == 'frame'), None)
         if frame:
             found.append(dict(zone=zone_of_frame(frame['location'], frame['rotation'][1]), group=landing.get('group'),
-                              frame=frame['path'], actors=landing.get('actors')))
+                              frame=frame['path'], actors=landing.get('actors'), landing=landing))
         else:
             zone = fit_zone(landing.get('actors'), bottom)
             if zone:
                 found.append(dict(zone=zone, group=landing.get('group'), frame=None, actors=landing.get('actors'),
-                                  fitted=True))
+                                  fitted=True, landing=landing))
     if found or scene.get('landings') is not None:
         return found
     frames = sorted((o for o in scene.get('objects') or [] if o.get('layer') == 'base' and frame_archetype(o.get('archetype'))),
@@ -405,8 +406,40 @@ def own_landings(scene):
         if o['actor'] in seen:
             continue
         seen.add(o['actor'])
-        found.append(dict(zone=zone_of_frame(o['location'], o['rotation'][1]), group=None, frame=o['actor'], actors=None))
+        found.append(dict(zone=zone_of_frame(o['location'], o['rotation'][1]), group=None, frame=o['actor'], actors=None,
+                          landing=None))
     return found
+
+
+def unheld(zones, own_count):
+    """The map's own landings (their indices among own_landings) that no zone holds: those past the zones own_slots
+    gives them, which the Build takes out of the map (KNOWN-BUGS.md KB-38, F-264). None while no zone holds any
+    landing (a list that marks none Plain EW): every landing then stays where the map has it. Since own_slots hands
+    the landings out in the game's order, these are the last groups, and the groups kept keep their numbers.
+    web/spawns.js unheldLandings is the twin."""
+    held = len(own_slots(zones, own_count))
+    return list(range(held, own_count)) if held else []
+
+
+def unheld_actors(own, zones):
+    """What of the map's landings no zone holds (unheld) goes: dict(prefabs (the landings' and their grounded
+    Skyrangers' prefab instances, by name), actors (paths)). A landing takes its grounded Skyranger with it unless a
+    landing a zone holds has the same one. `own`: own_landings' list (a landing of an export before 22 has no record,
+    and nothing of it is named). web/spawns.js unheldActors is the twin."""
+    gone = unheld(zones, len(own))
+    kept = {((o.get('landing') or {}).get('skyranger') or {}).get('prefab') for k, o in enumerate(own) if k not in gone}
+    prefabs, actors = [], set()
+    for k in gone:
+        landing = own[k].get('landing')
+        if not landing:
+            continue
+        prefabs.append(landing['prefab'])
+        actors |= {a['path'] for a in landing.get('actors') or []}
+        sky = landing.get('skyranger')
+        if sky and sky.get('prefab') not in kept and sky['prefab'] not in prefabs:
+            prefabs.append(sky['prefab'])
+            actors |= {a['path'] for a in sky.get('actors') or []}
+    return dict(prefabs=prefabs, actors=actors)
 
 
 def main(argv=None):

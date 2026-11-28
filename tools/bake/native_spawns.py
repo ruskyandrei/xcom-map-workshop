@@ -21,6 +21,12 @@ switch names the Skyranger and the frame). A player start based on another actor
 The Skyranger is in the baked tile data: a rebuild volume goes over its old place and its new one, which is seeded as
 a copy's is.
 
+A landing no zone holds (the compiler's `takenOut`: the prefabs spawns.unheld_actors names; KNOWN-BUGS.md KB-38, F-264)
+is taken out of the map whole (take_out): its prefab instance and every actor it places, and its grounded Skyranger's
+prefab instance, actors and dust, each slot in the level's list emptied as a delete is made. A plain install finds its
+landings by the level's prefab instances (F-96), so with them gone it lands at the zones alone; LWR spawns its landing
+from the landings kept. The Skyranger's old tiles are rebuilt, and the relight takes it away as a removed caster.
+
 A full Build's relight sees the move (F-98): native_copy.py hands each moved piece with a mesh to relight.py as
 moved in place (--moved-in-place, with its old pose), so its shadow leaves the old place and falls at the new one. Its
 own lightmap and shadow maps keep their bake.
@@ -151,6 +157,75 @@ def apply(g, p, zones, gone=()):
                                   new=new['tiles'] if new else None, seeded=new['seeded'] if new else 0))
         report.append(dict(m, tiles=tiles))
     return report, volumes
+
+
+def unheld_actors(p, zones):
+    """The actors (export indices) of the landings the compiler names to take out (`zones['takenOut']`, prefab
+    instances by name): each prefab instance and the placed actors of its ArchetypeToInstanceMap, and the grounded
+    Skyranger's dust (scene_metadata.landing_metadata's role `dust`), which stands beside its prefab. Empty when it
+    names none."""
+    names = set((zones or {}).get('takenOut') or ())
+    if not names:
+        return set()
+    level = 'TheWorld.PersistentLevel.'
+    out = set()
+    for name in sorted(names):
+        i = p.by_name.get(level + name)
+        if i is None or p.cls(i) != 'PrefabInstance':
+            raise ValueError('the map has no prefab instance %s to take out with its landing' % name)
+        out.add(i)
+        for _, inst in scene_metadata.prefab_pairs(p, i):
+            if inst > 0 and p.name(inst).startswith(level) and p.name(inst).count('.') == 2:
+                out.add(inst)
+    for landing in scene_metadata.landing_metadata(p):
+        sky = landing.get('skyranger')
+        if sky and sky['prefab'] in names:
+            out |= {p.by_name[a['path']] for a in sky['actors'] if a['role'] == 'dust' and a['path'] in p.by_name}
+    return out
+
+
+def take_out(g, p, zones, gone=(), volumes=True):
+    """The landings no zone holds taken out of the map (`g` the grower of package `p`; unheld_actors): each actor's
+    slot in the level's list emptied, but those the edit has taken out already (`gone`, export indices: a piece the
+    project deletes). A piece in the baked tiles (the grounded Skyranger) gets a rebuild volume over its tiles, unless
+    `volumes` is false (a cleared map, whose one volume covers the grid). Returns (the record: dict(prefabs, taken
+    (short names), casters (those with a mesh, for the relight), tiles) or None, the export indices taken, the
+    rebuild volumes to add to the level)."""
+    import native_copy
+    wanted = unheld_actors(p, zones)
+    if not wanted:
+        return None, set(), []
+    _, _, listed = native_copy.actor_list(p, g.export_data(p.by_name['TheWorld.PersistentLevel']))
+    take = {i for i in wanted if i in set(listed) and i not in set(gone)}
+    grid = native_copy.level_grid(p)
+    out_volumes, tiles, casters = [], [], []
+    for i in sorted(take):
+        if not native_copy.has_mesh(p, i):
+            continue
+        casters.append(p.name(i).split('.')[-1])
+        if volumes and native_copy.collides(p, i):
+            box = native_copy.piece_box(p, i, p.own(i, 'Location', [0.0, 0.0, 0.0]), p.own(i, 'Rotation', [0, 0, 0]))
+            hidden = native_copy.hide_tiles(g, p, box, grid)
+            if hidden:
+                out_volumes.append(hidden['volume']['export'])
+                tiles.append(dict(actor=p.name(i).split('.')[-1], tiles=hidden['tiles']))
+    if take:
+        native_copy.empty_slots(g, p, take)
+    record = dict(prefabs=sorted((zones or {}).get('takenOut') or ()),
+                  taken=sorted(p.name(i).split('.')[-1] for i in take), casters=casters, tiles=tiles)
+    return record, take, out_volumes
+
+
+def verify_taken(q, record):
+    """The written map `q` read back: no actor the landings' take-out took is on the level's list. Raises ValueError
+    naming those that are."""
+    import native_copy
+    if not record:
+        return
+    listed = {q.name(i).split('.')[-1] for i in native_copy.level_actors(q) if i > 0}
+    left = sorted(set(record['taken']) & listed)
+    if left:
+        raise ValueError("the landings' take-out left %s on the level's list" % ', '.join(left))
 
 
 # ---------------------------------------------------------------- the base map's spawn points (editor spawns plan, SP6)

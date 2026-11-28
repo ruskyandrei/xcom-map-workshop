@@ -158,6 +158,31 @@ export function ownLandings(scene) {
     .sort((a, b) => a.actor.localeCompare(b.actor)).filter(o => !seen.has(o.actor) && seen.add(o.actor))
     .map(o => ({ zone: zoneOfFrame(o.location, o.rotation[1]), group: null, frame: o.actor, landing: null }));
 }
+/** The map's own landings (their indices among ownLandings) that no zone holds: those past the zones ownSlots gives
+ *  them, which the Build takes out of the map (KNOWN-BUGS.md KB-38, F-264); none while no zone holds any (spawns.py
+ *  unheld). They are the last groups, so the groups kept keep their numbers. */
+export function unheldLandings(zones, ownCount) {
+  const held = ownSlots(zones, ownCount).length;
+  return held ? Array.from({ length: ownCount - held }, (_, k) => held + k) : [];
+}
+/** What of the map's landings no zone holds goes (spawns.py unheld_actors): { prefabs, actors (a Set of paths) }, each
+ *  landing with its grounded Skyranger unless a landing a zone holds has the same one. `own`: ownLandings' list. */
+export function unheldActors(own, zones) {
+  const gone = unheldLandings(zones, own.length), prefabs = [], actors = new Set();
+  const kept = new Set(own.filter((_, k) => !gone.includes(k)).map(o => o.landing?.skyranger?.prefab).filter(Boolean));
+  for (const k of gone) {
+    const landing = own[k].landing;
+    if (!landing) continue;
+    prefabs.push(landing.prefab);
+    for (const a of landing.actors ?? []) actors.add(a.path);
+    const sky = landing.skyranger;
+    if (sky && !kept.has(sky.prefab) && !prefabs.includes(sky.prefab)) {
+      prefabs.push(sky.prefab);
+      for (const a of sky.actors ?? []) actors.add(a.path);
+    }
+  }
+  return { prefabs, actors };
+}
 /** The project's starting list (the plan's rule 3): the map's own landings first, each joined with the install's
  *  line at the same place and marked `ew: true` (plain EW plays it), then the install's other lines in their order. A
  *  landing no line matches is a zone with `lwr: false`, so that the list unchanged gives LWR the lines it had. Each

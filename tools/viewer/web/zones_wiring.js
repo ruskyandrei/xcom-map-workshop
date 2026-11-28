@@ -28,7 +28,7 @@ import { zoneServes } from './missions.js';
 import { uuid } from './project.js';
 import { showMapMenu } from './scene_start.js';
 import { DIRECTIONS as ZONE_DIRECTIONS, draggedHeight, evacBox, explicitEw, groundOf, landingUnmoved, markedEw, ownLandings,
-         ownSlots, placedZone, soldierSpots, turn as turnBy, yawOf } from './spawns.js';
+         ownSlots, placedZone, soldierSpots, turn as turnBy, unheldActors, yawOf } from './spawns.js';
 import { remember } from './storage.js';
 import { plural } from './dom_words.js';
 import { gameToView } from './handles.js';
@@ -181,11 +181,12 @@ export function createZonesWiring({ $, banner, camera, controls, copyThing, edit
     });
     landingPanel();
   }
-  // The map's own landing pieces (the frame, the Skyranger) whose zone has moved from where the map has them (as the
-  // Build reckons it: spawns.js landingUnmoved, so a zone a unit off its frame keeps them): the zone draws them, the
-  // pieces are not shown
+  // The map's own landing pieces (the frame, the Skyranger) the view doesn't show: a landing's whose zone has moved
+  // from where the map has them (as the Build reckons it: spawns.js landingUnmoved, so a zone a unit off its frame
+  // keeps them), which the zone draws, and a landing's that no zone holds, which the Build takes out (spawns.js
+  // unheldActors; KNOWN-BUGS.md KB-38)
   function movedLandingActors() {
-    const { zones, own, slots } = zoneState(), out = new Set();
+    const { zones, own, slots } = zoneState(), out = new Set(unheldActors(own, zones).actors);
     for (const [k, j] of slots) {
       const o = own[j], z = zones[k];
       if (landingUnmoved(z, o)) continue;
@@ -341,7 +342,9 @@ export function createZonesWiring({ $, banner, camera, controls, copyThing, edit
     if (bare.length) notes.push(`Soldier point${bare.length === 1 ? '' : 's'} ${bare.join(', ')} ${bare.length === 1 ? 'is' : 'are'} over no floor: lay floor there.`);
     if (blocked.length) notes.push(`A piece stands on soldier point${blocked.length === 1 ? '' : 's'} ${blocked.join(', ')}.`);
     if (!slots.has(k) && z.lwr === false) notes.push('Neither Long War nor plain EW uses it: it is never played.');
-    if (slots.has(k) && slots.size < own.length) notes.push(`Plain EW also lands at ${plural(own.length - slots.size, 'more of the map\'s own landing')}, where the map has ${own.length - slots.size === 1 ? 'it' : 'them'}: mark ${own.length - slots.size === 1 ? 'another zone' : 'more zones'} Plain EW to move ${own.length - slots.size === 1 ? 'it' : 'them'}.`);
+    // (a landing no zone holds is taken out by the Build, its Skyranger with it: KB-38)
+    const left = own.length - slots.size;
+    if (slots.has(k) && left > 0) notes.push(`The map's other ${left === 1 ? 'landing is' : `${left} landings are`} taken out of the map with ${left === 1 ? 'its Skyranger' : 'their Skyrangers'}: mark ${left === 1 ? 'another zone' : 'more zones'} Plain EW to keep ${left === 1 ? 'it' : 'them'}.`);
     return notes;
   }
   $('landingToggle').checked = landingLayer.visible;
@@ -368,15 +371,19 @@ export function createZonesWiring({ $, banner, camera, controls, copyThing, edit
     }, 'Copied the landing zone');
     pickZone(id);
   }
-  // Deleting the only zone marked Plain EW marks the first zone left, so plain EW always has one
+  // Deleting the only zone marked Plain EW marks the first zone left, so plain EW always has one. A zone that held one
+  // of the map's own landings takes the map's last held landing with it (the Build takes it out: KB-38), which the
+  // hint says
   function deleteZone() {
     let moved = false;
+    const held = zoneState().slots.size;
     changeZone(pickedZone, (zones, k) => {
       const [gone] = zones.splice(k, 1);
       if (gone.ew && zones.length && !zones.some(z => z.ew)) { zones[0] = { ...zones[0], ew: true }; moved = true; }
       return zones;
     }, 'Deleted the landing zone');
-    if (moved) flashHint('Deleted the landing zone · zone 1 is now plain EW\'s · Ctrl+Z undoes');
+    const lost = zoneState().slots.size < held;
+    if (moved || lost) flashHint(`Deleted the landing zone${moved ? ' · zone 1 is now plain EW\'s' : ''}${lost ? ` · the map's landing ${held} goes with it` : ''} · Ctrl+Z undoes`);
     pickZone(null);
   }
   // the panel's Copy copies, as a piece's does (Ctrl+V or a click then places it; Ctrl+D makes one beside at once)

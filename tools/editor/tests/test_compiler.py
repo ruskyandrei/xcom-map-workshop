@@ -1699,6 +1699,49 @@ class ClearTests(unittest.TestCase):
         _, report = compile_project(dict(doc, cleared=True), s)
         self.assertNotIn('area-light-unresolved', noted(report))
 
+    def test_a_landing_no_zone_holds_is_taken_out_with_its_skyranger(self):
+        # KB-38, F-264: the Farm's two landings (export 22's records); one zone marked Plain EW holds the first, and the
+        # second goes, its Skyranger with it: noted, named to the Build by its prefabs, its pieces' edits not warned of
+        s = clear_scene()
+
+        def landing(prefab, group, frame, sky, at):
+            return dict(prefab=prefab, group=group,
+                        actors=[dict(role='frame', path=PL + frame, location=[at[0], at[1], 0], rotation=[0, 0, 0])],
+                        skyranger=dict(prefab=sky, actors=[dict(role='mesh', path=PL + 'Sky_' + sky, location=[at[0], at[1] - 1290, 0],
+                                                                rotation=[0, 0, 0])]))
+        s['landings'] = [landing('PrefabInstance_0', 'Group0', 'XComLevelActor_60', 'PrefabInstance_11', (720, -1680)),
+                         landing('PrefabInstance_2', 'Group1', 'XComLevelActor_70', 'PrefabInstance_10', (-1200, 600))]
+        s['objects'] += [part('XComLevelActor_70', at=(-1200, 600, 0), archetype=FRAME)]
+        one = [dict(ZONE, ew=True)]
+        spec, report = compile_project(document(landingZones=one), s)
+        self.assertTrue(report['ok'], refused(report))
+        self.assertEqual(spec['landingZones']['takenOut'], ['PrefabInstance_2', 'PrefabInstance_10'])
+        out = next(d for d in report['notes'] if d['code'] == 'landing-own-out')
+        self.assertEqual((out['landings'], out['prefabs']), ([2], ['PrefabInstance_2', 'PrefabInstance_10']))
+        self.assertIn('Group1', out['message'])
+        self.assertNotIn('landing-ew-fewer', warned(report))
+        _, native = compiler.native_split(spec)
+        self.assertEqual(native['landingZones']['takenOut'], ['PrefabInstance_2', 'PrefabInstance_10'])
+        # a piece of the landing that goes, deleted, is no warning; one of the landing kept is (F-45)
+        _, report = compile_project(document([dict(target=target('XComLevelActor_70'), deleted=True)], landingZones=one), s)
+        self.assertNotIn('landing-zone', warned(report))
+        _, report = compile_project(document([dict(target=target('XComLevelActor_60'), deleted=True)], landingZones=one), s)
+        self.assertIn('landing-zone', warned(report))
+        # both landings held: nothing goes
+        second = dict(ZONE, id='z2', location=[-1199, 599, 64], ew=True)
+        spec, report = compile_project(document(landingZones=one + [second]), s)
+        self.assertNotIn('takenOut', spec['landingZones'])
+        self.assertNotIn('landing-own-out', noted(report))
+        # a Skyranger the kept landing shares stays: only the landing's own prefab goes
+        s['landings'][1]['skyranger'] = s['landings'][0]['skyranger']
+        spec, _ = compile_project(document(landingZones=one), s)
+        self.assertEqual(spec['landingZones']['takenOut'], ['PrefabInstance_2'])
+        # no zone holds any (each is kept for a mission): every landing stays, warned of as before
+        mission = dict(ZONE, id='z0', missionType='eMission_Abduction')
+        spec, report = compile_project(document(landingZones=[mission]), s)
+        self.assertNotIn('takenOut', spec['landingZones'])
+        self.assertEqual(next(d for d in report['warnings'] if d['code'] == 'landing-ew-fewer')['missing'], 2)
+
     def test_landing_zones_checked_and_carried(self):
         s = clear_scene()
         spec, report = compile_project(document(landingZones=[ZONE]), s)

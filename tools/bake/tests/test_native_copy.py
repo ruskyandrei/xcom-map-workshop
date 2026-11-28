@@ -260,7 +260,7 @@ class CommandLine(unittest.TestCase):
         states = dict(pieces=[dict(label='XComDestructibleActor_103', mesh='Kit.Meshes.Window_DAMAGE',
                                    wholeMesh='Kit.Meshes.Window'), dict(label='XComDestructibleActor_7', look='material')])
         st = types.SimpleNamespace(p=types.SimpleNamespace(by_name={'TheWorld.PersistentLevel.XComLevelActor_138': 7}),
-                                   sections=sections, hidden=hidden, landing_record=landing, light_state=None,
+                                   sections=sections, hidden=hidden, landing_record=landing, landing_out=None, light_state=None,
                                    registration=None, copy_members={}, cleared_record=None, sun_turned=True,
                                    state_record=states)
         with tempfile.TemporaryDirectory() as d, mock.patch.object(native_copy, 'sky_dome', lambda p, i: False), \
@@ -1625,7 +1625,7 @@ class NativeCopy(unittest.TestCase):
         self.assertTrue(native_copy.sky_dome(p, under) and native_copy.sky_dome(p, upper))
         self.assertFalse(native_copy.sky_dome(p, p.by_name[PL + 'XComDestructibleActor_45']))
         hidden = [dict(name=n, export=p.by_name[PL + n]) for n in ('XComLevelActor_63', 'XComLevelActor_257', 'XComDestructibleActor_45')]
-        st = types.SimpleNamespace(p=p, sections=[], hidden=hidden, landing_record=None, light_state=None, registration=None,
+        st = types.SimpleNamespace(p=p, sections=[], hidden=hidden, landing_record=None, landing_out=None, light_state=None, registration=None,
                                    copy_members={}, cleared_record=None, sun_turned=False, state_record=None)
         with tempfile.TemporaryDirectory() as d:
             cmd = native_copy.relight_command(st, Path(d) / 'grown.upk', Path(d), 'URB_Bar_Sky', 'URB_Bar_Sky_Lighting', 600.0,

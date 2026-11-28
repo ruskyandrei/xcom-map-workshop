@@ -38,7 +38,7 @@ import { actorMatrix } from './gizmo.js';
 import { setParagraphs } from './missions.js';
 import { isStream, optionsOf, recordOf } from './piece_records.js';
 import { targetKey, uuid } from './project.js';
-import { landingUnmoved, yawOf } from './spawns.js';
+import { landingUnmoved, unheldActors, yawOf } from './spawns.js';
 import { recall, remember } from './storage.js';
 import { plural, short, text } from './dom_words.js';
 
@@ -66,11 +66,13 @@ export function createEffectsWiring({ $, actorPose, assetUrl, baseMatrix, camera
     return actorMatrix(location, rotation ?? [0, 0, 0]).multiply(new THREE.Matrix4().makeScale(scale[0], scale[2], scale[1]));
   }
   // The map's own landings moved to another zone (as the Build reckons it: spawns.js landingUnmoved): actor path ->
-  // { from, to } for their Skyrangers' actors
+  // { from, to } for their Skyrangers' actors; and the landings no zone holds, which the Build takes out with their
+  // Skyrangers (spawns.js unheldActors; KNOWN-BUGS.md KB-38): actor path -> null
   function landingShifts() {
     const out = new Map();
     if (!effectsAvailable()) return out;
     const { zones, own, slots } = zoneState();
+    for (const path of unheldActors(own, zones).actors) out.set(path, null);
     for (const [k, j] of slots) {
       const o = own[j], z = zones[k];
       if (landingUnmoved(z, o)) continue;
@@ -154,8 +156,9 @@ export function createEffectsWiring({ $, actorPose, assetUrl, baseMatrix, camera
       const carrier = effectFollows(root) ? ownerRoot(o.carriedBy) : null;
       if (!root.userData.edit) {
         let matrix = base;
-        const shift = o.landingRole ? shifts.get(o.actor) : null;
-        if (shift) {
+        const shift = o.landingRole ? shifts.get(o.actor) : undefined;
+        if (shift === null) root.userData.derivedGone = true;      // (its landing is taken out)
+        else if (shift) {
           const d = yawOf(shift.to.direction) - yawOf(shift.from.direction), [pi, y, w] = o.rotation ?? [0, 0, 0];
           matrix = actorMatrix(carried(o.location, shift.from, shift.to), [pi, y + d, w]);
         } else if (carrier?.userData.deleted) root.userData.derivedGone = true;
