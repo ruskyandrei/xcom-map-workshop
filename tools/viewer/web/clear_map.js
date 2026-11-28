@@ -25,7 +25,8 @@ import * as THREE from 'three';
 import { call } from './api.js';
 import { LEVEL, TILE } from './constants.js';
 import { onHub, runHub } from './edit_hub.js';
-import { CLEAR_PARTS, PART_LABELS, WINDOW_PARTS, keepsOutside, partCleared, partsAfter, triggerCount, triggerWords } from './clear_parts.js';
+import { CLEAR_PARTS, PART_LABELS, WINDOW_PARTS, keepsOutside, partCleared, partsAfter, patchLevels, patchesDropped, triggerCount,
+         triggerWords } from './clear_parts.js';
 import { activeMapId, areaBindings, askedPick, builderMode, cleared, clearedParts, data, effectRoots,
          landingActors, landingLines, landingZones, lightRoots, missionIndex, missionMoves, missionPickValue,
          playStatus, project, projectMissions, projectPicture, roots, setAreaBindings, setAskedPick, setClearedParts,
@@ -256,6 +257,8 @@ export function createClearMap({ $, addEffectRoots, addLightRoots, addRoots, all
     // (an export before 39 doesn't count them: the row says nothing, and the Build takes what there is)
     const t = data?.triggerCounts, triggers = partCleared(clearedParts, 'triggers') ? 0 : t ? triggerCount(t) : 1;
     const fxWords = [fx.effects && plural(fx.effects, 'effect'), fx.sounds && plural(fx.sounds, 'sound')].filter(Boolean).join(', ');
+    // Long War's patch levels the missions the project keeps stream, none once dropped (its part or the pieces' cleared)
+    const patches = patchesDropped(clearedParts) ? { names: [], hidden: 0 } : patchLevels(data, headerMissions().map(m => m.mission));
     return {
       pieces: { count: plan.pieces, words: plural(plan.pieces, 'piece') },
       lights: { count: plan.lights, words: plural(plan.lights, 'light') },
@@ -263,8 +266,12 @@ export function createClearMap({ $, addEffectRoots, addLightRoots, addRoots, all
       spawns: { count: points, words: plural(points, 'point') },
       zones: { count: extraZones, words: `${extraZones} of ${zones.length}, one kept` },
       triggers: { count: triggers, words: t ? triggerWords(t) : '' },
+      patches: { count: patches.names.length,
+                 words: [plural(patches.names.length, 'level'), patches.hidden && plural(patches.hidden, 'hidden piece')].filter(Boolean).join(', ') },
     };
   }
+  // A part the project's clears took: its own mark, or for Long War's patch levels the pieces' too (KB-23)
+  const partDone = k => partCleared(clearedParts, k) || (k === 'patches' && patchesDropped(clearedParts));
   // A part the window can't take: nothing of it stands, but the pieces before they are cleared (their clear also takes
   // the map's volumes, cover and stains, and lets the grid shrink)
   const partEmpty = (k, counts) => !counts[k].count && !(k === 'pieces' && !partCleared(clearedParts, 'pieces'));
@@ -276,7 +283,7 @@ export function createClearMap({ $, addEffectRoots, addLightRoots, addRoots, all
     for (const [k, row] of clearDialog.rows) {
       const c = windowCounts[k], empty = partEmpty(k, windowCounts), box = row.querySelector('input');
       row.querySelector('.tickval').textContent = empty || !c.count ? 'none' : c.words;
-      row.querySelector('.chip')?.toggleAttribute('hidden', !partCleared(clearedParts, k));
+      row.querySelector('.chip')?.toggleAttribute('hidden', !partDone(k));
       row.classList.toggle('none', empty);
       box.disabled = empty;
       if (empty) box.checked = false;
@@ -303,6 +310,7 @@ export function createClearMap({ $, addEffectRoots, addLightRoots, addRoots, all
     }
     // (the landings the kept zone doesn't hold go whole in the Build: KB-38)
     if (has('zones') && ownLandings(data).length > 1) notes.push('The map\'s other landings go with their zones, their Skyrangers too.');
+    if (has('patches') && !has('pieces') && !cleared) notes.push('The map\'s pieces stay as the original made them, without Long War\'s cover blocks, ladders, lights and fixes.');
     if (has('spawns') && plainEw()) warn.push('Plain Enemy Within puts the aliens at the map\'s pods and Meld points, and the clear deletes them: place new ones on your floors with the Add panel\'s Spawn points.');
     $('clearMapPlan').textContent = notes.join(' '); $('clearMapPlan').hidden = !notes.length;
     $('clearMapWarn').textContent = warn.join(' '); $('clearMapWarn').hidden = !warn.length;
@@ -625,11 +633,13 @@ export function createClearMap({ $, addEffectRoots, addLightRoots, addRoots, all
     setMissionPickValue(String(missionIndex));
     setStreamSet(shownStreams());
   }
-  // The streams the mission picked shows: its record's, but on a cleared map none of LWR's patch levels, which its
-  // build streams none of (their pieces, lights, effects and spawn points were made for the map that is gone; KB-23).
+  // The streams the mission picked shows: its record's, but none of LWR's patch levels once the project drops them (a
+  // cleared map, whose build streams none of them: their pieces, lights, effects and spawn points were made for the map
+  // that is gone, KB-23; or the patch levels' own part, KB-39).
   function shownStreams() {
     const names = missionIndex >= 0 ? (data?.preview ? [] : data?.missions ?? [])[missionIndex]?.streams ?? [] : [];
-    return new Set(names.filter(s => !(cleared && data.streams?.[s]?.kind === 'lwr')));
+    const dropped = patchesDropped(clearedParts);
+    return new Set(names.filter(s => !(dropped && data.streams?.[s]?.kind === 'lwr')));
   }
 
   // The scene's pieces changed (the edit hub's scene run, edit_hub.js): the ground grid drawn again if its pieces did.

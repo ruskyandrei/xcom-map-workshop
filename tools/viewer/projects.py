@@ -38,12 +38,12 @@ SCHEMA = 'xcom-map-workshop/project'
 # 9: the parts the project cleared (`cleared`: {part: {keepOutside?}}); 10: the map's fog and colour the project changes
 # (`atmosphere`: {fog?, postProcess?}) and its time of day (`sun`); 11: a piece listed with its building's floor though
 # it collides with nothing (`overrides[].hidesWithFloor`, `added[].hidesWithFloor`: true; F-148); 12: a prop built
-# already broken (`overrides[].state`, `added[].state`: "damaged" or "destroyed"; the broken props plan, S21). 1 to 11
-# are read too, and saved as 12.
-SCHEMA_VERSION = 12
-READ_VERSIONS = (1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12)
+# already broken (`overrides[].state`, `added[].state`: "damaged" or "destroyed"; the broken props plan, S21); 13: Long
+# War's patch levels cleared on their own (`cleared.patches`; KB-39). 1 to 12 are read too, and saved as 13.
+SCHEMA_VERSION = 13
+READ_VERSIONS = (1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13)
 # the parts a clear marks (the compiler's mission_edits.CLEAR_PARTS; the page's clear_parts.js CLEAR_PARTS)
-CLEAR_PARTS = ('pieces', 'lights', 'effects', 'triggers')
+CLEAR_PARTS = ('pieces', 'lights', 'effects', 'triggers', 'patches')
 MAX_BYTES = 32 << 20
 ID = re.compile(r'[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}')
 SHA256 = re.compile(r'[0-9a-f]{64}')

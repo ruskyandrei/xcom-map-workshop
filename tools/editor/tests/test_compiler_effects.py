@@ -106,10 +106,10 @@ class Gates(unittest.TestCase):
         # schema 3 brought effects' and sounds' records; 4 (the spawns plan, SP8), 5 (the background sound and a
         # clear that keeps the triggers), 6 (what Long War Rebalance is told of the map), 7 (the diagonal cover the
         # project marks), 8 (a building's floors as the cursor's), 9 (the parts a clear takes), 10 (the map's fog
-        # and colour), 11 (a piece listed with its building's floor) and 12 (a prop built broken) read them as 3 does; a
-        # schema past them is refused
-        self.assertEqual((compiler.SCHEMA_VERSION, compiler.READ_VERSIONS), (12, (1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12)))
-        _, report = compile_project(document([], schemaVersion=13), effects_scene())
+        # and colour), 11 (a piece listed with its building's floor), 12 (a prop built broken) and 13 (Long War's
+        # patch levels cleared on their own) read them as 3 does; a schema past them is refused
+        self.assertEqual((compiler.SCHEMA_VERSION, compiler.READ_VERSIONS), (13, (1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13)))
+        _, report = compile_project(document([], schemaVersion=14), effects_scene())
         self.assertEqual(codes(report), ['schema'])
 
 

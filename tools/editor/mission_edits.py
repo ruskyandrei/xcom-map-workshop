@@ -35,8 +35,12 @@ import spawns
 
 # The parts of a map a clear takes that the Build acts on (private/plans/done/modular-clear-plan.md, section 2), the
 # project's `cleared` keys: its pieces and ground (with what belonged to them), its lights, its effects and sounds, its
-# triggers and sight points. The spawn points and the landing zones a clear takes are records of their own.
-CLEAR_PARTS = ('pieces', 'lights', 'effects', 'triggers')
+# triggers and sight points, and (schema 13, KB-39) Long War's patch levels, which the records then stream none of
+# (drop_patches; nothing of the map's own goes). The spawn points and the landing zones a clear takes are records of
+# their own.
+CLEAR_PARTS = ('pieces', 'lights', 'effects', 'triggers', 'patches')
+# the parts `cleared: true` of schema 1 to 8 meant, before the patch levels were a part of their own
+LEGACY_PARTS = ('pieces', 'lights', 'effects', 'triggers')
 
 # a project's larger tile grid (stage): most of the game's own maps are under 100 tiles a side, but not all
 # (TempleShip is 45 by 203, AlienBase01 63 by 168); the editor makes up to 256 (16 November 2026; 128
@@ -118,7 +122,7 @@ class MissionEdits:
         # values when the stage doesn't run (a document that stops earlier).
         self.parts = {}             # the parts the project cleared, {part: whether it keeps the outside} (cleared_mark)
         self.pieces_cleared = self.triggers_cleared = False
-        self.drop_patches = False   # the records stream none of LWR's patch levels (cleared_mark: its pieces cleared)
+        self.drop_patches = False   # the records stream none of LWR's patch levels (cleared_mark: its pieces or they cleared)
         self.spawn_rules = None
         self.map_info = None        # what Long War Rebalance is told of the map (map_info_mark)
         self.stage_grid = None
@@ -279,7 +283,9 @@ class MissionEdits:
         clear left what stands wholly outside the play area. The Build's clear_level takes out of each part what the
         editor never showed (the pieces, the lights it edits, the spawn points and landing zones go by their own
         records); the Pieces part also lets the grid shrink, lays no ground and puts one rebuild volume over the grid.
-        `true` (schema 1 to 8) is every part, `clearKeepsOutside` on each and the triggers left out with
+        The patch levels' part (schema 13) takes nothing out of the map: the records stream none of Long War's patch
+        levels, as with the pieces cleared, and its `keepOutside` means nothing (a level goes whole).
+        `true` (schema 1 to 8) is the first four parts, `clearKeepsOutside` on each and the triggers left out with
         `clearKeepsTriggers` (F-159), so an old project builds as it did. A shape it can't read is left out
         (cleared-shape): that part, or the whole mark, is not cleared.
         Sets self.parts ({part: whether it keeps the outside}), self.pieces_cleared and self.triggers_cleared, and
@@ -297,7 +303,7 @@ class MissionEdits:
                                      record=key)
                     value = False
                 keeps[key] = value
-            parts = {k: keeps['clearKeepsOutside'] for k in CLEAR_PARTS
+            parts = {k: keeps['clearKeepsOutside'] for k in LEGACY_PARTS
                      if not (k == 'triggers' and keeps['clearKeepsTriggers'])}
         elif isinstance(cleared, dict):
             for k, v in cleared.items():
@@ -307,7 +313,7 @@ class MissionEdits:
                                      'true}: it is left out, and the map is built with that part not cleared'
                                      % (json.dumps(k), ', '.join(CLEAR_PARTS)), record='cleared', part=str(k))
                     continue
-                parts[k] = v.get('keepOutside') is True
+                parts[k] = v.get('keepOutside') is True and k != 'patches'
         elif cleared is not False:
             self.c.leave_out('cleared-shape', '"cleared" must be the parts the project cleared ({"pieces": {}, ...}) or '
                              'true or false: it is left out, and the map is built as not cleared (its pieces go by their '
@@ -322,7 +328,15 @@ class MissionEdits:
         # Build's config_lines, `dropPatches`), their pieces, lights, rebuild volumes and load scripts all made for the
         # map that is gone (KNOWN-BUGS.md KB-23, F-163); the no-spawn volumes and meld points some carry go with them.
         # The mission's own streamed levels are left. (Before, a cleared map streamed copies with the pieces out.)
-        self.drop_patches = self.pieces_cleared
+        # Their own part (schema 13) drops them from a map whose pieces stay: the hidden cover blocks they stand in
+        # place of the map's own pieces go with them, which a delete of those pieces leaves giving cover (KB-39, F-265).
+        self.drop_patches = self.pieces_cleared or 'patches' in self.parts
+        if 'patches' in self.parts and not self.pieces_cleared:
+            names = [s for _, m in self.kept_missions() for s in m.get('streams') or [] if mapsini.is_patch(s)]
+            self.c.note('patches-dropped', 'The variant streams none of Long War\'s patch levels (%s): the map\'s own pieces '
+                        'stand as the original made them, without the patches\' cover blocks, ladders, lights and the '
+                        'scripts that change them as the map loads' % (', '.join(dict.fromkeys(names)) or 'its missions stream none'),
+                        streams=list(dict.fromkeys(names)))
 
     def outside_box(self):
         """What a clear that keeps the scenery outside the play area counts as the play area, across: [x0, y0, x1, y1],

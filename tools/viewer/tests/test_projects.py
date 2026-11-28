@@ -208,7 +208,7 @@ class StoreTests(unittest.TestCase):
         self.assertIn('older than the editor', error.exception.message)
         self.assertTrue(error.exception.extra.get('stale'))
         self.store.save(ID, dict(old, schemaVersion=SCHEMA_VERSION), old['revision'])
-        self.assertEqual(self.store.load(ID)['schemaVersion'], 12)
+        self.assertEqual(self.store.load(ID)['schemaVersion'], 13)
         # schema 3 adds effects' and sounds' records (the effects and sounds plan): a schema 2 project opens, and a
         # page that saves schema 2 is as stale
         with self.assertRaises(ProjectError) as error:
@@ -238,6 +238,10 @@ class StoreTests(unittest.TestCase):
         # schema 10 adds the map's fog and colour: a page that saves schema 9 is as stale
         with self.assertRaises(ProjectError) as error:
             self.store.save(ID, dict(old, schemaVersion=9), self.store.load(ID)['revision'])
+        self.assertTrue(error.exception.extra.get('stale'))
+        # schema 13 adds Long War's patch levels to the clear's parts: a page that saves schema 12 is as stale
+        with self.assertRaises(ProjectError) as error:
+            self.store.save(ID, dict(old, schemaVersion=12), self.store.load(ID)['revision'])
         self.assertTrue(error.exception.extra.get('stale'))
         # the diagonal cover is carried as the document has it (the compiler checks each mark); another frame is refused
         marks = dict(marks=[dict(at=[48.0, 48.0, 32.0], toward=[[1, 1]])], removed=[[144.0, 48.0, 32.0]])
@@ -284,9 +288,9 @@ class StoreTests(unittest.TestCase):
         self.assertEqual((self.store.load(ID)['overrides'], self.store.load(ID)['added']), (broken['overrides'], broken['added']))
 
     def test_other_schema_versions_and_bad_documents_are_refused(self):
-        with self.assertRaises(ProjectError) as error: self.store.save(ID, document(schemaVersion=13), 0)
+        with self.assertRaises(ProjectError) as error: self.store.save(ID, document(schemaVersion=14), 0)
         self.assertEqual(error.exception.status, 409)
-        self.assertIn('schema 13', error.exception.message)
+        self.assertIn('schema 14', error.exception.message)
         self.root.mkdir(parents=True)
         (self.root / 'Bar remix.json').write_text(json.dumps(document(schemaVersion=0)), encoding='utf8', newline='\n')
         with self.assertRaises(ProjectError) as error: self.store.load(ID)
@@ -316,6 +320,10 @@ class StoreTests(unittest.TestCase):
         parts = {'pieces': {'keepOutside': True}, 'lights': {}, 'triggers': {}}
         self.store.save(ID, document(cleared=parts), self.store.load(ID)['revision'])
         self.assertEqual(self.store.load(ID)['cleared'], parts)
+        # (schema 13, KB-39) Long War's patch levels, alone or with the others
+        for parts in ({'patches': {}}, {'lights': {}, 'patches': {}}):
+            self.store.save(ID, document(cleared=parts), self.store.load(ID)['revision'])
+            self.assertEqual(self.store.load(ID)['cleared'], parts)
         for project_id in ('../escape', 'ABC', '', ID.upper()):
             with self.assertRaises(ProjectError) as error: self.store.load(project_id)
             self.assertEqual(error.exception.status, 404)

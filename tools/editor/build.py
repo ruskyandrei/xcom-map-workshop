@@ -575,7 +575,8 @@ def config_lines(maps, lz, minimods, base, variant, patch, display, intros=None,
     records in file order, the export's `missions` order, or an added kind), which Play in game picks a mission by
     (installs.build_record). missions_list: the project's `missions` (mission types plan, D1): records for those
     alone, an added kind's made from the base map's abduction record (missions.added_record); then the result says
-    missionsFromProject. drop_patches (a cleared map, KNOWN-BUGS.md KB-23): each record streams none of LWR's patch
+    missionsFromProject. drop_patches (a cleared map, KNOWN-BUGS.md KB-23, or the patch levels' part of a clear, KB-39):
+    each record streams none of LWR's patch
     levels (mapsini.drop_patches), and the result lists those it took out in droppedStreams. time_of_day (the project's
     time of day: the compiler's report `sun`, eMissionTime_Day or eMissionTime_Night): each record's TimeOfDay (every
     record of the game's has one), which a campaign draws the map for missions of that time by; the result then says
@@ -1256,11 +1257,12 @@ class Build:
         """Whether the edit leaves the Build something to make: a piece, light, flag, effect, sound, flare or spawn
         point changed, a building, a size, a clear, landing zones, a mission's objects moved, a spawn rule, what Long
         War Rebalance is told of the map, the project's own list of missions (the records the variant gets are a
-        change of their own) or a map picture (a
+        change of their own), Long War's patch levels dropped (their part of a clear alone: KB-39) or a map picture (a
         project that only gives its map a picture builds: LWR map packs plan). The compile step's test, and the one
         drop_untried asks again after it drops copies."""
         return bool(self.natives or self.native['hides'] or self.covers or self.has_patch or self.has_lights
                     or self.resizes or self.any_buildings or self.cleared or self.landing_zones is not None
+                    or self.native.get('dropPatches')
                     or self.stream_moves or self.native.get('streamHides') or self.flags_edit or self.effects_edit
                     or self.states_edit or self.marks_edit or self.spawn_rules or self.map_info or self.missions_listed is not None or pictures.named(self.doc))
 
@@ -2109,7 +2111,8 @@ class Build:
                              drop_patches=bool(self.native.get('dropPatches')), time_of_day=self.time_of_day,
                              leave_out=leave)
         if lines.get('droppedStreams'):
-            self.echo('records: stream none of the map\'s patch levels (a cleared map): %s' % ', '.join(lines['droppedStreams']))
+            self.echo('records: stream none of the map\'s patch levels (its pieces or its patch levels cleared): %s'
+                      % ', '.join(lines['droppedStreams']))
         if lines.get('leftOutStreams'):
             self.echo('records: the added missions stream none of %s, which holds nothing the battle needs'
                       % ', '.join(lines['leftOutStreams']))

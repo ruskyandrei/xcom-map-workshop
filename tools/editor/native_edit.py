@@ -34,7 +34,8 @@ def native_split(spec):
     deleted, moved, floors of boxes and volumes, old: each floor's volumes and their boxes as exported); a ladder copy
     carries its `ladder` ends
     ({foot, top} tiles), and `streamHides` ({stream: [actor]}) the streamed patches' pieces to take out of the
-    variant's copies of them (a moved or deleted ladder's helpers), `dropPatches` (a cleared map) that the variant's
+    variant's copies of them (a moved or deleted ladder's helpers), `dropPatches` (a cleared map, or its patch levels'
+    part cleared) that the variant's
     records stream none of LWR's patch levels, `streamClears` ([stream]) the missions' levels the variant streams in
     which a clear of the triggers takes what only speaks (the Build copies each with it taken: kismet_talk, the fixes
     batch plan C2), `lights` the light edits (plan 9.5: deletes,

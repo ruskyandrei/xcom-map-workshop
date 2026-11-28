@@ -36,13 +36,14 @@
 // on and the project's marks are editor_state.js's.
 import * as THREE from 'three';
 import { onHub } from './edit_hub.js';
-import { cleared, data, diagonalCarried, diagonalOn, effectsOn, foreignTemplates, lastBuild, lightsOn, missionMoves, pieces,
+import { clearedParts, data, diagonalCarried, diagonalOn, effectsOn, foreignTemplates, lastBuild, lightsOn, missionMoves, pieces,
          projectDiagonal, projectMissions, roots, setDiagonalCarried, setDiagonalOnValue, setProjectDiagonal, spawnsOn,
          volumesOn, zonesOn } from './editor_state.js';
 import { CORNERS, KIND_WORDS, TILE_SIZE, addMark, areaWords, builtWords, carryMark, cornerKey, cornerNear, deleteMark,
          marksNow, heightOf, middleOf, moveMark, ownMarks, resetMark, reworkAreas, reworkWords, reworkedBy, setCorners,
          setHalf, tileKey, tileOf, toggleCorner, turnedCorners } from './diagonal_marks.js';
 import { fromOf, isStream } from './piece_records.js';
+import { patchesDropped } from './clear_parts.js';
 import { ADDED_KINDS } from './missions.js';
 import { spawnKey } from './spawns_view.js';
 import { targetKey } from './project.js';
@@ -187,7 +188,7 @@ export function createDiagonalWiring({ $, camera, controls, flashHint, gizmo, li
   // the picked marks dashed at their floor's height, clipped to the grid, each level's name at the corner of its areas
   // lowest on the screen.
   // (the variant's missions' streams, a mission object's volume where the project's move puts it)
-  const areas = () => reworkAreas(data, corner(), { cleared, missions: projectMissions,
+  const areas = () => reworkAreas(data, corner(), { cleared: patchesDropped(clearedParts), missions: projectMissions,
                                                     moved: (stream, actor) => missionMoves.get(spawnKey(stream, actor)),
                                                     label: kind => ADDED_KINDS[kind]?.label ?? kind });
   // a sprite's scale for `px` pixels high whatever its distance (sizeAttenuation off: scale times the distance)

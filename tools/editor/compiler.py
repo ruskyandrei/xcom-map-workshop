@@ -225,9 +225,11 @@ SCHEMA = 'xcom-map-workshop/project'
 # nothing (`hidesWithFloor` on an override or an added record: FloorEdits.floor_listing, the native edit's
 # `floorListings` lane and a copy's mark; F-148); a project of schema 10 builds as it did. 12: a prop built already
 # broken (`state` on an override or an added record: state_edits.py, the native edit's `pieceStates` lane and a copy's
-# `state`; the broken props plan, S21); a project of schema 11 builds as it did.
-SCHEMA_VERSION = 12
-READ_VERSIONS = (1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12)
+# `state`; the broken props plan, S21); a project of schema 11 builds as it did. 13: Long War's patch levels cleared on
+# their own (`cleared.patches`: mission_edits.cleared_mark, the records' dropPatches; KB-39); a project of schema 12
+# builds as it did.
+SCHEMA_VERSION = 13
+READ_VERSIONS = (1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13)
 # The families whose pieces can come from another map (private/plans/done/cross-map-assets-implementation-plan.md): plain
 # scenery since EXP-37; destructible props, collectibles, fracturing pieces, doors (one actor: a leaf, or a door
 # without a frame) and physics props since EXP-39 (11 November 2026); ladders since EXP-40 run 2 the same day; effects
@@ -1935,8 +1937,9 @@ class Compiler:
         # the parts the project cleared (the clear-by-parts plan, section 4): the Build's clear_level takes out of each
         # what the editor never showed, a part that keeps the outside leaving what stands outside the play area
         # (`keepOutside`: the box), and the Pieces part puts one rebuild volume over the grid as the project has it
-        # (the grid as the project has it is the Pieces part's, which needs one: cleared_mark; the others go without)
-        parts = self.mission_edits.parts
+        # (the grid as the project has it is the Pieces part's, which needs one: cleared_mark; the others go without).
+        # Long War's patch levels' part takes nothing out of the map: it is the records' dropPatches alone (above)
+        parts = {k: v for k, v in self.mission_edits.parts.items() if k != 'patches'}
         if parts:
             box = self.mission_edits.outside_box() if any(parts.values()) else None
             grid = self.mission_edits.stage_grid or list(((self.scene.get('tileGrid') or {}).get('dimensions') or [])[:3])

@@ -1060,7 +1060,7 @@ class CompilerTests(MissionScenes, unittest.TestCase):
         self.assertTrue(report['ok'], refused(report))
 
     def test_schema_source_and_output_are_checked(self):
-        for doc, code in [(document(schemaVersion=13), 'schema'),
+        for doc, code in [(document(schemaVersion=14), 'schema'),
                           (document(source=dict(map='URB_Bar', sha256='b' * 64)), 'source-mismatch'),
                           (document(output=dict(shipAs='URB_Bar', patch='patch_x')), 'output'),
                           (document(output=dict(shipAs='Bad name', patch='patch_x')), 'output'),
@@ -1610,6 +1610,40 @@ class ClearTests(unittest.TestCase):
         # nothing cleared: no mark
         spec, report = compile_project(document(cleared={}), s)
         self.assertEqual((report['cleared'], spec.get('cleared')), (None, None))
+
+    def test_the_patch_levels_alone_are_dropped_from_a_map_whose_pieces_stay(self):
+        # KB-39 (schema 13): Long War's patch levels' part makes the records stream none of them, their hidden cover
+        # blocks and ladders with them, and takes nothing out of the map: no clear for the Build's clear_level, and the
+        # grid still only grows
+        s = clear_scene()
+        helper = part('XComLadder_11', cls='XComLadder', at=(436, 1276, 14), mesh='ladder', layer='stream',
+                      package='patch_bar', hidden=True)
+        s['streams'] = {'patch_bar': dict(kind='lwr', objects=[helper], lights=[]),
+                        'URB_Bar_CNH': dict(kind='mission', objects=[], lights=[], missionObjects=[])}
+        s['missions'] = [dict(label='Abduction', streams=['patch_bar']), dict(label='Data recovery', streams=['patch_bar', 'URB_Bar_CNH'])]
+        spec, report = compile_project(document(cleared={'patches': {}}), s)
+        self.assertTrue(report['ok'], refused(report))
+        self.assertEqual(report['cleared'], {'patches': {}})
+        self.assertEqual((spec.get('cleared'), spec['dropPatches']), (None, True))
+        self.assertIn('patches-dropped', noted(report))
+        self.assertIn('(patch_bar)', next(n['message'] for n in report['notes'] if n['code'] == 'patches-dropped'))
+        patch, native = compiler.native_split(spec)
+        self.assertEqual((native['dropPatches'], native.get('cleared')), (True, None))
+        self.assertNotIn('dropPatches', patch)
+        # its keepOutside means nothing (a level goes whole); with another part, that one alone goes to the clear
+        spec, report = compile_project(document(cleared={'patches': {'keepOutside': True}, 'lights': {}}), s)
+        self.assertTrue(report['ok'], refused(report))
+        self.assertEqual((report['cleared'], spec['cleared']['parts'], spec['dropPatches']), ({'lights': {}, 'patches': {}}, {'lights': {}}, True))
+        _, report = compile_project(document(cleared={'patches': {}}, stage={'grid': [40, 30]}), s)
+        self.assertEqual(codes(report), ['stage-grid'])
+        # with the pieces cleared too: dropped as a cleared map's are, with no note of its own
+        spec, report = compile_project(document(everything(s), cleared={'pieces': {}, 'patches': {}}), s)
+        self.assertTrue(report['ok'], refused(report))
+        self.assertEqual((sorted(spec['cleared']['parts']), spec['dropPatches']), (['pieces'], True))
+        self.assertNotIn('patches-dropped', noted(report))
+        # `cleared: true` (schema 1 to 8) names the four parts it meant
+        _, report = compile_project(document(everything(s), cleared=True), s)
+        self.assertEqual(report['cleared'], EVERY_PART)
 
     def test_a_part_it_cannot_read_is_left_out_and_the_rest_cleared(self):
         s = clear_scene()

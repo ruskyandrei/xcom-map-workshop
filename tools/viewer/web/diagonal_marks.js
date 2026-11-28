@@ -282,8 +282,8 @@ export function movedCentre(centre, from, move) {
 
 /** The areas the variant's streamed levels rework, as tile boxes [{ stream, kind ('lwr' or 'mission'), actor, lo, hi,
  *  missions (the labels of the kept missions that stream it), mutator (a bomb's or power node's volume, which Long
- *  War's bomb mutator places with them) }], none on a preview. `cleared`: a cleared map streams none of Long War's
- *  patch levels (KB-23). `missions`: the project's missions (editor state projectMissions: null, every record; else
+ *  War's bomb mutator places with them) }], none on a preview. `cleared`: the variant streams none of Long War's
+ *  patch levels (a cleared map, KB-23, or a clear of the patch levels' part, clear_parts.js patchesDropped). `missions`: the project's missions (editor state projectMissions: null, every record; else
  *  the records it keeps and the kinds it adds, an added kind's donor stream with them). `moved(stream, actor)`: the
  *  project's move of a mission object ({ location, rotation } or { deleted: true }), or none. `label(kind)`: an added
  *  kind's words (missions.js ADDED_KINDS'). */

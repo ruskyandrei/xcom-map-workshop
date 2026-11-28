@@ -1485,7 +1485,10 @@ def check_van_buildings(page):
 
 
 # the parts a clear marks in the project (web/clear_parts.js CLEAR_PARTS)
-CLEAR_PARTS = ('pieces', 'lights', 'effects', 'triggers')
+CLEAR_PARTS = ('pieces', 'lights', 'effects', 'triggers', 'patches')
+# the Long War patch levels the map's missions stream (export 13's streams of kind lwr), each once
+PATCH_LEVELS = """[...new Set((viewer.data.missions ?? []).flatMap(m => m.streams ?? []))]
+                  .filter(s => viewer.data.streams?.[s]?.kind === 'lwr')"""
 
 
 def check_clear_map(page):
@@ -1556,7 +1559,7 @@ def check_clear_map(page):
     text = page.locator('#clearMap').inner_text()
     rows = page.evaluate("""[...document.querySelectorAll('#clearMapParts .check')].map(r => ({ part: r.dataset.part,
         ticked: r.querySelector('input').checked, open: !r.querySelector('input').disabled, words: r.querySelector('.tickval').textContent }))""")
-    assert [r['part'] for r in rows] == ['pieces', 'lights', 'effects', 'spawns', 'zones', 'triggers'], rows
+    assert [r['part'] for r in rows] == ['pieces', 'lights', 'effects', 'spawns', 'zones', 'triggers', 'patches'], rows
     assert all(r['ticked'] == r['open'] for r in rows), rows
     assert rows[0]['words'] == ('%d piece%s' % (plan['pieces'], '' if plan['pieces'] == 1 else 's')), rows[0]
     assert page.locator('#clearMapOk').inner_text() == 'Clear map'
@@ -1573,6 +1576,12 @@ def check_clear_map(page):
         assert rows[5]['open'] and any(w in rows[5]['words'] for w in ('trigger', 'sight point', 'voice line')), rows[5]
         if counts.get('talk'):
             assert ('%d voice line' % counts['talk']) in rows[5]['words'], rows[5]
+    # Long War's patch levels (KB-39): counted on a map an LWR install patches, none on plain Enemy Within
+    levels = page.evaluate(PATCH_LEVELS)
+    if levels:
+        assert rows[6]['open'] and rows[6]['words'].startswith('%d level' % len(levels)), (rows[6], levels)
+    else:
+        assert rows[6]['words'] == 'none' and not rows[6]['open'], rows[6]
     # unticked, a part's leftovers that may surprise are said, and the button counts the parts
     tick = lambda part, on: page.locator('#clearMapParts [data-part="%s"] input' % part).set_checked(on)  # noqa: E731
     open_parts = [r['part'] for r in rows if r['open']]
@@ -1915,8 +1924,8 @@ def check_clear_map(page):
         assert keep['pieces'] == plan['pieces'] - keep['outside'], (keep, plan)
         page.evaluate('dims => viewer.clearMap(dims, true)', dims)
         state = page.evaluate('viewer.editState()')
-        # (schema 9: every part cleared, each keeping the outside)
-        assert state['cleared'] == {k: {'keepOutside': True} for k in CLEAR_PARTS}, state['cleared']
+        # (schema 9: every part cleared, each keeping the outside but the patch levels, which go whole)
+        assert state['cleared'] == {k: {} if k == 'patches' else {'keepOutside': True} for k in CLEAR_PARTS}, state['cleared']
         page.keyboard.press('Control+z')
         assert page.evaluate('viewer.clearedParts()') is None and page.evaluate('viewer.editState()')['cleared'] is None
     # the old clear that kept the triggers (the project's clearKeepsTriggers): every part but the triggers
@@ -1954,6 +1963,32 @@ def check_clear_map(page):
     assert page.evaluate('viewer.clearedParts()') == {'triggers': {}} and pieces_gone() == 0 and lights_gone() == 0
     page.keyboard.press('Control+z')
     assert page.evaluate('viewer.clearedParts()') is None
+    # Long War's patch levels alone (KB-39, schema 13): the mark only, the map's own pieces and lights left; their
+    # lights no longer drawn and the window's row chipped, counting none; a note says the map's pieces stay as the
+    # original made them; undone, drawn again
+    levels = page.evaluate(PATCH_LEVELS)
+    if levels:
+        lwr_lights = ("() => [...viewer.lightRoots.values()].filter(r => r.visible && r.userData.source?.stream"
+                      " && viewer.data.streams?.[r.userData.source.stream]?.kind === 'lwr').length")
+        shown = page.evaluate(lwr_lights)
+        page.evaluate("document.getElementById('projectClear').click()")
+        for r in page.evaluate("[...document.querySelectorAll('#clearMapParts .check')].map(r => r.dataset.part)"):
+            box = page.locator('#clearMapParts [data-part="%s"] input' % r)
+            if box.is_enabled():
+                box.set_checked(r == 'patches')
+        assert "without Long War's cover blocks" in page.locator('#clearMapPlan').inner_text()
+        assert page.locator('#clearMapOk').inner_text() == 'Clear 1 part'
+        page.locator('#clearMapOk').click()
+        assert page.evaluate('viewer.clearedParts()') == {'patches': {}} and not page.evaluate('viewer.cleared()')
+        assert pieces_gone() == 0 and lights_gone() == 0 and page.locator('#missionsDialog').is_hidden()
+        assert page.evaluate(lwr_lights) == 0, shown
+        page.evaluate("document.getElementById('projectClear').click()")
+        row = page.locator('#clearMapParts [data-part="patches"]')
+        assert row.locator('.chip').is_visible() and row.locator('input').is_disabled(), row.inner_text()
+        assert row.locator('.tickval').inner_text() == 'none'
+        page.keyboard.press('Escape')
+        page.keyboard.press('Control+z')
+        assert page.evaluate('viewer.clearedParts()') is None and page.evaluate(lwr_lights) == shown
     # the landing zones alone: one kept, no mark
     page.evaluate("viewer.clearParts(['zones'])")
     assert len(page.evaluate('viewer.zones()')) == 1 and page.evaluate('viewer.clearedParts()') is None

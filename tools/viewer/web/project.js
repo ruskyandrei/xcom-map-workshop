@@ -19,9 +19,10 @@ import { call } from './api.js';
 // map's own; atmosphere_rules.js) and its time of day (`sun`: { time, heading, timeOfDay, light, sky?, custom?,
 // atmosphere? }; sun_rules.js); 11: a piece listed with its building's floor though it collides with nothing
 // (`hidesWithFloor: true` on an override or an added record; F-148); 12: a prop built already broken (`state`:
-// 'damaged' or 'destroyed' on an override or an added record; the broken props plan, S21). A project of schema 1 to 11
-// opens, and saves as 12.
-export const SCHEMA = 'xcom-map-workshop/project', SCHEMA_VERSION = 12;
+// 'damaged' or 'destroyed' on an override or an added record; the broken props plan, S21); 13: Long War's patch levels
+// cleared on their own (`cleared.patches`: the variant's records stream none of them; KB-39). A project of schema 1 to
+// 12 opens, and saves as 13.
+export const SCHEMA = 'xcom-map-workshop/project', SCHEMA_VERSION = 13;
 
 // Poses as saved: game units to 1/10000, rotators in native units (65536 a turn), whole where they are within 1/1000.
 export const tidyLocation = v => Number(v.toFixed(4)) + 0;

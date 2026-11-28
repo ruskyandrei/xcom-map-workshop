@@ -2424,7 +2424,8 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
 
 <h3 id="clearmap">Clear map and landing zones</h3>
 <p><b class="ui">Clear map…</b> in the <a href="#map-menu">Map menu</a> takes parts of the map off it, or all of them:
-  its pieces and the ground, its lights, its effects and sounds, its spawn points, its landing zones and its triggers.
+  its pieces and the ground, its lights, its effects and sounds, its spawn points, its landing zones, its triggers
+  and Long War's patch levels.
   Cleared whole, the map is the start of a new one built with pieces and prefabs on an old map's light and landing.
   Cleared in part, it keeps what you want of the old map: its lights and sounds round pieces of your own, or its pieces
   without its narration. It works on any map, at any point, a changed one too.</p>
@@ -2463,6 +2464,12 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
         recovery) the Build takes what only speaks too, its opening and victory lines among them, and leaves the
         mission's own script whole, with the lines that script runs through; the Build's notes count both. The
         landing's intro script and the background sound stay.</li>
+      <li><b class="ui">Long War's patch levels</b>: the levels Long War streams into the map's missions to change
+        it as it loads. They hold hidden cover blocks and ladders that stand in for the map's own pieces (Bar's
+        dumpsters and moving vans have them), lights, and scripts that change the map's pieces. Delete such a piece
+        and its hidden block stays, giving cover and blocking sight where nothing is drawn: clear this part to take
+        them all. The map's pieces then stand as the original made them, without Long War's changes. The missions'
+        own levels stay. Plain Enemy Within has none, and a clear of the pieces takes them too.</li>
     </ul></li>
   <li><b>A part already cleared</b> says so (<b class="ui">Cleared</b>) and counts only what stands since: clear it
     again to take that too. A part with nothing to take says none. The window then opens with the parts not yet

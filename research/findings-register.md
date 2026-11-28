@@ -12,6 +12,11 @@ Statuses:
 
 ## Open now
 
+- F-265 (28 November, a report on a project built on URB_Bar): deleting a map piece that Long War's patch level backs
+  with a hidden cover block (`patch_bar`'s 15 on Bar's dumpsters and moving vans) leaves the block giving cover and
+  blocking sight where nothing is drawn; 24 of 40 exported maps have such blocks. Open, KB-39. Clear map's new part,
+  Long War's patch levels (project schema 13), drops them with the levels as a workaround; the fix to make takes a
+  block out with the piece it stands in.
 - F-264 (28 November, a report on a cleared LAbductor_FarmOutskirts): a clear that keeps one landing zone leaves the
   map's other landings in the map. Their frame stays drawn but is no zone, and their Skyranger's lights, dust and
   sound can't be deleted ("it goes with its zone"). A plain install still lands at them (the Build's
@@ -3250,6 +3255,41 @@ the cause proved by a patched map and the fix played the same day: save, load an
   data goes at the package's end and the old bytes stay (3.3 MB in this map), as for the diagonal tiles.
 
 ## Removing map pieces (EXP-07)
+
+### F-265: A deleted piece's hidden Long War cover block stays, giving cover and blocking sight where nothing is drawn
+**Open** (28 November 2026: a report on a project built on URB_Bar, its pieces deleted by hand and cars and props of
+other maps placed; read offline from the project, URB_Bar's export 52 and the compiler; not played). Known bug KB-39.
+- **The report.** Cover shields on empty tiles beside the project's cars, and a soldier's sight stopped by nothing
+  drawn, at the places of the map's dumpsters and moving vans.
+- **What stands there.** URB_Bar's records stream `patch_bar` and `patch_hide_randomized_objects` (no pieces). Besides
+  its two hidden ladders, `patch_bar` holds 15 hidden `XComLevelActor`s on `CoverPatch` box meshes, each in place of
+  one of the map's pieces:
+  - two `CoverPatch.High2x2` (2 by 2 tiles, high cover), `XComLevelActor_1` and `_3`, on the map's two dumpsters
+    (`XComDestructibleActor_61` and `_62`, `Dumpster_A`), at (-2688, -1344) and (-2304, -1344);
+  - thirteen `CoverPatch.highcover` (a tile each, high cover) filling the map's three moving vans: five round
+    (-2166, -1200), four round (-2544, 912) and four round (1872, 1392).
+  The project deletes the dumpsters and every part of the vans; nothing of it deletes or can delete the blocks.
+- **Why they stay.** A delete takes the piece out of the map's level and puts a rebuild volume over its tiles
+  (`native_copy.hide_tiles`). The battle's rebuild of those tiles finds the patch's block, streamed with the map, and
+  gives them its cover. The compiler takes a patch level's hidden piece out of the variant's copy of the level only
+  for a deleted or moved ladder (`ladders.helpers`, `compiler.hide_helpers`, `stream_copy.py`): on this project the
+  spec's `streamHides` is `patch_bar: XComLadder_11, XComLadder_15`, and no block. The page draws a patch level's
+  pieces for reference and never edits them (`piece_records.js isStream`), and these are hidden.
+- **Wider.** Of the 40 maps exported on the checking computer, 24 have hidden `CoverPatch` pieces in Long War patch
+  levels, from 1 to 24 each: URB_TruckStop_EWI 24, URB_LiquorStore 23, URB_CommercialRestaurant 19,
+  CLrgScout_DeepWoods, DLC2_2_Deluge, URB_Bar and URB_PierA 15 each, AlienBase01 and URB_CommercialStreet 11 each, and
+  15 more maps of the city, the UFO sites, EXALT HQ and the DLC. Long War 3 beta 20's `patch_bar` is the same file
+  (same SHA-256), and its URB_Bar records stream it.
+- **Workaround, the same day.** Clear map's part **Long War's patch levels** (project schema 13): the variant's records
+  stream none of Long War's patch levels, as a cleared map's do (KB-23, F-163), and nothing of the map's own is taken.
+  The compiler notes it (`patches-dropped`). Its price is the rest of each level: its ladders, lights, rebuild volumes
+  and the scripts that change the map's pieces as it loads. On the reported project with the part ticked, the
+  compiler gives `dropPatches` and no `streamHides`, and a quick Build's records stream no patch level (checked
+  offline; not played).
+- **Fix to make.** Take a patch level's hidden cover block out of the variant's copy of the level when every map
+  piece it stands in is deleted or moved, as a ladder's helper is (`streamHides`). Match it to the map's pieces whose
+  box it lies inside, not counting floors and ground planes, and rebuild its tiles. The page could then draw the block
+  with its piece. That takes KB-39 out, and the map keeps the rest of Long War's changes.
 
 ### F-19: The map's destructibles are neither bStatic nor bNoDelete
 **Verified** (EXP-07 run 2: 413 actors hidden, the bar gone from view). In run 1 the hider skipped all 306 destructible props inside the

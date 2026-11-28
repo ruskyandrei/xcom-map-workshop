@@ -1702,6 +1702,9 @@ CLEAR_PARTS = dict(
     # and the events of the level's script that only speak are switched off (the alien bases' closing line). A mission
     # stream's are taken by the same rule in the variant's copy of it (stream_copy.py --clear-talk).
     triggers=('TriggerVolume', 'XComSquadVisiblePoint'),
+    # Long War's patch levels (project schema 13, KB-39): nothing of the map's own; the variant's records stream none of
+    # them (the compiler's dropPatches, the Build's config_lines), and the compiler hands this part no clear of its own
+    patches=(),
 )
 # every part's classes: what a clear of the whole map takes
 CLEAR_OUT = tuple(c for classes in CLEAR_PARTS.values() for c in classes)

@@ -16,13 +16,14 @@
 import * as THREE from 'three';
 import { TILE } from './constants.js';
 import { onHub, STOP } from './edit_hub.js';
-import { builderMode, cleared, data, floorTileLayer, landingZones, loadErrorCount, pickBox, pickDrag, placing, pointer,
+import { builderMode, cleared, clearedParts, data, floorTileLayer, landingZones, loadErrorCount, pickBox, pickDrag, placing, pointer,
          roots, selected, setFloorTileLayer, setTileKey, setTipDirty, streamSet, tileKey } from './editor_state.js';
 import { stampSignature } from './floors.js';
 import { withLocalLights } from './lighting.js';
 import { floorTilesOverlay, focusBounds, footprintOf, interiorPlanes, tileGridAround } from './view_layout.js';
 import { plural, short, text } from './dom_words.js';
 import { isStream } from './piece_records.js';
+import { patchesDropped } from './clear_parts.js';
 
 export function createCutaway({ $, allBuildings, cutMaterials, editedKey, flashHint, gizmo, grid, helperMaterial,
                                 listingsNow, movedLandingActors, rayAt, refreshPickBox, segButton, select,
@@ -55,7 +56,7 @@ export function createCutaway({ $, allBuildings, cutMaterials, editedKey, flashH
       // place (T-S6: sun_wiring.js draws the chosen dome)
       root.visible = (!obj.hidden || helper) && (!obj.environment || ($('lighting').value === 'game' && !root.userData.skyReplaced))
         && !root.userData.deleted && shownStream
-        && !(cleared && isStream(obj) && data.streams?.[obj.stream]?.kind === 'lwr') && !(movedLanding?.has(obj.actor));
+        && !(patchesDropped(clearedParts) && isStream(obj) && data.streams?.[obj.stream]?.kind === 'lwr') && !(movedLanding?.has(obj.actor));
       // Pieces the user added always count as part of the playable scene, whatever their source's layer.
       root.userData.tacticalExcluded=interior && !obj.provenance && !obj.added && ['backdrop','roof','helper'].includes(obj.sceneryRole);
       root.visible &&= !root.userData.tacticalExcluded;
