@@ -134,10 +134,15 @@ import settings
 #     struct property field by field; an emitter that only sends events keeps a record (`kind: events`, its `why`)
 # 50: draw version 8: a mesh emitter's sections take the materials its MeshMaterial modules set (effects_draw.
 #     mesh_materials), before its own override and the mesh's own (P_Plasma_Fire_A's burst, the seagulls, the rats)
+# 51: what of the map's script only speaks (the fixes batch plan, C2; kismet_talk.py, findings register F-245, F-246):
+#     `triggerCounts.talk`, the voice lines the map's own script plays at a moment of the battle that a clear of the
+#     triggers switches off; each streamed level's `talk` ({events, voiceLines, sight, volumes, left}: what the clear
+#     takes of it and the voice lines it leaves in the mission's script) and `talkOnly` (a level that holds nothing
+#     but talk, which an added kind's record leaves out), and the bomb donor's `talk`
 # The library's pieces are not kept by this version (since 24 November 2026: library.piece_folder): a change here to
 # what a piece of another map carries (its meshes, materials or textures as written, or a field of its record) raises
 # library.PIECE_VERSION as well, and tests/test_piece_version.py's fingerprints are written again.
-EXPORT_VERSION = 50
+EXPORT_VERSION = 51
 LIGHT_METADATA_VERSION = 1
 # What reading one piece, texture, record or streamed package of a damaged or modded package can raise, caught alike by
 # every per-piece guard of the export so one unreadable actor never ends the whole map's (review finding 50): the
@@ -821,12 +826,13 @@ class Exporter:
                     **({'content': self.guarded('level records', lambda: content_records(p), [])} if self.prefix else {}))
 
 
-def map_records(package_path):
+def map_records(package_path, cinematics=False):
     """The DefaultMaps.ini records that play this map (maplist.records: the live ones, or a switched-off map's), from
     the install its package is in
     (<game>/XEW/XComGame/CookedPCConsole/<map>.upk, so <game>/XEW/XComGame/Config/DefaultMaps.ini): each record's
-    mission (maplist.mission_of) and the packages it streams, landing intros and other cinematics (CIN_) left out.
-    [] for a package outside an install."""
+    mission (maplist.mission_of) and the packages it streams, landing intros and other cinematics (CIN_) left out
+    unless `cinematics` (the talk rule reads every level loaded with the map: talk_counts). [] for a package outside
+    an install."""
     import maplist
     import mapsini
     import installs
@@ -842,7 +848,7 @@ def map_records(package_path):
         if (mapsini.field(line, 'Name') or '').casefold() != path.stem.casefold(): continue
         group, mission, label = maplist.mission_of(line)
         if mission in maplist.LEFT_OUT: continue
-        streams = [s for s in mapsini.slot_streams(line) if not s.upper().startswith('CIN_')]
+        streams = [s for s in mapsini.slot_streams(line) if cinematics or not s.upper().startswith('CIN_')]
         out.append(dict(type=mission, label=label, group=group, kind=missions.kind_key(line),
                         display=mapsini.field(line, 'DisplayName') or '', streams=list(dict.fromkeys(streams))))
     return out
@@ -910,6 +916,29 @@ def stream_layers(p, result, stage, records, progress=None, base=None):
     return streams
 
 
+def talk_counts(p, result, report):
+    """What of the map's script only speaks (export 51; kismet_talk.read_world over the map, every level its records
+    stream and the bomb donor): `triggerCounts.talk` (the map's own voice lines a clear of the triggers switches off),
+    each stream's `talk` (kismet_talk.counts) and `talkOnly`, and the bomb donor's `talk`. Where the levels can't be
+    read, report(what, error) says so and none of them is written."""
+    import kismet_talk
+    names = {s for r in map_records(p.path, cinematics=True) for s in r['streams']} | {BOMB_DONOR}
+    try:
+        plan, _, _ = kismet_talk.read_world(p.path, {n: stream_package(p.path, n) for n in names}, opened={p.path.stem: p})
+    except UNREADABLE as error:
+        report('voice lines', error)
+        return
+    own = plan.get(p.path.stem)
+    if own and isinstance(result.get('triggerCounts'), dict):
+        result['triggerCounts']['talk'] = own['voiceLines']
+    for name, entry in (result.get('streams') or {}).items():
+        if name in plan:
+            entry.update(talk=kismet_talk.counts(plan[name]), talkOnly=plan[name]['talkOnly'])
+    for donor in (result.get('donors') or {}).values():
+        if donor.get('stream') in plan:
+            donor['talk'] = kismet_talk.counts(plan[donor['stream']])
+
+
 def export_map(source, cache_root, scope, specs=(), progress=None):
     """progress(what, done, total), as each package's pieces are read."""
     p = Package(source)
@@ -966,6 +995,9 @@ def export_map(source, cache_root, scope, specs=(), progress=None):
             # the bomb donor's objects (export 33): an added bomb mission's markers, without its pieces
             result['donors'] = donor_objects(stream_package(p.path, BOMB_DONOR), lambda source, error: result['diagnostics'].append(
                 dict(source=f'{BOMB_DONOR}: {source}', message=str(error))))
+            # what of the map's script only speaks (export 51)
+            talk_counts(p, result, lambda what, error: result['diagnostics'].append(
+                dict(source=what, message=f'Voice lines not read: {error}')))
         for scene in [result]+[s for _,s in previews]:
             for key in ('meshes','materials','textures'):scene[key]=result[key]
             scene['counts'].update(components=len(scene['objects']),lights=len(scene.get('lights',[])),meshes=len(exporter.meshes),

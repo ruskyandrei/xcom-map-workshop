@@ -29,6 +29,7 @@ from pathlib import Path
 
 # (compiler_tables puts tools/viewer and tools/bake on the path, for missions and spawns)
 from compiler_tables import FLOOR_THICK, HEADROOM, STAGE_MAPS, STOREY, TILE, tidy, tile_corner
+import mapsini
 import missions
 import spawns
 
@@ -78,6 +79,11 @@ def tidy_zone(z):
     return out
 
 
+def plural(n, word):
+    """'1 voice line', '3 voice lines'."""
+    return '%d %s%s' % (n, word, '' if n == 1 else 's')
+
+
 def numbers(ns):
     """1, 2 and 5 / 3 to 7: a list of numbers in words."""
     ns = sorted(ns)
@@ -119,6 +125,8 @@ class MissionEdits:
         self.zones, self.own_landings_found, self.own_count = None, None, None
         # the missions the project keeps (missions_kept), made the first time they are asked for, then kept
         self._missions_kept = None
+        # the missions' levels a clear of the triggers takes what only speaks from (talk_check)
+        self.stream_clears = []
 
     def stage(self):
         """The project's `stage` (optional): `grid` [nx, ny] or [nx, ny, nz], the map's tile grid made that many tiles
@@ -497,6 +505,7 @@ class MissionEdits:
         self.mission_objects()
         self.spawn_places()
         self.spawn_rules_notes()
+        self.talk_check()
 
     def mission_list(self):
         """The project's `missions` (D1, optional): what of it is left out (missions_kept: an entry the Build can't
@@ -526,6 +535,68 @@ class MissionEdits:
             self.c.note('mission-bomb', 'the bomb mission streams %s: Long War\'s bomb mutator places its bomb and power '
                       'nodes on the map; plain Enemy Within would play them where Slaughterhouse has them'
                       % missions.BOMB_STREAM)
+
+    def template_mission(self):
+        """The export's mission an added kind's record is made from (build.template_record, mapsini.slot_record):
+        the map's abduction, else its first that is no council mission, else its first; None for a map with none."""
+        found = [m for m in self.c.scene.get('missions') or [] if isinstance(m, dict)]
+        council = lambda m: str(m.get('kind') or '').startswith('Special/')  # noqa: E731
+        return next((m for m in found if m.get('kind') == 'Abduction'), next((m for m in found if not council(m)),
+                                                                             found[0] if found else None))
+
+    def talk_check(self):
+        """What of the missions' scripts only speaks (the fixes batch plan, Part C; export 51's `talk` and `talkOnly`,
+        kismet_talk.py). An added kind's record leaves out a level of its template that holds nothing but talk (the
+        Build's config_lines): a note (talk-cleared) says so. With the triggers cleared, every mission's level the
+        variant streams (its kept records', an added kind's template's that stay, the added bomb's donor) in which the
+        clear takes something is listed for the Build to copy with it taken (self.stream_clears), each with a note of
+        what goes (talk-cleared) and of the voice lines left in the mission's script (talk-left); and a note of the map's
+        own voice lines the clear switches off (talk-cleared). Notes, not warnings: nothing of a mission changes."""
+        streams = self.c.scene.get('streams') or {}
+        kinds = sorted(self.c.added_kinds())
+        template = self.template_mission() if kinds else None
+        left_out = []
+        if template:
+            left_out = [s for s in template.get('streams') or [] if (streams.get(s) or {}).get('talkOnly') is True]
+            for s in left_out:
+                self.c.note('talk-cleared', 'the added %s stream%s none of %s: it holds only the voice lines of %s\'s %s'
+                            % (', '.join(missions.label(k) for k in kinds), 's' if len(kinds) == 1 else '', s, self.c.map,
+                               template.get('label') or 'first mission'), stream=s)
+        self.stream_clears = []
+        if not self.triggers_cleared:
+            return
+        own = (self.c.scene.get('triggerCounts') or {}).get('talk')
+        if own:
+            self.c.note('talk-cleared', 'the clear switches off %d voice line%s the map\'s script plays at a moment of the '
+                        'battle' % (own, '' if own == 1 else 's'))
+        named = {}
+        for index, mission in self.kept_missions():
+            for s in mission.get('streams') or []:
+                named.setdefault(s, mission.get('label') or 'mission %d' % (index + 1))
+        if template:
+            for s in template.get('streams') or []:
+                if s not in left_out:
+                    named.setdefault(s, '%s (added)' % ', '.join(missions.label(k) for k in kinds))
+        for kind in kinds:
+            donor = (self.c.scene.get('donors') or {}).get(kind)
+            if isinstance(donor, dict) and donor.get('stream'):
+                named.setdefault(donor['stream'], '%s (added)' % missions.label(kind))
+        for s, label in sorted(named.items()):
+            info = streams.get(s) if isinstance(streams.get(s), dict) else next(
+                (d for d in (self.c.scene.get('donors') or {}).values() if isinstance(d, dict) and d.get('stream') == s), {})
+            talk = info.get('talk') if isinstance(info, dict) else None
+            if mapsini.is_patch(s) or not isinstance(talk, dict):
+                continue
+            taken = [(talk.get('voiceLines') or 0, 'voice line'), (talk.get('sight') or 0, 'sight point'),
+                     (talk.get('volumes') or 0, 'touch trigger')]
+            if talk.get('events') or talk.get('sight') or talk.get('volumes'):
+                self.stream_clears.append(s)
+                words = [plural(n, w) for n, w in taken if n]
+                self.c.note('talk-cleared', 'in %s (%s) the clear takes what only speaks: %s; the mission\'s own script '
+                            'stays' % (s, label, ', '.join(words) or 'its silent events'), stream=s)
+            if talk.get('left'):
+                self.c.note('talk-left', '%s of %s (%s) stay%s: the mission\'s script runs through them'
+                            % (plural(talk['left'], 'voice line'), s, label, 's' if talk['left'] == 1 else ''), stream=s)
 
     # a mission's objects that a soldier, the operative or a VIP must reach, or that stand for an objective: a warning
     # when the edit leaves one over no floor or inside a piece (C3); drop-in points and pods only get a note (Long War

@@ -567,8 +567,13 @@ names have several records, and for 38 of them the free slot differs.
 `SeqAct_PlaySound` with no target that a `SeqEvent_LevelLoaded` of the level leads to (within six links), with full
 paths, or null where the map has none. `triggerCounts` is `{ volumes, water, sight }`: the level's listed
 `TriggerVolume`s, those of them that are water (`bWaterVolume`), and its sight points: what a clear takes out
-unless it keeps them. Both are absent for a streamed or previewed package. Nothing else of a map's Kismet is
-exported.
+unless it keeps them. Both are absent for a streamed or previewed package. Since export 51 (the fixes batch plan, C2)
+`triggerCounts.talk` counts the voice lines the map's own script plays at a moment of the battle that the clear
+switches off by the talk rule ([kismet_talk.py](../tools/viewer/kismet_talk.py)), each streamed level has `talk`
+(`{ events, voiceLines, sight, volumes, left }`: the events the clear switches off, the voice lines they silence, the
+sight points and trigger volumes it takes, and the voice lines it leaves in the mission's script) and `talkOnly` (the
+level holds nothing but talk: an added kind's record leaves it out), and the bomb donor has `talk`. Nothing else of a
+map's Kismet is exported.
 
 Written 17 November 2026 for stage FX1 of the effects and sounds plan, when the export carried them for the page's
 Effects view (Shift+X) to show only. The editing stages since (FX3 on) record them as `effect` and `sound` values

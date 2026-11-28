@@ -71,7 +71,7 @@ KINDS = ('quick', 'baked')
 # The tool also reads the lanes from native_split's and native_copy.py's code (code_lanes), so a lane added later is
 # required too.
 LANES = ('copies', 'breakOriginals', 'hides', 'lights', 'covers', 'pieceFlags', 'pieceFlagLadders', 'pieceBlasts',
-         'buildings', 'buildingEdits', 'assemblies', 'streamHides', 'streamMoves', 'streamTiles', 'cleared',
+         'buildings', 'buildingEdits', 'assemblies', 'streamHides', 'streamMoves', 'streamTiles', 'streamClears', 'cleared',
          'landingZones', 'spawnRules', 'carriedEffects', 'effects', 'sounds', 'flares', 'spawns', 'backgroundSound')
 BUILD_LANES = ('streamTiles',)      # added by the Build (Build.compile), not by the compiler
 OPS = ('moves', 'deletes', 'copies', 'values')

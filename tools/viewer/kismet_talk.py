@@ -84,14 +84,15 @@ class Level:
     [event]}; fires {op: name}; entries {sub-sequence: [its entry events]}; variables {variable: group}; readers
     {group: {op}}; shared {group} (a sub-sequence's own variables); listed (the level's actors, or None where the list
     can't be read); classes {class: count} of the listed actors; sight {export: {fires: [name], speaks}}; volumes
-    {export: {water, events: [event]}}; named {actor: [sequence object]} (kismet_walk's); unread [(name, why)]."""
+    {export: {water, events: [event]}}; named {actor: [sequence object]} (kismet_walk's); short {export: its name's last
+    part}, path {sequence object: its path under the persistent level}; unread [(name, why)]."""
 
     def __init__(self, name):
         self.name = name
         self.ops, self.events, self.listens, self.fires, self.entries = {}, {}, {}, {}, {}
         self.variables, self.readers, self.shared = {}, {}, set()
         self.listed, self.classes, self.sight, self.volumes, self.named = None, {}, {}, {}, {}
-        self.short, self.unread = {}, []
+        self.short, self.path, self.unread = {}, {}, []
 
 
 def read_level(p, name=None):
@@ -123,6 +124,8 @@ def read_level(p, name=None):
             level.unread.append((p.name(i), str(error)))
             continue
         level.short[i] = _short(p.name(i))
+        # (a sequence object's short name may be another's in another sub-sequence: an event is named by its path)
+        level.path[i] = p.name(i)[len(LEVEL) + 1:] if p.name(i).startswith(LEVEL + '.') else p.name(i)
         outer = p.exports[i - 1]['outer']
         if cls.startswith('SeqVar'):
             # a variable's group: its own, or one with every variable of its name (a named variable finds them by it)
@@ -234,7 +237,7 @@ def walk(level, root):
 def plan(levels, own=None):
     """The talk rule over `levels` ({name: Level}, every level loaded with the map), `own` the map's own level's name
     (its trigger volumes all go by their class, so its plan names none and switches off none of their events):
-    {name: {events (the events to switch off, short names), sight (the sight points that go), keepSight (those that
+    {name: {events (the events to switch off, by their path under the persistent level: Main_Sequence.<...>), sight (the sight points that go), keepSight (those that
     stay: something they start does more than speak), volumes (a streamed level's trigger volumes that go),
     voiceLines (the narrations silenced, the sight points' own not counted), left (the narrations that stay, in chains
     that do more), talkOnly (talk_only_level), unread}}. Every list is sorted."""
@@ -319,7 +322,7 @@ def plan(levels, own=None):
         kept = {n for e in stays for n in reach[(name, e)]['narrations']}
         quiet = level.listed is not None and set(level.classes) <= QUIET_ACTORS and not any(
             rec['water'] for rec in level.volumes.values())
-        out[name] = dict(events=sorted(level.short[e] for e in off), sight=sorted(level.short[s] for s in sight),
+        out[name] = dict(events=sorted(level.path[e] for e in off), sight=sorted(level.short[s] for s in sight),
                          keepSight=sorted(level.short[s] for s in set(level.sight) - sight),
                          volumes=sorted(level.short[v] for v in volumes), voiceLines=len(silenced - kept),
                          left=len(kept), talkOnly=bool(quiet and all((name, e) in clean for e in events)

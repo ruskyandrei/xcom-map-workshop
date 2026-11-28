@@ -1257,6 +1257,36 @@ class Builds(unittest.TestCase):
         self.assertEqual(native['streamTiles'], [dict(stream='URB_Bar_CNH', **tiles[0])])
         self.assertEqual(native['streamMoves'], {'URB_Bar_CNH': [move]})
 
+    def test_a_clear_of_the_triggers_copies_a_missions_level_without_what_only_speaks(self):
+        # the fixes batch plan, C2: the compiler's streamClears; the Build copies each level in which the talk rule
+        # (talk_plan, stubbed here) takes something, hands stream_copy.py what to take, streams the copy in the
+        # mission's record and says what it took in the manifest; a level the rule takes nothing from is not copied
+        bar = record('bar')
+        cnh = mapsini.set_field(mapsini.add_stream(bar, 'URB_Bar_CNH')[0], 'MissionType', 'eMission_CaptureAndHold', quoted=False)
+        bomb = mapsini.set_field(mapsini.add_stream(bar, 'URB_Bar_Bomb')[0], 'MissionType', 'eMission_Special', quoted=False)
+        (self.lwr / 'XEW/XComGame/Config/DefaultMaps.ini').write_bytes(
+            ('[XComGame.XComMapManager]\r\n%s\r\n%s\r\n%s\r\n' % (bar, cnh, bomb)).encode('latin-1'))
+        (self.lwr / 'XEW/XComGame/CookedPCConsole/URB_Bar_CNH.upk').write_bytes(b'the data recovery stream')
+        self.spec = dict(self.spec, objects=[COPY], streamClears=['URB_Bar_Bomb', 'URB_Bar_CNH'])
+        talk = dict(events=['Main_Sequence.SeqEvent_OnUnitKilled_0'], sight=['XComSquadVisiblePoint_0'], volumes=[],
+                    voiceLines=2, left=9, keepSight=[], talkOnly=False, unread=[])
+        nothing = dict(talk, events=[], sight=[], voiceLines=0)
+        with mock.patch.object(build.Build, 'talk_plan', lambda b: dict(URB_Bar_CNH=talk, URB_Bar_Bomb=nothing)):
+            m = self.make().run()
+        copy = 'URB_Bar_CNH_%s' % VARIANT
+        self.assertEqual(m['streamCopies'], [dict(stream='URB_Bar_CNH', copy=copy, hidden=[],
+                                                  cleared=dict(events=1, voiceLines=2, sight=1, volumes=0, left=9))])
+        run, = self.tool('stream_copy.py')
+        self.assertEqual(json.loads(Path(run[run.index('--clear-talk') + 1]).read_text(encoding='utf-8')),
+                         dict(events=['Main_Sequence.SeqEvent_OnUnitKilled_0'], sight=['XComSquadVisiblePoint_0'], volumes=[]))
+        self.assertNotIn('--moves', run)
+        abduction, recovery, council = m['config']['maps']
+        self.assertIn('MapName="%s"' % copy, recovery)
+        self.assertNotIn(copy, abduction)
+        self.assertIn('MapName="URB_Bar_Bomb"', council)
+        self.assertEqual(m['stages'][[s['stage'] for s in m['stages']].index('streams')]['cleared'],
+                         {'URB_Bar_CNH': dict(events=1, voiceLines=2, sight=1, volumes=0, left=9)})
+
     def test_a_build_makes_the_variant_package(self):
         m = self.make().run()
         pkg = self.output / VARIANT

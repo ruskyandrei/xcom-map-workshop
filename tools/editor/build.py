@@ -1237,7 +1237,7 @@ class Build:
         names = [self.variant] + ([self.patch] if self.has_patch else [])
         maps = installs.maps_text(self.lwr).replace('\r\n', '\n').split('\n')
         names += ['%s_%s' % (s, self.variant) for s in intro_streams(base_records(maps, self.map))]
-        streams = set(self.native.get('streamHides') or {}) | set(self.native.get('streamMoves') or {})
+        streams = set(self.native.get('streamHides') or {}) | set(self.native.get('streamMoves') or {}) | set(self.talk_clears())
         names += ['%s_%s' % (s, self.variant) for s in sorted(streams)]
         return names
 
@@ -1923,14 +1923,26 @@ class Build:
         return [s for s in mapsini.slot_streams(template_record(records))
                 if mission_level(s) and kismet_talk.talk_only_level(plan.get(s))]
 
+    def talk_clears(self):
+        """{stream: what a clear of the triggers takes of it}: the compiler's streamClears (the missions' levels the
+        variant streams, where the export finds talk to clear) with the talk rule's plan of each that takes something
+        (talk_plan; the fixes batch plan, C2)."""
+        listed = self.native.get('streamClears') or [] if self.native else []
+        if not listed:
+            return {}
+        plan = self.talk_plan()
+        return {s: plan[s] for s in listed if kismet_talk.clears(plan.get(s))}
+
     def stream_copies(self, cooked_dir):
         """The streamed patches with pieces taken out (the compiler's streamHides: a moved or deleted ladder's
-        helpers), and the mission streams whose objects the project moves (streamMoves, Part E: moved in place, the
-        map switches naming the variant), each copied under the variant's name (tools/bake/stream_copy.py):
-        {stream: copy}."""
+        helpers), the mission streams whose objects the project moves (streamMoves, Part E: moved in place, the
+        map switches naming the variant), and the missions' levels a clear of the triggers takes what only speaks from
+        (talk_clears: its events off, its sight points and touch triggers out), each copied under the variant's name
+        (tools/bake/stream_copy.py): {stream: copy}."""
         copies = {}
         hides, moves = self.native.get('streamHides') or {}, self.native.get('streamMoves') or {}
-        for stream in sorted(set(hides) | set(moves)):
+        clears = self.talk_clears()
+        for stream in sorted(set(hides) | set(moves) | set(clears)):
             src = lwr_file(self.lwr, 'CookedPCConsole', '%s.upk' % stream)
             if not src.is_file():
                 raise BuildError('the game install has no %s' % src)
@@ -1941,6 +1953,11 @@ class Build:
                 listed.write_text(json.dumps([dict(actor=m['actor'], location=m['location'], rotation=m['rotation'])
                                               for m in moves[stream]], indent=1) + '\n', encoding='utf-8', newline='\n')
                 extra = ['--moves', listed, '--base', self.map, '--variant', self.variant]
+            if stream in clears:
+                talk = self.work / ('stream-talk-%s.json' % stream)
+                talk.write_text(json.dumps({k: clears[stream][k] for k in ('events', 'sight', 'volumes')}, indent=1) + '\n',
+                                encoding='utf-8', newline='\n')
+                extra += ['--clear-talk', talk]
             self.tool(None, [sys.executable, '-B', '-u', STREAM_COPY, src, cooked_dir / ('%s.upk' % copy)]
                             + [x for n in hides.get(stream) or [] for x in ('--hide', n)] + extra
                             + ['--report', self.work / ('stream-copy-%s.json' % stream)],
@@ -1950,7 +1967,8 @@ class Build:
             copies[stream] = copy
         if copies:
             self.stage('streams', copies=copies, hidden=hides, **({'moved': {s: len(v) for s, v in moves.items()}} if moves else {}),
-                       **({'tiles': len(self.native.get('streamTiles') or [])} if moves else {}))
+                       **({'tiles': len(self.native.get('streamTiles') or [])} if moves else {}),
+                       **({'cleared': {s: kismet_talk.counts(v) for s, v in clears.items()}} if clears else {}))
         return copies
 
     def lighting_inside(self, cooked_dir):
@@ -2019,6 +2037,7 @@ class Build:
         records = base_records(maps, self.map)
         intros = self.intro_copies(cooked_dir, records)
         streams = self.stream_copies(cooked_dir)
+        clears = self.talk_clears()
         replace = dict(intros, **streams)
         files = {'CookedPCConsole/%s' % f.name: sha256(f) for f in sorted(cooked_dir.iterdir())}
         name = re.sub(r'[^\x20-\x7E]|"|\|', '', self.doc.get('name') or '').strip() or 'variant'
@@ -2075,7 +2094,9 @@ class Build:
                  **({'dropPatches': True} if self.native.get('dropPatches') else {}),
                  intros=[dict(stream=s, copy=c) for s, c in intros.items()], replaceStreams=replace,
                  streamCopies=[dict(stream=s, copy=c, hidden=(self.native.get('streamHides') or {}).get(s) or [],
-                                    **({'moved': [m['actor'] for m in self.stream_moves[s]]} if self.stream_moves.get(s) else {}))
+                                    **({'moved': [m['actor'] for m in self.stream_moves[s]]} if self.stream_moves.get(s) else {}),
+                                    # what a clear of the triggers took of it by the talk rule (the fixes batch plan, C2)
+                                    **({'cleared': kismet_talk.counts(clears[s])} if s in clears else {}))
                                for s, c in streams.items()],
                  families=list(self.enable),
                  nativeCopies=len(self.natives), nativeHides=len(self.native['hides']), coverBlocks=len(self.covers),

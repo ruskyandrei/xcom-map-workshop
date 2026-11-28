@@ -1,5 +1,6 @@
 """A streamed patch copied for a variant without some of its actors (tools/bake/stream_copy.py, step G6), on the LWR
 install's patch_bar."""
+import os
 from pathlib import Path
 import sys
 import tempfile
@@ -143,6 +144,111 @@ class TurnedByItsArchetype(unittest.TestCase):
         b = stream_copy.tile_boxes(CAPTURE, moves)
         self.assertEqual([x['actor'] for x in b], [ENCODER])
         self.assertEqual([round(b[0]['new'][k] - b[0]['old'][k], 2) for k in range(6)], [96, 96, 864, 864, 0, 0])
+
+
+# a council assault's level (four pods, its talk) and the bomb's (its mission script, its tutorial's touch volumes, the
+# sight point that finds the bomb), with the levels loaded with them (the fixes batch plan, C2)
+ASSAULT, NO_ASSAULT = labpaths.install_map('URB_IndustrialOffice_Stream')
+SLAUGHTERHOUSE, NO_SLAUGHTERHOUSE = labpaths.install_map('URB_SlaughterhouseA')
+
+
+def talk_world(name, streams):
+    """kismet_talk's plan of map `name` with `streams` loaded with it, from the install."""
+    sys.path.insert(0, str(HERE.parents[1] / 'viewer'))
+    import kismet_talk
+    import mapsini
+    folders = [labpaths.lwr_cooked(), labpaths.lwr_cooked().parents[2] / 'XComGame' / 'CookedPCConsole']
+    find = lambda n: next((f / (n + '.upk') for f in folders if (f / (n + '.upk')).is_file()), None)  # noqa: E731
+    return kismet_talk.read_world(find(name), {s: find(s) for s in streams})[0], find, mapsini
+
+
+def events_of(p):
+    """{path under the level: (bEnabled, the export's bytes)} of every sequence event of package `p`."""
+    out = {}
+    for i in range(1, len(p.exports) + 1):
+        if p.cls(i).startswith('SeqEvent'):
+            e = p.exports[i - 1]
+            out[p.name(i).replace(PL, '', 1)] = (p.effective(i, 'bEnabled', True), bytes(p.data[e['off']:e['off'] + e['size']]))
+    return out
+
+
+def check_talk_copy(test, src, plan, dst):
+    """The copy of `src` with `plan`'s talk taken: its events off, its sight points and volumes out of the list, every
+    other event byte for byte as it was, every other slot as it was."""
+    report = stream_copy.make(src, dst, [], clear_talk=dict(events=plan['events'], sight=plan['sight'], volumes=plan['volumes']))
+    p, q = lighting.Package(src), lighting.Package(dst)
+    before, after = events_of(p), events_of(q)
+    test.assertEqual(sorted(after), sorted(before))
+    for path, (enabled, raw) in before.items():
+        if path in plan['events']:
+            test.assertFalse(after[path][0], path)
+        else:
+            test.assertEqual(after[path], (enabled, raw), path)
+    gone = {p.by_name[PL + n] for n in plan['sight'] + plan['volumes']}
+    test.assertEqual(native_copy.level_actors(q), [0 if a in gone else a for a in native_copy.level_actors(p)])
+    test.assertEqual((report['talk']['events'], report['hidden']), (sorted(plan['events']), []))
+    return report, q
+
+
+@unittest.skipUnless(ASSAULT and ASSAULT.exists(), NO_ASSAULT)
+class TalkCleared(unittest.TestCase):
+    def test_a_council_assaults_level_loses_its_talk_and_keeps_its_pods(self):
+        plan, _, _ = talk_world('URB_IndustrialOffice', ['URB_IndustrialOffice_Stream', 'URB_IndustrialOffice_CNH', 'CIN_DropshipIntros'])
+        level = plan['URB_IndustrialOffice_Stream']
+        self.assertEqual((len(level['events']), len(level['sight']), level['volumes']), (3, 1, []))
+        with tempfile.TemporaryDirectory() as d:
+            _, q = check_talk_copy(self, ASSAULT, level, Path(d) / 'URB_IndustrialOffice_Stream_URB_Test_1234.upk')
+            pods = [a for a in native_copy.level_actors(q) if a > 0 and q.cls(a) == 'XComAlienPod']
+            self.assertEqual(len(pods), 4)
+
+    @unittest.skipUnless(SLAUGHTERHOUSE and SLAUGHTERHOUSE.exists(), NO_SLAUGHTERHOUSE)
+    def test_the_bombs_level_keeps_its_mission_and_the_sight_point_that_finds_the_bomb(self):
+        plan, _, _ = talk_world('URB_SlaughterhouseA', ['URB_Slaughterhouse_Stream', 'CIN_DropshipIntros', 'patch_slaughterhouse'])
+        level = plan['URB_Slaughterhouse_Stream']
+        self.assertEqual((level['sight'], level['keepSight']), ([], ['XComSquadVisiblePoint_0']))
+        self.assertTrue(level['events'] and level['volumes'])
+        with tempfile.TemporaryDirectory() as d:
+            _, q = check_talk_copy(self, BOMB, level, Path(d) / 'URB_Slaughterhouse_Stream_URB_Test_1234.upk')
+            self.assertIn(q.by_name[PL + 'XComSquadVisiblePoint_0'], native_copy.level_actors(q))
+            # the bomb's handler and its found event stay
+            found = [path for path, (on, _) in events_of(q).items() if on and 'RemoteEvent' in path
+                     and q.own(q.by_name[PL + path], 'EventName') == 'FoundBomb']
+            self.assertTrue(found)
+
+    def test_an_event_the_level_lacks_is_refused(self):
+        with tempfile.TemporaryDirectory() as d, self.assertRaises(ValueError):
+            stream_copy.make(ASSAULT, Path(d) / 'x.upk', [], clear_talk=dict(events=['Main_Sequence.SeqEvent_Touch_999']))
+
+
+@unittest.skipUnless(os.environ.get('XCOM_INSTALL_TESTS'), 'the checks over every map run with every suite, or with '
+                     'python tools/run_tests.py bake --install')
+@unittest.skipUnless(ASSAULT and ASSAULT.exists(), NO_ASSAULT)
+class EveryMissionLevelsTalk(unittest.TestCase):
+    def test_each_missions_level_copied_without_its_talk_reads_back_with_its_mission_untouched(self):
+        sys.path.insert(0, str(HERE.parents[1] / 'viewer'))
+        import collections
+        import installs
+        import kismet_talk
+        import maplist
+        import mapsini
+        records = collections.OrderedDict()
+        text = installs.maps_text(labpaths.lwr_cooked().parents[2]).replace('\r\n', '\n')
+        for line in maplist.records(text):
+            records.setdefault(mapsini.field(line, 'Name'), set()).update(mapsini.slot_streams(line))
+        done = set()
+        with tempfile.TemporaryDirectory() as d:
+            for name, streams in records.items():
+                plan, find, _ = talk_world(name, sorted(streams | {'URB_Slaughterhouse_Stream'}))
+                for level in sorted(streams):
+                    if level in done or level.upper().startswith('CIN_') or mapsini.is_patch(level) or not find(level):
+                        continue
+                    done.add(level)
+                    if not kismet_talk.clears(plan.get(level)):
+                        continue
+                    with self.subTest(level=level, map=name):
+                        check_talk_copy(self, find(level), plan[level], Path(d) / ('%s_Test.upk' % level))
+                        Path(d, '%s_Test.upk' % level).unlink()
+        self.assertEqual(len(done), 47)
 
 
 if __name__ == '__main__':

@@ -175,9 +175,13 @@ class MadeUpLevels(unittest.TestCase):
     def names(self, *keys):
         return sorted(short(self.levels['Map_Stream'], self.n[k]) for k in keys)
 
+    def paths(self, *keys):
+        return sorted(self.levels['Map_Stream'].path[self.n[k]] for k in keys)
+
     def test_the_events_that_only_speak_are_switched_off(self):
         p = self.plan['Map_Stream']
-        self.assertEqual(p['events'], self.names('start', 'turn', 'talkTouch', 'waterTouch', 'seenEvent'))
+        self.assertEqual(p['events'], self.paths('start', 'turn', 'talkTouch', 'waterTouch', 'seenEvent'))
+        self.assertEqual(p['events'][0].split('.')[0], 'Main_Sequence')
         # (a line each; the mission's line stays, and so do those of chains that do more: the gate closed, the
         # sub-sequence entered, the event heard across)
         self.assertEqual((p['voiceLines'], p['left']), (5, 4))
@@ -192,18 +196,18 @@ class MadeUpLevels(unittest.TestCase):
     def test_the_maps_own_level(self):
         # its touch's event is the clear's by its class; its closing line goes; its sight point that only speaks goes
         own, level = self.plan['Map'], self.levels['Map']
-        self.assertEqual(own['events'], [short(level, self.victory)])
+        self.assertEqual(own['events'], [level.path[self.victory]])
         self.assertEqual((own['volumes'], own['sight'], own['keepSight']), ([], [short(level, self.quiet_point)], []))
         self.assertEqual(own['voiceLines'], 1)
 
     def test_an_event_heard_across_counts_as_its_listener(self):
         # the map's listener of ToMap spawns an alien: the stream's Cross event is not clean; with a listener that only
         # speaks it is talk-only
-        self.assertNotIn(self.names('cross')[0], self.plan['Map_Stream']['events'])
+        self.assertNotIn(self.paths('cross')[0], self.plan['Map_Stream']['events'])
         m = Made('Map')
         m.op('SeqEvent_RemoteEvent', outs=[m.op('SeqAct_ActivateNarrative')], EventName=name('ToMap'))
         plan = kt.plan({'Map': kt.read_level(m), 'Map_Stream': self.levels['Map_Stream']}, own='Map')
-        self.assertIn(self.names('cross')[0], plan['Map_Stream']['events'])
+        self.assertIn(self.paths('cross')[0], plan['Map_Stream']['events'])
 
     def test_a_level_of_talk_alone(self):
         self.assertFalse(kt.talk_only_level(self.plan['Map_Stream']))
@@ -259,6 +263,20 @@ class InstalledMaps(unittest.TestCase):
         # off by six events, and its four sight points out
         self.assertEqual((len(stream['events']), stream['voiceLines'], stream['left'], len(stream['sight'])), (6, 9, 0, 4))
         self.assertFalse(plan['EWI_ExaltHQAssault']['events'])
+
+    def test_the_exports_counts(self):
+        # export 51 (export.talk_counts): the map's own voice lines a clear switches off, each stream's counts and
+        # whether it holds nothing but talk, the bomb donor's counts
+        import export
+        result = dict(triggerCounts=dict(volumes=1, water=0, sight=0),
+                      streams={'EWI_ExaltHQAssault_Stream': {}, 'patch_exalthq': {}},
+                      donors={'Special/Bomb': dict(stream='URB_Slaughterhouse_Stream')})
+        export.talk_counts(Package(EXALT), result, lambda what, error: self.fail('%s: %s' % (what, error)))
+        self.assertEqual(result['triggerCounts']['talk'], 0)
+        self.assertEqual(result['streams']['EWI_ExaltHQAssault_Stream'],
+                         dict(talk=dict(events=6, voiceLines=9, sight=4, volumes=0, left=0), talkOnly=True))
+        self.assertEqual(result['streams']['patch_exalthq']['talkOnly'], False)
+        self.assertEqual(result['donors']['Special/Bomb']['talk']['volumes'], 15)
 
     def test_the_temple_ships_empty_level_and_industrial_offices_pods(self):
         plan, _, _ = world('TempleShip', ['TempleShip_Stream', 'CIN_TP12A_ArriveTempleShip'])

@@ -54,10 +54,14 @@ export function partsAfter(before, asked, keepOutside) {
 }
 
 // The map's triggers (F-159; export 39's triggerCounts): its touch and water volumes and its sight points, none of
-// which the editor shows. In words for the window, or '' for a map with none (an older export says nothing of them).
+// which the editor shows, and (export 51, the fixes batch plan C2) the voice lines its script plays at a moment of the
+// battle, which the clear switches off. In words for the window, or '' for a map with none (an older export says
+// nothing of them).
+export const triggerCount = t => t ? t.volumes + t.sight + (t.talk || 0) : 0;
 export function triggerWords(t) {
-  if (!t || !(t.volumes + t.sight)) return '';
+  if (!triggerCount(t)) return '';
   const touch = t.volumes - t.water;
-  return [touch && plural(touch, 'touch trigger'), t.water && plural(t.water, 'water volume'), t.sight && plural(t.sight, 'sight point')]
+  return [touch && plural(touch, 'touch trigger'), t.water && plural(t.water, 'water volume'), t.sight && plural(t.sight, 'sight point'),
+          t.talk && plural(t.talk, 'voice line')]
     .filter(Boolean).join(', ').replace(/, ([^,]*)$/, ' and $1');
 }

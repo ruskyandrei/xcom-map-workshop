@@ -1430,12 +1430,14 @@ def check_clear_map(page):
     sounds = page.evaluate("[...viewer.effectRoots.values()].map(r => r.userData.source).filter(o => o.kind === 'sound' && !o.landingActor && !o.stream && !o.added).length")
     if sounds:
         assert ('%d sound' % sounds) in rows[2]['words'], rows[2]
-    # the triggers' row counts them from the export (39), and has nothing to take on a map with none
+    # the triggers' row counts them from the export (39; its voice lines, 51), and has nothing to take on a map with none
     counts = page.evaluate('viewer.data.triggerCounts ?? null')
-    if counts and not counts['volumes'] + counts['sight']:
+    if counts and not counts['volumes'] + counts['sight'] + counts.get('talk', 0):
         assert rows[5]['words'] == 'none' and not rows[5]['open'], rows[5]
     elif counts:
-        assert rows[5]['open'] and ('trigger' in rows[5]['words'] or 'sight point' in rows[5]['words']), rows[5]
+        assert rows[5]['open'] and any(w in rows[5]['words'] for w in ('trigger', 'sight point', 'voice line')), rows[5]
+        if counts.get('talk'):
+            assert ('%d voice line' % counts['talk']) in rows[5]['words'], rows[5]
     # unticked, a part's leftovers that may surprise are said, and the button counts the parts
     tick = lambda part, on: page.locator('#clearMapParts [data-part="%s"] input' % part).set_checked(on)  # noqa: E731
     open_parts = [r['part'] for r in rows if r['open']]

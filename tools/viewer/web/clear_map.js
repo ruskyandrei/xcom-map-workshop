@@ -25,7 +25,7 @@ import * as THREE from 'three';
 import { call } from './api.js';
 import { LEVEL, TILE } from './constants.js';
 import { onHub, runHub } from './edit_hub.js';
-import { CLEAR_PARTS, PART_LABELS, WINDOW_PARTS, keepsOutside, partCleared, partsAfter, triggerWords } from './clear_parts.js';
+import { CLEAR_PARTS, PART_LABELS, WINDOW_PARTS, keepsOutside, partCleared, partsAfter, triggerCount, triggerWords } from './clear_parts.js';
 import { activeMapId, areaBindings, askedPick, builderMode, cleared, clearedParts, data, effectRoots,
          landingActors, landingLines, landingZones, lightRoots, missionIndex, missionMoves, missionPickValue,
          playStatus, project, projectMissions, projectPicture, roots, setAreaBindings, setAskedPick, setClearedParts,
@@ -254,7 +254,7 @@ export function createClearMap({ $, addEffectRoots, addLightRoots, addRoots, all
     const plan = clearPlan(dims), sp = clearedSpawns(), fx = clearedEffects(dims), zones = zonesNow();
     const points = sp.deleted.length + sp.copies, extraZones = Math.max(0, zones.length - 1);
     // (an export before 39 doesn't count them: the row says nothing, and the Build takes what there is)
-    const t = data?.triggerCounts, triggers = partCleared(clearedParts, 'triggers') ? 0 : t ? t.volumes + t.sight : 1;
+    const t = data?.triggerCounts, triggers = partCleared(clearedParts, 'triggers') ? 0 : t ? triggerCount(t) : 1;
     const fxWords = [fx.effects && plural(fx.effects, 'effect'), fx.sounds && plural(fx.sounds, 'sound')].filter(Boolean).join(', ');
     return {
       pieces: { count: plan.pieces, words: plural(plan.pieces, 'piece') },
@@ -452,7 +452,8 @@ export function createClearMap({ $, addEffectRoots, addLightRoots, addRoots, all
     missionsPanel.show({
       title: asked ? 'What is this map for?' : `Missions${project ? ` of ${project.doc.name}` : ''}`,
       note: asked ? 'The cleared map is played as the missions ticked here; the Build writes a record for each. Missions in the Map menu changes them later.'
-        : 'The Build writes a record for each mission ticked, and Play in game plays one of them. An added kind is made from the base map\'s abduction record.',
+        : 'The Build writes a record for each mission ticked, and Play in game plays one of them. An added kind is made from the base map\'s abduction record. '
+          + 'On a map without one it is made from the map\'s first mission, less a level that holds only that mission\'s voice lines.',
       rows, onOk: entries => setMissions(entries),
     });
   }

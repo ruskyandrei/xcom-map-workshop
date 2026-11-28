@@ -12,6 +12,11 @@ Statuses:
 
 ## Open now
 
+- F-246 (28 November, the fixes batch plan's C2): a clear of a map's triggers took nothing from the levels the
+  missions it keeps stream, which hold most of the game's voice lines (627 narrations in 46 of the 47 missions'
+  levels). Fixed: the Build copies each such level with what only speaks taken by the talk rule (F-245): over the 47,
+  274 events off (217 lines), 9 sight points and 65 touch triggers out; 385 lines stay in the missions' own scripts.
+  Not seen in the game yet.
 - F-245 (28 November, the fixes batch plan's C1): an abduction made on EXALT HQ played the EXALT raid's voice lines
   (the opening line as the battle starts, the hologlobe, the robot voice at the turns' ends): EXALT HQ has one record,
   the raid's, so an added kind's record was made from it and streamed its level `EWI_ExaltHQAssault_Stream`, which
@@ -403,6 +408,28 @@ Statuses:
 ### F-03: Paint per object
 **Verified** (EXP-05 run 5).
 - Fix: set `TintColor` and call `UpdateTintColor()` on both the car and its glass.
+
+### F-246: A clear of the triggers reached only the map's own level; the missions' levels hold most voice lines
+**Fixed** (28 November 2026; read offline from the install, LWR 3.00.00 beta 19, with
+[kismet_talk.py](../tools/viewer/kismet_talk.py); every copy written and read back; not played).
+- **What the missions' levels hold.** No abduction, terror or UFO record streams a mission's level; a council, EXALT,
+  DLC or story mission's record does (47 levels). 46 of them hold narration: 627 narration actions. A clear of the
+  triggers worked on the map's own level alone, so a cleared map keeping its council assault or its bomb kept every
+  line of the mission's level: the opening line, the victory line, the turn's chatter, the proximity lines.
+- **What the rule takes** (F-245's rule, over the map and every level loaded with it). Of the 47 levels: 274 events
+  switched off, which silence 217 lines; 9 sight points out (32 stay: what they start does more than speak, as the
+  sight point that finds the bomb, `FoundBomb`); 65 touch triggers out (the bomb maps' tutorial lines by the power
+  nodes, a covert extraction's proximity line). 385 lines stay: they sit in chains that also run the mission, and on
+  some the script waits for the line to end, so silencing them would stop the script there. Two levels hold nothing
+  but talk (F-245). Every copy reads back with each event the rule leaves byte for byte as it was.
+- **Fix.** With the triggers cleared, the compiler lists every mission's level the variant streams (its kept records',
+  an added kind's template's that stays, the added bomb's donor) in which the clear takes something (`streamClears`,
+  from export 51's counts); the Build copies each (`stream_copy.py --clear-talk`: the events off by
+  `native_copy.switch_off`, the sight points and touch triggers out of the level's list) and the records stream the
+  copy. The compiler notes what goes and what stays in each. The window's Triggers and scripts row counts the map's own
+  voice lines (`triggerCounts.talk`) and its tooltip says the missions' levels are cleared too.
+- **To be seen in the game:** a cleared URB_IndustrialOffice keeping its council assault and a cleared Slaughterhouse
+  keeping its bomb load their copies, the bomb's objective advances when the bomb is seen, and a quicksave loads.
 
 ### F-245: An added kind on EXALT HQ streamed the raid's level of voice lines; what of a script only speaks
 **Fixed** (28 November 2026; read offline from the install, LWR 3.00.00 beta 19: every base map's records, their 238

@@ -1770,15 +1770,22 @@ def switch_off_events(g, p, volumes):
     """The sequence events whose Originator is one of `volumes` (export indices of the map `p`, grown by `g`) switched
     off (bEnabled false, written in place or added): a trigger volume out of the level's list can no longer be touched,
     and its events then cannot fire by any other road either. Returns their short names, sorted."""
-    import native_lights
     volumes = set(volumes)
     if not volumes:
         return []
+    return switch_off(g, p, [i for i in range(1, len(p.exports) + 1)
+                             if p.cls(i).startswith('SeqEvent') and p.own(i, 'Originator') in volumes])
+
+
+def switch_off(g, p, events):
+    """The sequence events `events` (export indices of the package `p`, grown by `g`) switched off: bEnabled false,
+    written in place or added, the one writer of an event's bEnabled (a trigger volume's events, switch_off_events; an
+    event that only speaks, by the talk rule: clear_level, stream_copy.py). It holds across a save (F-159, EXP-94).
+    Returns their short names, sorted."""
+    import native_lights
     walker = Walker(p, g)
     off = []
-    for i in range(1, len(p.exports) + 1):
-        if not p.cls(i).startswith('SeqEvent') or p.own(i, 'Originator') not in volumes:
-            continue
+    for i in sorted(set(events)):
         e = p.exports[i - 1]
         data = bytearray(g.export_data(i))
         start = legacy_props.props_start(p.data, e, p.names) - e['off']
