@@ -12,6 +12,9 @@ Statuses:
 
 ## Open now
 
+- F-252 (28 November, a report on Act1_IntroLevel; read offline): over a grown grid's new area
+  the battle's camera turns straight down. The map's camera blocking volumes stand just outside its own grid, the
+  game's camera turns down whenever it stands inside one, and the Build grows the grid into them. Open (KB-37).
 - F-251 (28 November, EXP-103): a cover blocker one tile wide, its faces on tile lines, leaves the occupied bit on
   every tile of the column past its +X face (with their floor), in the build's tiles and the battle's save alike,
   and none on the column past its -X face; a soldier still walks onto those tiles, and nothing else was seen to come
@@ -432,6 +435,29 @@ Statuses:
 ### F-03: Paint per object
 **Verified** (EXP-05 run 5).
 - Fix: set `TintColor` and call `UpdateTintColor()` on both the car and its glass.
+
+### F-252: A grown grid reaches into the map's camera blocking volumes, and the camera turns straight down in them
+**Open** (28 November 2026, a report on Act1_IntroLevel: the battle's camera often turned to look straight down, as
+if inside a wall, on a map whose grid was grown; read offline from the decompiled game scripts and the install's
+packages; not played).
+- **The camera's rule.** `XGCameraView.PitchCameraToAvoidObstacles`, run while a view keeps its target in sight
+  (`m_bKeepTargetInView`): when the target is hidden from the camera (`Helpers.isVisibilityBlocked`) or the camera
+  stands inside any `GameCameraBlockingVolume` (`EncompassesPoint`; the list is gathered once, in `PostBeginPlay`), it
+  turns the pitch down by 1/32 of a turn at a time, until neither holds or it is straight down, and eases there.
+- **What the maps hold.** A cooked camera blocking volume saves no brush model; its shape is its BrushComponent's
+  convex hull (`BrushAggGeom`, each `KConvexElem`'s `ElemBox` in the volume's space). Act1_IntroLevel (grid x -5377 to
+  575, y -1248 to 576) has four, standing just outside its grid and 1,360 to 2,064 units high: x -2541 to 547, y 819
+  to 2547; x 531 to 2179, y 1107 to 2835; and two to the south (y -3693 to -1197 and -1389). Of the 41 maps with an
+  export in the cache read, 23 have such volumes; most stand outside their grid, some inside (HQ assault, Temple
+  Ship, the supply ship).
+- **The report's project.** It grows Act1_IntroLevel from 62 by 19 tiles to 62 by 35, from the map's corner: the new
+  area is y 576 to 2112, which the first two volumes reach into, and its plain EW landing zone (286, 1007) stands in
+  the first. A camera looking at a tile there stands about 900 units back and 900 up, inside the volume, so it turns
+  straight down. The Build's grid growth (`shell.py --grid`) lays ground and tiles over the new area and leaves the
+  volumes; only a clear of the pieces takes them out (`native_copy.CLEAR_PARTS`).
+- **A likely fix.** When the grid grows, take out the camera blocking volumes that stand outside the map's own grid and
+  reach into the area it adds, and say so in the Build's notes; a volume that overlaps the map's own grid is the
+  designer's and stays.
 
 ### F-251: A cover blocker's +X face on a tile line leaves the next column's tiles marked occupied
 **Open** (28 November 2026, [EXP-103](experiments/EXP-103-long-blocker-and-hiding-gable.md): read with

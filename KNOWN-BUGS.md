@@ -126,3 +126,17 @@ line, and its finding in the [findings register](research/findings-register.md) 
   which an abduction is not, and Long War 3 beta 18 took it out; Long War's reset of a hung alien turn saves and loads
   on any map, and a battle with saving off never finishes that save. Which one the report met needs its game log.
 - **Finding.** [F-247](research/findings-register.md).
+
+### KB-37: Over a grown grid's new area the battle's camera keeps turning to look straight down
+
+- **What happens.** On a map whose grid was made larger (Map grid), the battle's camera turns to look straight down
+  over parts of the new area, as if it were inside a wall, and stays so while it looks there. Reported on
+  Act1_IntroLevel grown from 19 to 35 tiles deep, whose landing zone stands in the new area.
+- **Since.** 0.5.0, which added Map grid (reported 26 November 2026).
+- **Workaround.** Clear map's Pieces part takes the map's camera blocking volumes out with the rest (it lays no
+  ground, though). Otherwise keep landing zones and the fighting off the parts of the new area that stand where the
+  map had a camera blocking volume (the editor does not draw them).
+- **Cause.** Many maps place camera blocking volumes just outside their play area (Act1_IntroLevel two along each long
+  side, 2,064 units high); the game's camera, whenever it stands inside one, turns down step by step until it is
+  straight down, and the Build grows the grid into them without taking them out.
+- **Finding.** [F-252](research/findings-register.md).
