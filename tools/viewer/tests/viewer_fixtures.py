@@ -7,12 +7,13 @@ is fixtures.py). The records more than one suite shares come from their one home
   ManagerInstalls with the manager's and the packs' helpers), with the records and config lines they hold;
 - the stand-in for build.py the build runner's and the queue's tests start (STANDIN);
 - a scene of one piece (scene); the configured install's effects (INSTALL, records); a prefab and a server with a
-  prefab library (prefab, PrefabServer); a picture's bytes (png)."""
+  prefab library (prefab, PrefabServer); a picture's bytes (png); a tiny package (tiny_package)."""
 from functools import partial
 import hashlib
 import io
 import json
 from pathlib import Path
+import struct
 import subprocess
 import sys
 import tempfile
@@ -423,3 +424,42 @@ def png(size=(512, 256), mode='RGB', colour=(40, 90, 160), text=None, alpha=None
     out = io.BytesIO()
     image.save(out, 'PNG', pnginfo=info)
     return out.getvalue()
+
+
+# ---------------------------------------------------------------- a tiny package (test_damaged_inputs', test_package_lifetime's)
+
+def _fstring(text):
+    data = text.encode('ascii') + b'\0'
+    return struct.pack('<i', len(data)) + data
+
+
+def tiny_package(name='Tiny'):
+    """The bytes of a small valid package (version 845, licensee 0, uncompressed) as LWR's own script packages are
+    laid out: seven names, two imports (the package Core.Package XComMutator and the class Core.Class Thing in it), one
+    export named `name` of that class, an empty depends entry, then the export's data: int32 0 and no tagged property
+    but None. Its GUID is made from its name."""
+    import hashlib
+    names = ['Core', 'Package', 'Class', 'XComMutator', 'Thing', name, 'None']
+    index = {n: i for i, n in enumerate(names)}
+
+    def fname(n): return struct.pack('<ii', index[n], 0)
+    data = struct.pack('<i', 0) + fname('None')
+    table = b''.join(_fstring(n) + struct.pack('<Q', 0x0007001000000000) for n in names)
+    imports = (fname('Core') + fname('Package') + struct.pack('<i', 0) + fname('XComMutator')
+               + fname('Core') + fname('Class') + struct.pack('<i', -1) + fname('Thing'))
+    digest = hashlib.sha256(name.encode()).digest()
+
+    def summary(name_at, import_at, export_at, depends_at, size):
+        s = struct.pack('<IHHi', 0x9E2A83C1, 845, 0, size) + _fstring('None') + struct.pack('<I', 1)
+        s += struct.pack('<iiiiiii', len(names), name_at, 1, export_at, 2, import_at, depends_at)
+        s += struct.pack('<iiii', size, 0, 0, 0) + digest[:16]
+        s += struct.pack('<iiii', 1, 1, len(names), 1) + struct.pack('<iiIi', 8916, 0, 0, 0)
+        return s + digest[16:20] + struct.pack('<ii', 0, 0)
+    name_at = len(summary(0, 0, 0, 0, 0))
+    import_at = name_at + len(table)
+    export_at = import_at + len(imports)
+    depends_at = export_at + 68
+    size = depends_at + 4
+    export = (struct.pack('<iii', -2, 0, 0) + fname(name) + struct.pack('<i', 0)
+              + struct.pack('<Qii', 0x000F000400000000, len(data), size) + struct.pack('<Ii', 0, 0) + bytes(16) + struct.pack('<I', 0))
+    return summary(name_at, import_at, export_at, depends_at, size) + table + imports + export + struct.pack('<i', 0) + data

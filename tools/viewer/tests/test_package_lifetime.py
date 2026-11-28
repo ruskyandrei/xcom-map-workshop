@@ -13,10 +13,9 @@ import weakref
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent))
-sys.path.insert(0, str(HERE.parents[1] / 'upk'))
-import pack_card  # noqa: E402
 import collision  # noqa: E402
 from package import Package  # noqa: E402
+from viewer_fixtures import tiny_package  # noqa: E402
 
 
 class Lifetime(unittest.TestCase):
@@ -27,7 +26,7 @@ class Lifetime(unittest.TestCase):
 
     def package_file(self, name):
         path = self.root / f'{name}.upk'
-        path.write_bytes(pack_card.card(name))
+        path.write_bytes(tiny_package(name))
         return path
 
     def test_a_package_is_freed_once_let_go(self):

@@ -1,6 +1,6 @@
-"""The map pack card writer and reader (pack_card.py): ini lines parsed, cards written and read back, the engine's
-name split, a fixed card's bytes, and, when an LWR install is configured, every map and landing line of that install
-through a card and back. With the LWR team's reference writer at hand (a private copy, absent from the repository) a
+"""The map pack card writer and reader (pack_card.py), kept while the export still writes a card (fixes batch B2 takes
+both out): cards written and read back, the engine's name split, a fixed card's bytes, and, when an LWR install is
+configured, every map and landing line of that install through a card and back. With the LWR team's reference writer at hand (a private copy, absent from the repository) a
 card of ours is read by its reader and one of its cards by ours."""
 import contextlib
 import hashlib
@@ -16,7 +16,8 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent))
 sys.path.insert(0, str(HERE.parents[1] / 'viewer'))
 import pack_card  # noqa: E402
-from pack_card import CardError, card, from_lines, map_line, parse_record, read, split_name, zone_line  # noqa: E402
+import pack_lines  # noqa: E402
+from pack_card import CardError, card, from_lines, map_line, parse_record, read, split_name, zone_line  # noqa: E402,F401
 
 MARKET = ('Maps=( MapFamily="EXP_Market", Name="EXP_Market", DisplayName="EXP_Market (Example Night Market) |0", '
           'MissionType=eMission_Abduction, bInRotation=True, TimeOfDay=eMissionTime_Night, ShipType=eShip_None, '
@@ -31,79 +32,6 @@ ZONE = 'LZArray=(MapName="EXP_Market",ESpawnLoc=ESL_Normal,StartLoc=(X=719,Y=-16
 ZONE_FULL = ('LZArray=(MapName="EXP_Farm",MissionType=eMission_Crash,CouncilType=eFCMType_None,ESpawnLoc=ESL_Alt,'
              'StartLoc=(X=-1536,Y=960.5,Z=64),StartDir=ELZD_East,AltSpawnLoc=(X=1,Y=2,Z=3),AltSpawnDir=ELZD_West)')
 PICTURE = 'Pictures=(Map="EXP_Farm", Picture="UILibrary_MapImages.CAbductor_Cliffside")'
-
-
-class Lines(unittest.TestCase):
-    def test_a_map_line_is_parsed(self):
-        record = parse_record(MARKET)
-        self.assertEqual(record.kind, 'Maps')
-        self.assertEqual(record.fields['DisplayName'], 'EXP_Market (Example Night Market) |0')
-        self.assertEqual(record.fields['DynamicAliens'], {0: 'eChar_None', 1: 'eChar_None'})
-        self.assertEqual(sorted(record.fields['StreamingMaps']), [0, 5])
-        self.assertEqual(record.fields['StreamingMaps'][5]['MapName'], 'patch_hide')
-
-    def test_keys_are_read_without_regard_to_capitals(self):
-        record = parse_record(FARM)
-        self.assertEqual(record.fields['eRegion'], 'eMissionRegion_None')
-        self.assertNotIn('ERegion', record.fields)
-        self.assertEqual(parse_record('+lzarray=(mapname="A",startloc=(x=1,y=2,z=3),startdir=ELZD_North)').fields,
-                         {'MapName': 'A', 'StartLoc': {'X': '1', 'Y': '2', 'Z': '3'}, 'StartDir': 'ELZD_North'})
-
-    def test_other_lines_are_no_records(self):
-        for text in ('', '; Maps=( Name="X" )', '[XComGame.XComMapManager]', 'MapsVersion=3', b';Maps=(Name="X")'):
-            self.assertIsNone(parse_record(text), text)
-
-    def test_a_broken_record_is_refused(self):
-        for text in ('Maps=( Name="X', 'Maps=( Name= )', 'Maps=( Name="X", ', 'Maps=( ="X" )'):
-            with self.subTest(text), self.assertRaises(CardError): parse_record(text)
-
-    def test_a_map_line_has_every_field(self):
-        line = map_line(parse_record(FARM).fields)
-        self.assertEqual(line['ShipType'], 4)
-        self.assertIs(line['bInRotation'], False)
-        self.assertIs(line['NewMap'], True)
-        self.assertEqual((line['InitialChance'], round(line['InitialGain'], 4)), (20.0, 1.04))
-        self.assertEqual((line['TimeOfDay'], line['CouncilType']), ('eMissionTime_Day', 'eFCMType_None'))
-        self.assertEqual(line['DynamicAliens'], ['eChar_None', 'eChar_Sectoid'])
-        # slot 1 used, slot 0 not: an empty element holds slot 0's place
-        self.assertEqual([s['MapName'] for s in line['StreamingMaps']], ['', 'patch_EXP_Farm'])
-        self.assertEqual(map_line(line), line)
-
-    def test_a_gap_in_the_streamed_maps_is_filled(self):
-        streams = map_line(parse_record(MARKET).fields)['StreamingMaps']
-        self.assertEqual([s['MapName'] for s in streams], ['CIN_DropshipIntros', '', '', '', '', 'patch_hide'])
-        self.assertEqual(streams[2], dict(MapName='', Loc=(0.0, 0.0, 0.0), Rot=(0, 0, 0)))
-
-    def test_ship_types(self):
-        self.assertEqual([pack_card.ship_number(v) for v in ('eShip_None', 'eship_ufoethereal', '12', 7)], [0, 9, 12, 7])
-        with self.assertRaises(CardError): pack_card.ship_number('eShip_Nothing')
-
-    def test_a_value_a_card_cant_hold_is_refused(self):
-        """Review finding 44: each is a CardError (a ValueError, which the pack export reports for its project), not an
-        error of another kind, a huge card or a line read a character at a time."""
-        for text in ('Maps=( Name="X", InitialChance=abc )', 'Maps=( Name="X", InitialGain=1e300 )',
-                     'Maps=( Name="X", ShipType=99999999999 )',
-                     'Maps=( Name="X", StreamingMaps[0]=( MapName="A", Rot=( Pitch=inf ) ) )',
-                     'Maps=( Name="X", StreamingMaps[100000]=( MapName="A" ) )', 'Maps=( Name="X", StreamingMaps="XY" )',
-                     'Maps=( Name="X", StreamingMaps=( MapName="A" ) )', 'Maps=( Name="X", DynamicAliens[2]=eChar_Sectoid )',
-                     'LZArray=( MapName="X", StartLoc=( X=nope ) )'):
-            with self.subTest(text), self.assertRaises(CardError): from_lines('P', [text])
-        # the highest slot taken, and one alien with no slot is slot 0, as the ini reads it
-        line = map_line(parse_record(f'Maps=( Name="X", StreamingMaps[{pack_card.MAX_STREAM_SLOT}]=( MapName="A" ) )').fields)
-        self.assertEqual(len(line['StreamingMaps']), pack_card.MAX_STREAM_SLOT + 1)
-        self.assertEqual(map_line(parse_record('Maps=( Name="X", DynamicAliens=eChar_Sectoid )').fields)['DynamicAliens'],
-                         ['eChar_Sectoid', 'eChar_None'])
-
-    def test_a_zone_line_has_every_field(self):
-        self.assertEqual(zone_line(parse_record(ZONE).fields),
-                         dict(MapName='EXP_Market', MissionType='eMission_None', CouncilType='eFCMType_None',
-                              StartLoc=(719.0, -1681.0, 64.0), StartDir='ELZD_North', ESpawnLoc='ESL_Normal',
-                              AltSpawnLoc=(0.0, 0.0, 0.0), AltSpawnDir='None'))
-
-    def test_an_unknown_key_is_named(self):
-        data, warnings = from_lines('P', ['Maps=( Name="X", Colour=Red )'])
-        self.assertEqual(warnings, ['Maps line X: a card has no field Colour'])
-        self.assertEqual(read(data)['Maps'][0]['Name'], 'X')
 
 
 class Names(unittest.TestCase):
@@ -143,10 +71,10 @@ class Cards(unittest.TestCase):
 
     # map info (LWR 3.00.00 beta 17): what LWR knows of a map, a card's fourth kind of line
     def test_map_info_lines_go_through_a_card(self):
-        density = pack_card.info_text('EXP_Market', 'AlienDensity', 'Moderate')
+        density = pack_lines.info_text('EXP_Market', 'AlienDensity', 'Moderate')
         self.assertEqual(density, 'MapInfo=(Map="EXP_Market", Key="AlienDensity", Value="Moderate")')     # as LWR's guide writes it
         hold = 'mapinfo=( map="EXP_Farm", key="HoldTheLine", value="No" )'
-        self.assertEqual(parse_record(hold), pack_card.Record('MapInfo', dict(Map='EXP_Farm', Key='HoldTheLine', Value='No')))
+        self.assertEqual(parse_record(hold), pack_lines.Record('MapInfo', dict(Map='EXP_Farm', Key='HoldTheLine', Value='No')))
         data, warnings = from_lines('P', [MARKET, density, ZONE, hold])
         self.assertEqual(warnings, [])
         held = read(data)
@@ -219,7 +147,7 @@ class Cards(unittest.TestCase):
     def test_enum_warnings(self):
         held = read(from_lines('P', [MARKET, FARM, ZONE_FULL])[0])
         enums = dict(EMissionType=['eMission_None', 'eMission_Abduction'], ECharacter=['eChar_None'])
-        self.assertEqual(pack_card.enum_warnings(held, enums),
+        self.assertEqual(pack_lines.enum_warnings(held, enums),
                          ['EXP_Farm (Crashed Small Scout - A Farm) |6: the game has no EMissionType eMission_Crash',
                           'EXP_Farm (Crashed Small Scout - A Farm) |6: the game has no ECharacter eChar_Sectoid',
                           'landing zone of EXP_Farm: the game has no EMissionType eMission_Crash'])
@@ -253,7 +181,7 @@ class Install(unittest.TestCase):
     def test_every_map_line_through_a_card(self):
         fields = self._records('DefaultMaps.ini', 'Maps')
         self.assertGreater(len(fields), 100)
-        for f in fields: self.assertEqual([k for k in f if k not in pack_card.KEYS['Maps']], [], f.get('Name'))
+        for f in fields: self.assertEqual([k for k in f if k not in pack_lines.KEYS['Maps']], [], f.get('Name'))
         held = read(card('Install', fields))
         self.assertEqual(held['Maps'], [map_line(f) for f in fields])
         # the ini's own values, not defaults standing in for them: names, display names and streams as the file has them
@@ -274,7 +202,7 @@ class Install(unittest.TestCase):
         package = CONFIG.parent / 'CookedPCConsole' / 'XComGame.upk'
         enums = {name: record['entries'] for name, record in script_enums.read(package).items() if name}
         held = dict(Maps=self._records('DefaultMaps.ini', 'Maps'), LZArray=self._records('DefaultLZMutator.ini', 'LZArray'))
-        self.assertEqual(pack_card.enum_warnings(held, enums), [])
+        self.assertEqual(pack_lines.enum_warnings(held, enums), [])
 
 
 REFERENCE = HERE.parents[2] / 'private' / 'research' / 'lwr-make_card-reference-2026-11-18.py'

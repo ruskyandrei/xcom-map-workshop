@@ -691,11 +691,11 @@ class Builds(unittest.TestCase):
         readme = (self.output / VARIANT / 'README.txt').read_text('latin-1')
         self.assertIn('Long War Rebalance 3.00.00 beta 17 or later, what it is told of the map', readme)
         for line in lines: self.assertIn('\n%s\n' % line, readme)
-        # the lines are ones a card holds
+        # the lines are ones a map pack's ini holds
         sys.path.insert(0, str(Path(build.__file__).resolve().parents[1] / 'upk'))
-        import pack_card
-        self.assertEqual([pack_card.parse_record(l).kind for l in lines], ['MapInfo', 'MapInfo'])
-        self.assertEqual(pack_card.info_warnings(dict(MapInfo=[pack_card.parse_record(l).fields for l in lines])), [])
+        import pack_lines
+        self.assertEqual([pack_lines.parse_record(l).kind for l in lines], ['MapInfo', 'MapInfo'])
+        self.assertEqual(pack_lines.info_warnings(dict(MapInfo=[pack_lines.parse_record(l).fields for l in lines])), [])
 
     def test_a_baked_build_that_changes_nothing_in_the_map_records_its_lighting_unchanged(self):
         """A baked Build of landing-zone lines alone, or of a spawn rule alone, relights nothing and keeps the map's

@@ -1,51 +1,19 @@
-"""Long War Rebalance map pack cards: the writer and the reader.
-
-LWR 3.00.00 beta 15 and later look, once per game session, for LWRMapPack_0000.upk to LWRMapPack_9999.upk anywhere
-the engine finds packages (so in any folder under CookedPCConsole), and take the lines of each card's one object,
-Card (class XComMutator.LWRMapPackCard), as if they stood in DefaultLWRMapPacks.ini: map records, borrowed pictures,
-landing zones and, since beta 17, map info (what LWR knows of a map: the largest abduction it suits, Hold the Line
-kept off it). A folder with a card and its maps is therefore a map pack that installs by being copied in.
+"""Long War Rebalance map pack cards (LWRMapPack_<nnnn>.upk), as LWR 3.00.00 betas 15 to 17 read them: the writer and
+the reader, on the lines of pack_lines.py. Kept only while the map pack export still writes a card; it goes when the
+export writes the pack's folder and XComLWRMapPacks.ini (LWR 3.00.00 beta 18 and later; fixes batch plan, B2).
 
 The card is a small uncompressed package (version 845, licensee 0): seven names first, two imports (the package
 XComMutator and the class LWRMapPackCard in it), one export, an empty depends entry, then the export's data: int32 0
-and tagged properties. What is written here was read from beta 15's script (the struct fields and their defaults) and
-from the engine's package format:
+and tagged properties (PackName, Format, Maps, Pictures, LZArray and, when the card has such a line, MapInfo), every
+field of every line written, each value that is a name stored split as the engine keeps it.
 
-  PackName  string        Format  int (1; the game skips a card whose Format is higher)
-  Maps      array of      MapFamily (name), Name, DisplayName, MissionType, bInRotation, TimeOfDay, ShipType (an
-                          int in a card), eRegion, CouncilType, NewMap, InitialChance, InitialGain, DynamicAliens[0]
-                          and [1], StreamingMaps (MapName, Loc, Rot; the game appends them in order, so a line whose
-                          slots have a gap carries empty elements for the gap)
-  Pictures  array of      Map, Picture (a texture's path, package.object)
-  LZArray   array of      MapName, MissionType, CouncilType, StartLoc, StartDir (name), ESpawnLoc (name), AltSpawnLoc,
-                          AltSpawnDir (name)
-  MapInfo   array of      Map, Key, Value (texts; LWR 3.00.00 beta 17: AlienDensity is Light, Moderate, Heavy or
-                          Swarming, HoldTheLine is No or Yes). Still format 1: an older LWR skips the field. Written
-                          only when the card has such a line, so a card without one is byte for byte what it was.
-
-Every field of every line is written: LWR's guide says a field left out may load as 0, False or empty and not as an
-ini line's default. The defaults used for a field a line does not give are the script's own (bInRotation and NewMap
-True, InitialChance 20, InitialGain 1.04, the enums' None entries, everything else empty or 0).
-
-Names. The engine keeps a name ending in _<number> (no leading zero) as a base and that number plus one, and a name
-made from text at run time is split that way; a name stored whole in a package would then never equal it. Every value
-that is a name (MapFamily, the enum values, the landing directions) is stored split.
-
-  parse_record(text)                    one Maps=( ... ), Pictures=( ... ), LZArray=( ... ) or MapInfo=( ... ) line
-                                        -> Record or None
-  map_line / picture_line / zone_line / info_line   a Record's fields -> the line as the card holds it (every field,
-                                        typed)
-  info_text(map, key, value)            a MapInfo line's text
   card(pack_name, maps, pictures, zones, info=...)    -> the card file's bytes
   from_lines(pack_name, lines)          the same from ini text lines (other lines are passed over) -> (bytes, warnings)
   read(data)                            a card file's bytes -> dict(PackName, Format, Maps, Pictures, LZArray, MapInfo)
-  info_warnings(card)                   the map info lines LWR does not know
-  enum_warnings(card, enums)            the enum values the game's script does not have
 
   python tools/upk/pack_card.py read <LWRMapPack_NNNN.upk>
   python tools/upk/pack_card.py make <lines.txt> <folder> <number 0-9999> "<pack name>"
 """
-from collections import namedtuple
 import hashlib
 import json
 from pathlib import Path
@@ -54,6 +22,8 @@ import struct
 import sys
 
 import props as legacy_props   # (beside this file: found as this module was)
+from pack_lines import (ALIEN_ENUM, INFO_FIELDS, MAP_FIELDS, PICTURE_FIELDS, ZONE_FIELDS, LineError as CardError,  # noqa: F401
+                        info_line, info_warnings, map_line, parse_record, picture_line, unknown_keys, zone_line)
 
 FORMAT = 1
 TAG = 0x9E2A83C1
@@ -64,214 +34,6 @@ OBJECT_FLAGS = 0x000F000400000000
 EXPORT_SIZE = 68
 FIRST_NAMES = ('Core', 'Package', 'Class', 'XComMutator', 'LWRMapPackCard', 'Card', 'None')
 CARD_FILE = re.compile(r'LWRMapPack_(\d{4})\.upk', re.I)
-
-# EShipType by position; a card holds the number (Long War's own UFOs, 10 to 14, have no entry and are written plain)
-SHIPS = ('eShip_None', 'eShip_Interceptor', 'eShip_Skyranger', 'eShip_Firestorm', 'eShip_UFOSmallScout',
-         'eShip_UFOLargeScout', 'eShip_UFOAbductor', 'eShip_UFOSupply', 'eShip_UFOBattle', 'eShip_UFOEthereal')
-SHIP_NUMBER = {name.lower(): i for i, name in enumerate(SHIPS)}
-
-# (field, kind, default) in the order written; the enum kinds name the game's enum
-MAP_FIELDS = (('MapFamily', 'name', 'None'), ('Name', 'str', ''), ('DisplayName', 'str', ''),
-              ('MissionType', 'EMissionType', 'eMission_None'), ('bInRotation', 'bool', True),
-              ('TimeOfDay', 'EMissionTime', 'eMissionTime_None'), ('ShipType', 'ship', 0),
-              ('eRegion', 'EMissionRegion', 'eMissionRegion_None'), ('CouncilType', 'EFCMissionType', 'eFCMType_None'),
-              ('NewMap', 'bool', True), ('InitialChance', 'float', 20.0), ('InitialGain', 'float', 1.04))
-ALIEN_ENUM, ALIEN_NONE = 'ECharacter', 'eChar_None'
-ZONE_FIELDS = (('MapName', 'str', ''), ('MissionType', 'EMissionType', 'eMission_None'),
-               ('CouncilType', 'EFCMissionType', 'eFCMType_None'), ('StartLoc', 'vector', (0.0, 0.0, 0.0)),
-               ('StartDir', 'name', 'None'), ('ESpawnLoc', 'name', 'None'), ('AltSpawnLoc', 'vector', (0.0, 0.0, 0.0)),
-               ('AltSpawnDir', 'name', 'None'))
-PICTURE_FIELDS = (('Map', 'str', ''), ('Picture', 'str', ''))
-INFO_FIELDS = (('Map', 'str', ''), ('Key', 'str', ''), ('Value', 'str', ''))
-# the map info LWR 3.00.00 beta 17 reads (its DefaultMaps.ini, [XComMutator.LWRMapInfo]): key -> the values it knows
-INFO_VALUES = {'AlienDensity': ('Light', 'Moderate', 'Heavy', 'Swarming'), 'HoldTheLine': ('No', 'Yes')}
-# the highest StreamingMaps slot a line may give: the game's own records use a handful, and each slot up to the highest
-# is written, so StreamingMaps[100000] made a 12 MB card (review finding 44)
-MAX_STREAM_SLOT = 99
-KINDS = {'maps': 'Maps', 'pictures': 'Pictures', 'lzarray': 'LZArray', 'mapinfo': 'MapInfo'}
-KEYS = {'Maps': [f for f, _, _ in MAP_FIELDS] + ['DynamicAliens', 'StreamingMaps'],
-        'Pictures': [f for f, _, _ in PICTURE_FIELDS], 'LZArray': [f for f, _, _ in ZONE_FIELDS],
-        'MapInfo': [f for f, _, _ in INFO_FIELDS]}
-
-Record = namedtuple('Record', 'kind fields')
-
-
-class CardError(ValueError):
-    pass
-
-
-# ---------------------------------------------------------------------------------------------------------------------
-# ini lines
-# ---------------------------------------------------------------------------------------------------------------------
-_KEY = re.compile(r'([A-Za-z_]\w*)\s*(?:\[\s*(\d+)\s*\])?\s*=')
-_BARE = re.compile(r'[^,)\s]+')
-_HEAD = re.compile(r'\s*[+.]?\s*(Maps|Pictures|LZArray|MapInfo)\s*=\s*\(', re.I)
-
-
-def _value(text, at):
-    while at < len(text) and text[at] in ' \t': at += 1
-    if at >= len(text): raise CardError('the line ends where a value should be')
-    if text[at] == '"':
-        end = text.find('"', at + 1)
-        if end < 0: raise CardError('a quoted text is not closed')
-        return text[at + 1:end], end + 1
-    if text[at] == '(': return _struct(text, at)
-    m = _BARE.match(text, at)
-    if not m: raise CardError(f'no value at: {text[at:at + 30]}')
-    return m.group(0), m.end()
-
-
-def _struct(text, at):
-    """( key=value, key[n]=value, ... ) at text[at] -> (dict, the position after it); key[n] gives {n: value}."""
-    at += 1
-    out = {}
-    while True:
-        while at < len(text) and text[at] in ' \t,': at += 1
-        if at >= len(text): raise CardError('a bracket is not closed')
-        if text[at] == ')': return out, at + 1
-        m = _KEY.match(text, at)
-        if not m: raise CardError(f'cannot read at: {text[at:at + 30]}')
-        value, at = _value(text, m.end())
-        if m.group(2) is None: out[m.group(1)] = value
-        else: out.setdefault(m.group(1), {})[int(m.group(2))] = value
-
-
-def _canonical(fields, known):
-    """The fields with the known keys in their own spelling (ini keys are read without regard to capitals)."""
-    by_lower = {k.lower(): k for k in known}
-    return {by_lower.get(k.lower(), k): v for k, v in fields.items()}
-
-
-def parse_record(text):
-    """A Maps=( ... ), Pictures=( ... ), LZArray=( ... ) or MapInfo=( ... ) ini line as Record(kind, fields): values as
-    their text, nested brackets as dicts, key[n] as {n: value}; the known keys in their own spelling. None for any
-    other line (comments, section names, blank lines). A line of one of the four kinds that can't be read raises
-    CardError."""
-    if isinstance(text, bytes): text = text.decode('latin-1')
-    m = _HEAD.match(text)
-    if not m: return None
-    kind = KINDS[m.group(1).lower()]
-    fields, _ = _struct(text, m.end() - 1)
-    fields = _canonical(fields, KEYS[kind])
-    for key in ('StartLoc', 'AltSpawnLoc'):
-        if isinstance(fields.get(key), dict): fields[key] = _canonical(fields[key], 'XYZ')
-    if isinstance(fields.get('StreamingMaps'), dict):
-        fields['StreamingMaps'] = {
-            n: ({k: (_canonical(v, 'XYZ') if k == 'Loc' and isinstance(v, dict)
-                     else _canonical(v, ('Pitch', 'Yaw', 'Roll')) if k == 'Rot' and isinstance(v, dict) else v)
-                 for k, v in _canonical(s, ('MapName', 'Loc', 'Rot')).items()} if isinstance(s, dict) else s)
-            for n, s in fields['StreamingMaps'].items()}
-    return Record(kind, fields)
-
-
-def _bool(value):
-    if isinstance(value, bool): return value
-    return str(value).strip().lower() in ('true', '1', 'yes')
-
-
-def _f32(value):
-    """A value as a card's float holds it; a CardError for one that is no number or too large (review finding 44)."""
-    try: return struct.unpack('<f', struct.pack('<f', float(value)))[0]
-    except (ValueError, TypeError, OverflowError, struct.error): raise CardError(f'not a number a card can hold: {value!r}') from None
-
-
-def _int32(value, what):
-    """A value as a card's int holds it, or a CardError."""
-    try: number = int(float(value)) if isinstance(value, str) else int(value)
-    except (ValueError, TypeError, OverflowError): raise CardError(f'{what} {value!r} is not a whole number') from None
-    if not -2 ** 31 <= number < 2 ** 31: raise CardError(f'{what} {value!r} is too large for a card')
-    return number
-
-
-def _vector(value, keys='XYZ'):
-    if isinstance(value, dict): return tuple(_f32(value.get(k, 0)) for k in keys)
-    if isinstance(value, (tuple, list)) and len(value) == 3: return tuple(_f32(v) for v in value)
-    raise CardError(f'not a vector: {value!r}')
-
-
-def _rotator(value):
-    if isinstance(value, dict): return tuple(_int32(value.get(k, 0), k) for k in ('Pitch', 'Yaw', 'Roll'))
-    if isinstance(value, (tuple, list)) and len(value) == 3: return tuple(_int32(v, 'a rotator') for v in value)
-    raise CardError(f'not a rotator: {value!r}')
-
-
-def ship_number(value):
-    """A ShipType as a card holds it: the entry's number for an eShip_ name, a plain number as it is."""
-    if isinstance(value, int) and not isinstance(value, bool): return _int32(value, 'ShipType')
-    text = str(value).strip()
-    if text.lower() in SHIP_NUMBER: return SHIP_NUMBER[text.lower()]
-    try: number = int(text)
-    except ValueError: raise CardError(f'ShipType {text!r} is neither an eShip_ name nor a number') from None
-    return _int32(number, 'ShipType')
-
-
-def _typed(kind, value):
-    if kind == 'str': return str(value)
-    if kind == 'bool': return _bool(value)
-    if kind == 'float': return _f32(value)
-    if kind == 'ship': return ship_number(value)
-    if kind == 'vector': return _vector(value)
-    return str(value)       # a name or an enum value
-
-
-def _line(fields, table):
-    return {name: _typed(kind, fields[name]) if name in fields else _typed(kind, default) for name, kind, default in table}
-
-
-def _stream(value):
-    if value is None: value = {}
-    if isinstance(value, str): value = {'MapName': value}
-    return dict(MapName=str(value.get('MapName', '')), Loc=_vector(value.get('Loc', (0, 0, 0))),
-                Rot=_rotator(value.get('Rot', (0, 0, 0))))
-
-
-def map_line(fields):
-    """A map record as the card holds it: every field, typed. `fields`: a Record's, or a line made before (the same
-    comes back). StreamingMaps: {slot: stream} (ini, slots 0 to MAX_STREAM_SLOT) or a list; slots without a stream get
-    an empty element. DynamicAliens: {slot: name}, a list, or one name (slot 0, as an ini line without a slot sets
-    it)."""
-    line = _line(fields, MAP_FIELDS)
-    aliens = fields.get('DynamicAliens') or {}
-    if isinstance(aliens, str): aliens = [aliens]
-    if isinstance(aliens, dict):
-        if any(k not in (0, 1) for k in aliens): raise CardError('DynamicAliens has two slots, 0 and 1')
-        aliens = [aliens.get(0, ALIEN_NONE), aliens.get(1, ALIEN_NONE)]
-    aliens = [str(a) if a else ALIEN_NONE for a in aliens]
-    if len(aliens) > 2: raise CardError('DynamicAliens has two slots')
-    line['DynamicAliens'] = (aliens + [ALIEN_NONE, ALIEN_NONE])[:2]
-    streams = fields.get('StreamingMaps') or []
-    # one stream with no slot (a text, or a bracket of its own) would be read a character or a key at a time
-    if isinstance(streams, str) or (isinstance(streams, dict) and not all(isinstance(k, int) for k in streams)):
-        raise CardError('StreamingMaps needs its slot: StreamingMaps[0]=(MapName="...")')
-    if isinstance(streams, dict):
-        if streams and max(streams) > MAX_STREAM_SLOT:
-            raise CardError(f'StreamingMaps[{max(streams)}]: a card line takes slots 0 to {MAX_STREAM_SLOT}')
-        streams = [streams.get(i) for i in range(max(streams) + 1)] if streams else []
-    if len(streams) > MAX_STREAM_SLOT + 1: raise CardError(f'a card line takes {MAX_STREAM_SLOT + 1} streams at most')
-    line['StreamingMaps'] = [_stream(s) for s in streams]
-    return line
-
-
-def zone_line(fields):
-    return _line(fields, ZONE_FIELDS)
-
-
-def picture_line(fields):
-    return _line(fields, PICTURE_FIELDS)
-
-
-def info_line(fields):
-    return _line(fields, INFO_FIELDS)
-
-
-def info_text(map_name, key, value):
-    """A map info line as an ini block has it, written as LWR's own are."""
-    return 'MapInfo=(Map="%s", Key="%s", Value="%s")' % (map_name, key, value)
-
-
-def unknown_keys(record):
-    """The keys of a Record that no card line carries."""
-    return [k for k in record.fields if k not in KEYS[record.kind]]
 
 
 # ---------------------------------------------------------------------------------------------------------------------
@@ -514,39 +276,6 @@ def number_of(file_name):
 def file_name(number):
     if not 0 <= int(number) <= 9999: raise CardError('a card\'s number is 0 to 9999')
     return 'LWRMapPack_%04d.upk' % int(number)
-
-
-def info_warnings(held):
-    """The map info lines of a card (as read or as lines) that LWR 3.00.00 beta 17 does not know: another key, or
-    another value of a key it has (INFO_VALUES, spelled as LWR's own lines spell them)."""
-    out = []
-    for i in held.get('MapInfo') or []:
-        i = info_line(i)
-        known = INFO_VALUES.get(i['Key'])
-        if known is None: out.append(f'map info of {i["Map"]}: LWR has no key {i["Key"]}')
-        elif i['Value'] not in known:
-            out.append('map info of %s: %s is %s or %s, not %s' % (i['Map'], i['Key'], ', '.join(known[:-1]), known[-1], i['Value']))
-    return out
-
-
-def enum_warnings(held, enums):
-    """The enum values in a card (as read or as lines) that the game's script lacks. enums: {enum name: its entries'
-    names}; an enum not in it is not checked."""
-    lower = {enum: {str(v).lower() for v in values} for enum, values in enums.items()}
-    out = []
-
-    def check(where, enum, value):
-        if enum in lower and value.lower() not in lower[enum]: out.append(f'{where}: the game has no {enum} {value}')
-    for m in held.get('Maps') or []:
-        m = map_line(m)
-        for name, kind, _ in MAP_FIELDS:
-            if kind[0] == 'E': check(m['DisplayName'] or m['Name'], kind, m[name])
-        for alien in m['DynamicAliens']: check(m['DisplayName'] or m['Name'], ALIEN_ENUM, alien)
-    for z in held.get('LZArray') or []:
-        z = zone_line(z)
-        for name, kind, _ in ZONE_FIELDS:
-            if kind[0] == 'E': check('landing zone of ' + z['MapName'], kind, z[name])
-    return out
 
 
 def main(argv):

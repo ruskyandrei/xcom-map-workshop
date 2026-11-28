@@ -261,8 +261,8 @@ def _info_words(line, short=False):
     """A map info line in a README's words: 'abductions up to Moderate' (with what LWR does with a larger one, unless
     `short`), 'no Hold the Line'."""
     paths.use('upk')
-    import pack_card
-    fields = pack_card.parse_record(line).fields
+    import pack_lines
+    fields = pack_lines.parse_record(line).fields
     key, value = fields.get('Key'), fields.get('Value')
     if key == 'AlienDensity':
         return 'abductions up to %s%s' % (value, '' if short else ' (a larger one is moved to another map)')
@@ -591,6 +591,7 @@ def _pack(projects, builds, player, request, chosen, mode, now, work):
     from settings import game_kind
     paths.use('upk')
     import pack_card
+    import pack_lines
     _, _, read = _targets(player)
     game = read if read is not None else _targets(player)[0]
     lines = _lines(game)
@@ -648,13 +649,13 @@ def _pack(projects, builds, player, request, chosen, mode, now, work):
             for src, _, _ in package_files:
                 if src.suffix.lower() == '.upk' and packs.package_guid(src) == bytes(16):
                     warnings.append(f'{src.name} has an all-zero GUID: LWR takes such a map file as missing and skips its lines.')
-            mine = [l.decode('latin-1') for l in on_card['block'] if pack_card.parse_record(l) is not None]
-            zone_lines = [l.decode('latin-1') for l in zones if pack_card.parse_record(l) is not None]
+            mine = [l.decode('latin-1') for l in on_card['block'] if pack_lines.parse_record(l) is not None]
+            zone_lines = [l.decode('latin-1') for l in zones if pack_lines.parse_record(l) is not None]
             picture_lines = [f'Pictures=(Map="{variant}", Picture="{library}.{base}")'] if library else []
             # what Long War Rebalance is told of the map (the manifest's config.mapInfo: LWR 3.00.00 beta 17's map info)
-            info_lines = [l for l in (m.get('config') or {}).get('mapInfo') or [] if pack_card.parse_record(l) is not None]
-            # the card's lines typed now: one the card can't hold leaves this project out, with why (review finding 44)
-            pack_card.from_lines('check', mine + picture_lines + zone_lines + info_lines)
+            info_lines = [l for l in (m.get('config') or {}).get('mapInfo') or [] if pack_lines.parse_record(l) is not None]
+            # the pack's lines typed now: one the game can't read leaves this project out, with why (review finding 44)
+            pack_lines.check_lines(mine + picture_lines + zone_lines + info_lines)
             part = dict(id=project_id, name=name, variant=variant, base=base, mode=its, quick=bool(m.get('quick')),
                               intros=_intros_of(m), introActions=_intro_actions(m),
                               revision=(m.get('project') or {}).get('revision'), buildId=m.get('buildId'), folder=folder,
@@ -714,7 +715,7 @@ def _pack(projects, builds, player, request, chosen, mode, now, work):
     # a display name two lines of the pack share: LWR uses the later line alone
     seen, shared_names = {}, []
     for line in card_maps:
-        display = pack_card.parse_record(line).fields.get('DisplayName', '')
+        display = pack_lines.parse_record(line).fields.get('DisplayName', '')
         if display.lower() in seen and display not in shared_names: shared_names.append(display)
         seen[display.lower()] = True
     notes = card_notes + [f'Two lines of the pack have the display name "{d}": LWR uses the later one alone.' for d in shared_names]
