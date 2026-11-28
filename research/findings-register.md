@@ -135,8 +135,9 @@ Statuses:
   with an LWR patch level streamed in. Verified.
 - F-172 (26 November, laying LWR 3.00.00 beta 18 over the LWR v3 copies; fixed 28 November): beta 18 reads a map
   pack only as a folder in `CookedPCConsole\LWRMapPacks\` with its own `XComLWRMapPacks.ini`, no longer from a card.
-  Fixed: the export writes that folder and ini, Install.cmd puts it there (fixes batch plan, part B). Not seen in the
-  game: the game check B5 waits. Its facts are in its section, after F-142's.
+  Fixed: the export writes that folder and ini, Install.cmd puts it there (fixes batch plan, part B). Verified in
+  EXP-101 (beta 19: the ini read, two packs side by side, a battle and its save). Its facts are in its section, after
+  F-142's.
 - F-171 (25 November, a user's report; cause read 26 November): a Crashed Raider mission on
   `RaiderDeepWoodsFixed`, a variant of `CLrgScout_DeepWoods` from a drop-in pack, crashed the game three times from
   an LWR 3.00.00 beta 17 campaign (builds of 0.6.0 and 0.7.0), 6.6 to 6.7 s after the battle's start-up rebuild
@@ -4943,9 +4944,11 @@ and [EXP-86](experiments/EXP-86-lighting-inside-the-map.md), LWR 3.00.00 beta 15
   has no case.
 
 ### F-172: LWR 3.00.00 beta 18 reads a map pack from a folder in LWRMapPacks with its XComLWRMapPacks.ini
-**Fixed** (26 November 2026, laying beta 18 over the LWR v3 copies; read from beta 18's installer, its LWR Map Packs
-Guide.txt, the script source beta 19's `XComMutator.u` carries, and a pack ini the game read; fixed 28 November, the
-fixes batch plan's part B; the game check B5 waits).
+**Verified** (26 November 2026, laying beta 18 over the LWR v3 copies; read from beta 18's installer, its LWR Map
+Packs Guide.txt, the script source beta 19's `XComMutator.u` carries, and a pack ini the game read; fixed 28 November,
+the fixes batch plan's part B; played in [EXP-101](experiments/EXP-101-map-pack-folder-lwr3.md): Install.cmd's
+folder route, the ini read, both maps found, two packs with READMEs side by side, a battle on the pack map and its
+save loaded).
 - **What beta 18 reads.** A pack is one folder, `XEW\XComGame\CookedPCConsole\LWRMapPacks\<pack>\`, holding the map
   files and `XComLWRMapPacks.ini`: first line `[XComMutator.LWRMapPacks]`, `;` comments, every data line with its `+`
   (`+Maps=`, `+Pictures=`, `+LZArray=`, `+MapInfo=`), one entry a line, no byte order mark (with one the game reads no
@@ -4966,7 +4969,7 @@ fixes batch plan's part B; the game check B5 waits).
 - **Files.** The map files are found by the game's ordinary package search, in `CookedPCConsole` or any folder under
   it: a pack's old copy in `CookedPCConsole\<Folder>` left beside the new one means every map file twice. The log
   counts a `README.txt` in a pack folder as a content file and caches it by its base name; two packs each with one
-  have not been run together (B5 runs it). A mid-mission save on a pack map crashes on loading when no line names
+  load together with nothing going wrong (EXP-101). A mid-mission save on a pack map crashes on loading when no line names
   the map's file.
 - **The exe.** Pack folders are found only with the exe as LWR's installer patches it ("packfolders"); without it the
   log says `Removing : <folder>` and `no pack folders in`. The patch's bytes are not known, so nothing checks it: the
