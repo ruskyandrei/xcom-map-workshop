@@ -59,6 +59,19 @@ def record(name):
     return editor_fixtures.record(name).decode('latin-1')
 
 
+def _stream(k, name):
+    return 'StreamingMaps[%d]=( MapName="%s", Loc=( X=0, Y=0, Z=0 ), Rot=( Pitch=0, Yaw=0, Roll=0 ) )' % (k, name)
+
+
+# EXALT HQ's one record under LWR 3, the EXALT raid's (its level of voice lines in slot 0), shortened
+EXALT_RAID = ('Maps=( MapFamily="EWI_ExaltHQAssault", Name="EWI_ExaltHQAssault", DisplayName="EWI_ExaltHQAssault (Exalt '
+              'Headquarters Assault)", MissionType=eMission_ExaltRaid, bInRotation=True, TimeOfDay=eMissionTime_Night, '
+              'ShipType=eShip_None, eRegion=eMissionRegion_None, CouncilType=eFCMType_None, NewMap=True, '
+              'DynamicAliens[0]=eChar_None, DynamicAliens[1]=eChar_None, '
+              + ', '.join(_stream(k, n) for k, n in ((0, 'EWI_ExaltHQAssault_Stream'), (1, 'CIN_FastropeIntros'),
+                                                     (2, 'patch_exalthq'), (5, 'patch_hide_randomized_objects'))) + ' )')
+
+
 class ConfigLines(unittest.TestCase):
     def test_the_base_record_renamed_out_of_rotation_with_the_patch_in_a_free_slot(self):
         bar = record('bar')
@@ -330,6 +343,33 @@ class ConfigLines(unittest.TestCase):
                          (VARIANT, 'False', 'eMission_TerrorSite'))
         self.assertEqual(mapsini.field(mine, 'DisplayName'), '%s (Beta/Functionality Complete Urban Bar, Terror) |0' % VARIANT)
         self.assertIn('StreamingMaps[2]=( MapName="%s"' % PATCH, mine)
+
+    def test_an_added_kind_leaves_out_its_templates_level_that_only_speaks(self):
+        # the fixes batch plan, C1: EXALT HQ has one record, the raid's, so an added abduction is made from it; its
+        # record streams none of the raid's talk level (Build.talk_left_out names it), keeps the landing intro and
+        # the patch levels, and a kept raid record still streams it; an added bomb's own stream stays
+        maps = ['[XComGame.XComMapManager]', EXALT_RAID]
+        c = build.config_lines(maps, [], [], 'EWI_ExaltHQAssault', VARIANT, PATCH, None,
+                               missions_list=[dict(record=0), dict(kind='Abduction'), dict(kind='Special/Bomb')],
+                               leave_out=['EWI_ExaltHQAssault_Stream'])
+        raid, abduction, bomb = c['maps']
+        self.assertEqual(c['leftOutStreams'], ['EWI_ExaltHQAssault_Stream'])
+        self.assertEqual(mapsini.slot_streams(raid)[0], 'EWI_ExaltHQAssault_Stream')
+        self.assertEqual(mapsini.slot_streams(abduction),
+                         ['CIN_FastropeIntros', 'patch_exalthq', 'patch_hide_randomized_objects', PATCH])
+        self.assertEqual(mapsini.stream_slots(abduction), [0, 1, 2, 3])
+        self.assertIn('MissionType=eMission_Abduction', abduction)
+        self.assertEqual(mapsini.slot_streams(bomb)[-2:], ['URB_Slaughterhouse_Stream', PATCH])
+        self.assertNotIn('EWI_ExaltHQAssault_Stream', bomb)
+        # without an added kind, or without a level to leave out, the records are as before
+        c = build.config_lines(maps, [], [], 'EWI_ExaltHQAssault', VARIANT, PATCH, None, leave_out=['EWI_ExaltHQAssault_Stream'])
+        self.assertNotIn('leftOutStreams', c)
+        self.assertIn('MapName="EWI_ExaltHQAssault_Stream"', c['maps'][0])
+        c = build.config_lines(maps, [], [], 'EWI_ExaltHQAssault', VARIANT, PATCH, None, missions_list=[dict(kind='Abduction')])
+        self.assertNotIn('leftOutStreams', c)
+        self.assertIn('MapName="EWI_ExaltHQAssault_Stream"', c['maps'][0])
+        self.assertTrue(build.mission_level('EWI_ExaltHQAssault_Stream') and build.mission_level('URB_Bar_CNH'))
+        self.assertFalse(build.mission_level('CIN_FastropeIntros') or build.mission_level('Patch_ExaltHQ'))
 
     def test_cache_names_are_the_variants_own(self):
         # output names plan 4: <Variant>_Lighting, a plain name (lighting_fixture.cache_fname gives number 0)
@@ -1592,6 +1632,30 @@ class Builds(unittest.TestCase):
         self.report['missions'] = None          # none of its entries could be written: every record
         m = self.make('111500').run()
         self.assertNotIn('missionsFromProject', m['config'])
+
+    def test_an_added_kind_streams_none_of_a_level_of_its_template_that_only_speaks(self):
+        """The fixes batch plan, C1: a map whose one record is a raid's that streams a level of voice lines alone (as
+        EXALT HQ's): an added abduction's record leaves the level out, the kept raid's streams it, the manifest and the
+        readme say so. Which levels only speak is the talk rule's (kismet_talk; Build.talk_plan, stubbed here)."""
+        raid = mapsini.set_field(mapsini.add_stream(record('bar'), 'URB_Bar_Talk')[0], 'MissionType', 'eMission_ExaltRaid', quoted=False)
+        (self.lwr / 'XEW/XComGame/Config/DefaultMaps.ini').write_bytes(('[XComGame.XComMapManager]\r\n%s\r\n' % raid).encode('latin-1'))
+        self.doc['missions'] = self.report['missions'] = [dict(record=0), dict(kind='Abduction')]
+        self.project.write_text(json.dumps(self.doc), encoding='utf-8')
+        plans = dict(URB_Bar_Talk=dict(talkOnly=True), patch_bar=dict(talkOnly=True))     # (a patch level is never left out)
+        with mock.patch.object(build.Build, 'talk_plan', lambda b: plans):
+            m = self.make().run()
+        kept, added = m['config']['maps']
+        self.assertEqual(m['config']['leftOutStreams'], ['URB_Bar_Talk'])
+        self.assertIn('MapName="URB_Bar_Talk"', kept)
+        self.assertNotIn('URB_Bar_Talk', added)
+        self.assertIn('MapName="patch_bar"', added)
+        self.assertIn('records: the added missions stream none of URB_Bar_Talk, which holds only voice lines', self.said)
+        self.assertIn('the added missions stream none of URB_Bar_Talk', (self.output / VARIANT / 'README.txt').read_text(encoding='utf-8'))
+        # a level the rule finds more in, or the levels unread (the install's stand-ins here): every record as before
+        m = self.make('111500').run()
+        self.assertNotIn('leftOutStreams', m['config'])
+        self.assertTrue(any(line.startswith('warning: the map\'s script could not be read') for line in self.said), self.said)
+        self.assertIn('URB_Bar_Talk', m['config']['maps'][1])
 
     def test_a_map_size_the_compiler_left_out_is_not_read(self):
         """(review finding 39) The compiler leaves out a size it can't build (record `stage`) and the rest builds: the

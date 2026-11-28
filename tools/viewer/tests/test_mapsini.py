@@ -84,5 +84,31 @@ class PatchLevels(unittest.TestCase):
         self.assertEqual(mapsini.drop_patches('Maps=( Name="Map" )'), ('Maps=( Name="Map" )', []))
 
 
+class StreamsByName(unittest.TestCase):
+    """drop_streams: the streams named taken out of a record (an added kind's record leaving out a level of its
+    template that only speaks: the fixes batch plan, C1), the slots left with no gap."""
+
+    def test_exalt_hqs_raid_level_goes_from_slot_0_and_the_rest_close_up(self):
+        # EXALT HQ's raid record streams its talk level in 0, the intro in 1, its patch in 2 and the shared patch in 5
+        entry = lambda k, name: f'StreamingMaps[{k}]=( MapName="{name}", Loc=( X=0, Y=0, Z=0 ), Rot=( Pitch=0, Yaw=0, Roll=0 ) )'  # noqa: E731
+        line = ('Maps=( MapFamily="EWI_ExaltHQAssault", Name="EWI_ExaltHQAssault", MissionType=eMission_ExaltRaid, ' + ', '.join(
+            [entry(0, 'EWI_ExaltHQAssault_Stream'), entry(1, 'CIN_FastropeIntros'), entry(2, 'patch_exalthq'),
+             entry(5, 'patch_hide_randomized_objects')]) + ' )').encode('latin-1')
+        new, dropped = mapsini.drop_streams(line, ['ewi_exalthqassault_stream'])     # (any case)
+        self.assertIsInstance(new, bytes)
+        self.assertEqual(dropped, ['EWI_ExaltHQAssault_Stream'])
+        self.assertEqual(list(zip(mapsini.stream_slots(new), mapsini.slot_streams(new))),
+                         [(0, 'CIN_FastropeIntros'), (1, 'patch_exalthq'), (2, 'patch_hide_randomized_objects')])
+        self.assertEqual(new.split(b'StreamingMaps')[0], line.split(b'StreamingMaps')[0])
+        self.assertEqual(new.count(b'('), new.count(b')'))
+        # a name the record doesn't stream leaves it as it is; a test of a name is what drop_patches gives
+        self.assertEqual(mapsini.drop_streams(line, ['URB_Bar_CNH']), (line, []))
+        self.assertEqual(mapsini.drop_streams(line, mapsini.is_patch), mapsini.drop_patches(line))
+        both, gone = mapsini.drop_streams(line.decode('latin-1'), ['EWI_ExaltHQAssault_Stream', 'patch_exalthq'])
+        self.assertEqual(gone, ['EWI_ExaltHQAssault_Stream', 'patch_exalthq'])
+        self.assertEqual(list(zip(mapsini.stream_slots(both), mapsini.slot_streams(both))),
+                         [(0, 'CIN_FastropeIntros'), (1, 'patch_hide_randomized_objects')])
+
+
 if __name__ == '__main__':
     unittest.main()

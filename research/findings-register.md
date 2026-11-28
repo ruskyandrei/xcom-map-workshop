@@ -12,6 +12,12 @@ Statuses:
 
 ## Open now
 
+- F-245 (28 November, the fixes batch plan's C1): an abduction made on EXALT HQ played the EXALT raid's voice lines
+  (the opening line as the battle starts, the hologlobe, the robot voice at the turns' ends): EXALT HQ has one record,
+  the raid's, so an added kind's record was made from it and streamed its level `EWI_ExaltHQAssault_Stream`, which
+  holds nothing but the raid's talk. Fixed: an added kind's record leaves out a level of its template that holds
+  nothing but talk, read by a rule of what a script only speaks (kismet_talk.py); over the install's 47 missions'
+  levels it finds that one and the Temple Ship's empty one. Not seen in the game yet.
 - F-233 (27 November): a mesh emitter's MeshMaterial module sets the materials its mesh's sections are drawn with,
   before the emitter's own override and the mesh's own; the export read none, so CLrgScout_TheBarrens' plasma fire
   (P_Plasma_Fire_A), whose burst mesh has no material of its own, was drawn as a flat green stand-in. Fixed: draw
@@ -397,6 +403,39 @@ Statuses:
 ### F-03: Paint per object
 **Verified** (EXP-05 run 5).
 - Fix: set `TintColor` and call `UpdateTintColor()` on both the car and its glass.
+
+### F-245: An added kind on EXALT HQ streamed the raid's level of voice lines; what of a script only speaks
+**Fixed** (28 November 2026; read offline from the install, LWR 3.00.00 beta 19: every base map's records, their 238
+packages, with [kismet_talk.py](../tools/viewer/kismet_talk.py); not played).
+- **Why the abduction spoke.** EXALT HQ has one live record, the EXALT raid's. A cleared map's missions default to an
+  added Abduction, and an added kind's record is the base map's template record (its abduction, else its first that is
+  no council mission) with its mission, council and ship types set. So the variant's abduction streamed the raid's
+  `EWI_ExaltHQAssault_Stream`. That level lists its WorldInfo, one trigger volume no event names, three points the
+  camera looks at and four sight points, and its script is the raid's talk alone: nine narrations, started by six
+  events (the battle's start, `XGBattle_Running_BeginBlockFinished`; the player's turn's end, counted to turns 1, 4, 6
+  and 8; the victory; the sight points' `LoungeSpottedLeft`, `HologlobeSpotted`, `TechSpotted`) and flags the map's
+  breakable pieces set (`Left1Destro` and the others) so a line is not said of a broken piece. The Build's clear works
+  on the map's own level and took nothing from a streamed one. The fast-rope intro is the map's landing, shared with
+  14 other maps; `CIN_Exalt` is the EXALT units' pod-reveal and death cameras: neither is the raid's.
+- **The talk rule** (one for a map's own level and a streamed one). An event is followed through everything it can
+  set going: its outputs, flow (a delay, a compare, a switch, a gate's way in), a sub-sequence's entries and from its
+  finish the sub-sequence's outputs, the remote events it fires (to their listeners in its level), and every op that
+  reads a variable it writes, with that op's outputs. It is clean when all of that is narration, the camera's look and
+  its end, the record of having spoken (`SeqAct_SaveLoadData`) or flow, and every remote event it fires that a level
+  loaded with it hears is heard only by clean listeners (worked out over the map and every level its records stream,
+  with the bomb's donor stream, from the events that fire nothing across). A clean event that reaches talk is
+  talk-only. A gate's other ways in, a delay stopped and a variable a sub-sequence shares count as doing more. A level
+  holds nothing but talk when it lists only its WorldInfo, brushes, points, notes, sight points and trigger volumes
+  (no water volume), every event of its script is clean and every sight point starts only talk.
+- **What it finds over the install.** Of the 47 levels the missions' records stream, two hold nothing but talk:
+  EXALT HQ's and the Temple Ship's (`TempleShip_Stream`, empty). Every other one holds spawn points, pods, capture
+  points, the mission's handler or its pieces. The rule reads the level, not the map's name.
+- **Fix.** An added kind's record leaves out a level of its template that holds nothing but talk (the Build's
+  `talk_left_out`, `config_lines`' `leave_out`, mapsini's `drop_streams`, the slots closed up). A kept raid record
+  still streams it. The manifest's `config.leftOutStreams` and the package's README name what was left out. Added kinds
+  on the other seven maps without an abduction record keep their template's level (it holds the landing or the spawn
+  points). To be seen in the game: the abduction loads no `EWI_ExaltHQAssault_Stream`, the intro ends and no raid
+  line is said.
 
 ### F-233: A mesh emitter's MeshMaterial module sets its sections' materials
 **Fixed** (27 November 2026; read offline from the 43 maps the editor's cache held, the editor's side checked on a
