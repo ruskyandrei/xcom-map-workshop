@@ -2092,6 +2092,29 @@ def unchanged_fixture(src, out, variant):
     return manifest
 
 
+def edit_given(args):
+    """Whether a parsed command line (arguments()) gives the relight anything to relight: an edit of the scene (removed
+    casters or lights, light edits, copies, pieces moved in place, a patch's spec), a turned sun, or components asked
+    for. Without, --receivers-near is the parser's error ('needs an edit')."""
+    return bool(args.remove_caster or args.remove_light or args.light_edits or args.edit_spec or args.native_copy
+                or args.foreign_copy or args.fresh_copy or args.moved_in_place or args.sun_turned or args.component
+                or args.component_list)
+
+
+def nothing_to_relight(src, out, variant, why):
+    """An edit with nothing the relight models (edit_given false; native_copy.build asks, so it never starts a relight
+    that would refuse): the map copied as the variant with its own lighting (unchanged_fixture) and the relight's record
+    as write_record writes one for an edit that changes no texel, with `nothing` saying why. Returns the record."""
+    manifest = unchanged_fixture(src, out, variant)
+    record = dict(source=str(src), variant=variant, components=[], skipped=[], unchanged=[], unreached=[], jobs=0,
+                  lightingUnchanged=True, failed=0, cache=None, edit=None, copies=None, editSpec=None, nativeCopies=[],
+                  foreignCopies=[], shadowMaps=[], shadowMapsUnchanged=[], nothing=why, fixture=manifest['outputs'],
+                  tool=dict(path='tools/bake/relight.py', sha256=hashlib.sha256(Path(__file__).read_bytes()).hexdigest()))
+    (Path(out) / f'{variant}.relight.json').write_text(json.dumps(record, indent=1) + '\n', encoding='utf-8',
+                                                       newline='\n')
+    return record
+
+
 def light_edit_report(p, states, reports, meshes):
     """The record's `lightEdits` (plan 4.4): each light edit, its lights before and after, the receivers relit within
     REACH_NEAR of its radius (before or after), and the largest change among them."""

@@ -27,18 +27,6 @@ line, and its finding in the [findings register](research/findings-register.md) 
   [EXP-88](research/experiments/EXP-88-review-fixes-in-game.md), check 1), which also names a fix to try: a hidden
   helper prop with no collision in the wall's group that takes the block with it.
 
-### KB-2: A baked Build of a map whose only change is a larger grid stops
-
-- **What happens.** A project that only grows the map's grid (Map grid), built with **Bake the lighting** on, stops
-  in the lighting with `relight.py: error: --receivers-near needs an edit`. The same project built without baking
-  is made.
-- **Since.** 0.5.0, which added Map grid (found 16 November 2026).
-- **Workaround.** Build it without baking (the default): a grown grid alone changes no light. Or bake it with any
-  other change in the project, such as a cover block or a moved piece.
-- **Cause.** The Build sends a project that changes nothing in the map but its size to the relight, which has no
-  edit to relight and refuses; a grown grid with other changes takes the route that keeps the map's own lightmaps.
-- **Finding.** [T-37](research/findings-register.md), which names the likely fix: a resize alone takes that route too.
-
 ### KB-3: A moved or deleted piece leaves its separate light and decals behind
 
 - **What happens.** Some maps place a piece's light and decals as actors of their own around it. Moving or deleting

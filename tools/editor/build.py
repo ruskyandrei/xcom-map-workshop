@@ -51,7 +51,9 @@ path-too-long). Stages, each logged in the build's work folder (<output>/.work/<
    lights following their pieces; private/plans/done/editor-lights-plan.md, 4.3), then tools/bake/relight.py with the copies,
    the light edits' before and after lights and the patch's spec (--edit-spec). Without, relight.py alone with the spec.
    A calculation that changes no texel (a disabled light added, say) is a valid build: the map keeps the original's
-   lightmaps, the stage and the manifest say lightingUnchanged, and there is no texture cache.
+   lightmaps, the stage and the manifest say lightingUnchanged, and there is no texture cache. So is a project that
+   changes nothing in the map's light (landing-zone lines, a spawn rule, a larger grid alone or with a mission's
+   objects moved in their stream): no relight runs, and the map is the one a quick build makes.
    Hidden pieces stop casting shadows, copies cast them at their poses, a copy made in the map is lit for where it
    stands, and every texture-lightmapped component within --radius of the edit is relit as a change on the original
    bake (--receivers-near). Writes, in the work folder, the variant map and its texture cache, <Variant>_Lighting.tfc,
@@ -1487,11 +1489,13 @@ class Build:
         if self.quick:
             return self.edit_unbaked()
         if not (self.natives or self.native['hides'] or self.covers or self.has_lights or self.any_buildings or self.cleared
-                or self.moves_landings or self.has_patch or self.resizes or self.flags_edit or self.effects_edit
+                or self.moves_landings or self.has_patch or self.flags_edit or self.effects_edit
                 or self.marks_edit or self.sun_turned):
-            # landing-zone lines alone (Clear map plan, section 4), or a spawn rule (spawns plan, SP8): nothing in the
-            # map changes, so nothing is relit, and the variant reads the map's own lightmaps (lighting unchanged; the
-            # stage says so as cover blocks alone do, not as a quick build's)
+            # landing-zone lines alone (Clear map plan, section 4), a spawn rule (spawns plan, SP8), or a larger grid
+            # (the shell stage's, with a mission's objects moved in their stream or not): nothing in the map's light
+            # changes, so nothing is relit, and the variant reads the map's own lightmaps (lighting unchanged; the
+            # stage says so as cover blocks alone do, not as a quick build's). A grown grid sent to the relight had
+            # no edit for it, and the relight refused (KB-2, T-37)
             return self.edit_unbaked(unchanged=True)
         if (self.covers or self.any_buildings or self.cleared or self.flags_edit or self.effects_edit
                 or self.marks_edit) and not (

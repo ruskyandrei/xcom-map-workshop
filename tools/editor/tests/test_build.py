@@ -907,6 +907,64 @@ class Builds(unittest.TestCase):
         self.assertEqual([a for a in raw if a.startswith('@')], ['@%s' % (b.work / 'shell-floor-off.txt')])
         self.assertNotIn('--floor-off', raw)
 
+    def grown_only(self):
+        """The project grows the map's grid and changes nothing else (the shell stage mocked: it is told the map lacks
+        nothing, so the grid alone makes it run)."""
+        sys.path.insert(0, str(Path(build.__file__).resolve().parents[1] / 'bake'))
+        import package
+        import shell
+        self.spec['objects'] = []
+        self.report['stageGrid'] = [60, 40, 12]
+        self.doc['stage'] = dict(grid=[60, 40])
+        self.project.write_text(json.dumps(self.doc), encoding='utf-8')
+        return mock.patch.object(package, 'Package', lambda path: None), \
+            mock.patch.object(shell, 'needs', lambda p, building=False: [])
+
+    def test_a_grown_grid_alone_builds_baked_with_the_maps_own_lighting(self):
+        # KB-2 (T-37): the relight was started with no edit and refused; the grown map is the variant, as a quick
+        # build makes it, its lighting unchanged
+        a, b = self.grown_only()
+        with a, b:
+            m = self.make().run()
+        self.assertEqual(len(self.tool('shell.py')), 1)
+        self.assertEqual((self.tool('relight.py'), self.tool('native_copy.py')), ([], []))
+        stage = next(s for s in m['stages'] if s['stage'] == 'light')
+        self.assertEqual((stage['baked'], stage['cache'], stage['lightingUnchanged']), (True, None, True))
+        self.assertEqual((m['quick'], m['cache'], m['lightingUnchanged']), (False, None, True))
+        self.assertTrue((self.output / VARIANT / 'CookedPCConsole' / ('%s.upk' % VARIANT)).read_bytes().startswith(b'grown '))
+        # a quick build of it is a quick build's
+        self.ran.clear()
+        with a, b:
+            m = self.make(stamp='110100', quick=True).run()
+        self.assertEqual((self.tool('relight.py'), self.tool('native_copy.py')), ([], []))
+        stage = next(s for s in m['stages'] if s['stage'] == 'light')
+        self.assertEqual((stage['baked'], stage['cache'], m['quick']), (False, None, True))
+        self.assertNotIn('lightingUnchanged', stage)
+
+    def test_a_grown_grid_with_a_missions_object_moved_builds_baked_with_the_maps_own_lighting(self):
+        # KB-2's other road: a resize with a mission object moved in its stream reached native_copy.py --bake, whose
+        # relight had no edit; the stream's tiles are made in the map without --bake, and nothing is relit
+        bar = record('bar')
+        cnh = mapsini.set_field(mapsini.add_stream(bar, 'URB_Bar_CNH')[0], 'MissionType', 'eMission_CaptureAndHold', quoted=False)
+        (self.lwr / 'XEW/XComGame/Config/DefaultMaps.ini').write_bytes(
+            ('[XComGame.XComMapManager]\r\n%s\r\n%s\r\n' % (bar, cnh)).encode('latin-1'))
+        (self.lwr / 'XEW/XComGame/CookedPCConsole/URB_Bar_CNH.upk').write_bytes(b'the data recovery stream')
+        move = dict(actor='XComCapturePointVolume_0', location=[96.0, 0.0, 0.0], rotation=[0, 0, 0],
+                    old=dict(location=[0.0, 0.0, 0.0], rotation=[0, 0, 0]), kind='capturePoint', group='capture:XComCapturePointVolume_0')
+        a, b = self.grown_only()
+        self.spec = dict(self.spec, streamMoves={'URB_Bar_CNH': [move]})
+        compiler.compile_project = lambda doc, scene, enable=(), library=None, foreign=(): (self.spec, dict(self.report))
+        tiles = [dict(actor='XComLevelActor_6', old=[0, 10, 0, 10, 0, 10], new=[96, 106, 0, 10, 0, 10])]
+        with a, b, mock.patch.object(build.Build, 'stream_tile_boxes', lambda b: [dict(stream='URB_Bar_CNH', **t) for t in tiles]):
+            m = self.make().run()
+        light, = self.tool('native_copy.py')
+        for flag in ('--bake', '--cache', '--receivers-near'):
+            self.assertNotIn(flag, light)
+        self.assertEqual(self.tool('relight.py'), [])
+        stage = next(s for s in m['stages'] if s['stage'] == 'light')
+        self.assertEqual((stage['baked'], stage['cache'], stage['lightingUnchanged']), (True, None, True))
+        self.assertEqual((m['quick'], m['cache'], m['lightingUnchanged']), (False, None, True))
+
     def test_two_thousand_pieces_with_their_floor_off_keep_the_shell_command_short(self):
         # KB-30: Select all of a kind with Floor off names every piece to shell.py; on its command line about 950 of
         # them passed what Windows starts a program with

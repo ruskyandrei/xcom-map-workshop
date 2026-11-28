@@ -374,7 +374,8 @@ Statuses:
   the editor's Mouse picks it and played (EXP-60, 16 November): the arches can be clicked and stood on. Open: whether
   the floor under an arch can still be clicked where the arch's top is in the same cursor storey.
 - T-37: a full build of a map grown with nothing else stops in the relight (`--receivers-near needs an edit`); a
-  quick build, or a grown grid with anything made in the map, builds (16 November).
+  quick build, or a grown grid with anything made in the map, builds (16 November). Fixed (28 November, KB-2 out): a
+  grown grid takes the lighting-unchanged route, and the copy tool starts no relight that has no edit.
 - F-114: the five piece flags (walking, cover, sight, floor, mouse) read from the game's scripts, its class defaults
   and every listed map (16 November); the editor's Flags edits them. Played: Mouse picks it on, on Temple Ship's
   arches (EXP-60); every flag off on a statue and its plinth, walked through and not picked (EXP-61); each flag alone
@@ -5639,7 +5640,8 @@ inspection, no new visible mesh played).
   (procs.py), so the server's own death ends them too (EXP-65 run 4).
 
 ### T-37: A full build of a map grown with nothing else stops in the relight
-**Open** (16 November 2026, found while checking the piece flags plan's Build routes; not fixed).
+**Fixed** (16 November 2026, found while checking the piece flags plan's Build routes; fixed 28 November, checked
+offline; no game run, since the variant is the map a quick build of the project makes).
 - **Seen.** A scratch project on URB_Bar whose only change is a grid grown from 52 by 39 to 56 by 39 tiles: its quick
   build is made, its full build stops with `relight.py: error: --receivers-near needs an edit`.
 - **Cause.** The Build's light stage sends a project that changes nothing in the map but its size to `relight.py`
@@ -5648,8 +5650,17 @@ inspection, no new visible mesh played).
 - **Not affected.** A grown grid with anything made in the map: cover blocks, buildings, a cleared map and pieces'
   flags take the lighting-unchanged route (`native_copy.py` without baking); copies, hides and light edits give the
   relight its edit.
-- **Fix.** Not made. The likely one: a resize alone takes the lighting-unchanged route too (the ground planes a
-  grown grid lays read the original's lightmaps).
+- **Fix.** A resize alone takes the lighting-unchanged route too (the ground planes a grown grid lays read the
+  original's lightmaps): `Build.light`'s first route no longer leaves out a resized map, so a grid alone, or a grid
+  with a mission's objects moved in their stream (the other road to the same stop: it reached `native_copy.py
+  --bake`, whose relight had no edit), is the grown map with its lighting unchanged, as its quick build makes it.
+- **Two more roads, and a guard.** Two other edits reached `native_copy.py --bake` with nothing the relight models:
+  a clear of the lights that takes no enabled static light, and a landing moved when none of its actors has a mesh.
+  The second was run: DEMO_SonOfFacemelt's landing has no drop zone frame and no grounded Skyranger near it (so does
+  a landing of the DLC1_1_LowFriends stream), and a baked copy with it moved started the relight with no per-piece
+  argument, which refused with the same message. `native_copy.build` now asks `relight.edit_given` of the command it
+  made; with no edit it starts no relight and writes the edited map as the variant with its own lighting and the
+  relight's record saying so (`relight.nothing_to_relight`), which the Build reads as lighting unchanged.
 
 ### T-36: A map whose level volume falls a unit short of its tiles was exported without a tile grid
 **Fixed** (16 November 2026: a tester's report from 0.5.2, a project on CSmallScout_Roadhouse that moved a van;

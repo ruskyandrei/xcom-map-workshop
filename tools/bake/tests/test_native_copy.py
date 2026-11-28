@@ -51,6 +51,49 @@ def relight_args(cmd):
     return relight.arguments().parse_args([str(c) for c in cmd[4:]])
 
 
+DEMO, NO_DEMO = labpaths.install_map('DEMO_SonOfFacemelt')
+
+
+@unittest.skipUnless(DEMO and DEMO.exists(), NO_DEMO)
+class NothingToRelight(unittest.TestCase):
+    def test_a_landing_moved_with_no_piece_that_has_a_mesh_starts_no_relight(self):
+        # KB-2's guard: DEMO_SonOfFacemelt's landing has no drop zone frame and no grounded Skyranger, so moved it gives
+        # the relight nothing to relight, which refused ('--receivers-near needs an edit'); the variant is the edited
+        # map with its own lighting, and the records say so
+        import scene_metadata
+        import spawns
+        p = lighting.Package(DEMO)
+        landing = scene_metadata.landing_metadata(p)[0]
+        self.assertFalse({a['role'] for a in landing['actors']} & {'frame'})
+        self.assertIsNone(landing['skyranger'])
+        own = spawns.fit_zone(landing['actors'], native_copy.level_grid(p)['oz'])
+        moved = dict(own, id='moved', ew=True, location=[own['location'][0] + 384] + own['location'][1:])
+        started = []
+        with tempfile.TemporaryDirectory() as d, mock.patch.object(native_copy.subprocess, 'run',
+                                                                   lambda *a, **k: started.append(a)):
+            m = native_copy.build(native_copy.BuildState(DEMO, d, 'DemoLz', [], bake=True, cache='DemoLz_Lighting',
+                                                         landing_zones=dict(zones=[moved], own=[0], ownLandings=1)))
+            rec = __import__('json').loads((Path(d) / 'DemoLz.relight.json').read_text(encoding='utf-8'))
+            self.assertTrue((Path(d) / 'DemoLz.upk').is_file())
+            q = lighting.Package(Path(d) / 'DemoLz.upk')
+            moved_actors = [a for move in m['nativeCopies']['landings'] for a in move['actors'] if not a.get('skipped')]
+            self.assertTrue(moved_actors)
+            for a in moved_actors:
+                self.assertFalse(native_copy.has_mesh(q, q.by_name[a['path']]), a['path'])
+        self.assertEqual(started, [])
+        self.assertEqual((m['lightingUnchanged'], m['cache']), (True, None))
+        self.assertEqual((rec['lightingUnchanged'], rec['components'], rec['cache']), (True, [], None))
+        self.assertIn('nothing the relight models', rec['nothing'])
+
+    def test_what_gives_the_relight_an_edit(self):
+        base = ['map.upk', 'out', 'V', '--cache', 'V_Lighting', '--receivers-near', '600']
+        self.assertFalse(relight.edit_given(relight.arguments().parse_args(base)))
+        for more in (['--remove-caster', 'A'], ['--remove-light', 'L'], ['--native-copy', 'A=B'], ['--foreign-copy', 'A=B'],
+                     ['--fresh-copy', 'A'], ['--moved-in-place', 'A=0,0,0,0,0,0'], ['--edit-spec', 's.json'],
+                     ['--light-edits', 'e.json'], ['--sun-turned'], ['--component', 'C']):
+            self.assertTrue(relight.edit_given(relight.arguments().parse_args(base + more)), more)
+
+
 class FloorMembershipCases(unittest.TestCase):
     """A copy's building-floor listings: floor_at and copy_floors pass the cases the editor's view (floors.js
     floorAt and copyFloors) passes too (private/plans/done/floor-brush-plan.md, 3.8)."""

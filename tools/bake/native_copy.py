@@ -3626,11 +3626,19 @@ def build(st):
             st.sun_maps = sun_bake.own_shadow_maps(st.dst)
         cmd = relight_command(st, st.dst, st.out, st.variant, st.cache, st.receivers_near, st.edit_spec, st.jobs,
                               st.piece_cache, st.base)
-        print(' '.join(cmd) + '  (its per-piece arguments in the file it names)', flush=True)
-        too_long = procs.command_too_long(cmd)
-        if too_long:
-            raise ValueError('the relight can\'t be started: %s' % too_long)
-        subprocess.run(cmd, check=True)
+        import relight
+        if not relight.edit_given(relight.arguments().parse_args([str(c) for c in cmd[4:]])):
+            # nothing the relight models (KB-2: a clear of the lights that took no baked light, a landing moved with
+            # no piece that has a mesh): it would refuse, so it is not started, and the map keeps its own lighting
+            why = 'the edit changes nothing the relight models: the map keeps its own lighting'
+            print(why, flush=True)
+            relight.nothing_to_relight(st.dst, st.out, st.variant, why)
+        else:
+            print(' '.join(cmd) + '  (its per-piece arguments in the file it names)', flush=True)
+            too_long = procs.command_too_long(cmd)
+            if too_long:
+                raise ValueError('the relight can\'t be started: %s' % too_long)
+            subprocess.run(cmd, check=True)
         manifest = json.loads((st.out / f'{st.variant}.fixture.json').read_text(encoding='utf-8'))
         manifest['nativeCopies'] = dict(common, copies=sections, grown=str(st.dst),
                                         editSpec=str(st.edit_spec) if st.edit_spec else None,

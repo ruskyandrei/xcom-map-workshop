@@ -3,9 +3,10 @@ the package tools or the relight leaves a Build's output as it was where it shou
 it changed.
 
 The project inputs (INPUTS) are chosen so that together their native edits (compiler.native_split, which
-tools/bake/native_copy.py reads) hold every lane the native edit has, and their Builds take the Build's routes into
-the relight: bar-grid, whose only edit is a larger grid, sends its baked Build to the relight alone, on the copy of
-the map the growing writer names (build.py named_base, tools/upk/package_grow.py). Each is the document of a generator in
+tools/bake/native_copy.py reads) hold every lane the native edit has, and their Builds take the Build's routes: bar-grid,
+whose only edit is a larger grid, takes the lighting-unchanged one with no relight (KB-2's fix; until then it sent its
+baked Build to the relight alone, on the copy of the map the growing writer names, build.py named_base, which only a
+patch with something to do now reaches). Each is the document of a generator in
 tools/editor/examples, or the documents of two or three generators on one map merged into one project (merged), with
 at most a field or a piece added in code (EXTRAS: a spawn rule, an invisible floor); every generator runs in a process
 of its own on scratch settings, its compile recorded and its own Build refused (capture_main). The documents are made
@@ -133,8 +134,8 @@ INPUTS = [
          what='URB_Bar at 13:00 with the noon sky (T-S6: URB_TruckStop_EWI\'s dome copied where Bar\'s two domes stood, '
               'those taken out with no rebuild volume)'),
     dict(name='bar-grid', maps=BAR, parts=[part('grid_bar_project.py', '{out}', '--grid', '56', '43', '--compile')],
-         what='URB_Bar on a larger grid (56 by 43) and nothing else: its baked Build relights a copy of the map the '
-              'growing writer names (KB-2: a real one stops in the relight)'),
+         what='URB_Bar on a larger grid (56 by 43) and nothing else: its baked Build is the grown map with its '
+              'lighting unchanged, no relight (KB-2 fixed)'),
 ]
 
 
