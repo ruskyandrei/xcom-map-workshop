@@ -10,9 +10,11 @@ user. There DirectX 9 finds no hardware and the game has no working DirectX 11 (
 DXVK's 32-bit d3d9.dll (DirectX 9 over Vulkan) stands beside XComEW.exe and is taken away after. GameRemote.cs starts
 the game there and does the steps (its header lists them: wait, waitlog, console, type, shot, key; no mouse).
 
-- Which game: the folder Steam runs (<Steam common>\\XCom-Enemy-Unknown) and only while it is the lab copy (its
-  marker XComLab-copy.txt); --game names another lab copy (the LWR v3 beta one: XCom-Enemy-Unknown.Lab3). Steam
-  must be running, this copy's game must not be.
+- Which game: the lab copy --game names, by its copy's name (lab: LWR 2.x, lab3: LWR v3 beta) or its folder; with no
+  --game the folder Steam runs (<Steam common>\\XCom-Enemy-Unknown), only while it is a lab copy: else the run stops
+  and says which copies there are (labpaths.lab_copy; the user's own copy is taken only by its folder, with a note).
+  The run writes its copy into <out>\\game.txt, so send, goto, aim and listen need no --game. Steam must be
+  running, this copy's game must not be.
   Another copy's game (the user's own play) may run beside the run when it was started by XComSideBySide.exe
   (XComSideBySide.cs): the game allows one instance per Windows session by a named mutex, and a game started that
   way never makes it (T-52). One started the usual way stops the run before it starts, with the reason.
@@ -356,6 +358,8 @@ def run(game, lab, steps, out, play_text=None, res=(1280, 720), timeout=900, ech
     out.mkdir(parents=True, exist_ok=True)
     steps_file = out / 'steps.txt'
     steps_file.write_text('\n'.join(steps) + '\n', encoding='utf-8', newline='\n')
+    # (the copy this run plays: the session's commands read its log without being told)
+    (out / GAME_FILE).write_text(str(Path(game)) + '\n', encoding='utf-8', newline='\n')
     log = Path(game) / 'XEW' / 'XComGame' / 'Logs' / 'Launch.log'
     prepared = Prepared(game, dxvk_dll(lab), play_text, saving, stand_in)
     try:
@@ -393,6 +397,7 @@ def run(game, lab, steps, out, play_text=None, res=(1280, 720), timeout=900, ech
     return code, changed
 
 
+GAME_FILE = 'game.txt'
 LOG_LINE = re.compile(r'^\[[\d.]+\] (Log|ExecWarning|Warning|ScriptLog|Error|Cmd): ')
 
 
@@ -421,10 +426,16 @@ def send(out, steps, log, wait=300, echo=print):
         time.sleep(0.2)
     result = done.read_text(encoding='utf-8').strip()
     done.unlink()
+    gained = []
     if Path(log).is_file():
         with open(log, 'rb') as stream:
             stream.seek(start)
-            for line in log_gain(stream.read().decode('utf-8', errors='replace')): echo(line)
+            gained = log_gain(stream.read().decode('utf-8', errors='replace'))
+        for line in gained: echo(line)
+    # a log not written since the run began is another copy's: say so, rather than print 'ok' alone
+    began = Path(out) / 'steps.txt'
+    if not gained and (not Path(log).is_file() or (began.is_file() and Path(log).stat().st_mtime < began.stat().st_mtime)):
+        echo(f'note: no line read from {log}: is that the run\'s copy? Name it with --game')
     echo(result)
     return 0 if result == 'ok' else 3
 
@@ -565,6 +576,15 @@ def listen(out, log, place, distance=None, echo=print):
     return heard
 
 
+def session_game(out, name=None):
+    """The copy a session's command talks to: the one named (labpaths.lab_copy), else the one the run wrote into
+    <out>\\game.txt, else the folder Steam runs while it is a lab copy."""
+    if name is not None: return labpaths.lab_copy(name)
+    kept = Path(out) / GAME_FILE
+    if kept.is_file(): return Path(kept.read_text(encoding='utf-8').strip())
+    return labpaths.lab_copy()
+
+
 def session_command(argv):
     """send, aim and goto: the commands that talk to a serving run."""
     verb = argv[0]
@@ -589,11 +609,12 @@ def session_command(argv):
         if verb == 'aim': ap.add_argument('steps', nargs='*', help='steps to do while the cursor is there')
         ap.add_argument('--floor', type=int, help='the storey to pick on first: 0 the ground and the inside of a '
                         'building, higher ones the storeys and roofs above (it stays set)')
-    ap.add_argument('--game', type=Path, help='the lab copy (default: the folder Steam runs)')
+    ap.add_argument('--game', help='the lab copy: its copy\'s name (lab, lab3) or its folder (default: the one the run '
+                    'wrote into <out>\\game.txt, else the folder Steam runs when it is a lab copy)')
     ap.add_argument('--wait', type=int, default=300 if verb == 'send' else 40, help='seconds to wait')
     args = ap.parse_args(argv[1:])
     try:
-        log = Path(args.game or labpaths.active_game()) / 'XEW' / 'XComGame' / 'Logs' / 'Launch.log'
+        log = session_game(args.out, args.game) / 'XEW' / 'XComGame' / 'Logs' / 'Launch.log'
         if verb == 'send': return send(args.out, args.steps, log, args.wait)
         if verb == 'listen':
             listen(args.out, log, (args.x, args.y, args.z), args.distance)
@@ -633,7 +654,8 @@ def main(argv=None):
     ap.add_argument('--out', type=Path, help='the folder for shots and logs (default <lab>\\hidden-runs\\<time>)')
     ap.add_argument('--res', default='1280x720', help='the size the game renders at (default 1280x720)')
     ap.add_argument('--timeout', type=int, default=900, help='seconds after which the run is ended (default 900)')
-    ap.add_argument('--game', type=Path, help='the lab copy (default: the folder Steam runs)')
+    ap.add_argument('--game', help='the lab copy: its copy\'s name (lab: LWR 2.x, lab3: LWR v3 beta) or its folder '
+                    '(default: the folder Steam runs, only while it is a lab copy)')
     args = ap.parse_args(argv)
     try:
         if args.map and args.play_file: raise RunError('Give --map or --play-file, not both')
@@ -646,7 +668,9 @@ def main(argv=None):
         if args.map: play = gamelaunch.play_text(args.map, squad=squad, aliens=not args.no_aliens)
         elif args.play_file: play = args.play_file.read_text(encoding='ascii')
         lab = labpaths.lab_root()
-        game = args.game or labpaths.active_game()
+        game = labpaths.lab_copy(args.game)
+        note = labpaths.copy_note(game)
+        if note: print(note)
         out = args.out or Path(lab) / 'hidden-runs' / datetime.now().strftime('%Y%m%d-%H%M%S')
         code, changed = run(game, lab, lines, out, play, (int(size[1]), int(size[2])), args.timeout, saving=args.saving,
                             stand_in_input=args.stand_in_input, crash_log=args.crash_log)

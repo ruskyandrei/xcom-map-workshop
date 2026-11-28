@@ -57,23 +57,27 @@ Each check ends as **passed**, **failed** or **unclear**, with the evidence in a
 
 ## Before a run
 
-- Only the lab copy: the folder Steam runs must hold `XComLab-copy.txt` (`tools/lab/switch_install.ps1 lab`). The tool
-  refuses anything else. Steam must be running; the lab copy's game must not be.
+- **Name the copy on every run: `--game lab` or `--game lab3`.** The lab tools (`hidden_game.py`, `lab_install.py`,
+  `deploy_fixture.py`) take a copy's name or its folder (`tools/lab/labpaths.py` `lab_copy`). With no `--game` they
+  take the folder Steam runs only while it is a lab copy; else they stop with a sentence naming the copies there
+  and how to name one. They never pick another copy by themselves, and never the user's own copy by default.
+  Steam must be running; the named copy's game must not be.
+- Which copy: `lab` (`XCom-Enemy-Unknown.Lab`, LWR 2.x, a marker without a `copy=` line) unless the check is of
+  LWR v3; then `lab3` (`XCom-Enemy-Unknown.Lab3`, LWR v3.00.00 beta 19; its marker has `copy=lab3`). Both are lab
+  copies, active or parked: stage, deploy and play there freely, with no switch.
+- `lwr3` (its marker has `copy=lwr3`) is the user's own LWR v3 copy, with their campaign, and often the folder Steam
+  runs: never run, stage into or change it unless the user asks. The tools refuse it by name; only its folder
+  reaches it, with a note.
+- The run writes its copy into `<out>\game.txt`, so `send`, `aim`, `goto` and `listen` on that out folder need no
+  `--game` (a `--game` given still wins). `send` says "note: no line read from <log>" when the log it read was not
+  written since the run began: the wrong copy's log (EXP-91).
 - The user may be playing another copy meanwhile (their game is started with `<lab>\bin\XComSideBySide.exe`, which
   lets it run beside a hidden run: T-52, SETUP.md section 9). Never close or touch that game or its copy; tell it
-  from the run's by the exe's folder. While their copy is the one Steam runs, name the lab copy with `--game`, on
-  the start command and on every `send`, `aim`, `goto` and `listen` too: without it they read the log of the folder
-  Steam runs, the user's game's (EXP-91). If the tool says another copy's game holds the one-instance mutex, ask the
+  from the run's by the exe's folder. If the tool says another copy's game holds the one-instance mutex, ask the
   user to start it with `XComSideBySide.exe`.
-  Staging a map refuses only while the lab copy's own game is open: it tells games apart by the exe's folder too.
-  But `lab_install.py` and `deploy_fixture.py` stage into the folder Steam runs, and take any copy with an
-  `XComLab-copy.txt` for the lab copy, the user's LWR3 copy too: while another copy is the one Steam runs, stage with
-  `lab_install.install(<package folder>, game=<the lab copy's folder>)` from Python, never the command line.
-- Which copy: the lab copy (`XCom-Enemy-Unknown.Lab`, LWR 2.x, a marker without a `copy=` line) unless the check is
-  of LWR v3; then the LWR v3 lab copy, `XCom-Enemy-Unknown.Lab3` (LWR v3.00.00 beta 17; its marker has
-  `copy=lab3`), named with `--game` on every command. Both are lab copies: stage, deploy and play there freely.
-- `XCom-Enemy-Unknown.LWR3` (its marker has `copy=lwr3`) is the user's own LWR v3 copy, with their campaign: never
-  run, stage into or change it unless the user asks. It is often the folder Steam runs.
+- Staging a project's map into the lab copy: `python -B tools/lab/lab_install.py install <package folder> --game lab`
+  (or `--game lab3`; `status` and `uninstall` take `--game` too). It refuses only while the named copy's own game is
+  open (told by the exe's folder and bytes, a renamed copy of the exe too), not while the user plays another copy.
 - DXVK unpacked at `<lab>\dxvk\<version>\x32\d3d9.dll`. The tool puts the DLL beside the game for the run and takes
   it out after, and puts back every config file the run changed.
 - The map must be in the lab copy: a game map as it is, or the project's map staged there the way its experiment
@@ -85,8 +89,9 @@ Each check ends as **passed**, **failed** or **unclear**, with the evidence in a
   `python tools/lab/build_stand_in_input.py --llvm <LLVM bin folder>` (clang-cl, lld-link, llvm-dlltool) into
   `<lab>\bin`. Without it the tool refuses to start with no mouse; then ask the user to connect or wake the mouse.
 - A mission of a kind (EXALT's, a UFO, terror, a Council mission, a project's variant) is played from the editor's
-  own commands: stage it with Play in game on a test server started with `--dry-play` (it writes everything and
-  starts no game), then start with `--play-file <game>\XEW\Binaries\XComMapWorkshop-play.txt` (with `--saving` when
+  own commands: stage it with Play in game on a test server started with `--dry-play --install "<game>"`, the lab
+  copy's folder (it writes everything and starts no game; the `install` setting may name the user's own copy), then
+  start with `--game lab` (or `lab3`) and `--play-file <game>\XEW\Binaries\XComMapWorkshop-play.txt` (with `--saving` when
   the play staged `XComMapWorkshop-start.txt` too). `--map` opens the map bare: the squad and Sectoid pods, none of
   the mission's commands.
 - One hidden game at a time. A run takes about 75 seconds to reach turn 1.
@@ -94,10 +99,12 @@ Each check ends as **passed**, **failed** or **unclear**, with the evidence in a
 ## Starting
 
 ```
-python tools/lab/hidden_game.py --map <Map> --squad tools/viewer/tests/squad_default_lwr.txt \
+python tools/lab/hidden_game.py --game lab --map <Map> --squad tools/viewer/tests/squad_default_lwr.txt \
     --out <lab>\hidden-runs\<name> --timeout 3400 \
     --step "waitlog 240 m_bTacticalIntroDone" --step "wait 50" --serve 1800
 ```
+
+(`--game lab3` for a check of LWR v3.)
 
 Run it in the background; it is ready when `<out>\inbox` exists. Always give `--squad`: the game's own squad for this
 start cannot walk, and a move order then hangs the game. `--no-aliens` gives an empty map; `--play-file` takes a

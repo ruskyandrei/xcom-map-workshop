@@ -195,6 +195,60 @@ class Answers(unittest.TestCase):
         self.assertEqual(hidden_game.vectors(hidden_game.log_gain(self.LOG)), {'XGUnit_2': (1582.961426, 911.033325, 67.178223)})
 
 
+class Sessions(unittest.TestCase):
+    """A session's commands talk to the copy the run played (<out>/game.txt) unless --game names one, and send says when
+    the log it read gave nothing and is not the run's."""
+    def test_the_copy_is_the_one_the_run_wrote(self):
+        from unittest import mock
+        with tempfile.TemporaryDirectory() as root:
+            out = Path(root) / 'run'
+            out.mkdir()
+            (out / hidden_game.GAME_FILE).write_text(str(Path(root) / 'lab3') + '\n', encoding='utf-8', newline='\n')
+            self.assertEqual(hidden_game.session_game(out), Path(root) / 'lab3')
+            with mock.patch.object(hidden_game.labpaths, 'lab_copy', return_value=Path(root) / 'named') as named:
+                self.assertEqual(hidden_game.session_game(out, 'lab'), Path(root) / 'named')
+                named.assert_called_once_with('lab')
+                (out / hidden_game.GAME_FILE).unlink()
+                self.assertEqual(hidden_game.session_game(out), Path(root) / 'named')       # the default's rule
+                self.assertEqual(named.call_args_list[-1], mock.call())
+
+    def test_send_says_when_the_log_read_is_not_the_run_s(self):
+        import os
+        import threading
+        with tempfile.TemporaryDirectory() as root:
+            out = Path(root) / 'run'
+            (out / 'inbox').mkdir(parents=True)
+            (out / 'steps.txt').write_text('wait 1\n', encoding='utf-8', newline='\n')
+            stop = threading.Event()
+
+            def serve():        # the run's side: every step file answered 'ok'
+                while not stop.is_set():
+                    for f in (out / 'inbox').glob('*.txt'):
+                        f.with_suffix('.done').write_text('ok', encoding='utf-8')
+                        f.unlink()
+                    stop.wait(0.05)
+            server = threading.Thread(target=serve, daemon=True)
+            server.start()
+            self.addCleanup(server.join)
+            self.addCleanup(stop.set)
+            log, said = Path(root) / 'Launch.log', []
+            log.write_text('[0001.00] Log: an old line\n', encoding='utf-8')
+            began = (out / 'steps.txt').stat().st_mtime
+            os.utime(log, (began - 100, began - 100))          # another copy's log, not written since the run began
+            self.assertEqual(hidden_game.send(out, ['wait 1'], log, wait=10, echo=said.append), 0)
+            self.assertEqual(len(said), 2)
+            self.assertTrue(said[0].startswith('note: no line read from') and '--game' in said[0], said)
+            self.assertEqual(said[1], 'ok')
+            # the run's own log: its answer printed, no note; a step with nothing to say prints ok alone
+            said.clear()
+            os.utime(log, None)
+            self.assertEqual(hidden_game.send(out, ['wait 1'], log, wait=10, echo=said.append), 0)
+            self.assertEqual(said, ['ok'])
+            missing, said = Path(root) / 'none.log', []
+            hidden_game.send(out, ['wait 1'], missing, wait=10, echo=said.append)
+            self.assertTrue(said[0].startswith('note: no line read from'), said)
+
+
 class Sounds(unittest.TestCase):
     def test_waves_of_the_games_list(self):
         lines = ['[0178.75] Log:    0.    Yes 178.75   0.18  SoundAmbience-NorthAmerica.FlyingPaperLoop   XComTacticalSoundManager_0',

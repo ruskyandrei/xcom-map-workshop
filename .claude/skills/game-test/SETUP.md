@@ -24,7 +24,7 @@ Every `<...>` in a path or a command stands for something you fill in. Never typ
 | `<Documents>` | The user's Documents folder, as Windows reports it (it can be moved off the C: drive). | `[Environment]::GetFolderPath('MyDocuments')` in PowerShell. |
 | `<lab>` | The **lab folder**: our own working folder for experiments, outside the repository (it holds big and private things). Hidden runs keep their compiled helpers, DXVK, the stand-in DLL and their out folders there. | The `lab` setting (section 4.1). On a new computer the user picks it: any folder on a drive with a few GB free. |
 | `<Steam common>` | The `steamapps\common` folder of the Steam library that holds XCOM. All copies of the game sit in it side by side. | Steam: Library, right-click XCOM: Enemy Unknown, Manage, Browse local files; that opens `<Steam common>\XCom-Enemy-Unknown`. |
-| `<game>` | The **active game folder**: always `<Steam common>\XCom-Enemy-Unknown`, the one folder Steam runs. Which copy it holds depends on the last switch (section 4.4). | `pwsh -File tools\lab\switch_install.ps1 status` says which copy is active. |
+| `<game>` | The **lab copy's game folder** a run uses: the one named with `--game lab` or `--game lab3` (`<Steam common>\XCom-Enemy-Unknown.Lab` or `.Lab3` while parked, `<Steam common>\XCom-Enemy-Unknown` while it is the active one). | `pwsh -File tools\lab\switch_install.ps1 status` says which copy is active and which are parked; a run writes its folder into `<out>\game.txt`. |
 | `<out>` | The **out folder** of one hidden run: its pictures, logs, steps and (for a session) its inbox. | You choose it with `--out`; the default is `<lab>\hidden-runs\<date-time>`. Use `<lab>\hidden-runs\<name>`. |
 | `<name>` | A short name you make up (a run's folder, a picture's file name). | Yours. Letters, digits, `-` and `_`. |
 | `<Map>` | A map's package name, without `.upk`: the file name of the map in `<game>\XEW\XComGame\CookedPCConsole`. Example: `URB_Bar` (a small bar, the map most checks so far used). | The editor's map list, or the `.upk` names in that folder. |
@@ -269,9 +269,9 @@ Hidden runs need two:
   `<game>` as `<Steam common>\XCom-Enemy-Unknown`. (The setting was once called `lwr`; old files with that name still
   work.)
 
-For staging a project's map into the lab copy (section 6) the `install` setting, the folder Play in game installs
-into, should be the active folder: `python tools/viewer/viewer.py settings --install "<Steam common>\XCom-Enemy-Unknown"`.
-A test server can also be given `--install` for one check instead.
+For staging a project's map into the lab copy (section 6) the test server is given `--install "<game>"`, the lab
+copy's folder, for the check: the `install` setting is the folder the user's own editor installs into, often their
+own copy, and is left as it is.
 
 If the user already has settings, read them and change nothing that is already set; ask before changing `game` or
 `install`, since the editor they use reads them too.
@@ -336,12 +336,12 @@ Skip this when `pwsh -File tools\lab\switch_install.ps1 status` already shows a 
 
 ```
 pwsh -File tools\lab\switch_install.ps1 status    # which copy is active, which are parked
-pwsh -File tools\lab\switch_install.ps1 lab       # the lab copy becomes <game>
-pwsh -File tools\lab\switch_install.ps1 lwr       # the live install becomes <game> again (and is checked)
+pwsh -File tools\lab\switch_install.ps1 lab       # the lab copy becomes the folder Steam runs
+pwsh -File tools\lab\switch_install.ps1 lwr       # the live install becomes the folder Steam runs again (and is checked)
 ```
 
-It refuses while XCOM runs or when the folders are mislabelled, and finishes a half-done switch. Hidden runs need the
-lab copy active. Switching is the user's decision: ask before you switch, and ask which copy they want active when
+It refuses while XCOM runs or when the folders are mislabelled, and finishes a half-done switch. Hidden runs and the
+lab's staging need no switch: they take the copy named with `--game`, active or parked. Switching is the user's decision: ask before you switch, and ask which copy they want active when
 you are done (they may want to play).
 
 ### 4.5 DXVK
@@ -383,10 +383,10 @@ DXVK settings). `-k <part of a test name>` runs some of them.
 
 ## 5. The first run: proving the setup
 
-With the lab copy active, Steam running and the game closed:
+With Steam running and the lab copy's game closed (the copy named with `--game`; it may be parked):
 
 ```
-python tools/lab/hidden_game.py --map URB_Bar --squad tools/viewer/tests/squad_default_lwr.txt \
+python tools/lab/hidden_game.py --game lab --map URB_Bar --squad tools/viewer/tests/squad_default_lwr.txt \
     --out <lab>\hidden-runs\first --timeout 600 \
     --step "waitlog 240 m_bTacticalIntroDone" --step "wait 50" --step "shot start"
 ```
@@ -425,18 +425,19 @@ If any of this fails, section 10 lists what each failure has meant so far.
 - **A project's map, or a mission of a particular kind** (an EXALT mission, a UFO, terror, a Council mission, a
   project's variant): let the editor stage it, then play its commands file.
   1. Build the project in the editor (its Build panel), so it has a package.
-  2. Start a test server on a free port from 8790 to 8799, with `--dry-play` (and `--install "<game>"` if the
-     `install` setting does not already name the active folder):
-     `python -B tools/viewer/viewer.py serve --port 8791 --no-open --dry-play`
+  2. Start a test server on a free port from 8790 to 8799, with `--dry-play` and always `--install "<game>"`, the
+     lab copy's folder (the `install` setting may name the user's own copy, which Play in game would change):
+     `python -B tools/viewer/viewer.py serve --port 8791 --no-open --dry-play --install "<game>"`
   3. Run Play in game there: in the browser pane, or by its HTTP call,
      `POST http://127.0.0.1:8791/play/start` with `{"project": "<project id>"}` (add `"mission": <index or kind>`
      and `"saving": true` as needed; `{"map": "<map id>"}` plays a game map's own record). It copies the map's
      packages and records into the lab copy and writes `<game>\XEW\Binaries\XComMapWorkshop-play.txt` (and
      `XComMapWorkshop-start.txt` when saving is on) without starting the game.
   4. Stop the test server (by its port; a Python server started from Bash can outlive its shell).
-  5. Start the run with `--play-file "<game>\XEW\Binaries\XComMapWorkshop-play.txt"` instead of `--map` (plus
-     `--saving` when the start file was staged).
-- `tools/lab/lab_install.py` is an older way, through the game's intro-mission slot; prefer Play in game.
+  5. Start the run with `--game lab` (or `lab3`) and `--play-file "<game>\XEW\Binaries\XComMapWorkshop-play.txt"`
+     instead of `--map` (plus `--saving` when the start file was staged).
+- `tools/lab/lab_install.py install <package folder> --game lab` is an older way, through the game's intro-mission
+  slot; prefer Play in game.
 
 ## 7. Using it
 
@@ -447,11 +448,14 @@ SKILL.md has the full playing guide. The essentials:
 A session for a test (start it in the background; it is ready when `<out>\inbox` exists, about two minutes in):
 
 ```
-python tools/lab/hidden_game.py --map <Map> --squad tools/viewer/tests/squad_default_lwr.txt \
+python tools/lab/hidden_game.py --game lab --map <Map> --squad tools/viewer/tests/squad_default_lwr.txt \
     --out <lab>\hidden-runs\<name> --timeout 3400 \
     --step "waitlog 240 m_bTacticalIntroDone" --step "wait 50" --serve 1800
 ```
 
+- **Always give `--game`** (`lab`, LWR 2.x; `lab3`, LWR v3 beta): with none the run takes the folder Steam runs
+  only while it is a lab copy, else it stops and names the copies there. The session's commands then read the copy
+  from `<out>\game.txt`.
 - **Always give `--squad`.** The game's own squad on this path cannot walk (their animation trees lack the movement
   node), and the first move order then hangs the game and its console.
 - `--no-aliens` for an empty map; `--saving` for a test that saves or loads; `--play-file <file>` instead of
@@ -557,8 +561,9 @@ On a usage limit or a pause instruction: finish the step in hand, send quit, wri
   (or `--exe <game>\XEW\Binaries\Win32\XComEW.exe`). Started so, their game and a hidden run work in either order.
   - Never close, send keys to or change the files of a game or a copy the user is playing. Tell their game from
     the run's by the exe's folder, never by the name `XComEW.exe` alone.
-  - While the user's copy is the one Steam runs (`<Steam common>\XCom-Enemy-Unknown`), always name the lab copy
-    with `--game`: a copy with a marker of its own would otherwise be taken for the lab copy.
+  - Name the lab copy on every run (`--game lab` or `--game lab3`; a folder works too). With no `--game` the lab
+    tools take the folder Steam runs only while it is a lab copy, and stop otherwise, naming the copies there: the
+    user's own copy (`copy=lwr3`) is never taken by a default, and by name it is refused.
   - A game the user started the usual way (Steam, or the exe by hand) holds the mutex: `hidden_game.py` then
     stops before the start and says so. Ask the user to start it with `XComSideBySide.exe` instead; do not close it.
   - Staging a map waits only for the lab copy's own game: the editor's install and Play in game steps,
