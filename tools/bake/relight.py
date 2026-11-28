@@ -13,8 +13,7 @@ bar's floor, it made the match worse), masked materials' holes (they shadow as s
 
   python -B tools/bake/relight.py <map.upk> <out dir> <variant> --cache Lighting_7004 --component PATH [...]
       [--component-list FILE] [--direct-only] [--no-emissive] [--samples 64] [--bounce-rays 64] [--stride 2]
-      [--checker SIZE] [--source-radius R] [--remove-caster ACTOR ...] [--remove-caster-list FILE]
-      [--remove-light LIGHT ...] [--remove-light-list FILE]
+      [--checker SIZE] [--source-radius R] [--remove-caster ACTOR ...] [--remove-light LIGHT ...]
       [--edit-spec SPEC] [--native-copy COPY=SOURCE ...] [--foreign-copy COPY=STAGED ...] [--fresh-copy COPY ...]
       [--light-edits FILE] [--receivers-near R] [--no-quick] [--sun-turned]
       [--jobs N] [--band-texels N] [--floor F] [--piece-cache DIR --base SHA]
@@ -1562,8 +1561,11 @@ def default_jobs():
     return jobs
 
 
-def main():
-    a = argparse.ArgumentParser(description=__doc__.split('\n')[0])
+def arguments():
+    """The command line's parser. An argument @FILE stands for the arguments in FILE, one a line (argparse's own):
+    native_copy.py hands every per-piece list there, which a command line can't hold (Windows starts a program with at
+    most 32,767 characters; KB-30, F-235)."""
+    a = argparse.ArgumentParser(description=__doc__.split('\n')[0], fromfile_prefix_chars='@')
     a.add_argument('src', type=Path)
     a.add_argument('out', type=Path)
     a.add_argument('variant')
@@ -1582,14 +1584,8 @@ def main():
     a.add_argument('--checker', type=float, help='keep the original bake in alternate squares this many units wide')
     a.add_argument('--remove-caster', action='append', default=[],
                    help='edit: this actor or component casts no shadow and reflects nothing (delta mode)')
-    a.add_argument('--remove-caster-list', type=Path, metavar='FILE',
-                   help='edit: a file of removed casters, one actor or component a line, as --remove-caster each '
-                        '(a cleared map removes about a thousand, more than a command line holds)')
     a.add_argument('--remove-light', action='append', default=[],
                    help='edit: this light actor or component is off (delta mode)')
-    a.add_argument('--remove-light-list', type=Path, metavar='FILE',
-                   help='edit: a file of removed lights, one actor or component a line, as --remove-light each (a '
-                        "map's lights a clear took out: more than a command line holds)")
     a.add_argument('--edit-spec', type=Path,
                    help="edit: an editor patch spec (compiler.py): its hidden pieces are removed casters, its copies "
                         "added ones (delta mode)")
@@ -1633,6 +1629,11 @@ def main():
                         'reaching edits are as they were in the last build (needs --base)')
     a.add_argument('--base', metavar='SHA',
                    help="with --piece-cache: what names the map before the edit (the base map's SHA-256)")
+    return a
+
+
+def main():
+    a = arguments()
     args = a.parse_args()
     add_casters, natives, foreign, moved, ignore, components = edit_arguments(a, args)
     args.out.mkdir(parents=True, exist_ok=True)
@@ -1680,14 +1681,8 @@ def main():
 def edit_arguments(a, args):
     """The edit the command line gives (the parser `a`, its `args`): (casters the edit spec adds, native copies
     [(copy, source)], foreign copies [(copy, staged)], pieces moved in place, the staged pieces no scene has, the
-    components asked for). `args.remove_caster` takes the listed and the spec's removed casters. A malformed
-    argument is the parser's error."""
-    if args.remove_caster_list:
-        listed = [l.strip() for l in args.remove_caster_list.read_text(encoding='utf-8').splitlines() if l.strip()]
-        args.remove_caster = sorted(set(args.remove_caster) | set(listed))
-    if args.remove_light_list:
-        listed = [l.strip() for l in args.remove_light_list.read_text(encoding='utf-8').splitlines() if l.strip()]
-        args.remove_light = sorted(set(args.remove_light) | set(listed))
+    components asked for). `args.remove_caster` takes the spec's removed casters too. A malformed argument is the
+    parser's error."""
     add_casters = []
     if args.edit_spec:
         spec_remove, add_casters = edit_from_spec(json.loads(args.edit_spec.read_text(encoding='utf-8')))

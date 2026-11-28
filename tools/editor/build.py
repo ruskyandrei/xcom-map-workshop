@@ -892,6 +892,10 @@ class Build:
         """Run a tool, its output to the log file and the console; raise on a failure. The tool writes its output in
         UTF-8 (procs.utf8_env), so a path whose characters the system's code page lacks is printed, not fatal."""
         self.echo('  $ %s' % subprocess.list2cmdline([str(a) for a in args]))
+        too_long = procs.command_too_long(args)
+        if too_long:
+            tool = next((Path(str(x)).name for x in args if str(x).endswith(('.py', '.ps1'))), str(args[0]))
+            raise BuildError('%s can\'t be started: %s' % (tool, too_long))
         with open(log, 'w', encoding='utf-8', newline='\n') as f:
             proc = subprocess.Popen([str(a) for a in args], stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                                     text=True, encoding='utf-8', errors='replace', cwd=str(TOOLS.parent),
@@ -903,6 +907,19 @@ class Build:
         if code:
             tool = next((Path(str(x)).name for x in args if str(x).endswith(('.py', '.ps1'))), str(args[0]))
             raise BuildError('%s failed (exit %d); see %s' % (tool, code, log))
+
+    def args_file(self, name, args):
+        """A tool's per-piece arguments `args` written one a line to <work>/<name>, as the one argument @<file> that
+        stands for them (argparse's fromfile_prefix_chars): a list of pieces has no bound, a command line has
+        (KB-30, F-235). [] for none."""
+        if not args:
+            return []
+        if any(not str(x) or '\n' in str(x) or '\r' in str(x) or str(x).startswith('@') for x in args):
+            raise BuildError('an argument a tool\'s argument file can\'t hold: %r' % next(
+                x for x in args if not str(x) or '\n' in str(x) or '\r' in str(x) or str(x).startswith('@')))
+        listing = self.work / name
+        listing.write_text(''.join('%s\n' % x for x in args), encoding='utf-8', newline='\n')
+        return ['@%s' % listing]
 
     @staticmethod
     def _seed(src, dst, plan):
@@ -1290,7 +1307,8 @@ class Build:
                         # a cleared map lays no ground: the user lays floor pieces (Clear map plan, section 7)
                         + (['--no-ground'] if grid and (stage.get('ground') is False or cleared) else [])
                         + (['--clear'] if cleared else [])
-                        + [x for e in self.piece_flags if e['flags'].get('floor') is False for x in ('--floor-off', e['name'])]
+                        + self.args_file('shell-floor-off.txt', [x for e in self.piece_flags if e['flags'].get('floor') is False
+                                                                 for x in ('--floor-off', e['name'])])
                         + (['--building'] if self.needs_templates() else []),
                   self.work / 'logs' / 'shell.log')
         try:
@@ -1892,7 +1910,8 @@ class Build:
                                               for m in moves[stream]], indent=1) + '\n', encoding='utf-8', newline='\n')
                 extra = ['--moves', listed, '--base', self.map, '--variant', self.variant]
             self.tool(None, [sys.executable, '-B', '-u', STREAM_COPY, src, cooked_dir / ('%s.upk' % copy)]
-                            + [x for n in hides.get(stream) or [] for x in ('--hide', n)] + extra
+                            + self.args_file('stream-hide-%s.txt' % stream, [x for n in hides.get(stream) or [] for x in ('--hide', n)])
+                            + extra
                             + ['--report', self.work / ('stream-copy-%s.json' % stream)],
                       self.work / 'logs' / ('stream-copy-%s.log' % stream))
             if not (cooked_dir / ('%s.upk' % copy)).is_file():

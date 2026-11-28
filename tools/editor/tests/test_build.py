@@ -5,6 +5,7 @@ import json
 import os
 from pathlib import Path
 import re
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -57,6 +58,18 @@ LIGHTS = dict(type='lights',
 def record(name):
     """The game's DefaultMaps.ini record of the map `name` (editor_fixtures.record), as text."""
     return editor_fixtures.record(name).decode('latin-1')
+
+
+def shell_floor_off(raw):
+    """The --floor-off pieces shell.py's own parser reads from its command line `raw` (its @FILE read), its work not
+    done."""
+    import shell
+    got = {}
+    k = next(i for i, a in enumerate(raw) if a.endswith('shell.py'))
+    with mock.patch.object(shell, 'equip', lambda *a, **kw: (got.update(kw), dict(shelled=None))[1]), \
+            mock.patch.object(sys, 'argv', ['shell.py'] + raw[k + 1:]), mock.patch('builtins.print'):
+        shell.main()
+    return got['floor_off']
 
 
 class ConfigLines(unittest.TestCase):
@@ -439,6 +452,7 @@ class Builds(unittest.TestCase):
         self.project = root / 'project.json'
         self.project.write_text(json.dumps(self.doc), encoding='utf-8')
         self.ran = []
+        self.raw_ran = []
         self.said = []
         self.relit = 1
         self.failing = None
@@ -480,6 +494,9 @@ class Builds(unittest.TestCase):
 
     def run_tool(self, args, log):
         args = [str(a) for a in args]
+        # (as the tool reads them: an @FILE argument stands for the file's lines, argparse's fromfile_prefix_chars)
+        self.raw_ran.append(args)
+        args = [x for a in args for x in (Path(a[1:]).read_text(encoding='utf-8').splitlines() if a.startswith('@') else [a])]
         self.ran.append(args)
         Path(log).write_text('ran\n')
         if self.failing and any(self.failing in a for a in args):
@@ -879,11 +896,46 @@ class Builds(unittest.TestCase):
         self.project.write_text(json.dumps(self.doc), encoding='utf-8')
         with mock.patch.object(package, 'Package', lambda path: None), \
                 mock.patch.object(shell, 'needs', lambda p, building=False: []):
-            m = self.make().run()
+            b = self.make()
+            m = b.run()
         run, = self.tool('shell.py')
         self.assertEqual([run[i + 1] for i, a in enumerate(run) if a == '--floor-off'], ['XComLevelActor_13'])
         shelled = next(s for s in m['stages'] if s['stage'] == 'shell')
         self.assertEqual(shelled['grid']['floorKeptOff'], ['XComLevelActor_13'])
+        # (in a file of the work folder, which shell.py reads as its arguments: KB-30)
+        raw, = [r for r in self.raw_ran if any(a.endswith('shell.py') for a in r)]
+        self.assertEqual([a for a in raw if a.startswith('@')], ['@%s' % (b.work / 'shell-floor-off.txt')])
+        self.assertNotIn('--floor-off', raw)
+
+    def test_two_thousand_pieces_with_their_floor_off_keep_the_shell_command_short(self):
+        # KB-30: Select all of a kind with Floor off names every piece to shell.py; on its command line about 950 of
+        # them passed what Windows starts a program with
+        sys.path.insert(0, str(Path(build.__file__).resolve().parents[1] / 'bake'))
+        import package
+        import shell
+        names = ['XComLevelActor_%d' % (1000 + k) for k in range(2000)]
+        self.spec['objects'] = [dict(type='pieceFlags', pieces=[
+            dict(name=n, target='TheWorld.PersistentLevel.' + n, flags=dict(floor=False), box=[0, 96, 0, 96, 0, 4],
+                 tiles=True, actorClass='XComLevelActor') for n in names])]
+        self.report['stageGrid'] = [60, 40, 12]
+        self.doc['stage'] = dict(grid=[60, 40])
+        self.project.write_text(json.dumps(self.doc), encoding='utf-8')
+        with mock.patch.object(package, 'Package', lambda path: None), \
+                mock.patch.object(shell, 'needs', lambda p, building=False: []):
+            self.make().run()
+        raw, = [r for r in self.raw_ran if any(a.endswith('shell.py') for a in r)]
+        self.assertLess(len(subprocess.list2cmdline(raw)), 2000)
+        run, = self.tool('shell.py')
+        self.assertEqual([run[i + 1] for i, a in enumerate(run) if a == '--floor-off'], names)
+        # shell.py's own parser reads the file
+        self.assertEqual(shell_floor_off(raw), names)
+
+    def test_a_command_past_what_windows_starts_stops_with_its_reason(self):
+        b = self.make()
+        with self.assertRaises(build.BuildError) as stop:
+            b._run([sys.executable, 'shell.py', 'x' * 33000], self.work / 'long.log')
+        self.assertIn('shell.py can\'t be started', str(stop.exception))
+        self.assertIn('past the 32000 Windows starts a program with', str(stop.exception))
 
     def test_each_tool_the_build_starts_is_named_first(self):
         """build.py says what runs before each tool it starts, in a `running: <label>` line (Build.tool), which the
@@ -1165,6 +1217,9 @@ class Builds(unittest.TestCase):
         self.assertIn('CookedPCConsole/%s.upk' % copy, m['files'])
         run, = self.tool('stream_copy.py')
         self.assertEqual(run[run.index('--hide') + 1], 'XComLadder_11')
+        raw, = [r for r in self.raw_ran if any(a.endswith('stream_copy.py') for a in r)]
+        self.assertNotIn('--hide', raw)
+        self.assertEqual([a for a in raw if a.startswith('@')], ['@%s' % (b.work / 'stream-hide-patch_bar.txt')])
         line, = m['config']['maps']
         self.assertIn('MapName="%s"' % copy, line)
         self.assertNotIn('MapName="patch_bar"', line)

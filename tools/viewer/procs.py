@@ -39,6 +39,20 @@ def utf8_env(env=None):
     return dict(os.environ if env is None else env, PYTHONUTF8='1', PYTHONIOENCODING='utf-8')
 
 
+# Windows starts a program with at most 32,767 characters of command line; under this, with room for what Windows adds
+COMMAND_MAX = 32000
+
+
+def command_too_long(args):
+    """None for a command (its arguments) that Windows can start; else a sentence saying how long it is. The tools
+    that take a list per piece read it from a file instead (an @FILE argument: KB-30, F-235), so this is a net that
+    says what went wrong in place of WinError 206."""
+    n = len(subprocess.list2cmdline([str(a) for a in args]))
+    if n <= COMMAND_MAX:
+        return None
+    return 'its command line is %d characters long, past the %d Windows starts a program with' % (n, COMMAND_MAX)
+
+
 if WINDOWS:
     import ctypes
     from ctypes import wintypes

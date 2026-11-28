@@ -14,7 +14,8 @@ Statuses:
 
 - F-235 (27 November, a report on Act1_IntroLevel): a baked Build stops with `[WinError 206] The filename or
   extension is too long` when it starts the relight, whose command line names every copy the Build makes in the map
-  (about 53 characters each) past Windows' 32,767 characters: about 580 copies. Open (KB-30).
+  (about 53 characters each) past Windows' 32,767 characters: about 580 copies. Fixed (28 November, KB-30 out): every
+  per-piece list of the relight, of shell.py and of stream_copy.py goes in a file the command names (@FILE).
 - F-234 (27 November, two reports on Act1_IntroLevel): a Build stops with `no floor entry of the right shape to list
   <n> with` when it has to list a piece by the rule in an edited map building and finds no floor entry of that shape
   to copy: the template building passes over buildings that save mesh groups, and the fallback reads only the edited
@@ -5059,8 +5060,9 @@ its copies look as before near and far, and the battle holds 275 MiB less in tex
 ## Toolchain
 
 ### F-235: A baked Build of about 580 copies or more passes the command line's length when it starts the relight
-**Open** (found 27 November 2026 from a build report of editor 0.7.2 on Act1_IntroLevel, the project's revision 26;
-rebuilt on main offline: the full Build stops the same way, the quick one completes).
+**Fixed** (found 27 November 2026 from a build report of editor 0.7.2 on Act1_IntroLevel, the project's revision 26;
+rebuilt on main offline: the full Build stops the same way, the quick one completes. Fixed 28 November, checked
+offline; no game run, since the relight gets the same arguments by another road).
 - **Seen.** The Build stops in `native_copy.py` (making the edit in the map, `build`, line 3546 in 0.7.2) at the
   `subprocess.run` that starts `relight.py`: `FileNotFoundError: [WinError 206] The filename or extension is too
   long`. Windows' `CreateProcess` takes at most 32,767 characters of command line.
@@ -5087,6 +5089,19 @@ rebuilt on main offline: the full Build stops the same way, the quick one comple
 - **What a fix needs.** The copies (and the other lists that grow with a project) passed in a file, as the hidden
   pieces already are past 100; a test that builds the relight command for some thousands of copies and checks that
   it stays well under 32,767 characters.
+- **Fix.** Always a file, by argparse's own `@FILE` (each line of the file one argument): `relight_command` writes
+  every per-piece argument (`--native-copy`, `--foreign-copy`, `--fresh-copy`, `--remove-caster`, `--remove-light`,
+  `--moved-in-place`) to `<out>/<variant>.relight-args.txt` in the build's `lit` folder and names it; the fixed
+  arguments stay on the line. `relight.py`'s parser is `relight.arguments()`, with `fromfile_prefix_chars`;
+  `CASTER_ARGS`, the two `.removed-*.txt` files and `--remove-caster-list` and `--remove-light-list` are gone.
+  `shell.py` and `stream_copy.py` take `@FILE` the same way, and the Build writes their `--floor-off` and `--hide`
+  lists to `shell-floor-off.txt` and `stream-hide-<stream>.txt` in its work folder (`Build.args_file`). A net:
+  `procs.command_too_long`, asked by `Build._run` and before the relight starts, stops a command past 32,000
+  characters with a sentence that says so, in place of WinError 206. Checked offline: a made-up state of 5,000
+  copies, 3,000 hidden pieces, 150 cleared lights and a moved landing gives a relight command under 4,000 characters
+  (over 250,000 before), and parsed back through `relight.arguments()` every list is as the state held it; 2,000
+  pieces with their Floor off keep the shell's command under 2,000 characters, and shell.py's own parser reads all
+  of them from the file. The 589-copy project itself was not at hand; the made-up state stands in for it.
 
 ### F-117: A variant replacing Commercial Alley Redux left a new campaign's first mission with no map
 **Fixed** (17 November 2026, offline: `test_manager` `test_a_variant_replacing_the_first_missions_map_takes_its_record_name`

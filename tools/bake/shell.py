@@ -711,7 +711,8 @@ def equip(map_path, out, cooked=None, donor=DONOR, schema=None, grid=None, groun
 
 
 def main():
-    parser = argparse.ArgumentParser(description=__doc__.split('\n')[0])
+    # (@FILE: arguments one a line, read from FILE; the Build hands the --floor-off list so, KB-30)
+    parser = argparse.ArgumentParser(description=__doc__.split('\n')[0], fromfile_prefix_chars='@')
     parser.add_argument('map')
     parser.add_argument('out')
     parser.add_argument('--donor', default=DONOR)

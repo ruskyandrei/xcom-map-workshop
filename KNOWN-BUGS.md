@@ -165,25 +165,6 @@ line, and its finding in the [findings register](research/findings-register.md) 
   folder.
 - **Finding.** [F-172](research/findings-register.md).
 
-### KB-30: A baked Build of a project with about 580 or more copied pieces stops: the relight's command line is too long
-
-- **What happens.** The Build stops while making the edit in the map: `native_copy.py failed (exit 1)`, and its log
-  ends in `FileNotFoundError: [WinError 206] The filename or extension is too long`, just after the line that starts
-  `relight.py`. Seen in a report on Act1_IntroLevel (0.7.2) whose project moves the map's two buildings whole, so
-  that 589 pieces are copied into the map; its earlier revision, with 15 copies fewer, builds. It stops the same way
-  on main.
-- **Since.** The relight has named each copy on its command line since copies were first made in the map itself.
-  Projects reach the limit now that whole map buildings, with every piece in them, can be moved.
-- **Workaround.** Build with Bake the lighting off: the reported project builds that way. Its lighting is then not
-  baked (the copies keep their originals' light and cast no shadows; moved and deleted pieces leave their shadows).
-  Or keep the copied pieces under the limit: every moved or added piece with a mesh counts once, those from other
-  maps too; effects, sounds and deleted pieces don't count. The reported project is about 3 pieces over, and each
-  piece added after that takes another place. A shorter builds folder in the settings gains a few.
-- **Cause.** Windows starts a program with at most 32,767 characters of command line, and the relight gets every
-  copy as an argument of its own (`--native-copy <copy>=<source>`, about 53 characters each). The pieces it takes
-  away already go in a file when there are more than 100; the copies don't.
-- **Finding.** [F-235](research/findings-register.md).
-
 ### KB-31: On URB_Bar given another time of day, the sun does not shade the soldiers
 
 - **What happens.** A project on URB_Bar that sets the time of day (the Map settings window's Sun, moon and sky) builds

@@ -81,6 +81,7 @@ import lightmap_textures  # noqa: E402
 import lightmap_writer  # noqa: E402
 import package_grow  # noqa: E402
 import piece_flags  # noqa: E402
+import procs  # noqa: E402
 import props as legacy_props  # noqa: E402
 import scene_metadata  # noqa: E402
 import seed_map  # noqa: E402
@@ -1789,8 +1790,6 @@ def switch_off_events(g, p, volumes):
 
 
 FRACTURING = ('XComDecoFracLevelActor', 'XComFracLevelActor')
-# more removed casters than this go to the relight in a file (--remove-caster-list)
-CASTER_ARGS = 100
 
 
 def find_prop(walker, b, at, end, wanted):
@@ -2758,45 +2757,36 @@ def cleared_lights(st):
 
 def relight_command(st, dst, out, variant, cache, receivers_near, edit_spec, jobs, piece_cache, base):
     """The relight's command line for the Build `st` (BuildState, its manifest made: manifest_parts) whose grown map is
-    `dst`, and the files it names that a command line can't hold: <out>/<variant>.removed-casters.txt and
-    <out>/<variant>.light-edits.json."""
+    `dst`, and the files it names: <out>/<variant>.relight-args.txt, every per-piece argument one a line (the copies,
+    the removed casters and lights, the pieces moved in place), which the command names as @FILE (relight.arguments;
+    a command line holds 32,767 characters at most, and a project that moves whole buildings copies hundreds of
+    pieces: KB-30, F-235), and <out>/<variant>.light-edits.json. The fixed arguments stay on the command line."""
     import native_lights
     p, sections, hidden, landing_record = st.p, st.sections, st.hidden, st.landing_record
     state, registration, copy_members = st.light_state, st.registration, st.copy_members
     cmd = [sys.executable, '-B', '-u', str(HERE / 'relight.py'), str(dst), str(out), variant, '--cache', cache,
            '--receivers-near', str(receivers_near)]
+    pieces = []     # the per-piece arguments, for the file
     for sec in sections:
         if sec.get('generated'):
             # a generated wall (or its reference beside it): its cloned lightmap holds its donor's bake on another
             # shape, so it is lit from nothing
-            cmd += ['--fresh-copy', sec['copy'].split('.')[-1]]
+            pieces += ['--fresh-copy', sec['copy'].split('.')[-1]]
             continue
-        cmd += ['--foreign-copy' if sec.get('staged') else '--native-copy',
-                f"{sec['copy'].split('.')[-1]}={sec['actor']}"]
+        pieces += ['--foreign-copy' if sec.get('staged') else '--native-copy',
+                   f"{sec['copy'].split('.')[-1]}={sec['actor']}"]
     # (a sky dome taken out for the project's sky is no edit of the baked light: it stands round the map, a dome turned
     # over under it among them, and shadows none of its pieces, but its box holds the whole map, whose every piece the
     # relight would take for one it reaches; T-S6, F-202)
     hidden = [h for h in hidden if not sky_dome(p, h['export'])]
-    if len(hidden) > CASTER_ARGS:
-        # more than a command line holds (a cleared map hides about a thousand): one file
-        listing = out / f'{variant}.removed-casters.txt'
-        listing.write_text(''.join(h['name'] + '\n' for h in hidden), encoding='utf-8', newline='\n')
-        cmd += ['--remove-caster-list', str(listing)]
-    else:
-        for h in hidden:
-            cmd += ['--remove-caster', h['name']]
+    for h in hidden:
+        pieces += ['--remove-caster', h['name']]
     if edit_spec:
         cmd += ['--edit-spec', str(edit_spec)]
     # the baked lights the clear took out by their class (the lights the editor only shows, which no light edit
     # names): taken away in the relight too, so their light leaves the pieces that stay (KNOWN-BUGS.md KB-24, F-166)
-    gone_lights = cleared_lights(st)
-    if len(gone_lights) > CASTER_ARGS:
-        listing = out / f'{variant}.removed-lights.txt'
-        listing.write_text(''.join(n + '\n' for n in gone_lights), encoding='utf-8', newline='\n')
-        cmd += ['--remove-light-list', str(listing)]
-    else:
-        for n in gone_lights:
-            cmd += ['--remove-light', n]
+    for n in cleared_lights(st):
+        pieces += ['--remove-light', n]
     # the map's own landings moved in place (native_spawns.py): each piece with a mesh (the grounded Skyranger)
     # goes to the relight with its old pose, so its shadow leaves the old place and falls at the new one (F-98)
     for move in landing_record or []:
@@ -2804,8 +2794,13 @@ def relight_command(st, dst, out, variant, cache, receivers_near, edit_spec, job
             if a.get('skipped') or a['path'] not in p.by_name or not has_mesh(p, p.by_name[a['path']]):
                 continue
             (loc0, rot0), _ = a['old'], a['new']
-            cmd += ['--moved-in-place', '%s=%s' % (a['path'].split('.')[-1],
-                                                   ','.join('%r' % float(v) for v in list(loc0) + list(rot0)))]
+            pieces += ['--moved-in-place', '%s=%s' % (a['path'].split('.')[-1],
+                                                      ','.join('%r' % float(v) for v in list(loc0) + list(rot0)))]
+    listing = Path(out) / f'{variant}.relight-args.txt'
+    if any(not x or '\n' in x or '\r' in x or x.startswith('@') for x in pieces):
+        raise ValueError('a piece\'s name the relight\'s argument file can\'t hold')
+    listing.write_text(''.join(x + '\n' for x in pieces), encoding='utf-8', newline='\n')
+    cmd.append('@' + str(listing))
     if state:
         # the resolved light states and the memberships this build added (plan 4.4): the relight never rebuilds
         # them from the grown map
@@ -3631,7 +3626,10 @@ def build(st):
             st.sun_maps = sun_bake.own_shadow_maps(st.dst)
         cmd = relight_command(st, st.dst, st.out, st.variant, st.cache, st.receivers_near, st.edit_spec, st.jobs,
                               st.piece_cache, st.base)
-        print(' '.join(cmd), flush=True)
+        print(' '.join(cmd) + '  (its per-piece arguments in the file it names)', flush=True)
+        too_long = procs.command_too_long(cmd)
+        if too_long:
+            raise ValueError('the relight can\'t be started: %s' % too_long)
         subprocess.run(cmd, check=True)
         manifest = json.loads((st.out / f'{st.variant}.fixture.json').read_text(encoding='utf-8'))
         manifest['nativeCopies'] = dict(common, copies=sections, grown=str(st.dst),
