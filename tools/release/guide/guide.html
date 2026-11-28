@@ -238,7 +238,7 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
 <div class="task" id="task-first">
 <h3>Make your first variant, start to finish</h3>
 <ol class="steps">
-  <li>Press <kbd>M</kbd> and open a map. Urban Bar is a good first one: builds of it have been played.</li>
+  <li>Press <kbd>M</kbd> and open a map. Urban Bar is a good first one: the pictures in this guide are of it.</li>
   <li>Choose a floor number in the bottom bar's <b class="ui">Floors</b> to look inside a building.</li>
   <li>Click a piece, press <kbd>G</kbd>, and drag an arrow to move it.</li>
   <li>Press <kbd>Ctrl</kbd>+<kbd>S</kbd> and give the project a name.</li>
@@ -319,7 +319,8 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
   <li>Put props on it as on any floor. For a floor of your own size, draw one from the
     <a href="#made-floors">Build menu</a>.</li>
 </ol>
-<p>A copied storey floor can be walked on only where a soldier has room to stand: not under a duct or a low ceiling.</p>
+<p>A copied storey floor can be walked on only where a soldier has room to stand: not under a duct or a low ceiling.
+  The Build warns of the tiles where it gives no floor.</p>
 </div>
 
 <div class="task">
@@ -968,7 +969,8 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
     <li data-n="3"><b><a href="#align-to">Align to</a>:</b> <b>Grid</b> (<kbd>L</kbd>) puts the piece on the grid
       in the snap setting's steps; <b>Level</b> and <b>Game pose</b> show for the pieces they are for.</li>
     <li data-n="4"><b><a href="#flags">Flags</a>:</b> what the game does with the piece (walking, cover, sight,
-      floor, the mouse), to change. Folded, its line says whether they are as the map has them.</li>
+      floor, the mouse, and whether it hides with its building's floor), to change. Folded, its line says whether
+      they are as the map has them.</li>
     <li data-n="5"><b>Place: its position</b> in game units. Type a value and press <kbd>Enter</kbd>. With snap on, it
       is taken in the <a href="#snap">snap setting's steps</a>.</li>
     <li data-n="6"><b>Its rotation</b> in degrees: pitch, yaw (the turn about the vertical) and roll.</li>
@@ -1008,7 +1010,7 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
   walk and see through, a sign the mouse never picks, a fence that gives no cover. It is folded until you click its
   name; its line says <i>as the map has them</i>, or how many you changed.</p>
 <div class="split">
-  <figure><img src="shots/flags.webp" width="353" height="486" alt="The Flags group for the Bar's six dumpsters, Blocks sight turned off for all of them"></figure>
+  <figure><img src="shots/flags.webp" width="353" height="608" alt="The Flags group for the Bar's six dumpsters, Blocks sight turned off for all of them, and under the five flags Hides with its building's floor, ticked and greyed"></figure>
   <ol class="legend">
     <li data-n="1"><b>The Flags chip:</b> one of the piece's flags is off, or <i>changed</i> by you.</li>
     <li data-n="2"><b>Select all of a kind</b> picked every dumpster of the map: six.</li>
@@ -1016,7 +1018,9 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
       has something that limits it: point at it and the line under the rows says what.</li>
     <li data-n="4"><b>A flag you changed</b> has a dot after its state: Blocks sight turned off for all six, so units
       see over them.</li>
-    <li data-n="5"><b>Reset flags</b> puts the map's back.</li>
+    <li data-n="5"><b>Hides with its building's floor</b>, under the five: ticked and greyed here, since a dumpster
+      collides and the floor it stands in lists it anyway (<a href="#flags-hides">below</a>).</li>
+    <li data-n="6"><b>Reset flags</b> puts the map's back.</li>
   </ol>
 </div>
 <table class="wrapfirst">
@@ -1048,10 +1052,11 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
     piece whose walking, cover, sight or floor changed (the mouse alone needs none). Flags alone need no new lighting,
     so a project with only flags is built without relighting. A floor taken from under a ladder's end, or from the tiles a
     landing or a mission needs, is warned of.</li>
-  <li><b>Hides with its building's floor</b>, under the five flags, is for a piece that collides with nothing inside a
-    building: no floor lists such a piece, so it stays drawn when its floor hides (the train station's far gable, past
-    the play area). Ticked, the Build lists it with the floor it stands in and the editor's cutaway hides it the same
-    way; a piece that collides shows it ticked and greyed, since its floor lists it anyway.</li>
+  <li id="flags-hides"><b>Hides with its building's floor</b>, under the five flags, is for a piece that collides with
+    nothing inside a building: no floor lists such a piece, so it stays drawn when its floor hides (the train station's
+    far gable, past the play area). Ticked, the Build lists it with the floor it stands in and the editor's cutaway
+    hides it the same way; a copy, a paste and a prefab keep the tick. A piece that collides shows it ticked and greyed,
+    since its floor lists it anyway, and one in no building floor greyed: point at the row for why.</li>
   <li><b>What they don't do.</b> A flag is a setting the game reads; it doesn't change the piece's collision. A piece
     that collides with nothing is touched by no trace whatever its flags say (the panel says so), and a shot still
     meets a piece that collides, whatever Blocks sight says. An open door never blocks; with Blocks walking or Blocks
@@ -1195,7 +1200,7 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
 <p>The Align section puts the selection on the grid or a level, and with two or more pieces lines them up with one
   of them.</p>
 <div class="split">
-  <figure><img src="shots/align.webp" width="348" height="192" alt="The Align section of the piece panel for a group of two kegs and a third keg: Align to Grid, the target, the axes and the Align button"></figure>
+  <figure><img src="shots/align.webp" width="348" height="250" alt="The Align section of the piece panel for a group of two kegs and a third keg: Align to Grid, the target, X and Turn ticked with the edge and the Align button under them, and the words saying what Align will do"></figure>
   <ol class="legend">
     <li data-n="1"><b>Align to</b>, for one piece or more, each one undo step:
       <ul>
@@ -1943,7 +1948,7 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
   <li><b>Several lights at once:</b> select them (<kbd>Ctrl</kbd> or <kbd>Shift</kbd>+click, or box select in the
     Lights view) and a value typed or picked in the panel goes to all of them, as one undo step. A field reads
     <i>mixed</i> where they differ, and a colour channel typed changes that channel on each; the cones go to the spot
-    lights. The handles in the view stay the last-picked light's.</li>
+    lights. The handles in the view, and what it lights (item 9), stay the last-picked light's.</li>
   <li><b>New lights</b> are in the piece list: Add, then Kind: <b class="ui">Lights</b>. Point Light and Spot Light are
     placed as pieces are. Each starts as a copy of one of the map's lights of that kind; on a map with none, the
     editor makes its own.</li>
@@ -2714,7 +2719,7 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
   its voice lines, and none of its name: an abduction added on EXALT HQ plays without the EXALT raid's lines, and
   lands as the map's own missions do (the fast-rope intro).</p>
 <div class="split">
-  <figure><img src="shots/missions.webp" width="512" height="571" alt="The Missions window on the Bar: Abduction ticked, Terror ticked as an added kind, and the other kinds with what they need"></figure>
+  <figure><img src="shots/missions.webp" width="512" height="607" alt="The Missions window on the Bar: its note on what an added kind is made from, Abduction ticked, Terror ticked as an added kind, and the other kinds with what they need"></figure>
   <ol class="legend">
     <li data-n="1"><b>The base map's missions:</b> the Bar has an abduction.</li>
     <li data-n="2"><b>A kind added by its record</b>, here a terror site, with what that kind needs under it.</li>
@@ -2976,8 +2981,8 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
   mission records and its <a href="#map-picture">map picture</a> if the project has one, and a README that lists the
   config lines the game needs.</p>
 <p><b>Warnings don't stop a build.</b> They say what may behave oddly in the game: a piece off its grid, a ladder
-  that isn't expected to climb, a floor box that starts away from the cursor's floors, a landing zone over no floor,
-  fewer places for the aliens' pods than the map had, a quick build that turns the sun and keeps the old shadows.
+  that isn't expected to climb, a copied floor under something low where it gives no floor, a floor box that starts
+  away from the cursor's floors, a landing zone over no floor, fewer places for the aliens' pods than the map had, a quick build that turns the sun and keeps the old shadows.
   The map is built all the same, and the build window lists them.</p>
 <p>If the project holds an edit that can't be built at all, the build stops at once and says which piece and why.
   Undo that edit, or fix it as the message says, and build again.</p>
@@ -3028,7 +3033,8 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
     (into the install's <code>XCOM Map Workshop\broken saves</code>), and a campaign save it replaced is put
     back.</li>
   <li><b>Under Long War the EXALT missions</b> (data recovery, covert extraction, the EXALT raid) always have saving
-    on, because Long War saves and reloads them as they start.</li>
+    on, because Long War saves and reloads them as they start (Long War Rebalance 3.00.00 beta 18 and later no
+    longer do, and saving on does no harm there).</li>
 </ul>
 <h4 id="play-battle">What a test battle is, and what it changes</h4>
 <p><b>What the test battle is.</b> A plain battle on the map, started the way the game's own developers started one:
@@ -3253,9 +3259,10 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
     <code>CookedPCConsole</code> itself and adds their lines to <code>DefaultMaps.ini</code> (commenting out the
     original's lines for a map that replaces it), with the landing zones where the install has Long War's file. A map
     whose base map that game has no line for is left out.</li>
-  <li><b>Uninstall.cmd</b> takes out what Install.cmd put in, either way: on Long War Rebalance 3 the pack's folder;
-    the classic way, the files it copied and the lines it added go, and the lines it commented out come back, and it
-    says whether <code>DefaultMaps.ini</code> is exactly as it was before the pack.</li>
+  <li><b>Uninstall.cmd</b> takes out what Install.cmd put in, either way: on Long War Rebalance 3.00.00 beta 18 or
+    later the pack's folder, and the drop-in line if it added one; the classic way, the files it copied and the lines
+    it added go, and the lines it commented out come back, and it says whether <code>DefaultMaps.ini</code> is exactly
+    as it was before the pack.</li>
   <li><b>A pack made by 0.6.0 to 0.7.2</b> has a card in place of the ini, which Long War Rebalance 3.00.00 beta 18
     no longer reads: export it again (its saved pack, or the pack offered from its zip) and send the new version.</li>
   <li><b>Each map goes in as Additional or Replace,</b> as you set it for its project: one pack can replace some maps
