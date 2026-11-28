@@ -103,7 +103,7 @@ export function createProjectManager({ els, api = managerApi, mapLabel, onOpen, 
   const warningsOf = p => [...(p.warnings ?? []), ...(p.modeWarnings?.[modeOf(p)] ?? [])];
   els.projectFiles.checked = remembered();
   // The saved packs (packs.py): choosing one selects its maps, each its way, and the export goes out as its next
-  // version under the same folder and card number. "New pack" takes a name.
+  // version under the same folder (and the same number, which is not shown). "New pack" takes a name.
   let packs = [];
   const packOf = () => packs.find(p => p.folder === els.packChoice?.value) ?? null;
   function renderPacks(keep = els.packChoice?.value ?? '') {
@@ -121,7 +121,7 @@ export function createProjectManager({ els, api = managerApi, mapLabel, onOpen, 
     els.packInfo.hidden = !p;
     if (!p) return;
     const gone = p.maps.filter(m => m.missing).map(m => m.name ?? m.variant ?? m.project);
-    const lines = [el('div', { textContent: `${p.card == null ? 'Its card number is drawn at the export' : `Card ${String(p.card).padStart(4, '0')}`} · folder ${p.folder} · the export is version ${(p.version ?? 0) + 1}` })];
+    const lines = [el('div', { textContent: `Folder ${p.folder} · the export is version ${(p.version ?? 0) + 1}` })];
     if (gone.length) lines.push(el('div', { className: 'warn', textContent: `Not in the projects folder, left out: ${gone.join(', ')}` }));
     els.packInfo.replaceChildren(...lines);
   }
@@ -422,7 +422,7 @@ export function createProjectManager({ els, api = managerApi, mapLabel, onOpen, 
     const n = r.projects?.length ?? 0;
     const shared = !n ? '' : n === r.packed.length ? `${n === 1 ? 'Its editor project is' : 'Their editor projects are'} in its projects folder. `
       : `${plural(n, 'editor project')} ${n === 1 ? 'is' : 'are'} in its projects folder. `;
-    const lines = [el('div', {}, `Exported ${r.name} version ${r.version}: ${plural(r.packed.length, 'map')} into ${r.zip} (${(r.size / 1048576).toFixed(1)} MB). Its folder ${r.folder} with card ${String(r.card).padStart(4, '0')} is the pack for Long War Rebalance 3; Install.cmd and Uninstall.cmd ${r.mode === 'mixed' ? `put them into any game (${r.packed.filter(x => x.mode === 'replace').length} replacing their originals, ${r.packed.filter(x => x.mode !== 'replace').length} added to the rotation)` : r.mode === 'replace' ? 'put them into any game in place of the original maps' : 'add them to any game\'s rotation'} and undo it. ${shared}`, show)];
+    const lines = [el('div', {}, `Exported ${r.name} version ${r.version}: ${plural(r.packed.length, 'map')} into ${r.zip} (${(r.size / 1048576).toFixed(1)} MB). Its folder ${r.folder}, with its lines in XComLWRMapPacks.ini, is the pack for Long War Rebalance 3.00.00 beta 18 or later (copied into CookedPCConsole\\LWRMapPacks); Install.cmd and Uninstall.cmd ${r.mode === 'mixed' ? `put them into any game (${r.packed.filter(x => x.mode === 'replace').length} replacing their originals, ${r.packed.filter(x => x.mode !== 'replace').length} added to the rotation)` : r.mode === 'replace' ? 'put them into any game in place of the original maps' : 'add them to any game\'s rotation'} and undo it. ${shared}`, show)];
     for (const note of r.notes ?? []) lines.push(el('div', { textContent: note }));
     if (r.skipped.length) lines.push(el('div', { textContent: `Left out: ${r.skipped.map(s => `${s.name}: ${s.error}`).join(' ')}` }));
     say(lines, Boolean(r.skipped.length));

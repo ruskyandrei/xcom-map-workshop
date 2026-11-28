@@ -569,8 +569,8 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
     <b class="ui">By</b>).</li>
   <li>Choose <b class="ui">Export map pack</b>. The zip is in the builds folder's <i>Map packs</i>: send that.</li>
 </ol>
-<p>Players of Long War Rebalance 3 copy the pack's folder into their game; anyone else runs its
-  <b>Install.cmd</b>. More: <a href="#map-packs">Map packs</a>.</p>
+<p>Players of Long War Rebalance 3.00.00 beta 18 or later copy the pack's folder into their game's
+  <code>LWRMapPacks</code> folder; anyone else runs its <b>Install.cmd</b>. More: <a href="#map-packs">Map packs</a>.</p>
 </div>
 
 <div class="task">
@@ -3208,22 +3208,34 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
   one file, <code>&lt;pack&gt; v&lt;n&gt;.zip</code>, in the builds folder's <i>Map packs</i>. It holds the pack's folder,
   two scripts and a README, and needs no editor to use.</p>
 <ul>
-  <li><b>For Long War Rebalance 3</b> (3.00.00 beta 15 or later) the pack is a drop-in: its folder, copied into the
-    game's <code>CookedPCConsole</code>, is read by the game as it starts, and deleting the folder takes the maps out
-    again. No file of the game changes. The folder holds the maps and a <b>map pack card</b>, a small file that tells
-    Long War Rebalance which maps the pack has and what each is for.</li>
-  <li><b>Install.cmd</b> asks for the game folder (it offers the Steam install it finds), stops if XCOM is running,
-    and looks whether that game reads map pack cards. <b>On Long War Rebalance 3</b> it does the copying for you: the
-    pack's folder goes into <code>CookedPCConsole</code> and no config file is touched, but for one case: a map whose
-    project leaves scripted drop-ins where placed gets its line in <code>DefaultRandomSpawns.ini</code>, which a card
-    can't carry. <b>On any other install</b> (Long War Rebalance 2, Long War, plain Enemy Within) it goes the classic
-    way: it keeps a copy of the config files as they are, copies the maps' files into <code>CookedPCConsole</code>
-    itself and adds their lines to <code>DefaultMaps.ini</code> (commenting out the original's lines for a map that
-    replaces it), with the landing zones where the install has Long War's file. A map whose base map that game has no
-    line for is left out.</li>
-  <li><b>Uninstall.cmd</b> takes out what Install.cmd put in, either way: the files it copied and the lines it added
-    go, and the lines it commented out come back. After the classic way it says whether
-    <code>DefaultMaps.ini</code> is exactly as it was before the pack.</li>
+  <li><b>For Long War Rebalance 3</b> (3.00.00 beta 18 or later) the pack is a drop-in: its folder, copied into the
+    game's <code>CookedPCConsole\LWRMapPacks</code> (make <code>LWRMapPacks</code> if it isn't there), is read by the
+    game as it starts, and deleting the folder takes the maps out again. No file of the game changes. The folder holds
+    the maps and <code>XComLWRMapPacks.ini</code>, the pack's lines: which maps it has, what each is for, their
+    landing zones and pictures. Players may edit its lines; a change takes effect at the next game start. When two
+    packs replace one map, the folder whose name comes later (A to Z) wins. A mid-mission save on a map of a pack that
+    was taken out will not load.</li>
+  <li><b>To check it in the game,</b> type <code>Mutate LWRMapTest Packs</code> in the console: it lists the pack by
+    its folder's name. If it isn't listed and the game's <code>Launch.log</code> says <code>Removing : &lt;folder&gt;</code>,
+    the game's exe is not the one Long War Rebalance's installer patches (Steam may have put the original back): run
+    that installer again.</li>
+  <li><b>Install.cmd</b> asks for the game folder (it offers the Steam install it finds), stops if that game is
+    running, and looks whether it reads map pack folders. First it takes out this pack as an older editor (0.6.0 to
+    0.7.2) left it: what an earlier Install.cmd put in, or the old form of the pack copied by hand into
+    <code>CookedPCConsole</code> itself, with its card, which would give the game each map twice. <b>On Long War
+    Rebalance 3.00.00 beta 18 or later</b> it does the copying for you: the pack's folder goes into
+    <code>LWRMapPacks</code> and no config file is touched, but for one case: a map whose project leaves scripted
+    drop-ins where placed gets its line in <code>DefaultRandomSpawns.ini</code>, which the pack's ini can't carry.
+    <b>On any other install</b> (an earlier Long War Rebalance 3 beta, Long War Rebalance 2, Long War, plain Enemy
+    Within) it goes the classic way: it keeps a copy of the config files as they are, copies the maps' files into
+    <code>CookedPCConsole</code> itself and adds their lines to <code>DefaultMaps.ini</code> (commenting out the
+    original's lines for a map that replaces it), with the landing zones where the install has Long War's file. A map
+    whose base map that game has no line for is left out.</li>
+  <li><b>Uninstall.cmd</b> takes out what Install.cmd put in, either way: on Long War Rebalance 3 the pack's folder;
+    the classic way, the files it copied and the lines it added go, and the lines it commented out come back, and it
+    says whether <code>DefaultMaps.ini</code> is exactly as it was before the pack.</li>
+  <li><b>A pack made by 0.6.0 to 0.7.2</b> has a card in place of the ini, which Long War Rebalance 3.00.00 beta 18
+    no longer reads: export it again (its saved pack, or the pack offered from its zip) and send the new version.</li>
   <li><b>Each map goes in as Additional or Replace,</b> as you set it for its project: one pack can replace some maps
     and add others.</li>
   <li><b>A map's picture</b> goes with it. A map without <a href="#map-picture">a picture of its own</a> borrows its
@@ -3234,19 +3246,20 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
 <p><b>The Pack fields</b> (item 9 of the <a href="#manage-projects">project manager's</a> picture):</p>
 <ul>
   <li><b>Pack:</b> <i>New pack</i>, or a pack you exported before. Choosing a saved pack ticks its maps, each its
-    way, and says its card number, its folder and the version the export will be. A project of it that is gone is
-    named and left out.</li>
-  <li><b>Name</b> and <b>By:</b> the new pack's name, and its author if you like; both are written into the card and
-    the READMEs.</li>
-  <li><b>A pack exported again is its next version,</b> under the same folder and card number. Its Install.cmd takes
-    out the version an Install.cmd put in before, then installs the new one. Whoever copies the folder by hand
-    deletes the old folder first: the file of a map the new version no longer has would otherwise stay in it.</li>
+    way, and says its folder and the version the export will be. A project of it that is gone is named and left
+    out.</li>
+  <li><b>Name</b> and <b>By:</b> the new pack's name, and its author if you like; both are written into the pack's
+    ini and the READMEs.</li>
+  <li><b>A pack exported again is its next version,</b> under the same folder. Its Install.cmd takes out the version
+    an Install.cmd put in before, then installs the new one. Whoever copies the folder by hand deletes the old folder
+    first: the file of a map the new version no longer has would otherwise stay in it.</li>
   <li><b>Forget pack</b> makes the editor forget a saved pack. Its zips stay in the Map packs folder, and a pack is
     offered again from its zip.</li>
 </ul>
 <p>The export warns, without stopping, of a build whose lighting is not baked or that is older than its project, two
-  maps of the pack the game would show under one name, and a card number another pack in your install already
-  has.</p>
+  lines of the pack the game takes for one (the same display name and UFO), a map whose name holds an ending the game
+  cuts before it looks for a picture (<code>_Bomb</code>, <code>_Rescue</code>, <code>_Extraction</code>,
+  <code>_Assault</code>), and a map file whose name another file of your game install has.</p>
 
 <h3 id="settings">Settings</h3>
 <p><b class="ui">Settings</b>, the gear at the right of the header, holds the editor's own setup.</p>

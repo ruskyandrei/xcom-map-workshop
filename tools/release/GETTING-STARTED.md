@@ -242,7 +242,9 @@ records are out of rotation.
   - effects, sounds and lens flares: the map's moved, copied, deleted and grouped with pieces, and effects and
     sounds of other maps added, with their values changed;
   - spawn points: pods, Meld points and drop-in points moved, added and deleted, and spawn rules;
-  - a project's missions, its own map picture, and a Long War Rebalance 3 map pack of several projects;
+  - a project's missions, its own map picture, and a map pack of several projects: a folder for Long War Rebalance
+    3.00.00 beta 18 or later (copied into `CookedPCConsole\LWRMapPacks`, its lines in `XComLWRMapPacks.ini`), which
+    its Install.cmd puts into any other install the classic way;
   - a mission's own objects moved (not copied or deleted).
 - **Shown for reference, not editable:** what a mission streams into the map besides its objects (LWR's patches).
 
