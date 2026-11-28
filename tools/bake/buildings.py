@@ -469,7 +469,7 @@ def edit(g, p, edits, pieces, gone=(), copies=None):
     copies = copies or {}
     gone = set(gone)
     walker = native_copy.Walker(p, g)
-    t = building_template(p, walker)
+    t = False       # the building template, looked for only when a new floor needs its shape
     ft = fb = None
     actors, slots, report = [], set(), []
     meshes = {}
@@ -580,7 +580,7 @@ def edit(g, p, edits, pieces, gone=(), copies=None):
             for k, cut in entries:
                 x = raws.get((k, cut)) if kept else None
                 lists[k].append((order[id(x)], entry_for_cut(x, piece['actor'], cut, dz)) if x else
-                                ((1, len(lists[k]), 0), rule_entry(t, old, piece['actor'], cut)))
+                                ((1, len(lists[k]), 0), native_copy.floor_entry(g, piece['actor'], cut)))
         # what the map saved of actors that are no candidate (not a placed piece of a listed class) and not hidden
         for actor, rows in saved.items():
             if actor in gone:
@@ -602,6 +602,8 @@ def edit(g, p, edits, pieces, gone=(), copies=None):
         for j, boxes in enumerate(new_floors):
             k = comes.get(j)
             if k is None:
+                if t is False:
+                    t = building_template(p, walker)
                 if t is None:
                     raise ValueError('the map has no building with floors to take a new floor\'s shape from')
                 elements.append(floor_bytes(g, walker, t, volumes[j], []))
@@ -681,17 +683,6 @@ def entry_for_cut(entry, actor, cut, dz=0.0):
     if entry['cutdownAt'] is not None:
         raw[entry['cutdownAt']] = max(0, min(255, cut))
     return bytes(raw)
-
-
-def rule_entry(t, old, actor, cut):
-    """An entry for `actor` by the rule: the template building's two shapes (with and without a CutdownFloor), else
-    one of the edited building's own entries of that shape."""
-    shape = (t['cut'] if cut else t['plain']) if t else next(
-        (x for f in old for x in f['entries'] if x['actorAt'] is not None and (x['cutdownAt'] is not None) == bool(cut)
-         and (cut or x['minZAt'] is None)), None)
-    if shape is None:
-        raise ValueError('no floor entry of the right shape to list %s with' % actor)
-    return entry_for_cut(shape, actor, cut)
 
 
 def with_lists(g, walker, element, volumes, entries, emitters):

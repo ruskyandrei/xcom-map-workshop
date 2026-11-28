@@ -19,7 +19,8 @@ Statuses:
   <n> with` when it has to list a piece by the rule in an edited map building and finds no floor entry of that shape
   to copy: the template building passes over buildings that save mesh groups, and the fallback reads only the edited
   building's own entries. 40 of the install's 95 maps with buildings have no template; on 22 of them a building
-  lacks one of the shapes. Open (KB-29).
+  lacks one of the shapes. Fixed (28 November, KB-29 out): the entry is written from its fields, which every saved
+  entry of the install's maps equals byte for byte.
 - F-233 (27 November): a mesh emitter's MeshMaterial module sets the materials its mesh's sections are drawn with,
   before the emitter's own override and the mesh's own; the export read none, so CLrgScout_TheBarrens' plasma fire
   (P_Plasma_Fire_A), whose burst mesh has no material of its own, was drawn as a flat green stand-in. Fixed: draw
@@ -407,9 +408,10 @@ Statuses:
 - Fix: set `TintColor` and call `UpdateTintColor()` on both the car and its glass.
 
 ### F-234: An edited map building with no floor entry of the shape a piece needs stops the Build
-**Open** (found 27 November 2026 from two build reports of editor 0.7.2 on Act1_IntroLevel; both projects rebuilt on
+**Fixed** (found 27 November 2026 from two build reports of editor 0.7.2 on Act1_IntroLevel; both projects rebuilt on
 main offline with `build.py --quick`, and the map step run again with `buildings.rule_entry` logged; every installed
-map's buildings surveyed offline).
+map's buildings surveyed offline. Fixed 28 November: the entries written from their fields; no game run, since the
+bytes are the maps' own).
 - **Seen.** Both builds stop in `native_copy.py` (making the edit in the map) at `buildings.edit`, line 583, with
   `ValueError: no floor entry of the right shape to list <n> with` from `rule_entry`. Main gives the same.
 - **What the projects do.** Both move the map's two buildings with floors seven tiles along y (+672):
@@ -443,6 +445,20 @@ map's buildings surveyed offline).
   `make` clones the whole building volume. A fix can take the shape from any building of the map, and where none has
   it, from a template the shell stage stages (as `shell.py --building` does for buildings made from nothing) or
   from an entry written from nothing.
+- **The entry's two shapes.** Over the install's maps that save a listed building volume (108 maps, 36,655 entries)
+  an entry is one of two shapes: 36 bytes, a tagged `ResidentActor` object property and the closing None (32,313);
+  or 69 bytes, the same with a tagged `CutdownFloor` byte property (enum None) before the None (4,342). None saves a
+  MinZ, a CutdownFloor of 0, or no actor. An entry written from those fields with the map's own name indices equals
+  every one of them byte for byte.
+- **Fix.** `native_copy.floor_entry(g, actor, cut)` writes the entry from its fields (the name `CutdownFloor` added
+  to a map that saves no cut-down entry, as on TempleShip); `buildings.edit` and `native_copy.list_made_walls` list a
+  piece with it, and `rule_entry` and its `ValueError` are gone, so no piece is left that can't be listed.
+  `buildings.edit` looks for its template building only when a new floor needs one. The buildings made from nothing
+  (`buildings.floor_bytes`) still clone the template's entries. Checked offline: Act1_IntroLevel's bus stop edited
+  with a copy in floor 0 builds and reads back listed, and a made wall in it unedited is listed; the writer equals
+  every entry of URB_Bar's buildings, and, with the install tests, every entry of every installed map; both reported
+  projects, with their pieces put back where the reports had them, build (`build.py --quick`) and list the pieces in
+  the bus stop by the rule, where main stops.
 
 ### F-233: A mesh emitter's MeshMaterial module sets its sections' materials
 **Fixed** (27 November 2026; read offline from the 43 maps the editor's cache held, the editor's side checked on a

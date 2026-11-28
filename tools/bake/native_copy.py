@@ -1846,6 +1846,19 @@ def entry_for(entry, actor, dz=0.0, floors=0):
     return bytes(raw)
 
 
+def floor_entry(g, actor, cut=0):
+    """A building floor's entry (an m_aCachedActors struct) naming `actor` (an export index), written from its fields:
+    a tagged ResidentActor, then for a piece cut down (`cut` not 0) a tagged CutdownFloor byte naming that floor, then
+    the closing None. These are the only two shapes the game's maps save (36 and 69 bytes), and the written bytes equal
+    every saved entry of the install's maps (F-234). `g` (package_grow.Grower) gives the names' indices and adds
+    CutdownFloor to a map that saves no cut-down entry."""
+    raw = struct.pack('<iiiiiii', g.name('ResidentActor'), 0, g.name('ObjectProperty'), 0, 4, 0, actor)
+    if cut:
+        raw += struct.pack('<iiiiiiii', g.name('CutdownFloor'), 0, g.name('ByteProperty'), 0, 1, 0,
+                           g.name('None'), 0) + bytes([max(1, min(255, cut))])
+    return raw + struct.pack('<ii', g.name('None'), 0)
+
+
 def with_array(g, b, element, field, name, entries):
     """The struct element b[s:e] (`element`) with its array property `name` (found as `field`, or None when it saves
     none) holding the struct bytes `entries`: set in place, or added before the element's closing None."""
@@ -2025,7 +2038,6 @@ def list_made_walls(g, p, walls, replaced=None):
     walker = Walker(p, g)
     found = building_floors(walker, g, p)
     replaced = replaced or {}
-    shape = building_tools.building_template(p, walker)
     out, changed = [], {}
     for i, (b, field, floors) in found.items():
         if i in replaced:
@@ -2039,7 +2051,7 @@ def list_made_walls(g, p, walls, replaced=None):
             if lists is None:
                 lists = [[x['raw'] for x in f['entries']] for f in floors]
             for k, cut in listed:
-                lists[k].append(building_tools.rule_entry(shape, floors, w['copy'], cut))
+                lists[k].append(floor_entry(g, w['copy'], cut))
             out.append(dict(wall=w['copy'], building=i, floors=[[k, cut] for k, cut in listed]))
         if lists is not None:
             changed[i] = lists
