@@ -35,12 +35,12 @@ const SNAPS = {
   tile: ['off', '96', 'Snap: whole tiles (96 across, 64 up) from where the piece stood, and 90° turns. Click to turn snap off'],
 };
 
-export function createNavigation({ $, applyLighting, builderRecords, camera, cancelPointDrag,
+export function createNavigation({ $, applyLighting, breakable, builderRecords, camera, cancelPointDrag,
                                    content, controls, copySelection, copySpawn, copyZone,
                                    deleteSelection, deleteSpawn, deleteWallOpening, deleteZone, dragHint, editBaseSpawn,
                                    editSpawnCopy, endCoverDrag, endGridDrag, endLightDrag, endPickDrag, endTextureDrag,
                                    endVolumeDrag, endWallDrag, flashHint, frameEffect, gizmo, groupShortcut, isMadeSlab, isMadeWall,
-                                   lightPanel, madeRoot, mapBreakable, openBuild, paste, pick, pickEffect,
+                                   lightPanel, madeRoot, openBuild, paste, pick, pickEffect,
                                    pickZone, playArea, projectsAvailable, rayAt, refreshVolumes, releaseRockPoint,
                                    renderer, restingHint, saveProject, select, setGridTool,
                                    alignToGrid, toggleLook, setOwnPicked, setPickedSpawn,
@@ -355,10 +355,10 @@ export function createNavigation({ $, applyLighting, builderRecords, camera, can
     if (spawnPlacing && key === 'escape') { stopSpawnPlacing(); e.preventDefault(); return; }
     if (lookPicking && key === 'escape') { stopLookPick(); e.preventDefault(); return; }
     if (breaking && key === 'escape') { stopBreak(); e.preventDefault(); return; }
-    // B: Break on the picked made wall, floor or roof, or off again (B5)
+    // B: Break on the picked made wall, floor or roof, or off again (B5); a destructible prop steps to its next look
     if (key === 'b' && !e.ctrlKey && !e.metaKey && !e.altKey && !e.repeat
         && (breaking || isMadeWall(madeRoot(selected)?.userData.source) || isMadeSlab(madeRoot(selected)?.userData.source)
-            || mapBreakable(roots.get(selected)?.userData.source))) {
+            || breakable(roots.get(selected)?.userData.source))) {
       if (breaking) stopBreak(); else startBreak();
       e.preventDefault(); return;
     }

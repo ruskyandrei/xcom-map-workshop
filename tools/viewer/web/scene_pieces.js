@@ -39,6 +39,7 @@ import { withBasicFog, withLocalLights } from './lighting.js';
 import { isPlain } from './made_requests.js';
 import { cloneBlasts, fromOf, isStream, sourceKey } from './piece_records.js';
 import { pieceGrid } from './pieces.js';
+import { memberLook, offered } from './prop_breaking.js';
 import { targetKey, tidyLocation, tidyRotator } from './project.js';
 import { canTake, isDds, missingByAddress, readDds } from './texture_file.js';
 import { constantAt, inputsRead, programGlsl } from './material_program.js';
@@ -406,8 +407,53 @@ gl_Position.z = gl_Position.w * 0.999999;`);
     root.userData.breaksFurther = Boolean(obj.initialBreaksFurther);
     root.userData.hidesWithFloor = Boolean(obj.initialHidesWithFloor);     // listed with its building's floor (F-148)
     if (root.userData.blasts) drawBroken(root);
+    // a prop built broken (the broken props plan): a copy's own state, drawn in its look (an original's is set by
+    // applyState, with its car's or van's)
+    root.userData.propState = obj.initialState ?? null;
+    if (root.userData.propState) await drawLook(root, memberLook(obj, root.userData.propState));
     root.matrix.fromArray(obj.matrix); root.matrixAutoUpdate = false; root.matrixWorldNeedsUpdate = true;
     return root;
+  }
+  // A piece drawn in a look of its own (a prop built broken: prop_breaking.js memberLook's): its state's mesh with that
+  // state's materials ('look', a mesh), its own mesh with other materials ('look', materials), nothing ('gone': the
+  // Build takes it out), or as it is ('whole'). Its own parts are kept aside and put back as they were (the baked light
+  // and the cutaway keep their marks on them). Drawn later than asked (a mesh to load), the last asked wins.
+  async function drawLook(root, draw) {
+    const o = root.userData.source, look = draw.draw === 'look' ? draw.look : null;
+    const key = look ? `${look.look}|${look.mesh ?? ''}|${(look.materials ?? []).join(',')}` : draw.draw;
+    const token = root.userData.lookToken = (root.userData.lookToken ?? 0) + 1;
+    if ((root.userData.drawnLook ?? 'whole') === key) return;
+    const parts = [], children = [];
+    if (look) {
+      const meshKey = look.look === 'mesh' ? look.mesh : o.mesh;
+      track(geometryCache, meshKey, () => gltfLoader.loadAsync(assetUrl(data.meshes[meshKey].url)));
+      const fresh = (await geometryCache.get(meshKey)).scene.clone(true);
+      fresh.traverse(child => { if (child.isMesh) parts.push(child); });
+      for (let i = 0; i < parts.length; ++i) {
+        const id = look.materials?.[i] ?? look.materials?.[0] ?? o.materials[i];
+        const [materialAt, tint] = materialKey(o, id);
+        track(materialCache, materialAt, () => material(id, tint));
+        parts[i].material = await materialCache.get(materialAt);
+        Object.assign(parts[i].userData, { baseMaterial: parts[i].material, objectId: o.id });
+        parts[i].castShadow = !parts[i].material.transparent; parts[i].receiveShadow = true;
+      }
+      children.push(...fresh.children);
+    }
+    if (root.userData.lookToken !== token) return;
+    const whole = root.userData.wholeLook ??= { children: [...root.children], parts: root.userData.parts };
+    const next = draw.draw === 'whole' ? whole : { children, parts };
+    const old = new Set(root.userData.parts);
+    root.clear();
+    for (const child of next.children) root.add(child);
+    root.userData.parts = next.parts;
+    if (draw.draw === 'whole') delete root.userData.wholeLook;
+    root.userData.drawnLook = key;
+    if (roots.get(o.id) === root) {
+      pickables.splice(0, pickables.length, ...pickables.filter(p => !old.has(p)), ...next.parts);
+      setLiveCache(null);
+    }
+    root.updateMatrixWorld(true);
+    if (selected === o.id) select(o.id, false, true);
   }
   function addRoots(list) {
     setLiveCache(null);
@@ -542,7 +588,7 @@ gl_Position.z = gl_Position.w * 0.999999;`);
     return new THREE.Matrix4().compose(p, q, new THREE.Vector3(1, 1, 1));
   }
   function addedObject(template, placed, { actor, entity, prefab, partner, location, rotation, tinted, flags = null, generated = null, blasts = null, breaksFurther = false,
-                                          hidesWithFloor = false }) {
+                                          hidesWithFloor = false, state = null }) {
     if (generated && ['fracWall', 'fracSlab', 'ground'].includes(generated.kind)) placed = unscaled(placed);
     return { ...template, ...madeShape(template, generated, location && rotation ? { location, rotation } : null), id: newId(), actor, layer: 'added', hidden: false, environment: false, hiddenBy: null, provenance: null,
       // its piece flags as made (piece flags plan): a paste's are its original's request, a project's its record's; the
@@ -554,6 +600,8 @@ gl_Position.z = gl_Position.w * 0.999999;`);
       initialBreaksFurther: Boolean(blasts?.length && !generated && breaksFurther),
       // (listed with its building's floor though it collides with nothing, F-148: a paste's its original's)
       initialHidesWithFloor: hidesWithFloor === true,
+      // (a copy of a prop built broken, the broken props plan: its state, a paste's its original's; never a made piece's)
+      initialState: !generated && offered(template).includes(state) ? state : null,
       // `floors` stays its original's listings (its template's, a copy's included) and `cutout` its original's: the
       // copy's own listings follow where it stands (listingsNow), as the Build lists it.
       floors: originalOf(template)?.floors ?? template.floors ?? [], prefab, partner, matrix: placed.toArray(), location, rotation,
@@ -588,7 +636,7 @@ gl_Position.z = gl_Position.w * 0.999999;`);
     return templates.get(`${targetKey(from)}|${component}`) ?? foreignTemplates.get(`${targetKey(from)}|${component}`);
   }
 
-  return { addedObject, addRoots, baseMatrix, boundsOf, boxOf, buildPieces, buildRoot, loaded, madeShape, material, programFrame,
+  return { addedObject, addRoots, baseMatrix, boundsOf, boxOf, buildPieces, buildRoot, drawLook, loaded, madeShape, material, programFrame,
            materialCache, materialKey, movedBox, originalOf, partsOf, pick, pickAll, placeObjects, PLAIN_MATERIAL, rayAt,
            recipeOf, removeRoots, templateFor, texture, track, unscaled, vertexBox };
 }

@@ -1635,7 +1635,8 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
 <h4 id="damage">Damage: Break and Repair</h4>
 <p>A piece can be built already broken, as the game's maps keep ruined walls. The <b class="ui">Break</b> row is in the
   Wall and Floor sections of made pieces, and in a <b class="ui">Damage</b> section on the map's own fracturing
-  pieces: its walls, storey floors and roof slabs, where they stand, moved, or copied.</p>
+  pieces (its walls, storey floors and roof slabs, where they stand, moved, or copied) and on destructible props
+  (below).</p>
 <ul>
   <li><b>Press Break</b> (<kbd>B</kbd>), choose how far a blast reaches (1, 2 or 3 tiles), and click on the piece.
     Each click sets off a blast that knocks out the fragments within its reach. <kbd>Esc</kbd> stops,
@@ -1645,6 +1646,29 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
     and the Build cuts your hole into it for good. Tick <b class="ui">Breaks further in battle</b>, which shows on
     such a piece once it is broken, to let explosions go on breaking it, as walls break.</li>
   <li>The blasts are saved, copied and pasted with the piece.</li>
+</ul>
+<p><b>A destructible prop</b> (a window, a skylight, a wall prop, a crate, a car, a van) is built in one of its own
+  broken looks, the one the game gives it when it breaks.</p>
+<figure class="zoom">
+  <img src="shots/prop-broken.webp" width="1080" height="675" alt="The Bar's delivery van built destroyed, its cab a wreck and its back open, with the piece panel's Damage section">
+  <figcaption>The Bar's delivery van picked whole and broken with <kbd>B</kbd>: it starts the battle as a wreck.</figcaption>
+</figure>
+<ol class="legend">
+  <li data-n="1"><b>The piece drawn in its broken look,</b> as the Build makes it.</li>
+  <li data-n="2"><b>Break</b> (<kbd>B</kbd>) gives it its next look: damaged, then destroyed, where it has them. With
+    several pieces picked, each that has a next look takes it (a row of windows at once).</li>
+  <li data-n="3"><b>Repair</b> makes it whole again. <kbd>Ctrl</kbd>+<kbd>Z</kbd> takes a step back.</li>
+  <li data-n="4"><b>What it starts as</b> in the battle.</li>
+</ol>
+<ul>
+  <li><b>Only the looks a piece has are offered.</b> A window's glass is broken when damaged and gone when destroyed,
+    so Break stops at damaged; a look that is gone is what Delete does, and the section says so.</li>
+  <li><b>A car or a van is broken whole:</b> its body becomes its wreck, a van's walls their wrecks, its doors, back
+    and glass go. A car has no damaged look (a damaged car burns), so it goes straight to destroyed.</li>
+  <li><b>In the game</b> it has its broken look and that look's collision from the battle's first moment, with no
+    effect, blast or sound. Built damaged, a hit later breaks it further without shattering again; built destroyed,
+    it never blasts or burns. It keeps the game's own light for its broken look.</li>
+  <li>The state is saved, copied and pasted with the piece, and kept in prefabs.</li>
 </ul>
 
 <h3 id="cover">Cover blocks and invisible floors</h3>

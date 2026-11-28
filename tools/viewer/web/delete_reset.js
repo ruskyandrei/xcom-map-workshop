@@ -22,7 +22,7 @@ import { selectionWords } from './selection.js';
 import { plural } from './dom_words.js';
 
 export function createDeleteReset({ addEffectRoots, addLightRoots, addRoots, baseMatrix, busy, BUSY_PIECES,
-                                    clearedChanged, copyable, deleteVolumes, drawBroken, effectViewOnly, flashHint,
+                                    clearedChanged, copyable, deleteVolumes, drawBroken, effectViewOnly, flashHint, redrawStates,
                                     gizmo, liveVolumes, mapEdits, mapRestoreChange, nextFrame, removeEffectRoots,
                                     removeLightRoots, removeRoots, restingHint, sceneChanged, selectedBoxes,
                                     setLightValues, setMissionMoves, setStage, syncSpawnRule, valuesEdited }) {
@@ -106,6 +106,8 @@ export function createDeleteReset({ addEffectRoots, addLightRoots, addRoots, bas
     // the map's own pieces broken (Break, E6) are mended: their blasts and Breaks further in battle go (review finding 28)
     const broken = all.filter(r => !r.userData.source.added && r.userData.blasts?.length);
     const brokenBefore = broken.map(r => ({ blasts: cloneBlasts(r.userData.blasts), further: Boolean(r.userData.breaksFurther) }));
+    // (and its props built broken are whole again: the broken props plan)
+    const stated = all.filter(r => !r.userData.source.added && r.userData.propState), statesBefore = stated.map(r => r.userData.propState);
     const moved = [...all, ...lights].filter(r => r.userData.edit && !r.userData.source.added);
     const addedLights = lights.filter(r => r.userData.source.added), changed = lights.filter(r => !r.userData.source.added && valuesEdited(r));
     // effects and sounds: copies go, deleted ones return, moved ones go home, kept ones follow their piece again
@@ -148,6 +150,8 @@ export function createDeleteReset({ addEffectRoots, addLightRoots, addRoots, bas
         for (const r of flagged) r.userData.flags = null;
         for (const r of listed) r.userData.hidesWithFloor = false;
         for (const r of broken) { r.userData.blasts = null; r.userData.breaksFurther = false; drawBroken(r); }
+        for (const r of stated) r.userData.propState = null;
+        if (stated.length) redrawStates(stated);
         removeRoots(added); removeLightRoots(addedLights); removeEffectRoots(addedEffects); for (const r of stays) r.userData.stays = false;
         for (const r of valued) r.userData.values = null;
         for (const r of deleted) r.userData.deleted = false; gizmo.applyMatrices(moved, home);
@@ -161,6 +165,8 @@ export function createDeleteReset({ addEffectRoots, addLightRoots, addRoots, bas
         flagged.forEach((r, k) => { r.userData.flags = flagsBefore[k]; });
         for (const r of listed) r.userData.hidesWithFloor = true;
         broken.forEach((r, k) => { r.userData.blasts = cloneBlasts(brokenBefore[k].blasts); r.userData.breaksFurther = brokenBefore[k].further; drawBroken(r); });
+        stated.forEach((r, k) => { r.userData.propState = statesBefore[k]; });
+        if (stated.length) redrawStates(stated);
         addRoots(added); addLightRoots(addedLights); addEffectRoots(addedEffects); for (const r of stays) r.userData.stays = true;
         valued.forEach((r, k) => { r.userData.values = fxValues[k]; });
         for (const r of deleted) r.userData.deleted = true; gizmo.applyMatrices(moved, before);

@@ -202,7 +202,7 @@ function readLooks() {
 // piece's root built, added and taken away, an original's parts and boxes, a piece's box, an added piece made from
 // its template, a record's template and an original's recipe pose; made before the gizmo, which is given baseMatrix
 // (nothing of it runs as the page loads but a few tables and vectors made).
-const { addedObject, addRoots, baseMatrix, boundsOf, boxOf, buildPieces, buildRoot, loaded, madeShape, material,
+const { addedObject, addRoots, baseMatrix, boundsOf, boxOf, buildPieces, buildRoot, drawLook, loaded, madeShape, material,
         materialCache, materialKey, movedBox, originalOf, partsOf, pick, pickAll, placeObjects, programFrame, rayAt, recipeOf, removeRoots,
         templateFor, texture, track, unscaled, vertexBox } = createScenePieces({
   camera, content, gltfLoader, gridOrigin, pickables, renderer, textureLoader, texturePromises,
@@ -403,7 +403,7 @@ const { applyState, changes, editState, projectNote } = createDocumentState({
   clearedChanged: () => clearedChanged(), savedBuildings: () => savedBuildings(),
   setBuildings: next => setBuildings(next),
   // (made with Break and Repair, further down: called through, since they are not made yet while this runs)
-  drawBroken: root => drawBroken(root), mapBreakable: o => mapBreakable(o) });
+  drawBroken: root => drawBroken(root), mapBreakable: o => mapBreakable(o), redrawStates: list => redrawStates(list) });
 // The document session (document_session.js): opening, saving and leaving a project, its drafts kept for recovery
 // and offered back, and the banner under the header.
 const { banner, dirty, discardAndGo, discardDraft, draftWords, dropAdopted, ensureSavedFor, goTo, keepRecovery,
@@ -899,15 +899,15 @@ const { addWallOpening, deleteWallOpening, groundPanel, roomOfSelection, slabPan
   breakRow: (kind, g, keeps) => breakRow(kind, g, keeps) });
 // Break and Repair (made_breaking.js): blasts set off on a made wall, floor or roof, or on one of the map's own
 // fracturing pieces, the Break rows and tool, and a broken piece drawn.
-const { breakAt, breakRow, drawBroken, mapBreakable, startBreak, stopBreak } = createMadeBreaking({
-  $, changeWall, flashHint, gizmo, isMadeSlab, isMadeWall, madeRoot, pick, renderer, select, stopLookPick, stopPlacing,
-  stopWallDrawing, world });
+const { breakAt, breakRow, drawBroken, mapBreakable, propBreakable, redrawStates, startBreak, stopBreak } = createMadeBreaking({
+  $, assemblyOf, changeWall, drawLook, flashHint, gizmo, isMadeSlab, isMadeWall, madeRoot, pick, renderer, select,
+  stopLookPick, stopPlacing, stopWallDrawing, world });
 // Delete, Reset piece and Reset all (delete_reset.js): a large step under the busy mark, Delete, Reset piece and
 // Reset all, each one undo step; made after the factories whose functions they call (nothing of them runs as
 // the page loads).
 const { deleteNow, deleteSelection, resetAll, resetSelected, undoStep } = createDeleteReset({
   addEffectRoots, addLightRoots, addRoots, baseMatrix, busy, BUSY_PIECES, clearedChanged, copyable, deleteVolumes,
-  drawBroken, effectViewOnly, flashHint, gizmo, liveVolumes, mapEdits, mapRestoreChange, nextFrame, removeEffectRoots,
+  drawBroken, effectViewOnly, flashHint, gizmo, liveVolumes, mapEdits, mapRestoreChange, nextFrame, redrawStates, removeEffectRoots,
   removeLightRoots, removeRoots, restingHint, sceneChanged, selectedBoxes, setLightValues, setMissionMoves, setStage,
   syncSpawnRule, valuesEdited });
 $('playAreaToggle').onchange = e => { setPlayArea(e.target.checked); e.target.blur(); };
@@ -1443,7 +1443,8 @@ const { frame, panCamera, setSnapMode, syncTools } = createNavigation({
   $, builderRecords, camera, cancelPointDrag, content, controls,
   copySelection, copySpawn, copyZone, deleteSelection, deleteSpawn, deleteWallOpening, deleteZone, dragHint,
   editBaseSpawn, editSpawnCopy, endCoverDrag, endGridDrag, endLightDrag, endPickDrag, endTextureDrag, endVolumeDrag,
-  endWallDrag, flashHint, frameEffect, gizmo, groupShortcut, isMadeSlab, isMadeWall, lightPanel, madeRoot, mapBreakable,
+  endWallDrag, flashHint, frameEffect, gizmo, groupShortcut, isMadeSlab, isMadeWall, lightPanel, madeRoot,
+  breakable: o => mapBreakable(o) || propBreakable(o),
   openBuild, paste, pick, pickEffect, pickZone, playArea, projectsAvailable, rayAt,
   refreshVolumes, releaseRockPoint, renderer, restingHint, saveProject, select, setEffectsShown,
   alignToGrid, toggleLook, setGridTool, setLightsShown, setNormalView, setOwnPicked, setPickedSpawn, setPickTool, setPlayArea,

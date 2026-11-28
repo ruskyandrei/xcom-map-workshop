@@ -53,6 +53,7 @@ POOL_TABLE, CLAW_MACHINE, ATM = (ACTOR % ('XComDestructibleActor_%s' % n) for n 
 KEG_A, KEG_B, KEG_C = (ACTOR % ('XComDestructibleActor_%s' % n) for n in ('157', '159', '108'))
 SUV = ACTOR % 'XComDestructibleActor_14'
 DUMPSTER = ACTOR % 'XComDestructibleActor_61'            # one of the Bar's six Dumpster_A
+VAN_CAB = ACTOR % 'XComDestructibleActor_527'            # the Bar's delivery van's cab (its body)
 # the mission objects' shot: a council bomb's map and the stream with its bomb and power nodes
 BOMB_MAP, BOMB_STREAM = 'URB_SlaughterhouseA', 'URB_Slaughterhouse_Stream'
 # the project manager's shot: the demo saved again under these names, each with one more edit (the last never built)
@@ -396,6 +397,34 @@ class Shots:
         page.evaluate("document.getElementById('sourceDetails').open = false")
         page.set_viewport_size(dict(width=WIDTH, height=HEIGHT))
         page.wait_for_timeout(500)
+
+    def prop_broken(self):
+        """A prop built broken (the broken props plan, S21): the Bar's delivery van picked whole and broken with B, its
+        cab a wreck, its walls their wrecks, its back door and its glass gone; the piece panel's Damage section beside
+        it. Undone after."""
+        page = self.page
+        page.evaluate('viewer.select(null)')
+        page.locator('#scenery button[data-value="full"]').click()
+        page.locator('#floor button[data-value="all"]').click()
+        steps = page.evaluate('viewer.gizmo.undoDepth()')
+        cab = self.id(VAN_CAB)
+        box = page.evaluate('id => viewer.pieceBox(id)', cab)
+        self.camera([(box[0] + box[1]) / 2, (box[2] + box[3]) / 2, 90], [560, 420, 380])
+        zones = page.evaluate('viewer.landingLayer.visible')
+        page.evaluate('viewer.landingLayer.visible = false')     # (a zone's number would be taken for a mark)
+        self.select(VAN_CAB)
+        page.keyboard.press('b')
+        page.wait_for_function("id => (viewer.roots.get(id).userData.drawnLook ?? 'whole') !== 'whole'", arg=cab)
+        self.settle(2500)
+        at = page.evaluate('b => viewer.screenOf([(b[0] + b[1]) / 2, (b[2] + b[3]) / 2, b[5]])', box)
+        marks = [dict(n=1, rect=[at[0] - 6, at[1] - 6, 12, 12], side='top', gap=40, inset=3)]
+        marks += [dict(n=2, sel='#pieceBreak', side='bottom', gap=16), dict(n=3, sel='#pieceRepair', side='bottom', gap=16),
+                  dict(n=4, sel='#pieceBroken', side='bottom', gap=16)]
+        self.shot('prop-broken', marks, resize=0.75)
+        page.evaluate('v => { viewer.landingLayer.visible = v; }', zones)
+        while page.evaluate('viewer.gizmo.undoDepth()') > steps: page.keyboard.press('Control+z')
+        page.evaluate('viewer.select(null)')
+        page.locator('#floor button[data-value="1"]').click()
 
     def flags(self):
         """The Flags group: the Bar's six dumpsters picked with Select all of a kind, Blocks sight turned off for them;
@@ -1721,7 +1750,7 @@ def prefab_test_shot(browser, server, out):
 # last (project-menu also takes map-menu and game-menu; made-walls also takes look-picker; looks takes look-neutral,
 # look-game and look-noon; map-sun also takes fog-colour; prefab-builder also takes this-prefab, its first picture being
 # prefab-menu; diagonal also takes diagonal-add)
-ORDER = ('window', 'header', 'rail', 'views-list', 'build-menu', 'dock', 'project-menu', 'map-browser', 'piece-panel', 'flags', 'box-select', 'group-align', 'add', 'add-large', 'add-all', 'prefabs', 'open-prefabs', 'prefab-test', 'lights',
+ORDER = ('window', 'header', 'rail', 'views-list', 'build-menu', 'dock', 'project-menu', 'map-browser', 'piece-panel', 'flags', 'prop-broken', 'box-select', 'group-align', 'add', 'add-large', 'add-all', 'prefabs', 'open-prefabs', 'prefab-test', 'lights',
          'landing-zones', 'effects', 'effects-switches', 'effect-values', 'add-effects', 'spawns', 'spawns-volume', 'spawns-switches', 'map-grid', 'looks', 'map-sun', 'sun-marker', 'build', 'play', 'floors', 'buildings', 'cover-blocks',
          'made-walls', 'texture-mapping', 'made-ground', 'clear-map', 'missions', 'map-picture', 'squad',
          'manager', 'save-as', 'view-options', 'prefab-builder', 'mission-objects', 'diagonal')

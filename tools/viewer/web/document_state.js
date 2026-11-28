@@ -23,6 +23,7 @@ import { areaBindings, builder, builderMode, clearedParts, copySerial, data, eff
          setProjectMissions, setProjectPicture, setProjectSpawnRules, stage, volumeRoots } from './editor_state.js';
 import { handFromSaved, savedDiagonal } from './diagonal_marks.js';
 import { cloneBlasts, isStream, optionsOf, recordOf, sourceKey, stateOfRoot } from './piece_records.js';
+import { offered } from './prop_breaking.js';
 import { memberKey, pruneGroups, sortState, targetKey, validBuilding, validPicture, validPrefabMark, validStage } from './project.js';
 import { NEW_VOLUME, SPAWN_COPY_KINDS, copyEntryOf, spawnEntryOf, spawnKey } from './spawns_view.js';
 import { plural, short, text } from './dom_words.js';
@@ -33,7 +34,7 @@ export function createDocumentState({ $, actorPose, addedEffectOf, addedLightOf,
                                       cloneGroups, coverOf, coverVersion, drawBroken, editChanged, effectEdited,
                                       effectState, gizmo, lightEdited, lightState, liveMembers, loadForeignTemplates,
                                       mapBreakable, memberOf, missionKey, missionOverrides, movedMatrix, ownSize,
-                                      removeRoots, savedBuildings, sceneChanged, setBuildings, setMissionMoves,
+                                      redrawStates, removeRoots, savedBuildings, sceneChanged, setBuildings, setMissionMoves,
                                       setStage, spawnCopyRecords, streamObjects, syncSpawnRule, templateFor }) {
   function editStateNow() {
     const overrides = new Map(), added = new Map();     // (`added`: units while the roots are read, then their records)
@@ -56,14 +57,16 @@ export function createDocumentState({ $, actorPose, addedEffectOf, addedLightOf,
         }
         unit.components.push(o.component);
       } else if ((root.userData.deleted || root.userData.edit || root.userData.flags || root.userData.blasts?.length
-                  || root.userData.hidesWithFloor) && !overrides.has(sourceKey(o))) {
-        // (flags or blasts alone: an override with no pose, the piece where the map has it; a deleted piece has neither)
+                  || root.userData.hidesWithFloor || root.userData.propState) && !overrides.has(sourceKey(o))) {
+        // (flags, blasts or a prop's state alone: an override with no pose, the piece where the map has it; a deleted
+        // piece has none of them)
         const target = { package: o.sourcePackage, level: o.layer, actor: o.actor };
         overrides.set(sourceKey(o), root.userData.deleted ? { target, deleted: true }
           : { target, ...(root.userData.edit ? actorPose(o, root.matrix) : {}), ...(root.userData.flags ? { flags: { ...root.userData.flags } } : {}),
               ...(root.userData.blasts?.length ? { blasts: cloneBlasts(root.userData.blasts) } : {}),
               ...(root.userData.blasts?.length && root.userData.breaksFurther ? { breaksFurther: true } : {}),
-              ...(root.userData.hidesWithFloor ? { hidesWithFloor: true } : {}) });
+              ...(root.userData.hidesWithFloor ? { hidesWithFloor: true } : {}),
+              ...(root.userData.propState ? { state: root.userData.propState } : {}) });
       }
     }
     for (const [actor, unit] of added) added.set(actor, recordOf(unit));
@@ -111,7 +114,7 @@ export function createDocumentState({ $, actorPose, addedEffectOf, addedLightOf,
       if (!actors.has(key)) actors.set(key, []);
       actors.get(key).push(r);
     }
-    const streamMoves = new Map();
+    const streamMoves = new Map(), stated = [];
     for (const record of state.overrides) {
       if (record.target?.level === 'stream') {
         // a mission object moved in its stream (Part E): one of this export's, else carried unchanged
@@ -140,8 +143,14 @@ export function createDocumentState({ $, actorPose, addedEffectOf, addedLightOf,
         if (record.blasts) for (const r of list) if (mapBreakable(r.userData.source)) {
           r.userData.blasts = cloneBlasts(record.blasts); r.userData.breaksFurther = record.breaksFurther === true; drawBroken(r);
         }
+        // a prop built broken (the broken props plan): drawn in its look, with its car's or van's other parts, once
+        // every record is read
+        if (record.state) for (const r of list) if (offered(r.userData.source).includes(record.state)) {
+          r.userData.propState = record.state; stated.push(r);
+        }
       }
     }
+    if (stated.length) redrawStates(stated);
     const objs = [], lights = [], effects = [], entityOf = new Map();     // (each made piece's record: entityOf)
     for (const entity of state.added) {
       if (SPAWN_COPY_KINDS.includes(entity.kind)) {
@@ -247,10 +256,13 @@ export function createDocumentState({ $, actorPose, addedEffectOf, addedLightOf,
     removeRoots(all.filter(r => r.userData.source.added));
     const moved = all.filter(r => r.userData.edit && !r.userData.source.added);
     gizmo.applyMatrices(moved, moved.map(r => baseMatrix(r)));
+    const stated = [];
     for (const r of all) {
       r.userData.deleted = false; r.userData.flags = null; r.userData.breaksFurther = false; r.userData.hidesWithFloor = false;
       if (r.userData.blasts) { r.userData.blasts = null; drawBroken(r); }
+      if (r.userData.propState) { r.userData.propState = null; stated.push(r); }
     }
+    if (stated.length) redrawStates(stated);
     setGroups(new Map()); setLiveCache(null);
     clearLightEdits();
     clearEffectEdits();
@@ -276,7 +288,9 @@ export function createDocumentState({ $, actorPose, addedEffectOf, addedLightOf,
       else if (root.userData.deleted) deleted++;
       else if (root.userData.edit) moved++;
       if (!root.userData.source.added && !root.userData.deleted && root.userData.flags) flagged.add(sourceKey(root.userData.source));
-      if (!root.userData.source.added && !root.userData.deleted && !root.userData.edit && root.userData.blasts?.length) broken.add(sourceKey(root.userData.source));
+      // (and the map's props built broken where they stand: the broken props plan)
+      if (!root.userData.source.added && !root.userData.deleted && !root.userData.edit
+          && (root.userData.blasts?.length || root.userData.propState)) broken.add(sourceKey(root.userData.source));
     }
     for (const root of lightRoots.values()) if (!isStream(root.userData.source) && root.userData.source.role !== 'area' && lightEdited(root)) lights++;
     let effects = 0;

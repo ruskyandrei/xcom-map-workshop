@@ -6,22 +6,26 @@
 // - the Break tool: the next click on the picked piece sets off a blast there (startBreak, stopBreak, blastAt,
 //   breakAt), its marker following the pointer;
 // - the map's own fracturing pieces broken (mapBreakable, changeBlasts, setBroken) and drawn without the fragments
-//   their blasts knock out (drawBroken, knockedOut, middlesOf, fragmentSpans, sectionParts).
+//   their blasts knock out (drawBroken, knockedOut, middlesOf, fragmentSpans, sectionParts);
+// - a destructible prop built broken (the broken props plan, S21): Break (B) steps every picked prop through its looks
+//   and Repair makes it whole (propBreakable, stepStates, setStates), each drawn in its state's look, a car's or van's
+//   members in the state of the whole (redrawStates; the rules in prop_breaking.js).
 //
 // createMadeBreaking takes what it needs of app.js as one argument object, when app.js makes it: the gizmo, the
 // renderer and the scene, the picking, the made pieces' changes, the other tools it stops, the selection and the
-// hints. Its own state is inside it (the blast's size, its marker, the fragments' middles by mesh); whether Break is on
+// hints, a piece's assembly (assemblyOf) and how a piece is drawn in a look (drawLook, scene_pieces.js). Its own state is inside it (the blast's size, its marker, the fragments' middles by mesh); whether Break is on
 // (breaking) is editor_state.js's, since the keys (navigation.js) and app.js's pointer handlers read it.
 import * as THREE from 'three';
 import { TILE } from './constants.js';
 import { onHub } from './edit_hub.js';
 import { breaking, data, roots, selected, setBreaking } from './editor_state.js';
 import { cloneBlasts } from './piece_records.js';
+import { assemblyState, memberLook, nextState, offered, sharesState, stateHint, stateWords } from './prop_breaking.js';
 import { recall, remember } from './storage.js';
 import { plural } from './dom_words.js';
 
-export function createMadeBreaking({ $, changeWall, flashHint, gizmo, isMadeSlab, isMadeWall, madeRoot, pick, renderer,
-                                     select, stopLookPick, stopPlacing, stopWallDrawing, world }) {
+export function createMadeBreaking({ $, assemblyOf, changeWall, drawLook, flashHint, gizmo, isMadeSlab, isMadeWall, madeRoot,
+                                     pick, renderer, select, stopLookPick, stopPlacing, stopWallDrawing, world }) {
   // ---- Break and Repair (custom geometry editing plan, B5): blasts set off on a made wall, floor or roof, each knocking
   // out the fragments within its reach as the Build does (tools/bake/made_blasts.py), saved on the piece as blasts (D-4)
   // so they stay where they are when it is made longer, taller or in another look.
@@ -47,6 +51,7 @@ export function createMadeBreaking({ $, changeWall, flashHint, gizmo, isMadeSlab
   }
   function startBreak() {
     const root = madeRoot(selected) ?? roots.get(selected), o = root?.userData.source;
+    if (propBreakable(o)) { stepStates(); return; }     // (a prop steps at once: there is no blast to place)
     if (!root || !(isMadeWall(o) || isMadeSlab(o) || mapBreakable(o))) {
       flashHint('Pick a wall, floor or roof to break it: a made one, or one of the map\'s fracturing pieces'); return;
     }
@@ -107,7 +112,11 @@ export function createMadeBreaking({ $, changeWall, flashHint, gizmo, isMadeSlab
       for (const j of BREAK_ROWS) $(`${j}BlastSize`).value = String(blastTiles);
     };
     if (k === 'piece') {
-      $('pieceRepair').onclick = () => { const r = roots.get(selected); if (mapBreakable(r?.userData.source)) changeBlasts(r, () => null); };
+      $('pieceRepair').onclick = () => {
+        const r = roots.get(selected);
+        if (propBreakable(r?.userData.source)) repairStates();
+        else if (mapBreakable(r?.userData.source)) changeBlasts(r, () => null);
+      };
       $('pieceFurther').onchange = e => {
         const r = roots.get(selected);
         if (mapBreakable(r?.userData.source) && r.userData.blasts?.length) setBroken(r, { blasts: r.userData.blasts, further: e.target.checked });
@@ -222,12 +231,83 @@ export function createMadeBreaking({ $, changeWall, flashHint, gizmo, isMadeSlab
     gizmo.record({ redo: () => set(after), undo: () => set(before) });
   }
 
+  // ---- A destructible prop built broken (the broken props plan, S21): its looks are export 52's (destruction.states).
+  // Break steps each picked prop that has a next look (whole, damaged, destroyed: prop_breaking.js), Repair makes them
+  // whole, one undo step each; the record is the piece's `state` (document_state.js, piece_records.js). A look that is
+  // gone is never offered (the section says Delete does that).
+  const propBreakable = o => offered(o).length > 0;
+  // The pieces a Break or Repair reaches: the picked pieces (a car's parts with its body, when it is picked whole)
+  const pickedPieces = () => gizmo.selection().filter(r => r.userData.source && !r.userData.light && !r.userData.volume
+                                                         && !r.userData.effect && !r.userData.deleted);
+  // The map's own pieces of a car's or van's assembly (its state is the whole's: the plan's decision 6)
+  const membersOf = assembly => [...roots.values()].filter(r => !r.userData.source.added && assembly.members.includes(r.userData.source.actor));
+  /** Each of these pieces drawn in its state: its own, or, a part of a car or van of the map's, the whole's (its
+   *  members' highest), each by its own look; the other members of their cars and vans with them. */
+  function redrawStates(list) {
+    const todo = new Set();
+    for (const r of list) {
+      todo.add(r);
+      const assembly = assemblyOf(r.userData.source);
+      if (sharesState(assembly) && !r.userData.source.added) for (const m of membersOf(assembly)) todo.add(m);
+    }
+    for (const r of todo) {
+      const assembly = assemblyOf(r.userData.source), shared = sharesState(assembly) && !r.userData.source.added;
+      const state = r.userData.propState ?? (shared ? assemblyState(membersOf(assembly).map(m => m.userData.propState ?? null)) : null);
+      void drawLook(r, memberLook(r.userData.source, state, shared));
+    }
+  }
+  /** Pieces put in states (`after`, one each; null: whole), as one undo step. */
+  function setStates(list, after) {
+    const before = list.map(r => r.userData.propState ?? null);
+    const set = states => { list.forEach((r, k) => { r.userData.propState = states[k]; }); redrawStates(list); if (selected) select(selected, false, true); };
+    gizmo.record({ redo: () => set(after), undo: () => set(before) });
+  }
+  function stepStates() {
+    const steps = pickedPieces().map(r => [r, nextState(r.userData.propState ?? null, offered(r.userData.source))]).filter(([, s]) => s);
+    if (!steps.length) { flashHint('Nothing picked breaks further: its last look is on'); return; }
+    setStates(steps.map(([r]) => r), steps.map(([, s]) => s));
+    const states = new Set(steps.map(([, s]) => s));
+    flashHint(`${steps.length === 1 ? 'It starts' : `${steps.length} pieces start`} ${states.size === 1 ? [...states][0] : 'broken'} in the battle · Ctrl+Z takes it back`);
+  }
+  function repairStates() {
+    const broken = pickedPieces().filter(r => r.userData.propState);
+    if (broken.length) setStates(broken, broken.map(() => null));
+  }
+  // The Damage section of a prop: Break steps, Repair mends, the note says its state; no blast size, no Breaks further
+  const FRACTURE_WORDS = { break: $('pieceBreak').title, repair: $('pieceRepair').title, how: $('pieceBreakHow').textContent };
+  const PROP_WORDS = {
+    break: 'Break it: its next look, damaged and then destroyed where it has them, built so from the battle\'s start (B). Ctrl+Z takes it back',
+    repair: 'Mend it as the map has it',
+    how: 'It is built with its broken look and collision from the battle\'s start, with no effect, blast or sound. Built damaged, a hit later breaks it further; built destroyed, it never blasts or burns.' };
+  function sectionWords(words, prop) {
+    $('pieceBreak').title = words.break; $('pieceRepair').title = words.repair;
+    $('pieceBlastSize').hidden = prop;
+  }
+  function propRow(root) {
+    const o = root.userData.source, state = root.userData.propState ?? null;
+    sectionWords(PROP_WORDS, true);
+    $('pieceBreak').classList.remove('on');
+    $('pieceBreak').disabled = nextState(state, offered(o)) === undefined;
+    $('pieceRepair').disabled = !state;
+    $('pieceBroken').textContent = stateWords(state);
+    $('pieceFurtherRow').hidden = true;
+    $('pieceBreakHow').textContent = [PROP_WORDS.how, stateHint(o)].filter(Boolean).join(' ');
+  }
+
   // As something is picked (the edit hub's select runs, edit_hub.js): the Break row of one of the map's fracturing
-  // pieces, shown for it and filled.
-  onHub('select-sections', 'break', root => { $('pieceBreakBox').hidden = !mapBreakable(root?.userData.source); });
+  // pieces or of a destructible prop, shown for it and filled.
+  onHub('select-sections', 'break', root => {
+    const o = root?.userData.source;
+    $('pieceBreakBox').hidden = !mapBreakable(o) && !propBreakable(o);
+  });
   onHub('select-piece', 'break', (root, obj) => {
-    if (mapBreakable(obj)) breakRow('piece', { blasts: root.userData.blasts, breaksFurther: root.userData.breaksFurther }, obj.keepsPieces);
+    if (propBreakable(obj)) { propRow(root); return; }
+    if (!mapBreakable(obj)) return;
+    sectionWords(FRACTURE_WORDS, false);
+    $('pieceBreak').disabled = false;
+    $('pieceBreakHow').textContent = FRACTURE_WORDS.how;
+    breakRow('piece', { blasts: root.userData.blasts, breaksFurther: root.userData.breaksFurther }, obj.keepsPieces);
   });
 
-  return { breakAt, breakRow, drawBroken, mapBreakable, startBreak, stopBreak };
+  return { breakAt, breakRow, drawBroken, mapBreakable, propBreakable, redrawStates, startBreak, stopBreak };
 }

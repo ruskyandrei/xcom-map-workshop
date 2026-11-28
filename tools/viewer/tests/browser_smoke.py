@@ -645,7 +645,64 @@ def check_destruction(page, is_bar):
         assert car['Destructible'] == 'Yes, not by bullets' and car['Health'] == '500 (Toughness_SMALLCAR)', car
         assert pane['Destructible'] == 'Yes, a part at a time' and pane['Health'] == '10 (Toughness_GLASS, fragile)', pane
         assert ground['Destructible'] == 'No' and 'Health' not in ground, ground
+        if page.evaluate('viewer.data.exporterVersion') >= 52:
+            check_props_built_broken(page, find, pl)
     page.evaluate('id => viewer.select(id)', before)
+
+
+def check_props_built_broken(page, find, pl):
+    """Export 52 (the broken props plan, D4): a prop's Damage section. B steps a window to its damaged look (drawn with
+    its broken glass, the note says so, its destroyed look being gone it breaks no further and the section says Delete
+    does that), Ctrl+Z takes it back, Repair mends it, the project records its state, a copy and paste carries it; a
+    car picked whole steps to its wreck with its glass gone."""
+    window = page.evaluate(find, pl + 'XComDestructibleActor_103')
+    state = "id => viewer.roots.get(id).userData.propState ?? null"
+    drawn = "id => viewer.roots.get(id).userData.drawnLook ?? 'whole'"
+    page.evaluate('id => viewer.select(id)', window)
+    assert page.locator('#pieceBreakBox').is_visible()
+    assert not page.locator('#pieceBlastSize').is_visible()
+    page.keyboard.press('b')
+    assert page.evaluate(state, window) == 'damaged'
+    damaged = page.evaluate(f"viewer.data.objects.find(o => o.actor === '{pl}XComDestructibleActor_103').destruction.states.damaged.mesh")
+    page.wait_for_function(f'id => ({drawn})(id).includes("{damaged}")', arg=window)
+    assert page.locator('#pieceBroken').inner_text() == 'Starts damaged'
+    assert page.locator('#pieceBreak').is_disabled() and not page.locator('#pieceRepair').is_disabled()
+    assert 'Destroyed, it is gone' in page.locator('#pieceBreakHow').inner_text()
+    record = page.evaluate(f"viewer.editState().overrides.find(r => r.target.actor === '{pl}XComDestructibleActor_103')")
+    assert record == dict(target=record['target'], state='damaged'), record
+    assert 'broken' in page.locator('#editCount').inner_text()
+    page.keyboard.press('Control+z')
+    assert page.evaluate(state, window) is None
+    page.wait_for_function(f"id => ({drawn})(id) === 'whole'", arg=window)
+    page.keyboard.press('b')
+    # a copy carries its state (the clipboard's piece_records.js)
+    count = page.evaluate('viewer.roots.size')
+    page.locator('#editCopy').click()
+    box = page.locator('#viewport > canvas').bounding_box()
+    page.mouse.move(box['x'] + box['width'] / 2, box['y'] + box['height'] / 2)
+    page.keyboard.press('Control+v')
+    page.wait_for_function('viewer.placing()?.ghost.visible')
+    page.mouse.click(box['x'] + box['width'] / 2, box['y'] + box['height'] / 2)
+    page.wait_for_function('n => viewer.roots.size > n', arg=count)
+    copy = page.evaluate('viewer.gizmo.active')
+    assert page.evaluate(state, copy) == 'damaged'
+    added = page.evaluate("id => viewer.editState().added.find(r => r.actor === viewer.roots.get(id).userData.source.actor)", copy)
+    assert added['state'] == 'damaged', added
+    page.keyboard.press('Control+z')
+    page.wait_for_function('n => viewer.roots.size === n', arg=count)
+    page.evaluate('id => viewer.select(id)', window)
+    page.locator('#pieceRepair').click()
+    assert page.evaluate(state, window) is None
+    # a car picked whole: its body to its wreck, its glass gone with it
+    car = page.evaluate(find, pl + 'XComDestructibleActor_20')
+    glass = page.evaluate(f"viewer.data.objects.find(o => o.actor === '{pl}XComDestructibleActor_20').partner")
+    page.evaluate('id => viewer.select(id)', car)
+    page.keyboard.press('b')
+    assert page.evaluate(state, car) == 'destroyed'
+    glass_id = page.evaluate(find, glass)
+    page.wait_for_function(f"id => ({drawn})(id) === 'gone'", arg=glass_id)
+    page.keyboard.press('Control+z')
+    page.wait_for_function(f"id => ({drawn})(id) === 'whole'", arg=glass_id)
 
 
 def check_adding(page, is_bar):
@@ -6781,7 +6838,7 @@ CHECKS = (
     Check('recipe', on_page(check_recipe), 'doors, ladders, cars and vans: linked pieces and the recipe snap',
           when=all_of(ON_BAR, version(12))),
     Check('light-bar', on_page(check_light_bar), 'the police station\'s light bar', when=all_of(ON_POLICE, version(16))),
-    Check('destruction', lambda c: check_destruction(c.page, c.is_bar), 'what breaks and what it leaves', when=version(17)),
+    Check('destruction', lambda c: check_destruction(c.page, c.is_bar), 'what breaks and what it leaves; a prop built broken (export 52)', when=version(17)),
     Check('adding', lambda c: check_adding(c.page, c.is_bar), 'the Add panel\'s pieces placed'),
     Check('zoom', on_page(check_zoom), 'the wheel zooms to the point under the cursor'),
     Check('groups', on_page(check_groups), 'groups: Group, Ungroup, nested, the panel'),
