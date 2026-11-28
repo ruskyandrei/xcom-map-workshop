@@ -1371,6 +1371,9 @@ class Build:
                                         sceneryFloors=len(r.get('sceneryFloors') or []),
                                         sceneryTilesQueued=r.get('sceneryTilesSeeded', 0),
                                         blocksUnderScenery=len(r.get('blocksUnderScenery') or []),
+                                        # the map's camera blocking volumes the new area reaches into, taken out
+                                        # (F-252: the camera turned straight down inside them)
+                                        cameraVolumesOut=[v['actor'] for v in r.get('cameraVolumesOut') or []],
                                         # the pieces whose Floor the project's flags turn off: left as they are
                                         **({'floorKeptOff': r['floorKeptOff']} if r.get('floorKeptOff') else {}))
         if report.get('gridLines'):

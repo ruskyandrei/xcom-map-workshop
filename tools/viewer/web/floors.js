@@ -739,6 +739,25 @@ export function vanBuildingFate(core, deleted, moved) {
   return 'stays';
 }
 
+/** The copies of a van's pieces that bring a clone of its building: the Build gives each assembly of copies (copies
+ *  made together, one move from their originals: compiler.py groups them so) a clone of the van's building when it
+ *  copies the van's cab and its glass (native_copy.py van_buildings: the building follows the cab, as vanBuildingFate
+ *  reads it; S22), carried by that move. `core` the van's cab and its glass (actor names), `copies`
+ *  [{ from: the original's actor, move: the copy's move from its original, 16 numbers column-major }].
+ *  [{ move, actors: the core's copies }]: each group of copies sharing one move (to a thousandth in its turn, half a
+ *  unit in its place) that copies the whole core. */
+export function vanCopies(core, copies) {
+  const groups = [];
+  const same = (a, b) => a.every((v, k) => Math.abs(v - b[k]) < (k >= 12 ? 0.5 : 1e-3));
+  for (const c of copies) {
+    if (!core.includes(c.from)) continue;
+    let group = groups.find(g => same(g.move, c.move));
+    if (!group) groups.push(group = { move: [...c.move], actors: new Set() });
+    group.actors.add(c.from);
+  }
+  return groups.filter(g => core.every(a => g.actors.has(a))).map(g => ({ move: g.move, actors: [...g.actors].sort() }));
+}
+
 /** The tiles world boxes stand on, as the Build's native_copy.changed_tiles works them out: each box
  *  [x0, y0, z0, x1, y1, z1] (game axes) with a quarter tile round it in x and y, every level it reaches (the ground's
  *  included), on the grid `origin` (the level volume's corner) and `dims`. A Set of 'x,y,z'. The Build writes a

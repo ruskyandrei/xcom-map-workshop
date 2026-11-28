@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { validBuilding, tidyBuilding, sortState, mapBuildingId } from '../web/project.js';
-import { carriedListing, floorMapOf, buildingProblems, vanBuildingFate, vanOwnBuilding } from '../web/floors.js';
+import { carriedListing, floorMapOf, buildingProblems, vanBuildingFate, vanCopies, vanOwnBuilding } from '../web/floors.js';
 
 const replaces = { package: 'URB_Bar', level: 'base', actor: 'TheWorld.PersistentLevel.XComBuildingVolume_2' };
 const box = [0, 0, 16, 96, 96, 208];
@@ -64,5 +64,17 @@ assert.deepEqual(buildingProblems(shed, grid, [], false, k => k === 0), ['floor 
 const vanCases = JSON.parse(readFileSync(new URL('./van_building_cases.json', import.meta.url)));
 for (const c of vanCases.own) assert.equal(vanOwnBuilding(c.listed, c.parts), c.own, c.why);
 for (const c of vanCases.fate) assert.equal(vanBuildingFate(c.core, c.deleted, c.moved), c.fate, c.why);
+
+// a copied van brings a clone of its building: each group of copies sharing one move from their originals that copies
+// the van's cab and its glass (the Build's assembly rule; the building follows the cab, S22)
+const at = (x, y) => [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, x, 0, y, 1];
+const copied = (names, x, y) => names.map(from => ({ from, move: at(x, y) }));
+const core = ['Cab_1', 'Glass_1'];
+assert.deepEqual(vanCopies(core, copied(['Cab_1', 'Glass_1', 'Wall_1'], 192, 0)), [{ move: at(192, 0), actors: ['Cab_1', 'Glass_1'] }]);
+assert.deepEqual(vanCopies(core, copied(['Glass_1', 'Wall_1', 'Wall_2', 'Roof_1'], 192, 0)), []);  // no cab: no building
+assert.deepEqual(vanCopies(core, copied(['Cab_1'], 192, 0)), []);                                  // a cab without its glass
+assert.equal(vanCopies(core, [...copied(core, 192, 0), ...copied(core, 0, 384)]).length, 2);       // two copies, two buildings
+assert.equal(vanCopies(core, [...copied(['Cab_1'], 192, 0), ...copied(['Glass_1'], 192.2, 0)]).length, 1); // one move
+assert.deepEqual(vanCopies(core, copied(['Crate_1', 'Crate_2', 'Crate_3'], 192, 0)), []);          // not the van's
 
 console.log('map buildings: ok');
