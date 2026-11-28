@@ -1305,7 +1305,7 @@ def serve_cache(args, ap, server, exact):
     # Serving a cache root lists every map the game install plays; those not exported yet export on first open.
     catalogue, exports = (exported, None) if exact else install_catalogue(exported, cache_root, settings, main_server)
     # Play in game (play.py): in the install setting's game, else the game install.
-    dry = dict(start=lambda argv, cwd=None: None, command=lambda game, name, steam: ([], None, 'dry'), appear=0, cleanup=False) if args.dry_play else {}
+    dry = dict(start=lambda argv, cwd=None, how='steam': None, command=lambda game, name, steam: ([], None, 'dry'), appear=0, cleanup=False) if args.dry_play else {}
     live = Live(catalogue, exports, Player(settings, builds, catalogue, projects, install=args.install, try_lines=args.try_mission_lines, **dry),
                 None if exact else LibraryRunner(cache_root, settings['game']))
     # the test squad (squads.py): its file beside the settings, checked against the install Play in game uses
