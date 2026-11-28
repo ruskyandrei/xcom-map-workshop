@@ -1707,10 +1707,12 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
 <ul>
   <li><b>Units only get onto it from somewhere they can already reach</b> at that height, or by a ladder. A
     <a href="#rules">ladder</a> counts an invisible floor as floor for its foot or its top.</li>
-  <li><b>Placed from the list, its top goes just above the ground</b> at the centre of its tile, which is where the
-    game looks for a floor. The ground there is the game's collision, which can stand a few units above the ground
-    you see, so a floor may look raised. The piece panel says how high it stands there, and
-    <b class="ui">Fit to ground</b> puts it back just above the ground.</li>
+  <li><b>Placed from the list or pasted on its own, its top goes just above the ground</b> under the centres of its
+    tiles, which is where the game looks for a floor: 1 unit over the highest of them, as
+    <b class="ui">Fit to ground</b> puts it. The ground there is the game's collision, which can stand a few units
+    above the ground you see, so a floor may look raised. Moving it, sizing it or typing its height keeps the height
+    you give it, and so does a paste of several floors or of a floor with other pieces; the piece panel says how high
+    it stands, and Fit to ground puts it back just above the ground.</li>
   <li><b>Over a ramp, a floor makes the tile flat</b>, so a soldier on it gets cover. A floor gives no cover itself,
     so the tile below it on a ramp doesn't get cover from it as from a step.</li>
   <li><b>It does not break.</b> In a group that breaks together, an invisible floor stays.</li>

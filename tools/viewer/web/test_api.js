@@ -158,7 +158,7 @@ export function createTestApi({ $, showOpen, precachePictures, pageTables, addVo
     pasteSnapshot, snapshot, dirty, copySerial: () => copySerial,
     placementProblem: at => {
       if (!placing) return 'No placement';
-      const target = dropTarget(placing.clip, at);
+      const target = dropTarget(placing.clip, at, placing.turns);
       return target ? prefabPlacementProblem(placing.clip, placeMove(placing.clip, target, placing.turns)) : 'No target';
     },
     gridNow: id => gridNow(roots.get(id)),

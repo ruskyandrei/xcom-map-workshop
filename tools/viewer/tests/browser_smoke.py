@@ -3387,9 +3387,57 @@ def check_cover(page):
     while page.evaluate('viewer.gizmo.undoDepth()') > depth:
         page.keyboard.press('Control+z')
     assert cover() == dict(type='floor', size=[192, 96]), cover()
+    check_floor_paste(page, cx, cy)
     for _ in range(4):      # the width, Fit to ground, the Z typed, the placing
         page.keyboard.press('Control+z')
     assert page.evaluate('viewer.roots.size') == count and page.evaluate('viewer.changes().total') == 0
+
+
+def check_floor_paste(page, cx, cy):
+    """KB-4: the selected two-tile invisible floor copied and pasted elsewhere stands 1 unit over the highest ground under
+    its tiles' centres, as Fit to ground puts it (a paste had no ground measure); a typed Z and a Shift+drag copy keep
+    the height they are given. Everything undone after."""
+    depth, n = page.evaluate('viewer.gizmo.undoDepth()'), page.evaluate('viewer.roots.size')
+    page.keyboard.press('f')
+    settled(page, CAMERA)
+    page.evaluate('document.activeElement?.blur?.()')
+    page.keyboard.press('Control+c'); page.keyboard.press('Control+v')
+    page.mouse.move(cx + 140, cy + 60)
+    page.wait_for_function('viewer.placing()?.ghost.visible')
+    page.mouse.click(cx + 140, cy + 60)
+    page.wait_for_function('n => viewer.roots.size === n + 1', arg=n)
+    note = page.locator('#coverNote').inner_text()
+    assert re.search(r'Its top is 1 unit( to [\d.]+ units)? over the ground', note) and 'Below the ground' not in note, note
+    pasted = page.evaluate('viewer.gizmo.pose()')['location']
+    # a typed Z keeps the height typed: the floor 20 units higher, nothing fitted
+    page.locator('#posZ').fill(str(pasted[2] + 20)); page.locator('#posZ').press('Enter')
+    note = page.locator('#coverNote').inner_text()
+    assert re.search(r'Its top is 21 units', note), note
+    page.evaluate('document.activeElement?.blur?.()'); page.keyboard.press('Control+z')
+    # a Shift+drag copy along X keeps the height it was dragged at
+    if page.evaluate("viewer.gizmo.mode !== 'translate'"): page.evaluate("viewer.gizmo.setMode('translate')")
+    if page.evaluate("viewer.gizmo.space !== 'world'"): page.evaluate('viewer.gizmo.toggleSpace()')
+    ends = page.evaluate("""async () => { const T = await import('/vendor/three/three.module.js');
+      const c = viewer.gizmo.controls, at = c.object.getWorldPosition(new T.Vector3()), box = viewer.renderer.domElement.getBoundingClientRect();
+      const screen = v => { const p = v.clone().project(viewer.camera); return [box.left + (p.x + 1) / 2 * box.width, box.top + (1 - p.y) / 2 * box.height]; };
+      return [screen(at), screen(at.clone().add(new T.Vector3(viewer.camera.position.distanceTo(at) * 0.1, 0, 0)))]; }""")
+    (x0, y0), (x1, y1) = ends
+    length = ((x1 - x0) ** 2 + (y1 - y0) ** 2) ** 0.5
+    ux, uy = (x1 - x0) / length, (y1 - y0) / length
+    for d in range(20, 140, 6):
+        page.mouse.move(x0 + ux * d, y0 + uy * d)
+        if page.evaluate('viewer.gizmo.controls.axis') == 'X': break
+    assert page.evaluate('viewer.gizmo.controls.axis') == 'X', ends
+    hx, hy = x0 + ux * d, y0 + uy * d
+    page.keyboard.down('Shift'); page.mouse.down(); page.mouse.move(hx + ux * 80, hy + uy * 80, steps=5)
+    page.mouse.up(); page.keyboard.up('Shift')
+    page.wait_for_function('n => viewer.roots.size === n + 2', arg=n)
+    dragged = page.evaluate('viewer.gizmo.pose()')['location']
+    assert abs(dragged[2] - pasted[2]) < 0.01 and abs(dragged[0] - pasted[0]) > 1, (pasted, dragged)
+    page.evaluate('document.activeElement?.blur?.()')
+    while page.evaluate('viewer.gizmo.undoDepth()') > depth:
+        page.keyboard.press('Control+z')
+    assert page.evaluate('viewer.roots.size') == n
 
 
 def set_snap(page, mode):

@@ -140,13 +140,17 @@ export function retyped(c, recipe, type) {
 // ---- what the game makes of a cover piece (moved from app.js, review finding 22)
 // A cover piece's footprint against the map's tiles, as the game's tile rebuild reads it (research/native/cover-build.md,
 // sections 2 to 5; cover-block-handles-plan.md, section 1; EXP-59 to play). `at(u, v)` is a point of the piece's own
-// frame (its corner's floor, game axes) in the world, `local(x, y)` a world point across in its frame.
-export function coverFrame(root) {
-  root.updateMatrixWorld(true);
-  const toLocal = root.matrixWorld.clone().invert();
-  const at = (u, v, w = 0) => { const p = new THREE.Vector3(u, w, v).applyMatrix4(root.matrixWorld); return [p.x, p.z, p.y]; };
+// frame (its corner's floor, game axes) in the world, `local(x, y)` a world point across in its frame. frameOf gives
+// it for a piece drawn at a matrix (viewer space), so a place it is not at yet can be asked (a floor placed: KB-4).
+export function frameOf(matrix) {
+  const toLocal = matrix.clone().invert();
+  const at = (u, v, w = 0) => { const p = new THREE.Vector3(u, w, v).applyMatrix4(matrix); return [p.x, p.z, p.y]; };
   const local = (x, y, z) => { const p = new THREE.Vector3(x, z, y).applyMatrix4(toLocal); return [p.x, p.z, p.y]; };
   return { at, local };
+}
+export function coverFrame(root) {
+  root.updateMatrixWorld(true);
+  return frameOf(root.matrixWorld);
 }
 // The game's numbers (cover-build.md): a tile is occupied when its box, 48 each way across and 28 to 92 over its level's
 // bottom, meets a piece at least 4 units through every way (or 384 across); fully occupied, with no floor to stand on,

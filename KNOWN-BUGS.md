@@ -52,15 +52,6 @@ line, and its finding in the [findings register](research/findings-register.md) 
   them, and the game keeps a decal as triangles stored on the surfaces it lay on.
 - **Finding.** [F-50](research/findings-register.md) (EXP-11 run 2; the smoke's part fixed for export 30).
 
-### KB-4: A pasted invisible floor wider than a tile sits by the ground under its first tile
-
-- **What happens.** An invisible floor of more than one tile, pasted or placed on uneven ground, takes its height
-  from the ground under its first tile alone, so it can stand above or under the ground elsewhere.
-- **Since.** 0.4.0, which added invisible floors (recorded 16 November 2026).
-- **Workaround.** **Fit to ground** in the piece panel fits it to all of its tiles; the panel shows the range.
-- **Cause.** Placing measures the ground at the centre of the tile under the floor's pivot.
-- **Finding.** None in the register; the change ledger's 16 November entry on placing invisible floors.
-
 ### KB-5: A made ground Block a storey high can be climbed onto from its side
 
 - **What happens.** A ground **Block** 96 units high (one storey) does not stop units: a soldier ordered onto its

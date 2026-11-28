@@ -80,4 +80,22 @@ assert.deepEqual(retyped(low, recipe, 'high').heights, [-12, 96]);
 // ---- words
 assert.equal(lengthWords(96), '1 tile'); assert.equal(lengthWords(288), '3 tiles'); assert.equal(lengthWords(40), '40 units');
 assert.equal(sizeWords([192, 96]), '2 × 1 tiles'); assert.equal(sizeWords([48, 96]), '48 × 96 units');
+// ---- KB-4: the tiles a floor covers where it would land (cover_wiring.js placedFloorTop: coverTiles at the place it is
+// asked for, through cover.js frameOf), whose centres' ground it is fitted over: at a place, turned, off the tile lines
+{
+  const { coverTiles } = await import('../web/cover.js');
+  // a frame as frameOf gives one for a piece whose corner's floor is at (x0, y0, z), turned `quarters` about it
+  const frame = (x0, y0, z, quarters = 0) => {
+    const [c, s] = [[1, 0], [0, 1], [-1, 0], [0, -1]][quarters % 4];
+    return { at: (u, v, w = 0) => [x0 + c * u - s * v, y0 + s * u + c * v, z + w],
+             local: (x, y, h) => [c * (x - x0) + s * (y - y0), -s * (x - x0) + c * (y - y0), h - z] };
+  };
+  const carried = (c, f) => coverTiles(c, f, [0, 0, 0], recipe).tiles.filter(t => t.carried).map(t => t.centre);
+  const two = { type: 'floor', size: [192, 96] };
+  assert.deepEqual(carried(two, frame(960, 480, 64)), [[1008, 528], [1104, 528]]);
+  assert.deepEqual(carried(two, frame(960, 480, 64, 1)), [[912, 528], [912, 624]]);          // turned a quarter: along y, back along x
+  assert.deepEqual(carried(two, frame(990, 500, 64)), [[1008, 528], [1104, 528]]);           // 30 off the lines: the same centres
+  assert.deepEqual(carried({ type: 'floor', size: [150, 96] }, frame(1020, 480, 64)), [[1104, 528]]);  // off them: one centre
+  assert.deepEqual(carried({ type: 'floor', size: [60, 60] }, frame(1010, 490, 64)), []);    // none: the tile under its middle
+}
 console.log('cover_test: ok');

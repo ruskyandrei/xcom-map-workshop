@@ -47,12 +47,12 @@ export function createClipboard({ $, actorPose, addedEffect, addedLight, addedOb
                                   addRoots, askLineCollision, assemblyOf, banner, boundsOf, buildRoots, busy,
                                   BUSY_PIECES, busyStart, cloneGroup, cloneGroups, copyVolumes,
                                   coverEntries, deleteSelection, effectFollows, effectTemplate, effectViewOnly,
-                                  flashHint, FLOOR_CLEARANCE, floorSupportOf, ghostEdges, ghostLikeness, ghostLine,
-                                  gizmo, gridOrigin, groundAt, groundHeight, groupChain, hoverLikeness,
+                                  flashHint, floorSupportOf, ghostEdges, ghostLikeness, ghostLine,
+                                  gizmo, gridOrigin, groundHeight, groupChain, hoverLikeness,
                                   isForeignTarget, libraryTemplate, lightClip, lightEntries, lightViewOnly,
                                   loaded, madeShape, makeVolume, materialCache, materialKey, memberOf,
                                   memberRecord, newBuildingId, nextFrame, ownerRoot, ownVolumeLayer, partsOf,
-                                  pasteVolumes, pick, prefabClip, prefabPlacementProblem, prefabRecords, rayAt, removeEffectRoots,
+                                  pasteVolumes, pick, placedFloorTop, prefabClip, prefabPlacementProblem, prefabRecords, rayAt, removeEffectRoots,
                                   removeLightRoots, removeRoots, restingHint, sceneChanged, selectionWords,
                                   setLightsShown, setNormalLights, setVolumeBox, spawnAddEntries, startSpawnPlacing,
                                   startZonePlacing, stopSpawnPlacing, stopWallDrawing, stopZonePlacing,
@@ -285,8 +285,8 @@ export function createClipboard({ $, actorPose, addedEffect, addedLight, addedOb
   // level with where it was copied from), in game units, or null. Across the floor it moves from where the piece
   // stands in the map in the snap setting's steps (snap_steps.js: fine 24, tile whole tiles), so a piece keeps its
   // offset from the grid; with snap off it goes where the cursor is. A floor piece is placed as any piece is (Align to
-  // level puts it on its levels: align.js).
-  function dropTarget(clip, at) {
+  // level puts it on its levels: align.js). `turns`: the quarter turns R gave the placing.
+  function dropTarget(clip, at, turns = 0) {
     if (!at) return null;
     let point = pick(...at)?.point;
     // over nothing: on the ground grid's plane on a map (Clear map plan, section 3), else level with where it was copied
@@ -304,12 +304,13 @@ export function createClipboard({ $, actorPose, addedEffect, addedLight, addedOb
     if (clip.wrap && stepsOf(snapMode).up) z = clip.pivot[2] + stepped(z - clip.pivot[2], stepsOf(snapMode).up);
     // a light from the Add panel: at its template's height above what is under the cursor
     if (clip.lightHeight != null) z += clip.lightHeight;
-    // an invisible floor from the Add panel: its top just over the ground at the centre of the tile under its pivot (its
-    // first tile's), where the game looks for that tile's floor and the panel measures (floorCentres), whatever the snap:
-    // with snap off the pivot stands anywhere in that tile, and the ground there can be a kerb's height off
+    // an invisible floor alone (the Add panel's, a pasted one, one carried from another map: startPlacing marks it): its
+    // top FLOOR_CLEARANCE over the highest ground under the centres of the tiles it covers where it would land, as Fit
+    // to ground puts it (cover_wiring.js placedFloorTop; KB-4), whatever the snap: the placement's own height, rounded
+    // to nothing. (Its pivot, the Add panel's tile centre or a copy's corner, is at its top.)
     if (clip.groundFloor) {
-      const o = gridOrigin(), at = o ? [0, 1].map(k => o[k] + TILE * Math.floor(([x, y][k] - o[k]) / TILE) + TILE / 2) : [x, y];
-      const g = groundAt(at[0], at[1], z + 96); if (g != null) z = g + FLOOR_CLEARANCE;
+      const e = clip.entries[0], top = placedFloorTop(e.source.cover, placeMove(clip, [x, y, z], turns).multiply(e.matrix), z);
+      if (top != null) z = top;
     }
     return [x, y, z];
   }
@@ -505,9 +506,7 @@ export function createClipboard({ $, actorPose, addedEffect, addedLight, addedOb
     const at = entry.sources[entry.pivotIndex].location;
     // (a row of This prefab is a piece, not the groups it stands in: its copy is in none)
     setClipboard({ entries: entryParts(entry), pivot: entry.cover ? [at[0] + 48, at[1] + 48, at[2]] : [...at],
-                  pivotIndex: entry.pivotIndex, name: entry.name, groundFloor: isFloor(entry.cover),
-                  ...(entry.inPrefab ? { groups: [] } : {}) });
-    if (clipboard.groundFloor) askLineCollision();     // the ground's collision on its way before the floor goes down
+                  pivotIndex: entry.pivotIndex, name: entry.name, ...(entry.inPrefab ? { groups: [] } : {}) });
     startPlacing(clipboard, entry);
   }
   // The floor boxes that come with a clip (a building copied, a prefab's), as outlines added to `group`: the preview
@@ -524,6 +523,10 @@ export function createClipboard({ $, actorPose, addedEffect, addedLight, addedOb
     if (entry && large) setAddLarge(false);       // (an Add panel row: the click that places it falls in the view)
     // a floor piece snaps by levels (dropTarget): its saved floor's height over its pivot
     clip.floor = clip.prefab || clip.entries.some(e => e.source.isLight || e.source.isEffect) ? null : floorSupportOf(clip.entries.map(e => e.source));
+    // an invisible floor alone goes down fitted to the ground under its tiles (dropTarget; KB-4); a floor with other
+    // pieces, or several floors, keeps its arrangement
+    clip.groundFloor = clip.entries.length === 1 && isFloor(clip.entries[0].source.cover) && !(clip.volumes ?? []).length && !clip.prefab && !clip.wrap;
+    if (clip.groundFloor) askLineCollision();     // the ground's collision on its way before the floor goes down
     const ghost = new THREE.Group(), here = new THREE.Matrix4();
     ghost.add(previewGroup(clip.entries, ghostHidden, here), previewGroup(clip.entries, ghostMaterial, here));
     addBoxOutlines(ghost, clip);
@@ -541,12 +544,12 @@ export function createClipboard({ $, actorPose, addedEffect, addedLight, addedOb
   // The preview sits where a click would place the piece; it hides when the cursor is off the view.
   function moveGhost() {
     setGhostDirty(false);
-    const target = dropTarget(placing.clip, pointer);
+    const target = dropTarget(placing.clip, pointer, placing.turns);
     placing.ghost.visible = Boolean(target);
     if (target) { placing.ghost.matrix.copy(placeMove(placing.clip, target, placing.turns)); placing.ghost.matrixWorldNeedsUpdate = true; }
   }
   async function placeAt(at, keep) {
-    const { clip, turns } = placing, target = dropTarget(clip, at);
+    const { clip, turns } = placing, target = dropTarget(clip, at, turns);
     if (!target) return;
     const delta = placeMove(clip, target, turns);
     // (a warning, not a refusal: plan "sturdier prefabs", R7; the Build's stage-outside says the same)

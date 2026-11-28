@@ -21,7 +21,7 @@ import * as THREE from 'three';
 import { ask } from './api.js';
 import { PL, TILE } from './constants.js';
 import { COVER_KIND, COVER_MATERIAL, coverAcross, coverBox, coverFaces, coverFrame, coverGameWords, coverMaterial, coverMeshId,
-         coverMeshRecord, coverScene, coverSightWords, coverStart, coverTiles, floorStart, isBlocker, isFloor,
+         coverMeshRecord, coverScene, coverSightWords, coverStart, coverTiles, floorStart, frameOf, isBlocker, isFloor,
          lengthWords, normalCover, resizedCover, retyped, sizeWords } from './cover.js';
 import { onHub } from './edit_hub.js';
 import { activeMapId, builderMode, coverDrag, data, families, geometryCache, lightsOn, lineCollision,
@@ -219,6 +219,25 @@ export function createCoverWiring({ $, alongLine, camera, editChanged, gizmo, gr
     const { tiles, top } = coverTilesOf(root);
     return tiles.filter(t => t.carried).map(t => [...t.centre, top]);
   }
+  /** The height an invisible floor's top is fitted to: FLOOR_CLEARANCE over the highest ground under its tiles'
+   *  centres ([x, y, z] each, the ground looked for from 96 over z), or null where none is under any. Fit to ground and
+   *  a floor placed or pasted alone share it (KB-4). */
+  function fittedTop(centres) {
+    const grounds = centres.map(([x, y, z]) => groundAt(x, y, z + 96)).filter(g => g != null);
+    return grounds.length ? Math.max(...grounds) + FLOOR_CLEARANCE : null;
+  }
+  /** Where a floor record `c` drawn at viewer matrix `matrix`, its top at `z`, has its top fitted (fittedTop over the
+   *  tiles whose centre it covers there); one that covers no tile's centre takes the tile under its middle. */
+  function placedFloorTop(c, matrix, z) {
+    const frame = frameOf(matrix), o = gridOrigin();
+    const { tiles } = coverTiles(c, frame, [...(o ?? [0, 0]), data?.tileGrid?.origin?.[2] ?? 0], coverRecipe());
+    let centres = tiles.filter(t => t.carried).map(t => [...t.centre, z]);
+    if (!centres.length) {
+      const mid = frame.at(c.size[0] / 2, c.size[1] / 2);
+      centres = [[...[0, 1].map(k => (o ? o[k] + TILE * Math.floor((mid[k] - o[k]) / TILE) + TILE / 2 : mid[k])), z]];
+    }
+    return fittedTop(centres);
+  }
   /** How far an invisible floor's top stands over the ground at each of its tiles' centres (null where none is under). */
   const floorClearances = root => floorCentres(root).map(([x, y, z]) => { const g = groundAt(x, y, z + 96); return g == null ? null : z - g; });
   const units = v => `${Math.round(v * 10) / 10} unit${Math.abs(Math.round(v * 10) / 10) === 1 ? '' : 's'}`;
@@ -248,9 +267,9 @@ export function createCoverWiring({ $, alongLine, camera, editChanged, gizmo, gr
   function fitFloor() {
     const root = roots.get(selected), pose = gizmo.pose();
     if (!root || !isFloor(root.userData.source.cover) || !pose) return;
-    const gaps = floorClearances(root).filter(v => v != null);
-    if (!gaps.length) return;
-    const shift = FLOOR_CLEARANCE - Math.min(...gaps);
+    const centres = floorCentres(root), top = fittedTop(centres);
+    if (top == null) return;
+    const shift = top - centres[0][2];
     if (Math.abs(shift) < 0.01) { floorNote(root); return; }
     gizmo.setPose([pose.location[0], pose.location[1], pose.location[2] + shift], null);
   }
@@ -431,5 +450,5 @@ export function createCoverWiring({ $, alongLine, camera, editChanged, gizmo, gr
 
   return { askLineCollision, collisionMesh, commitCover, coverEntries, coverFacesNow, coverHandleNear, coverHandlePoint,
            coverOf, coverPanel, coverRecipe, coverVersion, endCoverDrag, fitFloor, FLOOR_CLEARANCE, groundAt,
-           handleCover, hoverCoverHandle, moveCoverDrag, setCover, startCoverDrag, updateCoverHandles };
+           handleCover, hoverCoverHandle, moveCoverDrag, placedFloorTop, setCover, startCoverDrag, updateCoverHandles };
 }

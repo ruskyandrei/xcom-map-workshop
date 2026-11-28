@@ -719,9 +719,11 @@ map has placed, 250 on the Bar and 175 on the Temple Ship.
   along one line straight down through the tile's centre, so a plate is the tile's floor only where its top is over
   the ground there, and that line meets a piece's collision, which often stands a few units over its drawn surface
   (F-83): the ground here is the collision's (`collision.json`; the drawn mesh until it comes, or where it can't be
-  read). Placed from the Add panel, a floor's top goes 1 unit over the ground at its first tile's centre; the
-  section says how far its top is over the ground at each tile's centre (or that it is below it), and **Fit to
-  ground** raises or lowers it to 1 unit over the highest of them. Over a ramp's sloped tiles a plate makes a flat
+  read). Placed from the Add panel, or pasted (or carried from another map) on its own, a floor's top goes 1 unit
+  over the highest ground under the centres of the tiles it covers where it lands, as **Fit to ground** puts it; a
+  move, a resize, a typed height, a Shift+drag copy and a paste of several floors or of a floor with other pieces
+  keep their heights. The section says how far its top is over the ground at each tile's centre (or that it is
+  below it), and Fit to ground raises or lowers it to 1 unit over the highest of them. Over a ramp's sloped tiles a plate makes a flat
   floor, so a unit on it gets cover (F-81); the plate itself is ignored for cover, so the tile below it doesn't get
   half cover from it as from a step (F-82). The Build
   makes it of one hidden level actor per tile, each a valid destination with no cover forced: under 4 units thick and
