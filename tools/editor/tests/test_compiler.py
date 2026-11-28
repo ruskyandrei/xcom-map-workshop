@@ -2599,6 +2599,22 @@ class FamilyTests(unittest.TestCase):
         self.assertEqual(warning['ends']['top'][2], 7)
         self.assertFalse(any(c for o in spec['objects'] for c in (o.get('ladders') or [])))
 
+    def test_a_ladders_height_runs_from_its_place_when_its_mesh_box_stands_off_it(self):
+        """F-154: the game's ladder height runs from the actor's place to the top of its mesh's box grown by 1; a box
+        that starts above its place (the supply ship's ladder) reaches that much higher than 2 x (extent + 1)."""
+        s = assembly_scene()
+        ladder = next(o for o in s['objects'] if o['actor'] == PL + 'XComLadder_20')
+        bounds = s['meshes'][ladder['mesh']]['bounds']
+        before = compiler.ladders.height(bounds)
+        bounds[2] = bounds[5] + 64           # its box from 64 over its place: its top a level higher
+        self.assertAlmostEqual(compiler.ladders.height(bounds) - before, 63)
+        moved = [dict(target=target('XComLadder_20'), **dict(zip(('location', 'rotation'), grid_moved(0, (0, -3))(LADDER()))))]
+        spec, report = compile_project(document(moved), s, enable=['ladder'])
+        self.assertTrue(report['ok'], refused(report))
+        # its top tile (33, 29, 7) before, with the roof under it; now (33, 29, 8), with no floor under it either
+        [warning] = [w for w in report['warnings'] if w['code'] == 'ladder-climb']
+        self.assertEqual(warning['ends']['top'], [33, 29, 8])
+
     def test_a_ladder_does_not_climb_to_the_floor_of_a_piece_the_project_deletes(self):
         # a deleted or moved piece takes its floor with it (floor_now), as the compiler's other floor checks count it,
         # whether or not a piece's flags take a floor away too (selection.js ladderNow is the twin)

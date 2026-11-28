@@ -1,6 +1,6 @@
 // A ladder's climb ends, as tools/viewer/ladders.py has them (its ends(); private/plans/done/cars-doors-ladders-plan.md 2.1 and
 // 5.2): the foot tile (the tile of B = L − 16·fwd + (0, 0, 8)) must have floor, and the top tile (of T = L + 76·fwd +
-// (0, 0, h + 8), h = 2 × (the mesh's bounds extent z + 1)) or the tile below it must have floor too: that one, T′,
+// (0, 0, h + 8), h the ladder's height, ladderHeight) or the tile below it must have floor too: that one, T′,
 // gets the down link. The compiler warns of a ladder copy that fails (ladder-climb); the inspector marks both ends.
 // (exported for tests/twin_constants_test.mjs, which holds them to tests/twin_constants.json as ladders.py's)
 export const TOP_REACH = 76, FOOT_BACK = 16, END_LIFT = 8, TURN = 65536;
@@ -28,9 +28,16 @@ export function addedFloors(boxes, origin, dimensions) {
   return out;
 }
 
-/** The climb's top and foot points for a ladder at `location` turned `rotation` (rotator units). */
-function ladderPoints(location, rotation, extentZ) {
-  const yaw = rotation[1] * 2 * Math.PI / TURN, fx = Math.cos(yaw), fy = Math.sin(yaw), h = 2 * (extentZ + 1);
+/** A ladder's height (ladders.py height, the game's GetHeight): its mesh's bounds box (the export's seven floats:
+ *  origin, extent, radius) grown by 1, against the actor's own place: max(top, 0) - min(bottom, 0) in z. */
+export function ladderHeight(bounds) {
+  const oz = Number(bounds[2]), ez = Number(bounds[5]);
+  return Math.max(oz + ez + 1, 0) - Math.min(oz - ez - 1, 0);
+}
+
+/** The climb's top and foot points for a ladder at `location` turned `rotation` (rotator units), `h` high. */
+function ladderPoints(location, rotation, h) {
+  const yaw = rotation[1] * 2 * Math.PI / TURN, fx = Math.cos(yaw), fy = Math.sin(yaw);
   return { top: [location[0] + TOP_REACH * fx, location[1] + TOP_REACH * fy, location[2] + h + END_LIFT],
            foot: [location[0] - FOOT_BACK * fx, location[1] - FOOT_BACK * fy, location[2] + END_LIFT] };
 }
@@ -40,8 +47,8 @@ export const tileOf = (point, origin, size = [96, 96, 64]) => point.map((v, k) =
 /** The ends against `floors` (a Set of 'x,y,z' tiles with floor), their tiles counted from `origin`, the corner the
  *  game counts its tiles from (map_grid.js tileCorner): { top, foot, topTile, footTile, linkedTop (or null), footFloor,
  *  climbs, why }. */
-export function ladderEnds(location, rotation, extentZ, origin, floors) {
-  const { top, foot } = ladderPoints(location, rotation, extentZ);
+export function ladderEnds(location, rotation, h, origin, floors) {
+  const { top, foot } = ladderPoints(location, rotation, h);
   const t = tileOf(top, origin), f = tileOf(foot, origin), below = [t[0], t[1], t[2] - 1];
   const has = tile => floors.has(tile.join(','));
   const linkedTop = has(t) ? t : has(below) ? below : null;

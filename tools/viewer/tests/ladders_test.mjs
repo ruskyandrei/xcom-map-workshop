@@ -4,9 +4,9 @@
 // Run: node tools/viewer/tests/ladders_test.mjs
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { ladderEnds, tileOf } from '../web/ladders.js';
+import { ladderEnds, ladderHeight, tileOf } from '../web/ladders.js';
 
-const { cases } = JSON.parse(readFileSync(new URL('./ladder_cases.json', import.meta.url), 'utf8'));
+const { cases, heights } = JSON.parse(readFileSync(new URL('./ladder_cases.json', import.meta.url), 'utf8'));
 assert.ok(cases.length >= 10);
 const near = (a, b, what) => {
   assert.equal(a.length, b.length, what);
@@ -14,7 +14,7 @@ const near = (a, b, what) => {
 };
 for (const c of cases) {
   const floors = new Set(c.floors.map(t => t.join(',')));
-  const got = ladderEnds(c.location, c.rotation, c.extentZ, c.origin, floors);
+  const got = ladderEnds(c.location, c.rotation, c.height, c.origin, floors);
   const { top, foot, ...rest } = got, { top: wantTop, foot: wantFoot, ...want } = c.ends;
   near(top, wantTop, `${c.why}: top`);
   near(foot, wantFoot, `${c.why}: foot`);
@@ -27,4 +27,7 @@ for (const c of cases) {
 const whys = new Set(cases.map(c => c.ends.why.join('+')));
 for (const why of ['', 'foot', 'top', 'foot+top']) assert.ok(whys.has(why), `no case whose why is "${why}"`);
 assert.ok(cases.some(c => c.ends.linkedTop && c.ends.linkedTop[2] === c.ends.topTile[2] - 1));
-console.log(`ladders_test: ok (${cases.length} cases)`);
+// a ladder's height from its mesh's bounds, as ladders.py height gives it (the game's GetHeight less the collision's box)
+assert.ok(heights.length >= 5);
+for (const c of heights) assert.ok(Math.abs(ladderHeight(c.bounds) - c.height) <= 1e-9, `${c.why}: ${ladderHeight(c.bounds)}`);
+console.log(`ladders_test: ok (${cases.length} cases, ${heights.length} heights)`);

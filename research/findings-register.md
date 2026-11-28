@@ -1892,7 +1892,8 @@ the fix).
   doors from interact points and lines, drops down the neighbour's column, jumps up the columns), then the ladders.
 - **What it corrects**: the runtime rebuild makes typed links too (the same function: native-code-notes.md said plain
   only); a ladder takes only the first DropDown of its top tile; a ladder's height is its component's Bounds' (the
-  editor's tools/viewer/ladders.py is 0.1 to 33 units short); bit 0x100000 does not test the tile's own floor and its
+  editor's tools/viewer/ladders.py was 0.1 to 33 units short; since 28 November 2026 it counts from the actor's place as
+  the game does, and is up to 0.13 short: the collision's box, not in the export); bit 0x100000 does not test the tile's own floor and its
   reads wrap at the grid's +X edge.
 - **Left**: 1,815 diagonal sweeps of 1,111,854 disagree (pieces tile_world does not model: bushes saved without
   collision, skeletal meshes, fracturing pieces' fragments; and slope faces the bake's sweep passes); four links into
