@@ -6757,6 +6757,8 @@ ALL_RUNS = (
                                                                         'grid-panel,made-break,made-openings,rock-corner,select-kind,diagonal,'
                                                                         'flags-gate,prepare-routes']),
     dict(name='documents', map='URB_Bar', smoke=['--projects', '--only', 'documents']),
+    dict(name='controls', map='URB_Bar', smoke=['--projects', '--only', 'step-pick,step-views,carried-copy,same-controls,rail-lists,'
+                                                                         'open-window,precache-pictures']),
     dict(name='police', map='URB_PoliceStation', smoke=['--projects', '--only', 'walls,looks,room-buttons,light-bar,free-handles,texture-mapping']),
     dict(name='temple', map='TempleShip', smoke=['--only', 'temple-interior,temple-look']),
     dict(name='map-picture', map='URB_Bar', script='browser_map_picture.py'),
