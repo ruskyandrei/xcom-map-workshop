@@ -1,6 +1,7 @@
 """Long War Rebalance map pack cards (LWRMapPack_<nnnn>.upk), as LWR 3.00.00 betas 15 to 17 read them: the writer and
-the reader, on the lines of pack_lines.py. Kept only while the map pack export still writes a card; it goes when the
-export writes the pack's folder and XComLWRMapPacks.ini (LWR 3.00.00 beta 18 and later; fixes batch plan, B2).
+the reader, on the lines of pack_lines.py. The map pack export writes no card any more (LWR 3.00.00 beta 18 and later
+read a pack's folder and its XComLWRMapPacks.ini); kept only while the lab's pack tool still writes one, until stage B4
+of the fixes batch plan.
 
 The card is a small uncompressed package (version 845, licensee 0): seven names first, two imports (the package
 XComMutator and the class LWRMapPackCard in it), one export, an empty depends entry, then the export's data: int32 0

@@ -217,6 +217,11 @@ class ManagerInstalls(PlayInstalls):
                  files={f'CookedPCConsole/{SECOND_VARIANT}.upk': hashlib.sha256(b'second map').hexdigest()}, streams=[], replaceStreams={})
         (folder / 'manifest.json').write_text(json.dumps(m), encoding='utf-8')
 
+    def packs_game(self, game):
+        """The made-up game given a script that reads map pack folders, as LWR 3.00.00 beta 18's does (its class
+        LWRPackEnumerator)."""
+        (game / 'XEW/XComGame/CookedPCConsole/XComMutator.u').write_bytes(b'\0names\0LWRPackEnumerator\0FolderPacks\0more')
+
     def card_game(self, game):
         """The made-up game given a script that reads map pack cards, as LWR 3.00.00 beta 15's does."""
         (game / 'XEW/XComGame/CookedPCConsole/XComMutator.u').write_bytes(b'\0names\0LWRMapPackCard\0more')
@@ -234,6 +239,19 @@ class ManagerInstalls(PlayInstalls):
     def run_script(self, folder, name, game):
         """A pack's Install.cmd or Uninstall.cmd run on a game folder: its output."""
         return self.run_script_with(folder, name, game)
+
+
+def pack_ini(z, described):
+    """A map pack zip's XComLWRMapPacks.ini (in CookedPCConsole/LWRMapPacks/<folder>) read as the game reads it and its
+    lines typed (tools/upk/pack_lines.py): dict(Maps, Pictures, LZArray, MapInfo (each line's fields, typed), lines,
+    problems, data (the file's bytes))."""
+    upk = str(Path(__file__).resolve().parents[2] / 'upk')
+    if upk not in sys.path: sys.path.insert(0, upk)
+    import pack_lines
+    data = z.read(f'CookedPCConsole/{pack_lines.FOLDER}/{described["folder"]}/{described["ini"]["file"]}')
+    held = pack_lines.read_ini(data)
+    typed, _ = pack_lines.check_lines(held['lines'])
+    return dict(typed, lines=held['lines'], problems=held['problems'], data=data)
 
 
 # ---------------------------------------------------------------- the build runner's stand-in (test_builds')

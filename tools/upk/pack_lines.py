@@ -35,6 +35,7 @@ from collections import namedtuple
 import re
 import struct
 
+FOLDER = 'LWRMapPacks'                     # in CookedPCConsole: a folder in it for each pack
 SECTION = '[XComMutator.LWRMapPacks]'
 INI_FILE = 'XComLWRMapPacks.ini'
 EOL = '\r\n'

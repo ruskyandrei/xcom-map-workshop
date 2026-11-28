@@ -671,8 +671,6 @@ What is over them today, and why (app.js: 5 `let` statements, 11 top-level funct
   floor volumes in the map's order; a split waits.
 - `tools/bake/shell.py::equip` (191): the blank map equipped with what a battle needs, one run of steps in the map's
   order.
-- `tools/viewer/manager.py::_pack` (188): a map pack made, one run over the projects, each staged and checked
-  before it joins the pack; a split waits.
 - `tools/bake/native_copy.py::main` (170): the copy tool's command line, and a summary printed from the manifest that
   could be a function of its own.
 - `tools/bake/native_copy.py::build` (169): 80 of its lines are the docstring listing its inputs, which could move

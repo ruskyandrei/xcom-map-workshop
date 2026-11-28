@@ -150,7 +150,7 @@ $statePath = Join-Path $stateFolder "$($pack.id).json"
 $backup = Join-Path $stateFolder "$($pack.id)-before"
 $packFolder = $pack.folder
 $sourceRoot = Join-Path $root 'CookedPCConsole'
-$sourceFolder = Join-Path $sourceRoot $packFolder
+$sourceFolder = Join-Path (Join-Path $sourceRoot 'LWRMapPacks') $packFolder
 
 # Where a file of the pack lies in the unzipped pack: in the pack's folder.
 function Source-Of([string]$name) { return Join-Path $sourceFolder $name }
@@ -320,8 +320,8 @@ foreach ($name in $names) {
 }
 if ($useCards) {
     # ---- an install that reads map pack cards: the folder copied, nothing else
-    $cardPath = Join-Path $sourceFolder $pack.card.file
-    if (-not (Test-Path -LiteralPath $cardPath)) { Fail "$($pack.card.file) is missing from the pack: unzip the whole pack first." }
+    $iniPath = Join-Path $sourceFolder $pack.ini.file
+    if (-not (Test-Path -LiteralPath $iniPath)) { Fail "$($pack.ini.file) is missing from the pack: unzip the whole pack first." }
     $target = Join-Path $cooked $packFolder
     $notes = @()
     # another pack's card of the same number, or a file of the same name elsewhere: the game finds one of the two
@@ -330,8 +330,7 @@ if ($useCards) {
     foreach ($other in @(Get-ChildItem -LiteralPath $cooked -Recurse -File | Where-Object { $_.Extension -eq '.upk' -and $lower -contains $_.Name.ToLower() -and $_.DirectoryName -ne $target })) {
         $where = $other.DirectoryName.Substring($cooked.Length).TrimStart('\')
         if (-not $where) { $where = 'CookedPCConsole itself' }
-        if ($other.Name -ieq $pack.card.file) { $notes += "another pack's card has the same number ($($other.Name), in $where): rename one of the two, keeping LWRMapPack_ and four digits, or one pack is not read" }
-        else { $notes += "$($other.Name) is also in $where`: the game uses only one of the two files" }
+        $notes += "$($other.Name) is also in $where`: the game uses only one of the two files"
     }
     $rs = $null
     if (Test-Path -LiteralPath $rsPath) { $rs = Read-Lines $rsPath }
@@ -359,7 +358,7 @@ if ($useCards) {
                 installedAt = (Get-Date).ToString('s'); exclusions = $exclusions; files = $copied }
     ConvertTo-Json $state -Depth 6 | Set-Content -Encoding UTF8 -LiteralPath $statePath
     if ($exclusions.Count) { Write-Lines $rsPath $rs }
-    Write-Host "Installed $(@($pack.maps).Count) map(s) in $Game as the map pack folder $packFolder (card $($pack.card.file))." -ForegroundColor Green
+    Write-Host "Installed $(@($pack.maps).Count) map(s) in $Game as the map pack folder $packFolder." -ForegroundColor Green
     foreach ($map in @($pack.maps)) {
         $how = 'beside it in the rotation'
         if ($map.mode -eq 'replace' -or (-not $map.mode -and $pack.mode -eq 'replace')) { $how = 'in its place' }
