@@ -398,8 +398,9 @@ class Shots:
         page.wait_for_timeout(500)
 
     def flags(self):
-        """The Flags group: the Bar's six dumpsters picked with Select all of a kind, Blocks sight turned off for them.
-        Undone after."""
+        """The Flags group: the Bar's six dumpsters picked with Select all of a kind, Blocks sight turned off for them;
+        under the five rows, Hides with its building's floor ticked and greyed (a dumpster collides, so its floor lists
+        it anyway). Undone after."""
         page = self.page
         steps = page.evaluate('viewer.gizmo.undoDepth()')
         page.locator('#floor button[data-value="all"]').click()
@@ -415,7 +416,8 @@ class Shots:
         if not chip: raise SystemExit('no Flags chip on the picked dumpsters')
         marks = [dict(n=1, rect=chip, side='right', gap=18)]
         marks += self.panel_rows('#inspector', [(2, '#editKind'), (3, '#flagsRows .flagrow:nth-child(1)'),
-                                                (4, '#flagsRows .flagrow:nth-child(3)'), (5, '#flagsReset')])
+                                                (4, '#flagsRows .flagrow:nth-child(3)'), (5, '#flagsRows .flaglisting'),
+                                                (6, '#flagsReset')])
         self.shot('flags', marks, clip=self.around('#details', '#flagsBox', pad=(56, 14, 50, 12)))
         while page.evaluate('viewer.gizmo.undoDepth()') > steps: page.keyboard.press('Control+z')
         page.evaluate("document.getElementById('flagsBox').open = false")      # (folded again, as the later shots' panels have it)
@@ -465,7 +467,8 @@ class Shots:
         page.locator('#floor button[data-value="1"]').click()
 
     def group_align(self):
-        """Two kegs grouped (the group section), then a third keg picked with them (the align section)."""
+        """Two kegs grouped (the group section), then a third keg picked with them (the align section, X and Turn
+        ticked)."""
         page = self.page
         self.select(KEG_A, KEG_B)
         page.keyboard.press('Control+g')
@@ -475,12 +478,15 @@ class Shots:
         self.shot('group', self.panel_rows('#inspector', rows), clip=self.around('#groupBox', pad=(56, 14, 24, 12)))
         page.evaluate('([id]) => viewer.select(id, true)', [self.id(KEG_C)])
         page.locator('#alignX').check()
+        page.locator('#alignTurn').check()
         page.evaluate("document.getElementById('alignBox').classList.add('showhow')")      # (its words, as its info button shows them)
         page.wait_for_timeout(400)
-        rows = [(1, '#alignBox .alignto'), (2, '#alignTarget'), (3, '#alignGo'), (4, '#alignText')]
+        # (3 at the ticks: the edge choice and Align wrap to a line under them in the panel's width)
+        rows = [(1, '#alignBox .alignto'), (2, '#alignTarget'), (3, '#alignX'), (4, '#alignText')]
         self.shot('align', self.panel_rows('#inspector', rows), clip=self.around('#alignBox', pad=(56, 14, 24, 12)))
         page.evaluate("document.getElementById('alignBox').classList.remove('showhow')")
         page.locator('#alignX').uncheck()
+        page.locator('#alignTurn').uncheck()
         self.select(KEG_A)
         page.keyboard.press('Control+Shift+G')
         page.evaluate('viewer.select(null)')
