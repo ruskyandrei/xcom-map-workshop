@@ -22,13 +22,14 @@ Statuses:
   missions it keeps stream, which hold most of the game's voice lines (627 narrations in 46 of the 47 missions'
   levels). Fixed: the Build copies each such level with what only speaks taken by the talk rule (F-245): over the 47,
   274 events off (217 lines), 9 sight points and 65 touch triggers out; 385 lines stay in the missions' own scripts.
-  Not seen in the game yet.
+  Verified in EXP-102 (a council assault and a bomb kept: the copies load, the bomb is still found, saves load).
 - F-245 (28 November, the fixes batch plan's C1): an abduction made on EXALT HQ played the EXALT raid's voice lines
   (the opening line as the battle starts, the hologlobe, the robot voice at the turns' ends): EXALT HQ has one record,
   the raid's, so an added kind's record was made from it and streamed its level `EWI_ExaltHQAssault_Stream`, which
   holds nothing but the raid's talk. Fixed: an added kind's record leaves out a level of its template that holds
   nothing but talk, read by a rule of what a script only speaks (kismet_talk.py); over the install's 47 missions'
-  levels it finds that one and the Temple Ship's empty one. Not seen in the game yet.
+  levels it finds that one and the Temple Ship's empty one. Verified in EXP-102 (no raid line after the intro or at
+  the turn's end).
 - F-235 (27 November, a report on Act1_IntroLevel): a baked Build stops with `[WinError 206] The filename or
   extension is too long` when it starts the relight, whose command line names every copy the Build makes in the map
   (about 53 characters each) past Windows' 32,767 characters: about 580 copies. Fixed (28 November, KB-30 out): every
@@ -218,8 +219,8 @@ Statuses:
   the Temple Ship's turn-by-turn mission scripts, a pod-reveal hook on one scout map that leads nowhere). A clear
   left them on. Fixed 28 November (the fixes batch plan's C3) by the talk rule (F-245): a clear of the triggers
   switches off the events that only speak (the alien bases' closing line; the Temple Ship's turn line and ten named
-  lines) and leaves the scripts that do more; the map's sight points go but five whose events start the mission. Not
-  seen in the game yet.
+  lines) and leaves the scripts that do more; the map's sight points go but five whose events start the mission.
+  Verified in EXP-102 (a cleared AlienBase01 won says no closing line, across a save).
 - F-161 (22 November, a report): Play in game of a project whose map a map pack had installed in the game failed:
   the play installed the build under the project's own names, which the pack's copy holds too. Fixed: a play installs
   under play names of its own (<Map>_Play). Not played yet.
@@ -449,8 +450,10 @@ beta 19; not played). The voice lines were F-245's.
   Nothing is changed for it; no saving by map.
 
 ### F-246: A clear of the triggers reached only the map's own level; the missions' levels hold most voice lines
-**Fixed** (28 November 2026; read offline from the install, LWR 3.00.00 beta 19, with
-[kismet_talk.py](../tools/viewer/kismet_talk.py); every copy written and read back; not played).
+**Verified** (28 November 2026; read offline from the install, LWR 3.00.00 beta 19, with
+[kismet_talk.py](../tools/viewer/kismet_talk.py); every copy written and read back; played in
+[EXP-102](experiments/EXP-102-clear-talk-and-exalt-abduction.md): a council assault and a bomb kept, their copies load,
+the bomb still found, saves load).
 - **What the missions' levels hold.** No abduction, terror or UFO record streams a mission's level; a council, EXALT,
   DLC or story mission's record does (47 levels). 46 of them hold narration: 627 narration actions. A clear of the
   triggers worked on the map's own level alone, so a cleared map keeping its council assault or its bomb kept every
@@ -467,12 +470,14 @@ beta 19; not played). The voice lines were F-245's.
   `native_copy.switch_off`, the sight points and touch triggers out of the level's list) and the records stream the
   copy. The compiler notes what goes and what stays in each. The window's Triggers and scripts row counts the map's own
   voice lines (`triggerCounts.talk`) and its tooltip says the missions' levels are cleared too.
-- **To be seen in the game:** a cleared URB_IndustrialOffice keeping its council assault and a cleared Slaughterhouse
-  keeping its bomb load their copies, the bomb's objective advances when the bomb is seen, and a quicksave loads.
+- **Seen in the game** (EXP-102): a cleared URB_IndustrialOffice keeping its council assault and a cleared
+  Slaughterhouse keeping its bomb load their copies, the bomb's objective advances when the bomb is seen, no taken line
+  plays, and a quicksave loads.
 
 ### F-245: An added kind on EXALT HQ streamed the raid's level of voice lines; what of a script only speaks
-**Fixed** (28 November 2026; read offline from the install, LWR 3.00.00 beta 19: every base map's records, their 238
-packages, with [kismet_talk.py](../tools/viewer/kismet_talk.py); not played).
+**Verified** (28 November 2026; read offline from the install, LWR 3.00.00 beta 19: every base map's records, their 238
+packages, with [kismet_talk.py](../tools/viewer/kismet_talk.py); played in
+[EXP-102](experiments/EXP-102-clear-talk-and-exalt-abduction.md): the abduction loads no raid level and plays no raid line).
 - **Why the abduction spoke.** EXALT HQ has one live record, the EXALT raid's. A cleared map's missions default to an
   added Abduction, and an added kind's record is the base map's template record (its abduction, else its first that is
   no council mission) with its mission, council and ship types set. So the variant's abduction streamed the raid's
@@ -500,8 +505,8 @@ packages, with [kismet_talk.py](../tools/viewer/kismet_talk.py); not played).
   `talk_left_out`, `config_lines`' `leave_out`, mapsini's `drop_streams`, the slots closed up). A kept raid record
   still streams it. The manifest's `config.leftOutStreams` and the package's README name what was left out. Added kinds
   on the other seven maps without an abduction record keep their template's level (it holds the landing or the spawn
-  points). To be seen in the game: the abduction loads no `EWI_ExaltHQAssault_Stream`, the intro ends and no raid
-  line is said.
+  points). Seen in the game (EXP-102): the abduction loads no `EWI_ExaltHQAssault_Stream`, the intro ends and no raid
+  line is said; built by the code before, the raid's opening line plays after the intro.
 
 ### F-234: An edited map building with no floor entry of the shape a piece needs stops the Build
 **Fixed** (found 27 November 2026 from two build reports of editor 0.7.2 on Act1_IntroLevel; both projects rebuilt on
@@ -1472,7 +1477,8 @@ played).
   KNOWN-BUGS.md KB-24, taken out with the fix.
 
 ### F-165: Eleven base maps' scripts act at moments of the battle, with no place and no name; a clear leaves them
-**Fixed** (28 November 2026, the fixes batch plan's C3, for the lines that only speak; set aside on 24 November 2026;
+**Verified** (28 November 2026, the fixes batch plan's C3, for the lines that only speak, played in
+[EXP-102](experiments/EXP-102-clear-talk-and-exalt-abduction.md); set aside on 24 November 2026;
 read offline from the install's 99 base maps: every sequence event of a class other than `SeqEvent_Touch`,
 `SeqEvent_RemoteEvent`, `SeqEvent_LevelLoaded` and `SeqEvent_OnKismetDataSerialized`, and what two of them lead to
 with [kismet_links.py](../tools/upk/kismet_links.py). None was played.)
@@ -1486,7 +1492,7 @@ with [kismet_links.py](../tools/upk/kismet_links.py). None was played.)
   the hive's `SharkSpotted` and one on the Temple Ship). The research had counted six to stay: Act2_Pier_Asian's fires
   `AlienC_Spotted`, which no level loaded with it listens for, so it goes as before. The Build reads the plan from the
   install (`Build.talk_plan`) and hands it to the copy tool in the clear's mark (`native_copy.clear_level`'s `talk`).
-  To be seen in the game: a cleared AlienBase01 won says no closing line, and a quicksave loads with the event off.
+  Seen in the game (EXP-102): a cleared AlienBase01 won says no closing line, after a quicksave and its load.
 - **What the maps have.** Besides the scripts a place starts (F-159: touch volumes, sight points), a name starts
   (remote events: the landing intro, a breaking hologram, the multiplayer hides), the level's load starts (F-160) and
   a loaded save starts, a map's script can listen for events the game fires at a moment of the battle. 88 of the 99
