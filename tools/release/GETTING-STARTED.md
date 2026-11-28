@@ -61,6 +61,13 @@ checks, if something seems wrong.
 
 Each of these has its own section in the user guide, with pictures.
 
+New in 0.8.1:
+- **Long War's patch levels** in Clear map: a row of its own, so a built map streams none of them, and the hidden
+  cover blocks a deleted piece can leave under Long War go too.
+- **A cleared map's other landings go** from the built map with their Skyrangers: build the map again.
+- **The Open window says Re-export** for a map an older version of the editor read, and reads it again before
+  opening it.
+
 New in 0.8.0:
 - **The Game look** (the K key, or Look in the bottom bar): the map as the game draws it, with its materials, baked
   light, fog, colour grade, sky and effects.
