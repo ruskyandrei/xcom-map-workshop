@@ -20,7 +20,7 @@
 import * as THREE from 'three';
 import { ask } from './api.js';
 import { PL, TILE } from './constants.js';
-import { COVER_KIND, COVER_MATERIAL, coverBox, coverFaces, coverFrame, coverGameWords, coverMaterial, coverMeshId,
+import { COVER_KIND, COVER_MATERIAL, coverAcross, coverBox, coverFaces, coverFrame, coverGameWords, coverMaterial, coverMeshId,
          coverMeshRecord, coverScene, coverSightWords, coverStart, coverTiles, floorStart, isBlocker, isFloor,
          lengthWords, normalCover, resizedCover, retyped, sizeWords } from './cover.js';
 import { onHub } from './edit_hub.js';
@@ -44,16 +44,17 @@ export function createCoverWiring({ $, alongLine, camera, editChanged, gizmo, gr
     const r = coverRecipe();
     return version != null && r?.types?.[version]?.includes(type) ? version : r?.latest;
   };
-  // A record this page can make (cover.js, in units), as compiler.cover_shape reads one: up to the recipe's tiles across,
-  // and a block's heights at most the tallest whole-tile block's apart.
+  // A record this page can make (cover.js, in units), as compiler.cover_shape reads one: up to the recipe's tiles across
+  // for its kind (coverAcross), and a block's heights within the recipe's reach of its floor and at most the tallest
+  // whole-tile block's apart.
   const validCoverValues = c => {
     const r = coverRecipe();
     if (!r || !c || !Object.hasOwn(r.heights, c.type) || !Array.isArray(c.size) || c.size.length !== 2) return false;
-    const across = r.maxTiles * TILE, flat = r.flat?.includes(c.type);
+    const across = coverAcross(r, c.type), flat = r.flat?.includes(c.type), reach = r.heightReach ?? 16 * TILE;
     if (!c.size.every(v => Number.isFinite(v) && v > 0 && v <= across)) return false;
     if (flat) return Object.keys(c).length === 2;
     const span = r.heights.high[1] - r.heights.high[0] + r.heightStep * (r.maxHeight - 1), h = c.heights;
-    return Object.keys(c).length === 3 && Array.isArray(h) && h.length === 2 && h.every(v => Number.isFinite(v) && Math.abs(v) <= across)
+    return Object.keys(c).length === 3 && Array.isArray(h) && h.length === 2 && h.every(v => Number.isFinite(v) && Math.abs(v) <= reach)
       && h[1] - h[0] > 0 && h[1] - h[0] <= span;
   };
   function ensureCover(c) {
@@ -99,11 +100,12 @@ export function createCoverWiring({ $, alongLine, camera, editChanged, gizmo, gr
             'An invisible block, as LWR\'s patches place them: hidden in the game, it blocks movement and gives units beside it high '
             + 'or low cover (units see over low cover), or with Cover set to None no cover at all (units see past it). Placed by its '
             + 'first tile under the cursor as one tile of high cover; drag its handles to size it (with the snap setting\'s steps, '
-            + `up to ${recipe.maxTiles} tiles across) and set its cover in the piece panel. The Build makes it on any install`),
+            + `up to ${coverAcross(recipe, block.type) / TILE} tiles across, so one long block can wall off an area) and set its `
+            + 'cover in the piece panel. The Build makes it on any install'),
       entry(floor, 'floor-plate', 'invisible-floor', 'Invisible floor', 'invisible floor hidden plate walkway walkable',
             'An invisible floor units can stand on: a thin plate hidden in the game, its top at the height it is placed at '
-            + '(EXP-32). Placed by its first tile under the cursor; drag its handles to size it, its height with the Z arrow. '
-            + 'The Build makes it on any install')];
+            + `(EXP-32). Placed by its first tile under the cursor; drag its handles to size it (up to ${coverAcross(recipe, floor.type) / TILE} `
+            + 'tiles across), its height with the Z arrow. The Build makes it on any install')];
   }
   // A saved cover block's template at its pose, or null for one this page can't make (an unknown recipe version or size).
   function coverOf(entity) {

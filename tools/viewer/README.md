@@ -710,7 +710,7 @@ map has placed, 250 on the Bar and 175 on the Temple Ship.
 - **Invisible** (in the kind list, and a search for "cover" or "floor") has the editor's two hidden pieces.
   **Cover block** places an invisible piece that gives cover, as LWR's patches add cover where a map lacks it
   (URB_PoliceStation's `highcover`, `Cover2x4`...): a 1 × 1 block of high cover, one tile tall; once placed, the
-  piece panel's **Cover block** section sets any width and length from 1 to 16 tiles, its height from 1 to 8 tiles
+  piece panel's **Cover block** section sets any width and length from 1 to 128 tiles, its height from 1 to 8 tiles
   and the cover, high or low (one undo step each). A block is whole tiles from its corner (placed by its first tile,
   so tile snap keeps it on the grid), from 12 units below the floor to 96 above it for high cover and 84 for low, as
   LWR's own helpers stand, each tile of height past the first adding 96 to the top (two tiles: 192, as a 1 × 2 block

@@ -3137,6 +3137,24 @@ def check_cover(page):
     assert cover()['size'][0] > 150, cover()
     page.keyboard.press('Escape'); page.mouse.up()
     assert cover()['size'] == [96, 96], cover()
+    # Discord S26: a block grows past 16 tiles, to the recipe's 128, and stops there (the floor's 16 is checked below)
+    assert (recipe['maxTiles'], recipe['flatMaxTiles']) == (128, 16), recipe
+    depth, at = page.evaluate('viewer.gizmo.undoDepth()'), page.evaluate('viewer.gizmo.pose()')['location']
+
+    def grown(c, tiles):        # (the block is not turned: its +x face `tiles` tiles from its corner, looked down on)
+        page.evaluate('c => viewer.setCover(viewer.gizmo.active, c)', c)
+        look_down(page, [at[0] + 96 * tiles, at[1] + 48, at[2]], 900)
+        drag_handle(page, '+x', 1.3)
+        return cover()['size']
+    set_snap(page, 'tile')
+    assert grown(dict(type='high', size=[96 * 40, 96], heights=high), 40) == [96 * 41, 96], cover()
+    assert grown(dict(type='high', size=[96 * 127, 96], heights=high), 127) == [96 * 128, 96], cover()
+    assert grown(dict(type='high', size=[96 * 128, 96], heights=high), 128) == [96 * 128, 96], cover()     # the cap
+    set_snap(page, 'off')
+    while page.evaluate('viewer.gizmo.undoDepth()') > depth:
+        page.keyboard.press('Control+z')
+    assert cover() == dict(type='high', size=[96, 96], heights=high), cover()
+    page.keyboard.press('f')
     # what the panel says the game makes of blocks smaller than a tile (coverTiles, research/native/cover-build.md),
     # each put on the tile lines by the position fields: EXP-59's five places
     ox, oy, oz = page.evaluate('viewer.data.tileGrid.origin')
@@ -3231,6 +3249,18 @@ def check_cover(page):
     added = page.evaluate('viewer.editState().added')
     assert len(added) == 1 and added[0]['cover'] == dict(type='floor', size=[192, 96]), added
     assert '_copy' in added[0]['actor'] and 'InvisibleFloor' in added[0]['actor'], added[0]['actor']
+    # S26: an invisible floor stops at 16 tiles (the Build makes it one actor a tile)
+    depth, at = page.evaluate('viewer.gizmo.undoDepth()'), page.evaluate('viewer.gizmo.pose()')['location']
+    set_snap(page, 'tile')
+    for tiles in (15, 16):
+        page.evaluate('c => viewer.setCover(viewer.gizmo.active, c)', dict(type='floor', size=[96 * tiles, 96]))
+        look_down(page, [at[0] + 96 * tiles, at[1] + 48, at[2]], 900)
+        drag_handle(page, '+x', 1.3)
+        assert cover()['size'] == [96 * 16, 96], cover()
+    set_snap(page, 'off')
+    while page.evaluate('viewer.gizmo.undoDepth()') > depth:
+        page.keyboard.press('Control+z')
+    assert cover() == dict(type='floor', size=[192, 96]), cover()
     for _ in range(4):      # the width, Fit to ground, the Z typed, the placing
         page.keyboard.press('Control+z')
     assert page.evaluate('viewer.roots.size') == count and page.evaluate('viewer.changes().total') == 0

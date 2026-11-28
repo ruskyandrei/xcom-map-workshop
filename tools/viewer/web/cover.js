@@ -22,6 +22,12 @@ const COLOURS = { high: 0xe0a040, low: 0x6fc0e0, floor: 0x7fd07f, block: 0xd07ad
 
 export const isFloor = c => c?.type === 'floor';
 export const isBlocker = c => c?.type === 'block';
+/** The most a piece of `type` may be across each way, in units (compiler.cover_shape): the recipe's maxTiles for a
+ *  block, its flatMaxTiles for an invisible floor (the Build makes a floor one actor a tile). */
+export function coverAcross(recipe, type) {
+  const tiles = recipe.flat?.includes(type) ? recipe.flatMaxTiles ?? recipe.maxTiles : recipe.maxTiles;
+  return (tiles ?? 16) * TILE;
+}
 /** What a block gives units beside it, in words: "high cover", "low cover", "no cover". */
 export const coverWords = c => (isBlocker(c) ? 'no cover' : `${c.type} cover`);
 /** A type's first heights (below and above the floor): the recipe's. */
@@ -109,7 +115,7 @@ export function resizedCover(c, recipe, [, axis, side], delta, snap) {
   // the least a side or height moved in steps can come to: the nearest step that keeps `least` (or `least` itself)
   const kept = (from, least, step) => (step ? from - Math.floor((from - least) / step + 1e-9) * step : least);
   if (axis < 2) {
-    const step = steps.across, max = (recipe.maxTiles ?? 16) * TILE;
+    const step = steps.across, max = coverAcross(recipe, c.type);
     let size = c.size[axis] + stepped(delta, step);
     if (size < MIN_ACROSS) size = kept(c.size[axis], MIN_ACROSS, step);
     if (size > max) size = Math.max(c.size[axis], step ? c.size[axis] + Math.floor((max - c.size[axis]) / step + 1e-9) * step : max);

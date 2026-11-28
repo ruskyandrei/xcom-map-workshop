@@ -7,12 +7,12 @@ import { registerHooks } from 'node:module';
 
 // cover.js draws with three.js only inside its drawing functions: a stand-in is enough for what is tested here
 registerHooks({ resolve: (s, c, next) => (s === 'three' ? { url: 'data:text/javascript,export {}', shortCircuit: true } : next(s, c)) });
-const { coverFaces, coverMeshId, coverStart, floorStart, lengthWords, normalCover, resizedCover, retyped, sizeWords,
+const { coverAcross, coverFaces, coverMeshId, coverStart, floorStart, lengthWords, normalCover, resizedCover, retyped, sizeWords,
         MIN_ACROSS, MIN_HIGH } = await import('../web/cover.js');
 
 // the latest recipe as families.py hands it to the page (compiler.COVER_RECIPES[2])
 const recipe = { heights: { high: [-12, 96], low: [-12, 84], floor: [-2, 0], block: [-12, 96] },
-                 maxTiles: 16, maxHeight: 8, heightStep: 96, flat: ['floor'] };
+                 maxTiles: 128, flatMaxTiles: 16, heightReach: 1536, maxHeight: 8, heightStep: 96, flat: ['floor'] };
 
 // ---- older records: whole tiles, and the first ones
 assert.deepEqual(normalCover({ width: 2, length: 1, height: 'low' }, recipe), { type: 'low', size: [192, 96], heights: [-12, 84] });
@@ -41,7 +41,15 @@ assert.deepEqual(resizedCover(block, recipe, face('+y'), 30, 'fine').cover.size,
 assert.deepEqual(resizedCover(block, recipe, face('+y'), -80, 'fine').cover.size, [96, 24]);      // a step of 24 at least
 assert.deepEqual(resizedCover(block, recipe, face('+x'), -500, 'tile').cover.size, [96, 96]);     // a tile at least
 assert.deepEqual(resizedCover(block, recipe, face('+x'), -500, 'off').cover.size, [MIN_ACROSS, 96]);
-assert.deepEqual(resizedCover(block, recipe, face('+x'), 5000, 'tile').cover.size, [16 * 96, 96]); // the recipe's most
+assert.deepEqual(resizedCover(block, recipe, face('+x'), 5000, 'tile').cover.size, [53 * 96, 96]); // (Discord S26: past 16 tiles)
+assert.deepEqual(resizedCover(block, recipe, face('+x'), 50000, 'tile').cover.size, [128 * 96, 96]); // the recipe's most
+assert.deepEqual(resizedCover({ ...block, size: [128 * 96, 96] }, recipe, face('+x'), 300, 'off').cover.size, [128 * 96, 96]);
+assert.deepEqual(resizedCover({ ...block, size: [127.5 * 96, 96] }, recipe, face('+x'), 300, 'tile').cover.size, [127.5 * 96, 96]);  // (a step past the cap: none)
+// an invisible floor stops at its own most, 16 tiles (the Build makes it one actor a tile)
+assert.deepEqual(resizedCover(floorStart(), recipe, ['+x', 0, 1], 50000, 'tile').cover.size, [16 * 96, 96]);
+assert.deepEqual(resizedCover(floorStart(), recipe, ['+y', 1, 1], 50000, 'off').cover.size, [96, 16 * 96]);
+assert.deepEqual([coverAcross(recipe, 'block'), coverAcross(recipe, 'high'), coverAcross(recipe, 'floor')], [128 * 96, 128 * 96, 16 * 96]);
+assert.equal(coverAcross({ ...recipe, maxTiles: undefined, flatMaxTiles: undefined }, 'low'), 16 * 96);  // (an older recipe's 16)
 // the distance moved is stepped (the custom geometry improvements plan, 3.2): a size off the steps keeps its offset
 assert.deepEqual(resizedCover({ ...block, size: [50, 96] }, recipe, face('+x'), 30, 'fine').cover.size, [74, 96]);
 assert.deepEqual(resizedCover({ ...block, size: [50, 96] }, recipe, face('+x'), -40, 'fine').cover.size, [26, 96]);
