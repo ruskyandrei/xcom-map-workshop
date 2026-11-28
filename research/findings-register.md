@@ -12,6 +12,11 @@ Statuses:
 
 ## Open now
 
+- F-251 (28 November, EXP-103): a cover blocker one tile wide, its faces on tile lines, leaves the occupied bit on
+  every tile of the column past its +X face (with their floor), in the build's tiles and the battle's save alike,
+  and none on the column past its -X face; a soldier still walks onto those tiles, and nothing else was seen to come
+  of it. Open: the cause is not looked into (likely the occupancy test taking the face on the tile line as inside
+  the next tile).
 - F-247 (28 November, the fixes batch plan's C4): what makes a battle on EXALT HQ an EXALT one, read from the game's
   and Long War's scripts: the battle's mission type (5, 6 or 13) for Long War's start-up save and reload (which beta
   18 took out), the record's display name for the buildings kept revealed and, in Long War, for EXALT's leaders' levels
@@ -264,7 +269,8 @@ Statuses:
   to an edit; a tile an edit stands on, and copied slanted walls, since F-155.
 - F-148 (22 November, a user's report): the train station's far gable wall never hides with its roof; the map saves it
   with no collision, so no floor lists it, in the game's map and in a build alike. Fixed (28 November, project schema
-  11): the Flags group's Hides with its building's floor lists such a piece with the floor it stands in.
+  11): the Flags group's Hides with its building's floor lists such a piece with the floor it stands in. Verified in
+  EXP-103.
 - F-146 (21 November, EXP-90): a made wall standing inside a tile row takes those tiles (the game's occupancy box);
   the editor reads and says it since 22 November (offline), not played since.
 - F-147 (21 November, EXP-90): a made floor is a tile's floor only where it covers the tile's centre (the game's floor
@@ -426,6 +432,18 @@ Statuses:
 ### F-03: Paint per object
 **Verified** (EXP-05 run 5).
 - Fix: set `TintColor` and call `UpdateTintColor()` on both the car and its glass.
+
+### F-251: A cover blocker's +X face on a tile line leaves the next column's tiles marked occupied
+**Open** (28 November 2026, [EXP-103](experiments/EXP-103-long-blocker-and-hiding-gable.md): read with
+`tools/lab/save_tiles.py` from quicksaves of two maps with a 64-tile blocker; not looked into).
+- **Seen.** A blocker (no cover) filling tile column x 40 of URB_Bar (world x 1056 to 1152) across the whole map,
+  on the map as it is and on a cleared one: column 40 has no floor and is occupied, as it should; column 41's tiles
+  keep their floor but carry the occupied bit on every row read, the build's own tiles too; column 39's do not.
+- **What comes of it.** Nothing seen: soldiers walked onto column 41 from either side, and moves across the
+  blocker were refused at every row. Whether the bit changes cover or a large unit's paths was not checked.
+- **Likely cause.** The tile writer's occupancy test for the block takes its +X face, which lies on the tile line,
+  as inside the next tile. Older cover blocks would do the same: the size bound raised by the fixes batch plan's D2
+  does not touch the tiles' writer.
 
 ### F-247: What makes a battle on EXALT HQ an EXALT battle
 **Read** (28 November 2026; the decompiled game scripts and Long War Rebalance's `RebalanceMutator` of beta 17 and
@@ -1896,9 +1914,11 @@ run 1, check 2; the cause read offline the same night from the built package and
   Not played since.
 
 ### F-148: The train station's far gable never hides with its roof: the map saves it with no collision
-**Fixed** (22 November 2026: a user's report of the piece staying drawn while the rest of the roof hides, the building's
-boxes stretched over it; read offline from the install's `URB_TrainStation`. Fixed 28 November by a per-piece
-setting; the Build's listing read back offline, the hiding in the game still to be looked at).
+**Verified** (22 November 2026: a user's report of the piece staying drawn while the rest of the roof hides, the
+building's boxes stretched over it; read offline from the install's `URB_TrainStation`. Fixed 28 November by a
+per-piece setting; the Build's listing read back offline; played in
+[EXP-103](experiments/EXP-103-long-blocker-and-hiding-gable.md): the ticked far gable hides and shows with its floor
+as the near one does).
 - **What**: the station's roof ends in two gable walls, both `URB_TrainStation_FRAC.Meshes.TrainStationWallC` (2,982
   wide, 332 high, `bCutoutMask` on). `XComLevelActor_203` (y -2064, z 665) is listed on the building's top floor
   (`XComBuildingVolume_2`, floor index 2, z 640 to 1088) with the roof frames, and hides with them.
