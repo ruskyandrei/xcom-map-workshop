@@ -2,8 +2,8 @@
 // Ctrl key held and the pointer over the view, each notch of the wheel selects the next thing a click at that point
 // could pick in the view that is on, nearest first (wheel down further, up nearer, round at either end), instead of
 // zooming. One step is one piece, also inside a group: a click takes a group whole, the wheel the piece itself (with
-// its actor's parts, its assembly and its linked pieces, which always go together), picked out of its group without
-// ungrouping. With Shift as well, what was selected before the stepping stays selected and the stepped thing is added
+// its actor's parts and its assembly's core, which always go together, and with linked pieces on its linked pieces:
+// link_rule.js), picked out of its group without ungrouping. With Shift as well, what was selected before the stepping stays selected and the stepped thing is added
 // to it. Here:
 // - the Ctrl key's state, from its own key events (a touchpad's pinch is a wheel event with ctrlKey set and no key
 //   down: it still zooms), cleared when the window loses focus;
@@ -55,7 +55,8 @@ export function createPickStep({ boxEdgesAt, camera, effectsAt, effectsShown, fl
     ];
   }
   // What selecting a thing takes, as a key: two things of one key select the same. A piece, light or effect: its actor
-  // with its parts, assembly and linked pieces (never the user's groups: gizmo.looseKeys); a floor box in the normal
+  // with its parts, its assembly's core and its linked pieces with that switch on (never the user's groups:
+  // gizmo.looseKeys); a floor box in the normal
   // view its building, whole; anything else itself.
   function keysOf(items) {
     const loose = gizmo.looseKeys(items.filter(i => i.id && i.kind !== 'box' && i.kind !== 'volume').map(i => i.id));

@@ -1775,9 +1775,12 @@ class FakeLibrary:
             raise compiler.LibraryError(self.fail, 'the library says %s' % self.fail)
         name = short(wanted['actor'])
         cls = self.entry.get('actorClass', 'XComLevelActor')
-        whole = self.entry.get('whole')     # an assembly: {family, parts: {actor: class}}, its first part the pivot
+        # an assembly: {family, parts: {actor: class}, partner: the glass its body (its first part, the pivot) names}
+        whole = self.entry.get('whole')
         parts = whole['parts'] if whole else {name: cls}
         objs = [part(n, cls=c, at=(5000, 5000, 0), package='URB_PoliceStation', mesh='lamp') for n, c in parts.items()]
+        if whole and whole.get('partner'):
+            objs[0]['partner'] = PL + whole['partner']
         record = dict(version=4, key='k', grid=self.entry.get('grid'),
                       source=dict(package='URB_PoliceStation', level='base', actor=name, sha256=DONOR_SHA),
                       objects=objs, meshes={'lamp': dict(bounds=[0, 0, 100, 10, 10, 100, 101])})
@@ -2347,7 +2350,7 @@ class ForeignTests(unittest.TestCase):
         self.assertEqual(codes(report), ['pose'])
 
     CAR = dict(family='car', parts={'XComDestructibleActor_9': 'XComDestructibleActor',
-                                    'XComFracLevelActor_3': 'XComFracLevelActor'})
+                                    'XComFracLevelActor_3': 'XComFracLevelActor'}, partner='XComFracLevelActor_3')
     GRID = [-2783.9998 - 96 * 40, -1920.0 - 96 * 40, 0.0]      # the home map's grid corner: forty tiles off the bar's
 
     def car(self, serial, at, names=('XComDestructibleActor_9', 'XComFracLevelActor_3')):
@@ -2395,6 +2398,24 @@ class ForeignTests(unittest.TestCase):
         spec, report = compile_project(doc, s, library=van, foreign=['van'])
         self.assertTrue(report['ok'], refused(report))
         self.assertEqual({c['family'] for c in compiler.native_split(compiler.stream_only(spec))[1]['copies']}, {'van'})
+
+    def test_an_assembly_of_another_map_copied_without_a_part(self):
+        # (S22) a car of another map copied without its door is one car of the pieces it has; its door copied alone
+        # is a piece of its own; the library's record names no core, worked out from its body's partner
+        s = scene()
+        s['tileGrid'] = dict(origin=[-2783.9998, -1920.0, 0.0], dimensions=[52, 39, 12], size=[96, 96, 64])
+        library = FakeLibrary(whole=dict(self.CAR, parts=dict(self.CAR['parts'], XComDestructibleActor_5='XComDestructibleActor')),
+                              grid=self.GRID)
+        at = (5000 - 96 * 20, 5000 - 96 * 10, 0)
+        doc = document(added=self.car(1, at) + self.car(3, (at[0] + 96 * 4, at[1], 0), names=('XComDestructibleActor_5',)))
+        spec, report = compile_project(doc, s, library=library)
+        self.assertTrue(report['ok'], refused(report))
+        self.assertEqual(warned(report, 'assembly-'), [])
+        copies = compiler.native_split(compiler.stream_only(spec))[1]['copies']
+        self.assertEqual(sorted((c['actor'], c.get('assembly')) for c in copies),
+                         [('XComDestructibleActor_5', None), ('XComDestructibleActor_9', 'add:XComDestructibleActor_9_copy1'),
+                          ('XComFracLevelActor_3', 'add:XComDestructibleActor_9_copy1')])
+        self.assertEqual([len(m['members']) for m in report['assemblies']], [2])
 
     def test_a_ladder_of_another_map_is_checked_against_this_maps_floors(self):
         s = assembly_scene()
@@ -2921,13 +2942,15 @@ class FamilyTests(unittest.TestCase):
                                        with_helper((432, 1396, 16)), enable=['ladder'])
         self.assertNotIn('streamHides', spec)
 
-    def test_assemblies_edited_in_part_are_refused(self):
+    def test_assembly_cores_edited_in_part_are_warned_of(self):
+        # a car's body and its glass always go together (its core, S22): one without the other is warned of and each
+        # record built on its own
         on = ['car', 'door', 'ladder']
         cases = [
             ('the body alone moved', moved(CAR[:1], grid_moved(0, (1, 0))), [], 'assembly-split'),
-            ('the parts moved apart', moved(CAR[:2], grid_moved(0, (1, 0))) + moved(CAR[2:], grid_moved(0, (2, 0))), [], 'assembly-split'),
-            ('part deleted, part moved', [dict(target=target(CAR[0]), deleted=True)] + moved(CAR[1:], grid_moved(0, (1, 0))), [], 'assembly-split'),
-            ('the leaf moved without its frame', moved(DOOR[:1], grid_moved(0, (1, 0))), [], 'assembly-split'),
+            ('the body and its glass moved apart', moved(CAR[:1], grid_moved(0, (1, 0))) + moved(CAR[1:2], grid_moved(0, (2, 0))),
+             [], 'assembly-split'),
+            ('body deleted, glass moved', [dict(target=target(CAR[0]), deleted=True)] + moved(CAR[1:], grid_moved(0, (1, 0))), [], 'assembly-split'),
             ('a copy without its glass', [], copies_of([CAR[0], CAR[2]], 1, grid_moved(0, (0, 3))), 'assembly-split'),
             ('two copies of the light bar at one place', [],
              copies_of(CAR, 1, grid_moved(0, (0, 3))) + copies_of(CAR[2:], 4, grid_moved(0, (0, 3))), 'malformed'),
@@ -2984,6 +3007,161 @@ class FamilyTests(unittest.TestCase):
         self.assertTrue(report['ok'])
         self.assertEqual(spec['objects'], [])
         self.assertEqual([w['code'] for w in report['notes']], ['unchanged'])
+
+
+# a flat-bed truck (CsmallScout_Farm's: its body, glass, two side covers and rear) and a sedan with its two doors open
+# (URB_Bar's XComDestructibleActor_55), each placed by a prefab
+FLATBED = ['XComDestructibleActor_93', 'XComFracLevelActor_2', 'XComDestructibleActor_91', 'XComDestructibleActor_92',
+           'XComLevelActor_42']
+SEDAN = ['XComDestructibleActor_55', 'XComFracLevelActor_42', 'XComDestructibleActor_56', 'XComDestructibleActor_71']
+
+
+def parts_scene():
+    """assembly_scene() with a flat-bed truck and a sedan with its doors."""
+    s = assembly_scene()
+    truck = dict(prefab='PrefabInstance_6')
+    sedan = dict(prefab='PrefabInstance_39')
+    s['objects'] += [
+        part('XComDestructibleActor_93', cls='XComDestructibleActor', at=(-768, -290, 0), partner=PL + 'XComFracLevelActor_2', **truck),
+        part('XComFracLevelActor_2', cls='XComFracLevelActor', at=(-768, -290, 0), **truck),
+        part('XComDestructibleActor_91', cls='XComDestructibleActor', at=(-820, -340, 0), **truck),
+        part('XComDestructibleActor_92', cls='XComDestructibleActor', at=(-820, -240, 0), **truck),
+        part('XComLevelActor_42', at=(-880, -290, 0), **truck),
+        part('XComDestructibleActor_55', cls='XComDestructibleActor', at=(191.000244140625, -566.0, 0.0), rot=(0, -16384, 0),
+             partner=PL + 'XComFracLevelActor_42', **sedan),
+        part('XComFracLevelActor_42', cls='XComFracLevelActor', at=(191.0, -568.0, 0.0), rot=(0, -16384, 0), **sedan),
+        part('XComDestructibleActor_56', cls='XComDestructibleActor', at=(129.00048828125, -476.0, 0.0), rot=(0, 32768, 0), **sedan),
+        part('XComDestructibleActor_71', cls='XComDestructibleActor', at=(255.0, -472.0, 0.0), rot=(0, -16384, 0), **sedan),
+    ]
+    return s
+
+
+def moved_in(s, names, move):
+    """Overrides moving the scene `s`'s pieces `names` by `move` (a function of a source part to a pose)."""
+    src = {o['actor']: o for o in s['objects'] if o['layer'] == 'base'}
+    return [dict(target=target(n), **dict(zip(('location', 'rotation'), move(src[PL + n])))) for n in names]
+
+
+def copies_in(s, names, serial, move):
+    """Added copies of the scene `s`'s pieces `names`, each moved by `move`."""
+    src = {o['actor']: o for o in s['objects'] if o['layer'] == 'base'}
+    return [dict(add(n, serial + k, *move(src[PL + n]))) for k, n in enumerate(names)]
+
+
+class CarPartTests(unittest.TestCase):
+    """A car's parts apart (the broken props and car parts plan, S22): an assembly's core (a car's body and its glass,
+    a door's leaf, a ladder) is moved or deleted as one, with the parts the same edit takes along, and builds as one
+    assembly of the pieces it has; a part edited on its own is a piece of its own, with no assembly-split warning."""
+
+    def compile(self, overrides=(), added=()):
+        spec, report = compile_project(document(overrides, added), parts_scene())
+        self.assertTrue(report['ok'], refused(report))
+        self.assertEqual((left_out(report), warned(report, 'assembly-')), ([], []))
+        return spec, report, compiler.native_split(compiler.stream_only(spec))[1]
+
+    def test_each_assembly_has_its_core(self):
+        found = compiler.assemblies(parts_scene(), 'URB_Bar')
+        core = lambda name: [short(a) for a in found[PL + name]['core']]     # noqa: E731
+        self.assertEqual(core('XComDestructibleActor_91'), ['XComDestructibleActor_93', 'XComFracLevelActor_2'])
+        self.assertEqual(core('XComDestructibleActor_71'), ['XComDestructibleActor_55', 'XComFracLevelActor_42'])
+        self.assertEqual(core('XComDestructibleActor_26'), ['XComDestructibleActor_24', 'XComFracLevelActor_25'])
+        self.assertEqual(core('XComLevelActor_32'), ['XComDestructibleActor_30', 'XComFracLevelActor_31'])
+        self.assertEqual(core('XComDestructibleActor_22'), ['XComInteractiveLevelActor_21'])
+        self.assertEqual(core('XComLadder_20'), ['XComLadder_20'])
+        self.assertEqual(len(found[PL + 'XComDestructibleActor_93']['members']), 5)
+
+    def test_a_flat_beds_side_cover_deleted_in_place_is_a_piece_of_its_own(self):
+        spec, report, native = self.compile([dict(target=target('XComDestructibleActor_91'), deleted=True)])
+        (entity,) = report['entities']
+        self.assertEqual((entity['kind'], short(entity['target'])), ('delete', 'XComDestructibleActor_91'))
+        self.assertFalse({'assembly', 'family'} & set(entity))
+        self.assertEqual([h['name'] for h in native['hides']], ['XComDestructibleActor_91'])
+        self.assertEqual((native['copies'], report['assemblies']), ([], []))
+
+    def test_a_sedan_moved_without_a_deleted_door_moves_as_one_car(self):
+        s = parts_scene()
+        spec, report, native = self.compile([dict(target=target('XComDestructibleActor_71'), deleted=True)]
+                                            + moved_in(s, SEDAN[:3], grid_moved(1, (2, 0))))
+        (move,) = report['assemblies']
+        self.assertEqual((move['id'], move['family'], move['turns'], move['members']),
+                         ('move:XComDestructibleActor_55', 'car', 1,
+                          ['move:XComDestructibleActor_55', 'move:XComDestructibleActor_56', 'move:XComFracLevelActor_42']))
+        self.assertEqual(native['assemblies'], report['assemblies'])
+        self.assertEqual(sorted((c['actor'], c['family'], c['assembly']) for c in native['copies']),
+                         [(n, 'car', 'move:XComDestructibleActor_55') for n in sorted(SEDAN[:3])])
+        door = next(e for e in report['entities'] if e['kind'] == 'delete')
+        self.assertEqual(short(door['target']), 'XComDestructibleActor_71')
+        self.assertFalse({'assembly', 'family'} & set(door))
+        self.assertEqual(sorted(h['name'] for h in native['hides']), sorted(SEDAN))
+
+    def test_parts_moved_apart_from_their_core_are_pieces_of_their_own(self):
+        s = parts_scene()
+        half_tile = lambda o: ([o['location'][0] + 48, o['location'][1], 0], o['rotation'])     # noqa: E731
+        cases = [
+            # (the light bar moved by another move than its car's)
+            ('a car and its light bar moved apart', moved_in(s, CAR[:2], grid_moved(0, (1, 0))) + moved_in(s, CAR[2:], grid_moved(0, (2, 0))),
+             ['move:XComDestructibleActor_24', 'move:XComFracLevelActor_25'], ['XComDestructibleActor_26']),
+            ('a door\'s leaf moved without its frame', moved_in(s, DOOR[:1], grid_moved(0, (1, 0))),
+             ['move:XComInteractiveLevelActor_21'], []),
+            # (Linked pieces off: the core picked alone; its covers and rear stay where they stand)
+            ('a flat-bed moved without its covers and rear', moved_in(s, FLATBED[:2], grid_moved(0, (0, 2))),
+             ['move:XComDestructibleActor_93', 'move:XComFracLevelActor_2'], []),
+            # (a part alone is a destructible prop of its own, which takes any pose: no off-grid warning)
+            ('a cover moved half a tile off its truck', moved_in(s, ['XComDestructibleActor_92'], half_tile), None,
+             ['XComDestructibleActor_92']),
+        ]
+        for name, overrides, members, alone in cases:
+            with self.subTest(case=name):
+                spec, report, native = self.compile(overrides)
+                self.assertEqual([m['members'] for m in report['assemblies']], [members] if members else [])
+                self.assertEqual(sorted(short(e['target']) for e in report['entities'] if 'assembly' not in e), alone)
+                self.assertNotIn('off-grid', [w['code'] for w in report['warnings']])
+                self.assertEqual(len(native['copies']), len(overrides))
+
+    def test_a_deleted_core_takes_the_parts_deleted_with_it_and_leaves_the_rest(self):
+        s = parts_scene()
+        spec, report, native = self.compile([dict(target=target(n), deleted=True) for n in CAR[:2]])
+        self.assertEqual(sorted((short(e['target']), e['assembly']) for e in report['entities']),
+                         [(n, 'delete:XComDestructibleActor_24') for n in sorted(CAR[:2])])
+        # the flat-bed deleted with its left cover, its right cover moved off it first: a prop of its own
+        spec, report, native = self.compile([dict(target=target(n), deleted=True) for n in FLATBED if n != 'XComDestructibleActor_92']
+                                            + moved_in(s, ['XComDestructibleActor_92'], grid_moved(0, (3, 0))))
+        self.assertEqual(sorted((short(e['target']), e['kind'], e.get('assembly')) for e in report['entities']),
+                         sorted([(n, 'delete', 'delete:XComDestructibleActor_93') for n in FLATBED if n != 'XComDestructibleActor_92']
+                                + [('XComDestructibleActor_92', 'move', None)]))
+        self.assertEqual([c['actor'] for c in native['copies']], ['XComDestructibleActor_92'])
+        self.assertNotIn('assembly', native['copies'][0])
+
+    def test_a_core_where_it_stands_with_a_part_deleted(self):
+        src = {o['actor']: o for o in parts_scene()['objects']}
+        at_home = [dict(target=target(n), location=src[PL + n]['location'], rotation=src[PL + n]['rotation']) for n in CAR[:2]]
+        spec, report, native = self.compile(at_home + [dict(target=target(CAR[2]), deleted=True)])
+        self.assertEqual(noted(report, 'unchanged'), ['unchanged'])
+        self.assertEqual([(short(e['target']), e['kind']) for e in report['entities']], [(CAR[2], 'delete')])
+
+    def test_a_van_moved_without_a_part_takes_the_rest(self):
+        s = parts_scene()
+        spec, report, native = self.compile([dict(target=target(VAN[2]), deleted=True)]
+                                            + moved_in(s, [VAN[0], VAN[1], VAN[3]], grid_moved(0, (0, 3))))
+        (move,) = report['assemblies']
+        self.assertEqual((move['family'], move['members']), ('van', ['move:' + n for n in (VAN[0], VAN[1], VAN[3])]))
+        self.assertEqual({c['family'] for c in native['copies']}, {'van'})
+        # (its own building goes with it: no building-floor note for its parts)
+        self.assertEqual([w for w in report['notes'] + report['warnings'] if w['code'] == 'building-floor'], [])
+
+    def test_copies_of_a_car_without_a_part_are_one_car_and_a_part_alone_a_piece_of_its_own(self):
+        s = parts_scene()
+        added = (copies_in(s, CAR[:2], 1, grid_moved(0, (0, 3)))
+                 + copies_in(s, [n for n in FLATBED if n != 'XComDestructibleActor_91'], 5, grid_moved(1, (4, 4)))
+                 + copies_in(s, ['XComDestructibleActor_91'], 10, grid_moved(0, (6, 0))))
+        spec, report, native = self.compile(added=added)
+        self.assertEqual([(m['id'], m['family'], m['members']) for m in report['assemblies']], [
+            ('add:XComDestructibleActor_24_copy1', 'car', ['XComDestructibleActor_24_copy1', 'XComFracLevelActor_25_copy2']),
+            ('add:XComDestructibleActor_93_copy5', 'car', ['XComDestructibleActor_92_copy7', 'XComDestructibleActor_93_copy5',
+                                                           'XComFracLevelActor_2_copy6', 'XComLevelActor_42_copy8'])])
+        cover = next(c for c in native['copies'] if c['label'] == 'XComDestructibleActor_91_copy10')
+        self.assertFalse({'assembly', 'family'} & set(cover))
+        self.assertEqual(len(native['copies']), len(added))
 
 
 class PreviewParityTests(unittest.TestCase):

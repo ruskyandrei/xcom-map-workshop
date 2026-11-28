@@ -78,6 +78,12 @@ class FamilyTests(unittest.TestCase):
         self.assertEqual(found['car']['pivot'], PL + 'XComDestructibleActor_24')
         self.assertEqual(len(found['car']['members']), 3)
         self.assertEqual(found['ladder']['members'], [PL + 'XComLadder_3'])
+        # each assembly's core (the broken props and car parts plan, S22): what always moves together, the rest going
+        # with it while Linked pieces is on: a car's body and its glass (not its light bar), a door's leaf (not its
+        # frame), a ladder itself
+        self.assertEqual({f: a['core'] for f, a in found.items()},
+                         {'car': [PL + 'XComDestructibleActor_24', PL + 'XComFracLevelActor_25'],
+                          'door': [PL + 'XComInteractiveLevelActor_26'], 'ladder': [PL + 'XComLadder_3']})
         self.assertEqual(got['helpers'], {PL + 'XComLadder_3': [dict(stream='patch_bar', actor=PL + 'XComLadder_11',
                                                                        match='exact', distance=4.0)]})
         json.dumps(got)

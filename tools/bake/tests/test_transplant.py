@@ -591,6 +591,54 @@ class StagedVan(unittest.TestCase):
         self.assertEqual(van['dropped'], [])
 
 
+@unittest.skipUnless(BAR and BAR.exists() and OUTPOST and OUTPOST.exists(), NO_BAR if not (BAR and BAR.exists()) else NO_OUTPOST)
+class StagedVanWithoutParts(unittest.TestCase):
+    """The same van of another map copied without four of the pieces its building lists (the broken props and car
+    parts plan, S22): its building comes with its cab and glass all the same (before, the half rule over the parts
+    brought found none and the staging refused), and the copy's building lists only the parts that came."""
+    BODY = StagedVan.BODY
+
+    @classmethod
+    def setUpClass(cls):
+        import library
+        cls.tmp = tempfile.TemporaryDirectory()
+        cls.out = Path(cls.tmp.name)
+        p = Package(OUTPOST)
+        van = library.level_assemblies(p)[PL + cls.BODY]
+        building = transplant.van_volumes(p, [p.by_name[m] for m in van['members']])[0]
+        listed = sorted(p.name(i).rsplit('.', 1)[-1] for i in native_copy.building_lists(p, building)[0]
+                        if p.cls(i) == 'XComDestructibleActor')
+        cls.left = listed[:4]
+        cls.members = [m.rsplit('.', 1)[-1] for m in van['members'] if m.rsplit('.', 1)[-1] not in cls.left]
+        home = {m: (p.effective(p.by_name[PL + m], 'Location', [0, 0, 0]), p.effective(p.by_name[PL + m], 'Rotation', [0, 0, 0]))
+                for m in cls.members}
+        shift = [a - b for a, b in zip([1248.0, -768.0, 4.0], home[cls.BODY][0])]
+        shift = [round(v / 96) * 96 for v in shift[:2]] + [0.0]
+        cls.copies = [dict(actor=m, donor=dict(package='URB_ResearchOutpost_EWI'),
+                           location=[v + d for v, d in zip(home[m][0], shift)], rotation=list(home[m][1]),
+                           label=m + '_copy', assembly='add:van', family='van') for m in cls.members]
+        cls.staged, cls.edit, cls.report = transplant.stage_edit(BAR, cls.out, dict(copies=cls.copies), schema=game_schema())
+        cls.manifest = native_copy.build(native_copy.BuildState(cls.staged, cls.out / 'build', 'URB_BarVanPart',
+                                                                cls.edit['copies']))
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.tmp.cleanup()
+
+    def test_the_building_comes_and_lists_only_the_parts_that_came(self):
+        self.assertEqual(len(self.left), 4)
+        (row,) = self.report['donors']
+        self.assertEqual(len(row['volumes']), 3)
+        q = Package(self.out / 'build' / 'URB_BarVanPart.upk')
+        (van,) = self.manifest['nativeCopies']['vans']
+        made = {q.by_name[r['copy']] for r in self.manifest['nativeCopies']['copies']}
+        residents = [e[('ResidentActor', 0)]['value'] for floor in q.structs(q.own(van['building']['export'], 'Floors'))
+                     for e in q.structs(floor[('m_aCachedActors', 0)]['value'])]
+        self.assertTrue(residents and set(residents) <= made, residents)
+        # (the references to the parts left behind were cut as it was staged: dropped with no name)
+        self.assertEqual(van['dropped'], [])
+
+
 HIGHWAY, NO_HIGHWAY = labpaths.install_map('URB_Highway1')
 AMMO, NO_AMMO = labpaths.install_map('URB_MilitaryAmmo')
 

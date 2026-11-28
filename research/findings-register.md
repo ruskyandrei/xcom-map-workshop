@@ -28,6 +28,10 @@ Statuses:
   `DestroyedEvents`), saved by every placed actor; no map saves a state; the maps place 29 pieces broken by their mesh
   alone, and use `SeqAct_SetDestructibleActorState` 28 times on one map, all for mission progress. Read: the look the
   editor builds (the broken props plan, S21).
+- F-252 (28 November, a report on Act1_IntroLevel; read offline): over a grown grid's new area
+  the battle's camera turns straight down. The map's camera blocking volumes stand just outside its own grid, the
+  game's camera turns down whenever it stands inside one, and the Build grew the grid into them. Fixed (KB-37 out):
+  the Build takes out the volumes outside the map's own grid that the grown grid reaches into; verified in EXP-104.
 - F-251 (28 November, EXP-103): a cover blocker one tile wide, its faces on tile lines, leaves the occupied bit on
   every tile of the column past its +X face (with their floor), in the build's tiles and the battle's save alike,
   and none on the column past its -X face; a soldier still walks onto those tiles, and nothing else was seen to come
@@ -448,6 +452,35 @@ Statuses:
 ### F-03: Paint per object
 **Verified** (EXP-05 run 5).
 - Fix: set `TintColor` and call `UpdateTintColor()` on both the car and its glass.
+
+### F-252: A grown grid reached into the map's camera blocking volumes, and the camera turned straight down in them
+**Verified** (28 November 2026, a report on Act1_IntroLevel: the battle's camera often turned to look straight down,
+as if inside a wall, on a map whose grid was grown; read offline from the decompiled game scripts and the install's
+packages; fixed the same day; played in [EXP-104](experiments/EXP-104-grown-grid-camera.md): straight down over the
+new strip before the fix, the usual angle after).
+- **The camera's rule.** `XGCameraView.PitchCameraToAvoidObstacles`, run while a view keeps its target in sight
+  (`m_bKeepTargetInView`): when the target is hidden from the camera (`Helpers.isVisibilityBlocked`) or the camera
+  stands inside any `GameCameraBlockingVolume` (`EncompassesPoint`; the list is gathered once, in `PostBeginPlay`), it
+  turns the pitch down by 1/32 of a turn at a time, until neither holds or it is straight down, and eases there.
+- **What the maps hold.** A cooked camera blocking volume saves no brush model; its shape is its BrushComponent's
+  convex hull (`BrushAggGeom`, each `KConvexElem`'s `ElemBox` in the volume's space). Act1_IntroLevel (grid x -5377 to
+  575, y -1248 to 576) has four, standing just outside its grid and 1,360 to 2,064 units high: x -2541 to 547, y 819
+  to 2547; x 531 to 2179, y 1107 to 2835; and two to the south (y -3693 to -1197 and -1389). Of the 41 maps with an
+  export in the cache read, 23 have such volumes; most stand outside their grid, some inside (HQ assault, Temple
+  Ship, the supply ship).
+- **The report's project.** It grows Act1_IntroLevel from 62 by 19 tiles to 62 by 35, from the map's corner: the new
+  area is y 576 to 2112, which the first two volumes reach into, and its plain EW landing zone (286, 1007) stands in
+  the first. A camera looking at a tile there stands about 900 units back and 900 up, inside the volume, so it turns
+  straight down. The Build's grid growth (`shell.py --grid`) lays ground and tiles over the new area and leaves the
+  volumes; only a clear of the pieces takes them out (`native_copy.CLEAR_PARTS`).
+- **Only the camera reads them.** `GameCameraBlockingVolume` ignores every collision but a camera's (its class's own
+  words), and the camera rule's sight test traces volumes only: units, shots, sight and paths go through them, and a
+  cleared map has taken all of them out since the Clear map plan.
+- **Fixed.** When the grid grows, the Build's shell stage (`shell.camera_volumes_out`) takes out of the level's actor
+  list each camera blocking volume that stands outside the map's own grid and reaches into the grown one (its box
+  from its brush, else from its saved hull: `native_copy.hull_box`); one that reaches into the map's own grid is the
+  designer's and stays. The build's manifest names them (`shell.grid.cameraVolumesOut`). On Act1_IntroLevel grown
+  to 62 by 35, `GameCameraBlockingVolume_0` and `_9` go and the two to the south stay.
 
 ### F-251: A cover blocker's +X face on a tile line leaves the next column's tiles marked occupied
 **Open** (28 November 2026, [EXP-103](experiments/EXP-103-long-blocker-and-hiding-gable.md): read with
@@ -2795,6 +2828,50 @@ saves; a game run settles it, the plan's D5).
   `SeqAct_AddDestructibleActorEvent` (122 uses on 27 levels), finding pieces by archetype (`ArchetypeFilter`) or class.
 - **So** the editor builds a prop broken by its look (the broken props plan, S21): the state's mesh, materials and
   collision written on the piece, its events emptied, as the maps' own pre-broken pieces are (F-261, F-262).
+### F-257: A van's building lists its parts, not always its cab; whose it is, its parts tell
+**Fixed** (28 November 2026, the broken props and car parts plan's P2: read offline over every level package of the
+install, LWR 3.00.00 beta 19, with `native_copy.level_cars` and `van_buildings`).
+- **What a van's building lists.** Of the install's 535 cars and vans (52 maps), 49 vans have a building of their
+  own: one whose floors list mostly the van's parts (`piece_flags.van_building`, more than half). Its cab is listed in
+  32 of them and its glass in 27; a moving van's building lists neither (URB_Bar's XComBuildingVolume_1 lists the van's
+  five walls and rear door, its base and roof, not its cab 101 or glass 15). So the parts present cannot tell whose a
+  building is once some are deleted, and before S22 the Build took a van's building out (or a copy left it behind) when
+  more than half of what it lists was hidden (or missing from the copy), though the cab stood.
+- **The rule now.** Whose a building is: the half rule over all the van's parts, the cab, its glass and every piece of
+  the prefab instance that placed the cab (`level_cars`; for a copy of a van of another map, staged with no prefab
+  instance, the pieces copied with it as well). What becomes of it: it follows the cab
+  (`piece_flags.van_building_fate`, the page's `floors.js vanBuildingFate` with `van_building_cases.json`): out with
+  the cab, carried by a copy holding the cab and its glass, kept while the cab stands. A kept building lets go of the
+  van's parts taken out (its floors, its roof's mesh group, its floor volumes' lists: `tidy_van_buildings`, read back by
+  `verify_van_lists`), and a copy made without a part drops it from the copy's lists.
+- **Whole vans as before.** For each of the 535 the rule gives the building the half rule gave it before, deleted or
+  copied whole and by its cab alone; a car parked in a building (CSmallScout_Roadhouse's two inside the roadhouse) takes
+  none.
+
+### F-256: A car's parts are actors of their own, linked four ways; the game's maps place cars with a part missing
+**Read** (27 November 2026: a survey of every level package of the install, LWR 3.00.00 beta 19, for the broken props
+and car parts plan; what the editor builds on since 28 November, S22).
+- **No attachment.** A car's or van's parts are level actors placed by one prefab instance: no part has a `Base`, an
+  owner or an attach reference to another. A part kept alone is an ordinary destructible prop (a door, a flat-bed's
+  side cover, a van's wall: `METAL`, gone or a wreck mesh when destroyed) or plain scenery (a van's base and roof, a
+  flat-bed's rear).
+- **The links.** Over 535 car and van groups on 63 maps (526 prefab instances of 42 templates and 9 bare pairs; the
+  grounded Skyrangers left out): the body's `HidingPartner` names its glass (535); the glass's fragment columns
+  (`DestructibleCache`) name the body and parts (533); `AffectedChildren` of a body or a van's wall name its doors and
+  panels (115: open-door cars and vans only); a van's building volume lists its parts in its floors' cached actors and
+  mesh groups (53), its floor volumes' inclusion and exclusion lists a part (21).
+- **The blast** is the body's own destroyed event (`RadialDamage`); nothing in it names a part, so a car without a door
+  burns and explodes as a car.
+- **The game's own cars without a part.** 31 of the 526 car and van prefab instances have a member with no instance:
+  `PRE_FlatBedTruck` on EWI_ChryssalidHive without its left side cover, a `PRE_CarCompactAAllOpen` (DLC2_1_Portent)
+  and a `PRE_SUVDriver` (URB_Highway1) without the driver's door, moving vans without doors, walls, or (two short
+  vans) their building.
+- **What the editor makes of it** (S22). An assembly's core always goes together: a car's or van's body and its glass,
+  a door's leaf, a ladder (`compiler.assembly_core`, `families.json`'s `core`). The other parts go with it while the
+  page's Linked pieces is on; with it off each is picked, moved, copied and deleted alone. The compiler builds the core
+  with the parts the same edit takes along as one assembly, a part edited on its own as a piece of its own, and warns
+  of a core edited in part. The Build already takes a deleted piece out of every other's `AffectedChildren` and every
+  fragment column, and a copy of an assembly keeps only its own members' links.
 
 ### F-139: A broken roof the game keeps whole broke further in battle
 **Verified** (19 November 2026: fixed the same day, played in [EXP-83](experiments/EXP-83-kept-roofs.md) run A).

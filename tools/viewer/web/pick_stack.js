@@ -10,7 +10,8 @@ export const STEP_REST = 150;
 
 /** The distinct things under the cursor, nearest first. `hits` ({ id, distance, ... }: a piece's part met by the ray,
  *  a marker or a box near the pointer, `distance` from the camera); `unitOf(hit)` the key of what selecting it takes
- *  (a piece: its actor's parts, its assembly and its linked pieces, never the user's groups), or null to leave it out.
+ *  (a piece: its actor's parts, its assembly's core and, with that switch on, its linked pieces, never the user's
+ *  groups), or null to leave it out.
  *  Each thing comes once, at its nearest hit, which stands for it (its fields, and `unit`: its key). */
 export function stackOf(hits, unitOf) {
   const seen = new Map();

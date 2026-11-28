@@ -379,6 +379,24 @@ class GrownIntroScenery(unittest.TestCase):
         kept = names(shell.scenery_to_walk(self.own, g0, 95, 25, 18, floor_off=['XComLevelActor_13']))
         self.assertEqual(every - kept, {'XComLevelActor_13'})
 
+    def test_the_camera_volumes_the_new_area_reaches_go(self):
+        # F-252, KB-37: the two north of the map's own grid, which the grown area reaches, go; the one that reaches
+        # 51 units into the map's own grid (its designer's) and the one the grown area doesn't reach stay
+        gone = {v['actor'] for v in self.report['resized']['cameraVolumesOut']}
+        self.assertEqual(gone, {'GameCameraBlockingVolume_0', 'GameCameraBlockingVolume_9'})
+        live = shell.listed(self.p)
+        for name in ('GameCameraBlockingVolume_0', 'GameCameraBlockingVolume_9'):
+            self.assertNotIn(self.actor(self.p, name), live)
+        for name in ('GameCameraBlockingVolume_1', 'GameCameraBlockingVolume_2'):
+            self.assertIn(self.actor(self.p, name), live)
+
+    def test_a_camera_volume_is_read_from_its_saved_hull(self):
+        # a cooked camera blocking volume saves no brush model: its shape is its brush component's convex hull
+        i = self.actor(self.own, 'GameCameraBlockingVolume_0')
+        self.assertEqual(self.own.own(i, 'Brush', 0), 0)
+        lo, hi = native_copy.hull_box(native_copy.Walker(self.own, None), self.own, i)
+        self.assertEqual([round(v) for v in lo + hi], [-2541, 819, -80, 547, 2547, 2064])
+
     def test_nothing_else_changes_its_collision(self):
         # a street block south of the grid that crosses only the map's own area, the backdrop's buildings, and the
         # ground the map plays on keep theirs

@@ -11,6 +11,11 @@ run through browser_smoke.py --only <name>.
   is still in the group after (a click takes the group, the piece where it was moved to); deleted alone, the group
   keeps the rest. A room's wall is picked alone with its Wall section. On Bar, a car's glass is never picked without
   its body.
+- car-parts (the broken props and car parts plan, S22; on Bar): with Linked pieces off, a click on the sedan's driver's
+  door picks that door alone (no "Moves with" chip), on its body its body and glass, on a door's leaf the leaf alone and
+  on its frame the frame alone; with it on, a click on the driver's door picks the whole car and the "Moves with 3
+  other pieces" chip says so, and a door's leaf picks its frame too. The driver's door copied alone with Linked pieces
+  off and pasted is one piece, which compiles as a prop of its own (the compiler's part: test_compiler.py).
 """
 import browser_walls as bw
 
@@ -719,3 +724,76 @@ def check_rail_lists(browser, url, open_viewer):
     assert not errors, errors
     page.close()
     return dict(cardsInView=shown)
+
+
+# a map's own piece's root id by its actor (a short name), and the short actor names of what the selection takes
+ROOT_OF = """a => [...viewer.roots.keys()].find(k => { const o = viewer.roots.get(k).userData.source;
+  return !o.added && o.layer === 'base' && o.actor.split('.').at(-1) === a; }) ?? null"""
+SELECTED = "[...new Set(viewer.gizmo.selection().map(r => r.userData.source.actor.split('.').at(-1)))].sort()"
+
+
+def check_car_parts(browser, url, open_viewer):
+    base = url.split('?')[0]
+    errors = []
+    page = open_viewer(browser, base + '?map=URB_Bar', errors)
+    sedan = ['XComDestructibleActor_55', 'XComDestructibleActor_56', 'XComDestructibleActor_71', 'XComFracLevelActor_42']
+    door, body = (page.evaluate(ROOT_OF, n) for n in ('XComDestructibleActor_71', 'XComDestructibleActor_55'))
+    assert door and body, 'Bar has no sedan with its doors open (XComDestructibleActor_55, its door 71)'
+    linked = lambda: 'on' in (page.locator('#editLinked').get_attribute('class') or '').split()  # noqa: E731
+    chips = lambda: page.locator('#details .chips').inner_text()  # noqa: E731
+    assert linked()
+
+    def click_piece(id, other):
+        """A real click on the piece `id`: the camera on its far side from the piece `other`, looking at its middle."""
+        page.evaluate('viewer.select(null)')
+        at, away = page.evaluate(MIDDLE, id), page.evaluate(MIDDLE, other)
+        page.evaluate(ALONG, [at, away, 260, 40]); page.wait_for_timeout(200)
+        x, y = page.evaluate('p => viewer.screenOf(p)', at)
+        page.mouse.move(x, y); page.mouse.click(x, y); page.wait_for_timeout(150)
+        return page.evaluate(SELECTED)
+    # Linked pieces off: the door alone, no chip; the body with its glass
+    page.locator('#editLinked').click()
+    assert not linked()
+    got = click_piece(door, body)
+    assert got == ['XComDestructibleActor_71'], got
+    assert 'Moves with' not in chips(), chips()
+    page.evaluate('id => viewer.select(id)', body)
+    assert page.evaluate(SELECTED) == ['XComDestructibleActor_55', 'XComFracLevelActor_42'], page.evaluate(SELECTED)
+    assert 'Moves with 1 other piece' in chips(), chips()
+    # a door's leaf alone, its frame alone
+    families = page.evaluate('viewer.families()')
+    framed = next(a for a in families['assemblies'] if a['family'] == 'door')
+    leaf = framed['pivot'].split('.')[-1]
+    frame = next(m for m in framed['members'] if m != framed['pivot']).split('.')[-1]
+    for name in (leaf, frame):
+        page.evaluate('id => viewer.select(id)', page.evaluate(ROOT_OF, name))
+        assert page.evaluate(SELECTED) == [name], (name, page.evaluate(SELECTED))
+    # The driver's door copied alone and pasted: one piece, picked alone, its own link tag
+    page.evaluate('id => viewer.select(id)', door)
+    count = page.evaluate('viewer.roots.size')
+    box = page.locator('#viewport > canvas').bounding_box()
+    cx, cy = box['x'] + box['width'] / 2, box['y'] + box['height'] / 2
+    page.evaluate('document.activeElement?.blur?.()')
+    page.keyboard.press('Control+c'); page.mouse.move(cx, cy); page.keyboard.press('Control+v')
+    page.wait_for_function('viewer.placing()?.ghost.visible'); page.mouse.click(cx, cy)
+    page.wait_for_function('n => viewer.roots.size > n', arg=count)
+    parts = page.evaluate("id => [...viewer.roots.values()].filter(r => r.userData.source.actor === viewer.roots.get(id).userData.source.actor).length", door)
+    assert page.evaluate('viewer.roots.size') == count + parts, (page.evaluate('viewer.roots.size'), count, parts)
+    copy = page.evaluate("[...viewer.roots.values()].find(r => r.userData.source.added?.from.actor.endsWith('XComDestructibleActor_71')).userData.source")
+    page.evaluate('id => viewer.select(id)', copy['id'])
+    assert page.evaluate('viewer.gizmo.selection().length') == parts
+    page.keyboard.press('Control+z')
+    assert page.evaluate('viewer.roots.size') == count
+    # Linked pieces on: a click on the door takes the whole car, and the chip says so; a door's leaf takes its frame
+    page.locator('#editLinked').click()
+    assert linked()
+    got = click_piece(door, body)
+    assert got == sedan, got
+    assert 'Moves with 3 other pieces' in chips(), chips()
+    page.evaluate('id => viewer.select(id)', page.evaluate(ROOT_OF, leaf))
+    assert page.evaluate(SELECTED) == sorted([leaf, frame]), page.evaluate(SELECTED)
+    page.evaluate('viewer.select(null)')
+    assert page.evaluate('viewer.changes().total') == 0
+    assert not errors, errors
+    page.close()
+    return dict(door='XComDestructibleActor_71', car=len(sedan), framed=[leaf, frame])

@@ -47,6 +47,10 @@ A map as it is that keeps its own cursor volumes and is given a larger grid (gro
 a building, keep their places), and with more levels the map's topmost plain volume is cloned into even storeys over
 the whole grid from the top of its own up to the grid's new top, numbered on from its highest floor.
 
+A larger grid also takes out of the level's actor list the map's camera blocking volumes that stand outside its own
+grid and reach into the new area (camera_volumes_out; findings register F-252): the game's camera turns straight down
+while it stands inside one, and the maps place them just outside their play area.
+
   python -B tools/bake/shell.py <map.upk> <out dir> [--donor URB_Bar] [--cooked <CookedPCConsole>] [--grid NX NY]
                                 [--levels NZ] [--grid-lines | --hide-ground] [--ambient-light] [--building] [--clear]
 
@@ -200,6 +204,34 @@ def set_span(walker, g, p, index, spans, like=None, props=None):
     g.relocate(index, bytes(data))
     return [location[k] + whole * scale[k] * (origin[k] - extent[k]) for k in range(3)] + \
            [location[k] + whole * scale[k] * (origin[k] + extent[k]) for k in range(3)]
+
+
+def camera_volumes_out(walker, g, p, old, box):
+    """The map's camera blocking volumes that a grown grid reaches into, taken out of the level's actor list (findings
+    register F-252, KNOWN-BUGS.md KB-37): the game's camera turns down, to straight down, while it stands inside one
+    (XGCameraView.PitchCameraToAvoidObstacles), and the maps place them just outside their play area. A volume that
+    stands outside the map's own grid `old` ([x0, y0, z0, x1, y1, z1]) and reaches into the grown one `box` goes; one
+    that reaches into the map's own grid is the map's own design and stays, as does one that can't be read. Only the
+    camera reads them (GameCameraBlockingVolume ignores every other collision). Returns [dict(actor, box)]."""
+    live = listed(p)
+    gone, out = set(), []
+    for index in actors(p, 'GameCameraBlockingVolume'):
+        if index not in live:
+            continue
+        found = native_copy.brush_box(p, index) if p.own(index, 'Brush', 0) > 0 and not any(
+            p.own(index, 'Rotation', [0, 0, 0])) else native_copy.hull_box(walker, p, index)
+        if found is None:
+            continue
+        lo, hi = found
+
+        def reaches(grid):
+            return lo[0] < grid[3] and hi[0] > grid[0] and lo[1] < grid[4] and hi[1] > grid[1]
+        if reaches(box) and not reaches(old):
+            gone.add(index)
+            out.append(dict(actor=p.name(index).rsplit('.', 1)[-1], box=[round(v, 1) for v in lo + hi]))
+    if gone:
+        native_copy.empty_slots(g, p, gone)
+    return sorted(out, key=lambda v: v['actor'])
 
 
 def grow_cursors(walker, g, p, own, old, box):
@@ -623,6 +655,8 @@ def equip(map_path, out, cooked=None, donor=DONOR, schema=None, grid=None, groun
         add += more
         box = [box[0], box[1], box[2], box[0] + 96.0 * grid[0], box[1] + 96.0 * grid[1],
                box[5] if levels == size['nz'] else box[2] + 64.0 * levels]
+        # the camera blocking volumes the grown grid reaches into (F-252)
+        report['resized']['cameraVolumesOut'] = camera_volumes_out(walker, g, p, old, box)
     if hide:
         import world_grid
         origin = [float(round(v)) for v in box[:3]]

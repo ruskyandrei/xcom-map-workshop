@@ -894,7 +894,8 @@ GRID_EDITS = """async () => {
 def check_recipe(page):
     """The pose rule of ladders, doors, cars and vans (private/plans/done/cars-doors-ladders-plan.md, sections 3.2 and
     8), on Bar (the page's pose rule on the compiler's cases is shared_cases_test.mjs's): the map's assemblies are
-    served; a door selects with its frame, linked pieces on or off, and its copy keeps them together. Such a piece moves
+    served, each with its core; a door selects with its frame with linked pieces on, its leaf alone with it off (S22),
+    and its copy keeps them together. Such a piece moves
     as any piece does under every snap (the recipe snap went on 21 November 2026: the custom geometry improvements
     plan, D4): with snap off a typed move takes it off the grid, its chip says so, and the piece panel's Align to Game
     pose puts it back on its rule; under tile snap a typed move and turn step whole tiles, levels and quarter turns
@@ -920,12 +921,15 @@ def check_recipe(page):
         page.mouse.click(cx + dx, cy)
         page.wait_for_function('n => viewer.roots.size > n', arg=n)
 
-    # A door selects with its frame, whatever linked pieces says.
+    # A door selects with its frame with linked pieces on, its leaf alone with it off (its core: S22).
     door = first('door')
+    assert door['core'] == [door['pivot']], door
+    assert all(a['core'] for a in families['assemblies'])
     linked_on = 'on' in (page.locator('#editLinked').get_attribute('class') or '')
     for _ in range(2):
+        on = 'on' in (page.locator('#editLinked').get_attribute('class') or '')
         page.evaluate('id => viewer.select(id)', root_of(door['pivot']))
-        assert selected_actors() == door['members'], (selected_actors(), door)
+        assert selected_actors() == (door['members'] if on else [door['pivot']]), (selected_actors(), door, on)
         page.locator('#editLinked').click()
     assert ('on' in (page.locator('#editLinked').get_attribute('class') or '')) == linked_on
     # A ladder with snap off: no pose rule held, and a typed move takes it off the grid (its chip says so; the Build
@@ -1409,7 +1413,8 @@ def check_map_buildings(page):
 
 def check_van_buildings(page):
     """Discord B15: the grey boxes of a van's own building show what the Build does with it: its van deleted, they go;
-    moved, they follow it; with the map's pieces cleared, no grey box is left; each undone."""
+    moved, they follow it; copied, the copy has boxes of its own; with the map's pieces cleared, no grey box is left;
+    each undone."""
     vans = [a for a in (page.evaluate('viewer.families()') or {}).get('assemblies', []) if a['family'] == 'van']
     if not vans or not any(o['van'] for o in page.evaluate('viewer.ownBoxes()')):
         return skip('map-buildings', 'the map has no van with a building of its own')
@@ -1441,6 +1446,32 @@ def check_van_buildings(page):
         assert all(abs(m['box'][k] - o['box'][k] - (192 if k in (0, 3) else 0)) < 0.01 for k in range(6)), (o, m)
     carried = page.evaluate('n => viewer.allBuildings().find(b => b.name === n).floors[0].boxes[0].min[0]', building)
     assert abs(carried - min(o['box'][0] for o in moved if o['floor'] == 0)) < 0.01, carried
+    page.keyboard.press('Control+z')
+    assert page.evaluate('viewer.ownBoxes()') == before
+    # copied (Ctrl+C, Ctrl+V): the copy brings a building of its own, its boxes carried from the van's to the copy
+    # (the Build clones the van's building for the copy); the copy deleted, they go; both undone
+    page.evaluate('id => viewer.select(id)', pivot)
+    count = page.evaluate('viewer.roots.size')
+    view = page.locator('#viewport > canvas').bounding_box()
+    cx, cy = view['x'] + view['width'] / 2, view['y'] + view['height'] / 2
+    page.keyboard.press('Control+c'); page.mouse.move(cx, cy); page.keyboard.press('Control+v')
+    page.wait_for_function('viewer.placing()?.ghost.visible'); page.mouse.click(cx, cy)
+    page.wait_for_function('n => viewer.roots.size > n', arg=count)
+    copy_pivot = page.evaluate("""a => [...viewer.roots.values()].find(r => r.userData.source.added
+                                    && r.userData.source.added.from.actor.split('.').at(-1) === a).userData.source.id""", short(van['pivot']))
+    copies = [o for o in page.evaluate('viewer.ownBoxes()') if o['copy']]
+    assert len(copies) == len(mine) and all(o['building'] == building and o['van'] for o in copies), copies
+    # (a piece's box is [x0, x1, y0, y1, z0, z1], a grey box [x0, y0, z0, x1, y1, z1])
+    moved_by = [b - a for a, b in zip(page.evaluate('id => viewer.pieceBox(id)', pivot), page.evaluate('id => viewer.pieceBox(id)', copy_pivot))]
+    shift = [moved_by[k] for k in (0, 2, 4, 1, 3, 5)]
+    for o, c in zip(mine, copies):
+        assert all(abs(c['box'][k] - o['box'][k] - shift[k]) < 0.5 for k in range(6)), (o, c, shift)
+    assert [o for o in page.evaluate('viewer.ownBoxes()') if not o['copy']] == before
+    page.evaluate('id => viewer.select(id)', copy_pivot)
+    page.evaluate('document.activeElement?.blur?.()'); page.keyboard.press('Delete')
+    assert not any(o['copy'] for o in page.evaluate('viewer.ownBoxes()'))
+    page.keyboard.press('Control+z')
+    assert len([o for o in page.evaluate('viewer.ownBoxes()') if o['copy']]) == len(mine)
     page.keyboard.press('Control+z')
     assert page.evaluate('viewer.ownBoxes()') == before
     # the map's pieces cleared: no grey box (the Build takes every building of a cleared map); undone, back
@@ -6948,6 +6979,9 @@ CHECKS = (
           needs=('projects',), full=False),
     Check('same-controls', lambda c: __import__('browser_controls').check_same_controls(c.browser, c.page.url, open_viewer),
           'the same controls on a landing zone, a spawn point, a floor box and a piece (Bar) and a diagonal cover mark (the farm)', full=False),
+    Check('car-parts', lambda c: __import__('browser_controls').check_car_parts(c.browser, c.page.url, open_viewer),
+          "a car's parts apart: with Linked pieces off a click picks a car's door alone, a door's leaf or frame alone, the "
+          'body with its glass; with it on the whole car (Bar)', full=False),
     Check('open-window', lambda c: __import__('browser_open_window').check_open_window(c.browser, c.page.url, open_viewer),
           "the button for the map or the prefab, its menu and the Open window's Maps and Prefabs sides", needs=('projects',), full=False),
     Check('rail-lists', lambda c: __import__('browser_controls').check_rail_lists(c.browser, c.page.url, open_viewer),
@@ -6955,6 +6989,8 @@ CHECKS = (
     Check('diagonal', lambda c: __import__('browser_diagonal').check_diagonal(c.browser, c.page.url, open_viewer),
           'the Diagonal cover view on the farm: corners switched, a mark moved, deleted, reset and added', full=False),
     Check('select-kind', editing('select_kind'), 'Select all of a kind on pieces, and their flags set together', when=ON_MAP, full=False),
+    Check('car-part-delete', editing('car_part_delete'), "a car's door deleted alone with Linked pieces off, the project compiled "
+          'with one delete and no warning; the whole car with it on (Bar)', needs=('projects',), full=False),
     Check('flags-gate', editing('flags_gate'), 'the Flags group asks before opening a prop\'s pathing gate', when=ON_MAP, full=False),
     Check('floor-listing', editing('floor_listing'), 'Hides with its building\'s floor: a piece that collides with nothing ticked, '
           'its record, one undo step, the cutaway\'s listing; a colliding one ticked and greyed (F-148)', when=ON_MAP, full=False),
@@ -7104,10 +7140,10 @@ ALL_RUNS = (
     dict(name='editing', map='URB_Bar', smoke=['--projects', '--only', 'made-prefab,modals,reset-all,draw-errors,look-undo,failed-reads,'
                                                                         'let-go,paste-buildings,squad-read,ladder-floor,small-defects,'
                                                                         'grid-panel,made-break,made-openings,rock-corner,select-kind,diagonal,'
-                                                                        'flags-gate,prepare-routes']),
+                                                                        'flags-gate,prepare-routes,car-part-delete']),
     dict(name='documents', map='URB_Bar', smoke=['--projects', '--only', 'documents']),
     dict(name='controls', map='URB_Bar', smoke=['--projects', '--only', 'step-pick,step-views,carried-copy,same-controls,rail-lists,'
-                                                                         'open-window,precache-pictures']),
+                                                                         'open-window,precache-pictures,car-parts']),
     dict(name='police', map='URB_PoliceStation', smoke=['--projects', '--only', 'walls,looks,room-buttons,light-bar,free-handles,texture-mapping,'
                                                                           'floor-listing']),
     dict(name='temple', map='TempleShip', smoke=['--only', 'temple-interior,temple-look']),

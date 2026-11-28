@@ -21,7 +21,8 @@ import { createLibraryBrowser, THUMB_SIZES, thumbKeys } from './library.js';
 import { api as prefabApi, createPrefabTab } from './prefabs.js';
 import { createPrefabLibrary } from './prefab_library.js';
 import { emptyPrefabScene, orderedWrites } from './prefab_document.js';
-import { isStream } from './piece_records.js';
+import { fromOf, isStream } from './piece_records.js';
+import { assemblyPlace } from './link_rule.js';
 import { activeMapId, allRoots, areaShown, assigning, breaking, builderMode, cachePrefix, coverDrag, data, lighting, projectAtmosphere,
          effectsDirty, effectsOn, eventMemo, floorTileLayer, geometryCache, ghostDirty, gridDrag, gridTool, groupIndex, lastLightSync,
          leaving, library, libraryRecords, libraryScope, lightDrag, lightRoots, lightsDirty, lightsOn, likenessOn,
@@ -220,7 +221,9 @@ const gizmo = createGizmo({ world, camera, dom: renderer.domElement, orbit: cont
                               return g ? topLocked(g)?.id ?? null : o.isVolume ? memberOf(o) : null;
                             },
                             fixed: o => isStream(o) || Boolean(o.isLight && lightViewOnly(o)) || Boolean(o.isEffect && effectViewOnly(o, 'move')),
-                            assemblyOf: o => (o.isLight || o.isVolume || o.isEffect ? null : assemblyOf(o)?.pivot ?? null),
+                            // (its place in its assembly: the core always goes with it, the other parts with linked
+                            // pieces on, link_rule.js)
+                            assemblyOf: o => (o.isLight || o.isVolume || o.isEffect ? null : assemblyPlace(assemblyOf(o), fromOf(o).actor)),
                             // (a free-form made piece stands anywhere: its template's pose rule is not its own)
                             recipe: root => (root.userData.light || root.userData.volume || root.userData.effect || isFree(root.userData.source.added?.generated)
                               ? null : recipeOf(root.userData.source)), gridOrigin,

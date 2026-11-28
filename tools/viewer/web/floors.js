@@ -718,16 +718,44 @@ export function carriedListing(saved, oldRule, newRule, floorMap) {
   return { entries: now, kept: false };
 }
 
-/** What the Build makes of a van's own building (Discord B15): `listed` the actors its floors list, `deleted` and
- *  `moved` the pieces the project deleted and moved (actor names). The half rule is piece_flags.py van_building's
- *  (van_building_cases.json both sides read): the Build takes the building out when more than half of what it lists is
- *  hidden (native_copy.py hide_van_buildings; a moved original is hidden and copied), and a moved van's copy brings a
- *  clone of it carried by the van's move when more than half of what it lists moved. 'stays', 'moved' or 'gone'. */
-export function vanBuildingFate(listed, deleted, moved) {
-  const own = new Set(listed), gone = new Set(deleted), went = new Set(moved);
-  const half = set => [...own].filter(a => set.has(a)).length * 2 > own.size;
-  if (!own.size || !half(new Set([...gone, ...went]))) return 'stays';
-  return half(went) ? 'moved' : 'gone';
+/** Whether a building whose floors list `listed` (actor names) is the van's own whose parts are `parts` (all of
+ *  them): more than half of what it lists is among them. piece_flags.py van_building's rule, the compiler's and the
+ *  Build's (van_building_cases.json both sides read). */
+export function vanOwnBuilding(listed, parts) {
+  const own = new Set(listed), mine = new Set(parts);
+  return own.size > 0 && [...own].filter(a => mine.has(a)).length * 2 > own.size;
+}
+
+/** What the Build makes of a van's own building (Discord B15; the broken props and car parts plan, S22): it follows
+ *  the van's cab, `core[0]` (`core` the cab and its glass, actor names), whatever becomes of its other parts.
+ *  `deleted` and `moved` the pieces the project deleted and moved. 'gone' when the cab is deleted, or moved apart from
+ *  the rest of its core (moved apart, the cab is a piece of its own); 'moved' when the whole core moved (the van's copy
+ *  brings a clone of it, carried by the cab's move); else 'stays'. piece_flags.py van_building_fate's rule, the
+ *  Build's (native_copy.py van_buildings; van_building_cases.json both sides read). */
+export function vanBuildingFate(core, deleted, moved) {
+  const gone = new Set(deleted), went = new Set(moved), [cab] = core;
+  if (gone.has(cab)) return 'gone';
+  if (went.has(cab)) return core.every(a => went.has(a)) ? 'moved' : 'gone';
+  return 'stays';
+}
+
+/** The copies of a van's pieces that bring a clone of its building: the Build gives each assembly of copies (copies
+ *  made together, one move from their originals: compiler.py groups them so) a clone of the van's building when it
+ *  copies the van's cab and its glass (native_copy.py van_buildings: the building follows the cab, as vanBuildingFate
+ *  reads it; S22), carried by that move. `core` the van's cab and its glass (actor names), `copies`
+ *  [{ from: the original's actor, move: the copy's move from its original, 16 numbers column-major }].
+ *  [{ move, actors: the core's copies }]: each group of copies sharing one move (to a thousandth in its turn, half a
+ *  unit in its place) that copies the whole core. */
+export function vanCopies(core, copies) {
+  const groups = [];
+  const same = (a, b) => a.every((v, k) => Math.abs(v - b[k]) < (k >= 12 ? 0.5 : 1e-3));
+  for (const c of copies) {
+    if (!core.includes(c.from)) continue;
+    let group = groups.find(g => same(g.move, c.move));
+    if (!group) groups.push(group = { move: [...c.move], actors: new Set() });
+    group.actors.add(c.from);
+  }
+  return groups.filter(g => core.every(a => g.actors.has(a))).map(g => ({ move: g.move, actors: [...g.actors].sort() }));
 }
 
 /** The tiles world boxes stand on, as the Build's native_copy.changed_tiles works them out: each box

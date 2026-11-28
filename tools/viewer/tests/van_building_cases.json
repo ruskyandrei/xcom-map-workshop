@@ -1,9 +1,26 @@
-[
-  {"why": "nothing of it hidden", "listed": ["Van_1", "Van_2", "Van_3", "Van_4", "Skid_1"], "parts": [], "own": false},
-  {"why": "half hidden: the rule is more than half", "listed": ["Van_1", "Van_2", "Van_3", "Van_4"], "parts": ["Van_1", "Van_2"], "own": false},
-  {"why": "more than half hidden", "listed": ["Van_1", "Van_2", "Van_3", "Van_4", "Skid_1"], "parts": ["Van_1", "Van_2", "Van_3"], "own": true},
-  {"why": "the van's parts, not the litter under it", "listed": ["Van_1", "Van_2", "Van_3", "Van_4", "Skid_1"], "parts": ["Van_1", "Van_2", "Van_3", "Van_4"], "own": true},
-  {"why": "only the litter under it", "listed": ["Van_1", "Van_2", "Van_3", "Van_4", "Skid_1"], "parts": ["Skid_1"], "own": false},
-  {"why": "pieces it doesn't list count for nothing", "listed": ["Van_1", "Van_2"], "parts": ["Car_1", "Car_2", "Car_3"], "own": false},
-  {"why": "a building that lists nothing", "listed": [], "parts": ["Van_1"], "own": false}
-]
+{
+  "own": [
+    {"why": "nothing of it among the parts", "listed": ["Van_1", "Van_2", "Van_3", "Van_4", "Skid_1"], "parts": [], "own": false},
+    {"why": "half of what it lists: the rule is more than half", "listed": ["Van_1", "Van_2", "Van_3", "Van_4"], "parts": ["Van_1", "Van_2"], "own": false},
+    {"why": "more than half of what it lists", "listed": ["Van_1", "Van_2", "Van_3", "Van_4", "Skid_1"], "parts": ["Van_1", "Van_2", "Van_3"], "own": true},
+    {"why": "the van's parts, not the litter under it", "listed": ["Van_1", "Van_2", "Van_3", "Van_4", "Skid_1"], "parts": ["Cab", "Glass", "Van_1", "Van_2", "Van_3", "Van_4"], "own": true},
+    {"why": "a moving van's building lists neither its cab nor its glass", "listed": ["Van_1", "Van_2", "Van_3"], "parts": ["Cab", "Glass", "Van_1", "Van_2", "Van_3", "Door_1"], "own": true},
+    {"why": "only the litter under it", "listed": ["Van_1", "Van_2", "Van_3", "Van_4", "Skid_1"], "parts": ["Skid_1"], "own": false},
+    {"why": "pieces it doesn't list count for nothing", "listed": ["Van_1", "Van_2"], "parts": ["Car_1", "Car_2", "Car_3"], "own": false},
+    {"why": "a car parked in a building is a small part of it", "listed": ["Cab", "Glass", "Wall_1", "Wall_2", "Wall_3", "Floor_1"], "parts": ["Cab", "Glass"], "own": false},
+    {"why": "a building that lists nothing", "listed": [], "parts": ["Van_1"], "own": false}
+  ],
+  "fate": [
+    {"why": "nothing done to its van", "core": ["Cab", "Glass"], "deleted": [], "moved": [], "fate": "stays"},
+    {"why": "a wall deleted: its cab stands", "core": ["Cab", "Glass"], "deleted": ["Van_1"], "moved": [], "fate": "stays"},
+    {"why": "every wall, its base and roof deleted: its cab stands", "core": ["Cab", "Glass"], "deleted": ["Van_1", "Van_2", "Van_3", "Van_4"], "moved": [], "fate": "stays"},
+    {"why": "a wall moved off it: its cab stands", "core": ["Cab", "Glass"], "deleted": [], "moved": ["Van_1"], "fate": "stays"},
+    {"why": "its glass deleted alone: its cab stands", "core": ["Cab", "Glass"], "deleted": ["Glass"], "moved": [], "fate": "stays"},
+    {"why": "the van deleted whole", "core": ["Cab", "Glass"], "deleted": ["Cab", "Glass", "Van_1", "Van_2"], "moved": [], "fate": "gone"},
+    {"why": "its cab deleted, its walls left", "core": ["Cab", "Glass"], "deleted": ["Cab", "Glass"], "moved": [], "fate": "gone"},
+    {"why": "the van moved whole", "core": ["Cab", "Glass"], "deleted": [], "moved": ["Cab", "Glass", "Van_1", "Van_2"], "fate": "moved"},
+    {"why": "the van moved without a wall it lost", "core": ["Cab", "Glass"], "deleted": ["Van_1"], "moved": ["Cab", "Glass", "Van_2"], "fate": "moved"},
+    {"why": "its cab and glass moved, its walls left where they stand", "core": ["Cab", "Glass"], "deleted": [], "moved": ["Cab", "Glass"], "fate": "moved"},
+    {"why": "its cab moved apart from its glass: a piece of its own", "core": ["Cab", "Glass"], "deleted": [], "moved": ["Cab", "Van_1"], "fate": "gone"}
+  ]
+}

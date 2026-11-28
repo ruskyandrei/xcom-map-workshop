@@ -1,6 +1,7 @@
 """The families of pieces and a map's assemblies, for the editor page (private/plans/done/cars-doors-ladders-plan.md, sections
-3.3 and 3.4): GET /maps/<id>/families.json. The page always moves an assembly's pieces together (a car's body, glass
-and light bar; a door's leaf and frame), poses the grid families by the recipe snap, and names the milestone of a
+3.3 and 3.4): GET /maps/<id>/families.json. The page always moves an assembly's core together (a car's body and its
+glass, a door's leaf), and its other parts with it while Linked pieces is on (the broken props and car parts plan,
+S22), poses the grid families by the recipe snap, and names the milestone of a
 family that doesn't build yet. All of it comes from the compiler (tools/editor/compiler.py), so the page and the Build
 agree."""
 import json
@@ -48,15 +49,16 @@ def light_table(scene):
 
 
 def families(scene):
-    """table(), the map's assemblies (compiler.assemblies), each once: dict(family, pivot, members, leaves), actor
-    paths of the base level of the map's own package; its ladders' helpers in streamed patches (ladders.helpers); its
+    """table(), the map's assemblies (compiler.assemblies), each once: dict(family, pivot, members, leaves, core), actor
+    paths of the base level of the map's own package (`core`, compiler.assembly_core: what always moves together, a
+    car's body and its glass; the other members go with it when the page's Linked pieces is on); its ladders' helpers in streamed patches (ladders.helpers); its
     landing-zone pieces (compiler.landing_actors: moved or deleted with a warning, F-45); and light_table()."""
     found, seen = [], set()
     for assembly in compiler.assemblies(scene, scene.get('name')).values():
         if assembly['pivot'] in seen: continue
         seen.add(assembly['pivot'])
         found.append(dict(family=assembly['family'], pivot=assembly['pivot'], members=assembly['members'],
-                          leaves=assembly.get('leaves') or []))
+                          leaves=assembly.get('leaves') or [], core=assembly['core']))
     return dict(table(), map=scene.get('name'), assemblies=sorted(found, key=lambda a: a['pivot']),
                 helpers=ladders.helpers(scene), landing=compiler.landing_actors(scene), **light_table(scene))
 

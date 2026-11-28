@@ -270,6 +270,24 @@ class IndexTests(unittest.TestCase):
         self.assertEqual((entry['source']['package'], entry['placeable']), ('URB_Two', True))
 
 
+class RecordCoreTests(unittest.TestCase):
+    def test_a_record_written_without_a_core_is_served_with_one(self):
+        # (the broken props and car parts plan, S22) a car's body and the glass it names always go together; a record
+        # the library wrote before has no core, worked out from its parts' partners as it is read; a door's is its leaf
+        pl = 'TheWorld.PersistentLevel.'
+        car = dict(assembly=dict(family='car', pivot=pl + 'Body', leaves=[], members=[pl + 'Body', pl + 'Door', pl + 'Glass']),
+                   objects=[dict(actor=pl + 'Body', partner=pl + 'Glass'), dict(actor=pl + 'Glass', partner=None),
+                            dict(actor=pl + 'Door', partner=None)])
+        self.assertEqual(library.with_core(car)['assembly']['core'], [pl + 'Body', pl + 'Glass'])
+        door = dict(assembly=dict(family='door', pivot=pl + 'Leaf', leaves=[pl + 'Leaf'], members=[pl + 'Frame', pl + 'Leaf']),
+                    objects=[dict(actor=pl + 'Leaf'), dict(actor=pl + 'Frame')])
+        self.assertEqual(library.with_core(door)['assembly']['core'], [pl + 'Leaf'])
+        # a core it has stays, and a piece of no assembly is as it was
+        kept = dict(car, assembly=dict(car['assembly'], core=[pl + 'Body']))
+        self.assertEqual(library.with_core(kept)['assembly']['core'], [pl + 'Body'])
+        self.assertEqual(library.with_core(dict(objects=[])), dict(objects=[]))
+
+
 class StateTests(unittest.TestCase):
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory(); self.addCleanup(self.temp.cleanup)
@@ -659,6 +677,10 @@ class GameTests(unittest.TestCase):
         self.assertEqual((wreck['look'], wreck['blast']), ('mesh', True))
         self.assertIn(wreck['mesh'], record['meshes'])
         self.assertTrue(all(m in record['materials'] for m in wreck['materials']))
+        # its core as the page is given it (S22): the body and its glass, which always go together; its other parts
+        # are linked pieces
+        served = library.with_core(dict(record, assembly=dict(whole)))
+        self.assertEqual(served['assembly']['core'], sorted([whole['pivot'], body['partner']]))
         self.assertEqual(len(record['grid']), 3)
         # asked for by another part, it is the same assembly
         other = library.piece(self.cache, self.game, dict(package='URB_PoliceStation', level='base',

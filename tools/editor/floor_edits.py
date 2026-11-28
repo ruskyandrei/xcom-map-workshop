@@ -361,12 +361,13 @@ class FloorEdits:
         self._floor_boxes_now = out
         return out
 
-    def floor_note(self, name, src, box, where, old):
+    def floor_note(self, name, src, box, where, old, family=None):
         """The building-floor warning for the copy of `src` (a moved piece's, or an added one) standing in `box`, its
         original in `old`: the Build puts the copy of a piece in a floor's cutaway in the cutaway of the floor it stands
         in (plan step G7), or keeps the original's when neither stands in a floor volume (a ladder on an outer wall).
-        A van's parts say nothing: their own building goes with them (plan section 7.6)."""
-        if (self.c.assemblies.get(src.get('actor')) or {}).get('family') == 'van':
+        A van's parts built with their van (`family` 'van', the copy's) say nothing: their own building goes with them
+        (plan section 7.6); a part moved or copied on its own is a piece of its own (S22)."""
+        if family == 'van':
             return
         if self.c.floor_boxes is None:
             if src.get('floors'):
