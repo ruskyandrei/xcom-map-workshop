@@ -12,7 +12,7 @@ sys.path.insert(0, str(HERE.parent))
 sys.path.insert(0, str(HERE.parents[1] / 'viewer'))
 import compiler  # noqa: E402
 from compiler import compile_project, native_split  # noqa: E402
-from editor_fixtures import PL, add, document, noted, refused, scene, target, warned  # noqa: E402
+from editor_fixtures import PL, add, assembly_scene, document, noted, refused, scene, target, warned  # noqa: E402
 
 WINDOW = 'XComDestructibleActor_4'
 CAR = 'XComDestructibleActor_6'
@@ -69,8 +69,10 @@ class InPlace(unittest.TestCase):
 
     def test_a_car_built_destroyed_loses_its_blast_and_fire(self):
         spec, report = compiled([dict(target=target(CAR), state='destroyed')])
-        self.assertEqual(states_of(spec), [dict(name=CAR, target=PL + CAR, state='destroyed')])
-        note = next(n for n in report['notes'] if n['code'] == 'prop-broken')
+        # (a car is built whole: its glass, its partner, broken out with it)
+        self.assertEqual(states_of(spec), [dict(name=CAR, target=PL + CAR, state='destroyed'),
+                                           dict(name='XComFracLevelActor_7', target=PL + 'XComFracLevelActor_7', state='destroyed')])
+        note = next(n for n in report['notes'] if n['code'] == 'prop-broken' and n.get('family') is None)
         self.assertIn('collision off', note['message'])
         self.assertIn('without its blast, its fire', note['message'])
 
@@ -170,6 +172,85 @@ class Floors(unittest.TestCase):
         c.run()
         self.assertEqual(c.state_edits.floor_off, {PL + CAR})
         self.assertEqual(len(c.state_edits.stale), 2)
+
+
+SEDAN = ['XComDestructibleActor_24', 'XComFracLevelActor_25', 'XComDestructibleActor_26']    # body, glass, light bar
+VAN = ['XComDestructibleActor_30', 'XComFracLevelActor_31', 'XComLevelActor_32', 'XComLevelActor_33']
+
+
+def vehicles_scene():
+    """The compiler tests' assembly scene with export 52's looks: the car's body a wreck that blasts when destroyed,
+    its light bar gone; the van's body a wreck (its glass and its two scenery parts have no states)."""
+    s = assembly_scene()
+    s['exporterVersion'] = 52
+    s['meshes'].update(wreck=dict(bounds=[0, 0, 30, 60, 48, 30, 80]))
+    looks = {SEDAN[0]: dict(damaged=state(None, burns=True), destroyed=state('mesh', mesh='wreck', materials=[], blast=True)),
+             SEDAN[2]: dict(destroyed=state('gone')),
+             VAN[0]: dict(destroyed=state('mesh', mesh='wreck', materials=[]))}
+    for o in s['objects']:
+        name = o['actor'][len(PL):]
+        if name in looks:
+            o['destruction'] = dict(kind='prop', toughness='Toughness_SMALLCAR', health=500, flags=[], states=looks[name])
+    return s
+
+
+def moved(s, names, tiles):
+    """Overrides moving the scene's pieces `names` by whole tiles (dx, dy), unturned."""
+    src = {o['actor']: o for o in s['objects'] if o['layer'] == 'base'}
+    return [dict(target=target(n), location=[src[PL + n]['location'][0] + 96 * tiles[0],
+                                             src[PL + n]['location'][1] + 96 * tiles[1], src[PL + n]['location'][2]],
+                 rotation=list(src[PL + n]['rotation'])) for n in names]
+
+
+class Vehicles(unittest.TestCase):
+    """A car or van takes its state whole (the plan's decision 6): every part by its own looks, its gone parts taken
+    out, its glass broken out, its core whole (S22's rules)."""
+    def compile(self, overrides=(), added=()):
+        spec, report = compile_project(document(overrides, added, schemaVersion=12), vehicles_scene())
+        self.assertTrue(report['ok'], refused(report))
+        self.assertEqual(warned(report, 'assembly-'), [])
+        return spec, report, native_split(spec)[1]
+
+    def test_a_car_built_destroyed_where_it_stands(self):
+        spec, report, native = self.compile([dict(target=target(SEDAN[0]), state='destroyed')])
+        self.assertEqual(states_of(spec), [dict(name=SEDAN[0], target=PL + SEDAN[0], state='destroyed'),
+                                           dict(name=SEDAN[1], target=PL + SEDAN[1], state='destroyed')])
+        self.assertEqual([h['name'] for h in native['hides']], [SEDAN[2]])        # its light bar taken out
+        note = next(n['message'] for n in report['notes'] if n['code'] == 'prop-broken' and n.get('family') == 'car')
+        self.assertIn('its glass broken out', note)
+        self.assertIn('XComDestructibleActor_26 taken out', note)
+        # a van: its body a wreck, its glass broken out, its scenery as it is
+        spec, report, native = self.compile([dict(target=target(VAN[0]), state='destroyed')])
+        self.assertEqual([e['name'] for e in states_of(spec)], VAN[:2])
+        self.assertEqual(native['hides'], [])
+
+    def test_a_car_moved_and_built_destroyed_moves_as_a_car_of_the_parts_it_keeps(self):
+        s = vehicles_scene()
+        records = moved(s, SEDAN, (2, 0))
+        records[0]['state'] = 'destroyed'
+        spec, report, native = self.compile(records)
+        (move,) = report['assemblies']
+        self.assertEqual(move['members'], ['move:' + SEDAN[0], 'move:' + SEDAN[1]])
+        self.assertEqual(sorted((c['actor'], c.get('state')) for c in native['copies']),
+                         [(SEDAN[0], 'destroyed'), (SEDAN[1], 'destroyed')])
+        self.assertEqual(sorted(h['name'] for h in native['hides']), sorted(SEDAN))     # (the light bar deleted where it stood)
+
+    def test_a_copy_of_a_car_built_destroyed_leaves_its_gone_parts_out(self):
+        s = vehicles_scene()
+        src = {o['actor']: o for o in s['objects'] if o['layer'] == 'base'}
+        copies = [dict(add(n, 10 + k, (src[PL + n]['location'][0], src[PL + n]['location'][1] + 192, 0),
+                           tuple(src[PL + n]['rotation']))) for k, n in enumerate(SEDAN)]
+        copies[0]['state'] = 'destroyed'
+        spec, report, native = self.compile(added=copies)
+        (move,) = report['assemblies']
+        self.assertEqual(move['members'], sorted([SEDAN[0] + '_copy10', SEDAN[1] + '_copy11']))
+        self.assertEqual(sorted((c['label'], c.get('state')) for c in native['copies']),
+                         [(SEDAN[0] + '_copy10', 'destroyed'), (SEDAN[1] + '_copy11', 'destroyed')])
+        # a copy of the car with no state is the whole car
+        spec, report, native = self.compile(added=[dict(c, actor=c['actor'].replace('_copy', '_copy2')) for c in copies[1:]]
+                                            + [{k: v for k, v in dict(copies[0], actor=copies[0]['actor'].replace('_copy', '_copy2')).items() if k != 'state'}])
+        self.assertEqual(len(native['copies']), 3)
+        self.assertFalse(any(c.get('state') for c in native['copies']))
 
 
 if __name__ == '__main__':

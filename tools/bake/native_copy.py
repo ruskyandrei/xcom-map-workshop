@@ -3264,7 +3264,7 @@ def clone_copies(st):
         # textures are its own)
         for (c, ai, *_), info in zip(members, infos):
             if c.get('state'):
-                state_copies.append(dict(prop_state.apply(g, p, ai, info['mapping'], c['state'],
+                state_copies.append(dict(prop_state.built(g, p, ai, info['mapping'], c['state'],
                                                           label=c.get('label') or c['actor'], light=not bake),
                                          copy=info['actor']))
         # (a piece that collides with nothing, a sky dome 127,000 units across, changes no tile: seeding the whole

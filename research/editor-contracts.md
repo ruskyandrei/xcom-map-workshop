@@ -1010,6 +1010,13 @@ the emptied events fire a Kismet remote event, `mission-linked` where the map's 
 where it stands, and notes `state-patch-events` where a Long War patch level adds destruction events to the piece's
 archetype as the map loads, and `prop-broken` for each piece built so.
 
+A car or van takes one state on the whole (the plan's decision 6): its members' records' highest. Each member is
+built by its own looks: one with that state's look is built so, one whose look is gone is taken out (deleted where it
+stands; left out of a move, its original deleted; left out of a copy), and its glass (the body's `HidingPartner`, a
+fracturing piece) is broken out when the whole is destroyed, so its core stays whole and a van's building follows its
+cab (S22). The glass's entry in `pieceStates`, or a copy's `state` on it, is the Build's `glass_out`: every fragment
+painted out. A vehicle with no part that has the state's look is noted (`state-left-out`) and built whole.
+
 ## What E0 still lacks
 
 - **Resolver discrepancy fixtures.** Test cases capturing the known differences between the preview resolver and the

@@ -19,6 +19,10 @@ The look comes from the prop's own events (tools/viewer/prop_looks.py, the expor
   destroyed, both emptied (a wreck never blasts, burns or fires its remote events). An empty list on the actor wins
   over its archetype's.
 
+A car's or van's glass, built with the vehicle destroyed (the compiler gives the whole a state, every part by its own
+looks), is broken out (`glass_out`): every fragment painted out on its component, as a blast that reached them all
+would leave it, so the car's core stays whole (the S22 rules: a van's building follows its cab and glass).
+
 The piece stays `_Pristine` at full health: the look and the collision, not the state, so it is in no save until it
 is hit. Its tiles are worked out again by the caller (native_copy.flag_tiles in place, a copy's own seeds), over the
 box of both meshes (`state_box`). `check` reads what was written back with a fresh reader.
@@ -36,6 +40,7 @@ import props as legacy_props
 from package import Reader
 
 STATES = ('damaged', 'destroyed')
+GLASS_CLASSES = ('XComFracLevelActor', 'XComDecoFracLevelActor')
 NO_COLLISION = ('ECollisionType', 'COLLIDE_NoCollision')
 
 
@@ -145,6 +150,40 @@ def apply(g, p, actor, mapping, state, label=None, light=True):
     return rec
 
 
+def glass_out(g, p, actor, mapping, label=None):
+    """A car's or van's glass `actor` of the map (its clone where `mapping` names one) broken out: every fragment saved
+    painted out on its component, with its DestroyedChunks, and a component that keeps its fragments let go of them
+    (it draws none then). Returns its record (apply's form: look 'glass out', fragments)."""
+    import frac_walls
+    import gen_mesh
+    import made_blasts
+    mapping = mapping or {}
+    name = label or p.name(actor).split('.')[-1]
+    comp = p.own(actor, 'FracturedStaticMeshComponent')
+    if not comp or p.cls(actor) not in GLASS_CLASSES:
+        raise ValueError(f'{name} is no fracturing piece: only a car\'s glass is broken out')
+    frags = gen_mesh.read(p, p.effective(comp, 'StaticMesh'))['fractured']['fragments']
+    out = list(range(len(frags)))
+    e = p.exports[comp - 1]
+    start = legacy_props.props_start(p.data, e, p.names) - e['off']
+    target = mapping.get(comp, comp)
+    walker = native_copy.Walker(p, g)
+    data = frac_walls.painted_arrays(g, walker, g.export_data(target), start, made_blasts.visible_value(len(frags), out),
+                                     made_blasts.chunks_of_bounds(frags, out))
+    if frac_walls.keeps_chunks(p, comp):
+        data = frac_walls.allow_chunk_removal(g, walker, data, start)
+    g.relocate(target, data)
+    return dict(label=name, state='destroyed', look='glass out', fragments=len(frags), actor=mapping.get(actor, actor),
+                component=target, emptied=[], light='kept', collisionOff=False)
+
+
+def built(g, p, actor, mapping, state, label=None, light=True):
+    """A piece of the map (or its clone) in `state`: a prop by apply, a car's glass by glass_out."""
+    if p.cls(actor) in GLASS_CLASSES:
+        return glass_out(g, p, actor, mapping, label)
+    return apply(g, p, actor, mapping, state, label=label, light=light)
+
+
 def state_box(p, actor, state, location=None, rotation=None):
     """The world box [x0, x1, y0, y1, z0, z1] of a prop's whole mesh and of its state's mesh, with the actor at
     `location` and `rotation` (where the map has it, by default): the tiles of either may change."""
@@ -180,7 +219,7 @@ def states_in_place(g, p, pieces, gone=(), tiles=True, volumes=True):
             raise ValueError(f"{e['name']}'s state: the map has no such actor in its persistent level")
         if index in gone:
             raise ValueError(f"{e['name']}'s state: the edit takes the piece out of the level")
-        records.append(apply(g, p, index, None, e['state'], label=e['name']))
+        records.append(built(g, p, index, None, e['state'], label=e['name']))
         if tiles and native_copy.has_mesh(p, index):
             boxes.append((e['name'], state_box(p, index, e['state'])))
     tile_record, made = native_copy.flag_tiles(g, p, boxes, volumes) if boxes else (None, [])
@@ -192,6 +231,13 @@ def check(q, rec):
     state's mesh, the emptied lists are empty on the actor, collision is off where it was turned off, and the first LOD
     holds the swap record's lighting where it was taken. Raises ValueError where not."""
     actor, comp = rec['actor'], rec['component']
+    if rec.get('look') == 'glass out':
+        import made_blasts
+        shown = made_blasts.shown_of(q.effective(comp, 'EditorPaintedVisibleFragments'), rec['fragments'])
+        if any(shown):
+            raise ValueError(f"{rec['label']}'s glass: {sum(shown)} of its fragments read back shown")
+        rec['readBack'] = True
+        return
     if rec.get('mesh') and q.name(q.own(comp, 'StaticMesh', 0)) != rec['mesh']:
         raise ValueError(f"{rec['label']}'s state: its component draws {q.name(q.own(comp, 'StaticMesh', 0))}, not "
                          f"{rec['mesh']}")

@@ -25,8 +25,9 @@ BAR, NO_BAR = labpaths.test_file('XCOM_BAR_UPK', labpaths.lwr_cooked('URB_Bar.up
 PL = native_copy.PL
 WINDOW, CAB, WALL, TRASH = ('XComDestructibleActor_103', 'XComDestructibleActor_527', 'XComDestructibleActor_104',
                             'XComDestructibleActor_0')
+SEDAN, GLASS = 'XComDestructibleActor_136', 'XComFracLevelActor_50'     # a sedan and its glass (its HidingPartner)
 STATES = [dict(name=WINDOW, state='damaged'), dict(name=CAB, state='destroyed'), dict(name=WALL, state='destroyed'),
-          dict(name=TRASH, state='destroyed')]
+          dict(name=TRASH, state='destroyed'), dict(name=SEDAN, state='destroyed'), dict(name=GLASS, state='destroyed')]
 COPY = dict(actor='XComDestructibleActor_1', location=[100.0, 200.0, 0.0], rotation=[0, 0, 0], label='trash_copy1',
             state='destroyed')
 
@@ -77,6 +78,22 @@ class InTheMap(unittest.TestCase):
                 self.assertEqual(after['lods'][0]['shadowMaps']['refs'], before['swaps'][slot]['shadowMaps']['refs'])
                 # the records themselves stay as they were
                 self.assertEqual([textures(s) for s in after['swaps']], [textures(s) for s in before['swaps']])
+
+    def test_a_cars_glass_is_broken_out_with_its_car(self):
+        import gen_mesh
+        import made_blasts
+        q, p = self.q, self.p
+        rec = self.piece(GLASS)
+        self.assertEqual((rec['look'], rec['readBack'], rec['emptied']), ('glass out', True, []))
+        comp = q.own(q.by_name[PL + GLASS], 'FracturedStaticMeshComponent')
+        n = len(gen_mesh.read(p, p.effective(p.own(p.by_name[PL + GLASS], 'FracturedStaticMeshComponent'), 'StaticMesh'))
+                ['fractured']['fragments'])
+        self.assertEqual(rec['fragments'], n)
+        self.assertFalse(any(made_blasts.shown_of(q.effective(comp, 'EditorPaintedVisibleFragments'), n)))
+        # its car's wreck, which keeps its collision and loses its blast
+        car = self.piece(SEDAN)
+        self.assertEqual((car['mesh'], car['collisionOff']), ('VEH_DestroyedHull.Meshes.VEH_DestCarA', False))
+        self.assertEqual(q.refs(q.own(q.by_name[PL + SEDAN], 'DestroyedEvents')), [])
 
     def test_the_events_are_emptied_as_the_state_asks(self):
         q = self.q

@@ -1030,7 +1030,12 @@ class Compiler:
                 if rec.get('deleted') is True:
                     self.note('state-deleted', '%s is deleted, so its state is not built' % short(target['actor']), **where)
                 elif not self.pose_moves(rec, parts[0]):
-                    self.state_edits.in_place(target, parts, rec['state'], where)
+                    family, assembly = self.family_of(target['actor'], parts)
+                    if assembly and family in ('car', 'van'):
+                        # (a car or van takes its state whole, every part by its own looks: state_edits)
+                        self.state_edits.assembly_in_place(assembly, target, parts, rec['state'], where)
+                    else:
+                        self.state_edits.in_place(target, parts, rec['state'], where)
                     if not any(k in rec for k in ('flags', 'blasts')):
                         continue
             if 'blasts' in rec:
@@ -1073,7 +1078,11 @@ class Compiler:
             else:
                 self.override(target, rec, where, parts)
         for assembly, recs in sorted(gated.values(), key=lambda e: e[0]['pivot']):
-            self.assembly_overrides(assembly, recs)
+            # (a car or van moved with a state: its gone parts out of the move, the state on the rest: state_edits)
+            recs = self.state_edits.moved_assembly(assembly, recs)
+            if recs:
+                self.assembly_overrides(assembly, recs)
+        self.state_edits.finish_in_place()
         self.stream_groups()
 
     def pose_moves(self, rec, src):
@@ -1495,7 +1504,10 @@ class Compiler:
             if p:
                 self.add(rec, where, parts, p, extra=extra)
         for assembly, items in sorted(gated.values(), key=lambda e: e[0]['pivot']):
-            self.assembly_added(assembly, items)
+            # (a copy of a car or van with a state: its gone parts left out, the state on the rest: state_edits)
+            items = self.state_edits.copied_assembly(assembly, items, rigid_move, same_moves)
+            if items:
+                self.assembly_added(assembly, items)
 
     def add(self, rec, where, parts, pose, extra=None):
         """A copy of a template at its pose. A made wall or floor past the sizes the game is known to take is cut

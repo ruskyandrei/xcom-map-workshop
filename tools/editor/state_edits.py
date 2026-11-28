@@ -16,9 +16,13 @@ burns). The notes and warnings (2.6, 2.7): a warning where the emptied events fi
 listens for, and where the map's Kismet names the piece (in place: it finds it broken from the start); a note where a
 Long War patch level adds destruction events to the piece's archetype as the map loads (`destructionArchetypes`).
 
-A car or van (an assembly) takes its state on every member, each by its own events (the plan's decision 6:
-assembly_states): a member with the state's look is built so, one that is gone in that state is taken out (the body's
-glass among them), one that has no such state stays as it is.
+A car or van (an assembly) takes its state on every member, each by its own events (the plan's decision 6): its state
+is its members' highest (assembly_state); a member with that state's look is built so, one whose look is gone is taken
+out (a car's doors, a van's back door: deleted where it stands, left out of a move or a copy, as a part edited on its
+own is with S22), and the glass is broken out (every fragment painted out: the Build's prop_state.glass_out), so the
+assembly's core stays whole and a van's building follows its cab. A member with no such state stays as it is. Where
+it stands: assembly_in_place, then finish_in_place once every record is read; moved: moved_assembly, before the
+compiler's assembly_overrides; copied: copied_assembly, before assembly_added.
 
 This family is a module of its own as compiler.Compiler's other families are (ARCHITECTURE.md, section 2): it works
 for one Compiler, asks it for a piece's boxes and says what it finds through its error, warn and note. What it shares
@@ -27,6 +31,8 @@ with the compiler (short) it takes from compiler_tables, so it never imports the
 from compiler_tables import short, union, world_box
 
 STATES = ('damaged', 'destroyed')
+VEHICLES = ('car', 'van')
+GLASS_CLASSES = ('XComFracLevelActor', 'XComDecoFracLevelActor')
 LOOKS = ('mesh', 'material')
 # the export that first carries a piece's states (prop_looks.py)
 STATES_EXPORT = 52
@@ -39,7 +45,8 @@ class StateEdits:
         self.floor_off = set()      # their actors whose state takes the collision away (as flags' floor_off)
         self.stale = []             # [box]: where the map's saved tiles are stale for a state built in place
         self.patched = None         # {archetype short name: [patch levels]} (export 52), read once
-        self.assemblies = {}        # an assembly's pivot -> the state its members take (assembly_states)
+        self.assemblies = {}        # a car's or van's pivot, built in place -> (assembly, its records' states, where)
+        self.glass = set()          # the glass of a car or van built destroyed, by name (copies' too): broken out
 
     # ---------------------------------------------------------------- checks
     def state_valid(self, rec, where, name=None):
@@ -142,6 +149,133 @@ class StateEdits:
             self.floor_off.add(target['actor'])
 
     def on_copy(self, copy, parts, state, name, where):
-        """A moved piece's or a copy's state, on its copy when it builds."""
-        if self.builds(name, parts, state, where, in_place=False):
+        """A moved piece's or a copy's state, on its copy when it builds (a car's glass broken out: its own lane)."""
+        if name in self.glass:
             copy['state'] = state
+        elif self.builds(name, parts, state, where, in_place=False):
+            copy['state'] = state
+
+    # ---------------------------------------------------------------- cars and vans
+    @staticmethod
+    def assembly_state(states):
+        """A car's or van's state from its members' records' states: the highest, None for none."""
+        return next((s for s in reversed(STATES) if s in states), None)
+
+    def member_fate(self, parts, state):
+        """What a member of a car or van becomes in the whole's `state`: 'look' (its own look), 'glass' (broken out),
+        'gone' (taken out) or None (it stays as it is)."""
+        if parts[0].get('actorClass') in GLASS_CLASSES:
+            return 'glass' if state == 'destroyed' else None
+        if self.look(parts, state):
+            return 'look'
+        s = self.states_of(parts).get(state)
+        return 'gone' if s and s.get('look') == 'gone' else None
+
+    def assembly_note(self, pivot, family, state, fates, where):
+        if not any(fates.values()):
+            self.c.note('state-left-out', '%s (a %s) has no %s look on any of its parts, so it is built whole' % (
+                short(pivot), family, state), family=family, **where)
+            return
+        words = [w for w, on in (('its wreck' if state == 'destroyed' else 'its damaged look',
+                                  any(f == 'look' for f in fates.values())),
+                                 ('its glass broken out', any(f == 'glass' for f in fates.values()))) if on]
+        gone = sorted(short(a) for a, f in fates.items() if f == 'gone')
+        self.c.note('prop-broken', '%s (a %s) is built %s, every part by its own looks: %s%s' % (
+            short(pivot), family, state, ', '.join(words) or 'its parts as they are',
+            '; %s taken out' % ', '.join(gone) if gone else ''), family=family, **where)
+
+    def assembly_in_place(self, assembly, target, parts, state, where):
+        """A member of a car or van given a state where it stands: kept until every record is read
+        (finish_in_place), the whole taking its members' highest."""
+        _, states, _ = self.assemblies.setdefault(assembly['pivot'], (assembly, [], where))
+        states.append(state)
+
+    def finish_in_place(self):
+        """Each car or van given a state where it stands, built so: every member the project neither deletes nor moves
+        by its own looks (assembly_in_place's state), its gone parts deleted, its glass broken out."""
+        c = self.c
+        edited = {e['target'] for e in c.entities if e['kind'] in ('delete', 'move')}
+        for pivot, (assembly, states, where) in sorted(self.assemblies.items()):
+            state, fates = self.assembly_state(states), {}
+            for member in assembly['members']:
+                parts = c.actors.get((c.map, 'base', member)) if member not in edited else None
+                if not parts:
+                    continue
+                fate = fates[member] = self.member_fate(parts, state)
+                target = dict(package=c.map, level='base', actor=member)
+                if fate == 'look' and not any(e['target'] == member for e in self.edits):
+                    self.edits.append(dict(name=short(member), target=member, state=state))
+                    self.stale.append(self.boxes_of(parts, state))
+                    if self.look(parts, state).get('collisionOff'):
+                        self.floor_off.add(member)
+                elif fate == 'glass':
+                    self.edits.append(dict(name=short(member), target=member, state=state))
+                elif fate == 'gone':
+                    c.override(target, dict(target=target, deleted=True), where, parts)
+            self.assembly_note(pivot, assembly['family'], state, fates, where)
+            for member, fate in sorted(fates.items()):
+                if fate == 'look':
+                    self.said(short(member), c.actors[(c.map, 'base', member)], state, where, in_place=True)
+
+    def moved_assembly(self, assembly, recs):
+        """The records of a car or van moved with a state (recs: {actor: (target, record, where, parts)}), before the
+        compiler builds them (assembly_overrides): the whole's state (its records' highest) on every member's record
+        that has its look, its glass marked to be broken out, its gone parts taken out of the move and deleted where
+        they stood. Returns the records left."""
+        states = [r[1]['state'] for r in recs.values() if r[1].get('state') in STATES and r[1].get('deleted') is not True]
+        if assembly['family'] not in VEHICLES or not states:
+            return recs
+        state, fates, out = self.assembly_state(states), {}, {}
+        where = recs[sorted(recs)[0]][2]
+        for actor, (target, rec, w, parts) in sorted(recs.items()):
+            fate = fates[actor] = None if rec.get('deleted') is True else self.member_fate(parts, state)
+            if fate == 'gone':
+                self.c.override(target, dict(target=target, deleted=True), w, parts)
+                continue
+            rec = dict(rec)
+            rec.pop('state', None)
+            if fate == 'glass':
+                self.glass.add(short(actor))
+            if fate in ('look', 'glass'):
+                rec['state'] = state
+            out[actor] = (target, rec, w, parts)
+        self.assembly_note(assembly['pivot'], assembly['family'], state, fates, where)
+        return out
+
+    def copied_assembly(self, assembly, items, rigid_move, same_moves):
+        """The copies of a car's or van's pieces with a state (items: [(source actor, record, where, parts, pose)]),
+        before the compiler builds them (assembly_added): each copy (its pieces copied by one move) takes its records'
+        highest state on every piece that has its look, its glass marked to be broken out, its gone parts left out.
+        Returns the items left."""
+        if assembly['family'] not in VEHICLES or not any(i[1].get('state') in STATES for i in items):
+            return items
+        copies = []     # [(move, [items])]
+        for item in items:
+            src, (loc, rot, _) = item[3][0], item[4]
+            move = rigid_move(src['location'], src['rotation'], loc, rot)
+            for m, group in copies:
+                if same_moves([m, move]):
+                    group.append(item)
+                    break
+            else:
+                copies.append((move, [item]))
+        out = []
+        for _, group in copies:
+            state = self.assembly_state([i[1]['state'] for i in group if i[1].get('state') in STATES])
+            if not state:
+                out += group
+                continue
+            fates = {}
+            for source, rec, w, parts, pose in group:
+                fate = fates[source] = self.member_fate(parts, state)
+                if fate == 'gone':
+                    continue
+                rec = dict(rec)
+                rec.pop('state', None)
+                if fate == 'glass':
+                    self.glass.add(short(rec['actor']))
+                if fate in ('look', 'glass'):
+                    rec['state'] = state
+                out.append((source, rec, w, parts, pose))
+            self.assembly_note(min(i[1]['actor'] for i in group), assembly['family'], state, fates, group[0][2])
+        return out
