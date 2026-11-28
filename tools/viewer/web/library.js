@@ -17,7 +17,7 @@ import { drawEffectIcon } from './effects_view.js';
 import { call, hex16, sendPng } from './api.js';
 
 // What the library only holds back (SOFT, piece_categories.js: compiler.py FOREIGN_SOFT): hidden in its own map,
-// linked to other pieces, of a kind not brought before, waiting for a game test. Such a piece is placed as any other;
+// linked to other pieces, of a kind brought this way since. Such a piece is placed as any other;
 // what shows in the game is tagged (SOFT_TAGS, as compiler.py FOREIGN_WORDS warns of it), never that it is untried (16
 // November 2026). One that needs something that can't be brought ('closure') can't be placed, nor an effect or
 // sound the editor can't bring ('unavailable': a landing's actor, one riding on another).

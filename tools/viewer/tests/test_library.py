@@ -155,7 +155,7 @@ class IndexTests(unittest.TestCase):
         self.assertEqual({n: (e['blocked'], e.get('held')) for n, e in entries.items()},
                          dict(Pallet=('check', ['links']), Odd=('assembly', ['links']), Body=('assembly', ['links']),
                               ContainerWall=('check', ['prefab']), Crate=(None, None)))
-        self.assertIn('game test', entries['Pallet']['reason'])
+        self.assertEqual(entries['Pallet']['reason'], 'Brought as any other piece.')       # (no word of a game test: 16 November 2026)
         compiler.FOREIGN_UNCHECKED = ('prefab',)
         entries = {e['name']: e for e in library.build_index([donor('URB_One', pieces)])['entries']}
         self.assertEqual({n: e['placeable'] for n, e in entries.items()},

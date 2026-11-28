@@ -131,7 +131,7 @@ export function createMapSettings({ $, camera, gizmo, projectsAvailable, showPop
       const reply = await fetch(url, { headers: { Range: 'bytes=0-0' } });
       if (!reply.ok) why = (await reply.json().catch(() => null))?.error ?? `the server answered ${reply.status}`;
     } catch { why = 'the server did not answer'; }
-    say(`Not played: ${why}`, true);
+    say(`Could not play: ${why}`, true);
   }
 
   els.choice.onchange = () => {

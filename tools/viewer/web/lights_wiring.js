@@ -55,7 +55,7 @@ export function createLightsWiring({ $, actorPose, applyLighting, banner, baseMa
   // Generated area lights are never edited: they follow their glowing piece (deriveAreaLights), which the export's
   // matcher found or the project binds (areaBindings). A light that can be edited joins a group as a piece does
   // (groupables); a generated one follows its piece instead.
-  let warnedLights = false;     // (soloOn, lightsDirty, lastLightSync, assigning: editor_state.js)
+  // (soloOn, lightsDirty, lastLightSync, assigning: editor_state.js)
   let fixedLights = [], ownerIndex = null, paintedLights = new Set();     // (derivedCopies: editor_state.js)
   let handleHover = null;   // the selected light's drag handles (below commitColour; handleDefs, lightDrag: editor_state.js)
   // (an area light's glowing piece as the project sets it, areaBindings: editor_state.js)
@@ -756,8 +756,6 @@ export function createLightsWiring({ $, actorPose, applyLighting, banner, baseMa
       ? `A ${o.kind} light the editor makes from its built-in recipe (version ${o.added.template.version}), for a map with no ${o.kind} light to copy, or placed with a prefab`
       : `A copy of ${short(o.added.from.actor)}`;
     if (viewOnly) text(chips, 'span', 'View only', 'chip warn').title = sentence(viewOnly);
-    else if (families?.families?.light && !families.families.light.builds)
-      text(chips, 'span', 'Builds after its game test', 'chip warn').title = families.families.light.note;
     if (isStream(o)) text(chips, 'span', 'Streamed level', 'chip warn').title = `From ${o.stream}: shown for reference`;
     $('editCopy').disabled = !copyable().length;
     const dl = $('sourceFields');
@@ -808,7 +806,7 @@ export function createLightsWiring({ $, actorPose, applyLighting, banner, baseMa
   // The piece list's Lights kind: Point Light and Spot Light, each where lightClip has a light to start from.
   function lightEntries() {
     if (data.scope !== 'map' || data.preview || lightsBlocked()) return [];
-    const family = families?.families?.light, out = [];
+    const out = [];
     for (const kind of ['point', 'spot']) {
       const template = [...lightRoots.values()].map(r => r.userData.source)
         .find(o => !o.added && o.kind === kind && o.role === 'static' && !lightViewOnly(o));
@@ -823,7 +821,6 @@ export function createLightsWiring({ $, actorPose, applyLighting, banner, baseMa
         colour: values.color.map(c => c / 255),
         count: [...lightRoots.values()].filter(r => !r.userData.source.added && !isStream(r.userData.source) && r.userData.source.kind === kind
                                                 && !['area', 'dominant', 'sky'].includes(r.userData.source.role)).length,
-        builds: Boolean(family?.builds), note: family?.note ?? '',
         title: `A new ${kind} light, placed as a piece is, at ${template ? `${short(template.actor)}'s` : 'its'} height above the floor. `
           + `It starts with ${template ? `that light's values` : `the recipe's values (white${kind === 'spot' ? ', pointing down' : ''})`}; select it to change any of them`,
         sources: [], pivotIndex: 0, materials: [], milestone: 1, role: null, size: [0, 0, 0], extent: 0, mesh: '',
@@ -992,24 +989,9 @@ export function createLightsWiring({ $, actorPose, applyLighting, banner, baseMa
     lightPanel();
     if (soloOn) updateSolo();
   }
-  // Light edits are drawn and saved; while the light family is held back (its `builds` off in families.json), said
-  // once in a banner. A glowing piece moved, copied or deleted takes its light along, so it is said for that too.
-  function warnLights() {
-    if (warnedLights || !families?.families?.light || families.families.light.builds) return;
-    const edited = [...lightRoots.values()].some(r => !isStream(r.userData.source) && lightEdited(r));
-    const glowing = derivedCopies.length || [...lightRoots.values()].some(r => r.userData.source.role === 'area'
-      && (r.userData.derivedGone || !r.matrix.equals(baseMatrix(r))));
-    if (!edited && !glowing) return;
-    warnedLights = true;
-    banner(`${edited ? 'Light edits are' : 'A glowing piece moved, copied or deleted takes its generated light along, which is'} drawn and saved, `
-           + 'but not built yet: the Build makes lights once their game test passes, and refuses the project until then.',
-           [['Undo', () => gizmo.undo()]]);
-  }
-
   // After an edit, and while a gizmo handle is held (the edit hub, edit_hub.js).
   onHub('edit', 'lights', () => {
     lightsChanged();
-    warnLights();
   });
   onHub('drag', 'lights', () => { if (lightsShown) lightsChanged(); });
   // As something is picked (the edit hub's select runs): the light section shown for a light, and a light's panel.

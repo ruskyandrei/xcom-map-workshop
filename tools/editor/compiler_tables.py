@@ -141,11 +141,11 @@ FAMILIES = {
     # lights belong to no milestone: `note` is what the page shows in place of the milestone line while the family is
     # off (plan 3.4). Switched on 9 November, after EXP-26 run 1, before runs 2 to 6.
     'light': dict(builds=True, milestone=None, grid=False, what='a light',
-                  note='Light edits are drawn and saved; the Build makes them once their game test passes.'),
+                  note='Lights are added, moved, changed and deleted where the light family builds.'),
     # a building made from nothing (private/plans/done/prefab-library-plan.md, 5.1 and stage B1): on since EXP-44 passed
     # (11 November 2026); `builds` off again brings back the refusal with its note
     'building': dict(builds=True, milestone=None, grid=False, what='a building made from nothing',
-                     note='Buildings are saved; the Build makes them once their game test passes.'),
+                     note='Buildings are made where the building family builds.'),
     # effects (Emitter actors) and ambient sounds moved, turned, copied or deleted in the same map (the effects and
     # sounds plan, stage FX3): on since EXP-68 passed (17 November 2026); `builds` off again brings back the refusal,
     # which an experiment's build lifts with --family, and the page offers their edits only where they build

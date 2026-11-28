@@ -229,8 +229,7 @@ The 3D view fills the window. The rest appears when it is needed, so the screen 
   everything. The header has no find box (Ctrl+F is the browser's own).
 - On the right of the header: once something has changed, a chip counting what was moved, added and deleted, and
   whether it is saved ("not saved" without a project, then "unsaved" or "saved"), with Undo, Redo and **Reset all**; then **Import notes** (with their count), **View options** and
-  **Controls and shortcuts**. An experimental layout shows
-  an "Experimental preview · not verified in game" chip.
+  **Controls and shortcuts**. A patch preview (a patch laid over its map) shows a "Patch preview" chip.
 - **Tool strip** (left): Select (V), Move (G), Rotate (R); **Add** (P), which opens the piece list beside it; world
   or the piece's own axes (X), snap, linked pieces; frame the selection (F, or double-click).
 - **Camera:** drag to orbit, right-drag to pan, the wheel to zoom. The wheel zooms towards what is under the cursor
@@ -292,7 +291,7 @@ group, saved as overrides of `level: "stream"`, and the Build moves them in plac
 Streamed pieces show whatever the floor cutaway (they carry no floors). Exports before 13 show none of this:
 re-export, or delete the map's export folder and open it again.
 - **Piece panel** (right): appears only with a selection. It has the mesh name, class and package; a "Moves with" chip
-  ("Added copy" on copies and a milestone on kinds awaiting a build recipe); **Copy** and **Delete**; editable position and rotation; and Reset piece. The actor, mesh, materials, floors and geometry are
+  ("Added copy" on copies); **Copy** and **Delete**; editable position and rotation; and Reset piece. The actor, mesh, materials, floors and geometry are
   folded under **Source details**, with full paths on hover and **Copy full paths**.
 
 The [mock-up](../../research/ui/viewer-ui-mockup.html) this follows is kept in `research/ui/`.
@@ -679,7 +678,7 @@ map has placed, 250 on the Bar and 175 on the Temple Ship.
 - Each row has a thumbnail, the name, the kind (Destructible, Scenery, Fracturing, Interactive, Physics, Ladder,
   Collectible, from the actor class), the mesh package, the number of parts, and width × depth × height in game units.
   Hover for the mesh path and materials.
-- Classes awaiting a build recipe carry the **M3** milestone. Scenery, destructible props and collectibles build.
+- Scenery, destructible props and collectibles build.
   Ladders, framed doors, cars and vans joined on 8 November (EXP-22, EXP-23, EXP-24). Frameless doors and opacity
   fade scenery also build. Fracturing pieces (walls, storey floors, roof
   slabs, a bar's counter) and physics props have built since 9 November, switched on before a game run of them
@@ -705,8 +704,8 @@ map has placed, 250 on the Bar and 175 on the Temple Ship.
   floors, the roof floors), Temple Ship 31 (its alien floors, trims and caps), Forest Trench its grass planes. The
   rules are in [floors.js](web/floors.js).
 - **Lights** (in the kind list, and a search for "light") has Point Light and Spot Light, to add a new light (see
-  Lights below). Their rows show what each starts as, its radius and brightness, the map's number of such lights, and
-  a Test tag while light edits wait for their game test.
+  Lights below). Their rows show what each starts as, its radius and brightness, and the map's number of such
+  lights.
 - **Invisible** (in the kind list, and a search for "cover" or "floor") has the editor's two hidden pieces.
   **Cover block** places an invisible piece that gives cover, as LWR's patches add cover where a map lacks it
   (URB_PoliceStation's `highcover`, `Cover2x4`...): a 1 × 1 block of high cover, one tile tall; once placed, the
