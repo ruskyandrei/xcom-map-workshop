@@ -12,6 +12,14 @@ Statuses:
 
 ## Open now
 
+- F-235 (27 November, a report on Act1_IntroLevel): a baked Build stops with `[WinError 206] The filename or
+  extension is too long` when it starts the relight, whose command line names every copy the Build makes in the map
+  (about 53 characters each) past Windows' 32,767 characters: about 580 copies. Open (KB-30).
+- F-234 (27 November, two reports on Act1_IntroLevel): a Build stops with `no floor entry of the right shape to list
+  <n> with` when it has to list a piece by the rule in an edited map building and finds no floor entry of that shape
+  to copy: the template building passes over buildings that save mesh groups, and the fallback reads only the edited
+  building's own entries. 40 of the install's 95 maps with buildings have no template; on 22 of them a building
+  lacks one of the shapes. Open (KB-29).
 - F-233 (27 November): a mesh emitter's MeshMaterial module sets the materials its mesh's sections are drawn with,
   before the emitter's own override and the mesh's own; the export read none, so CLrgScout_TheBarrens' plasma fire
   (P_Plasma_Fire_A), whose burst mesh has no material of its own, was drawn as a flat green stand-in. Fixed: draw
@@ -397,6 +405,44 @@ Statuses:
 ### F-03: Paint per object
 **Verified** (EXP-05 run 5).
 - Fix: set `TintColor` and call `UpdateTintColor()` on both the car and its glass.
+
+### F-234: An edited map building with no floor entry of the shape a piece needs stops the Build
+**Open** (found 27 November 2026 from two build reports of editor 0.7.2 on Act1_IntroLevel; both projects rebuilt on
+main offline with `build.py --quick`, and the map step run again with `buildings.rule_entry` logged; every installed
+map's buildings surveyed offline).
+- **Seen.** Both builds stop in `native_copy.py` (making the edit in the map) at `buildings.edit`, line 583, with
+  `ValueError: no floor entry of the right shape to list <n> with` from `rule_entry`. Main gives the same.
+- **What the projects do.** Both move the map's two buildings with floors seven tiles along y (+672):
+  `XComBuildingVolume_0`, the large one, and `XComBuildingVolume_1`, a small two-floor box (320 by 208, 256 high).
+  Both place a copy of URB_HighwayBridge's `KAsset_144` (a KAsset whose mesh is a civilian body,
+  `CHH_FoggedMaleCivs.Rigidbodies.CivFlatA`) at (-2119, 517, 19), inside the small building's new floor 0. The rule
+  lists it on floor 0 with no CutdownFloor (it collides, and touches only that floor's box), and it has no saved entry
+  to carry, so `rule_entry` is asked for an entry without a CutdownFloor.
+- **Why there is none.** `rule_entry` takes the template building's two entry shapes (`building_template`), else the
+  first entry of the right shape among the edited building's own floors. On Act1_IntroLevel `building_template` finds
+  none: `XComBuildingVolume_0` saves `ExternalMeshGroups` (passed over), `XComBuildingVolume_1` lists nothing on
+  either floor, and `XComBuildingVolume_3` has an archetype and no floors. The small building has no entries of its
+  own, so nothing is left. In a build without the body, the large building's 31 pieces listed by the rule took their
+  shape from its own entries (the map saves 39 with a CutdownFloor and 138 without).
+- **Moving the pieces out.** The small building is the map's bus stop (its back, sides and roof, and a Chryssalid
+  victim), moved with its building; it lists nothing in the map as shipped. With the body and its webbing effect (a
+  locked prefab group) moved 144 units out of the shelter's open front, the first project builds (the editor's
+  Build, no bake), the small building edited with no piece listed. The second project then stops on a copy of
+  URB_OfficePaper_EWI's `XComDestructibleActor_143` (a trash heap, `Trashcan_D.Meshes.Trashcan_DTrash`) behind the
+  back wall, whose box reaches 5 units into floor 0 (y 683 against the box's 688). Moved 16 units away it builds too.
+- **Over the install.** Of the 95 maps that have buildings, 40 have no template building (their buildings save mesh
+  groups, have archetypes or are not plain volumes, or lack one of the two shapes). On 22 of them at least one
+  building lacks a shape. On 14, the buildings that lack one list only entries without a CutdownFloor, so a cut-down
+  (`bCutoutMask`) piece over two of their floors stops the Build. On 8 (Act1_IntroLevel, AlienBase01,
+  DLC1_2_CnfndLight, LSmallScout_RiverValley, TempleShip, URB_HighwayConstruction_EWI, URB_HighwayFallen,
+  URB_TrainStation) a building lists nothing, so any listed piece in it does. No building on TempleShip saves an entry with a CutdownFloor, so copying from another building of
+  the same map would not cover every case.
+- **The same fallback elsewhere.** `native_copy.list_made_walls` lists walls made from numbers in the map's
+  unedited buildings through the same `rule_entry`, with the same template; read from the code, not run.
+- **What a fix needs.** The entry's shape does not depend on the building's mesh groups, which matter only when
+  `make` clones the whole building volume. A fix can take the shape from any building of the map, and where none has
+  it, from a template the shell stage stages (as `shell.py --building` does for buildings made from nothing) or
+  from an entry written from nothing.
 
 ### F-233: A mesh emitter's MeshMaterial module sets its sections' materials
 **Fixed** (27 November 2026; read offline from the 43 maps the editor's cache held, the editor's side checked on a
@@ -4995,6 +5041,36 @@ its copies look as before near and far, and the battle holds 275 MiB less in tex
 - **Known bug** KB-15, taken out with the fix.
 
 ## Toolchain
+
+### F-235: A baked Build of about 580 copies or more passes the command line's length when it starts the relight
+**Open** (found 27 November 2026 from a build report of editor 0.7.2 on Act1_IntroLevel, the project's revision 26;
+rebuilt on main offline: the full Build stops the same way, the quick one completes).
+- **Seen.** The Build stops in `native_copy.py` (making the edit in the map, `build`, line 3546 in 0.7.2) at the
+  `subprocess.run` that starts `relight.py`: `FileNotFoundError: [WinError 206] The filename or extension is too
+  long`. Windows' `CreateProcess` takes at most 32,767 characters of command line.
+- **The command.** `relight_command` names each copy on the command line: `--native-copy <copy>=<source>` for a
+  copy of the map's own pieces and `--foreign-copy <copy>=<staged>` for one from another map, about 53 characters
+  each. Only pieces with a mesh are copies here (in the report 472 `XComLevelActor`s, 81 destructibles, 13 static
+  meshes, 13 physics props, 9 fracturing pieces and a ladder); effects and sounds are not. The report's revision
+  makes 589 (537 and 52): its relight command is 32,908 characters as logged, 32,922 with the quotes round its seven
+  paths with spaces, and 33,160 here. The hidden pieces go in a file when there are more than 100
+  (`CASTER_ARGS`, `--remove-caster-list`; 522 here), so do the lights a clear takes, and the light edits go in a
+  JSON file; the copies have no such file.
+- **Why this project.** It moves Act1_IntroLevel's two buildings with floors whole, and every piece in them is a
+  copy. Its revision 17 (the KB-29 reports) makes 574 copies: rebuilt here with KB-29's workaround, its relight
+  command was 32,367 characters and the Build completed. Revision 26 adds 17 pieces and 10 edits of the map's own,
+  and the 15 more copies take it over. The limit falls between about 575 and 600 copies, by the names' lengths and
+  the length of the install's and the builds folder's paths (about 1,700 characters of the report's command are not
+  copies).
+- **Quick builds.** A Build with Bake the lighting off runs `native_copy.py` without `--bake`, so with no relight:
+  the report's revision builds that way here.
+- **The same pattern elsewhere** (read from the code, not run): the relight's `--moved-in-place` for each moved
+  landing piece with a mesh (a few), `shell.py`'s `--floor-off` for each piece whose floor flag is off, and
+  `stream_copy.py`'s `--hide` for each hidden piece of a streamed level. Each item is an argument of its own, with no
+  file past a threshold.
+- **What a fix needs.** The copies (and the other lists that grow with a project) passed in a file, as the hidden
+  pieces already are past 100; a test that builds the relight command for some thousands of copies and checks that
+  it stays well under 32,767 characters.
 
 ### F-117: A variant replacing Commercial Alley Redux left a new campaign's first mission with no map
 **Fixed** (17 November 2026, offline: `test_manager` `test_a_variant_replacing_the_first_missions_map_takes_its_record_name`
