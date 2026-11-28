@@ -30,7 +30,11 @@ def check_diagonal(browser, url, open_viewer):
     b, r = page.locator('#viewsButton').bounding_box(), None
     page.mouse.move(b['x'] + b['width'] / 2, b['y'] + b['height'] / 2)
     r = page.locator('#editDiagonal').bounding_box()
-    page.mouse.move(r['x'] + 30, r['y'] + r['height'] / 2, steps=25)
+    # (the list stands beside its button since 24 November 2026: the pointer goes across into it at the button's
+    # height, then down to the row, as a hand goes into a side list; straight at a row lower down it crossed the rail
+    # under the button, where the list is let go)
+    page.mouse.move(r['x'] + 30, b['y'] + b['height'] / 2, steps=12)
+    page.mouse.move(r['x'] + 30, r['y'] + r['height'] / 2, steps=13)
     assert page.locator('#viewsFlyout').is_visible()
     page.mouse.click(r['x'] + 30, r['y'] + r['height'] / 2)
     assert page.evaluate('viewer.diagonalOn() && !viewer.lightsOn()')
