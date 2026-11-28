@@ -35,7 +35,7 @@ import * as THREE from 'three';
 import { LEVEL, TILE } from './constants.js';
 import { projectsAvailable } from './document_session.js';
 import { onHub, runHub, STOP } from './edit_hub.js';
-import { allRoots, boxesShown, builderMode, buildingMeta, buildings, buildingsVersion, cleared, data, effectRoots,
+import { allRoots, boxesShown, builderMode, buildingMeta, buildings, buildingsVersion, cleared, data, effectRoots, families,
          effectsOn, hintTimer, lightRoots, lightsOn, lightsShown, mergedBuildings, ownPicked, ownSet, pickBox,
          pickCentres, pickDrag, pickedSpawn, pickHits, pickTool, placing, roots, selected, setBoxesShownValue,
          setBuildingsValue, setBuildingsVersion, setLightsOn, setLiveCache, setMergedBuildings, setMissionDragView,
@@ -43,7 +43,7 @@ import { allRoots, boxesShown, builderMode, buildingMeta, buildings, buildingsVe
          setVolumesOn, setVolumeToolValue, spawnPlacing, volumeDrag, volumeRoots, volumesOn, volumeTool,
          zonesOn } from './editor_state.js';
 import { buildingProblems, buildingUnordered, CURSOR_NEAR, cursorAreas, cursorMiss, floorsAround, floorsOf, LISTED_CLASSES,
-         STOREY_HEIGHT, storeysOver, touchedFloors, vanBuildingFate } from './floors.js';
+         STOREY_HEIGHT, storeysOver, touchedFloors, vanBuildingFate, vanOwnBuilding } from './floors.js';
 import { scaleMarker } from './lights_view.js';
 import { PREFAB_MAX_Z, PREFAB_MIN_Z } from './prefab_document.js';
 import { BUILDING_FLOORS_MAX, BUILDING_SAME, mapBuildingId, targetKey, tidyBuilding,
@@ -90,10 +90,11 @@ export function createBuildingsWiring({ $, boxOf, builderBounds, camera, chosenS
   const mapTarget = b => ({ package: data.name, level: 'base', actor: b.name });
   const mapKind = b => (b.isUfo ? 'ufo' : 'building');
   // The map's buildings that stay fixed (drawn grey, to be read) as the Build will have them (Discord B15): none on a
-  // map whose pieces are cleared (the Build takes them all); a van's left out when its van is deleted, and carried by
-  // its van's move when the van is moved (floors.js vanBuildingFate, the half rule of piece_flags.py van_building).
-  // [{ building (the export's record), delta (a Matrix4 in the view's axes: the move of the van's first moved part,
-  // as the Build carries the clone, or null) }].
+  // map whose pieces are cleared (the Build takes them all); a van's follows its cab (S22): left out when the cab is
+  // deleted, carried by the cab's move when the cab and its glass are moved, kept when only other parts of the van go
+  // (floors.js vanBuildingFate; whose van it is, vanOwnBuilding: the rules of piece_flags.py).
+  // [{ building (the export's record), delta (a Matrix4 in the view's axes: the move of the van's cab, as the Build
+  // carries the clone, or null) }].
   let originals = null;          // the map's own pieces by actor name: { data, roots: Map(actor -> [root]) }
   function originalRoots() {
     const stale = !originals || originals.data !== data
@@ -115,17 +116,20 @@ export function createBuildingsWiring({ $, boxOf, builderBounds, camera, chosenS
     if (cleared || !data?.buildings) return [];
     const out = [];
     for (const b of data.buildings.filter(b => !mapEditable(b))) {
-      if (!b.van) { out.push({ building: b, delta: null }); continue; }
+      const listed = b.van ? [...new Set((b.floors ?? []).flatMap(f => (f.members ?? []).map(m => short(m.actor))))] : [];
+      const van = b.van ? (families?.assemblies ?? []).find(a => a.family === 'van' && vanOwnBuilding(listed, a.members.map(short))) : null;
+      if (!van) { out.push({ building: b, delta: null }); continue; }
+      // (the cab first: the pivot is the body that names the glass)
+      const core = [van.pivot, ...(van.core ?? []).filter(m => m !== van.pivot)].map(short);
       const index = originalRoots(), deleted = [], moved = [];
-      const listed = [...new Set((b.floors ?? []).flatMap(f => (f.members ?? []).map(m => short(m.actor))))];
-      for (const actor of listed) {
+      for (const actor of core) {
         const parts = index.get(actor) ?? [];
         if (parts.some(r => r.userData.deleted)) deleted.push(actor);
         else if (parts.some(r => r.userData.edit)) moved.push(actor);
       }
-      const fate = vanBuildingFate(listed, deleted, moved);
+      const fate = vanBuildingFate(core, deleted, moved);
       if (fate === 'gone') continue;
-      out.push({ building: b, delta: fate === 'moved' ? index.get(moved[0]).find(r => r.userData.edit).userData.edit.clone() : null });
+      out.push({ building: b, delta: fate === 'moved' ? index.get(core[0]).find(r => r.userData.edit).userData.edit.clone() : null });
     }
     return out;
   }

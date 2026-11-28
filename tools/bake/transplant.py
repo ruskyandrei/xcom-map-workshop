@@ -283,10 +283,11 @@ def closure(donor, roots, dest, shared=None, shells=True, assets=False):
 
 def van_volumes(p, members):
     """The building and floor volumes of the van whose parts `members` (export indices of the package `p`'s level)
-    are: [building, floor volume, ...] of the level's XComBuildingVolume more than half of whose residents they are
-    (native_copy.van_buildings' rule, which finds the staged building again by it: the first such), or []."""
+    are: [building, floor volume, ...] of the level's XComBuildingVolume that is the van's own and goes with its cab
+    and glass among `members` (native_copy.van_buildings' rule, copied: which finds the staged building again by the
+    parts it lists; a van brought without some of its walls still brings it), or []."""
     import native_copy
-    found = native_copy.van_buildings(p, members) if LEVEL in p.by_name else []
+    found = native_copy.van_buildings(p, members, copied=True) if LEVEL in p.by_name else []
     return [found[0]['building']] + found[0]['volumes'] if found else []
 
 

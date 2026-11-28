@@ -546,11 +546,28 @@ def collides(p, actor):
 
 
 def van_building(listed, parts):
-    """Whether a building whose floors list `listed` (a set of actors) is the van's own whose parts are `parts`: more
-    than half of what it lists is among them. A van's building lists its parts and whatever else stands in its floor
-    volumes (on Bar, a skid mark under one); a car parked in a building is a small part of that building's pieces.
-    The one rule of the compiler and the Build (tools/bake/native_copy.py van_buildings; review finding 55)."""
+    """Whether a building whose floors list `listed` (a set of actors) is the van's own whose parts are `parts` (all of
+    them): more than half of what it lists is among them. A van's building lists its parts and whatever else stands in
+    its floor volumes (on Bar, a skid mark under one); a car parked in a building is a small part of that building's
+    pieces. The one rule of the compiler and the Build (tools/bake/native_copy.py van_buildings; review finding 55),
+    and of the page (floors.js vanOwnBuilding), with van_building_cases.json."""
     return bool(listed) and len(listed & set(parts)) * 2 > len(listed)
+
+
+def van_building_fate(core, deleted, moved):
+    """What the Build makes of a van's own building (van_building) when the van's pieces `deleted` are taken out and
+    those `moved` are moved by the van's move (the broken props and car parts plan, S22): it follows the van's cab,
+    `core[0]`, whatever becomes of its other parts. 'gone' when the cab is deleted, or moved apart from the rest of its
+    core (`core`: the cab and its glass, which the editor always moves together; moved apart, the cab is a piece of its
+    own); 'moved' when the whole core is moved, the copy of the van carrying a copy of it; else 'stays'. The one rule
+    of the Build (tools/bake/native_copy.py van_buildings) and the page (floors.js vanBuildingFate), with
+    van_building_cases.json."""
+    cab = core[0]
+    if cab in deleted:
+        return 'gone'
+    if cab in moved:
+        return 'moved' if all(c in moved for c in core) else 'gone'
+    return 'stays'
 
 
 def body_setup(p, actor):

@@ -2710,6 +2710,26 @@ quick build; the cursor lands on an arch and a soldier is sent onto it and along
 
 ## Damage and glass
 
+### F-257: A van's building lists its parts, not always its cab; whose it is, its parts tell
+**Fixed** (28 November 2026, the broken props and car parts plan's P2: read offline over every level package of the
+install, LWR 3.00.00 beta 19, with `native_copy.level_cars` and `van_buildings`).
+- **What a van's building lists.** Of the install's 535 cars and vans (52 maps), 49 vans have a building of their
+  own: one whose floors list mostly the van's parts (`piece_flags.van_building`, more than half). Its cab is listed in
+  32 of them and its glass in 27; a moving van's building lists neither (URB_Bar's XComBuildingVolume_1 lists the van's
+  five walls and rear door, its base and roof, not its cab 101 or glass 15). So the parts present cannot tell whose a
+  building is once some are deleted, and before S22 the Build took a van's building out (or a copy left it behind) when
+  more than half of what it lists was hidden (or missing from the copy), though the cab stood.
+- **The rule now.** Whose a building is: the half rule over all the van's parts, the cab, its glass and every piece of
+  the prefab instance that placed the cab (`level_cars`; for a copy of a van of another map, staged with no prefab
+  instance, the pieces copied with it as well). What becomes of it: it follows the cab
+  (`piece_flags.van_building_fate`, the page's `floors.js vanBuildingFate` with `van_building_cases.json`): out with
+  the cab, carried by a copy holding the cab and its glass, kept while the cab stands. A kept building lets go of the
+  van's parts taken out (its floors, its roof's mesh group, its floor volumes' lists: `tidy_van_buildings`, read back by
+  `verify_van_lists`), and a copy made without a part drops it from the copy's lists.
+- **Whole vans as before.** For each of the 535 the rule gives the building the half rule gave it before, deleted or
+  copied whole and by its cab alone; a car parked in a building (CSmallScout_Roadhouse's two inside the roadhouse) takes
+  none.
+
 ### F-256: A car's parts are actors of their own, linked four ways; the game's maps place cars with a part missing
 **Read** (27 November 2026: a survey of every level package of the install, LWR 3.00.00 beta 19, for the broken props
 and car parts plan; what the editor builds on since 28 November, S22).

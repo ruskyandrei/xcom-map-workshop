@@ -380,12 +380,17 @@ class Parity(unittest.TestCase):
 
 
 class VanBuilding(unittest.TestCase):
-    def test_the_half_rule_the_page_shares(self):
-        """van_building over van_building_cases.json, which the page's floors.js vanBuildingFate reads too
-        (map_buildings_test.mjs): more than half of what a building lists among the pieces."""
-        for c in json.loads((HERE / 'van_building_cases.json').read_text(encoding='utf-8')):
+    def test_the_rules_the_page_shares(self):
+        """van_building and van_building_fate over van_building_cases.json, which the page's floors.js vanOwnBuilding
+        and vanBuildingFate read too (map_buildings_test.mjs): whose a building is, more than half of what it lists
+        among a van's parts; what becomes of it, following the van's cab (S22)."""
+        cases = json.loads((HERE / 'van_building_cases.json').read_text(encoding='utf-8'))
+        for c in cases['own']:
             with self.subTest(c['why']):
                 self.assertEqual(pf.van_building(set(c['listed']), set(c['parts'])), c['own'])
+        for c in cases['fate']:
+            with self.subTest(c['why']):
+                self.assertEqual(pf.van_building_fate(c['core'], set(c['deleted']), set(c['moved'])), c['fate'])
 
 
 if __name__ == '__main__':

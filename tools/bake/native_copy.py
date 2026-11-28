@@ -53,7 +53,8 @@ Hidden pieces leave every wall's fragment columns, and a door's copy joins the d
 edit_columns), a wall's copy among them; a fracturing piece's copy (a car's glass, a wall, a storey floor) takes its
 own columns along, still listing the pieces copied with it by the same move (move_columns); a physics prop (KAsset) is
 cloned as any piece is, its skeletal mesh lit live; a van takes its building and floor volumes along
-(van_buildings, edit_van_building), and a moved or deleted van's go with it (hide_van_buildings);
+(van_buildings, edit_van_building), and a moved or deleted van's go with it (hide_van_buildings): a van's building
+follows its cab, and a van whose cab stands keeps its building, which lets go of the parts taken out (tidy_van_buildings);
 every copy whose original is in a building floor's cutaway joins the floor it stands in (edit_floor_caches).
 
 The editor's light edits ("lights" in copies.json: lights deleted, changed, added from a template light or the
@@ -2135,31 +2136,180 @@ def list_forced(g, p, pieces, replaced=None):
 
 def building_lists(p, i):
     """A building volume's (export index) residents (every Floors(k).m_aCachedActors(j).ResidentActor) and floor
-    volumes (Floors(k).FloorVolumes), as (set, list) of export indices."""
+    volumes (Floors(k).FloorVolumes), as (set, list) of export indices. A resident of none (a van of another map staged
+    without some of its parts: its building's references to them cut) is no resident."""
     residents, volumes = set(), []
     for floor in p.structs(p.own(i, 'Floors')):
         cached = floor.get(('m_aCachedActors', 0), {}).get('value')
         residents |= {e[('ResidentActor', 0)]['value'] for e in p.structs(cached)} if cached else set()
         listed = floor.get(('FloorVolumes', 0), {}).get('value')
         volumes += [v for v in (p.refs(listed) if listed else []) if v > 0]
+    residents.discard(0)
     return residents, volumes
 
 
-def van_buildings(p, pieces):
-    """The vans' own buildings among `pieces` (export indices; private/plans/done/cars-doors-ladders-plan.md, 2.3 and 7.6): each
-    of the level's XComBuildingVolumes more than half of whose listed residents are among them, as the compiler tells a
-    van from a car: [dict(building, volumes: its floor volumes, residents)]. A van's building lists its parts on floor 0
-    (its cargo floor) and its roof on floor 1, and whatever else stands in its floor volumes (on Bar, a skid mark and
-    litter under the delivery van)."""
+_VANS = weakref.WeakKeyDictionary()     # package -> its cars and vans' cores and parts (level_cars)
+
+
+def level_cars(p):
+    """The level's cars and vans as the Build tells a van's own building (findings register F-257): {cab: (glass,
+    parts)}, each cab an actor of the level naming its glass (HidingPartner), its parts the cab, the glass and every
+    piece of the prefab instance that placed the cab (export indices). A van's building does not always list its cab
+    (a moving van's lists neither cab nor glass), so its parts are what tell whose it is. Read once a package."""
+    found = _VANS.get(p)
+    if found is None:
+        level = p.by_name['TheWorld.PersistentLevel']
+        placed = scene_metadata.prefab_members(p)
+        by_prefab = {}
+        for actor, prefab in placed.items():
+            by_prefab.setdefault(prefab, set()).add(actor)
+        found = {}
+        for i in range(1, len(p.exports) + 1):
+            if p.exports[i - 1]['outer'] != level or p.cls(i) not in ('XComDestructibleActor', 'XComCollectible'):
+                continue
+            glass = p.own(i, 'HidingPartner', 0) or 0
+            if glass > 0 and p.exports[glass - 1]['outer'] == level:
+                found[i] = (glass, {i, glass} | by_prefab.get(placed.get(i), set()))
+        _VANS[p] = found
+    return found
+
+
+def van_buildings(p, pieces, copied=False):
+    """The vans' own buildings that go with `pieces` (export indices; private/plans/done/cars-doors-ladders-plan.md, 2.3 and
+    7.6; the broken props and car parts plan, S22): each of the level's XComBuildingVolumes that is a van's own
+    (piece_flags.van_building: more than half of what its floors list is the van's parts, level_cars) and follows its
+    van's cab (piece_flags.van_building_fate): taken out with the hidden `pieces` when they hold the cab; with `copied`
+    (the pieces of one copy of a van, which may be a van of another map staged with no prefab instance, so they count
+    as its parts too), carried by the copy when they hold the cab and its glass. [dict(building, volumes: its floor
+    volumes, residents, cab)]. A van's building lists its parts on floor 0 (its cargo floor) and its roof on floor 1, and
+    whatever else stands in its floor volumes (on Bar, a skid mark and litter under the delivery van); a van's parts
+    deleted one by one leave it its building while its cab stands."""
     level = p.by_name['TheWorld.PersistentLevel']
     pieces, out = set(pieces), []
+    cars = {cab: car for cab, car in level_cars(p).items() if cab in pieces}
+    if not cars:
+        return out
+    want = 'moved' if copied else 'gone'
     for i in range(1, len(p.exports) + 1):
         if p.cls(i) != 'XComBuildingVolume' or p.exports[i - 1]['outer'] != level:
             continue
         residents, volumes = building_lists(p, i)
-        if piece_flags.van_building(residents, pieces):
-            out.append(dict(building=i, volumes=volumes, residents=sorted(residents)))
+        for cab, (glass, parts) in cars.items():
+            if (piece_flags.van_building(residents, parts | pieces if copied else parts)
+                    and piece_flags.van_building_fate([cab, glass], () if copied else pieces, pieces if copied else ()) == want):
+                out.append(dict(building=i, volumes=volumes, residents=sorted(residents), cab=cab))
+                break
     return out
+
+
+def own_vans(p):
+    """Every van's own building of the level, as van_buildings tells them: {building: (cab, glass, its floor volumes)}
+    (export indices)."""
+    level = p.by_name['TheWorld.PersistentLevel']
+    out = {}
+    for i in range(1, len(p.exports) + 1):
+        if p.cls(i) != 'XComBuildingVolume' or p.exports[i - 1]['outer'] != level:
+            continue
+        residents, volumes = building_lists(p, i)
+        for cab, (glass, parts) in level_cars(p).items():
+            if piece_flags.van_building(residents, parts):
+                out[i] = (cab, glass, volumes)
+                break
+    return out
+
+
+def van_lists(walker, p, data, i):
+    """What a van's building (export `i`, its bytes `data`) or one of its floor volumes lists of the level's pieces: each
+    floor's m_aCachedActors residents, each ExternalMeshGroups' m_aActors, a floor volume's m_aInclusionActors and
+    m_aExclusionActors. [(the list's name, [export indices])]."""
+    e = p.exports[i - 1]
+    start = legacy_props.props_start(p.data, e, p.names) - e['off']
+    out = []
+    if p.cls(i) == 'XComBuildingVolume':
+        floors = find_prop(walker, data, start, len(data), 'Floors[0]')
+        for k, (s_, e_) in enumerate(struct_elements(walker, data, floors[2], floors[3]) if floors else []):
+            field = find_prop(walker, data, s_, e_, 'm_aCachedActors[0]')
+            out.append(('Floors[%d].m_aCachedActors' % k, [x['actor'] for x in struct_entries(walker, data, field, 'ResidentActor')]))
+        groups = find_prop(walker, data, start, len(data), 'ExternalMeshGroups[0]')
+        for k, (s_, e_) in enumerate(struct_elements(walker, data, groups[2], groups[3]) if groups else []):
+            listed = find_prop(walker, data, s_, e_, 'm_aActors[0]')
+            n = struct.unpack_from('<i', data, listed[2])[0] if listed else 0
+            out.append(('ExternalMeshGroups[%d].m_aActors' % k,
+                        list(struct.unpack_from(f'<{n}i', data, listed[2] + 4)) if listed else []))
+    else:
+        for name in ('m_aInclusionActors', 'm_aExclusionActors'):
+            out.append((name, object_array(walker, data, start, name)))
+    return out
+
+
+def tidy_van_buildings(g, p, gone, edited=()):
+    """The buildings of vans whose cab stands let go of the van's parts that are hidden (`gone`, export indices; the
+    broken props and car parts plan, S22): each floor's m_aCachedActors, each ExternalMeshGroups' m_aActors and the
+    floor volumes' m_aInclusionActors and m_aExclusionActors drop them, as the game's own vans without a part list none
+    (F-256). `edited`: the map's buildings the Build edits in place (buildings.edit), left to that edit. Returns
+    [{building, dropped: [names]}]; write_and_verify reads back that no van's building lists a hidden piece."""
+    walker = Walker(p, g)
+    gone, out = set(gone), []
+    for building, (cab, _, volumes) in sorted(own_vans(p).items()):
+        if cab in gone or building in edited:
+            continue
+        dropped = []
+        for i in [building] + volumes:
+            b = g.export_data(i)
+            e = p.exports[i - 1]
+            start = legacy_props.props_start(p.data, e, p.names) - e['off']
+            names = [x for name, listed in van_lists(walker, p, b, i) for x in listed if x in gone]
+            if not names:
+                continue
+            dropped += [p.name(x).split('.')[-1] for x in names]
+            if p.cls(i) == 'XComBuildingVolume':
+                floors = find_prop(walker, b, start, len(b), 'Floors[0]')
+                if floors:
+                    parts = []
+                    for element in struct_elements(walker, b, floors[2], floors[3]):
+                        field = find_prop(walker, b, element[0], element[1], 'm_aCachedActors[0]')
+                        parts.append(with_array(g, b, element, field, 'm_aCachedActors',
+                                                [x['raw'] for x in struct_entries(walker, b, field, 'ResidentActor')
+                                                 if x['actor'] not in gone]))
+                    b = rebuilt(b, floors, parts)
+                groups = find_prop(walker, b, start, len(b), 'ExternalMeshGroups[0]')
+                if groups:
+                    parts = []
+                    for element in struct_elements(walker, b, groups[2], groups[3]):
+                        listed = find_prop(walker, b, element[0], element[1], 'm_aActors[0]')
+                        n = struct.unpack_from('<i', b, listed[2])[0] if listed else 0
+                        kept = [v for v in (struct.unpack_from(f'<{n}i', b, listed[2] + 4) if listed else ()) if v not in gone]
+                        parts.append(with_array(g, b, element, listed, 'm_aActors', [struct.pack('<i', v) for v in kept]))
+                    b = rebuilt(b, groups, parts)
+            else:
+                data = bytearray(b)
+                for name in ('m_aInclusionActors', 'm_aExclusionActors'):
+                    listed = object_array(walker, data, start, name)
+                    if any(x in gone for x in listed):
+                        data = bytearray(set_object_array(walker, g, data, start, name, [x for x in listed if x not in gone]))
+                b = bytes(data)
+            g.relocate(i, bytes(b))
+        if dropped:
+            out.append(dict(building=p.name(building).split('.')[-1], dropped=sorted(dropped)))
+    return out
+
+
+def verify_van_lists(q, gone, edited=()):
+    """The written map `q` read back (write_and_verify): no van's building still in the level, nor its floor volumes,
+    lists a hidden piece (`gone`, names). `edited`: the names of the map's buildings the Build edited in place, left
+    out. ValueError otherwise."""
+    walker = Walker(q)
+    names, listed = {PL + n for n in gone}, set(level_actors(q))
+    for building, (cab, _, volumes) in own_vans(q).items():
+        if building not in listed or q.name(building).split('.')[-1] in edited:
+            continue
+        for i in [building] + volumes:
+            e = q.exports[i - 1]
+            for name, listed in van_lists(walker, q, q.data[e['off']:e['off'] + e['size']], i):
+                held = sorted(q.name(x).split('.')[-1] for x in listed if x > 0 and q.name(x) in names)
+                if held:
+                    raise ValueError(f"{q.name(i).split('.')[-1]}'s {name} still lists {', '.join(held)}, taken out of "
+                                     'the level')
 
 
 def moved_pose(location, rotation, before, after):
@@ -2178,8 +2328,9 @@ def edit_van_building(g, p, original, copy, own):
     7.6): each floor's m_aCachedActors keeps the residents among `own` (the assembly's clones, which clone_assembly
     points it at) and drops the rest (pieces under the original van, which stay where they stand), and
     VisGroupIdxToHideWhenOccluding is emptied (visibility groups of the original's place). Its floor volumes and
-    ExternalMeshGroups already point at the clones. Returns dict(dropped: the residents dropped, outside: actors of its
-    ExternalMeshGroups outside the assembly, kept as they are)."""
+    ExternalMeshGroups already point at the clones; an actor of its ExternalMeshGroups the copy was made without (a
+    van copied without its roof, S22) is dropped too. Returns dict(dropped: the residents dropped, outside: the actors
+    of its ExternalMeshGroups dropped)."""
     walker = Walker(p, g)
     e = p.exports[original - 1]
     start = legacy_props.props_start(p.data, e, p.names) - e['off']
@@ -2191,7 +2342,8 @@ def edit_van_building(g, p, original, copy, own):
         for element in struct_elements(walker, b, found[2], found[3]):
             field = find_prop(walker, b, element[0], element[1], 'm_aCachedActors[0]')
             entries = struct_entries(walker, b, field, 'ResidentActor')
-            dropped += [p.name(x['actor']).split('.')[-1] for x in entries if x['actor'] not in own]
+            # (a resident cut when its van was staged without it, S22, names none: dropped with no name)
+            dropped += [p.name(x['actor']).split('.')[-1] for x in entries if x['actor'] not in own and x['actor'] > 0]
             pieces.append(with_array(g, b, element, field, 'm_aCachedActors',
                                      [x['raw'] for x in entries if x['actor'] in own]))
         b = rebuilt(b, found, pieces)
@@ -2203,19 +2355,44 @@ def edit_van_building(g, p, original, copy, own):
         b = bytes(out)
     outside = []
     groups = find_prop(walker, b, start, len(b), 'ExternalMeshGroups[0]')
-    for s_, e_ in struct_elements(walker, b, groups[2], groups[3]) if groups else []:
-        listed = find_prop(walker, b, s_, e_, 'm_aActors[0]')
-        if listed:
-            n = struct.unpack_from('<i', b, listed[2])[0]
-            outside += [p.name(v).split('.')[-1] for v in struct.unpack_from(f'<{n}i', b, listed[2] + 4) if v not in own]
+    if groups:
+        pieces = []
+        for element in struct_elements(walker, b, groups[2], groups[3]):
+            listed = find_prop(walker, b, element[0], element[1], 'm_aActors[0]')
+            n = struct.unpack_from('<i', b, listed[2])[0] if listed else 0
+            actors = struct.unpack_from(f'<{n}i', b, listed[2] + 4) if listed else ()
+            outside += [p.name(v).split('.')[-1] for v in actors if v not in own and v > 0]
+            pieces.append(with_array(g, b, element, listed, 'm_aActors', [struct.pack('<i', v) for v in actors
+                                                                         if v in own or v <= 0]))
+        if outside:
+            b = rebuilt(b, groups, pieces)
     g.relocate(copy, bytes(b))
     return dict(dropped=dropped, outside=outside)
 
 
+def edit_van_volume(g, p, original, copy, own):
+    """A van's copied floor volume (`copy`, the clone of `original`): its m_aInclusionActors and m_aExclusionActors keep
+    the van's parts copied with it (`own`, which clone_assembly points them at) and drop the rest, parts the copy was
+    made without (the broken props and car parts plan, S22). Returns the names dropped."""
+    walker = Walker(p, g)
+    e = p.exports[original - 1]
+    start = legacy_props.props_start(p.data, e, p.names) - e['off']
+    data, dropped = bytearray(g.export_data(copy)), []
+    for name in ('m_aInclusionActors', 'm_aExclusionActors'):
+        listed = object_array(walker, data, start, name)
+        gone = [v for v in listed if v > 0 and v not in own]
+        if gone:
+            dropped += [p.name(v).split('.')[-1] for v in gone]
+            data = bytearray(set_object_array(walker, g, data, start, name, [v for v in listed if v not in gone]))
+    if dropped:
+        g.relocate(copy, bytes(data))
+    return dropped
+
+
 def hide_van_buildings(g, p, gone, edited=()):
     """The buildings of vans moved or deleted (`gone`: the hidden pieces, export indices) taken out of the map with their
-    floor volumes, as hide_pieces takes pieces out (empty slots in the Level's actor list): van_buildings' rule. The
-    parts' hides rebuild the tiles. `edited`: the map's buildings the Build edits in place (buildings.edit), never a
+    floor volumes, as hide_pieces takes pieces out (empty slots in the Level's actor list): van_buildings' rule, by which
+    a van's building goes with its cab (a van whose walls are deleted keeps it). The parts' hides rebuild the tiles. `edited`: the map's buildings the Build edits in place (buildings.edit), never a
     van's though all their pieces moved. Returns [{building, volumes}] (names)."""
     out, slots = [], set()
     for van in van_buildings(p, gone):
@@ -2680,6 +2857,8 @@ class BuildState:
     groups: dict = filled(dict)         # the break groups linked (link_children): each group's clones
     children: dict = filled(dict)       # each clone's parts linked to it (link_children)
     hidden_buildings: list = filled(list)   # the moved or deleted vans' buildings taken out (hide_van_buildings)
+    van_tidied: list = filled(list)     # the vans' buildings that let go of their hidden parts (tidy_van_buildings)
+    van_edited: set = filled(set)       # the names of the map's buildings edited in place, left to that edit
     # the record (manifest_parts)
     sections: list = filled(list)       # the manifest's section of each copy
     copy_members: dict = filled(dict)   # the lights listed in the copies' lightmaps by membership
@@ -2709,6 +2888,7 @@ def manifest_parts(st, q, bake):
     lane_effects, lane_sounds = st.lane_effects, st.lane_sounds
     lane_flares, lane_spawns = st.lane_flares, st.lane_spawns
     floor_emitters, floor_caches, hidden_buildings = st.floor_emitters, st.floor_caches, st.hidden_buildings
+    van_tidied = st.van_tidied
     building_records, edit_records, cover_records = st.building_records, st.edit_records, st.cover_records
     generated_records, door_listings, group_listings = st.generated_records, st.door_listings, st.group_listings
     made_floors, neighbour_listings, landing_record = st.made_floors, st.neighbour_listings, st.landing_record
@@ -2764,6 +2944,7 @@ def manifest_parts(st, q, bake):
                   **({'atmosphere': st.atmosphere_record} if st.atmosphere_record else {}),
                   **({'sun': st.sun_record} if st.sun_record else {}),
                   floorCaches=floor_caches, hiddenBuildings=hidden_buildings,
+                  **({'vanBuildingsTidied': van_tidied} if van_tidied else {}),
                   buildings=[dict(b, copy=q.name(b['building']).split('.')[-1],
                                   floors=[dict(f, volumes=[q.name(v).split('.')[-1] for v in f['volumes']],
                                                members=[dict(m, actor=q.name(m['actor']).split('.')[-1])
@@ -2954,8 +3135,9 @@ def clone_copies(st):
             members.append((c, ai, location, rotation, extra))
         guids = {ci: list(dict.fromkeys(x['guid'] for x in found if x['kept']))
                  for *_, extra in members for ci, found in extra.items()}
-        # a van's building and floor volumes go with its parts, carried by the same move (plan section 7.6)
-        found = (van_buildings(p, [ai for _, ai, *_ in members])
+        # a van's building and floor volumes go with its parts, carried by the same move (plan section 7.6), when the
+        # copy has its cab and glass (S22: a van copied without some walls still takes its building)
+        found = (van_buildings(p, [ai for _, ai, *_ in members], copied=True)
                  if any(c.get('family') == 'van' for c, *_ in members) else [])
         van = found[0] if found else None
         volumes = []
@@ -2981,6 +3163,10 @@ def clone_copies(st):
             info['own'] = own
         if van:
             change = edit_van_building(g, p, van['building'], volume_infos[0]['actor'], own)
+            # (its floor volumes let go of the parts the copy was made without, S22)
+            listed = [n for (v, *_), info in zip(volumes[1:], volume_infos[1:]) for n in edit_van_volume(g, p, v, info['actor'], own)]
+            if listed:
+                change['volumesDropped'] = listed
             vans.append(dict(assembly=assembly, **change, building=dict(original=p.name(van['building']).split('.')[-1],
                              export=volume_infos[0]['actor'], location=volumes[0][1], rotation=volumes[0][2]),
                              floorVolumes=[dict(original=p.name(v).split('.')[-1], export=info['actor'], location=loc,
@@ -3511,6 +3697,9 @@ def write_and_verify(st):
     # the flags read back with a fresh reader: an edit not in the map is an error, never a success
     for rec in flag_copies + (flag_record['pieces'] if flag_record else []):
         verify_roles(q, rec)
+    # no van's building still in the level lists a piece taken out of it (S22)
+    if st.hidden:
+        verify_van_lists(q, {h['name'] for h in st.hidden}, st.van_edited)
     ladders = ladder_order(q, [dict(l, copy=q.name(l['export']).split('.')[-1]) for l in ladders]) if ladders else []
     st.level, st.dst, st.report, st.q, st.ladders = level, dst, report, q, ladders
 
@@ -3692,6 +3881,9 @@ def build(st):
     # a moved or deleted van's building and floor volumes go with it
     edited = {p.by_name[PL + e['actor']] for e in st.building_edits if PL + e['actor'] in p.by_name}
     st.hidden_buildings = hide_van_buildings(g, p, {h['export'] for h in st.hidden}, edited) if st.hidden else []
+    # a van whose cab stands keeps its building, which lets go of the parts deleted or moved off it (S22)
+    st.van_tidied = tidy_van_buildings(g, p, {h['export'] for h in st.hidden}, edited) if st.hidden else []
+    st.van_edited = {p.name(i).split('.')[-1] for i in edited}
     # the walls' columns (wall_columns)
     wall_columns(st)
     # the building floors: the copies', the made walls', the buildings made and edited (edit_buildings)
@@ -3957,9 +4149,11 @@ def main():
               f"{[round(x, 1) for x in b['location']]} {b['rotation']}, floor volumes "
               + ', '.join(f"{f['original']} -> {f['copy'].split('.')[-1]}" for f in v['floorVolumes'])
               + (f"; residents not of the van dropped: {', '.join(v['dropped'])}" if v['dropped'] else '')
-              + (f"; its external mesh groups list {', '.join(v['outside'])} outside it" if v['outside'] else ''))
+              + (f"; its external mesh groups' actors not copied with it dropped: {', '.join(v['outside'])}" if v['outside'] else ''))
     for h in m['nativeCopies']['hiddenBuildings']:
         print(f"hidden building {h['building']} with floor volumes {', '.join(h['volumes'])}")
+    for t in m['nativeCopies'].get('vanBuildingsTidied') or []:
+        print(f"van building {t['building']} kept with its cab, its hidden parts let go of: {', '.join(t['dropped'])}")
     for b in m['nativeCopies']['buildings']:
         print(f"building {b['name'] or b['id']} ({b['kind']}) -> {b['copy']}: " + '; '.join(
             f"floor {k}: {', '.join(f['volumes'])}, {len(f['members'])} pieces"
