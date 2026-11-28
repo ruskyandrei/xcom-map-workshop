@@ -5623,14 +5623,17 @@ and 98 deleted, read offline with [built-map-size.py](evidence/built-map-size.py
 - **Which builds.** Any build is larger by what it changes; the ones that stand out relight many atlases (a light
   added, deleted or moved near many pieces, a changed sun) or hold many copies. Builds of small edits on URB_Bar
   are 18 to 21 MB.
+- **Tried** (a greedy LZO1X compressor in plain Python, not in the repository; its streams decode with
+  `tools/upk/lzo1x.py` to the same bytes): the map's 498 literal blocks of 128 KB, 61.1 MB (some lie in the game's
+  own chunks, where an edit touched them), come to 23.9 MB in 3.4 s in one process, the file to 39.9 MB; the build
+  took 262 s. The game's own blocks are better left: the same compressor on every block of URB_Bar gives 17.6 MB
+  against the game's 16.8 MB. The game's executable also carries zlib 1.2.3, which would give 32.4 MB in 1.6 s with
+  every block re-encoded; no map of the game is stored that way, and it was not tried in the game.
 - **Fix to make.**
-  1. An LZO1X compressor (`tools/upk/lzo1x.py` beside its decoder), used in a last pass of the Build over the chunks
-     still literal, so no stage's edit method changes. The game reads the result as it reads its own maps. A plain
-     Python LZO1X-1 on 60 MB adds to the Build's time: measure it, and bring a compiled one with the release if it
-     is too slow.
+  1. An LZO1X compressor (`tools/upk/lzo1x.py` beside its decoder), used in a last pass of the Build over the blocks
+     still literal, so no stage's edit method changes. The game reads the result as it reads its own maps.
   2. In that pass, zero the bytes nothing reads before compressing: no offset moves, and they then cost almost
      nothing.
-  3. The same compressor for the blocks of a `<Map>_Lighting.tfc`, where a build still writes one.
 - **Not the cause.** The texture memory a battle holds is F-151's matter (every mip of a texture inside the map is
   resident) and does not change with how the file is stored.
 

@@ -12,5 +12,8 @@ game's compression the file would be about 40 MB. Nothing in the tools changed.
   class, by chunk (compressed or literal) and those no export and no table in use covers; with the game's map as a
   second argument, what the literal chunks would take compressed.
 - Checked: run on the built map and on URB_Bar; the `repo` suite.
-- Gaps: the compressed size is an estimate from zlib, since the tools have no LZO compressor to measure with. Not
-  entered in the known bug register: the map loads and plays as it is.
+- Tried afterwards with a greedy LZO compressor in plain Python (not in the repository): the map's literal blocks
+  compress from 61.1 MB to 23.9 MB in 3.4 s, the file to 39.9 MB, and decode to the same bytes with the tools'
+  decoder. The register has the numbers.
+- Gaps: the game has not read a block compressed that way. Not entered in the known bug register: the map loads
+  and plays as it is.
