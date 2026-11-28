@@ -49,6 +49,10 @@ class FloorEdits:
     def __init__(self, compiler):
         self.c = compiler
         self.ladder_jobs = []    # moved and copied ladders whose climb is still to be checked (ladder_climbs)
+        # pieces listed with their building's floor though they collide with nothing (hidesWithFloor, F-148): the map's
+        # own where they stand ({target, name, box}: the spec's floorListings), the copies' labels to mark, and what the
+        # notes are said of once the buildings are known (floor_listing_notes)
+        self.floor_listings, self.listed_labels, self.listing_checks = [], set(), []
         # the building floors' boxes as the project has them (floor_boxes_now), made the first time they are asked for,
         # then kept
         self._floor_boxes_now = None
@@ -432,6 +436,56 @@ class FloorEdits:
                    % (len(changed) if len(changed) > 1 else 'one', 's' if len(changed) > 1 else '',
                       ', '.join('(%d, %d, %d)' % tuple(t) for t in changed), 'them' if len(changed) > 1 else 'it'),
                    tiles=changed)
+
+    # ---------------------------------------------------------------- pieces listed with their building's floor
+    def hides_with_floor(self, rec, name, where):
+        """Whether a record asks for its piece to be listed with the building floor it stands in (`hidesWithFloor`,
+        project schema 11; F-148). A strict true only: any other value is noted and ignored."""
+        if 'hidesWithFloor' not in rec:
+            return False
+        if rec['hidesWithFloor'] is not True:
+            self.c.note('unknown-field', '%s: hidesWithFloor is true or absent, so %s is ignored'
+                        % (name, str(rec['hidesWithFloor'])[:40]), **where)
+            return False
+        return True
+
+    def floor_listing(self, target, parts, where):
+        """One of the map's pieces, where the map has it, listed with the floor it stands in (the spec's floorListings:
+        the Build lists it by the game editor's rule without its collision test, in the map's own buildings too:
+        tools/bake/native_copy.py list_forced). Listing it edits nothing of its building but that floor's list."""
+        src, name = parts[0], short(target['actor'])
+        box = self.c.boxes(parts, src['location'], src['rotation'])
+        self.floor_listings.append(dict(target=target['actor'], name=name, box=box))
+        self.listing_checks.append((name, box, src, where))
+
+    def listed_copy(self, label, name, box, src, where):
+        """A copy (a moved piece's or an added one, `label` its copy label) listed with the floor it stands in: the
+        copy carries `hidesWithFloor` to the Build (mark_listed_copies)."""
+        self.listed_labels.add(label)
+        self.listing_checks.append((name, box, src, where))
+
+    def mark_listed_copies(self):
+        """The copies whose records ask to be listed with their floor, marked (`hidesWithFloor` on the copy)."""
+        for c in self.c.copies:
+            if c.get('label') in self.listed_labels:
+                c['hidesWithFloor'] = True
+
+    def floor_listing_notes(self):
+        """Notes (no warnings: neither can do harm in the game) for a piece asked to be listed with its floor: one that
+        stands in no building floor has nothing to be listed with (floor-listing-none); one that collides is listed by
+        the rule anyway (floor-listing-collides). The buildings as the project has them: the map's (floor_at) and the
+        ones made from nothing."""
+        made = [[[*b[:3]], [*b[3:]]] for building in self.c.building_edits.new_buildings
+                for f in building.get('floors') or [] for b in f.get('boxes') or []]
+        for name, box, src, where in self.listing_checks:
+            inside = self.floor_at(box) is not None or any(
+                all(box[2 * j] < hi[j] and box[2 * j + 1] > lo[j] for j in range(3)) for lo, hi in made)
+            if not inside:
+                self.c.note('floor-listing-none', "%s is set to hide with its building's floor, but it stands in no "
+                            "building floor: nothing lists it" % name, **where)
+            elif src.get('collides') is not False:
+                self.c.note('floor-listing-collides', "%s collides, so the floor it stands in lists it anyway: Hides with "
+                            "its building's floor changes nothing for it" % name, **where)
 
     def floor_now(self):
         """The map's saved floor tiles whose piece is still where it was: a deleted or moved piece takes its floor

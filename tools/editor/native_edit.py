@@ -44,12 +44,16 @@ def native_split(spec):
     (tools/bake/kismet_cut.py), and `atmosphere` the map's fog and post-process members the project changes ({fog?,
     postProcess?}: tools/bake/native_world.py), and `sun` the project's time of day ({actor, component, rotation,
     color, brightness, directionChanged, sky: {actor, component, color, brightness, lowerColor, lowerBrightness} or
-    null}: the map's dominant light and sky light set in place, tools/bake/native_lights.py apply_sun). A group with a
+    null}: the map's dominant light and sky light set in place, tools/bake/native_lights.py apply_sun), and
+    `floorListings` the map's own pieces, where they stand, listed with the building floor they stand in though they
+    collide with nothing ({target, name, box}: tools/bake/native_copy.py list_forced; a copy asked the same carries
+    `hidesWithFloor`; F-148). A group with a
     copy of another class stays
     the copier's whole, with its base-map pieces. What is left for the patch, if anything, is built by patchtool; with
     nothing left the Build makes no patch."""
     out, natives, originals, hides, moves = dict(spec, objects=[]), [], [], [], []
     lights, covers, buildings, edits, piece_flags_, flag_ladders, piece_blasts = None, [], [], [], [], [], []
+    floor_listings = []
     effect_lanes = {}
     stream_hides = out.pop('streamHides', None)
     stream_moves = out.pop('streamMoves', None)
@@ -83,6 +87,9 @@ def native_split(spec):
         if obj.get('type') == 'breakOriginals':
             originals += obj['originals']
             continue
+        if obj.get('type') == 'floorListings':
+            floor_listings += obj['pieces']
+            continue
         if obj.get('type') == 'lights':
             lights = {k: obj[k] for k in ('deletes', 'changes', 'adds', 'area')}
             continue
@@ -110,13 +117,15 @@ def native_split(spec):
         generated = obj.get('generated') or [None] * n
         blasts = obj.get('blasts') or [None] * n
         further = obj.get('breaksFurther') or [False] * n
+        listed = obj.get('hidesWithFloor') or [False] * n
         # a piece of another map is always made in the map: nothing else can bring what it needs; so is a copy of a
         # class the Build has not been tried on (the patch's copier has no recipe for it either)
         # (and a copy with flags: only the writer sets them)
         # (and the pieces of a group that breaks with a made wall: the wall's columns list them in the map)
         # (and a broken copy of one of the map's fracturing pieces: only the writer paints its fragments out, E6)
+        # (and a copy listed with its floor though it collides with nothing: only the writer lists it, F-148)
         in_map = [classes[k] in NATIVE_CLASSES or bool(members[k]) or bool(donors[k]) or untried[k] or bool(flags[k])
-                  or bool(generated[k]) or bool(blasts[k]) or groups[k] in walled for k in range(n)]
+                  or bool(generated[k]) or bool(blasts[k]) or bool(listed[k]) or groups[k] in walled for k in range(n)]
         copier_groups = {groups[k] for k in range(n) if groups[k] and not in_map[k]}
         native = [k for k in range(n) if in_map[k] and groups[k] not in copier_groups]
         for k in native:
@@ -130,6 +139,7 @@ def native_split(spec):
                                 **({'generated': generated[k]} if generated[k] else {}),
                                 **({'blasts': blasts[k]} if blasts[k] else {}),
                                 **({'breaksFurther': True} if further[k] else {}),
+                                **({'hidesWithFloor': True} if listed[k] else {}),
                                 **({'family': families[k], 'assembly': members[k]} if members[k] else {}),
                                 **({'ladder': obj['ladders'][k]} if (obj.get('ladders') or [None] * n)[k] else {})))
         made = {members[k] for k in native if members[k]}
@@ -140,7 +150,7 @@ def native_split(spec):
         if keep:
             rest = dict(obj)
             for f in ('from', 'poses', 'labels', 'boxes', 'classes', 'breakGroups', 'wallGroups', 'families', 'assemblies',
-                      'ladders', 'donors', 'untried', 'flags', 'generated', 'blasts', 'breaksFurther'):
+                      'ladders', 'donors', 'untried', 'flags', 'generated', 'blasts', 'breaksFurther', 'hidesWithFloor'):
                 if f in obj:
                     rest[f] = [obj[f][k] for k in keep]
             rest.pop('assemblyMoves', None)
@@ -161,6 +171,8 @@ def native_split(spec):
             native['pieceFlagLadders'] = flag_ladders
     if piece_blasts:
         native['pieceBlasts'] = piece_blasts
+    if floor_listings:
+        native['floorListings'] = floor_listings
     if buildings:
         native['buildings'] = buildings
     if edits:

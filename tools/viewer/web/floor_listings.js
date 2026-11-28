@@ -23,7 +23,7 @@ export function createFloorListings({ allBuildings, boxOf, mapEdits, mapIdOf, mo
   function projectListings(root) {
     const o = root.userData.source;
     if (!allBuildings().some(b => b.project) || o.cover || o.hidden || !LISTED_CLASSES.has(o.actorClass)) return [];
-    const key = `${buildingsVersion}|${root.matrix.elements.join(',')}`;
+    const key = `${buildingsVersion}|${root.matrix.elements.join(',')}|${root.userData.hidesWithFloor ? 'h' : ''}`;
     if (root.userData.ownListingsKey === key) return root.userData.ownListings;
     const out = [], rough = boxOf(root)?.slice();
     const template = o.added && (o.foreign ? foreignTemplates.get(`${targetKey(o.added.from)}|${o.component}`) : originalOf(o));
@@ -34,8 +34,12 @@ export function createFloorListings({ allBuildings, boxOf, mapEdits, mapIdOf, mo
     // The rule's answer for a box against floors, as [[floor, cutdownFloor]]. A piece that collides with nothing is on
     // none: the game lists what touches a floor volume, and only a piece that collides touches one (F-87; `collides`
     // false in exports that carry it, the Build's native_copy.collides).
-    const collides = o.collides !== false;
+    // (a piece the project lists with its floor though it collides with nothing, F-148: the rule without that test, and
+    // with no listing of the map's to carry, the rule's answer: buildings.py rule, forced)
+    const forced = root.userData.hidesWithFloor === true && o.collides === false;
+    const collides = o.collides !== false || forced;
     const rule = (at, floors) => (collides ? ruleListing(touchedFloors(at, floors), Boolean(o.cutout)).map(l => [l.floor, l.cutdownFloor]) : []);
+    const carry = (saved, oldRule, newRule, fmap) => (forced && !saved.length ? newRule : carriedListing(saved, oldRule, newRule, fmap).entries);
     if (rough) {
       let box = null;
       for (const b of allBuildings()) {
@@ -52,7 +56,7 @@ export function createFloorListings({ allBuildings, boxOf, mapEdits, mapIdOf, mo
           const fmap = floorMapOf(b.map.floors.map(f => f.volumes.map(short)), b.project.floors.map(f => f.volumes));
           const oldRule = old ? rule(old, b.map.floors) : [];
           const newRule = old || !original ? rule(box, b.floors) : [];
-          for (const [floor, cut] of carriedListing(saved, oldRule, newRule, fmap).entries) out.push({ building: b.id, floor, cutdownFloor: cut });
+          for (const [floor, cut] of carry(saved, oldRule, newRule, fmap)) out.push({ building: b.id, floor, cutdownFloor: cut });
           continue;
         }
         // a building that comes from the piece's own map: what the map saved (its hand-made inclusion and exclusion
@@ -64,7 +68,7 @@ export function createFloorListings({ allBuildings, boxOf, mapEdits, mapIdOf, mo
           const saved = (template.floors ?? []).filter(l => l.building === match.building.id).map(l => [l.floor, l.cutdownFloor]);
           box ??= boxOf(root, true)?.slice();
           const [oldRule, newRule] = box ? [rule(box, match.moved), rule(box, b.floors)] : [[], []];
-          for (const [floor, cut] of carriedListing(saved, oldRule, newRule, match.floorMap).entries) out.push({ building: b.id, floor, cutdownFloor: cut });
+          for (const [floor, cut] of carry(saved, oldRule, newRule, match.floorMap)) out.push({ building: b.id, floor, cutdownFloor: cut });
           continue;
         }
         if (!touchedFloors(rough, b.floors, -Infinity).length) continue;
@@ -81,12 +85,27 @@ export function createFloorListings({ allBuildings, boxOf, mapEdits, mapIdOf, mo
   // Where the map's own buildings that are not changed list a piece: its saved listings, or a copy's moved to the floor
   // it stands in (copyFloors, as the Build's edit_floor_caches). A changed or deleted one lists nothing here: its
   // listing is projectListings', and a copy standing in a changed one is left to it (its floor found by its new boxes).
+  // A piece the project lists with its floor though it collides with nothing (F-148) is also listed in the map's own
+  // buildings that are not changed and list it nowhere, by the rule without its collision test (the Build's
+  // native_copy.list_forced): with what is listed already (`have`).
+  function withForced(root, have) {
+    const o = root.userData.source;
+    if (!root.userData.hidesWithFloor || o.collides !== false || !data.buildings?.length) return have;
+    const edits = mapEdits(), box = boxOf(root, true)?.slice();
+    if (!box) return have;
+    const out = [...have];
+    for (const b of data.buildings) {
+      if (edits.exportIds.has(b.id) || have.some(l => l.building === b.id)) continue;
+      for (const l of ruleListing(touchedFloors(box, b.floors), Boolean(o.cutout))) out.push({ building: b.id, floor: l.floor, cutdownFloor: l.cutdownFloor });
+    }
+    return out;
+  }
   function mapListings(root) {
     const o = root.userData.source, edits = mapEdits(), keep = l => !edits.exportIds.has(l.building);
-    if (!o.added && !root.userData.edit) return edits.exportIds.size ? (o.floors || []).filter(keep) : o.floors || [];
+    if (!o.added && !root.userData.edit) return withForced(root, edits.exportIds.size ? (o.floors || []).filter(keep) : o.floors || []);
     const original = originalOf(o), listings = original?.floors ?? [];
-    if (!listings.length || !(data.exporterVersion >= 15) || !data.buildings?.length) return [];
-    const key = `${root.matrix.elements.join(',')}|${buildingsVersion}`;
+    if (!listings.length || !(data.exporterVersion >= 15) || !data.buildings?.length) return withForced(root, []);
+    const key = `${root.matrix.elements.join(',')}|${buildingsVersion}|${root.userData.hidesWithFloor ? 'h' : ''}`;
     if (root.userData.listingsKey === key) return root.userData.listings;
     const exported = data.buildings, index = new Map(exported.map((b, i) => [b.id, i]));
     const before = vertexBox(original);
@@ -102,15 +121,18 @@ export function createFloorListings({ allBuildings, boxOf, mapEdits, mapIdOf, mo
     const result = there && edits.exportIds.has(exported[there.building].id) ? []
       : copyFloors(listings.filter(l => index.has(l.building) && keep(l)).map(l => ({ ...l, building: index.get(l.building) })),
                    here, there, b => exported[b].floors.length).map(l => ({ ...l, building: exported[l.building].id }));
-    root.userData.listingsKey = key; root.userData.listings = result;
-    return result;
+    root.userData.listingsKey = key; root.userData.listings = withForced(root, result);
+    return root.userData.listings;
   }
   // After an edit ends (a drag let go, an undo): copies and moved pieces may stand in other floors now, and the Floor
   // tiles overlay hatches moved and deleted pieces' tiles. The cutaway follows when what it depends on changed.
   // (cutKey, the edits the cutaway last followed: cutaway.js)
   function editedKey() {
     let key = '';
-    for (const r of roots.values()) if (r.userData.edit || r.userData.deleted) key += `${r.userData.source.id}:${r.userData.deleted ? 'x' : r.matrix.elements.join(',')}|`;
+    for (const r of roots.values()) {
+      if (r.userData.edit || r.userData.deleted) key += `${r.userData.source.id}:${r.userData.deleted ? 'x' : r.matrix.elements.join(',')}|`;
+      if (r.userData.hidesWithFloor) key += `${r.userData.source.id}:h|`;
+    }
     return key;
   }
 

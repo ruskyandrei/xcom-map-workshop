@@ -307,5 +307,67 @@ class FlagsAndFloorTests(unittest.TestCase):
         self.assertTrue(any('XComLadder_20' in w['message'] for w in report['warnings'] if w['code'] == 'flags-floor'))
 
 
+def housed():
+    """The small scene with one building of the map's whose floor holds XComLevelActor_1 (collides with nothing, export
+    27's collides false) and XComLevelActor_2 (collides); XComFracLevelActor_11 stands outside it."""
+    s = scene()
+    for o in s['objects']:
+        if o['actor'] == PL + 'XComLevelActor_1' and o['layer'] == 'base':
+            o['collides'] = False
+    s['buildings'] = [dict(id='9', name=PL + 'XComBuildingVolume_9', actor='XComBuildingVolume_9', level='PersistentLevel',
+                           floors=[dict(index=0, volumes=[PL + 'XComFloorVolume_1'], boxes=[dict(min=[-200, -200, 0], max=[300, 300, 300])],
+                                        members=[])])]
+    return s
+
+
+def listings_of(spec):
+    return next((o['pieces'] for o in spec['objects'] if o.get('type') == 'floorListings'), [])
+
+
+class HidesWithFloorTests(unittest.TestCase):
+    """F-148: a piece that collides with nothing is listed with the floor it stands in when its record says
+    hidesWithFloor (project schema 11): one of the map's where it stands goes in the floorListings lane, a copy carries
+    the mark; notes, not warnings, for one that stands in no floor or collides anyway."""
+
+    def test_one_of_the_maps_where_it_stands_goes_in_the_lane(self):
+        spec, report = compile_project(document([dict(target=target('XComLevelActor_1'), hidesWithFloor=True)], schemaVersion=11), housed())
+        self.assertTrue(report['ok'], refused(report))
+        (entry,) = listings_of(spec)
+        self.assertEqual((entry['target'], entry['name']), (PL + 'XComLevelActor_1', 'XComLevelActor_1'))
+        self.assertEqual(len(entry['box']), 6)
+        _, native = compiler.native_split(spec)
+        self.assertEqual(native['floorListings'], [entry])
+        self.assertEqual((native['copies'], native['hides']), ([], []))
+        self.assertFalse([n for n in report['notes'] if n['code'].startswith('floor-listing')])
+        self.assertFalse([w for w in report['warnings'] if 'floor' in w['code'] and 'listing' in w['code']])
+
+    def test_a_moved_piece_and_an_added_copy_carry_the_mark(self):
+        moved = dict(target=target('XComLevelActor_1'), location=[24, 0, 0], rotation=[0, 0, 0], hidesWithFloor=True)
+        copy = dict(add('XComLevelActor_1', 1, (48, 48, 0)), hidesWithFloor=True)
+        plain = add('XComLevelActor_1', 2, (-48, 48, 0))
+        spec, report = compile_project(document([moved], [copy, plain], schemaVersion=11), housed())
+        self.assertTrue(report['ok'], refused(report))
+        self.assertEqual(listings_of(spec), [])
+        _, native = compiler.native_split(spec)
+        marked = {c['label']: c.get('hidesWithFloor') for c in native['copies']}
+        self.assertEqual(marked, {'move:XComLevelActor_1': True, 'XComLevelActor_1_copy1': True, 'XComLevelActor_1_copy2': None})
+
+    def test_the_notes(self):
+        records = [dict(target=target('XComLevelActor_2'), hidesWithFloor=True),
+                   dict(target=target('XComFracLevelActor_11'), hidesWithFloor=True),
+                   dict(target=target('XComLevelActor_5'), hidesWithFloor='yes'),
+                   dict(target=target('XComDestructibleActor_4'), deleted=True, hidesWithFloor=True)]
+        spec, report = compile_project(document(records, schemaVersion=11), housed())
+        self.assertTrue(report['ok'], refused(report))
+        notes = {(n['code'], n.get('target')) for n in report['notes']}
+        self.assertIn(('floor-listing-collides', PL + 'XComLevelActor_2'), notes)
+        self.assertIn(('floor-listing-none', PL + 'XComFracLevelActor_11'), notes)
+        self.assertIn(('unknown-field', PL + 'XComLevelActor_5'), notes)
+        self.assertIn(('floor-listing-deleted', PL + 'XComDestructibleActor_4'), notes)
+        # (the malformed one and the deleted one are listed with nothing; the others go to the Build, which says so too)
+        self.assertEqual([e['name'] for e in listings_of(spec)], ['XComFracLevelActor_11', 'XComLevelActor_2'])
+        self.assertFalse([w for w in report['warnings'] if w['code'].startswith('floor-listing')])
+
+
 if __name__ == '__main__':
     unittest.main()

@@ -247,8 +247,8 @@ Statuses:
   CSmallScout_Farm keeps 7 of 8, the eighth taken by the game's own rebuild round a Meld canister) and for a tile next
   to an edit; a tile an edit stands on, and copied slanted walls, since F-155.
 - F-148 (22 November, a user's report): the train station's far gable wall never hides with its roof; the map saves it
-  with no collision, so no floor lists it, in the game's map and in a build alike. Read offline; a way round is in the
-  finding, a per-piece setting is not built.
+  with no collision, so no floor lists it, in the game's map and in a build alike. Fixed (28 November, project schema
+  11): the Flags group's Hides with its building's floor lists such a piece with the floor it stands in.
 - F-146 (21 November, EXP-90): a made wall standing inside a tile row takes those tiles (the game's occupancy box);
   the editor reads and says it since 22 November (offline), not played since.
 - F-147 (21 November, EXP-90): a made floor is a tile's floor only where it covers the tile's centre (the game's floor
@@ -1783,8 +1783,9 @@ run 1, check 2; the cause read offline the same night from the built package and
   Not played since.
 
 ### F-148: The train station's far gable never hides with its roof: the map saves it with no collision
-**Open** (22 November 2026: a user's report of the piece staying drawn while the rest of the roof hides, the building's
-boxes stretched over it; read offline from the install's `URB_TrainStation`; not played).
+**Fixed** (22 November 2026: a user's report of the piece staying drawn while the rest of the roof hides, the building's
+boxes stretched over it; read offline from the install's `URB_TrainStation`. Fixed 28 November by a per-piece
+setting; the Build's listing read back offline, the hiding in the game still to be looked at).
 - **What**: the station's roof ends in two gable walls, both `URB_TrainStation_FRAC.Meshes.TrainStationWallC` (2,982
   wide, 332 high, `bCutoutMask` on). `XComLevelActor_203` (y -2064, z 665) is listed on the building's top floor
   (`XComBuildingVolume_2`, floor index 2, z 640 to 1088) with the roof frames, and hides with them.
@@ -1805,6 +1806,22 @@ boxes stretched over it; read offline from the install's `URB_TrainStation`; not
   on TempleShip). So a per-piece setting of the floor a piece hides with, the Build writing the entry, would cover
   this and the other backdrop pieces inside a building's boxes (six more on this map: the sky dome and the five
   `TrainStationLowerWalls`).
+- **Fix** (28 November): a piece's state, not a sixth flag (a listing is no actor property): `hidesWithFloor: true` on
+  an override or an added record (project schema 11), set by **Hides with its building's floor** under the Flags
+  group's five rows. The tick is offered for a piece of a class a floor lists that collides with nothing and stands in
+  a building floor's boxes; for one that collides it shows ticked and greyed (the rule lists it anyway), and greyed for
+  one in no building floor. The compiler sends one of the map's pieces where it stands to the native edit's
+  `floorListings` lane and marks a moved or added copy (`hidesWithFloor`), with notes for a piece in no building floor
+  (`floor-listing-none`) or one that collides (`floor-listing-collides`). The Build's rule skips its collision test for
+  such a piece (`buildings.rule`, forced): in a building made from nothing or edited in place it is listed by the rule,
+  the map's saved listing carried where it has one; in the map's other buildings `native_copy.list_forced` appends its
+  entry (written from its fields, F-234) to the floors the rule gives, where the building lists it nowhere. Only that
+  floor's list grows: no volume, tile or light changes. The editor's cutaway hides it with its floor the same way
+  (floor_listings.js). Checked offline: URB_PoliceStation's `XComLevelActor_170` (no collision, in
+  `XComBuildingVolume_2`'s floor 0) listed there where it stands, a copy of it marked listed where it stands, an
+  unmarked copy listed nowhere, the building's boxes and the map's other buildings as they were; headless on a test
+  server, the tick, its record, its undo and the cutaway's listing. The train station's far gable (`_201`) gets floor
+  2 by the rule (it touches only that floor's box).
 
 ### F-149: A tile the battle rebuilds loses its diagonal cover, so a build lost it wherever its rebuild volumes reached
 **Fixed: verified in the game for the tiles an edit's own tiles do not hold; the tiles they hold since stage D2

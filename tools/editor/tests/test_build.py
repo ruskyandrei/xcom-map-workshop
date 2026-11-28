@@ -833,6 +833,21 @@ class Builds(unittest.TestCase):
         stage = next(s for s in m['stages'] if s['stage'] == 'light')
         self.assertEqual(stage['sunTurned'], dict(levelMaps=1, notes=[], samplesChanged=337, piecesGivenShadowMaps=2))
 
+    def test_a_piece_listed_with_its_floor_alone_is_made_with_the_lighting_unchanged(self):
+        # F-148: a project whose only change lists one of the map's pieces with its building's floor (the native edit's
+        # floorListings) builds: native_copy.py without --bake (a floor's list grows, no light changes), no relight
+        listed = dict(target='TheWorld.PersistentLevel.XComLevelActor_9', name='XComLevelActor_9', box=[0, 96, 0, 96, 0, 64])
+        self.spec['objects'] = [dict(type='floorListings', pieces=[listed])]
+        m = self.make().run()
+        light, = self.tool('native_copy.py')
+        for flag in ('--bake', '--cache', '--receivers-near'):
+            self.assertNotIn(flag, light)
+        edit = json.loads(Path(light[light.index('--copies') + 1]).read_text(encoding='utf-8'))
+        self.assertEqual((edit['copies'], edit['floorListings']), ([], [listed]))
+        self.assertEqual(self.tool('relight.py'), [])
+        stage = next(s for s in m['stages'] if s['stage'] == 'light')
+        self.assertEqual((stage['baked'], stage['cache'], stage['lightingUnchanged']), (True, None, True))
+
     def test_flags_alone_are_written_in_the_map_with_the_lighting_unchanged(self):
         """A project whose only change is pieces' flags (piece flags plan, 6.3): flags are settings the game reads, not
         light, so a full build makes the map as a quick build does (native_copy.py without --bake) and keeps its

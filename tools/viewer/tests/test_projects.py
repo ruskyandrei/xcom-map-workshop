@@ -208,7 +208,7 @@ class StoreTests(unittest.TestCase):
         self.assertIn('older than the editor', error.exception.message)
         self.assertTrue(error.exception.extra.get('stale'))
         self.store.save(ID, dict(old, schemaVersion=SCHEMA_VERSION), old['revision'])
-        self.assertEqual(self.store.load(ID)['schemaVersion'], 10)
+        self.assertEqual(self.store.load(ID)['schemaVersion'], 11)
         # schema 3 adds effects' and sounds' records (the effects and sounds plan): a schema 2 project opens, and a
         # page that saves schema 2 is as stale
         with self.assertRaises(ProjectError) as error:
@@ -270,11 +270,17 @@ class StoreTests(unittest.TestCase):
                                      flags=dict(walking=False, cover=False))])
         self.store.save(ID, document(**flags), self.store.load(ID)['revision'])
         self.assertEqual(self.store.load(ID)['overrides'], flags['overrides'])
+        # (schema 11) a piece listed with its building's floor, an override's and an added piece's, carried the same
+        listed = dict(overrides=[dict(flags['overrides'][0], hidesWithFloor=True)],
+                      added=[dict(id='e1', actor='TheWorld.PersistentLevel.XComLevelActor_1_copy1', hidesWithFloor=True,
+                                  location=[0, 0, 0], rotation=[0, 0, 0])])
+        self.store.save(ID, document(**listed), self.store.load(ID)['revision'])
+        self.assertEqual((self.store.load(ID)['overrides'], self.store.load(ID)['added']), (listed['overrides'], listed['added']))
 
     def test_other_schema_versions_and_bad_documents_are_refused(self):
-        with self.assertRaises(ProjectError) as error: self.store.save(ID, document(schemaVersion=11), 0)
+        with self.assertRaises(ProjectError) as error: self.store.save(ID, document(schemaVersion=12), 0)
         self.assertEqual(error.exception.status, 409)
-        self.assertIn('schema 11', error.exception.message)
+        self.assertIn('schema 12', error.exception.message)
         self.root.mkdir(parents=True)
         (self.root / 'Bar remix.json').write_text(json.dumps(document(schemaVersion=0)), encoding='utf8', newline='\n')
         with self.assertRaises(ProjectError) as error: self.store.load(ID)

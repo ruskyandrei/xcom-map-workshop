@@ -221,7 +221,8 @@ class StoreTests(unittest.TestCase):
                      generated=dict(kind='ground', version=2, ground=dict(shape='rock', x0=0, x1=192, y0=0, y1=192, height=96, seed=2 ** 31 - 1,
                                                                           points=[[0, 0, 0], [192, 0, 10], [192, 192, 96], [0, 192, 40]])))
         broken = donor('XComFracLevelActor_2', 'XComFracLevelActor_2_copy10', tinted=True,
-                       blasts=[dict(at=[10, 20, 30], radius=96), dict(at=[-5, 0, 64], radius=48)], breaksFurther=True)
+                       blasts=[dict(at=[10, 20, 30], radius=96), dict(at=[-5, 0, 64], radius=48)], breaksFurther=True,
+                       hidesWithFloor=True)
         doc = prefab()
         doc['pieces'] += [wall, floor, ramp, rock, broken]
         self.assertEqual(validate(doc, ID), [])
@@ -239,7 +240,8 @@ class StoreTests(unittest.TestCase):
                 (0, ['blasts'], [dict(at=[0, 0, 0], radius=96)]),
                 (1, ['generated', 'slab', 'look', 'mesh'], [[[[[[['deep']]]]]]]),
                 (4, ['blasts'], []), (4, ['blasts'], [dict(at=[0, 0], radius=96)]), (4, ['blasts', 0, 'more'], 1),
-                (4, ['blasts'], [dict(at=[0, 0, 0], radius=96)] * 65), (4, ['breaksFurther'], False), (4, ['blasts'], DROP)):
+                (4, ['blasts'], [dict(at=[0, 0, 0], radius=96)] * 65), (4, ['breaksFurther'], False), (4, ['blasts'], DROP),
+                (4, ['hidesWithFloor'], False), (4, ['hidesWithFloor'], 'yes')):
             with self.assertRaises(ProjectError, msg=(k, path, value)):
                 validate(changed(at(k) + path, value, doc), ID)
 

@@ -2061,6 +2061,49 @@ def list_made_walls(g, p, walls, replaced=None):
     return out
 
 
+def list_forced(g, p, pieces, replaced=None):
+    """The pieces the project asks to hide with their building's floor though they collide with nothing (F-148: the
+    spec's floorListings for the map's own where they stand, a copy's hidesWithFloor), listed in the map's own
+    buildings the Build does not edit, which nothing else lists them in: each in the floors the game editor's rule
+    gives without its collision test (buildings.rule, forced), its entry written from its fields (floor_entry), in a
+    building that does not list it already (a copy edit_floor_caches gave its original's listing keeps that). Buildings
+    edited in place (`replaced`) and those made from nothing list such a piece by the same rule themselves. Only that
+    floor's list grows: no volume, box, tile or light changes. `pieces`: make()'s candidates (actor: the export to
+    name, source, location, rotation, name). Returns the manifest's section: [dict(piece, building, floors: [[floor,
+    CutdownFloor]])]."""
+    import buildings as building_tools
+    if not pieces:
+        return []
+    walker = Walker(p, g)
+    found = building_floors(walker, g, p)
+    replaced = replaced or {}
+    out, changed, meshes = [], {}, {}
+    for i, (b, field, floors) in found.items():
+        if i in replaced:
+            continue
+        boxes = [[list(x['min']) + list(x['max']) for x in f['volumes']] for f in floors]
+        lists = None
+        for piece in pieces:
+            if any(x['actor'] == piece['actor'] for f in floors for x in f['entries']):
+                continue
+            box = building_tools.piece_box(p, piece, meshes)
+            listed = building_tools.rule(p, piece['source'], box, boxes, forced=True) if box else []
+            if not listed:
+                continue
+            if lists is None:
+                lists = [[x['raw'] for x in f['entries']] for f in floors]
+            for k, cut in listed:
+                lists[k].append(floor_entry(g, piece['actor'], cut))
+            out.append(dict(piece=piece.get('name'), building=p.name(i).split('.')[-1], floors=[[k, cut] for k, cut in listed]))
+        if lists is not None:
+            changed[i] = lists
+    for i, lists in changed.items():
+        b, field, floors = found[i]
+        parts = [with_array(g, b, f['element'], f['field'], 'm_aCachedActors', new) for f, new in zip(floors, lists)]
+        g.relocate(i, rebuilt(b, field, parts))
+    return out
+
+
 def building_lists(p, i):
     """A building volume's (export index) residents (every Floors(k).m_aCachedActors(j).ResidentActor) and floor
     volumes (Floors(k).FloorVolumes), as (set, list) of export indices."""
@@ -2533,6 +2576,7 @@ class BuildState:
     kismet_cuts: tuple = ()         # kismetCuts (the deleted pieces the map's Kismet names: kismet_cut.py)
     atmosphere: object = None       # atmosphere (the project's fog and post-process members: native_world.py)
     sun: object = None              # sun (the project's time of day: native_lights.apply_sun)
+    floor_listings: tuple = ()      # floorListings (the map's pieces listed with their floor where they stand: F-148)
     # what build fills, as it goes
     p: object = filled()                # the pristine map read (build, first)
     g: object = filled()                # the variant map's growing writer (build, first)
@@ -2568,6 +2612,7 @@ class BuildState:
     # the building floors (edit_buildings)
     floor_caches: list = filled(list)   # each copy in its building floor's cutaway (edit_floor_caches)
     made_floors: list = filled(list)    # the made walls in the map's buildings' cutaways (list_made_walls)
+    forced_listings: list = filled(list)    # the pieces listed with their floor though they collide with nothing (list_forced)
     building_actors: list = filled(list)    # the buildings' new volumes, for the level's list
     building_records: list = filled(list)   # the buildings made from nothing (buildings.make)
     edit_records: list = filled(list)   # the map's own buildings edited (buildings.edit)
@@ -2715,6 +2760,7 @@ def manifest_parts(st, q, bake):
                                              columns=d['columns']) for d in group_listings]} if group_listings else {}),
                   **({'madeWallFloors': [dict(wall=q.name(d['wall']).split('.')[-1], building=p.name(d['building']).split('.')[-1],
                                               floors=d['floors']) for d in made_floors]} if made_floors else {}),
+                  **({'forcedListings': st.forced_listings} if st.forced_listings else {}),
                   **({'neighbourListings': [dict(wall=q.name(d['wall']).split('.')[-1], other=q.name(d['other']).split('.')[-1],
                                                  lists=d['lists'], listed=d['listed']) for d in neighbour_listings]}
                      if neighbour_listings else {}),
@@ -2976,6 +3022,7 @@ def clone_copies(st):
                              breakGroup=c.get('breakGroup') or 0, wallGroup=c.get('wallGroup') or 0,
                              tiles=tile_info if k == 0 else None,
                              walkable=ai in walked,
+                             **({'hidesWithFloor': True} if c.get('hidesWithFloor') else {}),
                              **({'assembly': assembly, 'family': c.get('family')} if assembly else {})))
     st.made, st.actors, st.firsts, st.ladders, st.vans = made, actors, firsts, ladders, vans
     st.flag_copies, st.blast_copies = flag_copies, blast_copies
@@ -3137,19 +3184,35 @@ def edit_buildings(st):
         print('    %s: in %s\'s cutaway, %s' % (
             next(r['label'] for r in generated_records if r.get('copy') == d['wall']), p.name(d['building']).split('.')[-1],
             ', '.join('floor %d%s' % (k, ', CutdownFloor %d' % cut if cut else '') for k, cut in d['floors'])))
+    # the pieces asked to hide with their floor though they collide with nothing (F-148): the map's own where they stand
+    # (the spec's floorListings) and the copies that carry hidesWithFloor, put through the rule without its collision
+    # test, in the buildings made and edited (`forced` on a candidate) and in the map's others (list_forced)
+    listed_names = {e['name'] for e in st.floor_listings}
+    gone = {h['export'] for h in hidden}
+    forced_pieces = [dict(actor=i, source=i, name=p.name(i).split('.')[-1], forced=True)
+                     for i in (p.by_name.get(PL + n) for n in sorted(listed_names)) if i and i not in gone]
+    forced_pieces += [dict(actor=copy, source=original, location=after[0], rotation=after[1], label=m['label'],
+                           name='copy of ' + p.name(original).split('.')[-1], forced=True)
+                      for m, (original, copy, _, after, _) in zip(made, poses) if m.get('hidesWithFloor')]
+    st.forced_listings = list_forced(g, p, forced_pieces, replaced)
+    for d in st.forced_listings:
+        print("    %s: hides with %s's %s" % (d['piece'], d['building'], ', '.join(
+            'floor %d%s' % (k, ', CutdownFloor %d' % cut if cut else '') for k, cut in d['floors'])))
     # the buildings made from nothing: their volumes, and in each floor the pieces that stand in it after the edit
     building_actors, building_records, edit_records, edit_slots = [], [], [], set()
     if buildings or building_edits:
         import buildings as new_buildings
-        gone = {h['export'] for h in hidden}
         level_index = p.by_name['TheWorld.PersistentLevel']
-        candidates = [dict(actor=i, source=i, name=p.name(i).split('.')[-1]) for i in level_actors(p)
+        candidates = [dict(actor=i, source=i, name=p.name(i).split('.')[-1],
+                           **({'forced': True} if p.name(i).split('.')[-1] in listed_names else {}))
+                      for i in level_actors(p)
                       if i > 0 and i not in gone and p.exports[i - 1]['outer'] == level_index
                       and not p.effective(i, 'bHidden', False)]
         made_boxes = {r['copy']: r['box'] for r in generated_records if r['kind'] in ('fracWall', 'fracSlab', 'ground')}
         candidates += [dict(actor=copy, source=original, location=after[0], rotation=after[1], label=m['label'],
                             name='copy of ' + p.name(original).split('.')[-1],
-                            **({'box': made_boxes[copy]} if copy in made_boxes else {}))
+                            **({'box': made_boxes[copy]} if copy in made_boxes else {}),
+                            **({'forced': True} if m.get('hidesWithFloor') else {}))
                        for m, (original, copy, _, after, _) in zip(made, poses)]
         if buildings:
             building_actors, building_records = new_buildings.make(g, p, buildings, candidates)
@@ -3667,7 +3730,7 @@ def edit_state(src, out, variant, doc, **options):
     copies, break_originals, hides, assemblies, lights, covers, buildings, edits = [], [], [], [], None, [], [], []
     cleared = landing_zones = carried_effects = effects = sounds = flares = spawns = background_sound = None
     diagonal_cover = atmosphere = sun = None
-    kismet_cuts = []
+    kismet_cuts, floor_listings = [], []
     stream_tiles, piece_flags, flag_ladders, piece_blasts = [], [], [], []
     if isinstance(doc, dict):
         assemblies = doc.get('assemblies') or []
@@ -3687,6 +3750,7 @@ def edit_state(src, out, variant, doc, **options):
         piece_blasts = doc.get('pieceBlasts') or []
         diagonal_cover = doc.get('diagonalCover')
         kismet_cuts = doc.get('kismetCuts') or []
+        floor_listings = doc.get('floorListings') or []
         atmosphere = doc.get('atmosphere')
         sun = doc.get('sun')
         doc, break_originals, hides = doc.get('copies') or [], doc.get('breakOriginals') or [], doc.get('hides') or []
@@ -3697,7 +3761,8 @@ def edit_state(src, out, variant, doc, **options):
                       landing_zones=landing_zones, carried_effects=carried_effects, stream_tiles=stream_tiles,
                       piece_flags=piece_flags, flag_ladders=flag_ladders, effects=effects, sounds=sounds, flares=flares,
                       spawns=spawns, background_sound=background_sound, piece_blasts=piece_blasts,
-                      diagonal_cover=diagonal_cover, kismet_cuts=kismet_cuts, atmosphere=atmosphere, sun=sun, **options)
+                      diagonal_cover=diagonal_cover, kismet_cuts=kismet_cuts, atmosphere=atmosphere, sun=sun,
+                      floor_listings=floor_listings, **options)
 
 
 def main():
@@ -3756,7 +3821,7 @@ def main():
             and native_lights.is_empty(st.lights) and not st.effects and not st.sounds and not st.flares \
             and not st.spawns and not st.background_sound and not st.piece_blasts and not st.atmosphere \
             and not st.sun and not ((st.diagonal_cover or {}).get('marks') or (st.diagonal_cover or {}).get('removed')) \
-            and not st.sun_turned:
+            and not st.sun_turned and not st.floor_listings:
         a.error('give --copy, --copies (or --actor with --at)')
     if args.edit_spec and not args.bake:
         a.error('--edit-spec needs --bake')

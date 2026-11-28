@@ -67,6 +67,20 @@ assert.deepEqual(Object.keys(recordFields({ tinted: true, generated: wall, flags
 assert.deepEqual(Object.keys(recordFields({ tinted: true, flags: { cover: true }, blasts, breaksFurther: true })), ['tinted', 'flags', 'blasts', 'breaksFurther']);
 assert.deepEqual(cloneBlasts(blasts), blasts);
 
+// listed with its building's floor though it collides with nothing (F-148): a key of the state only when set, written
+// last, read back, carried by a paste's options; any other value is none
+{
+  const source = { added: { from: { package: 'URB_Bar', level: 'base', actor: 'A' } } };
+  const state = stateOfRoot({ source, flags: { cover: false }, hidesWithFloor: true });
+  assert.deepEqual(state, { tinted: false, flags: { cover: false }, generated: null, blasts: null, breaksFurther: false, hidesWithFloor: true });
+  assert.deepEqual(Object.keys(recordFields(state)), ['flags', 'hidesWithFloor']);
+  assert.deepEqual(stateOf(recordFields(state)), state);
+  assert.equal(optionsOf({ actor: 'X', id: 'e', ...recordFields(state) }).hidesWithFloor, true);
+  assert.deepEqual(stateOf({ hidesWithFloor: 'yes' }), pieceState());
+  assert.equal('hidesWithFloor' in stateOfRoot({ source, hidesWithFloor: false }), false);
+  assert.ok(PIECE_FIELDS.has('hidesWithFloor'));
+}
+
 // every field a state writes is one the editor knows (the builder carries only the others as the file has them)
 for (const k of Object.keys(recordFields({ tinted: true, generated: wall, flags: { cover: true } })).concat(['blasts', 'breaksFurther']))
   assert.ok(PIECE_FIELDS.has(k), k);

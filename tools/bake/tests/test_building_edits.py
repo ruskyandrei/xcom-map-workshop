@@ -253,6 +253,91 @@ class NoTemplate(unittest.TestCase):
         self.assertEqual([[x['actor'] for x in f['entries']] for f in floors], [[donor], []])
 
 
+POLICE, NO_POLICE = labpaths.install_map('URB_PoliceStation')
+
+
+@unittest.skipUnless(POLICE and POLICE.exists(), NO_POLICE)
+class HidesWithFloor(unittest.TestCase):
+    """F-148: a piece that collides with nothing is on no floor's list, so it never hides with its floor; the project's
+    hidesWithFloor lists it (the spec's floorListings for one of the map's where it stands, a copy's mark). URB_PoliceStation's
+    XComLevelActor_170 collides with nothing and stands in XComBuildingVolume_2's floor 0, which does not list it."""
+    NAME, BUILDING = 'XComLevelActor_170', 'XComBuildingVolume_2'
+
+    @classmethod
+    def setUpClass(cls):
+        cls.tmp = tempfile.TemporaryDirectory()
+        cls.p = lighting.Package(POLICE)
+        cls.before = {b['name']: b for b in buildings.survey(cls.p)}
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.tmp.cleanup()
+
+    def built(self, variant, copies=(), listings=()):
+        out = Path(self.tmp.name) / variant
+        m = native_copy.build(native_copy.BuildState(POLICE, out, variant, list(copies), tiles=False,
+                                                     floor_listings=list(listings)))
+        q = lighting.Package(out / ('%s.upk' % variant))
+        return q, {b['name']: b for b in buildings.survey(q)}, m['nativeCopies']
+
+    def members(self, survey, name):
+        return [[x['actor'] for x in f['members']] for f in survey[name]['floors']]
+
+    def test_the_rule_lists_it_only_when_forced(self):
+        p, i = self.p, self.p.by_name[PL + self.NAME]
+        self.assertFalse(native_copy.collides(p, i))
+        box = buildings.piece_box(p, dict(source=i), {})
+        floors = [[v['box'] for v in f['volumes']] for f in self.before[self.BUILDING]['floors']]
+        self.assertEqual(buildings.rule(p, i, box, floors), [])
+        self.assertEqual(buildings.rule(p, i, box, floors, forced=True), [(0, 0)])
+        self.assertNotIn(self.NAME, [a for f in self.members(self.before, self.BUILDING) for a in f])
+
+    def test_one_of_the_maps_pieces_where_it_stands_is_listed_in_its_floor(self):
+        q, after, record = self.built('Listed', listings=[dict(target=PL + self.NAME, name=self.NAME, box=None)])
+        lists = self.members(after, self.BUILDING)
+        self.assertEqual(lists[0], self.members(self.before, self.BUILDING)[0] + [self.NAME])
+        self.assertEqual(lists[1:], self.members(self.before, self.BUILDING)[1:])
+        self.assertEqual(record['forcedListings'], [dict(piece=self.NAME, building=self.BUILDING, floors=[[0, 0]])])
+        # only that floor's list grows: the building's volumes and boxes, and the map's other buildings, are as they were
+        self.assertEqual([[v['box'] for v in f['volumes']] for f in after[self.BUILDING]['floors']],
+                         [[v['box'] for v in f['volumes']] for f in self.before[self.BUILDING]['floors']])
+        for name, b in self.before.items():
+            if name != self.BUILDING:
+                self.assertEqual(self.members(after, name), self.members(self.before, name), name)
+
+    def test_in_an_edited_building_the_rule_lists_it(self):
+        b = self.before[self.BUILDING]
+        edit = dict(id='map:PersistentLevel.' + self.BUILDING, actor=self.BUILDING, name=self.BUILDING, kind='building',
+                    deleted=False, moved=False,
+                    floors=[dict(boxes=[list(v['box']) for v in f['volumes']], volumes=[v['name'] for v in f['volumes']])
+                            for f in b['floors']])
+        out = Path(self.tmp.name) / 'Edited'
+        m = native_copy.build(native_copy.BuildState(POLICE, out, 'Edited', [], tiles=False, building_edits=[edit],
+                                                     floor_listings=[dict(target=PL + self.NAME, name=self.NAME, box=None)]))
+        after = {x['name']: x for x in buildings.survey(lighting.Package(out / 'Edited.upk'))}
+        self.assertIn(self.NAME, self.members(after, self.BUILDING)[0])
+        self.assertEqual(m['nativeCopies']['buildingEdits'][0]['pieces']['rule'], 1)
+        # (the edited building lists it itself: list_forced leaves it alone)
+        self.assertNotIn('forcedListings', m['nativeCopies'])
+
+    def test_a_copy_marked_is_listed_where_it_stands(self):
+        p = self.p
+        i = p.by_name[PL + self.NAME]
+        at = list(p.own(i, 'Location'))
+        at[0] += 16
+        copies = [dict(actor=self.NAME, location=at, rotation=list(p.own(i, 'Rotation', [0, 0, 0])), label='added1',
+                       hidesWithFloor=True)]
+        q, after, record = self.built('Copied', copies)
+        new = [a for a in self.members(after, self.BUILDING)[0] if a not in self.members(self.before, self.BUILDING)[0]]
+        self.assertEqual(len(new), 1)
+        self.assertNotEqual(new[0], self.NAME)
+        self.assertEqual(record['forcedListings'], [dict(piece='copy of ' + self.NAME, building=self.BUILDING, floors=[[0, 0]])])
+        # unmarked, the copy is on no list, as its original
+        q, after, record = self.built('Unmarked', [dict(copies[0], hidesWithFloor=False)])
+        self.assertEqual(self.members(after, self.BUILDING), self.members(self.before, self.BUILDING))
+        self.assertNotIn('forcedListings', record)
+
+
 TEMPLE, NO_TEMPLE = labpaths.install_map('TempleShip')
 
 

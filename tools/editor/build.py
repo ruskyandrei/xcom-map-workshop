@@ -1112,7 +1112,9 @@ class Build:
         self.piece_flags = self.native.get('pieceFlags') or []
         # (the map's own pieces broken where they stand go with the flags' step: E6)
         self.piece_blasts = self.native.get('pieceBlasts') or []
-        self.flags_edit = bool(self.piece_flags or self.piece_blasts)
+        # (and the map's own pieces listed with their building's floor where they stand, F-148: a floor's list grows,
+        # no light changes)
+        self.flags_edit = bool(self.piece_flags or self.piece_blasts or self.native.get('floorListings'))
         # effects and ambient sounds moved, copied or deleted (the effects and sounds plan, Part D): made in the map by
         # native_copy.py in both kinds of build; on their own they change no baked light (an effect and a sound are
         # dynamic), so a full build makes them as cover blocks are made, with the map's lighting kept. Lens flares
@@ -1635,21 +1637,26 @@ class Build:
     def flag_record(self):
         """What the writer's record says of the pieces' flags (the fixture manifest's nativeCopies `pieceFlags`): how
         many pieces had flags written in place and on copies, the properties written, the tile regions worked out
-        again, and the pieces whose request the writer refused (named in the log too). {} without any."""
-        if not (self.flags_edit or any(c.get('flags') for c in self.natives)):
+        again, and the pieces whose request the writer refused (named in the log too); and the pieces listed with
+        their building's floor though they collide with nothing (`forcedListings`, F-148). {} without any."""
+        if not (self.flags_edit or any(c.get('flags') or c.get('hidesWithFloor') for c in self.natives)):
             return {}
         try:
             m = json.loads((self.lit / ('%s.fixture.json' % self.variant)).read_text(encoding='utf-8'))
-            f = m['nativeCopies']['pieceFlags']
-        except (OSError, ValueError, KeyError):
+            f = m['nativeCopies'].get('pieceFlags')
+            listed = m['nativeCopies'].get('forcedListings') or []
+        except (OSError, ValueError, KeyError, AttributeError):
             return {}
+        out = {'forcedListings': listed} if listed else {}
+        if not f:
+            return out
         for name in f.get('refused') or []:
             self.echo('flags not written: %s (the writer found its settings ambiguous; see native-copy.log)' % name)
         tiles = f.get('tiles') or {}
-        return dict(pieceFlags=dict(inPlace=len(f.get('inPlace') or []), onCopies=len(f.get('onCopies') or []),
-                                    written=f.get('written', 0), refused=f.get('refused') or [],
-                                    regions=len(tiles.get('regions') or []), seeded=tiles.get('seeded', 0),
-                                    ladders=sum(1 for l in m['nativeCopies'].get('ladders') or [] if l.get('inPlace'))))
+        return dict(out, pieceFlags=dict(inPlace=len(f.get('inPlace') or []), onCopies=len(f.get('onCopies') or []),
+                                         written=f.get('written', 0), refused=f.get('refused') or [],
+                                         regions=len(tiles.get('regions') or []), seeded=tiles.get('seeded', 0),
+                                         ladders=sum(1 for l in m['nativeCopies'].get('ladders') or [] if l.get('inPlace'))))
 
     def diagonal_record(self):
         """What the writer's record says of the diagonal cover (the fixture manifest's nativeCopies `diagonalCover`,

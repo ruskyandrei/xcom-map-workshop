@@ -5,7 +5,7 @@
 import assert from 'node:assert/strict';
 import { SCHEMA_VERSION, sortState, stateKey, validAdded, validOverride } from '../web/project.js';
 
-assert.equal(SCHEMA_VERSION, 10);      // 3: effects' and sounds' records (project_effects_test.mjs); 4: the spawns plan's
+assert.equal(SCHEMA_VERSION, 11);      // 3: effects' and sounds' records (project_effects_test.mjs); 4: the spawns plan's
 const target = { package: 'URB_Bar', level: 'base', actor: 'TheWorld.PersistentLevel.XComLevelActor_9' };
 const pose = { location: [1, 2, 3], rotation: [0, 16384, 0] };
 
@@ -29,6 +29,18 @@ assert.ok(validAdded(cover));
 assert.ok(!validAdded({ ...cover, flags: { walking: false } }), 'a cover block\'s cover is its own');
 const spot = { id: 'e3', actor: 'TheWorld.PersistentLevel.SpotLight_copy3', template: { kind: 'spot', version: 1 }, light: { brightness: 1 }, ...pose };
 assert.ok(!validAdded({ ...spot, flags: { mouse: false } }));
+
+// listed with its building's floor (F-148, schema 11): true alone with no pose, with a pose, or on an added copy;
+// never another value, on a light, a cover block or a recipe light
+assert.ok(validOverride({ target, hidesWithFloor: true }));
+assert.ok(validOverride({ target, ...pose, hidesWithFloor: true }));
+assert.ok(validOverride({ target, flags: { walking: false }, hidesWithFloor: true }));
+for (const bad of [false, 1, 'yes', null]) assert.ok(!validOverride({ target, hidesWithFloor: bad }), JSON.stringify(bad));
+assert.ok(!validOverride({ target, hidesWithFloor: true, light: { brightness: 2 } }));
+assert.ok(validAdded({ ...copy, hidesWithFloor: true }));
+assert.ok(!validAdded({ ...copy, hidesWithFloor: false }));
+assert.ok(!validAdded({ ...cover, hidesWithFloor: true }), "a cover block is on no floor's list");
+assert.ok(!validAdded({ ...spot, hidesWithFloor: true }));
 
 // blasts (custom geometry editing plan, E6): one of the map's fracturing pieces broken where it stands (blasts alone,
 // or with flags), moved, or an added copy of one; never on a light, a cover block, a made piece or with a half pose

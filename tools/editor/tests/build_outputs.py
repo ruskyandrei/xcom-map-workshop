@@ -121,9 +121,9 @@ INPUTS = [
     dict(name='police', maps=POLICE, donors=BAR,
          parts=[part('exp24_police_project.py', *CACHE), part('exp73_project.py', *STORE)],
          what='URB_PoliceStation: cars copied, moved and deleted; walls made from URB_Bar\'s wall'),
-    dict(name='police-streams', maps=POLICE, parts=[part('exp55_project.py', *OUT)],
+    dict(name='police-streams', maps=POLICE, parts=[part('exp55_project.py', *OUT)], extras=['floor listing'],
          what='URB_PoliceStation\'s data recovery: a capture point of its mission stream moved (a mission\'s objects '
-              'moved in their stream)'),
+              'moved in their stream); a piece that collides with nothing listed with its building\'s floor (F-148)'),
     dict(name='bar-atmosphere', maps=BAR, parts=[part('exp98_project.py', '{out}', '--look', 'both', '--compile')],
          what='URB_Bar with its height fog made thick and red and its grade green (the atmosphere lane: its WorldInfo\'s '
               'structs written again)'),
@@ -477,7 +477,16 @@ def invisible_floor(doc, scene):
     doc['nextSerial'] = serial + 1
 
 
-EXTRAS = {'spawn rule': spawn_rule, 'invisible floor': invisible_floor}
+def floor_listing(doc, scene):
+    """URB_PoliceStation's XComLevelActor_170, which collides with nothing, listed with the floor it stands in
+    (XComBuildingVolume_2's floor 0) where it stands: schema 11's hidesWithFloor, the native edit's floorListings."""
+    doc.setdefault('overrides', []).append(dict(target=dict(package='URB_PoliceStation', level='base',
+                                                            actor='TheWorld.PersistentLevel.XComLevelActor_170'),
+                                                hidesWithFloor=True))
+    doc['schemaVersion'] = max(doc.get('schemaVersion') or 0, 11)
+
+
+EXTRAS = {'spawn rule': spawn_rule, 'invisible floor': invisible_floor, 'floor listing': floor_listing}
 
 
 def make_input(entry, folder, settings_path, cache):

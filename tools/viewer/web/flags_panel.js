@@ -7,20 +7,24 @@
 // - the Flags chip (flagChip) and the Flags group (flagsPanel): a row per role over the picked actors, what limits
 //   each, why a row is greyed;
 // - a row clicked (flagClick) and the change made as one undo step (applyFlags, commitFlags), after asking where a
-//   prop's pathing gate would change a half-on role (askFlags); Reset (resetFlags).
+//   prop's pathing gate would change a half-on role (askFlags); Reset (resetFlags);
+// - under the five rows, Hides with its building's floor (listingRow, listingClick; F-148): a piece a floor can list
+//   that collides with nothing is on no floor's list, so it never hides with its floor; ticked, the Build lists it with
+//   the floor it stands in (root.userData.hidesWithFloor, the project's hidesWithFloor).
 //
 // createFlagsPanel takes what it needs of app.js as one argument object, when app.js makes it: the gizmo, the pieces'
 // boxes, the tile grid's corner, the selection and the panel's helpers. Its own state is inside it (the question open
 // about a prop's pathing gate).
 import { isFloor } from './cover.js';
 import { plural, sentence, text } from './dom_words.js';
+import { LISTED_CLASSES, touchedFloors } from './floors.js';
 import { onHub } from './edit_hub.js';
 import { data, families, lightsOn, roots, selected, volumesOn, zonesOn } from './editor_state.js';
 import { lowPiece, made as madeFlags, normalize as normalizeFlags, plan as planFlags, rawOf as flagRaw,
          ROLES as FLAG_ROLES, roles as flagRoles } from './piece_flags.js';
 import { isStream, sourceKey } from './piece_records.js';
 
-export function createFlagsPanel({ $, boxOf, gizmo, select, tileCorner }) {
+export function createFlagsPanel({ $, allBuildings, boxOf, gizmo, select, tileCorner }) {
   // Piece flags (piece flags plan; piece_flags.js): the five settings of a piece that decide how the game's tiles and
   // mouse use it (Blocks walking, Gives cover, Blocks sight, Floor, Mouse picks it), edited actor by actor for the
   // pieces explicitly picked (gizmo.picks, not the linked pieces the selection moves with); one actor's components
@@ -154,6 +158,7 @@ export function createFlagsPanel({ $, boxOf, gizmo, select, tileCorner }) {
       input.onfocus = () => showWhy(label);
       rows.append(label);
     }
+    listingRow(rows, usable, showWhy);
     whyLine.dataset.rest = rows.querySelector('.haswhy') ? 'Point at a marked flag for what limits it.' : '';
     showWhy(null);
     const changedRoles = rows.querySelectorAll('.changed').length;
@@ -167,6 +172,66 @@ export function createFlagsPanel({ $, boxOf, gizmo, select, tileCorner }) {
     if (carried) lines.push(`${plural(carried, 'piece')} that ${carried === 1 ? 'moves' : 'move'} with the selection ${carried === 1 ? 'keeps its' : 'keep their'} own flags: pick ${carried === 1 ? 'it' : 'them'} too (or Select all) to set ${carried === 1 ? 'it' : 'them'}`);
     $('flagsTargets').textContent = flagSentences(lines);
     $('flagsReset').disabled = !usable.some(t => t.roots[0]?.userData.flags);
+  }
+  // Hides with its building's floor (F-148): for each piece a floor can list, whether the tick is its to set (it collides
+  // with nothing and stands in a building floor's boxes), or why not: it collides, so the floor lists it anyway; it
+  // stands in no building floor. A piece ticked before it was moved out of every floor can still be unticked. [{ t,
+  // why, anyway, settable }]
+  const LISTING_WORDS = "Hides with its building's floor";
+  function listingTargets(usable) {
+    const out = [];
+    for (const t of usable) {
+      const o = t.source;
+      if (!LISTED_CLASSES.has(o.actorClass) || o.cover) continue;
+      if (o.collides !== false) { out.push({ t, why: 'it collides, so the floor it stands in lists it anyway', anyway: true }); continue; }
+      const boxes = t.roots.map(r => boxOf(r)).filter(Boolean);
+      const inside = boxes.some(b => allBuildings().some(bd => touchedFloors(b, bd.floors).length));
+      out.push({ t, why: inside ? '' : 'it stands in no building floor', settable: inside || Boolean(t.roots[0]?.userData.hidesWithFloor) });
+    }
+    return out;
+  }
+  function listingRow(rows, usable, showWhy) {
+    const all = listingTargets(usable);
+    if (!all.length) return;
+    const eligible = all.filter(x => x.settable), ticked = eligible.filter(x => x.t.roots[0]?.userData.hidesWithFloor);
+    const label = document.createElement('label');
+    label.className = 'flagrow flaglisting';
+    const input = document.createElement('input');
+    input.type = 'checkbox';
+    label.append(input);
+    const name = text(label, 'span', LISTING_WORDS, 'flagname');
+    text(name, 'span', '', 'flagstate');
+    const anyway = !eligible.length && all.every(x => x.anyway);
+    input.checked = anyway || (eligible.length > 0 && ticked.length === eligible.length);
+    input.indeterminate = ticked.length > 0 && ticked.length < eligible.length;
+    input.disabled = !eligible.length;
+    label.classList.toggle('off', !eligible.length);
+    label.classList.toggle('changed', ticked.length > 0);
+    const whys = [...new Set(all.filter(x => x.why).map(x => x.why))].join('; ');
+    const notes = !whys ? [] : eligible.length && eligible.length < all.length ? [`${eligible.length} of ${all.length} pieces: ${whys}`] : [whys];
+    const why = flagSentences(notes);
+    input.title = `${LISTING_WORDS}: lists it with the floor it stands in, so it hides when that floor does. A piece that `
+      + 'collides with nothing is on no floor\'s list otherwise.';
+    input.onchange = () => listingClick();
+    label.dataset.name = LISTING_WORDS;
+    label.dataset.why = why;
+    if (why) {
+      label.classList.add('haswhy');
+      label.title = why;
+      label.insertAdjacentHTML('beforeend', '<svg class="i whymark" aria-hidden="true"><use href="#i-info"/></svg>');
+    }
+    label.onmouseenter = () => showWhy(label);
+    input.onfocus = () => showWhy(label);
+    rows.append(label);
+  }
+  // The tick clicked: every picked piece it is set for ticked, or unticked when all of them are, as one undo step.
+  function listingClick() {
+    const eligible = listingTargets(flagTargets().filter(t => !flagBlock(t.source))).filter(x => x.settable).map(x => x.t);
+    if (!eligible.length) { flagsPanel(); return; }
+    const on = !eligible.every(t => t.roots[0]?.userData.hidesWithFloor);
+    const before = new Map(eligible.map(t => [t.key, Boolean(t.roots[0]?.userData.hidesWithFloor)]));
+    const set = value => { for (const t of eligible) for (const r of t.roots) r.userData.hidesWithFloor = value(t); };
+    gizmo.record({ redo: () => { set(() => on); flagsChanged(); }, undo: () => { set(t => before.get(t.key)); flagsChanged(); } });
   }
   // A click on a row: every picked piece that has the role turned on, or off when all of them have it on.
   function flagClick(role) {

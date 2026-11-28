@@ -219,9 +219,11 @@ SCHEMA = 'xcom-map-workshop/project'
 # the project cleared (`cleared`: {part: {keepOutside?}}, the clear-by-parts plan); `cleared: true` of schema 1 to 8 is
 # every part, so it builds as it did. 10: the map's fog and colour the project changes (`atmosphere`: atmosphere_edits.py)
 # and its time of day (`sun`: light_edits.sun_mark, the native edit's `sun` lane and the records' TimeOfDay since stage
-# T-S2); a project of schema 9 builds as it did.
-SCHEMA_VERSION = 10
-READ_VERSIONS = (1, 2, 3, 4, 5, 6, 7, 8, 9, 10)
+# T-S2); a project of schema 9 builds as it did. 11: a piece listed with its building's floor though it collides with
+# nothing (`hidesWithFloor` on an override or an added record: FloorEdits.floor_listing, the native edit's
+# `floorListings` lane and a copy's mark; F-148); a project of schema 10 builds as it did.
+SCHEMA_VERSION = 11
+READ_VERSIONS = (1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11)
 # The families whose pieces can come from another map (private/plans/done/cross-map-assets-implementation-plan.md): plain
 # scenery since EXP-37; destructible props, collectibles, fracturing pieces, doors (one actor: a leaf, or a door
 # without a frame) and physics props since EXP-39 (11 November 2026); ladders since EXP-40 run 2 the same day; effects
@@ -568,6 +570,7 @@ class Compiler:
         self.left_out = []
         self.copies, self.hides = [], []
         self.full_tiles = None      # the map's fully occupied tiles (index_export; F-71)
+        self.pending_listed = {}    # added pieces asked to be listed with their floor: {label: where}, taken as each copy is made
         self.kismet_cuts = []       # the deleted pieces the map's Kismet names, which it lets go of (kismet_named)
         # walls, floors, roofs and ground shapes made from numbers (custom geometry plan): the made copies add records
         # for the family's checks, and the blasts of each cut piece's whole: their own module (review finding 23)
@@ -922,7 +925,7 @@ class Compiler:
 
     # ---------------------------------------------------------------- records
     def overrides(self):
-        known = {'target', 'location', 'rotation', 'deleted', 'flags', 'blasts', 'breaksFurther'}
+        known = {'target', 'location', 'rotation', 'deleted', 'flags', 'blasts', 'breaksFurther', 'hidesWithFloor'}
         gated = {}      # an assembly's records: id -> (assembly, {actor: (target, record, where, parts)})
         for k, rec in enumerate(self.doc.get('overrides') or []):
             where = dict(record='overrides[%d]' % k)
@@ -966,6 +969,18 @@ class Compiler:
             parts = self.piece(target, where, deleting=rec.get('deleted') is True)
             if not parts:
                 continue
+            if self.floor_edits.hides_with_floor(rec, short(target['actor']), where):
+                # listed with the floor it stands in (F-148): where the map has it, a lane of its own; moved, its copy
+                if rec.get('deleted') is True:
+                    self.note('floor-listing-deleted', '%s is deleted, so it is listed with no floor' % short(target['actor']), **where)
+                elif not self.pose_moves(rec, parts[0]):
+                    self.floor_edits.floor_listing(target, parts, where)
+                    if not any(k in rec for k in ('flags', 'blasts')):
+                        continue
+                else:
+                    loc, rot = rec.get('location', parts[0]['location']), rec.get('rotation', parts[0]['rotation'])
+                    self.floor_edits.listed_copy('move:' + short(target['actor']), short(target['actor']),
+                                                 self.boxes(parts, loc, rot), parts[0], where)
             if 'breaksFurther' in rec and 'blasts' not in rec:
                 self.note('unknown-field', '%s: breaksFurther goes with blasts; with none it is ignored'
                           % short(target['actor']), **where)
@@ -1294,7 +1309,8 @@ class Compiler:
 
     def added(self):
         known = {'id', 'actor', 'from', 'components', 'location', 'rotation', 'prefab', 'partner', 'tinted', 'light',
-                 'template', 'cover', 'flags', 'kind', 'effect', 'sound', 'generated', 'blasts', 'breaksFurther'}
+                 'template', 'cover', 'flags', 'kind', 'effect', 'sound', 'generated', 'blasts', 'breaksFurther',
+                 'hidesWithFloor'}
         gated = {}      # an assembly's copies: id -> (assembly, [(source actor, record, where, parts, pose)])
         for k, rec in enumerate(self.doc.get('added') or []):
             where = dict(record='added[%d]' % k)
@@ -1329,6 +1345,13 @@ class Compiler:
                 self.error('malformed', '%s is a cover block, a floor or a light, whose flags are its own: a record of one '
                            'has no flags' % short(out), **where)
                 continue
+            if self.floor_edits.hides_with_floor(rec, short(out), where):
+                # listed with the floor it stands in (F-148): the copy carries it (mark_listed_copies), once it is made
+                if 'template' in rec or 'cover' in rec or self.light_edits.light_of(rec.get('from')) is not None:
+                    self.note('unknown-field', '%s is a cover block, a floor or a light: no floor lists it, so hidesWithFloor '
+                              'is ignored' % short(out), **where)
+                else:
+                    self.pending_listed[short(out)] = where
             if 'template' in rec and not isinstance(rec['template'], dict):
                 # a recipe is {kind, version}: anything else (null, a list, a name) names none, and the record is left
                 # out, its `from` too, if it has one
@@ -1476,6 +1499,9 @@ class Compiler:
                                      rigid_move(src['location'], src['rotation'], loc, rot), where))
         self.copies.append(dict(order=(1, out), source=name, label=short(out), location=loc, rotation=rot, box=new,
                                 member=member or 'added|' + out, actorClass=src['actorClass'], ladder=None, **extra))
+        if short(out) in self.pending_listed:
+            # (listed with the floor it stands in, F-148: marked once every copy is made, mark_listed_copies)
+            self.floor_edits.listed_copy(short(out), short(out), new, src, self.pending_listed.pop(short(out)))
         if whole:
             self.copies[-1]['whole'] = whole
         if rec.get('generated') and piece and piece > 1:
@@ -1690,6 +1716,10 @@ class Compiler:
             # (and those asked to break further in battle, roofs and floors the game keeps whole)
             if any(c.get('breaksFurther') for c in copies):
                 copy['breaksFurther'] = [bool(c.get('breaksFurther')) for c in copies]
+            # Copies listed with the floor they stand in though they collide with nothing (F-148): the Build's rule
+            # skips its collision test for them (tools/bake/buildings.py rule, forced)
+            if any(c.get('hidesWithFloor') for c in copies):
+                copy['hidesWithFloor'] = [bool(c.get('hidesWithFloor')) for c in copies]
             # Ladders: each ladder copy's foot tile and linked top tile (None for other copies); the Build rebuilds the top
             # tile first, so the climb keeps both its links (plan section 5.2).
             if any(c.get('ladder') for c in copies):
@@ -1749,6 +1779,10 @@ class Compiler:
             near = self.floor_edits.flag_ladders()
             objects.append(dict(type='pieceFlags', pieces=sorted(self.flag_edits.edits, key=lambda e: e['name']),
                                 **({'ladders': near} if near else {})))
+        if self.floor_edits.floor_listings:
+            # the map's own pieces, where they stand, listed with the floor they stand in though they collide with
+            # nothing (F-148): their building floors' lists grow in the map (native_split moves them there)
+            objects.append(dict(type='floorListings', pieces=sorted(self.floor_edits.floor_listings, key=lambda e: e['name'])))
         if self.blast_edits:
             # the map's own fracturing pieces broken where they stand (custom geometry editing plan, E6): their
             # components' painted fragments written in the map by the Build's writer (native_split moves them there)
@@ -1876,6 +1910,7 @@ class Compiler:
             self.light_edits.sun_mark()
             self.overrides()
             self.added()
+            self.floor_edits.mark_listed_copies()
             self.made_edits.join_made_walls()
             self.made_edits.made_walls_stacked()
             self.made_edits.made_wall_openings()
@@ -1885,6 +1920,7 @@ class Compiler:
             self.floor_edits.ladder_climbs()
             self.floor_edits.floor_headroom()
             self.building_edits.buildings()
+            self.floor_edits.floor_listing_notes()
             self.made_edits.made_slabs_in_floors()
             self.made_edits.made_slab_cursors()
             self.made_edits.made_tilted()
