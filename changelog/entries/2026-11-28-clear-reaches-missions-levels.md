@@ -19,7 +19,8 @@ stage C2. The window has no new choice: the part does more.
   `streamClears` lists the missions' levels the variant streams (its kept records', an added kind's template's, the
   added bomb's donor) in which the clear takes something ([native_edit.py](../../tools/editor/native_edit.py) carries
   the lane); notes (not warnings) say what goes in each and how many lines stay in the mission's script, and the
-  added kinds' note of C1 (`talk-cleared`).
+  added kinds' note of C1 (`talk-cleared`: a level left out holds only a mission's voice lines, or, the Temple Ship's,
+  nothing the battle needs).
 - **The Build** ([build.py](../../tools/editor/build.py) `talk_clears`, `stream_copies`): each listed level the talk
   rule takes something from is copied under the variant's name by
   [stream_copy.py](../../tools/bake/stream_copy.py) `--clear-talk` (the events off by `native_copy.switch_off`, split

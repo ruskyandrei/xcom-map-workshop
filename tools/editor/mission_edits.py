@@ -559,9 +559,11 @@ class MissionEdits:
         if template:
             left_out = [s for s in template.get('streams') or [] if (streams.get(s) or {}).get('talkOnly') is True]
             for s in left_out:
-                self.c.note('talk-cleared', 'the added %s stream%s none of %s: it holds only the voice lines of %s\'s %s'
-                            % (', '.join(missions.label(k) for k in kinds), 's' if len(kinds) == 1 else '', s, self.c.map,
-                               template.get('label') or 'first mission'), stream=s)
+                talk = (streams.get(s) or {}).get('talk') or {}
+                what = ('only the voice lines of %s\'s %s' % (self.c.map, template.get('label') or 'first mission')
+                        if talk.get('voiceLines') or talk.get('sight') else 'nothing the battle needs')
+                self.c.note('talk-cleared', 'the added %s stream%s none of %s: it holds %s'
+                            % (', '.join(missions.label(k) for k in kinds), 's' if len(kinds) == 1 else '', s, what), stream=s)
         self.stream_clears = []
         if not self.triggers_cleared:
             return

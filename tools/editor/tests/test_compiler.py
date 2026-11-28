@@ -1470,6 +1470,10 @@ class TalkTests(unittest.TestCase):
             'the added Abduction streams none of URB_Bar_Talk: it holds only the voice lines of URB_Bar\'s EXALT raid'])
         # the triggers kept: no level is copied
         self.assertNotIn('streamClears', spec)
+        # an empty level (the Temple Ship's) holds nothing the battle needs
+        s['streams']['URB_Bar_Talk']['talk'] = dict(events=0, voiceLines=0, sight=0, volumes=0, left=0)
+        _, report = compile_project(document(missions=[dict(kind='Abduction')]), s)
+        self.assertEqual(self.notes(report, 'talk-cleared'), ['the added Abduction streams none of URB_Bar_Talk: it holds nothing the battle needs'])
 
     def test_a_clear_of_the_triggers_lists_the_missions_levels_that_speak(self):
         s = talk_scene()

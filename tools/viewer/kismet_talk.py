@@ -237,8 +237,9 @@ def walk(level, root):
 def plan(levels, own=None):
     """The talk rule over `levels` ({name: Level}, every level loaded with the map), `own` the map's own level's name
     (its trigger volumes all go by their class, so its plan names none and switches off none of their events):
-    {name: {events (the events to switch off, by their path under the persistent level: Main_Sequence.<...>), sight (the sight points that go), keepSight (those that
-    stay: something they start does more than speak), volumes (a streamed level's trigger volumes that go),
+    {name: {events (the events to switch off, by their path under the persistent level: Main_Sequence.<...>), sight
+    (the sight points that go), keepSight (those that stay: something they start does more than speak), volumes (a
+    streamed level's trigger volumes that go),
     voiceLines (the narrations silenced, the sight points' own not counted), left (the narrations that stay, in chains
     that do more), talkOnly (talk_only_level), unread}}. Every list is sorted."""
     unread = sorted({'%s: %s' % (name, _short(u[0])) for name, level in levels.items() for u in level.unread})
