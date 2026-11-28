@@ -5,7 +5,8 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import url from 'node:url';
-import { PARTICLE_VARYINGS, constantAt, evaluateUniform, hash, inputsRead, lightFunctionAt, programFor, programGlsl, runProgram } from '../web/material_program.js';
+import { OBJECT_BOUNDS, PARTICLE_VARYINGS, constantAt, evaluateUniform, hash, inputsRead, lightFunctionAt, programFor, programGlsl,
+         runProgram } from '../web/material_program.js';
 
 const here = path.dirname(url.fileURLToPath(import.meta.url));
 const cases = JSON.parse(fs.readFileSync(path.join(here, 'material_program_cases.json'), 'utf8'));
@@ -58,6 +59,26 @@ const textures = Object.fromEntries(Object.entries(forestCase.textures).map(([k,
 assert.deepEqual(runProgram(cut, forestCase.inputs, textures).diffuse, runProgram(forest, forestCase.inputs, textures).diffuse);
 assert.equal(hash('abc'), hash('abc'));
 assert.notEqual(hash('abc'), hash('abd'));
+// the engine's object bounds (UE3's ObjectWorldPositionAndRadius; a puddle's ripples tiled by its radius): a uniform
+// by default (a particle's, which its likeness fills), and with objectBounds a varying the vertex shader makes from the
+// mesh's own bounds and the model matrix (a piece's, whose material every piece of its mesh shares)
+{
+  const tiled = { version: 1, outputs: { glow: { r: 'r0', m: 'xyz' } }, inputs: {}, textures: {},
+                  constants: { k0: { value: [0, 0, 0, 1], engine: 'objectWorldPos' }, k1: { value: [0.004, 0, 0, 0] } },
+                  code: [{ op: 'mul', d: 'r0', m: 'xyz', s: [{ r: 'k0', w: 'wwww' }, { r: 'k1', w: 'xxxx' }] }] };
+  const asUniform = programGlsl(tiled);
+  assert.deepEqual(asUniform.uniforms.map(u => u.constant), ['k0']);
+  assert.equal(asUniform.object, true);
+  const fromMesh = programGlsl(tiled, null, { objectBounds: true });
+  assert.deepEqual(fromMesh.uniforms, []);
+  assert.equal(fromMesh.object, true);
+  assert.match(fromMesh.vertexDeclarations, new RegExp(`attribute vec4 ${OBJECT_BOUNDS};`));
+  assert.match(fromMesh.vertexBody, new RegExp(`vProgObject = vec4\\(\\(modelMatrix \\* vec4\\(${OBJECT_BOUNDS}\\.xyz, 1\\.0\\)\\)\\.xzy`));
+  assert.match(fromMesh.fragmentDeclarations, /varying vec4 vProgObject;/);
+  assert.match(fromMesh.fragmentBody, /vProgObject\.wwww/);
+  assert.notEqual(fromMesh.key, asUniform.key);
+  assert.equal(programGlsl(forest, null, { objectBounds: true }).object, false);
+}
 // the uniforms that move with time (A8): the same numbers as shader_slice.evaluate_uniform's (uniform_cases.json)
 const moving = JSON.parse(fs.readFileSync(path.join(here, 'uniform_cases.json'), 'utf8'));
 for (const c of moving.cases) {

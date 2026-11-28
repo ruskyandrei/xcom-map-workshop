@@ -19,6 +19,9 @@ const C = 'xyzw';
  *  declares and writes each (effects_preview.js). */
 export const PARTICLE_VARYINGS = { particleColor: ['vec4', 'vProgParticle'], dynamic: ['vec4', 'vProgDynamic'],
                                    subImageLerp: ['float', 'vProgSubLerp'], clipPosition: ['vec4', 'vProgClip'] };
+/** The mesh attribute a piece's program reads its object's bounds from (programGlsl's `objectBounds`): the mesh's
+ *  bounding sphere in its own frame (the view's axes), its centre and radius, on every vertex (scene_pieces.js). */
+export const OBJECT_BOUNDS = 'progBounds';
 
 /** The input kinds a program reads ({ uv: Set of channels, color, cameraVector, worldPosition, frame, sign, face,
  *  fragCoord, and a particle's: particleColor, dynamic, subImageLerp, clipPosition }). */
@@ -90,8 +93,12 @@ const OPS = {
 
 /** The GLSL of a program: { vertexDeclarations, vertexBody (after three's worldpos_vertex), fragmentDeclarations,
  *  fragmentBody (fills progOut_<output> vec4s), uniforms: [{ name, constant }], samplers: [{ name, texture }],
- *  outputs: [names], key }. `outputs` limits the outputs written (all by default). Throws on an operation it doesn't
- *  carry out. */
+ *  outputs: [names], object (whether it reads its object's bounds), key }. `outputs` limits the outputs written (all
+ *  by default). The engine's object bounds (UE3's ObjectWorldPositionAndRadius: the object's bounds' centre in the
+ *  world, in the game's axes, and their sphere's radius) are a uniform the caller fills, or with `objectBounds` made in
+ *  the vertex shader from the mesh's own (the OBJECT_BOUNDS attribute) and its model matrix, as UE3 carries a
+ *  component's bounds into the world (the radius by the matrix's largest axis scale): a piece's, whose material is
+ *  shared by every piece that uses it. Throws on an operation it doesn't carry out. */
 // the components a row reads to make its destination's components `comps`, as [source position, register,
 // component] (shader_slice.row_reads' rule)
 const COMPONENTWISE = new Set(['mov', 'add', 'sub', 'mad', 'mul', 'min', 'max', 'slt', 'sge', 'lrp', 'frc', 'abs', 'cmp', 'sgn', 'dsx', 'dsy']);
@@ -133,7 +140,7 @@ export function programFor(program, outputs) {
            outputs: Object.fromEntries(outputs.filter(o => program.outputs?.[o]).map(o => [o, program.outputs[o]])) };
 }
 
-export function programGlsl(whole, outputs = null) {
+export function programGlsl(whole, outputs = null, { objectBounds = false } = {}) {
   const wanted = outputs ?? Object.keys(whole.outputs ?? {});
   const program = outputs ? programFor(whole, wanted) : whole;
   const read = inputsRead(program);
@@ -224,6 +231,13 @@ export function programGlsl(whole, outputs = null) {
     if (isLiteral(record)) {
       names.set(name, `progLit_${name}`);
       fBody.push(`vec4 progLit_${name} = ${vec4(record.value)};`);
+    } else if (record.engine === 'objectWorldPos' && objectBounds) {
+      names.set(name, 'vProgObject');
+      if (vDecl.includes('varying vec4 vProgObject;')) continue;
+      vDecl.push(`attribute vec4 ${OBJECT_BOUNDS};`, 'varying vec4 vProgObject;');
+      fDecl.push('varying vec4 vProgObject;');
+      vBody.push('vec3 progAxes = vec3(dot(modelMatrix[0].xyz, modelMatrix[0].xyz), dot(modelMatrix[1].xyz, modelMatrix[1].xyz), dot(modelMatrix[2].xyz, modelMatrix[2].xyz));',
+                 `vProgObject = vec4((modelMatrix * vec4(${OBJECT_BOUNDS}.xyz, 1.0)).xzy, ${OBJECT_BOUNDS}.w * sqrt(max(progAxes.x, max(progAxes.y, progAxes.z))));`);
     } else {
       names.set(name, `progK_${name}`);
       fDecl.push(`uniform vec4 progK_${name};`);
@@ -281,6 +295,7 @@ export function programGlsl(whole, outputs = null) {
     vertexDeclarations: vDecl.join('\n'), vertexBody: vBody.join('\n'),
     fragmentDeclarations: fDecl.join('\n'), fragmentBody: `${outputDecl.join('\n')}\n{\n${fragmentBody}\n}`,
     uniforms, samplers, outputs: wanted.filter(o => program.outputs[o]),
+    object: Object.values(program.constants ?? {}).some(r => r.engine === 'objectWorldPos'),
   };
   result.key = hash(result.vertexDeclarations + result.vertexBody + result.fragmentDeclarations + result.fragmentBody);
   return result;

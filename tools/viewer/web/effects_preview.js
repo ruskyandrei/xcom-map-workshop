@@ -239,10 +239,12 @@ function programMaterial(draw, program, vertex) {
   catch (error) { console.warn(`a particle program not drawn: ${error.message}`); return null; }
   glsl.reads = inputsRead(programFor(program, outputs));      // (what the outputs drawn read: the vertex part writes those)
   const mode = MODES[draw.blend] ?? 0, solid = mode >= 3, uniforms = { uMode: { value: mode }, uLight: { value: new THREE.Vector3(1, 1, 1) }, ...fogShared, ...sceneDepth };
-  const moving = [];
+  const moving = [], object = [];
   for (const u of glsl.uniforms) {
     const record = program.constants[u.constant];
     if (record.engine === 'cameraWorldPos') { uniforms[u.name] = programCamera; continue; }
+    // (its system's bounds, which the likeness gives each step: makeLikeness's placeObject)
+    if (record.engine === 'objectWorldPos') { uniforms[u.name] = { value: new THREE.Vector4(0, 0, 0, 0) }; object.push(uniforms[u.name]); continue; }
     const value = record.engine === 'screenPositionScaleBias' ? SCREEN_BIAS : record.value;
     uniforms[u.name] = { value: new THREE.Vector4(...value) };
     if (record.vector || record.scalars) moving.push({ uniform: uniforms[u.name], record });
@@ -262,7 +264,7 @@ function programMaterial(draw, program, vertex) {
   }
   if (mode === 2) { material.blending = THREE.CustomBlending; material.blendSrc = THREE.DstColorFactor; material.blendDst = THREE.ZeroFactor; material.toneMapped = false; }
   material.customProgramCacheKey = () => `particle-${vertex}-${glsl.key}-${mode}`;
-  return { material, glsl, moving, samplers: glsl.samplers.map(s => ({ name: s.name, texture: s.record.texture, srgb: Boolean(s.record.srgb) })) };
+  return { material, glsl, moving, object, samplers: glsl.samplers.map(s => ({ name: s.name, texture: s.record.texture, srgb: Boolean(s.record.srgb) })) };
 }
 /** Its textures loaded into a program material's samplers: a promise of whether all came (false: it is not drawn). */
 async function loadSamplers(made, deps) {
@@ -348,6 +350,7 @@ function spriteObject(first, draw, deps) {
     return byRoles();
   }) : byRoles()).then(() => { object.visible = true; });
   object.userData.light = rgb => { if (object.userData.program) material.uniforms.uLight.value.set(...rgb); };
+  object.userData.objectUniforms = () => (object.userData.program ? made.object : []);
   object.userData.lightNow = () => (object.userData.program && program.outputs.diffuse ? material.uniforms.uLight.value.toArray() : null);
   object.userData.sync = (scale, time) => {
     const c = sim.count;
@@ -377,7 +380,8 @@ function meshObjects(first, draw, deps, group) {
   const holder = { sync() {}, dispose() { holder.gone = true; for (const o of made) { o.geometry.dispose(); o.material.dispose(); o.dispose(); group.remove(o); } },
                    byProgram: () => made.some(o => o.userData.made),
                    light: rgb => { for (const o of made) if (o.userData.made) o.material.uniforms.uLight.value.set(...rgb); },
-                   lightNow: () => { const o = made.find(x => x.userData.made?.glsl.outputs.includes('diffuse')); return o ? o.material.uniforms.uLight.value.toArray() : null; } };
+                   lightNow: () => { const o = made.find(x => x.userData.made?.glsl.outputs.includes('diffuse')); return o ? o.material.uniforms.uLight.value.toArray() : null; },
+                   objectUniforms: () => made.flatMap(o => o.userData.made?.object ?? []) };
   holder.rebind = next => { if (next.pos.length !== sim.pos.length) return false; sim = next; return true; };
   holder.ready = deps.meshParts(draw).then(async parts => {
     // its own picture and mask where the export picked them (a see-through sheet of vapour), else its material's
@@ -473,8 +477,8 @@ export function makeLikeness(system, deps, { params = {}, seed = 1, warm = true 
     const part = { rebind(sim) { if (part.keep?.(sim)) return; part.release?.(); part.make(sim); } };
     // (an emitter that only sends events is stepped and draws nothing)
     if (d.kind === 'events') part.make = () => { part.sync = () => {}; part.ready = Promise.resolve(); part.keep = () => true; part.release = () => {}; };
-    else if (d.kind === 'mesh') part.make = sim => { const h = meshObjects(sim, d, deps, group); part.sync = h.sync; part.ready = h.ready; part.keep = h.rebind; part.release = () => h.dispose(); part.byProgram = h.byProgram; part.light = h.light; part.lightNow = h.lightNow; };
-    else part.make = sim => { const o = spriteObject(sim, d, deps); group.add(o); part.sync = o.userData.sync; part.ready = o.userData.ready; part.keep = o.userData.rebind; part.release = () => { o.userData.dispose(); group.remove(o); }; part.byProgram = () => o.userData.program; part.light = o.userData.light; part.lightNow = o.userData.lightNow; };
+    else if (d.kind === 'mesh') part.make = sim => { const h = meshObjects(sim, d, deps, group); part.sync = h.sync; part.ready = h.ready; part.keep = h.rebind; part.release = () => h.dispose(); part.byProgram = h.byProgram; part.light = h.light; part.lightNow = h.lightNow; part.objectUniforms = h.objectUniforms; };
+    else part.make = sim => { const o = spriteObject(sim, d, deps); group.add(o); part.sync = o.userData.sync; part.ready = o.userData.ready; part.keep = o.userData.rebind; part.release = () => { o.userData.dispose(); group.remove(o); }; part.byProgram = () => o.userData.program; part.light = o.userData.light; part.lightNow = o.userData.lightNow; part.objectUniforms = o.userData.objectUniforms; };
     return part;
   });
   start();
@@ -507,6 +511,40 @@ export function makeLikeness(system, deps, { params = {}, seed = 1, warm = true 
   if (warm) { const ahead = warmTime(sims); for (let t = 0; t < ahead; t += 1 / 30) advance(1 / 30, 1); }
   // (lit: an emitter's material gives a colour the light at its place multiplies, E2)
   const lit = draws.some(d => (d.kind === 'mesh' ? d.programs ?? [] : [partProgram(d)]).some((p, k) => p && partProgram(d, k)?.outputs?.diffuse));
+  function particleBox(share = 1) {
+    const rows = [];
+    for (const sim of sims) for (let p = 0; p < sim.count; p++) {
+      const r = Math.max(Math.abs(sim.size[3 * p]), Math.abs(sim.size[3 * p + 1]), 1) * (sim.draw.kind === 'mesh' ? 12 : 0.5);
+      rows.push([sim.pos[3 * p], sim.pos[3 * p + 1], sim.pos[3 * p + 2], r, r * r]);
+    }
+    if (!rows.length) return null;
+    const box = new THREE.Box3(), cut = (1 - Math.min(1, Math.max(0, share))) / 2;
+    for (let k = 0; k < 3; k++) {
+      rows.sort((a, b) => a[k] - b[k]);
+      const total = rows.reduce((t, x) => t + x[4], 0);
+      let low = 0, high = rows.length - 1, seen = 0;
+      while (low < high && seen + rows[low][4] <= total * cut) seen += rows[low++][4];
+      seen = 0;
+      while (high > low && seen + rows[high][4] <= total * cut) seen += rows[high--][4];
+      let lo = Infinity, hi = -Infinity;
+      for (let i = low; i <= high; i++) { lo = Math.min(lo, rows[i][k] - rows[i][3]); hi = Math.max(hi, rows[i][k] + rows[i][3]); }
+      box.min.setComponent(k, lo); box.max.setComponent(k, hi);
+    }
+    return box;
+  }
+  // A particle program's object bounds (UE3's ObjectWorldPositionAndRadius: a particle system's are the box its
+  // particles fill, in the world): the box's centre in the game's axes and half its diagonal, by the group's scale; at
+  // the group's place, of no size, with none alive. (The moths light their wings from their system's centre.)
+  const objectCentre = new THREE.Vector3(), objectSize = new THREE.Vector3();
+  function placeObject() {
+    const uniforms = parts.flatMap(part => part.objectUniforms?.() ?? []);
+    if (!uniforms.length) return;
+    group.updateWorldMatrix(true, false);
+    const box = particleBox();
+    const radius = box ? box.getSize(objectSize).length() / 2 * group.matrixWorld.getMaxScaleOnAxis() : 0;
+    (box ? box.getCenter(objectCentre) : objectCentre.set(0, 0, 0)).applyMatrix4(group.matrixWorld);
+    for (const u of uniforms) u.value.set(objectCentre.x, objectCentre.z, objectCentre.y, radius);
+  }
   return {
     group, drawn: draws.length, lit,
     /** The light at its place (linear [r, g, b]: lighting.js lightAt) on its lit materials. */
@@ -520,6 +558,7 @@ export function makeLikeness(system, deps, { params = {}, seed = 1, warm = true 
       else advance(dt, thin);
       clock += dt;
       for (const part of parts) part.sync(scale, clock);
+      placeObject();
     },
     dispose() { for (const part of parts) part.release?.(); },
     /** What it draws now, emitter by emitter (for checks): its kind, blend, how many particles, whether shown with
@@ -539,26 +578,6 @@ export function makeLikeness(system, deps, { params = {}, seed = 1, warm = true 
     /** The box its particles fill now, in the group's own frame (the game's axes), each with its size about it;
      *  null with none alive. `share` (0 to 1): the box that holds that share of what is drawn, weighed by each
      *  particle's size, on each axis: a fire's few far sparks left out of the picture of its flames. */
-    bounds(share = 1) {
-      const rows = [];
-      for (const sim of sims) for (let p = 0; p < sim.count; p++) {
-        const r = Math.max(Math.abs(sim.size[3 * p]), Math.abs(sim.size[3 * p + 1]), 1) * (sim.draw.kind === 'mesh' ? 12 : 0.5);
-        rows.push([sim.pos[3 * p], sim.pos[3 * p + 1], sim.pos[3 * p + 2], r, r * r]);
-      }
-      if (!rows.length) return null;
-      const box = new THREE.Box3(), cut = (1 - Math.min(1, Math.max(0, share))) / 2;
-      for (let k = 0; k < 3; k++) {
-        rows.sort((a, b) => a[k] - b[k]);
-        const total = rows.reduce((t, x) => t + x[4], 0);
-        let low = 0, high = rows.length - 1, seen = 0;
-        while (low < high && seen + rows[low][4] <= total * cut) seen += rows[low++][4];
-        seen = 0;
-        while (high > low && seen + rows[high][4] <= total * cut) seen += rows[high--][4];
-        let lo = Infinity, hi = -Infinity;
-        for (let i = low; i <= high; i++) { lo = Math.min(lo, rows[i][k] - rows[i][3]); hi = Math.max(hi, rows[i][k] + rows[i][3]); }
-        box.min.setComponent(k, lo); box.max.setComponent(k, hi);
-      }
-      return box;
-    },
+    bounds: particleBox,
   };
 }

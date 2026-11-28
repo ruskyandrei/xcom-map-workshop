@@ -781,7 +781,10 @@ object:
   (a parameter's name, or `scalars<n>` for four packed scalars): the page sets these per material, so instances of
   one material share one program. `"vector"` (an expression tree) or `"scalars"` (four trees or nulls) when the value
   moves with time (worked out again each frame); `"engine"` when the page sets it (`cameraWorldPos`,
-  `objectWorldPos`, `twoSidedSign`, `screenPositionScaleBias`).
+  `objectWorldPos`, `twoSidedSign`, `screenPositionScaleBias`). `objectWorldPos` is UE3's
+  ObjectWorldPositionAndRadius: the object's bounds' centre in the world (game axes) and their sphere's radius. A
+  piece's is worked out in its vertex shader from its mesh's bounding sphere and its matrix (the radius by the largest
+  axis scale, as UE3 carries a component's bounds into the world); a particle system's is the box its particles fill.
 - `textures`: {name: {"parameter" (the texture parameter's name, absent for a texture the material samples by
   itself), "index" (the material resource's texture list: the default)}}. The export adds the texture it resolved.
 - `code`: rows `{"op", "d" (the register written), "m" (its write mask), "s": [sources], "sat": 1?, "texld":

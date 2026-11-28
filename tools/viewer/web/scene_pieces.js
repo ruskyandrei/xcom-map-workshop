@@ -5,7 +5,7 @@
 //   piece's plain one, plainMaterial, PLAIN_MATERIAL) and the materials' cache by key (materialKey, materialCache); a
 //   material drawn by its program, its compiled shaders' slice (withProgram, material_program.js: the colour and the
 //   highlight; export 43), with the white vertex colours a mesh without any reads and a placed piece's own painted
-//   colours (programColours);
+//   colours (programColours), and the mesh's bounds a program reads of its piece (programBounds);
 // - the meshes' and materials' loads, each once, shared by every piece that uses it (track, loaded) and the box round
 //   some pieces' meshes (boundsOf);
 // - a piece's root built from its mesh file (buildRoot), added to the scene and taken away (addRoots, removeRoots), its
@@ -42,7 +42,7 @@ import { pieceGrid } from './pieces.js';
 import { memberLook, offered } from './prop_breaking.js';
 import { targetKey, tidyLocation, tidyRotator } from './project.js';
 import { canTake, isDds, missingByAddress, readDds } from './texture_file.js';
-import { constantAt, inputsRead, programGlsl } from './material_program.js';
+import { OBJECT_BOUNDS, constantAt, inputsRead, programGlsl } from './material_program.js';
 import { madeSlabShape, madeWallShape } from './walls.js';
 
 // An actor's pose at a render matrix: game location and rotator. A piece that was only moved keeps its source's own
@@ -157,7 +157,8 @@ export function createScenePieces({ assetUrl, camera, content, coverVersion, dra
     // opacity (A7); glow and unlit materials by its glow (A6)
     const extra = [...(mat.alphaTest ? ['mask'] : []), ...(blend === 'BLEND_Translucent' ? ['opacity'] : [])];
     const outputs = programsAsked === 'colour' ? ['diffuse'] : [...PROGRAM_OUTPUTS, ...extra].filter(o => program.outputs[o]);
-    try { glsl = programGlsl(program, outputs); }
+    // (the piece's bounds, which the material is shared across, made in the vertex shader: programBounds)
+    try { glsl = programGlsl(program, outputs, { objectBounds: true }); }
     catch (error) { console.warn(`a program not drawn: ${error.message}`); return mat; }
     const maps = await Promise.all(glsl.samplers.map(s => texture(s.record.texture, Boolean(s.record.srgb))));
     if (maps.some(m => !m)) return mat;                // a texture that failed to load: drawn as before
@@ -232,6 +233,7 @@ gl_Position.z = gl_Position.w * 0.999999;`);
       target.userData.program = glsl.key;
       Object.defineProperty(target.userData, 'programTextures', { value: maps, enumerable: false, configurable: true });
       Object.defineProperty(target.userData, 'programReads', { value: reads, enumerable: false, configurable: true });
+      Object.defineProperty(target.userData, 'programObject', { value: glsl.object, enumerable: false, configurable: true });
     };
     own(mat);
     // a clone (the floors' and Interior mode's cut, a highlight) keeps the program's patch, which three's copy drops
@@ -276,6 +278,25 @@ gl_Position.z = gl_Position.w * 0.999999;`);
       const white = new Uint8Array(4 * geometry.attributes.position.count).fill(255);
       geometry.setAttribute('color', new THREE.BufferAttribute(white, 4, true));
     }
+  }
+  // The mesh's own bounds, for a program that reads its object's (UE3's ObjectWorldPositionAndRadius: the puddles'
+  // ripples are tiled by their piece's radius, the midground buildings' windows offset by its place): the sphere about
+  // its vertices' box (the box's centre, the farthest vertex's distance, as UE3 makes a mesh's bounds), on every vertex
+  // of the geometry, which every piece of that mesh shares; the vertex shader carries it to the piece's place and scale.
+  // (Not the geometry's boundingSphere: the glTF loader makes that the sphere round the box. A geometry drawn without
+  // it, a picture's, reads WebGL's default, a radius of 1.)
+  const boundsPoint = new THREE.Vector3();
+  function programBounds(part) {
+    const geometry = part.geometry;
+    if (!part.material?.userData?.programObject || geometry.getAttribute(OBJECT_BOUNDS)) return;
+    if (!geometry.boundingBox) geometry.computeBoundingBox();
+    const center = geometry.boundingBox.getCenter(new THREE.Vector3()), positions = geometry.attributes.position;
+    const n = positions.count;
+    let far = 0;
+    for (let i = 0; i < n; i++) far = Math.max(far, center.distanceToSquared(boundsPoint.fromBufferAttribute(positions, i)));
+    const radius = Math.sqrt(far), values = new Float32Array(4 * n);
+    for (let i = 0; i < n; i++) values.set([center.x, center.y, center.z, radius], 4 * i);
+    geometry.setAttribute(OBJECT_BOUNDS, new THREE.BufferAttribute(values, 4));
   }
   // Each frame (the draw loop): the camera's place in the game's axes, for the programs that read it, and the uniforms
   // that move with time, at the page's time in the Game look and still at nought in the Neutral one (decision G6).
@@ -396,6 +417,7 @@ gl_Position.z = gl_Position.w * 0.999999;`);
       track(materialCache, key, () => material(obj.materials[i], tint, Boolean(obj.environment)));
       parts[i].material = await materialCache.get(key);
       await programColours(obj, parts[i]);
+      programBounds(parts[i]);
       parts[i].userData.baseMaterial = parts[i].material;
       parts[i].castShadow = !parts[i].material.transparent && !obj.environment;
       parts[i].receiveShadow = !obj.environment;
@@ -434,6 +456,7 @@ gl_Position.z = gl_Position.w * 0.999999;`);
         const [materialAt, tint] = materialKey(o, id);
         track(materialCache, materialAt, () => material(id, tint));
         parts[i].material = await materialCache.get(materialAt);
+        programBounds(parts[i]);
         Object.assign(parts[i].userData, { baseMaterial: parts[i].material, objectId: o.id });
         parts[i].castShadow = !parts[i].material.transparent; parts[i].receiveShadow = true;
       }
