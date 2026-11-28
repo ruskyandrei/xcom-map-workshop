@@ -1,7 +1,7 @@
 # EXP-85: a map pack card of ours on LWR 3.00.00 beta 15
 
 Date: 19 November 2026. Status: **passed** (LWR map packs, stages C2b and C9). The game reads a card written by
-[pack_card.py](../../tools/upk/pack_card.py), finds the maps in the pack's folder, plays one as a new campaign's first
+`tools/upk/pack_card.py`, finds the maps in the pack's folder, plays one as a new campaign's first
 mission, and finds a map's own picture in it. A pack made by Export map pack did the same (runs C below), and in a
 campaign played by hand (runs D) LWR drew each pack map's own picture on its Geoscape alert and in squad select, and
 an abduction and a UFO crash site moved onto pack maps started their battles there. **A

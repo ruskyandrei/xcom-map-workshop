@@ -17,7 +17,7 @@ changes yet: the export still writes the card until stage B2.
     a first line other than `[XComMutator.LWRMapPacks]`, a line with no `+`, a line that can't be read, another
     section);
   - `map_text(fields)`: a map line's text from its fields (for the lab's first-mission pack, stage B4).
-- **The card's writer and reader** stay, on these lines, in a shortened [pack_card.py](../../tools/upk/pack_card.py)
+- **The card's writer and reader** stay, on these lines, in a shortened `tools/upk/pack_card.py`
   until stage B2 takes the card out of the export; [manager.py](../../tools/viewer/manager.py) takes its lines'
   parse and check from `pack_lines`.
 - **A tiny package for two tests**: `tiny_package` in [viewer_fixtures.py](../../tools/viewer/tests/viewer_fixtures.py)

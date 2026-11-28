@@ -572,8 +572,8 @@ or the path's (`recordOf(unit, 'prefab')` puts a recipe light's values before it
   follow-up 1.1).
 - Tagged properties are walked by `props.tags` (`props.read_tags` for a list) and by nothing else in what ships: a
   walker keeps only what it does with each property (its values, its rules), and a module whose callers catch an
-  error of its own turns the walk's `ValueError` into that error (the viewer's `FormatError`, `pack_card`'s
-  `CardError`, `typed_props`' `WalkError`). About sixteen walks once read the bytes each its own way, some with no
+  error of its own turns the walk's `ValueError` into that error (the viewer's `FormatError`, `typed_props`'
+  `WalkError`). About sixteen walks once read the bytes each its own way, some with no
   bounds checked (finding 52). The research tools that do not ship keep walks of their own. In the same way a mesh
   component's LOD records and a bulk record have one reader, `native_fields`' (`mesh_lods`, `lod_record`,
   `lightmap_record`, `bulk_record`), which gives each value with its place; a module that needs another form of

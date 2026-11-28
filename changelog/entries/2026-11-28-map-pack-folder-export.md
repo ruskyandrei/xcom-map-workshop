@@ -34,7 +34,7 @@ lines are in its own `XComLWRMapPacks.ini`.
 - [installs.py](../../tools/viewer/installs.py): `rotation_plan`'s `cards` argument renamed `pack`, no change of logic.
 - **Install.cmd**, until stage B3 makes its routes anew: the files are taken from the zip's new place, and the cards
   way (on an install that reads cards) copies the folder with its ini.
-- The card's writer stays in [pack_card.py](../../tools/upk/pack_card.py) only for the lab's pack tool, until stage B4.
+- The card's writer stays in `tools/upk/pack_card.py` only for the lab's pack tool, until stage B4.
 - [ARCHITECTURE.md](../../ARCHITECTURE.md): `_pack` is no longer among the long functions.
 - **Checked:** `viewer` ([test_manager.py](../../tools/viewer/tests/test_manager.py): the zip's layout and pack.json,
   the ini read back and typed through `pack_ini` in [viewer_fixtures.py](../../tools/viewer/tests/viewer_fixtures.py),

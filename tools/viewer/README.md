@@ -1070,31 +1070,37 @@ rules are in [the editor contracts](../../research/editor-contracts.md).
     does when the variant's build has no abduction record (F-118).
   - **Map packs** say which records each replacing map comments out the classic way: `pack.json`'s `switch` (their
     display names, which `Install.cmd` goes by) and `keep` (the base map's records left in use); the README lists
-    both. A pack from before `switch` comments out every record of the base map. On a card nothing is commented
-    out: a replacing map's lines take the original records' display names, and Long War Rebalance 3 swaps a line in
-    by its display name (`installs.rotation_plan(cards=True)`).
+    both. A pack from before `switch` comments out every record of the base map. In a pack's ini nothing is
+    commented out: a replacing map's lines take the original records' display names, and Long War Rebalance 3 swaps a
+    line in by its display name and ship type (`installs.rotation_plan(pack=True)`).
   - **Install in the game** does that in the install Play in game uses (`installs.install_rotation`): files copied,
     landing zones added, the records added after the base map's (after Play in game's own record, which stays first
     and separate). The Game maps window undoes it. The map list, the exporter and Build still read the install
     without any of it (`installs.maps_text`).
   - **Export map pack** ([`manager.py`](manager.py) `_pack`) writes `<builds>\Map packs\<Folder> v<n>.zip`, a pack
-    that is a drop-in for Long War Rebalance 3 (3.00.00 beta 15 or later) and installs the classic way anywhere
-    else. In the zip:
-    - **`CookedPCConsole\<Folder>\`, the pack itself.** Copied into `<LWR install>\XEW\XComGame\CookedPCConsole` it
-      is installed: the game reads it as it starts, no file of the game changes, and deleting the folder takes the
-      maps out. It holds every build's maps, the landing intro copies, the pack's card and a `README.txt` saying
-      what the folder is. `<Folder>` is the pack's name made one word (letters, digits and `_`, 24 characters at
-      most), fixed at the first export.
-    - **The card**, `LWRMapPack_<nnnn>.upk` in that folder ([`tools/upk/pack_card.py`](../upk/pack_card.py)), is
-      what Long War Rebalance 3 reads the pack from: the pack's name with its version and author, each map's
-      records, a `Pictures` line for each map without a picture of its own that lends it its base map's (found in
-      the install's map-image packages), and the landing zones. The number is drawn once, from those no saved pack
-      and no card in the install the editor reads has, and kept.
+    that is a drop-in for Long War Rebalance 3.00.00 beta 18 or later and installs the classic way anywhere else. In
+    the zip:
+    - **`CookedPCConsole\LWRMapPacks\<Folder>\`, the pack itself.** Copied into
+      `<LWR install>\XEW\XComGame\CookedPCConsole\LWRMapPacks` it is installed: the game reads it as it starts, no file
+      of the game changes, and deleting the folder takes the maps out. It holds every build's maps, the landing intro
+      copies, the pack's `XComLWRMapPacks.ini` and a `README.txt` saying what the folder is. `<Folder>` is the pack's
+      name made one word (letters, digits and `_`, 24 characters at most), fixed at the first export. Finding the
+      folder needs the game's exe as LWR's installer patches it: without it Launch.log says `Removing : <Folder>`.
+    - **`XComLWRMapPacks.ini`**, in that folder ([`tools/upk/pack_lines.py`](../upk/pack_lines.py) `ini_text`), is
+      what Long War Rebalance 3 reads the pack from: its first line `[XComMutator.LWRMapPacks]`, a comment naming the
+      pack with its version and author, then each map's lines under a comment naming it, each with its `+`: its
+      records, a `Pictures` line lending a map without a picture of its own its base map's (found in the install's
+      map-image packages; a map that replaces its base map would show the base map's anyway), its landing zones and
+      what LWR is told of it (`MapInfo`). CRLF, no byte order mark. Players may edit it. A line the game could not
+      read (`pack_lines.check_lines`) leaves its project out of the pack, with why.
+    - **The pack's number**, drawn once from those no saved pack has and kept, is not shown and nothing in the game
+      reads it: the shared landing intro's file name is made from it, and `pack.json`'s `oldCard`
+      (`LWRMapPack_<nnnn>.upk`) is how `Install.cmd` tells this pack's copy made by 0.6.0 to 0.7.2.
     - **A map's picture** for the mission screens is inside the map: the Build writes the project's picture into it
       as its top-level texture `MapPicture` ([`pictures.py`](pictures.py)), so the pack needs no picture file. A
       map whose name has `_Bomb`, `_Rescue`, `_Extraction` or `_Assault` in it gets a warning: the game drops that
-      ending before it looks for the picture.
-    - **One copy of each landing intro** for all the pack's maps, `<Intro>_<Folder>_<card number>.upk`
+      ending before it looks for the map's picture.
+    - **One copy of each landing intro** for all the pack's maps, `<Intro>_<Folder>_<pack number>.upk`
       (`_shared_intros`, [`tools/bake/intro_copy.py`](../bake/intro_copy.py) `pack_copy`; F-142): the intro of the
       install the editor reads with a case for each map after its base map's, and each map's moved landing. It
       takes the place of the builds' own copies in the folder and in the maps' lines. A map whose flight differs
@@ -1102,24 +1108,31 @@ rules are in [the editor contracts](../../research/editor-contracts.md).
     - **No `.tfc`.** Every build's lightmaps are inside its map, so every file of the pack is in its folder (the game
       finds a `.tfc` only in `CookedPCConsole` itself, never in a folder under it: F-140). A build from before 19
       November 2026, with its `.tfc`, is left out of the pack until it is built again, and the export says so.
+    - **Notes at the export**, nothing refused: two lines of the pack with one display name and one ship type (the
+      later is used), a map file whose name another file under the install's `CookedPCConsole` has outside the
+      pack's own folders (`packs.same_names`: the game uses one of the two), the drop-in exclusion the ini can't
+      carry, an all-zero package GUID, quick and stale builds.
     - `README.txt` (both ways of installing, the classic lines to add by hand, the pictures, the notes),
-      `pack.json` (schema 2: the pack's record, the card's lines as text, each map's classic lines, `switch`,
-      `keep`, landing zones and warnings, every file's SHA-256, `folderFiles`, `introFiles`), and
-      each build's own README and manifest under `packages\<variant>\`.
+      `pack.json` (schema 3: the pack's record, `ini` with the ini's lines as text, each map's own lines of the ini
+      in `packLines` and its classic lines, `switch`, `keep`, landing zones and warnings, every file's SHA-256,
+      `folderFiles`, `introFiles`, `oldCard`), and each build's own README and manifest under `packages\<variant>\`.
     - **`Install.cmd`** and **`Uninstall.cmd`** ([`pack_scripts.py`](pack_scripts.py); they run
       `pack-tools\pack.ps1` with Windows' own PowerShell), so whoever gets the pack needs no editor. `Install.cmd`
       asks for the game folder (it offers the Steam install it finds, or takes the folder as its argument), refuses
-      while XCOM runs, checks every file's SHA-256, and goes one of two ways (a third argument, `cards` or
-      `classic`, forces one):
-      - *Cards*, where the game's `XComMutator.u` holds the name `LWRMapPackCard` (Long War Rebalance 3): the folder
-        is copied into `CookedPCConsole`, a cache beside it if the pack has one, and nothing else changes, but for
+      while that game runs (a process whose image is the game folder's `XComEW.exe` or a copy of it under another
+      name), checks every file's SHA-256, takes out this pack as 0.6.0 to 0.7.2 left it (by its state file, or a
+      folder `CookedPCConsole\<Folder>` holding this pack's own card, whose card, README and map files it deletes),
+      and goes one of two ways (a third argument, `packs` or `classic`, forces one):
+      - *Packs*, where the game's `XComMutator.u` holds the class `LWRPackEnumerator` (Long War Rebalance 3.00.00
+        beta 18 or later): the folder is copied into `CookedPCConsole\LWRMapPacks`, and nothing else changes, but for
         the drop-in exclusion lines of a map whose project leaves scripted drop-ins where placed, which go into
-        `DefaultRandomSpawns.ini` (a card can't carry them). It names another pack's card of the same number and a
-        map file of the same name elsewhere under `CookedPCConsole`.
-      - *Classic*, on any other install (Long War Rebalance 2, Long War, plain Enemy Within): it keeps
-        `DefaultMaps.ini`, `DefaultLZMutator.ini` and `DefaultRandomSpawns.ini` as they are in
+        `DefaultRandomSpawns.ini` (the ini can't carry them: LWR undoes a pack folder's config once it has read its
+        lines). It names a map file of the same name elsewhere under `CookedPCConsole`, and its closing lines say how
+        to check the pack in the game and what `Removing : <Folder>` in Launch.log means.
+      - *Classic*, on any other install (an LWR 3 beta before 18, Long War Rebalance 2, Long War, plain Enemy
+        Within): it keeps `DefaultMaps.ini`, `DefaultLZMutator.ini` and `DefaultRandomSpawns.ini` as they are in
         `<game>\XCOM Map Workshop\packs\<pack id>-before`, copies the maps' files into `CookedPCConsole` itself
-        (the card is not needed), adds each map's records after its base map's (commenting out the base map's
+        (the ini is not needed), adds each map's records after its base map's (commenting out the base map's
         records named in `switch` for a map that replaces it), and adds the landing zones and drop-in exclusions
         where the install has Long War's files. A map whose base map the game has no record for is left out, as is
         one the game already has a record for. The lines are the ones worked out from the install the pack was made
@@ -1127,14 +1140,15 @@ rules are in [the editor contracts](../../research/editor-contracts.md).
 
       Either way it writes down what it did in `<game>\XCOM Map Workshop\packs\<pack id>.json`. The pack id is the
       folder's name, the same at every version, so a newer version's `Install.cmd` takes the older one out first,
-      whichever way that went in. `Uninstall.cmd` undoes exactly what was written down (files deleted if unchanged,
-      added lines gone, commented lines back) and, after the classic way, says whether `DefaultMaps.ini` is then
-      as it was before the pack.
+      whichever way that went in. `Uninstall.cmd` undoes exactly what was written down: the pack's folder deleted
+      whole after the packs way; after the classic way files deleted if unchanged, added lines gone, commented lines
+      back, and it says whether `DefaultMaps.ini` is then as it was before the pack.
   - **Saved packs** ([`packs.py`](packs.py)): each export writes `<projects>\packs\<Folder>.json` (name, folder,
-    card number, version, author, the maps and each one's way). The manager's **Pack** list offers New pack and
-    every saved pack; one chosen is exported again as its next version with its folder and card number kept. A pack
-    whose record is gone is offered from its zip in `Map packs` (one from before cards too: it gets a number when
-    exported). **Forget pack** removes the record, never a zip.
+    number, version, author, the maps and each one's way). The manager's **Pack** list offers New pack and every
+    saved pack; one chosen is exported again as its next version with its folder and number kept. A pack whose record
+    is gone is offered from its zip in `Map packs` (one from before cards too: it gets a number when exported). A pack
+    made by 0.6.0 to 0.7.2 (with a card, which LWR 3.00.00 beta 18 no longer reads) is exported again so. **Forget
+    pack** removes the record, never a zip.
   - **Include editor project files** (above Export map pack; the browser remembers it) adds each packed map's saved
     project under `projects\` in the zip, byte for byte as it is in the projects folder, so whoever gets the pack
     can open and change the maps in the editor. `pack.json` lists them under `projects` (file, revision, the
@@ -1142,10 +1156,10 @@ rules are in [the editor contracts](../../research/editor-contracts.md).
     build. A project's map picture goes along beside it, as `<file>.picture.png`. The request carries it as
     `"projectFiles": true`.
   - Warnings never stop it: a quick build (lighting not baked), a build of an older revision, what each way does for
-    the missions asked for by name, an own picture the game won't find by the map's name, a drop-in exclusion (a
-    card can't carry it), a map file with an all-zero GUID (Long War Rebalance 3 takes it as missing), a lighting
-    cache that goes beside the folder; and for the pack as a whole, two lines with one display name and another
-    card of the same number in the install the editor reads.
+    the missions asked for by name, a map name the game cuts before it looks for a picture, a drop-in exclusion (the
+    pack's ini can't carry it), a map file with an all-zero GUID (Long War Rebalance 3 takes it as missing); and for
+    the pack as a whole, two lines with one display name and one ship type, and a map file whose name another file
+    in the install the editor reads has.
   - Routes: `GET /manager.json`, `POST /manager/install` and `/manager/pack` (`{"projects": [id...], "mode":
     "additional" | "replace", "modes": {id: mode}}`, and for the pack `"name"` (a new pack's), `"pack"` (a saved pack's
     folder), `"author"` and `"projectFiles"`), `GET /manager/packs.json` and `DELETE /manager/packs/<folder>`. [`test_manager.py`](tests/test_manager.py) covers them on temporary installs.

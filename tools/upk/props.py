@@ -65,7 +65,7 @@ def tags(b, at, end, names):
     names), whose added names lie past the map's own (review finding 37). The one bounded walk of tagged properties
     (review finding 52): every walker of what the release ships walks with it and keeps only what it does with each
     property (the viewer's Package.tagged, tools/bake/native_copy.py's Walker, the Kismet reader, bake_actor.py,
-    typed_props.py, pack_card.py, script_enums.py, the bake's map picture, inline lighting, recipe lights, lightmap
+    typed_props.py, script_enums.py, the bake's map picture, inline lighting, recipe lights, lightmap
     fields and relight, and read_props here). A walker whose callers catch an error of its own turns the ValueError
     into that error."""
     count = len(names)
