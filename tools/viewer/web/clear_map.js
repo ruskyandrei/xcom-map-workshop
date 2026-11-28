@@ -25,7 +25,7 @@ import * as THREE from 'three';
 import { call } from './api.js';
 import { LEVEL, TILE } from './constants.js';
 import { onHub, runHub } from './edit_hub.js';
-import { CLEAR_PARTS, PART_LABELS, WINDOW_PARTS, keepsOutside, partCleared, partsAfter } from './clear_parts.js';
+import { CLEAR_PARTS, PART_LABELS, WINDOW_PARTS, keepsOutside, partCleared, partsAfter, triggerWords } from './clear_parts.js';
 import { activeMapId, areaBindings, askedPick, builderMode, cleared, clearedParts, data, effectRoots,
          landingActors, landingLines, landingZones, lightRoots, missionIndex, missionMoves, missionPickValue,
          playStatus, project, projectMissions, projectPicture, roots, setAreaBindings, setAskedPick, setClearedParts,
@@ -245,15 +245,6 @@ export function createClearMap({ $, addEffectRoots, addLightRoots, addRoots, all
                         rows: new Map(WINDOW_PARTS.map(k => [k, $('clearMapParts').querySelector(`[data-part="${k}"]`)])) };
   const CLEAR_KEEP_OUTSIDE = 'workshop.clearKeepOutside';
   clearDialog.keep.checked = recall(CLEAR_KEEP_OUTSIDE) === '1';
-  // The map's triggers (F-159; export 39's triggerCounts): its touch and water volumes and its sight points, none of
-  // which the editor shows. In words for the window, or '' for a map with none (an older export says nothing of them).
-  function triggerWords() {
-    const t = data?.triggerCounts;
-    if (!t || !(t.volumes + t.sight)) return '';
-    const touch = t.volumes - t.water;
-    return [touch && plural(touch, 'touch trigger'), t.water && plural(t.water, 'water volume'), t.sight && plural(t.sight, 'sight point')]
-      .filter(Boolean).join(', ').replace(/, ([^,]*)$/, ' and $1');
-  }
   // What each part's clear takes now, at the grid's size (a clear keeps it; the rail's Map grid changes it), the scenery
   // outside the play area kept or not: { part: { count, words } } (23 November 2026: a very brief
   // count). A part already cleared counts what stands since; the triggers, which a project adds none of, then count
@@ -271,7 +262,7 @@ export function createClearMap({ $, addEffectRoots, addLightRoots, addRoots, all
       effects: { count: fx.effects + fx.sounds, words: fxWords },
       spawns: { count: points, words: plural(points, 'point') },
       zones: { count: extraZones, words: `${extraZones} of ${zones.length}, one kept` },
-      triggers: { count: triggers, words: t ? triggerWords() : '' },
+      triggers: { count: triggers, words: t ? triggerWords(t) : '' },
     };
   }
   // A part the window can't take: nothing of it stands, but the pieces before they are cleared (their clear also takes

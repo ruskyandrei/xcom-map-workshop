@@ -3,7 +3,7 @@
 // Run: node tools/viewer/tests/clear_parts_test.mjs
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { CLEAR_PARTS, WINDOW_PARTS, clearedPartsOf, keepsOutside, partCleared, partsAfter } from '../web/clear_parts.js';
+import { CLEAR_PARTS, WINDOW_PARTS, clearedPartsOf, keepsOutside, partCleared, partsAfter, triggerWords } from '../web/clear_parts.js';
 
 const twin = JSON.parse(readFileSync(new URL('./twin_constants.json', import.meta.url), 'utf8'));
 assert.deepEqual(CLEAR_PARTS, twin.clearParts);
@@ -39,4 +39,10 @@ assert.deepEqual(partsAfter({ lights: {} }, ['lights'], true), { lights: {} });
 assert.deepEqual(partsAfter({ lights: { keepOutside: true } }, ['lights'], true), { lights: { keepOutside: true } });
 assert.deepEqual(partsAfter({ lights: { keepOutside: true } }, ['lights'], false), { lights: {} });
 assert.equal(partsAfter(null, ['spawns'], true), null);
+
+// the triggers' row in words (export 39's triggerCounts): touch triggers, water volumes and sight points
+assert.equal(triggerWords({ volumes: 7, water: 1, sight: 1 }), '6 touch triggers, 1 water volume and 1 sight point');
+assert.equal(triggerWords({ volumes: 1, water: 0, sight: 0 }), '1 touch trigger');
+assert.equal(triggerWords({ volumes: 0, water: 0, sight: 0 }), '');
+assert.equal(triggerWords(null), '');
 console.log('clear_parts_test: ok');
