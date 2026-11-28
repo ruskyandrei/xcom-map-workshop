@@ -1709,14 +1709,25 @@ def check_clear_map(page):
     marked = page.evaluate('viewer.zones().filter(z => z.ew).map(z => z.id)')
     unmarked = page.evaluate('viewer.zones().filter(z => !z.ew).map(z => z.id)')
     if unmarked and len(marked) >= page.evaluate('viewer.ownLandingCount()'):
+        # (B13: a tick past the map's landings moves the mark from the marked zone next in the list, else the last
+        # before it; one undo step)
+        order = [z['id'] for z in page.evaluate('viewer.zones()')]
+        k = order.index(unmarked[0])
+        after = [m for m in marked if order.index(m) > k]
+        gone = after[0] if after else max(marked, key=order.index)
         page.evaluate('id => viewer.pickZone(id)', unmarked[0])
-        page.locator('#landingEw').click()           # (refused: the box goes back)
-        assert not page.locator('#landingEw').is_checked() and 'uncheck Plain EW' in page.locator('#projectBanner').inner_text()
-        assert page.evaluate('viewer.zones().filter(z => z.ew).length') == own
+        page.locator('#landingEw').click()
+        assert page.locator('#landingEw').is_checked()
+        now = page.evaluate('viewer.zones().filter(z => z.ew).map(z => z.id)')
+        assert len(now) == own and unmarked[0] in now and gone not in now, (now, marked, gone)
+        hint = page.locator('#dragHint').inner_text()
+        assert f'no longer at zone {order.index(gone) + 1}' in hint, hint
+        page.evaluate('document.activeElement?.blur?.()'); page.keyboard.press('Control+z')
+        assert page.evaluate('viewer.zones().filter(z => z.ew).map(z => z.id)') == marked
     if len(marked) == 1:
         page.evaluate('id => viewer.pickZone(id)', marked[0])
-        page.locator('#landingEw').click()
-        assert page.locator('#landingEw').is_checked() and 'check Plain EW on another' in page.locator('#projectBanner').inner_text()
+        page.locator('#landingEw').click()           # (the last mark stays: a list with none goes by order)
+        assert page.locator('#landingEw').is_checked() and 'tick Plain EW on the zone it should land at' in page.locator('#projectBanner').inner_text()
     page.evaluate('id => viewer.pickZone(id)', z0['id'])
     lwr = page.locator('#landingLwr').is_checked()
     page.locator('#landingLwr').click()

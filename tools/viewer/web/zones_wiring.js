@@ -27,7 +27,7 @@ import { tileCorner } from './map_grid.js';
 import { zoneServes } from './missions.js';
 import { uuid } from './project.js';
 import { showMapMenu } from './scene_start.js';
-import { DIRECTIONS as ZONE_DIRECTIONS, draggedHeight, evacBox, explicitEw, groundOf, landingUnmoved, ownLandings,
+import { DIRECTIONS as ZONE_DIRECTIONS, draggedHeight, evacBox, explicitEw, groundOf, landingUnmoved, markedEw, ownLandings,
          ownSlots, placedZone, soldierSpots, turn as turnBy, yawOf } from './spawns.js';
 import { remember } from './storage.js';
 import { plural } from './dom_words.js';
@@ -300,7 +300,7 @@ export function createZonesWiring({ $, banner, camera, controls, copyThing, edit
     $('landingLwr').checked = z.lwr !== false;
     $('landingEw').checked = slots.has(k);
     $('landingEw').disabled = !own.length;
-    $('landingEw').parentElement.title = own.length ? `Plain Enemy Within lands here: one of the map's own landings is moved to this zone in the package. This map has ${plural(own.length, 'landing')} of its own, so up to ${own.length} zone${own.length === 1 ? '' : 's'} can be marked`
+    $('landingEw').parentElement.title = own.length ? `Plain Enemy Within lands here: one of the map's own landings is moved to this zone in the package. This map has ${plural(own.length, 'landing')} of its own, so up to ${own.length} zone${own.length === 1 ? '' : 's'} can be marked; ticking one more moves the mark from another zone`
       : 'This map has no landing of its own that the editor can read, so plain Enemy Within plays none of these zones';
     $('landingPlay').hidden = !project || !projectsAvailable();
     const mission = headerMission(), serves = zoneServes(z, mission);
@@ -386,27 +386,28 @@ export function createZonesWiring({ $, banner, camera, controls, copyThing, edit
   $('landingLwr').onchange = e => changeZone(pickedZone, (zones, k) => {
     const { lwr, ...rest } = zones[k]; zones[k] = e.target.checked ? rest : { ...rest, lwr: false }; return zones;
   }, e.target.checked ? 'Long War lands at the zone' : 'Long War no longer lands at the zone');
-  // Plain EW: at least one zone, and no more than the map has landings of its own (13 November)
+  // Plain EW: at least one zone, and no more than the map has landings of its own (13 November). A tick past them moves
+  // the mark from the marked zone next in the list (markedEw), so every other zone keeps its landing; one undo step
   $('landingEw').onchange = e => {
     const zones = explicitZones(), k = zones.findIndex(z => z.id === pickedZone), own = data ? ownLandings(data).length : 0;
     const marked = zones.filter(z => z.ew).length;
     if (k < 0) return;
-    if (e.target.checked && marked >= own) {
-      e.target.checked = false;
-      banner(`This map has ${plural(own, 'landing')} of its own, so plain EW can land at ${own === 1 ? 'one zone' : `${own} zones`}: uncheck Plain EW on ${own === 1 ? 'the other zone' : 'another zone'} first.`, [], { timeout: 8000 });
-      return;
-    }
     if (!e.target.checked && zones[k].ew && marked <= 1) {
       e.target.checked = true;
-      banner('Plain EW needs a landing zone: check Plain EW on another zone first.', [], { timeout: 8000 });
+      banner('Plain EW needs a landing zone: tick Plain EW on the zone it should land at instead, and the mark moves there.', [], { timeout: 8000 });
+      return;
+    }
+    if (e.target.checked) {
+      const { zones: next, from } = markedEw(zones, k, own);
+      setZones(next, from === null ? 'Plain EW lands at the zone' : `Plain EW lands at zone ${k + 1} now, no longer at zone ${from + 1}`);
       return;
     }
     changeZone(pickedZone, (list, j) => {
-      const { ew, ...rest } = list[j]; list[j] = e.target.checked ? { ...rest, ew: true } : rest;
+      const { ew, ...rest } = list[j]; list[j] = rest;
       // the list keeps saying which zones plain EW plays when the last mark of an old list's order goes
       if (!list.some(z => z.ew)) list[j] = { ...rest, ew: true };
       return list;
-    }, e.target.checked ? 'Plain EW lands at the zone' : 'Plain EW no longer lands at the zone');
+    }, 'Plain EW no longer lands at the zone');
   };
   // Add a landing zone (the piece list's Landing zones kind): the zones are shown, and the next click on the view places
   // one on the tile under it, at the ground grid's height

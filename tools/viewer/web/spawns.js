@@ -123,6 +123,19 @@ export function ownSlots(zones, ownCount) {
   zones.forEach((z, k) => { if (out.length < ownCount && !keptForMission(z)) out.push(k); });
   return out;
 }
+/** The zones (a list with its marks written out) with zone `k` marked Plain EW: { zones, from }. A mark past the map's
+ *  own landings (`ownCount`) comes off one other zone, `from` (else null): the marked zone next after `k` in the list,
+ *  else the last marked one before it. ownSlots hands the map's landings out in list order, so `k` takes exactly that
+ *  neighbour's landing and every other marked zone keeps its own. */
+export function markedEw(zones, k, ownCount) {
+  const out = zones.map((z, j) => (j === k ? { ...z, ew: true } : { ...z }));
+  const marked = out.flatMap((z, j) => (z.ew === true && j !== k ? [j] : []));
+  if (!(ownCount > 0) || marked.length < ownCount) return { zones: out, from: null };
+  const from = marked.find(j => j > k) ?? marked[marked.length - 1];
+  const { ew, ...rest } = out[from];
+  out[from] = rest;
+  return { zones: out, from };
+}
 /** Whether two zones put their soldiers at the same places, within `slack` units. */
 export function samePlace(a, b, slack = SAME_PLACE) {
   const pa = place(a).soldiers, pb = place(b).soldiers;

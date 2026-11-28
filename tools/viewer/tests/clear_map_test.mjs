@@ -92,6 +92,36 @@ assert.deepEqual(ownSlots([{}, { ew: true }, {}, { ew: true }], 3), [1, 3]);
 assert.deepEqual(ownSlots([{}, {}], 1), [0]);
 assert.ok(validLandingZone({ ...zone, ew: true }) && !validLandingZone({ ...zone, ew: false }));
 assert.deepEqual(tidyLandingZone({ ...zone, ew: true }), { ...zone, ew: true });
+// B13: a tick past the map's landings moves the mark from the marked zone next in the list (else the last before it),
+// so the picked zone takes that zone's landing and every other zone keeps its own (markedEw)
+{
+  const { markedEw } = await import('../web/spawns.js');
+  const zones = marks => [0, 1, 2, 3, 4].map(j => (marks.includes(j) ? { id: `z${j}`, ew: true } : { id: `z${j}` }));
+  const marked = list => list.flatMap((z, j) => (z.ew ? [j] : []));
+  // one landing (the Bar): the mark moves, before or after
+  let got = markedEw(zones([1]), 3, 1);
+  assert.deepEqual([marked(got.zones), got.from], [[3], 1]);
+  assert.ok(!('ew' in got.zones[1]));
+  got = markedEw(zones([3]), 0, 1);
+  assert.deepEqual([marked(got.zones), got.from], [[0], 3]);
+  // three landings marked at 1, 2, 4: the pick before, between and after the marks; the others keep their landings
+  const before = zones([1, 2, 4]), slotOf = (list, j) => ownSlots(list, 3).indexOf(j);
+  for (const [k, from] of [[0, 1], [3, 4]]) {
+    got = markedEw(before, k, 3);
+    assert.equal(got.from, from);
+    assert.equal(marked(got.zones).length, 3);
+    assert.equal(slotOf(got.zones, k), slotOf(before, from), `zone ${k} takes zone ${from}'s landing`);
+    for (const j of marked(got.zones).filter(j => j !== k)) assert.equal(slotOf(got.zones, j), slotOf(before, j), `zone ${j} keeps its landing`);
+  }
+  got = markedEw(zones([0, 1, 2]), 4, 3);       // after every mark: the last before it
+  assert.deepEqual([marked(got.zones), got.from], [[0, 1, 4], 2]);
+  assert.equal(ownSlots(got.zones, 3).indexOf(4), 2);
+  // under the count, no mark comes off; the list given is not changed
+  const two = zones([1]);
+  got = markedEw(two, 3, 3);
+  assert.deepEqual([marked(got.zones), got.from], [[1, 3], null]);
+  assert.deepEqual(marked(two), [1]);
+}
 
 // The cursor's floors on a grown grid (floors.js cursorStoreys, floor_edits.py cursor_storeys' twin; shell.py
 // grow_cursors)
