@@ -50,9 +50,17 @@ pieces will do (the pieces made here use it as their donor).
   the piece is dropped by a click and kept by Shift+click.
 - flags-gate (item 4.7; a map with a prop whose pathing gate is open and a role half on, as the Bar's): a Flags row
   that would open the gate asks first and changes nothing; Cancel closes the question; an answer makes the change,
-  the half-on role set as answered, one undo step; picking another piece closes an open question."""
+  the half-on role set as answered, one undo step; picking another piece closes an open question.
+- car-part-delete (the broken props and car parts plan, S22; on Bar, needs --projects): with Linked pieces off, the
+  sedan's driver's door picked and deleted alone, the rest of the car standing, one undo step; the project saved and
+  compiled has one delete, of no assembly, and no warning; with Linked pieces on, Delete on the door takes the whole
+  car. Nothing is left changed but the saved project."""
 import json
 import math
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
 import time
 
 from playwright.sync_api import TimeoutError as PlaywrightTimeout
@@ -962,3 +970,65 @@ def check_grid_panel(browser, url, open_viewer):
     page.close()
     assert not errors, errors
     return out
+
+
+# a map's own piece's root id by its actor (a short name)
+OWN_ROOT = """a => [...viewer.roots.keys()].find(k => { const o = viewer.roots.get(k).userData.source;
+  return !o.added && o.layer === 'base' && o.actor.split('.').at(-1) === a; }) ?? null"""
+DELETED = "names => names.filter(n => [...viewer.roots.values()].some(r => !r.userData.source.added && r.userData.source.actor.split('.').at(-1) === n && r.userData.deleted))"
+
+
+def saved_report(page, name):
+    """The open project saved as a new project named `name`, then compiled by the editor's compiler against the test
+    server's cache (its settings file names it): the compiler's report."""
+    project = page.evaluate('''async name => { const names = await fetch('/projects/output-names', {method: 'POST',
+      headers: {'Content-Type': 'application/json'}, body: JSON.stringify({name, map: viewer.mapId, target: null})}).then(r => r.json());
+      if (!await viewer.saveProject({name, output: names.output})) throw Error('Project not saved'); return viewer.project().doc; }''', name)
+    settings = json.loads(Path(page.evaluate("fetch('/setup.json?checks=0').then(r => r.json()).then(s => s.settingsFile)")).read_text(encoding='utf-8'))
+    with tempfile.TemporaryDirectory() as folder:
+        doc = Path(folder) / 'project.json'
+        doc.write_text(json.dumps(project), encoding='utf-8', newline='\n')
+        compiler = Path(__file__).resolve().parents[2] / 'editor' / 'compiler.py'
+        done = subprocess.run([sys.executable, '-B', str(compiler), str(doc), '--cache', settings['cache'], '--out',
+                               str(Path(folder) / 'spec.json')], capture_output=True, text=True)
+        report_file = Path(folder) / 'spec-report.json'
+        report = json.loads(report_file.read_text(encoding='utf-8')) if report_file.is_file() else {'errors': ['no report']}
+    assert done.returncode == 0 and not report['errors'], (done.stdout, done.stderr, report['errors'])
+    return report
+
+
+def check_car_part_delete(browser, url, open_viewer):
+    errors = []
+    base = url.split('?')[0]
+    page = open_viewer(browser, base + '?map=URB_Bar', errors)
+    sedan = ['XComDestructibleActor_55', 'XComDestructibleActor_56', 'XComDestructibleActor_71', 'XComFracLevelActor_42']
+    door = page.evaluate(OWN_ROOT, 'XComDestructibleActor_71')
+    assert door, 'Bar has no sedan with its doors open (XComDestructibleActor_55, its door 71)'
+    linked = lambda: 'on' in (page.locator('#editLinked').get_attribute('class') or '').split()  # noqa: E731
+    depth = page.evaluate('viewer.gizmo.undoDepth()')
+    # Linked pieces off: the door alone deleted, one undo step; the rest of the car stands
+    page.locator('#editLinked').click()
+    assert not linked()
+    page.evaluate('id => viewer.select(id)', door)
+    page.evaluate('document.activeElement?.blur?.()'); page.keyboard.press('Delete')
+    assert page.evaluate(DELETED, sedan) == ['XComDestructibleActor_71'], page.evaluate(DELETED, sedan)
+    assert page.evaluate('viewer.gizmo.undoDepth()') == depth + 1
+    # saved and compiled: one delete, of no assembly, and no warning
+    report = saved_report(page, 'Car part ' + str(int(time.time())))
+    deletes = [e for e in report['entities'] if e['kind'] == 'delete']
+    assert [(e['target'].split('.')[-1], e.get('assembly')) for e in deletes] == [('XComDestructibleActor_71', None)], deletes
+    assert report['counts']['deleted'] == 1 and not report['assemblies'], report['counts']
+    assert not report['warnings'], report['warnings']
+    page.evaluate('document.activeElement?.blur?.()'); page.keyboard.press('Control+z')
+    assert page.evaluate(DELETED, sedan) == []
+    # Linked pieces on: Delete on the door takes the whole car; undone, back
+    page.locator('#editLinked').click()
+    assert linked()
+    page.evaluate('id => viewer.select(id)', door)
+    page.evaluate('document.activeElement?.blur?.()'); page.keyboard.press('Delete')
+    assert page.evaluate(DELETED, sedan) == sedan, page.evaluate(DELETED, sedan)
+    page.keyboard.press('Control+z')
+    assert page.evaluate(DELETED, sedan) == [] and page.evaluate('viewer.changes().total') == 0
+    page.close()
+    assert not errors, errors
+    return dict(deleted='XComDestructibleActor_71', warnings=0)

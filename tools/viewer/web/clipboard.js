@@ -105,7 +105,10 @@ export function createClipboard({ $, actorPose, addedEffect, addedLight, addedOb
   // assembly whose other pieces have one (Police Station's standalone light bar) takes theirs.
   // Each set of linked pieces copied gets a tag of its own: two copies of one car pasted together (or two of the same
   // car in a prefab) stay two cars, where one tag would make the editor move them as one. The first set with a tag
-  // takes the paste's number, any other a number of its own.
+  // takes the paste's number, any other a number of its own. A car copied without some of its parts (Linked pieces
+  // off, or a part deleted first) shares its tag among the pieces copied, its body and glass always going together by
+  // it (link_rule.js), and builds as a car of the pieces it has; a part copied alone has a tag no other piece shares,
+  // and is a piece of its own.
   // A clip's entry can say more than its source does (a prefab's pieces, prefabClip): `unit`, what it is a piece of (two
   // of one original stay two); `link`, its set of linked pieces; `partner`, its partner's unit; `key`, what its group
   // calls it; `tinted`. And the clip its own groups (`groups`: [{ id, breakTogether, members: [key] }]) in place of the

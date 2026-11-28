@@ -723,8 +723,10 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
     <li data-n="9"><b>Snap</b> cycles through three settings; the button's corner shows which.
       <b>Off</b>, smooth; <b>24</b>, steps of 24 units and 15°; <b>96</b>, whole tiles (96 across, 64 up) and quarter
       turns. It governs every move, size and turn: <a href="#snap">more</a>.</li>
-    <li data-n="10"><b>Linked pieces</b> (on at first): moving a piece also moves what was placed with it. Turn it
-      off to move one piece of a set. A car's parts, a van's, and a door with its frame always move together.</li>
+    <li data-n="10"><b>Linked pieces</b> (on at first): moving a piece also moves what was placed with it: a car's
+      doors and light bar, a flat-bed's side covers, a van's walls, base and roof, a door's frame, a prefab's other
+      parts. Turn it off to pick, move, copy or delete one of them on its own: a part moved away stands as a prop of its
+      own, and the rest of the car is still a car. A car's or van's body and its glass always go together.</li>
     <li data-n="11"><b>Frame the selection</b> (<kbd>F</kbd>, or double-click a piece): the camera goes to it.</li>
   </ol>
 </div>
@@ -990,7 +992,7 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
 <h4>The chips</h4>
 <table class="wrapfirst">
   <tr><th>Chip</th><th>What it means</th></tr>
-  <tr><td>Moves with 2 other pieces</td><td>Linked pieces: they were placed together and move together (a car's body and glass).</td></tr>
+  <tr><td>Moves with 2 other pieces</td><td>What moves with it: a car's body and its glass always, and with Linked pieces on the pieces placed with it (its doors, its light bar).</td></tr>
   <tr><td>Added copy</td><td>A piece you added. Source names the piece it copies.</td></tr>
   <tr><td>Off the grid</td><td>A ladder, door, car, van or fracturing piece that stands off the tiles and turns of
     its original: it builds, with a warning. <b class="ui">Game pose</b> in the Align section puts it back.
@@ -3327,8 +3329,8 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
   <tr><td>Scenery, destructible props</td><td>Tables, crates, dumpsters, windows, signs</td><td>Freely, on every axis</td><td>Yes</td></tr>
   <tr><td>Physics props</td><td>Bodies, loose objects</td><td>Freely</td><td>Yes</td></tr>
   <tr><td>Collectibles</td><td>UFO power cores</td><td>Freely</td><td>Yes; a copy counts as loot too</td></tr>
-  <tr><td>Cars and vans</td><td>With their glass, doors and light bars</td><td>Freely, all parts together; surest on <a href="#grid-rule">the grid</a></td><td>Yes</td></tr>
-  <tr><td>Doors with a frame</td><td>Building doors</td><td>Freely, leaf and frame together; surest on the grid</td><td>Yes</td></tr>
+  <tr><td>Cars and vans</td><td>With their glass, doors and light bars</td><td>Freely, all parts together; with Linked pieces off, a part on its own (a door, a side cover, a van's wall), the body and its glass always together; surest on <a href="#grid-rule">the grid</a></td><td>Yes; a car without a part is still a car (it burns and explodes as one), a part moved away a prop of its own, a van's building stays with its cab</td></tr>
+  <tr><td>Doors with a frame</td><td>Building doors</td><td>Freely, leaf and frame together; with Linked pieces off, either on its own; surest on the grid</td><td>Yes; a frame without its leaf is an open doorway</td></tr>
   <tr><td>Doors without a frame</td><td>UFO and alien doors</td><td>Freely; surest on the grid</td><td>Yes</td></tr>
   <tr><td>Ladders</td><td></td><td>Freely; surest on the grid</td><td>Yes; it climbs where both ends meet floor, and is warned of where they don't</td></tr>
   <tr><td>Fracturing pieces</td><td>Walls, storey floors, roof slabs, a bar's counter</td><td>Freely; surest on the grid</td><td>Yes; a wall, floor or roof can be <a href="#damage">built broken</a></td></tr>
@@ -3520,8 +3522,8 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
         build with a warning, and Game pose puts one back. <a href="#grid-rule">More</a></li>
       <li><b>A ladder needs floor at both ends</b> where you put it, or the Build warns that it isn't expected to climb.</li>
       <li><b>The Build warns far more often than it refuses.</b> A warning means "this may behave oddly in the
-        game", and the map is built all the same. That includes a single part of a car or a door edited on its own.
-        Pieces of a kind the Build has not made before, and pieces of other maps the library used to hold back, are
+        game", and the map is built all the same. That includes a car's body moved without its glass. A car's other
+        parts (a door, a side cover, a van's wall) edited on its own need no warning. Pieces of a kind the Build has not made before, and pieces of other maps the library used to hold back, are
         built as any other. A piece the Build can't make at all is <b>left out</b> and listed
         in the build window, and the rest is built. The prefab test does the same and waits for
         <b class="ui">Launch test</b> when it left something out.</li>

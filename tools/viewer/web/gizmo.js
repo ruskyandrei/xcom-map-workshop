@@ -3,6 +3,7 @@
 // Build makes them.
 import * as THREE from 'three';
 import { TransformControls } from 'three/addons/controls/TransformControls.js';
+import { linkKeys } from './link_rule.js';
 import { nearestGridPose } from './poserule.js';
 import { SNAP_STEPS, stepped, stepsOf } from './snap_steps.js';
 
@@ -70,9 +71,10 @@ export function turnMove(actor, rotation, about = null) {
 // lockedGroup(source): the id of the locked group (the user's own, kept in the project) this piece belongs to, or null.
 // fixed(source): a piece that never moves (a streamed package's, shown for reference): it can be picked to inspect, but
 // no selection takes it in.
-// assemblyOf(source): the map's assembly (families.py) this original is in, or for a copy the one its original is in,
-// or null. Its pieces always move together, whatever linked pieces says: a car's body, glass and light bar, a door's
-// leaf and frame. An original's assembly joins by its key; a copy's by the prefab and partner links its paste gave it.
+// assemblyOf(source): this piece's place in the map's assembly (families.py) its original is in, as link_rule.js
+// assemblyPlace gives it ({ pivot, core }), or null. The assembly's core always moves together, whatever linked
+// pieces says (a car's body and its glass, a door's leaf); its other parts with linked pieces on (link_rule.js
+// linkKeys). An original's assembly joins by its pivot; a copy's by the link tag its paste gave it.
 // recipe(root): the game pose of the original whose pose rule this piece has (a ladder, door, car, van or fracturing
 // piece: Align to game pose puts it on the rule), or null;
 // gridOrigin(): the tile grid's corner (game x, y), or null.
@@ -104,9 +106,10 @@ export function createGizmo({ world, camera, dom, orbit, roots, baseMatrix, onEd
   const sourceOf = root => root.userData.source;
   const scope = o => `${o.sourcePackage}|${o.layer}`;
   const actorKey = o => `${scope(o)}|${o.actor}`;
-  // Every component of a picked actor moves with it, and so do the other pieces of a locked group and of an assembly,
-  // always. With linked pieces on, so do the actors placed by the same prefab instance (a pool table's parts) and
-  // named partners (HidingPartner), and theirs in turn.
+  // Every component of a picked actor moves with it, and so do the other pieces of a locked group and an assembly's
+  // core (a car's body and its glass), always. With linked pieces on, so do an assembly's other parts, the actors
+  // placed by the same prefab instance (a pool table's parts) and named partners (HidingPartner), and theirs in turn
+  // (link_rule.js linkKeys).
   // linkFinder(list) joins the actors of those roots into groups in one pass and returns each actor's group.
   function linkFinder(list, links = true, locked = true) {
     const parent = new Map();
@@ -124,12 +127,7 @@ export function createGizmo({ world, camera, dom, orbit, roots, baseMatrix, onEd
       join(k, k);
       const g = locked ? lockedGroup(o) : null;
       if (g) join(k, `group|${g}`);
-      const assembly = assemblyOf(o);
-      if (assembly && !o.added) join(k, `assembly|${scope(o)}|${assembly}`);
-      if (!links && !assembly) continue;
-      if (o.prefab) join(k, `prefab|${scope(o)}|${o.prefab}`);
-      // A partner joins only when it is there: two pieces naming one missing partner stay apart.
-      if (o.partner && actors.has(`${scope(o)}|${o.partner}`)) join(k, `${scope(o)}|${o.partner}`);
+      for (const key of linkKeys(o, assemblyOf(o), links, Boolean(o.partner) && actors.has(`${scope(o)}|${o.partner}`))) join(k, key);
     }
     return find;
   }
