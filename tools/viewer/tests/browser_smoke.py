@@ -6611,6 +6611,8 @@ CHECKS = (
           'the Diagonal cover view on the farm: corners switched, a mark moved, deleted, reset and added', full=False),
     Check('select-kind', editing('select_kind'), 'Select all of a kind on pieces, and their flags set together', when=ON_MAP, full=False),
     Check('flags-gate', editing('flags_gate'), 'the Flags group asks before opening a prop\'s pathing gate', when=ON_MAP, full=False),
+    Check('floor-listing', editing('floor_listing'), 'Hides with its building\'s floor: a piece that collides with nothing ticked, '
+          'its record, one undo step, the cutaway\'s listing; a colliding one ticked and greyed (F-148)', when=ON_MAP, full=False),
     Check('prepare-routes', lambda c: check_prepare_routes(c.browser, c.page.url), 'Build\'s routes into Prepare, the build\'s '
           'status answered by the check (no Build runs)', needs=('projects',), when=ON_MAP, full=False),
     Check('documents', lambda c: __import__('browser_documents').check_all(c.browser, c.page.url),
@@ -6759,7 +6761,8 @@ ALL_RUNS = (
                                                                         'grid-panel,made-break,made-openings,rock-corner,select-kind,diagonal,'
                                                                         'flags-gate,prepare-routes']),
     dict(name='documents', map='URB_Bar', smoke=['--projects', '--only', 'documents']),
-    dict(name='police', map='URB_PoliceStation', smoke=['--projects', '--only', 'walls,looks,room-buttons,light-bar,free-handles,texture-mapping']),
+    dict(name='police', map='URB_PoliceStation', smoke=['--projects', '--only', 'walls,looks,room-buttons,light-bar,free-handles,texture-mapping,'
+                                                                          'floor-listing']),
     dict(name='temple', map='TempleShip', smoke=['--only', 'temple-interior,temple-look']),
     dict(name='map-picture', map='URB_Bar', script='browser_map_picture.py'),
     dict(name='maps', map='URB_Bar', script='browser_maps_smoke.py'),

@@ -36,9 +36,11 @@ SCHEMA = 'xcom-map-workshop/project'
 # the map's triggers (`clearKeepsTriggers`); 6: what Long War Rebalance is told of the map (`lwrMapInfo`); 7: the
 # diagonal cover the project marks (`diagonalCover`); 8: a building's floors as the cursor's (`buildings[].cursorFloors`);
 # 9: the parts the project cleared (`cleared`: {part: {keepOutside?}}); 10: the map's fog and colour the project changes
-# (`atmosphere`: {fog?, postProcess?}) and its time of day (`sun`). 1 to 9 are read too, and saved as 10.
-SCHEMA_VERSION = 10
-READ_VERSIONS = (1, 2, 3, 4, 5, 6, 7, 8, 9, 10)
+# (`atmosphere`: {fog?, postProcess?}) and its time of day (`sun`); 11: a piece listed with its building's floor though
+# it collides with nothing (`overrides[].hidesWithFloor`, `added[].hidesWithFloor`: true; F-148). 1 to 10 are read too,
+# and saved as 11.
+SCHEMA_VERSION = 11
+READ_VERSIONS = (1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11)
 # the parts a clear marks (the compiler's mission_edits.CLEAR_PARTS; the page's clear_parts.js CLEAR_PARTS)
 CLEAR_PARTS = ('pieces', 'lights', 'effects', 'triggers')
 MAX_BYTES = 32 << 20

@@ -138,7 +138,10 @@ import settings
 #     `triggerCounts.talk`, the voice lines the map's own script plays at a moment of the battle that a clear of the
 #     triggers switches off; each streamed level's `talk` ({events, voiceLines, sight, volumes, left}: what the clear
 #     takes of it and the voice lines it leaves in the mission's script) and `talkOnly` (a level that holds nothing
-#     but talk, which an added kind's record leaves out), and the bomb donor's `talk`
+#     but talk, which an added kind's record leaves out), and the bomb donor's `talk`;
+#     and the map's fully occupied tiles (`tactical.fullTiles`: runs [x, y, z0, z1] up a column of the tiles whose static
+#     flags say a piece fills them; scene_metadata.saved_full_tiles), so the compiler warns of a copied floor under one
+#     of the map's own pieces (F-71: the game gives no floor to a tile with no standing room)
 # The library's pieces are not kept by this version (since 24 November 2026: library.piece_folder): a change here to
 # what a piece of another map carries (its meshes, materials or textures as written, or a field of its record) raises
 # library.PIECE_VERSION as well, and tests/test_piece_version.py's fingerprints are written again.

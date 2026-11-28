@@ -161,6 +161,9 @@ class BarMovedBaked(unittest.TestCase):
         calls = []
 
         def run(cmd, check=True):
+            # (parsed as relight.py parses it, while its @FILE of per-piece arguments is there)
+            import relight
+            calls.append(relight.arguments().parse_args([str(c) for c in cmd[4:]]))
             calls.append([str(c) for c in cmd])
             raise RuntimeError('captured')
         original, subprocess.run = subprocess.run, run
@@ -171,9 +174,9 @@ class BarMovedBaked(unittest.TestCase):
                     landing_zones=dict(zones=[dict(MOVED, ew=True)], own=[0], ownLandings=1)))
         finally:
             subprocess.run = original
-        cmd = calls[0]
+        args, cmd = calls
         self.assertTrue(any(c.endswith('relight.py') for c in cmd[:4]))
-        moved = dict(cmd[i + 1].split('=', 1) for i, c in enumerate(cmd) if c == '--moved-in-place')
+        moved = dict(c.split('=', 1) for c in args.moved_in_place)
         self.assertIn('XComLevelActor_138', moved)
         sky = p.by_name['TheWorld.PersistentLevel.XComLevelActor_138']
         old = [float(v) for v in moved['XComLevelActor_138'].split(',')]

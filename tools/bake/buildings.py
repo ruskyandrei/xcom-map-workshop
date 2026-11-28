@@ -238,13 +238,15 @@ def piece_box(p, piece, meshes):
         return None
 
 
-def rule(p, source, box, floors):
+def rule(p, source, box, floors, forced=False):
     """The game editor's rule for a piece whose mesh and flags are export `source`'s, with world box `box`, against
     `floors` ([[box]]): [(floor, CutdownFloor)] (floor_listing.touched and listing). None ([]) for a piece that
     collides with nothing: the game lists the actors that touch a floor volume, and only one that collides does (F-87;
     over the install's maps this alone takes the rule from 65% to 83% right on the pieces near a building it doesn't
-    list, the listed ones as before)."""
-    if not native_copy.collides(p, source):
+    list, the listed ones as before). `forced`: a piece the project asks to hide with its floor (hidesWithFloor,
+    F-148) is put through the rule without the collision test: hiding needs only the piece's floor component, which a
+    level actor has either way, and the maps list such pieces themselves."""
+    if not forced and not native_copy.collides(p, source):
         return []
     mesh = main_mesh(p, source)
     mask = bool(mesh and p.effective(mesh, 'bCutoutMask', False))
@@ -266,15 +268,21 @@ def members(p, floors, pieces, meshes=None, carry=None):
         box = piece_box(p, piece, meshes)
         c = carry.get(piece.get('label'))
         if c is not None:
-            old, new = (rule(p, piece['source'], box, c['floors']), rule(p, piece['source'], box, floors)) if box else ([], [])
+            forced = bool(piece.get('forced'))
+            old, new = (rule(p, piece['source'], box, c['floors'], forced), rule(p, piece['source'], box, floors, forced)) \
+                if box else ([], [])
             entries, _ = carried([tuple(x) for x in c['saved']], old, new, dict(enumerate(c['floor_map'])))
+            if forced and not c['saved']:
+                # (a piece listed with its floor though it collides with nothing, F-148: its map saved no listing to
+                # carry, so the rule's answer, as for a copy of no source building)
+                entries = sorted(new)
             for k, cut in entries:
                 out[k].append((piece, cut))
             continue
         if box is None:
             unread.append(piece)
             continue
-        for k, cut in rule(p, piece['source'], box, floors):
+        for k, cut in rule(p, piece['source'], box, floors, bool(piece.get('forced'))):
             out[k].append((piece, cut))
     return out, unread
 
@@ -469,7 +477,7 @@ def edit(g, p, edits, pieces, gone=(), copies=None):
     copies = copies or {}
     gone = set(gone)
     walker = native_copy.Walker(p, g)
-    t = building_template(p, walker)
+    t = False       # the building template, looked for only when a new floor needs its shape
     ft = fb = None
     actors, slots, report = [], set(), []
     meshes = {}
@@ -567,9 +575,13 @@ def edit(g, p, edits, pieces, gone=(), copies=None):
                         lists[k].append((order[id(x)], entry_for_cut(x, piece['actor'], cut)))
                 counted['unread'] += bool(mine)
                 continue
-            old_rule = rule(p, source, before, old_boxes)
-            new_rule = rule(p, source, after, new_floors)
+            old_rule = rule(p, source, before, old_boxes, bool(piece.get('forced')))
+            new_rule = rule(p, source, after, new_floors, bool(piece.get('forced')))
             entries, kept = carried([(k, cut) for k, cut, _ in mine], old_rule, new_rule, fmap)
+            if piece.get('forced') and not mine:
+                # (a piece listed with its floor though it collides with nothing, F-148: the map saved no listing of it
+                # to carry, so the rule's answer)
+                entries, kept = sorted(new_rule), False
             if not entries:
                 continue
             counted['kept' if kept else 'rule'] += 1
@@ -580,7 +592,7 @@ def edit(g, p, edits, pieces, gone=(), copies=None):
             for k, cut in entries:
                 x = raws.get((k, cut)) if kept else None
                 lists[k].append((order[id(x)], entry_for_cut(x, piece['actor'], cut, dz)) if x else
-                                ((1, len(lists[k]), 0), rule_entry(t, old, piece['actor'], cut)))
+                                ((1, len(lists[k]), 0), native_copy.floor_entry(g, piece['actor'], cut)))
         # what the map saved of actors that are no candidate (not a placed piece of a listed class) and not hidden
         for actor, rows in saved.items():
             if actor in gone:
@@ -602,6 +614,8 @@ def edit(g, p, edits, pieces, gone=(), copies=None):
         for j, boxes in enumerate(new_floors):
             k = comes.get(j)
             if k is None:
+                if t is False:
+                    t = building_template(p, walker)
                 if t is None:
                     raise ValueError('the map has no building with floors to take a new floor\'s shape from')
                 elements.append(floor_bytes(g, walker, t, volumes[j], []))
@@ -681,17 +695,6 @@ def entry_for_cut(entry, actor, cut, dz=0.0):
     if entry['cutdownAt'] is not None:
         raw[entry['cutdownAt']] = max(0, min(255, cut))
     return bytes(raw)
-
-
-def rule_entry(t, old, actor, cut):
-    """An entry for `actor` by the rule: the template building's two shapes (with and without a CutdownFloor), else
-    one of the edited building's own entries of that shape."""
-    shape = (t['cut'] if cut else t['plain']) if t else next(
-        (x for f in old for x in f['entries'] if x['actorAt'] is not None and (x['cutdownAt'] is not None) == bool(cut)
-         and (cut or x['minZAt'] is None)), None)
-    if shape is None:
-        raise ValueError('no floor entry of the right shape to list %s with' % actor)
-    return entry_for_cut(shape, actor, cut)
 
 
 def with_lists(g, walker, element, volumes, entries, emitters):

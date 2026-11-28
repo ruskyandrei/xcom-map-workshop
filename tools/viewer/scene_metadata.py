@@ -165,6 +165,34 @@ def saved_floor_tiles(p, container, dimensions=None):
     return floors
 
 
+# a tile's static flags (the world data's first store; tools/bake/tile_rule.py): something that counts for occupancy
+# meets the tile, and PARTLY when it misses the tile's middle (research/native/cover-build.md, section 2, item 7)
+OCCUPIED, PARTLY = 0x8000, 0x10000
+
+
+def saved_full_tiles(p, container, dimensions=None):
+    """The fully occupied tiles of a world data container (static flags OCCUPIED without PARTLY: a piece fills the
+    tile's middle), as runs up a column: [[x, y, z0, z1]], z0 to z1 both full, sorted. The game gives no floor to a
+    tile that is full or whose tile above is (F-71: tools/bake/tile_build.py standing_room). Export 51."""
+    import world_links
+    reader = p.native(container)
+    blob = reader.take(reader.end - reader.pos)
+    store = world_links.parse_store(blob, 0, 'flags')
+    dims = tuple(dimensions) if dimensions is not None else tuple(store['dims'])
+    if tuple(store['dims']) != dims:
+        raise ValueError('Flags/grid dimensions disagree')
+    full = sorted(tile['tile'] for chunk in store['chunks'] for tile in chunk['tiles']
+                  if tile['value'] & OCCUPIED and not tile['value'] & PARTLY
+                  and all(0 <= tile['tile'][k] < dims[k] for k in range(3)))
+    runs = []
+    for x, y, z in sorted(full):
+        if runs and runs[-1][0] == x and runs[-1][1] == y and runs[-1][3] == z - 1:
+            runs[-1][3] = z
+        else:
+            runs.append([x, y, z, z])
+    return runs
+
+
 # the diagonal cover's four directions (research/native/cover-build.md, section 4, the diagonal table): its cover
 # bit, its low bit, the way it faces (game axes)
 DIAGONAL_DIRECTIONS = (('N', 0x1, 0x10, (-1, 1)), ('S', 0x2, 0x20, (1, -1)), ('E', 0x4, 0x40, (-1, -1)),
@@ -281,7 +309,13 @@ def tactical_metadata(p, objects, meshes, grid, warn):
                 warn(p.name(i), f'Diagonal cover tiles unavailable: {error}')
                 diagonal = []
             diagonal = diagonal_walls(p, diagonal, warn)
+            try:
+                full = saved_full_tiles(p, i, grid['dimensions'])
+            except (ValueError, struct.error, IndexError) as error:
+                warn(p.name(i), f'Fully occupied tiles unavailable: {error}')
+                full = None
             return dict(source='original-baked-floor-data',floorTiles=floors,diagonalCover=diagonal,
+                        **({'fullTiles': full} if full is not None else {}),
                         focusBounds=dict(min=view_min,max=view_max),
                         recommendedView='interior' if shell else 'full',
                         notes='Original saved floor surfaces; mission state and runtime navigation are not evaluated')

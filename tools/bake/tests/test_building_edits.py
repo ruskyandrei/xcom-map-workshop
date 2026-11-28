@@ -6,7 +6,9 @@ native_copy.build, unbaked and without tiles, and skip without it. URB_Bar's bui
 (three floors, eight floor volumes, five of them notched), XComBuildingVolume_2 a small building of two floors (one
 plain volume each: XComFloorVolume_8 and _6, listing XComLevelActor_20, _23 and _25), the others vans'."""
 import json
+import os
 from pathlib import Path
+import struct
 import sys
 import tempfile
 import unittest
@@ -155,6 +157,27 @@ class Bar(unittest.TestCase):
         for name in ('XComLevelActor_20', 'XComLevelActor_23', 'XComLevelActor_25'):
             self.assertIn(q.by_name[PL + name], level)
 
+    def test_the_entry_writer_equals_every_saved_entry(self):
+        # F-234: an entry written from its fields is the map's own, both shapes (with and without a CutdownFloor)
+        g = package_grow.Grower(str(BAR))
+        w = native_copy.Walker(self.p)
+        shapes = set()
+        count = 0
+        for i in buildings.level_actors(self.p, 'XComBuildingVolume'):
+            e = self.p.exports[i - 1]
+            b = bytes(self.p.data[e['off']:e['off'] + e['size']])
+            found = native_copy.find_prop(w, b, buildings.start_of(self.p, i), len(b), 'Floors[0]')
+            for s, end in native_copy.struct_elements(w, b, found[2], found[3]) if found else []:
+                field = native_copy.find_prop(w, b, s, end, 'm_aCachedActors[0]')
+                for x in native_copy.struct_entries(w, b, field, 'ResidentActor'):
+                    cut = x['raw'][x['cutdownAt']] if x['cutdownAt'] is not None else 0
+                    self.assertEqual(native_copy.floor_entry(g, x['actor'], cut), x['raw'])
+                    shapes.add(len(x['raw']))
+                    count += 1
+        self.assertGreater(count, 300)
+        self.assertEqual(shapes, {36, 69})
+        self.assertEqual(g.new_names, [])
+
     def test_unchanged_is_byte_for_byte(self):
         g = package_grow.Grower(str(BAR))
         level = self.p.by_name['TheWorld.PersistentLevel']
@@ -165,6 +188,224 @@ class Bar(unittest.TestCase):
         changed = [k for k in range(1, len(self.p.exports) + 1)
                    if g.export_data(k) != bytes(self.p.data[self.p.exports[k - 1]['off']:self.p.exports[k - 1]['off'] + self.p.exports[k - 1]['size']])]
         self.assertEqual(changed, [])
+
+
+INTRO, NO_INTRO = labpaths.install_map('Act1_IntroLevel')
+
+
+@unittest.skipUnless(INTRO and INTRO.exists(), NO_INTRO)
+class NoTemplate(unittest.TestCase):
+    """KB-29 (F-234): Act1_IntroLevel has no building to take a floor entry's shape from (XComBuildingVolume_0 saves
+    mesh groups, XComBuildingVolume_1, the bus stop, lists nothing): a piece listed by the rule in the bus stop, edited,
+    and a wall made from numbers in it, unedited, get entries written from their fields."""
+    SMALL = 'XComBuildingVolume_1'
+
+    @classmethod
+    def setUpClass(cls):
+        cls.tmp = tempfile.TemporaryDirectory()
+        cls.p = p = lighting.Package(INTRO)
+        cls.before = {b['name']: b for b in buildings.survey(p)}
+        small, big = cls.before[cls.SMALL], cls.before['XComBuildingVolume_0']
+        cls.box = box = small['floors'][0]['volumes'][0]['box']
+        cls.centre = [(box[0] + box[3]) / 2, (box[1] + box[4]) / 2, box[2] + 4]
+        # one of the map's own colliding pieces, listed with no CutdownFloor in the large building
+        cls.donor = next(m['actor'] for f in big['floors'] for m in f['members']
+                         if m['cls'] == 'XComLevelActor' and not m['cutdown']
+                         and native_copy.collides(p, p.by_name[PL + m['actor']]))
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.tmp.cleanup()
+
+    def test_the_map_has_no_template(self):
+        self.assertIsNone(buildings.building_template(self.p, native_copy.Walker(self.p)))
+        self.assertEqual([f['members'] for f in self.before[self.SMALL]['floors']], [[], []])
+
+    def test_a_copy_in_the_edited_bus_stop_is_listed(self):
+        small = self.before[self.SMALL]
+        edit = dict(id='map:PersistentLevel.' + self.SMALL, actor=self.SMALL, name=self.SMALL, kind='building',
+                    deleted=False, moved=False,
+                    floors=[dict(boxes=[list(v['box']) for v in f['volumes']], volumes=[v['name'] for v in f['volumes']])
+                            for f in small['floors']])
+        out = Path(self.tmp.name) / 'Kb29'
+        m = native_copy.build(native_copy.BuildState(INTRO, out, 'Kb29', [dict(actor=self.donor, location=self.centre,
+                                                                                rotation=[0, 0, 0], label='added1')],
+                                                     tiles=False, building_edits=[edit]))
+        q = lighting.Package(out / 'Kb29.upk')
+        after = {b['name']: b for b in buildings.survey(q)}
+        listed = [[(x['cls'], x['cutdown']) for x in f['members']] for f in after[self.SMALL]['floors']]
+        self.assertIn(('XComLevelActor', 0), listed[0])
+        self.assertEqual(m['nativeCopies']['buildingEdits'][0]['pieces']['rule'], 1)
+        # the large building is as the map saved it
+        a, b = q.by_name[PL + 'XComBuildingVolume_0'], self.p.by_name[PL + 'XComBuildingVolume_0']
+        ea, eb = q.exports[a - 1], self.p.exports[b - 1]
+        self.assertEqual(bytes(q.data[ea['off']:ea['off'] + ea['size']]), bytes(self.p.data[eb['off']:eb['off'] + eb['size']]))
+
+    def test_a_made_wall_in_the_unedited_bus_stop_is_listed(self):
+        g = package_grow.Grower(str(INTRO))
+        p, donor = self.p, self.p.by_name[PL + self.donor]
+        x, y, z = self.centre
+        wall = dict(kind='fracWall', original=donor, copy=donor, box=[x - 8, x + 8, y - 48, y + 48, z, z + 90])
+        out = native_copy.list_made_walls(g, p, [wall])
+        bi = p.by_name[PL + self.SMALL]
+        self.assertEqual(out, [dict(wall=donor, building=bi, floors=[[0, 0]])])
+        floors = native_copy.building_floors(native_copy.Walker(p, g), g, p)[bi][2]
+        self.assertEqual([[x['actor'] for x in f['entries']] for f in floors], [[donor], []])
+
+
+POLICE, NO_POLICE = labpaths.install_map('URB_PoliceStation')
+
+
+@unittest.skipUnless(POLICE and POLICE.exists(), NO_POLICE)
+class HidesWithFloor(unittest.TestCase):
+    """F-148: a piece that collides with nothing is on no floor's list, so it never hides with its floor; the project's
+    hidesWithFloor lists it (the spec's floorListings for one of the map's where it stands, a copy's mark). URB_PoliceStation's
+    XComLevelActor_170 collides with nothing and stands in XComBuildingVolume_2's floor 0, which does not list it."""
+    NAME, BUILDING = 'XComLevelActor_170', 'XComBuildingVolume_2'
+
+    @classmethod
+    def setUpClass(cls):
+        cls.tmp = tempfile.TemporaryDirectory()
+        cls.p = lighting.Package(POLICE)
+        cls.before = {b['name']: b for b in buildings.survey(cls.p)}
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.tmp.cleanup()
+
+    def built(self, variant, copies=(), listings=()):
+        out = Path(self.tmp.name) / variant
+        m = native_copy.build(native_copy.BuildState(POLICE, out, variant, list(copies), tiles=False,
+                                                     floor_listings=list(listings)))
+        q = lighting.Package(out / ('%s.upk' % variant))
+        return q, {b['name']: b for b in buildings.survey(q)}, m['nativeCopies']
+
+    def members(self, survey, name):
+        return [[x['actor'] for x in f['members']] for f in survey[name]['floors']]
+
+    def test_the_rule_lists_it_only_when_forced(self):
+        p, i = self.p, self.p.by_name[PL + self.NAME]
+        self.assertFalse(native_copy.collides(p, i))
+        box = buildings.piece_box(p, dict(source=i), {})
+        floors = [[v['box'] for v in f['volumes']] for f in self.before[self.BUILDING]['floors']]
+        self.assertEqual(buildings.rule(p, i, box, floors), [])
+        self.assertEqual(buildings.rule(p, i, box, floors, forced=True), [(0, 0)])
+        self.assertNotIn(self.NAME, [a for f in self.members(self.before, self.BUILDING) for a in f])
+
+    def test_one_of_the_maps_pieces_where_it_stands_is_listed_in_its_floor(self):
+        q, after, record = self.built('Listed', listings=[dict(target=PL + self.NAME, name=self.NAME, box=None)])
+        lists = self.members(after, self.BUILDING)
+        self.assertEqual(lists[0], self.members(self.before, self.BUILDING)[0] + [self.NAME])
+        self.assertEqual(lists[1:], self.members(self.before, self.BUILDING)[1:])
+        self.assertEqual(record['forcedListings'], [dict(piece=self.NAME, building=self.BUILDING, floors=[[0, 0]])])
+        # only that floor's list grows: the building's volumes and boxes, and the map's other buildings, are as they were
+        self.assertEqual([[v['box'] for v in f['volumes']] for f in after[self.BUILDING]['floors']],
+                         [[v['box'] for v in f['volumes']] for f in self.before[self.BUILDING]['floors']])
+        for name, b in self.before.items():
+            if name != self.BUILDING:
+                self.assertEqual(self.members(after, name), self.members(self.before, name), name)
+
+    def test_in_an_edited_building_the_rule_lists_it(self):
+        b = self.before[self.BUILDING]
+        edit = dict(id='map:PersistentLevel.' + self.BUILDING, actor=self.BUILDING, name=self.BUILDING, kind='building',
+                    deleted=False, moved=False,
+                    floors=[dict(boxes=[list(v['box']) for v in f['volumes']], volumes=[v['name'] for v in f['volumes']])
+                            for f in b['floors']])
+        out = Path(self.tmp.name) / 'Edited'
+        m = native_copy.build(native_copy.BuildState(POLICE, out, 'Edited', [], tiles=False, building_edits=[edit],
+                                                     floor_listings=[dict(target=PL + self.NAME, name=self.NAME, box=None)]))
+        after = {x['name']: x for x in buildings.survey(lighting.Package(out / 'Edited.upk'))}
+        self.assertIn(self.NAME, self.members(after, self.BUILDING)[0])
+        self.assertEqual(m['nativeCopies']['buildingEdits'][0]['pieces']['rule'], 1)
+        # (the edited building lists it itself: list_forced leaves it alone)
+        self.assertNotIn('forcedListings', m['nativeCopies'])
+
+    def test_a_copy_marked_is_listed_where_it_stands(self):
+        p = self.p
+        i = p.by_name[PL + self.NAME]
+        at = list(p.own(i, 'Location'))
+        at[0] += 16
+        copies = [dict(actor=self.NAME, location=at, rotation=list(p.own(i, 'Rotation', [0, 0, 0])), label='added1',
+                       hidesWithFloor=True)]
+        q, after, record = self.built('Copied', copies)
+        new = [a for a in self.members(after, self.BUILDING)[0] if a not in self.members(self.before, self.BUILDING)[0]]
+        self.assertEqual(len(new), 1)
+        self.assertNotEqual(new[0], self.NAME)
+        self.assertEqual(record['forcedListings'], [dict(piece='copy of ' + self.NAME, building=self.BUILDING, floors=[[0, 0]])])
+        # unmarked, the copy is on no list, as its original
+        q, after, record = self.built('Unmarked', [dict(copies[0], hidesWithFloor=False)])
+        self.assertEqual(self.members(after, self.BUILDING), self.members(self.before, self.BUILDING))
+        self.assertNotIn('forcedListings', record)
+
+
+TEMPLE, NO_TEMPLE = labpaths.install_map('TempleShip')
+
+
+@unittest.skipUnless(TEMPLE and TEMPLE.exists(), NO_TEMPLE)
+class CutdownOnAMapThatSavesNone(unittest.TestCase):
+    def test_a_cut_down_entry_reads_back(self):
+        p = lighting.Package(TEMPLE)
+        g = package_grow.Grower(str(TEMPLE))
+        raw = native_copy.floor_entry(g, 1234, 2)
+        self.assertEqual(len(raw), 69)
+        if 'CutdownFloor' not in p.names:
+            self.assertEqual(g.new_names, ['CutdownFloor'])
+        b = struct.pack('<i', 1) + raw
+        x, = native_copy.struct_entries(native_copy.Walker(p, g), b, (None, None, 0, len(b)), 'ResidentActor')
+        self.assertEqual((x['actor'], x['raw'][x['cutdownAt']], x['minZAt']), (1234, 2, None))
+
+
+class SavedNames:
+    """A map's own name indices, as a Grower gives them (the first of a name), for a map read and not grown."""
+    def __init__(self, names):
+        self.index = {n: i for i, n in reversed(list(enumerate(names)))}
+
+    def name(self, text):
+        return self.index[text]
+
+
+def install_game():
+    import settings
+    try:
+        game, _ = settings.game_install(settings.load_settings())
+    except (OSError, ValueError):
+        return None
+    return game
+
+
+@unittest.skipUnless(os.environ.get('XCOM_INSTALL_TESTS'), 'the checks over every map run with every suite, or with '
+                     'python tools/run_tests.py bake --install')
+class EveryMapsEntries(unittest.TestCase):
+    def test_every_saved_floor_entry_is_the_writers(self):
+        # F-234: an install whose maps saved a third shape of entry would show here
+        import library
+        game = install_game()
+        if not game or not game.exists():
+            self.skipTest('the game install is not configured (python tools/viewer/viewer.py settings)')
+        maps = total = 0
+        bad = []
+        for name, _, path in library.donors(game):
+            p = lighting.Package(Path(path))
+            volumes = buildings.level_actors(p, 'XComBuildingVolume')
+            if not volumes:
+                continue
+            maps += 1
+            w = native_copy.Walker(p)
+            names = SavedNames(p.names)
+            for i in volumes:
+                e = p.exports[i - 1]
+                b = bytes(p.data[e['off']:e['off'] + e['size']])
+                found = native_copy.find_prop(w, b, buildings.start_of(p, i), len(b), 'Floors[0]')
+                for s, end in native_copy.struct_elements(w, b, found[2], found[3]) if found else []:
+                    field = native_copy.find_prop(w, b, s, end, 'm_aCachedActors[0]')
+                    for x in native_copy.struct_entries(w, b, field, 'ResidentActor'):
+                        total += 1
+                        cut = x['raw'][x['cutdownAt']] if x['cutdownAt'] is not None else 0
+                        if native_copy.floor_entry(names, x['actor'], cut) != x['raw'] and len(bad) < 5:
+                            bad.append((name, p.name(i), x['raw'].hex()))
+        self.assertGreater(maps, 50)
+        self.assertGreater(total, 10000)
+        self.assertEqual(bad, [])
 
 
 HIVE, NO_HIVE = labpaths.install_map('EWI_ChryssalidHive')

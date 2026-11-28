@@ -1048,6 +1048,10 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
     piece whose walking, cover, sight or floor changed (the mouse alone needs none). Flags alone need no new lighting,
     so a project with only flags is built without relighting. A floor taken from under a ladder's end, or from the tiles a
     landing or a mission needs, is warned of.</li>
+  <li><b>Hides with its building's floor</b>, under the five flags, is for a piece that collides with nothing inside a
+    building: no floor lists such a piece, so it stays drawn when its floor hides (the train station's far gable, past
+    the play area). Ticked, the Build lists it with the floor it stands in and the editor's cutaway hides it the same
+    way; a piece that collides shows it ticked and greyed, since its floor lists it anyway.</li>
   <li><b>What they don't do.</b> A flag is a setting the game reads; it doesn't change the piece's collision. A piece
     that collides with nothing is touched by no trace whatever its flags say (the panel says so), and a shot still
     meets a piece that collides, whatever Blocks sight says. An open door never blocks; with Blocks walking or Blocks
@@ -3344,7 +3348,9 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
   none.</p>
 <ul>
   <li><b>What counts as floor:</b> the map's own floor, a flat piece of your project with standing room over it (a
-    deck, a slab), and an <a href="#cover">invisible floor</a>, on any level the <a href="#mapgrid">grid</a> has.</li>
+    deck, a slab), and an <a href="#cover">invisible floor</a>, on any level the <a href="#mapgrid">grid</a> has.
+    A flat piece under something low gives no floor there, whether the low thing is your project's or one of the
+    map's own pieces (a ceiling duct, a table): the Build warns of it and says which tiles.</li>
   <li><b>A ladder with a red end is built all the same</b>, with a warning: the game is not expected to make its
     climb. Earlier versions refused to build it.</li>
 </ul>

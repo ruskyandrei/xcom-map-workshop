@@ -5,6 +5,7 @@ import json
 import os
 from pathlib import Path
 import re
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -70,6 +71,18 @@ EXALT_RAID = ('Maps=( MapFamily="EWI_ExaltHQAssault", Name="EWI_ExaltHQAssault",
               'DynamicAliens[0]=eChar_None, DynamicAliens[1]=eChar_None, '
               + ', '.join(_stream(k, n) for k, n in ((0, 'EWI_ExaltHQAssault_Stream'), (1, 'CIN_FastropeIntros'),
                                                      (2, 'patch_exalthq'), (5, 'patch_hide_randomized_objects'))) + ' )')
+
+
+def shell_floor_off(raw):
+    """The --floor-off pieces shell.py's own parser reads from its command line `raw` (its @FILE read), its work not
+    done."""
+    import shell
+    got = {}
+    k = next(i for i, a in enumerate(raw) if a.endswith('shell.py'))
+    with mock.patch.object(shell, 'equip', lambda *a, **kw: (got.update(kw), dict(shelled=None))[1]), \
+            mock.patch.object(sys, 'argv', ['shell.py'] + raw[k + 1:]), mock.patch('builtins.print'):
+        shell.main()
+    return got['floor_off']
 
 
 class ConfigLines(unittest.TestCase):
@@ -487,6 +500,7 @@ class Builds(unittest.TestCase):
         self.project = root / 'project.json'
         self.project.write_text(json.dumps(self.doc), encoding='utf-8')
         self.ran = []
+        self.raw_ran = []
         self.said = []
         self.relit = 1
         self.failing = None
@@ -528,6 +542,9 @@ class Builds(unittest.TestCase):
 
     def run_tool(self, args, log):
         args = [str(a) for a in args]
+        # (as the tool reads them: an @FILE argument stands for the file's lines, argparse's fromfile_prefix_chars)
+        self.raw_ran.append(args)
+        args = [x for a in args for x in (Path(a[1:]).read_text(encoding='utf-8').splitlines() if a.startswith('@') else [a])]
         self.ran.append(args)
         Path(log).write_text('ran\n')
         if self.failing and any(self.failing in a for a in args):
@@ -864,6 +881,21 @@ class Builds(unittest.TestCase):
         stage = next(s for s in m['stages'] if s['stage'] == 'light')
         self.assertEqual(stage['sunTurned'], dict(levelMaps=1, notes=[], samplesChanged=337, piecesGivenShadowMaps=2))
 
+    def test_a_piece_listed_with_its_floor_alone_is_made_with_the_lighting_unchanged(self):
+        # F-148: a project whose only change lists one of the map's pieces with its building's floor (the native edit's
+        # floorListings) builds: native_copy.py without --bake (a floor's list grows, no light changes), no relight
+        listed = dict(target='TheWorld.PersistentLevel.XComLevelActor_9', name='XComLevelActor_9', box=[0, 96, 0, 96, 0, 64])
+        self.spec['objects'] = [dict(type='floorListings', pieces=[listed])]
+        m = self.make().run()
+        light, = self.tool('native_copy.py')
+        for flag in ('--bake', '--cache', '--receivers-near'):
+            self.assertNotIn(flag, light)
+        edit = json.loads(Path(light[light.index('--copies') + 1]).read_text(encoding='utf-8'))
+        self.assertEqual((edit['copies'], edit['floorListings']), ([], [listed]))
+        self.assertEqual(self.tool('relight.py'), [])
+        stage = next(s for s in m['stages'] if s['stage'] == 'light')
+        self.assertEqual((stage['baked'], stage['cache'], stage['lightingUnchanged']), (True, None, True))
+
     def test_flags_alone_are_written_in_the_map_with_the_lighting_unchanged(self):
         """A project whose only change is pieces' flags (piece flags plan, 6.3): flags are settings the game reads, not
         light, so a full build makes the map as a quick build does (native_copy.py without --bake) and keeps its
@@ -927,11 +959,104 @@ class Builds(unittest.TestCase):
         self.project.write_text(json.dumps(self.doc), encoding='utf-8')
         with mock.patch.object(package, 'Package', lambda path: None), \
                 mock.patch.object(shell, 'needs', lambda p, building=False: []):
-            m = self.make().run()
+            b = self.make()
+            m = b.run()
         run, = self.tool('shell.py')
         self.assertEqual([run[i + 1] for i, a in enumerate(run) if a == '--floor-off'], ['XComLevelActor_13'])
         shelled = next(s for s in m['stages'] if s['stage'] == 'shell')
         self.assertEqual(shelled['grid']['floorKeptOff'], ['XComLevelActor_13'])
+        # (in a file of the work folder, which shell.py reads as its arguments: KB-30)
+        raw, = [r for r in self.raw_ran if any(a.endswith('shell.py') for a in r)]
+        self.assertEqual([a for a in raw if a.startswith('@')], ['@%s' % (b.work / 'shell-floor-off.txt')])
+        self.assertNotIn('--floor-off', raw)
+
+    def grown_only(self):
+        """The project grows the map's grid and changes nothing else (the shell stage mocked: it is told the map lacks
+        nothing, so the grid alone makes it run)."""
+        sys.path.insert(0, str(Path(build.__file__).resolve().parents[1] / 'bake'))
+        import package
+        import shell
+        self.spec['objects'] = []
+        self.report['stageGrid'] = [60, 40, 12]
+        self.doc['stage'] = dict(grid=[60, 40])
+        self.project.write_text(json.dumps(self.doc), encoding='utf-8')
+        return mock.patch.object(package, 'Package', lambda path: None), \
+            mock.patch.object(shell, 'needs', lambda p, building=False: [])
+
+    def test_a_grown_grid_alone_builds_baked_with_the_maps_own_lighting(self):
+        # KB-2 (T-37): the relight was started with no edit and refused; the grown map is the variant, as a quick
+        # build makes it, its lighting unchanged
+        a, b = self.grown_only()
+        with a, b:
+            m = self.make().run()
+        self.assertEqual(len(self.tool('shell.py')), 1)
+        self.assertEqual((self.tool('relight.py'), self.tool('native_copy.py')), ([], []))
+        stage = next(s for s in m['stages'] if s['stage'] == 'light')
+        self.assertEqual((stage['baked'], stage['cache'], stage['lightingUnchanged']), (True, None, True))
+        self.assertEqual((m['quick'], m['cache'], m['lightingUnchanged']), (False, None, True))
+        self.assertTrue((self.output / VARIANT / 'CookedPCConsole' / ('%s.upk' % VARIANT)).read_bytes().startswith(b'grown '))
+        # a quick build of it is a quick build's
+        self.ran.clear()
+        with a, b:
+            m = self.make(stamp='110100', quick=True).run()
+        self.assertEqual((self.tool('relight.py'), self.tool('native_copy.py')), ([], []))
+        stage = next(s for s in m['stages'] if s['stage'] == 'light')
+        self.assertEqual((stage['baked'], stage['cache'], m['quick']), (False, None, True))
+        self.assertNotIn('lightingUnchanged', stage)
+
+    def test_a_grown_grid_with_a_missions_object_moved_builds_baked_with_the_maps_own_lighting(self):
+        # KB-2's other road: a resize with a mission object moved in its stream reached native_copy.py --bake, whose
+        # relight had no edit; the stream's tiles are made in the map without --bake, and nothing is relit
+        bar = record('bar')
+        cnh = mapsini.set_field(mapsini.add_stream(bar, 'URB_Bar_CNH')[0], 'MissionType', 'eMission_CaptureAndHold', quoted=False)
+        (self.lwr / 'XEW/XComGame/Config/DefaultMaps.ini').write_bytes(
+            ('[XComGame.XComMapManager]\r\n%s\r\n%s\r\n' % (bar, cnh)).encode('latin-1'))
+        (self.lwr / 'XEW/XComGame/CookedPCConsole/URB_Bar_CNH.upk').write_bytes(b'the data recovery stream')
+        move = dict(actor='XComCapturePointVolume_0', location=[96.0, 0.0, 0.0], rotation=[0, 0, 0],
+                    old=dict(location=[0.0, 0.0, 0.0], rotation=[0, 0, 0]), kind='capturePoint', group='capture:XComCapturePointVolume_0')
+        a, b = self.grown_only()
+        self.spec = dict(self.spec, streamMoves={'URB_Bar_CNH': [move]})
+        compiler.compile_project = lambda doc, scene, enable=(), library=None, foreign=(): (self.spec, dict(self.report))
+        tiles = [dict(actor='XComLevelActor_6', old=[0, 10, 0, 10, 0, 10], new=[96, 106, 0, 10, 0, 10])]
+        with a, b, mock.patch.object(build.Build, 'stream_tile_boxes', lambda b: [dict(stream='URB_Bar_CNH', **t) for t in tiles]):
+            m = self.make().run()
+        light, = self.tool('native_copy.py')
+        for flag in ('--bake', '--cache', '--receivers-near'):
+            self.assertNotIn(flag, light)
+        self.assertEqual(self.tool('relight.py'), [])
+        stage = next(s for s in m['stages'] if s['stage'] == 'light')
+        self.assertEqual((stage['baked'], stage['cache'], stage['lightingUnchanged']), (True, None, True))
+        self.assertEqual((m['quick'], m['cache'], m['lightingUnchanged']), (False, None, True))
+
+    def test_two_thousand_pieces_with_their_floor_off_keep_the_shell_command_short(self):
+        # KB-30: Select all of a kind with Floor off names every piece to shell.py; on its command line about 950 of
+        # them passed what Windows starts a program with
+        sys.path.insert(0, str(Path(build.__file__).resolve().parents[1] / 'bake'))
+        import package
+        import shell
+        names = ['XComLevelActor_%d' % (1000 + k) for k in range(2000)]
+        self.spec['objects'] = [dict(type='pieceFlags', pieces=[
+            dict(name=n, target='TheWorld.PersistentLevel.' + n, flags=dict(floor=False), box=[0, 96, 0, 96, 0, 4],
+                 tiles=True, actorClass='XComLevelActor') for n in names])]
+        self.report['stageGrid'] = [60, 40, 12]
+        self.doc['stage'] = dict(grid=[60, 40])
+        self.project.write_text(json.dumps(self.doc), encoding='utf-8')
+        with mock.patch.object(package, 'Package', lambda path: None), \
+                mock.patch.object(shell, 'needs', lambda p, building=False: []):
+            self.make().run()
+        raw, = [r for r in self.raw_ran if any(a.endswith('shell.py') for a in r)]
+        self.assertLess(len(subprocess.list2cmdline(raw)), 2000)
+        run, = self.tool('shell.py')
+        self.assertEqual([run[i + 1] for i, a in enumerate(run) if a == '--floor-off'], names)
+        # shell.py's own parser reads the file
+        self.assertEqual(shell_floor_off(raw), names)
+
+    def test_a_command_past_what_windows_starts_stops_with_its_reason(self):
+        b = self.make()
+        with self.assertRaises(build.BuildError) as stop:
+            b._run([sys.executable, 'shell.py', 'x' * 33000], self.work / 'long.log')
+        self.assertIn('shell.py can\'t be started', str(stop.exception))
+        self.assertIn('past the 32000 Windows starts a program with', str(stop.exception))
 
     def test_each_tool_the_build_starts_is_named_first(self):
         """build.py says what runs before each tool it starts, in a `running: <label>` line (Build.tool), which the
@@ -1213,6 +1338,9 @@ class Builds(unittest.TestCase):
         self.assertIn('CookedPCConsole/%s.upk' % copy, m['files'])
         run, = self.tool('stream_copy.py')
         self.assertEqual(run[run.index('--hide') + 1], 'XComLadder_11')
+        raw, = [r for r in self.raw_ran if any(a.endswith('stream_copy.py') for a in r)]
+        self.assertNotIn('--hide', raw)
+        self.assertEqual([a for a in raw if a.startswith('@')], ['@%s' % (b.work / 'stream-hide-patch_bar.txt')])
         line, = m['config']['maps']
         self.assertIn('MapName="%s"' % copy, line)
         self.assertNotIn('MapName="patch_bar"', line)

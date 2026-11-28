@@ -251,7 +251,7 @@ groupChip.hidden = true;
 // The Flags group of the piece panel and its chip (flags_panel.js): a piece's flags as the project has them,
 // the chip, the group's rows and a change of them (one undo step).
 const { flagContract, flagKey, flagSource, resetFlags } = createFlagsPanel({
-  $, boxOf, gizmo, tileCorner,
+  $, boxOf, gizmo, tileCorner, allBuildings: () => allBuildings(),
   // (made further down: called through, since it is not made yet while this runs)
   select: (id, add, keep) => select(id, add, keep) });
 const poseInputs = ['posX','posY','posZ','rotP','rotY','rotR'].map($);

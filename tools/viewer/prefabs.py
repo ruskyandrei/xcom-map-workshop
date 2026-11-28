@@ -286,7 +286,10 @@ def check_piece(piece, what):
             raise bad(f'{what} is made from a recipe this editor doesn\'t know ({kind}).')
     else:
         record(piece, ('actor', 'from', 'components', 'location', 'rotation'),
-               ('prefab', 'partner', 'tinted', 'recipe', 'flags', 'generated', 'blasts', 'breaksFurther'), what)
+               ('prefab', 'partner', 'tinted', 'recipe', 'flags', 'generated', 'blasts', 'breaksFurther', 'hidesWithFloor'),
+               what)
+        # (listed with its building's floor though it collides with nothing: true or absent, as a project's; F-148)
+        if piece.get('hidesWithFloor', True) is not True: raise bad(f'{what}\'s hidesWithFloor is not true.')
         check_made(piece, what)
         source = record(piece['from'], ('package', 'level', 'actor'), (), f'{what}\'s source', True)
         named(source['package'], PACKAGE, f'{what}\'s map')

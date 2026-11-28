@@ -848,6 +848,70 @@ def check_flags_gate(browser, url, open_viewer):
     return dict(prop=gated['actor'], row=gated['label'], half=gated['halfLabel'], flags=flags)
 
 
+# Hides with its building's floor (F-148): a piece of the map's of a class a floor lists, which collides with nothing,
+# stands in a building floor's boxes and is on no floor's list (not a sky dome round the map); and one that collides and
+# is listed. Each {id, actor, building} or null.
+FLOOR_LISTABLE = """async () => {
+  const { LISTED_CLASSES, touchedFloors } = await import('/floors.js');
+  const buildings = viewer.data.buildings ?? [];
+  const found = { loose: null, listed: null };
+  for (const r of viewer.roots.values()) {
+    const o = r.userData.source;
+    if (o.added || o.layer !== 'base' || o.hidden || o.environment || !o.pieceFlags || !LISTED_CLASSES.has(o.actorClass) || !r.visible) continue;
+    const box = viewer.pieceBox(o.id);
+    if (!box || box[1] - box[0] > 4000 || box[3] - box[2] > 4000) continue;
+    const hit = buildings.find(b => touchedFloors(box, b.floors).length);
+    if (!hit) continue;
+    if (o.collides === false && !(o.floors ?? []).length) found.loose ??= { id: o.id, actor: o.actor, building: hit.id };
+    if (o.collides !== false && (o.floors ?? []).length) found.listed ??= { id: o.id, actor: o.actor, building: hit.id };
+    if (found.loose && found.listed) break;
+  }
+  return found;
+}"""
+LISTING_WORDS = "Hides with its building's floor"
+LISTED_RECORD = """a => (viewer.editState().overrides ?? []).find(o => o.target.actor === a)?.hidesWithFloor ?? null"""
+
+
+def check_floor_listing(browser, url, open_viewer):
+    errors = []
+    page = open_viewer(browser, url, errors)
+    found = page.evaluate(FLOOR_LISTABLE)
+    if not found['loose']:
+        page.close()
+        return dict(skipped='no piece of this map collides with nothing in a building floor that lists it nowhere')
+    loose, listed = found['loose'], found['listed']
+    page.evaluate('id => viewer.select(id)', loose['id'])
+    page.evaluate("document.getElementById('flagsBox').open = true")
+    rows = {r[0]: r for r in page.evaluate(FLAG_ROWS)}
+    assert rows.get(LISTING_WORDS) and rows[LISTING_WORDS][1:] == [False, False, False], rows
+    depth = page.evaluate('viewer.gizmo.undoDepth()')
+    in_building = lambda: any(l['building'] == loose['building'] for l in page.evaluate('id => viewer.listingsNow(id)', loose['id']))  # noqa: E731
+    assert not in_building()
+    # ticked: the project's record says so, one undo step, and the editor's cutaway hides it with its floor
+    flag_row(page, LISTING_WORDS).click()
+    assert page.evaluate(LISTED_RECORD, loose['actor']) is True and page.evaluate('viewer.gizmo.undoDepth()') == depth + 1
+    assert in_building(), page.evaluate('id => viewer.listingsNow(id)', loose['id'])
+    rows = {r[0]: r for r in page.evaluate(FLAG_ROWS)}
+    assert rows[LISTING_WORDS][1:] == [True, False, False], rows
+    page.evaluate('document.activeElement?.blur?.()')
+    page.keyboard.press('Control+z')
+    assert page.evaluate(LISTED_RECORD, loose['actor']) is None and not in_building()
+    page.keyboard.press('Control+y')
+    assert page.evaluate(LISTED_RECORD, loose['actor']) is True and in_building()
+    out = dict(piece=loose['actor'], building=loose['building'])
+    # a piece that collides is listed anyway: the tick shows ticked and greyed, with its why
+    if listed:
+        page.evaluate('id => viewer.select(id)', listed['id'])
+        rows = {r[0]: r for r in page.evaluate(FLAG_ROWS)}
+        assert rows.get(LISTING_WORDS) and rows[LISTING_WORDS][1:] == [True, False, True], rows
+        why = page.locator('#flagsRows .flaglisting').get_attribute('data-why')
+        assert why == 'It collides, so the floor it stands in lists it anyway.', why
+        out['collides'] = listed['actor']
+    page.close()
+    assert not errors, errors
+    return out
+
+
 # The right-hand panels that can show while the Map grid is on (they stand where its panel does): each panel's id, how
 # a check shows it (given the map's thing it shows, or nothing) and what it is given.
 GRID_NEIGHBOURS = (

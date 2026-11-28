@@ -55,13 +55,15 @@ export function createDocumentState({ $, actorPose, addedEffectOf, addedLightOf,
           added.set(o.actor, unit);
         }
         unit.components.push(o.component);
-      } else if ((root.userData.deleted || root.userData.edit || root.userData.flags || root.userData.blasts?.length) && !overrides.has(sourceKey(o))) {
+      } else if ((root.userData.deleted || root.userData.edit || root.userData.flags || root.userData.blasts?.length
+                  || root.userData.hidesWithFloor) && !overrides.has(sourceKey(o))) {
         // (flags or blasts alone: an override with no pose, the piece where the map has it; a deleted piece has neither)
         const target = { package: o.sourcePackage, level: o.layer, actor: o.actor };
         overrides.set(sourceKey(o), root.userData.deleted ? { target, deleted: true }
           : { target, ...(root.userData.edit ? actorPose(o, root.matrix) : {}), ...(root.userData.flags ? { flags: { ...root.userData.flags } } : {}),
               ...(root.userData.blasts?.length ? { blasts: cloneBlasts(root.userData.blasts) } : {}),
-              ...(root.userData.blasts?.length && root.userData.breaksFurther ? { breaksFurther: true } : {}) });
+              ...(root.userData.blasts?.length && root.userData.breaksFurther ? { breaksFurther: true } : {}),
+              ...(root.userData.hidesWithFloor ? { hidesWithFloor: true } : {}) });
       }
     }
     for (const [actor, unit] of added) added.set(actor, recordOf(unit));
@@ -134,6 +136,7 @@ export function createDocumentState({ $, actorPose, addedEffectOf, addedLightOf,
       else {
         if (record.location !== undefined) gizmo.applyMatrices(list, list.map(r => movedMatrix(r.userData.source, record.location, record.rotation)));
         if (record.flags) for (const r of list) r.userData.flags = { ...record.flags };
+        if (record.hidesWithFloor === true) for (const r of list) r.userData.hidesWithFloor = true;
         if (record.blasts) for (const r of list) if (mapBreakable(r.userData.source)) {
           r.userData.blasts = cloneBlasts(record.blasts); r.userData.breaksFurther = record.breaksFurther === true; drawBroken(r);
         }
@@ -245,7 +248,7 @@ export function createDocumentState({ $, actorPose, addedEffectOf, addedLightOf,
     const moved = all.filter(r => r.userData.edit && !r.userData.source.added);
     gizmo.applyMatrices(moved, moved.map(r => baseMatrix(r)));
     for (const r of all) {
-      r.userData.deleted = false; r.userData.flags = null; r.userData.breaksFurther = false;
+      r.userData.deleted = false; r.userData.flags = null; r.userData.breaksFurther = false; r.userData.hidesWithFloor = false;
       if (r.userData.blasts) { r.userData.blasts = null; drawBroken(r); }
     }
     setGroups(new Map()); setLiveCache(null);

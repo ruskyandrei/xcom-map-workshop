@@ -1,0 +1,40 @@
+{
+  "note": "The floor a project's flat pieces are expected to give, with the map's fully occupied tiles (export 51's tactical.fullTiles, F-71): tools/editor/floor_edits.py added_floors (test_compiler.py) and web/ladders.js addedFloors (added_floors_test.mjs) both give each case's floors. boxes: world boxes [x0, x1, y0, y1, z0, z1]; fullTiles: runs [x, y, z0, z1] up a column, or null for an export before 51; floors: the tiles [x, y, z] that are floor, sorted.",
+  "cases": [
+    {
+      "why": "a plate two tiles by two on level 0, the map's tiles not known",
+      "origin": [0, 0, 0], "dimensions": [10, 10, 4],
+      "boxes": [[192, 384, 192, 384, -4, 4]],
+      "fullTiles": null,
+      "floors": [[2, 2, 0], [2, 3, 0], [3, 2, 0], [3, 3, 0]]
+    },
+    {
+      "why": "the same plate where the map fills the tile over one of its tiles and another of its tiles itself; a column full higher up is no matter",
+      "origin": [0, 0, 0], "dimensions": [10, 10, 4],
+      "boxes": [[192, 384, 192, 384, -4, 4]],
+      "fullTiles": [[2, 2, 1, 1], [3, 3, 0, 0], [3, 2, 2, 3]],
+      "floors": [[2, 3, 0], [3, 2, 0]]
+    },
+    {
+      "why": "a plate the project hangs 96 over one tile takes that tile's standing room, and is floor on its own level",
+      "origin": [0, 0, 0], "dimensions": [10, 10, 4],
+      "boxes": [[192, 384, 192, 384, -4, 4], [192, 288, 288, 384, 100, 108]],
+      "fullTiles": [],
+      "floors": [[2, 2, 0], [2, 3, 1], [3, 2, 0], [3, 3, 0]]
+    },
+    {
+      "why": "a plate on level 1 under a tile the map fills on level 2, on a grid whose corner is off zero",
+      "origin": [-1000, 500, -32], "dimensions": [10, 10, 4],
+      "boxes": [[-808, -712, 692, 788, 30, 34]],
+      "fullTiles": [[2, 2, 2, 2]],
+      "floors": []
+    },
+    {
+      "why": "the same plate where the map fills a tile beside it",
+      "origin": [-1000, 500, -32], "dimensions": [10, 10, 4],
+      "boxes": [[-808, -712, 692, 788, 30, 34]],
+      "fullTiles": [[3, 2, 1, 2]],
+      "floors": [[2, 2, 1]]
+    }
+  ]
+}

@@ -160,7 +160,8 @@ def make(src, dst, hides, moves=(), base=None, variant=None, clear_talk=None):
 
 
 def main(argv=None):
-    a = argparse.ArgumentParser(description=__doc__.split('\n\n')[0])
+    # (@FILE: arguments one a line, read from FILE; the Build hands the --hide list so, KB-30)
+    a = argparse.ArgumentParser(description=__doc__.split('\n\n')[0], fromfile_prefix_chars='@')
     a.add_argument('src', type=Path, help='the streamed package, as patch_bar.upk')
     a.add_argument('dst', type=Path, help='the copy, as patch_bar_<variant>.upk')
     a.add_argument('--hide', action='append', default=[], help='an actor of its level to take out (repeat)')

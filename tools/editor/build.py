@@ -51,7 +51,9 @@ path-too-long). Stages, each logged in the build's work folder (<output>/.work/<
    lights following their pieces; private/plans/done/editor-lights-plan.md, 4.3), then tools/bake/relight.py with the copies,
    the light edits' before and after lights and the patch's spec (--edit-spec). Without, relight.py alone with the spec.
    A calculation that changes no texel (a disabled light added, say) is a valid build: the map keeps the original's
-   lightmaps, the stage and the manifest say lightingUnchanged, and there is no texture cache.
+   lightmaps, the stage and the manifest say lightingUnchanged, and there is no texture cache. So is a project that
+   changes nothing in the map's light (landing-zone lines, a spawn rule, a larger grid alone or with a mission's
+   objects moved in their stream): no relight runs, and the map is the one a quick build makes.
    Hidden pieces stop casting shadows, copies cast them at their poses, a copy made in the map is lit for where it
    stands, and every texture-lightmapped component within --radius of the edit is relit as a change on the original
    bake (--receivers-near). Writes, in the work folder, the variant map and its texture cache, <Variant>_Lighting.tfc,
@@ -920,6 +922,10 @@ class Build:
         """Run a tool, its output to the log file and the console; raise on a failure. The tool writes its output in
         UTF-8 (procs.utf8_env), so a path whose characters the system's code page lacks is printed, not fatal."""
         self.echo('  $ %s' % subprocess.list2cmdline([str(a) for a in args]))
+        too_long = procs.command_too_long(args)
+        if too_long:
+            tool = next((Path(str(x)).name for x in args if str(x).endswith(('.py', '.ps1'))), str(args[0]))
+            raise BuildError('%s can\'t be started: %s' % (tool, too_long))
         with open(log, 'w', encoding='utf-8', newline='\n') as f:
             proc = subprocess.Popen([str(a) for a in args], stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                                     text=True, encoding='utf-8', errors='replace', cwd=str(TOOLS.parent),
@@ -931,6 +937,19 @@ class Build:
         if code:
             tool = next((Path(str(x)).name for x in args if str(x).endswith(('.py', '.ps1'))), str(args[0]))
             raise BuildError('%s failed (exit %d); see %s' % (tool, code, log))
+
+    def args_file(self, name, args):
+        """A tool's per-piece arguments `args` written one a line to <work>/<name>, as the one argument @<file> that
+        stands for them (argparse's fromfile_prefix_chars): a list of pieces has no bound, a command line has
+        (KB-30, F-235). [] for none."""
+        if not args:
+            return []
+        if any(not str(x) or '\n' in str(x) or '\r' in str(x) or str(x).startswith('@') for x in args):
+            raise BuildError('an argument a tool\'s argument file can\'t hold: %r' % next(
+                x for x in args if not str(x) or '\n' in str(x) or '\r' in str(x) or str(x).startswith('@')))
+        listing = self.work / name
+        listing.write_text(''.join('%s\n' % x for x in args), encoding='utf-8', newline='\n')
+        return ['@%s' % listing]
 
     @staticmethod
     def _seed(src, dst, plan):
@@ -1121,7 +1140,9 @@ class Build:
         self.piece_flags = self.native.get('pieceFlags') or []
         # (the map's own pieces broken where they stand go with the flags' step: E6)
         self.piece_blasts = self.native.get('pieceBlasts') or []
-        self.flags_edit = bool(self.piece_flags or self.piece_blasts)
+        # (and the map's own pieces listed with their building's floor where they stand, F-148: a floor's list grows,
+        # no light changes)
+        self.flags_edit = bool(self.piece_flags or self.piece_blasts or self.native.get('floorListings'))
         # effects and ambient sounds moved, copied or deleted (the effects and sounds plan, Part D): made in the map by
         # native_copy.py in both kinds of build; on their own they change no baked light (an effect and a sound are
         # dynamic), so a full build makes them as cover blocks are made, with the map's lighting kept. Lens flares
@@ -1325,7 +1346,8 @@ class Build:
                         # a cleared map lays no ground: the user lays floor pieces (Clear map plan, section 7)
                         + (['--no-ground'] if grid and (stage.get('ground') is False or cleared) else [])
                         + (['--clear'] if cleared else [])
-                        + [x for e in self.piece_flags if e['flags'].get('floor') is False for x in ('--floor-off', e['name'])]
+                        + self.args_file('shell-floor-off.txt', [x for e in self.piece_flags if e['flags'].get('floor') is False
+                                                                 for x in ('--floor-off', e['name'])])
                         + (['--building'] if self.needs_templates() else []),
                   self.work / 'logs' / 'shell.log')
         try:
@@ -1504,11 +1526,13 @@ class Build:
         if self.quick:
             return self.edit_unbaked()
         if not (self.natives or self.native['hides'] or self.covers or self.has_lights or self.any_buildings or self.cleared
-                or self.moves_landings or self.has_patch or self.resizes or self.flags_edit or self.effects_edit
+                or self.moves_landings or self.has_patch or self.flags_edit or self.effects_edit
                 or self.marks_edit or self.sun_turned):
-            # landing-zone lines alone (Clear map plan, section 4), or a spawn rule (spawns plan, SP8): nothing in the
-            # map changes, so nothing is relit, and the variant reads the map's own lightmaps (lighting unchanged; the
-            # stage says so as cover blocks alone do, not as a quick build's)
+            # landing-zone lines alone (Clear map plan, section 4), a spawn rule (spawns plan, SP8), or a larger grid
+            # (the shell stage's, with a mission's objects moved in their stream or not): nothing in the map's light
+            # changes, so nothing is relit, and the variant reads the map's own lightmaps (lighting unchanged; the
+            # stage says so as cover blocks alone do, not as a quick build's). A grown grid sent to the relight had
+            # no edit for it, and the relight refused (KB-2, T-37)
             return self.edit_unbaked(unchanged=True)
         if (self.covers or self.any_buildings or self.cleared or self.flags_edit or self.effects_edit
                 or self.marks_edit) and not (
@@ -1648,21 +1672,26 @@ class Build:
     def flag_record(self):
         """What the writer's record says of the pieces' flags (the fixture manifest's nativeCopies `pieceFlags`): how
         many pieces had flags written in place and on copies, the properties written, the tile regions worked out
-        again, and the pieces whose request the writer refused (named in the log too). {} without any."""
-        if not (self.flags_edit or any(c.get('flags') for c in self.natives)):
+        again, and the pieces whose request the writer refused (named in the log too); and the pieces listed with
+        their building's floor though they collide with nothing (`forcedListings`, F-148). {} without any."""
+        if not (self.flags_edit or any(c.get('flags') or c.get('hidesWithFloor') for c in self.natives)):
             return {}
         try:
             m = json.loads((self.lit / ('%s.fixture.json' % self.variant)).read_text(encoding='utf-8'))
-            f = m['nativeCopies']['pieceFlags']
-        except (OSError, ValueError, KeyError):
+            f = m['nativeCopies'].get('pieceFlags')
+            listed = m['nativeCopies'].get('forcedListings') or []
+        except (OSError, ValueError, KeyError, AttributeError):
             return {}
+        out = {'forcedListings': listed} if listed else {}
+        if not f:
+            return out
         for name in f.get('refused') or []:
             self.echo('flags not written: %s (the writer found its settings ambiguous; see native-copy.log)' % name)
         tiles = f.get('tiles') or {}
-        return dict(pieceFlags=dict(inPlace=len(f.get('inPlace') or []), onCopies=len(f.get('onCopies') or []),
-                                    written=f.get('written', 0), refused=f.get('refused') or [],
-                                    regions=len(tiles.get('regions') or []), seeded=tiles.get('seeded', 0),
-                                    ladders=sum(1 for l in m['nativeCopies'].get('ladders') or [] if l.get('inPlace'))))
+        return dict(out, pieceFlags=dict(inPlace=len(f.get('inPlace') or []), onCopies=len(f.get('onCopies') or []),
+                                         written=f.get('written', 0), refused=f.get('refused') or [],
+                                         regions=len(tiles.get('regions') or []), seeded=tiles.get('seeded', 0),
+                                         ladders=sum(1 for l in m['nativeCopies'].get('ladders') or [] if l.get('inPlace'))))
 
     def diagonal_record(self):
         """What the writer's record says of the diagonal cover (the fixture manifest's nativeCopies `diagonalCover`,
@@ -1973,7 +2002,8 @@ class Build:
                                 encoding='utf-8', newline='\n')
                 extra += ['--clear-talk', talk]
             self.tool(None, [sys.executable, '-B', '-u', STREAM_COPY, src, cooked_dir / ('%s.upk' % copy)]
-                            + [x for n in hides.get(stream) or [] for x in ('--hide', n)] + extra
+                            + self.args_file('stream-hide-%s.txt' % stream, [x for n in hides.get(stream) or [] for x in ('--hide', n)])
+                            + extra
                             + ['--report', self.work / ('stream-copy-%s.json' % stream)],
                       self.work / 'logs' / ('stream-copy-%s.log' % stream))
             if not (cooked_dir / ('%s.upk' % copy)).is_file():

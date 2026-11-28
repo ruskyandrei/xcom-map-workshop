@@ -404,6 +404,7 @@ gl_Position.z = gl_Position.w * 0.999999;`);
     root.userData.parts = parts;
     root.userData.blasts = obj.initialBlasts ? cloneBlasts(obj.initialBlasts) : null;     // (E6) drawn without what they knock out
     root.userData.breaksFurther = Boolean(obj.initialBreaksFurther);
+    root.userData.hidesWithFloor = Boolean(obj.initialHidesWithFloor);     // listed with its building's floor (F-148)
     if (root.userData.blasts) drawBroken(root);
     root.matrix.fromArray(obj.matrix); root.matrixAutoUpdate = false; root.matrixWorldNeedsUpdate = true;
     return root;
@@ -540,7 +541,8 @@ gl_Position.z = gl_Position.w * 0.999999;`);
     matrix.decompose(p, q, s);
     return new THREE.Matrix4().compose(p, q, new THREE.Vector3(1, 1, 1));
   }
-  function addedObject(template, placed, { actor, entity, prefab, partner, location, rotation, tinted, flags = null, generated = null, blasts = null, breaksFurther = false }) {
+  function addedObject(template, placed, { actor, entity, prefab, partner, location, rotation, tinted, flags = null, generated = null, blasts = null, breaksFurther = false,
+                                          hidesWithFloor = false }) {
     if (generated && ['fracWall', 'fracSlab', 'ground'].includes(generated.kind)) placed = unscaled(placed);
     return { ...template, ...madeShape(template, generated, location && rotation ? { location, rotation } : null), id: newId(), actor, layer: 'added', hidden: false, environment: false, hiddenBy: null, provenance: null,
       // its piece flags as made (piece flags plan): a paste's are its original's request, a project's its record's; the
@@ -550,6 +552,8 @@ gl_Position.z = gl_Position.w * 0.999999;`);
       initialBlasts: blasts?.length && !generated ? cloneBlasts(blasts) : null,
       // (and, a roof or floor the game keeps whole, asked to break further in battle: F-139)
       initialBreaksFurther: Boolean(blasts?.length && !generated && breaksFurther),
+      // (listed with its building's floor though it collides with nothing, F-148: a paste's its original's)
+      initialHidesWithFloor: hidesWithFloor === true,
       // `floors` stays its original's listings (its template's, a copy's included) and `cutout` its original's: the
       // copy's own listings follow where it stands (listingsNow), as the Build lists it.
       floors: originalOf(template)?.floors ?? template.floors ?? [], prefab, partner, matrix: placed.toArray(), location, rotation,

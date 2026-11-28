@@ -8,10 +8,22 @@ export const TOP_REACH = 76, FOOT_BACK = 16, END_LIFT = 8, TURN = 65536;
 // EXP-45): no more than FLOOR_THICK high, with HEADROOM clear over a tile (F-71).
 export const FLOOR_THICK = 40, HEADROOM = 150;
 
+/** The map's fully occupied tiles (the export's tactical.fullTiles, export 51: runs [x, y, z0, z1] up a column) as a
+ *  Set of 'x,y,z', or null for an older export. ladders.py full_tiles is the twin. */
+export function fullTiles(tactical) {
+  const runs = tactical?.fullTiles;
+  if (!Array.isArray(runs)) return null;
+  const out = new Set();
+  for (const [x, y, z0, z1] of runs) for (let z = z0; z <= z1; z++) out.add(`${x},${y},${z}`);
+  return out;
+}
+
 /** The floor the project's own pieces are expected to give: a Set of 'x,y,z' tiles. `boxes`: the world boxes
  *  [x0, x1, y0, y1, z0, z1] of the pieces the project adds or moves (no ladders). A flat one gives each tile whose
- *  centre it covers, at the level of its top, unless another hangs less than HEADROOM over it there. */
-export function addedFloors(boxes, origin, dimensions) {
+ *  centre it covers, at the level of its top, unless another hangs less than HEADROOM over it there, or `full` (a Set
+ *  of the map's fully occupied 'x,y,z' tiles the project leaves as they are: fullTiles) holds that tile or the one
+ *  over it (F-71; floor_edits.py added_floors). */
+export function addedFloors(boxes, origin, dimensions, full = null) {
   const flat = boxes.filter(Boolean), out = new Set();
   for (const b of flat) {
     if (b[5] - b[4] > FLOOR_THICK) continue;
@@ -21,7 +33,7 @@ export function addedFloors(boxes, origin, dimensions) {
       for (let y = Math.ceil((b[2] - origin[1]) / 96 - 0.5); y <= Math.floor((b[3] - origin[1]) / 96 - 0.5); y++) {
         const cx = origin[0] + 96 * (x + 0.5), cy = origin[1] + 96 * (y + 0.5);
         const over = flat.some(o => o !== b && o[0] <= cx && cx <= o[1] && o[2] <= cy && cy <= o[3] && b[5] + 8 < o[4] && o[4] < b[5] + HEADROOM);
-        if (!over) out.add(`${x},${y},${z}`);
+        if (!over && !(full && (full.has(`${x},${y},${z}`) || full.has(`${x},${y},${z + 1}`)))) out.add(`${x},${y},${z}`);
       }
     }
   }

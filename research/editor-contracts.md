@@ -263,8 +263,8 @@ form when a size or its texture mapping is edited (`tools/viewer/web/made_free.j
 | `revision`, `savedAt`, `created` | Set by the server on each save. |
 | `source` | The base map: catalogue id, package file, SHA-256 and the exporter version it was edited on. |
 | `output` | The variant's map and edit-patch names. Fixed at the project's first save: the server gives a new project its name as one word, at most 24 characters, numbered when another project, build or package of the game installs has it (`patch_<map in lower case>` for the patch), and refuses a later save that changes them (tools/viewer/outputnames.py, projects.py). Save as under a new name makes a new project with names of its own; replacing a project keeps its own. Projects saved before 16 November 2026 keep theirs (the base map's, the project's and four digits of the id; up to 30 characters). The Build and the installs check them again against everything that holds names, and refuse what another project holds. |
-| `overrides` | Originals moved (`location`, `rotation`) or deleted (`deleted: true`), one record per actor, sorted by key. An actor not listed is as exported. |
-| `added` | Added actors, sorted by output name. `id` is the entity's UUID. `actor` is its output name: `<template actor>_copy<serial>`, kept once given. `from` and `components` name the template. Optional `tinted: true` for a tinted spawn's copy (preview layouts only). |
+| `overrides` | Originals moved (`location`, `rotation`) or deleted (`deleted: true`), one record per actor, sorted by key. An actor not listed is as exported. Optional `hidesWithFloor: true` (schema 11), alone or with a pose: section 15. |
+| `added` | Added actors, sorted by output name. `id` is the entity's UUID. `actor` is its output name: `<template actor>_copy<serial>`, kept once given. `from` and `components` name the template. Optional `tinted: true` for a tinted spawn's copy (preview layouts only). Optional `hidesWithFloor: true` on a copy of a piece (schema 11): section 15. |
 | `nextSerial` | The highest copy serial used. A new copy never reuses an output name, even one whose piece was deleted. |
 | `view` | The camera at the last save, in the viewer's basis. A convenience only: it never hides or changes pieces. |
 | `overrides[].flags`, `added[].flags` | Optional (schema 2, 16 November 2026; piece flags plan): the settings the game reads for a piece, as the user asked for them, only those asked: `walking` (blocks walking), `cover` (gives cover), `sight` (blocks sight), `floor` and `mouse` (the mouse picks it), each strictly `true` or `false`; never empty. An override may be flags alone, with no pose (the piece stays where the map has it), or flags with a pose. A deleted piece's flags are kept for an undo and not built (a note). A cover block, an invisible floor or a light has no flags (refused); a role the piece's class doesn't have is noted and left out. The compiler plans each request against the piece's settings as export 27 has them (`pieceFlags`; [piece_flags.py](../tools/viewer/piece_flags.py)): a flags-only override goes into the spec's `pieceFlags` object, written on the map's own actor by the Build ([native_copy.py](../tools/bake/native_copy.py) `set_roles`); a copy carries its flags to its clone. What each role writes, the prop's pathing gate (opening it writes the roles not asked for so they stay as they were, the companions) and what a role does not decide are in [research/native/piece-flags.md](native/piece-flags.md). |
@@ -940,6 +940,35 @@ the map has it (KNOWN-BUGS.md KB-3). A record:
 
 The game draws each part with the surface it was stored for, where the map has that surface; what a part does when its
 piece is moved, hidden or broken is still to be checked in the game.
+
+## 14. The map's fully occupied tiles in the export (export 51)
+
+`tactical.fullTiles`: the tiles of the map's own bake that a piece fills, read from the world data's first store, the
+static flags (`scene_metadata.saved_full_tiles`): a tile whose flags hold OCCUPIED (0x8000) without PARTLY (0x10000),
+so something that counts for occupancy meets the tile's middle (research/native/cover-build.md, section 2, item 7).
+They are runs up a column, `[[x, y, z0, z1]]`, z0 to z1 both full, sorted, in the game's tile indices (those of
+`tactical.floorTiles`). Absent before export 51, and where the store does not read (with a diagnostic).
+
+The game gives no floor to a tile that is full or whose tile above is (F-71). The compiler (`ladders.full_tiles`,
+`floor_edits.added_floors`) blocks a flat piece's tile so, less the tiles a deleted or moved piece of the map, or one
+whose flags change, stood on (the map's flags are stale there), and none on a map whose pieces are cleared; it warns
+`floor-headroom` for a copy, a piece the project's flags make floor or an invisible floor, and `slab-headroom` for a
+made floor or roof. web/ladders.js `fullTiles` and `addedFloors` are the page's twin (tests/added_floor_cases.json).
+
+## 15. A piece listed with its building's floor (project schema 11)
+
+`hidesWithFloor: true` on an override or an added record (a copy of a piece; never a cover block, a floor or a light)
+asks the Build to list the piece with the building floor it stands in though it collides with nothing (F-148): the
+game hides a listed piece with its floor through its floor component, which needs no collision, and the game editor's
+own rule lists only pieces that collide. Absent: as the map has it. Schema 1 to 10 read as they are. The page sets it
+from the Flags group (flags_panel.js), keeps it as a piece's state (piece_records.js: copy, paste and prefabs carry it,
+prefab schema unchanged, an optional field) and draws the cutaway with it (floor_listings.js).
+
+The compiler (FloorEdits) hands the Build `floorListings: [{target, name, box}]` for one of the map's pieces where it
+stands, and a copy's `hidesWithFloor: true` for a moved or added one (native_split makes such a copy in the map). The
+Build (native_copy.edit_buildings) puts those pieces through `buildings.rule` without its collision test in the
+buildings it makes and edits, and appends their entries in the map's other buildings (`list_forced`); the manifest's
+`nativeCopies.forcedListings` says where: `[{piece, building, floors: [[floor, CutdownFloor]]}]`.
 
 ## What E0 still lacks
 

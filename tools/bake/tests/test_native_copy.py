@@ -45,6 +45,55 @@ BLANK, NO_BLANK = labpaths.test_file('XCOM_BLANK_UPK', labpaths.lwr_cooked('CB2_
 PL = native_copy.PL
 
 
+def relight_args(cmd):
+    """The relight's command line `cmd` (relight_command's) parsed as relight.py parses it, its @FILE read: while the
+    file is there."""
+    return relight.arguments().parse_args([str(c) for c in cmd[4:]])
+
+
+DEMO, NO_DEMO = labpaths.install_map('DEMO_SonOfFacemelt')
+
+
+@unittest.skipUnless(DEMO and DEMO.exists(), NO_DEMO)
+class NothingToRelight(unittest.TestCase):
+    def test_a_landing_moved_with_no_piece_that_has_a_mesh_starts_no_relight(self):
+        # KB-2's guard: DEMO_SonOfFacemelt's landing has no drop zone frame and no grounded Skyranger, so moved it gives
+        # the relight nothing to relight, which refused ('--receivers-near needs an edit'); the variant is the edited
+        # map with its own lighting, and the records say so
+        import scene_metadata
+        import spawns
+        p = lighting.Package(DEMO)
+        landing = scene_metadata.landing_metadata(p)[0]
+        self.assertFalse({a['role'] for a in landing['actors']} & {'frame'})
+        self.assertIsNone(landing['skyranger'])
+        own = spawns.fit_zone(landing['actors'], native_copy.level_grid(p)['oz'])
+        moved = dict(own, id='moved', ew=True, location=[own['location'][0] + 384] + own['location'][1:])
+        started = []
+        with tempfile.TemporaryDirectory() as d, mock.patch.object(native_copy.subprocess, 'run',
+                                                                   lambda *a, **k: started.append(a)):
+            m = native_copy.build(native_copy.BuildState(DEMO, d, 'DemoLz', [], bake=True, cache='DemoLz_Lighting',
+                                                         landing_zones=dict(zones=[moved], own=[0], ownLandings=1)))
+            rec = __import__('json').loads((Path(d) / 'DemoLz.relight.json').read_text(encoding='utf-8'))
+            self.assertTrue((Path(d) / 'DemoLz.upk').is_file())
+            q = lighting.Package(Path(d) / 'DemoLz.upk')
+            moved_actors = [a for move in m['nativeCopies']['landings'] for a in move['actors'] if not a.get('skipped')]
+            self.assertTrue(moved_actors)
+            for a in moved_actors:
+                self.assertFalse(native_copy.has_mesh(q, q.by_name[a['path']]), a['path'])
+        self.assertEqual(started, [])
+        self.assertEqual((m['lightingUnchanged'], m['cache']), (True, None))
+        self.assertEqual((rec['lightingUnchanged'], rec['components'], rec['cache']), (True, [], None))
+        self.assertIn('nothing the relight models', rec['nothing'])
+
+    def test_what_gives_the_relight_an_edit(self):
+        base = ['map.upk', 'out', 'V', '--cache', 'V_Lighting', '--receivers-near', '600']
+        self.assertFalse(relight.edit_given(relight.arguments().parse_args(base)))
+        for more in (['--remove-caster', 'A'], ['--remove-light', 'L'], ['--native-copy', 'A=B'], ['--foreign-copy', 'A=B'],
+                     ['--fresh-copy', 'A'], ['--moved-in-place', 'A=0,0,0,0,0,0'], ['--edit-spec', 's.json'],
+                     ['--light-edits', 'e.json'], ['--sun-turned'], ['--component', 'C']):
+            self.assertTrue(relight.edit_given(relight.arguments().parse_args(base + more)), more)
+
+
 class FloorMembershipCases(unittest.TestCase):
     """A copy's building-floor listings: floor_at and copy_floors pass the cases the editor's view (floors.js
     floorAt and copyFloors) passes too (private/plans/done/floor-brush-plan.md, 3.8)."""
@@ -90,7 +139,7 @@ class CommandLine(unittest.TestCase):
                  landingZones='landing_zones', carriedEffects='carried_effects', effects='effects', sounds='sounds',
                  flares='flares', spawns='spawns', backgroundSound='background_sound', streamTiles='stream_tiles', pieceFlags='piece_flags',
                  pieceFlagLadders='flag_ladders', pieceBlasts='piece_blasts', diagonalCover='diagonal_cover',
-                 kismetCuts='kismet_cuts', atmosphere='atmosphere', sun='sun')
+                 kismetCuts='kismet_cuts', atmosphere='atmosphere', sun='sun', floorListings='floor_listings')
 
     def run_main(self, doc, *more):
         got = {}
@@ -184,10 +233,51 @@ class CommandLine(unittest.TestCase):
             st.registration, st.copy_members, st.cleared_record = None, {}, None
             cmd = native_copy.relight_command(st, Path(d) / 'grown.upk', Path(d), 'Variant', 'Variant_Lighting', 600.0,
                                               None, None, None, None)
-            self.assertEqual(cmd[-1], '--sun-turned')
+            self.assertTrue(relight_args(cmd).sun_turned)
             st.sun_turned = False
-            self.assertNotIn('--sun-turned', native_copy.relight_command(
-                st, Path(d) / 'grown.upk', Path(d), 'Variant', 'Variant_Lighting', 600.0, None, None, None, None))
+            self.assertFalse(relight_args(native_copy.relight_command(
+                st, Path(d) / 'grown.upk', Path(d), 'Variant', 'Variant_Lighting', 600.0, None, None, None, None)).sun_turned)
+
+    def test_the_relights_per_piece_arguments_go_in_a_file(self):
+        # KB-30 (F-235): every copy was an argument of the relight's command line, which Windows holds to 32,767
+        # characters (a project that moved two buildings whole, 589 copies, stopped); in a file the line stays short
+        n, gone = 5000, 3000
+        sections = ([dict(copy='TheWorld.PersistentLevel.XComLevelActor_%d' % (9000 + k), actor='XComLevelActor_%d' % k)
+                     for k in range(n - 400)]
+                    + [dict(copy='TheWorld.PersistentLevel.XComDestructibleActor_%d' % (9000 + k),
+                            actor='XComDestructibleActor_%d' % k, staged=True) for k in range(300)]
+                    + [dict(copy='TheWorld.PersistentLevel.XComFracLevelActor_%d' % (9000 + k), actor='-', generated=True)
+                       for k in range(100)])
+        hidden = [dict(name='XComLevelActor_%d' % k, export=k + 1) for k in range(gone)]
+        landing = [dict(actors=[dict(path='TheWorld.PersistentLevel.XComLevelActor_138', old=([1.5, -2.0, 3.0], [0, 16384, 0]),
+                                     new=([0, 0, 0], [0, 0, 0]))])]
+        lights = ['PointLight_%d' % k for k in range(150)]
+        st = types.SimpleNamespace(p=types.SimpleNamespace(by_name={'TheWorld.PersistentLevel.XComLevelActor_138': 7}),
+                                   sections=sections, hidden=hidden, landing_record=landing, light_state=None,
+                                   registration=None, copy_members={}, cleared_record=None, sun_turned=True)
+        with tempfile.TemporaryDirectory() as d, mock.patch.object(native_copy, 'sky_dome', lambda p, i: False), \
+                mock.patch.object(native_copy, 'has_mesh', lambda p, i: True), \
+                mock.patch.object(native_copy, 'cleared_lights', lambda st: lights):
+            cmd = native_copy.relight_command(st, Path(d) / 'grown.upk', Path(d), 'Variant', 'Variant_Lighting', 600.0,
+                                              Path(d) / 'spec.json', 4, None, None)
+            import subprocess
+            self.assertLess(len(subprocess.list2cmdline(cmd)), 4000)
+            self.assertIsNone(native_copy.procs.command_too_long(cmd))
+            self.assertEqual([c for c in cmd if str(c).startswith('@')], ['@' + str(Path(d) / 'Variant.relight-args.txt')])
+            a = relight_args(cmd)
+        self.assertEqual(a.native_copy, ['XComLevelActor_%d=XComLevelActor_%d' % (9000 + k, k) for k in range(n - 400)])
+        self.assertEqual(a.foreign_copy, ['XComDestructibleActor_%d=XComDestructibleActor_%d' % (9000 + k, k) for k in range(300)])
+        self.assertEqual(a.fresh_copy, ['XComFracLevelActor_%d' % (9000 + k) for k in range(100)])
+        self.assertEqual(a.remove_caster, [h['name'] for h in hidden])
+        self.assertEqual(a.remove_light, lights)
+        self.assertEqual(a.moved_in_place, ['XComLevelActor_138=1.5,-2.0,3.0,0.0,16384.0,0.0'])
+        self.assertEqual((a.receivers_near, a.cache, a.jobs, a.sun_turned, a.variant), (600.0, 'Variant_Lighting', 4, True, 'Variant'))
+        self.assertEqual(a.edit_spec.name, 'spec.json')
+
+    def test_a_command_past_what_windows_starts_is_named(self):
+        import procs
+        self.assertIsNone(procs.command_too_long(['python', 'x' * 31000]))
+        self.assertIn('33000', procs.command_too_long(['x' * 33000]) or '')
 
     def test_the_command_lines_copies_come_through_copy_record(self):
         st = self.run_main(None, '--copy', 'XComLevelActor_1', '1', '2', '3.5', '8192', '--actor', 'XComLevelActor_2',
@@ -1531,7 +1621,7 @@ class NativeCopy(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             cmd = native_copy.relight_command(st, Path(d) / 'grown.upk', Path(d), 'URB_Bar_Sky', 'URB_Bar_Sky_Lighting', 600.0,
                                               None, None, None, None)
-        removed = [cmd[k + 1] for k, a in enumerate(cmd) if a == '--remove-caster']
+            removed = relight_args(cmd).remove_caster
         self.assertEqual(removed, ['XComDestructibleActor_45'])
 
     def test_pieces_outside_the_maps_tiles_are_hidden_and_copied_without_a_rebuild(self):

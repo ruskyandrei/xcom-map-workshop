@@ -212,6 +212,24 @@ class GeneratedTests(unittest.TestCase):
         self.assertNotIn('slab-outdoors', warned(run(-40.0, tiles=tiles)))
         self.assertNotIn('slab-outdoors', warned(run(106.0)))
 
+    def test_a_made_floor_under_one_of_the_maps_own_pieces_is_warned_of(self):
+        # F-71 for the made floors: the map's static flags (export 51's tactical.fullTiles) fill the column over one of
+        # its tiles; a column full only at the grid's top is no matter
+        floor = dict(kind='fracSlab', version=1, slab=dict(x0=0.0, x1=384.0, y0=0.0, y1=288.0, seed=4, holes=[], look='floor'))
+        s = scene()
+        s['tileGrid'].update(dimensions=[52, 39, 12], size=[96, 96, 64])
+        doc = document((), [made(floor, at=(0, 1212, 106))], schemaVersion=4)
+        _, report = compile_project(doc, s)
+        self.assertTrue(report['ok'], refused(report))
+        self.assertNotIn('slab-headroom', warned(report))
+        s['tactical'] = dict(floorTiles=[], fullTiles=[[29, 33, 0, 11], [30, 34, 11, 11]])
+        _, report = compile_project(doc, s)
+        self.assertTrue(report['ok'], refused(report))
+        (w,) = [d for d in report['warnings'] if d['code'] == 'slab-headroom']
+        self.assertEqual([t[:2] for t in w['tiles']], [[29, 33]])
+        self.assertIn("at 1 tile: one of the map's own pieces fills that tile or the one over it", w['message'])
+        self.assertEqual(w.get('record'), 'added[0]')
+
     def test_a_made_piece_on_a_scaled_donor_stands_in_its_box_at_scale_1(self):
         # (M4b item 5) the Build makes a piece from numbers at scale 1 whatever its donor's (frac_walls.unscale): its box
         # is its own numbers', not scaled by the donor's 0.6 (EXP-79's concrete donor at 0.6 had a box 0.6 the size)

@@ -7,9 +7,9 @@ Bar must have been opened once in the editor. --grid is the size in tiles across
 GRID: four tiles more than Bar's own each way across, its own levels). --compile only compiles (the report beside the
 project); --quick builds without baking the lighting; --full bakes it.
 
-A grown grid is the one edit that sends a baked Build to the relight alone, on a copy of the map the growing writer
-names (build.py's named_base): tools/editor/tests/build_outputs.py records that route with this project (its input
-bar-grid). A full build of it stops in the relight today (KNOWN-BUGS.md KB-2, T-37); --quick builds."""
+A grown grid changes no baked light: a full build of it is the grown map with the map's own lighting, as --quick
+makes it, and no relight runs (T-37; until KB-2's fix it went to the relight alone and stopped there).
+tools/editor/tests/build_outputs.py records that route with this project (its input bar-grid)."""
 import argparse
 import hashlib
 from pathlib import Path

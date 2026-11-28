@@ -1060,7 +1060,7 @@ class CompilerTests(MissionScenes, unittest.TestCase):
         self.assertTrue(report['ok'], refused(report))
 
     def test_schema_source_and_output_are_checked(self):
-        for doc, code in [(document(schemaVersion=11), 'schema'),
+        for doc, code in [(document(schemaVersion=12), 'schema'),
                           (document(source=dict(map='URB_Bar', sha256='b' * 64)), 'source-mismatch'),
                           (document(output=dict(shipAs='URB_Bar', patch='patch_x')), 'output'),
                           (document(output=dict(shipAs='Bad name', patch='patch_x')), 'output'),
@@ -2792,6 +2792,90 @@ class FamilyTests(unittest.TestCase):
         floor, _ = c.added_floors()
         self.assertEqual(len([t for t in floor if t[2] == 0]), (nx + 3) * (ny + 2) - 1)
         self.assertEqual({t for t, label in floor.items() if label == 'past'}, {(x, y, 0) for x in (nx + 1, nx + 2) for y in range(ny)})
+
+    def test_a_flat_piece_under_one_of_the_maps_own_pieces_gets_no_floor_there(self):
+        # F-71: the map's static flags (export 51's tactical.fullTiles) say one of its pieces fills a tile: a flat
+        # piece the project adds gives no floor on that tile, nor on the one under it, and is warned of with its tiles
+        s = assembly_scene()
+        ox, oy, oz = s['tileGrid']['origin'][:3]
+        s['meshes']['slab'] = dict(name='Kit.Meshes.Slab', bounds=[0, 0, -4, 96, 96, 4, 136])
+        s['objects'].append(part('XComLevelActor_30', cls='XComLevelActor', at=(ox + 96 * 3, oy + 96 * 3, oz + 4), mesh='slab'))
+        # a piece of the map's standing over tile (2, 2), a storey up, which the project may delete
+        s['objects'].append(part('XComLevelActor_31', cls='XComLevelActor', at=(ox + 96 * 2.5, oy + 96 * 2.5, oz + 72), mesh='slab'))
+        at = [ox + 96 * 2.5 + 48, oy + 96 * 2.5 + 48, oz + 4]      # two by two tiles: (2..3, 2..3) on level 0
+        slab = add('XComLevelActor_30', 5, at, (0, 0, 0))
+        # an older export: nothing known of the map's tiles, nothing said
+        _, report = compile_project(document(added=[slab]), s)
+        self.assertTrue(report['ok'], refused(report))
+        self.assertNotIn('floor-headroom', [w['code'] for w in report['warnings']])
+        s['tactical'] = dict(s.get('tactical') or {}, fullTiles=[[2, 2, 1, 1], [3, 3, 0, 0], [3, 2, 4, 6]])
+        c = compiler.Compiler(document(added=[slab]), s)
+        c.index_export()
+        self.assertEqual(c.full_tiles, {(2, 2, 1), (3, 3, 0), (3, 2, 4), (3, 2, 5), (3, 2, 6)})
+        _, report = compile_project(document(added=[slab]), s)
+        self.assertTrue(report['ok'], refused(report))
+        w, = [w for w in report['warnings'] if w['code'] == 'floor-headroom']
+        self.assertEqual(w['tiles'], [[2, 2, 0], [3, 3, 0]])
+        self.assertTrue(w['message'].startswith("XComLevelActor_30_copy5 has no standing room at 2 of its tiles: one of the "
+                                                "map's own pieces fills those tiles or the ones over them"), w['message'])
+        # the project deletes the piece standing over (2, 2): the map's flag there is stale, and nothing is said of it
+        gone = dict(target=target('XComLevelActor_31'), deleted=True)
+        _, report = compile_project(document([gone], added=[slab]), s)
+        w, = [w for w in report['warnings'] if w['code'] == 'floor-headroom']
+        self.assertEqual(w['tiles'], [[3, 3, 0]])
+        # an invisible floor is asked the same
+        plate = dict(id='0c0ffee0-0000-4000-8000-000000000001', actor=PL + 'Cover_1', template=dict(kind='cover', version=1),
+                     cover=dict(width=2, length=2, type='floor', height=1), location=[ox + 96 * 2, oy + 96 * 2, oz],
+                     rotation=[0, 0, 0])
+        _, report = compile_project(document(added=[plate]), s)
+        self.assertTrue(report['ok'], refused(report))
+        w, = [w for w in report['warnings'] if w['code'] == 'floor-headroom']
+        self.assertEqual(w['tiles'], [[2, 2, 0], [3, 3, 0]])
+        # on a map whose pieces are cleared the map's flags say nothing
+        c = compiler.Compiler(document(added=[slab]), s)
+        c.index_export()
+        c.copies.append(dict(box=[ox + 96 * 2, ox + 96 * 4, oy + 96 * 2, oy + 96 * 4, oz - 4, oz + 4], label='plate'))
+        self.assertEqual(set(c.added_floors()[1]), {(2, 2, 0), (3, 3, 0)})
+        c.mission_edits.pieces_cleared = True
+        self.assertEqual(c.added_floors()[1], {})
+
+    def test_a_copy_of_the_bars_floor_strip_under_its_ceiling_duct_is_warned_of(self):
+        # F-71's own case (EXP-28 run 1): Bar's upstairs floor strip, XComFracLevelActor_17 (10 tiles by 1, its top at
+        # 210), copied two tiles north over the front room: the ceiling's air duct fills the tiles over six of its
+        # tiles, (13..18, 23, 4), and the game gave those six no floor; the four under the I-beams, (19..22, 23, 3), it did
+        base = pinned_bar(self, 51)
+        if (base.get('exporterVersion') or 0) < 51:
+            self.skipTest("the viewer cache's export of the pinned URB_Bar predates export 51 (open Bar once to export it again)")
+        strip = next(o for o in base['objects'] if o['actor'] == PL + 'XComFracLevelActor_17' and o['layer'] == 'base')
+        own = sorted({tuple(f['tile']) for f in base['tactical']['floorTiles'] if f.get('actor') == PL + 'XComFracLevelActor_17'})
+        self.assertEqual(len({t[1] for t in own}), 1)
+        dy = 23 - own[0][1]
+        self.assertEqual(abs(dy), 2)
+        at = [strip['location'][0], strip['location'][1] + 96 * dy, strip['location'][2]]
+        copy = dict(add('XComFracLevelActor_17', 1, at, strip.get('rotation') or [0, 0, 0]),
+                    components=sorted(o['component'] for o in base['objects'] if o['actor'] == strip['actor'] and o['layer'] == 'base'))
+        _, report = compile_project(document(added=[copy], source=dict(map='URB_Bar', package='URB_Bar.upk', sha256=BAR_SHA,
+                                                                       exporterVersion=51)), base)
+        self.assertTrue(report['ok'], refused(report))
+        w, = [w for w in report['warnings'] if w['code'] == 'floor-headroom']
+        self.assertEqual(w['tiles'], [[x, 23, 3] for x in range(13, 19)])
+        self.assertIn('at 6 of its tiles', w['message'])
+
+    def test_the_added_floor_cases(self):
+        # web/ladders.js addedFloors passes the same file (tools/viewer/tests/added_floors_test.mjs)
+        cases = json.loads((Path(compiler.__file__).resolve().parents[1] / 'viewer' / 'tests' / 'added_floor_cases.json')
+                           .read_text(encoding='utf-8'))['cases']
+        for case in cases:
+            s = assembly_scene()
+            s['tileGrid'] = dict(origin=case['origin'], dimensions=case['dimensions'], size=[96, 96, 64])
+            if case['fullTiles'] is not None:
+                s['tactical'] = dict(s.get('tactical') or {}, fullTiles=case['fullTiles'])
+            else:
+                s['tactical'] = {k: v for k, v in (s.get('tactical') or {}).items() if k != 'fullTiles'}
+            c = compiler.Compiler(document(), s)
+            c.index_export()
+            c.copies += [dict(box=b, label='piece%d' % k) for k, b in enumerate(case['boxes'])]
+            self.assertEqual(sorted(list(t) for t in c.added_floors()[0]), case['floors'], case['why'])
 
     def test_a_moved_or_deleted_ladder_takes_its_patch_helper_with_it(self):
         def with_helper(at):

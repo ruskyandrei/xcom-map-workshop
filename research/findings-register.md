@@ -29,6 +29,16 @@ Statuses:
   holds nothing but the raid's talk. Fixed: an added kind's record leaves out a level of its template that holds
   nothing but talk, read by a rule of what a script only speaks (kismet_talk.py); over the install's 47 missions'
   levels it finds that one and the Temple Ship's empty one. Not seen in the game yet.
+- F-235 (27 November, a report on Act1_IntroLevel): a baked Build stops with `[WinError 206] The filename or
+  extension is too long` when it starts the relight, whose command line names every copy the Build makes in the map
+  (about 53 characters each) past Windows' 32,767 characters: about 580 copies. Fixed (28 November, KB-30 out): every
+  per-piece list of the relight, of shell.py and of stream_copy.py goes in a file the command names (@FILE).
+- F-234 (27 November, two reports on Act1_IntroLevel): a Build stops with `no floor entry of the right shape to list
+  <n> with` when it has to list a piece by the rule in an edited map building and finds no floor entry of that shape
+  to copy: the template building passes over buildings that save mesh groups, and the fallback reads only the edited
+  building's own entries. 40 of the install's 95 maps with buildings have no template; on 22 of them a building
+  lacks one of the shapes. Fixed (28 November, KB-29 out): the entry is written from its fields, which every saved
+  entry of the install's maps equals byte for byte.
 - F-233 (27 November): a mesh emitter's MeshMaterial module sets the materials its mesh's sections are drawn with,
   before the emitter's own override and the mesh's own; the export read none, so CLrgScout_TheBarrens' plasma fire
   (P_Plasma_Fire_A), whose burst mesh has no material of its own, was drawn as a flat green stand-in. Fixed: draw
@@ -250,8 +260,8 @@ Statuses:
   CSmallScout_Farm keeps 7 of 8, the eighth taken by the game's own rebuild round a Meld canister) and for a tile next
   to an edit; a tile an edit stands on, and copied slanted walls, since F-155.
 - F-148 (22 November, a user's report): the train station's far gable wall never hides with its roof; the map saves it
-  with no collision, so no floor lists it, in the game's map and in a build alike. Read offline; a way round is in the
-  finding, a per-piece setting is not built.
+  with no collision, so no floor lists it, in the game's map and in a build alike. Fixed (28 November, project schema
+  11): the Flags group's Hides with its building's floor lists such a piece with the floor it stands in.
 - F-146 (21 November, EXP-90): a made wall standing inside a tile row takes those tiles (the game's occupancy box);
   the editor reads and says it since 22 November (offline), not played since.
 - F-147 (21 November, EXP-90): a made floor is a tile's floor only where it covers the tile's centre (the game's floor
@@ -321,7 +331,8 @@ Statuses:
 - F-70: physics props build since 9 November as clones made in the map; Bar's corpses show in the game (EXP-28
   run 1). What their tag `deleteme` is for, and a clone that isn't a corpse lying flat, are open.
 - F-71: a floor's copy gets floor only on tiles with standing room over them (EXP-28 run 1: 4 of 10 tiles, the rest
-  under an air duct); the editor doesn't warn of it.
+  under an air duct); since 28 November (export 51) the compiler warns of a flat piece under one of the map's own
+  pieces too, by the map's static flags.
 - T-20: a quick build (no bake) matches a full build everywhere but the lighting, offline; still to play one.
 - T-26: a copy of a piece lit per vertex (CLrgScout_Stonewall's vine, Temple Ship's four door volumes) builds
   since 9 November but keeps its original's light: the relight writes textures only. Not played.
@@ -377,7 +388,8 @@ Statuses:
   the editor's Mouse picks it and played (EXP-60, 16 November): the arches can be clicked and stood on. Open: whether
   the floor under an arch can still be clicked where the arch's top is in the same cursor storey.
 - T-37: a full build of a map grown with nothing else stops in the relight (`--receivers-near needs an edit`); a
-  quick build, or a grown grid with anything made in the map, builds (16 November).
+  quick build, or a grown grid with anything made in the map, builds (16 November). Fixed (28 November, KB-2 out): a
+  grown grid takes the lighting-unchanged route, and the copy tool starts no relight that has no edit.
 - F-114: the five piece flags (walking, cover, sight, floor, mouse) read from the game's scripts, its class defaults
   and every listed map (16 November); the editor's Flags edits them. Played: Mouse picks it on, on Temple Ship's
   arches (EXP-60); every flag off on a statue and its plinth, walked through and not picked (EXP-61); each flag alone
@@ -490,6 +502,59 @@ packages, with [kismet_talk.py](../tools/viewer/kismet_talk.py); not played).
   on the other seven maps without an abduction record keep their template's level (it holds the landing or the spawn
   points). To be seen in the game: the abduction loads no `EWI_ExaltHQAssault_Stream`, the intro ends and no raid
   line is said.
+
+### F-234: An edited map building with no floor entry of the shape a piece needs stops the Build
+**Fixed** (found 27 November 2026 from two build reports of editor 0.7.2 on Act1_IntroLevel; both projects rebuilt on
+main offline with `build.py --quick`, and the map step run again with `buildings.rule_entry` logged; every installed
+map's buildings surveyed offline. Fixed 28 November: the entries written from their fields; no game run, since the
+bytes are the maps' own).
+- **Seen.** Both builds stop in `native_copy.py` (making the edit in the map) at `buildings.edit`, line 583, with
+  `ValueError: no floor entry of the right shape to list <n> with` from `rule_entry`. Main gives the same.
+- **What the projects do.** Both move the map's two buildings with floors seven tiles along y (+672):
+  `XComBuildingVolume_0`, the large one, and `XComBuildingVolume_1`, a small two-floor box (320 by 208, 256 high).
+  Both place a copy of URB_HighwayBridge's `KAsset_144` (a KAsset whose mesh is a civilian body,
+  `CHH_FoggedMaleCivs.Rigidbodies.CivFlatA`) at (-2119, 517, 19), inside the small building's new floor 0. The rule
+  lists it on floor 0 with no CutdownFloor (it collides, and touches only that floor's box), and it has no saved entry
+  to carry, so `rule_entry` is asked for an entry without a CutdownFloor.
+- **Why there is none.** `rule_entry` takes the template building's two entry shapes (`building_template`), else the
+  first entry of the right shape among the edited building's own floors. On Act1_IntroLevel `building_template` finds
+  none: `XComBuildingVolume_0` saves `ExternalMeshGroups` (passed over), `XComBuildingVolume_1` lists nothing on
+  either floor, and `XComBuildingVolume_3` has an archetype and no floors. The small building has no entries of its
+  own, so nothing is left. In a build without the body, the large building's 31 pieces listed by the rule took their
+  shape from its own entries (the map saves 39 with a CutdownFloor and 138 without).
+- **Moving the pieces out.** The small building is the map's bus stop (its back, sides and roof, and a Chryssalid
+  victim), moved with its building; it lists nothing in the map as shipped. With the body and its webbing effect (a
+  locked prefab group) moved 144 units out of the shelter's open front, the first project builds (the editor's
+  Build, no bake), the small building edited with no piece listed. The second project then stops on a copy of
+  URB_OfficePaper_EWI's `XComDestructibleActor_143` (a trash heap, `Trashcan_D.Meshes.Trashcan_DTrash`) behind the
+  back wall, whose box reaches 5 units into floor 0 (y 683 against the box's 688). Moved 16 units away it builds too.
+- **Over the install.** Of the 95 maps that have buildings, 40 have no template building (their buildings save mesh
+  groups, have archetypes or are not plain volumes, or lack one of the two shapes). On 22 of them at least one
+  building lacks a shape. On 14, the buildings that lack one list only entries without a CutdownFloor, so a cut-down
+  (`bCutoutMask`) piece over two of their floors stops the Build. On 8 (Act1_IntroLevel, AlienBase01,
+  DLC1_2_CnfndLight, LSmallScout_RiverValley, TempleShip, URB_HighwayConstruction_EWI, URB_HighwayFallen,
+  URB_TrainStation) a building lists nothing, so any listed piece in it does. No building on TempleShip saves an entry with a CutdownFloor, so copying from another building of
+  the same map would not cover every case.
+- **The same fallback elsewhere.** `native_copy.list_made_walls` lists walls made from numbers in the map's
+  unedited buildings through the same `rule_entry`, with the same template; read from the code, not run.
+- **What a fix needs.** The entry's shape does not depend on the building's mesh groups, which matter only when
+  `make` clones the whole building volume. A fix can take the shape from any building of the map, and where none has
+  it, from a template the shell stage stages (as `shell.py --building` does for buildings made from nothing) or
+  from an entry written from nothing.
+- **The entry's two shapes.** Over the install's maps that save a listed building volume (108 maps, 36,655 entries)
+  an entry is one of two shapes: 36 bytes, a tagged `ResidentActor` object property and the closing None (32,313);
+  or 69 bytes, the same with a tagged `CutdownFloor` byte property (enum None) before the None (4,342). None saves a
+  MinZ, a CutdownFloor of 0, or no actor. An entry written from those fields with the map's own name indices equals
+  every one of them byte for byte.
+- **Fix.** `native_copy.floor_entry(g, actor, cut)` writes the entry from its fields (the name `CutdownFloor` added
+  to a map that saves no cut-down entry, as on TempleShip); `buildings.edit` and `native_copy.list_made_walls` list a
+  piece with it, and `rule_entry` and its `ValueError` are gone, so no piece is left that can't be listed.
+  `buildings.edit` looks for its template building only when a new floor needs one. The buildings made from nothing
+  (`buildings.floor_bytes`) still clone the template's entries. Checked offline: Act1_IntroLevel's bus stop edited
+  with a copy in floor 0 builds and reads back listed, and a made wall in it unedited is listed; the writer equals
+  every entry of URB_Bar's buildings, and, with the install tests, every entry of every installed map; both reported
+  projects, with their pieces put back where the reports had them, build (`build.py --quick`) and list the pieces in
+  the bus stop by the rule, where main stops.
 
 ### F-233: A mesh emitter's MeshMaterial module sets its sections' materials
 **Fixed** (27 November 2026; read offline from the 43 maps the editor's cache held, the editor's side checked on a
@@ -1822,8 +1887,9 @@ run 1, check 2; the cause read offline the same night from the built package and
   Not played since.
 
 ### F-148: The train station's far gable never hides with its roof: the map saves it with no collision
-**Open** (22 November 2026: a user's report of the piece staying drawn while the rest of the roof hides, the building's
-boxes stretched over it; read offline from the install's `URB_TrainStation`; not played).
+**Fixed** (22 November 2026: a user's report of the piece staying drawn while the rest of the roof hides, the building's
+boxes stretched over it; read offline from the install's `URB_TrainStation`. Fixed 28 November by a per-piece
+setting; the Build's listing read back offline, the hiding in the game still to be looked at).
 - **What**: the station's roof ends in two gable walls, both `URB_TrainStation_FRAC.Meshes.TrainStationWallC` (2,982
   wide, 332 high, `bCutoutMask` on). `XComLevelActor_203` (y -2064, z 665) is listed on the building's top floor
   (`XComBuildingVolume_2`, floor index 2, z 640 to 1088) with the roof frames, and hides with them.
@@ -1844,6 +1910,22 @@ boxes stretched over it; read offline from the install's `URB_TrainStation`; not
   on TempleShip). So a per-piece setting of the floor a piece hides with, the Build writing the entry, would cover
   this and the other backdrop pieces inside a building's boxes (six more on this map: the sky dome and the five
   `TrainStationLowerWalls`).
+- **Fix** (28 November): a piece's state, not a sixth flag (a listing is no actor property): `hidesWithFloor: true` on
+  an override or an added record (project schema 11), set by **Hides with its building's floor** under the Flags
+  group's five rows. The tick is offered for a piece of a class a floor lists that collides with nothing and stands in
+  a building floor's boxes; for one that collides it shows ticked and greyed (the rule lists it anyway), and greyed for
+  one in no building floor. The compiler sends one of the map's pieces where it stands to the native edit's
+  `floorListings` lane and marks a moved or added copy (`hidesWithFloor`), with notes for a piece in no building floor
+  (`floor-listing-none`) or one that collides (`floor-listing-collides`). The Build's rule skips its collision test for
+  such a piece (`buildings.rule`, forced): in a building made from nothing or edited in place it is listed by the rule,
+  the map's saved listing carried where it has one; in the map's other buildings `native_copy.list_forced` appends its
+  entry (written from its fields, F-234) to the floors the rule gives, where the building lists it nowhere. Only that
+  floor's list grows: no volume, tile or light changes. The editor's cutaway hides it with its floor the same way
+  (floor_listings.js). Checked offline: URB_PoliceStation's `XComLevelActor_170` (no collision, in
+  `XComBuildingVolume_2`'s floor 0) listed there where it stands, a copy of it marked listed where it stands, an
+  unmarked copy listed nowhere, the building's boxes and the map's other buildings as they were; headless on a test
+  server, the tick, its record, its undo and the cutaway's listing. The train station's far gable (`_201`) gets floor
+  2 by the rule (it touches only that floor's box).
 
 ### F-149: A tile the battle rebuilds loses its diagonal cover, so a build lost it wherever its rebuild volumes reached
 **Fixed: verified in the game for the tiles an edit's own tiles do not hold; the tiles they hold since stage D2
@@ -4027,9 +4109,18 @@ run's save with `tools/lab/save_tiles.py`).
   told from its notes: its run 3b had 188 units and still no floor.
 - Warned in part (the compiler's HEADROOM, 150 units): a flat piece the project adds with another piece the project
   adds hanging less than that over some of its tiles (`floor-headroom`), and a made slab standing less than that over
-  the map's own floor tiles (`slab-headroom`). Not warned: this finding's own case, a copy under one of the map's own
-  pieces (the duct here). The saved tiles are in the export (`tactical`), so a floor copy's tiles could be checked
-  against the map's occupied tiles over them.
+  the map's own floor tiles (`slab-headroom`). Until 28 November this finding's own case, a copy under one of the
+  map's own pieces (the duct here), was warned by nothing; and the export held the saved floor tiles but not the
+  map's occupied tiles (the static flags), which it stepped over.
+- Warned since 28 November (export 51): the export holds the map's fully occupied tiles (`tactical.fullTiles`, runs
+  up a column, from the static flags: OCCUPIED without PARTLY), and the compiler blocks a flat piece's tile when that
+  tile or the one above is full, less the tiles a deleted or moved piece of the map, or one whose flags change, stood
+  on, and says nothing on a map whose pieces are cleared. A copy, a piece made floor by its flags or an invisible
+  floor is warned `floor-headroom` with its tiles ("one of the map's own pieces fills those tiles or the ones over
+  them"), a made floor or roof `slab-headroom`; the ladder chip counts the same floor (web/ladders.js). Checked on
+  URB_Bar's export 51: this strip copied two tiles north is warned for (13..18, 23, 3) and not for (19..22, 23, 3),
+  the run's own numbers. Not changed: the project's own overhangs still go by HEADROOM's round 150 rather than the
+  level rule (a tile's middle 60 to 92 over its level's bottom), which a floor near its level's top meets lower.
 
 ## Starting a battle without a campaign (EXP-29)
 
@@ -5139,6 +5230,50 @@ its copies look as before near and far, and the battle holds 275 MiB less in tex
 
 ## Toolchain
 
+### F-235: A baked Build of about 580 copies or more passes the command line's length when it starts the relight
+**Fixed** (found 27 November 2026 from a build report of editor 0.7.2 on Act1_IntroLevel, the project's revision 26;
+rebuilt on main offline: the full Build stops the same way, the quick one completes. Fixed 28 November, checked
+offline; no game run, since the relight gets the same arguments by another road).
+- **Seen.** The Build stops in `native_copy.py` (making the edit in the map, `build`, line 3546 in 0.7.2) at the
+  `subprocess.run` that starts `relight.py`: `FileNotFoundError: [WinError 206] The filename or extension is too
+  long`. Windows' `CreateProcess` takes at most 32,767 characters of command line.
+- **The command.** `relight_command` names each copy on the command line: `--native-copy <copy>=<source>` for a
+  copy of the map's own pieces and `--foreign-copy <copy>=<staged>` for one from another map, about 53 characters
+  each. Only pieces with a mesh are copies here (in the report 472 `XComLevelActor`s, 81 destructibles, 13 static
+  meshes, 13 physics props, 9 fracturing pieces and a ladder); effects and sounds are not. The report's revision
+  makes 589 (537 and 52): its relight command is 32,908 characters as logged, 32,922 with the quotes round its seven
+  paths with spaces, and 33,160 here. The hidden pieces go in a file when there are more than 100
+  (`CASTER_ARGS`, `--remove-caster-list`; 522 here), so do the lights a clear takes, and the light edits go in a
+  JSON file; the copies have no such file.
+- **Why this project.** It moves Act1_IntroLevel's two buildings with floors whole, and every piece in them is a
+  copy. Its revision 17 (the KB-29 reports) makes 574 copies: rebuilt here with KB-29's workaround, its relight
+  command was 32,367 characters and the Build completed. Revision 26 adds 17 pieces and 10 edits of the map's own,
+  and the 15 more copies take it over. The limit falls between about 575 and 600 copies, by the names' lengths and
+  the length of the install's and the builds folder's paths (about 1,700 characters of the report's command are not
+  copies).
+- **Quick builds.** A Build with Bake the lighting off runs `native_copy.py` without `--bake`, so with no relight:
+  the report's revision builds that way here.
+- **The same pattern elsewhere** (read from the code, not run): the relight's `--moved-in-place` for each moved
+  landing piece with a mesh (a few), `shell.py`'s `--floor-off` for each piece whose floor flag is off, and
+  `stream_copy.py`'s `--hide` for each hidden piece of a streamed level. Each item is an argument of its own, with no
+  file past a threshold.
+- **What a fix needs.** The copies (and the other lists that grow with a project) passed in a file, as the hidden
+  pieces already are past 100; a test that builds the relight command for some thousands of copies and checks that
+  it stays well under 32,767 characters.
+- **Fix.** Always a file, by argparse's own `@FILE` (each line of the file one argument): `relight_command` writes
+  every per-piece argument (`--native-copy`, `--foreign-copy`, `--fresh-copy`, `--remove-caster`, `--remove-light`,
+  `--moved-in-place`) to `<out>/<variant>.relight-args.txt` in the build's `lit` folder and names it; the fixed
+  arguments stay on the line. `relight.py`'s parser is `relight.arguments()`, with `fromfile_prefix_chars`;
+  `CASTER_ARGS`, the two `.removed-*.txt` files and `--remove-caster-list` and `--remove-light-list` are gone.
+  `shell.py` and `stream_copy.py` take `@FILE` the same way, and the Build writes their `--floor-off` and `--hide`
+  lists to `shell-floor-off.txt` and `stream-hide-<stream>.txt` in its work folder (`Build.args_file`). A net:
+  `procs.command_too_long`, asked by `Build._run` and before the relight starts, stops a command past 32,000
+  characters with a sentence that says so, in place of WinError 206. Checked offline: a made-up state of 5,000
+  copies, 3,000 hidden pieces, 150 cleared lights and a moved landing gives a relight command under 4,000 characters
+  (over 250,000 before), and parsed back through `relight.arguments()` every list is as the state held it; 2,000
+  pieces with their Floor off keep the shell's command under 2,000 characters, and shell.py's own parser reads all
+  of them from the file. The 589-copy project itself was not at hand; the made-up state stands in for it.
+
 ### F-117: A variant replacing Commercial Alley Redux left a new campaign's first mission with no map
 **Fixed** (17 November 2026, offline: `test_manager` `test_a_variant_replacing_the_first_missions_map_takes_its_record_name`
 and `test_a_packs_scripts_give_the_first_missions_name_to_the_variant_that_replaces_its_map`; not played).
@@ -5675,7 +5810,8 @@ inspection, no new visible mesh played).
   (procs.py), so the server's own death ends them too (EXP-65 run 4).
 
 ### T-37: A full build of a map grown with nothing else stops in the relight
-**Open** (16 November 2026, found while checking the piece flags plan's Build routes; not fixed).
+**Fixed** (16 November 2026, found while checking the piece flags plan's Build routes; fixed 28 November, checked
+offline; no game run, since the variant is the map a quick build of the project makes).
 - **Seen.** A scratch project on URB_Bar whose only change is a grid grown from 52 by 39 to 56 by 39 tiles: its quick
   build is made, its full build stops with `relight.py: error: --receivers-near needs an edit`.
 - **Cause.** The Build's light stage sends a project that changes nothing in the map but its size to `relight.py`
@@ -5684,8 +5820,17 @@ inspection, no new visible mesh played).
 - **Not affected.** A grown grid with anything made in the map: cover blocks, buildings, a cleared map and pieces'
   flags take the lighting-unchanged route (`native_copy.py` without baking); copies, hides and light edits give the
   relight its edit.
-- **Fix.** Not made. The likely one: a resize alone takes the lighting-unchanged route too (the ground planes a
-  grown grid lays read the original's lightmaps).
+- **Fix.** A resize alone takes the lighting-unchanged route too (the ground planes a grown grid lays read the
+  original's lightmaps): `Build.light`'s first route no longer leaves out a resized map, so a grid alone, or a grid
+  with a mission's objects moved in their stream (the other road to the same stop: it reached `native_copy.py
+  --bake`, whose relight had no edit), is the grown map with its lighting unchanged, as its quick build makes it.
+- **Two more roads, and a guard.** Two other edits reached `native_copy.py --bake` with nothing the relight models:
+  a clear of the lights that takes no enabled static light, and a landing moved when none of its actors has a mesh.
+  The second was run: DEMO_SonOfFacemelt's landing has no drop zone frame and no grounded Skyranger near it (so does
+  a landing of the DLC1_1_LowFriends stream), and a baked copy with it moved started the relight with no per-piece
+  argument, which refused with the same message. `native_copy.build` now asks `relight.edit_given` of the command it
+  made; with no edit it starts no relight and writes the edited map as the variant with its own lighting and the
+  relight's record saying so (`relight.nothing_to_relight`), which the Build reads as lighting unchanged.
 
 ### T-36: A map whose level volume falls a unit short of its tiles was exported without a tile grid
 **Fixed** (16 November 2026: a tester's report from 0.5.2, a project on CSmallScout_Roadhouse that moved a van;
