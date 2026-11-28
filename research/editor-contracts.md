@@ -992,6 +992,24 @@ of the Kismet remote events they fire. A piece of a streamed or inherited packag
 level that adds destruction events at load says which archetypes its script picks pieces by
 (`streams[<name>].destructionArchetypes`, short names; `[]` for a level that adds none). Absent before export 52.
 
+## 17. A prop built already broken (project schema 12, prefab schema 6)
+
+`state: "damaged" | "destroyed"` on an override (with no pose, alone, with flags or with a pose) or on an added copy
+of a piece asks the Build to build the prop in that state: the state's look (export 52, section 16) written on the
+piece, its events emptied (built damaged its damaged events, built destroyed both lists), its tiles worked out again
+(the broken props plan, S21). Absent: whole, as the map has it. Schema 1 to 11 read as they are; a prefab's piece may
+carry it from prefab schema 6 (prefabs.py checks the word; an editor of before it says the prefab is newer). The
+page's validators (project.js `validOverride`, `validAdded`) take it with no pose, never with a light, effect, sound,
+spawn, box, blasts or made numbers.
+
+The compiler ([state_edits.py](../tools/editor/state_edits.py)) builds a state the piece has a mesh or material look
+for; one it has no look for, or whose look is gone (Delete does that), is noted (`state-left-out`) and the piece is
+built whole. It hands the Build `pieceStates: [{name, target, state}]` (the native edit's `[{name, state}]`) for one of
+the map's pieces where it stands, and a copy's `state` for a moved or added one. It warns `state-remote-event` where
+the emptied events fire a Kismet remote event, `mission-linked` where the map's Kismet names a piece built broken
+where it stands, and notes `state-patch-events` where a Long War patch level adds destruction events to the piece's
+archetype as the map loads, and `prop-broken` for each piece built so.
+
 ## What E0 still lacks
 
 - **Resolver discrepancy fixtures.** Test cases capturing the known differences between the preview resolver and the

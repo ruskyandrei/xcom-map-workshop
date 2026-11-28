@@ -37,10 +37,11 @@ SCHEMA = 'xcom-map-workshop/project'
 # diagonal cover the project marks (`diagonalCover`); 8: a building's floors as the cursor's (`buildings[].cursorFloors`);
 # 9: the parts the project cleared (`cleared`: {part: {keepOutside?}}); 10: the map's fog and colour the project changes
 # (`atmosphere`: {fog?, postProcess?}) and its time of day (`sun`); 11: a piece listed with its building's floor though
-# it collides with nothing (`overrides[].hidesWithFloor`, `added[].hidesWithFloor`: true; F-148). 1 to 10 are read too,
-# and saved as 11.
-SCHEMA_VERSION = 11
-READ_VERSIONS = (1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11)
+# it collides with nothing (`overrides[].hidesWithFloor`, `added[].hidesWithFloor`: true; F-148); 12: a prop built
+# already broken (`overrides[].state`, `added[].state`: "damaged" or "destroyed"; the broken props plan, S21). 1 to 11
+# are read too, and saved as 12.
+SCHEMA_VERSION = 12
+READ_VERSIONS = (1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12)
 # the parts a clear marks (the compiler's mission_edits.CLEAR_PARTS; the page's clear_parts.js CLEAR_PARTS)
 CLEAR_PARTS = ('pieces', 'lights', 'effects', 'triggers')
 MAX_BYTES = 32 << 20

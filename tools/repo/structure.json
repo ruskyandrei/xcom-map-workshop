@@ -13,7 +13,8 @@
     "tools/editor/mission_edits.py",
     "tools/editor/native_edit.py",
     "tools/editor/piece_lookup.py",
-    "tools/editor/spawn_edits.py"
+    "tools/editor/spawn_edits.py",
+    "tools/editor/state_edits.py"
   ],
   "guideline sizes": {
     "file lines": 1500,

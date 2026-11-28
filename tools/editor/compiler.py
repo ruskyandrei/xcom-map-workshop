@@ -126,7 +126,8 @@ from effect_edits import (EFFECT_SCALE, EFFECT_WORDS, PARAMETER_MAX, SOUND_PITCH
 from light_edits import (LIGHT_RANGES, LIGHT_RECIPES, light_rule, light_value_problem, rotator_of,  # noqa: E402,F401
                          stale_sun, LightEdits)
 # the pieces' flags family (nothing reads its tables through the compiler)
-from flag_edits import FlagEdits  # noqa: E402
+from flag_edits import FlagEdits
+from state_edits import StateEdits  # noqa: E402
 # the diagonal cover the project marks (schema 7; nothing reads its tables through the compiler)
 from diagonal_edits import DiagonalEdits  # noqa: E402
 from atmosphere_edits import AtmosphereEdits  # noqa: E402
@@ -221,9 +222,11 @@ SCHEMA = 'xcom-map-workshop/project'
 # and its time of day (`sun`: light_edits.sun_mark, the native edit's `sun` lane and the records' TimeOfDay since stage
 # T-S2); a project of schema 9 builds as it did. 11: a piece listed with its building's floor though it collides with
 # nothing (`hidesWithFloor` on an override or an added record: FloorEdits.floor_listing, the native edit's
-# `floorListings` lane and a copy's mark; F-148); a project of schema 10 builds as it did.
-SCHEMA_VERSION = 11
-READ_VERSIONS = (1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11)
+# `floorListings` lane and a copy's mark; F-148); a project of schema 10 builds as it did. 12: a prop built already
+# broken (`state` on an override or an added record: state_edits.py, the native edit's `pieceStates` lane and a copy's
+# `state`; the broken props plan, S21); a project of schema 11 builds as it did.
+SCHEMA_VERSION = 12
+READ_VERSIONS = (1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12)
 # The families whose pieces can come from another map (private/plans/done/cross-map-assets-implementation-plan.md): plain
 # scenery since EXP-37; destructible props, collectibles, fracturing pieces, doors (one actor: a leaf, or a door
 # without a frame) and physics props since EXP-39 (11 November 2026); ladders since EXP-40 run 2 the same day; effects
@@ -611,6 +614,9 @@ class Compiler:
         # `pieceFlags` object), the actors whose floor such an edit takes away or gives, and the report's counts:
         # their own module (review finding 23)
         self.flag_edits = FlagEdits(self)
+        # props built already broken (the broken props plan, S21): the map's own pieces built in a state where they
+        # stand (the spec's `pieceStates` object), a copy's state on the copy: their own module
+        self.state_edits = StateEdits(self)
         # the diagonal cover the project marks (schema 7): the spec's `diagonalCover`, its own module
         self.diagonal_edits = DiagonalEdits(self)
         # the map's fog and post-process settings the project changes (game-likeness plan, C5): the spec's `atmosphere`
@@ -931,7 +937,8 @@ class Compiler:
 
     # ---------------------------------------------------------------- records
     def overrides(self):
-        known = {'target', 'location', 'rotation', 'deleted', 'flags', 'blasts', 'breaksFurther', 'hidesWithFloor'}
+        known = {'target', 'location', 'rotation', 'deleted', 'flags', 'blasts', 'breaksFurther', 'hidesWithFloor',
+                 'state'}
         gated = {}      # an assembly's records: id -> (assembly, {actor: (target, record, where, parts)})
         for k, rec in enumerate(self.doc.get('overrides') or []):
             where = dict(record='overrides[%d]' % k)
@@ -970,7 +977,7 @@ class Compiler:
                 continue
             for f in sorted(set(rec) - known):
                 self.note('unknown-field', 'field %r is not part of an override and is ignored' % f, **where)
-            if not self.flag_edits.flags_valid(rec, where):
+            if not self.flag_edits.flags_valid(rec, where) or not self.state_edits.state_valid(rec, where):
                 continue
             parts = self.piece(target, where, deleting=rec.get('deleted') is True)
             if not parts:
@@ -981,7 +988,7 @@ class Compiler:
                     self.note('floor-listing-deleted', '%s is deleted, so it is listed with no floor' % short(target['actor']), **where)
                 elif not self.pose_moves(rec, parts[0]):
                     self.floor_edits.floor_listing(target, parts, where)
-                    if not any(k in rec for k in ('flags', 'blasts')):
+                    if not any(k in rec for k in ('flags', 'blasts', 'state')):
                         continue
                 else:
                     loc, rot = rec.get('location', parts[0]['location']), rec.get('rotation', parts[0]['rotation'])
@@ -990,6 +997,15 @@ class Compiler:
             if 'breaksFurther' in rec and 'blasts' not in rec:
                 self.note('unknown-field', '%s: breaksFurther goes with blasts; with none it is ignored'
                           % short(target['actor']), **where)
+            if 'state' in rec:
+                # one of the map's props built broken (the broken props plan, S21): where it stands, its own lane; moved,
+                # on its copy (override)
+                if rec.get('deleted') is True:
+                    self.note('state-deleted', '%s is deleted, so its state is not built' % short(target['actor']), **where)
+                elif not self.pose_moves(rec, parts[0]):
+                    self.state_edits.in_place(target, parts, rec['state'], where)
+                    if not any(k in rec for k in ('flags', 'blasts')):
+                        continue
             if 'blasts' in rec:
                 # one of the map's fracturing pieces broken (custom geometry editing plan, E6)
                 if not self.made_edits.blasts_valid(rec, parts, where):
@@ -1203,6 +1219,9 @@ class Compiler:
                                 **{k: v for k, v in extra.items() if k != 'helpers'}))
         if rec.get('flags'):
             self.flag_edits.copy_flags(self.copies[-1], src, rec['flags'], name, where)
+        if rec.get('state'):
+            # (a moved prop built broken: its copy carries its state)
+            self.state_edits.on_copy(self.copies[-1], parts, rec['state'], name, where)
         if rec.get('blasts'):
             # (a moved piece broken: its copy made in the map carries the blasts, in its own frame: E6)
             self.copies[-1]['blasts'] = rec['blasts']
@@ -1316,7 +1335,7 @@ class Compiler:
     def added(self):
         known = {'id', 'actor', 'from', 'components', 'location', 'rotation', 'prefab', 'partner', 'tinted', 'light',
                  'template', 'cover', 'flags', 'kind', 'effect', 'sound', 'generated', 'blasts', 'breaksFurther',
-                 'hidesWithFloor'}
+                 'hidesWithFloor', 'state'}
         gated = {}      # an assembly's copies: id -> (assembly, [(source actor, record, where, parts, pose)])
         for k, rec in enumerate(self.doc.get('added') or []):
             where = dict(record='added[%d]' % k)
@@ -1345,7 +1364,8 @@ class Compiler:
                 # (as an override's: a copy's breaksFurther goes with its blasts; a made piece's is in `generated`)
                 self.note('unknown-field', '%s: breaksFurther goes with blasts; with none it is ignored' % short(out),
                           **where)
-            if not self.flag_edits.flags_valid(rec, where) or not self.made_edits.generated_valid(rec, where):
+            if not self.flag_edits.flags_valid(rec, where) or not self.made_edits.generated_valid(rec, where) \
+                    or not self.state_edits.state_valid(rec, where, short(out)):
                 continue
             if 'flags' in rec and ('template' in rec or 'cover' in rec or self.light_edits.light_of(rec.get('from')) is not None):
                 self.error('malformed', '%s is a cover block, a floor or a light, whose flags are its own: a record of one '
@@ -1554,6 +1574,9 @@ class Compiler:
                           **where)
         if rec.get('flags'):
             self.flag_edits.copy_flags(self.copies[-1], src, rec['flags'], short(out), where)
+        if rec.get('state') and not rec.get('generated'):
+            # a copy of a prop built broken (the broken props plan, S21): its clone carries its state
+            self.state_edits.on_copy(self.copies[-1], parts, rec['state'], short(out), where)
         if 'blasts' in rec and not rec.get('generated'):
             # a copy of one of the map's fracturing pieces broken (E6): its clone carries the blasts
             if self.made_edits.blasts_valid(rec, [src], where, name=short(out)):
@@ -1724,6 +1747,10 @@ class Compiler:
             # (and those asked to break further in battle, roofs and floors the game keeps whole)
             if any(c.get('breaksFurther') for c in copies):
                 copy['breaksFurther'] = [bool(c.get('breaksFurther')) for c in copies]
+            # Props built broken (the broken props plan, S21): each copy's state (None for one without), written on its
+            # clone by the Build (tools/bake/prop_state.py).
+            if any(c.get('state') for c in copies):
+                copy['states'] = [c.get('state') for c in copies]
             # Copies listed with the floor they stand in though they collide with nothing (F-148): the Build's rule
             # skips its collision test for them (tools/bake/buildings.py rule, forced)
             if any(c.get('hidesWithFloor') for c in copies):
@@ -1791,6 +1818,10 @@ class Compiler:
             # the map's own pieces, where they stand, listed with the floor they stand in though they collide with
             # nothing (F-148): their building floors' lists grow in the map (native_split moves them there)
             objects.append(dict(type='floorListings', pieces=sorted(self.floor_edits.floor_listings, key=lambda e: e['name'])))
+        if self.state_edits.edits:
+            # the map's own props built broken where they stand (the broken props plan, S21): their state's look written
+            # on them in the map by the Build's writer (native_split moves them there; tools/bake/prop_state.py)
+            objects.append(dict(type='pieceStates', pieces=sorted(self.state_edits.edits, key=lambda e: e['name'])))
         if self.blast_edits:
             # the map's own fracturing pieces broken where they stand (custom geometry editing plan, E6): their
             # components' painted fragments written in the map by the Build's writer (native_split moves them there)

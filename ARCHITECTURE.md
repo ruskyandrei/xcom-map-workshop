@@ -102,6 +102,8 @@ which the `Compiler` makes for itself and holds as an attribute named as its mod
   the map's sun or moon and sky light in place, the TimeOfDay the variant's records get, and its sky (`dome_mark`: the
   chosen dome of another map copied where the map's own domes stood, those taken out);
 - [`flag_edits.py`](tools/editor/flag_edits.py) (`FlagEdits`): pieces' flags (walking, cover, sight, floor, mouse);
+- [`state_edits.py`](tools/editor/state_edits.py) (`StateEdits`): props built already broken (a piece's damaged or
+  destroyed state where it stands, a copy's on the copy);
 - [`diagonal_edits.py`](tools/editor/diagonal_edits.py) (`DiagonalEdits`): the diagonal cover the project marks by
   hand (its marks, and the map's marks it takes away);
 - [`atmosphere_edits.py`](tools/editor/atmosphere_edits.py) (`AtmosphereEdits`): the map's height fog and

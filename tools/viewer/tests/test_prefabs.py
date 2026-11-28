@@ -121,7 +121,7 @@ class StoreTests(unittest.TestCase):
     def test_other_schemas_and_versions_are_refused(self):
         for doc, status, words in ((None, 422, 'not an XCOM Map Workshop prefab'), ([], 422, 'not an XCOM Map Workshop prefab'),
                                    (prefab(schema='xcom-map-workshop/project'), 422, 'not an XCOM Map Workshop prefab'),
-                                   (prefab(schemaVersion=6), 409, 'A newer editor is needed'),
+                                   (prefab(schemaVersion=7), 409, 'A newer editor is needed'),
                                    (prefab(id='../../evil'), 422, 'no valid id')):
             with self.assertRaises(ProjectError) as refused: self.store.import_file(doc)
             self.assertEqual(refused.exception.status, status, doc)
@@ -187,7 +187,7 @@ class StoreTests(unittest.TestCase):
         doc['pieces'] += [other, glare]
         doc['groups'].append(dict(id='g-flare', members=[dict(added=glare['actor']), dict(added=other['actor'])]))
         self.assertEqual(validate(doc, ID), [])
-        self.assertEqual(doc['schemaVersion'], 5)
+        self.assertEqual(doc['schemaVersion'], 6)
         self.store.save(ID, doc, 0)
         self.assertEqual(self.store.load(ID)['pieces'][-1], glare)
         row = self.store.list()[0]
@@ -223,12 +223,14 @@ class StoreTests(unittest.TestCase):
         broken = donor('XComFracLevelActor_2', 'XComFracLevelActor_2_copy10', tinted=True,
                        blasts=[dict(at=[10, 20, 30], radius=96), dict(at=[-5, 0, 64], radius=48)], breaksFurther=True,
                        hidesWithFloor=True)
+        # schema 6 (the broken props plan): a copy of a prop built destroyed
+        wreck = donor('XComDestructibleActor_136', 'XComDestructibleActor_136_copy11', state='destroyed')
         doc = prefab()
-        doc['pieces'] += [wall, floor, ramp, rock, broken]
+        doc['pieces'] += [wall, floor, ramp, rock, broken, wreck]
         self.assertEqual(validate(doc, ID), [])
         self.store.save(ID, doc, 0)
-        self.assertEqual(self.store.load(ID)['pieces'][-5:], [wall, floor, ramp, rock, broken])
-        self.assertEqual(self.store.list()[0]['pieces'], 9)
+        self.assertEqual(self.store.load(ID)['pieces'][-6:], [wall, floor, ramp, rock, broken, wreck])
+        self.assertEqual(self.store.list()[0]['pieces'], 10)
         at = lambda k: ['pieces', len(prefab()['pieces']) + k]
         for k, path, value in (
                 (0, ['generated', 'kind'], 'relit'), (0, ['generated', 'kind'], 'tower'), (0, ['generated', 'version'], 0),
@@ -241,16 +243,17 @@ class StoreTests(unittest.TestCase):
                 (1, ['generated', 'slab', 'look', 'mesh'], [[[[[[['deep']]]]]]]),
                 (4, ['blasts'], []), (4, ['blasts'], [dict(at=[0, 0], radius=96)]), (4, ['blasts', 0, 'more'], 1),
                 (4, ['blasts'], [dict(at=[0, 0, 0], radius=96)] * 65), (4, ['breaksFurther'], False), (4, ['blasts'], DROP),
-                (4, ['hidesWithFloor'], False), (4, ['hidesWithFloor'], 'yes')):
+                (4, ['hidesWithFloor'], False), (4, ['hidesWithFloor'], 'yes'),
+                (5, ['state'], 'burning'), (5, ['state'], None), (0, ['state'], 'damaged')):
             with self.assertRaises(ProjectError, msg=(k, path, value)):
                 validate(changed(at(k) + path, value, doc), ID)
 
-    def test_schema_1_is_read_imported_as_5_and_a_stale_page_cant_save(self):
+    def test_schema_1_is_read_imported_as_6_and_a_stale_page_cant_save(self):
         # schema 2 adds a copied piece's flags (piece flags plan), 3 effects and sounds, 4 made pieces and blasts, 5 a
-        # building's floors as the cursor's
+        # building's floors as the cursor's, 6 a copied prop built already broken
         stored = self.store.import_file(prefab(schemaVersion=1))
-        self.assertEqual(self.store.load(stored['id'])['schemaVersion'], 5)
-        for version in (2, 3, 4):
+        self.assertEqual(self.store.load(stored['id'])['schemaVersion'], 6)
+        for version in (2, 3, 4, 5):
             with self.assertRaises(ProjectError) as refused: self.store.save(ID, prefab(schemaVersion=version), 1)
             self.assertIn('older than the editor', refused.exception.message)
         with self.assertRaises(ProjectError) as refused: self.store.save(ID, prefab(schemaVersion=1), 1)

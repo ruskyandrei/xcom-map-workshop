@@ -30,6 +30,10 @@ CASES = {
                                           'malformed'),
     'an override whose actor is a list': ('overrides', dict(target=dict(package='URB_Bar', level='base', actor=[1]),
                                                             deleted=True), 'malformed'),
+    # (project schema 12, the broken props plan: a state is one of two words)
+    'an override whose state is a list': ('overrides', dict(target=target('XComDestructibleActor_4'), state=['destroyed']),
+                                          'malformed'),
+    'a copy whose state is a number': ('added', dict(add('XComDestructibleActor_4', 3, (0, -192, 0)), state=2), 'malformed'),
 }
 
 

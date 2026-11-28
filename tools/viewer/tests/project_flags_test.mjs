@@ -5,7 +5,7 @@
 import assert from 'node:assert/strict';
 import { SCHEMA_VERSION, sortState, stateKey, validAdded, validOverride } from '../web/project.js';
 
-assert.equal(SCHEMA_VERSION, 11);      // 3: effects' and sounds' records (project_effects_test.mjs); 4: the spawns plan's
+assert.equal(SCHEMA_VERSION, 12);      // 3: effects' and sounds' records (project_effects_test.mjs); 4: the spawns plan's
 const target = { package: 'URB_Bar', level: 'base', actor: 'TheWorld.PersistentLevel.XComLevelActor_9' };
 const pose = { location: [1, 2, 3], rotation: [0, 16384, 0] };
 
@@ -66,6 +66,19 @@ for (const bad of [false, 'yes', 1]) {
 }
 assert.ok(!validOverride({ target, ...pose, breaksFurther: true }), 'breaksFurther goes with blasts');
 assert.ok(!validAdded({ ...copy, breaksFurther: true }), 'breaksFurther goes with blasts');
+
+// (schema 12, the broken props plan) a prop built already broken: a state alone, with flags or a pose, never with a
+// light, blasts or made numbers, one of two words
+assert.ok(validOverride({ target, state: 'destroyed' }));
+assert.ok(validOverride({ target, state: 'damaged', flags: { cover: false } }));
+assert.ok(validOverride({ target, ...pose, state: 'damaged' }));
+assert.ok(validAdded({ ...copy, state: 'destroyed' }));
+for (const bad of ['burning', true, 1, null]) {
+  assert.ok(!validOverride({ target, state: bad }), JSON.stringify(bad));
+  assert.ok(!validAdded({ ...copy, state: bad }), JSON.stringify(bad));
+}
+assert.ok(!validOverride({ target, state: 'damaged', blasts }), "a state is a prop's, blasts a fracturing piece's");
+assert.ok(!validAdded({ ...copy, state: 'damaged', generated: { kind: 'fracWall' } }), 'a made piece has no state');
 
 // sorted and keyed: flags alone change the project's content
 function base0() { return { overrides: [], added: [] }; }

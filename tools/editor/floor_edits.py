@@ -206,6 +206,7 @@ class FloorEdits:
         if not c.full_tiles or not dims or c.mission_edits.pieces_cleared:
             return set()
         boxes = [x['box'] for x in c.hides if x.get('box')] + [x['box'] for x in c.flag_edits.edits if x.get('box')]
+        boxes += c.state_edits.stale        # (a prop built broken where it stands: the broken props plan)
         size = (c.scene.get('tileGrid') or {}).get('size') or (TILE, TILE, 64.0)
         return c.full_tiles - scene_metadata.changed_tiles(boxes, origin, dims, size) if boxes else c.full_tiles
 
@@ -425,7 +426,7 @@ class FloorEdits:
         if not tiles or not grid.get('origin') or not grid.get('dimensions'):
             return
         boxes = [x['box'] for x in c.copies + c.hides + c.covers if x.get('box')]
-        boxes += [x['box'] for x in c.flag_edits.edits if x.get('box')]
+        boxes += [x['box'] for x in c.flag_edits.edits if x.get('box')] + c.state_edits.stale
         size = grid.get('size') or (TILE, TILE, 64.0)
         on = scene_metadata.changed_tiles(boxes, grid['origin'], grid['dimensions'], size)
         changed = [t['tile'] for t in tiles if tuple(t['tile']) in on]
@@ -494,5 +495,6 @@ class FloorEdits:
 
     def floor_records_now(self):
         """The export's floor tile records (tactical.floorTiles: tile, location, actor) of floor_now."""
-        gone = {e['target'] for e in self.c.entities if e['kind'] in ('delete', 'move')} | self.c.flag_edits.floor_off
+        gone = ({e['target'] for e in self.c.entities if e['kind'] in ('delete', 'move')} | self.c.flag_edits.floor_off
+                | self.c.state_edits.floor_off)
         return [f for f in ((self.c.scene.get('tactical') or {}).get('floorTiles') or []) if f.get('actor') not in gone]

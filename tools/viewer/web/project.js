@@ -18,8 +18,10 @@ import { call } from './api.js';
 // the map's fog and colour the project changes (`atmosphere`: {fog?, postProcess?}, the members that differ from the
 // map's own; atmosphere_rules.js) and its time of day (`sun`: { time, heading, timeOfDay, light, sky?, custom?,
 // atmosphere? }; sun_rules.js); 11: a piece listed with its building's floor though it collides with nothing
-// (`hidesWithFloor: true` on an override or an added record; F-148). A project of schema 1 to 10 opens, and saves as 11.
-export const SCHEMA = 'xcom-map-workshop/project', SCHEMA_VERSION = 11;
+// (`hidesWithFloor: true` on an override or an added record; F-148); 12: a prop built already broken (`state`:
+// 'damaged' or 'destroyed' on an override or an added record; the broken props plan, S21). A project of schema 1 to 11
+// opens, and saves as 12.
+export const SCHEMA = 'xcom-map-workshop/project', SCHEMA_VERSION = 12;
 
 // Poses as saved: game units to 1/10000, rotators in native units (65536 a turn), whole where they are within 1/1000.
 export const tidyLocation = v => Number(v.toFixed(4)) + 0;
@@ -253,7 +255,12 @@ const validSpawnBox = b => Array.isArray(b) && b.length === 6 && b.every(Number.
 // further in battle, F-139)
 const validBlasts = b => Array.isArray(b) && b.length > 0
   && b.every(x => x && typeof x === 'object' && finite3(x.at) && Number.isFinite(x.radius) && Object.keys(x).length === 2);
+// (state: one of the map's props built already broken, the broken props plan: 'damaged' or 'destroyed', alone or with
+// flags or a pose; the compiler checks the piece has that look)
+export const PROP_STATES = ['damaged', 'destroyed'];
+const validState = (r, others) => r.state === undefined || (PROP_STATES.includes(r.state) && others.every(k => r[k] === undefined));
 export const validOverride = r => isTarget(r?.target) && validLight(r.light) && (r.flags === undefined || validFlags(r.flags))
+  && validState(r, ['light', 'effect', 'sound', 'spawn', 'box', 'blasts'])
   && (r.hidesWithFloor === undefined || (r.hidesWithFloor === true && r.light === undefined && r.effect === undefined
       && r.sound === undefined && r.spawn === undefined && r.box === undefined))
   && (r.breaksFurther === undefined || (r.breaksFurther === true && r.blasts !== undefined))
@@ -264,7 +271,7 @@ export const validOverride = r => isTarget(r?.target) && validLight(r.light) && 
   && (r.box === undefined || (validSpawnBox(r.box) && r.location === undefined && r.rotation === undefined && r.light === undefined
       && r.flags === undefined && r.effect === undefined && r.sound === undefined))
   && (r.deleted === true || (finite3(r.location) && finite3(r.rotation))
-      || ((r.flags !== undefined || r.blasts !== undefined || r.hidesWithFloor !== undefined) && r.location === undefined
+      || ((r.flags !== undefined || r.blasts !== undefined || r.hidesWithFloor !== undefined || r.state !== undefined) && r.location === undefined
           && r.rotation === undefined && r.light === undefined)
       || ((r.effect !== undefined || r.sound !== undefined) && r.location === undefined && r.rotation === undefined
           && r.light === undefined && r.flags === undefined)
@@ -304,6 +311,7 @@ export const validAdded = e => typeof e?.id === 'string' && typeof e.actor === '
   && (e.hidesWithFloor === undefined || (e.hidesWithFloor === true && e.template === undefined && e.cover === undefined))
   && (e.blasts === undefined || (e.template === undefined && e.generated === undefined && validBlasts(e.blasts)))
   && (e.breaksFurther === undefined || (e.breaksFurther === true && e.blasts !== undefined))
+  && validState(e, ['template', 'cover', 'generated', 'blasts', 'light'])
   && (e.template === undefined
     ? isTarget(e.from) && Array.isArray(e.components) && e.components.length > 0 && e.components.every(c => typeof c === 'string')
       && e.cover === undefined

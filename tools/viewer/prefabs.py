@@ -53,9 +53,11 @@ SCHEMA = 'xcom-map-workshop/prefab'
 # before FX6b says it doesn't know the kind). 4: a piece made from numbers (`generated`: a drawn wall, floor or roof, or
 # ground shape) and a broken copy's `blasts` and `breaksFurther` (review finding 6). 5: a building's floors as the
 # cursor's (`buildings[].cursorFloors`; the building cursor floors plan: an editor of before it says the prefab is
-# newer rather than refusing the key). 1 to 4 are read too
-SCHEMA_VERSION = 5
-READ_VERSIONS = (1, 2, 3, 4, 5)
+# newer rather than refusing the key). 6: a copied prop built already broken (`state`: "damaged" or "destroyed", as a
+# project's added record has it; the broken props plan, S21). 1 to 5 are read too
+SCHEMA_VERSION = 6
+READ_VERSIONS = (1, 2, 3, 4, 5, 6)
+STATES = ('damaged', 'destroyed')
 EFFECT_KINDS = ('effect', 'sound', 'flare')
 MAX_PARAMETERS = 64
 FLAG_ROLES = ('walking', 'cover', 'sight', 'floor', 'mouse')
@@ -286,10 +288,13 @@ def check_piece(piece, what):
             raise bad(f'{what} is made from a recipe this editor doesn\'t know ({kind}).')
     else:
         record(piece, ('actor', 'from', 'components', 'location', 'rotation'),
-               ('prefab', 'partner', 'tinted', 'recipe', 'flags', 'generated', 'blasts', 'breaksFurther', 'hidesWithFloor'),
-               what)
+               ('prefab', 'partner', 'tinted', 'recipe', 'flags', 'generated', 'blasts', 'breaksFurther', 'hidesWithFloor',
+                'state'), what)
         # (listed with its building's floor though it collides with nothing: true or absent, as a project's; F-148)
         if piece.get('hidesWithFloor', True) is not True: raise bad(f'{what}\'s hidesWithFloor is not true.')
+        # (built already broken: damaged or destroyed, as a project's; whether the piece has that look is the compiler's)
+        if 'state' in piece and piece['state'] not in STATES: raise bad(f'{what}\'s state is not damaged or destroyed.')
+        if 'state' in piece and 'generated' in piece: raise bad(f'{what} is made from numbers: it has no state.')
         check_made(piece, what)
         source = record(piece['from'], ('package', 'level', 'actor'), (), f'{what}\'s source', True)
         named(source['package'], PACKAGE, f'{what}\'s map')
