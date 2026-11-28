@@ -32,6 +32,44 @@ export function storableCone(inner, outer) {
   return [i, Math.min(Math.max(round4(o0), i), 89.99)];
 }
 
+// One edit to every light picked (Discord S25): what the panel shows of several lights and what a change does to each.
+/** The word a field shows where the picked lights differ. */
+export const MIXED = 'mixed';
+const CONE_KEYS = ['innerConeAngle', 'outerConeAngle'];
+/** What the lights `list` ([{ kind, values }]) share, as the panel shows them: per key the value they all have, or
+ *  MIXED; the colour per channel; the cones over the spot lights alone (their effective degrees to two places, as a
+ *  spot light's fields show them; null with no spot light); and { count, spots, points }. */
+export function sharedLightValues(list) {
+  const same = values => (values.length && values.every(v => v === values[0]) ? values[0] : MIXED);
+  const spots = list.filter(l => l.kind === 'spot');
+  const cones = spots.map(l => effectiveConeDegrees(l.values.innerConeAngle, l.values.outerConeAngle).map(v => Number(v.toFixed(2))));
+  return { count: list.length, spots: spots.length, points: list.length - spots.length,
+           color: [0, 1, 2].map(k => same(list.map(l => l.values.color[k]))),
+           brightness: same(list.map(l => l.values.brightness)),
+           radius: same(list.map(l => l.values.radius ?? null)),
+           falloffExponent: same(list.map(l => l.values.falloffExponent ?? null)),
+           enabled: same(list.map(l => Boolean(l.values.enabled))),
+           innerConeAngle: spots.length ? same(cones.map(c => c[0])) : null,
+           outerConeAngle: spots.length ? same(cones.map(c => c[1])) : null };
+}
+/** What `change` (some keys of a light's values) does to one light of `kind` with `values`: { values } its values
+ *  after (null when nothing of the change applies to it: the cones on a point light, a key it has no value for), or
+ *  { refused: 'inner' | 'outer' } when its cones would cross (an inner cone wider than its outer, as one light's field
+ *  refuses it). */
+export function lightChange(kind, values, change) {
+  const next = { ...values };
+  let any = false;
+  for (const [k, v] of Object.entries(change)) {
+    if (CONE_KEYS.includes(k) && kind !== 'spot') continue;
+    if (k !== 'color' && k !== 'enabled' && values[k] == null) continue;
+    next[k] = v; any = true;
+  }
+  if (!any) return { values: null };
+  if (kind === 'spot' && CONE_KEYS.some(k => k in change) && next.innerConeAngle > next.outerConeAngle)
+    return { refused: 'innerConeAngle' in change ? 'inner' : 'outer' };
+  return { values: next };
+}
+
 /** Where a light's falloff (1 - (d/R)^2)^F has fallen to `fraction` of its peak: R * sqrt(1 - fraction^(1/F)). */
 export function falloffRadius(radius, exponent, fraction = 0.1) {
   if (!(exponent > 0)) return radius;

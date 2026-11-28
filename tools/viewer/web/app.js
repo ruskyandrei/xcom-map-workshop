@@ -339,7 +339,7 @@ const { showPop } = createPopups({
 // area lights following their glowing pieces, the reach, the drag handles (the picked effect's and sound's too),
 // and the project's light records.
 const { addedLight, addedLightOf, addLightRoots, applyLightRecord, applyMapLighting, areaOwner, assignOwner,
-        buildLights, changeLight, clearLightEdits, commitColour, commitLightField, endLightDrag, handlesNear,
+        buildLights, changeLight, clearLightEdits, commitChannel, commitColour, commitLightField, endLightDrag, handlesNear,
         hoverHandle, lightClip, lightEdited,
         lightEntries, lightingModes, lightPanel, lightPose, lightRecords, lightsBlocked, lightShapes, lightSource,
         lookOptions, setLook, toggleLook,
@@ -1390,12 +1390,7 @@ for (const [id, key] of [['lightBrightness', 'brightness'], ['lightRadius', 'rad
                          ['lightInner', 'innerConeAngle'], ['lightOuter', 'outerConeAngle']])
   $(id).addEventListener('change', e => commitLightField(key, e.target));
 for (const [k, id] of ['lightR', 'lightG', 'lightB'].entries())
-  $(id).addEventListener('change', e => {
-    const root = lightRoots.get(selected);
-    if (!root) return;
-    const bytes = [...root.userData.values.color]; bytes[k] = Number(e.target.value);
-    commitColour(bytes);
-  });
+  $(id).addEventListener('change', e => commitChannel(k, e.target.value));
 $('lightColor').addEventListener('change', e => {
   const hex = e.target.value;
   commitColour([1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16)));

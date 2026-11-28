@@ -33,7 +33,7 @@ import { areaBindings, areaShown, assigning, clearedParts, copySerial, data, der
          setSoloOn, soloOn, spawnsOn, streamSet, volumesOn, zonesOn } from './editor_state.js';
 import { soundReach, VALUE_LIMITS } from './effects_rules.js';
 import { actorMatrix } from './gizmo.js';
-import { effectiveConeDegrees, LIGHT_LIMITS, storableCone } from './light_rules.js';
+import { effectiveConeDegrees, LIGHT_LIMITS, lightChange, MIXED, sharedLightValues, storableCone } from './light_rules.js';
 import { boxInReach, boxLines, createSolo, emissionShape, HANDLE_COLOURS, lightHandles, makeHandle, makeMarker,
          nearestValue, paintMarker, recordNow, scaleMarker, SOLO_MAX, valuesOf } from './lights_view.js';
 import { isStream, optionsOf, recordOf } from './piece_records.js';
@@ -421,30 +421,57 @@ export function createLightsWiring({ $, actorPose, applyLighting, banner, baseMa
   const ROLE_WORDS = { static: 'Placed light', area: 'Made by the bake for a glowing surface', toggleable: 'Lit live',
                        dominant: 'The sun or moon', sky: 'The sky' };
   const hex2 = v => v.toString(16).padStart(2, '0');
+  // With several lights picked (Discord S25) a value typed or picked goes to each of them that can be edited (the
+  // active one first: lightTargets), as one undo step; a field reads "mixed" where they differ, the On tick is
+  // indeterminate, the cones go to the spot lights. The handles in the view, the reach and a glowing piece stay the
+  // active light's.
+  function lightTargets() {
+    const active = lightRoots.get(selected);
+    if (!active || lightViewOnly(active.userData.source)) return active ? [active] : [];
+    const picked = gizmo.picks().ids.map(id => lightRoots.get(id)).filter(r => r && r !== active && !r.userData.deleted);
+    return [active, ...picked.filter(r => !lightViewOnly(r.userData.source))];
+  }
+  // the picked lights that are view only (they stay as they are)
+  const viewOnlyPicked = () => gizmo.picks().ids.map(id => lightRoots.get(id)).filter(r => r && !r.userData.deleted && lightViewOnly(r.userData.source));
   function lightPanel() {
     const root = lightRoots.get(selected);
     $('lightBox').hidden = !root;
     if (!root) return;
     const o = root.userData.source, v = root.userData.values, viewOnly = lightViewOnly(o), focused = document.activeElement;
-    const put = (id, value) => { if (focused !== $(id)) $(id).value = value; };
+    const targets = lightTargets(), several = targets.length > 1;
+    const shared = several ? sharedLightValues(targets.map(r => ({ kind: r.userData.source.kind, values: r.userData.values }))) : null;
+    // (a value the picked lights differ in: the field empty, saying so; one left empty commits nothing)
+    const put = (id, value, key = null) => {
+      const mixed = shared && key && (key.startsWith('color') ? shared.color[Number(key.slice(5))] : shared[key]) === MIXED;
+      $(id).placeholder = mixed ? MIXED : '';
+      if (focused !== $(id)) $(id).value = mixed ? '' : value;
+    };
     put('lightColor', `#${v.color.map(hex2).join('')}`);
-    ['lightR', 'lightG', 'lightB'].forEach((id, k) => put(id, String(v.color[k])));
-    const spot = o.kind === 'spot';
-    put('lightBrightness', String(v.brightness));
-    put('lightRadius', String(v.radius ?? ''));
-    put('lightFalloff', String(v.falloffExponent ?? ''));
-    $('lightInnerRow').hidden = $('lightOuterRow').hidden = !spot;
-    if (spot) {
-      const [inner, outer] = effectiveConeDegrees(v.innerConeAngle, v.outerConeAngle);
-      put('lightInner', String(Number(inner.toFixed(2))));
-      put('lightOuter', String(Number(outer.toFixed(2))));
+    ['lightR', 'lightG', 'lightB'].forEach((id, k) => put(id, String(v.color[k]), `color${k}`));
+    const spot = o.kind === 'spot', anySpot = several ? shared.spots > 0 : spot;
+    put('lightBrightness', String(v.brightness), 'brightness');
+    put('lightRadius', String(v.radius ?? ''), 'radius');
+    put('lightFalloff', String(v.falloffExponent ?? ''), 'falloffExponent');
+    $('lightInnerRow').hidden = $('lightOuterRow').hidden = !anySpot;
+    if (anySpot) {
+      // (the active light's cones, else the first spot light's, as its fields show them)
+      const s = spot ? v : targets.find(r => r.userData.source.kind === 'spot').userData.values;
+      const [inner, outer] = effectiveConeDegrees(s.innerConeAngle, s.outerConeAngle);
+      put('lightInner', String(Number(inner.toFixed(2))), 'innerConeAngle');
+      put('lightOuter', String(Number(outer.toFixed(2))), 'outerConeAngle');
     }
-    $('lightOn').checked = v.enabled;
-    $('lightKind').textContent = `${o.kind} light`;
+    $('lightOn').indeterminate = Boolean(shared && shared.enabled === MIXED);
+    $('lightOn').checked = shared ? shared.enabled === true : v.enabled;
+    $('lightKind').textContent = several
+      ? `${targets.length} lights · ${[shared.spots && `${shared.spots} spot`, shared.points && `${shared.points} point`].filter(Boolean).join(', ')}`
+      : `${o.kind} light`;
     for (const id of ['lightColor', 'lightR', 'lightG', 'lightB', 'lightBrightness', 'lightRadius', 'lightFalloff', 'lightInner', 'lightOuter', 'lightOn'])
       $(id).disabled = Boolean(viewOnly);
     const note = [];
     if (viewOnly) note.push(`View only: ${viewOnly}.`);
+    if (several && shared.points && shared.spots) note.push(`The cones go to the ${plural(shared.spots, 'spot light')}.`);
+    const left = viewOnly ? 0 : viewOnlyPicked().length;
+    if (left) note.push(`${left} of the ${plural(targets.length + left, 'light')} picked ${left === 1 ? 'is' : 'are'} view only and stay${left === 1 ? 's' : ''} as ${left === 1 ? 'it is' : 'they are'}.`);
     if (spot && !viewOnly && (Math.abs(effectiveConeDegrees(v.innerConeAngle, v.outerConeAngle)[1] - v.outerConeAngle) > 1e-6
                  || Math.abs(effectiveConeDegrees(v.innerConeAngle, v.outerConeAngle)[0] - v.innerConeAngle) > 1e-6))
       note.push(`Its stored cone (inner ${v.innerConeAngle}°, outer ${v.outerConeAngle}°) is wider than the game draws it: the cones shown are the ones it lights with, and the stored values stay unless you change them.`);
@@ -476,29 +503,49 @@ export function createLightsWiring({ $, actorPose, applyLighting, banner, baseMa
   }
   // A typed value commits on Enter or when the field is left; one undo step. A spot light's cone fields show its
   // effective cones: leaving one unchanged commits nothing, so a stored 580-degree cone stays 580.
-  function changeLight(changes) {
-    const root = lightRoots.get(selected);
-    if (!root || lightViewOnly(root.userData.source)) return;
-    const before = { ...root.userData.values }, after = { ...before, ...changes };
-    if (!Object.keys(changedValues(after, before)).length) return;
-    gizmo.record({ redo: () => setLightValues(root, after), undo: () => setLightValues(root, before) });
+  // `change`: some keys of a light's values, or a function of the light's root giving them (one colour channel).
+  // Each target it changes, in one undo step. Returns { changed, refused } (counts: refused, a cone that would cross
+  // the light's other, light_rules.js lightChange).
+  function changeLight(change) {
+    const roots = lightTargets().filter(r => !lightViewOnly(r.userData.source)), edits = [];
+    let refused = 0;
+    for (const root of roots) {
+      const before = { ...root.userData.values };
+      const got = lightChange(root.userData.source.kind, before, typeof change === 'function' ? change(root) : change);
+      if (got.refused) { refused++; continue; }
+      if (got.values && Object.keys(changedValues(got.values, before)).length) edits.push({ root, before, after: got.values });
+    }
+    if (edits.length) gizmo.record({ redo: () => { for (const e of edits) setLightValues(e.root, e.after); },
+                                     undo: () => { for (const e of edits) setLightValues(e.root, e.before); } });
+    return { changed: edits.length, refused };
   }
   function commitLightField(key, input) {
-    const root = lightRoots.get(selected);
-    if (!root) return;
-    const value = Number(input.value), [lo, hi] = LIGHT_LIMITS[key], v = root.userData.values;
+    const targets = lightTargets();
+    if (!targets.length) return;
+    const value = Number(input.value), [lo, hi] = LIGHT_LIMITS[key];
     const back = message => { if (message) flashHint(message); lightPanel(); };
+    const cone = key === 'innerConeAngle' || key === 'outerConeAngle';
     // a point light has no cone (its fields are hidden; the compiler refuses cone values on one too)
-    if ((key === 'innerConeAngle' || key === 'outerConeAngle') && root.userData.source.kind !== 'spot') { back(); return; }
+    const spots = targets.filter(r => r.userData.source.kind === 'spot').length;
+    if (cone && !spots) { back(); return; }
     if (!input.value.trim() || !Number.isFinite(value)) { back(); return; }
     if (value < lo || value > hi) { back(`${LIGHT_LABELS[key]} must be ${lo} to ${hi}`); return; }
-    if (key === 'innerConeAngle' && value > v.outerConeAngle) { back('The inner cone can\'t be wider than the outer cone'); return; }
-    if (key === 'outerConeAngle' && value < v.innerConeAngle) { back('The outer cone can\'t be narrower than the inner cone'); return; }
-    changeLight({ [key]: value });
+    const { refused } = changeLight({ [key]: value });
+    const why = key === 'innerConeAngle' ? 'The inner cone can\'t be wider than the outer cone' : 'The outer cone can\'t be narrower than the inner cone';
+    if (refused && refused === spots) back(spots === 1 ? why : `${why}: none of the ${spots} spot lights takes it`);
+    else if (refused) back(`${LIGHT_LABELS[key]} set on ${spots - refused} of ${plural(spots, 'spot light')}: ${refused} ${refused === 1 ? 'has' : 'have'} ${key === 'innerConeAngle' ? 'a narrower outer cone' : 'a wider inner cone'}`);
   }
+  // The colour picker: the whole colour on each light picked
   function commitColour(bytes) {
     if (bytes.every(b => Number.isInteger(b) && b >= 0 && b <= 255)) changeLight({ color: bytes });
     else { flashHint('Colour values are whole numbers 0 to 255'); lightPanel(); }
+  }
+  // A typed colour channel (`k`: 0 red, 1 green, 2 blue): that channel on each light picked, each keeping its others
+  function commitChannel(k, text) {
+    const value = Number(text);
+    if (!String(text).trim()) { lightPanel(); return; }
+    if (!Number.isInteger(value) || value < 0 || value > 255) { flashHint('Colour values are whole numbers 0 to 255'); lightPanel(); return; }
+    changeLight(root => ({ color: root.userData.values.color.map((c, j) => (j === k ? value : c)) }));
   }
 
   // Drag handles on the selected light (lights_view.js lightHandles): its radius (a point light's on the left edge of its
@@ -610,7 +657,10 @@ export function createLightsWiring({ $, actorPose, applyLighting, banner, baseMa
     const hint = $('dragHint');
     clearTimeout(hintTimer);
     hint.hidden = false;
-    hint.replaceChildren(`${HANDLE_WORDS[key]} ${key === 'size' ? `${value} times the map's size` : key === 'radius' || key.startsWith('radius') ? `${value} units` : `${value}°`} · `);
+    // (with several lights picked the handles are the active light's alone)
+    const others = ['radius', 'inner', 'outer'].includes(key) ? lightTargets().length : 0;
+    hint.replaceChildren(`${HANDLE_WORDS[key]} ${key === 'size' ? `${value} times the map's size` : key === 'radius' || key.startsWith('radius') ? `${value} units` : `${value}°`}`
+      + `${others > 1 ? ` (this light; type it in the panel for all ${others})` : ''} · `);
     text(hint, 'kbd', 'Esc'); hint.append(' cancels the drag');
   }
   function startLightDrag(e) {
@@ -973,7 +1023,7 @@ export function createLightsWiring({ $, actorPose, applyLighting, banner, baseMa
   onHub('cleared', 'lights', () => { refreshLightVisibility(); });
 
   return { addedLight, addedLightOf, addLightRoots, applyLightRecord, applyMapLighting, areaOwner, assignOwner,
-           buildLights, changeLight, clearLightEdits, commitColour, commitLightField, endLightDrag, handlesNear,
+           buildLights, changeLight, clearLightEdits, commitChannel, commitColour, commitLightField, endLightDrag, handlesNear,
            hoverHandle, lightClip, lightEdited, lightEntries, lightingModes, lightPanel, lightPose, lightRecords,
            lookOptions, setLook, toggleLook,
            lightsAt, lightsBlocked, lightShapes, lightSource, lightState, lightViewOnly, moveLightDrag, ownerRoot, pickLight,

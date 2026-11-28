@@ -3685,6 +3685,7 @@ def check_lights(page, is_bar):
     # drag handles: a spot light's outer cone and a point light's radius follow the pointer live, the camera stays, the
     # release is one undo step, and Escape during a drag puts it back
     values_of = lambda i: page.evaluate('id => viewer.lightRoots.get(id).userData.values', i)
+    dragged = {}
     for kind, field, keys in (('spot', 'outerConeAngle', {'radius', 'outer', 'inner'}), ('point', 'radius', {'radius'})):
         lid = page.evaluate("""([kind, skip]) => { const r = [...viewer.lightRoots.values()].find(r => r.userData.source.kind === kind
             && r.userData.source.role === 'static' && !r.userData.source.channels && !r.userData.source.added && r.visible
@@ -3720,7 +3721,9 @@ def check_lights(page, is_bar):
         blur()
         page.keyboard.press('Control+z')
         assert values_of(lid) == before, (before, values_of(lid))
+        dragged[kind] = (lid, start_at, to)
     page.keyboard.press('Escape')
+    check_light_set(page, dragged['spot'][0], dragged['point'], values_of, blur)
     if is_bar:
         # the claw machine glows: its 33 generated lights follow it, and its copy gets copies of them
         claw = page.evaluate("""() => { const r = [...viewer.roots.values()].find(r => !r.userData.source.added
@@ -3753,6 +3756,73 @@ def check_lights(page, is_bar):
     page.keyboard.press('Shift+N')
     assert not page.evaluate('viewer.lightsShown() || viewer.lightsOn()')
     page.evaluate('id => viewer.select(id)', original)
+
+
+def check_light_set(page, spot, point, values_of, blur):
+    """Discord S25: a spot and a point light picked together take one edit each from the panel, one undo step: the kind
+    line, a field reading mixed, a brightness, one colour channel (each keeping its others), the colour picker, a cone
+    (the spot alone), the On tick (indeterminate where they differ); a handle drag changes the active light alone."""
+    point, handle_at, handle_to = point
+    depth = lambda: page.evaluate('viewer.gizmo.undoDepth()')  # noqa: E731
+    both = lambda: page.evaluate('([s, p]) => { viewer.select(s); viewer.select(p, true); }', [spot, point])  # noqa: E731
+    def typed(field, value):
+        page.locator(field).fill(str(value)); page.locator(field).press('Enter'); blur()
+    s0, n0 = values_of(spot), depth()
+    # the point light's brightness made to differ (one step of its own)
+    page.evaluate('p => viewer.select(p)', point)
+    typed('#lightBrightness', s0['brightness'] + 1.5)
+    p0 = values_of(point)
+    both()
+    assert page.locator('#lightKind').inner_text() == '2 lights · 1 spot, 1 point', page.locator('#lightKind').inner_text()
+    assert page.locator('#lightBrightness').input_value() == '' and page.locator('#lightBrightness').get_attribute('placeholder') == 'mixed'
+    assert page.locator('#lightOuterRow').is_visible() and 'cones go to the 1 spot light' in page.locator('#lightNote').inner_text()
+    # a brightness typed: both lights, one undo step
+    n = depth()
+    typed('#lightBrightness', 3.5)
+    assert values_of(spot)['brightness'] == 3.5 and values_of(point)['brightness'] == 3.5 and depth() == n + 1
+    page.keyboard.press('Control+z')
+    assert values_of(spot) == s0 and values_of(point) == p0
+    # red typed alone: each light keeps its own green and blue
+    both(); typed('#lightR', 200)
+    assert values_of(spot)['color'] == [200, *s0['color'][1:]] and values_of(point)['color'] == [200, *p0['color'][1:]], (values_of(spot), values_of(point))
+    page.keyboard.press('Control+z')
+    # the colour picker: the whole colour on both
+    both()
+    page.locator('#lightColor').evaluate("e => { e.value = '#102030'; e.dispatchEvent(new Event('change', { bubbles: true })); }")
+    assert values_of(spot)['color'] == [16, 32, 48] and values_of(point)['color'] == [16, 32, 48] and depth() == n + 1
+    page.keyboard.press('Control+z')
+    # an outer cone typed: the spot light's alone
+    both(); typed('#lightOuter', 70)
+    assert values_of(spot)['outerConeAngle'] == 70 and values_of(point) == p0 and depth() == n + 1, (values_of(spot), values_of(point))
+    page.keyboard.press('Control+z')
+    assert values_of(spot) == s0 and values_of(point) == p0
+    # On: the point switched off alone, then both picked: indeterminate; a click switches both on, one undo step
+    page.evaluate('p => viewer.select(p)', point)
+    page.locator('#lightOn').click(); blur()
+    assert values_of(point)['enabled'] is False
+    both()
+    assert page.locator('#lightOn').evaluate('e => e.indeterminate')
+    n = depth()
+    page.locator('#lightOn').click(); blur()
+    assert values_of(point)['enabled'] is True and values_of(spot)['enabled'] is True and depth() == n + 1
+    page.keyboard.press('Control+z'); page.keyboard.press('Control+z')
+    assert values_of(point) == p0
+    # a handle drag: the active light's alone (the point, picked last), said in the hint
+    both()
+    page.evaluate("""id => { const r = viewer.lightRoots.get(id), e = r.matrix.elements, R = r.userData.values.radius;
+      viewer.controls.target.set(e[12], e[13], e[14]); viewer.camera.position.set(e[12] + R * 1.8, e[13] + R * 1.2, e[14] + R * 1.8);
+      viewer.controls.update(); }""", point)
+    settled(page, CAMERA)
+    radius = {h['key']: h for h in page.evaluate('viewer.lightHandles()')}['radius']
+    at, o = radius['screen'], radius['origin']
+    page.mouse.move(*at); page.mouse.down()
+    page.mouse.move(at[0] + (at[0] - o[0]) * 0.4, at[1] + (at[1] - o[1]) * 0.4, steps=8)
+    assert 'type it in the panel for all 2' in page.locator('#dragHint').inner_text(), page.locator('#dragHint').inner_text()
+    page.mouse.up()
+    assert values_of(point)['radius'] != p0['radius'] and values_of(spot) == s0, (values_of(point), values_of(spot))
+    blur(); page.keyboard.press('Control+z'); page.keyboard.press('Control+z')
+    assert values_of(spot) == s0 and depth() == n0, (depth(), n0)
+    page.keyboard.press('Escape')
 
 
 def check_library_assembly(browser, url):
