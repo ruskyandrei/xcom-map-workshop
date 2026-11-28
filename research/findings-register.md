@@ -133,18 +133,10 @@ Statuses:
   see-through and unlit materials now take the fog by their blend. Verified.
 - F-173 (27 November, EXP-98): a map's height fog and grade written on its WorldInfo by the Build show in the game,
   with an LWR patch level streamed in. Verified.
-- F-172 (26 November, laying LWR 3.00.00 beta 18 over the LWR v3 copies): beta 18 reads a map pack only as a
-  folder in `CookedPCConsole\LWRMapPacks\` holding an `XComLWRMapPacks.ini` (first line
-  `[XComMutator.LWRMapPacks]`, then the pack's `+Maps=`, `+Pictures=`, `+LZArray=` and `+MapInfo=` lines, no byte
-  order mark); pack cards (`LWRMapPack_<4 digits>.upk`), which betas 15 to 17 read, are passed over (its Install
-  Help\LWR Map Packs Guide.txt). The game merges each pack's ini into `Config\XComLWRMapPacks.ini` and undoes the
-  merge after reading it. Finding the folders needs the exe patched by LWR's installer (40 sites; without it the log
-  says "Removing : <pack folder>"). Beta 18 also ships as one Inno Setup installer (6.7; innoextract 1.9 cannot read
-  it) that installs the whole of Long War, refuses a folder without XEW and adds the line `+Package=EU2EW_Textures`
-  to DefaultEngine.ini's startup packages. A 39-map pack (an editor export) moved there with its `pack.json` card
-  lines written into the ini loaded in a hidden run on the LWR v3 lab copy: 90 map lines, 43 pictures, 206 landing
-  zones, no map file missing, every line it checked found. Open (KB-28): the editor's pack export and Install.cmd
-  still write the card and the beta 15 folder.
+- F-172 (26 November, laying LWR 3.00.00 beta 18 over the LWR v3 copies; fixed 28 November): beta 18 reads a map
+  pack only as a folder in `CookedPCConsole\LWRMapPacks\` with its own `XComLWRMapPacks.ini`, no longer from a card.
+  Fixed: the export writes that folder and ini, Install.cmd puts it there (fixes batch plan, part B). Not seen in the
+  game: the game check B5 waits. Its facts are in its section, after F-142's.
 - F-171 (25 November, a user's report; cause read 26 November): a Crashed Raider mission on
   `RaiderDeepWoodsFixed`, a variant of `CLrgScout_DeepWoods` from a drop-in pack, crashed the game three times from
   an LWR 3.00.00 beta 17 campaign (builds of 0.6.0 and 0.7.0), 6.6 to 6.7 s after the battle's start-up rebuild
@@ -4941,7 +4933,7 @@ and [EXP-86](experiments/EXP-86-lighting-inside-the-map.md), LWR 3.00.00 beta 15
 - **Seen with one copy for a pack.** A copy of the game's intro with each pack map's name added as one more case
   right after its base map's, its output link the base case's: `URB_Bar_X62` and `Pinkbar` (both of URB_Bar) each
   landed as with its own copy (18.2 s), and the farm crash site landed too.
-- **Now.** Export map pack writes `<Intro>_<Folder>_<card number>.upk` for each intro its maps stream
+- **Now.** Export map pack writes `<Intro>_<Folder>_<pack number>.upk` for each intro its maps stream
   ([intro_copy.py](../tools/bake/intro_copy.py) `pack_copy`, [manager.py](../tools/viewer/manager.py)
   `_shared_intros`), with each map's moved or filled flight (F-97, F-106) read from its build's own copy; a map whose
   flight differs from another's of its base keeps its own copy. A pack has one file per kind of intro its maps use
@@ -4949,6 +4941,43 @@ and [EXP-86](experiments/EXP-86-lighting-inside-the-map.md), LWR 3.00.00 beta 15
   and needs none.
 - **Left.** Without any copy on LWR 3, LWR's code would have to fall back to the line's `MapFamily` when a map's name
   has no case.
+
+### F-172: LWR 3.00.00 beta 18 reads a map pack from a folder in LWRMapPacks with its XComLWRMapPacks.ini
+**Fixed** (26 November 2026, laying beta 18 over the LWR v3 copies; read from beta 18's installer, its LWR Map Packs
+Guide.txt, the script source beta 19's `XComMutator.u` carries, and a pack ini the game read; fixed 28 November, the
+fixes batch plan's part B; the game check B5 waits).
+- **What beta 18 reads.** A pack is one folder, `XEW\XComGame\CookedPCConsole\LWRMapPacks\<pack>\`, holding the map
+  files and `XComLWRMapPacks.ini`: first line `[XComMutator.LWRMapPacks]`, `;` comments, every data line with its `+`
+  (`+Maps=`, `+Pictures=`, `+LZArray=`, `+MapInfo=`), one entry a line, no byte order mark (with one the game reads no
+  line). The engine's DLC finder lists each folder, the DLC manager merges its ini into `Config\XComLWRMapPacks.ini`
+  in memory, LWR copies the lines out and undoes the merge (so no other config file in a pack folder would last: a
+  drop-in exclusion still goes into `DefaultRandomSpawns.ini`). Folders are read in name order; when two packs give
+  one line, the later folder wins. Installing is copying the folder in, removing is deleting it.
+- **The card is gone.** The class `LWRMapPackCard` is not in beta 18's or 19's `XComMutator.u` (7 times in betas 15
+  to 17); `LWRPackEnumerator` and `FolderPacks` are new there. So an Install.cmd of 0.6.0 to 0.7.2, which looked for
+  the card class, went the classic way on beta 18 (lines in `DefaultMaps.ini`, which works until LWR's installer
+  replaces that file); "does nothing" held for a folder copied by hand and for a pack installed the cards way before
+  the game was updated.
+- **The merge.** A pack line replaces the game's line with its DisplayName and the same ShipType (new in beta 18),
+  else the first with its DisplayName: a map with two lines of one name and two UFOs (each COverseer "Crashed
+  Destroyer Ship" map) is replaced by both lines. The replaced game line and an out-voted pack line stay in the list
+  out of rotation, so saves made on their maps still load (the log: `N replaced or out-voted line(s) kept out of
+  rotation`). A map that replaces a game map and has no picture of its own shows the game map's.
+- **Files.** The map files are found by the game's ordinary package search, in `CookedPCConsole` or any folder under
+  it: a pack's old copy in `CookedPCConsole\<Folder>` left beside the new one means every map file twice. The log
+  counts a `README.txt` in a pack folder as a content file and caches it by its base name; two packs each with one
+  have not been run together (B5 runs it). A mid-mission save on a pack map crashes on loading when no line names
+  the map's file.
+- **The exe.** Pack folders are found only with the exe as LWR's installer patches it ("packfolders"); without it the
+  log says `Removing : <folder>` and `no pack folders in`. The patch's bytes are not known, so nothing checks it: the
+  README and Install.cmd say what the line means.
+- **Fixed.** [pack_lines.py](../tools/upk/pack_lines.py) writes and reads the ini (`ini_text`, `read_ini`); the
+  export ([manager.py](../tools/viewer/manager.py) `_pack`) writes `CookedPCConsole/LWRMapPacks/<Folder>/` with it and
+  no card (pack.json schema 3); Install.cmd ([pack_scripts.py](../tools/viewer/pack_scripts.py)) goes the folder way
+  where `XComMutator.u` holds `LWRPackEnumerator`, else the classic way, and takes out this pack's old copy (by its
+  state file, or a folder with its own card); the lab's [pack_test.py](../tools/lab/pack_test.py) puts packs there
+  and reads beta 18 and 19's log lines. The ini of the 39-map pack the game read in the first beta 18 run comes back
+  from `ini_text` line for line.
 
 ### F-151: Every copy clones its source's whole lightmap atlases, and the map holds them uncompressed
 **Verified** (22 November 2026, a user's report: a map pack whose map was 336 MB; read offline from the pack; fixed the

@@ -23,35 +23,40 @@ have been played in the game with a variant. All of that is said as warnings, ne
   POST /manager/pack      {"projects": [id...], "mode": ..., "modes": optional, "name": optional (a new pack's),
                           "pack": optional (a saved pack's folder: exported again as its next version, packs.py),
                           "author": optional, "projectFiles": optional}: one zip in <builds>/Map packs, named
-                          <Folder> v<n>.zip (LWR map packs plan, section 6):
-                            CookedPCConsole/<Folder>/    the pack: every build's maps, a map pack card
-                                                         (LWRMapPack_<nnnn>.upk, tools/upk/pack_card.py) and a README.
-                                                         Copied into a game's CookedPCConsole it is installed on
-                                                         Long War Rebalance 3.00.00 beta 15 or later
+                          <Folder> v<n>.zip (LWR map packs plan, section 6; fixes batch plan, part B):
+                            CookedPCConsole/LWRMapPacks/<Folder>/
+                                                         the pack: every build's maps, XComLWRMapPacks.ini (its lines,
+                                                         tools/upk/pack_lines.py) and a README. Copied into a game's
+                                                         CookedPCConsole\\LWRMapPacks it is installed on Long War
+                                                         Rebalance 3.00.00 beta 18 or later; deleted, it is out
                                                          Each map holds its build's baked lighting inside it, as every
                                                          build does: the game finds a .tfc only in CookedPCConsole
                                                          itself, never in a folder (F-140). A build from before 19
                                                          November 2026, with its .tfc, is left out until it is built
                                                          again (installs.read_package says so)
                                                          One copy of each landing intro for all the maps,
-                                                         <Intro>_<Folder>_<card number>.upk (intro_copy.py pack_copy,
+                                                         <Intro>_<Folder>_<pack number>.upk (intro_copy.py pack_copy,
                                                          F-142), in place of each build's own; a map whose flight
                                                          differs from another's of its base keeps its own
                             Install.cmd, Uninstall.cmd   put the pack into any game folder and take it out again
-                                                         (pack_scripts.py): the folder where the game reads cards,
-                                                         else the files and the lines in DefaultMaps.ini
-                            README.txt, pack.json (schema 2: the pack's record, the card's lines as text, the classic
-                            lines per map, the files with their SHA-256), packages/<variant>/ (each build's manifest
-                            and README), and with "projectFiles": true each packed map's saved editor project under
-                            projects/ (the file as it is in the projects folder, its map picture beside it)
-                          The card: each map's records (installs.rotation_plan, cards=True: a map that replaces its
-                          original takes the original records' display names, which is how LWR swaps a line in), a
-                          Pictures line lending the base map's picture to a map without one of its own, and the
-                          landing zones.
+                                                         (pack_scripts.py): the folder where the game reads pack
+                                                         folders, else the files and the lines in DefaultMaps.ini
+                            README.txt, pack.json (schema 3: the pack's record, the ini's lines as text, each map's own
+                            lines of the ini and its classic lines, the files with their SHA-256), packages/<variant>/
+                            (each build's manifest and README), and with "projectFiles": true each packed map's saved
+                            editor project under projects/ (the file as it is in the projects folder, its map picture
+                            beside it)
+                          The ini: each map's records (installs.rotation_plan, pack=True: a map that replaces its
+                          original takes the original records' display names, which is how LWR swaps a line in, by
+                          DisplayName and ShipType), a Pictures line lending the base map's picture to a map without
+                          one of its own (a map that replaces its original would show the original's anyway), the
+                          landing zones and what LWR is told of the map, grouped by map. The ini can't carry a
+                          drop-in exclusion: LWR undoes a pack folder's config merges once it has read its lines, so
+                          Install.cmd adds that line to DefaultRandomSpawns.ini.
   GET  /manager/packs.json     the saved packs, and those found only as zips in <builds>/Map packs
   DELETE /manager/packs/<folder>   a saved pack forgotten (its zips stay)
 
-The pack's lines, the card's and the classic ones, are worked out from the game install the editor reads (the same
+The pack's lines, the ini's and the classic ones, are worked out from the game install the editor reads (the same
 lines install_rotation would add there); the README says so, since another install's records may differ.
 
 Install and the pack read packages while the build queue may be building (build queue plan, 9.4): they lease the
@@ -81,6 +86,9 @@ import pictures
 import publication
 from projects import ProjectError
 from settings import COOKED, kind_label, lwr_game
+
+paths.use('upk')
+import pack_lines  # noqa: E402
 from version import VERSION
 
 PACKS = 'Map packs'             # in the builds folder; no variant can have the name (a space)
@@ -260,9 +268,7 @@ def _safe(name):
 def _info_words(line, short=False):
     """A map info line in a README's words: 'abductions up to Moderate' (with what LWR does with a larger one, unless
     `short`), 'no Hold the Line'."""
-    paths.use('upk')
-    import pack_card
-    fields = pack_card.parse_record(line).fields
+    fields = pack_lines.parse_record(line).fields
     key, value = fields.get('Key'), fields.get('Value')
     if key == 'AlienDensity':
         return 'abductions up to %s%s' % (value, '' if short else ' (a larger one is moved to another map)')
@@ -271,14 +277,15 @@ def _info_words(line, short=False):
 
 
 def pack_readme(pack, parts):
-    """The map pack's README: what is in it, how it goes into a game with cards (LWR 3: copy the folder) and into any
-    other (Install.cmd, or by hand). parts: one per build, dict(name, variant, base, mode, files, records (text lines),
-    switch (the base map's display names to comment out), keep (those of its records to leave in use: the build has
-    no record for their missions), landingZones (text lines or None), warnings, quick)."""
+    """The map pack's README: what is in it, how it goes into a game that reads pack folders (LWR 3.00.00 beta 18 and
+    later: copy the folder into LWRMapPacks) and into any other (Install.cmd, or by hand). parts: one per build,
+    dict(name, variant, base, mode, files, records (text lines), switch (the base map's display names to comment out),
+    keep (those of its records to leave in use: the build has no record for their missions), landingZones (text lines
+    or None), warnings, quick)."""
     replace = any(p['mode'] == 'replace' for p in parts)
     mixed = pack['mode'] == 'mixed'
     folder = pack['folder']
-    card = pack['card']
+    ini = pack['ini']['file']
     lines = [
         '%s: %d map%s made with the XCOM Map Workshop %s, %s.' % (pack['pack']['name'] + ' v%d' % pack['pack']['version'],
                                                               len(parts), '' if len(parts) == 1 else 's',
@@ -295,19 +302,27 @@ def pack_readme(pack, parts):
         lines += ['  %s: the landing intro (%s) of %s, each landing as in its base map' % (file, intro['stream'], ', '.join(intro['maps']))]
     lines += [
         '',
-        'LONG WAR REBALANCE 3.00.00 beta 15 or later (with XCOM closed): open the CookedPCConsole folder of this zip and copy',
-        'what is in it into the game\'s ...\\XCom-Enemy-Unknown\\XEW\\XComGame\\CookedPCConsole:',
-        '     the folder %s' % folder,
+        'LONG WAR REBALANCE 3.00.00 beta 18 or later (with XCOM closed): open the CookedPCConsole folder of this zip and copy',
+        'what is in it into the game\'s ...\\XCom-Enemy-Unknown\\XEW\\XComGame\\CookedPCConsole (it merges with the game\'s',
+        'LWRMapPacks folder, or makes it):',
+        '     the folder LWRMapPacks\\%s' % folder,
         'Nothing else is needed: no file of the game is changed. Install.cmd does the same copying for you.',
-        'To take the pack out, delete the folder. To check it, type',
+        'To take the pack out, delete the folder %s in LWRMapPacks. A new version of this pack goes over the old one:' % folder,
+        'delete the old folder first. A mid-mission save on a map of a pack that is taken out will not load.',
+        'To check it, type',
         '   Mutate LWRMapTest Packs',
-        'in the game\'s console: it lists the pack\'s card (number %04d, "%s") and each map line as used or not.' % (card['number'], card['packName']),
-        'If another pack has a card with the same number, rename one of the two files, keeping LWRMapPack_ and four digits.',
-        'A new version of this pack goes over the old one: delete the old folder first.',
+        'in the game\'s console: it lists the pack, by its folder\'s name, and each of its map lines as used or not. If the pack',
+        'is not listed and the game\'s Launch.log says "Removing : %s", the game\'s exe is not the one LWR\'s installer' % folder,
+        'patches (Steam may have put the original back): run LWR\'s installer again.',
+        'The pack\'s lines are in LWRMapPacks\\%s\\%s: you may edit them, and a change takes effect at the next game' % (folder, ini),
+        'start. When two packs replace one map, the folder whose name comes later (A to Z) wins.',
+        'A copy of this pack in CookedPCConsole\\%s itself (where packs made by the XCOM Map Workshop 0.6.0 to 0.7.2 went, with' % folder,
+        'a card LWR 3.00.00 beta 18 no longer reads) must go, or the game has each map twice: Install.cmd takes it out.',
     ]
     excluded = [p for p in parts if p.get('dropInExclusion')]
     if excluded:
-        lines += ['', 'One thing a card cannot carry: %s scripted drop-ins where placed, which needs a line in'
+        lines += ['', 'One thing the pack\'s ini cannot carry (LWR undoes a pack folder\'s config once it has read its lines):',
+                  '%s scripted drop-ins where placed, which needs a line in'
                   % ('these maps leave' if len(excluded) > 1 else '%s leaves' % excluded[0]['variant']),
                   'XEW\\XComGame\\Config\\DefaultRandomSpawns.ini, in its [%s] section, after its' % spawnrules.DROP_IN_SECTION,
                   'ExcludeMaps lines (Install.cmd adds it). Without it Long War\'s drop-in mutator handles the map as any other.']
@@ -322,27 +337,28 @@ def pack_readme(pack, parts):
     lines += ['  %s: none ("No satellite imagery"): the game has no picture of %s' % (p['variant'], p['base']) for p in none]
     told = [p for p in parts if p.get('mapInfo')]
     if told:
-        lines += ['', 'What Long War Rebalance is told of the maps (3.00.00 beta 17 or later reads these from the card; an earlier',
-                  'beta passes over them, and takes the map as any other):']
+        lines += ['', 'What Long War Rebalance is told of the maps (the MapInfo lines of the pack\'s ini):']
         lines += ['  %s: %s' % (p['variant'], ', '.join(_info_words(l) for l in p['mapInfo'])) for p in told]
     lines += [
         '',
         'Landing zones: once a map has landing lines in a pack, its built-in landing zone is no longer used, and some kinds',
         'of mission never move the landing zone.',
         '',
-        'ANY OTHER INSTALL (plain Enemy Within, Long War, Long War Rebalance 2.x), with XCOM closed: unzip the whole pack,',
-        'then double-click Install.cmd. It asks for the game folder (the one with the XEW folder in it; it offers the Steam',
-        'install it finds). On an install without map pack cards it keeps a copy of DefaultMaps.ini as it is, copies the',
-        'maps\' files and adds the lines below. Uninstall.cmd takes the pack out again: the lines it added go, the lines it',
-        'commented out come back and its files are deleted, and it says whether DefaultMaps.ini is then exactly as it was.',
+        'ANY OTHER INSTALL (plain Enemy Within, Long War, Long War Rebalance 2.x, a Long War Rebalance 3 beta before 18), with',
+        'XCOM closed: unzip the whole pack, then double-click Install.cmd. It asks for the game folder (the one with the XEW',
+        'folder in it; it offers the Steam install it finds). On an install that reads no pack folders it keeps a copy of',
+        'DefaultMaps.ini as it is, copies the maps\' files and adds the lines below. Uninstall.cmd takes the pack out again:',
+        'the lines it added go, the lines it commented out come back and its files are deleted, and it says whether',
+        'DefaultMaps.ini is then exactly as it was. On LWR 3.00.00 beta 18 or later the two scripts put the folder into',
+        'LWRMapPacks and take it out (with the drop-in lines above, if any).',
         f'Both can be given the game folder instead: Install.cmd "{EXAMPLE_GAME}".',
         'What the scripts did is written down in <game>\\XCOM Map Workshop\\packs, with the copies of the files from before.',
         'A map whose base map this game has no record for is left out, and so is one the game already has a record for.',
         '',
         'By hand instead (what Install.cmd does there):',
         '',
-        '1. Files. Copy these files into the game\'s XEW\\XComGame\\CookedPCConsole itself (not in a folder; the card,',
-        '   LWRMapPack_%04d.upk, is not needed). They replace none of the game\'s own:' % card['number'],
+        '1. Files. Copy these files into the game\'s XEW\\XComGame\\CookedPCConsole itself (not in a folder; %s is' % ini,
+        '   not needed). They replace none of the game\'s own:',
     ]
     lines += ['     %s' % f for f in dict.fromkeys(f for p in parts for f in p['files'])]
     lines += [
@@ -397,7 +413,7 @@ def pack_readme(pack, parts):
             lines += ['  %s: %s' % (p['variant'], ' '.join(p['warnings']))]
     lines += [
         '',
-        'The lines above, and the card\'s, copy the records of the install this pack was made from. A game with other records',
+        'The lines above, and the ini\'s, copy the records of the install this pack was made from. A game with other records',
         'for these maps (another Long War version, plain Enemy Within) may want its own: copy the base map\'s lines there,',
         'change Name to the new map\'s name and DisplayName to anything of your own, and keep the streamed maps this pack adds',
         '(the StreamingMaps entries the lines above have and the base map\'s don\'t). The packages folder has each map\'s own',
@@ -412,21 +428,22 @@ def pack_readme(pack, parts):
 
 
 def folder_readme(pack, parts):
-    """The README inside the pack's folder: what the folder is, for whoever finds it in CookedPCConsole."""
+    """The README inside the pack's folder: what the folder is, for whoever finds it in CookedPCConsole\\LWRMapPacks."""
     record = pack['pack']
-    lines = ['%s v%d: a map pack for Long War Rebalance 3.00.00 beta 15 or later, made with the XCOM Map Workshop %s.'
+    lines = ['%s v%d: a map pack for Long War Rebalance 3.00.00 beta 18 or later, made with the XCOM Map Workshop %s.'
              % (record['name'], record['version'], pack['editorVersion'])]
     if record.get('author'): lines += ['By %s.' % record['author']]
-    lines += ['', 'This folder lies in ...\\XEW\\XComGame\\CookedPCConsole. Its card is %s.' % pack['card']['file'], '', 'Maps:']
-    # (what Long War Rebalance is told of a map, from beta 17, after the map's line)
+    lines += ['', 'This folder lies in ...\\XEW\\XComGame\\CookedPCConsole\\%s. Its lines are in %s, which may be edited:'
+              % (pack_lines.FOLDER, pack['ini']['file']), 'a change takes effect at the next game start.', '', 'Maps:']
+    # (what Long War Rebalance is told of a map after the map's line)
     lines += ['  %s: %s, a variant of %s (%s)%s' % (p['variant'], p['name'], p['base'],
                                                   'in its place' if p['mode'] == 'replace' else 'beside it',
-                                                  '; LWR beta 17 or later: %s' % ', '.join(_info_words(l, short=True) for l in p['mapInfo'])
+                                                  '; LWR is told: %s' % ', '.join(_info_words(l, short=True) for l in p['mapInfo'])
                                                   if p.get('mapInfo') else '') for p in parts]
     lines += ['  %s: the landing intro (%s) of %s' % (file, intro['stream'], ', '.join(intro['maps']))
               for file, intro in (pack.get('introFiles') or {}).items()]
     lines += ['', 'Files of this folder:'] + ['  %s' % n for n in pack['folderFiles']]
-    lines += ['', 'To take the pack out, delete this folder.', '']
+    lines += ['', 'To take the pack out, delete this folder. A mid-mission save on one of its maps will not load once it is out.', '']
     return EOL.join(lines)
 
 
@@ -501,8 +518,9 @@ def _intros_of(m):
 
 
 def intro_file(stream, record):
-    """The pack's one copy of an intro: <stream>_<folder>_<card number>, a name no build's own copy
-    (<stream>_<variant>) takes even when the folder is a project's name."""
+    """The pack's one copy of an intro: <stream>_<folder>_<pack number>, a name no build's own copy
+    (<stream>_<variant>) takes even when the folder is a project's name. The same at every version of the pack, as
+    maps' lines and saves name it (the number is the saved record's `card`, packs.py)."""
     return f'{stream}_{record["folder"]}_{int(record["card"]):04d}'
 
 
@@ -510,7 +528,7 @@ def _shared_intros(parts, files, work, record, cooked):
     """One copy of each landing intro for all the pack's maps (tools/bake/intro_copy.py pack_copy; EXP-87, F-142): the
     game's intro (the install the editor reads) with each map's case added after its base map's, and each map's moved
     flight from its build's own copy. It takes the maps' own copies' place in `files`, in their file lists and in their
-    lines (card and classic). A map it can't take (its flight differs from another's of its base, or the copy can't be
+    lines (the ini's and the classic ones). A map it can't take (its flight differs from another's of its base, or the copy can't be
     written) keeps its own copy: the pack then works as before, and the map's introOwn says why. Returns
     {file: {stream, maps}}."""
     import hashlib
@@ -553,19 +571,18 @@ def _shared_intros(parts, files, work, record, cooked):
             p['files'] = sorted({f for f in p['files'] if f != f'{copy}.upk'} | {f'{name}.upk'})
             swap = lambda line: line.replace(f'MapName="{copy}"', f'MapName="{name}"')  # noqa: E731
             p['records'] = [swap(l) for l in p['records']]
-            p['cardLines'] = [swap(l) for l in p['cardLines']]
+            p['packLines'] = [swap(l) for l in p['packLines']]
             p.setdefault('introShared', []).append(dict(stream=stream, file=f'{name}.upk', instead=f'{copy}.upk'))
     return out
 
 
-def _pack_record(projects, builds, request, parts, game, now, rng=None):
+def _pack_record(projects, builds, request, parts, now, rng=None):
     """The pack's record for this export (packs.py): a saved pack's (request "pack": its folder), with its folder and
-    card number kept and its version raised, or a new one (request "name"), with a folder made from the name and a
-    card number no other record and no card of the install has."""
+    number kept and its version raised, or a new one (request "name"), with a folder made from the name and a number
+    no other saved record has."""
     zips = builds.output / PACKS
     asked = request.get('pack')
     author = request.get('author')
-    cooked = installs.cooked(game) if game is not None else None
     if asked is not None:
         record = packs.resolve(projects.root, zips, asked) if isinstance(asked, str) else None
         if record is None: raise ProjectError(404, f'Not made: there is no saved pack {asked!r}.')
@@ -576,7 +593,7 @@ def _pack_record(projects, builds, request, parts, game, now, rng=None):
         record = dict(schema=packs.SCHEMA, schemaVersion=1, name=name, folder=packs.new_folder(projects.root, zips, name),
                       card=None, version=0, author='')
     if record.get('card') is None:
-        taken = {r['card'] for r in packs.records(projects.root) if r.get('card') is not None} | set(packs.installed_cards(cooked))
+        taken = {r['card'] for r in packs.records(projects.root) if r.get('card') is not None}
         record['card'] = packs.draw_number(taken, rng or packs.random)
     if isinstance(author, str): record['author'] = _safe(author)
     record.update(version=int(record.get('version') or 0) + 1, projectFiles=request.get('projectFiles') is True,
@@ -589,8 +606,6 @@ def _pack_record(projects, builds, request, parts, game, now, rng=None):
 def _pack(projects, builds, player, request, chosen, mode, now, work):
     import mapsini as dep
     from settings import game_kind
-    paths.use('upk')
-    import pack_card
     _, _, read = _targets(player)
     game = read if read is not None else _targets(player)[0]
     lines = _lines(game)
@@ -603,9 +618,8 @@ def _pack(projects, builds, player, request, chosen, mode, now, work):
     stamp = now.strftime('%Y%m%d-%H%M%S')
     note = f'{installs.RECORD_NOTE}, {stamp[:8]}'
     parts, skipped, files = [], [], {}
-    card_pictures, card_zones, card_info = [], [], []
-    # each project's files, card lines and picture are staged on their own and join the pack only once the whole
-    # project has passed, so a project left out leaves nothing in it (review finding 13)
+    # each project's files, lines and picture are staged on their own and join the pack only once the whole project
+    # has passed, so a project left out leaves nothing in it (review finding 13)
     for project_id, name, m, folder, why, its in chosen:
         if m is None:
             skipped.append(dict(id=project_id, name=name, error=why))
@@ -613,7 +627,7 @@ def _pack(projects, builds, player, request, chosen, mode, now, work):
         try:
             m, package_files = installs.read_package(folder)
             plan = installs.rotation_plan(lines, m, note, its)
-            on_card = installs.rotation_plan(lines, m, note, its, cards=True)
+            in_pack = installs.rotation_plan(lines, m, note, its, pack=True)
             base, variant = m['source']['map'], m['variant']
             staged = {}
             for src, _, digest in package_files:
@@ -633,101 +647,74 @@ def _pack(projects, builds, player, request, chosen, mode, now, work):
                          if (m.get('config') or {}).get('dropInExclusion') else None)
             warnings = (['Its lighting is not baked (a quick build).'] if m.get('quick') else []) \
                 + installs.mission_warnings(plan['missions'], base, its, lwr=game_kind(game) == 'lwr', kept=plan['kept'])
-            # the picture on the mission screens (plan 4.6): the map's own, else the base map's borrowed by a card
-            # line, else none
+            # the picture on the mission screens (plan 4.6): the map's own, else the base map's lent by a Pictures
+            # line, else none (a map that replaces its base map shows the base map's under LWR 3.00.00 beta 18)
             own = bool(m.get('picture'))
             library = None if own else pictures.base_library(cooked, base)
             ending = packs.picture_ending(variant)
-            if own and ending:
-                warnings.append(f'Its own picture will not show under LWR: the game drops "{ending}" from a map\'s name before it '
-                                'looks for the picture.')
+            if ending:
+                warnings.append(f'Its name holds "{ending}", which the game drops from a map\'s name before it looks for the '
+                                'map\'s picture: under LWR the map shows no picture of its own or lent to it.')
             if m.get('pictureNote'): warnings.append(str(m['pictureNote']))
             if exclusion:
-                warnings.append('A card can\'t carry its drop-in exclusion: on LWR 3 Install.cmd adds the line to '
-                                'DefaultRandomSpawns.ini, and by hand the README gives it.')
+                warnings.append('The pack\'s ini can\'t carry its drop-in exclusion (LWR undoes a pack folder\'s config once it '
+                                'has read its lines): Install.cmd adds the line to DefaultRandomSpawns.ini, and by hand the '
+                                'README gives it.')
             for src, _, _ in package_files:
                 if src.suffix.lower() == '.upk' and packs.package_guid(src) == bytes(16):
                     warnings.append(f'{src.name} has an all-zero GUID: LWR takes such a map file as missing and skips its lines.')
-            mine = [l.decode('latin-1') for l in on_card['block'] if pack_card.parse_record(l) is not None]
-            zone_lines = [l.decode('latin-1') for l in zones if pack_card.parse_record(l) is not None]
+            mine = [l.decode('latin-1') for l in in_pack['block'] if pack_lines.parse_record(l) is not None]
+            zone_lines = [l.decode('latin-1') for l in zones if pack_lines.parse_record(l) is not None]
             picture_lines = [f'Pictures=(Map="{variant}", Picture="{library}.{base}")'] if library else []
             # what Long War Rebalance is told of the map (the manifest's config.mapInfo: LWR 3.00.00 beta 17's map info)
-            info_lines = [l for l in (m.get('config') or {}).get('mapInfo') or [] if pack_card.parse_record(l) is not None]
-            # the card's lines typed now: one the card can't hold leaves this project out, with why (review finding 44)
-            pack_card.from_lines('check', mine + picture_lines + zone_lines + info_lines)
+            info_lines = [l for l in (m.get('config') or {}).get('mapInfo') or [] if pack_lines.parse_record(l) is not None]
+            # the pack's lines typed now: one the game can't read leaves this project out, with why (review finding 44)
+            pack_lines.check_lines(mine + picture_lines + zone_lines + info_lines)
             part = dict(id=project_id, name=name, variant=variant, base=base, mode=its, quick=bool(m.get('quick')),
-                              intros=_intros_of(m), introActions=_intro_actions(m),
-                              revision=(m.get('project') or {}).get('revision'), buildId=m.get('buildId'), folder=folder,
-                              files=sorted(src.name for src, _, _ in package_files),
-                              records=[l.decode('latin-1') for l in plan['block']], switch=switch, keep=keep,
-                              cardLines=mine, ownPicture=own, pictureFrom=f'{library}.{base}' if library else None,
-                              landingZones=[l.decode('latin-1') for l in zones] or None,
-                              **({'mapInfo': info_lines} if info_lines else {}),
-                              **({'dropInExclusion': exclusion} if exclusion else {}),
-                              **({'ownZones': True} if (m.get('config') or {}).get('landingZonesFromProject') else {}),
-                              # the maps its pieces of other maps came from, for the record (no folder of this PC)
-                              donors=[{k: d.get(k) for k in ('map', 'sha256', 'pieces')} for d in m.get('donors') or []],
-                              warnings=warnings)
+                        intros=_intros_of(m), introActions=_intro_actions(m),
+                        revision=(m.get('project') or {}).get('revision'), buildId=m.get('buildId'), folder=folder,
+                        files=sorted(src.name for src, _, _ in package_files),
+                        records=[l.decode('latin-1') for l in plan['block']], switch=switch, keep=keep,
+                        packLines=mine + picture_lines + zone_lines + info_lines, ownPicture=own,
+                        pictureFrom=f'{library}.{base}' if library else None,
+                        landingZones=[l.decode('latin-1') for l in zones] or None,
+                        **({'mapInfo': info_lines} if info_lines else {}),
+                        **({'dropInExclusion': exclusion} if exclusion else {}),
+                        **({'ownZones': True} if (m.get('config') or {}).get('landingZonesFromProject') else {}),
+                        # the maps its pieces of other maps came from, for the record (no folder of this PC)
+                        donors=[{k: d.get(k) for k in ('map', 'sha256', 'pieces')} for d in m.get('donors') or []],
+                        warnings=warnings)
         except (OSError, ValueError, KeyError, TypeError, installs.InstallError) as error:
             skipped.append(dict(id=project_id, name=name, error=str(error)))
             continue
         files.update(staged)
-        card_zones += zone_lines
-        card_pictures += picture_lines
-        card_info += info_lines
         parts.append(part)
     if not parts:
         raise ProjectError(409, 'Not made: none of the chosen projects has a build to pack. '
                            + ' '.join(f'{s["name"]}: {s["error"]}' for s in skipped), skipped=skipped)
-    # the packed maps' editor projects, when asked for: each saved file as it is on disk, under projects/, and its map
-    # picture beside it
-    shared, project_data = [], {}
-    if request.get('projectFiles') is True:
-        for p in parts:
-            try: document, data, digest, path = projects.capture(p['id'])
-            except ProjectError as error:
-                p['warnings'].append(f'Its editor project is not in the pack: {error.message}')
-                continue
-            project_data[path.name] = data
-            entry = dict(id=p['id'], name=p['name'], file=path.name, revision=document.get('revision'),
-                         buildRevision=p['revision'], sha256=digest)
-            picture = pictures.project_picture(projects, document)
-            if picture is not None:
-                try:
-                    project_data[pictures.beside(path).name] = picture.read_bytes()
-                    entry['picture'] = pictures.beside(path).name
-                except OSError: pass
-            shared.append(entry)
+    shared, project_data = _project_files(projects, request, parts)
     # the pack's mode: its maps' own, or "mixed" when some replace and some are added
     mode = parts[0]['mode'] if len({p['mode'] for p in parts}) == 1 else 'mixed'
-    try: record = _pack_record(projects, builds, request, parts, game, now)
+    try: record = _pack_record(projects, builds, request, parts, now)
     except packs.PackError as error: raise ProjectError(409, f'Not made: {error}')
     name, pack_folder = record['name'], record['folder']
     pack_name = '%s v%d%s' % (name, record['version'], ' by %s' % record['author'] if record.get('author') else '')
     # one copy of each landing intro for all the maps, in place of each build's own (F-142); the lines then stream it
     intro_files = _shared_intros(parts, files, work, record, cooked)
-    card_maps = [l for p in parts for l in p['cardLines']]
-    card_lines = card_maps + card_pictures + card_zones + card_info
-    try: card_data, card_notes = pack_card.from_lines(pack_name, card_lines)
-    except ValueError as error: raise ProjectError(409, f'Not made: the pack\'s card could not be written ({error}).')
-    card_file = pack_card.file_name(record['card'])
-    # a display name two lines of the pack share: LWR uses the later line alone
-    seen, shared_names = {}, []
-    for line in card_maps:
-        display = pack_card.parse_record(line).fields.get('DisplayName', '')
-        if display.lower() in seen and display not in shared_names: shared_names.append(display)
-        seen[display.lower()] = True
-    notes = card_notes + [f'Two lines of the pack have the display name "{d}": LWR uses the later one alone.' for d in shared_names]
-    other = packs.installed_cards(cooked).get(record['card'])
-    if other is not None and other.parent.name.lower() != pack_folder.lower():
-        notes.append(f'The install the editor reads has another card numbered {record["card"]:04d}, in the folder {other.parent.name}.')
-    in_folder = sorted(list(files) + [card_file, 'README.txt'], key=str.lower)
-    described = dict(schema=PACK_SCHEMA, schemaVersion=2, editorVersion=VERSION, name=name, mode=mode,
-                     id=pack_folder, folder=pack_folder, pack=record,
-                     card=dict(file=card_file, number=record['card'], packName=pack_name, lines=card_lines),
+    try: ini_data, ini_lines = _ini(parts, pack_name)
+    except ValueError as error: raise ProjectError(409, f'Not made: the pack\'s {pack_lines.INI_FILE} could not be written ({error}).')
+    # nothing in the folder the game would merge into its config but the pack's ini (a build holds map packages only)
+    if any(n.lower().endswith(('.ini', '.int')) for n in files):
+        raise ProjectError(500, 'Not made: a build of the pack holds a config file, which the game would merge into its own.')
+    notes = _pack_notes(ini_lines, files, cooked, pack_folder)
+    in_folder = sorted(list(files) + [pack_lines.INI_FILE, 'README.txt'], key=str.lower)
+    described = dict(schema=PACK_SCHEMA, schemaVersion=3, editorVersion=VERSION, name=name, mode=mode,
+                     id=pack_folder, folder=pack_folder, pack=record, root=f'{COOKED}/{pack_lines.FOLDER}',
+                     ini=dict(file=pack_lines.INI_FILE, lines=ini_lines),
+                     oldCard='LWRMapPack_%04d.upk' % record['card'],
                      madeAt=now.isoformat(timespec='seconds'), game=kind_label(game) if game is not None else None,
                      maps=[{**{k: p[k] for k in ('id', 'name', 'variant', 'base', 'mode', 'quick', 'revision', 'buildId', 'files',
-                                              'records', 'switch', 'keep', 'landingZones', 'donors', 'warnings', 'cardLines',
+                                              'records', 'switch', 'keep', 'landingZones', 'donors', 'warnings', 'packLines',
                                               'ownPicture', 'pictureFrom')},
                            **({'ownZones': True} if p.get('ownZones') else {}),
                            **({'mapInfo': p['mapInfo']} if p.get('mapInfo') else {}),
@@ -737,14 +724,88 @@ def _pack(projects, builds, player, request, chosen, mode, now, work):
                      files={n: digest for n, (_, digest) in sorted(files.items())},
                      folderFiles=in_folder, introFiles=intro_files, notes=notes,
                      **({'projects': shared} if shared else {}))
-    folder = builds.output / PACKS
-    target = folder / record['zip']
-    temp = target.with_suffix('.zip.tmp')
+    target = builds.output / PACKS / record['zip']
     # no text of the pack names a folder of this computer: each build's manifest goes as its public fields, and every
     # text the pack writes is scrubbed of the folders the editor knows (review finding 14); the editor projects, when
     # asked for, go byte for byte as saved
     scrub = scrubber(dict(builds=builds.output, projects=projects.root, cache=getattr(builds, 'cache', None), game=game,
                           install=_targets(player)[0], temp=tempfile.gettempdir(), home=Path.home()))
+    _write_zip(target, described, parts, files, ini_data, project_data, scrub)
+    if scrub.unknown:
+        notes.append(f'{scrub.unknown} text{"s" if scrub.unknown > 1 else ""} of the pack named a folder of this computer '
+                     'that the editor was not told of: <folder> or <user> stands in its place in the zip.')
+    packs.save(projects.root, record)
+    return dict(zip=str(target), name=name, mode=mode, size=target.stat().st_size, folder=pack_folder, card=record['card'],
+                version=record['version'], notes=notes,
+                packed=[dict(id=p['id'], name=p['name'], variant=p['variant'], mode=p['mode'], warnings=p['warnings']) for p in parts],
+                skipped=skipped, projects=[s['file'] for s in shared])
+
+
+def _project_files(projects, request, parts):
+    """The packed maps' editor projects, when the request asks for them: ([one entry per project for pack.json],
+    {file name: bytes}), each saved file as it is on disk, for projects/, its map picture beside it."""
+    shared, project_data = [], {}
+    if request.get('projectFiles') is not True: return shared, project_data
+    for p in parts:
+        try: document, data, digest, path = projects.capture(p['id'])
+        except ProjectError as error:
+            p['warnings'].append(f'Its editor project is not in the pack: {error.message}')
+            continue
+        project_data[path.name] = data
+        entry = dict(id=p['id'], name=p['name'], file=path.name, revision=document.get('revision'),
+                     buildRevision=p['revision'], sha256=digest)
+        picture = pictures.project_picture(projects, document)
+        if picture is not None:
+            try:
+                project_data[pictures.beside(path).name] = picture.read_bytes()
+                entry['picture'] = pictures.beside(path).name
+            except OSError: pass
+        shared.append(entry)
+    return shared, project_data
+
+
+def _ini(parts, pack_name):
+    """The pack's XComLWRMapPacks.ini (pack_lines.ini_text), each map's lines under a comment naming it: (its bytes,
+    its lines in the file's order without their +), read back with no problem the game would meet."""
+    groups = [('%s: %s, a variant of %s, %s' % (p['variant'], p['name'], p['base'],
+                                                'in its place' if p['mode'] == 'replace' else 'beside it'), p['packLines'])
+              for p in parts]
+    notes = ['Made with the XCOM Map Workshop %s for Long War Rebalance 3.00.00 beta 18 or later.' % VERSION,
+             'Its folder goes into XEW\\XComGame\\CookedPCConsole\\%s; to take the pack out, delete the folder.' % pack_lines.FOLDER,
+             'These lines may be edited: a change takes effect at the next game start.']
+    data = pack_lines.ini_text(groups, pack_name, notes)
+    held = pack_lines.read_ini(data)
+    if held['problems']: raise pack_lines.LineError('; '.join(held['problems']))
+    return data, held['lines']
+
+
+def _pack_notes(ini_lines, files, cooked, pack_folder):
+    """The export's notes on the pack as a whole: the ini's own (a key LWR passes over), two map lines LWR takes for
+    one (a DisplayName and a ShipType they share: the later is used), and a map file whose name another file in the
+    install the editor reads has, outside this pack's own folders (the game uses one of two files of a name)."""
+    _, notes = pack_lines.check_lines(ini_lines)
+    seen, shared = set(), []
+    for line in ini_lines:
+        record = pack_lines.parse_record(line)
+        if record.kind != 'Maps': continue
+        display = record.fields.get('DisplayName', '')
+        key = (display.lower(), pack_lines.ship_number(record.fields.get('ShipType', 0)))
+        if key in seen and display not in shared: shared.append(display)
+        seen.add(key)
+    notes += [f'Two lines of the pack have the display name "{d}" and one ShipType: LWR uses the later one alone.' for d in shared]
+    same = packs.same_names(cooked, [n for n in files if n.lower().endswith('.upk')],
+                            own=[f'{pack_lines.FOLDER}/{pack_folder}', pack_folder])
+    for file, where in same.items():
+        notes.append(f'{file} is also in {", ".join(where)} of the game install the editor reads: the game uses one of two '
+                     'files of a name.')
+    return notes
+
+
+def _write_zip(target, described, parts, files, ini_data, project_data, scrub):
+    """The pack's zip written beside its place and put there whole (review finding 46: nothing is left of one that
+    failed part-way)."""
+    temp = target.with_suffix('.zip.tmp')
+    there = f'{COOKED}/{pack_lines.FOLDER}/{described["folder"]}'
     try:
         with zipfile.ZipFile(temp, 'w', zipfile.ZIP_DEFLATED) as z:
             z.writestr('README.txt', scrub(pack_readme(described, parts)).encode('latin-1', 'replace'))
@@ -752,11 +813,10 @@ def _pack(projects, builds, player, request, chosen, mode, now, work):
             z.writestr('Install.cmd', pack_scripts.INSTALL_CMD)
             z.writestr('Uninstall.cmd', pack_scripts.UNINSTALL_CMD)
             z.writestr('pack-tools/pack.ps1', pack_scripts.PS1)
-            z.writestr(f'{COOKED}/{pack_folder}/{card_file}', card_data)
-            z.writestr(f'{COOKED}/{pack_folder}/README.txt',
-                       scrub(folder_readme(described, parts)).encode('latin-1', 'replace'))
+            z.writestr(f'{there}/{pack_lines.INI_FILE}', ini_data)
+            z.writestr(f'{there}/README.txt', scrub(folder_readme(described, parts)).encode('latin-1', 'replace'))
             for n, (src, _) in sorted(files.items()):
-                z.write(src, f'{COOKED}/{pack_folder}/{n}')
+                z.write(src, f'{there}/{n}')
             for p in parts:
                 readme, manifest = p['folder'] / 'README.txt', p['folder'] / 'manifest.json'
                 if readme.is_file():
@@ -770,15 +830,7 @@ def _pack(projects, builds, player, request, chosen, mode, now, work):
     except OSError as error:
         raise ProjectError(500, f'Not made: the zip could not be written ({error}).')
     finally:
-        temp.unlink(missing_ok=True)        # a zip that failed part-way is not left behind (review finding 46)
-    if scrub.unknown:
-        notes.append(f'{scrub.unknown} text{"s" if scrub.unknown > 1 else ""} of the pack named a folder of this computer '
-                     'that the editor was not told of: <folder> or <user> stands in its place in the zip.')
-    packs.save(projects.root, record)
-    return dict(zip=str(target), name=name, mode=mode, size=target.stat().st_size, folder=pack_folder, card=record['card'],
-                version=record['version'], notes=notes,
-                packed=[dict(id=p['id'], name=p['name'], variant=p['variant'], mode=p['mode'], warnings=p['warnings']) for p in parts],
-                skipped=skipped, projects=[s['file'] for s in shared])
+        temp.unlink(missing_ok=True)
 
 
 def pack_list(projects, builds):

@@ -52,7 +52,7 @@ export const ADDED_KINDS = {
 export const addedMission = kind => ({ type: kind.split('/')[0], label: ADDED_KINDS[kind]?.label ?? kind, streams: [], added: true });
 
 // What Long War Rebalance is told of a map (the project's `lwrMapInfo`, schema 6; missions.py's MAP_INFO, pinned by
-// tests/twin_constants.json): LWR 3.00.00 beta 17's map info, which a map pack's card carries. Each of the project's
+// tests/twin_constants.json): LWR 3.00.00 beta 17's map info, which a map pack's ini carries. Each of the project's
 // keys with LWR's key and the values LWR takes. alienDensity: the largest abduction the map suits (a larger one is
 // moved to another map). holdTheLine: No keeps Hold the Line off the map. A key left out is Unknown to LWR: any
 // abduction size, Hold the Line can happen, and for a map that takes a vanilla map's place in a pack, that map's own.

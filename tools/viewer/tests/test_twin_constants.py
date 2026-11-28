@@ -53,15 +53,15 @@ class TwinConstants(unittest.TestCase):
                               headroom=compiler_tables.HEADROOM), TWIN['ladders'])
 
     def test_what_long_war_rebalance_is_told_of_a_map(self):
-        # the project's lwrMapInfo keys with LWR's keys and values (web/missions.js MAP_INFO); the card's writer
-        # knows the same keys and values (pack_card.INFO_VALUES)
+        # the project's lwrMapInfo keys with LWR's keys and values (web/missions.js MAP_INFO); a map pack's lines
+        # know the same keys and values (pack_lines.INFO_VALUES)
         import missions
-        import pack_card
+        import pack_lines
         self.assertEqual({k: [key, list(values)] for k, (key, values) in missions.MAP_INFO.items()}, TWIN['lwrMapInfo'])
         self.assertEqual(list(missions.MAP_INFO), list(TWIN['lwrMapInfo']))
-        self.assertEqual({key: values for key, values in missions.MAP_INFO.values()}, pack_card.INFO_VALUES)
+        self.assertEqual({key: values for key, values in missions.MAP_INFO.values()}, pack_lines.INFO_VALUES)
         self.assertEqual(missions.map_info_lines('EXP_Market', dict(holdTheLine='No', alienDensity='Moderate')),
-                         [pack_card.info_text('EXP_Market', 'AlienDensity', 'Moderate'), pack_card.info_text('EXP_Market', 'HoldTheLine', 'No')])
+                         [pack_lines.info_text('EXP_Market', 'AlienDensity', 'Moderate'), pack_lines.info_text('EXP_Market', 'HoldTheLine', 'No')])
         self.assertTrue(missions.valid_map_info({}))
         self.assertFalse(missions.valid_map_info(dict(alienDensity='Huge')))
         self.assertEqual(missions.map_info_words(dict(alienDensity='Heavy', holdTheLine='No')), 'abductions up to Heavy, no Hold the Line')

@@ -755,8 +755,8 @@ def readme(m):
     if c['miniMods']:
         lines += ['', 'DefaultMiniMods.ini, beside %s\'s rules (optional):' % m['source']['map']] + c['miniMods']
     if c.get('mapInfo'):
-        lines += ['', '%s or later, what it is told of the map (a map pack made in the editor carries these on its card; by '
-                  'hand they go in the pack\'s block in DefaultLWRMapPacks.ini):' % mission_kinds.MAP_INFO_SINCE] + c['mapInfo']
+        lines += ['', '%s or later, what it is told of the map (a map pack made in the editor carries these in its '
+                  'XComLWRMapPacks.ini; by hand they go there, each line with a + in front):' % mission_kinds.MAP_INFO_SINCE] + c['mapInfo']
     base = m['source']['map']
     lines += [
         '',
@@ -1987,7 +1987,7 @@ class Build:
             if lines['dropInExclusion'].get('why'):
                 self.echo('spawn rule: nothing to write on this install: %s' % lines['dropInExclusion']['why'])
         if self.map_info:
-            # what Long War Rebalance is told of the map: lines for a map pack's block, which a pack's card carries
+            # what Long War Rebalance is told of the map: lines for a map pack's XComLWRMapPacks.ini
             lines['mapInfo'] = mission_kinds.map_info_lines(self.variant, self.map_info)
         if self.landing_zones and self.landing_zones.get('own'):
             # Land here on a plain install (Play in game with one zone): the spawn group each own zone's landing is

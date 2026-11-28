@@ -1,8 +1,10 @@
 """A map pack's zip (manager.pack) on the temporary game installs of viewer_fixtures.PlayInstalls:
 - review finding 13: a project left out (a file of another build's name with other bytes, the conflict last in its
-  manifest) leaves nothing in the pack: no file, card line, picture or README line;
+  manifest) leaves nothing in the pack: no file, line of its ini, picture or README line;
 - review finding 14: no text in the zip names a folder of this computer, with the editor projects in it or not;
-- review finding 44: a card line the card can't hold leaves its project out, with why;
+- review finding 44: a line the game can't read leaves its project out, with why;
+- the export's notes (fixes batch, B2): a map name the game cuts before it looks for a picture, a map file of a name
+  another file of the install has, two lines LWR takes for one (a DisplayName and a ShipType);
 - review finding 46: a zip that fails part-way answers why and leaves no .zip.tmp; Game maps refuses records that
   are no ids."""
 import hashlib
@@ -20,10 +22,8 @@ import installs  # noqa: E402  (it puts tools/bake on the path)
 import deploy_fixture as dep  # noqa: E402
 import gamemaps  # noqa: E402
 import manager  # noqa: E402
-sys.path.insert(0, str(HERE.parents[1] / 'upk'))
-import pack_card  # noqa: E402
 from projects import ProjectError  # noqa: E402
-from viewer_fixtures import ID, VARIANT, ManagerInstalls, PlayInstalls, record  # noqa: E402
+from viewer_fixtures import ID, VARIANT, ManagerInstalls, PlayInstalls, pack_ini, record  # noqa: E402
 from viewer_fixtures import SECOND_ID as OTHER_ID, SECOND_VARIANT as OTHER  # noqa: E402
 
 TEXT = ('.txt', '.json', '.cmd', '.ps1')
@@ -64,13 +64,14 @@ class PackExport(unittest.TestCase):
         for name, digest in described['files'].items():
             member = next(n for n in entries if n.endswith('/' + name))
             self.assertEqual(hashlib.sha256(entries[member]).hexdigest(), digest)
-        card = pack_card.read(entries[f'CookedPCConsole/{r["folder"]}/{described["card"]["file"]}'])
-        self.assertEqual({m['Name'] for m in card['Maps']}, {VARIANT})
-        self.assertEqual({z['MapName'] for z in card['LZArray']}, {VARIANT})
+        with zipfile.ZipFile(r['zip']) as z: ini = pack_ini(z, described)
+        self.assertEqual({m['Name'] for m in ini['Maps']}, {VARIANT})
+        self.assertEqual({z['MapName'] for z in ini['LZArray']}, {VARIANT})
+        self.assertNotIn(OTHER.encode(), ini['data'])
         self.assertNotIn(OTHER, entries['README.txt'].decode('latin-1'))
-        self.assertEqual(entries[f'CookedPCConsole/{r["folder"]}/{clash}'], b'intro copy')     # the accepted build's
+        self.assertEqual(entries[f'CookedPCConsole/LWRMapPacks/{r["folder"]}/{clash}'], b'intro copy')     # the accepted build's
 
-    def test_a_card_line_the_card_cant_hold_leaves_its_project_out(self):
+    def test_a_line_the_game_cant_read_leaves_its_project_out(self):
         self.package()
         self.second()
         path, m = self.manifest(OTHER)
@@ -86,6 +87,43 @@ class PackExport(unittest.TestCase):
             manager.pack(self.store, self.builds, self.player(), dict(projects=[OTHER_ID], mode='additional', name='Bad alone'))
         self.assertEqual(error.exception.status, 409)
         self.assertIn('abc', error.exception.message)
+
+    def test_the_export_notes_what_the_game_may_trip_on(self):
+        """Notes, nothing refused: a map whose name holds an ending the game cuts before it looks for a picture (each
+        such map, with a picture of its own or not); a map file whose name another file under the install's
+        CookedPCConsole has, outside the pack's own folders (the game uses one of two files of a name)."""
+        import packs
+        self.package()
+        cooked = self.lwr / 'XEW/XComGame/CookedPCConsole'
+        (cooked / 'Someone').mkdir()
+        (cooked / 'Someone' / f'{VARIANT}.upk').write_bytes(b'x')
+        (cooked / 'LWRMapPacks' / 'Noted').mkdir(parents=True)
+        (cooked / 'LWRMapPacks' / 'Noted' / f'{VARIANT}.upk').write_bytes(b'x')      # the pack's own place: no note
+        (cooked / 'Noted').mkdir()
+        (cooked / 'Noted' / f'{VARIANT}.upk').write_bytes(b'x')                      # its old place: no note either
+        with mock.patch.object(packs, 'picture_ending', lambda variant: '_Rescue'):
+            r = manager.pack(self.store, self.builds, self.player(), dict(projects=[ID], mode='additional', name='Noted'))
+        self.assertEqual(r['folder'], 'Noted')
+        self.assertTrue(any('"_Rescue"' in w and 'picture' in w for w in r['packed'][0]['warnings']), r['packed'][0]['warnings'])
+        self.assertEqual([n for n in r['notes'] if 'is also in' in n],
+                         [f'{VARIANT}.upk is also in CookedPCConsole\\Someone of the game install the editor reads: the game '
+                          'uses one of two files of a name.'])
+        self.assertEqual(packs.same_names(cooked, [f'{VARIANT}.upk', 'URB_Bar.upk', 'Nothing.upk']),
+                         {f'{VARIANT}.upk': ['CookedPCConsole\\LWRMapPacks\\Noted', 'CookedPCConsole\\Noted', 'CookedPCConsole\\Someone'],
+                          'URB_Bar.upk': ['CookedPCConsole itself']})
+
+    def test_two_lines_the_game_takes_for_one_are_noted(self):
+        """LWR 3.00.00 beta 18 swaps a line in by its DisplayName and ShipType: two of the pack's lines with both alike
+        are noted (the later is used), two with one DisplayName and two ShipTypes (a COverseer map's Destroyer and
+        Raider lines) are right."""
+        line = dep.set_field(dep.set_field(record('bar'), 'DisplayName', 'COverseer_X (Crashed Destroyer Ship X) |5'),
+                             'ShipType', 'eShip_UFOLargeScout', quoted=False)
+        raider = dep.set_field(line, 'ShipType', '11', quoted=False)
+        lines = [l.decode('latin-1') for l in (line, raider)]
+        self.assertEqual(manager._pack_notes(lines, {}, None, 'P'), [])
+        notes = manager._pack_notes(lines + [line.decode('latin-1')], {}, None, 'P')
+        self.assertEqual(notes, ['Two lines of the pack have the display name "COverseer_X (Crashed Destroyer Ship X) |5" and '
+                                 'one ShipType: LWR uses the later one alone.'])
 
     def test_no_text_of_the_pack_names_a_folder_of_this_computer(self):
         """The build's manifest holds absolute paths (project.file, source.file, work, the stages' and a donor's file)

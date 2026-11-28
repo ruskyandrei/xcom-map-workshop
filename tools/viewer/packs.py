@@ -1,5 +1,5 @@
 """Saved map packs: what the project manager remembers of each pack it exported, so that the pack can be exported
-again with the same maps, folder and card number (LWR map packs plan, section 7).
+again with the same maps, folder and number (LWR map packs plan, section 7).
 
 A record is <projects>\\packs\\<Folder>.json, written at every export:
 
@@ -7,10 +7,14 @@ A record is <projects>\\packs\\<Folder>.json, written at every export:
    maps: [{project (id), name, variant, mode}], exportedAt, zip (the file's name in <builds>\\Map packs)}
 
 - folder: the pack's name made one word (letters, digits and _, 24 characters at most), fixed at the first export. It
-  is the folder a player copies into CookedPCConsole, the record's file name and the pack's id in a game's ledger.
-- card: the number of the pack's card, LWRMapPack_<nnnn>.upk, drawn at random at the first export from the numbers no
-  other record and no card in the install the editor reads has, and kept from then on (a player with two packs of one
-  number renames one card).
+  is the folder a player copies into CookedPCConsole\\LWRMapPacks, the record's file name and the pack's id in a game's
+  ledger.
+- card: the pack's number, 0 to 9999, drawn at random at the first export from the numbers no other record has, and
+  kept from then on; not shown. The game reads no card any more (LWR 3.00.00 beta 18 reads a pack's folder and its
+  XComLWRMapPacks.ini), but two things hang on it: the pack's one copy of each landing intro is named with it
+  (manager.intro_file: maps' lines and saves name that file, so it stays the same between versions), and Install.cmd
+  tells this pack's copy made by the editor 0.6.0 to 0.7.2 by its card's name, LWRMapPack_<nnnn>.upk (pack.json's
+  oldCard).
 - version: 1 at the first export, raised by one at each.
 
 The same record is the `pack` part of pack.json in the pack's zip, so a pack whose record is gone (another computer,
@@ -32,12 +36,12 @@ import paths  # noqa: E402
 paths.use('upk')
 import atomic_files  # noqa: E402
 import upkinfo  # noqa: E402
+from settings import COOKED  # noqa: E402
 
 SCHEMA = 'xcom-map-workshop/pack'
 FOLDER = 'packs'
 FOLDER_LIMIT = 24
 NAME = re.compile(r'[A-Za-z][A-Za-z0-9_]{0,%d}' % (FOLDER_LIMIT - 1))
-CARD = re.compile(r'LWRMapPack_(\d{4})\.upk', re.I)
 # what the game strips from a map's name before it looks for the map's own picture (LWR's PackMapPicture)
 PICTURE_ENDINGS = ('_Bomb', '_Rescue', '_Extraction', '_Assault')
 
@@ -97,20 +101,28 @@ def forget(projects_root, folder):
     return True
 
 
-def installed_cards(cooked):
-    """{number: where} of every card under an install's CookedPCConsole (sub-folders too)."""
+def same_names(cooked, names, own=()):
+    """{file name: [where]} of the `names` (a pack's files) that a file under an install's CookedPCConsole has too
+    (sub-folders as well: the game finds a package in any of them, and uses one of two files of a name), outside the
+    folders `own` (relative to CookedPCConsole: the pack's own places). `where` reads 'CookedPCConsole itself' or
+    'CookedPCConsole\\<folder>'."""
     out = {}
     if cooked is None or not Path(cooked).is_dir(): return out
-    for path in Path(cooked).rglob('LWRMapPack_*.upk'):
-        m = CARD.fullmatch(path.name)
-        if m: out.setdefault(int(m.group(1)), path)
+    wanted = {n.lower(): n for n in names}
+    skip = [tuple(p.lower() for p in Path(o).parts) for o in own]
+    for path in sorted(Path(cooked).rglob('*')):
+        if path.name.lower() not in wanted or not path.is_file(): continue
+        folder = tuple(p.lower() for p in path.parent.relative_to(cooked).parts)
+        if any(folder[:len(s)] == s for s in skip): continue
+        where = f'{COOKED} itself' if not folder else '\\'.join((COOKED,) + path.parent.relative_to(cooked).parts)
+        out.setdefault(wanted[path.name.lower()], []).append(where)
     return out
 
 
 def draw_number(taken, rng=random):
-    """A card number from 0000 to 9999 that is not in `taken`."""
+    """A pack's number from 0000 to 9999 that is not in `taken`."""
     free = [n for n in range(10000) if n not in taken]
-    if not free: raise PackError('every card number from 0000 to 9999 is in use')
+    if not free: raise PackError('every pack number from 0000 to 9999 is in use')
     return rng.choice(free)
 
 

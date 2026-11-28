@@ -8,7 +8,6 @@ import json
 from pathlib import Path
 import re
 import shutil
-import subprocess
 import sys
 import threading
 import unittest
@@ -24,11 +23,11 @@ import deploy_fixture as dep  # noqa: E402
 import gamemaps  # noqa: E402
 import manager  # noqa: E402
 sys.path.insert(0, str(HERE.parents[1] / 'upk'))
-import pack_card  # noqa: E402
+import pack_lines  # noqa: E402
 import maplist  # noqa: E402
 from projects import ProjectError  # noqa: E402
 from viewer_fixtures import (ID, MUTATOR_LOADER, PLAY, RANDOM_SPAWNS, VARIANT, ManagerInstalls, document,  # noqa: E402
-                             record)
+                             pack_ini, record)
 from viewer_fixtures import SECOND_ID as OTHER_ID, SECOND_VARIANT as OTHER  # noqa: E402
 from viewer import Handler, LocalServer  # noqa: E402
 
@@ -125,7 +124,7 @@ class Manager(ManagerInstalls, unittest.TestCase):
 
     def test_the_builds_time_of_day_goes_with_its_record_to_a_campaign_a_play_and_a_pack(self):
         # the time of day (game-likeness plan, T-S2): the Build writes the record's TimeOfDay (build.config_lines); the
-        # campaign install, a play and a map pack's card carry the record as the Build wrote it
+        # campaign install, a play and a map pack's ini carry the record as the Build wrote it
         self.assertEqual(dep.unquoted(record('bar'), 'TimeOfDay'), 'eMissionTime_Night')
         day = dep.set_field(dep.set_field(dep.set_field(record('bar'), 'Name', VARIANT), 'DisplayName',
                                           f'{VARIANT} (Bar remix, Abduction) |0'), 'TimeOfDay', 'eMissionTime_Day', quoted=False)
@@ -147,7 +146,7 @@ class Manager(ManagerInstalls, unittest.TestCase):
         r = manager.pack(self.store, self.builds, player, dict(projects=[ID], mode='additional', name='Day pack'))
         with zipfile.ZipFile(r['zip']) as z:
             described = json.loads(z.read('pack.json'))
-            held = pack_card.read(z.read(f'CookedPCConsole/{described["folder"]}/{described["card"]["file"]}'))
+            held = pack_ini(z, described)
         self.assertEqual([m['TimeOfDay'] for m in held['Maps']], ['eMissionTime_Day'])
 
     def test_additional_adds_the_variant_to_the_rotation_and_replace_comments_the_map_out(self):
@@ -323,22 +322,28 @@ class Manager(ManagerInstalls, unittest.TestCase):
             names = set(z.namelist())
             readme = z.read('README.txt').decode('latin-1')
             described = json.loads(z.read('pack.json'))
-            self.assertEqual(z.read(f'CookedPCConsole/My_pack/{OTHER}.upk'), b'second map')
-            held = pack_card.read(z.read(f'CookedPCConsole/My_pack/{described["card"]["file"]}'))
-            inside = z.read('CookedPCConsole/My_pack/README.txt').decode('latin-1')
-        # the pack is one folder: the maps, the card, a README (LWR map packs plan, 6.1)
-        self.assertLessEqual({'README.txt', 'pack.json', f'CookedPCConsole/My_pack/{VARIANT}.upk',
-                              f'CookedPCConsole/My_pack/CIN_DropshipIntros_{VARIANT}.upk',
+            self.assertEqual(z.read(f'CookedPCConsole/LWRMapPacks/My_pack/{OTHER}.upk'), b'second map')
+            held = pack_ini(z, described)
+            inside = z.read('CookedPCConsole/LWRMapPacks/My_pack/README.txt').decode('latin-1')
+        # the pack is one folder for the game's LWRMapPacks: the maps, XComLWRMapPacks.ini, a README (fixes batch, B2)
+        self.assertLessEqual({'README.txt', 'pack.json', f'CookedPCConsole/LWRMapPacks/My_pack/{VARIANT}.upk',
+                              'CookedPCConsole/LWRMapPacks/My_pack/XComLWRMapPacks.ini',
+                              f'CookedPCConsole/LWRMapPacks/My_pack/CIN_DropshipIntros_{VARIANT}.upk',
                               f'packages/{VARIANT}/manifest.json', f'packages/{OTHER}/manifest.json'}, names)
-        self.assertFalse(any(n.startswith('XEW/') for n in names))
+        self.assertFalse(any(n.startswith('XEW/') or n.lower().endswith('.upk') and 'LWRMapPack_' in n for n in names))
         self.assertEqual((described['schemaVersion'], described['folder'], described['id'], target.name),
-                         (2, 'My_pack', 'My_pack', 'My_pack v1.zip'))
-        self.assertEqual((r['folder'], r['version'], r['card']), ('My_pack', 1, described['card']['number']))
-        self.assertEqual(described['card']['file'], 'LWRMapPack_%04d.upk' % r['card'])
-        self.assertIn(described['card']['file'], inside)
-        # the card: every record of both maps, each under the display name of the base record it replaces (a card
-        # comments nothing out: LWR swaps a line in by its display name), then each map's landing zones
-        self.assertEqual((held['PackName'], held['Format']), ('My pack v1', 1))
+                         (3, 'My_pack', 'My_pack', 'My_pack v1.zip'))
+        self.assertNotIn('card', described)
+        self.assertEqual((r['folder'], r['version'], r['card']), ('My_pack', 1, described['pack']['card']))
+        self.assertEqual((described['ini']['file'], described['oldCard'], described['root']),
+                         ('XComLWRMapPacks.ini', 'LWRMapPack_%04d.upk' % r['card'], 'CookedPCConsole/LWRMapPacks'))
+        self.assertIn('XComLWRMapPacks.ini', inside)
+        self.assertIn('CookedPCConsole\\LWRMapPacks', inside)
+        # the ini: every record of both maps, each under the display name of the base record it replaces (a pack
+        # comments nothing out: LWR swaps a line in by its display name and ship type), each map's landing zones with it
+        self.assertEqual(held['problems'], [])
+        self.assertTrue(held['data'].startswith(b'[XComMutator.LWRMapPacks]\r\n; ===== My pack v1 =====\r\n'))
+        self.assertIn(f'\r\n; --- {VARIANT}: Bar remix, a variant of URB_Bar, in its place ---\r\n'.encode(), held['data'])
         self.assertEqual([(m['Name'], m['DisplayName']) for m in held['Maps']],
                          [(v, d) for v in (VARIANT, OTHER)
                           for d in (dep.field(record('bar'), 'DisplayName'), 'URB_Bar_Terror (Terror) |0', 'URB_Bar_Bomb (Bomb) |0')])
@@ -346,10 +351,13 @@ class Manager(ManagerInstalls, unittest.TestCase):
         self.assertTrue(all(f'CIN_DropshipIntros_{VARIANT}' in [x['MapName'] for x in m['StreamingMaps']] for m in held['Maps'][:3]))
         self.assertEqual({z_['MapName'] for z_ in held['LZArray']}, {VARIANT, OTHER})
         self.assertEqual(held['Pictures'], [])                           # the made-up install has no map pictures
-        self.assertEqual(described['card']['lines'][0], described['maps'][0]['cardLines'][0])
-        self.assertTrue(any('have the display name' in n for n in r['notes']))    # two maps replacing one: the later line wins
-        self.assertIn('LONG WAR REBALANCE 3.00.00 beta 15', readme)
-        self.assertIn('     the folder My_pack', readme)
+        first = described['maps'][0]['packLines']
+        self.assertEqual(described['ini']['lines'], first + described['maps'][1]['packLines'])
+        self.assertEqual([pack_lines.parse_record(l).kind for l in first], ['Maps'] * 3 + ['LZArray'])
+        # two maps replacing one: the later line wins
+        self.assertTrue(any('have the display name' in n and 'one ShipType' in n for n in r['notes']), r['notes'])
+        self.assertIn('LONG WAR REBALANCE 3.00.00 beta 18', readme)
+        self.assertIn('     the folder LWRMapPacks\\My_pack', readme)
         self.assertEqual((described['schema'], described['mode'], [m['variant'] for m in described['maps']]),
                          (manager.PACK_SCHEMA, 'replace', [VARIANT, OTHER]))
         self.assertEqual([m['donors'] for m in described['maps']], [[], []])      # no piece of another map in either
@@ -404,14 +412,14 @@ class Manager(ManagerInstalls, unittest.TestCase):
         with zipfile.ZipFile(r['zip']) as z:
             names = set(z.namelist())
             described = json.loads(z.read('pack.json'))
-            held = pack_card.read(z.read(f'CookedPCConsole/Beside/{described["card"]["file"]}'))
+            held = pack_ini(z, described)
             readme = z.read('README.txt').decode('latin-1')
         # every file of the pack is in its folder: each map holds its lighting inside it
         self.assertEqual({n for n in names if n.startswith('CookedPCConsole/')},
-                         {f'CookedPCConsole/Beside/{n}' for n in described['folderFiles']})
+                         {f'CookedPCConsole/LWRMapPacks/Beside/{n}' for n in described['folderFiles']})
         self.assertNotIn('cacheFiles', described)
         self.assertEqual(described['files'][f'{VARIANT}.upk'], hashlib.sha256(b'relit map 1').hexdigest())
-        self.assertEqual(held['PackName'], 'Beside v1 by A. N. Author')
+        self.assertIn(b'\r\n; ===== Beside v1 by A. N. Author =====\r\n', held['data'])
         self.assertIn('By A. N. Author.', readme)
         # beside the base map: no record has a name of the game's own
         own = {dep.field(record('bar'), 'DisplayName'), 'URB_Bar_Terror (Terror) |0', 'URB_Bar_Bomb (Bomb) |0'}
@@ -481,10 +489,10 @@ class Manager(ManagerInstalls, unittest.TestCase):
         with zipfile.ZipFile(r['zip']) as z:
             names = set(z.namelist())
             described = json.loads(z.read('pack.json'))
-            held = pack_card.read(z.read(f'CookedPCConsole/Intro_pack/{described["card"]["file"]}'))
+            held = pack_ini(z, described)
             readme = z.read('README.txt').decode('latin-1')
             copy = Path(self.temp.name) / f'{shared}.upk'
-            copy.write_bytes(z.read(f'CookedPCConsole/Intro_pack/{shared}.upk'))
+            copy.write_bytes(z.read(f'CookedPCConsole/LWRMapPacks/Intro_pack/{shared}.upk'))
         self.assertFalse([n for n in names if f'CIN_DropshipIntros_{VARIANT}' in n or f'CIN_DropshipIntros_{OTHER}' in n])
         self.assertEqual(described['introFiles'], {f'{shared}.upk': dict(stream='CIN_DropshipIntros', maps=[VARIANT, OTHER])})
         for m in held['Maps']:
@@ -494,7 +502,7 @@ class Manager(ManagerInstalls, unittest.TestCase):
             self.assertNotIn(f'CIN_DropshipIntros_{m["variant"]}.upk', m['files'])
             self.assertEqual(m['introShared'], [dict(stream='CIN_DropshipIntros', file=f'{shared}.upk',
                                                      instead=f'CIN_DropshipIntros_{m["variant"]}.upk')])
-            self.assertTrue(all(f'MapName="{shared}"' in l for l in m['records'] + m['cardLines'] if 'MapName="CIN_' in l))
+            self.assertTrue(all(f'MapName="{shared}"' in l for l in m['records'] + m['packLines'] if 'MapName="CIN_' in l))
         self.assertEqual(readme.count(f'     {shared}.upk'), 1)        # in the files to copy once, for both maps
         self.assertIn(f'{shared}.upk: the landing intro', readme)
         q = intro_copy.lighting.Package(copy)
@@ -510,18 +518,18 @@ class Manager(ManagerInstalls, unittest.TestCase):
             names = set(z.namelist())
             described = json.loads(z.read('pack.json'))
         folder = described['folder']
-        self.assertIn(f'CookedPCConsole/{folder}/CIN_DropshipIntros_{OTHER}.upk', names)
+        self.assertIn(f'CookedPCConsole/LWRMapPacks/{folder}/CIN_DropshipIntros_{OTHER}.upk', names)
         first, second = described['maps']
         self.assertIn('introShared', first)
         self.assertEqual(second['introOwn'][0]['file'], f'CIN_DropshipIntros_{OTHER}.upk')
         self.assertIn(f'otherwise than {VARIANT}', second['introOwn'][0]['why'])
-        self.assertTrue(any(f'MapName="CIN_DropshipIntros_{OTHER}"' in l for l in second['cardLines']))
+        self.assertTrue(any(f'MapName="CIN_DropshipIntros_{OTHER}"' in l for l in second['packLines']))
         # alone, its moved flight goes into the pack's copy, the place its own copy has
         r = manager.pack(self.store, self.builds, player, dict(projects=[OTHER_ID], mode='additional', name='Moved'))
         with zipfile.ZipFile(r['zip']) as z:
             described = json.loads(z.read('pack.json'))
             (file, intro), = described['introFiles'].items()
-            copy.write_bytes(z.read(f'CookedPCConsole/Moved/{file}'))
+            copy.write_bytes(z.read(f'CookedPCConsole/LWRMapPacks/Moved/{file}'))
         self.assertEqual(intro['maps'], [OTHER])
         mine = intro_copy.anchors(intro_copy.lighting.Package(copy), OTHER)
         theirs = intro_copy.anchors(intro_copy.lighting.Package(own), OTHER)
@@ -533,13 +541,15 @@ class Manager(ManagerInstalls, unittest.TestCase):
         player = self.player()
         cards = self.lwr / 'XEW/XComGame/CookedPCConsole/Someone'
         cards.mkdir()
-        taken = [n for n in range(10000) if n not in (7, 4242)]
         for n in (0, 9999): (cards / ('LWRMapPack_%04d.upk' % n)).write_bytes(b'')
         import packs
-        # every number but two is another record's or an installed card's: the draw takes one of the two
+        # the number is drawn from those no other saved record has (an installed card is no longer looked at: the
+        # game reads none)
         packs.save(self.store.root, dict(schema=packs.SCHEMA, schemaVersion=1, name='Other', folder='Other', card=7, version=3, maps=[]))
-        with mock.patch.object(packs, 'installed_cards', lambda cooked: {n: cards for n in taken}):
+        drawn = []
+        with mock.patch.object(packs, 'draw_number', lambda taken, rng: drawn.append(set(taken)) or 4242):
             r = manager.pack(self.store, self.builds, player, dict(projects=[ID], mode='additional', name='Night maps vol. 2'))
+        self.assertEqual(drawn, [{7}])
         self.assertEqual((r['folder'], r['card'], r['version'], Path(r['zip']).name), ('Night_maps_vol_2', 4242, 1, 'Night_maps_vol_2 v1.zip'))
         saved = packs.load(self.store.root, 'Night_maps_vol_2')
         self.assertEqual((saved['name'], saved['card'], saved['version'], saved['maps']),
@@ -553,7 +563,8 @@ class Manager(ManagerInstalls, unittest.TestCase):
                          (['additional', 'replace'], True, 'Night_maps_vol_2 v2.zip'))
         with zipfile.ZipFile(r['zip']) as z:
             described = json.loads(z.read('pack.json'))
-            self.assertEqual(pack_card.read(z.read(f'CookedPCConsole/Night_maps_vol_2/LWRMapPack_4242.upk'))['PackName'], 'Night maps vol. 2 v2')
+            self.assertIn(b'; ===== Night maps vol. 2 v2 =====', pack_ini(z, described)['data'])
+            self.assertIn('CookedPCConsole/LWRMapPacks/Night_maps_vol_2/CIN_DropshipIntros_%s.upk' % VARIANT, z.namelist())
         self.assertEqual(described['pack'], saved)
         # a new pack of the same name gets a folder of its own
         r2 = manager.pack(self.store, self.builds, player, dict(projects=[ID], mode='additional', name='Night maps vol. 2'))
@@ -597,11 +608,13 @@ class Manager(ManagerInstalls, unittest.TestCase):
         self.assertEqual(packs.load(self.store.root, 'Old_pack')['card'], r['card'])
 
     @unittest.skipUnless(sys.platform == 'win32' and shutil.which('powershell'), 'the pack\'s scripts run with Windows PowerShell')
-    def test_a_packs_scripts_copy_the_folder_where_the_game_reads_cards(self):
-        real = subprocess.run(['tasklist', '/FI', 'IMAGENAME eq XComEW.exe'], capture_output=True, text=True).stdout
-        if 'XComEW.exe' in real: self.skipTest('XCOM is running: the scripts refuse, as they should')
+    def test_a_packs_scripts_copy_the_folder_into_lwrmappacks_where_the_game_reads_pack_folders(self):
+        """LWR 3.00.00 beta 18 and later (XComMutator.u holds LWRPackEnumerator): Install.cmd copies the pack's folder
+        into CookedPCConsole\\LWRMapPacks and touches no config; a newer version goes over it; a file of a map's name
+        elsewhere is named; Uninstall.cmd deletes the folder whole and LWRMapPacks with it when the install made it,
+        back to the files before; the classic way asked for on that install, then the folder way over it."""
         self.more_missions(self.copy)
-        self.card_game(self.copy)
+        self.packs_game(self.copy)
         cooked = self.copy / 'XEW/XComGame/CookedPCConsole'
         (cooked / 'Other pack').mkdir()
         before = self.files(self.copy)
@@ -609,44 +622,52 @@ class Manager(ManagerInstalls, unittest.TestCase):
         self.package()
         self.second()
         player = self.player()
-        r = manager.pack(self.store, self.builds, player, dict(projects=[ID, OTHER_ID], mode='additional', name='Card pack'))
-        folder = Path(self.temp.name) / 'unzipped cards'
+        r = manager.pack(self.store, self.builds, player, dict(projects=[ID, OTHER_ID], mode='additional', name='Folder pack'))
+        folder = Path(self.temp.name) / 'unzipped folder'
         with zipfile.ZipFile(r['zip']) as z: z.extractall(folder)
-        card = 'LWRMapPack_%04d.upk' % r['card']
+        ini = 'XComLWRMapPacks.ini'
         out = self.run_script(folder, 'Install.cmd', self.copy)
-        self.assertIn('as the map pack folder Card_pack', out)
+        self.assertIn('as the map pack folder LWRMapPacks\\Folder_pack', out)
         self.assertIn('No file of the game was changed', out)
+        self.assertIn('Mutate LWRMapTest Packs', out)
+        self.assertIn('Removing : Folder_pack', out)
         self.assertEqual(self.files(self.copy), before)                  # no config file is touched
-        there = cooked / 'Card_pack'
+        there = cooked / 'LWRMapPacks' / 'Folder_pack'
         self.assertEqual(sorted(p.name for p in there.iterdir()),
-                         sorted([card, 'README.txt', f'{VARIANT}.upk', f'CIN_DropshipIntros_{VARIANT}.upk', f'{OTHER}.upk']))
+                         sorted([ini, 'README.txt', f'{VARIANT}.upk', f'CIN_DropshipIntros_{VARIANT}.upk', f'{OTHER}.upk']))
         self.assertFalse((cooked / f'{VARIANT}.upk').exists())
-        self.assertEqual((there / card).read_bytes(), (folder / 'CookedPCConsole' / 'Card_pack' / card).read_bytes())
-        # a newer version over it: the earlier one's files go first, the folder is the new version's
-        (there / 'Stray.upk').write_bytes(b'someone else\'s')
-        r2 = manager.pack(self.store, self.builds, player, dict(projects=[ID], mode='additional', pack='Card_pack'))
-        newer = Path(self.temp.name) / 'unzipped cards 2'
+        self.assertEqual((there / ini).read_bytes(), (folder / 'CookedPCConsole' / 'LWRMapPacks' / 'Folder_pack' / ini).read_bytes())
+        state = json.loads((self.copy / 'XCOM Map Workshop/packs/Folder_pack.json').read_text(encoding='utf-8-sig'))
+        self.assertEqual((state['route'], state['folder'], state['madeRoot']), ('packs', 'LWRMapPacks\\Folder_pack', True))
+        # a newer version over it: the earlier one taken out first (its folder whole), the folder is the new version's
+        (there / 'Stray.upk').write_bytes(b'left in the folder')
+        r2 = manager.pack(self.store, self.builds, player, dict(projects=[ID], mode='additional', pack='Folder_pack'))
+        newer = Path(self.temp.name) / 'unzipped folder 2'
         with zipfile.ZipFile(r2['zip']) as z: z.extractall(newer)
-        self.run_script(newer, 'Install.cmd', self.copy)
-        self.assertFalse((there / f'{OTHER}.upk').exists())
-        self.assertTrue((there / 'Stray.upk').is_file())                 # not the pack's: it stays
-        self.assertEqual(pack_card.read((there / card).read_bytes())['PackName'], 'Card pack v2')
-        # another pack with a card of the same number, and a map of the same name elsewhere, are named
-        (cooked / 'Other pack' / card).write_bytes(b'x')
+        out = self.run_script(newer, 'Install.cmd', self.copy)
+        self.assertIn('taking the earlier install out first', out)
+        self.assertEqual(sorted(p.name for p in there.iterdir()),
+                         sorted([ini, 'README.txt', f'{VARIANT}.upk', f'CIN_DropshipIntros_{VARIANT}.upk']))
+        self.assertIn(b'; ===== Folder pack v2 =====', (there / ini).read_bytes())
+        # a map of the same name elsewhere is named
         (cooked / 'Other pack' / f'{VARIANT}.upk').write_bytes(b'x')
         out = self.run_script(newer, 'Install.cmd', self.copy)
-        self.assertIn('card has the same number', out)
         self.assertIn(f'{VARIANT}.upk is also in Other pack', out)
-        (cooked / 'Other pack' / card).unlink()
         (cooked / 'Other pack' / f'{VARIANT}.upk').unlink()
-        (there / 'Stray.upk').unlink()
-        # taken out: the folder and the cache gone, everything else as it was
+        # taken out: the folder and LWRMapPacks (made by the install) gone, everything else as it was
         out = self.run_script(newer, 'Uninstall.cmd', self.copy)
-        self.assertIn('Taken out', out)
+        self.assertIn('Taken out: the pack\'s folder LWRMapPacks\\Folder_pack, 4 file(s)', out)
         self.assertEqual(sorted(str(p.relative_to(cooked)) for p in cooked.rglob('*')), held)
         self.assertEqual(self.files(self.copy), before)
         self.assertEqual(list((self.copy / 'XCOM Map Workshop/packs').iterdir()), [])
-        # the classic way asked for on that install, then the cards way over it: the lines come out again
+        # with LWRMapPacks there before (another pack in it), it stays
+        (cooked / 'LWRMapPacks' / 'Someone').mkdir(parents=True)
+        (cooked / 'LWRMapPacks' / 'Someone' / ini).write_bytes(b'[XComMutator.LWRMapPacks]\r\n')
+        self.run_script(newer, 'Install.cmd', self.copy)
+        self.run_script(newer, 'Uninstall.cmd', self.copy)
+        self.assertEqual(sorted(p.name for p in (cooked / 'LWRMapPacks').iterdir()), ['Someone'])
+        shutil.rmtree(cooked / 'LWRMapPacks')
+        # the classic way asked for on that install, then the folder way over it: the lines come out again
         self.run_script_with(newer, 'Install.cmd', self.copy, 'classic')
         self.assertTrue((cooked / f'{VARIANT}.upk').is_file())
         self.assertEqual(len(self.records(self.copy, VARIANT)), 1)
@@ -659,8 +680,6 @@ class Manager(ManagerInstalls, unittest.TestCase):
 
     @unittest.skipUnless(sys.platform == 'win32' and shutil.which('powershell'), 'the pack\'s scripts run with Windows PowerShell')
     def test_a_packs_scripts_install_it_as_the_editor_does_and_take_it_out_byte_for_byte(self):
-        real = subprocess.run(['tasklist', '/FI', 'IMAGENAME eq XComEW.exe'], capture_output=True, text=True).stdout
-        if 'XComEW.exe' in real: self.skipTest('XCOM is running: the scripts refuse, as they should')
         self.more_missions(self.lwr)
         self.more_missions(self.copy)
         before = self.files(self.copy)
@@ -719,8 +738,6 @@ class Manager(ManagerInstalls, unittest.TestCase):
     def test_a_packs_scripts_and_the_editor_install_a_projects_own_landing_zones_alike(self):
         """Clear map plan, step C7: the project's own lines, on a game whose landing-zone file has none for the base
         map (they go at its end), by the pack's scripts and by the editor, and out again byte for byte."""
-        real = subprocess.run(['tasklist', '/FI', 'IMAGENAME eq XComEW.exe'], capture_output=True, text=True).stdout
-        if 'XComEW.exe' in real: self.skipTest('XCOM is running: the scripts refuse, as they should')
         for game in (self.lwr, self.copy):
             (game / 'XEW/XComGame/Config/DefaultLZMutator.ini').write_bytes(
                 dep.EOL.join([b'[XComLZMutator.XComLZMutator]', b'LZArray=(MapName="URB_Other",StartLoc=(X=1,Y=2,Z=3))', b'']))
@@ -746,37 +763,38 @@ class Manager(ManagerInstalls, unittest.TestCase):
     @unittest.skipUnless(sys.platform == 'win32' and shutil.which('powershell'), 'the pack\'s scripts run with Windows PowerShell')
     def test_a_pack_carries_what_long_war_rebalance_is_told_of_its_maps(self):
         """LWR 3.00.00 beta 17's map info: a build whose project says the largest abduction its map suits, or keeps Hold
-        the Line off it, has MapInfo lines (config.mapInfo); the pack's card carries them, pack.json and the README say
+        the Line off it, has MapInfo lines (config.mapInfo); the pack's ini carries them, pack.json and the READMEs say
         them. A campaign install made by the editor writes DefaultMaps.ini's records alone, and says so."""
         self.package(map_info=dict(alienDensity='Moderate', holdTheLine='No'))
         player = self.player()
         r = manager.pack(self.store, self.builds, player, dict(projects=[ID], mode='additional', name='Told'))
         with zipfile.ZipFile(r['zip']) as z:
             described = json.loads(z.read('pack.json'))
-            held = pack_card.read(z.read(f'CookedPCConsole/Told/{described["card"]["file"]}'))
+            held = pack_ini(z, described)
             readme = z.read('README.txt').decode('latin-1')
-            inside = z.read('CookedPCConsole/Told/README.txt').decode('latin-1')
-        self.assertIn('(beside it); LWR beta 17 or later: abductions up to Moderate, no Hold the Line', inside)
+            inside = z.read('CookedPCConsole/LWRMapPacks/Told/README.txt').decode('latin-1')
+        self.assertIn('(beside it); LWR is told: abductions up to Moderate, no Hold the Line', inside)
         self.assertEqual(held['MapInfo'], [dict(Map=VARIANT, Key='AlienDensity', Value='Moderate'),
                                            dict(Map=VARIANT, Key='HoldTheLine', Value='No')])
-        self.assertEqual(held['Format'], 1)
-        self.assertEqual(pack_card.info_warnings(held), [])
+        self.assertEqual(pack_lines.info_warnings(held), [])
         lines = [f'MapInfo=(Map="{VARIANT}", Key="AlienDensity", Value="Moderate")', f'MapInfo=(Map="{VARIANT}", Key="HoldTheLine", Value="No")']
         self.assertEqual(described['maps'][0]['mapInfo'], lines)
-        self.assertEqual(described['card']['lines'][-2:], lines)
+        self.assertEqual(described['ini']['lines'][-2:], lines)
+        self.assertEqual(described['maps'][0]['packLines'][-2:], lines)
         self.assertIn(f'  {VARIANT}: abductions up to Moderate (a larger one is moved to another map), no Hold the Line', readme)
-        self.assertIn('3.00.00 beta 17 or later', readme)
+        self.assertIn('the MapInfo lines of the pack\'s ini', readme)
         self.assertEqual(r['notes'], [])
         done = manager.install(self.store, self.builds, player, dict(projects=[ID], mode='additional'))['results'][0]
         self.assertTrue(any('is not written by this install' in w for w in done['warnings']), done['warnings'])
-        # a build without it: a card as before, and no such word
+        # a build without it: no MapInfo line, and no such word
         self.package(revision=2)
         r = manager.pack(self.store, self.builds, player, dict(projects=[ID], mode='additional', pack='Told'))
         with zipfile.ZipFile(r['zip']) as z:
             described = json.loads(z.read('pack.json'))
-            data = z.read(f'CookedPCConsole/Told/{described["card"]["file"]}')
+            held = pack_ini(z, described)
+            data = held['data']
             self.assertNotIn('told of the maps', z.read('README.txt').decode('latin-1'))
-        self.assertEqual(pack_card.read(data)['MapInfo'], [])
+        self.assertEqual(held['MapInfo'], [])
         self.assertNotIn(b'MapInfo', data)
         self.assertNotIn('mapInfo', described['maps'][0])
 
@@ -785,8 +803,6 @@ class Manager(ManagerInstalls, unittest.TestCase):
         ExcludeMaps lines, the README a step for DefaultRandomSpawns.ini, and the pack's scripts and the editor's
         campaign install write the same lines after the drop-in section's ExcludeMaps lines; the scripts take them out
         byte for byte. A game whose file has no drop-in section gets nothing from the scripts."""
-        real = subprocess.run(['tasklist', '/FI', 'IMAGENAME eq XComEW.exe'], capture_output=True, text=True).stdout
-        if 'XComEW.exe' in real: self.skipTest('XCOM is running: the scripts refuse, as they should')
         for game in (self.lwr, self.copy):
             (game / 'XEW/XComGame/Config/DefaultMutatorLoader.ini').write_bytes(MUTATOR_LOADER)
             (game / 'XEW/XComGame/Config/DefaultRandomSpawns.ini').write_bytes(RANDOM_SPAWNS)
@@ -870,8 +886,6 @@ class Manager(ManagerInstalls, unittest.TestCase):
 
     @unittest.skipUnless(sys.platform == 'win32' and shutil.which('powershell'), 'the pack\'s scripts run with Windows PowerShell')
     def test_a_packs_scripts_give_the_first_missions_name_to_the_variant_that_replaces_its_map(self):
-        real = subprocess.run(['tasklist', '/FI', 'IMAGENAME eq XComEW.exe'], capture_output=True, text=True).stdout
-        if 'XComEW.exe' in real: self.skipTest('XCOM is running: the scripts refuse, as they should')
         self.first_mission_bar(self.lwr)
         self.first_mission_bar(self.copy)
         before = self.files(self.copy)
@@ -938,8 +952,6 @@ class Manager(ManagerInstalls, unittest.TestCase):
 
     @unittest.skipUnless(sys.platform == 'win32' and shutil.which('powershell'), 'the pack\'s scripts run with Windows PowerShell')
     def test_a_packs_scripts_leave_the_records_its_maps_have_none_for_in_use(self):
-        real = subprocess.run(['tasklist', '/FI', 'IMAGENAME eq XComEW.exe'], capture_output=True, text=True).stdout
-        if 'XComEW.exe' in real: self.skipTest('XCOM is running: the scripts refuse, as they should')
         first, covert = self.covert_only(self.lwr, self.copy)
         before = self.files(self.copy)
         player = self.player()

@@ -310,6 +310,7 @@ its rules, records and words go in, with their node tests in `tools/viewer/tests
 | A route of the server | A `handle_<area>` method of `viewer.py`'s handler that hands the request to its area's module (`handle_play` and [`play.py`](tools/viewer/play.py) are the model). |
 | A setting (a folder, an install) | [`settings.py`](tools/viewer/settings.py). |
 | A folder of the game install (its packages, its config, the base game's packages) | [`settings.py`](tools/viewer/settings.py): `game_cooked`, `game_config`, `cooked_folders` (the EW packages, then the base game's), `ew_folder`; `COOKED` for the folder of the same name a Build's package and a map pack hold. No other module the release ships spells `CookedPCConsole` in its code ([`test_game_layout.py`](tools/viewer/tests/test_game_layout.py) scans them; the few spellings left in the Build's own files are counted there). |
+| A map pack: its lines (a `DefaultMaps.ini` map line, a landing zone, a borrowed picture, map info) read, typed and checked, and written as the pack's `XComLWRMapPacks.ini` (LWR 3.00.00 beta 18 and later); the zip made from the builds; the saved packs; the players' Install and Uninstall scripts | The lines in [`pack_lines.py`](tools/upk/pack_lines.py) (`parse_record`, `check_lines`, `ini_text`, `read_ini`; its error `LineError`), read by the viewer, the editor's tests and the lab's pack tool ([`pack_test.py`](tools/lab/pack_test.py)). The zip and its READMEs in [`manager.py`](tools/viewer/manager.py) (`pack`, `_pack`, `pack_readme`, `folder_readme`), the saved packs in [`packs.py`](tools/viewer/packs.py), the scripts' text in [`pack_scripts.py`](tools/viewer/pack_scripts.py). |
 | A record of the map's export | [`export.py`](tools/viewer/export.py) or [`scene_metadata.py`](tools/viewer/scene_metadata.py), with `EXPORT_VERSION` raised. |
 | A field of the project document | [`projects.py`](tools/viewer/projects.py) and [`project.js`](tools/viewer/web/project.js), with the compiler's reading of it, and the contract in [`research/editor-contracts.md`](research/editor-contracts.md). |
 | An edit family of the compiler | A class in a module of its own in `tools/editor`, made with the `Compiler` it works for (`self.c`), with its own tables and state. It takes what it shares with the compiler from [`compiler_tables.py`](tools/editor/compiler_tables.py), never imports the compiler, and reports through the compiler's `error`, `warn` and `note`. The compiler imports it at the top and names again the tables of it that others read through the compiler. The compiler holds it as an attribute named as its module (`self.effect_edits`), and reads the family's state through it (`self.effect_edits.ops`): the state has one home. A method of the family stays on the compiler only as a one-line forwarder, and only when a test or a tool calls it there by name (`Compiler.stage`). [`spawn_edits.py`](tools/editor/spawn_edits.py) is the model; section 1 lists the others, and the family is listed under `compiler families` in `structure.json` (section 4). |
@@ -571,8 +572,8 @@ or the path's (`recordOf(unit, 'prefab')` puts a recipe light's values before it
   follow-up 1.1).
 - Tagged properties are walked by `props.tags` (`props.read_tags` for a list) and by nothing else in what ships: a
   walker keeps only what it does with each property (its values, its rules), and a module whose callers catch an
-  error of its own turns the walk's `ValueError` into that error (the viewer's `FormatError`, `pack_card`'s
-  `CardError`, `typed_props`' `WalkError`). About sixteen walks once read the bytes each its own way, some with no
+  error of its own turns the walk's `ValueError` into that error (the viewer's `FormatError`, `typed_props`'
+  `WalkError`). About sixteen walks once read the bytes each its own way, some with no
   bounds checked (finding 52). The research tools that do not ship keep walks of their own. In the same way a mesh
   component's LOD records and a bulk record have one reader, `native_fields`' (`mesh_lods`, `lod_record`,
   `lightmap_record`, `bulk_record`), which gives each value with its place; a module that needs another form of
@@ -670,8 +671,6 @@ What is over them today, and why (app.js: 5 `let` statements, 11 top-level funct
   floor volumes in the map's order; a split waits.
 - `tools/bake/shell.py::equip` (191): the blank map equipped with what a battle needs, one run of steps in the map's
   order.
-- `tools/viewer/manager.py::_pack` (188): a map pack made, one run over the projects, each staged and checked
-  before it joins the pack; a split waits.
 - `tools/bake/native_copy.py::main` (170): the copy tool's command line, and a summary printed from the manifest that
   could be a function of its own.
 - `tools/bake/native_copy.py::build` (169): 80 of its lines are the docstring listing its inputs, which could move

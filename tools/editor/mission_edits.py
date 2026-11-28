@@ -205,7 +205,7 @@ class MissionEdits:
         """The project's `lwrMapInfo` (schema 6; Map settings' Long War Rebalance section): what LWR 3.00.00 beta 17
         and later is told of the map, {"alienDensity"?: Light, Moderate, Heavy or Swarming (the largest abduction the
         map suits), "holdTheLine"?: No or Yes} (missions.MAP_INFO). The Build writes a MapInfo line for each into the
-        manifest's config.mapInfo, and a map pack's card carries them; the map itself is not changed. Left out, null
+        manifest's config.mapInfo, and a map pack's ini carries them; the map itself is not changed. Left out, null
         or empty: no line, so LWR takes the map as any other. Anything else (a newer editor's key or value) is left
         out whole (lwr-map-info)."""
         self.map_info = None
@@ -220,7 +220,7 @@ class MissionEdits:
             return
         self.map_info = {k: info[k] for k in missions.MAP_INFO if k in info}
         self.c.note('lwr-map-info-set', '%s reads the map\'s info from its map pack (%s): a pack exported from Manage projects '
-                    'carries it on its card' % (missions.MAP_INFO_SINCE, missions.map_info_words(self.map_info)))
+                    'carries it in its XComLWRMapPacks.ini' % (missions.MAP_INFO_SINCE, missions.map_info_words(self.map_info)))
 
     def spawn_rules_notes(self):
         """Notes on the spawn rule (spawns plan, SP8): dropins-placed says what it covers, the scripted actions that

@@ -87,6 +87,11 @@ ENVIRONMENT = (
             "the editor lists, on a plain Enemy Within install, say) and test_patchtool_record.py (the editor suite: "
             'Set-ShipConfig on copies of its two config files).',
             'the configured install. With none, those tests skip.'),
+        Var('XCOM_MAP_PACKS',
+            "A game's CookedPCConsole\\LWRMapPacks folder read by test_pack_lines.py (the upk suite): each map pack in "
+            'it (one the game has read) has an XComLWRMapPacks.ini with no problem, whose lines the pack writer gives '
+            'back byte for byte. Point it at a Long War Rebalance 3.00.00 beta 18 or later copy holding a pack.',
+            "the configured install's LWRMapPacks folder. With no pack there, that test skips."),
         Var('XCOM_VIEWER_CACHE',
             "The viewer cache read in place of the cache setting's folder by test_compiler.py: its tests on the export "
             "of URB_Bar they pin by its SHA-256, and on the library of other maps' pieces.",

@@ -16,7 +16,6 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent))
 sys.path.insert(0, str(HERE.parents[1] / 'upk'))
 sys.path.insert(0, str(HERE.parents[1] / 'editor'))
-import pack_card  # noqa: E402
 import export  # noqa: E402
 from package import FormatError, Package  # noqa: E402
 import effects_metadata  # noqa: E402
@@ -24,6 +23,7 @@ import packs  # noqa: E402
 import piece_flags  # noqa: E402
 import scene_metadata  # noqa: E402
 import settings  # noqa: E402
+from viewer_fixtures import tiny_package  # noqa: E402
 
 
 class Damaged(unittest.TestCase):
@@ -31,15 +31,15 @@ class Damaged(unittest.TestCase):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
         self.root = Path(self.tmp.name)
-        self.path = self.root / 'Card.upk'
-        self.path.write_bytes(pack_card.card('Card'))
+        self.path = self.root / 'Tiny.upk'
+        self.path.write_bytes(tiny_package('Thing'))
 
     def test_package_cls_of_an_import_is_its_own_class(self):
         p = Package(self.path)
         self.assertEqual(p.cls(-1), p.imports[0]['cls'])
         self.assertEqual(p.cls(-2), p.imports[1]['cls'])
         self.assertEqual(p.cls(0), 'None')
-        self.assertEqual(p.cls(1), p.imports[1]['name'])            # the card's export is of its second import's class
+        self.assertEqual(p.cls(1), p.imports[1]['name'])            # its export is of its second import's class
         for wrong in (len(p.exports) + 1, -len(p.imports) - 1):
             with self.assertRaises(FormatError):
                 p.cls(wrong)
