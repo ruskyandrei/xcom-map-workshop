@@ -84,6 +84,9 @@ def check_build_light(browser, url, open_viewer, type_project_name, choose, skip
     assert 5 <= page.evaluate(MARK, template) <= 7, page.evaluate(MARK, template)
     assert baked['build']['records'] == 1 and baked['build']['lit'] > 100 and baked['live'] == 0, baked
     line = page.locator('#buildLight')
+    # (the line is in View options; the look's switch, which choose() clicks, is on the bottom bar since 27 November
+    # 2026, and the click closes View options: it is opened again to read the line)
+    if page.locator('#viewOptions').is_hidden(): page.locator('#viewButton').click()
     assert line.is_visible() and line.inner_text().endswith('nothing changed since'), line.inner_text()
     assert 'Lit by the Build of' in line.inner_text()
     # the copy moved: lit live, one piece changed since; back on the Build's light after Undo

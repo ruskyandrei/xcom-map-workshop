@@ -7176,6 +7176,9 @@ def run_all(args):
     checks ran and skipped, with why, and its errors (all.json in the scratch folder)."""
     left = all_covered()
     assert not left, f'--all runs no check called {", ".join(left)}: add it to ALL_RUNS'
+    # (a run's last line may hold any character, a failed check's words: printed into a file, Windows' code page stopped
+    # the whole of --all at the first one it lacked)
+    if hasattr(sys.stdout, 'reconfigure'): sys.stdout.reconfigure(encoding='utf-8', errors='replace')
     # (whole: the servers run from the repository, and take their folders and the Play install from here)
     root = (Path(args.scratch) if args.scratch else Path(tempfile.mkdtemp(prefix='workshop-smoke-'))).resolve()
     root.mkdir(parents=True, exist_ok=True)
