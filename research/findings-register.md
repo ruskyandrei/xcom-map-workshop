@@ -125,9 +125,8 @@ Statuses:
 - F-183 (27 November, the game-likeness plan's B0): drawing URB_Bar's lightmaps with a material of its own for each
   lightmapped part (1,109 parts, three.js) costs 1.2 to 1.5 ms of a frame of 4.5; the lightmap's own work in the
   shader costs about 0.15 ms. B0's spike measured from track H's ub-1 camera: Neutral 3.8 ms, the Game look with the
-  map's lights live 4.5, with the baked light 5.7. Open: B2 hands a piece's lightmap to the shader without a material
-  of its own. Fixed (B2: the materials stay shared, a part's lightmap in attributes of its own geometry; 4.9 ms with
-  the baked light as with the lights live).
+  map's lights live 4.5, with the baked light 5.7. Fixed (the game-likeness plan's B2: the materials stay shared, a
+  part's lightmap in attributes of its own geometry; 4.9 ms with the baked light as with the lights live).
 - F-182 (27 November, B0): what lights what in the game. The sky light lights only the `Gameplay_1` channel on every
   map that has one (67 of 69; the other 2 none), so no static piece, and is in no lightmap; the editor's Game look
   lights every piece with it. The sun or moon is drawn live with the piece's distance-field shadow map; the static
@@ -206,11 +205,14 @@ Statuses:
 - F-168 (24 November, research for a plan): what the game's picture is made of that the editor doesn't draw, and
   where the game's files hold it: baked lightmaps on two thirds of a map's pieces (the baker's readers decode them),
   each map's fog, colour grade and bloom in its world settings, 1,344 decals on 30 maps, sky domes, and the shaders
-  for all of it in the two shader caches. Open; a plan is written.
+  for all of it in the two shader caches. Mostly built (27 November, the game-likeness plan: the baked lightmaps, fog
+  and grade, sky domes, materials and effects drawn by their own shaders); the decals are left, with a plan of their
+  own.
 - F-167 (24 November, a user's question): a material that blends its textures by vertex colour (ENV_ForestGround
   and the other ground and terrain masters) is drawn in the editor in one of its textures, picked by name, and the
   game mixes the layers by the vertex colours: a made ground in Rocks River Vert Paint is rock in the editor and
-  grass in the game. The mix can be read from the compiled shaders. Open (KB-25); a plan is written.
+  grass in the game. Fixed (27 November, the game-likeness plan: materials drawn by their compiled programs mix the
+  layers by vertex colour as the game does; KB-25 out).
 - F-166 (24 November, the clear-by-parts plan): a clear of the lights alone left the light of 39 channel-only
   lights on four maps baked into the pieces that stay (was KB-24). Fixed the same day: the Build hands them to the
   relight as taken away, and a lights clear relights. Checked offline on URB_SlaughterhouseA.
@@ -287,7 +289,8 @@ Statuses:
   general mesh/collision writer and fresh lighting. The farm ramp is an ordinary static mesh; native-style custom
   fracturing is a separate gap (EXP-66, read-only audit, 16 November). 17 November: a fracturing wall made from
   numbers is built (branch `fracturing-wall-poc`), and EXP-67 passed its look and its break in the game: the
-  proof of concept worked (one tile at its doorway: F-116).
+  proof of concept worked (one tile at its doorway: F-116). Built since: made walls, floors and ground in the editor
+  (the custom geometry plans, played in EXP-73 to EXP-84, on main since 19 November).
 - F-116 (the doorway part): a one-tile doorway with no door gives cover toward its sides, by the game's own rule; a
   door in it is not tried.
 - F-113 (its sight part): whether a hidden high cover block stops sight at eye level is unchecked; in EXP-59 run 1
@@ -343,8 +346,8 @@ Statuses:
 - T-31, T-32: pieces from other maps look feasible by copying a piece and what it depends on into the map (the
   game's art is the same in every map, its shaders and textures shared); measured offline on 11 November. The
   transplanter is built, passes its offline test on every base map (T-31), and two plain props of other maps played
-  in URB_Bar (EXP-37, quick build). Not in the editor yet; the plan is
-  cross-map-assets-implementation-plan.md, X5 next.
+  in URB_Bar (EXP-37, quick build). Built since: pieces from other maps are in the editor's Add panel (the
+  cross-map assets plan, EXP-37 to EXP-42, on main since 13 November).
 - F-14 follow-ups: objects without glass have no way to start a fire yet. Our glass columns now log as damaged but
   never destroyed; check that broken windows still update line of sight.
 - Fixed but still to confirm in game: F-05 (canisters and pods avoid our objects).

@@ -60,19 +60,6 @@ line, and its finding in the [findings register](research/findings-register.md) 
   fragments don't.
 - **Finding.** [T-47](research/findings-register.md) ([EXP-83](research/experiments/EXP-83-kept-roofs.md) run A).
 
-### KB-16: A map pack made by 0.6.0 or before names folders of the computer that made it
-
-- **What happens.** In the pack's zip, `packages\<map>\manifest.json` is the build's manifest as it was: it names the
-  project file's folder (under the Windows user folder, so with the account name), the game install, the build's work
-  folder and the files each stage read. Whoever gets the pack can read them.
-- **Since.** Every version that exports map packs, up to 0.6.0. Fixed on main since 20 November 2026 (the pack writes a
-  manifest of public fields, every text scrubbed of the editor's folders) and since 22 November with a guard for any
-  other folder; in no release yet.
-- **Workaround.** Delete `packages\<map>\manifest.json` from the zip before sharing it (nothing reads it: Install.cmd
-  and the game use `pack.json` and the map files), or export the pack again with a version after 0.6.0.
-- **Cause.** The pack export copied each build's manifest whole.
-- **Finding.** None in the register: the editor review's finding 14, and the smaller built maps plan's P1 to P3.
-
 ### KB-22: A diagonal cover mark inside a patch level's rebuild volume gets no cover in the game
 
 - **What happens.** A mark on a tile that one of the map's streamed patch levels reworks at the battle's start (for
