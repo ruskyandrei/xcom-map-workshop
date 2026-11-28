@@ -12,6 +12,10 @@ Statuses:
 
 ## Open now
 
+- F-264 (28 November, a report on a cleared LAbductor_FarmOutskirts): a clear that keeps one landing zone leaves the
+  map's other landings in the map. Their frame stays drawn but is no zone, and their Skyranger's lights, dust and
+  sound can't be deleted ("it goes with its zone"). A plain install still lands at them (the Build's
+  `landing-ew-fewer`). Under Long War they don't show. Open (KB-38).
 - F-263 (28 November, EXP-105): a prop built destroyed keeps its full health in the battle (a box pile 20 of 20, a
   van's cab 500 of 500), where one destroyed in play reads 0; a sedan built destroyed took a grenade's damage and,
   its events emptied, neither burnt nor blew. Nothing else was seen to come of it. Accepted.
@@ -5123,6 +5127,35 @@ offline). A reference fact for the plan's one list of landing zones.
   - 15 are on maps with no lines.
 - **Where the line falls.** Of the lines, 71 are some landing's own (within 4 units).
 - **13 maps tag their one landing `deleteme`.** It is still the only group, so it plays.
+
+### F-264: A clear that keeps one landing zone leaves the map's other landings in the map, their pieces stuck
+**Open** (28 November 2026: a report on a cleared LAbductor_FarmOutskirts, reproduced on a test server with the
+project and read from the page, the export and the compiler; not seen in the game). Known bug KB-38.
+- **The map.** LAbductor_FarmOutskirts has two landings of its own, `Group0` (frame `XComLevelActor_543`) and
+  `Group1` (frame `XComLevelActor_544`). Each has its own grounded Skyranger: the hull (`XComLevelActor_1149`,
+  `_1150`), its idle emitter (`Emitter_319`, `_320`), its dust (`Emitter_6`, `_8`) and its sound
+  (`AmbientSoundSimpleToggleable_10`, `_9`).
+- **What the clear did.** Clear map with the Landing zones part kept zone 1, `Group0`'s, and the project's list
+  holds that zone alone. `Group1` has no zone now, and nothing of it was deleted: `clearPlan` skips the landing's
+  pieces.
+- **In the editor:**
+  - `Group1`'s frame stays drawn as a piece. The Landing zones view picks zones only, and it is none. In the normal
+    view a click on its rim selects it (with the hint that its zone is moved in the Landing zones view) and Delete
+    deletes it. A click inside the rectangle hits nothing.
+  - The hull deletes as a piece. The emitter, dust and sound are the landing's in the export
+    (`can.delete` false: "it goes with its zone"), so Delete answers "It isn't deleted", and their zone is gone.
+  - The page draws a landing's pieces as its zone only when a zone holds it (`ownSlots`); `movedLandingActors`
+    hides a moved landing's pieces, and nothing hides a landing that has no zone.
+- **In the Build.** The compiler keeps the landing for plain Enemy Within and warns `landing-ew-fewer`: "a plain
+  install also lands at 1 of the map's own landing where the map has it". The deleted hull warns `landing-zone`
+  (F-45).
+- **In the game, as far as read.** Plain Enemy Within picks among the map's groups by play count (F-96), so some
+  battles land at `Group1`, here over the cleared area with no floor. Long War with the project's one line lands at
+  zone 1, and its `HideDropShip` destroys every grounded Skyranger's hull, emitters and sound (F-98), so the
+  leftovers don't show under it.
+- **Fix to make.** Take a landing no zone holds out of a cleared map, as F-96 says a landing can be removed: its
+  prefab instance and its actors, its Skyranger's with them, with the groups after it kept in order. The page
+  then stops drawing those pieces, and the clear's note says the other landings go.
 
 ### F-100: A grown map's new area has no floor where only the map's scenery lies
 **Fixed offline, to confirm in the game** (13 November 2026: the intro+ project played, Act1_IntroLevel grown from 62
