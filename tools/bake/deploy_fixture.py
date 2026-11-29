@@ -231,10 +231,12 @@ def previous_record(work, slot_at, old_slot):
 
 
 def deploy(manifest_path, game=None, work=None, dry=False, now=None, streams=(), seed_plans=(), patchtool=None,
-           replace_streams=None, drop_patches=False, time_of_day=None):
+           replace_streams=None, drop_patches=False, time_of_day=None, package=None):
     """Deploy a fixture manifest (a path, or the manifest itself: variant, source, outputs). `replace_streams` (old
     name -> new) streams the variant's own copy of a stream in its place (plan_maps); `drop_patches` (a cleared map's
-    package) streams none of LWR's patch levels; `time_of_day` sets the record's TimeOfDay (plan_maps)."""
+    package) streams none of LWR's patch levels; `time_of_day` sets the record's TimeOfDay (plan_maps). `package`, the
+    editor's variant package's manifest: its project's own landing-zone lines where the project set them, as the
+    editor's install writes them (installs.plan_variant_lz); else, and for a fixture, a copy of the base map's."""
     game = default_game() if game is None else Path(game)
     work = default_work() if work is None else Path(work)
     m = manifest_path if isinstance(manifest_path, dict) else json.loads(Path(manifest_path).read_text(encoding='utf-8'))
@@ -275,7 +277,8 @@ def deploy(manifest_path, game=None, work=None, dry=False, now=None, streams=(),
     lz = lines_of(lz_path.read_bytes())
     slot_at, old_slot, new_slot = plan_maps(maps, base, variant, streams=streams, replace=replace_streams,
                                              drop_patches=drop_patches, time_of_day=time_of_day)
-    lz_at, lz_new = plan_lz(lz, base, variant, f'bake fixture, {stamp[:8]}')
+    note = f'bake fixture, {stamp[:8]}'
+    lz_at, lz_new = installs.plan_variant_lz(lz, package, note) if package else plan_lz(lz, base, variant, note)
     previous = previous_record(work, slot_at, old_slot)
     plan = dict(variant=variant, base=base, copies=[(str(s), str(d)) for s, d, _ in copies],
                 testSlotLine=slot_at + 1, testSlotOld=old_slot.decode('latin1'),

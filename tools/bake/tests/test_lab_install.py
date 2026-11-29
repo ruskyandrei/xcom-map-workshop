@@ -34,7 +34,8 @@ class LabInstall(unittest.TestCase):
     def tearDown(self):
         self.tmp.cleanup()
 
-    def package(self, variant='URB_Bar_Add_1', patch='patch_urb_bar_add_1', built='2026-11-07T11:00:00', tag=b''):
+    def package(self, variant='URB_Bar_Add_1', patch='patch_urb_bar_add_1', built='2026-11-07T11:00:00', tag=b'',
+                config=None):
         folder = self.builds / variant
         cooked = folder / 'CookedPCConsole'
         cooked.mkdir(parents=True, exist_ok=True)
@@ -45,7 +46,7 @@ class LabInstall(unittest.TestCase):
             files[f'CookedPCConsole/{name}'] = hashlib.sha256(data).hexdigest()
         m = dict(schema=lab_install.SCHEMA, schemaVersion=1, buildId=f'{variant}-{built}', builtAt=built,
                  project=dict(id='p1', name='Test', revision=1), source=dict(map='URB_Bar', sha256='s' * 64),
-                 variant=variant, patch=patch, files=files, streams=[patch])
+                 variant=variant, patch=patch, files=files, streams=[patch], **({'config': config} if config else {}))
         (folder / 'manifest.json').write_text(json.dumps(m), encoding='utf-8')
         return folder, m
 
@@ -71,6 +72,21 @@ class LabInstall(unittest.TestCase):
         self.assertEqual(lab_install.new_packages(self.builds, self.work), [])
         dep.restore(plan['record'], self.game)
         self.assertEqual(dep.field(self.slot(), 'Name'), dep.field(record('templeship'), 'Name'))
+
+    def test_a_project_that_sets_its_landing_zones_lands_there(self):
+        """The package's own landing lines (its manifest's config, where the project set them) are written in the
+        test slot's install, as the editor's install writes them, and not the base map's; taken out again by the
+        restore."""
+        own = 'LZArray=(MapName="URB_Bar_Add_1",ESpawnLoc=ESL_Normal,StartLoc=(X=-145,Y=3695,Z=128),StartDir=ELZD_South)'
+        folder, _ = self.package(config=dict(landingZonesFromProject=True, landingZones=[own], landingZoneIds=['start-1']))
+        before = (self.cfg / 'DefaultLZMutator.ini').read_bytes()
+        _, plan = lab_install.install(folder, game=self.game, work=self.work)
+        lz = (self.cfg / 'DefaultLZMutator.ini').read_bytes()
+        self.assertIn(own.encode(), lz)
+        self.assertNotIn(b'LZArray=(MapName="URB_Bar_Add_1",StartLoc=(X=1,Y=2,Z=3))', lz)
+        self.assertEqual(plan['lzLines'][1:], [own])
+        dep.restore(plan['record'], self.game)
+        self.assertEqual((self.cfg / 'DefaultLZMutator.ini').read_bytes(), before)
 
     def test_a_package_changed_since_its_build_is_refused(self):
         folder, _ = self.package()

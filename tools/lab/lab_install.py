@@ -17,7 +17,8 @@ starts the game on a map by name instead (tools/viewer/play.py, EXP-29), and the
   slot becomes one of the base map's records (its abduction where it has one: deploy_fixture.slot_record) under the
   variant's name, with the package's patch streamed in a free slot and its own copy of the landing intro streamed in
   place of the original (the manifest's replaceStreams, F-45); the
-  base map's landing zones are copied under the variant's name. The package's map is relit and seeded by the build,
+  project's own landing zones are written under the variant's name where it set them (as the editor's install writes
+  them), else the base map's are copied. The package's map is relit and seeded by the build,
   so no seed plan is applied here. Each file's hash is checked against the manifest first.
 - watch: looks every few seconds for a package built since it started and installs the newest (`--pending` also
   takes the new packages that were there already). While XCOM runs, or the lab copy isn't
@@ -106,7 +107,7 @@ def install(folder, game=None, work=None, dry=False, now=None):
     # (a project's time of day: the slot's record takes the package's records' TimeOfDay, T-S2)
     plan = deploy_fixture.deploy(fixture(m, folder), game=game, work=work, dry=dry, now=now, streams=m['streams'],
                                  replace_streams=m.get('replaceStreams') or {}, drop_patches=bool(m.get('dropPatches')),
-                                 time_of_day=(m.get('config') or {}).get('timeOfDay'))
+                                 time_of_day=(m.get('config') or {}).get('timeOfDay'), package=m)
     if not dry:
         ledger = read_ledger(work)
         ledger[m['buildId']] = dict(package=str(folder), project=m['project'], variant=m['variant'],
