@@ -16,10 +16,6 @@ Statuses:
   export reads as colliding with nothing, close their tiles to movement in the game when placed with no flags, and
   leave them walked when walking, cover, sight and mouse are all set off. The compiler's `flags-no-collision` note
   says the flags take no effect. Open, KB-43; the flags are the workaround.
-- F-269 (29 November, a quick Build of a project on LAbductor_FarmOutskirts with made walls in two roadhouse looks):
-  the Build's copy step stops on a made wall whose look's donor component saves no `FragmentBoundsMinZ`
-  (`RHWallStoreInteriorA_FRACTURED`): "saves no FragmentBoundsMinZ[0]". The page draws the wall and the compiler
-  passes it. Open, KB-42; another look is the workaround.
 - F-267 (29 November, a report on a quick Build of a project on LAbductor_FarmOutskirts): in a Build without baking,
   a made ground patch is lit in the game by one texel of the nearest lit piece's lightmap, a piece the project deletes
   included, and gets no sun when that piece has no sun shadow map. A 118 by 60 tile patch took a deleted UFO railing's
@@ -1940,9 +1936,9 @@ from the game, read offline from the built map and its exported light; not seen 
   relit). Test: test_transplant's staged column is left out, and kept when removed.
 
 ### F-269: A made wall whose look's donor saves no FragmentBoundsMinZ stops the Build
-**Open** (29 November 2026: a quick Build by 0.8.1 of a project on LAbductor_FarmOutskirts with eleven made walls, the
+**Fixed** (29 November 2026: a quick Build by 0.8.1 of a project on LAbductor_FarmOutskirts with eleven made walls, the
 outside ones in `RHWallStoreInteriorA_FRACTURED`, the inside ones in `RHWallEast_FRACTURED`, both of
-CSmallScout_Roadhouse; read from the Build's `native-copy.log`; nothing played).
+CSmallScout_Roadhouse; read from the Build's `native-copy.log`; nothing played. Fixed the same day, KB-42 out).
 - **Seen.** The Build fails in `native_copy.py`: `ValueError: TheWorld.PersistentLevel.XComFracLevelActor_80.
   FracturedStaticMeshComponent_30 saves no FragmentBoundsMinZ[0]`, from `frac_walls.add_walls` through
   `component_data`. XComFracLevelActor_80 is the staged donor of the first look (the transplant log: the roadhouse's
@@ -1954,9 +1950,19 @@ CSmallScout_Roadhouse; read from the Build's `native-copy.log`; nothing played).
 - **Checked.** With the outside walls changed to `RHWallWest_FRACTUREDB` (the roadhouse's XComFracLevelActor_24) and
   nothing else, the same project builds, quick and baked; `RHWalInteriorA_FRACTURED` had built before. How many of
   the catalogue's 344 wall looks have such a donor is not counted.
-- **To do.** Write the tag where the donor saves none, as `StaticMesh` is written for a plain piece (the three
+- **To do** (then). Write the tag where the donor saves none, as `StaticMesh` is written for a plain piece (the three
   values are the made mesh's own, so no value of the donor's is needed); until then, the looks listing or the
   compiler should say which looks the Build can't make.
+- **Why it saves none.** The donor's `FragmentBoundsMinZ` is 0.0, the default, which the cooker leaves out
+  (`FragmentBoundsMaxZ` 272 and `NumResourceIndices` 1,410 are saved). Any donor whose wall starts at its own origin
+  is the same; how many of the catalogue's looks is not counted, and needs no count now.
+- **Fix.** `frac_walls.component_data` writes each of `StaticMesh`, `FragmentBoundsMinZ`, `FragmentBoundsMaxZ` and
+  `NumResourceIndices` that the donor's component saves none of as a tagged property at the properties' start (an
+  object, two floats, an int), as it wrote a plain piece's missing mesh; a donor that saves them is written over in
+  place as before. Test: `DonorWithUnsavedBounds` in test_frac_walls (the roadhouse's store wall staged on URB_Bar
+  as a made wall with a doorway: its component saves the made mesh's index count and its lowest and highest world
+  heights), which failed before. A quick Build of a cleared LSmallScout_River with a 1,152-unit made wall in the look
+  built (77 fragments, 24 columns). Not seen in the game.
 
 ### F-270: A copy of a piece that collides with nothing closed its tiles to movement until its flags were set off
 **Open** (29 November 2026: two hidden runs in the lab copy, Long War 2.x, on baked Builds by 0.8.1 of a project on

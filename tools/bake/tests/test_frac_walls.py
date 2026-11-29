@@ -31,6 +31,7 @@ BAR, NO_BAR = labpaths.test_file('XCOM_BAR_UPK', labpaths.lwr_cooked('URB_Bar.up
 POLICE, NO_POLICE = labpaths.install_map('URB_PoliceStation')
 DEMOLITION, NO_DEMOLITION = labpaths.install_map('URB_Demolition_EWI')
 ALLEY, NO_ALLEY = labpaths.install_map('URB_CommercialAlley')
+ROADHOUSE, NO_ROADHOUSE = labpaths.install_map('CSmallScout_Roadhouse')
 PL = 'TheWorld.PersistentLevel.'
 DONOR = 'XComDecoFracLevelActor_17'
 DOOR = dict(x0=96.0, x1=192.0, z0=-16.0, z1=160.0)
@@ -65,7 +66,8 @@ def stage(src, out, edit):
 # map, so bar_1 carries no other slab. The classes that keep a build of their own: the one made wall with a door
 # (DoorInMadeWall) and the one group with a made wall (GroupWithMadeWall), each alone and both where the reference
 # wall stands; the Bar's own pieces broken in place (MapBroken) and its refusals; a baked build (BakedLayout); ground
-# on two other maps (GroundOnBackdrop) and the relight's GroundShapes.
+# on two other maps (GroundOnBackdrop) and the relight's GroundShapes; a made wall in a look of the roadhouse, whose
+# donor brings another map's staged donors to the Bar (DonorWithUnsavedBounds).
 BUILDS = fixtures.ModuleBuilds(
     bar_1=lambda: ({Built.EDIT: [dict(c) for c in COPIES], JoinedMadeWalls.EDIT: JoinedMadeWalls.copies(),
                     MadeSlabs.EDIT: MadeSlabs.copies()}, fixtures.copies_build(BAR, 'FracShared'), fixtures.CopiesPart),
@@ -75,7 +77,9 @@ BUILDS = fixtures.ModuleBuilds(
                      fixtures.copies_build(POLICE, 'FracStaged', stage=stage), fixtures.CopiesPart),
     alley=lambda: ({GroundOnStaticMeshActor.EDIT: GroundOnStaticMeshActor.copies(),
                     GroundOnStaticMeshActor.FLAGS_EDIT: GroundOnStaticMeshActor.copies(flags=dict(walking=False, cover=False))},
-                   fixtures.copies_build(ALLEY, 'GroundShared'), fixtures.CopiesPart))
+                   fixtures.copies_build(ALLEY, 'GroundShared'), fixtures.CopiesPart),
+    roadhouse=lambda: ({DonorWithUnsavedBounds.EDIT: DonorWithUnsavedBounds.copies()},
+                       fixtures.copies_build(BAR, 'FracRoadhouse', stage=stage), fixtures.CopiesPart))
 
 
 def tearDownModule():
@@ -1173,6 +1177,53 @@ class StagedDonor(SharedPart, unittest.TestCase):
                     lo, hi = (b[0], b[1]), (b[3], b[4])
                     self.assertLessEqual(hi[along] - lo[along], frac_walls.TILE + 1e-3)     # a tile along the wall
                     self.assertLess(hi[1 - along] - lo[1 - along], 30)                   # the wall's thickness across
+
+
+@unittest.skipUnless(BAR.exists() and ROADHOUSE and ROADHOUSE.exists(), NO_ROADHOUSE)
+class DonorWithUnsavedBounds(SharedPart, unittest.TestCase):
+    """KB-42: a made wall in the look RH Wall Store Interior A, whose donor (CSmallScout_Roadhouse's
+    XComFracLevelActor_5) saves no FragmentBoundsMinZ (its default, 0, stands), staged on URB_Bar: the made wall's
+    bounds and index count are written, the missing one where the donor saves none."""
+    DONOR = 'XComFracLevelActor_5'
+    MESH = 'BLDG_RoadHouse.Meshes.RHWallStoreInteriorA_FRACTURED'
+    WALL = dict(x0=0.0, x1=384.0, openings=[dict(x0=96.0, x1=192.0, z0=-16.0, z1=160.0)], seed=7)
+    BUILD = 'roadhouse'
+    EDIT = 'a made wall on the Bar in a look of the roadhouse whose donor saves no FragmentBoundsMinZ'
+
+    @classmethod
+    def copies(cls):
+        import looks
+        import transplant
+        from package import Package
+        generated = looks.resolved(dict(kind='fracWall', version=3, wall=dict(cls.WALL, look=dict(mesh=cls.MESH, measure=1))),
+                                   package=Package(ROADHOUSE), actor=cls.DONOR)
+        return [dict(actor=cls.DONOR, donor=dict(package='CSmallScout_Roadhouse', sha256=transplant.sha256(ROADHOUSE)),
+                     location=[-1344.0, -192.0, 16.0], rotation=[0, 0, 0], label='Store wall', generated=generated)]
+
+    def test_the_wall_is_made_and_saves_its_own_bounds(self):
+        with self.part() as part:
+            q = part.q
+            donor = lighting_package(ROADHOUSE)
+            comp = next(k for k in donor.children[donor.by_name[PL + self.DONOR]]
+                        if donor.cls(k) == 'FracturedStaticMeshComponent')
+            self.assertIsNone(donor.own(comp, 'FragmentBoundsMinZ'))
+            wall = part.m['nativeCopies']['generatedWalls'][0]
+            actor = q.by_name[PL + wall['copy']]
+            made = next(k for k in q.children[actor] if q.cls(k) == 'FracturedStaticMeshComponent')
+            mesh = gen_mesh.read(q, q.own(made, 'StaticMesh'))
+            self.assertEqual(q.name(q.own(made, 'StaticMesh')), wall['mesh'])
+            self.assertEqual(q.own(made, 'NumResourceIndices'), len(mesh['lods'][0]['indices'][1]))
+            low, high = q.own(made, 'FragmentBoundsMinZ'), q.own(made, 'FragmentBoundsMaxZ')
+            self.assertIsNotNone(low)
+            # the made mesh's lowest and highest points in the world, its location 16 over the level's bottom
+            z = [v[2] + 16.0 for v in mesh['lods'][0]['positions']]
+            self.assertAlmostEqual(low, min(z), 2)
+            self.assertAlmostEqual(high, max(z), 2)
+
+
+def lighting_package(path):
+    import lighting_records
+    return lighting_records.Package(path)
 
 
 @unittest.skipUnless(BAR.exists(), NO_BAR)

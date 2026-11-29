@@ -870,17 +870,18 @@ def component_data(g, walker, p, old, new, mesh_index, built, paint, matrix, lig
     lod = built['mesh']['lods'][0]
     pos = np.array(lod['positions'], float)
     wz = (np.c_[pos, np.ones(len(pos))] @ np.asarray(matrix).T)[:, 2]
-    fields = (('StaticMesh[0]', '<i', mesh_index),) if plain else (
-        ('StaticMesh[0]', '<i', mesh_index), ('FragmentBoundsMinZ[0]', '<f', float(wz.min())),
-        ('FragmentBoundsMaxZ[0]', '<f', float(wz.max())), ('NumResourceIndices[0]', '<i', len(lod['indices'][1])))
-    for name, fmt, value in fields:
-        at = walker.value(bytes(data), start, len(data), name)
-        if at is None and plain and name == 'StaticMesh[0]':
-            # a plain piece that has its archetype's mesh saves none: the copy's is written at the properties' start
-            data = bytearray(data[:start] + _tag(g, 'StaticMesh', 'ObjectProperty', 4) + struct.pack('<i', value) + data[start:])
-            continue
+    fields = (('StaticMesh', 'ObjectProperty', '<i', mesh_index),) if plain else (
+        ('StaticMesh', 'ObjectProperty', '<i', mesh_index),
+        ('FragmentBoundsMinZ', 'FloatProperty', '<f', float(wz.min())),
+        ('FragmentBoundsMaxZ', 'FloatProperty', '<f', float(wz.max())),
+        ('NumResourceIndices', 'IntProperty', '<i', len(lod['indices'][1])))
+    for name, kind, fmt, value in fields:
+        at = walker.value(bytes(data), start, len(data), name + '[0]')
         if at is None:
-            raise ValueError('%s saves no %s' % (p.name(old), name))
+            # a donor that saves none has its default there (a plain piece its archetype's mesh, KB-42's roadhouse
+            # wall a FragmentBoundsMinZ of 0): the made mesh's value is written at the properties' start
+            data = bytearray(data[:start] + _tag(g, name, kind, 4) + struct.pack(fmt, value) + data[start:])
+            continue
         struct.pack_into(fmt, data, at, value)
     if shadow:
         data = bytearray(irrelevant(walker, g, data, start, shadow['guid'], shadow['export'] is None))
