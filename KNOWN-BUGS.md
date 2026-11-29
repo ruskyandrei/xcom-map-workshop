@@ -205,16 +205,3 @@ line, and its finding in the [findings register](research/findings-register.md) 
   so the compiler's `flags-no-collision` note and the page's Flags section take it for a piece no trace meets; what
   the copy does to its tiles without the flags written was not read.
 - **Finding.** [F-270](research/findings-register.md).
-
-### KB-44: A time of day whose light keeps the brightness 1 stops the Build
-
-- **What happens.** On a map whose sun or moon saves no brightness of its own (it has the engine's 1), a time of day
-  set in Map settings that turns or recolours the light and leaves its brightness at 1 fails the Build in its copy
-  step: "its Brightness reads back None, not 1.0". Met on LSmallScout_River at 7.3 and 8.7 hours.
-- **Since.** 0.8.0 (the time of day).
-- **Workaround.** Set the light's brightness by hand to anything but exactly 1 (1.05, say), in the Sun, moon and sky
-  section.
-- **Cause.** `native_lights.apply_sun` writes a value only where it differs from the map's, and reads an unsaved
-  `Brightness` as the default 1, so it writes nothing; `verify_sun` then reads the member back as None and compares
-  it with the record's 1.0 without the default.
-- **Finding.** [F-271](research/findings-register.md).

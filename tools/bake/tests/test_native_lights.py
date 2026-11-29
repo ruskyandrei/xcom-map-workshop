@@ -32,6 +32,8 @@ TEMPLE, NO_TEMPLE = labpaths.test_file('XCOM_TEMPLE_UPK', labpaths.lwr_cooked('T
 FARM, NO_FARM = labpaths.test_file('XCOM_FARM_UPK', labpaths.lwr_cooked('CsmallScout_Farm.upk'), 'CsmallScout_Farm.upk')
 BATTLESHIP, NO_BATTLESHIP = labpaths.test_file('XCOM_BATTLESHIP_UPK', labpaths.lwr_cooked('CBattleship_01.upk'),
                                                'CBattleship_01.upk')
+# a map whose sun saves no Brightness (the engine's 1 stands): KB-44
+RIVER, NO_RIVER = labpaths.install_map('LSmallScout_River')
 PL = native_lights.PL
 
 
@@ -809,6 +811,31 @@ class BarLights(unittest.TestCase):
             states = relight.resolve_light_states(q, doc)
             self.assertIn(s3['component'], {l['component'] for l in states['before']})
             self.assertNotIn(s3['component'], {l['component'] for l in states['after']})
+
+
+@unittest.skipUnless(RIVER and RIVER.exists(), NO_RIVER)
+class RiverSun(unittest.TestCase):
+    """KB-44: LSmallScout_River's sun saves no Brightness, so a time of day that leaves it at 1 writes none, and the
+    read-back takes the unsaved member as the engine's 1, not as nothing."""
+    LANE = dict(actor='DominantDirectionalLight_0', component='DominantDirectionalLight_0.DominantDirectionalLightComponent_0',
+                rotation=[-5013, -25777, -71337], color=[255, 192, 110], brightness=1.0, directionChanged=True, sky=None)
+
+    def test_a_brightness_of_1_left_unsaved_reads_back_as_1(self):
+        p = lighting.Package(RIVER)
+        ci = p.by_name[PL + self.LANE['component']]
+        self.assertIsNone(p.own(ci, 'Brightness'))
+        g = package_grow.Grower(str(RIVER))
+        record = native_lights.apply_sun(g, p, self.LANE)
+        self.assertEqual(record['light']['written'], ['LightColor'])
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(tmp) / 'LSmallScout_River.upk'
+            g.write(str(out))
+            q = lighting.Package(out)
+            self.assertIsNone(q.own(ci, 'Brightness'))
+            native_lights.verify_sun(q, p, record, self.LANE)
+            # a brightness the map does not have is still told apart
+            with self.assertRaises(native_lights.SunError):
+                native_lights.verify_sun(q, p, record, dict(self.LANE, brightness=1.05))
 
 
 @unittest.skipUnless(BAR and BAR.exists() and (BAR.parent / 'Lighting.tfc').exists(), NO_BAR + ' (with Lighting.tfc)')

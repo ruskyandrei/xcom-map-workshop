@@ -642,16 +642,21 @@ def _colour(rgb, alpha):
     return bytes([b, g, r, int(alpha)])
 
 
+def light_value(p, ci, name):
+    """The light component `ci`'s value of the property `name` as the game takes it: the one it saves, else its
+    class default (lights.light_record's), so a value the map leaves unsaved reads as the engine's (KB-44)."""
+    from lights import COMPONENT_DEFAULTS, LIGHT_DEFAULTS
+    return p.effective(ci, name, {**LIGHT_DEFAULTS, **COMPONENT_DEFAULTS[p.cls(ci)]}.get(name))
+
+
 def sun_values(p, ci, values):
     """The light component `ci`'s properties of `values` ({property: colour bytes or a float}) that differ from what
-    the map has (a value it does not save, its class default: lights.light_record's), as (name, kind, struct name,
-    value bytes, before): a colour keeps the alpha byte the map saves (none saved: 255), a float is compared as the
-    package keeps it (float32)."""
-    from lights import COMPONENT_DEFAULTS, LIGHT_DEFAULTS
-    defaults = {**LIGHT_DEFAULTS, **COMPONENT_DEFAULTS[p.cls(ci)]}
+    the map has (light_value: a value it does not save is its class default), as (name, kind, struct name, value
+    bytes, before): a colour keeps the alpha byte the map saves (none saved: 255), a float is compared as the package
+    keeps it (float32)."""
     out = []
     for name, value in values.items():
-        have = p.effective(ci, name, defaults.get(name))
+        have = light_value(p, ci, name)
         if isinstance(value, list):
             alpha = int(round((p.own(ci, name) or [0, 0, 0, 1])[3] * 255))
             before = [int(round(v * 255)) for v in have[:3]]
@@ -715,7 +720,8 @@ def lane_value(part, name):
 
 def verify_sun(q, p, record, lane):
     """The written map `q` read again against the source `p`: the dominant light's rotation is the lane's (its own
-    where the direction did not change), its colour and brightness and the sky light's four values the lane's, each
+    where the direction did not change), its colour and brightness and the sky light's four values the lane's (a value
+    left unsaved, as apply_sun leaves one the lane does not change, read as its class default: light_value), each
     light's GUIDs and the dominant light's shadow map of the level (its depths and DominantLightShadowInfo) as the
     source has them. SunError where it isn't so."""
     if not record:
@@ -731,7 +737,7 @@ def verify_sun(q, p, record, lane):
         got = light_record(q, q.exports[ci - 1]['outer'])
         for name in names:
             want = lane_value(part, name)
-            have = q.effective(ci, name, None)
+            have = light_value(q, ci, name)
             if isinstance(want, list):
                 same = have is not None and [int(round(v * 255)) for v in have[:3]] == want
             else:
