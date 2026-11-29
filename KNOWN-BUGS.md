@@ -201,3 +201,29 @@ line, and its finding in the [findings register](research/findings-register.md) 
 - **Cause.** The move of the last package's folder aside is not guarded and not tried again; Windows refuses it
   while anything holds the folder or a file inside.
 - **Finding.** [F-275](research/findings-register.md).
+
+### KB-48: A deck or roof that two floors of a building both list never hides
+
+- **What happens.** A piece that the floor it roofs lists as well as the floor above (a mezzanine's deck over a
+  soldier under it, a container's roof, a UFO's hull in a building made from boxes) stays drawn while the cursor is
+  on the lower floor. Some of the game's own buildings are saved so, and a pasted or copied building keeps it; a
+  building made in the Buildings view lists a piece on every floor its box reaches down into. The Floors buttons
+  show it: on floor 1 the piece is still drawn.
+- **Since.** Buildings made in the Buildings view, and copies that keep their map's listing.
+- **Workaround.** One of: delete the piece and lay a made floor or roof at its height (a made floor is listed on
+  the upper floor alone); copy the piece from another place in its map where it hides rightly; keep the map's own
+  building instead of making one over its pieces (on a cleared map, see KB-49).
+- **Cause.** The floor a piece hides with is the game editor's rule or what the map saved, and neither can be set
+  for a piece.
+- **Finding.** [F-276](research/findings-register.md).
+
+### KB-49: A cleared map loses a building of the map that the project keeps as it is
+
+- **What happens.** On a map whose pieces are cleared, a building of the map with no record in the project, or one
+  whose boxes are unchanged, is not in the built map: its pieces stand, and nothing of it hides or cuts away.
+- **Since.** Clear map.
+- **Workaround.** Change one of the building's boxes by a unit or more in the Buildings view (a floor's top a
+  little higher): the Build then keeps it and its floors' lists.
+- **Cause.** The Build's clear takes out every building volume the project does not edit in place, and a building
+  left as the map has it is no edit.
+- **Finding.** [F-277](research/findings-register.md).

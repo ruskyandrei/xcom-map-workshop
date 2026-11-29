@@ -12,6 +12,13 @@ Statuses:
 
 ## Open now
 
+- F-277 (29 November, a cleared project that keeps the map's landed scout): a cleared map's Build takes every
+  building volume of the map out but those the project edits in place, so a map building with no record, or with its
+  own boxes, is gone from the build with its floors' lists (KB-49). Not fixed; got round by a box a unit taller.
+- F-276 (29 November, a player's report on a built map: a mezzanine that never cut away over a soldier under it): a
+  piece two floors of one building both list stays drawn while the cursor is on the lower one. The game's own maps
+  save decks and roofs so, the Build's rule gives the same for a piece whose box starts under the lower floor's top,
+  and nothing in the editor says which floor a piece hides with (KB-48). Not fixed; three ways round it played.
 - F-275 (29 November, two baked Builds of 10 minutes that ended with a traceback): the Build's last step moves the
   last build's folder aside, and stops with Windows' "Access is denied" while anything holds that folder; what held
   it was not found (KB-47). Not fixed.
@@ -2196,6 +2203,63 @@ same day, played in [EXP-108](experiments/EXP-108-zeroed-built-map.md)).
 - **A fix would be** a few tries over some seconds, then a `PublishError` that says the last build's folder is in
   use and that the new package is kept in the work folder, with the journal cleared.
 - **Known bug** KB-47.
+
+### F-276: A piece two floors of a building both list never hides with the upper one
+**Open** (29 November 2026: a player's report on two built maps; read offline from the built maps and the game's own
+with `tools/bake/buildings.py`; the ways round it played unattended in the LWR 2.x lab copy).
+- **Seen.** In a pasted copy of URB_LiquorStore's bookstore (a mezzanine over the west part of the ground floor) the
+  mezzanine's deck stayed drawn over a soldier standing under it. On a cleared LSmallScout_River, with the scout
+  given a building made from the map's own boxes, the scout's roof never cut away.
+- **Why.** A floor hides the pieces its list names when the cursor is on a lower floor; a piece that a lower floor
+  lists too stays drawn. Three ways a deck or a roof gets onto both:
+  - the map saved it so. The bookstore's deck is one piece (`CafeSecondFloor_FRACTURED`, its box from the ground to
+    the deck's top) that URB_LiquorStore lists on its ground floor and on the floor above. Six of
+    EWI_ChryssalidHive's eight containers list their roof (`ShipCont2x4Roof`, nine units thick) on both floors, two
+    on the roof floor alone. A copy whose source building the project's building comes from keeps what its map
+    saved (`buildings.carried`), so the copies were on both floors too;
+  - the Build's rule, which is the game editor's (F-87): a piece counts for every floor one of whose boxes it
+    touches with its bottom more than 20 units under that box's top, and one with no cut-out mask is listed on
+    each. A deck whose mesh reaches the ground counts for the ground floor whatever the boxes;
+  - a building made from nothing over pieces the map lists by hand. The scout's own building lists the roof hull,
+    the ceiling and the four arches on its roof floor alone, though its two floors' boxes overlap (z 54 to 374 and
+    246 to 630); a made building with the same boxes lists by the rule, which put all six on both floors.
+- **Not the cause.** Matching the source map's lists proves nothing: the game's own maps hold such pieces. Nothing
+  else was wrong in the two maps' buildings: every piece standing in a building was on a floor's list, and no floor
+  listed a piece standing over it.
+- **Ways round it, each read back from a Build and played** (hidden runs, out folders
+  `<lab>\hidden-runs\frostbite-fixed`, `forest-scout` and `scout-control`):
+  - the deck taken out of the pasted building and a made floor laid in its place, its underside within 20 units of
+    the lower floor's top: the rule lists it on the upper floor alone. With the cursor on the ground floor the
+    bookstore was open from above, a soldier under the deck's place was drawn whole, and a soldier sent to a deck
+    tile walked up the stair and stood on it (z 456);
+  - a container's roof copied from an instance its map lists on the roof floor alone: read back on that floor
+    alone; the two shots taken did not have the container in frame;
+  - the scout's own building kept (F-277): the roof pieces read back on the roof floor alone, and with the cursor
+    inside the scout its floor, glass case and consoles showed with no hull over them. With the cursor outside the
+    roof was not drawn either; the game's own LSmallScout_River showed the same in the same setup (fog lifted, a
+    soldier beside the hull), cursor outside before it had ever been inside.
+- **A fix would be** the floor a piece hides with as a setting of the piece (F-148 named it; its fix was the tick
+  for a piece that collides with nothing), the Build writing that entry alone; and a compiler note for a large flat
+  piece on two floors' lists. The editor's Floors buttons already draw such a piece on the lower floor.
+- **Known bug** KB-48.
+
+### F-277: A cleared map's Build takes out the map's own buildings the project does not edit
+**Open** (29 November 2026: a quick Build of a cleared project with no record for the map's scout building, read
+back with `tools/bake/buildings.py`; the Build's `native_copy.clear_level`).
+- **Seen.** The project's clear had deleted the scout's building; with that record taken out again (the building
+  as the map has it, its pieces kept), the built map still had `XComBuildingVolume_2` out of the level's list: no
+  building, no floors, nothing of the scout hiding.
+- **Why.** With the pieces cleared, `clear_level` takes every volume of the map's buildings out of the level but
+  those in `keep`, the volumes of the buildings the project edits in place. A building with no record is no edit,
+  and a record whose boxes are the map's own builds nothing (`building_edits`: unchanged), so neither is kept.
+- **A way round**, built and played (F-276): a record that replaces the building with one box changed (the roof
+  floor's top a unit higher). The Build then edits it in place: the volumes stay, 86 of its pieces keep the map's
+  saved listing and 2 take the rule's.
+- **Whether the page can leave a project so** (a deleted map building restored after a clear) was not tried; the
+  project here was written by a script.
+- **A fix would be** the clear keeping a building whose record is absent or unchanged while pieces its floors list
+  are kept, or the page writing a kept building as an edit.
+- **Known bug** KB-49.
 
 ### F-157: Terror civilians stand on the map's stored tiles before the battle's rebuild, so a deleted piece's raised floors put them in the air
 **Verified** (22 November 2026: a user's report; read offline from the game's scripts and the reported built map;
