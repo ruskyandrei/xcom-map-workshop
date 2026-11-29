@@ -1932,9 +1932,10 @@ from the game, read offline from the built map and its exported light; not seen 
   relit). Test: test_transplant's staged column is left out, and kept when removed.
 
 ### F-269: A made wall whose look's donor saves no FragmentBoundsMinZ stops the Build
-**Fixed** (29 November 2026: a quick Build by 0.8.1 of a project on LAbductor_FarmOutskirts with eleven made walls, the
-outside ones in `RHWallStoreInteriorA_FRACTURED`, the inside ones in `RHWallEast_FRACTURED`, both of
-CSmallScout_Roadhouse; read from the Build's `native-copy.log`; nothing played. Fixed the same day, KB-42 out).
+**Verified** (29 November 2026: a quick Build by 0.8.1 of a project on LAbductor_FarmOutskirts with eleven made walls,
+the outside ones in `RHWallStoreInteriorA_FRACTURED`, the inside ones in `RHWallEast_FRACTURED`, both of
+CSmallScout_Roadhouse; read from the Build's `native-copy.log`. Fixed the same day, KB-42 out; seen in a hidden run on
+a quick Build with the fix: a 576-unit wall in the look with a doorway stood and was drawn whole, its doorway open).
 - **Seen.** The Build fails in `native_copy.py`: `ValueError: TheWorld.PersistentLevel.XComFracLevelActor_80.
   FracturedStaticMeshComponent_30 saves no FragmentBoundsMinZ[0]`, from `frac_walls.add_walls` through
   `component_data`. XComFracLevelActor_80 is the staged donor of the first look (the transplant log: the roadhouse's
@@ -1958,7 +1959,7 @@ CSmallScout_Roadhouse; read from the Build's `native-copy.log`; nothing played. 
   place as before. Test: `DonorWithUnsavedBounds` in test_frac_walls (the roadhouse's store wall staged on URB_Bar
   as a made wall with a doorway: its component saves the made mesh's index count and its lowest and highest world
   heights), which failed before. A quick Build of a cleared LSmallScout_River with a 1,152-unit made wall in the look
-  built (77 fragments, 24 columns). Not seen in the game.
+  built (77 fragments, 24 columns); a cleared LAbductor_FarmOutskirts with a 576-unit one was played (above).
 
 ### F-270: A copy of a piece that collides with nothing closed its tiles to movement until its flags were set off
 **Verified** (29 November 2026: two hidden runs in the lab copy, Long War 2.x, on baked Builds by 0.8.1 of a project on
