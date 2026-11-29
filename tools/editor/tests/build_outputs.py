@@ -828,7 +828,8 @@ PACKAGE = '<package: compared decoded>'
 def decoded_view(build_rec):
     """A Build's record as the decoded comparison sees it: its packages by decoded_sha256 (other files by their
     bytes), and its manifest without what only says how the blocks are stored (the compress stage, `compressed`, the
-    packages' file hashes)."""
+    packages' file hashes). The work folder's build-log.json, the manifest with its folders (recorded by its hash
+    alone), is left out: the manifest is compared."""
     files = dict(build_rec.get('files') or {})
     for rel, digest in (build_rec.get('decoded') or {}).items():
         files[rel] = 'decoded ' + digest
@@ -839,7 +840,8 @@ def decoded_view(build_rec):
             manifest['files'] = {k: PACKAGE if k.endswith('.upk') else v for k, v in manifest['files'].items()}
         if isinstance(manifest.get('stages'), list):
             manifest['stages'] = [s for s in manifest['stages'] if not (isinstance(s, dict) and s.get('stage') == 'compress')]
-    return dict(build_rec, files=files, manifest=manifest)
+    work = {k: v for k, v in (build_rec.get('work') or {}).items() if k != 'build-log.json'}
+    return dict(build_rec, files=files, manifest=manifest, work=work)
 
 
 def fill_decoded(rec, folder):

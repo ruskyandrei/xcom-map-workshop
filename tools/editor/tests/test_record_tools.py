@@ -85,9 +85,11 @@ class BuildOutputsTests(unittest.TestCase):
         a = input_rec()
         for build in a['builds'].values():
             build['decoded'] = {'CookedPCConsole/X.upk': 'd' * 64}
+            build['work']['build-log.json'] = '1' * 64       # the manifest with its folders, by its hash
         b = copy.deepcopy(a)
         for build in b['builds'].values():
             build['files']['CookedPCConsole/X.upk'] = 'c' * 64
+            build['work']['build-log.json'] = '2' * 64
             build['manifest'].update(compressed=dict(files=1, before=9, after=4, seconds='<time>'),
                                      files={'CookedPCConsole/X.upk': 'c' * 64})
             build['manifest']['stages'].append(dict(stage='compress', files=1, before=9, after=4, seconds='<time>'))
