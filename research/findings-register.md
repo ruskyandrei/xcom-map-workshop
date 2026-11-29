@@ -12,9 +12,9 @@ Statuses:
 
 ## Open now
 
-- F-275 (29 November, a baked Build of 10 minutes that ended with a traceback): the Build's last step moves the last
-  build's folder aside, and stops with Windows' "Access is denied" when any file in that folder is open elsewhere
-  (KB-47). Not fixed.
+- F-275 (29 November, two baked Builds of 10 minutes that ended with a traceback): the Build's last step moves the
+  last build's folder aside, and stops with Windows' "Access is denied" while anything holds that folder; what held
+  it was not found (KB-47). Not fixed.
 - F-274 (29 November, three built maps of 90 to 130 MB read offline): half to two thirds of a large built map is
   lightmaps and shadow maps, of which most texels are read by no record, and a fifth is bytes nothing reads at all;
   both compress to little only once zeroed. Not fixed; in the compressed builds plan.
@@ -2154,16 +2154,22 @@ from the Build's log and from the map's package with `native_copy.lighting_boxes
   record reads), about a third of today's size on these maps, and the packing as a plan of its own.
 
 ### F-275: A Build stops at its last step when a file of the last build is open elsewhere
-**Open** (29 November 2026: a baked Build of a project whose last build's map was being copied by another
-program when the Build finished; read from the traceback and `publication.publish`).
-- **Seen.** After ten minutes of relighting the Build ended with `PermissionError: [WinError 5] Access is denied`
-  from `Path(existing).rename(backup)` in [publication.py](../tools/viewer/publication.py), a traceback and no
-  package. The last build's folder was as it had been.
+**Open** (29 November 2026: two baked Builds of one project, fifteen minutes apart; read from the tracebacks and
+`publication.publish`, and from rename tests of the folder).
+- **Seen.** After ten minutes of relighting each Build ended with `PermissionError: [WinError 5] Access is
+  denied` from `Path(existing).rename(backup)` in [publication.py](../tools/viewer/publication.py), a traceback and
+  no package. The last build's folder was as it had been.
+- **What held the folder was not found.** A copy of its files was under way near the first failure; none was at
+  the second. Minutes after the second, a rename of the folder by hand was still refused, while every file in it
+  opened with no sharing, its inner folder could be renamed, no process had it as its current directory, and no
+  process this user may open held a handle on it. Some minutes later the rename was allowed. The game was running
+  the whole time on other maps, the editor's server too. So the holder was a process outside this user's reach (a
+  scanner, an indexer, a sync client) or a handle that the listing missed.
 - **Why.** `publish` moves the last package's folder aside before it puts the new one in place. Windows refuses to
   rename a folder while any file in it is open. The move that follows is guarded (a `PublishError` with a
   sentence); this one is not, and neither waits and tries again.
-- **What a user would meet.** The same with the game running on that map, a copy or a zip of the folder under
-  way, or a virus scanner reading the last build as the new one finishes.
+- **What a user would meet.** A Build's time lost whenever anything holds the last build's folder at that
+  moment: this hold of several minutes, or shorter ones (a copy or a zip of the folder, a scanner reading it).
 - **A fix would be** a few tries over some seconds, then a `PublishError` that says the last build's folder is in
   use and that the new package is kept in the work folder, with the journal cleared.
 - **Known bug** KB-47.
