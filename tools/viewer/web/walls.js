@@ -350,12 +350,16 @@ export function reshuffled(wall, pick = Math.random()) {
 
 // ---- openings
 /** The wall with a new opening of `kind` ('doorway' or 'window', the preset's size) in the free tile nearest its
- *  middle; null when no tile is free. Gives { wall, index } (its index in the wall's sorted openings). */
+ *  middle; null when no tile is free. The tiles are whole tiles from the wall's origin that it holds whole: a
+ *  free-form wall's span runs from x0, which a drag of its start or a flip leaves anywhere (-2013.5 to 0, say), an
+ *  older wall's from 0. Gives { wall, index } (its index in the wall's sorted openings). */
 export function withOpening(wall, kind) {
-  const preset = PRESETS[kind], tiles = tilesOf(wall), list = wall.openings ?? [];
+  const preset = PRESETS[kind], [start, end] = wallSpan(wall), list = wall.openings ?? [];
+  const first = Math.ceil(start / TILE - 1e-6), last = Math.floor(end / TILE + 1e-6);
+  const tiles = Array.from({ length: Math.max(0, last - first) }, (_, i) => first + i);
   const free = k => !list.some(o => o.x0 < (k + 1) * TILE - 1e-6 && o.x1 > k * TILE + 1e-6);
-  const middle = wall.x1 / 2;
-  const order = [...Array(tiles).keys()].filter(free).sort((a, b) => Math.abs((a + 0.5) * TILE - middle) - Math.abs((b + 0.5) * TILE - middle) || a - b);
+  const middle = (start + end) / 2;
+  const order = tiles.filter(free).sort((a, b) => Math.abs((a + 0.5) * TILE - middle) - Math.abs((b + 0.5) * TILE - middle) || a - b);
   if (!order.length) return null;
   const k = order[0], o = { x0: k * TILE, x1: k * TILE + preset.width, z0: preset.z0, z1: preset.z1 };
   const openings = sortedOpenings([...list, o]);

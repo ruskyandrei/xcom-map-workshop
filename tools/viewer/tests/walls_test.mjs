@@ -51,6 +51,21 @@ assert.deepEqual(openingParts(), ['middle', 'x0', 'x1', 'z1', 'z0']);
 // a full wall: none
 const full = { x0: 0, x1: 96, openings: [{ x0: 0, x1: 96, z0: -16, z1: 160 }], seed: 1 };
 assert.equal(withOpening(full, 'window'), null);
+// a free-form wall whose span runs to its origin from behind it (flipped about its origin, or its start dragged): its
+// whole tiles from the origin inside the span, the one nearest its middle (it had none: Add gap was never offered)
+{
+  const flipped = { free: 1, x0: -2013.5252, x1: 0, y0: -8, y1: 8, z0: -16, z1: 384, seed: 9,
+                    openings: [{ x0: -526.7626, x1: -334.7626, z0: -16, z1: 152 }] };
+  const g = withOpening(flipped, 'doorway');
+  assert.deepEqual(g.wall.openings, [{ x0: -1056, x1: -960, z0: 8, z1: 160 }, flipped.openings[0]]);
+  assert.equal(g.index, 0);
+  // a start a little behind the origin: the tiles from the origin, the first one whole
+  assert.deepEqual(withOpening({ ...flipped, x0: -24, x1: 2016, openings: [] }, 'doorway').wall.openings[0], { x0: 960, x1: 1056, z0: 8, z1: 160 });
+  // shorter than a tile, or with no whole tile from the origin: none
+  assert.equal(withOpening({ ...flipped, x0: -40, x1: 50, openings: [] }, 'doorway'), null);
+  // starting at 0, as drawn: as an older wall's (a part tile at the far end left out)
+  assert.deepEqual(withOpening({ ...flipped, x0: 0, x1: 300, openings: [] }, 'doorway').wall.openings[0], { x0: 96, x1: 192, z0: 8, z1: 160 });
+}
 // sides: by whole tiles (the default step), kept off the neighbour, to the wall's end; in eights; smoothly
 assert.deepEqual(movedOpening(wall, 0, 'x1', 100).openings[0], { x0: 96, x1: 192, z0: 8, z1: 160 });   // the window is there
 assert.deepEqual(movedOpening(wall, 0, 'x0', -100).openings[0], { x0: 0, x1: 192, z0: 8, z1: 160 });
