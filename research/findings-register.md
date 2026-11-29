@@ -17,7 +17,9 @@ Statuses:
   it was not found (KB-47). Not fixed.
 - F-274 (29 November, three built maps of 90 to 130 MB read offline): half to two thirds of a large built map is
   lightmaps and shadow maps, of which most texels are read by no record, and a fifth is bytes nothing reads at all;
-  both compress to little only once zeroed. Not fixed; in the compressed builds plan.
+  both compress to little only once zeroed. Fixed for the file the same day (the compressed builds plan's S5 and S7:
+  both zeroed in the Build's compress pass) and verified in EXP-108; what the game loads and holds (a copy's
+  rectangles packed) stays open.
 - F-273 (29 November, a baked Build of a project on LSmallScout_River, read from the Build's log): a copy of a piece
   whose detail levels read far-apart rectangles of one lightmap sheet carries the whole sheet: 168 copies of one pine
   held 3 MB each, 500 of the map's 540 MB of lightmaps. Another instance of the same piece copies at a few kilobytes
@@ -31,7 +33,9 @@ Statuses:
   compression. Every chunk the tools write is literal LZO, so the built map keeps the game's 28.5 MB at the game's
   17.5 MB and adds 59.6 MB at full size: 43.1 MB of lightmaps and shadow maps (the 59 atlases the relight changed,
   which the game keeps in `Lighting.tfc`, and the copies' own), 7.6 MB of other new objects, and 7.2 MB nothing
-  reads (tables and objects a later stage replaced). At the game's compression the file would be about 40 MB. Open.
+  reads (tables and objects a later stage replaced). At the game's compression the file would be about 40 MB.
+  Verified 29 November in EXP-107: every Build compresses its packages last (77.4 MB to 40.0 MB, 33.1 MB with what
+  nothing reads zeroed, F-274), and the game reads them.
 - F-265 (28 November, a report on a project built on URB_Bar): deleting a map piece that Long War's patch level backs
   with a hidden cover block (`patch_bar`'s 15 on Bar's dumpsters and moving vans) leaves the block giving cover and
   blocking sight where nothing is drawn; 24 of 40 exported maps have such blocks. Open, KB-39. Clear map's new part,
@@ -2127,9 +2131,10 @@ from the Build's log and from the map's package with `native_copy.lighting_boxes
 
 
 ### F-274: What fills a large built map: lighting texels no record reads, and bytes nothing reads
-**Open** (29 November 2026: three maps built by 0.8.1, of 90.5, 128.9 and 130.0 MB, on bases of 8.8, 19.5 and
-12.6 MB, read offline with [built-map-size.py](evidence/built-map-size.py) and
-[built-map-lighting-size.py](evidence/built-map-lighting-size.py); nothing built or played for it).
+**Verified** for the file; what the game holds stays open (29 November 2026: three maps built by 0.8.1, of 90.5, 128.9
+and 130.0 MB, on bases of 8.8, 19.5 and 12.6 MB, read offline with [built-map-size.py](evidence/built-map-size.py)
+and [built-map-lighting-size.py](evidence/built-map-lighting-size.py). Both zeroed by the compressed builds plan the
+same day, played in [EXP-108](experiments/EXP-108-zeroed-built-map.md)).
 - **Where the bytes are.** Lightmaps and shadow maps held inside the map: 49.5, 54.7 and 72.1 MB. Bytes no export
   and no table in use covers: 19.3, 30.6 and 23.7 MB (F-266 measured 7.2 MB on a smaller map). Meshes 7 to 20 MB,
   other textures 6 to 8 MB, sounds 3 to 7 MB. All but the base map's own blocks is stored with no compression
@@ -2152,6 +2157,24 @@ from the Build's log and from the map's package with `native_copy.lighting_boxes
   the game's compressed blocks. The mips under the top are a quarter of the lighting and the game reads them.
 - **A fix would be** the compressed builds plan with two zeroing stages (the bytes nothing reads, the texels no
   record reads), about a third of today's size on these maps, and the packing as a plan of its own.
+- **Fix (the file).** The Build's compress pass (F-266) writes both at zero before it compresses: the bytes no export
+  and no table in use covers (`package_edit.unread_spans`, by `upkinfo.table_spans` and the export table; a block of
+  the game's is written zeroed only when ours of it comes out smaller), and in a baked build's map the lighting
+  texels outside every reader's rectangle and a ring of two texels, in every mip (`tools/bake/unread_texels.py`;
+  lower mips keep every texel with a kept one under it and one more each way; a texture another object that may hold
+  static lighting names is left whole). Nothing moves and no record changes.
+- **Checked offline.** By that reading the game's own maps hold no unread byte (URB_Bar, LSmallScout_River,
+  EWI_ChryssalidHive, LAbductor_FarmOutskirts, CIN_DropshipIntros, patch_bar). On copies of the three maps as rebuilt
+  on 29 November (86.6, 123.5 and 99.1 MB) and of ParkingLot (77.4 MB): compressed alone 33.7, 57.9, 47.4 and
+  40.0 MB; with the unread bytes zeroed 28.3, 50.2, 41.6 and 36.9 MB; with the unread texels too 25.5, 42.8, 38.3
+  and 33.1 MB. Every other export and every table the same bytes, every reader's rectangle and ring the same texels
+  in every mip, the LZO library's decode of each result equal to ours. A full Build of ParkingLot with every stage:
+  33.1 MB, its compress stage 9.9 s of 344 s.
+- **In the game** (EXP-108): the zeroed ParkingLot loads, saves and loads; its relit middle, a copy and a piece of
+  another map look as the uncompressed build's, and close and far views show no seam or dark patch.
+- **Left.** What the game loads and holds: the textures keep their sizes (a copy's rectangles packed in place of one
+  box, F-273's fix, would take the copies' own textures to about 60%). 0.2 to 0.7 MB of unread bytes a map stay in
+  blocks of the game's that ours would not make smaller.
 
 ### F-275: A Build stops at its last step when a file of the last build is open elsewhere
 **Open** (29 November 2026: two baked Builds of one project, fifteen minutes apart; read from the tracebacks and
@@ -5890,9 +5913,10 @@ its copies look as before near and far, and the battle holds 275 MiB less in tex
 - **Known bug** KB-15, taken out with the fix.
 
 ### F-266: What the Build writes is stored with no compression, so a built map is several times the game's
-**Open** (28 November 2026: a full Build by 0.8.0 on URB_Bar, 330 copies, 129 pieces of other maps, 44 lights added
+**Verified** (28 November 2026: a full Build by 0.8.0 on URB_Bar, 330 copies, 129 pieces of other maps, 44 lights added
 and 98 deleted, read offline with [built-map-size.py](evidence/built-map-size.py) and
-`tools/bake/lighting_size.py`; nothing played, the map loads and plays as it is).
+`tools/bake/lighting_size.py`. Fixed 29 November by the compressed builds plan; played in
+[EXP-107](experiments/EXP-107-compressed-built-map.md)).
 - **Seen.** The built map is 77.4 MB; the game's URB_Bar is 16.8 MB, and the game's maps have a median of 12.4 MB
   (131 maps, the largest 32.7 MB).
 - **Where the bytes are.** The built map decodes to 88.1 MB (URB_Bar to 28.5 MB). Its chunks are of two kinds:
@@ -5933,6 +5957,23 @@ and 98 deleted, read offline with [built-map-size.py](evidence/built-map-size.py
      nothing.
 - **Not the cause.** The texture memory a battle holds is F-151's matter (every mip of a texture inside the map is
   resident) and does not change with how the file is stored.
+- **Fix.** An LZO1X compressor in plain Python, `lzo1x.compress` (greedy, a dictionary of four-byte sequences, the
+  library's skip-ahead; only the forms the library writes, M2 to M4, and its end-of-block rule), and a pass,
+  `package_edit.compress_written`: every literal block compressed, the smaller encoding kept, the game's blocks and
+  the summary copied, the chunk table written again, the file read back block by block. The Build's last stage runs
+  it on every package of the folder, full and quick builds alike (`compress`; `--no-compress` on the command line
+  only; the manifest's `compressed`), with the bytes nothing reads zeroed first (F-274). Export map pack compresses
+  the packages of a build that did not, recorded by the packed copies' hashes.
+- **Checked offline.** The compressor's streams decode with ours and with the LZO library's (minilzo in UPKUtils'
+  XComLZO and DecompressLZO) to the same bytes: 931 test blocks, ParkingLot's 498 literal blocks, and five whole
+  compressed maps. ParkingLot's full Build of 245 s: its map 77.4 MB to 40.0 MB in a pass of 5.0 s, decoding as the
+  same Build with `--no-compress`; a quick Build 32.7 to 23.9 MB in 1.2 s. Three large built maps by hand: 86.6,
+  123.5 and 99.1 MB to 33.7, 57.9 and 47.4 MB in 6 to 9 s. build_outputs.py's 14 inputs compared decoded against the
+  base: every package and manifest the same.
+- **In the game** (EXP-107): the compressed ParkingLot loaded, drew its relit middle, a copy and a piece of another
+  map as the uncompressed build does, and saved and loaded, its compressed intro copy streamed with it.
+- **Left.** The game's own blocks stay as they are (ours of them would be about 5% larger). zlib (in the
+  executable) was not tried.
 
 ## Toolchain
 
