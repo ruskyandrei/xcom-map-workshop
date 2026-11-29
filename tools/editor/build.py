@@ -82,11 +82,12 @@ path-too-long). Stages, each logged in the build's work folder (<output>/.work/<
    <Variant>_Lighting.tfc (or Lighting_<n>.tfc) beside the map: the installs and the map pack refuse it until it is
    built again (installs.read_package).
 6. Package: the intro and stream copies made, then, last, every package of the folder compressed (Build.compress,
-   package_edit.compress_written; F-266): each block an edit or a stage wrote is a literal LZO run until here, so a
+   package_edit.compress_package; F-266): each block an edit or a stage wrote is a literal LZO run until here, so a
    built map was several times the game's; the pass compresses them in the game's own LZO and leaves the game's
-   blocks as they are (77.4 MB to 40.0 MB on a full build of URB_Bar with 330 copies, in about 6 s). Quick builds
-   too; --no-compress leaves it out (the manifest then has no `compressed`). Then <output>/<Variant>/, as the plan's
-   variant package:
+   blocks as they are, the bytes no export and no table covers set to zero first (old tables and old copies of
+   objects a stage wrote again, F-274): 77.4 MB to 36.9 MB on a full build of URB_Bar with 330 copies, in about 6 s.
+   Quick builds too; --no-compress leaves it out (the manifest then has no `compressed`). Then <output>/<Variant>/,
+   as the plan's variant package:
      CookedPCConsole/<Variant>.upk          the base map with the edit's copies, relit and seeded, under the
                                             variant's name, with the project's map picture and its baked lightmaps
                                             inside it (manifest: lightingInside; cache None)
@@ -326,11 +327,13 @@ def lightmaps_held(path):
     return lighting_size.inside(path)
 
 
-def compress_package(src, dst):
-    """dst: the package `src` with every literal block compressed (package_edit.compress_written; F-266): {blocks,
-    compressed, before, after, written, seconds}. Nothing is written when nothing would change."""
+def compress_package(src, dst, texels=()):
+    """dst: the package `src` with the bytes nothing reads at zero (no export or table covers them; and `texels`, the
+    lighting texels no record reads: unread_texels.plan) and every literal block compressed
+    (package_edit.compress_package; F-266, F-274): {blocks, compressed, unread, zeroable, before, after, written,
+    seconds, unreadNote where the unread bytes were left}. Nothing is written when nothing would change."""
     import package_edit
-    return package_edit.compress_written(str(src), str(dst))
+    return package_edit.compress_package(str(src), str(dst), texels)
 
 
 class NotNamed(Exception):
@@ -2094,19 +2097,21 @@ class Build:
 
     def compress(self, cooked_dir):
         """The last stage: every package of the folder (the map, its intro and stream copies, a cooked patch) with its
-        literal blocks compressed (compress_package, package_edit.compress_written; F-266), before the files are
+        literal blocks compressed (compress_package, package_edit.compress_package; F-266), before the files are
         hashed for the manifest. Every block an edit wrote is a literal run until here, so a built map was several
-        times the game's. Quick builds too; --no-compress (inputs.compress) leaves it out. A failure fails the build,
-        saying why: it can only be a round trip that does not match, a fault in the compressor, which an uncompressed
-        map shipped quietly would hide. Sets self.compressed ({files, before, after, seconds}: the folder's packages'
-        sizes before and after, and the pass's own seconds) or None."""
+        times the game's. First the bytes no export and no table covers are set to zero (old tables and old copies of
+        objects a stage wrote again, F-274): they then compress to almost nothing, and nothing moves. Quick builds
+        too; --no-compress (inputs.compress) leaves it out. A failure fails the build, saying why: it can only be a
+        round trip that does not match, a fault in the compressor, which an uncompressed map shipped quietly would
+        hide. Sets self.compressed ({files, before, after, seconds, unread}: the folder's packages' sizes before and
+        after, the pass's own seconds, the bytes nothing reads set to zero) or None."""
         self.compressed = None
         if not self.compress_packages:
             return
         # (the stage's seconds are the pass's: the intro and stream copies before it are in no stage's, as before)
         self.stage_started = time.monotonic()
         self.echo('running: compressing the packages')      # (what the server's build step shows meanwhile)
-        files, before, after, seconds = 0, 0, 0, 0.0
+        files, before, after, seconds, unread = 0, 0, 0, 0.0, 0
         out = self.work / 'compressed'
         out.mkdir(parents=True, exist_ok=True)
         for path in sorted(cooked_dir.glob('*.upk')):
@@ -2116,10 +2121,15 @@ class Build:
                 raise BuildError('%s could not be compressed (%s)' % (path.name, error)) from None
             if done['written']:
                 atomic_files.replace(out / path.name, path)     # (tried again while another program holds it a moment)
+            if done.get('unreadNote'):
+                self.echo('note: the bytes nothing reads in %s were left as they are: %s' % (path.name, done['unreadNote']))
             files += 1
             before, after, seconds = before + done['before'], after + done['after'], seconds + done['seconds']
-        self.compressed = dict(files=files, before=before, after=after, seconds=round(seconds, 1))
-        self.echo('compressed: %.1f MB to %.1f MB in %.1f s' % (before / 1e6, after / 1e6, seconds))
+            unread += done.get('unread', 0)
+        # unread: the bytes no export or table covers that were set to zero (F-274), what they held compressing to nothing
+        self.compressed = dict(files=files, before=before, after=after, seconds=round(seconds, 1), unread=unread)
+        self.echo('compressed: %.1f MB to %.1f MB in %.1f s (%.1f MB nothing reads set to zero)'
+                  % (before / 1e6, after / 1e6, seconds, unread / 1e6))
         self.stage('compress', **{k: v for k, v in self.compressed.items() if k != 'seconds'})
 
     def package(self):

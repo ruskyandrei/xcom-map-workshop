@@ -18,7 +18,7 @@ import upkinfo  # noqa: E402
 
 sys.path.insert(0, str(HERE.parents[1] / 'lab'))
 import labpaths  # noqa: E402
-from upk_fixtures import uncompressed  # noqa: E402
+from upk_fixtures import made_up_package, uncompressed  # noqa: E402
 
 # URB_Bar as shipped: XCOM_BAR_UPK, else the LWR install's (tools/viewer/settings.py); without it the tests skip
 BAR, NO_BAR = labpaths.test_file('XCOM_BAR_UPK', labpaths.lwr_cooked('URB_Bar.upk'), 'URB_Bar.upk')
@@ -309,6 +309,134 @@ class CompressWritten(unittest.TestCase):
         with mock.patch.object(lzo1x, 'compress', lambda data: real(bytes(reversed(data)))):
             with self.assertRaisesRegex(ValueError, 'does not decode to its bytes'):
                 package_edit.compress_written(self.src, self.dst)
+
+
+class UnreadBytes(unittest.TestCase):
+    """The bytes nothing reads, set to zero before the pass (the compressed builds plan, stage S5; F-274): every export
+    and table the same bytes, the rest zero, nothing moved."""
+    DEAD = 100              # the last bytes of the second export's data, past the size its entry gives
+
+    def setUp(self):
+        self.dir = tempfile.TemporaryDirectory()
+        self.src = os.path.join(self.dir.name, 'in.upk')
+        self.dst = os.path.join(self.dir.name, 'out.upk')
+        rng = random.Random(6)
+        bodies = [b'MeshData' * 9000, b'GAMEBLOCK' + b'\x07' * 40000 + rng.randbytes(500), b'Texels!!' * 30000]
+        self.flat, self.places = made_up_package([('StaticMesh', 'Thing_%d' % k, 0, body) for k, body in enumerate(bodies)])
+        self.flat = bytearray(self.flat)
+        # an old copy nothing reads: past the second export's size, and after the last export's data
+        at = self.places['export_at'][1] + 32
+        struct.pack_into('<I', self.flat, at, struct.unpack_from('<I', self.flat, at)[0] - self.DEAD)
+        self.flat = bytes(self.flat) + rng.randbytes(3000)
+
+    def tearDown(self):
+        self.dir.cleanup()
+
+    def write(self, flat, encode=None):
+        """The package in the cooked maps' layout, each block literal or, by `encode(its bytes)`, encoded otherwise."""
+        raw = package_edit.compressed_layout(flat)
+        if encode:
+            h = upkinfo.summary(raw)
+            full = decomp._decode(raw, h)
+            entries, bodies, co = [], [], h['chunks'][0][2]
+            for uo, us, _, _ in h['chunks']:
+                part = full[uo:uo + us]
+                blocks = [part[k:k + package_edit.BLOCK_SIZE] for k in range(0, us, package_edit.BLOCK_SIZE)]
+                enc = [encode(b) or lzo_literals(b) for b in blocks]
+                body = struct.pack('<IIII', package_edit.CHUNK_TAG, package_edit.BLOCK_SIZE, sum(map(len, enc)), us)
+                bodies.append(body + b''.join(struct.pack('<II', len(e), len(b)) for e, b in zip(enc, blocks)) + b''.join(enc))
+                entries.append((uo, us, co, len(bodies[-1])))
+                co += len(bodies[-1])
+            head = bytearray(raw[:h['chunks'][0][2]])
+            table = package_edit.chunk_table_offset(raw, h['chunks'])
+            for k, e in enumerate(entries):
+                struct.pack_into('<IIII', head, table + 4 + 16 * k, *e)
+            raw = bytes(head) + b''.join(bodies)
+        Path(self.src).write_bytes(raw)
+        return raw
+
+    def covered(self, full, h):
+        _, _, exports = upkinfo.tables(full, h)
+        return list(upkinfo.table_spans(full, h).values()) + [(e['off'], e['off'] + e['size']) for e in exports]
+
+    def test_the_tables_are_where_the_package_has_them(self):
+        places = made_up_package([('StaticMesh', 'Thing', 0, b'body')])[1]
+        data = made_up_package([('StaticMesh', 'Thing', 0, b'body')])[0]
+        spans = upkinfo.table_spans(data, upkinfo.summary(data))
+        self.assertEqual(spans, dict(names=(places['names'], places['imports']), imports=(places['imports'], places['exports']),
+                                     exports=(places['exports'], places['depends']), depends=(places['depends'], places['end'])))
+
+    def test_a_package_as_the_game_cooks_it_has_no_unread_bytes(self):
+        data = made_up_package([('StaticMesh', 'Thing_%d' % k, 0, b'x' * 100) for k in range(3)])[0]
+        self.assertEqual(package_edit.unread_spans(data, upkinfo.summary(data)), [])
+
+    def test_the_unread_bytes_are_zero_and_every_export_and_table_the_same(self):
+        self.write(self.flat)
+        full, h = decomp.decompress_pkg(self.src)
+        spans = package_edit.unread_spans(full, h)
+        end2 = self.places['end'] + len(b'MeshData' * 9000) + len(b'GAMEBLOCK') + 500 + 40000
+        self.assertEqual(spans, [(end2 - self.DEAD, end2), (len(full) - 3000, len(full))])
+        report = package_edit.compress_package(self.src, self.dst)
+        out, h2 = decomp.decompress_pkg(self.dst)
+        self.assertEqual(len(out), len(full))
+        for a, b in self.covered(out, h2):
+            self.assertEqual(out[a:b], full[a:b], (a, b))
+        for a, b in spans:
+            self.assertEqual(out[a:b], bytes(b - a))
+        self.assertEqual((report['zeroable'], report['unread']), (3100, 3100))
+        alone = os.path.join(self.dir.name, 'alone.upk')
+        package_edit.compress_written(self.src, alone)
+        self.assertLess(os.path.getsize(self.dst), os.path.getsize(alone))
+
+    def test_a_block_of_the_games_is_written_with_them_only_when_smaller(self):
+        # the block holding GAMEBLOCK is the game's (compressed); ours of it, zeroed, is made longer than the game's
+        real = lzo1x.compress
+        raw = self.write(self.flat, encode=lambda b: real(b) if b'GAMEBLOCK' in b else None)
+        full, h = decomp.decompress_pkg(self.src)
+        game = [uo for uo, (u, at, c) in decomp.blocks_of(raw, h).items() if c < u]
+        self.assertEqual(len(game), 1)
+        with mock.patch.object(lzo1x, 'compress', lambda b: lzo_literals(b) if b'GAMEBLOCK' in b else real(b)):
+            package_edit.compress_package(self.src, self.dst)
+        out, _ = decomp.decompress_pkg(self.dst)
+        before, after = decomp.blocks_of(raw, h), decomp.blocks_of(Path(self.dst).read_bytes(), upkinfo.summary(Path(self.dst).read_bytes()))
+        (u, at, c), (u2, at2, c2) = before[game[0]], after[game[0]]
+        self.assertEqual(Path(self.dst).read_bytes()[at2:at2 + c2], raw[at:at + c])       # the game's bytes kept
+        (a, b), tail = package_edit.unread_spans(full, h)
+        self.assertEqual(out[a:b], full[a:b])               # its unread bytes as they were
+        self.assertNotEqual(full[a:b], bytes(b - a))
+        self.assertEqual(out[tail[0]:tail[1]], bytes(tail[1] - tail[0]))      # the literal block's zeroed
+        # unhindered, ours of it zeroed is smaller than the game's: written so
+        package_edit.compress_package(self.src, self.dst)
+        out, _ = decomp.decompress_pkg(self.dst)
+        self.assertEqual(out[a:b], bytes(b - a))
+
+    def test_a_package_with_tables_this_does_not_read_is_compressed_as_it_is(self):
+        flat = bytearray(self.flat)
+        struct.pack_into('<I', flat, self.places['counts']['names'] + 40, 1234)     # a thumbnail table's offset
+        self.write(bytes(flat))
+        self.assertIsNone(package_edit.unread_spans(*decomp.decompress_pkg(self.src)))
+        report = package_edit.compress_package(self.src, self.dst)
+        self.assertIn('thumbnail table', report['unreadNote'])
+        self.assertEqual((report['zeroable'], report['unread']), (0, 0))
+        (out, h), (full, _) = decomp.decompress_pkg(self.dst), decomp.decompress_pkg(self.src)
+        self.assertEqual(out[h['chunks'][0][0]:], full[h['chunks'][0][0]:])       # the old copies as they were
+
+    def test_an_export_outside_the_package_leaves_the_unread_bytes_and_says_why(self):
+        flat = bytearray(self.flat)
+        struct.pack_into('<I', flat, self.places['export_at'][2] + 36, len(flat) + 10)     # its data past the end
+        self.write(bytes(flat))
+        report = package_edit.compress_package(self.src, self.dst)
+        self.assertIn('could not be read', report['unreadNote'])
+        self.assertTrue(report['written'])
+
+
+@unittest.skipUnless(BAR and BAR.exists(), NO_BAR)
+class GamesOwnMapUnread(unittest.TestCase):
+    def test_the_games_map_is_its_tables_and_exports_and_nothing_else(self):
+        # what unread_spans calls unread is only what the tools leave: the game's cooker leaves no byte of URB_Bar that
+        # no export or table covers (nor of LSmallScout_River, EWI_ChryssalidHive, LAbductor_FarmOutskirts, read once)
+        full, h = decomp.decompress_pkg(str(BAR))
+        self.assertEqual(package_edit.unread_spans(full, h), [])
 
 
 @unittest.skipUnless(BAR and BAR.exists(), NO_BAR)

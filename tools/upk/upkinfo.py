@@ -103,6 +103,43 @@ def tables(b,h):
         raise _cut(r, 'export %d of %d' % (k+1, h['expcount'])) from None
     return names,imps,exps
 
+def table_spans(b,h):
+    """{'names', 'imports', 'exports', 'depends': (start, end)}: where each table the summary `h` points at lies in
+    the package's bytes `b` (decoded), read as tables() reads them; the depends table is a count and that many export
+    indices for each export. Refused as tables() refuses: a count that can't fit, a string or a field past the end."""
+    out={}
+    r=R(b,h['nameoff'])
+    _room(r,h['namecount'],12,'names')
+    try:
+        for k in range(h['namecount']):
+            r.fstr(); r.u64()
+    except (struct.error, IndexError):
+        raise _cut(r, 'the name table') from None
+    out['names']=(h['nameoff'],r.o)
+    r=R(b,h['impoff'])
+    _room(r,h['impcount'],28,'imports')
+    out['imports']=(h['impoff'],h['impoff']+28*h['impcount'])
+    r=R(b,h['expoff'])
+    _room(r,h['expcount'],68,'exports')
+    try:
+        for k in range(h['expcount']):
+            r.o+=44; nc=r.u32(); _room(r,nc,4,'net objects'); r.o+=4*nc+16+4
+            if r.o>len(b): raise struct.error
+    except (struct.error, IndexError):
+        raise _cut(r, 'export %d of %d' % (k+1, h['expcount'])) from None
+    out['exports']=(h['expoff'],r.o)
+    r=R(b,h['dependsoff'])
+    _room(r,h['expcount'],4,'depends lists')
+    try:
+        for k in range(h['expcount']):
+            n=r.i32()
+            if n<0: raise ValueError('a depends list of %d entries at byte %d' % (n, r.o-4))
+            _room(r,n,4,'depends'); r.o+=4*n
+    except (struct.error, IndexError):
+        raise _cut(r, 'the depends table') from None
+    out['depends']=(h['dependsoff'],r.o)
+    return out
+
 def _out_of_range(what, idx, imps, exps):
     return ValueError('%s %d is out of range: the package has %d imports and %d exports'
                       % (what, idx, len(imps), len(exps)))

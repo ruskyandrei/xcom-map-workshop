@@ -530,7 +530,7 @@ class Builds(unittest.TestCase):
         self.no_cache = False       # the relight writes no cache: every texture it wrote is inside the map already
         self.addCleanup(setattr, build, 'lightmaps_held', build.lightmaps_held)
         build.lightmaps_held = lambda path: dict(self.held)
-        # the last stage, the packages compressed (package_edit.compress_written, tested on packages in the upk suite
+        # the last stage, the packages compressed (package_edit.compress_package, tested on packages in the upk suite
         # and here in RealPackages): the made-up files are left as they are, each said to shrink by a tenth, unless a
         # test sets `packed` (then each file is marked) or `pack_fails`
         self.packed, self.pack_fails, self.compressed_calls = False, None, []
@@ -538,13 +538,14 @@ class Builds(unittest.TestCase):
         self.addCleanup(setattr, build, 'compress_package', build.compress_package)
         build.compress_package = self.compress_package
 
-    def compress_package(self, src, dst):
+    def compress_package(self, src, dst, texels=()):
         self.compressed_calls.append(Path(src).name)
         if self.pack_fails: raise ValueError(self.pack_fails)
         size = len(Path(src).read_bytes())
         if self.packed:
             Path(dst).write_bytes(b'packed ' + Path(src).read_bytes())
-        return dict(blocks=2, compressed=1, before=size, after=size * 9 // 10, written=self.packed, seconds=0.25)
+        return dict(blocks=2, compressed=1, before=size, after=size * 9 // 10, written=self.packed, seconds=0.25,
+                    unread=5, zeroable=5, **({'unreadNote': self.pack_note} if getattr(self, 'pack_note', None) else {}))
 
     def inline_map(self, src, dst, cache, tfc):
         if self.inside_fails: raise ValueError(self.inside_fails)
@@ -1982,19 +1983,24 @@ class Builds(unittest.TestCase):
         self.assertEqual(stage['stage'], 'compress')
         # (the stand-in says each file shrinks by a tenth in a quarter of a second)
         sizes = [len(p.read_bytes()) - len(b'packed ') for p in cooked.iterdir()]
-        want = dict(files=3, before=sum(sizes), after=sum(s * 9 // 10 for s in sizes), seconds=0.8)
+        want = dict(files=3, before=sum(sizes), after=sum(s * 9 // 10 for s in sizes), seconds=0.8, unread=15)
         self.assertEqual(m['compressed'], want)
-        self.assertEqual({k: stage[k] for k in ('files', 'before', 'after')}, {k: want[k] for k in ('files', 'before', 'after')})
-        self.assertIn('compressed: %.1f MB to %.1f MB in 0.8 s' % (want['before'] / 1e6, want['after'] / 1e6), self.said)
+        self.assertEqual({k: stage[k] for k in ('files', 'before', 'after', 'unread')},
+                         {k: want[k] for k in ('files', 'before', 'after', 'unread')})
+        self.assertIn('compressed: %.1f MB to %.1f MB in 0.8 s (0.0 MB nothing reads set to zero)'
+                      % (want['before'] / 1e6, want['after'] / 1e6), self.said)
         self.assertIn('running: compressing the packages', self.said)       # the server's build step says so meanwhile
+        self.assertFalse(any(line.startswith('note: the bytes nothing reads') for line in self.said))
         on_disk = json.loads((self.output / VARIANT / 'manifest.json').read_text(encoding='utf-8'))
         self.assertEqual(on_disk['compressed'], m['compressed'])
         self.assertIn('tools/upk/package_edit.py', m['tools'])
-        # a quick build too
+        # a quick build too; a package whose unread bytes could not be read is said so, and builds
         self.compressed_calls.clear()
+        self.pack_note = 'its tables could not be read (an export at 9 lies outside the package\'s data)'
         q = self.make('111000', quick=True).run()
         self.assertEqual((q['stages'][-1]['stage'], q['compressed']['files']), ('compress', 3))
         self.assertEqual(len(self.compressed_calls), 3)
+        self.assertIn('note: the bytes nothing reads in %s.upk were left as they are: %s' % (VARIANT, self.pack_note), self.said)
 
     def test_no_compress_leaves_the_packages_as_they_are(self):
         """build.py --no-compress (BuildInputs.compress False): no compress stage, no record, the files as written."""
@@ -2024,7 +2030,7 @@ class Builds(unittest.TestCase):
         self.assertEqual((self.output / VARIANT / 'CookedPCConsole' / ('%s.upk' % VARIANT)).read_bytes(), last)
 
     def test_a_real_package_compressed_decodes_as_the_uncompressed_build(self):
-        """With the real pass (package_edit.compress_written): a build of a package as the tools write it (literal LZO
+        """With the real pass (package_edit.compress_package): a build of a package as the tools write it (literal LZO
         blocks) is smaller with the pass and decodes to the same bytes as the build without it, file for file; the
         manifest's hash is the compressed file's."""
         import decomp
@@ -2052,6 +2058,19 @@ class Builds(unittest.TestCase):
         lo = upkinfo.summary(packed)['chunks'][0][0]
         self.assertEqual(decomp._decode(packed, upkinfo.summary(packed))[lo:],
                          decomp._decode(uncompressed, upkinfo.summary(uncompressed))[lo:])
+        self.assertEqual(m['compressed']['unread'], 0)      # the made-up package is its tables and exports alone
+        # (S5) an old copy nothing reads after its last export, as a stage that writes an object again leaves one:
+        # zero after the pass, every export and table as it was
+        import package_edit
+        self.lit_package = package_edit.compressed_layout(editor_fixtures.compressible_package() + b'old copy' * 5000)
+        with mock.patch.object(build, 'compress_package', COMPRESS):
+            m = self.make('112000').run()
+        image, h = decomp.decompress_pkg(str(built))
+        before = decomp._decode(self.lit_package, upkinfo.summary(self.lit_package))
+        self.assertEqual(image[-40000:], bytes(40000))
+        self.assertEqual(image[lo:-40000], before[lo:-40000])
+        self.assertEqual(m['compressed']['unread'], 40000)
+        self.assertIn('(0.0 MB nothing reads set to zero)', ' '.join(self.said))
 
     def test_a_snapshots_build_takes_the_picture_captured_beside_it(self):
         """(review finding 12) A build of the server's snapshot (--saved-file) takes the picture captured beside it

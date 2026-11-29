@@ -20,7 +20,7 @@ The literal blocks the edits leave are compressed in a last pass (compress_writt
 Build runs it on every package it writes, as its last stage.
 
   python package_edit.py <in.upk> <out.upk> --noop <logical offset> <length>
-  python package_edit.py <in.upk> <out.upk> --compress
+  python package_edit.py <in.upk> <out.upk> --compress [--unread]
 """
 import argparse
 import bisect
@@ -283,7 +283,19 @@ def write_edited(src, dst, edits, force=False, verify=True, raw=None):
     return report
 
 
-def compress_written(src, dst):
+def _met(edits, starts, a, b):
+    """The edits of `edits` ([(offset, bytes)] in order and apart; `starts` their offsets) that meet [a, b)."""
+    k = max(0, bisect.bisect_right(starts, a) - 1)
+    out = []
+    while k < len(edits) and edits[k][0] < b:
+        off, data = edits[k]
+        if off + len(data) > a:
+            out.append((off, data))
+        k += 1
+    return out
+
+
+def compress_written(src, dst, unread=None):
     """dst: the package `src` with every literal block compressed (lzo1x.compress; F-266, the compressed builds plan).
 
     A block is literal when its packed size is not below its unpacked size: every block an edit re-encodes, and every
@@ -298,9 +310,16 @@ def compress_written(src, dst):
     the source's, a copied block the source's bytes, and every block compressed here decoded and compared with the
     block it came from. So the whole package decodes to the source's image, with no decode of the game's blocks.
 
+    `unread` (compress_package's): new values for bytes nothing reads ([(logical offset, bytes)], fixed-size, apart:
+    the bytes no export or table covers and the lighting texels no record reads, as zeroes). A block they meet is
+    written with them when that makes it smaller: a literal block nearly always, a block of the game's only when ours
+    of it comes out smaller than the game's (else it keeps the game's bytes, and the unread bytes in it stay as they
+    were). They change bytes nothing reads, so the package reads the same.
+
     Nothing is written when nothing would change (no literal block, or none that compresses, in a package stored
     compressed). Refuses to write over its input. Returns {blocks: the literal blocks found, compressed: those now
-    smaller, before, after: the file's sizes, written, seconds}."""
+    smaller, unread: the bytes of `unread` in the blocks written with them, before, after: the file's sizes, written,
+    seconds}."""
     if os.path.abspath(src) == os.path.abspath(dst):
         raise ValueError('refusing to overwrite the input')
     started = time.perf_counter()
@@ -311,8 +330,10 @@ def compress_written(src, dst):
     chunks = h['chunks']
     check_layout(raw, chunks)
     table = chunk_table_offset(raw, chunks)
+    edits = normalise_edits(unread or (), chunks[0][0], chunks[-1][0] + chunks[-1][1])
+    starts = [off for off, _ in edits]
     bodies, entries, plain = [], [], {}
-    found = 0
+    found = written_unread = 0
     at = chunks[0][2]
     for i, (uo, us, co, cs) in enumerate(chunks):
         tag, bsz, usum, blocks, p = read_chunk(raw, co)
@@ -322,13 +343,21 @@ def compress_written(src, dst):
         for c, u in blocks:
             enc = raw[p:p + c]
             p += c
-            if c >= u:
-                found += 1
+            met = _met(edits, starts, pos, pos + u)
+            found += c >= u
+            if c >= u or met:
                 part = lzo1x.decompress(enc, u)
-                packed = lzo1x.compress(part)
+                if met:
+                    new = bytearray(part)
+                    for off, data in met:
+                        a, b = max(off, pos), min(off + len(data), pos + u)
+                        new[a - pos:b - pos] = data[a - off:b - off]
+                    met, part = (met, bytes(new)) if new != part else ([], part)
+                packed = lzo1x.compress(part) if c >= u or met else enc
                 if len(packed) < c:
                     enc, changed = packed, True
                     plain[pos] = part
+                    written_unread += sum(min(off + len(data), pos + u) - max(off, pos) for off, data in met)
             sizes.append((len(enc), u))
             payload.append(enc)
             pos += u
@@ -340,7 +369,7 @@ def compress_written(src, dst):
         bodies.append(body)
         entries.append((uo, us, at, len(body)))
         at += len(body)
-    result = dict(blocks=found, compressed=len(plain), before=len(stored))
+    result = dict(blocks=found, compressed=len(plain), unread=written_unread, before=len(stored))
     if not plain and raw is stored:
         return dict(result, after=len(stored), written=False, seconds=round(time.perf_counter() - started, 2))
     head = bytearray(raw[:chunks[0][2]])
@@ -380,6 +409,54 @@ def check_compressed(raw, h, out, entries, plain):
                 raise ValueError(f'the block at {uo} was to be copied as it is and differs')
 
 
+def unread_spans(full, h):
+    """[(start, end)] of the package's logical bytes `full` (its summary `h`), from where its chunks start, that
+    nothing reads: no export's data and no table in use covers them (upkinfo.table_spans: the name, import, export and
+    depends tables the summary points at). The game's own maps have none; a built map holds old tables and old copies
+    of objects a stage wrote again (F-274). None, with nothing zeroed, for a package with tables this does not read
+    (import or export GUIDs, a thumbnail table: the cooked maps have none). ValueError for an export or a table that
+    lies outside the package."""
+    if h['impguids'] or h['expguids'] or h['thumboff']:
+        return None
+    if h['chunks']:
+        lo = h['chunks'][0][0]
+    else:       # stored uncompressed: where its first chunk will start (compressed_layout)
+        lo = min(v for v in (h['nameoff'], h['impoff'], h['expoff'], h['dependsoff']) if v)
+    _, _, exports = upkinfo.tables(full, h)
+    taken = sorted(list(upkinfo.table_spans(full, h).values())
+                   + [(e['off'], e['off'] + e['size']) for e in exports if e['size']])
+    out, at = [], lo
+    for a, b in taken:
+        if a < lo or b > len(full):
+            raise ValueError(f'an export or a table at {a} (+{b - a}) lies outside the package\'s data')
+        if a > at:
+            out.append((at, a))
+        at = max(at, b)
+    if at < len(full):
+        out.append((at, len(full)))
+    return out
+
+
+def compress_package(src, dst, texels=()):
+    """The Build's last pass on one package (F-266, F-274): every literal block compressed, with the bytes nothing
+    reads set to zero first (compress_written's `unread`): the bytes no export or table covers (unread_spans) and
+    `texels`, the lighting texels no record reads as tools/bake/unread_texels.py gives them ([(offset, bytes)]).
+    Zeroes compress to almost nothing, and nothing moves. A package whose unread bytes can't be read is compressed with
+    them as they are, and says why. Returns compress_written's dict with `zeroable` (the bytes no export or table
+    covers) and `unreadNote` where they were left."""
+    full, h = decomp.decompress_pkg(src)
+    note = None
+    try:
+        spans = unread_spans(full, h)
+    except (ValueError, struct.error) as error:
+        spans, note = None, f'its tables could not be read ({error})'
+    if spans is None and note is None:
+        note = 'it has import or export GUIDs or a thumbnail table, which this does not read'
+    edits = [(a, bytes(b - a)) for a, b in spans or ()] + list(texels)
+    done = compress_written(src, dst, unread=edits)
+    return dict(done, zeroable=sum(b - a for a, b in spans or ()), **({'unreadNote': note} if note else {}))
+
+
 def main():
     a = argparse.ArgumentParser(description=__doc__.split('\n')[0])
     a.add_argument('src')
@@ -388,9 +465,11 @@ def main():
     how.add_argument('--noop', nargs=2, type=int, metavar=('OFFSET', 'LENGTH'),
                      help='rewrite LENGTH bytes at logical OFFSET with their own value (forces a re-encode)')
     how.add_argument('--compress', action='store_true', help='compress every literal block (compress_written)')
+    a.add_argument('--unread', action='store_true',
+                   help='with --compress: the bytes nothing reads set to zero first, as the Build does (compress_package)')
     args = a.parse_args()
     if args.compress:
-        print(compress_written(args.src, args.dst))
+        print(compress_package(args.src, args.dst) if args.unread else compress_written(args.src, args.dst))
         return
     off, length = args.noop
     full, _ = decomp.decompress_pkg(args.src)

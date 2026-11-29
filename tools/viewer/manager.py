@@ -37,7 +37,7 @@ have been played in the game with a variant. All of that is said as warnings, ne
                                                          A build whose packages are stored uncompressed (one from
                                                          before 29 November 2026, or made with --no-compress: its
                                                          manifest has no `compressed`) has them compressed in the
-                                                         pack's own copies (package_edit.compress_written, F-266);
+                                                         pack's own copies (package_edit.compress_package, F-266);
                                                          pack.json's hashes are of the files as packed
                                                          One copy of each landing intro for all the maps,
                                                          <Intro>_<Folder>_<pack number>.upk (intro_copy.py pack_copy,
@@ -507,7 +507,7 @@ def _scratch(builds):
 def _compressed(m, staged, work, packed):
     """A build's files as the pack takes them ({name: (file, sha256)}, from `staged`): as they are when its build
     compressed its packages (the manifest's `compressed`, every build since 29 November 2026), else each package
-    compressed in the pack's own copy in `work` (package_edit.compress_written; F-266): a build from before, or one
+    compressed in the pack's own copy in `work` (package_edit.compress_package; F-266): a build from before, or one
     made with --no-compress, need not be built again for a small pack. `packed` keeps the copies made, by the file
     as built, for a file two builds share. A package that can't be compressed raises ValueError, saying which."""
     if m.get('compressed'):
@@ -519,7 +519,7 @@ def _compressed(m, staged, work, packed):
             folder = work / 'compressed' / digest[:16]
             folder.mkdir(parents=True, exist_ok=True)
             try:
-                done = package_edit.compress_written(src, folder / name)
+                done = package_edit.compress_package(src, folder / name)
             except (OSError, ValueError, KeyError, struct.error) as error:
                 raise ValueError(f'{name} could not be compressed ({error})') from None
             copy = folder / name
@@ -589,7 +589,7 @@ def _shared_intros(parts, files, work, record, cooked):
             if maps:
                 report = intro_copy.pack_copy(src, work / f'{name}.upk', maps)
                 # its blocks the copy wrote compressed, as a build's are (F-266)
-                if package_edit.compress_written(path, work / f'{name}.packed.upk')['written']:
+                if package_edit.compress_package(path, work / f'{name}.packed.upk')['written']:
                     path = work / f'{name}.packed.upk'
         except Exception as error:
             report = dict(cases=[], left=[])
