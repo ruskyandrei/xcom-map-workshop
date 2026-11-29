@@ -378,7 +378,10 @@ export const api = {
   buildLight: id => call('GET', `${at(id)}/build-light.json`),
   // attempt: only that launch (a page that saw an older build stops no newer one)
   cancelBuild: (id, attempt = null) => call('POST', `${at(id)}/build-cancel`, attempt ? { attempt } : {}),
-  report: id => call('POST', `${at(id)}/report`, {}),
+  // Save a bug report (tools/viewer/bug_report.py): the editor log, the setup, the project and its last build zipped
+  // into the bug reports folder; revealReport shows the zip in Windows Explorer (selected, never run)
+  report: id => call('POST', '/bug-report', { words: '', parts: ['log', 'previous', 'setup', 'project', 'build'], project: id }),
+  revealReport: path => call('POST', '/bug-report/reveal', { path }),
   // a folder or file of the builds folder shown in Windows Explorer (a folder opened, a file selected)
   reveal: path => call('POST', '/builds/reveal', { path }),
 };

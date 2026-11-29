@@ -10,7 +10,7 @@ import os
 from pathlib import Path, PurePosixPath, PureWindowsPath
 import socket
 import sys
-import traceback
+import time
 import webbrowser
 from urllib.parse import parse_qs, unquote, urlsplit
 from export import export_map, stream_package, EXPORT_VERSION
@@ -19,6 +19,8 @@ from projects import ProjectError, ProjectStore, draft_query
 from prefabs import MAX_PICTURE, PrefabStore
 from prefab_tests import PrefabTests
 from builds import BuildRunner
+import editor_log
+from bug_report import BugReports, default_folder as reports_folder
 import build_light
 from buildqueue import BuildQueue
 from exports import ExportRunner
@@ -41,7 +43,8 @@ import pictures
 import texture
 from atomic_files import write_bytes as atomic_write
 from maplist import lwr_maps
-from settings import KEYS, doctor, game_config, game_cooked, load_settings, resolve_game, save_settings, settings_path
+from settings import (KEYS, doctor, editor_folder, game_config, game_cooked, game_kind, load_settings, resolve_game,
+                      save_settings, settings_path)
 
 WEB = Path(__file__).resolve().parent / "web"
 
@@ -102,7 +105,6 @@ def landing_lines(map_id):
     install's kind (settings.game_kind), file, lines: [zone without an id, in order]). A plain install, or none set,
     has no lines."""
     import spawns
-    from settings import game_kind
     try:
         game, _ = resolve_game(load_settings()['game']) if load_settings().get('game') else (None, None)
     except (OSError, ValueError):
@@ -183,7 +185,8 @@ class Handler(SimpleHTTPRequestHandler):
     generated_meshes = GeneratedMeshes()
 
     def __init__(self, *args, catalogue=None, projects=None, builds=None, exports=None, player=None, live=None,
-                 setup=None, library=None, prefabs=None, prefab_tests=None, precache=None, queue=None, **kwargs):
+                 setup=None, library=None, prefabs=None, prefab_tests=None, precache=None, queue=None, reports=None,
+                 **kwargs):
         # what a change of the game install replaces (gamesetup.py) is read from `live` on each request, since a
         # kept-alive connection outlives it
         self.live = live or Live(catalogue, exports, player, library)
@@ -194,10 +197,13 @@ class Handler(SimpleHTTPRequestHandler):
         self.builds = builds
         self.queue = queue
         self.game_setup = setup
+        self.reports = reports      # Save a bug report (bug_report.py)
         # whether the request has its answer started (send_response): a failure after that closes the connection
         # instead of answering twice (answer). Each request a kept-alive connection brings starts unanswered
         # (parse_request); the handler serves its requests inside the base class's __init__, so it is set first.
         self.answered = False
+        # what the editor log writes of the request (answer): its status, its answer's length and a refusal's words
+        self.status, self.sent, self.refusal = None, None, None
         super().__init__(*args, directory=str(WEB), **kwargs)
 
     catalogue = property(lambda self: self.live.catalogue)
@@ -213,6 +219,7 @@ class Handler(SimpleHTTPRequestHandler):
 
     def send_json(self, status, value, body=True, store=True):
         payload = json.dumps(value).encode('utf8')
+        if status >= 400 and isinstance(value, dict): self.refusal = value.get('error')
         self.send_response(status)
         self.send_header('Content-Type', 'application/json')
         if not store: self.send_header('Cache-Control', 'no-store')
@@ -232,7 +239,7 @@ class Handler(SimpleHTTPRequestHandler):
         if parts == ['projects', 'output-names']: return ('names', None)
         if len(parts) == 3 and parts[0] == 'projects' and parts[2] in ('project.json', 'recovery.json', 'build.json'):
             return (parts[2].split('.')[0] + ('-status' if parts[2] == 'build.json' else ''), parts[1])
-        if len(parts) == 3 and parts[0] == 'projects' and parts[2] in ('build', 'build-cancel', 'report'): return (parts[2], parts[1])
+        if len(parts) == 3 and parts[0] == 'projects' and parts[2] in ('build', 'build-cancel'): return (parts[2], parts[1])
         # the last package's own light, a baked Build's (builds.py, build_light.py)
         if len(parts) == 3 and parts[0] == 'projects' and parts[2] == 'build-light.json': return ('build-light', parts[1])
         if parts == ['builds', 'reveal']: return ('reveal', None)
@@ -271,6 +278,7 @@ class Handler(SimpleHTTPRequestHandler):
         elsewhere, or one that rebinds its name to 127.0.0.1, reads nothing (review finding 45)."""
         if not super().parse_request(): return False
         self.answered = False
+        self.status, self.sent, self.refusal = None, None, None
         if self.same_origin(): return True
         self.body_read = False
         self.drain_body()
@@ -280,17 +288,32 @@ class Handler(SimpleHTTPRequestHandler):
 
     def send_response(self, *args, **kwargs):
         self.answered = True
+        self.status = args[0] if args else kwargs.get('code')
         super().send_response(*args, **kwargs)
+
+    def send_header(self, keyword, value):
+        if keyword.lower() == 'content-length':
+            try: self.sent = int(value)
+            except ValueError: pass
+        super().send_header(keyword, value)
 
     def answer(self, method, route):
         """Run a request's route; any failure it doesn't answer itself is answered as a JSON 500 with its reason, never
-        a dropped connection (review finding 46). The traceback goes to the server's window."""
+        a dropped connection (review finding 46). The traceback goes to the server's window and the editor log, and
+        the request to the log as editor_log.Log.request's rules say."""
+        began = time.perf_counter()
+        try:
+            self.route_once(method, route)
+        finally:
+            editor_log.request(method, self.path, self.status, (time.perf_counter() - began) * 1000, self.sent, self.refusal)
+
+    def route_once(self, method, route):
         try:
             route()
         except (ConnectionAbortedError, ConnectionResetError, BrokenPipeError):
             self.close_connection = True
         except Exception as error:      # noqa: BLE001 (whatever failed, the page is told why)
-            traceback.print_exc()
+            editor_log.server_error(f'{method} {urlsplit(self.path).path}', error)
             if self.answered:
                 self.close_connection = True
                 return
@@ -394,7 +417,7 @@ class Handler(SimpleHTTPRequestHandler):
                 # ?owner=<page session>[&savedAt=<the draft shown>]: that draft alone
                 owner, saved_at = draft_query(parse_qs(urlsplit(self.path).query, keep_blank_values=True))
                 self.send_json(200, self.projects.drop_recovery(project_id, owner, saved_at))
-            elif kind in ('build', 'build-status', 'build-cancel', 'report', 'reveal', 'build-light') and self.builds is None:
+            elif kind in ('build', 'build-status', 'build-cancel', 'reveal', 'build-light') and self.builds is None:
                 raise ProjectError(404, 'This server does not build.')
             elif kind == 'build-light' and method == 'GET':
                 # (the textures the Build did not write are the base map's, in the game install's texture caches)
@@ -412,8 +435,6 @@ class Handler(SimpleHTTPRequestHandler):
                 if attempt is not None and not (isinstance(attempt, str) and self.projects.check_id(attempt)):
                     raise ProjectError(400, 'Send {"attempt": the build\'s attempt id}.')
                 self.send_json(200, self.builds.cancel(project_id, attempt))
-            elif kind == 'report' and method == 'POST':
-                self.send_json(200, self.builds.report(project_id))
             elif kind == 'reveal' and method == 'POST':
                 request = self.body_json()
                 self.send_json(200, self.builds.reveal(request.get('path') if isinstance(request, dict) else None))
@@ -777,6 +798,53 @@ class Handler(SimpleHTTPRequestHandler):
     # Play in game (play.py): GET /play.json says which installs the editor works with and what it has installed
     # there; POST /play/start ({project} or {map}) starts the game on a map and POST /play/remove takes the editor's
     # installs back out.
+    # The editor log (editor_log.py): POST /log {tab, events} the page's events; GET /log.json whether Record in
+    # detail is on, the session's file and its folder; POST /log/detail {on} Record in detail on or off (until the
+    # server stops). Save a bug report (bug_report.py): GET /bug-report.json[?project=<id>] the parts it offers,
+    # POST /bug-report {words, parts, project} the zip, POST /bug-report/reveal {path} the zip shown in Explorer.
+    def handle_log(self, method):
+        path = urlsplit(self.path).path
+        if path not in ('/log', '/log.json', '/log/detail', '/bug-report.json', '/bug-report', '/bug-report/reveal'): return False
+        self.body_read = False
+        try:
+            log = editor_log.LOG
+            if path == '/log.json' and method == 'GET':
+                self.send_json(200, dict(log.status(), on=True) if log else dict(on=False, detailed=False), store=False)
+            elif path == '/bug-report.json' and method == 'GET':
+                if self.reports is None: raise ProjectError(404, 'This server makes no bug reports.')
+                project = parse_qs(urlsplit(self.path).query).get('project', [None])[0]
+                self.send_json(200, self.reports.parts(project), store=False)
+            elif method == 'POST':
+                if not self.same_origin(): raise ProjectError(403, 'Changes are only accepted from the viewer itself.')
+                if path == '/log':
+                    length = self.body_length(editor_log.PAGE_BYTES, f'At most {editor_log.PAGE_BYTES >> 20} MB of events in one post.')
+                    if self.headers.get('Content-Type', '').split(';')[0].strip() != 'application/json': raise ProjectError(415, 'Send JSON.')
+                    self.body_read = True
+                    try: body = json.loads(self.rfile.read(length) or b'null')
+                    except ValueError: raise ProjectError(400, 'Malformed JSON.')
+                    if log is None: self.send_json(200, dict(written=0, dropped=0, on=False))
+                    else:
+                        try: self.send_json(200, log.page(body))
+                        except ValueError as error: raise ProjectError(400, str(error))
+                elif path == '/log/detail':
+                    request = self.body_json()
+                    if log is None: raise ProjectError(409, 'This server keeps no log.')
+                    if not isinstance(request, dict) or not isinstance(request.get('on'), bool): raise ProjectError(400, 'Send {"on": true or false}.')
+                    log.set_detailed(request['on'])
+                    self.send_json(200, log.status())
+                elif self.reports is None: raise ProjectError(404, 'This server makes no bug reports.')
+                elif path == '/bug-report': self.send_json(200, self.reports.make(self.body_json()))
+                elif path == '/bug-report/reveal':
+                    request = self.body_json()
+                    self.send_json(200, self.reports.reveal(request.get('path') if isinstance(request, dict) else None))
+                else: raise ProjectError(405, 'Not allowed.')
+            else: raise ProjectError(405, 'Not allowed.')
+        except ProjectError as error:
+            self.send_json(error.status, dict(error=error.message, **error.extra))
+        finally:
+            self.drain_body()
+        return True
+
     def handle_play(self, method):
         path = urlsplit(self.path).path
         if path not in ('/play.json', '/play/start', '/play/remove'): return False
@@ -1047,7 +1115,7 @@ class Handler(SimpleHTTPRequestHandler):
         if urlsplit(self.path).path == '/maps.json': self.map_catalogue()
         elif urlsplit(self.path).path.endswith('.dds.png'): self.dds_png()
         elif urlsplit(self.path).path == '/guide.html': self.user_guide()
-        elif not any(handle('GET') for handle in (self.handle_map, self.handle_families, self.handle_collision, self.handle_wave, self.handle_background_sound, self.handle_atmospheres, self.handle_sun_curve, self.handle_generated, self.handle_looks, self.handle_play, self.handle_squad, self.handle_manager, self.handle_queue, self.handle_setup, self.handle_precache, self.handle_library, self.handle_prefabs, self.handle_prefab_tests, self.handle_project)):
+        elif not any(handle('GET') for handle in (self.handle_map, self.handle_families, self.handle_collision, self.handle_wave, self.handle_background_sound, self.handle_atmospheres, self.handle_sun_curve, self.handle_generated, self.handle_looks, self.handle_play, self.handle_squad, self.handle_manager, self.handle_queue, self.handle_setup, self.handle_precache, self.handle_library, self.handle_prefabs, self.handle_prefab_tests, self.handle_log, self.handle_project)):
             super().do_GET()
 
     def do_PUT(self): self.answer('PUT', self.route_PUT)
@@ -1058,7 +1126,7 @@ class Handler(SimpleHTTPRequestHandler):
     def do_POST(self): self.answer('POST', self.route_POST)
 
     def route_POST(self):
-        if not any(handle('POST') for handle in (self.handle_map, self.handle_play, self.handle_squad, self.handle_manager, self.handle_queue, self.handle_setup, self.handle_precache, self.handle_library, self.handle_prefabs, self.handle_prefab_tests, self.handle_project)): self.send_error(405)
+        if not any(handle('POST') for handle in (self.handle_map, self.handle_play, self.handle_squad, self.handle_manager, self.handle_queue, self.handle_setup, self.handle_precache, self.handle_library, self.handle_prefabs, self.handle_prefab_tests, self.handle_log, self.handle_project)): self.send_error(405)
 
     def do_DELETE(self): self.answer('DELETE', self.route_DELETE)
 
@@ -1170,6 +1238,8 @@ def main():
     serve.add_argument("--family",action="append",default=[],choices=sorted(f for f, v in compiler_families().items() if not v['builds']),help="A family the compiler doesn't build for every project that this server's page edits and its Build makes, for an experiment's runs (as build.py --family; the choices are the families still switched off: today 'other', the classes with no family of their own)")
     serve.add_argument("--try-mission-lines",action="store_true",help="Play in game puts in every mission command not yet known to work (missions.LINES: the open line's content options, the civilians' looks, the UFO and council types), for the game runs that try them (EXP-53)")
     serve.add_argument("--install",type=Path,help="The game folder Play in game installs into and starts (default: the install setting, else the game install); tests use a scratch copy")
+    serve.add_argument("--logs",type=Path,help="The editor log's folder (default: logs beside the settings file); a test server given a scratch settings file writes there already")
+    serve.add_argument("--no-log",action="store_true",help="Keep no editor log (and make no bug reports)")
     conf = sub.add_parser("settings",help="Show the editor settings, or set them (a folder path, or an empty string to clear)")
     for key in KEYS: conf.add_argument(f"--{key}")
     conf.add_argument("--lwr",dest="game",help=argparse.SUPPRESS)      # the game setting's name before plain EW
@@ -1300,6 +1370,20 @@ def serve_cache(args, ap, server, exact):
     # make every real variant look abandoned to the prune at start: only each variant's newest are then kept whole
     builds = BuildRunner(projects, cache_root, args.builds or settings['output'], enable=args.family,
                          orphans=not (args.projects and not args.builds))
+    # the editor log (editor_log.py): the folders as now written as placeholders, those this server was given too
+    log_folder = None if args.no_log else (args.logs or editor_log.default_folder())
+    log_roots = lambda current: editor_log.roots(current, projects=projects.root, builds=builds.output,  # noqa: E731
+                                                 cache=cache_root, prefabs=prefabs.root,
+                                                 **({'install': args.install} if args.install else {}),
+                                                 **({'logs': log_folder} if log_folder else {}))
+    if log_folder:
+        try:
+            editor_log.start(log_folder, log_roots(settings), port=args.port, main=main_server,
+                             editor='release' if editor_folder() else 'repository',
+                             game=game_kind(settings['game']) if settings.get('game') else None,
+                             exported=sum(1 for e in exported['maps'].values() if e.get('root')))
+        except OSError as error:
+            print(f"The editor log is not kept: {error}", flush=True)
     if not (WEB/"vendor/three/three.module.js").is_file():
         ap.error("Run python tools/viewer/setup_vendor.py once to install the pinned browser library")
     # Serving a cache root lists every map the game install plays; those not exported yet export on first open.
@@ -1331,6 +1415,9 @@ def serve_cache(args, ap, server, exact):
             live.catalogue, live.exports = catalogue, exports
             live.player.settings, live.player.catalogue = new_settings, catalogue
             if live.library: live.library = LibraryRunner(cache_root, new_settings['game'])
+        editor_log.set_roots(log_roots(new_settings))
+        editor_log.write('job', job='settings', state='changed',
+                         game=game_kind(new_settings['game']) if new_settings.get('game') else None)
     # the build queue (buildqueue.py): its context is what a build would use now, read from the settings file as
     # build.py reads it (and the server's own --install); nothing of its store is touched before activate
     def queue_context():
@@ -1350,8 +1437,13 @@ def serve_cache(args, ap, server, exact):
         queue.settings_guard()
         install_busy(live, precache)
     setup = GameSetup(configure, guard=settings_guard)
+    from builds import explorer
+    reports = BugReports(reports_folder(), log=editor_log.LOG, projects=projects, builds=builds,
+                         settings=load_settings, roots=lambda: log_roots(live.player.settings), doctor=doctor,
+                         reveal_with=explorer if sys.platform == 'win32' else None) if editor_log.LOG else None
     server.RequestHandlerClass = partial(Handler, live=live, projects=projects, builds=builds, setup=setup,
-                                         prefabs=prefabs, prefab_tests=prefab_tests, precache=precache, queue=queue)
+                                         prefabs=prefabs, prefab_tests=prefab_tests, precache=precache, queue=queue,
+                                         reports=reports)
     # the port is this server's: an earlier server's builds proved gone (or kept as busy until they are) and its
     # package swaps settled before any request can build (builds.py recover); a server that could not bind has
     # started nothing
@@ -1367,6 +1459,7 @@ def serve_cache(args, ap, server, exact):
         server.server_close()
         # a closing server stops its queue (its build drained, the queue left stopped for Resume)
         queue.close()
+        editor_log.stop()
 
 
 if __name__ == "__main__": main()

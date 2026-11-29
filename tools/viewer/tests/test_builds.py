@@ -159,11 +159,11 @@ class Builds(unittest.TestCase):
         s = self.wait(ID, 'built')
         self.assertEqual((snapshot.read_bytes(), s['package']['revision']), (captured, 2))
         self.assertEqual(pictures.sha256(pictures.beside(snapshot).read_bytes()), first)
-        # the bug report carries the snapshot and names its bytes
-        r = self.runner.report(ID)
-        z = zipfile.ZipFile(r['zip'])
-        self.assertEqual(z.read('project/project.json'), captured)
-        self.assertEqual(json.loads(z.read('report.json'))['build']['digest'], job['digest'])
+        # the bug report takes the snapshot and names its bytes
+        r = self.runner.report_files(ID)
+        files = {name: path for path, name in r['files']}
+        self.assertEqual(files['project/project.json'].read_bytes(), captured)
+        self.assertEqual(r['build']['digest'], job['digest'])
         # a retry after a cancel captures the latest save, into a folder of its own
         self.go.unlink()
         self.runner.start(ID)
@@ -231,9 +231,8 @@ class Builds(unittest.TestCase):
         self.runner.start(ID)
         self.assertTrue(self.wait(ID, 'built')['package']['buildId'].startswith('URB_Bar_Remix_0f8b-'))
 
-    def test_a_bug_report_zips_the_project_package_and_logs(self):
-        import zipfile
-        with self.assertRaises(ProjectError): self.runner.report(ID)          # never built
+    def test_a_bug_report_takes_the_project_package_and_the_builds_own_logs(self):
+        with self.assertRaises(ProjectError): self.runner.report_files(ID)          # never built
         self.go.write_text('go')
         self.runner.start(ID)
         s = self.wait(ID, 'built')
@@ -244,27 +243,15 @@ class Builds(unittest.TestCase):
             logs.mkdir(parents=True)
             (logs / 'native-copy.log').write_text('relit 3 components\n', encoding='utf-8')
             (logs.parent / 'compile-report.json').write_text('{}', encoding='utf-8')
-        r = self.runner.report(ID)
-        names = zipfile.ZipFile(r['zip']).namelist()
-        self.assertEqual(Path(r['zip']).name, 'URB_Bar_Remix_0f8b-report.zip')
-        for name in ('package/manifest.json', f'work/{own}/logs/native-copy.log',
-                     f'work/{own}/compile-report.json', 'report.json', 'build-output.txt'):
+        r = self.runner.report_files(ID)
+        names = [name for _, name in r['files']]
+        for name in ('package/manifest.json', f'work/{own}/logs/native-copy.log', f'work/{own}/compile-report.json'):
             self.assertIn(name, names)
         self.assertFalse(any('20991108' in n for n in names))
         self.assertTrue(any(n.startswith('project/') for n in names))
-        report = json.loads(zipfile.ZipFile(r['zip']).read('report.json'))
-        self.assertEqual((report['variant'], report['build']['state']), ('URB_Bar_Remix_0f8b', 'built'))
-        self.assertEqual(sorted(r['files']), sorted(names))         # the answer names what the zip holds
-        # a file over the limit is left out of the zip, and the answer says so instead of listing it (review finding 44)
-        (self.output / '.work' / own / 'logs' / 'relight.log').write_text('x' * 100000, encoding='utf-8')
-        with mock.patch.object(builds_module, 'REPORT_FILE_MAX', 50000):
-            r = self.runner.report(ID)
-        names = zipfile.ZipFile(r['zip']).namelist()
-        self.assertNotIn(f'work/{own}/logs/relight.log', names + r['files'])
-        self.assertEqual(r['leftOut'], [f'work/{own}/logs/relight.log'])
-        self.assertEqual(sorted(r['files']), sorted(names))
-        self.assertEqual(json.loads(zipfile.ZipFile(r['zip']).read('report.json'))['leftOut'], r['leftOut'])
-        self.assertFalse((self.output / 'URB_Bar_Remix_0f8b-report.zip.tmp').exists())
+        self.assertTrue(all(path.is_file() for path, _ in r['files']))
+        self.assertEqual((r['variant'], r['build']['state']), ('URB_Bar_Remix_0f8b', 'built'))
+        self.assertTrue(r['lines'])
 
     def test_the_routes_build_only_for_the_viewer_itself(self):
         catalogue = dict(defaultMap='URB_Bar', maps=dict(URB_Bar=dict(root=Path(self.temp.name))))

@@ -1025,6 +1025,58 @@ fracturing piece) is broken out when the whole is destroyed, so its core stays w
 cab (S22). The glass's entry in `pieceStates`, or a copy's `state` on it, is the Build's `glass_out`: every fragment
 painted out. A vehicle with no part that has the state's look is noted (`state-left-out`) and built whole.
 
+## 18. The editor log (log version 1)
+
+The editor server keeps one file per start, `editor-<YYYYMMDD-HHMMSS>.jsonl` in the logs folder (`logs` beside the
+settings file; `serve --logs <folder>`, `--no-log`). It keeps the last 20, none older than 30 days and at most 200 MB
+together; a file stops at 50 MB, after which only `session`, `job`, `error`, `mark`, `detail` and `capped` lines are
+written. [editor_log.py](../tools/viewer/editor_log.py) writes it, behind one lock; every text goes through the folder
+scrubber as it is written ([folder_scrub.py](../tools/viewer/folder_scrub.py)): the settings' folders become
+`<projects>`, `<builds>`, `<cache>`, `<game>`, `<install>`, `<udk>`, `<lab>`, `<prefabs>`, the folder beside the
+settings file `<workshop>`, the editor's folder `<editor>`, the logs folder `<logs>`, any other folder `<folder>`.
+
+Each line is one JSON object: `t` (local time to the millisecond), `ms` (milliseconds since the session began; a page
+event from before is negative), `src` (`server` or `page`), `tab` (the page's tab, an id it makes as it loads), `kind`,
+then the kind's fields. A duration is `took`, in milliseconds; a job's is `seconds`. Code reads the kind and the
+fields, never the words.
+
+What the server writes:
+
+| Kind | Fields |
+| --- | --- |
+| `session` | `logVersion`, `version`, `python`, `os`, `cpus`, `memoryMb`, `utcOffsetMinutes`, `port`, `main`, `editor` (release or repository), `game` (lwr, longwar, ew), `exported` (maps in the cache) |
+| `job` | `job` (export, library scan, cache everything, build, play, settings), `state` (started, then its end: ready, built, done, failed, cancelled, ended, changed), and its own: a map, a project and variant, `quick`, `origin`, `attempt`, `seconds`, a build's `stages` [{stage, seconds}], `error`, `exitCode` |
+| `request` | `method`, `route` (the path, without its query), `status`, `took`, `bytes`, `error` (a refusal's words): a request that is not a GET or HEAD, failed, or took 500 ms or more; with Record in detail, every one. The page's own posts of the log are left out |
+| `requests` | Once a minute: `seconds`, `routes` {`<method> /<first part>`: {n, ms}} of the reads not written one by one, the server's `memoryMb` and `cpuSeconds` |
+| `error` | `where` (server: a route's failure, with its `route`; thread: a thread's, with its `thread`; log: the page's lost events), `words`, `stack` |
+| `console` | `stream` (out, err), `words`: a line the server printed |
+| `detail` | `on`: Record in detail switched |
+| `mark` | `why` (bug report), `file`, `parts`: a bug report saved |
+| `capped` | `words`: the file reached its cap |
+
+What the page sends (POST /log {tab, events: [{kind, at (its Date.now()), ...}], lost}; at most 500 events and 1 MB a
+post; another kind is dropped and counted; texts are cut to 8,000 characters):
+
+| Kind | Fields |
+| --- | --- |
+| `page` | `version`, `browser`, `gpu`, `maxTexture`, `compressedTextures`, `screen`, `window`, `pixelRatio`, `memoryGb`, `cpus` |
+| `open` | `what` (map, prefab, project), `name`, `took`, `steps` [{step, took}], `counts`, `files` {n, bytes, took, slowest: [{route, took}]} |
+| `save` | `what` (project, prefab, draft, restore), `name`, `revision`, `took` |
+| `edit` | `step` (an undo step's name), `size`, `do` (undo, redo, absent for a new step) |
+| `select` | `count`, `kinds` {kind: n}: the selection, joined over half a second |
+| `view` | `view`, `look`, `tool`, `floors`: what changed |
+| `window` | `name` (the dialog's id), `open` |
+| `slow` | `step` (a busy step's words, or `edit hub: <run>`), `took`, `parts` [{name, took}] (an edit hub run's slow refreshes) |
+| `freeze` | `took`, `during` (the busy step, else the last event) |
+| `frames` | `frames`, `cpu` and `gap` {mean, p95, worst} in ms, `calls`, `triangles`, `programs`, `textures`, `geometries`, `heapMb`, `canvas`, `pixelRatio`, `look`, `view`, `shadows`, `camera` |
+| `notice` | `words`: what the hint line or an open's failure told the user |
+| `error` | `where` (page, promise, console, webgl), `words`, `stack` |
+
+Save a bug report ([bug_report.py](../tools/viewer/bug_report.py)) zips `README.txt`, `what-happened.txt`,
+`report.json` (`editorVersion`, `madeAt`, `project`, `parts`, `files`, `build`, `leftOut`, `trimmed`), `logs/` (this
+session's file and the one before, a long one cut to its first line and its newest part), `setup.json` (`settings`,
+`checks`), `project/` (the project as saved, `draft.json`) and `build/` (builds.py `report_files`), under 9.5 MB.
+
 ## What E0 still lacks
 
 - **Resolver discrepancy fixtures.** Test cases capturing the known differences between the preview resolver and the

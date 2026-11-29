@@ -61,6 +61,7 @@ from pathlib import Path
 import threading
 import time
 
+import editor_log
 import gamelaunch
 import installs
 import missions
@@ -174,6 +175,8 @@ class Player:
         # Land here (Clear map plan, section 4): the project's landing zone `zone` alone
         make = (lambda game: self._install_project(game, request['project'], request.get('zone'), mission, build)) if 'project' in request else (
             lambda game: self._map(game, request['map'], mission))
+        editor_log.write('job', job='play', state='started', project=request.get('project'), map=request.get('map'),
+                         mission=mission, saving=saving)
         played = self._run(make, saving=saving)
         return dict(self.status(), played=played)
 
@@ -306,6 +309,8 @@ class Player:
                         if result and result['left']: error = '; '.join(result['left'])
             except (OSError, ValueError, installs.InstallError) as problem:
                 error = str(problem)
+            editor_log.write('job', job='play', state='ended', appeared=bool(appeared), test=bool(test),
+                             **({'error': error} if error else {}))
             if finished: finished(appeared, error)
         self.watching = threading.Thread(target=run, name='play-watch', daemon=True)
         self.watching.start()

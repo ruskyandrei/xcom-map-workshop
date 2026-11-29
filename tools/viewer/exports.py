@@ -32,6 +32,7 @@ import time
 
 from builds import PROGRESS
 from catalogue import generation, select
+import editor_log
 import procs
 from maplist import package_of
 from projects import ProjectError
@@ -102,6 +103,7 @@ class ExportRunner:
                 raise ProjectError(500, f'{job["label"]} could not be prepared: its export did not start ({error}).')
             job['pid'], job['tree'] = tree.pid, tree
             self.job = job
+            editor_log.write('job', job='export', state='started', map=map_id, prepare=bool(prepare))
             threading.Thread(target=self._follow, args=(job, tree), daemon=True).start()
             return self._status(map_id)
 
@@ -175,6 +177,8 @@ class ExportRunner:
             job['exitCode'] = code
             job['seconds'] = round(time.monotonic() - job['started'], 1)
             job['state'] = 'ready' if fresh else 'failed'
+        editor_log.write('job', job='export', state=job['state'], map=job['map'], seconds=job['seconds'],
+                         **({'error': job['error'], 'exitCode': code} if job['error'] or code else {}))
         # the map now serves its new generation: its older ones go (prune.py)
         if fresh and self.prune:
             try:

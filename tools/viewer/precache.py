@@ -37,6 +37,7 @@ import threading
 import time
 
 from builds import PROGRESS
+import editor_log
 import procs
 from projects import ProjectError
 
@@ -166,6 +167,7 @@ class PrecacheRunner:
                        startedAt=now(), started=time.monotonic(), error=None, options=want, pieces=None, maps=None,
                        cancelled=False, pid=None)
             self.job = job
+            editor_log.write('job', job='cache everything', state='started', **want)
             threading.Thread(target=self._run, args=(job,), daemon=True).start()
             return self._status()
 
@@ -207,6 +209,8 @@ class PrecacheRunner:
             job['error'] = error
             job['pid'], job['tree'] = None, None
             job['state'] = 'cancelled' if job['cancelled'] else 'failed' if error else 'done'
+        editor_log.write('job', job='cache everything', state=job['state'], seconds=job['seconds'],
+                         **({'error': error} if error else {}))
 
     def _pieces(self, job):
         game = self.live.library.install()

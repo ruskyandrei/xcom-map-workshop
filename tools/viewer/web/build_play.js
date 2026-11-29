@@ -227,7 +227,7 @@ export function createBuildPlay({ $, bakeNote, banner, buildChanged, builderDocu
       if (wantsPrepare) text(result, 'div', `The editor's copy of ${mapLabel(activeMapId)} is older than this build needs. Prepare the map again, then build.`, 'remedy');
       text(result, 'div', job.error ?? 'See the log.');
     }
-    if (buildView.reportPath) pathLink(result, buildView.reportPath, 'Bug report saved (its path is copied): ');
+    if (buildView.reportPath) pathLink(result, buildView.reportPath, 'Bug report saved (its path is copied): ', projectApi.revealReport);
     else if (buildView.report) text(result, 'div', buildView.report, 'path');
     if (install) setParagraphs(text(result, 'div', '', `install ${install.state}`), install.state === 'running' ? 'Installing it and starting the game…' : install.message);
     const play = $('buildPlay'), cantPlay = playBlocked(playStatus);
@@ -251,14 +251,14 @@ export function createBuildPlay({ $, bakeNote, banner, buildChanged, builderDocu
     $('buildClose').hidden = running && failures < 3;
   }
   // A path of the builds folder as a link: a click shows it in Windows Explorer (builds.py reveal); before: words ahead.
-  function pathLink(parent, path, before = '') {
+  function pathLink(parent, path, before = '', reveal = projectApi.reveal) {
     const line = text(parent, 'div', before);
     const link = text(line, 'a', path, 'path');
     link.href = '#';
     link.title = 'Show in Windows Explorer';
     link.onclick = async e => {
       e.preventDefault();
-      try { await projectApi.reveal(path); }
+      try { await reveal(path); }
       catch (error) { link.title = `Not shown: ${error.message}`; link.classList.add('failed'); }
     };
     return link;
@@ -294,7 +294,7 @@ export function createBuildPlay({ $, bakeNote, banner, buildChanged, builderDocu
     catch (e) { buildView.report = `Not cancelled: ${e.message}`; buildView.reportPath = null; renderBuild(); }
     finally { $('buildCancel').disabled = false; }
   };
-  // A bug report: the project, the build's logs and manifest zipped in the builds folder (builds.py report).
+  // A bug report: the editor log, the setup, the project and the build's logs zipped (bug_report.py).
   $('buildReport').onclick = async () => {
     $('buildReport').disabled = true;
     try {

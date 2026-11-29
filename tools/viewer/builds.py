@@ -17,12 +17,13 @@ stages from the log. The result is a variant package in the builds folder; nothi
                                    since a build swaps its package in only at the end. {"attempt": id}: only if that
                                    launch is the one running (a stale page's cancel never stops a newer build). A
                                    build of the build queue's is stopped by stopping the queue (buildqueue.py)
-  POST /projects/<id>/report       a zip for a bug report: the project file, the last package's manifest and README,
-                                   the newest build's logs and compile report, and the build's output here
-                                   (<builds>/<variant>-report.zip); {zip, files}
-  POST /builds/reveal {path}       show a folder or file of the builds folder in Windows Explorer (a build's folder, a
-                                   bug report's zip): a folder opened, a file selected in its folder, never run; a path
-                                   outside the builds folder is refused (403), one not there any more is 404
+  POST /builds/reveal {path}       show a folder or file of the builds folder in Windows Explorer (a build's folder):
+                                   a folder opened, a file selected in its folder, never run; a path outside the
+                                   builds folder is refused (403), one not there any more is 404
+
+A bug report (bug_report.py) takes the project's last build's files from `report_files`: the project file (the
+snapshot the build read), the last package's manifest and README, the newest build's logs and compile report, and
+the build's output here.
 
 A tool's `progress: <what> [<done>/<total>]` lines (relight.py prints one per component) set the job's progress and
 stay out of its lines.
@@ -70,15 +71,14 @@ import sys
 import threading
 import time
 from uuid import uuid4
-import zipfile
 
 import atomic_files
 import build_light
+import editor_log
 import pictures
 import procs
 import publication
 from projects import ProjectError
-from version import VERSION
 
 BUILD = Path(__file__).resolve().parents[1] / 'editor' / 'build.py'
 STAGES = ('snapshot', 'compile', 'patch', 'shell', 'transplant', 'light', 'seeds')
@@ -88,7 +88,6 @@ VARIANT = re.compile(r'[A-Za-z][A-Za-z0-9_]*')
 KEEP = 400
 DRAIN_GRACE = 15.0          # seconds a finished build.py's leftover processes get before they are killed
 DRAIN_LIMIT = 90.0          # seconds after which processes that won't end leave the slot busy (a writer of unknown state)
-REPORT_FILE_MAX = 32 << 20  # a bug report's zip leaves out a file larger than this (and says so)
 # what builds leave in <builds>/.work (prune_work)
 KEEP_WORK = 3               # of every variant's work folders (<Variant>-<stamp>), the newest kept whole
 ORPHAN_DAYS = 14            # a variant no project ships as keeps none whole, nor its kept pieces, once its last build is this old
@@ -275,6 +274,7 @@ class Attempt:
         self.done = threading.Event()
         self.tree = None
         self.cancelled = False
+        self.began = time.monotonic()       # (the editor log's line at its end: _follow)
 
 
 class BuildRunner:
@@ -387,6 +387,8 @@ class BuildRunner:
             self._write_writer(attempt)
             self.job, self.attempt = job, attempt
             self.claims.pop(document['id'], None)
+        editor_log.write('job', job='build', state='started', project=job['project'], name=job['name'],
+                         variant=variant, quick=job['quick'], origin=origin, attempt=attempt_id)
         try:
             if started:
                 started(attempt.tree.pid)
@@ -568,6 +570,11 @@ class BuildRunner:
                     job['error'] = (job['lines'] or [f'the build stopped (exit {code})'])[-1]
                 if settled and settled.get('state') == 'blocked':
                     job['error'] = (job['error'] + ' ' if job['error'] else '') + settled['reason']
+                ended = dict(job=job['state'], stages=[dict(stage=s.get('stage'), seconds=s.get('seconds')) for s in job['stages']],
+                             error=job['error'], exitCode=code)
+            editor_log.write('job', job='build', state=ended['job'], project=job['project'], variant=attempt.variant,
+                             quick=job['quick'], attempt=attempt.id, seconds=round(time.monotonic() - attempt.began, 1),
+                             stages=ended['stages'], **({'error': ended['error'], 'exitCode': code} if ended['error'] else {}))
             attempt.done.set()
             self._notify()
 
@@ -799,10 +806,11 @@ class BuildRunner:
             return None
         return m
 
-    def report(self, project_id):
-        """A bug report's zip in the builds folder: what to send when a build goes wrong (or plays wrong). For a
-        build of a snapshot (the editor's Build and the build queue's: capture), the snapshot it read, not the project
-        as saved since."""
+    def report_files(self, project_id):
+        """What a bug report takes of the project's last build (bug_report.py): {files: [(path, name in the zip)],
+        build (the job's summary, or None when this server has not run one), lines (what it printed here), variant,
+        work (the newest work folders' names)}. For a build of a snapshot (the editor's Build and the build queue's:
+        capture), the snapshot it read, not the project as saved since. 409 when there is nothing to take."""
         document = self.projects.load(project_id)
         variant = (document.get('output') or {}).get('shipAs')
         if not variant or not re.fullmatch(r'[A-Za-z][A-Za-z0-9_]*', variant): raise ProjectError(409, 'The project has no variant name yet.')
@@ -827,26 +835,7 @@ class BuildRunner:
                       for p in sorted(newest.rglob('*')) if p.is_file() and (p.suffix in ('.log', '.txt') or p.name == 'compile-report.json'
                                                                             or p.name.endswith('.relight.json'))]
         if not work and not (package / 'manifest.json').is_file(): raise ProjectError(409, 'The project has not been built yet: there is nothing to report.')
-        target = self.output / f'{variant}-report.zip'
-        temp = target.with_suffix('.zip.tmp')
-        written, skipped = [], []       # the answer names what the zip holds: a file over REPORT_FILE_MAX is left out
-        try:
-            with zipfile.ZipFile(temp, 'w', zipfile.ZIP_DEFLATED) as z:
-                for path, name in files:
-                    if path.stat().st_size <= REPORT_FILE_MAX:
-                        z.write(path, name)
-                        written.append(name)
-                    else:
-                        skipped.append(name)
-                z.writestr('report.json', json.dumps(dict(editorVersion=VERSION, project=project_id, variant=variant, madeAt=now(),
-                                                          build=summary, work=[w.name for w in work[-3:]],
-                                                          **({'leftOut': skipped} if skipped else {})), indent=1))
-                if lines: z.writestr('build-output.txt', '\n'.join(lines) + '\n')
-            atomic_files.replace(temp, target)
-        finally:
-            temp.unlink(missing_ok=True)
-        return dict(zip=str(target), files=written + ['report.json'] + (['build-output.txt'] if lines else []),
-                    **({'leftOut': skipped} if skipped else {}))
+        return dict(files=files, build=summary, lines=lines, variant=variant, work=[w.name for w in work[-3:]])
 
     def reveal(self, path):
         """Show a folder or file of the builds folder in Windows Explorer: a folder opened, a file selected in its

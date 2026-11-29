@@ -64,6 +64,7 @@ for folder in (HERE.parent / 'upk', HERE.parent / 'bake', HERE.parent / 'editor'
         sys.path.append(str(folder))
 
 import atomic_files  # noqa: E402
+import editor_log  # noqa: E402
 from export_math import multiply, transform  # noqa: E402
 from projects import ProjectError  # noqa: E402
 from settings import game_cooked, resolve_game, settings_path  # noqa: E402
@@ -1405,6 +1406,7 @@ class LibraryRunner:
             except OSError as error:
                 raise ProjectError(500, 'The scan of the game\'s maps did not start (%s).' % error)
             self.job = job
+            editor_log.write('job', job='library scan', state='started')
             threading.Thread(target=self._follow, args=(job, tree), daemon=True).start()
             return self._job()
 
@@ -1438,6 +1440,8 @@ class LibraryRunner:
             if code:
                 job['error'] = next((l for l in reversed(lines) if l.strip()), 'the scan stopped (exit %d)' % code)
             job['state'] = 'failed' if code else 'ready'
+        editor_log.write('job', job='library scan', state=job['state'], seconds=job['seconds'],
+                         **({'error': job['error'], 'exitCode': code} if code else {}))
 
     def piece(self, source):
         with self.piece_lock:       # one export at a time: two requests for one donor would write the same files
