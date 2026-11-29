@@ -110,3 +110,12 @@ def made_up_package(objects=(('Texture2D', 'URB_Bar', 0, b''),), additional=('Ex
     places.update(names=name_at, imports=import_at, exports=export_at, depends=depends_at, end=end, index=index,
                   export_at=[export_at + entry * k for k in range(len(objects))])
     return data, places
+
+
+def compressible_package(seed=0):
+    """A made-up package (made_up_package) of about 1.5 MB whose three exports compress well, stored uncompressed:
+    the tests of the compressed builds plan put it in the cooked maps' layout (package_edit.compressed_layout), where
+    every block is a literal run, as the blocks a Build's stages write are until its last stage. `seed` changes its
+    bytes."""
+    bodies = [b'StaticMeshComponent\x00\x00\x00\x00' * 9000, bytes([seed % 256]) * 200_000, bytes(range(256)) * 600]
+    return made_up_package(objects=[('StaticMesh', 'Mesh_%d' % k, 0, body) for k, body in enumerate(bodies)])[0]

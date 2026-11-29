@@ -18,6 +18,7 @@ import compiler  # noqa: E402
 import editor_fixtures  # noqa: E402
 import mapsini  # noqa: E402  (the one writer of a DefaultMaps.ini record, on the path through build)
 
+COMPRESS = build.compress_package       # the real pass (the Builds tests give a stand-in)
 BASE = b'pristine bar'
 VARIANT, PATCH = 'URB_Bar_Test_1234', 'patch_urb_bar_test_1234'
 PICTURE_PROJECT = '0f8b2c4e-1d2a-4b6c-8e9f-123456789abc'       # a project with a map picture has a real id (pictures.py)
@@ -529,6 +530,21 @@ class Builds(unittest.TestCase):
         self.no_cache = False       # the relight writes no cache: every texture it wrote is inside the map already
         self.addCleanup(setattr, build, 'lightmaps_held', build.lightmaps_held)
         build.lightmaps_held = lambda path: dict(self.held)
+        # the last stage, the packages compressed (package_edit.compress_written, tested on packages in the upk suite
+        # and here in RealPackages): the made-up files are left as they are, each said to shrink by a tenth, unless a
+        # test sets `packed` (then each file is marked) or `pack_fails`
+        self.packed, self.pack_fails, self.compressed_calls = False, None, []
+        self.lit_package = None     # the bytes the edit's tool writes as the variant map, when a test gives a package
+        self.addCleanup(setattr, build, 'compress_package', build.compress_package)
+        build.compress_package = self.compress_package
+
+    def compress_package(self, src, dst):
+        self.compressed_calls.append(Path(src).name)
+        if self.pack_fails: raise ValueError(self.pack_fails)
+        size = len(Path(src).read_bytes())
+        if self.packed:
+            Path(dst).write_bytes(b'packed ' + Path(src).read_bytes())
+        return dict(blocks=2, compressed=1, before=size, after=size * 9 // 10, written=self.packed, seconds=0.25)
 
     def inline_map(self, src, dst, cache, tfc):
         if self.inside_fails: raise ValueError(self.inside_fails)
@@ -600,7 +616,7 @@ class Builds(unittest.TestCase):
             k = next(i for i, a in enumerate(args) if a.endswith('native_copy.py'))
             lit, variant = Path(args[k + 2]), args[k + 3]
             lit.mkdir(parents=True, exist_ok=True)
-            (lit / ('%s.upk' % variant)).write_bytes(b'unbaked map of ' + Path(args[k + 1]).read_bytes())
+            (lit / ('%s.upk' % variant)).write_bytes(self.lit_package or b'unbaked map of ' + Path(args[k + 1]).read_bytes())
             self.flag_fixture(args, lit, variant)
         elif self.unchanged_lighting:
             # a completed calculation that wrote no texel (relight.py's zero-write success): the edited map, no cache
@@ -616,7 +632,7 @@ class Builds(unittest.TestCase):
             k = next(i for i, a in enumerate(args) if a.endswith('.py'))
             lit, variant, cache = Path(args[k + 2]), args[k + 3], args[args.index('--cache') + 1]
             lit.mkdir(parents=True, exist_ok=True)
-            (lit / ('%s.upk' % variant)).write_bytes(b'relit map %d' % self.relit)
+            (lit / ('%s.upk' % variant)).write_bytes(self.lit_package or b'relit map %d' % self.relit)
             if not self.no_cache:
                 (lit / ('%s.tfc' % cache)).write_bytes(b'lightmaps')
             native = args[k].endswith('native_copy.py')
@@ -658,13 +674,13 @@ class Builds(unittest.TestCase):
         dst.with_name(dst.name + '.seeded.txt').write_text("the seeder's note")     # as seed_map.apply writes
         return 'seeded 3 tiles'
 
-    def make(self, stamp='110000', udk=True, quick=False):
+    def make(self, stamp='110000', udk=True, quick=False, compress=True):
         import datetime
         now = datetime.datetime(2026, 11, 7, int(stamp[:2]), int(stamp[2:4]), int(stamp[4:]))
         return build.Build(build.BuildInputs(
             self.project, self.tmp.name, self.output, self.lwr, self.udk if udk else None, patch_work=self.work,
             now=now, run=self.run_tool, seed=self.seed, echo=self.said.append, quick=quick, named=self.name_copy,
-            picture=self.picture_copy))
+            picture=self.picture_copy, compress=compress))
 
     def picture_copy(self, src, dst, png):
         """The map picture's writer (Build._picture), as a stand-in: the map's bytes and the picture file's hash."""
@@ -1167,7 +1183,8 @@ class Builds(unittest.TestCase):
                          [('XComLevelActor_1', None), ('XComLevelActor_15_900', True)])
         self.assertEqual((self.output / VARIANT / 'CookedPCConsole' / ('%s.upk' % VARIANT)).read_bytes(),
                          b'unbaked map of staged ' + BASE)
-        self.assertEqual([s['stage'] for s in m['stages']], ['snapshot', 'compile', 'patch', 'transplant', 'light', 'seeds'])
+        self.assertEqual([s['stage'] for s in m['stages']], ['snapshot', 'compile', 'patch', 'transplant', 'light', 'seeds',
+                                                            'compress'])
         self.assertEqual(m['stages'][1]['foreignCopies'], 1)       # the page shows the stage's step from the compile on
         self.assertEqual((m['foreignPieces'], m['donors']),
                          (1, [dict(map='URB_PoliceStation', sha256='d' * 64, file='x', pieces=1, effects=0, flares=0, objectsBrought=7,
@@ -1499,7 +1516,8 @@ class Builds(unittest.TestCase):
         self.assertEqual(m['streams'], [PATCH])
         self.assertEqual((m['project']['id'], m['project']['revision']), ('0000-test', 3))
         self.assertEqual(m['source']['sha256'], hashlib.sha256(BASE).hexdigest())
-        self.assertEqual([s['stage'] for s in m['stages']], ['snapshot', 'compile', 'patch', 'light', 'seeds', 'inside'])
+        self.assertEqual([s['stage'] for s in m['stages']], ['snapshot', 'compile', 'patch', 'light', 'seeds', 'inside',
+                                                            'compress'])
         self.assertIn('DisplayName="%s (Beta/Functionality Complete Urban Bar) |0"' % VARIANT, m['config']['maps'][0])
         readme = (pkg / 'README.txt').read_bytes().decode('latin-1')
         self.assertIn('its lightmaps inside the map (no texture cache goes with it)', readme)
@@ -1906,8 +1924,9 @@ class Builds(unittest.TestCase):
         self.assertEqual(m['picture'], dict(sha256=digest, format='DXT1'))
         self.assertNotIn('pictureNote', m)
         # written after the seeds, into the package's map, from the project's kept file; the lightmaps go in last
-        self.assertEqual([s['stage'] for s in m['stages']], ['snapshot', 'compile', 'patch', 'light', 'seeds', 'picture', 'inside'])
-        self.assertEqual(m['stages'][-2], dict(m['stages'][-2], written=True, export=7, how='added', sha256=digest, format='DXT1'))
+        self.assertEqual([s['stage'] for s in m['stages']], ['snapshot', 'compile', 'patch', 'light', 'seeds', 'picture', 'inside',
+                                                            'compress'])
+        self.assertEqual(m['stages'][-3], dict(m['stages'][-3], written=True, export=7, how='added', sha256=digest, format='DXT1'))
         built = pkg / 'CookedPCConsole' / ('%s.upk' % VARIANT)
         self.assertEqual(built.read_bytes(), b'inside relit map 1 seeded +picture ' + digest.encode() + b' with lightmaps')
         (src, dst, png), = self.pictured
@@ -1922,7 +1941,7 @@ class Builds(unittest.TestCase):
         self.assertEqual(json.loads((pkg / 'manifest.json').read_text(encoding='utf-8'))['picture'], m['picture'])
         # a quick build has it too
         q = self.make('111000', quick=True).run()
-        self.assertEqual((q['picture'], q['stages'][-1]['stage']), (dict(sha256=digest, format='DXT1'), 'picture'))
+        self.assertEqual((q['picture'], q['stages'][-2]['stage']), (dict(sha256=digest, format='DXT1'), 'picture'))
         self.assertTrue(built.read_bytes().endswith(b' +picture ' + digest.encode()))
 
     def test_a_map_held_a_moment_by_another_program_is_still_put_in_place(self):
@@ -1944,6 +1963,95 @@ class Builds(unittest.TestCase):
         self.assertEqual(built.read_bytes(), b'inside relit map 1 seeded +picture ' + digest.encode() + b' with lightmaps')
         self.assertEqual((m['picture'], m['lightingInside']['cache']), (dict(sha256=digest, format='DXT1'), VARIANT + '_Lighting'))
         self.assertEqual(m['files']['CookedPCConsole/%s.upk' % VARIANT], build.sha256(built))
+
+    def test_every_package_is_compressed_last_and_hashed_as_compressed(self):
+        """The compressed builds plan, S3 (F-266): the last stage compresses every package of the folder (the map, its
+        intro copy, the cooked patch), after the lightmaps go inside the map and the copies are made; the manifest's
+        hashes are of the compressed files, and it says what the pass did, as the log does."""
+        self.packed = True
+        m = self.make().run()
+        cooked = self.output / VARIANT / 'CookedPCConsole'
+        names = sorted(p.name for p in cooked.iterdir())
+        self.assertEqual(sorted(self.compressed_calls), names)
+        self.assertEqual(names, sorted(['%s.upk' % VARIANT, '%s.upk' % PATCH, '%s.upk' % INTRO]))
+        for p in cooked.iterdir():
+            self.assertTrue(p.read_bytes().startswith(b'packed '), p.name)
+            self.assertEqual(m['files']['CookedPCConsole/%s' % p.name], build.sha256(p))
+        self.assertEqual((cooked / ('%s.upk' % VARIANT)).read_bytes(), b'packed inside relit map 1 seeded with lightmaps')
+        stage = m['stages'][-1]
+        self.assertEqual(stage['stage'], 'compress')
+        # (the stand-in says each file shrinks by a tenth in a quarter of a second)
+        sizes = [len(p.read_bytes()) - len(b'packed ') for p in cooked.iterdir()]
+        want = dict(files=3, before=sum(sizes), after=sum(s * 9 // 10 for s in sizes), seconds=0.8)
+        self.assertEqual(m['compressed'], want)
+        self.assertEqual({k: stage[k] for k in ('files', 'before', 'after')}, {k: want[k] for k in ('files', 'before', 'after')})
+        self.assertIn('compressed: %.1f MB to %.1f MB in 0.8 s' % (want['before'] / 1e6, want['after'] / 1e6), self.said)
+        self.assertIn('running: compressing the packages', self.said)       # the server's build step says so meanwhile
+        on_disk = json.loads((self.output / VARIANT / 'manifest.json').read_text(encoding='utf-8'))
+        self.assertEqual(on_disk['compressed'], m['compressed'])
+        self.assertIn('tools/upk/package_edit.py', m['tools'])
+        # a quick build too
+        self.compressed_calls.clear()
+        q = self.make('111000', quick=True).run()
+        self.assertEqual((q['stages'][-1]['stage'], q['compressed']['files']), ('compress', 3))
+        self.assertEqual(len(self.compressed_calls), 3)
+
+    def test_no_compress_leaves_the_packages_as_they_are(self):
+        """build.py --no-compress (BuildInputs.compress False): no compress stage, no record, the files as written."""
+        self.packed = True
+        m = self.make(compress=False).run()
+        self.assertEqual(self.compressed_calls, [])
+        self.assertNotIn('compressed', m)
+        self.assertNotIn('compress', [s['stage'] for s in m['stages']])
+        self.assertEqual((self.output / VARIANT / 'CookedPCConsole' / ('%s.upk' % VARIANT)).read_bytes(),
+                         b'inside relit map 1 seeded with lightmaps')
+        self.assertFalse(any(line.startswith('compressed:') for line in self.said))
+        # the command line's switch
+        with mock.patch.object(build, 'Build') as made, mock.patch.object(build.settings_module, 'load_settings',
+                                                                         return_value=dict(projects=None, cache='c', output='o', udk=None, game=None)):
+            build.main([str(self.project), '--game', str(self.lwr), '--no-compress', '--check-game', str(self.lwr)])
+            build.main([str(self.project), '--game', str(self.lwr), '--check-game', str(self.lwr)])
+        self.assertEqual([c.args[0].compress for c in made.call_args_list], [False, True])
+
+    def test_a_package_that_cannot_be_compressed_fails_the_build(self):
+        """A failure of the pass fails the build with its reason (it would be a round trip that does not match, a
+        fault in the compressor): no uncompressed map is shipped quietly, and the last package stays as it was."""
+        self.make().run()
+        last = (self.output / VARIANT / 'CookedPCConsole' / ('%s.upk' % VARIANT)).read_bytes()
+        self.pack_fails = 'the block at 4493 does not decode to its bytes after compression'
+        with self.assertRaisesRegex(build.BuildError, r'\.upk could not be compressed \(the block at 4493 does not decode'):
+            self.make('111500').run()
+        self.assertEqual((self.output / VARIANT / 'CookedPCConsole' / ('%s.upk' % VARIANT)).read_bytes(), last)
+
+    def test_a_real_package_compressed_decodes_as_the_uncompressed_build(self):
+        """With the real pass (package_edit.compress_written): a build of a package as the tools write it (literal LZO
+        blocks) is smaller with the pass and decodes to the same bytes as the build without it, file for file; the
+        manifest's hash is the compressed file's."""
+        import decomp
+        import upkinfo
+        self.spec['objects'] = [COPY]       # no patch
+        self.landing = False                # no intro copy: the package holds the map alone
+        self.lit_package = editor_fixtures.literal_package()
+        self.seed = lambda src, dst, plan: Path(dst).write_bytes(Path(src).read_bytes()) and 'copied'
+        self.inline_map = lambda src, dst, cache, tfc: (Path(dst).parent.mkdir(parents=True, exist_ok=True),
+                                                        Path(dst).write_bytes(Path(src).read_bytes()),
+                                                        dict(cache=cache, textures=0, mips=0, bytes=0))[2]
+        build.inline_map = self.inline_map
+        built = self.output / VARIANT / 'CookedPCConsole' / ('%s.upk' % VARIANT)
+        plain = self.make(compress=False).run()
+        uncompressed = built.read_bytes()
+        self.assertEqual(uncompressed, self.lit_package)
+        with mock.patch.object(build, 'compress_package', COMPRESS):
+            m = self.make('111500').run()
+        packed = built.read_bytes()
+        self.assertLess(len(packed), len(uncompressed) // 4)
+        self.assertEqual(m['files']['CookedPCConsole/%s.upk' % VARIANT], build.sha256(built))
+        self.assertNotEqual(m['files'], plain['files'])
+        self.assertEqual(m['compressed'], dict(m['compressed'], files=1, before=len(uncompressed), after=len(packed)))
+        # (from the first chunk on: the bytes before it hold the summary, whose chunk table has the chunks' new places)
+        lo = upkinfo.summary(packed)['chunks'][0][0]
+        self.assertEqual(decomp._decode(packed, upkinfo.summary(packed))[lo:],
+                         decomp._decode(uncompressed, upkinfo.summary(uncompressed))[lo:])
 
     def test_a_snapshots_build_takes_the_picture_captured_beside_it(self):
         """(review finding 12) A build of the server's snapshot (--saved-file) takes the picture captured beside it

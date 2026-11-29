@@ -16,17 +16,21 @@ scratch folders, with the Build's
 native_copy.py --bake), whose command line and the hashes of the files it names are recorded, and which is not run;
 in its place native_copy.py makes the edit without --bake (the baked Build's map is then the quick one's, unlit) and
 a stand-in relight record lets the Build go on. It writes <out>/outputs.json: for each input and each Build, the
-SHA-256 of every file of the package (the variant map, the patch, the intro and stream copies, the readme), the
+SHA-256 of every file of the package (the variant map, the patch, the intro and stream copies, the readme) and of what
+each package holds decoded (`decoded`: its summary but the chunk table, and its bytes from the first chunk on), the
 manifest and the compile report with times, attempt ids, tool hashes and folders masked, the relight's command with
 folders masked, the Build's native edit and patch spec as it wrote them; and for each input its project document,
 the compile's whole spec, report and native edit (the compiler's boundary), and the export of its map it read.
 
   python -B tools/editor/tests/build_outputs.py record --out <folder> [--only NAME ...] [--game <install>] [--cache <cache>] [--keep]
-  python -B tools/editor/tests/build_outputs.py compare <before folder> <after folder>
+  python -B tools/editor/tests/build_outputs.py compare <before folder> <after folder> [--decoded]
   python -B tools/editor/tests/build_outputs.py --list [--game <install>] [--cache <cache>]
 
 `compare` lists the differing files and records by input, and exits 1 if anything differs; an input recorded on one
-side only is named as such. `--list` makes and compiles the inputs (no Build) and prints the lanes each one's native
+side only is named as such. With `--decoded` the packages are compared by what they hold, not by how their blocks are
+stored, and the manifests without what only says that (the compress stage, `compressed`, the packages' hashes): what
+shows a change to the storage alone (the compressed builds plan, F-266) left every Build's content as it was. A
+record made by the tool of a commit from before `decoded` was recorded is read from the packages it kept (--keep). `--list` makes and compiles the inputs (no Build) and prints the lanes each one's native
 edit holds. `record` fails when a lane of the native edit is in none of the inputs, and when a baked Build's manifest
 names no built actor for one of its native edit's copies (`builtActors`, the game-likeness plan's B4: unnamed_copies).
 
@@ -644,6 +648,23 @@ def package_files(folder):
     return out
 
 
+def decoded_sha256(path):
+    """The SHA-256 of what a package holds, however its blocks are stored: its summary's fields but the chunk table
+    (as JSON) and its decoded bytes from the first chunk on (decomp.decompress_pkg). Two packages that differ only in
+    how their blocks are compressed (the Build's last stage, F-266) have the same."""
+    sys.path.insert(0, str(TOOLS / 'upk'))
+    import decomp
+    data, h = decomp.decompress_pkg(str(path))
+    start = h['chunks'][0][0] if h['chunks'] else 0
+    head = json.dumps({k: v for k, v in h.items() if k != 'chunks'}, sort_keys=True).encode('utf-8')
+    return hashlib.sha256(head + b'\0' + data[start:]).hexdigest()
+
+
+def decoded_files(folder):
+    """{relative path: decoded_sha256} of every package (.upk) of a package folder."""
+    return {p.relative_to(folder).as_posix(): decoded_sha256(p) for p in sorted(Path(folder).rglob('*.upk'))}
+
+
 def build_record(m, error, rec, work, output, masker):
     """What one Build is recorded by."""
     out = dict(error=masker.text(error) if error else None, tools=rec.ran,
@@ -652,6 +673,7 @@ def build_record(m, error, rec, work, output, masker):
     if m is not None:
         folder = Path(output) / m['variant']
         out['files'] = package_files(folder)
+        out['decoded'] = decoded_files(folder)
         out['manifest'] = masker.value(read_json(folder / 'manifest.json'))
     if work is not None and Path(work).is_dir():
         records = {}
@@ -800,8 +822,49 @@ def record(args):
 
 # ---------------------------------------------------------------------------------------------------- compare
 
-def compare_input(a, b):
-    """The differences of one input's records: [line]."""
+PACKAGE = '<package: compared decoded>'
+
+
+def decoded_view(build_rec):
+    """A Build's record as the decoded comparison sees it: its packages by decoded_sha256 (other files by their
+    bytes), and its manifest without what only says how the blocks are stored (the compress stage, `compressed`, the
+    packages' file hashes)."""
+    files = dict(build_rec.get('files') or {})
+    for rel, digest in (build_rec.get('decoded') or {}).items():
+        files[rel] = 'decoded ' + digest
+    manifest = build_rec.get('manifest')
+    if isinstance(manifest, dict):
+        manifest = {k: v for k, v in manifest.items() if k != 'compressed'}
+        if isinstance(manifest.get('files'), dict):
+            manifest['files'] = {k: PACKAGE if k.endswith('.upk') else v for k, v in manifest['files'].items()}
+        if isinstance(manifest.get('stages'), list):
+            manifest['stages'] = [s for s in manifest['stages'] if not (isinstance(s, dict) and s.get('stage') == 'compress')]
+    return dict(build_rec, files=files, manifest=manifest)
+
+
+def fill_decoded(rec, folder):
+    """Each Build's `decoded` hashes in the record `rec` read from `folder`: its own, or, for a record made before
+    they were (by the tool of an earlier commit), worked out from the packages it kept (record --keep). SystemExit
+    naming a Build that has neither."""
+    scratch = Path(folder) / 'scratch'
+    for name, entry in rec['inputs'].items():
+        for kind in KINDS:
+            b = (entry.get('builds') or {}).get(kind) or {}
+            if 'files' not in b or 'decoded' in b:
+                continue
+            package = scratch / name / kind / str((b.get('manifest') or {}).get('variant'))
+            if not package.is_dir():
+                raise SystemExit('%s: the %s Build of %s has no decoded hashes and no kept package (%s): record it '
+                                 'again with --keep' % (folder, kind, name, package))
+            b['decoded'] = decoded_files(package)
+
+
+def compare_input(a, b, decoded=False):
+    """The differences of one input's records: [line]. `decoded`: each Build's packages compared by what they hold
+    (decoded_view), not by their bytes."""
+    if decoded:
+        a = dict(a, builds={k: decoded_view(v) for k, v in (a.get('builds') or {}).items()})
+        b = dict(b, builds={k: decoded_view(v) for k, v in (b.get('builds') or {}).items()})
     lines = []
     for m in sorted(set(a.get('exports') or {}) | set(b.get('exports') or {})):
         if (a.get('exports') or {}).get(m) != (b.get('exports') or {}).get(m):
@@ -839,8 +902,11 @@ def compare_input(a, b):
     return lines
 
 
-def compare(before, after):
+def compare(before, after, decoded=False):
     a, b = read_json(Path(before) / 'outputs.json'), read_json(Path(after) / 'outputs.json')
+    if decoded:
+        fill_decoded(a, before)
+        fill_decoded(b, after)
     differ = False
     names = list(a['inputs']) + [n for n in b['inputs'] if n not in a['inputs']]
     for name in names:
@@ -848,7 +914,7 @@ def compare(before, after):
             print('%s: recorded only %s' % (name, 'before' if name in a['inputs'] else 'after'))
             differ = True
             continue
-        lines = compare_input(a['inputs'][name], b['inputs'][name])
+        lines = compare_input(a['inputs'][name], b['inputs'][name], decoded)
         if lines:
             differ = True
             print('%s:' % name)
@@ -857,7 +923,8 @@ def compare(before, after):
     if differ:
         print('the records differ')
         return 1
-    print('the records are the same: %d input(s), quick and baked Builds' % len(names))
+    print('the records are the same%s: %d input(s), quick and baked Builds'
+          % (' (packages compared decoded)' if decoded else '', len(names)))
     return 0
 
 
@@ -910,6 +977,9 @@ def main(argv=None):
     c = sub.add_parser('compare', help='two records compared; exit 1 if they differ')
     c.add_argument('before')
     c.add_argument('after')
+    c.add_argument('--decoded', action='store_true',
+                   help='compare the packages by what they hold, not how their blocks are stored (a record from an '
+                        'earlier tool needs its packages kept: record --keep)')
     for p in (a, r):
         p.add_argument('--only', nargs='+', metavar='NAME', help='only these inputs')
         p.add_argument('--game', help='the game install (default: the settings\')')
@@ -918,7 +988,7 @@ def main(argv=None):
     a.add_argument('--out', help=argparse.SUPPRESS)
     args = a.parse_args(argv)
     if args.command == 'compare':
-        return compare(args.before, args.after)
+        return compare(args.before, args.after, args.decoded)
     if args.command == 'record':
         return record(args)
     if args.list:

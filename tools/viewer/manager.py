@@ -34,10 +34,16 @@ have been played in the game with a variant. All of that is said as warnings, ne
                                                          itself, never in a folder (F-140). A build from before 19
                                                          November 2026, with its .tfc, is left out until it is built
                                                          again (installs.read_package says so)
+                                                         A build whose packages are stored uncompressed (one from
+                                                         before 29 November 2026, or made with --no-compress: its
+                                                         manifest has no `compressed`) has them compressed in the
+                                                         pack's own copies (package_edit.compress_written, F-266);
+                                                         pack.json's hashes are of the files as packed
                                                          One copy of each landing intro for all the maps,
                                                          <Intro>_<Folder>_<pack number>.upk (intro_copy.py pack_copy,
-                                                         F-142), in place of each build's own; a map whose flight
-                                                         differs from another's of its base keeps its own
+                                                         F-142, compressed as a build's packages are), in place of
+                                                         each build's own; a map whose flight differs from another's
+                                                         of its base keeps its own
                             Install.cmd, Uninstall.cmd   put the pack into any game folder and take it out again
                                                          (pack_scripts.py): the folder where the game reads pack
                                                          folders, else the files and the lines in DefaultMaps.ini
@@ -69,6 +75,7 @@ import datetime
 import json
 from pathlib import Path
 import re
+import struct
 import sys
 import tempfile
 import zipfile
@@ -89,6 +96,7 @@ from settings import COOKED, kind_label, lwr_game
 
 paths.use('upk')
 import pack_lines  # noqa: E402
+import package_edit  # noqa: E402
 from version import VERSION
 
 PACKS = 'Map packs'             # in the builds folder; no variant can have the name (a space)
@@ -452,7 +460,7 @@ def folder_readme(pack, parts):
 # project.file, source.file or work, no stages (each tool's report, with its paths), no donor's file (review finding
 # 14). The build's own manifest stays as it is in the builds folder.
 PUBLIC_MANIFEST = ('schema', 'schemaVersion', 'editorVersion', 'buildId', 'builtAt', 'quick', 'variant', 'patch', 'cache',
-                   'lightingInside', 'files', 'streams', 'config', 'intros', 'replaceStreams', 'streamCopies', 'dropPatches', 'families',
+                   'lightingInside', 'compressed', 'files', 'streams', 'config', 'intros', 'replaceStreams', 'streamCopies', 'dropPatches', 'families',
                    'nativeCopies', 'nativeHides', 'coverBlocks', 'pieceFlags', 'spawnEdits', 'buildings', 'buildingEdits',
                    'foreignPieces', 'foreignEffects', 'lights', 'lightingUnchanged', 'picture', 'pictureNote', 'leftOut',
                    'shell', 'tools')
@@ -494,6 +502,30 @@ def _scratch(builds):
     folder = builds.output / PACKS
     folder.mkdir(parents=True, exist_ok=True)
     return tempfile.TemporaryDirectory(prefix='.pack-', dir=folder)
+
+
+def _compressed(m, staged, work, packed):
+    """A build's files as the pack takes them ({name: (file, sha256)}, from `staged`): as they are when its build
+    compressed its packages (the manifest's `compressed`, every build since 29 November 2026), else each package
+    compressed in the pack's own copy in `work` (package_edit.compress_written; F-266): a build from before, or one
+    made with --no-compress, need not be built again for a small pack. `packed` keeps the copies made, by the file
+    as built, for a file two builds share. A package that can't be compressed raises ValueError, saying which."""
+    if m.get('compressed'):
+        return staged
+    import hashlib
+    out = {}
+    for name, (src, digest) in staged.items():
+        if (name, digest) not in packed:
+            folder = work / 'compressed' / digest[:16]
+            folder.mkdir(parents=True, exist_ok=True)
+            try:
+                done = package_edit.compress_written(src, folder / name)
+            except (OSError, ValueError, KeyError, struct.error) as error:
+                raise ValueError(f'{name} could not be compressed ({error})') from None
+            copy = folder / name
+            packed[name, digest] = (copy, hashlib.sha256(copy.read_bytes()).hexdigest()) if done['written'] else (src, digest)
+        out[name] = packed[name, digest]
+    return out
 
 
 def _intro_actions(m):
@@ -551,16 +583,20 @@ def _shared_intros(parts, files, work, record, cooked):
                 why[p['variant']] = f'its own copy can\'t be read ({error})'
         report = dict(cases=[], left=[])
         src = cooked / f'{stream}.upk' if cooked is not None else None
+        path = work / f'{name}.upk'
         try:
             if src is None or not src.is_file(): raise ValueError(f'the game install has no {stream}.upk')
-            if maps: report = intro_copy.pack_copy(src, work / f'{name}.upk', maps)
+            if maps:
+                report = intro_copy.pack_copy(src, work / f'{name}.upk', maps)
+                # its blocks the copy wrote compressed, as a build's are (F-266)
+                if package_edit.compress_written(path, work / f'{name}.packed.upk')['written']:
+                    path = work / f'{name}.packed.upk'
         except Exception as error:
             report = dict(cases=[], left=[])
             for m in maps: why[m['variant']] = f'the pack\'s copy could not be written ({error})'
         why.update({l['variant']: l['why'] for l in report['left']})
         inside = {c['variant'] for c in report['cases']}
         if inside:
-            path = work / f'{name}.upk'
             files[f'{name}.upk'] = (path, hashlib.sha256(path.read_bytes()).hexdigest())
             out[f'{name}.upk'] = dict(stream=stream, maps=[c['variant'] for c in report['cases']])
         for p, copy in members:
@@ -618,6 +654,7 @@ def _pack(projects, builds, player, request, chosen, mode, now, work):
     stamp = now.strftime('%Y%m%d-%H%M%S')
     note = f'{installs.RECORD_NOTE}, {stamp[:8]}'
     parts, skipped, files = [], [], {}
+    built, packed = {}, {}      # each file as its build has it (name: (file, sha256)); the pack's compressed copies
     # each project's files, lines and picture are staged on their own and join the pack only once the whole project
     # has passed, so a project left out leaves nothing in it (review finding 13)
     for project_id, name, m, folder, why, its in chosen:
@@ -631,9 +668,11 @@ def _pack(projects, builds, player, request, chosen, mode, now, work):
             base, variant = m['source']['map'], m['variant']
             staged = {}
             for src, _, digest in package_files:
-                if files.get(src.name, staged.get(src.name, (src, digest)))[1] != digest:
+                if built.get(src.name, staged.get(src.name, (src, digest)))[1] != digest:
                     raise installs.InstallError(f'{src.name} is in two of the builds with different contents')
                 staged[src.name] = (src, digest)
+            as_built = dict(staged)
+            staged = _compressed(m, staged, work, packed)
             # replacing: the base map's live records the build has records for are commented out (switch), the others
             # stay in use (keep, F-118); a map whose records the install comments out has none
             live = [l for l in lines if dep.is_record(l) and dep.field(l, 'Name') == base] if its == 'replace' else []
@@ -683,10 +722,14 @@ def _pack(projects, builds, player, request, chosen, mode, now, work):
                         **({'ownZones': True} if (m.get('config') or {}).get('landingZonesFromProject') else {}),
                         # the maps its pieces of other maps came from, for the record (no folder of this PC)
                         donors=[{k: d.get(k) for k in ('map', 'sha256', 'pieces')} for d in m.get('donors') or []],
+                        # its packages compressed by the pack (_compressed): its own manifest's hashes are of them
+                        # as built, pack.json's of them as packed
+                        **({'compressedInPack': True} if not m.get('compressed') else {}),
                         warnings=warnings)
         except (OSError, ValueError, KeyError, TypeError, installs.InstallError) as error:
             skipped.append(dict(id=project_id, name=name, error=str(error)))
             continue
+        built.update(as_built)
         files.update(staged)
         parts.append(part)
     if not parts:
@@ -720,6 +763,7 @@ def _pack(projects, builds, player, request, chosen, mode, now, work):
                            **({'mapInfo': p['mapInfo']} if p.get('mapInfo') else {}),
                            **({'introShared': p['introShared']} if p.get('introShared') else {}),
                            **({'introOwn': p['introOwn']} if p.get('introOwn') else {}),
+                           **({'compressedInPack': True} if p.get('compressedInPack') else {}),
                            **({'dropInExclusion': p['dropInExclusion']} if p.get('dropInExclusion') else {})} for p in parts],
                      files={n: digest for n, (_, digest) in sorted(files.items())},
                      folderFiles=in_folder, introFiles=intro_files, notes=notes,

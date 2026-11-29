@@ -7,18 +7,28 @@ tools/tests/shared_fixtures.py.
   document and its edits (document, target, add), and a compile's codes (refused, codes, left_out, warned, noted);
 - the scene with a mission's stream and the base map's spawns (MissionScenes), which spawn_edit_cases.json was
   recorded from;
-- a made wall's copy and its compile (made, compiled)."""
+- a made wall's copy and its compile (made, compiled);
+- a small package as the tools write one (literal_package), for the Build's last stage."""
 from pathlib import Path
 import sys
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent))
 sys.path.insert(0, str(HERE.parents[1] / 'viewer'))
+sys.path.insert(0, str(HERE.parents[1] / 'upk'))
 sys.path.insert(0, str(HERE.parents[1] / 'tests'))
 from compiler import compile_project  # noqa: E402
 from export_math import transform  # noqa: E402
+import package_edit  # noqa: E402
 from resolver import place  # noqa: E402
-from shared_fixtures import record  # noqa: E402,F401  (the records every suite shares)
+from shared_fixtures import compressible_package, record  # noqa: E402,F401  (the records every suite shares)
+
+
+def literal_package():
+    """A small map package as the tools write one (shared_fixtures.compressible_package, its exports compressible),
+    stored as literal LZO blocks in the cooked maps' layout (package_edit.compressed_layout), as every block a Build's
+    stage writes is until its last stage."""
+    return package_edit.compressed_layout(compressible_package())
 
 SHA = 'a' * 64
 PL = 'TheWorld.PersistentLevel.'

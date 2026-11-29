@@ -38,7 +38,7 @@ import prefabs  # noqa: E402
 from prefabs import PrefabStore  # noqa: E402
 from projects import SCHEMA, SCHEMA_VERSION, ProjectStore  # noqa: E402
 from resolver import place  # noqa: E402
-from shared_fixtures import minimal_mesh, record  # noqa: E402,F401  (the records every suite shares)
+from shared_fixtures import compressible_package, minimal_mesh, record  # noqa: E402,F401  (the records every suite shares)
 from viewer import Handler, LocalServer  # noqa: E402
 
 # ---------------------------------------------------------------- projects
@@ -136,6 +136,8 @@ class PlayInstalls:
             files[f'CookedPCConsole/{name}'] = hashlib.sha256(data).hexdigest()
         m = dict(schema=installs.PACKAGE_SCHEMA, schemaVersion=1, buildId=f'{VARIANT}-{revision}', builtAt='2026-11-08T12:00:00',
                  project=dict(id=ID, name='Bar remix', revision=revision), source=dict(map='URB_Bar', sha256='s' * 64),
+                 # its packages compressed as every build's are (F-266): a pack takes them as they are
+                 compressed=dict(files=2, before=40, after=30, seconds=0.1),
                  variant=VARIANT, patch=None, files=files, streams=[], replaceStreams={'CIN_DropshipIntros': intro},
                  **({'quick': True} if quick else {}),
                  **({'config': dict(landingZones=zones, landingZonesFromProject=True, landingZoneIds=ids or [],
@@ -213,6 +215,7 @@ class ManagerInstalls(PlayInstalls):
         (folder / 'CookedPCConsole' / f'{SECOND_VARIANT}.upk').write_bytes(b'second map')
         m = dict(schema=installs.PACKAGE_SCHEMA, schemaVersion=1, buildId=f'{SECOND_VARIANT}-1', builtAt='2026-11-09T12:00:00',
                  editorVersion='0.4.0', project=dict(id=SECOND_ID, name='Second bar', revision=1),
+                 compressed=dict(files=1, before=20, after=15, seconds=0.1),
                  source=dict(map='URB_Bar', sha256='s' * 64), variant=SECOND_VARIANT, patch=None,
                  files={f'CookedPCConsole/{SECOND_VARIANT}.upk': hashlib.sha256(b'second map').hexdigest()}, streams=[], replaceStreams={})
         (folder / 'manifest.json').write_text(json.dumps(m), encoding='utf-8')

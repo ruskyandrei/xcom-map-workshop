@@ -75,6 +75,55 @@ class BuildOutputsTests(unittest.TestCase):
             lines = bo.compare_input(a, b)
             self.assertTrue(any(words in line for line in lines), (words, lines))
 
+    def test_the_decoded_compare_sees_what_a_package_holds_not_how_it_is_stored(self):
+        """compare --decoded (the compressed builds plan, S3): packages whose bytes differ and whose decoded hashes are
+        the same compare equal, with the manifests' compress stage, `compressed` and package hashes left out; another
+        decoded hash, or another manifest field, still differs. A record from an earlier tool, with no decoded
+        hashes, is read from the packages it kept."""
+        import editor_fixtures
+        import package_edit
+        a = input_rec()
+        for build in a['builds'].values():
+            build['decoded'] = {'CookedPCConsole/X.upk': 'd' * 64}
+        b = copy.deepcopy(a)
+        for build in b['builds'].values():
+            build['files']['CookedPCConsole/X.upk'] = 'c' * 64
+            build['manifest'].update(compressed=dict(files=1, before=9, after=4, seconds='<time>'),
+                                     files={'CookedPCConsole/X.upk': 'c' * 64})
+            build['manifest']['stages'].append(dict(stage='compress', files=1, before=9, after=4, seconds='<time>'))
+        a['builds']['baked']['manifest']['files'] = {'CookedPCConsole/X.upk': 'a' * 64}
+        a['builds']['quick']['manifest']['files'] = {'CookedPCConsole/X.upk': 'a' * 64}
+        self.assertTrue(any('X.upk differs' in line for line in bo.compare_input(a, b)))
+        self.assertEqual(bo.compare_input(a, b, decoded=True), [])
+        c = copy.deepcopy(b)
+        c['builds']['baked']['decoded']['CookedPCConsole/X.upk'] = 'e' * 64
+        self.assertEqual(bo.compare_input(a, c, decoded=True), ['baked: CookedPCConsole/X.upk differs'])
+        c = copy.deepcopy(b)
+        c['builds']['quick']['manifest']['variant'] = 'Y'
+        self.assertEqual(bo.compare_input(a, c, decoded=True), ['quick: manifest.json differs: variant'])
+        # a record with no decoded hashes, its packages kept: the same package, literal or compressed, is the same
+        with tempfile.TemporaryDirectory() as tmp:
+            old = copy.deepcopy(a)
+            for kind, build in old['builds'].items():
+                del build['decoded']
+                package = Path(tmp) / 'old' / 'scratch' / 'one' / kind / 'X' / 'CookedPCConsole'
+                package.mkdir(parents=True)
+                (package / 'X.upk').write_bytes(editor_fixtures.literal_package())
+                new = Path(tmp) / 'packed.upk'
+                new.write_bytes(editor_fixtures.literal_package())
+                package_edit.compress_written(str(new), str(Path(tmp) / ('%s.upk' % kind)))
+                b['builds'][kind]['decoded'] = {'CookedPCConsole/X.upk': bo.decoded_sha256(Path(tmp) / ('%s.upk' % kind))}
+            bo.write_json(Path(tmp) / 'old' / 'outputs.json', dict(inputs=dict(one=old)))
+            bo.write_json(Path(tmp) / 'new' / 'outputs.json', dict(inputs=dict(one=b)))
+            code, said = quiet(bo.compare, Path(tmp) / 'old', Path(tmp) / 'new', True)
+            self.assertEqual(code, 0, said)
+            self.assertIn('packages compared decoded', said)
+            # without the kept packages it says what to do
+            import shutil
+            shutil.rmtree(Path(tmp) / 'old' / 'scratch')
+            with self.assertRaisesRegex(SystemExit, 'record it again with --keep'):
+                quiet(bo.compare, Path(tmp) / 'old', Path(tmp) / 'new', True)
+
     def test_the_masks_take_folders_times_attempts_and_tool_hashes(self):
         # (made-up folders of the forms the repo suite allows in a tracked file)
         m = bo.Masker({r'C:\Games\repo\.scratch\out\scratch': '<scratch>', r'C:\Games\repo': '<repo>'})

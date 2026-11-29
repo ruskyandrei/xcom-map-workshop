@@ -6,6 +6,7 @@ has it: what the editor installed into it is taken out (installs.maps_text).
 
   python -B tools/editor/build.py <project file | project id or name> [--cache <viewer cache>] [--output <builds folder>]
       [--radius 1024] [--lwr <install>] [--udk <UDK 2011-09>] [--family other ...] [--quick] [--work <folder>]
+      [--no-compress]
 
 --quick is the editor's Build with Bake the lighting off (its default): the edit made in the map exactly as a full
 build makes it, but its lighting not baked (stage 4 without the relight), in seconds instead of minutes. Pathing, cover
@@ -80,7 +81,12 @@ path-too-long). Stages, each logged in the build's work folder (<output>/.work/<
    build ships a texture cache since 22 November 2026). A package built before 19 November has its
    <Variant>_Lighting.tfc (or Lighting_<n>.tfc) beside the map: the installs and the map pack refuse it until it is
    built again (installs.read_package).
-6. Package: <output>/<Variant>/, as the plan's variant package:
+6. Package: the intro and stream copies made, then, last, every package of the folder compressed (Build.compress,
+   package_edit.compress_written; F-266): each block an edit or a stage wrote is a literal LZO run until here, so a
+   built map was several times the game's; the pass compresses them in the game's own LZO and leaves the game's
+   blocks as they are (77.4 MB to 40.0 MB on a full build of URB_Bar with 330 copies, in about 6 s). Quick builds
+   too; --no-compress leaves it out (the manifest then has no `compressed`). Then <output>/<Variant>/, as the plan's
+   variant package:
      CookedPCConsole/<Variant>.upk          the base map with the edit's copies, relit and seeded, under the
                                             variant's name, with the project's map picture and its baked lightmaps
                                             inside it (manifest: lightingInside; cache None)
@@ -318,6 +324,13 @@ def lightmaps_held(path):
     paths.use('bake')
     import lighting_size
     return lighting_size.inside(path)
+
+
+def compress_package(src, dst):
+    """dst: the package `src` with every literal block compressed (package_edit.compress_written; F-266): {blocks,
+    compressed, before, after, written, seconds}. Nothing is written when nothing would change."""
+    import package_edit
+    return package_edit.compress_written(str(src), str(dst))
 
 
 class NotNamed(Exception):
@@ -837,6 +850,9 @@ class BuildInputs:
     # the build's work folder (--work; None: a prefab test's is `w` beside its project file, any other build's
     # <output>/.work/<Variant>-<stamp>: Build.work_folder)
     work: object = None
+    # the last stage, every package's literal blocks compressed (Build.compress, F-266); off only by the command line's
+    # --no-compress: the tests that don't look at a package's size, and an uncompressed build to compare with
+    compress: bool = True
 
 
 class Build:
@@ -852,6 +868,7 @@ class Build:
         self.projects = Path(inputs.projects) if inputs.projects else self.project_path.parent
         self.games = tuple(Path(g) for g in inputs.games if g)
         self.quick = bool(inputs.quick)
+        self.compress_packages = bool(inputs.compress)
         self.enable = tuple(inputs.enable)
         self.foreign = tuple(inputs.foreign)
         self.cache, self.output, self.lwr = Path(inputs.cache), Path(inputs.output), Path(inputs.lwr)
@@ -910,8 +927,9 @@ class Build:
         # records first ask (talk_plan)
         self._talk = None
         # package: the seeds' report, the map picture written (or the note why not), the lightmaps put inside the map,
-        # and the manifest and folder of the finished package
-        self.seeded = self.pictured = self.picture_note = self.inside = self.manifest = self.folder = None
+        # what the compress stage did, and the manifest and folder of the finished package
+        self.seeded = self.pictured = self.picture_note = self.inside = self.compressed = None
+        self.manifest = self.folder = None
 
     def tool(self, label, args, log):
         """Start a tool (run_tool), first saying what runs in a `running: <label>` line: the server shows the label
@@ -2074,6 +2092,36 @@ class Build:
                       'much more video memory' % (held['bytes'] / 1e6, held['whole']))
         return held
 
+    def compress(self, cooked_dir):
+        """The last stage: every package of the folder (the map, its intro and stream copies, a cooked patch) with its
+        literal blocks compressed (compress_package, package_edit.compress_written; F-266), before the files are
+        hashed for the manifest. Every block an edit wrote is a literal run until here, so a built map was several
+        times the game's. Quick builds too; --no-compress (inputs.compress) leaves it out. A failure fails the build,
+        saying why: it can only be a round trip that does not match, a fault in the compressor, which an uncompressed
+        map shipped quietly would hide. Sets self.compressed ({files, before, after, seconds}: the folder's packages'
+        sizes before and after, and the pass's own seconds) or None."""
+        self.compressed = None
+        if not self.compress_packages:
+            return
+        # (the stage's seconds are the pass's: the intro and stream copies before it are in no stage's, as before)
+        self.stage_started = time.monotonic()
+        self.echo('running: compressing the packages')      # (what the server's build step shows meanwhile)
+        files, before, after, seconds = 0, 0, 0, 0.0
+        out = self.work / 'compressed'
+        out.mkdir(parents=True, exist_ok=True)
+        for path in sorted(cooked_dir.glob('*.upk')):
+            try:
+                done = compress_package(path, out / path.name)
+            except Exception as error:      # any failure fails the build (see above)
+                raise BuildError('%s could not be compressed (%s)' % (path.name, error)) from None
+            if done['written']:
+                atomic_files.replace(out / path.name, path)     # (tried again while another program holds it a moment)
+            files += 1
+            before, after, seconds = before + done['before'], after + done['after'], seconds + done['seconds']
+        self.compressed = dict(files=files, before=before, after=after, seconds=round(seconds, 1))
+        self.echo('compressed: %.1f MB to %.1f MB in %.1f s' % (before / 1e6, after / 1e6, seconds))
+        self.stage('compress', **{k: v for k, v in self.compressed.items() if k != 'seconds'})
+
     def package(self):
         staging = self.work / 'package'
         if staging.exists():
@@ -2097,6 +2145,7 @@ class Build:
         streams = self.stream_copies(cooked_dir)
         clears = self.talk_clears()
         replace = dict(intros, **streams)
+        self.compress(cooked_dir)
         files = {'CookedPCConsole/%s' % f.name: sha256(f) for f in sorted(cooked_dir.iterdir())}
         name = re.sub(r'[^\x20-\x7E]|"|\|', '', self.doc.get('name') or '').strip() or 'variant'
         # LWR's display names end in " |<n>", plain EW's don't: a record without an ending follows the install's
@@ -2147,6 +2196,9 @@ class Build:
                  # (a package from before names its own; installs.read_package refuses it)
                  patch=patch, cache=None,
                  **({'lightingInside': self.inside} if self.inside else {}),
+                 # the packages' literal blocks compressed (absent: a build with --no-compress, or one from before 29
+                 # November 2026; Export map pack compresses its copies of those)
+                 **({'compressed': self.compressed} if self.compressed else {}),
                  files=files, streams=[patch] if patch else [], config=lines,
                  # a cleared map: its records stream none of LWR's patch levels (config.droppedStreams names them), and
                  # a record an install makes from the game's own (installs.plan_record) leaves them out too
@@ -2294,6 +2346,9 @@ def main(argv=None):
                    help='take nothing from the settings: every folder comes from the arguments (no --udk: no UDK)')
     a.add_argument('--work', type=Path, help='the build\'s work folder (default: <output>/.work/<Variant>-<stamp>; a '
                                               'prefab test\'s, w beside its project file)')
+    a.add_argument('--no-compress', dest='compress', action='store_false',
+                   help='leave the packages\' literal blocks uncompressed (every build compresses them as its last '
+                        'stage): a larger package, the same content')
     args = a.parse_args(argv)
     if args.attempt and not PROJECT_ID.fullmatch(args.attempt):
         a.error('--attempt takes a UUID')
@@ -2322,7 +2377,7 @@ def main(argv=None):
         Build(BuildInputs(project, args.cache or s['cache'], args.output or s['output'], lwr, udk, radius=args.radius,
                           enable=args.family, quick=args.quick, foreign=args.foreign_family, games=games,
                           projects=args.projects, attempt=args.attempt, saved_file=args.saved_file,
-                          work=args.work)).run()
+                          work=args.work, compress=args.compress)).run()
     except BuildError as error:
         if error.code:
             print('build failed code: %s' % error.code)

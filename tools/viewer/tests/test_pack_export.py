@@ -23,7 +23,7 @@ import deploy_fixture as dep  # noqa: E402
 import gamemaps  # noqa: E402
 import manager  # noqa: E402
 from projects import ProjectError  # noqa: E402
-from viewer_fixtures import ID, VARIANT, ManagerInstalls, PlayInstalls, pack_ini, record  # noqa: E402
+from viewer_fixtures import ID, VARIANT, ManagerInstalls, PlayInstalls, compressible_package, pack_ini, record  # noqa: E402
 from viewer_fixtures import SECOND_ID as OTHER_ID, SECOND_VARIANT as OTHER  # noqa: E402
 
 TEXT = ('.txt', '.json', '.cmd', '.ps1')
@@ -70,6 +70,52 @@ class PackExport(unittest.TestCase):
         self.assertNotIn(OTHER.encode(), ini['data'])
         self.assertNotIn(OTHER, entries['README.txt'].decode('latin-1'))
         self.assertEqual(entries[f'CookedPCConsole/LWRMapPacks/{r["folder"]}/{clash}'], b'intro copy')     # the accepted build's
+
+    def test_a_build_whose_packages_are_uncompressed_is_compressed_in_the_pack(self):
+        """The compressed builds plan, D4 (F-266): a build from before 29 November 2026, or one made with
+        --no-compress (its manifest has no `compressed`), has its packages compressed in the pack's own copies: the
+        zip holds them smaller and decoding to the same bytes, pack.json's hashes are of them as packed, and the
+        build's own files stay as they were. A package that can't be compressed leaves its project out, saying why."""
+        import decomp
+        import package_edit
+        import upkinfo
+        self.package()
+        self.second()
+        path, m = self.manifest(VARIANT)
+        built = {}
+        for k, rel in enumerate(m['files']):
+            built[Path(rel).name] = package_edit.compressed_layout(compressible_package(seed=k))
+            (self.output / VARIANT / rel).write_bytes(built[Path(rel).name])
+            m['files'][rel] = hashlib.sha256(built[Path(rel).name]).hexdigest()
+        del m['compressed']
+        path.write_text(json.dumps(m), encoding='utf-8')
+        # the second build too, though its map is no package: it is left out, and the first goes on
+        other_path, other = self.manifest(OTHER)
+        del other['compressed']
+        other_path.write_text(json.dumps(other), encoding='utf-8')
+        r = manager.pack(self.store, self.builds, self.player(), dict(projects=[ID, OTHER_ID], mode='additional', name='Small'))
+        self.assertEqual([p['variant'] for p in r['packed']], [VARIANT])
+        self.assertEqual(r['skipped'][0]['id'], OTHER_ID)
+        self.assertIn(f'{OTHER}.upk could not be compressed', r['skipped'][0]['error'])
+        entries = self.entries(r['zip'])
+        described = json.loads(entries['pack.json'])
+        self.assertTrue(described['maps'][0]['compressedInPack'])
+        for name, data in built.items():
+            zipped = entries[f'CookedPCConsole/LWRMapPacks/{described["folder"]}/{name}']
+            self.assertLess(len(zipped), len(data) // 4, name)
+            self.assertEqual(described['files'][name], hashlib.sha256(zipped).hexdigest())
+            lo = upkinfo.summary(data)['chunks'][0][0]
+            self.assertEqual(decomp._decode(zipped, upkinfo.summary(zipped))[lo:], decomp._decode(data, upkinfo.summary(data))[lo:])
+            self.assertEqual((self.output / VARIANT / 'CookedPCConsole' / name).read_bytes(), data)
+        # a build that compressed its packages: the pack takes them as they are
+        m['compressed'] = dict(files=2, before=1, after=1, seconds=0.0)
+        path.write_text(json.dumps(m), encoding='utf-8')
+        r = manager.pack(self.store, self.builds, self.player(), dict(projects=[ID], mode='additional', name='As built'))
+        entries = self.entries(r['zip'])
+        described = json.loads(entries['pack.json'])
+        self.assertNotIn('compressedInPack', described['maps'][0])
+        for name, data in built.items():
+            self.assertEqual(entries[f'CookedPCConsole/LWRMapPacks/{described["folder"]}/{name}'], data)
 
     def test_a_line_the_game_cant_read_leaves_its_project_out(self):
         self.package()
