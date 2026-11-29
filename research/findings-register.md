@@ -2261,6 +2261,25 @@ back with `tools/bake/buildings.py`; the Build's `native_copy.clear_level`).
   are kept, or the page writing a kept building as an edit.
 - **Known bug** KB-49.
 
+### F-278: The page hid a made floor with the wrong storey when its look's donor stands in a building
+**Fixed** (29 November 2026: seen in the editor on a made two-storey building; the page's listing read headless,
+the built map's with `tools/bake/buildings.py`).
+- **Seen.** With Floors at 2, a made building's first-floor slabs were not drawn: the storey's furniture stood over
+  the ground floor's. The built map was right: the Build listed the slabs with floor 1, and soldiers stood on them
+  in the game.
+- **Why.** The page works out the floor a piece hides with as the Build does (`floor_listings.js`
+  `projectListings`), and for a copy whose source building matches the project's it keeps what the source's map
+  saved (F-276's carry). It took a made piece's donor for its source: a slab in the look of the slaughterhouse's
+  second floor (its donor, `SLHPlantFloorSecond`, floor 1 of that map's plant) was matched to the made building by
+  the overlap of the two buildings' boxes and given that map's entry, which the floor pairing turned into floor 2.
+  The compiler leaves made pieces out of the carry (`building_edits.py`: a wall made from numbers is not its
+  donor); the page did not.
+- **Fix.** The page leaves them out too: a made wall, floor or ground has no source building, and the rule lists
+  it by its own box. Read back headless on the same project: the four slabs are listed with floor 1 and drawn with
+  Floors at 2, as the Build has them.
+- **Reach.** The page's cutaway only; no build was ever wrong. A made piece showed it only where its look's donor
+  stands in a building of its own map whose boxes, carried to the made piece, overlap the project's building.
+
 ### F-157: Terror civilians stand on the map's stored tiles before the battle's rebuild, so a deleted piece's raised floors put them in the air
 **Verified** (22 November 2026: a user's report; read offline from the game's scripts and the reported built map;
 the fix played the same day in [EXP-92](experiments/EXP-92-civilians-and-copy-patch.md): on the build without it 2

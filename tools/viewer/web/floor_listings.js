@@ -13,6 +13,7 @@ import { buildings, buildingsVersion, data, foreignTemplates, roots } from './ed
 import { carriedListing, copyFloors, floorAt, floorMapOf, floorsOf, LISTED_CLASSES, ruleListing, sourceFloorMatch,
          touchedFloors } from './floors.js';
 import { placedPose } from './gizmo.js';
+import { MADE_KINDS } from './piece_records.js';
 import { targetKey } from './project.js';
 import { short } from './dom_words.js';
 
@@ -26,7 +27,10 @@ export function createFloorListings({ allBuildings, boxOf, mapEdits, mapIdOf, mo
     const key = `${buildingsVersion}|${root.matrix.elements.join(',')}|${root.userData.hidesWithFloor ? 'h' : ''}`;
     if (root.userData.ownListingsKey === key) return root.userData.ownListings;
     const out = [], rough = boxOf(root)?.slice();
-    const template = o.added && (o.foreign ? foreignTemplates.get(`${targetKey(o.added.from)}|${o.component}`) : originalOf(o));
+    // (a piece made from numbers is not its donor: the rule lists it by its own box, and nothing its donor's map saved
+    // of the donor is carried, as the compiler's carry leaves it out: building_edits.py; F-278)
+    const made = MADE_KINDS.has(o.added?.generated?.kind);
+    const template = o.added && !made && (o.foreign ? foreignTemplates.get(`${targetKey(o.added.from)}|${o.component}`) : originalOf(o));
     const sourceBuildings = template && (template.foreign?.buildings ?? data.buildings);
     const before = template && { location: template.floorLocation ?? template.location, rotation: template.rotation };
     const pose = before && placedPose(o, root.matrix);
