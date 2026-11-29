@@ -12,10 +12,6 @@ Statuses:
 
 ## Open now
 
-- F-270 (29 November, two hidden runs on a project on LAbductor_FarmOutskirts): copies of `CornField`, a piece the
-  export reads as colliding with nothing, close their tiles to movement in the game when placed with no flags, and
-  leave them walked when walking, cover, sight and mouse are all set off. The compiler's `flags-no-collision` note
-  says the flags take no effect. Open, KB-43; the flags are the workaround.
 - F-267 (29 November, a report on a quick Build of a project on LAbductor_FarmOutskirts): in a Build without baking,
   a made ground patch is lit in the game by one texel of the nearest lit piece's lightmap, a piece the project deletes
   included, and gets no sun when that piece has no sun shadow map. A 118 by 60 tile patch took a deleted UFO railing's
@@ -1965,9 +1961,10 @@ CSmallScout_Roadhouse; read from the Build's `native-copy.log`; nothing played. 
   built (77 fragments, 24 columns). Not seen in the game.
 
 ### F-270: A copy of a piece that collides with nothing closed its tiles to movement until its flags were set off
-**Open** (29 November 2026: two hidden runs in the lab copy, Long War 2.x, on baked Builds by 0.8.1 of a project on
+**Verified** (29 November 2026: two hidden runs in the lab copy, Long War 2.x, on baked Builds by 0.8.1 of a project on
 LAbductor_FarmOutskirts with 88 copies of the map's own `CornField.Meshes.CornField` scenery, an XComLevelActor the
-map uses outside its play area).
+map uses outside its play area. Cause read the same day from a tactical save; the fix played on a map that is not
+cleared; KB-43 out).
 - **First build: no flags on the copies.** The compiler noted nothing of them. A soldier beside a plot, ordered onto
   a corn tile, did not move; the cursor there read `PathActionEmpty: True`, and on open ground two tiles away
   `False`. A soldier put on a corn tile by `TeleportToCursor` stood on the ground and could be ordered nowhere, with
@@ -1981,8 +1978,44 @@ map uses outside its play area).
   walkable floor for scenery on a grown grid (this project's grid is grown, F-100) or its tile rebuild closes the
   tiles. The other differences between the two builds are six ground looks in the trench and a few scenery pieces
   there, none near the corn.
-- **To do.** Read both builds' copies (their collision members and the tile data under them), then correct the note
-  and the Flags section, or the Build.
+- **To do** (then). Read both builds' copies (their collision members and the tile data under them), then correct the
+  note and the Flags section, or the Build.
+- **The copies.** The corn saves `bCollideActors` and `bPathColliding` off on the actor, `CollideActors` and
+  `BlockRigidBody` off on its mesh component; its mesh has a BodySetup, and walking, cover and sight are on by its
+  class. A copy is written with the same members.
+- **What the game makes of them.** A quick Build of a cleared LAbductor_FarmOutskirts with two corn copies with no
+  flags and two with the four off, saved in the game (F10, `--saving`) and the save's tile stores read: under a copy
+  with no flags every tile its box crosses at the ground level is fully occupied (`0x8000` without `0x10000`) with no
+  floor and no links; the tiles beside it have their floor, no cover and no blocking bit toward it. Under the copies
+  with the flags off the tiles keep their floor and links. A soldier beside a copy with no flags could not be ordered
+  onto it (`PathActionEmpty: True`, "did not move"); one beside a copy with the flags off walked onto it.
+- **Cause.** The tile build's occupancy step reads no collision switch: it takes every piece of its classes with
+  walking on and a mesh with simple collision, colliding or not, as the occupancy reading said (cover-build.md
+  section 2: "only being in the octree counts"). The world traces (cover, the pathing and sight sweeps) and the floor
+  line meet only a piece that collides. So of the four flags, Blocks walking takes effect on a piece that collides
+  with nothing and the other three don't: the compiler's `flags-no-collision` note and the page's limit said none
+  did. The game's own bakes agree: the few non-colliding level pieces that stand in a map's grid with walking on (two
+  of CLrgScout_ForestTrench's rocks, a rubble ramp of CLrgScout_City, a rock of CSmallScout_DirtRoad, a tree of
+  LSmallScout_River) have their tiles occupied, and the maps' sky domes and drop-zone markers save walking off.
+- **The Build too.** It took a piece that collides with nothing for one that touches no tile (F-93, F-201): such a
+  copy seeded no tile and got no rebuild volume, and such a delete none either, and its tile model (`tile_world`)
+  left the piece out of the occupancy too. On a cleared map every tile is rebuilt, so the corn closed its tiles; on a
+  map that is not cleared its tiles would have stayed as baked, and a deleted rock of that kind would have left its
+  tiles occupied.
+- **Fix.** `piece_flags.fills_tiles` (a piece of the occupancy's families, walking on, simple collision) and
+  `native_copy.touches_tiles` (it collides, or fills its tiles; a copy's walking request counts): a copy, a delete, a
+  moved landing piece and a moved stream piece that touch the tiles get their seeds and rebuild volumes; a sky dome
+  (walking off) still gets none. `tile_world` takes a non-colliding piece into the occupancy alone, so `start_tiles`
+  writes its tiles as the game leaves them. The page's limits: on a non-colliding piece Blocks walking says the game
+  counts it ("units can't enter the tiles it fills; shots and the cover and sight sweeps pass it all the same"), the
+  other roles keep "no trace meets it"; the compiler notes `flags-no-collision-walking` when the request changes
+  walking, `flags-no-collision` for the rest, and `flags-fills-tiles` for an added copy of such a piece that keeps
+  walking on; the guide's Flags section says the same. Tests: test_piece_flags (limits, the parity cases written
+  again), test_compiler_flags, test_native_copy's `FillsTiles`.
+- **Played** (`kb43-run2`): a quick Build with the fix of LAbductor_FarmOutskirts as it is (not cleared), one corn copy
+  with no flags in its west field: the Build seeded its tiles and gave it a rebuild volume; in the game a soldier
+  beside it read cover 0 and could not be ordered onto it (`PathActionEmpty: True`). That it was walked before the
+  fix on such a map is read from the Build's records (no tiles), not played.
 
 ### F-271: A sun record of brightness 1 fails the Build's read-back where the map's light saves no Brightness
 **Fixed** (29 November 2026: a baked Build by 0.8.1 of a project on LSmallScout_River whose `sun` record, made by the

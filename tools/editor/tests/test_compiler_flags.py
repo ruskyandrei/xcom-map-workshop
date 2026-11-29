@@ -123,6 +123,20 @@ class FlagsInPlaceTests(unittest.TestCase):
         self.assertEqual([o['type'] for o in spec['objects']], ['copy', 'hide'])
         self.assertNotIn('flags', spec['objects'][0])
 
+    def test_a_copy_of_a_piece_that_collides_with_nothing_but_fills_its_tiles_is_noted(self):
+        """KB-43: an added copy of a level piece that collides with nothing, with walking on and simple collision,
+        closes its tiles in the game: noted; with walking off, with no simple collision, or of a piece that collides,
+        not."""
+        _, report = compiled([], [add('XComLevelActor_1', 1, (0, 400, 0))], s=flagged(scene(), collides=False))
+        self.assertEqual(noted(report, 'flags-fills-tiles'), ['flags-fills-tiles'])
+        self.assertIn("units can't enter the tiles it fills", report['notes'][-1]['message'])
+        _, report = compiled([], [dict(add('XComLevelActor_1', 1, (0, 400, 0)), flags=dict(walking=False))],
+                             s=flagged(scene(), collides=False))
+        self.assertEqual(noted(report, 'flags-fills-tiles'), [])
+        for s in (flagged(scene(), collides=False, body=False), flagged(scene())):
+            _, report = compiled([], [add('XComLevelActor_1', 1, (0, 400, 0))], s=s)
+            self.assertEqual(noted(report, 'flags-fills-tiles'), [])
+
     def test_a_door_a_wall_and_a_piece_that_collides_with_nothing_are_noted(self):
         s = flagged(scene())
         s['meshes']['wall'] = dict(bounds=[0, 0, 100, 200, 8, 100, 200])
@@ -140,7 +154,13 @@ class FlagsInPlaceTests(unittest.TestCase):
         # a door's cover alone, or walking turned back on, is no note
         _, report = compiled([dict(target=target('XComInteractiveLevelActor_8'), flags=dict(cover=False))], s=s)
         self.assertEqual(noted(report, 'flags-door'), [])
+        # a piece that collides with nothing: the game's occupancy counts it by its walking all the same (KB-43), and
+        # no trace meets it for the rest
         _, report = compiled([dict(target=target('XComLevelActor_1'), flags=dict(walking=False))],
+                             s=flagged(scene(), collides=False))
+        self.assertEqual(noted(report, 'flags'), ['flags-no-collision-walking'])
+        self.assertIn('off, units walk through it', report['notes'][-1]['message'])
+        _, report = compiled([dict(target=target('XComLevelActor_1'), flags=dict(cover=False, mouse=False))],
                              s=flagged(scene(), collides=False))
         self.assertEqual(noted(report, 'flags'), ['flags-no-collision'])
         _, report = compiled([dict(target=target('XComLevelActor_1'), flags=dict(walking=False))],

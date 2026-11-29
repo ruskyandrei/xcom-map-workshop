@@ -7,7 +7,7 @@ deploy:
   which is backed up first and listed in the deploy record's `replaced`;
 - copies the base map's landing zones in LWR's DefaultLZMutator.ini under the variant's name, after the base map's
   lines, with a comment (unless lines for that name are there already; a base map with none, such as TempleShip, gets
-  none);
+  none); an editor's package whose project sets its own landing zones gets those instead (deploy's `package`);
 - rewrites the test slot (the one uncommented Maps= line whose DisplayName the first mission loads) as the base map's
   record with the variant's Name, keeping the slot's DisplayName and eRegion, so the first mission of a new campaign
   plays the variant with the base map's streams and time of day. The first mission is an abduction: a base map of

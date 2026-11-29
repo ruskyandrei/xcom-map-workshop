@@ -119,6 +119,8 @@ LIMITS = {
     'interactive': 'an interactive prop is never cover by the game\'s normal test (it saves bInteractive)',
     'gate': 'it saves bIgnoreForPathing: every pathing, cover and sight sweep passes it by; the occupancy step does not',
     'no-collision': 'it collides with nothing, so no trace meets it: the setting takes effect only if it gets collision',
+    'no-collision-walking': 'it collides with nothing, but the game still counts it for walking: on, units can\'t enter '
+                            'the tiles it fills; shots and the cover and sight sweeps pass it all the same',
     'no-body-setup': 'its mesh has no simple collision (BodySetup): the pathing, cover and sight sweeps pass through it',
     'destination': 'it saves bIsValidDestination off: a unit may not end its move on it',
     'assumed': 'part of it comes from an archetype in another package that could not be read: the class default is '
@@ -238,8 +240,14 @@ def roles(cls, raw, facts=None):
     if out['floor']['value'] and raw.get('bIsValidDestination') is False:
         limits['floor'].append('destination')
     if facts.get('collides') is False:
+        # the occupancy step reads no collision switch (fills_tiles): walking keeps its effect, the rest have none
         for r in ROLES:
-            limits[r].append('no-collision')
+            if r != 'walking' or family not in OCCUPYING:
+                limits[r].append('no-collision')
+        if family in OCCUPYING:
+            limits['walking'].append('no-body-setup' if facts.get('bodySetup') is False else 'no-collision-walking')
+            if facts.get('low') and out['walking']['state'] in ('on', 'partial'):
+                limits['walking'].append('low')
     else:
         if facts.get('bodySetup') is False:
             for r in ('walking', 'cover', 'sight'):
@@ -545,6 +553,27 @@ def collides(p, actor):
                    and (p.effective(c, 'StaticMesh', 0) or 0) > 0))
 
 
+# the families whose pieces the tile build's occupancy step counts (research/native/cover-build.md, section 2): a level
+# piece and its children, a prop among them, and a fracturing piece; never a ladder (left out by its class), a door
+# (its own virtual decides), a static mesh actor or a KAsset (no cover interface)
+OCCUPYING = ('level', 'prop', 'frac')
+
+
+def fills_tiles(p, actor, walking=None):
+    """Whether the game's tile build fills tiles with the actor's mesh though it may collide with nothing (KB-43,
+    F-270): the occupancy step reads no collision switch, so a piece of a family it counts (OCCUPYING) with Blocks
+    walking on (its own setting, or `walking`, a copy's request) and static meshes with simple collision (a BodySetup)
+    occupies the tiles that collision meets. The world traces (cover, the pathing and sight sweeps), the floor line and
+    the mouse meet only a piece that collides (collides): in a tactical save of a cleared LAbductor_FarmOutskirts, copies
+    of its corn (bCollideActors and CollideActors off) left their tiles fully occupied with no floor, and the tiles
+    beside them took no cover and no blocking bit toward them."""
+    if family_of(p.cls(actor)) not in OCCUPYING:
+        return False
+    if walking is None:
+        walking = resolve(p, actor)['raw'].get('bAlwaysConsiderForCover')
+    return walking is not False and body_setup(p, actor) is True
+
+
 def van_building(listed, parts):
     """Whether a building whose floors list `listed` (a set of actors) is the van's own whose parts are `parts` (all of
     them): more than half of what it lists is among them. A van's building lists its parts and whatever else stands in
@@ -669,6 +698,7 @@ def contract():
     """What the editor page needs to read and plan flags as this module does (web/piece_flags.js)."""
     return dict(version=CONTRACT_VERSION, roles=list(ROLES), tileRoles=list(TILE_ROLES), labels=LABELS,
                 classes=CLASSES, familyProps={k: list(v) for k, v in FAMILY_PROPS.items()}, gated=list(GATED),
+                occupying=list(OCCUPYING),
                 notRead={'%s|%s' % k: v for k, v in NOT_READ.items()}, limits=LIMITS,
                 roleInputs={k: list(v) for k, v in ROLE_INPUTS.items()}, props=list(PROPS),
                 kindWords={'StaticMeshActor': 'static mesh actor', 'KAsset': 'physics prop (KAsset)'},

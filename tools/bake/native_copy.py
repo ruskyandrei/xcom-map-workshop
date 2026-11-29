@@ -1477,9 +1477,17 @@ def sky_dome(p, actor):
     return bool(meshes) and all(p.name(m).startswith('Skybox.') for m in meshes)
 
 
-# Whether the actor can touch the game's tiles: it collides (bCollideActors) and one of its mesh components does
-# (CollideActors). A piece that can't (a sky dome) changes no tile, so its copy seeds none. The export's rule too.
+# Whether the actor collides: it does (bCollideActors) and one of its mesh components does (CollideActors). The
+# export's rule too. The world traces of the tile build and its floor line meet only such a piece.
 collides = piece_flags.collides
+
+
+def touches_tiles(p, actor, walking=None):
+    """Whether a piece can touch the game's tiles: it collides, or the tile build's occupancy fills tiles with it though
+    it collides with nothing (piece_flags.fills_tiles; `walking`, a copy's request, in place of its own setting:
+    KB-43's corn closed its tiles on a cleared map, where every tile is rebuilt). A piece that does neither (a sky dome,
+    walking off) changes no tile, so its copy seeds none and its delete rebuilds none (F-93, F-201)."""
+    return collides(p, actor) or piece_flags.fills_tiles(p, actor, walking)
 
 
 # Scenery the map shows but the game ignores (F-100): the ground planes and pavements a map is seen against beyond
@@ -1615,9 +1623,10 @@ def hide_pieces(g, p, hides, volumes=True):
     AffectedChildren drops it, so breaking one doesn't put it through its states. Building floor caches and visibility
     groups that list it keep a dormant object. A rebuild volume over each re-checks its tiles at load (hide_tiles); a
     piece outside the map's tiles has none (its section's `tiles` and `volume` are None), and neither has a piece that
-    collides with nothing, which no tile holds (a sky dome 127,000 units across: its volume would rebuild every tile,
-    as a copy of one seeded every tile, F-93; F-201). Without `volumes` (a cleared map, whose one volume covers the
-    whole grid: clear_level) none has a volume of its own.
+    touches no tile (touches_tiles; its section says `collides: false`): a sky dome 127,000 units across, whose volume
+    would rebuild every tile, as a copy of one seeded every tile (F-93; F-201). A piece that collides with nothing but
+    fills its tiles by its walking has one (KB-43). Without `volumes` (a cleared map, whose one volume covers the whole
+    grid: clear_level) none has a volume of its own.
     Returns (the manifest's sections, the volumes to add to the level)."""
     walker = Walker(p, g)
     level = p.by_name['TheWorld.PersistentLevel']
@@ -1631,7 +1640,7 @@ def hide_pieces(g, p, hides, volumes=True):
         gone.add(i)
         box = [float(v) for v in h['box']] if h.get('box') else piece_box(p, i, p.own(i, 'Location', [0.0, 0.0, 0.0]),
                                                                           p.own(i, 'Rotation', [0, 0, 0]))
-        touches = collides(p, i)
+        touches = touches_tiles(p, i)
         tiles = hide_tiles(g, p, box, grid) if rebuild and touches else None
         if tiles:
             volumes.append(tiles['volume']['export'])
@@ -3278,10 +3287,11 @@ def clone_copies(st):
                 state_copies.append(dict(prop_state.built(g, p, ai, info['mapping'], c['state'],
                                                           label=c.get('label') or c['actor'], light=not bake),
                                          copy=info['actor']))
-        # (a piece that collides with nothing, a sky dome 127,000 units across, changes no tile: seeding the whole
-        # grid under it only made the game re-check every tile, F-93)
+        # (a piece that touches no tile, a sky dome 127,000 units across, changes none: seeding the whole grid under it
+        # only made the game re-check every tile, F-93)
         box = None
-        if tiles and any(collides(p, ai) or ai in walked for _, ai, _, _, _ in members):
+        if tiles and any(touches_tiles(p, ai, (c.get('flags') or {}).get('walking')) or ai in walked
+                         for c, ai, _, _, _ in members):
             box = assembly_box(p, [(ai, loc, rot) for _, ai, loc, rot, _ in members])
             # a generated wall (frac_walls.py) stands in its own box, not its donor's
             gen = [(c, ai, loc, rot) for c, ai, loc, rot, _ in members if c.get('generated')]

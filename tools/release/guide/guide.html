@@ -1062,9 +1062,11 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
     hides it the same way; a copy, a paste and a prefab keep the tick. A piece that collides shows it ticked and greyed,
     since its floor lists it anyway, and one in no building floor greyed: point at the row for why.</li>
   <li><b>What they don't do.</b> A flag is a setting the game reads; it doesn't change the piece's collision. A piece
-    that collides with nothing is touched by no trace whatever its flags say (the panel says so), and a shot still
-    meets a piece that collides, whatever Blocks sight says. An open door never blocks; with Blocks walking or Blocks
-    sight off, units walk or see through it when it is shut too.</li>
+    that collides with nothing (a corn field, say) is met by no cover, sight or mouse trace whatever its flags say, but
+    the game still counts it for walking: with <b>Blocks walking</b> on, units can't enter the tiles it fills, so set it
+    off for scenery units should walk through (the panel and the Build's notes say so). A shot still meets a piece that
+    collides, whatever Blocks sight says. An open door never blocks; with Blocks walking or Blocks sight off, units walk
+    or see through it when it is shut too.</li>
 </ul>
 
 <h4 id="select-kind">Select all of a kind</h4>

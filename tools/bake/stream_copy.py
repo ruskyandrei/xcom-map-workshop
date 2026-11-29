@@ -87,14 +87,15 @@ def pose(p, i):
 
 
 def tile_boxes(src, moves):
-    """The moved actors of stream `src` that touch the game's tiles (a mesh that collides: a power node, the bomb,
-    an objective's mesh): [{actor, old, new}], each a world box [x0, x1, y0, y1, z0, z1] at the actor's old and new
+    """The moved actors of stream `src` that touch the game's tiles (native_copy.touches_tiles: a mesh that collides,
+    a power node, the bomb, an objective's mesh, or one that fills its tiles by its walking though it collides with
+    nothing): [{actor, old, new}], each a world box [x0, x1, y0, y1, z0, z1] at the actor's old and new
     pose. The base map's tiles are rebuilt under the old box and seeded and rebuilt under the new one."""
     p = lighting.Package(src)
     out = []
     for m in moves:
         i = level_actor(p, m['actor'], src)
-        if not (native_copy.has_mesh(p, i) and native_copy.collides(p, i)):
+        if not (native_copy.has_mesh(p, i) and native_copy.touches_tiles(p, i)):
             continue
         old = pose(p, i)
         out.append(dict(actor=m['actor'], old=native_copy.piece_box(p, i, list(old[0]), list(old[1])),

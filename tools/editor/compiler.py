@@ -1647,6 +1647,7 @@ class Compiler:
                           **where)
         if rec.get('flags'):
             self.flag_edits.copy_flags(self.copies[-1], src, rec['flags'], short(out), where)
+        self.flag_edits.copy_fills_tiles(self.copies[-1], src, short(out), where)
         if rec.get('state') and not rec.get('generated'):
             # a copy of a prop built broken (the broken props plan, S21): its clone carries its state
             self.state_edits.on_copy(self.copies[-1], parts, rec['state'], short(out), where)

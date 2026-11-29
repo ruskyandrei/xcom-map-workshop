@@ -54,6 +54,33 @@ def relight_args(cmd):
 DEMO, NO_DEMO = labpaths.install_map('DEMO_SonOfFacemelt')
 
 
+OUTSKIRTS, NO_OUTSKIRTS = labpaths.install_map('LAbductor_FarmOutskirts')
+
+
+@unittest.skipUnless(OUTSKIRTS and OUTSKIRTS.exists() and BAR and BAR.exists(), NO_OUTSKIRTS)
+class FillsTiles(unittest.TestCase):
+    """KB-43: the tile build's occupancy counts a piece by its walking whatever its collision. LAbductor_FarmOutskirts's
+    corn (XComLevelActor_419: bCollideActors and CollideActors off, walking on, a BodySetup) touches the tiles, so its
+    copy seeds them and its delete rebuilds them; asked to stop blocking walking, or a sky dome (walking off), not.
+    tile_world counts the corn for occupancy only: the world traces meet none of it."""
+
+    def test_the_corn_fills_its_tiles_and_a_sky_dome_none(self):
+        import piece_flags
+        import tile_world
+        farm, bar = lighting.Package(OUTSKIRTS), lighting.Package(BAR)
+        corn = farm.by_name[PL + 'XComLevelActor_419']
+        self.assertFalse(native_copy.collides(farm, corn))
+        self.assertTrue(piece_flags.fills_tiles(farm, corn))
+        self.assertTrue(native_copy.touches_tiles(farm, corn))
+        self.assertFalse(native_copy.touches_tiles(farm, corn, walking=False))
+        dome = bar.by_name[PL + 'XComLevelActor_63']
+        self.assertFalse(native_copy.touches_tiles(bar, dome))
+        self.assertTrue(native_copy.touches_tiles(bar, bar.by_name[PL + 'XComLevelActor_10']))
+        (piece,) = tile_world.World(farm, include=lambda a: a == corn).pieces
+        self.assertTrue(piece.occupancy)
+        self.assertEqual((piece.box_solids, piece.line_solids, piece.engine_box), ([], [], []))
+
+
 @unittest.skipUnless(DEMO and DEMO.exists(), NO_DEMO)
 class NothingToRelight(unittest.TestCase):
     def test_a_landing_moved_with_no_piece_that_has_a_mesh_starts_no_relight(self):

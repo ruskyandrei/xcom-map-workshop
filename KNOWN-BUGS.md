@@ -175,18 +175,3 @@ line, and its finding in the [findings register](research/findings-register.md) 
   `piece_shadow` gives the made piece that piece's sun shadow map; a piece with none (anything inside the UFO) leaves
   the sun listed irrelevant, so the sun does not light the made piece at all.
 - **Finding.** [F-267](research/findings-register.md).
-
-### KB-43: A copy of a piece that "collides with nothing" can still close its tiles to movement
-
-- **What happens.** Copies of LAbductor_FarmOutskirts's `CornField` scenery, placed with no flags, build with the
-  compiler's note that the piece "collides with nothing" and that flags on it take no effect. In the game no soldier
-  can be ordered onto a tile a copy stands on, and one put there by a cheat can be ordered nowhere: the tiles take no
-  path. With Blocks walking, Gives cover, Blocks sight and Mouse picks it all set off on the copies, the same tiles
-  are walked, with no cover.
-- **Since.** Not known (first met on 0.8.1).
-- **Workaround.** Set the four flags off on such copies, although the Flags section and the compiler say they change
-  nothing.
-- **Cause.** Not found. The export reads the piece as not colliding (`pieceFlags.collides` false, with a body setup),
-  so the compiler's `flags-no-collision` note and the page's Flags section take it for a piece no trace meets; what
-  the copy does to its tiles without the flags written was not read.
-- **Finding.** [F-270](research/findings-register.md).

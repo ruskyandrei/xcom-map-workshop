@@ -133,8 +133,16 @@ class Roles(unittest.TestCase):
         r = pf.roles('XComDestructibleActor', dict(default_raw('XComDestructibleActor'), bAlwaysConsiderForCover=False),
                      dict(collides=True, low=True))
         self.assertNotIn('limits', r['walking'])
+        # a piece that collides with nothing still fills its tiles by walking (KB-43): its walking keeps the occupancy's
+        # limits, the other roles take no effect
         r = pf.roles('XComDestructibleActor', default_raw('XComDestructibleActor'), dict(collides=False, low=True))
-        self.assertEqual(r['walking']['limits'], ['no-collision'])
+        self.assertEqual(r['walking']['limits'], ['no-collision-walking', 'low'])
+        self.assertEqual(r['sight']['limits'], ['no-collision'])
+        r = pf.roles('XComLevelActor', default_raw('XComLevelActor'), dict(collides=False, bodySetup=False))
+        self.assertEqual(r['walking']['limits'], ['no-body-setup'])
+        # a ladder's walking is no occupancy of its own: no effect without collision
+        r = pf.roles('XComLadder', default_raw('XComLadder'), dict(collides=False))
+        self.assertEqual(r['walking']['limits'], ['ladder-occupancy', 'no-collision'])
 
 
 class Plan(unittest.TestCase):

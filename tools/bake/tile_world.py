@@ -350,9 +350,10 @@ class World:
         mc = self._mesh(mi)
         self.counts['components'] += 1
         rv = self.resolver
-        # in the collision octree: the actor collides and so does the component (UE3's collision hash)
-        if not piece.flags['bCollideActors'] or not rv.value(c, 'CollideActors', False):
-            return
+        # met by the world traces and the engine's: the actor collides and so does the component; the occupancy step
+        # reads no collision switch (KB-43: copies of a corn field with both off left their tiles fully occupied, the
+        # tiles beside them with no cover and no blocking bit toward them; piece_flags.fills_tiles)
+        colliding = bool(piece.flags['bCollideActors'] and rv.value(c, 'CollideActors', False))
         rot = m[:3, :3]
         inv = np.linalg.inv(rot)
         solids = []
@@ -384,6 +385,8 @@ class World:
         half = (hi - lo) / 2
         if piece.traced and piece.cls != 'XComLadder' and mc.body_setup and                 ((half >= 2.0).all() or half[0] >= 192.0 or half[1] >= 192.0):
             piece.occupancy += solids if mc.simple_box else [triangles()]
+        if not colliding:
+            return
         # the world trace: a mesh with a BodySetup only (section 4)
         if piece.traced:
             if not mc.body_setup:

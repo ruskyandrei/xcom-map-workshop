@@ -889,13 +889,14 @@ class StagedCopy(unittest.TestCase):
             copy = q.by_name[record['copy']]
             self.assertIn(copy, listed)
             self.assertEqual([round(v, 1) for v in q.own(copy, 'Location')], spot)
-            # in the tiles (seeds, a rebuild volume) when it collides; the police station's lamp collides with nothing
-            # (bCollideActors off), so its copies seed no tiles (native_copy.collides, F-93)
-            if native_copy.collides(q, copy):
+            # in the tiles (seeds, a rebuild volume) when it touches them; the police station's lamp collides with
+            # nothing (bCollideActors off) but fills its tiles by its walking all the same (native_copy.touches_tiles,
+            # KB-43), so its copies seed them too
+            if native_copy.touches_tiles(q, copy):
                 self.assertGreater(record['tiles']['volume']['export'], 0)
             else:
                 self.assertIsNone(record['tiles'])
-        self.assertEqual([r['tiles'] is not None for r in records], [False, False, True])
+        self.assertEqual([r['tiles'] is not None for r in records], [True, True, True])
         self.assertEqual(q.own(q.by_name[records[0]['copy']], 'Rotation'), [0, 16384, 0])
         # each lamp copy draws the police station's mesh and reads the staged actor's baked textures, which name the
         # shared cache (a quick build: the home map's light)

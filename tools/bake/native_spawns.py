@@ -147,7 +147,7 @@ def apply(g, p, zones, gone=()):
                     a['relative'] = [round(v, 4) for v in relative]
             native_copy.set_pose(walker, g, p, i, loc1, rotation, relative)
             # a piece in the baked tiles (the Skyranger): its old tiles rebuilt, its new ones seeded and rebuilt
-            if native_copy.has_mesh(p, i) and native_copy.collides(p, i):
+            if native_copy.has_mesh(p, i) and native_copy.touches_tiles(p, i):
                 old = native_copy.hide_tiles(g, p, native_copy.piece_box(p, i, loc0, rot0))
                 new = native_copy.add_tiles_box(g, p, native_copy.piece_box(p, i, loc1, rot1))
                 for t in (old, new):
@@ -203,7 +203,7 @@ def take_out(g, p, zones, gone=(), volumes=True):
         if not native_copy.has_mesh(p, i):
             continue
         casters.append(p.name(i).split('.')[-1])
-        if volumes and native_copy.collides(p, i):
+        if volumes and native_copy.touches_tiles(p, i):
             box = native_copy.piece_box(p, i, p.own(i, 'Location', [0.0, 0.0, 0.0]), p.own(i, 'Rotation', [0, 0, 0]))
             hidden = native_copy.hide_tiles(g, p, box, grid)
             if hidden:

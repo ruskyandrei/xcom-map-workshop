@@ -67,8 +67,15 @@ export function roles(contract, cls, raw, facts = {}) {
   }
   if (floorFlag && step === false) limits.floor.push('stops-floor');
   if (out.floor.value && raw.bIsValidDestination === false) limits.floor.push('destination');
-  if (facts.collides === false) for (const r of ROLES) limits[r].push('no-collision');
-  else {
+  if (facts.collides === false) {
+    // the occupancy step reads no collision switch (piece_flags.fills_tiles): walking keeps its effect, the rest have none
+    const occupying = contract.occupying.includes(family);
+    for (const r of ROLES) if (r !== 'walking' || !occupying) limits[r].push('no-collision');
+    if (occupying) {
+      limits.walking.push(facts.bodySetup === false ? 'no-body-setup' : 'no-collision-walking');
+      if (facts.low && ['on', 'partial'].includes(out.walking.state)) limits.walking.push('low');
+    }
+  } else {
     if (facts.bodySetup === false) for (const r of ['walking', 'cover', 'sight']) limits[r].push('no-body-setup');
     if (facts.low && ['on', 'partial'].includes(out.walking.state)) limits.walking.push('low');
   }
