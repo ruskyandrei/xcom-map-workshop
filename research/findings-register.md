@@ -12,6 +12,11 @@ Statuses:
 
 ## Open now
 
+- F-267 (29 November, a report on a quick Build of a project on LAbductor_FarmOutskirts): in a Build without baking,
+  a made ground patch is lit in the game by one texel of the nearest lit piece's lightmap, a piece the project deletes
+  included, and gets no sun when that piece has no sun shadow map. A 118 by 60 tile patch took a deleted UFO railing's
+  green light and showed olive green, where the editor draws it sunlit and brown. Open, KB-41; a baked Build is the
+  workaround.
 - F-266 (28 November, a built map of 77 MB beside the game's 17 MB): what the Build writes is stored with no
   compression. Every chunk the tools write is literal LZO, so the built map keeps the game's 28.5 MB at the game's
   17.5 MB and adds 59.6 MB at full size: 43.1 MB of lightmaps and shadow maps (the 59 atlases the relight changed,
@@ -1875,6 +1880,33 @@ same night, [frac-neighbours.md](native/frac-neighbours.md) section 2.3; the fix
   each made piece lists one map, its own. A made-ground Build is 14 maps and 12.8 MB smaller and traces its fresh
   shadow maps in 1.4 s instead of 45.7 s summed. Whether A drew the leftover is not settled (both pictures look right
   at night); B draws the piece's own map, the only one it lists.
+
+### F-267: In a Build without baking, a made piece's one even light comes from the piece nearest its box, deleted ones too, and may leave out the sun
+**Open** (29 November 2026: a quick Build by 0.8.1 of a project on LAbductor_FarmOutskirts that deletes 887 of the
+map's pieces, the landed UFO among them, and lays a made ground patch of 118 by 60 tiles in VP_Asphalt_Blend; a
+picture from the game against the editor's of the same place, read offline from the Build's work folder and the
+game's packages).
+- **Seen.** In the game the patch is an even olive green, mean sRGB (46, 54, 30) on four parts of the picture, with no
+  sun shadow on it; in the editor's Game look the same ground is sunlit brown, (71, 66, 36), the trees' shadows on it.
+- **What the Build did.** `native-copy.log`: the patch's lightmap is "one even light, from XComFracLevelActor_28", and
+  its record (`generatedWalls`) says `light: even, 1.0821`, `shadowMap: irrelevant`. That piece is
+  AbductorRailings.Meshes.AbductorRailing01_FRACTURED, a railing inside the original UFO (its editor layer UFO), which
+  the project deletes; the Build hides deleted pieces, so `frac_walls.even_light` still finds it, the lit piece nearest
+  the patch's centre (within its 1,500 units). The texel it took holds the light of the UFO's lamps (PointLight_126,
+  colour 0.77, 1, 0.53, 214 units off; PointLight_124, 0.65, 1, 0.71 at brightness 1.5): stored colour (201, 255,
+  170), directional values (0.446, 0.589, 0.589), so a flat surface gets linear (0.96, 1.62, 0.67), green 1.7 times
+  red. The railing has no shadow map of the map's sun (it stands inside), so `piece_shadow` gave none and the sun went
+  on the patch's IrrelevantLights.
+- **The colour accounted for.** The material's dirt layer (dirtPile_DIF, mean sRGB 49, 41, 32; the patch's vertex
+  colour white, as the editor draws it) times that light gives sRGB (48, 51, 27) before the map's fog and grade,
+  against (46, 54, 30) seen. Neither the material's layers (asphalt grey, dirt brown: no green texture) nor the vertex
+  colours make the difference; the light does. The donor piece's own bake (URB_HighwayConstruction_EWI, a night map)
+  plays no part: the made piece points at the even texel only.
+- **Fix to make.** `even_light` to skip the pieces the Build hides (the spec's deletes and moves), and for a made
+  piece outdoors to take its light from a lit piece that has the sun's shadow map, so the sun lights it as it lights
+  the ground beside it; a patch this large may need more than one texel (one light for 7,000 tiles' worth of ground
+  can't follow the map's light across it). Not decided.
+- **Known bug** KB-41.
 
 ## Tiles, cover and placement
 ### F-157: Terror civilians stand on the map's stored tiles before the battle's rebuild, so a deleted piece's raised floors put them in the air
