@@ -12,6 +12,9 @@ Statuses:
 
 ## Open now
 
+- F-272 (29 November, four hidden runs on two cleared maps): cover blocks give cover and refuse a destination, and
+  soldiers still walk through them; so with a boxcar copied from URB_Trainyard. Only a piece with collision of its
+  own (the trainyard's locomotive) stopped a soldier. Open, KB-45.
 - F-271 (29 November, a baked Build of a project on LSmallScout_River with a time of day): the Build's copy step
   stops in `verify_sun` when the record's light brightness is 1.0 and the map's dominant light saves no Brightness
   ("reads back None, not 1.0"). Open, KB-44; a brightness other than 1 is the workaround.
@@ -1993,6 +1996,27 @@ page's time bar at 8.7 hours, has `light.brightness` 1; read from the Build's `n
 - **Checked.** With the record's brightness set to 1.05 and nothing else changed the same project builds, baked, and
   the light's turn and colour are written.
 - **To do.** `verify_sun` to read an unsaved member as its class default, as `apply_sun` does.
+
+### F-272: On a cleared map soldiers walk through cover blocks, which still give cover and refuse a destination
+**Open** (29 November 2026: hidden runs in the lab copy, Long War 2.x, on baked Builds by 0.8.1 of two cleared
+projects: one on LSmallScout_River with a train of URB_Trainyard's cars across it, one on EWI_ChryssalidHive).
+- **The train.** A locomotive (`Engine_LOD`, a StaticMeshActor), a boxcar (base, roof, two `boxCarSides_FRACTURED`,
+  ends and doors, copied a quarter turn and whole tiles from its place), a flat car, a tanker and a hopper stand on
+  one line, two tiles deep. With no cover block a soldier walked straight through the tanker and ended inside it.
+- **With blocks.** High blocks under the tanker and hopper, a low one under the flat car, first 8 units inside the
+  tile lines, then exactly on them (whole tiles, as the locomotive's from the start), and a high one under the
+  boxcar: a soldier beside the tanker reads cover 50, the cursor on a tile under it reads `PathActionEmpty: True`,
+  and a soldier ordered from the tile north of each car to the tile south of it walks the five tiles straight
+  across, on both builds. Under the locomotive he does not move.
+- **The pine.** A high block of one whole tile under a snowy pine with no collision: cover 50 from the next tile,
+  `PathActionEmpty: True` on its tile, and a soldier ordered from its west side to its east side went past in a move
+  counted as one tile.
+- **Not read.** What the two builds write for those tiles (the Build's log names each block's tiles, "0 seeded, 300
+  already marked" for the cars' and "65 seeded, 415 already marked" for the locomotive's), and whether the
+  locomotive stops a soldier by its own collision or its block's. EXP-58's blockers stopped units on a map with its
+  own tile data.
+- **To do.** Read the tiles under a block in a cleared build against a build of a map that is not cleared; a game
+  check of one blocker on each.
 
 ## Tiles, cover and placement
 ### F-157: Terror civilians stand on the map's stored tiles before the battle's rebuild, so a deleted piece's raised floors put them in the air
