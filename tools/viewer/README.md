@@ -232,7 +232,7 @@ The 3D view fills the window. The rest appears when it is needed, so the screen 
   everything. The header has no find box (Ctrl+F is the browser's own).
 - On the right of the header: once something has changed, a chip counting what was moved, added and deleted, and
   whether it is saved ("not saved" without a project, then "unsaved" or "saved"), with Undo, Redo and **Reset all**; then **Import notes** (with their count), **View options** and
-  **Controls and shortcuts**. A patch preview (a patch laid over its map) shows a "Patch preview" chip.
+  **Help** (the ?: the user guide, Save a bug report and the version). A patch preview (a patch laid over its map) shows a "Patch preview" chip.
 - **Tool strip** (left): Select (V), Move (G), Rotate (R); **Add** (P), which opens the piece list beside it; world
   or the piece's own axes (X), snap, linked pieces; frame the selection (F, or double-click).
 - **Camera:** drag to orbit, right-drag to pan, the wheel to zoom. The wheel zooms towards what is under the cursor
@@ -303,7 +303,7 @@ The [mock-up](../../research/ui/viewer-ui-mockup.html) this follows is kept in `
 
 The [user guide](../release/guide/guide.html) explains the window for the editor's users: each control on marked
 screenshots, typical tasks, and what the editor can't do yet.
-- **Controls and shortcuts** (the ? menu) links to it: the server sends it at `/guide.html` as one page
+- **Help** (the ? menu) links to it: the server sends it at `/guide.html` as one page
   ([guide.py](guide.py): the pictures put inside the page, the version filled in). A release serves its own
   `User Guide.html`, which `make_release.py` makes the same way.
 - **When the window changes**, take its screenshots again and read the guide's lists against them. A control added,
