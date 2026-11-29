@@ -6,6 +6,7 @@ import struct
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent))
@@ -35,16 +36,18 @@ def summary(chunks):
     return head + struct.pack('<II', 0, 0)
 
 
-def make_package(path, logical, chunk_sizes, block=300):
-    """A synthetic compressed package: a summary, then the logical bytes split into LZO chunks."""
+def make_package(path, logical, chunk_sizes, block=300, encode=lambda k, data: lzo_literals(data)):
+    """A synthetic compressed package: a summary, then the logical bytes split into LZO chunks, each block encoded by
+    `encode(its index in the package, its bytes)` (default: a literal run, as the tools write)."""
     n = len(chunk_sizes)
     header_len = len(summary([(0, 0, 0, 0)] * n))
     uo0 = header_len - 16 * n
-    bodies, pos = [], 0
+    bodies, pos, k = [], 0, 0
     for size in chunk_sizes:
         data = logical[pos:pos + size]
-        blocks = [data[k:k + block] for k in range(0, size, block)]
-        enc = [lzo_literals(b) for b in blocks]
+        blocks = [data[a:a + block] for a in range(0, size, block)]
+        enc = [encode(k + j, b) for j, b in enumerate(blocks)]
+        k += len(blocks)
         body = struct.pack('<IIII', 0x9E2A83C1, block, sum(map(len, enc)), size)
         body += b''.join(struct.pack('<II', len(e), len(b)) for e, b in zip(enc, blocks)) + b''.join(enc)
         bodies.append(body)
@@ -205,6 +208,107 @@ class SyntheticPackage(unittest.TestCase):
         self.assertEqual(full[uo0:], bytes(expect))
         self.assertEqual((chunks, [c[:2] for c in got]), (1, [c[:2] for c in entries]))
         self.assertEqual(grew, os.path.getsize(self.dst) - os.path.getsize(self.src))
+
+
+class CompressWritten(unittest.TestCase):
+    """compress_written (the compressed builds plan, stage S2; F-266): the literal blocks compressed, the game's
+    copied, nothing else changed."""
+    GAME = {1, 2, 6, 11}            # blocks encoded as the game's are (compressed); the rest literal, as the tools write
+    NOISE = 9                       # a literal block of random bytes, which does not compress
+
+    def setUp(self):
+        self.dir = tempfile.TemporaryDirectory()
+        self.src = os.path.join(self.dir.name, 'in.upk')
+        self.dst = os.path.join(self.dir.name, 'out.upk')
+        rng = random.Random(4)
+        words = [b'StaticMeshComponent', b'None', b'\x00' * 8, b'LightMapTexture2D', b'\x01\x00\x00\x00']
+        blocks = [b''.join(rng.choice(words) for _ in range(80))[:300] for _ in range(16)]
+        blocks[self.NOISE] = rng.randbytes(300)
+        self.logical = b''.join(blocks)
+        encode = lambda k, data: lzo1x.compress(data) if k in self.GAME else lzo_literals(data)  # noqa: E731
+        self.uo0, self.entries = make_package(self.src, self.logical, [1200, 1500, 2100], encode=encode)
+        self.raw = Path(self.src).read_bytes()
+
+    def tearDown(self):
+        self.dir.cleanup()
+
+    def blocks(self, raw):
+        return decomp.blocks_of(raw, upkinfo.summary(raw))
+
+    def test_the_result_decodes_to_the_same_image(self):
+        report = package_edit.compress_written(self.src, self.dst)
+        out = Path(self.dst).read_bytes()
+        full, h = decomp.decompress_pkg(self.dst)
+        self.assertEqual(full[self.uo0:], self.logical)
+        self.assertEqual({k: v for k, v in h.items() if k != 'chunks'},
+                         {k: v for k, v in upkinfo.summary(self.raw).items() if k != 'chunks'})
+        self.assertEqual(report, dict(report, blocks=16 - len(self.GAME), compressed=16 - len(self.GAME) - 1,
+                                      before=len(self.raw), after=len(out), written=True))
+        self.assertLess(len(out), len(self.raw))
+
+    def test_the_games_blocks_and_the_one_that_does_not_compress_are_the_same_bytes(self):
+        package_edit.compress_written(self.src, self.dst)
+        out = Path(self.dst).read_bytes()
+        before, after = self.blocks(self.raw), self.blocks(out)
+        self.assertEqual(sorted(before), sorted(after))
+        for k, uo in enumerate(sorted(before)):
+            (u, at, c), (u2, at2, c2) = before[uo], after[uo]
+            self.assertEqual(u, u2)
+            if k in self.GAME or k == self.NOISE:
+                self.assertEqual(out[at2:at2 + c2], self.raw[at:at + c], k)
+            else:
+                self.assertLess(c2, c, k)
+
+    def test_the_chunk_table_adds_up(self):
+        package_edit.compress_written(self.src, self.dst)
+        out = Path(self.dst).read_bytes()
+        chunks = upkinfo.summary(out)['chunks']
+        package_edit.check_layout(out, chunks)
+        self.assertEqual([c[:2] for c in chunks], [c[:2] for c in self.entries])
+        self.assertEqual(chunks[0][2], self.entries[0][2])
+        for uo, us, co, cs in chunks:
+            tag, bsz, usum, blocks, at = package_edit.read_chunk(out, co)
+            self.assertEqual((usum, at + sum(c for c, _ in blocks) - co), (us, cs))
+        table = package_edit.chunk_table_offset(out, chunks)
+        self.assertEqual(out[:table], self.raw[:table])
+
+    def test_a_second_run_changes_nothing(self):
+        package_edit.compress_written(self.src, self.dst)
+        again = os.path.join(self.dir.name, 'again.upk')
+        report = package_edit.compress_written(self.dst, again)
+        self.assertEqual(report, dict(report, blocks=1, compressed=0, written=False))
+        self.assertFalse(os.path.exists(again))
+
+    def test_a_package_with_no_literal_block_is_left_alone(self):
+        # (the random block too would be literal by its sizes, whoever wrote it: it is zeroes here)
+        logical = self.logical[:300 * self.NOISE] + bytes(300) + self.logical[300 * (self.NOISE + 1):]
+        make_package(self.src, logical, [1200, 1500, 2100], encode=lambda k, data: lzo1x.compress(data))
+        report = package_edit.compress_written(self.src, self.dst)
+        self.assertEqual((report['blocks'], report['compressed'], report['written']), (0, 0, False))
+        self.assertEqual(report['after'], report['before'])
+        self.assertFalse(os.path.exists(self.dst))
+
+    def test_writing_over_the_input_is_refused(self):
+        with self.assertRaises(ValueError):
+            package_edit.compress_written(self.src, self.src)
+        self.assertEqual(Path(self.src).read_bytes(), self.raw)
+
+    def test_a_package_stored_uncompressed_is_written_compressed(self):
+        flat, offsets = flat_package([300, 200_000, 40])
+        Path(self.src).write_bytes(flat)
+        report = package_edit.compress_written(self.src, self.dst)
+        full, h = decomp.decompress_pkg(self.dst)
+        self.assertEqual(h['compflags'], package_edit.COMPRESS_LZO)
+        self.assertEqual(full[h['nameoff']:], flat[h['nameoff']:])
+        self.assertTrue(report['written'])
+
+    def test_a_block_that_would_not_decode_to_its_bytes_fails_the_pass(self):
+        # the read-back decodes every block compressed and compares it with the block it came from: a compressor
+        # that wrote another block's stream is caught, and its error says where
+        real = lzo1x.compress
+        with mock.patch.object(lzo1x, 'compress', lambda data: real(bytes(reversed(data)))):
+            with self.assertRaisesRegex(ValueError, 'does not decode to its bytes'):
+                package_edit.compress_written(self.src, self.dst)
 
 
 @unittest.skipUnless(BAR and BAR.exists(), NO_BAR)

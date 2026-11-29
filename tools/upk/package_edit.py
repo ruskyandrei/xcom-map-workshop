@@ -16,13 +16,18 @@ A package stored uncompressed (DLC2_3_Furies.upk as Long War Rebalance ships it)
 compressed cooked maps (compressed_layout: the same logical bytes in literal-LZO chunks), so what is written from it
 is compressed like every other map.
 
+The literal blocks the edits leave are compressed in a last pass (compress_written, lzo1x.compress; F-266): the
+Build runs it on every package it writes, as its last stage.
+
   python package_edit.py <in.upk> <out.upk> --noop <logical offset> <length>
+  python package_edit.py <in.upk> <out.upk> --compress
 """
 import argparse
 import bisect
 import os
 import struct
 import sys
+import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import decomp  # noqa: E402
@@ -278,13 +283,115 @@ def write_edited(src, dst, edits, force=False, verify=True, raw=None):
     return report
 
 
+def compress_written(src, dst):
+    """dst: the package `src` with every literal block compressed (lzo1x.compress; F-266, the compressed builds plan).
+
+    A block is literal when its packed size is not below its unpacked size: every block an edit re-encodes, and every
+    block package_grow appends, is one literal run (lzo_literals). Each is decoded (a slice), compressed, and the
+    smaller of the two encodings kept, so no block grows; a block of the game's own is copied as it is, byte for byte,
+    and so are the summary and everything before the first chunk. Each chunk a block of changed is written again with
+    its header and block table; the summary's chunk table gets every chunk's new physical offset and size. The chunks
+    and their logical sizes stay, so no logical offset changes: no export, no table and no bulk record is touched. A
+    package stored uncompressed is put in the compressed layout first (compressed_layout), as an edit of one is.
+
+    dst is read back before this returns: its summary the same but for the chunk table, every block's place and size
+    the source's, a copied block the source's bytes, and every block compressed here decoded and compared with the
+    block it came from. So the whole package decodes to the source's image, with no decode of the game's blocks.
+
+    Nothing is written when nothing would change (no literal block, or none that compresses, in a package stored
+    compressed). Refuses to write over its input. Returns {blocks: the literal blocks found, compressed: those now
+    smaller, before, after: the file's sizes, written, seconds}."""
+    if os.path.abspath(src) == os.path.abspath(dst):
+        raise ValueError('refusing to overwrite the input')
+    started = time.perf_counter()
+    with open(src, 'rb') as f:
+        stored = f.read()
+    raw = compressed_layout(stored)
+    h = upkinfo.summary(raw)
+    chunks = h['chunks']
+    check_layout(raw, chunks)
+    table = chunk_table_offset(raw, chunks)
+    bodies, entries, plain = [], [], {}
+    found = 0
+    at = chunks[0][2]
+    for i, (uo, us, co, cs) in enumerate(chunks):
+        tag, bsz, usum, blocks, p = read_chunk(raw, co)
+        if usum != us:
+            raise ValueError(f'chunk {i}: header size {usum} != table size {us}')
+        sizes, payload, pos, changed = [], [], uo, False
+        for c, u in blocks:
+            enc = raw[p:p + c]
+            p += c
+            if c >= u:
+                found += 1
+                part = lzo1x.decompress(enc, u)
+                packed = lzo1x.compress(part)
+                if len(packed) < c:
+                    enc, changed = packed, True
+                    plain[pos] = part
+            sizes.append((len(enc), u))
+            payload.append(enc)
+            pos += u
+        if changed:
+            body = struct.pack('<IIII', tag, bsz, sum(c for c, _ in sizes), usum)
+            body += b''.join(struct.pack('<II', c, u) for c, u in sizes) + b''.join(payload)
+        else:
+            body = raw[co:co + cs]
+        bodies.append(body)
+        entries.append((uo, us, at, len(body)))
+        at += len(body)
+    result = dict(blocks=found, compressed=len(plain), before=len(stored))
+    if not plain and raw is stored:
+        return dict(result, after=len(stored), written=False, seconds=round(time.perf_counter() - started, 2))
+    head = bytearray(raw[:chunks[0][2]])
+    for i, entry in enumerate(entries):
+        struct.pack_into('<IIII', head, table + 4 + 16 * i, *entry)
+    with open(dst, 'wb') as f:
+        f.write(bytes(head) + b''.join(bodies))
+    with open(dst, 'rb') as f:
+        out = f.read()
+    check_compressed(raw, h, out, entries, plain)
+    return dict(result, after=len(out), written=True, seconds=round(time.perf_counter() - started, 2))
+
+
+def check_compressed(raw, h, out, entries, plain):
+    """compress_written's read-back of `out`, written from the compressed package `raw` (its summary `h`): its chunk
+    table `entries`, and every block the source's (the same packed bytes at the same logical place) but those of
+    `plain` ({logical offset: the block's bytes}), which decode to their bytes. ValueError saying what differs."""
+    h2 = upkinfo.summary(out)
+    if [tuple(c) for c in h2['chunks']] != entries:
+        raise ValueError('the compressed package\'s chunk table is not the one written')
+    if {k: v for k, v in h2.items() if k != 'chunks'} != {k: v for k, v in h.items() if k != 'chunks'}:
+        raise ValueError('the compressed package\'s summary differs beyond its chunk table')
+    table, n = chunk_table_offset(raw, h['chunks']), len(entries)
+    if out[:table] != raw[:table] or out[table + 4 + 16 * n:entries[0][2]] != raw[table + 4 + 16 * n:h['chunks'][0][2]]:
+        raise ValueError('the compressed package\'s header differs beyond its chunk table')
+    check_layout(out, h2['chunks'])
+    before, after = decomp.blocks_of(raw, h), decomp.blocks_of(out, h2)
+    if {k: v[0] for k, v in before.items()} != {k: v[0] for k, v in after.items()}:
+        raise ValueError('the compressed package\'s blocks are not the source\'s places and sizes')
+    for uo, (u, at, c) in after.items():
+        if uo in plain:
+            if lzo1x.decompress(out[at:at + c], u) != plain[uo]:
+                raise ValueError(f'the block at {uo} does not decode to its bytes after compression')
+        else:
+            _, sat, sc = before[uo]
+            if out[at:at + c] != raw[sat:sat + sc]:
+                raise ValueError(f'the block at {uo} was to be copied as it is and differs')
+
+
 def main():
     a = argparse.ArgumentParser(description=__doc__.split('\n')[0])
     a.add_argument('src')
     a.add_argument('dst')
-    a.add_argument('--noop', nargs=2, type=int, metavar=('OFFSET', 'LENGTH'), required=True,
-                   help='rewrite LENGTH bytes at logical OFFSET with their own value (forces a re-encode)')
+    how = a.add_mutually_exclusive_group(required=True)
+    how.add_argument('--noop', nargs=2, type=int, metavar=('OFFSET', 'LENGTH'),
+                     help='rewrite LENGTH bytes at logical OFFSET with their own value (forces a re-encode)')
+    how.add_argument('--compress', action='store_true', help='compress every literal block (compress_written)')
     args = a.parse_args()
+    if args.compress:
+        print(compress_written(args.src, args.dst))
+        return
     off, length = args.noop
     full, _ = decomp.decompress_pkg(args.src)
     report = write_edited(args.src, args.dst, [(off, full[off:off + length])], force=True)
