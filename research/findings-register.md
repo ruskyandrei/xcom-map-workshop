@@ -12,6 +12,10 @@ Statuses:
 
 ## Open now
 
+- F-273 (29 November, a baked Build of a project on LSmallScout_River, read from the Build's log): a copy of a piece
+  whose detail levels read far-apart rectangles of one lightmap sheet carries the whole sheet: 168 copies of one pine
+  held 3 MB each, 500 of the map's 540 MB of lightmaps. Another instance of the same piece copies at a few kilobytes
+  (KB-46). Not fixed.
 - F-267 (29 November, a report on a quick Build of a project on LAbductor_FarmOutskirts): in a Build without baking,
   a made ground patch is lit in the game by one texel of the nearest lit piece's lightmap, a piece the project deletes
   included, and gets no sun when that piece has no sun shadow map. A 118 by 60 tile patch took a deleted UFO railing's
@@ -2092,6 +2096,29 @@ What was read afterwards:
   so now.
 
 ## Tiles, cover and placement
+
+### F-273: A copy of a piece whose detail levels read far-apart parts of one lightmap sheet carries the whole sheet
+**Open** (29 November 2026: baked Builds by 0.8.1 of a project on LSmallScout_River with 168 copies of one pine; read
+from the Build's log and from the map's package with `native_copy.lighting_boxes`; not played at this size).
+- **Seen.** The Build warned of 540 MB of lightmaps inside the map (542 whole 1,024-texel textures; the project's
+  first go, with 100 pines, 334 MB). Of the 542, 168 lightmap pairs and 185 shadow maps each belong to one built copy
+  and hold 900 texels of it. Every one of the 168 is a copy of the same pine, `XComDestructibleActor_184`; twelve
+  copies of one log (`TreeCover96L`, `XComDestructibleActor_143`) are the same.
+- **Why.** A copy's lighting texture is the box over every rectangle its records read (`lighting_boxes`,
+  `lightmap_textures.crop_box`: the smaller built maps plan, F-151). That pine's mesh has three detail levels, each
+  with a lightmap record and a shadow map of its own, and the map's bake put them in three corners of one
+  1,024 by 1,024 sheet (coordinate biases 0.03, 0.96; 0.97, 0.09; 0.06, 0.90, each 30 texels square). The box over
+  the three is the sheet, so the copy is cloned whole: two DXT1 sheets and a G8 shadow map, about 3 MB a tree.
+- **Other instances are light.** Run over the map's pines the rule gives from 128 by 32 to the whole sheet; the
+  lightest of the same class (`XComDestructibleActor_185`) carries 24,576 texels against 3,145,728. The same holds
+  for the logs, the standing split trunk and three of the plateau pieces: a dozen of the pieces the project copies had
+  an instance at least four times lighter than the one first picked.
+- **Workaround.** Copy another instance of the piece: the Build's lightmap figure says whether it helped.
+- **A fix would be** a box for each record (each detail level's rectangle moved into a texture of its own, or the
+  rectangles packed side by side in one small texture), in place of one box over all of them; the editor could also
+  say, for a picked piece, what a copy of it carries.
+- **Known bug** KB-46.
+
 ### F-157: Terror civilians stand on the map's stored tiles before the battle's rebuild, so a deleted piece's raised floors put them in the air
 **Verified** (22 November 2026: a user's report; read offline from the game's scripts and the reported built map;
 the fix played the same day in [EXP-92](experiments/EXP-92-civilians-and-copy-patch.md): on the build without it 2

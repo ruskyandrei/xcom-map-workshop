@@ -175,3 +175,16 @@ line, and its finding in the [findings register](research/findings-register.md) 
   `piece_shadow` gives the made piece that piece's sun shadow map; a piece with none (anything inside the UFO) leaves
   the sun listed irrelevant, so the sun does not light the made piece at all.
 - **Finding.** [F-267](research/findings-register.md).
+
+### KB-46: Copies of some pieces each carry a whole lightmap sheet, and the built map grows by megabytes a copy
+
+- **What happens.** A baked Build of a map with many copies of one piece can come out hundreds of megabytes large,
+  with the Build's warning that the map holds that much of lightmaps. Met with a pine of LSmallScout_River: 168
+  copies made 500 MB of a 583 MB map. The game loads all of it with the map and keeps it for the battle.
+- **Since.** The smaller built maps plan (22 November 2026: a copy's lightmap the size of what it reads); before it
+  every copy carried whole sheets.
+- **Workaround.** Copy another instance of the same piece (another tree of the same kind in the map), and read the
+  Build's "lightmaps inside the map" line again: most instances copy at a few kilobytes.
+- **Cause.** A copy's lighting texture is one box over every rectangle its detail levels read of the source's
+  lightmap sheet; where the map's bake put those rectangles in far corners of one sheet, the box is the whole sheet.
+- **Finding.** [F-273](research/findings-register.md).
