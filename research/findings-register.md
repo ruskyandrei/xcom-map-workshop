@@ -12,6 +12,10 @@ Statuses:
 
 ## Open now
 
+- F-270 (29 November, two hidden runs on a project on LAbductor_FarmOutskirts): copies of `CornField`, a piece the
+  export reads as colliding with nothing, close their tiles to movement in the game when placed with no flags, and
+  leave them walked when walking, cover, sight and mouse are all set off. The compiler's `flags-no-collision` note
+  says the flags take no effect. Open, KB-43; the flags are the workaround.
 - F-269 (29 November, a quick Build of a project on LAbductor_FarmOutskirts with made walls in two roadhouse looks):
   the Build's copy step stops on a made wall whose look's donor component saves no `FragmentBoundsMinZ`
   (`RHWallStoreInteriorA_FRACTURED`): "saves no FragmentBoundsMinZ[0]". The page draws the wall and the compiler
@@ -1953,6 +1957,26 @@ CSmallScout_Roadhouse; read from the Build's `native-copy.log`; nothing played).
 - **To do.** Write the tag where the donor saves none, as `StaticMesh` is written for a plain piece (the three
   values are the made mesh's own, so no value of the donor's is needed); until then, the looks listing or the
   compiler should say which looks the Build can't make.
+
+### F-270: A copy of a piece that collides with nothing closed its tiles to movement until its flags were set off
+**Open** (29 November 2026: two hidden runs in the lab copy, Long War 2.x, on baked Builds by 0.8.1 of a project on
+LAbductor_FarmOutskirts with 88 copies of the map's own `CornField.Meshes.CornField` scenery, an XComLevelActor the
+map uses outside its play area).
+- **First build: no flags on the copies.** The compiler noted nothing of them. A soldier beside a plot, ordered onto
+  a corn tile, did not move; the cursor there read `PathActionEmpty: True`, and on open ground two tiles away
+  `False`. A soldier put on a corn tile by `TeleportToCursor` stood on the ground and could be ordered nowhere, with
+  no move-range border drawn.
+- **Second build: the same copies with `flags: {walking: false, cover: false, sight: false, mouse: false}`.** The
+  compiler noted `flags-no-collision` ("collides with nothing, so no trace of the game meets it: its Blocks walking
+  and Gives cover and Blocks sight and Mouse picks it take effect only if it gets collision") and `flags-wall` for
+  each. The soldier walked onto a corn tile and one further in, `m_bInCover False`, `m_iCurrentCoverValue 0`.
+- **So.** The flags do change what the game makes of these tiles, against the note and the page's Flags section. Not
+  read: what the copy's actor and component save in each build, and whether the piece's body setup, the Build's
+  walkable floor for scenery on a grown grid (this project's grid is grown, F-100) or its tile rebuild closes the
+  tiles. The other differences between the two builds are six ground looks in the trench and a few scenery pieces
+  there, none near the corn.
+- **To do.** Read both builds' copies (their collision members and the tile data under them), then correct the note
+  and the Flags section, or the Build.
 
 ## Tiles, cover and placement
 ### F-157: Terror civilians stand on the map's stored tiles before the battle's rebuild, so a deleted piece's raised floors put them in the air
