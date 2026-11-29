@@ -76,9 +76,10 @@ def inside(path):
     return out
 
 
-def readers(p):
+def readers(p, passed=None):
     """{texture export: [(reader's path, rectangle (x0, y0, x1, y1))]}: every mesh component's texture lightmap at
-    each LOD and every ShadowMap2D of the map, with the rectangle each reads."""
+    each LOD and every ShadowMap2D of the map, with the rectangle each reads. `passed`, a set when given, gets the
+    components passed over, their records unread (unread_texels leaves what they may name whole)."""
     out, sizes = {}, {}
 
     def size(t):
@@ -93,6 +94,8 @@ def readers(p):
             try:
                 lods = lightmap_fields.component_fields(p, i)['lods']
             except Exception:       # a component the reader doesn't take: it reads no texture we can name
+                if passed is not None:
+                    passed.add(i)
                 continue
             for n, lod in enumerate(lods):
                 lm = lod['lightmap']

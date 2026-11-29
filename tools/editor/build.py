@@ -327,6 +327,14 @@ def lightmaps_held(path):
     return lighting_size.inside(path)
 
 
+def unread_texels(path):
+    """The lighting texels no record reads in the built map at `path`, as new bytes of its mips with them at zero
+    (tools/bake/unread_texels.py plan): ([(logical offset, bytes)], {textures, whole, bytes})."""
+    paths.use('bake')
+    import unread_texels as texels
+    return texels.plan_file(path)
+
+
 def compress_package(src, dst, texels=()):
     """dst: the package `src` with the bytes nothing reads at zero (no export or table covers them; and `texels`, the
     lighting texels no record reads: unread_texels.plan) and every literal block compressed
@@ -2095,12 +2103,27 @@ class Build:
                       'much more video memory' % (held['bytes'] / 1e6, held['whole']))
         return held
 
+    def texels(self, built):
+        """The lighting texels no record reads in the variant's map `built`, to be set to zero by the compress pass
+        (unread_texels; the compressed builds plan, S7): ([(logical offset, bytes)], report {textures, whole, bytes}),
+        or ([], None). Only a baked build that put lightmaps inside the map (self.inside) has any of its own: a quick
+        build's copies read their originals' lighting. A map the planner can't read is compressed with its texels as
+        they are, said in a note: the texels are no reason to lose a build."""
+        if not self.inside or not built.is_file():
+            return [], None
+        try:
+            return unread_texels(built)
+        except Exception as error:      # (a report of what could not be read; the pass goes on without it)
+            self.echo('note: the lighting texels no record reads were left as they are (%s)' % error)
+            return [], None
+
     def compress(self, cooked_dir):
         """The last stage: every package of the folder (the map, its intro and stream copies, a cooked patch) with its
         literal blocks compressed (compress_package, package_edit.compress_package; F-266), before the files are
         hashed for the manifest. Every block an edit wrote is a literal run until here, so a built map was several
         times the game's. First the bytes no export and no table covers are set to zero (old tables and old copies of
-        objects a stage wrote again, F-274): they then compress to almost nothing, and nothing moves. Quick builds
+        objects a stage wrote again, F-274): they then compress to almost nothing, and nothing moves; so are, in a
+        baked build's map, the lighting texels no record reads (texels, S7). Quick builds
         too; --no-compress (inputs.compress) leaves it out. A failure fails the build, saying why: it can only be a
         round trip that does not match, a fault in the compressor, which an uncompressed map shipped quietly would
         hide. Sets self.compressed ({files, before, after, seconds, unread}: the folder's packages' sizes before and
@@ -2114,9 +2137,10 @@ class Build:
         files, before, after, seconds, unread = 0, 0, 0, 0.0, 0
         out = self.work / 'compressed'
         out.mkdir(parents=True, exist_ok=True)
+        texels, texel_report = self.texels(cooked_dir / ('%s.upk' % self.variant))
         for path in sorted(cooked_dir.glob('*.upk')):
             try:
-                done = compress_package(path, out / path.name)
+                done = compress_package(path, out / path.name, texels if path.stem == self.variant else ())
             except Exception as error:      # any failure fails the build (see above)
                 raise BuildError('%s could not be compressed (%s)' % (path.name, error)) from None
             if done['written']:
@@ -2126,10 +2150,14 @@ class Build:
             files += 1
             before, after, seconds = before + done['before'], after + done['after'], seconds + done['seconds']
             unread += done.get('unread', 0)
-        # unread: the bytes no export or table covers that were set to zero (F-274), what they held compressing to nothing
-        self.compressed = dict(files=files, before=before, after=after, seconds=round(seconds, 1), unread=unread)
-        self.echo('compressed: %.1f MB to %.1f MB in %.1f s (%.1f MB nothing reads set to zero)'
-                  % (before / 1e6, after / 1e6, seconds, unread / 1e6))
+        # unread: the bytes written with what nothing reads at zero (F-274): those no export or table covers, and the
+        # mips holding lighting texels no record reads; texels: unread_texels' report
+        self.compressed = dict(files=files, before=before, after=after, seconds=round(seconds, 1), unread=unread,
+                               **({'texels': texel_report} if texel_report else {}))
+        self.echo('compressed: %.1f MB to %.1f MB in %.1f s (%.1f MB nothing reads set to zero%s)'
+                  % (before / 1e6, after / 1e6, seconds, unread / 1e6,
+                     ', lighting texels no record reads among them in %d textures' % texel_report['textures']
+                     if texel_report else ''))
         self.stage('compress', **{k: v for k, v in self.compressed.items() if k != 'seconds'})
 
     def package(self):

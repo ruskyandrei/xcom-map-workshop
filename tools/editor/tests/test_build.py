@@ -19,6 +19,7 @@ import editor_fixtures  # noqa: E402
 import mapsini  # noqa: E402  (the one writer of a DefaultMaps.ini record, on the path through build)
 
 COMPRESS = build.compress_package       # the real pass (the Builds tests give a stand-in)
+TEXELS = build.unread_texels           # the real planner of the texels no record reads (likewise)
 BASE = b'pristine bar'
 VARIANT, PATCH = 'URB_Bar_Test_1234', 'patch_urb_bar_test_1234'
 PICTURE_PROJECT = '0f8b2c4e-1d2a-4b6c-8e9f-123456789abc'       # a project with a map picture has a real id (pictures.py)
@@ -537,8 +538,18 @@ class Builds(unittest.TestCase):
         self.lit_package = None     # the bytes the edit's tool writes as the variant map, when a test gives a package
         self.addCleanup(setattr, build, 'compress_package', build.compress_package)
         build.compress_package = self.compress_package
+        # the lighting texels no record reads (unread_texels.py, tested in the bake suite): a made-up plan
+        self.texel_calls, self.texels_fail, self.texels_given = [], None, {}
+        self.addCleanup(setattr, build, 'unread_texels', build.unread_texels)
+        build.unread_texels = self.unread_texels
+
+    def unread_texels(self, path):
+        self.texel_calls.append(Path(path).name)
+        if self.texels_fail: raise ValueError(self.texels_fail)
+        return [(100, b'\0' * 8)], dict(textures=2, whole={'no record reads it': 1}, bytes=8)
 
     def compress_package(self, src, dst, texels=()):
+        self.texels_given[Path(src).name] = list(texels)
         self.compressed_calls.append(Path(src).name)
         if self.pack_fails: raise ValueError(self.pack_fails)
         size = len(Path(src).read_bytes())
@@ -1983,12 +1994,17 @@ class Builds(unittest.TestCase):
         self.assertEqual(stage['stage'], 'compress')
         # (the stand-in says each file shrinks by a tenth in a quarter of a second)
         sizes = [len(p.read_bytes()) - len(b'packed ') for p in cooked.iterdir()]
-        want = dict(files=3, before=sum(sizes), after=sum(s * 9 // 10 for s in sizes), seconds=0.8, unread=15)
+        want = dict(files=3, before=sum(sizes), after=sum(s * 9 // 10 for s in sizes), seconds=0.8, unread=15,
+                    texels=dict(textures=2, whole={'no record reads it': 1}, bytes=8))
         self.assertEqual(m['compressed'], want)
-        self.assertEqual({k: stage[k] for k in ('files', 'before', 'after', 'unread')},
-                         {k: want[k] for k in ('files', 'before', 'after', 'unread')})
-        self.assertIn('compressed: %.1f MB to %.1f MB in 0.8 s (0.0 MB nothing reads set to zero)'
-                      % (want['before'] / 1e6, want['after'] / 1e6), self.said)
+        self.assertEqual({k: stage[k] for k in ('files', 'before', 'after', 'unread', 'texels')},
+                         {k: want[k] for k in ('files', 'before', 'after', 'unread', 'texels')})
+        self.assertIn('compressed: %.1f MB to %.1f MB in 0.8 s (0.0 MB nothing reads set to zero, lighting texels no '
+                      'record reads among them in 2 textures)' % (want['before'] / 1e6, want['after'] / 1e6), self.said)
+        # (S7) the texels planned on the map, after its lightmaps went inside it, and written by the map's pass alone
+        self.assertEqual(self.texel_calls, ['%s.upk' % VARIANT])
+        self.assertEqual(self.texels_given, {'%s.upk' % VARIANT: [(100, b'\0' * 8)], '%s.upk' % PATCH: [],
+                                             '%s.upk' % INTRO: []})
         self.assertIn('running: compressing the packages', self.said)       # the server's build step says so meanwhile
         self.assertFalse(any(line.startswith('note: the bytes nothing reads') for line in self.said))
         on_disk = json.loads((self.output / VARIANT / 'manifest.json').read_text(encoding='utf-8'))
@@ -1997,10 +2013,18 @@ class Builds(unittest.TestCase):
         # a quick build too; a package whose unread bytes could not be read is said so, and builds
         self.compressed_calls.clear()
         self.pack_note = 'its tables could not be read (an export at 9 lies outside the package\'s data)'
+        self.texel_calls.clear()
         q = self.make('111000', quick=True).run()
         self.assertEqual((q['stages'][-1]['stage'], q['compressed']['files']), ('compress', 3))
         self.assertEqual(len(self.compressed_calls), 3)
         self.assertIn('note: the bytes nothing reads in %s.upk were left as they are: %s' % (VARIANT, self.pack_note), self.said)
+        # a quick build holds no lightmaps of its own: no texels are planned
+        self.assertEqual((self.texel_calls, 'texels' in q['compressed']), ([], False))
+        # a map whose texels can't be read is compressed with them as they are, and says why
+        self.texels_fail = 'a component cut short'
+        f = self.make('112000').run()
+        self.assertNotIn('texels', f['compressed'])
+        self.assertIn('note: the lighting texels no record reads were left as they are (a component cut short)', self.said)
 
     def test_no_compress_leaves_the_packages_as_they_are(self):
         """build.py --no-compress (BuildInputs.compress False): no compress stage, no record, the files as written."""
@@ -2047,7 +2071,7 @@ class Builds(unittest.TestCase):
         plain = self.make(compress=False).run()
         uncompressed = built.read_bytes()
         self.assertEqual(uncompressed, self.lit_package)
-        with mock.patch.object(build, 'compress_package', COMPRESS):
+        with mock.patch.object(build, 'compress_package', COMPRESS), mock.patch.object(build, 'unread_texels', TEXELS):
             m = self.make('111500').run()
         packed = built.read_bytes()
         self.assertLess(len(packed), len(uncompressed) // 4)
@@ -2063,14 +2087,14 @@ class Builds(unittest.TestCase):
         # zero after the pass, every export and table as it was
         import package_edit
         self.lit_package = package_edit.compressed_layout(editor_fixtures.compressible_package() + b'old copy' * 5000)
-        with mock.patch.object(build, 'compress_package', COMPRESS):
+        with mock.patch.object(build, 'compress_package', COMPRESS), mock.patch.object(build, 'unread_texels', TEXELS):
             m = self.make('112000').run()
         image, h = decomp.decompress_pkg(str(built))
         before = decomp._decode(self.lit_package, upkinfo.summary(self.lit_package))
         self.assertEqual(image[-40000:], bytes(40000))
         self.assertEqual(image[lo:-40000], before[lo:-40000])
         self.assertEqual(m['compressed']['unread'], 40000)
-        self.assertIn('(0.0 MB nothing reads set to zero)', ' '.join(self.said))
+        self.assertIn('0.0 MB nothing reads set to zero, lighting texels no record reads among them in 0 textures', ' '.join(self.said))
 
     def test_a_snapshots_build_takes_the_picture_captured_beside_it(self):
         """(review finding 12) A build of the server's snapshot (--saved-file) takes the picture captured beside it
