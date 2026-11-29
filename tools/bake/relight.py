@@ -53,6 +53,10 @@ dominant light are their whole field, from the scene after the edit.
 whose mesh the Build made (a generated fracturing wall, frac_walls.py), whose cloned lightmap holds its donor's bake
 on another shape. The scene before the edit leaves it out; the scene after has it as it stands.
 
+Neither scene has a caster the persistent level does not list, which the game never spawns (`unlisted_casters`): a
+piece of another map staged in this one, the source of a foreign copy or the donor of a made piece whose look is
+another map's. The pieces the edit removes are out of the list too, and stay in the scene before.
+
 `--light-edits FILE` takes the light edits native_copy.py made in this map (lights deleted, changed, added, generated
 area lights moved, copied or deleted; private/plans/done/editor-lights-plan.md, 4.4), as native_lights.relight_edits writes
 them: each edited light's codec light before and after, and the GUIDs the build added to receivers' lightmap lists.
@@ -442,6 +446,26 @@ def names_match(path, names):
     parts = path.split('.')
     actor = parts[2] if len(parts) > 3 else None
     return any(n == path or n == actor for n in names)
+
+
+def unlisted_casters(p, removed=()):
+    """The actors of the casters the persistent level does not list, which the game never spawns, but those the edit
+    removes (`removed`, as --remove-caster names them: a piece the Build hides is taken out of the list, and the
+    scene before the edit still has it, so its shadow leaves the original bake). They are pieces of other maps staged
+    in this one (transplant.py): the source of a copy of another map's piece, and the donor of a made piece whose look
+    is another map's, which no --foreign-copy names. No state of the map has them (sun_bake.listed_scene's rule). A
+    package whose list can't be read gives none."""
+    from scene_metadata import level_list
+    listed = level_list(p)
+    if listed is None:
+        return []
+    out = set()
+    for i in range(1, len(p.exports) + 1):
+        if p.exports[i - 1]['outer'] in listed or not shadows.is_caster(p, i):
+            continue
+        if not names_match(p.name(i), removed):
+            out.add(short_name(p.name(i)))
+    return sorted(out)
 
 
 class Scene:
@@ -1652,6 +1676,10 @@ def main():
     started = time.perf_counter()
     timings = {}
     p = lighting.Package(args.src)
+    # what the game never spawns casts no shadow in either state: every staged piece of another map, the donors of
+    # made pieces whose look is another map's among them (their shadows fell on the pieces lit from nothing, a made
+    # ground's and floors', as shapes over open ground)
+    ignore = sorted(set(ignore) | set(unlisted_casters(p, args.remove_caster)))
     if args.sun_turned:
         import sun_bake
         # a sky dome round the map (or a copy of another map's for the project's sky) shades none of it from the sun

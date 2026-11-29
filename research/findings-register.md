@@ -1908,6 +1908,29 @@ game's packages).
   can't follow the map's light across it). Not decided.
 - **Known bug** KB-41.
 
+### F-268: In a baked Build, the staged donors of made pieces with another map's look shadowed whatever was lit from nothing
+**Fixed** (29 November 2026: a baked Build by 0.8.1 of a project on LAbductor_FarmOutskirts with a made ground patch,
+made walls in CSmallScout_Roadhouse's look and made slabs in URB_CommercialRestaurant's and Act2_Pier's; pictures
+from the game, read offline from the built map and its exported light; not seen in the game since).
+- **Seen.** Dark, hard-edged shapes on open ground in the game where nothing stands: a square of about 8 by 8 tiles
+  in a field, an L and a bar in a corn field. The editor draws the same ground plain (it lights a made piece live).
+- **What the Build did.** The shapes are in the made ground patch's own sun shadow map (the relight lights a made
+  piece from nothing, `--fresh-copy`, in the scene after the edit). A ray from them toward the Build's sun meets
+  XComFracLevelActor_79 (Act2_Pier's `URBPierAOfficeRoof_FRACTURED`, 237 units up), XComFracLevelActor_81
+  (`URBComRestBalconyLow_FRACTURED`) and XComFracLevelActor_80 (`RHWalInteriorA_FRACTURED`): the made pieces'
+  donors, which transplant.py stages in the map where they stood in their own, in no level's actor list, so the game
+  never spawns them. The relight's scenes took every mesh component Lightmass lit (`shadows.is_caster` reads
+  properties, not the list), dropped the deletes by name and ignored the staged sources of foreign copies alone:
+  a made piece's staged donor is no `--foreign-copy`'s source, so it stayed in both scenes. The map's own receivers,
+  relit as a change, came out right (the donor in both scenes adds nothing); everything lit from nothing (made
+  pieces, copies of other maps' pieces, the whole-map shadow maps a turned sun redraws) took its shadows.
+  `sun_bake.listed_scene` already kept to the listed pieces.
+- **Fix.** `relight.unlisted_casters`: every caster the level does not list is left out of both scenes, but the pieces
+  the edit removes (they are out of the list too, and the scene before keeps them, so their shadows leave the original
+  bake). Rebuilt with it, the patch's sun shadow map has the building's, the corn's, the trees' and a rock plateau's
+  shadows and none of the three shapes; the light stage wrote 447 lightmaps against 452 (the staged pieces no longer
+  relit). Test: test_transplant's staged column is left out, and kept when removed.
+
 ## Tiles, cover and placement
 ### F-157: Terror civilians stand on the map's stored tiles before the battle's rebuild, so a deleted piece's raised floors put them in the air
 **Verified** (22 November 2026: a user's report; read offline from the game's scripts and the reported built map;

@@ -460,6 +460,17 @@ class FracturingPiece(unittest.TestCase):
         mesh = q.own(component, 'StaticMesh')
         self.assertEqual((q.cls(mesh), q.name(mesh)), ('FracturedStaticMesh', COLUMN_MESH))
 
+    def test_the_relight_leaves_the_staged_piece_out_of_its_scenes(self):
+        """The staged column is in no level's list, so the game never spawns it: the relight leaves it out of both
+        scenes (relight.unlisted_casters; its shadows fell on the pieces lit from nothing, the donor of a made piece's
+        look among the staged), but not when the edit removes it (a piece the Build hides is out of the list too, and
+        the scene before the edit keeps it)."""
+        import relight
+        p = native_copy.lighting.Package(self.out)
+        staged = self.report['staged'][PL + COLUMN][len(PL):]
+        self.assertEqual(relight.unlisted_casters(p), [staged])
+        self.assertEqual(relight.unlisted_casters(p, [staged]), [])
+
     def test_the_written_map_reads_as_the_donors_objects_do(self):
         """Each new export read back from the file: its properties and native data to its last byte, and the mesh
         and the component by the readers the viewer and the baker use, with what they read in the donor."""
