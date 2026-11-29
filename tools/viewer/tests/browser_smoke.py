@@ -2285,6 +2285,49 @@ def check_sky_choice(page):
     page.evaluate("viewer.setLook('neutral')")
 
 
+def check_sky_ground(page):
+    """The ground under a point in the Game look, on Bar (its two night domes, shown in that look alone): the domes are
+    no ground. groundAt finds there the floor the Neutral look finds, and a wall drawn from the Build menu in the Game
+    look stands on the ground, its ghost while it is drawn too. (A line down from inside a dome took the top of the
+    dome's one collision solid, some 66000 up, and the drawing went up there, out of sight.)"""
+    if not page.evaluate("viewer.data.exporterVersion >= 43 && Boolean(viewer.data.atmosphere)"):
+        return skip('sky-ground', 'needs a map of export 43 or later', whole=True)
+    at = [719.0, -1681.0]       # (the street by one of Bar's landing zones)
+    page.evaluate("viewer.setLook('neutral')")
+    page.evaluate('p => viewer.groundAt(p[0], p[1], 464)', at)     # (it asks for the map's collision)
+    page.wait_for_function('viewer.collisionRead() !== null', timeout=60000)
+    floor = page.evaluate('p => viewer.groundAt(p[0], p[1], 464)', at)
+    assert floor is not None and abs(floor) < 200, floor
+    assert page.evaluate("viewer.setLook('game')")
+    page.wait_for_function('viewer.post.ready()', timeout=180000)
+    domes = page.evaluate("[...viewer.roots.values()].filter(r => r.userData.source.environment && r.visible).length")
+    assert domes == 2, domes
+    game = page.evaluate('p => viewer.groundAt(p[0], p[1], 464)', at)
+    assert game == floor, (floor, game)
+    # a wall drawn there in the Game look, a tile line long: its ghost and the wall stay by the ground
+    page.evaluate("""c => { viewer.controls.target.set(c[0], c[2], c[1]); viewer.camera.position.set(c[0] + 500, c[2] + 900, c[1] + 900);
+      viewer.camera.lookAt(c[0], c[2], c[1]); viewer.controls.update(); }""", [*at, floor])
+    page.wait_for_timeout(300)      # (a frame drawn from where the camera was put: screenOf reads its matrices)
+    snap_was, steps = page.evaluate('viewer.gizmo.snap'), page.evaluate('viewer.gizmo.undoDepth()')
+    page.evaluate("viewer.setSnapMode('tile')")
+    page.evaluate("viewer.startBuild('wall')")
+    page.wait_for_function("viewer.buildTool() === 'wall' && viewer.wallDrawing()?.ready", timeout=90000)
+    a = page.evaluate('p => viewer.screenOf(p)', [*at, floor])
+    b = page.evaluate('p => viewer.screenOf(p)', [at[0] + 384, at[1], floor])
+    page.mouse.move(*a); page.mouse.down(); page.mouse.move(*b, steps=12)
+    ghost = page.evaluate('viewer.wallDrawing().last.location')
+    page.mouse.up()
+    page.wait_for_function("viewer.gizmo.active && viewer.wallState(viewer.gizmo.active)", timeout=60000)
+    made = page.evaluate('viewer.wallState(viewer.gizmo.active).location')
+    assert abs(made[2] - floor) <= 64 and abs(ghost[2] - made[2]) < 1e-2, (floor, ghost, made)
+    page.evaluate('viewer.gizmo.undo()')
+    assert page.evaluate('viewer.gizmo.undoDepth()') == steps
+    page.evaluate('s => viewer.setSnapMode(s)', snap_was)
+    page.keyboard.press('Escape')
+    page.evaluate("viewer.setLook('neutral')")
+    return dict(floor=floor, wall=made[2])
+
+
 def check_cursor_floors(page):
     """A building's floors as the cursor's (the building cursor floors plan): the Buildings view's tick on a building of
     the project's, on for a new one (decision D2, since EXP-96); off, the cursor's floors over it are the map's; on, its
@@ -6978,6 +7021,8 @@ CHECKS = (
           'of the sun or moon\'s marker, the view\'s light, one undo step each', when=all_of(ON_BAR, version(43))),
     Check('sky-choice', on_page(check_sky_choice), 'the Sky row: another map\'s sky drawn in place of the map\'s own domes '
           'in the Game look, following the light as the bar moves, one undo step each', when=all_of(ON_BAR, version(43))),
+    Check('sky-ground', on_page(check_sky_ground), 'the map\'s sky domes are no ground in the Game look: the ground under a '
+          'point, and a wall drawn there', when=all_of(ON_BAR, version(43))),
     Check('align', on_page(check_align), 'Align'),
     Check('library', lambda c: check_library(c.page, c.is_bar), 'the Add panel: this map\'s pieces'),
     Check('cover', on_page(check_cover), 'cover blocks and invisible floors'),

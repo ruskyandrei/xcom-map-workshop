@@ -370,7 +370,7 @@ export function createLightsWiring({ $, actorPose, applyLighting, banner, baseMa
     const key = location.map(v => Math.round(v)).join(',');
     if (!floorCache.has(key)) {
       const hit = new THREE.Raycaster(new THREE.Vector3(location[0], location[2], location[1]), down).intersectObjects(pickables)
-        .find(h => roots.get(h.object.userData.objectId)?.visible);
+        .find(h => { const r = roots.get(h.object.userData.objectId); return r?.visible && !r.userData.source.environment; });
       floorCache.set(key, hit ? hit.point.y : null);
     }
     return floorCache.get(key);

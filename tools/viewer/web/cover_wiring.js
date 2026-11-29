@@ -194,7 +194,8 @@ export function createCoverWiring({ $, alongLine, camera, editChanged, gizmo, gr
   }
   /** The height (game z) of the map's surface straight below (x, y) from `fromZ`: the highest ground the line meets on a
    *  visible piece, by its collision where that has come (solidGround: a solid the line starts in gives its top), by the
-   *  drawn mesh until then; the editor's own hidden pieces skipped; null where there is none. */
+   *  drawn mesh until then; the editor's own hidden pieces skipped, and the sky's (a sky dome and its ground plane, shown
+   *  in the Game look: a line starts inside the dome's one solid, whose top is some 66000 up); null where there is none. */
   function groundAt(x, y, fromZ) {
     askLineCollision();
     groundRay.set(new THREE.Vector3(x, fromZ, y), new THREE.Vector3(0, -1, 0));
@@ -202,7 +203,8 @@ export function createCoverWiring({ $, alongLine, camera, editChanged, gizmo, gr
     const higher = z => { if (z != null && (top == null || z > top)) top = z; };
     for (const root of roots.values()) {
       const source = root.userData.source;
-      if (!root.visible || source.cover || !root.userData.parts?.length || !groundRay.ray.intersectsBox(groundBox(root))) continue;
+      if (!root.visible || source.cover || source.environment || !root.userData.parts?.length
+          || !groundRay.ray.intersectsBox(groundBox(root))) continue;
       const c = lineCollision?.get(source.mesh);
       if (c?.simple) for (const solid of c.solids) higher(solidGround(solid, root));
       else higher(groundRay.intersectObjects(root.userData.parts, false)[0]?.point.y);

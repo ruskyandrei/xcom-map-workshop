@@ -278,7 +278,9 @@ export function createDiagonalWiring({ $, camera, controls, flashHint, gizmo, li
     let up = null;
     for (const h of ray.intersectObjects(pickables)) {
       const root = roots.get(h.object.userData.objectId);
-      if (!root?.visible || !(root.userData.clippingPlanes || []).every(p => p.distanceToPoint(h.point) >= -0.01)) continue;
+      // (the sky's pieces, shown in the Game look, are no tile's floor: scene_pieces.js shownHit skips them too)
+      if (!root?.visible || root.userData.source.environment
+          || !(root.userData.clippingPlanes || []).every(p => p.distanceToPoint(h.point) >= -0.01)) continue;
       const point = [h.point.x, h.point.z, h.point.y], tile = tileOf([point[0], point[1], point[2] + 4], c);
       const floor = floors.get(tileKey(tile));
       if (floor !== undefined && Math.abs(floor - point[2]) < 16) return inGrid({ tile, z: floor, point });
