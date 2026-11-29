@@ -12,6 +12,10 @@ Statuses:
 
 ## Open now
 
+- F-269 (29 November, a quick Build of a project on LAbductor_FarmOutskirts with made walls in two roadhouse looks):
+  the Build's copy step stops on a made wall whose look's donor component saves no `FragmentBoundsMinZ`
+  (`RHWallStoreInteriorA_FRACTURED`): "saves no FragmentBoundsMinZ[0]". The page draws the wall and the compiler
+  passes it. Open, KB-42; another look is the workaround.
 - F-267 (29 November, a report on a quick Build of a project on LAbductor_FarmOutskirts): in a Build without baking,
   a made ground patch is lit in the game by one texel of the nearest lit piece's lightmap, a piece the project deletes
   included, and gets no sun when that piece has no sun shadow map. A 118 by 60 tile patch took a deleted UFO railing's
@@ -1930,6 +1934,25 @@ from the game, read offline from the built map and its exported light; not seen 
   bake). Rebuilt with it, the patch's sun shadow map has the building's, the corn's, the trees' and a rock plateau's
   shadows and none of the three shapes; the light stage wrote 447 lightmaps against 452 (the staged pieces no longer
   relit). Test: test_transplant's staged column is left out, and kept when removed.
+
+### F-269: A made wall whose look's donor saves no FragmentBoundsMinZ stops the Build
+**Open** (29 November 2026: a quick Build by 0.8.1 of a project on LAbductor_FarmOutskirts with eleven made walls, the
+outside ones in `RHWallStoreInteriorA_FRACTURED`, the inside ones in `RHWallEast_FRACTURED`, both of
+CSmallScout_Roadhouse; read from the Build's `native-copy.log`; nothing played).
+- **Seen.** The Build fails in `native_copy.py`: `ValueError: TheWorld.PersistentLevel.XComFracLevelActor_80.
+  FracturedStaticMeshComponent_30 saves no FragmentBoundsMinZ[0]`, from `frac_walls.add_walls` through
+  `component_data`. XComFracLevelActor_80 is the staged donor of the first look (the transplant log: the roadhouse's
+  XComFracLevelActor_5). The editor had drawn every wall, and the compiler reported no error and no warning of it.
+- **What the Build does.** For a fracturing donor, `component_data` writes `StaticMesh[0]`, `FragmentBoundsMinZ[0]`,
+  `FragmentBoundsMaxZ[0]` and `NumResourceIndices[0]` over the donor component's saved values, and raises when one
+  is not saved. Only a plain piece's missing `StaticMesh` is written anew. This donor's component saves no
+  `FragmentBoundsMinZ` (its class default stands), so the made wall can't be written on it.
+- **Checked.** With the outside walls changed to `RHWallWest_FRACTUREDB` (the roadhouse's XComFracLevelActor_24) and
+  nothing else, the same project builds, quick and baked; `RHWalInteriorA_FRACTURED` had built before. How many of
+  the catalogue's 344 wall looks have such a donor is not counted.
+- **To do.** Write the tag where the donor saves none, as `StaticMesh` is written for a plain piece (the three
+  values are the made mesh's own, so no value of the donor's is needed); until then, the looks listing or the
+  compiler should say which looks the Build can't make.
 
 ## Tiles, cover and placement
 ### F-157: Terror civilians stand on the map's stored tiles before the battle's rebuild, so a deleted piece's raised floors put them in the air

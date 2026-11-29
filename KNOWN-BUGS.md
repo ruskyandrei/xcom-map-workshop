@@ -175,3 +175,18 @@ line, and its finding in the [findings register](research/findings-register.md) 
   `piece_shadow` gives the made piece that piece's sun shadow map; a piece with none (anything inside the UFO) leaves
   the sun listed irrelevant, so the sun does not light the made piece at all.
 - **Finding.** [F-267](research/findings-register.md).
+
+### KB-42: A wall drawn in the look RH Wall Store Interior A stops the Build
+
+- **What happens.** A made wall given the look **RH Wall Store Interior A** (the roadhouse store's inside wall,
+  `RHWallStoreInteriorA_FRACTURED`) draws in the editor and compiles with no warning, and then the Build fails in
+  its copy step: "saves no FragmentBoundsMinZ[0]". Nothing is built. Other looks may do the same: only this one was
+  met.
+- **Since.** 0.7.0 (looks from any piece, custom geometry plan M4c).
+- **Workaround.** Choose another look for the wall. Of the same map, RH Wall East, RH Wall West and RH Wal Interior A
+  build.
+- **Cause.** `frac_walls.component_data` writes the made wall's fragment bounds over the donor component's own
+  `FragmentBoundsMinZ`, `FragmentBoundsMaxZ` and `NumResourceIndices` in place, and raises when the donor saves none
+  of one; this donor's component leaves `FragmentBoundsMinZ` at its default. The look catalogue offers the look all
+  the same, and the compiler does not check it.
+- **Finding.** [F-269](research/findings-register.md).
