@@ -188,3 +188,15 @@ line, and its finding in the [findings register](research/findings-register.md) 
 - **Cause.** A copy's lighting texture is one box over every rectangle its detail levels read of the source's
   lightmap sheet; where the map's bake put those rectangles in far corners of one sheet, the box is the whole sheet.
 - **Finding.** [F-273](research/findings-register.md).
+
+### KB-47: A Build fails at its last step if a file of the map's last build is open
+
+- **What happens.** A Build runs to its end and then stops with "Access is denied" and no new package, when the
+  folder of the same map's last build has a file open in another program: the game running that map, a copy or a
+  zip under way, a scanner. The last build stays as it was; the time of the Build is lost.
+- **Since.** The builds' journals (the last package moved aside before the new one is put in place).
+- **Workaround.** Close what has the last build open (the game above all) before building the map again, or
+  build once more.
+- **Cause.** The move of the last package's folder aside is not guarded and not tried again; Windows refuses it
+  while a file inside is open.
+- **Finding.** [F-275](research/findings-register.md).

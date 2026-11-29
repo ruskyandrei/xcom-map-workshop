@@ -12,6 +12,12 @@ Statuses:
 
 ## Open now
 
+- F-275 (29 November, a baked Build of 10 minutes that ended with a traceback): the Build's last step moves the last
+  build's folder aside, and stops with Windows' "Access is denied" when any file in that folder is open elsewhere
+  (KB-47). Not fixed.
+- F-274 (29 November, three built maps of 90 to 130 MB read offline): half to two thirds of a large built map is
+  lightmaps and shadow maps, of which most texels are read by no record, and a fifth is bytes nothing reads at all;
+  both compress to little only once zeroed. Not fixed; in the compressed builds plan.
 - F-273 (29 November, a baked Build of a project on LSmallScout_River, read from the Build's log): a copy of a piece
   whose detail levels read far-apart rectangles of one lightmap sheet carries the whole sheet: 168 copies of one pine
   held 3 MB each, 500 of the map's 540 MB of lightmaps. Another instance of the same piece copies at a few kilobytes
@@ -2118,6 +2124,49 @@ from the Build's log and from the map's package with `native_copy.lighting_boxes
   rectangles packed side by side in one small texture), in place of one box over all of them; the editor could also
   say, for a picked piece, what a copy of it carries.
 - **Known bug** KB-46.
+
+
+### F-274: What fills a large built map: lighting texels no record reads, and bytes nothing reads
+**Open** (29 November 2026: three maps built by 0.8.1, of 90.5, 128.9 and 130.0 MB, on bases of 8.8, 19.5 and
+12.6 MB, read offline with [built-map-size.py](evidence/built-map-size.py) and
+[built-map-lighting-size.py](evidence/built-map-lighting-size.py); nothing built or played for it).
+- **Where the bytes are.** Lightmaps and shadow maps held inside the map: 49.5, 54.7 and 72.1 MB. Bytes no export
+  and no table in use covers: 19.3, 30.6 and 23.7 MB (F-266 measured 7.2 MB on a smaller map). Meshes 7 to 20 MB,
+  other textures 6 to 8 MB, sounds 3 to 7 MB. All but the base map's own blocks is stored with no compression
+  (F-266): compressed as the game does it, the three would be about 35, 59 and 63 MB.
+- **The bytes nothing reads** are mostly whole old copies of objects each stage writes anew: the tile data's
+  container (1.7 to 3.0 MB, four or five of them a map), the level object, the brushes' polygons. Through zlib
+  they are 4.4, 6.6 and 5.1 MB; zeroed, nothing.
+- **The lighting texels nothing reads.** Each lighting texture is read through records (a mesh component's lightmap
+  at each detail level, a ShadowMap2D), each reading one rectangle. With a ring of two texels the rectangles cover
+  55% to 68% of the sheets several actors read, and far less of many copies' own textures: 4% of the farm's 75
+  shadow maps of 512 by 512 (26 MB; 46 of them copies of one hay bale of another map, F-273's shape again), 20%
+  of the snow town's 242 lightmaps of 512 by 128. A copy's texture is a box cut from its source's sheet and holds
+  the neighbours' lighting between its rectangles; a map's own sheets keep the texels of pieces that are gone.
+  Those texels are not zero, so they compress like lighting: through zlib the lighting is 14.0, 18.4 and 27.0 MB
+  as it is, and 9.7, 10.1 and 12.3 MB with every unread texel at zero in every mip.
+- **A copy's rectangles packed** in place of one box over them (F-273's fix) would take the copies' own textures
+  from 26.4, 48.0 and 50.1 MB to 16.4, 31.7 and 23.2 MB: what the game loads and holds, not only the file.
+- **Not worth changing.** One texture of 4.2 MB (`FX_Shared.T_Explosion_Smooth_SubUV`, 2,048 by 2,048, one mip)
+  comes inside the map with any car: the game's own maps hold it the same way. The intro copy beside the map is
+  the game's compressed blocks. The mips under the top are a quarter of the lighting and the game reads them.
+- **A fix would be** the compressed builds plan with two zeroing stages (the bytes nothing reads, the texels no
+  record reads), about a third of today's size on these maps, and the packing as a plan of its own.
+
+### F-275: A Build stops at its last step when a file of the last build is open elsewhere
+**Open** (29 November 2026: a baked Build of a project whose last build's map was being copied by another
+program when the Build finished; read from the traceback and `publication.publish`).
+- **Seen.** After ten minutes of relighting the Build ended with `PermissionError: [WinError 5] Access is denied`
+  from `Path(existing).rename(backup)` in [publication.py](../tools/viewer/publication.py), a traceback and no
+  package. The last build's folder was as it had been.
+- **Why.** `publish` moves the last package's folder aside before it puts the new one in place. Windows refuses to
+  rename a folder while any file in it is open. The move that follows is guarded (a `PublishError` with a
+  sentence); this one is not, and neither waits and tries again.
+- **What a user would meet.** The same with the game running on that map, a copy or a zip of the folder under
+  way, or a virus scanner reading the last build as the new one finishes.
+- **A fix would be** a few tries over some seconds, then a `PublishError` that says the last build's folder is in
+  use and that the new package is kept in the work folder, with the journal cleared.
+- **Known bug** KB-47.
 
 ### F-157: Terror civilians stand on the map's stored tiles before the battle's rebuild, so a deleted piece's raised floors put them in the air
 **Verified** (22 November 2026: a user's report; read offline from the game's scripts and the reported built map;
