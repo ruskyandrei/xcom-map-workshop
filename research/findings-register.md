@@ -12,6 +12,9 @@ Statuses:
 
 ## Open now
 
+- F-271 (29 November, a baked Build of a project on LSmallScout_River with a time of day): the Build's copy step
+  stops in `verify_sun` when the record's light brightness is 1.0 and the map's dominant light saves no Brightness
+  ("reads back None, not 1.0"). Open, KB-44; a brightness other than 1 is the workaround.
 - F-270 (29 November, two hidden runs on a project on LAbductor_FarmOutskirts): copies of `CornField`, a piece the
   export reads as colliding with nothing, close their tiles to movement in the game when placed with no flags, and
   leave them walked when walking, cover, sight and mouse are all set off. The compiler's `flags-no-collision` note
@@ -1977,6 +1980,19 @@ map uses outside its play area).
   there, none near the corn.
 - **To do.** Read both builds' copies (their collision members and the tile data under them), then correct the note
   and the Flags section, or the Build.
+
+### F-271: A sun record of brightness 1 fails the Build's read-back where the map's light saves no Brightness
+**Open** (29 November 2026: a baked Build by 0.8.1 of a project on LSmallScout_River whose `sun` record, made by the
+page's time bar at 8.7 hours, has `light.brightness` 1; read from the Build's `native-copy.log`; nothing played).
+- **Seen.** `native_lights.SunError: TheWorld.PersistentLevel.DominantDirectionalLight_0.
+  DominantDirectionalLightComponent_0: its Brightness reads back None, not 1.0`, from `write_and_verify` through
+  `verify_sun`, after every other stage of the copy had passed.
+- **Why.** The map's dominant light saves no `Brightness` (the class default, 1, stands). `apply_sun` writes a member
+  only where the record differs from the map's value, so it writes none; `verify_sun` reads the saved member (None)
+  and compares it with the record's 1.0, not with the default.
+- **Checked.** With the record's brightness set to 1.05 and nothing else changed the same project builds, baked, and
+  the light's turn and colour are written.
+- **To do.** `verify_sun` to read an unsaved member as its class default, as `apply_sun` does.
 
 ## Tiles, cover and placement
 ### F-157: Terror civilians stand on the map's stored tiles before the battle's rebuild, so a deleted piece's raised floors put them in the air
