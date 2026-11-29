@@ -3138,10 +3138,11 @@ def check_library_effects(browser, url):
     page.locator('#libAllKind').select_option('effects')
     page.locator('#libAllFilter').fill('Fire')
     page.wait_for_function("[...document.querySelectorAll('#libAllList .libitem canvas')].some(c => c.dataset.likeness)", timeout=120000)
-    # The pane hides on its row's mouseleave. The list is drawn again (its rows put back) whenever its size changes,
-    # which the busy row under it does while the pictures in view are read and drawn; the one time the wait for the
-    # pane to hide timed out (1 of 76 hovers, five pages at once), the list had been drawn again during that hover. So
-    # the pointer goes on a row once the list has settled: every picture in view drawn, none being read.
+    # The pane hides on its row's mouseleave. The list is drawn again whenever its size changes, which the busy row
+    # under it does while the pictures in view are read and drawn; the one time the wait for the pane to hide timed out
+    # (1 of 76 hovers, five pages at once), the list had been drawn again during that hover, which then put every row
+    # back. Rows in view stay in place since 29 November 2026 (below); the pointer still goes on a row once the list has
+    # settled: every picture in view drawn, none being read.
     page.wait_for_function("[...document.querySelectorAll('#libAllList .libitem canvas')].every(c => c.dataset.drawn)"
                            " && document.querySelector('#libAll .busyrow').hidden", timeout=120000)
     key = page.evaluate("document.querySelector('#libAllList .libitem canvas[data-likeness]').closest('.libitem').dataset.key")
@@ -3151,6 +3152,41 @@ def check_library_effects(browser, url):
     assert page.locator('#likenessPane').is_visible()
     page.mouse.move(900, 500)
     page.wait_for_function('viewer.likenessPane().hidden')
+    # the list scrolled with the wheel under a pointer at rest on the row: the pane goes with the scroll, the row's tip
+    # given back; and a pane still coming when the list scrolls never comes (the list put every row back as it
+    # scrolled, and the row moved from under the pointer got no mouseleave: the pane stayed beside it, or came up seconds
+    # later with the pointer elsewhere)
+    # (the row the pointer comes to rest on may play its own once the browser says it is there: only the first row's is
+    # looked for)
+    handle = row.element_handle()
+    row.hover()
+    page.wait_for_function('!viewer.likenessPane().hidden && viewer.likenessPane().shown', timeout=60000)
+    first = page.evaluate('viewer.likenessPane().shown')
+    top = page.evaluate("document.getElementById('libAllList').scrollTop")
+    page.mouse.wheel(0, 400)
+    page.wait_for_function("t => document.getElementById('libAllList').scrollTop !== t", arg=top, timeout=5000)
+    page.wait_for_function('s => viewer.likenessPane().shown !== s', arg=first, timeout=5000)
+    assert handle.evaluate('r => r.dataset.tip === undefined && r.title.startsWith("Particle system: ")'), handle.evaluate('r => [r.dataset.tip, r.title]')
+    page.mouse.move(900, 500)
+    page.evaluate("document.getElementById('libAllList').scrollTop = 0")
+    page.wait_for_function("k => document.querySelector(`#libAllList .libitem[data-key=\"${k}\"]`)", arg=key)
+    # (the cause, whatever a browser then does about the hover: every row was taken out and put back each time the list
+    # was drawn again; a scroll that keeps the rows in view now leaves them where they are, so the browser keeps the
+    # pointer's hover on its row. This browser gives the row put back its mouseleave; the app's and others don't)
+    page.evaluate("""() => { window.__rowsOut = []; window.__rowsWatch = new MutationObserver(ms => { for (const m of ms)
+      for (const n of m.removedNodes) window.__rowsOut.push(n.dataset?.key ?? null); });
+      window.__rowsWatch.observe(document.querySelector('#libAllList .libwindow'), { childList: true }); }""")
+    page.evaluate("document.getElementById('libAllList').scrollTop = 8")
+    page.wait_for_timeout(300)
+    rows_out = page.evaluate('window.__rowsWatch.disconnect(), window.__rowsOut')
+    assert rows_out == [], rows_out
+    page.evaluate("document.getElementById('libAllList').scrollTop = 0")
+    row.hover(); page.mouse.wheel(0, 400)                  # (well within the 300 ms the pane waits)
+    page.wait_for_timeout(2000)
+    assert page.evaluate('viewer.likenessPane().shown') != first, page.evaluate('viewer.likenessPane()')
+    page.mouse.move(900, 500)
+    page.wait_for_function('viewer.likenessPane().hidden')
+    page.evaluate("document.getElementById('libAllList').scrollTop = 0")
     # (sounds keep their marker: no likeness, no pane)
     page.locator('#libAllKind').select_option('sounds')
     page.wait_for_function("document.querySelector('#libAllList .libitem canvas')?.dataset.drawn")

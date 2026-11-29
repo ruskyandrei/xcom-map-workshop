@@ -416,6 +416,8 @@ export function createEffectsWiring({ $, actorPose, assetUrl, baseMatrix, camera
       const made = await likenessOfEntry(entry, 3).catch(() => null);
       if (token !== likenessPane.token) { made?.likeness.dispose(); return; }
       close();
+      // (read from another map, it may come seconds later: shown only if its row is still under the pointer)
+      if (made && (!item.isConnected || !item.matches(':hover'))) { made.likeness.dispose(); giveBack(); return; }
       if (!made) { giveBack(); return; }
       likenessPane.shown = made; likenessPane.sphere.set(new THREE.Vector3(0, 48, 0), 96);
       likenessPane.scene.add(made.likeness.group);

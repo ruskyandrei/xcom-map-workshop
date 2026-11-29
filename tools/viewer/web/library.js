@@ -80,6 +80,15 @@ export function createLibraryBrowser({ els, mapName, pixelRatio, template, paint
   const kept = new Set(), failed = new Set(), pictures = new Map();   // thumbnails: on the server; not drawable; loaded images
   const rows = new Map(), toPaint = [];
   let making = false;
+  // the effect's row the pointer is on (its preview playing beside it, or coming): let go when the list moves or is
+  // drawn again under the pointer, which gives the row no mouseleave
+  let hovered = null;
+  function letHoverGo() {
+    if (!hovered) return;
+    const item = hovered;
+    hovered = null;
+    onHover?.(null, item);
+  }
   const view = (() => { try { return JSON.parse(recall(VIEW)) ?? {}; } catch { return {}; } })();
   const anyMap = () => new Option('From any map', 'all');
   els.home.replaceChildren(anyMap());
@@ -286,7 +295,10 @@ export function createLibraryBrowser({ els, mapName, pixelRatio, template, paint
     item.onclick = choose;
     item.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); choose(); } };
     // an effect plays beside its row while the pointer is on it
-    if (!sound && !flare && onHover) { item.onmouseenter = () => onHover(entry, item); item.onmouseleave = () => onHover(null, item); }
+    if (!sound && !flare && onHover) {
+      item.onmouseenter = () => { hovered = item; onHover(entry, item); };
+      item.onmouseleave = () => { if (hovered === item) hovered = null; onHover(null, item); };
+    }
   }
   function filtered() {
     const words = els.filter.value.trim().toLowerCase().split(/\s+/).filter(Boolean);
@@ -342,7 +354,16 @@ export function createLibraryBrowser({ els, mapName, pixelRatio, template, paint
     const first = firstRow * cols, last = Math.min(shown.length, lastRow * cols);
     windowed.style.transform = `translateY(${firstRow * rowHeight}px)`;
     const visible = shown.slice(first, last);
-    windowed.replaceChildren(...visible.map(row));
+    // the rows in view put in the page, those already in it left where they are: a row taken out and put back loses
+    // the pointer's hover with no mouseleave (an effect's preview came up, or stayed, with the pointer elsewhere)
+    const next = visible.map(e => row(e)), keep = new Set(next);
+    for (const child of [...windowed.children]) if (!keep.has(child)) child.remove();
+    let at = windowed.firstElementChild;
+    for (const item of next) {
+      if (item === at) at = at.nextElementSibling;
+      else windowed.insertBefore(item, at);
+    }
+    if (hovered && !hovered.matches(':hover')) letHoverGo();
     for (const e of visible) {
       const item = rows.get(e.key);
       item.classList.toggle('on', e.key === chosen?.key);
@@ -429,7 +450,8 @@ export function createLibraryBrowser({ els, mapName, pixelRatio, template, paint
   });
   for (const control of [els.kind, els.home, els.sort, els.placeable, els.elsewhere, els.favourites])
     control.addEventListener('change', () => { els.list.scrollTop = 0; render(); });
-  els.list.addEventListener('scroll', () => { if (!els.box.hidden) draw(); });
+  // (the rows slide under a pointer at rest, which tells the one it was on nothing)
+  els.list.addEventListener('scroll', () => { letHoverGo(); if (!els.box.hidden) draw(); });
   new ResizeObserver(() => { if (!els.box.hidden) draw(); }).observe(els.list);
 
   return {
@@ -437,7 +459,7 @@ export function createLibraryBrowser({ els, mapName, pixelRatio, template, paint
     show(on) {
       els.box.hidden = !on;
       // (hidden, it leaves no rows in the page)
-      if (!on) { clearTimeout(scanTimer); windowed.replaceChildren(); return; }
+      if (!on) { clearTimeout(scanTimer); windowed.replaceChildren(); hovered = null; return; }
       if (!recipes) {
         recipes = recipesForScene();
         setKindOptions(els.kind, recipes);
