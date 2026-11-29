@@ -147,6 +147,19 @@ line, and its finding in the [findings register](research/findings-register.md) 
   rebuild over the deleted piece then finds the block and gives its cover.
 - **Finding.** [F-265](research/findings-register.md).
 
+### KB-40: New box draws over whole tiles at a level, whatever the Snap setting
+
+- **What happens.** In the Buildings view, **New box** (N) draws a box over whole tiles, at the level nearest the
+  point under the cursor and a storey high, with Snap off or at 24 too. Moving a box with its arrows and stretching
+  its faces follow the Snap setting (since 29 November 2026); drawing one does not.
+- **Since.** The Buildings view (prefab plan 5.3a).
+- **Workaround.** Draw it, then stretch its faces with Snap off (or type its Bottom and Top) and move it with its
+  arrows.
+- **Cause.** `startVolumeDrag` and `tileBox` in
+  [buildings_wiring.js](tools/viewer/web/buildings_wiring.js) count whole tiles from the grid's corner and the level
+  under the cursor. Following Snap needs a rule for a click with no drag, which has no footprint with Snap off.
+- **Finding.** None: an editor behaviour, read from the code.
+
 ### KB-41: In a quick Build, made ground and walls take one flat light from the nearest piece, deleted ones too, and no sun
 
 - **What happens.** Built without Bake the lighting, a made ground patch (or a made wall or floor) shows in the game

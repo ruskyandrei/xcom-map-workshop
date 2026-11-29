@@ -67,7 +67,8 @@ together in the editor and saved in the project (`groups`, section 4).
   original by `{ "package", "level", "actor" }`, an added one by `{ "added": actor }`. One of the project's buildings
   is `{ "building": id }`, its key `building|<id>`, and stands for all of its boxes. In the editor they move, turn,
   copy and go with the group whether drawn or not (outside the Buildings view, where each box is on its own); a
-  selection with a building moves by whole tiles and levels and turns by quarter turns about the vertical. A copy
+  selection with a building turns by quarter turns about the vertical, and moves as the snap setting says (by whole
+  tiles and levels until 29 November 2026, whatever the snap). A copy
   of the group has copies of its lights and a new building with the same floors. A member naming a building that
   is gone is dropped on save. The compiler takes `{building}`, warns of one that is not the project's
   (`group-member`) and passes over lights and buildings in break together.

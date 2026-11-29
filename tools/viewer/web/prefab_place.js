@@ -251,14 +251,13 @@ export function createPrefabPlace({ $, BUSY_PIECES, actorPose, assetUrl, banner,
     const groups = (doc.groups ?? []).map(g => ({ id: g.id, breakTogether: g.breakTogether === true, members: g.members.map(memberKey) }));
     if (plain) {
       return { entries, volumes, buildingMeta: meta, left, name: doc.name, groups, pivot: plain.pivot.map((v, k) => v + base[k]),
-               pivotIndex: Math.max(0, entries.findIndex(e => e.unit === plain.pivotActor)), gridLocked: volumes.length > 0 };
+               pivotIndex: Math.max(0, entries.findIndex(e => e.unit === plain.pivotActor)) };
     }
     const tiles = doc.floor?.tiles ?? [1, 1], mark = { id: doc.id, name: doc.name, revision: doc.revision ?? 0 };
     return { entries, volumes, buildingMeta: meta, left, name: doc.name, prefab: mark, wrap: mark, pivotIndex: 0,
              groups,
              // held by the middle of its footprint, on a tile corner
-             pivot: [base[0] + Math.round(tiles[0] / 2) * TILE, base[1] + Math.round(tiles[1] / 2) * TILE, base[2]],
-             gridLocked: volumes.length > 0 };
+             pivot: [base[0] + Math.round(tiles[0] / 2) * TILE, base[1] + Math.round(tiles[1] / 2) * TILE, base[2]] };
   }
   function canRecoverPrefabSources(doc, missing) {
     const actors = new Set(missing);
@@ -299,7 +298,7 @@ export function createPrefabPlace({ $, BUSY_PIECES, actorPose, assetUrl, banner,
     setClipboard(clip);
     if (clip.entries.length >= BUSY_PIECES) await nextFrame();
     startPlacing(clip, { prefab: p, key: `prefab:${p.id}` });
-    flashHint(`${p.name}${recovered ? ` · recovered ${plural(recovered, 'piece')} by recipe` : ''} · click to place it${clip.gridLocked ? ' (by whole tiles)' : ''} · R turns it`);
+    flashHint(`${p.name}${recovered ? ` · recovered ${plural(recovered, 'piece')} by recipe` : ''} · click to place it · R turns it`);
     return clip;
   }
   // A saved prefab's picture: drawn from the selection it was saved from, in a frame (drawPrefabPictures), and kept by

@@ -778,9 +778,9 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
     <a href="#align-to">Align section</a>.</li>
   <li><b>A typed position or turn</b> with snap on is taken as a move from where the piece stands, in the snap's steps;
     the hint line says so while you type. With snap off it is taken as typed.</li>
-  <li><b>Some things keep to the tile grid whatever the snap:</b> a building's floor boxes (and a group or prefab with a
-    building in it), the map grid's sides, spawn points, <a href="#diagonal">diagonal cover marks</a>, and a landing
-    zone's turn.</li>
+  <li><b>Some things keep to the tile grid whatever the snap:</b> the map grid's sides, spawn points,
+    <a href="#diagonal">diagonal cover marks</a>, and a landing zone's turn. A building's floor boxes move as the snap
+    says, but turn only by quarter turns about the vertical, since a box always stands square to the tile grid.</li>
 </ul>
 <h4 id="normal-view">The Normal view's switches</h4>
 <p>With the Normal view on, four switches stand under its row in the Views list (item 2 above). They let the normal
@@ -1189,8 +1189,8 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
   <li><b>They follow the group even when they are not drawn.</b> Pick any piece of the group and its lights and
     floor boxes move, turn, copy and are deleted with it, with both switches off too. (In the Lights view and
     the Buildings view each light and each box is on its own.)</li>
-  <li><b>A group with a building moves by whole tiles and turns by quarter turns</b>, whatever the snap, so the
-    floor boxes stay on the tile grid.</li>
+  <li><b>A group with a building moves as the snap says and turns by quarter turns</b>, whatever the snap, so the
+    floor boxes stay square to the tile grid.</li>
   <li><b>A copy of the group</b> has its own lights and a new building with the same floors.</li>
   <li>Lights and buildings take no part in <b>Break together</b>.</li>
   <li><b>Effects, sounds and lens flares</b> join a group the same way: select them with the pieces, with the Normal
@@ -1803,9 +1803,9 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
 <ul>
   <li><b>What you place is a copy.</b> Changing or deleting the prefab later changes nothing already placed, and a
     project doesn't need the prefab's file.</li>
-  <li><b>A prefab with a building in it</b> is placed by whole tiles, whole levels and quarter turns, whatever Snap
-    says, so its floor boxes stay on the tile grid. Any other prefab is placed as a piece is, in the
-    <a href="#snap">snap setting's steps</a>. A door, ladder, car, van or wall in it that lands off
+  <li><b>A prefab is placed as a piece is,</b> in the <a href="#snap">snap setting's steps</a>: at 96 by whole tiles
+    and levels, so a prefab's floor boxes stay on the tile grid; with snap off its ground goes on the point under the
+    cursor. <kbd>R</kbd> turns it by quarter turns. A door, ladder, car, van or wall in it that lands off
     <a href="#grid-rule">its grid</a> builds with a warning, and <b class="ui">Game pose</b> in the Align section
     moves the prefab so that it stands on it.</li>
   <li><b>In another map,</b> its pieces are brought from their home maps, as <a href="#add-all">pieces from other
@@ -2190,10 +2190,11 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
   <figcaption>A building of two floors: the ground floor's box in blue, the second floor's in orange and selected.</figcaption>
 </figure>
 <ol class="legend">
-  <li data-n="1"><b>The top's handle:</b> drag a white dot to stretch that face. The top and the bottom go to levels.</li>
-  <li data-n="2"><b>A side's handle:</b> a side goes to the tile lines. Hold <kbd>Alt</kbd> for steps of 8 units. Each
-    dot stands off its face on a thin line, clear of the arrows.</li>
-  <li data-n="3"><b>The Move tool's arrows</b> move the whole box, by whole tiles and levels. A box is never turned.</li>
+  <li data-n="1"><b>The top's handle:</b> drag a white dot to stretch that face, as the <a href="#snap">snap setting</a>
+    says: smoothly with snap off, in steps of 24 at 24, and at 96 the top and the bottom go to levels.</li>
+  <li data-n="2"><b>A side's handle:</b> the same, a side going to the tile lines at 96. Hold <kbd>Alt</kbd> for steps
+    of 8 units. Each dot stands off its face on a thin line, clear of the arrows.</li>
+  <li data-n="3"><b>The Move tool's arrows</b> move the whole box, as the snap setting says. A box is never turned.</li>
   <li data-n="4"><b>Bottom</b> and <b>Top:</b> the heights the box runs between. They can be typed.</li>
   <li data-n="5"><b>Building</b> and <b>Floor:</b> which building the box is a part of, and which of its floors
     (1 is the ground floor). <b class="ui">New building</b> in the list starts another.</li>
@@ -2317,7 +2318,7 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
     are still clicked as usual. <kbd>Ctrl</kbd> or <kbd>Shift</kbd>+click adds it to the pieces selected, and
     <a href="#boxselect">Box select</a> takes it with them.</li>
   <li><b>A building is picked whole here:</b> all its boxes, on every floor. Single boxes are the Buildings view's.</li>
-  <li><b>It moves by whole tiles and levels, and turns by quarter turns</b>, and so does everything selected with
+  <li><b>It moves as the snap setting says, and turns only by quarter turns</b>, and so does everything selected with
     it.</li>
   <li><b>Copy and paste</b> (with at least one piece selected too) make a new building with the same floors beside
     the copied pieces. <b>Delete</b> removes the building's boxes; the pieces stay unless they are selected too.</li>

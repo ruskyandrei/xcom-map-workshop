@@ -148,8 +148,10 @@ export function createGizmo({ world, camera, dom, orbit, roots, baseMatrix, onEd
   // The piece whose pose rule Align to game pose keeps (alignToGamePose): the active piece if it has one, else the
   // first of the group that has. null when none has, or the map has no tile grid. Under any snap it moves as any piece
   // does, so a piece on its rule stays on it under tile snap (the Build warns of a pose off the grid).
-  // A selection with a building's box in it (tiles(root)) moves by whole tiles and levels and turns by quarter turns
-  // about the vertical, whatever the snap: a box stays a box of the tile grid.
+  // A selection with a building's box in it (tiles(root)) moves as the snap setting says, as any selection does (the
+  // Build takes a floor box at any place and height: the map's own stand off the levels), and turns only by quarter
+  // turns about the vertical, whatever the snap: a box is kept square to the tile grid, the one way a floor box is
+  // stored.
   const boxed = () => group.some(tiles);
   function ruleOf(targets) {
     const origin = gridOrigin();
@@ -258,7 +260,7 @@ export function createGizmo({ world, camera, dom, orbit, roots, baseMatrix, onEd
     const copy = shiftDown && controls.mode === 'translate' && copyDrag ? copyDrag.begin() : null;
     drag = { proxy: proxy.matrix.clone(), position: proxy.position.clone(), quaternion: proxy.quaternion.clone(),
              targets: group, before: group.map(r => r.matrix.clone()),
-             // tiles(root): a building's box; with one in the selection it all moves by whole tiles and levels
+             // tiles(root): a building's box; with one in the selection it all moves along the world's axes
              tiles: boxed(), copy };
     cancelled = false;
   });
@@ -272,9 +274,9 @@ export function createGizmo({ world, camera, dom, orbit, roots, baseMatrix, onEd
     }
     // A move goes in the snap setting's steps from where the drag started (fine 24, tile 96 across and 64 up), so a
     // piece keeps its offset from the grid; along the piece's own axes when the gizmo shows them (local space). A
-    // building's box moves by whole tiles and levels of the world, whatever the snap.
+    // selection with a building's box steps along the world's axes, its box being square to them.
     if (controls.mode === 'translate') {
-      const steps = drag.tiles ? SNAP_STEPS.tile : stepsOf(snap);
+      const steps = stepsOf(snap);
       if (steps.across || steps.up) {
         const d = proxy.position.clone().sub(drag.position);
         const own = controls.space === 'local' && !drag.tiles ? drag.quaternion : null;

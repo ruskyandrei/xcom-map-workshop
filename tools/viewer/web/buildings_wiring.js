@@ -40,8 +40,9 @@ import { allRoots, boxesShown, builderMode, buildingMeta, buildings, buildingsVe
          pickCentres, pickDrag, pickedSpawn, pickHits, pickTool, placing, roots, selected, setBoxesShownValue,
          setBuildingsValue, setBuildingsVersion, setLightsOn, setLiveCache, setMergedBuildings, setMissionDragView,
          setOwnPickedValue, setPickBoxValue, setPickCentres, setPickDrag, setPickHits, setPickToolValue, setVolumeDrag,
-         setVolumesOn, setVolumeToolValue, spawnPlacing, volumeDrag, volumeRoots, volumesOn, volumeTool,
+         setVolumesOn, setVolumeToolValue, snapMode, spawnPlacing, volumeDrag, volumeRoots, volumesOn, volumeTool,
          zonesOn } from './editor_state.js';
+import { stepWords, typedStep } from './snap_steps.js';
 import { buildingProblems, buildingUnordered, CURSOR_NEAR, cursorAreas, cursorMiss, floorsAround, floorsOf, LISTED_CLASSES,
          STOREY_HEIGHT, storeysOver, touchedFloors, vanBuildingFate, vanCopies, vanOwnBuilding } from './floors.js';
 import { scaleMarker } from './lights_view.js';
@@ -552,7 +553,7 @@ export function createBuildingsWiring({ $, boxOf, builderBounds, camera, chosenS
     const id = newBuilding();
     addVolumes(floors.map((f, k) => ({ box: f.boxes[0], floor: k })), id);
   }
-  // ---- the selected box's six face handles: a drag stretches that face, to tile lines and levels (Alt: 8 units)
+  // ---- the selected box's six face handles: a drag stretches that face as the snap setting says (faceTo; Alt: 8 units)
   const FACES = [['x0', 0, -1], ['x1', 0, 1], ['y0', 1, -1], ['y1', 1, 1], ['z0', 2, -1], ['z1', 2, 1]];
   const FACE_WORDS = { x0: 'West side', x1: 'East side', y0: 'South side', y1: 'North side', z0: 'Bottom', z1: 'Top' };
   const volumeHandleLayer = new THREE.Group(); world.add(volumeHandleLayer);
@@ -627,7 +628,7 @@ export function createBuildingsWiring({ $, boxOf, builderBounds, camera, chosenS
     volumeHover = key;
     renderer.domElement.style.cursor = key ? 'grab' : volumeTool || pickTool ? 'crosshair' : '';
     renderer.domElement.title = !key ? '' : key === 'move' ? 'Drag to move the box over the ground'
-      : volumesOn ? `${FACE_WORDS[key]}: drag to stretch the box (to tile lines and levels; Alt for steps of 8)`
+      : volumesOn ? `${FACE_WORDS[key]}: drag to stretch the box (${faceWords(key)}; Alt for steps of 8)`
         : spawnVolumeHandle() ? `${FACE_WORDS[key]}: drag to stretch the no-spawn volume (to tile lines and levels; Alt for steps of 8)` : `${FACE_WORDS[key]}: drag to stretch the box`;
   }
   // Where the pointer's ray comes nearest a line through `origin` along game axis `axis`: the coordinate on that axis.
@@ -709,6 +710,16 @@ export function createBuildingsWiring({ $, boxOf, builderBounds, camera, chosenS
     }
     return grid.origin[axis] + Math.round((value - grid.origin[axis]) / grid.size[axis]) * grid.size[axis];
   }
+  // A floor box's face dragged `moved` from `start` along game axis `axis`, as the snap setting says: smoothly with snap
+  // off, in steps of 24 on the distance dragged at fine (snap_steps.js typedStep), to the tile lines and levels at tile
+  // (a cursor floor's start near by winning, snapTo, unless `box` is null); Alt (`fine`) steps of 8 under any.
+  function faceTo(start, moved, axis, fine, box) {
+    if (fine || snapMode === 'tile') return snapTo(start + moved, axis, fine, box);
+    return typedStep(start + moved, start, snapMode, axis === 2 ? 'up' : 'across');
+  }
+  // How a floor box's face moves under the snap setting, for its handle's tip: "smoothly", "in steps of 24 units", "to
+  // the tile lines" or "to the levels".
+  const faceWords = key => (snapMode === 'tile' ? (key[0] === 'z' ? 'to the levels' : 'to the tile lines') : stepWords(snapMode, { up: key[0] === 'z' }));
   function volumeHint(message) {
     const hint = $('dragHint');
     clearTimeout(hintTimer);
@@ -785,7 +796,7 @@ export function createBuildingsWiring({ $, boxOf, builderBounds, camera, chosenS
       if (at == null || d.from == null) return;
       const least = axis === 2 ? 16 : 24, box = [...d.before];
       const ownFloors = buildingMeta.get(d.root?.userData.volume.building)?.cursorFloors === true;
-      let value = snapTo((side < 0 ? d.before[axis] : d.before[axis + 3]) + at - d.from, axis, e.altKey, ownFloors ? null : d.before);
+      let value = faceTo(side < 0 ? d.before[axis] : d.before[axis + 3], at - d.from, axis, e.altKey, ownFloors ? null : d.before);
       if (side < 0) { value = Math.min(value, d.before[axis + 3] - least); box[axis] = value; }
       else { value = Math.max(value, d.before[axis] + least); box[axis + 3] = value; }
       setVolumeBox(d.root, box);
@@ -1057,7 +1068,7 @@ export function createBuildingsWiring({ $, boxOf, builderBounds, camera, chosenS
   $('volumeCopy').onclick = () => (volumesOn ? copyVolumes() : copySelection());
   $('volumeDelete').onclick = () => (volumesOn ? deleteVolumes() : deleteSelection());
   // The Normal button's Floor boxes switch: the project's boxes drawn in the normal view. A click on a box's edge, or the select
-  // box, then takes its whole building with whatever else is picked; it moves by whole tiles and turns by quarter turns,
+  // box, then takes its whole building with whatever else is picked; it moves as the snap says and turns by quarter turns,
   // is copied with its pieces as a new building, and deleted. Stretching a box and its floor stay the Buildings view's.
   function setBoxesShown(on) {
     setBoxesShownValue(Boolean(on) && data?.scope === 'map' && !data.preview);

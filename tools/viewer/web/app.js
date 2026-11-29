@@ -227,7 +227,7 @@ const gizmo = createGizmo({ world, camera, dom: renderer.domElement, orbit: cont
                             // (a free-form made piece stands anywhere: its template's pose rule is not its own)
                             recipe: root => (root.userData.light || root.userData.volume || root.userData.effect || isFree(root.userData.source.added?.generated)
                               ? null : recipeOf(root.userData.source)), gridOrigin,
-                            // a building's box moves by whole tiles and levels, whatever the snap
+                            // a building's box: moves as the snap says, turns only by quarter turns about the vertical
                             tiles: root => Boolean(root.userData.volume),
                             // Shift on a move handle drags a copy
                             copyDrag: { begin: () => copyDragBegin(), end: (token, delta) => copyDragEnd(token, delta) } });

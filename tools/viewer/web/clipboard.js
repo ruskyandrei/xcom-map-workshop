@@ -298,9 +298,8 @@ export function createClipboard({ $, actorPose, addedEffect, addedLight, addedOb
     if (!point) return null;
     let [x, y, z] = [point.x, point.z, point.y];
     const [px, py] = clip.pivot;
-    // a prefab with a building goes by whole tiles and levels, whatever the snap (a building's box is one of the tile
-    // grid): its pivot is a tile corner at ground level
-    if (clip.gridLocked) return [px + Math.round((x - px) / TILE) * TILE, py + Math.round((y - py) / TILE) * TILE, clip.pivot[2] + Math.round((z - clip.pivot[2]) / LEVEL) * LEVEL];
+    // (a prefab or copy with a building goes as the snap says too: tile snap keeps its boxes on the tile grid, snap off
+    // puts a prefab's ground on the point under the cursor)
     [x, y] = droppedAcross([x, y], [px, py], snapMode);
     // a prefab from the library (its pivot on the tile grid's base): up and down in the snap's steps from there too, so
     // its pieces with a pose rule keep their height on the grid under a snap; snap off, as picked

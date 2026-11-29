@@ -2361,8 +2361,9 @@ def check_cursor_floors(page):
 
 def check_floor_boxes(page):
     """View options' Floor boxes: off at first; on, the project's floor boxes are drawn in the normal view, where a
-    click on a box's edge or the select box takes the whole building. It moves by whole tiles and turns by quarter
-    turns with what is picked, is copied with a piece as a new building, and deleted; each one undo step."""
+    click on a box's edge or the select box takes the whole building. It moves as the snap setting says (a drag of
+    its arrows: smoothly with snap off, by levels at tile snap) and turns by quarter turns with what is picked, is
+    copied with a piece as a new building, and deleted; each one undo step."""
     if not page.evaluate("viewer.data.scope === 'map' && !viewer.data.preview && Boolean(viewer.data.tileGrid?.origin)"):
         return skip('floor-boxes', 'needs a map (not a preview) with a tile grid', whole=True)
     state = page.evaluate('viewer.projectState()')
@@ -2406,6 +2407,41 @@ def check_floor_boxes(page):
     assert (turned[0][0][0] + turned[0][0][3]) / 2 == (low[0] + low[3]) / 2 + 96
     page.keyboard.press('Control+z'); page.keyboard.press('Control+z')
     assert page.evaluate(boxes) == [[[low], [high]]]
+    # a drag of its up arrow, as TransformControls makes one, goes as the snap setting says (until 29 November 2026 a
+    # building went by whole tiles and levels whatever the snap): 56 up is 56 with snap off, the nearest level at tile
+    lift = lambda dz: page.evaluate('''dz => { const c = viewer.gizmo.controls, p = c.object; c.dispatchEvent({type: 'mouseDown'});
+        p.position.y += dz; p.updateMatrixWorld(true); c.dispatchEvent({type: 'objectChange'}); c.dispatchEvent({type: 'mouseUp'}); }''', dz)
+    up = lambda b, dz: [b[0], b[1], b[2] + dz, b[3], b[4], b[5] + dz]
+    snap_was = page.evaluate('viewer.gizmo.snap')
+    page.evaluate('id => viewer.select(id)', ids[0])
+    for snap, dz in (('off', 56), ('fine', 48), ('tile', 64)):
+        page.evaluate('s => viewer.setSnapMode(s)', snap)
+        lift(56)
+        assert page.evaluate(boxes) == [[[up(low, dz)], [up(high, dz)]]], (snap, page.evaluate(boxes))
+        page.keyboard.press('Control+z')
+    page.evaluate('s => viewer.setSnapMode(s)', snap_was)
+    assert page.evaluate(boxes) == [[[low], [high]]]
+    # in the Buildings view the top's handle, dragged 40 up with the mouse, stretches it 40 with snap off (to the
+    # levels whatever the snap until 29 November 2026) and to a level at tile snap
+    page.evaluate('viewer.setVolumesShown(true)')
+    page.evaluate('id => viewer.select(id)', ids[0])
+    top = [(low[0] + low[3]) / 2, (low[1] + low[4]) / 2, low[5]]
+    rise = [b - a for a, b in zip(page.evaluate('p => viewer.screenOf(p)', top), page.evaluate('p => viewer.screenOf(p)', top[:2] + [top[2] + 40]))]
+    for snap in ('off', 'tile'):
+        page.evaluate('s => viewer.setSnapMode(s)', snap)
+        x, y = page.evaluate("viewer.volumeHandle('z1')")
+        page.mouse.move(x, y); page.mouse.down()
+        page.mouse.move(x + rise[0], y + rise[1], steps=6)
+        page.mouse.up()
+        got = page.evaluate(boxes)[0][0][0][5]
+        if snap == 'off':
+            assert abs(got - (low[5] + 40)) < 4, (snap, got, low)
+        else:
+            assert abs(got - (low[5] + 40)) > 10, (snap, got, low)
+        page.keyboard.press('Control+z')
+        assert page.evaluate(boxes) == [[[low], [high]]]
+    page.evaluate('s => viewer.setSnapMode(s)', snap_was)
+    page.evaluate('viewer.setVolumesShown(false)')
     # the select box takes it, with the pieces
     page.evaluate('viewer.select(null)')
     page.evaluate('box => viewer.setPickBox(box)', [low[0] + 80, low[1] + 30, low[2] + 80, low[0] + 110, low[1] + 60, low[2] + 110])
@@ -5934,7 +5970,10 @@ def prefab_library(browser, url):
     page.evaluate("id => viewer.prefabApi.load(id).then(d => viewer.prefabApi.save(id, { ...d, name: 'Smoke prefab' }, d.revision))", saved['id'])
     state = page.evaluate('viewer.editState()')
     assert len(state['added']) == 0 and len(state['buildings']) == 1 and len(state['groups']) == 1
-    # placed from the tab: a preview with the building's boxes, by whole tiles; one group, marked with the prefab
+    # placed from the tab: a preview with the building's boxes, at tile snap by whole tiles and levels (whatever the
+    # snap until 29 November 2026; now as the snap setting says); one group, marked with the prefab
+    snap_was = page.evaluate('viewer.gizmo.snap')
+    page.evaluate("viewer.setSnapMode('tile')")
     count, lit = page.evaluate('viewer.roots.size'), page.evaluate('viewer.lightRoots.size')
     page.evaluate('viewer.select(null)')
     page.keyboard.press('p')
@@ -6021,6 +6060,25 @@ def prefab_library(browser, url):
     wheels = [e for e in page.evaluate('viewer.editState().added') if e.get('from') and e['from']['actor'] in car['members']]
     assert len(wheels) == 4 * ids['cars'] and len({e['prefab'] for e in wheels}) == 4, sorted({e['prefab'] for e in wheels})
     page.keyboard.press('Control+z')
+    # with snap off the prefab with the building goes where the cursor is, its ground on the point under it (what a
+    # clip of nothing held by its own point is placed at); at tile snap by whole tiles and levels from its pivot
+    page.evaluate("viewer.setSnapMode('off')")
+    assert page.evaluate("id => viewer.choosePrefab(viewer.prefabs.list().find(p => p.id === id)).then(c => Boolean(c?.entries.length))", saved['id'])
+    page.wait_for_function('viewer.placing()?.fromList')
+    at = spot(0.6, 0.55)
+    frames = lambda: page.evaluate('() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))')
+    # (where the preview puts the prefab's pivot: the preview's move, unturned, plus the pivot; game axes)
+    target = lambda: page.evaluate('''() => { const m = viewer.placing().ghost.matrix.elements, p = viewer.clipboard().pivot;
+        return [m[12] + p[0], m[14] + p[1], m[13] + p[2]]; }''')
+    page.mouse.move(*at); page.wait_for_function('viewer.placing()?.ghost.visible'); frames()
+    hit = page.evaluate('at => { const h = viewer.pick(...at); return h && [h.point.x, h.point.z, h.point.y]; }', list(at))
+    free = target()
+    assert hit and max(abs(a - b) for a, b in zip(hit, free)) < 1e-3, (hit, free)
+    page.evaluate("viewer.setSnapMode('tile')"); frames()
+    held, pivot = target(), page.evaluate('viewer.clipboard().pivot')
+    assert all(abs((held[k] - pivot[k]) / step - round((held[k] - pivot[k]) / step)) < 1e-3 for k, step in ((0, 96), (1, 96), (2, 64))), (held, pivot)
+    page.keyboard.press('Escape')
+    page.evaluate('s => viewer.setSnapMode(s)', snap_was)
     # a prefab with two of the same car, written by hand and imported: two cars, each moving on its own
     doc = page.evaluate("id => viewer.prefabApi.load(id)", saved['id'])
     one = [p for p in doc['pieces'] if p.get('from') and p['from']['actor'] in car['members']]
@@ -6032,10 +6090,10 @@ def prefab_library(browser, url):
     taken = page.evaluate("doc => viewer.prefabApi.importFile(doc)", twin)
     assert taken['revision'] == 1 and len(listed()) == 2
     before = page.evaluate('viewer.roots.size')
-    clip = page.evaluate("id => viewer.choosePrefab(viewer.prefabs.list().find(p => p.id === id) ?? { id, name: 'Two cars' }).then(c => ({ entries: c.entries.length, left: c.left, locked: c.gridLocked }))", twin['id'])
+    clip = page.evaluate("id => viewer.choosePrefab(viewer.prefabs.list().find(p => p.id === id) ?? { id, name: 'Two cars' }).then(c => ({ entries: c.entries.length, left: c.left }))", twin['id'])
     # (placed as the snap setting says: a prefab of pieces with a pose rule is held to whole tiles no longer, since
-    # 21 November 2026; Align to game pose puts a piece on its rule; a prefab with floor boxes still goes by tiles)
-    assert clip == dict(entries=2 * ids['parts'], left=[], locked=False), clip
+    # 21 November 2026, and one with floor boxes since 29 November; Align to game pose puts a piece on its rule)
+    assert clip == dict(entries=2 * ids['parts'], left=[]), clip
     click_placement(spot(0.55, 0.45))
     assert page.evaluate('viewer.roots.size') == before + 2 * ids['parts']
     fresh = [e for e in page.evaluate('viewer.editState().added') if e.get('from') and e['from']['actor'] in car['members']][-2 * ids['cars']:]
