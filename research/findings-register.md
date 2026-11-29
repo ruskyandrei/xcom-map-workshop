@@ -12,9 +12,6 @@ Statuses:
 
 ## Open now
 
-- F-272 (29 November, four hidden runs on two cleared maps): cover blocks give cover and refuse a destination, and
-  soldiers still walk through them; so with a boxcar copied from URB_Trainyard. Only a piece with collision of its
-  own (the trainyard's locomotive) stopped a soldier. Open, KB-45.
 - F-271 (29 November, a baked Build of a project on LSmallScout_River with a time of day): the Build's copy step
   stops in `verify_sun` when the record's light brightness is 1.0 and the map's dominant light saves no Brightness
   ("reads back None, not 1.0"). Open, KB-44; a brightness other than 1 is the workaround.
@@ -1997,9 +1994,10 @@ page's time bar at 8.7 hours, has `light.brightness` 1; read from the Build's `n
   the light's turn and colour are written.
 - **To do.** `verify_sun` to read an unsaved member as its class default, as `apply_sun` does.
 
-### F-272: On a cleared map soldiers walk through cover blocks, which still give cover and refuse a destination
-**Open** (29 November 2026: hidden runs in the lab copy, Long War 2.x, on baked Builds by 0.8.1 of two cleared
-projects: one on LSmallScout_River with a train of URB_Trainyard's cars across it, one on EWI_ChryssalidHive).
+### F-272: Soldiers seemed to walk through cover blocks on a cleared map; they go round them
+**Verified, no bug** (29 November 2026, later: three more hidden runs in the lab copy, Long War 2.x, with the game's
+own path drawing and two tactical saves read tile by tile; the first reading below was the combat log's count). The
+first report, kept as it was found:
 - **The train.** A locomotive (`Engine_LOD`, a StaticMeshActor), a boxcar (base, roof, two `boxCarSides_FRACTURED`,
   ends and doors, copied a quarter turn and whole tiles from its place), a flat car, a tanker and a hopper stand on
   one line, two tiles deep. With no cover block a soldier walked straight through the tanker and ended inside it.
@@ -2015,8 +2013,40 @@ projects: one on LSmallScout_River with a train of URB_Trainyard's cars across i
   already marked" for the cars' and "65 seeded, 415 already marked" for the locomotive's), and whether the
   locomotive stops a soldier by its own collision or its block's. EXP-58's blockers stopped units on a map with its
   own tile data.
-- **To do.** Read the tiles under a block in a cleared build against a build of a map that is not cleared; a game
-  check of one blocker on each.
+- **To do** (then). Read the tiles under a block in a cleared build against a build of a map that is not cleared; a
+  game check of one blocker on each.
+
+What was read afterwards:
+- **"Moved N tiles" is not the path.** Long War's combat log line, which `hidden_game.py goto` prints, is
+  `int(distance(the path's start, where the unit ends) / 96)` (`RebalanceMutator`): the straight distance, whatever
+  way the unit went. A move round a block reads as one straight across it (two tiles north to south of a block one
+  tile deep: "moved 1 tiles", from 184 units).
+- **The tiles are as the Build writes them.** A cleared LSmallScout_River with nine blocks (quick Build) and the
+  reported baked Build were each saved in the game (F10 in a `--saving` session) after the battle's rebuild, and the
+  save's tile stores read (the static, cover and floor stores in the map's layout, but a link's path object is 8
+  bytes in a save). Under a high block every level the box fills is fully occupied (`0x8000` without `0x10000`) with
+  no floor; the tiles beside it carry the pathing bit toward it and the cover; no plain, climb or drop link of a
+  floor beside it leads into the block's tiles. The tiles the Build wrote (`start_tiles`) and the save's agree but for
+  the seed bit and the 2-by-2 bit.
+- **The game's path goes round.** With the cheat manager's path drawing (`DebugPaths original 1 | DebugPaths final
+  1`: the tile path in green, the line walked over it) and the cursor on a tile across a block: on the test map, from
+  two tiles north of a three-tile block to two south, the path goes west, through the two-tile gap at its end, and
+  back; on the reported build, from north of the boxcar's block to south of it, east through the one-tile gap
+  between it and the locomotive's block and back ("moved 6 tiles", the straight distance); past the locomotive's
+  twelve-tile block, round its east end. A soldier inside a closed ring of four high blocks round one tile could be
+  ordered nowhere ("did not move" north and east, `PathActionEmpty: True` outside, the move border round his own tile
+  only) and had cover 50. Cover 50 beside each block, `PathActionEmpty: True` on its tiles, as first seen.
+- **So** a cover block stops soldiers as a solid piece does, on a cleared map as on another; the first runs' "walked
+  straight across" was the count above (and, with no block, a train car with no collision of its own is walked
+  through, as it should be). KB-45 is taken out with no change to the Build.
+- **Also seen in the save.** A high block's top is a floor of the block (not a destination: no `0x400000`), and the
+  floors beside it have JumpUp and WallClimb links onto it and DropDown links off it, as the game's own crates and
+  cars have. A soldier takes neither (`bCanUse_eTraversal_JumpUp` and `_WallClimb` False for `eChar_Soldier` in
+  `DefaultGameCore.ini`); an alien that may (Long War 2.x's records give JumpUp to Thin Men, Ethereals, Chryssalids
+  and Berserkers, WallClimb to Chryssalids) could cross a block over its top, a leap onto nothing where the block
+  stands under nothing. Not seen in the game.
+- **Test bed.** One soldier move with the path drawn and a shot settles such a question; the game-test skill says
+  so now.
 
 ## Tiles, cover and placement
 ### F-157: Terror civilians stand on the map's stored tiles before the battle's rebuild, so a deleted piece's raised floors put them in the air

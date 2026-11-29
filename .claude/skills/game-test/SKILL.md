@@ -147,6 +147,11 @@ Places are world units; a tile is 96 wide and tile centres sit 96 apart (read re
 - **Move**: `goto`. It answers "stands on" or "did not move". No move means no path: the tile holds a prop, is out of
   reach, or is on another storey than the one picked. After a move the game goes on to the next soldier; one without
   moves left is no longer in Tab's round.
+- **Which way he went**: the combat log's "moved N tiles" (which `goto` prints) is Long War's straight distance from
+  where the move started to where it ended, not the path: a walk round a wall reads the same as one straight across
+  it (F-272). To see the path, `console DebugPaths original 1 | DebugPaths final 1` draws the tile path (green) and
+  the line walked; `aim` at the destination and take a shot before ordering the move. A move is over in a second or
+  two, too fast for shots or readbacks during it.
 - **Storeys**: `--floor 0` is the ground and the inside of a building (its roof is cut away for the pick); roofs and
   upper storeys need a higher one, and the game takes the ladder or stairs by itself. Read the height `aim` reports
   to see which storey a number is on that map. Aim at an upper storey from within about ten tiles.

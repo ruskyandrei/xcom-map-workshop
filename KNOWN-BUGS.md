@@ -218,18 +218,3 @@ line, and its finding in the [findings register](research/findings-register.md) 
   `Brightness` as the default 1, so it writes nothing; `verify_sun` then reads the member back as None and compares
   it with the record's 1.0 without the default.
 - **Finding.** [F-271](research/findings-register.md).
-
-### KB-45: On a cleared map a cover block gives cover and takes no soldier, but soldiers walk through it
-
-- **What happens.** High and low cover blocks laid over scenery that stops no one (the trainyard's tanker, hopper and
-  flat car on a cleared LSmallScout_River; a snowy pine on a cleared EWI_ChryssalidHive) give the tiles beside them
-  the right cover, and no soldier can be ordered onto a tile under one (`PathActionEmpty: True`). A soldier ordered
-  to the far side still walks straight across the block's tiles, through the piece it stands under. It is the same
-  whether the block lies a few units inside the tile lines or exactly on them. A boxcar copied from URB_Trainyard,
-  its sides fracturing walls, is crossed the same way.
-- **Since.** Not known (first met on 0.8.1; the blockers of EXP-58 stopped units on a map that was not cleared).
-- **Workaround.** None found. Where a piece must stop movement, use one whose own collision does: the locomotive
-  (`Engine_LOD`) did, and so do the game's props.
-- **Cause.** Not found. The tiles under the block refuse a destination, so its collision is there; what the Build
-  writes for those tiles' passing on a cleared map (one rebuild volume over the grid) was not read.
-- **Finding.** [F-272](research/findings-register.md).
