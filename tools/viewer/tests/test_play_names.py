@@ -160,11 +160,48 @@ class BesideAPack(PlayInstalls, unittest.TestCase):
     def test_the_plays_intro_copy_picks_the_landing_by_the_plays_map(self):
         """The build's own copy of the landing intro (intro_copy.make on the game's) is installed for a play with its
         switches naming the play's map where they named the map, the Build's copy left as it was."""
+        self.plays_intro(compressed=False)
+
+    @unittest.skipUnless(INTRO and INTRO.exists(), NO_INTRO)
+    def test_the_plays_intro_copy_of_a_compressed_build_too(self):
+        """A Build compresses its packages last (F-266), and a compressed copy's bytes spell no map name: the play
+        reads it decoded, and its switches name the play's map all the same. (Left as the Build named them, the
+        intro found no landing for the play's map: no flight, and the Skyranger left at the map's origin.)"""
+        self.plays_intro(compressed=True)
+
+    @unittest.skipUnless(INTRO and INTRO.exists(), NO_INTRO)
+    def test_a_compressed_intro_copy_is_read_decoded(self):
+        """names_map and renamed_intro on a compressed copy whose bytes do not spell the map's name (a name of one
+        syllable repeated, which the compressor writes as a match): found decoded, and renamed."""
+        import intro_copy
+        import package_edit
+        name = 'Wxyz' * 5
+        with tempfile.TemporaryDirectory() as d:
+            d = Path(d)
+            plain, packed = d / 'CIN_DropshipIntros_plain.upk', d / f'CIN_DropshipIntros_{name}.upk'
+            intro_copy.make(INTRO, plain, 'URB_Bar', name)
+            self.assertTrue(package_edit.compress_package(str(plain), str(packed), ())['written'])
+            self.assertNotIn(name.lower().encode('ascii'), packed.read_bytes().lower())     # (what the test stands on)
+            self.assertTrue(play_names.names_map(plain, name) and play_names.names_map(packed, name))
+            self.assertFalse(play_names.names_map(packed, 'Qqjx_NoSuchMap'))
+            self.assertTrue(play_names.renamed_intro(packed, d / 'played.upk', name, name + '_Play'))
+            p = intro_copy.lighting.Package(d / 'played.upk')
+            cases = [t for _, _, _, _, e in intro_copy.switches(p) for _, t in e]
+            self.assertIn(name + '_Play', cases)
+            self.assertNotIn(name, cases)
+
+    def plays_intro(self, compressed):
         import intro_copy
         self.package()
         folder = self.output / VARIANT
         copy = folder / 'CookedPCConsole' / f'CIN_DropshipIntros_{VARIANT}.upk'
         intro_copy.make(INTRO, copy, 'URB_Bar', VARIANT)
+        if compressed:
+            import package_edit
+            plain = copy.with_name('plain.upk')
+            copy.replace(plain)
+            self.assertTrue(package_edit.compress_package(str(plain), str(copy), ())['written'])
+            plain.unlink()
         built = copy.read_bytes()
         m = json.loads((folder / 'manifest.json').read_text(encoding='utf-8'))
         m['files'][f'CookedPCConsole/{copy.name}'] = sha(built)

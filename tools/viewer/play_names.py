@@ -88,10 +88,31 @@ def manifest(m, names):
     return out
 
 
+def names_map(src, variant):
+    """Whether the bytes of the file `src` name the map `variant`, whatever its case. A Build compresses its packages
+    (F-266), and a compressed package's bytes spell no name: such a package is read decoded. A file that is no
+    package names what its bytes do; a compressed package that can't be decoded is a PlayNameError."""
+    want = variant.lower().encode('ascii')
+    raw = Path(src).read_bytes()
+    if want in raw.lower():
+        return True
+    paths.use('upk')
+    import upkinfo
+    try:
+        if not upkinfo.summary(raw)['chunks']:
+            return False
+    except ValueError:
+        return False
+    try:
+        return want in bytes(upkinfo.load(str(src))[0]).lower()
+    except (OSError, ValueError, KeyError, IndexError) as error:
+        raise PlayNameError(f'{Path(src).name} could not be read for the map it names ({error})') from None
+
+
 def renamed_intro(src, dst, variant, play):
     """The build's intro copy `src` written to `dst` with each Switch String entry naming `variant` naming `play`;
-    False when no entry names it (the copy's bytes never do), and nothing is written."""
-    if variant.lower().encode('ascii') not in Path(src).read_bytes().lower():
+    False when no entry names it (the copy's bytes never do, names_map), and nothing is written."""
+    if not names_map(src, variant):
         return False
     import intro_copy
     try:

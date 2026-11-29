@@ -2280,6 +2280,29 @@ the built map's with `tools/bake/buildings.py`).
 - **Reach.** The page's cutaway only; no build was ever wrong. A made piece showed it only where its look's donor
   stands in a building of its own map whose boxes, carried to the made piece, overlap the project's building.
 
+### F-279: Play in game left a compressed build's intro copy naming the build's map, so the play had no landing flight
+**Fixed** (29 November 2026: seen in a play of a baked build on LAbductor_FarmOutskirts under Long War Rebalance 3;
+read from that play's game log and the build's packages; the fix checked offline on the same build's intro copy, not
+played).
+- **Seen.** The battle began with the squad standing at its landing and no flight in. A Skyranger hung in the air
+  over the middle of the map through the battle.
+- **In the log.** The play's intro copy (`CIN_DropshipIntros_<Map>_Play`) was streamed, and 1.3 seconds after the
+  mission began the intro's own Kismet set `m_bTacticalIntroDone`, with the loading screen still up.
+- **Why.** A play installs the build under `<Map>_Play` and gives the intro copy's Switch String entry the play's
+  name ([play_names.py](../tools/viewer/play_names.py), F-161). Before it read the copy it asked whether the file's
+  bytes spell the build's map name at all. Since the Build compresses its packages last (F-266) they do not: the
+  name is inside a compressed block. So the copy went in as the Build made it, naming `<Map>`. The intro's switch
+  found no entry for `<Map>_Play`, took its Default (`CIN_DS_Stop`: no flight, the intro told done), and the rig
+  (`SkeletalMeshActor_6`) stayed where the package saves it, at the world's origin, with its Skyranger showing: the
+  picture of F-106, by another way.
+- **Fix.** The question is asked of the package's bytes as decoded (`names_map`): the raw bytes first, then, for a
+  compressed package, its decoded ones. On the build that showed it the play's copy now names the play's map
+  (entry 21 of `SeqCond_SwitchString_6`), which leads to its landing's place as before.
+- **Reach.** Every Play in game of a build made since the compress pass (29 November 2026) whose map's name the
+  compressor wrote as a match and not as literal bytes: three of the five builds read here. A build installed
+  under its own name (by hand, a map pack, the lab's install) was never touched by it: the fault was the play's
+  rename alone.
+
 ### F-157: Terror civilians stand on the map's stored tiles before the battle's rebuild, so a deleted piece's raised floors put them in the air
 **Verified** (22 November 2026: a user's report; read offline from the game's scripts and the reported built map;
 the fix played the same day in [EXP-92](experiments/EXP-92-civilians-and-copy-patch.md): on the build without it 2
