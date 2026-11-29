@@ -26,6 +26,7 @@ dist/
 # experiments and checks). Never committed.
 private/
 .claude/skills/update-discord/
+.claude/skills/map-making/
 research/experiments/*.png
 research/experiments/*.jpg
 research/experiments/*.webp
