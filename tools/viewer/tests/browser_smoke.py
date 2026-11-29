@@ -7172,6 +7172,9 @@ CHECKS = (
           'status answered by the check (no Build runs)', needs=('projects',), when=ON_MAP, full=False),
     Check('documents', lambda c: __import__('browser_documents').check_all(c.browser, c.page.url),
           'two windows, replacing, failed saves, builds and first opens', needs=('projects',), full=False),
+    Check('editor-log', lambda c: __import__('browser_editor_log').check_editor_log(c.browser, c.page.url, open_viewer),
+          "the editor log: the page's events in the session's file, Record in detail, Save a bug report (Bar)",
+          needs=('settings',), full=False),
 )
 CHECK = {c.name: c for c in CHECKS}
 

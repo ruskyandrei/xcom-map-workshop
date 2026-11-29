@@ -192,7 +192,8 @@ def main(argv=None):
             shutil.copyfile(args.prefab, scratch / 'prefabs' / args.prefab.name)
         command = [sys.executable, '-B', str(HERE / 'viewer.py'), 'serve', *([args.cache] if args.cache else []),
                    '--port', str(args.port), '--no-open', '--projects', str(scratch / 'projects'),
-                   '--prefabs', str(scratch / 'prefabs'), '--builds', str(scratch / 'builds'), '--dry-play']
+                   '--prefabs', str(scratch / 'prefabs'), '--builds', str(scratch / 'builds'), '--dry-play',
+                   '--logs', str(scratch / 'logs')]      # (the editor log kept, in the scratch folder)
         server = subprocess.Popen(command, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         try:
             base = 'http://127.0.0.1:%d/' % args.port

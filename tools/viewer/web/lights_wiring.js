@@ -315,7 +315,7 @@ export function createLightsWiring({ $, actorPose, applyLighting, banner, baseMa
   function setBinding(root, owner) {
     const actor = root.userData.source.actor, had = areaBindings.has(actor), before = areaBindings.get(actor);
     if (owner === undefined ? !had : had && JSON.stringify(before) === JSON.stringify(owner)) return;
-    gizmo.record({
+    gizmo.record({ label: 'Change light binding',
       redo: () => { if (owner === undefined) areaBindings.delete(actor); else areaBindings.set(actor, owner); deriveAreaLights(); },
       undo: () => { if (!had) areaBindings.delete(actor); else areaBindings.set(actor, before); deriveAreaLights(); },
     });
@@ -515,7 +515,7 @@ export function createLightsWiring({ $, actorPose, applyLighting, banner, baseMa
       if (got.refused) { refused++; continue; }
       if (got.values && Object.keys(changedValues(got.values, before)).length) edits.push({ root, before, after: got.values });
     }
-    if (edits.length) gizmo.record({ redo: () => { for (const e of edits) setLightValues(e.root, e.after); },
+    if (edits.length) gizmo.record({ label: 'Change light', redo: () => { for (const e of edits) setLightValues(e.root, e.after); },
                                      undo: () => { for (const e of edits) setLightValues(e.root, e.before); } });
     return { changed: edits.length, refused };
   }
@@ -721,7 +721,7 @@ export function createLightsWiring({ $, actorPose, applyLighting, banner, baseMa
       setEffectValues(d.root, before);
       if (keep && JSON.stringify(after) !== JSON.stringify(before)) {
         const id = d.root.userData.source.id;
-        gizmo.record({ redo: () => { setEffectValues(d.root, after); select(id, false, true); },
+        gizmo.record({ label: 'Drag effect handle', redo: () => { setEffectValues(d.root, after); select(id, false, true); },
                        undo: () => { setEffectValues(d.root, before); select(id, false, true); } });
       }
       restingHint();
@@ -730,7 +730,7 @@ export function createLightsWiring({ $, actorPose, applyLighting, banner, baseMa
     const after = { ...d.root.userData.values };
     setLightValues(d.root, d.before);
     if (keep && Object.keys(changedValues(after, d.before)).length)
-      gizmo.record({ redo: () => setLightValues(d.root, after), undo: () => setLightValues(d.root, d.before) });
+      gizmo.record({ label: 'Drag light handle', redo: () => setLightValues(d.root, after), undo: () => setLightValues(d.root, d.before) });
     else lightsChanged();
     restingHint();
     return true;

@@ -6,6 +6,8 @@
 // Its own module, and not editor_state.js, so that node can import it (editor_state.js reads the page's address as it
 // loads): edit_hub_test.mjs. The top level only declares.
 
+import { hubRun } from './editor_log.js';
+
 // What a refresh gives back to end its run.
 export const STOP = Symbol('STOP');
 
@@ -152,8 +154,17 @@ export function onHub(run, name, refresh) {
 
 // The refreshes registered in `run`, in its order, each given `args`; STOP if one ended the run.
 export function runHub(run, ...args) {
-  for (const refresh of registered.get(run)) if (refresh && refresh(...args) === STOP) return STOP;
-  return undefined;
+  const began = performance.now(), names = RUNS[run], parts = [];
+  let stopped = false;
+  for (const [k, refresh] of registered.get(run).entries()) {
+    if (!refresh) continue;
+    const at = performance.now();
+    stopped = refresh(...args) === STOP;
+    parts.push([names[k], performance.now() - at]);
+    if (stopped) break;
+  }
+  hubRun(run, performance.now() - began, parts);      // (the editor log: a slow run, with its slow refreshes)
+  return stopped ? STOP : undefined;
 }
 // Every name of every run has its refresh registered, or this throws, naming those that have none: app.js's startScene
 // calls it once the page has started, when every area's module is made, so a registration lost (which its run would

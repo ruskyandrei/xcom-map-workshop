@@ -818,7 +818,9 @@ class Handler(SimpleHTTPRequestHandler):
                 if not self.same_origin(): raise ProjectError(403, 'Changes are only accepted from the viewer itself.')
                 if path == '/log':
                     length = self.body_length(editor_log.PAGE_BYTES, f'At most {editor_log.PAGE_BYTES >> 20} MB of events in one post.')
-                    if self.headers.get('Content-Type', '').split(';')[0].strip() != 'application/json': raise ProjectError(415, 'Send JSON.')
+                    # (JSON, or JSON as plain text: the tab's last events, sent as it closes with sendBeacon)
+                    if self.headers.get('Content-Type', '').split(';')[0].strip() not in ('application/json', 'text/plain'):
+                        raise ProjectError(415, 'Send JSON.')
                     self.body_read = True
                     try: body = json.loads(self.rfile.read(length) or b'null')
                     except ValueError: raise ProjectError(400, 'Malformed JSON.')

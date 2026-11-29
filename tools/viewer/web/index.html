@@ -573,6 +573,7 @@
         <button id="projectSetup" type="button" role="menuitem" title="Which XCOM: Enemy Within install the editor reads (LWR or plain), and what the editor needs, checked"><span>Game install and checks…</span></button>
         <button id="projectCache" type="button" role="menuitem" title="Read every piece of the game's maps (and, if you tick it, every map) into the cache now, and draw every look's and piece's picture, so nothing has to be read or drawn the first time it is used. It runs in the background and can be cancelled at any moment"><span>Cache everything…</span></button>
       </div>
+      <label class="check logdetail" title="Until the editor restarts, its log keeps every request to the editor's server and the frame times every five seconds: to show a slow step again before you save a bug report"><input id="logDetail" type="checkbox"> Record in detail</label>
     </section>
     <section id="issues" class="panel pop" aria-label="Import notes" hidden><h3>Import notes</h3><div id="composition"></div><div id="diagnostics"></div></section>
     <section id="viewOptions" class="panel pop" aria-label="View options" hidden>
@@ -615,6 +616,7 @@
       <dl class="keys"><dt>Shift+X</dt><dd>The Effects view (in the rail's Views list): the map's effects (sparks), sounds (speakers) and lens flares (stars), and those of the mission picked in the header, drawn over everything. Hover one for its name; click one to see what it plays, whether it starts with the mission, what of the mission's script names it and which floor hides it. A picked effect shows its system's fixed box, a picked sound where it is heard. The switches under its row in the Views list choose which kinds show</dd><dt>Edit one</dt><dd>Where the panel says the gizmo moves it: a picked effect or sound moves, turns, copies (Ctrl+C, Ctrl+V) and deletes as a piece does, groups with pieces (Ctrl+G) and goes back with Reset. One a piece carries moves with it until moved by itself; its panel's Keep where it is leaves it where the map has it. The Normal row's Effects and sounds switch draws and selects them with the pieces</dd><dt>Esc</dt><dd>In the Effects view: let the picked one go</dd></dl>
       <p>Gizmo axes: red is game X, blue is game Y, green is up (game Z). Edits are a trial until saved as a project (Ctrl+S); Build (Ctrl+B) saves it and makes its variant package, ready to install. Its panel's Bake the lighting is off by default: the build takes seconds and the edit's lighting is not right in the game, but its pathing, cover and line of sight are, for checking those first; tick it for the proper lighting, which takes minutes. Play (the header) starts XCOM straight in a battle on the open map, or on the project's build, with a test squad: pick Enemy Within if the game's launcher asks, and the battle starts by itself, with no campaign to start. With a project open it opens Build's panel first, to build it (Bake the lighting off by default) and play it once built, or to play its last build as it is when that is of what is on screen; the build is installed in your game under its own name, nothing of the game's own is changed, and it is taken out again when the game closes. Manage projects (Project menu) installs builds for campaigns, as additional maps or in place of the originals, and Game maps (the arrow beside Play) shows what the game uses and undoes any of it.</p>
       <p class="helpscope"><b>What builds:</b> moving, rotating, deleting and copying scenery, props, breakable props (windows among them), collectibles, ladders, framed and frameless doors, cars, vans, fracturing walls and floors, physics props and lights. Ladders, doors and fracturing pieces use whole tiles and quarter turns. A mission's own pieces and LWR's patches show for reference and can't be edited.</p>
+      <div class="row helpreport"><button id="bugReportOpen" type="button" title="Zip the editor's log, its settings and checks, and the open project with its last build, to attach to a bug report. Nothing is sent">Save a bug report…</button></div>
       <p id="helpVersion" class="helpversion"></p>
     </section>
     <div class="dock panel" role="toolbar" aria-label="View">
@@ -1011,7 +1013,7 @@
       <div class="buildloghead"><small>Log</small><button id="buildLogToggle" class="link" type="button">Show the log</button></div>
       <pre id="buildLog" class="buildlog"></pre>
       <div id="buildResult" class="buildresult" role="alert" hidden></div>
-      <div class="buildfoot"><span class="playgroup"><button id="buildPlay" class="buildplay" type="button" hidden>Play in game</button><label id="buildPlaySavingRow" class="buildsaving" for="buildPlaySaving" hidden><input id="buildPlaySaving" type="checkbox"><span class="savinglabel">Enable saving</span></label></span><button id="buildCancel" type="button" hidden title="Stop the build; the last good package stays as it was">Cancel the build</button><button id="buildReport" type="button" hidden title="Zip the editor log, the project and the build's logs into the bug reports folder, to send with a bug report">Save a bug report</button><button id="buildCopy" type="button" hidden>Copy the folder path</button><button id="buildClose" class="primary" type="button" hidden>Close</button><button id="buildPrepare" class="primary" type="button" hidden title="Read the map from the game again (about half a minute) and open it afresh; then build again">Prepare the map</button></div>
+      <div class="buildfoot"><span class="playgroup"><button id="buildPlay" class="buildplay" type="button" hidden>Play in game</button><label id="buildPlaySavingRow" class="buildsaving" for="buildPlaySaving" hidden><input id="buildPlaySaving" type="checkbox"><span class="savinglabel">Enable saving</span></label></span><button id="buildCancel" type="button" hidden title="Stop the build; the last good package stays as it was">Cancel the build</button><button id="buildReport" type="button" hidden title="Zip the editor's log, its settings and checks, the project and this build's logs, to attach to a bug report">Save a bug report…</button><button id="buildCopy" type="button" hidden>Copy the folder path</button><button id="buildClose" class="primary" type="button" hidden>Close</button><button id="buildPrepare" class="primary" type="button" hidden title="Read the map from the game again (about half a minute) and open it afresh; then build again">Prepare the map</button></div>
     </section>
   </div>
   <div id="prefabTestModal" class="modal" tabindex="-1" hidden>
@@ -1028,6 +1030,17 @@
         <button id="prefabTestLaunch" class="primary" type="button" hidden>Launch test</button>
       </div>
     </section>
+  </div>
+  <div id="bugReportModal" class="modal" hidden>
+    <form id="bugReportForm" class="panel filedialog buildoptions" role="dialog" aria-modal="true" aria-labelledby="bugReportTitle" aria-describedby="bugReportNote" novalidate>
+      <div class="dialoghead"><h2 id="bugReportTitle">Save a bug report</h2><button id="bugReportClose" class="icon" type="button" title="Close (Esc)" aria-label="Close"><svg class="i"><use href="#i-close"/></svg></button></div>
+      <p id="bugReportNote" class="optionsnote">One zip to attach to your report. Every folder of your computer in it is written as a placeholder, and nothing is sent.</p>
+      <label class="reportwords"><span>What happened?</span><textarea id="bugReportWords" rows="4" maxlength="20000" spellcheck="true" placeholder="What you did, what you saw, and what you expected"></textarea></label>
+      <div id="bugReportParts" class="ticklist" role="group" aria-label="What the zip holds"></div>
+      <p id="bugReportDone" class="optionsnote" hidden>Saved: <span id="bugReportPath" class="path"></span></p>
+      <p id="bugReportError" class="optionsnote warn" hidden></p>
+      <div class="buildoptionsfoot"><span class="buildestimate"></span><button id="bugReportShow" type="button" title="Select the zip in Windows Explorer" hidden>Show in folder</button><button id="bugReportCopy" type="button" hidden>Copy the path</button><button id="bugReportCancel" type="button">Close</button><button id="bugReportSave" class="primary" type="submit">Save the zip</button></div>
+    </form>
   </div>
   <script type="module" src="app.js"></script>
 </body></html>

@@ -228,7 +228,7 @@ export function createMadeBreaking({ $, assemblyOf, changeWall, drawLook, flashH
       root.userData.blasts = v.blasts ? cloneBlasts(v.blasts) : null; root.userData.breaksFurther = v.further;
       drawBroken(root); select(id, false, true);
     };
-    gizmo.record({ redo: () => set(after), undo: () => set(before) });
+    gizmo.record({ label: 'Change breaking', redo: () => set(after), undo: () => set(before) });
   }
 
   // ---- A destructible prop built broken (the broken props plan, S21): its looks are export 52's (destruction.states).
@@ -260,7 +260,7 @@ export function createMadeBreaking({ $, assemblyOf, changeWall, drawLook, flashH
   function setStates(list, after) {
     const before = list.map(r => r.userData.propState ?? null);
     const set = states => { list.forEach((r, k) => { r.userData.propState = states[k]; }); redrawStates(list); if (selected) select(selected, false, true); };
-    gizmo.record({ redo: () => set(after), undo: () => set(before) });
+    gizmo.record({ label: 'Change broken state', redo: () => set(after), undo: () => set(before) });
   }
   function stepStates() {
     const steps = pickedPieces().map(r => [r, nextState(r.userData.propState ?? null, offered(r.userData.source))]).filter(([, s]) => s);

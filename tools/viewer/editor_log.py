@@ -71,8 +71,11 @@ def stamp(seconds):
 
 
 def route_group(method, path):
-    """The counted reads' key: the method and the path's first part (`GET /cache`, `GET /maps.json`)."""
+    """The counted reads' key: the method and the path's first part (`GET /cache`, `GET /maps.json`); the page's own
+    files by their kind (`GET /*.js`)."""
     parts = urlsplit(path).path.strip('/').split('/')
+    if len(parts) == 1 and '.' in parts[0] and not parts[0].endswith('.json'):
+        return f'{method} /*.{parts[0].rsplit(".", 1)[1]}'
     return f'{method} /{parts[0]}' if parts and parts[0] else f'{method} /'
 
 

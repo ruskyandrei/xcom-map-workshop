@@ -22,6 +22,7 @@ const ALLOWED = {
     'map_picture.js': [2, "the project's kept picture and a map's own picture, read as blobs"],
     'prefabs.js': [1, "a prefab's picture read as a blob, for its duplicate"],
     'scene_pieces.js': [1, "a texture file of the game's blocks (DDS) read as bytes for the GPU"],
+    'editor_log.js': [1, "the log's own posts to the server: a batch kept for the next post while the server can't be reached, a refusal never thrown"],
     'baked_light.js': [1, "a lightmap atlas (DDS) read as bytes, its blocks packed into the map's one atlas, or a sun shadow map's atlas (PNG) read as a blob for its one channel: from the first of its places that answers (a Build's, then the map's)"],
   },
   localStorage: { 'storage.js': [6, 'the one home: recall (an older key moved), remember, forget'] },

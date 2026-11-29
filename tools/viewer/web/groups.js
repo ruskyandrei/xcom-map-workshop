@@ -197,7 +197,7 @@ export function createGroups({ $, flashHint, gizmo, goTo, groupables, groupChip,
   function changeGroups(edit, message) {
     const before = cloneGroups(), after = cloneGroups();
     edit(after);
-    gizmo.record({ redo: () => setGroups(cloneGroups(after)), undo: () => setGroups(cloneGroups(before)) });
+    gizmo.record({ label: 'Change groups', redo: () => setGroups(cloneGroups(after)), undo: () => setGroups(cloneGroups(before)) });
     select(gizmo.active, false, true);
     if (message) flashHint(message);
   }

@@ -14,6 +14,7 @@
 // editor_state.js's.
 import { clearedPartsOf } from './clear_parts.js';
 import { onHub } from './edit_hub.js';
+import { logEvent, openTimer } from './editor_log.js';
 import { activeMapId, adoptedDraft, areaBindings, builder, builderMode, buildTimer, clearedParts, copySerial, data, groups,
          landingRead, landingZones, looksReady, project, projectAtmosphere, projectBackgroundSound, projectSun, projectDiagonal, projectMapInfo, projectMissions, projectSpawnRules, recoveryKept,
          recoveryTimer, recoveryTrouble, saving, setAdoptedDraft, setAskedPick, setLastBuildValue, setLeaving,
@@ -94,6 +95,7 @@ export function createDocumentSession({ $, applyState, bombHelperFix, builderDoc
   let bannerTimer = null;
   function banner(message, actions = [], { timeout = 0 } = {}) {
     const el = $('projectBanner');
+    if (message) logEvent('notice', { words: typeof message === 'string' ? message : message.textContent ?? '', where: 'banner' });
     clearTimeout(bannerTimer);
     el.onmouseenter = el.onmouseleave = null;
     // a message with line breaks: one paragraph each
@@ -165,6 +167,7 @@ export function createDocumentSession({ $, applyState, bombHelperFix, builderDoc
       return;
     }
     $('loading').hidden = false; loadingState(`Opening ${doc.name}…`, 0);
+    const opening = openTimer('project', doc.name);
     const docOverrides = doc.overrides ?? [], docAdded = doc.added ?? [];
     const docGroups = Array.isArray(doc.groups) ? doc.groups : [];
     const docBindings = Array.isArray(doc.areaLightBindings) ? doc.areaLightBindings : [];
@@ -180,6 +183,7 @@ export function createDocumentSession({ $, applyState, bombHelperFix, builderDoc
                                        backgroundSound: doc.backgroundSound ?? null, lwrMapInfo: doc.lwrMapInfo ?? null,
                                        atmosphere: doc.atmosphere ?? null, sun: doc.sun ?? null, diagonalCover: doc.diagonalCover ?? null,
                                        nextSerial: doc.nextSerial }, openingProgress(doc.name));
+    opening.step('edits');
     // a building this page can't read is kept and saved back unchanged, and so is one of the map's it can't edit
     carried.buildings = [...(carried.buildings ?? []), ...(Array.isArray(doc.buildings) ? doc.buildings : []).filter(b => !validBuilding(b))];
     carried.overrides.push(...malformed.overrides); carried.added.push(...malformed.added); carried.groups.push(...malformed.groups);
@@ -197,6 +201,8 @@ export function createDocumentSession({ $, applyState, bombHelperFix, builderDoc
     // its last package, and a build still running (opened again, or the page reloaded mid-build): follow it
     projectApi.buildStatus(id).then(s => { if (!setLastBuild(id, s)) return; renderPlayItems(); if (s.state === 'running') followBuild(s, id); }, () => {});
     $('loading').hidden = true;
+    opening.done({ revision: doc.revision, counts: { overrides: docOverrides.length, added: docAdded.length, groups: docGroups.length,
+                                                     buildings: Array.isArray(doc.buildings) ? doc.buildings.length : 0 } });
     const kept = carried.overrides.length + carried.added.length + carried.groups.length + carried.areaLightBindings.length
       + carried.buildings.filter(validBuilding).length;
     if (kept) projectNote(`${doc.name}: ${plural(kept, 'edit')} name pieces this export does not have; they are kept and saved back unchanged.`);
@@ -317,6 +323,7 @@ export function createDocumentSession({ $, applyState, bombHelperFix, builderDoc
     if (!projectsAvailable() || saving || gizmo.controls.dragging) return false;
     if (!project && !name) { showFileDialog('save'); return false; }
     setSaving(true);
+    const began = performance.now();
     clearTimeout(recoveryTimer); await documentWrites.wait();
     const state = editState(), carried = project?.carried ?? { overrides: [], added: [], groups: [], areaLightBindings: [] };
     const previous = project?.doc.id, fresh = Boolean(name) && !replace;
@@ -394,6 +401,8 @@ export function createDocumentSession({ $, applyState, bombHelperFix, builderDoc
       parameters.set('map', activeMapId); parameters.delete('scene'); parameters.set('project', document.id);
       history.replaceState(null, '', `?${parameters}`);
       flashHint(`Saved ${document.name} · revision ${result.revision}`);
+      logEvent('save', { what: 'project', name: document.name, revision: result.revision, took: Math.round(performance.now() - began),
+                         ...(fresh ? { as: 'new' } : replace ? { as: 'replace' } : rename ? { as: 'rename' } : {}) });
       return true;
     } catch (e) {
       // the map name shown was taken meanwhile: the dialog shows the one it would get now, and nothing is lost

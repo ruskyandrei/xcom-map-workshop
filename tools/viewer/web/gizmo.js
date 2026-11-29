@@ -2,6 +2,10 @@
 // selection's middle, on all three axes, and is undoable; the page keeps the edits in a project (Ctrl+S), and the
 // Build makes them.
 import * as THREE from 'three';
+import { logEvent } from './editor_log.js';
+
+// The undo step a gizmo drag makes, by the controls' mode (its name in the editor log).
+const DRAG_NAMES = { translate: 'Move', rotate: 'Rotate', scale: 'Scale' };
 import { TransformControls } from 'three/addons/controls/TransformControls.js';
 import { linkKeys } from './link_rule.js';
 import { nearestGridPose } from './poserule.js';
@@ -227,10 +231,11 @@ export function createGizmo({ world, camera, dom, orbit, roots, baseMatrix, onEd
   }
   // History entries are commands, { undo(), redo() }: a matrix change is one kind, and the viewer
   // records its own (adding, deleting, resetting pieces) through api.record.
-  function commit(targets, before, after) {
+  function commit(targets, before, after, label) {
     if (before.every((m, i) => m.equals(after[i]))) return;
-    undo.push({ undo: () => apply(targets, before), redo: () => apply(targets, after) });
+    undo.push({ label, undo: () => apply(targets, before), redo: () => apply(targets, after) });
     redo.length = 0;
+    logEvent('edit', { step: label, count: targets.length });
   }
   // The selection moved by `delta` as one undo step (a command's move: Align to grid, to game pose, to level).
   function moveGroup(delta) {
@@ -238,7 +243,7 @@ export function createGizmo({ world, camera, dom, orbit, roots, baseMatrix, onEd
     const after = before.map(m => delta.clone().multiply(m));
     if (after.every((m, i) => m.elements.every((v, k) => Math.abs(v - before[i].elements[k]) < 1e-6))) return false;
     apply(targets, after);
-    commit(targets, before, targets.map(r => r.matrix.clone()));
+    commit(targets, before, targets.map(r => r.matrix.clone()), 'Align');
     placeProxy(); onEdit();
     return true;
   }
@@ -305,7 +310,7 @@ export function createGizmo({ world, camera, dom, orbit, roots, baseMatrix, onEd
       copyDrag.end(token, moved ? delta : null);
       return;
     }
-    if (drag && !cancelled) commit(drag.targets, drag.before, drag.targets.map(r => r.matrix.clone()));
+    if (drag && !cancelled) commit(drag.targets, drag.before, drag.targets.map(r => r.matrix.clone()), DRAG_NAMES[controls.mode] ?? 'Move');
     if (drag && cancelled) { apply(drag.targets, drag.before); placeProxy(); onEdit(); }
     drag = null; cancelled = false;
   });
@@ -314,6 +319,7 @@ export function createGizmo({ world, camera, dom, orbit, roots, baseMatrix, onEd
     const entry = from.pop();
     if (!entry) return;
     to.push(entry);
+    logEvent('edit', { step: entry.label ?? 'Edit', do: from === undo ? 'undo' : 'redo' });
     (from === undo ? entry.undo : entry.redo)();
     refresh(); onEdit();
   }
@@ -322,7 +328,7 @@ export function createGizmo({ world, camera, dom, orbit, roots, baseMatrix, onEd
     if (!edited.length) return;
     const before = edited.map(r => r.matrix.clone());
     apply(edited, edited.map(r => baseMatrix(r)));
-    commit(edited, before, edited.map(r => r.matrix.clone()));
+    commit(edited, before, edited.map(r => r.matrix.clone()), 'Reset pose');
     placeProxy(); onEdit();
   }
 
@@ -358,13 +364,18 @@ export function createGizmo({ world, camera, dom, orbit, roots, baseMatrix, onEd
       return new Map(ids.filter(id => roots.has(id)).map(id => [id, find(actorKey(sourceOf(roots.get(id))))]));
     },
     /** Run a viewer command now and make it one undo step. */
-    record(command) { command.redo(); undo.push(command); redo.length = 0; refresh(); onEdit(); },
+    record(command) {
+      const count = picked.length;      // (what was picked as the step was made: its redo may change it)
+      command.redo(); undo.push(command); redo.length = 0;
+      logEvent('edit', { step: command.label ?? 'Edit', count });
+      refresh(); onEdit();
+    },
     /** The last `n` undo steps made one (redone in order, undone in reverse): a change made of several commands, such
      *  as a made piece put in another's place. */
     joinLast(n) {
       if (n < 2 || undo.length < n) return;
       const parts = undo.splice(undo.length - n, n);
-      undo.push({ size: parts.reduce((s, c) => s + (c.size ?? 1), 0), redo: () => { for (const c of parts) c.redo(); },
+      undo.push({ label: parts.findLast(c => c.label)?.label, size: parts.reduce((s, c) => s + (c.size ?? 1), 0), redo: () => { for (const c of parts) c.redo(); },
                   undo: () => { for (const c of [...parts].reverse()) c.undo(); } });
       refresh();
     },

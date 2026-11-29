@@ -309,7 +309,7 @@ class Player:
                         if result and result['left']: error = '; '.join(result['left'])
             except (OSError, ValueError, installs.InstallError) as problem:
                 error = str(problem)
-            editor_log.write('job', job='play', state='ended', appeared=bool(appeared), test=bool(test),
+            editor_log.write('job', job='play', state='ended', appeared=bool(appeared),
                              **({'error': error} if error else {}))
             if finished: finished(appeared, error)
         self.watching = threading.Thread(target=run, name='play-watch', daemon=True)

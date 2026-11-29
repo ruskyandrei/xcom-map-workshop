@@ -142,7 +142,7 @@ export function createAlign({ $, assemblyOf, copyablePieces, flashHint, floorBas
     }
     const where = axes.length ? `${axes.map(a => a.toUpperCase()).join(', ')} (${by === 'centre' ? 'centres' : by === 'min' ? 'low edges' : 'high edges'})` : '';
     if (!targets.length) { flashHint(turn ? `Already turned as the target${where ? ` and aligned on ${where}` : ''}` : `Already aligned on ${where}`); return; }
-    gizmo.record({ redo: () => gizmo.applyMatrices(targets, after), undo: () => gizmo.applyMatrices(targets, before) });
+    gizmo.record({ label: 'Align', redo: () => gizmo.applyMatrices(targets, after), undo: () => gizmo.applyMatrices(targets, before) });
     const others = plural(units.length - 1, 'piece');
     const done = turn ? `Turned ${turned === units.length - 1 ? others : `${turned} of ${others}`} to ${unitName(ref)}'s rotation${where ? ` and aligned them on ${where}` : ''}`
       : `Aligned ${others} with ${unitName(ref)} on ${where}`;
@@ -172,7 +172,7 @@ export function createAlign({ $, assemblyOf, copyablePieces, flashHint, floorBas
       for (const p of u) { targets.push(p); before.push(p.matrix.clone()); after.push(move.clone().multiply(p.matrix)); }
     }
     if (!targets.length) { flashHint('Already on its levels'); return; }
-    gizmo.record({ redo: () => gizmo.applyMatrices(targets, after), undo: () => gizmo.applyMatrices(targets, before) });
+    gizmo.record({ label: 'Align to level', redo: () => gizmo.applyMatrices(targets, after), undo: () => gizmo.applyMatrices(targets, before) });
     flashHint('Aligned to its levels: its height in its map moved by whole levels (64 units) · Ctrl+Z undoes it');
   }
   // Align to game pose (decision D4, in the recipe snap's place)

@@ -7,6 +7,7 @@
 // it runs as the page loads). The notice's timer (hintTimer) is editor_state.js's: the keys and the areas' tools clear
 // it too.
 import { plural, text } from './dom_words.js';
+import { logEvent } from './editor_log.js';
 import { hintTimer, ownSet, pickTool, placing, setHintTimer } from './editor_state.js';
 
 export function createHints({ $, gizmo }) {
@@ -23,6 +24,7 @@ export function createHints({ $, gizmo }) {
   // A short notice in the same place (copied, deleted, nothing to paste); it goes after a moment.
   // (its timer, hintTimer: editor_state.js)
   function flashHint(message) {
+    logEvent('notice', { words: typeof message === 'string' ? message : message?.textContent ?? '' });
     if (gizmo.controls.dragging) return;
     const hint = $('dragHint');
     hint.replaceChildren(message); hint.hidden = false;

@@ -65,7 +65,7 @@ export function createDeleteReset({ addEffectRoots, addLightRoots, addRoots, bas
     const kept = targets.filter(r => r.userData.effect && effectViewOnly(r.userData.source, 'delete'));
     if (kept.length && kept.length === targets.length && !boxes.length) { flashHint(`It isn't deleted: ${effectViewOnly(kept[0].userData.source, 'delete')}`); return; }
     const before = gizmo.picks();
-    gizmo.record({
+    gizmo.record({ label: 'Delete',
       size: targets.length,
       redo: () => {
         removeRoots(added); removeLightRoots(addedLights); removeEffectRoots(addedEffects);
@@ -91,7 +91,7 @@ export function createDeleteReset({ addEffectRoots, addLightRoots, addRoots, bas
     if (!lights.length && !stays.length && !valued.length) { gizmo.resetSelection(); return; }
     const moved = selection.filter(r => r.userData.edit), before = moved.map(r => r.matrix.clone()), home = moved.map(r => baseMatrix(r));
     const values = lights.map(r => ({ ...r.userData.values }));
-    gizmo.record({
+    gizmo.record({ label: 'Reset',
       redo: () => { gizmo.applyMatrices(moved, home); for (const r of lights) setLightValues(r, r.userData.baseValues); for (const r of stays) r.userData.stays = false; for (const r of valued) r.userData.values = null; sceneChanged(); },
       undo: () => { gizmo.applyMatrices(moved, before); lights.forEach((r, k) => setLightValues(r, values[k])); for (const r of stays) r.userData.stays = true; valued.forEach((r, k) => { r.userData.values = fxValues[k]; }); sceneChanged(); },
     });
@@ -145,7 +145,7 @@ export function createDeleteReset({ addEffectRoots, addLightRoots, addRoots, bas
       runHub('landing-zones'); runHub('project-missions');
     };
     const groupsBefore = cloneGroups(), valuesBefore = changed.map(r => ({ ...r.userData.values })), bindingsBefore = new Map(areaBindings);
-    gizmo.record({
+    gizmo.record({ label: 'Reset all',
       redo: () => {
         for (const r of flagged) r.userData.flags = null;
         for (const r of listed) r.userData.hidesWithFloor = false;

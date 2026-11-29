@@ -27,7 +27,7 @@ import { createSquadDialog, squadLine } from './squad.js';
 import { plural, short, text } from './dom_words.js';
 
 export function createBuildPlay({ $, bakeNote, banner, buildChanged, builderDocument, builderRecords, dirty, dragHint,
-                                  flashHint, gizmo, headerMissions, mapLabel, needsPrepare, projectsAvailable, saveProject,
+                                  flashHint, gizmo, headerMissions, mapLabel, needsPrepare, openBugReport, projectsAvailable, saveProject,
                                   selectActors, setZones, showFileDialog, showPop, showPrepare, showSpawn, zonesNow }) {
   // Build (Ctrl+B, the header's Build): a panel first asks whether to bake the lighting (build_options.js; off by default),
   // then the open project is saved if it has unsaved changes (Save itself never builds) and the server builds the saved
@@ -227,8 +227,7 @@ export function createBuildPlay({ $, bakeNote, banner, buildChanged, builderDocu
       if (wantsPrepare) text(result, 'div', `The editor's copy of ${mapLabel(activeMapId)} is older than this build needs. Prepare the map again, then build.`, 'remedy');
       text(result, 'div', job.error ?? 'See the log.');
     }
-    if (buildView.reportPath) pathLink(result, buildView.reportPath, 'Bug report saved (its path is copied): ', projectApi.revealReport);
-    else if (buildView.report) text(result, 'div', buildView.report, 'path');
+    if (buildView.report) text(result, 'div', buildView.report, 'path');
     if (install) setParagraphs(text(result, 'div', '', `install ${install.state}`), install.state === 'running' ? 'Installing it and starting the game…' : install.message);
     const play = $('buildPlay'), cantPlay = playBlocked(playStatus);
     play.hidden = !playable;
@@ -251,14 +250,14 @@ export function createBuildPlay({ $, bakeNote, banner, buildChanged, builderDocu
     $('buildClose').hidden = running && failures < 3;
   }
   // A path of the builds folder as a link: a click shows it in Windows Explorer (builds.py reveal); before: words ahead.
-  function pathLink(parent, path, before = '', reveal = projectApi.reveal) {
+  function pathLink(parent, path, before = '') {
     const line = text(parent, 'div', before);
     const link = text(line, 'a', path, 'path');
     link.href = '#';
     link.title = 'Show in Windows Explorer';
     link.onclick = async e => {
       e.preventDefault();
-      try { await reveal(path); }
+      try { await projectApi.reveal(path); }
       catch (error) { link.title = `Not shown: ${error.message}`; link.classList.add('failed'); }
     };
     return link;
@@ -291,19 +290,11 @@ export function createBuildPlay({ $, bakeNote, banner, buildChanged, builderDocu
   $('buildCancel').onclick = async () => {
     $('buildCancel').disabled = true;
     try { const id = buildView.status.job.project; followBuild(await projectApi.cancelBuild(id, buildView.status.job.attempt), id); }
-    catch (e) { buildView.report = `Not cancelled: ${e.message}`; buildView.reportPath = null; renderBuild(); }
+    catch (e) { buildView.report = `Not cancelled: ${e.message}`; renderBuild(); }
     finally { $('buildCancel').disabled = false; }
   };
-  // A bug report: the editor log, the setup, the project and the build's logs zipped (bug_report.py).
-  $('buildReport').onclick = async () => {
-    $('buildReport').disabled = true;
-    try {
-      const r = await projectApi.report(buildView.status.job.project);
-      buildView.report = null; buildView.reportPath = r.zip;
-      navigator.clipboard?.writeText(r.zip).catch(() => {});
-    } catch (e) { buildView.report = `No bug report: ${e.message}`; buildView.reportPath = null; }
-    finally { $('buildReport').disabled = false; renderBuild(); }
-  };
+  // Save a bug report…: the editor's window for it (bug_report.js), with this build's project
+  $('buildReport').onclick = () => void openBugReport(buildView.status.job.project);
   // While the build window is open the editor takes no keys (Ctrl shortcuts included); the window's buttons keep theirs,
   // and Esc closes it once the build has ended.
   window.addEventListener('keydown', e => {

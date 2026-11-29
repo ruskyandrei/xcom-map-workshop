@@ -442,7 +442,7 @@ export function createBuildingsWiring({ $, boxOf, builderBounds, camera, chosenS
       buildingMeta.clear(); for (const [k, v] of meta) buildingMeta.set(k, { ...v });
       if (picks) gizmo.setSelection(picks.ids.filter(id => !volumeRoots.get(id)?.userData.deleted), picks.active);
     };
-    gizmo.record({ redo: () => put(after, metaAfter, selection ?? picksBefore), undo: () => put(before, metaBefore, picksBefore) });
+    gizmo.record({ label: 'Change building box', redo: () => put(after, metaAfter, selection ?? picksBefore), undo: () => put(before, metaBefore, picksBefore) });
   }
   // The floor a new box at height z0 is in a building: the floor whose boxes start there, else one for each floor that
   // starts lower.
@@ -474,7 +474,7 @@ export function createBuildingsWiring({ $, boxOf, builderBounds, camera, chosenS
     const id = building ?? buildingForNew() ?? newBuilding();
     const made = boxes.map(({ box, floor }) => { const root = makeVolume(box, id, floor ?? floorFor(id, box[2])); root.userData.deleted = true; return root; });
     const meta = { ...buildingMeta.get(id) };
-    gizmo.record({ redo: () => { for (const r of made) r.userData.deleted = false; if (!buildingMeta.has(id)) buildingMeta.set(id, { ...meta });
+    gizmo.record({ label: 'Add building box', redo: () => { for (const r of made) r.userData.deleted = false; if (!buildingMeta.has(id)) buildingMeta.set(id, { ...meta });
                                  gizmo.setSelection(made.map(r => r.userData.source.id)); },
                    undo: () => { for (const r of made) r.userData.deleted = true; gizmo.setSelection([]); } });
     lastBuilding = id;
@@ -538,7 +538,7 @@ export function createBuildingsWiring({ $, boxOf, builderBounds, camera, chosenS
       last = id;
     }
     const ids = made.map(r => r.userData.source.id), before = gizmo.picks();
-    gizmo.record({
+    gizmo.record({ label: 'Paste building boxes',
       redo: () => { for (const [id, meta] of fresh) buildingMeta.set(id, { ...meta }); for (const r of made) r.userData.deleted = false; gizmo.setSelection(ids); },
       undo: () => { for (const r of made) r.userData.deleted = true; for (const id of fresh.keys()) buildingMeta.delete(id); gizmo.setSelection(before.ids, before.active, before.loose); },
     });
@@ -1058,7 +1058,7 @@ export function createBuildingsWiring({ $, boxOf, builderBounds, camera, chosenS
     ids = ids.filter(id => buildingMeta.get(id)?.map);
     if (!ids.length) return;
     const change = mapRestoreChange(ids), picks = gizmo.picks();
-    gizmo.record({ redo: () => { change.redo(); gizmo.setSelection([]); },
+    gizmo.record({ label: 'Restore map buildings', redo: () => { change.redo(); gizmo.setSelection([]); },
                    undo: () => { change.undo(); gizmo.setSelection(picks.ids.filter(id => volumeRoots.get(id) ? !volumeRoots.get(id).userData.deleted : allRoots.has(id)), picks.active); } });
     flashHint(`${ids.length === 1 ? short(buildingMeta.get(ids[0]).map.actor) : plural(ids.length, 'building')} as the map has ${ids.length === 1 ? 'it' : 'them'} · Ctrl+Z undoes it`);
   }

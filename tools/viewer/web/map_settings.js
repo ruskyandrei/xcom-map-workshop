@@ -76,7 +76,7 @@ export function createMapSettings({ $, camera, gizmo, projectsAvailable, showPop
     if (!mine) return;
     const cue = els.choice.value || null, next = soundRecord(cue, Number(els.volume.value), mine), before = projectBackgroundSound;
     if (JSON.stringify(next) === JSON.stringify(before)) return;
-    gizmo.record({ redo: () => { setProjectBackgroundSound(next); paint(); },
+    gizmo.record({ label: 'Change background sound', redo: () => { setProjectBackgroundSound(next); paint(); },
                    undo: () => { setProjectBackgroundSound(before); paint(); } });
   }
 
@@ -96,7 +96,7 @@ export function createMapSettings({ $, camera, gizmo, projectsAvailable, showPop
   function commitLwr() {
     const before = projectMapInfo, next = mapInfoRecord(els.density.value, els.noHold.checked, before);
     if (JSON.stringify(next) === JSON.stringify(before)) return;
-    gizmo.record({ redo: () => { setProjectMapInfo(next); paintLwr(); },
+    gizmo.record({ label: 'Change LWR map info', redo: () => { setProjectMapInfo(next); paintLwr(); },
                    undo: () => { setProjectMapInfo(before); paintLwr(); } });
   }
   els.density.onchange = commitLwr;

@@ -203,7 +203,7 @@ export function createMadeHandles({ actorPose, alongLine, assetUrl, camera, cont
     const id = root.userData.source.id;
     after = { ...after, generated: versionedGround(after.generated) };
     if (JSON.stringify(after) === JSON.stringify(before)) { applyWall(root, before); return; }
-    gizmo.record({ redo: () => { applyWall(root, after); select(id, false, true); },
+    gizmo.record({ label: 'Change made piece', redo: () => { applyWall(root, after); select(id, false, true); },
                    undo: () => { applyWall(root, before); select(id, false, true); } });
   }
   function changeWall(change) {

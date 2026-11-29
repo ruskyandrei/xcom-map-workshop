@@ -238,7 +238,7 @@ export function createMapGrid({ $, alongLine, boxOf, controls, flashHint, gizmo,
   function commitStage(next, words) {
     const before = stage;
     if (JSON.stringify(before ?? null) === JSON.stringify(next ?? null)) { setStage(stage); return; }
-    gizmo.record({ redo: () => { setStage(next); projectChanged(); }, undo: () => { setStage(before); projectChanged(); } });
+    gizmo.record({ label: 'Change map grid', redo: () => { setStage(next); projectChanged(); }, undo: () => { setStage(before); projectChanged(); } });
     if (words) flashHint(`${words} · Ctrl+Z undoes`);
   }
   function startGridDrag(e) {

@@ -15,6 +15,7 @@
 import * as THREE from 'three';
 import { call } from './api.js';
 import { TILE } from './constants.js';
+import { logEvent, openTimer } from './editor_log.js';
 import { allRoots, builder, builderMode, data, donorHashes, effectRoots, eventMemo, groups, lightRoots, prefabPictures,
          prefabTab, recoveryTimer, roots, saving, setAdoptedDraft, setRecoveryKept, setRecoveryTrouble, setSaving,
          volumeRoots } from './editor_state.js';
@@ -236,11 +237,13 @@ export function createBuilderSession({ $, SESSION, actorPose, addRoots, addedObj
   async function openPrefabDocument(id) {
     // the loading overlay while a saved prefab is read and its pieces made (those of other maps are read from them)
     if (id !== 'new') { $('loading').hidden = false; loadingState('Opening the prefab…'); }
+    const opening = openTimer('prefab', id === 'new' ? 'new' : null);
     try {
       builder.doc = id === 'new' ? newPrefab(uuid(), 'Untitled prefab', { tiles: [1, 1], pieces: [], groups: [], buildings: [], donors: [] }) : await prefabApi.load(id);
       if (id !== 'new') loadingState(`Opening ${builder.doc.name}: reading its ${plural(builder.doc.pieces.length, 'piece')}…`, 0);
       await applyPrefabDocument(builder.doc, {}, openingProgress(builder.doc.name));
     } finally { $('loading').hidden = true; }
+    opening.done({ name: builder.doc?.name, counts: { pieces: builder.doc?.pieces?.length ?? 0 } });
     builder.savedKey = builderKey();
     Object.assign(problems, { result: null, error: null, key: null, open: false });
     builderTitle(); frame(); editChanged();     // (the status was drawn while loading, before the saved state was known)
@@ -311,7 +314,7 @@ export function createBuilderSession({ $, SESSION, actorPose, addRoots, addedObj
       const remaining = kept.filter(p => !repaired.has(p.actor));
       const updated = new Map(metadata);
       for (const p of replacements) updated.set(p.actor, p);
-      gizmo.record({
+      gizmo.record({ label: 'Repair prefab sources',
         redo() {
           removeRoots(old); addRoots(made);
           Object.assign(builder, { kept: remaining, envelope: remaining.length ? envelope : null, metadata: updated });
@@ -347,6 +350,7 @@ export function createBuilderSession({ $, SESSION, actorPose, addRoots, addedObj
     if (saving || builder.loading || gizmo.controls.dragging) return false;
     if (!name && !builder.doc.revision) return showPrefabDialog(true);
     setSaving(true); clearTimeout(recoveryTimer);
+    const began = performance.now();
     try {
       await documentWrites.wait();
       const records = prefabRecords({ complete: true }), before = builderKey(), previous = builder.doc.id;
@@ -372,6 +376,7 @@ export function createBuilderSession({ $, SESSION, actorPose, addRoots, addedObj
       prefabPictures.push({ id, entries: records.clip.entries, volumes: records.clip.volumes, box: records.box });
       prefabTab.refresh(); builderTitle();
       flashHint(`Saved ${doc.name} · revision ${result.revision}${!result.size?.verified ? ' · size unverified: missing pieces kept' : ''}`);
+      logEvent('save', { what: 'prefab', name: doc.name, revision: result.revision, took: Math.round(performance.now() - began) });
       return true;
     } catch (error) {
       if (error.status === 409 && Number.isInteger(error.body?.revision) && !name) {

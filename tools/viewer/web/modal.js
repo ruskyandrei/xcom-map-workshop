@@ -4,6 +4,7 @@
 // Escape and its shortcuts); one with an order of its own for Tab gives it here (tabOrder). The editor's shortcuts
 // ask modalOpen() (a dialog open, or the made pieces' look picker) and take no keys while one is.
 import { lookPicker } from './editor_state.js';
+import { logEvent } from './editor_log.js';
 
 const orders = new WeakMap();      // a dialog's root -> (event, stops) => the control Tab goes to (undefined: round)
 
@@ -53,8 +54,9 @@ export function holdModals(win = window) {
     (next ?? (m.hasAttribute('tabindex') ? m : null))?.focus({ preventScroll: true });
   }, true);
   new MutationObserver(records => {
-    for (const { target: m } of records) {
+    for (const { target: m, oldValue } of records) {
       if (!m.classList?.contains('modal')) continue;
+      if ((oldValue !== null) !== m.hidden) logEvent('window', { name: m.id || m.getAttribute('aria-label') || 'dialog', open: !m.hidden });
       if (!m.hidden) {
         // opened: one that didn't take the focus (its OK disabled, say) gets it on its first control
         if (m.contains(doc.activeElement)) continue;
@@ -71,7 +73,7 @@ export function holdModals(win = window) {
         : under ? tabStops(under)[0] ?? null : null;
       if (back) back.focus({ preventScroll: true }); else focus?.blur?.();
     }
-  }).observe(doc.body, { subtree: true, attributes: true, attributeFilter: ['hidden'] });
+  }).observe(doc.body, { subtree: true, attributes: true, attributeFilter: ['hidden'], attributeOldValue: true });
 }
 
 // Outside a dialog, a select, tick box, radio button or slider gives the focus up once it has changed (review finding

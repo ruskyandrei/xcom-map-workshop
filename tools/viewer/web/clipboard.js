@@ -229,7 +229,7 @@ export function createClipboard({ $, actorPose, addedEffect, addedLight, addedOb
                                          ...effects.map(r => r.userData.source.id),
                                          ...(boxesShown ? boxes.map(r => r.userData.source.id) : [])];
     if (!built.length && !lights.length && !effects.length && !boxes.length) return built;     // (nothing could be placed)
-    gizmo.record({
+    gizmo.record({ label: 'Paste',
       size: built.length,
       redo: () => {
         addRoots(built); addLightRoots(lights); addEffectRoots(effects);
@@ -614,7 +614,7 @@ export function createClipboard({ $, actorPose, addedEffect, addedLight, addedOb
       return root;
     });
     const ids = made.map(r => r.userData.source.id), before = gizmo.picks();
-    gizmo.record({
+    gizmo.record({ label: 'Copy by drag',
       redo: () => { for (const r of made) r.userData.deleted = false; gizmo.setSelection(ids); sceneChanged(); },
       undo: () => { for (const r of made) r.userData.deleted = true; gizmo.setSelection(before.ids, before.active, before.loose); sceneChanged(); },
     });

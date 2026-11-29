@@ -118,6 +118,11 @@ class Writing(unittest.TestCase):
         log.flush()
         self.assertEqual(lines(log.path)[-1]['route'], '/cache/URB_Bar/mesh-2.glb')
 
+    def test_the_counted_reads_are_grouped_by_their_first_part_and_the_pages_files_by_kind(self):
+        group = editor_log.route_group
+        self.assertEqual([group('GET', p) for p in ('/cache/URB_Bar/mesh-1.glb', '/maps.json?x=1', '/app.js', '/style.css', '/')],
+                         ['GET /cache', 'GET /maps.json', 'GET /*.js', 'GET /*.css', 'GET /'])
+
     def test_the_pages_events_are_written_with_its_time_and_tab_and_others_dropped(self):
         log = self.log()
         at = round(time.time() * 1000) - 5000
@@ -214,6 +219,10 @@ class Routes(unittest.TestCase):
         status, body = self.call('POST', '/log', dict(tab='t1', events=[dict(kind='open', at=time.time() * 1000, what='map', took=1200)]))
         self.assertEqual((status, body), (200, dict(written=1, dropped=0)))
         self.assertEqual(self.call('POST', '/log', dict(events='no'))[0], 400)
+        # the tab's last events, sent as it closes (sendBeacon, as plain text)
+        self.assertEqual(self.call('POST', '/log', dict(tab='t1', events=[dict(kind='notice', words='closing')]),
+                                   {'Content-Type': 'text/plain;charset=UTF-8'})[1], dict(written=1, dropped=0))
+        self.assertEqual(self.call('POST', '/log', dict(events=[]), {'Content-Type': 'image/png'})[0], 415)
         self.assertEqual(self.call('POST', '/log', b'x' * (editor_log.PAGE_BYTES + 1))[0], 413)
         self.assertEqual(self.call('POST', '/log', dict(events=[]), {'Origin': 'http://evil.example'})[0], 403)
         status, body = self.call('GET', '/log.json')

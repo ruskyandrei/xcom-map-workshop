@@ -665,7 +665,7 @@ export function createEffectsWiring({ $, actorPose, assetUrl, baseMatrix, camera
   // one undo step (its record's effect.follow: none, or none at all)
   function setEffectStays(root, stays) {
     if (Boolean(root.userData.stays) === stays) return;
-    gizmo.record({ redo: () => { root.userData.stays = stays; sceneChanged(); select(root.userData.source.id, false, true); },
+    gizmo.record({ label: 'Change where an effect stays', redo: () => { root.userData.stays = stays; sceneChanged(); select(root.userData.source.id, false, true); },
                    undo: () => { root.userData.stays = !stays; sceneChanged(); select(root.userData.source.id, false, true); } });
   }
   // An effect's or sound's values (stage FX5): offered where their family builds (families.json effect-values,
@@ -695,7 +695,7 @@ export function createEffectsWiring({ $, actorPose, assetUrl, baseMatrix, camera
     }
     if (JSON.stringify(after) === JSON.stringify(before ?? {})) return;
     const id = root.userData.source.id;
-    gizmo.record({ redo: () => { setEffectValues(root, after); select(id, false, true); },
+    gizmo.record({ label: 'Change effect', redo: () => { setEffectValues(root, after); select(id, false, true); },
                    undo: () => { setEffectValues(root, before); select(id, false, true); } });
   }
   const fixed = (v, places = 3) => Number(Number(v).toFixed(places));

@@ -169,7 +169,7 @@ export function createSpawnsWiring({ $, camera, controls, flashHint, floorStays,
   function editBaseSpawn(actor, change, hint) {
     const before = new Map(missionMoves), after = editedSpawns(actor, change);
     if (stateKeyOf(after) === stateKeyOf(before)) return false;
-    gizmo.record({ redo: () => setMissionMoves(after), undo: () => setMissionMoves(before) });
+    gizmo.record({ label: 'Move spawn point', redo: () => setMissionMoves(after), undo: () => setMissionMoves(before) });
     if (hint) flashHint(hint);
     return true;
   }
@@ -183,7 +183,7 @@ export function createSpawnsWiring({ $, camera, controls, flashHint, floorStays,
   function editSpawnCopy(actor, change, hint) {
     const before = new Map(missionMoves), after = editedCopies(actor, change);
     if (stateKeyOf(after) === stateKeyOf(before)) return false;
-    gizmo.record({ redo: () => setMissionMoves(after), undo: () => setMissionMoves(before) });
+    gizmo.record({ label: 'Move spawn copy', redo: () => setMissionMoves(after), undo: () => setMissionMoves(before) });
     if (hint) flashHint(hint);
     return true;
   }
@@ -198,7 +198,7 @@ export function createSpawnsWiring({ $, camera, controls, flashHint, floorStays,
     const entry = copyEntry(o, { id: uuid(), actor, location: [0, 1, 2].map(k => at[k] + delta[k]), box: box && box.map((v, k) => v + delta[k % 3]),
                                  rotation: now?.rotation ?? (o.rotation ?? [0, 0, 0]).map(v => Math.round(v)), spawn: now?.spawn ?? {} });
     const before = new Map(missionMoves), after = new Map(missionMoves).set(k, entry);
-    gizmo.record({ redo: () => setMissionMoves(after), undo: () => setMissionMoves(before) });
+    gizmo.record({ label: 'Copy spawn point', redo: () => setMissionMoves(after), undo: () => setMissionMoves(before) });
     setPickedSpawn(k);
     flashHint(`Copied ${short(e.record.actor)} a tile east · drag its arrows to place it`);
     return k;
@@ -273,7 +273,7 @@ export function createSpawnsWiring({ $, camera, controls, flashHint, floorStays,
       entry = copyEntry(template, { id: uuid(), actor, location: at, rotation: (template.rotation ?? [0, 0, 0]).map(v => Math.round(v)), spawn: clip?.spawn ?? {} });
     }
     const before = new Map(missionMoves), after = new Map(missionMoves).set(k, entry);
-    gizmo.record({ redo: () => setMissionMoves(after), undo: () => setMissionMoves(before) });
+    gizmo.record({ label: 'Place spawn point', redo: () => setMissionMoves(after), undo: () => setMissionMoves(before) });
     setPickedSpawn(k);
     if (clip) flashHint(`Placed a copy of ${clip.name} · its arrows move it`);
     else flashHint(kind === 'noSpawn' ? `Added a no-spawn volume${template.fresh ? '' : `, a copy of ${short(template.actor)}`} · its arrows move it, its white handles stretch a side`
@@ -288,7 +288,7 @@ export function createSpawnsWiring({ $, camera, controls, flashHint, floorStays,
     const before = new Map(missionMoves), after = new Map(missionMoves);
     if (e.layer === 'copy') after.delete(key);
     else after.set(key, deletedEntry(e.record));
-    gizmo.record({ redo: () => setMissionMoves(after), undo: () => setMissionMoves(before) });
+    gizmo.record({ label: 'Delete spawn point', redo: () => setMissionMoves(after), undo: () => setMissionMoves(before) });
     flashHint(e.layer === 'copy' ? 'Copy taken away' : spawnNamed(e.record) ? 'Deleted · something names it, so the Build keeps it and warns' : 'Deleted · the Build takes it out of the level\'s list');
     return true;
   }
@@ -298,7 +298,7 @@ export function createSpawnsWiring({ $, camera, controls, flashHint, floorStays,
     if (stream === null) return editBaseSpawn(actor, { delta }, 'Moved the spawn point · the Build moves it in place');
     if (stream === 'copy') return editSpawnCopy(actor, { delta }, 'Moved the copy');
     const before = new Map(missionMoves), after = movedMissions(stream, actor, delta);
-    gizmo.record({ redo: () => setMissionMoves(after), undo: () => setMissionMoves(before) });
+    gizmo.record({ label: 'Move mission group', redo: () => setMissionMoves(after), undo: () => setMissionMoves(before) });
     const o = streamObjects(stream).find(x => x.actor === actor), n = missionMembers(stream, o).length;
     flashHint(`Moved ${n > 1 ? `the group of ${n}` : 'the mission object'} · the Build moves ${n > 1 ? 'them' : 'it'} in the stream's copy`);
     return true;
@@ -535,7 +535,7 @@ export function createSpawnsWiring({ $, camera, controls, flashHint, floorStays,
     if (!missionMoves.has(k)) return false;
     const before = new Map(missionMoves), after = new Map(missionMoves);
     after.delete(k);
-    gizmo.record({ redo: () => setMissionMoves(after), undo: () => setMissionMoves(before) });
+    gizmo.record({ label: 'Reset spawn point', redo: () => setMissionMoves(after), undo: () => setMissionMoves(before) });
     flashHint('As the map has it');
     return true;
   }
@@ -740,7 +740,7 @@ export function createSpawnsWiring({ $, camera, controls, flashHint, floorStays,
     const before = projectSpawnRules;
     if (JSON.stringify(before) === JSON.stringify(next)) return;
     const put = v => { setProjectSpawnRules(v); syncSpawnRule(); spawnPanel(); };
-    gizmo.record({ redo: () => put(next), undo: () => put(before) });
+    gizmo.record({ label: 'Change spawn rule', redo: () => put(next), undo: () => put(before) });
     flashHint(next ? 'Scripted drop-ins land where placed: the Build excludes the variant from Long War\'s drop-in mutator' : 'Scripted drop-ins as the install plays them');
   }
   $('dropInsPlaced').onchange = e => setSpawnRule(e.target.checked ? { dropIns: 'placed' } : null);

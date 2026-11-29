@@ -6,6 +6,8 @@
 // createBusy takes `$` and the scene's pieces' buildRoot when app.js makes it, where this code always was: its
 // listeners on the window are set then. Its own state is inside it (the steps under way, busyJobs).
 
+import { beginStep, endStep } from './editor_log.js';
+
 export function createBusy({ $, buildRoot }) {
   // The busy mark for slow steps (map buildings plan, 4a): the build window's turning ring with what is being done, put
   // up once a step has run for about a third of a second, so quick steps never show it. busyStart(message) returns the
@@ -14,11 +16,14 @@ export function createBusy({ $, buildRoot }) {
   const BUSY_AFTER = 330, BUSY_PIECES = 60, WORK_SLICE = 12, BUILD_CHUNK = 16;
   const busyJobs = [];
   function busyStart(message, now = false, hold = false) {
-    const job = { message, shown: now, hold, done: 0, total: null };
+    const job = { message, shown: now, hold, done: 0, total: null }, timed = beginStep(message);
     busyJobs.push(job);
     const timer = now ? null : setTimeout(() => { job.shown = true; busyPaint(); }, BUSY_AFTER);
     busyPaint();
-    const end = () => { clearTimeout(timer); const at = busyJobs.indexOf(job); if (at >= 0) busyJobs.splice(at, 1); busyPaint(); };
+    const end = () => {
+      clearTimeout(timer); const at = busyJobs.indexOf(job); if (at >= 0) busyJobs.splice(at, 1); busyPaint();
+      if (at >= 0) endStep(timed, job.total ? { done: job.done, total: job.total } : {});      // (the editor log: a slow step)
+    };
     end.job = job;
     return end;
   }

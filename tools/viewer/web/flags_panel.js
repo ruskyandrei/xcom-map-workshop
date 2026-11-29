@@ -231,7 +231,7 @@ export function createFlagsPanel({ $, allBuildings, boxOf, gizmo, select, tileCo
     const on = !eligible.every(t => t.roots[0]?.userData.hidesWithFloor);
     const before = new Map(eligible.map(t => [t.key, Boolean(t.roots[0]?.userData.hidesWithFloor)]));
     const set = value => { for (const t of eligible) for (const r of t.roots) r.userData.hidesWithFloor = value(t); };
-    gizmo.record({ redo: () => { set(() => on); flagsChanged(); }, undo: () => { set(t => before.get(t.key)); flagsChanged(); } });
+    gizmo.record({ label: 'Change flags', redo: () => { set(() => on); flagsChanged(); }, undo: () => { set(t => before.get(t.key)); flagsChanged(); } });
   }
   // A click on a row: every picked piece that has the role turned on, or off when all of them have it on.
   function flagClick(role) {
@@ -290,7 +290,7 @@ export function createFlagsPanel({ $, allBuildings, boxOf, gizmo, select, tileCo
     const changed = targets.filter(t => JSON.stringify(before.get(t.key)) !== JSON.stringify(next.get(t.key) ?? null));
     if (!changed.length) { flagsPanel(); return; }
     const set = values => { for (const t of changed) for (const r of t.roots) r.userData.flags = values.get(t.key) ? { ...values.get(t.key) } : null; };
-    gizmo.record({ redo: () => { set(next); flagsChanged(); }, undo: () => { set(before); flagsChanged(); } });
+    gizmo.record({ label: 'Change flags', redo: () => { set(next); flagsChanged(); }, undo: () => { set(before); flagsChanged(); } });
   }
   function flagsChanged() { if (selected && roots.get(selected)) select(selected, false, true); }
   function resetFlags() {

@@ -88,13 +88,13 @@ export function createSunWiring({ $, buildRoot, camera, cutaway, gizmo, libraryT
     const before = editFrom, after = state();
     editFrom = null;
     put(before);
-    if (keep && !same(before, after)) gizmo.record({ redo: () => put(after), undo: () => put(before) });
+    if (keep && !same(before, after)) gizmo.record({ label: 'Change time of day', redo: () => put(after), undo: () => put(before) });
   }
   /** A change made at once: one undo step from the record now to `next` ({ sun, atmosphere }). */
   function commitSun(next) {
     const before = state();
     if (same(before, next)) return;
-    gizmo.record({ redo: () => put(next), undo: () => put(before) });
+    gizmo.record({ label: 'Change time of day', redo: () => put(next), undo: () => put(before) });
   }
   /** What the bar and the dial show now: { time, heading }, or null where the map has no sun or moon. */
   const sunShown = () => (mine ? shownTime(projectSun, own, mine) : null);

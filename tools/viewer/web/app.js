@@ -74,7 +74,10 @@ import { createDeleteReset } from './delete_reset.js';
 import { createPrepare } from './prepare.js';
 import { checkHub, editChangedNow, onHub, runHub } from './edit_hub.js';
 import { createSelection, rootName, selectionWords } from './selection.js';
-import { createViews } from './views.js';
+import { createViews, VIEWS } from './views.js';
+import { createEditorLog, frameDrawn, openTimer } from './editor_log.js';
+import { createBugReport } from './bug_report.js';
+import { kindCounts } from './log_rules.js';
 import { createDiagonalWiring } from './diagonal_wiring.js';
 import { createHandles, HANDLE_PICK } from './handles.js';
 import { showImportNotes, showLinked, showSceneMenus, showSceneTitle } from './scene_start.js';
@@ -131,6 +134,16 @@ world.background = new THREE.Color('#27333d');
 const camera = new THREE.PerspectiveCamera(45, 1, 2, 100000);
 const controls = new OrbitControls(camera, renderer.domElement);
 controls.enableDamping = true;
+// The editor log (editor_log.js): made as soon as there is a renderer, so an error while the page opens is in it. It
+// reads what is on screen and what is picked twice a second; the draw loop gives it each frame's times.
+const editorLog = createEditorLog({ renderer, camera, controls,
+  view: () => ({ look: $('lighting').value, view: (VIEWS.find(v => v.on()) ?? VIEWS[0]).name, tool: gizmo.mode,
+                 floors: $('floor').value, shadows: renderer.shadowMap.enabled }),
+  selection: () => {
+    const ids = gizmo.picks().ids;
+    return { count: ids.length, kinds: kindCounts(ids, id => (lightRoots.has(id) ? (lightRoots.get(id).userData.effect ? 'effect' : 'light')
+      : roots.has(id) ? (roots.get(id).userData.source?.added ? 'added piece' : 'piece') : 'other')) };
+  } });
 const hemisphere = new THREE.HemisphereLight(0xcce3f2, 0x4a4540, 2);
 const sun = new THREE.DirectionalLight(0xfff0d9, 3);
 sun.position.set(1600, 2600, -1400);
@@ -338,6 +351,8 @@ const { showPop } = createPopups({
   // (made further down: called through, since they are not made yet while this runs)
   refreshInstalls: () => refreshInstalls(), refreshSquadLine: () => refreshSquadLine(),
   renderMapMenu: () => renderMapMenu(), renderProjectMenu: () => renderProjectMenu() });
+// Save a bug report (bug_report.js): the ? menu's window, the build window's way into it and Settings' Record in detail
+const { openBugReport } = createBugReport({ $, editorLog, flashHint, showPop, projectId: () => project?.doc.id ?? null });
 // The Lights view (lights_wiring.js): the map's lights as roots, the view, the panel's light section, Solo, the
 // area lights following their glowing pieces, the reach, the drag handles (the picked effect's and sound's too),
 // and the project's light records.
@@ -484,7 +499,7 @@ const { makeMapBrowser, mapLabel, refreshMapList, renderMapMenu, showOpen } = cr
 const { followBuild, followQueueForProject, landHere, openBuild, openPrefabTest, playInGame, prefabTest, refreshInstalls,
         refreshSquadLine, renderPlayItems, renderQueueChip, setLastBuild } = createBuildPlay({
   $, bakeNote, banner, builderDocument, builderRecords, dirty, dragHint, flashHint, gizmo, mapLabel,
-  needsPrepare, projectsAvailable, saveProject, showPop, showPrepare,
+  needsPrepare, openBugReport, projectsAvailable, saveProject, showPop, showPrepare,
   // (the baked light, made further down: the project's last Build's own light follows its build status)
   buildChanged: () => refreshBaked(),
   // (made with Clear map, further down: called through, since they are not made yet while this runs)
@@ -945,7 +960,7 @@ async function open() {
   makeMapBrowser(activeMap, parameters);
   if (builderMode) {
     setData(emptyPrefabScene());
-    await startScene({ parameters, familiesAsked: call('GET', '/families.json'), mapName: 'Prefab' });
+    await startScene({ parameters, familiesAsked: call('GET', '/families.json'), mapName: 'Prefab', opening: openTimer('prefab builder', null, 0) });
     return;
   }
   $('mapTitle').textContent=activeMap?.label ?? 'None';
@@ -965,14 +980,17 @@ async function open() {
   // The bar: the layout file's download is the first tenth, building the pieces (their meshes and textures
   // downloading meanwhile) the rest.
   const mapName = activeMap.label;
+  // (timed from the page's own start: its modules' load is part of what the user waits for)
+  const opening = openTimer('map', activeMapId, 0);
   loadingState(`Opening ${mapName}: reading its layout…`, 0);
   const familiesAsked = ask(`/maps/${encodeURIComponent(activeMapId)}/families.json`);
   setData(await fetchJson(cachePrefix+requestedScene, share => loadingState(`Opening ${mapName}: reading its layout…`, 0.1 * share)));
-  await startScene({ parameters, familiesAsked, mapName });
+  opening.step('layout');
+  await startScene({ parameters, familiesAsked, mapName, opening });
 }
 // Both maps and the prefab workspace start the same editor on a scene. Each part of the scene is started by the
 // module that owns it (scene_start.js: the page's own parts), in the order the page always started them.
-async function startScene({ parameters, familiesAsked, mapName }) {
+async function startScene({ parameters, familiesAsked, mapName, opening }) {
   setMergedBuildings(null);
   // No layout menu any more (chosen 7 November): a patch preview (Bar's EXP-07 and EXP-08 layouts)
   // opens only from its address, ?scene=preview-<n>.json.
@@ -991,6 +1009,7 @@ async function startScene({ parameters, familiesAsked, mapName }) {
   chooseMission(parameters.get('mission') ?? '0');
   if (parameters.get('project') && parameters.get('mission')?.startsWith('kind:')) setAskedPick(parameters.get('mission'));
   await buildPieces(streamObjects, mapName);
+  opening.step('pieces');
   const streamLights = data.preview ? [] : Object.values(data.streams || {}).flatMap(s => s.lights || []);
   // A patch preview's layout is not the map's: its pieces keep their classes' families, without assemblies.
   const familyTable = await familiesAsked;
@@ -1006,6 +1025,7 @@ async function startScene({ parameters, familiesAsked, mapName }) {
   startMissionPicker();
   sceneViewOptions(streamObjects);
   placeObjects(); floorOptions(); frame();
+  opening.step('lights and effects');
   // the map's baked light (B2): nothing fetched until the Game look is first on (warmLook)
   bakedLight?.reset();
   bakedLight = data.scope === 'map' && !data.preview ? createBakedLight({ data, roots, assetUrl, hasExtension }) : null;
@@ -1014,8 +1034,11 @@ async function startScene({ parameters, familiesAsked, mapName }) {
   // the pieces' shaders compiled as the map opens, off the page's thread where the browser can (no first-frame freeze);
   // in the Game look for its target too
   await renderer.compileAsync(world, camera).catch(error => console.warn(`shaders not compiled ahead: ${error.message}`));
+  opening.step('shaders');
   await warmLook();
+  opening.step('look');
   $('loading').hidden = true;
+  opening.done({ counts: { pieces: roots.size, lights: lightRoots.size, ...(data.counts ?? {}) }, look: $('lighting').value });
   // the ground grid and the landing zones, now that the pieces are on the map (Clear map plan, sections 3 and 4), and
   // the mission's objects (mission types plan, C2)
   refreshGroundGrid(); refreshLandingZones(); refreshSpawnMarkers(); loadSpawnRules();
@@ -1465,6 +1488,7 @@ new ResizeObserver(() => {
 let lastFrame = performance.now();
 let builderRefresh = 0, builderTarget = '';
 renderer.setAnimationLoop(() => {
+  const began = performance.now();
   if (zoneGizmo.enabled !== zoneGizmoWanted() && !zoneGizmo.dragging) placeZoneGizmo();     // (a view or placing began or ended)
   if (missionGizmo.enabled !== missionGizmoWanted() && !missionGizmo.dragging) placeMissionGizmo();
   syncTools();     // (the rail's gizmo buttons and snap by what is picked: navigation.js)
@@ -1516,6 +1540,7 @@ renderer.setAnimationLoop(() => {
   // the map's baked shadows of its sun stand for its own light alone: a turned sun takes the live shadow map (B3)
   bakedLight?.setSunShadows(!sunTurned(viewSun(), data));
   drawFrame();
+  frameDrawn(began, performance.now());      // (the editor log's frame times)
 });
 setInterval(() => {
   if (!$('statsLine').hidden) $('stats').textContent = `${renderer.info.render.calls} draw calls · ${renderer.info.render.triangles.toLocaleString()} triangles`;

@@ -9,7 +9,7 @@ It saves projects and builds them (the project manager's shot: two quick builds 
 once its second build is under way), but never installs or plays, so run it against a test server (ports 8790-8799)
 with scratch projects, builds and squad, and stop the server after:
 
-  python tools/viewer/viewer.py serve --port 8790 --no-open --projects <scratch>/projects --builds <scratch>/builds --squad <scratch>/test-squad.json
+  python tools/viewer/viewer.py serve --port 8790 --no-open --projects <scratch>/projects --builds <scratch>/builds --squad <scratch>/test-squad.json --logs <scratch>/logs
   python tools/release/guide/take_shots.py --out <folder> [--server http://127.0.0.1:8790/] [--only window,header]
 
 The scratch projects folder must be empty (the demo project is saved under a fixed name), and so must the prefabs

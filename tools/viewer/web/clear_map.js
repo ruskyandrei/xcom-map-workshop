@@ -386,7 +386,7 @@ export function createClearMap({ $, addEffectRoots, addLightRoots, addRoots, all
       setProjectMissions(missions ? missions.map(e => ({ ...e })) : null); refreshMissionPicker();
       if (kept) { setLandingZones(zones ? zones.map(z => ({ ...z })) : null); setPickedZone(null); runHub('landing-zones'); }
     };
-    gizmo.record({
+    gizmo.record({ label: 'Clear map',
       redo: () => {
         removeRoots(addedPieces); removeLightRoots(addedLights); removeEffectRoots(addedEffects);
         for (const r of gone) r.userData.deleted = true;
@@ -474,7 +474,7 @@ export function createClearMap({ $, addEffectRoots, addLightRoots, addRoots, all
     const next = !cleared && records.length === all && entries.length === all ? null : entries.map(e => ({ ...e }));
     const before = projectMissions ? projectMissions.map(e => ({ ...e })) : null;
     if (JSON.stringify(next) === JSON.stringify(before)) return;
-    gizmo.record({
+    gizmo.record({ label: 'Change missions',
       redo: () => { setProjectMissions(next ? next.map(e => ({ ...e })) : null); refreshMissionPicker(); projectChanged(); },
       undo: () => { setProjectMissions(before ? before.map(e => ({ ...e })) : null); refreshMissionPicker(); projectChanged(); },
     });

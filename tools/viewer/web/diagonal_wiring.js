@@ -337,7 +337,7 @@ export function createDiagonalWiring({ $, camera, controls, flashHint, gizmo, li
   function commit(next, words, pickAfter = null) {
     if (!next) return false;
     const before = projectDiagonal, pickedBefore = [...picked], tidy = next.marks?.length || next.removed?.length ? next : null;
-    gizmo.record({ redo: () => { setProjectDiagonal(tidy); repick(pickAfter ?? pickedBefore); },
+    gizmo.record({ label: 'Change diagonal cover', redo: () => { setProjectDiagonal(tidy); repick(pickAfter ?? pickedBefore); },
                    undo: () => { setProjectDiagonal(before); repick(pickedBefore); } });
     if (words) flashHint(words);
     return true;

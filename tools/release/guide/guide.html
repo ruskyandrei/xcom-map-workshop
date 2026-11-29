@@ -3017,7 +3017,8 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
 <p><b>While it builds</b>, a window covers the editor and takes no clicks: the steps with their times, a bar for the
   step running, and the time so far. <b class="ui">Show the log</b> unfolds the build's own output, and
   <b class="ui">Cancel the build</b> stops it, leaving the last good build as it was. When it ends, the window shows the
-  build's folder or why it failed, and <b class="ui">Save a bug report</b>. Click the folder's path to open it in
+  build's folder or why it failed, and <b class="ui">Save a bug report…</b>, which opens the editor's
+  <a href="#report">bug report</a> window with this build's project. Click the folder's path to open it in
   Windows Explorer, or <b class="ui">Copy the folder path</b>. Once built, <b class="ui">Play in game</b> installs the
   build and starts XCOM in a battle on it, as the header's Play does.</p>
 <p><b>What a build holds.</b> The map, with its baked lighting inside it, its time of day, sky, fog and colour, its
@@ -3350,6 +3351,8 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
     keep working, close the window and open it again later. <b class="ui">Cancel</b> stops it at any moment; what was
     read or drawn so far stays, and <b class="ui">Carry on</b> picks up from there. What is already cached is left
     alone, and what a game update or a newer editor made out of date is read again.</li>
+  <li><b>Record in detail</b>, a tick under them: until the editor restarts, its log keeps every request and the frame
+    times every five seconds, for showing a slow step again before you <a href="#report">save a bug report</a>.</li>
 </ul>
 
 <h3 id="dialogs">Other windows</h3>
@@ -3855,9 +3858,24 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
 </ul>
 <h3 id="report">Reporting a problem</h3>
 <p>Reports from any setup are welcome, plain Enemy Within included. Say which version you have: it is at the bottom of the <b class="ui">?</b> menu, in <code>VERSION.txt</code> and in
-  each build's <code>manifest.json</code>. After a build, or a failed or cancelled one, <b class="ui">Save a bug report</b>
-  in the build window zips the project and the build's logs into the builds folder and copies the zip's path; click
-  the path to see the zip in Windows Explorer. Send that zip with what you did and what you saw; a screenshot helps.</p>
+  each build's <code>manifest.json</code>.</p>
+<p><b class="ui">Save a bug report…</b>, at the bottom of the <b class="ui">?</b> menu (and in the build window after a
+  build), makes one zip to send with your report. Write what you did and what you saw in its box; its ticks say what
+  goes in, each with its size:</p>
+<ul>
+  <li>the editor's log of this session and of the one before: what was done in the editor, what went wrong and how
+    long things took (the one before is the one that matters after a crash);</li>
+  <li>the settings, with the <a href="#settings">Game install and checks</a> results;</li>
+  <li>the open project as saved, with its unsaved changes, and its last build's logs.</li>
+</ul>
+<p><b class="ui">Save the zip</b> puts it in <code>Documents\XCOM Map Workshop\bug reports</code>;
+  <b class="ui">Show in folder</b> selects it in Windows Explorer. It is kept small enough to attach on Discord. Every
+  folder of your computer in it is written as a placeholder (<code>&lt;projects&gt;</code>, <code>&lt;game&gt;</code>,
+  ...), and the editor sends nothing itself. Send the zip with a screenshot if you have one.</p>
+<p>For something slow, tick <b class="ui">Record in detail</b> in the <b class="ui">Settings</b> menu first, do it again,
+  then save the report: until the editor restarts, its log keeps every request to the editor's server and the frame
+  times every five seconds. The log is kept in <code>Documents\XCOM Map Workshop\logs</code>, one file for each start of
+  the editor (the last 20).</p>
 <h3>Removing the editor</h3>
 <ol class="steps">
   <li>Choose <b class="ui">Game maps…</b> (the arrow beside Play), <b class="ui">Undo everything</b> first, if you played or installed a project in the game.</li>

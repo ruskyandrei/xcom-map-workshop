@@ -317,7 +317,7 @@ export function createCoverWiring({ $, alongLine, camera, editChanged, gizmo, gr
     const o = root.userData.source;
     const same = JSON.stringify(next) === JSON.stringify(before.cover) && (!matrix || matrix.equals(before.matrix));
     if (!validCoverValues(next) || same) { applyCover(root, before.cover, before.matrix); coverPanel(root); return; }
-    gizmo.record({ redo: () => { applyCover(root, next, matrix ?? before.matrix); select(o.id, false, true); },
+    gizmo.record({ label: 'Change cover block', redo: () => { applyCover(root, next, matrix ?? before.matrix); select(o.id, false, true); },
                    undo: () => { applyCover(root, before.cover, before.matrix); select(o.id, false, true); } });
   }
   function commitCover() {

@@ -79,7 +79,7 @@ export function createAtmosphereSettings({ $, gizmo, projectsAvailable, changed 
   // A change, one undo step from `before` (the record as it was when a drag began)
   function commit(next, before = projectAtmosphere) {
     if (JSON.stringify(next) === JSON.stringify(before)) { setProjectAtmosphere(before); changed(); paint(); return; }
-    gizmo.record({ redo: () => { setProjectAtmosphere(next); changed(); paint(); },
+    gizmo.record({ label: 'Change fog and colour', redo: () => { setProjectAtmosphere(next); changed(); paint(); },
                    undo: () => { setProjectAtmosphere(before); changed(); paint(); } });
   }
   // While a control moves: the view follows, the record not yet kept

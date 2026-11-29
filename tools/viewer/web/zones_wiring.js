@@ -204,7 +204,7 @@ export function createZonesWiring({ $, banner, camera, controls, copyThing, edit
   // A change of the zones as one undo step; the project's own list from the first change on
   function setZones(next, words) {
     const before = landingZones ? landingZones.map(z => ({ ...z })) : null, after = next.map(z => ({ ...z }));
-    gizmo.record({
+    gizmo.record({ label: 'Change landing zones',
       redo: () => { setLandingZones(after.map(z => ({ ...z }))); zonesChanged(); },
       undo: () => { setLandingZones(before ? before.map(z => ({ ...z })) : null); zonesChanged(); },
     });

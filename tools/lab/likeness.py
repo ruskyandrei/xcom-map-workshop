@@ -157,7 +157,7 @@ def editor_shots(args):
         command = [sys.executable, '-B', str(REPO / 'tools' / 'viewer' / 'viewer.py'), 'serve',
                    *([args.cache] if args.cache else []), '--port', str(args.port), '--no-open',
                    '--projects', str(scratch / 'projects'), '--prefabs', str(scratch / 'prefabs'),
-                   '--builds', str(scratch / 'builds'), '--dry-play']
+                   '--builds', str(scratch / 'builds'), '--dry-play', '--logs', str(scratch / 'logs')]
         server = subprocess.Popen(command, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         try:
             base = 'http://127.0.0.1:%d/' % args.port

@@ -1047,7 +1047,7 @@ What the server writes:
 | `session` | `logVersion`, `version`, `python`, `os`, `cpus`, `memoryMb`, `utcOffsetMinutes`, `port`, `main`, `editor` (release or repository), `game` (lwr, longwar, ew), `exported` (maps in the cache) |
 | `job` | `job` (export, library scan, cache everything, build, play, settings), `state` (started, then its end: ready, built, done, failed, cancelled, ended, changed), and its own: a map, a project and variant, `quick`, `origin`, `attempt`, `seconds`, a build's `stages` [{stage, seconds}], `error`, `exitCode` |
 | `request` | `method`, `route` (the path, without its query), `status`, `took`, `bytes`, `error` (a refusal's words): a request that is not a GET or HEAD, failed, or took 500 ms or more; with Record in detail, every one. The page's own posts of the log are left out |
-| `requests` | Once a minute: `seconds`, `routes` {`<method> /<first part>`: {n, ms}} of the reads not written one by one, the server's `memoryMb` and `cpuSeconds` |
+| `requests` | Once a minute: `seconds`, `routes` {`<method> /<first part>`: {n, ms}} of the reads not written one by one (the page's own files by kind: `GET /*.js`), the server's `memoryMb` and `cpuSeconds` |
 | `error` | `where` (server: a route's failure, with its `route`; thread: a thread's, with its `thread`; log: the page's lost events), `words`, `stack` |
 | `console` | `stream` (out, err), `words`: a line the server printed |
 | `detail` | `on`: Record in detail switched |
@@ -1059,17 +1059,17 @@ post; another kind is dropped and counted; texts are cut to 8,000 characters):
 
 | Kind | Fields |
 | --- | --- |
-| `page` | `version`, `browser`, `gpu`, `maxTexture`, `compressedTextures`, `screen`, `window`, `pixelRatio`, `memoryGb`, `cpus` |
-| `open` | `what` (map, prefab, project), `name`, `took`, `steps` [{step, took}], `counts`, `files` {n, bytes, took, slowest: [{route, took}]} |
-| `save` | `what` (project, prefab, draft, restore), `name`, `revision`, `took` |
-| `edit` | `step` (an undo step's name), `size`, `do` (undo, redo, absent for a new step) |
+| `page` | `browser`, `gpu`, `gpuVendor`, `webgl2`, `maxTexture`, `compressedTextures`, `screen`, `window`, `pixelRatio`, `memoryGb`, `cpus`, `address` (the page's query) |
+| `open` | `what` (map, prefab builder, prefab, project), `name`, `took` (a map's from the page's start), `steps` [{step, took}], `counts`, `files` {n, bytes, took, slowest: [{route, took}]}, and a project's `revision`, a map's `look` |
+| `save` | `what` (project, prefab), `name`, `revision`, `took`, `as` (new, replace, rename) |
+| `edit` | `step` (an undo step's name: its `label`, or Move, Rotate, Scale, Align, Reset pose for the gizmo's own), `count` (the things picked), `do` (undo, redo; absent for a new step) |
 | `select` | `count`, `kinds` {kind: n}: the selection, joined over half a second |
 | `view` | `view`, `look`, `tool`, `floors`: what changed |
 | `window` | `name` (the dialog's id), `open` |
 | `slow` | `step` (a busy step's words, or `edit hub: <run>`), `took`, `parts` [{name, took}] (an edit hub run's slow refreshes) |
-| `freeze` | `took`, `during` (the busy step, else the last event) |
+| `freeze` | `took`, `during` (the busy step or the open under way, else the last thing done), `by` (frames: a gap between frames, where the browser has no long tasks) |
 | `frames` | `frames`, `cpu` and `gap` {mean, p95, worst} in ms, `calls`, `triangles`, `programs`, `textures`, `geometries`, `heapMb`, `canvas`, `pixelRatio`, `look`, `view`, `shadows`, `camera` |
-| `notice` | `words`: what the hint line or an open's failure told the user |
+| `notice` | `words`: what the hint line told the user, or with `where: banner` the banner under the header |
 | `error` | `where` (page, promise, console, webgl), `words`, `stack` |
 
 Save a bug report ([bug_report.py](../tools/viewer/bug_report.py)) zips `README.txt`, `what-happened.txt`,

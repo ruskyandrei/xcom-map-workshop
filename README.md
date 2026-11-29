@@ -55,8 +55,10 @@ can't do yet.
 ## Reporting a problem
 
 Open an issue on the **[Issues](https://github.com/ruskyandrei/xcom-map-workshop/issues)** tab. Say which version you
-have (it is in the editor's **?** menu). After a build, **Save a bug report** in the build window makes a zip of the
-project and the build's logs: attach it, with what you did and what you saw (a screenshot helps).
+have (it is in the editor's **?** menu). **Save a bug report…** in the **?** menu (or in the build window, after a
+build) makes one zip of the editor's log (what was done, what went wrong and how long things took), its setup, and the
+open project with its last build: attach it, with what you saw (a screenshot helps). Every folder of your computer in
+it is written as a placeholder, and nothing is sent by the editor itself.
 
 ## This repository
 

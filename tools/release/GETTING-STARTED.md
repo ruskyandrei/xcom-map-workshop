@@ -304,9 +304,15 @@ old folder, or move `projects`, `builds` and `prefabs` into the new one.
 
 Say which version you have: it is in the ? panel, in `VERSION.txt` and in each build's `manifest.json`.
 
-After a build (or a failed or cancelled one), **Save a bug report** in the build window zips the project, the build's
-manifest and logs into `<editor folder>\builds\<variant>-report.zip` and copies its path; click the path to see the
-zip in Windows Explorer. Send that zip, with what you did and what you saw (a screenshot helps).
+**Save a bug report…** in the ? panel (or in the build window, after a build) makes one zip: what you write in its
+box, the editor's log of this session and the one before (what was done, what went wrong and how long things took),
+the settings with the Game install and checks, and the open project with its last build's logs. It goes into
+`Documents\XCOM Map Workshop\bug reports`; **Show in folder** selects it in Windows Explorer. Send that zip, with what
+you saw (a screenshot helps). Every folder of your computer in it is written as a placeholder, and nothing is sent by
+the editor itself. When something is slow, tick **Record in detail** in the Settings menu, do it again, then save the
+report: the log then keeps every request and the frame times every five seconds, until the editor restarts.
+
+The log itself is kept in `Documents\XCOM Map Workshop\logs`, one file per start of the editor (the last 20).
 
 ## Removing it
 
