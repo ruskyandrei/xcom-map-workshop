@@ -68,6 +68,7 @@ class FracWall(unittest.TestCase):
                      json.dumps(dict(x0=0, x1=96, openings=[dict(x0=0, x1=10, z0=0, z1=10)] * (generated.MAX_OPENINGS + 1))),
                      json.dumps(dict(x0=0, x1=96, storeys=13)), json.dumps(dict(x0=0, x1=96, storeys=True)),
                      json.dumps(dict(x0=0, x1=96, ends=['free'])), json.dumps(dict(x0=0, x1=96, ends=['free', 'mitre'])),
+                     json.dumps(dict(x0=0, x1=96, ends=['free', dict(inset=0, lean=1)])),
                      '{"x0": 0, "x1": NaN}'):
             with self.assertRaises(generated.GeneratedError, msg=text):
                 generated.Meshes().fracwall(text)
@@ -87,6 +88,19 @@ class FracWall(unittest.TestCase):
         self.assertNotIn('ends', generated.wall_numbers(json.dumps(dict(x0=0, x1=96, ends=['free', 'free']))))
         self.assertEqual(generated.wall_numbers(json.dumps(dict(x0=0, x1=96, ends=['through', 'free'])))['ends'],
                          ['through', 'free'])
+
+    def test_a_free_walls_sides_are_kept_in_their_tidy_spelling(self):
+        # (the wall sides plan) only the faces showing the other side: the same wall is the same key and file
+        free = dict(free=1, x0=0.0, x1=300.0, y0=-8.0, y1=8.0, z0=-16.0, z1=384.0, seed=2, tall='repeat', openings=[])
+        self.assertNotIn('sides', generated.free_numbers('wall', json.dumps(dict(free, sides=dict(A='A', B='B')))))
+        self.assertEqual(generated.free_numbers('wall', json.dumps(dict(free, sides=dict(A='A', B='A'))))['sides'], dict(B='A'))
+        meshes = generated.Meshes()
+        both_a = meshes.fracwall(json.dumps(dict(free, sides=dict(B='A'))))
+        self.assertIs(both_a, meshes.fracwall(json.dumps(dict(free, sides=dict(A='A', B='A')))))
+        self.assertIsNot(both_a, meshes.fracwall(json.dumps(free)))
+        for bad in (dict(B='C'), 'A', dict(C='A')):
+            with self.assertRaises(generated.GeneratedError):
+                meshes.fracwall(json.dumps(dict(free, sides=bad)))
 
     def test_a_one_storey_wall_is_drawn_a_storey_high(self):
         built = generated.frac_wall.build(generated.wall_numbers(json.dumps(dict(x0=0, x1=192, storeys=1))))

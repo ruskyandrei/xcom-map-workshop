@@ -4,7 +4,8 @@
 // faces, a slab's or ground shape's footprint) and z0..z1 (a wall's bottom and top over its floor, a slab's plate, a
 // ground shape's plate or body); a wall's `tall` ('repeat' or 'stretch', decision D3); openings or holes anywhere
 // inside; `look` absent (the kind's default), a look id or a donor look, with `plain` when none was chosen; a rock's
-// `points`; a texture `mapping` (stage 4). tools/editor/made_edits.py free_valid checks the same on the compiler's side.
+// `points`; a texture `mapping` (stage 4); a wall's `sides` (the wall sides plan: walls.js shownSide).
+// tools/editor/made_edits.py free_valid checks the same on the compiler's side.
 //
 // Here: a request in the free form from any older one (freeRequest, from the old numbers' heights: walls.js wallSpec
 // and wallTop, slabLookOf, ground.js groundBox), a face dragged with the piece's origin staying where it is (decision
@@ -16,7 +17,7 @@
 // units; a piece's frame has x and y across, z up.
 import { GROUND_LOOKS, groundBox, POINTS_VERSION } from './ground.js';
 import { mappingOrigin, reframed } from './made_mapping.js';
-import { blastQuery, madeRecord, SLAB_LOOKS, slabLookOf, spelledLook, WALL_LOOKS, wallSpec, wallTop } from './walls.js';
+import { blastQuery, madeRecord, SLAB_LOOKS, slabLookOf, spelledLook, tidySides, WALL_LOOKS, wallSpec, wallTop } from './walls.js';
 
 /** The free form's request version of each kind (made_edits.py FREE_VERSION). */
 export const FREE_VERSION = { fracWall: 5, fracSlab: 4, ground: 5 };
@@ -164,8 +165,9 @@ export const freeSizeWords = n => [n.x1 - n.x0, n.y1 - n.y0, n.z1 - n.z0].map(v 
 const ENDPOINT = { fracWall: ['fracwall', 'wall'], fracSlab: ['fracslab', 'slab'], ground: ['ground', 'ground'] };
 const DEFAULT_LOOK = { fracWall: WALL_LOOKS[0].id, fracSlab: SLAB_LOOKS[0].id, ground: GROUND_LOOKS[0].id };
 /** Free-form numbers in the one spelling their mesh's key and request use: the extents, the kind's own fields, a look
- *  other than the default (spelled as generated.py donor_look), the mapping, and a wall's end styles where it is
- *  joined (`ends`: madeWallJoins', two free ends left out). With the piece's pose ({ location, rotation }), its
+ *  other than the default (spelled as generated.py donor_look), the mapping, a wall's end styles where it is joined
+ *  (`ends`: madeWallJoins', two free ends left out) and the sides of its look its faces show where one shows the other
+ *  (`sides`, walls.js tidySides). With the piece's pose ({ location, rotation }), its
  *  surfaces aligned to the world carry where it stands on their axes (`mappingOrigin`, as the compiler's lowering
  *  gives the Build: made_edits.free_generated). */
 export function freeNumbers(kind, n, ends = null, pose = null) {
@@ -174,6 +176,8 @@ export function freeNumbers(kind, n, ends = null, pose = null) {
     out.tall = n.tall ?? 'repeat';
     out.openings = (n.openings ?? []).map(o => ({ x0: o.x0, x1: o.x1, z0: o.z0, z1: o.z1 }));
     if (ends && (ends[0] !== 'free' || ends[1] !== 'free')) out.ends = ends.map(e => (typeof e === 'string' ? e : { inset: e.inset, lean: e.lean }));
+    const sides = tidySides(n.sides);
+    if (sides) out.sides = sides;
   } else if (kind === 'fracSlab') out.holes = (n.holes ?? []).map(h => ({ x0: h.x0, x1: h.x1, y0: h.y0, y1: h.y1 }));
   else {
     out.shape = n.shape;

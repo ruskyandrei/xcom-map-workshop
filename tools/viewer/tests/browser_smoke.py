@@ -7131,6 +7131,9 @@ CHECKS = (
     Check('texture-mapping', lambda c: __import__('browser_walls').check_texture_mapping(c.browser, c.page.url, open_viewer),
           "a made wall's and floor's Texture mapping: surfaces picked, Size, its slide, turn and size handles, the fields, "
           'world alignment, Original and Reset surface', when=ON_POLICE, full=False),
+    Check('wall-faces', lambda c: __import__('browser_walls').check_wall_faces(c.browser, c.page.url, open_viewer),
+          "a made wall's and a room's Faces row: which side of its look each face shows (on the police station)",
+          when=ON_POLICE, full=False),
     Check('made-prefab', editing('made_prefab'), 'made pieces kept through a prefab', needs=('projects',), full=False),
     Check('modals', editing('modals'), 'dialogs keep the focus and the keys', full=False),
     Check('reset-all', editing('reset_all'), 'Reset all mends a broken piece', full=False),
@@ -7322,7 +7325,7 @@ ALL_RUNS = (
     dict(name='controls', map='URB_Bar', smoke=['--projects', '--only', 'step-pick,step-views,carried-copy,same-controls,rail-lists,'
                                                                          'open-window,precache-pictures,car-parts']),
     dict(name='police', map='URB_PoliceStation', smoke=['--projects', '--only', 'walls,looks,room-buttons,light-bar,free-handles,texture-mapping,'
-                                                                          'floor-listing']),
+                                                                          'floor-listing,wall-faces']),
     dict(name='temple', map='TempleShip', smoke=['--only', 'temple-interior,temple-look']),
     dict(name='map-picture', map='URB_Bar', script='browser_map_picture.py'),
     dict(name='maps', map='URB_Bar', script='browser_maps_smoke.py'),

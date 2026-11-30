@@ -216,6 +216,15 @@ assert.deepEqual(lookRepeat('fracWall', { look: { mesh: 'Not.Read', measure: 1 }
   // the slots a surface draws in: a wall's picked side's; null for a look no catalogue holds
   assert.deepEqual([surfaceSlots('fracWall', wall('Shop.Meshes.Wall_FRACTURED'), rear), surfaceSlots('fracWall', wall('Shop.Meshes.Wall_FRACTURED'), front),
                     surfaceSlots('fracSlab', slab, { role: 'underside' }), surfaceSlots('fracWall', bare, front)], [[0, 1], [], [0], null]);
+  // (the wall sides plan) a face showing the look's other side is read as that side: its slots, notes and repeat
+  const shopB = { ...wall('Shop.Meshes.Wall_FRACTURED'), sides: { A: 'B' } };
+  assert.deepEqual(surfaceSlots('fracWall', shopB, front), [0, 1]);
+  assert.deepEqual(textureNotes('fracWall', shopB, front), []);
+  const ufoA = { ...withSurface(wall('Ufo.Meshes.Wall_FRACTURED'), 'faces', size), sides: { B: 'A' } };
+  assert.ok(!textureNotes('fracWall', ufoA, rear).join().includes('atlas'));
+  const ufoB = { ...withSurface(wall('Ufo.Meshes.Wall_FRACTURED'), 'faces', size), sides: { A: 'B' } };
+  assert.match(textureNotes('fracWall', ufoB, front).join(), /on both its faces:/);
+  assert.deepEqual(lookRepeat('fracWall', { ...wall('Ufo.Meshes.Wall_FRACTURED'), sides: { A: 'B' } }, 'faces'), [288, 916]);
   globalThis.fetch = was;
   forgetLooks();
 }

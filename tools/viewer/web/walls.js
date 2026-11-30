@@ -75,6 +75,13 @@ export function wallSpec(wall) {
 }
 /** A wall's storeys: its own (`storeys`), or its look's when left out (two for the Bar's, up to four for a donor's). */
 export const storeysOf = wall => wall?.storeys ?? wallSpec(wall).storeys;
+/** A wall's height and its storeys in words' count: an older wall's storeys (storeysOf) and its top over its look's
+ *  bottom; a free-form wall's own height and the storeys of its look it comes nearest. { storeys, height }. */
+export function wallHeightOf(wall) {
+  const spec = wallSpec(wall);
+  if (wall?.free === 1) return { storeys: Math.max(1, Math.round((wall.z1 - wall.z0) / spec.storey)), height: wall.z1 - wall.z0 };
+  return { storeys: storeysOf(wall), height: wallTop(wall) - spec.bottom };
+}
 /** How many storeys, in words. */
 export const storeyWords = n => `${['no', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven',
   'twelve'][n] ?? n} ${n === 1 ? 'storey' : 'storeys'}`;
@@ -114,7 +121,16 @@ const gapTopMost = wall => (wall.free === 1 ? wall.z1 - Math.max(WALL.top - OPEN
 export function withStoreys(wall, storeys) {
   const { storeys: _, ...rest } = wall;
   const out = storeys === wallSpec(rest).storeys ? rest : { ...rest, storeys };
-  const top = wallTop(out), most = topMostOf(out), through = wallTop(wall);
+  return withGapsUnder(wall, out, wallTop(out), topMostOf(out), wallTop(wall));
+}
+/** A free-form wall with its top at z1 (its bottom where it is), its gaps as withStoreys has them. */
+function withFreeTop(wall, z1) {
+  const out = { ...wall, z1: tidy(z1) };
+  return withGapsUnder(wall, out, out.z1, gapTopMost(out), wall.z1);
+}
+// (withStoreys' gaps: `out` the wall with its new top `top`, a gap's top going `most` high at most under its cornice,
+// the old top `through`)
+function withGapsUnder(wall, out, top, most, through) {
   let cut = 0, removed = 0;
   const openings = [];
   for (const o of wall.openings ?? []) {
@@ -133,8 +149,15 @@ export function raisedWall(wall, delta) {
   const next = storeyCounts(wall).map(n => [Math.abs(wallTop({ ...wall, storeys: n }) - want), n]).sort((a, b) => a[0] - b[0])[0]?.[1] ?? now;
   return next === now ? { wall, cut: 0, removed: 0 } : withStoreys(wall, next);
 }
-/** The wall a storey taller (`step` 1) or lower (-1), in the counts its look takes (storeyCounts); null past the ends. */
+/** The wall a storey taller (`step` 1) or lower (-1), in the counts its look takes (storeyCounts); null past the ends.
+ *  A free-form wall (whose height is its numbers', which take no storeys) has its top a storey of its look higher or
+ *  lower, no lower than a storey tall nor taller than WALL.maxStoreys of them. */
 export function steppedStoreys(wall, step) {
+  if (wall.free === 1) {
+    const spec = wallSpec(wall), z1 = wall.z1 + step * spec.storey;
+    if (step < 0 ? z1 - wall.z0 < spec.storey - 1e-6 : z1 - wall.z0 > WALL.maxStoreys * spec.storey + 1e-6) return null;
+    return withFreeTop(wall, z1);
+  }
   const counts = storeyCounts(wall), now = storeysOf(wall);
   const next = step > 0 ? counts.find(n => n > now) : [...counts].reverse().find(n => n < now);
   return next === undefined ? null : withStoreys(wall, next);
@@ -341,6 +364,71 @@ export function flippedWall(wall, location, rotation) {
   return { wall: { ...wall, openings }, location: shiftedLocation(location, rotation, length),
            rotation: [rotation[0], rotation[1] + 2 * QUARTER, rotation[2]] };
 }
+// ---- which side of its look each face shows (the wall sides plan: a free-form wall's `sides`, tools/bake/
+// wall_profile.py sided). `sides` belongs to the wall's frame, as its openings do: Flip sides turns the wall and leaves
+// it, so what each face shows turns with the wall.
+/** Which of its look's sides face X ('A', toward the frame's +y, or 'B') of a wall shows. */
+export const shownSide = (wall, X) => (wall?.sides?.[X] === 'A' || wall?.sides?.[X] === 'B' ? wall.sides[X] : X);
+/** A wall's `sides` in the one spelling a project keeps: only the faces showing the other side, null when none does. */
+export function tidySides(sides) {
+  const out = {};
+  for (const X of ['A', 'B']) if ((sides?.[X] === 'A' || sides?.[X] === 'B') && sides[X] !== X) out[X] = sides[X];
+  return Object.keys(out).length ? out : null;
+}
+/** What a wall's faces show, as the Faces row offers it: 'look' (each its own side), 'A' (both side A), 'B' (both
+ *  side B), or 'swapped' (each the other's, which a project made by hand may hold: drawn as it says, offered as none). */
+export function wallSides(wall) {
+  const a = shownSide(wall, 'A'), b = shownSide(wall, 'B');
+  return a === 'A' && b === 'B' ? 'look' : a === b ? a : 'swapped';
+}
+/** The wall with its faces showing `choice` ('look', 'A' or 'B': wallSides'), `sides` in its tidy spelling. */
+export function withSides(wall, choice) {
+  const { sides: _was, ...rest } = wall;
+  const sides = choice === 'A' ? { B: 'A' } : choice === 'B' ? { A: 'B' } : null;
+  return sides ? { ...rest, sides } : rest;
+}
+/** The distance between a wall's faces: a free-form wall's numbers', an older wall's its look's (freeRequest's). */
+export const wallThickness = wall => (wall?.free === 1 ? wall.y1 - wall.y0 : 2 * wallSpec(wall).through);
+/** A material's path in a few words for a button: its name, a construction kit prefix and a blend suffix dropped, its
+ *  words split ("TexLibrary_Interiors.Materials.RestInteriorBaseCWhite" → "Rest Interior Base C White"). */
+export function materialWords(path) {
+  const name = String(path ?? '').split('.').at(-1).replace(/_(BLEND|Blend|blend)$/, '').replace(/^(ComKit|CK)(?=[A-Z])/, '');
+  return name.replace(/[_-]+/g, ' ').replace(/([a-z0-9])([A-Z])/g, '$1 $2').replace(/([A-Z]+)([A-Z][a-z])/g, '$1 $2')
+    .replace(/\s+/g, ' ').trim() || 'its material';
+}
+/** The Faces row of a made wall (the wall sides plan), from its look's catalogue entry `entry` (looks.py listing's:
+ *  its facts' slots and their materials, its surfaces' faces {A, B} (a side's face slots, null where it has none) and
+ *  its `sides` {alike, least {A, B}}); `facts` in place of the entry's `sides` (the Bar's look id: its own recipe's).
+ *  Gives { value ('look', 'A', 'B', or '' where the wall's faces show each other's side, which the row doesn't offer),
+ *  note (a sentence for that case, else ''), options [{ value, label, title, disabled }] } or null where the row has
+ *  nothing to offer (no entry read, or the look's two sides draw alike). A choice the wall is too thin for (a side
+ *  reaching in past its middle, on both faces: its `least` over the wall's faces' distance) is disabled, saying why;
+ *  the one the wall has stays enabled. */
+export function faceChoices(wall, entry, facts = entry?.sides) {
+  const faces = entry?.surfaces?.faces;
+  if (!faces || !facts || facts.alike) return null;
+  const material = slot => entry.facts?.slots?.find(s => s.slot === slot)?.material;
+  const names = X => [...new Set((faces[X]?.slots ?? []).map(s => materialWords(material(s))))];
+  const listed = X => {
+    const n = names(X);
+    return !faces[X] ? 'its trims only, no face' : n.length > 1 ? `${n.join(', ')} (a storey each, from the bottom)` : n[0];
+  };
+  const label = X => (faces[X] ? names(X)[0] : 'Trims only');
+  const labels = { A: label('A'), B: label('B') };
+  if (labels.A === labels.B) { labels.A += ' (A)'; labels.B += ' (B)'; }
+  const now = wallSides(wall), thick = wallThickness(wall);
+  const units = v => `${Math.round(v * 10) / 10}`;
+  const options = [{ value: 'look', label: 'Two-sided', disabled: false,
+                     title: `Each face shows its own side of the look, as the game's wall does: side A ${listed('A')}; side B ${listed('B')}` }];
+  for (const X of ['A', 'B']) {
+    const least = facts.least?.[X] ?? 0, thin = now !== X && least > thick + 1e-6;
+    options.push({ value: X, label: labels[X], disabled: thin,
+                   title: `Both faces show this look's side ${X}: ${listed(X)}${thin ? `. This side reaches in past the wall's middle, so on both faces it needs the wall ${units(least)} thick at least (it is ${units(thick)}): drag a face out first` : ''}` });
+  }
+  return { value: now === 'swapped' ? '' : now, options,
+           note: now === 'swapped' ? 'Each face shows the other\'s side of the look (as its numbers were written by hand); pick one to change it' : '' };
+}
+
 /** Another break pattern: a new seed (from `pick`, a number from 0 to 1), never the old one. */
 export function reshuffled(wall, pick = Math.random()) {
   let seed = 1 + Math.floor(pick * 999999);
@@ -889,10 +977,15 @@ export function madeRecord(template, meshes, key, { noun, url, sections, bounds 
 /** A made wall's numbers in the one spelling its mesh's key and request use (generated.py wall_numbers: its look's own
  *  storeys left out), with its end styles where they are joined (`ends`, worked out from where it stands:
  *  made_handles.js refreshJoins; two free ends left out). */
-export const madeWallNumbers = (w, ends = null) => ({ x0: w.x0, x1: w.x1, openings: (w.openings ?? []).map(o => ({ x0: o.x0, x1: o.x1, z0: o.z0, z1: o.z1 })),
-                                seed: w.seed ?? 1, ...(w.storeys !== undefined && w.storeys !== wallSpec(w).storeys ? { storeys: w.storeys } : {}),
-                                ...(w.look && w.look !== WALL_LOOKS[0].id ? { look: spelledLook(w.look) } : {}),
-                                ...(ends && (ends[0] !== 'free' || ends[1] !== 'free') ? { ends: [...ends] } : {}) });
+export const madeWallNumbers = (w, ends = null) => {
+  // (an older wall's ends are styles; a free-form wall's leaning end, left from before an undo took the wall back to
+  // the older form, is a free end until its joins are worked out again: made_handles.js refreshJoins)
+  const styles = ends?.map(e => (typeof e === 'string' ? e : 'free'));
+  return { x0: w.x0, x1: w.x1, openings: (w.openings ?? []).map(o => ({ x0: o.x0, x1: o.x1, z0: o.z0, z1: o.z1 })),
+           seed: w.seed ?? 1, ...(w.storeys !== undefined && w.storeys !== wallSpec(w).storeys ? { storeys: w.storeys } : {}),
+           ...(w.look && w.look !== WALL_LOOKS[0].id ? { look: spelledLook(w.look) } : {}),
+           ...(styles && (styles[0] !== 'free' || styles[1] !== 'free') ? { ends: styles } : {}) };
+};
 /** A made wall's mesh bounds (the mesh form's [centre, half sizes, radius]): its solid between its ends' insets
  *  (tools/bake/frac_wall.py RECIPE), its look's height and thickness. */
 export function madeBounds(wall) {

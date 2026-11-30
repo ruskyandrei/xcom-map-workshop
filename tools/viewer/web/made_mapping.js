@@ -29,6 +29,7 @@
 import { groundLookOf } from './ground.js';
 import { catalogued } from './looks.js';
 import { stepped, stepsOf } from './snap_steps.js';
+import { shownSide } from './walls.js';
 
 /** Each kind's surfaces that take a mapping (D8: the main faces), in their order. */
 export const MAPPING_ROLES = Object.freeze({ fracWall: ['faces'], fracSlab: ['top', 'underside'], ground: ['top', 'sides'] });
@@ -126,8 +127,8 @@ export function withSurface(n, role, surface) {
   return Object.keys(surfaces).length ? { ...rest, mapping: { ...(n.mapping ?? {}), surfaces } } : rest;
 }
 /** A look's repeat on a surface, [u, v] in game units: a ground look's own; a wall's or slab's catalogue entry's
- *  measured repeat of that surface when it has one (a slab's facts' repeats, else its surfaces': a wall's faces' side
- *  A's, else side B's); DEFAULT_REPEAT otherwise. */
+ *  measured repeat of that surface when it has one (a slab's facts' repeats, else its surfaces': a wall's the side its
+ *  face A shows, else the side its face B shows: walls.js shownSide); DEFAULT_REPEAT otherwise. */
 export function lookRepeat(kind, n, role) {
   const one = v => Math.round(v * 10) / 10;
   const pair = r => (Array.isArray(r) ? r : [r, r]);
@@ -138,7 +139,7 @@ export function lookRepeat(kind, n, role) {
   }
   const cat = n?.look && typeof n.look === 'object' ? catalogued(CATALOGUE_KIND[kind], n.look) : null;
   const f = lookSurface(kind, n, role);
-  const r = pair(cat?.facts?.repeats?.[role]?.repeat ?? (kind === 'fracWall' ? (f?.A ?? f?.B)?.repeat : f?.repeat));
+  const r = pair(cat?.facts?.repeats?.[role]?.repeat ?? (kind === 'fracWall' ? (f?.[shownSide(n, 'A')] ?? f?.[shownSide(n, 'B')])?.repeat : f?.repeat));
   return ok(r) ? r.map(one) : [DEFAULT_REPEAT, DEFAULT_REPEAT];
 }
 // ---- what a look draws on a surface (its catalogue entry's surfaces, tools/bake/looks.py)
@@ -166,7 +167,9 @@ export function textureNotes(kind, n, picked) {
     if (mapped && windowed(f)) out.push(atlas(`its ${ROLE_WORDS[role]}`));
     return out;
   }
-  const here = picked.side === 'y0' ? 'B' : 'A', there = here === 'A' ? 'B' : 'A';
+  // (each face as the side of the look it shows: walls.js shownSide)
+  const face = picked.side === 'y0' ? 'B' : 'A';
+  const here = shownSide(n, face), there = shownSide(n, face === 'A' ? 'B' : 'A');
   if (!f[here] && !f[there]) return ['This look has no faces, only trims, which keep their texture: the mapping changes nothing on it'];
   if (!f[here]) out.push('This side of the look has no face, only trims, which keep their texture: the mapping takes its other side alone');
   else if (!f[there]) out.push('The other side of this look has no face, only trims: the mapping takes this side alone');
@@ -177,12 +180,13 @@ export function textureNotes(kind, n, picked) {
   if (slots > 1) out.push(`Its faces draw ${slots} materials up the wall, a storey each: the pattern runs on across them, each drawing it in its own material, so a picture across the whole wall needs a look with one face material`);
   return out;
 }
-/** The donor's material slots a surface draws in, from its look's catalogue entry (a wall's the picked side's face
- *  slots), or null where the look is in no catalogue read (the piece's every drawn material then stands for it). */
+/** The donor's material slots a surface draws in, from its look's catalogue entry (a wall's the face slots of the side
+ *  of the look the picked face shows: walls.js shownSide), or null where the look is in no catalogue read (the piece's
+ *  every drawn material then stands for it). */
 export function surfaceSlots(kind, n, picked) {
   const f = lookSurface(kind, n, picked.role);
   if (!f) return null;
-  return (kind === 'fracWall' ? f[picked.side === 'y0' ? 'B' : 'A'] : f)?.slots ?? [];
+  return (kind === 'fracWall' ? f[shownSide(n, picked.side === 'y0' ? 'B' : 'A')] : f)?.slots ?? [];
 }
 
 // ---- a pattern's real size: what a material's own tiling does to the texture coordinates a mapping writes

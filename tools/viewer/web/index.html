@@ -414,6 +414,7 @@
         <div class="row lookrow"><span id="wallLookName" class="lookname"></span>
           <button id="wallLookChange" type="button" title="A look: any of the game's walls, from the list of every map's or picked in the view (I). The wall is made again in it where it stands, and so are the walls joined to it (a room's four), or every wall picked; Ctrl+Z puts the old ones back">Choose…</button>
           <button id="wallLookPlain" type="button" title="Back to no look: drawn plain, and the Build makes it in its kind's default look (and says so) until a look is chosen">Plain</button></div>
+        <div id="wallFacesRow" class="row walltall wallfaces" hidden><span class="alignlabel">Faces</span><div id="wallFaces" class="seg" role="group" aria-label="Which side of its look each face shows"><button type="button" data-value="look">Two-sided</button><button type="button" data-value="A">Side A</button><button type="button" data-value="B">Side B</button></div></div>
         <details id="texFold" class="fold texfold">
           <summary class="posehead"><span class="headname">Texture mapping</span><span id="texFoldVal" class="foldval"></span></summary>
           <div id="texSurface" class="lightnote"></div>
@@ -499,6 +500,7 @@
         <div class="row lookrow"><span id="roomWallsLook" class="lookname"></span>
           <button id="roomWallsChoose" type="button" title="A look for all its walls: any of the game's walls, from the list of every map's or picked in the view (I). Each is made again in it where it stands; Ctrl+Z puts the old ones back">Choose…</button>
           <button id="roomWallsPlain" type="button" title="Its walls back to no look: drawn plain, and the Build makes them in the Bar's inside wall (and says so) until a look is chosen">Plain</button></div>
+        <div id="roomFacesRow" class="row walltall wallfaces" hidden><span class="alignlabel">Faces</span><div id="roomFaces" class="seg" role="group" aria-label="Which side of their look its walls' faces show"><button type="button" data-value="look">Two-sided</button><button type="button" data-value="A">Side A</button><button type="button" data-value="B">Side B</button></div></div>
         <div class="row lookrow" id="roomRoofRow"><span id="roomRoofLook" class="lookname"></span>
           <button id="roomRoofChoose" type="button" title="A look for its roof: any of the game's floors and roofs, from the list of every map's or picked in the view (I)">Choose…</button>
           <button id="roomRoofPlain" type="button" title="Its roof back to no look: drawn plain, and the Build makes it in the Bar's roof (and says so) until a look is chosen">Plain</button></div>

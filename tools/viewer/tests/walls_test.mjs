@@ -283,6 +283,58 @@ assert.deepEqual([PRESETS.doorway.z0, PRESETS.doorway.z1], [8, 160]);
   // the top handle goes as far as it is dragged: 400 up from two storeys is four
   assert.equal(raisedWall(w, 400).wall.storeys, 4);
   assert.equal(raisedWall(four, -190).wall.storeys, 3);
+  // a free-form wall (a room drawn with snap off, or one its Faces row made free): its top a storey higher or lower,
+  // never `storeys`, which its numbers don't take; a gap through its top stays through, one over a lower top is cut
+  const free = { x0: 0, x1: 384, openings: [{ x0: 96, x1: 192, z0: 8, z1: 384 }, { x0: 200, x1: 290, z0: 220, z1: 360 }],
+                 seed: 3, free: 1, y0: -8, y1: 8, z0: -16, z1: 384, tall: 'repeat' };
+  const up = steppedStoreys(free, 1), down = steppedStoreys(free, -1);
+  assert.deepEqual([up.wall.z1, down.wall.z1, 'storeys' in up.wall, 'storeys' in down.wall], [576, 192, false, false]);
+  assert.deepEqual(up.wall.openings[0].z1, 576);
+  assert.deepEqual([down.wall.openings.map(o => o.z1), down.removed], [[192], 1]);
+  assert.equal(steppedStoreys(down.wall, -1), null);
+  assert.equal(steppedStoreys({ ...free, z1: -16 + 192 * 12 }, 1), null);
+  const { wallHeightOf } = await import('../web/walls.js');
+  assert.deepEqual([wallHeightOf(free), wallHeightOf(w)], [{ storeys: 2, height: 400 }, { storeys: 2, height: 400 }]);
+}
+// ---- which side of its look each face shows (the wall sides plan): `sides` in the wall's frame, its tidy spelling,
+// Flip leaving it, and the Faces row's choices named after the look's materials
+{
+  const { faceChoices, materialWords, shownSide, tidySides, wallSides, wallThickness, withSides } = await import('../web/walls.js');
+  const free = { x0: 0, x1: 384, openings: [], seed: 3, free: 1, y0: -8, y1: 8, z0: -16, z1: 384, tall: 'repeat' };
+  assert.deepEqual([wallSides(free), shownSide(free, 'A'), shownSide(free, 'B')], ['look', 'A', 'B']);
+  const bothA = withSides(free, 'A'), bothB = withSides(free, 'B');
+  assert.deepEqual([bothA.sides, bothB.sides, wallSides(bothA), wallSides(bothB)], [{ B: 'A' }, { A: 'B' }, 'A', 'B']);
+  assert.ok(!('sides' in withSides(bothA, 'look')));
+  assert.equal(wallSides({ ...free, sides: { A: 'B', B: 'A' } }), 'swapped');
+  assert.deepEqual([tidySides(null), tidySides({ A: 'A', B: 'B' }), tidySides({ A: 'A', B: 'A' }), tidySides({ B: 'C' })], [null, null, { B: 'A' }, null]);
+  // Flip turns the wall and leaves `sides`: what each face shows turns with it
+  const flipped = flippedWall(bothA, [0, 0, 0], [0, 0, 0]);
+  assert.deepEqual(flipped.wall.sides, { B: 'A' });
+  assert.equal(wallThickness(free), 16);
+  assert.equal(materialWords('TexLibrary_Interiors.Materials.RestInteriorBaseCWhite'), 'Rest Interior Base C White');
+  assert.equal(materialWords('TexLibrary_Surfaces.Materials.Brick_DarkRed-DarkGrey_BLEND'), 'Brick Dark Red Dark Grey');
+  assert.equal(materialWords('TexLibrary_SurfacesCK.Materials.ComKitPubBaseINTAFull'), 'Pub Base INTA Full');
+  const entry = {
+    facts: { slots: [{ slot: 0, role: 'sideB', material: 'P.Materials.Wainscot_BLEND' }, { slot: 1, role: 'sideB', material: 'P.Materials.BrickRed' },
+                     { slot: 2, role: 'sideA', material: 'P.Materials.StoneTile' }] },
+    surfaces: { faces: { A: { slots: [2] }, B: { slots: [0, 1] } } },
+    sides: { alike: false, least: { A: 10, B: 30.5 } } };
+  let c = faceChoices(free, entry);
+  assert.deepEqual([c.value, c.options.map(o => o.label), c.options.map(o => o.disabled)],
+                   ['look', ['Two-sided', 'Stone Tile', 'Wainscot'], [false, false, true]]);
+  assert.match(c.options[2].title, /side B: Wainscot, Brick Red \(a storey each, from the bottom\)\. This side reaches in past the wall's middle, so on both faces it needs the wall 30\.5 thick at least \(it is 16\)/);
+  // the wall thick enough takes it; the one it has stays offered however thin
+  assert.equal(faceChoices({ ...free, y0: -16, y1: 16 }, entry).options[2].disabled, false);
+  assert.equal(faceChoices(withSides(free, 'B'), entry).options[2].disabled, false);
+  // the same first material on both sides: told apart; a side with no face; swapped; alike or no entry: no row
+  const same = { ...entry, facts: { slots: entry.facts.slots.map(s => ({ ...s, material: 'P.Materials.Plaster' })) } };
+  assert.deepEqual(faceChoices(free, same).options.map(o => o.label).slice(1), ['Plaster (A)', 'Plaster (B)']);
+  assert.equal(faceChoices(free, { ...entry, surfaces: { faces: { A: null, B: { slots: [0] } } } }).options[1].label, 'Trims only');
+  c = faceChoices({ ...free, sides: { A: 'B', B: 'A' } }, entry);
+  assert.deepEqual([c.value, Boolean(c.note)], ['', true]);
+  assert.equal(faceChoices(free, { ...entry, sides: { alike: true, least: { A: 0, B: 0 } } }), null);
+  assert.equal(faceChoices(free, null), null);
+  assert.equal(faceChoices(free, entry, { alike: false, least: { A: 0, B: 0 } }).options[2].disabled, false);
 }
 // ---- looks (M4 item 1): the page's list is wall_looks.json's, look for look
 {

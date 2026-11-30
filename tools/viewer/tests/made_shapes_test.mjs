@@ -18,6 +18,9 @@ const numbers = madeWallNumbers(wall);
 assert.deepEqual(numbers, { x0: 0, x1: 288, openings: [{ x0: 96, x1: 192, z0: -16, z1: 176 }], seed: 3 });    // (the default look and storeys left out)
 assert.deepEqual(madeWallNumbers(wall, ['free', 'line']).ends, ['free', 'line']);
 assert.equal(madeWallNumbers(wall, ['free', 'free']).ends, undefined);
+// (a free-form wall's leaning end, left from before an undo took the wall back to the older form: a free end)
+assert.deepEqual(madeWallNumbers(wall, [{ inset: 0, lean: 1 }, 'line']).ends, ['free', 'line']);
+assert.equal(madeWallNumbers(wall, [{ inset: 0, lean: 1 }, { inset: 0, lean: -1 }]).ends, undefined);
 const shape = madeWallShape(template, wall, null, meshes);
 assert.equal(shape.mesh, `made:fracwall:${JSON.stringify(numbers)}`);
 assert.deepEqual(shape.materials, ['m0', 'm0', 'm2', 'm3', 'm0', 'm0']);       // six sections: the template's by slot, else its first

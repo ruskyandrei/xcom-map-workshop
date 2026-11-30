@@ -42,6 +42,7 @@ import looks  # noqa: E402
 import made_blasts  # noqa: E402
 import made_split  # noqa: E402
 from mesh import write_glb  # noqa: E402
+import wall_profile  # noqa: E402
 
 CACHE_SIZE = 32
 PIECES_KEPT = 96      # the made pieces kept (Meshes.piece)
@@ -109,6 +110,15 @@ def free_numbers(kind, text):
         ends = numbers.get('ends')
         if ends is not None and (not isinstance(ends, list) or len(ends) != 2):
             raise GeneratedError("a wall's ends are two")
+        if 'sides' in numbers:
+            # (the sides of its look its faces show, in the tidy spelling: the same wall is the same key)
+            try:
+                sides = wall_profile.tidy_sides(numbers['sides'])
+            except ValueError as error:
+                raise GeneratedError(str(error))
+            numbers = {k: v for k, v in numbers.items() if k != 'sides'}
+            if sides:
+                numbers['sides'] = sides
     generator = {'wall': frac_wall, 'slab': frac_slab, 'ground': ground_shapes}[kind]
     if not hasattr(generator, 'check_free'):
         raise GeneratedError('this editor makes no free-form %s yet' % kind)
@@ -162,7 +172,7 @@ def wall_numbers(text):
         raise GeneratedError('a wall has 1 to %d storeys' % MAX_STOREYS)
     # its end styles where it is joined to another made wall (custom geometry plan, M3 item 2): two free ends left out
     ends = wall.get('ends', ['free', 'free'])
-    if not isinstance(ends, list) or len(ends) != 2 or any(e not in frac_wall.END_INSETS for e in ends):
+    if not isinstance(ends, list) or len(ends) != 2 or any(not isinstance(e, str) or e not in frac_wall.END_INSETS for e in ends):
         raise GeneratedError("a wall's ends are each %s" % ', '.join(frac_wall.END_INSETS))
     # its look (M4 item 1): the default left out; or named by its donor (M4)
     look = wall.get('look', frac_wall.DEFAULT_LOOK)

@@ -21,14 +21,14 @@ import { data, roots, selected, setWallFocus, volumeRoots, wallFocus } from './e
 import { anotherRock, GROUND, groundLookOf, groundWords as groundShapeWords, resetRock, slopeOf, slopeWords, toolGround,
          turnedGround } from './ground.js';
 import { slabTileWords } from './floors.js';
-import { catalogued, madeLookName } from './looks.js';
+import { catalogued, entryForPiece, madeLookName } from './looks.js';
 import { gridOrigin } from './map_grid.js';
 import { freeRequest, freeSizeWords, pivotedToCorner, toolFree } from './made_free.js';
 import { actorMatrix } from './gizmo.js';
-import { flippedWall, gridCrossings, holeWords, joinedEnds, joinWords, openingPlay, openingWords, playWords, reshuffled, reshuffledSlab,
-         rowTiles, rowWords, SLAB, slabLookOf, slabTiles, slabWords, sortedOpenings, steppedStoreys, storeysOf, storeyWords, toolSlab, toolWall,
-         WALL, wallSpec, wallTop, wallWords, withHole, withOpening, withoutHole, withoutOpening,
-         withStoreys } from './walls.js';
+import { faceChoices, flippedWall, gridCrossings, holeWords, joinedEnds, joinWords, openingPlay, openingWords, playWords, reshuffled,
+         reshuffledSlab, rowTiles, rowWords, SLAB, slabLookOf, slabTiles, slabWords, sortedOpenings, steppedStoreys, storeyWords, toolSlab,
+         toolWall, WALL, WALL_LOOKS, wallHeightOf, wallSides, wallSpec, wallThickness, wallTop, wallWords, withHole, withOpening,
+         withoutHole, withoutOpening, withSides } from './walls.js';
 import { plural, segmented } from './dom_words.js';
 
 export function createMadePanel({ $, boxOf, breakRow, changeWall, flashHint, gizmo, handleWall, isMadeGround,
@@ -45,6 +45,7 @@ export function createMadePanel({ $, boxOf, breakRow, changeWall, flashHint, giz
     const lookName = wallLookName(o);
     $('wallHead').textContent = `Wall · ${isPlain(g) ? 'plain' : lookName}`;
     lookRow('wall', g, lookName, tool);
+    facesRow('wall', tool && !isPlain(g) ? faceChoices(w, ...lookSides(w)) : null);
     texturePanel(root, tool);
     $('wallState').textContent = free ? freeSizeWords(w) : tool ? wallWords(w) : `${Math.round(w.x1 - w.x0)} long, made elsewhere: no handles here`;
     $('wallSize').textContent = free ? `${freeSizeWords(w)} (long, thick, tall). Its white handles size it as the snap setting says; the other end or the bottom stays.`
@@ -101,14 +102,40 @@ export function createMadePanel({ $, boxOf, breakRow, changeWall, flashHint, giz
   // `w` (null: neither).
   function storeyButtons(kind, w) {
     const down = w && steppedStoreys(w, -1), up = w && steppedStoreys(w, 1), spec = w ? wallSpec(w) : null;
-    const tall = x => `${storeyWords(storeysOf(x.wall))} (${Math.round(wallTop(x.wall) - spec.bottom)} tall)`;
+    const tall = x => { const h = wallHeightOf(x.wall); return `${storeyWords(h.storeys)} (${Math.round(h.height)} tall)`; };
     $(`${kind}Shorter`).disabled = !down;
     $(`${kind}Storeys`).disabled = !up;
     $(`${kind}Shorter`).title = down ? `Lower: ${tall(down)}${down.removed ? '; openings over its top go' : ''}`
       : w ? 'As low as its look is made' : '';
-    $(`${kind}Storeys`).title = up ? `Taller: ${tall(up)}${storeysOf(up.wall) > spec.storeys ? `; the Build stacks walls of its look's ${storeyWords(spec.storeys)}` : ''}`
+    $(`${kind}Storeys`).title = up ? `Taller: ${tall(up)}${wallHeightOf(up.wall).storeys > spec.storeys ? `; the Build stacks walls of its look's ${storeyWords(spec.storeys)}` : ''}`
       : w ? `As tall as a wall is drawn here (${storeyWords(WALL.maxStoreys)})` : '';
   }
+  // ---- the Faces row (the wall sides plan): which side of its look each face of a wall shows
+  // A wall's look's catalogue entry and the side facts its Faces row reads: a donor look's own; the Bar's for the look
+  // id, with its own recipe's facts (its sides unlike, and either one on both faces at its thickness: test_looks.py
+  // holds the Bar's recipe to that).
+  function lookSides(w) {
+    if (w?.look && typeof w.look === 'object') return [catalogued('wall', w.look)];
+    return [entryForPiece('wall', WALL_LOOKS[0].mesh), { alike: false, least: { A: 0, B: 0 } }];
+  }
+  // The Wall's or Room's (`kind`) Faces row from faceChoices' answer `c` (null: hidden).
+  function facesRow(kind, c) {
+    $(`${kind}FacesRow`).hidden = !c;
+    if (!c) return;
+    const seg = $(`${kind}Faces`);
+    for (const opt of c.options) {
+      const b = seg.querySelector(`[data-value="${opt.value}"]`);
+      Object.assign(b, { textContent: opt.label, title: opt.title, disabled: opt.disabled });
+    }
+    seg.value = c.value;
+    $(`${kind}FacesRow`).title = c.note;
+  }
+  const FACES_WORDS = { look: 'each face shows its own side of the look', A: "both faces show the look's side A", B: "both faces show the look's side B" };
+  segmented($('wallFaces'), () => {
+    const choice = $('wallFaces').value;
+    changeWall(s => { const g = freeRequest(s.generated); return { ...s, generated: { ...g, wall: withSides(g.wall, choice) } }; });
+    flashHint(`Now ${FACES_WORDS[choice]} · Ctrl+Z puts it back`);
+  });
   // ---- the piece panel's Floor section (made slabs)
   function slabPanel(root) {
     const o = root.userData.source, s = o.added.generated.slab, look = slabLookOf(s), free = s.free === 1;
@@ -225,14 +252,21 @@ export function createMadePanel({ $, boxOf, breakRow, changeWall, flashHint, giz
     const tiles = [Math.round((box.max.x - box.min.x) / TILE), Math.round((box.max.z - box.min.z) / TILE)];
     const w = room.walls[0].userData.source.added.generated.wall, names = new Set(room.walls.map(rootLookName));
     const tool = room.walls.every(r => toolWall(r.userData.source.added.generated.wall));
+    const storeys = storeyWords(wallHeightOf(w).storeys);
     $('roomHead').textContent = `Room · ${tiles[0]} by ${tiles[1]} tiles`;
-    $('roomState').textContent = `${plural(room.walls.length, 'wall')}, ${storeyWords(storeysOf(w))}${room.roof ? ', a roof' : ''} · picked as one`;
-    $('roomSize').textContent = `${plural(room.walls.length, 'wall')}, ${storeyWords(storeysOf(w))}${room.roof ? ', a roof' : ''}. Picked as one: it moves, turns and copies whole. Ungroup it to edit its walls one by one: their gaps, doors and own looks.`;
+    $('roomState').textContent = `${plural(room.walls.length, 'wall')}, ${storeys}${room.roof ? ', a roof' : ''} · picked as one`;
+    $('roomSize').textContent = `${plural(room.walls.length, 'wall')}, ${storeys}${room.roof ? ', a roof' : ''}. Picked as one: it moves, turns and copies whole. Ungroup it to edit its walls one by one: their gaps, doors and own looks.`;
     const wallWord = names.size > 1 ? 'Walls: mixed looks' : names.has(null) ? 'Walls: no look chosen' : `Walls: ${[...names][0]}`;
     $('roomWallsLook').textContent = wallWord;
     $('roomWallsLook').classList.toggle('warn', names.has(null));
     $('roomWallsChoose').disabled = !tool;
     $('roomWallsPlain').disabled = !tool || (names.size === 1 && names.has(null));
+    // (its walls' Faces, where they share a look: offered as the thinnest wall takes them, lit where all show alike)
+    const walls = room.walls.map(r => r.userData.source.added.generated.wall);
+    const thinnest = walls.reduce((a, b) => (wallThickness(b) < wallThickness(a) ? b : a));
+    const faces = tool && names.size === 1 && !names.has(null) ? faceChoices(thinnest, ...lookSides(thinnest)) : null;
+    if (faces && new Set(walls.map(wallSides)).size > 1) Object.assign(faces, { value: '', note: 'Its walls show different sides of their look; pick one for them all' });
+    facesRow('room', faces);
     $('roomRoofRow').hidden = !room.roof;
     if (room.roof) {
       const name = rootLookName(room.roof);
@@ -248,17 +282,29 @@ export function createMadePanel({ $, boxOf, breakRow, changeWall, flashHint, giz
   $('roomWallsPlain').onclick = () => { const r = roomShown; if (r) setMadeLook(r.walls[0], 'wall', plainLook('wall')); };
   $('roomRoofChoose').onclick = () => { const r = roomShown; if (r?.roof) openLookPicker('slab', { onChoose: look => setMadeLook(r.roof, 'slab', look) }); };
   $('roomRoofPlain').onclick = () => { const r = roomShown; if (r?.roof) setMadeLook(r.roof, 'slab', plainLook('slab', r.roof.userData.source.added.generated.slab)); };
-  // (a room with no roof: its walls a storey lower or taller, in one undo step)
+  // (a room with no roof: its walls a storey lower or taller, in one undo step; each wall stepped as its numbers take it,
+  // a free-form wall's top a storey of its look higher or lower: steppedStoreys)
   function roomStoreys(step) {
     const r = roomShown;
     if (!r) return;
-    const stepped = steppedStoreys(r.walls[0].userData.source.added.generated.wall, step);
-    if (!stepped) return;
-    const next = storeysOf(stepped.wall), before = r.walls.map(wallState);
-    r.walls.forEach((root, k) => setWall(root, { ...before[k], generated: { ...before[k].generated, wall: withStoreys(before[k].generated.wall, next).wall } }, before[k]));
+    const before = r.walls.map(wallState), stepped = before.map(s => steppedStoreys(s.generated.wall, step));
+    if (stepped.some(s => !s)) return;
+    r.walls.forEach((root, k) => setWall(root, { ...before[k], generated: { ...before[k].generated, wall: stepped[k].wall } }, before[k]));
     gizmo.joinLast(r.walls.length);
-    flashHint(`Its walls now ${storeyWords(next)} · Ctrl+Z puts them back`);
+    flashHint(`Its walls now ${storeyWords(wallHeightOf(stepped[0].wall).storeys)} · Ctrl+Z puts them back`);
   }
+  // (its walls' Faces, in one undo step: each in the free form, as a wall's own Faces row makes it)
+  segmented($('roomFaces'), () => {
+    const r = roomShown, choice = $('roomFaces').value;
+    if (!r) return;
+    const before = r.walls.map(wallState);
+    r.walls.forEach((root, k) => {
+      const g = freeRequest(before[k].generated);
+      setWall(root, { ...before[k], generated: { ...g, wall: withSides(g.wall, choice) } }, before[k]);
+    });
+    gizmo.joinLast(r.walls.length);
+    flashHint(`Its walls now: ${FACES_WORDS[choice]} · Ctrl+Z puts them back`);
+  });
   $('roomStoreys').onclick = () => roomStoreys(1);
   $('roomShorter').onclick = () => roomStoreys(-1);
   // The boxes of the doors drawn now (copies, and the map's own where they stand), game units [x0, x1, y0, y1, z0, z1].

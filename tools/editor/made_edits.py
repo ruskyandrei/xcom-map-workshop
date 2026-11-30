@@ -163,11 +163,18 @@ def mapping_origin_valid(origin):
     return isinstance(origin, dict)
 
 
+def sides_valid(sides):
+    """Whether a free wall's `sides` is the Build's (tools/bake/wall_profile.py shown_sides; the wall sides plan):
+    {face: side}, each face 'A' or 'B' showing side 'A' or 'B' of its look."""
+    return isinstance(sides, dict) and set(sides) <= {'A', 'B'} and all(v in ('A', 'B') for v in sides.values())
+
+
 def free_valid(kind, n, num):
     """Whether a free-form piece's numbers (FREE_VERSION) are well formed: `free` 1, finite extents with some size each
     way, openings or holes inside, a whole seed, a look that is absent, a look id of its kind or one named by its donor,
     `plain` a boolean, a mapping of mapping_valid's, a mappingOrigin of mapping_origin_valid's (the lowering works it out
-    again from the pose: free_generated). The generators check what the geometry can hold (the Build's check)."""
+    again from the pose: free_generated), a wall's `sides` of sides_valid's. The generators check what the geometry can
+    hold (the Build's check)."""
     if not isinstance(n, dict) or n.get('free') != 1 or 'whole' in n or 'ends' in n or 'storeys' in n or 'height' in n:
         return False
     keys = ('x0', 'x1', 'y0', 'y1', 'z0', 'z1')
@@ -176,6 +183,8 @@ def free_valid(kind, n, num):
     if not isinstance(n.get('plain', False), bool) or ('mapping' in n and not mapping_valid(n['mapping'], num)):
         return False
     if 'mappingOrigin' in n and not mapping_origin_valid(n['mappingOrigin']):
+        return False
+    if 'sides' in n and not (kind == 'fracWall' and sides_valid(n['sides'])):
         return False
     seed = n.get('seed', 1)
     if not isinstance(seed, int) or isinstance(seed, bool):

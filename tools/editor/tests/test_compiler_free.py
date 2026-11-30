@@ -63,11 +63,13 @@ class FreeFormTests(unittest.TestCase):
                     dict(w, openings=[dict(x0=-50.0, x1=10.0, z0=0.0, z1=50.0)]), dict(w, storeys=2), dict(w, seed=1.5),
                     dict(w, look='marble'), dict(w, plain='yes'), dict(w, mapping=dict(surfaces=dict(faces=dict(mode='tile', u=1, v=1)))),
                     dict(w, mapping=dict(surfaces=dict(faces=dict(mode='size', u=0, v=64)))),
-                    dict(w, mapping=dict(surfaces=dict(roof=dict(mode='size', u=64, v=64))))):
+                    dict(w, mapping=dict(surfaces=dict(roof=dict(mode='size', u=64, v=64)))),
+                    dict(w, sides='A'), dict(w, sides=dict(B='C')), dict(w, sides=dict(C='A'))):
             _, report = compiled([made(dict(WALL, wall=bad))])
             self.assertIn('malformed', codes(report), bad)
         s = SLAB['slab']
-        for bad in (dict(s, holes=[dict(x0=140.0, x1=160.0, y0=0.0, y1=10.0)]), dict(s, y0=96.0), dict(s, look=7)):
+        for bad in (dict(s, holes=[dict(x0=140.0, x1=160.0, y0=0.0, y1=10.0)]), dict(s, y0=96.0), dict(s, look=7),
+                    dict(s, sides=dict(B='A'))):
             _, report = compiled([made(dict(SLAB, slab=bad))])
             self.assertIn('malformed', codes(report), bad)
         _, report = compiled([made(dict(SLAB, slab=dict(s, holes=[dict(x0=0.0, x1=150.5, y0=-10.0, y1=96.0)])))])
@@ -81,6 +83,13 @@ class FreeFormTests(unittest.TestCase):
                     dict(g, shape='rock', seed=-1)):
             _, report = compiled([made(dict(BLOCK, ground=bad), name='XComLevelActor_1')])
             self.assertIn('malformed', codes(report), bad)
+
+    def test_a_walls_sides_are_carried(self):
+        # (the wall sides plan) which side of its look each face shows goes to the Build as it is
+        wall = dict(WALL, wall=dict(WALL['wall'], sides=dict(B='A')))
+        spec, report = compiled([made(wall)])
+        self.assertTrue(report['ok'], refused(report))
+        self.assertEqual(native_made(spec)[0]['generated']['wall']['sides'], dict(B='A'))
 
     def test_a_mapping_of_the_stage_4_shape_is_carried(self):
         mapping = dict(surfaces=dict(faces=dict(mode='size', u=64.0, v=64.0, turn=30.0, flipU=True, offsetU=0.5, world=False)))

@@ -94,6 +94,10 @@ assert.equal(freeSizeWords({ ...w, x1: 143.5, z1: 201.25 }), '143.5 × 16 × 217
   assert.deepEqual(Object.keys(spelt), ['free', 'x0', 'x1', 'y0', 'y1', 'z0', 'z1', 'seed', 'tall', 'openings', 'ends']);
   assert.deepEqual(spelt.ends, ['free', { inset: 0, lean: -1 }]);                     // (a plain one names no look)
   assert.ok(!('ends' in freeNumbers('fracWall', n, ['free', 'free'])));
+  // (the wall sides plan) its sides in their tidy spelling, after its ends: left out where each face shows its own
+  assert.deepEqual(freeNumbers('fracWall', { ...n, sides: { A: 'A', B: 'A' } }).sides, { B: 'A' });
+  assert.ok(!('sides' in freeNumbers('fracWall', { ...n, sides: { A: 'A', B: 'B' } })));
+  assert.deepEqual(Object.keys(freeNumbers('fracWall', { ...n, sides: { A: 'B' } }, ['free', 'line'])).slice(-2), ['ends', 'sides']);
   // bounds: a free end 8 in, a mitred end reaching its lean across the faces past its end; trims 4 proud of the faces
   const b = freeBounds('fracWall', { ...w, x1: 300 }, ['free', { inset: 0, lean: -1 }]);
   assert.deepEqual(b.slice(0, 6), [(8 + 308) / 2, 0, (-16 + 384) / 2, 150, 12, 200]);
