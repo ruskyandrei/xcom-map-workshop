@@ -2548,6 +2548,36 @@ their tiles' middles had no cover, then off CsmallScout_Farm as the game ships i
   its tiles was wrong beside every bale, which is how it was found.
 - **Left.** A box that starts touching a triangle is passed by (not read in the exe).
 
+### F-289: Low scenery that collides with nothing was stood on with its Floor shown off and its other flags off
+**Fixed offline** (30 November 2026: a user's report with its project, on Act1_IntroLevel grown from 62 by 19 tiles
+to 62 by 35; read offline from the project, the map's export and the Build's code.)
+- **Seen.** A body on the street (`XComLevelActor_439`, mesh `GermChryssalidVicGore`), moved into the grown area
+  with Blocks walking, Gives cover, Blocks sight and Mouse picks it off: soldiers in the game stood on it. The Flags
+  group showed its Floor off (as the map saves it, `bPathColliding` off) with the line that it collides with nothing,
+  so no trace meets it.
+- **Cause.** The Build's floor for low scenery (F-100): a level actor that collides with nothing and is no taller
+  than 32 gets `bCollideActors`, `bPathColliding`, `CollideActors` and `BlockRigidBody` on (`make_walkable`) when it
+  is copied or moved into the tile grid, or lies past the map's own far sides on a grid the project grows. The body is
+  31.6 high. Only an explicit Floor off stops it (piece flags plan 6.2), and the panel offered none: the Floor was off
+  already. The flags themselves were written; walking, cover and sight off made the body collide without blocking,
+  and the Floor the Build gave it made it ground.
+- **What it reaches.** Across the cached maps the rule's height catches more than ground and pavements: grass and
+  bush patches (19 to 23 high), floodlights (24), trash piles, rugs, pallets, skid marks, the body. A copy of one in
+  the grid, or one in a grown area, is stood on unless its Floor is turned off.
+- **Fix.** One rule for the page, the compiler and the Build (`piece_flags.low_scenery`, `scenery_floor`): such a
+  piece is planned on what the Build leaves of it, so the Floor row shows on with the reason, its other settings
+  count as taking effect, and Floor off is kept in the project and keeps the piece without collision. The compiler
+  warns when walking, cover and sight are all off on such a piece with its Floor on (`flags-scenery-floor`). The
+  Build's tests for collision read the export's rule (`collides`: the actor's switch or every mesh component's), where
+  they read the actor's switch alone; the pieces that differ (12 on Act1_IntroLevel, a planter and bushes over 60
+  high) are not low.
+- **Checked.** The reported project compiled: the warning on `XComLevelActor_439` and on no other piece. A Build of
+  two copies of the body in Act1_IntroLevel's grid: the one with its Floor on collides with `bPathColliding` on, the
+  one with its Floor off keeps none. In the page, on URB_PoliceStation, a 96-square backdrop strip moved into the
+  grid shows its Floor on, off once turned off, and on again with the request gone.
+- **Left.** The height test still takes some decoration for ground by default; the editor now shows it, and Floor off
+  is the way round. Placing pieces on such a piece (`groundAt`) still counts it as no ground.
+
 ### F-157: Terror civilians stand on the map's stored tiles before the battle's rebuild, so a deleted piece's raised floors put them in the air
 **Verified** (22 November 2026: a user's report; read offline from the game's scripts and the reported built map;
 the fix played the same day in [EXP-92](experiments/EXP-92-civilians-and-copy-patch.md): on the build without it 2

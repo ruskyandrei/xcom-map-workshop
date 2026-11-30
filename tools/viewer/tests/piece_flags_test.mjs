@@ -3,9 +3,9 @@
 // Run: node tools/viewer/tests/piece_flags_test.mjs
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { ROLES, made, normalize, plan, roles, validFlags } from '../web/piece_flags.js';
+import { ROLES, lowScenery, made, normalize, plan, roles, sceneryFloor, validFlags } from '../web/piece_flags.js';
 
-const { contract, groups, made: madeCases } = JSON.parse(readFileSync(new URL('./piece_flag_cases.json', import.meta.url), 'utf8'));
+const { contract, groups, made: madeCases, scenery: sceneryCases } = JSON.parse(readFileSync(new URL('./piece_flag_cases.json', import.meta.url), 'utf8'));
 const CODES = { on: 'o', off: 'x', partial: 'p', unknown: 'u', 'n/a': '-' };
 const code = states => ROLES.map(r => CODES[states[r]]).join('');
 let planned = 0, described = 0;
@@ -26,6 +26,19 @@ assert.ok(planned > 500 && described > 30, `${planned} plans, ${described} descr
 // pieces made from numbers: their flags planned on what the Build makes of their donor (piece_flags.made)
 for (const [cls, record, kind, want] of madeCases) assert.deepEqual(made(contract, cls, record, kind), want, `${cls} ${kind} ${JSON.stringify(record)}`);
 assert.ok(madeCases.length >= 60, `${madeCases.length} made cases`);
+
+// the Build's floor for low scenery (F-100): which pieces it gives collision, and the flags planned on what it leaves
+for (const [cls, raw, collides, box, request, want] of sceneryCases) {
+  const where = `${cls} ${JSON.stringify(raw)} ${collides} ${JSON.stringify(box)} ${JSON.stringify(request)}`;
+  const low = lowScenery(contract, cls, collides, box), got = [low];
+  if (low) {
+    const s = sceneryFloor(raw, request), p = plan(contract, cls, s.raw, request);
+    got.push(s.raw, s.collides, s.state, roles(contract, cls, { ...s.raw, ...Object.fromEntries(p.writes) }, { collides: s.collides, bodySetup: true, sceneryFloor: s.state }),
+             Object.keys(p.conflicts).length ? null : normalize(contract, cls, s.raw, request, [], s.collides));
+  }
+  assert.deepEqual(got, want, where);
+}
+assert.ok(sceneryCases.filter(c => c[5][0]).length >= 30, 'scenery cases');
 
 // a project's flags: known roles, strictly boolean, never empty
 assert.ok(validFlags({ walking: false, mouse: true }));

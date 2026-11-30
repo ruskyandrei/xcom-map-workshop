@@ -383,10 +383,11 @@ def scenery_to_walk(p, grid, nx, ny, nz, floor_off=()):
     level actor no taller than native_copy.SCENERY_LOW whose box lies within the grid's levels (from a quarter
     level under its bottom to its top: the sky's ground plane, under the world, is not) and reaches into the new
     area (inside the grid of nx by ny tiles and past the far X or far Y side of the map's own `grid`, level_grid's),
-    and that either saves its collision off (Act1_IntroLevel's backdrop: made walkable) or is a floor piece already
-    (it collides and keeps bPathColliding: CsmallScout_Farm's raised backdrop, two levels over its play area's
-    ground). A piece that collides but is no floor (debris saved with bPathColliding off) is left out, and so is one
-    named in `floor_off` (short names: the project's flags turn or keep its Floor off; piece flags plan, 6.2).
+    and that either collides with nothing (native_copy.collides; Act1_IntroLevel's backdrop saves its collision off:
+    made walkable) or is a floor piece already (it collides and keeps bPathColliding: CsmallScout_Farm's raised
+    backdrop, two levels over its play area's ground). A piece that collides but is no floor (debris saved with
+    bPathColliding off) is left out, and so is one named in `floor_off` (short names: the project's flags turn or keep
+    its Floor off; piece flags plan, 6.2; the editor shows such a piece's Floor on until then, F-289).
     Returns [(export, world box, whether its collision is to be turned on)]."""
     import seed_map
     live = listed(p)
@@ -400,8 +401,9 @@ def scenery_to_walk(p, grid, nx, ny, nz, floor_off=()):
             continue
         if p.name(i).rsplit('.', 1)[-1] in floor_off:
             continue
-        off = p.effective(i, 'bCollideActors', True) is False
-        if not off and not (native_copy.collides(p, i) and p.effective(i, 'bPathColliding', True) is not False):
+        # (collides with nothing: the export's rule, which the editor's Flags read, F-289)
+        off = not native_copy.collides(p, i)
+        if not off and p.effective(i, 'bPathColliding', True) is False:
             continue
         box = native_copy.piece_box(p, i, p.own(i, 'Location', [0.0, 0.0, 0.0]), p.own(i, 'Rotation', [0, 0, 0]))
         # the new area is past the map's own far X or far Y side (the corner never moves)

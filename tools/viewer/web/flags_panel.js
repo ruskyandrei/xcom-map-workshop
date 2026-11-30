@@ -3,7 +3,8 @@
 // use it (Blocks walking, Gives cover, Blocks sight, Floor, Mouse picks it); they are edited actor by actor for the
 // pieces explicitly picked, an actor's components sharing one setting. Here:
 // - why a piece takes no flags (flagBlock), the actors the group edits (flagTargets), what a piece's flags are planned
-//   on (flagSource) and one actor's flags as the project has them (flagView);
+//   on (flagSource) and one actor's flags as the project has them (flagView), on what the Build leaves of it (its
+//   floor for low scenery, where it reaches the piece: sceneryReached);
 // - the Flags chip (flagChip) and the Flags group (flagsPanel): a row per role over the picked actors, what limits
 //   each, why a row is greyed;
 // - a row clicked (flagClick) and the change made as one undo step (applyFlags, commitFlags), after asking where a
@@ -15,16 +16,17 @@
 // createFlagsPanel takes what it needs of app.js as one argument object, when app.js makes it: the gizmo, the pieces'
 // boxes, the tile grid's corner, the selection and the panel's helpers. Its own state is inside it (the question open
 // about a prop's pathing gate).
+import { LEVEL, TILE } from './constants.js';
 import { isFloor } from './cover.js';
 import { plural, sentence, text } from './dom_words.js';
 import { LISTED_CLASSES, touchedFloors } from './floors.js';
 import { onHub } from './edit_hub.js';
-import { data, families, lightsOn, roots, selected, volumesOn, zonesOn } from './editor_state.js';
-import { lowPiece, made as madeFlags, normalize as normalizeFlags, plan as planFlags, rawOf as flagRaw,
-         ROLES as FLAG_ROLES, roles as flagRoles } from './piece_flags.js';
+import { cleared, data, families, lightsOn, roots, selected, stage, volumesOn, zonesOn } from './editor_state.js';
+import { lowPiece, lowScenery, made as madeFlags, normalize as normalizeFlags, plan as planFlags, rawOf as flagRaw,
+         ROLES as FLAG_ROLES, roles as flagRoles, sceneryFloor } from './piece_flags.js';
 import { isStream, sourceKey } from './piece_records.js';
 
-export function createFlagsPanel({ $, allBuildings, boxOf, gizmo, select, tileCorner }) {
+export function createFlagsPanel({ $, allBuildings, boxOf, gizmo, ownSize, select, tileCorner }) {
   // Piece flags (piece flags plan; piece_flags.js): the five settings of a piece that decide how the game's tiles and
   // mouse use it (Blocks walking, Gives cover, Blocks sight, Floor, Mouse picks it), edited actor by actor for the
   // pieces explicitly picked (gizmo.picks, not the linked pieces the selection moves with); one actor's components
@@ -65,19 +67,38 @@ export function createFlagsPanel({ $, allBuildings, boxOf, gizmo, select, tileCo
     const kind = o.added?.generated?.kind;
     return kind && o.pieceFlags ? madeFlags(flagContract(), o.actorClass, o.pieceFlags, kind) : [o.actorClass, o.pieceFlags];
   }
-  // One actor's flags as the project has them: its settings, its request, what the request does, and each role after it
-  // with its limits (a low piece's from what is drawn of it where it stands: piece_flags.js lowPiece).
-  function flagView(t) {
-    const c = flagContract(), [cls, pf] = flagSource(t.source), { raw, assumed } = flagRaw(pf);
-    const request = t.roots[0]?.userData.flags ?? {};
-    const plan = planFlags(c, cls, raw, request, assumed);
-    const written = new Set(plan.writes.map(([k]) => k));
+  // Whether the Build's floor for low scenery reaches a piece where it stands (F-100; piece_flags.js lowScenery says
+  // which pieces it gives collision): a copy or a moved piece in the tile grid as the project has it
+  // (native_copy.build); the map's own piece past the map's own far X or Y side on a grid the project sets, within its
+  // levels, on a map not cleared (shell.py scenery_to_walk, the compiler's scenery_floor). (A wall or floor made from
+  // numbers is a fracturing piece, and a ground shape collides: flagSource's class and record leave them out.)
+  function sceneryReached(t, box) {
+    const o = t.source, grid = data?.tileGrid;
+    if (!box || !grid?.origin || !grid.dimensions) return false;
+    const [ox, oy, oz] = grid.origin, [nx, ny, nz] = grid.dimensions, [sx, sy, sz] = grid.size ?? [TILE, TILE, LEVEL];
+    const inGrid = box[1] > ox && box[0] < ox + nx * sx && box[3] > oy && box[2] < oy + ny * sy;
+    if (o.added || t.roots.some(r => r.userData.edit)) return inGrid;
+    const own = ownSize()?.dims;
+    return Boolean(inGrid && stage?.grid && !cleared && own && box[4] >= oz - sz / 4 && box[5] <= oz + nz * sz
+                   && (box[1] > ox + own[0] * sx || box[3] > oy + own[1] * sy));
+  }
+  // One actor's flags as the project has them (or with `request`, as they would be with it): its settings, its request,
+  // what the request does, and each role after it with its limits (a low piece's from what is drawn of it where it
+  // stands: piece_flags.js lowPiece). A piece the Build's floor for low scenery gives collision is planned on what the
+  // Build leaves of it (piece_flags.js sceneryFloor): its Floor on, its other settings taking effect, until its Floor is
+  // turned off (F-289: the Floor row said off, and units stood on it).
+  function flagView(t, request = t.roots[0]?.userData.flags ?? {}) {
+    const c = flagContract(), [cls, pf] = flagSource(t.source), { raw: own, assumed } = flagRaw(pf);
     const boxes = t.roots.map(r => boxOf(r)).filter(Boolean);
     const box = boxes.length ? boxes.reduce((a, b) => a.map((v, k) => (k % 2 ? Math.max(v, b[k]) : Math.min(v, b[k])))) : null;
+    const scenery = lowScenery(c, cls, pf.collides, box) && sceneryReached(t, box) ? sceneryFloor(own, request) : null;
+    const raw = scenery?.raw ?? own, collides = scenery ? scenery.collides : pf.collides;
+    const plan = planFlags(c, cls, raw, request, assumed);
+    const written = new Set(plan.writes.map(([k]) => k));
     const roles = flagRoles(c, cls, { ...raw, ...Object.fromEntries(plan.writes) },
-                            { collides: pf.collides, bodySetup: pf.bodySetup, assumed: assumed.filter(k => !written.has(k)),
-                              low: lowPiece(c, box, tileCorner()?.[2]) });
-    return { cls, collides: pf.collides, raw, assumed, request, plan, roles };
+                            { collides, bodySetup: pf.bodySetup, assumed: assumed.filter(k => !written.has(k)),
+                              low: lowPiece(c, box, tileCorner()?.[2]), sceneryFloor: scenery?.state });
+    return { cls, collides, raw, assumed, request, plan, roles };
   }
   // The Flags chip: a piece with a setting off (or half on), or whose flags the project changes.
   function flagChip(chips, root) {
@@ -246,8 +267,9 @@ export function createFlagsPanel({ $, allBuildings, boxOf, gizmo, select, tileCo
   function applyFlags(targets, change, resolve = new Map()) {
     const c = flagContract(), next = new Map(), conflicts = new Map();
     for (const t of targets) {
-      const v = flagView(t), request = { ...v.request, ...change, ...(resolve.get(t.key) ?? {}) };
-      const p = planFlags(c, v.cls, v.raw, request, v.assumed);
+      const request = { ...(t.roots[0]?.userData.flags ?? {}), ...change, ...(resolve.get(t.key) ?? {}) };
+      // (planned on what the Build leaves of the piece with this request: its floor for low scenery gives way to Floor off)
+      const v = flagView(t, request), p = v.plan;
       const open = Object.keys(p.conflicts);
       if (open.length) { conflicts.set(t.key, open); continue; }
       const n = normalizeFlags(c, v.cls, v.raw, request, v.assumed, v.collides);

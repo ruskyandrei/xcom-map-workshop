@@ -145,47 +145,26 @@ class MissionEdits:
         the three, from 1 tile or level. Each is at most STAGE_GRID_MAX tiles or STAGE_LEVELS_MAX levels, or the map's
         own where that is more (stage_max). A size this compiler can't build is left out (record `stage`: the map
         keeps its size, and the Build reads nothing of `stage`); an export with no tile grid is an error.
-        Sets self.stage_grid to [nx, ny, nz] when the grid differs from the map's, else None."""
+        Sets self.stage_grid to [nx, ny, nz] when the grid differs from the map's, else None (stage_asked, whose
+        problem it reports)."""
         self.stage_grid = None
         stage = self.c.doc.get('stage')
         if stage is None:
             return
-        grid = stage.get('grid') if isinstance(stage, dict) else None
-        if not (isinstance(grid, list) and len(grid) in (2, 3) and all(isinstance(v, int) and not isinstance(v, bool) for v in grid)) \
-                or any(stage.get(k) not in (None, True, False) for k in ('ground', 'lines', 'hideGround')):
-            self.c.leave_out('stage-shape', 'the project\'s map size must be {"grid": [tiles across, tiles deep]} or '
-                                          '{"grid": [tiles across, tiles deep, levels]}, with an optional "ground", '
-                                          '"lines" and "hideGround", each true or false: it is left out, and the map '
-                                          'keeps its own size', record='stage')
+        grid, own, problem = self.stage_asked()
+        if problem:
+            kind, code, words, more = problem
+            if kind == 'error':
+                self.c.error(code, words)
+            else:
+                self.c.leave_out(code, words, record='stage', **more)
             return
         bare = self.c.map in STAGE_MAPS
         grows_only = not self.pieces_cleared
-        own = (self.c.scene.get('tileGrid') or {}).get('dimensions')
-        if not own:
-            self.c.error('stage-grid', 'the export of %s has no tile grid to resize' % self.c.map)
-            return
         if not bare and any(stage.get(k) is not None for k in ('lines', 'hideGround')):
             self.c.note('stage-ground', '"lines" and "hideGround" are the blank map\'s; on %s they do nothing' % self.c.map)
         if self.pieces_cleared and stage.get('ground') is not None:
             self.c.note('stage-ground', '"ground" does nothing on a cleared map: it lays no ground')
-        grid = list(grid[:2]) + [grid[2] if len(grid) == 3 else own[2]]
-        if grows_only and (grid[0] < own[0] or grid[1] < own[1]):
-            self.c.leave_out('stage-grid', '%s can be made larger, not smaller, until it is cleared: %d by %d tiles against '
-                           'its own %d by %d; the size is left out, and the map keeps its own'
-                           % ('the blank map' if bare else self.c.map, grid[0], grid[1], own[0], own[1]),
-                           grid=grid, own=own[:2], record='stage')
-            return
-        most = stage_max(own)
-        if not (1 <= grid[0] <= most[0] and 1 <= grid[1] <= most[1]):
-            self.c.leave_out('stage-grid', 'the map can be from 1 to %d tiles across and 1 to %d deep (asked: %d by %d); '
-                           'the size is left out, and the map keeps its own'
-                           % (most[0], most[1], grid[0], grid[1]), grid=grid, own=own[:3], record='stage')
-            return
-        lowest = own[2] if grows_only else 1
-        if not lowest <= grid[2] <= most[2]:
-            self.c.leave_out('stage-grid', 'the map can be from %d up to %d levels high (asked: %d); the size is left out, '
-                           'and the map keeps its own' % (lowest, most[2], grid[2]), grid=grid, own=own[:3], record='stage')
-            return
         if grid != list(own[:3]):
             self.stage_grid = grid
             if grows_only and not bare:
@@ -199,6 +178,50 @@ class MissionEdits:
                                  'the map\'s own cursor volumes')
                 self.c.note('stage-grown-map', '%s made larger as it is: %s' % (self.c.map, '; '.join(words)),
                           grid=grid, own=own[:3])
+
+    def stage_asked(self):
+        """The grid the project's `stage` asks for, checked as stage() checks it but saying nothing: (grid [nx, ny, nz],
+        the map's own dimensions, problem), problem being None or (kind 'error' or 'leave-out', code, words, fields) for
+        stage() to report, grid None with one. Needs cleared_mark (a cleared map's grid may be smaller). The flags
+        read it before stage() has run (stage_grid_now), for the Build's floor for low scenery on a grown grid."""
+        stage = self.c.doc.get('stage')
+        if stage is None:
+            return None, None, None
+        grid = stage.get('grid') if isinstance(stage, dict) else None
+        if not (isinstance(grid, list) and len(grid) in (2, 3) and all(isinstance(v, int) and not isinstance(v, bool) for v in grid)) \
+                or any(stage.get(k) not in (None, True, False) for k in ('ground', 'lines', 'hideGround')):
+            return None, None, ('leave-out', 'stage-shape', 'the project\'s map size must be {"grid": [tiles across, tiles '
+                                'deep]} or {"grid": [tiles across, tiles deep, levels]}, with an optional "ground", '
+                                '"lines" and "hideGround", each true or false: it is left out, and the map keeps its own '
+                                'size', {})
+        bare = self.c.map in STAGE_MAPS
+        grows_only = not self.pieces_cleared
+        own = (self.c.scene.get('tileGrid') or {}).get('dimensions')
+        if not own:
+            return None, None, ('error', 'stage-grid', 'the export of %s has no tile grid to resize' % self.c.map, {})
+        grid = list(grid[:2]) + [grid[2] if len(grid) == 3 else own[2]]
+        if grows_only and (grid[0] < own[0] or grid[1] < own[1]):
+            return None, own, ('leave-out', 'stage-grid', '%s can be made larger, not smaller, until it is cleared: %d by %d '
+                               'tiles against its own %d by %d; the size is left out, and the map keeps its own'
+                               % ('the blank map' if bare else self.c.map, grid[0], grid[1], own[0], own[1]),
+                               dict(grid=grid, own=own[:2]))
+        most = stage_max(own)
+        if not (1 <= grid[0] <= most[0] and 1 <= grid[1] <= most[1]):
+            return None, own, ('leave-out', 'stage-grid', 'the map can be from 1 to %d tiles across and 1 to %d deep (asked: '
+                               '%d by %d); the size is left out, and the map keeps its own'
+                               % (most[0], most[1], grid[0], grid[1]), dict(grid=grid, own=own[:3]))
+        lowest = own[2] if grows_only else 1
+        if not lowest <= grid[2] <= most[2]:
+            return None, own, ('leave-out', 'stage-grid', 'the map can be from %d up to %d levels high (asked: %d); the size '
+                               'is left out, and the map keeps its own' % (lowest, most[2], grid[2]),
+                               dict(grid=grid, own=own[:3]))
+        return grid, own, None
+
+    def stage_grid_now(self):
+        """stage_grid, before stage() has set it too: the grid as the project has it, [nx, ny, nz] where it differs
+        from the map's, else None."""
+        grid, own, problem = self.stage_asked()
+        return grid if grid and not problem and grid != list(own[:3]) else None
 
     def spawn_rules_mark(self):
         """The project's `spawnRules` (schema 4; spawns plan, SP8): left out or null, scripted drop-ins play as the

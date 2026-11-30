@@ -20,8 +20,9 @@ and its building floors' boxes (floors, floor_boxes: index_export) and the other
 the clear, the made floors and roofs, the pieces' flags, the buildings' records) from it, and says what it finds
 through its warn and note, so the report is the compiler's as before.
 
-Its own tables (SCENERY_LOW, CURSOR_STOREY, CURSOR_STOREYS, FLOOR_NOTE) are here; nothing reads them through the
-compiler. What the family shares with the compiler (TILE, STOREY, FLOOR_THICK, HEADROOM, short, tile_corner,
+Its own tables (CURSOR_STOREY, CURSOR_STOREYS, FLOOR_NOTE) are here, and SCENERY_LOW is piece_flags' (the page and the
+Build read it there too); nothing reads them through the compiler. Where the Build's floor for low scenery reaches a
+piece (scenery_reaches) is asked by the flags family too, which plans such a piece's flags on what the Build leaves. What the family shares with the compiler (TILE, STOREY, FLOOR_THICK, HEADROOM, short, tile_corner,
 world_box) it takes from compiler_tables, so it never imports the compiler.
 """
 import math
@@ -30,10 +31,11 @@ import math
 from compiler_tables import FLOOR_THICK, HEADROOM, STOREY, TILE, short, tile_corner, world_box
 import ladders
 import made_cursors
+import piece_flags
 
 # the map's own low scenery past its far sides, on a grid the project grows, is made walkable by the Build (F-100;
-# native_copy.SCENERY_LOW, shell.py scenery_to_walk): a level actor no taller than this, within the grid's levels
-SCENERY_LOW = 32.0
+# piece_flags.SCENERY_LOW, shell.py scenery_to_walk): a level actor no taller than this, within the grid's levels
+SCENERY_LOW = piece_flags.SCENERY_LOW
 # The cursor's floors (the export's cursorVolumes, export 20): a map with none gets CURSOR_STOREYS even storeys of
 # CURSOR_STOREY from the Build (shell.py); a building's floor should start within the buildings family's
 # CURSOR_NEAR of where one starts.
@@ -392,22 +394,38 @@ class FloorEdits:
         collide: a piece of debris that collides but is no floor counts here too.)"""
         if not self.c.mission_edits.stage_grid or self.c.mission_edits.pieces_cleared:
             return []
-        grid = self.c.scene.get('tileGrid') or {}
-        origin, dims = grid.get('origin'), grid.get('dimensions')
-        if not origin or not dims:
-            return []
-        x1, y1 = origin[0] + TILE * dims[0], origin[1] + TILE * dims[1]
-        levels = self.c.mission_edits.stage_grid[2] if len(self.c.mission_edits.stage_grid) > 2 else dims[2]
-        bottom, top = origin[2] - STOREY / 4, origin[2] + STOREY * levels
         gone = {e['target'] for e in self.c.entities if e['kind'] in ('delete', 'move')} | self.floor_kept_off()
         boxes = []
         for o in self.c.scene.get('objects') or []:
             if o.get('actorClass') != 'XComLevelActor' or o.get('actor') in gone or o.get('mesh') not in self.c.meshes:
                 continue
             b = world_box(o, self.c.meshes, o['location'], o['rotation'])
-            if b[5] - b[4] <= SCENERY_LOW and b[4] >= bottom and b[5] <= top and (b[1] > x1 or b[3] > y1):
+            if b[5] - b[4] <= SCENERY_LOW and self.scenery_reaches(b):
                 boxes.append(b)
         return boxes
+
+    def scenery_reaches(self, box, copy=False):
+        """Whether the Build's floor for low scenery reaches a piece with this world box (F-100; which pieces it gives
+        collision is piece_flags.low_scenery's): with `copy`, a copy or a moved piece that crosses the tile grid as the
+        project has it (native_copy.build); else the map's own piece past the map's own far X or Y side on a grid the
+        project sets, inside it and within its levels (from a quarter level under its bottom: not the sky's ground
+        plane), the map not cleared (shell.py scenery_to_walk). It reads the grid as stage() takes it, so the flags
+        can ask before stage() has run (MissionEdits.stage_grid_now)."""
+        grid = self.c.scene.get('tileGrid') or {}
+        origin, dims = grid.get('origin'), grid.get('dimensions')
+        if not box or not origin or not dims:
+            return False
+        now = self.c.mission_edits.stage_grid_now()
+        count = now or dims
+        inside = (box[1] > origin[0] and box[0] < origin[0] + TILE * count[0]
+                  and box[3] > origin[1] and box[2] < origin[1] + TILE * count[1])
+        if copy:
+            return inside
+        if not now or self.c.mission_edits.pieces_cleared:
+            return False
+        levels = now[2] if len(now) > 2 else dims[2]
+        return (inside and box[4] >= origin[2] - STOREY / 4 and box[5] <= origin[2] + STOREY * levels
+                and (box[1] > origin[0] + TILE * dims[0] or box[3] > origin[1] + TILE * dims[1]))
 
     def floor_kept_off(self):
         """The map's own pieces whose Floor the project's flags turn off or keep off (explicit Floor off): the Build's

@@ -268,8 +268,8 @@ groupChip.hidden = true;
 // the chip, the group's rows and a change of them (one undo step).
 const { flagContract, flagKey, flagSource, resetFlags } = createFlagsPanel({
   $, boxOf, gizmo, tileCorner, allBuildings: () => allBuildings(),
-  // (made further down: called through, since it is not made yet while this runs)
-  select: (id, add, keep) => select(id, add, keep) });
+  // (made further down: called through, since they are not made yet while this runs)
+  ownSize: () => ownSize(), select: (id, add, keep) => select(id, add, keep) });
 const poseInputs = ['posX','posY','posZ','rotP','rotY','rotR'].map($);
 // After any trial edit, undo or selection: the highlight, the pose fields, the tool states and the edit status.
 // Undo, redo and the "not saved" chip appear only once something has changed.

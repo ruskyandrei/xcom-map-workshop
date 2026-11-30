@@ -18,6 +18,7 @@ import native_copy  # noqa: E402
 import lighting_records as lighting  # noqa: E402
 import lightmap_fields  # noqa: E402
 import package_grow  # noqa: E402
+import piece_flags  # noqa: E402   (on the path native_copy gives)
 import relight  # noqa: E402
 import seed_map  # noqa: E402
 import shadowmaps  # noqa: E402
@@ -699,6 +700,31 @@ class WalkableScenery(unittest.TestCase):
                 self.assertEqual(native_copy.collides(q, actor), on)
             # the original stays as the map has it
             self.assertIs(q.effective(q.by_name[PL + name], 'bCollideActors'), False)
+
+    def test_a_moved_body_is_floor_until_its_floor_is_off(self):
+        # F-289: XComLevelActor_439, a body on the street (GermChryssalidVicGore, 31.6 high), collides with nothing; a
+        # report moved it with its walking, cover, sight and mouse off, and units stood on it (the editor said its
+        # Floor was off). The editor now shows its Floor on there; turned off, the copy keeps no collision
+        name = 'XComLevelActor_439'
+        quiet = dict(walking=False, cover=False, sight=False, mouse=False)
+        copies = [dict(actor=name, location=[-2276.27, 100.0, 19.0], rotation=[0, 0, 0], label='quiet', flags=quiet),
+                  dict(actor=name, location=[-2084.27, 100.0, 19.0], rotation=[0, 0, 0], label='no floor',
+                       flags=dict(quiet, floor=False))]
+        p = lighting.Package(INTRO)
+        actor = p.by_name[PL + name]
+        self.assertIs(native_copy.collides(p, actor), False)
+        box = native_copy.piece_box(p, actor, copies[0]['location'], [0, 0, 0])
+        self.assertTrue(piece_flags.low_scenery(p.cls(actor), False, box))
+        with tempfile.TemporaryDirectory() as d:
+            m = native_copy.build(native_copy.BuildState(INTRO, d, 'IntroBody', copies))
+            floor, scenery = m['nativeCopies']['copies']
+            q = lighting.Package(Path(d) / 'IntroBody.upk')
+            self.assertIn('walkable', floor)
+            self.assertNotIn('walkable', scenery)
+            self.assertTrue(native_copy.collides(q, floor['export']))
+            self.assertIs(q.effective(floor['export'], 'bPathColliding', True), True)
+            self.assertFalse(native_copy.collides(q, scenery['export']))
+            self.assertIs(q.effective(scenery['export'], 'bPathColliding', True), False)
 
 
 @unittest.skipUnless(POLICE and POLICE.exists(), NO_POLICE)

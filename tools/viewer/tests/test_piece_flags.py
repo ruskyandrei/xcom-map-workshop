@@ -51,10 +51,38 @@ def made_cases():
     return out
 
 
+def scenery_cases():
+    """The Build's floor for low scenery (low_scenery, scenery_floor, F-100) on each class, with the roles and the
+    normalized request planned on what it leaves: [cls, raw, collides, box, request, [low, raw, collides, state, roles,
+    normalized]] (raw, collides, state and the rest only where low)."""
+    rng = random.Random(30112026)
+    out = []
+    boxes = [None, [0, 48, 0, 60, 19, 50.6], [0, 96, 0, 96, 0, 32.0], [0, 96, 0, 96, 0, 32.5], [0, 960, 0, 960, 16, 16]]
+    requests = [{}, dict(floor=False), dict(floor=True), dict(walking=False, cover=False, sight=False, mouse=False),
+                dict(walking=False, cover=False, sight=False, floor=False), dict(cover=False)]
+    for cls in CLASSES:
+        props = pf.FAMILY_PROPS.get(pf.family_of(cls), ())
+        for raw in [default_raw(cls), dict(default_raw(cls), bPathColliding=False),
+                    {k: rng.choice((True, False)) for k in props}]:
+            for collides in (False, True, None):
+                for box in boxes:
+                    for request in requests:
+                        low = pf.low_scenery(cls, collides, box)
+                        want = [low]
+                        if low:
+                            base, now, state = pf.scenery_floor(raw, request)
+                            facts = dict(collides=now, bodySetup=True, sceneryFloor=state)
+                            p = pf.plan(cls, base, request)
+                            want += [base, now, state, pf.roles(cls, dict(base, **dict(p['writes'])), facts),
+                                     pf.normalize(cls, base, request, (), now) if not p['conflicts'] else None]
+                        out.append([cls, raw, collides, box, request, want])
+    return out
+
+
 def make_cases():
     """Deterministic cases: each class's defaults and a handful of mixed settings (a few unknown), every request,
-    grouped by settings: [cls, raw, assumed, collides, facts, roles, [[request, plan, normalized or None]]]; and the
-    made pieces' (made_cases)."""
+    grouped by settings: [cls, raw, assumed, collides, facts, roles, [[request, plan, normalized or None]]]; the made
+    pieces' (made_cases); and the Build's floor for low scenery (scenery_cases)."""
     rng = random.Random(16112026)
     groups = []
     for cls in CLASSES:
@@ -80,7 +108,7 @@ def make_cases():
                                         sorted(p['unmet']), p['tiles']],
                               pf.normalize(cls, raw, request, assumed, facts['collides']) if plain else None])
             groups.append([cls, raw, assumed, facts['collides'], facts, pf.roles(cls, raw, facts), plans])
-    return dict(contract=pf.contract(), groups=groups, made=made_cases())
+    return dict(contract=pf.contract(), groups=groups, made=made_cases(), scenery=scenery_cases())
 
 
 class Roles(unittest.TestCase):
@@ -373,6 +401,44 @@ class MadePieces(unittest.TestCase):
     def test_the_contract_carries_it(self):
         c = pf.contract()
         self.assertEqual((c['madeGround'], c['classDefaults']), (pf.MADE_GROUND, pf.CLASS_DEFAULTS))
+
+
+class SceneryFloor(unittest.TestCase):
+    """The Build's floor for low scenery (F-100) as the flags read it: the reported body (Act1_IntroLevel's
+    XComLevelActor_439, GermChryssalidVicGore, 31.6 high, collision off) moved into a grid grown over it was stood on
+    with its Floor shown off, its walking, cover, sight and mouse turned off."""
+    RAW = dict(default_raw('XComLevelActor'), bPathColliding=False)
+    BODY = [-2300, -2252, 608, 668, 19, 50.6]
+
+    def test_which_pieces(self):
+        self.assertTrue(pf.low_scenery('XComLevelActor', False, self.BODY))
+        self.assertTrue(pf.low_scenery('XComLevelActor', False, [0, 96, 0, 96, 0, pf.SCENERY_LOW]))
+        self.assertFalse(pf.low_scenery('XComLevelActor', False, [0, 96, 0, 96, 0, pf.SCENERY_LOW + 0.5]))
+        self.assertFalse(pf.low_scenery('XComLevelActor', True, self.BODY))      # it collides already
+        self.assertFalse(pf.low_scenery('XComLevelActor', None, self.BODY))      # not known
+        self.assertFalse(pf.low_scenery('XComDestructibleActor', False, self.BODY))
+        self.assertFalse(pf.low_scenery('XComLevelActor', False, None))
+
+    def test_floor_shows_on_until_turned_off(self):
+        request = dict(walking=False, cover=False, sight=False, mouse=False)
+        base, collides, state = pf.scenery_floor(self.RAW, request)
+        self.assertEqual((base['bPathColliding'], collides, state), (True, True, 'on'))
+        p = pf.plan('XComLevelActor', base, request)
+        self.assertEqual(p['after']['floor'], 'on')
+        r = pf.roles('XComLevelActor', dict(base, **dict(p['writes'])), dict(collides=True, sceneryFloor=state))
+        self.assertEqual(r['floor']['limits'], ['scenery-floor'])
+        self.assertNotIn('limits', r['cover'])          # it collides in the game: its settings take effect
+        # Floor off: kept in the request, and the piece keeps no collision
+        off = dict(request, floor=False)
+        base, collides, state = pf.scenery_floor(self.RAW, off)
+        self.assertEqual((base, collides, state), (self.RAW, False, 'off'))
+        self.assertEqual(pf.normalize('XComLevelActor', base, off, (), collides), off)
+        r = pf.roles('XComLevelActor', base, dict(collides=False, sceneryFloor=state))
+        self.assertEqual(r['floor']['limits'], ['scenery-floor-off'])
+        self.assertEqual(r['cover']['limits'], ['no-collision'])
+        # Floor on again: the request lets it go, the Build's floor being the piece's own
+        base, collides, state = pf.scenery_floor(self.RAW, dict(floor=True))
+        self.assertEqual(pf.normalize('XComLevelActor', base, dict(floor=True), (), collides), {})
 
 
 class Parity(unittest.TestCase):

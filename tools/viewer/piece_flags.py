@@ -30,7 +30,9 @@ they are there, else from CLASS_DEFAULTS, which holds what those packages save (
 where an archetype in another package can't be read). `roles` turns settings into the five roles' states, `plan` a
 sparse request into the property writes (with the companion writes that keep the other roles as they were), and
 `contract` is what the editor page needs to do the same (web/piece_flags.js mirrors `roles` and `plan`; the parity
-cases in tests/piece_flag_cases.json hold both to one answer).
+cases in tests/piece_flag_cases.json hold both to one answer). `low_scenery` and `scenery_floor` say what the Build's
+floor for low scenery (F-100) makes of a piece that collides with nothing, so the page, the compiler and the Build
+read one rule: units stand on such a piece unless its Floor is turned off.
 """
 import math
 from pathlib import Path
@@ -127,7 +129,20 @@ LIMITS = {
                'assumed',
     'low': 'it is too low to stop anyone: it reaches less than 60 over the bottom of its level, so its tiles are only '
            'partly occupied and units walk into them',
+    'scenery-floor': 'it collides with nothing, but the Build gives it collision as low scenery in the tile grid (as a '
+                     'map\'s backdrop ground needs): units stand on it and its other settings take effect. Off, it keeps '
+                     'none and units walk through it',
+    'scenery-floor-off': 'it collides with nothing and keeps so: units walk through it. On, the Build gives it collision '
+                         'as low scenery and units stand on it',
 }
+# The Build's floor for low scenery (F-100: tools/bake/native_copy.py make_walkable, shell.py scenery_to_walk): a level
+# piece that collides with nothing and is no taller than SCENERY_LOW gets collision and bPathColliding where the Build
+# reaches it, so units stand on it. It reaches a copy or a moved piece in the tile grid, and the map's own piece past
+# its far sides on a grid the project grows (the backdrop's ground planes and pavements, saved with their collision
+# off). A piece no taller than this is low enough to be ground, a pavement or a stain. The piece's Floor off (a
+# project's explicit request) keeps it as the map has it.
+SCENERY_LOW = 32.0
+SCENERY_CLASSES = ('XComLevelActor',)
 # How high a piece must reach to stop units (research/native/cover-build.md, the occupancy step; EXP-62): the tile
 # build's upper occupancy box starts 60 over the bottom of a level (64 high, counted from the tiles' corner). A piece
 # reaching less leaves its tile partly occupied with its floor kept, and stays under the crossing sweep (64 over the
@@ -144,6 +159,25 @@ def low_piece(box, corner_z):
         return None
     bottom = corner_z + LEVEL * math.floor((box[4] + 8 - corner_z) / LEVEL)
     return box[5] - bottom < STOPS_FROM
+
+
+def low_scenery(cls, collides, box):
+    """Whether the Build's floor for low scenery gives a piece collision where it reaches it (SCENERY_LOW, F-100): a
+    level actor (SCENERY_CLASSES) that collides with nothing (`collides` False: the export's record, the Build's
+    collides), its world box [x0, x1, y0, y1, z0, z1] at most SCENERY_LOW high. Whether its place is reached is the
+    caller's (a copy in the tile grid; the map's own piece past its far sides on a grown grid). web/piece_flags.js
+    lowScenery is the twin."""
+    return cls in SCENERY_CLASSES and collides is False and bool(box) and box[5] - box[4] <= SCENERY_LOW
+
+
+def scenery_floor(raw, request):
+    """(raw, collides, state) a piece the Build's floor for low scenery reaches (low_scenery, in a place it reaches) is
+    planned on for the request {role: bool}: with its Floor not turned off, as make_walkable leaves it (bPathColliding
+    on, and it collides: state 'on'); with Floor off, as the map has it (it collides with nothing: state 'off').
+    web/piece_flags.js sceneryFloor is the twin."""
+    if (request or {}).get('floor') is False:
+        return dict(raw), False, 'off'
+    return dict(raw, bPathColliding=True), True, 'on'
 
 
 def family_of(cls):
@@ -167,7 +201,8 @@ def roles(cls, raw, facts=None):
     unknown). state is 'on', 'off', 'partial' (the routes a role has disagree: a prop's occupancy on and its pathing
     sweep off), 'unknown' (an input is unknown) or 'n/a' (the class has no such setting: `why` says so). value is
     True/False, None for partial, unknown and n/a. `facts` (optional): dict(collides, bodySetup, assumed: [property])
-    adds the limits that geometry and provenance put on a role, and low (low_piece) the low piece's on walking."""
+    adds the limits that geometry and provenance put on a role, low (low_piece) the low piece's on walking, and
+    sceneryFloor (scenery_floor's state: 'on', 'off') the Build's floor for low scenery's on Floor."""
     family = family_of(cls)
     facts = facts or {}
     out = {}
@@ -239,11 +274,15 @@ def roles(cls, raw, facts=None):
         limits['floor'].append('stops-floor')
     if out['floor']['value'] and raw.get('bIsValidDestination') is False:
         limits['floor'].append('destination')
+    if facts.get('sceneryFloor') == 'on':
+        limits['floor'].append('scenery-floor')
     if facts.get('collides') is False:
-        # the occupancy step reads no collision switch (fills_tiles): walking keeps its effect, the rest have none
+        # the occupancy step reads no collision switch (fills_tiles): walking keeps its effect, the rest have none (Floor
+        # off on low scenery the Build would give collision: it keeps none)
         for r in ROLES:
             if r != 'walking' or family not in OCCUPYING:
-                limits[r].append('no-collision')
+                limits[r].append('scenery-floor-off' if r == 'floor' and facts.get('sceneryFloor') == 'off'
+                                 else 'no-collision')
         if family in OCCUPYING:
             limits['walking'].append('no-body-setup' if facts.get('bodySetup') is False else 'no-collision-walking')
             if facts.get('low') and out['walking']['state'] in ('on', 'partial'):
@@ -702,7 +741,8 @@ def contract():
                 notRead={'%s|%s' % k: v for k, v in NOT_READ.items()}, limits=LIMITS,
                 roleInputs={k: list(v) for k, v in ROLE_INPUTS.items()}, props=list(PROPS),
                 kindWords={'StaticMeshActor': 'static mesh actor', 'KAsset': 'physics prop (KAsset)'},
-                level=LEVEL, stopsFrom=STOPS_FROM, classDefaults=CLASS_DEFAULTS, madeGround=MADE_GROUND)
+                level=LEVEL, stopsFrom=STOPS_FROM, classDefaults=CLASS_DEFAULTS, madeGround=MADE_GROUND,
+                sceneryLow=SCENERY_LOW, sceneryClasses=list(SCENERY_CLASSES))
 
 
 CONTRACT_VERSION = 1

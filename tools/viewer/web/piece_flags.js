@@ -3,7 +3,8 @@
 // (families.json `pieceFlags`: tools/viewer/piece_flags.py contract()); this file mirrors that module's roles() and
 // plan() over them, and tools/viewer/tests/piece_flag_cases.json holds both to one answer (piece_flags_test.mjs, and
 // test_piece_flags.py on the Python side). These are settings, the inputs the game's filters read, not a prediction of
-// the finished tiles.
+// the finished tiles. lowScenery and sceneryFloor say what the Build's floor for low scenery (F-100) makes of a piece
+// that collides with nothing: units stand on it unless its Floor is turned off.
 
 export const ROLES = ['walking', 'cover', 'sight', 'floor', 'mouse'];
 const TILE_ROLES = ['walking', 'cover', 'sight', 'floor'];
@@ -67,10 +68,12 @@ export function roles(contract, cls, raw, facts = {}) {
   }
   if (floorFlag && step === false) limits.floor.push('stops-floor');
   if (out.floor.value && raw.bIsValidDestination === false) limits.floor.push('destination');
+  if (facts.sceneryFloor === 'on') limits.floor.push('scenery-floor');
   if (facts.collides === false) {
-    // the occupancy step reads no collision switch (piece_flags.fills_tiles): walking keeps its effect, the rest have none
+    // the occupancy step reads no collision switch (piece_flags.fills_tiles): walking keeps its effect, the rest have
+    // none (Floor off on low scenery the Build would give collision: it keeps none)
     const occupying = contract.occupying.includes(family);
-    for (const r of ROLES) if (r !== 'walking' || !occupying) limits[r].push('no-collision');
+    for (const r of ROLES) if (r !== 'walking' || !occupying) limits[r].push(r === 'floor' && facts.sceneryFloor === 'off' ? 'scenery-floor-off' : 'no-collision');
     if (occupying) {
       limits.walking.push(facts.bodySetup === false ? 'no-body-setup' : 'no-collision-walking');
       if (facts.low && ['on', 'partial'].includes(out.walking.state)) limits.walking.push('low');
@@ -94,6 +97,21 @@ export function lowPiece(contract, box, cornerZ) {
   if (!box || cornerZ === null || cornerZ === undefined) return null;
   const level = contract.level ?? 64, bottom = cornerZ + level * Math.floor((box[4] + 8 - cornerZ) / level);
   return box[5] - bottom < (contract.stopsFrom ?? 60);
+}
+
+/** Whether the Build's floor for low scenery gives a piece collision where it reaches it (F-100): a level actor of
+ * contract.sceneryClasses that collides with nothing, its world box at most contract.sceneryLow high
+ * (piece_flags.low_scenery's twin). Whether its place is reached is the caller's. */
+export function lowScenery(contract, cls, collides, box) {
+  return (contract.sceneryClasses ?? []).includes(cls) && collides === false && Boolean(box) && box[5] - box[4] <= (contract.sceneryLow ?? 32);
+}
+
+/** { raw, collides, state } a piece the Build's floor for low scenery reaches is planned on for the request: with its
+ * Floor not turned off, as the Build leaves it (bPathColliding on, it collides: 'on'); with Floor off, as the map has it
+ * ('off'). piece_flags.scenery_floor's twin. */
+export function sceneryFloor(raw, request) {
+  if (request?.floor === false) return { raw: { ...raw }, collides: false, state: 'off' };
+  return { raw: { ...raw, bPathColliding: true }, collides: true, state: 'on' };
 }
 
 export function states(contract, cls, raw) {

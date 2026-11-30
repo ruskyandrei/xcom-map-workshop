@@ -1064,7 +1064,11 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
   <li><b>What they don't do.</b> A flag is a setting the game reads; it doesn't change the piece's collision. A piece
     that collides with nothing (a corn field, say) is met by no cover, sight or mouse trace whatever its flags say, but
     the game still counts it for walking: with <b>Blocks walking</b> on, units can't enter the tiles it fills, so set it
-    off for scenery units should walk through (the panel and the Build's notes say so). A shot still meets a piece that
+    off for scenery units should walk through (the panel and the Build's notes say so). One exception: low scenery
+    that collides with nothing (32 units high or less: a pavement, a stain, a body), copied or moved into the tile
+    grid, or past the map's own edge on a grid you make larger, is given collision by the Build, as the map's backdrop
+    ground needs, and units stand on it. Its <b>Floor</b> then shows on; turn it off to keep it scenery units walk
+    through. A shot still meets a piece that
     collides, whatever Blocks sight says. An open door never blocks; with Blocks walking or Blocks sight off, units walk
     or see through it when it is shut too.</li>
 </ul>

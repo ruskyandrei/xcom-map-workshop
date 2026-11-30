@@ -326,10 +326,12 @@ export function createZonesWiring({ $, banner, camera, controls, copyThing, edit
     const tall = [...roots.values()].filter(r => r.userData.source.added && !r.userData.deleted).map(r => new THREE.Box3().setFromObject(r))
       .filter(b => b.max.y - b.min.y > 40 && b.min.y < ground + 150 && b.max.y > ground + 8);
     // on a map grown as it is, the map's own low scenery past its far sides: the Build makes it walkable (F-100; the
-    // compiler's scenery_floor), and the map's saved floor tiles stop at its own grid
+    // compiler's scenery_floor), and the map's saved floor tiles stop at its own grid; not a piece whose Floor the
+    // project turns off (F-100 gives way to it)
     const ownDims = ownSize()?.dims, ox1 = ownDims ? ox + ownDims[0] * sx : Infinity, oy1 = ownDims ? oy + ownDims[1] * sy : Infinity;
     const scenery = stage?.grid && !cleared ? [...roots.values()]
-      .filter(r => !r.userData.source.added && !r.userData.deleted && r.userData.source.actorClass === 'XComLevelActor')
+      .filter(r => !r.userData.source.added && !r.userData.deleted && r.userData.source.actorClass === 'XComLevelActor'
+                   && r.userData.flags?.floor !== false)
       .map(r => new THREE.Box3().setFromObject(r))
       .filter(b => b.max.y - b.min.y <= 32 && b.min.y >= oz - sz / 4 && b.max.y <= oz + nz * sz && (b.max.x > ox1 || b.max.z > oy1) && Math.abs(b.max.y - ground) <= 20) : [];
     flat.push(...scenery);

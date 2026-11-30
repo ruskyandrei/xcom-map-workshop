@@ -49,14 +49,17 @@ class FlagEdits:
                    % (f,), **where)
         return False
 
-    def flag_plan(self, src, flags, name, where, box=None, made=None):
+    def flag_plan(self, src, flags, name, where, box=None, made=None, scenery=False):
         """(the request applied, piece_flags.plan) of a piece's flags against its settings as the export has them, or
         (None, None) with a warning when they can't be checked (the piece is built without them). Roles the class
         doesn't have are noted and dropped; a request a prop's gate makes ambiguous (a hand-edited file: the page
         asks) is a warning and nothing of it is built. box: the piece's world box where it ends up (a copy's), else
         the one where it stands. made: the generated kind of a wall, floor or ground made from numbers, whose flags
         are planned on what the Build makes of its donor (piece_flags.made: simple collision of its own; a ground
-        shape's class and settings as native_copy.ground_collision leaves them)."""
+        shape's class and settings as native_copy.ground_collision leaves them). scenery: whether the Build's floor for
+        low scenery reaches the piece's place (copy_flags, stationary_flags): a piece it gives collision
+        (piece_flags.low_scenery) is planned on what it leaves (piece_flags.scenery_floor: Floor on, until the request
+        turns Floor off; F-289), as the page plans it."""
         self.counts['requested'] += 1
         record = src.get('pieceFlags')
         cls = src.get('actorClass')
@@ -71,7 +74,14 @@ class FlagEdits:
         if made:
             cls, record = piece_flags.made(cls, record, made)
         raw, assumed = piece_flags.raw_of(record)
+        if box is None:
+            box = self.c.boxes([src], src['location'], src['rotation']) if src.get('mesh') in self.c.meshes else None
+        scenery = scenery and piece_flags.low_scenery(cls, record.get('collides'), box)
+        if scenery:
+            raw, collides, scenery = piece_flags.scenery_floor(raw, flags)
+            record = dict(record, collides=collides)
         plan = piece_flags.plan(cls, raw, flags, assumed)
+        plan['scenery'] = scenery or None      # the Build's floor for low scenery: 'on', 'off' (Floor off), or None
         for role, why in sorted(plan['unsupported'].items()):
             self.c.note('flags-unsupported', '%s: %s is not built (%s)' % (name, piece_flags.LABELS.get(role, role), why),
                       role=role, **where)
@@ -89,12 +99,19 @@ class FlagEdits:
         changed = [r for r in piece_flags.ROLES if plan['after'][r] != plan['before'][r]]
         # the tile build's occupancy counts a piece by its walking whatever its collision (piece_flags.fills_tiles)
         occupies = piece_flags.family_of(cls) in piece_flags.OCCUPYING and record.get('bodySetup') is not False
+        # (walking, cover and sight all turned off, the Floor left as it is: the reported body, F-289)
+        quiet = ('walking', 'cover', 'sight')
+        if scenery == 'on' and plan['after']['floor'] == 'on' and all(plan['after'][r] == 'off' for r in quiet) \
+                and any(plan['before'][r] != 'off' for r in quiet):
+            self.c.warn('flags-scenery-floor', '%s collides with nothing, but the Build gives it collision as low scenery '
+                        'where the tile grid reaches it, so units stand on it though it blocks no walking, gives no cover '
+                        'and blocks no sight: turn its Floor off to keep it scenery they walk through' % name, **where)
         if record.get('collides') is False and changed:
             none = [r for r in changed if r != 'walking' or not occupies]
             if none:
                 self.c.note('flags-no-collision', '%s collides with nothing, so no trace of the game meets it: its %s take '
-                          'effect only if it gets collision (the Build\'s floor for low scenery on a grown map gives some)'
-                          % (name, ' and '.join(piece_flags.LABELS[r] for r in none)), **where)
+                          'effect only if it gets collision' % (name, ' and '.join(piece_flags.LABELS[r] for r in none)),
+                            **where)
             if 'walking' in changed and occupies:
                 self.c.note('flags-no-collision-walking', '%s collides with nothing, but the game counts it for walking all '
                           'the same: with Blocks walking %s' % (name, 'on, units can\'t enter the tiles it fills'
@@ -108,8 +125,6 @@ class FlagEdits:
             self.c.note('flags-door', '%s is a door with %s off: units %s through it when it is shut too'
                       % (name, ' and '.join(piece_flags.LABELS[r] for r in opened),
                          ' and '.join(dict(walking='walk', sight='see')[r] for r in opened)), **where)
-        if box is None:
-            box = self.c.boxes([src], src['location'], src['rotation']) if src.get('mesh') in self.c.meshes else None
         if flags.get('walking') is True and plan['after']['walking'] in ('on', 'partial') \
                 and (record.get('collides') is not False or occupies) \
                 and piece_flags.low_piece(box, (tile_corner(self.c.scene.get('tileGrid')) or [None] * 3)[2]):
@@ -133,10 +148,10 @@ class FlagEdits:
         """An original's flags changed where it stands (no move): the spec's `pieceFlags` entry, written in the map by
         the Build (native_copy set_roles), with its box for the tiles it rebuilds."""
         src, name = parts[0], short(target['actor'])
-        applied, plan = self.flag_plan(src, flags, name, where)
+        box = self.c.boxes(parts, src['location'], src['rotation'])
+        applied, plan = self.flag_plan(src, flags, name, where, box, scenery=self.c.floor_edits.scenery_reaches(box))
         if applied is None:
             return
-        box = self.c.boxes(parts, src['location'], src['rotation'])
         if plan['after']['floor'] == 'off' and plan['before']['floor'] == 'on':
             self.floor_off.add(target['actor'])
             owned = sum(1 for f in ((self.c.scene.get('tactical') or {}).get('floorTiles') or []) if f.get('actor') == target['actor'])
@@ -174,11 +189,13 @@ class FlagEdits:
         """A copy's flags (a moved original's, an added piece's): its request goes with the copy, which the Build
         writes once it is made."""
         kind = (copy.get('generated') or {}).get('kind')
-        applied, plan = self.flag_plan(src, flags, name, where, copy.get('box'), made=kind)
+        applied, plan = self.flag_plan(src, flags, name, where, copy.get('box'), made=kind,
+                                       scenery=self.c.floor_edits.scenery_reaches(copy.get('box'), copy=True))
         if applied is None:
             return
         copy['flags'] = applied
-        collides = kind == 'ground' or src.get('pieceFlags', {}).get('collides') is not False
+        # (low scenery the Build gives collision collides: its Floor on, piece_flags.scenery_floor)
+        collides = kind == 'ground' or plan['scenery'] == 'on' or src.get('pieceFlags', {}).get('collides') is not False
         copy['floorAfter'] = plan['after']['floor'] if collides else None
         copy['flagPlan'] = dict(before=plan['before'], after=plan['after'], companions=plan['companions'],
                                 writes=[list(w) for w in plan['writes']])

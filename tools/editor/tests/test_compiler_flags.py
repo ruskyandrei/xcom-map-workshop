@@ -242,6 +242,69 @@ class FlagsOnCopiesTests(unittest.TestCase):
         self.assertIn('malformed', [d['code'] for d in refused(report)])
 
 
+class SceneryFloorTests(unittest.TestCase):
+    """F-289: the Build gives low scenery that collides with nothing collision where it reaches it (F-100: a copy or a
+    moved piece in the tile grid, the map's own past its far sides on a grown grid), so units stand on it. A report's
+    body (Act1_IntroLevel's XComLevelActor_439, 31.6 high), moved into a grid grown over the street, its walking, cover,
+    sight and mouse off and its Floor shown off, was stood on. Its flags are planned on what the Build leaves (Floor on
+    until turned off), and walking, cover and sight all off with the Floor on are warned of."""
+    QUIET = dict(walking=False, cover=False, sight=False, mouse=False)
+
+    def scene(self):
+        s = scene()
+        # Bar's corner, 62 by 19 tiles: its far Y side at -96
+        s['tileGrid'] = dict(origin=[-2784.0, -1920.0, 0.0], tiles=[-2785.0, -1921.0, -1.0], dimensions=[62, 19, 12],
+                             size=[96, 96, 64])
+        s['meshes']['body'] = dict(name='CHH_GermanSoldiers_MOD.Meshes.GermChryssalidVicGore',
+                                   bounds=[3.6, 34.7, 15.8, 24.2, 29.9, 15.8, 41.5])
+        s['objects'].append(part('XComLevelActor_40', at=(-300, -900, 19), mesh='body'))
+        s['objects'].append(part('XComLevelActor_41', at=(-300, 300, 19), mesh='body'))
+        return flagged(s, collides=False, XComLevelActor_40=dict(bPathColliding=False),
+                       XComLevelActor_41=dict(bPathColliding=False))
+
+    def test_a_moved_body_in_the_grid_is_stood_on_until_its_floor_is_off(self):
+        moved = dict(target=target('XComLevelActor_40'), location=[-300, -500, 19], rotation=[0, 0, 0], flags=self.QUIET)
+        spec, report = compiled([moved], s=self.scene())
+        self.assertEqual(warned(report, 'flags-scenery-floor'), ['flags-scenery-floor'])
+        self.assertIn('turn its Floor off', report['warnings'][-1]['message'])
+        # (it collides in the game: no note that its settings take no effect)
+        self.assertEqual(noted(report, 'flags-no-collision'), [])
+        copy_op = next(o for o in spec['objects'] if o['type'] == 'copy')
+        self.assertEqual(copy_op['flags'], [self.QUIET])
+        # Floor off: kept, no warning, and its settings meet no trace
+        spec, report = compiled([dict(moved, flags=dict(self.QUIET, floor=False))], s=self.scene())
+        self.assertEqual(warned(report, 'flags-scenery-floor'), [])
+        self.assertEqual(noted(report, 'flags-no-collision'), ['flags-no-collision', 'flags-no-collision-walking'])
+        copy_op = next(o for o in spec['objects'] if o['type'] == 'copy')
+        self.assertEqual(copy_op['flags'], [dict(self.QUIET, floor=False)])
+        # cover off alone keeps a floor that is wanted (a pavement): no warning
+        _, report = compiled([dict(moved, flags=dict(cover=False))], s=self.scene())
+        self.assertEqual(warned(report, 'flags-scenery-floor'), [])
+
+    def test_where_the_build_reaches_it(self):
+        s = self.scene()
+        # moved off the grid: the Build gives it nothing
+        _, report = compiled([dict(target=target('XComLevelActor_40'), location=[-4000, -500, 19], rotation=[0, 0, 0],
+                                   flags=self.QUIET)], s=s)
+        self.assertEqual(warned(report, 'flags-scenery-floor'), [])
+        # an added copy in the grid
+        _, report = compiled([], [dict(add('XComLevelActor_40', 1, (-300, -500, 19)), flags=self.QUIET)], s=s)
+        self.assertEqual(warned(report, 'flags-scenery-floor'), ['flags-scenery-floor'])
+        # the map's own piece past its far Y side: only on a grid the project grows over it, the map not cleared
+        here = dict(target=target('XComLevelActor_41'), flags=self.QUIET)
+        _, report = compiled([here], s=s)
+        self.assertEqual(warned(report, 'flags-scenery-floor'), [])
+        _, report = compiled([here], s=s, stage=dict(grid=[62, 30]))
+        self.assertEqual(warned(report, 'flags-scenery-floor'), ['flags-scenery-floor'])
+        # one where it stands in the map's own grid: never
+        _, report = compiled([dict(target=target('XComLevelActor_40'), flags=self.QUIET)], s=s, stage=dict(grid=[62, 30]))
+        self.assertEqual(warned(report, 'flags-scenery-floor'), [])
+        # (a grid size the compiler leaves out reaches nothing)
+        spec, report = compile_project(document([here], [], schemaVersion=2, stage=dict(grid=[10, 10])), s)
+        self.assertEqual(warned(report, 'flags-scenery-floor'), [])
+        self.assertIn('stage-grid', [d['code'] for d in report['leftOut']])
+
+
 class FlagsOnMadePiecesTests(unittest.TestCase):
     def test_a_ground_shape_on_a_static_mesh_actor_takes_a_level_pieces_flags(self):
         # (19 November 2026) a block made on a static mesh actor is built a level piece that collides: walking and cover

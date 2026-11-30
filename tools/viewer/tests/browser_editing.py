@@ -856,6 +856,76 @@ def check_flags_gate(browser, url, open_viewer):
     return dict(prop=gated['actor'], row=gated['label'], half=gated['halfLabel'], flags=flags)
 
 
+# Low scenery the Build gives collision where it reaches it (F-100, F-289): the smallest level piece of the map's, alone
+# in its actor, that collides with nothing and is no taller than the contract's sceneryLow, standing wholly outside the
+# tile grid (the police station's backdrop: a strip 96 square past its far X side), and the move [dx, dy] that puts it
+# in the middle of the grid: {id, actor, move} or null
+LOW_SCENERY = """async () => {
+  const pf = await import('/piece_flags.js'), c = viewer.families().pieceFlags, g = viewer.data.tileGrid;
+  const [ox, oy] = g.origin, [nx, ny] = g.dimensions, [sx, sy] = g.size ?? [96, 96, 64];
+  let best = null;
+  for (const r of viewer.roots.values()) {
+    const o = r.userData.source;
+    if (!r.visible || r.userData.deleted || !o.pieceFlags || o.added || o.hidden || o.environment || o.cover || o.layer !== 'base') continue;
+    if ([...viewer.roots.values()].filter(x => x.userData.source.actor === o.actor).length !== 1) continue;
+    const box = viewer.pieceBox(o.id);
+    if (!box || !pf.lowScenery(c, o.actorClass, o.pieceFlags.collides, box)) continue;
+    if (box[1] > ox && box[0] < ox + nx * sx && box[3] > oy && box[2] < oy + ny * sy) continue;
+    const size = Math.max(box[1] - box[0], box[3] - box[2]);
+    if (size > 960 || (best && size >= best.size)) continue;
+    best = { id: o.id, actor: o.actor, size, move: [Math.round(ox + nx * sx / 2 - (box[0] + box[1]) / 2), Math.round(oy + ny * sy / 2 - (box[2] + box[3]) / 2)] };
+  }
+  return best; }"""
+FLAG_WHY = """label => [...document.querySelectorAll('#flagsRows .flagrow')].find(l => l.dataset.name === label)?.dataset.why ?? null"""
+MOVED_FLAGS = """a => (viewer.editState().overrides ?? []).find(o => o.target.actor === a)?.flags ?? null"""
+
+
+def check_flags_scenery_floor(browser, url, open_viewer):
+    errors = []
+    page = open_viewer(browser, url, errors)
+    # (the scene in full: the backdrop past the play area shown)
+    page.evaluate("document.querySelector('#scenery button[data-value=\"full\"]')?.click()")
+    found = page.evaluate(LOW_SCENERY)
+    assert found, 'no piece of this map is low scenery that collides with nothing, outside the grid'
+    page.evaluate('id => viewer.select(id)', found['id'])
+    page.evaluate("document.getElementById('flagsBox').open = true")
+    floor = lambda: {r[0]: r for r in page.evaluate(FLAG_ROWS)}['Floor'][1]     # noqa: E731
+    why = lambda: page.evaluate(FLAG_WHY, 'Floor') or ''                         # noqa: E731
+    # (a limit of several rows is said once, under them)
+    under = lambda: page.locator('#flagsTargets').inner_text()                   # noqa: E731
+    # where the map has it, outside the grid the project keeps: the Build leaves it as it is, Floor off
+    assert floor() is False and 'the Build' not in why() and 'collides with nothing, so no trace meets it' in under(), \
+        (found, page.evaluate(FLAG_ROWS), why(), under())
+    # moved into the grid (the reported body): a moved piece there, which the Build gives collision (F-100), so units
+    # stand on it: Floor on, and the row says why
+    page.evaluate("async d => { const T = await import('three'); viewer.gizmo.moveBy(new T.Matrix4().makeTranslation(d[0], 0, d[1])); }",
+                  found['move'])
+    page.evaluate('id => viewer.select(id)', found['id'])
+    assert floor() is True and 'the Build gives it collision as low scenery' in why(), why()
+    assert page.evaluate(MOVED_FLAGS, found['actor']) is None
+    depth = page.evaluate('viewer.gizmo.undoDepth()')
+    # turned off: kept in the project, the row off and saying it keeps no collision, one undo step
+    flag_row(page, 'Floor').click()
+    assert page.evaluate(MOVED_FLAGS, found['actor']) == dict(floor=False), page.evaluate(MOVED_FLAGS, found['actor'])
+    assert floor() is False and 'keeps so: units walk through it' in why(), why()
+    assert page.evaluate('viewer.gizmo.undoDepth()') == depth + 1
+    # on again: the request goes, the Build's floor being the piece's own
+    flag_row(page, 'Floor').click()
+    assert page.evaluate(MOVED_FLAGS, found['actor']) is None and floor() is True
+    # the other rows count it as colliding once it is floor: Gives cover changed is a setting that takes effect
+    cover = {r[0]: r for r in page.evaluate(FLAG_ROWS)}['Gives cover'][1]
+    flag_row(page, 'Gives cover').click()
+    assert page.evaluate(MOVED_FLAGS, found['actor']) == dict(cover=not cover) and floor() is True
+    assert 'no trace meets it' not in (page.evaluate(FLAG_WHY, 'Gives cover') or '') + under(), under()
+    page.evaluate('document.activeElement?.blur?.()')
+    for _ in range(3):
+        page.keyboard.press('Control+z')
+    assert page.evaluate(MOVED_FLAGS, found['actor']) is None and floor() is True
+    page.close()
+    assert not errors, errors
+    return dict(piece=found['actor'])
+
+
 # Hides with its building's floor (F-148): a piece of the map's of a class a floor lists, which collides with nothing,
 # stands in a building floor's boxes and is on no floor's list (not a sky dome round the map); and one that collides and
 # is listed. Each {id, actor, building} or null.

@@ -1502,16 +1502,18 @@ def touches_tiles(p, actor, walking=None):
 # Scenery the map shows but the game ignores (F-100): the ground planes and pavements a map is seen against beyond
 # its play area save their collision off (bCollideActors and bPathColliding on the actor, CollideActors and
 # BlockRigidBody on its mesh), so the tile rebuild finds no floor on them. A piece no taller than this is low enough
-# to be ground, a pavement or a stain.
-SCENERY_LOW = 32.0
-SCENERY_CLASSES = ('XComLevelActor',)
+# to be ground, a pavement or a stain. The one rule of the page, the compiler and the Build (piece_flags.low_scenery:
+# the editor shows such a piece's Floor on where the Build reaches it, and its Floor off keeps it as it is, F-289).
+SCENERY_LOW = piece_flags.SCENERY_LOW
+SCENERY_CLASSES = piece_flags.SCENERY_CLASSES
 
 
 def walkable_scenery(p, actor, box):
-    """Whether a piece is low scenery whose collision the map turned off (F-100): a level actor of a static mesh
-    that saves bCollideActors false, its world `box` ([x0, x1, y0, y1, z0, z1]) at most SCENERY_LOW high."""
-    return (p.cls(actor) in SCENERY_CLASSES and p.effective(actor, 'bCollideActors', True) is False
-            and any(static_mesh(p, ci) > 0 for ci in subtree(p, actor)) and box[5] - box[4] <= SCENERY_LOW)
+    """Whether a piece is low scenery that collides with nothing (F-100; piece_flags.low_scenery, with collides, the
+    export's rule): a level actor of a static mesh, its world `box` ([x0, x1, y0, y1, z0, z1]) at most SCENERY_LOW
+    high."""
+    return (any(static_mesh(p, ci) > 0 for ci in subtree(p, actor))
+            and piece_flags.low_scenery(p.cls(actor), collides(p, actor), box))
 
 
 def make_walkable(g, p, actor, mapping=None):
@@ -3265,9 +3267,11 @@ def clone_copies(st):
         # the play area, gets its collision on: it is floor there, as the map's own floor pieces are (F-100)
         walked = set()
         for c, ai, location, rotation, _ in members:
-            if p.cls(ai) not in SCENERY_CLASSES or p.effective(ai, 'bCollideActors', True) is not False or not has_mesh(p, ai):
+            # (collides: the export's rule, which the page reads, F-289)
+            if p.cls(ai) not in SCENERY_CLASSES or collides(p, ai) or not has_mesh(p, ai):
                 continue
-            # (the user's Floor off gives way to nothing: such a copy keeps its collision off, piece flags plan 6.2)
+            # (the user's Floor off gives way to nothing: such a copy keeps its collision off, piece flags plan 6.2;
+            # the editor shows the Floor on for such a copy until it is turned off)
             if (c.get('flags') or {}).get('floor') is False:
                 continue
             box = piece_box(p, ai, location, rotation)
