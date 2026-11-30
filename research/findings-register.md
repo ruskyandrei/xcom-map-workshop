@@ -2406,6 +2406,22 @@ unattended in the LWR 2.x lab copy).
   some warehouse walls) crosses itself on both faces at the look's own thickness: refused (`thickness`), with the
   least distance between the faces that takes it; the editor greys that choice out until the wall is that thick.
 
+### F-284: A made wall's face can show a side of another look, of another map too: its materials appended to the copy's draw as at home
+**Verified** (30 November 2026, [EXP-110](experiments/EXP-110-wall-faces.md): a baked build on URB_Bar, played
+unattended in the LWR 2.x lab copy).
+- **What was done.** The wall faces from any look plan: a free-form wall's face may name `{look, side}`. The Build
+  shapes that look alone and puts its face on the wall, its material slots after the wall's own
+  (wall_profile.faced); the copy's component Materials become its donor's followed by that look's donor's, slot by
+  slot (every catalogued wall donor binds all its mesh's slots in its own Materials, all forced exports of its map);
+  a look of another map has those materials brought into the map as assets with what they need (transplant.bring,
+  tools/bake/wall_faces.py), and the face's paint is read from that look's donor.
+- **Seen.** Such a face draws, lights and paints as the look's own face does (the ice cream shop's tiles brought
+  from EWI_MeldTutorial, the Bar's other inside wall); round a grenade's break both faces keep their materials; a
+  save and a load keep them. An outside wall's material on a face of a wall inside a building cuts down with the
+  building, level with the other face.
+- **Weight.** Three materials of EWI_MeldTutorial came to 10 objects and 34 KB on URB_Bar, their textures there
+  already; a look whose textures the map lacks brings them too (a 1024 texture with its mips is 0.7 to 1.4 MB).
+
 ### F-283: The editor draws the ice cream shop's floor-tile blend material black
 **Open** (30 November 2026: seen in the editor while making the wall faces plan's mock designs and its face rows;
 not looked into further).
