@@ -61,6 +61,14 @@ checks, if something seems wrong.
 
 Each of these has its own section in the user guide, with pictures.
 
+New in 0.8.2:
+- **Save a bug report** (the ? menu, and the Build window): one zip to send with a report, with what you write, the
+  editor's log, the settings and the open project.
+- **Smaller built maps:** every Build stores its maps compressed, as the game's own are, and Export map pack
+  compresses older builds as it packs them.
+- **A building's floor boxes follow Snap**, and **Blocks walking** on a piece that collides with nothing closes its
+  tiles, as it does in the game.
+
 New in 0.8.1:
 - **Long War's patch levels** in Clear map: a row of its own, so a built map streams none of them, and the hidden
   cover blocks a deleted piece can leave under Long War go too.
