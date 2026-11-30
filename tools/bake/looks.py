@@ -59,7 +59,7 @@ KINDS = {
 REQUESTS = {'fracWall': ('wall', 'wall'), 'fracSlab': ('slab', 'slab'), 'ground': ('ground', 'ground')}
 # the recipe's numbers the page draws by, each kind's (heights, thickness, slots); the rest stays with the Build
 PAGE_RECIPE = {
-    'wall': ('bottom', 'top', 'storey', 'face', 'half', 'endInset', 'sections'),
+    'wall': ('bottom', 'top', 'storey', 'face', 'half', 'endInset', 'sections', 'frame'),
     'slab': ('bottom', 'top', 'sections', 'tile'),
     'ground': ('thickness', 'repeat', 'sections'),
 }

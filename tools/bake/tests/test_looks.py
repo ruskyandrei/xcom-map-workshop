@@ -102,7 +102,8 @@ class Looks(unittest.TestCase):
         rows = looks.listing('wall', folder=self.folder)
         self.assertEqual((rows['kind'], rows['measure'], len(rows['looks'])), ('wall', 1, 1))
         row = rows['looks'][0]
-        self.assertEqual(row['recipe'], {k: WALL['recipe'][k] for k in looks.PAGE_RECIPE['wall']})
+        # (those its recipe holds: this one has no donor frame)
+        self.assertEqual(row['recipe'], {k: WALL['recipe'][k] for k in looks.PAGE_RECIPE['wall'] if k in WALL['recipe']})
         self.assertNotIn('section', row['recipe'])
         self.assertEqual(row['name'], 'Wall A')
         self.assertEqual(row['surfaces'], {})       # (its recipe holds no maps: nothing said of its surfaces)

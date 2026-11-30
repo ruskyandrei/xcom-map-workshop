@@ -23,7 +23,7 @@ import { TransformControls } from 'three/addons/controls/TransformControls.js';
 import { call } from './api.js';
 import { PL, TILE } from './constants.js';
 import { onHub } from './edit_hub.js';
-import { coverDrag, data, effectsOn, geometryCache, lightsOn, placing, rockPoint, roots, selected, setRockPoint,
+import { coverDrag, data, effectsOn, faceTemplates, geometryCache, lightsOn, placing, rockPoint, roots, selected, setRockPoint,
          setWallDrag, setWallFocus, snapMode, spawnsOn, texturePicked, volumeDrag, volumesOn, wallDrag, wallDrawing,
          wallFocus, zonesOn } from './editor_state.js';
 import { groundBounds, groundBox as groundShapeBox, groundWords as groundShapeWords, madeGroundNumbers, movedPoint,
@@ -34,14 +34,16 @@ import { tileCorner } from './map_grid.js';
 import { freeBox, freeMesh, freeRequest, freeSizeWords, isFree, movedFreeHole, resizedFace, toolFree } from './made_free.js';
 import { moveWords, stepped, stepsOf, stepWords } from './snap_steps.js';
 import { targetKey } from './project.js';
-import { blastQuery, madeBounds, madeSlabNumbers, madeWallNumbers, movedOpening, OPENING as GAP, openingParts,
+import { blastQuery, facedMaterials, madeBounds, madeSlabNumbers, madeWallNumbers, movedOpening, OPENING as GAP, openingParts,
          openingWords, slabBounds, slabLookOf, sortedOpenings, storeysOf, storeyWords, toolSlab, toolWall, WALL,
          WALL_LOOKS, madeWallJoins, wallSpec, wallTop } from './walls.js';
 import { plural, short } from './dom_words.js';
 import { joinBusy } from './view_gizmo.js';
+import { faceLooks, faceSections } from './wall_faces.js';
 
 export function createMadeHandles({ actorPose, alongLine, assetUrl, camera, controls, editChanged, flashHint, gizmo,
-                                    gltfLoader, groundPanel, HANDLE_PICK, libraryTemplate, movedMatrix, partsOf,
+                                    gltfLoader, groundPanel, HANDLE_PICK, libraryTemplate, material, materialCache,
+                                    materialKey, movedMatrix, partsOf,
                                     pickables, projector, rayAt, refreshHighlight, renderer, restingHint, sceneChanged,
                                     select, showPop, slabPanel, startWallDraw, track, volumeHint, wallPanel, world }) {
   // ---- made walls (custom geometry plan, stage M1; walls.js is the pure part). The Build menu's Wall draws a wall
@@ -152,6 +154,16 @@ export function createMadeHandles({ actorPose, alongLine, assetUrl, camera, cont
       }
     });
   }
+  // A free-form wall's materials by slot for its numbers (`generated`): its own look's as its piece has them, then each
+  // other look its faces show in its donor's (faceTemplates, read by made_looks_wiring.js faceTemplate before such a
+  // face is set); null where they are what it has (the old ones are kept, part by part).
+  function facedKeys(o, generated) {
+    if (!isFree(generated) || generated.kind !== 'fracWall' || generated.wall.plain) return null;
+    const n = generated.wall, own = wallSpec(n).sections, sections = faceSections(n);
+    const base = Array.from({ length: sections }, (_, slot) => (slot < own ? o.materials[slot] : null) ?? o.materials[0]);
+    const keys = facedMaterials(base, faceLooks(n).map(f => ({ ...f, template: faceTemplates.get(f.look.mesh) ?? null })), data.meshes);
+    return JSON.stringify(keys) === JSON.stringify(o.materials) ? null : keys;
+  }
   // A state put on the wall's piece: its numbers, its pose, its mesh drawn anew once loaded (no undo step).
   async function applyWall(root, state) {
     state = { ...state, generated: versionedGround(state.generated) };
@@ -175,8 +187,17 @@ export function createMadeHandles({ actorPose, alongLine, assetUrl, camera, cont
       return;
     }
     if (root.userData.wallToken !== token) return;
+    // (a wall whose faces show other looks: those faces in their donors' materials, its own the same: wall_faces.js)
+    const keys = facedKeys(o, state.generated);
+    const fresher = keys ? await Promise.all(keys.map(id => {
+      const [at, tint] = materialKey(o, id);
+      track(materialCache, at, () => material(id, tint));
+      return materialCache.get(at);
+    })) : null;
+    if (root.userData.wallToken !== token) return;
+    if (keys) o.materials = keys;
     root.userData.failedMesh = null;
-    const old = root.userData.parts, materials = old.map(p => p.userData.baseMaterial);
+    const old = root.userData.parts, materials = fresher ?? old.map(p => p.userData.baseMaterial);
     const fresh = base.scene.clone(true), parts = [];
     fresh.traverse(child => { if (child.isMesh) parts.push(child); });
     parts.forEach((part, i) => {

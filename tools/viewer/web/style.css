@@ -386,12 +386,25 @@ canvas { display: block; width: 100%; height: 100%; }
 .walltall .alignlabel { font-size: 11px; color: var(--muted); margin-right: 2px; }
 /* a made wall's Faces row (the wall sides plan): each choice the wall seen end on, a chip for each of its two faces,
    the swatches of the face's materials stacked as its storeys are (hatched: trims only); the names in their titles */
-#inspector .row.wallfaces { flex-wrap: nowrap; align-items: center; }
-.wallfaces .seg button { display: flex; align-items: center; padding: 3px 10px; }
-.facepair { display: flex; gap: 3px; padding: 2px 3px; border-radius: 3px; background: #0d1318; }
-.facechip { display: block; width: 20px; height: 30px; border-radius: 2px; border: 1px solid #0b1014; background-color: #5b6770;
+/* a made wall's faces (the wall faces from any look plan): a row for each, its swatch, its look and its face's words,
+   Match and Choose…; the face it is outlined in the view while pointed at */
+.facerows { display: flex; flex-direction: column; gap: 6px; margin: 0 0 8px; min-width: 0; }
+/* (min-width 0 and hidden overflow: a long name is cut, never widening the panel's grid) */
+.facerow { padding: 5px 6px 6px; border: 1px solid transparent; border-radius: 4px; min-width: 0; overflow: hidden; }
+.facerow:hover { border-color: var(--accent); }
+.facewho { display: block; font-size: 11px; color: var(--muted); margin-bottom: 3px; }
+.faceline { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.facetext { display: flex; flex-direction: column; flex: 1; min-width: 0; }
+.facetext strong, .facetext small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.facetext strong { font-size: 12px; font-weight: 600; color: #e4eef3; }
+.facetext small { font-size: 11px; color: var(--muted); }
+.facechip { display: block; flex: none; width: 20px; height: 30px; border-radius: 2px; border: 1px solid #0b1014; background-color: #5b6770;
             background-repeat: no-repeat; }
 .facechip.trims { background: repeating-linear-gradient(135deg, #3a4650 0 3px, #222c34 3px 6px); }
+.faceline button { flex: none; }
+/* with face rows, the Look row keeps Plain alone, at its end */
+.lookrow.faced { justify-content: flex-end; }
+.lookrow.faced .lookname, .lookrow.faced button:not([id$="Plain"]) { display: none; }
 .alignto { align-items: center; margin: 0 0 8px; flex-wrap: wrap; }
 .alignto .alignlabel { font-size: 11px; color: var(--muted); margin-right: 2px; }
 .alignto button kbd { margin-left: 4px; }

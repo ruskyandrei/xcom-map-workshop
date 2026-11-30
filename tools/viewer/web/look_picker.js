@@ -7,6 +7,10 @@
 //
 // What it is given: the kind's catalogue entries (looks.js), how a sample is made and drawn (prepare), the tags a
 // look shows (looks.js lookTags). What it gives: the entry chosen (onChoose), or the eyedropper (onPick).
+//
+// In face mode (`faces`: a made wall's face given a look, the wall faces from any look plan) each look is two cards,
+// one for each of its sides (faceItems), its sample seen from that side, named by its face's words (`faceWords`); a
+// side the wall is too thin for (`disabled`, giving why) can't be chosen; the choice is the entry and its side.
 
 import { lookKey } from './looks.js';
 import { ask, hex16, sendPng } from './api.js';
@@ -18,37 +22,48 @@ export const SIZES = { small: [180, 135], medium: [280, 210], large: [400, 300] 
 const FAVOURITES = 'workshop.lookFavourites', SIZE = 'workshop.lookPictureSize';
 
 /** The 16 hex digits a sample's picture is kept under (the server's key form): its kind, look, sample shape, size and
- *  the drawing's version. */
+ *  the drawing's version. A face B card's (face mode) is the sample's `<sample>:B`, seen from its side B; side A's is the
+ *  look's own picture. */
 export const pictureKey = (kind, entry, sample) =>
-  hex16(`look-sample|${PICTURE.version}|${kind}|${lookKey(kind, entry.mesh, entry.material)}|${sample}|${PICTURE.width}x${PICTURE.height}`);
+  hex16(`look-sample|${PICTURE.version}|${kind}|${lookKey(kind, entry.mesh, entry.material)}|${entry.side === 'B' ? `${sample}:B` : sample}|${PICTURE.width}x${PICTURE.height}`);
+/** The sample a card's picture is drawn from: its look's, `:B` for a face B card. */
+const sampleOf = (entry, sample) => (entry.side === 'B' ? `${sample}:B` : sample);
 
 // (a catalogue entry's `maps`: { map: times placed })
 const mapsOf = entry => Object.keys(entry.maps ?? {});
 
-/** The words a look is found by: its name, setting, home map, the maps it is in, its donor mesh. */
-export function lookText(entry) {
-  return [entry.name, entry.setting, entry.map, ...mapsOf(entry), entry.mesh, entry.material]
+/** The words a look is found by: its name, setting, home map, the maps it is in, its donor mesh (a face card's also
+ *  its face's words, `faceWords`). */
+export function lookText(entry, faceWords = null) {
+  return [entry.name, entry.setting, entry.map, ...mapsOf(entry), entry.mesh, entry.material, faceWords?.(entry, entry.side)]
     .filter(Boolean).join(' ').toLowerCase();
 }
 
 /** Whether a look shows for the find box's words and the filters ({ setting, favourites, full }): `isFavourite(entry)`,
  *  `tagsOf(entry)` ([[text, title]], looks.js lookTags: "Simpler" is what Full only hides). */
-export function shown(entry, words, filters, isFavourite, tagsOf) {
+export function shown(entry, words, filters, isFavourite, tagsOf, faceWords = null) {
   if (filters.setting && (entry.setting ?? '') !== filters.setting) return false;
   if (filters.favourites && !isFavourite(entry)) return false;
   if (filters.full && tagsOf(entry).some(([t]) => t === 'Simpler')) return false;
-  const text = lookText(entry);
+  const text = lookText(entry, faceWords);
   return words.every(w => text.includes(w));
 }
 
-/** The looks in the panel's order: the one the piece has, those the project uses, the favourites, then by name. */
-export function ordered(entries, { kind, current = null, used = new Set(), isFavourite = () => false }) {
+/** The looks in the panel's order: the one the piece has, those the project uses, the favourites, then by name (a
+ *  look's faces, in face mode, side A first). `keyOf(e)`: a card's key (`current` is one), a look's own by default. */
+export function ordered(entries, { kind, current = null, used = new Set(), isFavourite = () => false, keyOf = null }) {
   const rank = e => {
     const k = lookKey(kind, e.mesh, e.material);
-    return k === current ? 0 : used.has(k) ? 1 : isFavourite(e) ? 2 : 3;
+    return (keyOf ? keyOf(e) : k) === current ? 0 : used.has(k) ? 1 : isFavourite(e) ? 2 : 3;
   };
-  return [...entries].sort((a, b) => rank(a) - rank(b) || a.name.localeCompare(b.name) || a.mesh.localeCompare(b.mesh));
+  return [...entries].sort((a, b) => rank(a) - rank(b) || a.name.localeCompare(b.name) || a.mesh.localeCompare(b.mesh)
+    || String(a.side ?? '').localeCompare(String(b.side ?? '')));
 }
+/** The picker's cards in face mode (the wall faces from any look plan, D1): each look's sides, side A and side B, one
+ *  card each (a look whose two sides draw alike, looks.py side_facts' `alike`, once): the entry with its `side`. */
+export const faceItems = entries => entries.flatMap(e => (e.sides?.alike ? ['A'] : ['A', 'B']).map(side => ({ ...e, side })));
+/** A card's key: its look's, and its side's in face mode. */
+export const cardKey = (kind, e) => `${lookKey(kind, e.mesh, e.material)}${e.side ? `|${e.side}` : ''}`;
 
 const el = (tag, props = {}, ...children) => { const e = Object.assign(document.createElement(tag), props); e.append(...children); return e; };
 
@@ -114,7 +129,7 @@ export function createLookPicker({ prepare, tagsOf, recall, remember, hint = () 
   }
 
   function card(entry) {
-    const key = lookKey(spec.kind, entry.mesh, entry.material), pk = pictureKey(spec.kind, entry, spec.sample);
+    const key = cardKey(spec.kind, entry), pk = pictureKey(spec.kind, entry, spec.sample);
     const picture = el('span', { className: 'lookpic' }, el('span', { className: 'lookwait', textContent: 'Drawing…' }));
     const star = el('span', { className: 'lookstar', textContent: '★', title: 'A favourite: starred looks come first and show with Favourites only' });
     star.classList.toggle('on', isFavourite(entry));
@@ -128,10 +143,14 @@ export function createLookPicker({ prepare, tagsOf, recall, remember, hint = () 
     });
     const tags = el('span', { className: 'looktags' }, ...tagsOf(entry).map(([text, why]) => el('span', { className: 'tag', textContent: text, title: why })));
     const where = [entry.setting, entry.map].filter(Boolean).join(' · ');
+    // (face mode: the card a side of the look, named by its face's materials; one the wall is too thin for not chosen)
+    const face = entry.side ? `Side ${entry.side}: ${spec.faceWords?.(entry, entry.side) || 'its face'}` : null;
+    const reason = entry.side ? spec.disabled?.(entry, entry.side) ?? null : null;
     const b = el('button', { type: 'button', className: 'lookcard', role: 'option' }, picture,
       el('span', { className: 'lookline' }, el('strong', { textContent: entry.name }), star),
-      el('small', { textContent: where }), tags);
-    b.title = `${entry.name}${entry.setting ? ` (${entry.setting})` : ''}: ${spec.verb ?? 'click to choose this look'}\n`
+      el('small', { textContent: face ?? where }), tags);
+    b.disabled = Boolean(reason);
+    b.title = `${entry.setting ? ` (${entry.setting})` : ''}${face ? `, ${face.toLowerCase()}` : ''}: ${reason ?? spec.verb ?? 'click to choose this look'}\n`
       + `Its donor: ${String(entry.mesh).split('.').at(-1)} in ${entry.map}${mapsOf(entry).length > 1 ? ` (placed in ${mapsOf(entry).length} maps)` : ''}`
       + `${(entry.warnings ?? []).length ? `\nMade simpler: ${entry.warnings.join('; ')}` : ''}`;
     b.classList.toggle('current', key === spec.current);
@@ -154,12 +173,12 @@ export function createLookPicker({ prepare, tagsOf, recall, remember, hint = () 
     const words = find.value.toLowerCase().split(/\s+/).filter(Boolean);
     const filters = { setting: setting.value, favourites: favOnly.checked, full: fullOnly.checked };
     for (const c of cards) observer.unobserve(c.button);
-    const list = ordered(spec.entries, { kind: spec.kind, current: spec.current, used: spec.used, isFavourite })
-      .filter(e => shown(e, words, filters, isFavourite, tagsOf));
+    const list = ordered(spec.items, { kind: spec.kind, current: spec.current, used: spec.used, isFavourite, keyOf: e => cardKey(spec.kind, e) })
+      .filter(e => shown(e, words, filters, isFavourite, tagsOf, spec.faceWords));
     const byKey = new Map(cards.map(c => [c.key, c]));
-    cards = list.map(e => byKey.get(lookKey(spec.kind, e.mesh, e.material)) ?? card(e));
+    cards = list.map(e => byKey.get(cardKey(spec.kind, e)) ?? card(e));
     grid.replaceChildren(...cards.map(c => c.button));
-    if (!cards.length) grid.append(el('div', { className: 'lookempty', textContent: 'No look of this kind matches.' }));
+    if (!cards.length) grid.append(el('div', { className: 'lookempty', textContent: spec.faces ? 'No face of a look matches.' : 'No look of this kind matches.' }));
     for (const c of cards) {
       if (c.state === 'none' && kept?.has(c.pk)) showPicture(c, `/library/pictures/${c.pk}.png`);
       observer.observe(c.button);
@@ -170,12 +189,12 @@ export function createLookPicker({ prepare, tagsOf, recall, remember, hint = () 
 
   function progress() {
     if (!spec) return;
-    const missing = spec.entries.length - spec.entries.filter(e => {
+    const all = spec.items.length, missing = all - spec.items.filter(e => {
       const pk = pictureKey(spec.kind, e, spec.sample);
       return kept?.has(pk) || failed.has(pk);
     }).length;
-    status.textContent = `${cards.length.toLocaleString()} of ${spec.entries.length.toLocaleString()} looks`
-      + (missing ? ` · Drawing pictures: ${(spec.entries.length - missing).toLocaleString()} of ${spec.entries.length.toLocaleString()}` : '')
+    status.textContent = `${cards.length.toLocaleString()} of ${all.toLocaleString()} ${spec.faces ? 'faces of looks' : 'looks'}`
+      + (missing ? ` · Drawing pictures: ${(all - missing).toLocaleString()} of ${all.toLocaleString()}` : '')
       + ' · Click one to choose it; ★ keeps a favourite';
   }
 
@@ -207,7 +226,7 @@ export function createLookPicker({ prepare, tagsOf, recall, remember, hint = () 
     c.picture.firstChild?.classList?.add('busy');
     const kind = spec.kind, sample = spec.sample;
     try {
-      const job = await prepare(kind, c.entry, sample);
+      const job = await prepare(kind, c.entry, sampleOf(c.entry, sample));
       if (!job) throw Error('no sample');
       toPaint.push({ c, job });
     } catch {
@@ -243,7 +262,7 @@ export function createLookPicker({ prepare, tagsOf, recall, remember, hint = () 
   function choose(entry) {
     const s = spec;
     close();
-    s?.onChoose(entry);
+    s?.onChoose(entry, entry.side);
   }
   function columns() {
     if (cards.length < 2) return 1;
@@ -269,7 +288,7 @@ export function createLookPicker({ prepare, tagsOf, recall, remember, hint = () 
   });
 
   function open(next) {
-    spec = { ...next, used: next.used ?? new Set() };
+    spec = { ...next, used: next.used ?? new Set(), items: next.faces ? faceItems(next.entries) : next.entries };
     title.textContent = spec.title;
     find.value = ''; favOnly.checked = false; fullOnly.checked = false;
     cards = []; queue.length = 0; toPaint.length = 0; seen.clear(); working = false; focusIndex = -1;
@@ -300,6 +319,6 @@ export function createLookPicker({ prepare, tagsOf, recall, remember, hint = () 
     /** Carry on drawing the samples (after held()). */
     resume: () => { work(); },
     /** For the tests: what the panel shows. */
-    state: () => spec && { kind: spec.kind, sample: spec.sample, cards: cards.map(c => ({ name: c.entry.name, key: c.key, picture: c.state })), status: status.textContent },
+    state: () => spec && { kind: spec.kind, sample: spec.sample, cards: cards.map(c => ({ name: c.entry.name, key: c.key, side: c.entry.side ?? null, picture: c.state, disabled: c.button.disabled })), status: status.textContent },
   };
 }

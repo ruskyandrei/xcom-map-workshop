@@ -215,6 +215,10 @@ export const libraryRecords = new Map(), effectTemplates = new Map(), foreignEff
 // libraryTemplate adds them; scene_pieces.js's recipeOf and templateFor and floor_listings.js's projectListings read
 // them): `<target key>|<component>` -> its source.
 export const foreignTemplates = new Map();
+// The donors of the looks made walls' faces show (the wall faces from any look plan: made_looks_wiring.js faceTemplate
+// reads them; made_free.js freeShape binds those faces to their materials): a look's donor mesh -> its donor's
+// template (this map's own piece, or one read from its home map).
+export const faceTemplates = new Map();
 // The url the open map's export is served under (app.js's open sets it): an asset's url in the export is under it
 // (library_templates.js's assetUrl); a piece of another map gives its own.
 export let cachePrefix = '/cache/';

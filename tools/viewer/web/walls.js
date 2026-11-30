@@ -364,29 +364,7 @@ export function flippedWall(wall, location, rotation) {
   return { wall: { ...wall, openings }, location: shiftedLocation(location, rotation, length),
            rotation: [rotation[0], rotation[1] + 2 * QUARTER, rotation[2]] };
 }
-// ---- which side of its look each face shows (the wall sides plan: a free-form wall's `sides`, tools/bake/
-// wall_profile.py sided). `sides` belongs to the wall's frame, as its openings do: Flip sides turns the wall and leaves
-// it, so what each face shows turns with the wall.
-/** Which of its look's sides face X ('A', toward the frame's +y, or 'B') of a wall shows. */
-export const shownSide = (wall, X) => (wall?.sides?.[X] === 'A' || wall?.sides?.[X] === 'B' ? wall.sides[X] : X);
-/** A wall's `sides` in the one spelling a project keeps: only the faces showing the other side, null when none does. */
-export function tidySides(sides) {
-  const out = {};
-  for (const X of ['A', 'B']) if ((sides?.[X] === 'A' || sides?.[X] === 'B') && sides[X] !== X) out[X] = sides[X];
-  return Object.keys(out).length ? out : null;
-}
-/** What a wall's faces show, as the Faces row offers it: 'look' (each its own side), 'A' (both side A), 'B' (both
- *  side B), or 'swapped' (each the other's, which a project made by hand may hold: drawn as it says, offered as none). */
-export function wallSides(wall) {
-  const a = shownSide(wall, 'A'), b = shownSide(wall, 'B');
-  return a === 'A' && b === 'B' ? 'look' : a === b ? a : 'swapped';
-}
-/** The wall with its faces showing `choice` ('look', 'A' or 'B': wallSides'), `sides` in its tidy spelling. */
-export function withSides(wall, choice) {
-  const { sides: _was, ...rest } = wall;
-  const sides = choice === 'A' ? { B: 'A' } : choice === 'B' ? { A: 'B' } : null;
-  return sides ? { ...rest, sides } : rest;
-}
+// ---- a wall's faces: what each shows is wall_faces.js's (the wall sides plan and the wall faces from any look plan)
 /** The distance between a wall's faces: a free-form wall's numbers', an older wall's its look's (freeRequest's). */
 export const wallThickness = wall => (wall?.free === 1 ? wall.y1 - wall.y0 : 2 * wallSpec(wall).through);
 /** A material's path in a few words for a button: its name, a construction kit prefix and a blend suffix dropped, its
@@ -395,33 +373,6 @@ export function materialWords(path) {
   const name = String(path ?? '').split('.').at(-1).replace(/_(BLEND|Blend|blend)$/, '').replace(/^(ComKit|CK)(?=[A-Z])/, '');
   return name.replace(/[_-]+/g, ' ').replace(/([a-z0-9])([A-Z])/g, '$1 $2').replace(/([A-Z]+)([A-Z][a-z])/g, '$1 $2')
     .replace(/\s+/g, ' ').trim() || 'its material';
-}
-/** The Faces row of a made wall (the wall sides plan), from its look's catalogue entry `entry` (looks.py listing's:
- *  its facts' slots and their materials, its surfaces' faces {A, B} (a side's face slots, null where it has none) and
- *  its `sides` {alike, least {A, B}}); `facts` in place of the entry's `sides` (the Bar's look id: its own recipe's).
- *  Each choice is drawn as the wall seen end on, a swatch of what each of its two faces shows. Gives { value ('look',
- *  'A', 'B', or '' where the wall's faces show each other's side, which the row doesn't offer), note (a short
- *  sentence for that case, else ''), slots { A, B } (each side's face slots, bottom to top, or null: trims only),
- *  options [{ value, faces [the side face A shows, the side face B shows], title, disabled }] } or null where the row
- *  has nothing to offer (no entry read, or the look's two sides draw alike). A title is short: the choice, its
- *  materials. A choice the wall is too thin for (a side reaching in past its middle, on both faces: its `least` over
- *  the wall's faces' distance) is disabled, its title saying how thick the wall must be; the one the wall has stays
- *  enabled. */
-export function faceChoices(wall, entry, facts = entry?.sides) {
-  const faces = entry?.surfaces?.faces;
-  if (!faces || !facts || facts.alike) return null;
-  const material = slot => entry.facts?.slots?.find(s => s.slot === slot)?.material;
-  const named = X => (faces[X] ? [...new Set((faces[X].slots ?? []).map(s => materialWords(material(s))))].join(' / ') : 'trims only');
-  const now = wallSides(wall), thick = wallThickness(wall);
-  const units = v => `${Math.round(v * 10) / 10}`;
-  const options = [{ value: 'look', faces: ['A', 'B'], disabled: false, title: 'Two-sided' }];
-  for (const X of ['A', 'B']) {
-    const least = facts.least?.[X] ?? 0, thin = now !== X && least > thick + 1e-6;
-    options.push({ value: X, faces: [X, X], disabled: thin,
-                   title: `Both faces: ${named(X)}${thin ? `\nNeeds the wall ${units(least)} thick (it is ${units(thick)})` : ''}` });
-  }
-  return { value: now === 'swapped' ? '' : now, options, slots: { A: faces.A?.slots ?? null, B: faces.B?.slots ?? null },
-           note: now === 'swapped' ? "Its faces show each other's sides: pick one to change it" : '' };
 }
 
 /** Another break pattern: a new seed (from `pick`, a number from 0 to 1), never the old one. */
@@ -957,17 +908,34 @@ export const spelledLook = look => (typeof look === 'object' && look
 /** A made piece's blasts (B5) in its mesh's key and request (generated.py: ?blasts=), none when it has none. */
 export const blastQuery = blasts => (blasts?.length ? { key: `|${JSON.stringify(blasts)}`, query: { blasts: JSON.stringify(blasts) } } : { key: '', query: {} });
 // the mesh record of a made piece over its template's (the mesh form: name, sections by slot, bounds), and its
-// materials: the template's by slot (made_free.js draws a free-form piece with it too)
-export function madeRecord(template, meshes, key, { noun, url, sections, bounds }) {
+// materials: the template's by slot (made_free.js draws a free-form piece with it too); a wall's faces of other looks
+// (`faces`, [{ offset, sections, template }]: wall_faces.js faceLooks with each look's donor's template, or null where
+// it isn't read yet) their own donors' from their first slot on
+export function madeRecord(template, meshes, key, { noun, url, sections, bounds, faces = [] }) {
   if (!meshes[key]) {
     // (`look`: the template's mesh, which Select all of a kind counts it as)
     meshes[key] = { name: `${meshes[template.mesh]?.name ?? noun}, made from numbers`, kind: 'static', made: true,
       look: meshes[template.mesh]?.name ?? null, fallback: { mesh: template.mesh, materials: [...template.materials] },
       url, sections: Array.from({ length: sections }, (_, slot) => ({ slot, count: 1 })), bounds };
   }
-  const slots = (meshes[template.mesh]?.sections ?? []).filter(s => s.count).map(s => s.slot);
-  const bySlot = new Map(slots.map((slot, i) => [slot, template.materials[i]]));
-  return { mesh: key, materials: Array.from({ length: sections }, (_, slot) => bySlot.get(slot) ?? template.materials[0]) };
+  const bySlot = bySlotOf(template, meshes);
+  const own = Array.from({ length: sections }, (_, slot) => bySlot.get(slot) ?? template.materials[0]);
+  return { mesh: key, materials: facedMaterials(own, faces, meshes) };
+}
+// a template's materials by slot: its mesh's sections with triangles, in order, each its next material
+function bySlotOf(t, meshes) {
+  const slots = (meshes[t.mesh]?.sections ?? []).filter(s => s.count).map(s => s.slot);
+  return new Map(slots.map((slot, i) => [slot, t.materials[i]]));
+}
+/** A made wall's materials by slot (`own`: its own donor's, one for each section) with its faces of other looks
+ *  (`faces`, madeRecord's) bound to their donors' templates' materials from their first slot on (a template not read
+ *  yet: the wall's own first material). */
+export function facedMaterials(own, faces, meshes) {
+  const theirs = faces.map(f => ({ ...f, bySlot: f.template ? bySlotOf(f.template, meshes) : null }));
+  return own.map((m, slot) => {
+    const f = theirs.find(t => slot >= t.offset && slot < t.offset + t.sections);
+    return f ? f.bySlot?.get(slot - f.offset) ?? f.template?.materials[0] ?? own[0] : m;
+  });
 }
 /** A made wall's numbers in the one spelling its mesh's key and request use (generated.py wall_numbers: its look's own
  *  storeys left out), with its end styles where they are joined (`ends`, worked out from where it stands:

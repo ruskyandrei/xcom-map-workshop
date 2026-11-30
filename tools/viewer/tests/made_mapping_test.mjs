@@ -181,9 +181,9 @@ assert.deepEqual(lookRepeat('fracWall', { look: { mesh: 'Not.Read', measure: 1 }
 {
   const side = (tiles, slots = [0]) => ({ slots, repeat: [192, 192], share: [2, 0.875], tiles });
   const walls = [
-    { mesh: 'Ufo.Meshes.Wall_FRACTURED', surfaces: { faces: { A: side([true, true]), B: { ...side([true, false]), repeat: [288, 916] } } } },
-    { mesh: 'Ufo.Meshes.Door_FRACTURED', surfaces: { faces: { A: null, B: null } } },
-    { mesh: 'Shop.Meshes.Wall_FRACTURED', surfaces: { faces: { A: null, B: side([true, true], [0, 1]) } } },
+    { mesh: 'Ufo.Meshes.Wall_FRACTURED', recipe: { sections: 2 }, surfaces: { faces: { A: side([true, true]), B: { ...side([true, false]), repeat: [288, 916] } } } },
+    { mesh: 'Ufo.Meshes.Door_FRACTURED', recipe: { sections: 2 }, surfaces: { faces: { A: null, B: null } } },
+    { mesh: 'Shop.Meshes.Wall_FRACTURED', recipe: { sections: 3 }, surfaces: { faces: { A: null, B: side([true, true], [0, 1]) } } },
   ];
   const roof = { mesh: 'Subway.Meshes.Roof_FRACTURED', facts: {}, surfaces: { top: side([true, false]), underside: side([true, false]) } };
   const answers = { '/looks/walls.json': { kind: 'wall', measure: 1, looks: walls }, '/looks/slabs.json': { kind: 'slab', measure: 1, looks: [roof] } };
@@ -225,6 +225,12 @@ assert.deepEqual(lookRepeat('fracWall', { look: { mesh: 'Not.Read', measure: 1 }
   const ufoB = { ...withSurface(wall('Ufo.Meshes.Wall_FRACTURED'), 'faces', size), sides: { A: 'B' } };
   assert.match(textureNotes('fracWall', ufoB, front).join(), /on both its faces:/);
   assert.deepEqual(lookRepeat('fracWall', { ...wall('Ufo.Meshes.Wall_FRACTURED'), sides: { A: 'B' } }, 'faces'), [288, 916]);
+  // (the wall faces from any look plan) a face showing another look's side is read as that look's: its slots after the
+  // wall's own (the shop's three), its notes and repeat
+  const mixed = { ...wall('Shop.Meshes.Wall_FRACTURED'), sides: { A: { look: { mesh: 'Ufo.Meshes.Wall_FRACTURED', measure: 1 }, side: 'B' } } };
+  assert.deepEqual([surfaceSlots('fracWall', mixed, front), surfaceSlots('fracWall', mixed, rear)], [[3], [0, 1]]);
+  assert.deepEqual(lookRepeat('fracWall', mixed, 'faces'), [288, 916]);
+  assert.match(textureNotes('fracWall', withSurface(mixed, 'faces', size), front).join(), /on this face:/);
   globalThis.fetch = was;
   forgetLooks();
 }

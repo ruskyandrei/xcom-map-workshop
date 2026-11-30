@@ -2406,6 +2406,18 @@ unattended in the LWR 2.x lab copy).
   some warehouse walls) crosses itself on both faces at the look's own thickness: refused (`thickness`), with the
   least distance between the faces that takes it; the editor greys that choice out until the wall is that thick.
 
+### F-283: The editor draws the ice cream shop's floor-tile blend material black
+**Open** (30 November 2026: seen in the editor while making the wall faces plan's mock designs and its face rows;
+not looked into further).
+- **Seen.** Pieces and made walls in the ice cream shop's inside wall looks (BLDG_MeltTutIntB and the shop's other
+  cores, their donors in EWI_MeldTutorial) draw their floor-tile face material
+  (`BLDG_IceCreamShop.Materials.FloorTileA_IceCreamShop_BLEND_Destroyed`) flat black in the editor, in the look
+  picker's pictures as on a made wall. Its diffuse texture, as the export wrote it, is grey (its swatch averages 166,
+  168, 166); the shop's pink plaster beside it draws its real pink.
+- **Not known.** Why: the material's family is `building`, its opacity read from the intact and destroyed parts
+  (`intact-destruction`); the editor's likeness of that blend may take the destroyed layer. The game is not affected
+  (the Build copies the material as it is).
+
 ### F-157: Terror civilians stand on the map's stored tiles before the battle's rebuild, so a deleted piece's raised floors put them in the air
 **Verified** (22 November 2026: a user's report; read offline from the game's scripts and the reported built map;
 the fix played the same day in [EXP-92](experiments/EXP-92-civilians-and-copy-patch.md): on the build without it 2

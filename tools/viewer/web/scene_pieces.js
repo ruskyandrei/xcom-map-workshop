@@ -30,11 +30,12 @@ import * as THREE from 'three';
 import { clone as cloneSkeleton } from 'three/addons/utils/SkeletonUtils.js';
 import { TILE } from './constants.js';
 import { COVER_KIND } from './cover.js';
-import { builderMode, cachePrefix, data, foreignTemplates, geometryCache, loadErrorCount, roots, selected, setLiveCache,
+import { builderMode, cachePrefix, data, faceTemplates, foreignTemplates, geometryCache, loadErrorCount, roots, selected, setLiveCache,
          setLoadErrorCount } from './editor_state.js';
 import { actorMatrix, placedPose } from './gizmo.js';
 import { madeGroundShape } from './ground.js';
 import { freeShape, isFree } from './made_free.js';
+import { faceLooks } from './wall_faces.js';
 import { withBasicFog, withLocalLights } from './lighting.js';
 import { isPlain } from './made_requests.js';
 import { cloneBlasts, fromOf, isStream, sourceKey } from './piece_records.js';
@@ -59,7 +60,7 @@ export const movedMatrix = (source, location, rotation) => actorMatrix(location,
 
 export function createScenePieces({ assetUrl, camera, content, coverVersion, drawBroken, flashHint, gltfLoader,
                                     gridOrigin, isMade, loadingState, pickables, renderer, select, textureLoader,
-                                    texturePromises }) {
+                                    texturePromises, wantFaceTemplate }) {
   // Picking: the first visible, unclipped piece under a screen point, or null.
   function rayAt(clientX, clientY) {
     const rect = renderer.domElement.getBoundingClientRect(), ray = new THREE.Raycaster();
@@ -597,7 +598,12 @@ gl_Position.z = gl_Position.w * 0.999999;`);
   // A made piece's mesh and materials from its numbers (walls.js madeWallShape and madeSlabShape, ground.js
   // madeGroundShape: the mesh record goes into the scene's meshes), or {} when the server can't draw them.
   function madeShapeOf(template, generated, pose = null) {
-    if (isFree(generated)) return freeShape(template, generated, data.meshes, pose);
+    if (isFree(generated)) {
+      // (a wall's face of another look whose donor isn't read yet: asked for, the walls drawn in it again once it is)
+      if (generated.kind === 'fracWall')
+        for (const f of faceLooks(generated.wall)) if (!faceTemplates.has(f.look.mesh)) wantFaceTemplate(f.look);
+      return freeShape(template, generated, data.meshes, pose, faceTemplates);
+    }
     if (generated?.kind === 'fracSlab') return madeSlabShape(template, generated.slab, generated.blasts, data.meshes);
     if (generated?.kind === 'ground') return madeGroundShape(template, generated.ground, data.meshes);
     return generated?.kind === 'fracWall' ? madeWallShape(template, generated.wall, generated.blasts, data.meshes) : {};

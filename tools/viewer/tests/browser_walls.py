@@ -1121,111 +1121,181 @@ TRIM_WALL = dict(kind='fracWall', version=5, wall=dict(free=1, x0=0, x1=384, y0=
                                                        look=dict(mesh='AbductorExtWall.Meshes.AbductorExtAltWallDoorwayx9_FRACTURED', measure=1)))
 
 
-# (the wall sides plan) walls in the ice cream shop's inside wall's look (stone tiles on side A; wainscoting under brick
-# on side B), the UFO's outside wall's (trims alone, its side B reaching in past its middle) and the Bar's, and a plain
-# one
+# (the wall faces) walls in the ice cream shop's inside wall's look (stone tiles on side A; wainscoting under brick on
+# side B; its donor in EWI_MeldTutorial, another map than the police station), the UFO's outside wall's and a plain one
 ICE_WALL = dict(kind='fracWall', version=5, wall=dict(free=1, x0=0, x1=384, y0=-8, y1=8, z0=0, z1=385, seed=3, openings=[], tall='repeat',
                                                       look=dict(mesh='BLDG_IceCreamShop.Meshes.BLDG_MeltTutIntA_FRACTURED', measure=1)))
 UFO_WALL = dict(kind='fracWall', version=5, wall=dict(free=1, x0=0, x1=384, y0=-16.726, y1=16.726, z0=0, z1=381.855, seed=3, openings=[],
                                                       tall='repeat', look=dict(mesh='AbductorExtWall.Meshes.AbductorExtWallA_FRACTURED', measure=1)))
 PLAIN_WALL = dict(FREE_WALL, wall=dict(FREE_WALL['wall'], openings=[], plain=True))
+ICE = ICE_WALL['wall']['look']['mesh']
+UFO = UFO_WALL['wall']['look']['mesh']
+BAR_B = 'URB_Bar_FRAC.Meshes.URB_BarIntWallB_FRACTURED'
+CORE = 'ComKit_Meshes.Cores.Core_384CLeftA_FRACTURED'
+FACE_CARDS = '.lookpicker .lookcard'
 
 
-def faces_row(page, kind='wall'):
-    """The Wall's (or Room's) Faces row: its buttons' { value: [chips, lit, disabled, title] }, each chip 'trims' (hatched)
-    or its swatches' urls, top first; None while hidden."""
-    return page.evaluate("""k => { const row = document.getElementById(k + 'FacesRow'); if (row.hidden) return null;
-      return Object.fromEntries([...row.querySelectorAll('button')].map(b => [b.dataset.value,
-        [[...b.querySelectorAll('.facechip')].map(c => c.classList.contains('trims') ? 'trims'
-           : [...c.style.backgroundImage.matchAll(/url\\("([^"]+)"\\)/g)].map(m => m[1])),
-         b.classList.contains('on'), b.disabled, b.title]])); }""", kind)
+def face_rows(page, kind='wall'):
+    """The Wall's (or Room's) face rows: {A: [name, words, chip ('trims', or its swatches' urls, top first), Match
+    disabled, Choose... disabled, title], B: ...}; None while hidden."""
+    return page.evaluate("""k => { if (document.getElementById(k + 'FaceRows').hidden) return null;
+      return Object.fromEntries(['A', 'B'].map(X => { const r = document.getElementById(k + 'Face' + X), c = r.querySelector('.facechip');
+        return [X, [r.querySelector('.facename').textContent, r.querySelector('.facewords').textContent,
+                    c.classList.contains('trims') ? 'trims' : [...c.style.backgroundImage.matchAll(/url\\("([^"]+)"\\)/g)].map(m => m[1]),
+                    r.querySelector('.facematch').disabled, r.querySelector('.facechoose').disabled, r.title]]; })); }""", kind)
+
+
+def given_look(page, piece, mesh):
+    """The made wall `piece` given the look of `mesh` as the look picker gives it (its copy's source the look's donor,
+    so its materials are the look's): the piece standing in its place."""
+    page.evaluate("""async ([id, mesh]) => { const looks = await import('/looks.js'); await looks.loadLooks('wall');
+      viewer.select(id); return viewer.setMadeLook(id, 'wall', looks.lookFromEntry('wall', looks.entryForPiece('wall', mesh))); }""", [piece, mesh])
+    page.wait_for_function("old => viewer.gizmo.active && viewer.gizmo.active !== old && viewer.wallMeshReady(viewer.gizmo.active)", arg=piece, timeout=90000)
+    return page.evaluate('viewer.gizmo.active')
+
+
+def set_face(page, piece, face, mesh, side):
+    """Face `face` of wall `piece` (and the walls a look change takes with it) given `side` of the look of `mesh`, as the
+    picker in face mode gives it; waits for the change. Gives the piece standing for the wall afterwards (face A's look
+    is the wall's own: the wall is made again in it)."""
+    page.evaluate("""async ([id, X, mesh, side]) => { const looks = await import('/looks.js'); await looks.loadLooks('wall');
+      return viewer.setWallFace(id, X, looks.lookFromEntry('wall', looks.entryForPiece('wall', mesh)), side); }""", [piece, face, mesh, side])
+    page.wait_for_function('id => viewer.gizmo.active && viewer.wallMeshReady(viewer.gizmo.active)', arg=piece, timeout=90000)
+    return page.evaluate('viewer.gizmo.active')
+
+
+def sections_of(page, mesh):
+    return page.evaluate("m => viewer.catalogued('wall', { mesh: m, measure: 1 }).recipe.sections", mesh)
 
 
 def check_wall_faces(browser, url, open_viewer):
-    """Which side of its look each face of a made wall shows (the wall sides plan, stage A): the Wall section's Faces
-    row draws each choice as the wall seen end on, a chip for each face made of the swatches of its materials, a storey
-    each (the ice cream shop's wall, given its look: its side B's two, its side A's one; each a small PNG the server
-    makes of the texture), titled shortly with the materials (the Bar's look id named from its donor's catalogue
-    entry), lit as the wall's numbers say; each choice is one undo step, writes `sides` in its tidy spelling and asks
-    the mesh again with it; Flip sides leaves it; a choice the wall is too thin for (the UFO wall's side B on both
-    faces, its chips hatched: trims only) is greyed out, its title saying how thick; a plain wall has no row. A room in
-    a look: its Faces row sets all its walls in one undo step, and then Lower and Taller step their tops (free-form
-    walls take no storeys)."""
+    """A made wall's faces (the wall sides plan and the wall faces from any look plan): the Wall section's two face rows,
+    each the look and side its face shows (a chip of its materials' swatches, a storey each; its look's name; its
+    face's materials), Match greyed while the faces match. Face 2's Choose... opens the look picker in face mode: a card
+    for each side of each look (keyed by look and side), the wall's own face first and ringed, the sides the wall is too
+    thin for greyed with why; a card of another look (the Bar's other inside wall, another map's: said in the row's
+    title) gives face 2 that side, one undo step, `sides` naming its look, the mesh asked with it and drawn in both
+    looks' materials (its slots the two looks' sections). Match takes face 2 back to the other side of face 1's look.
+    Face 1's look is the wall's own: another look makes the wall again in it, face 2 keeping the ice cream shop's side
+    B, one undo step; face 1's Match then takes face 2's look back, the wall made again in it. Pick from the view in
+    face mode gives face 2 the side of the UFO wall facing the camera. A plain wall has no face rows. A room in a look:
+    its Inside and Outside rows set its walls' faces in one undo step each, and then Lower and Taller step their tops
+    (free-form walls take no storeys)."""
     errors = []
     page = open_viewer(browser, url, errors)
-    (ice, ufo, bar, plain), _ = made_pieces(page, [ICE_WALL, UFO_WALL, dict(TEX_WALL, wall=dict(TEX_WALL['wall'], openings=[])), PLAIN_WALL])
+    (ice, ufo, plain), _ = made_pieces(page, [ICE_WALL, UFO_WALL, PLAIN_WALL])
     out = {}
-    # (the ice cream shop's wall given its look, as the look picker gives it: its copy's source the look's donor, so its
-    # materials are the look's)
-    page.evaluate("""async ([id, mesh]) => { const looks = await import('/looks.js'); await looks.loadLooks('wall');
-      viewer.select(id); return viewer.setMadeLook(id, 'wall', looks.lookFromEntry('wall', looks.entryForPiece('wall', mesh))); }""",
-                  [ice, ICE_WALL['wall']['look']['mesh']])
-    page.wait_for_function("old => viewer.gizmo.active && viewer.gizmo.active !== old && viewer.wallMeshReady(viewer.gizmo.active)", arg=ice, timeout=90000)
-    ice = page.evaluate('viewer.gizmo.active')
+    ice = given_look(page, ice, ICE)
     page.evaluate('id => { viewer.select(null); viewer.select(id); viewer.frame(viewer.roots.get(id)); }', ice)
-    page.wait_for_selector('#wallFacesRow:not([hidden])')
-    row = faces_row(page)
-    assert [row[v][3] for v in ('look', 'A', 'B')] == ['Two-sided', 'Both faces: Stone Tile Sandstone A B',
-                                                       'Both faces: Wainscoating D / Brick Dark Red Dark Grey'], row
-    assert row['look'][1] and not row['A'][1] and not any(r[2] for r in row.values()), row
-    side_a, side_b = row['look'][0]
-    assert len(side_a) == 1 and len(side_b) == 2 and all(u.endswith('.swatch.png') for u in side_a + side_b), row['look']
-    assert row['A'][0] == [side_a, side_a] and row['B'][0] == [side_b, side_b], row
+    page.wait_for_selector('#wallFaceRows:not([hidden])')
+    rows = face_rows(page)
+    assert [rows['A'][:2], rows['B'][:2]] == [['Melt Tut Int A', 'Side A: Stone Tile Sandstone A B'],
+                                              ['Melt Tut Int A', 'Side B: Wainscoating D / Brick Dark Red Dark Grey']], rows
+    assert rows['A'][3] and rows['B'][3] and not rows['A'][4] and not rows['B'][4], rows
+    side_a, side_b = rows['A'][2], rows['B'][2]
+    assert len(side_a) == 1 and len(side_b) == 2 and all(u.endswith('.swatch.png') for u in side_a + side_b), rows
     got = page.evaluate("u => fetch(u).then(async r => [r.status, r.headers.get('content-type'), (await r.arrayBuffer()).byteLength])", side_b[0])
     assert got[0] == 200 and got[1] == 'image/png' and 0 < got[2] < 40000, got
-    out['ice'] = {v: r[3] for v, r in row.items()}
-    # each choice one undo step, its tidy spelling in the numbers and the mesh's request
+    out['rows'] = {X: r[:2] for X, r in rows.items()}
+    # face 2's Choose...: the picker in face mode
     depth = page.evaluate('viewer.gizmo.undoDepth()')
-    for value, sides in (('A', {'B': 'A'}), ('B', {'A': 'B'}), ('look', None)):
-        page.locator(f'#wallFaces button[data-value="{value}"]').click()
-        w = generated(page, ice)['wall']
-        assert w.get('sides') == sides, (value, w)
-        mesh_ready(page, ice)
-        url_now = page.evaluate('id => viewer.data.meshes[viewer.roots.get(id).userData.source.mesh].url', ice)
-        assert (('sides%22%3A' + quote_json(sides)) in url_now) if sides else ('sides' not in url_now), (value, url_now)
-        assert faces_row(page)[value][1], (value, faces_row(page))
+    page.locator('#wallFaceB .facechoose').click()
+    page.wait_for_function("s => viewer.lookMode() === 'wall' && document.querySelectorAll(s).length > 600", arg=FACE_CARDS, timeout=60000)
+    state_now = page.evaluate('viewer.lookPickerState()')
+    cards = state_now['cards']
+    assert cards[0]['key'] == f'{ICE}|B' and all(c['side'] in ('A', 'B') for c in cards), cards[:3]
+    assert 'faces of looks' in state_now['status'], state_now['status']
+    thin = page.evaluate("s => [...document.querySelectorAll(s)].filter(b => b.disabled).map(b => b.title)", FACE_CARDS)
+    assert thin and all('Needs the wall' in t for t in thin), thin[:3]
+    out['cards'] = dict(faces=len(cards), thin=len(thin))
+    page.locator('.lookpicker input[type=search]').fill('bar int wall b')
+    page.locator(f'{FACE_CARDS}[data-key="{BAR_B}|A"]').click()
+    want = {'B': {'look': {'mesh': BAR_B, 'measure': 1}, 'side': 'A'}}
+    page.wait_for_function("([id, want]) => JSON.stringify(viewer.wallState(id).generated.wall.sides) === want", arg=[ice, json.dumps(want, separators=(',', ':'))], timeout=30000)
+    mesh_ready(page, ice)
+    n_ice, n_bar = sections_of(page, ICE), sections_of(page, BAR_B)
+    page.wait_for_function("([id, n]) => viewer.roots.get(id).userData.parts.length === n", arg=[ice, n_ice + n_bar], timeout=30000)
+    drawn = page.evaluate("""id => { const o = viewer.roots.get(id).userData.source;
+      return [viewer.data.meshes[o.mesh].url, o.materials.map(m => viewer.data.materials[m]?.name)]; }""", ice)
+    assert 'sides%22%3A' + quote_json(want) in drawn[0], drawn[0]
+    assert len(drawn[1]) == n_ice + n_bar and drawn[1][n_ice:] != drawn[1][:n_bar], drawn[1]
+    assert page.evaluate('viewer.gizmo.undoDepth()') == depth + 1
+    rows = face_rows(page)
+    assert rows['B'][0] == 'Bar Int Wall B' and 'From URB_Bar' in rows['B'][5] and not rows['B'][3], rows['B']
+    out['other'] = dict(materials=drawn[1][n_ice:], title=rows['B'][5])
+    # Match: face 2 the other side of face 1's look again
+    page.locator('#wallFaceB .facematch').click()
+    page.wait_for_function("id => !viewer.wallState(id).generated.wall.sides", arg=ice, timeout=30000)
+    page.wait_for_function("([id, n]) => viewer.roots.get(id).userData.parts.length === n", arg=[ice, n_ice], timeout=30000)
+    assert page.evaluate('viewer.gizmo.undoDepth()') == depth + 2 and face_rows(page)['B'][3]
+    # face 1 another look: the wall made again in it, face 2 keeping the ice cream shop's side B, one undo step
+    core = set_face(page, ice, 'A', CORE, 'B')
+    assert core != ice
+    g = generated(page, core)
+    assert g['wall']['look']['mesh'] == CORE and g['wall']['sides'] == {'A': 'B', 'B': {'look': {'mesh': ICE, 'measure': 1}, 'side': 'B'}}, g
     assert page.evaluate('viewer.gizmo.undoDepth()') == depth + 3
-    key(page, 'Control+z')
-    assert generated(page, ice)['wall'].get('sides') == {'A': 'B'} and faces_row(page)['B'][1]
-    # Flip sides turns the wall and leaves `sides` (what each face shows turns with it)
-    page.locator('#wallFlip').click()
-    w = generated(page, ice)['wall']
-    assert w.get('sides') == {'A': 'B'} and w['x0'] == -384, w
-    for _ in range(3):              # (the flip, both sides B, both sides A)
+    page.wait_for_selector('#wallFaceRows:not([hidden])')
+    rows = face_rows(page)
+    assert [rows['A'][0], rows['B'][0]] == ['Core 384C Left A', 'Melt Tut Int A'] and not rows['A'][3], rows
+    # face 1's Match: face 2's look on both faces, the wall made again in it
+    page.locator('#wallFaceA .facematch').click()
+    page.wait_for_function("old => viewer.gizmo.active && viewer.gizmo.active !== old && viewer.wallMeshReady(viewer.gizmo.active)", arg=core, timeout=90000)
+    back = page.evaluate('viewer.gizmo.active')
+    g = generated(page, back)
+    assert g['wall']['look']['mesh'] == ICE and 'sides' not in g['wall'], g
+    assert page.evaluate('viewer.gizmo.undoDepth()') == depth + 4
+    for _ in range(4):
         key(page, 'Control+z')
+        page.wait_for_timeout(400)
+    page.wait_for_function("id => viewer.roots.get(id) && !viewer.roots.get(id).userData.deleted", arg=ice, timeout=30000)
     assert 'sides' not in generated(page, ice)['wall'] and page.evaluate('viewer.gizmo.undoDepth()') == depth
-    # the UFO wall's side B reaches in past its middle: on both faces it needs the wall 45.1 thick, greyed out
-    page.evaluate('id => viewer.select(id)', ufo)
-    page.wait_for_selector('#wallFacesRow:not([hidden])')
-    row = faces_row(page)
-    assert all(r[0] == ['trims', 'trims'] for r in row.values()), row
-    assert not row['A'][2] and row['B'][2] and row['B'][3] == 'Both faces: trims only\nNeeds the wall 45.1 thick (it is 33.5)', row['B']
-    out['ufo'] = row['B'][3]
-    # the Bar's look (the look id): named from its donor's catalogue entry; a plain wall: no row
-    page.evaluate('id => viewer.select(id)', bar)
-    page.wait_for_selector('#wallFacesRow:not([hidden])')
-    row = faces_row(page)
-    assert [row[v][3] for v in ('A', 'B')] == ['Both faces: Pub Base INTA Full / Brick Dark Red Dark Grey',
-                                               'Both faces: Rest Interior Base C White / Rest Interior Tile Black'], row
-    out['bar'] = {v: r[3] for v, r in row.items()}
+    # Pick from the view in face mode: face 2 the UFO wall's side facing the camera (its face A, seen from its +y)
+    page.evaluate('id => viewer.select(id)', ice)
+    page.wait_for_selector('#wallFaceRows:not([hidden])')
+    page.locator('#wallFaceB .facechoose').click()
+    page.wait_for_function("s => viewer.lookMode() === 'wall' && document.querySelectorAll(s).length > 600", arg=FACE_CARDS, timeout=60000)
+    page.locator('.lookpicker button', has_text='Pick from the view').click()
+    page.wait_for_function("viewer.lookPicking()?.kind === 'wall' && viewer.lookMode() === null")
+    centre = page.evaluate("""id => { const s = viewer.wallState(id), w = s.generated.wall, c = [(w.x0 + w.x1) / 2, 0, (w.z0 + w.z1) / 2];
+      const r = viewer.roots.get(id); r.updateMatrixWorld(true); const m = r.matrixWorld.elements;
+      const p = [c[0], c[2], c[1]], x = m[0] * p[0] + m[4] * p[1] + m[8] * p[2] + m[12], y = m[1] * p[0] + m[5] * p[1] + m[9] * p[2] + m[13],
+            z = m[2] * p[0] + m[6] * p[1] + m[10] * p[2] + m[14];
+      const n = [m[8], m[9], m[10]], len = Math.hypot(...n);
+      viewer.controls.target.set(x, y, z); viewer.camera.position.set(x + 600 * n[0] / len, y + 120, z + 600 * n[2] / len);
+      viewer.camera.lookAt(x, y, z); viewer.controls.update(); return [x, z, y]; }""", ufo)
+    page.wait_for_timeout(300)
+    page.evaluate('viewer.select(null)')
+    alone_click(page, ufo, ground_point(page, centre))
+    want = {'B': {'look': {'mesh': UFO, 'measure': 1}, 'side': 'A'}}
+    page.wait_for_function("([id, want]) => JSON.stringify(viewer.wallState(id).generated.wall.sides) === want", arg=[ice, json.dumps(want, separators=(',', ':'))], timeout=30000)
+    assert not page.evaluate('viewer.lookPicking()')
+    out['picked'] = generated(page, ice)['wall']['sides']
+    key(page, 'Control+z')
+    page.wait_for_function("id => !viewer.wallState(id).generated.wall.sides", arg=ice, timeout=30000)
+    # a plain wall: no face rows, its Look row as it was
     page.evaluate('id => viewer.select(id)', plain)
     page.wait_for_selector('#wallBox:not([hidden])')
-    assert faces_row(page) is None, faces_row(page)
-    # a room given the ice cream shop's look: its Faces row sets its walls in one undo step; Lower and Taller then step
-    # their tops, never `storeys`
+    assert face_rows(page) is None and page.locator('#wallLookChange').is_visible(), face_rows(page)
+    # a room given the ice cream shop's look: its Inside and Outside rows set its walls in one undo step each; Lower and
+    # Taller then step their tops, never `storeys`
     page.evaluate('viewer.select(null)')
     made = draw_room(page, 'room')
-    assert faces_row(page, 'room') is None, 'a room with no look chosen has no Faces row'
+    assert face_rows(page, 'room') is None, 'a room with no look chosen has no face rows'
     page.evaluate("""async ([id, mesh]) => { const looks = await import('/looks.js'); await looks.loadLooks('wall');
-      viewer.setMadeLook(id, 'wall', looks.lookFromEntry('wall', looks.entryForPiece('wall', mesh))); }""",
-                  [made[0], ICE_WALL['wall']['look']['mesh']])
-    page.wait_for_function("document.getElementById('roomWallsLook').textContent.startsWith('Walls: ') && !document.getElementById('roomFacesRow').hidden",
+      viewer.setMadeLook(id, 'wall', looks.lookFromEntry('wall', looks.entryForPiece('wall', mesh))); }""", [made[0], ICE])
+    page.wait_for_function("document.getElementById('roomWallsLook').textContent.startsWith('Walls: ') && !document.getElementById('roomFaceRows').hidden",
                            timeout=90000)
+    rows = face_rows(page, 'room')
+    assert [rows['A'][:2], rows['B'][:2]] == [['Melt Tut Int A', 'Side A: Stone Tile Sandstone A B'],
+                                              ['Melt Tut Int A', 'Side B: Wainscoating D / Brick Dark Red Dark Grey']], rows
     depth = page.evaluate('viewer.gizmo.undoDepth()')
-    page.locator('#roomFaces button[data-value="A"]').click()
     picked, walls = room_walls(page)
-    assert all(w.get('free') == 1 and w.get('sides') == {'B': 'A'} for w in walls), walls
-    assert page.evaluate('viewer.gizmo.undoDepth()') == depth + 1 and faces_row(page, 'room')['A'][1]
+    set_face(page, picked['walls'][0], 'B', BAR_B, 'A')
+    page.wait_for_function("() => { const r = viewer.roomPicked(); return r && r.walls.every(id => viewer.wallState(id).generated.wall.sides); }", timeout=60000)
+    picked, walls = room_walls(page)
+    assert all(w.get('sides') == {'B': {'look': {'mesh': BAR_B, 'measure': 1}, 'side': 'A'}} for w in walls), walls
+    assert page.evaluate('viewer.gizmo.undoDepth()') == depth + 1, page.evaluate('viewer.gizmo.undoDepth()') - depth
+    assert face_rows(page, 'room')['B'][0] == 'Bar Int Wall B'
     tops = [w['z1'] for w in walls]
     page.locator('#roomShorter').click()
     walls = room_walls(page)[1]
@@ -1233,7 +1303,8 @@ def check_wall_faces(browser, url, open_viewer):
     assert 'one storey' in page.locator('#roomState').text_content(), page.locator('#roomState').text_content()
     key(page, 'Control+z')
     key(page, 'Control+z')
-    assert not any('sides' in w for w in room_walls(page)[1]) and page.evaluate('viewer.gizmo.undoDepth()') == depth
+    page.wait_for_function("() => { const r = viewer.roomPicked(); return r && r.walls.every(id => !viewer.wallState(id).generated.wall.sides); }", timeout=60000)
+    assert page.evaluate('viewer.gizmo.undoDepth()') == depth
     page.close()
     assert not errors, errors
     return out

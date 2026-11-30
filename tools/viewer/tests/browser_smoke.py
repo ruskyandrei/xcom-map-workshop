@@ -7132,7 +7132,7 @@ CHECKS = (
           "a made wall's and floor's Texture mapping: surfaces picked, Size, its slide, turn and size handles, the fields, "
           'world alignment, Original and Reset surface', when=ON_POLICE, full=False),
     Check('wall-faces', lambda c: __import__('browser_walls').check_wall_faces(c.browser, c.page.url, open_viewer),
-          "a made wall's and a room's Faces row: which side of its look each face shows (on the police station)",
+          "a made wall's and a room's face rows: each face any side of any look, Match, the picker in face mode (on the police station)",
           when=ON_POLICE, full=False),
     Check('made-prefab', editing('made_prefab'), 'made pieces kept through a prefab', needs=('projects',), full=False),
     Check('modals', editing('modals'), 'dialogs keep the focus and the keys', full=False),

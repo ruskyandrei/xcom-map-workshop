@@ -411,10 +411,13 @@
       <div id="wallBox" class="lightbox" hidden>
         <div class="posehead"><span id="wallHead" class="headname">Wall</span> <button class="howbutton" type="button" aria-label="About this section" title="What this does"><svg class="i"><use href="#i-info"/></svg></button></div>
         <div id="wallState" class="lightnote"></div>
+        <div id="wallFaceRows" class="facerows" hidden>
+          <div id="wallFaceA" class="facerow"><span class="facewho">Face 1</span><div class="faceline"><span class="facechip"></span><span class="facetext"><strong class="facename"></strong><small class="facewords"></small></span><button type="button" class="facematch" title="Match face 2: the other side of face 2's look, as the game's own wall is">Match</button><button type="button" class="facechoose" title="Face 1's look: any side of any of the game's walls. Face 1's look is the wall's own (its ends, top and broken edges), so the wall is made again in it, and so are the walls joined to it; Ctrl+Z puts the old ones back">Choose…</button></div></div>
+          <div id="wallFaceB" class="facerow"><span class="facewho">Face 2</span><div class="faceline"><span class="facechip"></span><span class="facetext"><strong class="facename"></strong><small class="facewords"></small></span><button type="button" class="facematch" title="Match face 1: the other side of face 1's look, as the game's own wall is">Match</button><button type="button" class="facechoose" title="Face 2's look: any side of any of the game's walls, for this wall and the walls joined to it; Ctrl+Z puts it back">Choose…</button></div></div>
+        </div>
         <div class="row lookrow"><span id="wallLookName" class="lookname"></span>
           <button id="wallLookChange" type="button" title="A look: any of the game's walls, from the list of every map's or picked in the view (I). The wall is made again in it where it stands, and so are the walls joined to it (a room's four), or every wall picked; Ctrl+Z puts the old ones back">Choose…</button>
           <button id="wallLookPlain" type="button" title="Back to no look: drawn plain, and the Build makes it in its kind's default look (and says so) until a look is chosen">Plain</button></div>
-        <div id="wallFacesRow" class="row walltall wallfaces" hidden><span class="alignlabel">Faces</span><div id="wallFaces" class="seg" role="group" aria-label="Which side of its look each face shows"><button type="button" data-value="look">Two-sided</button><button type="button" data-value="A">Side A</button><button type="button" data-value="B">Side B</button></div></div>
         <details id="texFold" class="fold texfold">
           <summary class="posehead"><span class="headname">Texture mapping</span><span id="texFoldVal" class="foldval"></span></summary>
           <div id="texSurface" class="lightnote"></div>
@@ -497,10 +500,13 @@
         <div class="posehead"><span id="roomHead" class="headname">Room</span> <button class="howbutton" type="button" aria-label="About this section" title="What this does"><svg class="i"><use href="#i-info"/></svg></button></div>
         <div id="roomState" class="lightnote"></div>
         <div id="roomSize" class="lightnote how"></div>
+        <div id="roomFaceRows" class="facerows" hidden>
+          <div id="roomFaceA" class="facerow"><span class="facewho">Inside</span><div class="faceline"><span class="facechip"></span><span class="facetext"><strong class="facename"></strong><small class="facewords"></small></span><button type="button" class="facematch" title="Match the outside: each wall's inside the other side of its outside's look, as the game's own walls are">Match</button><button type="button" class="facechoose" title="The inside of all its walls: any side of any of the game's walls. The inside's look is each wall's own (its ends, top and broken edges), so each is made again in it; Ctrl+Z puts the old ones back">Choose…</button></div></div>
+          <div id="roomFaceB" class="facerow"><span class="facewho">Outside</span><div class="faceline"><span class="facechip"></span><span class="facetext"><strong class="facename"></strong><small class="facewords"></small></span><button type="button" class="facematch" title="Match the inside: each wall's outside the other side of its inside's look, as the game's own walls are">Match</button><button type="button" class="facechoose" title="The outside of all its walls: any side of any of the game's walls; Ctrl+Z puts it back">Choose…</button></div></div>
+        </div>
         <div class="row lookrow"><span id="roomWallsLook" class="lookname"></span>
           <button id="roomWallsChoose" type="button" title="A look for all its walls: any of the game's walls, from the list of every map's or picked in the view (I). Each is made again in it where it stands; Ctrl+Z puts the old ones back">Choose…</button>
           <button id="roomWallsPlain" type="button" title="Its walls back to no look: drawn plain, and the Build makes them in the Bar's inside wall (and says so) until a look is chosen">Plain</button></div>
-        <div id="roomFacesRow" class="row walltall wallfaces" hidden><span class="alignlabel">Faces</span><div id="roomFaces" class="seg" role="group" aria-label="Which side of their look its walls' faces show"><button type="button" data-value="look">Two-sided</button><button type="button" data-value="A">Side A</button><button type="button" data-value="B">Side B</button></div></div>
         <div class="row lookrow" id="roomRoofRow"><span id="roomRoofLook" class="lookname"></span>
           <button id="roomRoofChoose" type="button" title="A look for its roof: any of the game's floors and roofs, from the list of every map's or picked in the view (I)">Choose…</button>
           <button id="roomRoofPlain" type="button" title="Its roof back to no look: drawn plain, and the Build makes it in the Bar's roof (and says so) until a look is chosen">Plain</button></div>

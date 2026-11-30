@@ -296,45 +296,18 @@ assert.deepEqual([PRESETS.doorway.z0, PRESETS.doorway.z1], [8, 160]);
   const { wallHeightOf } = await import('../web/walls.js');
   assert.deepEqual([wallHeightOf(free), wallHeightOf(w)], [{ storeys: 2, height: 400 }, { storeys: 2, height: 400 }]);
 }
-// ---- which side of its look each face shows (the wall sides plan): `sides` in the wall's frame, its tidy spelling,
-// Flip leaving it, and the Faces row's choices named after the look's materials
+// ---- a wall's faces (wall_faces_test.mjs holds what each shows): Flip leaving `sides`, the thickness and a
+// material's words
 {
-  const { faceChoices, materialWords, shownSide, tidySides, wallSides, wallThickness, withSides } = await import('../web/walls.js');
-  const free = { x0: 0, x1: 384, openings: [], seed: 3, free: 1, y0: -8, y1: 8, z0: -16, z1: 384, tall: 'repeat' };
-  assert.deepEqual([wallSides(free), shownSide(free, 'A'), shownSide(free, 'B')], ['look', 'A', 'B']);
-  const bothA = withSides(free, 'A'), bothB = withSides(free, 'B');
-  assert.deepEqual([bothA.sides, bothB.sides, wallSides(bothA), wallSides(bothB)], [{ B: 'A' }, { A: 'B' }, 'A', 'B']);
-  assert.ok(!('sides' in withSides(bothA, 'look')));
-  assert.equal(wallSides({ ...free, sides: { A: 'B', B: 'A' } }), 'swapped');
-  assert.deepEqual([tidySides(null), tidySides({ A: 'A', B: 'B' }), tidySides({ A: 'A', B: 'A' }), tidySides({ B: 'C' })], [null, null, { B: 'A' }, null]);
+  const { materialWords, wallThickness } = await import('../web/walls.js');
+  const free = { x0: 0, x1: 384, openings: [], seed: 3, free: 1, y0: -8, y1: 8, z0: -16, z1: 384, tall: 'repeat', sides: { B: 'A' } };
   // Flip turns the wall and leaves `sides`: what each face shows turns with it
-  const flipped = flippedWall(bothA, [0, 0, 0], [0, 0, 0]);
+  const flipped = flippedWall(free, [0, 0, 0], [0, 0, 0]);
   assert.deepEqual(flipped.wall.sides, { B: 'A' });
   assert.equal(wallThickness(free), 16);
   assert.equal(materialWords('TexLibrary_Interiors.Materials.RestInteriorBaseCWhite'), 'Rest Interior Base C White');
   assert.equal(materialWords('TexLibrary_Surfaces.Materials.Brick_DarkRed-DarkGrey_BLEND'), 'Brick Dark Red Dark Grey');
   assert.equal(materialWords('TexLibrary_SurfacesCK.Materials.ComKitPubBaseINTAFull'), 'Pub Base INTA Full');
-  const entry = {
-    facts: { slots: [{ slot: 0, role: 'sideB', material: 'P.Materials.Wainscot_BLEND' }, { slot: 1, role: 'sideB', material: 'P.Materials.BrickRed' },
-                     { slot: 2, role: 'sideA', material: 'P.Materials.StoneTile' }] },
-    surfaces: { faces: { A: { slots: [2] }, B: { slots: [0, 1] } } },
-    sides: { alike: false, least: { A: 10, B: 30.5 } } };
-  // each choice the wall seen end on (the side each face shows), the sides' face slots for its chips, short titles
-  let c = faceChoices(free, entry);
-  assert.deepEqual([c.value, c.options.map(o => o.faces), c.slots, c.options.map(o => o.disabled)],
-                   ['look', [['A', 'B'], ['A', 'A'], ['B', 'B']], { A: [2], B: [0, 1] }, [false, false, true]]);
-  assert.deepEqual(c.options.map(o => o.title), ['Two-sided', 'Both faces: Stone Tile', 'Both faces: Wainscot / Brick Red\nNeeds the wall 30.5 thick (it is 16)']);
-  // the wall thick enough takes it; the one it has stays offered however thin
-  assert.equal(faceChoices({ ...free, y0: -16, y1: 16 }, entry).options[2].disabled, false);
-  assert.equal(faceChoices(withSides(free, 'B'), entry).options[2].disabled, false);
-  // a side with no face: trims only (its chip hatched); swapped; alike or no entry: no row
-  c = faceChoices(free, { ...entry, surfaces: { faces: { A: null, B: { slots: [0] } } } });
-  assert.deepEqual([c.slots.A, c.options[1].title], [null, 'Both faces: trims only']);
-  c = faceChoices({ ...free, sides: { A: 'B', B: 'A' } }, entry);
-  assert.deepEqual([c.value, Boolean(c.note)], ['', true]);
-  assert.equal(faceChoices(free, { ...entry, sides: { alike: true, least: { A: 0, B: 0 } } }), null);
-  assert.equal(faceChoices(free, null), null);
-  assert.equal(faceChoices(free, entry, { alike: false, least: { A: 0, B: 0 } }).options[2].disabled, false);
 }
 // ---- looks (M4 item 1): the page's list is wall_looks.json's, look for look
 {

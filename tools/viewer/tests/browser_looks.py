@@ -7,14 +7,17 @@ Its panel's Choose... opens the look picker, a panel over the view: a card for e
 gives the piece its look, the cards in view drawing their sample's picture (kept by the server); the find box narrows
 them. A card makes the wall again in its look where it stands: request version 3 with its look named by its donor, its
 piece a copy of the card's donor placing; the look is remembered, and its card is first and ringed when the picker
-opens again, the pictures drawn before showing from the server. Another card makes it again in that look, one undo
-step; Plain makes it plain again, one undo step. The panel's Pick from the view, opened from another plain wall's
+opens again (from face 1's Choose...: a wall in a look has a row for each face, the wall faces from any look plan), the
+pictures drawn before showing from the server. Another card makes it again in that look, one undo step; Plain makes it
+plain again, one undo step. The panel's Pick from the view, opened from another plain wall's
 Choose..., gives that wall the look of the wall clicked in the view; the eyedropper (I) while the Build menu's Wall
 draws takes the look of the wall clicked and draws in it. A rock's Choose... opens the ground looks with rocks for
 samples, and a card gives the rock that material, its shape and seed kept."""
 from browser_walls import PLAIN, build_menu, drag, ground_point, look_at, look_row, made_ids, start_build
 
 CARDS = '.lookpicker .lookcard'
+# the free form's request versions (made_free.js FREE_VERSION): a wall's faces set make it free-form
+FREE = {'fracWall': 5, 'fracSlab': 4, 'ground': 5}
 
 
 def cards(page):
@@ -32,11 +35,17 @@ def generated(page, id):
 
 
 def choose(page, piece, kind='wall'):
-    """The piece picked and its panel's Choose... clicked: the look picker opens, its cards listed."""
+    """The piece picked and its panel's Choose... clicked: the look picker opens, its cards listed. A wall in a look
+    has a row for each face (the wall faces from any look plan): face 1's Choose... (its look the wall's own) opens the
+    picker in face mode, a card for each side of each look (keyed `<mesh>|<side>`). Gives whether it is in face mode."""
     page.evaluate('id => viewer.select(id)', piece)
-    page.wait_for_selector(f'#{kind}LookChange:not([disabled])')
-    page.locator(f'#{kind}LookChange').click()
+    page.wait_for_selector(f'#{kind}Box:not([hidden])')
+    faced = kind == 'wall' and page.evaluate("!document.getElementById('wallFaceRows').hidden")
+    button = '#wallFaceA .facechoose' if faced else f'#{kind}LookChange'
+    page.wait_for_selector(f'{button}:not([disabled])')
+    page.locator(button).click()
     page.wait_for_function("([k, s]) => viewer.lookMode() === k && document.querySelectorAll(s).length > 0", arg=[kind, CARDS], timeout=60000)
+    return faced
 
 
 def pictures(page, n=2):
@@ -123,18 +132,23 @@ def check_looks(browser, url, open_viewer, at=(-1200.0, -2200.0, 16.0), start=(-
     page.wait_for_function("() => document.getElementById('wallLookName').textContent !== 'Look: none chosen'", timeout=30000)
     assert look_row(page, 'wall') == dict(name=f'Look: {first["name"]}', plain=True, choose=True), (look_row(page, 'wall'), first)
     out['chosen'] = dict(version=g['version'], look=g['wall']['look']['mesh'], tiles=g['wall']['x1'] / 96)
-    # Choose... again: the look chosen is first and ringed, the pictures drawn before shown from the server; another
-    # card makes it again in that look, one undo step
-    choose(page, wall)
+    # Choose... again (face 1's: the wall now has a look, a row for each face): the look chosen is first and ringed,
+    # the pictures drawn before shown from the server (a side A card's is its look's); another card makes it again in
+    # that look, one undo step
+    faced = choose(page, wall)
+    assert faced, 'a wall in a look shows its face rows'
     page.wait_for_function("([s, keys]) => keys.every(k => document.querySelector(`${s}[data-key=\"${k}\"] .lookpic img`))",
-                           arg=[CARDS, shown], timeout=15000)
+                           arg=[CARDS, [f'{k}|A' for k in shown]], timeout=15000)
     listed = cards(page)
     assert listed[0]['name'] == first['name'] and listed[0]['current'], ([c['name'] for c in listed[:5]], first['name'])
     other = next((c for c in listed if c['name'] != first['name']), None)
     if other:
         changed = remade(page, wall, lambda: card(page, other['key']).click())
         g2 = generated(page, changed)
-        assert g2['version'] == 3 and g2['wall']['look']['mesh'] != donor['mesh'], g2
+        # (face 1's look, the wall's own: the wall made again in it in the free form, face 2 keeping the old look's side)
+        face2 = (g2['wall'].get('sides') or {}).get('B')
+        assert g2['version'] == FREE['fracWall'] and g2['wall']['look']['mesh'] == other['key'].split('|')[0] != donor['mesh'], g2
+        assert face2 == {'look': {'mesh': donor['mesh'], 'measure': donor['measure']}, 'side': 'B'}, g2
         undone(page, wall)
         assert generated(page, wall)['wall']['look'] == donor and made_ids(page, 'fracWall') == [wall], made_ids(page, 'fracWall')
         out['changed'] = g2['wall']['look']['mesh']

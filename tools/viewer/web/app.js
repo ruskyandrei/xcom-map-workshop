@@ -224,7 +224,7 @@ const { addedObject, addRoots, baseMatrix, boundsOf, boxOf, buildPieces, buildRo
   loadingState: (message, fraction, detail) => loadingState(message, fraction, detail),
   assetUrl: url => assetUrl(url), coverVersion: (version, type) => coverVersion(version, type),
   drawBroken: root => drawBroken(root), flashHint: message => flashHint(message), isMade: o => isMade(o),
-  select: (id, add, keep) => select(id, add, keep) });
+  select: (id, add, keep) => select(id, add, keep), wantFaceTemplate: look => wantFaceTemplate(look) });
 const gizmo = createGizmo({ world, camera, dom: renderer.domElement, orbit: controls, roots: allRoots, baseMatrix, onEdit: editChanged,
                             // a group's lights and buildings move with it, drawn or not; a building is whole (all its boxes)
                             // outside the Buildings view, where each box is on its own
@@ -401,7 +401,9 @@ const SESSION = uuid();
 // project's state put on the map.
 const { applyState, changes, editState, projectNote } = createDocumentState({
   $, actorPose, addLightRoots, addRoots, addedLightOf, addedObject, applyLightRecord, baseMatrix, buildRoots,
-  clearLightEdits, cloneGroups, editChanged, gizmo, lightEdited, lightState, liveMembers, loadForeignTemplates,
+  clearLightEdits, cloneGroups, editChanged, gizmo, lightEdited, lightState, liveMembers,
+  // (and the donors of the looks made walls' faces show: made_looks_wiring.js, made further down, called through)
+  loadForeignTemplates: async (added, progress) => [...await loadForeignTemplates(added, progress), ...await loadFaceTemplates(added)],
   memberOf, movedMatrix, removeRoots, sceneChanged, templateFor,
   // (made with the map grid, further down: called through, since they are not made yet while this runs)
   ownSize: () => ownSize(), setStage: next => setStage(next),
@@ -877,18 +879,18 @@ const { applyWall, applyWallSoon, cancelPointDrag, changeWall, dropQueuedWall, e
         pointGizmo, releaseRockPoint, rockCorners, setWall, slabStepsOf, slabTilesOf, startWallDrag, updateWallHandles,
         wallHandleNear, wallHandlePoint, wallHandlesNow, wallLookOf, wallPiecesWords, wallState, wallTemplate } = createMadeHandles({
   actorPose, alongLine, assetUrl, camera, controls, editChanged, flashHint, gizmo, gltfLoader, HANDLE_PICK,
-  libraryTemplate, movedMatrix, partsOf, pickables, projector, rayAt, refreshHighlight, renderer, restingHint,
+  libraryTemplate, material, materialCache, materialKey, movedMatrix, partsOf, pickables, projector, rayAt, refreshHighlight, renderer, restingHint,
   sceneChanged, select, showPop, track, volumeHint, world,
   // (made further down: called through, since they are not made yet while this runs)
   groundPanel: root => groundPanel(root), slabPanel: root => slabPanel(root), startWallDraw: e => startWallDraw(e),
   wallPanel: root => wallPanel(root) });
 // The made pieces' looks (made_looks_wiring.js): the look each tool draws in, the look picker's samples and choice,
 // the eyedropper, a made piece's look changed and its Look row.
-const { closeLookPicker, lookPickAt, lookRow, openLookPicker, prepareSample, setMadeLook, startLookPick, stopLookPick,
-        storedLook } = createMadeLooksWiring({
-  $, assetUrl, boundsOf, changeGroups, flashHint, gizmo, gltfLoader, isMadeGround, isMadeSlab, isMadeWall, isPlain,
+const { closeLookPicker, faceTemplate, loadFaceTemplates, lookPickAt, lookRow, matchFace, openLookPicker, prepareSample,
+        setMadeLook, setWallFace, startLookPick, stopLookPick, storedLook, wantFaceTemplate } = createMadeLooksWiring({
+  $, applyWall, assetUrl, boundsOf, camera, changeGroups, flashHint, gizmo, gltfLoader, isMadeGround, isMadeSlab, isMadeWall, isPlain,
   madeRequest, madeRoot, madeShape, material, materialCache, materialKey, memberOf, memberRecord, movedMatrix,
-  pasteSnapshot, pick, plainLook, previewGroup, renderer, showPieces, stopPlacing, track, wallState, wallTemplate,
+  pasteSnapshot, pick, plainLook, previewGroup, renderer, setWall, showPieces, stopPlacing, track, wallState, wallTemplate,
   // (made further down: called through, since they are not made yet while this runs)
   deleteNow: (quiet, only) => deleteNow(quiet, only),
   startWallDrawing: (look, options) => startWallDrawing(look, options), stopWallDrawing: () => stopWallDrawing() });
@@ -902,7 +904,7 @@ const { BUILD_TOOLS, endWallDraw, moveWallDraw, startBuild, startWallDraw, start
 // sections, the surface picked by a click or Tab while it is open, and that surface's handles in the view; made after
 // the made pieces' handles and before their panel sections, which fill the fold (nothing of it runs as the page loads
 // but its fold's and fields' handlers, on elements of its own).
-const { endTextureDrag, hoverTextureHandle, moveTextureDrag, pickSurface, startTextureDrag, stepSurface,
+const { endTextureDrag, hoverTextureHandle, moveTextureDrag, pickSurface, showFace, startTextureDrag, stepSurface,
         textureHandleNear, textureHandleScreens, texturePanel, textureSurfaceAt, updateTextureHandles } = createMadeMapping({
   $, applyWall, applyWallSoon, camera, changeWall, dropQueuedWall, editChanged, flashHint, gizmo, handleWall, pick,
   projector, rayAt, renderer, restingHint, setWall, showPop, volumeHint, wallState, world });
@@ -911,8 +913,8 @@ const { endTextureDrag, hoverTextureHandle, moveTextureDrag, pickSurface, startT
 const { addWallOpening, deleteWallOpening, groundPanel, roomOfSelection, slabPanel,
         wallPanel } = createMadePanel({
   $, boxOf, changeWall, flashHint, gizmo, handleWall, isMadeGround, isMadeSlab, isMadeWall, isPlain, liveKeys,
-  liveMembers, lookRow, madeRoot, madeWallRoot, openLookPicker, originalOf, plainLook, selectionGroup, setMadeLook,
-  setWall, slabTilesOf, texturePanel, wallLookOf, wallPiecesWords, wallState,
+  liveMembers, lookRow, madeRoot, madeWallRoot, matchFace, openLookPicker, originalOf, plainLook, selectionGroup, setMadeLook,
+  setWall, setWallFace, showFace, slabTilesOf, texturePanel, wallLookOf, wallPiecesWords, wallState,
   // (made further down: called through, since it is not made yet while this runs)
   breakRow: (kind, g, keeps) => breakRow(kind, g, keeps) });
 // Break and Repair (made_breaking.js): blasts set off on a made wall, floor or roof, or on one of the map's own
@@ -1076,7 +1078,7 @@ async function startScene({ parameters, familiesAsked, mapName, opening }) {
     recordVolumes, refreshEffects, refreshPickBox, refreshSpawnMarkers, renderer, resetBaseSpawn, restoreMapBuildings,
     rockCorners, roomOfSelection, saveBuilder, savedBuildings, savePrefab, saveProject, select, SESSION, setBinding,
     setBoxesShown, setCover, setEffectsShown, setEffectStays, setGridTool, setLibraryScope,
-    setLightsShown, setLikeness, setMadeLook, setNormalEffects, setNormalLights, setNormalSpawns, setNormalView,
+    setLightsShown, setLikeness, setMadeLook, setWallFace, matchFace, setNormalEffects, setNormalLights, setNormalSpawns, setNormalView,
     setPickedSpawn, setPickTool, setSnapMode, setSolo, setSpawnRule, setSpawnsShown, setVolumeBox, setVolumesShown,
     setVolumeTool, setZones, setZonesShown, showClearMap, showMapSettings, showMissions, showPieces, showPrepare, showSpawn, snapshot,
     textureHandleScreens, textureSurfaceAt, spawnAddEntries, spawnAt, spawnBoxNow, spawnDeleted, spawnEntry, spawnLayer, spawnVolumeHandle, startBuild,

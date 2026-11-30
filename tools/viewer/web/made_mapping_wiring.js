@@ -103,10 +103,9 @@ export function createMadeMapping({ $, applyWall, applyWallSoon, camera, changeW
   // ---- the fold
   function texturePanel(root, tool) {
     const { kind, n } = numbersOf(root);
-    // (after the Look row, or after a wall's Faces row under it: the wall sides plan)
+    // (after the Look row: a wall's face rows are over it, the wall faces from any look plan)
     const look = $(BOX[kind]).querySelector('.lookrow');
-    const above = look.nextElementSibling?.classList.contains('wallfaces') ? look.nextElementSibling : look;
-    if (above.nextElementSibling !== fold) above.after(fold);
+    if (look.nextElementSibling !== fold) look.after(fold);
     const at = surfaceOf(root), s = surfaceMapping(n, at.role), off = !tool || !s;
     $('texFoldVal').textContent = mappingWords(at.role, s);
     $('texSurface').textContent = surfaceWords(kind, at);
@@ -292,7 +291,46 @@ export function createMadeMapping({ $, applyWall, applyWallSoon, camera, changeW
     return Object.assign(out, { s, extent, origin, corner, at, dotView, size, reach, ringPx, radius, ringPoints,
                                 gripView: dotView.clone().addScaledVector(across, radius) });
   }
+  // ---- a wall's face pointed at in the piece panel (the wall faces from any look plan, D3: made_panel.js's face rows):
+  // its outline in the view, on each wall the row speaks for (a room's), while the fold isn't picking a surface
+  const FACE_WALLS = 32;
+  const faceLine = lines(FACE_WALLS * 8, false);
+  layer.remove(faceLine);
+  // (and a faint fill over the face: the outline alone sits on the picked piece's own)
+  const faceFill = new THREE.Mesh(new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(new Float32Array(FACE_WALLS * 18), 3)),
+                                  new THREE.MeshBasicMaterial({ color: ACCENT, transparent: true, opacity: 0.16, depthTest: false, side: THREE.DoubleSide }));
+  faceFill.renderOrder = 7; faceFill.raycast = () => {}; faceFill.frustumCulled = false;
+  const faceLayer = new THREE.Group(); faceLayer.visible = false; faceLayer.add(faceLine, faceFill); world.add(faceLayer);
+  let faceShown = null;       // { roots, X }
+  function showFace(list, X) {
+    faceShown = list?.length && X ? { roots: list.slice(0, FACE_WALLS), X } : null;
+    updateFaceOutline();
+  }
+  function updateFaceOutline() {
+    faceLayer.visible = Boolean(faceShown) && !texturePicked && !textureDrag;
+    if (!faceLayer.visible) return;
+    const at = faceLine.geometry.attributes.position, fill = faceFill.geometry.attributes.position;
+    let k = 0, f = 0;
+    for (const root of faceShown.roots) {
+      if (root.userData.deleted) continue;
+      const g = freeRequest(root.userData.source.added.generated), n = g.wall, picked = { role: 'faces', side: faceShown.X === 'A' ? 'y1' : 'y0' };
+      const plane = surfacePlane('fracWall', n, picked);
+      if (!plane) continue;
+      root.updateMatrixWorld(true);
+      const corners = [];
+      for (const [p, q] of rectangle(plane, surfaceExtent('fracWall', n, 'faces'))) {
+        const a = new THREE.Vector3(p[0], p[2], p[1]).applyMatrix4(root.matrixWorld), b = new THREE.Vector3(q[0], q[2], q[1]).applyMatrix4(root.matrixWorld);
+        at.setXYZ(k++, a.x, a.y, a.z); at.setXYZ(k++, b.x, b.y, b.z);
+        corners.push(a);
+      }
+      for (const c of [corners[0], corners[1], corners[2], corners[0], corners[2], corners[3]]) fill.setXYZ(f++, c.x, c.y, c.z);
+    }
+    at.needsUpdate = true; fill.needsUpdate = true;
+    faceLine.geometry.setDrawRange(0, k);
+    faceFill.geometry.setDrawRange(0, f);
+  }
   function updateTextureHandles() {
+    updateFaceOutline();
     const root = textureDrag?.root ?? syncPicked();
     layer.visible = Boolean(root && (textureDrag || texturePicked)) && !gizmo.controls.dragging;
     if (!layer.visible) { if (hover) hoverTextureHandle(null); return; }
@@ -445,6 +483,6 @@ export function createMadeMapping({ $, applyWall, applyWallSoon, camera, changeW
     return projector()(new THREE.Vector3(p[0], p[2], p[1]).applyMatrix4(root.matrixWorld));
   }
 
-  return { endTextureDrag, hoverTextureHandle, moveTextureDrag, pickSurface, startTextureDrag, stepSurface,
+  return { endTextureDrag, hoverTextureHandle, moveTextureDrag, pickSurface, showFace, startTextureDrag, stepSurface,
            textureHandleNear, textureHandleScreens, texturePanel, textureSurfaceAt, updateTextureHandles };
 }

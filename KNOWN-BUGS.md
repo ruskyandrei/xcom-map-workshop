@@ -239,3 +239,13 @@ line, and its finding in the [findings register](research/findings-register.md) 
 - **Cause.** Not known. It goes when the made walls are hidden and stays with every prop hidden; the wall's foot
   stands 8 under the floor's surface, half of it past the floor's edge.
 - **Finding.** [F-281](research/findings-register.md).
+
+### KB-51: The editor draws the ice cream shop's floor tiles black
+
+- **What happens.** A piece or a made wall in one of the ice cream shop's inside wall looks draws its floor-tile
+  face material flat black in the editor and in the look picker's pictures. The built map draws it as the game does.
+- **Since.** Seen on 30 November 2026; the looks have drawn so since they were listed.
+- **Workaround.** None in the editor; the Build is not affected.
+- **Cause.** Not known: the texture the export wrote is grey; the editor's drawing of that blend material is the
+  likely place.
+- **Finding.** [F-283](research/findings-register.md).

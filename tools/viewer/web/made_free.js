@@ -4,7 +4,7 @@
 // faces, a slab's or ground shape's footprint) and z0..z1 (a wall's bottom and top over its floor, a slab's plate, a
 // ground shape's plate or body); a wall's `tall` ('repeat' or 'stretch', decision D3); openings or holes anywhere
 // inside; `look` absent (the kind's default), a look id or a donor look, with `plain` when none was chosen; a rock's
-// `points`; a texture `mapping` (stage 4); a wall's `sides` (the wall sides plan: walls.js shownSide).
+// `points`; a texture `mapping` (stage 4); a wall's `sides` (what each face shows: wall_faces.js).
 // tools/editor/made_edits.py free_valid checks the same on the compiler's side.
 //
 // Here: a request in the free form from any older one (freeRequest, from the old numbers' heights: walls.js wallSpec
@@ -17,7 +17,8 @@
 // units; a piece's frame has x and y across, z up.
 import { GROUND_LOOKS, groundBox, POINTS_VERSION } from './ground.js';
 import { mappingOrigin, reframed } from './made_mapping.js';
-import { blastQuery, madeRecord, SLAB_LOOKS, slabLookOf, spelledLook, tidySides, WALL_LOOKS, wallSpec, wallTop } from './walls.js';
+import { faceLooks, faceSections, ownMesh, tidySides } from './wall_faces.js';
+import { blastQuery, madeRecord, SLAB_LOOKS, slabLookOf, spelledLook, WALL_LOOKS, wallSpec, wallTop } from './walls.js';
 
 /** The free form's request version of each kind (made_edits.py FREE_VERSION). */
 export const FREE_VERSION = { fracWall: 5, fracSlab: 4, ground: 5 };
@@ -176,7 +177,7 @@ export function freeNumbers(kind, n, ends = null, pose = null) {
     out.tall = n.tall ?? 'repeat';
     out.openings = (n.openings ?? []).map(o => ({ x0: o.x0, x1: o.x1, z0: o.z0, z1: o.z1 }));
     if (ends && (ends[0] !== 'free' || ends[1] !== 'free')) out.ends = ends.map(e => (typeof e === 'string' ? e : { inset: e.inset, lean: e.lean }));
-    const sides = tidySides(n.sides);
+    const sides = tidySides(n.sides, ownMesh(n));
     if (sides) out.sides = sides;
   } else if (kind === 'fracSlab') out.holes = (n.holes ?? []).map(h => ({ x0: h.x0, x1: h.x1, y0: h.y0, y1: h.y1 }));
   else {
@@ -207,16 +208,21 @@ export function freeBounds(kind, n, ends = null) {
  *  pose, for a surface aligned to the world: freeNumbers). */
 export function freeMesh(kind, n, ends = null, blasts = null, pose = null) {
   const [path, param] = ENDPOINT[kind], numbers = freeNumbers(kind, n, ends, pose), broken = kind === 'ground' ? { key: '', query: {} } : blastQuery(blasts);
-  const sections = kind === 'fracWall' ? wallSpec(n).sections : kind === 'fracSlab' ? slabLookOf(n)?.sections ?? 2 : 1;
+  // (a wall's faces of other looks: their sections after its own, wall_faces.js)
+  const sections = kind === 'fracWall' ? faceSections(n) : kind === 'fracSlab' ? slabLookOf(n)?.sections ?? 2 : 1;
   return { key: `made:${path}:${JSON.stringify(numbers)}${broken.key}`, sections, bounds: freeBounds(kind, n, ends),
            url: `/generated/${path}.glb?${new URLSearchParams({ [param]: JSON.stringify(numbers), ...broken.query })}` };
 }
 /** A free-form piece's { mesh, materials } on its template's materials by slot (walls.js madeRecord), or {} when the
- *  editor would not draw its numbers; `pose` where it stands (a surface aligned to the world: freeNumbers). */
-export function freeShape(template, generated, meshes, pose = null) {
+ *  editor would not draw its numbers; `pose` where it stands (a surface aligned to the world: freeNumbers). A wall's
+ *  faces of other looks are bound to their donors' materials (`faceTemplates`: a look's donor mesh -> its donor's
+ *  template, editor_state.js's; one not read yet takes the wall's own first material until it is). */
+export function freeShape(template, generated, meshes, pose = null, faceTemplates = null) {
   const n = generated[KEY[generated.kind]];
   if (!toolFree(generated.kind, n)) return {};
   const m = freeMesh(generated.kind, n, null, generated.blasts, pose);
+  const faces = generated.kind === 'fracWall'
+    ? faceLooks(n).map(f => ({ offset: f.offset, sections: f.sections, template: faceTemplates?.get(f.look.mesh) ?? null })) : [];
   return madeRecord(template, meshes, m.key, { noun: { fracWall: 'a wall', fracSlab: 'a slab', ground: 'ground' }[generated.kind],
-                                               url: m.url, sections: m.sections, bounds: m.bounds });
+                                               url: m.url, sections: m.sections, bounds: m.bounds, faces });
 }

@@ -49,7 +49,7 @@ export function createTestApi({ $, showOpen, precachePictures, pageTables, addVo
                                 resetBaseSpawn, restoreMapBuildings, rockCorners, roomOfSelection, saveBuilder,
                                 savedBuildings, savePrefab, saveProject, select, SESSION, setBinding, setBoxesShown,
                                 setCover, setDiagonalShown, pickedMarks, diagonalGizmo, diagonalWarnings, setEffectsShown, setEffectStays, setGridTool, setLibraryScope,
-                                setLightsShown, setLikeness, setMadeLook, setNormalEffects, setNormalLights,
+                                setLightsShown, setLikeness, setMadeLook, setWallFace, matchFace, setNormalEffects, setNormalLights,
                                 setNormalSpawns, setNormalView, setPickedSpawn, setPickTool, setSnapMode, setSolo,
                                 setSpawnRule, setSpawnsShown, setVolumeBox, setVolumesShown, setVolumeTool, setZones,
                                 setZonesShown, showClearMap, showMapSettings, showMissions, showPieces, showPrepare, showSpawn, snapshot,
@@ -105,6 +105,8 @@ export function createTestApi({ $, showOpen, precachePictures, pageTables, addVo
     // Cache everything's pictures (precache_pictures.js: plan, start, cancel, state) and how much the page's tables hold
     precachePictures, pageTables,
     setMadeLook: (id, kind, look) => setMadeLook(roots.get(id), kind, look),
+    // a made wall's faces (the wall faces from any look plan): face X a side of a look (lookFromEntry's), or matched
+    setWallFace: (id, X, look, side) => setWallFace(roots.get(id), X, look, side), matchFace: (id, X) => matchFace(roots.get(id), X),
     catalogued, lookFromEntry, storedLook,
     wallDrawing: () => wallDrawing && { look: wallDrawing.look.id, donor: wallDrawing.look.donor ?? null, room: wallDrawing.room, slab: wallDrawing.slab, roof: wallDrawing.roof, ground: wallDrawing.ground,
                                         ready: Boolean(wallDrawing.template && (!wallDrawing.roof || wallDrawing.roofTemplate)), drawing: Boolean(wallDrawing.start),
