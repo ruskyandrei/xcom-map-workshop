@@ -30,6 +30,14 @@ Given the map (`--map`), the copy gives such an action its landing's grounded Sk
 intro places of the other maps stand (F-97: the median distance from them is under two units, the yaw the same).
 A landing the project moves then moves that place with it, as any other.
 
+A place that stands off its landing's grounded Skyranger is not moved as it is (F-287). The flight's places are
+hand-set at the maps' grounded Skyrangers, some 1,000 units past the grid's edge (F-97), but not all: LSmallScout_River's
+first stands beside the squad, 830 from its Skyranger and 127 past the edge, and its third at its first landing's
+Skyranger, 7,700 from its own. Moved with a landing to another side of a map of another size, such a place put the
+landed ship over the map's tiles or far inside it (and Long War flies group 0's flight whichever landing the squad
+takes). So, given the map (`--map`), a moved landing's place that is more than APART from its grounded Skyranger
+moves from the Skyranger's place and yaw instead, as an entry that saves none does; one beside it moves as before.
+
 A map pack carries one copy of each intro for all its maps (`pack_copy`, written by Export map pack; EXP-87, F-142):
 the game's intro with, in each Switch String that has a case for a map's base map, one more case right after it, the
 map's own name, whose output link is the base case's (the same actions). The base map's own case stays. Maps of one
@@ -138,6 +146,21 @@ def anchors(p, base):
     return out
 
 
+# A flight place this far from its landing's grounded Skyranger is no place beside it (F-287): half the Skyranger's
+# width (VEH_Skyranger_Grounded_REV is 1,036 across), so the landed ship would stand clear of the grounded one
+APART = 518.0
+
+
+def grounded(landings, k):
+    """Landing `k`'s grounded Skyranger as (location, yaw, its name), or None (no such landing, or none grounded
+    there). `landings`: scene_metadata.landing_metadata of the map."""
+    sky = landings[k].get('skyranger') if landings and 0 <= k < len(landings) else None
+    mesh = next((x for x in (sky or {}).get('actors') or [] if x['role'] == 'mesh'), None)
+    if mesh is None:
+        return None
+    return [float(v) for v in mesh['location']], int(mesh['rotation'][1]), mesh['path'].split('.')[-1]
+
+
 def missing_places(p, base, landings):
     """The base map's flight places that save no place (no LocationValue, or one at (0, 0, 0)), each given its landing's
     grounded Skyranger's place and yaw: [dict(action, group, landing, location, rotation, skyranger)]. `landings`:
@@ -149,14 +172,12 @@ def missing_places(p, base, landings):
         if saved is not None and any(abs(float(v)) > 1e-3 for v in saved):
             continue
         k = a['group'] if a['group'] is not None else 0
-        sky = landings[k].get('skyranger') if k < len(landings) else None
-        mesh = next((x for x in (sky or {}).get('actors') or [] if x['role'] == 'mesh'), None)
-        if mesh is None:
+        sky = grounded(landings, k)
+        if sky is None:
             out.append(dict(action=a['action'], group=a['group'], landing=k, location=None, rotation=None, skyranger=None))
             continue
-        rotation = [int(a['rotation'][0]), int(mesh['rotation'][1]), int(a['rotation'][2])]
-        out.append(dict(action=a['action'], group=a['group'], landing=k, location=[float(v) for v in mesh['location']],
-                        rotation=rotation, skyranger=mesh['path'].split('.')[-1]))
+        rotation = [int(a['rotation'][0]), sky[1], int(a['rotation'][2])]
+        out.append(dict(action=a['action'], group=a['group'], landing=k, location=sky[0], rotation=rotation, skyranger=sky[2]))
     return out
 
 
@@ -183,10 +204,14 @@ def fill_places(g, p, base, landings):
     return rows, filled
 
 
-def move_anchors(g, p, base, moves, filled=None):
+def move_anchors(g, p, base, moves, filled=None, landings=None):
     """Each of the base map's flight places moved by its landing's move ({index, frame: {old: [location, yaw], new:
     [location, yaw]}}): returns [dict(action, group, old, new)] and the moves no place was found for. `filled`: the
-    places fill_places gave ({action: (location, rotation)}), taken as the old ones."""
+    places fill_places gave ({action: (location, rotation)}), taken as the old ones. `landings`: the map's
+    (scene_metadata.landing_metadata); with them a place more than APART from its landing's grounded Skyranger moves
+    from the Skyranger's place and yaw (F-287): its row then names the `skyranger`, has that place as `old` and the
+    place the intro saved as `saved`."""
+    import math
     import spawns
     w = native_copy.Walker(p, g)
     done, places = [], anchors(p, base)
@@ -196,15 +221,20 @@ def move_anchors(g, p, base, moves, filled=None):
     for m in moves:
         mine = [a for a in places if (a['group'] if a['group'] is not None else 0) == m['index']]
         (f0, y0), (f1, y1) = m['frame']['old'], m['frame']['new']
+        sky = grounded(landings, m['index'])
         for a in mine:
-            d = spawns.turn([a['location'][k] - f0[k] for k in range(3)], y1 - y0)
+            start, turned, more = a['location'], a['rotation'], {}
+            if sky and a['action'] not in (filled or {}) and math.dist(start[:2], sky[0][:2]) > APART:
+                more = dict(skyranger=sky[2], saved=dict(location=a['location'], rotation=a['rotation']))
+                start, turned = sky[0], [a['rotation'][0], sky[1], a['rotation'][2]]
+            d = spawns.turn([start[k] - f0[k] for k in range(3)], y1 - y0)
             location = [f1[k] + d[k] for k in range(3)]
-            rotation = [a['rotation'][0], a['rotation'][1] + y1 - y0, a['rotation'][2]]
+            rotation = [turned[0], turned[1] + y1 - y0, turned[2]]
             i = a['action']
             set_place(g, p, w, i, location, rotation)
             done.append(dict(action=p.name(i).split('.')[-1], group=a['group'], landing=m['index'],
-                             old=dict(location=a['location'], rotation=a['rotation']),
-                             new=dict(location=[round(v, 3) for v in location], rotation=rotation)))
+                             old=dict(location=start, rotation=turned),
+                             new=dict(location=[round(v, 3) for v in location], rotation=rotation), **more))
         m['found'] = bool(mine)
     return done, [m['index'] for m in moves if not m['found']]
 
@@ -233,7 +263,8 @@ def make(src, dst, base, variant, moves=None, map_path=None):
     streams the original, as its base map does. `moves`: the map's own landings the project moves
     (native_spawns.plan's index and frame), whose flight places move with them (report: `moved`, `notFound`).
     `map_path`: the base map's package, whose grounded Skyrangers give a place to an entry that saves none (F-106;
-    report: `filled`)."""
+    report: `filled`) and to a moved landing's entry whose place stands off its Skyranger (F-287; `moved` rows with
+    `skyranger`)."""
     src, dst = Path(src), Path(dst)
     if dst.stem.lower() == src.stem.lower():
         raise ValueError('the copy needs a name of its own')
@@ -241,15 +272,16 @@ def make(src, dst, base, variant, moves=None, map_path=None):
     g = package_grow.Grower(str(src))
     renamed = rename_switches(g, p, base, variant)
     report = dict(source=str(src), copy=None, base=base, variant=variant, renamed=renamed)
-    filled = {}
+    filled, landings = {}, None
     if map_path and renamed:
         import scene_metadata
         from package import Package
-        rows, filled = fill_places(g, p, base, scene_metadata.landing_metadata(Package(str(map_path))))
+        landings = scene_metadata.landing_metadata(Package(str(map_path)))
+        rows, filled = fill_places(g, p, base, landings)
         if rows:
             report['filled'] = rows
     if moves and renamed:
-        report['moved'], report['notFound'] = move_anchors(g, p, base, moves, filled)
+        report['moved'], report['notFound'] = move_anchors(g, p, base, moves, filled, landings)
     if renamed:
         dst.parent.mkdir(parents=True, exist_ok=True)
         g.write(str(dst))
@@ -450,7 +482,8 @@ def main(argv=None):
     a.add_argument('--report', type=Path, help='write the report here too')
     a.add_argument('--landing-moves', type=Path, help='the map\'s own landings the project moves (native_spawns.plan)')
     a.add_argument('--map', type=Path, help='the base map\'s package: its grounded Skyrangers give a place to an entry '
-                                            'that saves none (F-106)')
+                                            'that saves none (F-106), and to a moved landing\'s that stands off its '
+                                            'own (F-287)')
     args = a.parse_args(argv)
     moves = json.loads(args.landing_moves.read_text(encoding='utf-8')) if args.landing_moves else None
     report = make(args.src, args.dst, args.base, args.variant, moves, args.map)
@@ -462,7 +495,9 @@ def main(argv=None):
                                                             f"{f['rotation'][1]} ({f['skyranger']})" if 'left' not in f else
                                                             f"no place saved, left as it is: {f['left']}"))
     for m in report.get('moved') or []:
-        print(f"{m['action']} (landing {m['landing']}): the flight moved from {m['old']['location']} to {m['new']['location']}")
+        print(f"{m['action']} (landing {m['landing']}): the flight moved from {m['old']['location']} to {m['new']['location']}"
+              + (f" (from its grounded Skyranger {m['skyranger']}: the intro's own place {m['saved']['location']} stands "
+                 f"off it)" if m.get('skyranger') else ''))
     for k in report.get('notFound') or []:
         print(f'warning: no flight place of {args.base} for its landing {k}: the intro flies to the old place')
     print(f'wrote {args.dst}' if report['copy'] else

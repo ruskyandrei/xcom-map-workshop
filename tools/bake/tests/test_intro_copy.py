@@ -17,6 +17,8 @@ INTRO, NO_INTRO = labpaths.test_file('XCOM_INTRO_UPK', labpaths.lwr_cooked('CIN_
 # F-106: the map whose entry saves no place, and one whose entry has its place
 TERROR, NO_TERROR = labpaths.install_map('URB_StreetHurricane_Terror')
 BAR, NO_BAR = labpaths.install_map('URB_Bar')
+# F-287: the map whose first and third flight places stand off their landings' grounded Skyrangers
+RIVER, NO_RIVER = labpaths.install_map('LSmallScout_River')
 
 
 @unittest.skipUnless(INTRO and INTRO.exists(), NO_INTRO)
@@ -128,6 +130,52 @@ class IntroCopy(unittest.TestCase):
             report = intro_copy.make(INTRO, Path(d) / 'CIN_DropshipIntros_URB_Bar_Test_1234.upk', 'URB_Bar', 'URB_Bar_Test_1234',
                                      map_path=BAR)
         self.assertNotIn('filled', report)
+
+    @unittest.skipUnless(RIVER and RIVER.exists(), NO_RIVER)
+    def test_a_moved_landings_place_off_its_grounded_skyranger_moves_from_the_skyrangers(self):
+        """F-287: LSmallScout_River's flight for group 0 stands beside the squad, 830 from its landing's grounded
+        Skyranger, and group 2's at group 0's Skyranger, 7,700 from its own; group 1's is 280 from its own. With the
+        map given, a moved landing's place that stands off its Skyranger moves from the Skyranger's place and yaw;
+        one beside it moves as it is, and so does every place when the map is not given."""
+        import math
+        import scene_metadata
+        from package import Package
+        landings = scene_metadata.landing_metadata(Package(str(RIVER)))
+        sky = [intro_copy.grounded(landings, k) for k in range(3)]
+        self.assertEqual([s[2] for s in sky], ['XComLevelActor_114', 'XComLevelActor_116', 'XComLevelActor_115'])
+        before = {a['group']: a for a in intro_copy.anchors(intro_copy.lighting.Package(INTRO), 'LSmallScout_River')}
+        off = [math.dist(before[k]['location'][:2], sky[k][0][:2]) for k in range(3)]
+        self.assertTrue(off[0] > intro_copy.APART and off[2] > 7000 and off[1] < intro_copy.APART, off)
+        # each landing moved 960 along x and turned a quarter about its frame
+        frames = [next(a for a in l['actors'] if a['role'] == 'frame') for l in landings]
+        moves = [dict(index=k, frame=dict(old=[list(f['location']), f['rotation'][1]],
+                                          new=[[f['location'][0] + 960, f['location'][1], f['location'][2]], f['rotation'][1] + 16384]))
+                 for k, f in enumerate(frames)]
+
+        def moved(start, k):
+            f = frames[k]['location']
+            return [f[0] + 960 - (start[1] - f[1]), f[1] + (start[0] - f[0])]
+        with tempfile.TemporaryDirectory() as d:
+            dst = Path(d) / 'CIN_DropshipIntros_LSmallScout_Test_1234.upk'
+            report = intro_copy.make(INTRO, dst, 'LSmallScout_River', 'LSmallScout_Test_1234', moves, RIVER)
+            got = {a['group']: a for a in intro_copy.anchors(intro_copy.lighting.Package(dst), 'LSmallScout_Test_1234')}
+            plain = intro_copy.make(INTRO, Path(d) / 'CIN_DropshipIntros_LSmallScout_Test_5678.upk', 'LSmallScout_River',
+                                    'LSmallScout_Test_5678', moves)
+        rows = {m['group']: m for m in report['moved']}
+        for k in (0, 2):                    # from the Skyranger's place and yaw
+            self.assertEqual(rows[k]['skyranger'], sky[k][2])
+            self.assertEqual(rows[k]['saved']['location'], before[k]['location'])
+            want = moved(sky[k][0], k)
+            self.assertTrue(all(abs(got[k]['location'][j] - want[j]) < 0.01 for j in range(2)), (k, got[k], want))
+            self.assertEqual(got[k]['rotation'][1], sky[k][1] + 16384)
+        self.assertNotIn('skyranger', rows[1])      # beside its Skyranger: its own place moved
+        want = moved(before[1]['location'], 1)
+        self.assertTrue(all(abs(got[1]['location'][j] - want[j]) < 0.01 for j in range(2)), (got[1], want))
+        self.assertEqual(got[1]['rotation'][1], before[1]['rotation'][1] + 16384)
+        # without the map nothing is known of the Skyrangers: every place moves as it is
+        for m in plain['moved']:
+            self.assertNotIn('skyranger', m)
+            self.assertEqual(m['old']['location'], before[m['group']]['location'])
 
     def test_a_map_the_intro_has_no_landing_for_gets_no_copy(self):
         with tempfile.TemporaryDirectory() as d:

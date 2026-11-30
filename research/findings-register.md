@@ -2487,6 +2487,39 @@ of a built map; read from that play's log and the lab wrapper's log. The fix has
   `nohomedir=false`, then its `args=` lines). An install without the marker starts as before. Launch options a user
   set in Steam by hand are still not passed on such a start.
 
+### F-287: A moved landing took the intro's landed Skyranger with it into the map, where the base map's flight place stands off its grounded Skyranger
+**Fixed and verified** (30 November 2026: a player's report with pictures from plays of two projects on LSmallScout_River
+with three landing zones of their own; read from `CIN_DropshipIntros`, the map and the Build's reports.)
+- **Seen.** After the landing a Skyranger stood over the squad's tiles at the first zone, its wing over the
+  soldiers; with the squad landed at another zone it stood there all the same, in the map and far from the squad.
+- **The places.** The intro's flight for a map and group goes to a saved place (F-97), hand-set at the
+  map's grounded Skyrangers: those stand some 1,000 units past the grid's edge (LSmallScout_River's: 957, 1,071 and
+  990 past it, 1,238 to 1,407 behind their landings' frames; the mesh is 1,036 across and 1,669 long). Not every
+  place is at its Skyranger: the River's for group 0 is beside the squad, 408 behind the frame, 830 from its
+  Skyranger and 127 past the edge; its place for group 2 is at group 0's Skyranger, 7,700 from its own landing; its
+  place for group 1 is 280 from its Skyranger.
+- **Why it showed.** The Build moves a landing's flight place by the landing's own move, whatever the place. The
+  first zone of the projects (a frame 337 units inside the north edge, then 145) took group 0's place to 71, then
+  263, past the edge, so half the ship hung over the map; the third zone (the east edge, a half turn from the
+  River's west landing) took group 2's place 7,700 the other way, to 386 inside the west edge. Long War flies
+  group 0's flight whichever landing the squad takes (F-97), so the ship stood at the first zone every time.
+- **The game's own landings**, for the measure (52 landing sets of 30 cached maps): the frame stands 140 to 336
+  inside the grid's edge it backs onto, most often 144, or 430 to 725 where the landing is inside the map.
+- **Fix** ([intro_copy.py](../tools/bake/intro_copy.py) `move_anchors`, `grounded`, `APART`): given the map, a moved
+  landing's place that stands more than half a Skyranger's width (518) from its landing's grounded Skyranger moves
+  from the Skyranger's place and yaw, as an entry that saves no place takes them (F-106); a place beside its
+  Skyranger moves as before, and so does every place of a landing the project leaves. The Build already moves the
+  grounded Skyranger with its landing, so the flight ends on it. On the projects that showed it the three places
+  are now 1,093, 1,140 and 1,181 past the grid's edge.
+- **Checked.** The bake suite's intro tests (the River's three places, each landing moved and turned: groups 0 and
+  2 from their Skyrangers, group 1 as it is, all as they are without the map), and a quick Build of one of the
+  projects read back. Played in an unattended run of that build in the LWR 2.x lab copy (out folder `<lab>\hidden-runs\forest-crash-sky`): the squad landed at the second zone with no Skyranger near it, the intro's one Skyranger (`SkeletalMeshActor_2`, based on the rig) stood at group 0's new place, on the ground past the map's edge, and the places it had before were empty.
+- **Reach.** A project with landing zones of its own on a map whose flight place stands off its grounded Skyranger:
+  build again. URB_Bar's place (287 from its Skyranger) and the others within 518 are untouched. A base map played
+  as it is keeps the game's places.
+- **Not known.** How many of the 139 saved places stand more than 518 from their Skyrangers (F-97 counted 99 within
+  a tile), and what the flight looks like on each.
+
 ### F-157: Terror civilians stand on the map's stored tiles before the battle's rebuild, so a deleted piece's raised floors put them in the air
 **Verified** (22 November 2026: a user's report; read offline from the game's scripts and the reported built map;
 the fix played the same day in [EXP-92](experiments/EXP-92-civilians-and-copy-patch.md): on the build without it 2
