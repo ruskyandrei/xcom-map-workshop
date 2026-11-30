@@ -2303,6 +2303,50 @@ played).
   under its own name (by hand, a map pack, the lab's install) was never touched by it: the fault was the play's
   rename alone.
 
+### F-280: A made piece's lightmap listed the lights round its donor's mesh where the copy stands, not round the piece
+**Fixed** (30 November 2026: a player's baked build of a project on URB_OfficePaper, read offline from the built
+map, the Build's relight record and its staged map; the fix read back on baked builds of a small copy of the
+project, made before and after it; not played).
+- **Seen.** At night, on a made roof (four made floor slabs, made snow patches over all but a bare helipad), the
+  pink pools of the four point lights at the pad's corners lit the snow and stopped dead at its edges: the bare slab
+  beside the snow had none of it, right up to a lamp. A game run with surface colour left out (`viewmode
+  lightingonly`) showed the same; the slabs and the patches are static, with the same lighting channels.
+- **Read back.** No slab's lightmap listed any of the four lamps, though each lamp's radius reaches the slab it
+  stands over. Of the snow patches, four listed one lamp each, and one lamp was listed by nothing. Where a patch
+  listed a lamp its texels 30 to 80 units from it were red 2.3 to 3.0 (red over blue 2.8 to 3.5); the slabs' round
+  every lamp were red 0.10 to 0.25 (red over blue 0.24 to 0.44: the bounce and the building's bluish lights, nothing
+  of the lamps). Across the snow's edge round one lamp, at 100 to 120 units: slab 0.12, snow 1.37.
+- **Why.** The Build works out a copy's lights while it clones it (`native_copy.clone_copies`): `extra_lights`, the
+  lights that reach the component's texels at the copy's pose, and `native_lights.copy_registrations`, the added and
+  changed lights whose radius meets its mesh's box there. A piece made from numbers is cloned from its donor and gets
+  its own mesh only afterwards (`frac_walls.add_walls`), so both read the donor's mesh at the made piece's pose. The
+  relight bakes into a lightmap only the lights its list names (`relight.prepare_component`). The slabs' donor,
+  URB_ResearchOutpost's `ROBetaRoof_FRACTURED`, stands at a slab's pose 576 units west and south of its corner and
+  351 to 386 units above its top: no lamp reaches it, so no slab listed one. The snow's donor, a grass plane 960
+  units square round its pivot, reached a lamp only where a patch's corner lay near one: each patch listed exactly
+  the lamps that reach that plane where the patch stands.
+- **Not the cause.** In the relight's own scene after the edit, at bare slab texels 40, 100 and 160 units from the
+  lamp no list named: the lamp's unshadowed light 3.68, 1.03 and 0.13, seen by 87%, 96% and 98% of the shadow rays
+  (the lamp's fitting, 10 units high, takes a little of the light's sphere close by; the helipad marking casts no
+  shadow); with the lamp listed the direct light there would have been 3.20, 0.99 and 0.13, and from the lights
+  listed it was 0. The relight's output and the compressed map hold the same texels: no zeroing, compression or
+  packing lost them. The slabs' lightmaps are their own, about 5 units a texel.
+- **Fix.** The component that gets the made mesh takes the lights that reach the box that mesh stands in
+  (`frac_walls.wall_box`, worked out from the piece's numbers before the mesh is made): `clone_copies` gives the box
+  to `extra_lights` and `copy_registrations`, which keep every light that reaches it. A light listed that adds
+  nothing there costs nothing; the copy's other components keep the rule of their own texels.
+- **Checked.** A baked build of a small copy of the project (the clear, the four slabs, the snow, the lamps, their
+  fittings and the marking), made with the code before and after the fix: before, the same fault (one lamp in no
+  list; across the snow's edge round another at 100 to 120 units, slab 0.11 and snow 0.85); after, every slab and
+  patch lists exactly the lamps that reach it, and round each lamp the bare slab and the snow beside it take the
+  same light at the same distance (round the lamp no list had named: 40 to 60 units, slab 2.950 and snow 2.909;
+  100 to 120, 1.013 and 0.982; 160 to 180, 0.185 and 0.181).
+- **Reach.** Every baked Build with a made wall, slab or ground shape since they were given lightmaps of their own:
+  a light that reached the made piece but not its donor's mesh where the copy stands was left out of its bake (in
+  the game the lamps drew nothing on the slabs that did not list them). A made piece whose donor's mesh lies round
+  its pivot, as most ground planes' do, missed only the lights near its far parts; a slab on a donor whose mesh
+  stands far from its pivot missed them all.
+
 ### F-157: Terror civilians stand on the map's stored tiles before the battle's rebuild, so a deleted piece's raised floors put them in the air
 **Verified** (22 November 2026: a user's report; read offline from the game's scripts and the reported built map;
 the fix played the same day in [EXP-92](experiments/EXP-92-civilians-and-copy-patch.md): on the build without it 2

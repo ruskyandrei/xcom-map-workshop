@@ -18,7 +18,9 @@ columns moved by move_columns), then add_walls changes it:
                      (own_light; smaller built maps plan, F-151), which the relight then fills; in a
                      Build without baking (D9), one texel of the lightmap of the map's nearest lit piece, the one
                      nearest its median light, for the whole wall (a coordinate scale of 0): one even light, the
-                     map's near it, in place of the donor's bake laid out for another shape (even_light);
+                     map's near it, in place of the donor's bake laid out for another shape (even_light); in a
+                     baked Build its lightmap lists the lights that reach the made wall's own box (wall_box), as
+                     native_copy.clone_copies lists them when it clones the donor, before the mesh is made (F-280);
                    - the map's dominant light (M2 item 2): in a baked Build, a shadow map of its own (a clone of one of
                      the map's ShadowMap2D of that light, its distance-field texture a blank one of the lightmap
                      rectangle's size with its ring, own_shadow_size), which the relight fills as a piece of another

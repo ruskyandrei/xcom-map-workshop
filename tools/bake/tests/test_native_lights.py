@@ -775,6 +775,37 @@ class BarLights(unittest.TestCase):
                 self.assertIn(new_component, {l['component'] for l in r2['report']['lightList']})
                 self.assertGreaterEqual(r2['report']['delta']['maxFlatChange'], 0.0)
 
+    def test_a_made_piece_lists_the_lights_that_reach_its_own_shape(self):
+        # F-280: a made piece's lightmap list was worked out from its donor's mesh where the copy stands, before its
+        # own mesh is made, and the relight bakes only the lights a list names. A ground patch 16 tiles long on a copy
+        # of the bar's asphalt plane (a mesh 960 units square round its pivot), and a lamp added over the patch's far
+        # end, out of reach of the asphalt plane where the copy stands: the made patch lists the lamp, by membership
+        # and among its extra lights
+        import frac_walls
+        p = self.p
+        donor = p.by_name[PL + 'XComLevelActor_131']
+        comp = p.own(donor, 'StaticMeshComponent')
+        where, turn = [-1728.0, -1440.0, 0.0], [0, 0, 0]
+        lamp = [where[0] + 1440.0, where[1] + 48.0, 40.0]
+        add = dict(name='PointLight_copy9', label='PointLight_copy9', kind='point', role='static',
+                   template=dict(kind='point', version=1), location=lamp, rotation=[0, 0, 0],
+                   light=dict(color=[255, 120, 90], brightness=1.6, radius=220.0, falloffExponent=3.0, enabled=True),
+                   guidSeed='proj|PointLight_copy9')
+        patch = dict(kind='ground', version=1, ground=dict(shape='patch', x0=0.0, x1=1536.0, y0=0.0, y1=96.0))
+        sphere = dict(location=lamp, radius=220.0)
+        self.assertFalse(native_lights.sphere_meets(sphere, native_lights.mesh_box(p, comp, {}, where, turn)))
+        self.assertTrue(native_lights.sphere_meets(sphere, frac_walls.wall_box(p, donor, where, turn, patch)))
+        copies = [dict(actor='XComLevelActor_131', label='Patch', location=where, rotation=turn, generated=patch)]
+        with tempfile.TemporaryDirectory() as d:
+            m, doc, q = self.build_baked(d, copies, dict(adds=[add]))
+            (sec,) = m['nativeCopies']['copies']
+            made = sec['exports'][p.name(comp)]
+            guid = doc['edits'][0]['guids']['LightmapGuid']
+            self.assertIn(guid, lists(q, [made])[made])
+            self.assertIn(guid, doc['registered'][q.name(made)])
+            (found,) = [x for x in sec['extraLights'][p.name(comp)] if x['light'] == 'PointLight_copy9']
+            self.assertEqual((found['kept'], found['peak']), (True, None))
+
     def test_an_unbaked_build_leaves_every_lightmap_list_as_it_is(self):
         # regression case 5: the same kind of project without baking: no GUID added anywhere, copies included
         p, reg = self.p, self.reg

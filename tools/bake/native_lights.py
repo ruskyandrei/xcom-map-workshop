@@ -852,13 +852,16 @@ def registering(state):
             if op['op'] in ('add', 'change') and op['after']['role'] == 'static' and emits(op['after']['raw'])]
 
 
-def copy_registrations(p, state, ci, location, rotation, meshes=None):
+def copy_registrations(p, state, ci, location, rotation, meshes=None, box=None):
     """The registering lights whose radius sphere meets the copied mesh component `ci` (of the source) at its copy's
-    pose: [(16-byte LightmapGuid, light id)]. Empty for a component without a LOD-0 texture lightmap."""
+    pose: [(16-byte LightmapGuid, light id)]. Empty for a component without a LOD-0 texture lightmap. `box`: the world
+    box of the mesh made from numbers that the copy's component gets (frac_walls.wall_box), met in place of the
+    source's mesh at the pose, which is not where the made piece stands (F-280)."""
     lights = registering(state)
     if not lights or lightmap_kind(p, ci) != 'texture':
         return []
-    box = mesh_box(p, ci, {} if meshes is None else meshes, location, rotation)
+    if box is None:
+        box = mesh_box(p, ci, {} if meshes is None else meshes, location, rotation)
     return [(e['guids']['LightmapGuid'], e['id']) for e in lights if 'LightmapGuid' in e['guids']
             and sphere_meets(e['raw'], box)]
 

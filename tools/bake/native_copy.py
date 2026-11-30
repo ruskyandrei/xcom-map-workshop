@@ -372,7 +372,7 @@ def guid_field(p, lights):
     return p._guid_field
 
 
-def extra_lights(p, ci, location, rotation, threshold=EXTRA_LIGHT_MIN, lights=None, fresh=False):
+def extra_lights(p, ci, location, rotation, threshold=EXTRA_LIGHT_MIN, lights=None, fresh=False, box=None):
     """The baked point, spot and directional lights that component `ci`'s lightmap doesn't list but that light it at
     a new pose: each light within reach of the component there, with its unshadowed light on the component's texels. `lights` are
     the lights after the edit (native_lights registry entries: an edit's changed lights with their new values and
@@ -382,7 +382,12 @@ def extra_lights(p, ci, location, rotation, threshold=EXTRA_LIGHT_MIN, lights=No
 
     `fresh`: the component is a piece of another map (transplant.py): the lights its lightmap lists are that map's,
     none of this one's, so every light of this map that lights it is found, by the GUID this map's lightmaps list
-    (guid_field)."""
+    (guid_field).
+
+    `box`: the component gets a mesh made from numbers (frac_walls.made_component), and this is the world box that
+    mesh stands in (frac_walls.wall_box). Its donor's texels at the pose say nothing of where the made piece stands (a
+    roof slab's donor stood 350 units over it and 576 off), so the lights are found by that box: each that reaches it
+    is kept, its peak None (F-280)."""
     import numpy as np
     import lightmap_encode as codec
     import lightmap_texels
@@ -397,12 +402,21 @@ def extra_lights(p, ci, location, rotation, threshold=EXTRA_LIGHT_MIN, lights=No
     if lights is None:
         lights = list(native_lights.source_registry(p).values())
     listed = set() if fresh else set(lighting.component_record(p, ci)['lods'][0]['lightmap']['lightGuids'])
-    t = lightmap_fields.texture_fields(p, lm['slots'][1]['index'])
-    size = [t['mips'][0]['width'], t['mips'][0]['height']]
-    mesh = lightmap_texels.component_mesh(p, ci)
-    geo = lightmap_texels.rasterise(mesh, lightmap_texels.world_matrix(p, ci, location, rotation), lm, size)
-    world = geo['world']
-    box = [v for k in range(3) for v in (float(world[:, k].min()), float(world[:, k].max()))]
+    world = frames = None
+    if box is None:
+        t = lightmap_fields.texture_fields(p, lm['slots'][1]['index'])
+        size = [t['mips'][0]['width'], t['mips'][0]['height']]
+        mesh = lightmap_texels.component_mesh(p, ci)
+        geo = lightmap_texels.rasterise(mesh, lightmap_texels.world_matrix(p, ci, location, rotation), lm, size)
+        world, frames = geo['world'], geo['frames']
+        box = [v for k in range(3) for v in (float(world[:, k].min()), float(world[:, k].max()))]
+
+    def entry(name, guid, light):
+        """A light's entry: kept by its unshadowed light's peak on the texels, or, by a made piece's box, kept."""
+        if world is None:
+            return dict(light=name, guid=bytes(guid), peak=None, kept=True)
+        peak = float(codec.encode(codec.coefficients([light], world, frames))['dmcLinear'].sum(1).max(initial=0.0))
+        return dict(light=name, guid=bytes(guid), peak=peak, kept=peak > threshold)
     # which of a light's guids its lightmaps list: the field the component's listed lights match on
     field = guid_field(p, lights) if fresh else 'LightmapGuid'
     for e in lights:
@@ -419,10 +433,7 @@ def extra_lights(p, ci, location, rotation, threshold=EXTRA_LIGHT_MIN, lights=No
         ids = {v.hex() for v in e['guids'].values()}
         if ids & listed or not relight.light_reaches(light, box):
             continue
-        coef = codec.coefficients([light], world, geo['frames'])
-        peak = float(codec.encode(coef)['dmcLinear'].sum(1).max(initial=0.0))
-        out.append(dict(light=e.get('component') or e['id'], guid=bytes(e['guids'][field]), peak=peak,
-                        kept=peak > threshold))
+        out.append(entry(e.get('component') or e['id'], e['guids'][field], light))
     # the map's baked directional lights (a DirectionalLight, not the dominant one: the blank map's only light, whose
     # light its own pieces' lightmaps hold), which reach everywhere; the registry holds point and spot lights only
     # (EXP-79 run D: a piece of another map, or a ground shape made from one, on the blank map had no light listed
@@ -433,10 +444,8 @@ def extra_lights(p, ci, location, rotation, threshold=EXTRA_LIGHT_MIN, lights=No
         guid = p.effective(p.by_name[light['component']], field)
         if not isinstance(guid, (bytes, bytearray)) or len(guid) != 16:
             continue
-        coef = codec.coefficients([light], world, geo['frames'])
-        peak = float(codec.encode(coef)['dmcLinear'].sum(1).max(initial=0.0))
-        out.append(dict(light=light['component'], guid=bytes(guid), peak=peak, kept=peak > threshold))
-    return sorted(out, key=lambda x: -x['peak'])
+        out.append(entry(light['component'], guid, light))
+    return sorted(out, key=lambda x: -np.inf if x['peak'] is None else -x['peak'])
 
 
 def dominant_guid(p):
@@ -3193,13 +3202,20 @@ def clone_copies(st):
             location = [float(v) for v in c['location']]
             extra = {}
             if bake:
+                # the component that gets a mesh made from numbers takes the lights that reach the made piece's own
+                # box, not its donor's mesh at the pose: the roof slabs' donor stood far from them, and no lamp of
+                # their roof was listed, so none was baked into them (F-280)
+                made_ci = frac_walls.made_component(p, ai, c['generated']) if c.get('generated') else None
+                made_box = frac_walls.wall_box(p, ai, location, rotation, c['generated']) if made_ci else None
                 for ci in subtree(p, ai):
                     if static_mesh(p, ci) > 0:
+                        own_box = made_box if ci == made_ci else None
                         extra[ci] = extra_lights(p, ci, location, rotation, lights=after_lights,
-                                                 fresh=bool(c.get('staged')))
+                                                 fresh=bool(c.get('staged')), box=own_box)
                         # an added or changed light reaching the copy's place is listed by membership, whatever
                         # its brightness there (plan 4.3)
-                        for guid, light in native_lights.copy_registrations(p, state, ci, location, rotation, meshes):
+                        for guid, light in native_lights.copy_registrations(p, state, ci, location, rotation, meshes,
+                                                                            box=own_box):
                             same = [x for x in extra[ci] if x['guid'] == guid]
                             for x in same:
                                 x.update(kept=True, membership=True)
