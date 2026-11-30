@@ -1421,8 +1421,8 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
     <a href="#made-joins">Corners</a></li>
   <li data-n="8"><b>Look:</b> <b class="ui">Choose…</b> opens the <a href="#looks">look picker</a>;
     <b class="ui">Plain</b> goes back to no look.</li>
-  <li data-n="9"><b>Faces:</b> each face as its own side of the look (<b class="ui">Two-sided</b>), or both faces as
-    one side, each choice named after that side's material. <a href="#wall-faces">More</a></li>
+  <li data-n="9"><b>Faces:</b> each choice is the wall seen end on, a swatch for each of its two faces: as the look
+    has it (two-sided), both faces as one side, or both as the other. <a href="#wall-faces">More</a></li>
   <li data-n="10"><b>Texture mapping</b>, folded: how its faces take their pattern. <a href="#texture">More</a></li>
   <li data-n="11"><b>The gaps,</b> one line each: its size, a warning mark where it plays oddly (point at it to read
     why), and × to remove it.</li>
@@ -1437,7 +1437,9 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
     and another on the other (brick outside, plaster or tiles inside), so a wall between two rooms shows the outside
     in one of them. The <b class="ui">Faces</b> row puts one side of the look on both faces: the face that shows the
     other side takes that side's outline, trims, texture, dirt and paint, and looks from its own side as that side
-    looks from the other. <b class="ui">Two-sided</b> goes back to the look as it is. Nothing new goes into
+    looks from the other. Each choice shows a swatch of what each face gets, its materials stacked as its storeys
+    are (hatched where a side has only trims); point at one for the materials' names. The first choice, two-sided,
+    goes back to the look as it is. Nothing new goes into
     the map: the wall still draws in its own look's materials. Flip sides still turns the wall, and what each face
     shows turns with it. The row is hidden where its choices would change nothing (a look whose sides draw alike),
     and a choice is greyed out where the wall is too thin for it: a few looks, the UFO's walls among them, have a

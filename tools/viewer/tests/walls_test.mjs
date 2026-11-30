@@ -319,17 +319,17 @@ assert.deepEqual([PRESETS.doorway.z0, PRESETS.doorway.z1], [8, 160]);
                      { slot: 2, role: 'sideA', material: 'P.Materials.StoneTile' }] },
     surfaces: { faces: { A: { slots: [2] }, B: { slots: [0, 1] } } },
     sides: { alike: false, least: { A: 10, B: 30.5 } } };
+  // each choice the wall seen end on (the side each face shows), the sides' face slots for its chips, short titles
   let c = faceChoices(free, entry);
-  assert.deepEqual([c.value, c.options.map(o => o.label), c.options.map(o => o.disabled)],
-                   ['look', ['Two-sided', 'Stone Tile', 'Wainscot'], [false, false, true]]);
-  assert.match(c.options[2].title, /side B: Wainscot, Brick Red \(a storey each, from the bottom\)\. This side reaches in past the wall's middle, so on both faces it needs the wall 30\.5 thick at least \(it is 16\)/);
+  assert.deepEqual([c.value, c.options.map(o => o.faces), c.slots, c.options.map(o => o.disabled)],
+                   ['look', [['A', 'B'], ['A', 'A'], ['B', 'B']], { A: [2], B: [0, 1] }, [false, false, true]]);
+  assert.deepEqual(c.options.map(o => o.title), ['Two-sided', 'Both faces: Stone Tile', 'Both faces: Wainscot / Brick Red\nNeeds the wall 30.5 thick (it is 16)']);
   // the wall thick enough takes it; the one it has stays offered however thin
   assert.equal(faceChoices({ ...free, y0: -16, y1: 16 }, entry).options[2].disabled, false);
   assert.equal(faceChoices(withSides(free, 'B'), entry).options[2].disabled, false);
-  // the same first material on both sides: told apart; a side with no face; swapped; alike or no entry: no row
-  const same = { ...entry, facts: { slots: entry.facts.slots.map(s => ({ ...s, material: 'P.Materials.Plaster' })) } };
-  assert.deepEqual(faceChoices(free, same).options.map(o => o.label).slice(1), ['Plaster (A)', 'Plaster (B)']);
-  assert.equal(faceChoices(free, { ...entry, surfaces: { faces: { A: null, B: { slots: [0] } } } }).options[1].label, 'Trims only');
+  // a side with no face: trims only (its chip hatched); swapped; alike or no entry: no row
+  c = faceChoices(free, { ...entry, surfaces: { faces: { A: null, B: { slots: [0] } } } });
+  assert.deepEqual([c.slots.A, c.options[1].title], [null, 'Both faces: trims only']);
   c = faceChoices({ ...free, sides: { A: 'B', B: 'A' } }, entry);
   assert.deepEqual([c.value, Boolean(c.note)], ['', true]);
   assert.equal(faceChoices(free, { ...entry, sides: { alike: true, least: { A: 0, B: 0 } } }), null);

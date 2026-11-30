@@ -147,3 +147,17 @@ def dds_png(path):
     buffer = io.BytesIO()
     rgba.save(buffer, "PNG")
     return buffer.getvalue()
+
+
+SWATCH = 64     # pixels: a swatch's longer side
+
+
+def swatch_png(path):
+    """A texture the export wrote (DDS or PNG) as a small PNG, its largest level scaled to fit SWATCH pixels, opaque:
+    a swatch of a material for the piece panel (a made wall's Faces row, the wall sides plan)."""
+    with Image.open(path) as image:
+        rgb = image.convert("RGB")
+    rgb.thumbnail((SWATCH, SWATCH), Image.LANCZOS)
+    buffer = io.BytesIO()
+    rgb.save(buffer, "PNG")
+    return buffer.getvalue()

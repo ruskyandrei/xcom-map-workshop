@@ -1115,6 +1115,7 @@ class Handler(SimpleHTTPRequestHandler):
 
     def route_GET(self):
         if urlsplit(self.path).path == '/maps.json': self.map_catalogue()
+        elif urlsplit(self.path).path.endswith('.swatch.png'): self.dds_png(swatch=True)
         elif urlsplit(self.path).path.endswith('.dds.png'): self.dds_png()
         elif urlsplit(self.path).path == '/guide.html': self.user_guide()
         elif not any(handle('GET') for handle in (self.handle_map, self.handle_families, self.handle_collision, self.handle_wave, self.handle_background_sound, self.handle_atmospheres, self.handle_sun_curve, self.handle_generated, self.handle_looks, self.handle_play, self.handle_squad, self.handle_manager, self.handle_queue, self.handle_setup, self.handle_precache, self.handle_library, self.handle_prefabs, self.handle_prefab_tests, self.handle_log, self.handle_project)):
@@ -1143,15 +1144,17 @@ class Handler(SimpleHTTPRequestHandler):
         elif not (self.handle_wave('HEAD') or self.handle_background_sound('HEAD')): super().do_HEAD()
 
     # A texture the export wrote as DDS, as a PNG, for a GPU without the block formats (texture_file.js asks for it):
-    # GET <the .dds file's path>.png. Made from the DDS file when first asked for and kept beside it.
-    def dds_png(self):
-        path = Path(self.translate_path(urlsplit(self.path).path[:-len('.png')]))
-        if path.suffix != '.dds' or not path.is_file():
+    # GET <the .dds file's path>.png. Made from the DDS file when first asked for and kept beside it. `swatch`: a
+    # texture (DDS or PNG) as a swatch for the piece panel (texture.swatch_png): GET <its file's path>.swatch.png.
+    def dds_png(self, swatch=False):
+        tail = '.swatch.png' if swatch else '.png'
+        path = Path(self.translate_path(urlsplit(self.path).path[:-len(tail)]))
+        if path.suffix not in (('.dds', '.png') if swatch else ('.dds',)) or not path.is_file():
             self.send_error(404)
             return
-        kept = path.with_name(path.name + '.png')
+        kept = path.with_name(path.name + tail)
         if not kept.is_file() or kept.stat().st_mtime < path.stat().st_mtime:
-            atomic_write(kept, texture.dds_png(path))
+            atomic_write(kept, (texture.swatch_png if swatch else texture.dds_png)(path))
         body = kept.read_bytes()
         self.send_response(200)
         self.send_header('Content-Type', 'image/png')

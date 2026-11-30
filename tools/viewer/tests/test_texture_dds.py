@@ -107,6 +107,16 @@ class Dds(unittest.TestCase):
         with Image.open(io.BytesIO(texture.dds_png(self.folder / 'g.dds'))) as image:
             self.assertEqual((image.format, image.size, image.mode), ('PNG', (32, 32), 'RGBA'))
 
+    def test_a_swatch_of_a_texture(self):
+        # (the piece panel's Faces row) a texture as a small opaque PNG, scaled to fit SWATCH, a DDS or a PNG alike
+        import io
+        texture.export_texture(FakePackage('PF_DXT5', chain(256, 128)), 1, self.folder / 'h.png', 'auto')
+        with Image.open(io.BytesIO(texture.swatch_png(self.folder / 'h.dds'))) as image:
+            self.assertEqual((image.format, image.size, image.mode), ('PNG', (texture.SWATCH, texture.SWATCH // 2), 'RGB'))
+        texture.export_texture(FakePackage('PF_A8R8G8B8', [(8, 8)]), 1, self.folder / 'i.png', 'auto')
+        with Image.open(io.BytesIO(texture.swatch_png(self.folder / 'i.png'))) as image:
+            self.assertEqual(image.size, (8, 8))
+
 
 if __name__ == '__main__':
     unittest.main()

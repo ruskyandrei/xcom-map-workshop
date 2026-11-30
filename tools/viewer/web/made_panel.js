@@ -17,7 +17,7 @@
 import * as THREE from 'three';
 import { TILE } from './constants.js';
 import { onHub } from './edit_hub.js';
-import { data, roots, selected, setWallFocus, volumeRoots, wallFocus } from './editor_state.js';
+import { cachePrefix, data, roots, selected, setWallFocus, volumeRoots, wallFocus } from './editor_state.js';
 import { anotherRock, GROUND, groundLookOf, groundWords as groundShapeWords, resetRock, slopeOf, slopeWords, toolGround,
          turnedGround } from './ground.js';
 import { slabTileWords } from './floors.js';
@@ -45,7 +45,7 @@ export function createMadePanel({ $, boxOf, breakRow, changeWall, flashHint, giz
     const lookName = wallLookName(o);
     $('wallHead').textContent = `Wall · ${isPlain(g) ? 'plain' : lookName}`;
     lookRow('wall', g, lookName, tool);
-    facesRow('wall', tool && !isPlain(g) ? faceChoices(w, ...lookSides(w)) : null);
+    facesRow('wall', tool && !isPlain(g) ? faceChoices(w, ...lookSides(w)) : null, o.materials ?? []);
     texturePanel(root, tool);
     $('wallState').textContent = free ? freeSizeWords(w) : tool ? wallWords(w) : `${Math.round(w.x1 - w.x0)} long, made elsewhere: no handles here`;
     $('wallSize').textContent = free ? `${freeSizeWords(w)} (long, thick, tall). Its white handles size it as the snap setting says; the other end or the bottom stays.`
@@ -118,23 +118,53 @@ export function createMadePanel({ $, boxOf, breakRow, changeWall, flashHint, giz
     if (w?.look && typeof w.look === 'object') return [catalogued('wall', w.look)];
     return [entryForPiece('wall', WALL_LOOKS[0].mesh), { alike: false, least: { A: 0, B: 0 } }];
   }
-  // The Wall's or Room's (`kind`) Faces row from faceChoices' answer `c` (null: hidden).
-  function facesRow(kind, c) {
+  // A swatch of a material for the row (its diffuse texture, small: viewer.py's <texture>.swatch.png), or null.
+  function swatchUrl(key) {
+    const url = data.textures[data.materials[key]?.diffuse]?.url;
+    if (!url || !/\.(dds|png)$/i.test(url)) return null;
+    return `${url.startsWith('/') ? url : cachePrefix + url}.swatch.png`;
+  }
+  // A face's chip: the swatches of its face slots (`slots`, bottom to top) stacked, the top one first; hatched for a side
+  // of trims alone, plain where a material has no texture to show. `materials`: the piece's, by slot.
+  function faceChip(slots, materials) {
+    const chip = document.createElement('span');
+    chip.className = 'facechip';
+    if (!slots?.length) { chip.classList.add('trims'); return chip; }
+    const urls = [...slots].reverse().map(s => swatchUrl(materials[s]));
+    if (urls.some(u => !u)) return chip;
+    const n = urls.length;
+    Object.assign(chip.style, {
+      backgroundImage: urls.map(u => `url("${u}")`).join(', '),
+      backgroundSize: urls.map(() => `100% ${100 / n}%`).join(', '),
+      backgroundPosition: urls.map((_, k) => `0 ${n === 1 ? 50 : (k * 100) / (n - 1)}%`).join(', ') });
+    return chip;
+  }
+  // The Wall's or Room's (`kind`) Faces row from faceChoices' answer `c` (null: hidden): each choice the wall seen end
+  // on, a chip for each face, drawn from the piece's materials (`materials`, by slot); drawn again only when they change.
+  function facesRow(kind, c, materials = []) {
     $(`${kind}FacesRow`).hidden = !c;
     if (!c) return;
-    const seg = $(`${kind}Faces`);
-    for (const opt of c.options) {
-      const b = seg.querySelector(`[data-value="${opt.value}"]`);
-      Object.assign(b, { textContent: opt.label, title: opt.title, disabled: opt.disabled });
+    const seg = $(`${kind}Faces`), key = JSON.stringify([c.slots, c.options.map(o => [o.title, o.disabled]), materials]);
+    if (seg.dataset.drawn !== key) {
+      seg.dataset.drawn = key;
+      for (const opt of c.options) {
+        const b = seg.querySelector(`[data-value="${opt.value}"]`), pair = document.createElement('span');
+        pair.className = 'facepair';
+        pair.append(...opt.faces.map(X => faceChip(c.slots[X], materials)));
+        b.replaceChildren(pair);
+        Object.assign(b, { title: opt.title, disabled: opt.disabled });
+        b.setAttribute('aria-label', opt.title);
+      }
     }
     seg.value = c.value;
     $(`${kind}FacesRow`).title = c.note;
   }
-  const FACES_WORDS = { look: 'each face shows its own side of the look', A: "both faces show the look's side A", B: "both faces show the look's side B" };
+  // (the choice in the row's own words, for the hint: its title's first line)
+  const facesWords = kind => ($(`${kind}Faces`).querySelector('button.on')?.title ?? '').split(/\n/)[0];
   segmented($('wallFaces'), () => {
     const choice = $('wallFaces').value;
     changeWall(s => { const g = freeRequest(s.generated); return { ...s, generated: { ...g, wall: withSides(g.wall, choice) } }; });
-    flashHint(`Now ${FACES_WORDS[choice]} · Ctrl+Z puts it back`);
+    flashHint(`${facesWords('wall')} · Ctrl+Z puts it back`);
   });
   // ---- the piece panel's Floor section (made slabs)
   function slabPanel(root) {
@@ -265,8 +295,8 @@ export function createMadePanel({ $, boxOf, breakRow, changeWall, flashHint, giz
     const walls = room.walls.map(r => r.userData.source.added.generated.wall);
     const thinnest = walls.reduce((a, b) => (wallThickness(b) < wallThickness(a) ? b : a));
     const faces = tool && names.size === 1 && !names.has(null) ? faceChoices(thinnest, ...lookSides(thinnest)) : null;
-    if (faces && new Set(walls.map(wallSides)).size > 1) Object.assign(faces, { value: '', note: 'Its walls show different sides of their look; pick one for them all' });
-    facesRow('room', faces);
+    if (faces && new Set(walls.map(wallSides)).size > 1) Object.assign(faces, { value: '', note: 'Its walls show different sides: pick one for them all' });
+    facesRow('room', faces, room.walls[0].userData.source.materials ?? []);
     $('roomRoofRow').hidden = !room.roof;
     if (room.roof) {
       const name = rootLookName(room.roof);
@@ -303,7 +333,7 @@ export function createMadePanel({ $, boxOf, breakRow, changeWall, flashHint, giz
       setWall(root, { ...before[k], generated: { ...g, wall: withSides(g.wall, choice) } }, before[k]);
     });
     gizmo.joinLast(r.walls.length);
-    flashHint(`Its walls now: ${FACES_WORDS[choice]} · Ctrl+Z puts them back`);
+    flashHint(`Its walls: ${facesWords('room')} · Ctrl+Z puts them back`);
   });
   $('roomStoreys').onclick = () => roomStoreys(1);
   $('roomShorter').onclick = () => roomStoreys(-1);

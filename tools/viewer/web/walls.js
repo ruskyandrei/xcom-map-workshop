@@ -399,34 +399,29 @@ export function materialWords(path) {
 /** The Faces row of a made wall (the wall sides plan), from its look's catalogue entry `entry` (looks.py listing's:
  *  its facts' slots and their materials, its surfaces' faces {A, B} (a side's face slots, null where it has none) and
  *  its `sides` {alike, least {A, B}}); `facts` in place of the entry's `sides` (the Bar's look id: its own recipe's).
- *  Gives { value ('look', 'A', 'B', or '' where the wall's faces show each other's side, which the row doesn't offer),
- *  note (a sentence for that case, else ''), options [{ value, label, title, disabled }] } or null where the row has
- *  nothing to offer (no entry read, or the look's two sides draw alike). A choice the wall is too thin for (a side
- *  reaching in past its middle, on both faces: its `least` over the wall's faces' distance) is disabled, saying why;
- *  the one the wall has stays enabled. */
+ *  Each choice is drawn as the wall seen end on, a swatch of what each of its two faces shows. Gives { value ('look',
+ *  'A', 'B', or '' where the wall's faces show each other's side, which the row doesn't offer), note (a short
+ *  sentence for that case, else ''), slots { A, B } (each side's face slots, bottom to top, or null: trims only),
+ *  options [{ value, faces [the side face A shows, the side face B shows], title, disabled }] } or null where the row
+ *  has nothing to offer (no entry read, or the look's two sides draw alike). A title is short: the choice, its
+ *  materials. A choice the wall is too thin for (a side reaching in past its middle, on both faces: its `least` over
+ *  the wall's faces' distance) is disabled, its title saying how thick the wall must be; the one the wall has stays
+ *  enabled. */
 export function faceChoices(wall, entry, facts = entry?.sides) {
   const faces = entry?.surfaces?.faces;
   if (!faces || !facts || facts.alike) return null;
   const material = slot => entry.facts?.slots?.find(s => s.slot === slot)?.material;
-  const names = X => [...new Set((faces[X]?.slots ?? []).map(s => materialWords(material(s))))];
-  const listed = X => {
-    const n = names(X);
-    return !faces[X] ? 'its trims only, no face' : n.length > 1 ? `${n.join(', ')} (a storey each, from the bottom)` : n[0];
-  };
-  const label = X => (faces[X] ? names(X)[0] : 'Trims only');
-  const labels = { A: label('A'), B: label('B') };
-  if (labels.A === labels.B) { labels.A += ' (A)'; labels.B += ' (B)'; }
+  const named = X => (faces[X] ? [...new Set((faces[X].slots ?? []).map(s => materialWords(material(s))))].join(' / ') : 'trims only');
   const now = wallSides(wall), thick = wallThickness(wall);
   const units = v => `${Math.round(v * 10) / 10}`;
-  const options = [{ value: 'look', label: 'Two-sided', disabled: false,
-                     title: `Each face shows its own side of the look, as the game's wall does: side A ${listed('A')}; side B ${listed('B')}` }];
+  const options = [{ value: 'look', faces: ['A', 'B'], disabled: false, title: 'Two-sided' }];
   for (const X of ['A', 'B']) {
     const least = facts.least?.[X] ?? 0, thin = now !== X && least > thick + 1e-6;
-    options.push({ value: X, label: labels[X], disabled: thin,
-                   title: `Both faces show this look's side ${X}: ${listed(X)}${thin ? `. This side reaches in past the wall's middle, so on both faces it needs the wall ${units(least)} thick at least (it is ${units(thick)}): drag a face out first` : ''}` });
+    options.push({ value: X, faces: [X, X], disabled: thin,
+                   title: `Both faces: ${named(X)}${thin ? `\nNeeds the wall ${units(least)} thick (it is ${units(thick)})` : ''}` });
   }
-  return { value: now === 'swapped' ? '' : now, options,
-           note: now === 'swapped' ? 'Each face shows the other\'s side of the look (as its numbers were written by hand); pick one to change it' : '' };
+  return { value: now === 'swapped' ? '' : now, options, slots: { A: faces.A?.slots ?? null, B: faces.B?.slots ?? null },
+           note: now === 'swapped' ? "Its faces show each other's sides: pick one to change it" : '' };
 }
 
 /** Another break pattern: a new seed (from `pick`, a number from 0 to 1), never the old one. */

@@ -384,12 +384,14 @@ canvas { display: block; width: 100%; height: 100%; }
    label stands before its buttons */
 .walltall { align-items: center; margin: 2px 0 0; flex-wrap: wrap; }
 .walltall .alignlabel { font-size: 11px; color: var(--muted); margin-right: 2px; }
-/* a made wall's Faces row (the wall sides plan): on one line, its choices named after its look's materials sharing
-   the rest of it, cut short to fit (the full names in their titles); the names never widen the panel */
+/* a made wall's Faces row (the wall sides plan): each choice the wall seen end on, a chip for each of its two faces,
+   the swatches of the face's materials stacked as its storeys are (hatched: trims only); the names in their titles */
 #inspector .row.wallfaces { flex-wrap: nowrap; align-items: center; }
-.wallfaces .seg { flex: 1 1 0; min-width: 0; contain: inline-size; }
-.wallfaces .seg button { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.wallfaces .seg button:first-child { flex: 0 0 auto; }
+.wallfaces .seg button { display: flex; align-items: center; padding: 3px 10px; }
+.facepair { display: flex; gap: 3px; padding: 2px 3px; border-radius: 3px; background: #0d1318; }
+.facechip { display: block; width: 20px; height: 30px; border-radius: 2px; border: 1px solid #0b1014; background-color: #5b6770;
+            background-repeat: no-repeat; }
+.facechip.trims { background: repeating-linear-gradient(135deg, #3a4650 0 3px, #222c34 3px 6px); }
 .alignto { align-items: center; margin: 0 0 8px; flex-wrap: wrap; }
 .alignto .alignlabel { font-size: 11px; color: var(--muted); margin-right: 2px; }
 .alignto button kbd { margin-left: 4px; }
