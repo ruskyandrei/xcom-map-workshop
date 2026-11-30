@@ -1266,7 +1266,8 @@ class Shots:
     def made_walls(self):
         """Two walls drawn from the Build menu under fine snap (made_corner), meeting in a mitred corner, the first
         picked with its white size handles on their stems, its window's five blue handles (the doorway showing its
-        middle alone), and its panel. Then the look picker, opened from the wall's Choose… Undone after."""
+        middle alone), and its panel (its Faces row: the wall sides plan). Then the look picker, opened from the wall's
+        Choose… Undone after."""
         page = self.page
         steps = page.evaluate('viewer.gizmo.undoDepth()')
         (x, y, z), wall, second = self.made_corner()
@@ -1295,8 +1296,9 @@ class Shots:
                  dict(n=6, rect=at(picked + ':z1'), side='top', gap=40, inset=3),
                  dict(n=6, rect=at(others[0]), side='bottom', gap=60, inset=3),
                  dict(n=7, rect=[meet[0] - 6, meet[1] - 6, 12, 12], side='top', gap=40, inset=3)]
-        marks += self.panel_rows('#inspector', [(8, '#wallLookChange'), (9, '#texFold > summary'), (10, '#wallOpenings'),
-                                                (11, '#wallGap'), (12, '#wallBreak')])
+        if page.locator('#wallFacesRow').is_hidden(): raise SystemExit('the wall in the Bar\'s look shows no Faces row')
+        marks += self.panel_rows('#inspector', [(8, '#wallLookChange'), (9, '#wallFaces'), (10, '#texFold > summary'),
+                                                (11, '#wallOpenings'), (12, '#wallGap'), (13, '#wallBreak')])
         self.shot('made-walls', marks, resize=0.75)
         # the look picker, from the wall's Choose…
         page.locator('#wallLookChange').click()

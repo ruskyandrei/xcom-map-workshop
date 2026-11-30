@@ -1421,16 +1421,28 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
     <a href="#made-joins">Corners</a></li>
   <li data-n="8"><b>Look:</b> <b class="ui">Choose…</b> opens the <a href="#looks">look picker</a>;
     <b class="ui">Plain</b> goes back to no look.</li>
-  <li data-n="9"><b>Texture mapping</b>, folded: how its faces take their pattern. <a href="#texture">More</a></li>
-  <li data-n="10"><b>The gaps,</b> one line each: its size, a warning mark where it plays oddly (point at it to read
+  <li data-n="9"><b>Faces:</b> each face as its own side of the look (<b class="ui">Two-sided</b>), or both faces as
+    one side, each choice named after that side's material. <a href="#wall-faces">More</a></li>
+  <li data-n="10"><b>Texture mapping</b>, folded: how its faces take their pattern. <a href="#texture">More</a></li>
+  <li data-n="11"><b>The gaps,</b> one line each: its size, a warning mark where it plays oddly (point at it to read
     why), and × to remove it.</li>
-  <li data-n="11"><b>Add gap</b> cuts a gap shaped as the game's doorways in the free tile nearest the middle.
+  <li data-n="12"><b>Add gap</b> cuts a gap shaped as the game's doorways in the free tile nearest the middle.
     <b>Flip sides</b> turns the wall round where it stands, so its two faces swap. <b>Reshuffle</b> gives it
     another break pattern: it looks the same until it breaks. <b>Pivot to corner:</b>
     <a href="#made-handles">above</a>.</li>
-  <li data-n="12"><b>Break</b> and <b>Repair:</b> the wall built already damaged. <a href="#damage">More</a></li>
+  <li data-n="13"><b>Break</b> and <b>Repair:</b> the wall built already damaged. <a href="#damage">More</a></li>
 </ol>
 <ul>
+  <li id="wall-faces"><b>Faces: the same side on both faces.</b> Most of the game's walls draw one thing on one side
+    and another on the other (brick outside, plaster or tiles inside), so a wall between two rooms shows the outside
+    in one of them. The <b class="ui">Faces</b> row puts one side of the look on both faces: the face that shows the
+    other side takes that side's outline, trims, texture, dirt and paint, and looks from its own side as that side
+    looks from the other. <b class="ui">Two-sided</b> goes back to the look as it is. Nothing new goes into
+    the map: the wall still draws in its own look's materials. Flip sides still turns the wall, and what each face
+    shows turns with it. The row is hidden where its choices would change nothing (a look whose sides draw alike),
+    and a choice is greyed out where the wall is too thin for it: a few looks, the UFO's walls among them, have a
+    side that reaches in past the wall's middle, which on both faces would cross itself; drag a face out to the
+    thickness its tooltip names, then choose it.</li>
   <li><b>A gap is a doorway or a window by its shape.</b> Add gap starts as a doorway: one tile wide, its top 160 over
     the floor, a threshold of 8 left under it so nothing shows under a door. Drag its middle up to make a window.</li>
   <li><b>A gap's handles reach the wall's edges.</b> A side dragged to the wall's end cuts the wall away to that end,
@@ -1492,7 +1504,8 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
   <a href="#groups">group</a>: a click on any of it picks the room, and it moves, turns and copies whole.</p>
 <ul>
   <li><b>The Room section</b> of the panel has a Look row for all its walls and, for a room with a roof, one for the
-    roof. <b class="ui">Lower</b> and <b class="ui">Taller</b> change all its walls by a storey (a room with a roof
+    roof. Once its walls have a look, a <a href="#wall-faces">Faces</a> row sets what all their faces show at once.
+    <b class="ui">Lower</b> and <b class="ui">Taller</b> change all its walls by a storey (a room with a roof
     keeps its height).</li>
   <li><b>Room with a roof</b> also brings the roof and its building's floor boxes, in the same group, so the roof
     hides when the cursor or a soldier is inside.</li>

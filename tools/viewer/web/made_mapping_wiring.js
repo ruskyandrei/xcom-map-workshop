@@ -103,8 +103,10 @@ export function createMadeMapping({ $, applyWall, applyWallSoon, camera, changeW
   // ---- the fold
   function texturePanel(root, tool) {
     const { kind, n } = numbersOf(root);
+    // (after the Look row, or after a wall's Faces row under it: the wall sides plan)
     const look = $(BOX[kind]).querySelector('.lookrow');
-    if (look.nextElementSibling !== fold) look.after(fold);
+    const above = look.nextElementSibling?.classList.contains('wallfaces') ? look.nextElementSibling : look;
+    if (above.nextElementSibling !== fold) above.after(fold);
     const at = surfaceOf(root), s = surfaceMapping(n, at.role), off = !tool || !s;
     $('texFoldVal').textContent = mappingWords(at.role, s);
     $('texSurface').textContent = surfaceWords(kind, at);
