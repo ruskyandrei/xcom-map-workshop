@@ -13,7 +13,8 @@ module only resolves the looks named by their donor.
 The catalogues are tools/bake/looks/walls.json, slabs.json and ground.json, each {about, measure, built, looks: [entry]},
 an entry {mesh, map, actor, maps, name, setting, lwrOnly, facts, warnings, twin, recipe} (ground's with its material),
 written by wall_catalogue.py, slab_catalogue.py and ground_catalogue.py; `build` runs them. `listing` gives the
-page its list of a kind's looks: the entries with only the numbers the page draws by, and each entry's `surfaces`.
+page its list of a kind's looks: the entries with only the numbers the page draws by, and each entry's `surfaces` (a
+wall look's also its `sides`: side_facts, for the Faces row of the wall sides plan).
 
 `surfaces` (the custom geometry improvements plan, 5.2) says, for each surface a texture mapping takes (uv_mapping.py:
 a wall's faces, side by side; a slab's top and underside; a ground shape's top and sides), how its look draws it on
@@ -175,8 +176,68 @@ def listing(kind, folder=None):
         row = {k: v for k, v in e.items() if k != 'recipe'}
         row['recipe'] = {k: e['recipe'][k] for k in PAGE_RECIPE[kind] if k in e.get('recipe', {})}
         row['surfaces'] = surfaces(kind, e)
+        facts = side_facts(e['recipe']) if kind == 'wall' and e.get('recipe') else None
+        if facts:
+            row['sides'] = facts
         out.append(row)
     return {'kind': kind, 'measure': data.get('measure'), 'looks': out}
+
+
+def _profile_module():
+    if str(HERE) not in sys.path:
+        sys.path.insert(0, str(HERE))
+    import wall_profile
+    return wall_profile
+
+
+def side_facts(R):
+    """What the page's Faces row (the wall sides plan) needs of a wall look's recipe `R`: dict(alike: whether showing
+    one side on both faces changes nothing to be seen (sides_alike), least {A, B}: the least distance between a wall's
+    faces at which both faces showing that side build (wall_profile.least_faces: more than the look's own thickness
+    where that side reaches in past the middle)). None for a recipe that doesn't hold them (an older catalogue's, a
+    test's)."""
+    wall_profile = _profile_module()
+    try:
+        return dict(alike=sides_alike(R), least=dict(A=wall_profile.least_faces(R, dict(B='A')),
+                                                     B=wall_profile.least_faces(R, dict(A='B'))))
+    except (KeyError, IndexError, TypeError, ValueError):
+        return None
+
+
+def sides_alike(R):
+    """Whether a wall look's two sides draw the same (recipe `R`): the same outline (to a hundredth), the same slot on
+    each strip, the same face slots split at the same heights, each trim's and face's texture of the same size and
+    slant (its offset, where in the pattern it starts, may differ), and every face texture tiling (where one draws a
+    part of a larger texture, its offset says which part)."""
+    def close(a, b, tol):
+        return len(a) == len(b) and all(abs(float(p) - float(q)) <= tol for p, q in zip(a, b))
+    if not all(len(R['profile'][X]) >= 2 for X in 'AB'):
+        return False
+    if not all(close(a, b, 0.01) for a, b in zip(R['profile']['A'], R['profile']['B'])) \
+            or len(R['profile']['A']) != len(R['profile']['B']):
+        return False
+    if list(R['slots'].get('sideA') or []) != list(R['slots'].get('sideB') or []) \
+            or not close(R['splits']['A'], R['splits']['B'], 0.01):
+        return False
+
+    def scale(fit):
+        return [abs(float(fit[0][0])), float(fit[0][1]), abs(float(fit[1][0])), float(fit[1][1])] if fit else []
+    for a, b in zip(R['strips']['A'], R['strips']['B']):
+        if (a.get('slot'), bool(a.get('face'))) != (b.get('slot'), bool(b.get('face'))) \
+                or not close(scale(a.get('uv')), scale(b.get('uv')), 1e-5):
+            return False
+    for slot in R['slots'].get('sideA') or []:
+        if not close(scale(R['faceUV'].get('%dA' % slot)), scale(R['faceUV'].get('%dB' % slot)), 1e-5):
+            return False
+    faces = surfaces('wall', dict(recipe=R)).get('faces') or {}
+    return all(f is None or f['tiles'] == [True, True] for f in faces.values())
+
+
+def shown_faces(faces, sides):
+    """A wall look's faces' surfaces ({A, B}: `surfaces`' 'faces') as a wall's faces show them: [face A's, face B's],
+    each the look's side its numbers' `sides` names (each face its own where left out: wall_profile.sided)."""
+    sides = sides if isinstance(sides, dict) else {}
+    return [faces.get(sides.get(X, X)) for X in 'AB']
 
 
 # ---- whether a look's surfaces tile (the module's words)
@@ -258,8 +319,8 @@ def surfaces(kind, entry):
 def mapped_windows(kind, numbers, folder=None):
     """The surfaces of a made piece's numbers (a wall's, slab's or ground shape's) that its texture mapping lists and
     its catalogued look draws as a part of a larger texture (surfaces: a texture that doesn't tile along an axis; a
-    wall's faces when either side's does), in uv_mapping.ROLES' order: the whole texture repeats on them. [] for a look
-    no catalogue holds."""
+    wall's faces when either side its faces show does: shown_faces), in uv_mapping.ROLES' order: the whole texture
+    repeats on them. [] for a look no catalogue holds."""
     look = numbers.get('look') if isinstance(numbers, dict) else None
     listed = ((numbers.get('mapping') or {}).get('surfaces') or {}) if isinstance(numbers, dict) else {}
     if not isinstance(look, dict) or not listed or kind not in KINDS:
@@ -269,7 +330,7 @@ def mapped_windows(kind, numbers, folder=None):
     out = []
     for role in ('faces', 'top', 'underside', 'sides'):
         f = found.get(role) if role in listed else None
-        sides = list(f.values()) if role == 'faces' and f else [f]
+        sides = shown_faces(f, numbers.get('sides')) if role == 'faces' and f else [f]
         if any(s and False in s['tiles'] for s in sides):
             out.append(role)
     return out

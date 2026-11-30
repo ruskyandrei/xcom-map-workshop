@@ -535,7 +535,8 @@ def _lod_colours(data, at, objects):
 def painted(donor, built):
     """One painted colour for each vertex of the generated mesh: the donor's override at its nearest vertex of the
     same slot (`donor`: dict(positions, colours, slots), the donor mesh's and its component's; with a measured look's
-    `frame`, in_frame first puts both in the wall's frame)."""
+    `frame`, in_frame first puts both in the wall's frame). A wall whose face shows the look's other side (its
+    `sides`: wall_profile.sided) takes that half's paint from the mirrored place on the side it shows (copied_halves)."""
     out = []
     lod = built['mesh']['lods'][0]
     pos = np.array(lod['positions'], float)
@@ -544,8 +545,12 @@ def painted(donor, built):
         for v in set(lod['indices'][1][s['first']:s['first'] + 3 * s['triangles']]):
             slot_of[v] = s['slot']
     dpos, dslot = donor['positions'], donor['slots']
+    span = None
+    if built.get('sides'):
+        span = made_span(pos, built.get('whole'))
+        pos = copied_halves(pos, built['sides'], built.get('whole'))
     if donor.get('frame'):
-        dpos, pos = in_frame(dpos, pos, donor['frame'], built.get('whole'))
+        dpos, pos = in_frame(dpos, pos, donor['frame'], built.get('whole'), span)
     for k in range(len(pos)):
         same = dslot == slot_of[k]
         cand = np.flatnonzero(same) if same.any() else np.arange(len(dpos))
@@ -554,11 +559,40 @@ def painted(donor, built):
     return out
 
 
-def in_frame(dpos, pos, frame, whole=None):
+def made_span(p, whole=None):
+    """(the made wall's first x, its last) in the frame of its positions `p`: theirs, or a piece cut from a longer
+    wall's whole one (made_split: `whole` [where it starts, the wall's length, ...])."""
+    if whole:
+        return -float(whole[0]), float(whole[1]) - float(whole[0])
+    return float(p[:, 0].min()), float(p[:, 0].max())
+
+
+def copied_halves(pos, sides, whole=None):
+    """The made wall's positions `pos` with each vertex on a face showing the look's other side (`sides`, the wall's:
+    wall_profile.shown_sides) put where its paint is read: across the centre line (y turned) and along the wall end for
+    end (x mirrored about the middle of the wall, or of the whole wall for a piece of one: made_span), so a copied face
+    takes the paint of the side it shows at the place that shows the same thing from that side."""
+    shown = frac_wall.wall_profile.shown_sides(sides)
+    p = np.array(pos, float)
+    copied = np.zeros(len(p), bool)
+    if shown['A'] != 'A':
+        copied |= p[:, 1] > 1e-6
+    if shown['B'] != 'B':
+        copied |= p[:, 1] < -1e-6
+    if not copied.any():
+        return p
+    lo, hi = made_span(np.array(pos, float), whole)
+    p[copied, 0] = lo + hi - p[copied, 0]
+    p[copied, 1] = -p[copied, 1]
+    return p
+
+
+def in_frame(dpos, pos, frame, whole=None, span=None):
     """(donor positions, made positions) for painting a measured look's wall (custom geometry plan, M4): the donor's
     turned along x, centred across and moved down as its measurer had them (wall_measure's `frame`: turned, centre,
     lowered (a donor over its pivot), its x range),
-    and each made vertex's x put on the donor's length: by its distance from the made wall's nearer end, from the
+    and each made vertex's x put on the donor's length (the made wall's ends made_span's, or `span` where its positions
+    were moved first: copied_halves): by its distance from the made wall's nearer end, from the
     donor's same end, up to half the donor's length; past that to and fro over its middle half, so a longer wall
     repeats its donor's paint and keeps the ends' paint at its ends. A piece cut from a longer wall (made_split:
     `whole` [where it starts, the wall's length]) is put on it as part of the whole wall: no end's paint at a cut."""
@@ -571,7 +605,7 @@ def in_frame(dpos, pos, frame, whole=None):
     p = np.array(pos, float)
     dlo, dhi = (float(v) for v in frame.get('x', (d[:, 0].min(), d[:, 0].max())))
     half = max((dhi - dlo) / 2, 1e-6)
-    mlo, mhi = (p[:, 0].min(), p[:, 0].max()) if not whole else (-float(whole[0]), float(whole[1]) - float(whole[0]))
+    mlo, mhi = span or made_span(p, whole)
     a, b = p[:, 0] - mlo, mhi - p[:, 0]
 
     def fold(t):

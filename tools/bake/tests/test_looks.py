@@ -183,6 +183,44 @@ class Surfaces(unittest.TestCase):
         self.assertEqual(looks.mapped_windows('wall', dict(crate, look='bar-inside')), [])
         self.assertEqual(looks.mapped_windows('wall', dict(crate, look=dict(mesh='Not.Catalogued', measure=1))), [])
 
+    def test_a_wall_showing_one_side_on_both_faces_is_judged_on_that_side(self):
+        # (the wall sides plan) a look with a window on one side only: the faces as the other side tile
+        size = dict(mode='size', u=96.0, v=96.0)
+        one = None
+        for e in looks.catalogue('wall')[0]['looks']:
+            f = looks.surfaces('wall', e)['faces']
+            windows = [X for X in 'AB' if f[X] and False in f[X]['tiles']]
+            if len(windows) == 1 and all(f[X] for X in 'AB'):
+                one = (e['mesh'], windows[0])
+                break
+        self.assertIsNotNone(one)
+        mesh, window = one
+        other = 'B' if window == 'A' else 'A'
+        wall = dict(look=dict(mesh=mesh, measure=1), mapping=dict(surfaces=dict(faces=size)))
+        self.assertEqual(looks.mapped_windows('wall', wall), ['faces'])
+        self.assertEqual(looks.mapped_windows('wall', dict(wall, sides={window: other})), [])
+        self.assertEqual(looks.mapped_windows('wall', dict(wall, sides={other: window})), ['faces'])
+        f = looks.surfaces('wall', looks.entry('wall', mesh))['faces']
+        self.assertEqual(looks.shown_faces(f, dict(B='A')), [f['A'], f['A']])
+        self.assertEqual(looks.shown_faces(f, None), [f['A'], f['B']])
+
+    def test_the_listing_says_what_each_side_on_both_faces_needs(self):
+        rows = {r['mesh']: r for r in looks.listing('wall')['looks']}
+        self.assertTrue(all(set(r['sides']) == {'alike', 'least'} for r in rows.values()))
+        # the UFO wall's side B reaches 5.6 in past its middle: both faces as it need them 45.1 apart, not 33.5
+        ufo = rows['AbductorExtWall.Meshes.AbductorExtWallA_FRACTURED']
+        self.assertGreater(ufo['sides']['least']['B'], 2 * ufo['recipe']['half'] + 11)
+        self.assertLess(ufo['sides']['least']['A'], 2 * ufo['recipe']['half'])
+        # the warehouse's walls on the pier draw the same both sides; the ice cream shop's don't
+        self.assertTrue(rows['URB_Pier_A_Building.Meshes.URBPierAWH_WallMainEast_FRACTURED']['sides']['alike'])
+        self.assertFalse(rows['BLDG_IceCreamShop.Meshes.BLDG_MeltTutIntA_FRACTURED']['sides']['alike'])
+        # the editor's default look, the Bar's (the page takes its sides as unlike and either on both faces as made)
+        import frac_wall
+        import wall_profile
+        bar = wall_profile.as_measured(frac_wall.RECIPE)
+        self.assertFalse(looks.sides_alike(dict(bar, frame=dict(x=[-376.0, 184.0]))))
+        self.assertTrue(all(wall_profile.least_faces(bar, s) <= 2 * bar['half'] for s in (dict(B='A'), dict(A='B'))))
+
 
 class RequestVersions(unittest.TestCase):
     """frac_walls.check: a look named by its donor comes with walls' request version 3 and slabs' and ground shapes'

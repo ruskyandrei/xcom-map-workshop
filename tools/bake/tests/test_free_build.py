@@ -28,6 +28,8 @@ WALL = dict(kind='fracWall', version=4, wall=dict(free=1, x0=-20.5, x1=300.0, y0
                                                   seed=2, ends=['free', dict(inset=0.0, lean=-1.0)]))
 BLOCK = dict(kind='ground', version=3, ground=dict(free=1, shape='block', x0=0.0, x1=6912.0, y0=0.0, y1=96.0,
                                                    z0=0.0, z1=500.0))
+# (the wall sides plan) a wall whose face B shows the Bar look's side A: no triangles in side B's face slots
+SIDED = dict(kind='fracWall', version=4, wall=dict(free=1, x0=0.0, x1=384.0, seed=6, sides=dict(B='A')))
 
 
 class FreeChecks(unittest.TestCase):
@@ -55,7 +57,9 @@ class FreeBuild(unittest.TestCase):
                   dict(actor='XComLevelActor_131', label='Block', location=[-1728.0, -1100.0, 0.0], rotation=[0, 0, 0],
                        generated=BLOCK),
                   dict(actor='XComDecoFracLevelActor_17', label='Wall', location=[-1500.0, -1800.0, 16.0], rotation=[0, 5000, 0],
-                       generated=WALL)]
+                       generated=WALL),
+                  dict(actor='XComDecoFracLevelActor_17', label='Sided', location=[-1500.0, -2300.0, 16.0], rotation=[0, 0, 0],
+                       generated=SIDED)]
         cls.m = native_copy.build(native_copy.BuildState(BAR, out, 'Free', copies))
         cls.q = Package(out / 'Free.upk')
         cls.sec = {c['label']: c['export'] for c in cls.m['nativeCopies']['copies']}
@@ -116,6 +120,27 @@ class FreeBuild(unittest.TestCase):
         world = [frac_walls.world_box(b, matrix) for b in local]
         axes = frac_walls.columns(world, grid)
         self.assertFalse(len(axes) == len(saved) and all(np.allclose(a['box'], s['box'], atol=1.0) for a, s in zip(axes, saved)))
+
+    def test_a_wall_showing_one_side_on_both_faces(self):
+        # (the wall sides plan) its own mesh, side A's face slots on both its faces and side B's empty, its component's
+        # materials the donor's (the same slots bound as before)
+        import frac_wall
+        q = self.q
+        comp = q.own(self.sec['Sided'], 'FracturedStaticMeshComponent')
+        mesh = q.own(comp, 'StaticMesh')
+        self.assertNotEqual(mesh, q.own(q.own(self.sec['Wall'], 'FracturedStaticMeshComponent'), 'StaticMesh'))
+        lod = gen_mesh.read(q, mesh)['lods'][0]
+        pos = np.array(lod['positions'], float)
+        by_slot = {s['slot']: s for s in lod['sections']}
+        slots = frac_wall.RECIPE['slots']
+        self.assertEqual(len(lod['sections']), 6)
+        for slot in slots['sideB']:
+            self.assertEqual(by_slot[slot]['triangles'], 0, slot)
+        ys = []
+        for slot in slots['sideA']:
+            s = by_slot[slot]
+            ys += [pos[i][1] for i in lod['indices'][1][s['first']:s['first'] + 3 * s['triangles']]]
+        self.assertTrue(min(ys) < 0 < max(ys))
 
     def test_the_block_is_one_box_of_its_size(self):
         q = self.q

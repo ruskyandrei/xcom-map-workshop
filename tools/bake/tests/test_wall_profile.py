@@ -156,5 +156,112 @@ class Windowed(unittest.TestCase):
         self.assertEqual(corners(R, 'B'), [(10.0, 384.0), (10.0, 784.0)])
 
 
+class Sided(unittest.TestCase):
+    """Which of the look's sides each face shows (the wall sides plan): a face showing the other side takes that side's
+    half of the recipe, its textures mirrored along the wall about the frame's origin."""
+    R = wall_profile.as_measured(BAR)
+
+    def test_every_face_its_own_is_the_look_as_it_is(self):
+        for sides in (None, {}, dict(A='A'), dict(B='B'), dict(A='A', B='B')):
+            self.assertIs(wall_profile.sided(self.R, sides), self.R)
+
+    def test_a_face_showing_the_other_side_takes_its_half(self):
+        R = wall_profile.sided(self.R, dict(B='A'))
+        self.assertEqual(R['profile']['B'], self.R['profile']['A'])
+        self.assertEqual((R['slots']['sideB'], R['splits']['B']), (self.R['slots']['sideA'], self.R['splits']['A']))
+        self.assertEqual(sorted(R['faceUV']), ['0A', '0B', '1A', '1B'])
+        for slot in self.R['slots']['sideA']:
+            (a, b, c), (d, e, f) = self.R['faceUV']['%dA' % slot]
+            self.assertEqual(R['faceUV']['%dB' % slot], [[-a, b, c], [-d, e, f]])
+        for mine, theirs in zip(R['strips']['B'], self.R['strips']['A']):
+            self.assertEqual((mine['slot'], mine['face']), (theirs['slot'], theirs['face']))
+            if theirs['uv']:
+                self.assertEqual(mine['uv'], [[-r[0], r[1], r[2]] for r in theirs['uv']])
+        # side A and what the sides share stay as they were
+        for key in ('caps', 'colours', 'cell', 'lightmap', 'collisionY', 'sections', 'half', 'bottom', 'top'):
+            self.assertEqual(R[key], self.R[key], key)
+        self.assertEqual((R['profile']['A'], R['strips']['A']), (self.R['profile']['A'], self.R['strips']['A']))
+        # (the look's recipe itself untouched)
+        self.assertEqual(sorted(self.R['faceUV']), ['0A', '1A', '2B', '3B'])
+
+    def test_the_copied_face_shows_its_side_mirrored_along_the_wall(self):
+        # on every catalogued look: side X of a sided recipe at (x, z) is side S of the look at (-x, z)
+        import wall_measure
+        for e in looks.catalogue('wall')[0]['looks']:
+            R = e['recipe']
+            for shown in (dict(B='A'), dict(A='B'), dict(A='B', B='A')):
+                S = wall_profile.sided(R, shown)
+                for X, src in shown.items():
+                    self.assertEqual(S['profile'][X], R['profile'][src], e['mesh'])
+                    for z in sorted({round(za + f * (zb - za), 3) for (_, za), (_, zb) in zip(R['profile'][src], R['profile'][src][1:])
+                                     if zb > za for f in (0.3, 0.7)}):
+                        for x in (-150.0, 37.5, 410.0):
+                            got = wall_measure.surface_at(S, X, z, x)
+                            want = wall_measure.surface_at(R, src, z, -x)
+                            self.assertEqual(got[0], want[0], (e['mesh'], X, z))
+                            self.assertTrue(got[1] is None and want[1] is None or all(
+                                abs(p - q) < 1e-9 for p, q in zip(got[1], want[1])), (e['mesh'], X, z, got, want))
+
+    def test_one_side_on_both_faces_looks_the_same_turned_round(self):
+        # a wall from x0 to x1 turned a half turn (Flip sides: x0..x1 to -x1..-x0, its faces swapped) shows the same
+        R = wall_profile.sided(self.R, dict(B='A'))
+        for z in (100.0, 300.0, 5.0):
+            k = frac_wall.Profile(R).segment('A', z)
+            for x in (40.0, 250.0):
+                a = wall_measure_surface(R, 'A', k, x, z)
+                b = wall_measure_surface(R, 'B', k, -x, z)
+                self.assertEqual(a[0], b[0])
+                self.assertAlmostEqual(a[1][0], b[1][0])
+                self.assertAlmostEqual(a[1][1], b[1][1])
+
+    def test_sides_of_another_shape_are_refused(self):
+        for bad in ('A', ['A', 'B'], dict(B='C'), dict(C='A'), dict(A=None), dict(A='a')):
+            with self.assertRaises(wall_profile.NumbersError) as caught:
+                wall_profile.sided(self.R, bad)
+            self.assertEqual(caught.exception.code, 'sides')
+
+    def test_the_free_shape_shows_the_side_before_it_resizes(self):
+        R = wall_profile.free_shape(BAR, -10.0, 6.0, -16.0, 500.0, sides=dict(A='B'))
+        self.assertEqual(corners(R, 'A'), [(y - 4.0, z) for y, z in corners(R, 'B')])
+        # the UFO wall's side A at both faces: the outline A's on both, each moved with its face
+        look = looks.resolve('wall', ABDUCTOR)['recipe']
+        h = look['half']
+        R = wall_profile.free_shape(look, -h - 3.0, h + 3.0, look['bottom'], look['top'], sides=dict(B='A'))
+        self.assertEqual(corners(R, 'B'), corners(R, 'A'))
+        self.assertEqual(corners(R, 'A'), [(round(y + 3.0, 6), z) for y, z in corners(look, 'A')])
+
+    def test_a_side_reaching_past_the_middle_needs_the_faces_apart(self):
+        # the UFO wall's side B reaches 5.6 in past its centre line: on both faces it crosses itself at the look's own
+        # faces, which a plain wall there doesn't (thickened leaves the look's own faces unchecked)
+        look = looks.resolve('wall', ABDUCTOR)['recipe']
+        h, both_b = look['half'], dict(A='B')
+        wall_profile.free_shape(look, -h, h, look['bottom'], look['top'])
+        with self.assertRaises(wall_profile.NumbersError) as caught:
+            wall_profile.free_shape(look, -h, h, look['bottom'], look['top'], sides=both_b)
+        self.assertEqual(caught.exception.code, 'thickness')
+        least = wall_profile.least_faces(look, both_b)
+        self.assertAlmostEqual(least, 2 * h + wall_profile.THINNEST + 11.144, places=2)
+        self.assertIn('%g apart' % least, str(caught.exception))
+        R = wall_profile.free_shape(look, -least / 2, least / 2, look['bottom'], look['top'], sides=both_b)
+        self.assertAlmostEqual(wall_profile.thinnest(R)[0], wall_profile.THINNEST, places=2)
+        with self.assertRaises(wall_profile.NumbersError):
+            wall_profile.free_shape(look, -least / 2 + 0.01, least / 2, look['bottom'], look['top'], sides=both_b)
+        # a look whose sides both stay out of the middle takes either at its own faces
+        self.assertLessEqual(wall_profile.least_faces(BAR, dict(B='A')), 2 * BAR['half'])
+
+    def test_the_tidy_spelling_keeps_only_faces_showing_the_other_side(self):
+        self.assertEqual([wall_profile.tidy_sides(s) for s in (None, {}, dict(A='A', B='B'), dict(A='A', B='A'),
+                                                                 dict(A='B', B='B'), dict(B='A', A='B'))],
+                         [None, None, None, dict(B='A'), dict(A='B'), dict(A='B', B='A')])
+
+
+def wall_measure_surface(R, X, k, x, z):
+    """(slot, (u, v)) of side X's segment k of recipe R at (x, z), as the general path draws it."""
+    P = frac_wall.Profile(R)
+    (_, za), (_, zb) = P.sides[X][k], P.sides[X][k + 1]
+    slot, tex = P.surface(X, k, z)
+    return slot, tex(x, z, (z - za) / (zb - za) if zb > za else 0.0)
+
+
 if __name__ == '__main__':
     unittest.main()

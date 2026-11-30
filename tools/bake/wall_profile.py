@@ -3,9 +3,11 @@ its `profile`, `strips`, `splits` and heights; frac_wall.py's block "any look" s
 storey less takes out of it, and the free form's shape (custom geometry improvements plan, stage 2): a look's outline
 resized to a wall's faces, bottom and top, and a window of it for a band of a tall wall.
 
-The free form's shape, free_shape(R, y0, y1, z0, z1, band), in four steps:
+The free form's shape, free_shape(R, y0, y1, z0, z1, band, sides), in five steps:
 - the Bar look (wall_looks.json's, built by frac_wall.py's first path from its symmetric `section`) is written as a
   measured look (as_measured), so every free wall is built by the general path;
+- each face shows the side of the look the wall's `sides` names (sided): a face showing the other side takes that
+  side's half of the recipe, its textures mirrored along the wall (the wall sides plan);
 - the faces go to y0 (side B) and y1 (side A): each side's corners move with its face, so a trim stands as far proud
   of its face as it did (thickened); the collision across moves with the faces too;
 - the bottom goes to z0 and the top to z1 (heightened): the outline is raised to z0, then the height it lacks is put
@@ -16,6 +18,8 @@ The free form's shape, free_shape(R, y0, y1, z0, z1, band), in four steps:
 - a band [lo, hi] of a tall stretched wall is the outline between those heights (windowed): no bottom trims when lo is
   over the bottom, no top trims when hi is under the top, each strip's texture going on as it did on the whole.
 """
+import math
+
 from free_form import NumbersError
 
 STOREY_HEIGHT = 192.0           # the game's storey: what a storey less takes out of a measured look
@@ -222,12 +226,86 @@ def windowed(R, lo, hi):
     return dict(R, profile=profile, strips=strips, splits=splits, bottom=float(lo), top=float(hi))
 
 
-def free_shape(R, y0, y1, z0, z1, band=None):
-    """The free form's shape of a wall in the look of recipe `R` (the module's docstring): its faces at y0 and y1, its
-    bottom and top at z0 and z1, and a band [lo, hi] of it when given."""
+def shown_sides(sides):
+    """A wall's `sides` (which of its look's sides each face shows: {face: 'A' or 'B'}, a face left out showing its
+    own) as both faces' {'A': side, 'B': side}; NumbersError ('sides') for anything else."""
+    if sides is None:
+        return dict(A='A', B='B')
+    if not isinstance(sides, dict) or not set(sides) <= {'A', 'B'} or any(v not in ('A', 'B') for v in sides.values()):
+        raise NumbersError('sides', "a wall's sides say which of its look's sides each face shows: {A, B}, each 'A' or "
+                           "'B' (it has %r)" % (sides,))
+    return dict(A=sides.get('A', 'A'), B=sides.get('B', 'B'))
+
+
+def mirrored_fit(fit):
+    """A texture [[a, b, c], [d, e, f]] (u and v = a x + b (z or t) + c) mirrored along the wall about the frame's
+    origin: x read as -x."""
+    return [[-float(r[0]) + 0.0, r[1], r[2]] for r in fit]
+
+
+def sided(R, sides):
+    """The measured look `R` with each face showing the side of the look its wall's `sides` names (shown_sides; the
+    wall sides plan): a face X that shows side S takes S's outline, strips, face slots, splits and face textures, each
+    texture mirrored along the wall about the frame's origin (u at x read at -x), so the face shows what S shows read
+    the right way round from its own side, and a wall that shows one side on both faces looks the same turned round.
+    What the sides share (caps, the inside faces, colours, cells, lightmap, collision, sections) stays. `R` itself
+    when every face shows its own side."""
+    shown = shown_sides(sides)
+    copied = [X for X in 'AB' if shown[X] != X]
+    if not copied:
+        return R
+    profile, strips, splits = dict(R['profile']), dict(R['strips']), dict(R['splits'])
+    slots = dict(R['slots'])
+    face_uv = {k: v for k, v in R['faceUV'].items() if k[-1] not in copied}
+    for X in copied:
+        S = shown[X]
+        profile[X] = [list(c) for c in R['profile'][S]]
+        strips[X] = [dict(s, uv=mirrored_fit(s['uv'])) if s.get('uv') else dict(s) for s in R['strips'][S]]
+        slots['side' + X] = list(R['slots']['side' + S] or [])
+        splits[X] = list(R['splits'][S])
+        for key, fit in R['faceUV'].items():
+            if key[-1] == S:
+                face_uv[key[:-1] + X] = mirrored_fit(fit)
+    return dict(R, profile=profile, strips=strips, slots=slots, splits=splits, faceUV=dict(sorted(face_uv.items())))
+
+
+def tidy_sides(sides):
+    """A wall's `sides` in the one spelling a project keeps: only the faces that show the other side, None when every
+    face shows its own (shown_sides checks it)."""
+    shown = shown_sides(sides)
+    out = {X: shown[X] for X in 'AB' if shown[X] != X}
+    return out or None
+
+
+def least_faces(R, sides):
+    """The least distance between a wall's faces at which the look of recipe `R` (as_measured's or a measured look's),
+    each face showing the side `sides` names, keeps its outline THINNEST thick everywhere (moving the faces apart
+    thickens it as much at every height: thickened), up to the next thousandth."""
     if not measured(R):
         R = as_measured(R)
-    R = thickened(R, y0, y1)
+    least, _ = thinnest(sided(R, sides))
+    return math.ceil((2 * float(R['half']) + THINNEST - least + 1e-6) * 1000) / 1000 + 0.0
+
+
+def free_shape(R, y0, y1, z0, z1, band=None, sides=None):
+    """The free form's shape of a wall in the look of recipe `R` (the module's docstring): each face showing the side
+    of the look `sides` names (sided), its faces at y0 and y1, its bottom and top at z0 and z1, and a band [lo, hi] of
+    it when given."""
+    if not measured(R):
+        R = as_measured(R)
+    shown = sided(R, sides)
+    out = thickened(shown, y0, y1)
+    if shown is not R:
+        # (a side that reaches in past the centre line, shown on both faces, can cross itself even at the look's own
+        # faces, which thickened lets pass unchecked)
+        least, at = thinnest(out)
+        if least < THINNEST:
+            raise NumbersError('thickness', "a wall whose faces show its look's sides %s, with its faces %g..%g, leaves "
+                               "its outline %g thick at %g over its floor (a side reaches in past the wall's middle; "
+                               "its faces %g apart at least take it)"
+                               % ('/'.join(shown_sides(sides)[X] for X in 'AB'), y0, y1, least, at,
+                                  least_faces(R, sides)))
+    R = out
     R = heightened(R, z0, z1)
     if band is not None:
         R = windowed(R, float(band[0]), float(band[1]))
