@@ -721,8 +721,11 @@ map has placed, 250 on the Bar and 175 on the Temple Ship.
   along one line straight down through the tile's centre, so a plate is the tile's floor only where its top is over
   the ground there, and that line meets a piece's collision, which often stands a few units over its drawn surface
   (F-83): the ground here is the collision's (`collision.json`; the drawn mesh until it comes, or where it can't be
-  read). Placed from the Add panel, or pasted (or carried from another map) on its own, a floor's top goes 1 unit
-  over the highest ground under the centres of the tiles it covers where it lands, as **Fit to ground** puts it; a
+  read). A piece that collides with nothing is no ground, as the game's line passes through it (a background
+  mountain range's hull round the whole map, a locomotive). Placed from the Add panel, or pasted (or carried from
+  another map) on its own, a floor's top goes 1 unit over the highest ground under the centres of the tiles it
+  covers where it lands, as **Fit to ground** puts it, the piece under the cursor counting as ground by its drawn
+  surface though it collides with nothing (a floor put on a locomotive's roof stands on it); a
   move, a resize, a typed height, a Shift+drag copy and a paste of several floors or of a floor with other pieces
   keep their heights. The section says how far its top is over the ground at each tile's centre (or that it is
   below it), and Fit to ground raises or lowers it to 1 unit over the highest of them. Over a ramp's sloped tiles a plate makes a flat

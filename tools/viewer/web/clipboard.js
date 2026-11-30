@@ -291,7 +291,8 @@ export function createClipboard({ $, actorPose, addedEffect, addedLight, addedOb
   // level puts it on its levels: align.js). `turns`: the quarter turns R gave the placing.
   function dropTarget(clip, at, turns = 0) {
     if (!at) return null;
-    let point = pick(...at)?.point;
+    const hit = pick(...at);
+    let point = hit?.point;
     // over nothing: on the ground grid's plane on a map (Clear map plan, section 3), else level with where it was copied
     const plane = !builderMode && data?.scope === 'map' && !data.preview && data.tileGrid?.origin ? groundHeight() : clip.pivot[2];
     if (!point) point = rayAt(...at).ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), -plane), new THREE.Vector3());
@@ -309,9 +310,12 @@ export function createClipboard({ $, actorPose, addedEffect, addedLight, addedOb
     // an invisible floor alone (the Add panel's, a pasted one, one carried from another map: startPlacing marks it): its
     // top FLOOR_CLEARANCE over the highest ground under the centres of the tiles it covers where it would land, as Fit
     // to ground puts it (cover_wiring.js placedFloorTop; KB-4), whatever the snap: the placement's own height, rounded
-    // to nothing. (Its pivot, the Add panel's tile centre or a copy's corner, is at its top.)
+    // to nothing. (Its pivot, the Add panel's tile centre or a copy's corner, is at its top.) The piece the cursor is on
+    // counts as ground though it collides with nothing (a locomotive the game's floor trace passes through: the floor
+    // put on it stands on its top); no other such piece does (groundAt).
     if (clip.groundFloor) {
-      const e = clip.entries[0], top = placedFloorTop(e.source.cover, placeMove(clip, [x, y, z], turns).multiply(e.matrix), z);
+      const on = hit ? roots.get(hit.object.userData.objectId) ?? null : null;
+      const e = clip.entries[0], top = placedFloorTop(e.source.cover, placeMove(clip, [x, y, z], turns).multiply(e.matrix), z, on);
       if (top != null) z = top;
     }
     return [x, y, z];

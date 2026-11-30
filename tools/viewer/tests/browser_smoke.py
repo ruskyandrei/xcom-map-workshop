@@ -3584,9 +3584,19 @@ def check_cover(page):
     page.locator('.libitem[data-id="invisible-floor"]').click()
     # the ground's collision (collision.json), asked for as the entry is chosen: the floor goes 1 unit over it
     page.wait_for_function('viewer.collisionRead() !== null', timeout=60000)
-    page.mouse.move(cx, cy)
+    # over the map's own ground, near the tile grid's middle (off the map, a backdrop that collides with nothing is no
+    # ground: the game's floor trace passes through it)
+    spot = page.evaluate("""() => { const g = viewer.data.tileGrid, [ox, oy] = g.origin, [nx, ny] = g.dimensions;
+      for (let r = 0; r < Math.max(nx, ny); r++) for (const [i, j] of [[r, 0], [-r, 0], [0, r], [0, -r]]) {
+        const x = ox + 96 * (Math.floor(nx / 2) + i) + 48, y = oy + 96 * (Math.floor(ny / 2) + j) + 48, z = viewer.groundAt(x, y, 4096);
+        if (z != null) return [x, y, z]; }
+      return null; }""")
+    assert spot, 'no ground on the tile grid'
+    look_down(page, spot, 900)
+    fx, fy = page.evaluate('p => viewer.screenOf(p)', spot)
+    page.mouse.move(fx, fy)
     page.wait_for_function('viewer.placing()?.ghost.visible')
-    page.mouse.click(cx, cy)
+    page.mouse.click(fx, fy)
     page.wait_for_function('n => viewer.roots.size === n + 1', arg=count)
     page.keyboard.press('p')
     assert page.locator('#details h2').inner_text() == 'Invisible floor' and page.locator('#coverHead').text_content() == 'Invisible floor'
@@ -3630,6 +3640,51 @@ def check_cover(page):
     check_floor_paste(page, cx, cy)
     for _ in range(4):      # the width, Fit to ground, the Z typed, the placing
         page.keyboard.press('Control+z')
+    assert page.evaluate('viewer.roots.size') == count and page.evaluate('viewer.changes().total') == 0
+    check_floor_on_no_collision(page, count)
+
+
+def check_floor_on_no_collision(page, count):
+    """A piece that collides with nothing is no ground, as the game's floor trace passes through it (LSmallScout_River's
+    background mountains, scaled 80 times, wrap the map in a hull whose top is 10526 up: an invisible floor from the Add
+    panel went up there); a floor placed with the cursor on such a piece stands on its top all the same (a locomotive
+    that collides with nothing, Bar's bus stop here). Undone after."""
+    # (the largest such prop, 1 to 8 levels tall, standing on other ground, measured with it hidden; then, shown, it
+    # changes nothing: the ground under it is what the game finds, not its roof)
+    piece = page.evaluate("""() => {
+      const out = [];
+      for (const r of viewer.roots.values()) {
+        const s = r.userData.source, b = r.visible && s.collides === false && !s.environment && !s.cover && !s.added
+          && r.userData.parts?.length && viewer.pieceBox(s.id);
+        if (!b || b[1] - b[0] < 150 || b[3] - b[2] < 150 || b[5] - b[4] > 512) continue;
+        const at = [(b[0] + b[1]) / 2, (b[2] + b[3]) / 2];
+        r.visible = false;
+        const below = viewer.groundAt(at[0], at[1], b[5] + 96);
+        r.visible = true;
+        if (below != null && b[5] - below >= 64 && Math.abs(b[4] - below) <= 64)
+          out.push({ id: s.id, at, top: b[5], below, ground: viewer.groundAt(at[0], at[1], b[5] + 96), area: (b[1] - b[0]) * (b[3] - b[2]) });
+      }
+      return out.sort((a, b) => b.area - a.area)[0] ?? null; }""")
+    if not piece:
+        return skip('cover-no-collision', 'the map has no piece that collides with nothing standing over other ground')
+    assert piece['ground'] == piece['below'], piece
+    page.evaluate('viewer.select(null)')
+    page.keyboard.press('p')
+    page.locator('#libKind').select_option('Invisible')
+    page.locator('.libitem[data-id="invisible-floor"]').click()
+    look_down(page, [*piece['at'], piece['top']], 900)
+    at = page.evaluate('p => viewer.screenOf(p)', [*piece['at'], piece['top']])
+    under = page.evaluate('([x, y]) => { const h = viewer.pick(x, y); return h ? viewer.roots.get(h.object.userData.objectId)?.userData.source.id : null; }', at)
+    assert under == piece['id'], (under, piece)
+    page.mouse.move(*at)
+    page.wait_for_function('viewer.placing()?.ghost.visible')
+    page.mouse.click(*at)
+    page.wait_for_function('n => viewer.roots.size === n + 1', arg=count)
+    top = page.evaluate('viewer.editState().added[0].location[2]')      # (a floor's location is its top)
+    assert piece['ground'] + 32 < top <= piece['top'] + 1.5, (top, piece)
+    page.evaluate('document.activeElement?.blur?.()')
+    page.keyboard.press('Control+z')
+    page.keyboard.press('Escape')
     assert page.evaluate('viewer.roots.size') == count and page.evaluate('viewer.changes().total') == 0
 
 

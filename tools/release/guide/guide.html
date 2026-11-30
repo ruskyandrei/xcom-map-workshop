@@ -1776,7 +1776,9 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
   <li><b>Placed from the list or pasted on its own, its top goes just above the ground</b> under the centres of its
     tiles, which is where the game looks for a floor: 1 unit over the highest of them, as
     <b class="ui">Fit to ground</b> puts it. The ground there is the game's collision, which can stand a few units
-    above the ground you see, so a floor may look raised. Moving it, sizing it or typing its height keeps the height
+    above the ground you see, so a floor may look raised. A piece that units walk through (one that collides with
+    nothing, such as a locomotive or the hills round a map) is no ground there, except the one under the cursor: a
+    floor placed on a locomotive's roof stands on the roof. Moving it, sizing it or typing its height keeps the height
     you give it, and so does a paste of several floors or of a floor with other pieces; the piece panel says how high
     it stands, and Fit to ground puts it back just above the ground.</li>
   <li><b>Over a ramp, a floor makes the tile flat</b>, so a soldier on it gets cover. A floor gives no cover itself,
