@@ -211,6 +211,9 @@ export function createCoverWiring({ $, alongLine, camera, editChanged, gizmo, gr
     const higher = z => { if (z != null && (top == null || z > top)) top = z; };
     for (const root of roots.values()) {
       const source = root.userData.source;
+      // (a pose set or undone this moment has its world matrix made at the next frame: the gizmo's apply only flags
+      // it, and an undo's refreshes measure before that frame)
+      if (root.matrixWorldNeedsUpdate) root.updateMatrixWorld();
       if (!root.visible || source.cover || source.environment || !root.userData.parts?.length
           || !groundRay.ray.intersectsBox(groundBox(root))) continue;
       if (!meetsTraces(source)) {

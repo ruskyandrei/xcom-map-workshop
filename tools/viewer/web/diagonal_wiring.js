@@ -36,8 +36,8 @@
 // on and the project's marks are editor_state.js's.
 import * as THREE from 'three';
 import { onHub } from './edit_hub.js';
-import { clearedParts, data, diagonalCarried, diagonalOn, effectsOn, foreignTemplates, lastBuild, lightsOn, missionMoves, pieces,
-         projectDiagonal, projectMissions, roots, setDiagonalCarried, setDiagonalOnValue, setProjectDiagonal, spawnsOn,
+import { clearedParts, data, diagonalCarried, diagonalOn, effectsOn, foreignTemplates, lastBuild, lightsOn, lineCollision, missionMoves,
+         pieces, projectDiagonal, projectMissions, roots, setDiagonalCarried, setDiagonalOnValue, setProjectDiagonal, spawnsOn,
          volumesOn, zonesOn } from './editor_state.js';
 import { CORNERS, KIND_WORDS, TILE_SIZE, addMark, areaWords, builtWords, carryMark, cornerKey, cornerNear, deleteMark,
          marksNow, heightOf, middleOf, moveMark, ownMarks, resetMark, reworkAreas, reworkWords, reworkedBy, setCorners,
@@ -68,7 +68,7 @@ function warnMap() {
   return warnTexture;
 }
 
-export function createDiagonalWiring({ $, camera, controls, flashHint, gizmo, lightButton, pickables, projector,
+export function createDiagonalWiring({ $, camera, controls, flashHint, gizmo, groundAt, lightButton, pickables, projector,
                                        projectsAvailable, rayAt, renderer, restingHint, select, setEffectsShown,
                                        setLightsShown, setSpawnsShown, setVolumesShown, setZonesShown, stopPickBox,
                                        world }) {
@@ -88,15 +88,34 @@ export function createDiagonalWiring({ $, camera, controls, flashHint, gizmo, li
   // (a mark a copy carries goes with the copy: it is turned by hand, but not moved or deleted on its own)
   const withCopy = m => m.kind === 'carried' && !m.from;
 
-  // A tile's floor height (the map's saved floor there, else the floor under the pointer or the level's bottom), and
-  // its points in the world (game axes): its middle, a corner's dot, a corner of its outline.
+  // A tile's floor height, and its points in the world (game axes): its middle, a corner's dot, a corner of its
+  // outline. The floor is the ground a line down through the tile's middle meets within the tile's level, as the
+  // game's floor trace looks (from 30 over the level's middle to 34 under it; cover_wiring.js groundAt: the map's
+  // collision, pieces that collide with nothing left out), kept in `measured` until the scene or the map's collision
+  // changes (measuredFloor); else the map's mark's own floor, the map's saved floor there, the floor under the pointer
+  // or the level's bottom. The saved floors are the base map's: on a cleared map with a ship laid over its old ground
+  // a mark was drawn 42 units in the air over the ship's floor (new_farm_map_complete's crashed scout: saved floor 50,
+  // the ship's floor 11), and a map's mark moved to another tile kept its home tile's floor.
   const floors = new Map();
   function floorsNow() {
     floors.clear();
     for (const f of data?.tactical?.floorTiles ?? []) floors.set(tileKey(f.tile), f.location[2]);
   }
-  const floorOf = (tile, own = null) => own?.floor ?? floors.get(tileKey(tile)) ?? (hover && tileKey(hover.tile) === tileKey(tile) ? hover.z : null)
-    ?? corner()[2] + TILE_SIZE[2] * tile[2] + 1;
+  const measured = new Map();
+  let measuredWith;
+  function measuredFloor(tile) {
+    if (measuredWith !== lineCollision) { measured.clear(); measuredWith = lineCollision; }
+    const key = tileKey(tile);
+    if (!measured.has(key)) {
+      const c = corner(), bottom = c[2] + TILE_SIZE[2] * tile[2];
+      const g = groundAt(c[0] + TILE_SIZE[0] * (tile[0] + 0.5), c[1] + TILE_SIZE[1] * (tile[1] + 0.5), bottom + TILE_SIZE[2] / 2 + 30);
+      measured.set(key, g != null && g >= bottom + TILE_SIZE[2] / 2 - 34 ? g : null);
+    }
+    return measured.get(key);
+  }
+  const floorHere = tile => measuredFloor(tile) ?? floors.get(tileKey(tile));
+  const floorOf = (tile, own = null) => measuredFloor(tile) ?? own?.floor ?? floors.get(tileKey(tile))
+    ?? (hover && tileKey(hover.tile) === tileKey(tile) ? hover.z : null) ?? corner()[2] + TILE_SIZE[2] * tile[2] + 1;
   const at = (tile, fx, fy, z) => gameToView([corner()[0] + TILE_SIZE[0] * (tile[0] + fx), corner()[1] + TILE_SIZE[1] * (tile[1] + fy), z + 3]);
   const dotAt = (tile, c, z) => at(tile, 0.5 + c[0] * DOT, 0.5 + c[1] * DOT, z);
 
@@ -266,9 +285,9 @@ export function createDiagonalWiring({ $, camera, controls, flashHint, gizmo, li
   }
 
   // ---------------------------------------------------------------- the tile under the pointer
-  // The tile a screen point falls on: along the pointer's ray, the first drawn and uncut surface that is one of the
-  // map's saved floors there (a surface within 16 units of the floor of its tile), else the first that faces up (a
-  // floor the project makes), else the ground's plane; null off the grid. With the point it fell on (game axes).
+  // The tile a screen point falls on: along the pointer's ray, the first drawn and uncut surface that is its tile's
+  // floor (within 16 units of floorHere's), else the first that faces up, else the ground's plane; null off the grid.
+  // With the point it fell on (game axes).
   function tileAt(clientX, clientY) {
     const c = corner(), dims = data?.tileGrid?.dimensions;
     if (!c || !dims) return null;
@@ -282,7 +301,7 @@ export function createDiagonalWiring({ $, camera, controls, flashHint, gizmo, li
       if (!root?.visible || root.userData.source.environment
           || !(root.userData.clippingPlanes || []).every(p => p.distanceToPoint(h.point) >= -0.01)) continue;
       const point = [h.point.x, h.point.z, h.point.y], tile = tileOf([point[0], point[1], point[2] + 4], c);
-      const floor = floors.get(tileKey(tile));
+      const floor = floorHere(tile);
       if (floor !== undefined && Math.abs(floor - point[2]) < 16) return inGrid({ tile, z: floor, point });
       if (!up && h.face && normal.copy(h.face.normal).transformDirection(h.object.matrixWorld).y > 0.7) up = { tile, z: point[2], point };
     }
@@ -675,6 +694,7 @@ export function createDiagonalWiring({ $, camera, controls, flashHint, gizmo, li
   // After an edit, an undo or a change of the scene's pieces: the marks that follow their pieces worked out again, the
   // marks drawn, the picked ones that are gone let go, the panel and the gizmo.
   function refresh() {
+    measured.clear();       // (a piece moved, added or deleted may change a tile's floor)
     setDiagonalCarried(carriedNow());
     const now = new Set(marks().map(m => m.key));
     for (const k of [...picked]) if (!now.has(k)) picked.delete(k);

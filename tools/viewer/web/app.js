@@ -835,8 +835,8 @@ const { lightButton, setNormalView, syncLights, viewByKey } = createViews({
 // the views, whose switches it calls.
 const { deletePicked, markClip, diagonalClick, diagonalEntries, diagonalGizmo, diagonalKey, drawDiagonal, hoverDiagonal,
         diagonalWarnings, pickedMarks, setDiagonalShown, startDiagonalPlacing, stopDiagonalPlacing } = createDiagonalWiring({
-  $, camera, controls, flashHint, gizmo, lightButton, pickables, projector, projectsAvailable, rayAt, renderer,
-  restingHint: () => restingHint(), select, setEffectsShown,
+  $, camera, controls, flashHint, gizmo, groundAt: (x, y, fromZ) => groundAt(x, y, fromZ), lightButton, pickables, projector,
+  projectsAvailable, rayAt, renderer, restingHint: () => restingHint(), select, setEffectsShown,
   setLightsShown, setSpawnsShown, setVolumesShown, setZonesShown, stopPickBox, world });
 // Select all of a kind (select_kind.js): every drawn piece or effect of a picked one's kind, the button and the
 // selection made; after the Buildings view, whose box select's slack it reads.

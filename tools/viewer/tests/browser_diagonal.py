@@ -203,6 +203,30 @@ def check_diagonal(browser, url, open_viewer):
     for _ in range(4):
         page.keyboard.press('Control+z')
     assert page.evaluate(carried) == [] and page.evaluate('viewer.editState().diagonalCover') is None
+    # a mark stands on its tile's floor as the scene has it now, not the map's saved floor (new_farm_map_complete: on a
+    # cleared map with a ship laid over the farm's old ground, a mark stood 42 units in the air over the ship's floor):
+    # the scout's floor piece under (39, 12, 0) raised 20 units, the picked mark's gizmo rises with it; undone, back
+    saved_floor = page.evaluate("viewer.data.tactical.floorTiles.find(f => f.tile.join() === '39,12,0')")
+    under = page.evaluate("""a => [...viewer.roots.values()].find(r => r.userData.source.actor === a
+                                                                  && !r.userData.source.added).userData.source.id""", saved_floor['actor'])
+    z0 = saved_floor['location'][2]
+
+    def mark_z(z):
+        page.evaluate('viewer.setDiagonalShown(true)')
+        click([39, 12, 0], None, z)
+        assert page.evaluate('viewer.pickedMarks()') == ['39,12,0'], page.evaluate('viewer.pickedMarks()')
+        return page.evaluate('viewer.diagonalGizmo().at[2]')
+    assert abs(mark_z(z0) - (z0 + 3)) < 0.5, (mark_z(z0), z0)
+    page.evaluate('id => viewer.select(id)', under)
+    pose = page.evaluate('viewer.gizmo.pose()')
+    page.evaluate('l => viewer.gizmo.setPose(l, null)', [pose['location'][0], pose['location'][1], pose['location'][2] + 20])
+    raised = mark_z(z0 + 20)
+    assert abs(raised - (z0 + 23)) < 0.5, (raised, z0)
+    page.evaluate('viewer.select(null)')
+    page.keyboard.press('Control+z')
+    assert abs(mark_z(z0) - (z0 + 3)) < 0.5, (mark_z(z0), z0)
+    page.keyboard.press('Escape')
+    assert page.evaluate('viewer.changes().total') == 0
     assert not errors, errors
     page.close()
     return dict(marks=len(marks), reworked=reworked)
