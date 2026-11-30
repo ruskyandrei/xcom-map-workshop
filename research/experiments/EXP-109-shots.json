@@ -1,0 +1,13 @@
+{"map": "URB_Bar", "project": "00000000-0000-4000-8000-0000000e9109", "shots": [
+ {"out": "EXP-109-north.png", "title": "EXP-109: the three walls from the north (their faces A, toward +y)",
+  "target": [-1150, -960, 150], "camera": [0, 1100, 500],
+  "marks": [
+   {"n": "1", "at": [-1728, -950, 250], "color": "#ffffff", "r": 36, "text": "W1, as the look: side A, pub panelling under dark red brick"},
+   {"n": "2", "at": [-1152, -950, 250], "color": "#5ad17a", "r": 36, "text": "W2, both faces side A: the same as 1 here"},
+   {"n": "3", "at": [-576, -950, 250], "color": "#ff9a3c", "r": 36, "text": "W3, both faces side B: white tiles with black diamonds under black tiles here"}]},
+ {"out": "EXP-109-south.png", "title": "EXP-109: the three walls from the south (their faces B, toward -y)",
+  "target": [-1150, -960, 150], "camera": [0, -1100, 500],
+  "marks": [
+   {"n": "1", "at": [-1728, -970, 250], "color": "#ffffff", "r": 36, "side": "left", "text": "W1, as the look: side B, white tiles with black diamonds under black tiles"},
+   {"n": "2", "at": [-1152, -970, 250], "color": "#5ad17a", "r": 36, "side": "left", "text": "W2, both faces side A: panelling under brick here too"},
+   {"n": "3", "at": [-576, -970, 250], "color": "#ff9a3c", "r": 36, "side": "left", "text": "W3, both faces side B: the same as 1 here"}]}]}

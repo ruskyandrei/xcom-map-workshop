@@ -45,6 +45,8 @@ import subprocess
 import sys
 import threading
 
+import wall_profile
+
 HERE = Path(__file__).resolve().parent
 FOLDER = HERE / 'looks'
 # each kind: its catalogue file, its measurer module, the script that writes the catalogue
@@ -183,20 +185,12 @@ def listing(kind, folder=None):
     return {'kind': kind, 'measure': data.get('measure'), 'looks': out}
 
 
-def _profile_module():
-    if str(HERE) not in sys.path:
-        sys.path.insert(0, str(HERE))
-    import wall_profile
-    return wall_profile
-
-
 def side_facts(R):
     """What the page's Faces row (the wall sides plan) needs of a wall look's recipe `R`: dict(alike: whether showing
     one side on both faces changes nothing to be seen (sides_alike), least {A, B}: the least distance between a wall's
     faces at which both faces showing that side build (wall_profile.least_faces: more than the look's own thickness
     where that side reaches in past the middle)). None for a recipe that doesn't hold them (an older catalogue's, a
     test's)."""
-    wall_profile = _profile_module()
     try:
         return dict(alike=sides_alike(R), least=dict(A=wall_profile.least_faces(R, dict(B='A')),
                                                      B=wall_profile.least_faces(R, dict(A='B'))))

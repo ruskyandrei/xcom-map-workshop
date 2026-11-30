@@ -2389,6 +2389,23 @@ URB_OfficePaper; read back in unattended runs in the LWR 2.x lab copy, out folde
 - **Not known.** The rule for the cut-out box's height (one reading of five did not fit the floor volume's bottom +
   104), and at what height over the mask the game draws a cut wall's edge.
 
+### F-282: A made wall's face can show the other side of its look: the slot's material on the opposite face draws as the original
+**Verified** (30 November 2026, [EXP-109](experiments/EXP-109-wall-sides.md): a baked build on URB_Bar, played
+unattended in the LWR 2.x lab copy).
+- **What was done.** The wall sides plan's stage A: a free-form wall's `sides` names which of its look's sides each
+  face shows. The Build copies that side's half of the look's recipe onto the face (wall_profile.sided: the outline,
+  strips, face slots, splits and face textures, each texture mirrored along the wall about the frame's origin) and
+  reads the face's painted colours from the mirrored place on the side it shows (frac_walls.copied_halves). The side
+  no longer shown keeps its slots in the mesh with no triangles.
+- **Seen.** A copied face draws in the game as the side it copies: the same materials, texture size and upright, the
+  paint's variation, lit as any face is, nothing black or missing; after an HE grenade the faces round the break keep
+  the copied material, as the wall's own face does.
+- **Rule kept.** A wall's ends and its openings' sides draw in the material of the side its face A shows (the
+  general path's faces across the wall), so a wall showing side B on both faces has ends in side B's material.
+- **Limit.** A side that reaches in past the wall's middle (30 catalogued looks: the UFO and supply ship walls,
+  some warehouse walls) crosses itself on both faces at the look's own thickness: refused (`thickness`), with the
+  least distance between the faces that takes it; the editor greys that choice out until the wall is that thick.
+
 ### F-157: Terror civilians stand on the map's stored tiles before the battle's rebuild, so a deleted piece's raised floors put them in the air
 **Verified** (22 November 2026: a user's report; read offline from the game's scripts and the reported built map;
 the fix played the same day in [EXP-92](experiments/EXP-92-civilians-and-copy-patch.md): on the build without it 2
