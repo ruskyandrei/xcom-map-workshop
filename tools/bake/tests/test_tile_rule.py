@@ -102,6 +102,56 @@ class Sweeps(unittest.TestCase):
         self.assertEqual(self.world.overlaps((0, 0, 50), (48, 48, 32), 'occupancy'), [])
 
 
+def mesh_piece(name, tris):
+    """A piece met by its triangles (a mesh with no simple collision): `tris` (t by 3 by 3), each one's corners
+    clockwise seen from its front, as the game's meshes have them."""
+    piece = tile_world.solid_piece(name, 'XComDestructibleActor', [])
+    el = tile_world.Triangles(np.asarray(tris, float), piece)
+    for part in (piece.box_solids, piece.line_solids, piece.engine_box, piece.engine_line, piece.occupancy):
+        part.append(el)
+    piece.bounds.append((el.lo, el.hi))
+    return piece
+
+
+class TriangleSweeps(unittest.TestCase):
+    """A box against a mesh's triangles (F-288): met from either side, its normal the way the contact came; a line
+    from the front only, its normal the triangle's."""
+    FRONT = [[100, -50, 0], [100, 50, 0], [100, 0, 100]]          # its front toward -x
+    BACK = [[100, 50, 0], [100, -50, 0], [100, 0, 100]]           # the same one wound the other way
+
+    def world(self, tri):
+        w = tile_world.World.empty()
+        w.add(mesh_piece('mesh', [tri]))
+        return w
+
+    def test_a_triangles_front_is_where_its_corners_run_clockwise(self):
+        piece = mesh_piece('mesh', [self.FRONT])
+        self.assertTrue(np.allclose(piece.box_solids[0].normal[0], (-1, 0, 0)))
+
+    def test_a_box_meets_a_triangle_from_either_side(self):
+        for tri in (self.FRONT, self.BACK):
+            with self.subTest(tri=tri):
+                h = self.world(tri).trace((0, 0, 50), (300, 0, 50), (1, 1, 8))
+                self.assertAlmostEqual(h['time'] * 300, 99.0, places=6)
+                self.assertTrue(np.allclose(h['normal'], (-1, 0, 0)))
+
+    def test_a_line_meets_a_triangle_from_its_front_only(self):
+        self.assertAlmostEqual(self.world(self.FRONT).trace((0, 0, 50), (300, 0, 50))['time'] * 300, 100.0, places=6)
+        self.assertIsNone(self.world(self.BACK).trace((0, 0, 50), (300, 0, 50)))
+
+    def test_a_boxs_normal_is_the_way_its_contact_came(self):
+        # a strand lying almost flat, its near edge across the sweep: the box's face meets that edge, so the normal is
+        # straight back along the sweep, not the strand's own (which faces up)
+        strand = [[100, -10, 50], [100, 10, 50], [140, 0, 53]]
+        piece = mesh_piece('strand', [strand])
+        self.assertGreater(abs(float(piece.box_solids[0].normal[0][2])), 0.99)
+        w = tile_world.World.empty()
+        w.add(piece)
+        h = w.trace((0, 0, 50), (300, 0, 50), (1, 1, 8))
+        self.assertAlmostEqual(h['time'] * 300, 99.0, places=6)
+        self.assertTrue(np.allclose(h['normal'], (-1, 0, 0)))
+
+
 class Corner(unittest.TestCase):
     """A floor of one piece and a wall turned 45 degrees across the corner of tile (1, 1, 0)."""
 
@@ -205,6 +255,33 @@ class FarmMarks(unittest.TestCase):
         r = FINDER.finder(self.world, self.tiles, (49, 29, 0))
         self.assertTrue(r['cover']['flags'] & 0xF)       # a diagonal passes there
         self.assertFalse(r['diagonal'])
+
+
+@unittest.skipUnless(FARM and FARM.exists(), NO_FARM)
+class FarmBales(unittest.TestCase):
+    """CsmallScout_Farm's hay bales collide by their triangles (no simple collision). The straight rule gives the
+    tiles beside them the bake's cover bit for bit: low cover, both step-outs and the climb onto the bale (F-288:
+    it gave them none)."""
+
+    @classmethod
+    def setUpClass(cls):
+        import lighting_records as lighting
+        cls.p = lighting.Package(FARM)
+        cls.tiles, cls.cover, cls.locs = FINDER.inputs(cls.p)
+        cls.world = tile_world.World(cls.p)
+
+    def test_the_bales_are_met_by_their_triangles(self):
+        bales = [pc for pc in self.world.pieces if any(isinstance(el, tile_world.Triangles) for el in pc.box_solids)]
+        self.assertGreater(len(bales), 80)
+
+    def test_the_rule_gives_the_baked_cover_beside_a_bale(self):
+        for t, baked in (((20, 20, 2), 0x108888), ((16, 9, 2), 0x84444), ((15, 15, 2), 0x42022),
+                         ((12, 10, 2), 0x4822a)):
+            with self.subTest(tile=t):
+                self.assertEqual(self.cover[t], baked)
+                r = tile_rule.cover(self.world, self.tiles, t, False)
+                self.assertEqual('%06x' % r['flags'], '%06x' % baked)
+                self.assertLessEqual(max(abs(r['location'][k] - self.locs[t][k]) for k in range(3)), 0.15)
 
 
 @unittest.skipUnless(FARM and FARM.exists(), NO_FARM)

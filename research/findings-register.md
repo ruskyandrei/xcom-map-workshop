@@ -2520,6 +2520,34 @@ with three landing zones of their own; read from `CIN_DropshipIntros`, the map a
 - **Not known.** How many of the 139 saved places stand more than 518 from their Skyrangers (F-97 counted 99 within
   a tile), and what the flight looks like on each.
 
+### F-288: The Build's tile rule gave no cover beside a piece met by its triangles (a hay bale)
+**Fixed and verified** (30 November 2026: read off a quick Build of a farm project, whose tiles beside hay bales on
+their tiles' middles had no cover, then off CsmallScout_Farm as the game ships it.)
+- **Seen.** A Build's tiles near its changes are written by the Build's own reading of the game's tile build
+  (F-157). Beside every copied hay bale they read no cover on any side. The same reading run on CsmallScout_Farm
+  itself gave its own bales' tiles none either, where the bake has low cover with a climb onto the bale: 130 of
+  131 sides lost, and 11 more where the sweep met nothing.
+- **Which pieces.** A mesh with no simple box collision is met by its triangles: on that map the four hay bale
+  meshes (83 pieces, 632 or 1,264 triangles each, every section colliding) and a metal ladder; URB_Bar has a trash
+  can. Most maps have none.
+- **Three things were wrong** in [tile_world.py](../tools/bake/tile_world.py):
+  - a triangle's front: the game's meshes run their corners clockwise seen from the front, and the normal was taken
+    the other way (6 to 20% of a bale's triangles pointed away from its middle). A line from
+    above passed through a bale's top, so the climb read as over; a box met a bale's far side from inside;
+  - a box was let through a triangle's back. The engine's box check tests both sides;
+  - a box's hit took the triangle's own normal. The engine gives the separating axis the contact came on, set
+    against the sweep: a bale's side is strands at every angle, the box's small face meets one by its edge, and
+    the rule's facing test (0.71) then threw the hit out (facing 0.01 to 0.35 on bales square to the grid).
+- **After.** Every straight direction of that map's floor tiles against the bake: 142 of 142 toward a piece met by
+  its triangles the same, the 126 tiles whose cover a bale gives the same bit for bit (low, both step-outs, the
+  climb onto), 1,627 of 1,629 toward hulls as before. `research/evidence/tile-build-check.py` on twelve maps: the
+  farm's cover tiles 89.5% to 98.4% exact, the other eleven unchanged to the digit.
+- **What it meant in a game.** The battle's rebuild works those tiles out again by the game's own code, so the
+  cover in play was right; wrong were the tiles as read before that rebuild (where civilians and pods start) and a
+  marked diagonal tile beside such a piece, which the Build writes for good. An audit of a build's cover read off
+  its tiles was wrong beside every bale, which is how it was found.
+- **Left.** A box that starts touching a triangle is passed by (not read in the exe).
+
 ### F-157: Terror civilians stand on the map's stored tiles before the battle's rebuild, so a deleted piece's raised floors put them in the air
 **Verified** (22 November 2026: a user's report; read offline from the game's scripts and the reported built map;
 the fix played the same day in [EXP-92](experiments/EXP-92-civilians-and-copy-patch.md): on the build without it 2

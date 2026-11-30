@@ -193,6 +193,11 @@ P0 ± (44, 44, 32) (`0xA0BD99`–`0xA0BFA6`, store at native +0x181F8).
   sweep uses the mesh's simple collision when `UseSimpleBoxCollision`, a zero-extent one when
   `UseSimpleLineCollision`. Types 0 to 2 with `UseRigidBodyCollisionForCover()` true (slot +0x18) force both
   flags on for the check (`0x619BE6`).
+- A mesh without simple collision is met by its triangles, by the engine's own check (not read in the exe; taken
+  from the bake, F-288): a box meets a triangle from either side, and the hit's normal is the separating axis the
+  contact came on (the triangle's normal, the box's three faces, the nine crosses of a box edge with a triangle
+  edge), set against the sweep; a line meets a triangle from its front (its corners clockwise), with the triangle's
+  normal. Step 2's facing is of that axis: a box that meets a strand of a hay bale's rough side by its edge passes.
 
 Confidence: steps 1 to 7, 9, 10, 13 and the location: **high** (see the checks). Steps 8, 11, 12: **medium**
 (read in full; baked data agrees in structure only). Filters: high for the code; the +0x398 bit and the +0x434
@@ -282,8 +287,9 @@ low baked, 6 the other way). 34 tiles met no simple hull (per-triangle or stream
 
 ## 9. Unresolved
 
-1. Exact engine behaviour of a sweep that **starts inside** a hull or crosses per-triangle collision: decides the
-   bits of occupied tiles (the one-sided third in section 5). Not read.
+1. Exact engine behaviour of a sweep that **starts inside** a hull, or starts touching a triangle of per-triangle
+   collision: decides the bits of occupied tiles (the one-sided third in section 5). Not read. (A box that crosses
+   per-triangle collision from outside: section 4's world trace, F-288.)
 2. The 4 spot-check tiles whose first hull is an XComDestructibleActor yet the game's wall point is 34.8 further:
    not explained (the flag was read from the map's own exports only; an archetype in another package may carry
    `bIgnoreForPathing` or `bIgnoreForCover`).

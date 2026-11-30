@@ -25,9 +25,10 @@ bUseRigidBodyCollisionForCover takes its simple collision for both. Sphere and c
 
 A sweep's box is axis-aligned in the world. Against a convex element it is the separating-axis sweep over the
 element's saved face normals, the world axes and their crosses with the element's saved edge directions (UE3's
-FKConvexElem keeps those two lists for this); a triangle is a convex element of its normal and three edges, met from
-its front only. A sweep that starts inside an element hits it at time 0 (`inside` on the hit): the exe's answer there
-is not read (cover-build.md section 9, item 1).
+FKConvexElem keeps those two lists for this); a triangle is a convex element of its normal and three edges, met by a
+box from either side and by a line from its front only (_sweep_tris). A sweep that starts inside an element hits it
+at time 0 (`inside` on the hit): the exe's answer there is not read (cover-build.md section 9, item 1); a box that
+starts touching a triangle passes it by.
 
 Not read here (named where they would matter): pieces of streamed levels, pawns, PathBlockingVolumes, terrain and
 BSP, fragments a fracturing piece has lost."""
@@ -79,12 +80,13 @@ class Element:
 
 
 class Triangles:
-    """A mesh's triangles in world space (t by 3 by 3), met from their front, with their bounds."""
+    """A mesh's triangles in world space (t by 3 by 3) with their normals and bounds (a line meets them from their
+    front, a box from either side: _sweep_tris)."""
     __slots__ = ('tri', 'normal', 'lo', 'hi', 'piece')
 
     def __init__(self, tri, piece):
         self.tri = tri
-        n = np.cross(tri[:, 1] - tri[:, 0], tri[:, 2] - tri[:, 0])
+        n = np.cross(tri[:, 2] - tri[:, 0], tri[:, 1] - tri[:, 0])     # UE3's front: its corners clockwise
         length = np.linalg.norm(n, axis=1)
         keep = length > EPS
         self.tri, n, length = tri[keep], n[keep], length[keep]
@@ -676,17 +678,28 @@ def _line(el, start, move):
 
 
 def _sweep_tris(tr, start, move, ext):
-    """The first front-facing triangle a box (or a line) meets: (time, normal, False), or None."""
+    """The first triangle a box or a line meets: (time, normal, False), or None.
+
+    A line meets a triangle from its front only, and its normal is the triangle's. A box meets a triangle from either
+    side, and its normal is the separating axis its contact came on (the last of the thirteen to let it in: the
+    triangle's normal, the box's three faces, the nine crosses of a box edge with a triangle edge), set against the
+    sweep: UE3's box check of a mesh's triangles (FindSeparatingAxis). So a box that meets the rough side of a hay
+    bale (a mesh of 632 triangles, no simple collision) by a corner of a strand gets the way it came, not the way
+    that strand's triangle faces (findings register F-288: with the triangle's own normal and its back left out,
+    CsmallScout_Farm's bales gave the tiles beside them no cover, 130 of 131 sides the bake has)."""
+    box = bool(ext.any())
     lo = np.minimum(start, start + move) - ext - 0.01
     hi = np.maximum(start, start + move) + ext + 0.01
     tlo, thi = tr.tri.min(1), tr.tri.max(1)
-    near = np.nonzero((tlo <= hi).all(1) & (thi >= lo).all(1) & (tr.normal @ move < 0))[0]
+    near = (tlo <= hi).all(1) & (thi >= lo).all(1)
+    if not box:
+        near &= tr.normal @ move < 0
     best = None
-    for i in near:
+    for i in np.nonzero(near)[0]:
         v = tr.tri[i]
         e = np.diff(np.vstack([v, v[:1]]), axis=0)
         axes = [tr.normal[i][None, :]]
-        if ext.any():
+        if box:
             c = np.cross(e[:, None, :], _WORLD[None, :, :]).reshape(-1, 3)
             n = np.linalg.norm(c, axis=1)
             axes += [_WORLD, c[n > 1e-6] / n[n > 1e-6][:, None]]
@@ -702,5 +715,8 @@ def _sweep_tris(tr, start, move, ext):
         if enter > leave or enter > 1.0 or leave < 0.0 or enter < 0.0:
             continue
         if best is None or enter < best[0]:
-            best = (float(enter), tr.normal[i], False)
+            n = tr.normal[i]
+            if box:
+                n = a[k] if a[k] @ move < 0 else -a[k]
+            best = (float(enter), n, False)
     return best
