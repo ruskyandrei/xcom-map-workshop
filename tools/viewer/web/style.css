@@ -1193,6 +1193,9 @@ canvas { display: block; width: 100%; height: 100%; }
 .lookcard { display: flex; flex-direction: column; gap: 4px; min-width: 0; text-align: left; padding: 6px; background: var(--field); border: 1px solid var(--border); border-radius: 6px; cursor: pointer; color: inherit; font: inherit; }
 .lookcard:hover, .lookcard:focus-visible { border-color: var(--accent); outline: none; background: var(--accent-bg); }
 .lookcard.current { border-color: var(--group); box-shadow: 0 0 0 1px var(--group); }
+/* (a wall's face: a side the wall is too thin for, its title saying how thick it must be) */
+.lookcard:disabled { opacity: 0.4; cursor: not-allowed; }
+.lookcard:disabled:hover { border-color: var(--border); background: var(--field); }
 .lookpic { display: grid; place-items: center; width: 100%; aspect-ratio: 4 / 3; background: #0d1318; border-radius: 4px; overflow: hidden; }
 .lookpic img, .lookpic canvas { width: 100%; height: 100%; object-fit: contain; display: block; }
 .lookwait { font-size: 11px; color: var(--muted); padding: 0 10px; text-align: center; }

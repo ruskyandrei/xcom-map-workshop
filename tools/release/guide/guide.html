@@ -1419,10 +1419,12 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
     wall and up or down, its sides, top and bottom size it), and every other gap's middle alone, which picks it.</li>
   <li data-n="7"><b>The mitred corner</b> where the second wall, drawn from the first's end, meets it.
     <a href="#made-joins">Corners</a></li>
-  <li data-n="8"><b>Look:</b> <b class="ui">Choose…</b> opens the <a href="#looks">look picker</a>;
-    <b class="ui">Plain</b> goes back to no look.</li>
-  <li data-n="9"><b>Faces:</b> each choice is the wall seen end on, a swatch for each of its two faces: as the look
-    has it (two-sided), both faces as one side, or both as the other. <a href="#wall-faces">More</a></li>
+  <li data-n="8"><b>Face 1:</b> the look and side it shows, a swatch of its materials. Its look is the wall's own
+    (its ends, top and broken edges). <b class="ui">Choose…</b> opens the <a href="#looks">look picker</a> with a
+    card for each side of each look; <b class="ui">Match</b> gives it the other side of face 2's look.
+    <b class="ui">Plain</b>, under the faces, goes back to no look. <a href="#wall-faces">More</a></li>
+  <li data-n="9"><b>Face 2:</b> the same for the other face; its <b class="ui">Match</b> makes the wall look as the
+    game's own wall again.</li>
   <li data-n="10"><b>Texture mapping</b>, folded: how its faces take their pattern. <a href="#texture">More</a></li>
   <li data-n="11"><b>The gaps,</b> one line each: its size, a warning mark where it plays oddly (point at it to read
     why), and × to remove it.</li>
@@ -1433,18 +1435,25 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
   <li data-n="13"><b>Break</b> and <b>Repair:</b> the wall built already damaged. <a href="#damage">More</a></li>
 </ol>
 <ul>
-  <li id="wall-faces"><b>Faces: the same side on both faces.</b> Most of the game's walls draw one thing on one side
-    and another on the other (brick outside, plaster or tiles inside), so a wall between two rooms shows the outside
-    in one of them. The <b class="ui">Faces</b> row puts one side of the look on both faces: the face that shows the
-    other side takes that side's outline, trims, texture, dirt and paint, and looks from its own side as that side
-    looks from the other. Each choice shows a swatch of what each face gets, its materials stacked as its storeys
-    are (hatched where a side has only trims); point at one for the materials' names. The first choice, two-sided,
-    goes back to the look as it is. Nothing new goes into
-    the map: the wall still draws in its own look's materials. Flip sides still turns the wall, and what each face
-    shows turns with it. The row is hidden where its choices would change nothing (a look whose sides draw alike),
-    and a choice is greyed out where the wall is too thin for it: a few looks, the UFO's walls among them, have a
-    side that reaches in past the wall's middle, which on both faces would cross itself; drag a face out to the
-    thickness its tooltip names, then choose it.</li>
+  <li id="wall-faces"><b>Each face its own look.</b> Most of the game's walls draw one thing on one side and another
+    on the other (brick outside, plaster or tiles inside). Each face of a made wall can show any side of any of the
+    game's walls: the ice cream shop's tiles on one face and the bar's brick on the other, or one side on both. Point
+    at a face's row and that face is outlined in the view. Its <b class="ui">Choose…</b> opens the look picker with a
+    card for each side of each look, each card's picture the sample wall seen from that side; a side the wall is too
+    thin for is greyed out (a few looks, the UFO's walls among them, have a side that reaches in past the wall's
+    middle: drag a face out to the thickness its card names, then choose it). <b class="ui">Pick from the view</b>
+    there takes the side of the wall you click that faces the camera. The face shows that side as it looks from its
+    own side: its outline, trims, texture, dirt and paint.
+    <ul>
+      <li><b>Face 1's look is the wall's own:</b> its ends, top, broken edges and the way it breaks. A new look there
+        makes the wall again in it, and face 2 keeps what it showed. Face 2's look is set on the wall as it is. Either
+        way the walls joined to it (a room's, a run's) change with it, in one undo step.</li>
+      <li><b>Match</b> gives a face the other side of the look the other face shows, so the wall looks like the game's
+        own wall again in one click.</li>
+      <li><b>A side of another map's look</b> brings that look's materials, with their textures, into the built map;
+        the face's row says which map. A side of this map's looks adds nothing.</li>
+      <li>Flip sides turns the wall, and what each face shows turns with it.</li>
+    </ul></li>
   <li><b>A gap is a doorway or a window by its shape.</b> Add gap starts as a doorway: one tile wide, its top 160 over
     the floor, a threshold of 8 left under it so nothing shows under a door. Drag its middle up to make a window.</li>
   <li><b>A gap's handles reach the wall's edges.</b> A side dragged to the wall's end cuts the wall away to that end,
@@ -1506,9 +1515,10 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
   <a href="#groups">group</a>: a click on any of it picks the room, and it moves, turns and copies whole.</p>
 <ul>
   <li><b>The Room section</b> of the panel has a Look row for all its walls and, for a room with a roof, one for the
-    roof. Once its walls have a look, a <a href="#wall-faces">Faces</a> row sets what all their faces show at once.
-    <b class="ui">Lower</b> and <b class="ui">Taller</b> change all its walls by a storey (a room with a roof
-    keeps its height).</li>
+    roof. Once its walls have a look, the Look row gives way to an <b class="ui">Inside</b> and an
+    <b class="ui">Outside</b> row, each setting that <a href="#wall-faces">face</a> of every wall at once (a room's
+    walls go round it so that face 1 is always inside). <b class="ui">Lower</b> and <b class="ui">Taller</b> change
+    all its walls by a storey (a room with a roof keeps its height).</li>
   <li><b>Room with a roof</b> also brings the roof and its building's floor boxes, in the same group, so the roof
     hides when the cursor or a soldier is inside.</li>
   <li><b>To change one wall</b> (its gaps, its length, a look of its own), <b class="ui">Ungroup</b> the room and pick
@@ -1575,18 +1585,20 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
 <p>A look is the appearance of one of the game's own walls, floors, roofs or ground materials. A made piece given a
   look is made again in it where it stands; the Build brings what the look needs from its home map.</p>
 <figure class="zoom">
-  <img src="shots/look-picker.webp" width="1005" height="606" alt="The look picker listing wall looks: a find box, filters, and cards each with a picture of a wall made in that look">
-  <figcaption>The look picker, opened from a wall's Choose….</figcaption>
+  <img src="shots/look-picker.webp" width="1005" height="606" alt="The look picker for a wall's face: a find box, filters, and cards each with a picture of a wall seen from one side of a look">
+  <figcaption>The look picker, opened from a wall's face 2: a card for each side of each look.</figcaption>
 </figure>
 <ol class="legend">
-  <li data-n="1"><b>Find</b> a look by its name, its setting or a map.</li>
+  <li data-n="1"><b>Find</b> a look by its name, its setting or a map (for a wall's face, also by its materials:
+    "tiles", "brick").</li>
   <li data-n="2"><b>Setting:</b> only the looks of one setting (a bar's interior, a UFO's walls).</li>
   <li data-n="3"><b>Favourites only</b>, and beside it <b>Full only</b>, which hides the looks tagged
     <i>Simpler</i>.</li>
   <li data-n="4"><b>Pick from the view</b> (<kbd>I</kbd>): then click a piece in the view to take its look. To its
     left, the size of the pictures.</li>
   <li data-n="5"><b>A card:</b> a sample made in the look (a wall three tiles long, a floor three by three, or the
-    ground shape being changed), its name, its setting and the map it comes from. Click it to choose it. A picture is
+    ground shape being changed), its name, its setting and the map it comes from; for a wall's face, the sample seen
+    from one side of the look, with that side's materials. Click it to choose it. A picture is
     drawn the first time its card shows and kept after that; <a href="#cache-everything">Cache everything…</a> draws
     them all ahead.</li>
   <li data-n="6"><b>The star</b> keeps a favourite: starred looks come first.</li>

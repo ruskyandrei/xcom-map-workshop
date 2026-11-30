@@ -1266,8 +1266,8 @@ class Shots:
     def made_walls(self):
         """Two walls drawn from the Build menu under fine snap (made_corner), meeting in a mitred corner, the first
         picked with its white size handles on their stems, its window's five blue handles (the doorway showing its
-        middle alone), and its panel (its Faces row: the wall sides plan). Then the look picker, opened from the wall's
-        Choose… Undone after."""
+        middle alone), and its panel (a row for each face: the wall faces from any look plan). Then the look picker in
+        face mode, opened from face 2's Choose… Undone after."""
         page = self.page
         steps = page.evaluate('viewer.gizmo.undoDepth()')
         (x, y, z), wall, second = self.made_corner()
@@ -1296,12 +1296,12 @@ class Shots:
                  dict(n=6, rect=at(picked + ':z1'), side='top', gap=40, inset=3),
                  dict(n=6, rect=at(others[0]), side='bottom', gap=60, inset=3),
                  dict(n=7, rect=[meet[0] - 6, meet[1] - 6, 12, 12], side='top', gap=40, inset=3)]
-        if page.locator('#wallFacesRow').is_hidden(): raise SystemExit('the wall in the Bar\'s look shows no Faces row')
-        marks += self.panel_rows('#inspector', [(8, '#wallLookChange'), (9, '#wallFaces'), (10, '#texFold > summary'),
+        if page.locator('#wallFaceRows').is_hidden(): raise SystemExit('the wall in the Bar\'s look shows no face rows')
+        marks += self.panel_rows('#inspector', [(8, '#wallFaceA'), (9, '#wallFaceB'), (10, '#texFold > summary'),
                                                 (11, '#wallOpenings'), (12, '#wallGap'), (13, '#wallBreak')])
         self.shot('made-walls', marks, resize=0.75)
-        # the look picker, from the wall's Choose…
-        page.locator('#wallLookChange').click()
+        # the look picker in face mode, from face 2's Choose… (the wall faces from any look plan)
+        page.locator('#wallFaceB .facechoose').click()
         page.wait_for_function("document.querySelectorAll('.lookpicker .lookcard').length > 8", timeout=60000)
         page.wait_for_function("[...document.querySelectorAll('.lookpicker .lookcard')].slice(0, 12).every(c => !c.querySelector('.lookwait'))", timeout=600000)
         # every look's picture drawn and kept (or given up on): the picker's line no longer counts them
