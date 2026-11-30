@@ -1279,6 +1279,17 @@ class Launch(unittest.TestCase):
                 argv, cwd, how = gamelaunch.command(folder, 'play.txt', lambda: None, beside)
                 exe = folder / 'XEW/Binaries/Win32/XComEW.exe'
                 self.assertEqual((argv, cwd, how), ([str(exe), '-FROMLAUNCHER', '-EXEC=play.txt'], exe.parent, 'beside'))
+            # a lab copy (its marker) started round Steam gets what the lab's launch-option wrapper would add: its own
+            # settings folder and the marker's arguments (F-286: a play beside a hidden run used Documents' profile)
+            for text, extra in (('copy=lwr3\nargs=-forcelogflush\n', ['-nohomedir', '-forcelogflush']),
+                                ('nohomedir=false\nargs=-forcelogflush -log\nargs=-LOG\n', ['-forcelogflush', '-log']),
+                                ('', ['-nohomedir'])):
+                (game / 'XComLab-copy.txt').write_text(text, encoding='utf-8')
+                argv, _, how = gamelaunch.command(game, 'play.txt', lambda: None, beside)
+                self.assertEqual((argv[1:], how), (['-FROMLAUNCHER', '-EXEC=play.txt'] + extra, 'beside'))
+            # through Steam the wrapper adds them: the command is Steam's as before
+            self.assertEqual(gamelaunch.command(game, 'play.txt', steam, alone_here)[0][1:], ['-applaunch', '200510', '-EXEC=play.txt'])
+            (game / 'XComLab-copy.txt').unlink()
             # outside a Steam library: the game's own program (whatever else is open: the same start)
             alone = Path(temp) / 'Games' / 'XCOM'
             with self.assertRaises(gamelaunch.LaunchError): gamelaunch.command(alone, 'play.txt', steam, alone_here)

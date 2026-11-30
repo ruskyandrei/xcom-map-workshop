@@ -2469,6 +2469,24 @@ Build of the same project. Not played.)
 - **Checked.** A quick Build of the reported project with the fix and the two emitters deleted: the built map's
   actor list holds no `XComSquadVisiblePoint` and neither emitter (the build before held all three).
 
+### F-286: A play started beside another copy's open game ran a lab copy with Documents' settings
+**Fixed** (30 November 2026: a player's report that aiming at an alien gave no over-the-shoulder camera, in a play
+of a built map; read from that play's log and the lab wrapper's log. The fix has a test; no game run.)
+- **Seen.** In one play from the editor the aiming camera stayed overhead. Nothing in the map or the Build bears on
+  that camera.
+- **What that play was.** Its log lay under Documents, not in the game copy, and its command line was
+  `-FROMLAUNCHER -EXEC=<play file>` alone; every play before it that day had `-nostartupmovies -nohomedir
+  -forcelogflush` too, and the lab's wrapper logged those and not this one. A hidden run of another copy was open
+  at the time, so the editor started this copy's `XComEW.exe` itself, beside it (gamelaunch.py's `beside`), which
+  goes round Steam and so round the launch-option wrapper that gives a lab copy `-nohomedir` and its marker's
+  arguments. The game then read the profile, options and generated settings of Documents (a profile from months
+  before, no Long War Rebalance settings file) in place of the copy's own, and wrote its autosaves there.
+- **The camera** is taken to be that profile's options (which option was not read from the profile).
+- **Fix.** A start by the game's own program adds what the wrapper would for a lab copy
+  ([gamelaunch.py](../tools/viewer/gamelaunch.py) `marker_arguments`: `-nohomedir` unless the marker says
+  `nohomedir=false`, then its `args=` lines). An install without the marker starts as before. Launch options a user
+  set in Steam by hand are still not passed on such a start.
+
 ### F-157: Terror civilians stand on the map's stored tiles before the battle's rebuild, so a deleted piece's raised floors put them in the air
 **Verified** (22 November 2026: a user's report; read offline from the game's scripts and the reported built map;
 the fix played the same day in [EXP-92](experiments/EXP-92-civilians-and-copy-patch.md): on the build without it 2

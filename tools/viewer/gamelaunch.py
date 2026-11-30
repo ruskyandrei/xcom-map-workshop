@@ -28,6 +28,12 @@ XComSideBySide trick (the one-instance check changed in the new process's memory
 started twice: installs.ready refuses a play while it runs. A game folder outside a Steam library is started the same
 way, by its XComEW.exe. A game started beside shares the user's Documents settings and saves with the other one when
 that one keeps its own there too (a copy started with -nohomedir keeps them in its folder).
+
+A start by the game's own XComEW.exe goes round Steam, and so round Steam's launch options. A lab copy (its
+XComLab-copy.txt marker) gets -nohomedir and the marker's own arguments from the lab's launch-option wrapper
+(tools/lab/XComLabWrapper.cs); started beside or direct it gets them here (marker_arguments), or it would play with
+the settings, profile and saves of Documents instead of its own (F-286). Other launch options a user set in Steam are
+not known here and are not passed on such a start.
 """
 from pathlib import Path
 import re
@@ -36,7 +42,7 @@ import sys
 
 import procs
 import side_by_side
-from settings import ew_folder, game_config
+from settings import LAB_MARKER, ew_folder, game_config
 
 APP_ID = '200510'       # XCOM: Enemy Unknown, which Enemy Within is launched from
 
@@ -146,6 +152,20 @@ def other_game_running(game):
     return procs.game_running_elsewhere(game)
 
 
+def marker_arguments(game):
+    """What the lab's launch-option wrapper adds for a lab copy, for a start that goes round Steam: -nohomedir unless
+    the copy's marker says nohomedir=false, then each `args=` line's arguments, as XComLabWrapper.cs reads them. []
+    for an install without the marker."""
+    try: marker = (Path(game) / LAB_MARKER).read_text(encoding='utf-8', errors='replace')
+    except OSError: return []
+    out = [] if 'nohomedir=false' in marker.lower() else ['-nohomedir']
+    for line in marker.splitlines():
+        line = line.strip()
+        if line.lower().startswith('args='):
+            out += [a for a in line[5:].split() if a.lower() not in (o.lower() for o in out)]
+    return out
+
+
 def command(game, file_name, steam=steam_exe, others=None):
     """(the program and its arguments, the folder to start it in or None, how: 'steam', 'beside' or 'direct') to start
     the game in `game` with the commands file `file_name` (in its XEW\\Binaries): through Steam, or by its own
@@ -157,7 +177,8 @@ def command(game, file_name, steam=steam_exe, others=None):
     beside = library is not None and (others or other_game_running)(game)
     if library is None or beside:
         if not exe.is_file(): raise LaunchError(f'{game} has no XEW\\Binaries\\Win32\\XComEW.exe')
-        return [str(exe), '-FROMLAUNCHER', f'-EXEC={file_name}'], exe.parent, 'beside' if beside else 'direct'
+        return ([str(exe), '-FROMLAUNCHER', f'-EXEC={file_name}'] + marker_arguments(game), exe.parent,
+                'beside' if beside else 'direct')
     runs = steam_folder(library)
     if runs is None: raise LaunchError(f'Steam has no XCOM: Enemy Unknown in {library} (no appmanifest_{APP_ID}.acf)')
     if runs.lower() != game.name.lower():
