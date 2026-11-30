@@ -17,6 +17,9 @@ The free form's shape, free_shape(R, y0, y1, z0, z1, band, sides), in five steps
   The faces' textures are read where they were before the raise (`uvShiftZ`), so a wall's pattern stays on it;
 - a band [lo, hi] of a tall stretched wall is the outline between those heights (windowed): no bottom trims when lo is
   over the bottom, no top trims when hi is under the top, each strip's texture going on as it did on the whole.
+
+A face may show a side of another look (`sides` naming {look, side}: the wall faces from any look plan): that look is
+shaped alone by the same steps and its face put on the wall's own (faced), its slots after the wall's.
 """
 import math
 
@@ -109,11 +112,12 @@ def as_measured(R):
                 storey=float(R['storey']))
 
 
-def thickened(R, y0, y1):
+def thickened(R, y0, y1, check=True):
     """The measured look `R` with its faces at y0 (side B, facing -y) and y1 (side A): each side's corners moved as
     far as its face, so its trims stand as proud of it as they did; its collision across moved with the faces; `half`
     the faces' half distance. ValueError when the outline would cross itself (thinner than THINNEST anywhere: a look
-    whose trims stand in from its faces, made thinner than they reach): a free_form.NumbersError, code 'thickness'."""
+    whose trims stand in from its faces, made thinner than they reach): a free_form.NumbersError, code 'thickness'.
+    `check` off: not checked (one side of it goes under another look's: faced checks the whole)."""
     half = float(R['half'])
     da, db = float(y1) - half, -float(y0) - half
     if abs(da) < 1e-12 and abs(db) < 1e-12:
@@ -122,6 +126,8 @@ def thickened(R, y0, y1):
     cy = R.get('collisionY') or [-R['collisionHalf'], R['collisionHalf']]
     lo, hi = float(cy[0]) - db, float(cy[1]) + da
     out = dict(R, profile=profile, half=(float(y1) - float(y0)) / 2, collisionY=[lo, hi], collisionHalf=(hi - lo) / 2)
+    if not check:
+        return out
     least, at = thinnest(out)
     if least < THINNEST:
         raise NumbersError('thickness', "a wall's faces %g..%g leave its look's outline %g thick at %g over its floor "
@@ -226,15 +232,46 @@ def windowed(R, lo, hi):
     return dict(R, profile=profile, strips=strips, splits=splits, bottom=float(lo), top=float(hi))
 
 
+def face_look(value):
+    """A face's value in a wall's `sides` as (the look it shows, the side of it): a letter is a side of the wall's own
+    look (None); {look, side} a side of another look, named by its donor ({mesh, measure}, with its `recipe` once the
+    Build or the server has resolved it: looks.resolved). NumbersError ('sides') for anything else."""
+    if value in ('A', 'B'):
+        return None, value
+    look = value.get('look') if isinstance(value, dict) else None
+    if not (isinstance(value, dict) and set(value) == {'look', 'side'} and value['side'] in ('A', 'B')
+            and isinstance(look, dict) and isinstance(look.get('mesh'), str) and '.' in look['mesh']
+            and isinstance(look.get('measure'), int) and not isinstance(look.get('measure'), bool)
+            and look['measure'] >= 1 and set(look) <= {'mesh', 'measure', 'recipe'}):
+        raise NumbersError('sides', "a wall's face shows 'A' or 'B', a side of its own look, or {look: {mesh, measure}, "
+                           "side}, a side of another (it has %r)" % (value,))
+    return look, value['side']
+
+
 def shown_sides(sides):
-    """A wall's `sides` (which of its look's sides each face shows: {face: 'A' or 'B'}, a face left out showing its
-    own) as both faces' {'A': side, 'B': side}; NumbersError ('sides') for anything else."""
+    """A wall's `sides` (what each face shows: {face: value}, a face left out showing its own side of its look; a
+    value as face_look reads it) as both faces' {'A': value, 'B': value}; NumbersError ('sides') for anything else."""
     if sides is None:
         return dict(A='A', B='B')
-    if not isinstance(sides, dict) or not set(sides) <= {'A', 'B'} or any(v not in ('A', 'B') for v in sides.values()):
-        raise NumbersError('sides', "a wall's sides say which of its look's sides each face shows: {A, B}, each 'A' or "
-                           "'B' (it has %r)" % (sides,))
+    if not isinstance(sides, dict) or not set(sides) <= {'A', 'B'}:
+        raise NumbersError('sides', "a wall's sides say what each face shows: {A, B}, each 'A' or 'B' or {look, side} "
+                           "(it has %r)" % (sides,))
+    for v in sides.values():
+        face_look(v)
     return dict(A=sides.get('A', 'A'), B=sides.get('B', 'B'))
+
+
+def own_sides(sides):
+    """The sides of the wall's own look its faces show ({'A': side, 'B': side}): a face showing another look's
+    (other_faces) counted as its own, for the wall's own look's shape under it."""
+    shown = shown_sides(sides)
+    return {X: shown[X] if shown[X] in ('A', 'B') else X for X in 'AB'}
+
+
+def other_faces(sides):
+    """The faces of a wall that show a side of another look: {face: (look, side)} (face_look's), {} for none."""
+    shown = shown_sides(sides)
+    return {X: face_look(shown[X]) for X in 'AB' if shown[X] not in ('A', 'B')}
 
 
 def mirrored_fit(fit):
@@ -249,8 +286,8 @@ def sided(R, sides):
     texture mirrored along the wall about the frame's origin (u at x read at -x), so the face shows what S shows read
     the right way round from its own side, and a wall that shows one side on both faces looks the same turned round.
     What the sides share (caps, the inside faces, colours, cells, lightmap, collision, sections) stays. `R` itself
-    when every face shows its own side."""
-    shown = shown_sides(sides)
+    when every face shows its own side. A face showing another look's side (other_faces) keeps its own here."""
+    shown = own_sides(sides)
     copied = [X for X in 'AB' if shown[X] != X]
     if not copied:
         return R
@@ -269,11 +306,19 @@ def sided(R, sides):
     return dict(R, profile=profile, strips=strips, slots=slots, splits=splits, faceUV=dict(sorted(face_uv.items())))
 
 
-def tidy_sides(sides):
-    """A wall's `sides` in the one spelling a project keeps: only the faces that show the other side, None when every
-    face shows its own (shown_sides checks it)."""
+def tidy_sides(sides, own=None):
+    """A wall's `sides` in the one spelling a project keeps: only the faces that show something other than their own
+    side, None when every face shows its own (shown_sides checks it). A face showing another look's side keeps
+    {look: {mesh, measure}, side} (its recipe left out), or the letter where that look is the wall's own (`own`, its
+    look's donor mesh, when known)."""
     shown = shown_sides(sides)
-    out = {X: shown[X] for X in 'AB' if shown[X] != X}
+    out = {}
+    for X in 'AB':
+        look, side = face_look(shown[X])
+        if look is not None and look['mesh'] != own:
+            out[X] = dict(look=dict(mesh=look['mesh'], measure=look['measure']), side=side)
+        elif side != X:
+            out[X] = side
     return out or None
 
 
@@ -287,15 +332,14 @@ def least_faces(R, sides):
     return math.ceil((2 * float(R['half']) + THINNEST - least + 1e-6) * 1000) / 1000 + 0.0
 
 
-def free_shape(R, y0, y1, z0, z1, band=None, sides=None):
-    """The free form's shape of a wall in the look of recipe `R` (the module's docstring): each face showing the side
-    of the look `sides` names (sided), its faces at y0 and y1, its bottom and top at z0 and z1, and a band [lo, hi] of
-    it when given."""
+def _shape(R, y0, y1, z0, z1, band, sides, check=True):
+    """free_shape's steps for one look: sided, thickened (unchecked where `check` is off: a wall whose faces come from
+    several looks is checked whole, faced), heightened, windowed."""
     if not measured(R):
         R = as_measured(R)
     shown = sided(R, sides)
-    out = thickened(shown, y0, y1)
-    if shown is not R:
+    out = thickened(shown, y0, y1, check)
+    if check and shown is not R:
         # (a side that reaches in past the centre line, shown on both faces, can cross itself even at the look's own
         # faces, which thickened lets pass unchecked)
         least, at = thinnest(out)
@@ -303,10 +347,76 @@ def free_shape(R, y0, y1, z0, z1, band=None, sides=None):
             raise NumbersError('thickness', "a wall whose faces show its look's sides %s, with its faces %g..%g, leaves "
                                "its outline %g thick at %g over its floor (a side reaches in past the wall's middle; "
                                "its faces %g apart at least take it)"
-                               % ('/'.join(shown_sides(sides)[X] for X in 'AB'), y0, y1, least, at,
+                               % ('/'.join(own_sides(sides)[X] for X in 'AB'), y0, y1, least, at,
                                   least_faces(R, sides)))
-    R = out
-    R = heightened(R, z0, z1)
+    out = heightened(out, z0, z1)
     if band is not None:
-        R = windowed(R, float(band[0]), float(band[1]))
-    return R
+        out = windowed(out, float(band[0]), float(band[1]))
+    return out
+
+
+def free_shape(R, y0, y1, z0, z1, band=None, sides=None):
+    """The free form's shape of a wall in the look of recipe `R` (the module's docstring): each face showing the side
+    of the look `sides` names (sided; or of another look: faced), its faces at y0 and y1, its bottom and top at z0 and
+    z1, and a band [lo, hi] of it when given."""
+    others = other_faces(sides)
+    if not others:
+        return _shape(R, y0, y1, z0, z1, band, sides)
+    return faced(R, others, y0, y1, z0, z1, band, own_sides(sides))
+
+
+def faced(R, others, y0, y1, z0, z1, band, sides):
+    """A free wall whose faces come from more than one look (the wall faces from any look plan, 3.1): its own look's
+    recipe `R` (its body) shaped with its faces showing `sides` (own_sides'), then each face X of `others` ({face:
+    (look, side)}, each look with its `recipe`) given that face of the other look shaped alone with X showing that
+    side, so its storeys, bands and texture rise land as on a wall of that look alone: its outline, strips, face slots,
+    splits and face textures there, and its own texture rise (`uvShiftZSides`). The other look's slots come after the
+    body's (one look's once, whichever faces show it), `sections` their sum; the caps, the inside faces, colours,
+    cells, collision, lightmap and `half` stay the body's. `faces` says, for each such face, the look's mesh, the side,
+    its first slot (`offset`), its sections, its donor frame and colours (frac_walls.painted takes its paint from that
+    donor). The outline is checked whole: THINNEST at every height (NumbersError 'thickness', saying how far apart
+    the faces must stand)."""
+    body = _shape(R, y0, y1, z0, z1, band, sides, check=False)
+    profile, strips, splits, slots = dict(body['profile']), dict(body['strips']), dict(body['splits']), dict(body['slots'])
+    face_uv = dict(body['faceUV'])
+    shift = float(body.get('uvShiftZ', 0.0))
+    shifts = dict(A=shift, B=shift)
+    offsets, total, faces = {}, int(body.get('sections', 6)), {}
+    for X in 'AB':
+        if X not in others:
+            continue
+        look, S = others[X]
+        L = _shape(look['recipe'], y0, y1, z0, z1, band, {X: S}, check=False)
+        if look['mesh'] not in offsets:
+            offsets[look['mesh']] = total
+            total += int(L.get('sections', 6))
+        off = offsets[look['mesh']]
+
+        def moved(slot):
+            return None if slot is None else int(slot) + off
+        profile[X] = [list(c) for c in L['profile'][X]]
+        strips[X] = [dict(s, slot=moved(s.get('slot'))) for s in L['strips'][X]]
+        slots['side' + X] = [moved(s) for s in L['slots']['side' + X] or []]
+        splits[X] = list(L['splits'][X])
+        face_uv = {k: v for k, v in face_uv.items() if k[-1] != X}
+        for key, fit in L['faceUV'].items():
+            if key[-1] == X:
+                face_uv['%d%s' % (moved(int(key[:-1])), X)] = fit
+        shifts[X] = float(L.get('uvShiftZ', 0.0))
+        faces[X] = dict(mesh=look['mesh'], side=S, offset=off, sections=int(L.get('sections', 6)), frame=L.get('frame'),
+                        colours=dict(L.get('colours') or {}))
+    out = dict(body, profile=profile, strips=strips, splits=splits, slots=slots, faceUV=dict(sorted(face_uv.items())),
+               sections=total, uvShiftZSides=shifts, faces=faces)
+    least, at = thinnest(out)
+    if least < THINNEST:
+        raise NumbersError('thickness', "a wall whose faces show sides of other looks, with its faces %g..%g, leaves its "
+                           "outline %g thick at %g over its floor (a side reaches in past the wall's middle; its faces "
+                           "%g apart at least take it)" % (y0, y1, least, at, faced_least(out, y0, y1)))
+    return out
+
+
+def faced_least(R, y0, y1):
+    """The least distance between the faces of the shaped wall `R` (faced's, its faces at y0 and y1) at which its
+    outline keeps THINNEST thick everywhere, up to the next thousandth."""
+    least, _ = thinnest(R)
+    return math.ceil((float(y1) - float(y0) + THINNEST - least + 1e-6) * 1000) / 1000 + 0.0

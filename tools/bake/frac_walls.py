@@ -572,7 +572,7 @@ def copied_halves(pos, sides, whole=None):
     wall_profile.shown_sides) put where its paint is read: across the centre line (y turned) and along the wall end for
     end (x mirrored about the middle of the wall, or of the whole wall for a piece of one: made_span), so a copied face
     takes the paint of the side it shows at the place that shows the same thing from that side."""
-    shown = frac_wall.wall_profile.shown_sides(sides)
+    shown = frac_wall.wall_profile.own_sides(sides)
     p = np.array(pos, float)
     copied = np.zeros(len(p), bool)
     if shown['A'] != 'A':

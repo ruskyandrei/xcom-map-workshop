@@ -158,15 +158,37 @@ def resolve(kind, look, package=None, actor=None, folder=None):
 
 def resolved(generated, package=None, actor=None, folder=None):
     """A copy's `generated` request with its look's recipe put in (resolve) when its look names a donor; as it is
-    otherwise (a look id, no look, or a look already resolved)."""
+    otherwise (a look id, no look, or a look already resolved). A wall's faces that show a side of another look
+    (its `sides`' {look, side}: wall_profile.face_look) have that look's recipe put in too, from the catalogue."""
     if not isinstance(generated, dict) or generated.get('kind') not in REQUESTS:
         return generated
     kind, key = REQUESTS[generated['kind']]
     numbers = generated.get(key)
-    look = numbers.get('look') if isinstance(numbers, dict) else None
-    if not isinstance(look, dict) or 'recipe' in look:
+    if not isinstance(numbers, dict):
         return generated
-    return dict(generated, **{key: dict(numbers, look=resolve(kind, look, package, actor, folder))})
+    out = dict(numbers)
+    look = numbers.get('look')
+    if isinstance(look, dict) and 'recipe' not in look:
+        out['look'] = resolve(kind, look, package, actor, folder)
+    if kind == 'wall':
+        out['sides'] = resolved_faces(numbers.get('sides'), folder)
+        if out['sides'] is None:
+            del out['sides']
+    return generated if out == numbers else dict(generated, **{key: out})
+
+
+def resolved_faces(sides, folder=None):
+    """A wall's `sides` with each face's other look (wall_profile.face_look's {look, side}) given its recipe from the
+    catalogue (resolve); as they are otherwise, None left None."""
+    if not isinstance(sides, dict):
+        return sides
+    out = {}
+    for X, value in sides.items():
+        look = value.get('look') if isinstance(value, dict) else None
+        if isinstance(look, dict) and 'recipe' not in look:
+            value = dict(value, look={k: v for k, v in resolve('wall', look, folder=folder).items() if k != 'warnings'})
+        out[X] = value
+    return out
 
 
 def listing(kind, folder=None):

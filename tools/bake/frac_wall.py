@@ -222,8 +222,10 @@ def _shaped(wall):
 # whole's frame, the whole's height(, the whole's x0)] for a piece of a split wall (made_split gives all five; the
 # older [start, length] read as before); `seed`, the cells' seed (an int);
 # `mapping` and `mappingOrigin` (the texture's: its 'faces' surface maps the two faces, mapped_faces; uv_mapping.py says
-# the rest); `sides` {A, B}, which of its look's sides each face shows (each 'A' or 'B', a face left out its own:
-# wall_profile.sided, the wall sides plan); `look` and `plain` as the request says. `storeys` means
+# the rest); `sides` {A, B}, what each face shows: 'A' or 'B', a side of its look (a face left out its own:
+# wall_profile.sided, the wall sides plan), or {look: {mesh, measure, recipe}, side}, a side of another look, its
+# slots after the wall's own (wall_profile.faced, the wall faces from any look plan); `look` and `plain` as the
+# request says. `storeys` means
 # nothing there. The cells' seeds are a lattice of the look's cell size counted from the frame's origin (the whole
 # wall's, for a piece), each lattice cell's seed placed in it by a hash of the seed and the cell's place, so a change of
 # size moves only the cells it cuts (free_seeds). A leaning end's cells are a column of bands, so nothing but the end
@@ -315,7 +317,11 @@ def check_free(wall):
         raise NumbersError('number', "a free wall's seed is a whole number (it has %r)" % (seed,))
     if wall.get('tall', 'repeat') not in FREE_TALL:
         raise NumbersError('tall', "a free wall's tall is %s (it has %r)" % (' or '.join(FREE_TALL), wall.get('tall')))
-    wall_profile.shown_sides(wall.get('sides'))
+    for X, (other, _) in wall_profile.other_faces(wall.get('sides')).items():
+        recipe = other.get('recipe')
+        if not isinstance(recipe, dict) or not general(recipe):
+            raise NumbersError('sides', "a free wall's face %s shows a side of the look of %s, with no measured recipe "
+                               'given (the Build resolves it: looks.py)' % (X, other['mesh']))
     band = wall.get('band')
     if band is not None and not (isinstance(band, (list, tuple)) and len(band) == 2 and all(map(_finite, band))
                                  and z0 - 1e-6 <= band[0] and band[0] + free_form.MIN_SIZE <= band[1] <= z1 + 1e-6):
@@ -942,6 +948,8 @@ class Profile:
         self.R = R
         self.ux = float(R.get('uvShift', 0.0))      # (a piece of a longer wall: where it starts in it, made_split)
         self.uz = float(R.get('uvShiftZ', 0.0))     # (a free wall raised from its look's bottom: wall_profile.shifted)
+        # (each side's own, where its faces come from looks raised differently: wall_profile.faced)
+        self.uzs = {X: float((R.get('uvShiftZSides') or {}).get(X, self.uz)) for X in 'AB'}
         self.sides = {X: [(float(y), float(z)) for y, z in R['profile'][X]] for X in 'AB'}
         zs = {z for X in 'AB' for _, z in self.sides[X]} | {float(R['bottom']), float(R['top'])}
         zs |= {float(s) for X in 'AB' for s in R['splits'][X]}
@@ -978,9 +986,10 @@ class Profile:
     def surface(self, X, k, z):
         """(slot, texture (x, z, t) -> (u, v)) of side X's segment k at height z (t up the segment)."""
         slot, tex = self._surface(X, k, z)
-        if not self.ux and not self.uz:
+        uz = self.uzs[X]
+        if not self.ux and not uz:
             return slot, tex
-        return slot, lambda x, z, t: tex(x + self.ux, z + self.uz, t)
+        return slot, lambda x, z, t: tex(x + self.ux, z + uz, t)
 
     def _surface(self, X, k, z):
         R = self.R
@@ -1368,10 +1377,11 @@ def build(wall, template=None):
         rec['centre'] = (rec['seed'][0], 0.0, rec['seed'][1])
     guid = hashlib.md5(('frac_wall|%r' % (sorted(wall.items(), key=str),)).encode()).digest()
     out = assemble(faces, records, template, R, guid, slots=sections_of(R), what='a wall')
-    # (a face showing its look's other side: frac_walls.painted reads the paint for it from that side)
-    sides = wall_profile.tidy_sides(numbers.get('sides')) if is_free(numbers) else None
+    # (a face showing its look's other side: frac_walls.painted reads the paint for it from that side; a face showing
+    # another look's: from that look's donor, its slots from `offset` on: wall_profile.faced)
+    sides = wall_profile.tidy_sides(wall_profile.own_sides(numbers.get('sides'))) if is_free(numbers) else None
     return dict(out, solids=solids(wall, R), **({'whole': list(wall['whole'])} if wall.get('whole') else {}),
-                **({'sides': sides} if sides else {}))
+                **({'sides': sides} if sides else {}), **({'faces': R['faces']} if R.get('faces') else {}))
 
 
 def mesh_name(wall):
