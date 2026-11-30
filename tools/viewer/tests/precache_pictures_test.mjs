@@ -3,26 +3,27 @@
 import assert from 'node:assert/strict';
 import { COST, LOOK_SAMPLES, batches, createTableRelease, estimate, lookItems, pieceItems } from '../web/precache_pictures.js';
 
-// the look picker's samples: a wall's and a slab's by their kind, a ground look's in each of the four shapes
-assert.deepEqual(LOOK_SAMPLES, { wall: ['wall'], slab: ['slab'], ground: ['patch', 'block', 'ramp', 'rock'] });
+// the look picker's samples: a wall's and a slab's by their kind (a wall's also from its side B, the picker's face B
+// card, unless its sides draw alike), a ground look's in each of the four shapes
+assert.deepEqual(LOOK_SAMPLES, { wall: ['wall', 'wall:B'], slab: ['slab'], ground: ['patch', 'block', 'ramp', 'rock'] });
 
 // the looks: one item a sample, those the server keeps left out
 const keyOf = (kind, entry, sample) => `${kind}|${entry.mesh}|${sample}`;
 const lists = [
-  { kind: 'wall', looks: [{ mesh: 'A.Wall', map: 'URB_Bar', name: 'Bar wall' }, { mesh: 'B.Wall', map: 'URB_Shop', name: 'Shop wall' }] },
+  { kind: 'wall', looks: [{ mesh: 'A.Wall', map: 'URB_Bar', name: 'Bar wall' }, { mesh: 'B.Wall', map: 'URB_Shop', name: 'Shop wall', sides: { alike: true } }] },
   { kind: 'slab', looks: [{ mesh: 'A.Slab', map: 'URB_Bar', name: 'Bar floor' }] },
   { kind: 'ground', looks: [{ mesh: 'C.Plane', material: 'C.Grass', map: 'CSmallScout_Farm', name: 'Grass' }] },
 ];
 const looks = lookItems(lists, new Set(['wall|B.Wall|wall', 'ground|C.Plane|rock']), keyOf);
-assert.equal(looks.total, 2 + 1 + 4);
-assert.equal(looks.missing, 5);
+assert.equal(looks.total, 3 + 1 + 4);
+assert.equal(looks.missing, 6);
 assert.deepEqual(looks.items.map(i => i.want[0].key),
-                 ['wall|A.Wall|wall', 'slab|A.Slab|slab', 'ground|C.Plane|patch', 'ground|C.Plane|block', 'ground|C.Plane|ramp']);
+                 ['wall|A.Wall|wall', 'wall|A.Wall|wall:B', 'slab|A.Slab|slab', 'ground|C.Plane|patch', 'ground|C.Plane|block', 'ground|C.Plane|ramp']);
 assert.deepEqual(looks.items.map(i => i.name),
-                 ['Bar wall (wall look)', 'Bar floor (floor or roof look)', 'Grass (ground look, as a patch)', 'Grass (ground look, as a block)',
+                 ['Bar wall (wall look)', 'Bar wall (wall look, its side B)', 'Bar floor (floor or roof look)', 'Grass (ground look, as a patch)', 'Grass (ground look, as a block)',
                   'Grass (ground look, as a ramp)']);
 assert.ok(looks.items.every(i => i.type === 'look' && i.want.length === 1 && i.want[0].size === 'look'));
-assert.equal(looks.items[2].map, 'CSmallScout_Farm');
+assert.equal(looks.items[3].map, 'CSmallScout_Farm');
 assert.equal(lookItems([], new Set(), keyOf).total, 0);
 
 // the Add panel's: a piece's two pictures, an effect's while effects are drawn (and placeable), never a sound's or a
@@ -54,17 +55,17 @@ assert.deepEqual(pieceItems(undefined, kept, keysOf), { total: 0, missing: 0, it
 // has the fewest items asked for (a map with more is a batch of its own)
 const all = [...looks.items, ...pieces.items];
 const shape = list => list.map(b => [b.maps, b.items.length]);
-assert.deepEqual(shape(batches(all, 1)), [[['URB_Bar'], 4], [['CSmallScout_Farm'], 3], [['URB_Shop'], 1]]);
-assert.deepEqual(shape(batches(all, 5)), [[['URB_Bar', 'CSmallScout_Farm'], 7], [['URB_Shop'], 1]]);
-assert.deepEqual(shape(batches(all, 100)), [[['URB_Bar', 'CSmallScout_Farm', 'URB_Shop'], 8]]);
-assert.deepEqual(batches(all, 1)[0].items.map(i => i.name), ['Bar wall (wall look)', 'Bar floor (floor or roof look)', 'Lamp', 'Fire']);
+assert.deepEqual(shape(batches(all, 1)), [[['URB_Bar'], 5], [['CSmallScout_Farm'], 3], [['URB_Shop'], 1]]);
+assert.deepEqual(shape(batches(all, 6)), [[['URB_Bar', 'CSmallScout_Farm'], 8], [['URB_Shop'], 1]]);
+assert.deepEqual(shape(batches(all, 100)), [[['URB_Bar', 'CSmallScout_Farm', 'URB_Shop'], 9]]);
+assert.deepEqual(batches(all, 1)[0].items.map(i => i.name), ['Bar wall (wall look)', 'Bar wall (wall look, its side B)', 'Bar floor (floor or roof look)', 'Lamp', 'Fire']);
 assert.deepEqual(shape(batches([{ map: 'URB_Bar' }, { map: 'urb_bar' }], 1)), [[['URB_Bar'], 2]]);
 assert.deepEqual(batches([]), []);
 
 // what it takes: an item's seconds, a picture's bytes
 const cost = estimate([...looks.items, ...pieces.items]);
-assert.equal(cost.bytes, 5 * COST.look.bytes + 3 * COST.piece.bytes + 2 * COST.effect.bytes);
-assert.equal(cost.seconds, Math.round(5 * COST.look.seconds + 2 * COST.piece.seconds + COST.effect.seconds));
+assert.equal(cost.bytes, 6 * COST.look.bytes + 3 * COST.piece.bytes + 2 * COST.effect.bytes);
+assert.equal(cost.seconds, Math.round(6 * COST.look.seconds + 2 * COST.piece.seconds + COST.effect.seconds));
 assert.deepEqual(estimate([]), { seconds: 0, bytes: 0 });
 
 // the tables let go after a run: what was put in since the snapshot is taken out and freed, except what the view draws

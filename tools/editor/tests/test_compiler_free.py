@@ -115,6 +115,13 @@ class FreeFormTests(unittest.TestCase):
         (copy,) = native_made(spec)
         self.assertEqual(copy['generated']['wall']['sides'], dict(A='B'))
         self.assertNotIn('faceDonors', copy)
+        # (a wall in a donor look with a face of another: both looks' recipes read for its shape)
+        bar = 'URB_Bar_FRAC.Meshes.URB_BarIntWallB_FRACTURED'
+        both = dict(WALL, wall=dict(WALL['wall'], look=dict(mesh=ice, measure=1), sides=dict(B=dict(look=dict(mesh=bar, measure=1), side='A'))))
+        spec, report = compiled([made(both)])
+        self.assertTrue(report['ok'], refused(report))
+        (copy,) = native_made(spec)
+        self.assertEqual([d['mesh'] for d in copy['faceDonors']], [bar])
 
     def test_a_mapping_of_the_stage_4_shape_is_carried(self):
         mapping = dict(surfaces=dict(faces=dict(mode='size', u=64.0, v=64.0, turn=30.0, flipU=True, offsetU=0.5, world=False)))

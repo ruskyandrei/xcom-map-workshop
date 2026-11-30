@@ -65,11 +65,19 @@ def donor_shape(kind, numbers):
     if kind != 'wall':
         return resolved['recipe']
     import frac_wall
+    numbers = dict(numbers, look=resolved)
+    if 'sides' in numbers:
+        # (a face showing a side of another look: its recipe too, the wall faces from any look plan; one no catalogue
+        # holds is made_edits' to refuse, the wall's own shape read without it)
+        try:
+            numbers['sides'] = looks.resolved_faces(numbers['sides'])
+        except looks.LookError:
+            numbers.pop('sides')
     try:
-        return frac_wall.shaped(dict(numbers, look=resolved))
+        return frac_wall.shaped(numbers)
     except ValueError:
         # (a wall taller than its look is made: the Build stacks pieces of it, made_split)
-        return frac_wall.shaped(dict({k: v for k, v in numbers.items() if k != 'storeys'}, look=resolved))
+        return frac_wall.shaped({k: v for k, v in numbers.items() if k != 'storeys'})
 
 
 def wall_heights(wall):

@@ -17,8 +17,10 @@
 import { GROUND_SHAPES } from './ground.js';
 
 /** The look picker's samples of each kind (made_looks_wiring.js openLookPicker: a wall's and a slab's are named by their
- *  kind, a ground look's by the ground shape being given the look). */
-export const LOOK_SAMPLES = { wall: ['wall'], slab: ['slab'], ground: GROUND_SHAPES };
+ *  kind, a ground look's by the ground shape being given the look; a wall's also seen from its side B, `wall:B`, the
+ *  picker's face B card in face mode, for a look whose two sides don't draw alike: looks.py side_facts). */
+export const LOOK_SAMPLES = { wall: ['wall', 'wall:B'], slab: ['slab'], ground: GROUND_SHAPES };
+const sampled = (kind, entry, sample) => !(sample === 'wall:B' && entry.sides?.alike);
 export const LOOK_KINDS = Object.keys(LOOK_SAMPLES);
 const KIND_WORDS = { wall: 'wall', slab: 'floor or roof', ground: 'ground' };
 /** What a picture takes, going by runs on a test server (the plan's estimates): an item's seconds (a look's sample, the
@@ -38,11 +40,12 @@ export function lookItems(lists, kept, keyOf) {
   const items = [];
   for (const list of lists) {
     for (const entry of list.looks ?? []) {
-      for (const sample of LOOK_SAMPLES[list.kind] ?? []) {
+      for (const sample of (LOOK_SAMPLES[list.kind] ?? []).filter(s => sampled(list.kind, entry, s))) {
         const key = keyOf(list.kind, entry, sample);
         total++;
         if (kept.has(key)) continue;
-        const what = list.kind === 'ground' ? `ground look, as a ${sample}` : `${KIND_WORDS[list.kind]} look`;
+        const what = list.kind === 'ground' ? `ground look, as a ${sample}` : sample === 'wall:B' ? 'wall look, its side B'
+          : `${KIND_WORDS[list.kind]} look`;
         items.push({ type: 'look', map: entry.map ?? '', name: `${entry.name} (${what})`, kind: list.kind, entry, sample,
                      want: [{ size: 'look', key }] });
       }
