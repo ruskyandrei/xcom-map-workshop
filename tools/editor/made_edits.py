@@ -42,6 +42,8 @@ import made_cursors
 import made_split
 import frac_wall     # (loaded already: ground's import loads it)
 import uv_mapping
+import wall_faces
+import wall_profile
 
 # A fracturing wall made from numbers (custom geometry plan, section 0): its numbers are its tile edges, it is at
 # least this long (tools/bake/frac_walls.py MIN_LENGTH; test_frac_walls checks they agree), and its solid stops
@@ -164,9 +166,16 @@ def mapping_origin_valid(origin):
 
 
 def sides_valid(sides):
-    """Whether a free wall's `sides` is the Build's (tools/bake/wall_profile.py shown_sides; the wall sides plan):
-    {face: side}, each face 'A' or 'B' showing side 'A' or 'B' of its look."""
-    return isinstance(sides, dict) and set(sides) <= {'A', 'B'} and all(v in ('A', 'B') for v in sides.values())
+    """Whether a free wall's `sides` is the Build's (tools/bake/wall_profile.py shown_sides; the wall sides plan and
+    the wall faces from any look plan): {face: value}, each face 'A' or 'B' showing side 'A' or 'B' of its look, or
+    {look: {mesh, measure}, side} a side of another look (its recipe is the Build's to put in)."""
+    if not isinstance(sides, dict):
+        return False
+    try:
+        wall_profile.shown_sides(sides)
+    except ValueError:
+        return False
+    return all(not isinstance(v, dict) or 'recipe' not in v['look'] for v in sides.values())
 
 
 def free_valid(kind, n, num):
@@ -788,6 +797,20 @@ class MadeEdits:
             self.c.warn('made-no-look', "%s has no look chosen (drawn plain in the editor): the Build makes it in %s, its "
                         "kind's default look; choose its look in its piece panel" % (name, default), **where)
             numbers.pop('look', None)
+        if kind == 'wall' and 'sides' in numbers:
+            # (a face showing a side of another look: that look is a catalogued one, its donor the catalogue's, which
+            # the Build reads its materials and paint from; one of the wall's own look written as its letter)
+            own = numbers.get('look')
+            sides = wall_profile.tidy_sides(numbers['sides'], own=own.get('mesh') if isinstance(own, dict) else None)
+            if sides:
+                numbers['sides'] = sides
+            else:
+                del numbers['sides']
+            try:
+                wall_faces.face_donors(dict(kind='fracWall', wall=numbers))
+            except wall_faces.FaceError as error:
+                self.c.error('face-look', '%s: %s, so it is left out of the build' % (name, error), **where)
+                return False
         rec['generated'] = dict(g, version=BUILD_FREE_VERSION[g['kind']], **{kind: numbers})
         if donor_shape(kind, numbers) is False:
             self.c.note('look-measured', "%s's look, %s, is in none of this editor's catalogues: the Build measures it "
@@ -796,6 +819,25 @@ class MadeEdits:
             self.c.note('mapped-atlas', "%s's look draws a part of a larger texture (an atlas) on its %s: mapped, the "
                         'whole texture repeats there, its other parts with it' % (name, role), **where)
         return True
+
+    def face_donors(self, copy, name, where):
+        """A made wall's faces that show a side of another look (the wall faces from any look plan): their donors
+        (tools/bake/wall_faces.py face_donors, the catalogue's placings) on its copy (`faceDonors`), for the Build to
+        read their materials and paint, bringing the materials of a look of another map; noted with the wall (`name`,
+        or None for a piece after a split wall's first)."""
+        donors = wall_faces.face_donors(copy.get('generated'))
+        if not donors:
+            return
+        copy['faceDonors'] = donors
+        if name is None:
+            return
+        here = str(self.c.map or '').lower()
+        for d in donors:
+            e = looks.entry('wall', d['mesh'])
+            words = ('a look of this map' if d['map'].lower() == here else 'a look of %s: its materials are brought '
+                     'from that map into this one, with their textures' % d['map'])
+            self.c.note('face-look', "%s's face %s shows %s, %s" % (name, 1 if d['face'] == 'A' else 2,
+                                                                  (e or {}).get('name', short(d['mesh'])), words), **where)
 
     @staticmethod
     def ground_valid(s, num, version=1, points=False):

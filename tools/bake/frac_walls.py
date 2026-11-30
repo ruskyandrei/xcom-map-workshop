@@ -95,6 +95,7 @@ import ground  # noqa: E402
 import gen_mesh  # noqa: E402
 import looks  # noqa: E402
 import native_fields  # noqa: E402
+import wall_faces  # noqa: E402
 from package import FormatError, Reader  # noqa: E402
 import props as legacy_props  # noqa: E402
 
@@ -532,31 +533,57 @@ def _lod_colours(data, at, objects):
     return lod['overrideVertexColorsOffset'], lod['overrideVertexColorsEnd']
 
 
-def painted(donor, built):
+def painted(donor, built, faces=None):
     """One painted colour for each vertex of the generated mesh: the donor's override at its nearest vertex of the
     same slot (`donor`: dict(positions, colours, slots), the donor mesh's and its component's; with a measured look's
     `frame`, in_frame first puts both in the wall's frame). A wall whose face shows the look's other side (its
-    `sides`: wall_profile.sided) takes that half's paint from the mirrored place on the side it shows (copied_halves)."""
-    out = []
+    `sides`: wall_profile.sided) takes that half's paint from the mirrored place on the side it shows (copied_halves).
+    A face that shows a side of another look (`faces`, wall_faces.face_inputs': {face: dict(f, paint)}) takes its
+    paint from that look's donor (`paint`, in its own frame; mirrored where it shows that look's other side), its
+    slots counted from its `offset`; where that donor paints none, the colour its look's recipe gives a face. A
+    `donor` of None (the wall's own donor paints none) leaves the wall's own vertices their mesh's colours."""
     lod = built['mesh']['lods'][0]
     pos = np.array(lod['positions'], float)
     slot_of = np.zeros(len(pos), int)
     for s in lod['sections']:
         for v in set(lod['indices'][1][s['first']:s['first'] + 3 * s['triangles']]):
             slot_of[v] = s['slot']
+    out = list(lod['colours']) if donor is None else [None] * len(pos)
+    own = np.ones(len(pos), bool)
+    for X, face in (faces or {}).items():
+        f = face['f']
+        mine = (slot_of >= f['offset']) & (slot_of < f['offset'] + f['sections'])
+        own &= ~mine
+        if not mine.any():
+            continue
+        if face['paint'] is None:
+            colour = bytes.fromhex((f.get('colours') or {}).get('outside', 'fffffeff'))
+            for k in np.flatnonzero(mine):
+                out[k] = colour
+            continue
+        _nearest(face['paint'], pos, slot_of - f['offset'], np.flatnonzero(mine), out, built.get('whole'),
+                 {X: f['side']} if f['side'] != X else None, f.get('frame'))
+    if donor is not None:
+        _nearest(donor, pos, slot_of, np.flatnonzero(own), out, built.get('whole'), built.get('sides'), donor.get('frame'))
+    return out
+
+
+def _nearest(donor, pos, slot_of, which, out, whole, sides, frame):
+    """painted's reading: each made vertex of `which` given the donor's colour at its nearest vertex of the same slot,
+    the copied halves of `sides` mirrored first (copied_halves) and both put in the wall's frame by the donor's
+    `frame` (in_frame)."""
     dpos, dslot = donor['positions'], donor['slots']
     span = None
-    if built.get('sides'):
-        span = made_span(pos, built.get('whole'))
-        pos = copied_halves(pos, built['sides'], built.get('whole'))
-    if donor.get('frame'):
-        dpos, pos = in_frame(dpos, pos, donor['frame'], built.get('whole'), span)
-    for k in range(len(pos)):
+    if sides:
+        span = made_span(pos, whole)
+        pos = copied_halves(pos, sides, whole)
+    if frame:
+        dpos, pos = in_frame(dpos, pos, frame, whole, span)
+    for k in which:
         same = dslot == slot_of[k]
         cand = np.flatnonzero(same) if same.any() else np.arange(len(dpos))
         j = cand[np.argmin(((dpos[cand] - pos[k]) ** 2).sum(1))]
-        out.append(donor['colours'][j])
-    return out
+        out[k] = donor['colours'][j]
 
 
 def made_span(p, whole=None):
@@ -891,9 +918,10 @@ def shadow_record(p, shadow, sm):
 
 
 def component_data(g, walker, p, old, new, mesh_index, built, paint, matrix, light=None, shadow=None, plain=False,
-                   gone=()):
+                   gone=(), faces=None):
     """The clone component's bytes with the generated mesh: StaticMesh, FragmentBoundsMinZ and MaxZ,
-    NumResourceIndices, LOD 0's painted colours one for each new vertex (or none, when the donor paints none), and
+    NumResourceIndices, LOD 0's painted colours one for each new vertex (or none, when the donor paints none and so
+    does every donor of a face of another look, `faces`: painted), and
     its texture lightmap as `light` says (set_light); `shadow` dict(guid, export (a ShadowMap2D made for it, or None),
     uncloned (the donor's maps of that light, not cloned: native_copy.made_shadow_maps)) gives it that shadow map
     alone for the dominant light and takes the light off its IrrelevantLights, or with no export lists it there and
@@ -925,10 +953,10 @@ def component_data(g, walker, p, old, new, mesh_index, built, paint, matrix, lig
     objects = GrownObjects(g)
     data = bytearray(set_light(bytes(data), end_props, light, objects))
     flag, end = _lod_colours(data, end_props, objects)
-    if paint is None:
+    if paint is None and not any(f['paint'] is not None for f in (faces or {}).values()):
         block = b'\0'
     else:
-        colours = painted(paint, built)
+        colours = painted(paint, built, faces)
         block = b'\x01' + struct.pack('<2I', 4, len(colours)) + struct.pack('<2i', 4, len(colours)) + b''.join(colours)
     data = bytes(data[:flag] + block + data[end:])
     if shadow:
@@ -1326,6 +1354,7 @@ def add_walls(g, p, items, grid, bake=True):
     walker = native_copy.Walker(p, g)
     built, records = [], []
     dominant = None
+    opened = {}         # (the maps of faces' looks, read once: wall_faces.face_inputs)
     for item in items:
         original = item['original']
         # (a look named by its donor takes its recipe from the catalogue, or from measuring the donor here)
@@ -1391,6 +1420,8 @@ def add_walls(g, p, items, grid, bake=True):
         if paint is not None and is_wall:
             # a measured look paints in its wall's own frame (its donor turned and centred as the measurer had it)
             paint['frame'] = frac_wall.look_of(item['resolved']['wall']).get('frame')
+        # a face that shows a side of another look (the wall faces from any look plan): its donor's materials and paint
+        faces = wall_faces.face_inputs(p, dict(item, generated=item['resolved']), out, opened) if is_wall else {}
         # the fragments' world boxes, and the columns by F0's rule
         boxes = [world_box(f['box'], matrix) for f in out['fragments']]
         lo = [min(x[2 * k] for x in boxes) for k in range(3)]
@@ -1416,7 +1447,16 @@ def add_walls(g, p, items, grid, bake=True):
                           uncloned=info.get('uncloned') or [])
         gone = item.get('gone') or []
         g.relocate(comp_new, component_data(g, walker, p, comp_old, comp_new, made[name], out, paint, matrix, light,
-                                            shadow, plain=plain, gone=gone))
+                                            shadow, plain=plain, gone=gone, faces=faces))
+        if faces:
+            # (its Materials: its donor's, then each face look's donor's, slot by slot: wall_faces.materials_list)
+            import native_copy
+            ec = p.exports[comp_old - 1]
+            mats = wall_faces.materials_list(p.refs(p.effective(comp_old, 'Materials')),
+                                             min(f['f']['offset'] for f in faces.values()), faces)
+            g.relocate(comp_new, bytes(native_copy.set_object_array(
+                walker, g, bytearray(g.export_data(comp_new)), legacy_props.props_start(p.data, ec, p.names) - ec['off'],
+                'Materials', mats)))
         # a broken piece whose donor keeps its fragments: kept whole, its hole in its mesh (broken_made), or, asked to
         # break further, let go of them (F-138)
         unkept = bool(gone) and keeps_chunks(p, comp_old) and not item.get('whole')
@@ -1458,6 +1498,9 @@ def add_walls(g, p, items, grid, bake=True):
                             vertices=out['counts']['vertices'], triangles=out['counts']['triangles'],
                             solids=len(out['solids']), columns=len(cols), painted=paint is not None,
                             broken=len(gone), **({'chunksLet': True} if unkept else {}),
+                            **({'faceLooks': [dict(face=X, mesh=f['donor']['mesh'], map=f['donor']['map'],
+                                                   side=f['f']['side'], painted=f['paint'] is not None)
+                                              for X, f in sorted(faces.items())]} if faces else {}),
                             **({'keptWhole': True} if item.get('whole') else {}), box=wall_box,
                             lightmapRect=out['lightmapRect'],
                             light=(None if light is None else dict(kind='rect', rect=light['rect']) if light['kind'] == 'rect'

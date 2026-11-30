@@ -1606,6 +1606,7 @@ class Compiler:
         if rec.get('generated') and piece and piece > 1:
             # (the notes are the whole's, said with its first piece)
             self.copies[-1]['generated'] = rec['generated']
+            self.made_edits.face_donors(self.copies[-1], None, where)
             if rec['generated']['kind'] == 'fracWall':
                 self.made_edits.walls.append((self.copies[-1], dict(where)))
                 self.made_edits.parts[short(out)] = drawn
@@ -1614,6 +1615,7 @@ class Compiler:
         elif rec.get('generated'):
             # a fracturing wall made from numbers on the template's materials (custom geometry plan, section 0)
             self.copies[-1]['generated'] = rec['generated']
+            self.made_edits.face_donors(self.copies[-1], whole or short(out), where)
             if rec['generated']['kind'] == 'fracWall':
                 self.made_edits.walls.append((self.copies[-1], dict(where)))
                 self.made_edits.parts[short(out)] = drawn
@@ -1826,6 +1828,9 @@ class Compiler:
             # without), made by the Build's writer on the copy (tools/bake/frac_walls.py).
             if any(c.get('generated') for c in copies):
                 copy['generated'] = [c.get('generated') for c in copies]
+            # (and the donors of their faces that show a side of another look: the wall faces from any look plan)
+            if any(c.get('faceDonors') for c in copies):
+                copy['faceDonors'] = [c.get('faceDonors') for c in copies]
             # A moved piece of the map's broken by blasts (E6): each copy's (None for one without), on its clone.
             if any(c.get('blasts') for c in copies):
                 copy['blasts'] = [c.get('blasts') for c in copies]

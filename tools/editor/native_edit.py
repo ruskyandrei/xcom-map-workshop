@@ -24,7 +24,8 @@ NATIVE_CLASSES = ('XComLevelActor', 'XComOpacityFadeLevelActor', 'StaticMeshActo
 def native_split(spec):
     """(patch spec, native edit): the spec without what the Build does in the variant map itself, and that as
     tools/bake/native_copy.py takes it: `copies` (actor, location, rotation, label, box, and breakGroup when the copy
-    breaks with a group) of NATIVE_CLASSES, `breakOriginals` (the base map's pieces left in place that break with
+    breaks with a group; a made wall whose face shows a side of another look its `faceDonors`, [{face, mesh, map,
+    actor}]: tools/bake/wall_faces.py) of NATIVE_CLASSES, `breakOriginals` (the base map's pieces left in place that break with
     those groups, {name, group}) and `hides` (the exact hider's targets, {name, label, box}). A copy of an assembly
     (a car, a door, a ladder: always made in the map) also carries its `family` and `assembly`, and `assemblies` lists
     each assembly's grid move ({id, family, members, turns, translation}), `covers` the cover blocks (the spec's
@@ -124,6 +125,7 @@ def native_split(spec):
         untried = obj.get('untried') or [False] * n
         flags = obj.get('flags') or [None] * n
         generated = obj.get('generated') or [None] * n
+        face_donors = obj.get('faceDonors') or [None] * n
         blasts = obj.get('blasts') or [None] * n
         further = obj.get('breaksFurther') or [False] * n
         listed = obj.get('hidesWithFloor') or [False] * n
@@ -149,6 +151,7 @@ def native_split(spec):
                                 **({'untried': True} if untried[k] else {}),
                                 **({'flags': flags[k]} if flags[k] else {}),
                                 **({'generated': generated[k]} if generated[k] else {}),
+                                **({'faceDonors': face_donors[k]} if face_donors[k] else {}),
                                 **({'blasts': blasts[k]} if blasts[k] else {}),
                                 **({'breaksFurther': True} if further[k] else {}),
                                 **({'hidesWithFloor': True} if listed[k] else {}),
@@ -163,8 +166,8 @@ def native_split(spec):
         if keep:
             rest = dict(obj)
             for f in ('from', 'poses', 'labels', 'boxes', 'classes', 'breakGroups', 'wallGroups', 'families', 'assemblies',
-                      'ladders', 'donors', 'untried', 'flags', 'generated', 'blasts', 'breaksFurther', 'hidesWithFloor',
-                      'states'):
+                      'ladders', 'donors', 'untried', 'flags', 'generated', 'faceDonors', 'blasts', 'breaksFurther',
+                      'hidesWithFloor', 'states'):
                 if f in obj:
                     rest[f] = [obj[f][k] for k in keep]
             rest.pop('assemblyMoves', None)

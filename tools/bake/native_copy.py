@@ -3337,6 +3337,7 @@ def clone_copies(st):
         for k, ((c, ai, location, rotation, extra), info) in enumerate(zip(members, infos)):
             made.append(dict(actor=c['actor'], label=c.get('label'), location=location, rotation=rotation, info=info, extra=extra,
                              staged=bool(c.get('staged')), donor=c.get('donor'), generated=c.get('generated'),
+                             **({'faceFiles': c['faceFiles']} if c.get('faceFiles') else {}),
                              breakGroup=c.get('breakGroup') or 0, wallGroup=c.get('wallGroup') or 0,
                              tiles=tile_info if k == 0 else None, state=c.get('state'),
                              walkable=ai in walked,
@@ -3376,7 +3377,8 @@ def fracturing_copies(st):
         fracturing.append((original, copy))
     # generated walls (frac_walls.py, plan section 0): a fracturing copy's mesh and columns made from numbers
     generated = [dict(original=original, info=m['info'], generated=m['generated'], location=after[0], rotation=after[1],
-                      label=m.get('label') or m['actor'], wallGroup=m.get('wallGroup') or 0)
+                      label=m.get('label') or m['actor'], wallGroup=m.get('wallGroup') or 0,
+                      faceFiles=m.get('faceFiles') or {})
                  for m, (original, copy, before, after, _) in zip(made, poses) if m.get('generated')]
     generated_records = []
     if generated:

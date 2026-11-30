@@ -102,6 +102,24 @@ class FracWall(unittest.TestCase):
             with self.assertRaises(generated.GeneratedError):
                 meshes.fracwall(json.dumps(dict(free, sides=bad)))
 
+    def test_a_face_of_another_look_is_drawn_with_that_looks_sections_after(self):
+        # (the wall faces from any look plan) the Bar look's six sections, then the ice cream shop's look's; the face
+        # in the tidy spelling (one of the wall's own look its letter); a look no catalogue holds is not drawn
+        ice = 'BLDG_IceCreamShop.Meshes.BLDG_MeltTutIntA_FRACTURED'
+        n = generated.looks.entry('wall', ice)['recipe']['sections']
+        free = dict(free=1, x0=0.0, x1=300.0, y0=-12.0, y1=12.0, z0=-16.0, z1=384.0, seed=2, tall='repeat', openings=[])
+        face = dict(look=dict(mesh=ice, measure=1), side='A')
+        doc = gltf(generated.Meshes().fracwall(json.dumps(dict(free, sides=dict(B=face)))))
+        prims = doc['meshes'][0]['primitives']
+        self.assertEqual([p['extras']['materialSlot'] for p in prims], list(range(generated.SLOTS + n)))
+        self.assertEqual(generated.free_numbers('wall', json.dumps(dict(free, sides=dict(B=face))))['sides'], dict(B=face))
+        own = dict(free, look=dict(mesh=ice, measure=1), sides=dict(A=dict(face, side='B'), B=dict(face, side='B')))
+        self.assertEqual(generated.free_numbers('wall', json.dumps(own))['sides'], dict(A='B'))
+        for bad in (dict(B=dict(face, look=dict(mesh='No.Meshes.Wall', measure=1))), dict(B=dict(face, side='C')),
+                    dict(B=dict(look=dict(mesh=ice, measure=1)))):
+            with self.assertRaises(generated.GeneratedError, msg=bad):
+                generated.Meshes().fracwall(json.dumps(dict(free, sides=bad)))
+
     def test_a_one_storey_wall_is_drawn_a_storey_high(self):
         built = generated.frac_wall.build(generated.wall_numbers(json.dumps(dict(x0=0, x1=192, storeys=1))))
         self.assertEqual(max(p[2] for p in built['mesh']['lods'][0]['positions']), 192.0)

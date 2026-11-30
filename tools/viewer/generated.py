@@ -15,7 +15,9 @@ underside) in slot order. A ground shape (kind 'ground': tools/bake/ground.py, M
 
 A piece whose look is named by its donor (custom geometry plan, M4: `look: {mesh, measure}`, a ground look's also its
 material; tools/bake/looks.py) is drawn in the recipe the catalogue holds for it, with as many sections as its donor
-has (the recipe's `sections`); a donor look no catalogue holds can't be drawn here (the Build measures it).
+has (the recipe's `sections`); a donor look no catalogue holds can't be drawn here (the Build measures it). A wall
+whose face shows a side of another look (its `sides`' {look, side}: the wall faces from any look plan) has that look's
+sections after its own, which the page binds to that look's donor's materials.
 
 A wall of any length and storeys and a slab of any size (custom geometry editing plan, B4, D-3) are drawn as the Build
 makes them: cut into pieces the game is known to take (tools/bake/made_split.py: walls at most 16 tiles long and
@@ -77,13 +79,25 @@ def with_recipe(kind, numbers):
     """The numbers with their donor look's recipe put in (looks.resolve, from the catalogues), and how many sections
     the piece has: (numbers, sections or None for a look id's). GeneratedError for a donor look no catalogue holds."""
     look = numbers.get('look')
-    if not isinstance(look, dict):
-        return numbers, None
-    try:
-        resolved = looks.resolve(kind, look)
-    except looks.LookError as error:
-        raise GeneratedError('%s (the Build measures it from its donor)' % error)
-    return dict(numbers, look=resolved), int(resolved['recipe'].get('sections') or 0) or None
+    sections = None
+    if isinstance(look, dict):
+        try:
+            resolved = looks.resolve(kind, look)
+        except looks.LookError as error:
+            raise GeneratedError('%s (the Build measures it from its donor)' % error)
+        numbers, sections = dict(numbers, look=resolved), int(resolved['recipe'].get('sections') or 0) or None
+    if kind == 'wall' and isinstance(numbers.get('sides'), dict):
+        # (a face showing a side of another look, the wall faces from any look plan: that look's recipe too, its
+        # sections after the wall's own, one look's once: wall_profile.faced)
+        try:
+            sides = looks.resolved_faces(numbers['sides'])
+            others = wall_profile.other_faces(sides)
+        except ValueError as error:
+            raise GeneratedError(str(error))
+        if others:
+            extra = {o['mesh']: int(o['recipe'].get('sections') or 6) for o, _ in others.values()}
+            numbers, sections = dict(numbers, sides=sides), (sections or SLOTS) + sum(extra.values())
+    return numbers, sections
 
 
 def free_text(text):
@@ -111,9 +125,11 @@ def free_numbers(kind, text):
         if ends is not None and (not isinstance(ends, list) or len(ends) != 2):
             raise GeneratedError("a wall's ends are two")
         if 'sides' in numbers:
-            # (the sides of its look its faces show, in the tidy spelling: the same wall is the same key)
+            # (the sides of its look its faces show, or of other looks, in the tidy spelling: the same wall is the same
+            # key)
+            own = numbers.get('look')
             try:
-                sides = wall_profile.tidy_sides(numbers['sides'])
+                sides = wall_profile.tidy_sides(numbers['sides'], own=own.get('mesh') if isinstance(own, dict) else None)
             except ValueError as error:
                 raise GeneratedError(str(error))
             numbers = {k: v for k, v in numbers.items() if k != 'sides'}

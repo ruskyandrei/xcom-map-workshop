@@ -1538,7 +1538,9 @@ class Build:
                               for c in (self.native.get(k) or {}).get('copies') or [])
         # the background sound's cue from another map (its `donor`): brought as an asset into the staged map
         foreign_sound = bool((self.background_sound or {}).get('donor'))
-        if not (any(c.get('donor') for c in self.natives) or foreign_effects or foreign_sound):
+        # a made wall's face that shows a look of another map (the compiler's faceDonors): its materials brought
+        foreign_faces = any(d['map'].lower() != str(self.map).lower() for c in self.natives for d in c.get('faceDonors') or [])
+        if not (any(c.get('donor') for c in self.natives) or foreign_effects or foreign_sound or foreign_faces):
             return
         out = self.work / 'transplant'
         self.tool(None, [sys.executable, '-B', '-u', TRANSPLANT, self.base, out, '--edit', self.copies, '--cooked',
@@ -1557,11 +1559,15 @@ class Build:
         sound = report.get('backgroundSound')
         self.sound_brought = sound and dict(cue=sound['cue'], map=sound['map'], objectsBrought=sound['objectsBrought'],
                                             **({'bytes': sound['bytes']} if 'bytes' in sound else {}))
+        # (the materials of the looks of other maps that made walls' faces show: tools/bake/wall_faces.py)
+        faces = [dict(map=d['map'], materials=d['materials'], objectsBrought=d['objectsBrought'], bytes=d['bytes'])
+                 for d in report.get('faceMaterials') or []]
         self.stage('transplant', staged=str(self.source), foreignPieces=report['foreignPieces'],
                    donors=[dict(map=d['map'], pieces=d['pieces'], effects=d['effects'], flares=d['flares'],
                                 objectsBrought=d['objectsBrought'],
                                 bytes=d['bytes'], cut=len(d['cut']), otherSizes=len(d['sizes'])) for d in self.donors],
-                   **({'backgroundSound': self.sound_brought} if self.sound_brought else {}))
+                   **({'backgroundSound': self.sound_brought} if self.sound_brought else {}),
+                   **({'faceMaterials': faces} if faces else {}))
 
     def light(self):
         self.lit = self.work / 'lit'

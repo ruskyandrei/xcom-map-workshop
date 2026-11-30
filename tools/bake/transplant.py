@@ -15,7 +15,9 @@ rewritten, and everything it refers to that this map lacks with it.
 
 A root may also be an asset (`assets`): the map's background sound's cue, brought from another map with its nodes and
 waves, under its own package, for tools/bake/native_sounds.py to point the map's level-loaded sound at (the edit's
-`backgroundSound` with a `donor`).
+`backgroundSound` with a `donor`); and the materials of a look of another map that a made wall's face shows
+(tools/bake/wall_faces.py), each copy with such a face given that map's file (`faceFiles`), where the Build reads the
+donor's paint.
 
 `roots` are actors of the donor's level. Each comes in as a **staged actor**: the actor and everything under it, and
 the baked textures they read, as new exports under this map's level with names of their own, not in the Level's actor
@@ -54,6 +56,7 @@ import native_fields  # noqa: E402
 import package_grow  # noqa: E402
 import schema as schema_module  # noqa: E402
 import typed_props  # noqa: E402
+import wall_faces  # noqa: E402
 from package import Package, link_caches  # noqa: E402
 
 WORLD = 'TheWorld'
@@ -430,7 +433,13 @@ def stage_edit(map_path, out, edit, cooked=None, schema=None):
     # the map's background sound's cue, from another map (its `donor`): brought as an asset, unless the map has it
     sound = edit.get('backgroundSound') if isinstance(edit, dict) else None
     sound = sound if sound and sound.get('donor') and sound.get('cue') else None
-    if not wanted and not effects_wanted and not sound:
+    # the made walls' faces that show a side of a look of another map (the wall faces from any look plan, 3.2): that
+    # look's donor's materials brought as assets (tools/bake/wall_faces.py)
+    try:
+        face_donors = wall_faces.foreign_donors(copies, map_path.stem)
+    except wall_faces.FaceError as error:
+        raise DonorError('no-donor', str(error)) from None
+    if not wanted and not effects_wanted and not sound and not face_donors:
         return map_path, edit, report
     if schema is None:
         schema = schema_module.Schema(schema_module.build(cooked))
@@ -538,6 +547,9 @@ def stage_edit(map_path, out, edit, cooked=None, schema=None):
         else:
             report['backgroundSound'] = dict(cue=sound['cue'], map=path.stem, file=str(path), objectsBrought=0,
                                              already=True)
+    face_files = {}
+    if face_donors:
+        report['faceMaterials'], face_files = wall_faces.stage(dest, face_donors, cooked, schema, Donor, donor_file)
     target = out / 'staged' / map_path.name
     target.parent.mkdir(parents=True, exist_ok=True)
     report['writer'] = dest.g.write(str(target))
@@ -545,6 +557,10 @@ def stage_edit(map_path, out, edit, cooked=None, schema=None):
     report['staged'] = str(target)
 
     def rewritten(c):
+        # (a made wall whose face shows a look of another map: that map's file, where the Build reads its donor's paint)
+        files = {d['map']: face_files[d['map']] for d in wall_faces.face_donors(c.get('generated')) if d['map'] in face_files}
+        if files:
+            c = dict(c, faceFiles=files)
         if not c.get('donor'):
             return c
         return dict(c, actor=names[c['donor']['package'].lower()][c['actor']], staged=True,

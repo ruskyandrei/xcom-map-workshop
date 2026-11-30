@@ -91,6 +91,31 @@ class FreeFormTests(unittest.TestCase):
         self.assertTrue(report['ok'], refused(report))
         self.assertEqual(native_made(spec)[0]['generated']['wall']['sides'], dict(B='A'))
 
+    def test_a_face_of_another_look_is_carried_with_its_donor(self):
+        # (the wall faces from any look plan) the face goes to the Build as it is, its copy naming the look's donor
+        # (the catalogue's placing), noted; a look no catalogue holds leaves the wall out; one of the wall's own look
+        # is its letter
+        import looks
+        ice = 'BLDG_IceCreamShop.Meshes.BLDG_MeltTutIntA_FRACTURED'
+        e = looks.entry('wall', ice)
+        face = dict(look=dict(mesh=ice, measure=1), side='A')
+        spec, report = compiled([made(dict(WALL, wall=dict(WALL['wall'], sides=dict(B=face))))])
+        self.assertTrue(report['ok'], refused(report))
+        (copy,) = native_made(spec)
+        self.assertEqual(copy['generated']['wall']['sides'], dict(B=face))
+        self.assertEqual(copy['faceDonors'], [dict(face='B', mesh=ice, map=e['map'], actor=e['actor'])])
+        self.assertIn('face-look', noted(report))
+        _, report = compiled([made(dict(WALL, wall=dict(WALL['wall'], sides=dict(B=dict(face, look=dict(mesh='No.Meshes.Wall', measure=1))))))])
+        self.assertIn('face-look', codes(report))
+        self.assertFalse(native_made(compiled([made(dict(WALL, wall=dict(WALL['wall'], sides=dict(B=dict(face, look=dict(mesh='No.Meshes.Wall', measure=1))))))])[0]))
+        _, report = compiled([made(dict(WALL, wall=dict(WALL['wall'], sides=dict(B=dict(face, look=dict(face['look'], recipe={}))))))])
+        self.assertIn('malformed', codes(report))
+        own = dict(WALL, wall=dict(WALL['wall'], look=dict(mesh=ice, measure=1), sides=dict(A=dict(face, side='B'), B=dict(face, side='B'))))
+        spec, report = compiled([made(own)])
+        (copy,) = native_made(spec)
+        self.assertEqual(copy['generated']['wall']['sides'], dict(A='B'))
+        self.assertNotIn('faceDonors', copy)
+
     def test_a_mapping_of_the_stage_4_shape_is_carried(self):
         mapping = dict(surfaces=dict(faces=dict(mode='size', u=64.0, v=64.0, turn=30.0, flipU=True, offsetU=0.5, world=False)))
         wall = dict(WALL, wall=dict(WALL['wall'], mapping=mapping))
