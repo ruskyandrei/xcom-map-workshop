@@ -61,6 +61,12 @@ checks, if something seems wrong.
 
 Each of these has its own section in the user guide, with pictures.
 
+New in 0.8.3:
+- **Each face of a made wall its own look:** each face has a row in the Wall section, and Choose… opens the look
+  picker with a card for each side of each of the game's walls; Match gives the wall the game's own pair again, and
+  a room sets its walls' Inside and Outside at once.
+- **Low scenery shows the floor the Build gives it** in the Flags group, and Floor off keeps it as the map has it.
+
 New in 0.8.2:
 - **Save a bug report** (the ? menu, and the Build window): one zip to send with a report, with what you write, the
   editor's log, the settings and the open project.
