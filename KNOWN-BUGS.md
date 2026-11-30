@@ -227,3 +227,15 @@ line, and its finding in the [findings register](research/findings-register.md) 
 - **Cause.** The Build's clear takes out every building volume the project does not edit in place, and a building
   left as the map has it is no edit.
 - **Finding.** [F-277](research/findings-register.md).
+
+### KB-50: A made outside wall that is cut away leaves a grey strip along the floor's edge
+
+- **What happens.** In a made building, on an upper storey, a made outside wall that the game cuts away to show the
+  cursor leaves a grey strip about half a tile wide on the floor along where it stood, crossed by thin dark
+  streaks that shimmer as the camera moves. Walls with floor on both sides show nothing.
+- **Since.** Seen on 30 November 2026 on builds with the floor volumes of F-281; whether builds before it had it is
+  not known.
+- **Workaround.** None known.
+- **Cause.** Not known. It goes when the made walls are hidden and stays with every prop hidden; the wall's foot
+  stands 8 under the floor's surface, half of it past the floor's edge.
+- **Finding.** [F-281](research/findings-register.md).

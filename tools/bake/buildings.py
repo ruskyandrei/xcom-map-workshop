@@ -44,6 +44,14 @@ import props as legacy_props  # noqa: E402
 
 PL = native_copy.PL
 SLACK = 2.0
+# A building whose floors are the cursor's (cursorFloors) has each floor volume written this far under its box. The
+# cursor's floor over a box starts 2 under the box's bottom (made_cursors.UNDER), and the game takes the floor volume
+# that holds that height for the storey the camera's cut-out box stands on: written on the box itself, the volume
+# began 2 over it, the cut-out box stood a storey low and reached the floor the cursor stood on, which the game then
+# cut at that volume's bottom, the slab's own top (F-281). The game's maps have the cursor's floor 12 to 16 over its
+# floor volume's bottom. No deeper than this: with the volumes 20 under, the next storey's volume started 172 over
+# the floor and the game drew that storey over the cursor's (fine at 176 and 180; the game's maps have 174 or more).
+DEEP = 12.0
 # a box of a map building is unchanged when every coordinate is within this of its volume's
 # (building_edits.BUILDING_SAME)
 SAME = 0.01
@@ -339,8 +347,10 @@ def make(g, p, buildings, pieces):
     for b in buildings:
         floors = [[list(map(float, x)) for x in f['boxes']] for f in b['floors']]
         listed, unread = members(p, floors, pieces, meshes, b.get('carry'))
+        deep = DEEP if b.get('cursorFloors') else 0.0
+        written = [[x[:2] + [x[2] - deep] + x[3:5] + [x[5] - deep] for x in boxes] for boxes in floors]
         volumes = []
-        for k, boxes in enumerate(floors):
+        for k, boxes in enumerate(written):
             made = []
             for box in boxes:
                 def numbered(data, start, k=k):
@@ -348,7 +358,7 @@ def make(g, p, buildings, pieces):
                                                       struct.pack('<i', k + 1))
                 made.append(clone_volume(g, p, walker, ft, box, 'XComFloorVolume', numbered, brush=fb))
             volumes.append(made)
-        every = [x for boxes in floors for x in boxes]
+        every = [x for boxes in floors + written for x in boxes]
         union = [min(x[k] for x in every) for k in range(3)] + [max(x[k + 3] for x in every) for k in range(3)]
         elements = [floor_bytes(g, walker, bt, volumes[k], [(piece['actor'], cut) for piece, cut in listed[k]])
                     for k in range(len(floors))]

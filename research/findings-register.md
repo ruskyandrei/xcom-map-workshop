@@ -2347,6 +2347,48 @@ project, made before and after it; not played).
   its pivot, as most ground planes' do, missed only the lights near its far parts; a slab on a donor whose mesh
   stands far from its pivot missed them all.
 
+### F-281: A building's own cursor floor started under its floor volume, and the game cut the floor the cursor stood on
+**Fixed and verified** (30 November 2026: a player's report with recordings of a baked build of a project on
+URB_OfficePaper; read back in unattended runs in the LWR 2.x lab copy, out folders `<lab>\hidden-runs\whiteout-artifacts`,
+`cutout-compare` and `whiteout-fix1`, the game's own URB_ResearchOutpost read the same way).
+- **Seen.** In a made building of several storeys with `cursorFloors`, the floor under the cursor broke up into black
+  hatched triangles that shimmered as the camera or the mouse moved: on an upper storey's made floor round the stair
+  hall, and inside a roof stair house while the cursor was in it. The ceiling fittings of the storey below showed
+  through as thin bright dashes.
+- **The readbacks.** The flickering slab's `FracturedStaticMeshComponent` read `bShouldCutout True`, with
+  `fCutoutMaskHeight` and `fOpacityMaskHeight` 208 on the storey whose floor is at 208 (592 on the roof at 592): the
+  slab's own top. Elsewhere it read `bShouldCutout False`, `fOpacityMaskHeight 9999999`. The camera's cut-out box
+  (`XComCutoutBox`) stood at z 104, a storey under the cursor, its bounds reaching 227. Ruled out by toggles: dynamic
+  shadows, a second surface in the plane, decals, fog, light functions, the baked lightmap (the pattern stays in
+  `viewmode unlit` and follows the cursor).
+- **The game's rule**, read on its own map: a piece is cut only when the cut-out box's bounds overlap it, and the
+  mask height is the bottom of the floor volume of the cursor's storey. On URB_ResearchOutpost's roof (slab top 386,
+  floor volume from 368, cursor volume from 384) the box stood at 472, 368 + 104, about 100 over the slab, which was
+  never cut; that storey's walls, from 383 up, were cut at 368. The game's cursor volumes start 12 to 16 over their
+  floor volume's bottom (384 over 368; URB_PoliceStation's 272 over 260) and its slab tops lie 18 to 22 over it.
+- **Why ours differed.** A building's own cursor floor starts 2 under the bottom of its floor's box
+  (`made_cursors.UNDER`: a surface on the box's bottom reads as that floor), and the Build wrote the floor volume on
+  the box itself. So the cursor's floor began 2 under its floor volume, inside the volume of the storey below; the
+  cut-out box stood on that storey, reached the floor the cursor stood on, and the game cut that slab at the cursor's
+  storey's floor volume's bottom: the slab's top face, kept or cut pixel by pixel.
+- **Fix** ([buildings.py](../tools/bake/buildings.py) `DEEP`): a building with `cursorFloors` has each floor volume
+  written 12 under its box, bottom and top, and the building volume reaches as far down. The cursor's floor then
+  starts 10 over its floor volume's bottom, inside it. What each floor lists still goes by the boxes.
+- **How deep.** Tried on the same project at 16, 20 and 12 under. At 20 the storey over the cursor's stayed drawn
+  (`LastShownFloor` 3 on the storey whose floor is at 208, the next floor volume starting at 380, 172 over that
+  floor); at 16 (176 over) and 12 (180 over) it was hidden. The game's own maps have 174 or more there (the
+  outpost's and URB_IndustrialOffice's storeys). So the volumes go no deeper than the cursor's floor needs, with
+  room on both sides: 12.
+- **Verified** on quick builds of the project with the volumes 16 and 12 under, and a baked one at 16: the cut-out
+  box on the cursor's storey (z 288 at 16 under, 292 at 12, over the floor at 208; 672 on the roof at 592), the slabs
+  `bShouldCutout False`, no pattern in the framings that showed it, the storeys cut away one at a time
+  (`LastShownFloor` 1, 2, 3). One thing is left: a cut outside wall leaves a grey strip along the floor's edge, at 16 under as at 12 (KB-50).
+- **Reach.** Every building made with `cursorFloors` (new buildings are ticked) in a build made before this change:
+  build again. A building without the tick takes the map's cursor floors and its made slabs' (2 under a slab's
+  underside), which can start under its floor volume too: not looked at.
+- **Not known.** The rule for the cut-out box's height (one reading of five did not fit the floor volume's bottom +
+  104), and at what height over the mask the game draws a cut wall's edge.
+
 ### F-157: Terror civilians stand on the map's stored tiles before the battle's rebuild, so a deleted piece's raised floors put them in the air
 **Verified** (22 November 2026: a user's report; read offline from the game's scripts and the reported built map;
 the fix played the same day in [EXP-92](experiments/EXP-92-civilians-and-copy-patch.md): on the build without it 2

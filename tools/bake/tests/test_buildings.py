@@ -204,6 +204,55 @@ class Shed(unittest.TestCase):
         self.assertNotIn('XComFracLevelActor_55', b['unread'])
 
 
+@unittest.skipUnless(OUTPOST, NO_OUTPOST)
+class DeepFloors(unittest.TestCase):
+    """A building whose floors are the cursor's (cursorFloors) has each floor volume written DEEP under its box, so the
+    cursor's floor over the box (2 under its bottom) starts inside that floor's volume, as the game's maps have theirs
+    (F-281). What each floor lists goes by the boxes, as a plain building's."""
+    @classmethod
+    def setUpClass(cls):
+        cls.tmp = tempfile.TemporaryDirectory()
+        p = lighting.Package(OUTPOST)
+        level = p.by_name['TheWorld.PersistentLevel']
+        pieces = [dict(actor=i, source=i, name=p.name(i).split('.')[-1]) for i in native_copy.level_actors(p)
+                  if i > 0 and p.exports[i - 1]['outer'] == level and not p.effective(i, 'bHidden', False)]
+        g = package_grow.Grower(str(OUTPOST))
+        actors, cls.report = buildings.make(g, p, [dict(HUT, cursorFloors=True)], pieces)
+        native_copy.add_to_level(g, p, actors)
+        out = Path(cls.tmp.name) / Path(OUTPOST).name
+        g.write(str(out))
+        lighting.link_caches(out.parent, Path(OUTPOST).parent)
+        found = {b['name']: b for b in buildings.survey(lighting.Package(out))}
+        cls.new = next(b for name, b in found.items() if name not in {x['name'] for x in buildings.survey(p)})
+        cls.plain = buildings.make(package_grow.Grower(str(OUTPOST)), p, [HUT], pieces)[1]
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.tmp.cleanup()
+
+    def test_each_floor_volume_stands_deep_under_its_box(self):
+        for floor, box in zip(self.new['floors'], FLOORS):
+            want = box[:2] + [box[2] - buildings.DEEP] + box[3:5] + [box[5] - buildings.DEEP]
+            for got, w in zip(floor['volumes'][0]['box'], want):
+                self.assertAlmostEqual(got, w, delta=0.01)
+
+    def test_the_cursors_floor_starts_inside_its_floor_volume(self):
+        import made_cursors
+        for floor, box in zip(self.new['floors'], FLOORS):
+            start = box[2] - made_cursors.UNDER                 # (building_breaks: the cursor's floor over the box)
+            self.assertLess(floor['volumes'][0]['box'][2], start)
+            self.assertGreater(floor['volumes'][0]['box'][5], start)
+
+    def test_the_building_volume_holds_the_boxes_and_the_volumes(self):
+        self.assertAlmostEqual(self.new['box'][2], FLOORS[0][2] - buildings.DEEP, delta=0.01)
+        self.assertAlmostEqual(self.new['box'][5], FLOORS[1][5], delta=0.01)
+
+    def test_the_floors_list_what_a_plain_buildings_do(self):
+        names = lambda report: [[(m['name'], m['cutdown']) for m in f['members']] for f in report[0]['floors']]  # noqa: E731
+        self.assertEqual(names(self.report), names(self.plain))
+        self.assertEqual([f['boxes'] for f in self.report[0]['floors']], [[b] for b in FLOORS])
+
+
 @unittest.skipUnless(BAR, NO_BAR)
 class CursorFloors(unittest.TestCase):
     """A building whose floors are the cursor's (the building cursor floors plan) written into URB_Bar by the Build's
