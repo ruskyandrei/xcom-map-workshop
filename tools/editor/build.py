@@ -1230,11 +1230,14 @@ class Build:
         self.stream_tiles = bool(self.native.get('streamTiles'))
         # a clear of the triggers takes what only speaks in the map's own level by the talk rule (the fixes batch plan,
         # C3; F-165): its events that only speak switched off (the alien bases' closing line), and its sight points but
-        # those whose remote events start more than talk (native_copy.clear_level's `talk`)
-        if 'triggers' in ((self.cleared or {}).get('parts') or {}):
+        # those whose remote events start more than talk (native_copy.clear_level's `talk`). With the pieces cleared
+        # too, none is kept for what it starts (F-285): what it watches for is gone with the pieces, and its script
+        # would still run where nothing stands (the Chryssalid Hive's speaks of the shark, then spawns a Chryssalid)
+        parts = (self.cleared or {}).get('parts') or {}
+        if 'triggers' in parts:
             own = self.talk_plan().get(Path(self.install_base).stem)
             if own:
-                self.cleared['talk'] = dict(events=own['events'], keepSight=own['keepSight'])
+                self.cleared['talk'] = dict(events=own['events'], keepSight=[] if 'pieces' in parts else own['keepSight'])
         if not self.has_work():
             if self.left_out:
                 raise BuildError('nothing of the project can be built: %s left out (%s)' % (

@@ -1613,7 +1613,8 @@ with [kismet_links.py](../tools/upk/kismet_links.py). None was played.)
   the Temple Ship's turn line and ten named lines (`OnElderSpotted`, `OnSoldierDeath` and the others: 16 lines) are
   switched off; the Chryssalid Hive's and the Temple Ship's turn-by-turn scripts stay (they spawn, toggle and enable).
   216 of the 221 sight points still go; five stay (the Meld tutorial's three, whose events its mission's level hears,
-  the hive's `SharkSpotted` and one on the Temple Ship). The research had counted six to stay: Act2_Pier_Asian's fires
+  the hive's `SharkSpotted` and one on the Temple Ship; since F-285 these go too where the pieces are cleared as
+  well). The research had counted six to stay: Act2_Pier_Asian's fires
   `AlienC_Spotted`, which no level loaded with it listens for, so it goes as before. The Build reads the plan from the
   install (`Build.talk_plan`) and hands it to the copy tool in the clear's mark (`native_copy.clear_level`'s `talk`).
   Seen in the game (EXP-102): a cleared AlienBase01 won says no closing line, after a quicksave and its load.
@@ -2433,6 +2434,40 @@ not looked into further).
 - **Not known.** Why: the material's family is `building`, its opacity read from the intact and destroyed parts
   (`intact-destruction`); the editor's likeness of that blend may take the destroyed layer. The game is not affected
   (the Build copies the material as it is).
+
+### F-285: A cleared Chryssalid Hive kept its sight point: the line about the shark, then a Chryssalid at the alien turn's end
+**Fixed** (30 November 2026: a player's report on a map made on a cleared EWI_ChryssalidHive, a soldier at an upper
+window hearing the line about the shark; read offline from the map's script with
+[kismet_links.py](../tools/upk/kismet_links.py) and from the built map's actor list; the fix read back from a quick
+Build of the same project. Not played.)
+- **Seen.** In a build that clears the hive's pieces, effects, lights and triggers, the base map's voice line about
+  the shark plays when a soldier sees the middle of the map, and seagulls screech all battle.
+- **The line.** The hive has one sight point, `XComSquadVisiblePoint_0`, over where its first shark hangs. Seen, it
+  fires `SharkSpotted`, whose listener in the map's own level lights the shark (`SeqAct_SetMaterial` on
+  `XComDestructibleActor_352`), starts its emitter, uncovers the place (`SeqAct_AddVisibilityMapViewer`), turns the
+  camera and plays the narration, and sets `SharkSpottedOnce`. The talk rule (F-245) kept the point because that is
+  more than talk (F-165 counts it among the five that stay). On a map whose pieces are cleared the shark and its
+  emitter are gone and the rest still runs.
+- **It does not end with the line.** `SharkSpottedOnce` is read at the aliens' turn's start
+  (`SeqEvent_OnAlienBeginTurn_0` sets `OutsideSharkLive`), and at that turn's end `SeqEvent_OnAlienEndingTurn_0`
+  runs `SeqAct_SpawnAlien_1` at the map's `XComSpawnPoint_Alien_1`, which a clear keeps (spawn points stay), then
+  a second narration. So one sighting leads to a Chryssalid dropped into whatever mission the map now plays. With
+  the point gone none of this starts: every one of those chains stops at a flag only the sighting sets.
+- **Fix.** A clear that takes the pieces as well as the triggers keeps no sight point for what it starts
+  ([build.py](../tools/editor/build.py): the clear's `keepSight` empty when the Pieces part is cleared). What a
+  sight point watches for stands in the play area and goes with the pieces; one outside the play area still stays
+  where the triggers part keeps the outside. A clear of the triggers alone keeps the points as before (the map's
+  pieces and its mission are still there). This also matches the Clear map window, which counts every sight point
+  among what the part takes. The Meld tutorial's three and the Temple Ship's one go the same way on a map whose
+  pieces are cleared: a kept tutorial or Temple Ship mission on such a map loses the steps those sightings start.
+- **The seagulls** are not the background sound (the project's own bed replaces the harbour's, read back). The
+  hive's three seagull systems (`FX_Environmental_XPack.P_Seagulls_Flying`, `_Active`, `_Stationary`) play
+  `SoundParticleObjects.SeagullScreechCue` themselves. Ten of the twelve emitters stand in the play area and go with
+  the effects; two flights (`Emitter_77`, `Emitter_78`) stand 226 units past the grid's east edge, and a part that
+  keeps the scenery outside the play area leaves them, as it is meant to. That is the map maker's to delete (an
+  effect's delete record), not the clear's: on a harbour map they belong.
+- **Checked.** A quick Build of the reported project with the fix and the two emitters deleted: the built map's
+  actor list holds no `XComSquadVisiblePoint` and neither emitter (the build before held all three).
 
 ### F-157: Terror civilians stand on the map's stored tiles before the battle's rebuild, so a deleted piece's raised floors put them in the air
 **Verified** (22 November 2026: a user's report; read offline from the game's scripts and the reported built map;

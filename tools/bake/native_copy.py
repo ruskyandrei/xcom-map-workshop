@@ -1716,7 +1716,8 @@ CLEAR_PARTS = dict(
     # Left, water still makes units wade where the stream was, a crashed UFO's entry narration plays on an empty field
     # and a console's narration when its place is seen. A trigger volume taken out has its events switched off too
     # (switch_off_events). With the Build's talk plan (clear_level's `talk`: the fixes batch plan, C3), a sight point
-    # whose remote events start more than talk stays (the Chryssalid Hive's, the Meld tutorial's, the Temple Ship's),
+    # whose remote events start more than talk stays (the Chryssalid Hive's, the Meld tutorial's, the Temple Ship's;
+    # the Build names none to keep where the pieces are cleared too, F-285),
     # and the events of the level's script that only speak are switched off (the alien bases' closing line). A mission
     # stream's are taken by the same rule in the variant's copy of it (stream_copy.py --clear-talk).
     triggers=('TriggerVolume', 'XComSquadVisiblePoint'),

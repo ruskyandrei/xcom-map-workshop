@@ -1474,13 +1474,17 @@ class Builds(unittest.TestCase):
     def test_a_clear_of_the_triggers_hands_the_copy_tool_the_maps_own_talk(self):
         # the fixes batch plan, C3 (F-165): with the triggers part cleared, the talk rule's plan of the map's own level
         # (talk_plan, stubbed here) goes to native_copy.py in the clear's mark: its events that only speak, the sight
-        # points that stay; without the triggers part, nothing
+        # points that stay; without the triggers part, nothing. With the pieces cleared too no sight point stays for
+        # what it starts (F-285: the Chryssalid Hive's spoke of a shark that was gone and spawned a Chryssalid)
         own = dict(events=['Main_Sequence.SeqEvent_OnMissionVictory_0'], sight=['XComSquadVisiblePoint_0'],
                    keepSight=['XComSquadVisiblePoint_1'], volumes=[], voiceLines=1, left=0, talkOnly=False, unread=[])
-        for parts, wanted in (({'triggers': {}}, dict(events=own['events'], keepSight=own['keepSight'])), ({'lights': {}}, None)):
+        for n, (parts, wanted) in enumerate((({'triggers': {}}, dict(events=own['events'], keepSight=own['keepSight'])),
+                                   ({'triggers': {}, 'effects': {}}, dict(events=own['events'], keepSight=own['keepSight'])),
+                                   ({'triggers': {}, 'pieces': {}}, dict(events=own['events'], keepSight=[])),
+                                   ({'lights': {}}, None))):
             self.spec = dict(self.spec, objects=[COPY], cleared=dict(parts=parts))
             with mock.patch.object(build.Build, 'talk_plan', lambda b: dict(URB_Bar=own)):
-                b = self.make('11%02d00' % len(parts) + ('1' if wanted else '2'))
+                b = self.make('11%02d001' % n)
                 b.run()
             native = json.loads(b.copies.read_text(encoding='utf-8'))
             self.assertEqual(native['cleared'].get('talk'), wanted)
