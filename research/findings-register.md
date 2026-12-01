@@ -12,6 +12,10 @@ Statuses:
 
 ## Open now
 
+- F-290 (1 December, a prefab with a building of its own pasted into a cleared map, the compile report against the
+  built map's floors): the compiler notes of every copy inside a building the project adds that it "stands in no
+  building floor, so no cutaway hides it", while the Build lists it on that building's floors (KB-52). Not fixed; a
+  note only, nothing is built differently.
 - F-277 (29 November, a cleared project that keeps the map's landed scout): a cleared map's Build takes every
   building volume of the map out but those the project edits in place, so a map building with no record, or with its
   own boxes, is gone from the build with its floors' lists (KB-49). Not fixed; got round by a box a unit taller.
@@ -2204,6 +2208,25 @@ same day, played in [EXP-108](experiments/EXP-108-zeroed-built-map.md)).
 - **A fix would be** a few tries over some seconds, then a `PublishError` that says the last build's folder is in
   use and that the new package is kept in the work folder, with the journal cleared.
 - **Known bug** KB-47.
+
+### F-290: The compiler says a copy inside a building the project adds stands in no building floor
+**Open** (1 December 2026: a prefab of a small ship with a building of its own, two floors of three boxes each,
+pasted three times at three turns into a cleared LAbductor_FarmOutskirts; a quick Build; the built map's floors read
+back with `tools/bake/buildings.py`.)
+- **Seen.** The compile report carries a `building-floor` note for every copy whose original a floor of its own map
+  lists (the abductor's roof edges and deck plates, door frames, cover pieces): "is in a building floor's cutaway;
+  its copy stands in no building floor, so no cutaway hides it". All of them stand inside the pasted building's
+  boxes. 78 such notes for two copies of the ship.
+- **The Build lists them.** Read back, each of the three made buildings names on its rooms' floor the 7 deck plates,
+  16 walls, 16 props, the energy field and the 3 collectibles standing in it, and on its roof's floor the 18 roof
+  pieces: the same at each turn, by the game editor's rule (F-87).
+- **Cause.** `floor_edits.floor_note` asks `floor_at`, which knows the boxes of the map's own buildings (as the
+  project edits them) and not those of a building the project adds, drawn in the editor or pasted with a prefab. The
+  Build lists by its own rule against every made building's boxes (`buildings.members`).
+- **What it reaches.** A note, not a warning: the build is right and the note is wrong. Every project with copies
+  inside an added building gets one false note a copy, which hides the true ones (a copy that stands in no floor).
+- **Fix to make.** `floor_at` to count the added buildings' boxes, so the note is kept for a copy outside every
+  building and the warning for a copy with no floor component is given inside an added one too.
 
 ### F-276: A piece two floors of a building both list never hides with the upper one
 **Open** (29 November 2026: a player's report on two built maps; read offline from the built maps and the game's own

@@ -249,3 +249,16 @@ line, and its finding in the [findings register](research/findings-register.md) 
 - **Cause.** Not known: the texture the export wrote is grey; the editor's drawing of that blend material is the
   likely place.
 - **Finding.** [F-283](research/findings-register.md).
+
+### KB-52: The compile notes say pieces in a building you added stand in no building floor
+
+- **What happens.** A project with a building of its own (drawn in the editor, or pasted with a prefab) and copied
+  pieces inside it gets a compile note for each of those pieces whose original hides with a floor in its own map:
+  "is in a building floor's cutaway; its copy stands in no building floor, so no cutaway hides it". The built map
+  is right: the pieces are on the building's floors and hide with them.
+- **Since.** Seen on 1 December 2026; so since buildings could be added.
+- **Workaround.** None needed for the build. To know which floor lists a piece, read the built map
+  (`python -B tools/bake/buildings.py <built map.upk>`).
+- **Cause.** The compiler's note looks the copy up in the map's own buildings only; the Build lists it by the
+  boxes of every building, the added ones too.
+- **Finding.** [F-290](research/findings-register.md).
