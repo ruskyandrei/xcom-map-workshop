@@ -262,3 +262,17 @@ line, and its finding in the [findings register](research/findings-register.md) 
 - **Cause.** The compiler's note looks the copy up in the map's own buildings only; the Build lists it by the
   boxes of every building, the added ones too.
 - **Finding.** [F-290](research/findings-register.md).
+
+### KB-53: A landing zone moved onto one of the map's own pieces gets no warning
+
+- **What happens.** A project moves a landing zone (or adds one) so that one of its six soldier points falls on a
+  piece of the map that the project leaves standing: a parked car, a skip, a crate. The compile report says nothing,
+  and in the battle the soldier of that point starts on top of the piece (on a car's roof, in a pickup's bed); under
+  Long War the game then moves him. A piece the project itself puts on a point is warned of (`landing-blocked`).
+- **Since.** Seen on 1 December 2026; so since landing zones could be moved or added.
+- **Workaround.** Look at the zone's six soldier markers in the editor and keep them off everything that stands
+  there, the map's own pieces too; in a cleared map, delete or do not keep the map's pieces where a squad is to
+  land.
+- **Cause.** The compiler's check goes through the project's copies only, never the map's own pieces that the
+  project has not deleted.
+- **Finding.** [F-291](research/findings-register.md).

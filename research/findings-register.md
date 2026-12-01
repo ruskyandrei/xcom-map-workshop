@@ -2228,6 +2228,24 @@ back with `tools/bake/buildings.py`.)
 - **Fix to make.** `floor_at` to count the added buildings' boxes, so the note is kept for a copy outside every
   building and the warning for a copy with no floor component is given inside an added one too.
 
+### F-291: A landing zone's soldier points are checked against the project's copies, not the map's own pieces
+**Open** (1 December 2026: a project on a cleared URB_OfficePaper_EWI that keeps the map's car park and moves the
+map's landing into it; a baked Build with that zone alone, played unattended in the LWR 2.x lab copy.)
+- **Seen.** Turn 1: of the six soldiers, three stood 140 to 160 units over the asphalt, on a saloon's roof and in the
+  bed of the map's own pickup. The game's log then had "Extended Base tile is not a floor tile ... Debugged invalid
+  location" for those three (Long War moving them). The compile report of the project had no `landing-blocked`.
+- **Where the six stand.** Read from this run and one at the project's second zone: three columns, at the zone's
+  place and 192 to either side; the outer columns 192 and 384 in front of the place, the middle one 288 and 480.
+  The pickup stood on two of the points, the saloon on two.
+- **Cause.** `mission_edits.py`'s landing check tests each soldier point against `self.c.copies` (what the project
+  adds) and nothing else. The pickup is a piece of the map that the cleared project keeps, so it is never tested.
+  The saloon was a copy: it was moved onto the point by a script after the compile that was read, so the compiler
+  never saw it there; that part is not the compiler's.
+- **What it reaches.** Any project that moves a landing, or adds one, onto ground the map furnishes; cleared maps
+  that keep a car park or a yard most of all.
+- **Fix to make.** The check to take the map's own pieces the project leaves standing (their boxes from the export,
+  the deleted and moved ones as the project has them), by the same height test as for copies.
+
 ### F-276: A piece two floors of a building both list never hides with the upper one
 **Open** (29 November 2026: a player's report on two built maps; read offline from the built maps and the game's own
 with `tools/bake/buildings.py`; the ways round it played unattended in the LWR 2.x lab copy).
