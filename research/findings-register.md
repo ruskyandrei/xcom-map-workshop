@@ -12,6 +12,10 @@ Statuses:
 
 ## Open now
 
+- F-293 (2 December, a user's report on a generated farm map, reproduced from its save): Long War v3's flank sync
+  repeats line-check sight tests for every enemy pair when the squad has a squadsight soldier; 44 tall hay bales
+  scattered in open ground more than doubled its cost and moves stuttered. Nothing to fix in the editor; the way round
+  it is fewer tall sight-blockers in open ground.
 - F-290 (1 December, a prefab with a building of its own pasted into a cleared map, the compile report against the
   built map's floors): the compiler notes of every copy inside a building the project adds that it "stands in no
   building floor, so no cutaway hides it", while the Build lists it on that building's floors (KB-52). Not fixed; a
@@ -6419,6 +6423,56 @@ and 98 deleted, read offline with [built-map-size.py](evidence/built-map-size.py
   map as the uncompressed build does, and saved and loaded, its compressed intro copy streamed with it.
 - **Left.** The game's own blocks stay as they are (ours of them would be about 5% larger). zlib (in the
   executable) was not tried.
+
+## Performance in the game
+
+### F-293: Tall sight-blocking pieces in open ground multiply Long War v3's flank checks, so moves stutter with a squadsight soldier
+**Open** (2 December 2026: a user's report of stutter on a generated farm map; the game's log read, the mission
+reproduced from its save in the LWR v3 lab copy, the game thread sampled, the built map measured in eight variants.
+Nothing in the editor is wrong; a report for Long War's team is kept in `private/`.)
+- **Seen.** LWR v3 beta 21, a crash site on a 98 by 51 farm map built by the editor (base LAbductor_FarmOutskirts):
+  frames of 50 to 82 ms for a few seconds on each move order. LWR's own timing lines (`LWRMOVE ... move timed ...
+  flank sync`): 107 frames of 50 ms or more over 30 moves (0 to 2 per mission on 22 other missions), flank sync 18 %
+  of move time, 1.0 ms per unit synced (0.03 to 0.27 elsewhere). Without a squadsight soldier in the squad every
+  mission costs 0.00 to 0.05 ms per unit; with one 0.04 to 0.27. The one 3.7 s frame in the log was the pause menu.
+- **What LWR does** (`LWRebalance.u` and LWR's `XComGame.upk` decompiled). `XGUnit.OnUpdatedVisibility` queues the
+  unit (`LWRFlankSync:`); each tick `FlankSyncFlush` runs `FlankListFix` both ways for every enemy pair of every
+  queued unit. For a squadsight shooter (character upgrade 3) and a target in cover that it does not see, that is
+  `CanSeeActorToLocation` with line checks; `LWRFlankedBy` then calls `CanSeeActorToActor` with `bCheckRange` false,
+  which beyond sight radius is line checks too ([line-of-sight.md](native/line-of-sight.md) 2.1, 2.4), from the
+  default place and each step-out. A blocked line leads on to more step-out combinations. The logging helper
+  `FlankNote` repeats the sight test for each pair it has not logged (`FlankRecordCheck`). In the slow frames all 21
+  to 26 units were queued at once.
+- **Where the time goes.** The game thread sampled over three moves: the sight line check (0x619670) is on the stack
+  in 9.6 to 15.1 % of the samples, the flank sync's share of move time by LWR's lines 10.2 to 15.5 %, and the check
+  never shows while idle. Inside it: 69 % the per-actor collision test (the component's `LineCheck`), 18 % the
+  octree's candidates (every actor within 0.6 times the line's length of its midpoint), about 8 % the filter.
+- **What the map adds.** The same save and moves, ms per unit synced: as built 0.90 to 1.24; without the Build's
+  1,204 rebuild volumes 1.04; without its 97 short hay bales 0.87; without its 44 tall ones (`HayBaleTall_A`/`_B`,
+  121 and 124 high) 0.45; without every bale 0.44; with only the base map's own pieces 0.38. The tall bales,
+  scattered as cover in open fields, are the map's whole surcharge; the short ones block no sight (64 high) and cost
+  nothing.
+- **Not their triangles.** Every hay bale mesh is met triangle by triangle in line checks (`UseSimpleLineCollision`
+  False), though its BodySetup holds one box hull equal to its drawn bounds. Switching that flag on changed nothing:
+  three sessions at 0.89, 1.19 and 1.25 against five of the built map at 0.90 to 1.24, alternated. The tall bales
+  cost by blocking long sight lines.
+- **Timing on the test PC.** Sessions of one file land at about 0.9 or about 1.23 ms per unit whatever the file; the
+  level changes between sessions, never within one (perhaps which kind of core the game thread runs on; not
+  tested). A variant needs several sessions to be compared.
+- **Census.** Of the 5,299 meshes on the level pieces of the editor's 151 donor maps, 33 are met by their triangles in
+  line checks (521 of 95,432 pieces): the four hay bales, flat decals and stains, and a few large pieces (a silo, a
+  windmill, a semi cab). A ray test against triangles and body tells the hay bales (95 to 100 % alike) from the rest.
+- **Cause.** Long War v3's flank sync repeats the same sight tests for pairs whose answer cannot have changed, and with
+  a squadsight soldier those tests are line checks across the map; every tall sight-blocker standing across long
+  sight lines multiplies them.
+- **What it reaches.** LWR v3 battles with a squadsight soldier, on maps with many tall sight-blocking pieces in open
+  ground. Not LWR 2.x or plain EW (no flank sync).
+- **Way round it.** Fewer tall sight-blockers scattered in open ground: low cover there (short bales). Turning their
+  sight off would change play.
+- **Long War's side.** Changes that keep the results: remember each pair's result until one of its inputs changes
+  (the two tiles, the units' cover and flying states, the shooter's step-out tiles, a counter of tile rebuilds); the
+  diagnostics behind a switch; the queue spread over frames with a flush before any read; squadsight asked only about
+  enemies the squad sees (if nothing reads an unseen alien's flankers); a list of units for the loops.
 
 ## Toolchain
 
