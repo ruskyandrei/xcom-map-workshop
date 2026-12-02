@@ -42,7 +42,7 @@ import { landingUnmoved, unheldActors, yawOf } from './spawns.js';
 import { recall, remember } from './storage.js';
 import { plural, short, text } from './dom_words.js';
 
-export function createEffectsWiring({ $, actorPose, assetUrl, baseMatrix, camera, carried, controls, effectTemplate,
+export function createEffectsWiring({ $, actorPose, allBuildings, assetUrl, baseMatrix, camera, carried, controls, effectTemplate,
                                      flashHint, gizmo, gltfLoader, isForeignTarget, lightButton, ownerRoot,
                                      pointOutside, renderer, sceneChanged, select, setLightsShown, setPickedSpawn,
                                      setSpawnsShown, setVolumesShown, setZonesShown, stopPickBox, texture, track,
@@ -283,13 +283,17 @@ export function createEffectsWiring({ $, actorPose, assetUrl, baseMatrix, camera
   const likenessBox = new THREE.Box3(), likenessFrustum = new THREE.Frustum(), likenessAt = new THREE.Vector3(), likenessMatrix = new THREE.Matrix4();
   const likenessNormal = new THREE.Vector3();
   // The floors that list an effect where it stands now (effects_rules.effectFloors: its own listings, or a moved, copied
-  // or added one's by the floors' boxes), worked out again only when it has moved
+  // or added one's by the floors' boxes), in every building the floors code reads (allBuildings: the project's drawn
+  // buildings too, as the cutaway hides pieces by them), worked out again only when it has moved or the buildings changed.
+  // (A copy is known by its root's source: the record drawn is its source map's effect as edited, effectNow, which
+  // carries that map's listings and no `added`; read as one left where it stands, a copy took them until 2 December 2026.)
   function likenessFloors(owner, record) {
-    const moved = !owner.userData.effect || Boolean(owner.userData.edit) || Boolean(record.added);
+    const moved = !owner.userData.effect || Boolean(owner.userData.edit) || Boolean(owner.userData.source?.added);
     const at = [likenessAt.x, likenessAt.z, likenessAt.y], key = `${moved}:${at.map(v => Math.round(v)).join(',')}`;
-    if (owner.userData.floorsKey !== key) {
-      owner.userData.floorsKey = key;
-      owner.userData.floorsNow = effectFloors(record, data?.buildings, at, moved);
+    const every = allBuildings();
+    if (owner.userData.floorsKey !== key || owner.userData.floorsFrom !== every) {
+      owner.userData.floorsKey = key; owner.userData.floorsFrom = every;
+      owner.userData.floorsNow = effectFloors(record, every, at, moved);
     }
     return owner.userData.floorsNow;
   }

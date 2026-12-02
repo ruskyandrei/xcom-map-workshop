@@ -4920,6 +4920,8 @@ def check_likeness(page):
         page.wait_for_function('id => !viewer.likenessState().drawn.includes(id)', arg=upper)
         choose(page, 'floor', floor_before or 'all')
         page.wait_for_function('id => viewer.likenessState().drawn.includes(id)', arg=upper)
+    if not page.evaluate('id => viewer.effectState(id).viewOnly', target):
+        likeness_project_floor(page, target)
     # a deleted effect is not drawn; Ctrl+Z draws it again (where the editor changes effects)
     page.evaluate('id => { viewer.setEffectsShown(true); viewer.pickEffect(id); }', target)
     if not page.evaluate('id => viewer.effectState(id).viewOnly', target):
@@ -4936,6 +4938,43 @@ def check_likeness(page):
     page.evaluate('viewer.frame()')
     page.evaluate('id => viewer.select(id)', held)
     return dict(effects=now['effects'], particles=now['particles'], frameWith=round(with_it, 2), frameWithout=round(without, 2))
+
+
+def likeness_project_floor(page, fx):
+    """check_likeness's effect `fx` copied into a building the project draws: a copy pasted beside it, and a building
+    of two floors drawn round the copy (floor 2 holding it), the Floor picker's 1 hides the copy's likeness, its
+    listing naming the project's building as the Build lists it (native_effects.floor_lists' `made`), and 2 and All
+    show it; both edits undone. (Before 2 December 2026 only the map's own buildings listed a moved or added effect,
+    and a copy took its source's listings where it was copied from: a copied fog pod on an upper floor of a drawn
+    building showed whatever floor was picked.)"""
+    depth = page.evaluate('viewer.gizmo.undoDepth()')
+    floor_before = page.evaluate("document.getElementById('floor').value") or 'all'
+    drawn = 'id => viewer.likenessState().drawn.includes(id)'
+    page.evaluate('id => { viewer.setEffectsShown(true); viewer.pickEffect(id); }', fx)
+    page.keyboard.press('f')
+    page.wait_for_timeout(300)
+    had = page.evaluate('[...viewer.effectRoots.keys()]')
+    page.evaluate('''async () => { const T = await import('/vendor/three/three.module.js');
+        await viewer.pasteSnapshot(viewer.snapshot(), new T.Matrix4().makeTranslation(96, 0, 0)); }''')
+    copy = page.evaluate('ids => [...viewer.effectRoots.keys()].find(id => !ids.includes(id)) ?? null', had)
+    assert copy and page.evaluate('id => viewer.effectState(id).added', copy), copy
+    at = page.evaluate('id => viewer.effectState(id).at', copy)
+    page.evaluate('''at => viewer.addVolumes([{ box: [at[0] - 96, at[1] - 96, at[2] - 300, at[0] + 96, at[1] + 96, at[2] - 100], floor: 0 },
+        { box: [at[0] - 96, at[1] - 96, at[2] - 100, at[0] + 96, at[1] + 96, at[2] + 100], floor: 1 }], viewer.newBuilding())''', at)
+    page.evaluate('viewer.select(null); viewer.setVolumesShown(false); viewer.setEffectsShown(false)')
+    page.wait_for_selector('#floor button[data-value="2"]')
+    page.wait_for_function(drawn, arg=copy)
+    choose(page, 'floor', '1')
+    page.wait_for_function(f'id => !({drawn})(id)', arg=copy)
+    floors = page.evaluate('id => viewer.effectRoots.get(id).userData.floorsNow', copy)
+    assert any(str(f['building']).startswith('project:') and f['floor'] == 1 for f in floors), floors
+    choose(page, 'floor', '2')
+    page.wait_for_function(drawn, arg=copy)
+    choose(page, 'floor', 'all')
+    page.wait_for_function(drawn, arg=copy)
+    page.evaluate('viewer.gizmo.undo(); viewer.gizmo.undo()')
+    assert page.evaluate('viewer.gizmo.undoDepth()') == depth and not page.evaluate('id => viewer.effectRoots.has(id)', copy)
+    if page.locator(f'#floor button[data-value="{floor_before}"]').count(): choose(page, 'floor', floor_before)
 
 
 # what a check makes go wrong on purpose (a refused request it asks for): left out of the run's errors

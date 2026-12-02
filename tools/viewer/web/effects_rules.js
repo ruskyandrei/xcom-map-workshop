@@ -289,11 +289,19 @@ export function survivesClear(r, ctx) {
 /** How far outside a floor's box an effect a Build moves or adds may stand and be listed by it (native_effects.SLACK). */
 export const FLOOR_SLACK = 2;
 /** The building floors that list an effect, as a Build leaves them (native_effects.floor_lists): its own listings
- *  (the export's `floors`: { building: an id of the export's buildings, floor }) where it stands as the map saves it;
- *  where `moved` (moved, copied or added) each upper floor (index 1 up) one of whose boxes holds `at` (game units)
- *  within FLOOR_SLACK. `buildings`: the export's. */
+ *  (the export's `floors`: { building: an id of the export's buildings, floor }) where it stands as the map saves it,
+ *  on the buildings still there; where `moved` (moved, copied or added) each upper floor (index 1 up) one of whose
+ *  boxes holds `at` (game units) within FLOOR_SLACK. `buildings`: those the Build leaves, as the floors code reads
+ *  them (buildings_wiring.js allBuildings: the map's unchanged under their export ids, the project's drawn ones and
+ *  the map's changed in place, `map` naming the export's record they were made from, under ids of their own); an
+ *  export's own list reads the same. A listing on a building changed in place is given under its new id; one on a
+ *  building the project deletes, or that the floors code leaves out (a cleared map's fixed ones), is dropped. */
 export function effectFloors(record, buildings, at, moved) {
-  if (!moved) return record.floors ?? [];
+  if (!moved) {
+    const ids = new Map();
+    for (const b of buildings ?? []) { ids.set(b.id, b.id); if (b.map?.id != null) ids.set(b.map.id, b.id); }
+    return (record.floors ?? []).filter(l => ids.has(l.building)).map(l => (ids.get(l.building) === l.building ? l : { ...l, building: ids.get(l.building) }));
+  }
   const out = [];
   for (const b of buildings ?? []) {
     (b.floors ?? []).forEach((floor, k) => {

@@ -771,7 +771,7 @@ const { addedEffect, addedEffectOf, addEffectRoots, applyEffectRecord, buildEffe
   ownerRoot, pointOutside, renderer, sceneChanged, setLightsShown, setPickedSpawn, setSpawnsShown, texture, track,
   viewport, world,
   // (made further down: called through, since they are not made yet while this runs)
-  select: (id, add, keep) => select(id, add, keep), lightButton: () => lightButton(),
+  select: (id, add, keep) => select(id, add, keep), lightButton: () => lightButton(), allBuildings: () => allBuildings(),
   carried: (point, from, to) => carried(point, from, to), setVolumesShown: on => setVolumesShown(on),
   setZonesShown: on => setZonesShown(on), stopPickBox: () => stopPickBox(), zoneState: () => zoneState() });
 // The Landing zones view (zones_wiring.js): the zones drawn, the view, a zone picked with its gizmo and panel, the

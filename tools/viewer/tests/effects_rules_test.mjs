@@ -210,6 +210,19 @@ assert.match(valuesViewOnly({ kind: 'flare' }), /lens flare/);
   assert.equal(shownOnFloor([{ building: 'a', floor: 3 }, { building: 'a', floor: 1 }], '2'), true);   // its lowest decides
   assert.equal(shownOnFloor([{ building: 'a', floor: 3 }, { building: 'b', floor: 2 }], '3'), true);
   assert.equal(shownOnFloor([{ building: 'a', floor: 3 }, { building: 'b', floor: 2 }], '1'), false);
+  // the buildings the floors code reads (allBuildings): a building the project draws lists an added effect inside it
+  // by its boxes (the Build's `made`), so the Floor picker hides a fog pod on its upper floors (floorsOf's boxes)
+  const mall = { id: 'project:m1', project: {}, map: null, floors: [{ boxes: [box(0, 208)] }, { boxes: [box(208, 400)] }, { boxes: [box(400, 592)] }] };
+  assert.deepEqual(effectFloors({}, [mall], [100, 100, 410], true), [{ building: 'project:m1', floor: 2 }]);
+  assert.equal(shownOnFloor(effectFloors({}, [mall], [100, 100, 410], true), '1'), false);
+  assert.equal(shownOnFloor(effectFloors({}, [mall], [100, 100, 410], true), '3'), true);
+  assert.deepEqual(effectFloors({}, [mall], [100, 100, 26], true), []);                         // its ground floor: always
+  // a map effect left where it stands keeps its listings on the buildings still there: under a changed building's new
+  // id, none on a building the project deletes (or one the floors code leaves out)
+  const changed = { id: 'project:b9', project: {}, map: { id: '11326' }, floors: buildings[0].floors };
+  assert.deepEqual(effectFloors(listed, [changed], [0, 0, 0], false), [{ building: 'project:b9', floor: 1 }]);
+  assert.deepEqual(effectFloors(listed, [mall], [0, 0, 0], false), []);
+  assert.deepEqual(effectFloors(listed, [], [0, 0, 0], false), []);
 }
 
 console.log('effects_rules: ok');
