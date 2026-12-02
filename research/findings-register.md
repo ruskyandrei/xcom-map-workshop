@@ -2619,6 +2619,29 @@ to 62 by 35; read offline from the project, the map's export and the Build's cod
 - **Left.** The height test still takes some decoration for ground by default; the editor now shows it, and Floor off
   is the way round. Placing pieces on such a piece (`groundAt`) still counts it as no ground.
 
+### F-292: A baked Build stopped on a copy whose mesh covers no texel of its lightmap (Act2_Pier_Asian's flood lights)
+**Fixed** (2 December 2026: a user's bug report of a baked Build of a project on a cleared URB_OfficePaper_EWI, made
+with 0.8.1; the Build rerun here on main from the report's project, then read offline from its staged map.)
+- **Seen.** The Build stopped in its copy step (`native_copy.py`) with numpy's "zero-size array to reduction
+  operation minimum which has no identity", in `extra_lights`. The same project's quick Builds had gone through. Main
+  stopped the same way.
+- **The pieces.** Of the project's 1041 copies, two cover no texel of their lightmap where they stand: copies of
+  Act2_Pier_Asian's two flood lights (`XComLevelActor_143` and `XComLevelActor_434`, mesh
+  `FloodLight.Meshes.FloodLightA`), brought from that map. Each reads a rectangle of 2 by 2 texels (its lightmap
+  coordinates span 0.008 to 0.987 of the rectangle), and no texel centre falls on any of the lamp's 66 triangles. In
+  Act2_Pier_Asian itself they are the only two of its 894 pieces with a texture lightmap that do so.
+- **Why.** `extra_lights` finds the lights that reach a copy from its mesh's texels at the copy's pose, and took the
+  box of those texels with no check that there were any. The relight already leaves such a piece out with its bake
+  (`relight.prepare_component`: "covers no texel of its lightmap", `Excluded`, not a failure).
+- **Fix.** `extra_lights` returns no light for a component whose mesh covers no texel: there is nothing of it to
+  light, and the relight keeps its bake. Lights an edit adds or moves to the copy's place are still listed by
+  membership, as for every copy.
+- **Checked.** The reported project's baked Build on main with the fix goes through to its package: the relight
+  leaves out the two lamps' copies ("covers no texel of its lightmap") and no other piece for that, and fails on
+  none. A test on both lamps in Act2_Pier_Asian, as the map's own piece and as one from another map. Not played.
+- **Reach.** Every baked Build with a copy of either flood light, into any map, since copies were given their own
+  lighting. Quick Builds never read the texels.
+
 ### F-157: Terror civilians stand on the map's stored tiles before the battle's rebuild, so a deleted piece's raised floors put them in the air
 **Verified** (22 November 2026: a user's report; read offline from the game's scripts and the reported built map;
 the fix played the same day in [EXP-92](experiments/EXP-92-civilians-and-copy-patch.md): on the build without it 2

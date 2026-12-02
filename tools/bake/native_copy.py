@@ -387,7 +387,9 @@ def extra_lights(p, ci, location, rotation, threshold=EXTRA_LIGHT_MIN, lights=No
     `box`: the component gets a mesh made from numbers (frac_walls.made_component), and this is the world box that
     mesh stands in (frac_walls.wall_box). Its donor's texels at the pose say nothing of where the made piece stands (a
     roof slab's donor stood 350 units over it and 576 off), so the lights are found by that box: each that reaches it
-    is kept, its peak None (F-280)."""
+    is kept, its peak None (F-280).
+
+    A component whose mesh covers no texel of its lightmap gets no light: the relight leaves it as it was baked."""
     import numpy as np
     import lightmap_encode as codec
     import lightmap_texels
@@ -409,6 +411,11 @@ def extra_lights(p, ci, location, rotation, threshold=EXTRA_LIGHT_MIN, lights=No
         mesh = lightmap_texels.component_mesh(p, ci)
         geo = lightmap_texels.rasterise(mesh, lightmap_texels.world_matrix(p, ci, location, rotation), lm, size)
         world, frames = geo['world'], geo['frames']
+        if not len(world):
+            # its mesh covers no texel of its lightmap (Act2_Pier_Asian's two flood lights: a rectangle of 2 by 2
+            # texels whose centres the lamp's UVs miss): nothing of it to light, and the relight leaves it with its
+            # bake (relight.Excluded), so no light is listed for it (F-292)
+            return []
         box = [v for k in range(3) for v in (float(world[:, k].min()), float(world[:, k].max()))]
 
     def entry(name, guid, light):

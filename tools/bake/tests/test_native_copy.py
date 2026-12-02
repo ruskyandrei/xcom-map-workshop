@@ -2096,5 +2096,36 @@ class BakedDirectionalLight(unittest.TestCase):
         self.assertFalse([x for x in extra if 'Directional' in x['light']])
 
 
+# a map with two pieces whose mesh covers no texel of their lightmap: its flood lights (F-292)
+PIER_ASIAN, NO_PIER_ASIAN = labpaths.install_map('Act2_Pier_Asian')
+
+
+@unittest.skipUnless(PIER_ASIAN and PIER_ASIAN.exists(), NO_PIER_ASIAN)
+class CoversNoTexel(unittest.TestCase):
+    """(F-292) Act2_Pier_Asian's two flood lights (FloodLightA) each read a rectangle of 2 by 2 texels of their
+    lightmap whose centres the lamp's UVs miss. A baked Build that copied one, into that map or another, stopped in
+    extra_lights; the copy gets no light, and the relight leaves it as it was baked."""
+
+    def test_a_copy_whose_mesh_covers_no_texel_gets_no_light(self):
+        import lightmap_texels
+        import native_lights
+        p = lighting.Package(PIER_ASIAN)
+        lights = list(native_lights.source_registry(p).values())
+        for name in ('XComLevelActor_143', 'XComLevelActor_434'):
+            actor = p.by_name[PL + name]
+            (comp,) = [ci for ci in native_copy.subtree(p, actor) if native_copy.static_mesh(p, ci) > 0]
+            lm = lightmap_fields.component_fields(p, comp)['lods'][0]['lightmap']
+            top = lightmap_fields.texture_fields(p, lm['slots'][1]['index'])['mips'][0]
+            geo = lightmap_texels.rasterise(lightmap_texels.component_mesh(p, comp),
+                                            lightmap_texels.world_matrix(p, comp), lm, [top['width'], top['height']])
+            # (the relight's test: relight.prepare_component leaves such a piece out, relight.Excluded)
+            self.assertEqual(len(geo['world']), 0)
+            # a copy beside it, of this map's piece and as a piece brought from another map
+            where = [float(v) + d for v, d in zip(p.own(actor, 'Location'), (96.0, 0.0, 0.0))]
+            rotation = p.own(actor, 'Rotation', [0, 0, 0])
+            for fresh in (False, True):
+                self.assertEqual(native_copy.extra_lights(p, comp, where, rotation, lights=lights, fresh=fresh), [])
+
+
 if __name__ == '__main__':
     unittest.main()
