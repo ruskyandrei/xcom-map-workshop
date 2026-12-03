@@ -277,17 +277,15 @@ line, and its finding in the [findings register](research/findings-register.md) 
   project has not deleted.
 - **Finding.** [F-291](research/findings-register.md).
 
-### KB-54: A made floor in a wood look breaks under a blast and leaves a floor no one sees
+### KB-54: A made floor broken by a rocket leaves a floor no one sees
 
-- **What happens.** In the battle, a rocket or grenade bursting on a made floor drawn in one of the three wood looks
-  (Police Station 2nd Floor, URBCom Rest Balcony High and Low) takes away its broken parts, but units still walk and
-  stand where it is gone, in the air. Reported on a generated map whose upper office floor is that police station
-  look; not yet played in a test of our own.
+- **What happens.** In the battle, a rocket fired up at a made floor from the storey under it breaks the floor: its
+  broken parts are gone, but units still walk and stand where it was, in the air. Reported on a generated map's made
+  office floor (a masonry look); not yet played in a test of our own.
 - **Since.** Made floors and roofs (November 2026).
-- **Workaround.** Draw upper floors in another look: every other floor look names masonry or metal, which a blast
-  does not break.
-- **Cause.** As far as known: a made floor takes its donor's toughness and its keep-whole setting
-  (`bPreventChunkRemoval`, which the game's own floors save on). Wood's 40 health is within reach of a blast's 35
-  world damage (masonry's 80 and metal's 90 are not), and the setting keeps the broken parts' floor in the tiles.
+- **Workaround.** None in the editor yet.
+- **Cause.** Not known. The floor is set up as the game's own floors are: its donor's masonry toughness and its
+  keep-whole setting (`bPreventChunkRemoval`), which as far as known keeps a broken part's floor in the tiles. A
+  grenade on top of such a floor broke nothing in an earlier check.
 - **Finding.** [F-294](research/findings-register.md), which also names the fix to make: made floors and roofs that
   hold in battle by default.
