@@ -69,13 +69,15 @@ from export_math import multiply, transform  # noqa: E402
 from projects import ProjectError  # noqa: E402
 from settings import game_cooked, resolve_game, settings_path  # noqa: E402
 
-INDEX_VERSION = 10      # 2: an entry says what blocks it (`blocked`), and the family gate is the compiler's;
+INDEX_VERSION = 11      # 2: an entry says what blocks it (`blocked`), and the family gate is the compiler's;
                         # 3: scanned with the families EXP-39 switched on, and assemblies are one entry each;
                         # 4: with cars and framed doors switched on (EXP-40 run 1); 5: and ladders (run 2);
                         # 6: an entry says how it is brought when that waits for a check (`held`);
                         # 7: vans come with their buildings, and EXP-41's two ways are switched on;
                         # 8: vans switched on (EXP-42); 9: the base maps' effects and ambient sounds (FX4: the
-                        # number itself stayed 8 until FX6b); 10: the base maps' lens flares (FX6b)
+                        # number itself stayed 8 until FX6b); 10: the base maps' lens flares (FX6b); 11: what an
+                        # effect's particles play in the game (`sounds`, `soundKind`: the fires that crackle are
+                        # listed under Sounds too)
 PIECE_VERSION = 14      # 8: recipe identity for each member of a piece or assembly; 9: each member's own piece flags;
                         # 11: the diagonal cover marks the piece gives in its home map (`diagonal`: mark_walls.marks);
                         # 12: each of those marks' half-cover corners (`low`); 13: its materials' programs and their
@@ -117,7 +119,7 @@ LEFT_OUT = ('XComLevelVolume', 'XComBuildingVolume', 'XComFloorVolume')
 EFFECT_FAMILIES = ('effect', 'sound', 'flare')
 # what an effect, sound or flare entry says of itself beside the mesh entries' fields
 EFFECT_FIELDS = ('system', 'emitters', 'lit', 'startsOn', 'scripted', 'waves', 'seconds', 'cue', 'sharedCue', 'flare',
-                 'colour')
+                 'colour', 'sounds', 'soundKind')
 EFFECTS_VERSION = 1     # a donor's effects record (effect_records)
 THUMB_LIMIT = 512 << 10
 PICTURE_LIMIT = 2 << 20     # a look picker's picture (the look picker plan, P0): a PNG of up to 512 by 384
@@ -420,7 +422,9 @@ def scan_donor(job):
 def scan_effects(donor):
     """A base donor's effects, ambient sounds and lens flares as library pieces (effects_library.py; the effects and
     sounds plan, Part E; flares since FX6b): [dict(kind, actor, key, recipe, name, actorClass, group, system, emitters,
-    lit, startsOn, scripted, waves, seconds, cue, sharedCue, flare, colour, closure, refused, cuts, reason)]. `reason`: why one can't be brought
+    lit, startsOn, scripted, waves, seconds, cue, sharedCue, sounds, soundKind, flare, colour, closure, refused, cuts,
+    reason)]. `sounds`, `soundKind`: what an effect's particles play in the game and the sound kind that lists it
+    too (effects_library.effect_sounds, sound_kind). `reason`: why one can't be brought
     (effects_library.blocked), with no closure worked out for it; `closure` what one copy brings into a map that has
     none of it, worked out once per recipe."""
     import effects_library
@@ -450,6 +454,7 @@ def scan_effects(donor):
         system = systems.get(record.get('system') or '') or {}
         heard = [waves[w] for w in record.get('waves') or [] if w in waves]
         cue = record.get('cue') or {}
+        sounds = effects_library.effect_sounds(system) if record['kind'] == 'effect' else []
         out.append(dict(kind=record['kind'], actor=p.exports[actor - 1]['name'], key=key,
                         recipe=effects_library.recipe(record), name=effects_library.name_of(record),
                         actorClass=record['actorClass'],
@@ -462,6 +467,7 @@ def scan_effects(donor):
                         scripted=bool(record.get('referencedBy')), waves=[w['path'] for w in heard],
                         seconds=max((w['seconds'] or 0 for w in heard), default=None) if heard else None,
                         cue=cue.get('path'), sharedCue=bool(cue) and not cue.get('private'),
+                        sounds=sounds, soundKind=effects_library.sound_kind(sounds),
                         **(found or dict(closure=None, cuts=[], refused=None)), reason=reason))
     return out
 

@@ -628,7 +628,13 @@ LOD level as read: `kind` sprite, mesh, ribbon, beam or trail, `lods`, `cookedOu
 `delay`, `bursts`, `lifetime` [least, most] of its lifetime table) and `offers` (each particle parameter distribution:
 `name`, `kind` scalar or vector, the `module` and `property` that read it, `modes`, `constant`, `input` and `output`
 ranges, `colour`: whether it feeds a particle's start colour or colour over life). No "looping" or "plays once" is made
-from `loops` (the plan's 2.2): the page says nothing of how long an effect lasts.
+from `loops` (the plan's 2.2): the page says nothing of how long an effect lasts. Since export 53 a system has `sounds`
+too: what its particles play in the game ([effects_metadata.py](../tools/viewer/effects_metadata.py)
+`particle_sounds`: each `XComParticleModuleEvent_PlaySound` under it plays its cue where its event happens), one a
+cue: `cue` (its path), `waves` (keys of `soundWaves`), `loops` (a looping node is in it), `attenuate`, `radiusMin`,
+`radiusMax` (its attenuation node's, or null where it has none), `most` (the `MaxConcurrentPlayCount` the cue saves
+itself, or null) and `why` (it reaches no wave). The fires play `SoundParticleObjects.FireSmallCue`, `FireMedCue` or
+`FireLargeCue`, loops of `SoundAmbience.FireBarn`, `FireBush` and `FireTree`; the birds their calls.
 
 **An emitter's `draw`** (export 29, draw version 4 since export 31, 5 since export 32,
 [effects_draw.py](../tools/viewer/effects_draw.py); the system's `drawVersion`): what the page draws its likeness from,

@@ -45,6 +45,26 @@ const kept = select();
 kept.value = 'fx:Fire';
 setKindOptions(kept, [fire]);
 assert.equal(kept.value, 'fx:Fire');
+// an effect whose particles play a sound (a fire's crackle) is listed under Sounds and its sound kind too, and counted
+// there, while staying an effect of its own kind; Fire is the first sound kind
+const crackle = { effect: 'effect', kind: effectKind('effect', 'Fire'), soundKind: effectKind('sound', 'Fire') };
+assert.deepEqual([steam, fire, crackle, hum].filter(e => inKind(e, 'sounds')), [crackle, hum]);
+assert.deepEqual([steam, fire, crackle, hum].filter(e => inKind(e, 'snd:Fire')), [crackle]);
+assert.deepEqual([steam, fire, crackle, hum].filter(e => inKind(e, 'fx:Fire')), [fire, crackle]);
+assert.deepEqual([steam, fire, crackle, hum].filter(e => inKind(e, 'effects')), [steam, fire, crackle]);
+const heard = select();
+setKindOptions(heard, [steam, fire, crackle, hum]);
+const heardLabel = value => heard.options.find(o => o.value === value)?.text;
+assert.equal(heardLabel('sounds'), 'Sounds (2)');
+assert.equal(heardLabel('snd:Fire'), 'Sounds: Fire (1)');
+assert.equal(heardLabel('effects'), 'Effects (3)');
+assert.equal(heardLabel('fx:Fire'), 'Effects: Fire (2)');
+const soundKinds = heard.options.map(o => o.value).filter(v => v.startsWith('snd:'));
+assert.equal(soundKinds[0], 'snd:Fire');
+// with no sound and no effect that plays one, no Sounds lines
+const quiet = select();
+setKindOptions(quiet, [steam, fire]);
+assert.equal(quiet.options.some(o => o.value === 'sounds' || o.value.startsWith('snd:')), false);
 // lens flares (stage FX6b): one kind, a menu line of their own only where there are some
 const glare = { effect: 'flare', kind: effectKind('flare', 'Lens flare') };
 assert.equal(glare.kind, 'flare:Lens flare');

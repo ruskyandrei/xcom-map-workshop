@@ -259,6 +259,22 @@ class Fixtures(unittest.TestCase):
         self.assertEqual(flare['template'], 'FX_Lens_Flares.LF_XCom_Base_C')
         self.assertEqual((flare['can']['move'], flare['can']['values']), (True, False))
 
+    def test_what_a_fire_plays_in_the_game(self):
+        # a fire's particle system plays its crackle through XComParticleModuleEvent_PlaySound: a looping cue the game
+        # plays where the effect is, its wave described as a sound's (the panel plays it)
+        ft = records('CLrgScout_ForestTrench')
+        fire = ft['systems'][ft['by']['Emitter_100']['system']]
+        self.assertEqual(fire['name'], 'P_Fire_Mid_No_Chunks')
+        self.assertEqual(fire['sounds'], [dict(
+            cue='SoundParticleObjects.FireSmallCue', waves=['CLrgScout_ForestTrench|SoundAmbience.FireBarn'],
+            loops=True, attenuate=True, radiusMin=100.0, radiusMax=1000.0, most=2, why=None)])
+        self.assertTrue(ft['waves']['CLrgScout_ForestTrench|SoundAmbience.FireBarn']['playable'])
+        # a big fire plays a cue that reaches further and saves no limit of its own; a glow and smoulders are silent
+        named = {s['name']: s for s in ft['systems'].values()}
+        self.assertEqual([(s['cue'], s['waves'], s['radiusMax'], s['most']) for s in named['P_Fire_Big']['sounds']],
+                         [('SoundParticleObjects.FireMedCue', ['CLrgScout_ForestTrench|SoundAmbience.FireBush'], 2000.0, None)])
+        self.assertEqual((named['P_Glow_Biased']['sounds'], named['P_Smouldering_Chunks']['sounds']), ([], []))
+
     def test_pier_shared_cue_attached_and_carried(self):
         pier = records('URB_PierA')['by']
         self.assertTrue(pier['Emitter_10']['lit'])

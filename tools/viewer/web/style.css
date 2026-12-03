@@ -323,6 +323,8 @@ canvas { display: block; width: 100%; height: 100%; }
 #effectWaves .waverow .status { grid-column: 1 / -1; color: var(--muted); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 #effectWaves .waverow .status:empty { display: none; }
 #effectWaves .waverow .status.bad { color: #f0b37a; }
+/* an effect's Sound (what its particles play in the game): what the game does with each cue */
+#effectWaves .wavenote { margin: 0; color: var(--muted); font-size: 11px; line-height: 1.4; }
 #landingPanel .row { margin: 0; flex-wrap: wrap; }
 #landingPanel .landingusers { display: flex; align-items: center; gap: 14px; font-size: 12px; color: #c7d9e2; }
 #landingPanel .landingusers .check { margin-top: 0; }

@@ -2120,6 +2120,10 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
   <li><b>The Wave preview</b> plays each wave by itself at a preview volume, without the game's reach, volume, pitch,
     random choice or looping. <b class="ui">Stop</b>, picking something else, <kbd>Esc</kbd> or leaving the
     view stops it.</li>
+  <li><b>An effect that plays a sound</b> (a fire's crackle, a bird's call) has a <b>Sound</b> section with the
+    wave and its <b class="ui">Play</b> button, and says what the game does: which cue it plays, how far it is heard,
+    and how many of them the game plays at once where the cue limits it. The sound comes with the effect: a copy or
+    an effect from another map plays it too. The view stays silent: Play is the way to hear it.</li>
 </ul>
 
 <h4 id="effects-carried">Effects a piece carries</h4>
@@ -2136,8 +2140,11 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
 <h4 id="effects-other">Effects from other maps</h4>
 <p>The piece list's <b class="ui">All maps</b> lists the other maps' effects, sounds and lens flares beside their
   pieces. The Kind menu has <b>Effects</b> (with its kinds: Fire, Smoke and steam, Water, Light beams and glows,
-  Nature, Alien, Wreckage and trash), <b>Sounds</b> (Machines, Engines, Nature and weather, Alien, Music and voices)
-  and <b>Lens flares</b>. An effect placed the same way in several maps is one entry.</p>
+  Nature, Alien, Wreckage and trash), <b>Sounds</b> (Fire, Machines, Engines, Nature and weather, Alien, Music and
+  voices) and <b>Lens flares</b>. An effect placed the same way in several maps is one entry. A fire's crackle comes
+  from its effect, as do the birds' calls: an effect whose particles play a sound in the game has a
+  <b>Sound</b> tag, names its sound on its last line, and is listed under Sounds too (<b>Sounds: Fire</b> lists the
+  fires that crackle). The glows, smoulders and sparks play none.</p>
 <figure class="zoom">
   <img src="shots/add-effects.webp" width="679" height="812" alt="The piece list's All maps showing the fires, each row with a picture of the fire, and the first fire playing in a pane beside the list">
   <figcaption>All maps with its Kind on the fires, the pointer on the first one.</figcaption>

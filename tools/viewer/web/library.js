@@ -14,7 +14,9 @@
 import { pieceKind, inKind, setKindOptions, effectKind, SOFT } from './piece_categories.js';
 import { LARGE_THUMB, pieceRow } from './pieces.js';
 import { drawEffectIcon } from './effects_view.js';
+import { particleSoundLine } from './effects_rules.js';
 import { call, hex16, sendPng } from './api.js';
+import { short } from './dom_words.js';
 
 // What the library only holds back (SOFT, piece_categories.js: compiler.py FOREIGN_SOFT): hidden in its own map,
 // linked to other pieces, of a kind brought this way since. Such a piece is placed as any other;
@@ -125,11 +127,13 @@ export function createLibraryBrowser({ els, mapName, pixelRatio, template, paint
         // an effect, a sound or a lens flare: no mesh, no size; its kind the panel's (effect or sound kinds), its
         // package its system's, its first wave's or its flare template's
         const kind = effectKind(e.family, e.kind), pkg = String(e.system ?? e.flare ?? e.waves?.[0] ?? e.cue ?? '').split('.')[0];
+        // an effect whose particles play a sound is listed under that sound kind too (piece_categories.js inKind)
+        const sounds = e.sounds ?? [];
         const entry = { ...e, kind, group: e.kind, effect: e.family, floor: false, id: `lib-${e.key}`, library: true, extent: 0,
-          here: e.placed.in.includes(here), pkg,
+          here: e.placed.in.includes(here), pkg, soundKind: e.soundKind ? effectKind('sound', e.soundKind) : null,
           text: [e.name, e.family === 'effect' ? 'effect particles' : e.family === 'flare' ? 'lens flare glare' : 'sound ambient', e.kind, e.actorClass, e.source.package,
                  e.system ?? '', e.flare ?? '', ...(e.waves ?? []), e.sharedCue ? e.cue : '', e.startsOn === false ? 'starts off' : '',
-                 ...(e.emitters ?? [])].join(' ').toLowerCase() };
+                 ...(e.emitters ?? []), ...(sounds.length ? ['sound', e.soundKind, ...sounds.flatMap(s => [s.cue, ...s.waves])] : [])].join(' ').toLowerCase() };
         entries.push(entry); byKey.set(e.key, entry);
         continue;
       }
@@ -274,16 +278,20 @@ export function createLibraryBrowser({ els, mapName, pixelRatio, template, paint
     if (entry.here) tags.append(el('span', { className: 'tag', textContent: 'Here', title: 'This map has it too' }));
     if (entry.startsOn === false) tags.append(el('span', { className: 'tag', textContent: 'Starts off',
       title: 'It starts off in its map and waits for the map\'s script to switch it on: a copy comes with no script, so it stays off' }));
+    // an effect whose particles play a sound in the game (a fire's crackle): the sound named on its third line
+    const heard = sound || flare ? [] : entry.sounds ?? [];
+    if (heard.length) tags.append(el('span', { className: 'tag', textContent: 'Sound', title: heard.map(particleSoundLine).join('\n') }));
     if (tag) tags.append(el('span', { className: 'tag', textContent: tag[0], title: tag[1] }));
     else if (!entry.placeable && !soft) tags.append(el('span', { className: 'tag later', textContent: entry.blocked === 'unavailable' ? 'Not brought' : 'Later', title: entry.reason }));
     const what = sound ? [entry.seconds ? `${entry.seconds.toFixed(entry.seconds < 10 ? 1 : 0)} s` : null, entry.sharedCue ? 'shared cue' : null]
       : flare ? [entry.colour ? `colour ${entry.colour.slice(0, 3).map(v => Number(Number(v).toFixed(2))).join(', ')}` : null]
-      : [entry.emitters?.length ? entry.emitters.join(', ') : null, entry.lit ? 'lit' : null];
+      : [...heard.map(s => short(s.cue)), entry.emitters?.length ? entry.emitters.join(', ') : null, entry.lit ? 'lit' : null];
     item.append(thumb, el('span', {}, el('strong', { textContent: entry.name }),
       el('small', { textContent: flare ? `Lens flare · ${entry.pkg}` : `${label}: ${entry.group} · ${entry.pkg}` }),
       el('small', { textContent: [...what.filter(Boolean), where].join(' · ') })), tags);
     item.title = [sound ? (entry.waves?.length ? entry.waves.map(w => `Wave: ${w}`).join('\n') : 'No wave') : flare ? `Flare template: ${entry.flare}` : `Particle system: ${entry.system}`,
       ...(sound && entry.sharedCue ? [`Its cue is a game asset others play too: ${entry.cue}`] : []),
+      ...heard.map(particleSoundLine),
       ...(entry.scripted ? ['Its map\'s script names it: a copy is an ordinary one, which no script switches'] : []),
       `Placed ${plural(entry.placed.count, 'time')} in ${plural(maps, 'map')} (${entry.placed.in.slice(0, 8).map(n => index.donors[n].package).join(', ')}${maps > 8 ? ', …' : ''}); brought from ${entry.source.package}`,
       entry.placeable || soft ? `Adds up to ${kb(entry.closure.bytes)} to the map (less where the map has its ${sound ? 'waves' : flare ? 'flare template' : 'particle system'} already)`

@@ -30,7 +30,7 @@ import { activeMapId, lighting, clearedParts, copySerial, data, effectIndex, eff
          setLikenessCount, setLikenessOn, setLikenessThin, setLiveCache, setNormalEffectsValue, setPickCentres,
          setTipDirty, setWavePlayer, spawnsOn, streamSet, volumesOn, wavePlayer, zonesOn } from './editor_state.js';
 import { drawable, leftOut, makeLikeness, SWAP, viewHeight } from './effects_preview.js';
-import { effectFloors, effectRecords, keptValues, KIND_LABEL, parameterControls, parameterRows, recordChips, recordLines, recordName,
+import { effectFloors, effectRecords, keptValues, KIND_LABEL, parameterControls, parameterRows, particleSoundLine, recordChips, recordLines, recordName,
          savedValues, shownOnFloor, soundReach, survivesClear, tintOf, tintVector, VALUE_LIMITS, valuesViewOnly, withValues } from './effects_rules.js';
 import { LIMITS as LIKENESS_LIMITS, parametersOf } from './effects_sim.js';
 import { boxShape, makeEffectMarker, markersNear, nearestMarker, paintEffectMarker, reachShape } from './effects_view.js';
@@ -513,12 +513,16 @@ export function createEffectsWiring({ $, actorPose, allBuildings, assetUrl, base
     setParagraphs($('effectInfo'), lines.join('\n'));
     $('effectAboutSum').textContent = lines[0] ?? '';      // (the fold's one line: what was done to it, else what it is)
     $('effectAboutSum').title = lines[0] ?? '';
-    // a sound's waves, each with its Play button
-    const waves = r.kind === 'sound' ? [...new Set(r.waves ?? [])] : [], box = $('effectWaves');
+    // a sound's waves, each with its Play button; an effect's, the waves its particles play in the game (its system's
+    // sounds: a fire's crackle), under Sound, with what the game does with them
+    const played = r.kind === 'effect' ? (effectSystemsOf(r)?.[r.system]?.sounds ?? []).filter(s => s.waves?.length) : [];
+    const waves = [...new Set(r.kind === 'sound' ? r.waves ?? [] : played.flatMap(s => s.waves))], box = $('effectWaves');
     box.replaceChildren();
     box.hidden = !waves.length;
     if (waves.length) {
-      text(box, 'div', 'Wave preview', 'posehead').title = 'Plays the wave by itself at a preview volume: the game\'s sound (its reach, volume, pitch, random choice and looping) is not reproduced';
+      text(box, 'div', r.kind === 'sound' ? 'Wave preview' : 'Sound', 'posehead').title = (r.kind === 'sound' ? ''
+        : 'What its particle system plays in the game, where the effect is. ')
+        + 'Play plays the wave by itself at a preview volume: the game\'s sound (its reach, volume, pitch, random choice and looping) is not reproduced';
       for (const w of waves) {
         const info = data.soundWaves?.[w], line = text(box, 'div', '', 'waverow');
         text(line, 'span', info?.name ?? w.split('|').at(-1), 'name').title = w.split('|').at(-1);
@@ -528,6 +532,7 @@ export function createEffectsWiring({ $, actorPose, allBuildings, assetUrl, base
         else { button.disabled = true; button.title = `It can't be played: ${info?.why ?? 'the map doesn\'t describe it'}`; }
         text(line, 'span', '', 'status').dataset.wave = w;
       }
+      for (const s of played) text(box, 'p', particleSoundLine(s), 'wavenote');
     }
     paintWaves();
     // its values, where they build and its record says they can change (stage FX5); else what it has, read only

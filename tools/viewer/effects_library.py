@@ -14,7 +14,8 @@ mutator takes out every actor made like the landing's when a battle loads: F-120
 mission's own and are not scanned: the donors are the base maps.
 
 Kinds come from the system's or the wave's name (KINDS): for the panel's filter only, never to hide an entry (an
-effect matching no rule is Other).
+effect matching no rule is Other). An effect whose particles play a sound in the game (effect_sounds: the fires'
+crackle, the birds' calls) has a sound kind as well (sound_kind), so the panel lists it under Sounds too.
 
 Lens flares (LensFlareSource actors) are listed the same way since stage FX6b: a flare's recipe is its class, its
 flare template, its colour and its scale, its name its template's, and all of them are one kind (FLARE_KIND). One
@@ -36,12 +37,15 @@ EFFECT_KINDS = (
     ('Alien', r'alien|holo|nanobot|psi|stasis|power_core|chryssalid|battleship|ufo|ethereal|globe'),
     ('Wreckage and trash', r'trash|paper|debris|destruct|wreck|rope|cloth|tarp|rock'),
 )
-# a sound's kind, from its wave's package and name
+# a sound's kind, from its wave's package and name (an effect's that plays one, from the wave its particles play:
+# sound_kind); piece_categories.js lists the same labels in the same order
 SOUND_KINDS = (
+    ('Fire', r'fire|flame|burn|crackl'),
     ('Music and voices', r'muzak|music|radio|store|shop|pizza|fastfood|coffee|bank|liquor|voice|crowd'),
     ('Engines', r'engine|idle|chopper|carsteam|flyby'),
     ('Alien', r'alien|ufo|stasis|psi|plasma|gollop|hyperwave|exalt|powersource|navmodule|examtable|cover'),
-    ('Nature and weather', r'stream|fountain|hydrant|geyser|wind|tarp|rain|water|bird|cricket|forest|cemetery'),
+    ('Nature and weather', r'stream|fountain|hydrant|geyser|wind|tarp|rain|water|bird|cricket|forest|cemetery|crow|'
+                           r'pigeon|gull|flapping|splash|damgush|damvalve'),
     ('Machines', r'hum|machine|air|condition|fluorescent|dryer|wash|freezer|lab|generator|tv|static|tone|spark|'
                  r'laundromat|fog'),
 )
@@ -119,3 +123,21 @@ def kind_path(record):
         return record.get('template')
     waves = record.get('waves') or []
     return waves[0].split('|', 1)[1] if waves else (record.get('cue') or {}).get('path')
+
+
+def effect_sounds(system):
+    """What an effect's particle system plays in the game (its record's `sounds`: effects_metadata.particle_sounds),
+    as a library entry says it: [dict(cue, waves (paths), loops, radiusMin, radiusMax, most)], the cues that reach a
+    wave only."""
+    return [dict(cue=s['cue'], waves=[w.split('|', 1)[1] for w in s['waves']], loops=s['loops'],
+                 radiusMin=s['radiusMin'] if s['attenuate'] is not False else None,
+                 radiusMax=s['radiusMax'] if s['attenuate'] is not False else None, most=s['most'])
+            for s in (system or {}).get('sounds') or [] if s.get('waves')]
+
+
+def sound_kind(sounds):
+    """The sound kind an effect that plays a sound is listed under too (the Add panel's Sounds: Fire for the fires that
+    crackle): its first sound's, from its first wave's path, else None (effect_sounds' records)."""
+    if not sounds:
+        return None
+    return kind_of('sound', sounds[0]['waves'][0] if sounds[0]['waves'] else sounds[0]['cue'])

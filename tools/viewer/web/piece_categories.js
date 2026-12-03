@@ -11,10 +11,12 @@ const CLASS_KIND = {
 
 // An effect's or a sound's kind in the Add panel (the effects and sounds plan, Part E: tools/viewer/effects_library.py
 // names them): 'fx:Fire', 'snd:Engines'. The menu has Effects and Sounds for all of them, then each kind; lens
-// flares (stage FX6b) are one kind, 'flare:Lens flare', under Lens flares.
+// flares (stage FX6b) are one kind, 'flare:Lens flare', under Lens flares. An effect whose particles play a sound in
+// the game (a fire's crackle) is listed under Sounds and its sound kind as well (its `soundKind`: 'snd:Fire').
 export const effectKind = (family, kind) => `${family === 'sound' ? 'snd' : family === 'flare' ? 'flare' : 'fx'}:${kind ?? 'Other'}`;
 const EFFECT_KINDS = ['Nature', 'Fire', 'Light beams and glows', 'Smoke and steam', 'Water', 'Alien', 'Wreckage and trash', 'Other'];
-const SOUND_KINDS = ['Music and voices', 'Engines', 'Alien', 'Nature and weather', 'Machines', 'Other'];
+// (effects_library.py's SOUND_KINDS' labels, in its order, then Other)
+export const SOUND_KINDS = ['Fire', 'Music and voices', 'Engines', 'Alien', 'Nature and weather', 'Machines', 'Other'];
 
 export function pieceKind(actorClass, family) {
   if (family === 'car') return 'Car';
@@ -31,9 +33,9 @@ export function inKind(entry, kind) {
   if (kind === 'spawns') return Boolean(entry.spawnAdd);
   if (kind === 'diagonal') return Boolean(entry.diagonal);
   if (kind === 'effects') return entry.effect === 'effect';
-  if (kind === 'sounds') return entry.effect === 'sound';
+  if (kind === 'sounds') return entry.effect === 'sound' || Boolean(entry.soundKind);
   if (kind === 'flares') return entry.effect === 'flare';
-  return entry.kind === kind;
+  return entry.kind === kind || (Boolean(entry.soundKind) && entry.soundKind === kind);
 }
 
 export function setKindOptions(select, entries) {
@@ -48,6 +50,8 @@ export function setKindOptions(select, entries) {
     counts.set(kind, (counts.get(kind) ?? 0) + 1);
     if (entry.floor) counts.set('floors', (counts.get('floors') ?? 0) + 1);
     if (entry.effect) counts.set(`${entry.effect}s`, (counts.get(`${entry.effect}s`) ?? 0) + 1);
+    // an effect that plays a sound counts under Sounds and its sound kind too
+    if (entry.soundKind) for (const key of ['sounds', entry.soundKind]) counts.set(key, (counts.get(key) ?? 0) + 1);
   }
   // the effects' and sounds' kinds only where the list has some (the map's own scope has none)
   const effects = counts.get('effects') ? [['effects', 'Effects'], ...EFFECT_KINDS.map(k => [effectKind('effect', k), `Effects: ${k}`])] : [];

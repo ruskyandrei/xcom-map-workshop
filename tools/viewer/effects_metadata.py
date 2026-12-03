@@ -26,7 +26,8 @@ from pathlib import Path
 
 from package import FormatError, Reader
 
-METADATA_VERSION = 2     # 2: each emitter's draw data (effects_draw.py, export 29)
+METADATA_VERSION = 3     # 2: each emitter's draw data (effects_draw.py, export 29)
+                         # 3: each system's `sounds` (particle_sounds) and their waves (export 53)
 LEVEL = 'TheWorld.PersistentLevel'
 SOUND_CLASSES = ('AmbientSound', 'AmbientSoundSimple', 'AmbientSoundSimpleToggleable', 'AmbientSoundNonLoop',
                  'AmbientSoundMovable')
@@ -64,6 +65,9 @@ PARAMETER_TYPES = ('PSPT_None', 'PSPT_Scalar', 'PSPT_ScalarRand', 'PSPT_Vector',
 # which of a parameter's kinds a saved type answers (the census's PARAMETER_KINDS)
 PARAMETER_KINDS = {'PSPT_Scalar': 'scalar', 'PSPT_ScalarRand': 'scalar', 'PSPT_Vector': 'vector',
                    'PSPT_VectorRand': 'vector', 'PSPT_Color': 'vector'}
+# the particle modules that play a sound in the game (XComGame's: its DoEvent plays its Sound cue where its event
+# happens); particle_sounds reads them
+PLAY_SOUND_MODULES = ('XComParticleModuleEvent_PlaySound',)
 ZERO = object()     # no default saves the property: it keeps its type's zero
 SCRIPT_PACKAGES = ('XComGame', 'Engine', 'Core')     # piece_flags.SCRIPT_PACKAGES: where class defaults are
 
@@ -327,7 +331,8 @@ def system_record(p, index, defaults):
     (how many its spawn module lists), lifetime ([least, most] its lifetime table holds, or None). No "looping" or
     "plays once" is made from these (plan 2.2). Each offer: a particle parameter distribution (name, kind scalar or
     vector, module and property that read it, modes, constant, input and output ranges, colour: whether it feeds a
-    particle colour). fixedBox: dict(used, min, max, valid) or None where it saves none."""
+    particle colour). fixedBox: dict(used, min, max, valid) or None where it saves none. sounds: what its particles
+    play in the game (particle_sounds)."""
     under = subtree(p, index)
     h = hashlib.sha256()
     total = 0
@@ -415,6 +420,7 @@ def system_record(p, index, defaults):
     fixed = box(p.own(index, 'FixedRelativeBoundingBox'))
     if fixed or used:
         record['fixedBox'] = dict(used=bool(used), **(fixed or dict(min=None, max=None, valid=False)))
+    record['sounds'] = particle_sounds(p, under, defaults)
     return record
 
 
@@ -527,6 +533,42 @@ def sound_graph(p, cue, node):
     return [], classes, (why[0] if why else 'its nodes reach no wave')
 
 
+def particle_sounds(p, under, defaults):
+    """The sounds a particle system plays in the game, from the objects `under` it: XComGame's
+    XComParticleModuleEvent_PlaySound, which an event generator's event sends to the game, plays its Sound cue where
+    the event happens (WorldInfo.PlaySound: the fire systems' crackle, the birds' calls). One record a cue, in the
+    order met: dict(cue (its path), waves ('<package>|<path>' keys, as describe's waves), loops (a looping node is in
+    it), attenuate, radiusMin, radiusMax (its attenuation node's, through its chain: None where it has none), most
+    (the MaxConcurrentPlayCount the cue saves itself, else None: the class's default), why (it reaches no wave))."""
+    out, seen = [], set()
+    for j in under:
+        if p.cls(j) not in PLAY_SOUND_MODULES:
+            continue
+        cue = p.own(j, 'Sound', 0)
+        if not isinstance(cue, int) or not cue or cue in seen:
+            continue
+        seen.add(cue)
+        record = dict(cue=p.name(cue), waves=[], loops=False, attenuate=None, radiusMin=None, radiusMax=None,
+                      most=None, why=None)
+        out.append(record)
+        if cue < 0:
+            record['why'] = 'its cue is in another package'
+            continue
+        waves, nodes, record['why'] = sound_graph(p, cue, 0)
+        record['waves'] = ['%s|%s' % (p.path.stem, p.name(w)) for w in waves if w > 0]
+        record['loops'] = 'SoundNodeLooping' in nodes
+        attenuation = [n for n in subtree(p, cue) if p.cls(n) == 'SoundNodeAttenuation']
+        if attenuation:
+            node = attenuation[0]
+            record['attenuate'] = defaults.value(node, 'bAttenuate', True)[0] is not False
+            for key, prop in (('radiusMin', 'RadiusMin'), ('radiusMax', 'RadiusMax')):
+                value = defaults.value(node, prop, 0.0)[0]
+                record[key] = float(value) if isinstance(value, (int, float)) else None
+        most, source = defaults.value(cue, 'MaxConcurrentPlayCount', None)
+        record['most'] = int(most) if source == 'actor' and isinstance(most, int) and most > 0 else None
+    return out
+
+
 # ---------------------------------------------------------------- the records
 
 def capabilities(record, caps):
@@ -607,6 +649,12 @@ def describe(p, *, kismet=None, prefabs=None, landings=None, carried=None, prefi
         if key not in out['systems']:
             try:
                 out['systems'][key] = system_record(p, template, defaults)
+                # the waves its particles play, described as a sound's are (the panel's Wave preview plays them)
+                for s in out['systems'][key]['sounds']:
+                    for wkey in s['waves']:
+                        w = p.by_name.get(wkey.split('|', 1)[1])
+                        if w and wkey not in out['waves']:
+                            out['waves'][wkey] = wave_record(p, w)
             except (FormatError, ValueError, IndexError, struct.error) as error:
                 if warn:
                     warn(p.name(template), 'particle system not read: %s' % error)

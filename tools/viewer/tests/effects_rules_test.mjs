@@ -4,7 +4,7 @@
 // (stage FX5): the parameters the panel offers, the record as edited, what a project saves.
 // Run: node tools/viewer/tests/effects_rules_test.mjs
 import assert from 'node:assert/strict';
-import { colourNamed, effectFloors, effectRecords, keptValues, parameterControls, parameterRows, recordChips, recordLines, recordName, savedValues, soundReach,
+import { colourNamed, effectFloors, effectRecords, keptValues, parameterControls, parameterRows, particleSoundLine, recordChips, recordLines, recordName, savedValues, soundReach,
          shownOnFloor, survivesClear, tintOf, tintVector, valuesViewOnly, withValues } from '../web/effects_rules.js';
 
 const PL = 'TheWorld.PersistentLevel.';
@@ -223,6 +223,21 @@ assert.match(valuesViewOnly({ kind: 'flare' }), /lens flare/);
   assert.deepEqual(effectFloors(listed, [changed], [0, 0, 0], false), [{ building: 'project:b9', floor: 1 }]);
   assert.deepEqual(effectFloors(listed, [mall], [0, 0, 0], false), []);
   assert.deepEqual(effectFloors(listed, [], [0, 0, 0], false), []);
+}
+
+// what an effect's particles play in the game (its system's sounds: effects_metadata.particle_sounds), in a sentence:
+// a looping cue, its reach and the limit the cue saves; a library entry's (waves as paths, no attenuate) the same
+{
+  const crackle = { cue: 'SoundParticleObjects.FireSmallCue', waves: ['CLrgScout_ForestTrench|SoundAmbience.FireBarn'], loops: true,
+                    attenuate: true, radiusMin: 100, radiusMax: 1000, most: 2, why: null };
+  assert.equal(particleSoundLine(crackle), 'In the game its particles play FireSmallCue, a loop of FireBarn, where it is: heard at full volume '
+    + 'within 100 units, fading out by 1,000. The game plays at most two of these at once.');
+  assert.equal(particleSoundLine({ cue: 'SoundParticleObjects.FireMedCue', waves: ['SoundAmbience.FireBush'], loops: true, radiusMin: 200, radiusMax: 2000, most: null }),
+    'In the game its particles play FireMedCue, a loop of FireBush, where it is: heard at full volume within 200 units, fading out by 2,000.');
+  assert.equal(particleSoundLine({ cue: 'SoundParticleObjects.CrowCawCue', waves: ['M|SoundAmbience.CrowCaw'], loops: false, attenuate: false, most: 12 }),
+    'In the game its particles play CrowCawCue (CrowCaw) where it is: heard at one volume however far away. The game plays at most 12 of these at once.');
+  assert.equal(particleSoundLine({ cue: 'SoundParticleObjects.Hum', waves: ['SoundAmbience.Hum'], loops: false, radiusMin: null, radiusMax: null }),
+    'In the game its particles play Hum (Hum) where it is.');
 }
 
 console.log('effects_rules: ok');

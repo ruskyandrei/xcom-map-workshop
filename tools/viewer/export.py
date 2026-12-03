@@ -148,10 +148,13 @@ import settings
 #     events, read from the actor's own events), the swap meshes written with the map's others; and each Long War
 #     patch level that adds destruction events says which archetypes its script picks
 #     (`streams[<name>].destructionArchetypes`: prop_looks.patch_archetypes)
+# 53: what a particle system plays in the game (`effectSystems[<id>].sounds`: effects_metadata.particle_sounds, the
+#     cues its XComParticleModuleEvent_PlaySound modules play: the fires' crackle, the birds' calls), their waves in
+#     `soundWaves`, so an effect's panel says it and plays them
 # The library's pieces are not kept by this version (since 24 November 2026: library.piece_folder): a change here to
 # what a piece of another map carries (its meshes, materials or textures as written, or a field of its record) raises
 # library.PIECE_VERSION as well, and tests/test_piece_version.py's fingerprints are written again.
-EXPORT_VERSION = 52
+EXPORT_VERSION = 53
 LIGHT_METADATA_VERSION = 1
 # What reading one piece, texture, record or streamed package of a damaged or modded package can raise, caught alike by
 # every per-piece guard of the export so one unreadable actor never ends the whole map's (review finding 50): the

@@ -107,9 +107,43 @@ class Kinds(unittest.TestCase):
                  ('sound', 'SoundAmbience.AlienNavModule', 'Alien'),
                  ('sound', 'SoundAmbience.StreamFlowing', 'Nature and weather'),
                  ('sound', 'SoundAmbience.ElectricalMachineHum06', 'Machines'),
-                 ('sound', 'SoundAmbience.Nothing', 'Other')]
+                 ('sound', 'SoundAmbience.Nothing', 'Other'),
+                 # the waves the effects' particles play (an effect's sound kind: sound_kind)
+                 ('sound', 'SoundAmbience.FireBarn', 'Fire'),
+                 ('sound', 'SoundAmbience.FireCarTruck', 'Fire'),
+                 ('sound', 'SoundParticleObjects.FlappingWingsCue', 'Nature and weather'),
+                 ('sound', 'SoundParticleObjects.SeagullScreechCue', 'Nature and weather'),
+                 ('sound', 'SoundFX.FootSplashCue', 'Nature and weather')]
         for kind, path, label in cases:
             self.assertEqual(fx.kind_of(kind, path), label, path)
+
+    def test_the_page_lists_the_same_sound_kinds(self):
+        # piece_categories.js' SOUND_KINDS: these labels in this order, then Other
+        import re
+        js = (Path(__file__).resolve().parents[1] / 'web' / 'piece_categories.js').read_text(encoding='utf-8')
+        listed = re.search(r'export const SOUND_KINDS = \[([^\]]*)\]', js).group(1)
+        self.assertEqual(re.findall(r"'([^']+)'", listed), [label for label, _ in fx.SOUND_KINDS] + [fx.OTHER])
+
+    def test_what_an_effect_plays(self):
+        # its system's sounds (effects_metadata.particle_sounds) as an entry says them: the cues that reach a wave,
+        # their waves as paths, no reach where the cue doesn't fade with distance
+        system = dict(sounds=[
+            dict(cue='SoundParticleObjects.FireSmallCue', waves=['CLrgScout_ForestTrench|SoundAmbience.FireBarn'],
+                 loops=True, attenuate=True, radiusMin=100.0, radiusMax=1000.0, most=2, why=None),
+            dict(cue='SoundParticleObjects.Silent', waves=[], loops=False, attenuate=None, radiusMin=None,
+                 radiusMax=None, most=None, why='its nodes reach no wave'),
+            dict(cue='SoundParticleObjects.Everywhere', waves=['M|SoundAmbience.Hum'], loops=False, attenuate=False,
+                 radiusMin=400.0, radiusMax=4000.0, most=None, why=None)])
+        self.assertEqual(fx.effect_sounds(system), [
+            dict(cue='SoundParticleObjects.FireSmallCue', waves=['SoundAmbience.FireBarn'], loops=True,
+                 radiusMin=100.0, radiusMax=1000.0, most=2),
+            dict(cue='SoundParticleObjects.Everywhere', waves=['SoundAmbience.Hum'], loops=False, radiusMin=None,
+                 radiusMax=None, most=None)])
+        self.assertEqual(fx.sound_kind(fx.effect_sounds(system)), 'Fire')
+        # a silent system (and an export from before its sounds were read) plays nothing and has no sound kind
+        for silent in (dict(sounds=[]), dict(), None):
+            self.assertEqual(fx.effect_sounds(silent), [])
+            self.assertIsNone(fx.sound_kind(fx.effect_sounds(silent)))
 
     def test_names(self):
         self.assertEqual(fx.name_of(effect()), 'Steam_Small')

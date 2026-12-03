@@ -93,6 +93,19 @@ export function soundReach(r) {
 
 const EMITTER_KINDS = { sprite: 'sprites', mesh: 'mesh particles', ribbon: 'ribbons', beam: 'beams', trail: 'trails' };
 
+/** One sound a particle system plays in the game, in a sentence: its system's `sounds` (effects_metadata.py
+ * particle_sounds: the fires' crackle, the birds' calls), or a library entry's (its waves as paths, a reach only
+ * where it fades with distance). */
+export function particleSoundLine(s) {
+  const waves = (s.waves ?? []).map(w => short(String(w).split('|').at(-1)));
+  const what = `${short(s.cue)}${s.loops && waves.length ? `, a loop of ${waves.join(' and ')},` : waves.length ? ` (${waves.join(', ')})` : ''}`;
+  const reach = s.attenuate !== false && s.radiusMax != null
+    ? `: heard at full volume within ${number(s.radiusMin ?? 0)} units, fading out by ${number(s.radiusMax)}`
+    : s.attenuate === false ? ': heard at one volume however far away' : '';
+  const most = s.most ? ` The game plays at most ${['', 'one', 'two', 'three', 'four'][s.most] ?? s.most} of these at once.` : '';
+  return `In the game its particles play ${what} where it is${reach}.${most}`;
+}
+
 /** The panel's lines for a record: { title, lines }. */
 export function recordLines(r, data) {
   const lines = [`${short(r.actor)} (${r.actorClass}${r.stream ? `, ${r.stream}` : ''}).`];
