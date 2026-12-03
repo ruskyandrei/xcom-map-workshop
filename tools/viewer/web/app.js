@@ -342,7 +342,7 @@ setReachShown(recall(REACH_SHOWN) === '1');   // the selected light's reach outl
 // the mouse's ray passes (alongLine); made before the areas whose handles use them (nothing of it runs as the page
 // loads). The handles' pick distance (HANDLE_PICK) and a game point as a point of the view (gameToView) are its plain
 // exports.
-const { alongLine, projector } = createHandles({
+const { alongLine, boxEdgeAt, projector } = createHandles({
   camera, rayAt, renderer });
 // The header's menus (popups.js): one open at a time, a press elsewhere closing it; made before the first area
 // that is given showPop.
@@ -741,13 +741,13 @@ const landingLayer = new THREE.Group(); world.add(landingLayer);
 // gizmo, the project's moves and edits of spawn points and mission objects, and the spawn rule.
 const { spawnClip, baseSpawnOf, bombHelperFix, copySpawn, deleteSpawn, editBaseSpawn, editedCopies,
         editedSpawns, editSpawnCopy, loadSpawnRules, missionFloorLost, missionGizmo, missionGizmoWanted, missionKey,
-        missionOverrides, missionProxy, missionReached, moveMissionGroup, NORMAL_SPAWNS, pickSpawnMarker, spawnMarkersAt,
-        placeMissionGizmo, placeSpawn, refreshSpawnMarkers, resetBaseSpawn, scaleSpawnMarkers, setMissionMoves,
+        missionOverrides, missionProxy, missionReached, moveMissionGroup, NORMAL_SPAWNS, pickSpawnBox, pickSpawnMarker,
+        spawnBoxesAt, spawnMarkersAt, placeMissionGizmo, placeSpawn, refreshSpawnMarkers, resetBaseSpawn, scaleSpawnMarkers, setMissionMoves,
         setNormalSpawns, setPickedSpawn, setSpawnRule, setSpawnsShown, showSpawn, spawnAddEntries, spawnAt, spawnBoxNow,
         spawnClick, spawnCopyRecords, spawnDeleted, spawnEntry, spawnFamilyBuilds, spawnLayer, spawnMovable,
         spawnPanel, spawnsAvailable, spawnsShown, startSpawnPlacing, stopSpawnPlacing, streamObjects, syncSpawnFilters,
         syncSpawnRule, TURNED_KINDS } = createSpawnsWiring({
-  $, camera, controls, flashHint, floorStays, gizmo, groundHeight, headerMission, headerMissions,
+  $, boxEdgeAt, camera, controls, flashHint, floorStays, gizmo, groundHeight, headerMission, headerMissions,
   movedMatrix, pick, projectsAvailable, rayAt, renderer, restingHint, setLightsShown, tileCorner, world,
   // (made further down: called through, since they are not made yet while this runs)
   select: (id, add, keep) => select(id, add, keep), lightButton: () => lightButton(),
@@ -797,7 +797,7 @@ const { addVolumes, allBuildings, buildingsFromVolumes, copyVolumes, deleteVolum
         volumePanel } = createBuildingsWiring({
   $, boxOf, builderBounds, camera, chosenStorey, editBaseSpawn, editChanged, editedCopies, editedKey, editedSpawns,
   editSpawnCopy, effectsShown, effectViewOnly, flashHint, gizmo, lightViewOnly, missionGizmo, pick, projectListings,
-  pickZone, projector, rayAt, renderer, restingHint, setEffectsShown, setZonesShown, showPop, spawnBoxNow, spawnEntry,
+  pickZone, projector, boxEdgeAt, rayAt, renderer, restingHint, setEffectsShown, setZonesShown, showPop, spawnBoxNow, spawnEntry,
   spawnMovable, spawnsShown, storeysNow, volumeLayer, world,
   // (made with the selection and the views' switching, just below: called through, since they are not made yet while
   // this runs)
@@ -1080,7 +1080,7 @@ async function startScene({ parameters, familiesAsked, mapName, opening }) {
     setLightsShown, setLikeness, setMadeLook, setWallFace, matchFace, setNormalEffects, setNormalLights, setNormalSpawns, setNormalView, setNormalZones,
     setPickedSpawn, setPickTool, setSnapMode, setSolo, setSpawnRule, setSpawnsShown, setVolumeBox, setVolumesShown,
     setVolumeTool, setZones, setZonesShown, showClearMap, showMapSettings, showMissions, showPieces, showPrepare, showSpawn, snapshot,
-    textureHandleScreens, textureSurfaceAt, spawnAddEntries, spawnAt, spawnBoxNow, spawnDeleted, spawnEntry, spawnLayer, spawnVolumeHandle, startBuild,
+    textureHandleScreens, textureSurfaceAt, spawnAddEntries, spawnAt, spawnBoxesAt, spawnBoxNow, spawnDeleted, spawnEntry, spawnLayer, spawnMarkersAt, spawnVolumeHandle, startBuild,
     startLookPick, startSpawnPlacing, startWallDrawing, stopWallDrawing, stopWave, storedLook, storeysNow, streamObjects,
     sun, syncSpawnFilters, takePickBox, updateTileGrid, volumeBox, wallHandlePoint, wallHandlesNow, wallState,
     world, zoneGizmo, zoneGizmoHelper, zoneHit, zoneProxy, zonesNow });
@@ -1258,9 +1258,9 @@ renderer.domElement.addEventListener('pointerup', e => {
   if (light) { select(light.userData.source.id, e.ctrlKey || e.shiftKey || e.metaKey); return; }
   // the Lights view: only lights are picked
   if (lightsOn) return;
-  // with the Normal button's Spawn points switch, a marker ahead of the piece behind it; a click elsewhere lets the
-  // picked one go
-  const spawnHit = spawnsShown() ? pickSpawnMarker(e.clientX, e.clientY) : null;
+  // with the Normal button's Spawn points switch, a marker ahead of the piece behind it, or a no-spawn volume's box by
+  // its edge (as a floor box's); a click elsewhere lets the picked one go
+  const spawnHit = spawnsShown() ? pickSpawnMarker(e.clientX, e.clientY) ?? pickSpawnBox(e.clientX, e.clientY) : null;
   if (spawnHit) { setPickedSpawn(spawnHit); return; }
   if (pickedSpawn) setPickedSpawn(null);
   // with the Normal button's Landing zones switch, a zone's number (drawn over everything) picks it, and one of its
@@ -1467,7 +1467,7 @@ $('reachToggle').onchange = e => {
 // that key).
 const { wheel: stepWheel } = createPickStep({
   boxEdgesAt, camera, effectsAt, effectsShown, flashHint, gizmo, lightsAt, pickAll, pickOwn, pickZone, select,
-  selectStepped, setOwnPicked, setPickedSpawn, spawnEntry, spawnMarkersAt, spawnsShown, volumesAt, zonesAt });
+  selectStepped, setOwnPicked, setPickedSpawn, spawnBoxesAt, spawnEntry, spawnMarkersAt, spawnsShown, volumesAt, zonesAt });
 // The camera, snap and keys (navigation.js): the framing, the camera's keys, look-drag, wheel and speeds, the gizmo's
 // buttons with the pivot and snap (and the edit hub's tools refresh), and the editor's keys; made where the camera's
 // keys were, the last of its runs, after every factory whose functions the keys call.

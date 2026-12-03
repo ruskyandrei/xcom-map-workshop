@@ -53,7 +53,7 @@ export function createTestApi({ $, showOpen, precachePictures, pageTables, addVo
                                 setNormalSpawns, setNormalView, setNormalZones, setPickedSpawn, setPickTool, setSnapMode, setSolo,
                                 setSpawnRule, setSpawnsShown, setVolumeBox, setVolumesShown, setVolumeTool, setZones,
                                 setZonesShown, showClearMap, showMapSettings, showMissions, showPieces, showPrepare, showSpawn, snapshot,
-                                textureHandleScreens, textureSurfaceAt, spawnAddEntries, spawnAt, spawnBoxNow, spawnDeleted, spawnEntry, spawnLayer,
+                                textureHandleScreens, textureSurfaceAt, spawnAddEntries, spawnAt, spawnBoxesAt, spawnBoxNow, spawnDeleted, spawnEntry, spawnLayer, spawnMarkersAt,
                                 spawnVolumeHandle, startBuild, startLookPick, startSpawnPlacing, startWallDrawing,
                                 stopWallDrawing, stopWave, storedLook, storeysNow, streamObjects, sun, syncSpawnFilters,
                                 takePickBox, updateTileGrid, volumeBox, wallHandlePoint, wallHandlesNow,
@@ -222,6 +222,9 @@ export function createTestApi({ $, showOpen, precachePictures, pageTables, addVo
     // a no-spawn volume's face handles (the Buildings view's six): where each is on screen, null when none show
     spawnVolumeHandles: () => { const e = spawnVolumeHandle(), b = e && spawnBoxNow(e), project = projector();
       return b ? Object.fromEntries(FACES.map(([key]) => [key, project(gameToView(handlePoint(b, key)))])) : null; },
+    // what a click at a screen point could pick of the spawns: the markers near it and the no-spawn volumes' boxes (in
+    // the Spawns view those the ray goes into, in the normal view those with an edge near it), each by its key
+    spawnPicksAt: (x, y) => ({ markers: spawnMarkersAt(x, y).map(m => m.key), boxes: spawnBoxesAt(x, y).map(b => b.key) }),
     spawnEdits: () => [...missionMoves.values()].map(m => structuredClone(m)),
     spawnPanelText: () => ($('spawnPanel').hidden ? null : { title: $('spawnTitle').textContent, info: $('spawnInfo').textContent }),
     setSpawnFilter: (family, on) => { setSpawnFilters({ ...spawnFilters, [family]: on }); syncSpawnFilters(); refreshSpawnMarkers(); },

@@ -7,7 +7,8 @@
 // - modes: the modes it has, ['translate'] or ['translate', 'rotate'] (a ring that steps by quarter turns), or a
 //   function giving them for what is picked;
 // - leastSnap: the least step what it moves takes ('tile': whole tiles across and levels up, for a thing the game keeps
-//   per tile), or null to follow the Snap setting; `what` names it for the Snap button's tip;
+//   per tile), or null to follow the Snap setting, or a function giving either for what is picked (a no-spawn volume
+//   follows the setting where a spawn point takes whole tiles); `what` names it for the Snap button's tip;
 // - step(delta): the move allowed for a dragged one (game units [dx, dy, dz]); by default the steps in force (the Snap
 //   setting, or the least step where that is coarser);
 // - preview(change), commit(change), revert(): the drag drawn, made one undo step, and put back. A change is
@@ -30,7 +31,8 @@ const QUARTER_TURN = Math.PI / 2;
 export function createViewGizmo({ camera, dom, world, orbit, at, modes = ['translate'], leastSnap = null, what = '', step = null, preview,
                                   commit, revert, copy = null, noTurn = null, noCopy = null, said = null, flashHint = () => {}, size = 1 }) {
   const modesNow = () => (typeof modes === 'function' ? modes() : modes);
-  const stepNow = step ?? (d => steppedMove(d, snapInForce(snapMode, leastSnap)));
+  const leastNow = () => (typeof leastSnap === 'function' ? leastSnap() : leastSnap);
+  const stepNow = step ?? (d => steppedMove(d, snapInForce(snapMode, leastNow())));
   const proxy = new THREE.Object3D(); world.add(proxy);
   const controls = new TransformControls(camera, dom);
   controls.attach(proxy); controls.enabled = false; controls.setRotationSnap(QUARTER_TURN); controls.setSize(size);
@@ -96,7 +98,8 @@ export function createViewGizmo({ camera, dom, world, orbit, at, modes = ['trans
     return true;
   }
   const gizmo = {
-    controls, helper, proxy, place, setMode, cancel, leastSnap, noTurn,
+    controls, helper, proxy, place, setMode, cancel, noTurn,
+    get leastSnap() { return leastNow(); },
     get turns() { return modesNow().includes('rotate'); },
     get what() { return typeof what === 'function' ? what() : what; },
     get mode() { return mode; },
@@ -105,7 +108,7 @@ export function createViewGizmo({ camera, dom, world, orbit, at, modes = ['trans
     busy: () => controls.enabled && (controls.dragging || controls.axis !== null),
     get dragging() { return controls.dragging; },
     /** The snap setting in force for what it moves: its least step where that is coarser than the user's setting. */
-    snap: () => snapInForce(snapMode, leastSnap),
+    snap: () => snapInForce(snapMode, leastNow()),
   };
   viewGizmos.push(gizmo);
   return gizmo;

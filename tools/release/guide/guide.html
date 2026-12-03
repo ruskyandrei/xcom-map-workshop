@@ -537,7 +537,7 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
     floors, drawn to size), at least under the landing zones' soldier tiles, then walls, cover and prefabs.</li>
   <li>The clear leaves one landing zone. Click it to move or turn it with its gizmo, and copy it for more. Lay floor under its six tiles.</li>
   <li>On plain Enemy Within, place pods and Meld points on your floors: the Add panel's <b class="ui">Spawn
-    points</b>. Long War Rebalance places its own. Move or delete the map's no-spawn volumes in the
+    points</b>. Long War Rebalance places its own. Move, stretch or delete the map's no-spawn volumes in the
     <a href="#spawns">Spawns view</a> (<kbd>Shift</kbd>+<kbd>U</kbd>) where they no longer fit your map.</li>
   <li>Save, then pick a zone and click <b class="ui">Land here</b> to try it in the game.</li>
 </ol>
@@ -779,8 +779,9 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
     <a href="#align-to">Align section</a>.</li>
   <li><b>A typed position or turn</b> with snap on is taken as a move from where the piece stands, in the snap's steps;
     the hint line says so while you type. With snap off it is taken as typed.</li>
-  <li><b>Some things keep to the tile grid whatever the snap:</b> the map grid's sides, spawn points,
-    <a href="#diagonal">diagonal cover marks</a>, and a landing zone's turn. A building's floor boxes move as the snap
+  <li><b>Some things keep to the tile grid whatever the snap:</b> the map grid's sides, spawn points (but
+    <a href="#nospawn">no-spawn volumes</a>, which follow the snap), <a href="#diagonal">diagonal cover marks</a>, and a
+    landing zone's turn. A building's floor boxes move as the snap
     says, but turn only by quarter turns about the vertical, since a box always stands square to the tile grid.</li>
 </ul>
 <h4 id="normal-view">The Normal view's switches</h4>
@@ -1275,8 +1276,9 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
   the tile it is to stand on. The <a href="#spawns">Spawns view</a> comes on. A new point is a copy of the map's first
   plain pod or first Meld point, with its values, on that tile, as high above its floor as the original stands above
   its own; this works after a clear too, which deletes the map's own. A new no-spawn volume is the size of the map's
-  first one (3 by 3 tiles and four levels high on a map with none), over whole tiles round the click, its bottom on the
-  level of the floor there. <kbd>Esc</kbd> stops.</p>
+  first one (3 by 3 tiles and four levels high on a map with none), round the click: with snap on tiles over whole
+  tiles, its bottom on the level of the floor there; otherwise its middle over the click and its bottom on the floor,
+  in the <a href="#snap">snap's steps</a>. <kbd>Esc</kbd> stops.</p>
 <h4 id="add-large">The Add panel made large</h4>
 <p>To choose among many pieces by their looks, make the panel large: it then covers most of the view, as the
   <a href="#looks">look picker</a> does, and each tab's entries become cards with large pictures, several to a row.</p>
@@ -2646,8 +2648,8 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
   </div>
 </div>
 <ul>
-  <li><b>Click a marker</b> to pick it, and read its panel. A landing zone the view shows is described there and
-    edited in the <a href="#landingzones">Landing zones view</a>.</li>
+  <li><b>Click a marker</b> to pick it, and read its panel; a no-spawn volume also by a click inside its box. A
+    landing zone the view shows is described there and edited in the <a href="#landingzones">Landing zones view</a>.</li>
   <li><b>The map's own pods, Meld points and drop-in points</b> move by the picked one's arrows, one at a time, by
     whole tiles and levels; <kbd>Esc</kbd> during a drag puts it back, and each change is one undo step. A pod and a
     Meld point take their values in the panel. A drop-in point turns by quarter turns
@@ -2671,15 +2673,20 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
 <h4 id="nospawn">No-spawn volumes</h4>
 <p>A no-spawn volume is a box the game places no alien or civilian in when it looks for a free spot: the aliens of
   a pod deploying round its place, a unit dropped in, a civilian. Maps put them round parked cars and other props. The
-  view draws each as a grey box round its marker.</p>
+  view draws each as a grey box round its marker: click the box or the marker to pick it. In the Normal view, with
+  <b class="ui">Spawn points and objectives</b> on, click its box's edge, as a floor box's.</p>
+<p>A volume is a box like the others: the game reads it as it stands, not by its tiles, so its arrows and handles go
+  in the <a href="#snap">snap's steps</a>, smoothly with snap off, by whole tiles and levels with snap on tiles. It is
+  moved, stretched, copied (<kbd>Shift</kbd> on an arrow, <kbd>Ctrl</kbd>+<kbd>D</kbd>, <kbd>Ctrl</kbd>+<kbd>C</kbd>
+  and <kbd>Ctrl</kbd>+<kbd>V</kbd>), deleted and added like one.</p>
 <figure class="zoom">
   <img src="shots/spawns-volume.webp" width="1080" height="675" alt="A no-spawn volume picked in the Spawns view, round a van in the Bar's street: its box, its white handles, its arrows and its panel">
 </figure>
 <ol class="legend">
   <li data-n="1"><b>The picked volume's box.</b></li>
-  <li data-n="2"><b>A side's white handle:</b> drag it to move that side to the tile lines and levels (<kbd>Alt</kbd>
+  <li data-n="2"><b>A side's white handle:</b> drag it to move that side in the snap's steps (<kbd>Alt</kbd>
     for steps of 8). Each side has one, the top and bottom too.</li>
-  <li data-n="3"><b>Its arrows</b> move the whole box by whole tiles and levels.</li>
+  <li data-n="3"><b>Its arrows</b> move the whole box, in the snap's steps.</li>
   <li data-n="4"><b>What it is:</b> its size, and what the game does with it.</li>
   <li data-n="5"><b class="ui">Copy</b> (<kbd>Ctrl</kbd>+<kbd>D</kbd>) and <b class="ui">Delete</b>
     (<kbd>Delete</kbd>).</li>
@@ -2704,8 +2711,8 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
     that line into the game. The box is greyed on plain Enemy Within, which lands them where placed anyway.</li>
   <li><b>The bomb and its power nodes:</b> under Long War they go where its bomb rules put them when it finds room,
     and your place is used when it doesn't.</li>
-  <li><b>No-spawn volumes:</b> the game looks for them itself; nothing names them. Long War's own places for pods and
-    Meld don't look at them, but a pod's aliens still deploy outside them.</li>
+  <li><b>No-spawn volumes:</b> the game looks for them itself; nothing names them. Long War keeps out of them
+    too.</li>
 </ul>
 
 <h3 id="diagonal">Diagonal cover</h3>
@@ -3432,7 +3439,7 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
   <tr><td>Effects, sounds, lens flares</td><td><a href="#effects">Fires, smoke, an idle engine, a lamp's glint</a></td><td>Freely; a carried effect with its piece</td><td>Yes, in a quick build too</td></tr>
   <tr><td>Floor boxes</td><td><a href="#buildings">Buildings</a>, yours and the map's</td><td>Whole tiles and levels, never turned alone</td><td>Yes</td></tr>
   <tr><td>Landing zones</td><td><a href="#landingzones">Where the squad lands</a></td><td>Freely; in the snap's steps with snap on; quarter turns</td><td>Yes</td></tr>
-  <tr><td>Spawn points</td><td><a href="#spawns">Pods, Meld points, drop-in points</a>, <a href="#nospawn">no-spawn volumes</a></td><td>One at a time, whole tiles and levels, quarter turns (drop-in points); a volume's sides by its handles</td><td>Yes</td></tr>
+  <tr><td>Spawn points</td><td><a href="#spawns">Pods, Meld points, drop-in points</a>, <a href="#nospawn">no-spawn volumes</a></td><td>One at a time, whole tiles and levels, quarter turns (drop-in points); a no-spawn volume freely, its sides by its handles</td><td>Yes</td></tr>
   <tr><td>A mission's objects</td><td><a href="#mission-objects">The bomb and its power nodes, capture points</a></td><td>With their group, whole tiles and levels</td><td>Yes</td></tr>
   <tr><td>Diagonal cover marks</td><td><a href="#diagonal">A tile's cover toward its corners</a></td><td>Whole tiles and levels, quarter turns; a map's mark with its wall</td><td>Yes</td></tr>
   <tr><td>Patch helpers</td><td>Long War Rebalance's invisible cover and blockers</td><td>Not at all</td><td>Left as they are</td></tr>

@@ -218,6 +218,12 @@ const grid = { origin: [-2784, -1920, 0], size: [96, 96, 64] };
 // (5 by 2 tiles: the clicked tile third of five across, first of two up; the bottom on the floor's level)
 assert.deepEqual(volumePlace(VOL, [-100, -100, 40], 64, grid), [-384, -192, 64, 96, 0, 320]);
 assert.deepEqual(volumePlace(NEW_VOLUME, [10, 10, 0], null, grid), [-96, -96, 0, 192, 192, 256]);
+// with snap off its middle over the click and its bottom on the floor, as they are; at fine, each a move from where its
+// template stands in steps of 24 (the snap setting governs a volume's place: the game reads it as it stands, F-125)
+assert.deepEqual(volumePlace(VOL, [-100.5, -100.25, 40], 63.5, grid, 'off'), [-340.5, -196.25, 63.5, 139.5, -4.25, 319.5]);
+assert.deepEqual(volumePlace(VOL, [-100.5, -100.25, 40], 63.5, grid, 'fine'), [-336, -192, 72, 144, 0, 328]);
+assert.deepEqual(volumePlace(NEW_VOLUME, [10, 10, 0], null, grid, 'off'), [-134, -134, 0, 154, 154, 256]);
+assert.deepEqual(volumePlace(VOL, [-100, -100, 40], 64, grid, 'tile'), volumePlace(VOL, [-100, -100, 40], 64, grid));
 const vc = copyEntry(NEW_VOLUME, { id: 'n', actor: `${L}XComNoSpawnVolume_copy1`, box: [-96, -96, 0, 192, 192, 256] });
 assert.deepEqual([vc.copy.from, vc.location], [null, [48, 48, 128]]);
 assert.deepEqual(copyRecord('URB_Test', vc), { id: 'n', kind: 'noSpawn', actor: `${L}XComNoSpawnVolume_copy1`, box: [-96, -96, 0, 192, 192, 256] });

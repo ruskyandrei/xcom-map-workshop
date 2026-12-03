@@ -568,6 +568,33 @@ def check_same_controls(browser, url, open_viewer):
     assert copies() == before + 1, copies()
     page.evaluate('viewer.pickSpawn(null)'); page.wait_for_timeout(100)
     assert page.locator('#snapBadge').inner_text() == '', page.locator('#snapBadge').inner_text()     # (the setting again)
+    # A no-spawn volume follows Snap as a box does (the game reads it as it stands): no step of its own on the Snap
+    # button; its X arrow dragged moves it smoothly with snap off, in steps of 24 at fine; Shift+drag copies it
+    vol =page.evaluate("viewer.spawns().find(s => s.layer === 'base' && s.marked && s.kind === 'noSpawn')")
+    page.evaluate('k => viewer.pickSpawn(k)', vol['key'])
+    bw.look_at(page, page.evaluate('viewer.missionGizmo().at')); page.wait_for_timeout(100)
+    assert page.locator('#snapBadge').inner_text() == '', page.locator('#snapBadge').inner_text()
+    box_now = lambda: next(s for s in page.evaluate('viewer.spawns()') if s['key'] == vol['key'])['box']
+
+    def plain_drag(handle, pixels=70):
+        x, y, ux, uy = handle
+        page.mouse.move(x, y); page.mouse.down(); page.mouse.move(x + ux * pixels, y + uy * pixels, steps=8); page.mouse.up()
+        page.wait_for_timeout(200)
+        return box_now()[0] - vol['box'][0]
+    moved = plain_drag(arrow(page, page.evaluate('viewer.missionGizmo().at'), 'viewer.missionGizmo().axis'))
+    assert moved > 1 and min(abs(moved % 24), 24 - abs(moved % 24)) > 0.01, moved       # (off the steps of 24 and the tiles)
+    key('Control+z'); assert box_now() == vol['box'], box_now()
+    page.evaluate("viewer.setSnapMode('fine')"); page.wait_for_timeout(100)
+    assert page.locator('#snapBadge').inner_text() == '24', page.locator('#snapBadge').inner_text()
+    moved = plain_drag(arrow(page, page.evaluate('viewer.missionGizmo().at'), 'viewer.missionGizmo().axis'))
+    assert moved > 1 and abs(moved / 24 - round(moved / 24)) < 1e-3, moved
+    key('Control+z')
+    page.evaluate("viewer.setSnapMode('off')")
+    before = copies()
+    shift_drag(page, arrow(page, page.evaluate('viewer.missionGizmo().at'), 'viewer.missionGizmo().axis'))
+    assert copies() == before + 1 and box_now() == vol['box'], (copies(), box_now())
+    key('Control+z'); assert copies() == before
+    page.evaluate('viewer.pickSpawn(null)')
     page.evaluate('viewer.setSpawnsShown(false)')
     # A floor box: Shift on its arrow copies it into its own building on its own floor; R and [ say it isn't turned
     o = page.evaluate('viewer.data.tileGrid.origin')

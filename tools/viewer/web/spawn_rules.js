@@ -102,9 +102,7 @@ export function consumerWords(record, context = {}) {
     case 'pathNode': lines.push('A patrol node: the pods that list it walk their route through it.'); break;
     case 'noSpawn': {
       const v = k => record.values?.[k]?.value !== false, who = [v('aliens') && 'aliens', v('civilians') && 'civilians'].filter(Boolean);
-      lines.push(who.length ? `A no-spawn volume: when the game looks for a free spot for ${who.join(' or ')} (a pod's aliens deploying round its place, a unit dropped in${v('civilians') ? ', a civilian' : ''}), it passes over the tiles inside it.`
-        : 'A no-spawn volume that keeps neither aliens nor civilians out: the game places units inside it as anywhere else.');
-      if (active(rules, 'pods')) lines.push('Long War\'s own pod and Meld places don\'t look at it.');
+      lines.push(who.length ? `The game places no ${who.join(' or ')} inside it.` : 'It keeps neither aliens nor civilians out.');
       break;
     }
     default: break;

@@ -5278,26 +5278,66 @@ def check_spawn_edits(page):
         page.evaluate("viewer.setSpawnFilter('deleted', false)")
         undo()
         assert not moves()
-    # a no-spawn volume: its east side's handle dragged two tiles out (whole tiles, one undo step), its arrows moving it
-    # a tile and a level, Ctrl+D copying it a tile east with its size, its civilians tick off; four undo steps
+    # a no-spawn volume: picked by a click inside its box, away from its marker (as the Buildings view picks a box), and
+    # in the normal view by its box's edge; with tile snap, its east side's handle dragged two tiles out (whole tiles,
+    # one undo step), its arrows moving it a tile and a level, Ctrl+D copying it a tile east with its size, its
+    # civilians tick off, four undo steps; with snap off its handle goes smoothly (the game reads a volume as it stands)
+    snap0 = page.evaluate('viewer.gizmo.snap')
     vol = next((s for s in spawns() if s['kind'] == 'noSpawn' and s['layer'] == 'base'), None)
     if vol:
+        b0 = vol['box']
         page.evaluate('a => viewer.showSpawn(a, null)', vol['actor'])
         page.evaluate("document.activeElement && document.activeElement.blur(); viewer.setNormalSpawns(false); viewer.setSpawnsShown(true)")
+        page.evaluate('viewer.pickSpawn(null)')
+        page.evaluate('''b => { const c = [(b[0] + b[3]) / 2, (b[1] + b[4]) / 2, b[2]]; viewer.controls.target.set(c[0], c[2], c[1]);
+            viewer.camera.position.set(c[0] + 500, c[2] + 900, c[1] + 900); viewer.camera.lookAt(c[0], c[2], c[1]); viewer.controls.update(); }''', b0)
+        page.wait_for_timeout(300)      # (a frame drawn from where the camera was put: screenOf reads its matrices)
+        # (a point inside the box whose screen point is clear of the box's twelve edges by 20 pixels and of every marker)
+        inside = page.evaluate('''b => {
+            const s = p => viewer.screenOf(p), at = (f, k) => b[k] + (b[k + 3] - b[k]) * f, corner = c => s(c.map((u, k) => b[k + u * 3]));
+            const edges = [];
+            for (let axis = 0; axis < 3; axis++) for (const u of [0, 1]) for (const v of [0, 1]) {
+              const lo = [0, 0, 0], [p, q] = [0, 1, 2].filter(k => k !== axis); lo[p] = u; lo[q] = v;
+              const hi = [...lo]; hi[axis] = 1; edges.push([corner(lo), corner(hi)]);
+            }
+            const away = (x, y) => Math.min(...edges.map(([a, c]) => { const dx = c[0] - a[0], dy = c[1] - a[1], l = dx * dx + dy * dy;
+              const t = l ? Math.max(0, Math.min(1, ((x - a[0]) * dx + (y - a[1]) * dy) / l)) : 0; return Math.hypot(a[0] + t * dx - x, a[1] + t * dy - y); }));
+            for (const fx of [0.15, 0.3, 0.7, 0.85]) for (const fy of [0.25, 0.5, 0.75]) for (const fz of [0.8, 0.5, 0.2]) {
+              const p = s([at(fx, 0), at(fy, 1), at(fz, 2)]);
+              if (p && away(...p) > 20 && !viewer.spawnPicksAt(...p).markers.length) return p;
+            }
+            return null; }''', b0)
+        assert inside, 'no point inside the volume clear of its edges and the markers'
+        picks = page.evaluate('([x, y]) => viewer.spawnPicksAt(x, y)', inside)
+        assert picks['markers'] == [] and picks['boxes'][:1] == [vol['key']], picks
+        page.mouse.move(*inside); page.mouse.click(*inside)
+        assert page.evaluate('viewer.pickedSpawn()') == vol['key'], page.evaluate('viewer.pickedSpawn()')
+        assert not moves(), moves()
+        # (the normal view: an edge picks it, a click inside its box leaves it to the pieces there)
+        page.evaluate('viewer.pickSpawn(null); viewer.setSpawnsShown(false); viewer.setNormalSpawns(true)')
+        page.wait_for_timeout(100)
+        assert page.evaluate('([x, y]) => viewer.spawnPicksAt(x, y)', inside)['boxes'] == []
+        edge = page.evaluate('p => viewer.screenOf(p)', [b0[0] + (b0[3] - b0[0]) * 0.3, b0[1], b0[5]])
+        assert page.evaluate('([x, y]) => viewer.spawnPicksAt(x, y)', edge)['boxes'][:1] == [vol['key']]
+        page.mouse.move(*edge); page.mouse.click(*edge)
+        assert page.evaluate('viewer.pickedSpawn()') == vol['key'], page.evaluate('viewer.pickedSpawn()')
+        page.evaluate("viewer.pickSpawn(null); viewer.setNormalSpawns(false); viewer.setSpawnsShown(true); viewer.setSnapMode('tile')")
         page.evaluate('k => viewer.pickSpawn(k)', vol['key'])
-        page.wait_for_timeout(100)      # (a frame drawn where showSpawn put the camera, before the handles' screen points)
+        page.wait_for_timeout(100)      # (a frame drawn, before the handles' screen points)
         handles = page.evaluate('viewer.spawnVolumeHandles()')
         assert handles and sorted(handles) == ['x0', 'x1', 'y0', 'y1', 'z0', 'z1'], handles
-        b0 = vol['box']
         mid = [(b0[1] + b0[4]) / 2, (b0[2] + b0[5]) / 2]
-        a = page.evaluate('p => viewer.screenOf(p)', [b0[3], *mid])
-        b = page.evaluate('p => viewer.screenOf(p)', [b0[3] + 192, *mid])
-        h = handles['x1']
-        # (the press takes the handle under its own point and the release keeps the box, in their listeners, which the
-        # mouse calls wait for)
-        page.mouse.move(*h)
-        page.mouse.down(); page.mouse.move(h[0] + b[0] - a[0], h[1] + b[1] - a[1], steps=12); page.mouse.up()
-        now = next(s for s in spawns() if s['key'] == vol['key'])['box']
+
+        def drag_east(units):
+            # the east side's handle dragged `units` along x on the screen (the press takes the handle under its own point
+            # and the release keeps the box, in their listeners, which the mouse calls wait for)
+            h = page.evaluate('viewer.spawnVolumeHandles()')['x1']
+            a = page.evaluate('p => viewer.screenOf(p)', [b0[3], *mid])
+            b = page.evaluate('p => viewer.screenOf(p)', [b0[3] + units, *mid])
+            page.mouse.move(*h)
+            page.mouse.down(); page.mouse.move(h[0] + b[0] - a[0], h[1] + b[1] - a[1], steps=12); page.mouse.up()
+            return next(s for s in spawns() if s['key'] == vol['key'])['box']
+        now = drag_east(192)
         # (an edited box is kept to a thousandth of a unit: the map's -863.9998 is -864)
         assert all(abs(now[k] - b0[k] - (192 if k == 3 else 0)) < 1e-2 for k in range(6)), (b0, now)
         assert [m['box'] for m in moves() if m['actor'] == vol['actor']] == [now], moves()
@@ -5311,8 +5351,19 @@ def check_spawn_edits(page):
         assert [m['spawn'] for m in moves() if m['actor'] == vol['actor']] == [{'civilians': False}]
         undo(4)
         assert not moves(), moves()
-    # the Add panel's No-spawn volume: placed over whole tiles round the click
-    page.evaluate('viewer.pickSpawn(null)')
+        # snap off: about 140 units' drag (the screen's step is worked out at the face, the handle stands out past it) is
+        # that, off the steps of 24 and the tiles (tile snap would give 96, fine 144)
+        page.evaluate("viewer.setSnapMode('off')")
+        page.evaluate('k => viewer.pickSpawn(k)', vol['key'])
+        page.wait_for_timeout(100)
+        now = drag_east(140)
+        out = now[3] - b0[3]
+        assert 120 < out < 160 and min(out % 24, 24 - out % 24) > 0.01 and all(abs(now[k] - b0[k]) < 1e-2 for k in (0, 1, 2, 4, 5)), (b0, now)
+        undo()
+        assert not moves(), moves()
+    # the Add panel's No-spawn volume: with tile snap placed over whole tiles round the click; with snap off its
+    # template's size as it is, round the click
+    page.evaluate("viewer.pickSpawn(null); viewer.setSnapMode('tile')")
     page.evaluate("viewer.startSpawnPlacing('noSpawn')")
     cx, cy = page.evaluate("(() => { const r = viewer.renderer.domElement.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; })()")
     page.mouse.click(cx, cy)
@@ -5322,6 +5373,17 @@ def check_spawn_edits(page):
     assert all(abs((made[0]['box'][k] - origin[k % 3]) / 96 - round((made[0]['box'][k] - origin[k % 3]) / 96)) < 1e-3 for k in (0, 1, 3, 4)), made
     undo()
     assert not moves()
+    if vol:
+        page.evaluate("viewer.pickSpawn(null); viewer.setSnapMode('off')")
+        page.evaluate("viewer.startSpawnPlacing('noSpawn')")
+        page.mouse.click(cx + 7, cy + 5)
+        made = [m for m in moves() if m.get('copy')]
+        size = lambda b: [round(b[k + 3] - b[k], 3) for k in range(3)]
+        assert len(made) == 1 and size(made[0]['box']) == size(page.evaluate(
+            "a => { const o = viewer.data.spawns.find(r => r.actor === a); return [...o.box.min, ...o.box.max]; }", made[0]['copy']['from'])), made
+        undo()
+        assert not moves()
+    page.evaluate('s => viewer.setSnapMode(s)', snap0)
     # the Add panel's spawn points: Escape cancels a placing; a click places a copy of the kind's template (a map with
     # no plain pod and no Meld point, as Act1_IntroLevel, has nothing more to place)
     if 'Pod' not in entries and 'Meld point' not in entries: return skip('spawns', 'the Add panel\'s spawn points: the map has no plain pod or Meld point to copy')

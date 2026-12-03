@@ -9,7 +9,8 @@
 // - the project's moves and edits of them (missionMoves: a stream object's group moved; a base pod, Meld point,
 //   drop-in point or no-spawn volume moved, turned, given values or deleted; a copy), each one undo step, and what
 //   the project records of them (missionOverrides, spawnCopyRecords);
-// - the picked marker's gizmo, whose arrows move it by whole tiles and levels;
+// - the picked marker's gizmo, whose arrows move it by whole tiles and levels (a no-spawn volume's in the Snap
+//   setting's steps, as a box's: the game reads a volume as it stands, F-125);
 // - a spawn point added from the Add panel (spawnAddEntries, startSpawnPlacing, placeSpawn);
 // - the project's spawn rule (Scripted drop-ins land where placed) and what the install does with spawn points
 //   (loadSpawnRules).
@@ -28,7 +29,7 @@ import { activeMapId, builderMode, data, effectsOn, families, lightsOn, missionD
          missionPickValue, nextCopySerial, normalSpawns, pickedSpawn, pickedZone, pieces, placing, projectSpawnRules, roots,
          selected, setMissionDragView, setMissionMovesValue, setNormalSpawnsValue, setPickedSpawnValue,
          setProjectSpawnRules, setSpawnEntriesNow, setSpawnFilters, setSpawnPlacing, setSpawnRulesData, setSpawnsOn,
-         setSpawnZonePick, spawnEntriesNow, spawnFilters, spawnPlacing, spawnRulesData, spawnsOn, spawnZonePick,
+         setSpawnZonePick, snapMode, spawnEntriesNow, spawnFilters, spawnPlacing, spawnRulesData, spawnsOn, spawnZonePick,
          streamSet, volumesOn, zonesOn } from './editor_state.js';
 import { scaleMarker } from './lights_view.js';
 import { uuid, validSpawnRules } from './project.js';
@@ -44,7 +45,7 @@ import { isStream } from './piece_records.js';
 import { gameToView } from './handles.js';
 import { createViewGizmo } from './view_gizmo.js';
 
-export function createSpawnsWiring({ $, camera, controls, flashHint, floorStays, gizmo, groundAt, groundHeight,
+export function createSpawnsWiring({ $, boxEdgeAt, camera, controls, flashHint, floorStays, gizmo, groundAt, groundHeight,
                                     headerMission, headerMissions, lightButton, movedMatrix, numberField, pick,
                                     pickZone, projectsAvailable, rayAt, renderer, restingHint, select, setEffectsShown,
                                     setLightsShown, setVolumesShown, setZonesShown, showLandingLayer, stopPickBox,
@@ -239,7 +240,7 @@ export function createSpawnsWiring({ $, camera, controls, flashHint, floorStays,
     if (pickedSpawn) setPickedSpawn(null);
     setSpawnPlacing(clip ?? kind); renderer.domElement.style.cursor = 'crosshair';
     placeMissionGizmo();
-    flashHint(`Click the tile the ${clip ? `copy of ${clip.name}` : `new ${KINDS[kind].label.toLowerCase()}`} is to stand ${kind === 'noSpawn' ? 'over' : 'on'} · Esc cancels`);
+    flashHint(`Click ${kind === 'noSpawn' && snapMode !== 'tile' ? 'where' : 'the tile'} the ${clip ? `copy of ${clip.name}` : `new ${KINDS[kind].label.toLowerCase()}`} is to stand ${kind === 'noSpawn' ? 'over' : 'on'} · Esc cancels`);
   }
   function stopSpawnPlacing() {
     if (!spawnPlacing) return;
@@ -261,9 +262,10 @@ export function createSpawnsWiring({ $, camera, controls, flashHint, floorStays,
     const actor = copyName(template), k = spawnKey('copy', actor);
     let entry;
     if (kind === 'noSpawn') {
-      // a volume: its box over whole tiles round the click, its bottom on the level of the surface under it
+      // a volume: its box round the click as the snap setting says (over whole tiles at tile, its bottom on the level of
+      // the surface under it; else its middle over the click, its bottom on that surface, in the setting's steps)
       const grid = { origin: data?.tileGrid?.origin ?? [0, 0, 0], size: data?.tileGrid?.size ?? [TILE, TILE, LEVEL] };
-      const box = volumePlace(template, [hit.x, hit.z, hit.y], groundAt(hit.x, hit.z, hit.y + 64), grid);
+      const box = volumePlace(template, [hit.x, hit.z, hit.y], groundAt(hit.x, hit.z, hit.y + 64), grid, snapMode);
       entry = copyEntry(template, { id: uuid(), actor, box, spawn: clip?.spawn ?? {} });
     } else {
       const [tx, ty, tz] = template.location;
@@ -442,7 +444,8 @@ export function createSpawnsWiring({ $, camera, controls, flashHint, floorStays,
     if (movable && projectsAvailable() && spawnMovable(e)) line('', `Drag the arrows to move it${n > 1 ? ` with its group (${n} parts)` : ''} by whole tiles and levels; Ctrl+Z undoes.`).className = 'how';
     if (['base', 'copy'].includes(e.layer) && projectsAvailable() && spawnMovable(e)) {
       const below = [TURNED_KINDS.includes(o.kind) && 'turn it', SPAWN_VALUE_KEYS[o.kind].length && (volume ? 'set what it keeps out' : 'set its values')].filter(Boolean);
-      line('', `Drag the arrows to move it by whole tiles and levels${volume ? ', its white handles to stretch a side to the tile lines and levels (Alt: steps of 8)' : ''}${below.length ? `; ${below.join(' and ')} below` : ''}; Ctrl+Z undoes.`).className = 'how';
+      line('', `${volume ? 'Drag the arrows to move it and its white handles to stretch a side, in the Snap setting\'s steps (Alt: a side in steps of 8)'
+        : 'Drag the arrows to move it by whole tiles and levels'}${below.length ? `; ${below.join(' and ')} below` : ''}; Ctrl+Z undoes.`).className = 'how';
       spawnEditControls(e, baseEdit);
     } else if (spawnDeleted(e) && projectsAvailable()) spawnEditControls(e, baseEdit);
   }
@@ -568,15 +571,18 @@ export function createSpawnsWiring({ $, camera, controls, flashHint, floorStays,
     || (e.layer === 'base' && spawnEditable(e.record) && spawnFamilyBuilds() && !spawnDeleted(e))
     || (e.layer === 'copy' && spawnFamilyBuilds()));
   // The picked spawn point's or mission object's gizmo, made by view_gizmo.js as every view's is: arrows on its marker
-  // that move it (a stream object with its group) by whole tiles across and whole levels (64 units) up, a landing
-  // zone's do, whatever Snap says: it stands on a tile, and the Snap button shows that step while it is picked. A drop-in
+  // that move it (a stream object with its group) by whole tiles across and whole levels (64 units) up, whatever Snap
+  // says: it stands on a tile, and the Snap button shows that step while it is picked. A no-spawn volume's arrows go in
+  // the Snap setting's steps, as a box's: the game reads it as it stands (F-125), not by its tile. A drop-in
   // point turns by quarters on its ring (R) as by [ and ]. Escape during a drag puts it back; Shift on an arrow drags off
   // a copy of one of the map's pods, Meld points and no-spawn volumes, or of a copy.
   const missionGizmoWanted = () => Boolean(spawnMovable(spawnEntry(pickedSpawn)) && spawnsShown() && projectsAvailable() && !placing
     && !spawnPlacing && !volumesOn && !lightsOn && !zonesOn && !effectsOn);
   // (a drop-in point of the map, or a copy, turns: a pod's facing aims nothing, 18 November 2026)
   const pickedTurns = () => { const e = spawnEntry(pickedSpawn); return Boolean(e) && ['base', 'copy'].includes(e.layer) && TURNED_KINDS.includes(e.record.kind) && spawnMovable(e); };
-  const missionView = createViewGizmo({ camera, dom: renderer.domElement, world, orbit: controls, flashHint, leastSnap: 'tile',
+  const pickedVolume = () => spawnEntry(pickedSpawn)?.record.kind === 'noSpawn';
+  const missionView = createViewGizmo({ camera, dom: renderer.domElement, world, orbit: controls, flashHint,
+    leastSnap: () => (pickedVolume() ? null : 'tile'),
     at: () => { const e = missionGizmoWanted() ? spawnEntry(pickedSpawn) : null; return e ? gameToView(spawnAt(e)) : null; },
     modes: () => (pickedTurns() ? ['translate', 'rotate'] : ['translate']),
     what: () => (['stream', 'donor'].includes(spawnEntry(pickedSpawn)?.layer) ? 'a mission object moves with its group by whole tiles' : 'a spawn point stands on a tile'),
@@ -623,11 +629,30 @@ export function createSpawnsWiring({ $, camera, controls, flashHint, floorStays,
     return out.sort((a, b) => a.distance - b.distance);
   }
   const pickSpawnMarker = (clientX, clientY) => spawnMarkersAt(clientX, clientY).reduce((best, c) => (!best || c.d < best.d ? c : best), null)?.key ?? null;
-  // A click in the Spawns view: a marker, else a landing zone to describe, else the picked one let go
+  // The no-spawn volumes' boxes under a screen point, a box picked where it is drawn as the other boxes are: in the
+  // Spawns view a box the pointer's ray goes into, as the Buildings view picks its boxes (not one the camera is in); in
+  // the normal view a box's edge within 6 pixels, as the Floor boxes switch's are, so the pieces inside stay pickable.
+  // [{ key, distance (from the camera) }], nearest the camera first (Ctrl and the wheel: pick_step.js).
+  function spawnBoxesAt(clientX, clientY) {
+    if (!spawnLayer.visible) return [];
+    const ray = spawnsOn ? rayAt(clientX, clientY).ray : null, out = [];
+    for (const child of spawnLayer.children) {
+      const key = child.userData.spawnBox, e = key ? spawnEntry(key) : null, b = e ? spawnBoxNow(e) : null;
+      if (!b) continue;
+      if (!ray) { const hit = boxEdgeAt(b, clientX, clientY); if (hit) out.push({ key, distance: hit.distance }); continue; }
+      const box = new THREE.Box3(gameToView(b), gameToView(b.slice(3))), at = box.containsPoint(ray.origin) ? null : ray.intersectBox(box, new THREE.Vector3());
+      if (at) out.push({ key, distance: at.distanceTo(ray.origin) });
+    }
+    return out.sort((a, b) => a.distance - b.distance);
+  }
+  const pickSpawnBox = (clientX, clientY) => spawnBoxesAt(clientX, clientY)[0]?.key ?? null;
+  // A click in the Spawns view: a marker, else a landing zone to describe, else a no-spawn volume's box, else the
+  // picked one let go
   function spawnClick(e) {
     const key = pickSpawnMarker(e.clientX, e.clientY);
     if (key) { setPickedSpawn(key); return; }
-    const z = zoneHit(e.clientX, e.clientY);
+    const z = zoneHit(e.clientX, e.clientY), box = z ? null : pickSpawnBox(e.clientX, e.clientY);
+    if (box) { setPickedSpawn(box); return; }
     setPickedSpawn(null);
     setSpawnZonePick(z ? z.id : null);
     spawnPanel();
@@ -761,10 +786,10 @@ export function createSpawnsWiring({ $, camera, controls, flashHint, floorStays,
       const name = KINDS[kind].label, of = template.fresh ? '' : short(template.actor), volume = kind === 'noSpawn';     // (a fresh volume has no actor: a map with no no-spawn volume of its own)
       out.push({ key: `spawn:${kind}`, id: `spawn-new-${kind}`, spawnAdd: kind, name, kind: 'Spawn points',
                  pkg: template.fresh ? 'made from one of the map\'s volumes' : `a copy of ${of}`,
-                 detail: kind === 'pod' ? 'Placed on a tile, with a pod index of its own' : volume ? 'Placed over the tiles round the click; keeps aliens and civilians out'
+                 detail: kind === 'pod' ? 'Placed on a tile, with a pod index of its own' : volume ? 'Placed round the click (over whole tiles with Snap on tiles); keeps aliens and civilians out'
                    : 'Placed on a tile, with its values',
                  count: (data.spawns ?? []).filter(o => o.kind === kind && !o.landing).length, builds: true,
-                 title: volume ? `A new no-spawn volume: click the tile it is to stand over. ${template.fresh ? 'It is 3 by 3 tiles and four levels high, made from one of the map\'s plain volumes'
+                 title: volume ? `A new no-spawn volume: click where it is to stand. ${template.fresh ? 'It is 3 by 3 tiles and four levels high, made from one of the map\'s plain volumes'
                    : `It is a copy of ${of}, its size and values`}; the game places no alien or civilian inside it. Move, size, copy, delete and set what it keeps out in the Spawns view`
                    : `A new ${name.toLowerCase()}: click the tile it is to stand on. It is a copy of ${of}, with its values and the way it faces; `
                    + 'move, turn, copy, delete and give it values in the Spawns view',
@@ -781,7 +806,8 @@ export function createSpawnsWiring({ $, camera, controls, flashHint, floorStays,
 
   return { baseSpawnOf, bombHelperFix, copySpawn, spawnClip, deleteSpawn, editBaseSpawn, editedCopies,
            editedSpawns, editSpawnCopy, loadSpawnRules, missionFloorLost, missionGizmo, missionGizmoWanted, missionKey,
-           missionOverrides, missionProxy, missionReached, moveMissionGroup, NORMAL_SPAWNS, pickSpawnMarker, spawnMarkersAt,
+           missionOverrides, missionProxy, missionReached, moveMissionGroup, NORMAL_SPAWNS, pickSpawnBox, pickSpawnMarker,
+           spawnBoxesAt, spawnMarkersAt,
            placeMissionGizmo, placeSpawn, refreshSpawnMarkers, resetBaseSpawn, scaleSpawnMarkers, setMissionMoves,
            setNormalSpawns, setPickedSpawn, setSpawnRule, setSpawnsShown, showSpawn, spawnAddEntries, spawnAt,
            spawnBoxNow, spawnClick, spawnCopyRecords, spawnDeleted, spawnEntry, spawnFamilyBuilds, spawnLayer,

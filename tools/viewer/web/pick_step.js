@@ -25,7 +25,7 @@ import { rootName } from './selection.js';
 import { KINDS } from './spawns_view.js';
 
 export function createPickStep({ boxEdgesAt, camera, effectsAt, effectsShown, flashHint, gizmo, lightsAt, pickAll, pickOwn,
-                                 pickZone, select, selectStepped, setOwnPicked, setPickedSpawn, spawnEntry, spawnMarkersAt,
+                                 pickZone, select, selectStepped, setOwnPicked, setPickedSpawn, spawnBoxesAt, spawnEntry, spawnMarkersAt,
                                  spawnsShown, volumesAt, zonesAt }) {
   let ctrl = false, list = null, rest = 0, wheelDelta = 0;
   document.addEventListener('keydown', e => { if (e.key === 'Control') ctrl = true; });
@@ -35,21 +35,23 @@ export function createPickStep({ boxEdgesAt, camera, effectsAt, effectsShown, fl
   const cameraKey = () => camera.matrixWorld.elements.map(v => v.toFixed(2)).join(',');
 
   // What a click at a screen point could pick in the view that is on, as [{ kind, distance, ... }]: in the normal view
-  // the pieces along the ray (every one drawn and not cut away), and the effect, light and spawn markers, the landing
-  // zones and the floor boxes' edges where they are drawn; in a view of its own that view's things alone. (The diagonal cover marks are
+  // the pieces along the ray (every one drawn and not cut away), and the effect, light and spawn markers (and the
+  // no-spawn volumes' boxes), the landing zones and the floor boxes' edges where they are drawn; in a view of its own
+  // that view's things alone. (The diagonal cover marks are
   // left out: one mark to a tile, nothing lies behind one.)
   function candidates(x, y) {
     const roots = (kind, list) => list.map(({ root, distance }) => ({ kind, id: root.userData.source.id, distance }));
     if (volumesOn) return volumesAt(x, y).map(v => (v.id ? { kind: 'volume', ...v } : { kind: 'own', ...v }));
     if (zonesOn) return zonesAt(x, y).map(z => ({ kind: 'zone', ...z }));
     if (effectsOn) return roots('effect', effectsAt(x, y));
-    if (spawnsOn) return spawnMarkersAt(x, y).map(s => ({ kind: 'spawn', key: s.key, distance: s.distance }));
+    const spawnItems = () => [...spawnMarkersAt(x, y), ...spawnBoxesAt(x, y)].map(s => ({ kind: 'spawn', key: s.key, distance: s.distance }));
+    if (spawnsOn) return spawnItems();
     if (lightsOn) return roots('light', lightsAt(x, y));
     if (diagonalOn) return [];
     return [
       ...(effectsShown() ? roots('effect', effectsAt(x, y)) : []),
       ...roots('light', lightsAt(x, y)),
-      ...(spawnsShown() ? spawnMarkersAt(x, y).map(s => ({ kind: 'spawn', key: s.key, distance: s.distance })) : []),
+      ...(spawnsShown() ? spawnItems() : []),
       // (the landing zones with the Normal button's switch: their numbers and soldier points, zonesAt)
       ...zonesAt(x, y).map(z => ({ kind: 'zone', ...z })),
       ...boxEdgesAt(x, y).map(b => (b.id ? { kind: 'box', id: b.id, distance: b.distance } : { kind: 'own', own: b.own, distance: b.distance })),

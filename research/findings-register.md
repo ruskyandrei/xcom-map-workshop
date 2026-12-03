@@ -3482,6 +3482,10 @@ climbed onto (F-133): stepping up is the actor's `bCanStepUpOn`, on for an XComL
   `XComSpawnPoint_Alien` actors (`getall XComSpawnPoint_Alien Location`), in pod order.
 - **Not played:** civilians (`CivilianNoSpawnZone`), volumes under Long War's own pod and Meld placement, and plain
   Enemy Within.
+- **Under Long War** (3 December 2026): Long War Rebalance's makers confirmed that the volumes work there too, its own
+  pod placement keeping out of them. The editor said before that Long War's pod and Meld places don't look at them; its
+  Spawns panel now says only what a volume keeps out, and the guide that Long War keeps out of them too. Still not
+  played here.
 
 ### F-124: A moved bomb leaves its helper point behind, and Long War then places nothing
 **Verified** (read offline on 18 November 2026, from the decompiled bomb mutator and the installed Slaughterhouse

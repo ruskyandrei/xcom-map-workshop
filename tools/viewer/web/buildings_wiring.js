@@ -53,7 +53,7 @@ import { selectionWords } from './selection.js';
 import { boxWords } from './spawns_view.js';
 import { plural, short, text } from './dom_words.js';
 import { isStream } from './piece_records.js';
-import { gameToView, HANDLE_PICK } from './handles.js';
+import { BOX_EDGES, gameToView, HANDLE_PICK } from './handles.js';
 
 // A building made in this view has its floors as the cursor's (`cursorFloors`; the building cursor floors plan, decision
 // D2) from the start: on since EXP-96 passed (23 November 2026). The panel's tick sets it on any building made from
@@ -63,7 +63,7 @@ const NEW_CURSOR_FLOORS = true;
 export function createBuildingsWiring({ $, boxOf, builderBounds, camera, chosenStorey, copySelection, deleteSelection,
                                         editBaseSpawn, editChanged, editedCopies, editedKey, editedSpawns,
                                         editSpawnCopy, effectsShown, effectViewOnly, flashHint, floorOptions, gizmo,
-                                        kindButton, lightViewOnly, missionGizmo, pick, pickZone, projectListings, projector,
+                                        kindButton, lightViewOnly, missionGizmo, pick, pickZone, projectListings, projector, boxEdgeAt,
                                         rayAt, renderer, restingHint, select, setEffectsShown, setZonesShown, showPop,
                                         spawnBoxNow, spawnEntry, spawnMovable, spawnsShown, storeysNow, syncLights,
                                         volumeLayer, world }) {
@@ -629,7 +629,7 @@ export function createBuildingsWiring({ $, boxOf, builderBounds, camera, chosenS
     renderer.domElement.style.cursor = key ? 'grab' : volumeTool || pickTool ? 'crosshair' : '';
     renderer.domElement.title = !key ? '' : key === 'move' ? 'Drag to move the box over the ground'
       : volumesOn ? `${FACE_WORDS[key]}: drag to stretch the box (${faceWords(key)}; Alt for steps of 8)`
-        : spawnVolumeHandle() ? `${FACE_WORDS[key]}: drag to stretch the no-spawn volume (to tile lines and levels; Alt for steps of 8)` : `${FACE_WORDS[key]}: drag to stretch the box`;
+        : spawnVolumeHandle() ? `${FACE_WORDS[key]}: drag to stretch the no-spawn volume (${faceWords(key)}; Alt for steps of 8)` : `${FACE_WORDS[key]}: drag to stretch the box`;
   }
   // Where the pointer's ray comes nearest a line through `origin` along game axis `axis`: the coordinate on that axis.
   function alongAxis(clientX, clientY, origin, axis) {
@@ -774,13 +774,14 @@ export function createBuildingsWiring({ $, boxOf, builderBounds, camera, chosenS
   function moveVolumeDrag(e) {
     const d = volumeDrag;
     if (d.kind === 'spawn') {
-      // a no-spawn volume's side to the tile lines and levels (Alt: steps of 8), at least a quarter tile from the other;
-      // drawn live (missionDragView), one undo step at the release
+      // a no-spawn volume's side as a floor box's goes under the snap setting (faceTo: smoothly with snap off, steps of
+      // 24 at fine, the tile lines and levels at tile; Alt: steps of 8), the game reading the volume as it stands (F-125),
+      // at least a quarter tile from the other; drawn live (missionDragView), one undo step at the release
       const [, axis, side] = FACES.find(f => f[0] === d.key);
       const at = alongAxis(e.clientX, e.clientY, facePoint(d.before, d.key), axis);
       if (at == null || d.from == null) return;
       const least = axis === 2 ? 16 : 24, box = [...d.before];
-      let value = snapTo((side < 0 ? d.before[axis] : d.before[axis + 3]) + at - d.from, axis, e.altKey);
+      let value = faceTo(side < 0 ? d.before[axis] : d.before[axis + 3], at - d.from, axis, e.altKey, null);
       if (side < 0) { value = Math.min(value, d.before[axis + 3] - least); box[axis] = value; }
       else { value = Math.max(value, d.before[axis] + least); box[axis + 3] = value; }
       if (box.every((v, k) => v === d.box[k])) return;
@@ -1083,19 +1084,7 @@ export function createBuildingsWiring({ $, boxOf, builderBounds, camera, chosenS
   function boxEdgesAt(x, y) {
     if (!boxesShown || volumesOn || lightsOn) return [];
     const project = projector(), out = [];
-    const near = (b, hit) => {
-      const at = ([i, j, k]) => gameToView([b[i * 3], b[1 + j * 3], b[2 + k * 3]]), corner = c => project(at(c));
-      let best = null;
-      for (const [lo, hi] of BOX_EDGES) {
-        const p = corner(lo), q = corner(hi);
-        if (!p || !q) continue;
-        const dx = q[0] - p[0], dy = q[1] - p[1], length = dx * dx + dy * dy;
-        const t = length ? Math.max(0, Math.min(1, ((x - p[0]) * dx + (y - p[1]) * dy) / length)) : 0;
-        const d = Math.hypot(p[0] + t * dx - x, p[1] + t * dy - y);
-        if (d <= 6 && (!best || d < best.d)) best = { d, distance: at(lo).lerp(at(hi), t).distanceTo(camera.position), ...hit };
-      }
-      if (best) out.push(best);
-    };
+    const near = (b, hit) => { const best = boxEdgeAt(b, x, y, 6, project); if (best) out.push({ ...best, ...hit }); };
     for (const root of volumeRoots.values()) if (root.visible) near(volumeBox(root), { id: root.userData.source.id });
     for (const mesh of ownVolumeLayer.children) if (mesh.userData.own) near(mesh.userData.own.box, { own: mesh });
     return out.sort((a, b) => a.distance - b.distance);
@@ -1136,13 +1125,6 @@ export function createBuildingsWiring({ $, boxOf, builderBounds, camera, chosenS
     move.renderOrder = 9;
     return { fill, line, through, hits, move, moveMaterial };
   })();
-  // the twelve edges of a box, as pairs of corners (each a 0 or 1 for x, y and z)
-  const BOX_EDGES = [];
-  for (let axis = 0; axis < 3; axis++) for (let u = 0; u < 2; u++) for (let v = 0; v < 2; v++) {
-    const lo = [0, 0, 0], hi = [0, 0, 0], [p, q] = [0, 1, 2].filter(k => k !== axis);
-    lo[p] = hi[p] = u; lo[q] = hi[q] = v; hi[axis] = 1;
-    BOX_EDGES.push([lo, hi]);
-  }
   // The pieces Select can take, each with its drawn box and that box's middle (worked out once for a drag).
   function pickCandidates() {
     if (!pickCentres) {

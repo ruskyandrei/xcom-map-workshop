@@ -13,6 +13,7 @@
 // editSpawn), as its no-spawn volumes move and are sized by their box. Multiplayer teams' starts get no marker, and a
 // deleted point shows only with the flyout's Deleted points switch. Pure but for the marker shapes, which take
 // three.js as an argument so the node tests load this.
+import { droppedAcross, typedStep } from './snap_steps.js';
 
 // kind -> what it is called, its colour, its marker's shape and the flyout family it shows under
 export const KINDS = {
@@ -267,12 +268,19 @@ export function addTemplate(records, kind) {
   if (!SPAWN_COPY_KINDS.includes(kind)) return null;
   return (records ?? []).find(o => o.kind === kind && !o.landing && !copyTemplateWhy(o)) ?? (kind === 'noSpawn' ? NEW_VOLUME : null);
 }
-/** A new no-spawn volume's box placed by a click at game point `at`: its template's size (NEW_VOLUME's for a fresh
- * one) over whole tiles, the clicked tile in its middle (the one west and south of the middle for an even count), its
- * bottom on the level of the surface under the click (`floor`, else the click's height). `grid`: {origin, size}, the
- * map's tile grid (its corner). */
-export function volumePlace(template, at, floor, grid) {
+/** A new no-spawn volume's box placed by a click at game point `at`, as the snap setting `snap` says (snap_steps.js).
+ * At tile (the default): its template's size (NEW_VOLUME's for a fresh one) over whole tiles, the clicked tile in its
+ * middle (the one west and south of the middle for an even count), its bottom on the level of the surface under the
+ * click (`floor`, else the click's height). Else its template's size as it is, its middle over the click and its bottom
+ * on that surface, each a move from where the template stands in the setting's steps (snap off: the click itself), as
+ * a piece placed is. `grid`: {origin, size}, the map's tile grid (its corner). */
+export function volumePlace(template, at, floor, grid, snap = 'tile') {
   const t = recordBox(template), size = t ? [t[3] - t[0], t[4] - t[1], t[5] - t[2]] : NEW_VOLUME_SIZE;
+  if (snap !== 'tile') {
+    const bottom = floor ?? at[2], [mx, my] = t ? boxMiddle(t) : at;
+    const [x, y] = droppedAcross([at[0], at[1]], [mx, my], snap), z0 = typedStep(bottom, t ? t[2] : bottom, snap, 'up');
+    return tidyBox([x - size[0] / 2, y - size[1] / 2, z0, x + size[0] / 2, y + size[1] / 2, z0 + size[2]]);
+  }
   const [ox, oy, oz] = grid.origin, [sx, sy, sz] = grid.size ?? [96, 96, 64];
   const tiles = [Math.max(1, Math.round(size[0] / sx)), Math.max(1, Math.round(size[1] / sy))];
   const tx = Math.floor((at[0] - ox) / sx) - Math.floor((tiles[0] - 1) / 2), ty = Math.floor((at[1] - oy) / sy) - Math.floor((tiles[1] - 1) / 2);

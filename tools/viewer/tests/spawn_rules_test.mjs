@@ -74,4 +74,12 @@ assert.deepEqual(lines.usedBy, ['SeqAct_SpawnAlien_4 SpawnPoints', 'SeqAct_Acces
 assert.deepEqual(lines.uses, ['PathNodes: XComAlienPathNode_4']);
 assert.equal(fromWords('saved'), '(the map\'s)');
 assert.equal(fromWords('class'), '(the class\'s)');
+
+// ---- a no-spawn volume: one short line, what it keeps out, the same on plain Enemy Within and under Long War
+const volume = { kind: 'noSpawn', values: { aliens: { value: true }, civilians: { value: false } } };
+assert.deepEqual(consumerWords(volume, { rules: LWR, mission: abduction }), ['The game places no aliens inside it.']);
+assert.deepEqual(consumerWords(volume, { rules: EW, mission: abduction }), ['The game places no aliens inside it.']);
+assert.deepEqual(consumerWords({ kind: 'noSpawn' }, { rules: LWR }), ['The game places no aliens or civilians inside it.']);
+assert.deepEqual(consumerWords({ kind: 'noSpawn', values: { aliens: { value: false }, civilians: { value: false } } }, { rules: EW }),
+                 ['It keeps neither aliens nor civilians out.']);
 console.log('spawn rules: ok');
