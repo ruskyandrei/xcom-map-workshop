@@ -12,6 +12,11 @@ Statuses:
 
 ## Open now
 
+- F-294 (3 December, a user's report on a built generated map, read offline): a made floor broke under rockets and
+  units still stood where it had gone. The map's 18 made floors and roofs save the game's keep-whole setting, as
+  their donors do; one look, Police Station 2nd Floor, names wood toughness (40), within a blast's reach (KB-54).
+  The game's floors and walls mark every fragment destroyable; only column meshes keep a core that is not. Not
+  fixed: made floors and roofs to hold in battle by default.
 - F-293 (2 December, a user's report on a generated farm map, reproduced from its save): Long War v3's flank sync
   repeats line-check sight tests for every enemy pair when the squad has a squadsight soldier; 44 tall hay bales
   scattered in open ground more than doubled its cost and moves stuttered. Nothing to fix in the editor; the way round
@@ -3555,6 +3560,42 @@ quick build; the cursor lands on an arch and a soldier is sent onto it and along
   each piece, any class but a door (EXP-60 played it on the arches). `cursor_pick.py` is retired.
 
 ## Damage and glass
+
+### F-294: A made floor in a wood look broke under rockets and left a floor no one sees
+**Open** (3 December 2026: a user's report of a battle on a generated map built with 0.8.3, a made office block on a
+cleared URB_OfficePaper; the built map and eight of the game's maps read offline with `Package`,
+`scene_metadata.destruction` and `gen_mesh.read`; nothing played yet.)
+- **Seen** (the report). Rockets fired inside one of the map's two made office blocks broke its floor: the broken
+  parts were gone, and soldiers walked and stood where they had been, in the air.
+- **What the built floors are.** All 18 made floors and roofs of the built map save `bPreventChunkRemoval` on, as
+  their donors do (F-138, F-139), and name their donor's toughness: masonry (80) for Core 512 SFloor B (the main
+  office's first floor), SLHPlant Floor Second (the annex's first floor) and ROBeta Roof (both roofs); wood (40) for
+  Police Station 2nd Floor, the main office's second floor. None sets `bAlwaysFracture`. A made mesh saves every
+  fragment destroyable, none a root, no core (`frac_slab.py`, `made_mesh.py`).
+- **The looks.** Of the 55 floor and roof looks, 48 name masonry or metal; three floors name wood (Police Station
+  2nd Floor and URB_CommercialRestaurant's two balconies) and four roofs name no toughness (the scout roadhouse's
+  large flat roof, the fish shack's and the two subway cars').
+- **A blast's world damage.** EW's config gives the rocket launcher, the recoilless rifle, the blaster launcher and
+  the HE grenade the same environment damage, 35; a rocket's radius is 480, the grenade's 240. A projectile's hit on
+  a fracturing piece counts its `WorldDamage` (F-68). In EXP-76 run E a grenade broke a masonry made floor that did
+  not keep its fragments and every tile of the room lost its floor; in EXP-83 run A a grenade on a masonry roof that
+  kept them made no hole.
+- **The game's own** (URB_Bar, URB_PoliceStation, URB_ResearchOutpost, URB_IndustrialOffice, URB_OfficePaper,
+  URB_CommercialRestaurant, URB_SlaughterhouseA, URB_TruckStop): 45 floor and roof meshes, 1,975 fragments, every one
+  destroyable, none a root; 97 wall meshes the same. The only fragments not destroyable are the cores of 12 column
+  meshes (the CommercialColumn family, MuseumColumn576, MuseumWallPillar_512_Flat: each one's last fragment, named
+  as its core), so a column broken all round keeps a post standing. Corner pieces and corner trims are fracturing
+  masonry like the walls; no corner, floor or roof piece names an invincible toughness. The toughness class has
+  `bInvincible` (`XComDestructibleActor_Toughness`; the cover blocks' own toughness sets it, for props).
+- **Cause, as far as known.** Wood's 40 health is within reach of a blast's 35 world damage, masonry's and metal's
+  are not; the keep-whole setting then keeps the floor in the tiles while its broken parts go. So the police station's
+  own second floor would do the same in its own map. Which floor the report's rockets hit, and what the native damage
+  does with a part's health, is not known.
+- **Fix to make.** Made floors and roofs hold in battle by default, with a tick to let one break as now: each
+  fragment of a made slab's mesh saved not destroyable (as the game's column cores are), or a toughness of its own
+  with `bInvincible`; a game check to pick between them (a rocket on the police station's own floor, on a made floor
+  of that look as built, and on made floors with each change). Corners and wall ends could keep a core the same way.
+- **Known bug** KB-54.
 
 ### F-262: What the game's DisableCollision turns off, and what a save keeps of a destroyed prop
 **Verified** (28 November 2026: read offline for the broken props plan's D0, from the executable (`tools/re`) and the
