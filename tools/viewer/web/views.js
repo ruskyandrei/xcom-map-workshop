@@ -10,11 +10,11 @@
 // marks, the button's icon and words and the views' keys (viewByKey, navigation.js) come from it.
 //
 // createViews takes what it needs of app.js as one argument object, when app.js makes it, after the selection: the
-// gizmo, the views' switches and refreshes, the Spawns view's layer and its panel (made before it: follow-up 3.24). It
-// keeps no state: which view is on and the switches are editor_state.js's.
+// gizmo, the views' switches and refreshes, the Spawns view's layer and its panel (made before it: follow-up 3.24), and
+// whether a landing zone can be picked in the view that is on. It keeps no state: which view is on and the switches are editor_state.js's.
 import { areaShown, boxesShown, data, diagonalOn, effectsOn, lightRoots, lightsOn, lightsShown, normalEffects, normalLights,
-         normalSpawns, ownSet, pickBox, reachShown, setLightsShownValue, setOwnPickedValue, spawnsOn, volumeRoots,
-         volumesOn, zonesOn } from './editor_state.js';
+         normalSpawns, normalZones, ownSet, pickBox, pickedZone, reachShown, setLightsShownValue, setOwnPickedValue,
+         spawnsOn, volumeRoots, volumesOn, zonesOn } from './editor_state.js';
 
 // The views, in the list's order: the row's id, its name, its icon, its key (with Shift), whether it is on, and the
 // name of its switch among createViews' arguments (the normal view's: setNormalView).
@@ -36,9 +36,9 @@ export function viewsTitle(view) {
   return `Views: the ${view.name} view is on. Shift+${keys.slice(0, -1).join(', ')} and ${keys.at(-1)} switch them`;
 }
 
-export function createViews({ $, gizmo, refreshLightShapes, refreshLightVisibility, refreshPickBox, refreshVolumes,
+export function createViews({ $, gizmo, pickZone, refreshLightShapes, refreshLightVisibility, refreshPickBox, refreshVolumes,
                               select, setDiagonalShown, setEffectsShown, setLightsShown, setSpawnsShown, setVolumesShown,
-                              setZonesShown, spawnLayer, spawnPanel, spawnsShown }) {
+                              setZonesShown, spawnLayer, spawnPanel, spawnsShown, zonesPickedHere }) {
   const switches = { setDiagonalShown, setEffectsShown, setLightsShown, setSpawnsShown, setVolumesShown, setZonesShown };
   // The normal view: out of the Buildings view, the Lights view, the Landing zones view and the Effects view.
   function setNormalView() {
@@ -64,6 +64,8 @@ export function createViews({ $, gizmo, refreshLightShapes, refreshLightVisibili
     if (data) select(gizmo.active, false, true);
   }
   function lightButton() {
+    // (a landing zone picked in the normal view goes with it: another view picks other things)
+    if (pickedZone && !zonesPickedHere()) pickZone(null);
     // (the Diagonal cover view steps aside for another view turned on, which comes here once it is: its switch turns
     // the others off itself)
     if (diagonalOn && (volumesOn || lightsOn || zonesOn || effectsOn || spawnsOn)) { setDiagonalShown(false); return; }
@@ -77,7 +79,7 @@ export function createViews({ $, gizmo, refreshLightShapes, refreshLightVisibili
     $('viewsButton').classList.toggle('on', view !== VIEWS[0]);
     $('viewsButton').title = viewsTitle(view);
     $('normalLights').checked = normalLights; $('boxesToggle').checked = boxesShown; $('normalEffects').checked = normalEffects;
-    $('normalSpawns').checked = normalSpawns;
+    $('normalSpawns').checked = normalSpawns; $('normalZones').checked = normalZones;
     // (the spawn markers show with the view, or with the switch in the normal view)
     spawnLayer.visible = spawnsShown(); spawnPanel();
     $('areaToggle').checked = areaShown; $('reachToggle').checked = reachShown;

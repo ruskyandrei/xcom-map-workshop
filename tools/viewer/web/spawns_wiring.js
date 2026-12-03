@@ -15,9 +15,9 @@
 //   (loadSpawnRules).
 //
 // createSpawnsWiring takes what it needs of app.js as one argument object, when app.js makes it: the camera, the
-// renderer and the scene, the landing zones' layer and the Landing zones view's functions, the other views' switches,
-// the header's missions and the Effects view's number field. Its own state is inside it (whether the zones showed
-// before the view, the gizmo's drag); what other areas read or set (the Normal button's switch, the families shown,
+// renderer and the scene, the Landing zones view's functions (its layer's rule among them), the other views' switches,
+// the header's missions and the Effects view's number field. Its own state is inside it (the gizmo's drag); what other
+// areas read or set (the Normal button's switch, the families shown,
 // the moves and their drag, the entries drawn, the install's rules, a spawn point being placed, the zone described)
 // is editor_state.js's.
 import * as THREE from 'three';
@@ -25,7 +25,7 @@ import { ask } from './api.js';
 import { LEVEL, PL, QUARTER, TILE } from './constants.js';
 import { onHub } from './edit_hub.js';
 import { activeMapId, builderMode, data, effectsOn, families, lightsOn, missionDragView, missionIndex, missionMoves,
-         missionPickValue, nextCopySerial, normalSpawns, pickedSpawn, pieces, placing, projectSpawnRules, roots,
+         missionPickValue, nextCopySerial, normalSpawns, pickedSpawn, pickedZone, pieces, placing, projectSpawnRules, roots,
          selected, setMissionDragView, setMissionMovesValue, setNormalSpawnsValue, setPickedSpawnValue,
          setProjectSpawnRules, setSpawnEntriesNow, setSpawnFilters, setSpawnPlacing, setSpawnRulesData, setSpawnsOn,
          setSpawnZonePick, spawnEntriesNow, spawnFilters, spawnPlacing, spawnRulesData, spawnsOn, spawnZonePick,
@@ -45,9 +45,9 @@ import { gameToView } from './handles.js';
 import { createViewGizmo } from './view_gizmo.js';
 
 export function createSpawnsWiring({ $, camera, controls, flashHint, floorStays, gizmo, groundAt, groundHeight,
-                                    headerMission, headerMissions, landingLayer, lightButton, movedMatrix, numberField,
-                                    pick, pickZone, projectsAvailable, rayAt, renderer, restingHint, select,
-                                    setEffectsShown, setLightsShown, setVolumesShown, setZonesShown, stopPickBox,
+                                    headerMission, headerMissions, lightButton, movedMatrix, numberField, pick,
+                                    pickZone, projectsAvailable, rayAt, renderer, restingHint, select, setEffectsShown,
+                                    setLightsShown, setVolumesShown, setZonesShown, showLandingLayer, stopPickBox,
                                     tileCorner, world, zoneHit, zoneState }) {
   // ---------------------------------------------------------------- spawn points and objectives (spawns plan, SP3)
   // The Spawns view (Shift+U, the rail's button) and the Normal button's "Spawn points and objectives" switch draw one
@@ -70,7 +70,6 @@ export function createSpawnsWiring({ $, camera, controls, flashHint, floorStays,
   setSpawnFilters((() => { try { return JSON.parse(recall(SPAWN_FILTERS) || '{}') || {}; } catch { return {}; } })());
   // (the families shown, spawnFilters, and the picked marker's key, pickedSpawn: editor_state.js)
   // (a landing zone picked in the Spawns view, described only (decision D3), spawnZonePick: editor_state.js)
-  let spawnLandingBefore = true;     // whether the landing zones showed before the Spawns view showed them
   // (what the install does with spawn points (spawn-rules.json), read as a map opens, spawnRulesData: editor_state.js)
   // (spawnRecords' entries for the mission the header shows, spawnEntriesNow: editor_state.js)
   const spawnsAvailable = () => Boolean(data) && data.scope === 'map' && !data.preview && !builderMode;
@@ -559,6 +558,7 @@ export function createSpawnsWiring({ $, camera, controls, flashHint, floorStays,
   }
   function setPickedSpawn(key) {
     if (key && selected) select(null);
+    if (key && pickedZone) pickZone(null);     // (one thing picked at a time: a zone picked in the normal view goes)
     setPickedSpawnValue(key ?? null); setSpawnZonePick(null);
     refreshSpawnMarkers(); placeMissionGizmo();
   }
@@ -682,14 +682,11 @@ export function createSpawnsWiring({ $, camera, controls, flashHint, floorStays,
       if (zonesOn) setZonesShown(false);
       if (effectsOn) setEffectsShown(false);
       stopPickBox(); select(null);
-      spawnLandingBefore = landingLayer.visible;
-      landingLayer.visible = true;
     } else {
       setSpawnZonePick(null);
       stopSpawnPlacing();     // a spawn point asked for from the Add panel and not placed yet goes with its view
-      if (!spawnLandingBefore) landingLayer.visible = false;
     }
-    setSpawnsOn(on);
+    setSpawnsOn(on); showLandingLayer();     // (the zones show with the view: a click on one describes it)
     refreshSpawnMarkers(); lightButton(); placeMissionGizmo();
     if (on) {
       const shown = shownEntries(spawnEntriesNow, spawnFilters), n = kinds => shown.filter(e => kinds.includes(e.record.kind)).length;

@@ -35,8 +35,8 @@ export function createPickStep({ boxEdgesAt, camera, effectsAt, effectsShown, fl
   const cameraKey = () => camera.matrixWorld.elements.map(v => v.toFixed(2)).join(',');
 
   // What a click at a screen point could pick in the view that is on, as [{ kind, distance, ... }]: in the normal view
-  // the pieces along the ray (every one drawn and not cut away), and the effect, light and spawn markers and the floor
-  // boxes' edges where they are drawn; in a view of its own that view's things alone. (The diagonal cover marks are
+  // the pieces along the ray (every one drawn and not cut away), and the effect, light and spawn markers, the landing
+  // zones and the floor boxes' edges where they are drawn; in a view of its own that view's things alone. (The diagonal cover marks are
   // left out: one mark to a tile, nothing lies behind one.)
   function candidates(x, y) {
     const roots = (kind, list) => list.map(({ root, distance }) => ({ kind, id: root.userData.source.id, distance }));
@@ -50,6 +50,8 @@ export function createPickStep({ boxEdgesAt, camera, effectsAt, effectsShown, fl
       ...(effectsShown() ? roots('effect', effectsAt(x, y)) : []),
       ...roots('light', lightsAt(x, y)),
       ...(spawnsShown() ? spawnMarkersAt(x, y).map(s => ({ kind: 'spawn', key: s.key, distance: s.distance })) : []),
+      // (the landing zones with the Normal button's switch: their numbers and soldier points, zonesAt)
+      ...zonesAt(x, y).map(z => ({ kind: 'zone', ...z })),
       ...boxEdgesAt(x, y).map(b => (b.id ? { kind: 'box', id: b.id, distance: b.distance } : { kind: 'own', own: b.own, distance: b.distance })),
       ...pickAll(x, y).map(h => ({ kind: 'piece', id: h.object.userData.objectId, distance: h.distance })),
     ];
@@ -64,14 +66,14 @@ export function createPickStep({ boxEdgesAt, camera, effectsAt, effectsShown, fl
       : i.kind === 'volume' ? `volume|${i.id}` : i.kind === 'own' ? `own|${i.own.userData.own.building.name}`
       : i.kind === 'spawn' ? `spawn|${i.key}` : i.kind === 'zone' ? `zone|${i.id}` : loose.get(i.id) ?? null));
   }
-  // The keys of what is selected now, as keysOf gives them (a spawn point or a zone picked counts where the view that
-  // is on picks them: one left picked in a view switched off is none of this view's).
+  // The keys of what is selected now, as keysOf gives them (a spawn point picked counts where the view that is on
+  // picks them: one left picked in a view switched off is none of this view's; a zone is let go with its view).
   function selectedKeys() {
     const ids = gizmo.selection().map(r => r.userData.source.id);
     const items = ids.map(id => ({ id, kind: volumeRoots.has(id) ? (volumesOn ? 'volume' : 'box') : 'piece' }));
     const spawnsPicked = spawnsOn || (!volumesOn && !zonesOn && !effectsOn && !lightsOn && spawnsShown());
     return [...new Set([...keysOf(items).filter(Boolean),
-                        ...(pickedSpawn && spawnsPicked ? [`spawn|${pickedSpawn}`] : []), ...(pickedZone && zonesOn ? [`zone|${pickedZone}`] : []),
+                        ...(pickedSpawn && spawnsPicked ? [`spawn|${pickedSpawn}`] : []), ...(pickedZone ? [`zone|${pickedZone}`] : []),
                         ...(ownPicked?.userData?.own ? [`own|${ownPicked.userData.own.building.name}`] : [])])];
   }
   function nameOf(item) {

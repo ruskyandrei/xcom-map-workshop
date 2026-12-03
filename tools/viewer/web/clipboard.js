@@ -29,7 +29,7 @@ import { isFloor } from './cover.js';
 import { CARRIED_KEY, CARRIED_TOLD, CARRIED_WORDS, packCarried, unpackCarried } from './carried_clip.js';
 import { activeMapId, allRoots, boxesShown, builder, builderMode, buildingMeta, chooseToken, clipboard, copySerial, data, diagonalOn, effectRoots,
          geometryCache, groupIndex, hintTimer, library, libraryScope, lightsShown, nextChooseToken,
-         nextCopySerial, ownSet, pickedEffect, pickedSpawn, pieces, placing, pointer, prefabTab, project, roots, setClipboard, setGhostDirty,
+         nextCopySerial, ownSet, pickedEffect, pickedSpawn, pickedZone, pieces, placing, pointer, prefabTab, project, roots, setClipboard, setGhostDirty,
          setGroups, setLibraryScopeValue, setPlacing, snapMode, spawnsOn, volumesOn, zonesOn } from './editor_state.js';
 import { onHub } from './edit_hub.js';
 import { recordName } from './effects_rules.js';
@@ -254,7 +254,7 @@ export function createClipboard({ $, actorPose, addedEffect, addedLight, addedOb
   // view's own placing (pasteThing). False where none is picked.
   function copyThing(cut = false) {
     // (a piece selected is the copy, whatever was left picked in a view)
-    const clip = gizmo.selection().length ? null : zonesOn ? zoneClip() : spawnsOn || pickedSpawn ? spawnClip() : diagonalOn ? markClip() : null;
+    const clip = gizmo.selection().length ? null : zonesOn || pickedZone ? zoneClip() : spawnsOn || pickedSpawn ? spawnClip() : diagonalOn ? markClip() : null;
     if (!clip) return false;
     if (clip.why) { flashHint(`It isn't copied: ${clip.why}`); return true; }
     setClipboard({ ...clip, copied: true });

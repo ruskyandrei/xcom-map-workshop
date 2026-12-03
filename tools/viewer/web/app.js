@@ -26,8 +26,8 @@ import { assemblyPlace } from './link_rule.js';
 import { activeMapId, allRoots, areaShown, assigning, breaking, builderMode, cachePrefix, coverDrag, data, lighting, projectAtmosphere,
          effectsDirty, effectsOn, eventMemo, floorTileLayer, geometryCache, ghostDirty, gridDrag, gridTool, groupIndex, lastLightSync,
          leaving, library, libraryRecords, libraryScope, lightDrag, lightRoots, lightsDirty, lightsOn, likenessOn,
-         lineCollision, lookPicker, lookPicking, mapBrowser, mapCatalogue, missionPickValue, normalEffects, pickBox, pickDrag,
-         pickedSpawn, pieces, placing, prefabLibrary, prefabParameter, prefabPictures, project, reachShown, roots, selected, setActiveMapId, snapMode,
+         lineCollision, lookPicker, lookPicking, mapBrowser, mapCatalogue, missionPickValue, normalEffects, normalZones, pickBox, pickDrag,
+         pickedSpawn, pickedZone, pieces, placing, prefabLibrary, prefabParameter, prefabPictures, project, reachShown, roots, selected, setActiveMapId, snapMode,
          setAlignTarget, setAreaShown, setAskedPick, setAssigning, setBoxesShownValue, setCachePrefix, setData,
          setEffectsDirty, setEffectsOn, setEventMemo, setGhostDirty, setLibrary, setLibraryScopeValue, setLighting,
          setLightsOn, setLightsShownValue, setLiveCache, setLookPicker, setLooksReady, setMapCatalogue,
@@ -102,7 +102,7 @@ import { createBakedLight } from './baked_light.js';
 import { createBuildLight } from './build_light.js';
 import { missingByAddress } from './texture_file.js';
 import { COVER_KIND } from './cover.js';
-import { TILE } from './constants.js';
+import { LEVEL, TILE } from './constants.js';
 import { loadLooks, lookTags } from './looks.js';
 import { createLookPicker, PICTURE, pictureKey as lookPictureKey } from './look_picker.js';
 
@@ -733,11 +733,10 @@ const { mapSettingsState, showMapSettings, startMapSettings, sunChanged } = crea
   $, camera, gizmo, projectsAvailable, showPop,
   sun: { beginSunEdit, commitSun, endSunEdit, loadCurve, previewSun, previewSunRecord, setSunWindow, sunCurve, sunOwn, sunShown } });
 
-// The landing zones' layer, shown as View options' Landing zones says (the Landing zones view: zones_wiring.js,
-// made below; the Spawns view, made just below, shows the zones too).
+// The landing zones' layer, shown as the Normal button's Landing zones switch says, in the Landing zones view and in
+// the Spawns view (zones_wiring.js showLandingLayer: made below, as the Spawns view's switch, made just below, asks).
 const LANDING_SHOWN = 'workshop.landingZones';
 const landingLayer = new THREE.Group(); world.add(landingLayer);
-landingLayer.visible = recall(LANDING_SHOWN) !== '0';
 // The Spawns view and the mission moves (spawns_wiring.js): the markers, the view, the picked one's panel and
 // gizmo, the project's moves and edits of spawn points and mission objects, and the spawn rule.
 const { spawnClip, baseSpawnOf, bombHelperFix, copySpawn, deleteSpawn, editBaseSpawn, editedCopies,
@@ -749,13 +748,13 @@ const { spawnClip, baseSpawnOf, bombHelperFix, copySpawn, deleteSpawn, editBaseS
         spawnPanel, spawnsAvailable, spawnsShown, startSpawnPlacing, stopSpawnPlacing, streamObjects, syncSpawnFilters,
         syncSpawnRule, TURNED_KINDS } = createSpawnsWiring({
   $, camera, controls, flashHint, floorStays, gizmo, groundHeight, headerMission, headerMissions,
-  landingLayer, movedMatrix, pick, projectsAvailable, rayAt, renderer, restingHint, setLightsShown, tileCorner, world,
+  movedMatrix, pick, projectsAvailable, rayAt, renderer, restingHint, setLightsShown, tileCorner, world,
   // (made further down: called through, since they are not made yet while this runs)
   select: (id, add, keep) => select(id, add, keep), lightButton: () => lightButton(),
   groundAt: (x, y, fromZ) => groundAt(x, y, fromZ),
   numberField: (parent, label, value, options) => numberField(parent, label, value, options),
   pickZone: id => pickZone(id), setEffectsShown: on => setEffectsShown(on), setVolumesShown: on => setVolumesShown(on),
-  setZonesShown: on => setZonesShown(on), stopPickBox: () => stopPickBox(),
+  setZonesShown: on => setZonesShown(on), showLandingLayer: () => showLandingLayer(), stopPickBox: () => stopPickBox(),
   zoneHit: (clientX, clientY) => zoneHit(clientX, clientY), zoneState: () => zoneState() });
 
 // The Effects view (effects_wiring.js): the map's effects, sounds and lens flares as roots, the view, the likeness,
@@ -777,12 +776,12 @@ const { addedEffect, addedEffectOf, addEffectRoots, applyEffectRecord, buildEffe
 // The Landing zones view (zones_wiring.js): the zones drawn, the view, a zone picked with its gizmo and panel, the
 // zones changed and added, and what follows a change of the cleared mark.
 const { zoneClip, carried, clearedChanged, copyZone, deleteZone, explicitZones, movedLandingActors, pickZone,
-        placeZone, placeZoneGizmo, refreshLandingZones, setZones, setZonesShown, startZonePlacing,
-        stopZonePlacing, turnZone, zoneEntries, zoneGizmo, zoneGizmoHelper, zoneGizmoWanted, zoneHit, zoneProxy, zonesAt,
-        zoneSoldiers, zoneState } = createZonesWiring({
+        placeZone, placeZoneGizmo, refreshLandingZones, setNormalZones, setZones, setZonesShown, showLandingLayer,
+        startZonePlacing, stopZonePlacing, turnZone, zoneEntries, zoneFootprint, zoneGizmo, zoneGizmoHelper,
+        zoneGizmoWanted, zoneHit, zoneProxy, zonesAt, zonesPickedHere, zoneSoldiers, zoneState } = createZonesWiring({
   $, banner, camera, controls, editChanged, flashHint, floorStays, gizmo, groundHeight, headerMission,
   isLanding, landHere, LANDING_SHOWN, landingLayer, ownSize, projectChanged, rayAt, renderer, restingHint,
-  setEffectsShown, setLightsShown, setSpawnsShown, world, zonesNow,
+  setEffectsShown, setLightsShown, setPickedSpawn, setSpawnsShown, world, zonesNow,
   // (made further down: called through, since they are not made yet while this runs)
   select: (id, add, keep) => select(id, add, keep), lightButton: () => lightButton(),
   setVolumesShown: on => setVolumesShown(on), stopPickBox: () => stopPickBox(), copyThing: cut => copyThing(cut) });
@@ -798,7 +797,7 @@ const { addVolumes, allBuildings, buildingsFromVolumes, copyVolumes, deleteVolum
         volumePanel } = createBuildingsWiring({
   $, boxOf, builderBounds, camera, chosenStorey, editBaseSpawn, editChanged, editedCopies, editedKey, editedSpawns,
   editSpawnCopy, effectsShown, effectViewOnly, flashHint, gizmo, lightViewOnly, missionGizmo, pick, projectListings,
-  projector, rayAt, renderer, restingHint, setEffectsShown, setZonesShown, showPop, spawnBoxNow, spawnEntry,
+  pickZone, projector, rayAt, renderer, restingHint, setEffectsShown, setZonesShown, showPop, spawnBoxNow, spawnEntry,
   spawnMovable, spawnsShown, storeysNow, volumeLayer, world,
   // (made with the selection and the views' switching, just below: called through, since they are not made yet while
   // this runs)
@@ -817,7 +816,7 @@ const { copyable, copyablePieces, gridNow, groupables, ladderNow, refreshHighlig
         selectedBoxes, selectStepped } = createSelection({
   $, actorPose, allBuildings, AREA_SHOWN, areaOwner, boxOf, editChanged, effectViewOnly, flagContract, flagSource,
   flashHint, foreignCost, foreignNote, gizmo, gridOrigin, groupChip, highlight, isLanding, ladderMarks, lightViewOnly,
-  listingsNow, missionName, ownSize, pickEffect, recipeOf, setEffectsShown, setLightsShown,
+  listingsNow, missionName, ownSize, pickEffect, pickZone, recipeOf, setEffectsShown, setLightsShown,
   setVolumesShown, setZonesShown, tileCorner,
   // (the Diagonal cover view is made after the views: called through)
   setDiagonalShown: on => setDiagonalShown(on),
@@ -827,9 +826,9 @@ const { copyable, copyablePieces, gridNow, groupables, ladderNow, refreshHighlig
 // switch changed, and the views' buttons; after the selection, the last factory whose functions it calls (nothing of
 // it runs as the page loads), so the five views made before it are given its functions as functions that call them.
 const { lightButton, setNormalView, syncLights, viewByKey } = createViews({
-  $, gizmo, refreshLightShapes, refreshLightVisibility, refreshPickBox, refreshVolumes, select, setEffectsShown,
-  setLightsShown, setSpawnsShown, setVolumesShown, setZonesShown, spawnLayer, spawnPanel, spawnsShown,
-  setDiagonalShown: on => setDiagonalShown(on) });
+  $, gizmo, pickZone, refreshLightShapes, refreshLightVisibility, refreshPickBox, refreshVolumes, select,
+  setEffectsShown, setLightsShown, setSpawnsShown, setVolumesShown, setZonesShown, spawnLayer, spawnPanel, spawnsShown,
+  zonesPickedHere, setDiagonalShown: on => setDiagonalShown(on) });
 // The Diagonal cover view (diagonal_wiring.js): the marks drawn, picked, switched, turned, moved with its gizmo and
 // deleted, the Add panel's Diagonal cover entry and its placing, its panel; after
 // the views, whose switches it calls.
@@ -936,7 +935,7 @@ $('playAreaToggle').onchange = e => { setPlayArea(e.target.checked); e.target.bl
 const { cutaway, drawFloorTiles, floorOptions, floorTileSelect, floorTip, sceneViewOptions,
         updateTileGrid } = createCutaway({
   $, allBuildings, cutMaterials, editedKey, flashHint, gizmo, grid, helperMaterial, listingsNow, movedLandingActors,
-  rayAt, refreshPickBox, segButton, select, slabTilesOf, touchShadows, viewport, world });
+  rayAt, refreshPickBox, segButton, select, slabTilesOf, touchShadows, viewport, world, zoneFootprint });
 async function open() {
   stopPickBox();
   setBoxesShownValue(false); setNormalLightsValue(false); setLightsOn(false); setLightsShownValue(false); setZonesOn(false);
@@ -1078,7 +1077,7 @@ async function startScene({ parameters, familiesAsked, mapName, opening }) {
     recordVolumes, refreshEffects, refreshPickBox, refreshSpawnMarkers, renderer, resetBaseSpawn, restoreMapBuildings,
     rockCorners, roomOfSelection, saveBuilder, savedBuildings, savePrefab, saveProject, select, SESSION, setBinding,
     setBoxesShown, setCover, setEffectsShown, setEffectStays, setGridTool, setLibraryScope,
-    setLightsShown, setLikeness, setMadeLook, setWallFace, matchFace, setNormalEffects, setNormalLights, setNormalSpawns, setNormalView,
+    setLightsShown, setLikeness, setMadeLook, setWallFace, matchFace, setNormalEffects, setNormalLights, setNormalSpawns, setNormalView, setNormalZones,
     setPickedSpawn, setPickTool, setSnapMode, setSolo, setSpawnRule, setSpawnsShown, setVolumeBox, setVolumesShown,
     setVolumeTool, setZones, setZonesShown, showClearMap, showMapSettings, showMissions, showPieces, showPrepare, showSpawn, snapshot,
     textureHandleScreens, textureSurfaceAt, spawnAddEntries, spawnAt, spawnBoxNow, spawnDeleted, spawnEntry, spawnLayer, spawnVolumeHandle, startBuild,
@@ -1264,16 +1263,21 @@ renderer.domElement.addEventListener('pointerup', e => {
   const spawnHit = spawnsShown() ? pickSpawnMarker(e.clientX, e.clientY) : null;
   if (spawnHit) { setPickedSpawn(spawnHit); return; }
   if (pickedSpawn) setPickedSpawn(null);
+  // with the Normal button's Landing zones switch, a zone's number (drawn over everything) picks it, and one of its
+  // soldier points ahead of the piece behind it or lying on it lower than half a storey, a puddle or a kerb (zoneHit:
+  // the faint evac zone picks nothing here, so the floor under it stays the floor's); a click elsewhere lets the
+  // picked one go
+  const zone = zoneHit(e.clientX, e.clientY), hit = pick(e.clientX, e.clientY);
+  if (zone && (zone.badge || !hit || zone.distance <= hit.distance + LEVEL / 2)) { pickZone(zone.id); return; }
+  if (pickedZone) pickZone(null);
   // the Normal button's Floor boxes: a box's edge picks its building
   const edge = pickBoxEdge(e.clientX, e.clientY);
   if (edge?.id) { select(edge.id, e.ctrlKey || e.shiftKey || e.metaKey); return; }
   if (edge?.own) { pickOwn(edge.own, e.ctrlKey || e.shiftKey || e.metaKey); return; }
-  const hit = pick(e.clientX, e.clientY);
-  // a landing zone ahead of what stands on it; a landing piece (the frame, the Skyranger) picks its zone
-  // landing zones are picked in the Landing zones view only (13 November 2026: not editable in the normal
-  // view); a landing piece is a piece here, its zone moved in that view
+  // a landing piece (the frame, the Skyranger) is a piece here; its zone is picked by its number
   if (hit && isLanding(roots.get(hit.object.userData.objectId)?.userData.source ?? {}))
-    flashHint('A piece of the landing: its zone is moved in the Landing zones view (Shift+Z)');
+    flashHint(normalZones ? "A piece of the landing: a click on its zone's number picks the zone, to move it"
+      : "A piece of the landing: its zone is moved in the Landing zones view (Shift+Z), or here with the Normal view's Landing zones switch");
   if (floorTileSelect(e, hit)) return;
   // Ctrl or Shift adds a piece to the selection (or takes it out again).
   if (hit) select(hit.object.userData.objectId, e.ctrlKey || e.shiftKey || e.metaKey);

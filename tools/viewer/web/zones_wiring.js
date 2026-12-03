@@ -1,11 +1,13 @@
 // The Landing zones view (refactor stage P6; Clear map plan, section 4; spawns.js holds the zones' rules: their
 // soldier points, the map's own landings and which zones plain Enemy Within lands at). Each landing zone, the map's or
 // the project's, is drawn as its footprint on the landing zones' layer. Here:
-// - the view on or off (setZonesShown) and the Add panel's Landing zones kind (zoneEntries);
+// - the view on or off (setZonesShown), the Normal button's Landing zones switch (setNormalZones) and the Add panel's
+//   Landing zones kind (zoneEntries);
 // - the zones drawn (refreshLandingZones) and the map's own landing pieces a moved zone takes along
 //   (movedLandingActors);
-// - a zone picked (pickZone, zoneHit), its gizmo (moved by whole tiles and levels, turned by quarter turns) and its
-//   panel (landingPanel, its notes and its controls);
+// - a zone picked (pickZone, zoneHit), in the view or in the normal view with the switch, its gizmo (moved as the snap
+//   setting says, turned by quarter turns), its panel (landingPanel, its notes and its controls) and the tiles its
+//   soldiers stand on, for the tile grid (zoneFootprint);
 // - the zones changed, each change one undo step (setZones, changeZone): copied, deleted, a kind or a game's mark
 //   changed; a zone added with a click (startZonePlacing, placeZone);
 // - what follows a change of the cleared mark (clearedChanged), the Map menu's items among it (scene_start.js'
@@ -13,23 +15,24 @@
 //
 // createZonesWiring takes what it needs of app.js as one argument object, when app.js makes it: the camera, the
 // renderer and the scene, the landing zones' layer and its storage key, the other views' switches, the header's
-// mission and the Clear map window's zones. Its own state is inside it (whether the layer was hidden before the view,
-// the gizmo's mode and drag, the floor tiles' tops); what other areas read or set (the view's switch, the picked zone,
-// the project's zones, whether a click places one) is editor_state.js's.
+// mission and the Clear map window's zones. Its own state is inside it (the gizmo's mode and drag, the floor tiles'
+// tops); what other areas read or set (the view's switch, the Normal button's, the picked zone, the project's zones,
+// whether a click places one) is editor_state.js's.
 import * as THREE from 'three';
 import { LEVEL, TILE } from './constants.js';
 import { projectsAvailable } from './document_session.js';
 import { onHub, runHub } from './edit_hub.js';
-import { builderMode, cleared, data, effectsOn, landingZones, lightsOn, pickedZone, pieces, placing, project, roots,
-         selected, setEffectsDirty, setLandingZones, setMergedBuildings, setPickedZone, setZonePlacing, setZonesOn,
-         snapMode, spawnsOn, stage, volumesOn, zonePlacing, zonesOn } from './editor_state.js';
+import { builderMode, cleared, data, diagonalOn, effectsOn, landingZones, lightsOn, normalZones, pickedSpawn, pickedZone,
+         pieces, placing, project, roots, selected, setEffectsDirty, setLandingZones, setMergedBuildings,
+         setNormalZonesValue, setPickedZone, setZonePlacing, setZonesOn, snapMode, spawnsOn, stage, volumesOn,
+         zonePlacing, zonesOn } from './editor_state.js';
 import { tileCorner } from './map_grid.js';
 import { zoneServes } from './missions.js';
 import { uuid } from './project.js';
 import { showMapMenu } from './scene_start.js';
 import { DIRECTIONS as ZONE_DIRECTIONS, draggedHeight, evacBox, explicitEw, groundOf, landingUnmoved, markedEw, ownLandings,
          ownSlots, placedZone, soldierSpots, turn as turnBy, unheldActors, yawOf } from './spawns.js';
-import { remember } from './storage.js';
+import { recall, remember } from './storage.js';
 import { plural } from './dom_words.js';
 import { gameToView } from './handles.js';
 import { createViewGizmo } from './view_gizmo.js';
@@ -37,36 +40,50 @@ import { createViewGizmo } from './view_gizmo.js';
 export function createZonesWiring({ $, banner, camera, controls, copyThing, editChanged, flashHint, floorStays, gizmo,
                                    groundHeight, headerMission, isLanding, landHere, LANDING_SHOWN, landingLayer,
                                    lightButton, ownSize, projectChanged, rayAt, renderer, restingHint, select,
-                                   setEffectsShown, setLightsShown, setSpawnsShown, setVolumesShown, stopPickBox,
-                                   world, zonesNow }) {
+                                   setEffectsShown, setLightsShown, setPickedSpawn, setSpawnsShown, setVolumesShown,
+                                   stopPickBox, world, zonesNow }) {
   // ---------------------------------------------------------------- landing zones (Clear map plan, section 4)
   // Each zone drawn as its footprint: the evac zone's box (faint), the six soldier points as dots, an arrow the way the
   // squad faces, its number, and for a zone that is one of the map's own landings the grounded Skyranger's outline. A
   // click picks one (ahead of the pieces under it); dragged, it moves by whole tiles; the panel turns it, raises it,
   // orders, copies and deletes it. Every change is one undo step, and the first one makes the project's own list.
   // the Landing zones view (13 November 2026): the zones over everything, and only they are picked
-  let zonesHidBefore = false;     // (zonesOn: editor_state.js)
+  // (zonesOn, and the Normal button's switch, normalZones: editor_state.js)
+  // The zones' layer shows in the Landing zones view, in the Spawns view (a click on a zone there describes it) and
+  // wherever the Normal button's Landing zones switch is on.
+  function showLandingLayer() { landingLayer.visible = zonesOn || spawnsOn || normalZones; }
+  // The normal view with the switch on: a zone is picked there with the pieces, by its number or a soldier point
+  const zonesInNormal = () => normalZones && Boolean(data) && data.scope === 'map' && !data.preview && !builderMode
+    && !zonesOn && !volumesOn && !lightsOn && !effectsOn && !spawnsOn && !diagonalOn;
+  // Whether a zone can be picked in the view that is on (a zone left picked in another is let go: views.js lightButton)
+  const zonesPickedHere = () => zonesOn || zonesInNormal();
   // The Landing zones view (Shift+Z): the zones shown and drawn over everything (under a floor, inside a piece), and a
   // click picks a zone or lets the picked one go, never a piece or a light. The zones' layer is put back as it was after.
   function setZonesShown(on) {
     on = Boolean(on) && Boolean(data) && data.scope === 'map' && !data.preview && !builderMode;
     if (on === zonesOn) return;
     if (on) {
-      if (spawnsOn) setSpawnsShown(false);      // (first: it puts the zones' layer back as it was)
+      if (spawnsOn) setSpawnsShown(false);
       if (volumesOn) setVolumesShown(false);
       if (lightsOn) setLightsShown(false);
       if (effectsOn) setEffectsShown(false);
       stopPickBox(); select(null);
-      zonesHidBefore = !landingLayer.visible;
-      landingLayer.visible = true;
     } else {
       setPickedZone(null);
       stopZonePlacing();      // a zone asked for from the Add panel and not placed yet goes with its view
-      if (zonesHidBefore) landingLayer.visible = false;
     }
-    setZonesOn(on);
+    setZonesOn(on); showLandingLayer();
     refreshLandingZones(); lightButton();
     if (on) flashHint('Landing zones view: only landing zones are selected · Shift+Z leaves it');
+  }
+  // The Normal button's Landing zones switch (remembered): the zones drawn, and picked in the normal view by a click on
+  // a zone's number (drawn over everything) or on a soldier point ahead of the piece behind it
+  function setNormalZones(on) {
+    setNormalZonesValue(Boolean(on));
+    remember(LANDING_SHOWN, normalZones ? '1' : '0');
+    showLandingLayer();
+    if (pickedZone && !zonesPickedHere()) setPickedZone(null);
+    refreshLandingZones(); lightButton();
   }
   // The piece list's Landing zones kind: one entry, placed with a click (the one way to add a zone)
   function zoneEntries() {
@@ -101,12 +118,33 @@ export function createZonesWiring({ $, banner, camera, controls, copyThing, edit
       for (const f of data.tactical.floorTiles) tops.set(f.tile.join(','), Math.max(tops.get(f.tile.join(',')) ?? -Infinity, f.location[2]));
       floorTopIndex = { data, tops };
     }
-    // the spot's tile as the game counts it; its ground's level takes a ground up to a unit under a level's start (the
-    // maps' floors are a unit over the game's corner: 2 over the origin, as before)
-    const [ox, oy, oz] = tileCorner(), [sx, sy, sz] = grid.size ?? [TILE, TILE, LEVEL];
-    const key = [Math.floor((x - ox) / sx), Math.floor((y - oy) / sy), Math.floor((ground + 1 - oz) / sz)].join(',');
-    const top = floorTopIndex.tops.get(key);
-    return top !== undefined && top >= ground - 8 && top <= ground + sz ? top : null;
+    const top = floorTopIndex.tops.get(soldierTile(x, y, ground).join(','));
+    return top !== undefined && top >= ground - 8 && top <= ground + (grid.size?.[2] ?? LEVEL) ? top : null;
+  }
+  // The tile a point at a zone's ground stands on as the game counts it, [across, along, level] (the compiler's
+  // check_zones: from the game's corner, map_grid.js tileCorner); its ground's level takes a ground up to a unit under a
+  // level's start (the maps' floors are a unit over the game's corner: 2 over the origin, as before). null without a grid.
+  function soldierTile(x, y, ground) {
+    const corner = tileCorner();
+    if (!corner) return null;
+    const [ox, oy, oz] = corner, [sx, sy, sz] = data.tileGrid.size ?? [TILE, TILE, LEVEL];
+    return [Math.floor((x - ox) / sx), Math.floor((y - oy) / sy), Math.floor((ground + 1 - oz) / sz)];
+  }
+  // The picked zone for the tile grid (cutaway.js updateTileGrid; view_layout.js tileGridAround): { key, foot }, the
+  // tiles its soldiers stand on filled, the grid round them and its evac zone on its ground's level; null with no zone
+  // picked or the zones hidden. The key changes as the zone moves or turns, a drag's place too.
+  function zoneFootprint() {
+    if (!pickedZone || !landingLayer.visible || !data?.tileGrid?.origin) return null;
+    const st = zoneState(), z = st.zones.find(v => v.id === pickedZone);
+    if (!z) return null;
+    const ground = groundOf(z), [nx, ny, nz] = data.tileGrid.dimensions ?? [Infinity, Infinity, 1], b = evacBox(z);
+    const spots = zoneSoldiers(z, st).map(s => soldierTile(s.location[0], s.location[1], ground));
+    const all = [...spots, soldierTile(b[0], b[1], ground), soldierTile(b[3], b[4], ground)];
+    const range = [[Math.min(...all.map(t => t[0])), Math.min(...all.map(t => t[1]))], [Math.max(...all.map(t => t[0])), Math.max(...all.map(t => t[1]))]];
+    const tiles = new Set(spots.filter(([i, j]) => i >= 0 && j >= 0 && i < nx && j < ny).map(([i, j]) => `${i},${j}`));
+    const level = Math.max(0, Math.min(nz - 1, Math.floor((ground + 1 - tileCorner()[2]) / (data.tileGrid.size?.[2] ?? LEVEL))));
+    return { key: `zone:${z.id}:${z.location.join(',')}:${z.direction}:${z.kind ?? ''}:${spots.flat().join(',')}`,
+             foot: { tiles, edges: new Set(), outlines: [], base: ground, level, range } };
   }
   // Where the squad stands for a zone (spawns.js soldierSpots): a landing with no frame (the tutorial's) keeps its own
   // points while its zone stays where the map has it
@@ -134,7 +172,7 @@ export function createZonesWiring({ $, banner, camera, controls, copyThing, edit
       landingLayer.remove(child);
     }
     const on = data && !builderMode && data.scope === 'map' && !data.preview;
-    $('landingRow').hidden = !on;
+    $('normalZonesRow').hidden = !on;
     placeZoneGizmo();
     if (!on) { $('landingPanel').hidden = true; return; }
     const st = zoneState(), { zones, own, slots } = st;
@@ -154,7 +192,8 @@ export function createZonesWiring({ $, banner, camera, controls, copyThing, edit
       // the six soldier points, where the squad stands
       soldiers.forEach((s, n) => {
         const dot = new THREE.Mesh(new THREE.CircleGeometry(22, 20).rotateX(-Math.PI / 2), zoneMaterial(color, 0.85));
-        dot.position.copy(gameToView([s.location[0], s.location[1], tops[n] + 4])); dot.renderOrder = 4; dot.userData.zoneId = z.id; group.add(dot);
+        dot.position.copy(gameToView([s.location[0], s.location[1], tops[n] + 4])); dot.renderOrder = 4;
+        dot.userData.zoneId = z.id; dot.userData.zoneMark = true; group.add(dot);
       });
       // an arrow the way the squad faces (the soldier points' facing)
       const mid = soldiers.reduce((a, s) => [a[0] + s.location[0] / soldiers.length, a[1] + s.location[1] / soldiers.length], [0, 0]);
@@ -230,10 +269,13 @@ export function createZonesWiring({ $, banner, camera, controls, copyThing, edit
     const next = change(zones, k);
     if (next) setZones(next, words);
   }
+  // A zone is picked and edited in the Landing zones view, or in the normal view with the Normal button's Landing zones
+  // switch; picked from anywhere else, the view opens. It is picked alone: the pieces and the spawn point picked go.
   function pickZone(id) {
-    if (id && !zonesOn) setZonesShown(true);     // a zone is picked and edited in the Landing zones view only
+    if (id && !zonesPickedHere()) setZonesShown(true);
     setPickedZone(id);
     if (id && selected) select(null);
+    if (id && pickedSpawn) setPickedSpawn(null);
     refreshLandingZones();
   }
   // The picked zone's gizmo (13 November: a gizmo in place of the panel's buttons), made by view_gizmo.js as
@@ -245,7 +287,7 @@ export function createZonesWiring({ $, banner, camera, controls, copyThing, edit
   // the hints' words for the snap setting's steps (snap_steps.js SNAP_STEPS, spawns.js placedZone)
   const ZONE_MOVE_WORDS = { off: 'smoothly', fine: 'in steps of 24 units', tile: 'by whole tiles across and storeys up' };
   const ZONE_PLACE_WORDS = { off: 'anywhere', fine: 'on steps of 24 units', tile: 'on a tile' };
-  const zoneGizmoWanted = () => Boolean(pickedZone && zonesOn && landingLayer.visible && !placing && !volumesOn && !lightsOn);
+  const zoneGizmoWanted = () => Boolean(pickedZone && zonesPickedHere() && landingLayer.visible && !placing);
   const pickedZoneNow = () => zonesNow().find(v => v.id === pickedZone);
   // (a drag's change as the zone's own fields: the zone keeps its own height, moved by dz, and one saved under the grid
   // comes onto it: draggedHeight)
@@ -268,9 +310,12 @@ export function createZonesWiring({ $, banner, camera, controls, copyThing, edit
     revert: () => { zoneDragView = null; refreshLandingZones(); },
     copy: change => { const z = pickedZoneNow(); zoneDragView = null; if (z) copyZone(zoneChange(z, change).location); } });
   const { controls: zoneGizmo, helper: zoneGizmoHelper, proxy: zoneProxy, place: placeZoneGizmo } = zoneView;
+  // What of a zone a click picks it by: in the Landing zones and Spawns views any of it; elsewhere (the normal view
+  // with its switch) its number and its soldier points, so the floor under its faint evac zone stays a piece's
+  const zonePart = o => Boolean(o.userData.zoneId) && (zonesOn || spawnsOn || o.userData.zoneBadge || o.userData.zoneMark);
   function zoneHit(clientX, clientY) {
     if (!landingLayer.visible || !landingLayer.children.length) return null;
-    const hits = rayAt(clientX, clientY).intersectObjects(landingLayer.children, true).filter(h => h.object.userData.zoneId);
+    const hits = rayAt(clientX, clientY).intersectObjects(landingLayer.children, true).filter(h => zonePart(h.object));
     // a zone's number badge first: it is drawn over everything, so a click on it is meant for its zone
     const hit = hits.find(h => h.object.userData.zoneBadge) ?? hits[0];
     return hit ? { id: hit.object.userData.zoneId, distance: hit.distance, point: hit.point, badge: Boolean(hit.object.userData.zoneBadge) } : null;
@@ -281,7 +326,7 @@ export function createZonesWiring({ $, banner, camera, controls, copyThing, edit
     const seen = new Map();
     for (const h of rayAt(clientX, clientY).intersectObjects(landingLayer.children, true)) {
       const id = h.object.userData.zoneId;
-      if (id && !seen.has(id)) seen.set(id, { id, distance: h.distance });
+      if (zonePart(h.object) && !seen.has(id)) seen.set(id, { id, distance: h.distance });
     }
     return [...seen.values()];
   }
@@ -318,8 +363,8 @@ export function createZonesWiring({ $, banner, camera, controls, copyThing, edit
     const soldiers = zoneSoldiers(z, { zones, own, slots }), ground = groundOf(z);
     if (soldiers.some(s => s.location[0] < ox || s.location[0] > ox + nx * sx || s.location[1] < oy || s.location[1] > oy + ny * sy
                                || ground < oz - 1 || ground > oz + nz * sz)) notes.push('It is outside the tile grid: its soldiers would stand where there are no tiles.');
-    // the floor tiles of the ground's level (the compiler's check_zones: the level of the ground plus 2)
-    const level = Math.floor((ground + 2 - oz) / sz);
+    // the floor tiles of the ground's level (the compiler's check_zones)
+    const level = soldierTile(ox, oy, ground)[2];
     const floor = new Set((data.tactical?.floorTiles ?? []).filter(f => floorStays(f.actor) && f.tile[2] === level).map(f => `${f.tile[0]},${f.tile[1]}`));
     const flat = [...roots.values()].filter(r => r.userData.source.added && !r.userData.deleted).map(r => new THREE.Box3().setFromObject(r))
       .filter(b => b.max.y - b.min.y <= 40 && Math.abs(b.max.y - ground) <= 20);
@@ -337,7 +382,8 @@ export function createZonesWiring({ $, banner, camera, controls, copyThing, edit
     flat.push(...scenery);
     const bare = [], blocked = [];
     soldiers.forEach((s, n) => {
-      const [x, y] = s.location, key = `${Math.floor((x - ox) / sx)},${Math.floor((y - oy) / sy)}`;
+      // (the tile the game puts the soldier on, as the tile grid fills it and the compiler checks it)
+      const [x, y] = s.location, key = soldierTile(x, y, ground).slice(0, 2).join(',');
       if (!floor.has(key) && !flat.some(b => x >= b.min.x && x <= b.max.x && y >= b.min.z && y <= b.max.z)) bare.push(n + 1);
       if (tall.some(b => x >= b.min.x && x <= b.max.x && y >= b.min.z && y <= b.max.z)) blocked.push(n + 1);
     });
@@ -349,15 +395,15 @@ export function createZonesWiring({ $, banner, camera, controls, copyThing, edit
     if (slots.has(k) && left > 0) notes.push(`The map's other ${left === 1 ? 'landing is' : `${left} landings are`} taken out of the map with ${left === 1 ? 'its Skyranger' : 'their Skyrangers'}: mark ${left === 1 ? 'another zone' : 'more zones'} Plain EW to keep ${left === 1 ? 'it' : 'them'}.`);
     return notes;
   }
-  $('landingToggle').checked = landingLayer.visible;
-  $('landingToggle').onchange = e => { landingLayer.visible = e.target.checked; remember(LANDING_SHOWN, e.target.checked ? '1' : '0'); if (!e.target.checked) pickZone(null); e.target.blur(); };
+  setNormalZonesValue(recall(LANDING_SHOWN) !== '0'); showLandingLayer();
+  $('normalZones').onchange = e => { setNormalZones(e.target.checked); e.target.blur(); };
   const zoneTurn = (k, dir) => (zones => { zones[k] = { ...zones[k], direction: ZONE_DIRECTIONS[(ZONE_DIRECTIONS.indexOf(zones[k].direction) + dir + 4) % 4] }; return zones; });
   $('landingPlay').onclick = landHere;
   const turnZone = dir => changeZone(pickedZone, (zones, k) => zoneTurn(k, dir)(zones), 'Turned the landing zone');
   // The picked zone as a copy carries it (Ctrl+C, Ctrl+X, the panel's Copy): its fields but its name and the plain EW
   // and Long War marks (a copy is Long War's, as copyZone makes it), and where it stands; null with none picked.
   function zoneClip() {
-    const z = zonesOn ? pickedZoneNow() : null;
+    const z = zonesPickedHere() ? pickedZoneNow() : null;
     if (!z) return null;
     const { id, lwr, ew, ...rest } = z;
     return { thing: 'zone', name: 'the landing zone', zone: rest };
@@ -423,7 +469,6 @@ export function createZonesWiring({ $, banner, camera, controls, copyThing, edit
   // (`template`: a pasted copy's zone, its fields but the place; none for a new zone from the Add panel)
   function startZonePlacing(template = null) {
     setZonesShown(true);
-    if (!landingLayer.visible) { landingLayer.visible = true; $('landingToggle').checked = true; remember(LANDING_SHOWN, '1'); refreshLandingZones(); }
     setZonePlacing(template ?? true); renderer.domElement.style.cursor = 'crosshair';
     flashHint(`Click where the ${template ? 'copy of the landing zone' : 'new landing zone'} is to stand (${ZONE_PLACE_WORDS[snapMode]}, as the snap setting) · Esc cancels`);
   }
@@ -459,7 +504,7 @@ export function createZonesWiring({ $, banner, camera, controls, copyThing, edit
   onHub('cleared', 'zones', () => { refreshLandingZones(); });
 
   return { carried, zoneClip, clearedChanged, copyZone, deleteZone, explicitZones, movedLandingActors, pickZone,
-           placeZone, placeZoneGizmo, refreshLandingZones, setZones, setZonesShown, startZonePlacing,
-           stopZonePlacing, turnZone, zoneEntries, zoneGizmo, zoneGizmoHelper, zoneGizmoWanted, zoneHit, zoneProxy, zonesAt,
-           zoneSoldiers, zoneState };
+           placeZone, placeZoneGizmo, refreshLandingZones, setNormalZones, setZones, setZonesShown, showLandingLayer,
+           startZonePlacing, stopZonePlacing, turnZone, zoneEntries, zoneFootprint, zoneGizmo, zoneGizmoHelper,
+           zoneGizmoWanted, zoneHit, zoneProxy, zonesAt, zonesPickedHere, zoneSoldiers, zoneState };
 }

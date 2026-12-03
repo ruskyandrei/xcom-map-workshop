@@ -2,14 +2,16 @@
 // - the cutaway (cutaway): which pieces are drawn, and how each is cut, by the Floor picker (every building at once:
 //   chosen 7 November), Interior's planes, the streams of the mission shown, Hide patch helpers, the clear
 //   and the landing a moved zone takes along; the status line's count;
-// - the tile grid round the selection or the piece being placed (tileTargets, updateTileGrid);
+// - the tile grid round the selection, the piece being placed or the landing zone picked (tileTargets,
+//   updateTileGrid);
 // - View options' Floor tiles: the map's saved floor tiles coloured by the piece that carries each (drawFloorTiles),
 //   the tile under the pointer named (floorTileHit, floorTip) and a click on one selecting its piece (floorTileSelect);
 // - the Floor picker's buttons up to the tallest building's floors (floorOptions).
 //
 // createCutaway takes what it needs of app.js as one argument object, when app.js makes it: the scene, the tile grid's
 // group, the cut materials and the patch helpers' wireframe, the gizmo, the pieces' listings, the buildings, the
-// landing a moved zone takes along, box select's box, picking, the floor buttons and the hints. Its own state is inside
+// landing a moved zone takes along and the picked zone's tiles, box select's box, picking, the floor buttons and the
+// hints. Its own state is inside
 // it (the actors shown and their ceilings, the tiles' owners, what it last followed); the tile grid's key and the
 // overlay's layer (tileKey, floorTileLayer: app.js's View options and draw loop and the test hooks, test_api.js, read
 // or set them) are editor_state.js's. After an edit it follows the pieces through the edit hub (edit_hub.js).
@@ -27,7 +29,7 @@ import { patchesDropped } from './clear_parts.js';
 
 export function createCutaway({ $, allBuildings, cutMaterials, editedKey, flashHint, gizmo, grid, helperMaterial,
                                 listingsNow, movedLandingActors, rayAt, refreshPickBox, segButton, select,
-                                slabTilesOf, touchShadows, viewport, world }) {
+                                slabTilesOf, touchShadows, viewport, world, zoneFootprint }) {
   const WHOLE_OVERHANG = 4 * TILE;    // four tiles
   // the pieces' edits the cutaway last followed (floor_listings.js's editedKey), so the edit hub runs it again only
   // when they changed
@@ -119,8 +121,9 @@ export function createCutaway({ $, allBuildings, cutMaterials, editedKey, flashH
     if (pickBox && !pickDrag) refreshPickBox(true);
   }
   // The tile grid (first-editor plan, section 2): only the tiles around the selection, or around the piece being placed,
-  // with the tiles its bounds cover filled (view_layout.js tileGridAround). It is drawn again whenever what it follows
-  // moves or turns, or the cutaway changes.
+  // with the tiles its bounds cover filled (view_layout.js tileGridAround); with none, around the landing zone picked,
+  // the tiles its six soldiers stand on filled (zones_wiring.js zoneFootprint). It is drawn again whenever what it
+  // follows moves or turns, or the cutaway changes.
   let floorActors = null;     // (tileKey: editor_state.js)
   function tileTargets() {
     if (!$('grid').checked || !data) return [];
@@ -131,8 +134,9 @@ export function createCutaway({ $, allBuildings, cutMaterials, editedKey, flashH
     const targets = tileTargets();
     // Children too: the footprint is read from each mesh's own world matrix.
     for (const t of targets) t.updateWorldMatrix(true, true);
+    const zone = !targets.length && !placing && $('grid').checked && data ? zoneFootprint() : null;
     // (a made piece's numbers too: a made floor's tiles follow them)
-    const key = targets.map(t => t.uuid + ':' + t.matrixWorld.elements.map(v => v.toFixed(2)).join(',')
+    const key = zone ? zone.key : targets.map(t => t.uuid + ':' + t.matrixWorld.elements.map(v => v.toFixed(2)).join(',')
       + (t.userData.source?.added?.generated ? `:${JSON.stringify(t.userData.source.added.generated)}` : '')).join('|');
     if (key === tileKey) return;
     setTileKey(key);
@@ -140,7 +144,17 @@ export function createCutaway({ $, allBuildings, cutMaterials, editedKey, flashH
       grid.remove(child);
       child.traverse(o => { o.geometry?.dispose(); o.material?.dispose(); });
     }
-    const note = $('tileNote'), foot = targets.length ? footprintOf(targets, data) : null;
+    const note = $('tileNote');
+    if (zone) {
+      // the landing zone picked: the tiles its soldiers stand on, on its ground's level
+      const local = tileGridAround(zone.foot, data, floorActors);
+      grid.add(local);
+      note.hidden = false; note.classList.remove('floating');
+      note.textContent = `${plural(local.userData.tiles.length, 'tile')} the squad stands on · level ${local.userData.level}`
+        + (local.userData.floating ? ` · ${Math.round(local.userData.gap)} above the floor under it` : '');
+      return;
+    }
+    const foot = targets.length ? footprintOf(targets, data) : null;
     note.hidden = !foot;
     if (!foot) return;
     // A made floor alone: the tiles it is floor on filled and those it covers in part outlined, as the game finds a

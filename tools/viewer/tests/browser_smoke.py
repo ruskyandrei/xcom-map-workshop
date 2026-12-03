@@ -1721,15 +1721,48 @@ def check_clear_map(page):
     left_fx = page.evaluate("""() => [...viewer.effectRoots.values()].filter(r => r.userData.there).map(r => r.userData.source)
                                 .filter(o => !o.added && !o.stream).map(o => [o.actor, o.kind, Boolean(o.landingActor)])""")
     assert all(landing for _, _, landing in left_fx), left_fx
-    # zones are picked in the Landing zones view only (Shift+Z): drawn over everything, a click on one (its number
-    # badge here) picks it and never a piece; the normal view's clicks go to pieces; the Lights view takes over
+    # zones are picked in the Landing zones view (Shift+Z): drawn over everything, a click on one (its number badge
+    # here) picks it and never a piece; in the normal view with the Normal button's Landing zones switch a click on its
+    # number picks it there, the view staying, and with the switch off they are not drawn and the click goes to
+    # pieces; the Lights view takes over
     badge_at = """() => { let b = null; viewer.landingLayer.traverse(o => { if (o.userData.zoneBadge) b = o; });
                           return b && viewer.screenOf([b.position.x, b.position.z, b.position.y]); }"""
     page.evaluate('viewer.pickZone(null)')
     page.evaluate('viewer.setZonesShown(false)')
     settled(page, CAMERA)
+    def normal_zones(on):
+        page.locator('#viewsButton').click()        # (the list pinned open: the Normal view's switches show)
+        page.locator('#normalZones').set_checked(on)
+        page.locator('#viewsButton').click(); page.mouse.move(5, 300)       # (and put away)
+        assert page.evaluate('viewer.normalZones()') == on and page.evaluate('viewer.landingLayer.visible') == on
+    normal_zones(False)
     page.mouse.click(*page.evaluate(badge_at))
     assert page.evaluate('viewer.pickedZone()') is None and not page.evaluate('viewer.zonesOn()')
+    page.evaluate('viewer.select(null)')
+    normal_zones(True)
+    at = page.evaluate(badge_at)
+    page.mouse.click(*at)
+    assert page.evaluate('viewer.pickedZone()') == left[0]['id'] and not page.evaluate('viewer.zonesOn()') \
+        and page.evaluate('viewer.gizmo.active') is None and page.evaluate('viewer.zoneGizmo()')['enabled'] \
+        and page.locator('#landingPanel').is_visible(), (page.evaluate('viewer.pickedZone()'), at)
+    # the tile grid round the picked zone: the tiles under its soldier points filled, as the game counts them from its
+    # corner, on its ground's level
+    soldier_tiles = page.evaluate("""() => { const g = viewer.data.tileGrid, [sx, sy] = g.size ?? [96, 96];
+        const c = g.tiles ?? g.origin.map(v => v - 1), out = new Set();
+        viewer.landingLayer.traverse(o => { if (!o.userData.zoneMark) return;
+          const p = o.getWorldPosition(o.position.clone()), i = Math.floor((p.x - c[0]) / sx), j = Math.floor((p.z - c[1]) / sy);
+          if (i >= 0 && j >= 0 && i < g.dimensions[0] && j < g.dimensions[1]) out.add(`${i},${j}`); });
+        return [...out].sort(); }""")
+    tiles = page.evaluate('viewer.tileGrid()')
+    assert tiles and sorted(tiles['tiles']) == soldier_tiles and soldier_tiles and not tiles['edges'], (tiles, soldier_tiles)
+    assert 'the squad stands on' in page.locator('#tileNote').inner_text()
+    page.evaluate('document.activeElement && document.activeElement.blur()')
+    page.keyboard.press('Escape')                                    # Esc lets it go, and its tiles with it
+    assert page.evaluate('viewer.pickedZone()') is None and page.evaluate('viewer.tileGrid()') is None
+    page.evaluate('id => viewer.pickZone(id)', left[0]['id'])        # another view lets it go
+    page.keyboard.press('Shift+L')
+    assert page.evaluate('viewer.pickedZone()') is None and not page.evaluate('viewer.zoneGizmo()')['enabled']
+    page.keyboard.press('Shift+N')
     page.evaluate('viewer.select(null)')
     page.evaluate('document.activeElement && document.activeElement.blur()')
     page.keyboard.press('Shift+Z')

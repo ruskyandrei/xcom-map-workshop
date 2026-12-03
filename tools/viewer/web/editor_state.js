@@ -145,7 +145,8 @@ export function setBuildTimer(next) { buildTimer = next; }
 // - playStatus: the play status as the server last gave it (/play.json, or a play's answer: the install plays go to,
 //   how the game is started, the squad, each mission kind's line), null until asked; the Missions panel reads its
 //   kinds too;
-// - pickedZone: the landing zone picked in the Landing zones view, by id, or null (zones_wiring.js's pickZone); Land
+// - pickedZone: the landing zone picked in the Landing zones view, or in the normal view with its Landing zones switch,
+//   by id, or null (zones_wiring.js's pickZone; none in another view: views.js lightButton lets it go); Land
 //   here plays the project landing there;
 // - missionPickValue: the header's Mission picker's value (clear_map.js's chooseMission), a record's index ('0', '1',
 //   ...) or 'kind:<kind>' for a kind the project adds (mission types plan, D2); a play is of that mission unless one is
@@ -241,6 +242,11 @@ export function setNormalLightsValue(next) { normalLights = next; }
 export function setLightsShownValue(next) { lightsShown = next; }
 export function setVolumesOn(next) { volumesOn = next; }
 export function setZonesOn(next) { zonesOn = next; }
+// The Normal button's Landing zones switch (remembered; on until turned off): the zones drawn, and in the normal view
+// picked with pieces (zones_wiring.js setNormalZones). The zones' layer shows with it, in the Landing zones view and
+// in the Spawns view (zones_wiring.js showLandingLayer).
+export let normalZones = true;
+export function setNormalZonesValue(next) { normalZones = next; }
 export function setEffectsOn(next) { effectsOn = next; }
 export function setSpawnsOn(next) { spawnsOn = next; }
 // The effect, sound or lens flare picked (selection.js's select sets it), whose panel and handles show, or null.

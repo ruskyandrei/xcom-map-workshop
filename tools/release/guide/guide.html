@@ -741,8 +741,9 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
   <figure><img src="shots/views-list.webp" width="352" height="609" alt="The Views list beside its button on the tool strip: Normal on with its four switches under it, then Buildings, Lights, Landing zones, Effects, Spawns, Diagonal cover and Map grid"></figure>
   <ol class="legend">
     <li data-n="1"><b>Normal</b> (<kbd>Shift</kbd>+<kbd>N</kbd>): pieces are selected.</li>
-    <li data-n="2"><b>The switches of the view that is on</b> stand under its row: here the Normal view's four,
-      <a href="#normal-view">Lights, Floor boxes, Effects and sounds, and Spawn points and objectives</a>.</li>
+    <li data-n="2"><b>The switches of the view that is on</b> stand under its row: here the Normal view's,
+      <a href="#normal-view">Lights, Floor boxes, Effects and sounds, Spawn points and objectives, and Landing
+      zones</a>.</li>
     <li data-n="3"><b>Buildings</b> (<kbd>Shift</kbd>+<kbd>B</kbd>), where a building's floor boxes are drawn and
       fitted. While it is on, only boxes can be selected. <a href="#buildings">More</a></li>
     <li data-n="4"><b>Lights</b> (<kbd>Shift</kbd>+<kbd>L</kbd>) shows the map's lights as markers you can select and
@@ -783,7 +784,7 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
     says, but turn only by quarter turns about the vertical, since a box always stands square to the tile grid.</li>
 </ul>
 <h4 id="normal-view">The Normal view's switches</h4>
-<p>With the Normal view on, four switches stand under its row in the Views list (item 2 above). They let the normal
+<p>With the Normal view on, five switches stand under its row in the Views list (item 2 above). They let the normal
   view show and select more than pieces, so a house can be handled with its lamps, its building and its smoke in one
   go:</p>
 <ul>
@@ -795,8 +796,13 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
     grouped with pieces. Their values are still set in the Effects view.</li>
   <li><b>Spawn points and objectives:</b> the <a href="#spawns">Spawns view</a>'s markers are drawn too. A click
     on one picks it ahead of the piece behind it, to move and edit as in that view.</li>
+  <li><b>Landing zones:</b> the <a href="#landingzones">landing zones</a> are drawn. A click on a zone's number, or
+    on one of its soldier points ahead of the piece behind it, picks the zone, to move, turn, copy and delete as in the
+    Landing zones view, and the tile grid shows the tiles its soldiers stand on. A click on its faint evac zone still
+    picks the floor under it. Untick it to hide the zones.</li>
 </ul>
-<p>All four are off whenever a map opens. The Lights, Effects, Spawns and Diagonal cover views have switches of their
+<p>Lights, Floor boxes and Effects and sounds are off whenever a map opens. Spawn points and objectives and Landing
+  zones stay as you leave them; Landing zones is on at first. The Lights, Effects, Spawns and Diagonal cover views have switches of their
   own under their rows, shown while they are on: each is in that view's section.</p>
 
 <h3 id="view">The view and the camera</h3>
@@ -868,7 +874,7 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
       the sky, the fog and the colour are set.</li>
     <li data-n="9"><b>Play area</b> (<kbd>B</kbd>): faint amber walls round the area the game plays on, its level volume:
       units can't leave it.</li>
-    <li data-n="10"><b>Tile grid</b> around the selection.</li>
+    <li data-n="10"><b>Tile grid</b> around the selection, or under a picked landing zone's soldiers.</li>
     <li data-n="11"><b>Floor tiles:</b> where the game has floor, coloured by the piece that carries each tile. Hover a
       tile to name its piece; click to select it.</li>
     <li data-n="12" id="diagonal-cover"><b>Diagonal cover:</b> the diagonal cover marks drawn in the normal view too,
@@ -882,8 +888,8 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
     <li data-n="16"><b>Performance stats:</b> a line of counts (pieces, triangles, draw calls).</li>
   </ol>
 </div>
-<p>Above Play area, on a whole map: <b class="ui">Ground grid</b> and <b class="ui">Landing zones</b>
-  (<a href="#clearmap">more</a>). The Lights view's own switches, <b class="ui">Area lights</b> (their markers) and
+<p>Above Play area, on a whole map: <b class="ui">Ground grid</b> (<a href="#clearmap">more</a>). The landing
+  zones are shown or hidden by the Normal view's <a href="#normal-view">Landing zones</a> switch. The Lights view's own switches, <b class="ui">Area lights</b> (their markers) and
   <b class="ui">Outline the pieces a light reaches</b>, are under its row in the <a href="#views">Views list</a>:
   <a href="#lights">Lights</a>.</p>
 
@@ -2545,7 +2551,7 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
 <h4 id="landingzones">Landing zones</h4>
 <p>Each landing zone is where the squad may land: the drop zone's frame, the evac zone, the six soldier tiles, an
   arrow the way the squad faces, and its number. The game picks one of a map's zones. They are drawn on every map
-  (View options, <b class="ui">Landing zones</b>).</p>
+  (the Normal view's <a href="#normal-view">Landing zones</a> switch, in the Views list).</p>
 <figure class="zoom">
   <img src="shots/landing-zones.webp" width="1080" height="675" alt="The Landing zones view on the Bar: its zone picked, with its gizmo and its panel">
 </figure>
@@ -2562,8 +2568,10 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
 <ul>
   <li><b>Zones are edited in the Landing zones view</b> (<kbd>Shift</kbd>+<kbd>Z</kbd>, or its row in the tool
     strip's <a href="#views">Views list</a>). There they are drawn over everything, even under a floor, and a click picks a zone, never a piece.
-    In the normal view they are shown but not picked, and the landing's pieces are pieces.</li>
-  <li><b>Click a zone</b> in that view to pick it. A gizmo appears on its drop zone, and its panel opens: <b class="ui">Kind</b> (normal, or inside: the squad stands further back, inside the evac zone),
+    In the normal view, with its <a href="#normal-view">Landing zones</a> switch on, a click on a zone's number or on
+    one of its soldier points picks it too, ahead of the piece behind it; the landing's pieces stay pieces.</li>
+  <li><b>Click a zone</b> to pick it. A gizmo appears on its drop zone, the tile grid shows the tiles its six
+    soldiers stand on (filled) and the tiles round them, and its panel opens: <b class="ui">Kind</b> (normal, or inside: the squad stands further back, inside the evac zone),
     <b class="ui">Used by</b>, <b class="ui">Copy</b> (<kbd>Ctrl</kbd>+<kbd>C</kbd>: <kbd>Ctrl</kbd>+<kbd>V</kbd> then
     places the copy where you click; <kbd>Ctrl</kbd>+<kbd>D</kbd> makes one two tiles east at once) and
     <b class="ui">Delete</b> (<kbd>Delete</kbd>). <kbd>Shift</kbd> on an arrow drags off a copy.</li>
@@ -3516,7 +3524,7 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
   <tr><td><kbd>Shift</kbd>+<kbd>B</kbd></td><td>The Buildings view on or off (only boxes are selected)</td></tr>
   <tr><td><kbd>Shift</kbd>+<kbd>L</kbd></td><td>The Lights view on or off (only lights are selected)</td></tr>
   <tr><td><kbd>Shift</kbd>+<kbd>Z</kbd></td><td>The <a href="#landingzones">Landing zones view</a> on or off (only landing zones are selected)</td></tr>
-  <tr><td><kbd>Ctrl</kbd>+<kbd>D</kbd> · <kbd>Del</kbd></td><td>In the Landing zones view: a copy of the picked zone two tiles east at once · delete it</td></tr>
+  <tr><td><kbd>Ctrl</kbd>+<kbd>D</kbd> · <kbd>Del</kbd></td><td>A picked landing zone: a copy two tiles east at once · delete it</td></tr>
   <tr><td><kbd>Shift</kbd>+<kbd>X</kbd></td><td>The <a href="#effects">Effects view</a> on or off (only effects, sounds and lens flares are selected)</td></tr>
   <tr><td><kbd>Shift</kbd>+<kbd>U</kbd></td><td>The <a href="#spawns">Spawns view</a> on or off (only spawn points and objectives are selected)</td></tr>
   <tr><td><kbd>Ctrl</kbd>+<kbd>D</kbd> · <kbd>Del</kbd></td><td>A picked spawn point: a copy a tile east at once (a pod or a Meld point) · delete it</td></tr>

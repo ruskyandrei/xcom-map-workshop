@@ -37,7 +37,7 @@ import { projectsAvailable } from './document_session.js';
 import { onHub, runHub, STOP } from './edit_hub.js';
 import { allRoots, boxesShown, builderMode, buildingMeta, buildings, buildingsVersion, cleared, data, effectRoots, families,
          effectsOn, hintTimer, lightRoots, lightsOn, lightsShown, mergedBuildings, ownPicked, ownSet, pickBox,
-         pickCentres, pickDrag, pickedSpawn, pickHits, pickTool, placing, roots, selected, setBoxesShownValue,
+         pickCentres, pickDrag, pickedSpawn, pickedZone, pickHits, pickTool, placing, roots, selected, setBoxesShownValue,
          setBuildingsValue, setBuildingsVersion, setLightsOn, setLiveCache, setMergedBuildings, setMissionDragView,
          setOwnPickedValue, setPickBoxValue, setPickCentres, setPickDrag, setPickHits, setPickToolValue, setVolumeDrag,
          setVolumesOn, setVolumeToolValue, snapMode, spawnPlacing, volumeDrag, volumeRoots, volumesOn, volumeTool,
@@ -63,7 +63,7 @@ const NEW_CURSOR_FLOORS = true;
 export function createBuildingsWiring({ $, boxOf, builderBounds, camera, chosenStorey, copySelection, deleteSelection,
                                         editBaseSpawn, editChanged, editedCopies, editedKey, editedSpawns,
                                         editSpawnCopy, effectsShown, effectViewOnly, flashHint, floorOptions, gizmo,
-                                        kindButton, lightViewOnly, missionGizmo, pick, projectListings, projector,
+                                        kindButton, lightViewOnly, missionGizmo, pick, pickZone, projectListings, projector,
                                         rayAt, renderer, restingHint, select, setEffectsShown, setZonesShown, showPop,
                                         spawnBoxNow, spawnEntry, spawnMovable, spawnsShown, storeysNow, syncLights,
                                         volumeLayer, world }) {
@@ -1225,6 +1225,7 @@ export function createBuildingsWiring({ $, boxOf, builderBounds, camera, chosenS
     if (on && (!data || placing)) return;
     if (on && volumesOn) setVolumesShown(false);
     if (on && zonesOn) setZonesShown(false);     // box select takes pieces, which the Landing zones view doesn't
+    else if (on && pickedZone) pickZone(null);   // (a zone picked in the normal view goes: one gizmo at a time)
     // (the Effects view stays: there the box takes its markers only, as the Lights view's takes lights)
     setPickToolValue(Boolean(on));
     if (!pickTool) { setPickBoxValue(null); setPickDrag(null); }
