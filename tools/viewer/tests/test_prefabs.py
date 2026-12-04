@@ -286,6 +286,26 @@ class StoreTests(unittest.TestCase):
                 validate(changed(at + path, value, doc), ID)
             self.assertIn('(%s)' % limit, refused.exception.message)
 
+    def test_a_loft_with_openings_a_lining_and_a_see_through_skin_is_kept(self):
+        # (the made shells plan, S5: the new fields are data under the shape's own limits; a loft's band options nest
+        # 9 deep, the most a shape may)
+        doc = prefab()
+        piece = large_shell_piece()
+        shell = piece['generated']['shell']
+        shell['skins'][1] = dict(shell['skins'][1], seeThrough='field')
+        shell['parts'] = [dict(kind='loft', thickness=8, liningSkin=1, openings=[dict(s0=40, s1=120, t0=0, t1=60)],
+                               sections=[dict(at=[0, 0, 0], points=[[104, 0, dict(band=[0.5, 0.69])], [104, 80, dict(arc=1.0)],
+                                                                    [-104, 80], [-104, 0]]),
+                                         dict(at=[200, 0, 0], turn=[0, 10, 0], scale=[1.2, 0.5], crease=True,
+                                              points=[[150, 0], [150, 20, dict(arc=0.6)], [-150, 20], [-150, 0]])]),
+                          dict(kind='sweep', path=dict(closed=False, points=[[0, 300, 0], [400, 300, 0]]),
+                               profile=dict(closed=False, points=[[0, 0], [0, 200]], thickness=16, edgeSkin=0),
+                               openings=[dict(s0=50, s1=150, t0=0, t1=160)])]
+        doc['pieces'].append(piece)
+        self.assertEqual(validate(doc, ID), [])
+        self.store.save(ID, doc, 0)
+        self.assertEqual(self.store.load(ID)['pieces'][-1], piece)
+
     def test_schema_1_is_read_imported_as_6_and_a_stale_page_cant_save(self):
         # schema 2 adds a copied piece's flags (piece flags plan), 3 effects and sounds, 4 made pieces and blasts, 5 a
         # building's floors as the cursor's, 6 a copied prop built already broken

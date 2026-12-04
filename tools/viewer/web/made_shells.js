@@ -40,6 +40,17 @@ const ROT = turn => {
           [-(cr * sp * cy + sr * sy), cy * sr - cr * sp * sy, cr * cp]];
 };
 
+// [[lo a, lo b], [hi a, hi b]] round a line's points (a profile's, a section's), its arcs' bulges, a thickness behind
+// it and a share of its size more (`more`) taken in
+function flatBox(points, thickness = 0, more = 0) {
+  const pts = points ?? [];
+  if (!pts.length) return [[0, 0], [0, 0]];
+  const as = pts.map(p => p[0]), bs = pts.map(p => p[1]);
+  const span = Math.max(1, Math.max(...as) - Math.min(...as), Math.max(...bs) - Math.min(...bs));
+  const pad = Math.max(0, ...pts.map(p => Math.abs(p[2]?.arc ?? 0))) * span + (thickness ?? 0) + more * span;
+  return [[Math.min(...as) - pad, Math.min(...bs) - pad], [Math.max(...as) + pad, Math.max(...bs) + pad]];
+}
+
 /** [x0, x1, y0, y1, z0, z1] that holds the shape's every part (a box round each part's points, its arcs' bulges and
  * its profile's reach, turned and placed as the part is): the box the page draws by until the mesh has loaded, when
  * the mesh's own bounds take its place. */
@@ -61,6 +72,20 @@ export function shellBox(shell) {
       const bulge = Math.max(0, ...pts.map(p => Math.abs(p[2]?.arc ?? 0))) * span;
       for (const x of [Math.min(...xs) - bulge, Math.max(...xs) + bulge]) for (const y of [Math.min(...ys) - bulge, Math.max(...ys) + bulge])
         for (const z of [part.z0 ?? 0, part.z1 ?? 0]) corners.push([x, y, z]);
+    } else if (part.kind === 'turn') {
+      // (a profile in (r, z) turned about the part's z axis: within its reach all round)
+      const [lo2, hi2] = flatBox(part.profile?.points, part.profile?.thickness);
+      const r = Math.max(Math.abs(lo2[0]), Math.abs(hi2[0]));
+      for (const x of [-r, r]) for (const y of [-r, r]) for (const z of [lo2[1], hi2[1]]) corners.push([x, y, z]);
+    } else if (part.kind === 'loft') {
+      // (each section's box in its own plane, placed, scaled and turned as it is: the curve between stays near them)
+      for (const s of part.sections ?? []) {
+        const [lo2, hi2] = flatBox(s.points, part.thickness, 0.1);
+        const sc = Array.isArray(s.scale) ? s.scale : [s.scale ?? 1, s.scale ?? 1];
+        const m = ROT(s.turn), at = s.at ?? [0, 0, 0];
+        for (const u of [lo2[0], hi2[0]]) for (const v of [lo2[1], hi2[1]])
+          corners.push([0, 1, 2].map(k => at[k] + m[1][k] * u * sc[0] + m[2][k] * v * sc[1]));
+      }
     }
     const m = ROT(part.turn), at = part.at ?? [0, 0, 0];
     for (const c of corners) {
@@ -107,13 +132,20 @@ export function shellWords(shell) {
   const kinds = [...new Set(parts.map(p => p.kind))].sort();
   const mode = shell?.collision?.mode ?? 'shell';
   const collision = { shell: 'thin pieces behind its surface', solid: 'its parts filled', none: 'none (scenery)', given: 'solids given by hand' }[mode] ?? mode;
+  const openings = parts.reduce((n, p) => n + (Array.isArray(p.openings) ? p.openings.length : 0), 0);
+  // (a see-through skin: made_shell.SEE_THROUGH, its flags piece_flags.shell_roles')
+  const through = ['glass', 'field'].filter(k => skins.some(s => s?.seeThrough === k));
+  const extra = [openings ? `${openings} opening${openings === 1 ? '' : 's'}` : '', through.length ? `see-through (${through.join(', ')})` : '']
+    .filter(Boolean).map(t => `; ${t}`).join('');
   return {
     title: role === 'ground' ? 'Made ground shape' : 'Made shape',
-    state: `${parts.length} part${parts.length === 1 ? '' : 's'} (${kinds.join(', ')}), ${skins.length} skin${skins.length === 1 ? '' : 's'}; collision: ${collision}`,
+    state: `${parts.length} part${parts.length === 1 ? '' : 's'} (${kinds.join(', ')}), ${skins.length} skin${skins.length === 1 ? '' : 's'}; collision: ${collision}${extra}`,
     how: 'Shaped by a script (tools/shapes): it moves, turns, copies, pastes and groups as any piece does, by the same '
       + 'controls, and has no handles on its parts. '
-      + (role === 'ground' ? 'Units walk on it as on made ground; it is in no building\'s floors.'
-        : 'It blocks walking, gives cover and blocks sight, and is no floor (units stand on no roof of it), unless its flags say otherwise.'),
+      + (through.includes('field') ? 'Units see and walk through it and get no cover from it, unless its flags say otherwise.'
+        : role === 'ground' ? 'Units walk on it as on made ground; it is in no building\'s floors.'
+          : through.includes('glass') ? 'Units see through it; it blocks walking and gives cover, and is no floor, unless its flags say otherwise.'
+            : 'It blocks walking, gives cover and blocks sight, and is no floor (units stand on no roof of it), unless its flags say otherwise.'),
   };
 }
 

@@ -355,6 +355,17 @@ class Shells(unittest.TestCase):
                    if p['extras']['materialSlot'] == 0)       # (the kerb's own skin; the other slot holds nothing)
         self.assertEqual(tris, sum(out['counts']['triangles'] for out in generated.made_shell.build_all(big)))
 
+    def test_a_lined_loft_with_an_opening_and_a_see_through_skin_is_drawn(self):
+        # (made shells plan, stage S5: the preview draws what the Build makes)
+        loft = dict(kind='loft', thickness=8, liningSkin=1, openings=[dict(s0=40, s1=120, t0=0, t1=60)],
+                    sections=[dict(at=[0, 0, 0], points=[[104, 0], [104, 80, dict(arc=1.0)], [-104, 80], [-104, 0]]),
+                              dict(at=[200, 0, 0], points=[[150, 0], [150, 20, dict(arc=0.6)], [-150, 20], [-150, 0]])])
+        numbers = dict(SHELL, skins=[SHELL['skins'][0], dict(SHELL['skins'][1], seeThrough='field')], parts=[loft])
+        doc = gltf(generated.Meshes().shell(numbers))
+        accessors = doc['accessors']
+        tris = sum(accessors[p['indices']]['count'] // 3 for m in doc['meshes'] for p in m['primitives'])
+        self.assertEqual(tris, generated.made_shell.build(numbers)['counts']['triangles'])
+
 
 if __name__ == '__main__':
     unittest.main()

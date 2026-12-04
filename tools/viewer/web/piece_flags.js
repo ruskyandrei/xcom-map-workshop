@@ -221,11 +221,15 @@ function madeSettings(contract, cls, raw, source, kind) {
   return [next, outRaw, outSource];
 }
 
-/** A made shape's role flags as the Build writes them: piece_flags.shell_roles' twin (contract.madeShell). */
+/** A made shape's role flags as the Build writes them: piece_flags.shell_roles' twin (contract.madeShell), a
+ * see-through skin's (`seeThrough` 'glass' or 'field') over its role's. */
 export function shellRoles(contract, shell) {
   const m = contract.madeShell ?? {};
-  if ((shell?.role ?? 'structure') === 'ground') return { ...m.ground };
-  return { ...((shell?.collision?.mode === 'none') ? m.scenery : m.structure) };
+  const out = (shell?.role ?? 'structure') === 'ground' ? { ...m.ground }
+    : { ...((shell?.collision?.mode === 'none') ? m.scenery : m.structure) };
+  const kinds = new Set((Array.isArray(shell?.skins) ? shell.skins : []).map(s => s?.seeThrough));
+  for (const kind of ['glass', 'field']) if (kinds.has(kind)) Object.assign(out, m.seeThrough?.[kind] ?? {});
+  return out;
 }
 
 /** [class, record] of a piece made from numbers on a donor whose export record is `record`: piece_flags.made's twin

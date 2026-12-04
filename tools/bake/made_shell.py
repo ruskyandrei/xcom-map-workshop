@@ -11,9 +11,15 @@ a donor's template (the ground kind's way), its collision made apart from its dr
                the base map lacks it); `map` how its texture lies: mode 'run' (a sweep's: along the path by its
                repeat, across by the profile's bands) or 'flat' (a plate's: from above, by its origin, turn and
                repeat), `repeat` world units a repeat ([along, across] or one number), `offset` [u, v]; `colour`: the
-               painted colour its corners take (8 hex digits in the mesh's byte order, B G R A; left out, white)
-    parts      [{kind: 'sweep' | 'turn' | 'plate', at: [x, y, z], turn: [pitch, yaw, roll] (degrees), ...}, ...]:
-               made_shell_sweep.py's, made_shell_turn.py's and made_shell_plate.py's numbers
+               painted colour its corners take (8 hex digits in the mesh's byte order, B G R A; left out, white);
+               `seeThrough`: 'glass' (a material seen through: the record's sight off) or 'field' (seen and walked
+               through, as the game's energy fields: its walking, cover, sight and mouse off), the record's own flags
+               over them (tools/viewer/piece_flags.py shell_roles; its collision stays as its mode says). A glowing
+               skin needs nothing of its own: a skin whose material glows, a band of it the lit strip
+    parts     [{kind: 'sweep' | 'turn' | 'loft' | 'plate', at: [x, y, z], turn: [pitch, yaw, roll] (degrees), ...},
+               ...]: made_shell_sweep.py's, made_shell_turn.py's, made_shell_loft.py's and made_shell_plate.py's
+               numbers; a profile's thickness and lining made_shell_profile.py's, a sweep's, turn's and loft's openings
+               made_shell_opening.py's
     collision  {mode: 'shell' | 'solid' | 'none' | 'given', tolerance, thickness, solids}: made_shell.solids
     light      {density}: lightmap texels a unit (left out, LIGHT_DENSITY)
     tolerance  how far a chord may stray from its arc (left out, TOLERANCE)
@@ -41,14 +47,18 @@ import frac_slab
 import frac_wall
 import hulls
 import made_mesh
+import made_shell_loft
 import made_shell_plate
 import made_shell_profile as prof
 import made_shell_sweep
 import made_shell_turn
 
-PART_KINDS = ('sweep', 'turn', 'plate')
-PART_MODULES = dict(sweep=made_shell_sweep, turn=made_shell_turn, plate=made_shell_plate)
-PART_FIELDS = dict(sweep={'path', 'profile', 'ends', 'endSkin'}, turn={'profile', 'from', 'to', 'ends', 'endSkin'},
+PART_KINDS = ('sweep', 'turn', 'loft', 'plate')
+PART_MODULES = dict(sweep=made_shell_sweep, turn=made_shell_turn, loft=made_shell_loft, plate=made_shell_plate)
+PART_FIELDS = dict(sweep={'path', 'profile', 'ends', 'endSkin', 'openings'},
+                   turn={'profile', 'from', 'to', 'ends', 'endSkin', 'openings'},
+                   loft={'sections', 'closed', 'sides', 'thickness', 'liningSkin', 'edgeSkin', 'ends', 'endSkin',
+                         'openings'},
                    plate={'outline', 'holes', 'z0', 'z1', 'faces', 'skin', 'edgeSkin'})
 ROLES = ('structure', 'ground')
 MODES = ('shell', 'solid', 'none', 'given')
@@ -65,6 +75,12 @@ LIMITS = dict(depth=9, parts=64, points=512, values=32768, heights=16384)
 RECIPE = dict(slots={}, colours=dict(outside='ffffffff', interior='ffffffff'),
               lightmap=dict(density=LIGHT_DENSITY, margin=2, interiorDensity=1.0, block=4))
 SKIN_MODES = ('run', 'flat')
+SEE_THROUGH = ('glass', 'field')    # a see-through skin: seen through, or seen and walked through (made shells plan, 6.4)
+
+
+def see_through(shell):
+    """The see-through kinds of the shape's skins ('glass', 'field'), sorted."""
+    return sorted({s.get('seeThrough') for s in shell.get('skins') or [] if isinstance(s, dict)} & set(SEE_THROUGH))
 
 
 class ShellError(ValueError):
@@ -115,6 +131,8 @@ def limits_problem(shell):
                 lines.append(part['path'].get('points'))
             if isinstance(part.get('profile'), dict):
                 lines.append(part['profile'].get('points'))
+            if isinstance(part.get('sections'), list):
+                lines += [s.get('points') for s in part['sections'] if isinstance(s, dict)]
             for line in lines:
                 if isinstance(line, list) and len(line) > LIMITS['points']:
                     return 'points', LIMITS['points'], len(line)
@@ -188,8 +206,10 @@ def check(shell):
 
 
 def check_skin(skin, k):
-    if not isinstance(skin, dict) or set(skin) - {'look', 'map', 'colour'}:
-        raise ShellError('skin', 'skin %d is {look, map, colour?}' % k)
+    if not isinstance(skin, dict) or set(skin) - {'look', 'map', 'colour', 'seeThrough'}:
+        raise ShellError('skin', 'skin %d is {look, map, colour?, seeThrough?}' % k)
+    if 'seeThrough' in skin and skin['seeThrough'] not in SEE_THROUGH:
+        raise ShellError('skin', "skin %d's seeThrough is one of %s" % (k, ', '.join(SEE_THROUGH)))
     look = skin.get('look')
     if not (isinstance(look, dict) and isinstance(look.get('mesh'), str) and isinstance(look.get('material'), str)
             and not set(look) - {'mesh', 'material', 'map', 'measure', 'slot'}):
@@ -374,8 +394,8 @@ def faces_of(shell):
         out = Surface(faces, point, vector, colours)
         out.cut = (k, 0)
         try:
-            if part['kind'] == 'sweep':
-                made_shell_sweep.build(part, out, shell['skins'], tol, k, longest)
+            if part['kind'] in ('sweep', 'loft'):
+                PART_MODULES[part['kind']].build(part, out, shell['skins'], tol, k, longest)
             else:
                 PART_MODULES[part['kind']].build(part, out, shell['skins'], tol, k)
         except prof.ProfileError as error:
@@ -412,7 +432,10 @@ def solids(shell):
             if part['kind'] == 'sweep':
                 pieces = made_shell_sweep.collision(part, tol, thick, mode, k, max_run(shell))
             elif part['kind'] == 'turn':
-                pieces = made_shell_turn.collision(part, tol, thick, mode, k)
+                pieces = made_shell_turn.collision(part, tol, thick, mode, k, float(shell.get('tolerance', TOLERANCE)))
+            elif part['kind'] == 'loft':
+                pieces = made_shell_loft.collision(part, tol, thick, mode, k, max_run(shell),
+                                                   float(shell.get('tolerance', TOLERANCE)), shell['skins'])
             else:
                 pieces = made_shell_plate.collision(part, tol, thick, k)
         except prof.ProfileError as error:

@@ -17,6 +17,7 @@
             about the line u = 0 outward, 180 degrees closing it: a vault's rounded end, a pipe's round end; the
             profile must be its own mirror about u = 0)
   endSkin   the flat ends' skin (left out, the profile's first stretch's)
+  openings  [{s0, s1, t0, t1}, ...]: made_shell_opening.py's, s along the path as drawn (its rounded corners as cut)
 
 The profile's frame on each straight run: along the run (t), up (the record's z made square to the run; a run
 straight up takes the run before it's up, or the record's x), across = up x along, so a profile point (u, v) stands
@@ -33,9 +34,14 @@ round it a whole number of times, so the texture meets itself where it began. Ac
 each smooth stretch of the path (a crease, a mitre or an end starts a new one), unrolled: its length along the path by
 its length up the profile. A run longer than the lightmap can hold in one chart (max_run) is cut into equal runs.
 
+A profile with a thickness (made_shell_profile.py) is swept as the closed ring it makes with its lining, so its flat
+ends fill the ring and its turned ends turn it; its collision ('shell') is that ring's band, the profile's own
+thickness in place of the record's.
+
 Each run's faces carry its number as their cut (made_shell.py cuts a large shape between runs)."""
 import math
 
+import made_shell_opening as opening
 import made_shell_profile as prof
 import outline
 
@@ -164,6 +170,32 @@ def _smooth_point(pts, opts, i, closed):
     return math.degrees(math.acos(max(-1.0, min(1.0, _dot(t_in, t_out))))) <= SMOOTH_ANGLE
 
 
+def _split(pts, opts, smooth, closed, splits):
+    """Points added at the distances `splits` along the path (an opening's rows), on the runs they fall in: smooth, in
+    line, their scale and roll between their ends'."""
+    for v in sorted(splits or ()):
+        n = len(pts)
+        s = 0.0
+        for k in range(n if closed else n - 1):
+            a, b = pts[k], pts[(k + 1) % n]
+            length = math.dist(a, b)
+            if s + 1e-6 < v < s + length - 1e-6:
+                f = (v - s) / length
+                q = tuple(a[i] + (b[i] - a[i]) * f for i in range(3))
+                oa, ob = opts[k], opts[(k + 1) % n]
+                o = {}
+                for key, base in (('scale', 1.0), ('roll', 0.0)):
+                    va, vb = float(oa.get(key, base)), float(ob.get(key, base))
+                    if va != base or vb != base:
+                        o[key] = va + (vb - va) * f
+                pts = pts[:k + 1] + [q] + pts[k + 1:]
+                opts = opts[:k + 1] + [o] + opts[k + 1:]
+                smooth = smooth[:k + 1] + [True] + smooth[k + 1:]
+                break
+            s += length
+    return pts, opts, smooth
+
+
 def _divided(pts, opts, smooth, closed, max_run):
     """Runs longer than `max_run` cut into equal runs (their new points smooth, in line, the scale and roll between
     their ends')."""
@@ -196,20 +228,22 @@ def _divided(pts, opts, smooth, closed, max_run):
 
 
 class Path:
-    """A sweep's path made ready: its points (rounded corners made arcs, over-long runs cut), runs, frames and the
-    bisecting planes at its points. `tolerance` cuts the arcs; `max_run` the long runs (None: not cut)."""
+    """A sweep's path made ready: its points (rounded corners made arcs, over-long runs cut, a point at each distance
+    of `splits`), runs, frames and the bisecting planes at its points. `tolerance` cuts the arcs; `max_run` the long
+    runs (None: not cut)."""
 
-    def __init__(self, path, tolerance=1.5, max_run=None):
+    def __init__(self, path, tolerance=1.5, max_run=None, splits=()):
         pts = [tuple(float(v) for v in p[:3]) for p in path['points']]
         self.closed = bool(path.get('closed'))
         opts = [p[3] if len(p) > 3 and isinstance(p[3], dict) else {} for p in path['points']]
         pts, opts, smooth = _rounded(pts, opts, self.closed, tolerance)
         pts, opts, smooth = _divided(pts, opts, smooth, self.closed, max_run)
+        pts, opts, smooth = _split(pts, opts, smooth, self.closed, splits)
         self.points, self.opts, self.smooth = pts, opts, smooth
         n = len(pts)
         m = n if self.closed else n - 1
         self.runs = []
-        up_before = None
+        up_before = across_before = None
         for k in range(m):
             a, b = pts[k], pts[(k + 1) % n]
             d = _sub(b, a)
@@ -220,8 +254,12 @@ class Path:
             else:
                 base = up_before if up_before is not None else (1.0, 0.0, 0.0)
                 up = _unit(_sub(base, _mul(t, _dot(base, t))))
+                if not any(up) and across_before is not None:
+                    # (straight up after a level run, whose up lies along this one: its across kept)
+                    up = _unit(_cross(t, across_before))
             up_before = up
-            self.runs.append(dict(a=k, b=(k + 1) % n, t=t, up=up, across=_cross(up, t), length=ll))
+            across_before = _cross(up, t)
+            self.runs.append(dict(a=k, b=(k + 1) % n, t=t, up=up, across=across_before, length=ll))
         # the distance along the path at each point
         self.s = [0.0]
         for r in self.runs:
@@ -344,11 +382,10 @@ def check(part, skins, what):
         raise prof.ProfileError('profile', '%s needs its profile, {closed, points}' % what)
     prof.check_line(profile.get('points'), bool(profile.get('closed')), '%s\'s profile' % what, skins,
                     least=3 if profile.get('closed') else 2)
-    if profile.get('sides', 1) not in (1, 2):
-        raise prof.ProfileError('sides', '%s: a profile has 1 or 2 sides (thickness and linings come later)' % what)
-    unknown = sorted(set(profile) - {'closed', 'points', 'sides'})
+    unknown = sorted(set(profile) - {'closed', 'points', 'sides', 'thickness', 'liningSkin', 'edgeSkin'})
     if unknown:
         raise prof.ProfileError('option', '%s: its profile has fields this editor does not know: %s' % (what, ', '.join(unknown)))
+    prof.check_lining(profile, skins, "%s's profile" % what)
     ends = part.get('ends', ['open', 'open'])
     if not (isinstance(ends, list) and len(ends) == 2 and all(_end_ok(e) for e in ends)):
         raise prof.ProfileError('ends', "%s: its ends are two of 'open', 'flat' and {turn: degrees, 0 to 180}" % what)
@@ -371,6 +408,8 @@ def check(part, skins, what):
                                         'degrees): it can\'t be cut there' % (what, 'first' if which == 0 else 'last'))
     if 'endSkin' in part and not (isinstance(part['endSkin'], int) and 0 <= part['endSkin'] < skins):
         raise prof.ProfileError('skin', '%s: its endSkin is one of the record\'s skins' % what)
+    if 'openings' in part:
+        opening.check(part['openings'], what)
 
 
 def _end_ok(e):
@@ -382,13 +421,32 @@ def _end_ok(e):
 def build(part, out, skins, tolerance, index, max_run=None):
     """The sweep's faces added to `out` (made_shell.Surface) in the part's frame. `skins`: the record's skins (each
     {map}); `index`: the part's number (its charts' and cuts' keys); `max_run`: the longest run one chart takes."""
-    path = Path(part['path'], tolerance, max_run)
+    openings = part.get('openings') or []
+    path = Path(part['path'], tolerance, max_run, splits=opening.s_values(openings))
     profile = part['profile']
     closed_profile = bool(profile.get('closed'))
     repeat_v = {k: _repeat(s)[1] for k, s in enumerate(skins)}
     edges, runs = prof.expand(profile['points'], closed_profile, tolerance, repeat_v)
+    line_length = prof.positions(edges)
+    if openings:
+        ends = part.get('ends', ['open', 'open'])
+        ts = opening.t_values(openings)
+        if any(isinstance(style, dict) for style in ends):
+            ts += prof.mirror_places(edges, ts)     # (a turned end's far side meets the mirrored points)
+        edges = prof.apply_split(edges, prof.split_plan(edges, ts))
+        opening.fits(openings, path.s[-1], line_length, [path.closed or ends[0] == 'open', path.closed or ends[1] == 'open'],
+                     'part %d' % index)
+    thickness, lining_skin, edge_skin = prof.thickness_of(profile)
+    twins, closed_line = None, closed_profile
+    if thickness:
+        lining_skin = edges[0]['skin'] if lining_skin is None else lining_skin
+        edge_skin = lining_skin if edge_skin is None else edge_skin
+        edges, runs, twins, rings = prof.lined(edges, runs, closed_profile, thickness, lining_skin, edge_skin, repeat_v)
+        closed_line = True
+    else:
+        rings = prof.rings_of(edges, closed_profile)
     # every profile point (an edge's start, and the last edge's end) at every path point
-    keys = [e['a'] for e in edges] + ([] if closed_profile else [edges[-1]['b']])
+    keys = prof.points_of(edges, closed_line)
     joints = [{key: path.joint(i, key) for key in keys} for i in range(len(path.points))]
     # a run whose profile points cross over each other along it (a mitre too tight for the profile): refused
     for k, r in enumerate(path.runs):
@@ -414,6 +472,8 @@ def build(part, out, skins, tolerance, index, max_run=None):
         _, rb = path.scale_roll(r['b'])
         fa, fb = path.frame(r['a'], r), path.frame(r['b'], r)
         for e in edges:
+            if openings and opening.holed(openings, path.s[k], path.s[k + 1], e, line_length, closed_profile):
+                continue
             skin = skins[e['skin']]
             ru = _round_repeat(path, _repeat(skin)[0])
             ou, ov = _offset(skin)
@@ -431,16 +491,20 @@ def build(part, out, skins, tolerance, index, max_run=None):
             cuv = [(us[0] - lo, e['ta']), (us[1] - lo, e['tb']), (us[2] - lo, e['tb']), (us[3] - lo, e['ta'])]
             out.quad(corners, normals, e['skin'], uv, chart, cuv)
             if sides == 2:
+                # (its back the same faces turned round, its texture running back along them, so it is not mirrored)
                 back = ('sweep-back', index, g, e['run'])
                 out.chart(back, hi - lo, runs[e['run']])
                 out.quad(list(reversed(corners)), [_mul(n, -1.0) for n in reversed(normals)], e['skin'],
-                         list(reversed(uv)), back, list(reversed(cuv)))
+                         [(2 * ou - u, v) for u, v in reversed(uv)], back, list(reversed(cuv)))
+    if thickness and openings:
+        opening.reveals(out, openings, path.s, lambda j, key: joints[j][key], edges, twins, index, skins, edge_skin,
+                        line_length, closed_profile, lambda j: (index, j))
     ends = part.get('ends', ['open', 'open'])
     if not path.closed:
         for which, style in enumerate(ends):
             out.cut = (index, 0 if which == 0 else len(path.runs) - 1)
             if style == 'flat':
-                _flat_end(path, which, part, edges, keys, joints, skins, out, index)
+                _flat_end(path, which, part, edges, rings, joints, skins, out, index)
             elif isinstance(style, dict):
                 _turned_end(path, which, float(style['turn']), edges, runs, skins, tolerance, out, index, sides)
     return path, edges
@@ -452,11 +516,13 @@ def _world_normal(n2, roll, frame):
     return _unit(_add(_mul(across, nu), _mul(up, nv)))
 
 
-def _flat_end(path, which, part, edges, keys, joints, skins, out, index):
+def _flat_end(path, which, part, edges, rings, joints, skins, out, index):
+    """A flat end: the profile's rings (prof.rings_of or prof.lined: an outline, a hole) filled at the path's end."""
     i = 0 if which == 0 else len(path.points) - 1
     run = path.runs[0] if which == 0 else path.runs[-1]
     scale, roll = path.scale_roll(i)
-    pts2 = [prof.transform(key, scale, roll) for key in keys]
+    placed = [[prof.transform(key, scale, roll) for key in ring] for ring in rings]
+    pts2 = placed[0]
     skin_index = part.get('endSkin', edges[0]['skin'])
     skin = skins[skin_index]
     ru, rv = _repeat(skin)
@@ -466,7 +532,7 @@ def _flat_end(path, which, part, edges, keys, joints, skins, out, index):
     if m is not None:
         normal = m if _dot(m, normal) > 0 else _mul(m, -1.0)         # (the end lies in its plane)
     try:
-        pieces = outline.convex_pieces(pts2)
+        pieces = outline.convex_pieces(pts2, placed[1:])
     except ValueError as error:
         raise prof.ProfileError('end', 'part %d: its %s end can\'t be filled: %s'
                                 % (index, 'first' if which == 0 else 'last', error))
@@ -474,10 +540,14 @@ def _flat_end(path, which, part, edges, keys, joints, skins, out, index):
     hi = (max(p[0] for p in pts2), max(p[1] for p in pts2))
     chart = ('end', index, which)
     out.chart(chart, hi[0] - lo[0], hi[1] - lo[1])
-    back_of = {tuple(round(c, 9) for c in p2): key for p2, key in zip(pts2, keys)}
+    back_of = {tuple(round(c, 9) for c in p2): key for ring, place in zip(rings, placed) for p2, key in zip(place, ring)}
+    flip = None
     for piece in pieces:
         corners = [joints[i][back_of[tuple(round(c, 9) for c in p2)]] for p2 in piece]
-        uv = [((p2[0] if which else -p2[0]) / ru + ou, -p2[1] / rv + ov) for p2 in piece]
+        if flip is None:
+            # (the end's texture turned so that it is not mirrored: its u running across it as seen from outside)
+            flip = prof.mirrored(corners, normal, [(p2[0], -p2[1]) for p2 in piece])
+        uv = [((-p2[0] if flip else p2[0]) / ru + ou, -p2[1] / rv + ov) for p2 in piece]
         cuv = [(p2[0] - lo[0], p2[1] - lo[1]) for p2 in piece]
         out.flat(corners, normal, skin_index, uv, chart, cuv)
 
@@ -582,7 +652,7 @@ def _turned_end(path, which, degrees, edges, runs, skins, tolerance, out, index,
                 back = ('cap-back', index, which, e['run'])
                 out.chart(back, angle * reach, runs[e['run']])
                 out.quad(list(reversed(corners)), [_mul(n, -1.0) for n in reversed(normals)], e['skin'],
-                         list(reversed(uv)), back, list(reversed(cuv)))
+                         [(2 * ou - u, v) for u, v in reversed(uv)], back, list(reversed(cuv)))
 
 
 def _round_repeat(path, ru):
@@ -611,15 +681,25 @@ def collision(part, tolerance, thickness, mode, index, max_run=None):
     """The sweep's collision as convex pieces' corners [[(x, y, z)]] in the part's frame: mode 'shell', thin pieces
     following its simplified profile, `thickness` behind its surface; 'solid', the profile (closed by its ends' line
     where it is open) filled, cut into convex pieces; each along each straight run of its path (a rounded corner's
-    arc taken in runs no finer than the collision's own tolerance). A turned end is closed by pieces turned with it."""
-    path = Path(part['path'], tolerance, max_run)
+    arc taken in runs no finer than the collision's own tolerance). A turned end is closed by pieces turned with it. A
+    profile with a thickness: 'shell' pieces as thick as it (its band with its lining). Openings: 'shell' leaves them
+    out; 'solid' keeps its pieces whole."""
+    openings = (part.get('openings') or []) if mode == 'shell' else []
+    path = Path(part['path'], tolerance, max_run, splits=opening.s_values(openings))
     profile = part['profile']
     closed = bool(profile.get('closed'))
     line = prof.dense(profile['points'], closed, max(tolerance, 1.0))
     simple = outline.simplify(line, tolerance, closed)
     if len(simple) < 2:
         return []
+    if 'thickness' in profile:
+        thickness = float(profile['thickness'])
+    spans = None
     if mode == 'shell':
+        if openings:
+            simple, where = opening.split_line(simple, line, opening.t_values(openings), closed)
+            total = outline.length(line, closed)
+            spans = [(where[k], where[k + 1] if k + 1 < len(where) else total) for k in range(len(simple))]
         inner = outline.offset(simple, thickness, closed)
         m = len(simple) if closed else len(simple) - 1
         rings = [[simple[k], simple[(k + 1) % len(simple)], inner[(k + 1) % len(simple)], inner[k]] for k in range(m)]
@@ -629,8 +709,10 @@ def collision(part, tolerance, thickness, mode, index, max_run=None):
         except ValueError as error:
             raise prof.ProfileError('collision', 'part %d: its profile can\'t be filled for its collision: %s' % (index, error))
     pieces = []
-    for r in path.runs:
-        for ring in rings:
+    for k, r in enumerate(path.runs):
+        for q, ring in enumerate(rings):
+            if spans and opening.holed(openings, path.s[k], path.s[k + 1], dict(p0=spans[q][0], p1=spans[q][1])):
+                continue
             pieces.append([path.joint(r['a'], p) for p in ring] + [path.joint(r['b'], p) for p in ring])
     ends = part.get('ends', ['open', 'open'])
     if not path.closed:
