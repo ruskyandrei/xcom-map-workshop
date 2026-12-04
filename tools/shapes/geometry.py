@@ -63,10 +63,11 @@ class Scene:
     `pieces`; material (n,) its material's export (0: none); uv (n, 3, 2) texture coordinates of channel 0, or None;
     two_sided (n,) bool; see_through (n,) bool (a translucent or additive material); light (n, 3, 2) the corners in
     lightmap texels (NaN where a piece has no lightmap texture), or None; corner_normal (n, 3, 3) the mesh's own
-    normals at the corners, in the world, or None."""
+    normals at the corners, in the world, or None; component (n,) the drawn component's export (0: none or not
+    known)."""
 
     def __init__(self, tris, owner, pieces, material=None, uv=None, two_sided=None, see_through=None, light=None,
-                 corner_normal=None):
+                 corner_normal=None, component=None):
         self.tris = np.asarray(tris, np.float64).reshape(-1, 3, 3)
         n = len(self.tris)
         self.light = None if light is None else np.asarray(light, np.float64).reshape(n, 3, 2)
@@ -77,6 +78,7 @@ class Scene:
         self.uv = None if uv is None else np.asarray(uv, np.float64).reshape(n, 3, 2)
         self.two_sided = np.zeros(n, bool) if two_sided is None else np.asarray(two_sided, bool).reshape(n)
         self.see_through = np.zeros(n, bool) if see_through is None else np.asarray(see_through, bool).reshape(n)
+        self.component = np.zeros(n, np.int64) if component is None else np.asarray(component, np.int64).reshape(n)
         cross = np.cross(self.tris[:, 1] - self.tris[:, 0], self.tris[:, 2] - self.tris[:, 0])
         length = np.linalg.norm(cross, axis=1)
         self.area = length / 2
@@ -120,7 +122,8 @@ class Scene:
             return None if a is None else a[mask]
         return Scene(self.tris[mask], remap[self.owner[mask]], [_copy_piece(self.pieces[k]) for k in keep],
                      material=self.material[mask], uv=cut(self.uv), two_sided=self.two_sided[mask],
-                     see_through=self.see_through[mask], light=cut(self.light), corner_normal=cut(self.corner_normal))
+                     see_through=self.see_through[mask], light=cut(self.light), corner_normal=cut(self.corner_normal),
+                     component=self.component[mask])
 
     def with_extra(self, name, tris, two_sided=True):
         """This scene and one more piece of `tris` (an implied ground, a declared opening), kind 'extra'."""
@@ -141,7 +144,8 @@ class Scene:
                      material=np.concatenate([self.material, np.zeros(k, np.int64)]), uv=more(self.uv, 0.0),
                      two_sided=np.concatenate([self.two_sided, np.full(k, two_sided)]),
                      see_through=np.concatenate([self.see_through, np.zeros(k, bool)]),
-                     light=more(self.light, np.nan), corner_normal=normals)
+                     light=more(self.light, np.nan), corner_normal=normals,
+                     component=np.concatenate([self.component, np.zeros(k, np.int64)]))
 
     def of(self, piece):
         """The triangle indices of piece `piece` (its index)."""
@@ -582,7 +586,7 @@ def read_scene(p, include=None, resolver=None, notes=None):
             index[a] = len(pieces)
             pieces.append(Piece(p.name(a).split('.')[-1], a, p.cls(a)))
         return index[a]
-    tris, owner, mats, uvs, lights, normals = [], [], [], [], [], []
+    tris, owner, mats, uvs, lights, normals, comp = [], [], [], [], [], [], []
     readable = []
     import lightmap_texels
     for a, c in zip(static_actor, statics):
@@ -609,6 +613,7 @@ def read_scene(p, include=None, resolver=None, notes=None):
             uvs.append(uv[keep])
             lights.append(light[keep])
             normals.append(normal[keep])
+            comp.append(np.full(int(keep.sum()), c))
             pc = pieces[k]
             pc.components.append(c)
             mesh = p.name(p.effective(c, 'StaticMesh', 0))
@@ -635,6 +640,7 @@ def read_scene(p, include=None, resolver=None, notes=None):
         uvs.append(uv)
         lights.append(np.full((len(world), 3, 2), np.nan))
         normals.append(normal)
+        comp.append(np.full(len(world), c))
     for pc in pieces:
         pc.made = any(m.startswith(MADE_PACKAGE) for m in pc.meshes)
         mesh = pc.meshes[0].split('.')[-1] if pc.meshes else ''
@@ -646,7 +652,7 @@ def read_scene(p, include=None, resolver=None, notes=None):
     flags = np.array([material_flags(p, int(x), cache) for x in material], bool).reshape(-1, 2)
     return Scene(np.concatenate(tris), np.concatenate(owner), pieces, material=material, uv=np.concatenate(uvs),
                  two_sided=flags[:, 0], see_through=flags[:, 1], light=np.concatenate(lights),
-                 corner_normal=np.concatenate(normals))
+                 corner_normal=np.concatenate(normals), component=np.concatenate(comp))
 
 
 def buildings(p):
