@@ -75,7 +75,7 @@ NAMES = dict(G1='leak', G2='seen back', G3='open edge', G4='seam', G5='through a
              P5='floor lists', P6='weight', P7='four turns', P8='levels', P9='ways up', P10='feet', P11='slopes',
              P12='edges', T1='texture stretch', T2='texture density', T3='bands', T4='texture runs on',
              T5='repetition', L1='lightmap charts', L2='lightmap texels', L3='light across seams', L4='sun inside',
-             F1='against its kit', F4='objected to before', F5='where it stands')
+             F1='against its kit', F4='objected to before', F5='where it stands', F6='natural ground')
 
 
 class Finding:
@@ -1348,7 +1348,7 @@ def report(target, findings, numbers, opts):
                 [round(float(v), 2) for v in target.shift], notes=target.notes, numbers=_plain(numbers),
                 counts=counts, mustBeNone=[f.to_dict(target) for f in must], toJudge=[f.to_dict(target) for f in judge],
                 objections=belong.objections(findings, set(opts.get('only') or []) or None),
-                options={k: _plain(v) for k, v in opts.items() if k != 'family'})
+                options={k: _plain(v) for k, v in opts.items() if k not in ('family', 'like')})
 
 
 def markdown(rep):
@@ -1399,11 +1399,12 @@ def main(argv=None):
     ap.add_argument('--pieces', nargs='+', help='the actors whose pieces are the building\'s own')
     ap.add_argument('--directions', type=int, default=DIRECTIONS)
     ap.add_argument('--only', nargs='+', help='only these checks (G1 ... G8, P1 ... P6, P8 ... P12, T1 ... T5, '
-                    'L1 ... L4, F1, F5)')
+                    'L1 ... L4, F1, F5, F6)')
     ap.add_argument('--deck', nargs='+', default=[], help='actors whose tops are meant as floors (P1)')
     ap.add_argument('--bands', help='a band catalogue (JSON: material short name to its bands) for T3')
     ap.add_argument('--quick', action='store_true', help='take the build as unbaked (no L1 to L3), whatever it says')
     ap.add_argument('--family', help="a family's numbers (kit_family's JSON, kit.py kit) for F1")
+    ap.add_argument('--like', help="a game piece of ground's numbers (kit_land.land's JSON) for F6")
     args = ap.parse_args(argv)
     notes = []
     target = geometry.load(args.built, args.source, pieces=args.pieces, notes=notes)
@@ -1415,6 +1416,8 @@ def main(argv=None):
         opts['baked'] = False
     if args.family:
         opts['family'] = json.loads(Path(args.family).read_text(encoding='utf-8'))
+    if args.like:
+        opts['like'] = json.loads(Path(args.like).read_text(encoding='utf-8'))
     findings, numbers = run(target, opts)
     shots = Path(args.shots)
     shots.mkdir(parents=True, exist_ok=True)

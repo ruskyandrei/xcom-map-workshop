@@ -241,9 +241,13 @@ def roughness(tris, seed=SEED, spacing=SAMPLE, cap=60000):
 
 
 def slopes(tris):
-    """The drawn area's share in each band of slope (degrees; over 90 faces down)."""
+    """The drawn area's share in each band of slope (degrees; over 90 faces down). A ground faces up on the whole: a
+    mesh whose faces, by area, look down is wound the other way (UE3's front faces, as kit.Piece reads them) and is
+    turned round first."""
     tris = np.asarray(tris, float).reshape(-1, 3, 3)
     cross = np.cross(tris[:, 1] - tris[:, 0], tris[:, 2] - tris[:, 0])
+    if cross[:, 2].sum() < 0:
+        cross = -cross
     area = np.linalg.norm(cross, axis=1) / 2
     deg = np.degrees(np.arccos(np.clip(cross[:, 2] / np.maximum(2 * area, 1e-12), -1, 1)))
     total = area.sum() or 1.0

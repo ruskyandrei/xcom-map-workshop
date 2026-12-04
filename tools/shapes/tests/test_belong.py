@@ -100,6 +100,33 @@ class LostFloors(unittest.TestCase):
         self.assertEqual(belong.lost_floors(kept, self.world(140.0), [(1, 1, 0)], ['made']), {})
 
 
+class NaturalGround(unittest.TestCase):
+    """F6: a made ground's numbers against a game piece's."""
+
+    LIKE = dict(piece='Piece10', straight=dict(crest=96.0, foot=168.0),
+                faces=dict(slope=dict(p10=33.0, median=43.0, p90=52.0)),
+                roughness=dict(faces={'8': 0.8, '32': 5.5, '96': 19.0}))
+
+    def test_straight_runs_even_slopes_smooth_faces_and_unpainted_steeps_are_found(self):
+        m = dict(straight=dict(crest=400.0, foot=200.0), faces=dict(slope=dict(p10=60.0, median=62.0, p90=63.0)),
+                 roughness=dict(faces={'8': 0.3, '32': 5.0, '96': 60.0}))
+        got = belong.ground_findings('rise', m, dict(steep=0.2, level=0.9, faces=10), self.LIKE)
+        what = ' '.join(f.what for f in got)
+        self.assertIn('crest runs straight for 400', what)
+        self.assertNotIn('foot runs straight', what)            # (under three tiles and 1.5 times the game's)
+        self.assertIn('slopes are even', what)
+        self.assertEqual(sorted(f.extra['grain'] for f in got if 'grain' in f.extra), ['8', '96'])
+        self.assertIn('20% of its steep faces', what)
+        self.assertTrue(all(f.list == check.JUDGE for f in got))
+
+    def test_a_ground_like_the_game_s_passes_and_without_a_game_piece_only_straight_runs_count(self):
+        m = dict(straight=dict(crest=100.0, foot=150.0), faces=dict(slope=dict(p10=30.0, median=44.0, p90=55.0)),
+                 roughness=dict(faces={'8': 0.7, '32': 6.0, '96': 17.0}))
+        self.assertEqual(belong.ground_findings('rise', m, dict(steep=0.8, level=0.9, faces=10), self.LIKE), [])
+        m['straight']['foot'] = 300.0
+        self.assertEqual([f.extra['edge'] for f in belong.ground_findings('rise', m, None)], ['foot'])
+
+
 class AgainstKit(unittest.TestCase):
     """F1: a made piece set beside a family's numbers."""
 

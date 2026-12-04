@@ -20,6 +20,14 @@ maker's. Run from check.py, which reads the target; every finding is to judge.
   standing-room step, tile_build.py); where its drawing stands HEADROOM or more over them they must be none (its
   collision comes lower than it looks: a chord under an arch), and where nothing of it is drawn over their middles
   they are to judge (a tile the piece stands too near, as inside a tight curve).
+- F6 natural ground: each made ground shape (role 'ground', found as ground_checks.grounds finds them) measured as
+  kit_land measures the game's ground (its crest's and foot's longest straight run, its faces' slopes, its roughness
+  at each grain, the slope bands of its drawn area), with the share of its steep faces painted toward the steep
+  colour and of its level ones toward the level colour. Its straight runs longer than STRAIGHT are a finding (the
+  first thing that gives made ground away), and, given a game piece's numbers (`--like`, kit_land.land's JSON):
+  straight runs over LIKE_RUN times the game's, faces' slopes spread under half the game's, and a roughness at a grain
+  off the game's by more than ROUGH_OFF times. Texture stretch on its steep faces and a pattern seen twice are T1's and
+  T5's.
 """
 import json
 import math
@@ -37,13 +45,17 @@ from geometry import TILE  # noqa: E402
 import check  # noqa: E402
 from check import Finding, JUDGE, MUST  # noqa: E402
 
-CODES = ('F1', 'F4', 'F5')
-NAMES = dict(F1='against its kit', F4='objected to before', F5='where it stands')
+CODES = ('F1', 'F4', 'F5', 'F6')
+NAMES = dict(F1='against its kit', F4='objected to before', F5='where it stands', F6='natural ground')
 HEADROOM = 150.0        # F5: clear over a tile's middle a soldier needs (F-71)
 STANDS = 24.0           # F5: a piece this low over the ground there stands on it
 GAP = 2.0               # F5: a hull's edge this far over what is below is a gap
 NEAR_DETAIL = 32.0      # F1: a small piece this near a made surface is a detail on it
 PLAIN = 2.0             # F1: this many times plainer than the family is a finding
+STRAIGHT = 288.0        # F6: a crest or foot running straight this far (three tiles) gives made ground away
+LIKE_RUN = 1.5          # F6: straight runs this many times the game piece's
+ROUGH_OFF = 2.0         # F6: a roughness this many times over or under the game piece's at a grain
+PAINTED = 0.5           # F6: steep faces (over 45 degrees) or level ones (under 15) painted their colour under this share
 
 # F4: what was objected to before, each with the checks that catch it (a new objection adds a line, and where no
 # check catches it, a check)
@@ -59,6 +71,7 @@ OBJECTIONS = [
     dict(what='a texture crushed into lines or moire (EXP-111)', checks=['T1', 'T5']),
     dict(what='a vault or overhang too low to walk under (EXP-111, F-311)', checks=['F5']),
     dict(what='a made shape blurred or blotched in its light (EXP-111, F-310)', checks=['L1', 'L2']),
+    dict(what='made ground with long straight crests or feet, or even slopes', checks=['F6']),
 ]
 
 
@@ -239,6 +252,128 @@ def _corner(target):
         return np.zeros(3)
 
 
+# ---------------------------------------------------------------- F6 natural ground
+
+def _hex_colour(text):
+    """A skin colour's 8 hex digits (the mesh's byte order) as 4 bytes, or None."""
+    try:
+        return np.frombuffer(bytes.fromhex(str(text)), np.uint8).astype(float) if len(str(text)) == 8 else None
+    except ValueError:
+        return None
+
+
+def paint_shares(shell):
+    """How a made ground's skins painted by slope came out: dict(steep (the share, by area, of its faces over 45
+    degrees whose corners are nearer the steep colour than the level one), level (of its faces under 15 nearer the
+    level colour), faces (how many faces were looked at)), or None where no skin is painted."""
+    import made_shell
+    paints = {k: s.get('paint') for k, s in enumerate(shell.get('skins') or []) if isinstance(s, dict) and s.get('paint')}
+    if not paints:
+        return None
+    faces = made_shell.faces_of(shell)
+    steep = [0.0, 0.0]
+    level = [0.0, 0.0]
+    n = 0
+    for poly in faces.polys:
+        paint = paints.get(poly.get('slot'))
+        cols = poly.get('colours')
+        if not paint or not cols:
+            continue
+        lv, st = _hex_colour(paint.get('level')), _hex_colour(paint.get('steep'))
+        if lv is None or st is None:
+            continue
+        pts = np.asarray(poly['points'], float)
+        cross = np.cross(pts[1] - pts[0], pts[2] - pts[0])
+        area = float(np.linalg.norm(cross)) / 2
+        if area <= 0:
+            continue
+        deg = math.degrees(math.acos(max(-1.0, min(1.0, abs(cross[2]) / (2 * area)))))
+        c = np.mean([np.frombuffer(bytes(x), np.uint8).astype(float) for x in cols], 0)
+        toward_steep = np.linalg.norm(c - st) < np.linalg.norm(c - lv)
+        n += 1
+        if deg > 45:
+            steep[0] += area * toward_steep
+            steep[1] += area
+        elif deg < 15:
+            level[0] += area * (not toward_steep)
+            level[1] += area
+    share = lambda v: round(v[0] / v[1], 3) if v[1] else None  # noqa: E731
+    return dict(steep=share(steep), level=share(level), faces=n)
+
+
+def ground_findings(label, m, paint, like=None, straight=STRAIGHT, place=None, pieces=()):
+    """F6's findings for one made ground: its measure `m` (kit_land.measure), its `paint` (paint_shares), against
+    a game piece's numbers `like` where given."""
+    out = []
+    runs = {k: v for k, v in (m.get('straight') or {}).items() if v}
+    theirs = (like or {}).get('straight') or {}
+    for edge, run in runs.items():
+        limit = straight
+        if theirs.get(edge):
+            limit = max(limit, LIKE_RUN * float(theirs[edge]))
+        if run > limit:
+            out.append(Finding('F6', JUDGE, '%s: its %s runs straight for %.0f (%s): made ground shows itself by '
+                               'its straight lines' % (label, edge, run, 'the game piece\'s %.0f' % theirs[edge]
+                                                      if theirs.get(edge) else 'over %.0f' % straight),
+                               place=place, pieces=list(pieces), size=float(run), edge=edge))
+    if like:
+        mine_s, their_s = (m.get('faces') or {}).get('slope'), (like.get('faces') or {}).get('slope')
+        if mine_s and their_s and their_s.get('p90') is not None and mine_s.get('p90') is not None:
+            spread, theirs_spread = mine_s['p90'] - mine_s['p10'], their_s['p90'] - their_s['p10']
+            if theirs_spread > 0 and spread < 0.5 * theirs_spread:
+                out.append(Finding('F6', JUDGE, '%s: its faces\' slopes are even, %.0f to %.0f degrees, where the '
+                                   'game piece\'s run %.0f to %.0f' % (label, mine_s['p10'], mine_s['p90'],
+                                                                       their_s['p10'], their_s['p90']),
+                                   place=place, pieces=list(pieces), size=float(spread)))
+        mine_r = ((m.get('roughness') or {}).get('faces') or {})
+        their_r = ((like.get('roughness') or {}).get('faces') or {})
+        for grain, v in mine_r.items():
+            t = their_r.get(grain)
+            if v is None or not t:
+                continue
+            if v > ROUGH_OFF * t or v < t / ROUGH_OFF:
+                out.append(Finding('F6', JUDGE, '%s: its faces\' roughness at grain %s is %.2f, the game '
+                                   'piece\'s %.2f' % (label, grain, v, t), place=place, pieces=list(pieces),
+                                   size=float(v), grain=grain))
+    if paint:
+        for key, words in (('steep', 'steep faces toward the steep colour'),
+                           ('level', 'level faces toward the level colour')):
+            if paint.get(key) is not None and paint[key] < PAINTED:
+                out.append(Finding('F6', JUDGE, '%s: only %.0f%% of its %s' % (label, 100 * paint[key], words),
+                                   place=place, pieces=list(pieces), size=float(paint[key])))
+    return out
+
+
+def f6_ground(target, like=None, straight=STRAIGHT):
+    """F6: ([Finding], numbers) for the target's made ground shapes, against a game piece's numbers `like` (kit_land
+    .land's dict) where given."""
+    import ground_checks
+    import kit_land
+    scene = target.scene
+    found = [g for g in ground_checks.grounds(target) if g.piece]
+    if not found:
+        return [], {}
+    line = target.ground
+    if getattr(target, 'p', None) is not None:
+        try:
+            line = kit_land.level_line(target.p)['line']
+        except Exception:  # noqa: BLE001  a map whose tiles don't read: its ground
+            pass
+    out, rows = [], []
+    for g in found:
+        tris = scene.tris[np.isin(scene.owner, g.piece)]
+        if not len(tris):
+            continue
+        m = kit_land.measure(tris, line)
+        label = ', '.join(scene.pieces[k].label for k in g.piece)
+        place = tris.reshape(-1, 3).mean(0)
+        row = dict(ground=g.label, piece=label, straight=m.get('straight'), faces=m.get('faces'),
+                   roughness=m.get('roughness'), slopes=m.get('slopes'), paint=paint_shares(g.shell))
+        rows.append(row)
+        out += ground_findings(g.label, m, row['paint'], like, straight, place=place, pieces=[label])
+    return out, dict(grounds=rows, like=(like or {}).get('piece'))
+
+
 # ---------------------------------------------------------------- F1 against its kit
 
 def f1_kit(target, made, family, detail=None, near=NEAR_DETAIL, plain=PLAIN):
@@ -353,5 +488,8 @@ def run(target, opts, wanted):
         out += got
     if 'F1' in need and opts.get('family'):
         got, numbers['F1'] = f1_kit(target, made, opts['family'])
+        out += got
+    if 'F6' in need:
+        got, numbers['F6'] = f6_ground(target, opts.get('like'))
         out += got
     return out, numbers
