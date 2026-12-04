@@ -238,6 +238,15 @@ class Measures(unittest.TestCase):
         self.assertIsNone(kit_land.height_at(h, 33, 33))
         self.assertIsNone(kit_land.height_at(h, -100, 0))
 
+    def test_heights_read_a_built_map_s_package_by_its_path(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as folder:
+            built = Path(folder) / 'S8_high_ground.upk'
+            built.write_bytes(b'')
+            self.assertEqual(kit_land.map_package(str(built)), built)
+            self.assertRaises((SystemExit, StopIteration, OSError, TypeError, AttributeError),
+                              kit_land.map_package, str(Path(folder) / 'nothing.upk'))
+
 
 if __name__ == '__main__':
     unittest.main()
