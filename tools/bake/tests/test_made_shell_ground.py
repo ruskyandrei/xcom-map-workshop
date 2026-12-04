@@ -311,6 +311,27 @@ class Rough(unittest.TestCase):
         open_ = [k for k, n in count.items() if n == 1]
         self.assertTrue(all(max(a[2], b[2]) <= 1e-6 for a, b in open_), [k for k in open_ if max(k[0][2], k[1][2]) > 1e-6][:3])
 
+    def test_a_top_cut_coarser_than_its_face_meets_it_point_for_point(self):
+        # S8's high ground: the top rough at a grain of 96 alone (cut to 48) and its face at 32 (cut to 16) left the
+        # face's cut points standing on the top's crest edges, open edges on both sides of the crest (T-junctions,
+        # drawn in the game as a broken line of sky); conform splits the top's triangles there
+        shell = plateau(FACE_ROUGH)
+        top, face = shell['parts']
+        top['rough'] = dict(seed=5, layers=[dict(grain=96, depth=2)], level=[dict(outline=top['outline'], z0=64, z1=64)])
+        self.assertEqual((made_shell_rough.target(top['rough']), made_shell_rough.target(face['rough'])), (48.0, 16.0))
+        faces = made_shell.faces_of(shell)
+        open_ = [k for k, n in edges(faces).items() if n == 1]
+        self.assertTrue(open_)
+        self.assertEqual([k for k in open_ if max(k[0][2], k[1][2]) > 1e-6][:3], [], 'open only along the foot')
+        # the top's own faces still lie level and cover its square
+        tops = [poly for poly in faces.polys if poly['chart'][0] == 'plate']
+        self.assertTrue(all(p[2] == 64.0 for poly in tops for p in poly['points']))
+        area = sum(abs(np.cross(np.subtract(poly['points'][1], poly['points'][0]),
+                                np.subtract(poly['points'][2], poly['points'][0]))[2]) / 2 for poly in tops)
+        self.assertAlmostEqual(area, 384 * 384, delta=1e-3)
+        # nothing to split: the faces as roughen left them
+        self.assertEqual(made_shell_rough.conform(faces.polys, range(len(faces.polys))), faces.polys)
+
     def test_a_large_face_is_cut_across_its_longest_edges_into_few_triangles(self):
         # (a square fanned from its middle into long thin triangles first: cut across their longest edges, they come
         # to no more than three times as many triangles as an even cut to that edge length)

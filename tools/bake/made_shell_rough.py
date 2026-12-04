@@ -13,7 +13,11 @@ cut finer to a grain and its points moved by a seeded pattern of given depths, i
 Everything is in the record's frame, so parts that share points move them alike. The faces are cut into triangles,
 each edge longer than the finest grain's half (CUT_SHARE, never under FINEST) split at its middle, again until none
 is; an edge is split by its own length alone, so two faces that share an edge share its new points too (a part cut
-beside a part rough at the same grain has no crack). A point moves along its normal there (the mean of its faces',
+beside a part rough at the same grain has no crack). Beside a part cut finer (a top rough at a grain of 96 against
+its face at 32), the finer part's points stand on the coarser's edge: conform splits each rough triangle at the points
+of the shape's open edges that lie along its own open edges, so the two meet point for point (S8's high ground: the
+top's crest edges 26 to 41 long against its face's 10 to 14, T-junctions the game draws as a broken line of sky along
+the crest). A point moves along its normal there (the mean of its faces',
 by area) by the layers' pattern, summed: value noise on a lattice of `grain`, each lattice point's value from a hash of
 its place, the seed and the layer, joined smoothly (quintic) between. Not moved: points of a level area, and the
 part's own open edges (where it meets another part, the ground or its own end), so a rough face keeps meeting a top,
@@ -262,6 +266,102 @@ def refine(tris, longest):
             raise prof.ProfileError('rough', 'a rough part cut finer than %d triangles: make its grain larger or the part '
                                     'smaller' % MAX_TRIANGLES)
     return tris
+
+
+ON_EDGE = 0.01              # conform: a point this near an open edge, between its ends, stands on it
+MERGE = 0.05                # and one this near an end of it, or the last point taken, is taken as that one
+
+
+def conform(polys, eligible):
+    """The polygons with each triangle of `eligible` (indices: a rough part's) split where a point of the shape's open
+    edges stands on one of its own open edges (between its ends, within ON_EDGE): fanned from its middle through its
+    corners and those points, their attributes taken along the edge, so parts cut to different grains meet point for
+    point. Returns the new list (the others as they were)."""
+    eligible = set(eligible)
+    count = {}
+    for poly in polys:
+        pts = poly['points']
+        for k in range(len(pts)):
+            e = frozenset((_key(pts[k]), _key(pts[(k + 1) % len(pts)])))
+            count[e] = count.get(e, 0) + 1
+    ends = {}
+    for e, n in count.items():
+        if n == 1:
+            for key in e:
+                ends[key] = key
+    if not ends:
+        return polys
+    cell = 8.0
+    grid = {}
+    for key in ends:
+        grid.setdefault((int(math.floor(key[0] / cell)), int(math.floor(key[1] / cell)), int(math.floor(key[2] / cell))),
+                        []).append(key)
+
+    def on(a, b):
+        """The open edges' points standing on the edge a-b, as (t, point) in order along it."""
+        ab = [b[i] - a[i] for i in range(3)]
+        ll = sum(v * v for v in ab)
+        if ll < 1e-12:
+            return []
+        lo = [int(math.floor((min(a[i], b[i]) - ON_EDGE) / cell)) for i in range(3)]
+        hi = [int(math.floor((max(a[i], b[i]) + ON_EDGE) / cell)) for i in range(3)]
+        found = []
+        for i in range(lo[0], hi[0] + 1):
+            for j in range(lo[1], hi[1] + 1):
+                for k in range(lo[2], hi[2] + 1):
+                    for q in grid.get((i, j, k), ()):
+                        t = sum((q[m] - a[m]) * ab[m] for m in range(3)) / ll
+                        if t <= 1e-6 or t >= 1 - 1e-6:
+                            continue
+                        d = math.sqrt(sum((a[m] + ab[m] * t - q[m]) ** 2 for m in range(3)))
+                        if d <= ON_EDGE and min(math.dist(q, a), math.dist(q, b)) > MERGE:
+                            found.append((t, q))
+        kept = []
+        for t, q in sorted(found):
+            # (a point nearer than MERGE to the last one kept is taken as it: no sliver between the two)
+            if not kept or math.dist(q, kept[-1][1]) > MERGE:
+                kept.append((t, q))
+        return kept
+
+    def lerp(x, y, t):
+        return tuple(x[i] + (y[i] - x[i]) * t for i in range(len(x)))
+    out = []
+    for index, poly in enumerate(polys):
+        pts = poly['points']
+        if index not in eligible or len(pts) != 3:
+            out.append(poly)
+            continue
+        normals = poly.get('normals')
+        colours = poly.get('colours')
+        corners = [dict(p=tuple(pts[k]), n=tuple(normals[k]) if normals else None, uv=tuple(poly['uv0'][k]),
+                        cuv=tuple(poly['cuv'][k]), c=colours[k] if colours else None) for k in range(3)]
+        ring = []
+        for k in range(3):
+            a, b = corners[k], corners[(k + 1) % 3]
+            ring.append(a)
+            if count.get(frozenset((_key(a['p']), _key(b['p'])))) != 1:
+                continue
+            for t, q in on(a['p'], b['p']):
+                n = None
+                if a['n'] is not None and b['n'] is not None:
+                    v = lerp(a['n'], b['n'], t)
+                    ll = math.sqrt(sum(x * x for x in v)) or 1.0
+                    n = tuple(x / ll for x in v)
+                ring.append(dict(p=tuple(float(v) for v in q), n=n, uv=lerp(a['uv'], b['uv'], t),
+                                 cuv=lerp(a['cuv'], b['cuv'], t), c=a['c'] if t < 0.5 else b['c']))
+        if len(ring) == 3:
+            out.append(poly)
+            continue
+        mid = _mean_corner(corners)
+        for k in range(len(ring)):
+            tri = (mid, ring[k], ring[(k + 1) % len(ring)])
+            new = dict(poly, points=[c['p'] for c in tri], uv0=[c['uv'] for c in tri], cuv=[c['cuv'] for c in tri])
+            if normals:
+                new['normals'] = [c['n'] for c in tri]
+            if colours:
+                new['colours'] = [c['c'] for c in tri]
+            out.append(new)
+    return out
 
 
 # ---------------------------------------------------------------------------------------------------- moving the points

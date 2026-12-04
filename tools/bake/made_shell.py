@@ -437,6 +437,7 @@ def faces_of(shell):
     faces = made_mesh.Faces()
     colours = skin_colours(shell)
     longest = max_run(shell)
+    rough = []
     for k, part in enumerate(shell['parts']):
         point, vector = placer(part)
         # (a rough part is made apart, then cut finer and moved into the shape's faces: made_shell_rough.py)
@@ -450,11 +451,16 @@ def faces_of(shell):
             if part.get('rough'):
                 for key, chart in out.faces.charts.items():
                     faces.charts.setdefault(key, chart)
-                faces.polys += made_shell_rough.roughen(out.faces.polys, part['rough'])
+                made = made_shell_rough.roughen(out.faces.polys, part['rough'])
+                rough += range(len(faces.polys), len(faces.polys) + len(made))
+                faces.polys += made
         except prof.ProfileError as error:
             raise ShellError(error.code, str(error))
     if not faces.polys:
         raise ShellError('empty', 'the shape has no faces')
+    if rough:
+        # (rough parts cut to different grains meet point for point: made_shell_rough.conform)
+        faces.polys = made_shell_rough.conform(faces.polys, rough)
     made_shell_skin.apply(faces, shell)
     return faces
 
