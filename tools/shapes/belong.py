@@ -18,7 +18,8 @@ maker's. Run from check.py, which reads the target; every finding is to judge.
   game's own rule too (F-313): the tiles under a made piece that an engine line finds a floor on but the map leaves
   without one, because the piece's collision fills the tile over it at its middle (`lost_floors`: the build's
   standing-room step, tile_build.py); where its drawing stands HEADROOM or more over them they must be none (its
-  collision comes lower than it looks: a chord under an arch).
+  collision comes lower than it looks: a chord under an arch), and where nothing of it is drawn over their middles
+  they are to judge (a tile the piece stands too near, as inside a tight curve).
 """
 import json
 import math
@@ -198,16 +199,22 @@ def f5_stands(target, made, gap=GAP, headroom=HEADROOM, stands=STANDS):
                 mine = scene.subset([k]).rays()
                 up = mine.hit(pts + [0, 0, 8.0], np.broadcast_to([0.0, 0.0, 1.0], pts.shape), far=1000.0)
                 h = np.where(up['triangle'] >= 0, up['distance'] + 8.0, np.inf)
-                tall = h >= headroom
+                # under its drawing, with room under it as drawn: a trap (must be none); beside it, nothing of it
+                # over the tile's middle: a tile the piece stands too near (to judge)
+                tall = np.isfinite(h) & (h >= headroom)
+                beside = ~np.isfinite(h)
                 if tall.any():
                     least = float(h[tall].min())
-                    drawn = 'drawn %.0f or more over them' % least if np.isfinite(least) else 'not drawn over them'
-                    out.append(Finding('F5', MUST, '%s takes the floor from %d tiles under it though it is %s: its '
-                                       'collision fills the tile over each at its middle (the game\'s standing box, '
-                                       '40 wide, 124 to 156 over its level\'s base: F-313)' % (
-                                           pk.label, int(tall.sum()), drawn),
-                                       place=pts[tall].mean(0), pieces=[pk.label],
-                                       size=least if np.isfinite(least) else None, tiles=int(tall.sum())))
+                    out.append(Finding('F5', MUST, '%s takes the floor from %d tiles under it though it is drawn %.0f '
+                                       'or more over them: its collision fills the tile over each at its middle (the '
+                                       'game\'s standing box, 40 wide, 124 to 156 over its level\'s base: F-313)' % (
+                                           pk.label, int(tall.sum()), least),
+                                       place=pts[tall].mean(0), pieces=[pk.label], size=least, tiles=int(tall.sum())))
+                if beside.any():
+                    out.append(Finding('F5', JUDGE, '%s stands within the game\'s standing box of %d tiles\' middles '
+                                       'beside it (40 wide, 124 to 156 over its level\'s base: F-313): they get no '
+                                       'floor' % (pk.label, int(beside.sum())),
+                                       place=pts[beside].mean(0), pieces=[pk.label], tiles=int(beside.sum())))
         rows.append(row)
         if low:
             least = min(h for _, h in low)

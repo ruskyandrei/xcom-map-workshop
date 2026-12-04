@@ -507,8 +507,8 @@ def p3_p4(tiles, scene, inside, links):
     see = {k for k in range(len(scene.pieces)) if len(scene.of(k)) and scene.see_through[scene.of(k)].mean() > 0.5}
     pairs = hull_pairs(tiles, inside)
     kinds = {}
-    bad = {'walk': [], 'seen': [], 'door shut': [], 'gap shut': [], 'gap unseen': [], 'no collision': [],
-           'bare collision': []}
+    bad = {'walk': [], 'seen': [], 'game walk': [], 'game seen': [], 'door shut': [], 'gap shut': [],
+           'gap unseen': [], 'no collision': [], 'bare collision': []}
     for a, b in pairs:
         pa, pb = tiles.centre(a), tiles.centre(b)
         base = max(pa[2], pb[2])
@@ -525,7 +525,13 @@ def p3_p4(tiles, scene, inside, links):
             scene.pieces[k].lo is not None and (scene.pieces[k].lo[:2] - 16 <= mid[:2]).all()
             and (mid[:2] <= scene.pieces[k].hi[:2] + 16).all() and scene.pieces[k].lo[2] <= base + 120
             and scene.pieces[k].hi[2] >= base + 40 for k in doors)
-        through = bool(hit_pieces) and hit_pieces <= see
+        # see-through by the faces the rays meet (a window's glass, though most of its piece is its frame), or by
+        # pieces see-through as a whole
+        hit_tris = [int(x) for x in got['triangle'] if x >= 0]
+        through = (bool(hit_tris) and all(bool(scene.see_through[t]) for t in hit_tris)) or (
+            bool(hit_pieces) and hit_pieces <= see)
+        # a hull made only of the game's own pieces, as their maps have them (a window, a shop front): to judge
+        game_only = bool(hit_pieces) and not any(scene.pieces[k].made for k in hit_pieces)
         kind = 'door' if door else 'see-through' if through else 'hull' if drawn.all() else 'gap' if not drawn.any() \
             else 'part'
         kinds[kind] = kinds.get(kind, 0) + 1
@@ -535,9 +541,9 @@ def p3_p4(tiles, scene, inside, links):
         sight = world.trace(pa + eye, pb + eye, kind='sight')
         seen = sight is None
         if kind == 'hull' and walked:
-            bad['walk'].append((a, b))
+            bad['game walk' if game_only else 'walk'].append((a, b))
         if kind == 'hull' and seen:
-            bad['seen'].append((a, b))
+            bad['game seen' if game_only else 'seen'].append((a, b))
         if kind == 'door' and not walked:
             bad['door shut'].append((a, b))
         if kind == 'gap' and not walked:
@@ -559,6 +565,8 @@ def p3_p4(tiles, scene, inside, links):
                 bad['bare collision'].append((a, b, h))
     words = {'walk': (MUST, 'P3', 'a soldier walks through the drawn hull'),
              'seen': (MUST, 'P3', 'sight passes through the drawn hull'),
+             'game walk': (JUDGE, 'P3', 'a soldier walks through a game piece of the hull, as its map has it'),
+             'game seen': (JUDGE, 'P3', 'sight passes through a game piece of the hull, as its map has it'),
              'door shut': (MUST, 'P3', 'a door no soldier walks through'),
              'gap shut': (JUDGE, 'P3', 'a gap in the drawn hull no soldier walks through'),
              'gap unseen': (JUDGE, 'P3', 'a gap or see-through face that sight does not pass'),

@@ -63,6 +63,7 @@ from geometry import LEVEL, TILE  # noqa: E402
 import sheets  # noqa: E402
 
 MUST, JUDGE = 'must be none', 'to judge'
+GAME_OWN = " (the game's own piece as its map has it)"   # a finding about one game piece's own mesh is to judge
 HEAD = 96.0             # a seed's height over its floor: about a soldier's head
 DIRECTIONS = 2000       # G1's directions a seed (about 4.5 degrees apart)
 CLOSE = 2.0             # G3: an edge another surface comes this near is closed
@@ -358,10 +359,12 @@ def backs(scene, views, min_pixels=3):
             continue
         tri = scene.of(pc)
         see_through = bool(scene.see_through[tri].mean() > 0.5) if len(tri) else False
-        out.append(Finding('G2', JUDGE if see_through else MUST,
-                           'the back of a one-sided face of %s is seen (%d pixels in %s, %d in all)%s' % (
+        game = not scene.pieces[pc].made
+        out.append(Finding('G2', JUDGE if see_through or game else MUST,
+                           'the back of a one-sided face of %s is seen (%d pixels in %s, %d in all)%s%s' % (
                                scene.pieces[pc].label, c, cam.name, total,
-                               '; it is see-through, so from behind it draws nothing' if see_through else ''),
+                               '; it is see-through, so from behind it draws nothing' if see_through else '',
+                               GAME_OWN if game else ''),
                            place=place, pieces=[scene.pieces[pc].label], toward=cam.eye, pixels=total, view=cam.name))
     return out
 
@@ -383,10 +386,12 @@ def backs_from_rays(scene, rays, seeds, min_rays=3):
         si = np.argwhere(mine)[:, 0]
         pts = rays['point'][mine]
         see_through = bool(rays['see_through'][mine].mean() > 0.5)
-        out.append(Finding('G2', JUDGE if see_through else MUST,
-                           'the back of a one-sided face of %s is seen from inside (%d rays from %d seeds)%s' % (
+        game = not scene.pieces[pc].made
+        out.append(Finding('G2', JUDGE if see_through or game else MUST,
+                           'the back of a one-sided face of %s is seen from inside (%d rays from %d seeds)%s%s' % (
                                scene.pieces[pc].label, n, len(np.unique(si)),
-                               '; it is see-through, so from behind it draws nothing' if see_through else ''),
+                               '; it is see-through, so from behind it draws nothing' if see_through else '',
+                               GAME_OWN if game else ''),
                            place=pts.mean(0), pieces=[scene.pieces[pc].label], toward=seeds[np.bincount(si).argmax()],
                            rays=n, view='inside'))
     return out
@@ -808,7 +813,10 @@ def flicker(scene, pieces, angle=FLICKER['angle'], gap=FLICKER['gap'], area=FLIC
         what = ('faces of %s and %s lie in one plane over one another: %.0f square units' % (names[0], names[1], shared)
                 if ka[0] != kb[0] else 'two materials of %s lie in one plane over one another: %.0f square units' % (
                     names[0], shared))
-        out.append(Finding('G6', MUST, what, place=place, pieces=names, size=math.sqrt(shared),
+        # one game piece's own two materials, as its map has it: to judge
+        own = ka[0] == kb[0] and not scene.pieces[ka[0]].made
+        out.append(Finding('G6', JUDGE if own else MUST, what + (GAME_OWN if own else ''), place=place, pieces=names,
+                           size=math.sqrt(shared),
                            toward=place + normal * 300, area=shared, triangles=count))
     return out
 

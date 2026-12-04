@@ -121,6 +121,14 @@ class Backs(unittest.TestCase):
         got = check.leaks(scene, BOX, fx.seeds(), directions=DIRECTIONS)
         self.assertEqual(check.backs_from_rays(scene, got['rays'], got['seeds']), [])
 
+    def test_a_game_piece_s_own_back_is_to_judge(self):
+        scene = scene_of(inside_out(fx.room(), 'wall -y'))
+        scene.pieces[[p.name for p in scene.pieces].index('wall -y')].made = False
+        got = check.leaks(scene, BOX, fx.seeds(), directions=DIRECTIONS)
+        found = check.backs_from_rays(scene, got['rays'], got['seeds'])
+        self.assertEqual([f.list for f in found], [check.JUDGE])
+        self.assertIn("the game's own piece", found[0].what)
+
 
 class OpenEdges(unittest.TestCase):
     """G3: edges one triangle alone uses, closed by nothing within two units, that a view sees."""
@@ -217,6 +225,17 @@ class Flicker(unittest.TestCase):
         self.assertAlmostEqual(got[0].extra['area'], 100 * 100, delta=1.0)
         self.assertEqual(sorted(got[0].pieces), ['a', 'b'])
         self.assertEqual(check.flicker(scene_of({'a': a, 'b': fx.rect(2, 2.0, 100, 300, 100, 300, 1)}), [0, 1]), [])
+
+    def test_one_game_piece_s_two_materials_in_one_plane_are_to_judge_and_two_pieces_are_not(self):
+        scene = scene_of({'a': np.concatenate([fx.rect(2, 0.0, 0, 200, 0, 200, 1), fx.rect(2, 0.1, 50, 150, 50, 150, 1)])})
+        scene.material[:] = 1
+        scene.material[len(scene.material) // 2:] = 2
+        scene.pieces[0].made = False
+        got = check.flicker(scene, [0])
+        self.assertEqual([f.list for f in got], [check.JUDGE])
+        two = scene_of({'a': fx.rect(2, 0.0, 0, 200, 0, 200, 1), 'b': fx.rect(2, 0.2, 100, 300, 100, 300, 1)})
+        two.pieces[0].made = two.pieces[1].made = False
+        self.assertEqual([f.list for f in check.flicker(two, [0, 1])], [check.MUST])
 
     def test_a_large_face_over_small_ones_is_found(self):
         # a big triangle's box spans many cells: it is set against all the others
