@@ -201,58 +201,55 @@ def _middle(a, b, at):
 
 
 def refine(tris, longest):
-    """The triangles cut until no edge is longer than `longest` (each edge by its own length: two triangles that
-    share an edge cut it alike)."""
+    """The triangles cut until no edge is longer than `longest`, each always across its longest edge first (longest
+    edge bisection: the triangles keep their shape as they get smaller, and two triangles that share an edge cut it
+    alike)."""
     mids = {}
+
+    def length(c, k):
+        return math.dist(c[k]['p'], c[(k + 1) % 3]['p'])
+
+    def edge(c, k):
+        return frozenset((_key(c[k]['p']), _key(c[(k + 1) % 3]['p'])))
+
+    def longest_edge(c):
+        return max(range(3), key=lambda k: (length(c, k), sorted(edge(c, k))))
     for _ in range(64):
-        marked = set()
-        for t in tris:
-            for k in range(3):
-                a, b = t['c'][k]['p'], t['c'][(k + 1) % 3]['p']
-                if math.dist(a, b) > longest:
-                    marked.add(frozenset((_key(a), _key(b))))
+        marked = {edge(t['c'], longest_edge(t['c'])) for t in tris if max(length(t['c'], k) for k in range(3)) > longest}
         if not marked:
             return tris
+        # (a triangle with any edge cut is cut across its longest too: no triangle split off a short side)
+        while True:
+            more = set()
+            for t in tris:
+                c = t['c']
+                if any(edge(c, k) in marked for k in range(3)):
+                    e = edge(c, longest_edge(c))
+                    if e not in marked:
+                        more.add(e)
+            if not more:
+                break
+            marked |= more
+
+        def split(c):
+            cut = [k for k in range(3) if edge(c, k) in marked]
+            if not cut:
+                return [c]
+            k = max(cut, key=lambda i: (length(c, i), sorted(edge(c, i))))
+            key = edge(c, k)
+            if key not in mids:
+                a, b = sorted((c[k]['p'], c[(k + 1) % 3]['p']))
+                mids[key] = tuple((a[i] + b[i]) / 2 for i in range(3))
+            m = _middle(c[k], c[(k + 1) % 3], mids[key])
+            return split([c[k], m, c[(k + 2) % 3]]) + split([m, c[(k + 1) % 3], c[(k + 2) % 3]])
         out = []
         for t in tris:
-            c = t['c']
-            cut = [frozenset((_key(c[k]['p']), _key(c[(k + 1) % 3]['p']))) in marked for k in range(3)]
-            if not any(cut):
-                out.append(t)
-                continue
-            m = []
-            for k in range(3):
-                if not cut[k]:
-                    m.append(None)
-                    continue
-                key = frozenset((_key(c[k]['p']), _key(c[(k + 1) % 3]['p'])))
-                if key not in mids:
-                    a, b = sorted((c[k]['p'], c[(k + 1) % 3]['p']))
-                    mids[key] = tuple((a[i] + b[i]) / 2 for i in range(3))
-                m.append(_middle(c[k], c[(k + 1) % 3], mids[key]))
-            out += [dict(t, c=list(x)) for x in _split(c, m)]
+            out += [t] if not any(edge(t['c'], k) in marked for k in range(3)) else                 [dict(t, c=list(x)) for x in split(t['c'])]
         tris = out
         if len(tris) > MAX_TRIANGLES:
             raise prof.ProfileError('rough', 'a rough part cut finer than %d triangles: make its grain larger or the part '
                                     'smaller' % MAX_TRIANGLES)
     return tris
-
-
-def _split(c, m):
-    """A triangle's corners c and the middles m of its edges that are cut (None where not): its new triangles."""
-    n = sum(x is not None for x in m)
-    if n == 3:
-        return [(c[0], m[0], m[2]), (m[0], c[1], m[1]), (m[2], m[1], c[2]), (m[0], m[1], m[2])]
-    # turned so the first cut edge is edge 0 (and for two cuts, the second edge 1 or 2)
-    k = next(i for i in range(3) if m[i] is not None and (n == 1 or m[(i + 1) % 3] is not None or m[(i + 2) % 3] is None))
-    cc = [c[(k + i) % 3] for i in range(3)]
-    mm = [m[(k + i) % 3] for i in range(3)]
-    if n == 1:
-        return [(cc[0], mm[0], cc[2]), (mm[0], cc[1], cc[2])]
-    if mm[1] is not None:       # edges 0 and 1
-        return [(mm[0], cc[1], mm[1]), (cc[0], mm[0], mm[1]), (cc[0], mm[1], cc[2])]
-    # edges 0 and 2
-    return [(cc[0], mm[0], mm[2]), (mm[0], cc[1], cc[2]), (mm[2], mm[0], cc[2])]
 
 
 # ---------------------------------------------------------------------------------------------------- moving the points

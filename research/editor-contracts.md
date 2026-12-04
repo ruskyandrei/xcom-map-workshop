@@ -255,7 +255,9 @@ steep, from, to, seed, wobble, grain, edge?: {colour, z, blend}}`: `made_shell_s
 painted skin whose material mixes nothing by painted colour and a ground skin whose material does but has no paint
 (`shell-paint`, from the paint catalogue `tools/bake/looks/paint.json`), and a rough ground part with no level area
 whose pattern may lift its drawn top off its collision past check P10's 4 units or tilt it past 10 degrees
-(`shell-rough-top`). A surface counts toward `heights` (16,384 a surface).
+(`shell-rough-top`). A surface counts toward `heights` (16,384 a surface). A ground shape's mesh bounds take its
+collision in (the game's occupancy step passes over a flat, narrow mesh: a top drawn alone over its solid would
+leave the tiles under it floors of their own).
 
 ```json
 {

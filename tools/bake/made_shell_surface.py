@@ -582,19 +582,29 @@ def collision(part, tolerance, thickness, mode, index):
     for i0, j0, i1, j1 in _blocks(g, tolerance):
         square = [(i0 * g.cell, j0 * g.cell), (i1 * g.cell, j0 * g.cell), (i1 * g.cell, j1 * g.cell),
                   (i0 * g.cell, j1 * g.cell)]
+        h = [g.at(i0, j0), g.at(i1, j0), g.at(i1, j1), g.at(i0, j1)]
+        if i1 - i0 == 1 and j1 - j0 == 1 and abs(h[0] + h[2] - h[1] - h[3]) / 2 > LAND_STAND:
+            # (a twisted cell as two pieces along the diagonal it is drawn by: its top followed exactly)
+            k = (0, 1, 2, 3) if abs(h[0] - h[2]) <= abs(h[1] - h[3]) else (1, 2, 3, 0)
+            subjects = [[(square[a][0], square[a][1], h[a]) for a in (k[0], k[1], k[2])],
+                        [(square[a][0], square[a][1], h[a]) for a in (k[0], k[2], k[3])]]
+        else:
+            subjects = [None]
         sb = _box2(square)
         for piece, pb in zip(pieces, boxes):
             if pb[0] >= sb[2] or pb[2] <= sb[0] or pb[1] >= sb[3] or pb[3] <= sb[1]:
                 continue
-            poly = _clip_convex(square, piece)
-            if len(poly) < 3 or abs(outline.area(poly)) < 1.0:
-                continue
-            tops = [(x, y, _block_height(g, i0, j0, i1, j1, x, y)) for x, y in poly]
-            if mode == 'shell':
-                lows = [(x, y, z - thickness) for x, y, z in tops]
-            else:
-                lows = [(x, y, g.z0) for x, y, _ in tops]
-            out.append(tops + lows)
+            for tri in subjects:
+                poly = _clip_convex(square if tri is None else [(x, y) for x, y, _ in tri], piece)
+                if len(poly) < 3 or abs(outline.area(poly)) < 1.0:
+                    continue
+                tops = [(x, y, _block_height(g, i0, j0, i1, j1, x, y) if tri is None else _plane(tri, x, y))
+                        for x, y in poly]
+                if mode == 'shell':
+                    lows = [(x, y, z - thickness) for x, y, z in tops]
+                else:
+                    lows = [(x, y, g.z0) for x, y, _ in tops]
+                out.append(tops + lows)
     if mode != 'shell':
         out += _edge_pieces(part, g, ring)
     return out
@@ -613,10 +623,33 @@ def _block_height(g, i0, j0, i1, j1, x, y):
     return h00 * (1 - fx) * (1 - fy) + h10 * fx * (1 - fy) + h01 * (1 - fx) * fy + h11 * fx * fy
 
 
+def _plane(tri, x, y):
+    """The height over (x, y) of the plane through three points."""
+    (ax, ay, az), (bx, by, bz), (cx, cy, cz) = tri
+    d = (by - cy) * (ax - cx) + (cx - bx) * (ay - cy)
+    u = ((by - cy) * (x - cx) + (cx - bx) * (y - cy)) / d
+    v = ((cy - ay) * (x - cx) + (ax - cx) * (y - cy)) / d
+    return u * az + v * bz + (1 - u - v) * cz
+
+
+def _hull_height(g, i0, j0, i1, j1, x, y):
+    """The height of the top of a block's convex piece over (x, y): its four corners' upper hull, two planes along
+    the higher of its diagonals (over the bilinear top everywhere but its corners and edges)."""
+    fx = (x - i0 * g.cell) / ((i1 - i0) * g.cell)
+    fy = (y - j0 * g.cell) / ((j1 - j0) * g.cell)
+    fx, fy = min(max(fx, 0.0), 1.0), min(max(fy, 0.0), 1.0)
+    h00, h10, h01, h11 = g.at(i0, j0), g.at(i1, j0), g.at(i0, j1), g.at(i1, j1)
+    if h00 + h11 >= h10 + h01:          # the diagonal 00 to 11
+        return h00 + (h10 - h00) * fx + (h11 - h10) * fy if fx >= fy else h00 + (h11 - h01) * fx + (h01 - h00) * fy
+    if fx + fy <= 1:                    # the diagonal 10 to 01
+        return h00 + (h10 - h00) * fx + (h01 - h00) * fy
+    return h11 + (h11 - h01) * (fx - 1) + (h11 - h10) * (fy - 1)
+
+
 def _blocks(g, tolerance):
     """The grid's cells merged into square blocks (a power of two cells a side, cut at the grid's end) while the
-    heights within each stay within LAND_STAND of the block's bilinear top where it is under STEEP degrees, within
-    `tolerance` where steeper: [(i0, j0, i1, j1)] grid points. Heights too uneven for MAX_BLOCKS blocks at those
+    heights within each stay within LAND_STAND of the block's bilinear top where any of its cells is under STEEP
+    degrees, within `tolerance` where all are steeper: [(i0, j0, i1, j1)] grid points. Heights too uneven for MAX_BLOCKS blocks at those
     limits are taken at twice them, and again, until they fit (check P10 then finds the feet that stray)."""
     stand, steep = LAND_STAND, tolerance
     while True:
@@ -636,20 +669,20 @@ def _blocks_within(g, stand, tolerance):
     out = []
 
     def fits(i0, j0, i1, j1):
-        worst, steep = 0.0, 0.0
+        worst, gentlest = 0.0, 90.0
         for j in range(j0, j1 + 1):
             for i in range(i0, i1 + 1):
                 h = g.at(i, j)
-                worst = max(worst, abs(h - _block_height(g, i0, j0, i1, j1, i * g.cell, j * g.cell)))
+                worst = max(worst, abs(h - _hull_height(g, i0, j0, i1, j1, i * g.cell, j * g.cell)))
         for j in range(j0, j1):
             for i in range(i0, i1):
                 gx = (g.at(i + 1, j) - g.at(i, j)) / g.cell
                 gy = (g.at(i, j + 1) - g.at(i, j)) / g.cell
-                steep = max(steep, math.degrees(math.atan(math.hypot(gx, gy))))
-        # (the convex hull of a block's corners takes the higher of its two diagonals: that twist counts too)
-        twist = abs(g.at(i0, j0) + g.at(i1, j1) - g.at(i1, j0) - g.at(i0, j1)) / 2
-        limit = stand if steep < STEEP else tolerance
-        return max(worst, twist) <= limit
+                gentlest = min(gentlest, math.degrees(math.atan(math.hypot(gx, gy))))
+        # (measured against the piece's own top, its corners' upper hull; a block with any cell a unit can stand on
+        # is held to the standing limit; a single cell too twisted is made as two pieces: collision)
+        limit = stand if gentlest < STEEP else tolerance
+        return worst <= limit
 
     def split(i0, j0, s):
         i1, j1 = min(i0 + s, g.columns - 1), min(j0 + s, g.rows - 1)

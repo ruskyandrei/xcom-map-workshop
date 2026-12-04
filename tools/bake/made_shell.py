@@ -603,12 +603,13 @@ def build(shell, template=None):
     if cut is None:
         if len(parts) > 1:
             raise ShellError('cut', 'the shape is made as %d meshes: each is built with its cut' % len(parts))
-        return dict(_assemble(whole, faces, parts[0], template, ''), solids=solids(whole))
+        return _covering(dict(_assemble(whole, faces, parts[0], template, ''), solids=solids(whole)), whole)
     k, n = cut
     if n != len(parts):
         raise ShellError('cut', 'the shape is made as %d meshes, not the %d its cut says: compile it again' % (len(parts), n))
     boxes = [_box_of(faces, members) for members in parts]
-    return dict(_assemble(whole, faces, parts[k], template, '|%d/%d' % (k, n)), solids=_shared(solids(whole), boxes)[k])
+    return _covering(dict(_assemble(whole, faces, parts[k], template, '|%d/%d' % (k, n)),
+                          solids=_shared(solids(whole), boxes)[k]), whole)
 
 
 def build_all(shell, template=None):
@@ -618,11 +619,30 @@ def build_all(shell, template=None):
     faces = faces_of(whole)
     parts = groups(whole, faces)
     if len(parts) == 1:
-        return [dict(_assemble(whole, faces, parts[0], template, ''), solids=solids(whole))]
+        return [_covering(dict(_assemble(whole, faces, parts[0], template, ''), solids=solids(whole)), whole)]
     boxes = [_box_of(faces, members) for members in parts]
     shared = _shared(solids(whole), boxes)
-    return [dict(_assemble(whole, faces, members, template, '|%d/%d' % (k, len(parts))), solids=shared[k])
+    return [_covering(dict(_assemble(whole, faces, members, template, '|%d/%d' % (k, len(parts))), solids=shared[k]), whole)
             for k, members in enumerate(parts)]
+
+
+def _covering(built, shell):
+    """A ground shape's mesh bounds grown to take its collision in: the game's occupancy step reads a piece's mesh
+    bounds and passes over one whose box is flat (under 2 units half-high) and under 192 half-wide, so a top drawn
+    alone over its solid would fill no tile, and the floor search, starting inside the solid, would give the tiles
+    under the top floors of their own (S6's E11 specimens; tile_world's occupancy rule)."""
+    if shell.get('role') != 'ground' or not built.get('solids'):
+        return built
+    import gen_mesh
+    pts = [tuple(v) for v in built['mesh']['lods'][0]['positions']]
+    for e in built['solids']:
+        if isinstance(e, dict):
+            pts += [tuple(c) for c in e['VertexData']]
+        else:
+            lo, hi = e
+            pts += [tuple(lo), tuple(hi)]
+    built['mesh']['bounds'] = gen_mesh.bounds_of(pts)
+    return built
 
 
 def canonical(shell):

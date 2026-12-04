@@ -249,6 +249,16 @@ class Rough(unittest.TestCase):
         open_ = [k for k, n in count.items() if n == 1]
         self.assertTrue(all(max(a[2], b[2]) <= 1e-6 for a, b in open_), [k for k in open_ if max(k[0][2], k[1][2]) > 1e-6][:3])
 
+    def test_a_large_face_is_cut_across_its_longest_edges_into_few_triangles(self):
+        # (a square fanned from its middle into long thin triangles first: cut across their longest edges, they come
+        # to no more than three times as many triangles as an even cut to that edge length)
+        top = dict(kind='plate', outline=[[0, 0], [384, 0], [384, 384], [0, 384]], z0=-8, z1=64, faces=['top'],
+                   rough=dict(seed=3, layers=[dict(grain=32, depth=1)]))
+        faces = made_shell.faces_of(ground(top))
+        target = made_shell_rough.target(top['rough'])
+        self.assertLessEqual(len(faces.polys), 3 * 384 * 384 / (target * target / 4))
+        self.assertLessEqual(max(math.dist(a, b) for a, b in edges(faces, 6)), target + 2 * 1 + 1e-6)
+
     def test_flat_shading_drops_corner_normals_and_smooth_keeps_creases(self):
         flat = made_shell.faces_of(plateau(FACE_ROUGH))
         self.assertFalse(any('normals' in p for p in flat.polys if p['chart'][0] == 'sweep'))
@@ -390,12 +400,58 @@ class LandCollision(unittest.TestCase):
                 worst = max(worst, abs(top - drawn))
         self.assertLessEqual(worst, made_shell_surface.LAND_STAND + 1.0)
 
+    def test_its_collision_follows_every_slope_a_unit_can_stand_on(self):
+        # a rise 128 high on a round outline, its sides near 50 degrees at the foot and gentler above (the S6 E12
+        # mound): blocks with any cell under 45 degrees are held to the standing limit, measured against the pieces'
+        # own tops, and a single cell too twisted for one piece is made as two along its drawn diagonal
+        cell, n, c = 32.0, 25, 384.0
+        heights = []
+        for j in range(n):
+            for i in range(n):
+                d = 330 - math.hypot(i * cell - c, j * cell - c)
+                s = min(max(d / 165, 0.0), 1.0)
+                heights.append(round(128 * s * s * (3 - 2 * s), 3))
+        ring = [[c + 330 * math.cos(2 * math.pi * k / 16), c + 330 * math.sin(2 * math.pi * k / 16)] for k in range(16)]
+        part = dict(kind='surface', outline=ring, cell=cell, rows=n, columns=n, heights=heights, z0=-8.0)
+        shell = ground(part)
+        solids, faces = made_shell.solids(shell), made_shell.faces_of(shell)
+        worst = 0.0
+        for x in range(80, 700, 23):
+            for y in range(80, 700, 29):
+                h = [drawn_height(faces, x + dx, y + dy) for dx, dy in ((0, 0), (4, 0), (0, 4))]
+                if None in h or h[0] < 1.0:
+                    continue
+                if math.degrees(math.atan(math.hypot(h[1] - h[0], h[2] - h[0]) / 4)) >= 45:
+                    continue
+                worst = max(worst, abs(collision_top(solids, x, y) - h[0]))
+        self.assertLessEqual(worst, 4.0)
+
+    def test_a_twisted_cell_is_made_as_two_pieces_along_its_drawn_diagonal(self):
+        part = dict(kind='surface', outline=[[0, 0], [32, 0], [32, 32], [0, 32]], cell=32.0, rows=2, columns=2,
+                    heights=[30.0, 6.0, 4.0, 2.0], z0=-8.0)
+        solids = made_shell.solids(ground(part))
+        faces = made_shell.faces_of(ground(part))
+        self.assertGreaterEqual(len(solids), 2)
+        for x, y in ((16, 16), (8, 24), (24, 8), (4, 4), (28, 28)):
+            self.assertAlmostEqual(collision_top(solids, x, y), drawn_height(faces, x, y), places=3)
+
     def test_heights_too_uneven_for_its_blocks_are_followed_more_loosely(self):
         part = mound(rows=64, columns=64, cell=24.0)
         part['heights'] = [h + 0.5 * ((k * 7919) % 13) for k, h in enumerate(part['heights'])]
         part['outline'] = [[24, 24], [1488, 24], [1488, 1488], [24, 1488]]
         self.assertGreater(len(made_shell_surface._blocks_within(made_shell_surface.Grid(part), 3.0, 12.0)), 2000)
         self.assertLessEqual(len(made_shell.solids(ground(part))), made_shell_surface.MAX_BLOCKS)
+
+    def test_a_ground_shape_s_mesh_bounds_take_its_collision_in(self):
+        # (the game's occupancy step passes over a piece whose mesh bounds are flat and narrow: a top drawn alone over
+        # its solid would leave the tiles under it floors of their own)
+        top = dict(kind='plate', outline=[[0, 0], [300, 0], [300, 300], [0, 300]], z0=-8, z1=128, faces=['top'])
+        built = made_shell.build(ground(top))
+        cz, hz = built['mesh']['bounds'][2], built['mesh']['bounds'][5]
+        self.assertAlmostEqual(cz - hz, -8.0, places=3)
+        self.assertAlmostEqual(cz + hz, 128.0, places=3)
+        flat = made_shell.build(dict(ground(top), role='structure'))
+        self.assertAlmostEqual(flat['mesh']['bounds'][5], 0.0, places=3)
 
     def test_a_ramp_is_filled_under_its_floor(self):
         # (from its right side over to its left, so its floor faces up)
