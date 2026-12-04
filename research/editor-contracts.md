@@ -246,6 +246,17 @@ large for one mesh (65,535 vertices, or a lightmap over 1,024 texels a side) is 
 `<actor>_part<k>`, each with `shell.cut: [k, n]` (the k-th of n meshes, from 0): the compiler's own field, refused in
 a record (`malformed`, `shape: "cut"`).
 
+Stage S6 (4 December 2026, the ground role) adds, in version 1: the `surface` part (`outline`, `cell` 24 to 48,
+`rows`, `columns`, `heights` as one row of rows x columns numbers row by row, `z0`, `edge` [[out, down] ...],
+`skin`, `edgeSkin`: `tools/bake/made_shell_surface.py`); any part's `rough` (`{seed, layers: [{grain, depth}],
+shading, level: [{outline, z0?, z1?}]}`: `made_shell_rough.py`); a skin's map mode `box` and its `paint` (`{level,
+steep, from, to, seed, wobble, grain, edge?: {colour, z, blend}}`: `made_shell_skin.py`); collision mode `land`
+(`made_shell_land.py`), which a shape of the ground role takes when its collision names no mode. The compiler notes a
+painted skin whose material mixes nothing by painted colour and a ground skin whose material does but has no paint
+(`shell-paint`, from the paint catalogue `tools/bake/looks/paint.json`), and a rough ground part with no level area
+whose pattern may lift its drawn top off its collision past check P10's 4 units or tilt it past 10 degrees
+(`shell-rough-top`). A surface counts toward `heights` (16,384 a surface).
+
 ```json
 {
   "schema": "xcom-map-workshop/project",

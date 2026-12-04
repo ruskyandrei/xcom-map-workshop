@@ -355,6 +355,20 @@ class Shells(unittest.TestCase):
                    if p['extras']['materialSlot'] == 0)       # (the kerb's own skin; the other slot holds nothing)
         self.assertEqual(tris, sum(out['counts']['triangles'] for out in generated.made_shell.build_all(big)))
 
+    def test_a_made_ground_shape_is_drawn_with_its_paint(self):
+        # (a rough surface on a skin painted by slope: its corners' colours go with its mesh, as the Build writes them)
+        heights = [0.0 if (k % 7 in (0, 6) or k // 7 in (0, 6)) else 64.0 for k in range(49)]
+        surface = dict(kind='surface', outline=[[30, 30], [170, 30], [170, 170], [30, 170]], cell=32, rows=7, columns=7,
+                       heights=heights, z0=-8, rough=dict(seed=1, layers=[dict(grain=32, depth=2)]))
+        skin = dict(SKIN, map=dict(mode='box', repeat=256), paint=dict(level='ff59ffff', steep='ff1a40ff', wobble=0))
+        payload = generated.Meshes().shell(dict(role='ground', skins=[skin], parts=[surface]))
+        doc = gltf(payload)
+        (prim,) = doc['meshes'][0]['primitives']
+        self.assertIn('COLOR_0', prim['attributes'])
+        out = generated.made_shell.build(dict(role='ground', skins=[skin], parts=[surface]))
+        colours = {bytes(c) for c in out['mesh']['lods'][0]['colours']}
+        self.assertTrue({bytes.fromhex('ff59ffff'), bytes.fromhex('ff1a40ff')} <= colours, colours)
+
 
 if __name__ == '__main__':
     unittest.main()

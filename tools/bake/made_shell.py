@@ -11,10 +11,14 @@ a donor's template (the ground kind's way), its collision made apart from its dr
                the base map lacks it); `map` how its texture lies: mode 'run' (a sweep's: along the path by its
                repeat, across by the profile's bands) or 'flat' (a plate's: from above, by its origin, turn and
                repeat), `repeat` world units a repeat ([along, across] or one number), `offset` [u, v]; `colour`: the
-               painted colour its corners take (8 hex digits in the mesh's byte order, B G R A; left out, white)
+               painted colour its corners take (8 hex digits in the mesh's byte order, B G R A; left out, white);
+               map mode 'box' lays its texture by each face's own direction, and `paint` paints its corners by
+               slope (made_shell_skin.py)
     parts      [{kind: 'sweep' | 'turn' | 'plate', at: [x, y, z], turn: [pitch, yaw, roll] (degrees), ...}, ...]:
-               made_shell_sweep.py's, made_shell_turn.py's and made_shell_plate.py's numbers
-    collision  {mode: 'shell' | 'solid' | 'none' | 'given', tolerance, thickness, solids}: made_shell.solids
+               made_shell_sweep.py's, made_shell_turn.py's and made_shell_plate.py's numbers; kind 'surface',
+               made_shell_surface.py's; any part's `rough`, made_shell_rough.py's
+    collision  {mode: 'shell' | 'solid' | 'none' | 'given', tolerance, thickness, solids}: made_shell.solids; mode
+               'land' made_shell_land.py's (left out: 'land' for the ground role, else 'shell')
     light      {density}: lightmap texels a unit (left out, LIGHT_DENSITY)
     tolerance  how far a chord may stray from its arc (left out, TOLERANCE)
     cut        [k, n]: written by the compiler, never by hand: the shape is made as n meshes (MAX_VERTICES, the
@@ -41,8 +45,12 @@ import frac_slab
 import frac_wall
 import hulls
 import made_mesh
+import made_shell_land
 import made_shell_plate
 import made_shell_profile as prof
+import made_shell_rough
+import made_shell_skin
+import made_shell_surface
 import made_shell_sweep
 import made_shell_turn
 
@@ -65,6 +73,15 @@ LIMITS = dict(depth=9, parts=64, points=512, values=32768, heights=16384)
 RECIPE = dict(slots={}, colours=dict(outside='ffffffff', interior='ffffffff'),
               lightmap=dict(density=LIGHT_DENSITY, margin=2, interiorDensity=1.0, block=4))
 SKIN_MODES = ('run', 'flat')
+
+# the ground role's part, collision and texture mapping (made shells plan, stage S6): heights over an outline
+# (made_shell_surface.py), collision filled to a simplified surface (made_shell_land.py), a texture laid by each face's
+# own direction (made_shell_skin.py); any part may be made rough (made_shell_rough.py) and a skin painted by slope
+PART_KINDS += ('surface',)
+PART_MODULES['surface'] = made_shell_surface
+PART_FIELDS['surface'] = made_shell_surface.FIELDS
+MODES += ('land',)
+SKIN_MODES += ('box',)
 
 
 class ShellError(ValueError):
@@ -168,6 +185,7 @@ def check(shell):
             if key in part and not (isinstance(part[key], list) and len(part[key]) == n and all(_num(v) for v in part[key])):
                 raise ShellError('place', '%s: its %s is %d numbers' % (what, key, n))
         allowed = {'kind', 'at', 'turn'} | PART_FIELDS[part['kind']]
+        allowed |= {'rough'}        # (any part may be made rough: made_shell_rough.py)
         extra = sorted(set(part) - allowed)
         if extra:
             raise ShellError('field', '%s (a %s) has fields this editor does not know: %s' % (what, part['kind'], ', '.join(extra)))
@@ -175,6 +193,11 @@ def check(shell):
             PART_MODULES[part['kind']].check(part, len(skins), what)
         except prof.ProfileError as error:
             raise ShellError(error.code, str(error))
+        if 'rough' in part:
+            try:
+                made_shell_rough.check(part['rough'], what)
+            except prof.ProfileError as error:
+                raise ShellError(error.code, str(error))
     check_collision(shell.get('collision'), shell)
     cut = shell.get('cut')
     if cut is not None and not (isinstance(cut, list) and len(cut) == 2 and all(isinstance(v, int) and not isinstance(v, bool)
@@ -188,8 +211,12 @@ def check(shell):
 
 
 def check_skin(skin, k):
-    if not isinstance(skin, dict) or set(skin) - {'look', 'map', 'colour'}:
-        raise ShellError('skin', 'skin %d is {look, map, colour?}' % k)
+    if not isinstance(skin, dict) or set(skin) - {'look', 'map', 'colour', 'paint'}:
+        raise ShellError('skin', 'skin %d is {look, map, colour?, paint?}' % k)
+    if 'paint' in skin:
+        why = made_shell_skin.check_paint(skin['paint'], k)
+        if why:
+            raise ShellError('paint', why)
     look = skin.get('look')
     if not (isinstance(look, dict) and isinstance(look.get('mesh'), str) and isinstance(look.get('material'), str)
             and not set(look) - {'mesh', 'material', 'map', 'measure', 'slot'}):
@@ -242,7 +269,8 @@ def check_collision(c, shell):
 
 
 def default_mode(shell):
-    return 'shell'
+    """A shape's collision mode left out: 'land' for the ground role (made shells plan, 6.3), else 'shell'."""
+    return 'land' if isinstance(shell, dict) and shell.get('role') == 'ground' else 'shell'
 
 
 def role_of(shell):
@@ -371,17 +399,23 @@ def faces_of(shell):
     longest = max_run(shell)
     for k, part in enumerate(shell['parts']):
         point, vector = placer(part)
-        out = Surface(faces, point, vector, colours)
+        # (a rough part is made apart, then cut finer and moved into the shape's faces: made_shell_rough.py)
+        out = Surface(made_mesh.Faces() if part.get('rough') else faces, point, vector, colours)
         out.cut = (k, 0)
         try:
             if part['kind'] == 'sweep':
                 made_shell_sweep.build(part, out, shell['skins'], tol, k, longest)
             else:
                 PART_MODULES[part['kind']].build(part, out, shell['skins'], tol, k)
+            if part.get('rough'):
+                for key, chart in out.faces.charts.items():
+                    faces.charts.setdefault(key, chart)
+                faces.polys += made_shell_rough.roughen(out.faces.polys, part['rough'])
         except prof.ProfileError as error:
             raise ShellError(error.code, str(error))
     if not faces.polys:
         raise ShellError('empty', 'the shape has no faces')
+    made_shell_skin.apply(faces, shell)
     return faces
 
 
@@ -409,10 +443,14 @@ def solids(shell):
     for k, part in enumerate(shell['parts']):
         point, _ = placer(part)
         try:
-            if part['kind'] == 'sweep':
+            if mode == 'land':
+                pieces = made_shell_land.pieces(part, tol, thick, k, max_run(shell))
+            elif part['kind'] == 'sweep':
                 pieces = made_shell_sweep.collision(part, tol, thick, mode, k, max_run(shell))
             elif part['kind'] == 'turn':
                 pieces = made_shell_turn.collision(part, tol, thick, mode, k)
+            elif part['kind'] == 'surface':
+                pieces = made_shell_surface.collision(part, tol, thick, mode, k)
             else:
                 pieces = made_shell_plate.collision(part, tol, thick, k)
         except prof.ProfileError as error:

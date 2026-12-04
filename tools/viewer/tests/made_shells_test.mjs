@@ -42,6 +42,18 @@ assert.match(shellWords(shell).state, /2 parts \(plate, sweep\), 2 skins; collis
 assert.match(shellWords(shell).how, /no floor/);
 assert.equal(shellWords({ ...shell, role: 'ground' }).title, 'Made ground shape');
 
+// a made ground shape: a rough surface on a painted skin, filled up to its surface unless it says otherwise
+const surface = { kind: 'surface', outline: [[24, 24], [168, 24], [168, 168]], cell: 32, rows: 7, columns: 7,
+                  heights: Array.from({ length: 49 }, (_, k) => k % 5 === 0 ? 120 : 10), z0: -8, edge: [[6, 1]],
+                  rough: { seed: 1, layers: [{ grain: 32, depth: 3 }] } };
+const ground = { role: 'ground', skins: [{ ...skin('Pkg.Materials.Rock'), paint: { level: 'ff59ffff', steep: 'ff1a40ff' } }],
+                 parts: [surface] };
+assert.match(shellWords(ground).state, /1 part \(surface; 1 rough, 1 skin painted by slope\), 1 skin; collision: filled up to its surface/);
+assert.match(shellWords({ ...ground, collision: { mode: 'none' } }).state, /collision: none/);
+const groundBox = shellBox(ground);
+// (its highest height, its bottom, its edge's reach and its pattern's depth)
+assert.ok(groundBox[5] >= 120 + 3 && groundBox[4] <= -8 - 3 && groundBox[0] <= 24 - 24 - 3 && groundBox[1] >= 168 + 24, groundBox);
+
 // the loader: a made shape's address is fetched by POST with its numbers, any other loaded as it was
 const asked = [];
 globalThis.fetch = async (url, init) => { asked.push([url, init.method, JSON.parse(init.body)]);

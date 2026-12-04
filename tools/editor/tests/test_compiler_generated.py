@@ -814,5 +814,38 @@ class MadeShapes(unittest.TestCase):
         self.assertIn('malformed', codes(report))
 
 
+class MadeGround(unittest.TestCase):
+    """A made shape in the ground role (made shells plan, stage S6): a surface, rough and painted."""
+
+    ROCK = dict(look=dict(mesh='Pkg.Donor', material='RockPlateaus.Materials.RockPlateaus_Ground'), map=dict(mode='box'))
+    SURFACE = dict(kind='surface', outline=[[24, 24], [168, 24], [168, 168], [24, 168]], cell=32, rows=7, columns=7,
+                   heights=[float(k % 5) for k in range(49)], z0=-8)
+
+    def test_a_ground_surface_compiles_in_no_building_and_its_paint_and_rough_tops_are_noted(self):
+        rough = dict(self.SURFACE, rough=dict(seed=1, layers=[dict(grain=32, depth=6)]))
+        g = dict(kind='shell', version=1, shell=dict(role='ground', skins=[self.ROCK], parts=[rough]))
+        spec, report = compiled([made(g, name='XComLevelActor_1')])
+        self.assertTrue(report['ok'], refused(report))
+        self.assertEqual(noted(report, 'shell-'), ['shell-paint', 'shell-rough-top'])
+        self.assertIn('one colour', next(d['message'] for d in report['notes'] if d['code'] == 'shell-paint'))
+        _, native = compiler.native_split(spec)
+        (copy,) = native['copies']
+        self.assertEqual(copy['generated']['shell']['role'], 'ground')
+        # painted, and rough with its top kept level: nothing more to say
+        painted = dict(self.ROCK, paint=dict(level='ff59ffff', steep='ff1a40ff'))
+        level = dict(rough, rough=dict(rough['rough'], level=[dict(outline=[[24, 24], [168, 24], [168, 168]])]))
+        g = dict(g, shell=dict(g['shell'], skins=[painted], parts=[level]))
+        spec, report = compiled([made(g, name='XComLevelActor_1')])
+        self.assertTrue(report['ok'], refused(report))
+        self.assertEqual(noted(report, 'shell-'), [])
+
+    def test_a_surface_over_its_limit_of_heights_is_refused_by_name(self):
+        big = dict(self.SURFACE, rows=129, columns=128, heights=[0.0] * (129 * 128))
+        g = dict(kind='shell', version=1, shell=dict(role='ground', skins=[self.ROCK], parts=[big]))
+        spec, report = compiled([made(g, name='XComLevelActor_1')])
+        (err,) = [d for d in refused(report) if d['code'] == 'shell-limit']
+        self.assertEqual(err['limit'], 'heights')
+
+
 if __name__ == '__main__':
     unittest.main()

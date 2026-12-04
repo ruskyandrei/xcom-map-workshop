@@ -54,14 +54,20 @@ export function shellBox(shell) {
       const reach = reachOf(part.profile?.points) * scale * 1.5;
       for (const p of pts) for (const dx of [-reach, reach]) for (const dy of [-reach, reach]) for (const dz of [-reach, reach])
         corners.push([p[0] + dx, p[1] + dy, p[2] + dz]);
-    } else if (part.kind === 'plate') {
+    } else if (part.kind === 'plate' || part.kind === 'surface') {
       const pts = part.outline ?? [];
       const xs = pts.map(p => p[0]), ys = pts.map(p => p[1]);
       const span = Math.max(1, Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys));
-      const bulge = Math.max(0, ...pts.map(p => Math.abs(p[2]?.arc ?? 0))) * span;
+      // (a surface's edge reaches out by its profile, and its top up to its highest height; a rough part moves by
+      // its depths)
+      const reach = part.kind === 'surface' ? 4 * Math.max(0, ...(part.edge ?? []).map(p => p[0] ?? 0)) : 0;
+      const bulge = Math.max(0, ...pts.map(p => Math.abs(p[2]?.arc ?? 0))) * span + reach;
+      const top = part.kind === 'surface' ? Math.max(part.z0 ?? 0, ...(part.heights ?? [])) : part.z1 ?? 0;
       for (const x of [Math.min(...xs) - bulge, Math.max(...xs) + bulge]) for (const y of [Math.min(...ys) - bulge, Math.max(...ys) + bulge])
-        for (const z of [part.z0 ?? 0, part.z1 ?? 0]) corners.push([x, y, z]);
+        for (const z of [part.z0 ?? 0, top]) corners.push([x, y, z]);
     }
+    const rough = (part.rough?.layers ?? []).reduce((s, l) => s + (l.depth ?? 0), 0);
+    if (rough) for (const c of [...corners]) for (const d of [-rough, rough]) corners.push([c[0] + d, c[1] + d, c[2] + d]);
     const m = ROT(part.turn), at = part.at ?? [0, 0, 0];
     for (const c of corners) {
       const w = [0, 1, 2].map(k => c[0] * m[0][k] + c[1] * m[1][k] + c[2] * m[2][k] + at[k]);
@@ -105,11 +111,16 @@ export function shellWords(shell) {
   const parts = shell?.parts ?? [], skins = shell?.skins ?? [];
   const role = (shell?.role ?? 'structure') === 'ground' ? 'ground' : 'structure';
   const kinds = [...new Set(parts.map(p => p.kind))].sort();
-  const mode = shell?.collision?.mode ?? 'shell';
-  const collision = { shell: 'thin pieces behind its surface', solid: 'its parts filled', none: 'none (scenery)', given: 'solids given by hand' }[mode] ?? mode;
+  // (the ground role's collision is filled to its surface unless it says otherwise: made_shell.default_mode)
+  const mode = shell?.collision?.mode ?? (role === 'ground' ? 'land' : 'shell');
+  const collision = { shell: 'thin pieces behind its surface', solid: 'its parts filled', none: 'none (scenery)', given: 'solids given by hand',
+                      land: 'filled up to its surface' }[mode] ?? mode;
+  const rough = parts.filter(p => p.rough).length, painted = skins.filter(s => s.paint).length;
+  const extra = [rough ? `${rough} rough` : '', painted ? `${painted} skin${painted === 1 ? '' : 's'} painted by slope` : '']
+    .filter(Boolean).join(', ');
   return {
     title: role === 'ground' ? 'Made ground shape' : 'Made shape',
-    state: `${parts.length} part${parts.length === 1 ? '' : 's'} (${kinds.join(', ')}), ${skins.length} skin${skins.length === 1 ? '' : 's'}; collision: ${collision}`,
+    state: `${parts.length} part${parts.length === 1 ? '' : 's'} (${kinds.join(', ')}${extra ? `; ${extra}` : ''}), ${skins.length} skin${skins.length === 1 ? '' : 's'}; collision: ${collision}`,
     how: 'Shaped by a script (tools/shapes): it moves, turns, copies, pastes and groups as any piece does, by the same '
       + 'controls, and has no handles on its parts. '
       + (role === 'ground' ? 'Units walk on it as on made ground; it is in no building\'s floors.'

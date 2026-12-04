@@ -1,0 +1,463 @@
+"""Made shapes in the ground role (the made shells plan, stage S6): the surface part (made_shell_surface.py), rough on
+any part (made_shell_rough.py), the box mapping and the paint by slope with the paint catalogue (made_shell_skin.py),
+collision mode 'land' (made_shell_land.py), and a ground shape built into URB_Bar by the copy tool and read back."""
+import math
+from pathlib import Path
+import sys
+import tempfile
+import unittest
+
+import numpy as np
+
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE.parent))
+sys.path.insert(0, str(HERE))
+import fixtures  # noqa: E402,F401
+import made_shell  # noqa: E402
+import made_shell_rough  # noqa: E402
+import made_shell_skin  # noqa: E402
+import made_shell_surface  # noqa: E402
+
+ROCK = 'RockPlateaus.Materials.RockPlateaus_Ground'
+SKIN = dict(look=dict(mesh='Pkg.Meshes.Donor', material=ROCK), map=dict(mode='flat', repeat=256))
+BOXED = dict(SKIN, map=dict(mode='box', repeat=[256, 128]))
+LEVEL, STEEP = 'ff59ffff', 'ff1a40ff'
+
+
+def mound(rows=20, columns=20, cell=32.0, height=96.0, sides=24, edge=None):
+    """A round mound on its grid, its outline a ring of `sides` points inside its fall."""
+    cx, cy = (columns - 1) * cell / 2, (rows - 1) * cell / 2
+    r = min(cx, cy) * 0.9
+    heights = []
+    for j in range(rows):
+        for i in range(columns):
+            d = math.hypot(i * cell - cx, j * cell - cy) / r
+            heights.append(round(height * (1 - d * d), 3) if d < 1 else 0.0)
+    ring = [[cx + 0.95 * r * math.cos(2 * math.pi * k / sides), cy + 0.95 * r * math.sin(2 * math.pi * k / sides)]
+            for k in range(sides)]
+    part = dict(kind='surface', outline=ring, cell=cell, rows=rows, columns=columns, heights=heights, z0=-8.0)
+    if edge is not None:
+        part['edge'] = edge
+    return part
+
+
+def ground(*parts, skins=None, **kw):
+    return dict(dict(role='ground', skins=skins or [SKIN], parts=list(parts)), **kw)
+
+
+def edges(faces, digits=3):
+    """Each polygon edge (rounded corners) and how many faces hold it."""
+    count = {}
+    for poly in faces.polys:
+        pts = [tuple(round(v, digits) for v in p) for p in poly['points']]
+        for a, b in zip(pts, pts[1:] + pts[:1]):
+            if a != b:
+                key = (min(a, b), max(a, b))
+                count[key] = count.get(key, 0) + 1
+    return count
+
+
+def drawn_height(faces, x, y):
+    """The highest drawn point over (x, y) (None where nothing is drawn)."""
+    best = None
+    for poly in faces.polys:
+        pts = poly['points']
+        for k in range(1, len(pts) - 1):
+            a, b, c = pts[0], pts[k], pts[k + 1]
+            d = (b[1] - c[1]) * (a[0] - c[0]) + (c[0] - b[0]) * (a[1] - c[1])
+            if abs(d) < 1e-12:
+                continue
+            u = ((b[1] - c[1]) * (x - c[0]) + (c[0] - b[0]) * (y - c[1])) / d
+            v = ((c[1] - a[1]) * (x - c[0]) + (a[0] - c[0]) * (y - c[1])) / d
+            w = 1 - u - v
+            if min(u, v, w) >= -1e-9:
+                z = u * a[2] + v * b[2] + w * c[2]
+                best = z if best is None else max(best, z)
+    return best
+
+
+def collision_top(solids, x, y):
+    """The highest collision over (x, y), from the elements' corners (None where none stands)."""
+    from scipy.spatial import ConvexHull
+    best = None
+    for e in solids:
+        if isinstance(e, dict):
+            pts = np.array(e['VertexData'], float)
+            eq = ConvexHull(pts).equations
+        else:
+            lo, hi = np.array(e[0]), np.array(e[1])
+            if lo[0] <= x <= hi[0] and lo[1] <= y <= hi[1]:
+                best = hi[2] if best is None else max(best, hi[2])
+            continue
+        up = eq[eq[:, 2] > 1e-9]
+        side = eq[np.abs(eq[:, 2]) <= 1e-9]
+        if len(side) and (side[:, 0] * x + side[:, 1] * y + side[:, 3] > 1e-6).any():
+            continue
+        top = np.min(-(up[:, 0] * x + up[:, 1] * y + up[:, 3]) / up[:, 2]) if len(up) else None
+        down = eq[eq[:, 2] < -1e-9]
+        bottom = np.max(-(down[:, 0] * x + down[:, 1] * y + down[:, 3]) / down[:, 2]) if len(down) else -1e9
+        if top is not None and top >= bottom - 1e-6:
+            best = top if best is None else max(best, top)
+    return best
+
+
+# ---------------------------------------------------------------------------------------------------- the surface
+class Surfaces(unittest.TestCase):
+    def test_a_mound_is_closed_but_for_its_bottom_and_faces_up(self):
+        for part in (mound(), mound(edge=[[2, 0.2], [6, 0.7], [8, 1.0]])):
+            faces = made_shell.faces_of(ground(part))
+            open_ = [k for k, n in edges(faces).items() if n == 1]
+            self.assertTrue(open_)
+            self.assertTrue(all(max(a[2], b[2]) <= -8.0 + 1e-6 for a, b in open_), 'only the bottom ring is open')
+            self.assertFalse([k for k, n in edges(faces).items() if n > 2])
+            tops = [p for p in faces.polys if p['chart'][2] == 'top']
+            self.assertTrue(all(p['normal'][2] > 0 for p in tops))
+
+    def test_outlines_concave_curved_or_along_grid_lines_leave_no_gap(self):
+        m = mound(rows=24, columns=24, cell=24.0)
+        c = 23 * 24 / 2
+        star = [[c + (220 if k % 2 == 0 else 110) * math.cos(2 * math.pi * k / 14 + 0.1),
+                 c + (220 if k % 2 == 0 else 110) * math.sin(2 * math.pi * k / 14 + 0.1)] for k in range(14)]
+        arcs = [[c + 200 * math.cos(math.pi * k / 3), c + 200 * math.sin(math.pi * k / 3), dict(arc=0.3)] for k in range(6)]
+        on_lines = [[48, 48], [480, 48], [480, 480], [264, 480], [264, 264], [48, 264]]
+        for line in (star, arcs, on_lines):
+            faces = made_shell.faces_of(ground(dict(m, outline=line, edge=[[4, 1.0]])))
+            open_ = [k for k, n in edges(faces).items() if n == 1]
+            self.assertTrue(all(max(a[2], b[2]) <= -8.0 + 1e-6 for a, b in open_), line[:2])
+
+    def test_the_top_holds_the_grid_heights_and_covers_the_outline(self):
+        part = mound()
+        faces = made_shell.faces_of(ground(part))
+        g = made_shell_surface.Grid(part)
+        tops = [p for p in faces.polys if p['chart'][2] == 'top']
+        area = sum(abs(_plan_area(p['points'])) for p in tops)
+        ring = made_shell_surface._dense(part['outline'], 1.5)
+        import outline
+        self.assertAlmostEqual(area, outline.area(ring), delta=1e-6 * area)
+        on_grid = [p for poly in tops for p in poly['points'] if p[0] % 32 == 0 and p[1] % 32 == 0]
+        self.assertTrue(on_grid)
+        for x, y, z in on_grid:
+            self.assertEqual(z, g.at(int(x // 32), int(y // 32)))
+        # the cuts: a row of the grid each
+        self.assertTrue(all(p['cut'][1] == int(min(q[1] for q in p['points']) // 32) for p in tops
+                            if all(q[1] % 32 != 0 or True for q in p['points'])))
+
+    def test_its_texture_lies_flat_and_its_edge_runs_along(self):
+        part = mound(edge=[[0, 1]])
+        faces = made_shell.faces_of(ground(part, skins=[dict(SKIN, map=dict(mode='flat', repeat=[256, 128]))]))
+        for poly in faces.polys:
+            if poly['chart'][2] == 'top':
+                for (x, y, _), (u, v) in zip(poly['points'], poly['uv0']):
+                    self.assertAlmostEqual(u, x / 256, places=9)
+                    self.assertAlmostEqual(v, y / 128, places=9)
+            else:
+                for (_, _, z), (_, v) in zip(poly['points'], poly['uv0']):
+                    self.assertAlmostEqual(v, -z / 128, places=9)
+
+    def test_its_numbers_are_checked(self):
+        part = mound()
+        bad = [dict(part, heights=part['heights'][:-1]), dict(part, cell=12), dict(part, rows=1),
+               dict(part, heights=[-9.0] + part['heights'][1:]), dict(part, edge=[[4, 0.5]]),
+               dict(part, edge=[[4, 0.5], [2, 1.0]]), dict(part, outline=[[0, 0], [9000, 0], [0, 50]])]
+        codes = []
+        for b in bad:
+            with self.assertRaises(made_shell.ShellError) as cm:
+                made_shell.check(ground(b))
+            codes.append(cm.exception.code)
+        self.assertEqual(codes, ['heights', 'cell', 'grid', 'heights', 'edge', 'edge', 'outline'])
+        with self.assertRaises(made_shell.ShellError) as cm:
+            made_shell.check(ground(dict(part, extra=1)))
+        self.assertEqual(cm.exception.code, 'field')
+
+    def test_a_surface_at_its_limit_of_heights_is_made_as_meshes_cut_along_grid_rows(self):
+        # (a mound over an outline a cell in from the grid's border: about 83,000 vertices)
+        part = mound(rows=128, columns=128, cell=24.0, height=180.0, sides=64)
+        part['outline'] = [[24, 24], [3024, 24], [3024, 3024], [24, 3024]]
+        self.assertEqual(len(part['heights']), made_shell.LIMITS['heights'])
+        shell = ground(part)
+        made_shell.check(shell)
+        n = made_shell.cut_count(shell)
+        self.assertGreaterEqual(n, 2)
+        meshes = made_shell.build_all(shell)
+        self.assertEqual(len(meshes), n)
+        for m in meshes:
+            self.assertLessEqual(m['counts']['vertices'], made_shell.MAX_VERTICES)
+            self.assertLessEqual(max(m['lightmapRect']), made_shell.MAX_TEXELS)
+        whole = made_shell.faces_of(shell)
+        self.assertEqual(sum(m['counts']['triangles'] for m in meshes), sum(len(p['points']) - 2 for p in whole.polys))
+        over = dict(part, rows=129, heights=part['heights'] + [0.0] * 128)
+        self.assertEqual(made_shell.limits_problem(ground(over))[0], 'heights')
+
+
+def _plan_area(pts):
+    return sum(a[0] * b[1] - b[0] * a[1] for a, b in zip(pts, pts[1:] + pts[:1])) / 2
+
+
+# ---------------------------------------------------------------------------------------------------- rough
+CLIFF = [[0, 64], [-4, 63.2], [-9, 61], [-14, 57], [-17, 50], [-22, 30], [-26, 10], [-30, 2], [-36, 0]]
+
+
+def plateau(rough=None, level=True):
+    """A one-level plateau: a plate top on a rounded square and a cliff's profile swept round it."""
+    square = [[0, 0], [384, 0], [384, 384], [0, 384]]
+    top = dict(kind='plate', outline=square, z0=-8, z1=64, faces=['top'])
+    face = dict(kind='sweep', path=dict(closed=True, points=[[x, y, 0] for x, y in square]),
+                profile=dict(closed=False, points=[list(p) for p in CLIFF]))
+    if rough:
+        r = dict(rough)
+        if level:
+            r['level'] = [dict(outline=square, z0=64, z1=64)]
+        face['rough'] = r
+        top['rough'] = dict(r)
+    return ground(top, face)
+
+
+FACE_ROUGH = dict(seed=11, layers=[dict(grain=96, depth=12), dict(grain=32, depth=4)])
+
+
+class Rough(unittest.TestCase):
+    def test_the_same_seed_gives_the_same_points_and_another_seed_others(self):
+        a = made_shell.faces_of(plateau(FACE_ROUGH))
+        b = made_shell.faces_of(plateau(FACE_ROUGH))
+        c = made_shell.faces_of(plateau(dict(FACE_ROUGH, seed=12)))
+        self.assertEqual([p['points'] for p in a.polys], [p['points'] for p in b.polys])
+        self.assertNotEqual([p['points'] for p in a.polys], [p['points'] for p in c.polys])
+        pts = np.array([[1.0, 2.0, 3.0], [400.0, -7.0, 22.0]])
+        self.assertEqual(list(made_shell_rough.pattern(pts, FACE_ROUGH)), list(made_shell_rough.pattern(pts, FACE_ROUGH)))
+
+    def test_its_faces_are_cut_to_half_the_finest_grain(self):
+        faces = made_shell.faces_of(plateau(FACE_ROUGH))
+        longest = max(math.dist(a, b) for a, b in edges(faces, 6))
+        # (moved after cutting: an edge grows by its two ends' moves at most)
+        self.assertLessEqual(longest, made_shell_rough.target(FACE_ROUGH) + 2 * 16 + 1e-6)
+        self.assertEqual(made_shell_rough.target(FACE_ROUGH), 16.0)
+
+    def test_level_areas_and_open_edges_are_not_moved(self):
+        plain = made_shell.faces_of(plateau())
+        rough = made_shell.faces_of(plateau(FACE_ROUGH))
+        tops = [p for poly in rough.polys for p in poly['points'] if abs(p[2] - 64) < 1e-6]
+        self.assertTrue(tops)
+        top_z = [p[2] for poly in rough.polys if poly['chart'][0] == 'plate' for p in poly['points']]
+        self.assertTrue(all(z == 64.0 for z in top_z), 'the level top is not moved')
+        foot = [p for poly in rough.polys for p in poly['points'] if abs(p[2]) < 1e-9]
+        self.assertTrue(foot, 'the foot stays on the ground')
+        moved = [p for poly in rough.polys if poly['chart'][0] == 'sweep' for p in poly['points'] if 1 < p[2] < 60]
+        plain_face = {tuple(round(v, 3) for v in p) for poly in plain.polys for p in poly['points']}
+        self.assertTrue(any(tuple(round(v, 3) for v in p) not in plain_face for p in moved))
+        # the rough face still meets the top and the ground: open only along its lip, which the top closes, and foot
+        count = edges(rough)
+        open_ = [k for k, n in count.items() if n == 1]
+        self.assertTrue(all(max(a[2], b[2]) <= 1e-6 for a, b in open_), [k for k in open_ if max(k[0][2], k[1][2]) > 1e-6][:3])
+
+    def test_flat_shading_drops_corner_normals_and_smooth_keeps_creases(self):
+        flat = made_shell.faces_of(plateau(FACE_ROUGH))
+        self.assertFalse(any('normals' in p for p in flat.polys if p['chart'][0] == 'sweep'))
+        smooth = made_shell.faces_of(plateau(dict(FACE_ROUGH, shading='smooth'), level=False))
+        face = [p for p in smooth.polys if p['chart'][0] == 'sweep']
+        self.assertTrue(all('normals' in p for p in face))
+
+    def test_what_a_pattern_does_to_a_top_is_said(self):
+        gentle = dict(seed=1, layers=[dict(grain=96, depth=2)])
+        sharp = dict(seed=1, layers=[dict(grain=96, depth=9), dict(grain=32, depth=2)])
+        self.assertLess(made_shell_rough.steepest(gentle), 10)
+        self.assertIsNone(made_shell_rough.top_words(dict(rough=gentle), 0))
+        words = made_shell_rough.top_words(dict(rough=sharp), 3)
+        self.assertIn('float or sink', words)
+        self.assertIn('tiles read level', words)
+        self.assertIsNone(made_shell_rough.top_words(dict(rough=dict(sharp, level=[dict(outline=[[0, 0], [1, 0], [0, 1]])])), 3))
+        # measured on a level field: the gentle pattern tilts it under the limit, the sharp one past it
+        xs = np.arange(0.0, 2000.0, 4.0)
+        grid = np.array([[x, y, 0.0] for x in xs for y in xs])
+        for rough, under in ((gentle, True), (sharp, False)):
+            z = made_shell_rough.pattern(grid, rough).reshape(len(xs), len(xs))
+            gy, gx = np.gradient(z, 4.0)
+            worst = math.degrees(math.atan(float(np.hypot(gx, gy).max())))
+            self.assertEqual(worst < made_shell_rough.SLOPED, under, worst)
+            self.assertLessEqual(worst, made_shell_rough.steepest(rough) + 1.0)
+        # the collision is made before the part is rough: a rough top's collision is its level top
+        flat = made_shell.solids(plateau())
+        self.assertEqual(len(made_shell.solids(plateau(sharp, level=False))), len(flat))
+
+    def test_its_numbers_are_checked(self):
+        for bad in (dict(seed=-1, layers=[dict(grain=32, depth=1)]), dict(layers=[]),
+                    dict(layers=[dict(grain=2, depth=1)]), dict(layers=[dict(grain=32, depth=1)], shading='soft'),
+                    dict(layers=[dict(grain=32, depth=1)], level=[dict(outline=[[0, 0]])])):
+            with self.assertRaises(made_shell.ShellError) as cm:
+                made_shell.check(ground(dict(mound(), rough=bad)))
+            self.assertEqual(cm.exception.code, 'rough')
+
+
+# ---------------------------------------------------------------------------------------------------- skins
+class Skins(unittest.TestCase):
+    def test_level_faces_take_the_level_colour_and_steep_ones_the_steep(self):
+        skin = dict(SKIN, paint=dict(level=LEVEL, steep=STEEP, wobble=0))
+        faces = made_shell.faces_of(dict(plateau(), skins=[skin]))
+        top = [c for p in faces.polys if p['chart'][0] == 'plate' for c in p['colours']]
+        self.assertEqual({c.hex() for c in top}, {LEVEL})
+        mid = [c for p in faces.polys if p['chart'][0] == 'sweep' for c, q in zip(p['colours'], p['points'])
+               if 20 < q[2] < 45]
+        self.assertTrue(mid)
+        self.assertEqual({c.hex() for c in mid}, {STEEP})
+
+    def test_the_border_is_uneven_by_its_seed_and_the_last_ring_takes_the_edge_colour(self):
+        skin = dict(SKIN, paint=dict(level=LEVEL, steep=STEEP, wobble=20, seed=4, grain=48))
+        a = made_shell.faces_of(ground(mound(), skins=[skin]))
+        b = made_shell.faces_of(ground(mound(), skins=[dict(skin, paint=dict(skin['paint'], seed=5))]))
+        self.assertNotEqual([p['colours'] for p in a.polys], [p['colours'] for p in b.polys])
+        ring = 'ff00ffff'
+        c = made_shell.faces_of(ground(mound(), skins=[dict(skin, paint=dict(skin['paint'], edge=dict(colour=ring, z=-2, blend=4)))]))
+        low = {col.hex() for p in c.polys for col, q in zip(p['colours'], p['points']) if q[2] <= -2}
+        self.assertEqual(low, {ring})
+
+    def test_box_mapping_lays_each_face_from_its_side(self):
+        faces = made_shell.faces_of(dict(plateau(), skins=[BOXED]))
+        for poly in faces.polys:
+            n = poly['normal']
+            for (x, y, z), (u, v) in zip(poly['points'], poly['uv0']):
+                if abs(n[2]) >= max(abs(n[0]), abs(n[1])):
+                    self.assertAlmostEqual(u, (-x if n[2] < 0 else x) / 256, places=9)
+                else:
+                    self.assertAlmostEqual(v, -z / 128, places=9)
+
+    def test_the_catalogue_says_which_colour_brings_each_layer(self):
+        r = made_shell_skin.recipe(ROCK.upper())
+        self.assertEqual(r['mix'], 'vertex colour')
+        # B G R A: the base (rock) with red and green empty; grass by red; leaves by green
+        self.assertEqual(made_shell_skin.layer_colour(r, 'Dirt'), 'ff0000ff')
+        self.assertEqual(made_shell_skin.layer_colour(r, 'Grass'), 'ff00ffff')
+        self.assertEqual(made_shell_skin.layer_colour(r, 'Leaves'), 'ffffffff')
+        with self.assertRaises(ValueError):
+            made_shell_skin.layer_colour(r, 'Rock')
+        self.assertTrue(made_shell_skin.painted(ROCK))
+        self.assertFalse(made_shell_skin.painted('rockBlockingPlateform.Materials.rockBlockingPlateform1'))
+        self.assertEqual(made_shell_skin.to_colour(made_shell_skin.from_channels(r=1.0, g=0.0)), (1.0, 0.0, 1.0, 1.0))
+
+    def test_paint_that_shows_nothing_and_a_painted_material_left_unpainted_are_said(self):
+        cliff_kit = dict(look=dict(mesh='m', material='rockBlockingPlateform.Materials.rockBlockingPlateform1'),
+                         paint=dict(level=LEVEL, steep=STEEP))
+        notes = made_shell_skin.paint_notes(ground(mound(), skins=[SKIN, cliff_kit]))
+        self.assertEqual(len(notes), 2)
+        self.assertIn('one colour', notes[0][1])
+        self.assertIn('shows nothing', notes[1][1])
+        self.assertEqual(made_shell_skin.paint_notes(dict(ground(mound()), role='structure')), [])
+
+    def test_paint_numbers_are_checked(self):
+        for bad in (dict(level=LEVEL), dict(level=LEVEL, steep='red'), dict(level=LEVEL, steep=STEEP, **{'from': 50, 'to': 40}),
+                    dict(level=LEVEL, steep=STEEP, edge=dict(colour=LEVEL)), dict(level=LEVEL, steep=STEEP, hue=1)):
+            with self.assertRaises(made_shell.ShellError) as cm:
+                made_shell.check(ground(mound(), skins=[dict(SKIN, paint=bad)]))
+            self.assertEqual(cm.exception.code, 'paint')
+        with self.assertRaises(made_shell.ShellError):
+            made_shell.check(ground(mound(), skins=[dict(SKIN, map=dict(mode='wrap'))]))
+
+
+# ---------------------------------------------------------------------------------------------------- land collision
+class LandCollision(unittest.TestCase):
+    def test_the_ground_role_takes_land_by_default(self):
+        shell = plateau()
+        self.assertEqual(made_shell.collision_mode(shell), 'land')
+        self.assertEqual(made_shell.collision_mode(dict(shell, role='structure')), 'shell')
+        self.assertEqual(len(made_shell.solids(shell)), len(made_shell.solids(dict(shell, collision=dict(mode='land')))))
+
+    def test_a_plateau_s_collision_is_its_top_and_follows_its_face(self):
+        shell = plateau(FACE_ROUGH)
+        solids = made_shell.solids(shell)
+        faces = made_shell.faces_of(plateau())
+        for x, y in ((192, 192), (48, 48), (5, 300), (380, 100)):
+            self.assertAlmostEqual(collision_top(solids, x, y), 64.0, places=3)
+        # on the face (outside the top's edge), within the land profile's 2 of the drawn face before it is rough: 2 up
+        # and down on the lip, where units could stand, 2 square to the face on the cliff (so more up and down)
+        for out, most in ((2, 2.0), (6, 2.0), (12, 9.0), (20, 9.0), (28, 9.0)):
+            for x, y in ((192, -out), (384 + out, 192), (-out, 200)):
+                drawn = drawn_height(faces, x, y)
+                self.assertIsNotNone(drawn)
+                self.assertLessEqual(abs(collision_top(solids, x, y) - drawn), most + 1e-6, (x, y))
+        self.assertIsNone(collision_top(solids, 192, -60))
+
+    def test_a_surface_s_collision_stays_within_its_limit_where_units_stand(self):
+        part = mound()
+        shell = ground(part)
+        solids = made_shell.solids(shell)
+        faces = made_shell.faces_of(shell)
+        worst = 0.0
+        for x in range(80, 540, 37):
+            for y in range(80, 540, 41):
+                drawn = drawn_height(faces, x, y)
+                if drawn is None or drawn < 0:
+                    continue
+                top = collision_top(solids, x, y)
+                self.assertIsNotNone(top, (x, y))
+                worst = max(worst, abs(top - drawn))
+        self.assertLessEqual(worst, made_shell_surface.LAND_STAND + 1.0)
+
+    def test_heights_too_uneven_for_its_blocks_are_followed_more_loosely(self):
+        part = mound(rows=64, columns=64, cell=24.0)
+        part['heights'] = [h + 0.5 * ((k * 7919) % 13) for k, h in enumerate(part['heights'])]
+        part['outline'] = [[24, 24], [1488, 24], [1488, 1488], [24, 1488]]
+        self.assertGreater(len(made_shell_surface._blocks_within(made_shell_surface.Grid(part), 3.0, 12.0)), 2000)
+        self.assertLessEqual(len(made_shell.solids(ground(part))), made_shell_surface.MAX_BLOCKS)
+
+    def test_a_ramp_is_filled_under_its_floor(self):
+        # (from its right side over to its left, so its floor faces up)
+        profile = dict(closed=False, points=[[120, -160], [96, 0], [-96, 0], [-120, -160]])
+        ramp = dict(kind='sweep', path=dict(closed=False, points=[[0, 0, 0], [300, 0, 80], [500, 0, 80]]),
+                    profile=profile, ends=['flat', 'flat'])
+        solids = made_shell.solids(ground(ramp))
+        self.assertAlmostEqual(collision_top(solids, 400, 0), 80.0, places=2)
+        self.assertAlmostEqual(collision_top(solids, 150, 50), 40.0, delta=1.0)
+        self.assertIsNone(collision_top(solids, 400, 200))
+
+
+# ---------------------------------------------------------------------------------------------------- the Build
+try:
+    import labpaths  # noqa: E402
+    BAR, NO_BAR = labpaths.test_file('XCOM_BAR_UPK', labpaths.lwr_cooked('URB_Bar.upk'), 'URB_Bar.upk')
+except Exception as error:      # pragma: no cover
+    BAR, NO_BAR = None, str(error)
+
+
+@unittest.skipUnless(BAR and BAR.exists(), NO_BAR)
+class GroundBuild(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        import native_copy
+        from package import Package
+        p = Package(BAR)
+        comp = p.own(p.by_name['TheWorld.PersistentLevel.XComLevelActor_131'], 'StaticMeshComponent')
+        asphalt = p.name(p.refs(p.effective(comp, 'Materials'))[0])
+        skin = dict(look=dict(mesh='x', material=asphalt), map=dict(mode='box', repeat=256),
+                    paint=dict(level=LEVEL, steep=STEEP, seed=2))
+        part = dict(mound(), rough=dict(seed=3, layers=[dict(grain=64, depth=3)]))
+        cls.numbers = dict(role='ground', skins=[skin], parts=[part])
+        cls.tmp = tempfile.TemporaryDirectory()
+        out = Path(cls.tmp.name)
+        copies = [dict(actor='XComLevelActor_131', label='Mound', location=[-1728.0, -1100.0, 0.0], rotation=[0, 0, 0],
+                       generated=dict(kind='shell', version=1, shell=cls.numbers))]
+        cls.m = native_copy.build(native_copy.BuildState(str(BAR), out, 'Grounds', copies))
+        cls.q = Package(out / 'Grounds.upk')
+        cls.sec = {c['label']: c['export'] for c in cls.m['nativeCopies']['copies']}
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.tmp.cleanup()
+
+    def test_the_mound_is_painted_and_collides_as_land(self):
+        import gen_mesh
+        q = self.q
+        comp = q.own(self.sec['Mound'], 'StaticMeshComponent')
+        lod = gen_mesh.read(q, q.own(comp, 'StaticMesh'))['lods'][0]
+        colours = {bytes(c) for c in lod['colours']}
+        self.assertGreater(len(colours), 3)
+        rec = next(r for r in self.m['nativeCopies']['generatedWalls'] if r['label'] == 'Mound')
+        self.assertEqual((rec['kind'], rec['role']), ('shell', 'ground'))
+        self.assertEqual(rec['solids'], len(made_shell.solids(self.numbers)))
+        self.assertTrue(rec['simpleCollision'])
+        # a made ground collides and is walked on, a floor
+        self.assertIs(q.effective(self.sec['Mound'], 'bCollideActors', False), True)
+        flags = {f['label']: f for f in self.m['nativeCopies'].get('pieceFlags', {}).get('onCopies', [])}
+        after = flags['Mound']['after']
+        self.assertEqual({k: after[k] for k in ('walking', 'floor')}, dict(walking='on', floor='on'))
+
+
+if __name__ == '__main__':
+    unittest.main()
