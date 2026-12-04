@@ -871,11 +871,37 @@ def bad_triangles(scene, pieces, zero=0.01, sliver=0.5):
         if made:
             crossing = self_crossings(t)
             if len(crossing):
-                pts = t[crossing.reshape(-1)].reshape(-1, 3)
-                out.append(Finding('G8', MUST, '%s passes through itself: %d pairs of its faces cross' % (
-                    scene.pieces[pc].label, len(crossing)), place=pts.mean(0), pieces=[scene.pieces[pc].label],
-                    size=float(np.linalg.norm(pts.max(0) - pts.min(0))), pairs=len(crossing)))
+                # within one joined surface a crossing is a fold (must be none); two surfaces of the shape that are
+                # not joined (a ramp run into a plateau, two parts set through each other) meet as pieces do
+                part = surfaces(t)
+                fold = part[crossing[:, 0]] == part[crossing[:, 1]]
+                for sel, lst, words in ((fold, MUST, '%s folds over itself: %d pairs of faces of one surface cross'),
+                                        (~fold, JUDGE, '%s has surfaces that pass through each other: %d pairs of '
+                                                       'faces of surfaces not joined cross (parts meeting)')):
+                    if not sel.any():
+                        continue
+                    pts = t[crossing[sel].reshape(-1)].reshape(-1, 3)
+                    out.append(Finding('G8', lst, words % (scene.pieces[pc].label, int(sel.sum())), place=pts.mean(0),
+                                       pieces=[scene.pieces[pc].label],
+                                       size=float(np.linalg.norm(pts.max(0) - pts.min(0))), pairs=int(sel.sum())))
     return out
+
+
+def surfaces(tris):
+    """(n,): each triangle's joined surface, triangles sharing a corner (welded) being of one."""
+    ids = geometry.weld(np.asarray(tris, float).reshape(-1, 3)).reshape(-1, 3)
+    parent = np.arange(int(ids.max()) + 1 if len(ids) else 0)
+
+    def find(a):
+        while parent[a] != a:
+            parent[a] = parent[parent[a]]
+            a = parent[a]
+        return a
+    for a, b, c in ids:
+        ra, rb, rc = find(a), find(b), find(c)
+        parent[rb] = ra
+        parent[find(rc)] = ra
+    return np.array([find(a) for a in ids[:, 0]], np.int64)
 
 
 def self_crossings(tris, cell=48.0):

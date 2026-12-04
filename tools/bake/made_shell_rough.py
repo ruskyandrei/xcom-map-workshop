@@ -38,6 +38,8 @@ CUT_SHARE = 0.5             # faces are cut to edges no longer than this share o
 FINEST = 4.0                # and never finer than this
 FADE_EDGES = 2              # the pattern comes in over this many edges from a point that is not moved
 MAX_TRIANGLES = 400000      # a rough part cut finer than this is refused
+KEEP_AREA = 0.25            # a face the pattern would crush under this share of its area (or turn over) has its
+UNFOLD_ROUNDS = 8           # corners' moves halved, up to this many times (the surface folding over itself)
 LEVEL_SLACK = 0.05          # a point this near a level area's outline (or its heights) is in it
 SLOPE_GAIN = 3.0            # the steepest slope a layer gives a level face, as gain x depth / grain (measured on 3,000
 #                             units square: 2.8 at the 99th percentile, 3.6 at most)
@@ -309,7 +311,7 @@ def roughen(polys, rough):
             still[a] = still[b] = True
     still |= _level(points, rough.get('level'))
     weight = _fade_weights(n, edges, still)
-    move = pattern(points, rough) * weight
+    move = unfolded(points, normals, pattern(points, rough) * weight, corner_key, first)
     moved = points + normals * move[:, None]
     smooth = rough.get('shading', 'flat') == 'smooth'
     new_normals = np.array([_tri_normal([moved[k] for k in row]) for row in corner_key]).reshape(-1, 3)
@@ -343,6 +345,25 @@ def roughen(polys, rough):
             poly['normals'] = ns
         out.append(poly)
     return out
+
+
+def unfolded(points, normals, move, rows, first, keep=KEEP_AREA, rounds=UNFOLD_ROUNDS):
+    """The points' moves along their normals, halved at the corners of each face they would turn over or crush to
+    under `keep` of its area (measured across its first facing), round by round: a pattern deeper than its faces are
+    wide, or one at a crease folding in, would lay the surface over itself."""
+    rows = np.asarray(rows, np.int64).reshape(-1, 3)
+    first = np.asarray(first, np.float64).reshape(-1, 3)
+    size = np.linalg.norm(first, axis=1)
+    unit = first / np.maximum(size, 1e-12)[:, None]
+    move = np.array(move, np.float64)
+    for _ in range(rounds):
+        p = (points + normals * move[:, None])[rows]
+        now = np.cross(p[:, 1] - p[:, 0], p[:, 2] - p[:, 0]) / 2.0
+        bad = ((now * unit).sum(1) < keep * size) & (size > 1e-12)
+        if not bad.any():
+            break
+        move[np.unique(rows[bad])] *= 0.5
+    return move
 
 
 def _tri_normal(p):

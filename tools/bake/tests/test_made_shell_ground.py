@@ -225,6 +225,27 @@ class Rough(unittest.TestCase):
         pts = np.array([[1.0, 2.0, 3.0], [400.0, -7.0, 22.0]])
         self.assertEqual(list(made_shell_rough.pattern(pts, FACE_ROUGH)), list(made_shell_rough.pattern(pts, FACE_ROUGH)))
 
+    def test_a_move_that_would_turn_a_face_over_at_a_crease_is_halved_until_it_does_not(self):
+        # a floor and a wall meeting at an inside corner; the crease's points move along their shared normal (toward
+        # the corner's inside) far enough to turn the floor's faces over
+        points = np.array([[0, 0, 0], [0, 10, 0], [10, 0, 0], [10, 10, 0], [0, 0, 10], [0, 10, 10]], float)
+        rows = [[0, 2, 3], [0, 3, 1], [0, 1, 5], [0, 5, 4]]
+        first = np.array([made_shell_rough._tri_normal(points[r]) for r in rows])
+        normals = np.zeros((6, 3))
+        normals[:, 2] = 1.0
+        normals[[0, 1]] = [2 ** -0.5, 0, 2 ** -0.5]
+        normals[[4, 5]] = [1.0, 0, 0]
+        move = np.array([20.0, 20.0, 0, 0, 0, 0])
+        got = made_shell_rough.unfolded(points, normals, move, rows, first)
+        self.assertTrue((got[:2] < 20.0).all() and (got[:2] > 0).all())
+        p = points + normals * got[:, None]
+        for r, f0 in zip(rows, first):
+            now = made_shell_rough._tri_normal(p[r])
+            self.assertGreaterEqual(float(now @ f0) / float(np.linalg.norm(f0)),
+                                    made_shell_rough.KEEP_AREA * float(np.linalg.norm(f0)) - 1e-9)
+        self.assertEqual(list(made_shell_rough.unfolded(points, normals, np.array([1.0, 1.0, 0, 0, 0, 0]), rows,
+                                                         first)), [1.0, 1.0, 0, 0, 0, 0])
+
     def test_its_faces_are_cut_to_half_the_finest_grain(self):
         faces = made_shell.faces_of(plateau(FACE_ROUGH))
         longest = max(math.dist(a, b) for a, b in edges(faces, 6))

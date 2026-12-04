@@ -260,7 +260,19 @@ class BadTriangles(unittest.TestCase):
         self.assertEqual(sorted(by), [('crossing', True), ('flat', False)])
         self.assertEqual((by['flat', False].extra['zero'], by['flat', False].extra['slivers']), (1, 1))
         self.assertEqual(by['crossing', True].extra['pairs'], 1)
-        self.assertTrue(all(f.list == check.MUST for f in got))
+        self.assertEqual(by['flat', False].list, check.MUST)
+        # (the two crossing triangles share no corner: two surfaces not joined, parts meeting, to judge)
+        self.assertEqual(by['crossing', True].list, check.JUDGE)
+
+    def test_a_joined_surface_folding_over_itself_is_must_be_none(self):
+        # a chain of four triangles, each sharing an edge with the next, the last passing through the first
+        fold = np.array([[[0, 0, 0], [10, 0, 0], [0, 10, 0]],
+                         [[10, 0, 0], [0, 10, 0], [5, 5, 10]],
+                         [[0, 10, 0], [5, 5, 10], [3, 3, -10]],
+                         [[5, 5, 10], [3, 3, -10], [6, 1, 0.5]]], float)
+        got = [f for f in check.bad_triangles(scene_of({'fold': fold}), [0]) if 'pairs' in f.extra]
+        self.assertEqual([(f.list, f.extra['pairs']) for f in got], [(check.MUST, 1)])
+        self.assertIn('folds over itself', got[0].what)
 
     def test_a_game_piece_s_are_to_judge_and_not_crossed(self):
         flat = np.array([[[0, 0, 0], [10, 0, 0], [20, 0, 0]]], float)
