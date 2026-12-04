@@ -426,6 +426,30 @@ class LandCollision(unittest.TestCase):
                 worst = max(worst, abs(collision_top(solids, x, y) - h[0]))
         self.assertLessEqual(worst, 4.0)
 
+    def test_its_feet_hold_as_the_game_s_line_check_meets_its_pieces(self):
+        # (the cooker keeps one of two face normals within 1.4 degrees of each other, and the game's line check takes
+        # the saved normals as its only axes, tile_world's emulation of it: a gently tilted block's top is met on the
+        # plane of a kept normal through its farthest corner, so blocks are fitted to that and stay within the limit)
+        import tile_world
+        cell, n = 24.0, 17
+        heights = [round(10 + 0.3 * i + 0.2 * j + 0.004 * i * j + 0.02 * (i - 8) ** 2, 3) for j in range(n) for i in range(n)]
+        part = dict(kind='surface', outline=[[0, 0], [384, 0], [384, 384], [0, 384]], cell=cell, rows=n, columns=n,
+                    heights=heights, z0=-8.0)
+        shell = ground(part)
+        faces = made_shell.faces_of(shell)
+        els = [tile_world.Element(np.array(s['VertexData'], float), np.array(s['FaceNormalDirections'], float),
+                                  np.array(s['EdgeDirections'], float), None) for s in made_shell.solids(shell)]
+        worst = 0.0
+        for x in range(8, 384, 29):
+            for y in range(8, 384, 31):
+                start, move = np.array([x, y, 500.0]), np.array([0.0, 0.0, -1000.0])
+                hits = [h for h in (tile_world._line(el, start, move) for el in els) if h is not None]
+                z = 500.0 - 1000.0 * min(h[0] for h in hits)
+                worst = max(worst, abs(z - drawn_height(faces, x, y)))
+        # (fitted to the corners' upper hull alone it was one block, 9 off)
+        self.assertLessEqual(worst, made_shell_surface.LAND_STAND + 0.5)
+        self.assertGreater(len(els), 1)
+
     def test_a_twisted_cell_is_made_as_two_pieces_along_its_drawn_diagonal(self):
         part = dict(kind='surface', outline=[[0, 0], [32, 0], [32, 32], [0, 32]], cell=32.0, rows=2, columns=2,
                     heights=[30.0, 6.0, 4.0, 2.0], z0=-8.0)

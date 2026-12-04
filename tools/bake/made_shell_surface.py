@@ -583,7 +583,7 @@ def collision(part, tolerance, thickness, mode, index):
         square = [(i0 * g.cell, j0 * g.cell), (i1 * g.cell, j0 * g.cell), (i1 * g.cell, j1 * g.cell),
                   (i0 * g.cell, j1 * g.cell)]
         h = [g.at(i0, j0), g.at(i1, j0), g.at(i1, j1), g.at(i0, j1)]
-        if i1 - i0 == 1 and j1 - j0 == 1 and abs(h[0] + h[2] - h[1] - h[3]) / 2 > LAND_STAND:
+        if _twisted(g, i0, j0, i1, j1):
             # (a twisted cell as two pieces along the diagonal it is drawn by: its top followed exactly)
             k = (0, 1, 2, 3) if abs(h[0] - h[2]) <= abs(h[1] - h[3]) else (1, 2, 3, 0)
             subjects = [[(square[a][0], square[a][1], h[a]) for a in (k[0], k[1], k[2])],
@@ -632,34 +632,73 @@ def _plane(tri, x, y):
     return u * az + v * bz + (1 - u - v) * cz
 
 
-def _hull_height(g, i0, j0, i1, j1, x, y):
-    """The height of the top of a block's convex piece over (x, y): its four corners' upper hull, two planes along
-    the higher of its diagonals (over the bilinear top everywhere but its corners and edges)."""
-    fx = (x - i0 * g.cell) / ((i1 - i0) * g.cell)
-    fy = (y - j0 * g.cell) / ((j1 - j0) * g.cell)
-    fx, fy = min(max(fx, 0.0), 1.0), min(max(fy, 0.0), 1.0)
-    h00, h10, h01, h11 = g.at(i0, j0), g.at(i1, j0), g.at(i0, j1), g.at(i1, j1)
-    if h00 + h11 >= h10 + h01:          # the diagonal 00 to 11
-        return h00 + (h10 - h00) * fx + (h11 - h10) * fy if fx >= fy else h00 + (h11 - h01) * fx + (h01 - h00) * fy
-    if fx + fy <= 1:                    # the diagonal 10 to 01
-        return h00 + (h10 - h00) * fx + (h01 - h00) * fy
-    return h11 + (h11 - h01) * (fx - 1) + (h11 - h10) * (fy - 1)
+# the cooker keeps one of two face normals within this of parallel (hulls.PARALLEL: UE3's GenerateHullData), and the
+# game's line check takes a convex piece's saved face normals as its only axes (tile_world): a top's triangle tilted
+# less than about 1.4 degrees from level, or from the top's other triangle, loses its own normal, and a trace down
+# meets the piece on the plane of a kept normal through the corner farthest along it
+_SNAP = 0.0003000000142492354
+
+
+def _game_height(g, i0, j0, i1, j1, x, y):
+    """The height a trace down meets a block's piece at (x, y), as the game's line check meets it: the lowest of the
+    planes of its kept upward normals (level, and each of its top's two triangles that keeps its own), each through
+    the corner farthest along it; where the cooker's order decides which of two near-parallel normals it keeps, the
+    higher of the two outcomes."""
+    sx, sy = (i1 - i0) * g.cell, (j1 - j0) * g.cell
+    px, py = x - i0 * g.cell, y - j0 * g.cell
+    c = [(0.0, 0.0, g.at(i0, j0)), (sx, 0.0, g.at(i1, j0)), (0.0, sy, g.at(i0, j1)), (sx, sy, g.at(i1, j1))]
+    # the upper hull's two triangles (by the higher diagonal), each as its upward normal
+    if c[0][2] + c[3][2] >= c[1][2] + c[2][2]:
+        tris = [(c[0], c[1], c[3]), (c[0], c[3], c[2])]
+    else:
+        tris = [(c[0], c[1], c[2]), (c[1], c[3], c[2])]
+    normals = []
+    for a, b, d in tris:
+        u = (b[0] - a[0], b[1] - a[1], b[2] - a[2])
+        v = (d[0] - a[0], d[1] - a[1], d[2] - a[2])
+        n = (u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0])
+        ln = math.sqrt(n[0] ** 2 + n[1] ** 2 + n[2] ** 2) or 1.0
+        n = tuple(q / ln for q in n)
+        normals.append(n if n[2] > 0 else tuple(-q for q in n))
+    up = (0.0, 0.0, 1.0)
+
+    def parallel(m, n):
+        return abs(abs(m[0] * n[0] + m[1] * n[1] + m[2] * n[2]) - 1.0) < _SNAP
+
+    kept = [n for n in normals if not parallel(n, up)]
+    cases = [kept]
+    if len(kept) == 2 and parallel(kept[0], kept[1]):
+        cases = [[kept[0]], [kept[1]]]
+
+    def plane(n):
+        far = max(c, key=lambda q: n[0] * q[0] + n[1] * q[1] + n[2] * q[2])
+        return far[2] - (n[0] * (px - far[0]) + n[1] * (py - far[1])) / n[2]
+    top = max(q[2] for q in c)
+    return max(min([top] + [plane(n) for n in case]) for case in cases)
 
 
 def _blocks(g, tolerance):
     """The grid's cells merged into square blocks (a power of two cells a side, cut at the grid's end) while the
-    heights within each stay within LAND_STAND of the block's bilinear top where any of its cells is under STEEP
-    degrees, within `tolerance` where all are steeper: [(i0, j0, i1, j1)] grid points. Heights too uneven for MAX_BLOCKS blocks at those
-    limits are taken at twice them, and again, until they fit (check P10 then finds the feet that stray)."""
+    heights within each stay within LAND_STAND of the block's top as a trace meets it (_game_height) where any of its
+    cells is under STEEP degrees, within `tolerance` where all are steeper: [(i0, j0, i1, j1)] grid points. Heights too
+    uneven for MAX_BLOCKS blocks at those limits are taken at limits an eighth larger, and again, until they fit
+    (check P10 then finds the feet that stray)."""
     stand, steep = LAND_STAND, tolerance
     while True:
         out = _blocks_within(g, stand, steep)
-        if len(out) <= MAX_BLOCKS or stand > 256:
+        if len(out) + sum(1 for b in out if _twisted(g, *b)) <= MAX_BLOCKS or stand > 256:
             return out
-        stand, steep = stand * 2, steep * 2
+        stand, steep = stand * 1.125, steep * 1.125
 
 
-MAX_BLOCKS = 400            # a surface's land collision blocks at most (the game's large pieces carry 1 to about 50)
+def _twisted(g, i0, j0, i1, j1):
+    """Whether a block is a single cell too twisted for one piece (collision makes it as two)."""
+    if i1 - i0 != 1 or j1 - j0 != 1:
+        return False
+    return abs(g.at(i0, j0) + g.at(i1, j1) - g.at(i1, j0) - g.at(i0, j1)) / 2 > LAND_STAND
+
+
+MAX_BLOCKS = 400            # a surface's land collision pieces at most (the game's large pieces carry 1 to about 50)
 
 
 def _blocks_within(g, stand, tolerance):
@@ -673,14 +712,15 @@ def _blocks_within(g, stand, tolerance):
         for j in range(j0, j1 + 1):
             for i in range(i0, i1 + 1):
                 h = g.at(i, j)
-                worst = max(worst, abs(h - _hull_height(g, i0, j0, i1, j1, i * g.cell, j * g.cell)))
+                worst = max(worst, abs(h - _game_height(g, i0, j0, i1, j1, i * g.cell, j * g.cell)))
         for j in range(j0, j1):
             for i in range(i0, i1):
                 gx = (g.at(i + 1, j) - g.at(i, j)) / g.cell
                 gy = (g.at(i, j + 1) - g.at(i, j)) / g.cell
                 gentlest = min(gentlest, math.degrees(math.atan(math.hypot(gx, gy))))
-        # (measured against the piece's own top, its corners' upper hull; a block with any cell a unit can stand on
-        # is held to the standing limit; a single cell too twisted is made as two pieces: collision)
+        # (measured against the piece's top as the game's trace meets it: its corners' upper hull, a triangle of it
+        # within _SNAP of level met at its highest corner; a block with any cell a unit can stand on is held to the
+        # standing limit; a single cell too twisted is made as two pieces: collision)
         limit = stand if gentlest < STEEP else tolerance
         return worst <= limit
 
