@@ -319,6 +319,59 @@ class CutForFloors(unittest.TestCase):
                                   make.opening(96, 192, 0, 200))
         self.assertFalse(make.cut_for_floors(make.shell([SKIN], [tall]), floors)['ok'])
 
+    def test_the_cut_at_a_profile_point_counts_from_the_records_place(self):
+        # the vault's springing (v 350) stands at 404 in the world, the record 54 up: the cut is there, not at 350 + 0
+        out = make.cut_for_floors(self.vault_numbers(), self.FLOORS, location=(0, 0, 54))
+        self.assertEqual(out['height'], 404.0)
+        self.assertTrue(any('a point of a profile' in n for n in out['notes']))
+
+    def swelling(self, scales, height=500.0):
+        """The vault swept along y through three points, its profile scaled by `scales` at them."""
+        half = make.join(make.line((150, 0), (150, height - 150), skin=0), make.arc((0, height - 150), 150, 0, 90))
+        path = [[0, y, 0, dict(scale=s)] for y, s in zip((-300, 0, 300), scales)]
+        return make.sweep(make.symmetric(half), path, sides=2)
+
+    def test_a_sweep_scaled_alike_all_along_is_cut_as_a_plain_one(self):
+        out = make.cut_for_floors(make.shell([SKIN], [self.swelling((1.2, 1.2, 1.2))]), self.FLOORS, location=(0, 0, 54))
+        self.assertTrue(out['ok'], out.get('reason'))
+        # (its springing, v 350, scaled to 420: 474 in the world)
+        self.assertEqual(out['height'], 474.0)
+        lo, hi = made_shell.local_box(out['lower']), made_shell.local_box(out['upper'])
+        self.assertAlmostEqual(lo[5] + 54, out['height'], places=3)
+        self.assertAlmostEqual(hi[4] + 54, out['height'], places=3)
+        # both sides keep the scale, and together are the vault: as wide at the cut, as high at the top
+        whole = made_shell.local_box(make.shell([SKIN], [self.swelling((1.2, 1.2, 1.2))]))
+        self.assertAlmostEqual(hi[5], whole[5], places=3)
+        self.assertAlmostEqual(lo[1] - lo[0], whole[1] - whole[0], places=3)
+        self.assertTrue(all(p[3]['scale'] == 1.2 for side in ('lower', 'upper') for p in out[side]['parts'][0]['path']['points']))
+        made_shell.build(out['lower'])
+        made_shell.build(out['upper'])
+
+    def test_a_sweep_scaled_along_its_path_is_refused_where_the_cut_crosses_it_and_taken_whole_where_not(self):
+        # a swelling vault (1 at its ends, 1.3 in the middle): a level cut meets its profile at a different height at
+        # each path point, so no one line of its profile is the cut
+        out = make.cut_for_floors(make.shell([SKIN], [self.swelling((1.0, 1.3, 1.0))]), self.FLOORS, location=(0, 0, 54))
+        self.assertFalse(out['ok'])
+        self.assertIn('scaled along its path', out['reason'])
+        self.assertIn('make.loft', out['reason'])
+        self.assertNotIn('climbs', out['reason'])
+        # a swelling cap that lies wholly above the cut goes to the upper record whole, beside a plain wall cut at its
+        # point 300 up (354 in the world)
+        cap = self.swelling((1.0, 1.3, 1.0), height=200.0)
+        cap['at'] = [0, 0, 400]
+        wall = make.sweep(make.line((150, 0), (150, 300), (150, 500), skin=0), [[0, -300, 0], [0, 300, 0]], sides=2)
+        out = make.cut_for_floors(make.shell([SKIN], [wall, cap]), self.FLOORS, location=(0, 0, 54))
+        self.assertTrue(out['ok'], out.get('reason'))
+        self.assertEqual(out['height'], 354.0)
+        self.assertEqual(out['upper']['parts'][-1], cap)
+        self.assertEqual((len(out['lower']['parts']), len(out['upper']['parts'])), (1, 2))
+        made_shell.build(out['upper'])
+        # the cap brought down across the cut is refused as the vault is
+        cap['at'] = [0, 0, 250]
+        out = make.cut_for_floors(make.shell([SKIN], [wall, cap]), self.FLOORS, location=(0, 0, 54))
+        self.assertFalse(out['ok'])
+        self.assertIn('part 1: its profile is scaled along its path', out['reason'])
+
     def test_a_climbing_path_is_cut_by_hand(self):
         numbers = make.shell([SKIN], [make.sweep(make.rect(-10, 0, 10, 500), [[0, 0, 0], [300, 0, 100]], closed=True)])
         out = make.cut_for_floors(numbers, self.FLOORS, location=(0, 0, 54))

@@ -956,9 +956,18 @@ def touched(box, floors, margin=MARGIN, slack=SLACK):
     return out
 
 
-def _cut_part(part, c, where):
+def _sweep_scales(part):
+    """A sweep's profile scale at each of its path points (1 where a point gives none)."""
+    return [float((p[3] if len(p) > 3 else {}).get('scale', 1.0)) for p in part['path']['points']]
+
+
+def _cut_part(part, c, where, span=None):
     """A part cut at the height c of the record's frame: (its parts below, its parts above). MakeError where a part
-    can't be cut by a level line (a climbing or tilted path, a scaled or rolled profile, a tilted part)."""
+    can't be cut by a level line (a climbing or tilted path, a profile rolled or scaled differently along its path that
+    the cut crosses, a tilted part). A sweep scaled alike all along its path is cut as a plain one, its profile at the
+    cut's height over the scale; one scaled differently along it is taken whole to the side it lies on (`span()`: the
+    part's lowest and highest z in the record's frame), the cut crossing it refused: a level cut meets its profile at
+    a different height at each path point, so no one line of the profile is the cut."""
     turn_ = part.get('turn') or [0, 0, 0]
     if abs(turn_[0]) > 1e-6 or abs(turn_[2]) > 1e-6:
         raise MakeError('%s is tilted (its pitch or roll): it can\'t be cut by a level line' % where)
@@ -971,16 +980,31 @@ def _cut_part(part, c, where):
         if z0 >= c - 1e-6:
             return [], [part]
         raise MakeError('%s (a plate from %g to %g) straddles the cut at %g' % (where, z0, z1, c))
+    scale = 1.0
     if kind == 'sweep':
         pts = part['path']['points']
         zs = {round(float(p[2]), 6) for p in pts}
         if len(zs) != 1:
             raise MakeError('%s: its path climbs, so a level cut is no line of its profile: cut it by hand' % where)
-        for p in pts:
-            o = p[3] if len(p) > 3 else {}
-            if o.get('scale', 1.0) != 1.0 or o.get('roll', 0.0) != 0.0:
-                raise MakeError('%s: its profile is scaled or rolled along its path: cut it by hand' % where)
+        if any(float((p[3] if len(p) > 3 else {}).get('roll', 0.0)) != 0.0 for p in pts):
+            raise MakeError('%s: its profile is rolled along its path: cut it by hand' % where)
         base = z_at + float(pts[0][2])
+        scales = _sweep_scales(part)
+        if max(scales) - min(scales) > 1e-9:
+            z0, z1 = span() if span else (-math.inf, math.inf)
+            if z1 <= c + 1e-6:
+                return [part], []
+            if z0 >= c - 1e-6:
+                return [], [part]
+            k0, k1 = scales.index(min(scales)), scales.index(max(scales))
+            raise MakeError(
+                '%s: its profile is scaled along its path (%g at path point %d, %g at point %d), so the level cut at %g '
+                'crosses its profile at v %.1f at the one and v %.1f at the other: no one line of the profile is the '
+                'cut, and a sweep keeps one profile. Make it as two lofts that meet at the cut (make.loft, each '
+                "section's line cut at the height with make.split_line), or scale only parts that lie wholly above or "
+                'below the cut: those are taken whole' % (where, scales[k0], k0, scales[k1], k1, c,
+                                                         (c - base) / scales[k0], (c - base) / scales[k1]))
+        scale = scales[0]
     elif kind == 'turn':
         base = z_at
     else:
@@ -991,11 +1015,11 @@ def _cut_part(part, c, where):
         acc, vs = 0.0, []
         for a, b in zip(line_pts, line_pts[1:]):
             if o['t0'] <= acc + math.dist(a, b) and acc <= o['t1']:
-                vs += [a[1] + base, b[1] + base]
+                vs += [a[1] * scale + base, b[1] * scale + base]
             acc += math.dist(a, b)
         if vs and min(vs) < c < max(vs):
             raise MakeError('%s: the cut at %g crosses an opening' % (where, c))
-    below, above = split_line(profile['points'], bool(profile.get('closed')), c - base)
+    below, above = split_line(profile['points'], bool(profile.get('closed')), (c - base) / scale)
     out = []
     for runs in (below, above):
         side = []
@@ -1055,7 +1079,9 @@ def cut_for_floors(shell, floors, location=(0.0, 0.0, 0.0), yaw=0.0, height=None
     the building's floors' boxes ([[[x0, y0, z0, x1, y1, z1], ...], ...]); `location` and `yaw` (degrees) the
     record's place. The height is the lowest that serves, or a profile point within the range that serves (the
     first above its bottom), or `height` where given and it serves. A part's openings go with the side they stand on,
-    their t counted from that side's own profile (a storey's windows stay in its wall).
+    their t counted from that side's own profile (a storey's windows stay in its wall). A sweep scaled alike all along
+    its path is cut as a plain one; one scaled differently along it (a swelling hull) goes whole to the side it lies
+    on, and a cut that crosses it is refused, saying why (_cut_part: no one line of its profile is a level cut).
 
     Returns dict(ok, height, range [lowest, past highest], lower, upper (each shell numbers), lists {lower, upper}:
     the floors each is listed on by the rule, notes); ok False with `reason` where no height serves (the boxes leave
@@ -1098,20 +1124,28 @@ def cut_for_floors(shell, floors, location=(0.0, 0.0, 0.0), yaw=0.0, height=None
         # a point of a profile within the range: cut there (a crease looks better than the middle of a stretch)
         z_points = []
         for part in shell['parts']:
-            base = float((part.get('at') or [0, 0, 0])[2])
+            # (in the world, as the range is: the record's place under its part's)
+            base, scale = float(location[2]) + float((part.get('at') or [0, 0, 0])[2]), 1.0
             if part['kind'] == 'sweep':
                 base += float(part['path']['points'][0][2])
+                scales = _sweep_scales(part)
+                if max(scales) - min(scales) > 1e-9:
+                    continue        # (scaled along its path: its points stand at no one height)
+                scale = scales[0]
             if part['kind'] in ('sweep', 'turn'):
-                z_points += [base + float(p[1]) for p in part['profile']['points']]
+                z_points += [base + float(p[1]) * scale for p in part['profile']['points']]
         inside = sorted(z for z in z_points if least <= z < most and z > lo + 1e-6)
         if inside:
             c = inside[0]
             notes.append('cut at a point of a profile, %.1f (the lowest that serves is %.1f)' % (c, least))
     c_local = c - location[2]
     lower_parts, upper_parts = [], []
+    def span_of(part):
+        box = made_shell.local_box(dict({key: v for key, v in shell.items() if key != 'cut'}, parts=[part]))
+        return box[4], box[5]
     try:
         for k, part in enumerate(shell['parts']):
-            b, a = _cut_part(part, c_local, 'part %d' % k)
+            b, a = _cut_part(part, c_local, 'part %d' % k, span=lambda part=part: span_of(part))
             lower_parts += b
             upper_parts += a
     except MakeError as error:

@@ -10,6 +10,9 @@ placed can be placed in another map (tools/bake/transplant.py brings it and what
                                (piece_folder; until 24 November 2026 the folder was named by the exporter's version)
   effect(cache, game, source)  one effect, ambient sound or lens flare as a template: its export 28 record, its
                                particle system or waves (the donor's described once, effects-v<n>.json in the same folder)
+  materials(cache, game, package, names)
+                               a map's materials by their paths, with their textures (a made shape's skins: drawn in
+                               their own materials where no piece of their map is placed), kept in the same folder
   load_state(), save_state()   the user's favourites and recently used pieces: library.json beside settings.json
   LibraryRunner                the scan as the server runs it: one at a time, with its progress
 
@@ -988,14 +991,111 @@ def _make_piece(cache, actor, shared, path, digest, generation, folder, record):
     return out
 
 
+# ---------------------------------------------------------------------------------------------------- materials
+MATERIAL_VERSION = 1    # a material's record as materials() keeps it
+MATERIALS_MOST = 64     # materials asked of a map at once
+MATERIAL_PATH = re.compile(r'[A-Za-z0-9_]+(\.[A-Za-z0-9_-]+)+')
+
+
+def materials(cache, game, package, names, shared=None):
+    """The materials `names` of the map `package` by their paths, as a made shape's skins name them (tools/bake/
+    made_shell.py), drawn by the page as a piece's are: dict(version, source {package, sha256}, base, materials {key:
+    record}, textures {key: record}, found {path: its material's key}, missing [paths the map has no material of]).
+    Each is exported on first request beside the map's pieces, its textures in the same folder under the keys a piece of
+    the map gives them (lib-<map>-<number>: the page keeps one of each), and kept by its path (materials-m<version>/
+    <digest>.json), read back after. A map draws a skin of another map's look in its own material whether or not a
+    piece of that map is placed (a prefab made only of made shapes)."""
+    package = str(package or '')
+    if not NAME.fullmatch(package):
+        raise ProjectError(400, 'Materials are asked of a map by its name.')
+    if not (isinstance(names, list) and 0 < len(names) <= MATERIALS_MOST
+            and all(isinstance(n, str) and len(n) <= 400 and MATERIAL_PATH.fullmatch(n) for n in names)):
+        raise ProjectError(400, "Send the materials' paths (Package.Group.Name), 1 to %d of them." % MATERIALS_MOST)
+    shared = {} if shared is None else shared
+    path = donor_path(game, package, shared, 'the materials come')
+    digest = digest_of(path)
+    generation, folder = piece_folder(cache, path, digest)
+    kept_in = folder / ('materials-m%d' % MATERIAL_VERSION)
+
+    def record_of(name):
+        return kept_in / (hashlib.sha256(name.lower().encode()).hexdigest()[:16] + '.json')
+    wanted = list(dict.fromkeys(names))
+    kept = {n: _kept_material(record_of(n)) for n in wanted}
+    if any(v is None for v in kept.values()):
+        # written under the donor's lock, as a piece is (its textures' files are the pieces' too)
+        with donor_lock(cache, path.stem):
+            for n in wanted:
+                if kept[n] is None:
+                    kept[n] = _kept_material(record_of(n)) or _make_material(cache, shared, path, folder, n, record_of(n))
+    out = dict(version=MATERIAL_VERSION, source=dict(package=path.stem, sha256=digest),
+               base='/cache-library/%s/%s/' % (path.stem, generation), materials={}, textures={}, found={}, missing=[])
+    for n in wanted:
+        if kept[n]['key'] is None:
+            out['missing'].append(n)
+            continue
+        out['found'][n] = kept[n]['key']
+        out['materials'].update(kept[n]['materials'])
+        out['textures'].update(kept[n]['textures'])
+    return out
+
+
+def _kept_material(record):
+    """A material's record kept at `record` when it is of this version, else None."""
+    if record.is_file():
+        try:
+            kept = json.loads(record.read_text(encoding='utf-8'))
+            if kept.get('version') == MATERIAL_VERSION:
+                return kept
+        except ValueError:
+            pass
+    return None
+
+
+def _is_material(cls):
+    return cls == 'DecalMaterial' or (cls.startswith('Material') and not cls.startswith(('MaterialExpression',
+                                                                                         'MaterialFunction')))
+
+
+def _make_material(cache, shared, path, folder, name, record):
+    """materials()'s export of one material not kept yet, with its donor's lock held: its record (key None where the
+    map has no material of that path: one it only imports is not in it to read)."""
+    from export import EXPORT_VERSION, Exporter
+    from package import Package
+    p = shared.setdefault('packages', {}).get(str(path))
+    if p is None:
+        p = shared['packages'][str(path)] = Package(path)
+    index = p.by_name.get(name)
+    if index is None:
+        lower = shared.setdefault('names_lower', {})
+        if str(path) not in lower:
+            lower[str(path)] = {k.lower(): v for k, v in p.by_name.items()}
+        index = lower[str(path)].get(name.lower())
+    out = dict(version=MATERIAL_VERSION, exporterVersion=EXPORT_VERSION, name=name, key=None, materials={}, textures={})
+    if index and index > 0 and _is_material(p.cls(index)):
+        folder.mkdir(parents=True, exist_ok=True)
+        exporter = Exporter(p, folder, namespace='lib-' + path.stem, programs=programs(cache, shared))
+        try:
+            key = exporter.material(index)
+        except (ValueError, OSError, KeyError, struct.error) as error:
+            raise ProjectError(422, 'The material %s of %s could not be read (%s).' % (name, path.stem, error),
+                               code='material-unreadable')
+        out.update(key=key, materials=exporter.materials, textures={k: v for k, v in exporter.textures.items() if v},
+                   diagnostics=exporter.diagnostics)
+    record.parent.mkdir(parents=True, exist_ok=True)
+    text = json.dumps(out)
+    atomic_files.write_text(record, text + '\n', temp=part_of(record))
+    return json.loads(text)         # (as it is read back: the same answer first and after)
+
+
 # ---------------------------------------------------------------------------------------------------- effects and sounds
-def donor_path(game, package, shared):
-    """The install's file of the donor map `package` (ProjectError 404 donor-missing when it has none)."""
+def donor_path(game, package, shared, what='the effect comes'):
+    """The install's file of the donor map `package` (ProjectError 404 donor-missing when it has none, saying `what`
+    comes from it)."""
     if 'donors' not in shared:
         shared['donors'] = donors(game)
     path = next((p for name, _, p in shared['donors'] if name.lower() == str(package).lower()), None)
     if path is None:
-        raise ProjectError(404, 'The map %s, which the effect comes from, is not in the game install.' % package,
+        raise ProjectError(404, 'The map %s, which %s from, is not in the game install.' % (package, what),
                            code='donor-missing')
     return path
 
@@ -1472,6 +1572,11 @@ class LibraryRunner:
         with self.piece_lock:
             return [dict(error=error.message) if error else dict(record=record)
                     for record, error in read_effects(self.cache, self.install(), sources)]
+
+    def materials(self, package, names):
+        """A map's materials by their paths (materials())."""
+        with self.piece_lock:
+            return materials(self.cache, self.install(), package, names)
 
     def wave_scene(self, package):
         """(the donor's file, its records as an export's: what viewer.py's WaveCache reads a wave by) for the Wave

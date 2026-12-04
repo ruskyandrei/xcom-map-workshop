@@ -448,6 +448,51 @@ def bent(y, lift):
 FREE = dict(kind='loft', sections=[dict(free=True, points=[p + ([dict(skin=0, band=[0.3, 0.2])] if k < 5 else [])
                                                            for k, p in enumerate(bent(0, 30))]),
                                    dict(free=True, points=bent(150, 60)), dict(free=True, points=bent(300, 10))])
+# a span from one hull to another: free sections at both ends, a planar one between (turned to face +y, its u along
+# -x, so its points from u 150 to -150 run -x to +x as the free ones do), lined 12 thick, its ends filled
+SPAN = dict(kind='loft', thickness=12, liningSkin=1, ends=['flat', 'flat'],
+            sections=[FREE['sections'][0],
+                      dict(at=[0, 130, 60], turn=[0, 90, 0], points=[[u, 60 * (u / 150.0) ** 2]
+                                                                     for u in (150, 90, 30, -30, -90, -150)]),
+                      FREE['sections'][2]])
+
+
+def _crosses(p0, p1, tri):
+    """Whether the segment p0 -> p1 crosses the triangle inside both (Moller-Trumbore, ends and edges excluded)."""
+    d = [b - a for a, b in zip(p0, p1)]
+    e1 = [b - a for a, b in zip(tri[0], tri[1])]
+    e2 = [b - a for a, b in zip(tri[0], tri[2])]
+    h = [d[1] * e2[2] - d[2] * e2[1], d[2] * e2[0] - d[0] * e2[2], d[0] * e2[1] - d[1] * e2[0]]
+    a = sum(x * y for x, y in zip(e1, h))
+    if abs(a) < 1e-9:
+        return False
+    s = [b - c for b, c in zip(p0, tri[0])]
+    u = sum(x * y for x, y in zip(s, h)) / a
+    q = [s[1] * e1[2] - s[2] * e1[1], s[2] * e1[0] - s[0] * e1[2], s[0] * e1[1] - s[1] * e1[0]]
+    v = sum(x * y for x, y in zip(d, q)) / a
+    t = sum(x * y for x, y in zip(e2, q)) / a
+    return u > 1e-6 and v > 1e-6 and u + v < 1 - 1e-6 and 1e-6 < t < 1 - 1e-6
+
+
+def folds(faces):
+    """Pairs of a shape's triangles (its faces fanned) that share no corner and cross each other: a surface folded
+    through itself (the shape checks' G8)."""
+    tris = []
+    for poly in faces.polys:
+        pts = [tuple(round(v, 4) for v in p) for p in poly['points']]
+        tris += [(pts[0], pts[k], pts[k + 1]) for k in range(1, len(pts) - 1)]
+    boxes = [([min(p[c] for p in t) for c in range(3)], [max(p[c] for p in t) for c in range(3)]) for t in tris]
+    out = []
+    for i, ti in enumerate(tris):
+        for j in range(i + 1, len(tris)):
+            tj = tris[j]
+            if set(ti) & set(tj) or any(boxes[i][1][c] < boxes[j][0][c] or boxes[j][1][c] < boxes[i][0][c]
+                                        for c in range(3)):
+                continue
+            if any(_crosses(a, b, other) for one, other in ((ti, tj), (tj, ti))
+                   for a, b in zip(one, one[1:] + one[:1])):
+                out.append((i, j))
+    return out
 
 
 class FreeSections(unittest.TestCase):
@@ -480,6 +525,36 @@ class FreeSections(unittest.TestCase):
         faces = made_shell.faces_of(shape(holed))
         self.assertTrue(any(poly['chart'][0] == 'loft' for poly in faces.polys))
         made_shell.solids(shape(holed))
+
+    def test_lined_with_free_ends_it_keeps_its_thickness_and_does_not_fold(self):
+        # (the lining was laid back on the surface at a free section, so it ran out from the planar one's 12 behind
+        # to the surface at each end and folded through it)
+        faces = made_shell.faces_of(shape(SPAN))
+        self.assertEqual(folds(faces), [])
+        self.assertEqual(open_edges(faces), [])
+        lf = made_shell_loft.Loft(SPAN, [SKIN, LINE], 1.5)
+        at_sections = [j for j, r in enumerate(lf.rows) if r['f'] == 0.0] + [len(lf.rows) - 1]
+        self.assertEqual(len(at_sections), 3)
+        for row in at_sections:
+            P = lf.P[row]
+            for e, (a, b) in zip(lf.edges, lf.index):
+                if e['role'] != 'lining':
+                    continue
+                oa, ob = lf.index[e['of']]
+                for lining, outer in ((a, ob), (b, oa)):
+                    # its thickness behind (its mitres a little more), under the surface, which faces up
+                    self.assertTrue(11.9 < math.dist(P[lining], P[outer]) < 12.6, (row, P[lining], P[outer]))
+                    self.assertLess(P[lining][2], P[outer][2])
+        # its collision, the band of its thickness, keeps it at the free ends too: a piece's corner behind a free
+        # section's own point stands 12 from it
+        own = {tuple(round(float(v), 6) for v in p[:3]) for k in (0, 2) for p in SPAN['sections'][k]['points']}
+        seen = 0
+        for corners in made_shell_loft.collision(SPAN, 4.0, 4.0, 'shell', 0, skins=[SKIN, LINE]):
+            for front, back in ((0, 3), (1, 2), (4, 7), (5, 6)):
+                if tuple(round(v, 6) for v in corners[front]) in own:
+                    seen += 1
+                    self.assertTrue(11.9 < math.dist(corners[front], corners[back]) < 12.6, corners)
+        self.assertGreaterEqual(seen, 4)
 
     def test_a_planar_section_and_free_ones_together(self):
         mixed = dict(FREE, sections=[dict(at=[0, -150, 60], turn=[0, 90, 0], points=[[150, 0, dict(skin=0)], [90, 0],

@@ -989,7 +989,9 @@ class Handler(SimpleHTTPRequestHandler):
     # /library/state.json ({expectedRevision, document}) are the user's favourites and recently used pieces.
     # GET /library/effect.json?package=&actor= is one effect or ambient sound of another map as a template (library.effect:
     # its export 28 record, its particle system or waves), POST /library/effects.json {sources} (at most 200) many,
-    # {effects: [{record} or {error}]} (a project's opening).
+    # {effects: [{record} or {error}]} (a project's opening). POST /library/materials.json {package, names} is a map's
+    # materials by their paths with their textures (library.materials: a made shape's skins drawn in their own
+    # materials where no piece of their map is placed).
     def handle_library(self, method):
         split = urlsplit(self.path)
         parts = split.path.strip('/').split('/')
@@ -1037,6 +1039,10 @@ class Handler(SimpleHTTPRequestHandler):
                 if not isinstance(sources, list) or len(sources) > 200 or not all(isinstance(s, dict) for s in sources):
                     raise ProjectError(400, 'Send {sources: [{package, level, actor}]}, at most 200.')
                 self.send_json(200, dict(effects=self.library.effects(sources)))
+            elif parts == ['library', 'materials.json'] and method == 'POST':
+                request = self.body_json()
+                if not isinstance(request, dict): raise ProjectError(400, 'Send {package, names}.')
+                self.send_json(200, self.library.materials(request.get('package'), request.get('names')))
             elif parts == ['library', 'state.json'] and method == 'GET': self.send_json(200, self.library.load_state())
             elif parts == ['library', 'state.json'] and method == 'PUT':
                 request = self.body_json()

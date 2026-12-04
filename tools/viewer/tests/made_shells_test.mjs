@@ -1,8 +1,8 @@
-// made_shells.js: a made shape's key and address, its box until its mesh loads, its skins' materials, its words, and
-// the loader that asks for its mesh by POST.
+// made_shells.js: a made shape's key and address, its box until its mesh loads, its skins' materials and what the scene
+// lacks of them, its words, and the loader that asks for its mesh by POST.
 import assert from 'node:assert/strict';
-import { boundsOf, madeShellShape, postedMeshes, shellBox, shellKey, shellUrl, shellWords, skinMaterials, stableJson }
-  from '../web/made_shells.js';
+import { boundsOf, madeShellShape, postedMeshes, shellBox, shellKey, shellUrl, shellWords, skinMaterials, skinsWanted,
+         stableJson } from '../web/made_shells.js';
 
 const skin = material => ({ look: { mesh: 'Pkg.Donor', material }, map: { repeat: 256 } });
 const shell = {
@@ -27,6 +27,28 @@ assert.deepEqual(boundsOf([0, 2, 0, 4, 0, 6]), [1, 2, 3, 1, 2, 3, Math.hypot(1, 
 
 // skins take the map's material of their path, else the template's first
 assert.deepEqual(skinMaterials(shell, { 7: { name: 'pkg.materials.hull' } }, 'fallback'), ['7', 'fallback']);
+
+// what the scene lacks to draw skins in their own materials (a prefab made only of made shapes places no piece of the
+// skins' map): each material it has no material of, asked of its look's map, or of the open map for a look naming none,
+// a map at a time and each material once
+const ufo = (material, map = 'LSmallScout_River') => ({ look: { mesh: 'UFO_SmallScout.Meshes.SSRoof', material, map }, map: { repeat: 330 } });
+const hullSkin = ufo('TexLibraryUFO.Materials.UFOIndustrialTileComboScout'), trimSkin = ufo('TexLibraryUFO.Materials.UFOTrim');
+const ownSkin = { look: { mesh: 'Pkg.Donor', material: 'Pkg.Materials.Own' }, map: { repeat: 256 } };
+const madeOnly = [{ skins: [hullSkin, trimSkin, ownSkin], parts: shell.parts }, { skins: [hullSkin, ufo('TexLibraryUFO.Materials.UFOTRIM')], parts: shell.parts }];
+assert.deepEqual(skinsWanted(madeOnly, { m1: { name: 'Blank.Materials.Floor' } }, 'CB2_MP_Blank'), [
+  { package: 'LSmallScout_River', names: ['TexLibraryUFO.Materials.UFOIndustrialTileComboScout', 'TexLibraryUFO.Materials.UFOTrim'] },
+  { package: 'CB2_MP_Blank', names: ['Pkg.Materials.Own'] }]);
+// (one the scene has, by its path in any case, is not asked for; a look with no material or no map anywhere asks nothing)
+assert.deepEqual(skinsWanted(madeOnly, { m2: { name: 'texlibraryufo.materials.ufotrim' }, m3: { name: 'Pkg.Materials.Own' } }, 'CB2_MP_Blank'),
+                 [{ package: 'LSmallScout_River', names: ['TexLibraryUFO.Materials.UFOIndustrialTileComboScout'] }]);
+assert.deepEqual(skinsWanted([{ skins: [ownSkin, { look: { mesh: 'X' } }, null] }, null], {}, null), []);
+// once read from the map (library.py materials: its records under its own keys, named by their paths), each skin is
+// drawn in its own material and none in the donor's
+const read = { 'lib-LSmallScout_River-812': { name: 'TexLibraryUFO.Materials.UFOIndustrialTileComboScout' },
+               'lib-LSmallScout_River-907': { name: 'TexLibraryUFO.Materials.UFOTrim' }, m3: { name: 'Pkg.Materials.Own' } };
+assert.deepEqual(skinsWanted(madeOnly, read, 'CB2_MP_Blank'), []);
+assert.deepEqual(madeShellShape({ mesh: 'donor', materials: ['olive'] }, madeOnly[0], { donor: { name: 'Donor' } }, read).materials,
+                 ['lib-LSmallScout_River-812', 'lib-LSmallScout_River-907', 'm3']);
 
 // the shape's record goes into the scene's meshes once, a section a skin, its numbers kept for the POST
 const meshes = { donor: { name: 'Donor', sections: [{ slot: 0, count: 2 }] } };
