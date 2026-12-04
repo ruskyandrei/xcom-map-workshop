@@ -6474,6 +6474,61 @@ and 98 deleted, read offline with [built-map-size.py](evidence/built-map-size.py
 - **Left.** The game's own blocks stay as they are (ours of them would be about 5% larger). zlib (in the
   executable) was not tried.
 
+## Made shapes (made shells plan)
+
+The audits behind the made shells plan's stage S0, read offline over the install's base maps with the scripts and
+dated JSON in `research/evidence/made-shells-*.py`; the whole account is [made-shells-audits.md](made-shells-audits.md).
+
+### F-295: The small scout's side shell is closed at its top; its dome's rim is the line a roof carries on from
+**Read** (4 December 2026; LSmallScout_River and the other small scout maps, `gen_mesh.read` and `tools/shapes/kit.py`;
+not played.)
+- **The shell.** `UFO_SmallScout.MeshesRev.SSWingStructRev` (XComDestructibleActor_15 and its mirror _16 on
+  LSmallScout_River) has three open edges, the outer skin's (1,260 long), the inner wall's (910) and the rim's end
+  (168); each is closed by the shell's own other faces within 4 to 8 units, or by the ground. Its top is no open edge
+  to build from.
+- **The dome.** `UFO_SmallScout.Meshes.SSRoof` (XComLevelActor_90) is an open sheet whose rim lies on the shells' outer
+  skin a little below their crest, 0.2 to 8.8 units off it (2.3 in the middle), for 525 units. From there it rises at
+  about 50 degrees for 30 units, then 36, 28, and 14 by 200 units in.
+- **The seam.** The dome restarts its texture at the rim (v 0.96 over skin near v 0.85) and the seam is hidden by the
+  rim's overlap, not by matching textures.
+- **What follows.** A made roof carried on from a side shell carries on from that rim line with the dome's first
+  stretch of profile, leaving the shell's crest and flap under it, as the game does (the plan's experiment E1).
+
+### F-296: The game's hull pieces are met by their simple collision only
+**Read** (4 December 2026; every mesh placed by the four ship kits and the 97 base maps' donor meshes; not played.)
+- No hull mesh of the small scout, large scout, abductor and supply ship kits saves `UseSimpleLineCollision` or
+  `UseSimpleBoxCollision` false, so a colliding hull piece is met by its convex hulls and boxes, for line traces and
+  swept boxes alike (F-83's reading of the flags). The one exception is the alien base's `alienIndusWallMain` (all
+  three false).
+- Of 3,035 donor meshes over the base maps, 30 save line and box false, most of them flat things on the ground.
+- **What follows.** A made shape saves both flags true whatever its donor's (made shells plan 6.3), so it is met as
+  the game's hulls are; experiment E2 tries a shape whose hulls and triangles differ.
+
+### F-297: No donor mesh is in every base map
+**Read** (4 December 2026; 61,831 placings of 3,035 meshes over the 97 base maps that the made ground rule would take
+as donors; not played.)
+- Every base map has donors for a made shape, but no one mesh is in all of them: three cover all by some placing (the
+  sky dome, LDKit2's 1x1x1 block and the construction kit's `CFloor_864`) and nine by plain placings.
+- **What follows.** A made shape's donor is taken from the map it is built into, a plain placing first (the prefab
+  test stage CB2_MP_Blank has 17 placings of `CFloor_864`, `XComLevelActor_1` first).
+
+### F-298: The game's large pieces carry 1 to about 20 collision elements
+**Read** (4 December 2026; the collision of every large piece in the ship kits and the high ground; not played.)
+- Ship hull pieces 1 to 19 (middle 1 to 3); one-piece roofs and ceilings 16 to 44; the high ground's plateau pieces 1
+  to 16 (middle 5, mostly boxes, not hulls); the blocking rocks 3 to 13; the branch ramps one hull each; other large
+  pieces at most 50.
+- **What follows.** The range a made shape's element count is set beside, and the counts experiment E7 tries (F-293
+  is why the count may matter).
+
+### F-299: The ships' hull materials are band sheets
+**Read** (4 December 2026; the UVs of the four ship kits' pieces by material; not played.)
+- On the roots ALIEN_Exterior, ALIEN_Base, ALIEN_Base_Tint and ALIEN_Base_NoLMSPC the hull materials are laid as strips
+  across v, repeating along a run every 280 to 380 units on the small scout (`UFOIndustrialTileComboScout`'s four bands:
+  v 0 to 0.254, 0.273 to 0.469, 0.500 to 0.691, 0.715 to 0.984). The kits' floors and glass tile instead.
+- Curved hull pieces sweep v without a break, so the bands found are clusters of use, not cut lines.
+- **What follows.** A made part carried on from a piece takes that piece's own v from its section; a band catalogue
+  is for a part that stands alone.
+
 ## Performance in the game
 
 ### F-293: Tall sight-blocking pieces in open ground multiply Long War v3's flank checks, so moves stutter with a squadsight soldier

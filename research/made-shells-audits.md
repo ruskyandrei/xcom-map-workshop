@@ -371,7 +371,7 @@ cover. The battle meets both by their simple collision.
 
 ## Proposed findings
 
-For the coordinator to register (the register is not edited here):
+Registered as F-295 to F-299 in the [findings register](findings-register.md), in this order:
 
 1. **The side shell's top is not open.** SSWingStructRev's three open edges are each closed by its own other faces or
    the ground. The small scout's dome (SSRoof) is an open sheet whose rim lies on the shells' outer skin, 0.2 to 8.8
