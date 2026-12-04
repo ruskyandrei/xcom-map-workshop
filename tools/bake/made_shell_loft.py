@@ -15,7 +15,8 @@ part's own frame. How a vault turns into a lower rounded side, a nose, a fairing
             frame itself, in no plane (an open edge's line, as shapes/fit.py bridge carries one to another); no `at`,
             `turn`, `scale` or arcs. It takes the plane square to the way the loft goes there (from the section before
             to the one after), its line laid on that plane from its first point toward its last as a profile's (u, v)
-            for its lengths, bands and facing, and every point of the surface made there lands back on its own points.
+            for its lengths, bands and facing, and every point of the surface made there lands back on its own points;
+            a lining (a thickness) stands behind each of them as far as the line's offset sets it, on that plane.
   closed    the sections' lines are closed loops (a tube); left out, open
   sides, thickness, liningSkin, edgeSkin    as a profile's (made_shell_profile.py): the thickness in the profile's own
             units, scaled with each section
@@ -235,22 +236,33 @@ def _frame(section):
     return tuple(float(v) for v in section.get('at', [0.0, 0.0, 0.0])), rows[1], rows[2], rows[0]
 
 
-def _placer(section):
+def _placer(section, behind=None):
+    """The section's (u, v) to the part's frame. `behind` (a lined loft's): {lining point: the line's point it lies
+    behind}, which a free section needs to set its lining off its own points."""
     if '_three' in section:
-        return _free_placer(section)
+        return _free_placer(section, behind)
     at, y, z, _ = _frame(section)
     su, sv = _scale(section)
     return lambda p: _add(at, _add(_mul(y, p[0] * su), _mul(z, p[1] * sv)))
 
 
-def _free_placer(section):
+def _free_placer(section, behind=None):
     """A free section's (u, v) back to the part's frame: its own point where (u, v) is one of its points, else the
-    place as far along its nearest stretch between its own two points (a point an opening put there)."""
+    place as far along its nearest stretch between its own two points (a point an opening put there). A lining point
+    (`behind` names the line's point it lies behind) stands off that point's place as far as it does in (u, v), on
+    the section's plane, so the lining keeps its thickness inside the surface there too."""
     three, two = section['_three'], section['_two']
+    _, y, z, _ = section['_axes']
     index = {(round(u, 9), round(v, 9)): i for i, (u, v) in enumerate(two)}
     n = len(two)
 
     def place(p):
+        o = behind.get((p[0], p[1])) if behind else None
+        if o is not None:
+            return _add(on_line(o), _add(_mul(y, p[0] - o[0]), _mul(z, p[1] - o[1])))
+        return on_line(p)
+
+    def on_line(p):
         i = index.get((round(p[0], 9), round(p[1], 9)))
         if i is not None:
             return three[i]
@@ -427,9 +439,11 @@ class Loft:
             lined = [prof.lined(e, r, self.closed, self.thickness, self.lining_skin, self.edge_skin, repeat_v)
                      for e, r in built]
             self.twins, rings = lined[0][2], lined[0][3]
+            behind = [{q: p for p, q in twins.items()} for _, _, twins, _ in lined]
             built = [(e, r) for e, r, _, _ in lined]
         else:
             rings = prof.rings_of(built[0][0], self.closed)
+            behind = [None] * len(built)
         self.sections = built                               # [(edges, runs)] a section, alike one for one
         self.edges = built[0][0]
         self.index, self.count = _structure(self.edges)
@@ -442,11 +456,11 @@ class Loft:
         # every point's place in each section, in the part's frame
         self.flat = []                                      # [section][point] (u, v) in its profile's units
         pts = []
-        for s, (edges, _) in zip(secs, built):
+        for s, (edges, _), back in zip(secs, built, behind):
             two = [None] * self.count
             for e, (a, b) in zip(edges, self.index):
                 two[a], two[b] = e['a'], e['b']
-            place = _placer(s)
+            place = _placer(s, back)
             self.flat.append(two)
             pts.append([place(p) for p in two])
         self.curve = Curve(pts, self.creases)
@@ -714,7 +728,12 @@ def collision(part, tolerance, thickness, mode, index, max_run=None, drawn_toler
                 moved = outline.offset(scaled, thickness, closed) if max(su, sv) > 0 else scaled
             at, y, z, _ = _frame(s)
             place = _placer(s)
-            pts.append([place(p) for p in simple] + [_add(at, _add(_mul(y, q[0]), _mul(z, q[1]))) for q in moved])
+            if '_three' in s:
+                # (a free section, in no plane: each point behind set off its own point's place, as its lining is)
+                inner = [_add(place(p), _add(_mul(y, q[0] - p[0]), _mul(z, q[1] - p[1]))) for p, q in zip(simple, moved)]
+            else:
+                inner = [_add(at, _add(_mul(y, q[0]), _mul(z, q[1]))) for q in moved]
+            pts.append([place(p) for p in simple] + inner)
         m = len(kept)
         segs = [(q, (q + 1) % m) for q in range(m if closed else m - 1)]
         rings = [[a, b, m + b, m + a] for a, b in segs]
