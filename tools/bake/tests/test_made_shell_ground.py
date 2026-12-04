@@ -466,6 +466,30 @@ class LandCollision(unittest.TestCase):
                 self.assertLessEqual(abs(collision_top(solids, x, y) - drawn), most + 1e-6, (x, y))
         self.assertIsNone(collision_top(solids, 192, -60))
 
+    def test_a_loft_face_collides_as_land_and_follows_its_face(self):
+        # (S8's second high ground: a face lofted round its top through a profile a corner, each corner's its own; a
+        # loft had no land collision of its own, so such a face was drawn with nothing behind it but the top's block)
+        square = [[0, 0], [384, 0], [384, 384], [0, 384]]
+        top = dict(kind='plate', outline=square, z0=-8, z1=64, faces=['top'])
+        hang = [[u, v - 64] for u, v in CLIFF]
+        steep = [[u * 0.6, v - 64] for u, v in CLIFF]
+        secs = []
+        for k, (x, y) in enumerate(square + square[:1]):
+            yaw = (k % 4) * 90 - 45                     # (each corner's bisector, its section stretched as a mitre)
+            secs.append(dict(at=[x, y, 64.0], turn=[0, yaw, 0], scale=[2 ** 0.5, 1],
+                             points=[list(p) for p in (steep if k % 2 else hang)], crease=True))
+        face = dict(kind='loft', sections=secs)
+        shell = ground(top, face)
+        solids = made_shell.solids(shell)
+        made = [s for s in solids if any(c[1] < -1 for c in s['VertexData'])]
+        self.assertTrue(made, 'the loft collides')
+        faces = made_shell.faces_of(shell)
+        for x, y, out in ((192, -6, 6), (192, -14, 14), (390, 192, 6), (398, 192, 14), (-10, 192, 10)):
+            drawn = drawn_height(faces, x, y)
+            self.assertIsNotNone(drawn, (x, y))
+            self.assertLessEqual(abs(collision_top(solids, x, y) - drawn), 9.0 + 1e-6, (x, y, out))
+        self.assertIsNone(collision_top(solids, 192, -60))
+
     def test_a_surface_s_collision_stays_within_its_limit_where_units_stand(self):
         part = mound()
         shell = ground(part)

@@ -484,7 +484,8 @@ def solids(shell):
         point, _ = placer(part)
         try:
             if mode == 'land':
-                pieces = made_shell_land.pieces(part, tol, thick, k, max_run(shell))
+                pieces = made_shell_land.pieces(part, tol, thick, k, max_run(shell), shell['skins'],
+                                                float(shell.get('tolerance', TOLERANCE)))
             elif part['kind'] == 'sweep':
                 pieces = made_shell_sweep.collision(part, tol, thick, mode, k, max_run(shell))
             elif part['kind'] == 'turn':
