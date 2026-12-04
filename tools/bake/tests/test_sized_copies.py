@@ -1,0 +1,240 @@
+"""Copies sized or mirrored (a project's sizeBy, research/editor-contracts.md section 19; the size tool plan, stage Z1)
+built by the copy tool (native_copy.py) and read back from the written map: each clone's DrawScale3D is its donor's
+times the multiplier and every component stands at T · R · diag(DrawScale · DrawScale3D · sizeBy) · its own transform;
+the boxes, seeds, columns and shadow casters follow; an untouched sibling sharing the mesh stays as it was. The pure
+parts (the carried matrix, the heights, the copy record) need no install; the builds read the bar."""
+from pathlib import Path
+import struct
+import sys
+import tempfile
+import unittest
+
+import numpy as np
+
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE.parent))
+import native_copy  # noqa: E402
+import lighting_records as lighting  # noqa: E402
+import lightmap_texels  # noqa: E402
+import package_grow  # noqa: E402
+import shadows  # noqa: E402
+from export_math import multiply, transform  # noqa: E402   (on the path native_copy gives)
+
+sys.path.insert(0, str(HERE.parents[1] / 'lab'))
+import labpaths  # noqa: E402
+
+# URB_Bar as shipped: XCOM_BAR_UPK, else the LWR install's (tools/viewer/settings.py); without it the builds skip
+BAR, NO_BAR = labpaths.test_file('XCOM_BAR_UPK', labpaths.lwr_cooked('URB_Bar.upk'), 'URB_Bar.upk')
+PL = native_copy.PL
+
+# the copies, by the names failures show
+ORIGINAL = 'XComLevelActor_37'          # a lamp post sized alone where it stands (its original hidden)
+SIBLING = 'XComLevelActor_27'           # another lamp post drawing the same mesh, untouched
+OFFSET = 'XComDestructibleActor_108'    # a keg the bar places at 0.9, its component given an offset here, copied
+MIRRORED = 'XComDestructibleActor_104'  # a van's back panel the bar places mirrored (-1, 1, 1), copied sized
+STOOL = 'XComDestructibleActor_100'     # a stool copied mirrored across its own Y
+STRIP = 'XComFracLevelActor_17'         # a fracturing floor strip copied three levels up, mirrored across its own X
+COMPONENT_OFFSET = ([0.0, 0.0, 16.0], [0, 4096, 0])
+
+
+def component_matrix(p, ci):
+    """A mesh component's own transform as the export reads it (its Translation, Rotation, Scale and Scale3D)."""
+    return transform(p.effective(ci, 'Translation', [0, 0, 0]), p.effective(ci, 'Rotation', [0, 0, 0]),
+                     [v * p.effective(ci, 'Scale', 1) for v in p.effective(ci, 'Scale3D', [1, 1, 1])])
+
+
+class Pure(unittest.TestCase):
+    def test_the_carried_matrix_takes_the_size_in_the_copys_own_axes(self):
+        before = ([100.0, 0.0, 16.0], [0, 0, 0])
+        after = ([0.0, 500.0, 16.0], [0, 16384, 0], [2.0, 1.0, 0.5])
+        m = native_copy.carried(before, after)
+        # a point 10 ahead of the original goes 20 ahead of the copy along its own X, which the quarter turn lays on Y
+        self.assertEqual([round(v, 6) for v in (m @ [110.0, 0.0, 16.0, 1.0])[:3]], [0.0, 520.0, 16.0])
+        # no size: the rigid move it was
+        rigid = native_copy.carried(before, after[:2])
+        self.assertTrue(np.allclose(rigid, native_copy.carried(before, after[:2] + (None,))))
+        self.assertAlmostEqual(abs(np.linalg.det(rigid[:3, :3])), 1.0)
+        self.assertTrue(np.allclose(native_copy.moved_box([90, 110, -5, 5, 16, 116], before, after),
+                                    [-5.0, 5.0, 480.0, 520.0, 16.0, 66.0]))
+
+    def test_heights_stretch_with_the_size_and_a_mirror_upside_down_swaps(self):
+        before = ([0.0, 0.0, 16.0], [0, 0, 0])
+        self.assertEqual(native_copy.height_carry(before, ([0.0, 0.0, 208.0], [0, 0, 0])), (1.0, 192.0))
+        scale, shift = native_copy.height_carry(before, ([0.0, 0.0, 208.0], [0, 0, 0], [1.0, 1.0, 2.0]))
+        self.assertEqual((scale, 16.0 * scale + shift, 116.0 * scale + shift), (2.0, 208.0, 408.0))
+        scale, _ = native_copy.height_carry(before, ([0.0, 0.0, 16.0], [0, 0, 0], [1.0, -1.0, 1.0]))
+        self.assertEqual(scale, 1.0)
+
+    def test_a_copy_record_reads_its_size(self):
+        rec = native_copy.copy_record(dict(actor='A', location=['1', 2, 3], rotation=[0, 0, 0], sizeBy=[2, '1', -1]))
+        self.assertEqual(rec['sizeBy'], [2.0, 1.0, -1.0])
+        self.assertIsNone(native_copy.copy_record(dict(actor='A', location=[0, 0, 0], sizeBy=[1, 1, 1]))['sizeBy'])
+        self.assertNotIn('sizeBy', native_copy.copy_record(dict(actor='A', location=[0, 0, 0])))
+        with self.assertRaises(ValueError):
+            native_copy.copy_record(dict(actor='A', location=[0, 0, 0], sizeBy=[1, 0, 1]))
+
+
+@unittest.skipUnless(BAR and BAR.exists(), NO_BAR)
+class SizedBuild(unittest.TestCase):
+    """One quick build of the bar (a keg given a component offset first, as a made-up donor: no map of the install
+    places one with a component offset) with every kind of sized copy, read back."""
+
+    @classmethod
+    def setUpClass(cls):
+        folder = Path(cls.enterClassContext(tempfile.TemporaryDirectory()))
+        src = folder / 'URB_Bar.upk'
+        cls.p0 = p0 = lighting.Package(BAR)
+        g = package_grow.Grower(str(BAR))
+        import native_lights
+        keg = p0.by_name[PL + OFFSET]
+        comp = next(c for c in native_copy.subtree(p0, keg) if native_copy.static_mesh(p0, c) > 0)
+        walker = native_copy.Walker(p0, g)
+        data = bytearray(g.export_data(comp))
+        start = native_lights.props_start(p0, comp)
+        data = native_lights.set_property(walker, g, data, start, 'Translation', 'StructProperty', 'Vector',
+                                          struct.pack('<3f', *COMPONENT_OFFSET[0]))
+        data = native_lights.set_property(walker, g, data, start, 'Rotation', 'StructProperty', 'Rotator',
+                                          struct.pack('<3i', *COMPONENT_OFFSET[1]))
+        g.relocate(comp, bytes(data))
+        g.write(str(src))
+        cls.p = p = lighting.Package(src)
+
+        def own(name):
+            i = p.by_name[PL + name]
+            return [float(v) for v in p.own(i, 'Location', [0.0, 0.0, 0.0])], [int(v) for v in p.own(i, 'Rotation', [0, 0, 0])]
+        cls.copies = {
+            ORIGINAL: dict(actor=ORIGINAL, location=own(ORIGINAL)[0], rotation=own(ORIGINAL)[1], label='move:' + ORIGINAL,
+                           sizeBy=[2.0, 1.0, 0.5]),
+            OFFSET: dict(actor=OFFSET, location=[own(OFFSET)[0][0] + 192, own(OFFSET)[0][1], own(OFFSET)[0][2]],
+                         rotation=own(OFFSET)[1], label=OFFSET + '_copy1', sizeBy=[1.5, 1.0, 2.0]),
+            MIRRORED: dict(actor=MIRRORED, location=[own(MIRRORED)[0][0], own(MIRRORED)[0][1] - 288, 0.0],
+                           rotation=own(MIRRORED)[1], label=MIRRORED + '_copy2', sizeBy=[1.0, 2.0, 1.0]),
+            STOOL: dict(actor=STOOL, location=[own(STOOL)[0][0] + 96, own(STOOL)[0][1], own(STOOL)[0][2]],
+                        rotation=[0, 8192, 0], label=STOOL + '_copy3', sizeBy=[1.0, -1.0, 1.0]),
+            STRIP: dict(actor=STRIP, location=[own(STRIP)[0][0], own(STRIP)[0][1], own(STRIP)[0][2] + 192],
+                        rotation=own(STRIP)[1], label=STRIP + '_copy4', sizeBy=[-1.0, 1.0, 1.0]),
+        }
+        out = folder / 'out'
+        out.mkdir()
+        cls.manifest = native_copy.build(native_copy.BuildState(
+            src, out, 'URB_BarSized', [native_copy.copy_record(c) for c in cls.copies.values()],
+            hides=[dict(name=ORIGINAL, label='move:' + ORIGINAL, box=None)]))
+        cls.q = lighting.Package(out / 'URB_BarSized.upk')
+        cls.sections = {s['actor']: s for s in cls.manifest['nativeCopies']['copies']}
+        cls.addClassCleanup(delattr, cls, 'q')
+
+    def clone(self, name):
+        return self.sections[name]['export']
+
+    def test_each_clone_reads_its_donors_scale_times_its_size(self):
+        p, q = self.p, self.q
+        for name, c in self.copies.items():
+            with self.subTest(copy=name):
+                original, clone = p.by_name[PL + name], self.clone(name)
+                want = [a * k for a, k in zip(p.effective(original, 'DrawScale3D', [1.0, 1.0, 1.0]), c['sizeBy'])]
+                got = [float(v) for v in q.effective(clone, 'DrawScale3D', [1.0, 1.0, 1.0])]
+                self.assertTrue(np.allclose(got, want, atol=1e-6), (got, want))
+                self.assertEqual(q.effective(clone, 'DrawScale', 1.0), p.effective(original, 'DrawScale', 1.0))
+                self.assertEqual(self.sections[name]['sizeBy'], c['sizeBy'])
+                self.assertTrue(np.allclose(self.sections[name]['drawScale3D'], want, atol=1e-6))
+        # the bar's own scales: the keg's DrawScale 0.9 kept beside the multiplier, the van panel's mirror under it
+        self.assertTrue(np.allclose(self.q.effective(self.clone(OFFSET), 'DrawScale3D'), [1.5, 1.0, 2.0]))
+        self.assertAlmostEqual(self.q.effective(self.clone(OFFSET), 'DrawScale'), 0.9, places=6)
+        self.assertTrue(np.allclose(self.q.effective(self.clone(MIRRORED), 'DrawScale3D'), [-1.0, 2.0, 1.0]))
+
+    def test_each_component_stands_at_the_contracts_transform(self):
+        p, q = self.p, self.q
+        for name, c in self.copies.items():
+            with self.subTest(copy=name):
+                original = p.by_name[PL + name]
+                ds, ds3 = p.effective(original, 'DrawScale', 1.0), p.effective(original, 'DrawScale3D', [1.0, 1.0, 1.0])
+                actor = transform(c['location'], c['rotation'], [ds * v * k for v, k in zip(ds3, c['sizeBy'])])
+                for old, clone_ci in self.sections[name]['exports'].items():
+                    ci = p.by_name[old]
+                    if native_copy.static_mesh(p, ci) <= 0:
+                        continue
+                    want = np.array(multiply(actor, component_matrix(p, ci)))
+                    self.assertTrue(np.allclose(lightmap_texels.world_matrix(q, clone_ci), want, atol=1e-3))
+                    # the component keeps its own transform: the keg's offset among them
+                    self.assertTrue(np.allclose(component_matrix(q, clone_ci), component_matrix(p, ci)))
+                    # and the box the Build seeded and lists by is the one the sized copy draws
+                    self.assertTrue(np.allclose(
+                        native_copy.piece_box(q, self.clone(name), c['location'], c['rotation']),
+                        native_copy.piece_box(p, original, c['location'], c['rotation'], c['sizeBy']), atol=1e-2))
+        self.assertEqual(component_matrix(self.p, next(
+            ci for ci in native_copy.subtree(self.p, self.p.by_name[PL + OFFSET]) if native_copy.static_mesh(self.p, ci) > 0)),
+            transform(*COMPONENT_OFFSET, [1, 1, 1]))
+
+    def test_the_original_sized_alone_is_hidden_and_its_copy_stands_in_its_place(self):
+        q, s = self.q, self.sections[ORIGINAL]
+        self.assertIn(ORIGINAL, [h['name'] for h in self.manifest['nativeCopies']['hidden']])
+        self.assertEqual(s['location'], self.copies[ORIGINAL]['location'])
+        # its tiles were seeded over the sized box: twice as long, half as high as the lamp post
+        box = native_copy.piece_box(self.p, self.p.by_name[PL + ORIGINAL], s['location'], s['rotation'], [2.0, 1.0, 0.5])
+        self.assertTrue(np.allclose(s['tiles']['box'], box))
+        whole = native_copy.piece_box(self.p, self.p.by_name[PL + ORIGINAL], s['location'], s['rotation'])
+        self.assertAlmostEqual(box[5] - box[4], (whole[5] - whole[4]) / 2, places=2)
+        self.assertEqual(q.effective(s['export'], 'Location'), q.effective(self.p.by_name[PL + ORIGINAL], 'Location'))
+
+    def test_an_untouched_sibling_sharing_the_mesh_stays_as_it_was(self):
+        p, q = self.p, self.q
+        sib = p.by_name[PL + SIBLING]
+        self.assertEqual(q.effective(q.by_name[PL + SIBLING], 'DrawScale3D', [1, 1, 1]),
+                         p.effective(sib, 'DrawScale3D', [1, 1, 1]))
+        for ci in native_copy.subtree(p, sib):
+            if native_copy.static_mesh(p, ci) > 0:
+                self.assertTrue(np.allclose(lightmap_texels.world_matrix(q, q.by_name[p.name(ci)]),
+                                            lightmap_texels.world_matrix(p, ci)))
+                mesh = native_copy.static_mesh(p, ci)
+                self.assertEqual(native_copy.static_mesh(q, q.by_name[p.name(ci)]), q.by_name[p.name(mesh)])
+                e0, e1 = p.exports[mesh - 1], q.exports[q.by_name[p.name(mesh)] - 1]
+                self.assertEqual(p.data[e0['off']:e0['off'] + e0['size']], q.data[e1['off']:e1['off'] + e1['size']])
+
+    def test_a_mirrored_copy_casts_its_shadow_with_its_faces_out(self):
+        # (shadows.caster_triangles takes the determinant's sign, as for the game's own mirrored pieces): each of the
+        # stool's copy's triangles faces as the reflection of the original's
+        p, q = self.p, self.q
+        original = p.by_name[PL + STOOL]
+        c = self.copies[STOOL]
+        (ci,) = [i for i in native_copy.subtree(p, original) if native_copy.static_mesh(p, i) > 0]
+        clone_ci = self.sections[STOOL]['exports'][p.name(ci)]
+        self.assertLess(np.linalg.det(lightmap_texels.world_matrix(q, clone_ci)[:3, :3]), 0)
+        a, _ = shadows.caster_triangles(p, [ci])
+        b, _ = shadows.caster_triangles(q, [clone_ci])
+        # (the stool's turn is its archetype's: the export's and the game's pose)
+        f = native_copy.carried((p.effective(original, 'Location'), p.effective(original, 'Rotation', [0, 0, 0])),
+                                (c['location'], c['rotation'], c['sizeBy']))[:3, :3]
+        self.assertTrue(np.allclose(f @ f.T, np.eye(3), atol=1e-6))
+        na = np.cross(a[:, 1] - a[:, 0], a[:, 2] - a[:, 0]) @ f.T
+        nb = np.cross(b[:, 1] - b[:, 0], b[:, 2] - b[:, 0])
+        big = np.linalg.norm(na, axis=1) > 1e-2
+        self.assertTrue(big.sum() > 10)
+        cos = (na[big] * nb[big]).sum(1) / np.linalg.norm(na[big], axis=1) / np.linalg.norm(nb[big], axis=1)
+        self.assertGreater(cos.min(), 0.99)
+
+    def test_a_mirrored_fracturing_copy_carries_its_columns_as_boxes(self):
+        import frac_columns
+        p, q = self.p, self.q
+        original, clone = p.by_name[PL + STRIP], self.clone(STRIP)
+        c = self.copies[STRIP]
+        e = p.exports[original - 1]
+        start = native_copy.legacy_props.props_start(p.data, e, p.names) - e['off']
+        _, before = frac_columns.fragment_columns(native_copy.Walker(p), p.data[e['off']:e['off'] + e['size']], start)
+        qe = q.exports[clone - 1]
+        qstart = native_copy.legacy_props.props_start(q.data, qe, q.names) - qe['off']
+        _, after = frac_columns.fragment_columns(native_copy.Walker(q), q.data[qe['off']:qe['off'] + qe['size']], qstart)
+        self.assertEqual(len(after), len(before))
+        pose = ((p.own(original, 'Location'), p.own(original, 'Rotation', [0, 0, 0])), (c['location'], c['rotation'], c['sizeBy']))
+        for k, (b0, b1) in enumerate(zip(before, after)):
+            self.assertTrue(np.allclose(b1['box'], native_copy.moved_box(b0['box'], *pose), atol=1e-2), k)
+        # a mirror across the strip's own X at three levels up: the saved heights rise 192 and stay in order
+        comp = p.own(original, 'FracturedStaticMeshComponent')
+        qcomp = q.own(clone, 'FracturedStaticMeshComponent')
+        for name in ('FragmentBoundsMinZ', 'FragmentBoundsMaxZ'):
+            if p.own(comp, name) is not None:
+                self.assertAlmostEqual(q.own(qcomp, name), p.own(comp, name) + 192, places=2)
+        self.assertEqual(self.sections[STRIP]['columns']['columns'], len(before))
+
+
+if __name__ == '__main__':
+    unittest.main()

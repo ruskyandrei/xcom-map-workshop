@@ -430,17 +430,9 @@ def nearest_grid_pose(src_location, src_rotation, location, rotation, origin):
             [int(src_rotation[0]), int(src_rotation[1]) + turns * QUARTER, int(src_rotation[2])])
 
 
-def rigid_move(src_location, src_rotation, location, rotation):
-    """The rigid move M taking an actor from its source pose to a pose (transform(pose) = M · transform(source)), as a
-    4 × 4 matrix. The parts of one copy of an assembly share it."""
-    a = transform(src_location, src_rotation, [1, 1, 1])
-    b = transform(location, rotation, [1, 1, 1])
-    inverse = [[a[j][i] for j in range(3)] + [-sum(a[j][i] * a[j][3] for j in range(3))] for i in range(3)] + [[0, 0, 0, 1]]
-    return multiply(b, inverse)
-
-
 def same_moves(moves, slack=INSTANCE_MATCH):
-    """Whether rigid moves are one: the same turn (within about ten rotation units) and translations within `slack`."""
+    """Whether moves (full_move's) are one: the same linear part (a turn within about ten rotation units, with any size)
+    and translations within `slack`."""
     return all(all(abs(m[i][j] - moves[0][i][j]) < 1e-3 for i in range(3) for j in range(3))
                and all(abs(m[i][3] - moves[0][i][3]) <= slack for i in range(3)) for m in moves[1:])
 
@@ -948,8 +940,28 @@ class Compiler:
             return None
         return [tidy(v) for v in loc], whole, max(abs(w - r) for w, r in zip(whole, rot))
 
-    def boxes(self, parts, loc, rot, along=None):
-        return union([world_box(p, self.meshes, loc, rot, along) for p in parts])
+    def boxes(self, parts, loc, rot, along=None, size=None):
+        return union([world_box(p, self.meshes, loc, rot, along, size) for p in parts])
+
+    def size_checked(self, rec, where, kind=None):
+        """Whether a record's `sizeBy` (research/editor-contracts.md section 19) can be read: absent, or three finite
+        numbers none of which is zero (error `size` otherwise); `kind`, when given, names what the record is when it
+        is of a kind that takes no size (a light, an effect, a sound, a spawn point, a box, a cover block, a piece
+        made from numbers: error `size-kind`, as the page's validators refuse it). The record is left out either
+        way."""
+        if 'sizeBy' not in rec:
+            return True
+        target = rec.get('target') if isinstance(rec.get('target'), dict) else {}
+        name = short(str(rec.get('actor') or target.get('actor') or 'the record'))
+        if kind:
+            self.error('size-kind', '%s is %s, which keeps its own size: it is never sized by sizeBy (the Mirror '
+                       'command mirrors it in its own numbers)' % (name, kind), **where)
+            return False
+        if not valid_size(rec['sizeBy']):
+            self.error('size', '%s: sizeBy must be three finite numbers, none of them zero (%s)'
+                       % (name, json.dumps(rec['sizeBy'])[:80]), **where)
+            return False
+        return True
 
     # ---------------------------------------------------------------- ladders (plan section 5)
     def hide_helpers(self, actor, where):
@@ -968,7 +980,7 @@ class Compiler:
     # ---------------------------------------------------------------- records
     def overrides(self):
         known = {'target', 'location', 'rotation', 'deleted', 'flags', 'blasts', 'breaksFurther', 'hidesWithFloor',
-                 'state'}
+                 'state', 'sizeBy'}
         gated = {}      # an assembly's records: id -> (assembly, {actor: (target, record, where, parts)})
         for k, rec in enumerate(self.doc.get('overrides') or []):
             where = dict(record='overrides[%d]' % k)
@@ -978,6 +990,16 @@ class Compiler:
             target = rec.get('target')
             if isinstance(target, dict) and isinstance(target.get('actor'), str):
                 where['target'] = target['actor']
+            # (a size is a piece's: never a light's, an effect's, a sound's, a spawn point's or a mission object's)
+            kind = ('an effect, a sound or a lens flare' if self.effect_edits.effect_of(target) is not None
+                    else 'a light' if self.light_edits.light_of(target) is not None
+                    else 'a spawn point or a box' if self.spawn_edits.spawn_of(target) is not None
+                    else 'a mission object' if isinstance(target, dict) and target.get('level') == 'stream'
+                    else 'a light' if 'light' in rec
+                    else 'a spawn point or a box' if 'spawn' in rec or 'box' in rec
+                    else 'an effect, a sound or a lens flare' if any(k in rec for k in EFFECT_KINDS) else None)
+            if not self.size_checked(rec, where, kind):
+                continue
             effect = self.effect_edits.effect_of(target)
             if effect is not None:
                 self.effect_edits.effect_override(target, rec, where, effect)
@@ -1023,10 +1045,12 @@ class Compiler:
                 else:
                     loc, rot = rec.get('location', parts[0]['location']), rec.get('rotation', parts[0]['rotation'])
                     self.floor_edits.listed_copy('move:' + short(target['actor']), short(target['actor']),
-                                                 self.boxes(parts, loc, rot), parts[0], where)
+                                                 self.boxes(parts, loc, rot, size=size_of(rec)), parts[0], where)
             if 'breaksFurther' in rec and 'blasts' not in rec:
                 self.note('unknown-field', '%s: breaksFurther goes with blasts; with none it is ignored'
                           % short(target['actor']), **where)
+            if 'sizeBy' in rec and rec.get('deleted') is True:
+                self.note('size-deleted', '%s is deleted, so its size is not built' % short(target['actor']), **where)
             if 'state' in rec:
                 # one of the map's props built broken (the broken props plan, S21): where it stands, its own lane; moved,
                 # on its copy (override)
@@ -1089,7 +1113,10 @@ class Compiler:
         self.stream_groups()
 
     def pose_moves(self, rec, src):
-        """Whether an override's pose (if it gives one) moves the piece from where the export has it."""
+        """Whether an override's pose (if it gives one) moves the piece from where the export has it, or its size
+        (size_of: not 1 each way) changes it: either way the piece is built as a copy and an exact hide."""
+        if size_of(rec) is not None:
+            return True
         if 'location' not in rec and 'rotation' not in rec:
             return False
         loc, rot = rec.get('location', src['location']), rec.get('rotation', src['rotation'])
@@ -1234,28 +1261,32 @@ class Compiler:
             self.entities.append(dict(kind='delete', target=target['actor'], actorClass=src['actorClass'],
                                       oldBox=[tidy(v, 3) for v in old], **extra))
             return
-        if 'location' not in rec and 'rotation' not in rec:
-            self.error('malformed', 'an override is either deleted or gives a pose', **where)
+        # (a size alone keeps the piece where the map has it, built as a copy and a hide as a moved piece is)
+        size = size_of(rec)
+        if 'location' not in rec and 'rotation' not in rec and 'sizeBy' not in rec:
+            self.error('malformed', 'an override is either deleted or gives a pose or a size', **where)
             return
         p = self.pose(dict(location=rec.get('location', src['location']), rotation=rec.get('rotation', src['rotation'])), where)
         if not p:
             return
         loc, rot, rounding = p
         same = all(abs(a - b) < EPS_LOCATION for a, b in zip(loc, src['location'])) and rot == [int(v) for v in src['rotation']]
-        if same:
-            self.note('unchanged', '%s is at its own pose; nothing to build for it' % name, **where)
+        if same and size is None:
+            self.note('unchanged', '%s is at its own pose%s; nothing to build for it'
+                      % (name, ' and size' if 'sizeBy' in rec else ''), **where)
             return
         self.loot(src, name, 'move', where)
         if ladder:
             extra = dict(extra, helpers=self.hide_helpers(target['actor'], where))
         if not extra.get('assembly') and self.single_grid_rule(name, src, loc, rot, where) is None:
             return
-        new = self.boxes(parts, loc, rot)
+        new = self.boxes(parts, loc, rot, size=size)
         self.floor_edits.floor_note(name, src, new, where, old, family=extra.get('family'))
         self.light_edits.owner_edits.append(('move', target['actor'], target['actor'],
-                                 rigid_move(src['location'], src['rotation'], loc, rot), where))
+                                 full_move(src['location'], src['rotation'], loc, rot, size), where))
         self.copies.append(dict(order=(0, target['actor']), source=name, label='move:' + name, location=loc, rotation=rot, box=new,
                                 member=original_key(target), actorClass=src['actorClass'], ladder=None,
+                                **({'sizeBy': size} if size else {}),
                                 **{k: v for k, v in extra.items() if k != 'helpers'}))
         if rec.get('flags'):
             self.flag_edits.copy_flags(self.copies[-1], src, rec['flags'], name, where)
@@ -1276,7 +1307,7 @@ class Compiler:
         self.hides.append(dict(name=name, label='move:' + name, box=old))
         self.entities.append(dict(kind='move', target=target['actor'], actorClass=src['actorClass'], location=loc,
                                   rotation=rot, rotationRounding=tidy(rounding, 6), oldBox=[tidy(v, 3) for v in old],
-                                  newBox=[tidy(v, 3) for v in new], **extra))
+                                  newBox=[tidy(v, 3) for v in new], **({'sizeBy': size} if size else {}), **extra))
 
     def assembly_overrides(self, assembly, recs):
         """The records of one assembly's originals (plan section 3.3; the broken props and car parts plan, S22). Its
@@ -1318,25 +1349,27 @@ class Compiler:
                 self.override(*recs[actor], extra=dict(family=family, assembly=aid))
             alone(set(recs) - set(together))
             return
-        poses = {}
+        poses, sizes = {}, {}
         for actor in core:
             target, rec, w, parts = recs[actor]
-            if 'location' not in rec and 'rotation' not in rec:
-                self.error('malformed', 'an override is either deleted or gives a pose', **w)
+            if 'location' not in rec and 'rotation' not in rec and 'sizeBy' not in rec:
+                self.error('malformed', 'an override is either deleted or gives a pose or a size', **w)
                 return
             src = parts[0]
             p = self.pose(dict(location=rec.get('location', src['location']), rotation=rec.get('rotation', src['rotation'])), w)
             if not p:
                 return
-            poses[actor] = (src, p[0], p[1])
+            poses[actor], sizes[actor] = (src, p[0], p[1]), size_of(rec)
         if all(all(abs(a - b) < EPS_LOCATION for a, b in zip(loc, src['location'])) and rot == [int(v) for v in src['rotation']]
-               for src, loc, rot in poses.values()):
+               and sizes[actor] is None for actor, (src, loc, rot) in poses.items()):
             # (its parts at their own pose too are said with it; a part deleted or moved is a piece of its own)
             self.note('unchanged', '%s is at its own pose; nothing to build for it' % short(pivot), family=family, **where)
             alone(a for a in recs if a not in core and (recs[a][1].get('deleted') is True
                                                         or self.pose_moves(recs[a][1], recs[a][3][0])))
             return
-        moves = [rigid_move(src['location'], src['rotation'], loc, rot) for src, loc, rot in poses.values()]
+        # (the parts of an assembly sized or mirrored together share one move with the multiplier in it: full_move)
+        moves = [full_move(src['location'], src['rotation'], loc, rot, sizes[actor])
+                 for actor, (src, loc, rot) in poses.items()]
         if not same_moves(moves):
             self.split_overrides(recs, '%s and %s don\'t move together: %s always go together, as the editor moves '
                                  'them. Each is moved on its own' % (short(pivot), ', '.join(short(a) for a in core if a != pivot),
@@ -1358,14 +1391,14 @@ class Compiler:
         """Whether an assembly part's record (target, record, where, parts) moves it by the rigid move `move` (its
         core's): such a part goes with its core. A part deleted, at its own pose or moved otherwise does not."""
         _, rec, _, parts = record
-        if rec.get('deleted') is True or ('location' not in rec and 'rotation' not in rec):
+        if rec.get('deleted') is True or ('location' not in rec and 'rotation' not in rec and size_of(rec) is None):
             return False
         src = parts[0]
         loc, rot = rec.get('location', src['location']), rec.get('rotation', src['rotation'])
         if not finite(loc, 3) or not finite(rot, 3) or any(abs(game_round(r)) > 2 ** 31 - 1 for r in rot):
             return False        # (malformed: its own record's path says so)
-        return same_moves([move, rigid_move(src['location'], src['rotation'], [tidy(v) for v in loc],
-                                            [game_round(r) for r in rot])])
+        return same_moves([move, full_move(src['location'], src['rotation'], [tidy(v) for v in loc],
+                                           [game_round(r) for r in rot], size_of(rec))])
 
     def split_overrides(self, recs, message, family, where):
         """An assembly whose core is edited in part (a refusal until 14 November 2026): a warning, and each record
@@ -1405,7 +1438,7 @@ class Compiler:
     def added(self):
         known = {'id', 'actor', 'from', 'components', 'location', 'rotation', 'prefab', 'partner', 'tinted', 'light',
                  'template', 'cover', 'flags', 'kind', 'effect', 'sound', 'generated', 'blasts', 'breaksFurther',
-                 'hidesWithFloor', 'state'}
+                 'hidesWithFloor', 'state', 'sizeBy'}
         gated = {}      # an assembly's copies: id -> (assembly, [(source actor, record, where, parts, pose)])
         for k, rec in enumerate(self.doc.get('added') or []):
             where = dict(record='added[%d]' % k)
@@ -1417,6 +1450,17 @@ class Compiler:
                 self.error('malformed', 'the added piece has no output name', **where)
                 continue
             where['entity'] = out
+            # (a size is a copied piece's: never a spawn point's, an effect's, a sound's, a light's, a cover block's or
+            # a piece made from numbers, which keep sizes of their own)
+            kind = ('a spawn point or a box' if rec.get('kind') in SPAWN_COPY_KINDS
+                    else 'an effect, a sound or a lens flare' if 'kind' in rec or 'effect' in rec or 'sound' in rec
+                    else 'a cover block' if 'cover' in rec or (isinstance(rec.get('template'), dict)
+                                                               and rec['template'].get('kind') == 'cover')
+                    else 'a light' if 'template' in rec or 'light' in rec
+                    or self.light_edits.light_of(rec.get('from')) is not None
+                    else 'a piece made from numbers' if 'generated' in rec else None)
+            if not self.size_checked(rec, where, kind):
+                continue
             if rec.get('kind') in SPAWN_COPY_KINDS:
                 # a pod, a Meld point or a no-spawn volume copied (the editor spawns plan, SP7)
                 self.spawn_edits.spawn_add(rec, where)
@@ -1509,7 +1553,7 @@ class Compiler:
                 self.add(rec, where, parts, p, extra=extra)
         for assembly, items in sorted(gated.values(), key=lambda e: e[0]['pivot']):
             # (a copy of a car or van with a state: its gone parts left out, the state on the rest: state_edits)
-            items = self.state_edits.copied_assembly(assembly, items, rigid_move, same_moves)
+            items = self.state_edits.copied_assembly(assembly, items, self.item_move, same_moves)
             if items:
                 self.assembly_added(assembly, items)
 
@@ -1562,7 +1606,9 @@ class Compiler:
         # (a piece made from numbers is made at scale 1, whatever its donor's: the Build sets its copy's scale to 1,
         # frac_walls.unscale)
         drawn = [dict(p, scale=[1.0, 1.0, 1.0]) for p in parts] if made else parts
-        new = self.boxes(drawn, loc, rot, along)
+        # (a copy sized or mirrored: its multiplier over its donor's scale, section 19; a made piece takes none)
+        size = None if made else size_of(rec)
+        new = self.boxes(drawn, loc, rot, along, size)
         name = short(rec['from']['actor'])
         donor = self.donors.get((rec['from']['package'].casefold(), rec['from']['actor']))
         if (rec['from']['package'].casefold(), rec['from']['actor']) in self.untried_foreign:
@@ -1586,7 +1632,7 @@ class Compiler:
                     self.note('family', '%s glows and would take its generated area lights along; it is copied without '
                               'them. %s' % (name, FAMILIES['light']['note']), family='light', **where)
                 else:
-                    move = rigid_move(src.get('floorLocation', src['location']), src['rotation'], loc, rot)
+                    move = full_move(src.get('floorLocation', src['location']), src['rotation'], loc, rot, size)
                     for light in area['lights']:
                         self.light_edits.copy_area_light(light, rec['from']['actor'], out, move, donor)
         elif not piece or piece == 1:
@@ -1596,9 +1642,10 @@ class Compiler:
                 self.floor_edits.floor_note(whole or short(out), src, new, where, self.boxes(parts, src['location'], src['rotation']),
                                             family=extra.get('family'))
             self.light_edits.owner_edits.append(('copy', rec['from']['actor'], out,
-                                     rigid_move(src['location'], src['rotation'], loc, rot), where))
+                                     full_move(src['location'], src['rotation'], loc, rot, size), where))
         self.copies.append(dict(order=(1, out), source=name, label=short(out), location=loc, rotation=rot, box=new,
-                                member=member or 'added|' + out, actorClass=src['actorClass'], ladder=None, **extra))
+                                member=member or 'added|' + out, actorClass=src['actorClass'], ladder=None,
+                                **({'sizeBy': size} if size else {}), **extra))
         if short(out) in self.pending_listed:
             # (listed with the floor it stands in, F-148: marked once every copy is made, mark_listed_copies)
             self.floor_edits.listed_copy(short(out), short(out), new, src, self.pending_listed.pop(short(out)))
@@ -1671,7 +1718,15 @@ class Compiler:
             return      # (the whole's entity is split_made's)
         self.entities.append(dict(kind='add', entity=out, id=rec.get('id'), template=rec['from']['actor'],
                                   actorClass=src['actorClass'], location=loc, rotation=rot,
-                                  rotationRounding=tidy(rounding, 6), newBox=[tidy(v, 3) for v in new], **extra))
+                                  rotationRounding=tidy(rounding, 6), newBox=[tidy(v, 3) for v in new],
+                                  **({'sizeBy': size} if size else {}), **extra))
+
+    @staticmethod
+    def item_move(item):
+        """An added assembly piece's move (item: (source actor, record, where, parts, pose)): full_move from its
+        template's pose to its own, with its size."""
+        src, (loc, rot, _) = item[3][0], item[4]
+        return full_move(src['location'], src['rotation'], loc, rot, size_of(item[1]))
 
     def assembly_added(self, assembly, items):
         """The copies of one assembly's pieces, sorted into copies of the whole by their moves (plan section 3.3; the
@@ -1692,8 +1747,7 @@ class Compiler:
             return
         copies = []     # [(move, {source actor: [items]})]
         for item in items:
-            src, (loc, rot, _) = item[3][0], item[4]
-            move = rigid_move(src['location'], src['rotation'], loc, rot)
+            move = self.item_move(item)
             for m, by_source in copies:
                 if same_moves([m, move]):
                     by_source.setdefault(item[0], []).append(item)
@@ -1842,6 +1896,10 @@ class Compiler:
             # clone by the Build (tools/bake/prop_state.py).
             if any(c.get('state') for c in copies):
                 copy['states'] = [c.get('state') for c in copies]
+            # Pieces sized or mirrored (research/editor-contracts.md section 19): each copy's multiplier over its donor's
+            # scale (None for none), written into its clone's DrawScale3D by the Build (native_copy.clone_assembly).
+            if any(c.get('sizeBy') for c in copies):
+                copy['sizes'] = [c.get('sizeBy') for c in copies]
             # Copies listed with the floor they stand in though they collide with nothing (F-148): the Build's rule
             # skips its collision test for them (tools/bake/buildings.py rule, forced)
             if any(c.get('hidesWithFloor') for c in copies):

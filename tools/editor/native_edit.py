@@ -52,7 +52,9 @@ def native_split(spec):
     `floorListings` the map's own pieces, where they stand, listed with the building floor they stand in though they
     collide with nothing ({target, name, box}: tools/bake/native_copy.py list_forced; a copy asked the same carries
     `hidesWithFloor`; F-148), and `pieceStates` the map's own props built broken where they stand ({name, state}:
-    tools/bake/prop_state.py; a copy built so carries its `state`). A group with a
+    tools/bake/prop_state.py; a copy built so carries its `state`), and a copy sized or mirrored its `sizeBy` ([x, y,
+    z] over its donor's scale in its own axes, research/editor-contracts.md section 19: its clone's DrawScale3D is the
+    donor's times it, native_copy.clone_assembly). A group with a
     copy of another class stays
     the copier's whole, with its base-map pieces. What is left for the patch, if anything, is built by patchtool; with
     nothing left the Build makes no patch."""
@@ -130,6 +132,7 @@ def native_split(spec):
         further = obj.get('breaksFurther') or [False] * n
         listed = obj.get('hidesWithFloor') or [False] * n
         states = obj.get('states') or [None] * n
+        sizes = obj.get('sizes') or [None] * n
         # a piece of another map is always made in the map: nothing else can bring what it needs; so is a copy of a
         # class the Build has not been tried on (the patch's copier has no recipe for it either)
         # (and a copy with flags: only the writer sets them)
@@ -137,9 +140,10 @@ def native_split(spec):
         # (and a broken copy of one of the map's fracturing pieces: only the writer paints its fragments out, E6)
         # (and a copy listed with its floor though it collides with nothing: only the writer lists it, F-148)
         # (and a prop built broken: only the writer writes its state, the broken props plan)
+        # (and a piece sized or mirrored: only the writer sets its scale, the size tool plan)
         in_map = [classes[k] in NATIVE_CLASSES or bool(members[k]) or bool(donors[k]) or untried[k] or bool(flags[k])
-                  or bool(generated[k]) or bool(blasts[k]) or bool(listed[k]) or bool(states[k]) or groups[k] in walled
-                  for k in range(n)]
+                  or bool(generated[k]) or bool(blasts[k]) or bool(listed[k]) or bool(states[k]) or bool(sizes[k])
+                  or groups[k] in walled for k in range(n)]
         copier_groups = {groups[k] for k in range(n) if groups[k] and not in_map[k]}
         native = [k for k in range(n) if in_map[k] and groups[k] not in copier_groups]
         for k in native:
@@ -156,6 +160,7 @@ def native_split(spec):
                                 **({'breaksFurther': True} if further[k] else {}),
                                 **({'hidesWithFloor': True} if listed[k] else {}),
                                 **({'state': states[k]} if states[k] else {}),
+                                **({'sizeBy': sizes[k]} if sizes[k] else {}),
                                 **({'family': families[k], 'assembly': members[k]} if members[k] else {}),
                                 **({'ladder': obj['ladders'][k]} if (obj.get('ladders') or [None] * n)[k] else {})))
         made = {members[k] for k in native if members[k]}
@@ -167,7 +172,7 @@ def native_split(spec):
             rest = dict(obj)
             for f in ('from', 'poses', 'labels', 'boxes', 'classes', 'breakGroups', 'wallGroups', 'families', 'assemblies',
                       'ladders', 'donors', 'untried', 'flags', 'generated', 'faceDonors', 'blasts', 'breaksFurther',
-                      'hidesWithFloor', 'states'):
+                      'hidesWithFloor', 'states', 'sizes'):
                 if f in obj:
                     rest[f] = [obj[f][k] for k in keep]
             rest.pop('assemblyMoves', None)
