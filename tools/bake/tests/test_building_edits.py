@@ -338,6 +338,32 @@ class HidesWithFloor(unittest.TestCase):
         self.assertNotIn('forcedListings', record)
 
 
+@unittest.skipUnless(POLICE and POLICE.exists(), NO_POLICE)
+class PlacedByItsArchetype(unittest.TestCase):
+    """F-317: URB_PoliceStation's XComFracLevelActor_58 saves neither a Location nor a Rotation, its archetype placing
+    it (a quarter turn, at z 272) in XComBuildingVolume_2's floor 1, whose list names it. A building floor's candidate
+    stands where the map places it: its box is the one the export draws, and the rule lists it on that floor as the
+    map does. Before, its box stood at the map's origin, unturned, and no floor took it."""
+    NAME, BUILDING = 'XComFracLevelActor_58', 'XComBuildingVolume_2'
+
+    def test_its_box_is_where_the_map_places_it_and_the_rule_lists_it_there(self):
+        p = lighting.Package(POLICE)
+        i = p.by_name[PL + self.NAME]
+        self.assertEqual((p.own(i, 'Location'), p.own(i, 'Rotation')), (None, None))
+        at, turn = list(p.effective(i, 'Location')), list(p.effective(i, 'Rotation'))
+        self.assertEqual(turn, [0, -16384, 0])
+        want = native_copy.piece_box(p, i, at, turn)
+        box = buildings.piece_box(p, dict(source=i), {})
+        self.assertEqual(box, want)
+        survey = {b['name']: b for b in buildings.survey(p)}
+        floors = survey[self.BUILDING]['floors']
+        self.assertIn(self.NAME, [x['actor'] for x in floors[1]['members']])
+        self.assertEqual(buildings.rule(p, i, box, [[v['box'] for v in f['volumes']] for f in floors]), [(1, 0)])
+        # a copy a tile east given no turn of its own keeps its original's
+        moved = buildings.piece_box(p, dict(source=i, location=[at[0] + 96.0, at[1], at[2]]), {})
+        self.assertEqual([round(v, 3) for v in moved], [round(v + (96.0 if k < 2 else 0.0), 3) for k, v in enumerate(want)])
+
+
 TEMPLE, NO_TEMPLE = labpaths.install_map('TempleShip')
 
 

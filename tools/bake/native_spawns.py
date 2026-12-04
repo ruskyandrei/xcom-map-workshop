@@ -142,7 +142,8 @@ def apply(g, p, zones, gone=()):
             if p.cls(i) == 'PlayerStart' and p.own(i, 'RelativeLocation') is not None:
                 base = p.own(i, 'Base', 0)
                 if base > 0:
-                    b_loc, b_yaw = p.own(base, 'Location', [0.0, 0.0, 0.0]), (p.own(base, 'Rotation') or [0, 0, 0])[1]
+                    b_loc, b_turn = native_copy.placed_pose(p, base)
+                    b_yaw = b_turn[1]
                     relative = spawns.turn([loc1[j] - b_loc[j] for j in range(3)], -b_yaw)
                     a['relative'] = [round(v, 4) for v in relative]
             native_copy.set_pose(walker, g, p, i, loc1, rotation, relative)
@@ -204,7 +205,7 @@ def take_out(g, p, zones, gone=(), volumes=True):
             continue
         casters.append(p.name(i).split('.')[-1])
         if volumes and native_copy.touches_tiles(p, i):
-            box = native_copy.piece_box(p, i, p.own(i, 'Location', [0.0, 0.0, 0.0]), p.own(i, 'Rotation', [0, 0, 0]))
+            box = native_copy.piece_box(p, i, *native_copy.placed_pose(p, i))
             hidden = native_copy.hide_tiles(g, p, box, grid)
             if hidden:
                 out_volumes.append(hidden['volume']['export'])
@@ -336,7 +337,8 @@ def apply_lane(g, p, ops):
         i = lane_actor(p, m['name'], listed)
         if i in moved:
             raise ValueError('%s is moved twice' % m['name'])
-        before = ([float(v) for v in p.own(i, 'Location', [0.0, 0.0, 0.0])], [int(v) for v in p.own(i, 'Rotation', [0, 0, 0])])
+        # (where the map places it: a spawn point of a prefab takes its turn from its archetype, F-317)
+        before = native_copy.placed_pose(p, i)
         if 'box' in m:
             # a no-spawn volume stretched over its box in place, unturned
             if spawn_kind(p.cls(i)) != 'noSpawn':
@@ -354,6 +356,7 @@ def apply_lane(g, p, ops):
                            before=dict(location=before[0], rotation=before[1])))
     for r in record:
         i, (loc, rot) = r['export'], moved[r['export']]
+        # the turn is written where the point saves its own or it changes; one it keeps stays its archetype's
         rotation = rot if (p.own(i, 'Rotation') is not None or rot != r['before']['rotation']) else None
         if 'box' in r:
             native_copy.set_pose(walker, g, p, i, loc, rotation)
@@ -457,10 +460,11 @@ def _set_scale(walker, g, p, index, scale):
 def _relative(p, i, loc, moved):
     """A based actor's relative place for world place `loc`, worked from where its base stands after the edit (a base
     this lane moves too: its new place); None for an actor that saves no base or relative place."""
+    import native_copy
     base = p.own(i, 'Base', 0)
     if not (isinstance(base, int) and base > 0 and p.own(i, 'RelativeLocation') is not None):
         return None
-    b_loc, b_rot = moved.get(base) or (p.own(base, 'Location', [0.0, 0.0, 0.0]), p.own(base, 'Rotation') or [0, 0, 0])
+    b_loc, b_rot = moved.get(base) or native_copy.placed_pose(p, base)
     return spawns.turn([loc[j] - b_loc[j] for j in range(3)], -b_rot[1])
 
 
@@ -503,8 +507,8 @@ def verify(q, record, p=None):
         if i not in listed:
             raise ValueError("%s is off the level's list after the edit" % r['actor'])
         if r['how'] in ('moved', 'copied'):
-            loc = [float(v) for v in q.own(i, 'Location', [0.0, 0.0, 0.0])]
-            rot = [int(v) for v in q.own(i, 'Rotation', [0, 0, 0])]
+            # (a turn left to the archetype reads back through it)
+            loc, rot = native_copy.placed_pose(q, i)
             if any(abs(a - b) > 1e-3 for a, b in zip(loc, r['location'])) or rot != list(r['rotation']):
                 raise ValueError('%s reads back at %s %s, not %s %s' % (r['actor'], loc, rot, r['location'], r['rotation']))
             if 'scale' in r:        # (a no-spawn volume: stretched over its box)

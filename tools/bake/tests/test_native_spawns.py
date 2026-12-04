@@ -148,6 +148,21 @@ class BarMoved(unittest.TestCase):
         live = set(native_copy.level_actors(self.q))
         self.assertTrue(all(v in live for v in self.volumes))
 
+    def test_the_player_start_turns_from_the_turn_its_archetype_gives(self):
+        # F-317: Bar's player start (PlayerStart_2) and soldier points save no Rotation, the landing prefab's
+        # archetypes turning them; the move turns the player start on from that turn by the zone's, as LWR's mutator
+        # does (its own yaw plus the zone's less the frame's). Before, its turn was read as none
+        by = {a['role']: a for a in self.report[0]['actors']}
+        start, frame = by['playerStart'], by['frame']
+        self.assertIsNone(self.p.own(self.p.by_name[start['path']], 'Rotation'))
+        self.assertEqual(start['old'][1], [0, 17824, 0])
+        turn = frame['new'][1][1] - frame['old'][1][1]
+        self.assertEqual(start['new'][1], [0, native_spawns.norm(17824 + turn), 0])
+        self.assertEqual(native_copy.placed_pose(self.q, self.q.by_name[start['path']])[1], start['new'][1])
+        for k in range(1, 7):
+            self.assertFalse(by['soldier%d' % k]['savesRotation'])
+            self.assertNotEqual(by['soldier%d' % k]['old'][1], [0, 0, 0])
+
 
 
 @unittest.skipUnless(BAR and BAR.exists(), NO_BAR)

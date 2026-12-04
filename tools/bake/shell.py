@@ -136,13 +136,14 @@ def squad_places(p, count=SQUAD):
     player start."""
     points = sorted((i for i in actors(p, 'XComSpawnPoint') if p.effective(i, 'UnitType') == 'UNIT_TYPE_MPTeamOne'),
                     key=lambda i: p.name(i))
-    places = [list(p.own(i, 'Location')) for i in points if p.own(i, 'Location')]
+    # (where the map places them: its own place, else its archetype's, F-317; a point with neither has no place)
+    places = [native_copy.placed_pose(p, i)[0] for i in points if p.effective(i, 'Location') is not None]
     if len(places) >= count:
         return places[:count]
     starts = actors(p, 'PlayerStart')
-    if not starts or not p.own(starts[0], 'Location'):
+    if not starts or p.effective(starts[0], 'Location') is None:
         raise ValueError('the map has neither %d multiplayer spawn points nor a player start to put the squad by' % count)
-    x, y, z = p.own(starts[0], 'Location')
+    x, y, z = native_copy.placed_pose(p, starts[0])[0]
     return [[x + 96 * (k % 3), y + 96 * (k // 3), z] for k in range(count)]
 
 
@@ -359,7 +360,7 @@ def ground_plane(p, model, origin):
             named[world_grid.floor_actor(raw)] = named.get(world_grid.floor_actor(raw), 0) + 1
     planes = {}
     for actor in named:
-        if actor > 0 and p.cls(actor) == 'XComLevelActor' and p.own(actor, 'Location'):
+        if actor > 0 and p.cls(actor) == 'XComLevelActor' and p.effective(actor, 'Location') is not None:
             try:
                 box = native_lights.mesh_box(p, p.own(actor, 'StaticMeshComponent', 0), {})
             except Exception:  # noqa: BLE001  a piece whose mesh does not read is no plane
@@ -405,7 +406,7 @@ def scenery_to_walk(p, grid, nx, ny, nz, floor_off=()):
         off = not native_copy.collides(p, i)
         if not off and p.effective(i, 'bPathColliding', True) is False:
             continue
-        box = native_copy.piece_box(p, i, p.own(i, 'Location', [0.0, 0.0, 0.0]), p.own(i, 'Rotation', [0, 0, 0]))
+        box = native_copy.piece_box(p, i, *native_copy.placed_pose(p, i))
         # the new area is past the map's own far X or far Y side (the corner never moves)
         if (box[5] - box[4] <= native_copy.SCENERY_LOW and box[4] >= bottom and box[5] <= top
                 and native_copy.in_grid(box, grown) and (box[1] > x1 or box[3] > y1)):
@@ -470,7 +471,7 @@ def resize(walker, g, p, nx, ny, ground=True, nz=None, floor_off=()):
     add, laid, template, covered = [], [], None, []
     if plane:
         template, wide, deep, have = plane
-        location, rotation = p.own(template, 'Location'), p.own(template, 'Rotation', [0, 0, 0])
+        location, rotation = native_copy.placed_pose(p, template)
         home = next(k for k, a in have.items() if a == template)
         for bx in range(-(-nx // wide)):
             for by in range(-(-ny // deep)):

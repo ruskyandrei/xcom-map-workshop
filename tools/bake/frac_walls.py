@@ -769,7 +769,7 @@ def even_light(p, box, skip=(), near=1500.0):
     for actor in native_copy.level_actors(p):
         if actor in skip:
             continue
-        location = np.array(p.own(actor, 'Location', [0.0, 0.0, 0.0]), float)
+        location = np.array(native_copy.placed_pose(p, actor)[0], float)
         d = float(np.linalg.norm(location - centre))
         if d <= near:
             found.append((d, actor))

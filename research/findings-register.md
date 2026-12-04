@@ -5900,6 +5900,7 @@ Seen 15 November 2026: EXP-53 runs 2, 3 and 7, plays by hand of `URB_PoliceStati
 - **Fixed.** `stream_copy.pose` reads Location and Rotation through the archetype (`Package.effective`) for the
   report, the old tile box and a base's pose; a turn that doesn't change is left to the archetype.
   `test_stream_copy.TurnedByItsArchetype` moves the encoder.
+- **Since F-317** the reader is `native_copy.placed_pose`, and the rest of the Build reads poses through it.
 
 ### F-107: A terror battle started from the console hangs at the loading screen: its civilians have no looks
 **Fixed, played** (15 November 2026: a play by hand of `hurr+` on `URB_StreetHurricane_Terror` as its Terror record,
@@ -6525,6 +6526,61 @@ Nothing in the editor is wrong; a report for Long War's team is kept in `private
   enemies the squad sees (if nothing reads an unseen alien's flankers); a list of units for the loops.
 
 ## Toolchain
+
+### F-317: The Build read a piece placed by its archetype as unturned, or at the map's origin
+**Fixed offline** (4 December 2026: found going through the Build's reads of a pose after F-108; measured on the
+installed URB_Bar and URB_PoliceStation and over the 52 maps of the cache; no game run needed it). A fault of the
+toolchain: F-108's, in the rest of the Build.
+- **Seen.** A placed actor saves only what differs from its archetype. On URB_Bar 92 level actors take their Rotation
+  from it: 64 destructibles (the stool `XComDestructibleActor_100`, yaw -24576), the sedans' glass
+  `XComFracLevelActor_42` and `_50` and the street lights `StaticMeshActor_11`, `_35` and `_37` (a quarter turn,
+  -16384), 16 emitters, the landing's six soldier points and its player start. On 21 of the 52 maps destructibles take
+  their Location from it too, and level actors on 20 (URB_PoliceStation's `XComFracLevelActor_58` and
+  `XComDestructibleActor_161` take both). No volume and no Kismet location action does: 257 volumes have an archetype
+  of the map's own, and none takes a pose from it.
+- **What the Build read.** The export reads a pose through the archetype (`Package.effective`), so the editor, the
+  project and the compiler have the true one. The Build read many with `Package.own`, which gives none: a box at the
+  map's origin or unturned, a move started from no turn. `XComFracLevelActor_42`'s box at its own pose is [100, 315,
+  -740, -502, 67, 104], where the map has it [19, 257, -692, -477, 67, 104]; `StaticMeshActor_11`'s x and y [-2665,
+  -2121, -2721, -2655] against [-2427, -2361, -2961, -2417].
+- **What a user could have met**, in a Build of a project that moves, deletes or changes such a piece (on most maps
+  the props and fracturing glass that prefabs placed):
+  - a moved fracturing piece's fragment columns (a car's glass) carried by a turn it never made, so their boxes no
+    longer lay over the copy's fragments;
+  - effects carried with a moved piece turned on from no turn rather than their own; a copy given no turn (the copy
+    tool's `--copy`) built unturned, its tiles seeded where it does not stand;
+  - a building edited in place or made: the piece's box at the origin or unturned, so the floor rule left it off the
+    floor it stands in (`XComFracLevelActor_58` stands in `XComBuildingVolume_2`'s floor 1, which the map lists it on;
+    at its own pose no floor took it), and it would not hide with that floor; a copy of one was listed in its
+    building's cutaway as though its original stood in no floor;
+  - the map's own landing moved by a zone: its player start's and soldier points' turns read as none, the player start
+    turned from 0 by the zone's turn (17,824 off on URB_Bar), a soldier point given the turn 0 left at its archetype's;
+  - tiles worked out again under a wrong box: a prop built broken where it stands (URB_Bar's sedan
+    `XComDestructibleActor_136` and its glass), a piece whose flags or blasts change in place, a landing taken out, a
+    hidden piece given no box (the copy tool's hides; the editor's carry their boxes), a break group's member listed
+    in a made wall's columns;
+  - smaller: a building floor's emitters kept or dropped by a place read at the origin, a made wall's even light taken
+    from another piece, a grown map's ground plane laid unturned beside a turned one, the squad's places and a based
+    player start's relative place from a base read at the origin.
+- **Fixed.** One reader of where the map places an actor, `native_copy.placed_pose` (`Package.effective`, as
+  `stream_copy.pose` read for F-108; the stream copy reads through it now): every read of a pose for a box, the start of
+  a carried move, a base's place, a nearest piece or a template's place goes through it (native_copy's hide boxes, the
+  copies' poses for their columns, heights and effects, a copy's kept turn, a van's volumes, flags and blasts in place,
+  a break group's boxes, a clear's keep-outside, the diagonal carry and the parts' distances; `buildings.piece_box` and
+  the floors' emitters; `prop_state.state_box`; `native_effects`; `native_spawns`' bases, take-out boxes and the lane's
+  start; `shell.py`'s squad places, scenery and ground plane; `frac_walls.even_light`), and
+  `scene_metadata.landing_metadata` reads a landing actor's place and turn through the archetype (`savesRotation` still
+  says what it saves). What the Build writes still asks what an actor saves: a turn that does not change is left to the
+  archetype (stream_copy, native_spawns' landings and lane), and the lane's read-back reads through the archetype. Code
+  that reads volumes alone is left as it was: no volume of the game's maps takes a pose from an archetype, so its own
+  pose and the archetype's agree.
+- **Checked** offline, each test failing before the fix: `test_native_copy.PlacedByTheirArchetypes` (the reader
+  against the export's pose; both sedans' glass moved on URB_Bar and read back: the hide boxes, the copies' turns,
+  tiles and columns), `test_building_edits.PlacedByItsArchetype`, `test_native_spawns.BarMoved` (the player start's
+  turn), `test_native_effects.CarriedTurnedByItsArchetype`, `test_prop_state.InTheMap` (the sedan's and its glass's
+  tile boxes). Not tested on its own: the diagonal carry and the parts' distances, which take the same reader.
+- **In the game** nothing was played: what changed is where the Build puts boxes, columns and turns, which the tests
+  read back against the pose the game reads.
 
 ### F-235: A baked Build of about 580 copies or more passes the command line's length when it starts the relight
 **Fixed** (found 27 November 2026 from a build report of editor 0.7.2 on Act1_IntroLevel, the project's revision 26;

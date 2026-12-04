@@ -674,13 +674,15 @@ def landing_metadata(p, warn=None):
                 SKYRANGER_ROLES.get(cls, "sound" if cls.startswith("AmbientSound") else cls)
             if role is None:
                 continue
-            location = p.own(inst, "Location")
-            rotation = p.own(inst, "Rotation")
+            # where the map places it: its own pose, else its prefab archetype's (many landings' soldier points and
+            # player start take their turn so, URB_Bar's among them: F-317); savesRotation, whether it saves its own
+            location = p.effective(inst, "Location")
+            rotation = p.effective(inst, "Rotation")
             tag = p.effective(inst, "Tag")
             actors.append(dict(role=role, path=p.name(inst), actorClass=cls, archetype=p.name(arch) if arch else None,
                                location=[float(v) for v in location] if location else [0.0, 0.0, 0.0],
                                rotation=[int(v) for v in rotation] if rotation else [0, 0, 0],
-                               tag=str(tag) if tag else None, savesRotation=rotation is not None))
+                               tag=str(tag) if tag else None, savesRotation=p.own(inst, "Rotation") is not None))
         record = dict(prefab=name.rsplit(".", 1)[-1], template=template, actors=sorted(actors, key=lambda a: a["role"]))
         (landings if template.startswith(LANDING_TEMPLATE) else skyrangers).append(record)
     # each Skyranger's dust (18 November 2026: the Skyranger and its effects stay or go together)
@@ -690,7 +692,7 @@ def landing_metadata(p, warn=None):
         arch = p.exports[index - 1]["arch"]
         if not arch or p.name(arch).split(".")[-1] not in SKYRANGER_EXTRA:
             continue
-        location, rotation = p.own(index, "Location"), p.own(index, "Rotation")
+        location, rotation = p.effective(index, "Location"), p.effective(index, "Rotation")
         at = [float(v) for v in location] if location else [0.0, 0.0, 0.0]
         near = None
         for sky in skyrangers:
@@ -704,7 +706,7 @@ def landing_metadata(p, warn=None):
             near[1]["actors"] = sorted(near[1]["actors"] + [dict(
                 role="dust", path=name, actorClass="Emitter", archetype=p.name(arch), location=at,
                 rotation=[int(v) for v in rotation] if rotation else [0, 0, 0], tag=str(tag) if tag else None,
-                savesRotation=rotation is not None)], key=lambda a: a["role"])
+                savesRotation=p.own(index, "Rotation") is not None)], key=lambda a: a["role"])
     for landing in landings:
         tags = sorted({a["tag"] for a in landing["actors"] if a["role"].startswith("soldier") and a["tag"]})
         landing["group"] = tags[0] if len(tags) == 1 else (tags or [None])[0]

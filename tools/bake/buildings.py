@@ -233,17 +233,17 @@ def piece_box(p, piece, meshes):
         return list(piece['box'])
     source = piece['source']
     if source not in meshes:
-        # the box at the piece's own pose, once for each source: a copy's is that box carried by its move
+        # the box where the map places the source (its archetype's pose where it saves none, F-317), once for each
+        # source: a copy's is that box carried by its move
         try:
-            meshes[source] = native_copy.piece_box(p, source, p.own(source, 'Location', [0.0, 0.0, 0.0]),
-                                                   p.own(source, 'Rotation', [0, 0, 0]))
+            meshes[source] = native_copy.piece_box(p, source, *native_copy.placed_pose(p, source))
         except Exception:  # noqa: BLE001  a mesh the reader does not take is no member
             meshes[source] = None
     if meshes[source] is None or piece.get('location') is None:
         return meshes[source]
     try:
         return native_copy.piece_box(p, source, piece['location'],
-                                     piece.get('rotation') or p.own(source, 'Rotation', [0, 0, 0]), piece.get('sizeBy'))
+                                     piece.get('rotation') or native_copy.placed_pose(p, source)[1], piece.get('sizeBy'))
     except Exception:  # noqa: BLE001
         return None
 
@@ -638,7 +638,7 @@ def edit(g, p, edits, pieces, gone=(), copies=None):
             def holds(floor, at):
                 return any(x and all(x[a] - SLACK <= at[a] <= x[a + 3] + SLACK for a in range(3)) for x in floor)
             for em in f['emitters']:
-                at = p.own(em, 'Location', None) if em > 0 else None
+                at = native_copy.placed_pose(p, em)[0] if em > 0 else None
                 # dropped only from a floor whose boxes held it and no longer do (one the map saved outside them stays)
                 if at is not None and holds(f['boxes'], at) and not holds(boxes, at):
                     dropped_emitters.append(p.name(em).split('.')[-1])
