@@ -98,7 +98,9 @@ def lost_floors(m, world, tiles, made):
     """The game's standing-room step (tile_build.standing_room) asked of a built map: of `tiles`, those an engine line
     finds a floor on (tile_build.find_floor) that the map (`m`, a tile_links.Map or alike: flag, position, inside)
     leaves without one, the tile over it filled whole (occupied, not partly), with a piece named in `made` in that
-    tile's middle box (tile_build.SMALL, the occupancy step's). {name: [(tile, floor point)]}."""
+    tile's middle box (tile_build.SMALL, the occupancy step's). A tile itself filled whole is left out: it loses its
+    floor by the standing-room step's first rule (a tile inside a wall or a solid, as a thick wall's own tiles), not
+    by the box over it. {name: [(tile, floor point)]}."""
     import tile_build
     import tile_links
     out = {}
@@ -106,6 +108,8 @@ def lost_floors(m, world, tiles, made):
         t = tuple(int(v) for v in t)
         up = (t[0], t[1], t[2] + 1)
         if not (m.inside(t) and m.inside(up)) or m.flag(t) & tile_build.FLOOR or not tile_links.full(m.flag(up)):
+            continue
+        if tile_links.full(m.flag(t)) and not m.flag(t) & tile_build.RAMP:
             continue
         floor = tile_build.find_floor(world, m.position(t))
         if floor is None:

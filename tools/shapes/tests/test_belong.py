@@ -99,6 +99,17 @@ class LostFloors(unittest.TestCase):
                           (1, 1, 1): tile_build.OCCUPIED | tile_build.NEAR})
         self.assertEqual(belong.lost_floors(kept, self.world(140.0), [(1, 1, 0)], ['made']), {})
 
+    def test_a_tile_inside_a_wall_is_no_lost_floor(self):
+        # (a thick wall's own tile: filled whole itself, its floor goes by the standing-room step's first rule; a
+        # tile under a slab in its standing box, itself clear, is still one)
+        import tile_build
+        full = tile_build.OCCUPIED | tile_build.NEAR
+        inside = self.Grid({(1, 1, 0): full, (1, 1, 1): full})
+        self.assertEqual(belong.lost_floors(inside, self.world(140.0), [(1, 1, 0)], ['made']), {})
+        partly = self.Grid({(1, 1, 0): full | tile_build.PARTLY, (1, 1, 1): full})
+        self.assertEqual([t for t, _ in belong.lost_floors(partly, self.world(140.0), [(1, 1, 0)], ['made'])['made']],
+                         [(1, 1, 0)])
+
 
 class NaturalGround(unittest.TestCase):
     """F6: a made ground's numbers against a game piece's."""
