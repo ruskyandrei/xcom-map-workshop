@@ -132,7 +132,10 @@ export function createMirror({ gizmo, gridOrigin, coverRecipe, wallState, applyW
       if (!clip) { flashHint('Nothing of what is picked can be copied'); return false; }
       const entries = [];
       for (const e of clip.entries) {
-        const state = e.state ?? null, r = mirrorPlace(e.source, e.matrix, state?.sizeBy ?? e.source.sizeBy ?? null, state?.generated ?? null, F, plane);
+        // (a piece's state is what it holds now, its size too: none there is 1 on each axis, as a paste reads it, never
+        // the size its source was made at; a light or effect has no state)
+        const state = e.state ?? null, sizeBy = state ? state.sizeBy ?? null : e.source.sizeBy ?? null;
+        const r = mirrorPlace(e.source, e.matrix, sizeBy, state?.generated ?? null, F, plane);
         if (r.refused) { refused.push(r.refused); continue; }
         if (r.placed) placed++;
         const next = state ? { ...state, ...(r.generated ? { generated: r.generated } : {}) } : state;

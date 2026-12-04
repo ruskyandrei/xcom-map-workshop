@@ -10,8 +10,9 @@ browser_smoke.py --only <name> on a server of its own, never the main one.
 - mirror (stage M): a turned prop already sized mirrored by the Place fold's Mirror X about its own pivot with the
   world's axes, and Mirror Y with its own axes (the X key): each mirrors one of its own axes and keeps it a rotation, the
   box reflected across the pivot's plane; twice each, it stands as it stood. A door is mirrored by its place and facing
-  only (no size). Shift+click makes a mirrored copy, the original staying, the copy picked: one undo step. Undo takes a
-  mirror back; the state read back holds every mirror.
+  only (no size). Shift+click makes a mirrored copy, the original staying, the copy picked: one undo step; a copy made
+  at twice its width and its size reset is copied mirrored at the size it has now. Undo takes a mirror back; the state
+  read back holds every mirror.
 - mirror-building (stage M): a building of the map picked whole outside the Buildings view (the pieces in its boxes,
   then one of its boxes, which picks all of them) shows the boxes' panel with its own Mirror row; Mirror X there
   reflects every box and the pieces across one plane through the tile line or tile middle nearest the pivot, the
@@ -185,6 +186,21 @@ def check_mirror(browser, url, open_viewer):
     state = page.evaluate('() => viewer.editState()')
     page.evaluate('async s => { await viewer.applyState(s); }', state)
     assert page.evaluate('() => viewer.editState()') == state
+    # a copy made at twice its width, its size reset: its mirrored copy is the mirror of what it is now, 1 on each
+    # axis (review finding 2: it took back the size its source was made at, [-2, 1, 1], drawn at 1 and saved at 2)
+    page.evaluate('id => viewer.select(id)', pid)
+    page.evaluate("""async () => { const clip = viewer.snapshot(); clip.entries.forEach(e => { e.state = { ...e.state, sizeBy: [2, 1, 1] }; });
+      await viewer.pasteSnapshot(clip, new viewer.camera.matrix.constructor().makeTranslation(0, 0, 300)); }""")
+    wide = page.evaluate('() => viewer.gizmo.picks().ids[0]')
+    assert page.evaluate('id => viewer.sizeOf(id)', wide) == [2, 1, 1] and page.evaluate('() => viewer.resetSize()')
+    assert page.evaluate('id => viewer.sizeOf(id)', wide) is None
+    reset_box, reset_at = page.evaluate(BOX_OF, wide), page.evaluate("() => viewer.gizmo.pose().location[0]")
+    page.click('#mirrorX', modifiers=['Shift'])
+    page.wait_for_function("id => viewer.gizmo.picks().ids.length && viewer.gizmo.picks().ids[0] !== id", arg=wide)
+    again = page.evaluate("""() => { const id = viewer.gizmo.picks().ids[0], a = viewer.roots.get(id).userData.source.actor;
+      return { sizeBy: viewer.sizeOf(id), box: viewer.pieceBox(id), record: viewer.editState().added.find(x => x.actor === a)?.sizeBy ?? null }; }""")
+    assert again['sizeBy'] and sorted(abs(v) for v in again['sizeBy']) == [1, 1, 1] and again['record'] == again['sizeBy'], again
+    assert close(again['box'], mirrored_x(reset_box, reset_at), 0.5), (reset_box, again['box'], reset_at)
     # a door: its place and facing only, no size
     door = page.evaluate("""() => [...viewer.roots.values()].find(r => !r.userData.source.added && r.visible
       && r.userData.source.actorClass === 'XComInteractiveLevelActor')?.userData.source.id ?? null""")
