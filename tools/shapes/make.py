@@ -782,11 +782,19 @@ def plate(outline_points, z0, z1, holes=(), skin=None, edge_skin=None, faces=Non
 def loft(sections, closed=False, at=None, turn=None):
     """A loft part's numbers (the plan's 3.3, `kind: 'loft', sections`): sections of the same point count, each a
     list of points in the part's frame [x, y, z] or [x, y, z, {skin?, band?, crease?}] (a point's options for the
-    stretch from it to the next within its section), `closed` where each section is a loop."""
+    stretch from it to the next within its section), `closed` where each section is a loop. Each is written as the
+    loft's free section ({free: true, points}: made_shell_loft.py), which stands in no plane; the first section's
+    options are every section's, so a later one's are left off."""
     counts = {len(s) for s in sections}
     if len(sections) < 2 or len(counts) != 1:
         raise MakeError('a loft needs two sections or more, all of the same point count')
-    part = dict(kind='loft', closed=bool(closed), sections=[[_p3(p) for p in s] for s in sections])
+    out = []
+    for k, s in enumerate(sections):
+        pts = [_p3(p) for p in s]
+        if k:
+            pts = [p[:3] for p in pts]
+        out.append(dict(free=True, points=pts))
+    part = dict(kind='loft', closed=bool(closed), sections=out)
     return _place(part, at, turn)
 
 

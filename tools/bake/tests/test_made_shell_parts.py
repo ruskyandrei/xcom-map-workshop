@@ -437,6 +437,72 @@ class Lofts(unittest.TestCase):
         made_shell.faces_of(shape(dict(FAIRING, sections=[s0, dict(s1, points=[[104, 0], [104, 80], [-104, 80], [-104, 0]])])))
 
 
+def bent(y, lift):
+    """A free section: an open line across x from -150 to 150 at about y (from its right foot to its left, seen
+    looking back along a loft that runs along +y), bowed toward -y in its middle and lifted at its ends, so no plane
+    holds it."""
+    return [[x, y - 40 * math.cos(math.pi * x / 300), 60 + lift * (x / 150.0) ** 2] for x in (-150, -90, -30, 30, 90, 150)]
+
+
+# (each stretch on the band from 0.3 to 0.2 going up the line: v falling as a profile's repeat lays it, so not mirrored)
+FREE = dict(kind='loft', sections=[dict(free=True, points=[p + ([dict(skin=0, band=[0.3, 0.2])] if k < 5 else [])
+                                                           for k, p in enumerate(bent(0, 30))]),
+                                   dict(free=True, points=bent(150, 60)), dict(free=True, points=bent(300, 10))])
+
+
+class FreeSections(unittest.TestCase):
+    """A loft's free sections: lines in the part's frame itself, in no plane (fit.bridge writes them)."""
+
+    def test_it_passes_through_every_point_and_faces_its_right(self):
+        faces = made_shell.faces_of(shape(FREE))
+        corners = {tuple(round(v, 6) for v in p) for poly in faces.polys for p in poly['points']}
+        for s in FREE['sections']:
+            for p in s['points']:
+                self.assertIn(tuple(round(float(v), 6) for v in p[:3]), corners, p)
+        # drawn from its right foot to its left (as a planar section is), its right is up: every face looks up
+        loft = [poly for poly in faces.polys if poly['chart'][0] == 'loft']
+        self.assertTrue(loft)
+        self.assertTrue(all(poly['normal'][2] > 0 for poly in loft))
+        self.assertEqual(set().union(*signs(faces).values()), {1})
+        # its texture: the first section's band across (drawn a little inset), the distance along by the repeat
+        vs = {round(uv[1], 6) for poly in loft for uv in poly['uv0']}
+        self.assertAlmostEqual(min(vs), 0.2, delta=0.005)
+        self.assertAlmostEqual(max(vs), 0.3, delta=0.005)
+
+    def test_its_collision_and_an_opening_follow_it(self):
+        solids = made_shell.solids(shape(FREE))
+        self.assertTrue(solids)
+        # a hair under its surface at a section's middle point lies in a piece; a tile over it lies in none
+        mid = FREE['sections'][1]['points'][2]
+        self.assertTrue(any(inside(s, (mid[0], mid[1], mid[2] - 2)) for s in solids))
+        self.assertFalse(any(inside(s, (mid[0], mid[1], mid[2] + 50)) for s in solids))
+        holed = dict(FREE, openings=[dict(s0=100, s1=200, t0=100, t1=200)])
+        faces = made_shell.faces_of(shape(holed))
+        self.assertTrue(any(poly['chart'][0] == 'loft' for poly in faces.polys))
+        made_shell.solids(shape(holed))
+
+    def test_a_planar_section_and_free_ones_together(self):
+        mixed = dict(FREE, sections=[dict(at=[0, -150, 60], turn=[0, 90, 0], points=[[150, 0, dict(skin=0)], [90, 0],
+                                                                                      [30, 0], [-30, 0], [-90, 0],
+                                                                                      [-150, 0]])] + FREE['sections'][1:])
+        # (a section turned 90 about z faces +y: its u along -x, so its points from u 150 to -150 run -x to +x)
+        faces = made_shell.faces_of(shape(mixed))
+        self.assertTrue(faces.polys)
+
+    def test_free_sections_it_cant_take_are_refused(self):
+        s0, s1, s2 = FREE['sections']
+        dup = [list(p) for p in s1['points']]
+        dup[1] = list(dup[0])
+        for bad, code in (([s0, dict(s1, at=[0, 0, 0]), s2], 'sections'),
+                          ([s0, dict(s1, points=[p[:3] + [dict(arc=0.3)] for p in s1['points']]), s2], 'option'),
+                          ([s0, dict(s1, points=dup), s2], 'point'),
+                          ([s0, dict(s1, points=s1['points'][:4]), s2], 'sections'),
+                          ([s0, dict(s1, points=[[1, 2] for _ in s1['points']]), s2], 'point')):
+            with self.assertRaises(made_shell.ShellError, msg=bad) as cm:
+                made_shell.faces_of(shape(dict(FREE, sections=bad)))
+            self.assertEqual(cm.exception.code, code, bad)
+
+
 DENSE = [[50 * math.cos(math.pi * k / 250), 50 * math.sin(math.pi * k / 250)] for k in range(251)]
 
 

@@ -106,8 +106,9 @@ class Bridge(unittest.TestCase):
         end = end_run(v)
         small = [[60 * math.cos(math.pi * k / 12), 600, 40 + 60 * math.sin(math.pi * k / 12)] for k in range(13)]
         b = fit.bridge(end, small, steps=3, looks={0: make.look('Kit.Meshes.Vault', fx.HULL)})
-        secs = b['part']['sections']
+        secs = [sc['points'] for sc in b['part']['sections']]
         self.assertEqual(b['part']['kind'], 'loft')
+        self.assertTrue(all(sc.get('free') for sc in b['part']['sections']))
         self.assertEqual(len(secs), 5)
         self.assertEqual(len({len(sc) for sc in secs}), 1)
         first = np.array([p[:3] for p in secs[0]])
@@ -127,6 +128,16 @@ class Bridge(unittest.TestCase):
         self.assertEqual(secs[0][0][3]['skin'], 0)
         self.assertIn('band', secs[0][0][3])
         self.assertEqual(len(b['skins']), 1)
+        # and the Build makes it: the compiler's rule takes it, its surface passes through every section's points
+        # and reaches the vault's end, facing out of the vault as the vault does
+        rec = make.record(dict(package='Pkg', actor='XComLevelActor_1'), b['skins'], [b['part']])
+        self.assertTrue(make.check_record(rec)['ok'])
+        built = mesh_of(b)
+        made = built.positions
+        for sc in secs:
+            for p in sc:
+                self.assertLess(float(np.linalg.norm(made - np.array(p[:3]), axis=1).min()), 1e-3, p)
+        self.assertGreater(faces_out(built, lambda c: c * [1, 0, 1]), 0.95)
 
     def test_two_loops_matched_from_the_nearest_start(self):
         ring = [[50 * math.cos(2 * math.pi * k / 16), 50 * math.sin(2 * math.pi * k / 16), 0] for k in range(16)]
@@ -137,8 +148,13 @@ class Bridge(unittest.TestCase):
         out = fit.bridge(a, b)
         secs = out['part']['sections']
         self.assertTrue(out['part']['closed'])
-        first, last = np.array([p[:3] for p in secs[0]]), np.array([p[:3] for p in secs[-1]])
+        first, last = np.array([p[:3] for p in secs[0]['points']]), np.array([p[:3] for p in secs[-1]['points']])
         self.assertLess(float(np.abs(first[:, :2] - last[:, :2]).max()), 1e-6)
+        # a tube between the two rings, as the Build makes it, with no open edge but its two ends
+        built = mesh_of(dict(part=out['part'], skins=[dict(look=dict(mesh='Pkg.Meshes.Ring', material='Pkg.M'),
+                                                          map=dict(mode='run', repeat=[100, 100]))]))
+        loops = kit.edges(built, 'piece')
+        self.assertEqual(len(loops), 2)
         with self.assertRaises(make.MakeError):
             fit.bridge(a, dict(points=turned, closed=False))
 
