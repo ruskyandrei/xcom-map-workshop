@@ -95,6 +95,15 @@ class BoxSections(unittest.TestCase):
         self.assertEqual(r['chains'], [])
         self.assertEqual(r['counts']['segments'], 0)
 
+    def test_a_corner_barely_past_the_plane_leaves_no_speck(self):
+        # a square pyramid whose apex stands a thousandth past the plane: its four cuts weld into one point
+        pos = [(0, 0, 0), (10, 0, 0), (10, 10, 0), (0, 10, 0), (5, 5, 10)]
+        tris = [(0, 4, 1), (1, 4, 2), (2, 4, 3), (3, 4, 0)]
+        r = kit.section(kit.Piece(pos, tris), 'z=9.999')
+        self.assertEqual(r['chains'], [])
+        self.assertEqual(r['counts']['segments'], 4)
+        self.assertEqual(len(kit.section(kit.Piece(pos, tris), 'z=5')['chains']), 1)
+
     def test_triangles_in_the_plane_are_counted(self):
         r = kit.section(box(), 'z=40')
         self.assertEqual(r['counts']['inPlane'], 2)     # the top's two triangles

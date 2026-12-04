@@ -17,7 +17,8 @@ A segment is oriented so that the face it crosses looks to its right, seen from 
 cut is a loop running counter-clockwise about the normal, its inside on the left (UE3's front faces: cross(c - a,
 b - a) points out). A mirrored piece (a negative scale) keeps this in the world frame, its triangles turned over
 there as the game draws them. Where a piece's faces are not wound alike, the chains are joined end to end anyway and
-the chain says it is not consistent. Points closer than `weld` are one point; consecutive segments of one stretch
+the chain says it is not consistent. Points closer than `weld` are one point (a speck of a segment within it, where
+a corner barely crosses the plane, is dropped); consecutive segments of one stretch
 that lie on one line with their UVs on one line are one segment. Triangles lying in the plane cut nothing and are
 counted (`inPlane`): cut a little off a flat top to see its edge.
 
@@ -234,10 +235,12 @@ def chains_of(segments, weld=WELD):
     """The segments ordered into chains: [dict(segments, closed, consistent)]. Each chain follows the segments'
     directions; open chains whose ends meet where no third end does are then joined, one turned round where they
     disagree (consistent False)."""
+    for s in segments:
+        s['ka'], s['kb'] = _key(s['a'], weld), _key(s['b'], weld)
+    segments = [s for s in segments if s['ka'] != s['kb']]     # (a speck where a corner barely crosses the plane)
     tails = {}
     heads = {}
     for k, s in enumerate(segments):
-        s['ka'], s['kb'] = _key(s['a'], weld), _key(s['b'], weld)
         tails.setdefault(s['ka'], []).append(k)
         heads.setdefault(s['kb'], []).append(k)
     used = [False] * len(segments)
@@ -440,12 +443,13 @@ def _actor_index(p, actor):
 
 
 def read_install(path, actor):
-    """The Piece of `actor` in the install's package at `path`: its mesh component's mesh (gen_mesh.read), the
-    materials its slots draw, its world matrix."""
+    """The Piece of `actor` in the install's package at `path` (or in a package already open, a viewer Package): its
+    mesh component's mesh (gen_mesh.read), the materials its slots draw, its world matrix."""
     import gen_mesh
     import lightmap_texels
     from package import Package
-    p = Package(path)
+    p = path if isinstance(path, Package) else Package(path)
+    path = p.path
     a = _actor_index(p, actor)
     comp = p.own(a, 'StaticMeshComponent') or p.own(a, 'FracturedStaticMeshComponent') or next(
         (c for c in p.children.get(a, []) if p.cls(c) in ('StaticMeshComponent', 'FracturedStaticMeshComponent')
