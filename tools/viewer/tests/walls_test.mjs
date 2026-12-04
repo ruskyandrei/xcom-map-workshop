@@ -7,7 +7,7 @@ import { drawnPoint, drawnRect, drawnRoomAt, drawnSlabAt, drawnWall, drawnWallAt
          PRESETS, raisedWall, resizedWall, reshuffled, shiftedLocation, storeysOf, toolWall, topMostOf, wallDirection, wallRotation,
          levelsOf, storeyCounts, steppedStoreys, rowTiles, rowWords,
          wallTop, wallWords, withStoreys, wallJoins, joinWords, END_INSETS, drawnRoom,
-         withOpening, withoutOpening, WALL, WALL_LOOKS, heldStrips, solidSpan, endReach, stripSolid,
+         withOpening, withoutOpening, WALL, WALL_LOOKS, heldStrips, solidSpan, endReach, stripSolid, postBoxes,
          SLAB, SLAB_LOOKS, drawnSlab, resizedSlab, withHole, withoutHole, movedHole, toolSlab, slabWords, holeWords, roomRoof } from '../web/walls.js';
 
 const origin = [-2784, -1920, -1];
@@ -265,6 +265,19 @@ assert.deepEqual([PRESETS.doorway.z0, PRESETS.doorway.z1], [8, 160]);
   assert.equal(stripSolid([176, 208], gap.openings, -16, 384), false);
   assert.equal(stripSolid([176, 208], [{ x0: 144, x1: 240, z0: -16, z1: 100 }, { x0: 150, x1: 250, z0: 100, z1: 384 }], -16, 384), false);
   assert.equal(stripSolid([140, 208], [{ x0: 144, x1: 240, z0: -16, z1: 100 }, { x0: 150, x1: 250, z0: 100, z1: 384 }], -16, 384), true);
+  // the boxes the posts' fragments fill, as the Build makes them (review finding 15; test_frac_wall's Posts holds the
+  // Build to the same strips): a doorway cuts a strip, beside it and over it
+  const custom = { x0: 0, x1: 384, openings: [{ x0: 96, x1: 192, z0: -16, z1: 160 }], seed: 2 };
+  assert.deepEqual(postBoxes(custom, [[80, 112]]), [{ x0: 80, x1: 96, z0: -16, z1: 384, lean: [0, 0] },
+                                                    { x0: 96, x1: 112, z0: 160, z1: 384, lean: [0, 0] }]);
+  assert.deepEqual(postBoxes(gap, [[176, 208]]), []);
+  // a strip by a leaning end grown to the end, and leaning with it: a right angle's (the look's reach 12), two walls
+  // 80 thick (44), a 45-degree corner's
+  assert.deepEqual(postBoxes(free, [[360, 392]], ['free', { inset: 0, lean: -1 }]), [{ x0: 360, x1: 384, z0: -16, z1: 384, lean: [0, -1] }]);
+  assert.deepEqual(postBoxes({ ...free, y0: -40, y1: 40 }, [[392, 424]], ['free', { inset: 0, lean: -1 }]),
+                   [{ x0: 338, x1: 384, z0: -16, z1: 384, lean: [0, -1] }]);
+  const [sharp] = postBoxes(free, [[371.313708, 403.313708]], ['free', { inset: 0, lean: -2.414214 }]);
+  assert.ok(Math.abs(sharp.x0 - (384 - 2.414214 * 12 - 2)) < 1e-4 && sharp.x1 === 384, JSON.stringify(sharp));
 }
 // ---- rooms (M3 item 6): four walls round the rectangle, anticlockwise, their corners joined, a doorway nearest the camera
 {

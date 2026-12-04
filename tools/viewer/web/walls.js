@@ -923,6 +923,67 @@ export function heldStrips(strips, wall, ends = null) {
   return mergedStrips(strips.filter(([a, b]) => Math.min(b, hi) - Math.max(a, lo) >= POST.least).map(([a, b]) => [Math.max(a, lo), Math.min(b, hi)])
     .filter(s => stripSolid(s, openings, zb, zt)));
 }
+// A leaning end's lean at most (frac_wall.MAX_LEAN: a mitre at a 30-degree corner) and what its reach keeps clear
+// (frac_wall.LEAN_MARGIN).
+const MAX_LEAN = 1 / Math.tan(15 * Math.PI / 180), LEAN_MARGIN = 2;
+/** How far across its line a free-form wall's outline reaches, trims and all (frac_wall.reach_of of its shape): its
+ *  look's two sides' corners moved with its faces (wall_profile.thickened), from the catalogue's recipe; for the Bar's
+ *  look, its faces' furthest across and its trims (wallSpec's half less through). Faces showing another side or look
+ *  are reckoned as the wall's own. An older wall's its look's half. */
+function outlineReach(wall) {
+  const spec = wallSpec(wall);
+  if (wall.free !== 1) return spec.half;
+  const r = catalogued('wall', wall.look)?.recipe;
+  if (!r?.profile) return Math.max(Math.abs(wall.y0), Math.abs(wall.y1)) + spec.half - spec.through;
+  const da = wall.y1 - r.half, db = -wall.y0 - r.half;
+  return Math.max(...r.profile.A.map(([y]) => Math.abs(y + da)), ...r.profile.B.map(([y]) => Math.abs(y + db)));
+}
+/** The boxes a made wall's posts' fragments fill, as the Build makes them from its held strips (heldStrips; frac_wall
+ *  solid_wall, post_strips and post_cells): each strip cut to its solid on its line, one within a leaning end's reach
+ *  (its lean times outlineReach, and LEAN_MARGIN) grown to the end and that far in, those nearer than POST.least made
+ *  one; then each cut at its gaps, beside, over and under them, as a post stands only where the wall is solid.
+ *  [{ x0, x1, z0, z1, lean: [at x0, at x1] }] in the wall's frame, a lean where the box's side is a leaning end (its
+ *  corners stand lean times their place across along it: frac_wall.lean_ends). Its storeys are not parted. */
+export function postBoxes(wall, strips, ends = null) {
+  const [x0, x1] = solidSpan(wall, ends), reach = outlineReach(wall);
+  const leans = (ends ?? ['free', 'free']).map(e => (typeof e === 'object' && e ? Math.max(-MAX_LEAN, Math.min(MAX_LEAN, e.lean ?? 0)) : 0));
+  const past = leans.map(l => (Math.abs(l) > 1e-9 ? Math.abs(l) * reach : 0)), out = [];
+  for (let [a, b] of strips) {
+    [a, b] = [Math.max(a, x0 - past[0]), Math.min(b, x1 + past[1])];
+    if (b - a < POST.least) continue;
+    [a, b] = [Math.max(a, x0), Math.min(b, x1)];
+    [a, b] = [a - x0 < POST.least ? x0 : a, x1 - b < POST.least ? x1 : b];
+    leans.forEach((l, end) => {
+      if (Math.abs(l) <= 1e-9) return;
+      const s = Math.abs(l) * reach + LEAN_MARGIN;
+      if (end === 0 && a < x0 + s) [a, b] = [x0, Math.max(b, Math.min(x1, x0 + s))];
+      else if (end === 1 && b > x1 - s) [a, b] = [Math.min(a, Math.max(x0, x1 - s)), x1];
+    });
+    out.push([a, b]);
+  }
+  const merged = [];
+  for (const [a, b] of out.sort((p, q) => p[0] - q[0] || p[1] - q[1])) {
+    if (merged.length && a < merged[merged.length - 1][1] + POST.least) merged[merged.length - 1][1] = Math.max(merged[merged.length - 1][1], b);
+    else merged.push([a, b]);
+  }
+  const [zb, zt] = solidHeights(wall), gaps = (wall.openings ?? []).map(o => ({ ...o, x0: Math.max(o.x0, x0), x1: Math.min(o.x1, x1) }))
+    .filter(o => o.x1 - o.x0 > 1e-6);
+  const boxes = [];
+  for (const [a, b] of merged) {
+    let parts = [[a, b, zb, zt]];
+    for (const o of gaps) {
+      parts = parts.flatMap(([p0, p1, q0, q1]) => {
+        if (o.x1 <= p0 || o.x0 >= p1 || o.z1 <= q0 || o.z0 >= q1) return [[p0, p1, q0, q1]];
+        const m0 = Math.max(p0, o.x0), m1 = Math.min(p1, o.x1);
+        return [[p0, m0, q0, q1], [m1, p1, q0, q1], [m0, m1, Math.max(q0, o.z1), q1], [m0, m1, q0, Math.min(q1, o.z0)]]
+          .filter(([c0, c1, d0, d1]) => (c1 - c0) * (d1 - d0) > 1e-3 && c1 > c0 && d1 > d0);
+      });
+    }
+    for (const [p0, p1, q0, q1] of parts)
+      boxes.push({ x0: p0, x1: p1, z0: q0, z1: q1, lean: [Math.abs(p0 - x0) < 1e-6 ? leans[0] : 0, Math.abs(p1 - x1) < 1e-6 ? leans[1] : 0] });
+  }
+  return boxes;
+}
 /** A wall's joins in words, for its panel: '' when it meets nothing. */
 export function joinWords(joins) {
   const say = { corner: 'runs through at a corner', butt: 'butts on another wall at a corner', line: 'meets another wall end to end', stem: 'stops against another wall',

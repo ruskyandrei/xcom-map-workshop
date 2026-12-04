@@ -719,8 +719,9 @@ def posts_of(wall, most=MAX_POSTS):
     posts = wall.get('posts', [])
     if not (isinstance(posts, list) and (most is None or len(posts) <= most) and all(
             isinstance(s, (list, tuple)) and len(s) == 2 and all(map(_finite, s)) and s[0] < s[1] for s in posts)):
+        shown = repr(posts)
         raise NumbersError('posts', "a wall's posts are a list of up to %d strips [a, b] along it, a under b (it has "
-                           '%r)' % (MAX_POSTS, posts))
+                           '%s)' % (MAX_POSTS, shown if len(shown) <= 200 else '%s ... (%d strips)' % (shown[:160], len(posts))))
     return [(float(a), float(b)) for a, b in posts]
 
 

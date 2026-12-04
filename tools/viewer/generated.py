@@ -142,8 +142,10 @@ def free_numbers(kind, text):
         raise GeneratedError('this editor makes no free-form %s yet' % kind)
     try:
         built = with_recipe(kind, numbers)[0]
-        # (a wall or slab is checked piece by piece, as the Build cuts it: one piece is at most the splitter's chunk)
+        # (a wall or slab is checked piece by piece, as the Build cuts it: one piece is at most the splitter's chunk; a
+        # wall's posts' form on the whole first, which its pieces' share would pass over: their count piece by piece)
         if kind == 'wall':
+            frac_wall.posts_of(numbers, most=None)
             pieces = [n for _, _, n in made_split.wall_pieces(built, wall_look_storeys, wall_heights)]
         elif kind == 'slab':
             if not made_split.slab_left(built):
@@ -162,7 +164,7 @@ def wall_numbers(text):
     """The wall's numbers from the request's JSON, checked, in one spelling (the cache's key): dict(x0, x1, openings,
     seed), storeys when given (1 to MAX_STOREYS; a look id's 2, the default, is left out), ends when one is joined
     (two free ends are left out) and posts when it has some (the strips at its joints, the holding floors plan's Part D:
-    frac_wall.posts_of). GeneratedError when malformed."""
+    frac_wall.posts_of; their count is each piece's, check_piece_posts). GeneratedError when malformed."""
     try:
         wall = json.loads(text)
     except (TypeError, ValueError):
@@ -202,7 +204,7 @@ def wall_numbers(text):
     if storeys == 2 and not isinstance(look, dict):
         storeys = None
     try:
-        posts = [list(s) for s in frac_wall.posts_of(wall)]
+        posts = [list(s) for s in frac_wall.posts_of(wall, most=None)]
     except ValueError as error:
         raise GeneratedError(str(error))
     return dict(x0=x0, x1=x1, openings=out, seed=seed, **({'storeys': storeys} if storeys is not None else {}),
@@ -247,6 +249,17 @@ def slab_numbers(text):
     except ValueError as error:
         raise GeneratedError(str(error))
     return out
+
+
+def check_piece_posts(pieces):
+    """Each piece's posts (the numbers of the pieces the Build cuts a wall into, made_split.wall_pieces) at most
+    frac_wall.MAX_POSTS, as the Build takes them: a long wall's strips are counted piece by piece, as the compiler gives
+    them (review of the holding floors branch, finding 12). GeneratedError for a piece of more."""
+    for numbers in pieces:
+        try:
+            frac_wall.posts_of(numbers)
+        except ValueError as error:
+            raise GeneratedError(str(error))
 
 
 def joined(parts):
@@ -425,6 +438,7 @@ class Meshes:
             cut = made_split.wall_pieces(built, wall_look_storeys, wall_heights, ends=True)
         except ValueError as error:
             raise GeneratedError('the wall could not be made: %s' % error)
+        check_piece_posts([n for _, _, n in cut])
         # (a piece of a cut wall is in its own frame, from 0: put at its start in the wall's)
         cut = [(0.0, 0.0, 0.0, built)] if len(cut) == 1 else [(built['x0'] + dx, 0.0, dz, n) for dx, dz, n in cut]
         return self.made(key, self.pieces(frac_wall.build, cut, blasts), sections or SLOTS, 'wall')

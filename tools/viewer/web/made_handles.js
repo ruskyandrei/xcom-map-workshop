@@ -36,7 +36,7 @@ import { moveWords, stepped, stepsOf, stepWords } from './snap_steps.js';
 import { targetKey } from './project.js';
 import { blastQuery, facedMaterials, madeBounds, madeSlabNumbers, madeWallNumbers, movedOpening, OPENING as GAP, openingParts,
          openingWords, slabBounds, slabLookOf, sortedOpenings, storeysOf, storeyWords, toolSlab, toolWall, WALL,
-         WALL_LOOKS, heldStrips, madeWallJoins, madeWallPosts, wallSpec, wallTop } from './walls.js';
+         WALL_LOOKS, heldStrips, madeWallJoins, madeWallPosts, postBoxes, wallSpec, wallTop } from './walls.js';
 import { plural, short } from './dom_words.js';
 import { joinBusy } from './view_gizmo.js';
 import { faceLooks, faceSections } from './wall_faces.js';
@@ -524,8 +524,10 @@ export function createMadeHandles({ actorPose, alongLine, assetUrl, camera, cont
     stems.needsUpdate = true;
   }
   // ---- a picked made wall's posts (the holding floors plan, Part D): each strip by a joint that no blast breaks in
-  // battle outlined thinly in the selection's colour while the wall is picked on its own, the box its posts' fragments
-  // fill (the wall's faces, bottom and top, the strip along it); refreshJoins works the strips out.
+  // battle outlined thinly in the selection's colour while the wall is picked on its own, the boxes its posts'
+  // fragments fill as the Build makes them (walls.js postBoxes: the strip grown to a leaning end and leaning with it,
+  // cut at the wall's gaps; the wall's faces and its whole height, its storeys not parted); refreshJoins works the
+  // strips out.
   const POST_EDGES = [[0, 1], [1, 3], [3, 2], [2, 0], [4, 5], [5, 7], [7, 6], [6, 4], [0, 4], [1, 5], [2, 6], [3, 7]];
   const postOutlines = new THREE.LineSegments(new THREE.BufferGeometry(),
                                               new THREE.LineBasicMaterial({ color: 0x96e5d7, transparent: true, opacity: 0.9, depthTest: false }));
@@ -538,15 +540,17 @@ export function createMadeHandles({ actorPose, alongLine, assetUrl, camera, cont
     postOutlines.visible = Boolean(root && strips.length && root.visible && !root.userData.deleted && gizmo.picks().ids.length === 1);
     if (!postOutlines.visible) return;
     const w = root.userData.source.added.generated.wall, free = w.free === 1, spec = wallSpec(w);
-    const [y0, y1] = free ? [w.y0, w.y1] : [-spec.half, spec.half], [z0, z1] = free ? [w.z0, w.z1] : [spec.bottom, wallTop(w)];
+    const [y0, y1] = free ? [w.y0, w.y1] : [-spec.half, spec.half];
     root.updateMatrixWorld(true);
-    const key = JSON.stringify([strips, y0, y1, z0, z1, root.matrixWorld.elements]);
+    const boxes = postBoxes(w, strips, root.userData.joins?.ends);
+    const key = JSON.stringify([boxes, y0, y1, root.matrixWorld.elements]);
     if (key === postsShown) return;
     postsShown = key;
     const points = [];
-    for (const [a, b] of strips) {
+    for (const { x0, x1, z0, z1, lean } of boxes) {
       const corners = [];
-      for (const z of [z0, z1]) for (const y of [y0, y1]) for (const x of [a, b]) corners.push(new THREE.Vector3(x, z, y).applyMatrix4(root.matrixWorld));
+      for (const z of [z0, z1]) for (const y of [y0, y1]) for (const [x, l] of [[x0, lean[0]], [x1, lean[1]]])
+        corners.push(new THREE.Vector3(x + l * y, z, y).applyMatrix4(root.matrixWorld));
       for (const [i, j] of POST_EDGES) points.push(corners[i], corners[j]);
     }
     // (a new geometry each time: a buffer's size is fixed once made)
