@@ -615,9 +615,10 @@ def uneven(outline_points, depth, cell=32.0, base=0.0, bottom=None, seed=0, grai
 
 
 # ---------------------------------------------------------------------------------------------------- rough and paint
-def rough(part, like='plateau', where='faces', seed=0, level=None, scale=1.0, shading='flat'):
+def rough(part, like='plateau', where='faces', seed=0, level=None, scale=1.0, shading='smooth'):
     """The part made rough as the game's piece `like` is (a ROUGH name, or layers [{grain, depth}]) on its `where`
-    ('faces' or 'tops'), its depths times `scale`; `level`: areas kept true. Returns the part."""
+    ('faces' or 'tops'), its depths times `scale`; `level`: areas kept true; `shading` 'smooth' (as the game's rock is
+    lit: its corners' normals shared) or 'flat' (lit in facets). Returns the part."""
     layers = ROUGH[like][where] if isinstance(like, str) else like
     part['rough'] = dict(seed=int(seed), layers=[dict(grain=float(l['grain']), depth=round(float(l['depth']) * scale, 3))
                                                  for l in layers], shading=shading)

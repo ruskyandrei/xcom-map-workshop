@@ -4,7 +4,9 @@ cut finer to a grain and its points moved by a seeded pattern of given depths, i
   rough  {seed     0 to SEEDS - 1: the same numbers always give the same points
           layers   [{grain, depth} ...] (1 to MAX_LAYERS): each a pattern whose features are about `grain` units
                    across (GRAINS), moving a point up to about `depth` units (0 to MAX_DEPTH) along its normal
-          shading  'flat' (the default: each face its own normal, as the game's rock is) or 'smooth'
+          shading  'smooth' (the default: a corner's normal shared by its faces under CREASE apart, as the game's rock
+                   pieces share theirs: RockPlateau_Piece09 has 1,252 corners for 1,104 points, where a face each
+                   its own normal would need 6,213) or 'flat' (each face its own normal: lit in facets)
           level    [{outline: [[x, y] ...], z0?, z1?} ...]: areas not moved (a top stays a true floor): a point
                    inside an outline or on it (in plan, the record's frame), between z0 and z1 where given}
 
@@ -53,6 +55,7 @@ SLOPE_GAIN = 3.0            # the steepest slope a layer gives a level face, as 
 SLOPED = 10.0               # a floor tile steeper than this is sloped: no cover on it (F-81)
 FEET = 4.0                  # P10: the drawn ground within this of the collision under a tile's middle
 CREASE = 60.0               # smooth shading: faces whose first normals are further apart than this keep a crease
+SHADING = 'smooth'          # a rough part's shading left out
 
 
 def _num(v):
@@ -75,7 +78,7 @@ def check(rough, what):
                 and 0 <= layer['depth'] <= MAX_DEPTH):
             raise prof.ProfileError('rough', '%s: its rough layer %d is {grain %g to %g, depth 0 to %g}'
                                     % (what, k, GRAINS[0], GRAINS[1], MAX_DEPTH))
-    if rough.get('shading', 'flat') not in ('flat', 'smooth'):
+    if rough.get('shading', SHADING) not in ('flat', 'smooth'):
         raise prof.ProfileError('rough', "%s: its rough shading is 'flat' or 'smooth'" % what)
     level = rough.get('level', [])
     if not isinstance(level, list):
@@ -323,7 +326,7 @@ def roughen(polys, rough):
     move = held_under(points, normals, pattern(points, rough) * weight, rough.get('level'), run)
     move = unfolded(points, normals, move, corner_key, first)
     moved = points + normals * move[:, None]
-    smooth = rough.get('shading', 'flat') == 'smooth'
+    smooth = rough.get('shading', SHADING) == 'smooth'
     new_normals = np.array([_tri_normal([moved[k] for k in row]) for row in corner_key]).reshape(-1, 3)
     unit_new = new_normals / np.maximum(np.linalg.norm(new_normals, axis=1), 1e-12)[:, None]
     shared = {}

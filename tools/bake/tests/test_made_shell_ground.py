@@ -321,11 +321,20 @@ class Rough(unittest.TestCase):
         self.assertLessEqual(max(math.dist(a, b) for a, b in edges(faces, 6)), target + 2 * 1 + 1e-6)
 
     def test_flat_shading_drops_corner_normals_and_smooth_keeps_creases(self):
-        flat = made_shell.faces_of(plateau(FACE_ROUGH))
+        flat = made_shell.faces_of(plateau(dict(FACE_ROUGH, shading='flat')))
         self.assertFalse(any('normals' in p for p in flat.polys if p['chart'][0] == 'sweep'))
         smooth = made_shell.faces_of(plateau(dict(FACE_ROUGH, shading='smooth'), level=False))
         face = [p for p in smooth.polys if p['chart'][0] == 'sweep']
         self.assertTrue(all('normals' in p for p in face))
+        # smooth is the default, as the game's rock is lit (S8's high ground, lit in flat triangles, was flat)
+        plain = made_shell.faces_of(plateau(FACE_ROUGH, level=False))
+        self.assertEqual([p.get('normals') for p in plain.polys], [p.get('normals') for p in smooth.polys])
+        # the corners of a smooth face share their normals: one normal a point
+        shared = {}
+        for p in face:
+            for q, n in zip(p['points'], p['normals']):
+                shared.setdefault(tuple(round(v, 4) for v in q), set()).add(tuple(round(v, 6) for v in n))
+        self.assertGreater(sum(len(v) == 1 for v in shared.values()), 0.9 * len(shared))
 
     def test_what_a_pattern_does_to_a_top_is_said(self):
         gentle = dict(seed=1, layers=[dict(grain=96, depth=2)])
