@@ -8,7 +8,7 @@ takes about seven minutes, every suite together about ten) needs no second run t
 A selection that runs nothing fails: -k matching no test (no file, for node), or node missing. Skipped tests are
 counted by reason under their suite, so a run on a computer with no game install says how much it left out.
 
-  python -B tools/run_tests.py                     every suite: viewer, editor, upk, bake, lab, release, repo, node
+  python -B tools/run_tests.py                     every suite: viewer, editor, upk, bake, lab, shapes, release, repo, node
   python -B tools/run_tests.py viewer editor       only these
   python -B tools/run_tests.py bake -k shell       only the tests whose names hold "shell" (unittest's -k)
   python -B tools/run_tests.py bake -k shell -k relight   the tests whose names hold either
@@ -47,7 +47,7 @@ import textwrap
 import time
 
 REPO = Path(__file__).resolve().parents[1]
-PYTHON_SUITES = ('viewer', 'editor', 'upk', 'bake', 'lab', 'release', 'repo')
+PYTHON_SUITES = ('viewer', 'editor', 'upk', 'bake', 'lab', 'shapes', 'release', 'repo')
 SUITES = PYTHON_SUITES + ('node',)
 HEADER = re.compile(r'^(FAIL|ERROR): (\S+) \((\S+)\)')
 SUMMARY = re.compile(r'^Ran (\d+) tests? in ([\d.]+)s$')
