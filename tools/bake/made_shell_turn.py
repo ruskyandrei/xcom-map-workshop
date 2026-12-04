@@ -133,8 +133,8 @@ def build(part, out, skins, tolerance, index):
                 # (its back the same faces turned round, its texture running back round them: not mirrored)
                 back = ('turn-back', index, e['run'])
                 out.chart(back, (a1 - a0) * reach, runs[e['run']])
-                out.quad(list(reversed(corners)), [tuple(-v for v in n) for n in reversed(normals)], e['skin'],
-                         [(2 * ou - u, v) for u, v in reversed(uv)], back, list(reversed(cuv)))
+                out.quad(prof.back_order(corners), [tuple(-v for v in n) for n in prof.back_order(normals)], e['skin'],
+                         [(2 * ou - u, v) for u, v in prof.back_order(uv)], back, prof.back_order(cuv))
     if thickness and openings:
         opening.reveals(out, openings, rows, lambda j, key: _at(key, angles[j]), edges, twins, index, skins, edge_skin,
                         line_length, closed, lambda j: (index, j))

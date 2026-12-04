@@ -176,6 +176,18 @@ class Linings(unittest.TestCase):
         self.assertIn('sweep-back', found)
         self.assertIn('turn-back', found)
 
+    def test_a_back_is_its_front_turned_round_about_its_first_corner(self):
+        # (so it is split into the front's own triangles: a ray meets the two as one face drawn on both sides)
+        vault = dict(kind='sweep', path=dict(closed=False, points=[[0, 0, 0], [384, 0, 0]]),
+                     profile=dict(closed=False, points=arch(120), sides=2), ends=['open', 'open'])
+        polys = made_shell.faces_of(shape(vault)).polys
+        fronts = {frozenset(p['points']): p['points'] for p in polys if p['chart'][0] == 'sweep'}
+        backs = [p['points'] for p in polys if p['chart'][0] == 'sweep-back']
+        self.assertTrue(backs)
+        for back in backs:
+            front = fronts[frozenset(back)]
+            self.assertEqual(back, prof.back_order(front))
+
 
 class UprightPaths(unittest.TestCase):
     def test_a_run_straight_up_after_a_level_one_keeps_its_profile(self):

@@ -490,8 +490,8 @@ def build(part, out, skins, tolerance, index, max_run=None):
                 if back not in charts:
                     charts[back] = charts[chart]
                     out.chart(back, *charts[chart])
-                out.quad(list(reversed(corners)), [_mul(n, -1.0) for n in reversed(normals)], e['skin'],
-                         [(2 * ou - u, v) for u, v in reversed(uv)], back, list(reversed(cuv)))
+                out.quad(prof.back_order(corners), [_mul(n, -1.0) for n in prof.back_order(normals)], e['skin'],
+                         [(2 * ou - u, v) for u, v in prof.back_order(uv)], back, prof.back_order(cuv))
     if lf.thickness and lf.openings:
         opening.reveals(out, lf.openings, S, lambda j, key: P[j][lf.number[key]], edges, lf.twins, index, skins,
                         lf.edge_skin, lf.line_length, lf.closed, lambda j: (index, j))

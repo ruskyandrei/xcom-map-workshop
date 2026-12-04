@@ -51,6 +51,17 @@ class DrawnRule(unittest.TestCase):
         self.assertNotIn(('debris', 'debris.bits', 'static'), got)
 
 
+class Doubled(unittest.TestCase):
+    """A face drawn on both sides as two triangles back to back counts as two-sided."""
+
+    def test_a_reversed_twin_is_found_and_a_copy_or_a_face_apart_is_not(self):
+        a = np.array([[[0, 0, 0], [10, 0, 0], [0, 10, 0]]], float)
+        apart = a + [0, 0, 5]
+        self.assertEqual(geometry.doubled(np.concatenate([a, a[:, ::-1], apart])).tolist(), [True, True, False])
+        self.assertEqual(geometry.doubled(np.concatenate([a, a])).tolist(), [False, False])
+        self.assertEqual(geometry.doubled(np.zeros((0, 3, 3))).tolist(), [])
+
+
 class Rays(unittest.TestCase):
     def test_a_ray_says_the_piece_and_the_side_it_met(self):
         scene = geometry.Scene.made_up(fx.room())

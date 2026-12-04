@@ -650,9 +650,35 @@ def read_scene(p, include=None, resolver=None, notes=None):
     material = np.concatenate(mats)
     cache = {}
     flags = np.array([material_flags(p, int(x), cache) for x in material], bool).reshape(-1, 2)
-    return Scene(np.concatenate(tris), np.concatenate(owner), pieces, material=material, uv=np.concatenate(uvs),
-                 two_sided=flags[:, 0], see_through=flags[:, 1], light=np.concatenate(lights),
+    all_tris = np.concatenate(tris)
+    # a face drawn on both sides as two triangles back to back (a made profile's sides 2) is two-sided as a material
+    # that draws both sides is: a ray meets either of the two first
+    return Scene(all_tris, np.concatenate(owner), pieces, material=material, uv=np.concatenate(uvs),
+                 two_sided=flags[:, 0] | doubled(all_tris), see_through=flags[:, 1], light=np.concatenate(lights),
                  corner_normal=np.concatenate(normals), component=np.concatenate(comp))
+
+
+def doubled(tris, digits=2):
+    """(n,) bool: the triangles with a twin at the same three corners facing the other way (a face drawn on both
+    sides as two triangles), corners compared rounded to `digits` places."""
+    tris = np.asarray(tris, float).reshape(-1, 3, 3)
+    out = np.zeros(len(tris), bool)
+    if not len(tris):
+        return out
+    r = np.round(tris, digits)
+    order = np.lexsort((r[:, :, 2], r[:, :, 1], r[:, :, 0]))       # each triangle's corners sorted
+    keyed = np.take_along_axis(r, order[:, :, None], axis=1).reshape(len(r), 9)
+    normal = np.cross(tris[:, 1] - tris[:, 0], tris[:, 2] - tris[:, 0])
+    groups = {}
+    for i, key in enumerate(map(bytes, keyed)):
+        groups.setdefault(key, []).append(i)
+    for idx in groups.values():
+        if len(idx) < 2:
+            continue
+        n = normal[idx]
+        opposite = (n @ n.T) < 0
+        out[np.array(idx)[opposite.any(1)]] = True
+    return out
 
 
 def buildings(p):

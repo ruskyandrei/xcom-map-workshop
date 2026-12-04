@@ -45,6 +45,14 @@ class ProfileError(ValueError):
         self.code = code
 
 
+def back_order(seq):
+    """A face's corners (or anything given a corner) for its back: the same corners turned round about the first,
+    [a, b, c, d] to [a, d, c, b], so the back is split into the front's own triangles facing the other way (a ray
+    then meets the two as one face drawn on both sides: geometry.doubled)."""
+    seq = list(seq)
+    return seq[:1] + seq[:0:-1]
+
+
 def _num(v):
     return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
 

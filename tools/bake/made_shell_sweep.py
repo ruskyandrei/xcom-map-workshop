@@ -494,8 +494,8 @@ def build(part, out, skins, tolerance, index, max_run=None):
                 # (its back the same faces turned round, its texture running back along them, so it is not mirrored)
                 back = ('sweep-back', index, g, e['run'])
                 out.chart(back, hi - lo, runs[e['run']])
-                out.quad(list(reversed(corners)), [_mul(n, -1.0) for n in reversed(normals)], e['skin'],
-                         [(2 * ou - u, v) for u, v in reversed(uv)], back, list(reversed(cuv)))
+                out.quad(prof.back_order(corners), [_mul(n, -1.0) for n in prof.back_order(normals)], e['skin'],
+                         [(2 * ou - u, v) for u, v in prof.back_order(uv)], back, prof.back_order(cuv))
     if thickness and openings:
         opening.reveals(out, openings, path.s, lambda j, key: joints[j][key], edges, twins, index, skins, edge_skin,
                         line_length, closed_profile, lambda j: (index, j))
@@ -651,8 +651,8 @@ def _turned_end(path, which, degrees, edges, runs, skins, tolerance, out, index,
             if sides == 2:
                 back = ('cap-back', index, which, e['run'])
                 out.chart(back, angle * reach, runs[e['run']])
-                out.quad(list(reversed(corners)), [_mul(n, -1.0) for n in reversed(normals)], e['skin'],
-                         [(2 * ou - u, v) for u, v in reversed(uv)], back, list(reversed(cuv)))
+                out.quad(prof.back_order(corners), [_mul(n, -1.0) for n in prof.back_order(normals)], e['skin'],
+                         [(2 * ou - u, v) for u, v in prof.back_order(uv)], back, prof.back_order(cuv))
 
 
 def _round_repeat(path, ru):
