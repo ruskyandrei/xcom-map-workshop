@@ -10,6 +10,7 @@ right of the chord, seen going from start to end), 0 for a straight stretch; a b
 import math
 
 EPS = 1e-9
+NEAR_STRAIGHT = math.sin(math.radians(1.0))     # a corner bending less than a degree: on a straight run for a filling
 
 
 # ---------------------------------------------------------------------------------------------------- measures
@@ -534,9 +535,12 @@ def _on_outline(p, poly):
     return any(_distance_to_segment(p, a, b) < 1e-7 for a, b in zip(poly, poly[1:] + poly[:1]))
 
 
-def convex_pieces(outline, holes=()):
+def convex_pieces(outline, holes=(), straight=1e-7):
     """The outline with its holes cut into convex pieces: [[(x, y)] counter-clockwise] (Hertel-Mehlhorn on
-    triangulate's triangles: two pieces sharing an edge merged while the merge stays convex)."""
+    triangulate's triangles: two pieces sharing an edge merged while the merge stays convex). `straight`: a corner
+    bending less than this (the sine of its angle) counts as on a straight run, either way (NEAR_STRAIGHT for an
+    end filled from a section of a game piece, whose runs are often a hair off straight: the ear clipping makes a
+    sliver of three such points, which only a merge across them takes away)."""
     points, tris = triangulate(outline, holes)
     pieces = [list(t) for t in tris]
     merged = True
@@ -561,7 +565,7 @@ def convex_pieces(outline, holes=()):
                 o = other[j:] + other[:j]                       # starts at b ... a
                 ai = o.index(a)
                 joined = ring + o[ai + 1:]
-                if convex([points[v] for v in joined]):
+                if convex([points[v] for v in joined], straight):
                     # (a corner on a straight run is kept: the piece beside it has it, so no crack opens there)
                     pieces[pi] = joined
                     pieces[qi] = None

@@ -532,7 +532,7 @@ def _flat_end(path, which, part, edges, rings, joints, skins, out, index):
     if m is not None:
         normal = m if _dot(m, normal) > 0 else _mul(m, -1.0)         # (the end lies in its plane)
     try:
-        pieces = outline.convex_pieces(pts2, placed[1:])
+        pieces = outline.convex_pieces(pts2, placed[1:], straight=outline.NEAR_STRAIGHT)
     except ValueError as error:
         raise prof.ProfileError('end', 'part %d: its %s end can\'t be filled: %s'
                                 % (index, 'first' if which == 0 else 'last', error))

@@ -503,6 +503,64 @@ class FreeSections(unittest.TestCase):
             self.assertEqual(cm.exception.code, code, bad)
 
 
+# a section as a game piece's is (the abductor's roof edge's): two runs a hair off straight, one bending 0.2
+# degrees, one 0.8
+NEAR = [[120, 0], [100, 20], [60, 44], [44.1, 55.1], [32, 63.6], [0, 75], [-34.3, 80.3], [-85.3, 88.9], [-120, 0]]
+
+
+def least_angles(m, keep=lambda tri: True):
+    """(the least corner, in degrees, the least area) of a built mesh's triangles that `keep` takes."""
+    lod = m['mesh']['lods'][0]
+    pos, idx = lod['positions'], lod['indices'][1]
+    angle, size = 180.0, math.inf
+    for k in range(0, len(idx), 3):
+        tri = [pos[i] for i in idx[k:k + 3]]
+        if not keep(tri):
+            continue
+        e = [[tri[(j + 1) % 3][c] - tri[j][c] for c in range(3)] for j in range(3)]
+        lens = [math.sqrt(sum(v * v for v in x)) for x in e]
+        cr = [e[0][1] * e[2][2] - e[0][2] * e[2][1], e[0][2] * e[2][0] - e[0][0] * e[2][2],
+              e[0][0] * e[2][1] - e[0][1] * e[2][0]]
+        size = min(size, math.sqrt(sum(v * v for v in cr)) / 2)
+        for j in range(3):
+            a, b = e[j - 1], e[j]
+            c = -sum(p * q for p, q in zip(a, b)) / max(lens[j - 1] * lens[j], 1e-12)
+            angle = min(angle, math.degrees(math.acos(max(-1.0, min(1.0, c)))))
+    return angle, size
+
+
+class FlatEnds(unittest.TestCase):
+    """An end filled across a section whose runs are a hair off straight (a game piece's section, carried on) has no
+    sliver: the convex pieces merge across such a corner, and a flat face whose fan from its first corner has a
+    sliver is fanned from its best corner or its centre."""
+
+    def test_no_sliver_where_the_section_runs_nearly_straight(self):
+        for part in (dict(kind='sweep', path=dict(closed=False, points=[[0, 0, 0], [400, 0, 0]]),
+                          profile=dict(closed=False, points=NEAR), ends=['flat', 'flat']),
+                     dict(kind='loft', sections=[dict(at=[0, 0, 0], points=NEAR), dict(at=[400, 0, 0], points=NEAR)],
+                          ends=['flat', 'flat'])):
+            m = made_shell.build(dict(skins=[SKIN], parts=[part]))
+            angle, size = least_angles(m, lambda tri: all(abs(p[0]) < 1e-3 for p in tri))
+            self.assertGreater(angle, 0.5, part['kind'])
+            self.assertGreater(size, 0.01, part['kind'])
+            # the end is still whole: its triangles' areas add up to the section's
+            lod = m['mesh']['lods'][0]
+            pos, idx = lod['positions'], lod['indices'][1]
+            total = 0.0
+            for k in range(0, len(idx), 3):
+                tri = [pos[i] for i in idx[k:k + 3]]
+                if all(abs(p[0]) < 1e-3 for p in tri):
+                    total += abs((tri[1][1] - tri[0][1]) * (tri[2][2] - tri[0][2])
+                                 - (tri[2][1] - tri[0][1]) * (tri[1][2] - tri[0][2])) / 2
+            self.assertAlmostEqual(total, abs(outline.area([tuple(p) for p in NEAR])), delta=0.5, msg=part['kind'])
+
+    def test_convex_pieces_merge_across_a_near_straight_corner_only_when_asked(self):
+        ring = outline.counter_clockwise([tuple(p) for p in NEAR])
+        strict = outline.convex_pieces(ring)
+        loose = outline.convex_pieces(ring, straight=outline.NEAR_STRAIGHT)
+        self.assertLess(len(loose), len(strict))
+
+
 DENSE = [[50 * math.cos(math.pi * k / 250), 50 * math.sin(math.pi * k / 250)] for k in range(251)]
 
 

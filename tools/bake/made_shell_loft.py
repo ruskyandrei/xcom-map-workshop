@@ -645,7 +645,7 @@ def _flat_end(lf, part, which, skins, frames, out, index):
     if _dot(normal, _sub(inner, centre)) > 0:
         normal = _mul(normal, -1.0)
     try:
-        pieces = outline.convex_pieces(rings[0], rings[1:])
+        pieces = outline.convex_pieces(rings[0], rings[1:], straight=outline.NEAR_STRAIGHT)
     except ValueError as error:
         raise prof.ProfileError('end', "part %d: its %s end can't be filled: %s" % (index, 'first' if which == 0 else 'last',
                                                                                   error))
