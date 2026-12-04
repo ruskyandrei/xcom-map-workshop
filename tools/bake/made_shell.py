@@ -432,9 +432,10 @@ def solids(shell):
             if part['kind'] == 'sweep':
                 pieces = made_shell_sweep.collision(part, tol, thick, mode, k, max_run(shell))
             elif part['kind'] == 'turn':
-                pieces = made_shell_turn.collision(part, tol, thick, mode, k)
+                pieces = made_shell_turn.collision(part, tol, thick, mode, k, float(shell.get('tolerance', TOLERANCE)))
             elif part['kind'] == 'loft':
-                pieces = made_shell_loft.collision(part, tol, thick, mode, k, max_run(shell))
+                pieces = made_shell_loft.collision(part, tol, thick, mode, k, max_run(shell),
+                                                   float(shell.get('tolerance', TOLERANCE)), shell['skins'])
             else:
                 pieces = made_shell_plate.collision(part, tol, thick, k)
         except prof.ProfileError as error:

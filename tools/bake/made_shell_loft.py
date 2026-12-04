@@ -544,15 +544,17 @@ def _flat_end(lf, part, which, skins, frames, out, index):
 
 
 # ---------------------------------------------------------------------------------------------------- collision
-def collision(part, tolerance, thickness, mode, index, max_run=None):
-    """The loft's collision as convex pieces' corners [[(x, y, z)]] in the part's frame (the module's notes)."""
+def collision(part, tolerance, thickness, mode, index, max_run=None, drawn_tolerance=1.5, skins=()):
+    """The loft's collision as convex pieces' corners [[(x, y, z)]] in the part's frame (the module's notes);
+    `drawn_tolerance` and `skins`: the shape's own, whose drawn loft these rows take their distances along from."""
     secs = part['sections']
     closed = bool(part.get('closed'))
     tol = max(tolerance, 1.0)
     built = prof.expand_sections(_lines(part), closed, _tolerances(part, tol))
     openings = (part.get('openings') or []) if mode == 'shell' else []
-    # (the drawn loft at the shape's usual tolerance: its distances along, which openings and these rows go by)
-    drawn = Loft(dict(part, openings=[]), [], 1.5, max_run)
+    # (the loft as drawn, made just as build makes it: its distances along, which openings and these rows go by; a
+    # distance along is the mean over a row's points, so it is the drawn line's points that set it)
+    drawn = Loft(part, skins, drawn_tolerance, max_run)
     if openings:
         plan = prof.split_plan(built[0][0], opening.t_values(openings))
         built = [(prof.apply_split(e, plan), r) for e, r in built]

@@ -264,6 +264,25 @@ class Openings(unittest.TestCase):
         self.assertEqual(open_edges(faces), [])
         self.assertEqual(set().union(*signs(faces).values()), {1})
 
+    def test_a_turns_collision_hole_meets_its_drawn_jambs_at_any_tolerance(self):
+        # (a barrel whose widest place is its arc's: how far round an opening's s lies is measured there as drawn)
+        barrel = dict(kind='turn', profile=dict(closed=False, points=[[100, 0, dict(arc=0.3)], [100, 200]],
+                                                thickness=8, liningSkin=1),
+                      openings=[dict(s0=100, s1=180, t0=40, t1=140)])
+        for tolerance in (1.5, 6.0, 12.0):
+            sh = shape(barrel, tolerance=tolerance)
+            jambs = {}
+            for poly in made_shell.faces_of(sh).polys:
+                if poly['chart'][0] == 'reveal' and poly['chart'][3] in (0, 1):
+                    jambs.setdefault(poly['chart'][3], []).append(poly)
+            solids = made_shell.solids(sh)
+            for side, into in ((0, 1.0), (1, -1.0)):
+                c = middle(jambs[side][len(jambs[side]) // 2])
+                a, r = math.atan2(c[1], c[0]), math.hypot(c[0], c[1])
+                for d, held in ((0.05 * into, False), (-0.05 * into, True)):
+                    p = (r * math.cos(a + d / r), r * math.sin(a + d / r), c[2])
+                    self.assertEqual(any(inside(s, p) for s in solids), held, (tolerance, side, d))
+
     def test_an_opening_beside_a_turned_end_meets_it_without_a_t_junction(self):
         vault = dict(kind='sweep', path=dict(closed=False, points=[[0, 0, 0], [384, 0, 0]]),
                      profile=dict(closed=False, points=arch(120), thickness=12), ends=[dict(turn=180), 'flat'],
@@ -356,6 +375,24 @@ class Lofts(unittest.TestCase):
         self.assertFalse(any(inside(s, (foot[0], foot[1] - 6, 30)) for s in solids))
         j = min(range(len(lf.s)), key=lambda j: abs(lf.s[j] - 60))
         self.assertTrue(any(inside(s, (lf.P[j][0][0], lf.P[j][0][1] - 6, 30)) for s in solids))
+
+    def test_its_collisions_hole_meets_the_drawn_jambs_at_any_tolerance(self):
+        thick = dict(FAIRING, thickness=12, liningSkin=1, openings=[dict(s0=120, s1=260, t0=0, t1=60)])
+        for tolerance in (1.5, 12.0):
+            sh = shape(thick, tolerance=tolerance)
+            jambs = {}
+            for poly in made_shell.faces_of(sh).polys:
+                if poly['chart'][0] == 'reveal' and poly['chart'][3] in (0, 1):
+                    jambs.setdefault(poly['chart'][3], []).extend(p for p in poly['points'] if abs(p[2]) < 1e-6)
+            solids = made_shell.solids(sh)
+            for side, into in ((0, 1.0), (1, -1.0)):
+                pts = jambs[side]
+                x = pts[0][0]
+                self.assertTrue(all(abs(p[0] - x) < 1e-6 for p in pts))
+                y = sum(p[1] for p in pts) / len(pts)
+                # a hair into the opening holds no piece, a hair out of it does
+                self.assertFalse(any(inside(s, (x + 0.05 * into, y, 5.0)) for s in solids), (tolerance, side))
+                self.assertTrue(any(inside(s, (x - 0.05 * into, y, 5.0)) for s in solids), (tolerance, side))
 
     def test_charts_follow_it_and_a_long_one_is_shared_between_charts(self):
         faces = made_shell.faces_of(shape(FAIRING))

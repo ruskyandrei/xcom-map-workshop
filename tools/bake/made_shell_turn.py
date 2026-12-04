@@ -173,12 +173,13 @@ def build(part, out, skins, tolerance, index):
             out.flat(corners, normal, skin_index, uv, chart, cuv)
 
 
-def collision(part, tolerance, thickness, mode, index):
+def collision(part, tolerance, thickness, mode, index, drawn_tolerance=1.5):
     """The turn's collision as convex pieces' corners [[(x, y, z)]] in the part's frame: mode 'shell', thin pieces
     following its simplified profile, `thickness` behind its surface; 'solid', the profile (closed by the straight
     line between its ends where it is open) filled, cut into convex pieces; each turned a step at a time, the steps
     cut by the collision's own tolerance. A profile with a thickness: 'shell' pieces as thick as it. Openings: 'shell'
-    leaves them out; 'solid' keeps its pieces whole."""
+    leaves them out, at the angles the turn as drawn at `drawn_tolerance` (the shape's own) gives them; 'solid' keeps
+    its pieces whole."""
     profile = part['profile']
     closed = bool(profile.get('closed'))
     line = prof.dense(profile['points'], closed, max(tolerance, 1.0))
@@ -189,7 +190,7 @@ def collision(part, tolerance, thickness, mode, index):
         thickness = float(profile['thickness'])
     openings = (part.get('openings') or []) if mode == 'shell' else []
     # (the drawn turn's largest radius, which its openings' s is measured round)
-    drawn_reach = max(p[0] for p in prof.dense(profile['points'], closed, 1.5))
+    drawn_reach = max(p[0] for p in prof.dense(profile['points'], closed, drawn_tolerance))
     spans = None
     if mode == 'shell':
         if openings:
