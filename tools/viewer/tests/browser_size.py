@@ -17,6 +17,8 @@ browser_smoke.py --only <name> on a server of its own, never the main one.
   reflects every box and the pieces across one plane through the tile line or tile middle nearest the pivot, the
   pieces' matrices turned over, one undo step; undo puts all back. A ladder mirrored alone turns to face the mirrored
   wall: its box is the reflection of its box.
+- mirror-builder (stage M): in the prefab builder, a made wall drawn there is mirrored by Alt+X (one undo step) and
+  copied mirrored by Shift+Alt+X, and the Size button is dimmed for it with the reason, as in a map.
 """
 
 # One of the map's own pieces that sizes plainly: a single-component level piece or static mesh, drawn, not linked to
@@ -456,3 +458,30 @@ def check_mirror_building(browser, url, open_viewer):
     page.close()
     assert not errors, errors
     return dict(building=pick['name'], pieces=len(pick['pieces']), boxes=len(boxes), plane=at, fracturing=len(pick['frac']), ladder=bool(ladder))
+
+
+def check_builder_mirror(browser, url, open_viewer):
+    """Mirror and Size in the prefab builder (the same commands as in a map): a made wall drawn there, mirrored by
+    Alt+X as one undo step and copied mirrored by Shift+Alt+X; the Size button dimmed for it with the reason."""
+    import browser_walls as bw
+    errors = []
+    page = open_viewer(browser, url.split('?')[0] + '?prefab=new', errors)
+    assert page.evaluate('viewer.builderMode')
+    bw.build_menu(page, 'wall')
+    bw.look_at(page, [-192, 0, 0])
+    bw.drag(page, bw.ground_point(page, [-192, 0, 0]), bw.ground_point(page, [192, 0, 0]))
+    page.wait_for_function("viewer.wallState(viewer.gizmo.active)?.generated?.kind === 'fracWall'", timeout=60000)
+    page.keyboard.press('Escape')
+    wall = page.evaluate("[...viewer.roots.values()].find(r => r.userData.source.added?.generated?.kind === 'fracWall').userData.source.id")
+    page.evaluate('id => viewer.select(id)', wall)
+    page.evaluate('document.activeElement?.blur?.()')
+    assert 'dim' in page.locator('#editSize').get_attribute('class') and 'made' in page.locator('#editSize').get_attribute('title')
+    depth = page.evaluate("() => viewer.gizmo.undoDepth()")
+    page.keyboard.press('Alt+x')
+    page.wait_for_function('d => viewer.gizmo.undoDepth() === d + 1', arg=depth, timeout=10000)
+    assert page.evaluate("id => viewer.wallState(id)?.generated?.kind", wall) == 'fracWall'
+    page.keyboard.press('Shift+Alt+x')
+    page.wait_for_function("() => [...viewer.roots.values()].filter(r => !r.userData.deleted && r.userData.source.added?.generated?.kind === 'fracWall').length === 2", timeout=10000)
+    page.close()
+    assert not errors, errors
+    return dict(builder=True)

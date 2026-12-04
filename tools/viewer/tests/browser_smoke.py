@@ -7335,6 +7335,9 @@ CHECKS = (
     Check('mirror-building', lambda c: __import__('browser_size').check_mirror_building(c.browser, c.page.url, open_viewer),
           "Mirror on a building picked whole: its boxes and its pieces by the boxes' panel's Mirror X, across one tile plane, one undo step",
           when=ON_MAP, full=False),
+    Check('mirror-builder', lambda c: __import__('browser_size').check_builder_mirror(c.browser, c.page.url, open_viewer),
+          'Mirror and Size in the prefab builder: a made wall mirrored and copied mirrored by the keys, the Size button dimmed for it',
+          needs=('projects',), full=False),
     Check('size-tool', lambda c: __import__('browser_size').check_size_tool(c.browser, c.page.url, open_viewer),
           'the Size tool: its mode and handles, a face dragged smoothly and by tiles, a typed size, Reset size, shear refused, '
           'Link axes, the button dimmed for a light', when=ON_MAP, full=False),
