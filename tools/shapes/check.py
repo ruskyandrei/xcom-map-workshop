@@ -290,9 +290,12 @@ def camera_leaks(scene, boxes, points, turns=sheets.GAME_TURNS, grow=(TILE, TILE
         exit_ = env.exit(o, dd)
         got = scene.rays().hit(o, dd, far=float(exit_.max()) + 1.0)
         leak = ~(got['distance'] <= exit_)
-        per_tile = leak.reshape(len(points), len(offsets)).any(1)
+        grid = leak.reshape(len(points), len(offsets))
+        per_tile = grid.any(1)
         if not per_tile.any():
             continue
+        # a tile is seen surely when its middle or two of its five points are; by one point off its middle, to judge
+        sure = grid[:, 0] | (grid.sum(1) >= 2)
         tiles = np.floor(points[per_tile][:, :2] / TILE).astype(np.int64)
         idx = np.nonzero(per_tile)[0]
         u = _Union(len(idx))
@@ -303,13 +306,20 @@ def camera_leaks(scene, boxes, points, turns=sheets.GAME_TURNS, grow=(TILE, TILE
                     other = where.get((t[0] + dx, t[1] + dy))
                     if other is not None:
                         u.join(j, other)
+        o3 = o.reshape(len(points), len(offsets), 3)
         for group in u.groups():
-            pts = points[idx[group]]
+            members = idx[group]
+            pts = points[members]
             centre = pts.mean(0)
-            through = skin.exit(centre[None] + [0, 0, 4.0], d[None])[0]
-            out.append(Finding('G1', MUST, 'seen from the battle camera at turn %d with the roof on: %d floor tiles' % (
-                k, len(group)), place=centre, size=float(np.linalg.norm(pts.max(0) - pts.min(0))) + TILE,
-                toward=centre + d * 1256.0, turn=k, tiles=len(group), out=centre + d * through))
+            seen_at = o3[members][grid[members]]
+            place = seen_at[np.argmin(np.linalg.norm(seen_at - centre, axis=1))]
+            through = skin.exit(place[None], d[None])[0]
+            strong = bool(sure[members].any())
+            out.append(Finding('G1', MUST if strong else JUDGE,
+                               'seen from the battle camera at turn %d with the roof on: %d floor tiles%s' % (
+                                   k, len(group), '' if strong else ' (only a point 30 off a tile\'s middle)'),
+                               place=place, size=float(np.linalg.norm(pts.max(0) - pts.min(0))) + TILE,
+                               toward=place + d * 1256.0, turn=k, tiles=len(group), out=place + d * through))
     return out
 
 
@@ -548,7 +558,8 @@ def room_regions(rooms, corner):
         cap = float(known.min()) if len(known) else 3 * LEVEL + float(fl.min(initial=0.0))
         top = float(known.max()) if len(known) else cap
         out.append(dict(squares=sq, floor=fl, ceiling=ce, cap=cap, top=top,
-                        edges=np.array(edges, float).reshape(-1, 2, 2), name=room['name']))
+                        edges=np.array(edges, float).reshape(-1, 2, 2), name=room['name'],
+                        partitions=dict(room.get('partitions') or {})))
     return out
 
 
@@ -631,9 +642,13 @@ def through_walls(scene, regions, rays, seed_room, homes=None, core=24.0, depth_
             depth = edge_distance(region, deep)
             si = np.argwhere(sel)[:, 0]
             elsewhere = 'no room' if homes[pc] < 0 else regions[homes[pc]]['name']
-            out.append(Finding('G5', MUST if depth.max() >= depth_must else JUDGE,
-                               '%s, whose most part is in %s, shows %.0f into %s (%d rays meet it there)' % (
-                                   scene.pieces[pc].label, elsewhere, float(depth.max()), region['name'], len(deep)),
+            # a piece standing between two of the room's own tiles (joined round it) is a wall within the room
+            within = region.get('partitions', {}).get(pc, 0) >= 2
+            out.append(Finding('G5', MUST if depth.max() >= depth_must and not within else JUDGE,
+                               '%s, whose most part is in %s, shows %.0f into %s (%d rays meet it there)%s' % (
+                                   scene.pieces[pc].label, elsewhere, float(depth.max()), region['name'], len(deep),
+                                   '; it stands between %d pairs of that room\'s own tiles, which join round it: a wall '
+                                   'within the room?' % region['partitions'][pc] if within else ''),
                                place=deep[np.argmax(depth)], pieces=[scene.pieces[pc].label],
                                size=float(depth.max()), toward=rays_seed_point(rays, si), room=region['name'],
                                depth=float(depth.max())))
@@ -1161,12 +1176,14 @@ def picture(scene, finding, path, hide=()):
     if finding.place is None:
         return None
     toward = finding.toward
-    distance = 380.0
+    distance, fov = 380.0, 50.0
     if finding.size:
         distance = min(1600.0, max(260.0, finding.size * 3.5))
     if toward is not None and np.linalg.norm(np.asarray(toward, float) - finding.place) < distance:
+        # seen from close by (a seed inside): from there, wider, so what is round it shows
         distance = max(120.0, float(np.linalg.norm(np.asarray(toward, float) - finding.place)) * 0.9)
-    cam = sheets.aimed(finding.place, toward, distance=distance, name=finding.code)
+        fov = 80.0
+    cam = sheets.aimed(finding.place, toward, distance=distance, fov=fov, name=finding.code)
     img, _ = sheets.render(scene, cam, 'pieces', hide=hide)
     pic = sheets.mark(img, cam, [finding.place])
     pic.save(path)

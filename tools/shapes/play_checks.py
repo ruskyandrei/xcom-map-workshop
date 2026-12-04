@@ -118,9 +118,13 @@ class Tiles:
         return best
 
     def inside(self):
-        """{tile: floor index} of the floor tiles whose floor stands in the building's boxes."""
+        """{tile: floor index} of the floor tiles whose floor stands in the building's boxes, a tile something fills
+        whole (occupied, not partly) left out: no one stands there."""
+        import tile_links
         out = {}
         for t, loc in self.floors.items():
+            if tile_links.full(self.m.flag(t)):
+                continue
             k = self.floor_box(loc)
             if k is not None:
                 out[t] = k
@@ -199,9 +203,9 @@ class Tiles:
                     self._links[t] = self._links[t] + extra
         return self._links
 
-    def joined(self, a, b):
-        """Whether two room tiles side by side are one room: nothing of the building is drawn between their middles
-        at 60 and at 120 over the higher floor (a door drawn shut parts them)."""
+    def between(self, a, b):
+        """The piece of the building (an index of its own scene) drawn between two tiles' middles at 60 or at 120
+        over the higher floor, or -1 for none."""
         if not hasattr(self, '_own'):
             self.ceiling(a)
         pa, pb = self.floors[a], self.floors[b]
@@ -209,12 +213,20 @@ class Tiles:
         o = np.array([[pa[0], pa[1], base + h] for h in (60.0, 120.0)])
         e = np.array([[pb[0], pb[1], base + h] for h in (60.0, 120.0)])
         got = self._own.rays().hit(o, e - o, far=float(np.linalg.norm(pb[:2] - pa[:2])))
-        return not (got['triangle'] >= 0).any()
+        met = got['piece'][got['triangle'] >= 0]
+        return int(met[0]) if len(met) else -1
+
+    def joined(self, a, b):
+        """Whether two room tiles side by side are one room: nothing of the building is drawn between their middles
+        at 60 and at 120 over the higher floor (a door drawn shut parts them)."""
+        return self.between(a, b) < 0
 
     def rooms(self):
         """The building's rooms: room tiles of one floor side by side with nothing drawn between them (joined).
-        [dict(name, tiles, floor, z0, z1)]."""
+        [dict(name, tiles, floor, z0, z1, floors, ceilings, partitions)]; partitions: {piece: how many pairs of the
+        room's own tiles side by side it stands between} (a wall within the room, its two sides joined round it)."""
         inside = self.rooms_tiles()
+        parted = {}
         seen, out = set(), []
         for start in sorted(inside):
             if start in seen:
@@ -227,11 +239,19 @@ class Tiles:
                 for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1)):
                     for dz in (0, 1, -1):
                         n = (t[0] + dx, t[1] + dy, t[2] + dz)
-                        if n in seen or inside.get(n) != inside[start]:
+                        if inside.get(n) != inside[start]:
                             continue
-                        if self.joined(t, n):
+                        key = (min(t, n), max(t, n))
+                        if key not in parted:
+                            parted[key] = self.between(t, n)
+                        if n not in seen and parted[key] < 0:
                             seen.add(n)
                             stack.append(n)
+            members = set(group)
+            partitions = {}
+            for (a, b), piece in parted.items():
+                if piece >= 0 and a in members and b in members:
+                    partitions[piece] = partitions.get(piece, 0) + 1
             k = inside[start]
             z0 = min(self.floors[t][2] for t in group)
             tops = [hi[2] for lo, hi in self.target.floors[k]['boxes']]
@@ -240,6 +260,7 @@ class Tiles:
                 z1 = min(z1, min(lo[2] for lo, _ in self.target.floors[k + 1]['boxes']) + 2 * LEVEL)
             out.append(dict(name='room %d (floor %d, %d tiles)' % (len(out) + 1, k, len(group)), tiles=group, floor=k,
                             z0=float(z0), z1=float(z1), floors={t: float(self.floors[t][2]) for t in group},
+                            partitions=partitions,
                             ceilings={t: self.ceiling_z(t) for t in group}))
         return out
 
@@ -487,9 +508,11 @@ def p3_p4(tiles, scene, inside, links):
         got = rays.hit(o, e - o, far=float(np.linalg.norm(pb[:2] - pa[:2])) + 1)
         drawn = got['distance'] < np.linalg.norm(pb[:2] - pa[:2])
         hit_pieces = {int(x) for x in got['piece'] if x >= 0}
+        # a door: one drawn between the two middles, or the edge between them in a door's box (16 to spare: the
+        # tile beside a door's end is the wall's, not the door's)
         door = any(k in hit_pieces for k in doors) or any(
-            scene.pieces[k].lo is not None and (scene.pieces[k].lo[:2] - 48 <= mid[:2]).all()
-            and (mid[:2] <= scene.pieces[k].hi[:2] + 48).all() and scene.pieces[k].lo[2] <= base + 120
+            scene.pieces[k].lo is not None and (scene.pieces[k].lo[:2] - 16 <= mid[:2]).all()
+            and (mid[:2] <= scene.pieces[k].hi[:2] + 16).all() and scene.pieces[k].lo[2] <= base + 120
             and scene.pieces[k].hi[2] >= base + 40 for k in doors)
         through = bool(hit_pieces) and hit_pieces <= see
         kind = 'door' if door else 'see-through' if through else 'hull' if drawn.all() else 'gap' if not drawn.any() \
@@ -755,7 +778,8 @@ def turned_prefab(doc, q):
             continue
         nx, ny = turn_point(x, y, q, w, d)
         p['location'] = [round(nx, 4), round(ny, 4), p['location'][2]]
-        if p.get('rotation') is not None:
+        # a point light has no way it faces: the Build writes it unturned and refuses an edit that turns it
+        if p.get('rotation') is not None and (p.get('template') or {}).get('kind') != 'point':
             r = list(p['rotation'])
             r[1] = (r[1] + 16384 * q) % 65536
             p['rotation'] = r

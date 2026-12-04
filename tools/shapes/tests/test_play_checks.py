@@ -135,6 +135,7 @@ def prefab():
     return dict(floor=dict(tiles=[4, 2]), pieces=[
         dict(location=[10.0, 20.0, 0.0], rotation=[0, 0, 0]),
         dict(location=[0.0, 0.0, 0.0], template=dict(kind='cover'), cover=dict(size=[288, 96])),
+        dict(location=[48.0, 48.0, 100.0], rotation=[0, 0, 0], template=dict(kind='point', version=1)),
     ], buildings=[dict(floors=[dict(boxes=[[0, 0, 0, 384, 192, 256]])])])
 
 
@@ -149,6 +150,8 @@ class FourTurns(unittest.TestCase):
         self.assertEqual(turned['pieces'][1]['location'][:2], [96.0, 0.0])
         self.assertEqual(turned['pieces'][1]['cover']['size'], [96, 288])
         self.assertEqual(turned['buildings'][0]['floors'][0]['boxes'], [[0, 0, 0, 192, 384, 256]])
+        # a point light moves but keeps no turn (the Build writes it unturned)
+        self.assertEqual((turned['pieces'][2]['location'][:2], turned['pieces'][2]['rotation']), ([144.0, 48.0], [0, 0, 0]))
 
     def test_four_quarter_turns_come_back(self):
         doc = prefab()

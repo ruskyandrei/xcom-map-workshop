@@ -191,6 +191,15 @@ class ThroughWalls(unittest.TestCase):
         self.assertEqual((f.pieces, f.list, f.extra['room']), (['beam'], check.MUST, 'room A'))
         self.assertAlmostEqual(f.extra['depth'], 100.0, delta=6.0)
 
+    def test_a_piece_standing_between_a_room_s_own_tiles_is_to_judge(self):
+        scene = two_rooms()
+        regions = two_regions()
+        regions[0]['partitions'] = {scene.index('beam'): 3}
+        rays, seed_room = self.rays(scene)
+        got = check.through_walls(scene, regions, rays, seed_room)
+        self.assertEqual([f.list for f in got], [check.JUDGE])
+        self.assertIn('a wall within the room', got[0].what)
+
     def test_rooms_with_nothing_through_their_walls_have_none(self):
         scene = two_rooms(beam=False)
         regions = two_regions()
