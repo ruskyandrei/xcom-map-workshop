@@ -11,12 +11,14 @@ judge but a lightmap chart over another or outside its rectangle (L1), which mus
   side of each place where a made piece comes within 16 of another piece, the two within 15 per cent. Where a
   texture is not in the built package its size is not known, and the two sides are compared only if they share the
   material.
-- T3 bands (given a band catalogue): a made triangle of a band sheet whose texture runs over one of the band lines.
+- T3 bands: a made triangle of a band sheet whose texture runs over one of its band lines, by the band catalogue
+  (tools/bake/looks/bands.json, or --bands).
 - T4 runs on: at every corner two made faces share (one place, one material, their normals within 20 degrees),
   the same texture coordinates, or a whole number of repeats apart; a jump is measured in world units on the face,
   the jumps within 48 of each other one finding.
 - T5 repetition: a made face (one piece, one material, joined by its corners) more than 8 repeats long one way with
   nothing else (another piece, another skin) within 32 of it along those 8 repeats.
+- L1 to L3 need a baked build (a quick one lights its made pieces evenly, with no lightmap of their own).
 - L1 charts: a made piece's lightmap coordinates drawn into its rectangle: a texel whose middle lies in two charts,
   or a corner outside the rectangle (must be none); a texel the game's filter reads at a quarter or more for points
   of two charts (light bleeds from one to the other: the gutter between them is under a texel and a half).
@@ -352,39 +354,67 @@ def t2_density(scene, made, p=None, reach=SEAM, limit=NEIGHBOUR):
 
 # ---------------------------------------------------------------- T3 bands
 
+BANDS = Path(__file__).resolve().parents[1] / 'bake' / 'looks' / 'bands.json'
+
+
+def catalogue(path=None):
+    """The band catalogue (tools/bake/looks/bands.json, stage S4's measurer, or `path`) as {material's short name:
+    dict(across 'u' or 'v', bands [(at0, at1)] sorted)}, for the materials the kits lay in bands; {} where it can't be
+    read. A plain {name: [[a, b], ...]} or {name: {bands: [...]}} is taken too, its bands across v."""
+    import json
+    try:
+        data = json.loads(Path(path or BANDS).read_text(encoding='utf-8'))
+    except (OSError, ValueError):
+        return {}
+    out = {}
+    if isinstance(data, dict) and isinstance(data.get('materials'), list):
+        for m in data['materials']:
+            if 'bands' not in m.get('kind', '') or not m.get('bands'):
+                continue
+            out[m['material'].split('.')[-1]] = dict(across=m.get('across') or 'v', bands=band_lines(m))
+        return out
+    for name, entry in (data or {}).items():
+        out[name.split('.')[-1]] = dict(across='v', bands=band_lines(entry))
+    return out
+
+
 def band_lines(entry):
-    """A catalogue entry's bands as [(v0, v1)] (0..1 across the texture), sorted: the entry a list of [v0, v1], or a
-    dict whose 'bands' lists them, each [v0, v1] or a dict with 'v' (or 'across') [v0, v1]."""
+    """An entry's bands as [(a0, a1)] (0..1 across the texture), sorted: the entry a list of [a0, a1], or a dict whose
+    'bands' lists them, each [a0, a1] or a dict with 'at' (or 'v', 'across') [a0, a1]."""
     rows = entry.get('bands', []) if isinstance(entry, dict) else entry
     out = []
     for r in rows or []:
-        v = r.get('v', r.get('across')) if isinstance(r, dict) else r
+        v = (r.get('at') or r.get('v') or r.get('across')) if isinstance(r, dict) else r
         if v is not None and len(v) >= 2:
             out.append((min(float(v[0]), float(v[1])), max(float(v[0]), float(v[1]))))
     return sorted(out)
 
 
-def t3_bands(scene, made, catalogue, p=None, slack=0.004):
-    """T3 ([Finding], numbers): each made triangle of a material the catalogue holds (by its short name), its v
-    span taken into 0..1 by whole repeats, lies inside one of the bands."""
-    if scene.uv is None or not made or not catalogue:
+def t3_bands(scene, made, bands, p=None, slack=0.004):
+    """T3 ([Finding], numbers): each made triangle of a material the catalogue lays in bands (by its short name),
+    its span across the bands (u or v as the catalogue says), taken into 0..1 by whole repeats, lies inside one of
+    them. `bands`: catalogue()'s form, or a plain {name: bands} (across v)."""
+    if scene.uv is None or not made or not bands:
         return [], {}
+    if not all(isinstance(e, dict) and 'across' in e for e in bands.values()):
+        bands = {k.split('.')[-1]: dict(across='v', bands=band_lines(e)) for k, e in bands.items()}
     out, checked = [], 0
     for k in made:
         tk = scene.of(k)
         for m in np.unique(scene.material[tk]):
             name = _name(p, m)
-            bands = band_lines(catalogue.get(name) or catalogue.get(name.lower()) or [])
-            if not bands:
+            entry = bands.get(name.split('.')[-1])
+            if not entry or not entry['bands']:
                 continue
+            axis = 0 if entry['across'] == 'u' else 1
             t = tk[scene.material[tk] == m]
             checked += len(t)
-            v = scene.uv[t][:, :, 1]
-            lo = v.min(1)
+            a = scene.uv[t][:, :, axis]
+            lo = a.min(1)
             shift = np.floor(lo + slack)
-            lo, hi = lo - shift, v.max(1) - shift
+            lo, hi = lo - shift, a.max(1) - shift
             inside = np.zeros(len(t), bool)
-            for b0, b1 in bands:
+            for b0, b1 in entry['bands']:
                 inside |= (lo >= b0 - slack) & (hi <= b1 + slack)
             bad = ~inside
             if not bad.any():
@@ -393,7 +423,8 @@ def t3_bands(scene, made, catalogue, p=None, slack=0.004):
             frac = float(area[bad].sum() / max(area.sum(), 1e-12))
             worst = t[bad][np.argmax(area[bad])]
             out.append(Finding('T3', JUDGE, '%s, %s: %d triangles (%d%% of its face) run over a band line of the '
-                               'texture' % (scene.pieces[k].label, name, int(bad.sum()), round(100 * frac)),
+                               'texture (its bands lie across %s)' % (scene.pieces[k].label, name, int(bad.sum()),
+                                                                      round(100 * frac), 'uv'[axis]),
                                place=scene.centroid[worst], pieces=[scene.pieces[k].label], size=frac,
                                material=name, triangles=int(bad.sum())))
     return out, dict(triangles=checked)
@@ -868,8 +899,8 @@ def run(target, tiles, regions, opts, wanted):
     if 'T2' in need:
         got, numbers['T2'] = t2_density(scene, made, p)
         out += got
-    if 'T3' in need and opts.get('bands'):
-        got, numbers['T3'] = t3_bands(scene, made, opts['bands'], p)
+    if 'T3' in need:
+        got, numbers['T3'] = t3_bands(scene, made, opts.get('bands') or catalogue(), p)
         out += got
     if 'T4' in need:
         got, numbers['T4'] = t4_runs_on(scene, made)
@@ -877,18 +908,15 @@ def run(target, tiles, regions, opts, wanted):
     if 'T5' in need:
         got, numbers['T5'] = t5_repetition(scene, made, p)
         out += got
-    if 'L1' in need:
-        got, numbers['L1'] = l1_charts(scene, made, p)
-        out += got
-    if 'L2' in need:
-        got, numbers['L2'] = l2_texels(scene, made, p)
-        out += got
-    if 'L3' in need:
-        if opts.get('baked', baked(target)):
-            got, numbers['L3'] = l3_seams(scene, made, p)
+    lit = opts.get('baked', baked(target))
+    for code, fn in (('L1', l1_charts), ('L2', l2_texels), ('L3', l3_seams)):
+        if code not in need:
+            continue
+        if lit:
+            got, numbers[code] = fn(scene, made, p)
             out += got
         else:
-            numbers['L3'] = dict(skipped='a quick build: its lighting was not baked')
+            numbers[code] = dict(skipped='a quick build: its lighting was not baked')
     if 'L4' in need:
         got, numbers['L4'] = l4_sun(target, tiles, regions, made)
         out += got

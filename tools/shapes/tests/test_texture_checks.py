@@ -130,6 +130,26 @@ class Bands(unittest.TestCase):
         self.assertEqual(got, [])
 
 
+    def test_the_catalogue_says_which_way_its_bands_lie(self):
+        import json
+        import tempfile
+        with tempfile.TemporaryDirectory() as d:
+            path = Path(d) / 'bands.json'
+            path.write_text(json.dumps(dict(materials=[
+                dict(material='Pkg.Materials.5', kind='bands along v', across='u',
+                     bands=[dict(at=[0, 0.5]), dict(at=[0.5, 1.0])]),
+                dict(material='Pkg.Materials.6', kind='tiles', across=None, bands=[])])), encoding='utf-8')
+            cat = tc.catalogue(path)
+        self.assertEqual(cat, {'5': dict(across='u', bands=[(0.0, 0.5), (0.5, 1.0)])})
+        made = quad(0, 0, 100, 100)
+        uv = mapped(made, 100, 100)
+        uv[..., 0] = 0.4 + 0.2 * uv[..., 0]          # u from 0.4 to 0.6: over the line at 0.5 the bands lie across
+        self.assertEqual(len(tc.t3_bands(scene_of([('made', True, made, 5, uv, None)]), [0], cat)[0]), 1)
+        uv[..., 0] = 0.1
+        self.assertEqual(tc.t3_bands(scene_of([('made', True, made, 5, uv, None)]), [0], cat)[0], [])
+        self.assertEqual(tc.catalogue(Path('no such catalogue.json')), {})
+
+
 class RunsOn(unittest.TestCase):
     """T4: the texture at corners two made faces share."""
 
