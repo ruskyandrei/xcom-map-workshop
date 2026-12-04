@@ -164,6 +164,16 @@ Places are world units; a tile is 96 wide and tile centres sit 96 apart (read re
   aim falls on the target: `console SetOverheadCameraParameters <fov> 1256 -89 | SetCameraYaw <yaw>` with the values
   of `hidden_game.aim_camera(thrower, target)`; shot to see "Targets"; `key RETURN`, and once more if a box asks
   about a friendly unit. Put the camera back: `console SetOverheadCameraParameters 70 1256 -45`.
+- **Rocket**: the heavy's rocket ability key, then the camera as for a grenade, a shot, `key RETURN` (twice if a box
+  asks). On LWR v3 the default squad's heavy has no rocket: start with
+  `tools/viewer/tests/squad_lwr3_rocket.txt` (her `eItem_ExaltRocketLauncher` and `ePerk_FireRocket`). Aimed at a
+  storey above the shooter, the aim falls first on the shooter's own storey: `console Mouse_Scroll_Up` in the
+  rocket's view raises it (EXP-120).
+- **A blast with no soldier**: `aim <out> <x> <y> [--floor <n>] "console ExplodeIt <radius> <damage> <world damage>"`
+  bursts at the cursor with a projectile as its causer (a fracturing piece counts the world damage: 35 is a rocket's
+  or a grenade's on Long War, 1000 breaks any toughness), and strikes no piece directly.
+- **A made floor in a picture**: take it by `aim` (the camera straight down on a soldier) beside a picture taken the
+  same way before the hit; with `ViewLocation` the cutaway can hide a made floor even when it is whole (EXP-120).
 - **Next soldier**: `key TAB`. **End the turn**: `console EndTurn`, then wait about 25 seconds.
 - Menus go by the arrow keys and Enter, `key ESCAPE` backs out.
 - **Save** (a `--saving` session): `key F10` is the quicksave; wait 8. **Load**: `key ESCAPE` (the pause menu),

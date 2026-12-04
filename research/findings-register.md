@@ -12,11 +12,6 @@ Statuses:
 
 ## Open now
 
-- F-294 (3 December, a user's report on a built generated map, read offline): a rocket fired up from a made office
-  block's ground floor broke the made floor over it, and units then stood where it had gone. That floor saves the
-  game's keep-whole setting and names masonry toughness, as the game's own floors do; a grenade on such a floor broke
-  nothing in EXP-83. The game's floors and walls mark every fragment destroyable; only column meshes keep a core that
-  is not (KB-54). Not fixed: made floors and roofs to hold in battle by default, posts at made walls' joints.
 - F-293 (2 December, a user's report on a generated farm map, reproduced from its save): Long War v3's flank sync
   repeats line-check sight tests for every enemy pair when the squad has a squadsight soldier; 44 tall hay bales
   scattered in open ground more than doubled its cost and moves stuttered. Nothing to fix in the editor; the way round
@@ -3626,45 +3621,40 @@ quick build; the cursor lands on an arch and a soldier is sent onto it and along
 ## Damage and glass
 
 ### F-294: A made floor broke under a rocket from below and left a floor no one sees
-**Open** (3 December 2026: a user's report of a battle on a generated map built with 0.8.3, a made office block on a
-cleared URB_OfficePaper; the built map and eight of the game's maps read offline with `Package`,
-`scene_metadata.destruction` and `gen_mesh.read`; nothing played yet.)
+**Fixed** (3 December 2026: a user's report of a battle on a generated map built with 0.8.3, read offline; 4 December:
+the cause read in the executable, [frac-hold.md](native/frac-hold.md), and reproduced in
+[EXP-120](experiments/EXP-120-holding-floors.md) run A; the fix on branch holding-floors, its game check run B to come.)
 - **Seen** (the report). In the main office block, a soldier on the ground floor fired a rocket up: it broke the made
   floor of the storey above. The broken parts were gone, and soldiers walked and stood where they had been, in the
   air.
 - **That floor as built.** `XComFracLevelActor_161` and `_162` of the built map (two slabs of 16 by 10 tiles at z
   208, look Core 512 SFloor B, donor URB_PoliceStation `XComFracLevelActor_1`): `bPreventChunkRemoval` saved on, as
   the donor's (F-138, F-139), toughness `Toughness_MASONRY` (80), no `bAlwaysFracture`. All 18 made floors and roofs
-  of the map save the setting; all name masonry but the main office's second floor (Police Station 2nd Floor: wood,
-  40). A made mesh saves every fragment destroyable, none a root, no core (`frac_slab.py`, `made_mesh.py`).
-- **The looks.** Of the 55 floor and roof looks, 48 name masonry or metal; three floors name wood (Police Station
-  2nd Floor and URB_CommercialRestaurant's two balconies) and four roofs name no toughness (the scout roadhouse's
-  large flat roof, the fish shack's and the two subway cars').
-- **A rocket against a grenade.** EW's and LWR's config give the rocket launcher, the recoilless rifle, the blaster
-  launcher and the HE grenade the same environment damage, 35 (times `DASHING_REACTION_MODIFIER`, 1.0:
-  `XGTacticalGameCore.CalcEnvironmentalDamage`); a rocket's radius is 480, the grenade's 240. A projectile's hit on a
-  fracturing piece counts its `WorldDamage` (F-68); a projectile that strikes the piece itself also sends a direct hit
-  (`XComFracLevelActor.TakeDirectDamage`) besides the blast's splash. In EXP-83 run A an HE grenade bursting on top
-  of a masonry roof that kept its fragments made no hole; in EXP-76 run E one broke a masonry made floor that did not
-  keep them, and every tile of the room lost its floor. Why the rocket broke a floor the grenade would not, whether
-  the direct hit, the hit from below or the larger radius, is not known.
-- **The game's own** (URB_Bar, URB_PoliceStation, URB_ResearchOutpost, URB_IndustrialOffice, URB_OfficePaper,
-  URB_CommercialRestaurant, URB_SlaughterhouseA, URB_TruckStop): 45 floor and roof meshes, 1,975 fragments, every one
-  destroyable, none a root; 97 wall meshes the same. The only fragments not destroyable are the cores of 12 column
-  meshes (the CommercialColumn family, MuseumColumn576, MuseumWallPillar_512_Flat): each one's last fragment, named
-  as its core, a post about 60 units square the column's full height inside its 80 to 86 (its record's box saved
-  empty; its size read from its triangles). Corner pieces and corner trims are fracturing masonry like the walls; no
-  corner, floor or roof piece names an invincible toughness. The toughness class has `bInvincible`
-  (`XComDestructibleActor_Toughness`; the cover blocks' own toughness sets it, for props).
-- **The walking surface.** As far as known, the keep-whole setting keeps a broken part's floor in the tiles: with it
-  off the tiles are worked out again when the piece breaks (EXP-76 run E, EXP-83 run A's other roof). Not played on a
-  piece that keeps it.
-- **Fix to make.** Made floors and roofs hold in battle by default, with a tick to let one break (then with the
-  setting off, so its tiles follow): each fragment of a made slab's mesh saved not destroyable (as the game's column
-  cores are), or a toughness of its own with `bInvincible`; a game check first, to reproduce the break and pick
-  between them. Made walls could keep a post at each joint the same way. Plan:
-  `private/plans/todo/holding-floors-and-joint-posts-plan.md`.
-- **Known bug** KB-54.
+  of the map save the setting. A made mesh saved every fragment destroyable, none a root, no core.
+- **Cause** (the executable, high confidence). The keep-whole setting never touches the damage: a blast takes health
+  from every fragment its piece's columns list, a fragment at 0 is hidden, as on any piece. What the setting does is
+  make the damage resolution skip working the tiles out again over the broken fragments, keep every triangle in the
+  drawn mesh and answer every fragment visible to the game's queries. So the floor stays in the tiles. The broken
+  parts are most likely cut out of the picture by the look's `_Destroyed` materials (medium confidence). Nothing in
+  battle reads a fragment's not-destroyable flag, the component's root settings or a toughness's `bInvincible`; a
+  fragment no column lists is never hidden.
+- **Reproduced** (EXP-120 run A, LWR v3): a rocket fired up at a made floor of that look, and one fired down onto it,
+  broke it with its tiles kept (a soldier stood on the hit tile, over nothing); an HE grenade on it and a burst under
+  it broke nothing. The game's own URB_Bar strip without the setting broke with its tiles open; URB_PoliceStation's
+  own floor with it was unclear (leaning broken, tiles kept).
+- **Why a rocket and not a grenade.** Both count 35 on Long War (a projectile's hit counts its `WorldDamage`; any other
+  causer 1000; F-68 as corrected). A slab's columns each list every fragment their cell touches and a fragment loses
+  the hit once for every damaged column listing it, so a rocket's blast, twice the grenade's reach, can pass masonry's
+  80 where the grenade does not. On plain EW its config gives the rocket 500 and the HE grenade 250.
+- **Fix** (the holding floors plan, Parts B and C; [frac_walls.py](../tools/bake/frac_walls.py) `slab_holds`): a made
+  floor or roof holds in battle by default: it saves no `FragmentColumns`, its fragments are saved not destroyable as
+  the game marks its column cores, and its setting stays on. One with Breaks in battle (`generated.breaksInBattle`)
+  keeps its columns and has the setting turned off, so its holes are real and their tiles open. Made walls keep posts
+  at their joints the same way, their fragments in no column (Part D).
+- **The game's own floors** keep the setting (164 of the 179 placed floors and roofs: every full one that names a
+  toughness) and so can do the same under a heavy enough blast; copies of them are built as the game has them (the
+  plan's D6).
+- **Known bug** KB-54, until the fix is merged.
 
 ### F-262: What the game's DisableCollision turns off, and what a save keeps of a destroyed prop
 **Verified** (28 November 2026: read offline for the broken props plan's D0, from the executable (`tools/re`) and the
