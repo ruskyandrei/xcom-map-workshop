@@ -17,6 +17,7 @@ import made_shell  # noqa: E402
 import made_shell_rough  # noqa: E402
 import made_shell_skin  # noqa: E402
 import made_shell_surface  # noqa: E402
+import made_shell_land  # noqa: E402
 
 ROCK = 'RockPlateaus.Materials.RockPlateaus_Ground'
 SKIN = dict(look=dict(mesh='Pkg.Meshes.Donor', material=ROCK), map=dict(mode='flat', repeat=256))
@@ -489,6 +490,12 @@ class LandCollision(unittest.TestCase):
             self.assertIsNotNone(drawn, (x, y))
             self.assertLessEqual(abs(collision_top(solids, x, y) - drawn), 9.0 + 1e-6, (x, y, out))
         self.assertIsNone(collision_top(solids, 192, -60))
+        # sections the straight lines between their neighbours stand in for make no pieces of their own: a straight face
+        # with a section every 16 is one piece, turned at its middle two
+        straight = [dict(at=[16.0 * k, 0, 64.0], points=[list(p) for p in hang], crease=True) for k in range(25)]
+        self.assertEqual(len(made_shell_land.pieces(dict(kind='loft', sections=straight), 4.0, 16.0, 0)), 1)
+        bent = [dict(s, at=[s['at'][0], -8.0 * max(0, k - 12), 64.0]) for k, s in enumerate(straight)]
+        self.assertEqual(len(made_shell_land.pieces(dict(kind='loft', sections=bent), 4.0, 16.0, 0)), 2)
 
     def test_a_surface_s_collision_stays_within_its_limit_where_units_stand(self):
         part = mound()

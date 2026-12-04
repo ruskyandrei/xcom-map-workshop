@@ -9,10 +9,11 @@ its bottom up to a simplified copy of its surface, close where units stand and l
   (made_shell_sweep.collision 'solid');
 - a **surface**: its grid's blocks within made_shell_surface.LAND_STAND of its heights where units stand, filled from
   z0, and a piece under each face of its edge (made_shell_surface.collision 'land');
-- a **loft** (a face round a top whose profile changes along it, a section a corner): between each two of its rows, a
-  convex piece under each stretch of its line simplified to LAND_PROFILE units (a point kept in every section where
-  any section's line keeps it), down to the part's lowest point, as a sweep's face is; a closed line filled
-  (made_shell_loft.collision 'solid');
+- a **loft** (a face round a top whose profile changes along it, a section a corner): the sections kept that the
+  face can't leave out without straying more than the collision's tolerance from a section's points, and between each
+  two kept, one convex piece of their points and their feet at the part's lowest point (a face's hollows and undercuts
+  filled, as the game's own few hulls a plateau fill theirs; a section a corner would make thousands); a closed line
+  filled (made_shell_loft.collision 'solid');
 - a **turn**: its profile filled and turned (made_shell_turn.collision 'solid').
 
 So a top's collision is its drawn top, and P10 (feet within 4 units of the drawn ground under every tile's middle)
@@ -44,7 +45,7 @@ def pieces(part, tolerance, thickness, index, max_run=None, skins=(), drawn_tole
     if kind == 'loft':
         if part.get('closed'):
             return made_shell_loft.collision(part, tolerance, thickness, 'solid', index, max_run, drawn_tolerance, skins)
-        return _loft(part, tolerance, max_run, skins, drawn_tolerance)
+        return _loft(part, tolerance)
     if kind == 'sweep':
         if part['profile'].get('closed'):
             return made_shell_sweep.collision(part, tolerance, thickness, 'solid', index, max_run)
@@ -68,30 +69,44 @@ def _sweep(part, tolerance, max_run):
     return out
 
 
-def _loft(part, tolerance, max_run, skins, drawn_tolerance):
-    """A loft of an open line as land: its line simplified alike in every section, its rows by the collision's
-    tolerance (a stretch between two creased sections is one row), a piece under each stretch between two rows."""
+def _loft(part, tolerance):
+    """A loft of an open line as land: its sections' points (each line as drawn, arcs cut by the tolerance) in the
+    part's frame, the sections the straight lines between their neighbours can't stand in for kept (_kept_sections), a
+    convex piece between each two kept: their points and those points' feet at the part's lowest point."""
     secs = part['sections']
-    built = prof.expand_sections(made_shell_loft._lines(part), False, made_shell_loft._tolerances(part, 1.0))
+    built = prof.expand_sections(made_shell_loft._lines(part), False, made_shell_loft._tolerances(part, tolerance))
     lines = [prof.points_of(e, False) for e, _ in built]
-    n = len(lines[0])
-    kept = set()
-    for line in lines:
-        at = {p: i for i, p in enumerate(line)}
-        kept |= {at[p] for p in outline.simplify(line, LAND_PROFILE, False) if p in at}
-    kept = sorted(kept | {0, n - 1})
-    pts = [[made_shell_loft._placer(s)(line[i]) for i in kept] for s, line in zip(secs, lines)]
-    drawn = made_shell_loft.Loft(part, skins, drawn_tolerance, max_run)
-    creases = [bool(s.get('crease')) for s in secs]
-    rows = made_shell_loft.Curve(pts, creases, drawn.curve.T).rows(max(tolerance * RAMP_SHARE, LAND_PROFILE), max_run,
-                                                                   (), along=drawn)
-    bottom = min(q[2] for r in rows for q in r['pts'])
+    pts = [[made_shell_loft._placer(s)(p) for p in line] for s, line in zip(secs, lines)]
+    keep = _kept_sections(pts, tolerance)
+    bottom = min(q[2] for row in pts for q in row)
     out = []
-    for a, b in zip(rows, rows[1:]):
-        for i in range(len(kept) - 1):
-            top = [a['pts'][i], a['pts'][i + 1], b['pts'][i + 1], b['pts'][i]]
-            out.append(top + [(x, y, bottom) for x, y, _ in top])
+    for a, b in zip(keep, keep[1:]):
+        corners = list(pts[a]) + list(pts[b])
+        out.append(corners + [(x, y, bottom) for x, y, _ in corners])
     return out
+
+
+def _kept_sections(pts, tolerance):
+    """Which sections (pts: [section][point], points alike one for one) a loft's collision keeps: the first, the last,
+    and greedily the farthest each time whose straight lines from the last kept, point for point, pass within
+    `tolerance` of every section between."""
+    import math
+
+    def near(p, a, b):
+        ab = [b[k] - a[k] for k in range(3)]
+        ll = sum(v * v for v in ab)
+        t = 0.0 if ll < 1e-12 else max(0.0, min(1.0, sum((p[k] - a[k]) * ab[k] for k in range(3)) / ll))
+        return math.dist(p, [a[k] + ab[k] * t for k in range(3)])
+    n = len(pts)
+    keep, i = [0], 0
+    while i < n - 1:
+        j = i + 1
+        while j + 1 < n and all(near(pts[m][q], pts[i][q], pts[j + 1][q]) <= tolerance
+                                for m in range(i + 1, j + 1) for q in range(len(pts[i]))):
+            j += 1
+        keep.append(j)
+        i = j
+    return keep
 
 
 def _land_path(path, tolerance):
