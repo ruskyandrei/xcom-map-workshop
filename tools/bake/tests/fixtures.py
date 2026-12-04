@@ -342,3 +342,15 @@ def made_digest(out, name):
     h.update(repr(out.get('lightmapRect')).encode())
     h.update(name.encode())
     return h.hexdigest()
+
+
+def fake_relight(calls):
+    """native_copy.build's relight run, stubbed: the command recorded and an unchanged fixture written."""
+    import relight
+
+    def run(cmd, check=True):
+        calls.append(cmd)
+        k = next(i for i, a in enumerate(cmd) if str(a).endswith('relight.py'))
+        src, out, variant = Path(cmd[k + 1]), Path(cmd[k + 2]), cmd[k + 3]
+        relight.unchanged_fixture(src, out, variant)
+    return run
