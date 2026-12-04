@@ -7,6 +7,8 @@ cones, tanks, a rounded corner between two sweeps.
             from the part's x axis; left out, 0 and 360: all the way round)
   ends      [at `from`, at `to`] where it is not turned all the way round: 'open' or 'flat' (the profile filled)
   endSkin   the flat ends' skin (left out, the profile's first stretch's)
+  openings  [{s0, s1, t0, t1}, ...]: made_shell_opening.py's, s round the turn at the profile's largest radius from
+            `from` (the distance its texture runs by)
 
 The turn is cut into steps by the shape's tolerance at the profile's farthest point from the axis, so a large turn
 and a small one are equally round. A point on the axis stays one point (a dome's crown: its faces there triangles).
@@ -15,9 +17,13 @@ The texture runs round the turn (u: the angle times the profile's largest radius
 at its rim, pressed toward the axis) and up the profile by its bands. The lightmap has a chart for each smooth run of
 the profile, unrolled to a rectangle: the turn's length at its largest radius by the run's length.
 
+A profile with a thickness (made_shell_profile.py) is turned as the ring it makes with its lining (a dome's lining
+meets the axis where the dome does); its collision ('shell') is that ring's band.
+
 Each step's faces carry its number as their cut (made_shell.py cuts a large shape between steps)."""
 import math
 
+import made_shell_opening as opening
 import made_shell_profile as prof
 import outline
 from made_shell_sweep import _repeat, _offset, arc_steps
@@ -30,11 +36,10 @@ def check(part, skins, what):
         raise prof.ProfileError('profile', '%s needs its profile, {closed, points}' % what)
     prof.check_line(profile.get('points'), bool(profile.get('closed')), '%s\'s profile' % what, skins,
                     least=3 if profile.get('closed') else 2)
-    unknown = sorted(set(profile) - {'closed', 'points', 'sides'})
+    unknown = sorted(set(profile) - {'closed', 'points', 'sides', 'thickness', 'liningSkin', 'edgeSkin'})
     if unknown:
         raise prof.ProfileError('option', '%s: its profile has fields this editor does not know: %s' % (what, ', '.join(unknown)))
-    if profile.get('sides', 1) not in (1, 2):
-        raise prof.ProfileError('sides', '%s: a profile has 1 or 2 sides' % what)
+    prof.check_lining(profile, skins, "%s's profile" % what)
     line = prof.dense(profile['points'], bool(profile.get('closed')), 1.0)
     if min(p[0] for p in line) < -1e-6:
         raise prof.ProfileError('axis', '%s: its profile lies on one side of its axis (r 0 or more; an arc too)' % what)
@@ -54,6 +59,8 @@ def check(part, skins, what):
         raise prof.ProfileError('ends', '%s: turned all the way round, it has no ends' % what)
     if 'endSkin' in part and not (isinstance(part['endSkin'], int) and 0 <= part['endSkin'] < skins):
         raise prof.ProfileError('skin', '%s: its endSkin is one of the record\'s skins' % what)
+    if 'openings' in part:
+        opening.check(part['openings'], what)
 
 
 def _span(part):
@@ -75,15 +82,39 @@ def build(part, out, skins, tolerance, index):
     closed = bool(profile.get('closed'))
     repeat_v = {k: _repeat(s)[1] for k, s in enumerate(skins)}
     edges, runs = prof.expand(profile['points'], closed, tolerance, repeat_v)
+    line_length = prof.positions(edges)
+    openings = part.get('openings') or []
+    if openings:
+        edges = prof.apply_split(edges, prof.split_plan(edges, opening.t_values(openings)))
     a0, a1, full = _span(part)
     reach = max(max(e['a'][0], e['b'][0]) for e in edges)
+    thickness, lining_skin, edge_skin = prof.thickness_of(profile)
+    twins, closed_line = None, closed
+    if thickness:
+        lining_skin = edges[0]['skin'] if lining_skin is None else lining_skin
+        edge_skin = lining_skin if edge_skin is None else edge_skin
+        edges, runs, twins, rings = prof.lined(edges, runs, closed, thickness, lining_skin, edge_skin, repeat_v, axis=True)
+        closed_line = True
+        if min(p[0] for p in twins.values()) < -1e-6:
+            raise prof.ProfileError('axis', 'part %d: its lining crosses its axis (a thickness of %g)' % (index, thickness))
+    else:
+        rings = prof.rings_of(edges, closed)
     steps = max(3 if full else 1, arc_steps(max(reach, tolerance), a1 - a0, tolerance))
     angles = [a0 + (a1 - a0) * s / steps for s in range(steps + 1)]
+    if openings:
+        ends = part.get('ends', ['open', 'open'])
+        opening.fits(openings, (a1 - a0) * reach, line_length, [full or ends[0] == 'open', full or ends[1] == 'open'],
+                     'part %d' % index)
+        extra = [a0 + v / reach for v in opening.s_values(openings)]
+        angles = sorted(set(angles) | {b for b in extra if all(abs(b - c) > 1e-9 for c in angles)})
+    rows = [(b - a0) * reach for b in angles]
     sides = int(profile.get('sides', 1))
-    for s in range(steps):
+    for s in range(len(angles) - 1):
         out.cut = (index, s)
         b0, b1 = angles[s], angles[s + 1]
         for e in edges:
+            if openings and opening.holed(openings, rows[s], rows[s + 1], e, line_length, closed):
+                continue
             skin = skins[e['skin']]
             ru, _ = _repeat(skin)
             ou, ov = _offset(skin)
@@ -99,17 +130,21 @@ def build(part, out, skins, tolerance, index):
             cuv = [(u, t) for u, t in zip(us, (e['ta'], e['tb'], e['tb'], e['ta']))]
             out.quad(corners, normals, e['skin'], uv, chart, cuv)
             if sides == 2:
+                # (its back the same faces turned round, its texture running back round them: not mirrored)
                 back = ('turn-back', index, e['run'])
                 out.chart(back, (a1 - a0) * reach, runs[e['run']])
                 out.quad(list(reversed(corners)), [tuple(-v for v in n) for n in reversed(normals)], e['skin'],
-                         list(reversed(uv)), back, list(reversed(cuv)))
+                         [(2 * ou - u, v) for u, v in reversed(uv)], back, list(reversed(cuv)))
+    if thickness and openings:
+        opening.reveals(out, openings, rows, lambda j, key: _at(key, angles[j]), edges, twins, index, skins, edge_skin,
+                        line_length, closed, lambda j: (index, j))
     if full:
         return
-    keys = [e['a'] for e in edges] + ([] if closed else [edges[-1]['b']])
+    keys = rings[0]
     for which, style in enumerate(part.get('ends', ['open', 'open'])):
         if style != 'flat':
             continue
-        out.cut = (index, 0 if which == 0 else steps - 1)
+        out.cut = (index, 0 if which == 0 else len(angles) - 2)
         a = a0 if which == 0 else a1
         skin_index = part.get('endSkin', edges[0]['skin'])
         skin = skins[skin_index]
@@ -119,7 +154,7 @@ def build(part, out, skins, tolerance, index):
         tangent = (-math.sin(a), math.cos(a), 0.0)
         normal = tuple(-v for v in tangent) if which == 0 else tangent
         try:
-            pieces = outline.convex_pieces(keys)
+            pieces = outline.convex_pieces(keys, rings[1:])
         except ValueError as error:
             raise prof.ProfileError('end', 'part %d: its %s end can\'t be filled: %s'
                                     % (index, 'first' if which == 0 else 'last', error))
@@ -127,9 +162,13 @@ def build(part, out, skins, tolerance, index):
         hi = (max(p[0] for p in keys), max(p[1] for p in keys))
         chart = ('turn-end', index, which)
         out.chart(chart, hi[0] - lo[0], hi[1] - lo[1])
+        flip = None
         for piece in pieces:
             corners = [_at(p2, a) for p2 in piece]
-            uv = [((p2[0] if which else -p2[0]) / ru + ou, -p2[1] / rv + ov) for p2 in piece]
+            if flip is None:
+                # (the end's texture turned so that it is not mirrored)
+                flip = prof.mirrored(corners, normal, [(p2[0], -p2[1]) for p2 in piece])
+            uv = [((-p2[0] if flip else p2[0]) / ru + ou, -p2[1] / rv + ov) for p2 in piece]
             cuv = [(p2[0] - lo[0], p2[1] - lo[1]) for p2 in piece]
             out.flat(corners, normal, skin_index, uv, chart, cuv)
 
@@ -138,15 +177,27 @@ def collision(part, tolerance, thickness, mode, index):
     """The turn's collision as convex pieces' corners [[(x, y, z)]] in the part's frame: mode 'shell', thin pieces
     following its simplified profile, `thickness` behind its surface; 'solid', the profile (closed by the straight
     line between its ends where it is open) filled, cut into convex pieces; each turned a step at a time, the steps
-    cut by the collision's own tolerance."""
+    cut by the collision's own tolerance. A profile with a thickness: 'shell' pieces as thick as it. Openings: 'shell'
+    leaves them out; 'solid' keeps its pieces whole."""
     profile = part['profile']
     closed = bool(profile.get('closed'))
     line = prof.dense(profile['points'], closed, max(tolerance, 1.0))
     simple = outline.simplify(line, tolerance, closed)
     if len(simple) < 2:
         return []
+    if 'thickness' in profile:
+        thickness = float(profile['thickness'])
+    openings = (part.get('openings') or []) if mode == 'shell' else []
+    # (the drawn turn's largest radius, which its openings' s is measured round)
+    drawn_reach = max(p[0] for p in prof.dense(profile['points'], closed, 1.5))
+    spans = None
     if mode == 'shell':
+        if openings:
+            simple, where = opening.split_line(simple, line, opening.t_values(openings), closed)
+            total = outline.length(line, closed)
+            spans = [(where[k], where[k + 1] if k + 1 < len(where) else total) for k in range(len(simple))]
         inner = outline.offset(simple, thickness, closed)
+        inner = [(0.0, q[1]) if abs(p[0]) < 1e-9 else (max(q[0], 0.0), q[1]) for p, q in zip(simple, inner)]
         m = len(simple) if closed else len(simple) - 1
         rings = [[simple[k], simple[(k + 1) % len(simple)], inner[(k + 1) % len(simple)], inner[k]] for k in range(m)]
     else:
@@ -158,8 +209,14 @@ def collision(part, tolerance, thickness, mode, index):
     reach = max(p[0] for p in simple)
     steps = max(3 if full else 1, arc_steps(max(reach, tolerance), a1 - a0, tolerance))
     angles = [a0 + (a1 - a0) * s / steps for s in range(steps + 1)]
+    if openings:
+        extra = [a0 + v / drawn_reach for v in opening.s_values(openings)]
+        angles = sorted(set(angles) | {b for b in extra if all(abs(b - c) > 1e-9 for c in angles)})
     pieces = []
-    for s in range(steps):
-        for ring in rings:
+    for s in range(len(angles) - 1):
+        for q, ring in enumerate(rings):
+            if spans and opening.holed(openings, (angles[s] - a0) * drawn_reach, (angles[s + 1] - a0) * drawn_reach,
+                                       dict(p0=spans[q][0], p1=spans[q][1])):
+                continue
             pieces.append([_at(p, angles[s]) for p in ring] + [_at(p, angles[s + 1]) for p in ring])
     return pieces

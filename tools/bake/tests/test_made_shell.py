@@ -269,7 +269,6 @@ except Exception as error:      # pragma: no cover
     BAR, NO_BAR = None, str(error)
 
 
-@unittest.skipUnless(BAR and BAR.exists(), NO_BAR)
 def _edges(faces):
     """Each polygon edge (rounded corners) and how many faces hold it."""
     count = {}
@@ -465,6 +464,7 @@ class Decks(unittest.TestCase):
         self.assertEqual(slabs, [dict(box=[0, 0, 200, 96, 192, 216], label='Deck')])
 
 
+@unittest.skipUnless(BAR and BAR.exists(), NO_BAR)
 class ShellBuild(unittest.TestCase):
     @classmethod
     def setUpClass(cls):

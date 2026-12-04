@@ -12,8 +12,10 @@ a donor's template (the ground kind's way), its collision made apart from its dr
                repeat, across by the profile's bands) or 'flat' (a plate's: from above, by its origin, turn and
                repeat), `repeat` world units a repeat ([along, across] or one number), `offset` [u, v]; `colour`: the
                painted colour its corners take (8 hex digits in the mesh's byte order, B G R A; left out, white)
-    parts      [{kind: 'sweep' | 'turn' | 'plate', at: [x, y, z], turn: [pitch, yaw, roll] (degrees), ...}, ...]:
-               made_shell_sweep.py's, made_shell_turn.py's and made_shell_plate.py's numbers
+    parts      [{kind: 'sweep' | 'turn' | 'loft' | 'plate', at: [x, y, z], turn: [pitch, yaw, roll] (degrees), ...},
+               ...]: made_shell_sweep.py's, made_shell_turn.py's, made_shell_loft.py's and made_shell_plate.py's
+               numbers; a profile's thickness and lining made_shell_profile.py's, a sweep's, turn's and loft's openings
+               made_shell_opening.py's
     collision  {mode: 'shell' | 'solid' | 'none' | 'given', tolerance, thickness, solids}: made_shell.solids
     light      {density}: lightmap texels a unit (left out, LIGHT_DENSITY)
     tolerance  how far a chord may stray from its arc (left out, TOLERANCE)
@@ -41,14 +43,18 @@ import frac_slab
 import frac_wall
 import hulls
 import made_mesh
+import made_shell_loft
 import made_shell_plate
 import made_shell_profile as prof
 import made_shell_sweep
 import made_shell_turn
 
-PART_KINDS = ('sweep', 'turn', 'plate')
-PART_MODULES = dict(sweep=made_shell_sweep, turn=made_shell_turn, plate=made_shell_plate)
-PART_FIELDS = dict(sweep={'path', 'profile', 'ends', 'endSkin'}, turn={'profile', 'from', 'to', 'ends', 'endSkin'},
+PART_KINDS = ('sweep', 'turn', 'loft', 'plate')
+PART_MODULES = dict(sweep=made_shell_sweep, turn=made_shell_turn, loft=made_shell_loft, plate=made_shell_plate)
+PART_FIELDS = dict(sweep={'path', 'profile', 'ends', 'endSkin', 'openings'},
+                   turn={'profile', 'from', 'to', 'ends', 'endSkin', 'openings'},
+                   loft={'sections', 'closed', 'sides', 'thickness', 'liningSkin', 'edgeSkin', 'ends', 'endSkin',
+                         'openings'},
                    plate={'outline', 'holes', 'z0', 'z1', 'faces', 'skin', 'edgeSkin'})
 ROLES = ('structure', 'ground')
 MODES = ('shell', 'solid', 'none', 'given')
@@ -115,6 +121,8 @@ def limits_problem(shell):
                 lines.append(part['path'].get('points'))
             if isinstance(part.get('profile'), dict):
                 lines.append(part['profile'].get('points'))
+            if isinstance(part.get('sections'), list):
+                lines += [s.get('points') for s in part['sections'] if isinstance(s, dict)]
             for line in lines:
                 if isinstance(line, list) and len(line) > LIMITS['points']:
                     return 'points', LIMITS['points'], len(line)
@@ -374,8 +382,8 @@ def faces_of(shell):
         out = Surface(faces, point, vector, colours)
         out.cut = (k, 0)
         try:
-            if part['kind'] == 'sweep':
-                made_shell_sweep.build(part, out, shell['skins'], tol, k, longest)
+            if part['kind'] in ('sweep', 'loft'):
+                PART_MODULES[part['kind']].build(part, out, shell['skins'], tol, k, longest)
             else:
                 PART_MODULES[part['kind']].build(part, out, shell['skins'], tol, k)
         except prof.ProfileError as error:
@@ -413,6 +421,8 @@ def solids(shell):
                 pieces = made_shell_sweep.collision(part, tol, thick, mode, k, max_run(shell))
             elif part['kind'] == 'turn':
                 pieces = made_shell_turn.collision(part, tol, thick, mode, k)
+            elif part['kind'] == 'loft':
+                pieces = made_shell_loft.collision(part, tol, thick, mode, k, max_run(shell))
             else:
                 pieces = made_shell_plate.collision(part, tol, thick, k)
         except prof.ProfileError as error:
