@@ -6709,6 +6709,34 @@ working read offline.)
 - **Fixed in the game** (EXP-114, 4 December). The vault made again (legs 128, crown 232, its collision clear of the
   box) was entered from its open end, a soldier standing inside at floor level, and walked round its corner.
 
+### F-315: A made UFO's roof and crest are never drawn in the game, though their collision is there
+**Open** (4 December 2026: EXP-116, the Small UFO Crescent's first baked build, a prefab test on the blank stage; the
+cause not looked for yet: the work was paused.)
+- **Seen.** In every shot the ship's halls and rooms were open to the sky, wherever the cursor stood:
+  - in the court;
+  - on the crest's top;
+  - with the soldier and cursor wholly outside the ship.
+
+  The cursor stopped on the crest's top (z 361), so the roof record's collision is built.
+- **The page draws them.** The roof record (roof, crest, ceiling 12 under the roof, upper seals) is cut at 186 and
+  listed on the upper floor, and the builder showed it hiding and showing with the floors as meant. The tips' tops,
+  outside the building's boxes, never hid either.
+- **Not known:**
+  - whether the roof is built and hidden from the start, or not drawn at all;
+  - whether the cause is the floor lists (a roof on the upper floor alone, with the lower floor's boxes stopping at
+    194), the building's boxes made from the walkable tiles, or the mesh itself.
+
+  The S8 corner block's made roof drew and hid as meant in EXP-114.
+- **What follows.** Read the built map's actors for the roof record (hidden flags, floor lists, the cutaway volumes)
+  before the crescent's next build.
+
+### F-316: The power core copied into a made UFO gives no cover beside it
+**Open** (4 December 2026: EXP-116; not looked into yet.)
+- **Seen.** The game's power core (an XComCollectible, health 110, filling four tiles) copied into the Small UFO
+  Crescent's core room gave cover 0 on its south and west sides.
+- **Not known:** whether the game's own power core gives cover where its maps place it, or the copy lost a flag it
+  needs. Read the scout's own core's flags, and the tiles' cover beside it in a game map, before the next build.
+
 ## Performance in the game
 
 ### F-293: Tall sight-blocking pieces in open ground multiply Long War v3's flank checks, so moves stutter with a squadsight soldier
