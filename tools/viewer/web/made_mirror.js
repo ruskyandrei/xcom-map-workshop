@@ -1,4 +1,4 @@
-// A made piece mirrored in its numbers (the size tool plan, stage M: private/plans/todo/editor-size-tool-plan.md,
+// A made piece mirrored in its numbers (the size tool plan, stage M: private/plans/done/editor-size-tool-plan.md,
 // section 5): the Mirror command's part for a wall, floor, roof or ground shape made from numbers. Such a piece is not
 // drawn mirrored: its numbers are mirrored and its mesh made again from them, at scale 1 as before, so its texture
 // reads the right way round and the Build makes it as any made piece.
