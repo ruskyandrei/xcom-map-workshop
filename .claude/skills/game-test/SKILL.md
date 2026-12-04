@@ -100,7 +100,7 @@ Each check ends as **passed**, **failed** or **unclear**, with the evidence in a
 
 ```
 python tools/lab/hidden_game.py --game lab --map <Map> --squad tools/viewer/tests/squad_default_lwr.txt \
-    --out <lab>\hidden-runs\<name> --timeout 3400 \
+    --out <lab>\hidden-runs\<name> --timeout 7000 \
     --step "waitlog 240 m_bTacticalIntroDone" --step "wait 50" --serve 1800
 ```
 
@@ -111,6 +111,10 @@ start cannot walk, and a move order then hangs the game. `--no-aliens` gives an 
 commands file of your own instead of `--map`.
 
 A check that needs no back and forth can be one call without `--serve`: the steps, then the game closes.
+
+`--timeout` counts the whole run, start to quit, not the time between commands: 7000 seconds is enough for a full
+map's checks, and a run that will take longer is better split into sessions (EXP-114's first session ended by itself
+at 3400 partway through).
 
 **A test that saves or loads needs `--saving`** on that command. The game then starts at its main menu, logs in, and
 the tool presses the key that opens the battle (the editor's Enable saving, done for you); everything else is the

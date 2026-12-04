@@ -6685,6 +6685,8 @@ working read offline.)
   the middle, up to 156 over the level's base. Check F5 now asks the game's rule of a built map (`belong.lost_floors`):
   a floor a made piece takes away though its drawing stands 150 or more over it must be none. The E3 vault is made
   again with its collision clear of the box.
+- **Fixed in the game** (EXP-114, 4 December). The vault made again (legs 128, crown 232, its collision clear of the
+  box) was entered from its open end, a soldier standing inside at floor level, and walked round its corner.
 
 ## Performance in the game
 
