@@ -12,9 +12,13 @@ maker's. Run from check.py, which reads the target; every finding is to judge.
 - F4 what was objected to before: OBJECTIONS, each tied to the checks that catch it; a report lists each with the
   findings of those checks.
 - F5 where it stands: a made piece's lowest open edges that lie about level, with nothing under them within 2 (a gap
-  under a hull, by rays straight down to whatever stands below, or a prefab stage's hidden ground), and the tiles under a made piece
-  with less than HEADROOM over their middles (a soldier can't stand there: F-71, F-311), where the piece stands 24 or
-  more over the ground there (a wall standing on it is not something to walk under).
+  under a hull, by rays straight down to whatever stands below, or a prefab stage's hidden ground), and the tiles under a
+  made piece with less than HEADROOM over their middles (a soldier can't stand there: F-71, F-311), where the piece
+  stands 24 or more over the ground there (a wall standing on it is not something to walk under). On a built map, the
+  game's own rule too (F-313): the tiles under a made piece that an engine line finds a floor on but the map leaves
+  without one, because the piece's collision fills the tile over it at its middle (`lost_floors`: the build's
+  standing-room step, tile_build.py); where its drawing stands HEADROOM or more over them they must be none (its
+  collision comes lower than it looks: a chord under an arch).
 """
 import json
 import math
@@ -30,7 +34,7 @@ paths.use('shapes', 'bake', 'upk', 'viewer')
 import geometry  # noqa: E402
 from geometry import TILE  # noqa: E402
 import check  # noqa: E402
-from check import Finding, JUDGE  # noqa: E402
+from check import Finding, JUDGE, MUST  # noqa: E402
 
 CODES = ('F1', 'F4', 'F5')
 NAMES = dict(F1='against its kit', F4='objected to before', F5='where it stands')
@@ -76,10 +80,46 @@ def _down(rays, points, far=2000.0):
     return got['distance']
 
 
+def lost_floors(m, world, tiles, made):
+    """The game's standing-room step (tile_build.standing_room) asked of a built map: of `tiles`, those an engine line
+    finds a floor on (tile_build.find_floor) that the map (`m`, a tile_links.Map or alike: flag, position, inside)
+    leaves without one, the tile over it filled whole (occupied, not partly), with a piece named in `made` in that
+    tile's middle box (tile_build.SMALL, the occupancy step's). {name: [(tile, floor point)]}."""
+    import tile_build
+    import tile_links
+    out = {}
+    for t in tiles:
+        t = tuple(int(v) for v in t)
+        up = (t[0], t[1], t[2] + 1)
+        if not (m.inside(t) and m.inside(up)) or m.flag(t) & tile_build.FLOOR or not tile_links.full(m.flag(up)):
+            continue
+        floor = tile_build.find_floor(world, m.position(t))
+        if floor is None:
+            continue
+        box = m.position(up) + (0, 0, 16.0 + tile_build.LIFT)
+        fill = {pc.name for pc, _ in world.overlaps(box, tile_build.SMALL, 'occupancy') if tile_build._occupies(pc)}
+        for name in fill & set(made):
+            out.setdefault(name, []).append((t, np.asarray(floor['loc'], float)))
+    return out
+
+
+def _tile_world(target):
+    """(map, world) of the built map, or (None, None) where it has none or its tiles don't read."""
+    if getattr(target, 'p', None) is None:
+        return None, None
+    try:
+        import tile_links
+        import tile_world
+        return tile_links.Map(target.p), tile_world.World(target.p)
+    except Exception:  # noqa: BLE001  a map whose tiles don't read: the rays alone
+        return None, None
+
+
 def f5_stands(target, made, gap=GAP, headroom=HEADROOM, stands=STANDS):
     """F5: ([Finding], numbers)."""
     scene = target.scene
     out, rows = [], []
+    tm, tw = _tile_world(target) if made else (None, None)
     for k in made:
         pk = scene.pieces[k]
         t = scene.of(k)
@@ -148,6 +188,26 @@ def f5_stands(target, made, gap=GAP, headroom=HEADROOM, stands=STANDS):
             low = [(starts[i] - [0, 0, 8.0], float(h[i])) for i in np.nonzero(bad)[0]]
         row['tilesUnder'] = tiles
         row['lowTiles'] = len(low)
+        if tm is not None:
+            z0, z1 = tm.at(pk.lo)[2] - 3, tm.at(pk.hi)[2]
+            under = [(i, j, z) for i in range(x0, x1) for j in range(y0, y1) for z in range(max(0, z0), z1 + 1)]
+            lost = lost_floors(tm, tw, under, [pk.name]).get(pk.name, [])
+            row['lostFloors'] = len(lost)
+            if lost:
+                pts = np.array([q for _, q in lost], float)
+                mine = scene.subset([k]).rays()
+                up = mine.hit(pts + [0, 0, 8.0], np.broadcast_to([0.0, 0.0, 1.0], pts.shape), far=1000.0)
+                h = np.where(up['triangle'] >= 0, up['distance'] + 8.0, np.inf)
+                tall = h >= headroom
+                if tall.any():
+                    least = float(h[tall].min())
+                    drawn = 'drawn %.0f or more over them' % least if np.isfinite(least) else 'not drawn over them'
+                    out.append(Finding('F5', MUST, '%s takes the floor from %d tiles under it though it is %s: its '
+                                       'collision fills the tile over each at its middle (the game\'s standing box, '
+                                       '40 wide, 124 to 156 over its level\'s base: F-313)' % (
+                                           pk.label, int(tall.sum()), drawn),
+                                       place=pts[tall].mean(0), pieces=[pk.label],
+                                       size=least if np.isfinite(least) else None, tiles=int(tall.sum())))
         rows.append(row)
         if low:
             least = min(h for _, h in low)

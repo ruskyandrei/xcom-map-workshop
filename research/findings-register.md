@@ -6650,7 +6650,8 @@ after the fix.)
   specimen is made again taller (E3 again).
 
 ### F-312: The made roof's edge stood proud of the side shell as a lip
-**Open** (4 December 2026: EXP-111's second map, E1b; the seam check G4 on the same build.)
+**Accepted** (4 December 2026: EXP-111's second map, E1b; the seam check G4 on the same build. EXP-112: the roof
+made again as an open sheet shows the same ledge, and so does the game's own dome on its own map.)
 - **Seen.** The made roof sweeps along the rim of the small scout's side shell. Along the whole join its lower edge
   stands out as a thin ledge, with its thickness showing; over the turn it overhangs. No sky shows through the join.
 - **Measured.** G4 on the build gives the seam between the roof and the shell a step of 7.0 between near-parallel
@@ -6660,6 +6661,30 @@ after the fix.)
   a hand-smoothed copy of the line (offline fit: 0.2 to 6.6 under the skin).
 - **Fix to make.** Carry the section on from the shell's own edge (stage S4's `carry_on`), as an open sheet or
   thinning to nothing at the rim; then E1 again.
+- **EXP-112.** The roof made again as an open sheet, smooth along its path, still stands off the skin along the
+  join, with a dark strip under it, about as far as before. The same views of the game's own small scout on its own
+  map (LSmallScout_River, its dome over the same side shell) show the dome lapping over the skin the same way: a lip,
+  an edge proud of the skin with a dark strip under it, plates whose rims reach past the shell's outline over the
+  turn. The game's rim is a little thicker and rounded. The join is the game's own kind; nothing to fix.
+
+### F-313: A made vault's collision under its drawing takes the floor from the tiles inside it
+**Verified** (4 December 2026: EXP-112's first map, E3c; the built map's stored tiles and the tile build's own
+working read offline.)
+- **Seen.** The L vault (legs 96, crown 200, two tiles wide, drawn about 186 over its tiles' middles) could not be
+  entered. A cursor inside it offered no path, a move into it did not happen, and a soldier put inside by the
+  console was moved out past its wall. The S0 vault on the same map (legs 120, crown 224) kept its floors.
+- **Cause.** The game's standing-room step (research/native/cover-build.md, section 2; `tile_build.standing_room`)
+  takes a tile's floor away when the tile over it is filled whole: something in that tile's middle box, 40 by 40
+  round its middle and 124 to 156 over the floor's level base. The vault's collision follows its arch by straight
+  chord pieces under the drawn surface. The piece over each wall's top comes within 20 of a tile's middle below 156
+  (the crown's pieces start at 157.3, just clear), though the drawn arch stands 186 over the middle. The S0 vault's
+  pieces stay 3 to 4 clear of the box. The built map's stored tiles already leave those 24 tiles without a floor,
+  as the Build's own emulation works them out. The shape checks looked only at tiles that had a floor, so nothing
+  was reported.
+- **What follows.** F-311's 150 over a tile's middle is not enough: what counts is collision, in a box 40 wide round
+  the middle, up to 156 over the level's base. Check F5 now asks the game's rule of a built map (`belong.lost_floors`):
+  a floor a made piece takes away though its drawing stands 150 or more over it must be none. The E3 vault is made
+  again with its collision clear of the box.
 
 ## Performance in the game
 

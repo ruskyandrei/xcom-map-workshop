@@ -59,6 +59,47 @@ class Stands(unittest.TestCase):
         self.assertFalse(any('gap under the hull' in f.what for f in got))
 
 
+class LostFloors(unittest.TestCase):
+    """F5 by the game's standing-room rule (F-313): a floor the map leaves out where a made piece fills the tile over
+    it at its middle."""
+
+    class Grid:
+        """A built map's tiles as lost_floors reads them: corner (0, 0, -1), 64 high levels."""
+
+        def __init__(self, flags):
+            self.flags, self.corner, self.dims = flags, (0.0, 0.0, -1.0), (4, 4, 4)
+
+        def flag(self, t):
+            return self.flags.get(tuple(t), 0)
+
+        def inside(self, t):
+            return all(0 <= t[k] < self.dims[k] for k in range(3))
+
+        def position(self, t):
+            return np.array([self.corner[k] + (96.0, 96.0, 64.0)[k] * (t[k] + 0.5) for k in range(3)])
+
+    def world(self, low):
+        import tile_world
+        w = tile_world.World.empty()
+        w.add(tile_world.solid_piece('ground', 'XComLevelActor', [(geometry.box_triangles((0, 0, -16), (384, 384, 0))
+                                                                   .reshape(-1, 3), None, None)]))
+        w.add(tile_world.solid_piece('made', 'XComLevelActor',
+                                     [(geometry.box_triangles((0, 0, low), (384, 384, low + 8)).reshape(-1, 3), None,
+                                       None)]))
+        return w
+
+    def test_a_slab_in_the_standing_box_over_a_tile_takes_its_floor_and_one_above_it_does_not(self):
+        import tile_build
+        grid = self.Grid({(1, 1, 0): tile_build.NEAR, (1, 1, 1): tile_build.OCCUPIED | tile_build.NEAR})
+        got = belong.lost_floors(grid, self.world(140.0), [(1, 1, 0)], ['made'])
+        self.assertEqual([t for t, _ in got['made']], [(1, 1, 0)])
+        self.assertAlmostEqual(float(got['made'][0][1][2]), 0.0, places=3)
+        self.assertEqual(belong.lost_floors(grid, self.world(160.0), [(1, 1, 0)], ['made']), {})
+        kept = self.Grid({(1, 1, 0): tile_build.NEAR | tile_build.FLOOR,
+                          (1, 1, 1): tile_build.OCCUPIED | tile_build.NEAR})
+        self.assertEqual(belong.lost_floors(kept, self.world(140.0), [(1, 1, 0)], ['made']), {})
+
+
 class AgainstKit(unittest.TestCase):
     """F1: a made piece set beside a family's numbers."""
 
