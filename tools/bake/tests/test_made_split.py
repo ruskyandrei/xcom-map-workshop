@@ -67,6 +67,23 @@ class CutTests(unittest.TestCase):
         for _, _, n in pieces:
             frac_wall.build(n)
 
+    def test_a_walls_posts_go_to_the_pieces_they_reach(self):
+        # (the holding floors plan, Part D) a strip across the cut at 16 tiles is on both pieces, in each one's frame; a
+        # strip at the far end on the last; each storey's pieces have them alike; a piece none reaches has none
+        wall = dict(x0=0.0, x1=40 * T, openings=[], seed=7, storeys=4,
+                    posts=[[-8.0, 24.0], [16 * T - 16, 16 * T + 16], [40 * T - 24, 40 * T + 8]])
+        pieces = made_split.wall_pieces(wall, bar_storeys, bar_heights)
+        self.assertEqual([(dx, dz) for dx, dz, _ in pieces], [(0.0, 0.0), (16 * T, 0.0), (32 * T, 0.0),
+                                                              (0.0, 400.0), (16 * T, 400.0), (32 * T, 400.0)])
+        self.assertEqual([n.get('posts') for _, _, n in pieces],
+                         [[[-8.0, 24.0], [16 * T - 16, 16 * T + 16]], [[-16.0, 16.0]], [[8 * T - 24, 8 * T + 8]]] * 2)
+        # a free wall's the same, in its frame from its x0
+        free = dict(free=1, x0=0.0, x1=20 * T, seed=3, posts=[[-8.0, 24.0], [16 * T - 16, 16 * T + 16]])
+        pieces = made_split.wall_pieces(free, bar_look_storeys, bar_heights)
+        self.assertEqual([(dx, n.get('posts')) for dx, _, n in pieces],
+                         [(0.0, [[-8.0, 24.0], [16 * T - 16, 16 * T + 16]]), (16 * T, [[-16.0, 16.0]])])
+        self.assertNotIn('posts', made_split.wall_pieces(dict(wall, posts=[]), bar_storeys, bar_heights)[0][2])
+
     def test_a_piece_a_gap_takes_whole_is_no_piece(self):
         gap = dict(x0=16 * T, x1=20 * T, z0=-100.0, z1=1000.0)
         wall = dict(x0=0.0, x1=20 * T, openings=[gap], seed=7)

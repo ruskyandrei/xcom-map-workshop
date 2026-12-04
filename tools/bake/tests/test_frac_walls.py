@@ -108,6 +108,25 @@ class Columns(unittest.TestCase):
         # cut to the wall's ends: the last column stops at the last fragment's end
         self.assertAlmostEqual(max(c['box'][1] for c in cols), boxes[-1][1])
 
+    def test_a_walls_posts_are_listed_in_no_column(self):
+        # (the holding floors plan, Part D) the fragments held (a made wall's posts: here the first, over the first tile
+        # edge, and the last two, past the last one) in none; a column that would list nothing else is none (the
+        # stretches past those edges, each two storeys); the columns keep their boxes along the wall
+        boxes = [[-9.0, 23.0, -12.0, 12.0, -1.0, 383.0]] + [[96.0 * k - 1 + 24, 96.0 * k + 95, -12.0, 12.0, -1.0, 383.0]
+                                                            for k in range(4)]
+        boxes += [[383.0, 391.0, -12.0, 12.0, -1.0, 191.0], [383.0, 391.0, -12.0, 12.0, 191.0, 383.0]]
+        every = frac_walls.columns(boxes, self.GRID)
+        cols = frac_walls.columns(boxes, self.GRID, held={0, 5, 6})
+        self.assertEqual(len(cols), len(every) - 4)
+        self.assertFalse({0, 5, 6} & {f for c in cols for f, _ in c['frags']})
+        self.assertEqual({f for c in cols for f, _ in c['frags']}, {1, 2, 3, 4})
+        self.assertEqual([c['box'][:2] for c in cols], [c['box'][:2] for c in every if c['box'][0] >= -1.0 and c['box'][1] <= 383.0])
+        # a wall turned off the quarter turns the same, in its own frame
+        turn = np.array([[0.8, -0.6, 0.0, 0.0], [0.6, 0.8, 0.0, 0.0], [0.0, 0.0, 1.0, 0.0], [0.0, 0.0, 0.0, 1.0]])
+        local = [[b[0], b[1], -12.0, 12.0, b[4], b[5]] for b in boxes]
+        cols = frac_walls.turned_columns(local, turn, self.GRID, held={0, 5, 6})
+        self.assertEqual({f for c in cols for f, _ in c['frags']}, {1, 2, 3, 4})
+
     def test_a_wall_along_y_is_cut_along_y(self):
         boxes = [[-8.0, 8.0, 96.0 * k - 1, 96.0 * k + 95, -1.0, 191.0] for k in range(3)]
         cols = frac_walls.columns(boxes, self.GRID)
@@ -607,21 +626,25 @@ class NeighbourRule(unittest.TestCase):
 class JoinedMadeWalls(SharedPart, unittest.TestCase):
     """(M3 items 2 and 3) Made walls that meet, built in URB_Bar: an L (M1 along x, running through; M2 a quarter turn
     from its far end, butting) and a T's stem (M3) on the Bar's own inside wall XComDecoFracLevelActor_16 (along x at
-    y 672). Their columns and the walls they touch list each other's by the game's rule, at the joint only."""
+    y 672). Their columns and the walls they touch list each other's by the game's rule, at the joint only. The L has
+    its posts (the holding floors plan, Part D), in none of its columns."""
     MAP_WALL = 'XComDecoFracLevelActor_16'
     BUILD = 'bar_1'
     EDIT = 'an L of made walls (M1 running through, M2 butting) and a T\'s stem (M3) on the Bar\'s inside wall 16'
 
     @staticmethod
     def copies():
-        def wall(label, at, yaw, ends=None):
+        def wall(label, at, yaw, ends=None, posts=None):
             w = dict(x0=0.0, x1=384.0, openings=[], seed=3)
             gen = dict(kind='fracWall', version=1, wall=w)
-            if ends:
-                gen = dict(kind='fracWall', version=2, wall=dict(w, ends=ends))
+            if ends or posts:
+                gen = dict(kind='fracWall', version=2, wall=dict(w, **({'ends': ends} if ends else {}),
+                                                                 **({'posts': posts} if posts else {})))
             return dict(actor=DONOR, location=at, rotation=[0, yaw, 0], label=label, generated=gen)
-        return [wall('M1', [-1536.0, 1440.0, 16.0], 0, ['free', 'through']),
-                wall('M2', [-1152.0, 1440.0, 16.0], 16384),
+        # (the posts at the L's corner the compiler gives them, the holding floors plan's Part D; the stem meets a wall
+        # of the map's, which gives none)
+        return [wall('M1', [-1536.0, 1440.0, 16.0], 0, ['free', 'through'], [[360.0, 392.0]]),
+                wall('M2', [-1152.0, 1440.0, 16.0], 16384, posts=[[8.0, 24.0]]),
                 wall('M3', [-1440.0, 672.0, 16.0], 16384)]
 
     def exports(self, part):
@@ -664,6 +687,24 @@ class JoinedMadeWalls(SharedPart, unittest.TestCase):
                     self.assertLessEqual(max(box[2 * axis] - joint, joint - box[2 * axis + 1]), 8.0, (a, b, box))
             # M2 and M3 are far apart: nothing between them
             self.assertFalse(any(x == e['M3'] for c in self.columns(q, e['M2']) for x, _ in c['lists']))
+
+    def test_the_posts_are_held_in_no_column(self):
+        # (the holding floors plan, Part D) the L's posts: their fragments saved not destroyable and in none of their
+        # wall's columns, every other fragment in one
+        with self.part() as part:
+            q, e = part.q, self.exports(part)
+            rec = {r['label']: r for r in part.m['nativeCopies']['generatedWalls']}
+            for label in ('M1', 'M2'):
+                comp = q.own(e[label], 'FracturedStaticMeshComponent')
+                frags = gen_mesh.read(q, q.own(comp, 'StaticMesh'))['fractured']['fragments']
+                held = {f for f, x in enumerate(frags) if x['destroyable'] == 0}
+                self.assertTrue(held, label)
+                self.assertEqual(rec[label]['posts'], len(held))
+                listed = {it.get(('FragIndex', 0), {}).get('value', 0) for c in q.structs(q.own(e[label], 'FragmentColumns'))
+                          for it in q.structs(c.get(('FragCache', 0), {}).get('value'))}
+                self.assertFalse(held & listed, label)
+                self.assertEqual(held | listed, set(range(len(frags))), label)
+            self.assertNotIn('posts', rec['M3'])
 
     def test_every_listing_follows_the_rule(self):
         with self.part() as part:

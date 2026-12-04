@@ -8,11 +8,11 @@ whole donors as go, then pieces one storey tall where the look can be made one s
 standing on the top of the one under it (one piece's bottom on the other's top: no face is doubled). A slab of any
 size is cut into pieces of at most MAX_TILES by MAX_TILES tiles. Ground shapes don't break and are not cut.
 
-Each piece is its own numbers in its own frame (x0 0, its openings or holes cut to it and moved into it) with `whole`:
-where it sits in the whole piece, so its texture (frac_wall, frac_slab) and a measured look's paint (frac_walls
-in_frame) go on across the cuts. The compiler makes each piece a copy of its own; the editor's mesh server
-(viewer/generated.py) joins them into one mesh, so the page draws what the Build makes. A piece no cut leaves is the
-numbers as they are.
+Each piece is its own numbers in its own frame (x0 0, its openings or holes, and a wall's posts, cut to it and moved
+into it) with `whole`: where it sits in the whole piece, so its texture (frac_wall, frac_slab) and a measured look's
+paint (frac_walls in_frame) go on across the cuts. The compiler makes each piece a copy of its own; the editor's mesh
+server (viewer/generated.py) joins them into one mesh, so the page draws what the Build makes. A piece no cut leaves
+is the numbers as they are.
 
 Numbers in the free form (`free: 1`; custom geometry improvements plan, stage 2) are cut at any size: along at tile
 edges counted from the frame's origin, at most MAX_TILES apart, each as far along as it goes outside every opening or
@@ -91,7 +91,7 @@ def wall_pieces(wall, look_storeys, heights, ends=False):
     stack = levels(storeys, own, lower)
     if len(xs) == 2 and len(stack) == 1:
         return [(0.0, 0.0, wall)]
-    keep = {k: v for k, v in wall.items() if k not in ('x0', 'x1', 'openings', 'storeys', 'ends', 'seed', 'whole')}
+    keep = {k: v for k, v in wall.items() if k not in ('x0', 'x1', 'openings', 'storeys', 'ends', 'seed', 'whole', 'posts')}
     wall_ends = list(wall.get('ends') or ('free', 'free'))
     out, dz, k = [], 0.0, 0
     for n in stack:
@@ -111,6 +111,7 @@ def wall_pieces(wall, look_storeys, heights, ends=False):
                    for g in gaps):
                 continue
             piece['openings'] = gaps
+            piece_posts(piece, wall, a, b - a)
             if len(xs) > 2:
                 piece['whole'] = [a - x0, x1 - x0]
             if ends:
@@ -120,6 +121,15 @@ def wall_pieces(wall, look_storeys, heights, ends=False):
             out.append((a - x0, dz, piece))
         dz += top - bottom
     return out
+
+
+def piece_posts(piece, wall, at, length):
+    """A piece's share of its wall's posts (the holding floors plan, Part D: `posts`, strips along the wall): those
+    that reach into it (at `at` along the wall, `length` long), moved into its frame, as `posts` on its numbers; a
+    strip across a cut is on both pieces (each makes its part: frac_wall.post_strips)."""
+    mine = [[a - at, b - at] for a, b in wall.get('posts') or [] if min(b - at, length) - max(a - at, 0.0) > 0]
+    if mine:
+        piece['posts'] = mine
 
 
 def solid(width, depth, holes):
@@ -241,7 +251,7 @@ def free_wall_pieces(wall, look_storeys, heights, ends=False):
     if len(xs) == 2 and len(levels) == 1:
         return [(0.0, 0.0, wall)]
     keep = {k: v for k, v in wall.items() if k not in ('x0', 'x1', 'openings', 'ends', 'whole', 'z0', 'z1', 'band',
-                                                       'storeys')}
+                                                       'storeys', 'posts')}
     wall_ends = list(wall.get('ends') or ('free', 'free'))
     out = []
     for dz, level in levels:
@@ -259,6 +269,7 @@ def free_wall_pieces(wall, look_storeys, heights, ends=False):
                 continue
             whole = [a - x0, x1 - x0, dz, height, x0]
             piece = dict(keep, x0=0.0, x1=b - a, openings=gaps, whole=whole, **level)
+            piece_posts(piece, wall, a, b - a)
             if ends:
                 e = [wall_ends[0] if j == 0 else 'line', wall_ends[1] if j == len(xs) - 2 else 'line']
                 if e != ['free', 'free']:

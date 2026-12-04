@@ -14,6 +14,7 @@ sys.path.insert(0, str(HERE.parent))
 sys.path.insert(0, str(HERE.parents[1] / 'viewer'))
 import compiler  # noqa: E402
 from compiler import compile_project  # noqa: E402
+import wall_posts  # noqa: E402
 from editor_fixtures import PL, add, codes, compiled, document, made, noted, refused, scene, target, warned  # noqa: E402
 
 WALL = dict(kind='fracWall', version=1, wall=dict(x0=0.0, x1=384.0, openings=[dict(x0=96, x1=192, z0=0, z1=60)], seed=2))
@@ -55,7 +56,10 @@ class GeneratedTests(unittest.TestCase):
         (op,) = [o for o in spec['objects'] if o['type'] == 'copy']
         a, b, c = op['generated']
         self.assertEqual((a['version'], a['wall']['ends']), (2, ['free', 'through']))
-        self.assertEqual(b, plain)          # butting: a free end's shape, its request unchanged
+        # butting: a free end's shape, so no ends; both get the posts at their corner (the holding floors plan, Part D),
+        # each POST along from the corner's outside (8 past the tile edge), cut to its solid
+        self.assertEqual(b, dict(plain, version=2, wall=dict(plain['wall'], posts=[[8.0, 24.0]])))
+        self.assertEqual(a['wall']['posts'], [[360.0, 392.0]])
         self.assertEqual(c, plain)          # alone
         _, native = compiler.native_split(spec)
         self.assertEqual(native['copies'][0]['box'][:2], [8.0, 392.0])
@@ -75,15 +79,18 @@ class GeneratedTests(unittest.TestCase):
     def test_the_join_rule(self):
         # the cases the page's wallJoins passes too (wall_join_cases.json, shared_cases_test.mjs: review finding 55)
         cases = json.loads((Path(__file__).with_name('wall_join_cases.json')).read_text(encoding='utf-8'))['cases']
-        self.assertGreaterEqual(len(cases), 11)
+        self.assertGreaterEqual(len(cases), 13)
         for c in cases:
             walls = [dict(key=w['key'], location=list(w['at']), rotation=[0, w.get('yaw', 0), 0],
-                          wall=dict(x0=0.0, x1=float(w.get('length', 384)), **({'storeys': 1} if w.get('storeys') == 1 else {})))
+                          wall=dict(x0=0.0, x1=float(w.get('length', 384)), **({'storeys': 1} if w.get('storeys') == 1 else {})),
+                          **({'posts': False} if w.get('posts') is False else {}))
                      for w in c['walls']]
             found = compiler.wall_joins(walls)
             self.assertEqual({k: v['ends'] for k, v in found.items()}, c['ends'], c['case'])
             for key, joins in c.get('joins', {}).items():
                 self.assertEqual(found[key]['joins'], joins, c['case'])
+            # the posts at their joints (the holding floors plan, Part D: wall_posts.py)
+            self.assertEqual(wall_posts.made_wall_posts(walls, found), c['posts'], c['case'])
 
     def test_a_made_walls_height_is_free(self):
         # 14.5 over the template's floor (16 tiles from it): off its storeys, which a made wall keeps to no more (its columns are its
@@ -807,6 +814,100 @@ class MapBlastTests(unittest.TestCase):
                          ['%s_copy1: breaksFurther goes with blasts; with none it is ignored' % self.NAME])
         _, native = compiler.native_split(compiler.stream_only(spec))
         self.assertFalse(any(c.get('breaksFurther') for c in native['copies']))
+
+
+class PostsTests(unittest.TestCase):
+    """Posts at the joints of made walls (the holding floors plan, Part D): the compiler works out each wall's strips
+    (wall_posts.py; the join case files hold the rule's cases) on the walls as drawn and gives each copy the strips its
+    solid holds as `posts` in its numbers, the Build's field; the project's `generated.posts: false` turns a wall's own
+    off (D9)."""
+    PLAIN = dict(WALL, wall=dict(WALL['wall'], openings=[]))
+
+    def corner(self, a=None, b=None):
+        """An L: A along x from (0, 600), B a quarter turn from A's far end (A runs through, B butts)."""
+        return [made(a or self.PLAIN, serial=1, at=(0, 600, 0)),
+                dict(made(b or self.PLAIN, serial=2, at=(384, 600, 0)), rotation=[0, 16384, 0])]
+
+    def generated(self, spec):
+        (op,) = [o for o in spec['objects'] if o['type'] == 'copy']
+        return op['generated']
+
+    def test_a_wall_with_its_posts_off_has_none_and_the_other_keeps_its(self):
+        spec, report = compiled(self.corner(b=dict(self.PLAIN, posts=False)))
+        self.assertTrue(report['ok'], refused(report))
+        a, b = self.generated(spec)
+        self.assertEqual(a['wall']['posts'], [[360.0, 392.0]])
+        self.assertEqual(b, dict(self.PLAIN, posts=False))
+        self.assertEqual([d['message'].split(' has ')[0] for d in report['notes'] if d['code'] == 'wall-posts'],
+                         ['XComFracLevelActor_11_copy1'])
+
+    def test_posts_is_false_or_left_out_and_only_a_made_walls(self):
+        spec, report = compiled([made(dict(self.PLAIN, posts=True))])
+        self.assertTrue(report['ok'], refused(report))
+        self.assertIn('posts true is what a made wall has with it left out; it is ignored',
+                      next(d['message'] for d in report['notes'] if d['code'] == 'unknown-field'))
+        self.assertNotIn('posts', self.generated(spec)[0])
+        floor = dict(kind='fracSlab', version=1, slab=dict(x0=0.0, x1=384.0, y0=0.0, y1=288.0, seed=4, holes=[], look='floor'))
+        spec, report = compiled([made(dict(floor, posts=False), at=(0, 1212, 0))])
+        self.assertTrue(report['ok'], refused(report))
+        self.assertIn('posts is for a made wall; it is ignored',
+                      next(d['message'] for d in report['notes'] if d['code'] == 'unknown-field'))
+        self.assertNotIn('posts', self.generated(spec)[0])
+        free = dict(kind='fracWall', version=5, wall=dict(free=1, x0=0.0, x1=384.0, y0=-8.0, y1=8.0, z0=-16.0, z1=384.0,
+                                                           openings=[], seed=2))
+        for bad in [dict(self.PLAIN, posts=value) for value in ('no', 0, None, [])] + [
+                dict(self.PLAIN, wall=dict(self.PLAIN['wall'], posts=[[0.0, 32.0]])),       # the Build's field
+                dict(free, wall=dict(free['wall'], posts=[[0.0, 32.0]]))]:
+            spec, report = compiled([made(bad)])
+            self.assertIn('malformed', codes(report), bad)
+            self.assertFalse([o for o in (spec or {}).get('objects', []) if o['type'] == 'copy'], bad)
+
+    def test_a_cut_walls_pieces_take_their_part_of_a_post_and_its_cuts_none(self):
+        # a wall 30 tiles long, cut at 16 tiles (1536), and a stem on its far side there: the post's strip on the long
+        # wall, 32 wide round the stem's line, is cut with it, 16 on each piece; the pieces' joint is no post's
+        g = dict(kind='fracWall', version=1, wall=dict(x0=0.0, x1=96.0 * 30, openings=[], seed=5))
+        spec, report = compiled([made(g, serial=1, at=(0, 600, 0)),
+                                 dict(made(self.PLAIN, serial=2, at=(1536, 600, 0)), rotation=[0, 16384, 0])])
+        self.assertTrue(report['ok'], refused(report))
+        first, second, stem = self.generated(spec)
+        self.assertEqual((first['wall']['ends'], first['wall']['posts']), (['free', 'line'], [[1520.0, 1536.0]]))
+        self.assertEqual((second['wall']['ends'], second['wall']['posts']), (['line', 'free'], [[0.0, 16.0]]))
+        self.assertEqual(stem['wall']['posts'], [[8.0, 24.0]])
+        # alone, the same wall's pieces get none
+        spec, report = compiled([made(g, serial=1, at=(0, 600, 0))])
+        self.assertFalse([r for r in self.generated(spec) if 'posts' in r['wall']])
+        self.assertNotIn('wall-posts', noted(report))
+
+    def test_walls_crossing_between_their_ends_each_get_a_post(self):
+        # A along x, B along y crossing it at their middles: a strip 32 wide round the crossing in each
+        long = dict(self.PLAIN, wall=dict(self.PLAIN['wall'], x1=768.0))
+        spec, report = compiled([made(long, serial=1, at=(0, 600, 0)),
+                                 dict(made(long, serial=2, at=(384, 216, 0)), rotation=[0, 16384, 0])])
+        self.assertTrue(report['ok'], refused(report))
+        self.assertEqual([r['wall']['posts'] for r in self.generated(spec)], [[[368.0, 400.0]], [[368.0, 400.0]]])
+        self.assertEqual(noted(report, 'wall-posts'), ['wall-posts', 'wall-posts'])
+
+    def test_strips_are_cut_to_the_walls_solid(self):
+        # (walls_test.mjs holds the page's heldStrips to the same numbers)
+        old = dict(x0=0.0, x1=384.0, openings=[], seed=1)
+        self.assertEqual(wall_posts.held_strips([[-8, 24], [360, 392]], old, None), [[8.0, 24.0], [360.0, 376.0]])
+        self.assertEqual(wall_posts.held_strips([[-8, 24], [360, 392]], old, ['line', 'through']), [[0.0, 24.0], [360.0, 392.0]])
+        self.assertEqual(wall_posts.held_strips([[-8, 8.5], [370, 392]], old, None), [[370.0, 376.0]])
+        self.assertEqual(wall_posts.held_strips([[100, 132], [132, 150]], old, None), [[100.0, 150.0]])
+        free = dict(free=1, x0=0.0, x1=384.0, y0=-8.0, y1=8.0, z0=-16.0, z1=384.0)
+        self.assertEqual(wall_posts.held_strips([[360, 392]], free, ['free', dict(inset=0.0, lean=-1.0)]), [[360.0, 384.0]])
+        self.assertEqual(wall_posts.held_strips([[-20, 12]], free, [dict(inset=20.0, lean=0.0), 'free']), [])
+
+    def test_a_gap_at_a_joint_leaves_its_post_short(self):
+        # (P5) B's doorway over its first tile reaches into its post: noted; the post is cut to the solid by the Build
+        door = dict(self.PLAIN, wall=dict(self.PLAIN['wall'], openings=[dict(x0=0.0, x1=96.0, z0=8.0, z1=160.0)]))
+        spec, report = compiled(self.corner(b=door))
+        self.assertTrue(report['ok'], refused(report))
+        self.assertEqual([d['message'] for d in report['notes'] if d['code'] == 'wall-post-short'],
+                         ['XComFracLevelActor_11_copy2: its gap from 0 to 96 along it reaches into a post at a joint, '
+                          'which leaves the post short: it stands only where the wall is solid'])
+        self.assertIn('XComFracLevelActor_11_copy1 has posts at 1 joint with other made walls: no blast breaks it '
+                      "within 32 of the joint's corner", next(d['message'] for d in report['notes'] if d['code'] == 'wall-posts'))
 
 
 if __name__ == '__main__':

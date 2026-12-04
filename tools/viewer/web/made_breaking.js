@@ -2,7 +2,8 @@
 // floor or roof, or on one of the map's own fracturing pieces or a copy of one, each knocking out the fragments within
 // its reach as the Build does (tools/bake/made_blasts.py), saved on the piece. Here:
 // - the Break rows of the wall, floor and piece panels (breakRow) and their controls: Break, the blast's size, Repair
-//   and Breaks further in battle (a made floor's or roof's Breaks in battle, the holding floors plan's C1);
+//   and Breaks further in battle (a made floor's or roof's Breaks in battle, the holding floors plan's C1; a made
+//   wall's Posts at joints, its Part D);
 // - the Break tool: the next click on the picked piece sets off a blast there (startBreak, stopBreak, blastAt,
 //   breakAt), its marker following the pointer;
 // - the map's own fracturing pieces broken (mapBreakable, changeBlasts, setBroken) and drawn without the fragments
@@ -55,6 +56,8 @@ export function createMadeBreaking({ $, assemblyOf, changeWall, drawLook, flashH
     }
     $(`${kind}FurtherRow`).hidden = !(keeps && n);
     $(`${kind}Further`).checked = Boolean(g.breaksFurther);
+    // (a made wall's posts at its joints with other made walls: on unless its request says posts false, D9)
+    if (kind === 'wall') $('wallPosts').checked = g.posts !== false;
   }
   function startBreak() {
     const root = madeRoot(selected) ?? roots.get(selected), o = root?.userData.source;
@@ -136,6 +139,11 @@ export function createMadeBreaking({ $, assemblyOf, changeWall, drawLook, flashH
       // (a made slab's breaksFurther read as Breaks in battle, which Repair leaves as it is)
       return { ...s, generated: s.generated.kind === 'fracSlab' && s.generated.breaksFurther ? { ...generated, breaksInBattle: true } : generated };
     });
+    if (k === 'wall')
+      $('wallPosts').onchange = e => changeWall(s => {
+        const { posts: _, ...generated } = s.generated;
+        return { ...s, generated: e.target.checked ? generated : { ...generated, posts: false } };
+      });
     if (k === 'slab') {
       $('slabBattle').onchange = e => changeWall(s => {
         const { breaksInBattle: _, breaksFurther: __, ...generated } = s.generated;

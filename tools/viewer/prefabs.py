@@ -56,7 +56,8 @@ SCHEMA = 'xcom-map-workshop/prefab'
 # newer rather than refusing the key). 6: a copied prop built already broken (`state`: "damaged" or "destroyed", as a
 # project's added record has it; the broken props plan, S21). 7: a copied piece sized or mirrored (`sizeBy`: [x, y,
 # z], as a project's added record has it; the size tool plan). 8: a made floor or roof that breaks in battle
-# (`generated.breaksInBattle`; the holding floors plan, B2: left out, it holds). 1 to 7 are read too
+# (`generated.breaksInBattle`; the holding floors plan, B2: left out, it holds) and a made wall with no posts at its
+# joints (`generated.posts` false; the plan's Part D, D9: left out, it has them). 1 to 7 are read too
 SCHEMA_VERSION = 8
 READ_VERSIONS = (1, 2, 3, 4, 5, 6, 7, 8)
 STATES = ('damaged', 'destroyed')
@@ -184,9 +185,10 @@ def check_blasts(blasts, what):
 def check_made(piece, what):
     """A copied piece's made numbers and blasts (schema 4): `generated` {kind, version, ...} of a kind this editor makes,
     `blasts` on a copy that isn't made from numbers, `breaksFurther` true and with blasts, `breaksInBattle` (schema 8)
-    true."""
+    true, `posts` (schema 8 too) false."""
     if 'generated' in piece:
-        g = record(piece['generated'], ('kind', 'version'), ('wall', 'slab', 'ground', 'blasts', 'breaksFurther', 'breaksInBattle'),
+        g = record(piece['generated'], ('kind', 'version'), ('wall', 'slab', 'ground', 'blasts', 'breaksFurther', 'breaksInBattle',
+                                                             'posts'),
                    f'{what}\'s made numbers', True)
         if g['kind'] not in MADE_KINDS: raise bad(f'{what} is made from numbers of a kind this editor doesn\'t know.')
         whole(g['version'], 1, 1000, f'{what}\'s made numbers\' version')
@@ -194,6 +196,7 @@ def check_made(piece, what):
         if 'blasts' in g: check_blasts(g['blasts'], f'{what}\'s blasts')
         if g.get('breaksFurther', True) is not True: raise bad(f'{what}\'s breaksFurther is not true.')
         if g.get('breaksInBattle', True) is not True: raise bad(f'{what}\'s breaksInBattle is not true.')
+        if g.get('posts', False) is not False: raise bad(f'{what}\'s posts is not false.')
     if 'blasts' in piece:
         if 'generated' in piece: raise bad(f'{what} is made from numbers: its blasts go in them.')
         check_blasts(piece['blasts'], f'{what}\'s blasts')

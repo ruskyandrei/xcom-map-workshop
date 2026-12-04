@@ -211,7 +211,7 @@ class StoreTests(unittest.TestCase):
                                                   rotation=[0, 16384, 0], prefab=None, partner=None, **extra)
         wall = donor('XComDecoFracLevelActor_17', 'XComDecoFracLevelActor_17_copy6', flags=dict(cover=False),
                      generated=dict(kind='fracWall', version=4, wall=dict(x0=0, x1=288, openings=[dict(x0=96, x1=192, z0=0, z1=208)], seed=3),
-                                    blasts=[dict(at=[48, 0, 96], radius=96)], breaksFurther=True))
+                                    blasts=[dict(at=[48, 0, 96], radius=96)], breaksFurther=True, posts=False))
         floor = donor('XComFracLevelActor_4', 'XComFracLevelActor_4_copy7',
                       generated=dict(kind='fracSlab', version=2, slab=dict(x0=0, x1=192, y0=0, y1=288, holes=[dict(x0=96, x1=192, y0=96, y1=192)],
                                                                          seed=1, look=dict(mesh='URB_Bar_FRAC.Meshes.Floor', measure=2)),
@@ -240,6 +240,7 @@ class StoreTests(unittest.TestCase):
                 (0, ['generated', 'wall', 'note'], 'x' * 201), (0, ['generated', 'wall', 'note'], 'a\nb'),
                 (0, ['generated', 'wall', 'openings'], [dict(x0=k, x1=k + 1, z0=0, z1=1) for k in range(1100)]),
                 (0, ['generated', 'blasts'], []), (0, ['generated', 'blasts', 0, 'radius'], 'big'), (0, ['generated', 'breaksFurther'], False),
+                (0, ['generated', 'posts'], True), (0, ['generated', 'posts'], [[0, 32]]),
                 (0, ['blasts'], [dict(at=[0, 0, 0], radius=96)]),
                 (1, ['generated', 'slab', 'look', 'mesh'], [[[[[[['deep']]]]]]]), (1, ['generated', 'breaksInBattle'], False),
                 (4, ['blasts'], []), (4, ['blasts'], [dict(at=[0, 0], radius=96)]), (4, ['blasts', 0, 'more'], 1),

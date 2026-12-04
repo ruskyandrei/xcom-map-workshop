@@ -47,6 +47,14 @@ class BlastTests(unittest.TestCase):
         for i, f in enumerate(frags):
             self.assertEqual(i in gone, math.dist(f['centre'], blast['at']) <= 96.0)
 
+    def test_a_walls_posts_stand_whatever_reaches_them(self):
+        # (the holding floors plan, D10) a blast over a wall's post knocks out the cells round it, never the post's
+        built = frac_wall.build(dict(WALL, posts=[[100.0, 132.0]]))
+        posts = {i for i, b in enumerate(built['fragments']) if b.get('post')}
+        self.assertTrue(posts)
+        gone = made_blasts.hidden(built, [dict(at=[116.0, 0.0, 192.0], radius=384.0)])
+        self.assertEqual(set(gone), set(range(len(built['fragments']))) - posts)
+
     def test_the_arrays_are_the_games(self):
         built = frac_wall.build(WALL)
         n = len(built['mesh']['fractured']['fragments'])

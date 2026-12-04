@@ -113,7 +113,9 @@ which the `Compiler` makes for itself and holds as an attribute named as its mod
   post-process members the project changes, which the Build writes on its WorldInfo
   ([`native_world.py`](tools/bake/native_world.py));
 - [`made_edits.py`](tools/editor/made_edits.py) (`MadeEdits`): walls, floors, roofs and ground shapes made from
-  numbers, cut into pieces where they are too large, and the blasts that break a fracturing piece;
+  numbers, cut into pieces where they are too large, and the blasts that break a fracturing piece; the posts at its
+  made walls' joints are worked out by [`wall_posts.py`](tools/editor/wall_posts.py), pure functions it calls
+  (walls.js `madeWallPosts` is their twin);
 - [`building_edits.py`](tools/editor/building_edits.py) (`BuildingEdits`): buildings made from nothing, and the map's
   own buildings changed or deleted;
 - [`mission_edits.py`](tools/editor/mission_edits.py) (`MissionEdits`): the map's grid made larger or smaller, the
@@ -741,7 +743,8 @@ its module, as section 3 says.
 A module listed under `compiler families` does not import the compiler. The list holds the families (section 1),
 each of which takes the tables and helpers it shares with the compiler from `compiler_tables.py`, and the other
 modules split off the compiler, since none may import it either: `compiler_tables.py`, `native_edit.py` and
-`piece_lookup.py`. A family or module moved out of the compiler is listed in the commit that moves it.
+`piece_lookup.py`; and a family's own helper module, `wall_posts.py`. A family or module moved out of the compiler is
+listed in the commit that moves it.
 
 ### structure.json's form
 

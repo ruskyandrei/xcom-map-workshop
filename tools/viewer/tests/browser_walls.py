@@ -13,7 +13,9 @@ with all five handles; the end's handle drags the wall a tile longer at its star
 the world; with the snap at whole tiles a gap's middle slides it a tile; Flip sides swaps the faces with the gaps in
 place; undo and redo step through each change; with the snap off a gap's top moves smoothly, and Delete with its handle
 last touched takes only the gap out; the top's handle makes it one storey and two again (M2); grouped with a prop,
-the group can break together (M3); a second wall joined at a corner, a room, a roof with a hole, a room with a roof and
+the group can break together (M3); a second wall joined at a corner (each with a post there, drawn in its mesh and
+outlined while it is picked; Posts at joints unticked takes the picked one's own away, one undo step), a room, a roof
+with a hole, a room with a roof and
 its building, a ramp (its look then chosen in the look picker, its cards ramps; no swatches) and a rock, all drawn plain; saved and reopened, the wall is as it was; a quick Build makes it from
 numbers, plain, in its kind's default look brought from URB_Bar.
 
@@ -326,6 +328,7 @@ def check_walls(browser, url, open_viewer, type_project_name, project_url, at=(-
     page.evaluate('id => viewer.select(id)', other)
     assert 'butts on another wall at a corner' in page.evaluate('viewer.wallPanelText()')
     out['joined'] = dict(through='first' if first_through else 'second')
+    out['posts'] = check_joint_posts(page, want[0], other, mesh_of)
     page.evaluate('viewer.gizmo.undo()')
     page.wait_for_function('n => viewer.roots.size === n', arg=len(before_ids), timeout=30000)
     page.wait_for_function('id => !(' + mesh_of + ')(id).includes(\'"ends"\')', arg=wall, timeout=30000)
@@ -612,6 +615,47 @@ def break_made(page, piece, row):
     key(page, 'Escape')
     assert 'on' not in (page.locator(f'#{row}Break').get_attribute('class') or '').split(), row
     return blasts
+
+
+def post_outlines(page):
+    """The picked made wall's posts' outlines (made_handles.js updatePostOutlines), once a frame has drawn: whether
+    they show, and their lines' points."""
+    page.wait_for_timeout(150)      # (a frame or two: they are updated with the handles)
+    return page.evaluate("""() => { const o = viewer.world.getObjectByName('madeWallPosts');
+      return { shown: Boolean(o?.visible), points: o?.geometry.getAttribute('position')?.count ?? 0 }; }""")
+
+
+def check_joint_posts(page, through, butting, mesh_of):
+    """Two made walls joined at an L corner (the holding floors plan, Part D): each has a post reaching 32 from where
+    their outer faces cross (root.userData.joins.posts) in its mesh's numbers; the picked one's are outlined (one strip, a
+    box's twelve lines) and none once nothing is picked; Posts at joints, ticked by default, unticked takes the picked
+    wall's own posts away (generated.posts false, its mesh without them, the other wall keeping its own), one undo step."""
+    posts_of = "id => viewer.roots.get(id).userData.joins?.posts ?? []"
+    for wall in (through, butting):
+        page.wait_for_function('([id, key]) => (' + mesh_of + ')(id).includes(key)', arg=[wall, '"posts"'], timeout=30000)
+        strips = page.evaluate(posts_of, wall)
+        # (32 long on the wall that runs through; the butting one's starts at the other's outer face, cut to its solid)
+        assert len(strips) == 1 and 1 <= strips[0][1] - strips[0][0] <= 32 + 1e-6, (wall, strips)
+        mesh_ready(page, wall)
+    page.evaluate('id => viewer.select(id)', butting)
+    assert page.locator('#wallPostsRow').is_visible() and page.locator('#wallPosts').is_checked()
+    seen = post_outlines(page)
+    assert seen == dict(shown=True, points=24), seen
+    page.evaluate('viewer.select(null)')
+    assert not post_outlines(page)['shown']
+    page.evaluate('id => viewer.select(id)', butting)
+    depth = page.evaluate('viewer.gizmo.undoDepth()')
+    page.locator('#wallPosts').uncheck()
+    assert generated(page, butting).get('posts') is False and page.evaluate('viewer.gizmo.undoDepth()') == depth + 1, generated(page, butting)
+    page.wait_for_function('id => !(' + mesh_of + ')(id).includes(\'"posts"\')', arg=butting, timeout=30000)
+    assert '"posts"' in page.evaluate(mesh_of, through), page.evaluate(mesh_of, through)
+    assert not post_outlines(page)['shown']
+    key(page, 'Control+z')
+    assert 'posts' not in generated(page, butting), generated(page, butting)
+    page.wait_for_function('([id, key]) => (' + mesh_of + ')(id).includes(key)', arg=[butting, '"posts"'], timeout=30000)
+    page.evaluate('id => viewer.select(id)', butting)
+    assert page.locator('#wallPosts').is_checked() and post_outlines(page)['shown']
+    return dict(through=page.evaluate(posts_of, through), butting=page.evaluate(posts_of, butting))
 
 
 def check_made_break(browser, url, open_viewer, skip):

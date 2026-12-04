@@ -1667,6 +1667,12 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
     units: the two then meet in a mitred corner.</li>
   <li>Walls drawn with snap at 96 and not sized since meet as the game's own walls do, at the tile edges: at a corner
     one runs through to the other's far face. Join ends on two of them makes them mitre.</li>
+  <li id="wall-posts"><b>Posts at joints.</b> Where a wall meets another drawn wall at a corner, a T or a crossing, a
+    strip of it 32 long by the joint stands in battle whatever blasts reach it, so a building blasted from inside
+    keeps posts under its floors. A picked wall shows its posts outlined. Untick <b class="ui">Posts at joints</b> in
+    its Wall section to give it none of its own (the walls it meets keep theirs). A gap that reaches into a post
+    leaves the post short, standing only where the wall is solid, and <a href="#damage">Break</a> leaves posts
+    standing too.</li>
 </ul>
 
 <h4 id="made-rooms">A room</h4>
@@ -1838,7 +1844,8 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
   <li><b>Press Break</b> (<kbd>B</kbd>), choose how far a blast reaches (1, 2 or 3 tiles), and click on the piece.
     Each click sets off a blast that knocks out the fragments within its reach. <kbd>Esc</kbd> stops,
     <kbd>Ctrl</kbd>+<kbd>Z</kbd> takes a blast back, and <b class="ui">Repair</b> mends the piece whole.</li>
-  <li><b>In the game a broken wall goes on breaking</b> like any wall. A hole in it is walked and shot through.</li>
+  <li><b>In the game a broken wall goes on breaking</b> like any wall, but for its <a href="#wall-posts">posts</a>
+    at its joints with other drawn walls. A hole in it is walked and shot through.</li>
   <li><b>A broken roof or floor stays as you broke it:</b> the game keeps its own roofs and floors whole in battle,
     and the Build cuts your hole into it for good. On one of the map's own, tick <b class="ui">Breaks further in
     battle</b>, which shows on such a piece once it is broken, to let explosions go on breaking it, as walls break. A
