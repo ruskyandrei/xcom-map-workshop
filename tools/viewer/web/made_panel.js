@@ -222,8 +222,11 @@ export function createMadePanel({ $, boxOf, breakRow, changeWall, flashHint, giz
     }));
     $('slabHole').disabled = !tool || !withHole(s);
     $('slabShuffle').disabled = !tool;
-    $('slabNote').textContent = `Made from numbers on ${look ? `${look.package}'s` : 'its donor\'s'} materials: it breaks as the game's `
-      + `${look?.role === 'roof' ? 'roofs do' : 'floors do'}, a piece at a time, and a break passes to the walls and pieces it touches. `
+    // (the holding floors plan, C1: it holds in battle unless Breaks in battle is ticked)
+    $('slabNote').textContent = `Made from numbers on ${look ? `${look.package}'s` : 'its donor\'s'} materials. `
+      + (o.added.generated.breaksInBattle === true || o.added.generated.breaksFurther === true
+        ? `In battle it breaks as the game's ${look?.role === 'roof' ? 'roofs do' : 'floors do'}, a piece at a time, and a break passes to the walls and pieces it touches. `
+        : 'In battle it holds: no blast breaks it. ')
       + (look?.role === 'roof' ? 'It is cut away with its building\'s top floor when the cursor is inside, and takes no clicks.'
         : 'Units walk on it on the tiles whose centre it covers, where the game looks for a tile\'s floor, and where there is '
           + 'standing room over it; a hole in it is no floor.');

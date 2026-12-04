@@ -130,7 +130,8 @@ def tangent_frame(points, uvs, normal):
 def assemble(faces, records, template, R, guid, slots=6, what='a mesh'):
     """The fractured mesh (gen_mesh's form) of the polygons `faces` (Faces: each with its slot, fragment, uv0, chart and
     chart coordinates, and optionally a colour for each corner, else the recipe's outside or interior colour) and the
-    fragment records `records` ([dict(centre (x, y, z), neighbours, dims)]), on the donor's decoded mesh `template`,
+    fragment records `records` ([dict(centre (x, y, z), neighbours, dims, and optionally destroyable: 0 for a fragment
+    no blast takes, the holding floors plan's L2; left out, 1)]), on the donor's decoded mesh `template`,
     with the recipe `R`'s lightmap packing and colours, `slots` sections and the tail's `guid`: dict(mesh, fragments
     (their boxes), lightmapRect, counts). frac_wall.build and frac_slab.build make theirs with it. A template with no
     `fractured` (a plain static mesh's: ground.py's shapes) gives a plain mesh: one record, its sections without
@@ -223,7 +224,7 @@ def assemble(faces, records, template, R, guid, slots=6, what='a mesh'):
         frags.append(dict(centre=tuple(rec['centre']), box=(0.0,) * 6 + (0,),
                           bounds=tuple(struct.unpack('<7f', struct.pack('<7f', *centre, *halfs,
                                                                         math.sqrt(_dot(halfs, halfs))))),
-                          neighbours=rec['neighbours'], destroyable=1, root=0, neverSpawn=0,
+                          neighbours=rec['neighbours'], destroyable=rec.get('destroyable', 1), root=0, neverSpawn=0,
                           normal=tuple(normal), dims=rec['dims'], extra=-1))
     mesh = dict(template)
     mesh.pop('at', None)

@@ -375,6 +375,23 @@ def battle_words(keeps, further):
     return ''
 
 
+def slab_battle_words(breaks):
+    """What a made floor or roof does in battle, for its note (the holding floors plan, B5): it holds, blasts passing
+    it by, unless its `breaksInBattle` lets them break it."""
+    if breaks:
+        return ('blasts break it in battle (Breaks in battle): it breaks in parts, the tiles over its broken parts '
+                'open, and a break passes to the fracturing pieces it touches and from them to it')
+    return 'it holds in battle: no blast breaks it (Breaks in battle in its panel lets them)'
+
+
+def made_broken_words(breaks):
+    """battle_words for a made floor or roof built broken: one that holds keeps its hole as built, cut into its mesh;
+    one that breaks in battle breaks further there."""
+    if breaks:
+        return '; it breaks further in battle (Breaks in battle)'
+    return '; the rest of it holds in battle: the Build cuts the hole into its mesh'
+
+
 def finite(v, n):
     return isinstance(v, list) and len(v) == n and all(isinstance(x, (int, float)) and not isinstance(x, bool)
                                                        and math.isfinite(x) for x in v)
@@ -1816,13 +1833,15 @@ class Compiler:
             elif rec['generated']['kind'] == 'fracSlab':
                 self.made_edits.slabs.append((self.copies[-1], dict(where)))
                 self.note('generated-slab', "%s is a floor or roof made from numbers on %s's materials: units walk on "
-                          'it, it breaks in parts, and a break passes to the fracturing pieces it touches and from them '
-                          'to it' % (whole or short(out), name), **where)
+                          'it, and %s' % (whole or short(out), name, slab_battle_words(rec['generated'].get('breaksInBattle'))),
+                          **where)
             if (rec.get('generated') or {}).get('blasts') or (piece == 1 and member and self.made_edits.broken_wholes.get(member)):
                 self.note('made-broken', '%s is built broken: %s the fragments '
                           "they reach, saved as the game's maps save the pieces their designers painted out%s" % (
                               whole or short(out), blast_words(self.made_edits.broken_wholes.get(member) or len(rec['generated']['blasts'])),
-                              battle_words(src.get('keepsPieces'), rec['generated'].get('breaksFurther'))),
+                              (made_broken_words(rec['generated'].get('breaksInBattle'))
+                               if rec['generated']['kind'] == 'fracSlab'
+                               else battle_words(src.get('keepsPieces'), rec['generated'].get('breaksFurther')))),
                           **where)
         if rec.get('flags'):
             self.flag_edits.copy_flags(self.copies[-1], src, rec['flags'], short(out), where)

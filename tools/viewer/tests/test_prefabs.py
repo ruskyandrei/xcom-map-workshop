@@ -121,7 +121,7 @@ class StoreTests(unittest.TestCase):
     def test_other_schemas_and_versions_are_refused(self):
         for doc, status, words in ((None, 422, 'not an XCOM Map Workshop prefab'), ([], 422, 'not an XCOM Map Workshop prefab'),
                                    (prefab(schema='xcom-map-workshop/project'), 422, 'not an XCOM Map Workshop prefab'),
-                                   (prefab(schemaVersion=8), 409, 'A newer editor is needed'),
+                                   (prefab(schemaVersion=9), 409, 'A newer editor is needed'),
                                    (prefab(id='../../evil'), 422, 'no valid id')):
             with self.assertRaises(ProjectError) as refused: self.store.import_file(doc)
             self.assertEqual(refused.exception.status, status, doc)
@@ -187,7 +187,7 @@ class StoreTests(unittest.TestCase):
         doc['pieces'] += [other, glare]
         doc['groups'].append(dict(id='g-flare', members=[dict(added=glare['actor']), dict(added=other['actor'])]))
         self.assertEqual(validate(doc, ID), [])
-        self.assertEqual(doc['schemaVersion'], 7)
+        self.assertEqual(doc['schemaVersion'], 8)
         self.store.save(ID, doc, 0)
         self.assertEqual(self.store.load(ID)['pieces'][-1], glare)
         row = self.store.list()[0]
@@ -214,7 +214,8 @@ class StoreTests(unittest.TestCase):
                                     blasts=[dict(at=[48, 0, 96], radius=96)], breaksFurther=True))
         floor = donor('XComFracLevelActor_4', 'XComFracLevelActor_4_copy7',
                       generated=dict(kind='fracSlab', version=2, slab=dict(x0=0, x1=192, y0=0, y1=288, holes=[dict(x0=96, x1=192, y0=96, y1=192)],
-                                                                         seed=1, look=dict(mesh='URB_Bar_FRAC.Meshes.Floor', measure=2))))
+                                                                         seed=1, look=dict(mesh='URB_Bar_FRAC.Meshes.Floor', measure=2)),
+                                    breaksInBattle=True))
         ramp = donor('XComLevelActor_9', 'XComLevelActor_9_copy8',
                      generated=dict(kind='ground', version=1, ground=dict(shape='ramp', x0=0, x1=192, y0=0, y1=96, height=64)))
         rock = donor('XComLevelActor_9', 'XComLevelActor_9_copy9',
@@ -240,7 +241,7 @@ class StoreTests(unittest.TestCase):
                 (0, ['generated', 'wall', 'openings'], [dict(x0=k, x1=k + 1, z0=0, z1=1) for k in range(1100)]),
                 (0, ['generated', 'blasts'], []), (0, ['generated', 'blasts', 0, 'radius'], 'big'), (0, ['generated', 'breaksFurther'], False),
                 (0, ['blasts'], [dict(at=[0, 0, 0], radius=96)]),
-                (1, ['generated', 'slab', 'look', 'mesh'], [[[[[[['deep']]]]]]]),
+                (1, ['generated', 'slab', 'look', 'mesh'], [[[[[[['deep']]]]]]]), (1, ['generated', 'breaksInBattle'], False),
                 (4, ['blasts'], []), (4, ['blasts'], [dict(at=[0, 0], radius=96)]), (4, ['blasts', 0, 'more'], 1),
                 (4, ['blasts'], [dict(at=[0, 0, 0], radius=96)] * 65), (4, ['breaksFurther'], False), (4, ['blasts'], DROP),
                 (4, ['hidesWithFloor'], False), (4, ['hidesWithFloor'], 'yes'),
@@ -252,7 +253,7 @@ class StoreTests(unittest.TestCase):
         # schema 2 adds a copied piece's flags (piece flags plan), 3 effects and sounds, 4 made pieces and blasts, 5 a
         # building's floors as the cursor's, 6 a copied prop built already broken
         stored = self.store.import_file(prefab(schemaVersion=1))
-        self.assertEqual(self.store.load(stored['id'])['schemaVersion'], 7)
+        self.assertEqual(self.store.load(stored['id'])['schemaVersion'], 8)
         for version in (2, 3, 4, 5):
             with self.assertRaises(ProjectError) as refused: self.store.save(ID, prefab(schemaVersion=version), 1)
             self.assertIn('older than the editor', refused.exception.message)

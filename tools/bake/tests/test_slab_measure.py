@@ -191,7 +191,7 @@ class BuiltInAMap(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             m = native_copy.build(native_copy.BuildState(path, Path(tmp), 'Deck', [dict(
                 actor=p.name(actor).split('.')[-1], label='Deck', location=location, rotation=[0, 0, 0],
-                generated=dict(kind='fracSlab', version=2, slab=slab))], bake=False))
+                generated=dict(kind='fracSlab', version=2, slab=slab, breaksInBattle=True))], bake=False))
             q = Package(Path(tmp) / 'Deck.upk')
             copy = {c['label']: c['export'] for c in m['nativeCopies']['copies']}['Deck']
             made = q.own(q.own(copy, 'FracturedStaticMeshComponent'), 'StaticMesh')
@@ -201,6 +201,7 @@ class BuiltInAMap(unittest.TestCase):
             self.assertEqual(lod['sections'][0]['triangles'], 0)
             rec = {r['label']: r for r in m['nativeCopies']['generatedWalls']}['Deck']
             self.assertEqual(rec['kind'], 'fracSlab')
+            # (one that breaks in battle keeps its columns: the holding floors plan, B3)
             self.assertEqual(rec['columns'], 4 * 3)        # 3 by 2 tiles: a column a cell, the last row and column 1 wide
             self.assertAlmostEqual(rec['box'][5] - rec['box'][4], entry['recipe']['top'] - entry['recipe']['bottom'], 2)
 

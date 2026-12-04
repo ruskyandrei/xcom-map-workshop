@@ -498,6 +498,60 @@ class BlastTests(unittest.TestCase):
         (op,) = [o for o in spec['objects'] if o['type'] == 'copy']
         self.assertNotIn('breaksFurther', op['generated'][0])
 
+    def test_a_made_slab_holds_in_battle_unless_it_breaks_in_battle(self):
+        # (the holding floors plan, B2, B5) a made floor or roof holds: its note says so; breaksInBattle true goes to
+        # the Build on every piece of a cut one, blasts or none, and the note says it breaks
+        floor = dict(kind='fracSlab', version=1, slab=dict(x0=0.0, x1=384.0, y0=0.0, y1=288.0, seed=4, holes=[], look='floor'))
+        spec, report = compiled([made(floor, at=(0, 1212, 0))])
+        self.assertTrue(report['ok'], refused(report))
+        note = next(d['message'] for d in report['notes'] if d['code'] == 'generated-slab')
+        self.assertIn('it holds in battle: no blast breaks it', note)
+        (op,) = [o for o in spec['objects'] if o['type'] == 'copy']
+        self.assertNotIn('breaksInBattle', op['generated'][0])
+        big = dict(floor, slab=dict(floor['slab'], x1=96.0 * 30), breaksInBattle=True,
+                   blasts=[dict(at=[100.0, 100.0, 193.0], radius=96.0)])
+        spec, report = compiled([made(big, at=(0, 1212, 0))])
+        self.assertTrue(report['ok'], refused(report))
+        (op,) = [o for o in spec['objects'] if o['type'] == 'copy']
+        self.assertEqual([r.get('breaksInBattle') for r in op['generated']], [True, True])
+        self.assertEqual([bool(r.get('blasts')) for r in op['generated']], [True, False])
+        notes = [d['message'] for d in report['notes'] if d['code'] in ('generated-slab', 'made-broken')]
+        self.assertTrue(any('blasts break it in battle (Breaks in battle)' in n for n in notes), notes)
+        self.assertTrue(any('it breaks further in battle (Breaks in battle)' in n for n in notes), notes)
+
+    def test_a_made_slab_built_broken_that_holds_keeps_its_hole(self):
+        floor = dict(kind='fracSlab', version=1, slab=dict(x0=0.0, x1=384.0, y0=0.0, y1=288.0, seed=4, holes=[], look='floor'),
+                     blasts=[dict(at=[100.0, 100.0, 193.0], radius=96.0)])
+        _, report = compiled([made(floor, at=(0, 1212, 0))])
+        self.assertTrue(report['ok'], refused(report))
+        self.assertIn('the rest of it holds in battle: the Build cuts the hole into its mesh',
+                      next(d['message'] for d in report['notes'] if d['code'] == 'made-broken'))
+
+    def test_a_slabs_breaks_further_reads_as_breaks_in_battle(self):
+        # (D5) an older project's made slab broken with breaksFurther: the Build gets breaksInBattle in its place
+        blasts = [dict(at=[100.0, 100.0, 193.0], radius=96.0)]
+        floor = dict(kind='fracSlab', version=1, slab=dict(x0=0.0, x1=384.0, y0=0.0, y1=288.0, seed=4, holes=[], look='floor'),
+                     blasts=blasts, breaksFurther=True)
+        spec, report = compiled([made(floor, at=(0, 1212, 0))])
+        self.assertTrue(report['ok'], refused(report))
+        (op,) = [o for o in spec['objects'] if o['type'] == 'copy']
+        self.assertEqual(op['generated'][0].get('breaksInBattle'), True)
+        self.assertNotIn('breaksFurther', op['generated'][0])
+
+    def test_breaks_in_battle_is_for_made_slabs_and_true(self):
+        # (B2) on a made wall it is dropped with a note; a value other than true leaves the record out
+        spec, report = compiled([made(dict(WALL, breaksInBattle=True))])
+        self.assertTrue(report['ok'], refused(report))
+        self.assertIn('breaksInBattle is for a made floor or roof; it is ignored',
+                      next(d['message'] for d in report['notes'] if d['code'] == 'unknown-field'))
+        (op,) = [o for o in spec['objects'] if o['type'] == 'copy']
+        self.assertNotIn('breaksInBattle', op['generated'][0])
+        floor = dict(kind='fracSlab', version=1, slab=dict(x0=0.0, x1=384.0, y0=0.0, y1=288.0, seed=4, holes=[], look='floor'))
+        for value in (False, 'yes', 1):
+            spec, report = compiled([made(dict(floor, breaksInBattle=value), at=(0, 1212, 0))])
+            self.assertIn('malformed', codes(report), value)
+            self.assertFalse([o for o in (spec or {}).get('objects', []) if o['type'] == 'copy'], value)
+
     def test_bad_blasts_leave_the_record_out(self):
         ground = dict(kind='ground', version=1, ground=dict(shape='patch', x0=0.0, x1=96.0, y0=0.0, y1=96.0))
         for g in (dict(WALL, blasts='x'), dict(WALL, blasts=[dict(at=[0, 0], radius=96)]),

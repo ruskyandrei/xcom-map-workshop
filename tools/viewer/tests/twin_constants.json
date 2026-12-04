@@ -16,6 +16,6 @@
                    "XComInteractiveLevelActor", "XComLadder", "XComCollectible", "KAsset"],
  "ladders": {"topReach": 76, "footBack": 16, "endLift": 8, "turn": 65536, "floorThick": 40, "headroom": 150},
  "lwrMapInfo": {"alienDensity": ["AlienDensity", ["Light", "Moderate", "Heavy", "Swarming"]], "holdTheLine": ["HoldTheLine", ["No", "Yes"]]},
- "schemaVersions": {"project": 14, "prefab": 7},
+ "schemaVersions": {"project": 14, "prefab": 8},
  "clearParts": ["pieces", "lights", "effects", "triggers", "patches"]
 }

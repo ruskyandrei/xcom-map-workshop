@@ -632,6 +632,29 @@ def check_made_break(browser, url, open_viewer, skip):
         assert not generated(page, piece).get('blasts'), (what, generated(page, piece))
         key(page, 'Control+y')
         assert generated(page, piece).get('blasts') == blasts, (what, generated(page, piece))
+        # a made floor or roof: Breaks in battle, shown broken or not, off (it holds); ticked, its note shown, one
+        # undo step; Repair leaves it (the holding floors plan, C1)
+        if row == 'slab':
+            battle = page.locator('#slabBattle')
+            assert page.locator('#slabBattleRow').is_visible() and not battle.is_checked(), what
+            assert page.locator('#slabBattleNote').is_hidden(), what
+            battle.check()
+            assert generated(page, piece).get('breaksInBattle') is True, (what, generated(page, piece))
+            assert page.locator('#slabBattleNote').is_visible(), what
+            key(page, 'Control+z')
+            assert 'breaksInBattle' not in generated(page, piece) and generated(page, piece).get('blasts') == blasts, (what, generated(page, piece))
+            key(page, 'Control+y')
+            page.locator('#slabRepair').click()
+            assert generated(page, piece) == dict(before, breaksInBattle=True), (what, generated(page, piece))
+            assert page.locator('#slabBattle').is_checked(), what
+            key(page, 'Control+z')
+            key(page, 'Control+z')
+            assert generated(page, piece).get('blasts') == blasts and 'breaksInBattle' not in generated(page, piece), (what, generated(page, piece))
+            page.locator('#slabRepair').click()
+            assert generated(page, piece) == before and page.locator('#slabBattleRow').is_visible(), (what, generated(page, piece))
+            key(page, 'Control+z')
+            out[what] = dict(at=blasts[0]['at'], radius=blasts[0]['radius'])
+            continue
         # Breaks further in battle: shown on a broken piece the game keeps whole; ticked, one undo step
         further = page.locator(f'#{row}Further')
         if keeps:

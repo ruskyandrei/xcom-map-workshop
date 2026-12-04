@@ -724,6 +724,12 @@ class MadeEdits:
             self.c.note('unknown-field', '%s: breaksFurther goes with blasts; with none it is ignored'
                       % (rec.get('label') or short(rec.get('from', {}).get('actor', '?'))), **where)
             g = rec['generated'] = {k: v for k, v in g.items() if k != 'breaksFurther'}
+        if ok:
+            held = self.battle_breaks(g, rec.get('label') or short(rec.get('from', {}).get('actor', '?')), where)
+            if held is None:
+                return False
+            if held is not g:
+                g = rec['generated'] = held
         if ok and plain:
             name = rec.get('label') or short(rec.get('from', {}).get('actor', '?'))
             default = ("the Bar's inside wall" if g['kind'] == 'fracWall' else 'asphalt' if g['kind'] == 'ground'
@@ -755,6 +761,24 @@ class MadeEdits:
                    **where)
         return False
 
+    def battle_breaks(self, g, name, where):
+        """A made piece's request `g` with its `breaksInBattle` (the holding floors plan, B2): a made floor or roof
+        holds in battle unless it is true (the Build then lets its fragments go: frac_walls.slab_holds). A made slab's
+        `breaksFurther` (with its blasts) reads as breaksInBattle (D5); breaksInBattle on any other kind is dropped with
+        a note. Returns `g` as it was, a new dict, or None after an error (a value other than true)."""
+        if g.get('kind') == 'fracSlab' and g.get('breaksFurther') is True:
+            g = dict({k: v for k, v in g.items() if k != 'breaksFurther'}, breaksInBattle=True)
+        if 'breaksInBattle' not in g:
+            return g
+        if g.get('kind') != 'fracSlab':
+            self.c.note('unknown-field', '%s: breaksInBattle is for a made floor or roof; it is ignored' % name, **where)
+            return {k: v for k, v in g.items() if k != 'breaksInBattle'}
+        if g['breaksInBattle'] is not True:
+            self.c.error('malformed', '%s: breaksInBattle is true or left out (it has %r)' % (name, g['breaksInBattle']),
+                         **where)
+            return None
+        return g
+
     def free_generated(self, rec, g, num, where):
         """A free-form request (FREE_VERSION) checked and put into the Build's free version (BUILD_FREE_VERSION): its
         numbers as they are, less `plain` (warned of: the Build makes the kind's default look), with `mappingOrigin`
@@ -784,6 +808,9 @@ class MadeEdits:
         elif 'breaksFurther' in g:
             self.c.note('unknown-field', '%s: breaksFurther goes with blasts; with none it is ignored' % name, **where)
             g = {k: v for k, v in g.items() if k != 'breaksFurther'}
+        g = self.battle_breaks(g, name, where)
+        if g is None:
+            return False
         numbers = {k: v for k, v in n.items() if k not in ('plain', 'mappingOrigin')}
         # (a pose that is malformed is the pose's check to refuse, after this)
         pose = [rec.get('location', [0.0, 0.0, 0.0]), rec.get('rotation', [0, 0, 0])]

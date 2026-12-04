@@ -48,7 +48,9 @@ have several), with each face's texture coordinates held near 0 in whole repeats
 most CHUNK tiles each way: made_split cuts a larger slab first. Old numbers never hold `free`, and build as they always
 did.
 
-build(slab, template) gives frac_wall.build's form: dict(mesh, fragments (their boxes), solids, lightmapRect, counts)."""
+build(slab, template) gives frac_wall.build's form: dict(mesh, fragments (their boxes), solids, lightmapRect, counts).
+A slab that holds in battle (the holding floors plan, B1: `hold`, the Build's word, not the numbers') saves every
+fragment not destroyable (L2, as the game's column cores are), and is a mesh of its own name (mesh_name)."""
 import hashlib
 import json
 import math
@@ -303,9 +305,10 @@ def _map(m, a, b):
     return (m[0][0] * a + m[0][1] * b + m[0][2], m[1][0] * a + m[1][1] * b + m[1][2])
 
 
-def build(slab, template=None):
+def build(slab, template=None, hold=False):
     """The mesh of `slab` (gen_mesh's form) on the donor's decoded mesh `template` (default_template() when None), with
-    dict(fragments, solids, lightmapRect, counts)."""
+    dict(fragments, solids, lightmapRect, counts). `hold`: every fragment saved not destroyable (a slab that holds in
+    battle)."""
     R = look_of(slab)
     layout = free_layout(slab) if free(slab) else None
     if layout is None:
@@ -422,8 +425,9 @@ def build(slab, template=None):
             cx = sum(x for x, _ in poly) / len(poly)
             cy = sum(y for _, y in poly) / len(poly)
         nb = [-1] * (2 + outside) + sorted(set(across))
-        records.append(dict(centre=(cx, cy, (zb + zt) / 2), neighbours=nb, dims=[1.0] * len(nb)))
-    guid = hashlib.md5(('frac_slab|%r' % (sorted(_named(slab).items(), key=str),)).encode()).digest()
+        records.append(dict(centre=(cx, cy, (zb + zt) / 2), neighbours=nb, dims=[1.0] * len(nb),
+                            **({'destroyable': 0} if hold else {})))
+    guid = hashlib.md5(('frac_slab|%r' % (sorted(_named(slab).items(), key=str),) + ('|hold' if hold else '')).encode()).digest()
     out = made_mesh.assemble(faces, records, template, R, guid, slots=R['sections'], what='a slab')
     return dict(out, solids=layout.solids() if layout else solids(slab))
 
@@ -446,10 +450,12 @@ def local_box(slab):
     return [float(slab['x0']), float(slab['x1']), float(slab['y0']), float(slab['y1']), R['bottom'], R['top']]
 
 
-def mesh_name(slab):
-    """A name for the slab's mesh from its numbers and its look's recipe (as frac_wall.mesh_name)."""
+def mesh_name(slab, hold=False):
+    """A name for the slab's mesh from its numbers and its look's recipe (as frac_wall.mesh_name); a slab that holds
+    (build's `hold`) and a breakable one of the same numbers are two meshes."""
     R = look_of(slab)
     recipe = (sorted((k, repr(v)) for k, v in R.items()) if not isinstance(slab.get('look'), dict)
               else json.dumps(R, sort_keys=True))
-    digest = hashlib.sha256(repr((recipe, sorted((k, repr(v)) for k, v in _named(slab).items()))).encode()).hexdigest()
+    named = (recipe, sorted((k, repr(v)) for k, v in _named(slab).items())) + (('hold',) if hold else ())
+    digest = hashlib.sha256(repr(named).encode()).hexdigest()
     return 'FracSlab_%dx%d_%s' % (round((slab['x1'] - slab['x0']) / 96), round((slab['y1'] - slab['y0']) / 96), digest[:10])

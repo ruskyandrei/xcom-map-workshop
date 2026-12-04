@@ -750,7 +750,8 @@ class MadeWallInBuilding(SharedPart, unittest.TestCase):
 @unittest.skipUnless(BAR.exists(), NO_BAR)
 class MadeSlabs(SharedPart, unittest.TestCase):
     """(M5) Slabs made from numbers in URB_Bar: a roof on a copy of the bar's roof (XComFracLevelActor_3) over a made wall, and an upper floor on a copy of the bar's upstairs strip
-    (XComFracLevelActor_17, turned a half turn)."""
+    (XComFracLevelActor_17, turned a half turn). The roof breaks in battle (`breaksInBattle`), the floor holds (the
+    holding floors plan, B1 and B3)."""
     ROOF, FLOOR = 'XComFracLevelActor_3', 'XComFracLevelActor_17'
     BUILD = 'bar_1'
     EDIT = 'a made roof over a made wall and a made upper floor on the Bar\'s upstairs strip turned a half turn'
@@ -758,7 +759,7 @@ class MadeSlabs(SharedPart, unittest.TestCase):
     @classmethod
     def copies(cls):
         return [dict(actor=cls.ROOF, label='Roof', location=[-1728.0, -1056.0, 400.0], rotation=[0, 0, 0],
-                     generated=dict(kind='fracSlab', version=1,
+                     generated=dict(kind='fracSlab', version=1, breaksInBattle=True,
                                     slab=dict(x0=0.0, x1=384.0, y0=0.0, y1=288.0, seed=4,
                                               holes=[dict(x0=96.0, x1=192.0, y0=96.0, y1=192.0)]))),
                 dict(actor=cls.FLOOR, label='Floor', location=[-1056.0, -768.0, 0.0], rotation=[0, 32768, 0],
@@ -832,6 +833,43 @@ class MadeSlabs(SharedPart, unittest.TestCase):
             listed = [i for i in shell.actors(q, 'XComCursorVolume') if i in live]
             self.assertEqual(sorted(q.name(i).split('.')[-1] for i in listed), sorted(a['copy'] for a in rec['added']))
             self.assertFalse(set(rec['hidden']) & {q.name(i).split('.')[-1] for i in listed})
+
+    def test_a_slab_that_holds_saves_no_columns_and_no_fragment_a_blast_takes(self):
+        # (the holding floors plan, B1) the floor holds: no FragmentColumns (L1), every fragment of its mesh saved not
+        # destroyable (L2), a mesh of another name than the same numbers breaking would have, and its component's
+        # bPreventChunkRemoval on, which its donor (the bar's upstairs strip) leaves off
+        import frac_slab
+        with self.part() as part:
+            q, sec = part.q, self.sections(part)
+            actor = sec['Floor']
+            self.assertEqual(list(q.structs(q.own(actor, 'FragmentColumns'))), [])
+            comp = q.own(actor, 'FracturedStaticMeshComponent')
+            self.assertIs(q.own(comp, 'bPreventChunkRemoval'), True)
+            mesh = q.own(comp, 'StaticMesh')
+            frags = gen_mesh.read(q, mesh)['fractured']['fragments']
+            self.assertTrue(frags and all(f['destroyable'] == 0 for f in frags))
+            slab = self.copies()[1]['generated']['slab']
+            self.assertEqual(q.name(mesh).split('.')[-1], frac_slab.mesh_name(slab, hold=True))
+            self.assertNotEqual(frac_slab.mesh_name(slab, hold=True), frac_slab.mesh_name(slab))
+            rec = {r['label']: r for r in part.m['nativeCopies']['generatedWalls']}
+            self.assertTrue(rec['Floor'].get('holds'))
+            self.assertEqual(rec['Floor']['columns'], 0)
+            # nothing lists it, and it lists nothing
+            name = lambda i: q.name(i).split('.')[-1]  # noqa: E731
+            self.assertFalse([d for d in part.m['nativeCopies']['neighbourListings'] if name(actor) in (d['wall'], d['other'])])
+
+    def test_a_slab_that_breaks_in_battle_keeps_its_columns_and_lets_its_fragments_go(self):
+        # (B3) the roof breaks in battle: its fragments destroyable, its columns, its donor's bPreventChunkRemoval
+        # (the bar's roof keeps its fragments) saved off
+        with self.part() as part:
+            q, sec = part.q, self.sections(part)
+            comp = q.own(sec['Roof'], 'FracturedStaticMeshComponent')
+            self.assertIs(q.own(comp, 'bPreventChunkRemoval'), False)
+            frags = gen_mesh.read(q, q.own(comp, 'StaticMesh'))['fractured']['fragments']
+            self.assertTrue(frags and all(f['destroyable'] == 1 for f in frags))
+            rec = {r['label']: r for r in part.m['nativeCopies']['generatedWalls']}
+            self.assertTrue(rec['Roof'].get('chunksLet'))
+            self.assertNotIn('holds', rec['Roof'])
 
     def test_the_wall_under_the_roof_and_the_roof_list_each_other(self):
         with self.part() as part:

@@ -3959,12 +3959,16 @@ behind the editor's Destructible and Health lines (export 17, `scene_metadata.de
   - A collectible blows itself up when it is first damaged (`BecomeDamaged`: its health plus 255 as explosion damage).
 - **Fracturing pieces** (`XComFracLevelActor`, `XComDecoFracLevelActor`):
   - A hit whose damage type causes fracture, or any hit on a `bAlwaysFracture` piece, breaks off the parts within its
-    radius (`BreakOffPartsInRadius`, then the native `ApplyDamage`). An explosion's hit counts 1000, a shot its
-    `WorldDamage`.
-  - The health of each part is kept in native code (`ResetHealth`, `ChunkHealth`, F-11).
+    radius (`BreakOffPartsInRadius`, then the native `ApplyDamage`). A hit whose causer is a projectile (a rocket, a
+    grenade, a shot) counts the projectile's `WorldDamage`; a hit with any other causer (an exploding prop), and any
+    hit on a `bAlwaysFracture` piece, counts 1000 (`RecordDamageEvent`, the same in plain EW and both Long Wars;
+    corrected 4 December 2026, [frac-hold.md](native/frac-hold.md): this line said an explosion's hit counts 1000).
+  - The health of each part is kept in native code (`ResetHealth`, `ChunkHealth`, F-11): each fragment gets its
+    toughness's `Health`, or 1 with no toughness or a `bFragile` one, at every load; `bInvincible` is never read for
+    a fracturing piece ([frac-hold.md](native/frac-hold.md)).
 - **Open:** 852 fracturing pieces on 44 maps name no toughness, ordinary walls and railings among them (URB_FastFood_EWI,
-  URB_ResearchOutpost). What the native code gives them wasn't worked out; the editor shows "Unknown: no toughness
-  set".
+  URB_ResearchOutpost). The native code gives each of their fragments a health of 1 (read 4 December 2026, not
+  played); the editor shows "Unknown: no toughness set".
 
 ## Fire
 

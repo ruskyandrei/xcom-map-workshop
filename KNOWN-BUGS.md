@@ -284,8 +284,10 @@ line, and its finding in the [findings register](research/findings-register.md) 
   office floor (a masonry look); not yet played in a test of our own.
 - **Since.** Made floors and roofs (November 2026).
 - **Workaround.** None in the editor yet.
-- **Cause.** Not known. The floor is set up as the game's own floors are: its donor's masonry toughness and its
-  keep-whole setting (`bPreventChunkRemoval`), which as far as known keeps a broken part's floor in the tiles. A
-  grenade on top of such a floor broke nothing in an earlier check.
+- **Cause.** The floor is set up as the game's own floors are, with its donor's keep-whole setting
+  (`bPreventChunkRemoval`). That setting does not stop a blast breaking it: the game hides the broken fragments as on
+  any piece, but skips working out the tiles over them again for a piece with the setting on, so the floor stays in
+  the tiles (read in the executable; the broken parts are most likely cut out of the picture by the look's destroyed
+  materials).
 - **Finding.** [F-294](research/findings-register.md), which also names the fix to make: made floors and roofs that
   hold in battle by default.

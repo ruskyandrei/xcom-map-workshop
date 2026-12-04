@@ -1691,6 +1691,11 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
   <li><b>Add hole</b> cuts a hole one tile square in the free tile nearest the middle, for a ladder or stairs. Its
     blue handles move and size it, in the snap setting's steps; a hole past the edge goes.</li>
   <li><b>Reshuffle</b> gives another break pattern.</li>
+  <li id="floor-holds"><b>A floor or roof holds in battle.</b> No rocket, grenade or other blast breaks it, so a
+    building blasted from inside keeps its storeys and units never stand on a floor that is gone. Tick
+    <b class="ui">Breaks in battle</b> in its Floor section to let blasts break it as walls break: the tiles over a
+    broken part open, and a unit on it drops to the floor below, at once or at its next move. A hole made with
+    <a href="#damage">Break</a> stays in a floor that holds.</li>
   <li id="floor-tiles"><b>Which tiles it is floor on.</b> The game looks for a tile's floor on one line straight down
     through the tile's middle, so a made floor is floor on the tiles whose middle it covers, and not on a tile at its
     edge it covers only in part. Where it stands off the tile lines, the Floor section's first line ends
@@ -1835,8 +1840,9 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
     <kbd>Ctrl</kbd>+<kbd>Z</kbd> takes a blast back, and <b class="ui">Repair</b> mends the piece whole.</li>
   <li><b>In the game a broken wall goes on breaking</b> like any wall. A hole in it is walked and shot through.</li>
   <li><b>A broken roof or floor stays as you broke it:</b> the game keeps its own roofs and floors whole in battle,
-    and the Build cuts your hole into it for good. Tick <b class="ui">Breaks further in battle</b>, which shows on
-    such a piece once it is broken, to let explosions go on breaking it, as walls break.</li>
+    and the Build cuts your hole into it for good. On one of the map's own, tick <b class="ui">Breaks further in
+    battle</b>, which shows on such a piece once it is broken, to let explosions go on breaking it, as walls break. A
+    floor or roof you drew holds in battle unless its <a href="#floor-holds">Breaks in battle</a> is ticked.</li>
   <li>The blasts are saved, copied and pasted with the piece.</li>
 </ul>
 <p><b>A destructible prop</b> (a window, a skylight, a wall prop, a crate, a car, a van) is built in one of its own

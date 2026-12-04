@@ -2,7 +2,7 @@
 // floor or roof, or on one of the map's own fracturing pieces or a copy of one, each knocking out the fragments within
 // its reach as the Build does (tools/bake/made_blasts.py), saved on the piece. Here:
 // - the Break rows of the wall, floor and piece panels (breakRow) and their controls: Break, the blast's size, Repair
-//   and Breaks further in battle;
+//   and Breaks further in battle (a made floor's or roof's Breaks in battle, the holding floors plan's C1);
 // - the Break tool: the next click on the picked piece sets off a blast there (startBreak, stopBreak, blastAt,
 //   breakAt), its marker following the pointer;
 // - the map's own fracturing pieces broken (mapBreakable, changeBlasts, setBroken) and drawn without the fragments
@@ -39,13 +39,20 @@ export function createMadeBreaking({ $, assemblyOf, changeWall, drawLook, flashH
   blastMarker.renderOrder = 9; blastMarker.visible = false; blastMarker.raycast = () => {}; world.add(blastMarker);
   // The Break row of the wall, floor or piece panel (`kind`) for the piece's request `g` (its blasts, breaksFurther):
   // Breaks further in battle shows on a broken piece the game keeps whole (`keeps`: the export's keepsPieces, its
-  // donor's for a copy or a made piece), most roofs and floors (F-139).
+  // donor's for a copy or a made piece), most roofs and floors (F-139). A made floor or roof shows Breaks in battle
+  // instead, broken or not (the holding floors plan, C1): left off it holds; an older one's breaksFurther reads as it.
   function breakRow(kind, g, keeps) {
     const n = g.blasts?.length ?? 0;
     $(`${kind}Break`).classList.toggle('on', Boolean(breaking));
     $(`${kind}BlastSize`).value = String(blastTiles);
     $(`${kind}Repair`).disabled = !n;
     $(`${kind}Broken`).textContent = n ? `Broken by ${plural(n, 'blast')}` : '';
+    if (kind === 'slab') {
+      const on = g.breaksInBattle === true || g.breaksFurther === true;
+      $('slabBattle').checked = on;
+      $('slabBattleNote').hidden = !on;
+      return;
+    }
     $(`${kind}FurtherRow`).hidden = !(keeps && n);
     $(`${kind}Further`).checked = Boolean(g.breaksFurther);
   }
@@ -126,8 +133,16 @@ export function createMadeBreaking({ $, assemblyOf, changeWall, drawLook, flashH
     $(`${k}Repair`).onclick = () => changeWall(s => {
       if (!s.generated.blasts) return null;
       const { blasts: _, breaksFurther: __, ...generated } = s.generated;
-      return { ...s, generated };
+      // (a made slab's breaksFurther read as Breaks in battle, which Repair leaves as it is)
+      return { ...s, generated: s.generated.kind === 'fracSlab' && s.generated.breaksFurther ? { ...generated, breaksInBattle: true } : generated };
     });
+    if (k === 'slab') {
+      $('slabBattle').onchange = e => changeWall(s => {
+        const { breaksInBattle: _, breaksFurther: __, ...generated } = s.generated;
+        return { ...s, generated: e.target.checked ? { ...generated, breaksInBattle: true } : generated };
+      });
+      continue;
+    }
     $(`${k}Further`).onchange = e => changeWall(s => {
       if (!s.generated.blasts) return null;
       const { breaksFurther: _, ...generated } = s.generated;

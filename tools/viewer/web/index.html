@@ -482,7 +482,8 @@
           <button id="slabRepair" type="button" title="Mend it whole: every blast taken back">Repair</button>
           <span id="slabBroken" class="lightnote"></span>
         </div>
-        <label id="slabFurtherRow" class="check" title="In the game this roof or floor stays as broken here, as the game keeps its own roofs and floors whole: the Build cuts the hole into a copy of its mesh. Ticked, explosions go on breaking it in battle, as walls break" hidden><input id="slabFurther" type="checkbox"> Breaks further in battle</label>
+        <label id="slabBattleRow" class="check" title="Off, it holds in battle: no blast breaks it, and a hole made with Break stays as it is here. Ticked, blasts break it in battle as they break walls, and the tiles over its broken parts open"><input id="slabBattle" type="checkbox"> Breaks in battle</label>
+        <div id="slabBattleNote" class="lightnote" hidden>Blasts break it in battle. A unit on a broken part drops to the floor below, at once or at its next move.</div>
         <div id="slabNote" class="lightnote how"></div>
       </div>
       <div id="groundBox" class="lightbox" hidden>

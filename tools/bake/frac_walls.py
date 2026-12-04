@@ -46,7 +46,12 @@ columns moved by move_columns), then add_walls changes it:
                    bCanStepUpOn, and its component's), the donor's painted-out fragments (EditorPaintedVisibleFragments)
                    dropped, at scale 1 whatever its donor's (as a ground shape's: unscale); its FragmentColumns by the
                    slabs' rule (slab_columns: the piece's own 96 x 96 x 192 grid from its lowest corner less one unit,
-                   a column for every cell, research/evidence/slab-audit.py);
+                   a column for every cell, research/evidence/slab-audit.py). It holds in battle unless its request's
+                   `breaksInBattle` (an older one's `breaksFurther`) lets blasts break it (the holding floors plan,
+                   B1 and B3: slab_holds): one that holds saves no FragmentColumns, the game's natives taking a
+                   fragment's health only through them (L1), every fragment of its mesh saved not destroyable (L2),
+                   and its component's bPreventChunkRemoval on; one that breaks keeps its columns and has the setting
+                   off, so a hole in battle is a real hole and the tiles over it follow;
   kind 'ground'    dict(kind, version 1, ground: ground.py's numbers): a patch, block or ramp (custom geometry plan,
                    M6) on a copy of one of the game's plain pieces (GROUND_CLASSES: a StaticMeshComponent, its
                    material the ground's): its mesh a plain static mesh by ground.build, its body setup (a box or a
@@ -975,22 +980,33 @@ def keeps_chunks(p, comp):
     return bool(p.effective(comp, 'bPreventChunkRemoval', False))
 
 
-def allow_chunk_removal(g, walker, data, start):
+def allow_chunk_removal(g, walker, data, start, keep=False):
     """A broken piece's component bytes with `bPreventChunkRemoval` saved off (F-138: while it is on, the fragments
-    saved painted out are drawn in the game, and a blast takes none away)."""
+    saved painted out are drawn in the game, and a blast takes none away), or on with `keep` (a made slab that holds)."""
     import native_lights
     return bytes(native_lights.set_property(walker, g, bytearray(data), start, 'bPreventChunkRemoval', 'BoolProperty',
-                                            None, b'\x00'))
+                                            None, b'\x01' if keep else b'\x00'))
+
+
+def slab_holds(generated):
+    """Whether a made piece's request `generated` holds in battle (the holding floors plan, B1): a made floor or roof
+    does, unless its `breaksInBattle` (or an older request's `breaksFurther`, D5) lets blasts break it; a made wall
+    never does."""
+    return (generated.get('kind') == 'fracSlab' and not generated.get('breaksInBattle')
+            and not generated.get('breaksFurther'))
 
 
 def broken_made(item, p, comp, out, name):
     """A made piece's blasts (`item`'s generated): the fragments they knock out (item['gone']), and whether it stays
-    whole in battle (item['whole']): its donor's component keeps its fragments (keeps_chunks) and the request doesn't
-    ask it to break further (`breaksFurther`). Such a piece gets its hole in its mesh (made_blasts.cut), a mesh of its
-    own name. Returns (out, its mesh name), cut or as built."""
+    whole in battle (item['whole']): a made slab that holds (slab_holds), or a wall whose donor's component keeps its
+    fragments (keeps_chunks) and whose request doesn't ask it to break further (`breaksFurther`). Such a piece gets its
+    hole in its mesh (made_blasts.cut), a mesh of its own name. Returns (out, its mesh name), cut or as built."""
     gone = made_blasts.hidden(out, item['generated'].get('blasts')) if item['generated']['kind'] in MADE else []
     item['gone'] = gone
-    item['whole'] = bool(gone) and keeps_chunks(p, comp) and not item['generated'].get('breaksFurther')
+    if item['generated']['kind'] == 'fracSlab':
+        item['whole'] = bool(gone) and slab_holds(item['generated'])
+    else:
+        item['whole'] = bool(gone) and keeps_chunks(p, comp) and not item['generated'].get('breaksFurther')
     if not item['whole']:
         return out, name
     mesh = made_blasts.cut(out['mesh'], gone)
@@ -1381,7 +1397,9 @@ def add_walls(g, p, items, grid, bake=True):
             built.append((item, comp_old, donor_mesh, template, out, ground.mesh_name(gen['ground'])))
             continue
         if gen['kind'] == 'fracSlab':
-            out, name = frac_slab.build(gen['slab'], template), frac_slab.mesh_name(gen['slab'])
+            # (one that holds in battle saves its fragments not destroyable, a mesh of its own name: B1's L2)
+            hold = slab_holds(item['generated'])
+            out, name = frac_slab.build(gen['slab'], template, hold=hold), frac_slab.mesh_name(gen['slab'], hold=hold)
         else:
             out, name = frac_wall.build(gen['wall'], template), frac_wall.mesh_name(gen['wall'])
         built.append((item, comp_old, donor_mesh, template, *broken_made(item, p, comp_old, out, name)))
@@ -1458,12 +1476,19 @@ def add_walls(g, p, items, grid, bake=True):
                 walker, g, bytearray(g.export_data(comp_new)), legacy_props.props_start(p.data, ec, p.names) - ec['off'],
                 'Materials', mats)))
         # a broken piece whose donor keeps its fragments: kept whole, its hole in its mesh (broken_made), or, asked to
-        # break further, let go of them (F-138)
-        unkept = bool(gone) and keeps_chunks(p, comp_old) and not item.get('whole')
-        if unkept:
+        # break further, let go of them (F-138). A made slab's setting follows whether it holds, whatever its donor's:
+        # on for one that holds, off for one that breaks in battle (the holding floors plan, B1 and B3)
+        keeps = keeps_chunks(p, comp_old)
+        holds = slab_holds(item['generated'])
+        if item['generated']['kind'] == 'fracSlab':
+            unkept, set_to = keeps and not holds, (holds if holds != keeps else None)
+        else:
+            unkept = bool(gone) and keeps and not item.get('whole')
+            set_to = False if unkept else None
+        if set_to is not None:
             ec = p.exports[comp_old - 1]
             g.relocate(comp_new, allow_chunk_removal(g, walker, g.export_data(comp_new),
-                                                     legacy_props.props_start(p.data, ec, p.names) - ec['off']))
+                                                     legacy_props.props_start(p.data, ec, p.names) - ec['off'], keep=set_to))
         if plain:
             records.append(dict(kind='ground', copy=info['actor'], original=item['original'], openings=[], group=0, retyped=retyped,
                                 label=item.get('label'), mesh=made[name], meshName=name, bodySetup=made[name] + 1,
@@ -1475,7 +1500,8 @@ def add_walls(g, p, items, grid, bake=True):
                                 shadowMap=shadow_record(p, shadow, sm)))
             continue
         slab = item['generated']['kind'] == 'fracSlab'
-        cols = made_columns(slab, boxes, [f['box'] for f in out['fragments']], matrix, grid)
+        # (a slab that holds has none: the natives take a fragment's health only through its columns, B1's L1)
+        cols = [] if holds else made_columns(slab, boxes, [f['box'] for f in out['fragments']], matrix, grid)
         actor = info['actor']
         e = p.exports[item['original'] - 1]
         start = legacy_props.props_start(p.data, e, p.names) - e['off']
@@ -1498,6 +1524,7 @@ def add_walls(g, p, items, grid, bake=True):
                             vertices=out['counts']['vertices'], triangles=out['counts']['triangles'],
                             solids=len(out['solids']), columns=len(cols), painted=paint is not None,
                             broken=len(gone), **({'chunksLet': True} if unkept else {}),
+                            **({'holds': True} if holds else {}),
                             **({'faceLooks': [dict(face=X, mesh=f['donor']['mesh'], map=f['donor']['map'],
                                                    side=f['f']['side'], painted=f['paint'] is not None)
                                               for X, f in sorted(faces.items())]} if faces else {}),
