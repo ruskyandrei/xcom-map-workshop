@@ -333,11 +333,19 @@ export function createSpawnsWiring({ $, boxEdgeAt, camera, controls, flashHint, 
   // The Mirror command (mirror.js, the size tool plan) on a picked spawn point: it stays on its tile (the plane goes
   // through it), and a drop-in point faces the mirrored way across the world's upright plane square to `axis`; one
   // undo step. A pod's facing aims nothing, and a no-spawn volume mirrored on itself is the same box: the hint says so.
-  // False where the point isn't one the project edits.
-  function mirrorSpawn(key, axis) {
+  // With `copy` (Shift), a mirrored copy would stand on the point's own tile: none is made, the point staying as it
+  // was, the hint saying why (only a drop-in point has a facing, and drop-in points are moved, not copied; any other
+  // copy would be the point again, as a Shift+drag that doesn't move makes none). False where the point isn't one the
+  // project edits.
+  function mirrorSpawn(key, axis, copy = false) {
     const e = spawnEntry(key);
     if (!e || !['base', 'copy'].includes(e.layer) || !spawnMovable(e)) return false;
     if (axis > 1) { flashHint('A spawn point stands on its tile: Mirror X or Y mirrors its facing'); return true; }
+    if (copy) {
+      const o = e.layer === 'copy' ? copyTemplateOf(missionMoves.get(key)) : e.record, why = o ? copyTemplateWhy(o) : 'it isn\'t copied';
+      flashHint(why ? `Not copied: ${why}` : 'Not copied: mirrored on its own tile it stands as it stood, so its copy would stand on it · Shift+drag an arrow drags off a copy');
+      return true;
+    }
     const yaw = spawnFacing(e);
     if (yaw === null) { flashHint('Mirrored on its own tile, it stands as it stood: only a drop-in point has a facing to mirror'); return true; }
     const turn = ((mirroredYaw(yaw, axis) - yaw) % 65536 + 98304) % 65536 - 32768;

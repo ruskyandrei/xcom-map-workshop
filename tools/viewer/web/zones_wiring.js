@@ -403,15 +403,26 @@ export function createZonesWiring({ $, banner, camera, controls, copyThing, edit
   const turnZone = dir => changeZone(pickedZone, (zones, k) => zoneTurn(k, dir)(zones), 'Turned the landing zone');
   // The Mirror command (mirror.js, the size tool plan) on the picked zone: it stays where it lands (the plane goes
   // through it) and faces the mirrored way across the world's upright plane square to `axis`, by quarter turns as a
-  // zone turns; one undo step. False with no zone picked here.
-  function mirrorZone(axis) {
+  // zone turns; one undo step. With `copy` (Shift), a mirrored copy instead, the zone staying: a copy as copyZone makes
+  // it, on the zone's own place facing the mirrored way, picked; none where the mirror doesn't change its facing (it
+  // would be the zone again, as a Shift+drag that doesn't move makes none). False with no zone picked here.
+  function mirrorZone(axis, copy = false) {
     const z = zonesPickedHere() ? pickedZoneNow() : null;
     if (!z) return false;
     if (axis > 1) { flashHint('A landing zone lands on the ground: Mirror X or Y mirrors its facing'); return true; }
     const yaw = yawOf(z.direction), quarters = ((Math.round((mirroredYaw(yaw, axis) - yaw) / QUARTER) % 4) + 4) % 4;
+    const facing = zoneTurn(0, quarters)([{ direction: z.direction }])[0].direction;
+    if (copy) {
+      if (!quarters) { flashHint('Not copied: mirrored where it lands, it faces as it faced, so its copy would be the zone itself · Shift+drag an arrow drags off a copy'); return true; }
+      const id = uuid();
+      changeZone(pickedZone, (zones, k) => { const { lwr, ew, ...rest } = zones[k]; zones.push({ ...rest, id, location: [...zones[k].location], direction: facing }); return zones; },
+                 `A mirrored copy of the landing zone, facing ${facing}, on the zone itself · drag it off by its arrows`);
+      pickZone(id);
+      return true;
+    }
     if (!quarters) { flashHint('Mirrored where it lands, it faces as it faced'); return true; }
     changeZone(pickedZone, (zones, k) => { let out = zones; for (let n = 0; n < quarters; n++) out = zoneTurn(k, 1)(out); return out; },
-               `Mirrored the landing zone: it faces ${zoneTurn(0, quarters)([{ direction: z.direction }])[0].direction}`);
+               `Mirrored the landing zone: it faces ${facing}`);
     return true;
   }
   // The picked zone as a copy carries it (Ctrl+C, Ctrl+X, the panel's Copy): its fields but its name and the plain EW

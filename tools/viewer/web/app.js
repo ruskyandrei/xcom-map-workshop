@@ -914,9 +914,11 @@ const { endTextureDrag, hoverTextureHandle, moveTextureDrag, pickSurface, showFa
 const { mirror } = createMirror({
   coverRecipe: () => coverRecipe(), flashHint, gizmo, pasteSnapshot, snapshot, applyWall, wallState, seedPointsOf,
   gridOrigin,
-  // (what the game keeps per tile, picked in its own view: the marks, a landing zone, a spawn point mirror themselves)
-  perTile: axis => (selected && gizmo.selection().length ? null
-    : diagonalOn && pickedMarks().length ? mirrorPicked(axis) : (pickedZone && mirrorZone(axis)) || (pickedSpawn && mirrorSpawn(pickedSpawn, axis)) || null) });
+  // (what the game keeps per tile, picked in its own view: the marks, a landing zone, a spawn point mirror themselves,
+  // or with Shift make their mirrored copies, `copy`)
+  perTile: (axis, copy) => (selected && gizmo.selection().length ? null
+    : diagonalOn && pickedMarks().length ? mirrorPicked(axis, copy)
+    : (pickedZone && mirrorZone(axis, copy)) || (pickedSpawn && mirrorSpawn(pickedSpawn, axis, copy)) || null) });
 for (const [k, axis] of [['mirrorX', 0], ['mirrorY', 1], ['mirrorZ', 2], ['volumeMirrorX', 0], ['volumeMirrorY', 1]])
   $(k).onclick = e => mirror(axis, { copy: e.shiftKey });
 // The Size tool (size_tool.js, the size tool plan): the gizmo's Size mode's white face handles, their drags and the piece

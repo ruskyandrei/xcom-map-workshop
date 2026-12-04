@@ -390,8 +390,10 @@ export function createDiagonalWiring({ $, camera, controls, flashHint, gizmo, gr
   // `axis` (0: x, 1: y) through the tile line or tile middle halfway across their tiles, so tiles land on tiles: each
   // to its mirrored tile, its corners the mirrored ones, full or half as they were; one undo step. The marks move
   // together (diagonal_marks.js moveMarks), so two picked marks may change tiles; a mark that isn't picked keeps its
-  // tile. False with nothing picked here.
-  function mirrorPicked(axis) {
+  // tile. With `copy` (Shift), mirrored copies on those tiles instead, the picked staying, the copies picked; refused
+  // whole, nothing changed, where a copy would land on a tile that has a mark (a picked one too: a tile has one mark).
+  // False with nothing picked here.
+  function mirrorPicked(axis, copy = false) {
     if (!editable() || !picked.size) return false;
     if (axis > 1) { flashHint('A diagonal cover mark belongs to its tile: Mirror X or Y mirrors it'); return true; }
     const list = marks().filter(x => picked.has(x.key) && x.kind !== 'deleted' && !withCopy(x));
@@ -399,6 +401,7 @@ export function createDiagonalWiring({ $, camera, controls, flashHint, gizmo, gr
     const span = list.map(m => m.tile[axis]), sum = Math.min(...span) + Math.max(...span);
     const moves = list.map(m => ({ from: m.tile, to: m.tile.map((v, k) => (k === axis ? sum - v : v)),
                                    toward: mirroredToward(m.toward, axis), low: mirroredToward(m.low, axis) }));
+    if (copy) { placeMarks(moves.map(v => ({ tile: v.to, toward: v.toward, low: v.low })), `mirrored across ${axis === 0 ? 'X' : 'Y'}`); return true; }
     const next = moveMarks(data, projectDiagonal, corner(), moves, diagonalCarried);
     if (!next) { flashHint('Not mirrored: a mark would land on a tile that has a mark not picked'); return true; }
     commit(next, `Mirrored ${list.length === 1 ? 'the mark' : `${list.length} marks`} across ${axis === 0 ? 'X' : 'Y'}`, moves.map(v => tileKey(v.to)));

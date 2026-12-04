@@ -23,6 +23,8 @@ browser_smoke.py --only <name> on a server of its own, never the main one.
   copied mirrored by Shift+Alt+X, and the Size button is dimmed for it with the reason, as in a map.
 - mirror-tiles (the size tool review): Mirror on what the game keeps per tile, picked in its view. Two diagonal cover
   marks side by side change tiles across the tile line between them, their corners mirrored, full and half kept.
+  Shift makes mirrored copies and leaves what is picked: marks' copies on free tiles (refused whole onto a mark), a
+  landing zone's on the zone facing the mirrored way (none where its facing stays), a spawn point's none.
 """
 
 # One of the map's own pieces that sizes plainly: a single-component level piece or static mesh, drawn, not linked to
@@ -531,7 +533,7 @@ def check_builder_mirror(browser, url, open_viewer):
     return dict(builder=True)
 
 
-# two marks of the project's own put on tiles of the grid (`marks`: [tile, toward, low]), as a project saves them
+# marks of the project's own put on tiles of the grid (`marks`: [tile, toward, low]), as a project saves them
 PUT_MARKS = """async marks => {
   const g = viewer.data.tileGrid, c = g.tiles ?? g.origin.map(v => v - 1), at = t => t.map((v, k) => c[k] + [96, 96, 64][k] * (v + 0.5));
   const s = viewer.editState();
@@ -539,27 +541,86 @@ PUT_MARKS = """async marks => {
   await viewer.applyState(s);
 }"""
 MARKS_NOW = "() => viewer.diagonalMarks().filter(m => m.kind !== 'deleted').map(m => [m.key, m.toward, m.low]).sort()"
+DEPTH = "() => viewer.gizmo.undoDepth()"
+
+
+def hint_of(page):
+    return page.locator('#dragHint').text_content()
 
 
 def check_mirror_tiles(browser, url, open_viewer):
-    """Mirror on the things the game keeps per tile, picked in their views: two diagonal cover marks side by side
-    mirrored across the tile line between them change tiles, each with its corners mirrored and its full or half cover
-    kept, as one undo step (review finding 7: each was refused, the other standing on its tile)."""
+    """Mirror on the things the game keeps per tile, picked in their views (the size tool review):
+    - two diagonal cover marks side by side mirrored across the tile line between them change tiles, each with its
+      corners mirrored and its full or half cover kept, as one undo step (finding 7: each was refused, the other
+      standing on its tile);
+    - Shift makes mirrored copies and leaves what is picked as it was (finding 6: the originals were mirrored and no
+      copy made): marks' copies on the mirrored tiles, picked, one undo step, refused whole where a copy would land on a
+      mark; a landing zone's copy on the zone's own place facing the mirrored way, picked, one undo step, none where its
+      facing doesn't change; a spawn point's none, the hint saying why."""
     errors = []
     page = open_viewer(browser, url, errors)
     result = {}
-    page.evaluate(PUT_MARKS, [[[10, 10, 0], [[-1, -1]], []], [[11, 10, 0], [[1, 1]], [[1, 1]]]])
+    page.evaluate(PUT_MARKS, [[[10, 10, 0], [[-1, -1]], []], [[11, 10, 0], [[1, 1]], [[1, 1]]], [[12, 12, 0], [[-1, 1]], []]])
     page.evaluate('viewer.setDiagonalShown(true)')
     assert page.evaluate('k => viewer.pickMarks(k)', ['10,10,0', '11,10,0']) == ['10,10,0', '11,10,0']
-    before, depth = page.evaluate(MARKS_NOW), page.evaluate("() => viewer.gizmo.undoDepth()")
+    before, depth = page.evaluate(MARKS_NOW), page.evaluate(DEPTH)
     page.evaluate('document.activeElement?.blur?.()')
     page.keyboard.press('Alt+X')
     swapped = page.evaluate(MARKS_NOW)
-    assert swapped == [['10,10,0', [[-1, 1]], [[-1, 1]]], ['11,10,0', [[1, -1]], []]], (swapped, page.locator('#dragHint').text_content())
-    assert page.evaluate("() => viewer.gizmo.undoDepth()") == depth + 1 and sorted(page.evaluate('viewer.pickedMarks()')) == ['10,10,0', '11,10,0']
+    assert swapped == [['10,10,0', [[-1, 1]], [[-1, 1]]], ['11,10,0', [[1, -1]], []], ['12,12,0', [[-1, 1]], []]], (swapped, hint_of(page))
+    assert page.evaluate(DEPTH) == depth + 1 and sorted(page.evaluate('viewer.pickedMarks()')) == ['10,10,0', '11,10,0']
     page.keyboard.press('Control+z')
     assert page.evaluate(MARKS_NOW) == before
     result['marks'] = swapped
+    # their mirrored copies would land on each other: refused whole, nothing changed
+    page.keyboard.press('Shift+Alt+X')
+    assert page.evaluate(MARKS_NOW) == before and page.evaluate(DEPTH) == depth, page.evaluate(MARKS_NOW)
+    assert hint_of(page).startswith('Not mirrored across X'), hint_of(page)
+    # two marks in rows of their own: their copies on the free mirrored tiles, picked, the originals as they were
+    assert page.evaluate('k => viewer.pickMarks(k)', ['10,10,0', '12,12,0']) == ['10,10,0', '12,12,0']
+    page.keyboard.press('Shift+Alt+X')
+    copies = page.evaluate(MARKS_NOW)
+    assert copies == sorted(before + [['12,10,0', [[1, -1]], []], ['10,12,0', [[1, 1]], []]]), (copies, hint_of(page))
+    assert page.evaluate(DEPTH) == depth + 1 and sorted(page.evaluate('viewer.pickedMarks()')) == ['10,12,0', '12,10,0']
+    page.keyboard.press('Control+z')
+    assert page.evaluate(MARKS_NOW) == before
+    result['markCopies'] = len(copies) - len(before)
+    page.evaluate('viewer.setDiagonalShown(false)')
+    # a landing zone's mirrored copy: on the zone, facing the mirrored way, picked; the zone as it was; one undo step
+    page.evaluate('viewer.setZonesShown(true)')
+    zones = page.evaluate('viewer.zones()')
+    z = next(z for z in zones if z['direction'] in ('north', 'south'))
+    page.evaluate('id => viewer.pickZone(id)', z['id'])
+    depth = page.evaluate(DEPTH)
+    page.keyboard.press('Shift+Alt+X')
+    after = page.evaluate('viewer.zones()')
+    copy = next((x for x in after if x['id'] not in {y['id'] for y in zones}), None)
+    assert copy and len(after) == len(zones) + 1, (len(zones), len(after), hint_of(page))
+    assert next(x for x in after if x['id'] == z['id'])['direction'] == z['direction'], 'the zone as it was'
+    assert copy['direction'] == {'north': 'south', 'south': 'north'}[z['direction']] and copy['location'] == z['location'], copy
+    assert page.evaluate('viewer.pickedZone()') == copy['id'] and page.evaluate(DEPTH) == depth + 1
+    page.keyboard.press('Control+z')
+    assert len(page.evaluate('viewer.zones()')) == len(zones)
+    # across Y it faces as it faced: no copy, the hint says why
+    page.evaluate('id => viewer.pickZone(id)', z['id'])
+    page.keyboard.press('Shift+Alt+Y')
+    assert len(page.evaluate('viewer.zones()')) == len(zones) and page.evaluate(DEPTH) == depth, hint_of(page)
+    assert hint_of(page).startswith('Not copied'), hint_of(page)
+    result['zone'] = [z['direction'], copy['direction']]
+    page.evaluate('viewer.pickZone(null); viewer.setZonesShown(false)')
+    # a spawn point's mirrored copy would stand on it (a pod has no facing; a drop-in point is moved, not copied): none
+    page.evaluate('viewer.setSpawnsShown(true)')
+    spawns = page.evaluate('viewer.spawns()')
+    for kind in ('pod', 'dropIn'):
+        s = next((s for s in spawns if s['layer'] == 'base' and s['kind'] == kind), None)
+        if not s:
+            continue
+        page.evaluate('k => viewer.pickSpawn(k)', s['key'])
+        moves = page.evaluate('viewer.missionMoves().length')
+        page.keyboard.press('Shift+Alt+X')
+        assert page.evaluate('viewer.missionMoves().length') == moves and page.evaluate(DEPTH) == depth, (kind, hint_of(page))
+        assert hint_of(page).startswith('Not copied'), (kind, hint_of(page))
+        result[kind] = hint_of(page)
     page.close()
     assert not errors, errors
     return result
