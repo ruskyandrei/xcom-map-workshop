@@ -1052,15 +1052,17 @@ export function facedMaterials(own, faces, meshes) {
 }
 /** A made wall's numbers in the one spelling its mesh's key and request use (generated.py wall_numbers: its look's own
  *  storeys left out), with its end styles where they are joined (`ends`, worked out from where it stands:
- *  made_handles.js refreshJoins; two free ends left out). */
-export const madeWallNumbers = (w, ends = null) => {
+ *  made_handles.js refreshJoins; two free ends left out) and its posts' strips where it has some (`posts`, heldStrips
+ *  of madeWallPosts: the holding floors plan, Part D). */
+export const madeWallNumbers = (w, ends = null, posts = null) => {
   // (an older wall's ends are styles; a free-form wall's leaning end, left from before an undo took the wall back to
   // the older form, is a free end until its joins are worked out again: made_handles.js refreshJoins)
   const styles = ends?.map(e => (typeof e === 'string' ? e : 'free'));
   return { x0: w.x0, x1: w.x1, openings: (w.openings ?? []).map(o => ({ x0: o.x0, x1: o.x1, z0: o.z0, z1: o.z1 })),
            seed: w.seed ?? 1, ...(w.storeys !== undefined && w.storeys !== wallSpec(w).storeys ? { storeys: w.storeys } : {}),
            ...(w.look && w.look !== WALL_LOOKS[0].id ? { look: spelledLook(w.look) } : {}),
-           ...(styles && (styles[0] !== 'free' || styles[1] !== 'free') ? { ends: styles } : {}) };
+           ...(styles && (styles[0] !== 'free' || styles[1] !== 'free') ? { ends: styles } : {}),
+           ...(posts?.length ? { posts: posts.map(([a, b]) => [a, b]) } : {}) };
 };
 /** A made wall's mesh bounds (the mesh form's [centre, half sizes, radius]): its solid between its ends' insets
  *  (tools/bake/frac_wall.py RECIPE), its look's height and thickness. */

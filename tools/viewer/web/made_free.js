@@ -167,16 +167,18 @@ const ENDPOINT = { fracWall: ['fracwall', 'wall'], fracSlab: ['fracslab', 'slab'
 const DEFAULT_LOOK = { fracWall: WALL_LOOKS[0].id, fracSlab: SLAB_LOOKS[0].id, ground: GROUND_LOOKS[0].id };
 /** Free-form numbers in the one spelling their mesh's key and request use: the extents, the kind's own fields, a look
  *  other than the default (spelled as generated.py donor_look), the mapping, a wall's end styles where it is joined
- *  (`ends`: madeWallJoins', two free ends left out) and the sides of its look its faces show where one shows the other
+ *  (`ends`: madeWallJoins', two free ends left out), its posts' strips where it has some (`posts`: walls.js heldStrips of
+ *  madeWallPosts, the holding floors plan's Part D) and the sides of its look its faces show where one shows the other
  *  (`sides`, walls.js tidySides). With the piece's pose ({ location, rotation }), its
  *  surfaces aligned to the world carry where it stands on their axes (`mappingOrigin`, as the compiler's lowering
  *  gives the Build: made_edits.free_generated). */
-export function freeNumbers(kind, n, ends = null, pose = null) {
+export function freeNumbers(kind, n, ends = null, pose = null, posts = null) {
   const out = { free: 1, x0: n.x0, x1: n.x1, y0: n.y0, y1: n.y1, z0: n.z0, z1: n.z1, seed: n.seed ?? 1 };
   if (kind === 'fracWall') {
     out.tall = n.tall ?? 'repeat';
     out.openings = (n.openings ?? []).map(o => ({ x0: o.x0, x1: o.x1, z0: o.z0, z1: o.z1 }));
     if (ends && (ends[0] !== 'free' || ends[1] !== 'free')) out.ends = ends.map(e => (typeof e === 'string' ? e : { inset: e.inset, lean: e.lean }));
+    if (posts?.length) out.posts = posts.map(([a, b]) => [a, b]);
     const sides = tidySides(n.sides, ownMesh(n));
     if (sides) out.sides = sides;
   } else if (kind === 'fracSlab') out.holes = (n.holes ?? []).map(h => ({ x0: h.x0, x1: h.x1, y0: h.y0, y1: h.y1 }));
@@ -205,9 +207,9 @@ export function freeBounds(kind, n, ends = null) {
   return [(b[0] + b[1]) / 2, (b[2] + b[3]) / 2, (b[4] + b[5]) / 2, ...h, Math.hypot(...h)];
 }
 /** A free-form piece's mesh: { key, url, bounds, sections } (its blasts, a wall's or slab's, in its key and request; its
- *  pose, for a surface aligned to the world: freeNumbers). */
-export function freeMesh(kind, n, ends = null, blasts = null, pose = null) {
-  const [path, param] = ENDPOINT[kind], numbers = freeNumbers(kind, n, ends, pose), broken = kind === 'ground' ? { key: '', query: {} } : blastQuery(blasts);
+ *  pose, for a surface aligned to the world, and a wall's posts: freeNumbers). */
+export function freeMesh(kind, n, ends = null, blasts = null, pose = null, posts = null) {
+  const [path, param] = ENDPOINT[kind], numbers = freeNumbers(kind, n, ends, pose, posts), broken = kind === 'ground' ? { key: '', query: {} } : blastQuery(blasts);
   // (a wall's faces of other looks: their sections after its own, wall_faces.js)
   const sections = kind === 'fracWall' ? faceSections(n) : kind === 'fracSlab' ? slabLookOf(n)?.sections ?? 2 : 1;
   return { key: `made:${path}:${JSON.stringify(numbers)}${broken.key}`, sections, bounds: freeBounds(kind, n, ends),

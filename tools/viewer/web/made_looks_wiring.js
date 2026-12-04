@@ -274,7 +274,8 @@ export function createMadeLooksWiring({ $, applyWall, assetUrl, boundsOf, camera
         // shows no other look on its faces either)
         delete numbers.plain;
         if (look.plain) { numbers.plain = true; delete numbers.look; delete numbers.sides; }
-        const was = stateOfRoot(r.userData), broken = gen.blasts ? { blasts: gen.blasts, ...(gen.breaksFurther ? { breaksFurther: true } : {}) } : {};
+        const was = stateOfRoot(r.userData), broken = { ...(gen.blasts ? { blasts: gen.blasts, ...(gen.breaksFurther ? { breaksFurther: true } : {}) } : {}),
+                                                     ...(gen.posts === false ? { posts: false } : {}) };
         return { source: template, matrix: movedMatrix(template, state.location, state.rotation),
                  state: { ...was, generated: { kind: gen.kind, version: gen.version, [kind]: numbers, ...broken } } };
       }
@@ -285,8 +286,9 @@ export function createMadeLooksWiring({ $, applyWall, assetUrl, boundsOf, camera
         const { storeys: _, ...rest } = openingsInLook(gen[kind], numbers);
         numbers = withStoreys(rest, storeysInLook(gen[kind], rest)).wall;
       }
-      // (its flags, tint and blasts stay with it: only its look changes; piece_records.js)
-      const was = stateOfRoot(r.userData), broken = gen.blasts ? { blasts: gen.blasts, ...(gen.breaksFurther ? { breaksFurther: true } : {}) } : {};
+      // (its flags, tint, blasts and posts turned off stay with it: only its look changes; piece_records.js)
+      const was = stateOfRoot(r.userData), broken = { ...(gen.blasts ? { blasts: gen.blasts, ...(gen.breaksFurther ? { breaksFurther: true } : {}) } : {}),
+                                                     ...(gen.posts === false ? { posts: false } : {}) };
       return { source: template, matrix: movedMatrix(template, state.location, state.rotation),
                state: { ...was, generated: { ...madeRequest(gen.kind, l, numbers, Boolean(look.plain)), ...broken } } };
     });

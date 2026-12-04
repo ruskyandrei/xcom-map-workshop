@@ -5,9 +5,9 @@
 //   made in (wallLookOf, lookWall) and its look's donor as a template (wallTemplate);
 // - the piece as it is now (wallState) and changing it: its mesh's record (madeMesh, madeWallMesh), a state put on it
 //   with its mesh drawn anew (applyWall), one undo step (setWall, changeWall), and where made walls meet, their ends
-//   worked out again after every change (refreshJoins);
+//   and posts worked out again after every change (refreshJoins);
 // - the picked made piece's handles (handleWall, wallHandlesNow, groundHandlesNow, slabHandlesNow, updateWallHandles,
-//   wallHandleNear, hoverWallHandle) and their drags (startWallDrag, moveWallDrag, moveSlabDrag, moveGroundDrag,
+//   wallHandleNear, hoverWallHandle; a picked wall's posts outlined, updatePostOutlines) and their drags (startWallDrag, moveWallDrag, moveSlabDrag, moveGroundDrag,
 //   endWallDrag), a drag's meshes asked of the server one at a time (applyWallSoon, dropQueuedWall);
 // - a rock's corners asked of the server (rockCornersOf) and one moved with a gizmo of its own (pickRockPoint,
 //   releaseRockPoint, placePointGizmo, cancelPointDrag).
@@ -36,7 +36,7 @@ import { moveWords, stepped, stepsOf, stepWords } from './snap_steps.js';
 import { targetKey } from './project.js';
 import { blastQuery, facedMaterials, madeBounds, madeSlabNumbers, madeWallNumbers, movedOpening, OPENING as GAP, openingParts,
          openingWords, slabBounds, slabLookOf, sortedOpenings, storeysOf, storeyWords, toolSlab, toolWall, WALL,
-         WALL_LOOKS, madeWallJoins, wallSpec, wallTop } from './walls.js';
+         WALL_LOOKS, heldStrips, madeWallJoins, madeWallPosts, wallSpec, wallTop } from './walls.js';
 import { plural, short } from './dom_words.js';
 import { joinBusy } from './view_gizmo.js';
 import { faceLooks, faceSections } from './wall_faces.js';
@@ -99,12 +99,13 @@ export function createMadeHandles({ actorPose, alongLine, assetUrl, camera, cont
     const at = slabSolid(root, false);
     return at && slabTurned(at.rotation) ? slabSteps([at.solid], z0, z1, at.corner).map(box => ({ box })) : null;
   }
-  // The mesh record for a made wall's numbers (as madeShape makes it) and end styles, its key; `pose` where it stands
-  // ({ location, rotation }: a free-form piece's surface aligned to the world is drawn from there).
-  function madeMesh(o, generated, ends = null, pose = null) {
+  // The mesh record for a made wall's numbers (as madeShape makes it), end styles and posts' strips, its key; `pose`
+  // where it stands ({ location, rotation }: a free-form piece's surface aligned to the world is drawn from there).
+  function madeMesh(o, generated, ends = null, pose = null, posts = null) {
     if (isFree(generated)) {
       // (a free-form piece: made_free.js's spelling and bounds, the same endpoints)
-      const m = freeMesh(generated.kind, generated[{ fracWall: 'wall', fracSlab: 'slab', ground: 'ground' }[generated.kind]], ends, generated.blasts, pose);
+      const m = freeMesh(generated.kind, generated[{ fracWall: 'wall', fracSlab: 'slab', ground: 'ground' }[generated.kind]], ends, generated.blasts, pose,
+                         generated.kind === 'fracWall' ? posts : null);
       if (!data.meshes[m.key]) data.meshes[m.key] = { ...data.meshes[o.mesh], url: m.url, bounds: m.bounds };
       return m.key;
     }
@@ -114,7 +115,7 @@ export function createMadeHandles({ actorPose, alongLine, assetUrl, camera, cont
         data.meshes[key] = { ...data.meshes[o.mesh], url: `/generated/ground.glb?${new URLSearchParams({ ground: JSON.stringify(numbers) })}`, bounds: groundBounds(numbers) };
       return key;
     }
-    if (generated.kind !== 'fracSlab') return madeWallMesh(o, generated.wall, ends, generated.blasts);
+    if (generated.kind !== 'fracSlab') return madeWallMesh(o, generated.wall, ends, generated.blasts, posts);
     // (its blasts, B5, in its key and request)
     const numbers = madeSlabNumbers(generated.slab), broken = blastQuery(generated.blasts);
     const key = `made:fracslab:${JSON.stringify(numbers)}${broken.key}`;
@@ -122,8 +123,8 @@ export function createMadeHandles({ actorPose, alongLine, assetUrl, camera, cont
       data.meshes[key] = { ...data.meshes[o.mesh], url: `/generated/fracslab.glb?${new URLSearchParams({ slab: JSON.stringify(numbers), ...broken.query })}`, bounds: slabBounds(numbers) };
     return key;
   }
-  function madeWallMesh(o, wall, ends = null, blasts = null) {
-    const numbers = madeWallNumbers(wall, ends), broken = blastQuery(blasts);
+  function madeWallMesh(o, wall, ends = null, blasts = null, posts = null) {
+    const numbers = madeWallNumbers(wall, ends, posts), broken = blastQuery(blasts);
     const key = `made:fracwall:${JSON.stringify(numbers)}${broken.key}`;
     if (!data.meshes[key]) {
       const was = data.meshes[o.mesh];
@@ -134,8 +135,10 @@ export function createMadeHandles({ actorPose, alongLine, assetUrl, camera, cont
   }
   // ---- joined walls (custom geometry plan, M3 item 2; the improvements plan's 4.7): where made walls meet, each end's
   // style follows (madeWallJoins, the compiler's made_wall_joins: a free-form wall's ends mitred or leaning at any
-  // angle), worked out again after every change and never saved (the Build works it out the same way); a wall whose
-  // ends changed is drawn anew. root.userData.joins: its { ends, joins } now.
+  // angle), worked out again after every change and never saved (the Build works it out the same way); so are its
+  // posts (the holding floors plan, Part D: madeWallPosts, the compiler's wall_posts.py, as its solid holds them,
+  // heldStrips), the strips by its joints no blast breaks, which its mesh is cut at. A wall whose ends or posts changed
+  // is drawn anew. root.userData.joins: its { ends, joins, posts } now.
   let joinsQueued = false;
   function refreshJoins() {
     if (joinsQueued) return;
@@ -144,12 +147,15 @@ export function createMadeHandles({ actorPose, alongLine, assetUrl, camera, cont
       joinsQueued = false;
       const walls = [...roots.values()].filter(r => isMadeWall(r.userData.source) && !r.userData.deleted
         && r.userData.source.added.generated.kind === 'fracWall');
-      const found = madeWallJoins(walls.map(r => ({ key: r.userData.source.id, wall: r.userData.source.added.generated.wall,
-                                                    ...actorPose(r.userData.source, r.matrix) })));
+      const entries = walls.map(r => ({ key: r.userData.source.id, wall: r.userData.source.added.generated.wall,
+                                        posts: r.userData.source.added.generated.posts, ...actorPose(r.userData.source, r.matrix) }));
+      const found = madeWallJoins(entries), posts = madeWallPosts(entries, found);
       for (const r of walls) {
-        const now = found[r.userData.source.id], was = r.userData.joins?.ends ?? ['free', 'free'];
+        const id = r.userData.source.id, was = r.userData.joins;
+        const now = { ...found[id], posts: heldStrips(posts[id] ?? [], r.userData.source.added.generated.wall, found[id].ends) };
         r.userData.joins = now;
-        if (JSON.stringify(now.ends) !== JSON.stringify(was)) applyWall(r, wallState(r));
+        if (JSON.stringify(now.ends) !== JSON.stringify(was?.ends ?? ['free', 'free'])
+            || JSON.stringify(now.posts) !== JSON.stringify(was?.posts ?? [])) applyWall(r, wallState(r));
         else if (selected === r.userData.source.id && JSON.stringify(now.joins) !== JSON.stringify(r.userData.joinsShown ?? [])) wallPanel(r);
       }
     });
@@ -169,7 +175,7 @@ export function createMadeHandles({ actorPose, alongLine, assetUrl, camera, cont
     state = { ...state, generated: versionedGround(state.generated) };
     const o = root.userData.source;
     o.added = { ...o.added, generated: structuredClone(state.generated) };
-    const key = madeMesh(o, state.generated, root.userData.joins?.ends, state), was = root.userData.drawnMesh ?? o.mesh;
+    const key = madeMesh(o, state.generated, root.userData.joins?.ends, state, root.userData.joins?.posts), was = root.userData.drawnMesh ?? o.mesh;
     o.mesh = key;
     gizmo.applyMatrices([root], [movedMatrix(o, state.location, state.rotation)]);
     root.updateMatrixWorld(true);
@@ -488,6 +494,7 @@ export function createMadeHandles({ actorPose, alongLine, assetUrl, camera, cont
   // (a piece whose Texture mapping fold is open shows its surface's handles instead: made_mapping_wiring.js)
   const texturing = root => texturePicked?.id === root?.userData.source.id;
   function updateWallHandles() {
+    updatePostOutlines();
     const root = wallDrag?.root ?? handleWall();
     wallHandleLayer.visible = Boolean(root) && !texturing(root) && !gizmo.controls.dragging && !pointGizmo.dragging;
     if (!wallHandleLayer.visible) { if (wallHover) hoverWallHandle(null); return; }
@@ -515,6 +522,36 @@ export function createMadeHandles({ actorPose, alongLine, assetUrl, camera, cont
     });
     for (; n < 2 * STEMS; n++) stems.setXYZ(n, 0, 0, 0);
     stems.needsUpdate = true;
+  }
+  // ---- a picked made wall's posts (the holding floors plan, Part D): each strip by a joint that no blast breaks in
+  // battle outlined thinly in the selection's colour while the wall is picked on its own, the box its posts' fragments
+  // fill (the wall's faces, bottom and top, the strip along it); refreshJoins works the strips out.
+  const POST_EDGES = [[0, 1], [1, 3], [3, 2], [2, 0], [4, 5], [5, 7], [7, 6], [6, 4], [0, 4], [1, 5], [2, 6], [3, 7]];
+  const postOutlines = new THREE.LineSegments(new THREE.BufferGeometry(),
+                                              new THREE.LineBasicMaterial({ color: 0x96e5d7, transparent: true, opacity: 0.9, depthTest: false }));
+  postOutlines.renderOrder = 8; postOutlines.raycast = () => {}; postOutlines.frustumCulled = false; postOutlines.visible = false;
+  postOutlines.name = 'madeWallPosts';      // (the browser checks find it by its name: browser_walls.py)
+  world.add(postOutlines);
+  let postsShown = '';
+  function updatePostOutlines() {
+    const root = madeWallRoot(selected), strips = root?.userData.joins?.posts ?? [];
+    postOutlines.visible = Boolean(root && strips.length && root.visible && !root.userData.deleted && gizmo.picks().ids.length === 1);
+    if (!postOutlines.visible) return;
+    const w = root.userData.source.added.generated.wall, free = w.free === 1, spec = wallSpec(w);
+    const [y0, y1] = free ? [w.y0, w.y1] : [-spec.half, spec.half], [z0, z1] = free ? [w.z0, w.z1] : [spec.bottom, wallTop(w)];
+    root.updateMatrixWorld(true);
+    const key = JSON.stringify([strips, y0, y1, z0, z1, root.matrixWorld.elements]);
+    if (key === postsShown) return;
+    postsShown = key;
+    const points = [];
+    for (const [a, b] of strips) {
+      const corners = [];
+      for (const z of [z0, z1]) for (const y of [y0, y1]) for (const x of [a, b]) corners.push(new THREE.Vector3(x, z, y).applyMatrix4(root.matrixWorld));
+      for (const [i, j] of POST_EDGES) points.push(corners[i], corners[j]);
+    }
+    // (a new geometry each time: a buffer's size is fixed once made)
+    postOutlines.geometry.dispose();
+    postOutlines.geometry = new THREE.BufferGeometry().setFromPoints(points);
   }
   function wallHandleNear(x, y) {
     const root = handleWall();
@@ -723,7 +760,8 @@ export function createMadeHandles({ actorPose, alongLine, assetUrl, camera, cont
       if (!isFree(g) || r.userData.deleted || wallDrag?.root === r) continue;
       const n = g[KIND_KEY[g.kind]];
       if (!Object.values(n?.mapping?.surfaces ?? {}).some(s => s?.world === true)) continue;
-      const key = freeMesh(g.kind, n, r.userData.joins?.ends, g.blasts, actorPose(r.userData.source, r.matrix)).key;
+      const key = freeMesh(g.kind, n, r.userData.joins?.ends, g.blasts, actorPose(r.userData.source, r.matrix),
+                           g.kind === 'fracWall' ? r.userData.joins?.posts : null).key;
       if (key !== r.userData.source.mesh && key !== r.userData.failedMesh) applyWall(r, wallState(r));
     }
   }
