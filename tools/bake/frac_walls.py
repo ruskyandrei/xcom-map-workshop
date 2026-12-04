@@ -36,7 +36,9 @@ columns moved by move_columns), then add_walls changes it:
                      along the wall and each storey it reaches; a column lists the fragments whose box overlaps its
                      box (the tile along the wall, the storey, the wall's thickness), each with its lowest corner's
                      height (MinZ), lowest first; its box is the tile (cut to the wall's ends), the storey, and across
-                     the wall the listed fragments' boxes together. A wall turned off the quarter turns has them by the
+                     the wall the listed fragments' boxes together. Its posts' fragments (frac_wall's `post`, the strips
+                     where it meets other made walls: the holding floors plan, Part D) are listed in none, so no blast
+                     takes them (research/native/frac-hold.md). A wall turned off the quarter turns has them by the
                      same rule in its own frame (turned_columns: a tile along its own line, F-145). Its list of the
                      pieces that go with it starts empty (door_columns and group_columns fill it); its neighbours'
                      columns, by the game's rule (neighbour_columns);
@@ -157,9 +159,9 @@ def check(generated):
     wall = generated.get('wall')
     if not isinstance(wall, dict) or not all(isinstance(wall.get(k), (int, float)) for k in ('x0', 'x1')):
         raise ValueError('a generated wall needs its ends, x0 and x1')
-    for key, what in (('ends', 'end styles'), ('look', 'look')):
+    for key, what in (('ends', 'end styles'), ('posts', 'posts'), ('look', 'look')):
         if key in wall and generated.get('version', 1) < 2:
-            raise ValueError("a generated wall's %s come%s with request version 2" % (what, '' if key == 'ends' else 's'))
+            raise ValueError("a generated wall's %s come%s with request version 2" % (what, 's' if key == 'look' else ''))
     donor_look('fracWall', wall, generated.get('version', 1), 3)
     R = frac_wall.look_of(wall)
     # (the shortest wall and its storeys by its look: the Bar look's 40 units, one or two storeys)
@@ -172,6 +174,7 @@ def check(generated):
     if wall.get('storeys', max(storeys)) not in storeys:
         raise ValueError('a generated wall of %r storeys (it has %s)' % (wall.get('storeys'), ' or '.join(map(str, storeys))))
     frac_wall.ends_of(wall)
+    frac_wall.posts_of(wall)
     for o in wall.get('openings') or []:
         if not all(isinstance(o.get(k), (int, float)) for k in ('x0', 'x1', 'z0', 'z1')) \
                 or not (wall['x0'] <= o['x0'] < o['x1'] <= wall['x1']) or not o['z0'] < o['z1']:
@@ -351,10 +354,12 @@ def made_component(p, actor, generated):
 
 
 # ---------------------------------------------------------------------------------------------------- columns
-def columns(frag_boxes, grid):
+def columns(frag_boxes, grid, held=()):
     """The fragment columns of a wall whose fragments have the world boxes `frag_boxes` ([x0, x1, y0, y1, z0, z1]),
     by F0's rule on the game's tile grid (grid: native_copy.level_grid's; the tiles counted from its corner tx, ty,
-    tz): [dict(box, frags: [(fragment, minZ)] lowest first)], along the wall then up."""
+    tz): [dict(box, frags: [(fragment, minZ)] lowest first)], along the wall then up. The fragments `held` (a made
+    wall's posts, the holding floors plan's L1) are listed in none: the battle takes a fragment's health only through
+    its columns; a column that would list nothing else is none."""
     lo = [min(b[2 * k] for b in frag_boxes) for k in range(3)]
     hi = [max(b[2 * k + 1] for b in frag_boxes) for k in range(3)]
     along = 0 if hi[0] - lo[0] >= hi[1] - lo[1] else 1
@@ -375,8 +380,8 @@ def columns(frag_boxes, grid):
             probe[2 * along:2 * along + 2] = [a0, a1]
             probe[2 * across:2 * across + 2] = [lo[across], hi[across]]
             probe[4:6] = [z0, z1]
-            listed = [f for f, b in enumerate(frag_boxes)
-                      if all(min(b[2 * k + 1], probe[2 * k + 1]) - max(b[2 * k], probe[2 * k]) > 0 for k in range(3))]
+            listed = [f for f, b in enumerate(frag_boxes) if f not in held
+                      and all(min(b[2 * k + 1], probe[2 * k + 1]) - max(b[2 * k], probe[2 * k]) > 0 for k in range(3))]
             if not listed:
                 continue
             box = list(probe)
@@ -397,7 +402,7 @@ def turned(matrix):
     return bool(upright and min(abs(x[0]), abs(x[1])) > 1e-9 * np.linalg.norm(x))
 
 
-def turned_columns(local_boxes, matrix, grid):
+def turned_columns(local_boxes, matrix, grid, held=()):
     """The fragment columns of a made wall turned off the quarter turns (turned), F0's rule in the wall's own frame
     (F-145): its fragments have the boxes `local_boxes` in its mesh's frame (frac_wall.build's) and stand by the 4 x 4
     `matrix`. A column is a tile along the wall's own line, counted from its fragments' lowest corner along it less one
@@ -406,7 +411,8 @@ def turned_columns(local_boxes, matrix, grid):
     storey, each with its world MinZ, lowest first; its box is the world box round its stretch (cut to the wall's ends)
     across the listed fragments' reach, at the storey's heights. Columns on the world's axes (columns) would each list
     fragments from much of a slanting wall's length, with a box reaching places none of them stand, so a blast near
-    the box broke fragments far from it. [dict(box, frags)], along the wall then up, as columns gives."""
+    the box broke fragments far from it. [dict(box, frags)], along the wall then up, as columns gives; the fragments
+    `held` listed in none, as columns has them."""
     m = np.asarray(matrix, float)
     world = [world_box(b, m) for b in local_boxes]
     lo, hi = min(b[0] for b in local_boxes), max(b[1] for b in local_boxes)
@@ -421,8 +427,8 @@ def turned_columns(local_boxes, matrix, grid):
             continue
         for s in range(zfirst, zlast):
             z0, z1 = grid['tz'] + STOREY * s, grid['tz'] + STOREY * (s + 1)
-            listed = [f for f, (b, w) in enumerate(zip(local_boxes, world))
-                      if min(b[1], a1) - max(b[0], a0) > 0 and min(w[5], z1) - max(w[4], z0) > 0]
+            listed = [f for f, (b, w) in enumerate(zip(local_boxes, world)) if f not in held
+                      and min(b[1], a1) - max(b[0], a0) > 0 and min(w[5], z1) - max(w[4], z0) > 0]
             if not listed:
                 continue
             across = [min(local_boxes[f][2] for f in listed), max(local_boxes[f][3] for f in listed)]
@@ -463,16 +469,16 @@ def slab_columns(frag_boxes):
     return out
 
 
-def made_columns(slab, frag_boxes, local_boxes, matrix, grid):
+def made_columns(slab, frag_boxes, local_boxes, matrix, grid, held=()):
     """The fragment columns of a made wall or slab (`slab`) whose fragments have the world boxes `frag_boxes` and the
     boxes `local_boxes` in its mesh's frame, standing by the 4 x 4 `matrix`: a slab's by the slabs' rule
     (slab_columns), a wall turned off the quarter turns by F0's in its own frame (turned_columns), any other wall's by
-    F0's on the world's axes (columns, on the level's grid `grid`)."""
+    F0's on the world's axes (columns, on the level's grid `grid`); a wall's posts' fragments (`held`) in none."""
     if slab:
         return slab_columns(frag_boxes)
     if turned(matrix):
-        return turned_columns(local_boxes, matrix, grid)
-    return columns(frag_boxes, grid)
+        return turned_columns(local_boxes, matrix, grid, held)
+    return columns(frag_boxes, grid, held)
 
 
 def _tag(g, name, kind, size, struct_name=None):
@@ -1500,8 +1506,10 @@ def add_walls(g, p, items, grid, bake=True):
                                 shadowMap=shadow_record(p, shadow, sm)))
             continue
         slab = item['generated']['kind'] == 'fracSlab'
-        # (a slab that holds has none: the natives take a fragment's health only through its columns, B1's L1)
-        cols = [] if holds else made_columns(slab, boxes, [f['box'] for f in out['fragments']], matrix, grid)
+        # (a slab that holds has none: the natives take a fragment's health only through its columns, B1's L1; a
+        # wall's posts are in none, Part D)
+        held = {f for f, b in enumerate(out['fragments']) if b.get('post')}
+        cols = [] if holds else made_columns(slab, boxes, [f['box'] for f in out['fragments']], matrix, grid, held)
         actor = info['actor']
         e = p.exports[item['original'] - 1]
         start = legacy_props.props_start(p.data, e, p.names) - e['off']
@@ -1524,7 +1532,7 @@ def add_walls(g, p, items, grid, bake=True):
                             vertices=out['counts']['vertices'], triangles=out['counts']['triangles'],
                             solids=len(out['solids']), columns=len(cols), painted=paint is not None,
                             broken=len(gone), **({'chunksLet': True} if unkept else {}),
-                            **({'holds': True} if holds else {}),
+                            **({'holds': True} if holds else {}), **({'posts': len(held)} if held else {}),
                             **({'faceLooks': [dict(face=X, mesh=f['donor']['mesh'], map=f['donor']['map'],
                                                    side=f['f']['side'], painted=f['paint'] is not None)
                                               for X, f in sorted(faces.items())]} if faces else {}),

@@ -62,6 +62,13 @@ How it is made:
   each (cover_blocks' hull writer), so no box spans an opening;
 - the mesh: the faces and the fragments' records made into gen_mesh's form by made_mesh.assemble (the lightmap's
   packing among it), which the slabs and the ground shapes share.
+- posts (the holding floors plan, Part D: `posts`, the strips the compiler works out where made walls meet,
+  tools/editor/wall_posts.py, [[a, b]] along the wall in its numbers' frame; left out, none): the outline is cut at
+  each strip's edges before the cells are made, so no cell crosses a strip (post_strips, beside_strips), and each
+  strip is made of storey-high fragments (post_cells) with inside faces where they meet their neighbours, saved not
+  destroyable (as the game's column cores are) and marked `post` in the fragments build gives, which frac_walls lists
+  in no damage column (what holds them in battle) and made_blasts.hidden never knocks out. A wall with no strips is
+  made as it always was, byte for byte.
 
 The free form (custom geometry improvements plan, stage 2: numbers with `free: 1`; the block "the free form" says what
 they hold) is built by the general path at any size: its look's outline resized to its faces, bottom and top
@@ -218,9 +225,10 @@ def _shaped(wall):
 # endInset in, 'line' on it, 'through' half the faces' distance past it) or {inset, lean}: the solid stops `inset` in
 # from that end (under 0: past it), its end a plane through there that leans `lean` units along the wall for each unit
 # across, the end at y across standing at (its place) + lean * y, y from the frame's line, at either end (a mitre,
-# clamped to MAX_LEAN); `whole` [where it starts along from the whole wall's x0, the whole's length, its origin up the
-# whole's frame, the whole's height(, the whole's x0)] for a piece of a split wall (made_split gives all five; the
-# older [start, length] read as before); `seed`, the cells' seed (an int);
+# clamped to MAX_LEAN); `posts` its posts' strips, as an older wall's (the module's docstring, posts: on a leaning end
+# one reaches the end and the end's reach, post_strips); `whole` [where it starts along from the whole wall's x0, the
+# whole's length, its origin up the whole's frame, the whole's height(, the whole's x0)] for a piece of a split wall
+# (made_split gives all five; the older [start, length] read as before); `seed`, the cells' seed (an int);
 # `mapping` and `mappingOrigin` (the texture's: its 'faces' surface maps the two faces, mapped_faces; uv_mapping.py says
 # the rest); `sides` {A, B}, what each face shows: 'A' or 'B', a side of its look (a face left out its own:
 # wall_profile.sided, the wall sides plan), or {look: {mesh, measure, recipe}, side}, a side of another look, its
@@ -236,6 +244,8 @@ FREE_TALL = ('repeat', 'stretch')
 MAX_LEAN = 1.0 / math.tan(math.radians(15.0))   # the lean of a mitre at a 30-degree corner, the sharpest made
 LEAN_MARGIN = 2.0           # units: what a leaning end's reach keeps clear of the cells and gaps further in
 SHORTEST = 1.0              # units: the least length a free wall's solid keeps at every place across it
+MIN_STRIP = 1.0             # units: a post's strip shorter than this on the solid is none, a gap narrower is closed
+MAX_POSTS = 64              # a wall's strips at most
 
 
 def is_free(wall):
@@ -675,7 +685,8 @@ def solid_wall(wall, R=None):
     recipe, worked out when not given), and it has `lean`, each end's."""
     lean = None
     if is_free(wall):
-        (i0, l0), (i1, l1) = free_ends(wall, R or shaped(wall))
+        R = R or shaped(wall)
+        (i0, l0), (i1, l1) = free_ends(wall, R)
         x0, x1, lean = float(wall['x0']) + i0, float(wall['x1']) - i1, [l0, l1]
     else:
         e0, e1 = ends_of(wall)
@@ -686,7 +697,56 @@ def solid_wall(wall, R=None):
         a, b = max(float(o['x0']), x0), min(float(o['x1']), x1)
         if b - a > 1e-6:
             openings.append(dict(x0=a, x1=b, z0=float(o['z0']), z1=float(o['z1'])))
-    return dict(wall, x0=x0, x1=x1, openings=openings, **({'lean': lean} if lean else {}))
+    out = dict(wall, x0=x0, x1=x1, openings=openings, **({'lean': lean} if lean else {}))
+    if 'posts' in wall:
+        # (its posts' strips as they are made: none left, no posts at all, so the wall is made as one with none)
+        strips = post_strips(posts_of(wall), x0, x1, lean, reach_of(R) if lean else 0.0)
+        if strips:
+            out['posts'] = strips
+        else:
+            del out['posts']
+    return out
+
+
+def posts_of(wall):
+    """A wall's posts' strips as its numbers give them (`posts`: [[a, b]], a < b, finite, at most MAX_POSTS; left
+    out, none), checked: NumbersError (code 'posts') when malformed."""
+    posts = wall.get('posts') or []
+    if not (isinstance(posts, list) and len(posts) <= MAX_POSTS and all(
+            isinstance(s, (list, tuple)) and len(s) == 2 and all(map(_finite, s)) and s[0] < s[1] for s in posts)):
+        raise NumbersError('posts', "a wall's posts are up to %d strips [a, b] along it, a under b (it has %r)"
+                           % (MAX_POSTS, posts))
+    return [(float(a), float(b)) for a, b in posts]
+
+
+def post_strips(strips, x0, x1, lean=None, reach=0.0):
+    """The strips a wall's posts are made of (the module's docstring, posts): each cut to its solid x0..x1 on its
+    frame's line, one left shorter than MIN_STRIP gone and one that stops short of an end by less reaching it; one
+    within a leaning end's reach (its lean times `reach`, reach_of, and LEAN_MARGIN) of that end grown to the end and
+    that far in, so nothing but the end lies within the reach (as _end_columns keeps it); then those that overlap or
+    stand less than MIN_STRIP apart made one. [[a, b]], in order."""
+    out = []
+    for a, b in strips:
+        a, b = max(a, x0), min(b, x1)
+        if b - a < MIN_STRIP:
+            continue
+        a, b = (x0 if a - x0 < MIN_STRIP else a), (x1 if x1 - b < MIN_STRIP else b)
+        for end, slope in enumerate(lean or ()):
+            s = abs(slope) * reach + LEAN_MARGIN
+            if abs(slope) <= 1e-9:
+                continue
+            if end == 0 and a < x0 + s:
+                a, b = x0, max(b, min(x1, x0 + s))
+            elif end == 1 and b > x1 - s:
+                a, b = min(a, max(x0, x1 - s)), x1
+        out.append([a, b])
+    merged = []
+    for a, b in sorted(out):
+        if merged and a < merged[-1][1] + MIN_STRIP:
+            merged[-1][1] = max(merged[-1][1], b)
+        else:
+            merged.append([a, b])
+    return merged
 
 
 def seeds(wall):
@@ -747,6 +807,9 @@ def cells(wall, R=None):
     zb, zt = R['bottom'], R['top']
     outline = [((x0, zb), 'out'), ((x1, zb), 'out'), ((x1, zt), 'out'), ((x0, zt), 'out')]
     pts = free_seeds(wall, R) if is_free(wall) else seeds(wall)
+    strips = wall.get('posts') or ()
+    if strips:
+        pts = post_seeds(pts, wall, strips, R)
     out = []
     for i, s in enumerate(pts):
         poly = outline
@@ -757,13 +820,85 @@ def cells(wall, R=None):
             d = (t[0] ** 2 + t[1] ** 2 - s[0] ** 2 - s[1] ** 2) / 2
             poly = clip(poly, n, d, 'cell')
         pieces = [poly] if poly else []
+        if strips:
+            pieces = [q for piece in pieces for q in beside_strips(piece, strips)]
         for o in wall.get('openings', ()):
             pieces = [q for piece in pieces for q in cut_opening(piece, o)]
         out += [(s, q) for q in pieces]
+    if strips:
+        out += post_cells(wall, strips, R)
     corners = [(o[a], o[b]) for o in wall.get('openings', ()) for a in ('x0', 'x1') for b in ('z0', 'z1')]
     # every corner of every piece, and the openings' corners, into the edges they lie on: no T-junctions
     every = corners + [p for _, q in out for p, _ in q]
     return [(s, insert_points(q, every)) for s, q in out]
+
+
+def storey_bands(R):
+    """The heights a post's strip is cut at, bottom to top: its storeys (R['storey'], counted from the floor at 0)
+    between the wall's bottom and top. [(z0, z1)]."""
+    zb, zt, storey = float(R['bottom']), float(R['top']), float(R.get('storey') or STOREY_HEIGHT)
+    zs = [zb] + [storey * k for k in range(1, int(zt // storey) + 1) if zb + MIN_STRIP < storey * k < zt - MIN_STRIP] + [zt]
+    return list(zip(zs, zs[1:]))
+
+
+def post_seeds(pts, wall, strips, R):
+    """The cells' seeds `pts` of a wall with posts: those in a strip left out (its strip is cut into its own
+    fragments), and a stretch between strips (or a strip and an end) with no seed left given one at its middle in
+    each storey, where that is not in a gap, so it has cells."""
+    kept = [p for p in pts if not any(a - EPS <= p[0] <= b + EPS for a, b in strips)]
+    edges = [float(wall['x0'])] + [v for a, b in strips for v in (a, b)] + [float(wall['x1'])]
+    for lo, hi in zip(edges[::2], edges[1::2]):
+        if hi - lo <= EPS or any(lo < p[0] < hi for p in kept):
+            continue
+        for za, zc in storey_bands(R):
+            p = ((lo + hi) / 2, (za + zc) / 2)
+            if not _in_gap(p, wall):
+                kept.append(p)
+    return kept
+
+
+def beside_strips(poly, strips):
+    """The convex pieces of `poly` outside the strips (each [a, b] along x, in order): left of the first, between
+    each two, right of the last."""
+    out, lo = [], None
+    for a, b in strips:
+        q = poly if lo is None else clip(poly, (-1, 0), -lo, 'cut')
+        q = clip(q, (1, 0), a, 'cut') if q else []
+        if q and area(q) > 1e-3:
+            out.append(q)
+        lo = b
+    q = clip(poly, (-1, 0), -lo, 'cut')
+    if q and area(q) > 1e-3:
+        out.append(q)
+    return out
+
+
+def post_cells(wall, strips, R):
+    """[(centre, convex polygon)] of a wall's posts' fragments: each strip cut into its storeys (storey_bands), each
+    piece cut at its gaps as a cell is (cut_opening: a post stands only where the wall is solid, and pieces over and
+    under a gap meet corner to corner)."""
+    out = []
+    for a, b in strips:
+        for za, zc in storey_bands(R):
+            pieces = [[((a, za), 'post'), ((b, za), 'post'), ((b, zc), 'post'), ((a, zc), 'post')]]
+            for o in wall.get('openings', ()):
+                pieces = [q for piece in pieces for q in cut_opening(piece, o)]
+            for q in pieces:
+                pts = [p for p, _ in q]
+                out.append(((sum(x for x, _ in pts) / len(pts), sum(z for _, z in pts) / len(pts)), q))
+    return out
+
+
+def post_fragments(found, wall):
+    """Which of a wall's fragments (cells' `found`) are its posts': those whose polygon's middle along it is in a
+    strip (no other cell reaches into one)."""
+    strips = wall.get('posts') or ()
+    out = set()
+    for f, (_, poly) in enumerate(found):
+        xs = [p[0] for p, _ in poly]
+        if any(a - EPS <= (min(xs) + max(xs)) / 2 <= b + EPS for a, b in strips):
+            out.add(f)
+    return out
 
 
 def classify(wall, p, q, R=None):
@@ -1352,6 +1487,8 @@ def build(wall, template=None):
             poly = poly[::-1]
         edges[f], outer[f] = fragment_faces_any(wall, faces, f, poly, R, P) if any_look else fragment_faces(wall, faces, f, poly)
     neighbours = shared(edges)
+    # (its posts' fragments, saved not destroyable: the holding floors plan's L2)
+    held = post_fragments(found, wall) if wall.get('posts') else set()
     records = []
     for f, (seed, _) in enumerate(found):
         # no fragment across the two faces and the edges on the wall's outline or an opening (as the donor's records
@@ -1367,7 +1504,7 @@ def build(wall, template=None):
             for g, over in across:
                 nb.append(g)
                 dims.append(a * over / math.dist(p, q))
-        records.append(dict(seed=seed, neighbours=nb, dims=dims))
+        records.append(dict(seed=seed, neighbours=nb, dims=dims, **({'destroyable': 0} if f in held else {})))
     lean_ends(faces, wall)
     if is_free(wall):
         mapped_faces(faces, numbers)
@@ -1377,6 +1514,8 @@ def build(wall, template=None):
         rec['centre'] = (rec['seed'][0], 0.0, rec['seed'][1])
     guid = hashlib.md5(('frac_wall|%r' % (sorted(wall.items(), key=str),)).encode()).digest()
     out = assemble(faces, records, template, R, guid, slots=sections_of(R), what='a wall')
+    for f in held:
+        out['fragments'][f]['post'] = True
     # (a face showing its look's other side: frac_walls.painted reads the paint for it from that side; a face showing
     # another look's: from that look's donor, its slots from `offset` on: wall_profile.faced)
     sides = wall_profile.tidy_sides(wall_profile.own_sides(numbers.get('sides'))) if is_free(numbers) else None

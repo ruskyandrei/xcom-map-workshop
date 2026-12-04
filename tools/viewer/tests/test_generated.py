@@ -88,6 +88,12 @@ class FracWall(unittest.TestCase):
         self.assertNotIn('ends', generated.wall_numbers(json.dumps(dict(x0=0, x1=96, ends=['free', 'free']))))
         self.assertEqual(generated.wall_numbers(json.dumps(dict(x0=0, x1=96, ends=['through', 'free'])))['ends'],
                          ['through', 'free'])
+        # (the holding floors plan, Part D) its posts' strips, as floats; none left out; malformed ones refused
+        self.assertEqual(generated.wall_numbers(json.dumps(dict(x0=0, x1=96, posts=[[8, 24]])))['posts'], [[8.0, 24.0]])
+        self.assertNotIn('posts', generated.wall_numbers(json.dumps(dict(x0=0, x1=96, posts=[]))))
+        for posts in ([[24, 8]], [[1]], 'all'):
+            with self.assertRaises(generated.GeneratedError, msg=posts):
+                generated.wall_numbers(json.dumps(dict(x0=0, x1=96, posts=posts)))
 
     def test_a_free_walls_sides_are_kept_in_their_tidy_spelling(self):
         # (the wall sides plan) only the faces showing the other side: the same wall is the same key and file
@@ -197,6 +203,28 @@ class Broken(unittest.TestCase):
         for bad in ('x', json.dumps([dict(at=[0, 0], radius=96)]), json.dumps([dict(at=[0, 0, 0], radius=1)])):
             with self.assertRaises(generated.GeneratedError, msg=bad):
                 meshes.fracwall(json.dumps(CUSTOM), bad)
+
+    def test_a_walls_posts_are_cut_out_and_left_standing_by_its_blasts(self):
+        # (the holding floors plan, Part D, P6) a wall with posts at both ends, older and free form, a long one's across
+        # its pieces: its cells cut at them (more triangles than without); a blast over the whole wall leaves the
+        # posts' (as many triangles as the posts' fragments have)
+        import frac_wall
+        meshes = generated.Meshes()
+        everything = json.dumps([dict(at=[192, 0, 192], radius=384)])
+        for wall in (dict(CUSTOM, posts=[[8, 24], [360, 376]]),
+                     dict(free=1, x0=0, x1=384, y0=-8, y1=8, z0=-16, z1=384, seed=3, openings=[],
+                          ends=['free', dict(inset=0, lean=-1)], posts=[[8, 24], [360, 392]])):
+            bare = {k: v for k, v in wall.items() if k != 'posts'}
+            self.assertGreater(self.triangles(meshes.fracwall(json.dumps(wall))), self.triangles(meshes.fracwall(json.dumps(bare))))
+            built = frac_wall.build(json.loads(json.dumps(wall)))
+            held = [f for f, b in enumerate(built['fragments']) if b.get('post')]
+            want = sum(n for s in built['mesh']['lods'][0]['sections'] for f, (_, n) in enumerate(s['fragments']) if f in held)
+            self.assertEqual(self.triangles(meshes.fracwall(json.dumps(wall), everything)), want)
+        long = dict(x0=0, x1=96 * 30, openings=[], seed=2, posts=[[1520, 1552]])
+        pieces = generated.made_split.wall_pieces(long, generated.wall_look_storeys, generated.wall_heights, ends=True)
+        self.assertEqual([n.get('posts') for _, _, n in pieces], [[[1520, 1552]], [[-16, 16]]])
+        self.assertGreater(self.triangles(meshes.fracwall(json.dumps(long))),
+                           self.triangles(meshes.fracwall(json.dumps(dict(long, posts=[])))))
 
 
 class FracSlab(unittest.TestCase):

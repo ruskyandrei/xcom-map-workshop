@@ -25,7 +25,9 @@ their look's storeys tall, joined end to end and stacked; slabs at most 16 by 16
 put at its place, joined into one mesh with the same sections.
 
 A made wall, floor or roof built broken (B5: its blasts, made_blasts) is drawn with the fragments its blasts knock out
-left out: ?blasts=<its blasts as JSON> beside its numbers."""
+left out: ?blasts=<its blasts as JSON> beside its numbers. A made wall's numbers may hold its posts (the holding floors
+plan, Part D: `posts`, the strips at its joints the page works out as the compiler does, walls.js madeWallPosts): its
+cells are cut at them as the Build cuts them, and a blast leaves them standing."""
 from collections import OrderedDict
 import json
 import math
@@ -158,8 +160,9 @@ def free_numbers(kind, text):
 
 def wall_numbers(text):
     """The wall's numbers from the request's JSON, checked, in one spelling (the cache's key): dict(x0, x1, openings,
-    seed), storeys when given (1 to MAX_STOREYS; a look id's 2, the default, is left out) and ends when one is joined
-    (two free ends are left out). GeneratedError when malformed."""
+    seed), storeys when given (1 to MAX_STOREYS; a look id's 2, the default, is left out), ends when one is joined
+    (two free ends are left out) and posts when it has some (the strips at its joints, the holding floors plan's Part D:
+    frac_wall.posts_of). GeneratedError when malformed."""
     try:
         wall = json.loads(text)
     except (TypeError, ValueError):
@@ -198,9 +201,13 @@ def wall_numbers(text):
         raise GeneratedError('a wall\'s look is one of %s, or its donor {mesh, measure}' % ', '.join(frac_wall.LOOKS))
     if storeys == 2 and not isinstance(look, dict):
         storeys = None
+    try:
+        posts = [list(s) for s in frac_wall.posts_of(wall)]
+    except ValueError as error:
+        raise GeneratedError(str(error))
     return dict(x0=x0, x1=x1, openings=out, seed=seed, **({'storeys': storeys} if storeys is not None else {}),
                 **({'ends': list(ends)} if ends != ['free', 'free'] else {}),
-                **({'look': look} if look != frac_wall.DEFAULT_LOOK else {}))
+                **({'look': look} if look != frac_wall.DEFAULT_LOOK else {}), **({'posts': posts} if posts else {}))
 
 
 def slab_numbers(text):

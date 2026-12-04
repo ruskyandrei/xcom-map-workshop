@@ -5,7 +5,8 @@ A made piece's request carries `blasts`, [{at: [x, y, z], radius}]: each a blast
 panel, a point in the piece's numbers' frame (its mesh's) and how far it reaches. Saved as blasts, not as fragments,
 so the damage stays where it was when the piece is made longer, taller or in another look.
 
-A fragment is knocked out when its centre (the mesh's fragment centre) lies within a blast's radius. The Build
+A fragment is knocked out when its centre (the mesh's fragment centre) lies within a blast's radius, unless it is one
+of a made wall's posts (the holding floors plan, D10: frac_wall's `post`), which no blast takes. The Build
 writes the result on the copy's component as the game's own painted-out pieces are saved (research of 19 November
 2026: 161 components in 34 maps save the array, 30 with fragments hidden):
 - `EditorPaintedVisibleFragments`, an int for each of the mesh's fragments, 1 shown and 0 hidden;
@@ -63,12 +64,13 @@ def for_piece(blasts, origin, span=None):
 
 def hidden(built, blasts):
     """The fragments of a made piece (frac_wall.build's or frac_slab.build's) its blasts knock out, in order: those
-    whose centre is within a blast's radius."""
+    whose centre is within a blast's radius, but a wall's posts' (marked `post` in build's fragments: the holding floors
+    plan, D10), which no blast takes in battle either."""
     if not blasts:
         return []
     frags = built['mesh']['fractured']['fragments']
-    return [i for i, f in enumerate(frags)
-            if any(math.dist(f['centre'], b['at']) <= b['radius'] for b in blasts)]
+    return [i for i, f in enumerate(frags) if not built['fragments'][i].get('post')
+            and any(math.dist(f['centre'], b['at']) <= b['radius'] for b in blasts)]
 
 
 def visible_value(count, gone):
