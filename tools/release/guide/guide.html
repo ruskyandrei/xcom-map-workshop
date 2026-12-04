@@ -140,6 +140,8 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
           <li><a href="#piece">Piece panel</a></li>
           <li><a href="#boxselect">Box select</a></li>
           <li><a href="#groups">Groups and Align</a></li>
+          <li><a href="#size">Size</a></li>
+          <li><a href="#mirror">Mirror</a></li>
           <li><a href="#add">Add: the piece list</a></li>
           <li><a href="#add-all">Pieces from other maps</a></li>
           <li><a href="#made">Walls, floors and ground you draw</a></li>
@@ -195,7 +197,7 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
 <h2 id="what">What it does</h2>
 <ul class="cards">
   <li><b>Opens any map your game plays</b><span>Every map in your install's rotation (96 with Long War Rebalance, the tutorial's map included), in a 3D view you can orbit, cut open floor by floor and search, in even light for building or as the game draws it.</span></li>
-  <li><b>Rearranges what is there</b><span>Move, turn, copy and delete the map's pieces: props, cars, walls, floors, doors, ladders. Add more of any piece the map has, or pieces from the game's other maps. Draw walls, rooms, floors, roofs and ground to your own size, in the look of any of the game's. Edit its lights, and its effects and sounds: fires, smoke, steam, a car's idle engine. Set its time of day, its sky, its fog and its colour. Move where the aliens' pods and the Meld start. Save a set of pieces, or a whole building, as a prefab and place it in any map.</span></li>
+  <li><b>Rearranges what is there</b><span>Move, turn, size, mirror, copy and delete the map's pieces: props, cars, walls, floors, doors, ladders. Add more of any piece the map has, or pieces from the game's other maps. Draw walls, rooms, floors, roofs and ground to your own size, in the look of any of the game's. Edit its lights, and its effects and sounds: fires, smoke, steam, a car's idle engine. Set its time of day, its sky, its fog and its colour. Move where the aliens' pods and the Meld start. Save a set of pieces, or a whole building, as a prefab and place it in any map.</span></li>
   <li><b>Makes room for a map of your own</b><span>Clear a map down to its light and its landing, set the size of its tile grid, give your buildings their cutaway, and say where the squad lands.</span></li>
   <li><b>Builds a new map</b><span>Your edits are saved as a project and built into a <i>variant</i>: a copy of the map with the changes made in it, cover and pathing included, its lighting baked on request. Several builds go into the game for campaigns, or out as a map pack.</span></li>
   <li><b>Starts the game on it</b><span><b class="ui">Play</b> starts XCOM straight in a battle on your variant, with a test squad: no campaign to start, and nothing of the game's own changed. The variant is taken back out when the game closes.</span></li>
@@ -290,6 +292,21 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
   <li>To line several up, select them, pick the one to line up with last, and use <b class="ui">Align</b>.</li>
   <li>Delete what is in the way with <kbd>Del</kbd>.</li>
 </ol>
+</div>
+
+<div class="task" id="task-size">
+<h3>Make a piece longer, or its mirror image</h3>
+<ol class="steps">
+  <li>Click the piece (a table, a counter, a fence) and press <kbd>H</kbd> for the Size tool: a white handle stands out
+    of each of its faces.</li>
+  <li>Drag the handle of the end that is to move. The opposite end stays, and the hint gives the length as it
+    changes, in the snap setting's steps.</li>
+  <li>For an exact size, type it in the piece panel's <b class="ui">Size</b> section.</li>
+  <li>For its mirror image, press <kbd>Alt</kbd>+<kbd>X</kbd> or <kbd>Alt</kbd>+<kbd>Y</kbd>, or the
+    <b class="ui">Mirror</b> buttons in the piece panel's Place section. With <kbd>Shift</kbd> as well you get a
+    mirrored copy and keep the original.</li>
+</ol>
+<p>More: <a href="#size">Size</a>, <a href="#mirror">Mirror</a>.</p>
 </div>
 
 <div class="task">
@@ -613,7 +630,7 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
 </figure>
 <ol class="legend">
   <li data-n="A"><b>Header:</b> the logo, the project, and the map (or the prefab) that is open, with their menus, and on the right what has changed, undo, Build, Play, Settings and the view's menus. <a href="#header">More</a></li>
-  <li data-n="B"><b>Tool strip:</b> select, move, rotate, add and draw, the Views list (buildings, lights, landing zones, effects, spawn points, diagonal cover, the map grid), and how pieces snap. <a href="#tools">More</a></li>
+  <li data-n="B"><b>Tool strip:</b> select, move, rotate, size, add and draw, the Views list (buildings, lights, landing zones, effects, spawn points, diagonal cover, the map grid), and how pieces snap. <a href="#tools">More</a></li>
   <li data-n="C"><b>The view:</b> the map. The coloured arrows on the selected piece are the Move tool's handles. <a href="#view">More</a></li>
   <li data-n="D"><b>Piece panel:</b> what is selected, with Copy, Delete and its exact position. <a href="#piece">More</a></li>
   <li data-n="E"><b>Bottom bar:</b> frame the view, play area or everything, and which floor to cut down to. <a href="#bottom">More</a></li>
@@ -701,33 +718,37 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
 
 <h3 id="tools">Tool strip</h3>
 <div class="split">
-  <figure><img src="shots/rail.webp" width="94" height="478" alt="The tool strip, its eleven buttons numbered"></figure>
+  <figure><img src="shots/rail.webp" width="94" height="516" alt="The tool strip, its twelve buttons numbered"></figure>
   <ol class="legend">
     <li data-n="1"><b>Select</b> (<kbd>V</kbd>): click pieces without any handles in the way.</li>
     <li data-n="2"><b>Move</b> (<kbd>G</kbd>): arrows on the selection. Drag an arrow to move along it, or a small
       square between two arrows to slide across a plane.</li>
     <li data-n="3"><b>Rotate</b> (<kbd>R</kbd>): rings on the selection. Drag a ring to turn about its axis.</li>
-    <li data-n="4"><b>Box select</b> (<kbd>T</kbd>): draw a box around many pieces to select them all at once.
+    <li data-n="4"><b>Size</b> (<kbd>H</kbd>): white handles on the faces of the selection. Drag one to size it along
+      that face, the opposite face staying. Dimmed, its tip saying why, for what keeps handles of its own.
+      <a href="#size">More</a></li>
+    <li data-n="5"><b>Box select</b> (<kbd>T</kbd>): draw a box around many pieces to select them all at once.
       <a href="#boxselect">More</a></li>
-    <li data-n="5"><b>Add</b> (<kbd>P</kbd>) opens <a href="#add">the piece list</a>, to place more of any piece the map has, a <a href="#add-all">piece of another map</a>, or a new light. Hover it for the <a href="#made">Build menu</a>: walls, rooms, floors, roofs and ground drawn by dragging.</li>
-    <li data-n="6"><b>Views</b>: which view is on, by its icon (lit for any view but the normal one). Rest the
+    <li data-n="6"><b>Add</b> (<kbd>P</kbd>) opens <a href="#add">the piece list</a>, to place more of any piece the map has, a <a href="#add-all">piece of another map</a>, or a new light. Hover it for the <a href="#made">Build menu</a>: walls, rooms, floors, roofs and ground drawn by dragging.</li>
+    <li data-n="7"><b>Views</b>: which view is on, by its icon (lit for any view but the normal one). Rest the
       pointer on it for <a href="#views">the Views list</a>, or click it to keep the list open: the views, each with
       its key, and Map grid.</li>
-    <li data-n="7"><b>Axes</b> (<kbd>X</kbd>): the handles follow the world's axes, or the piece's own (useful for a
-      piece that stands at an angle).</li>
-    <li data-n="8"><b>Pivot</b> (<kbd>C</kbd>): where the handles sit, and what the selection turns about. At first,
+    <li data-n="8"><b>Axes</b> (<kbd>X</kbd>): the handles follow the world's axes, or the piece's own (useful for a
+      piece that stands at an angle). <a href="#mirror">Mirror</a> goes by the axes shown.</li>
+    <li data-n="9"><b>Pivot</b> (<kbd>C</kbd>): where the handles sit, what the selection turns about, and where a
+      <a href="#mirror">mirror</a>'s plane passes. At first,
       the piece's own origin, usually one of its corners, so a turned piece swings round that corner. Lit, the middle of
       the selection, so a piece turns in place. With snap at <b>96</b>, the middle keeps to the nearest tile centre or
       corner, so pieces on the tiles stay on them (a piece one tile by two still moves half a tile when turned). A typed
-      turn in the piece panel turns about the same point.</li>
-    <li data-n="9"><b>Snap</b> cycles through three settings; the button's corner shows which.
+      turn or size in the piece panel, and a size with Link axes, go about the same point.</li>
+    <li data-n="10"><b>Snap</b> cycles through three settings; the button's corner shows which.
       <b>Off</b>, smooth; <b>24</b>, steps of 24 units and 15°; <b>96</b>, whole tiles (96 across, 64 up) and quarter
       turns. It governs every move, size and turn: <a href="#snap">more</a>.</li>
-    <li data-n="10"><b>Linked pieces</b> (on at first): moving a piece also moves what was placed with it: a car's
+    <li data-n="11"><b>Linked pieces</b> (on at first): moving a piece also moves what was placed with it: a car's
       doors and light bar, a flat-bed's side covers, a van's walls, base and roof, a door's frame, a prefab's other
       parts. Turn it off to pick, move, copy or delete one of them on its own: a part moved away stands as a prop of its
       own, and the rest of the car is still a car. A car's or van's body and its glass always go together.</li>
-    <li data-n="11"><b>Frame the selection</b> (<kbd>F</kbd>, or double-click a piece): the camera goes to it.</li>
+    <li data-n="12"><b>Frame the selection</b> (<kbd>F</kbd>, or double-click a piece): the camera goes to it.</li>
   </ol>
 </div>
 <p>A lit button with an outline is on. Hover any button for a reminder of what it does.</p>
@@ -762,9 +783,10 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
   </ol>
 </div>
 <h4 id="snap">Snap: the steps of every move, size and turn</h4>
-<p>The Snap button (item 9) sets the steps of everything you move, size or turn in the view: the gizmo's arrows and
-  rings, the white and blue handles of made pieces, gaps and cover blocks, a piece you place or paste, what you draw
-  from the <a href="#made">Build menu</a>, a position or turn typed in the piece panel, and the dial of the
+<p>The Snap button (item 10) sets the steps of everything you move, size or turn in the view: the gizmo's arrows and
+  rings, the <a href="#size">Size tool</a>'s handles, the white and blue handles of made pieces, gaps and cover blocks,
+  a piece you place or paste, what you draw from the <a href="#made">Build menu</a>, a position, turn or size typed in
+  the piece panel, and the dial of the
   <a href="#time-of-day">time of day</a>.</p>
 <table>
   <tr><th>Snap</th><th>Across the floor</th><th>Up</th><th>Turns</th></tr>
@@ -778,7 +800,8 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
   <li><b>To bring a piece onto the grid,</b> use <b class="ui">Grid</b> (<kbd>L</kbd>) in the piece panel's
     <a href="#align-to">Align section</a>.</li>
   <li><b>A typed position or turn</b> with snap on is taken as a move from where the piece stands, in the snap's steps;
-    the hint line says so while you type. With snap off it is taken as typed.</li>
+    the hint line says so while you type. With snap off it is taken as typed. A size typed in the
+    <a href="#size">Size section</a> goes the same way: with snap on, by whole steps from the size it has.</li>
   <li><b>Some things keep to the tile grid whatever the snap:</b> the map grid's sides, spawn points (but
     <a href="#nospawn">no-spawn volumes</a>, which follow the snap), <a href="#diagonal">diagonal cover marks</a>, and a
     landing zone's turn. A building's floor boxes move as the snap
@@ -968,7 +991,7 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
 <h3 id="piece">Piece panel</h3>
 <p>The panel on the right appears when something is selected.</p>
 <div class="split">
-  <figure><img src="shots/piece-panel.webp" width="348" height="645" alt="The piece panel for a copied claw machine, its parts numbered"></figure>
+  <figure><img src="shots/piece-panel.webp" width="348" height="850" alt="The piece panel for a copied claw machine, its parts numbered"></figure>
   <ol class="legend">
     <li data-n="1"><b>What it is:</b> the piece's name, its kind and its map, then chips with what you should know
       about it (listed below).</li>
@@ -977,21 +1000,28 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
       it), <b>Delete</b> (<kbd>Del</kbd>), <b><a href="#select-kind">Select all of a kind</a></b> with its count, and
       <b>Reset piece</b>, which puts the selected pieces back where the map has them. At the right,
       <b>Save as prefab…</b> saves what is selected as a <a href="#prefabs">prefab</a>.</li>
-    <li data-n="3"><b><a href="#align-to">Align to</a>:</b> <b>Grid</b> (<kbd>L</kbd>) puts the piece on the grid
+    <li data-n="3"><b><a href="#damage">Damage</a>:</b> for a piece the game can destroy, <b>Break</b> builds it in
+      its broken look and <b>Repair</b> makes it whole again.</li>
+    <li data-n="4"><b><a href="#align-to">Align to</a>:</b> <b>Grid</b> (<kbd>L</kbd>) puts the piece on the grid
       in the snap setting's steps; <b>Level</b> and <b>Game pose</b> show for the pieces they are for.</li>
-    <li data-n="4"><b><a href="#flags">Flags</a>:</b> what the game does with the piece (walking, cover, sight,
+    <li data-n="5"><b><a href="#flags">Flags</a>:</b> what the game does with the piece (walking, cover, sight,
       floor, the mouse, and whether it hides with its building's floor), to change. Folded, its line says whether
       they are as the map has them.</li>
-    <li data-n="5"><b>Place: its position</b> in game units. Type a value and press <kbd>Enter</kbd>. With snap on, it
+    <li data-n="6"><b>Place: its position</b> in game units. Type a value and press <kbd>Enter</kbd>. With snap on, it
       is taken in the <a href="#snap">snap setting's steps</a>.</li>
-    <li data-n="6"><b>Its rotation</b> in degrees: pitch, yaw (the turn about the vertical) and roll.</li>
-    <li data-n="7"><b>Source</b> unfolds the piece's records: its actor and mesh, whether it can be destroyed
+    <li data-n="7"><b>Its rotation</b> in degrees: pitch, yaw (the turn about the vertical) and roll.</li>
+    <li data-n="8"><b><a href="#mirror">Mirror</a></b> X, Y and Z (<kbd>Alt</kbd>+<kbd>X</kbd>,
+      <kbd>Alt</kbd>+<kbd>Y</kbd>, <kbd>Alt</kbd>+<kbd>Z</kbd>): what is selected reflected across the plane through
+      the pivot; <kbd>Shift</kbd>+click makes a mirrored copy.</li>
+    <li data-n="9"><b><a href="#size">Size</a>:</b> its dimensions in game units (type one to size it), its size
+      against the map's own under them, then Link axes and Reset size.</li>
+    <li data-n="10"><b>Source</b> unfolds the piece's records: its actor and mesh, whether it can be destroyed
       and its health, which building floor it belongs to, and what moves with it.</li>
-    <li data-n="8"><b>Copy full paths</b> copies the actor, mesh and material paths, for a bug report or for your own notes.</li>
+    <li data-n="11"><b>Copy full paths</b> copies the actor, mesh and material paths, for a bug report or for your own notes.</li>
   </ol>
 </div>
 <ul>
-  <li><b>Sections fold.</b> A click on a section's name (Group, Align, Flags, Place, Source) folds it to one line that
+  <li><b>Sections fold.</b> A click on a section's name (Group, Align, Flags, Place, Size, Source) folds it to one line that
     says what it holds, or opens it again. The panel remembers how you left each.</li>
   <li><b>The ⓘ beside a section's name</b> shows or hides its explanations: how its handles work, what an option
     does, why something is greyed. What a thing is, and warnings, are always shown.</li>
@@ -1004,7 +1034,7 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
   <tr><td>Moves with 2 other pieces</td><td>What moves with it: a car's body and its glass always, and with Linked pieces on the pieces placed with it (its doors, its light bar).</td></tr>
   <tr><td>Added copy</td><td>A piece you added. Source names the piece it copies.</td></tr>
   <tr><td>Off the grid</td><td>A ladder, door, car, van or fracturing piece that stands off the tiles and turns of
-    its original: it builds, with a warning. <b class="ui">Game pose</b> in the Align section puts it back.
+    its original, or is sized: it builds, with a warning. <b class="ui">Game pose</b> in the Align section puts it back.
     <a href="#grid-rule">Why</a></td></tr>
   <tr><td>Group of 2</td><td>It is in a <a href="#groups">group</a>.</td></tr>
   <tr><td>Glows · 3 lights</td><td>A glowing piece: its glow lights the map, and moves, copies and goes with it.</td></tr>
@@ -1110,11 +1140,15 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
 <h4 id="same-controls">The same controls on everything</h4>
 <p>Whatever is picked, a piece, a light, an effect, a floor box, a landing zone, a spawn point or a mission's object or
   a diagonal cover mark, takes the same controls: <kbd>G</kbd>, <kbd>R</kbd> and <kbd>V</kbd> (and the tool strip's
-  Move, Rotate and Select) for its gizmo's arrows, its ring or neither; <kbd>[</kbd> and <kbd>]</kbd> for a quarter
-  turn; <kbd>Shift</kbd> on an arrow to drag off a copy (<kbd>Esc</kbd> during the drag makes none);
+  Move, Rotate and Select) for its gizmo's arrows, its ring or neither; <kbd>H</kbd> and Size for white handles on
+  its faces (a thing with size handles of its own keeps them); <kbd>[</kbd> and <kbd>]</kbd> for a quarter turn;
+  <kbd>Alt</kbd>+<kbd>X</kbd>, <kbd>Alt</kbd>+<kbd>Y</kbd> and <kbd>Alt</kbd>+<kbd>Z</kbd> to
+  <a href="#mirror">mirror</a> it; <kbd>Shift</kbd> on an arrow to drag off a copy (<kbd>Esc</kbd> during the drag
+  makes none);
   <kbd>Ctrl</kbd>+<kbd>C</kbd>, <kbd>Ctrl</kbd>+<kbd>X</kbd> and <kbd>Ctrl</kbd>+<kbd>V</kbd>, the copy placed with a
   click; <kbd>Delete</kbd>; <kbd>Ctrl</kbd>+<kbd>Z</kbd>. Where a thing can't do one of them, the hint line says why:
-  a building's box isn't turned, a pod's facing aims nothing, Rotate is dimmed. A spawn point, a mission's object and a
+  a building's box isn't turned, a pod's facing aims nothing, a light is sized by its reach, Rotate or Size is
+  dimmed. A spawn point, a mission's object and a
   diagonal cover mark stand on a tile, so they move by whole tiles whatever <a href="#snap">Snap</a> says: while one is
   picked the Snap button shows 96 and its tip says why, and your own setting is back when it is let go.</p>
 
@@ -1242,6 +1276,99 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
 <p>Items 2 to 4 show with two or more pieces or groups selected. What moves as one stays together: a group, and with
   Linked pieces on, linked pieces.</p>
 
+<h3 id="size">Size: a piece larger or smaller</h3>
+<p>The game's pieces come at the sizes its maps placed them. <b class="ui">Size</b> (<kbd>H</kbd>, the tool strip's
+  button under Rotate) makes one longer, wider, taller or smaller: a table made a long one, a fence stretched over a
+  gap, a crate made squat. White handles on stems stand out of the six faces of what is selected, in place of the
+  gizmo's arrows.</p>
+<figure class="zoom">
+  <img src="shots/size-tool.webp" width="1080" height="675" alt="A diner table in the Bar's back room picked with the Size tool: a white handle on each face, the far end's handle lit and dragged out, the hint above the view, and the piece panel's Size section">
+  <figcaption>A diner table in the Bar's back room, Snap at 24: its far end dragged out by four steps, the drag still
+    held.</figcaption>
+</figure>
+<ol class="legend">
+  <li data-n="1"><b>Size</b> in the tool strip (<kbd>H</kbd>).</li>
+  <li data-n="2"><b>The face being dragged.</b> Its handle lights, and the face moves the distance dragged in the
+    <a href="#snap">snap setting's steps</a>: smoothly with snap off, in steps of 24, or by whole tiles across and
+    levels of 64 up. It never passes through the face opposite.</li>
+  <li data-n="3"><b>The opposite face</b> stays where it is. Each face has its handle: the ends, the sides, the top and
+    the bottom.</li>
+  <li data-n="4"><b>The hint:</b> the length it had and the length now, the step, and the three dimensions.
+    <kbd>Esc</kbd> during the drag puts it back; each drag is one undo step.</li>
+  <li data-n="5"><b>The Size section</b> of the piece panel: the dimensions in game units, along the piece's own axes.
+    Type one and press <kbd>Enter</kbd>: the piece is sized about the <a href="#tools">pivot</a>, in the snap
+    setting's steps.</li>
+  <li data-n="6"><b>Its size against the map's own</b> on each of its axes: ×1.000 is the size the map has it at.</li>
+  <li data-n="7"><b class="ui">Link axes</b>: a handle or a typed size then sizes it in proportion on every axis,
+    about the pivot. <b class="ui">Reset size</b> puts it back at the map's own size where it stands, its turn
+    kept.</li>
+</ol>
+<ul>
+  <li><b>One piece is sized along its own axes</b>, whichever way it is turned. <b>Several</b> are sized together
+    along the gizmo's axes, the world's or with <kbd>X</kbd> the active piece's own, the box round them all taking
+    the handles. Each piece stays a piece turned and sized along its own axes, so pieces turned at different angles
+    can't all be stretched along one axis: the drag stops there, and the hint says to tick Link axes or size them one
+    at a time.</li>
+  <li><b>What it sizes:</b> the game's pieces and their copies: scenery, props, destructible pieces, the map's walls
+    and floors, cars, doors and ladders. <a href="#made">Walls, floors and ground you draw</a>,
+    <a href="#cover">cover blocks</a>, <a href="#lights">lights</a>, <a href="#effects">effects</a> and
+    <a href="#buildings">floor boxes</a> keep their own handles: while one is selected the Size button is dimmed and
+    its tip says why.</li>
+  <li><b>The size goes with the piece:</b> a move, a turn, Align, a copy, a paste and a prefab keep it, and so do Reset
+    piece and Reset pose. <b class="ui">Reset all</b> puts the map's pieces back at their own size.</li>
+  <li><b>In the built map</b> the size is the piece's own scale, as the game's maps scale many of their own pieces. A
+    ladder, door, car, van or fracturing piece keeps what the map saves for its tiles only at its own size: sized, it
+    builds with an off-grid warning (<a href="#grid-rule">the grid rule</a>). <b class="ui">Reset size</b> puts it
+    back.</li>
+</ul>
+
+<h3 id="mirror">Mirror</h3>
+<p><b class="ui">Mirror</b> makes what is selected its own mirror image: a counter with its sink on the left made one
+  with its sink on the right, a corner of a room made the opposite corner. Press <kbd>Alt</kbd>+<kbd>X</kbd>,
+  <kbd>Alt</kbd>+<kbd>Y</kbd> or <kbd>Alt</kbd>+<kbd>Z</kbd>, or click X, Y or Z in the <b class="ui">Mirror</b> row of
+  the piece panel's Place section (item 8 of <a href="#piece">its picture</a>).</p>
+<div class="pair">
+  <figure class="zoom"><img src="shots/mirror-before.webp" width="470" height="320" alt="A yellow sedan in the Bar's car park, picked, with its gizmo and its passenger door open on the right"><figcaption>Picked</figcaption></figure>
+  <figure class="zoom"><img src="shots/mirror-after.webp" width="470" height="320" alt="The same sedan after Mirror X: its open door now on the left and its number plate reading backwards"><figcaption>After Mirror X (<kbd>Alt</kbd>+<kbd>X</kbd>)</figcaption></figure>
+</div>
+<ul>
+  <li><b>The plane</b> goes through the gizmo's pivot (the <a href="#tools">Pivot</a> button: the piece's own origin,
+    or the selection's middle), square to that axis of the gizmo: the world's X, Y or Z, or with <kbd>X</kbd> the
+    active piece's own. Here it runs along the car through its middle, so the car stays where it was and its open door
+    changes sides. Mirror Z turns what is selected upside down.</li>
+  <li><b>With <kbd>Shift</kbd></b> (<kbd>Shift</kbd>+<kbd>Alt</kbd>+<kbd>X</kbd>, or <kbd>Shift</kbd>+click on a
+    button) you get a mirrored copy, selected, and the original stays.</li>
+  <li><b>Each mirror is one undo step,</b> and the hint line says what was mirrored and across what. Mirrored twice the
+    same way, a thing stands as it stood.</li>
+  <li><b>Lettering reads backwards</b> on a mirrored piece, as the number plate does here: a sign or a poster is
+    better copied and turned.</li>
+</ul>
+<p><b>Each kind is mirrored in its own way:</b></p>
+<table class="wrapfirst">
+  <tr><th>What is selected</th><th>Mirrored</th></tr>
+  <tr><td>A piece: scenery, a prop, a destructible piece, the map's walls and floors, a car's parts</td><td>Into its
+    mirror image. The Build writes it as the game's maps write their own mirrored pieces.</td></tr>
+  <tr><td>A door, a ladder, a physics prop</td><td>To the mirrored place and facing, not reflected, as the game never
+    mirrors them: a door keeps its hinge side, and a ladder turns to face the mirrored wall.</td></tr>
+  <tr><td>A light, an effect, a sound</td><td>To the mirrored place, pointing the mirrored way.</td></tr>
+  <tr><td><a href="#made">A wall, floor, roof or ground shape you drew</a></td><td>In its own numbers: its gaps,
+    holes, damage, faces, corners, a rock's points and its texture mapping go to their mirrored places, and it is made
+    anew from them. A wall, floor, roof, ramp or rock can't be turned upside down: Mirror Z leaves it as it is, and
+    the hint says why.</td></tr>
+  <tr><td>A cover block, an invisible floor</td><td>Its box, at the mirrored place.</td></tr>
+  <tr><td>A building picked whole (its <a href="#building-whole">floor boxes</a>, with the pieces selected with them),
+    or a box in the Buildings view</td><td>Across the tile line or tile middle nearest the pivot, so boxes on the tile
+    grid stay on it. The boxes' panel has its own Mirror row, X and Y.</td></tr>
+  <tr><td>A landing zone, a spawn point or diagonal cover marks, picked in their views</td><td>On the tiles, X and Y
+    only: a landing zone or a drop-in point turns to face the mirrored way (a pod or a Meld point stays as it is), and
+    the picked marks go to their mirrored tiles across the line halfway across them, their corners mirrored.</td></tr>
+</table>
+<p><b>On the grid:</b> a ladder, door, car, van or fracturing piece keeps what the map saves for its tiles only on its
+  original's tile grid (<a href="#grid-rule">the grid rule</a>). Mirrored across a tile line or a tile middle, it stays
+  on it. Mirrored across any other plane, it is off the grid, with the panel's <b class="ui">Off the grid</b> chip and
+  a warning in the Build, as the car above is: the plane through its middle is no tile line.
+  <b class="ui">Game pose</b> puts it back on the grid where a pose can.</p>
+
 <h3 id="add">Add: the piece list</h3>
 <p><b class="ui">Add</b> (<kbd>P</kbd>, or a click on its button) opens <b>Add a piece</b>. Under <b class="ui">This map</b> it lists one entry
   for each distinct piece the map has placed. It lists the original map, so a piece you deleted still has its
@@ -1336,8 +1463,8 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
   menu: <a href="#effects-other">Effects from other maps</a>.</p>
 
 <h3 id="made">Walls, rooms, floors, roofs and ground you draw</h3>
-<p>The game's pieces come in the sizes its maps happen to have. The <b>Build menu</b> makes pieces to your own size and
-  place: a wall of any length, height and thickness, at any angle, a room, a storey floor, a roof, and ground. Each is
+<p>The game's pieces come in the sizes its maps happen to have, which the <a href="#size">Size tool</a> stretches.
+  The <b>Build menu</b> makes pieces to your own size and place: a wall of any length, height and thickness, at any angle, a room, a storey floor, a roof, and ground. Each is
   drawn by dragging, sized afterwards by its handles, and given the look of any of the game's walls, floors or
   ground.</p>
 <div class="split">
@@ -1386,8 +1513,8 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
   <li><b>Each kind has a section of its own</b> at the top of the <a href="#piece">piece panel</a>: Wall, Floor, Ground
     or Room. Its first line gives the piece's size in game units (long, thick and tall for a wall), and its ⓘ shows
     how its handles work and what it does in the game.</li>
-  <li><b>They copy, move, turn, group and take <a href="#flags">flags</a></b> as other pieces do, and stand anywhere:
-    no grid rule holds them.</li>
+  <li><b>They copy, move, turn, <a href="#mirror">mirror</a>, group and take <a href="#flags">flags</a></b> as other
+    pieces do, and stand anywhere: no grid rule holds them.</li>
   <li><b>They are drawn in the <a href="#prefab-builder">prefab builder</a> too</b>, from its Build menu, and saved
     with the prefab.</li>
 </ul>
@@ -1397,7 +1524,8 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
   and only that face moves: the opposite face stays, and so does the piece's pivot, so its gaps, holes, damage and
   pattern stay where they are in the world. The face moves the distance dragged in the
   <a href="#snap">snap setting's steps</a>: smoothly with snap off, in steps of 24, or by whole tiles across and levels
-  of 64 up. <kbd>Esc</kbd> during the drag puts it back, and each drag is one undo step.</p>
+  of 64 up. <kbd>Esc</kbd> during the drag puts it back, and each drag is one undo step. These are its own handles:
+  the <a href="#size">Size tool</a> is dimmed while a made piece is selected.</p>
 <ul>
   <li><b>A wall:</b> its two ends (its length), its top, its bottom (under the floor line), and the face toward the
     camera (its thickness).</li>
@@ -2370,6 +2498,9 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
   <li><b>A building is picked whole here:</b> all its boxes, on every floor. Single boxes are the Buildings view's.</li>
   <li><b>It moves as the snap setting says, and turns only by quarter turns</b>, and so does everything selected with
     it.</li>
+  <li><b>Mirror</b> X or Y in its panel (or <kbd>Alt</kbd>+<kbd>X</kbd>, <kbd>Alt</kbd>+<kbd>Y</kbd>) mirrors it, and
+    everything selected with it, across the tile line or tile middle nearest the pivot, so boxes on the tile grid
+    stay on it: <a href="#mirror">Mirror</a>.</li>
   <li><b>Copy and paste</b> (with at least one piece selected too) make a new building with the same floors beside
     the copied pieces. <b>Delete</b> removes the building's boxes; the pieces stay unless they are selected too.</li>
   <li><b>The panel</b> shows the building's name and kind, which can be changed. Stretching a box and changing its
@@ -2583,7 +2714,8 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
         by whole tiles across and storeys up. The zone keeps its height until you drag it up or down;</li>
       <li><kbd>R</kbd> shows its ring, which turns it by quarter turns whatever the snap: a landing zone faces north,
         east, south or west, the only ways Long War's lines and the game's landing take. <kbd>[</kbd> and
-        <kbd>]</kbd> turn it too.</li>
+        <kbd>]</kbd> turn it too, and <kbd>Alt</kbd>+<kbd>X</kbd> or <kbd>Alt</kbd>+<kbd>Y</kbd> turns it to face the
+        mirrored way.</li>
     </ul>
     The zone and its Skyranger follow as you drag. <kbd>Esc</kbd> during a drag puts the zone back, and every drag
     is one undo step. A build with <b class="ui">Bake the lighting</b> moves the Skyranger's shadow with it. Under
@@ -2653,7 +2785,8 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
   <li><b>The map's own pods, Meld points and drop-in points</b> move by the picked one's arrows, one at a time, by
     whole tiles and levels; <kbd>Esc</kbd> during a drag puts it back, and each change is one undo step. A pod and a
     Meld point take their values in the panel. A drop-in point turns by quarter turns
-    (<b class="ui">Turn left</b> and <b class="ui">Turn right</b>, <kbd>[</kbd> and <kbd>]</kbd>), and that picks the
+    (<b class="ui">Turn left</b> and <b class="ui">Turn right</b>, <kbd>[</kbd> and <kbd>]</kbd>; <kbd>Alt</kbd>+<kbd>X</kbd>
+    or <kbd>Alt</kbd>+<kbd>Y</kbd> turns it to face the mirrored way), and that picks the
     side its units come from: a wave's units drop from high up a tile behind it and land on it facing its way, so turn
     it to face away from a wall or a roof edge. A pod has no turn: its first alien stands on its place and the others
     round it, each facing its middle, so its facing aims nothing.</li>
@@ -2752,6 +2885,8 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
 <ul>
   <li><b><kbd>[</kbd> and <kbd>]</kbd></b> turn the picked marks' corners a quarter turn. Each edit is one undo
     step.</li>
+  <li><b><kbd>Alt</kbd>+<kbd>X</kbd> and <kbd>Alt</kbd>+<kbd>Y</kbd></b> mirror the picked marks: each goes to its
+    mirrored tile across the line halfway across them, its corners mirrored (one mark stays on its tile).</li>
   <li><b>Deleted marks,</b> the switch under the view's row in the Views list, draws the map's marks your project
     deletes, pale and dashed: pick one and choose Reset to bring it back.</li>
   <li><b>After a build,</b> the panel says what the last build gave the picked mark: high or low cover, its
@@ -3445,7 +3580,8 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
   <tr><td>Patch helpers</td><td>Long War Rebalance's invisible cover and blockers</td><td>Not at all</td><td>Left as they are</td></tr>
 </table>
 <p>"Freely" means in the <a href="#snap">snap setting's steps</a>, which govern every move and turn: with snap off,
-  anywhere.</p>
+  anywhere. The game's pieces, the first eight rows, are also <a href="#size">sized</a> and mirrored; the rest keep
+  their own handles, and <a href="#mirror">Mirror</a> says how each kind is mirrored.</p>
 <h3 id="grid-rule">The grid rule and Game pose</h3>
 <p>The game saves some things per tile: where a ladder can be climbed, which part of a wall stands on which tile. For
   the Build to carry those along exactly, a ladder, door, car, van or fracturing piece must end up a whole number of
@@ -3458,6 +3594,9 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
     fits exactly.</li>
   <li><b class="ui">Game pose</b>, in the piece panel's <a href="#align-to">Align section</a>, moves it to the nearest
     place and turn its rule allows, with whatever moves with it, in one undo step.</li>
+  <li><b>Sized or mirrored:</b> Mirror X or Y across a tile line or a tile middle keeps the piece on its grid; any
+    other mirror, upside down included, and any other size put it off. Game pose finds a pose for a mirrored piece,
+    but none for one at another size: <b class="ui">Reset size</b> first.</li>
   <li><b>A piece from another map</b> stands on this map's tiles as it stood on its own map's.</li>
   <li><b>Walls, floors, roofs and ground you draw</b> have no such rule: they stand anywhere, at any angle.</li>
 </ul>
@@ -3518,7 +3657,9 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
 <table>
   <tr><th>Key</th><th>Does</th></tr>
   <tr><td><kbd>V</kbd> · <kbd>G</kbd> · <kbd>R</kbd></td><td>Select · Move · Rotate, on whatever is picked: a piece, a light, an effect, a box, a landing zone, a spawn point or a diagonal cover mark (<a href="#same-controls">the same controls</a>)</td></tr>
+  <tr><td><kbd>H</kbd></td><td><a href="#size">Size</a>: white handles on the faces of the selected pieces</td></tr>
   <tr><td><kbd>[</kbd> <kbd>]</kbd></td><td>A quarter turn left or right of what is picked, where it turns</td></tr>
+  <tr><td><kbd>Alt</kbd>+<kbd>X</kbd> · <kbd>Alt</kbd>+<kbd>Y</kbd> · <kbd>Alt</kbd>+<kbd>Z</kbd></td><td><a href="#mirror">Mirror</a> what is picked across the plane through the pivot; with <kbd>Shift</kbd>, a mirrored copy</td></tr>
   <tr><td><kbd>Ctrl</kbd>+<kbd>C</kbd> · <kbd>Ctrl</kbd>+<kbd>X</kbd> · <kbd>Ctrl</kbd>+<kbd>V</kbd></td><td>Copy · Cut · Paste what is picked, a zone, a spawn point or marks too; the copy goes along to the next map or prefab</td></tr>
   <tr><td><kbd>T</kbd></td><td><a href="#boxselect">Box select</a>; then <kbd>Enter</kbd> selects what is inside, <kbd>Shift</kbd>+<kbd>Enter</kbd> adds it to the selection, <kbd>Esc</kbd> puts the box away</td></tr>
   <tr><td><kbd>P</kbd></td><td>Add: open or close the piece list</td></tr>
@@ -3574,8 +3715,9 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
       <li><b>Only the game's own models, materials and sounds.</b> Any piece of any map in your install can be
         placed, and <a href="#made">walls, floors, roofs and ground you draw</a> take the look of the game's, but you
         can't import your own models, textures or sounds.</li>
-      <li><b>The game's pieces move and turn only.</b> No resizing or reshaping, and no changing a piece's material
-        or colour. What you draw yourself is sized by its handles. A light's colour can be changed, and an effect's
+      <li><b>The game's pieces are moved, turned, <a href="#size">sized</a> and <a href="#mirror">mirrored</a>, not
+        reshaped,</b> and a piece's material or colour can't be changed. What you draw yourself is sized and shaped by
+        its handles. A light's colour can be changed, and an effect's
         size and particle settings and a sound's reach, volume and pitch: <a href="#effects">Effects and
         sounds</a>.</li>
       <li><b>No free ground sculpting.</b> The map's ground is made of pieces: you can move, copy and delete them.
