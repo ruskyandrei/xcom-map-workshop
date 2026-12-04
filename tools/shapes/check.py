@@ -1,9 +1,9 @@
 """The shape checks an agent runs on a built map or a prefab test (made-shells plan, stage S2, section 8): leaks,
 seen backs, open edges, pieces through walls, flicker, bad triangles, seams and facets (G1 to G8), play (P1 to P7,
-play_checks.py) and texture and light (T1 to T5, L1 to L4, texture_checks.py, stage S7), each finding with a code, a
-place, the pieces it lies between, a size and a picture aimed at it. A report is a table and sheets of those
-pictures, in two lists: "must be none" (the work is not done while one stands) and "to judge" (looked at, then fixed
-or answered in a line). Nothing here stops a Build or a save.
+play_checks.py), texture and light (T1 to T5, L1 to L4, texture_checks.py, stage S7) and whether it belongs (F1, F4,
+F5, belong.py), each finding with a code, a place, the pieces it lies between, a size and a picture aimed at it. A
+report is a table and sheets of those pictures, in two lists: "must be none" (the work is not done while one stands)
+and "to judge" (looked at, then fixed or answered in a line). Nothing here stops a Build or a save.
 
   python -B tools/shapes/check.py <built map or prefab test folder> [<project or prefab>] --shots <folder>
       [--opening x0 x1 y0 y1 z0 z1 ...] [--pieces <actor> ...] [--directions 2000] [--only G1 G3 ...]
@@ -72,7 +72,7 @@ NAMES = dict(G1='leak', G2='seen back', G3='open edge', G4='seam', G5='through a
              G7='facet', G8='bad triangle', P1='floors', P2='cover', P3='sight and walking', P4='collision',
              P5='floor lists', P6='weight', P7='four turns', T1='texture stretch', T2='texture density', T3='bands',
              T4='texture runs on', T5='repetition', L1='lightmap charts', L2='lightmap texels', L3='light across seams',
-             L4='sun inside')
+             L4='sun inside', F1='against its kit', F4='objected to before', F5='where it stands')
 
 
 class Finding:
@@ -1289,6 +1289,10 @@ def run(target, opts):
     got, texture_numbers = texture_checks.run(target, tiles, regions, opts, wanted)
     findings += got
     numbers.update(texture_numbers)
+    import belong
+    got, belong_numbers = belong.run(target, opts, wanted)
+    findings += got
+    numbers.update(belong_numbers)
     return findings, numbers
 
 
@@ -1298,10 +1302,12 @@ def report(target, findings, numbers, opts):
     counts = {}
     for f in findings:
         counts.setdefault(f.code, {MUST: 0, JUDGE: 0})[f.list] += 1
+    import belong
     return dict(name=target.name, source=target.source, shift=None if target.shift is None else
                 [round(float(v), 2) for v in target.shift], notes=target.notes, numbers=_plain(numbers),
                 counts=counts, mustBeNone=[f.to_dict(target) for f in must], toJudge=[f.to_dict(target) for f in judge],
-                options={k: _plain(v) for k, v in opts.items()})
+                objections=belong.objections(findings, set(opts.get('only') or []) or None),
+                options={k: _plain(v) for k, v in opts.items() if k != 'family'})
 
 
 def markdown(rep):
@@ -1325,6 +1331,13 @@ def markdown(rep):
             lines.append('| %d | %s | %s | %s | %s | %s | %s |' % (
                 k, f['code'], f['what'].replace('|', '/'), f.get('place', ''), f.get('prefab', ''),
                 '' if f['size'] is None else f['size'], f.get('picture', '')))
+    if rep.get('objections'):
+        lines += ['', '## What was objected to before (F4)', '', '| objection | checks | must be none | to judge | '
+                  'first |', '|---|---|---|---|---|']
+        for o in rep['objections']:
+            counts = ('%d | %d' % (o['mustBeNone'], o['toJudge'])) if o.get('ran', True) else 'not run | not run'
+            lines.append('| %s | %s | %s | %s |' % (o['what'], ' '.join(o['checks']), counts,
+                                                   (o['first'] or '').replace('|', '/')[:120]))
     if rep.get('notes'):
         lines += ['', '## Notes', ''] + ['- ' + n for n in rep['notes']]
     return '\n'.join(lines) + '\n'
@@ -1344,10 +1357,11 @@ def main(argv=None):
                     metavar=('X0', 'X1', 'Y0', 'Y1', 'Z0', 'Z1'), help='a meant opening (prefab space for a prefab test)')
     ap.add_argument('--pieces', nargs='+', help='the actors whose pieces are the building\'s own')
     ap.add_argument('--directions', type=int, default=DIRECTIONS)
-    ap.add_argument('--only', nargs='+', help='only these checks (G1 ... G8, P1 ... P6, T1 ... T5, L1 ... L4)')
+    ap.add_argument('--only', nargs='+', help='only these checks (G1 ... G8, P1 ... P6, T1 ... T5, L1 ... L4, F1, F5)')
     ap.add_argument('--deck', nargs='+', default=[], help='actors whose tops are meant as floors (P1)')
     ap.add_argument('--bands', help='a band catalogue (JSON: material short name to its bands) for T3')
-    ap.add_argument('--quick', action='store_true', help='take the build as unbaked (no L3), whatever it says')
+    ap.add_argument('--quick', action='store_true', help='take the build as unbaked (no L1 to L3), whatever it says')
+    ap.add_argument('--family', help="a family's numbers (kit_family's JSON, kit.py kit) for F1")
     args = ap.parse_args(argv)
     notes = []
     target = geometry.load(args.built, args.source, pieces=args.pieces, notes=notes)
@@ -1357,6 +1371,8 @@ def main(argv=None):
         opts['bands'] = json.loads(Path(args.bands).read_text(encoding='utf-8'))
     if args.quick:
         opts['baked'] = False
+    if args.family:
+        opts['family'] = json.loads(Path(args.family).read_text(encoding='utf-8'))
     findings, numbers = run(target, opts)
     shots = Path(args.shots)
     shots.mkdir(parents=True, exist_ok=True)
