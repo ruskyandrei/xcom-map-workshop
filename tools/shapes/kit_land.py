@@ -4,7 +4,10 @@ and `land`; kit.py holds the rest of the kit tools and the readers this module t
   heights <map> <x0> <x1> <y0> <y1> [--step 32]   the map's own ground under a box as heights on a grid: rays
                                                   straight down against its collision (tile_world, what the battle
                                                   stands on) and against its drawn triangles (what is seen), and
-                                                  where its levels lie (level_line)
+                                                  where its levels lie (level_line); <map> a map of the install, or a
+                                                  built map's package (a .upk file: the ground a generator's meet()
+                                                  lays a shape to, read off a build with the base map's high ground
+                                                  cleared)
   land <map> <actor> [--cache]                    a piece of the game's ground read as ground (measure): its tops and
                                                   their levels, its faces' profiles, slopes, how rough it is at each
                                                   grain, how straight its crest and foot run, and its collision against
@@ -52,6 +55,7 @@ SEED = 845
 STRAIGHT = 8.0              # crest or foot cells within this of one line are one straight run
 PROFILE_EVERY = 48.0
 SLOPE_BANDS = (0, 10, 20, 30, 45, 60, 75, 90, 181)
+DRAWN_FROM = 8192.0         # heights: the drawn rays start this far over the level line (under the sky dome)
 
 
 # ---------------------------------------------------------------------------------------------------- the field
@@ -339,8 +343,9 @@ def level_line(p, tiles=None):
 
 def heights(p, box, step=32.0, drawn=True, world=None, scene=None):
     """The map's ground under `box` ([x0, x1, y0, y1], world) on a grid `step` apart: rays straight down from over
-    everything against its collision (tile_world.World: what the battle stands on) and, with `drawn`, against its
-    drawn triangles (geometry.read_scene: what is seen). dict(x0, y0, step, columns, rows, collision [row][column]
+    everything against its collision (tile_world.World: what the battle stands on) and, with `drawn`, from DRAWN_FROM
+    over its level line against its drawn triangles (geometry.read_scene: what is seen; from higher they met the sky
+    dome). dict(x0, y0, step, columns, rows, collision [row][column]
     (None where nothing), drawn, line (level_line))."""
     import tile_world
     x0, x1, y0, y1 = (float(v) for v in box)
@@ -360,9 +365,11 @@ def heights(p, box, step=32.0, drawn=True, world=None, scene=None):
     if drawn:
         import geometry
         sc = scene if scene is not None else geometry.read_scene(p)
-        origins = np.array([[x0 + i * step, y0 + j * step, top] for j in range(rows) for i in range(cols)], float)
-        got = sc.rays().hit(origins, np.tile([0.0, 0.0, -1.0], (len(origins), 1)), far=top - bottom)
-        z = np.where(got['triangle'] >= 0, top - got['distance'], np.nan)
+        # (the drawn rays start under the sky: from over everything they met the sky dome's inside first)
+        start = out['line']['line'] + DRAWN_FROM
+        origins = np.array([[x0 + i * step, y0 + j * step, start] for j in range(rows) for i in range(cols)], float)
+        got = sc.rays().hit(origins, np.tile([0.0, 0.0, -1.0], (len(origins), 1)), far=start - bottom)
+        z = np.where(got['triangle'] >= 0, start - got['distance'], np.nan)
         out['drawn'] = [[None if not np.isfinite(z[j * cols + i]) else round(float(z[j * cols + i]), 2)
                          for i in range(cols)] for j in range(rows)]
     return out
@@ -425,6 +432,13 @@ def _collision_gap(p, piece, tris):
 
 
 # ---------------------------------------------------------------------------------------------------- command line
+def map_package(name):
+    """A map's package: a .upk file given by its path (a built map), else the install's map of that name."""
+    if name.lower().endswith('.upk') and Path(name).is_file():
+        return Path(name)
+    return kit.install_map(name)
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.split('\n')[0])
     sub = ap.add_subparsers(dest='what', required=True)
@@ -442,7 +456,7 @@ def main(argv=None):
     args = ap.parse_args(argv)
     from package import Package
     if args.what == 'heights':
-        result = heights(Package(kit.install_map(args.map)), args.box, args.step, drawn=not args.no_drawn)
+        result = heights(Package(map_package(args.map)), args.box, args.step, drawn=not args.no_drawn)
     elif args.cache:
         import settings
         result = land(kit.read_cache(kit.cache_generation(settings.load_settings()['cache'], args.map), args.actor))

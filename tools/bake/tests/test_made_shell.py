@@ -184,6 +184,26 @@ class Plates(unittest.TestCase):
             c = [sum(q[k] for q in p['points']) / 4 for k in range(2)]
             self.assertLess((c[0] - 125) * p['normal'][0] + (c[1] - 75) * p['normal'][1], 0)
 
+    def test_a_long_curved_top_is_fanned_from_its_centre_with_no_sliver(self):
+        # (S8's high top: a top 11 tiles across whose curved edge is many short stretches, its first corner's
+        # neighbour all but on the line between them; fanned from that corner it left zero-area triangles, G8)
+        import made_mesh
+        ring = [[520 * math.cos(2 * math.pi * k / 120), 430 * math.sin(2 * math.pi * k / 120)] for k in range(120)]
+        ring[1] = [(ring[0][0] + ring[2][0]) / 2 + 0.002, (ring[0][1] + ring[2][1]) / 2]
+        pts = [(x, y, 128.0) for x, y in ring]
+        self.assertFalse(made_mesh.collinear_corner(pts))
+        self.assertTrue(made_mesh.sliver_fan(pts))
+        self.assertFalse(made_mesh.sliver_fan([(0, 0, 0), (100, 0, 0), (100, 100, 0), (0, 100, 0)]))
+        top = dict(kind='plate', outline=ring, z0=0, z1=128, faces=['top'])
+        built = made_shell.build(dict(skins=[SKIN], parts=[top], collision=dict(mode='none')))
+        lod = built['mesh']['lods'][0]
+        pos = np.asarray(lod['positions'], float)
+        t = pos[np.asarray(lod['indices'][1], np.int64).reshape(-1, 3)]
+        e = [t[:, 1] - t[:, 0], t[:, 2] - t[:, 1], t[:, 0] - t[:, 2]]
+        area = np.linalg.norm(np.cross(e[0], -e[2]), axis=1) / 2
+        self.assertGreater(area.min(), made_mesh.SLIVER_AREA)
+        self.assertAlmostEqual(area.sum(), abs(outline.area(ring)), delta=1.0)
+
 
 class Records(unittest.TestCase):
     def test_the_record_is_checked(self):

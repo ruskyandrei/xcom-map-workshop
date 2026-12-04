@@ -179,10 +179,8 @@ def grounds(target):
         ground = Ground(rec.get('label') or rec.get('actor', '?').split('.')[-1], g['shell'], place,
                         rec.get('rotation', [0, 0, 0]))
         try:
-            names = [made_shell.mesh_name(g['shell'])]
-            n = made_shell.cut_count(g['shell'])
-            if n > 1:
-                names = [made_shell.mesh_name(dict(g['shell'], cut=[i, n])) for i in range(n)]
+            import geometry
+            names = geometry.shell_mesh_names(g['shell'])
         except made_shell.ShellError:
             names = []
         hits = [by_mesh[nm] for nm in names if nm in by_mesh]

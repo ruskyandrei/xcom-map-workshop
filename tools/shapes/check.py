@@ -69,6 +69,7 @@ DIRECTIONS = 2000       # G1's directions a seed (about 4.5 degrees apart)
 CLOSE = 2.0             # G3: an edge another surface comes this near is closed
 FLICKER = dict(angle=1.0, gap=0.5, area=64.0)
 SEAM = 16.0
+MAP_REACH = (4 * TILE, 4 * TILE, 4 * LEVEL)   # with_map: the map's pieces this far round a project's made shapes
 FACET = 12.0
 NAMES = dict(G1='leak', G2='seen back', G3='open edge', G4='seam', G5='through a wall', G6='flicker',
              G7='facet', G8='bad triangle', P1='floors', P2='cover', P3='sight and walking', P4='collision',
@@ -143,6 +144,22 @@ def enclosure(scene, ground=None, openings=(), region=None):
     for k, (a, b) in enumerate(openings):
         out = out.with_extra('opening %d' % (k + 1), geometry.box_triangles(a, b))
     return out
+
+
+def with_map(enc, target, reach=MAP_REACH):
+    """The enclosure and the map's own pieces round a project's made shapes (within `reach` of their region, none
+    larger than geometry.BIG: the sky and the backdrop), as one more piece: in a map its ground and its neighbours
+    close a made shape's edges and hide them, as a prefab stage's hidden ground does (a face's foot laid under the
+    map's ground is no open edge anyone sees)."""
+    lo, hi = (np.asarray(v, float) for v in target.region)
+    lo, hi = lo - reach, hi + reach
+    own = set(target.own)
+    near = [k for k, pc in enumerate(target.scene.pieces)
+            if k not in own and pc.lo is not None and (pc.hi - pc.lo).max() <= geometry.BIG
+            and (pc.hi >= lo).all() and (pc.lo <= hi).all()]
+    if not near:
+        return enc
+    return enc.with_extra('the map', target.scene.tris[np.isin(target.scene.owner, near)])
 
 
 def neighbours(directions, k=8):
@@ -1274,6 +1291,8 @@ def run(target, opts):
     openings = [tuple(np.asarray(x, float) + (target.shift if target.shift is not None else 0) for x in o)
                 for o in opts.get('openings', [])]
     enc = enclosure(scene, target.ground, openings, target.region)
+    if getattr(target, 'in_map', False):
+        enc = with_map(enc, target)
     tiles = play_checks.Tiles(target, decks=opts.get('deck', ()))
     seeds, seed_tiles = tiles.seeds(HEAD)
     numbers['seeds'] = len(seeds)
