@@ -3621,9 +3621,9 @@ quick build; the cursor lands on an arch and a soldier is sent onto it and along
 ## Damage and glass
 
 ### F-294: A made floor broke under a rocket from below and left a floor no one sees
-**Fixed** (3 December 2026: a user's report of a battle on a generated map built with 0.8.3, read offline; 4 December:
-the cause read in the executable, [frac-hold.md](native/frac-hold.md), and reproduced in
-[EXP-120](experiments/EXP-120-holding-floors.md) run A; the fix on branch holding-floors, its game check run B to come.)
+**Verified** (3 December 2026: a user's report of a battle on a generated map built with 0.8.3, read offline;
+4 December: the cause read in the executable, [frac-hold.md](native/frac-hold.md), reproduced in
+[EXP-120](experiments/EXP-120-holding-floors.md) run A, and the fix played in its run B.)
 - **Seen** (the report). In the main office block, a soldier on the ground floor fired a rocket up: it broke the made
   floor of the storey above. The broken parts were gone, and soldiers walked and stood where they had been, in the
   air.
@@ -3654,7 +3654,26 @@ the cause read in the executable, [frac-hold.md](native/frac-hold.md), and repro
 - **The game's own floors** keep the setting (164 of the 179 placed floors and roofs: every full one that names a
   toughness) and so can do the same under a heavy enough blast; copies of them are built as the game has them (the
   plan's D6).
+- **The fix in the game** (EXP-120 run B, LWR v3): a made floor that holds took a rocket from below, one from above
+  and a hit of 1000 with nothing broken, its tiles kept and walked on; one with Breaks in battle broke under a rocket
+  from below with every tile over it opened.
 - **Known bug** KB-54, until the fix is merged.
+
+### F-324: Fragments that no damage column lists stand through any blast: posts at made walls' joints
+**Verified** (4 December 2026, [EXP-120](experiments/EXP-120-holding-floors.md) run B, LWR v3; the executable's reading
+in [frac-hold.md](native/frac-hold.md)).
+- **What.** A made wall's posts (the holding floors plan, Part D: strips 32 along each wall from where made walls meet
+  in an L, a T, three or more ends or a crossing, 20 at an L's mitred ends) are storey-high fragments that no
+  `FragmentColumns` entry lists, saved not destroyable as the game marks its column cores. Hit by 1000 a corner of
+  each kind, the walls round them broke and every post stood its full height; the upper storey stood on the posts
+  over the hole. A soldier beside a standing post had high cover toward it and walked past it through the broken wall.
+- **Why it works.** The game takes a fragment's health only through the columns that list it; one no column lists is
+  never queued or hidden. The not-destroyable flag is not read in battle.
+- **The Build.** [wall_posts.py](../tools/editor/wall_posts.py) and the page's twin work the strips out from where the
+  walls meet; [frac_wall.py](../tools/bake/frac_wall.py) cuts the cells at them; [frac_walls.py](../tools/bake/frac_walls.py)
+  lists their fragments in no column. A wall's Posts at joints tick (`generated.posts: false`) turns its own off.
+- **Not told apart.** Whether the cover beside a standing post is the post's or left from the wall's tiles; the T's two
+  strips in the pictures.
 
 ### F-262: What the game's DisableCollision turns off, and what a save keeps of a destroyed prop
 **Verified** (28 November 2026: read offline for the broken props plan's D0, from the executable (`tools/re`) and the

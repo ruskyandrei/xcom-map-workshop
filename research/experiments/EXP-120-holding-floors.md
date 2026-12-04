@@ -1,7 +1,8 @@
 # EXP-120: a made floor broken by a rocket (KB-54), and the floors that hold and the posts that fix it
 
-Date: 4 December 2026. Status: **run A played** (the report reproduced; the game's own floors); run B (the fix) to
-come. The holding floors and joint posts plan's A1, A2 and its game check (the plan is private). Played unattended
+Date: 4 December 2026. Status: **runs A and B played**: the report reproduced (run A), and the fix passed (run B):
+a made floor that holds took two rockets and a 1000-point hit unbroken, one with Breaks in battle broke with its
+tiles open, and the posts at made walls' joints stood (F-294 verified, F-324). The holding floors and joint posts plan's A1, A2 and its game check (the plan is private). Played unattended
 in the LWR v3 lab copy (the game-test skill), checking only what is new. Findings F-294 and the executable's reading,
 [frac-hold.md](../native/frac-hold.md).
 
@@ -53,5 +54,24 @@ Read on the side:
 
 ## Run B: the fix
 
-To come: room A's floor and roof hold (a rocket up, a rocket down, a 1000-point hit), room B's break with their tiles
-open, and the posts of the L, the T and the crossing stand when the walls round them are blown.
+The builds of the holding floors branch: `EXP120HoldingFloors` with `--breaking` (room A's floor and roof hold: no
+damage columns; room B's break in battle: their columns kept, the keep-whole setting off; every room wall with posts
+at its corners) and `EXP120JointPosts`. Each rocket test from a fresh start of the map (the rocket's cooldown allows
+one a battle); the same readings as run A. No log line of any session names a column ("ColumnIdx >=
+FragmentColumns.Num", "REBUILD PATHING", "FragIndex >= ChunkHealth").
+
+| Test | Outcome | What showed it |
+| --- | --- | --- |
+| F1. Room A, a rocket fired up at its floor | **passed: not broken** | 10 fracturing pieces took 35; from above the floor drawn whole over the shooter; every tile of the room kept its floor in the save; a soldier walked onto the hit tile and stood on the drawn floor at 278; the tile (-1584, -816) that read the ground after every hit in run A read the floor |
+| F2. Room A, a rocket fired down onto it | **passed** | the floor drawn whole; a soldier walked onto the hit tile and stood on it |
+| F3. Room A, `ExplodeIt 480 10 1000` on its floor (a hit of 1000) | **passed** | 10 pieces took 1000; the floor drawn whole, its tiles read the floor, a soldier beside the burst still on it |
+| F4. Room B (Breaks in battle), a rocket fired up at its floor | **passed: broken, tiles open** | 12 pieces took 35; the cursor over the room read the ground (64); the room's floor tiles went from 12 to 0 in the save; from above no floor drawn, the shooter seen on the asphalt; no upper-storey tile could be ordered |
+| F5. A quicksave in room A loaded | unclear | the load list showed only the copy's old Ironman save; nothing was loaded |
+| P1. The L: `ExplodeIt 192 10 1000` at its corner | **passed** | the ground storey broken round the corner; a narrow post standing the ground storey's full height at the corner; the upper storey whole over the gap, on the post and the walls' unbroken ends |
+| P2. The T: the same at the stem's end | passed, with a doubt | the stem's ground storey broken, its upper storey held at the joint by a post from the ground to the top; the pictures do not tell the stem's strip from the through wall's |
+| P3. The crossing: the same in one of its corners | **passed** | a post standing at the crossing from the ground to the top, the ground storey broken round it with nothing left between the hole and the post's own strip; its foot a little ragged |
+| P4. Beside a standing post | read | a soldier on the tile touching the L's post had high cover toward it (30); ordered one tile across the old wall line beside the post, he walked there (whether that cover is the post's or the wall's tiles' was not told apart) |
+
+Rooms A and B after their rockets: their walls gone on both storeys but for the corner posts, standing their full
+height; room A's floor and roof stand over them, as the game has no rule of support (the plan's P9). In room B one
+slanted slab of wall stayed up between two posts.

@@ -168,7 +168,8 @@ Places are world units; a tile is 96 wide and tile centres sit 96 apart (read re
   asks). On LWR v3 the default squad's heavy has no rocket: start with
   `tools/viewer/tests/squad_lwr3_rocket.txt` (her `eItem_ExaltRocketLauncher` and `ePerk_FireRocket`). Aimed at a
   storey above the shooter, the aim falls first on the shooter's own storey: `console Mouse_Scroll_Up` in the
-  rocket's view raises it (EXP-120).
+  rocket's view raises it (EXP-120). The rocket's cooldown allows one a battle: a second rocket test is a fresh
+  start of the map.
 - **A blast with no soldier**: `aim <out> <x> <y> [--floor <n>] "console ExplodeIt <radius> <damage> <world damage>"`
   bursts at the cursor with a projectile as its causer (a fracturing piece counts the world damage: 35 is a rocket's
   or a grenade's on Long War, 1000 breaks any toughness), and strikes no piece directly.
