@@ -6724,6 +6724,10 @@ Nothing in the editor is wrong; a report for Long War's team is kept in `private
 - **Census.** Of the 5,299 meshes on the level pieces of the editor's 151 donor maps, 33 are met by their triangles in
   line checks (521 of 95,432 pieces): the four hay bales, flat decals and stains, and a few large pieces (a silo, a
   windmill, a semi cab). A ray test against triangles and body tells the hay bales (95 to 100 % alike) from the rest.
+- **A wall's collision count** (EXP-113, 4 December). A made wall 288 high met by 1, 20 or 200 collision boxes cost
+  the same: 0.018, 0.018 and 0.020 ms per unit over three sessions each. That is 50 times under this map's levels,
+  because the eight Sectoids stood behind the wall in no cover and no soldier saw them, so the costly checks for
+  unseen targets in cover were probably never asked. The count is not ruled out where those checks run.
 - **Cause.** Long War v3's flank sync repeats the same sight tests for pairs whose answer cannot have changed, and with
   a squadsight soldier those tests are line checks across the map; every tall sight-blocker standing across long
   sight lines multiplies them.
