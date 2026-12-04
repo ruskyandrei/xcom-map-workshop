@@ -12,6 +12,10 @@ Statuses:
 
 ## Open now
 
+- F-314 (4 December, the made shells S8 high ground's dressing, compile reports read offline): the compiler's
+  floor-headroom counts a thin copied bush or rubble pile as a floor and warns when another copy hangs within 150
+  over one of its tile middles. The game's bushes and rubble piles give no floor and block no one (KB-55). Not fixed;
+  a warning only, nothing is built differently.
 - F-294 (3 December, a user's report on a built generated map, read offline): a rocket fired up from a made office
   block's ground floor broke the made floor over it, and units then stood where it had gone. That floor saves the
   game's keep-whole setting and names masonry toughness, as the game's own floors do; a grenade on such a floor broke
@@ -3562,6 +3566,23 @@ quick build; the cursor lands on an arch and a soldier is sent onto it and along
   classes it named.
 - **Now (16 November 2026):** turn **Mouse picks it** on for the pieces in the editor's Flags; the Build writes it on
   each piece, any class but a door (EXP-60 played it on the arches). `cursor_pick.py` is retired.
+
+### F-314: The compiler warns of floor taken from a copied bush, which gives no floor
+**Open** (4 December 2026: the made shells S8 high ground's second version; its compile reports and the donors'
+flags read offline. No game run.)
+- **Seen.** The high ground's generator put bushes and ferns 22 to 60 in from its crests and more at its feet. The
+  compile gave 40 floor-headroom warnings of the form "Bush_A_B's copy has Bush_B's copy less than 150 units over 1
+  of its tiles: the game gives no floor to a tile a soldier can't stand on, so they won't be walked on".
+- **Cause.** `floor_edits.added_floors` takes every copy no more than `FLOOR_THICK` (40) high as a floor, unless a
+  flag edit on the copy turns its floor off (`floorAfter`). A copy with no flag edit keeps its donor's flags, and the
+  rule never reads them. Bush_A_B (36 high), fernBig (40) and the RockPile pieces (11) are thin enough. Their flags
+  give them no floor: `bPathColliding` off, so the tile build's floor line passes them by (`tile_build.find_floor`),
+  and Floor off in the piece flags roles. A crest bush whose box hangs over a foot bush's tile middle therefore
+  raises a warning about a floor that is never there. The page's `selection.js` takes its added floors by the same
+  rule.
+- **What follows.** A warning only: the Build makes the same map either way. The fix would read the donor's floor
+  role for a copy with no flag edit, in both the compiler and the page (their added-floor cases are shared in
+  `tools/viewer/tests/added_floor_cases.json`). The S8 generator keeps its dressing clear of the rule instead.
 
 ## Damage and glass
 
