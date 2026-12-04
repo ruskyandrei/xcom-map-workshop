@@ -546,15 +546,17 @@ def _p3(p, **options):
 
 def polyline(points, closed=False, corner=None, radius=None, scale=None, roll=None):
     """A path through `points` ((x, y, z), or (x, y, z, {options})): with corner 'round' and a radius, each point
-    where two runs meet rounded (an open path's ends are not corners); `scale` and `roll` on every point."""
+    where two runs meet rounded (an open path's ends are not corners); with corner 'fillet' and a radius, each a
+    mitre whose crease is rounded off (every profile point's line on its own arc, as the game's rounded hips and
+    valleys: made_shell_sweep.py); `scale` and `roll` on every point."""
     pts = [list(p) for p in points]
     n = len(pts)
     out = []
     for k, p in enumerate(pts):
         o = {}
         inner = closed or 0 < k < n - 1
-        if corner == 'round' and inner:
-            o.update(corner='round', radius=float(radius))
+        if corner in ('round', 'fillet') and inner:
+            o.update(corner=corner, radius=float(radius))
         if scale is not None:
             o['scale'] = float(scale)
         if roll is not None:
