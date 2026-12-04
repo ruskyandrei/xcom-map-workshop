@@ -282,7 +282,7 @@ The share of the colour each layer gives (by area, from the painted colours, the
 
 ## Proposed findings
 
-For the coordinator to register; nothing here was entered in the findings register.
+Registered as F-300 to F-306 in the [findings register](findings-register.md), in this order.
 
 1. **The game's tall and blocking rock pieces are scenery outside the tile grid.** All 52 tall pieces and 116 of 117
    blocking pieces lie wholly outside their map's tile grid; a third of the plateau and mud placings too. They are not

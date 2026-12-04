@@ -6529,6 +6529,69 @@ as donors; not played.)
 - **What follows.** A made part carried on from a piece takes that piece's own v from its section; a band catalogue
   is for a part that stands alone.
 
+### F-300: The game's tall and blocking rock pieces are scenery outside the tile grid
+**Read** (4 December 2026; audit A7, 1,903 placings of the high ground's 31 meshes on 28 of the 97 base maps,
+`research/evidence/made-shells-high-ground.py`; the account is [made-shells-ground-audits.md](made-shells-ground-audits.md);
+not played.)
+- All 52 tall pieces and 116 of the 117 blocking pieces lie wholly outside their map's tile grid, and so do a third of
+  the plateau and mud placings. Nothing in their flags keeps them from being stood on: they are out of reach.
+- **What follows.** A made ground shape meant as a backdrop takes the scenery role (collision none) or stands outside
+  the grid; one inside it is walked.
+
+### F-301: The game's one-level plateaus are climbed onto: the bake links their tops to their feet
+**Read** (4 December 2026; audit A7, the baked links of the 28 maps; which unit takes which link not read; not played.)
+- 4,273 ClimbOnto links (rise 44 to 85, median 64) lead onto plateau tops and 1,506 onto mud tops; 2,266 JumpUp and
+  2,262 WallClimb links (rise 79 to 256, median 128) onto two-level ones; 702 plain. 513 of the 968 plateaus are
+  reached by a typed link. The branch ramps take 1,550 plain links up onto their tiles (rise 24 to 80) and 285 off
+  them onto plateau tops.
+- **What follows.** As F-129 found for a made block a storey high, a made top one level high is climbed onto as the
+  game's are; a top meant to be reached by its ramp alone has to be higher, or kept from the climb (experiment E11).
+
+### F-302: The game's ground is drawn up to about 10 units off its collision at tile middles
+**Read** (4 December 2026; audit A7, the plateau pieces' drawn tops against their hulls and the baked floor; not
+played.)
+- The baked floor is the collision's top (median 0.0, more than 4 units off on 3.6% of tiles), while the drawn top is
+  more than 4 units off the collision at 37% of plateau tile middles (25% at scale 1; Piece02 on 42% of its standable
+  ground). The plateaus collide by about 5 hulls each (3 to 11), all with both simple-collision switches on (F-296).
+- **What follows.** The made shells plan's limit P10 (drawn ground within 4 of its collision) is stricter than the
+  game's own pieces.
+
+### F-303: A branch ramp's drawn surface lies 3 to 12 units off its single hull
+**Read** (4 December 2026; audit A7; not played.)
+- BranchRamp_A, B and C each collide by one convex hull; the drawn walking line is 3 units over it (A: 14.5 degrees,
+  232 long, 60 high, 1.9 tiles clear), 12 over (B: 9.5 degrees, 571, 96, 1.7 tiles) and 6 under (C: 20.8 degrees,
+  416, 158, 2.1 tiles). 78% of their tiles carry the sloped flag and none has cover.
+- **What follows.** The grades, widths and flags a made ramp along a rise is set beside.
+
+### F-304: The high ground's faces carry their own UVs at the top's density
+**Read** (4 December 2026; audit A7; not played.)
+- Tops are mapped from above on Piece02 to 05 (76 to 91% of their top area); Piece01, 07, 08 and 09 have no top
+  mapped so. Faces are mapped neither from above nor as a box, at the same units a repeat as the top (Piece03: 260 on
+  top, 261 on faces), stretched 1.1 to 1.2.
+- **What follows.** A made rise maps its tops flat and its faces along the face, at one density.
+
+### F-305: RockPlateaus_Ground draws rock on faces and grass on tops from one instance; no forest ground instance draws its Rock layer
+**Read** (4 December 2026; audit A8, the material instances the high ground draws with and their shaders' programs,
+the painted colours of 958 placings on 21 maps; `research/evidence/made-shells-paint.py`, catalogue
+`tools/bake/looks/paint.json`; not played.) Extends F-167.
+- The ENV_ForestGround family (RockPlateaus_Ground, its CherryBlossom, StoneyPlateaus_Ground, RockPlateaus_Mud,
+  RocksRiver_VertPaint) takes Dirt as its base, mixes Grass in by saturate(2 R - Dirt.a) and Leaves by
+  saturate(Leaves.a G), on one UV channel. Its Rock_DifNrm switch is off on all five, so their Rock texture is never
+  sampled.
+- RockPlateaus_Ground's Dirt layer holds a rock texture (RockA_DIFF): its painted colour gives rock 0.11 of the colour
+  on level ground and 0.55 to 0.57 on faces, grass 0.77 on level ground. A layer's name says nothing of its texture
+  (RocksRiver_VertPaint's Grass is a mud).
+- SnowForestGround takes rock as its base, snow ground by red and snow by smoothstep(G Top.a); GroundForest_Dirt has
+  the same structure. TreeBark_A, TreeSplinter_A, GroundForestDirt_A and RiverMud_A_DIF are single textures.
+- **What follows.** Rock on a made rise's faces under grass comes from RockPlateaus_Ground by red near 1 on level
+  ground and 0.3 or lower on faces; experiment E12 tries it beside RocksRiver_VertPaint.
+
+### F-306: The cliff kit mixes its layers by a mask on the lightmap channel, not by paint
+**Read** (4 December 2026; audit A8; not played.)
+- ENV_TerrainCliffKit (rockBlockingPlateform1 to 3, RockPlateauMud_TallPiece_02, RockC) lays its grass by
+  BlendZ_Mask read on UV 1, the lightmap channel of those meshes, and needs two UV channels.
+- **What follows.** A made mesh's second channel is its lightmap's, so the kit's mask can't be reused on it.
+
 ## Performance in the game
 
 ### F-293: Tall sight-blocking pieces in open ground multiply Long War v3's flank checks, so moves stutter with a squadsight soldier
