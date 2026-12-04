@@ -706,12 +706,10 @@ def clone_assembly(g, p, members, own_lighting=False, extra_guids=None, fresh=()
                     # added where only the archetype has one (section 19; the write is read back: check_sizes)
                     data = set_struct(walker, g, data, start, 'DrawScale3D', 'Vector', '<3f',
                                       sized_scale(p, actor, size_by))
-            if on_mesh and cls in MESH_COMPONENTS:
-                # a ladder: the size on its mesh component, where Long War's patches leave it (mesh_sized)
-                mesh_scales[old] = mesh_scale(p, old, size_by)
-                data = set_struct(walker, g, data, start, 'Scale3D', 'Vector', '<3f', mesh_scales[old])
             # added lights last, later records first: an insertion moves what follows it (a texture lightmap's record
-            # holds no offsets into the export; a vertex lightmap's bulk records are moved below)
+            # holds no offsets into the export; a vertex lightmap's bulk records are moved below). Their places were
+            # measured in the donor's bytes, so nothing ahead of them may grow before they are written.
+            grown = [(w + 16 * n, 16 * len(x)) for w, n, x, _ in inserts]
             for where, n, new, replace in sorted(inserts, key=lambda x: -x[0]):
                 if replace:
                     struct.pack_into('<i', data, where - 4, len(new))
@@ -721,9 +719,19 @@ def clone_assembly(g, p, members, own_lighting=False, extra_guids=None, fresh=()
                 struct.pack_into('<i', data, where - 4, n + len(new))
                 data[where + 16 * n:where + 16 * n] = b''.join(new)
                 remapped.append((p.name(old), f'LightMap.LightGuids +{len(new)}'))
+            if on_mesh and cls in MESH_COMPONENTS:
+                # a ladder: the size on its mesh component, where Long War's patches leave it (mesh_sized). Written
+                # after the lights: a Scale3D only the archetype has is added among the tagged properties, ahead of
+                # every lightmap record, and moves them all (a sized ladder that gained a light read back corrupt
+                # when it was written first); a vertex lightmap's bulk records are moved by it below
+                mesh_scales[old] = mesh_scale(p, old, size_by)
+                at, before = props_end(walker, data, start) - 8, len(data)
+                data = set_struct(walker, g, data, start, 'Scale3D', 'Vector', '<3f', mesh_scales[old])
+                if len(data) != before:
+                    grown.append((at, len(data) - before))
             place = g.next_offset()
             if bulks:
-                move_bulk_offsets(p, data, bulks, off, place, [(w + 16 * n, 16 * len(x)) for w, n, x, _ in inserts])
+                move_bulk_offsets(p, data, bulks, off, place, grown)
                 remapped.append((p.name(old), f'LightMap bulk offsets x{len(bulks)}'))
             number = g.unused_number(g.entries[old - 1].name_index) if old == actor else None
             new = g.add_export(old, bytes(data), number=number if number is not None else g.entries[old - 1].name_number)

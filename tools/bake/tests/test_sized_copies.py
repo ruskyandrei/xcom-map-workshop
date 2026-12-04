@@ -8,6 +8,7 @@ import struct
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 import numpy as np
 
@@ -22,6 +23,7 @@ from export_math import multiply, transform  # noqa: E402   (on the path native_
 
 sys.path.insert(0, str(HERE.parents[1] / 'lab'))
 import labpaths  # noqa: E402
+from fixtures import fake_relight  # noqa: E402
 
 # URB_Bar as shipped: XCOM_BAR_UPK, else the LWR install's (tools/viewer/settings.py); without it the builds skip
 BAR, NO_BAR = labpaths.test_file('XCOM_BAR_UPK', labpaths.lwr_cooked('URB_Bar.upk'), 'URB_Bar.upk')
@@ -36,6 +38,7 @@ STOOL = 'XComDestructibleActor_100'     # a stool copied mirrored across its own
 STRIP = 'XComFracLevelActor_17'         # a fracturing floor strip copied three levels up, mirrored across its own X
 POD = 'XComLevelActor_350'              # a FogPod (its collision a simple box) copied unevenly: no collision in the game
 LADDER = 'XComLadder_3'                 # a ladder copied half as deep and 0.8 as tall: its size on its mesh component
+LIT_LADDER_AT = [528.0, 670.0, 24.0]    # where the bar's lamps reach a copy of that ladder that its own list lacks
 COMPONENT_OFFSET = ([0.0, 0.0, 16.0], [0, 4096, 0])
 
 
@@ -288,6 +291,51 @@ class SizedBuild(unittest.TestCase):
         # a convex hull the game cooks at any scale
         bin_ = p.by_name[PL + 'XComDestructibleActor_61']
         self.assertEqual(native_copy.collision_lost(p, {i: i for i in native_copy.subtree(p, bin_)}, [2.0, 1.0, 0.5]), [])
+
+
+@unittest.skipUnless(BAR and BAR.exists(), NO_BAR)
+class SizedLadderBaked(unittest.TestCase):
+    """A ladder copied 1.15 as tall where the bar's lamps reach it, in a baked build (the relight stubbed: what is
+    checked is the grown map the Build writes and reads back). Its size goes on its mesh component's Scale3D, which
+    only its archetype could save, so the property is added among the tagged properties, ahead of the lightmap record
+    whose list of lights grows: written before the lights, it moved their places and the build failed reading the
+    map back (a singular matrix)."""
+
+    @classmethod
+    def setUpClass(cls):
+        folder = Path(cls.enterClassContext(tempfile.TemporaryDirectory()))
+        cls.p = p = lighting.Package(BAR)
+        cls.copy = dict(actor=LADDER, location=LIT_LADDER_AT, rotation=native_copy.placed_pose(p, p.by_name[PL + LADDER])[1],
+                        label=LADDER + '_copy1', sizeBy=[1.0, 1.0, 1.15])
+        calls = []
+        with mock.patch.object(native_copy.subprocess, 'run', fake_relight(calls)):
+            cls.manifest = native_copy.build(native_copy.BuildState(
+                BAR, folder, 'URB_BarLitLadder', [native_copy.copy_record(cls.copy)], bake=True,
+                cache='URB_BarLitLadder_Lighting'))
+        cls.q = lighting.Package(folder / 'grown' / 'URB_Bar.upk')
+        cls.addClassCleanup(delattr, cls, 'q')
+        (cls.section,) = cls.manifest['nativeCopies']['copies']
+
+    def test_its_lightmap_lists_its_donors_lights_and_the_lamps_that_reach_it(self):
+        p, q, s = self.p, self.q, self.section
+        comps = [(p.by_name[old], ci) for old, ci in s['exports'].items() if q.cls(ci) in native_copy.MESH_COMPONENTS]
+        self.assertTrue(comps)
+        for ci, clone_ci in comps:
+            # (the case: its donor saves no Scale3D, so the copy's is added ahead of its lightmap)
+            self.assertIsNone(p.effective(ci, 'Scale3D'))
+            kept = [x for x in s['extraLights'][p.name(ci)] if x['kept']]
+            self.assertTrue(kept, 'no lamp of the bar reaches the copy that its donor does not list: no case')
+            listed = lighting.component_record(p, ci)['lods'][0]['lightmap']
+            got = lighting.component_record(q, clone_ci)['lods'][0]['lightmap']
+            self.assertEqual(got['lightGuids'][:len(listed['lightGuids'])], listed['lightGuids'])
+            self.assertEqual(len(got['lightGuids']), len(listed['lightGuids']) + len(kept))
+            # the rest of its record as a copy's: its own textures, the size on its component
+            self.assertEqual([q.name(x['index']) for x in got['slots'] if x['index'] > 0],
+                             [s['textures'][p.name(x['index'])] for x in listed['slots'] if x['index'] > 0])
+            self.assertTrue(np.allclose(q.effective(clone_ci, 'Scale3D'),
+                                        native_copy.mesh_scale(p, ci, self.copy['sizeBy']), atol=1e-6))
+        self.assertTrue(np.allclose(q.effective(s['export'], 'DrawScale3D', [1.0, 1.0, 1.0]),
+                                    p.effective(p.by_name[PL + LADDER], 'DrawScale3D', [1.0, 1.0, 1.0])))
 
 
 if __name__ == '__main__':
