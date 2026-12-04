@@ -27,6 +27,7 @@ dist/
 private/
 .claude/skills/update-discord/
 .claude/skills/map-making/
+.claude/skills/shape-making/
 research/experiments/*.png
 research/experiments/*.jpg
 research/experiments/*.webp
