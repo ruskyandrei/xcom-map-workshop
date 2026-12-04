@@ -399,6 +399,18 @@ class Skins(unittest.TestCase):
                 else:
                     self.assertAlmostEqual(v, -z / 128, places=9)
 
+    def test_a_rough_face_is_box_mapped_from_the_side_its_face_had_before_the_rough(self):
+        # S8's high ground: each rough triangle took its own side, so a steep rock face read as a checker of square
+        # blocks (the triangles the rough tilted past 45 degrees mapped from above, their neighbours from the side)
+        faces = made_shell.faces_of(dict(plateau(dict(FACE_ROUGH, seed=5)), skins=[BOXED]))
+        steep = [p for p in faces.polys if p['chart'][0] == 'sweep' and abs(p['mapNormal'][2]) < 0.5]
+        self.assertTrue(steep)
+        tilted = [p for p in steep if abs(p['normal'][2]) >= max(abs(p['normal'][0]), abs(p['normal'][1]))]
+        self.assertTrue(tilted, 'the rough tilts some of the steep face\'s triangles past 45 degrees')
+        for poly in steep:
+            for (x, y, z), (u, v) in zip(poly['points'], poly['uv0']):
+                self.assertAlmostEqual(v, -z / 128, places=9)
+
     def test_the_catalogue_says_which_colour_brings_each_layer(self):
         r = made_shell_skin.recipe(ROCK.upper())
         self.assertEqual(r['mix'], 'vertex colour')

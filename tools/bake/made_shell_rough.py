@@ -341,8 +341,10 @@ def roughen(polys, rough):
         nf = unit_new[i] if np.linalg.norm(new_normals[i]) > 1e-12 else unit_first[i]
         if float(np.dot(nf, unit_first[i])) < 0 and np.linalg.norm(first[i]) > 1e-12:
             nf = unit_first[i]          # (a face the pattern turned over keeps its first facing)
+        # (mapNormal: the face's facing before the rough, which box mapping lays its texture by, so the triangles of
+        # one face share a side and a rough face reads as one rock, not a checker: made_shell_skin.box_uv)
         poly = dict(src, points=pts, normal=tuple(float(v) for v in nf), uv0=[c['uv'] for c in t['c']],
-                    cuv=[c['cuv'] for c in t['c']])
+                    cuv=[c['cuv'] for c in t['c']], mapNormal=tuple(src.get('mapNormal', src['normal'])))
         poly.pop('normals', None)
         if t['c'][0]['c'] is not None:
             poly['colours'] = [c['c'] for c in t['c']]
