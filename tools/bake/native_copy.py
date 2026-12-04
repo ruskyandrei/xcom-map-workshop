@@ -329,6 +329,35 @@ def move_bulk_offsets(p, data, metas, off, place, inserts=()):
     return data
 
 
+def uneven(size):
+    """Whether a size (sizeBy) differs between its axes, its signs aside: a mirror alone is even."""
+    a = [abs(float(v)) for v in size]
+    return max(a) - min(a) > 1e-6
+
+
+def collision_lost(p, mapping, size_by):
+    """The meshes (names) of a copy sized unevenly (`size_by`; `mapping` its cloned exports, {old: new}) whose simple
+    collision has a shape the game cannot size unevenly (collision.UNSIZABLE: a box, sphere or capsule), on a component
+    and actor that collide: in the battle such a copy collides with nothing (EXP-117, F-319). [] for an even size."""
+    import collision
+    if not size_by or not uneven(size_by):
+        return []
+    out = []
+    for old in mapping:
+        if p.cls(old) not in MESH_COMPONENTS:
+            continue
+        actor = p.exports[old - 1]['outer']
+        if p.effective(old, 'CollideActors', True) is False or (actor > 0 and p.effective(actor, 'bCollideActors', True) is False):
+            continue
+        mesh = p.effective(old, 'StaticMesh', 0)
+        if not mesh or mesh <= 0 or p.cls(mesh) != 'StaticMesh':
+            continue
+        shapes = collision.shape_counts(p, mesh)
+        if any(shapes[k] for k in collision.UNSIZABLE):
+            out.append(p.name(mesh))
+    return sorted(set(out))
+
+
 def check_sizes(q, made):
     """Each copy sized or mirrored (`made`: clone_copies' records, a sized one with its sizeBy and its clone's
     drawScale3D) read back from the written map `q`: its clone's DrawScale3D is the one written (sized_scale), to the
@@ -3060,6 +3089,7 @@ def manifest_parts(st, q, bake):
                              **({'generated': m['generated']['kind']} if m.get('generated') else {}),
                              **({'state': m['state']} if m.get('state') else {}),
                              **({'sizeBy': m['sizeBy'], 'drawScale3D': info['drawScale3D']} if m.get('sizeBy') else {}),
+                             **({'collisionLost': lost} if (lost := collision_lost(p, info['mapping'], m.get('sizeBy'))) else {}),
                              parts=children[new],
                              **({'assembly': m['assembly'], 'family': m['family']} if m.get('assembly') else {})))
     tool = dict(path='tools/bake/native_copy.py', sha256=lighting.digest(__file__))

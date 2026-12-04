@@ -1320,6 +1320,16 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
     ladder, door, car, van or fracturing piece keeps what the map saves for its tiles only at its own size: sized, it
     builds with an off-grid warning (<a href="#grid-rule">the grid rule</a>). <b class="ui">Reset size</b> puts it
     back.</li>
+  <li><b>What the battle makes of it.</b> The game works out where units stand and take cover from the piece at its new
+    size. Two things to watch, both named in the Build's report:
+    <ul>
+      <li>A face that ends more than 28 and less than 56 units into a tile (a tile is 96 across) fills that tile, and
+        the tile beyond is too far from it for cover. Ending within 28 units of a tile line, or 56 or more into the
+        tile, keeps the cover on that side.</li>
+      <li>Some pieces' collision is a simple box, sphere or capsule, and the game can't size those differently on
+        each axis. Sized unevenly, such a piece collides with nothing in the battle: units walk through it, it gives
+        no cover and shots pass through it. The same factor on all three axes keeps its collision.</li>
+    </ul></li>
 </ul>
 
 <h3 id="mirror">Mirror</h3>

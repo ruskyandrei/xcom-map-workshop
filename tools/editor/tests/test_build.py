@@ -431,6 +431,31 @@ class LightCounts(unittest.TestCase):
             self.assertNotIn(doubt, build.QUICK_LIGHTS)
 
 
+class SizeRecord(unittest.TestCase):
+    def test_a_copy_sized_unevenly_whose_collision_is_lost_is_said_as_a_warning(self):
+        import tempfile
+        from types import SimpleNamespace
+        with tempfile.TemporaryDirectory() as folder:
+            lit = Path(folder)
+            copies = [dict(actor='XComLevelActor_350', label='XComLevelActor_350_copy5', sizeBy=[2.0, 1.0, 0.5],
+                           collisionLost=['FogPod.Meshes.FogPod']),
+                      dict(actor='XComDestructibleActor_61', label='XComDestructibleActor_61_copy6', sizeBy=[1.0, -1.0, 1.0]),
+                      dict(actor='XComLevelActor_2', label='move:XComLevelActor_2')]
+            (lit / 'V.fixture.json').write_text(json.dumps(dict(nativeCopies=dict(copies=copies))), encoding='utf-8')
+            said = []
+            b = SimpleNamespace(lit=lit, variant='V', echo=said.append)
+            record = build.Build.size_record(b)
+            self.assertEqual(record['sizes']['copies'], 2)
+            self.assertEqual([r['copy'] for r in record['sizes']['collisionLost']], ['XComLevelActor_350_copy5'])
+            (line,) = said
+            self.assertTrue(line.startswith('warning: XComLevelActor_350_copy5 is sized unevenly (2 x 1 x 0.5)'), line)
+            self.assertIn('FogPod', line)
+            self.assertIn('collides with nothing in the battle', line)
+            # no sized copies: nothing
+            (lit / 'V.fixture.json').write_text(json.dumps(dict(nativeCopies=dict(copies=copies[2:]))), encoding='utf-8')
+            self.assertEqual(build.Build.size_record(b), {})
+
+
 class ToolRunner(unittest.TestCase):
     def test_a_tool_in_a_folder_the_code_page_lacks_runs_and_is_logged(self):
         """Build._run starts each tool with UTF-8 for its output (procs.utf8_env): a builds folder under a Cyrillic user

@@ -59,6 +59,27 @@ def body_setup(p, mesh):
     return ref if ref and ref > 0 else 0
 
 
+# The simple collision's shapes, as a BodySetup's AggGeom names them.
+SHAPES = (('sphere', 'SphereElems'), ('box', 'BoxElems'), ('capsule', 'SphylElems'), ('convex', 'ConvexElems'))
+# The shapes the game's physics cannot size unevenly: a piece whose collision has one, at a size whose axes differ,
+# gets no shape at all ("Cannot 3D-Scale rigid-body primitives (sphere, box, sphyl)"), and collides with nothing in the
+# battle (EXP-117: walked through, no cover, shot through). A convex hull it cooks at any scale.
+UNSIZABLE = ('sphere', 'box', 'capsule')
+
+
+def shape_counts(p, mesh):
+    """How many elements of each shape (SHAPES: sphere, box, capsule, convex) the simple collision of static mesh export
+    `mesh` has: all 0 when it has no BodySetup or no AggGeom."""
+    out = {k: 0 for k, _ in SHAPES}
+    bs = body_setup(p, mesh)
+    agg = p.own(bs, 'AggGeom') if bs else None
+    if isinstance(agg, (bytes, bytearray)):
+        geom = p.tagged(Reader(agg))
+        for k, key in SHAPES:
+            out[k] = len(p.structs(geom.get((key, 0), {}).get('value')))
+    return out
+
+
 def line_collision(p, mesh):
     """What a zero-extent line check meets of static mesh export `mesh`: dict(simple=False) for its triangles (the
     drawn mesh stands for them); dict(simple=True, elements=[[x, y, z, ...], ...]) for its simple collision, each

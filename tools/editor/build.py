@@ -1602,7 +1602,7 @@ class Build:
                       self.work / 'logs' / 'native-copy.log')
             self.relit = dict(written=0, unchanged=0, skipped=0, shadowMaps=0, copies=[], nativeCopies=[], hidden=0,
                               lightingUnchanged=True, coverBlocks=len(self.covers), **self.building_record(),
-                              **self.flag_record(), **self.diagonal_record())
+                              **self.flag_record(), **self.diagonal_record(), **self.size_record())
             self.stage('light', cache=None, baked=True, **self.relit)
             return
         self.cache_name = cache_name(self.variant)
@@ -1667,6 +1667,7 @@ class Build:
         self.relit.update(self.building_record())
         self.relit.update(self.flag_record())
         self.relit.update(self.diagonal_record())
+        self.relit.update(self.size_record())
         self.stage('light', cache=self.cache_name, baked=True, **self.relit)
 
     def named_base(self):
@@ -1743,6 +1744,27 @@ class Build:
                                          written=f.get('written', 0), refused=f.get('refused') or [],
                                          regions=len(tiles.get('regions') or []), seeded=tiles.get('seeded', 0),
                                          ladders=sum(1 for l in m['nativeCopies'].get('ladders') or [] if l.get('inPlace'))))
+
+    def size_record(self):
+        """What the writer's record says of the copies sized or mirrored (the fixture manifest's nativeCopies `copies`
+        with a `sizeBy`): how many, and those sized unevenly whose mesh's collision is a box, sphere or capsule
+        (`collisionLost`, native_copy.collision_lost), each said in the log as a warning: the game cannot size those
+        shapes unevenly, so such a piece collides with nothing in the battle (EXP-117, F-319). {} without any."""
+        try:
+            m = json.loads((self.lit / ('%s.fixture.json' % self.variant)).read_text(encoding='utf-8'))
+            copies = [c for c in m['nativeCopies'].get('copies') or [] if c.get('sizeBy')]
+        except (OSError, ValueError, KeyError, AttributeError):
+            return {}
+        if not copies:
+            return {}
+        lost = [dict(copy=c.get('label') or c.get('actor'), sizeBy=c['sizeBy'], meshes=c['collisionLost'])
+                for c in copies if c.get('collisionLost')]
+        for r in lost:
+            self.echo('warning: %s is sized unevenly (%s) and its collision is a box, sphere or capsule (%s), which the '
+                      'game cannot size so: it collides with nothing in the battle (units walk through it, it gives no '
+                      'cover, shots pass through). The same size on each axis keeps its collision'
+                      % (r['copy'], ' x '.join('%g' % abs(v) for v in r['sizeBy']), ', '.join(n.split('.')[-1] for n in r['meshes'])))
+        return dict(sizes=dict(copies=len(copies), **({'collisionLost': lost} if lost else {})))
 
     def diagonal_record(self):
         """What the writer's record says of the diagonal cover (the fixture manifest's nativeCopies `diagonalCover`,
@@ -1848,7 +1870,7 @@ class Build:
         self.stage('light', cache=None, baked=unchanged, nativeCopies=len(self.natives), hidden=len(self.native['hides']),
                    **({'lightingUnchanged': True} if unchanged else {}),
                    **({'coverBlocks': len(self.covers)} if self.covers else {}), **self.building_record(),
-                   **self.flag_record(), **self.diagonal_record(),
+                   **self.flag_record(), **self.diagonal_record(), **self.size_record(),
                    **({'lights': dict(self.lights, **self.light_record())} if self.lights else {}))
 
     def seed(self, cooked_dir):

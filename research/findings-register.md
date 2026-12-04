@@ -2128,6 +2128,46 @@ What was read afterwards:
 
 ## Tiles, cover and placement
 
+### F-319: A piece sized unevenly whose collision is a simple box, sphere or capsule collides with nothing
+**Fixed offline: the Build warns** (4 December 2026: [EXP-117](experiments/EXP-117-sized-pieces.md) run 1, checks 5
+and 6, the game's log; the meshes' collision read with `collision.shape_counts`). A limit of the game's physics.
+- **Seen.** The FogPod (`FogPod.Meshes.FogPod`, a level piece whose simple collision is one box) sized 2 by 1 by 0.5:
+  a soldier ordered onto its tile stood inside it, it gave no cover, and a Sectoid behind it was shot through at 100%,
+  on the original sized where it stands and on an added copy alike. The same pod sized 1.5 each way, 0.6 each way or
+  mirrored kept its collision: it blocked the cursor and a shot and gave cover.
+- **The log.** For the uneven original at load, and for the uneven dumpster when its destroyed look (`Dumpster_A_Destro`,
+  a box) was swapped in: "FKAggregateGeom::InstanceNovodexGeom: ... Cannot 3D-Scale rigid-body primitives (sphere,
+  box, sphyl)" and "URB_BodyInstance::InitBody : Could not create new Shape". The line came once per mesh and scale:
+  the uneven copy, at the same size, printed nothing and collided no more.
+- **Convex hulls are cooked at any scale.** The dumpster (`Dumpster_A`, convex hulls) logged "Cooking Convex For Actor
+  ... Please go and set PreCachedPhysScale on the mesh" once for each new size (1.5, 2/1/0.5, 0.6, 1/-1/1) and
+  collided at all of them (checks 2 to 5).
+- **Why.** The engine's physics takes a box, sphere or capsule at one scale on all three axes only; with an uneven
+  scale the actor gets no physics shape, and the battle's walking, cover and shots go by that shape.
+- **The game's own maps** place 231 pieces of 33 such meshes unevenly (`tools/upk/audit_scales.py`; many with
+  collision switched off). The size tool plan's first guess named spheres and capsules only.
+- **Fix.** The writer marks a copy sized unevenly whose mesh's simple collision has a box, sphere or capsule, on a
+  component and actor that collide (`native_copy.collision_lost`, the copy's section's `collisionLost`); the Build
+  says it in its log as a warning, naming the mesh (`build.py size_record`). The guide's Size section says it. An even
+  size keeps the collision. The page does not know a mesh's shapes before a Build (the export has no shape counts).
+
+### F-318: A sized piece whose face ends 28 to 56 units into a tile fills that tile and gives the next no cover
+**Fixed offline: the Build warns** (4 December 2026: [EXP-117](experiments/EXP-117-sized-pieces.md) run 1, check 2,
+and the game's tile rebuild as research/native/cover-build.md measured it). The game's rule, met by sizes.
+- **Seen.** A FogPod and a dumpster sized 1.5 each way gave no cover on any side. Their boxes end 40 and 51 to 52 units
+  into the tiles round them. Those tiles could not be stood on (a teleport there was refused, the cursor would not
+  land), and a soldier on the tile beyond, against the piece, read cover 0, on two sides of each. The 0.6, uneven and
+  mirrored sizes, whose faces end near a tile line, gave the cover their height gives.
+- **Why** (cover-build.md, as cover.js `coverTiles` models it): a tile is filled, with nowhere to stand, when a piece
+  reaches its middle 40 by 40, more than 28 units in from its edge; a tile finds cover with sweeps from its middle,
+  44 to 60 over its floor, that meet a piece within 88 units. A face more than 28 and less than 56 units into a tile
+  fills it and stands more than 88 from the next tile's middle.
+- **Fix.** The compiler warns of a sized piece that collides and gives cover whose box ends in that band on a side, at
+  the height cover is looked for (`compiler.cover_gaps`, warning `cover-gap`), naming the sides. On the run's project
+  it names exactly the two 1.5 copies. A mirror changes no extent. The guide's Size section gives the numbers.
+- **Also seen.** The 1.5 dumpster's top (198 high) and the 1.5 pod's (187) are floors: a soldier and a Sectoid put
+  there stood on top.
+
 ### F-273: A copy of a piece whose detail levels read far-apart parts of one lightmap sheet carries the whole sheet
 **Open** (29 November 2026: baked Builds by 0.8.1 of a project on LSmallScout_River with 168 copies of one pine; read
 from the Build's log and from the map's package with `native_copy.lighting_boxes`; not played at this size).

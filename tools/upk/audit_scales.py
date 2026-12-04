@@ -151,7 +151,6 @@ def mesh_collision(p, mesh):
     None unsaved), cachedPhysData (the body setup's pre-cooked physics data, counted), bodyProperties (the names it
     saves)). Another kind of mesh (a skeletal one): dict(cls) alone."""
     import collision
-    from package import Reader
     out = dict(cls=p.cls(mesh))
     if out['cls'] not in STATIC:
         return out
@@ -166,11 +165,7 @@ def mesh_collision(p, mesh):
     out['bodyProperties'] = sorted({k for k, _ in p.properties(bs)[0]})
     out['noCollision'] = p.own(bs, 'bNoCollision')
     out['cachedPhysData'] = p.native(bs).count()
-    agg = p.own(bs, 'AggGeom')
-    if isinstance(agg, (bytes, bytearray)):
-        geom = p.tagged(Reader(agg))
-        for k, key in SHAPES:
-            out['shapes'][k] = len(p.structs(geom.get((key, 0), {}).get('value')))
+    out['shapes'] = collision.shape_counts(p, mesh)
     return out
 
 

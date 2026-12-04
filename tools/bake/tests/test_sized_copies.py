@@ -34,6 +34,7 @@ OFFSET = 'XComDestructibleActor_108'    # a keg the bar places at 0.9, its compo
 MIRRORED = 'XComDestructibleActor_104'  # a van's back panel the bar places mirrored (-1, 1, 1), copied sized
 STOOL = 'XComDestructibleActor_100'     # a stool copied mirrored across its own Y
 STRIP = 'XComFracLevelActor_17'         # a fracturing floor strip copied three levels up, mirrored across its own X
+POD = 'XComLevelActor_350'              # a FogPod (its collision a simple box) copied unevenly: no collision in the game
 COMPONENT_OFFSET = ([0.0, 0.0, 16.0], [0, 4096, 0])
 
 
@@ -113,6 +114,8 @@ class SizedBuild(unittest.TestCase):
                         rotation=[0, 8192, 0], label=STOOL + '_copy3', sizeBy=[1.0, -1.0, 1.0]),
             STRIP: dict(actor=STRIP, location=[own(STRIP)[0][0], own(STRIP)[0][1], own(STRIP)[0][2] + 192],
                         rotation=own(STRIP)[1], label=STRIP + '_copy4', sizeBy=[-1.0, 1.0, 1.0]),
+            POD: dict(actor=POD, location=[-1296.0, -144.0, 16.0], rotation=[0, 0, 0], label=POD + '_copy5',
+                      sizeBy=[2.0, 1.0, 0.5]),
         }
         out = folder / 'out'
         out.mkdir()
@@ -234,6 +237,20 @@ class SizedBuild(unittest.TestCase):
             if p.own(comp, name) is not None:
                 self.assertAlmostEqual(q.own(qcomp, name), p.own(comp, name) + 192, places=2)
         self.assertEqual(self.sections[STRIP]['columns']['columns'], len(before))
+
+
+    def test_an_uneven_size_of_a_box_collision_is_said_lost_and_an_even_one_or_a_mirror_is_not(self):
+        # the game cannot size a box, sphere or capsule unevenly: such a copy gets no collision (EXP-117, F-319)
+        self.assertEqual(self.sections[POD]['collisionLost'], ['FogPod.Meshes.FogPod'])
+        self.assertNotIn('collisionLost', self.sections[STOOL], 'a mirror alone is even')
+        p = self.p0
+        pod = p.by_name[PL + POD]
+        mapping = {i: i for i in native_copy.subtree(p, pod)}
+        self.assertEqual(native_copy.collision_lost(p, mapping, [1.5, 1.5, 1.5]), [])
+        self.assertEqual(native_copy.collision_lost(p, mapping, [2.0, 1.0, 0.5]), ['FogPod.Meshes.FogPod'])
+        # a convex hull the game cooks at any scale
+        bin_ = p.by_name[PL + 'XComDestructibleActor_61']
+        self.assertEqual(native_copy.collision_lost(p, {i: i for i in native_copy.subtree(p, bin_)}, [2.0, 1.0, 0.5]), [])
 
 
 if __name__ == '__main__':

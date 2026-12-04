@@ -1127,7 +1127,10 @@ keeps the grid when M keeps up up and maps the tile grid onto itself (quarter tu
 middles), any other size never does, and the `off-grid` warning then names no nearest pose. A sized piece that collides
 and gives cover, whose box ends more than 28 and less than 56 units into a tile across, has the warning `cover-gap`
 (`cover_gaps`, the game's tile rebuild as research/native/cover-build.md has it): the game fills that tile and the tile
-beyond finds no cover from it.
+beyond finds no cover from it. A copy sized unevenly (its factors' sizes differ, signs aside) whose mesh's simple
+collision has a box, sphere or capsule, on a component and actor that collide, is marked `collisionLost` in its copy's
+section (native_copy.py `collision_lost`, collision.py `shape_counts`), and the Build says it in its log as a warning
+(build.py `size_record`): the game cannot size those shapes unevenly and gives the piece no collision at all.
 
 The Build ([native_copy.py](../tools/bake/native_copy.py)) writes the clone's DrawScale3D (`clone_assembly`,
 `sized_scale`) and reads it back from the written map (`check_sizes`); the copy's section of the record gives its
