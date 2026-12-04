@@ -104,22 +104,32 @@ MADE_GROUND = dict(retyped={'StaticMeshActor': 'XComLevelActor'},
 # flags written always (native_copy.clone_copies through set_roles), the copy's own flags over them: a structure blocks
 # walking, gives cover and blocks sight, is no floor (so no roof becomes a place to stand by accident) and is the
 # mouse's; a structure with collision mode 'none' (scenery) blocks nothing; the ground role takes everything a made
-# ground does. web/piece_flags.js MADE_SHELL is the twin.
+# ground does. A see-through skin (made shells plan, 6.4; a skin's `seeThrough`) turns its record's flags off over its
+# role's: 'glass' is seen through (sight off), 'field' seen and walked through as the game's energy fields are (walking,
+# cover, sight and mouse off: their XComOpacityFadeLevelActors save bAlwaysConsiderForCover false, bIgnoreForCover and
+# bIgnoreFor3DCursorCollision true). web/piece_flags.js MADE_SHELL is the twin.
 MADE_SHELL = dict(retyped={'StaticMeshActor': 'XComLevelActor'},
                   structure=dict(walking=True, cover=True, sight=True, floor=False, mouse=True),
                   scenery=dict(walking=False, cover=False, sight=False, floor=False, mouse=True),
-                  ground=dict(walking=True, cover=True, sight=True, floor=True, mouse=True))
+                  ground=dict(walking=True, cover=True, sight=True, floor=True, mouse=True),
+                  seeThrough=dict(glass=dict(sight=False), field=dict(walking=False, cover=False, sight=False, mouse=False)))
 
 
 def shell_roles(shell):
     """A made shape's role flags as the Build writes them (MADE_SHELL): its role's, a structure with no collision
-    scenery's."""
+    scenery's, and a see-through skin's over them."""
     shell = shell if isinstance(shell, dict) else {}
     if shell.get('role', 'structure') == 'ground':
-        return dict(MADE_SHELL['ground'])
-    if (shell.get('collision') or {}).get('mode') == 'none':
-        return dict(MADE_SHELL['scenery'])
-    return dict(MADE_SHELL['structure'])
+        out = dict(MADE_SHELL['ground'])
+    elif (shell.get('collision') or {}).get('mode') == 'none':
+        out = dict(MADE_SHELL['scenery'])
+    else:
+        out = dict(MADE_SHELL['structure'])
+    kinds = {s.get('seeThrough') for s in shell.get('skins') or [] if isinstance(s, dict)}
+    for kind in ('glass', 'field'):
+        if kind in kinds:
+            out.update(MADE_SHELL['seeThrough'][kind])
+    return out
 
 # Why a role is not a setting of a class (the panel greys the row with it)
 NOT_READ = {

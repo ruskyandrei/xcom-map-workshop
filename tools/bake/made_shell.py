@@ -11,8 +11,12 @@ a donor's template (the ground kind's way), its collision made apart from its dr
                the base map lacks it); `map` how its texture lies: mode 'run' (a sweep's: along the path by its
                repeat, across by the profile's bands) or 'flat' (a plate's: from above, by its origin, turn and
                repeat), `repeat` world units a repeat ([along, across] or one number), `offset` [u, v]; `colour`: the
-               painted colour its corners take (8 hex digits in the mesh's byte order, B G R A; left out, white)
-    parts      [{kind: 'sweep' | 'turn' | 'loft' | 'plate', at: [x, y, z], turn: [pitch, yaw, roll] (degrees), ...},
+               painted colour its corners take (8 hex digits in the mesh's byte order, B G R A; left out, white);
+               `seeThrough`: 'glass' (a material seen through: the record's sight off) or 'field' (seen and walked
+               through, as the game's energy fields: its walking, cover, sight and mouse off), the record's own flags
+               over them (tools/viewer/piece_flags.py shell_roles; its collision stays as its mode says). A glowing
+               skin needs nothing of its own: a skin whose material glows, a band of it the lit strip
+    parts     [{kind: 'sweep' | 'turn' | 'loft' | 'plate', at: [x, y, z], turn: [pitch, yaw, roll] (degrees), ...},
                ...]: made_shell_sweep.py's, made_shell_turn.py's, made_shell_loft.py's and made_shell_plate.py's
                numbers; a profile's thickness and lining made_shell_profile.py's, a sweep's, turn's and loft's openings
                made_shell_opening.py's
@@ -71,6 +75,12 @@ LIMITS = dict(depth=9, parts=64, points=512, values=32768, heights=16384)
 RECIPE = dict(slots={}, colours=dict(outside='ffffffff', interior='ffffffff'),
               lightmap=dict(density=LIGHT_DENSITY, margin=2, interiorDensity=1.0, block=4))
 SKIN_MODES = ('run', 'flat')
+SEE_THROUGH = ('glass', 'field')    # a see-through skin: seen through, or seen and walked through (made shells plan, 6.4)
+
+
+def see_through(shell):
+    """The see-through kinds of the shape's skins ('glass', 'field'), sorted."""
+    return sorted({s.get('seeThrough') for s in shell.get('skins') or [] if isinstance(s, dict)} & set(SEE_THROUGH))
 
 
 class ShellError(ValueError):
@@ -196,8 +206,10 @@ def check(shell):
 
 
 def check_skin(skin, k):
-    if not isinstance(skin, dict) or set(skin) - {'look', 'map', 'colour'}:
-        raise ShellError('skin', 'skin %d is {look, map, colour?}' % k)
+    if not isinstance(skin, dict) or set(skin) - {'look', 'map', 'colour', 'seeThrough'}:
+        raise ShellError('skin', 'skin %d is {look, map, colour?, seeThrough?}' % k)
+    if 'seeThrough' in skin and skin['seeThrough'] not in SEE_THROUGH:
+        raise ShellError('skin', "skin %d's seeThrough is one of %s" % (k, ', '.join(SEE_THROUGH)))
     look = skin.get('look')
     if not (isinstance(look, dict) and isinstance(look.get('mesh'), str) and isinstance(look.get('material'), str)
             and not set(look) - {'mesh', 'material', 'map', 'measure', 'slot'}):

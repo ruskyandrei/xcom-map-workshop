@@ -853,7 +853,23 @@ class MadeEdits:
         if unknown:
             self.c.note('unknown-field', '%s: a made shape\'s request has no %s; ignored' % (name, ', '.join(unknown)), **where)
             rec['generated'] = {k: v for k, v in g.items() if k in ('kind', 'version', 'shell')}
+        self.shell_notes(name, n, where)
         return True
+
+    def shell_notes(self, name, n, where):
+        """What a made shape's see-through skins and openings do (made shells plan, 6.4 and 3.1)."""
+        kinds = made_shell.see_through(n)
+        if kinds:
+            self.c.note('shell-see-through', '%s has a see-through skin (%s): units see through it%s, over its role\'s '
+                        'flags (its own flags over that); its collision stays as its mode says'
+                        % (name, ' and '.join(kinds), ', walk through it and get no cover from it, and the mouse picks '
+                                                      'what is behind it' if 'field' in kinds else ''),
+                        seeThrough=kinds, **where)
+        holed = [k for k, p in enumerate(n['parts']) if p.get('openings')]
+        if holed and made_shell.collision_mode(n) == 'solid':
+            self.c.note('shell-openings-solid', '%s has openings in part%s %s, but its collision is solid: units do '
+                        'not pass through them (collision shell leaves them open)'
+                        % (name, '' if len(holed) == 1 else 's', ', '.join(map(str, holed))), **where)
 
     def face_donors(self, copy, name, where):
         """A made wall's faces that show a side of another look (the wall faces from any look plan): their donors

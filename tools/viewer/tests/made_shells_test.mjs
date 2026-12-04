@@ -41,6 +41,23 @@ assert.deepEqual(madeShellShape({ mesh: 'donor', materials: ['m0'] }, { skins: [
 assert.match(shellWords(shell).state, /2 parts \(plate, sweep\), 2 skins; collision: thin pieces/);
 assert.match(shellWords(shell).how, /no floor/);
 assert.equal(shellWords({ ...shell, role: 'ground' }).title, 'Made ground shape');
+// a see-through skin and openings are said (made shells plan, stage S5)
+const field = { ...shell, skins: [shell.skins[0], { ...skin('FX.Shield'), seeThrough: 'field' }],
+                parts: [{ ...shell.parts[0], openings: [{ s0: 10, s1: 90, t0: 0, t1: 60 }] }] };
+assert.match(shellWords(field).state, /; 1 opening; see-through \(field\)$/);
+assert.match(shellWords(field).how, /see and walk through it/);
+assert.match(shellWords({ ...shell, skins: [{ ...skin('G'), seeThrough: 'glass' }] }).how, /see through it; it blocks walking/);
+
+// a turn's box holds its reach all round; a loft's holds each section where it stands, scaled and turned
+const dome = { skins: shell.skins, parts: [{ kind: 'turn', at: [1000, 0, 0], profile: { closed: false, points: [[300, 0, { arc: 0.414 }], [0, 300]] } }] };
+const db = shellBox(dome);
+assert.ok(db[0] <= 700 && db[1] >= 1300 && db[2] <= -300 && db[3] >= 300 && db[4] <= 0 && db[5] >= 300, db);
+const loft = { skins: shell.skins, parts: [{ kind: 'loft', sections: [
+  { at: [0, 0, 0], points: [[104, 0], [104, 80, { arc: 1 }], [-104, 80], [-104, 0]] },
+  { at: [400, 0, 0], turn: [0, 90, 0], scale: [2, 1], points: [[104, 0], [104, 80], [-104, 80], [-104, 0]] }] }] };
+const lb = shellBox(loft);
+// (the second section turned a quarter about z: its across axis along -x, scaled 2: from x 400 - 208 to 400 + 208)
+assert.ok(lb[0] <= 192 && lb[1] >= 608 && lb[2] <= -104 && lb[3] >= 104 && lb[5] >= 80 + 104, lb);
 
 // the loader: a made shape's address is fetched by POST with its numbers, any other loaded as it was
 const asked = [];

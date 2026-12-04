@@ -177,6 +177,29 @@ class Linings(unittest.TestCase):
         self.assertIn('turn-back', found)
 
 
+class UprightPaths(unittest.TestCase):
+    def test_a_run_straight_up_after_a_level_one_keeps_its_profile(self):
+        # (it kept the level run's up, which lies along it: no frame at all; now its across goes on from the level run)
+        pipe = dict(kind='sweep', path=dict(closed=False, points=[[0, 0, 0], [200, 0, 0], [200, 0, 300]]),
+                    profile=dict(closed=True, points=[[-8, -12], [8, -12], [8, 12], [-8, 12]]), ends=['flat', 'flat'])
+        path = made_shell_sweep.Path(pipe['path'])
+        for r in path.runs:
+            self.assertAlmostEqual(sum(v * v for v in r['up']), 1.0)
+            self.assertAlmostEqual(sum(a * b for a, b in zip(r['up'], r['t'])), 0.0)
+        self.assertEqual(path.runs[0]['across'], path.runs[1]['across'])
+        faces = made_shell.faces_of(shape(pipe))
+        self.assertEqual(open_edges(faces), [])
+        # every face is 8 or 12 off the path's middle line, facing away from it
+        for poly in faces.polys:
+            c, n = middle(poly), poly['normal']
+            if poly['chart'][0] == 'end':
+                continue
+            # (the level run's faces lie before the mitre's plane, x + z = 200, the upright run's after it)
+            mid = (min(max(c[0], 0), 200), 0.0, 0.0) if c[0] + c[2] < 200 else (200.0, 0.0, min(max(c[2], 0), 300))
+            away = [a - b for a, b in zip(c, mid)]
+            self.assertGreater(sum(a * b for a, b in zip(n, away)), 0, (c, n))
+
+
 class Openings(unittest.TestCase):
     """Openings: their hole in the faces and the collision, their reveals, refused where they can't be."""
 
@@ -404,6 +427,13 @@ class LoftCuts(unittest.TestCase):
 
 
 class Records(unittest.TestCase):
+    def test_a_skin_is_see_through_as_glass_or_a_field(self):
+        made_shell.check(dict(skins=[dict(SKIN, seeThrough='glass'), dict(LINE, seeThrough='field')], parts=[NOSE]))
+        self.assertEqual(made_shell.see_through(dict(skins=[SKIN, dict(LINE, seeThrough='field')])), ['field'])
+        with self.assertRaises(made_shell.ShellError) as cm:
+            made_shell.check(dict(skins=[dict(SKIN, seeThrough='smoke')], parts=[NOSE]))
+        self.assertEqual(cm.exception.code, 'skin')
+
     def test_a_loft_counts_its_sections_points_toward_the_limits(self):
         long = [[k * 0.5, 0.0] for k in range(513)]
         bad = shape(dict(FAIRING, sections=[dict(at=[0, 0, 0], points=long), dict(at=[100, 0, 0], points=long)]))
@@ -440,8 +470,13 @@ class PartsBuild(unittest.TestCase):
         cls.numbers = dict(skins=skins, parts=[thick, dict(WALL, at=[0, 600, 0])])
         cls.tmp = tempfile.TemporaryDirectory()
         out = Path(cls.tmp.name)
+        # a field: a plate in a see-through skin (seen and walked through, as the game's energy fields)
+        field = dict(skins=[dict(skins[1], seeThrough='field')],
+                     parts=[dict(kind='plate', outline=[[0, -96], [8, -96], [8, 96], [0, 96]], z0=0, z1=192, turn=[0, 0, 0])])
         copies = [dict(actor='XComLevelActor_131', label='Fairing', location=[-1728.0, -1100.0, 0.0], rotation=[0, 0, 0],
-                       generated=dict(kind='shell', version=1, shell=cls.numbers))]
+                       generated=dict(kind='shell', version=1, shell=cls.numbers)),
+                  dict(actor='XComLevelActor_131', label='Field', location=[-1728.0, -2100.0, 0.0], rotation=[0, 0, 0],
+                       generated=dict(kind='shell', version=1, shell=field))]
         cls.m = native_copy.build(native_copy.BuildState(str(BAR), out, 'Parts', copies))
         cls.q = Package(out / 'Parts.upk')
         cls.sec = {c['label']: c['export'] for c in cls.m['nativeCopies']['copies']}
@@ -470,6 +505,14 @@ class PartsBuild(unittest.TestCase):
         after = flags['Fairing']['after']
         self.assertEqual({k: after[k] for k in ('walking', 'cover', 'sight', 'floor')},
                          dict(walking='on', cover='on', sight='on', floor='off'))
+
+    def test_a_field_skin_is_seen_and_walked_through(self):
+        flags = {f['label']: f for f in self.m['nativeCopies'].get('pieceFlags', {}).get('onCopies', [])}
+        after = flags['Field']['after']
+        self.assertEqual({k: after[k] for k in ('walking', 'cover', 'sight', 'floor', 'mouse')},
+                         dict(walking='off', cover='off', sight='off', floor='off', mouse='off'))
+        # (its collision stays as its mode says: on)
+        self.assertIs(self.q.effective(self.sec['Field'], 'bCollideActors', True), True)
 
 
 if __name__ == '__main__':

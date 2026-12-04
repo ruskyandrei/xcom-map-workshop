@@ -813,6 +813,29 @@ class MadeShapes(unittest.TestCase):
         spec, report = compiled([made(dict(SHELL, shell=dict(SHELL['shell'], cut=[0, 2])), name='XComLevelActor_1')])
         self.assertIn('malformed', codes(report))
 
+    def test_lofts_openings_and_see_through_skins_are_built_and_said(self):
+        # (made shells plan, stage S5: a loft with a thickness and an opening, a field skin, and openings with solid
+        # collision)
+        skins = [dict(SHELL['shell']['skins'][0], seeThrough='field')]
+        loft = dict(kind='loft', thickness=8, openings=[dict(s0=40, s1=120, t0=0, t1=60)],
+                    sections=[dict(at=[0, 0, 0], points=[[104, 0], [104, 80, dict(arc=1.0)], [-104, 80], [-104, 0]]),
+                              dict(at=[200, 0, 0], points=[[150, 0], [150, 20, dict(arc=0.6)], [-150, 20], [-150, 0]])])
+        spec, report = compiled([made(dict(SHELL, shell=dict(skins=skins, parts=[loft])), name='XComLevelActor_1')])
+        self.assertTrue(report['ok'], refused(report))
+        (note,) = [d for d in report['notes'] if d['code'] == 'shell-see-through']
+        self.assertEqual(note['seeThrough'], ['field'])
+        self.assertIn('walk through it', note['message'])
+        self.assertIn('loft', next(d['message'] for d in report['notes'] if d['code'] == 'generated-shell'))
+        solid = dict(SHELL['shell'], parts=[dict(VAULT, openings=[dict(s0=100, s1=200, t0=10, t1=100)])],
+                     collision=dict(mode='solid'))
+        spec, report = compiled([made(dict(SHELL, shell=solid), name='XComLevelActor_1')])
+        self.assertTrue(report['ok'], refused(report))
+        self.assertEqual(noted(report, 'shell'), ['shell-openings-solid'])
+        # an opening a part can't have is refused with the shape's code
+        bad = dict(SHELL['shell'], parts=[dict(VAULT, openings=[dict(s0=100, s1=90, t0=10, t1=100)])])
+        spec, report = compiled([made(dict(SHELL, shell=bad), name='XComLevelActor_1')])
+        self.assertIn('opening', [d.get('shape') for d in refused(report)])
+
 
 if __name__ == '__main__':
     unittest.main()

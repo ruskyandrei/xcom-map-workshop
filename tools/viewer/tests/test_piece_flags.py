@@ -49,8 +49,11 @@ def made_cases():
             record = dict(family=family, raw=raw, roles={}, collides=rng.choice((True, False)), bodySetup=rng.choice((True, False, None)))
             for kind in ('fracWall', 'fracSlab', 'ground'):
                 out.append([cls, record, kind, list(pf.made(cls, record, kind))])
-            # (a made shape of each role, and a structure with no collision: its role's flags written first)
-            for shell in (dict(role='structure'), dict(role='ground'), dict(collision=dict(mode='none'))):
+            # (a made shape of each role, a structure with no collision, and see-through skins: its role's flags
+            # written first, a see-through skin's over them)
+            for shell in (dict(role='structure'), dict(role='ground'), dict(collision=dict(mode='none')),
+                          dict(skins=[dict(), dict(seeThrough='glass')]), dict(skins=[dict(seeThrough='field')]),
+                          dict(role='ground', skins=[dict(seeThrough='glass'), dict(seeThrough='field')])):
                 out.append([cls, record, 'shell', list(pf.made(cls, record, 'shell', shell)), shell])
     return out
 
@@ -405,6 +408,19 @@ class MadePieces(unittest.TestCase):
     def test_the_contract_carries_it(self):
         c = pf.contract()
         self.assertEqual((c['madeGround'], c['classDefaults']), (pf.MADE_GROUND, pf.CLASS_DEFAULTS))
+        self.assertEqual(c['madeShell'], pf.MADE_SHELL)
+
+    def test_a_see_through_skin_turns_its_records_flags_off(self):
+        # (made shells plan, 6.4: glass is seen through; a field seen and walked through, as the game's energy fields)
+        skin = dict(look=dict(mesh='m', material='x'))
+        self.assertEqual(pf.shell_roles(dict(skins=[skin])),
+                         dict(walking=True, cover=True, sight=True, floor=False, mouse=True))
+        self.assertEqual(pf.shell_roles(dict(skins=[skin, dict(skin, seeThrough='glass')])),
+                         dict(walking=True, cover=True, sight=False, floor=False, mouse=True))
+        self.assertEqual(pf.shell_roles(dict(skins=[dict(skin, seeThrough='field')])),
+                         dict(walking=False, cover=False, sight=False, floor=False, mouse=False))
+        # the copy's own flags still go over them (the Build: dict(shell_roles(...), **flags))
+        self.assertEqual(dict(pf.shell_roles(dict(skins=[dict(skin, seeThrough='field')])), mouse=True)['mouse'], True)
 
 
 class SceneryFloor(unittest.TestCase):

@@ -246,6 +246,19 @@ large for one mesh (65,535 vertices, or a lightmap over 1,024 texels a side) is 
 `<actor>_part<k>`, each with `shell.cut: [k, n]` (the k-th of n meshes, from 0): the compiler's own field, refused in
 a record (`malformed`, `shape: "cut"`).
 
+Stage S5 (4 December 2026) adds, in version 1: the `loft` part (`sections`: two to 128 profiles of one point count,
+each `{at, turn, scale, points, crease}` placed in the part's frame, u along the section's own y and v along its z,
+the first section's options every section's and a later one's own `arc` alone; `closed`, `sides`, `thickness`,
+`liningSkin`, `edgeSkin`, `ends` (`open` or `flat`), `endSkin`, `openings`); a profile's `thickness` (sides 1) with
+`liningSkin` and `edgeSkin`, on a sweep's or turn's profile and on a loft; a sweep's, turn's or loft's `openings:
+[{s0, s1, t0, t1}]` (s along the surface as its texture runs, t up the profile from its first point), refused where
+they overlap, overflow or reach a flat or turned end (`malformed`, `shape: "opening"`); and a skin's `seeThrough`,
+`"glass"` (the record's sight off) or `"field"` (its walking, cover, sight and mouse off), the record's own `flags`
+over them (`piece_flags.MADE_SHELL.seeThrough`, in the page's contract as `madeShell.seeThrough`). The compiler notes
+`shell-see-through` (with `seeThrough`, the kinds) and `shell-openings-solid` (openings whose collision is solid, so
+units don't pass them). `tools/bake/made_shell_loft.py`, `made_shell_opening.py` and `made_shell_profile.py` say what
+every field means.
+
 ```json
 {
   "schema": "xcom-map-workshop/project",

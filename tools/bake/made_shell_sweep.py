@@ -216,7 +216,7 @@ class Path:
         n = len(pts)
         m = n if self.closed else n - 1
         self.runs = []
-        up_before = None
+        up_before = across_before = None
         for k in range(m):
             a, b = pts[k], pts[(k + 1) % n]
             d = _sub(b, a)
@@ -227,8 +227,12 @@ class Path:
             else:
                 base = up_before if up_before is not None else (1.0, 0.0, 0.0)
                 up = _unit(_sub(base, _mul(t, _dot(base, t))))
+                if not any(up) and across_before is not None:
+                    # (straight up after a level run, whose up lies along this one: its across kept)
+                    up = _unit(_cross(t, across_before))
             up_before = up
-            self.runs.append(dict(a=k, b=(k + 1) % n, t=t, up=up, across=_cross(up, t), length=ll))
+            across_before = _cross(up, t)
+            self.runs.append(dict(a=k, b=(k + 1) % n, t=t, up=up, across=across_before, length=ll))
         # the distance along the path at each point
         self.s = [0.0]
         for r in self.runs:
