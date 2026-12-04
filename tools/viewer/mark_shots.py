@@ -3,7 +3,7 @@ at, a legend saying what each should do, from cameras the shots file chooses (an
 
 The shots file (JSON) names the map, the project and the shots; points are in game coordinates (x, y, z up):
 
-  {"map": "CSmallScout_Farm", "project": "<project id>",
+  {"map": "CSmallScout_Farm", "project": "<project id>",   # or "prefab": "<prefab id>" (the prefab in the builder)
    "mission": "2",                                       # optional: the header's mission (a record's index, or
                                                          # "kind:TerrorSite" for a kind the project adds)
    "shots": [{"out": "EXP-22-run2-shed.png",            # a file name, in the pictures folder (--out)
@@ -95,6 +95,8 @@ def page_url(server, plan):
     query = dict(map=plan['map'])
     if plan.get('project'):
         query['project'] = plan['project']
+    if plan.get('prefab'):
+        query['prefab'] = plan['prefab']           # a prefab opened in the builder (its own space, on its stage)
     if plan.get('mission') is not None:
         query['mission'] = str(plan['mission'])
     return server.rstrip('/') + '/?' + urlencode(query)
