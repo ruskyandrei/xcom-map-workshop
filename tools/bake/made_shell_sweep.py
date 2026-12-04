@@ -7,7 +7,10 @@
             profile's point is; corner 'round' by an arc of `radius` tangent to both runs, cut into chords by the
             shape's tolerance and smooth all along it. The profile there is scaled by `scale` (a taper) and
             turned by `roll` (degrees, counter-clockwise seen looking back along the path); a rounded corner's arc
-            takes its point's scale and roll all along it.
+            takes its point's scale and roll all along it. An open path's first or last point may carry `plane`
+            [nx, ny, nz]: that end is cut on the plane through the point square to that normal (a part's end met
+            to a wall at a slant: shapes/fit.py meet), its profile carried along the end run onto the plane as a
+            mitre is carried onto its bisecting plane; a flat end there lies in the plane (no turned end with it).
   profile   made_shell_profile.py's numbers: u across, v up, its surface facing its right
   ends      [start, end] of an open path: 'open', 'flat' (the profile filled where it ends; an open profile closed
             by the straight line between its ends) or {turn: degrees} (the profile's half on the right of u = 0 turned
@@ -117,6 +120,10 @@ def _rounded(pts, opts, closed, tolerance):
     out_pts, out_opts, smooth = [], [], []
     for i in range(n):
         if i not in arcs:
+            if out_pts and math.dist(out_pts[-1], pts[i]) < 1e-6:
+                # (a rounded corner whose arc takes the whole run ends on this point: one point, its own options)
+                out_pts[-1], out_opts[-1] = pts[i], opts[i]
+                continue
             out_pts.append(pts[i])
             out_opts.append(opts[i])
             smooth.append(_smooth_point(pts, opts, i, closed))
@@ -252,13 +259,23 @@ class Path:
         frame = come or go
         o = _add(_mul(frame['across'], u), _mul(frame['up'], v))
         if come is None or go is None:
-            return _add(self.points[i], o)
+            m = self.end_plane(i)
+            if m is None:
+                return _add(self.points[i], o)
+            return _add(_add(self.points[i], o), _mul(frame['t'], -_dot(o, m) / _dot(frame['t'], m)))
         m = _unit(_add(come['t'], go['t']))
         denom = _dot(come['t'], m)
         if denom < 1e-4:
             raise prof.ProfileError('fold', 'the path turns back on itself at its point %d' % i)
         lam = -_dot(o, m) / denom
         return _add(_add(self.points[i], o), _mul(come['t'], lam))
+
+    def end_plane(self, i):
+        """The unit normal of the plane an open path's end point i is cut on (its `plane` option), or None."""
+        plane = self.opts[i].get('plane')
+        if plane is None or self.closed or i not in (0, len(self.points) - 1):
+            return None
+        return _unit(tuple(float(v) for v in plane))
 
     def frame(self, i, run):
         """(across, up) for the normals at point i of `run`: the run's own, or at a smooth point the mean of the two
@@ -294,7 +311,7 @@ def check(part, skins, what):
                 and (len(p) == 3 or isinstance(p[3], dict))):
             raise prof.ProfileError('point', '%s: path point %d is [x, y, z] or [x, y, z, {options}]' % (what, k))
         o = p[3] if len(p) == 4 else {}
-        unknown = sorted(set(o) - {'corner', 'radius', 'scale', 'roll'})
+        unknown = sorted(set(o) - {'corner', 'radius', 'scale', 'roll', 'plane'})
         if unknown:
             raise prof.ProfileError('option', '%s: path point %d has options this editor does not know: %s'
                                     % (what, k, ', '.join(unknown)))
@@ -309,6 +326,15 @@ def check(part, skins, what):
             raise prof.ProfileError('scale', '%s: path point %d\'s scale is 0.01 to 100' % (what, k))
         if 'roll' in o and not prof._num(o['roll']):
             raise prof.ProfileError('roll', '%s: path point %d\'s roll is a number of degrees' % (what, k))
+        if 'plane' in o:
+            m = o['plane']
+            if closed or k not in (0, len(pts) - 1):
+                raise prof.ProfileError('plane', '%s: path point %d has a plane, which only an open path\'s first or '
+                                        'last point may' % (what, k))
+            if not (isinstance(m, list) and len(m) == 3 and all(prof._num(v) for v in m)
+                    and math.sqrt(sum(v * v for v in m)) > 1e-6):
+                raise prof.ProfileError('plane', '%s: path point %d\'s plane is a normal [nx, ny, nz], not zero'
+                                        % (what, k))
     n = len(pts)
     for k in range(n if closed else n - 1):
         if math.dist(pts[k][:3], pts[(k + 1) % n][:3]) < 1e-3:
@@ -328,6 +354,21 @@ def check(part, skins, what):
         raise prof.ProfileError('ends', "%s: its ends are two of 'open', 'flat' and {turn: degrees, 0 to 180}" % what)
     if closed and ends != ['open', 'open']:
         raise prof.ProfileError('ends', '%s: a closed path has no ends' % what)
+    if not closed:
+        for which, i in ((0, 0), (1, len(pts) - 1)):
+            o = pts[i][3] if len(pts[i]) == 4 else {}
+            if 'plane' not in o:
+                continue
+            if isinstance(ends[which], dict):
+                raise prof.ProfileError('plane', '%s: its %s end is turned, so it can\'t be cut on a plane'
+                                        % (what, 'first' if which == 0 else 'last'))
+            a, b = (pts[0], pts[1]) if which == 0 else (pts[-2], pts[-1])
+            t = [b[k] - a[k] for k in range(3)]
+            m = o['plane']
+            tl, ml = math.sqrt(sum(v * v for v in t)), math.sqrt(sum(v * v for v in m))
+            if abs(sum(t[k] * m[k] for k in range(3))) < 0.05 * tl * ml:
+                raise prof.ProfileError('plane', '%s: its %s end\'s plane lies nearly along its run (within 3 '
+                                        'degrees): it can\'t be cut there' % (what, 'first' if which == 0 else 'last'))
     if 'endSkin' in part and not (isinstance(part['endSkin'], int) and 0 <= part['endSkin'] < skins):
         raise prof.ProfileError('skin', '%s: its endSkin is one of the record\'s skins' % what)
 
@@ -421,6 +462,9 @@ def _flat_end(path, which, part, edges, keys, joints, skins, out, index):
     ru, rv = _repeat(skin)
     ou, ov = _offset(skin)
     normal = _mul(run['t'], -1.0 if which == 0 else 1.0)
+    m = path.end_plane(i)
+    if m is not None:
+        normal = m if _dot(m, normal) > 0 else _mul(m, -1.0)         # (the end lies in its plane)
     try:
         pieces = outline.convex_pieces(pts2)
     except ValueError as error:
