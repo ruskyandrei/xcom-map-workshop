@@ -24,6 +24,7 @@ from package import Package, Reader  # noqa: E402
 
 sys.path.insert(0, str(HERE.parents[1] / 'lab'))
 import labpaths  # noqa: E402
+from fixtures import fake_relight  # noqa: E402
 
 BAR, NO_BAR = labpaths.test_file('XCOM_BAR_UPK', labpaths.lwr_cooked('URB_Bar.upk'), 'URB_Bar.upk')
 TEMPLE, NO_TEMPLE = labpaths.test_file('XCOM_TEMPLE_UPK', labpaths.lwr_cooked('TempleShip.upk'), 'TempleShip.upk')
@@ -314,16 +315,6 @@ def level_slots(q):
 
 def lists(p, components):
     return {c: lighting.component_record(p, c)['lods'][0]['lightmap'].get('lightGuids') for c in components}
-
-
-def fake_relight(calls):
-    """native_copy.build's relight run, stubbed: the command recorded and an unchanged fixture written."""
-    def run(cmd, check=True):
-        calls.append(cmd)
-        k = next(i for i, a in enumerate(cmd) if str(a).endswith('relight.py'))
-        src, out, variant = Path(cmd[k + 1]), Path(cmd[k + 2]), cmd[k + 3]
-        relight.unchanged_fixture(src, out, variant)
-    return run
 
 
 @unittest.skipUnless(BAR and BAR.exists(), NO_BAR)
