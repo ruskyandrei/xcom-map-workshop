@@ -40,6 +40,8 @@ import ground as ground_shapes
 import made_blasts
 import made_cursors
 import made_shell
+import made_shell_rough
+import made_shell_skin
 import made_split
 import frac_wall     # (loaded already: ground's import loads it)
 import uv_mapping
@@ -854,6 +856,14 @@ class MadeEdits:
             self.c.note('unknown-field', '%s: a made shape\'s request has no %s; ignored' % (name, ', '.join(unknown)), **where)
             rec['generated'] = {k: v for k, v in g.items() if k in ('kind', 'version', 'shell')}
         self.shell_notes(name, n, where)
+        # (the ground role's skins against the paint catalogue, and rough tops: made shells plan, sections 5 and 6.8)
+        for code, words in made_shell_skin.paint_notes(n):
+            self.c.note(code, '%s: %s' % (name, words), **where)
+        if made_shell.role_of(n) == 'ground':
+            for k, part in enumerate(n['parts']):
+                words = made_shell_rough.top_words(part, k)
+                if words:
+                    self.c.note('shell-rough-top', '%s: %s' % (name, words), **where)
         return True
 
     def shell_notes(self, name, n, where):

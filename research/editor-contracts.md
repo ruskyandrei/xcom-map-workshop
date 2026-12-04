@@ -265,6 +265,18 @@ over them (`piece_flags.MADE_SHELL.seeThrough`, in the page's contract as `madeS
 `shell-see-through` (with `seeThrough`, the kinds) and `shell-openings-solid` (openings whose collision is solid, so
 units don't pass them). `tools/bake/made_shell_loft.py`, `made_shell_opening.py` and `made_shell_profile.py` say what
 every field means.
+Stage S6 (4 December 2026, the ground role) adds, in version 1: the `surface` part (`outline`, `cell` 24 to 48,
+`rows`, `columns`, `heights` as one row of rows x columns numbers row by row, `z0`, `edge` [[out, down] ...],
+`skin`, `edgeSkin`: `tools/bake/made_shell_surface.py`); any part's `rough` (`{seed, layers: [{grain, depth}],
+shading, level: [{outline, z0?, z1?}]}`: `made_shell_rough.py`); a skin's map mode `box` and its `paint` (`{level,
+steep, from, to, seed, wobble, grain, edge?: {colour, z, blend}}`: `made_shell_skin.py`); collision mode `land`
+(`made_shell_land.py`), which a shape of the ground role takes when its collision names no mode. The compiler notes a
+painted skin whose material mixes nothing by painted colour and a ground skin whose material does but has no paint
+(`shell-paint`, from the paint catalogue `tools/bake/looks/paint.json`), and a rough ground part with no level area
+whose pattern may lift its drawn top off its collision past check P10's 4 units or tilt it past 10 degrees
+(`shell-rough-top`). A surface counts toward `heights` (16,384 a surface). A ground shape's mesh bounds take its
+collision in (the game's occupancy step passes over a flat, narrow mesh: a top drawn alone over its solid would
+leave the tiles under it floors of their own).
 
 ```json
 {

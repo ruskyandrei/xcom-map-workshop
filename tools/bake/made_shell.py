@@ -15,12 +15,16 @@ a donor's template (the ground kind's way), its collision made apart from its dr
                `seeThrough`: 'glass' (a material seen through: the record's sight off) or 'field' (seen and walked
                through, as the game's energy fields: its walking, cover, sight and mouse off), the record's own flags
                over them (tools/viewer/piece_flags.py shell_roles; its collision stays as its mode says). A glowing
-               skin needs nothing of its own: a skin whose material glows, a band of it the lit strip
-    parts     [{kind: 'sweep' | 'turn' | 'loft' | 'plate', at: [x, y, z], turn: [pitch, yaw, roll] (degrees), ...},
-               ...]: made_shell_sweep.py's, made_shell_turn.py's, made_shell_loft.py's and made_shell_plate.py's
-               numbers; a profile's thickness and lining made_shell_profile.py's, a sweep's, turn's and loft's openings
-               made_shell_opening.py's
-    collision  {mode: 'shell' | 'solid' | 'none' | 'given', tolerance, thickness, solids}: made_shell.solids
+               skin needs nothing of its own: a skin whose material glows, a band of it the lit strip. Map mode 'box'
+               lays its texture by each face's own direction, and `paint` paints its corners by slope
+               (made_shell_skin.py)
+    parts     [{kind: 'sweep' | 'turn' | 'loft' | 'plate' | 'surface', at: [x, y, z], turn: [pitch, yaw, roll]
+               (degrees), ...}, ...]: made_shell_sweep.py's, made_shell_turn.py's, made_shell_loft.py's,
+               made_shell_plate.py's and made_shell_surface.py's numbers; a profile's thickness and lining
+               made_shell_profile.py's, a sweep's, turn's and loft's openings made_shell_opening.py's; any part's
+               `rough`, made_shell_rough.py's
+    collision  {mode: 'shell' | 'solid' | 'none' | 'given' | 'land', tolerance, thickness, solids}: made_shell.solids;
+               mode 'land' made_shell_land.py's (left out: 'land' for the ground role, else 'shell')
     light      {density}: lightmap texels a unit (left out, LIGHT_DENSITY)
     tolerance  how far a chord may stray from its arc (left out, TOLERANCE)
     cut        [k, n]: written by the compiler, never by hand: the shape is made as n meshes (MAX_VERTICES, the
@@ -48,8 +52,12 @@ import frac_wall
 import hulls
 import made_mesh
 import made_shell_loft
+import made_shell_land
 import made_shell_plate
 import made_shell_profile as prof
+import made_shell_rough
+import made_shell_skin
+import made_shell_surface
 import made_shell_sweep
 import made_shell_turn
 
@@ -81,6 +89,15 @@ SEE_THROUGH = ('glass', 'field')    # a see-through skin: seen through, or seen 
 def see_through(shell):
     """The see-through kinds of the shape's skins ('glass', 'field'), sorted."""
     return sorted({s.get('seeThrough') for s in shell.get('skins') or [] if isinstance(s, dict)} & set(SEE_THROUGH))
+
+# the ground role's part, collision and texture mapping (made shells plan, stage S6): heights over an outline
+# (made_shell_surface.py), collision filled to a simplified surface (made_shell_land.py), a texture laid by each face's
+# own direction (made_shell_skin.py); any part may be made rough (made_shell_rough.py) and a skin painted by slope
+PART_KINDS += ('surface',)
+PART_MODULES['surface'] = made_shell_surface
+PART_FIELDS['surface'] = made_shell_surface.FIELDS
+MODES += ('land',)
+SKIN_MODES += ('box',)
 
 
 class ShellError(ValueError):
@@ -186,6 +203,7 @@ def check(shell):
             if key in part and not (isinstance(part[key], list) and len(part[key]) == n and all(_num(v) for v in part[key])):
                 raise ShellError('place', '%s: its %s is %d numbers' % (what, key, n))
         allowed = {'kind', 'at', 'turn'} | PART_FIELDS[part['kind']]
+        allowed |= {'rough'}        # (any part may be made rough: made_shell_rough.py)
         extra = sorted(set(part) - allowed)
         if extra:
             raise ShellError('field', '%s (a %s) has fields this editor does not know: %s' % (what, part['kind'], ', '.join(extra)))
@@ -193,6 +211,11 @@ def check(shell):
             PART_MODULES[part['kind']].check(part, len(skins), what)
         except prof.ProfileError as error:
             raise ShellError(error.code, str(error))
+        if 'rough' in part:
+            try:
+                made_shell_rough.check(part['rough'], what)
+            except prof.ProfileError as error:
+                raise ShellError(error.code, str(error))
     check_collision(shell.get('collision'), shell)
     cut = shell.get('cut')
     if cut is not None and not (isinstance(cut, list) and len(cut) == 2 and all(isinstance(v, int) and not isinstance(v, bool)
@@ -206,10 +229,14 @@ def check(shell):
 
 
 def check_skin(skin, k):
-    if not isinstance(skin, dict) or set(skin) - {'look', 'map', 'colour', 'seeThrough'}:
-        raise ShellError('skin', 'skin %d is {look, map, colour?, seeThrough?}' % k)
+    if not isinstance(skin, dict) or set(skin) - {'look', 'map', 'colour', 'seeThrough', 'paint'}:
+        raise ShellError('skin', 'skin %d is {look, map, colour?, seeThrough?, paint?}' % k)
     if 'seeThrough' in skin and skin['seeThrough'] not in SEE_THROUGH:
         raise ShellError('skin', "skin %d's seeThrough is one of %s" % (k, ', '.join(SEE_THROUGH)))
+    if 'paint' in skin:
+        why = made_shell_skin.check_paint(skin['paint'], k)
+        if why:
+            raise ShellError('paint', why)
     look = skin.get('look')
     if not (isinstance(look, dict) and isinstance(look.get('mesh'), str) and isinstance(look.get('material'), str)
             and not set(look) - {'mesh', 'material', 'map', 'measure', 'slot'}):
@@ -262,7 +289,8 @@ def check_collision(c, shell):
 
 
 def default_mode(shell):
-    return 'shell'
+    """A shape's collision mode left out: 'land' for the ground role (made shells plan, 6.3), else 'shell'."""
+    return 'land' if isinstance(shell, dict) and shell.get('role') == 'ground' else 'shell'
 
 
 def role_of(shell):
@@ -391,17 +419,23 @@ def faces_of(shell):
     longest = max_run(shell)
     for k, part in enumerate(shell['parts']):
         point, vector = placer(part)
-        out = Surface(faces, point, vector, colours)
+        # (a rough part is made apart, then cut finer and moved into the shape's faces: made_shell_rough.py)
+        out = Surface(made_mesh.Faces() if part.get('rough') else faces, point, vector, colours)
         out.cut = (k, 0)
         try:
             if part['kind'] in ('sweep', 'loft'):
                 PART_MODULES[part['kind']].build(part, out, shell['skins'], tol, k, longest)
             else:
                 PART_MODULES[part['kind']].build(part, out, shell['skins'], tol, k)
+            if part.get('rough'):
+                for key, chart in out.faces.charts.items():
+                    faces.charts.setdefault(key, chart)
+                faces.polys += made_shell_rough.roughen(out.faces.polys, part['rough'])
         except prof.ProfileError as error:
             raise ShellError(error.code, str(error))
     if not faces.polys:
         raise ShellError('empty', 'the shape has no faces')
+    made_shell_skin.apply(faces, shell)
     return faces
 
 
@@ -429,13 +463,17 @@ def solids(shell):
     for k, part in enumerate(shell['parts']):
         point, _ = placer(part)
         try:
-            if part['kind'] == 'sweep':
+            if mode == 'land':
+                pieces = made_shell_land.pieces(part, tol, thick, k, max_run(shell))
+            elif part['kind'] == 'sweep':
                 pieces = made_shell_sweep.collision(part, tol, thick, mode, k, max_run(shell))
             elif part['kind'] == 'turn':
                 pieces = made_shell_turn.collision(part, tol, thick, mode, k, float(shell.get('tolerance', TOLERANCE)))
             elif part['kind'] == 'loft':
                 pieces = made_shell_loft.collision(part, tol, thick, mode, k, max_run(shell),
                                                    float(shell.get('tolerance', TOLERANCE)), shell['skins'])
+            elif part['kind'] == 'surface':
+                pieces = made_shell_surface.collision(part, tol, thick, mode, k)
             else:
                 pieces = made_shell_plate.collision(part, tol, thick, k)
         except prof.ProfileError as error:
@@ -588,12 +626,13 @@ def build(shell, template=None):
     if cut is None:
         if len(parts) > 1:
             raise ShellError('cut', 'the shape is made as %d meshes: each is built with its cut' % len(parts))
-        return dict(_assemble(whole, faces, parts[0], template, ''), solids=solids(whole))
+        return _covering(dict(_assemble(whole, faces, parts[0], template, ''), solids=solids(whole)), whole)
     k, n = cut
     if n != len(parts):
         raise ShellError('cut', 'the shape is made as %d meshes, not the %d its cut says: compile it again' % (len(parts), n))
     boxes = [_box_of(faces, members) for members in parts]
-    return dict(_assemble(whole, faces, parts[k], template, '|%d/%d' % (k, n)), solids=_shared(solids(whole), boxes)[k])
+    return _covering(dict(_assemble(whole, faces, parts[k], template, '|%d/%d' % (k, n)),
+                          solids=_shared(solids(whole), boxes)[k]), whole)
 
 
 def build_all(shell, template=None):
@@ -603,11 +642,30 @@ def build_all(shell, template=None):
     faces = faces_of(whole)
     parts = groups(whole, faces)
     if len(parts) == 1:
-        return [dict(_assemble(whole, faces, parts[0], template, ''), solids=solids(whole))]
+        return [_covering(dict(_assemble(whole, faces, parts[0], template, ''), solids=solids(whole)), whole)]
     boxes = [_box_of(faces, members) for members in parts]
     shared = _shared(solids(whole), boxes)
-    return [dict(_assemble(whole, faces, members, template, '|%d/%d' % (k, len(parts))), solids=shared[k])
+    return [_covering(dict(_assemble(whole, faces, members, template, '|%d/%d' % (k, len(parts))), solids=shared[k]), whole)
             for k, members in enumerate(parts)]
+
+
+def _covering(built, shell):
+    """A ground shape's mesh bounds grown to take its collision in: the game's occupancy step reads a piece's mesh
+    bounds and passes over one whose box is flat (under 2 units half-high) and under 192 half-wide, so a top drawn
+    alone over its solid would fill no tile, and the floor search, starting inside the solid, would give the tiles
+    under the top floors of their own (S6's E11 specimens; tile_world's occupancy rule)."""
+    if shell.get('role') != 'ground' or not built.get('solids'):
+        return built
+    import gen_mesh
+    pts = [tuple(v) for v in built['mesh']['lods'][0]['positions']]
+    for e in built['solids']:
+        if isinstance(e, dict):
+            pts += [tuple(c) for c in e['VertexData']]
+        else:
+            lo, hi = e
+            pts += [tuple(lo), tuple(hi)]
+    built['mesh']['bounds'] = gen_mesh.bounds_of(pts)
+    return built
 
 
 def canonical(shell):
