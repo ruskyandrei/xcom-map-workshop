@@ -913,7 +913,7 @@ const { endTextureDrag, hoverTextureHandle, moveTextureDrag, pickSurface, showFa
 // step; the Place fold's Mirror buttons and Alt+X, Alt+Y and Alt+Z start it (Shift: a mirrored copy).
 const { mirror } = createMirror({
   coverRecipe: () => coverRecipe(), flashHint, gizmo, pasteSnapshot, snapshot, applyWall, wallState, seedPointsOf,
-  gridOrigin: () => { const o = gridOrigin(); return o ? [o[0], o[1], data?.tileGrid?.origin?.[2] ?? 0] : null; },
+  gridOrigin,
   // (what the game keeps per tile, picked in its own view: the marks, a landing zone, a spawn point mirror themselves)
   perTile: axis => (selected && gizmo.selection().length ? null
     : diagonalOn && pickedMarks().length ? mirrorPicked(axis) : (pickedZone && mirrorZone(axis)) || (pickedSpawn && mirrorSpawn(pickedSpawn, axis)) || null) });

@@ -16,8 +16,9 @@ browser_smoke.py --only <name> on a server of its own, never the main one.
 - mirror-building (stage M): a building of the map picked whole outside the Buildings view (the pieces in its boxes,
   then one of its boxes, which picks all of them) shows the boxes' panel with its own Mirror row; Mirror X there
   reflects every box and the pieces across one plane through the tile line or tile middle nearest the pivot, the
-  pieces' matrices turned over, one undo step; undo puts all back. A ladder mirrored alone turns to face the mirrored
-  wall: its box is the reflection of its box.
+  pieces' matrices turned over, one undo step; undo puts all back; Alt+Z and Shift+Alt+Z leave it as it is (a box
+  has a floor and a ceiling), the hint saying why. A ladder mirrored alone turns to face the mirrored wall: its box is
+  the reflection of its box.
 - mirror-builder (stage M): in the prefab builder, a made wall drawn there is mirrored by Alt+X (one undo step) and
   copied mirrored by Shift+Alt+X, and the Size button is dimmed for it with the reason, as in a map.
 """
@@ -474,6 +475,18 @@ def check_mirror_building(browser, url, open_viewer):
     page.evaluate("() => viewer.gizmo.undo()")
     assert sorted(map(tuple, page.evaluate(BOXES_OF, pick['name']))) == sorted(map(tuple, boxes))
     assert close(page.evaluate(BOX_OF, piece), before, 1e-3) and page.evaluate("id => viewer.roots.get(id).matrix.determinant()", piece) > 0
+    # Alt+Z and Shift+Alt+Z leave a selection with floor boxes as it is, the hint saying why (review finding 9: the
+    # keys turned the boxes upside down, a storey under the one it stood on)
+    page.evaluate("ids => { viewer.select(ids[0]); for (const id of ids.slice(1)) viewer.select(id, true); }", pick['pieces'] + pick['volumes'][:1])
+    count = page.evaluate("() => viewer.roots.size + viewer.volumeRoots.size")
+    page.evaluate('document.activeElement?.blur?.()')
+    for keys in ('Alt+Z', 'Shift+Alt+Z'):
+        page.keyboard.press(keys)
+        page.wait_for_timeout(200)
+        assert sorted(map(tuple, page.evaluate(BOXES_OF, pick['name']))) == sorted(map(tuple, boxes)), (keys, page.evaluate(BOXES_OF, pick['name']))
+        assert close(page.evaluate(BOX_OF, piece), before, 1e-3), keys
+        assert page.evaluate("() => viewer.gizmo.undoDepth()") == depth and page.evaluate("() => viewer.roots.size + viewer.volumeRoots.size") == count, keys
+        assert 'X or Y only' in page.locator('#dragHint').text_content(), page.locator('#dragHint').text_content()
     # a ladder mirrored alone about its own pivot: it stands ahead of its pivot against the wall it climbs, so mirrored
     # it turns to face the mirrored wall, its box the reflection of its box (it is the same left and right)
     ladder = page.evaluate("() => [...viewer.roots.values()].find(r => r.visible && !r.userData.source.added && r.userData.source.actorClass === 'XComLadder')?.userData.source.id ?? null")

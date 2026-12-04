@@ -11,13 +11,14 @@
 // - a piece made from numbers (a wall, floor, roof, ground shape or rock): in its numbers (made_mirror.js), at scale 1,
 //   where those can't hold that mirror (a wall upside down) left as it is, the hint saying why;
 // - a building's floor box: the box at the mirrored place, the plane then one of the world's planes through the tile
-//   line or tile middle nearest the pivot (mirror_rules.js tilePlane), so it stays a box on the grid.
+//   line or tile middle nearest the pivot (mirror_rules.js tilePlane), so it stays a box on the grid; across X or Y
+//   only, in place and in a copy (a selection with a box is left as it is by Mirror Z, the hint saying why).
 // The things the game keeps per tile, picked in their own views (a spawn point, a mission object, a landing zone, a
 // diagonal cover mark), are mirrored by their areas' own `mirror` (perTile), across such a plane too.
 //
 // createMirror takes what it needs of app.js as one argument object, when app.js makes it. It keeps no state.
 import * as THREE from 'three';
-import { TILE, LEVEL } from './constants.js';
+import { TILE } from './constants.js';
 import { coverBox } from './cover.js';
 import { placedPose, sizedMatrix, unsizedActor } from './gizmo.js';
 import { AXES, mirroredBox, mirroredSize, nearestAxis, reflection, tilePlane } from './mirror_rules.js';
@@ -31,6 +32,8 @@ const BASIS = new THREE.Matrix4().set(1, 0, 0, 0, 0, 0, 1, 0, 0, 1, 0, 0, 0, 0, 
 const toGame = v => [v.x, v.z, v.y];
 // The actor classes mirrored by place and facing only (the game never mirrors them: the plan's section 8).
 const PLACE_ONLY = new Set(['XComInteractiveLevelActor', 'XComLadder', 'KAsset']);
+// The hint when Mirror Z meets a building's floor boxes (review finding 9).
+const BOXES_UPRIGHT = 'Not mirrored: a building\'s floor boxes are mirrored across X or Y only, so each storey stays above the one under it';
 
 /** What kind of thing a source is, for the Mirror command. */
 export function mirrorKind(o) {
@@ -61,7 +64,8 @@ export function createMirror({ gizmo, gridOrigin, coverRecipe, wallState, applyW
     if (!frame) return null;
     const pivot = toGame(frame.position), origin = gridOrigin();
     if (boxed || gizmo.space !== 'local') {
-      const at = boxed && origin ? (axis < 2 ? tilePlane(pivot[axis], origin[axis], TILE) : tilePlane(pivot[2], origin[2] ?? 0, LEVEL)) : pivot[axis];
+      // (a box is mirrored across X or Y only: mirror() refuses Z first)
+      const at = boxed && origin ? tilePlane(pivot[axis], origin[axis], TILE) : pivot[axis];
       const normal = [0, 0, 0], point = [...pivot];
       normal[axis] = 1; point[axis] = at;
       return { normal, point, world: axis, at };
@@ -123,13 +127,17 @@ export function createMirror({ gizmo, gridOrigin, coverRecipe, wallState, applyW
     if (own) return own;
     const roots = gizmo.selection().filter(r => !r.userData.deleted);
     if (!roots.length) { flashHint('Pick something to mirror first'); return false; }
-    const plane = planeOf(axis, roots.some(r => r.userData.source.isVolume));
+    const clip = copy ? snapshot(roots) : null;
+    if (copy && !clip) { flashHint('Nothing of what is picked can be copied'); return false; }
+    // (a building's floor boxes, its own or the map's a copy takes along, are mirrored across X or Y only, as their
+    // panel's row offers: across Z a storey would land under the one it stands on, nothing of it mirrored)
+    const boxed = roots.some(r => r.userData.source.isVolume) || Boolean(clip?.volumes?.length);
+    if (boxed && axis > 1) { flashHint(BOXES_UPRIGHT); return false; }
+    const plane = planeOf(axis, boxed);
     if (!plane) return false;
     const F = viewReflection(plane), refused = [];
     let placed = 0;
     if (copy) {
-      const clip = snapshot(roots);
-      if (!clip) { flashHint('Nothing of what is picked can be copied'); return false; }
       const entries = [];
       for (const e of clip.entries) {
         // (a piece's state is what it holds now, its size too: none there is 1 on each axis, as a paste reads it, never
