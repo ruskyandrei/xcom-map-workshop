@@ -114,6 +114,21 @@ class Ramps(unittest.TestCase):
         self.assertTrue(any('sloped' in s and 'F-81' in s for s in r.said))
         made_shell.check(land.record([ROCK, ROCK], r.parts))
 
+    def test_its_sides_take_any_profile_as_a_plateau_s_edge_does(self):
+        path = [[0, 0], [600, 0]]
+        plain = land.ramp_along(path, end=128, sides='cliff')
+        steep = land.ramp_along(path, end=128, sides=lambda h: land.cliff(h, run=10, step=8.0))
+        given = land.ramp_along(path, end=128, sides=[[0, 136], [-20, 0]])
+
+        def reach(r):
+            return max(p[0] for p in r.parts[0]['profile']['points']) - 96
+
+        self.assertLess(reach(steep), reach(plain))
+        self.assertLess(len(steep.parts[0]['profile']['points']), len(plain.parts[0]['profile']['points']))
+        self.assertAlmostEqual(reach(given), 20.0)
+        for r in (plain, steep, given):
+            made_shell.check(land.record([ROCK, ROCK], r.parts))
+
     def test_what_departs_from_the_game_s_ramps_is_said(self):
         steep = land.ramp_along([[0, 0], [150, 0]], width=150, end=64)
         said = ' '.join(steep.said)

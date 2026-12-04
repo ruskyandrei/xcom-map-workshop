@@ -325,16 +325,17 @@ def ramp_along(path, width=2 * TILE, start=0.0, end=LEVEL, landings=(), sides='b
                radius=None):
     """A way up along `path` ([[x, y] ...], the record's frame): its floor `width` wide and level across, from
     `start` (the ground it leaves) to `end` (the top it lands on), level along `landings` ([(s0, s1)]: distances along
-    the path) and at an even grade elsewhere; its sides fall by a bank's profile (or 'cliff') `depth` down (left out,
-    as far as it rises and SINK more), so they reach the ground wherever it runs; `radius` rounds its turns. Made, its
-    grade and floor (a plan outline) set."""
+    the path) and at an even grade elsewhere; its sides fall by a bank's profile (or 'cliff', or a profile as a
+    plateau's edge takes: [[u, v] ...] from (0, depth) out to (-reach, 0), or a function of the depth giving one)
+    `depth` down (left out, as far as it rises and SINK more), so they reach the ground wherever it runs; `radius`
+    rounds its turns. Made, its grade and floor (a plan outline) set."""
     pts = [tuple(map(float, p[:2])) for p in path]
     s = [0.0]
     for a, b in zip(pts, pts[1:]):
         s.append(s[-1] + math.dist(a, b))
     total = s[-1]
     deep = depth if depth is not None else abs(end - start) + SINK
-    side = bank(deep) if sides == 'bank' else cliff(deep)
+    side = _profile_of(sides, deep)
     reach = width / 2 - min(p[0] for p in side)
 
     # how far along the path a turn's mitre carries the profile's farthest point (a run must be longer than its two
