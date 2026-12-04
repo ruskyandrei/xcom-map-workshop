@@ -7,7 +7,7 @@ import { drawnPoint, drawnRect, drawnRoomAt, drawnSlabAt, drawnWall, drawnWallAt
          PRESETS, raisedWall, resizedWall, reshuffled, shiftedLocation, storeysOf, toolWall, topMostOf, wallDirection, wallRotation,
          levelsOf, storeyCounts, steppedStoreys, rowTiles, rowWords,
          wallTop, wallWords, withStoreys, wallJoins, joinWords, END_INSETS, drawnRoom,
-         withOpening, withoutOpening, WALL, WALL_LOOKS, heldStrips, solidSpan,
+         withOpening, withoutOpening, WALL, WALL_LOOKS, heldStrips, solidSpan, endReach, stripSolid,
          SLAB, SLAB_LOOKS, drawnSlab, resizedSlab, withHole, withoutHole, movedHole, toolSlab, slabWords, holeWords, roomRoof } from '../web/walls.js';
 
 const origin = [-2784, -1920, -1];
@@ -250,10 +250,21 @@ assert.deepEqual([PRESETS.doorway.z0, PRESETS.doorway.z1], [8, 160]);
   assert.deepEqual(heldStrips([[-8, 8.5], [370, 392]], old), [[370, 376]]);
   assert.deepEqual(heldStrips([[100, 132], [132, 150]], old), [[100, 150]]);
   assert.deepEqual(solidSpan(old, ['free', 'through']), [8, 392]);
-  // a free-form wall's leaning end stops at its inset on its line
+  // a free-form wall's leaning end stops at its inset on its line, and reaches its lean times its faces' furthest
+  // across past it (a mitre's outer corner: review finding 7); a square end at its inset
   const free = { free: 1, x0: 0, x1: 384, y0: -8, y1: 8, z0: -16, z1: 384 };
-  assert.deepEqual(heldStrips([[360, 392]], free, ['free', { inset: 0, lean: -1 }]), [[360, 384]]);
+  assert.deepEqual(heldStrips([[360, 400]], free, ['free', { inset: 0, lean: -1 }]), [[360, 392]]);
+  assert.deepEqual(heldStrips([[393, 420]], free, ['free', { inset: 0, lean: -1 }]), []);
+  assert.deepEqual(endReach({ ...free, y0: 96, y1: 112 }, [{ inset: 4, lean: 0.5 }, 'line']), [56, 0]);
   assert.deepEqual(heldStrips([[-20, 12]], free, [{ inset: 20, lean: 0 }, 'free']), []);
+  // a strip with none of the solid in it (inside a gap the wall's full height) goes; one over a gap's top stays
+  // (review finding 4)
+  const gap = { ...old, openings: [{ x0: 144, x1: 240, z0: -16, z1: 384 }] };
+  assert.deepEqual(heldStrips([[176, 208], [130, 150]], gap), [[130, 150]]);
+  assert.deepEqual(heldStrips([[176, 208]], { ...gap, openings: [{ ...gap.openings[0], z1: 376 }] }), [[176, 208]]);
+  assert.equal(stripSolid([176, 208], gap.openings, -16, 384), false);
+  assert.equal(stripSolid([176, 208], [{ x0: 144, x1: 240, z0: -16, z1: 100 }, { x0: 150, x1: 250, z0: 100, z1: 384 }], -16, 384), false);
+  assert.equal(stripSolid([140, 208], [{ x0: 144, x1: 240, z0: -16, z1: 100 }, { x0: 150, x1: 250, z0: 100, z1: 384 }], -16, 384), true);
 }
 // ---- rooms (M3 item 6): four walls round the rectangle, anticlockwise, their corners joined, a doorway nearest the camera
 {

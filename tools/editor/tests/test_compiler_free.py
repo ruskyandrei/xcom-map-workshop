@@ -327,14 +327,19 @@ class FreeJoinTests(unittest.TestCase):
         self.assertGreaterEqual(len(cases), 19)
         for c in cases:
             walls = [dict(key=w['key'], location=w['at'], rotation=[0, w['yaw'], 0],
-                          wall=dict(free=1, x0=w['x0'], x1=w['x1'], y0=w['y'][0], y1=w['y'][1], z0=w['z'][0], z1=w['z'][1]),
+                          wall=dict(free=1, x0=w['x0'], x1=w['x1'], y0=w['y'][0], y1=w['y'][1], z0=w['z'][0], z1=w['z'][1],
+                                    **({'openings': w['openings']} if 'openings' in w else {})),
                           **({'posts': False} if w.get('posts') is False else {}))
                      for w in c['walls']]
             found = made_edits.free_wall_joins(walls)
             self.assertEqual({k: v['ends'] for k, v in found.items()}, c['ends'], c['case'])
             self.assertEqual({k: [j['how'] for j in v['joins']] for k, v in found.items()}, c['joins'], c['case'])
-            # the posts at their joints (the holding floors plan, Part D: wall_posts.py)
-            self.assertEqual(wall_posts.made_wall_posts(walls, found), c['posts'], c['case'])
+            # the posts at their joints (the holding floors plan, Part D: wall_posts.py), and cut to each wall's solid
+            posts = wall_posts.made_wall_posts(walls, found)
+            self.assertEqual(posts, c['posts'], c['case'])
+            by_key = {w['key']: w['wall'] for w in walls}
+            for key, held in c.get('held', {}).items():
+                self.assertEqual(wall_posts.held_strips(posts[key], by_key[key], found[key]['ends']), held, (c['case'], key))
 
     def test_a_mitre_by_hand(self):
         # a right angle: each end's plane leans one unit along per unit across, through the corner; 60 degrees: cot 30

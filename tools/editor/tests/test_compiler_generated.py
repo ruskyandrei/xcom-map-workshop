@@ -82,7 +82,7 @@ class GeneratedTests(unittest.TestCase):
         self.assertGreaterEqual(len(cases), 13)
         for c in cases:
             walls = [dict(key=w['key'], location=list(w['at']), rotation=[0, w.get('yaw', 0), 0],
-                          wall=dict(x0=0.0, x1=float(w.get('length', 384)), **({'storeys': 1} if w.get('storeys') == 1 else {})),
+                          wall=dict(x0=0.0, x1=float(w.get('length', 384)), **({'storeys': w['storeys']} if 'storeys' in w else {})),
                           **({'posts': False} if w.get('posts') is False else {}))
                      for w in c['walls']]
             found = compiler.wall_joins(walls)
@@ -878,6 +878,37 @@ class PostsTests(unittest.TestCase):
         self.assertFalse([r for r in self.generated(spec) if 'posts' in r['wall']])
         self.assertNotIn('wall-posts', noted(report))
 
+    def test_a_wall_crossing_a_cut_leaves_the_pieces_their_post(self):
+        # (review finding 6) a free wall 32 tiles long, cut at 16 (1536), crossed there by a wall 32 thick whose own
+        # posts are off: the pieces meet end to end at the cut (as the page draws them), not stopping at the crossing
+        # wall's faces as stems, so each keeps its half of the long wall's post
+        free = lambda x1, y, **more: dict(kind='fracWall', version=5, wall=dict(  # noqa: E731
+            free=1, x0=0.0, x1=x1, y0=-y, y1=y, z0=-16.0, z1=384.0, openings=[], seed=2), **more)
+        spec, report = compiled([made(free(96.0 * 32, 8.0), serial=1, at=(0, 600, 0)),
+                                 dict(made(free(768.0, 16.0, posts=False), serial=2, at=(1536, 216, 0)), rotation=[0, 16384, 0])])
+        self.assertTrue(report['ok'], refused(report))
+        first, second, crossing = self.generated(spec)
+        self.assertEqual((first['wall']['ends'], first['wall']['posts']), (['free', 'line'], [[1520.0, 1536.0]]))
+        self.assertEqual((second['wall']['ends'], second['wall']['posts']), (['line', 'free'], [[0.0, 16.0]]))
+        self.assertNotIn('posts', crossing['wall'])
+        # (with its own posts off too, the long wall's pieces stop at the crossing wall's faces as before: a wall with
+        # no posts is made as it was)
+        spec, report = compiled([made(free(96.0 * 32, 8.0, posts=False), serial=1, at=(0, 600, 0)),
+                                 dict(made(free(768.0, 16.0, posts=False), serial=2, at=(1536, 216, 0)), rotation=[0, 16384, 0])])
+        first, second, _ = self.generated(spec)
+        self.assertEqual((first['wall']['ends'][1], second['wall']['ends'][0]), (dict(inset=16.0, lean=0.0), dict(inset=16.0, lean=0.0)))
+
+    def test_a_tall_older_walls_upper_storey_crossing_gets_posts(self):
+        # (review finding 8) a wall four storeys tall in the Bar's look (two of its two-storey pieces stacked, 784
+        # tall) crossed in its upper storeys by a wall standing 500 up: posts in both, as the page finds them
+        tall = dict(self.PLAIN, version=2, wall=dict(self.PLAIN['wall'], x1=768.0, storeys=4))
+        spec, report = compiled([made(tall, serial=1, at=(0, 600, 0)),
+                                 dict(made(dict(self.PLAIN, wall=dict(self.PLAIN['wall'], x1=768.0)), serial=2,
+                                           at=(384, 216, 500)), rotation=[0, 16384, 0])])
+        self.assertTrue(report['ok'], refused(report))
+        found = self.generated(spec)
+        self.assertEqual([r['wall'].get('posts') for r in found], [[[368.0, 400.0]], [[368.0, 400.0]], [[368.0, 400.0]]])
+
     def test_walls_crossing_between_their_ends_each_get_a_post(self):
         # A along x, B along y crossing it at their middles: a strip 32 wide round the crossing in each
         long = dict(self.PLAIN, wall=dict(self.PLAIN['wall'], x1=768.0))
@@ -895,8 +926,16 @@ class PostsTests(unittest.TestCase):
         self.assertEqual(wall_posts.held_strips([[-8, 8.5], [370, 392]], old, None), [[370.0, 376.0]])
         self.assertEqual(wall_posts.held_strips([[100, 132], [132, 150]], old, None), [[100.0, 150.0]])
         free = dict(free=1, x0=0.0, x1=384.0, y0=-8.0, y1=8.0, z0=-16.0, z1=384.0)
-        self.assertEqual(wall_posts.held_strips([[360, 392]], free, ['free', dict(inset=0.0, lean=-1.0)]), [[360.0, 384.0]])
+        # (a leaning end reaches its lean times its faces' furthest across past its line: review finding 7)
+        self.assertEqual(wall_posts.held_strips([[360, 400]], free, ['free', dict(inset=0.0, lean=-1.0)]), [[360.0, 392.0]])
+        self.assertEqual(wall_posts.held_strips([[393, 420]], free, ['free', dict(inset=0.0, lean=-1.0)]), [])
+        self.assertEqual(wall_posts.end_reach(dict(free, y0=96.0, y1=112.0), [dict(inset=4.0, lean=0.5), 'line']), [56.0, 0.0])
         self.assertEqual(wall_posts.held_strips([[-20, 12]], free, [dict(inset=20.0, lean=0.0), 'free']), [])
+        # (a strip with none of the solid in it goes; one over a gap's top stays: review finding 4)
+        gap = dict(old, openings=[dict(x0=144.0, x1=240.0, z0=-16.0, z1=384.0)])
+        self.assertEqual(wall_posts.held_strips([[176, 208], [130, 150]], gap, None), [[130.0, 150.0]])
+        self.assertEqual(wall_posts.held_strips([[176, 208]], dict(gap, openings=[dict(gap['openings'][0], z1=376.0)]), None),
+                         [[176.0, 208.0]])
 
     def test_a_gap_at_a_joint_leaves_its_post_short(self):
         # (P5) B's doorway over its first tile reaches into its post: noted; the post is cut to the solid by the Build

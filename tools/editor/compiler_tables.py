@@ -24,9 +24,9 @@ from export_math import multiply, transform  # noqa: E402
 import looks  # noqa: E402
 
 __all__ = ['FRAC_WALL_END_INSET', 'FRAC_SLAB_LOOKS', 'MADE_KINDS', 'GROUND_LOOKS', 'donor_shape', 'wall_heights',
-           'made_wall_along', 'FRAC_WALL_BOTTOM', 'FRAC_WALL_TOPS', 'FAMILIES', 'CLASS_FAMILY', 'ASSEMBLY_FAMILIES',
-           'FLOOR_THICK', 'HEADROOM', 'EFFECT_KINDS', 'TILE', 'STOREY', 'QUARTER', 'POSE_SLACK', 'EPS_LOCATION',
-           'IDENTITY', 'tile_corner', 'game_round', 'short', 'keyable', 'target_key', 'world_box', 'original_key',
+           'wall_look_storeys', 'stacked_heights', 'made_wall_along', 'FRAC_WALL_BOTTOM', 'FRAC_WALL_TOPS', 'FAMILIES',
+           'CLASS_FAMILY', 'ASSEMBLY_FAMILIES', 'FLOOR_THICK', 'HEADROOM', 'EFFECT_KINDS', 'TILE', 'STOREY', 'QUARTER',
+           'POSE_SLACK', 'EPS_LOCATION', 'IDENTITY', 'tile_corner', 'game_round', 'short', 'keyable', 'target_key', 'world_box', 'original_key',
            'union', 'tidy', 'turned', 'LibraryError', 'STAGE_MAPS', 'map_building_id', 'valid_size', 'size_of',
            'full_move']
 
@@ -94,6 +94,40 @@ def wall_heights(wall):
     if R:
         return float(R['bottom']), float(R['top']), float(R['endInset']), float(R['half'])
     return FRAC_WALL_BOTTOM, FRAC_WALL_TOPS[1 if wall.get('storeys') == 1 else 2], FRAC_WALL_END_INSET, FRAC_WALL_END_INSET
+
+
+def wall_look_storeys(wall):
+    """(its look's own storeys, whether a wall one storey tall can be made in it) of a made wall (frac_wall.storeys_of):
+    the Bar's inside wall's, (2, yes), for a look id; for a donor look no catalogue holds, its storeys as asked, uncut
+    (the Build measures it)."""
+    look = wall.get('look')
+    if not isinstance(look, dict):
+        return 2, True
+    try:
+        resolved = looks.resolve('wall', look)
+    except looks.LookError:
+        return int(wall.get('storeys') or 2), False
+    import frac_wall
+    own = frac_wall.storeys_of(frac_wall.look_of(dict(wall, look=resolved)))
+    return max(own), max(own) > 1 and 1 in own
+
+
+def stacked_heights(wall):
+    """A made wall's bottom and top in its frame as the Build makes it: a free-form wall's own (z0, z1); an older
+    wall taller than its look its look's pieces stacked, each on the top of the one under it (made_split.levels), as
+    walls.js wallTop gives it; one of its look's storeys or one storey wall_heights'."""
+    bottom, top, _, _ = wall_heights(wall)
+    if wall.get('free') == 1:
+        return bottom, top
+    own, lower = wall_look_storeys(wall)
+    storeys = wall.get('storeys') or own
+    import made_split
+    stack = made_split.levels(storeys, own, lower)
+    if len(stack) == 1:
+        return bottom, top
+    rest = {k: v for k, v in wall.items() if k != 'storeys'}
+    heights = [wall_heights(dict(rest, storeys=1) if n == 1 and own != 1 else rest)[:2] for n in stack]
+    return heights[0][0], heights[0][0] + sum(t - b for b, t in heights)
 
 
 def made_wall_along(wall, start=None, end=None):

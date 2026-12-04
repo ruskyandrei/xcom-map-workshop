@@ -1,5 +1,5 @@
 {
- "about": "How made walls meet (custom geometry plan, M3 item 2): compiler.wall_joins (test_compiler_generated.py) and the page's walls.js wallJoins (shared_cases_test.mjs) both pass these (review finding 55). A wall: key, at (its location), yaw (rotation units, 0 left out), length (384 left out), storeys (1, or 2 left out); ends: each wall's x0 and x1 end styles; joins: a wall's joins where a case names them; posts: each wall's strips at its joints, as found (the holding floors plan, Part D: wall_posts.made_wall_posts and walls.js madeWallPosts, on these walls and their joins), a wall's posts false turning its own off.",
+ "about": "How made walls meet (custom geometry plan, M3 item 2): compiler.wall_joins (test_compiler_generated.py) and the page's walls.js wallJoins (shared_cases_test.mjs) both pass these (review finding 55). A wall: key, at (its location), yaw (rotation units, 0 left out), length (384 left out), storeys (1 to 12: 2, the look's own, left out); ends: each wall's x0 and x1 end styles; joins: a wall's joins where a case names them; posts: each wall's strips at its joints, as found (the holding floors plan, Part D: wall_posts.made_wall_posts and walls.js madeWallPosts, on these walls and their joins), a wall's posts false turning its own off.",
  "cases": [
   {"case": "an L: the longer runs through", "walls": [{"key": "a", "at": [0, 0, 0], "length": 480}, {"key": "b", "at": [480, 0, 0], "yaw": 16384}],
    "ends": {"a": ["free", "through"], "b": ["free", "free"]}, "posts": {"a": [[456.0, 488.0]], "b": [[-8.0, 24.0]]}},
@@ -33,6 +33,9 @@
    "ends": {"a": ["free", "free"], "b": ["free", "free"]}, "posts": {"a": [[368.0, 400.0]], "b": [[368.0, 400.0]]}},
   {"case": "an L whose butting wall has its posts off: the other keeps its own",
    "walls": [{"key": "a", "at": [0, 0, 0], "length": 480}, {"key": "b", "at": [480, 0, 0], "yaw": 16384, "posts": false}],
-   "ends": {"a": ["free", "through"], "b": ["free", "free"]}, "posts": {"a": [[456.0, 488.0]], "b": []}}
+   "ends": {"a": ["free", "through"], "b": ["free", "free"]}, "posts": {"a": [[456.0, 488.0]], "b": []}},
+  {"case": "a wall four storeys tall (its look's pieces stacked, 784 tall) crossed in its upper storeys by a wall 500 up: a post in each (review finding 8)",
+   "walls": [{"key": "a", "at": [0, 0, 0], "length": 768, "storeys": 4}, {"key": "b", "at": [384, -384, 500], "yaw": 16384, "length": 768}],
+   "ends": {"a": ["free", "free"], "b": ["free", "free"]}, "posts": {"a": [[368.0, 400.0]], "b": [[368.0, 400.0]]}}
  ]
 }
