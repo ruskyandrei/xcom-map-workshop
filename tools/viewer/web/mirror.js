@@ -7,7 +7,8 @@
 // - a door, a ladder or a physics asset: its place and facing only (a door keeps its hinge side);
 // - a light, an effect or a sound: its place and its direction;
 // - a cover block: the box at the mirrored place;
-// - a piece made from numbers (a wall, floor, roof, ground shape or rock): in its numbers (made_mirror.js), at scale 1;
+// - a piece made from numbers (a wall, floor, roof, ground shape or rock): in its numbers (made_mirror.js), at scale 1,
+//   where those can't hold that mirror (a wall upside down) left as it is, the hint saying why;
 // - a building's floor box: the box at the mirrored place, the plane then one of the world's planes through the tile
 //   line or tile middle nearest the pivot (mirror_rules.js tilePlane), so it stays a box on the grid.
 // The things the game keeps per tile, picked in their own views (a spawn point, a mission object, a landing zone, a
@@ -20,6 +21,7 @@ import { coverBox } from './cover.js';
 import { placedPose, sizedMatrix, unsizedActor } from './gizmo.js';
 import { AXES, mirroredBox, mirroredSize, nearestAxis, reflection, tilePlane } from './mirror_rules.js';
 import { MADE_KINDS } from './piece_records.js';
+import { mirroredMade } from './made_mirror.js';
 import { plural } from './dom_words.js';
 
 // The game's axes on the viewer's (x, y up, z): game x, y, z are the viewer's x, z, y.
@@ -39,7 +41,7 @@ export function mirrorKind(o) {
   return PLACE_ONLY.has(o.actorClass) ? 'placed' : 'piece';
 }
 
-export function createMirror({ gizmo, gridOrigin, coverRecipe, wallState, applyWall, mirroredMade, snapshot,
+export function createMirror({ gizmo, gridOrigin, coverRecipe, wallState, applyWall, seedPointsOf, snapshot,
                                pasteSnapshot, flashHint, perTile = () => null }) {
   // The flip of a thing's own axis `i` (game) as a viewer-space matrix in its own frame.
   const flipOf = i => { const s = [1, 1, 1]; s[VIEW[i]] = -1; return new THREE.Matrix4().makeScale(...s); };
@@ -87,17 +89,20 @@ export function createMirror({ gizmo, gridOrigin, coverRecipe, wallState, applyW
     if (kind === 'piece') return { matrix: sizedMatrix(source, turned, mirroredSize(sizeBy, i)), sizeBy: mirroredSize(sizeBy, i), axis: i };
     if (kind === 'placed' || kind === 'light' || kind === 'effect') return { matrix: sizedMatrix(source, turned, sizeBy), sizeBy, axis: i, placed: kind === 'placed' };
     // a box from its corner, or numbers that hold the mirror image at another pivot: moved by `shift` on its own axes
-    let shift = [0, 0, 0], numbers = generated;
+    let shift = [0, 0, 0], numbers = generated, half = false;
     if (kind === 'cover') {
       const [[x0, y0, z0], [x1, y1, z1]] = coverBox(source.cover, coverRecipe());
       shift[i] = -([x0 + x1, y0 + y1, z0 + z1][i]);
     } else {
-      if (!mirroredMade) return { refused: 'made pieces are not mirrored by this editor' };
-      const made = mirroredMade(generated, i);
+      // (made_mirror.js: its numbers mirrored on its own axis, moved by `shift` and, where only that holds the mirror
+      // image exactly, turned a half turn about its own Z; a rock not yet moved by its corners takes its seed's points)
+      const made = mirroredMade(generated, i, { halfTurn: true, seedPoints: seedPointsOf(generated) });
       if (made.refused) return { refused: made.refused };
       ({ generated: numbers, shift } = made);
+      if (made.halfTurn) half = true;
     }
     const at = turned.multiply(new THREE.Matrix4().makeTranslation(shift[0], shift[2], shift[1]));
+    if (half) at.multiply(new THREE.Matrix4().makeRotationY(Math.PI));
     return { matrix: sizedMatrix(source, at, null), generated: numbers, axis: i };
   }
 

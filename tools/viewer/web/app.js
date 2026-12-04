@@ -877,7 +877,7 @@ const { addLarge, announceCarried, boxMatrix, carryCopy, chooseEntry, chooseLibr
 // handles and drags; the modules below are given its functions.
 const { applyWall, applyWallSoon, cancelPointDrag, changeWall, dropQueuedWall, endWallDrag, handleWall, hoverWallHandle,
         isMade, isMadeGround, isMadeSlab, isMadeWall, lookWall, madeRoot, madeWallRoot, moveWallDrag, placePointGizmo,
-        pointGizmo, releaseRockPoint, rockCorners, setWall, slabStepsOf, slabTilesOf, startWallDrag, updateWallHandles,
+        pointGizmo, releaseRockPoint, rockCorners, seedPointsOf, setWall, slabStepsOf, slabTilesOf, startWallDrag, updateWallHandles,
         wallHandleNear, wallHandlePoint, wallHandlesNow, wallLookOf, wallPiecesWords, wallState, wallTemplate } = createMadeHandles({
   actorPose, alongLine, assetUrl, camera, controls, editChanged, flashHint, gizmo, gltfLoader, HANDLE_PICK,
   libraryTemplate, material, materialCache, materialKey, movedMatrix, partsOf, pickables, projector, rayAt, refreshHighlight, renderer, restingHint,
@@ -912,7 +912,7 @@ const { endTextureDrag, hoverTextureHandle, moveTextureDrag, pickSurface, showFa
 // The Mirror command (mirror.js, the size tool plan): what is picked reflected across the gizmo's pivot plane, one undo
 // step; the Place fold's Mirror buttons and Alt+X, Alt+Y and Alt+Z start it (Shift: a mirrored copy).
 const { mirror } = createMirror({
-  coverRecipe: () => coverRecipe(), flashHint, gizmo, mirroredMade: null, pasteSnapshot, snapshot, applyWall, wallState,
+  coverRecipe: () => coverRecipe(), flashHint, gizmo, pasteSnapshot, snapshot, applyWall, wallState, seedPointsOf,
   gridOrigin: () => { const o = gridOrigin(); return o ? [o[0], o[1], data?.tileGrid?.origin?.[2] ?? 0] : null; },
   // (what the game keeps per tile, picked in its own view: the marks, a landing zone, a spawn point mirror themselves)
   perTile: axis => (selected && gizmo.selection().length ? null

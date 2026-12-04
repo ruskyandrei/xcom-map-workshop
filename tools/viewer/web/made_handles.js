@@ -315,6 +315,10 @@ export function createMadeHandles({ actorPose, alongLine, assetUrl, camera, cont
     }
     return null;
   }
+  // A rock's points as its seed makes them, where it has none of its own (the Mirror command mirrors them: made_mirror.js),
+  // or null where they aren't read yet (asked for now) or it isn't a rock without points of its own.
+  const seedPointsOf = generated => (generated?.kind === 'ground' && generated.ground?.shape === 'rock' && !generated.ground.points
+    ? rockCornersOf(generated.ground)?.points ?? null : null);
   let pointDrag = null;     // (rockPoint, the rock's point the gizmo stands on: editor_state.js)
   let shiftHeld = false;
   window.addEventListener('keydown', e => { if (e.key === 'Shift') shiftHeld = true; });
@@ -732,7 +736,7 @@ export function createMadeHandles({ actorPose, alongLine, assetUrl, camera, cont
 
   return { applyWall, applyWallSoon, cancelPointDrag, changeWall, dropQueuedWall, endWallDrag, handleWall,
            hoverWallHandle, isMade, isMadeGround, isMadeSlab, isMadeWall, lookWall, madeRoot, madeWallRoot,
-           moveWallDrag, placePointGizmo, pointGizmo, refreshJoins, releaseRockPoint, rockCorners, setWall,
+           moveWallDrag, placePointGizmo, pointGizmo, refreshJoins, releaseRockPoint, rockCorners, seedPointsOf, setWall,
            slabStepsOf, slabTilesOf, startWallDrag, updateWallHandles, wallHandleNear, wallHandlePoint,
            wallHandlesNow, wallLookOf, wallPiecesWords, wallState, wallTemplate };
 }

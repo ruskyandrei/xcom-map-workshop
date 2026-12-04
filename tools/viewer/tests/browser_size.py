@@ -324,3 +324,59 @@ def check_size_tool(browser, url, open_viewer):
     page.close()
     assert not errors, errors
     return result
+
+
+# a made wall with a gap off its middle, and a floor with a hole off its middle (made from one of the map's fracturing
+# pieces, as the editing checks make them)
+MADE_WALL = dict(kind='fracWall', version=4, wall=dict(x0=0, x1=288, openings=[dict(x0=48, x1=144, z0=-16, z1=208)], seed=3))
+MADE_FLOOR = dict(kind='fracSlab', version=3, slab=dict(x0=0, x1=192, y0=0, y1=288, holes=[dict(x0=96, x1=192, y0=0, y1=96)], seed=1))
+PASTE_MADE = """async made => {
+  const T = await import('/vendor/three/three.module.js');
+  const frac = [...viewer.roots.values()].find(r => !r.userData.source.added && !r.userData.deleted && r.visible
+    && ['XComFracLevelActor', 'XComDecoFracLevelActor'].includes(r.userData.source.actorClass)
+    && viewer.data.meshes[r.userData.source.mesh]?.sections?.some(s => s.fragments?.length));
+  if (!frac) return null;
+  const entries = made.map(generated => ({ source: frac.userData.source, matrix: frac.matrix.clone(),
+    state: { tinted: false, flags: null, generated, blasts: null, breaksFurther: false } }));
+  await viewer.pasteSnapshot({ entries, pivotIndex: 0, name: 'made pieces' }, new T.Matrix4().makeTranslation(0, 0, 400));
+  return viewer.gizmo.picks().ids;
+}"""
+# where a made piece's gap (a wall) or hole (a floor) has its middle in the map (game units), from its numbers now
+CUT_AT = """id => { const r = viewer.roots.get(id), g = r.userData.source.added.generated;
+  const c = g.kind === 'fracWall' ? (o => [(o.x0 + o.x1) / 2, 0, (o.z0 + o.z1) / 2])(g.wall.openings[0])
+          : (h => [(h.x0 + h.x1) / 2, (h.y0 + h.y1) / 2, 0])(g.slab.holes[0]);
+  r.updateMatrixWorld(true);
+  const v = new viewer.camera.position.constructor(c[0], c[2], c[1]).applyMatrix4(r.matrixWorld);
+  return [v.x, v.z, v.y]; }"""
+
+
+def check_mirror_made(browser, url, open_viewer):
+    errors = []
+    page = open_viewer(browser, url, errors)
+    ids = page.evaluate(PASTE_MADE, [MADE_WALL, MADE_FLOOR])
+    assert ids, 'this map has no fracturing piece to make pieces from'
+    wall = next(i for i in ids if page.evaluate("id => viewer.roots.get(id).userData.source.added.generated.kind", i) == 'fracWall')
+    floor = next(i for i in ids if i != wall)
+    result = {}
+    for name, pid in (('wall', wall), ('floor', floor)):
+        for axis, button in ((0, '#mirrorX'), (1, '#mirrorY')):
+            page.wait_for_function("id => viewer.roots.get(id)?.userData.source.added?.generated", arg=pid)
+            page.evaluate('id => viewer.select(id)', pid)
+            pivot, cut = page.evaluate("() => viewer.gizmo.pose().location"), page.evaluate(CUT_AT, pid)
+            depth = page.evaluate("() => viewer.gizmo.undoDepth()")
+            page.click(button)
+            now = page.evaluate(CUT_AT, pid)
+            want = list(cut)
+            want[axis] = 2 * pivot[axis] - cut[axis]
+            assert close(now, want, 0.5), (name, axis, cut, now, want, page.locator('#dragHint').text_content())
+            assert page.evaluate("() => viewer.gizmo.undoDepth()") == depth + 1
+            result[f'{name}{"XY"[axis]}'] = [round(v, 1) for v in now]
+    # Mirror Z: the wall has a top and a bottom, so it is left as it is, and the hint says why
+    page.evaluate('id => viewer.select(id)', wall)
+    before, depth = page.evaluate(CUT_AT, wall), page.evaluate("() => viewer.gizmo.undoDepth()")
+    page.click('#mirrorZ')
+    assert page.evaluate("() => viewer.gizmo.undoDepth()") == depth and close(page.evaluate(CUT_AT, wall), before, 1e-3)
+    assert 'not mirrored' in page.locator('#dragHint').text_content(), page.locator('#dragHint').text_content()
+    page.close()
+    assert not errors, errors
+    return result
