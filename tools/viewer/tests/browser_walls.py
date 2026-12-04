@@ -654,6 +654,21 @@ def check_made_break(browser, url, open_viewer, skip):
             assert generated(page, piece) == before and page.locator('#slabBattleRow').is_visible(), (what, generated(page, piece))
             key(page, 'Control+z')
             out[what] = dict(at=blasts[0]['at'], radius=blasts[0]['radius'])
+            # a look change keeps Breaks in battle and the blasts (made_looks_wiring.js); Ctrl+Z puts the old one back
+            battle.check()
+            page.evaluate("""async id => { const { looks } = await (await fetch('/looks/slabs.json')).json();
+              const now = viewer.roots.get(id).userData.source.added.generated.slab.look?.mesh;
+              const entry = looks.find(e => viewer.catalogued('slab', viewer.lookFromEntry('slab', e).donor)
+                                            && viewer.lookFromEntry('slab', e).donor?.mesh !== now);
+              await viewer.setMadeLook(id, 'slab', viewer.lookFromEntry('slab', entry)); }""", piece)
+            page.wait_for_function('id => !viewer.roots.get(id) || viewer.roots.get(id).userData.deleted', arg=piece, timeout=30000)
+            remade = page.evaluate("""() => [...viewer.roots.values()].filter(r => !r.userData.deleted
+              && r.userData.source.added?.generated?.breaksInBattle === true).map(r => r.userData.source.added.generated)""")
+            assert len(remade) == 1 and remade[0]['blasts'] == blasts and remade[0]['slab'].get('look'), (what, remade)
+            key(page, 'Control+z')
+            assert generated(page, piece).get('breaksInBattle') is True, (what, generated(page, piece))
+            key(page, 'Control+z')
+            assert 'breaksInBattle' not in generated(page, piece), (what, generated(page, piece))
             continue
         # Breaks further in battle: shown on a broken piece the game keeps whole; ticked, one undo step
         further = page.locator(f'#{row}Further')

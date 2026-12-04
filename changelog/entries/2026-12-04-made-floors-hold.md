@@ -25,7 +25,7 @@ the not-destroyable flag, the root settings and an invincible toughness are neve
   [made_breaking.js](../../tools/viewer/web/made_breaking.js), [made_panel.js](../../tools/viewer/web/made_panel.js)):
   one tick, **Breaks in battle**, off by default and shown on every made floor and roof, broken or not, in place of
   Breaks further in battle (walls and the map's own pieces keep that); ticked, a line says what a unit on a broken
-  part does. Repair leaves it.
+  part does. Repair and a look change leave it ([made_looks_wiring.js](../../tools/viewer/web/made_looks_wiring.js)).
 - **The guide** ([guide.html](../../tools/release/guide/guide.html)): the floors section says floors and roofs hold
   and what the tick does; the Break section says so too.
 - **The findings**: [frac-hold.md](../../research/native/frac-hold.md) (new: the natives' health, columns, keep-whole
@@ -36,7 +36,9 @@ the not-destroyable flag, the root settings and an invincible toughness are neve
   and another mesh name, and is listed by nothing; a breakable roof keeps its columns and has its donor's setting
   turned off) and the rest of `test_frac_walls`, `test_frac_slab*`, `test_made_blasts`, `test_made_mesh`; the editor
   suite's `BlastTests` (the field, its notes, a cut floor's pieces, D5); the viewer suite's `test_prefabs` (schema 8,
-  the field refused when not true); the page's `made-break` check (the tick, its note, undo, Repair).
+  the field refused when not true); the page's `made-break` check (the tick, its note, undo, Repair, a look change) and `made-prefab` (a floor that
+  breaks in battle copied, pasted and kept in a prefab's records); the Build log says a holding slab has no columns
+  ([native_copy.py](../../tools/bake/native_copy.py)).
 - **EXP-120's room** ([exp120_project.py](../../tools/editor/examples/exp120_project.py)): a room of made walls under a
   made floor of the report's look, for the game check.
 - **Not yet:** the game check of a floor that holds and one that breaks (EXP-120). KB-54 stays in the register until

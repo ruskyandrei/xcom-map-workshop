@@ -67,7 +67,8 @@ from playwright.sync_api import TimeoutError as PlaywrightTimeout
 
 WALL = dict(kind='fracWall', version=4, wall=dict(x0=0, x1=288, openings=[dict(x0=96, x1=192, z0=-16, z1=208)], seed=3),
             blasts=[dict(at=[48, 0, 96], radius=96)], breaksFurther=True)
-FLOOR = dict(kind='fracSlab', version=3, slab=dict(x0=0, x1=192, y0=0, y1=288, holes=[dict(x0=96, x1=192, y0=96, y1=192)], seed=1))
+FLOOR = dict(kind='fracSlab', version=3, slab=dict(x0=0, x1=192, y0=0, y1=288, holes=[dict(x0=96, x1=192, y0=96, y1=192)], seed=1),
+             breaksInBattle=True)
 RAMP = dict(kind='ground', version=3, ground=dict(shape='ramp', x0=0, x1=192, y0=0, y1=96, height=64))
 # (a rock with moved points: ground.js ROCK, 24 points, the first 7 its ring on the ground)
 ROCK_POINTS = [[round(96 + r * math.cos(k * 0.9), 1), round(96 + r * math.sin(k * 0.9), 1), z]
@@ -122,7 +123,7 @@ def check_made_prefab(browser, url, open_viewer):
     # saved (the schema as it is now, 6), read back and placed again: each piece is what it was
     saved = page.evaluate("async () => viewer.savePrefab('Made pieces check')")
     doc = page.evaluate('id => viewer.prefabApi.load(id)', saved['id'])
-    assert doc['schemaVersion'] == 7, doc['schemaVersion']
+    assert doc['schemaVersion'] == 8, doc['schemaVersion']
     again = page.evaluate("""async ([id, along]) => {
       const T = await import('/vendor/three/three.module.js'), doc = await viewer.prefabApi.load(id), clip = await viewer.prefabClip(doc);
       if (clip.left.length) return { left: clip.left };

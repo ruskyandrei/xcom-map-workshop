@@ -3594,14 +3594,17 @@ def fracturing_copies(st):
                    else 'one even light, from %s' % light['piece'].split('.')[-2] if light.get('kind') == 'even'
                    else 'as its donor\'s')
             if r['kind'] in frac_walls.MADE:
-                print('    %s: made from numbers as %s, %d fragments%s, %d triangles, %d collision boxes; its columns '
-                      'are its own (%d); its lightmap %s' % (
+                print('    %s: made from numbers as %s, %d fragments%s, %d triangles, %d collision boxes; %s; its '
+                      'lightmap %s' % (
                           r['label'], r['meshName'], r['fragments'],
                           (' (%d knocked out by its blasts%s)' % (r['broken'], '; bPreventChunkRemoval turned off'
                                                                   if r.get('chunksLet') else '; kept whole in battle, the '
                                                                   'hole cut into its mesh' if r.get('keptWhole') else ''))
                           if r.get('broken') else '',
-                          r['triangles'], r['solids'], r['columns'], lit))
+                          r['triangles'], r['solids'],
+                          # (a made slab that holds has none: the holding floors plan, B1)
+                          'no columns: it holds in battle' if r.get('holds') else 'its columns are its own (%d)' % r['columns'],
+                          lit))
             elif r['kind'] == 'ground':
                 print('    %s: a ground shape made from numbers as %s, %d triangles, one collision element; its lightmap %s'
                       % (r['label'], r['meshName'], r['triangles'], lit))

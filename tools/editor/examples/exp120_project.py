@@ -1,7 +1,7 @@
 """EXP-120's project: a made floor broken by a rocket (KB-54, F-294; the holding floors plan's A1), on URB_Bar.
 
-In the parking lot (floor 0), as the editor's tools make them, a room like the main office of the report's map:
-- a room four by three tiles (x -1728 to -1344, y -1056 to -768): free-form made walls of the research outpost's
+In the parking lot (floor 0), as the editor's tools make them, rooms like the main office of the report's map, each:
+- a room four by three tiles: free-form made walls of the research outpost's
   outside wall (ROAlphaWallNorth, URB_ResearchOutpost XComDecoFracLevelActor_80), two storeys of separate walls (the
   ground storey from 0 to 200, the upper one from 200 to 392), anticlockwise from the south-west corner, a doorway in
   the second tile of the south side (x -1632 to -1536);
@@ -10,9 +10,12 @@ In the parking lot (floor 0), as the editor's tools make them, a room like the m
 - a made roof on the upper walls' tops (the research outpost's ROBetaRoof, URB_ResearchOutpost XComFracLevelActor_57),
   its plate 392 to 400;
 - a building round the room: floor 1 from 0 to 208, floor 2 from 208 to 400, floor 3 (the roof's) from 400 to 592.
+The rooms: A at x -1728 to -1344, y -1056 to -768 (its floor as the editor makes it: before the holding floors plan
+it broke, since then it holds); with --breaking, B at x 768 to 1152, y -864 to -576, its floor and roof with Breaks in
+battle (generated.breaksInBattle), over 2,000 units from A, past a rocket's reach.
 Game tiles count from the map's corner (-2784, -1920, 0): tile centres at x -2736 + 96 i, y -1872 + 96 j.
 
-Usage: exp120_project.py --store <projects folder> --builds <builds folder> [--build] [--quick]
+Usage: exp120_project.py --store <projects folder> --builds <builds folder> [--breaking] [--build] [--quick]
 
 The project is saved in the store given (a scratch store). The game and the cache are the settings'; URB_Bar,
 URB_ResearchOutpost and URB_PoliceStation must have been opened in the editor."""
@@ -39,15 +42,19 @@ ROOF = ('URB_ResearchOutpost', 'XComFracLevelActor_57', 'FracturedStaticMeshComp
         'URB_ResearchOutpost_FRAC.Meshes.ROBetaRoof_FRACTURED')
 PROJECT = ('00000000-0000-4000-8000-000000e12000', 'EXP-120 holding floors')
 Q = 16384
-X0, Y0, X1, Y1 = -1728.0, -1056.0, -1344.0, -768.0
+ROOMS = (('A', -1728.0, -1056.0, False), ('B', 768.0, -864.0, True))   # (label, x0, y0, breaks in battle)
+W, D = 384.0, 288.0
 DOORWAY = dict(z0=0.0, z1=160.0)
-SIDES = (
-    # (label, corner, yaw, length, doorway tile or None)
-    ('S', (X0, Y0), 0, X1 - X0, 1),
-    ('E', (X1, Y0), Q, Y1 - Y0, None),
-    ('N', (X1, Y1), 2 * Q, X1 - X0, None),
-    ('W', (X0, Y1), 3 * Q, Y1 - Y0, None),
-)
+
+
+def sides(x0, y0):
+    """(label, corner, yaw, length, doorway tile or None) of a room's four walls, anticlockwise from its south-west
+    corner, a doorway in the second tile of its south side."""
+    x1, y1 = x0 + W, y0 + D
+    return (('S', (x0, y0), 0, W, 1), ('E', (x1, y0), Q, D, None), ('N', (x1, y1), 2 * Q, W, None),
+            ('W', (x0, y1), 3 * Q, D, None))
+
+
 STOREYS = ((16.0, -16.0, 184.0), (208.0, -8.0, 184.0))      # (location z, z0, z1): 0 to 200 and 200 to 392
 
 
@@ -63,31 +70,35 @@ def piece(serial, donor, location, rotation, generated):
                 partner=None, generated=generated)
 
 
-def added():
+def added(rooms):
     out, serial = [], 0
-    for storey, (z, z0, z1) in enumerate(STOREYS):
-        for label, (x, y), yaw, length, door in SIDES:
+    for k, (_, x0, y0, breaks) in enumerate(rooms):
+        for storey, (z, z0, z1) in enumerate(STOREYS):
+            for label, (x, y), yaw, length, door in sides(x0, y0):
+                serial += 1
+                # (room A's seeds as they were when it was the only room)
+                wall = dict(x0=0.0, x1=length, openings=[], seed=12000 + 100 * k + serial, free=1, y0=-12.0, y1=12.0,
+                            z0=z0, z1=z1, tall='repeat', look=look(WALL[3]))
+                if door is not None and storey == 0:
+                    wall['openings'] = [dict(x0=96.0 * door, x1=96.0 * door + 96.0, **DOORWAY)]
+                out.append(piece(serial, WALL, [x, y, z], [0, yaw, 0], dict(kind='fracWall', version=5, wall=wall)))
+        for donor, z, seed in ((FLOOR, 208.0, 12101 + 100 * k), (ROOF, 400.0, 12102 + 100 * k)):
             serial += 1
-            wall = dict(x0=0.0, x1=length, openings=[], seed=12000 + serial, free=1, y0=-12.0, y1=12.0, z0=z0, z1=z1,
-                        tall='repeat', look=look(WALL[3]))
-            if door is not None and storey == 0:
-                wall['openings'] = [dict(x0=96.0 * door, x1=96.0 * door + 96.0, **DOORWAY)]
-            out.append(piece(serial, WALL, [x, y, z], [0, yaw, 0], dict(kind='fracWall', version=5, wall=wall)))
-    for donor, z, seed in ((FLOOR, 208.0, 12101), (ROOF, 400.0, 12102)):
-        serial += 1
-        slab = dict(x0=0.0, x1=X1 - X0, y0=0.0, y1=Y1 - Y0, holes=[], seed=seed, free=1, z0=-8.0, z1=0.0,
-                    look=look(donor[3]))
-        out.append(piece(serial, donor, [X0, Y0, z], [0, 0, 0], dict(kind='fracSlab', version=4, slab=slab)))
+            slab = dict(x0=0.0, x1=W, y0=0.0, y1=D, holes=[], seed=seed, free=1, z0=-8.0, z1=0.0, look=look(donor[3]))
+            out.append(piece(serial, donor, [x0, y0, z], [0, 0, 0], dict(kind='fracSlab', version=4, slab=slab,
+                                                                         **({'breaksInBattle': True} if breaks else {}))))
     return out
 
 
-ROOM_FLOORS = [[X0, Y0, 0.0, X1, Y1, 208.0], [X0, Y0, 208.0, X1, Y1, 400.0], [X0, Y0, 400.0, X1, Y1, 592.0]]
+def room_floors(x0, y0):
+    return [[x0, y0, z0, x0 + W, y0 + D, z1] for z0, z1 in ((0.0, 208.0), (208.0, 400.0), (400.0, 592.0))]
 
 
 def main():
     a = argparse.ArgumentParser(description=__doc__.split('\n\n')[0])
     a.add_argument('--store', type=Path, required=True, help='the projects folder to save it in (a scratch one)')
     a.add_argument('--builds', type=Path, required=True, help='the builds folder to build it into (a scratch one)')
+    a.add_argument('--breaking', action='store_true', help='room B too, its floor and roof breaking in battle')
     a.add_argument('--build', action='store_true')
     a.add_argument('--quick', action='store_true', help='with --build: without baking')
     args = a.parse_args()
@@ -112,9 +123,11 @@ def main():
         claims = outputnames.Claims(store.root, str(args.builds), [game])
         output = outputnames.allocate(name, claims.taken, outputnames.base_streams(game, MAP))
         output.pop('reason', None)
-    pieces = added()
-    buildings = [dict(id='00000000-0000-4000-8000-000000e120b1', name='EXP-120 room', kind='building', cursorFloors=True,
-                      floors=[dict(boxes=[box]) for box in ROOM_FLOORS])]
+    rooms = ROOMS if args.breaking else ROOMS[:1]
+    pieces = added(rooms)
+    buildings = [dict(id='00000000-0000-4000-8000-000000e120b%d' % (k + 1), name='EXP-120 room ' + label,
+                      kind='building', cursorFloors=True, floors=[dict(boxes=[box]) for box in room_floors(x0, y0)])
+                 for k, (label, x0, y0, _) in enumerate(rooms)]
     doc = dict(schema='xcom-map-workshop/project', schemaVersion=projects.SCHEMA_VERSION, id=project_id, name=name, mode='edit',
                source=dict(map=MAP, package=MAP + '.upk', sha256=sha, exporterVersion=scene['exporterVersion']),
                output=output, overrides=[], added=pieces, groups=[], buildings=buildings, nextSerial=len(pieces) + 1,
