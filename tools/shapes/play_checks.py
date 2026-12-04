@@ -88,12 +88,14 @@ def typed_on_way(reached, tile):
 class Tiles:
     """A target's tiles: its built map's floors and links in a window round the building (its region, three tiles
     more), which tiles stand in the building's boxes, its seeds and its rooms. A tile on a roof (its floor a piece of
-    roof_actors: the building's top floor's, less `decks`) is no room's and no seed."""
+    roof_actors: the building's top floor's, less `decks`; or with nothing over it, unless its floor is a piece `decks`
+    names) is no room's and no seed."""
 
     def __init__(self, target, margin=3, decks=()):
         import tile_links
         self.target = target
         self.roofs = roof_actors(target, decks)
+        self.decks = deck_actors(target, decks)
         self.m = tile_links.Map(target.p)
         self.corner = self.m.corner
         lo, hi = target.region
@@ -135,6 +137,8 @@ class Tiles:
         building stands over it and it is a level or more over the building's lowest floor."""
         if self.m.floor[t].get('actor') in self.roofs:
             return True
+        if self.m.floor[t].get('actor') in self.decks:
+            return False            # (a top named as meant to be stood on: a deck, or a roof reached by a ladder)
         return not self.ceiling(t) and self.floors[t][2] >= self.base() + LEVEL
 
     def base(self):
@@ -290,6 +294,13 @@ def roof_actors(target, decks=()):
     names = set(decks)
     return {target.scene.pieces[k].actor for k in top
             if target.scene.pieces[k].name not in names and target.scene.pieces[k].label not in names}
+
+
+def deck_actors(target, decks=()):
+    """The actor exports `decks` names (by a piece's name or label): tops meant as floors, never roofs, though nothing
+    of the building stands over them (a roof a ladder reaches, as the game's city roofs are)."""
+    names = set(decks)
+    return {pc.actor for pc in target.scene.pieces if pc.name in names or pc.label in names}
 
 
 def ground_tiles(tiles, inside):
