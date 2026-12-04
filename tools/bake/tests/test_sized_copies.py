@@ -41,6 +41,10 @@ LADDER = 'XComLadder_3'                 # a ladder copied half as deep and 0.8 a
 LIT_LADDER_AT = [528.0, 670.0, 24.0]    # where the bar's lamps reach a copy of that ladder that its own list lacks
 TABLE = 'XComDestructibleActor_491'     # a pool table, which lists its top in AffectedChildren: copied with it,
 TOP = 'XComDestructibleActor_45'       # both doubled and turned a quarter about the table's place
+# the delivery van as one assembly (cab, glass, panels, roof): its building and two floor volumes go with its copy
+VAN = ['XComDestructibleActor_104', 'XComDestructibleActor_524', 'XComDestructibleActor_525',
+       'XComDestructibleActor_527', 'XComFracLevelActor_16', 'XComLevelActor_217', 'XComLevelActor_226']
+CAB = 'XComDestructibleActor_527'
 COMPONENT_OFFSET = ([0.0, 0.0, 16.0], [0, 4096, 0])
 
 
@@ -58,6 +62,21 @@ def drawn_height(p, actor):
             m = lightmap_texels.world_matrix(p, ci)
             z += list(lightmap_texels.component_mesh(p, ci)['positions'] @ m[2, :3] + m[2, 3])
     return max(z) - min(z)
+
+
+def brush_corners(p, volume):
+    """A volume's brush's eight world corners (8 x 3), by its Location, Rotation and scales as the game places it."""
+    origin, extent = native_copy.brush_bounds(p, volume)
+    ds = p.effective(volume, 'DrawScale', 1.0)
+    m = np.array(transform(*native_copy.placed_pose(p, volume),
+                           [ds * v for v in p.effective(volume, 'DrawScale3D', [1.0, 1.0, 1.0])]))
+    return (np.array([[origin[k] + (extent[k] if bit >> k & 1 else -extent[k]) for k in range(3)] + [1.0]
+                      for bit in range(8)]) @ m.T)[:, :3]
+
+
+def same_points(a, b, places=1):
+    """Whether two sets of points are the same, in any order, to `places` decimals."""
+    return sorted(map(tuple, np.round(a, places))) == sorted(map(tuple, np.round(b, places)))
 
 
 class Pure(unittest.TestCase):
@@ -89,6 +108,32 @@ class Pure(unittest.TestCase):
         self.assertNotIn('sizeBy', native_copy.copy_record(dict(actor='A', location=[0, 0, 0])))
         with self.assertRaises(ValueError):
             native_copy.copy_record(dict(actor='A', location=[0, 0, 0], sizeBy=[1, 0, 1]))
+
+    def test_a_volume_is_laid_over_its_carried_corners(self):
+        # a van's floor volume's brush (its bounds' origin off its pivot), carried by a mirror, a size and a quarter
+        # turn: laid as the same box, turned with the move, its scales positive
+        origin, extent, uniform = [82.0, 0.0, -10.0], [142.0, 92.0, 118.0], 1.0
+        local = np.array([[origin[k] + (extent[k] if bit >> k & 1 else -extent[k]) for k in range(3)] + [1.0]
+                          for bit in range(8)])
+        donor = np.array(transform([-669.0, -481.0, 128.0], [0, 0, 0], [1.0, 1.0, 1.0]))
+        move = native_copy.carried(([-669.0, -481.0, 0.0], [0, 0, 0]), ([0.0, 500.0, 0.0], [0, 16384, 0], [-1.0, 2.0, 1.5]))
+        corners = (local @ (move @ donor).T)[:, :3]
+        location, scale = native_copy.volume_fit(corners, origin, extent, uniform, [0, 16384, 0])
+        self.assertTrue(np.allclose(scale, [1.0, 2.0, 1.5]))
+        laid = (local @ np.array(transform(location, [0, 16384, 0], scale)).T)[:, :3]
+        self.assertTrue(same_points(laid, corners, 3))
+        # no mirror: the pivot carried, as moved_pose carries it
+        move = native_copy.carried(([-669.0, -481.0, 0.0], [0, 0, 0]), ([0.0, 500.0, 0.0], [0, 16384, 0], [2.0, 2.0, 2.0]))
+        location, scale = native_copy.volume_fit((local @ (move @ donor).T)[:, :3], origin, extent, uniform, [0, 16384, 0])
+        self.assertTrue(np.allclose(location, (move @ [-669.0, -481.0, 128.0, 1.0])[:3]))
+        # a size that slants the box off the volume's axes (an eighth turn between them): the box in its own axes
+        # that holds it, touching each of its corners' extremes
+        move = native_copy.carried(([0.0, 0.0, 0.0], [0, 8192, 0]), ([0.0, 0.0, 0.0], [0, 8192, 0], [2.0, 1.0, 1.0]))
+        corners = (local @ (move @ donor).T)[:, :3]
+        location, scale = native_copy.volume_fit(corners, origin, extent, uniform, [0, 0, 0])
+        laid = (local @ np.array(transform(location, [0, 0, 0], scale)).T)[:, :3]
+        self.assertTrue(np.allclose(laid.min(0), corners.min(0)) and np.allclose(laid.max(0), corners.max(0)))
+        self.assertTrue(all(v > 0 for v in scale))
 
 
 @unittest.skipUnless(BAR and BAR.exists(), NO_BAR)
@@ -321,6 +366,61 @@ class SizedBuild(unittest.TestCase):
         # a convex hull the game cooks at any scale
         bin_ = p.by_name[PL + 'XComDestructibleActor_61']
         self.assertEqual(native_copy.collision_lost(p, {i: i for i in native_copy.subtree(p, bin_)}, [2.0, 1.0, 0.5]), [])
+
+
+@unittest.skipUnless(BAR and BAR.exists(), NO_BAR)
+class SizedVan(unittest.TestCase):
+    """The bar's delivery van copied as one assembly, its building and floor volumes going with it, in one quick build:
+    doubled about its cab, and mirrored across its length, stretched and turned a quarter about it. Each part's copy is
+    placed and sized as the editor sizes an assembly: the van's own matrix about the cab, in each part's own axes."""
+
+    MOVES = {'doubled': ([0.0, -600.0, 0.0], 0, [2.0, 2.0, 2.0]),
+             'mirrored': ([0.0, -1200.0, 0.0], 16384, [-1.0, 2.0, 1.5])}
+
+    @classmethod
+    def setUpClass(cls):
+        folder = Path(cls.enterClassContext(tempfile.TemporaryDirectory()))
+        cls.p = p = lighting.Package(BAR)
+        pivot = native_copy.placed_pose(p, p.by_name[PL + CAB])[0]
+        cls.matrices, copies = {}, []
+        for name, (shift, yaw, size) in cls.MOVES.items():
+            # (the van's parts stand unturned or a half turn round, so a size in the van's axes is one in each part's)
+            m = np.array(transform(np.add(pivot, shift), [0, yaw, 0], size)) @ np.array(
+                transform(np.negative(pivot), [0, 0, 0], [1, 1, 1]))
+            cls.matrices[name] = m
+            for n in VAN:
+                at, rot = native_copy.placed_pose(p, p.by_name[PL + n])
+                copies.append(dict(actor=n, location=[float(v) for v in (m @ [*at, 1.0])[:3]],
+                                   rotation=[rot[0], rot[1] + yaw, rot[2]], label=f'{n}_{name}', assembly='add:' + name,
+                                   family='van', sizeBy=size))
+        cls.manifest = native_copy.build(native_copy.BuildState(BAR, folder, 'URB_BarSizedVan',
+                                                                [native_copy.copy_record(c) for c in copies]))
+        cls.q = lighting.Package(folder / 'URB_BarSizedVan.upk')
+        cls.addClassCleanup(delattr, cls, 'q')
+        cls.vans = {v['assembly'][len('add:'):]: v for v in cls.manifest['nativeCopies']['vans']}
+
+    def test_the_vans_volumes_stand_over_their_donors_corners_carried(self):
+        p, q = self.p, self.q
+        self.assertEqual(set(self.vans), set(self.MOVES))
+        for name, van in self.vans.items():
+            self.assertEqual(van['building']['original'], 'XComBuildingVolume_3')
+            self.assertEqual(sorted(f['original'] for f in van['floorVolumes']), ['XComFloorVolume_2', 'XComFloorVolume_3'])
+            for f in [van['building']] + van['floorVolumes']:
+                with self.subTest(van=name, volume=f['original']):
+                    donor = brush_corners(p, p.by_name[PL + f['original']])
+                    want = (np.c_[donor, np.ones(8)] @ self.matrices[name].T)[:, :3]
+                    self.assertTrue(same_points(brush_corners(q, f['export']), want), (brush_corners(q, f['export']), want))
+                    # a mirror laid as the same box the right way round; the record says what was written
+                    written = q.effective(f['export'], 'DrawScale3D')
+                    self.assertTrue(all(v > 0 for v in written))
+                    self.assertTrue(np.allclose(f['drawScale3D'], written, atol=1e-6))
+
+    def test_the_doubled_vans_floor_volumes_are_twice_as_large(self):
+        for f in self.vans['doubled']['floorVolumes']:
+            box = brush_corners(self.q, f['export'])
+            self.assertTrue(np.allclose(box.max(0) - box.min(0), [568.0, 368.0, 472.0], atol=1e-2))
+        box = brush_corners(self.q, self.vans['doubled']['building']['export'])
+        self.assertTrue(np.allclose(box.max(0) - box.min(0), [600.0, 400.0, 968.0], atol=1e-2))
 
 
 @unittest.skipUnless(BAR and BAR.exists(), NO_BAR)

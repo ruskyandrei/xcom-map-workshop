@@ -1145,9 +1145,12 @@ unscaled actor (F-322). What goes with a copy goes by the same full move (`carri
 `copy_registrations`), a prop's state box (prop_state.py `state_box`), a fracturing copy's fragment columns (each
 column's box the box of its carried box, a box still under quarter turns and mirrors across world planes, the
 fragment indices kept: frac_columns.py `move_columns`, `same_move`), its saved fragment heights (z · s + d,
-`height_carry`; the minimum and maximum swapped by a mirror upside down), its carried effects' and a van's volumes'
-places (not their turn or size: `moved_pose`), the building floor it is listed in (`edit_floor_caches`,
-buildings.py `piece_box`), the diagonal cover it carries (`diagonal_candidates`). What reads the built map
+`height_carry`; the minimum and maximum swapped by a mirror upside down), its carried effects' places (not their
+size: `moved_pose`), a van's building and floor volumes (`moved_volume`: each laid over its brush's corners carried, a
+box still under quarter turns and mirrors, its scales positive; a size that slants a box off the volume's own axes
+gives the box in those axes that holds it), the part of its own it lists in AffectedChildren (`copy_children`: the
+part's copy standing where the move takes the part's original), the building floor it is listed in
+(`edit_floor_caches`, buildings.py `piece_box`), the diagonal cover it carries (`diagonal_candidates`). What reads the built map
 (tile_world.py, shadows.py, relight.py, lightmap_texels.py) reads the clone's own scale, a mirrored one by its
 determinant's sign, as for the game's own mirrored pieces.
 

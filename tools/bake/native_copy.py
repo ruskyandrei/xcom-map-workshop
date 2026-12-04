@@ -2531,6 +2531,49 @@ def moved_pose(location, rotation, before, after):
     return [float(v) for v in at[:3]], [int(r) + int(a) - int(b) for r, a, b in zip(rotation, after[1], before[1])]
 
 
+def volume_fit(corners, origin, extent, uniform, rotation):
+    """(location, scale): the Location and DrawScale3D that lay a volume's brush (its local bounds' `origin` and
+    `extent`, its DrawScale `uniform`) turned by `rotation` over the world points `corners` (N x 3): its box in its own
+    turned axes is the one the points span, each scale positive. volume_pose's rule for a turned volume. Points that
+    are a box's corners in those axes give that box exactly, a mirrored box among them (the same box, laid the right
+    way round); points that are not (a box slanted off those axes) give the box in those axes that holds them."""
+    import numpy as np
+    from export_math import transform
+    turn = np.array(transform([0, 0, 0], rotation, [1, 1, 1]), float)[:3, :3]
+    own = np.asarray(corners, float) @ turn             # the points in the volume's own turned axes
+    lo, hi = own.min(0), own.max(0)
+    scale = (hi - lo) / 2 / (np.array(extent, float) * uniform)
+    location = turn @ ((lo + hi) / 2 - scale * uniform * np.array(origin, float))
+    return [float(v) for v in location], [float(v) for v in scale]
+
+
+def moved_volume(p, volume, before, after):
+    """(location, rotation, size): a volume (a van's building or floor volume) carried as another piece is carried
+    from the pose `before` to `after` (moved_pose's poses; `after` with the piece's sizeBy as a third item, or None),
+    `size` the multiplier of the volume's own DrawScale3D that clone_assembly writes (sized_scale). With no size, the
+    place and turn moved_pose gives and size None, as before sizes. With one, the move sizes the volume's box too: its
+    turn is still moved_pose's, and its Location and DrawScale3D lay its brush over its corners carried by the whole
+    move (carried, volume_fit), so its world box is the donor's carried. Under quarter turns and mirrors a box stays a
+    box, and a mirror is laid as the same box with positive scales (a brush that is not a box, which no van's is, would
+    stand as its mirror's bounds). A size that slants the box off the volume's own axes (an uneven size of a van whose
+    volume is turned off its parts' axes by other than a quarter turn: the editor warns of such a pose) can't be saved as
+    a volume's place, turn and scale: the clone takes the box in its own axes that holds the slanted one."""
+    import numpy as np
+    from export_math import transform
+    location, rotation = moved_pose(*placed_pose(p, volume), before, after)
+    if len(after) < 3 or after[2] is None:
+        return location, rotation, None
+    origin, extent = brush_bounds(p, volume)
+    uniform = float(p.effective(volume, 'DrawScale', 1.0) or 1.0)
+    own = [float(v) for v in p.effective(volume, 'DrawScale3D', [1.0, 1.0, 1.0])]
+    if not all(own):
+        raise ValueError(f'{p.name(volume)} has a DrawScale3D of 0: its box can\'t be sized')
+    world = carried(before, after) @ np.array(transform(*placed_pose(p, volume), [uniform * v for v in own]), float)
+    local = [[origin[k] + (extent[k] if bit >> k & 1 else -extent[k]) for k in range(3)] + [1.0] for bit in range(8)]
+    location, scale = volume_fit((np.array(local) @ world.T)[:, :3], origin, extent, uniform, rotation)
+    return location, rotation, [s / v for s, v in zip(scale, own)]
+
+
 def edit_van_building(g, p, original, copy, own):
     """A van's copied building (`copy`, the clone of `original`, export indices; private/plans/done/cars-doors-ladders-plan.md,
     7.6): each floor's m_aCachedActors keeps the residents among `own` (the assembly's clones, which clone_assembly
@@ -3380,7 +3423,8 @@ def clone_copies(st):
         guids = {ci: list(dict.fromkeys(x['guid'] for x in found if x['kept']))
                  for *_, extra, _ in members for ci, found in extra.items()}
         # a van's building and floor volumes go with its parts, carried by the same move (plan section 7.6), when the
-        # copy has its cab and glass (S22: a van copied without some walls still takes its building)
+        # copy has its cab and glass (S22: a van copied without some walls still takes its building); a sized van's
+        # boxes sized with it (moved_volume)
         found = (van_buildings(p, [ai for _, ai, *_ in members], copied=True)
                  if any(c.get('family') == 'van' for c, *_ in members) else [])
         van = found[0] if found else None
@@ -3389,7 +3433,7 @@ def clone_copies(st):
             _, a0, loc0, rot0, _, size0 = members[0]
             before = placed_pose(p, a0)
             for v in [van['building']] + van['volumes']:
-                volumes.append((v, *moved_pose(*placed_pose(p, v), before, (loc0, rot0, size0))))
+                volumes.append((v, *moved_volume(p, v, before, (loc0, rot0, size0))))
         # the mesh components of pieces brought from another map: lit from nothing in a baked build
         fresh = {ci for c, ai, *_ in members if c.get('staged') and bake
                  for ci in subtree(p, ai) if p.cls(ci) in MESH_COMPONENTS}
@@ -3411,10 +3455,10 @@ def clone_copies(st):
             listed = [n for (v, *_), info in zip(volumes[1:], volume_infos[1:]) for n in edit_van_volume(g, p, v, info['actor'], own)]
             if listed:
                 change['volumesDropped'] = listed
-            vans.append(dict(assembly=assembly, **change, building=dict(original=p.name(van['building']).split('.')[-1],
-                             export=volume_infos[0]['actor'], location=volumes[0][1], rotation=volumes[0][2]),
-                             floorVolumes=[dict(original=p.name(v).split('.')[-1], export=info['actor'], location=loc,
-                                                rotation=rot) for (v, loc, rot), info in zip(volumes[1:], volume_infos[1:])]))
+            placed = [dict(original=p.name(v).split('.')[-1], export=info['actor'], location=loc, rotation=rot,
+                           **({'drawScale3D': info['drawScale3D']} if size is not None else {}))
+                      for (v, loc, rot, size), info in zip(volumes, volume_infos)]
+            vans.append(dict(assembly=assembly, **change, building=placed[0], floorVolumes=placed[1:]))
         # low scenery the map turned the collision off on (a ground plane or pavement of its backdrop), copied into
         # the play area, gets its collision on: it is floor there, as the map's own floor pieces are (F-100)
         walked = set()
