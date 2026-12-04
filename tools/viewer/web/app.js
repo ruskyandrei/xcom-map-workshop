@@ -818,7 +818,7 @@ const { copyable, copyablePieces, gridNow, groupables, ladderNow, refreshHighlig
         selectedBoxes, selectStepped } = createSelection({
   $, actorPose, allBuildings, AREA_SHOWN, areaOwner, boxOf, editChanged, effectViewOnly, flagContract, flagSource,
   flashHint, foreignCost, foreignNote, gizmo, gridOrigin, groupChip, highlight, isLanding, ladderMarks, lightViewOnly,
-  listingsNow, missionName, ownSize, pickEffect, pickZone, recipeOf, setEffectsShown, setLightsShown,
+  listingsNow, missionName, ownSize, pickEffect, pickZone, recipeOf, setEffectsShown, setLightsShown, setPickedSpawn,
   setVolumesShown, setZonesShown, tileCorner,
   // (the Diagonal cover view is made after the views: called through)
   setDiagonalShown: on => setDiagonalShown(on),
@@ -915,9 +915,10 @@ const { mirror } = createMirror({
   coverRecipe: () => coverRecipe(), flashHint, gizmo, pasteSnapshot, snapshot, applyWall, wallState, seedPointsOf,
   gridOrigin,
   // (what the game keeps per tile, picked in its own view: the marks, a landing zone, a spawn point mirror themselves,
-  // or with Shift make their mirrored copies, `copy`)
+  // or with Shift make their mirrored copies, `copy`, each saying what it did or why it did nothing; one thing is picked
+  // at a time, selection.js, and the Diagonal cover view picks its marks alone)
   perTile: (axis, copy) => (selected && gizmo.selection().length ? null
-    : diagonalOn && pickedMarks().length ? mirrorPicked(axis, copy)
+    : diagonalOn ? (pickedMarks().length ? mirrorPicked(axis, copy) : null)
     : (pickedZone && mirrorZone(axis, copy)) || (pickedSpawn && mirrorSpawn(pickedSpawn, axis, copy)) || null) });
 for (const [k, axis] of [['mirrorX', 0], ['mirrorY', 1], ['mirrorZ', 2], ['volumeMirrorX', 0], ['volumeMirrorY', 1]])
   $(k).onclick = e => mirror(axis, { copy: e.shiftKey });

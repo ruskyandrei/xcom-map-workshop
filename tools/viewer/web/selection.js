@@ -29,7 +29,7 @@ import { copyText, field, plural, short, text } from './dom_words.js';
 import { onHub, runHub, STOP } from './edit_hub.js';
 import { recordName } from './effects_rules.js';
 import { allRoots, buildingMeta, data, effectRoots, effectsOn, families, lightRoots, lightsOn, lightsShown,
-         normalEffects, ownSet, pickedEffect, pickedZone, roots, selected, setAreaShown, setEffectsDirty, setOwnPickedValue,
+         normalEffects, ownSet, pickedEffect, pickedSpawn, pickedZone, roots, selected, setAreaShown, setEffectsDirty, setOwnPickedValue,
          setPickedEffect, setSelected, setWallFocus, volumeRoots, volumesOn, wallFocus,
          zonesOn, diagonalOn, clearedParts } from './editor_state.js';
 import { placedPose } from './gizmo.js';
@@ -63,8 +63,8 @@ export function createSelection({ $, actorPose, allBuildings, AREA_SHOWN, areaOw
                                   effectViewOnly, flagContract, flagSource, flashHint, foreignCost, foreignNote, frame,
                                   gizmo, gridOrigin, groupChip, highlight, isLanding, ladderMarks, lightViewOnly,
                                   listingsNow, missionName, ownSize, pickEffect, pickZone, recipeOf,
-                                  setDiagonalShown, setEffectsShown, setLightsShown, setVolumesShown, setZonesShown,
-                                  tileCorner }) {
+                                  setDiagonalShown, setEffectsShown, setLightsShown, setPickedSpawn, setVolumesShown,
+                                  setZonesShown, tileCorner }) {
   // The floor boxes selected with pieces in the normal view (View options' Floor boxes): each building's, whole.
   const selectedBoxes = () => (volumesOn ? [] : gizmo.selection().filter(r => r.userData.volume && !r.userData.deleted));
   // The selection's pieces that can be copied or deleted: hidden helpers shown for inspection are left out.
@@ -85,9 +85,11 @@ export function createSelection({ $, actorPose, allBuildings, AREA_SHOWN, areaOw
     // a piece or a light selected from a list while the Buildings view is on: the view steps aside
     if (volumesOn && id && !volumeRoots.has(id)) setVolumesShown(false);
     // the Landing zones view picks zones only: anything selected another way (a list, a paste, a placed piece) leaves it;
-    // in the normal view a zone picked goes (one thing picked at a time)
+    // in the normal view a zone picked goes, and so does a spawn point or mission object picked (one thing picked at a
+    // time: what shows picked is what every control acts on, the Mirror command's per-tile part too)
     if (zonesOn && id) setZonesShown(false);
     else if (pickedZone && id) pickZone(null);
+    if (pickedSpawn && id) setPickedSpawn(null);
     // (the Diagonal cover view picks its marks only: anything selected another way leaves it)
     if (diagonalOn && id) setDiagonalShown(false);
     // (the Effects view picks its markers only; an effect selected another way, a paste or an undo, opens it unless the

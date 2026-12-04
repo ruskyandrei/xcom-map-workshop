@@ -24,7 +24,9 @@ browser_smoke.py --only <name> on a server of its own, never the main one.
 - mirror-tiles (the size tool review): Mirror on what the game keeps per tile, picked in its view. Two diagonal cover
   marks side by side change tiles across the tile line between them, their corners mirrored, full and half kept.
   Shift makes mirrored copies and leaves what is picked: marks' copies on free tiles (refused whole onto a mark), a
-  landing zone's on the zone facing the mirrored way (none where its facing stays), a spawn point's none.
+  landing zone's on the zone facing the mirrored way (none where its facing stays), a spawn point's none. A deleted
+  pod and a mission's object (on the police station) are left as they are, the hint saying why, and a piece picked
+  another way lets a picked spawn point go.
 """
 
 # One of the map's own pieces that sizes plainly: a single-component level piece or static mesh, drawn, not linked to
@@ -556,7 +558,10 @@ def check_mirror_tiles(browser, url, open_viewer):
     - Shift makes mirrored copies and leaves what is picked as it was (finding 6: the originals were mirrored and no
       copy made): marks' copies on the mirrored tiles, picked, one undo step, refused whole where a copy would land on a
       mark; a landing zone's copy on the zone's own place facing the mirrored way, picked, one undo step, none where its
-      facing doesn't change; a spawn point's none, the hint saying why."""
+      facing doesn't change; a spawn point's none, the hint saying why;
+    - a spawn point the project doesn't edit as it stands (a deleted pod), and a mission's object (on the police
+      station), are left as they are,
+      the hint saying why, and a piece selected another way lets a picked spawn point go (finding 8)."""
     errors = []
     page = open_viewer(browser, url, errors)
     result = {}
@@ -621,6 +626,51 @@ def check_mirror_tiles(browser, url, open_viewer):
         assert page.evaluate('viewer.missionMoves().length') == moves and page.evaluate(DEPTH) == depth, (kind, hint_of(page))
         assert hint_of(page).startswith('Not copied'), (kind, hint_of(page))
         result[kind] = hint_of(page)
+    # a point the project doesn't edit as it stands (a pod it deleted) is left as it is, the hint saying why (finding 8:
+    # it fell through to "Pick something to mirror first")
+    pod = next(s for s in spawns if s['layer'] == 'base' and s['kind'] == 'pod')
+    page.evaluate('k => viewer.deleteSpawn(k)', pod['key'])
+    page.evaluate("viewer.setSpawnFilter('deleted', true)")      # (the flyout's Deleted points: drawn, so picked)
+    page.evaluate('k => viewer.pickSpawn(k)', pod['key'])
+    assert page.evaluate('viewer.pickedSpawn()') == pod['key']
+    depth = page.evaluate(DEPTH)
+    page.keyboard.press('Alt+X')
+    assert hint_of(page).startswith('Not mirrored: it is deleted'), hint_of(page)
+    assert page.evaluate(DEPTH) == depth
+    page.keyboard.press('Control+z')
+    assert not any(m.get('deleted') for m in page.evaluate('viewer.missionMoves()')), 'the pod back'
+    page.evaluate("viewer.setSpawnFilter('deleted', false)")
+    # one thing picked at a time: a piece selected another way (a list, a paste) lets the picked spawn point go, so
+    # Mirror and every other control act on what shows picked (finding 8: both showed picked, Mirror took the piece)
+    page.evaluate('k => viewer.pickSpawn(k)', pod['key'])
+    page.evaluate('id => viewer.select(id)', page.evaluate(PLAIN_PROP))
+    assert page.evaluate('viewer.pickedSpawn()') is None and not page.evaluate('viewer.missionGizmo().enabled')
+    page.evaluate('viewer.select(null); viewer.setSpawnsShown(false)')
+    page.close()
+    # a mission's object picked (a capture point of the police station's Capture and Hold): left as the mission has it,
+    # the hint saying why, and not copied (finding 8: it fell through to "Pick something to mirror first")
+    page = open_viewer(browser, url.split('?')[0] + '?map=URB_PoliceStation', errors)
+    found = page.evaluate("""() => {
+      for (const [k, m] of (viewer.data.missions ?? []).entries())
+        for (const s of m.streams ?? []) {
+          const o = (viewer.data.streams[s]?.missionObjects ?? []).find(x => x.group && ['powerNode', 'bomb', 'capturePoint'].includes(x.kind));
+          if (o) return { mission: k, stream: s, actor: o.actor };
+        }
+      return null; }""")
+    if found:
+        if page.evaluate('viewer.data.missions.length') > 1:
+            page.locator('#mission').select_option(str(found['mission']))
+        page.evaluate('viewer.setNormalSpawns(true)')
+        page.evaluate('o => viewer.setPickedMission({ stream: o.stream, actor: o.actor })', found)
+        assert page.evaluate('viewer.pickedMission()') == dict(stream=found['stream'], actor=found['actor'])
+        depth = page.evaluate(DEPTH)
+        page.evaluate('document.activeElement?.blur?.()')
+        page.keyboard.press('Alt+X')
+        assert hint_of(page).startswith("Not mirrored: a mission's object"), hint_of(page)
+        page.keyboard.press('Shift+Alt+X')
+        assert hint_of(page).startswith("Not copied: a mission's object"), hint_of(page)
+        assert page.evaluate(DEPTH) == depth and page.evaluate('viewer.missionMoves().length') == 0
+        result['missionObject'] = found['actor'].split('.')[-1]
     page.close()
     assert not errors, errors
     return result

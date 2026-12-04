@@ -335,11 +335,12 @@ export function createSpawnsWiring({ $, boxEdgeAt, camera, controls, flashHint, 
   // undo step. A pod's facing aims nothing, and a no-spawn volume mirrored on itself is the same box: the hint says so.
   // With `copy` (Shift), a mirrored copy would stand on the point's own tile: none is made, the point staying as it
   // was, the hint saying why (only a drop-in point has a facing, and drop-in points are moved, not copied; any other
-  // copy would be the point again, as a Shift+drag that doesn't move makes none). False where the point isn't one the
-  // project edits.
+  // copy would be the point again, as a Shift+drag that doesn't move makes none). A mission's object, a Long War
+  // patch's point and a point the project doesn't edit are left as they are, the hint saying why. False with no point.
   function mirrorSpawn(key, axis, copy = false) {
     const e = spawnEntry(key);
-    if (!e || !['base', 'copy'].includes(e.layer) || !spawnMovable(e)) return false;
+    if (!e) return false;
+    if (!['base', 'copy'].includes(e.layer) || !spawnMovable(e)) { flashHint(unmirroredWhy(e, copy)); return true; }
     if (axis > 1) { flashHint('A spawn point stands on its tile: Mirror X or Y mirrors its facing'); return true; }
     if (copy) {
       const o = e.layer === 'copy' ? copyTemplateOf(missionMoves.get(key)) : e.record, why = o ? copyTemplateWhy(o) : 'it isn\'t copied';
@@ -353,6 +354,20 @@ export function createSpawnsWiring({ $, boxEdgeAt, camera, controls, flashHint, 
     const words = `Mirrored: it faces the mirrored way (${axis === 0 ? 'X' : 'Y'})`;
     if (e.layer === 'copy') editSpawnCopy(e.record.actor, { turn }, words); else editBaseSpawn(e.record.actor, { turn }, words);
     return true;
+  }
+  // Why Mirror leaves a picked point as it is: a mission's object moves with its group and isn't turned (nor copied:
+  // the mission's own, as its gizmo's Shift+drag says), a Long War patch's point is shown, not edited, and a point of the
+  // map the project doesn't edit stands where the map has it.
+  function unmirroredWhy(e, copy) {
+    if (e.layer === 'stream' || e.layer === 'donor') {
+      return copy ? 'Not copied: a mission\'s object isn\'t copied, it is the mission\'s own'
+        : 'Not mirrored: a mission\'s object moves with its group by whole tiles and isn\'t turned, so it stays as the mission has it';
+    }
+    const what = copy ? 'Not copied' : 'Not mirrored';
+    if (e.layer === 'patch') return `${what}: it is Long War's patch's (${e.stream}), shown, not edited`;
+    if (spawnDeleted(e)) return `${what}: it is deleted (its panel's Restore brings it back)`;
+    if (!spawnFamilyBuilds()) return `${what}: this editor version doesn't build edits of spawn points`;
+    return `${what}: the project doesn't edit this point, which stands where the map has it`;
   }
   // the project's copies as the view's entries (SP7): `copy|${actor}`, layer 'copy', their template's record under their
   // own name (spawns_view.js copyMarkerRecord)
