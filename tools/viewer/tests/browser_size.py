@@ -10,15 +10,23 @@ browser_smoke.py --only <name> on a server of its own, never the main one.
 - mirror (stage M): a turned prop already sized mirrored by the Place fold's Mirror X about its own pivot with the
   world's axes, and Mirror Y with its own axes (the X key): each mirrors one of its own axes and keeps it a rotation, the
   box reflected across the pivot's plane; twice each, it stands as it stood. A door is mirrored by its place and facing
-  only (no size). Shift+click makes a mirrored copy, the original staying, the copy picked: one undo step. Undo takes a
-  mirror back; the state read back holds every mirror.
+  only (no size). Shift+click makes a mirrored copy, the original staying, the copy picked: one undo step; a copy made
+  at twice its width and its size reset is copied mirrored at the size it has now. Undo takes a mirror back; the state
+  read back holds every mirror.
 - mirror-building (stage M): a building of the map picked whole outside the Buildings view (the pieces in its boxes,
   then one of its boxes, which picks all of them) shows the boxes' panel with its own Mirror row; Mirror X there
   reflects every box and the pieces across one plane through the tile line or tile middle nearest the pivot, the
-  pieces' matrices turned over, one undo step; undo puts all back. A ladder mirrored alone turns to face the mirrored
-  wall: its box is the reflection of its box.
+  pieces' matrices turned over, one undo step; undo puts all back; Alt+Z and Shift+Alt+Z leave it as it is (a box
+  has a floor and a ceiling), the hint saying why. A ladder mirrored alone turns to face the mirrored wall: its box is
+  the reflection of its box.
 - mirror-builder (stage M): in the prefab builder, a made wall drawn there is mirrored by Alt+X (one undo step) and
   copied mirrored by Shift+Alt+X, and the Size button is dimmed for it with the reason, as in a map.
+- mirror-tiles (the size tool review): Mirror on what the game keeps per tile, picked in its view. Two diagonal cover
+  marks side by side change tiles across the tile line between them, their corners mirrored, full and half kept.
+  Shift makes mirrored copies and leaves what is picked: marks' copies on free tiles (refused whole onto a mark), a
+  landing zone's on the zone facing the mirrored way (none where its facing stays), a spawn point's none. A deleted
+  pod and a mission's object (on the police station) are left as they are, the hint saying why, and a piece picked
+  another way lets a picked spawn point go.
 """
 
 # One of the map's own pieces that sizes plainly: a single-component level piece or static mesh, drawn, not linked to
@@ -185,6 +193,21 @@ def check_mirror(browser, url, open_viewer):
     state = page.evaluate('() => viewer.editState()')
     page.evaluate('async s => { await viewer.applyState(s); }', state)
     assert page.evaluate('() => viewer.editState()') == state
+    # a copy made at twice its width, its size reset: its mirrored copy is the mirror of what it is now, 1 on each
+    # axis (review finding 2: it took back the size its source was made at, [-2, 1, 1], drawn at 1 and saved at 2)
+    page.evaluate('id => viewer.select(id)', pid)
+    page.evaluate("""async () => { const clip = viewer.snapshot(); clip.entries.forEach(e => { e.state = { ...e.state, sizeBy: [2, 1, 1] }; });
+      await viewer.pasteSnapshot(clip, new viewer.camera.matrix.constructor().makeTranslation(0, 0, 300)); }""")
+    wide = page.evaluate('() => viewer.gizmo.picks().ids[0]')
+    assert page.evaluate('id => viewer.sizeOf(id)', wide) == [2, 1, 1] and page.evaluate('() => viewer.resetSize()')
+    assert page.evaluate('id => viewer.sizeOf(id)', wide) is None
+    reset_box, reset_at = page.evaluate(BOX_OF, wide), page.evaluate("() => viewer.gizmo.pose().location[0]")
+    page.click('#mirrorX', modifiers=['Shift'])
+    page.wait_for_function("id => viewer.gizmo.picks().ids.length && viewer.gizmo.picks().ids[0] !== id", arg=wide)
+    again = page.evaluate("""() => { const id = viewer.gizmo.picks().ids[0], a = viewer.roots.get(id).userData.source.actor;
+      return { sizeBy: viewer.sizeOf(id), box: viewer.pieceBox(id), record: viewer.editState().added.find(x => x.actor === a)?.sizeBy ?? null }; }""")
+    assert again['sizeBy'] and sorted(abs(v) for v in again['sizeBy']) == [1, 1, 1] and again['record'] == again['sizeBy'], again
+    assert close(again['box'], mirrored_x(reset_box, reset_at), 0.5), (reset_box, again['box'], reset_at)
     # a door: its place and facing only, no size
     door = page.evaluate("""() => [...viewer.roots.values()].find(r => !r.userData.source.added && r.visible
       && r.userData.source.actorClass === 'XComInteractiveLevelActor')?.userData.source.id ?? null""")
@@ -466,6 +489,18 @@ def check_mirror_building(browser, url, open_viewer):
     page.evaluate("() => viewer.gizmo.undo()")
     assert sorted(map(tuple, page.evaluate(BOXES_OF, pick['name']))) == sorted(map(tuple, boxes))
     assert close(page.evaluate(BOX_OF, piece), before, 1e-3) and page.evaluate("id => viewer.roots.get(id).matrix.determinant()", piece) > 0
+    # Alt+Z and Shift+Alt+Z leave a selection with floor boxes as it is, the hint saying why (review finding 9: the
+    # keys turned the boxes upside down, a storey under the one it stood on)
+    page.evaluate("ids => { viewer.select(ids[0]); for (const id of ids.slice(1)) viewer.select(id, true); }", pick['pieces'] + pick['volumes'][:1])
+    count = page.evaluate("() => viewer.roots.size + viewer.volumeRoots.size")
+    page.evaluate('document.activeElement?.blur?.()')
+    for keys in ('Alt+Z', 'Shift+Alt+Z'):
+        page.keyboard.press(keys)
+        page.wait_for_timeout(200)
+        assert sorted(map(tuple, page.evaluate(BOXES_OF, pick['name']))) == sorted(map(tuple, boxes)), (keys, page.evaluate(BOXES_OF, pick['name']))
+        assert close(page.evaluate(BOX_OF, piece), before, 1e-3), keys
+        assert page.evaluate("() => viewer.gizmo.undoDepth()") == depth and page.evaluate("() => viewer.roots.size + viewer.volumeRoots.size") == count, keys
+        assert 'X or Y only' in page.locator('#dragHint').text_content(), page.locator('#dragHint').text_content()
     # a ladder mirrored alone about its own pivot: it stands ahead of its pivot against the wall it climbs, so mirrored
     # it turns to face the mirrored wall, its box the reflection of its box (it is the same left and right)
     ladder = page.evaluate("() => [...viewer.roots.values()].find(r => r.visible && !r.userData.source.added && r.userData.source.actorClass === 'XComLadder')?.userData.source.id ?? null")
@@ -506,3 +541,144 @@ def check_builder_mirror(browser, url, open_viewer):
     page.close()
     assert not errors, errors
     return dict(builder=True)
+
+
+# marks of the project's own put on tiles of the grid (`marks`: [tile, toward, low]), as a project saves them
+PUT_MARKS = """async marks => {
+  const g = viewer.data.tileGrid, c = g.tiles ?? g.origin.map(v => v - 1), at = t => t.map((v, k) => c[k] + [96, 96, 64][k] * (v + 0.5));
+  const s = viewer.editState();
+  s.diagonalCover = { marks: marks.map(([t, toward, low]) => ({ at: at(t), toward, ...(low.length ? { low } : {}) })), removed: [] };
+  await viewer.applyState(s);
+}"""
+MARKS_NOW = "() => viewer.diagonalMarks().filter(m => m.kind !== 'deleted').map(m => [m.key, m.toward, m.low]).sort()"
+DEPTH = "() => viewer.gizmo.undoDepth()"
+
+
+def hint_of(page):
+    return page.locator('#dragHint').text_content()
+
+
+def check_mirror_tiles(browser, url, open_viewer):
+    """Mirror on the things the game keeps per tile, picked in their views (the size tool review):
+    - two diagonal cover marks side by side mirrored across the tile line between them change tiles, each with its
+      corners mirrored and its full or half cover kept, as one undo step (finding 7: each was refused, the other
+      standing on its tile);
+    - Shift makes mirrored copies and leaves what is picked as it was (finding 6: the originals were mirrored and no
+      copy made): marks' copies on the mirrored tiles, picked, one undo step, refused whole where a copy would land on a
+      mark; a landing zone's copy on the zone's own place facing the mirrored way, picked, one undo step, none where its
+      facing doesn't change; a spawn point's none, the hint saying why;
+    - a spawn point the project doesn't edit as it stands (a deleted pod), and a mission's object (on the police
+      station), are left as they are,
+      the hint saying why, and a piece selected another way lets a picked spawn point go (finding 8)."""
+    errors = []
+    page = open_viewer(browser, url, errors)
+    result = {}
+    page.evaluate(PUT_MARKS, [[[10, 10, 0], [[-1, -1]], []], [[11, 10, 0], [[1, 1]], [[1, 1]]], [[12, 12, 0], [[-1, 1]], []]])
+    page.evaluate('viewer.setDiagonalShown(true)')
+    assert page.evaluate('k => viewer.pickMarks(k)', ['10,10,0', '11,10,0']) == ['10,10,0', '11,10,0']
+    before, depth = page.evaluate(MARKS_NOW), page.evaluate(DEPTH)
+    page.evaluate('document.activeElement?.blur?.()')
+    page.keyboard.press('Alt+X')
+    swapped = page.evaluate(MARKS_NOW)
+    assert swapped == [['10,10,0', [[-1, 1]], [[-1, 1]]], ['11,10,0', [[1, -1]], []], ['12,12,0', [[-1, 1]], []]], (swapped, hint_of(page))
+    assert page.evaluate(DEPTH) == depth + 1 and sorted(page.evaluate('viewer.pickedMarks()')) == ['10,10,0', '11,10,0']
+    page.keyboard.press('Control+z')
+    assert page.evaluate(MARKS_NOW) == before
+    result['marks'] = swapped
+    # their mirrored copies would land on each other: refused whole, nothing changed
+    page.keyboard.press('Shift+Alt+X')
+    assert page.evaluate(MARKS_NOW) == before and page.evaluate(DEPTH) == depth, page.evaluate(MARKS_NOW)
+    assert hint_of(page).startswith('Not mirrored across X'), hint_of(page)
+    # two marks in rows of their own: their copies on the free mirrored tiles, picked, the originals as they were
+    assert page.evaluate('k => viewer.pickMarks(k)', ['10,10,0', '12,12,0']) == ['10,10,0', '12,12,0']
+    page.keyboard.press('Shift+Alt+X')
+    copies = page.evaluate(MARKS_NOW)
+    assert copies == sorted(before + [['12,10,0', [[1, -1]], []], ['10,12,0', [[1, 1]], []]]), (copies, hint_of(page))
+    assert page.evaluate(DEPTH) == depth + 1 and sorted(page.evaluate('viewer.pickedMarks()')) == ['10,12,0', '12,10,0']
+    page.keyboard.press('Control+z')
+    assert page.evaluate(MARKS_NOW) == before
+    result['markCopies'] = len(copies) - len(before)
+    page.evaluate('viewer.setDiagonalShown(false)')
+    # a landing zone's mirrored copy: on the zone, facing the mirrored way, picked; the zone as it was; one undo step
+    page.evaluate('viewer.setZonesShown(true)')
+    zones = page.evaluate('viewer.zones()')
+    z = next(z for z in zones if z['direction'] in ('north', 'south'))
+    page.evaluate('id => viewer.pickZone(id)', z['id'])
+    depth = page.evaluate(DEPTH)
+    page.keyboard.press('Shift+Alt+X')
+    after = page.evaluate('viewer.zones()')
+    copy = next((x for x in after if x['id'] not in {y['id'] for y in zones}), None)
+    assert copy and len(after) == len(zones) + 1, (len(zones), len(after), hint_of(page))
+    assert next(x for x in after if x['id'] == z['id'])['direction'] == z['direction'], 'the zone as it was'
+    assert copy['direction'] == {'north': 'south', 'south': 'north'}[z['direction']] and copy['location'] == z['location'], copy
+    assert page.evaluate('viewer.pickedZone()') == copy['id'] and page.evaluate(DEPTH) == depth + 1
+    page.keyboard.press('Control+z')
+    assert len(page.evaluate('viewer.zones()')) == len(zones)
+    # across Y it faces as it faced: no copy, the hint says why
+    page.evaluate('id => viewer.pickZone(id)', z['id'])
+    page.keyboard.press('Shift+Alt+Y')
+    assert len(page.evaluate('viewer.zones()')) == len(zones) and page.evaluate(DEPTH) == depth, hint_of(page)
+    assert hint_of(page).startswith('Not copied'), hint_of(page)
+    result['zone'] = [z['direction'], copy['direction']]
+    page.evaluate('viewer.pickZone(null); viewer.setZonesShown(false)')
+    # a spawn point's mirrored copy would stand on it (a pod has no facing; a drop-in point is moved, not copied): none
+    page.evaluate('viewer.setSpawnsShown(true)')
+    spawns = page.evaluate('viewer.spawns()')
+    for kind in ('pod', 'dropIn'):
+        s = next((s for s in spawns if s['layer'] == 'base' and s['kind'] == kind), None)
+        if not s:
+            continue
+        page.evaluate('k => viewer.pickSpawn(k)', s['key'])
+        moves = page.evaluate('viewer.missionMoves().length')
+        page.keyboard.press('Shift+Alt+X')
+        assert page.evaluate('viewer.missionMoves().length') == moves and page.evaluate(DEPTH) == depth, (kind, hint_of(page))
+        assert hint_of(page).startswith('Not copied'), (kind, hint_of(page))
+        result[kind] = hint_of(page)
+    # a point the project doesn't edit as it stands (a pod it deleted) is left as it is, the hint saying why (finding 8:
+    # it fell through to "Pick something to mirror first")
+    pod = next(s for s in spawns if s['layer'] == 'base' and s['kind'] == 'pod')
+    page.evaluate('k => viewer.deleteSpawn(k)', pod['key'])
+    page.evaluate("viewer.setSpawnFilter('deleted', true)")      # (the flyout's Deleted points: drawn, so picked)
+    page.evaluate('k => viewer.pickSpawn(k)', pod['key'])
+    assert page.evaluate('viewer.pickedSpawn()') == pod['key']
+    depth = page.evaluate(DEPTH)
+    page.keyboard.press('Alt+X')
+    assert hint_of(page).startswith('Not mirrored: it is deleted'), hint_of(page)
+    assert page.evaluate(DEPTH) == depth
+    page.keyboard.press('Control+z')
+    assert not any(m.get('deleted') for m in page.evaluate('viewer.missionMoves()')), 'the pod back'
+    page.evaluate("viewer.setSpawnFilter('deleted', false)")
+    # one thing picked at a time: a piece selected another way (a list, a paste) lets the picked spawn point go, so
+    # Mirror and every other control act on what shows picked (finding 8: both showed picked, Mirror took the piece)
+    page.evaluate('k => viewer.pickSpawn(k)', pod['key'])
+    page.evaluate('id => viewer.select(id)', page.evaluate(PLAIN_PROP))
+    assert page.evaluate('viewer.pickedSpawn()') is None and not page.evaluate('viewer.missionGizmo().enabled')
+    page.evaluate('viewer.select(null); viewer.setSpawnsShown(false)')
+    page.close()
+    # a mission's object picked (a capture point of the police station's Capture and Hold): left as the mission has it,
+    # the hint saying why, and not copied (finding 8: it fell through to "Pick something to mirror first")
+    page = open_viewer(browser, url.split('?')[0] + '?map=URB_PoliceStation', errors)
+    found = page.evaluate("""() => {
+      for (const [k, m] of (viewer.data.missions ?? []).entries())
+        for (const s of m.streams ?? []) {
+          const o = (viewer.data.streams[s]?.missionObjects ?? []).find(x => x.group && ['powerNode', 'bomb', 'capturePoint'].includes(x.kind));
+          if (o) return { mission: k, stream: s, actor: o.actor };
+        }
+      return null; }""")
+    if found:
+        if page.evaluate('viewer.data.missions.length') > 1:
+            page.locator('#mission').select_option(str(found['mission']))
+        page.evaluate('viewer.setNormalSpawns(true)')
+        page.evaluate('o => viewer.setPickedMission({ stream: o.stream, actor: o.actor })', found)
+        assert page.evaluate('viewer.pickedMission()') == dict(stream=found['stream'], actor=found['actor'])
+        depth = page.evaluate(DEPTH)
+        page.evaluate('document.activeElement?.blur?.()')
+        page.keyboard.press('Alt+X')
+        assert hint_of(page).startswith("Not mirrored: a mission's object"), hint_of(page)
+        page.keyboard.press('Shift+Alt+X')
+        assert hint_of(page).startswith("Not copied: a mission's object"), hint_of(page)
+        assert page.evaluate(DEPTH) == depth and page.evaluate('viewer.missionMoves().length') == 0
+        result['missionObject'] = found['actor'].split('.')[-1]
+    page.close()
+    assert not errors, errors
+    return result

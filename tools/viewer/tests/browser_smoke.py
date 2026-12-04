@@ -7338,6 +7338,10 @@ CHECKS = (
     Check('mirror-builder', lambda c: __import__('browser_size').check_builder_mirror(c.browser, c.page.url, open_viewer),
           'Mirror and Size in the prefab builder: a made wall mirrored and copied mirrored by the keys, the Size button dimmed for it',
           needs=('projects',), full=False),
+    Check('mirror-tiles', lambda c: __import__('browser_size').check_mirror_tiles(c.browser, c.page.url, open_viewer),
+          'Mirror on what the game keeps per tile: two diagonal cover marks changing tiles; Shift: mirrored copies of marks and '
+          'a landing zone, none of a spawn point; a deleted pod and a mission object left, saying why; one thing picked at a time',
+          when=ON_MAP, full=False),
     Check('size-tool', lambda c: __import__('browser_size').check_size_tool(c.browser, c.page.url, open_viewer),
           'the Size tool: its mode and handles, a face dragged smoothly and by tiles, a typed size, Reset size, shear refused, '
           'Link axes, the button dimmed for a light', when=ON_MAP, full=False),

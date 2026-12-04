@@ -223,6 +223,28 @@ export function moveMark(scene, hand, corner, from, to, carried = []) {
   return tidyHand(next) ?? { marks: [], removed: [] };
 }
 
+/** Marks moved together, as the Mirror command moves the picked ones: `moves` is [{ from, to, toward?, low? }], a
+ *  mark's tile, the tile it goes to and, where given, the corners and half corners it has there (by default its own).
+ *  A mark may land where another of them stood (two picked marks change tiles); null where a `from` has no mark, two
+ *  go to one tile, or a `to` has a mark that stays (a tile has one mark). Each lands as moveMark and setCorners make
+ *  it: a map's mark on its home tile with its own corners and heights is the map's own again, and one that followed
+ *  its piece is the project's own (it follows nothing). */
+export function moveMarks(scene, hand, corner, moves, carried = []) {
+  const marks = marksNow(scene, hand, corner, carried), from = new Set(moves.map(v => tileKey(v.from)));
+  const going = moves.map(v => ({ ...v, mark: markAt(marks, v.from) }));
+  if (going.some(v => !v.mark) || from.size < moves.length || new Set(moves.map(v => tileKey(v.to))).size < moves.length) return null;
+  if (moves.some(v => { const there = markAt(marks, v.to); return there && !from.has(there.key); })) return null;
+  const next = withoutHand(hand, h => from.has(tileKey(tileOf(h.at, corner))));
+  for (const { mark: m, to, toward: given, low: half } of going) {
+    const toward = sortCorners(given ?? m.toward), low = lowOf(half ?? m.low, toward);
+    if (!toward.length) return null;
+    if (m.kind !== 'carried' && m.own && tileKey(to) === tileKey(m.from) && sameToward(toward, m.own.toward)
+        && sameToward(low, lowOf(m.own.low, m.own.toward))) continue;       // (home: the map's own again)
+    next.marks.push({ at: middleOf(to, corner), toward, ...(low.length ? { low } : {}), ...(m.from ? { from: middleOf(m.from, corner) } : {}) });
+  }
+  return tidyHand(next) ?? { marks: [], removed: [] };
+}
+
 /** A mark deleted: a map's mark (where it stands or moved) is listed as deleted at its home, the project's own goes. */
 export function deleteMark(scene, hand, corner, tile, carried = []) {
   const marks = marksNow(scene, hand, corner, carried), m = markAt(marks, tile);

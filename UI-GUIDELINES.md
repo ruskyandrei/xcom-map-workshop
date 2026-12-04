@@ -90,7 +90,7 @@ for controls, a new style) writes the pattern here in the same commit.
   | Ctrl+V | The copy on the cursor (or where the view's placing puts it); a click places it, Esc stops. |
   | Ctrl+X | Copies and deletes. |
   | Delete | Deletes; Ctrl+Z brings back. |
-  | Alt+X, Alt+Y, Alt+Z, the Place fold's Mirror buttons (a building's boxes: their panel's) | Mirror: what is picked reflected across the plane through the gizmo's pivot square to that axis of the gizmo (one undo step; Shift: a mirrored copy, the original staying). A thing the game keeps per tile stays on the tiles and mirrors its facing. |
+  | Alt+X, Alt+Y, Alt+Z, the Place fold's Mirror buttons (a building's boxes: their panel's) | Mirror: what is picked reflected across the plane through the gizmo's pivot square to that axis of the gizmo (one undo step; Shift: a mirrored copy, the original staying). A thing the game keeps per tile stays on the tiles and mirrors its facing. A building's boxes go across X or Y only, Alt+Z saying why. |
   | Snap | Governs every move and turn. A thing with a least step of its own (whole tiles and levels) moves by that step, and the Snap button shows it while the thing is picked. |
 
   - A new kind of thing in the view takes every control of the table it can, with the same keys, and names in a hint

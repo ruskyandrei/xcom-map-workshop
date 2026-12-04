@@ -3,7 +3,7 @@
 // build's words for a mark.
 // Run: node tools/viewer/tests/diagonal_marks_test.mjs
 import assert from 'node:assert/strict';
-import { addMark, areaWords, builtWords, carryMark, CORNERS, cornerNear, deleteMark, handFromSaved, heightOf, marksNow, middleOf, moveMark,
+import { addMark, areaWords, builtWords, carryMark, CORNERS, cornerNear, deleteMark, handFromSaved, heightOf, marksNow, middleOf, moveMark, moveMarks,
          movedCentre, ownMarks, resetMark, reworkAreas, reworkWords, reworkedBy, savedDiagonal, setCorners, setHalf, tileOf, tidyHand,
          toggleCorner, turnedCorners } from '../web/diagonal_marks.js';
 
@@ -150,6 +150,39 @@ assert.deepEqual(turned.marks[0].low, [[1, 1]]);
 const movedHalf = moveMark(scene, null, corner, [12, 10, 0], [12, 11, 0]);
 assert.deepEqual(movedHalf.marks[0].low, [[1, 1]]);
 assert.equal(tidyHand(moveMark(scene, movedHalf, corner, [12, 11, 0], [12, 10, 0])), null);
+
+// marks moved together (the Mirror command, review finding 7): the map's two marks, a full one and a half one,
+// mirrored across x through the tile between them change tiles, which one at a time can't (each lands on the other)
+{
+  const across = list => list.map(([x, y]) => [-x, y]);
+  assert.equal(moveMark(scene, null, corner, [10, 10, 0], [12, 10, 0]), null);
+  assert.equal(moveMark(scene, null, corner, [12, 10, 0], [10, 10, 0]), null);
+  const swap = marksAt => marksAt.map(m => ({ from: m.tile, to: [22 - m.tile[0], m.tile[1], m.tile[2]], toward: across(m.toward), low: across(m.low) }));
+  const both = () => marksNow(scene, null, corner).filter(m => m.kind !== 'deleted');
+  const swapped = moveMarks(scene, null, corner, swap(both()));
+  assert.deepEqual(kinds(swapped), ['10,10,0:moved:-1/1', '12,10,0:moved:1/-1']);
+  const now = marksNow(scene, swapped, corner);
+  assert.deepEqual(now.find(m => m.key === '10,10,0').low, [[-1, 1]], 'the half one stays half');
+  assert.deepEqual(now.find(m => m.key === '12,10,0').low, [], 'the full one stays full');
+  assert.deepEqual(swapped.marks.map(m => [tileOf(m.at, corner)[0], tileOf(m.from, corner)[0]]).sort(), [[10, 12], [12, 10]], 'each with its home');
+  // mirrored again: each home with its own corners, the map's own again
+  assert.equal(tidyHand(moveMarks(scene, swapped, corner, swap(now))), null);
+  // one of the project's own and one of the map's change tiles too
+  const added = toggleCorner(scene, null, corner, [11, 10, 0], [1, 1]);
+  const pair = moveMarks(scene, added, corner, [{ from: [10, 10, 0], to: [11, 10, 0] }, { from: [11, 10, 0], to: [10, 10, 0] }]);
+  assert.deepEqual(kinds(pair), ['10,10,0:added:1/1', '11,10,0:moved:-1/-1', '12,10,0:map:1/1']);
+  // refused: a mark that stays on the tile, two marks to one tile, a tile with no mark; a mark that stays on its own
+  // tile takes its new corners there
+  assert.equal(moveMarks(scene, null, corner, [{ from: [10, 10, 0], to: [12, 10, 0] }]), null);
+  assert.equal(moveMarks(scene, added, corner, [{ from: [10, 10, 0], to: [10, 11, 0] }, { from: [11, 10, 0], to: [10, 11, 0] }]), null);
+  assert.equal(moveMarks(scene, null, corner, [{ from: [30, 30, 0], to: [31, 30, 0] }]), null);
+  const inPlace = moveMarks(scene, null, corner, [{ from: [10, 10, 0], to: [10, 10, 0], toward: [[1, -1]] }]);
+  assert.deepEqual(kinds(inPlace), ['10,10,0:changed:1/-1', '12,10,0:map:1/1']);
+  // a map's mark that follows its piece, moved by hand, follows it no more: it is the project's own, with its home
+  const follows = [{ at: middleOf([15, 10, 0], corner), toward: [[-1, -1]], from: middleOf([10, 10, 0], corner), by: 'Wall_1', moves: true }];
+  const freed = moveMarks(scene, null, corner, [{ from: [15, 10, 0], to: [16, 10, 0] }], follows);
+  assert.deepEqual(freed.marks, [{ at: middleOf([16, 10, 0], corner), toward: [[-1, -1]], from: middleOf([10, 10, 0], corner) }]);
+}
 // saved and read back with their half corners; half corners a mark doesn't have are dropped, and bad ones refused
 assert.deepEqual(tidyHand({ marks: [{ at: spot, toward: [[1, -1]], low: [[1, 1], [1, -1]] }] }).marks[0].low, [[1, -1]]);
 const savedHalf = savedDiagonal(half, [{ at: middleOf([40, 40, 0], corner), toward: [[1, 1]], low: [[1, 1]], by: 'X_copy1' }]);

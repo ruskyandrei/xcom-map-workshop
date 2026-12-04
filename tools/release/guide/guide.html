@@ -1371,10 +1371,16 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
   <tr><td>A cover block, an invisible floor</td><td>Its box, at the mirrored place.</td></tr>
   <tr><td>A building picked whole (its <a href="#building-whole">floor boxes</a>, with the pieces selected with them),
     or a box in the Buildings view</td><td>Across the tile line or tile middle nearest the pivot, so boxes on the tile
-    grid stay on it. The boxes' panel has its own Mirror row, X and Y.</td></tr>
+    grid stay on it. The boxes' panel has its own Mirror row, X and Y. A box has a floor and a ceiling, so
+    <kbd>Alt</kbd>+<kbd>Z</kbd> leaves the selection as it is, and the hint says why.</td></tr>
   <tr><td>A landing zone, a spawn point or diagonal cover marks, picked in their views</td><td>On the tiles, X and Y
     only: a landing zone or a drop-in point turns to face the mirrored way (a pod or a Meld point stays as it is), and
-    the picked marks go to their mirrored tiles across the line halfway across them, their corners mirrored.</td></tr>
+    the picked marks go to their mirrored tiles across the line halfway across them, their corners mirrored. With
+    <kbd>Shift</kbd>, the marks' copies go to those tiles (none if a copy would land on a mark), and a landing
+    zone's copy stands on the zone, facing the mirrored way, to be dragged off. A spawn point makes no mirrored
+    copy: it would stand on the point, and the hint says why.</td></tr>
+  <tr><td>A mission's object (a capture point, a bomb, a power node)</td><td>Left as the mission has it: it moves
+    with its group by whole tiles and isn't turned or copied, and the hint says so.</td></tr>
 </table>
 <p><b>On the grid:</b> a ladder, door, car, van or fracturing piece keeps what the map saves for its tiles only on its
   original's tile grid (<a href="#grid-rule">the grid rule</a>). Mirrored across a tile line or a tile middle, it stays

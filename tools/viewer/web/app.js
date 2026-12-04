@@ -818,7 +818,7 @@ const { copyable, copyablePieces, gridNow, groupables, ladderNow, refreshHighlig
         selectedBoxes, selectStepped } = createSelection({
   $, actorPose, allBuildings, AREA_SHOWN, areaOwner, boxOf, editChanged, effectViewOnly, flagContract, flagSource,
   flashHint, foreignCost, foreignNote, gizmo, gridOrigin, groupChip, highlight, isLanding, ladderMarks, lightViewOnly,
-  listingsNow, missionName, ownSize, pickEffect, pickZone, recipeOf, setEffectsShown, setLightsShown,
+  listingsNow, missionName, ownSize, pickEffect, pickZone, recipeOf, setEffectsShown, setLightsShown, setPickedSpawn,
   setVolumesShown, setZonesShown, tileCorner,
   // (the Diagonal cover view is made after the views: called through)
   setDiagonalShown: on => setDiagonalShown(on),
@@ -835,7 +835,7 @@ const { lightButton, setNormalView, syncLights, viewByKey } = createViews({
 // deleted, the Add panel's Diagonal cover entry and its placing, its panel; after
 // the views, whose switches it calls.
 const { deletePicked, markClip, diagonalClick, diagonalEntries, diagonalGizmo, diagonalKey, drawDiagonal, hoverDiagonal,
-        diagonalWarnings, mirrorPicked, pickedMarks, setDiagonalShown, startDiagonalPlacing, stopDiagonalPlacing } = createDiagonalWiring({
+        diagonalWarnings, mirrorPicked, pickedMarks, pickMarks, setDiagonalShown, startDiagonalPlacing, stopDiagonalPlacing } = createDiagonalWiring({
   $, camera, controls, flashHint, gizmo, groundAt: (x, y, fromZ) => groundAt(x, y, fromZ), lightButton, pickables, projector,
   projectsAvailable, rayAt, renderer, restingHint: () => restingHint(), select, setEffectsShown,
   setLightsShown, setSpawnsShown, setVolumesShown, setZonesShown, stopPickBox, world });
@@ -913,10 +913,13 @@ const { endTextureDrag, hoverTextureHandle, moveTextureDrag, pickSurface, showFa
 // step; the Place fold's Mirror buttons and Alt+X, Alt+Y and Alt+Z start it (Shift: a mirrored copy).
 const { mirror } = createMirror({
   coverRecipe: () => coverRecipe(), flashHint, gizmo, pasteSnapshot, snapshot, applyWall, wallState, seedPointsOf,
-  gridOrigin: () => { const o = gridOrigin(); return o ? [o[0], o[1], data?.tileGrid?.origin?.[2] ?? 0] : null; },
-  // (what the game keeps per tile, picked in its own view: the marks, a landing zone, a spawn point mirror themselves)
-  perTile: axis => (selected && gizmo.selection().length ? null
-    : diagonalOn && pickedMarks().length ? mirrorPicked(axis) : (pickedZone && mirrorZone(axis)) || (pickedSpawn && mirrorSpawn(pickedSpawn, axis)) || null) });
+  gridOrigin,
+  // (what the game keeps per tile, picked in its own view: the marks, a landing zone, a spawn point mirror themselves,
+  // or with Shift make their mirrored copies, `copy`, each saying what it did or why it did nothing; one thing is picked
+  // at a time, selection.js, and the Diagonal cover view picks its marks alone)
+  perTile: (axis, copy) => (selected && gizmo.selection().length ? null
+    : diagonalOn ? (pickedMarks().length ? mirrorPicked(axis, copy) : null)
+    : (pickedZone && mirrorZone(axis, copy)) || (pickedSpawn && mirrorSpawn(pickedSpawn, axis, copy)) || null) });
 for (const [k, axis] of [['mirrorX', 0], ['mirrorY', 1], ['mirrorZ', 2], ['volumeMirrorX', 0], ['volumeMirrorY', 1]])
   $(k).onclick = e => mirror(axis, { copy: e.shiftKey });
 // The Size tool (size_tool.js, the size tool plan): the gizmo's Size mode's white face handles, their drags and the piece
@@ -1073,7 +1076,7 @@ async function startScene({ parameters, familiesAsked, mapName, opening }) {
   // a copy carried from the last map or prefab: the hint says once that Ctrl+V places it here (clipboard.js)
   announceCarried();
   window.viewer = createTestApi({
-    setDiagonalShown, pickedMarks, diagonalGizmo, diagonalWarnings, showOpen, precachePictures,
+    setDiagonalShown, pickedMarks, pickMarks, diagonalGizmo, diagonalWarnings, showOpen, precachePictures,
     pageTables: () => ({ meshes: geometryCache.size, materials: materialCache.size, textures: texturePromises.size, records: libraryRecords.size }),
     $, addVolumes, addWallOpening, allBuildings, applyPrefabDocument, applyState, bombHelperFix, boxOf, BUILD_TOOLS, pickAll, sizeHandleScreens, typedSize, resetSize, sizeWhy,
     builderDocument, builderRecords, buildingsFromVolumes, camera, changes, choosePrefab, chosenStorey, clearMap,
