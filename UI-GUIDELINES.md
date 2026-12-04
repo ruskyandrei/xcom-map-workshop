@@ -82,6 +82,7 @@ for controls, a new style) writes the pattern here in the same commit.
   | Ctrl+wheel | Steps through what is under the cursor, nearest first, each notch selecting the next. |
   | G, the rail's Move | The gizmo's arrows. |
   | R, the rail's Rotate | The gizmo's ring, where the thing turns (by quarters, where it turns by quarters only). Where it doesn't turn, a hint says so and the Rotate button is dimmed. |
+  | H, the rail's Size | White handles on the faces: a face dragged sizes the thing along it, the opposite face staying (Link axes: in proportion about the pivot). Where the thing keeps a size of its own (a made piece, a light's reach, a box), its own handles do it and the Size button is dimmed with the reason. |
   | V, the rail's Select | The thing picked, no handles. |
   | `[` and `]` | A quarter turn left or right, where the thing turns. |
   | Shift+drag on an arrow | Drags off a copy: the original stays, the copy is put where the drag ends, picked, one undo step. Esc during the drag makes none. |

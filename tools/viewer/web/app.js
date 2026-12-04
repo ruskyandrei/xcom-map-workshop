@@ -34,7 +34,7 @@ import { activeMapId, allRoots, areaShown, assigning, breaking, builderMode, cac
          setMergedBuildings, setNormalEffectsValue, setNormalLightsValue, setNormalSpawnsValue, setOwnGrid,
          setPickedEffect, setPickedSpawnValue, setPieces, setPointer, setPrefabLibrary, setPrefabTab, setReachKey, setReachShown,
          setSpawnRulesData, setSpawnsOn, setSpawnZonePick, setTileKey, setTipDirty, setZonesOn, soloOn, spawnPlacing,
-         spawnsOn, streamSet, textureDrag, tipDirty, volumeDrag, volumesOn, wallDrag, wallDrawing, zonePlacing,
+         spawnsOn, streamSet, textureDrag, tipDirty, volumeDrag, volumesOn, wallDrag, wallDrawing, zonePlacing, sizeDrag,
          zonesOn, diagonalOn } from './editor_state.js';
 import { createDocumentSession, projectsAvailable } from './document_session.js';
 import { createDocumentState } from './document_state.js';
@@ -84,6 +84,7 @@ import { showImportNotes, showLinked, showSceneMenus, showSceneTitle } from './s
 import { createTestApi } from './test_api.js';
 import { createNavigation } from './navigation.js';
 import { createMirror } from './mirror.js';
+import { createSizeTool } from './size_tool.js';
 import { createLoading } from './loading.js';
 import { createHints } from './hints.js';
 import { createBusy } from './busy.js';
@@ -917,6 +918,10 @@ const { mirror } = createMirror({
   perTile: axis => (selected && gizmo.selection().length ? null
     : diagonalOn && pickedMarks().length ? mirrorPicked(axis) : (pickedZone && mirrorZone(axis)) || (pickedSpawn && mirrorSpawn(pickedSpawn, axis)) || null) });
 for (const [k, axis] of [['mirrorX', 0], ['mirrorY', 1], ['mirrorZ', 2]]) $(k).onclick = e => mirror(axis, { copy: e.shiftKey });
+// The Size tool (size_tool.js, the size tool plan): the gizmo's Size mode's white face handles, their drags and the piece
+// panel's Size section.
+const { cancelSizeDrag, endSizeDrag, hoverSizeHandle, moveSizeDrag, resetSize, sizeHandleNear, sizeHandleScreens, sizeWhy, startSizeDrag,
+        typedSize, updateSizeHandles } = createSizeTool({ $, alongLine, camera, editChanged, flashHint, gizmo, projector, renderer, restingHint, world });
 // The piece panel's sections of a made piece (made_panel.js): the Wall, Floor, Ground and Room sections, with the
 // openings and holes, and what their buttons do.
 const { addWallOpening, deleteWallOpening, groundPanel, roomOfSelection, slabPanel,
@@ -1069,7 +1074,7 @@ async function startScene({ parameters, familiesAsked, mapName, opening }) {
   window.viewer = createTestApi({
     setDiagonalShown, pickedMarks, diagonalGizmo, diagonalWarnings, showOpen, precachePictures,
     pageTables: () => ({ meshes: geometryCache.size, materials: materialCache.size, textures: texturePromises.size, records: libraryRecords.size }),
-    $, addVolumes, addWallOpening, allBuildings, applyPrefabDocument, applyState, bombHelperFix, boxOf, BUILD_TOOLS, pickAll,
+    $, addVolumes, addWallOpening, allBuildings, applyPrefabDocument, applyState, bombHelperFix, boxOf, BUILD_TOOLS, pickAll, sizeHandleScreens, typedSize, resetSize, sizeWhy,
     builderDocument, builderRecords, buildingsFromVolumes, camera, changes, choosePrefab, chosenStorey, clearMap,
     clearParts, clearPlan, closeLookPicker, controls, copySpawn, copyVolumes, coverFacesNow, coverHandlePoint, coverRecipe,
     deleteSpawn, deleteVolumes, dirty, dropTarget, editBaseSpawn, editSpawnCopy, editState, effectNow, effectShapes,
@@ -1173,7 +1178,7 @@ let pointerStart;
 // A cover piece's handles likewise (cover-block-handles-plan.md). A made piece's texture handles, while its Texture
 // mapping fold is open, before them all (they show alone).
 renderer.domElement.addEventListener('pointerdown', e => {
-  if (!startTextureDrag(e) && !startVolumeDrag(e) && !startCoverDrag(e) && !startWallDrag(e) && !startPickDrag(e)) return;
+  if (!startTextureDrag(e) && !startVolumeDrag(e) && !startCoverDrag(e) && !startWallDrag(e) && !startSizeDrag(e) && !startPickDrag(e)) return;
   pointerStart = null; e.stopImmediatePropagation(); e.preventDefault();
 }, { capture: true });
 renderer.domElement.addEventListener('pointermove', e => {
@@ -1181,6 +1186,7 @@ renderer.domElement.addEventListener('pointermove', e => {
   if (volumeDrag) { if (e.pointerId === volumeDrag.pointerId) moveVolumeDrag(e); e.stopImmediatePropagation(); return; }
   if (coverDrag) { if (e.pointerId === coverDrag.pointerId) moveCoverDrag(e); e.stopImmediatePropagation(); return; }
   if (wallDrag) { if (e.pointerId === wallDrag.pointerId) moveWallDrag(e); e.stopImmediatePropagation(); return; }
+  if (sizeDrag) { if (e.pointerId === sizeDrag.pointerId) moveSizeDrag(e); e.stopImmediatePropagation(); return; }
   if (wallDrawing?.start) { if (e.pointerId === wallDrawing.pointerId) moveWallDraw(e); e.stopImmediatePropagation(); return; }
   if (pickDrag) { if (e.pointerId === pickDrag.pointerId) movePickDrag(e); e.stopImmediatePropagation(); return; }
   if (diagonalOn && !gizmo.controls.dragging && e.buttons === 0) hoverDiagonal(e);
@@ -1188,6 +1194,7 @@ renderer.domElement.addEventListener('pointermove', e => {
     hoverVolumeHandle(volumeHandleNear(e.clientX, e.clientY) ?? (pickBox && pickMoveNear(e.clientX, e.clientY) ? 'move' : null));
   else if (!gizmo.controls.dragging && e.buttons === 0) {
     hoverCoverHandle(coverHandleNear(e.clientX, e.clientY)); hoverWallHandle(wallHandleNear(e.clientX, e.clientY));
+    hoverSizeHandle(sizeHandleNear(e.clientX, e.clientY));
     hoverTextureHandle(textureHandleNear(e.clientX, e.clientY));
   }
 }, { capture: true });
@@ -1196,12 +1203,13 @@ renderer.domElement.addEventListener('pointerup', e => {
   if (pickDrag && e.pointerId === pickDrag.pointerId) { e.stopImmediatePropagation(); endPickDrag(true); return; }
   if (coverDrag && e.pointerId === coverDrag.pointerId) { e.stopImmediatePropagation(); endCoverDrag(true); return; }
   if (wallDrag && e.pointerId === wallDrag.pointerId) { e.stopImmediatePropagation(); endWallDrag(true); return; }
+  if (sizeDrag && e.pointerId === sizeDrag.pointerId) { e.stopImmediatePropagation(); endSizeDrag(true); return; }
   if (wallDrawing?.start && e.pointerId === wallDrawing.pointerId) { e.stopImmediatePropagation(); endWallDraw(e.shiftKey); return; }
   if (!volumeDrag || e.pointerId !== volumeDrag.pointerId) return;
   e.stopImmediatePropagation(); endVolumeDrag(true);
 }, { capture: true });
 renderer.domElement.addEventListener('pointercancel', () => {
-  endTextureDrag(false); endVolumeDrag(false); endCoverDrag(false); endWallDrag(false); endPickDrag(false);
+  endTextureDrag(false); endVolumeDrag(false); endCoverDrag(false); endWallDrag(false); endSizeDrag(false); endPickDrag(false);
   if (wallDrawing?.start) { wallDrawing.start = null; wallDrawing.pointerId = null; wallGhost.visible = false; wallHint(); }
 });
 // The sun or moon's marker (sun_wiring.js, in the Lights view and while Map settings is open) takes a press on it first:
@@ -1493,7 +1501,7 @@ const { frame, panCamera, setSnapMode, syncTools } = createNavigation({
   setSolo, setSpawnsShown, setVolumesShown, setVolumeTool, setZonesShown, showFileDialog, stepWheel, addLarge, setAddLarge,
   showOpen, showPieces, showPop, spawnDeleted, spawnEntry, spawnMovable, startBreak, startLookPick, stepSurface, stopBreak,
   stopLookPick, stopPickBox, stopPlacing, stopSpawnPlacing, stopWallDrawing, stopZonePlacing, sun, takePickBox,
-  TURNED_KINDS, turnZone, undoStep, viewByKey, volumePanel, wallGhost, wallHint, diagonalKey, mirror,
+  TURNED_KINDS, turnZone, undoStep, viewByKey, volumePanel, wallGhost, wallHint, diagonalKey, mirror, sizeWhy, cancelSizeDrag,
   // (a let startScene sets: called through)
   applyLighting: () => applyLighting() });
 window.addEventListener('beforeunload', e => { if (!leaving && unsavedDocument()) e.preventDefault(); });
@@ -1522,6 +1530,7 @@ renderer.setAnimationLoop(() => {
   updateVolumeHandles();
   updateCoverHandles();
   updateWallHandles();
+  updateSizeHandles();
   updateTextureHandles();
   placePointGizmo();
   drawCursorRings();

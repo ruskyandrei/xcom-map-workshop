@@ -18,7 +18,7 @@ import { onHub, runHub } from './edit_hub.js';
 import { allRoots, assigning, breaking, builder, builderMode, coverDrag, data, diagonalOn, effectsOn, gridDrag, gridTool, hintTimer, viewGizmos,
          lightDrag, lightRadius, lightRoots, lightsOn, lookPicking, ownPicked, ownSet, pickBox, pickDrag,
          pickedEffect, pickedSpawn, pickedZone, pickTool, pieces, placing, rockPoint, roots, selected, setAssigning,
-         setGhostDirty, setLightRadius, setOwnPickedValue, setSnapModeValue, snapMode, soloOn, spawnPlacing, spawnZonePick, textureDrag, texturePicked, volumeDrag, volumesOn, volumeTool, wallDrag, wallDrawing,
+         setGhostDirty, setLightRadius, setOwnPickedValue, setSnapModeValue, snapMode, soloOn, spawnPlacing, spawnZonePick, textureDrag, texturePicked, volumeDrag, volumesOn, volumeTool, wallDrag, wallDrawing, sizeDrag,
          zonePlacing } from './editor_state.js';
 import { recall, remember } from './storage.js';
 import { activeGizmo, cancelGizmoDrag } from './view_gizmo.js';
@@ -49,13 +49,17 @@ export function createNavigation({ $, applyLighting, breakable, builderRecords, 
                                    spawnDeleted, spawnEntry, spawnMovable, startBreak, startLookPick, stepSurface, stopBreak,
                                    stopLookPick, stopPickBox, stopPlacing, stopSpawnPlacing, stopWallDrawing,
                                    stopZonePlacing, sun, takePickBox, TURNED_KINDS, turnZone, undoStep, viewByKey, volumePanel,
-                                   wallGhost, wallHint, diagonalKey, mirror }) {
+                                   wallGhost, wallHint, diagonalKey, mirror, sizeWhy, cancelSizeDrag }) {
   // The gizmo's buttons by the gizmo that is up: its mode lit, Rotate dimmed (its click and R saying why) where what is
   // picked doesn't turn, and the snap button's step in force
-  const ROTATE_TITLE = $('editRotate').title;
+  const ROTATE_TITLE = $('editRotate').title, SIZE_TITLE = $('editSize').title;
   function toolButtons() {
     const g = activeGizmo(), mode = g?.mode ?? gizmo.mode, turns = g?.turns !== false;
-    for (const [id, m] of [['editMove','translate'],['editRotate','rotate'],['editOff','off']]) $(id).classList.toggle('on', mode === m);
+    for (const [id, m] of [['editMove','translate'],['editRotate','rotate'],['editOff','off'],['editSize','size']]) $(id).classList.toggle('on', mode === m);
+    // Size (the size tool plan): the normal view's pieces; dimmed, its tip saying why, where what is picked isn't sized here
+    const why = g && !g.pieces ? "what is picked in this view isn't sized" : selected ? sizeWhy() : null;
+    $('editSize').classList.toggle('dim', Boolean(why));
+    $('editSize').title = why ? `Size (H): ${why}` : SIZE_TITLE;
     $('editRotate').classList.toggle('dim', !turns);
     $('editRotate').title = turns ? ROTATE_TITLE : `Rotate (R): ${g.noTurn ?? 'what is picked doesn\'t turn'}`;
     snapButton();
@@ -131,6 +135,7 @@ export function createNavigation({ $, applyLighting, breakable, builderRecords, 
   }
   $('editMove').onclick = () => setGizmoMode('translate');
   $('editRotate').onclick = () => setGizmoMode('rotate');
+  $('editSize').onclick = () => sizeMode();
   $('editOff').onclick = () => setGizmoMode('off');
   $('editSpace').onclick = () => gizmo.toggleSpace();
   // The pivot (C): each piece's own origin, or the selection's centre (Discord feedback S4); remembered on this computer.
@@ -333,6 +338,7 @@ export function createNavigation({ $, applyLighting, breakable, builderRecords, 
     // while a light's handle is dragged, Escape puts it back and other keys wait
     if (lightDrag) { if (key === 'escape') endLightDrag(false); e.preventDefault(); return; }
     if (volumeDrag) { if (key === 'escape') endVolumeDrag(false); e.preventDefault(); return; }
+    if (sizeDrag) { if (key === 'escape') cancelSizeDrag(); e.preventDefault(); return; }
     if (coverDrag) { if (key === 'escape') endCoverDrag(false); e.preventDefault(); return; }
     if (wallDrag) { if (key === 'escape') endWallDrag(false); e.preventDefault(); return; }
     if (textureDrag) { if (key === 'escape') endTextureDrag(false); e.preventDefault(); return; }
@@ -448,6 +454,7 @@ export function createNavigation({ $, applyLighting, breakable, builderRecords, 
     else if (key === '[' || key === ']') { if (!turnSelection(key === ']' ? 1 : -1)) return; }
     else if (key === 't') { if (data && !e.repeat) setPickTool(!(pickTool || pickBox)); }
     else if (key === 'g') setGizmoMode('translate');
+    else if (key === 'h') sizeMode();
     else if (key === 'x') gizmo.toggleSpace();
     else if (key === 'c') togglePivot();
     else if (key === 'b') { if (!playArea.children.length) return; setPlayArea(!playArea.visible); }
@@ -459,6 +466,14 @@ export function createNavigation({ $, applyLighting, breakable, builderRecords, 
     e.preventDefault();
   });
 
+  // Size (H, the rail's button): the gizmo's Size mode, on the normal view's gizmo only (a view's things keep their own
+  // handles: the hint says so); with nothing the tool sizes picked it is on all the same, and the button dimmed says why.
+  function sizeMode() {
+    if (activeGizmo() && !activeGizmo().pieces) { flashHint('Size (H): what is picked in this view keeps its own handles'); return; }
+    setGizmoMode('size');
+    const why = selected ? sizeWhy() : null;
+    if (why) flashHint(`Size (H): ${why}`);
+  }
   // A quarter turn of the selection about the gizmo's pivot (`way` 1: to the right as seen from above, the game's yaw;
   // -1 to the left), one undo step, as a typed yaw turns it. False with nothing to turn.
   function turnSelection(way) {

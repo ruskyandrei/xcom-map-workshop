@@ -276,7 +276,8 @@ export function createGizmo({ world, camera, dom, orbit, roots, baseMatrix, onEd
     return true;
   }
   function show() {
-    const on = group.length > 0 && mode !== 'off' && !holds.size;
+    // (the Size mode shows the Size tool's handles in place of the arrows: size_tool.js)
+    const on = group.length > 0 && mode !== 'off' && mode !== 'size' && !holds.size;
     controls.enabled = on;
     helper.visible = on;
     // A building's box turns about the vertical only: no pitch or roll rings.

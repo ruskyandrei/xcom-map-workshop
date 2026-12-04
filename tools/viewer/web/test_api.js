@@ -43,7 +43,7 @@ export function createTestApi({ $, showOpen, precachePictures, pageTables, addVo
                                 likenessPane, stepLikenesses, listingsNow, liveKeys, loaded, madeRoot, mapEdits, mapPicture, mapSettingsState, sunState, previewSun, endSunEdit, memberOf,
                                 missionGizmo, missionProxy, missionsPanel, movedLandingActors, moveMissionGroup,
                                 newBuilding, openLookPicker, openPrefabDocument, outsideBox, ownVolumeLayer,
-                                pasteSnapshot, pasteVolumes, pick, pickAll, pickables, pickBoxEdge, pickEffect, pickLight,
+                                pasteSnapshot, pasteVolumes, pick, pickAll, sizeHandleScreens, typedSize, resetSize, sizeWhy, pickables, pickBoxEdge, pickEffect, pickLight,
                                 pickMovePoint, pickVolumeEdge, pickZone, placeMove, placeSpawn, plainLook, playArea,
                                 playWave, pointGizmo, prefabClip, prefabPlacementProblem, prefabRecords, projector,
                                 recipeOf, recordVolumes, refreshEffects, refreshPickBox, refreshSpawnMarkers, renderer,
@@ -143,6 +143,9 @@ export function createTestApi({ $, showOpen, precachePictures, pageTables, addVo
     // a piece's size (the size tool plan): what its root holds, and a size given to every root of its actor about its
     // pivot, its pose kept, as one undo step (false: nothing changed)
     sizeOf: id => roots.get(id)?.userData.sizeBy ?? null,
+    // the Size tool (size_tool.js): its handles on the screen, a typed dimension (game axis 0, 1, 2), Reset size, and why
+    // what is picked isn't sized (null: it is)
+    sizeHandles: () => sizeHandleScreens(), typedSize: (g, v) => typedSize(g, v), resetSize: () => resetSize(), sizeWhy: () => sizeWhy(),
     // every piece under a client point, nearest first: its id and its distance from the camera (a mirrored piece is
     // hit on its near face)
     hitsAt: (x, y) => pickAll(x, y).map(h => ({ id: h.object.userData.objectId, distance: h.distance })),

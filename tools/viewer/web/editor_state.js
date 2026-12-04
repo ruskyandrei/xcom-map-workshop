@@ -436,6 +436,10 @@ export function setSnapModeValue(next) { snapMode = next; }
 // handles take no press meanwhile.
 export let coverDrag = null;
 export function setCoverDrag(next) { coverDrag = next; }
+// The Size tool's drag of one of its face handles (size_tool.js, the size tool plan), or null: app.js's pointer handlers
+// and the keys read it.
+export let sizeDrag = null;
+export function setSizeDrag(next) { sizeDrag = next; }
 // The game's collision for line checks by mesh (collision.json), which the invisible floors measure the ground by
 // (cover_wiring.js's askLineCollision asks for the map's once): mesh id -> { simple: false } or { simple: true, solids
 // }, or null until it comes; a piece of another map read adds its meshes' (library_templates.js's libraryTemplate).

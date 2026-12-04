@@ -213,3 +213,114 @@ def check_mirror(browser, url, open_viewer):
     page.close()
     assert not errors, errors
     return result
+
+
+PANEL = "() => ['sizeX', 'sizeY', 'sizeZ'].map(id => Number(document.getElementById(id).value))"
+
+
+def handles(page):
+    return {h['key']: h for h in page.evaluate('() => viewer.sizeHandles()')}
+
+
+def drag_out(page, hs, key, pixels):
+    """Drag the handle `key` out from the piece by `pixels` along the line from its opposite handle to it."""
+    h = hs[key]
+    other = hs[key[0] + ('1' if key.endswith('-1') else '-1')]
+    (x, y), (ox, oy) = h['screen'], other['screen']
+    d = ((x - ox) ** 2 + (y - oy) ** 2) ** 0.5
+    ux, uy = (x - ox) / d, (y - oy) / d
+    page.mouse.move(x, y)
+    page.mouse.down()
+    page.mouse.move(x + ux * pixels / 2, y + uy * pixels / 2, steps=4)
+    page.mouse.move(x + ux * pixels, y + uy * pixels, steps=4)
+    page.mouse.up()
+
+
+def check_size_tool(browser, url, open_viewer):
+    errors = []
+    page = open_viewer(browser, url, errors)
+    pid = page.evaluate(PLAIN_PROP)
+    assert pid, 'no plain prop to size on this map'
+    page.evaluate('id => { viewer.select(id); viewer.frame(viewer.roots.get(id)); }', pid)
+    page.wait_for_timeout(300)
+    page.evaluate('document.activeElement?.blur?.()')
+    page.keyboard.press('h')
+    assert page.evaluate("() => viewer.gizmo.mode") == 'size' and 'on' in page.locator('#editSize').get_attribute('class')
+    assert not page.evaluate("() => viewer.gizmo.controls.enabled"), 'the arrows step aside'
+    hs = handles(page)
+    assert len(hs) == 6, hs
+    keys = sorted(hs)
+    # with Snap off: a face dragged out sizes it smoothly, the opposite face's handle staying where it was
+    page.evaluate("viewer.setSnapMode('off')")
+    hs = handles(page)
+    before, depth = page.evaluate(PANEL), page.evaluate("() => viewer.gizmo.undoDepth()")
+    plus = next(k for k in keys if k.startswith('0') and not k.endswith('-1'))
+    minus = next(k for k in keys if k.startswith('0') and k.endswith('-1'))
+    stay = hs[minus]['screen']
+    drag_out(page, hs, plus, 40)
+    after = page.evaluate(PANEL)
+    assert after[0] > before[0] + 1 and abs(after[1] - before[1]) < 0.05 and abs(after[2] - before[2]) < 0.05, (before, after)
+    moved = handles(page)[minus]['screen']
+    assert abs(moved[0] - stay[0]) < 1.5 and abs(moved[1] - stay[1]) < 1.5, ('the opposite face stays', stay, moved)
+    assert page.evaluate("() => viewer.gizmo.undoDepth()") == depth + 1, 'one undo step a drag'
+    size = page.evaluate('id => viewer.sizeOf(id)', pid)
+    assert size and abs(size[0] - after[0] / before[0]) < 1e-3 and size[1] == 1 and size[2] == 1, size
+    # tile snap: about a tile's drag of the other side grows it by exactly a tile
+    page.evaluate("viewer.setSnapMode('tile')")
+    hs = handles(page)
+    side = next(k for k in keys if k.startswith('2') and not k.endswith('-1'))     # (the viewer's z: the piece's own Y)
+    other = next(k for k in keys if k.startswith('2') and k.endswith('-1'))
+    (x, y), (ox, oy) = hs[side]['screen'], hs[other]['screen']
+    per = ((x - ox) ** 2 + (y - oy) ** 2) ** 0.5 / max(before[1], 1)        # (pixels per unit, roughly)
+    was = page.evaluate(PANEL)
+    drag_out(page, hs, side, per * 96 * 1.1)
+    now = page.evaluate(PANEL)
+    assert abs(now[1] - was[1] - 96) < 0.05 or abs(now[1] - was[1] - 192) < 0.05, ('by whole tiles', was, now)
+    # a typed size, with snap off: taken as typed
+    page.evaluate("viewer.setSnapMode('off')")
+    page.fill('#sizeZ', '33.3')
+    page.press('#sizeZ', 'Enter')
+    assert abs(page.evaluate(PANEL)[2] - 33.3) < 0.05, page.evaluate(PANEL)
+    # saved and read back
+    state = page.evaluate('() => viewer.editState()')
+    override = next(o for o in state['overrides'] if o['target']['actor'] == page.evaluate('id => viewer.roots.get(id).userData.source.actor', pid))
+    assert override['sizeBy'] == page.evaluate('id => viewer.sizeOf(id)', pid), override
+    page.evaluate('async s => { await viewer.applyState(s); }', state)
+    page.evaluate('id => viewer.select(id)', pid)
+    assert page.evaluate('() => viewer.editState()') == state
+    # Reset size: the map's own size where it stands
+    page.click('#sizeReset')
+    assert page.evaluate('id => viewer.sizeOf(id)', pid) is None and close(page.evaluate(PANEL), before, 0.05), page.evaluate(PANEL)
+    # two pieces turned differently: a drag along one axis would need shear, and changes nothing; with Link axes they
+    # size in proportion
+    second = page.evaluate("""id => { const s = viewer.roots.get(id).userData.source, all = [...viewer.roots.values()];
+      const r = all.find(r => !r.userData.source.added && r.visible && !r.userData.source.hidden && r.userData.source.id !== id
+        && ['XComLevelActor', 'StaticMeshActor'].includes(r.userData.source.actorClass) && !r.userData.source.prefab && !r.userData.source.partner
+        && ((r.userData.source.rotation[1] - s.rotation[1]) % 16384) !== 0 && all.filter(x => x.userData.source.actor === r.userData.source.actor).length === 1);
+      return r?.userData.source.id ?? null; }""", pid)
+    result = dict(piece=pid, width=[round(before[0], 2), round(after[0], 2)])
+    if second:
+        page.evaluate('([a, b]) => { viewer.select(a); viewer.select(b, true); }', [pid, second])
+        page.evaluate("viewer.gizmo.toggleSpace(); if (viewer.gizmo.space !== 'world') viewer.gizmo.toggleSpace();")
+        # (typed in the panel, which takes the drag's rule: the pieces may stand off the screen)
+        depth, width = page.evaluate("() => viewer.gizmo.undoDepth()"), page.evaluate(PANEL)[0]
+        assert not page.evaluate('w => viewer.typedSize(0, w + 50)', width), 'a size that would need shear changes nothing'
+        assert page.evaluate("() => viewer.gizmo.undoDepth()") == depth
+        page.check('#sizeLink')
+        assert page.evaluate('w => viewer.typedSize(0, w + 50)', width)
+        sizes = [page.evaluate('id => viewer.sizeOf(id)', i) for i in (pid, second)]
+        assert all(s and abs(s[0] - s[1]) < 1e-6 and abs(s[1] - s[2]) < 1e-6 and s[0] > 1 for s in sizes), sizes
+        page.uncheck('#sizeLink')
+        result['linked'] = sizes[0][0]
+    # a light picked: the Size button dimmed, saying why
+    page.evaluate('viewer.setNormalLights(true)')
+    lamp = page.evaluate("() => [...viewer.lightRoots.values()].find(r => r.visible && r.userData.source.layer === 'base')?.userData.source.id ?? null")
+    if lamp:
+        page.evaluate('id => viewer.select(id)', lamp)
+        page.wait_for_timeout(100)
+        assert 'dim' in page.locator('#editSize').get_attribute('class') and 'light' in page.locator('#editSize').get_attribute('title')
+    page.evaluate('viewer.setNormalLights(false)')
+    page.keyboard.press('g')
+    page.close()
+    assert not errors, errors
+    return result

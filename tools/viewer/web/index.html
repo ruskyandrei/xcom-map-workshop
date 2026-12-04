@@ -10,6 +10,7 @@
     <symbol id="i-gridsize" viewBox="0 0 24 24"><path d="M4.5 19.5v-11h11v11z"/><path d="M4.5 14h11M10 8.5v11"/><path d="M15.5 8.5l4-4M15 4.5h4.5V9"/></symbol>
     <symbol id="i-select" viewBox="0 0 24 24"><path d="M6 3.5l12.5 8-5.6 1.6-3 5.4z"/></symbol>
     <symbol id="i-move" viewBox="0 0 24 24"><path d="M12 3v18M3 12h18M12 3l-3 3M12 3l3 3M12 21l-3-3M12 21l3-3M3 12l3-3M3 12l3 3M21 12l-3-3M21 12l-3 3"/></symbol>
+    <symbol id="i-size" viewBox="0 0 24 24"><rect x="4" y="8" width="11" height="11" rx="1"/><path d="M15 13.5h3.2M9.5 8V4.8"/><circle cx="19.8" cy="13.5" r="1.6" fill="currentColor"/><circle cx="9.5" cy="3.2" r="1.6" fill="currentColor"/></symbol>
     <symbol id="i-mirror" viewBox="0 0 24 24"><path d="M12 3.5v17" stroke-dasharray="2 2"/><path d="M9.5 6.5v11L3.5 12z" fill="currentColor" fill-opacity=".45"/><path d="M14.5 6.5v11l6-5.5z"/></symbol>
     <symbol id="i-rotate" viewBox="0 0 24 24"><path d="M19.5 12a7.5 7.5 0 1 1-2.2-5.3"/><path d="M19 3.5v5h-5"/></symbol>
     <symbol id="i-world" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M4 12h16M12 4c3 3.2 3 12.8 0 16M12 4c-3 3.2-3 12.8 0 16"/></symbol>
@@ -75,6 +76,7 @@
       <button id="editOff" title="Select (V): click pieces without a gizmo" aria-label="Select"><svg class="i"><use href="#i-select"/></svg><kbd>V</kbd></button>
       <button id="editMove" title="Move (G)" aria-label="Move"><svg class="i"><use href="#i-move"/></svg><kbd>G</kbd></button>
       <button id="editRotate" title="Rotate (R)" aria-label="Rotate"><svg class="i"><use href="#i-rotate"/></svg><kbd>R</kbd></button>
+      <button id="editSize" title="Size (H): white handles stand out of the picked piece's six faces; drag one to size it, the opposite face staying, in Snap's steps. The panel's Size section takes an exact size" aria-label="Size"><svg class="i"><use href="#i-size"/></svg><kbd>H</kbd></button>
       <button id="editBox" class="modifier" title="Box select (T): drag a box over the ground, stretch it by its white dots and move it by the dot in its middle, then Select takes every piece whose middle is inside" aria-label="Box select" aria-pressed="false"><svg class="i"><use href="#i-boxselect"/></svg><kbd>T</kbd></button>
       <hr>
       <div class="railfly buildrail">
@@ -575,6 +577,23 @@
           <label>R<input id="rotR" type="number" step="any" aria-label="Roll"></label>
         </div>
         <div class="row alignto mirrorrow" role="group" aria-label="Mirror"><span class="alignlabel">Mirror</span><button id="mirrorX" type="button" class="x" title="Mirror X (Alt+X): what is picked mirrored across the plane through the pivot square to the gizmo's X axis (the world's X; with the piece's own axes, its own X). Shift+click: a mirrored copy, the original staying. One undo step"><svg class="i"><use href="#i-mirror"/></svg>X</button><button id="mirrorY" type="button" class="y" title="Mirror Y (Alt+Y): what is picked mirrored across the plane through the pivot square to the gizmo's Y axis (the world's Y; with the piece's own axes, its own Y). Shift+click: a mirrored copy, the original staying. One undo step"><svg class="i"><use href="#i-mirror"/></svg>Y</button><button id="mirrorZ" type="button" class="z" title="Mirror Z (Alt+Z): what is picked turned upside down across the level plane through the pivot (the gizmo's Z axis). Shift+click: a mirrored copy, the original staying. One undo step"><svg class="i"><use href="#i-mirror"/></svg>Z</button></div>
+      </details>
+      <details id="sizeBox" class="fold pose" data-fold="size" open hidden>
+        <summary class="posehead"><span class="headname">Size</span><span id="sizeSum" class="foldval"></span></summary>
+        <div class="xyz sizerow" title="Its size along its own axes in game units (with several pieces, the box round them in the gizmo's axes). A typed size is taken in Snap's steps, as a drag is, about the pivot">
+          <span class="xyzname">Size</span>
+          <label class="x">X<input id="sizeX" type="number" step="any" aria-label="Size X"></label>
+          <label class="y">Y<input id="sizeY" type="number" step="any" aria-label="Size Y"></label>
+          <label class="z">Z<input id="sizeZ" type="number" step="any" aria-label="Size Z"></label>
+        </div>
+        <div class="xyz sizefactors" title="Its size as a factor of the map's own (1: as the map has it). The mesh other pieces share is not changed">
+          <span></span><small id="sizeKX"></small><small id="sizeKY"></small><small id="sizeKZ"></small>
+        </div>
+        <div class="row sizefoot">
+          <label class="check" title="Link axes: a handle or a typed size sizes it in proportion about the pivot"><input id="sizeLink" type="checkbox"> Link axes</label>
+          <span class="spacer"></span>
+          <button id="sizeReset" type="button" title="Reset size: back to the map's own size, where it stands (its pose is kept); one undo step">Reset size</button>
+        </div>
       </details>
       <details id="sourceDetails" class="fold"><summary class="posehead"><span class="headname">Source</span><span id="sourceSum" class="foldval"></span></summary><dl id="sourceFields"></dl><button id="copyPaths" class="link" type="button" title="Copy the actor, mesh and material paths">Copy full paths</button></details>
     </section>

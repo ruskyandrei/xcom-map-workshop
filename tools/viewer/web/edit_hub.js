@@ -32,6 +32,7 @@ export const RUNS = {
     'floor-note',    // cover_wiring.js: an invisible floor's height over the ground, once a drag ends
     'piece-status',  // piece_status.js: the pose fields; while a gizmo handle is held, the drag's run and the end of this one;
                      // then the edit status, Delete, Undo, Redo, Reset and Reset all
+    'size-panel',    // size_tool.js: the piece panel's Size section (dimensions, factors, Reset size)
     'flags',         // flags_panel.js: the piece panel's Flags group
     'kind',          // select_kind.js: Select all of a kind
     'groups',        // groups.js: the group section (none for a building's box)
