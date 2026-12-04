@@ -122,7 +122,7 @@ def check_made_prefab(browser, url, open_viewer):
     # saved (the schema as it is now, 6), read back and placed again: each piece is what it was
     saved = page.evaluate("async () => viewer.savePrefab('Made pieces check')")
     doc = page.evaluate('id => viewer.prefabApi.load(id)', saved['id'])
-    assert doc['schemaVersion'] == 6, doc['schemaVersion']
+    assert doc['schemaVersion'] == 7, doc['schemaVersion']
     again = page.evaluate("""async ([id, along]) => {
       const T = await import('/vendor/three/three.module.js'), doc = await viewer.prefabApi.load(id), clip = await viewer.prefabClip(doc);
       if (clip.left.length) return { left: clip.left };

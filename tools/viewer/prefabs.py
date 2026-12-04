@@ -54,9 +54,10 @@ SCHEMA = 'xcom-map-workshop/prefab'
 # ground shape) and a broken copy's `blasts` and `breaksFurther` (review finding 6). 5: a building's floors as the
 # cursor's (`buildings[].cursorFloors`; the building cursor floors plan: an editor of before it says the prefab is
 # newer rather than refusing the key). 6: a copied prop built already broken (`state`: "damaged" or "destroyed", as a
-# project's added record has it; the broken props plan, S21). 1 to 5 are read too
-SCHEMA_VERSION = 6
-READ_VERSIONS = (1, 2, 3, 4, 5, 6)
+# project's added record has it; the broken props plan, S21). 7: a copied piece sized or mirrored (`sizeBy`: [x, y,
+# z], as a project's added record has it; the size tool plan). 1 to 6 are read too
+SCHEMA_VERSION = 7
+READ_VERSIONS = (1, 2, 3, 4, 5, 6, 7)
 STATES = ('damaged', 'destroyed')
 EFFECT_KINDS = ('effect', 'sound', 'flare')
 MAX_PARAMETERS = 64
@@ -289,12 +290,20 @@ def check_piece(piece, what):
     else:
         record(piece, ('actor', 'from', 'components', 'location', 'rotation'),
                ('prefab', 'partner', 'tinted', 'recipe', 'flags', 'generated', 'blasts', 'breaksFurther', 'hidesWithFloor',
-                'state'), what)
+                'state', 'sizeBy'), what)
         # (listed with its building's floor though it collides with nothing: true or absent, as a project's; F-148)
         if piece.get('hidesWithFloor', True) is not True: raise bad(f'{what}\'s hidesWithFloor is not true.')
         # (built already broken: damaged or destroyed, as a project's; whether the piece has that look is the compiler's)
         if 'state' in piece and piece['state'] not in STATES: raise bad(f'{what}\'s state is not damaged or destroyed.')
         if 'state' in piece and 'generated' in piece: raise bad(f'{what} is made from numbers: it has no state.')
+        # (sized or mirrored, the size tool plan: three numbers over the actor's own scale, none zero, as a project's;
+        # never on a piece made from numbers, which keeps sizes of its own)
+        if 'sizeBy' in piece:
+            size = piece['sizeBy']
+            if not isinstance(size, list) or len(size) != 3: raise bad(f"{what}'s size is not three numbers.")
+            for v in size:
+                if number(v, 1e4, f"{what}'s size") == 0: raise bad(f"{what}'s size is zero on an axis.")
+            if 'generated' in piece: raise bad(f'{what} is made from numbers: it is not sized this way.')
         check_made(piece, what)
         source = record(piece['from'], ('package', 'level', 'actor'), (), f'{what}\'s source', True)
         named(source['package'], PACKAGE, f'{what}\'s map')

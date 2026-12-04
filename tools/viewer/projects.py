@@ -39,9 +39,11 @@ SCHEMA = 'xcom-map-workshop/project'
 # (`atmosphere`: {fog?, postProcess?}) and its time of day (`sun`); 11: a piece listed with its building's floor though
 # it collides with nothing (`overrides[].hidesWithFloor`, `added[].hidesWithFloor`: true; F-148); 12: a prop built
 # already broken (`overrides[].state`, `added[].state`: "damaged" or "destroyed"; the broken props plan, S21); 13: Long
-# War's patch levels cleared on their own (`cleared.patches`; KB-39). 1 to 12 are read too, and saved as 13.
-SCHEMA_VERSION = 13
-READ_VERSIONS = (1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13)
+# War's patch levels cleared on their own (`cleared.patches`; KB-39); 14: a piece sized or mirrored
+# (`overrides[].sizeBy`, `added[].sizeBy`: [x, y, z] over the actor's own scale, negative mirrors; the size tool
+# plan). 1 to 13 are read too, and saved as 14.
+SCHEMA_VERSION = 14
+READ_VERSIONS = (1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14)
 # the parts a clear marks (the compiler's mission_edits.CLEAR_PARTS; the page's clear_parts.js CLEAR_PARTS)
 CLEAR_PARTS = ('pieces', 'lights', 'effects', 'triggers', 'patches')
 MAX_BYTES = 32 << 20

@@ -227,9 +227,10 @@ SCHEMA = 'xcom-map-workshop/project'
 # broken (`state` on an override or an added record: state_edits.py, the native edit's `pieceStates` lane and a copy's
 # `state`; the broken props plan, S21); a project of schema 11 builds as it did. 13: Long War's patch levels cleared on
 # their own (`cleared.patches`: mission_edits.cleared_mark, the records' dropPatches; KB-39); a project of schema 12
-# builds as it did.
-SCHEMA_VERSION = 13
-READ_VERSIONS = (1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13)
+# builds as it did. 14: a piece sized or mirrored (`sizeBy` on an override or an added piece's record: the size
+# tool plan); a project of schema 13 builds as it did.
+SCHEMA_VERSION = 14
+READ_VERSIONS = (1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14)
 # The families whose pieces can come from another map (private/plans/done/cross-map-assets-implementation-plan.md): plain
 # scenery since EXP-37; destructible props, collectibles, fracturing pieces, doors (one actor: a leaf, or a door
 # without a frame) and physics props since EXP-39 (11 November 2026); ladders since EXP-40 run 2 the same day; effects

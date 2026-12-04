@@ -107,9 +107,10 @@ class Gates(unittest.TestCase):
         # clear that keeps the triggers), 6 (what Long War Rebalance is told of the map), 7 (the diagonal cover the
         # project marks), 8 (a building's floors as the cursor's), 9 (the parts a clear takes), 10 (the map's fog
         # and colour), 11 (a piece listed with its building's floor), 12 (a prop built broken) and 13 (Long War's
-        # patch levels cleared on their own) read them as 3 does; a schema past them is refused
-        self.assertEqual((compiler.SCHEMA_VERSION, compiler.READ_VERSIONS), (13, (1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13)))
-        _, report = compile_project(document([], schemaVersion=14), effects_scene())
+        # patch levels cleared on their own) and 14 (a piece sized or mirrored) read them as 3 does; a schema past them
+        # is refused
+        self.assertEqual((compiler.SCHEMA_VERSION, compiler.READ_VERSIONS), (14, (1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14)))
+        _, report = compile_project(document([], schemaVersion=15), effects_scene())
         self.assertEqual(codes(report), ['schema'])
 
 

@@ -122,7 +122,10 @@ together in the editor and saved in the project (`groups`, section 4).
 - **What is kept:**
   - Scale and component offsets stay the source's. A component follows its actor:
     `render = actorMatrix(new pose) × actorMatrix(source pose)⁻¹ × source render matrix`.
-  - Scale editing is outside this slice.
+  - A piece sized or mirrored (schema 14, section 19) has its multiplier K between the two:
+    `render = actorMatrix(new pose) × K × actorMatrix(source pose)⁻¹ × source render matrix`, K being the
+    diagonal of `sizeBy` in the actor's own axes. The pose stays a rotation; K is held beside the matrix, never read
+    back from it.
 - **Precision:**
   - Locations to 1/10,000 unit.
   - Rotators to 1/1,000 native unit, made whole when within 1/1,000 of a whole number.
@@ -268,8 +271,8 @@ form when a size or its texture mapping is edited (`tools/viewer/web/made_free.j
 | `revision`, `savedAt`, `created` | Set by the server on each save. |
 | `source` | The base map: catalogue id, package file, SHA-256 and the exporter version it was edited on. |
 | `output` | The variant's map and edit-patch names. Fixed at the project's first save: the server gives a new project its name as one word, at most 24 characters, numbered when another project, build or package of the game installs has it (`patch_<map in lower case>` for the patch), and refuses a later save that changes them (tools/viewer/outputnames.py, projects.py). Save as under a new name makes a new project with names of its own; replacing a project keeps its own. Projects saved before 16 November 2026 keep theirs (the base map's, the project's and four digits of the id; up to 30 characters). The Build and the installs check them again against everything that holds names, and refuse what another project holds. |
-| `overrides` | Originals moved (`location`, `rotation`) or deleted (`deleted: true`), one record per actor, sorted by key. An actor not listed is as exported. Optional `hidesWithFloor: true` (schema 11), alone or with a pose: section 15. |
-| `added` | Added actors, sorted by output name. `id` is the entity's UUID. `actor` is its output name: `<template actor>_copy<serial>`, kept once given. `from` and `components` name the template. Optional `tinted: true` for a tinted spawn's copy (preview layouts only). Optional `hidesWithFloor: true` on a copy of a piece (schema 11): section 15. |
+| `overrides` | Originals moved (`location`, `rotation`) or deleted (`deleted: true`), one record per actor, sorted by key. An actor not listed is as exported. Optional `hidesWithFloor: true` (schema 11), alone or with a pose: section 15. Optional `sizeBy` (schema 14), alone or with a pose: section 19. |
+| `added` | Added actors, sorted by output name. `id` is the entity's UUID. `actor` is its output name: `<template actor>_copy<serial>`, kept once given. `from` and `components` name the template. Optional `tinted: true` for a tinted spawn's copy (preview layouts only). Optional `hidesWithFloor: true` on a copy of a piece (schema 11): section 15. Optional `sizeBy` on a copy of a piece (schema 14): section 19. |
 | `nextSerial` | The highest copy serial used. A new copy never reuses an output name, even one whose piece was deleted. |
 | `view` | The camera at the last save, in the viewer's basis. A convenience only: it never hides or changes pieces. |
 | `overrides[].flags`, `added[].flags` | Optional (schema 2, 16 November 2026; piece flags plan): the settings the game reads for a piece, as the user asked for them, only those asked: `walking` (blocks walking), `cover` (gives cover), `sight` (blocks sight), `floor` and `mouse` (the mouse picks it), each strictly `true` or `false`; never empty. An override may be flags alone, with no pose (the piece stays where the map has it), or flags with a pose. A deleted piece's flags are kept for an undo and not built (a note). A cover block, an invisible floor or a light has no flags (refused); a role the piece's class doesn't have is noted and left out. The compiler plans each request against the piece's settings as export 27 has them (`pieceFlags`; [piece_flags.py](../tools/viewer/piece_flags.py)): a flags-only override goes into the spec's `pieceFlags` object, written on the map's own actor by the Build ([native_copy.py](../tools/bake/native_copy.py) `set_roles`); a copy carries its flags to its clone. What each role writes, the prop's pathing gate (opening it writes the roles not asked for so they stay as they were, the companions) and what a role does not decide are in [research/native/piece-flags.md](native/piece-flags.md). |
@@ -1082,6 +1085,27 @@ Save a bug report ([bug_report.py](../tools/viewer/bug_report.py)) zips `README.
 `report.json` (`editorVersion`, `madeAt`, `project`, `parts`, `files`, `build`, `leftOut`, `trimmed`), `logs/` (this
 session's file and the one before, a long one cut to its first line and its newest part), `setup.json` (`settings`,
 `checks`), `project/` (the project as saved, `draft.json`) and `build/` (builds.py `report_files`), under 9.5 MB.
+
+## 19. A piece sized or mirrored (project schema 14, prefab schema 7)
+
+`sizeBy: [x, y, z]` on an override of one of the map's pieces (with a pose, or alone: the piece where the map has it)
+or on an added copy of a piece asks the Build to build the actor at that multiple of its own scale (the size tool
+plan). The three values are finite and none is zero; they are in the actor's own axes (its rotator's X forward, Y
+right and Z up) and apply once, at the actor, over all its components. The built actor's `DrawScale3D` is the
+donor's times them, axis by axis (the property written where only the archetype has it); its `DrawScale`, its
+components' own scales, rotations and offsets stay as they are. Each component is then placed at
+T(location) · R(rotation) · diag(DrawScale · DrawScale3D · sizeBy) · its component transform. A negative value
+mirrors that axis: a piece mirrored across any plane is a proper rotation and one axis of its multiplier negated
+(with F the reflection, A the pose, D a flip of one of the actor's own axes and K the multiplier,
+F·A·K = (F·A·D)·(D·K)), so a pose is always a rotation and a mirror needs no shear. Absent, or 1 on each axis: the
+donor's scale. Saved to 1/1,000,000.
+
+It is never on a cover block, a light, an effect, a sound, a spawn point, a box or a piece made from numbers: those
+keep their own sizes, and the Mirror command mirrors them in their numbers. The page's validators (project.js
+`validOverride`, `validAdded`) take it on a copy of a piece and on an override of a map's piece; prefabs.py checks a
+prefab piece's. Schema 1 to 13 read as they are; an editor of before schema 14 refuses the project rather than
+build the old size. The page holds the multiplier beside a piece's matrix (its root's `userData.sizeBy`) and writes
+it only where it is not 1 on each axis.
 
 ## What E0 still lacks
 

@@ -6,12 +6,14 @@
 // prefab_place.js makes a prefab of a selection and a clip to place of a prefab.
 // 2: a copied piece's flags (`flags`; piece flags plan). 3: effects and sounds (pieces with a `kind`: effects and
 // sounds plan, stage FX6a; a lens flare is one more kind since FX6b). 4: a piece made from numbers (`generated`) and a
-// broken copy's `blasts` (review finding 6: piece_records.js). A prefab of schema 1 to 3 opens, and saves as 4.
+// broken copy's `blasts` (review finding 6: piece_records.js). 5: a building's floors as the cursor's. 6: a copied
+// prop built already broken (`state`). 7: a copied piece sized or mirrored (`sizeBy`; the size tool plan). A prefab
+// of schema 1 to 6 opens, and saves as 7.
 import { draftQuery } from './project.js';
 import { call, sendPng } from './api.js';
 import { plural } from './dom_words.js';
 
-export const SCHEMA = 'xcom-map-workshop/prefab', SCHEMA_VERSION = 6;
+export const SCHEMA = 'xcom-map-workshop/prefab', SCHEMA_VERSION = 7;
 
 const at = id => `/prefabs/${encodeURIComponent(id)}`;
 export const api = {
