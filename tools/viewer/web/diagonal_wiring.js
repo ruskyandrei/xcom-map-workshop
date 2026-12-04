@@ -47,6 +47,7 @@ import { patchesDropped } from './clear_parts.js';
 import { ADDED_KINDS } from './missions.js';
 import { spawnKey } from './spawns_view.js';
 import { targetKey } from './project.js';
+import { mirroredToward } from './mirror_rules.js';
 import { HANDLE_PICK, gameToView } from './handles.js';
 import { tileCorner } from './map_grid.js';
 import { createViewGizmo } from './view_gizmo.js';
@@ -385,6 +386,34 @@ export function createDiagonalWiring({ $, camera, controls, flashHint, gizmo, gr
     if (count) commit(next, `Turned ${count === 1 ? 'the mark' : `${count} marks`} a quarter`);
     return true;
   }
+  // The Mirror command (mirror.js, the size tool plan): the picked marks across the world's upright plane square to
+  // `axis` (0: x, 1: y) through the tile line or tile middle halfway across their tiles, so tiles land on tiles: each
+  // to its mirrored tile, its corners the mirrored ones; one undo step. False with nothing picked here.
+  function mirrorPicked(axis) {
+    if (!editable() || !picked.size) return false;
+    if (axis > 1) { flashHint('A diagonal cover mark belongs to its tile: Mirror X or Y mirrors it'); return true; }
+    const list = marks().filter(x => picked.has(x.key) && x.kind !== 'deleted' && !withCopy(x));
+    if (!list.length) { flashHint('A mark a copy carries goes with the copy: mirror the copy'); return true; }
+    const span = list.map(m => m.tile[axis]), sum = Math.min(...span) + Math.max(...span);
+    const toTile = t => { const out = [...t]; out[axis] = sum - t[axis]; return out; };
+    let next = projectDiagonal;
+    // (each moved once its mirrored tile is free, a tile having one mark)
+    const waiting = list.filter(m => tileKey(toTile(m.tile)) !== tileKey(m.tile));
+    for (let progress = true; waiting.length && progress;) {
+      progress = false;
+      for (const m of [...waiting]) {
+        const moved = moveMark(data, next, corner(), m.tile, toTile(m.tile), diagonalCarried);
+        if (moved) { next = moved; waiting.splice(waiting.indexOf(m), 1); progress = true; }
+      }
+    }
+    if (waiting.length) { flashHint('Not mirrored: a mark would land on a tile that has another mark'); return true; }
+    for (const m of list) {
+      const turned = setCorners(data, next, corner(), toTile(m.tile), mirroredToward(m.toward, axis), diagonalCarried, mirroredToward(m.low, axis));
+      if (turned) next = turned;
+    }
+    commit(next, `Mirrored ${list.length === 1 ? 'the mark' : `${list.length} marks`} across ${axis === 0 ? 'X' : 'Y'}`, list.map(m => tileKey(toTile(m.tile))));
+    return true;
+  }
   function deletePicked() {
     if (!editable() || !picked.size) return false;
     let next = projectDiagonal, count = 0;
@@ -703,7 +732,7 @@ export function createDiagonalWiring({ $, camera, controls, flashHint, gizmo, gr
   onHub('edit', 'diagonal', refresh);
   onHub('scene', 'diagonal', refresh);
 
-  return { deletePicked, diagonalClick, diagonalEntries, markClip, diagonalGizmo: () => ({ enabled: markGizmo.enabled, shown: markGizmoHelper.visible,
+  return { deletePicked, diagonalClick, diagonalEntries, markClip, mirrorPicked, diagonalGizmo: () => ({ enabled: markGizmo.enabled, shown: markGizmoHelper.visible,
                                                                     axis: markGizmo.axis, dragging: markGizmo.dragging,
                                                                     at: [proxy.position.x, proxy.position.z, proxy.position.y] }),
            diagonalKey, diagonalPlacing: () => adding, drawDiagonal: draw, hoverDiagonal,

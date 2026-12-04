@@ -19,7 +19,7 @@
 // tops); what other areas read or set (the view's switch, the Normal button's, the picked zone, the project's zones,
 // whether a click places one) is editor_state.js's.
 import * as THREE from 'three';
-import { LEVEL, TILE } from './constants.js';
+import { LEVEL, QUARTER, TILE } from './constants.js';
 import { projectsAvailable } from './document_session.js';
 import { onHub, runHub } from './edit_hub.js';
 import { builderMode, cleared, data, diagonalOn, effectsOn, landingZones, lightsOn, normalZones, pickedSpawn, pickedZone,
@@ -29,6 +29,7 @@ import { builderMode, cleared, data, diagonalOn, effectsOn, landingZones, lights
 import { tileCorner } from './map_grid.js';
 import { zoneServes } from './missions.js';
 import { uuid } from './project.js';
+import { mirroredYaw } from './mirror_rules.js';
 import { showMapMenu } from './scene_start.js';
 import { DIRECTIONS as ZONE_DIRECTIONS, draggedHeight, evacBox, explicitEw, groundOf, landingUnmoved, markedEw, ownLandings,
          ownSlots, placedZone, soldierSpots, turn as turnBy, unheldActors, yawOf } from './spawns.js';
@@ -400,6 +401,19 @@ export function createZonesWiring({ $, banner, camera, controls, copyThing, edit
   const zoneTurn = (k, dir) => (zones => { zones[k] = { ...zones[k], direction: ZONE_DIRECTIONS[(ZONE_DIRECTIONS.indexOf(zones[k].direction) + dir + 4) % 4] }; return zones; });
   $('landingPlay').onclick = landHere;
   const turnZone = dir => changeZone(pickedZone, (zones, k) => zoneTurn(k, dir)(zones), 'Turned the landing zone');
+  // The Mirror command (mirror.js, the size tool plan) on the picked zone: it stays where it lands (the plane goes
+  // through it) and faces the mirrored way across the world's upright plane square to `axis`, by quarter turns as a
+  // zone turns; one undo step. False with no zone picked here.
+  function mirrorZone(axis) {
+    const z = zonesPickedHere() ? pickedZoneNow() : null;
+    if (!z) return false;
+    if (axis > 1) { flashHint('A landing zone lands on the ground: Mirror X or Y mirrors its facing'); return true; }
+    const yaw = yawOf(z.direction), quarters = ((Math.round((mirroredYaw(yaw, axis) - yaw) / QUARTER) % 4) + 4) % 4;
+    if (!quarters) { flashHint('Mirrored where it lands, it faces as it faced'); return true; }
+    changeZone(pickedZone, (zones, k) => { let out = zones; for (let n = 0; n < quarters; n++) out = zoneTurn(k, 1)(out); return out; },
+               `Mirrored the landing zone: it faces ${zoneTurn(0, quarters)([{ direction: z.direction }])[0].direction}`);
+    return true;
+  }
   // The picked zone as a copy carries it (Ctrl+C, Ctrl+X, the panel's Copy): its fields but its name and the plain EW
   // and Long War marks (a copy is Long War's, as copyZone makes it), and where it stands; null with none picked.
   function zoneClip() {
@@ -505,6 +519,6 @@ export function createZonesWiring({ $, banner, camera, controls, copyThing, edit
 
   return { carried, zoneClip, clearedChanged, copyZone, deleteZone, explicitZones, movedLandingActors, pickZone,
            placeZone, placeZoneGizmo, refreshLandingZones, setNormalZones, setZones, setZonesShown, showLandingLayer,
-           startZonePlacing, stopZonePlacing, turnZone, zoneEntries, zoneFootprint, zoneGizmo, zoneGizmoHelper,
+           startZonePlacing, stopZonePlacing, turnZone, mirrorZone, zoneEntries, zoneFootprint, zoneGizmo, zoneGizmoHelper,
            zoneGizmoWanted, zoneHit, zoneProxy, zonesAt, zonesPickedHere, zoneSoldiers, zoneState };
 }

@@ -33,6 +33,7 @@ import { activeMapId, builderMode, data, effectsOn, families, lightsOn, missionD
          streamSet, volumesOn, zonesOn } from './editor_state.js';
 import { scaleMarker } from './lights_view.js';
 import { uuid, validSpawnRules } from './project.js';
+import { mirroredYaw } from './mirror_rules.js';
 import { consumerWords, fromWords, useLines } from './spawn_rules.js';
 import { addFacingPointer, addPlace, addTemplate, baseEditWords, boxMiddle, boxWords, copyEntry, copyMarkerRecord,
          copyRecord, copyTemplateWhy, deletedEntry, editCopy, editSpawn, FAMILIES, familyOf, identityLines, KINDS,
@@ -328,6 +329,22 @@ export function createSpawnsWiring({ $, boxEdgeAt, camera, controls, flashHint, 
     const m = missionMoveOf(e.stream, e.record.actor);
     if (m?.deleted) return null;
     return m ? m.rotation[1] : e.record.savesRotation || spawnMovable(e) ? Math.round(e.record.rotation?.[1] ?? 0) : null;
+  }
+  // The Mirror command (mirror.js, the size tool plan) on a picked spawn point: it stays on its tile (the plane goes
+  // through it), and a drop-in point faces the mirrored way across the world's upright plane square to `axis`; one
+  // undo step. A pod's facing aims nothing, and a no-spawn volume mirrored on itself is the same box: the hint says so.
+  // False where the point isn't one the project edits.
+  function mirrorSpawn(key, axis) {
+    const e = spawnEntry(key);
+    if (!e || !['base', 'copy'].includes(e.layer) || !spawnMovable(e)) return false;
+    if (axis > 1) { flashHint('A spawn point stands on its tile: Mirror X or Y mirrors its facing'); return true; }
+    const yaw = spawnFacing(e);
+    if (yaw === null) { flashHint('Mirrored on its own tile, it stands as it stood: only a drop-in point has a facing to mirror'); return true; }
+    const turn = ((mirroredYaw(yaw, axis) - yaw) % 65536 + 98304) % 65536 - 32768;
+    if (!turn) { flashHint('Mirrored on its own tile, it faces as it faced'); return true; }
+    const words = `Mirrored: it faces the mirrored way (${axis === 0 ? 'X' : 'Y'})`;
+    if (e.layer === 'copy') editSpawnCopy(e.record.actor, { turn }, words); else editBaseSpawn(e.record.actor, { turn }, words);
+    return true;
   }
   // the project's copies as the view's entries (SP7): `copy|${actor}`, layer 'copy', their template's record under their
   // own name (spawns_view.js copyMarkerRecord)
@@ -804,7 +821,7 @@ export function createSpawnsWiring({ $, boxEdgeAt, camera, controls, flashHint, 
   // A no-spawn volume's box dragged by a face handle (the edit hub's spawn-box run): the markers.
   onHub('spawn-box', 'spawns', () => { refreshSpawnMarkers(); });
 
-  return { baseSpawnOf, bombHelperFix, copySpawn, spawnClip, deleteSpawn, editBaseSpawn, editedCopies,
+  return { baseSpawnOf, bombHelperFix, copySpawn, spawnClip, deleteSpawn, editBaseSpawn, editedCopies, mirrorSpawn,
            editedSpawns, editSpawnCopy, loadSpawnRules, missionFloorLost, missionGizmo, missionGizmoWanted, missionKey,
            missionOverrides, missionProxy, missionReached, moveMissionGroup, NORMAL_SPAWNS, pickSpawnBox, pickSpawnMarker,
            spawnBoxesAt, spawnMarkersAt,

@@ -83,6 +83,7 @@ import { createHandles, HANDLE_PICK } from './handles.js';
 import { showImportNotes, showLinked, showSceneMenus, showSceneTitle } from './scene_start.js';
 import { createTestApi } from './test_api.js';
 import { createNavigation } from './navigation.js';
+import { createMirror } from './mirror.js';
 import { createLoading } from './loading.js';
 import { createHints } from './hints.js';
 import { createBusy } from './busy.js';
@@ -746,7 +747,7 @@ const { spawnClip, baseSpawnOf, bombHelperFix, copySpawn, deleteSpawn, editBaseS
         setNormalSpawns, setPickedSpawn, setSpawnRule, setSpawnsShown, showSpawn, spawnAddEntries, spawnAt, spawnBoxNow,
         spawnClick, spawnCopyRecords, spawnDeleted, spawnEntry, spawnFamilyBuilds, spawnLayer, spawnMovable,
         spawnPanel, spawnsAvailable, spawnsShown, startSpawnPlacing, stopSpawnPlacing, streamObjects, syncSpawnFilters,
-        syncSpawnRule, TURNED_KINDS } = createSpawnsWiring({
+        syncSpawnRule, TURNED_KINDS, mirrorSpawn } = createSpawnsWiring({
   $, boxEdgeAt, camera, controls, flashHint, floorStays, gizmo, groundHeight, headerMission, headerMissions,
   movedMatrix, pick, projectsAvailable, rayAt, renderer, restingHint, setLightsShown, tileCorner, world,
   // (made further down: called through, since they are not made yet while this runs)
@@ -777,7 +778,7 @@ const { addedEffect, addedEffectOf, addEffectRoots, applyEffectRecord, buildEffe
 // zones changed and added, and what follows a change of the cleared mark.
 const { zoneClip, carried, clearedChanged, copyZone, deleteZone, explicitZones, movedLandingActors, pickZone,
         placeZone, placeZoneGizmo, refreshLandingZones, setNormalZones, setZones, setZonesShown, showLandingLayer,
-        startZonePlacing, stopZonePlacing, turnZone, zoneEntries, zoneFootprint, zoneGizmo, zoneGizmoHelper,
+        startZonePlacing, stopZonePlacing, turnZone, mirrorZone, zoneEntries, zoneFootprint, zoneGizmo, zoneGizmoHelper,
         zoneGizmoWanted, zoneHit, zoneProxy, zonesAt, zonesPickedHere, zoneSoldiers, zoneState } = createZonesWiring({
   $, banner, camera, controls, editChanged, flashHint, floorStays, gizmo, groundHeight, headerMission,
   isLanding, landHere, LANDING_SHOWN, landingLayer, ownSize, projectChanged, rayAt, renderer, restingHint,
@@ -833,7 +834,7 @@ const { lightButton, setNormalView, syncLights, viewByKey } = createViews({
 // deleted, the Add panel's Diagonal cover entry and its placing, its panel; after
 // the views, whose switches it calls.
 const { deletePicked, markClip, diagonalClick, diagonalEntries, diagonalGizmo, diagonalKey, drawDiagonal, hoverDiagonal,
-        diagonalWarnings, pickedMarks, setDiagonalShown, startDiagonalPlacing, stopDiagonalPlacing } = createDiagonalWiring({
+        diagonalWarnings, mirrorPicked, pickedMarks, setDiagonalShown, startDiagonalPlacing, stopDiagonalPlacing } = createDiagonalWiring({
   $, camera, controls, flashHint, gizmo, groundAt: (x, y, fromZ) => groundAt(x, y, fromZ), lightButton, pickables, projector,
   projectsAvailable, rayAt, renderer, restingHint: () => restingHint(), select, setEffectsShown,
   setLightsShown, setSpawnsShown, setVolumesShown, setZonesShown, stopPickBox, world });
@@ -907,6 +908,15 @@ const { endTextureDrag, hoverTextureHandle, moveTextureDrag, pickSurface, showFa
         textureHandleNear, textureHandleScreens, texturePanel, textureSurfaceAt, updateTextureHandles } = createMadeMapping({
   $, applyWall, applyWallSoon, camera, changeWall, dropQueuedWall, editChanged, flashHint, gizmo, handleWall, pick,
   projector, rayAt, renderer, restingHint, setWall, showPop, volumeHint, wallState, world });
+// The Mirror command (mirror.js, the size tool plan): what is picked reflected across the gizmo's pivot plane, one undo
+// step; the Place fold's Mirror buttons and Alt+X, Alt+Y and Alt+Z start it (Shift: a mirrored copy).
+const { mirror } = createMirror({
+  coverRecipe: () => coverRecipe(), flashHint, gizmo, mirroredMade: null, pasteSnapshot, snapshot, applyWall, wallState,
+  gridOrigin: () => { const o = gridOrigin(); return o ? [o[0], o[1], data?.tileGrid?.origin?.[2] ?? 0] : null; },
+  // (what the game keeps per tile, picked in its own view: the marks, a landing zone, a spawn point mirror themselves)
+  perTile: axis => (selected && gizmo.selection().length ? null
+    : diagonalOn && pickedMarks().length ? mirrorPicked(axis) : (pickedZone && mirrorZone(axis)) || (pickedSpawn && mirrorSpawn(pickedSpawn, axis)) || null) });
+for (const [k, axis] of [['mirrorX', 0], ['mirrorY', 1], ['mirrorZ', 2]]) $(k).onclick = e => mirror(axis, { copy: e.shiftKey });
 // The piece panel's sections of a made piece (made_panel.js): the Wall, Floor, Ground and Room sections, with the
 // openings and holes, and what their buttons do.
 const { addWallOpening, deleteWallOpening, groundPanel, roomOfSelection, slabPanel,
@@ -1483,7 +1493,7 @@ const { frame, panCamera, setSnapMode, syncTools } = createNavigation({
   setSolo, setSpawnsShown, setVolumesShown, setVolumeTool, setZonesShown, showFileDialog, stepWheel, addLarge, setAddLarge,
   showOpen, showPieces, showPop, spawnDeleted, spawnEntry, spawnMovable, startBreak, startLookPick, stepSurface, stopBreak,
   stopLookPick, stopPickBox, stopPlacing, stopSpawnPlacing, stopWallDrawing, stopZonePlacing, sun, takePickBox,
-  TURNED_KINDS, turnZone, undoStep, viewByKey, volumePanel, wallGhost, wallHint, diagonalKey,
+  TURNED_KINDS, turnZone, undoStep, viewByKey, volumePanel, wallGhost, wallHint, diagonalKey, mirror,
   // (a let startScene sets: called through)
   applyLighting: () => applyLighting() });
 window.addEventListener('beforeunload', e => { if (!leaving && unsavedDocument()) e.preventDefault(); });

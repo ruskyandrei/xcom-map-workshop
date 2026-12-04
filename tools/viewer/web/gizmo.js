@@ -430,6 +430,9 @@ export function createGizmo({ world, camera, dom, orbit, roots, baseMatrix, onEd
     homeMatrix,
     /** Every root that moves with the current selection. */
     selection() { return group; },
+    /** Where the handles stand (viewer space): the pivot (the active piece's own, or the selection's middle: the C key's
+     *  setting) and the axes they show, as { position, quaternion }; null with nothing picked. The Mirror command's plane. */
+    pivotFrame() { if (!group.length) return null; placeProxy(); return { position: proxy.position.clone(), quaternion: proxy.quaternion.clone() }; },
     /** These roots split into what moves as one: an actor's components, a locked group, and with linked pieces on, its
      *  linked pieces. */
     units(list) {

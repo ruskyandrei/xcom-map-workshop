@@ -49,7 +49,7 @@ export function createNavigation({ $, applyLighting, breakable, builderRecords, 
                                    spawnDeleted, spawnEntry, spawnMovable, startBreak, startLookPick, stepSurface, stopBreak,
                                    stopLookPick, stopPickBox, stopPlacing, stopSpawnPlacing, stopWallDrawing,
                                    stopZonePlacing, sun, takePickBox, TURNED_KINDS, turnZone, undoStep, viewByKey, volumePanel,
-                                   wallGhost, wallHint, diagonalKey }) {
+                                   wallGhost, wallHint, diagonalKey, mirror }) {
   // The gizmo's buttons by the gizmo that is up: its mode lit, Rotate dimmed (its click and R saying why) where what is
   // picked doesn't turn, and the snap button's step in force
   const ROTATE_TITLE = $('editRotate').title;
@@ -425,6 +425,10 @@ export function createNavigation({ $, applyLighting, breakable, builderRecords, 
       else if (selected) select(null);
       else if (ownSet.size || (ownPicked && !volumesOn)) { ownSet.clear(); setOwnPickedValue(null); refreshVolumes(); volumePanel(); }
       else return;
+    }
+    // Alt+X, Alt+Y, Alt+Z: Mirror across the gizmo's axis (mirror.js; Shift too: a mirrored copy)
+    else if (e.altKey && !e.ctrlKey && !e.metaKey && ['x', 'y', 'z'].includes(key) && !placing && !e.repeat) {
+      mirror(['x', 'y', 'z'].indexOf(key), { copy: e.shiftKey });
     }
     else if (e.altKey) return;
     // a view's key with Shift (views.js VIEWS): the view on, or off again

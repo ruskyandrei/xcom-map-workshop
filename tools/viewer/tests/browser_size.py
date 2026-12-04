@@ -7,6 +7,11 @@ browser_smoke.py --only <name> on a server of its own, never the main one.
   over (a negative determinant) and a click on its middle still picks it, by its near face; copied, the copy's record
   has the size and the copy stands sized; the state read back (applyState) puts every piece where it stood at its size;
   Reset pose keeps the size, and undo takes the size back.
+- mirror (stage M): a turned prop already sized mirrored by the Place fold's Mirror X about its own pivot with the
+  world's axes, and Mirror Y with its own axes (the X key): each mirrors one of its own axes and keeps it a rotation, the
+  box reflected across the pivot's plane; twice each, it stands as it stood. A door is mirrored by its place and facing
+  only (no size). Shift+click makes a mirrored copy, the original staying, the copy picked: one undo step. Undo takes a
+  mirror back; the state read back holds every mirror.
 """
 
 # One of the map's own pieces that sizes plainly: a single-component level piece or static mesh, drawn, not linked to
@@ -104,3 +109,107 @@ def check_sized(browser, url, open_viewer):
     page.close()
     assert not errors, errors
     return dict(piece=pid, near=round(hits[0]['distance'], 1), centre=round(centre, 1))
+
+
+MATRIX = "id => [...viewer.roots.get(id).matrix.elements]"
+BOX_OF = "id => viewer.pieceBox(id)"
+
+
+def mirrored_x(box, at):
+    return [2 * at - box[1], 2 * at - box[0]] + box[2:]
+
+
+def check_mirror(browser, url, open_viewer):
+    errors = []
+    page = open_viewer(browser, url, errors)
+    pid = page.evaluate(PLAIN_PROP)
+    assert pid, 'no plain prop to mirror on this map'
+    page.evaluate('id => viewer.select(id)', pid)
+    assert page.evaluate('id => viewer.sizePiece(id, [1.25, 1, 1])', pid)
+    start, box = page.evaluate(MATRIX, pid), page.evaluate(BOX_OF, pid)
+    at = page.evaluate("() => viewer.gizmo.pose().location[0]")
+    # Mirror X with the world's axes, about its own pivot: the box reflected across x = the pivot's x
+    assert page.evaluate("() => viewer.gizmo.space") == 'world'
+    page.click('#mirrorX')
+    once = page.evaluate(STATE_OF, pid)
+    assert once['det'] < 0 and once['sizeBy'] and sum(1 for v in once['sizeBy'] if v < 0) == 1, once['sizeBy']
+    assert close(once['box'], mirrored_x(box, at), 0.5), (box, once['box'], at)
+    assert once['override']['sizeBy'] == once['sizeBy'], once['override']
+    page.click('#mirrorX')
+    assert close(page.evaluate(MATRIX, pid), start, 1e-3) and page.evaluate('id => viewer.sizeOf(id)', pid) == [1.25, 1, 1], 'twice: as it stood'
+    # Mirror Y with its own axes (the X key toggles them): its own Y flipped, its rotation unchanged
+    page.evaluate("() => viewer.gizmo.toggleSpace()")
+    rotation = page.evaluate("() => viewer.gizmo.pose().rotation")
+    page.click('#mirrorY')
+    own = page.evaluate(STATE_OF, pid)
+    assert own['sizeBy'] == [1.25, -1, 1] and close(own['pose']['rotation'], rotation, 1e-3), own
+    page.click('#mirrorY')
+    assert close(page.evaluate(MATRIX, pid), start, 1e-3), 'twice on its own axis: as it stood'
+    page.evaluate("() => viewer.gizmo.toggleSpace()")
+    # undo takes the last mirror back; redo does it again
+    page.evaluate("() => viewer.gizmo.undo()")
+    assert page.evaluate('id => viewer.sizeOf(id)', pid) == [1.25, -1, 1]
+    page.evaluate("() => viewer.gizmo.redo()")
+    assert page.evaluate('id => viewer.sizeOf(id)', pid) == [1.25, 1, 1]
+    # a mirrored copy: the original stays, the copy is picked, mirrored, one undo step
+    depth = page.evaluate("() => viewer.gizmo.undoDepth()")
+    page.click('#mirrorX', modifiers=['Shift'])
+    page.wait_for_function("id => viewer.gizmo.picks().ids.length && viewer.gizmo.picks().ids[0] !== id", arg=pid)
+    copy = page.evaluate("""() => { const id = viewer.gizmo.picks().ids[0], r = viewer.roots.get(id);
+      return { id, added: Boolean(r.userData.source.added), sizeBy: viewer.sizeOf(id), det: r.matrix.determinant(), box: viewer.pieceBox(id) }; }""")
+    assert copy['added'] and copy['det'] < 0 and copy['sizeBy'] and sum(1 for v in copy['sizeBy'] if v < 0) == 1, copy
+    assert close(copy['box'], mirrored_x(box, at), 0.5), (copy['box'], box)
+    assert close(page.evaluate(MATRIX, pid), start, 1e-3), 'the original stays'
+    assert page.evaluate("() => viewer.gizmo.undoDepth()") == depth + 1, 'one undo step'
+    # the state read back holds the copy's mirror
+    state = page.evaluate('() => viewer.editState()')
+    page.evaluate('async s => { await viewer.applyState(s); }', state)
+    assert page.evaluate('() => viewer.editState()') == state
+    # a door: its place and facing only, no size
+    door = page.evaluate("""() => [...viewer.roots.values()].find(r => !r.userData.source.added && r.visible
+      && r.userData.source.actorClass === 'XComInteractiveLevelActor')?.userData.source.id ?? null""")
+    result = dict(piece=pid, copy=copy['sizeBy'])
+    # a light picked with the prop, mirrored by Alt+X: its place reflected across the prop's pivot plane and its forward
+    # axis the mirrored direction, its matrix still a rotation (a light has no left and right)
+    page.evaluate('viewer.setNormalLights(true)')
+    lamp = page.evaluate("""() => [...viewer.lightRoots.values()].find(r => r.visible && r.userData.source.layer === 'base'
+      && !r.userData.source.referencedBy?.length && r.userData.source.kind === 'spot')?.userData.source.id ?? null""")
+    if lamp:
+        page.evaluate('([a, b]) => { viewer.select(a); viewer.select(b, true); }', [pid, lamp])
+        if len(page.evaluate('() => viewer.gizmo.picks().ids')) == 2:
+            light = "id => { const m = viewer.lightRoots.get(id).matrix, e = m.elements; return { at: [e[12], e[14], e[13]], forward: [e[0], e[2], e[1]], det: m.determinant() }; }"
+            was, pivot = page.evaluate(light, lamp), page.evaluate("() => viewer.gizmo.pose().location")
+            page.evaluate('document.activeElement?.blur?.()')
+            page.keyboard.press('Alt+X')
+            now = page.evaluate(light, lamp)
+            assert abs(now['at'][0] - (2 * pivot[0] - was['at'][0])) < 1e-2 and close(now['at'][1:], was['at'][1:], 1e-2), (was, now, pivot)
+            assert close(now['forward'], [-was['forward'][0]] + was['forward'][1:], 1e-4) and now['det'] > 0, (was, now)
+            page.keyboard.press('Control+z')
+            assert close(page.evaluate(light, lamp)['at'], was['at'], 1e-3)
+            result['light'] = lamp
+    page.evaluate('viewer.setNormalLights(false)')
+    # a drop-in point picked in the Spawns view: on its own tile it stays, facing the mirrored way (one undo step)
+    page.evaluate('viewer.select(null); viewer.setSpawnsShown(true)')
+    drop = page.evaluate("""() => { const s = viewer.spawns().find(s => s.kind === 'dropIn' && s.layer === 'base');
+      const o = s && (viewer.data.spawns ?? []).find(o => o.actor === s.actor); return s && o ? { key: s.key, actor: s.actor, yaw: Math.round(o.rotation?.[1] ?? 0) } : null; }""")
+    if drop:
+        page.evaluate('k => viewer.pickSpawn(k)', drop['key'])
+        page.evaluate('document.activeElement?.blur?.()')
+        page.keyboard.press('Alt+X')
+        moved = page.evaluate("a => viewer.missionMoves().find(m => m.actor === a) ?? null", drop['actor'])
+        want = (32768 - drop['yaw']) % 65536
+        if want != drop['yaw'] % 65536:
+            assert moved and moved['rotation'][1] % 65536 == want, (drop, moved)
+        page.keyboard.press('Control+z')
+        result['dropIn'] = drop['actor']
+    page.evaluate('viewer.pickSpawn(null); viewer.setSpawnsShown(false)')
+    if door:
+        page.evaluate('id => viewer.select(id)', door)
+        page.click('#mirrorX')
+        d = page.evaluate("""id => { const s = viewer.roots.get(id).userData.source; return { sizes: [...viewer.roots.values()]
+          .filter(r => r.userData.source.actor === s.actor).map(r => r.userData.sizeBy ?? null), det: viewer.roots.get(id).matrix.determinant() }; }""", door)
+        assert all(s is None for s in d['sizes']) and d['det'] > 0, d
+        result['door'] = door
+    page.close()
+    assert not errors, errors
+    return result

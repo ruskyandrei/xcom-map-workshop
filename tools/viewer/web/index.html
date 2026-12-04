@@ -10,6 +10,7 @@
     <symbol id="i-gridsize" viewBox="0 0 24 24"><path d="M4.5 19.5v-11h11v11z"/><path d="M4.5 14h11M10 8.5v11"/><path d="M15.5 8.5l4-4M15 4.5h4.5V9"/></symbol>
     <symbol id="i-select" viewBox="0 0 24 24"><path d="M6 3.5l12.5 8-5.6 1.6-3 5.4z"/></symbol>
     <symbol id="i-move" viewBox="0 0 24 24"><path d="M12 3v18M3 12h18M12 3l-3 3M12 3l3 3M12 21l-3-3M12 21l3-3M3 12l3-3M3 12l3 3M21 12l-3-3M21 12l-3 3"/></symbol>
+    <symbol id="i-mirror" viewBox="0 0 24 24"><path d="M12 3.5v17" stroke-dasharray="2 2"/><path d="M9.5 6.5v11L3.5 12z" fill="currentColor" fill-opacity=".45"/><path d="M14.5 6.5v11l6-5.5z"/></symbol>
     <symbol id="i-rotate" viewBox="0 0 24 24"><path d="M19.5 12a7.5 7.5 0 1 1-2.2-5.3"/><path d="M19 3.5v5h-5"/></symbol>
     <symbol id="i-world" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M4 12h16M12 4c3 3.2 3 12.8 0 16M12 4c-3 3.2-3 12.8 0 16"/></symbol>
     <symbol id="i-local" viewBox="0 0 24 24"><path d="M11 13V3.5M11 13l8.5 4M11 13l-7.5 5"/><path d="M11 3.5l-2 2.5M11 3.5l2 2.5"/></symbol>
@@ -573,6 +574,7 @@
           <label>Y<input id="rotY" type="number" step="any" aria-label="Yaw"></label>
           <label>R<input id="rotR" type="number" step="any" aria-label="Roll"></label>
         </div>
+        <div class="row alignto mirrorrow" role="group" aria-label="Mirror"><span class="alignlabel">Mirror</span><button id="mirrorX" type="button" class="x" title="Mirror X (Alt+X): what is picked mirrored across the plane through the pivot square to the gizmo's X axis (the world's X; with the piece's own axes, its own X). Shift+click: a mirrored copy, the original staying. One undo step"><svg class="i"><use href="#i-mirror"/></svg>X</button><button id="mirrorY" type="button" class="y" title="Mirror Y (Alt+Y): what is picked mirrored across the plane through the pivot square to the gizmo's Y axis (the world's Y; with the piece's own axes, its own Y). Shift+click: a mirrored copy, the original staying. One undo step"><svg class="i"><use href="#i-mirror"/></svg>Y</button><button id="mirrorZ" type="button" class="z" title="Mirror Z (Alt+Z): what is picked turned upside down across the level plane through the pivot (the gizmo's Z axis). Shift+click: a mirrored copy, the original staying. One undo step"><svg class="i"><use href="#i-mirror"/></svg>Z</button></div>
       </details>
       <details id="sourceDetails" class="fold"><summary class="posehead"><span class="headname">Source</span><span id="sourceSum" class="foldval"></span></summary><dl id="sourceFields"></dl><button id="copyPaths" class="link" type="button" title="Copy the actor, mesh and material paths">Copy full paths</button></details>
     </section>

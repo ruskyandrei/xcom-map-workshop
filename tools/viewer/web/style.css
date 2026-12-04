@@ -492,6 +492,13 @@ canvas { display: block; width: 100%; height: 100%; }
 .fold .check { margin-top: 0; }
 .pose .xyz { grid-template-columns: 26px repeat(3, 1fr); align-items: center; }
 .pose .xyzname { font-size: 11px; color: #7f95a1; }
+/* the Place fold's Mirror row (the size tool plan): three buttons, the mirror icon and the axis letter in its colour as
+   the Pos fields' X Y Z */
+.mirrorrow { flex-wrap: nowrap; margin: 6px 0 0; }
+.mirrorrow .alignlabel { flex: none; width: 40px; }
+.mirrorrow button { flex: 1; display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 4px 8px; font: 12px Consolas, monospace; }
+.mirrorrow button .i { width: 15px; height: 15px; }
+.mirrorrow button.x { color: #e06c6c; } .mirrorrow button.y { color: #6c9de0; } .mirrorrow button.z { color: #6cc47d; }
 /* the Texture mapping fold of a made piece's section: its rows of two fields (U and V) after the row's name, as the Place
    fold's rows of three */
 .texfold .xyz { grid-template-columns: 44px repeat(2, 1fr); align-items: center; }
