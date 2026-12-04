@@ -117,6 +117,23 @@ export function skinMaterials(shell, materials, fallback) {
   return (shell?.skins ?? []).map(s => byName.get(String(s?.look?.material ?? '').toLowerCase()) ?? fallback);
 }
 
+/** What the scene lacks to draw some shapes' skins in their own materials, a map at a time: [{ package, names }], each
+ * skin's material (its path) that no material of the scene has, asked of its look's map, or of the open map
+ * (`mapName`) for a look that names none. A skin in a material the scene has (a placed piece of its map, the map's own
+ * export) asks nothing; each material is asked once. */
+export function skinsWanted(shells, materials, mapName = null) {
+  const have = new Set(Object.values(materials ?? {}).map(m => String(m?.name ?? '').toLowerCase()).filter(Boolean));
+  const out = new Map();
+  for (const shell of shells ?? []) for (const s of Array.isArray(shell?.skins) ? shell.skins : []) {
+    const name = s?.look?.material, map = s?.look?.map ?? mapName;
+    if (typeof name !== 'string' || !name || typeof map !== 'string' || !map || have.has(name.toLowerCase())) continue;
+    const key = map.toLowerCase();
+    if (!out.has(key)) out.set(key, { package: map, names: [] });
+    if (!out.get(key).names.some(n => n.toLowerCase() === name.toLowerCase())) out.get(key).names.push(name);
+  }
+  return [...out.values()];
+}
+
 /** A made shape's { mesh, materials } from its numbers (its mesh record put into `meshes`), or {} for numbers the
  * page can't ask for (no skins or parts). */
 export function madeShellShape(template, shell, meshes, materials) {

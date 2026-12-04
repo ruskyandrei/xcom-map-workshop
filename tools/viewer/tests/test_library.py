@@ -660,6 +660,54 @@ class GameTests(unittest.TestCase):
                             (dict(package='URB_Bar', id='URB_PoliceStation|' + quote('SoundBarMuzak.BarMuzakStereo')), 404)):
             self.assertEqual(get('/library/wave.ogg?' + urlencode(query))[0], code, query)
 
+    def test_a_maps_materials_by_their_paths(self):
+        """library.materials and POST /library/materials.json: a made shape's skins name their materials by their
+        paths, and the page draws a skin of another map's look in its own material whether or not a piece of that map
+        is placed. The lamp post's material, read from its map with its textures, kept, and read back."""
+        record = library.piece(self.cache, self.game, dict(package='URB_PoliceStation', level='base', actor='XComLevelActor_15'))
+        (obj,) = record['objects']
+        name = record['materials'][obj['materials'][0]]['name']
+        got = library.materials(self.cache, self.game, 'urb_policestation', [name, 'No.Such.Material', name])
+        self.assertEqual((got['source']['package'], got['missing'], list(got['found'])), ('URB_PoliceStation', ['No.Such.Material'], [name]))
+        # under the key a piece of the map gives it, so the page keeps one of each
+        key = got['found'][name]
+        self.assertEqual(key, obj['materials'][0])
+        self.assertEqual(got['materials'][key]['name'], name)
+        self.assertEqual(got['base'], record['base'])
+        folder = self.cache / 'library' / 'pieces' / 'URB_PoliceStation' / record['base'].rstrip('/').rsplit('/', 1)[-1]
+        self.assertTrue(got['textures'])
+        for texture in got['textures'].values():
+            self.assertTrue((folder / texture['url']).is_file())
+        # kept: asked again, read back, nothing written
+        kept = sorted((folder / ('materials-m%d' % library.MATERIAL_VERSION)).iterdir())
+        self.assertEqual(len(kept), 2)                      # (the material and the path the map has none of)
+        stamps = [p.stat().st_mtime_ns for p in kept]
+        self.assertEqual(library.materials(self.cache, self.game, 'URB_PoliceStation', [name, 'No.Such.Material']), got)
+        self.assertEqual([p.stat().st_mtime_ns for p in kept], stamps)
+        for package, names, status in (('../x', [name], 400), ('URB_PoliceStation', name, 400), ('URB_PoliceStation', [], 400),
+                                       ('URB_PoliceStation', ['not a path'], 400), ('URB_NoSuchMap', [name], 404)):
+            with self.assertRaises(ProjectError) as refused:
+                library.materials(self.cache, self.game, package, names)
+            self.assertEqual(refused.exception.status, status, (package, names))
+        # the route
+        server = LocalServer(('127.0.0.1', 0), partial(Handler, catalogue=load_catalogue(self.cache, allow_empty=True),
+                                                       library=library.LibraryRunner(self.cache, self.game)))
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        self.addCleanup(lambda: (server.shutdown(), server.server_close(), thread.join(timeout=5)))
+
+        def post(body):
+            request = Request(f'http://127.0.0.1:{server.server_port}/library/materials.json', method='POST',
+                              data=json.dumps(body).encode(), headers={'Content-Type': 'application/json'})
+            try:
+                with urlopen(request) as r:
+                    return r.status, json.loads(r.read())
+            except HTTPError as error:
+                return error.code, json.loads(error.read())
+        self.assertEqual(post(dict(package='URB_PoliceStation', names=[name, 'No.Such.Material'])), (200, got))
+        self.assertEqual(post(dict(package='URB_PoliceStation', names='x'))[0], 400)
+        self.assertEqual(post(['x'])[0], 400)
+
     def test_an_assemblys_record_has_all_its_parts(self):
         car = next(e for e in self.index['entries'] if e.get('assembly') and e['family'] == 'car'
                    and e['source']['package'] == 'URB_PoliceStation')

@@ -234,7 +234,10 @@ every field means. Its numbers are held to the shape's own limits (`made_shell.L
 line, 16,384 heights a surface, 32,768 values in all) by the compiler (`made_edits.shell_valid`, code `shell-limit`
 with the limit's name) and by the prefab's check alike (`tools/viewer/prefabs.py` `check_shell`), a prefab's made
 numbers otherwise bounded as before; neither schema changes. The page asks for its mesh by `POST
-/generated/shell.glb` with `{shell}` as the body. A made shape doesn't break (`blasts` refused) and is made at
+/generated/shell.glb` with `{shell}` as the body, and for the materials its skins name that it has none of by `POST
+/library/materials.json` with `{package, names}` (the look's `map`, else the open map, and the materials' paths:
+`tools/viewer/library.py` `materials`), so a skin is drawn in its own material whether or not a piece of its map is
+placed. A made shape doesn't break (`blasts` refused) and is made at
 scale 1; its flags are its role's (`piece_flags.MADE_SHELL`: a structure blocks walking, gives cover and blocks
 sight and is no floor), the record's own `flags` over them. An editor from before refuses the kind by its name.
 
