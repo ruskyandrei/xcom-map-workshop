@@ -1605,6 +1605,16 @@ def shell_collision(g, p, actor, mapping, collides=True):
     return changed
 
 
+def show_copy(g, p, actor, mapping):
+    """A copy's actor written bHidden false (a made piece's: it draws a mesh of its own)."""
+    import native_lights
+    index = mapping.get(actor, actor)
+    data = bytearray(g.export_data(index))
+    data = native_lights.set_property(Walker(p, g), g, data, native_lights.props_start(p, actor), 'bHidden',
+                                      'BoolProperty', None, b'\x00')
+    g.relocate(index, bytes(data))
+
+
 def in_grid(box, grid):
     """Whether a world box crosses the tile grid's footprint (level_grid's)."""
     return (box[1] > grid['ox'] and box[0] < grid['ox'] + 96.0 * grid['nx']
@@ -3332,6 +3342,12 @@ def clone_copies(st):
                 walked.add(ai)
             else:
                 shell_collision(g, p, ai, mapping, collides=made_shell.collision_mode(gen['shell']) != 'none')
+        # a made piece draws a mesh of its own, so its copy is shown whatever its donor was: the blank stage's floor
+        # plates, which a made shape may take as its donor, are hidden by its equipping (shell.py --hide-ground), and
+        # the S0 game check found its made shapes hidden with them
+        for c, ai, location, rotation, _ in members:
+            if (c.get('generated') or {}).get('kind') in ('shell', 'ground') and p.effective(ai, 'bHidden', False):
+                show_copy(g, p, ai, infos[[m[1] for m in members].index(ai)]['mapping'])
         # the copies' flags, on their clones (the bPathColliding make_walkable wrote counts as theirs; a ground
         # shape's writes are made_settings')
         for (c, ai, *_), info in zip(members, infos):

@@ -270,6 +270,201 @@ except Exception as error:      # pragma: no cover
 
 
 @unittest.skipUnless(BAR and BAR.exists(), NO_BAR)
+def _edges(faces):
+    """Each polygon edge (rounded corners) and how many faces hold it."""
+    count = {}
+    for poly in faces.polys:
+        pts = [tuple(round(v, 3) for v in p) for p in poly['points']]
+        for a, b in zip(pts, pts[1:] + pts[:1]):
+            key = tuple(sorted((a, b)))
+            count[key] = count.get(key, 0) + 1
+    return count
+
+
+BOX = [[-20, 0], [20, 0], [20, 40], [-20, 40]]
+ROUNDED = dict(kind='sweep', path=dict(closed=False, points=[[0, 0, 0], [400, 0, 0, dict(corner='round', radius=100)],
+                                                             [400, 400, 0]]),
+               profile=dict(closed=True, points=BOX), ends=['flat', 'flat'])
+ARCH = [[104, 0], [104, 120, dict(arc=1.0)], [-104, 120], [-104, 0]]
+DOME = dict(kind='turn', profile=dict(closed=False, points=[[300, 0, dict(arc=math.tan(math.radians(90) / 4))], [0, 300]]))
+
+
+class Curves(unittest.TestCase):
+    """Stage S3: rounded path corners, turns, turned ends."""
+
+    def test_a_rounded_corner_is_an_arc_of_its_radius(self):
+        path = made_shell_sweep.Path(ROUNDED['path'], 1.5)
+        arc = [p for p, smooth in zip(path.points, path.smooth) if smooth]
+        self.assertGreaterEqual(len(arc), 4)
+        # the arc's centre: 100 in from both runs, at (300, 100)
+        for p in arc:
+            self.assertAlmostEqual(math.dist(p, (300, 100, 0)), 100.0, places=6)
+        self.assertEqual(set(path.stretch), {0})       # (one smooth stretch: the corner is no crease)
+
+    def test_round_a_rounded_corner_the_shading_and_texture_run_on(self):
+        faces = made_shell.faces_of(dict(skins=[SKIN], parts=[ROUNDED]))
+        normals, us = {}, {}
+        for poly in faces.polys:
+            if poly['chart'][0] != 'sweep':
+                continue
+            for p, n, uv in zip(poly['points'], poly['normals'], poly['uv0']):
+                key = (tuple(round(v, 4) for v in p), poly['chart'])
+                normals.setdefault(key, set()).add(tuple(round(v, 5) for v in n))
+                us.setdefault(key, set()).add(round(uv[0], 5))
+        # one normal and one u at every point of each face's run of the profile (the box's own corners are creases,
+        # each side its own chart)
+        self.assertTrue(all(len(v) == 1 for v in normals.values()))
+        self.assertTrue(all(len(v) == 1 for v in us.values()))
+        self.assertEqual(len([k for k in faces.charts if k[0] == 'sweep']), 4)
+
+    def test_a_rounded_corner_is_watertight_and_closed_by_its_ends(self):
+        count = _edges(made_shell.faces_of(dict(skins=[SKIN], parts=[ROUNDED])))
+        self.assertEqual([k for k, n in count.items() if n != 2], [])
+
+    def test_a_radius_too_large_for_its_runs_is_refused(self):
+        big = dict(ROUNDED, path=dict(closed=False, points=[[0, 0, 0], [400, 0, 0, dict(corner='round', radius=500)],
+                                                            [400, 400, 0]]))
+        with self.assertRaises(made_shell.ShellError) as cm:
+            made_shell.faces_of(dict(skins=[SKIN], parts=[big]))
+        self.assertEqual(cm.exception.code, 'corner')
+        with self.assertRaises(made_shell.ShellError):
+            made_shell.check(dict(skins=[SKIN], parts=[dict(ROUNDED, path=dict(closed=False, points=[
+                [0, 0, 0], [400, 0, 0, dict(radius=50)], [400, 400, 0]]))]))
+
+    def test_a_dome_faces_out_and_closes_at_its_crown(self):
+        faces = made_shell.faces_of(dict(skins=[SKIN], parts=[DOME]))
+        for poly in faces.polys:
+            c = [sum(p[k] for p in poly['points']) / len(poly['points']) for k in range(3)]
+            self.assertGreater(float(np.dot(poly['normal'], c)), 0.0)
+        crown = [poly for poly in faces.polys if len(poly['points']) == 3]
+        self.assertTrue(crown and all(any(math.hypot(p[0], p[1]) < 1e-6 for p in poly['points']) for poly in crown))
+        # closed round: only its rim, on the ground, is open
+        open_edges = [k for k, n in _edges(faces).items() if n == 1]
+        self.assertTrue(open_edges and all(abs(a[2]) < 1e-6 and abs(b[2]) < 1e-6 for a, b in open_edges))
+        # every point of its surface lies on the sphere it was turned from, within the tolerance
+        for poly in faces.polys:
+            for p in poly['points']:
+                self.assertLess(abs(math.dist(p, (0, 0, 0)) - 300.0), 1.6)
+
+    def test_a_part_turn_has_flat_ends_and_its_texture_runs_round_it(self):
+        half = dict(DOME, profile=dict(closed=True, points=[[0, 0], [300, 0, dict(arc=math.tan(math.radians(90) / 4))],
+                                                             [0, 300]]), ends=['flat', 'flat'], to=180)
+        faces = made_shell.faces_of(dict(skins=[SKIN], parts=[half]))
+        ends = [poly for poly in faces.polys if poly['chart'][0] == 'turn-end']
+        self.assertTrue(ends)
+        for poly in ends:
+            self.assertAlmostEqual(abs(poly['normal'][1]), 1.0, places=6)      # (the ends lie in the plane y = 0)
+        self.assertEqual([k for k, n in _edges(faces).items() if n != 2], [])
+        # u runs round the turn: 180 degrees at the rim's radius (300) is 300 pi units
+        us = [uv[0] for poly in faces.polys if poly['chart'][0] == 'turn' for uv in poly['uv0']]
+        self.assertAlmostEqual((max(us) - min(us)) * 256.0, 300 * math.pi, delta=1e-3)
+
+    def test_a_turns_profile_across_its_axis_is_refused(self):
+        with self.assertRaises(made_shell.ShellError) as cm:
+            made_shell.check(dict(skins=[SKIN], parts=[dict(DOME, profile=dict(closed=False, points=[[100, 0], [-50, 80]]))]))
+        self.assertEqual(cm.exception.code, 'axis')
+
+    def test_a_vault_with_turned_ends_is_closed_and_faces_out(self):
+        vault = dict(kind='sweep', path=dict(closed=False, points=[[0, 0, 0], [384, 0, 0]]),
+                     profile=dict(closed=False, points=ARCH), ends=[dict(turn=180), dict(turn=180)])
+        faces = made_shell.faces_of(dict(skins=[SKIN], parts=[vault]))
+        caps = [poly for poly in faces.polys if poly['chart'][0] == 'cap']
+        self.assertTrue(caps)
+        for poly in caps:
+            c = [sum(p[k] for p in poly['points']) / len(poly['points']) for k in range(3)]
+            end = (0.0 if c[0] < 192 else 384.0, 0.0, 120.0)
+            self.assertGreater(float(np.dot(poly['normal'], np.subtract(c, end))), 0.0)
+        # the caps meet the vault: only the feet, on the ground, are open
+        open_edges = [k for k, n in _edges(faces).items() if n == 1]
+        self.assertTrue(all(abs(a[2]) < 1e-6 and abs(b[2]) < 1e-6 for a, b in open_edges), open_edges[:4])
+
+    def test_a_turned_end_needs_a_mirrored_profile(self):
+        skew = dict(kind='sweep', path=dict(closed=False, points=[[0, 0, 0], [384, 0, 0]]),
+                    profile=dict(closed=False, points=[[104, 0], [104, 120], [-50, 160], [-104, 0]]),
+                    ends=['open', dict(turn=180)])
+        with self.assertRaises(made_shell.ShellError) as cm:
+            made_shell.faces_of(dict(skins=[SKIN], parts=[skew]))
+        self.assertEqual(cm.exception.code, 'end')
+
+    def test_textures_are_not_mirrored_on_any_part(self):
+        import made_mesh
+        vault = dict(kind='sweep', path=dict(closed=False, points=[[0, 0, 0], [384, 0, 0]]),
+                     profile=dict(closed=False, points=ARCH), ends=[dict(turn=180), dict(turn=180)])
+        faces = made_shell.faces_of(dict(skins=[SKIN], parts=[vault, dict(DOME, at=[0, 900, 0])]))
+        signs = {made_mesh.tangent_frame(poly['points'], poly['uv0'], poly['normal'])[1] for poly in faces.polys}
+        self.assertEqual(signs, {1})
+
+
+class Cuts(unittest.TestCase):
+    """Stage S3: a shape too large for one mesh made as several that meet without a seam (made shells plan, 6.6)."""
+
+    # a straight kerb of collinear runs with a fine half-round profile: about 107,000 vertices whole
+    DENSE = [[50 * math.cos(math.pi * k / 300), 50 * math.sin(math.pi * k / 300)] for k in range(301)]
+    KERB = dict(skins=[SKIN], parts=[dict(kind='sweep', path=dict(closed=False, points=[[400 * k, 0, 0] for k in range(90)]),
+                                          profile=dict(closed=False, points=DENSE))])
+
+    @classmethod
+    def setUpClass(cls):
+        cls.n = made_shell.cut_count(cls.KERB)
+        cls.meshes = [made_shell.build(dict(cls.KERB, cut=[k, cls.n])) for k in range(cls.n)]
+
+    def test_a_large_shape_is_made_as_meshes_under_the_limits(self):
+        self.assertGreaterEqual(self.n, 2)
+        whole = made_shell.faces_of(self.KERB)
+        tris = sum(len(p['points']) - 2 for p in whole.polys)
+        self.assertEqual(sum(m['counts']['triangles'] for m in self.meshes), tris)
+        for m in self.meshes:
+            self.assertLessEqual(m['counts']['vertices'], made_shell.MAX_VERTICES)
+            self.assertLessEqual(max(m['lightmapRect']), made_shell.MAX_TEXELS)
+
+    def test_where_two_meshes_meet_they_hold_the_same_points_normals_and_texture(self):
+        def corners(m):
+            lod = m['mesh']['lods'][0]
+            out = {}
+            for pos, v in zip(lod['positions'], lod['vertices']):
+                out.setdefault(tuple(round(c, 3) for c in pos), set()).add((v[1], tuple(round(x, 4) for x in v[2][0])))
+            return out
+        for a, b in zip(self.meshes, self.meshes[1:]):
+            ca, cb = corners(a), corners(b)
+            seam = set(ca) & set(cb)
+            self.assertGreater(len(seam), 290)          # (the profile's 301 points, where the runs meet)
+            self.assertTrue(all(ca[p] & cb[p] for p in seam))
+
+    def test_its_collision_is_shared_out_whole(self):
+        self.assertEqual(sum(len(m['solids']) for m in self.meshes), len(made_shell.solids(self.KERB)))
+
+    def test_asked_for_whole_it_is_refused_and_its_names_and_boxes_are_its_meshes(self):
+        with self.assertRaises(made_shell.ShellError) as cm:
+            made_shell.build(self.KERB)
+        self.assertEqual(cm.exception.code, 'cut')
+        names = {made_shell.mesh_name(dict(self.KERB, cut=[k, self.n])) for k in range(self.n)}
+        self.assertEqual(len(names), self.n)
+        whole = made_shell.local_box(self.KERB)
+        first = made_shell.local_box(dict(self.KERB, cut=[0, self.n]))
+        self.assertLess(first[1], whole[1])
+        self.assertEqual(len(made_shell.build_all(self.KERB)), self.n)
+
+    def test_a_long_run_is_cut_into_runs_one_chart_holds(self):
+        long_run = dict(skins=[SKIN], parts=[dict(kind='sweep', path=dict(closed=False, points=[[0, 0, 0], [30000, 0, 0]]),
+                                                  profile=dict(closed=False, points=BOX[:2]))])
+        out = made_shell.build(long_run)
+        self.assertLessEqual(max(out['lightmapRect']), made_shell.MAX_TEXELS)
+        path = made_shell_sweep.Path(long_run['parts'][0]['path'], 1.5, made_shell.max_run(long_run))
+        self.assertGreater(len(path.runs), 1)
+
+
+class Decks(unittest.TestCase):
+    def test_a_structure_whose_record_turns_its_floor_on_brings_cursor_floors_as_a_made_floor(self):
+        import made_cursors
+        deck = dict(label='Deck', generated=dict(kind='shell', shell=dict(skins=[SKIN], parts=[PLATE])), flags=dict(floor=True))
+        plain = dict(deck, label='Vault', flags=None)
+        ground = dict(deck, label='Rise', generated=dict(kind='shell', shell=dict(role='ground', skins=[SKIN], parts=[PLATE])))
+        self.assertEqual([made_cursors.is_deck(c) for c in (deck, plain, ground)], [True, False, False])
+        records = [dict(kind='shell', label=c['label'], box=[0, 96, 0, 192, 200, 216]) for c in (deck, plain, ground)]
+        slabs = made_cursors.build_slabs(None, records, [deck, plain, ground])
+        self.assertEqual(slabs, [dict(box=[0, 0, 200, 96, 192, 216], label='Deck')])
+
+
 class ShellBuild(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -290,7 +485,16 @@ class ShellBuild(unittest.TestCase):
                        generated=dict(kind='shell', version=1, shell=cls.numbers)),
                   dict(actor='XComLevelActor_131', label='Scenery', location=[-1728.0, -2100.0, 0.0], rotation=[0, 0, 0],
                        generated=dict(kind='shell', version=1, shell=dict(cls.numbers, collision=dict(mode='none'))))]
-        cls.m = native_copy.build(native_copy.BuildState(BAR, out, 'Shells', copies))
+        # the donor hidden first, as the blank stage's equipping hides its floor plates (shell.py --hide-ground): a
+        # made shape's copy is shown whatever its donor was (the S0 game check found them hidden)
+        import package_grow
+        import shell as stage
+        hidden = out / 'hidden' / 'URB_Bar.upk'
+        hidden.parent.mkdir()
+        g = package_grow.Grower(str(BAR))
+        stage.set_props(g, p, donor, bools={'bHidden': True})
+        g.write(str(hidden))
+        cls.m = native_copy.build(native_copy.BuildState(str(hidden), out, 'Shells', copies))
         cls.q = Package(out / 'Shells.upk')
         cls.sec = {c['label']: c['export'] for c in cls.m['nativeCopies']['copies']}
 
@@ -310,6 +514,8 @@ class ShellBuild(unittest.TestCase):
         self.assertEqual([q.name(r) for r in q.refs(q.effective(comp, 'Materials'))], [self.asphalt, self.wall_material])
         # retyped as a ground shape's copy is, so the mouse picks it
         self.assertEqual(q.cls(self.sec['Vault']), 'XComLevelActor')
+        # shown, though its donor is hidden
+        self.assertIs(q.effective(self.sec['Vault'], 'bHidden', False), False)
 
     def test_its_mesh_saves_simple_collision_and_its_own_body(self):
         q = self.q

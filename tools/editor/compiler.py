@@ -115,6 +115,7 @@ if str(HERE.parent / 'bake') not in sys.path:
     sys.path.append(str(HERE.parent / 'bake'))
 import looks  # noqa: E402,F401  (the made family's; read through the compiler by its tests: compiler.looks)
 import made_shell  # noqa: E402  (a made shape's box and words: tools/bake/made_shell.py)
+import made_cursors  # noqa: E402  (a made shape that is a floor: tools/bake/made_cursors.py is_deck)
 import spawns  # noqa: E402
 # the tables and helpers the compiler shares with its edit families: compiler_tables.__all__ (compiler.FAMILIES
 # and the rest are its objects); the spawn family, and its table the compiler reads; the effects family, and its
@@ -1554,6 +1555,17 @@ class Compiler:
             if len(pieces) > 1:
                 self.made_edits.split_made(rec, where, parts, pose, extra, pieces)
                 return
+        if made and made['kind'] == 'shell' and not piece:
+            # (a made shape too large for one mesh is made as several, a copy each: made shells plan, 6.6)
+            try:
+                meshes = made_shell.cut_count(made['shell'])
+            except made_shell.ShellError as error:
+                self.error('malformed', '%s: %s, so it is left out of the build' % (short(out), error), shape=error.code,
+                           **where)
+                return
+            if meshes > 1:
+                self.made_edits.split_shell(rec, where, parts, pose, extra, meshes)
+                return
         # a wall made from numbers stands in its own box, not its template's: its solid, its ends in from its tile edges
         along = made_wall_along(made['wall']) if made and made['kind'] == 'fracWall' else None
         if made and made['kind'] == 'fracSlab':
@@ -1618,8 +1630,9 @@ class Compiler:
             if rec['generated']['kind'] == 'fracWall':
                 self.made_edits.walls.append((self.copies[-1], dict(where)))
                 self.made_edits.parts[short(out)] = drawn
-            else:
+            elif rec['generated']['kind'] == 'fracSlab':
                 self.made_edits.slabs.append((self.copies[-1], dict(where)))
+            # (a made shape's later meshes: the shape's note said with its first)
         elif rec.get('generated'):
             # a fracturing wall made from numbers on the template's materials (custom geometry plan, section 0)
             self.copies[-1]['generated'] = rec['generated']
@@ -1646,6 +1659,8 @@ class Compiler:
                               % (short(out), round(slope)), **where)
             elif rec['generated']['kind'] == 'shell':
                 sh = rec['generated']['shell']
+                if made_cursors.is_deck(dict(self.copies[-1], flags=rec.get('flags'))):
+                    self.made_edits.decks.append((self.copies[-1], dict(where)))
                 kinds = sorted({p['kind'] for p in sh['parts']})
                 self.note('generated-shell', "%s is a made shape (%s, %d part%s: %s) made from numbers on %d skin%s, "
                           "its collision %s; it doesn't break, and the editor predicts nothing of its tiles: the cover "

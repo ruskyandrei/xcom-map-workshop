@@ -1,12 +1,17 @@
 """A made shape's sweep (made shells plan, 3.1): a profile carried along a path, in the part's own frame.
 
-  path      {closed, points [[x, y, z, {corner?, scale?, roll?}] ...]}: a line in space; at each of its points the
-            two runs meet on the bisecting plane (corner 'mitre', the one corner of version 1's sweeps: an outside
-            corner a hip, an inside one a valley), the profile there scaled by `scale` (a taper) and turned by `roll`
-            (degrees, counter-clockwise seen looking back along the path)
+  path      {closed, points [[x, y, z, {corner?, radius?, scale?, roll?}] ...]}: a line in space. At each of its
+            points the two runs meet: corner 'mitre' (the default) on the bisecting plane (an outside corner a hip,
+            an inside one a valley); corner 'round' by an arc of `radius` tangent to both runs, cut into chords by
+            the shape's tolerance and smooth all along it. The profile there is scaled by `scale` (a taper) and
+            turned by `roll` (degrees, counter-clockwise seen looking back along the path); a rounded corner's arc
+            takes its point's scale and roll all along it.
   profile   made_shell_profile.py's numbers: u across, v up, its surface facing its right
-  ends      [start, end] of an open path: 'open' or 'flat' (the profile filled where it ends; an open profile closed
-            by the straight line between its ends)
+  ends      [start, end] of an open path: 'open', 'flat' (the profile filled where it ends; an open profile closed
+            by the straight line between its ends) or {turn: degrees} (the profile's half on the right of u = 0 turned
+            about the line u = 0 outward, 180 degrees closing it: a vault's rounded end, a pipe's round end; the
+            profile must be its own mirror about u = 0)
+  endSkin   the flat ends' skin (left out, the profile's first stretch's)
 
 The profile's frame on each straight run: along the run (t), up (the record's z made square to the run; a run
 straight up takes the run before it's up, or the record's x), across = up x along, so a profile point (u, v) stands
@@ -15,10 +20,14 @@ each profile point is carried along the run coming in to the bisecting plane; th
 points, so the two runs share them and close without a gap or an overlap. A path that turns only about the vertical
 keeps the profile exact on every run; one that also climbs keeps it within a twist along the run after the turn.
 
-The texture runs along the path (u: the distance along each run's own line from the path's start, over its skin's
-repeat, so it restarts in step at each run and lies unstretched on every face) and across the profile by its bands.
-The lightmap has a chart for each smooth run of the profile on each run of the path (a crease, or a corner of the
-path, starts a new one), unrolled: its length along the run by its length up the profile."""
+The texture runs along the path: u is the distance along each run's own line from the path's start, over its skin's
+repeat, so it restarts in step at each mitre and lies unstretched on every face; along a rounded corner it is the
+distance along the path's middle line, so it runs on without a break (pressed on the inside of the bend, drawn out on
+the outside). Across the profile it runs by its bands. The lightmap has a chart for each smooth run of the profile on
+each smooth stretch of the path (a crease, a mitre or an end starts a new one), unrolled: its length along the path by
+its length up the profile. A run longer than the lightmap can hold in one chart (max_run) is cut into equal runs.
+
+Each run's faces carry its number as their cut (made_shell.py cuts a large shape between runs)."""
 import math
 
 import made_shell_profile as prof
@@ -50,14 +59,126 @@ def _unit(a):
     return (a[0] / ll, a[1] / ll, a[2] / ll) if ll > 1e-12 else (0.0, 0.0, 0.0)
 
 
-class Path:
-    """A sweep's path made ready: its points, runs, frames and the bisecting planes at its points."""
+def rotate(v, axis, angle):
+    """`v` turned by `angle` (radians) about the unit vector `axis` (Rodrigues)."""
+    c, s = math.cos(angle), math.sin(angle)
+    k = axis
+    kv = _cross(k, v)
+    kd = _dot(k, v)
+    return tuple(v[i] * c + kv[i] * s + k[i] * kd * (1 - c) for i in range(3))
 
-    def __init__(self, path):
+
+def arc_steps(radius, angle, tolerance):
+    """How many chords an arc of `radius` turning `angle` (radians) takes so none strays more than `tolerance`."""
+    if radius <= tolerance:
+        return max(1, int(math.ceil(angle / (math.pi / 2))))
+    step = 2.0 * math.acos(max(-1.0, 1.0 - tolerance / radius))
+    return max(1, int(math.ceil(angle / step - 1e-9)))
+
+
+def _rounded(pts, opts, closed, tolerance):
+    """The path's points with each rounded corner made an arc: (points, options, smooth flags), every point of an
+    arc smooth. ProfileError where a radius is too large for the runs beside it."""
+    n = len(pts)
+    tangents = [0.0] * n
+    arcs = {}
+    for i in range(n):
+        o = opts[i]
+        if o.get('corner') != 'round' or not (closed or 0 < i < n - 1):
+            continue
+        a, p, b = pts[i - 1], pts[i], pts[(i + 1) % n]
+        t_in, t_out = _unit(_sub(p, a)), _unit(_sub(b, p))
+        cos = max(-1.0, min(1.0, _dot(t_in, t_out)))
+        angle = math.acos(cos)
+        if angle < 1e-6:
+            continue                        # (no corner: the runs are in line)
+        if angle > math.pi - 1e-3:
+            raise prof.ProfileError('corner', 'path point %d turns back on itself: it can\'t be rounded' % i)
+        r = float(o['radius'])
+        d = r * math.tan(angle / 2.0)
+        tangents[i] = d
+        arcs[i] = (t_in, t_out, angle, r, d)
+    m = n if closed else n - 1
+    for k in range(m):
+        j = (k + 1) % n
+        length = math.dist(pts[k], pts[j])
+        if tangents[k] + tangents[j] > length + 1e-6:
+            which = [i for i in (k, j) if tangents[i] > 0]
+            raise prof.ProfileError('corner', 'path point %s: its radius is too large for its runs (the arc needs %.1f '
+                                    'of a run %.1f long)' % (' and '.join(map(str, which)), tangents[k] + tangents[j],
+                                                              length))
+    out_pts, out_opts, smooth = [], [], []
+    for i in range(n):
+        if i not in arcs:
+            out_pts.append(pts[i])
+            out_opts.append(opts[i])
+            smooth.append(False)
+            continue
+        t_in, t_out, angle, r, d = arcs[i]
+        p = pts[i]
+        start = _sub(p, _mul(t_in, d))
+        toward = _unit(_sub(t_out, _mul(t_in, math.cos(angle))))
+        centre = _add(start, _mul(toward, r))
+        axis = _unit(_cross(t_in, t_out))
+        steps = arc_steps(r, angle, tolerance)
+        keep = {key: opts[i][key] for key in ('scale', 'roll') if key in opts[i]}
+        for s in range(steps + 1):
+            q = _add(centre, rotate(_sub(start, centre), axis, angle * s / steps))
+            if out_pts and math.dist(out_pts[-1], q) < 1e-6:
+                smooth[-1] = True           # (the arc starts where the run before it ended)
+                continue
+            out_pts.append(q)
+            out_opts.append(dict(keep))
+            smooth.append(True)
+    if closed and len(out_pts) > 1 and math.dist(out_pts[0], out_pts[-1]) < 1e-6:
+        out_pts.pop()
+        out_opts.pop()
+        smooth[0] = smooth[0] or smooth.pop()
+    return out_pts, out_opts, smooth
+
+
+def _divided(pts, opts, smooth, closed, max_run):
+    """Runs longer than `max_run` cut into equal runs (their new points smooth, in line, the scale and roll between
+    their ends')."""
+    if not max_run:
+        return pts, opts, smooth
+    n = len(pts)
+    m = n if closed else n - 1
+    out_pts, out_opts, out_smooth = [], [], []
+    for k in range(n):
+        out_pts.append(pts[k])
+        out_opts.append(opts[k])
+        out_smooth.append(smooth[k])
+        if k >= m:
+            continue
+        a, b = pts[k], pts[(k + 1) % n]
+        pieces = int(math.ceil(math.dist(a, b) / max_run - 1e-9))
+        oa, ob = opts[k], opts[(k + 1) % n]
+        for s in range(1, pieces):
+            f = s / pieces
+            q = tuple(a[i] + (b[i] - a[i]) * f for i in range(3))
+            o = {}
+            for key, base in (('scale', 1.0), ('roll', 0.0)):
+                va, vb = float(oa.get(key, base)), float(ob.get(key, base))
+                if va != base or vb != base:
+                    o[key] = va + (vb - va) * f
+            out_pts.append(q)
+            out_opts.append(o)
+            out_smooth.append(True)
+    return out_pts, out_opts, out_smooth
+
+
+class Path:
+    """A sweep's path made ready: its points (rounded corners made arcs, over-long runs cut), runs, frames and the
+    bisecting planes at its points. `tolerance` cuts the arcs; `max_run` the long runs (None: not cut)."""
+
+    def __init__(self, path, tolerance=1.5, max_run=None):
         pts = [tuple(float(v) for v in p[:3]) for p in path['points']]
         self.closed = bool(path.get('closed'))
-        self.points = pts
-        self.opts = [p[3] if len(p) > 3 and isinstance(p[3], dict) else {} for p in path['points']]
+        opts = [p[3] if len(p) > 3 and isinstance(p[3], dict) else {} for p in path['points']]
+        pts, opts, smooth = _rounded(pts, opts, self.closed, tolerance)
+        pts, opts, smooth = _divided(pts, opts, smooth, self.closed, max_run)
+        self.points, self.opts, self.smooth = pts, opts, smooth
         n = len(pts)
         m = n if self.closed else n - 1
         self.runs = []
@@ -78,6 +199,15 @@ class Path:
         self.s = [0.0]
         for r in self.runs:
             self.s.append(self.s[-1] + r['length'])
+        # the smooth stretches: runs joined by smooth points (a new one at each mitre, at a closed path's start, and
+        # where a stretch would grow longer than one chart holds)
+        self.stretch = []
+        g, length = 0, 0.0
+        for k, r in enumerate(self.runs):
+            if k > 0 and (not self.smooth[r['a']] or (max_run and length + r['length'] > max_run + 1e-6)):
+                g, length = g + 1, 0.0
+            self.stretch.append(g)
+            length += r['length']
 
     def scale_roll(self, i):
         o = self.opts[i]
@@ -110,12 +240,23 @@ class Path:
         lam = -_dot(o, m) / denom
         return _add(_add(self.points[i], o), _mul(come['t'], lam))
 
+    def frame(self, i, run):
+        """(across, up) for the normals at point i of `run`: the run's own, or at a smooth point the mean of the two
+        runs' (so the shading runs on round a rounded corner)."""
+        come, go = self.incoming(i), self.outgoing(i)
+        if self.smooth[i] and come is not None and go is not None:
+            return _unit(_add(come['across'], go['across'])), _unit(_add(come['up'], go['up']))
+        return run['across'], run['up']
+
     def u_at(self, run_index, end, x):
         """The distance along the path of point x of run `run_index` at its start (end 0) or end (end 1): along the
-        run's own line."""
+        run's own line, or at a smooth point along the path's middle line (the bisecting plane's distance)."""
         r = self.runs[run_index]
         i = r['a'] if end == 0 else r['b']
         base = self.s[run_index] if end == 0 else self.s[run_index + 1]
+        come, go = self.incoming(i), self.outgoing(i)
+        if self.smooth[i] and come is not None and go is not None:
+            return base + _dot(_sub(x, self.points[i]), _unit(_add(come['t'], go['t'])))
         return base + _dot(_sub(x, self.points[i]), r['t'])
 
 
@@ -133,13 +274,17 @@ def check(part, skins, what):
                 and (len(p) == 3 or isinstance(p[3], dict))):
             raise prof.ProfileError('point', '%s: path point %d is [x, y, z] or [x, y, z, {options}]' % (what, k))
         o = p[3] if len(p) == 4 else {}
-        unknown = sorted(set(o) - {'corner', 'scale', 'roll'})
+        unknown = sorted(set(o) - {'corner', 'radius', 'scale', 'roll'})
         if unknown:
             raise prof.ProfileError('option', '%s: path point %d has options this editor does not know: %s'
                                     % (what, k, ', '.join(unknown)))
-        if o.get('corner', 'mitre') != 'mitre':
-            raise prof.ProfileError('corner', "%s: path point %d's corner is 'mitre' (rounded corners come with a "
-                                    'later version of the shape)' % (what, k))
+        corner = o.get('corner', 'mitre')
+        if corner not in ('mitre', 'round'):
+            raise prof.ProfileError('corner', "%s: path point %d's corner is 'mitre' or 'round'" % (what, k))
+        if corner == 'round' and not (prof._num(o.get('radius')) and 0.5 <= o['radius'] <= 1e5):
+            raise prof.ProfileError('corner', "%s: path point %d is rounded: its radius is 0.5 to 100,000" % (what, k))
+        if 'radius' in o and corner != 'round':
+            raise prof.ProfileError('corner', "%s: path point %d has a radius but its corner is not 'round'" % (what, k))
         if 'scale' in o and not (prof._num(o['scale']) and 0.01 <= o['scale'] <= 100):
             raise prof.ProfileError('scale', '%s: path point %d\'s scale is 0.01 to 100' % (what, k))
         if 'roll' in o and not prof._num(o['roll']):
@@ -159,18 +304,24 @@ def check(part, skins, what):
     if unknown:
         raise prof.ProfileError('option', '%s: its profile has fields this editor does not know: %s' % (what, ', '.join(unknown)))
     ends = part.get('ends', ['open', 'open'])
-    if not (isinstance(ends, list) and len(ends) == 2 and all(e in ('open', 'flat') for e in ends)):
-        raise prof.ProfileError('ends', "%s: its ends are two of 'open' and 'flat' (turned ends come later)" % what)
+    if not (isinstance(ends, list) and len(ends) == 2 and all(_end_ok(e) for e in ends)):
+        raise prof.ProfileError('ends', "%s: its ends are two of 'open', 'flat' and {turn: degrees, 0 to 180}" % what)
     if closed and ends != ['open', 'open']:
         raise prof.ProfileError('ends', '%s: a closed path has no ends' % what)
     if 'endSkin' in part and not (isinstance(part['endSkin'], int) and 0 <= part['endSkin'] < skins):
         raise prof.ProfileError('skin', '%s: its endSkin is one of the record\'s skins' % what)
 
 
-def build(part, out, skins, tolerance, index):
+def _end_ok(e):
+    if e in ('open', 'flat'):
+        return True
+    return (isinstance(e, dict) and set(e) == {'turn'} and prof._num(e['turn']) and 0 < e['turn'] <= 180)
+
+
+def build(part, out, skins, tolerance, index, max_run=None):
     """The sweep's faces added to `out` (made_shell.Surface) in the part's frame. `skins`: the record's skins (each
-    {map}); `index`: the part's number (its charts' keys)."""
-    path = Path(part['path'])
+    {map}); `index`: the part's number (its charts' and cuts' keys); `max_run`: the longest run one chart takes."""
+    path = Path(part['path'], tolerance, max_run)
     profile = part['profile']
     closed_profile = bool(profile.get('closed'))
     repeat_v = {k: _repeat(s)[1] for k, s in enumerate(skins)}
@@ -185,17 +336,22 @@ def build(part, out, skins, tolerance, index):
                 raise prof.ProfileError('fold', 'part %d: at its path point %d the profile passes through itself (the '
                                         'corner is too tight for how far the profile reaches)' % (index, r['b']))
     sides = int(profile.get('sides', 1))
+    # each smooth run's extent along each smooth stretch of the path, for its chart
+    extent = {}
     for k, r in enumerate(path.runs):
-        sa, ra = path.scale_roll(r['a'])
-        sb, rb = path.scale_roll(r['b'])
-        # each smooth run's extent along this run, for its chart
-        extent = {}
+        g = path.stretch[k]
         for e in edges:
             for key in (e['a'], e['b']):
                 for end, i in ((0, r['a']), (1, r['b'])):
                     u = path.u_at(k, end, joints[i][key])
-                    lo, hi = extent.get(e['run'], (u, u))
-                    extent[e['run']] = (min(lo, u), max(hi, u))
+                    lo, hi = extent.get((g, e['run']), (u, u))
+                    extent[(g, e['run'])] = (min(lo, u), max(hi, u))
+    for k, r in enumerate(path.runs):
+        out.cut = (index, k)
+        g = path.stretch[k]
+        _, ra = path.scale_roll(r['a'])
+        _, rb = path.scale_roll(r['b'])
+        fa, fb = path.frame(r['a'], r), path.frame(r['b'], r)
         for e in edges:
             skin = skins[e['skin']]
             ru, _ = _repeat(skin)
@@ -203,54 +359,166 @@ def build(part, out, skins, tolerance, index):
             corners = [joints[r['a']][e['a']], joints[r['a']][e['b']], joints[r['b']][e['b']], joints[r['b']][e['a']]]
             us = [path.u_at(k, 0, corners[0]), path.u_at(k, 0, corners[1]),
                   path.u_at(k, 1, corners[2]), path.u_at(k, 1, corners[3])]
-            def world_normal(n2, roll):
-                nu, nv = prof.turn_normal(n2, roll)
-                return _unit(_add(_mul(r['across'], nu), _mul(r['up'], nv)))
-            normals = [world_normal(e['na'], ra), world_normal(e['nb'], ra), world_normal(e['nb'], rb),
-                       world_normal(e['na'], rb)]
+            normals = [_world_normal(e['na'], ra, fa), _world_normal(e['nb'], ra, fa), _world_normal(e['nb'], rb, fb),
+                       _world_normal(e['na'], rb, fb)]
             va = e['va'] if e['va'] is not None else 0.0
             vb = e['vb'] if e['vb'] is not None else 0.0
             uv = [(u / ru + ou, v + ov) for u, v in zip(us, (va, vb, vb, va))]
-            lo, hi = extent[e['run']]
-            chart = ('sweep', index, k, e['run'])
+            lo, hi = extent[(g, e['run'])]
+            chart = ('sweep', index, g, e['run'])
             out.chart(chart, hi - lo, runs[e['run']])
             cuv = [(us[0] - lo, e['ta']), (us[1] - lo, e['tb']), (us[2] - lo, e['tb']), (us[3] - lo, e['ta'])]
             out.quad(corners, normals, e['skin'], uv, chart, cuv)
             if sides == 2:
-                back = ('sweep-back', index, k, e['run'])
+                back = ('sweep-back', index, g, e['run'])
                 out.chart(back, hi - lo, runs[e['run']])
                 out.quad(list(reversed(corners)), [_mul(n, -1.0) for n in reversed(normals)], e['skin'],
                          list(reversed(uv)), back, list(reversed(cuv)))
     ends = part.get('ends', ['open', 'open'])
     if not path.closed:
         for which, style in enumerate(ends):
-            if style != 'flat':
-                continue
-            i = 0 if which == 0 else len(path.points) - 1
-            run = path.runs[0] if which == 0 else path.runs[-1]
-            scale, roll = path.scale_roll(i)
-            pts2 = [prof.transform(key, scale, roll) for key in keys]
-            skin_index = part.get('endSkin', edges[0]['skin'])
-            skin = skins[skin_index]
-            ru, rv = _repeat(skin)
-            ou, ov = _offset(skin)
-            normal = _mul(run['t'], -1.0 if which == 0 else 1.0)
-            try:
-                pieces = outline.convex_pieces(pts2)
-            except ValueError as error:
-                raise prof.ProfileError('end', 'part %d: its %s end can\'t be filled: %s'
-                                        % (index, 'first' if which == 0 else 'last', error))
-            lo = (min(p[0] for p in pts2), min(p[1] for p in pts2))
-            hi = (max(p[0] for p in pts2), max(p[1] for p in pts2))
-            chart = ('end', index, which)
-            out.chart(chart, hi[0] - lo[0], hi[1] - lo[1])
-            back_of = {tuple(round(c, 9) for c in p2): key for p2, key in zip(pts2, keys)}
-            for piece in pieces:
-                corners = [joints[i][back_of[tuple(round(c, 9) for c in p2)]] for p2 in piece]
-                uv = [((p2[0] if which else -p2[0]) / ru + ou, -p2[1] / rv + ov) for p2 in piece]
-                cuv = [(p2[0] - lo[0], p2[1] - lo[1]) for p2 in piece]
-                out.flat(corners, normal, skin_index, uv, chart, cuv)
+            out.cut = (index, 0 if which == 0 else len(path.runs) - 1)
+            if style == 'flat':
+                _flat_end(path, which, part, edges, keys, joints, skins, out, index)
+            elif isinstance(style, dict):
+                _turned_end(path, which, float(style['turn']), edges, runs, skins, tolerance, out, index, sides)
     return path, edges
+
+
+def _world_normal(n2, roll, frame):
+    across, up = frame
+    nu, nv = prof.turn_normal(n2, roll)
+    return _unit(_add(_mul(across, nu), _mul(up, nv)))
+
+
+def _flat_end(path, which, part, edges, keys, joints, skins, out, index):
+    i = 0 if which == 0 else len(path.points) - 1
+    run = path.runs[0] if which == 0 else path.runs[-1]
+    scale, roll = path.scale_roll(i)
+    pts2 = [prof.transform(key, scale, roll) for key in keys]
+    skin_index = part.get('endSkin', edges[0]['skin'])
+    skin = skins[skin_index]
+    ru, rv = _repeat(skin)
+    ou, ov = _offset(skin)
+    normal = _mul(run['t'], -1.0 if which == 0 else 1.0)
+    try:
+        pieces = outline.convex_pieces(pts2)
+    except ValueError as error:
+        raise prof.ProfileError('end', 'part %d: its %s end can\'t be filled: %s'
+                                % (index, 'first' if which == 0 else 'last', error))
+    lo = (min(p[0] for p in pts2), min(p[1] for p in pts2))
+    hi = (max(p[0] for p in pts2), max(p[1] for p in pts2))
+    chart = ('end', index, which)
+    out.chart(chart, hi[0] - lo[0], hi[1] - lo[1])
+    back_of = {tuple(round(c, 9) for c in p2): key for p2, key in zip(pts2, keys)}
+    for piece in pieces:
+        corners = [joints[i][back_of[tuple(round(c, 9) for c in p2)]] for p2 in piece]
+        uv = [((p2[0] if which else -p2[0]) / ru + ou, -p2[1] / rv + ov) for p2 in piece]
+        cuv = [(p2[0] - lo[0], p2[1] - lo[1]) for p2 in piece]
+        out.flat(corners, normal, skin_index, uv, chart, cuv)
+
+
+def _right_half(edges):
+    """The profile's edges on the right of u = 0 (u >= 0), an edge across the line cut where it crosses it (its
+    normal, texture and chart length taken in step)."""
+    half = []
+    for e in edges:
+        a, b = e['a'], e['b']
+        if a[0] >= -1e-9 and b[0] >= -1e-9:
+            half.append(e)
+            continue
+        if a[0] < -1e-9 and b[0] < -1e-9:
+            continue
+        f = (0.0 - a[0]) / (b[0] - a[0])
+        mid = (0.0, a[1] + (b[1] - a[1]) * f)
+        nm = _unit2(tuple(e['na'][k] + (e['nb'][k] - e['na'][k]) * f for k in range(2)))
+        vm = None if e['va'] is None else e['va'] + (e['vb'] - e['va']) * f
+        tm = e['ta'] + (e['tb'] - e['ta']) * f
+        if a[0] < 0:
+            half.append(dict(e, a=mid, na=nm, va=vm, ta=tm))
+        else:
+            half.append(dict(e, b=mid, nb=nm, vb=vm, tb=tm))
+    return half
+
+
+def _unit2(v):
+    ll = math.hypot(v[0], v[1])
+    return (v[0] / ll, v[1] / ll) if ll > 1e-12 else (0.0, 0.0)
+
+
+def _mirrored(edges, tolerance):
+    """Whether the profile is its own mirror about u = 0: each point on its left lies on its right half mirrored."""
+    right = [(e['a'], e['b']) for e in _right_half(edges)]
+    if not right:
+        return False
+    slack = max(1.0, 2.0 * tolerance)
+    for e in edges:
+        for p in (e['a'], e['b']):
+            if p[0] >= -1e-6:
+                continue
+            q = (-p[0], p[1])
+            if min(_seg_dist(q, a, b) for a, b in right) > slack:
+                return False
+    return True
+
+
+def _seg_dist(p, a, b):
+    dx, dy = b[0] - a[0], b[1] - a[1]
+    ll = dx * dx + dy * dy
+    t = 0.0 if ll < 1e-18 else max(0.0, min(1.0, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / ll))
+    return math.hypot(p[0] - a[0] - t * dx, p[1] - a[1] - t * dy)
+
+
+def _turned_end(path, which, degrees, edges, runs, skins, tolerance, out, index, sides):
+    """A turned end: the profile's right half turned about its line u = 0 outward from the path's end by `degrees`."""
+    if not _mirrored(edges, tolerance):
+        raise prof.ProfileError('end', 'part %d: its %s end is turned, so its profile must be its own mirror about u = 0'
+                                % (index, 'first' if which == 0 else 'last'))
+    i = 0 if which == 0 else len(path.points) - 1
+    run = path.runs[0] if which == 0 else path.runs[-1]
+    scale, roll = path.scale_roll(i)
+    across, up = run['across'], run['up']
+    au, av = prof.transform((0.0, 1.0), 1.0, roll)
+    line = _unit(_add(_mul(across, au), _mul(up, av)))       # the profile's line u = 0, rolled
+    # turned the right way: the last end's right half goes on along the path, the first end's back along it
+    axis = _mul(line, -1.0) if which == 1 else line
+    centre = path.points[i]
+    half = _right_half(edges)
+    reach = max(max(abs(e['a'][0]), abs(e['b'][0])) for e in half) * scale
+    angle = math.radians(degrees)
+    steps = arc_steps(max(reach, tolerance), angle, tolerance)
+    base_s = path.s[-1] if which == 1 else 0.0
+    sign = 1.0 if which == 1 else -1.0
+
+    def place(uv):
+        u, v = prof.transform(uv, scale, roll)
+        return _add(centre, _add(_mul(across, u), _mul(up, v)))
+
+    for e in half:
+        skin = skins[e['skin']]
+        ru, _ = _repeat(skin)
+        ou, ov = _offset(skin)
+        pa, pb = _sub(place(e['a']), centre), _sub(place(e['b']), centre)
+        na, nb = _world_normal(e['na'], roll, (across, up)), _world_normal(e['nb'], roll, (across, up))
+        va = e['va'] if e['va'] is not None else 0.0
+        vb = e['vb'] if e['vb'] is not None else 0.0
+        chart = ('cap', index, which, e['run'])
+        out.chart(chart, angle * reach, runs[e['run']])
+        for s in range(steps):
+            a0, a1 = angle * s / steps, angle * (s + 1) / steps
+            ring = [rotate(pa, axis, a0), rotate(pb, axis, a0), rotate(pb, axis, a1), rotate(pa, axis, a1)]
+            corners = [_add(centre, q) for q in ring]
+            normals = [rotate(na, axis, a0), rotate(nb, axis, a0), rotate(nb, axis, a1), rotate(na, axis, a1)]
+            us = [base_s + sign * a * reach for a in (a0, a0, a1, a1)]
+            uv = [(u / ru + ou, v + ov) for u, v in zip(us, (va, vb, vb, va))]
+            cuv = [(a * reach, t) for a, t in zip((a0, a0, a1, a1), (e['ta'], e['tb'], e['tb'], e['ta']))]
+            # (which way a face is wound comes from its corners' normals: made_shell.Surface)
+            out.quad(corners, normals, e['skin'], uv, chart, cuv)
+            if sides == 2:
+                back = ('cap-back', index, which, e['run'])
+                out.chart(back, angle * reach, runs[e['run']])
+                out.quad(list(reversed(corners)), [_mul(n, -1.0) for n in reversed(normals)], e['skin'],
+                         list(reversed(uv)), back, list(reversed(cuv)))
 
 
 def _repeat(skin):
@@ -266,18 +534,18 @@ def _offset(skin):
 
 
 # ---------------------------------------------------------------------------------------------------- collision
-def collision(part, tolerance, thickness, mode, index):
+def collision(part, tolerance, thickness, mode, index, max_run=None):
     """The sweep's collision as convex pieces' corners [[(x, y, z)]] in the part's frame: mode 'shell', thin pieces
     following its simplified profile, `thickness` behind its surface; 'solid', the profile (closed by its ends' line
-    where it is open) filled, cut into convex pieces; each along each straight run of its path."""
-    path = Path(part['path'])
+    where it is open) filled, cut into convex pieces; each along each straight run of its path (a rounded corner's
+    arc taken in runs no finer than the collision's own tolerance). A turned end is closed by pieces turned with it."""
+    path = Path(part['path'], tolerance, max_run)
     profile = part['profile']
     closed = bool(profile.get('closed'))
     line = prof.dense(profile['points'], closed, max(tolerance, 1.0))
     simple = outline.simplify(line, tolerance, closed)
     if len(simple) < 2:
         return []
-    pieces = []
     if mode == 'shell':
         inner = outline.offset(simple, thickness, closed)
         m = len(simple) if closed else len(simple) - 1
@@ -287,7 +555,31 @@ def collision(part, tolerance, thickness, mode, index):
             rings = outline.convex_pieces(simple)
         except ValueError as error:
             raise prof.ProfileError('collision', 'part %d: its profile can\'t be filled for its collision: %s' % (index, error))
+    pieces = []
     for r in path.runs:
         for ring in rings:
             pieces.append([path.joint(r['a'], p) for p in ring] + [path.joint(r['b'], p) for p in ring])
+    ends = part.get('ends', ['open', 'open'])
+    if not path.closed:
+        for which, style in enumerate(ends):
+            if not isinstance(style, dict):
+                continue
+            i = 0 if which == 0 else len(path.points) - 1
+            run = path.runs[0] if which == 0 else path.runs[-1]
+            scale, roll = path.scale_roll(i)
+            au, av = prof.transform((0.0, 1.0), 1.0, roll)
+            line_dir = _unit(_add(_mul(run['across'], au), _mul(run['up'], av)))
+            axis = _mul(line_dir, -1.0) if which == 1 else line_dir
+            angle = math.radians(float(style['turn']))
+            half_rings = [[p for p in ring if p[0] >= -1e-6] for ring in rings]
+            reach = max((abs(p[0]) for ring in rings for p in ring), default=0.0) * scale
+            steps = arc_steps(max(reach, tolerance), angle, tolerance)
+            centre = path.points[i]
+            for ring in half_rings:
+                if len(ring) < 2:
+                    continue
+                at = [_sub(path.joint(i, p), centre) for p in ring]
+                for s in range(steps):
+                    a0, a1 = angle * s / steps, angle * (s + 1) / steps
+                    pieces.append([_add(centre, rotate(q, axis, a)) for a in (a0, a1) for q in at])
     return pieces

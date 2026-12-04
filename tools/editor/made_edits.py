@@ -668,6 +668,7 @@ class MadeEdits:
         self.parts = {}        # a made wall's label: its template's parts (join_made_walls makes its box again)
         self.slabs = []        # (copy, where) of each floor or roof made from numbers (made_slabs_in_floors)
         self.wholes = []       # (copy, where) of each made wall as drawn: its copy, or its pieces' whole (split_made)
+        self.decks = []        # (copy, where) of each made shape that is a floor (made_cursors.is_deck)
         self.broken_wholes = {}     # a cut piece's member key: how many blasts it was given (split_made)
 
     def generated_valid(self, rec, where):
@@ -838,6 +839,10 @@ class MadeEdits:
         if 'blasts' in g or 'breaksFurther' in g:
             self.c.error('malformed', '%s: a made shape does not break (it has blasts)' % name, **where)
             return False
+        if isinstance(n, dict) and 'cut' in n:
+            self.c.error('malformed', "%s: a made shape's cut is the compiler's own (it makes one where the shape needs "
+                         'more than one mesh), not written in a record' % name, shape='cut', **where)
+            return False
         try:
             made_shell.check(n)
         except made_shell.ShellError as error:
@@ -979,6 +984,11 @@ class MadeEdits:
         made_cursors.build_slabs gives them."""
         corner = tile_corner(self.c.scene.get('tileGrid'))
         out = []
+        for c, _ in self.decks:
+            # (a made shape that is a floor, a deck: its box, as the Build's build_slabs takes it)
+            b = c.get('box')
+            if b:
+                out.append(dict(box=[b[0], b[2], b[4], b[1], b[3], b[5]], label=c['label']))
         for c, _ in self.slabs:
             b = c.get('box')
             if not b:
@@ -998,7 +1008,7 @@ class MadeEdits:
         - slab-headroom: a made slab less than HEADROOM over the map's own floor tiles under it (F-71: the game gives
           no floor to a tile a soldier can't stand on). A made slab over another flat piece the project adds is
           floor_headroom's."""
-        if not self.slabs:
+        if not self.slabs and not self.decks:
             return
         slabs = self.made_slab_boxes()
         if (self.c.scene.get('exporterVersion') or 0) >= 20:
@@ -1272,6 +1282,28 @@ class MadeEdits:
                 w, wall_look_storeys, lambda n: wall_heights(n)[:2])]
         s = made['slab']
         return [((float(s['x0']) + dx, float(s['y0']) + dy, 0.0), n) for dx, dy, n in made_split.slab_pieces(s)]
+
+    def split_shell(self, rec, where, parts, pose, extra, meshes):
+        """A made shape too large for one mesh (made shells plan, 6.6; made_shell.groups) made as `meshes` copies
+        (`<actor>_part<k>`) at its own place, each with its `cut`, all one member of the project's groups (the
+        whole's); the notes and checks name the whole."""
+        out, made = rec['actor'], rec['generated']
+        loc, rot, rounding = pose
+        first = len(self.c.copies)
+        for k in range(meshes):
+            gen = dict(made, shell=dict(made['shell'], cut=[k, meshes]))
+            self.c.add(dict(rec, actor='%s_part%d' % (out, k + 1), generated=gen), where, parts, pose,
+                       extra=dict(extra, piece=k + 1, member='added|' + out, whole=short(out)))
+        made_copies = self.c.copies[first:]
+        if not made_copies:
+            return
+        self.c.note('made-shell-cut', '%s is made as %d meshes, each its own actor (one mesh holds at most %d vertices '
+                    'and a lightmap %d texels a side): they hold the same points, normals and texture where they meet'
+                    % (short(out), len(made_copies), made_shell.MAX_VERTICES, made_shell.MAX_TEXELS), **where)
+        self.c.entities.append(dict(kind='add', entity=out, id=rec.get('id'), template=rec['from']['actor'],
+                                  actorClass=parts[0]['actorClass'], location=loc, rotation=rot,
+                                  rotationRounding=tidy(rounding, 6), pieces=len(made_copies),
+                                  newBox=[tidy(v, 3) for v in union([c['box'] for c in made_copies])], **extra))
 
     def split_made(self, rec, where, parts, pose, extra, pieces):
         """A made wall or floor cut into pieces the game is known to take (custom geometry editing plan, B4, D-3;

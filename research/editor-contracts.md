@@ -238,6 +238,14 @@ numbers otherwise bounded as before; neither schema changes. The page asks for i
 scale 1; its flags are its role's (`piece_flags.MADE_SHELL`: a structure blocks walking, gives cover and blocks
 sight and is no floor), the record's own `flags` over them. An editor from before refuses the kind by its name.
 
+Stage S3 (4 December 2026) adds, in version 1: the `turn` part (a profile in (r, z) turned about the part's z axis
+between `from` and `to` degrees, its ends `open` or `flat` where it is not turned all the way round); a path point's
+`corner: "round"` with its `radius` (an arc tangent to both runs, smooth along it); a sweep's end `{turn: degrees}`
+(the profile's half on the right of u = 0 turned outward about the line u = 0, the profile its own mirror). A shape too
+large for one mesh (65,535 vertices, or a lightmap over 1,024 texels a side) is made by the compiler as copies
+`<actor>_part<k>`, each with `shell.cut: [k, n]` (the k-th of n meshes, from 0): the compiler's own field, refused in
+a record (`malformed`, `shape: "cut"`).
+
 ```json
 {
   "schema": "xcom-map-workshop/project",

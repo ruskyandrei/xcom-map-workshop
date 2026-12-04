@@ -788,6 +788,31 @@ class MadeShapes(unittest.TestCase):
         self.assertEqual(err['limit'], 'points')
         self.assertIn('512', err['message'])
 
+    def test_a_made_shape_too_large_for_one_mesh_is_made_as_copies_with_their_cuts(self):
+        # (a straight kerb of a fine profile: over one mesh's vertices, made_shell.groups)
+        import math
+        dense = [[50 * math.cos(math.pi * k / 300), 50 * math.sin(math.pi * k / 300)] for k in range(301)]
+        kerb = dict(kind='sweep', path=dict(closed=False, points=[[400 * k, 0, 0] for k in range(90)]),
+                    profile=dict(closed=False, points=dense))
+        big = dict(SHELL, shell=dict(SHELL['shell'], parts=[kerb]))
+        spec, report = compiled([made(big, name='XComLevelActor_1')])
+        self.assertTrue(report['ok'], refused(report))
+        self.assertIn('made-shell-cut', noted(report, 'made-shell'))
+        _, native = compiler.native_split(spec)
+        copies = native['copies']
+        self.assertGreaterEqual(len(copies), 2)
+        n = len(copies)
+        self.assertEqual([c['generated']['shell']['cut'] for c in copies], [[k, n] for k in range(n)])
+        self.assertEqual([c['label'] for c in copies], [c['label'].rsplit('_part', 1)[0] + '_part%d' % (k + 1) for k, c in enumerate(copies)])
+        self.assertEqual(len({c['label'].rsplit('_part', 1)[0] for c in copies}), 1)
+        # each copy stands in its own mesh's box, end to end along the kerb
+        boxes = [c['box'] for c in copies]
+        self.assertTrue(all(a[1] <= b[1] for a, b in zip(boxes, boxes[1:])))
+
+    def test_a_cut_written_in_a_record_is_refused(self):
+        spec, report = compiled([made(dict(SHELL, shell=dict(SHELL['shell'], cut=[0, 2])), name='XComLevelActor_1')])
+        self.assertIn('malformed', codes(report))
+
 
 if __name__ == '__main__':
     unittest.main()

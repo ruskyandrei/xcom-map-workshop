@@ -12,18 +12,27 @@ a donor's template (the ground kind's way), its collision made apart from its dr
                repeat, across by the profile's bands) or 'flat' (a plate's: from above, by its origin, turn and
                repeat), `repeat` world units a repeat ([along, across] or one number), `offset` [u, v]; `colour`: the
                painted colour its corners take (8 hex digits in the mesh's byte order, B G R A; left out, white)
-    parts      [{kind: 'sweep' | 'plate', at: [x, y, z], turn: [pitch, yaw, roll] (degrees), ...}, ...]:
-               made_shell_sweep.py's and made_shell_plate.py's numbers
+    parts      [{kind: 'sweep' | 'turn' | 'plate', at: [x, y, z], turn: [pitch, yaw, roll] (degrees), ...}, ...]:
+               made_shell_sweep.py's, made_shell_turn.py's and made_shell_plate.py's numbers
     collision  {mode: 'shell' | 'solid' | 'none' | 'given', tolerance, thickness, solids}: made_shell.solids
     light      {density}: lightmap texels a unit (left out, LIGHT_DENSITY)
     tolerance  how far a chord may stray from its arc (left out, TOLERANCE)
+    cut        [k, n]: written by the compiler, never by hand: the shape is made as n meshes (MAX_VERTICES, the
+               lightmap's MAX_TEXELS), and this record is the k-th (0 first)
   }}
 
 Its limits (made shells plan, 3.3, decision D16): LIMITS, which the prefab's check (tools/viewer/prefabs.py) and the
 compiler's (tools/editor/made_edits.py) hold too; a record over one is refused by the limit's name and number.
 
 build(shell, template) gives the mesh as the Build writes it (made_mesh.assemble with a normal a corner) and its
-collision elements; the editor draws the same mesh (tools/viewer/generated.py)."""
+collision elements; the editor draws the same mesh (tools/viewer/generated.py).
+
+A shape too large for one mesh (over MAX_VERTICES, or with charts that MAX_TEXELS can't hold) is made as several
+(made shells plan, 6.6): its faces are made whole, each carrying its cut (a sweep's run, a turn's step, a plate's
+cell), and shared out between meshes by whole cuts, in order (groups); each mesh's charts are its own share of the
+whole's, so the meshes hold the same points with the same normals and texture where they meet; the collision is made
+whole and each element goes to the mesh it stands in. The compiler makes a copy for each mesh (cut_count), each
+built with its `cut`."""
 import hashlib
 import json
 import math
@@ -35,15 +44,21 @@ import made_mesh
 import made_shell_plate
 import made_shell_profile as prof
 import made_shell_sweep
+import made_shell_turn
 
-PART_KINDS = ('sweep', 'plate')
+PART_KINDS = ('sweep', 'turn', 'plate')
+PART_MODULES = dict(sweep=made_shell_sweep, turn=made_shell_turn, plate=made_shell_plate)
+PART_FIELDS = dict(sweep={'path', 'profile', 'ends', 'endSkin'}, turn={'profile', 'from', 'to', 'ends', 'endSkin'},
+                   plate={'outline', 'holes', 'z0', 'z1', 'faces', 'skin', 'edgeSkin'})
 ROLES = ('structure', 'ground')
 MODES = ('shell', 'solid', 'none', 'given')
 TOLERANCE = 1.5             # a chord's most distance from its arc, drawn (game units)
 COLLISION_TOLERANCE = 12.0  # the collision's simplified profile's
 COLLISION_THICKNESS = 16.0  # how thick the collision's pieces are behind a surface
 LIGHT_DENSITY = 0.12        # lightmap texels a unit (the ground looks' default)
-MAX_VERTICES = 65535        # a mesh's most (16-bit indices); cutting a larger one comes with stage S3
+MAX_VERTICES = 65535        # a mesh's most (16-bit indices): a larger shape is made as several meshes
+MAX_TEXELS = 1024           # a mesh's lightmap's longest side (made shells plan, 6.2): past it, more meshes
+CUT_VERTICES = 60000        # how many vertices a mesh of a cut shape is given at most (some room under MAX_VERTICES)
 # a record's limits (decision D16): how deep its numbers nest, its parts, the points of any one line (a profile, a
 # path, an outline, a hole), and every value in it counted
 LIMITS = dict(depth=9, parts=64, points=512, values=32768, heights=16384)
@@ -128,7 +143,7 @@ def check(shell):
     problem = limits_problem(shell)
     if problem:
         raise ShellError(problem[0], 'a shape over its limits: %s' % limit_words(problem))
-    unknown = sorted(set(shell) - {'role', 'skins', 'parts', 'collision', 'light', 'tolerance'})
+    unknown = sorted(set(shell) - {'role', 'skins', 'parts', 'collision', 'light', 'tolerance', 'cut'})
     if unknown:
         raise ShellError('field', 'a shape has fields this editor does not know: %s' % ', '.join(unknown))
     if shell.get('role', 'structure') not in ROLES:
@@ -152,16 +167,19 @@ def check(shell):
         for key, n in (('at', 3), ('turn', 3)):
             if key in part and not (isinstance(part[key], list) and len(part[key]) == n and all(_num(v) for v in part[key])):
                 raise ShellError('place', '%s: its %s is %d numbers' % (what, key, n))
-        allowed = {'kind', 'at', 'turn'} | ({'path', 'profile', 'ends', 'endSkin'} if part['kind'] == 'sweep'
-                                           else {'outline', 'holes', 'z0', 'z1', 'faces', 'skin', 'edgeSkin'})
+        allowed = {'kind', 'at', 'turn'} | PART_FIELDS[part['kind']]
         extra = sorted(set(part) - allowed)
         if extra:
             raise ShellError('field', '%s (a %s) has fields this editor does not know: %s' % (what, part['kind'], ', '.join(extra)))
         try:
-            (made_shell_sweep if part['kind'] == 'sweep' else made_shell_plate).check(part, len(skins), what)
+            PART_MODULES[part['kind']].check(part, len(skins), what)
         except prof.ProfileError as error:
             raise ShellError(error.code, str(error))
     check_collision(shell.get('collision'), shell)
+    cut = shell.get('cut')
+    if cut is not None and not (isinstance(cut, list) and len(cut) == 2 and all(isinstance(v, int) and not isinstance(v, bool)
+                                                                           for v in cut) and 0 <= cut[0] < cut[1]):
+        raise ShellError('cut', "a shape's cut is [k, n]: the k-th of the n meshes it is made as (the compiler's)")
     light = shell.get('light', {})
     if not isinstance(light, dict) or set(light) - {'density'} or \
             ('density' in light and not (_num(light['density']) and 0.001 <= light['density'] <= 4)):
@@ -268,6 +286,7 @@ class Surface:
         self.faces = faces
         self.point, self.vector = point, vector
         self.colours = colours
+        self.cut = None         # the cut the faces added now are of (a part sets it: its run, step or cell)
 
     def chart(self, key, width, height):
         self.faces.chart(key, max(width, 1e-3), max(height, 1e-3))
@@ -289,9 +308,19 @@ class Surface:
         colour = self.colours[slot]
         self.faces.add(pts, n, slot, 0, [tuple(map(float, t)) for t in uv], chart, cuv, normals=ns,
                        colours=[colour] * len(pts))
+        if self.faces.polys:
+            self.faces.polys[-1]['cut'] = self.cut
 
     def quad(self, corners, normals, slot, uv, chart, cuv):
-        """A four-cornered face, split into two triangles where its corners are not in one plane."""
+        """A four-cornered face, split into two triangles where its corners are not in one plane; one with two
+        corners in one place (a turn's on its axis) a triangle."""
+        keep = [k for k in range(4) if math.dist(corners[k], corners[(k + 1) % 4]) > 1e-9]
+        if len(keep) < 3:
+            return
+        if len(keep) == 3:
+            self._add([corners[k] for k in keep], [normals[k] for k in keep], slot, [uv[k] for k in keep], chart,
+                      [cuv[k] for k in keep])
+            return
         pts = [self.point(c) for c in corners]
         if _planar(pts):
             self._add(corners, normals, slot, uv, chart, cuv)
@@ -339,11 +368,16 @@ def faces_of(shell):
     tol = float(shell.get('tolerance', TOLERANCE))
     faces = made_mesh.Faces()
     colours = skin_colours(shell)
+    longest = max_run(shell)
     for k, part in enumerate(shell['parts']):
         point, vector = placer(part)
         out = Surface(faces, point, vector, colours)
+        out.cut = (k, 0)
         try:
-            (made_shell_sweep if part['kind'] == 'sweep' else made_shell_plate).build(part, out, shell['skins'], tol, k)
+            if part['kind'] == 'sweep':
+                made_shell_sweep.build(part, out, shell['skins'], tol, k, longest)
+            else:
+                PART_MODULES[part['kind']].build(part, out, shell['skins'], tol, k)
         except prof.ProfileError as error:
             raise ShellError(error.code, str(error))
     if not faces.polys:
@@ -376,7 +410,9 @@ def solids(shell):
         point, _ = placer(part)
         try:
             if part['kind'] == 'sweep':
-                pieces = made_shell_sweep.collision(part, tol, thick, mode, k)
+                pieces = made_shell_sweep.collision(part, tol, thick, mode, k, max_run(shell))
+            elif part['kind'] == 'turn':
+                pieces = made_shell_turn.collision(part, tol, thick, mode, k)
             else:
                 pieces = made_shell_plate.collision(part, tol, thick, k)
         except prof.ProfileError as error:
@@ -396,22 +432,159 @@ def default_template():
     return dict(frac_wall.default_template(), fractured=None)
 
 
-def build(shell, template=None):
-    """The mesh of `shell` (gen_mesh's form, a plain static mesh, a section a skin) on the donor's decoded mesh
-    `template` (default_template() when None), with dict(solids, lightmapRect, counts)."""
-    check(shell)
+def density(shell):
+    return float((shell.get('light') or {}).get('density', LIGHT_DENSITY))
+
+
+def max_run(shell):
+    """The longest run of a sweep one lightmap chart takes, in units, at the shape's density."""
+    m = RECIPE['lightmap']
+    return (MAX_TEXELS - 4 * m['margin'] - 2 * m['block']) / density(shell)
+
+
+def _whole(shell):
+    """The shape's numbers without the compiler's cut."""
+    return {k: v for k, v in shell.items() if k != 'cut'}
+
+
+def _units(faces):
+    """The faces' cuts in the order they were made: [(cut, [face indices])]."""
+    order, at = [], {}
+    for i, poly in enumerate(faces.polys):
+        key = poly.get('cut')
+        if key not in at:
+            at[key] = len(order)
+            order.append((key, []))
+        order[at[key]][1].append(i)
+    return order
+
+
+def _group_faces(faces, members):
+    """A Faces of the polygons `members` (indices into faces.polys) with charts of their own: each chart cut down
+    to these faces' share of it (its own extent, its coordinates moved to start at 0)."""
+    share = made_mesh.Faces()
+    low = {}
+    for i in members:
+        poly = faces.polys[i]
+        for s, t in poly['cuv']:
+            lo = low.get(poly['chart'])
+            low[poly['chart']] = (min(lo[0], s), min(lo[1], t), max(lo[2], s), max(lo[3], t)) if lo else (s, t, s, t)
+    for key, (s0, t0, s1, t1) in low.items():
+        share.chart(key, max(s1 - s0, 1e-3), max(t1 - t0, 1e-3), faces.charts[key][2])
+    for i in members:
+        poly = faces.polys[i]
+        s0, t0 = low[poly['chart']][:2]
+        share.polys.append(dict(poly, cuv=[(s - s0, t - t0) for s, t in poly['cuv']]))
+    return share
+
+
+def _fits(faces, members, shell):
+    """Whether these faces make one mesh: under CUT_VERTICES corners (a fanned face's centre counted) and their
+    charts packed within MAX_TEXELS a side."""
+    corners = sum(len(faces.polys[i]['points']) + 1 for i in members)
+    if corners > CUT_VERTICES:
+        return False
+    m = RECIPE['lightmap']
+    _, rect = made_mesh.pack_rect(_group_faces(faces, members).charts, density(shell), m['margin'], m['block'])
+    return max(rect) <= MAX_TEXELS
+
+
+def groups(shell, faces=None):
+    """The meshes the shape is made as: [[face indices]], whole cuts in order, each mesh as many as fit
+    (a whole shape that fits: one). ShellError where one cut alone does not fit."""
+    faces = faces if faces is not None else faces_of(_whole(shell))
+    everything = list(range(len(faces.polys)))
+    if _fits(faces, everything, shell):
+        return [everything]
+    out, current = [], []
+    for key, members in _units(faces):
+        if not _fits(faces, members, shell):
+            raise ShellError('cut', 'part %d of the shape is too large for one mesh between two of its cuts (its run, '
+                             'step or cell %s): make it finer or smaller' % (key[0], key[1]))
+        if current and not _fits(faces, current + members, shell):
+            out.append(current)
+            current = []
+        current = current + members
+    if current:
+        out.append(current)
+    return out
+
+
+def cut_count(shell):
+    """How many meshes (and so copies) the shape is made as."""
+    return len(groups(_whole(shell)))
+
+
+def _assemble(shell, faces, members, template, part_key):
     template = frac_slab.two_channels(template or default_template())
-    faces = faces_of(shell)
-    R = dict(RECIPE, lightmap=dict(RECIPE['lightmap'], density=float((shell.get('light') or {}).get('density', LIGHT_DENSITY))))
-    pts = [p for poly in faces.polys for p in poly['points']]
+    share = _group_faces(faces, members) if len(members) != len(faces.polys) else faces
+    R = dict(RECIPE, lightmap=dict(RECIPE['lightmap'], density=density(shell)))
+    pts = [p for poly in share.polys for p in poly['points']]
     centre = tuple((min(p[k] for p in pts) + max(p[k] for p in pts)) / 2 for k in range(3))
     records = [dict(centre=centre, neighbours=[], dims=[])]
-    guid = hashlib.md5(('shell|' + canonical(shell)).encode()).digest()
+    guid = hashlib.md5(('shell|' + canonical(shell) + part_key).encode()).digest()
     try:
-        out = made_mesh.assemble(faces, records, template, R, guid, slots=len(shell['skins']), what='a shape')
+        return made_mesh.assemble(share, records, template, R, guid, slots=len(shell['skins']), what='a shape')
     except ValueError as error:
-        raise ShellError('vertices', '%s (cutting a large shape into meshes comes with a later stage)' % error)
-    return dict(out, solids=solids(shell))
+        raise ShellError('vertices', str(error))
+
+
+def _box_of(faces, members):
+    pts = [p for i in members for p in faces.polys[i]['points']]
+    return [min(p[k] for p in pts) for k in range(3)], [max(p[k] for p in pts) for k in range(3)]
+
+
+def _shared(elements, boxes):
+    """Each collision element given to one mesh: the one whose box holds its middle, else the nearest."""
+    out = [[] for _ in boxes]
+    for e in elements:
+        if isinstance(e, dict):         # a hull (hulls.hull_element): the middle of its corners
+            corners = e['VertexData']
+            mid = [sum(c[k] for c in corners) / len(corners) for k in range(3)]
+        else:                           # a box (lo, hi)
+            mid = [(e[0][k] + e[1][k]) / 2 for k in range(3)]
+
+        def away(box):
+            lo, hi = box
+            return sum(max(lo[k] - mid[k], 0.0, mid[k] - hi[k]) ** 2 for k in range(3))
+        best = min(range(len(boxes)), key=lambda g: (away(boxes[g]), g))
+        out[best].append(e)
+    return out
+
+
+def build(shell, template=None):
+    """The mesh of `shell` (gen_mesh's form, a plain static mesh, a section a skin) on the donor's decoded mesh
+    `template` (default_template() when None), with dict(solids, lightmapRect, counts). A shape made as several
+    meshes is built with its `cut` (the compiler's): its own share; asked for whole it is refused (build_all gives
+    every mesh)."""
+    check(shell)
+    whole = _whole(shell)
+    faces = faces_of(whole)
+    parts = groups(whole, faces)
+    cut = shell.get('cut')
+    if cut is None:
+        if len(parts) > 1:
+            raise ShellError('cut', 'the shape is made as %d meshes: each is built with its cut' % len(parts))
+        return dict(_assemble(whole, faces, parts[0], template, ''), solids=solids(whole))
+    k, n = cut
+    if n != len(parts):
+        raise ShellError('cut', 'the shape is made as %d meshes, not the %d its cut says: compile it again' % (len(parts), n))
+    boxes = [_box_of(faces, members) for members in parts]
+    return dict(_assemble(whole, faces, parts[k], template, '|%d/%d' % (k, n)), solids=_shared(solids(whole), boxes)[k])
+
+
+def build_all(shell, template=None):
+    """Every mesh the shape is made as, each as build gives it (the editor's preview draws them together)."""
+    check(shell)
+    whole = _whole(shell)
+    faces = faces_of(whole)
+    parts = groups(whole, faces)
+    if len(parts) == 1:
+        return [dict(_assemble(whole, faces, parts[0], template, ''), solids=solids(whole))]
+    boxes = [_box_of(faces, members) for members in parts]
+    shared = _shared(solids(whole), boxes)
+    return [dict(_assemble(whole, faces, members, template, '|%d/%d' % (k, len(parts))), solids=shared[k])
+            for k, members in enumerate(parts)]
 
 
 def canonical(shell):
@@ -419,16 +592,23 @@ def canonical(shell):
 
 
 def local_box(shell):
-    """The box the shape stands in, in its mesh's frame: [x0, x1, y0, y1, z0, z1] of its drawn faces."""
-    faces = faces_of(shell)
-    pts = [p for poly in faces.polys for p in poly['points']]
-    return [v for k in range(3) for v in (min(p[k] for p in pts), max(p[k] for p in pts))]
+    """The box the shape stands in, in its mesh's frame: [x0, x1, y0, y1, z0, z1] of its drawn faces (with its `cut`,
+    of its own mesh's)."""
+    whole = _whole(shell)
+    faces = faces_of(whole)
+    if shell.get('cut') is not None:
+        members = groups(whole, faces)[shell['cut'][0]]
+    else:
+        members = range(len(faces.polys))
+    lo, hi = _box_of(faces, members)
+    return [v for k in range(3) for v in (lo[k], hi[k])]
 
 
 def mesh_name(shell):
     """A name for the shape's mesh from its numbers."""
-    digest = hashlib.sha256(canonical(shell).encode()).hexdigest()
-    return 'Shell_%d_%s' % (len(shell['parts']), digest[:12])
+    digest = hashlib.sha256(canonical(_whole(shell)).encode()).hexdigest()
+    cut = shell.get('cut')
+    return 'Shell_%d_%s' % (len(shell['parts']), digest[:12]) + ('_%dof%d' % (cut[0] + 1, cut[1]) if cut else '')
 
 
 def counts_words(out):

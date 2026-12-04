@@ -340,6 +340,21 @@ class Shells(unittest.TestCase):
             with self.assertRaises(generated.GeneratedError, msg=bad):
                 generated.Meshes().shell(bad)
 
+    def test_a_shape_made_as_several_meshes_is_drawn_whole(self):
+        import math
+        dense = [[50 * math.cos(math.pi * k / 300), 50 * math.sin(math.pi * k / 300)] for k in range(301)]
+        kerb = dict(kind='sweep', path=dict(closed=False, points=[[400 * k, 0, 0] for k in range(90)]),
+                    profile=dict(closed=False, points=dense))
+        big = dict(SHELL, parts=[kerb])
+        doc = gltf(generated.Meshes().shell(big))
+        n = sum(1 for m in doc['meshes'] for _ in m['primitives'])
+        self.assertGreaterEqual(n, 1)
+        # every mesh the Build makes of it is in the file: its triangles all there
+        accessors = doc['accessors']
+        tris = sum(accessors[p['indices']]['count'] // 3 for m in doc['meshes'] for p in m['primitives']
+                   if p['extras']['materialSlot'] == 0)       # (the kerb's own skin; the other slot holds nothing)
+        self.assertEqual(tris, sum(out['counts']['triangles'] for out in generated.made_shell.build_all(big)))
+
 
 if __name__ == '__main__':
     unittest.main()

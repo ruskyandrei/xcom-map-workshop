@@ -466,8 +466,9 @@ class Meshes:
             if key in self.kept:
                 self.kept.move_to_end(key)
                 return self.kept[key]
-        return self.made(key, lambda: [(made_shell.build(numbers), (0.0, 0.0, 0.0), [])], len(numbers['skins']),
-                         'made shape')
+        # (a shape too large for one mesh is drawn as all the meshes the Build makes of it: made_shell.build_all)
+        return self.made(key, lambda: [(out, (0.0, 0.0, 0.0), []) for out in made_shell.build_all(numbers)],
+                         len(numbers['skins']), 'made shape')
 
     def ground_corners(self, text):
         """A rock's points and corners (ground.rock_corners) for the editor's blue dots: {points: [[x, y, z]],
