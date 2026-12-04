@@ -43,6 +43,7 @@ import made_split
 import frac_wall     # (loaded already: ground's import loads it)
 import uv_mapping
 import wall_faces
+import wall_posts
 import wall_profile
 
 # A fracturing wall made from numbers (custom geometry plan, section 0): its numbers are its tile edges, it is at
@@ -184,7 +185,8 @@ def free_valid(kind, n, num):
     `plain` a boolean, a mapping of mapping_valid's, a mappingOrigin of mapping_origin_valid's (the lowering works it out
     again from the pose: free_generated), a wall's `sides` of sides_valid's. The generators check what the geometry can
     hold (the Build's check)."""
-    if not isinstance(n, dict) or n.get('free') != 1 or 'whole' in n or 'ends' in n or 'storeys' in n or 'height' in n:
+    if not isinstance(n, dict) or n.get('free') != 1 or 'whole' in n or 'ends' in n or 'posts' in n or 'storeys' in n \
+            or 'height' in n:
         return False
     keys = ('x0', 'x1', 'y0', 'y1', 'z0', 'z1')
     if not all(num(n.get(k)) for k in keys) or not (n['x0'] < n['x1'] and n['y0'] < n['y1'] and n['z0'] < n['z1']):
@@ -701,6 +703,7 @@ class MadeEdits:
             w = g.get('wall')
             ok = (isinstance(w, dict) and num(w.get('x0')) and num(w.get('x1')) and w['x1'] - w['x0'] >= FRAC_WALL_MIN_LENGTH
                   and w['x1'] - w['x0'] <= MADE_MAX_TILES * TILE + 1e-6 and 'ends' not in w and 'whole' not in w
+                  and 'posts' not in w
                   and (('look' not in w and version < 3) or (version >= 2 and look_valid(
                       'fracWall', w.get('look'), version, DONOR_LOOK_SINCE['fracWall'], FRAC_WALL_LOOKS)))
                   and isinstance(w.get('seed', 1), int) and isinstance(w.get('storeys', 2), int)
@@ -725,7 +728,9 @@ class MadeEdits:
                       % (rec.get('label') or short(rec.get('from', {}).get('actor', '?'))), **where)
             g = rec['generated'] = {k: v for k, v in g.items() if k != 'breaksFurther'}
         if ok:
-            held = self.battle_breaks(g, rec.get('label') or short(rec.get('from', {}).get('actor', '?')), where)
+            name = rec.get('label') or short(rec.get('from', {}).get('actor', '?'))
+            held = self.battle_breaks(g, name, where)
+            held = None if held is None else self.posts_field(held, name, where)
             if held is None:
                 return False
             if held is not g:
@@ -779,6 +784,23 @@ class MadeEdits:
             return None
         return g
 
+    def posts_field(self, g, name, where):
+        """A made piece's request `g` with its `posts` (the holding floors plan, D9): a made wall has posts at its
+        joints with other made walls (wall_posts.py) unless it is false; true, what leaving it out says, is dropped
+        with a note, and so is the field on any other kind. Returns `g` as it was, a new dict, or None after an error
+        (a value other than true or false)."""
+        if 'posts' not in g:
+            return g
+        if g.get('kind') != 'fracWall' or g['posts'] is True:
+            self.c.note('unknown-field', '%s: %s; it is ignored' % (
+                name, 'posts is for a made wall' if g.get('kind') != 'fracWall'
+                else 'posts true is what a made wall has with it left out'), **where)
+            return {k: v for k, v in g.items() if k != 'posts'}
+        if g['posts'] is not False:
+            self.c.error('malformed', '%s: posts is false or left out (it has %r)' % (name, g['posts']), **where)
+            return None
+        return g
+
     def free_generated(self, rec, g, num, where):
         """A free-form request (FREE_VERSION) checked and put into the Build's free version (BUILD_FREE_VERSION): its
         numbers as they are, less `plain` (warned of: the Build makes the kind's default look), with `mappingOrigin`
@@ -809,6 +831,7 @@ class MadeEdits:
             self.c.note('unknown-field', '%s: breaksFurther goes with blasts; with none it is ignored' % name, **where)
             g = {k: v for k, v in g.items() if k != 'breaksFurther'}
         g = self.battle_breaks(g, name, where)
+        g = None if g is None else self.posts_field(g, name, where)
         if g is None:
             return False
         numbers = {k: v for k, v in n.items() if k not in ('plain', 'mappingOrigin')}
@@ -911,23 +934,71 @@ class MadeEdits:
 
     def join_made_walls(self):
         """Made walls that meet (custom geometry plan, M3 item 2): each copy's request gains its end styles
-        (wall_joins; version 2, `ends`) when an end is joined, and its box follows its solid."""
+        (wall_joins; version 2, `ends`) when an end is joined, and its box follows its solid. And the posts at their
+        joints (the holding floors plan, Part D: wall_posts.py), worked out on the walls as drawn (joint_posts) and
+        given to each piece as the strips its solid holds (`posts` in its numbers: the Build's, never the project's)."""
         if len(self.walls) < 2:
             return
+        posts = self.joint_posts()
         found = made_wall_joins([dict(key=copy['label'], location=copy['location'], rotation=copy['rotation'],
                                       wall=copy['generated']['wall']) for copy, _ in self.walls])
         for copy, where in self.walls:
             ends = found[copy['label']]['ends']
-            if ends == ['free', 'free']:
+            strips = self.piece_posts(copy, posts, ends)
+            if ends == ['free', 'free'] and not strips:
                 continue
             gen = copy['generated']
-            copy['generated'] = dict(gen, version=max(2, gen.get('version', 1)), wall=dict(gen['wall'], ends=list(ends)))
+            wall = dict(gen['wall'], **({'ends': list(ends)} if ends != ['free', 'free'] else {}),
+                        **({'posts': strips} if strips else {}))
+            copy['generated'] = dict(gen, version=max(2, gen.get('version', 1)), wall=wall)
+            if ends == ['free', 'free']:
+                continue
             _, _, inset, half = wall_heights(gen['wall'])
             insets = {'free': inset, 'line': 0.0, 'through': -half}
             # (a mitred or leaning end: its solid reaches its plane's furthest point along the wall)
             reach = lambda e: insets[e] if isinstance(e, str) else e['inset'] - abs(e['lean']) * half  # noqa: E731
             along = made_wall_along(gen['wall'], reach(ends[0]), reach(ends[1]))
             copy['box'] = self.c.boxes(self.parts[copy['label']], copy['location'], copy['rotation'], along)
+
+    def joint_posts(self):
+        """The posts of the made walls as drawn (`wholes`: a wall the Build cuts into pieces is one, so its pieces'
+        joints get none), by wall_posts.made_wall_posts: {a wall's label: (its strips, the wall as drawn)} for each
+        with some. Noted for each wall, on its solid as drawn: that it has posts (wall-posts), and each gap that cuts
+        one short (wall-post-short, the plan's P5: the post stands only where the wall is solid)."""
+        walls = [dict(key=c['label'], location=c['location'], rotation=c['rotation'], wall=c['generated']['wall'],
+                      posts=c['generated'].get('posts') is not False) for c, _ in self.wholes]
+        joins = made_wall_joins(walls)
+        found = wall_posts.made_wall_posts(walls, joins)
+        out = {}
+        for c, where in self.wholes:
+            held = wall_posts.held_strips(found[c['label']], c['generated']['wall'], joins[c['label']]['ends'])
+            if not held:
+                continue
+            out[c['label']] = (found[c['label']], c)
+            self.c.note('wall-posts', '%s has posts at %d %s with other made walls: no blast breaks it within %g of '
+                        "the joint's corner, so a post stands there when the rest of the wall is gone (Posts at joints "
+                        'in its panel turns them off)' % (c['label'], len(held), 'joint' if len(held) == 1 else 'joints',
+                                                           wall_posts.POST), **where)
+            for o in c['generated']['wall'].get('openings') or []:
+                if any(min(b, o['x1']) - max(a, o['x0']) > 1e-6 for a, b in held):
+                    self.c.note('wall-post-short', "%s: its gap from %g to %g along it reaches into a post at a joint, "
+                                'which leaves the post short: it stands only where the wall is solid'
+                                % (c['label'], o['x0'], o['x1']), **where)
+        return out
+
+    @staticmethod
+    def piece_posts(copy, posts, ends):
+        """The strips of a made wall's copy (joint_posts' `posts`), its end styles `ends`: those of the wall it is,
+        or is a piece of, moved into its frame (a piece stands along the whole's line) and cut to its solid
+        (wall_posts.held_strips); [] for none."""
+        name = copy.get('whole') or copy['label']
+        if name not in posts:
+            return []
+        strips, whole = posts[name]
+        yaw = round(whole['rotation'][1]) * 2 * math.pi / 65536
+        by = ((copy['location'][0] - whole['location'][0]) * math.cos(yaw)
+              + (copy['location'][1] - whole['location'][1]) * math.sin(yaw))
+        return wall_posts.held_strips(wall_posts.shifted(strips, by), copy['generated']['wall'], ends)
 
     def made_walls_stacked(self):
         """A note for each made wall standing on another (custom geometry plan, M2 item 6; F-127): its bottom within

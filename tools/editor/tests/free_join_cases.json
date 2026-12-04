@@ -1,5 +1,5 @@
 {
- "about": "Free-form walls meeting at any angle (the custom geometry improvements plan, 4.7): made_edits.free_wall_joins (test_compiler_free.py) and the page's walls.js freeWallJoins (shared_cases_test.mjs) both pass these. A wall: key, at (its location), yaw (rotation units), x0, x1 (its ends), y ([y0, y1], its faces), z ([z0, z1], its bottom and top over its floor); ends: each wall's x0 and x1 end ('free', 'line' or {inset, lean}); joins: how each joined end meets ('mitre', 'line', 'stem').",
+ "about": "Free-form walls meeting at any angle (the custom geometry improvements plan, 4.7): made_edits.free_wall_joins (test_compiler_free.py) and the page's walls.js freeWallJoins (shared_cases_test.mjs) both pass these. A wall: key, at (its location), yaw (rotation units), x0, x1 (its ends), y ([y0, y1], its faces), z ([z0, z1], its bottom and top over its floor); ends: each wall's x0 and x1 end ('free', 'line' or {inset, lean}); joins: how each joined end meets ('mitre', 'line', 'stem'); posts: each wall's strips at its joints, as found (the holding floors plan, Part D: wall_posts.made_wall_posts and walls.js madeWallPosts, on these walls and their joins), a wall's posts false turning its own off.",
  "cases": [
   {
    "case": "a right-angle corner of two new walls is mitred (D10)",
@@ -65,6 +65,20 @@
     ],
     "b": [
      "mitre"
+    ]
+   },
+   "posts": {
+    "a": [
+     [
+      360.0,
+      392.0
+     ]
+    ],
+    "b": [
+     [
+      -8.0,
+      24.0
+     ]
     ]
    }
   },
@@ -133,6 +147,20 @@
     "b": [
      "mitre"
     ]
+   },
+   "posts": {
+    "a": [
+     [
+      365.855895,
+      397.855895
+     ]
+    ],
+    "b": [
+     [
+      -13.855895,
+      18.144105
+     ]
+    ]
    }
   },
   {
@@ -199,6 +227,20 @@
     ],
     "b": [
      "mitre"
+    ]
+   },
+   "posts": {
+    "a": [
+     [
+      355.313708,
+      387.313708
+     ]
+    ],
+    "b": [
+     [
+      -3.313708,
+      28.686292
+     ]
     ]
    }
   },
@@ -267,6 +309,20 @@
     "b": [
      "mitre"
     ]
+   },
+   "posts": {
+    "a": [
+     [
+      371.313708,
+      403.313708
+     ]
+    ],
+    "b": [
+     [
+      -19.313708,
+      12.686292
+     ]
+    ]
    }
   },
   {
@@ -333,6 +389,20 @@
     ],
     "b": [
      "mitre"
+    ]
+   },
+   "posts": {
+    "a": [
+     [
+      380.849097,
+      412.849097
+     ]
+    ],
+    "b": [
+     [
+      -28.849097,
+      3.150903
+     ]
     ]
    }
   },
@@ -401,6 +471,20 @@
     "b": [
      "mitre"
     ]
+   },
+   "posts": {
+    "a": [
+     [
+      360.0,
+      392.0
+     ]
+    ],
+    "b": [
+     [
+      -12.0,
+      20.0
+     ]
+    ]
    }
   },
   {
@@ -468,6 +552,20 @@
     "b": [
      "mitre"
     ]
+   },
+   "posts": {
+    "a": [
+     [
+      360.0,
+      392.0
+     ]
+    ],
+    "b": [
+     [
+      -4.0,
+      28.0
+     ]
+    ]
    }
   },
   {
@@ -529,6 +627,10 @@
     "b": [
      "line"
     ]
+   },
+   "posts": {
+    "a": [],
+    "b": []
    }
   },
   {
@@ -590,6 +692,20 @@
     "a": [],
     "s": [
      "stem"
+    ]
+   },
+   "posts": {
+    "a": [
+     [
+      368.0,
+      400.0
+     ]
+    ],
+    "s": [
+     [
+      -9.237434,
+      22.762566
+     ]
     ]
    }
   },
@@ -653,6 +769,20 @@
     "s": [
      "stem"
     ]
+   },
+   "posts": {
+    "a": [
+     [
+      368.0,
+      400.0
+     ]
+    ],
+    "s": [
+     [
+      -8.0,
+      24.0
+     ]
+    ]
    }
   },
   {
@@ -708,6 +838,10 @@
     ]
    },
    "joins": {
+    "a": [],
+    "s": []
+   },
+   "posts": {
     "a": [],
     "s": []
    }
@@ -800,6 +934,26 @@
     "s": [
      "stem"
     ]
+   },
+   "posts": {
+    "a": [
+     [
+      368.0,
+      400.0
+     ]
+    ],
+    "b": [
+     [
+      -16.0,
+      16.0
+     ]
+    ],
+    "s": [
+     [
+      -8.513455,
+      23.486545
+     ]
+    ]
    }
   },
   {
@@ -881,6 +1035,26 @@
     "a": [],
     "b": [],
     "c": []
+   },
+   "posts": {
+    "a": [
+     [
+      352.0,
+      384.0
+     ]
+    ],
+    "b": [
+     [
+      0.0,
+      32.0
+     ]
+    ],
+    "c": [
+     [
+      0.0,
+      32.0
+     ]
+    ]
    }
   },
   {
@@ -938,6 +1112,10 @@
    "joins": {
     "a": [],
     "b": []
+   },
+   "posts": {
+    "a": [],
+    "b": []
    }
   },
   {
@@ -993,6 +1171,10 @@
     ]
    },
    "joins": {
+    "a": [],
+    "b": []
+   },
+   "posts": {
     "a": [],
     "b": []
    }
@@ -1062,6 +1244,20 @@
     "b": [
      "mitre"
     ]
+   },
+   "posts": {
+    "a": [
+     [
+      117.639314,
+      149.639314
+     ]
+    ],
+    "b": [
+     [
+      -6.134931,
+      25.865069
+     ]
+    ]
    }
   },
   {
@@ -1129,6 +1325,305 @@
     "b": [
      "mitre"
     ]
+   },
+   "posts": {
+    "a": [
+     [
+      88.0,
+      120.0
+     ]
+    ],
+    "b": [
+     [
+      -8.0,
+      24.0
+     ]
+    ]
+   }
+  },
+  {
+   "case": "two walls crossing at 60 degrees between their ends: a post in each round the other's footprint",
+   "walls": [
+    {
+     "key": "a",
+     "at": [
+      0,
+      0,
+      0
+     ],
+     "yaw": 0,
+     "x0": 0.0,
+     "x1": 768.0,
+     "y": [
+      -8.0,
+      8.0
+     ],
+     "z": [
+      -16.0,
+      384.0
+     ]
+    },
+    {
+     "key": "b",
+     "at": [
+      284.0,
+      -173.20508,
+      0
+     ],
+     "yaw": 10923,
+     "x0": 0.0,
+     "x1": 400.0,
+     "y": [
+      -8.0,
+      8.0
+     ],
+     "z": [
+      -16.0,
+      384.0
+     ]
+    }
+   ],
+   "ends": {
+    "a": [
+     "free",
+     "free"
+    ],
+    "b": [
+     "free",
+     "free"
+    ]
+   },
+   "joins": {
+    "a": [],
+    "b": []
+   },
+   "posts": {
+    "a": [
+     [
+      367.992619,
+      399.992619
+     ]
+    ],
+    "b": [
+     [
+      183.996309,
+      215.996309
+     ]
+    ]
+   }
+  },
+  {
+   "case": "walls crossing at 20 degrees run along each other: no posts",
+   "walls": [
+    {
+     "key": "a",
+     "at": [
+      0,
+      0,
+      0
+     ],
+     "yaw": 0,
+     "x0": 0.0,
+     "x1": 768.0,
+     "y": [
+      -8.0,
+      8.0
+     ],
+     "z": [
+      -16.0,
+      384.0
+     ]
+    },
+    {
+     "key": "b",
+     "at": [
+      196.06148,
+      -68.40402,
+      0
+     ],
+     "yaw": 3641,
+     "x0": 0.0,
+     "x1": 400.0,
+     "y": [
+      -8.0,
+      8.0
+     ],
+     "z": [
+      -16.0,
+      384.0
+     ]
+    }
+   ],
+   "ends": {
+    "a": [
+     "free",
+     "free"
+    ],
+    "b": [
+     "free",
+     "free"
+    ]
+   },
+   "joins": {
+    "a": [],
+    "b": []
+   },
+   "posts": {
+    "a": [],
+    "b": []
+   }
+  },
+  {
+   "case": "a stem against a wall thicker than a post: the post is the wall's strip round the stem, as wide as it",
+   "walls": [
+    {
+     "key": "a",
+     "at": [
+      0,
+      0,
+      0
+     ],
+     "yaw": 0,
+     "x0": 0.0,
+     "x1": 768.0,
+     "y": [
+      -20.0,
+      20.0
+     ],
+     "z": [
+      -16.0,
+      384.0
+     ]
+    },
+    {
+     "key": "s",
+     "at": [
+      384,
+      0,
+      0
+     ],
+     "yaw": -16384,
+     "x0": 0.0,
+     "x1": 300.0,
+     "y": [
+      -24.0,
+      24.0
+     ],
+     "z": [
+      -16.0,
+      384.0
+     ]
+    }
+   ],
+   "ends": {
+    "a": [
+     "free",
+     "free"
+    ],
+    "s": [
+     {
+      "inset": 20.0,
+      "lean": 0.0
+     },
+     "free"
+    ]
+   },
+   "joins": {
+    "a": [],
+    "s": [
+     "stem"
+    ]
+   },
+   "posts": {
+    "a": [
+     [
+      360.0,
+      408.0
+     ]
+    ],
+    "s": [
+     [
+      -20.0,
+      12.0
+     ]
+    ]
+   }
+  },
+  {
+   "case": "a mitred corner whose b has its posts off: a keeps its own",
+   "walls": [
+    {
+     "key": "a",
+     "at": [
+      0,
+      0,
+      0
+     ],
+     "yaw": 0,
+     "x0": 0.0,
+     "x1": 384.0,
+     "y": [
+      -8.0,
+      8.0
+     ],
+     "z": [
+      -16.0,
+      384.0
+     ]
+    },
+    {
+     "key": "b",
+     "at": [
+      384,
+      0,
+      0
+     ],
+     "yaw": 16384,
+     "x0": 0.0,
+     "x1": 384.0,
+     "y": [
+      -8.0,
+      8.0
+     ],
+     "z": [
+      -16.0,
+      384.0
+     ],
+     "posts": false
+    }
+   ],
+   "ends": {
+    "a": [
+     "free",
+     {
+      "inset": 0.0,
+      "lean": -1.0
+     }
+    ],
+    "b": [
+     {
+      "inset": 0.0,
+      "lean": 1.0
+     },
+     "free"
+    ]
+   },
+   "joins": {
+    "a": [
+     "mitre"
+    ],
+    "b": [
+     "mitre"
+    ]
+   },
+   "posts": {
+    "a": [
+     [
+      360.0,
+      392.0
+     ]
+    ],
+    "b": []
    }
   }
  ]

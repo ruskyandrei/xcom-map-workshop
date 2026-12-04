@@ -13,6 +13,7 @@ sys.path.insert(0, str(HERE.parent))
 sys.path.insert(0, str(HERE.parents[1] / 'viewer'))
 import compiler  # noqa: E402
 import made_edits  # noqa: E402
+import wall_posts  # noqa: E402
 from editor_fixtures import codes, compiled, document, made, noted, refused, scene, warned  # noqa: E402
 
 WALL = dict(kind='fracWall', version=5, wall=dict(free=1, x0=-20.5, x1=123.0, y0=-10.0, y1=10.0, z0=-16.0, z1=201.25,
@@ -323,14 +324,17 @@ class FreeJoinTests(unittest.TestCase):
     def test_the_cases_the_page_passes_too(self):
         # (free_join_cases.json, shared_cases_test.mjs: walls.js freeWallJoins is the twin)
         cases = json.loads(Path(__file__).with_name('free_join_cases.json').read_text(encoding='utf-8'))['cases']
-        self.assertGreaterEqual(len(cases), 15)
+        self.assertGreaterEqual(len(cases), 19)
         for c in cases:
-            found = made_edits.free_wall_joins([
-                dict(key=w['key'], location=w['at'], rotation=[0, w['yaw'], 0],
-                     wall=dict(free=1, x0=w['x0'], x1=w['x1'], y0=w['y'][0], y1=w['y'][1], z0=w['z'][0], z1=w['z'][1]))
-                for w in c['walls']])
+            walls = [dict(key=w['key'], location=w['at'], rotation=[0, w['yaw'], 0],
+                          wall=dict(free=1, x0=w['x0'], x1=w['x1'], y0=w['y'][0], y1=w['y'][1], z0=w['z'][0], z1=w['z'][1]),
+                          **({'posts': False} if w.get('posts') is False else {}))
+                     for w in c['walls']]
+            found = made_edits.free_wall_joins(walls)
             self.assertEqual({k: v['ends'] for k, v in found.items()}, c['ends'], c['case'])
             self.assertEqual({k: [j['how'] for j in v['joins']] for k, v in found.items()}, c['joins'], c['case'])
+            # the posts at their joints (the holding floors plan, Part D: wall_posts.py)
+            self.assertEqual(wall_posts.made_wall_posts(walls, found), c['posts'], c['case'])
 
     def test_a_mitre_by_hand(self):
         # a right angle: each end's plane leans one unit along per unit across, through the corner; 60 degrees: cot 30

@@ -14,7 +14,8 @@
     "tools/editor/native_edit.py",
     "tools/editor/piece_lookup.py",
     "tools/editor/spawn_edits.py",
-    "tools/editor/state_edits.py"
+    "tools/editor/state_edits.py",
+    "tools/editor/wall_posts.py"
   ],
   "guideline sizes": {
     "file lines": 1500,

@@ -7,7 +7,7 @@ import { drawnPoint, drawnRect, drawnRoomAt, drawnSlabAt, drawnWall, drawnWallAt
          PRESETS, raisedWall, resizedWall, reshuffled, shiftedLocation, storeysOf, toolWall, topMostOf, wallDirection, wallRotation,
          levelsOf, storeyCounts, steppedStoreys, rowTiles, rowWords,
          wallTop, wallWords, withStoreys, wallJoins, joinWords, END_INSETS, drawnRoom,
-         withOpening, withoutOpening, WALL, WALL_LOOKS,
+         withOpening, withoutOpening, WALL, WALL_LOOKS, heldStrips, solidSpan,
          SLAB, SLAB_LOOKS, drawnSlab, resizedSlab, withHole, withoutHole, movedHole, toolSlab, slabWords, holeWords, roomRoof } from '../web/walls.js';
 
 const origin = [-2784, -1920, -1];
@@ -239,6 +239,21 @@ assert.deepEqual([PRESETS.doorway.z0, PRESETS.doorway.z1], [8, 160]);
   assert.equal(joinWords([]), '');
   assert.equal(joinWords([{ end: 1, how: 'corner', other: 'b' }]),
                "Joined: its far end runs through at a corner. A break passes between joined walls, as between the game's.");
+}
+// ---- posts at joints (the holding floors plan, Part D): their rule's cases are the join case files (madeWallPosts in
+// shared_cases_test.mjs). Here: a wall's strips cut to its solid as its ends leave it (wall_posts.held_strips)
+{
+  const old = { x0: 0, x1: 384, openings: [], seed: 1 };
+  // a free end stops 8 in, a 'through' end 8 past, 'line' on the end; a strip left under a unit goes; touching ones join
+  assert.deepEqual(heldStrips([[-8, 24], [360, 392]], old), [[8, 24], [360, 376]]);
+  assert.deepEqual(heldStrips([[-8, 24], [360, 392]], old, ['line', 'through']), [[0, 24], [360, 392]]);
+  assert.deepEqual(heldStrips([[-8, 8.5], [370, 392]], old), [[370, 376]]);
+  assert.deepEqual(heldStrips([[100, 132], [132, 150]], old), [[100, 150]]);
+  assert.deepEqual(solidSpan(old, ['free', 'through']), [8, 392]);
+  // a free-form wall's leaning end stops at its inset on its line
+  const free = { free: 1, x0: 0, x1: 384, y0: -8, y1: 8, z0: -16, z1: 384 };
+  assert.deepEqual(heldStrips([[360, 392]], free, ['free', { inset: 0, lean: -1 }]), [[360, 384]]);
+  assert.deepEqual(heldStrips([[-20, 12]], free, [{ inset: 20, lean: 0 }, 'free']), []);
 }
 // ---- rooms (M3 item 6): four walls round the rectangle, anticlockwise, their corners joined, a doorway nearest the camera
 {

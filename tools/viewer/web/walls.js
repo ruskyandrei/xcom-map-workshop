@@ -771,6 +771,119 @@ export function madeWallJoins(walls) {
   }
   return out;
 }
+// ---- posts at the joints of made walls (the holding floors plan, Part D; tools/editor/wall_posts.py is the twin, the
+// join case files the cases both pass): where separate made walls meet, each keeps a strip of itself by the joint that
+// no blast breaks in battle. A strip is [a, b] along the wall's own x, through its thickness and height: at an L each
+// wall's runs POST.length from where the walls' outer faces cross; at a T the stem's from the far face of the wall it
+// meets, and that wall (and one in line with it there) gets one round the stem's footprint, POST.length wide or the
+// footprint's width; two walls crossing between their ends (at POST.crossLeast degrees or more) each get one round
+// the other's footprint; three or more ends at a point with no join among them each one from the point. None end to
+// end, at a free end or between a split wall's pieces; a wall whose request has posts false has none of its own.
+export const POST = { length: 32, reach: 1, floor: 32, crossLeast: 30, least: 1 };
+const POST_IN_LINE = Math.cos(Math.PI / 180);
+const tidyPost = v => { const r = Math.round(v * 1e6) / 1e6; return r === 0 ? 0 : r; };
+function postInfo(w) {
+  const [p, yawRaw, r] = w.rotation;
+  if (Math.round(p) % 65536 || Math.round(r) % 65536) return null;
+  const n = w.wall, yaw = Math.round(yawRaw) * 2 * Math.PI / 65536, d = [Math.cos(yaw), Math.sin(yaw)];
+  const o = [Number(w.location[0]), Number(w.location[1])], free = n.free === 1, spec = wallSpec(n);
+  const [y0, y1] = free ? [Number(n.y0), Number(n.y1)] : [-spec.through, spec.through];
+  const z = Number(w.location[2]), [bottom, top] = free ? [Number(n.z0), Number(n.z1)] : [spec.bottom, wallTop(n)];
+  const x0 = Number(n.x0), x1 = Number(n.x1);
+  return { key: w.key, o, d, n: [-d[1], d[0]], x0, x1, y0, y1, z: [z + bottom, z + top],
+           p: [x0, x1].map(x => [o[0] + d[0] * x, o[1] + d[1] * x]), own: w.posts !== false };
+}
+const pdot = (u, v) => u[0] * v[0] + u[1] * v[1];
+const palong = (w, p) => (p[0] - w.o[0]) * w.d[0] + (p[1] - w.o[1]) * w.d[1];
+const pacross = (w, p) => (p[0] - w.o[0]) * w.n[0] + (p[1] - w.o[1]) * w.n[1];
+const pface = (w, y) => [[w.o[0] + y * w.n[0], w.o[1] + y * w.n[1]], w.d];
+const paway = (w, k) => (k === 0 ? w.d : [-w.d[0], -w.d[1]]);
+const pfloor = (a, b) => Math.min(a.z[1], b.z[1]) - Math.max(a.z[0], b.z[0]) > POST.floor;
+const onLine = (w, p) => Math.abs(pacross(w, p)) <= POST.reach && w.x0 - POST.reach <= palong(w, p) && palong(w, p) <= w.x1 + POST.reach;
+const endStrip = (k, c) => (k === 1 ? [c - POST.length, c] : [c, c + POST.length]);
+function cornerStrip(a, k, b) {
+  const m = Math.hypot(b.p[0][0] - a.p[k][0], b.p[0][1] - a.p[k][1]) <= Math.hypot(b.p[1][0] - a.p[k][0], b.p[1][1] - a.p[k][1]) ? 0 : 1;
+  const u = paway(a, k), v = paway(b, m);
+  const corner = meet(...pface(a, pdot(v, a.n) > 0 ? a.y0 : a.y1), ...pface(b, pdot(u, b.n) > 0 ? b.y0 : b.y1));
+  return corner ? endStrip(k, palong(a, corner)) : null;
+}
+function stemStrip(s, k, t) {
+  const x = meet(s.o, s.d, ...pface(t, pdot(paway(s, k), t.n) > 0 ? t.y0 : t.y1));
+  return x ? endStrip(k, palong(s, x)) : null;
+}
+function footprintStrip(w, s) {
+  const a = meet(...pface(s, s.y0), w.o, w.d), b = meet(...pface(s, s.y1), w.o, w.d);
+  if (!a || !b) return null;
+  const [lo, hi] = [palong(w, a), palong(w, b)].sort((x, y) => x - y), mid = (lo + hi) / 2, half = Math.max(POST.length / 2, (hi - lo) / 2);
+  return [mid - half, mid + half];
+}
+/** Strips sorted, those that overlap or touch made one, each number to a millionth (wall_posts.merged). */
+export function mergedStrips(strips) {
+  const out = [];
+  for (const [a, b] of [...strips].sort((x, y) => x[0] - y[0] || x[1] - y[1])) {
+    if (out.length && a <= out[out.length - 1][1] + 1e-6) out[out.length - 1][1] = Math.max(out[out.length - 1][1], b);
+    else out.push([a, b]);
+  }
+  return out.map(([a, b]) => [tidyPost(a), tidyPost(b)]);
+}
+/** The strips of made walls ([{ key, location, rotation, wall, posts (false: none of its own) }]) where they meet
+ *  (`joins`: madeWallJoins of the same walls): { key: [[a, b]] as found (wall_posts.made_wall_posts) }. */
+export function madeWallPosts(walls, joins) {
+  const info = walls.map(postInfo).filter(Boolean), byKey = new Map(info.map(i => [i.key, i])), found = {};
+  for (const w of walls) found[w.key] = [];
+  const put = (w, strip) => { if (strip && w.own) found[w.key].push(strip); };
+  for (const a of info) {
+    for (const j of joins[a.key]?.joins ?? []) {
+      const b = byKey.get(j.other);
+      if (!b) continue;
+      if (['corner', 'butt', 'mitre'].includes(j.how)) put(a, cornerStrip(a, j.end, b));
+      else if (j.how === 'stem') {
+        put(a, stemStrip(a, j.end, b));
+        const pt = a.p[j.end];
+        for (const w of info) if (w !== a && pfloor(a, w) && onLine(w, pt) && Math.abs(pdot(w.d, b.d)) >= POST_IN_LINE) put(w, footprintStrip(w, a));
+      }
+    }
+  }
+  const leastSin = Math.sin(POST.crossLeast * Math.PI / 180);
+  info.forEach((a, x) => {
+    for (const b of info.slice(x + 1)) {
+      if (!pfloor(a, b) || Math.abs(a.d[0] * b.d[1] - a.d[1] * b.d[0]) < leastSin) continue;
+      if (a.p.some(p => onLine(b, p)) || b.p.some(p => onLine(a, p))) continue;
+      const cross = meet(a.o, a.d, b.o, b.d);
+      if (!cross || !(a.x0 < palong(a, cross) && palong(a, cross) < a.x1 && b.x0 < palong(b, cross) && palong(b, cross) < b.x1)) continue;
+      put(a, footprintStrip(a, b)); put(b, footprintStrip(b, a));
+    }
+  });
+  const joined = new Set(Object.entries(joins).flatMap(([key, rec]) => (rec.joins ?? []).map(j => `${key}|${j.end}`)));
+  const done = new Set();
+  info.forEach((a, x) => {
+    for (const k of [0, 1]) {
+      if (done.has(`${x}:${k}`)) continue;
+      const pt = a.p[k], ends = [];
+      info.forEach((b, y) => { for (const m of [0, 1]) if ((y === x || pfloor(a, b)) && Math.hypot(b.p[m][0] - pt[0], b.p[m][1] - pt[1]) <= POST.reach) ends.push([y, m]); });
+      ends.forEach(([y, m]) => done.add(`${y}:${m}`));
+      if (ends.length < 3 || ends.some(([y, m]) => joined.has(`${info[y].key}|${m}`))) continue;
+      const mine = new Set(ends.map(([y]) => y));
+      if (info.some((b, y) => !mine.has(y) && pfloor(a, b) && onLine(b, pt))) continue;
+      for (const [y, m] of ends) put(info[y], endStrip(m, palong(info[y], pt)));
+    }
+  });
+  return Object.fromEntries(Object.entries(found).map(([key, strips]) => [key, mergedStrips(strips)]));
+}
+/** Where a made wall's solid starts and stops on its frame's line, its ends as joined (wall_posts.solid_span): a free
+ *  end its look's inset in, 'line' on its end, 'through' its faces' half thickness past it, { inset, lean } its inset. */
+export function solidSpan(wall, ends = null) {
+  const spec = wallSpec(wall), half = wall.free === 1 ? (wall.y1 - wall.y0) / 2 : spec.through;
+  const inset = e => (typeof e === 'object' && e ? e.inset : e === 'line' ? 0 : e === 'through' ? -half : spec.endInset);
+  const [e0, e1] = ends ?? ['free', 'free'];
+  return [Number(wall.x0) + inset(e0), Number(wall.x1) - inset(e1)];
+}
+/** The strips cut to the wall's solid on its frame's line, those left shorter than POST.least gone, merged
+ *  (wall_posts.held_strips): what the Build and the drawing make posts of. */
+export function heldStrips(strips, wall, ends = null) {
+  const [lo, hi] = solidSpan(wall, ends);
+  return mergedStrips(strips.filter(([a, b]) => Math.min(b, hi) - Math.max(a, lo) >= POST.least).map(([a, b]) => [Math.max(a, lo), Math.min(b, hi)]));
+}
 /** A wall's joins in words, for its panel: '' when it meets nothing. */
 export function joinWords(joins) {
   const say = { corner: 'runs through at a corner', butt: 'butts on another wall at a corner', line: 'meets another wall end to end', stem: 'stops against another wall',
