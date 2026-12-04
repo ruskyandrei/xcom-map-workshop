@@ -93,6 +93,7 @@ import { createPieceStatus } from './piece_status.js';
 import { holdModals, releaseAfterChange } from './modal.js';
 import { ask, call, sendPng } from './api.js';
 import { isFree } from './made_free.js';
+import { postedMeshes } from './made_shells.js';
 import { moveWords, typedStep } from './snap_steps.js';
 import { recall, remember } from './storage.js';
 import { segButton, segmented } from './dom_words.js';
@@ -193,7 +194,8 @@ world.add(volumeLayer);
 const cutMaterials = new Map();
 const helperMaterial = new THREE.MeshBasicMaterial({color:0x59d5df,wireframe:true,transparent:true,opacity:0.65,depthWrite:false});
 const textureLoader = new THREE.TextureLoader();
-const gltfLoader = new GLTFLoader();
+// (a made shape's mesh is asked for by POST, its numbers the body: made_shells.js)
+const gltfLoader = postedMeshes(new GLTFLoader(), () => data.meshes);
 // (A streamed piece, isStream, the original a piece is, fromOf, and a map's own piece's key in a project, sourceKey:
 // piece_records.js.)
 // The looks made walls, slabs and ground shapes can take (custom geometry plan, M4: looks.js), read once; a project

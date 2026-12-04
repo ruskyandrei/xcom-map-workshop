@@ -755,5 +755,39 @@ class MapBlastTests(unittest.TestCase):
         self.assertFalse(any(c.get('breaksFurther') for c in native['copies']))
 
 
+# a made shape (the made shells plan): a vault swept along two runs, and a plate
+SKIN = dict(look=dict(mesh='Pkg.Donor', material='Pkg.Materials.Hull'), map=dict(mode='run', repeat=256))
+VAULT = dict(kind='sweep', path=dict(closed=False, points=[[0, 0, 0], [480, 0, 0]]),
+             profile=dict(closed=False, points=[[200, 0], [200, 150, dict(arc=0.41421356)], [-200, 150], [-200, 0]]))
+SHELL = dict(kind='shell', version=1, shell=dict(skins=[SKIN], parts=[VAULT]))
+
+
+class MadeShapes(unittest.TestCase):
+    def test_a_made_shape_copies_a_plain_piece_in_its_own_box(self):
+        spec, report = compiled([made(SHELL, name='XComLevelActor_1', at=(10, 20, 30))])
+        self.assertTrue(report['ok'], refused(report))
+        self.assertEqual(noted(report, 'generated'), ['generated-shell'])
+        _, native = compiler.native_split(spec)
+        (copy,) = native['copies']
+        self.assertEqual(copy['generated'], SHELL)
+        # its box is its drawn faces', where it stands (no grid rule: it stands anywhere)
+        self.assertEqual([round(v, 3) for v in copy['box']], [10.0, 490.0, -180.0, 220.0, 30.0, 262.843])
+
+    def test_a_made_shape_on_a_fracturing_piece_or_malformed_is_left_out(self):
+        spec, report = compiled([made(SHELL)])          # (a fracturing piece)
+        self.assertIn('malformed', codes(report))
+        for bad in (dict(SHELL, version=2), dict(SHELL, shell=dict(SHELL['shell'], parts=[])),
+                    dict(SHELL, shell=dict(SHELL['shell'], extra=1)), dict(SHELL, blasts=[])):
+            spec, report = compiled([made(bad, name='XComLevelActor_1')])
+            self.assertIn('malformed', codes(report), bad)
+
+    def test_a_made_shape_over_a_limit_is_refused_by_the_limits_name(self):
+        long_path = dict(VAULT, path=dict(closed=False, points=[[k * 10.0, 0, 0] for k in range(600)]))
+        spec, report = compiled([made(dict(SHELL, shell=dict(SHELL['shell'], parts=[long_path])), name='XComLevelActor_1')])
+        (err,) = [d for d in refused(report) if d['code'] == 'shell-limit']
+        self.assertEqual(err['limit'], 'points')
+        self.assertIn('512', err['message'])
+
+
 if __name__ == '__main__':
     unittest.main()

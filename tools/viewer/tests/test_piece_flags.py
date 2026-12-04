@@ -37,7 +37,8 @@ def code(states):
 
 
 def made_cases():
-    """Pieces made from numbers on donors of each class (piece_flags.made): [cls, record, kind, [class, record]]."""
+    """Pieces made from numbers on donors of each class (piece_flags.made): [cls, record, kind, [class, record]], a made
+    shape's with its numbers after."""
     rng = random.Random(19112026)
     out = []
     for cls in CLASSES:
@@ -48,6 +49,9 @@ def made_cases():
             record = dict(family=family, raw=raw, roles={}, collides=rng.choice((True, False)), bodySetup=rng.choice((True, False, None)))
             for kind in ('fracWall', 'fracSlab', 'ground'):
                 out.append([cls, record, kind, list(pf.made(cls, record, kind))])
+            # (a made shape of each role, and a structure with no collision: its role's flags written first)
+            for shell in (dict(role='structure'), dict(role='ground'), dict(collision=dict(mode='none'))):
+                out.append([cls, record, 'shell', list(pf.made(cls, record, 'shell', shell)), shell])
     return out
 
 

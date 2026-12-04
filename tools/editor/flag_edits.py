@@ -49,7 +49,7 @@ class FlagEdits:
                    % (f,), **where)
         return False
 
-    def flag_plan(self, src, flags, name, where, box=None, made=None, scenery=False):
+    def flag_plan(self, src, flags, name, where, box=None, made=None, scenery=False, shell=None):
         """(the request applied, piece_flags.plan) of a piece's flags against its settings as the export has them, or
         (None, None) with a warning when they can't be checked (the piece is built without them). Roles the class
         doesn't have are noted and dropped; a request a prop's gate makes ambiguous (a hand-edited file: the page
@@ -72,7 +72,8 @@ class FlagEdits:
             self.counts['leftOut'] += 1
             return None, None
         if made:
-            cls, record = piece_flags.made(cls, record, made)
+            # (a made shape's role flags written first, as the Build writes them: `shell`, its numbers)
+            cls, record = piece_flags.made(cls, record, made, shell)
         raw, assumed = piece_flags.raw_of(record)
         if box is None:
             box = self.c.boxes([src], src['location'], src['rotation']) if src.get('mesh') in self.c.meshes else None
@@ -190,12 +191,13 @@ class FlagEdits:
         writes once it is made."""
         kind = (copy.get('generated') or {}).get('kind')
         applied, plan = self.flag_plan(src, flags, name, where, copy.get('box'), made=kind,
-                                       scenery=self.c.floor_edits.scenery_reaches(copy.get('box'), copy=True))
+                                       scenery=self.c.floor_edits.scenery_reaches(copy.get('box'), copy=True),
+                                       shell=(copy.get('generated') or {}).get('shell'))
         if applied is None:
             return
         copy['flags'] = applied
         # (low scenery the Build gives collision collides: its Floor on, piece_flags.scenery_floor)
-        collides = kind == 'ground' or plan['scenery'] == 'on' or src.get('pieceFlags', {}).get('collides') is not False
+        collides = kind in ('ground', 'shell') or plan['scenery'] == 'on' or src.get('pieceFlags', {}).get('collides') is not False
         copy['floorAfter'] = plan['after']['floor'] if collides else None
         copy['flagPlan'] = dict(before=plan['before'], after=plan['after'], companions=plan['companions'],
                                 writes=[list(w) for w in plan['writes']])

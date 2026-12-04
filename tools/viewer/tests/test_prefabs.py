@@ -4,6 +4,7 @@ and refusing malformed and hostile files."""
 import copy
 from functools import partial
 import json
+import math
 from pathlib import Path
 import sys
 import tempfile
@@ -32,6 +33,24 @@ def changed(path, value, base=None):
 
 
 DROP = object()
+
+
+def large_shell_piece():
+    """A copied piece made from a large made shape (the made shells plan, S1): a sweep along a path of 500 points, each
+    with its options, its profile of 60 points with arcs; a plate with 100 holes."""
+    path = [[k * 24.0, (k % 7) * 3.0, 0.0, dict(corner='mitre', scale=1.0, roll=0.0)] for k in range(500)]
+    profile = [[60.0 * math.cos(k * math.pi / 59), 60.0 * math.sin(k * math.pi / 59) + 10.0, dict(arc=0.01, skin=k % 2)]
+               for k in range(59, -1, -1)]
+    profile[-1] = profile[-1][:2]
+    holes = [[[20 + 40 * (k % 10), 20 + 40 * (k // 10)], [40 + 40 * (k % 10), 20 + 40 * (k // 10)],
+              [40 + 40 * (k % 10), 40 + 40 * (k // 10)], [20 + 40 * (k % 10), 40 + 40 * (k // 10)]] for k in range(100)]
+    skin = dict(look=dict(mesh='URB_Bar_A.Meshes.Floor', material='URB_Bar_A.Materials.Floor'), map=dict(mode='run', repeat=[256, 128]))
+    shell = dict(skins=[skin, dict(skin, map=dict(mode='flat', repeat=256))],
+                 parts=[dict(kind='sweep', path=dict(closed=False, points=path), profile=dict(closed=False, points=profile)),
+                        dict(kind='plate', outline=[[0, 0], [420, 0], [420, 420], [0, 420]], holes=holes, z0=0, z1=8, skin=1)])
+    return dict(actor=PL + 'XComLevelActor_9_copy20', **{'from': dict(package='URB_Bar', level='base', actor=PL + 'XComLevelActor_9')},
+                components=[PL + 'XComLevelActor_9.StaticMeshComponent_0'], location=[96, 96, 0], rotation=[0, 0, 0],
+                prefab=None, partner=None, generated=dict(kind='shell', version=1, shell=shell))
 
 
 class StoreTests(unittest.TestCase):
@@ -247,6 +266,25 @@ class StoreTests(unittest.TestCase):
                 (5, ['state'], 'burning'), (5, ['state'], None), (0, ['state'], 'damaged')):
             with self.assertRaises(ProjectError, msg=(k, path, value)):
                 validate(changed(at(k) + path, value, doc), ID)
+
+    def test_a_large_made_shape_is_kept_and_one_over_a_limit_refused_by_name(self):
+        # (the made shells plan, S1's test to pass) a sweep with options on every point of a long path, its profile of
+        # arcs, and a plate with holes, near the shape's limits (made_shell.LIMITS), saved and read back unchanged; one
+        # over each limit refused, the limit named
+        doc = prefab()
+        doc['pieces'].append(large_shell_piece())
+        self.assertEqual(validate(doc, ID), [])
+        self.store.save(ID, doc, 0)
+        self.assertEqual(self.store.load(ID)['pieces'][-1], doc['pieces'][-1])
+        at = ['pieces', len(doc['pieces']) - 1, 'generated', 'shell']
+        for path, value, limit in (
+                (['parts'], [dict(kind='plate', outline=[[0, 0], [9, 0], [9, 9]], z0=0, z1=1)] * 65, 'parts'),
+                (['parts', 0, 'path', 'points'], [[k, 0, 0] for k in range(513)], 'points'),
+                (['parts', 1, 'z0'], [[[[[[[[[1]]]]]]]]], 'depth'),
+                (['parts', 1, 'holes'], [[[k, 1], [k + 1, 1], [k + 1, 2]] for k in range(6000)], 'values')):
+            with self.assertRaises(ProjectError, msg=limit) as refused:
+                validate(changed(at + path, value, doc), ID)
+            self.assertIn('(%s)' % limit, refused.exception.message)
 
     def test_schema_1_is_read_imported_as_6_and_a_stale_page_cant_save(self):
         # schema 2 adds a copied piece's flags (piece flags plan), 3 effects and sounds, 4 made pieces and blasts, 5 a

@@ -13,7 +13,7 @@ import gen_mesh
 class Faces:
     """The polygons of the mesh: dict(points [(x, y, z)], normal, slot, fragment, uv0 [(u, v)], chart, cuv [(s, t)] (in
     the chart's own units), role (the texture mapping's surface it is of, uv_mapping.ROLES, or None: a wall's faces
-    are 'faces'))."""
+    are 'faces'), and a made shape's normals (one a corner, made_shell.py) where it has them)."""
 
     def __init__(self):
         self.polys = []
@@ -23,11 +23,20 @@ class Faces:
         self.charts.setdefault(key, [width, height, density])
         return key
 
-    def add(self, points, normal, slot, fragment, uv0, chart, cuv, interior=False, role=None):
+    def add(self, points, normal, slot, fragment, uv0, chart, cuv, interior=False, role=None, normals=None,
+            colours=None):
+        """A polygon; `normals` (a made shape's, made shells plan 6.1): a normal for each corner, where the surface is
+        smooth (left out, every corner takes the face's `normal`, as every older kind's do); `colours`: a painted
+        colour for each corner (4 bytes)."""
         if len(points) < 3:
             return
-        self.polys.append(dict(points=[tuple(map(float, p)) for p in points], normal=tuple(normal), slot=slot,
-                               fragment=fragment, uv0=uv0, chart=chart, cuv=cuv, interior=interior, role=role))
+        poly = dict(points=[tuple(map(float, p)) for p in points], normal=tuple(normal), slot=slot,
+                    fragment=fragment, uv0=uv0, chart=chart, cuv=cuv, interior=interior, role=role)
+        if normals is not None:
+            poly['normals'] = [tuple(map(float, v)) for v in normals]
+        if colours is not None:
+            poly['colours'] = [bytes(c) for c in colours]
+        self.polys.append(poly)
 
 
 def poly_area3(points):
@@ -171,11 +180,25 @@ def assemble(faces, records, template, R, guid, slots=6, what='a mesh'):
                     uv0s, cuvs = [mean(uv0s)] + list(uv0s), [mean(cuvs)] + list(cuvs)
                     if poly.get('colours'):
                         poly = dict(poly, colours=[poly['colours'][0]] + list(poly['colours']))
+                    if poly.get('normals'):
+                        poly = dict(poly, normals=[tuple(_norm(mean(poly['normals'])))] + list(poly['normals']))
+                corner_normals = poly.get('normals')
                 for k, (p, uv, c) in enumerate(zip(pts, uv0s, cuvs)):
                     positions.append(struct.unpack('<3f', struct.pack('<3f', *p)))
                     lm = (u0 + c[0] * L['density'] * density / rect[0], v0 + c[1] * L['density'] * density / rect[1])
-                    vertices.append((_packed(t, 0x80), _packed(n, 0xFF if sign > 0 else 0x00),
-                                     [tuple(uv), lm]))
+                    if corner_normals:
+                        # a normal a corner (a smooth surface: made shells plan, 6.1): the face's tangent made square
+                        # to the corner's normal, its binormal's sign against that normal
+                        ck = corner_normals[k]
+                        tk = _norm(_sub(t, [ck[j] * _dot(ck, t) for j in range(3)]))
+                        if not any(tk):
+                            tk = t
+                        bk = _cross(n, t) if sign > 0 else _cross(t, n)
+                        sk = 1 if _dot(_cross(ck, tk), bk) >= 0 else -1
+                        vertices.append((_packed(tk, 0x80), _packed(ck, 0xFF if sk > 0 else 0x00), [tuple(uv), lm]))
+                    else:
+                        vertices.append((_packed(t, 0x80), _packed(n, 0xFF if sign > 0 else 0x00),
+                                         [tuple(uv), lm]))
                     colours.append(poly['colours'][k] if poly.get('colours')
                                    else in_colour if poly['interior'] else out_colour)
                     frag_points[f].append(p)

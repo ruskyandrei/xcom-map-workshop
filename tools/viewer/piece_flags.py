@@ -100,6 +100,26 @@ SCRIPT_PACKAGES = ('XComGame', 'Engine', 'Core')
 MADE_GROUND = dict(retyped={'StaticMeshActor': 'XComLevelActor'},
                    always={'bPathColliding': dict(value=True, classes=['XComLevelActor'])},
                    saved={'bIgnoreForCover': False, 'bCanStepUpOn': True, 'bIsValidDestination': True})
+# What the Build does to a made shape (made shells plan, 6.4): its copy retyped as a ground shape's, and its role's
+# flags written always (native_copy.clone_copies through set_roles), the copy's own flags over them: a structure blocks
+# walking, gives cover and blocks sight, is no floor (so no roof becomes a place to stand by accident) and is the
+# mouse's; a structure with collision mode 'none' (scenery) blocks nothing; the ground role takes everything a made
+# ground does. web/piece_flags.js MADE_SHELL is the twin.
+MADE_SHELL = dict(retyped={'StaticMeshActor': 'XComLevelActor'},
+                  structure=dict(walking=True, cover=True, sight=True, floor=False, mouse=True),
+                  scenery=dict(walking=False, cover=False, sight=False, floor=False, mouse=True),
+                  ground=dict(walking=True, cover=True, sight=True, floor=True, mouse=True))
+
+
+def shell_roles(shell):
+    """A made shape's role flags as the Build writes them (MADE_SHELL): its role's, a structure with no collision
+    scenery's."""
+    shell = shell if isinstance(shell, dict) else {}
+    if shell.get('role', 'structure') == 'ground':
+        return dict(MADE_SHELL['ground'])
+    if (shell.get('collision') or {}).get('mode') == 'none':
+        return dict(MADE_SHELL['scenery'])
+    return dict(MADE_SHELL['structure'])
 
 # Why a role is not a setting of a class (the panel greys the row with it)
 NOT_READ = {
@@ -689,16 +709,17 @@ def raw_of(record):
 
 
 def made_settings(cls, raw, source, kind):
-    """(class, raw, source) of a piece made from numbers (generated kind `kind`: fracWall, fracSlab, ground) on a donor of
+    """(class, raw, source) of a piece made from numbers (generated kind `kind`: fracWall, fracSlab, ground, shell) on a donor of
     class `cls` with the settings `raw` and where each came from (`source`, resolve's), as the Build makes it. A wall's
     or floor's are its donor's. A ground shape takes the class MADE_GROUND gives it: retyped, what the donor saves
     itself (or an archetype of the map gives) keeps its value and the rest is the new class's default (a cooked map's
     static mesh actors have no archetype, so the class's default object gives the rest: bPathColliding on); then the
     Build's writes (source 'build'). web/piece_flags.js madeSettings is the twin."""
     raw, source = dict(raw), dict(source)
-    if kind != 'ground':
+    if kind not in ('ground', 'shell'):
         return cls, raw, source
-    new = MADE_GROUND['retyped'].get(cls, cls)
+    # (a made shape is retyped as a ground shape is, and its role's flags then planned on that: MADE_SHELL)
+    new = (MADE_GROUND if kind == 'ground' else MADE_SHELL)['retyped'].get(cls, cls)
     family = family_of(new)
     if family is None:
         return new, {}, {}
@@ -709,6 +730,8 @@ def made_settings(cls, raw, source, kind):
             out_raw[prop], out_source[prop] = raw[prop], source.get(prop, 'class')
         else:
             out_raw[prop], out_source[prop] = table.get(prop, False), 'assumed' if source.get(prop) == 'assumed' else 'table'
+    if kind == 'shell':
+        return new, out_raw, out_source
     for prop, w in MADE_GROUND['always'].items():
         if cls in w['classes'] and prop in out_raw:
             out_raw[prop], out_source[prop] = w['value'], 'build'
@@ -718,14 +741,20 @@ def made_settings(cls, raw, source, kind):
     return new, out_raw, out_source
 
 
-def made(cls, record, kind):
+def made(cls, record, kind, shell=None):
     """(class, record) of a piece made from numbers on a donor whose export record (describe's) is `record`:
     made_settings' class and settings, its roles from them, simple collision of its own, and a ground shape collides.
-    web/piece_flags.js made is the twin."""
+    A made shape (`shell`, its numbers) has its role's flags (shell_roles) written on those settings first, as the Build
+    writes them. web/piece_flags.js made is the twin."""
     raw = {k: v[0] for k, v in (record.get('raw') or {}).items()}
     source = {k: v[1] for k, v in (record.get('raw') or {}).items()}
     new, raw, source = made_settings(cls, raw, source, kind)
-    collides_ = True if kind == 'ground' else record.get('collides')
+    if kind == 'shell' and family_of(new) is not None:
+        written = plan(new, raw, shell_roles(shell), [k for k, v in source.items() if v == 'assumed'])
+        for prop, value in written['writes']:
+            if prop in raw:
+                raw[prop], source[prop] = bool(value), 'build'
+    collides_ = True if kind in ('ground', 'shell') else record.get('collides')
     facts = dict(collides=collides_, bodySetup=True, assumed=[k for k, v in source.items() if v == 'assumed'])
     out = dict(record, family=family_of(new), raw={k: [raw[k], source[k]] for k in raw}, collides=collides_, bodySetup=True)
     if family_of(new) is not None:
@@ -741,7 +770,7 @@ def contract():
                 notRead={'%s|%s' % k: v for k, v in NOT_READ.items()}, limits=LIMITS,
                 roleInputs={k: list(v) for k, v in ROLE_INPUTS.items()}, props=list(PROPS),
                 kindWords={'StaticMeshActor': 'static mesh actor', 'KAsset': 'physics prop (KAsset)'},
-                level=LEVEL, stopsFrom=STOPS_FROM, classDefaults=CLASS_DEFAULTS, madeGround=MADE_GROUND,
+                level=LEVEL, stopsFrom=STOPS_FROM, classDefaults=CLASS_DEFAULTS, madeGround=MADE_GROUND, madeShell=MADE_SHELL,
                 sceneryLow=SCENERY_LOW, sceneryClasses=list(SCENERY_CLASSES))
 
 

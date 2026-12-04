@@ -114,6 +114,7 @@ import piece_flags  # noqa: E402
 if str(HERE.parent / 'bake') not in sys.path:
     sys.path.append(str(HERE.parent / 'bake'))
 import looks  # noqa: E402,F401  (the made family's; read through the compiler by its tests: compiler.looks)
+import made_shell  # noqa: E402  (a made shape's box and words: tools/bake/made_shell.py)
 import spawns  # noqa: E402
 # the tables and helpers the compiler shares with its edit families: compiler_tables.__all__ (compiler.FAMILIES
 # and the rest are its objects); the spawn family, and its table the compiler reads; the effects family, and its
@@ -1522,11 +1523,13 @@ class Compiler:
         loc, rot, rounding = pose
         src = parts[0]
         made = rec.get('generated')
-        if made and made['kind'] == 'ground' and src['actorClass'] not in GROUND_CLASSES:
-            self.error('malformed', "%s copies a %s: a ground shape is made on a plain piece's copy (%s)"
-                       % (short(out), src['actorClass'], ', '.join(GROUND_CLASSES)), **where)
+        plain_made = bool(made) and made['kind'] in ('ground', 'shell')
+        if plain_made and src['actorClass'] not in GROUND_CLASSES:
+            self.error('malformed', "%s copies a %s: a %s is made on a plain piece's copy (%s)"
+                       % (short(out), src['actorClass'], 'ground shape' if made['kind'] == 'ground' else 'made shape',
+                          ', '.join(GROUND_CLASSES)), **where)
             return
-        if made and made['kind'] != 'ground' and src['actorClass'] not in ('XComFracLevelActor', 'XComDecoFracLevelActor'):
+        if made and not plain_made and src['actorClass'] not in ('XComFracLevelActor', 'XComDecoFracLevelActor'):
             self.error('malformed', "%s copies a %s: only a fracturing piece's copy is made from numbers"
                        % (short(out), src['actorClass']), **where)
             return
@@ -1541,7 +1544,8 @@ class Compiler:
         # (a free-form piece is drawn to stand anywhere at any angle: the Build seeds and rebuilds the tiles over its box
         # and makes its fracture columns where it stands, so its template's pose rule is no rule for it)
         free = bool(made) and made.get('version') == self.made_edits.BUILD_FREE_VERSION.get(made['kind'])             and (made.get('wall') or made.get('slab') or made.get('ground') or {}).get('free') == 1
-        if (made and made['kind'] == 'ground') or piece or free:
+        # (a made shape stands anywhere at any angle, as a free-form piece does)
+        if plain_made or piece or free:
             pass
         elif not extra.get('assembly') and self.single_grid_rule(short(out), src, ruled, rot, where) is None:
             return
@@ -1558,6 +1562,8 @@ class Compiler:
             along = (s['x0'], s['x1'], s['y0'], s['y1']) + slab_heights(s)
         if made and made['kind'] == 'ground':
             along = ground_box(made['ground'])
+        if made and made['kind'] == 'shell':
+            along = tuple(made_shell.local_box(made['shell']))
         # (a piece made from numbers is made at scale 1, whatever its donor's: the Build sets its copy's scale to 1,
         # frac_walls.unscale)
         drawn = [dict(p, scale=[1.0, 1.0, 1.0]) for p in parts] if made else parts
@@ -1590,8 +1596,10 @@ class Compiler:
                         self.light_edits.copy_area_light(light, rec['from']['actor'], out, move, donor)
         elif not piece or piece == 1:
             # (a made piece's pieces: once, for the whole)
-            if not (made and made['kind'] == 'ground'):
-                # (a ground shape is listed in the building it stands in by its own box, as a made wall is)
+            if not (made and made['kind'] == 'ground') and not (made and made['kind'] == 'shell'
+                                                                and made_shell.role_of(made['shell']) == 'ground'):
+                # (a ground shape is listed in the building it stands in by its own box, as a made wall is; a made
+                # shape of the ground role is in no building's floors: made shells plan, 6.8)
                 self.floor_edits.floor_note(whole or short(out), src, new, where, self.boxes(parts, src['location'], src['rotation']),
                                             family=extra.get('family'))
             self.light_edits.owner_edits.append(('copy', rec['from']['actor'], out,
@@ -1636,6 +1644,15 @@ class Compiler:
                     self.note('ground-sloped', '%s: its slope (%d degrees) is walked, but its tiles are sloped: a unit on '
                               'it gets no cover, as on every slope of the game\'s steeper than about 10 degrees'
                               % (short(out), round(slope)), **where)
+            elif rec['generated']['kind'] == 'shell':
+                sh = rec['generated']['shell']
+                kinds = sorted({p['kind'] for p in sh['parts']})
+                self.note('generated-shell', "%s is a made shape (%s, %d part%s: %s) made from numbers on %d skin%s, "
+                          "its collision %s; it doesn't break, and the editor predicts nothing of its tiles: the cover "
+                          'beside a curved or slanting surface is read off the built map' % (
+                              short(out), made_shell.role_of(sh), len(sh['parts']), '' if len(sh['parts']) == 1 else 's',
+                              ', '.join(kinds), len(sh['skins']), '' if len(sh['skins']) == 1 else 's',
+                              made_shell.collision_mode(sh)), **where)
             elif rec['generated']['kind'] == 'fracSlab':
                 self.made_edits.slabs.append((self.copies[-1], dict(where)))
                 self.note('generated-slab', "%s is a floor or roof made from numbers on %s's materials: units walk on "

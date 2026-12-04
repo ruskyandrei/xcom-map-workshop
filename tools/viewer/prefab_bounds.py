@@ -11,11 +11,16 @@ import json
 import math
 from pathlib import Path
 import struct
+import sys
 
 import numpy as np
 
-from export_math import transform, view_matrix
-from projects import ProjectError
+if str(Path(__file__).resolve().parents[1]) not in sys.path:
+    sys.path.append(str(Path(__file__).resolve().parents[1]))     # tools/paths.py (review finding 54)
+import paths  # noqa: E402
+paths.use('bake')      # (a made shape's own box: tools/bake/made_shell.py)
+from export_math import transform, view_matrix  # noqa: E402
+from projects import ProjectError  # noqa: E402
 
 # MAX_TILES: the largest map the editor makes (mission_edits.py STAGE_GRID_MAX: 256 tiles a side since 16 November
 # 2026, 128 before)
@@ -118,6 +123,16 @@ def measure(document, library=None, *, resolved=None, recipes=None):
                 unknown.append(name); continue
             _, (sx, sy), (z0, z1) = shape     # whole tiles or units (compiler.cover_shape)
             pts = np.array([[x, z, y, 1] for x, y, z in itertools.product((0, sx), (0, sy), (z0, z1))])
+            boxes.append((name, extent(pts, matrix(piece['location'], piece['rotation']))))
+        elif (piece.get('generated') or {}).get('kind') == 'shell':
+            # a made shape stands in its own faces' box (tools/bake/made_shell.py local_box), its donor's mesh no part
+            # of what it draws (the made shells plan)
+            import made_shell
+            try:
+                b = made_shell.local_box(piece['generated']['shell'])
+            except (ValueError, KeyError, TypeError):
+                unknown.append(name); continue
+            pts = np.array([[x, z, y, 1] for x, y, z in itertools.product(b[0:2], b[2:4], b[4:6])])
             boxes.append((name, extent(pts, matrix(piece['location'], piece['rotation']))))
         else:
             source = piece['from']; key = (source['package'], source['actor'])

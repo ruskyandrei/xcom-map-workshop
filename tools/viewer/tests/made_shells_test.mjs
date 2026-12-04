@@ -1,0 +1,59 @@
+// made_shells.js: a made shape's key and address, its box until its mesh loads, its skins' materials, its words, and
+// the loader that asks for its mesh by POST.
+import assert from 'node:assert/strict';
+import { boundsOf, madeShellShape, postedMeshes, shellBox, shellKey, shellUrl, shellWords, skinMaterials, stableJson }
+  from '../web/made_shells.js';
+
+const skin = material => ({ look: { mesh: 'Pkg.Donor', material }, map: { repeat: 256 } });
+const shell = {
+  skins: [skin('Pkg.Materials.Hull'), skin('Pkg.Materials.Trim')],
+  parts: [{ kind: 'sweep', path: { closed: false, points: [[0, 0, 0], [480, 0, 0]] },
+            profile: { closed: false, points: [[200, 0], [200, 150, { arc: 0.4142 }], [-200, 150], [-200, 0]] } },
+          { kind: 'plate', outline: [[0, 0], [300, 0], [300, 200], [0, 200]], z0: 0, z1: 16, at: [0, 600, 0], turn: [0, 90, 0] }],
+};
+
+// the same numbers in another key order are the same key and address
+const shuffled = { parts: shell.parts, skins: shell.skins };
+assert.equal(shellKey(shell), shellKey(shuffled));
+assert.equal(shellUrl(shell), shellUrl(shuffled));
+assert.equal(stableJson({ b: 1, a: [2, { d: 3, c: 4 }] }), '{"a":[2,{"c":4,"d":3}],"b":1}');
+assert.ok(shellUrl(shell).startsWith('/generated/shell.glb#'));
+
+// the box holds every part: the vault's reach round its path, the plate turned a quarter about z at y 600
+const box = shellBox(shell);
+assert.ok(box[0] <= -200 && box[1] >= 680 && box[4] <= 0 && box[5] >= 150, box);
+assert.ok(box[2] <= 600 - 200 && box[3] >= 600, box);
+assert.deepEqual(boundsOf([0, 2, 0, 4, 0, 6]), [1, 2, 3, 1, 2, 3, Math.hypot(1, 2, 3)]);
+
+// skins take the map's material of their path, else the template's first
+assert.deepEqual(skinMaterials(shell, { 7: { name: 'pkg.materials.hull' } }, 'fallback'), ['7', 'fallback']);
+
+// the shape's record goes into the scene's meshes once, a section a skin, its numbers kept for the POST
+const meshes = { donor: { name: 'Donor', sections: [{ slot: 0, count: 2 }] } };
+const shape = madeShellShape({ mesh: 'donor', materials: ['m0'] }, shell, meshes, {});
+assert.equal(shape.mesh, shellKey(shell));
+assert.deepEqual(shape.materials, ['m0', 'm0']);
+assert.equal(meshes[shape.mesh].sections.length, 2);
+assert.deepEqual(meshes[shape.mesh].post, { shell });
+assert.deepEqual(madeShellShape({ mesh: 'donor', materials: ['m0'] }, { skins: [], parts: [] }, meshes, {}), {});
+
+// words: a structure's and a ground's
+assert.match(shellWords(shell).state, /2 parts \(plate, sweep\), 2 skins; collision: thin pieces/);
+assert.match(shellWords(shell).how, /no floor/);
+assert.equal(shellWords({ ...shell, role: 'ground' }).title, 'Made ground shape');
+
+// the loader: a made shape's address is fetched by POST with its numbers, any other loaded as it was
+const asked = [];
+globalThis.fetch = async (url, init) => { asked.push([url, init.method, JSON.parse(init.body)]);
+  return { ok: true, arrayBuffer: async () => new ArrayBuffer(4) }; };
+const geometry = { attributes: { position: { count: 2, getX: i => [0, 10][i], getY: i => [0, 30][i], getZ: i => [0, 20][i] } } };
+const loader = { loadAsync: async url => `loaded ${url}`,
+                 parseAsync: async () => ({ scene: { traverse: f => f({ geometry }) } }) };
+postedMeshes(loader, () => meshes);
+assert.equal(await loader.loadAsync('/cache/mesh-1.glb'), 'loaded /cache/mesh-1.glb');
+await loader.loadAsync(meshes[shape.mesh].url);
+assert.deepEqual(asked, [['/generated/shell.glb', 'POST', { shell }]]);
+// (its bounds become its mesh's own: the page's x, z and y are the game's x, y and z)
+assert.deepEqual(meshes[shape.mesh].bounds, boundsOf([0, 10, 0, 20, 0, 30]));
+
+console.log('made shells: keys, boxes, materials, words and the POST loader agree');

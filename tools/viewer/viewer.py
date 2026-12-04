@@ -764,8 +764,31 @@ class Handler(SimpleHTTPRequestHandler):
     # GET /generated/fracslab.glb?slab=<numbers> a floor or roof slab's (kind fracSlab); /generated/ground.glb?ground=
     # <numbers> a ground shape's (kind ground); GET /generated/ground-corners.json?ground=<a rock's numbers> its points
     # and which are its corners ({points, corners}: the editor's blue dots, look picker and rock points plan R2).
+    # POST /generated/shell.glb with a made shape's numbers as the body ({shell: <numbers>}: the made shells plan, 3.3;
+    # a shape's numbers can pass the 65,536 bytes a request line may hold, so they go in the body) is its mesh.
     def handle_generated(self, method):
         split = urlsplit(self.path)
+        if split.path == '/generated/shell.glb':
+            if method != 'POST':
+                self.send_json(405, dict(error='Not allowed: a made shape is asked for by POST, its numbers the body.'))
+                return True
+            self.body_read = False
+            try:
+                body = self.body_json()
+                payload = self.generated_meshes.shell(body.get('shell') if isinstance(body, dict) else None)
+            except ProjectError as error:
+                self.send_json(error.status, dict(error=str(error)))
+                return True
+            except (GeneratedError, ValueError) as error:
+                self.send_json(400, dict(error=f"The made shape can't be drawn: {error}"))
+                return True
+            self.send_response(200)
+            self.send_header('Content-Type', 'model/gltf-binary')
+            self.send_header('Cache-Control', 'no-cache')
+            self.send_header('Content-Length', str(len(payload)))
+            self.end_headers()
+            self.wfile.write(payload)
+            return True
         if split.path == '/generated/ground-corners.json' and method == 'GET':
             try:
                 self.send_json(200, self.generated_meshes.ground_corners((parse_qs(split.query).get('ground') or [''])[0]))
@@ -1129,7 +1152,7 @@ class Handler(SimpleHTTPRequestHandler):
     def do_POST(self): self.answer('POST', self.route_POST)
 
     def route_POST(self):
-        if not any(handle('POST') for handle in (self.handle_map, self.handle_play, self.handle_squad, self.handle_manager, self.handle_queue, self.handle_setup, self.handle_precache, self.handle_library, self.handle_prefabs, self.handle_prefab_tests, self.handle_log, self.handle_project)): self.send_error(405)
+        if not any(handle('POST') for handle in (self.handle_map, self.handle_generated, self.handle_play, self.handle_squad, self.handle_manager, self.handle_queue, self.handle_setup, self.handle_precache, self.handle_library, self.handle_prefabs, self.handle_prefab_tests, self.handle_log, self.handle_project)): self.send_error(405)
 
     def do_DELETE(self): self.answer('DELETE', self.route_DELETE)
 

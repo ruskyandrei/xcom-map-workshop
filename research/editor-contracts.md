@@ -225,6 +225,18 @@ that. A record need not carry it, and one it carries is accepted (as `uv_mapping
 the Build's is worked out again from the pose. An editor from before refuses these
 versions by their number; older versions are read and built as they were, and the page upgrades a piece to the free
 form when a size or its texture mapping is edited (`tools/viewer/web/made_free.js`).
+Since 4 December 2026 (the made shells plan) a made piece's `generated` may be a made shape: `{kind: "shell",
+version: 1, shell: {role, skins, parts, collision, light, tolerance}}` on a copy of a plain piece (an
+`XComLevelActor`, `StaticMeshActor` or `XComOpacityFadeLevelActor`, as a ground shape's): its parts (`sweep`, a
+profile along a path; `plate`, an outline with holes between two heights) in the record's frame, each skin a slot
+(`look: {mesh, material}` naming the material, `map` how its texture lies), `tools/bake/made_shell.py` saying what
+every field means. Its numbers are held to the shape's own limits (`made_shell.LIMITS`: 9 deep, 64 parts, 512 points a
+line, 16,384 heights a surface, 32,768 values in all) by the compiler (`made_edits.shell_valid`, code `shell-limit`
+with the limit's name) and by the prefab's check alike (`tools/viewer/prefabs.py` `check_shell`), a prefab's made
+numbers otherwise bounded as before; neither schema changes. The page asks for its mesh by `POST
+/generated/shell.glb` with `{shell}` as the body. A made shape doesn't break (`blasts` refused) and is made at
+scale 1; its flags are its role's (`piece_flags.MADE_SHELL`: a structure blocks walking, gives cover and blocks
+sight and is no floor), the record's own `flags` over them. An editor from before refuses the kind by its name.
 
 ```json
 {

@@ -39,6 +39,7 @@ import looks
 import ground as ground_shapes
 import made_blasts
 import made_cursors
+import made_shell
 import made_split
 import frac_wall     # (loaded already: ground's import loads it)
 import uv_mapping
@@ -72,7 +73,8 @@ GROUND_MAX_TILES = 64       # (one plain piece, not cut: B4; ground.MAX_TILES)
 # the generated request versions each kind takes (tools/bake/frac_walls.py VERSIONS, OTHER_VERSIONS); a look named by
 # its donor (custom geometry plan, M4: {mesh, measure}, looks.py) comes with a wall's version 3 and a slab's or ground
 # shape's version 2, which always name one
-GENERATED_VERSIONS = {'fracWall': (1, 2, 3, 4, 5), 'fracSlab': (1, 2, 3, 4), 'ground': (1, 2, 3, 4, 5), 'relit': (1,)}
+GENERATED_VERSIONS = {'fracWall': (1, 2, 3, 4, 5), 'fracSlab': (1, 2, 3, 4), 'ground': (1, 2, 3, 4, 5), 'shell': (1,),
+                      'relit': (1,)}
 DONOR_LOOK_SINCE = {'fracWall': 3, 'fracSlab': 2, 'ground': 2}
 # a made piece with no look chosen (custom geometry editing plan, B2, 19 November 2026): drawn plain in the editor, its
 # numbers its kind's default look's as version 1 has them; the Build makes it in that look (D-1) and warns made-no-look,
@@ -681,6 +683,8 @@ class MadeEdits:
         # version 3 and a slab's or ground shape's version 2 name the look by its donor)
         ok = isinstance(g, dict) and keyable(g.get('kind')) and g.get('kind') in GENERATED_VERSIONS \
             and g.get('version') in GENERATED_VERSIONS[g['kind']]
+        if ok and g['kind'] == 'shell':
+            return self.shell_valid(rec, g, where)
         if ok and g['version'] == FREE_VERSION.get(g['kind']):
             return self.free_generated(rec, g, num, where)
         # (a plain piece's numbers are checked as version 1's; a rock's with points as its look's version)
@@ -818,6 +822,32 @@ class MadeEdits:
         for role in looks.mapped_windows(kind, numbers):
             self.c.note('mapped-atlas', "%s's look draws a part of a larger texture (an atlas) on its %s: mapped, the "
                         'whole texture repeats there, its other parts with it' % (name, role), **where)
+        return True
+
+    def shell_valid(self, rec, g, where):
+        """A made shape's request (made shells plan, 3.3: {kind 'shell', version 1, shell}) checked as the Build
+        checks it (tools/bake/made_shell.py check, its limits the prefab's too: made_shell.LIMITS), refused with the
+        limit's name and number or the reason; a malformed one leaves the record out."""
+        name = rec.get('label') or short(rec.get('from', {}).get('actor', '?'))
+        n = g.get('shell')
+        problem = made_shell.limits_problem(n) if isinstance(n, dict) else None
+        if problem:
+            self.c.error('shell-limit', '%s: %s (made_shell.LIMITS %s), so it is left out of the build'
+                         % (name, made_shell.limit_words(problem), problem[0]), limit=problem[0], **where)
+            return False
+        if 'blasts' in g or 'breaksFurther' in g:
+            self.c.error('malformed', '%s: a made shape does not break (it has blasts)' % name, **where)
+            return False
+        try:
+            made_shell.check(n)
+        except made_shell.ShellError as error:
+            self.c.error('malformed', "%s: its numbers are not a made shape's (%s: %s), so it is left out of the build"
+                         % (name, error.code, error), shape=error.code, **where)
+            return False
+        unknown = sorted(set(g) - {'kind', 'version', 'shell'})
+        if unknown:
+            self.c.note('unknown-field', '%s: a made shape\'s request has no %s; ignored' % (name, ', '.join(unknown)), **where)
+            rec['generated'] = {k: v for k, v in g.items() if k in ('kind', 'version', 'shell')}
         return True
 
     def face_donors(self, copy, name, where):

@@ -319,5 +319,27 @@ class DonorLooks(unittest.TestCase):
         self.assertIn('measures it', str(caught.exception))
 
 
+
+SKIN = dict(look=dict(mesh='Pkg.Donor', material='Pkg.Materials.Hull'), map=dict(repeat=256))
+SHELL = dict(skins=[SKIN, SKIN], parts=[
+    dict(kind='sweep', path=dict(closed=False, points=[[0, 0, 0], [480, 0, 0]]),
+         profile=dict(closed=False, points=[[200, 0], [200, 150, dict(arc=0.4142, skin=1)], [-200, 150, dict(skin=0)], [-200, 0]]))])
+
+
+class Shells(unittest.TestCase):
+    def test_a_made_shape_is_a_section_a_skin(self):
+        meshes = generated.Meshes()
+        doc = gltf(meshes.shell(SHELL))
+        prims = doc['meshes'][0]['primitives']
+        self.assertEqual([p['extras']['materialSlot'] for p in prims], [0, 1])
+        # (the same numbers in another order are one file)
+        self.assertIs(meshes.shell(dict(parts=SHELL['parts'], skins=SHELL['skins'])), meshes.shell(SHELL))
+
+    def test_malformed_numbers_are_refused_with_their_code(self):
+        for bad in (None, {}, dict(SHELL, skins=[]), dict(SHELL, parts=[dict(kind='dome')])):
+            with self.assertRaises(generated.GeneratedError, msg=bad):
+                generated.Meshes().shell(bad)
+
+
 if __name__ == '__main__':
     unittest.main()

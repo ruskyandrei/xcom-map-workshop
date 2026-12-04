@@ -24,6 +24,8 @@ export function createFloorListings({ allBuildings, boxOf, mapEdits, mapIdOf, mo
   function projectListings(root) {
     const o = root.userData.source;
     if (!allBuildings().some(b => b.project) || o.cover || o.hidden || !LISTED_CLASSES.has(o.actorClass)) return [];
+    // (a made shape of the ground role is in no building's floors: the made shells plan, 6.8)
+    if (o.added?.generated?.kind === 'shell' && o.added.generated.shell?.role === 'ground') return [];
     const key = `${buildingsVersion}|${root.matrix.elements.join(',')}|${root.userData.hidesWithFloor ? 'h' : ''}`;
     if (root.userData.ownListingsKey === key) return root.userData.ownListings;
     const out = [], rough = boxOf(root)?.slice();
