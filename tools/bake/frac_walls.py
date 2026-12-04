@@ -1297,8 +1297,11 @@ def neighbour_columns(g, p, walls, pieces):
     stand in the grown map, [dict(export, original (the export whose layout its bytes keep: itself, or a copy's
     original), bounds (its vertices' box, None on an axis not known: the game's columns are already cut to it across
     and along, so the heights are what matter: FragmentBoundsMinZ and MaxZ))]. A made wall's bounds are its box.
-    Listings between two of the map's own pieces are the map's, left as they are. Returns [dict(wall, other, lists (the
-    wall's listings of the other's columns), listed (the other's of the wall's))]."""
+    Listings between two of the map's own pieces are the map's, left as they are. A made slab that holds (its record's
+    `holds`) has no columns, so no piece the pass sees keeps an entry naming it: a copy moved with the slab's donor
+    keeps its donor's links to the slab (frac_columns.move_columns' partners), which would name columns it does not
+    have (the holding floors plan, B1). Returns [dict(wall, other, lists (the wall's listings of the other's columns),
+    listed (the other's of the wall's))]."""
     import frac_columns
     import native_copy
     walker = native_copy.Walker(p, g)
@@ -1306,6 +1309,7 @@ def neighbour_columns(g, p, walls, pieces):
             for w in walls if w.get('kind') in MADE]
     if not made:
         return []
+    holding = {w['copy'] for w in walls if w.get('kind') == 'fracSlab' and w.get('holds')}
     every = made + [dict(x, made=False) for x in pieces if x['export'] not in {m['export'] for m in made}]
     for x in every:
         e = p.exports[x['original'] - 1]
@@ -1337,7 +1341,7 @@ def neighbour_columns(g, p, walls, pieces):
             if lists or listed:
                 out.append(dict(wall=a['export'], other=b['export'], lists=lists, listed=listed))
     for x in every:
-        if not any(x['new']):
+        if not any(x['new']) and not any(n['actor'] in holding for c in x['columns'] for n in c['neighbours']):
             continue
         parts = []
         for c, new in zip(x['columns'], x['new']):
@@ -1345,7 +1349,7 @@ def neighbour_columns(g, p, walls, pieces):
             for n in c['neighbours']:
                 at = native_copy.find_prop(walker, n['raw'], 0, len(n['raw']), 'ColumnIndex[0]')
                 have.add((n['actor'], struct.unpack_from('<i', n['raw'], at[2])[0] if at else 0))
-            raws = [n['raw'] for n in c['neighbours']]
+            raws = [n['raw'] for n in c['neighbours'] if n['actor'] not in holding]
             for actor, index in new:
                 if (actor, index) not in have:
                     have.add((actor, index))

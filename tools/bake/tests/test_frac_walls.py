@@ -606,6 +606,51 @@ class GroupWithMadeWall(unittest.TestCase):
         self.assertEqual([len(d['columns']) for d in nc['groupListings']], [len(at)])
 
 
+@unittest.skipUnless(BAR.exists(), NO_BAR)
+class HoldingSlabMovedWithItsNeighbour(unittest.TestCase):
+    """(The holding floors plan, B1; review of the holding floors branch, finding 1) A made slab that holds, made on a
+    copy of URB_Bar's roof XComFracLevelActor_3 moved 960 along x, and a copy of the facade under it
+    (XComDecoFracLevelActor_10, whose columns list the roof's) moved by the same 960: the facade's copy keeps its
+    links to the moved roof (frac_columns.move_columns' partners), but the slab has no columns, so no piece of the
+    built map keeps a FracActorCache entry naming it."""
+    DX = 960.0
+
+    @classmethod
+    def setUpClass(cls):
+        import native_copy
+        from package import Package
+        cls.tmp = tempfile.TemporaryDirectory()
+        out = Path(cls.tmp.name)
+        copies = [dict(actor='XComDecoFracLevelActor_10', label='Facade', location=[-1056.0 + cls.DX, 672.0, 16.0],
+                       rotation=[0, 32768, 0]),
+                  dict(actor='XComFracLevelActor_3', label='Roof', location=[-1056.0 + cls.DX, 576.0, 400.0],
+                       rotation=[0, 0, 0], generated=dict(kind='fracSlab', version=1, slab=dict(
+                           x0=0.0, x1=384.0, y0=0.0, y1=288.0, seed=4)))]
+        cls.m = native_copy.build(native_copy.BuildState(BAR, out, 'FracHeldNeighbour', copies, bake=False))
+        cls.q = Package(out / 'FracHeldNeighbour.upk')
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.tmp.cleanup()
+
+    def test_no_piece_lists_the_holding_slab(self):
+        q = self.q
+        sec = {c['label']: c['export'] for c in self.m['nativeCopies']['copies']}
+        roof, facade = sec['Roof'], sec['Facade']
+        self.assertTrue({r['label']: r for r in self.m['nativeCopies']['generatedWalls']}['Roof'].get('holds'))
+        self.assertEqual(list(q.structs(q.own(roof, 'FragmentColumns'))), [])
+        named = []
+        for i in range(1, len(q.exports) + 1):
+            if q.cls(i) not in ('XComFracLevelActor', 'XComDecoFracLevelActor') or not q.own(i, 'FragmentColumns'):
+                continue
+            for k, c in enumerate(q.structs(q.own(i, 'FragmentColumns'))):
+                entries = q.structs(c.get(('FracActorCache', 0), {}).get('value'))
+                named += [(q.name(i), k) for e in entries if e[('FracActor', 0)]['value'] == roof]
+        self.assertEqual(named, [])
+        # (the facade's copy keeps its columns: only its entries naming the slab went)
+        self.assertTrue(list(q.structs(q.own(facade, 'FragmentColumns'))))
+
+
 class NeighbourRule(unittest.TestCase):
     """(M3 item 3) The game's rule for the neighbour lists (research/native/frac-neighbours.md): a column lists another
     piece's column when its box touches or overlaps that column's box cut to that piece's bounds grown by one."""

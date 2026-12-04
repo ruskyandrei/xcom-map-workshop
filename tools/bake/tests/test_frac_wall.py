@@ -713,11 +713,12 @@ class Posts(unittest.TestCase):
     out of its outline before its cells are made, each made of storey-high fragments saved not destroyable and marked
     `post` in build's fragments; a wall with no strips made as it always was."""
     OLD = dict(CUSTOM, posts=[[8.0, 24.0], [360.0, 392.0]])
+    STOREYS = [-16.0, 192.0, 384.0]         # (the Bar's look: its bottom, its storey, its top)
 
-    def check(self, wall, strips):
-        """The posts' fragments are the strips by storey, every other fragment beside them; flags and marks agree."""
+    def check(self, wall, strips, bands=STOREYS):
+        """The posts' fragments are the strips by storey (`bands`, the heights they are cut at, bottom to top), every
+        other fragment beside them; flags and marks agree; each fragment's centre is in its box."""
         out = built(wall)
-        bands = [z for z, _ in frac_wall.storey_bands(frac_wall.shaped(wall))] + [frac_wall.shaped(wall)['top']]
         frags, recs = out['fragments'], out['mesh']['fractured']['fragments']
         held = [f for f, b in enumerate(frags) if b.get('post')]
         self.assertTrue(held)
@@ -734,6 +735,9 @@ class Posts(unittest.TestCase):
                 # (no cell crosses a strip: on the frame's line its box keeps out of each)
                 for a, c in strips:
                     self.assertFalse(box[0] < c - 1e-3 and box[1] > a + 1e-3, (box, a, c))
+            # (review finding 5: a piece a strip or a gap parts from its cell's seed is centred in itself)
+            x, _, z = recs[f]['centre']
+            self.assertTrue(box[0] - 1e-3 <= x <= box[1] + 1e-3 and box[4] - 1e-3 <= z <= box[5] + 1e-3, (f, box, x, z))
         sound(self, out)
 
     def test_an_older_walls_strips_are_cut_out_and_held(self):
@@ -782,20 +786,84 @@ class Posts(unittest.TestCase):
         # a T's through strip in a wall's middle, a strip at a free end, two storeys and a gap elsewhere
         through = dict(free=1, x0=-20.0, x1=500.0, z0=-16.0, z1=700.0, seed=4, posts=[[-40.0, 12.0], [234.0, 266.0]],
                        openings=[dict(x0=300.0, x1=400.0, z0=-16.0, z1=160.0)])
-        self.check(through, [[-12.0, 12.0], [234.0, 266.0]])
+        self.check(through, [[-12.0, 12.0], [234.0, 266.0]], [-16.0, 192.0, 384.0, 576.0, 700.0])
 
     def test_a_measured_look_takes_posts(self):
         import looks
         look = looks.resolve('wall', dict(mesh='AbductorExtWall.Meshes.AbductorExtWallA_FRACTURED', measure=1))
         wall = dict(free=1, x0=0.0, x1=480.0, look=look, seed=5, ends=[dict(inset=-3.0, lean=0.4142), 'line'],
                     posts=[[-30.0, 2.0], [448.0, 480.0]])
-        self.check(wall, frac_wall.solid_wall(wall)['posts'])
+        self.check(wall, frac_wall.solid_wall(wall)['posts'], [0.0, 192.0, 381.855])
+
+    def test_posts_under_the_pivot_are_cut_into_storeys_too(self):
+        # (review finding 11) a wall from 400 under its pivot to it: its storeys' heights there are -384 and -192
+        wall = dict(free=1, x0=0.0, x1=384.0, z0=-400.0, z1=0.0, seed=3, posts=[[100.0, 132.0]])
+        self.check(wall, [[100.0, 132.0]], [-400.0, -384.0, -192.0, 0.0])
+        self.assertEqual(frac_wall.storey_bands(dict(bottom=-400.0, top=0.0, storey=192.0)),
+                         [(-400.0, -384.0), (-384.0, -192.0), (-192.0, 0.0)])
+
+    def test_a_post_leaves_the_wall_over_a_gap_beside_it(self):
+        # (review finding 2) a short wall whose gap leaves a strip of wall over it, 88 to 96, and a post by its start
+        # that holds every seed the wall had: the stretch past the post is given a seed in the strip over the gap, so
+        # the fragments still cover the whole solid, as they do with no post
+        wall = dict(free=1, x0=0.0, x1=64.0, z0=-16.0, z1=96.0, seed=1, openings=[dict(x0=24.0, x1=64.0, z0=-16.0, z1=88.0)])
+        for posts in (None, [[0.0, 32.0]]):
+            numbers = dict(wall, **({'posts': posts} if posts else {}))
+            R = frac_wall.shaped(numbers)
+            solid = frac_wall.solid_wall(numbers, R)
+            got = sum(abs(frac_wall.area(q)) for _, q in frac_wall.cells(solid, R))
+            # (the solid 8 to 56 by -16 to 96, less the gap's part of it, 24 to 56 by -16 to 88)
+            self.assertAlmostEqual(got, 48.0 * 112.0 - 32.0 * 104.0, 3, posts)
+        out = built(dict(wall, posts=[[0.0, 32.0]]))
+        self.assertTrue(any(b['box'][1] > 55.0 and b['box'][4] >= 88.0 - 1e-3 for b in out['fragments'] if not b.get('post')))
+        self.assertEqual(sorted((round(b['box'][0], 3), round(b['box'][1], 3), b['box'][4], b['box'][5])
+                                for b in out['fragments'] if b.get('post')), [(8.0, 24.0, -16.0, 96.0), (24.0, 32.0, 88.0, 96.0)])
+        sound(self, out)
+
+    def test_a_blast_takes_no_piece_out_of_its_reach(self):
+        # (review finding 5) a strip parting two pieces of one cell: each piece's centre is its own, so a blast 96
+        # round x 152 takes nothing within 8 to 32 along, which lies 120 away
+        import made_blasts
+        wall = dict(free=1, x0=0.0, x1=192.0, seed=1, posts=[[32.0, 64.0]])
+        self.check(wall, [[32.0, 64.0]])
+        out = built(wall)
+        for f in made_blasts.hidden(out, [dict(at=[152.0, 8.0, 19.0], radius=96.0)]):
+            box = out['fragments'][f]['box']
+            self.assertLessEqual(math.hypot(max(box[0] - 152.0, 0.0, 152.0 - box[1]), max(box[4] - 19.0, 0.0, 19.0 - box[5])),
+                                 96.0, box)
+
+    def test_a_strip_with_none_of_the_solid_in_it_makes_the_wall_as_with_none(self):
+        # (review finding 4) a gap the wall's full height round a crossing's strip: no post, the mesh as with none
+        wall = dict(x0=0.0, x1=384.0, openings=[dict(x0=144.0, x1=240.0, z0=-16.0, z1=384.0)], seed=2)
+        bare, out = built(wall), frac_wall.build(dict(wall, posts=[[176.0, 208.0]]))
+        self.assertNotIn('posts', frac_wall.solid_wall(dict(wall, posts=[[176.0, 208.0]])))
+        self.assertEqual(gen_mesh.write(dict(out['mesh'], bodySetup=0), 0), gen_mesh.write(dict(bare['mesh'], bodySetup=0), 0))
+        self.assertEqual(out['fragments'], bare['fragments'])
+        # (a strip whose gap leaves a strip of wall over it keeps its post there)
+        self.assertEqual(frac_wall.strip_solid([176.0, 208.0], wall['openings'], -16.0, 384.0), False)
+        self.assertEqual(frac_wall.strip_solid([176.0, 208.0], [dict(wall['openings'][0], z1=376.0)], -16.0, 384.0), True)
+        self.assertEqual(frac_wall.strip_solid([130.0, 150.0], wall['openings'], -16.0, 384.0), True)
+
+    def test_a_thick_mitres_strip_past_its_line_is_its_ends_post(self):
+        # (review finding 7) two walls 80 thick at a right angle: the corner's strip, 392 to 424, lies past the end's
+        # line (384) within its reach (its lean times the look's reach, 44): it is the end's post, grown to the end
+        self.assertEqual(frac_wall.post_strips([(392.0, 424.0)], 8.0, 384.0, [0.0, -1.0], 44.0),
+                         [[384.0 - 44.0 - frac_wall.LEAN_MARGIN, 384.0]])
+        self.assertEqual(frac_wall.post_strips([(430.0, 460.0)], 8.0, 384.0, [0.0, -1.0], 44.0), [])
+        self.assertEqual(frac_wall.post_strips([(392.0, 424.0)], 8.0, 384.0), [])
+        mitre = dict(free=1, x0=0.0, x1=384.0, y0=-40.0, y1=40.0, seed=6, ends=['free', dict(inset=0.0, lean=-1.0)],
+                     posts=[[392.0, 424.0]])
+        self.check(mitre, [[384.0 - 44.0 - frac_wall.LEAN_MARGIN, 384.0]])
 
     def test_bad_posts_are_refused(self):
         import frac_walls
-        for posts in ([[10.0]], [[20.0, 10.0]], [[0.0, float('nan')]], 'all', [[0.0, 1.0]] * 65):
+        # (review finding 17: a value that is no list, false or 0 or {} among them, is refused, not read as none)
+        for posts in ([[10.0]], [[20.0, 10.0]], [[0.0, float('nan')]], 'all', [[0.0, 1.0]] * 65, False, 0, {}, None):
             with self.assertRaises(frac_wall.NumbersError):
                 frac_wall.solid_wall(dict(CUSTOM, posts=posts))
+        # (a wall the Build cuts into pieces: its count is each piece's, posts_of asked for any number)
+        many = [[2.0 * k, 2.0 * k + 1] for k in range(65)]
+        self.assertEqual(len(frac_wall.posts_of(dict(CUSTOM, posts=many), most=None)), 65)
         frac_walls.check(dict(kind='fracWall', version=2, wall=self.OLD))
         with self.assertRaises(ValueError):
             frac_walls.check(dict(kind='fracWall', version=1, wall=self.OLD))

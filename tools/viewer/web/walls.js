@@ -775,11 +775,13 @@ export function madeWallJoins(walls) {
 // join case files the cases both pass): where separate made walls meet, each keeps a strip of itself by the joint that
 // no blast breaks in battle. A strip is [a, b] along the wall's own x, through its thickness and height: at an L each
 // wall's runs POST.length from where the walls' outer faces cross; at a T the stem's from the far face of the wall it
-// meets, and that wall (and one in line with it there) gets one round the stem's footprint, POST.length wide or the
-// footprint's width; two walls crossing between their ends (at POST.crossLeast degrees or more) each get one round
-// the other's footprint; three or more ends at a point with no join among them each one from the point. None end to
-// end, at a free end or between a split wall's pieces; a wall whose request has posts false has none of its own.
-export const POST = { length: 32, reach: 1, floor: 32, crossLeast: 30, least: 1 };
+// meets, and that wall (and one in line with it there) gets one round the stem's footprint on its middle line,
+// POST.length wide or the footprint's width; two walls crossing between their ends (their middle lines crossing
+// strictly between both walls' ends, at POST.crossLeast degrees or more, neither joined to the other nor with an end
+// of each within POST.reach) each get one round the other's footprint; three or more ends at a point on one storey
+// with no join among them each one from its end, each end asking of the ends on its own storey. None end to end, at a
+// free end or between a split wall's pieces; a wall whose request has posts false has none of its own.
+export const POST = { length: 32, reach: 1, floor: 32, crossLeast: 30, least: 1, solidLeast: 1e-3 };
 const POST_IN_LINE = Math.cos(Math.PI / 180);
 const tidyPost = v => { const r = Math.round(v * 1e6) / 1e6; return r === 0 ? 0 : r; };
 function postInfo(w) {
@@ -797,6 +799,7 @@ const pdot = (u, v) => u[0] * v[0] + u[1] * v[1];
 const palong = (w, p) => (p[0] - w.o[0]) * w.d[0] + (p[1] - w.o[1]) * w.d[1];
 const pacross = (w, p) => (p[0] - w.o[0]) * w.n[0] + (p[1] - w.o[1]) * w.n[1];
 const pface = (w, y) => [[w.o[0] + y * w.n[0], w.o[1] + y * w.n[1]], w.d];
+const pmiddle = w => pface(w, (w.y0 + w.y1) / 2);
 const paway = (w, k) => (k === 0 ? w.d : [-w.d[0], -w.d[1]]);
 const pfloor = (a, b) => Math.min(a.z[1], b.z[1]) - Math.max(a.z[0], b.z[0]) > POST.floor;
 const onLine = (w, p) => Math.abs(pacross(w, p)) <= POST.reach && w.x0 - POST.reach <= palong(w, p) && palong(w, p) <= w.x1 + POST.reach;
@@ -812,7 +815,7 @@ function stemStrip(s, k, t) {
   return x ? endStrip(k, palong(s, x)) : null;
 }
 function footprintStrip(w, s) {
-  const a = meet(...pface(s, s.y0), w.o, w.d), b = meet(...pface(s, s.y1), w.o, w.d);
+  const a = meet(...pface(s, s.y0), ...pmiddle(w)), b = meet(...pface(s, s.y1), ...pmiddle(w));
   if (!a || !b) return null;
   const [lo, hi] = [palong(w, a), palong(w, b)].sort((x, y) => x - y), mid = (lo + hi) / 2, half = Math.max(POST.length / 2, (hi - lo) / 2);
   return [mid - half, mid + half];
@@ -845,29 +848,37 @@ export function madeWallPosts(walls, joins) {
     }
   }
   const leastSin = Math.sin(POST.crossLeast * Math.PI / 180);
+  const paired = new Set(Object.entries(joins).flatMap(([key, rec]) => (rec.joins ?? []).flatMap(j => [`${key}|${j.other}`, `${j.other}|${key}`])));
+  const near = (p, q) => Math.hypot(p[0] - q[0], p[1] - q[1]) <= POST.reach;
   info.forEach((a, x) => {
     for (const b of info.slice(x + 1)) {
       if (!pfloor(a, b) || Math.abs(a.d[0] * b.d[1] - a.d[1] * b.d[0]) < leastSin) continue;
-      if (a.p.some(p => onLine(b, p)) || b.p.some(p => onLine(a, p))) continue;
-      const cross = meet(a.o, a.d, b.o, b.d);
+      // (a joint the joins have, or ends at one point: the joins' or the point's below)
+      if (paired.has(`${a.key}|${b.key}`) || a.p.some(p => b.p.some(q => near(p, q)))) continue;
+      const cross = meet(...pmiddle(a), ...pmiddle(b));
       if (!cross || !(a.x0 < palong(a, cross) && palong(a, cross) < a.x1 && b.x0 < palong(b, cross) && palong(b, cross) < b.x1)) continue;
       put(a, footprintStrip(a, b)); put(b, footprintStrip(b, a));
     }
   });
-  const joined = new Set(Object.entries(joins).flatMap(([key, rec]) => (rec.joins ?? []).map(j => `${key}|${j.end}`)));
-  const done = new Set();
+  const joined = new Map();
+  for (const [key, rec] of Object.entries(joins)) for (const j of rec.joins ?? []) {
+    const at = `${key}|${j.end}`;
+    joined.set(at, [...(joined.get(at) ?? []), j.other]);
+  }
+  const posted = new Map();
   info.forEach((a, x) => {
     for (const k of [0, 1]) {
-      if (done.has(`${x}:${k}`)) continue;
+      // (the ends at its point on its own storey, its own among them)
       const pt = a.p[k], ends = [];
-      info.forEach((b, y) => { for (const m of [0, 1]) if ((y === x || pfloor(a, b)) && Math.hypot(b.p[m][0] - pt[0], b.p[m][1] - pt[1]) <= POST.reach) ends.push([y, m]); });
-      ends.forEach(([y, m]) => done.add(`${y}:${m}`));
-      if (ends.length < 3 || ends.some(([y, m]) => joined.has(`${info[y].key}|${m}`))) continue;
+      info.forEach((b, y) => { for (const m of [0, 1]) if ((y === x || pfloor(a, b)) && near(b.p[m], pt)) ends.push([y, m]); });
+      const keys = new Set(ends.map(([y]) => info[y].key));
+      if (ends.length < 3 || ends.some(([y, m]) => (joined.get(`${info[y].key}|${m}`) ?? []).some(o => keys.has(o)))) continue;
       const mine = new Set(ends.map(([y]) => y));
       if (info.some((b, y) => !mine.has(y) && pfloor(a, b) && onLine(b, pt))) continue;
-      for (const [y, m] of ends) put(info[y], endStrip(m, palong(info[y], pt)));
+      for (const [y, m] of ends) posted.set(`${y}:${m}`, [y, m]);
     }
   });
+  for (const [y, m] of posted.values()) put(info[y], endStrip(m, m === 0 ? info[y].x0 : info[y].x1));
   return Object.fromEntries(Object.entries(found).map(([key, strips]) => [key, mergedStrips(strips)]));
 }
 /** Where a made wall's solid starts and stops on its frame's line, its ends as joined (wall_posts.solid_span): a free
@@ -878,11 +889,100 @@ export function solidSpan(wall, ends = null) {
   const [e0, e1] = ends ?? ['free', 'free'];
   return [Number(wall.x0) + inset(e0), Number(wall.x1) - inset(e1)];
 }
-/** The strips cut to the wall's solid on its frame's line, those left shorter than POST.least gone, merged
+/** How far past its solid on its frame's line (solidSpan) a made wall's ends reach along it, the x0 end's and the x1
+ *  end's (wall_posts.end_reach): a leaning end its lean times its faces' furthest across, any other 0. */
+export function endReach(wall, ends = null) {
+  const across = wall.free === 1 ? Math.max(Math.abs(wall.y0), Math.abs(wall.y1)) : wallSpec(wall).through;
+  return (ends ?? ['free', 'free']).map(e => (typeof e === 'object' && e ? Math.abs(e.lean ?? 0) * across : 0));
+}
+/** Whether a post's strip [a, b] holds any of the wall's solid between `zb` and `zt`: a part no opening covers, wider
+ *  and taller than POST.solidLeast (frac_wall.strip_solid). */
+export function stripSolid([a, b], openings, zb, zt) {
+  const xs = [...new Set([a, b, ...openings.flatMap(o => [o.x0, o.x1]).filter(x => a < x && x < b)])].sort((p, q) => p - q);
+  for (let i = 0; i + 1 < xs.length; i++) {
+    if (xs[i + 1] - xs[i] <= POST.solidLeast) continue;
+    const m = (xs[i] + xs[i + 1]) / 2;
+    let z = zb;
+    for (const [z0, z1] of openings.filter(o => o.x0 < m && m < o.x1).map(o => [o.z0, o.z1]).sort((p, q) => p[0] - q[0] || p[1] - q[1])) {
+      if (z0 - z > POST.solidLeast) return true;
+      z = Math.max(z, z1);
+    }
+    if (zt - z > POST.solidLeast) return true;
+  }
+  return false;
+}
+/** A made wall's bottom and top for its strips' solid (wall_posts.held_strips): a free-form wall's own (a band's of a
+ *  stretched one), an older one's look's bottom and its storeys' top (wallTop). */
+const solidHeights = wall => (wall.free === 1 ? wall.band ?? [wall.z0, wall.z1] : [wallSpec(wall).bottom, wallTop(wall)]);
+/** The strips cut to the wall's solid on its frame's line, or as far as a leaning end reaches past it (endReach), those
+ *  left shorter than POST.least gone, and those with none of the solid in them (stripSolid: inside a gap), merged
  *  (wall_posts.held_strips): what the Build and the drawing make posts of. */
 export function heldStrips(strips, wall, ends = null) {
-  const [lo, hi] = solidSpan(wall, ends);
-  return mergedStrips(strips.filter(([a, b]) => Math.min(b, hi) - Math.max(a, lo) >= POST.least).map(([a, b]) => [Math.max(a, lo), Math.min(b, hi)]));
+  const [x0, x1] = solidSpan(wall, ends), [r0, r1] = endReach(wall, ends), lo = x0 - r0, hi = x1 + r1;
+  const [zb, zt] = solidHeights(wall), openings = wall.openings ?? [];
+  return mergedStrips(strips.filter(([a, b]) => Math.min(b, hi) - Math.max(a, lo) >= POST.least).map(([a, b]) => [Math.max(a, lo), Math.min(b, hi)])
+    .filter(s => stripSolid(s, openings, zb, zt)));
+}
+// A leaning end's lean at most (frac_wall.MAX_LEAN: a mitre at a 30-degree corner) and what its reach keeps clear
+// (frac_wall.LEAN_MARGIN).
+const MAX_LEAN = 1 / Math.tan(15 * Math.PI / 180), LEAN_MARGIN = 2;
+/** How far across its line a free-form wall's outline reaches, trims and all (frac_wall.reach_of of its shape): its
+ *  look's two sides' corners moved with its faces (wall_profile.thickened), from the catalogue's recipe; for the Bar's
+ *  look, its faces' furthest across and its trims (wallSpec's half less through). Faces showing another side or look
+ *  are reckoned as the wall's own. An older wall's its look's half. */
+function outlineReach(wall) {
+  const spec = wallSpec(wall);
+  if (wall.free !== 1) return spec.half;
+  const r = catalogued('wall', wall.look)?.recipe;
+  if (!r?.profile) return Math.max(Math.abs(wall.y0), Math.abs(wall.y1)) + spec.half - spec.through;
+  const da = wall.y1 - r.half, db = -wall.y0 - r.half;
+  return Math.max(...r.profile.A.map(([y]) => Math.abs(y + da)), ...r.profile.B.map(([y]) => Math.abs(y + db)));
+}
+/** The boxes a made wall's posts' fragments fill, as the Build makes them from its held strips (heldStrips; frac_wall
+ *  solid_wall, post_strips and post_cells): each strip cut to its solid on its line, one within a leaning end's reach
+ *  (its lean times outlineReach, and LEAN_MARGIN) grown to the end and that far in, those nearer than POST.least made
+ *  one; then each cut at its gaps, beside, over and under them, as a post stands only where the wall is solid.
+ *  [{ x0, x1, z0, z1, lean: [at x0, at x1] }] in the wall's frame, a lean where the box's side is a leaning end (its
+ *  corners stand lean times their place across along it: frac_wall.lean_ends). Its storeys are not parted. */
+export function postBoxes(wall, strips, ends = null) {
+  const [x0, x1] = solidSpan(wall, ends), reach = outlineReach(wall);
+  const leans = (ends ?? ['free', 'free']).map(e => (typeof e === 'object' && e ? Math.max(-MAX_LEAN, Math.min(MAX_LEAN, e.lean ?? 0)) : 0));
+  const past = leans.map(l => (Math.abs(l) > 1e-9 ? Math.abs(l) * reach : 0)), out = [];
+  for (let [a, b] of strips) {
+    [a, b] = [Math.max(a, x0 - past[0]), Math.min(b, x1 + past[1])];
+    if (b - a < POST.least) continue;
+    [a, b] = [Math.max(a, x0), Math.min(b, x1)];
+    [a, b] = [a - x0 < POST.least ? x0 : a, x1 - b < POST.least ? x1 : b];
+    leans.forEach((l, end) => {
+      if (Math.abs(l) <= 1e-9) return;
+      const s = Math.abs(l) * reach + LEAN_MARGIN;
+      if (end === 0 && a < x0 + s) [a, b] = [x0, Math.max(b, Math.min(x1, x0 + s))];
+      else if (end === 1 && b > x1 - s) [a, b] = [Math.min(a, Math.max(x0, x1 - s)), x1];
+    });
+    out.push([a, b]);
+  }
+  const merged = [];
+  for (const [a, b] of out.sort((p, q) => p[0] - q[0] || p[1] - q[1])) {
+    if (merged.length && a < merged[merged.length - 1][1] + POST.least) merged[merged.length - 1][1] = Math.max(merged[merged.length - 1][1], b);
+    else merged.push([a, b]);
+  }
+  const [zb, zt] = solidHeights(wall), gaps = (wall.openings ?? []).map(o => ({ ...o, x0: Math.max(o.x0, x0), x1: Math.min(o.x1, x1) }))
+    .filter(o => o.x1 - o.x0 > 1e-6);
+  const boxes = [];
+  for (const [a, b] of merged) {
+    let parts = [[a, b, zb, zt]];
+    for (const o of gaps) {
+      parts = parts.flatMap(([p0, p1, q0, q1]) => {
+        if (o.x1 <= p0 || o.x0 >= p1 || o.z1 <= q0 || o.z0 >= q1) return [[p0, p1, q0, q1]];
+        const m0 = Math.max(p0, o.x0), m1 = Math.min(p1, o.x1);
+        return [[p0, m0, q0, q1], [m1, p1, q0, q1], [m0, m1, Math.max(q0, o.z1), q1], [m0, m1, q0, Math.min(q1, o.z0)]]
+          .filter(([c0, c1, d0, d1]) => (c1 - c0) * (d1 - d0) > 1e-3 && c1 > c0 && d1 > d0);
+      });
+    }
+    for (const [p0, p1, q0, q1] of parts)
+      boxes.push({ x0: p0, x1: p1, z0: q0, z1: q1, lean: [Math.abs(p0 - x0) < 1e-6 ? leans[0] : 0, Math.abs(p1 - x1) < 1e-6 ? leans[1] : 0] });
+  }
+  return boxes;
 }
 /** A wall's joins in words, for its panel: '' when it meets nothing. */
 export function joinWords(joins) {

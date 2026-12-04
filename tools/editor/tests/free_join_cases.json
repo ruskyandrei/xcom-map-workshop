@@ -1,5 +1,5 @@
 {
- "about": "Free-form walls meeting at any angle (the custom geometry improvements plan, 4.7): made_edits.free_wall_joins (test_compiler_free.py) and the page's walls.js freeWallJoins (shared_cases_test.mjs) both pass these. A wall: key, at (its location), yaw (rotation units), x0, x1 (its ends), y ([y0, y1], its faces), z ([z0, z1], its bottom and top over its floor); ends: each wall's x0 and x1 end ('free', 'line' or {inset, lean}); joins: how each joined end meets ('mitre', 'line', 'stem'); posts: each wall's strips at its joints, as found (the holding floors plan, Part D: wall_posts.made_wall_posts and walls.js madeWallPosts, on these walls and their joins), a wall's posts false turning its own off.",
+ "about": "Free-form walls meeting at any angle (the custom geometry improvements plan, 4.7): made_edits.free_wall_joins (test_compiler_free.py) and the page's walls.js freeWallJoins (shared_cases_test.mjs) both pass these. A wall: key, at (its location), yaw (rotation units), x0, x1 (its ends), y ([y0, y1], its faces), z ([z0, z1], its bottom and top over its floor); ends: each wall's x0 and x1 end ('free', 'line' or {inset, lean}); joins: how each joined end meets ('mitre', 'line', 'stem'); posts: each wall's strips at its joints, as found (the holding floors plan, Part D: wall_posts.made_wall_posts and walls.js madeWallPosts, on these walls and their joins), a wall's posts false turning its own off; a wall may have openings ([{x0, x1, z0, z1}]); held, where a case gives it: each wall's posts cut to its solid as its ends leave it (wall_posts.held_strips and walls.js heldStrips).",
  "cases": [
   {
    "case": "a right-angle corner of two new walls is mitred (D10)",
@@ -1623,6 +1623,687 @@
       392.0
      ]
     ],
+    "b": []
+   }
+  },
+  {
+   "case": "faces off the walls' lines, their lines crossing but the walls apart: no posts (review finding 3)",
+   "walls": [
+    {
+     "key": "a",
+     "at": [
+      0,
+      0,
+      0
+     ],
+     "yaw": 0,
+     "x0": 0.0,
+     "x1": 384.0,
+     "y": [
+      96.0,
+      112.0
+     ],
+     "z": [
+      -16.0,
+      384.0
+     ]
+    },
+    {
+     "key": "b",
+     "at": [
+      192,
+      -100,
+      0
+     ],
+     "yaw": 16384,
+     "x0": 0.0,
+     "x1": 150.0,
+     "y": [
+      -8.0,
+      8.0
+     ],
+     "z": [
+      -16.0,
+      384.0
+     ]
+    }
+   ],
+   "ends": {
+    "a": [
+     "free",
+     "free"
+    ],
+    "b": [
+     "free",
+     "free"
+    ]
+   },
+   "joins": {
+    "a": [],
+    "b": []
+   },
+   "posts": {
+    "a": [],
+    "b": []
+   },
+   "held": {
+    "a": [],
+    "b": []
+   }
+  },
+  {
+   "case": "faces off a wall's line, crossed where they are: each post round the other's footprint on its middle line",
+   "walls": [
+    {
+     "key": "a",
+     "at": [
+      0,
+      0,
+      0
+     ],
+     "yaw": 0,
+     "x0": 0.0,
+     "x1": 384.0,
+     "y": [
+      96.0,
+      112.0
+     ],
+     "z": [
+      -16.0,
+      384.0
+     ]
+    },
+    {
+     "key": "b",
+     "at": [
+      192,
+      -100,
+      0
+     ],
+     "yaw": 16384,
+     "x0": 0.0,
+     "x1": 300.0,
+     "y": [
+      -8.0,
+      8.0
+     ],
+     "z": [
+      -16.0,
+      384.0
+     ]
+    }
+   ],
+   "ends": {
+    "a": [
+     "free",
+     "free"
+    ],
+    "b": [
+     "free",
+     "free"
+    ]
+   },
+   "joins": {
+    "a": [],
+    "b": []
+   },
+   "posts": {
+    "a": [
+     [
+      176.0,
+      208.0
+     ]
+    ],
+    "b": [
+     [
+      188.0,
+      220.0
+     ]
+    ]
+   },
+   "held": {
+    "a": [
+     [
+      176.0,
+      208.0
+     ]
+    ],
+    "b": [
+     [
+      188.0,
+      220.0
+     ]
+    ]
+   }
+  },
+  {
+   "case": "two walls crossing just inside both their ends, the ends too far apart to join: a crossing (review finding 10)",
+   "walls": [
+    {
+     "key": "a",
+     "at": [
+      0,
+      0,
+      0
+     ],
+     "yaw": 0,
+     "x0": 0.0,
+     "x1": 384.0,
+     "y": [
+      -20.0,
+      20.0
+     ],
+     "z": [
+      -16.0,
+      384.0
+     ]
+    },
+    {
+     "key": "b",
+     "at": [
+      383.2,
+      -383.2,
+      0
+     ],
+     "yaw": 16384,
+     "x0": 0.0,
+     "x1": 384.0,
+     "y": [
+      -20.0,
+      20.0
+     ],
+     "z": [
+      -16.0,
+      384.0
+     ]
+    }
+   ],
+   "ends": {
+    "a": [
+     "free",
+     "free"
+    ],
+    "b": [
+     "free",
+     "free"
+    ]
+   },
+   "joins": {
+    "a": [],
+    "b": []
+   },
+   "posts": {
+    "a": [
+     [
+      363.2,
+      403.2
+     ]
+    ],
+    "b": [
+     [
+      363.2,
+      403.2
+     ]
+    ]
+   },
+   "held": {
+    "a": [
+     [
+      363.2,
+      376.0
+     ]
+    ],
+    "b": [
+     [
+      363.2,
+      376.0
+     ]
+    ]
+   }
+  },
+  {
+   "case": "a tall wall's end with one under and two over it, the tall first: no join, a post at every end (review finding 9)",
+   "walls": [
+    {
+     "key": "t",
+     "at": [
+      0,
+      0,
+      0
+     ],
+     "yaw": 0,
+     "x0": 0.0,
+     "x1": 384.0,
+     "y": [
+      -8.0,
+      8.0
+     ],
+     "z": [
+      -16.0,
+      384.0
+     ]
+    },
+    {
+     "key": "l",
+     "at": [
+      0,
+      0,
+      0
+     ],
+     "yaw": 16384,
+     "x0": 0.0,
+     "x1": 384.0,
+     "y": [
+      -8.0,
+      8.0
+     ],
+     "z": [
+      -16.0,
+      192.0
+     ]
+    },
+    {
+     "key": "u1",
+     "at": [
+      0,
+      0,
+      0
+     ],
+     "yaw": 21845,
+     "x0": 0.0,
+     "x1": 384.0,
+     "y": [
+      -8.0,
+      8.0
+     ],
+     "z": [
+      192.0,
+      384.0
+     ]
+    },
+    {
+     "key": "u2",
+     "at": [
+      0,
+      0,
+      0
+     ],
+     "yaw": 43691,
+     "x0": 0.0,
+     "x1": 384.0,
+     "y": [
+      -8.0,
+      8.0
+     ],
+     "z": [
+      192.0,
+      384.0
+     ]
+    }
+   ],
+   "ends": {
+    "t": [
+     "free",
+     "free"
+    ],
+    "l": [
+     "free",
+     "free"
+    ],
+    "u1": [
+     "free",
+     "free"
+    ],
+    "u2": [
+     "free",
+     "free"
+    ]
+   },
+   "joins": {
+    "t": [],
+    "l": [],
+    "u1": [],
+    "u2": []
+   },
+   "posts": {
+    "t": [
+     [
+      0.0,
+      32.0
+     ]
+    ],
+    "l": [
+     [
+      0.0,
+      32.0
+     ]
+    ],
+    "u1": [
+     [
+      0.0,
+      32.0
+     ]
+    ],
+    "u2": [
+     [
+      0.0,
+      32.0
+     ]
+    ]
+   }
+  },
+  {
+   "case": "the same, the lower wall first: it mitres with the tall one, and the two over still have their posts",
+   "walls": [
+    {
+     "key": "l",
+     "at": [
+      0,
+      0,
+      0
+     ],
+     "yaw": 16384,
+     "x0": 0.0,
+     "x1": 384.0,
+     "y": [
+      -8.0,
+      8.0
+     ],
+     "z": [
+      -16.0,
+      192.0
+     ]
+    },
+    {
+     "key": "t",
+     "at": [
+      0,
+      0,
+      0
+     ],
+     "yaw": 0,
+     "x0": 0.0,
+     "x1": 384.0,
+     "y": [
+      -8.0,
+      8.0
+     ],
+     "z": [
+      -16.0,
+      384.0
+     ]
+    },
+    {
+     "key": "u1",
+     "at": [
+      0,
+      0,
+      0
+     ],
+     "yaw": 21845,
+     "x0": 0.0,
+     "x1": 384.0,
+     "y": [
+      -8.0,
+      8.0
+     ],
+     "z": [
+      192.0,
+      384.0
+     ]
+    },
+    {
+     "key": "u2",
+     "at": [
+      0,
+      0,
+      0
+     ],
+     "yaw": 43691,
+     "x0": 0.0,
+     "x1": 384.0,
+     "y": [
+      -8.0,
+      8.0
+     ],
+     "z": [
+      192.0,
+      384.0
+     ]
+    }
+   ],
+   "ends": {
+    "l": [
+     {
+      "inset": 0.0,
+      "lean": -1.0
+     },
+     "free"
+    ],
+    "t": [
+     {
+      "inset": 0.0,
+      "lean": 1.0
+     },
+     "free"
+    ],
+    "u1": [
+     "free",
+     "free"
+    ],
+    "u2": [
+     "free",
+     "free"
+    ]
+   },
+   "joins": {
+    "l": [
+     "mitre"
+    ],
+    "t": [
+     "mitre"
+    ],
+    "u1": [],
+    "u2": []
+   },
+   "posts": {
+    "l": [
+     [
+      -8.0,
+      24.0
+     ]
+    ],
+    "t": [
+     [
+      -8.0,
+      32.0
+     ]
+    ],
+    "u1": [
+     [
+      0.0,
+      32.0
+     ]
+    ],
+    "u2": [
+     [
+      0.0,
+      32.0
+     ]
+    ]
+   }
+  },
+  {
+   "case": "two walls 80 thick at a right angle: each post past its end's line at the mitre's outer corner, held (review finding 7)",
+   "walls": [
+    {
+     "key": "a",
+     "at": [
+      0,
+      0,
+      0
+     ],
+     "yaw": 0,
+     "x0": 0.0,
+     "x1": 384.0,
+     "y": [
+      -40.0,
+      40.0
+     ],
+     "z": [
+      -16.0,
+      384.0
+     ]
+    },
+    {
+     "key": "b",
+     "at": [
+      384,
+      0,
+      0
+     ],
+     "yaw": 16384,
+     "x0": 0.0,
+     "x1": 384.0,
+     "y": [
+      -40.0,
+      40.0
+     ],
+     "z": [
+      -16.0,
+      384.0
+     ]
+    }
+   ],
+   "ends": {
+    "a": [
+     "free",
+     {
+      "inset": 0.0,
+      "lean": -1.0
+     }
+    ],
+    "b": [
+     {
+      "inset": 0.0,
+      "lean": 1.0
+     },
+     "free"
+    ]
+   },
+   "joins": {
+    "a": [
+     "mitre"
+    ],
+    "b": [
+     "mitre"
+    ]
+   },
+   "posts": {
+    "a": [
+     [
+      392.0,
+      424.0
+     ]
+    ],
+    "b": [
+     [
+      -40.0,
+      -8.0
+     ]
+    ]
+   },
+   "held": {
+    "a": [
+     [
+      392.0,
+      424.0
+     ]
+    ],
+    "b": [
+     [
+      -40.0,
+      -8.0
+     ]
+    ]
+   }
+  },
+  {
+   "case": "a crossing's strip inside a gap the wall's full height, the other's posts off: none held (review finding 4)",
+   "walls": [
+    {
+     "key": "a",
+     "at": [
+      0,
+      0,
+      0
+     ],
+     "yaw": 0,
+     "x0": 0.0,
+     "x1": 384.0,
+     "y": [
+      -8.0,
+      8.0
+     ],
+     "z": [
+      -16.0,
+      384.0
+     ],
+     "openings": [
+      {
+       "x0": 144.0,
+       "x1": 240.0,
+       "z0": -16.0,
+       "z1": 384.0
+      }
+     ]
+    },
+    {
+     "key": "b",
+     "at": [
+      192,
+      -192,
+      0
+     ],
+     "yaw": 16384,
+     "x0": 0.0,
+     "x1": 384.0,
+     "y": [
+      -8.0,
+      8.0
+     ],
+     "z": [
+      -16.0,
+      384.0
+     ],
+     "posts": false
+    }
+   ],
+   "ends": {
+    "a": [
+     "free",
+     "free"
+    ],
+    "b": [
+     "free",
+     "free"
+    ]
+   },
+   "joins": {
+    "a": [],
+    "b": []
+   },
+   "posts": {
+    "a": [
+     [
+      176.0,
+      208.0
+     ]
+    ],
+    "b": []
+   },
+   "held": {
+    "a": [],
     "b": []
    }
   }

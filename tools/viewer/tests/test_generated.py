@@ -91,9 +91,31 @@ class FracWall(unittest.TestCase):
         # (the holding floors plan, Part D) its posts' strips, as floats; none left out; malformed ones refused
         self.assertEqual(generated.wall_numbers(json.dumps(dict(x0=0, x1=96, posts=[[8, 24]])))['posts'], [[8.0, 24.0]])
         self.assertNotIn('posts', generated.wall_numbers(json.dumps(dict(x0=0, x1=96, posts=[]))))
-        for posts in ([[24, 8]], [[1]], 'all'):
+        for posts in ([[24, 8]], [[1]], 'all', False, 0, {}, None):
             with self.assertRaises(generated.GeneratedError, msg=posts):
                 generated.wall_numbers(json.dumps(dict(x0=0, x1=96, posts=posts)))
+        # (review finding 17) a free wall's posts false refused too, a long one the Build cuts into pieces among them
+        free = dict(free=1, x0=0.0, x1=96.0 * 30, y0=-8.0, y1=8.0, z0=-16.0, z1=384.0, seed=2, openings=[])
+        for posts in (False, 0, {}, None, 'all'):
+            for wall in (free, dict(free, x1=384.0)):
+                with self.assertRaises(generated.GeneratedError, msg=(posts, wall['x1'])):
+                    generated.free_numbers('wall', json.dumps(dict(wall, posts=posts)))
+
+    def test_a_long_walls_strips_are_counted_piece_by_piece(self):
+        # (review finding 12) a wall 70 tiles long with a strip at each of 65 tiles: each piece the Build cuts it into
+        # (16 tiles) has under MAX_POSTS, as the compiler gives them, so the page's mesh is made; a piece of more is
+        # refused
+        many = [[96.0 * k + 32, 96.0 * k + 64] for k in range(65)]
+        wall = generated.wall_numbers(json.dumps(dict(x0=0, x1=96 * 70, posts=many)))
+        self.assertEqual(len(wall['posts']), 65)
+        pieces = generated.made_split.wall_pieces(wall, generated.wall_look_storeys, generated.wall_heights, ends=True)
+        self.assertEqual(len(pieces), 5)
+        generated.check_piece_posts([n for _, _, n in pieces])
+        crowded = [[4.0 * k + 8, 4.0 * k + 9] for k in range(65)]
+        with self.assertRaises(generated.GeneratedError):
+            generated.Meshes().fracwall(json.dumps(dict(x0=0, x1=384, posts=crowded)))
+        free = dict(free=1, x0=0.0, x1=96.0 * 70, y0=-8.0, y1=8.0, z0=-16.0, z1=384.0, seed=2, openings=[])
+        self.assertEqual(len(generated.free_numbers('wall', json.dumps(dict(free, posts=many)))['posts']), 65)
 
     def test_a_free_walls_sides_are_kept_in_their_tidy_spelling(self):
         # (the wall sides plan) only the faces showing the other side: the same wall is the same key and file

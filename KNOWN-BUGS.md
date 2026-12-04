@@ -291,3 +291,18 @@ line, and its finding in the [findings register](research/findings-register.md) 
   materials).
 - **Finding.** [F-294](research/findings-register.md), which also names the fix to make: made floors and roofs that
   hold in battle by default.
+
+### KB-56: Break by a made wall's doorway or window can take a piece out of its reach and leave one in it
+
+- **What happens.** Break on a made wall near one of its gaps (a doorway, a window) can knock out a piece of wall on
+  the gap's other side or over it, out of the blast's reach, and leave standing a piece the blast does reach. The
+  Build makes the wall as the editor draws it, so the battle starts with the same pieces gone.
+- **Since.** Made walls built broken (custom geometry editing plan, B5, November 2026).
+- **Workaround.** Look at the drawing after each Break and set off another blast where a piece stayed, or undo and
+  blast a little further from the gap.
+- **Cause.** A piece goes when its saved centre lies within the blast's reach (`made_blasts.hidden`), and the pieces
+  a gap cuts one cell into all keep that cell's seed as their centre, which lies in one of them at most. A wall with
+  posts at its joints has each such piece centred on itself (`frac_wall.cells`); the same for every wall would change
+  the mesh of every made wall with a gap, so it waits for a change that rebuilds them anyway.
+- **Finding.** None: read from the code (a review of the holding floors branch, its finding 5, asked whether gaps on
+  main do as its strips did).

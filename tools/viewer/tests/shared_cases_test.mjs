@@ -29,7 +29,7 @@ import { effectiveCone } from '../web/light_rules.js';
 import { gridMove, nearestGridPose } from '../web/poserule.js';
 import { buildingUnordered, copyFloors, floorAt, madeStoreys, slabFloorTiles, slabOutline, slabSteps } from '../web/floors.js';
 import { prefabStageLevels } from '../web/prefab_document.js';
-import { freeWallJoins, gridCrossings, madeWallPosts, openingPlay, rowTiles, wallJoins } from '../web/walls.js';
+import { freeWallJoins, gridCrossings, heldStrips, madeWallPosts, openingPlay, rowTiles, wallJoins } from '../web/walls.js';
 import { framePoint, mappingOrigin, materialTiling, surfaceAt, surfaceExtent, surfacePlane, uv } from '../web/made_mapping.js';
 
 const read = path => JSON.parse(readFileSync(new URL(path, import.meta.url), 'utf8'));
@@ -79,7 +79,7 @@ const joints = read('../../editor/tests/wall_join_cases.json').cases;
 assert.ok(joints.length >= 13);
 for (const c of joints) {
   const walls = c.walls.map(w => ({ key: w.key, location: w.at, rotation: [0, w.yaw ?? 0, 0], ...(w.posts === false ? { posts: false } : {}),
-                                    wall: { x0: 0, x1: w.length ?? 384, openings: [], seed: 1, ...(w.storeys === 1 ? { storeys: 1 } : {}) } }));
+                                    wall: { x0: 0, x1: w.length ?? 384, openings: [], seed: 1, ...(w.storeys !== undefined ? { storeys: w.storeys } : {}) } }));
   const found = wallJoins(walls);
   assert.deepEqual(Object.fromEntries(Object.entries(found).map(([k, v]) => [k, v.ends])), c.ends, c.case);
   for (const [key, joins] of Object.entries(c.joins ?? {})) assert.deepEqual(found[key].joins, joins, c.case);
@@ -91,11 +91,16 @@ const freeJoints = read('../../editor/tests/free_join_cases.json').cases;
 assert.ok(freeJoints.length >= 19);
 for (const c of freeJoints) {
   const walls = c.walls.map(w => ({ key: w.key, location: w.at, rotation: [0, w.yaw, 0], ...(w.posts === false ? { posts: false } : {}),
-                                    wall: { free: 1, x0: w.x0, x1: w.x1, y0: w.y[0], y1: w.y[1], z0: w.z[0], z1: w.z[1] } }));
+                                    wall: { free: 1, x0: w.x0, x1: w.x1, y0: w.y[0], y1: w.y[1], z0: w.z[0], z1: w.z[1],
+                                            ...(w.openings ? { openings: w.openings } : {}) } }));
   const found = freeWallJoins(walls);
   assert.deepEqual(Object.fromEntries(Object.entries(found).map(([k, v]) => [k, v.ends])), c.ends, c.case);
   assert.deepEqual(Object.fromEntries(Object.entries(found).map(([k, v]) => [k, v.joins.map(j => j.how)])), c.joins, c.case);
-  assert.deepEqual(madeWallPosts(walls, found), c.posts, `${c.case}: posts`);
+  const posts = madeWallPosts(walls, found);
+  assert.deepEqual(posts, c.posts, `${c.case}: posts`);
+  // each wall's posts cut to its solid (wall_posts.held_strips in test_compiler_free.py)
+  for (const [key, held] of Object.entries(c.held ?? {}))
+    assert.deepEqual(heldStrips(posts[key], walls.find(w => w.key === key).wall, found[key].ends), held, `${c.case}: ${key} held`);
 }
 // where a world-aligned surface's texture is counted from: made_edits.mapping_origin's cases (test_compiler_free.py)
 const origins = read('../../editor/tests/mapping_origin_cases.json').cases;

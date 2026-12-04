@@ -33,7 +33,8 @@ from pathlib import Path
 # (compiler_tables puts tools/viewer on the path, for export_math, and tools/bake, for the Build's looks, ground
 # shapes, blasts, made floors' cursors and cuts, and a made wall's storeys)
 from compiler_tables import (FRAC_SLAB_LOOKS, GROUND_LOOKS, HEADROOM, MADE_KINDS, STOREY, TILE, donor_shape, game_round,
-                             keyable, made_wall_along, short, tidy, tile_corner, union, wall_heights, world_box)
+                             keyable, made_wall_along, short, stacked_heights, tidy, tile_corner, union, wall_heights,
+                             wall_look_storeys, world_box)
 from export_math import transform
 import looks
 import ground as ground_shapes
@@ -96,21 +97,6 @@ WALL_TALL = ('repeat', 'stretch')
 MAPPING_ROLES = ('faces', 'top', 'underside', 'sides')
 MAPPING_MODES = ('size', 'fit', 'count')
 MAPPING_KIND_ROLES = {'fracWall': ('faces',), 'fracSlab': ('top', 'underside'), 'ground': ('top', 'sides')}
-
-
-def wall_look_storeys(wall):
-    """(its look's own storeys, whether a wall one storey tall can be made in it) of a made wall (frac_wall.storeys_of):
-    the Bar's inside wall's, (2, yes), for a look id; for a donor look no catalogue holds, its storeys as asked, uncut
-    (the Build measures it)."""
-    look = wall.get('look')
-    if not isinstance(look, dict):
-        return 2, True
-    try:
-        resolved = looks.resolve('wall', look)
-    except looks.LookError:
-        return int(wall.get('storeys') or 2), False
-    own = frac_wall.storeys_of(frac_wall.look_of(dict(wall, look=resolved)))
-    return max(own), max(own) > 1 and 1 in own
 
 
 def mapping_valid(mapping, num):
@@ -392,7 +378,9 @@ def wall_joins(walls):
         yaw = rot[1] * tau / 65536
         d = (math.cos(yaw), math.sin(yaw))
         x0, x1 = float(wall['x0']), float(wall['x1'])
-        bottom, top, _, _ = wall_heights(wall)
+        # (a wall taller than its look as the Build stacks it, as the page's wallJoins has it: the compiler asks of a
+        # wall as drawn for its posts, of its pieces for their ends)
+        bottom, top = stacked_heights(wall)
         info.append(dict(key=w['key'], d=d, x0=x0, x1=x1,
                          p=[(loc[0] + d[0] * x, loc[1] + d[1] * x) for x in (x0, x1)],
                          z=(loc[2] + bottom, loc[2] + top), height=top, length=x1 - x0,
@@ -942,7 +930,13 @@ class MadeEdits:
         found = made_wall_joins([dict(key=copy['label'], location=copy['location'], rotation=copy['rotation'],
                                       wall=copy['generated']['wall']) for copy, _ in self.walls])
         for copy, where in self.walls:
-            ends = found[copy['label']]['ends']
+            ends = list(found[copy['label']]['ends'])
+            if copy.get('whole') in posts:
+                # (a piece of a wall with posts: its ends at the cuts meet the next pieces end to end, as the page draws
+                # them (made_split's pieces), never stopping as stems at a wall through a cut, which would leave the
+                # post there none of the solid; a wall with no posts keeps its pieces' ends as they were)
+                for k in self.cut_ends(copy, posts[copy['whole']][1]):
+                    ends[k] = 'line'
             strips = self.piece_posts(copy, posts, ends)
             if ends == ['free', 'free'] and not strips:
                 continue
@@ -986,7 +980,22 @@ class MadeEdits:
         return out
 
     @staticmethod
-    def piece_posts(copy, posts, ends):
+    def along_whole(copy, whole):
+        """Where a piece's frame starts along the frame of the wall it is a piece of (`whole`, joint_posts' copy of
+        it): a piece stands along the whole's line."""
+        yaw = round(whole['rotation'][1]) * 2 * math.pi / 65536
+        return ((copy['location'][0] - whole['location'][0]) * math.cos(yaw)
+                + (copy['location'][1] - whole['location'][1]) * math.sin(yaw))
+
+    @classmethod
+    def cut_ends(cls, copy, whole):
+        """The ends of a piece of a split wall (0 its x0's, 1 its x1's) that are cuts, not ends of the wall it is a
+        piece of (`whole`)."""
+        by, n, w = cls.along_whole(copy, whole), copy['generated']['wall'], whole['generated']['wall']
+        return [k for k, x in enumerate(('x0', 'x1')) if abs(by + float(n[x]) - float(w[x])) > 1e-3]
+
+    @classmethod
+    def piece_posts(cls, copy, posts, ends):
         """The strips of a made wall's copy (joint_posts' `posts`), its end styles `ends`: those of the wall it is,
         or is a piece of, moved into its frame (a piece stands along the whole's line) and cut to its solid
         (wall_posts.held_strips); [] for none."""
@@ -994,10 +1003,8 @@ class MadeEdits:
         if name not in posts:
             return []
         strips, whole = posts[name]
-        yaw = round(whole['rotation'][1]) * 2 * math.pi / 65536
-        by = ((copy['location'][0] - whole['location'][0]) * math.cos(yaw)
-              + (copy['location'][1] - whole['location'][1]) * math.sin(yaw))
-        return wall_posts.held_strips(wall_posts.shifted(strips, by), copy['generated']['wall'], ends)
+        return wall_posts.held_strips(wall_posts.shifted(strips, cls.along_whole(copy, whole)), copy['generated']['wall'],
+                                      ends)
 
     def made_walls_stacked(self):
         """A note for each made wall standing on another (custom geometry plan, M2 item 6; F-127): its bottom within
