@@ -371,7 +371,7 @@ class SizedBuild(unittest.TestCase):
 @unittest.skipUnless(BAR and BAR.exists(), NO_BAR)
 class SizedVan(unittest.TestCase):
     """The bar's delivery van copied as one assembly, its building and floor volumes going with it, in one quick build:
-    doubled about its cab, and mirrored across its length, stretched and turned a quarter about it. Each part's copy is
+    doubled about its cab, and mirrored front to back, stretched and turned a quarter about it. Each part's copy is
     placed and sized as the editor sizes an assembly: the van's own matrix about the cab, in each part's own axes."""
 
     MOVES = {'doubled': ([0.0, -600.0, 0.0], 0, [2.0, 2.0, 2.0]),

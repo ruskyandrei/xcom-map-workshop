@@ -2535,8 +2535,8 @@ def volume_fit(corners, origin, extent, uniform, rotation):
     """(location, scale): the Location and DrawScale3D that lay a volume's brush (its local bounds' `origin` and
     `extent`, its DrawScale `uniform`) turned by `rotation` over the world points `corners` (N x 3): its box in its own
     turned axes is the one the points span, each scale positive. volume_pose's rule for a turned volume. Points that
-    are a box's corners in those axes give that box exactly, a mirrored box among them (the same box, laid the right
-    way round); points that are not (a box slanted off those axes) give the box in those axes that holds them."""
+    are a box's corners in those axes give that box exactly, a mirrored box too (the same box, laid the right way
+    round); points that are not (a box slanted off those axes) give the box in those axes that holds them."""
     import numpy as np
     from export_math import transform
     turn = np.array(transform([0, 0, 0], rotation, [1, 1, 1]), float)[:3, :3]
@@ -2555,7 +2555,7 @@ def moved_volume(p, volume, before, after):
     turn is still moved_pose's, and its Location and DrawScale3D lay its brush over its corners carried by the whole
     move (carried, volume_fit), so its world box is the donor's carried. Under quarter turns and mirrors a box stays a
     box, and a mirror is laid as the same box with positive scales (a brush that is not a box, which no van's is, would
-    stand as its mirror's bounds). A size that slants the box off the volume's own axes (an uneven size of a van whose
+    stand unmirrored within its mirror image's bounds). A size that slants the box off the volume's own axes (an uneven size of a van whose
     volume is turned off its parts' axes by other than a quarter turn: the editor warns of such a pose) can't be saved as
     a volume's place, turn and scale: the clone takes the box in its own axes that holds the slanted one."""
     import numpy as np

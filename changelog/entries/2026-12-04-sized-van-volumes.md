@@ -22,7 +22,7 @@ of their pivots, since the brushes do not centre there.
 
 Checked:
 - [test_sized_copies.py](../../tools/bake/tests/test_sized_copies.py) `SizedVan` builds two copies of the
-  seven-part delivery van: one doubled about its cab, and one mirrored across its length, stretched and turned a
+  seven-part delivery van: one doubled about its cab, and one mirrored front to back, stretched and turned a
   quarter.
   - Each copy's building and two floor volumes stand over their donors' corners carried by the van's matrix, with
     positive scales.
@@ -31,6 +31,8 @@ Checked:
 - `Pure.test_a_volume_is_laid_over_its_carried_corners` checks `volume_fit` with numbers: a mirror, size and turn
   laid as the same box; with no mirror, the pivot carried; a slanted box held by the fitted one.
 - The bake suite's van, car-parts, sized, ladder and archetype tests.
+- The full bake suite (1,113 tests) after this fix and the two before it (the sized ladder's lights, the linked
+  parts).
 
 Gaps: no van of the install stands turned off its volumes' axes, so the slanted case is checked with numbers only.
 Not seen in the game.
