@@ -1125,7 +1125,7 @@ multiplier. The prefab test stage carries the field (prefab_stage.py `PIECE_FIEL
 cars, vans and fracturing pieces (`grid_move`, `nearest_grid_pose`, the page's poserule.js) takes the size: a mirror
 keeps the grid when M keeps up up and maps the tile grid onto itself (quarter turns, mirrors across tile lines or tile
 middles), any other size never does, and the `off-grid` warning then names no nearest pose. A sized piece that collides
-and gives cover, whose box ends more than 28 and less than 56 units into a tile across, has the warning `cover-gap`
+and gives cover, whose box ends more than 32 and less than 56 units into a tile across, has the warning `cover-gap`
 (`cover_gaps`, the game's tile rebuild as research/native/cover-build.md has it): the game fills that tile and the tile
 beyond finds no cover from it. A copy sized unevenly (its factors' sizes differ, signs aside) whose mesh's simple
 collision has a box, sphere or capsule, on a component and actor that collide, is marked `collisionLost` in its copy's

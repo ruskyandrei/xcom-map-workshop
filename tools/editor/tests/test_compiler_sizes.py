@@ -124,7 +124,7 @@ class SizedCopies(unittest.TestCase):
 
 
 class CoverGap(unittest.TestCase):
-    """A sized piece that gives cover, its face ending more than 28 and less than 56 units into a tile: the game fills
+    """A sized piece that gives cover, its face ending more than 32 and less than 56 units into a tile: the game fills
     that tile and the tile beyond finds no cover (compiler.cover_gaps; the size tool plan's Z0 run)."""
     # a destructible that collides and gives cover, on a tile's middle (the grid's corner -2784, -1920): its box at
     # scale 1 is x 96 to 192, y 0 to 96, 100 high, on the tile lines
@@ -161,7 +161,12 @@ class CoverGap(unittest.TestCase):
         self.assertEqual(compiler.cover_gaps([48, 240, 0, 96, 0, 100], o), [('-X', 48), ('+X', 48)])
         self.assertEqual(compiler.cover_gaps([72, 216, 0, 96, 0, 100], o), [])
         self.assertEqual(compiler.cover_gaps([60, 228, 0, 96, 0, 100], o), [('-X', 36), ('+X', 36)])
-        self.assertEqual(compiler.cover_gaps([40, 60, 0, 96, 0, 100], o), [], 'no tile line spanned')
+        self.assertEqual(compiler.cover_gaps([40, 60, 0, 96, 0, 100], o), [], "in no tile's band")
+        # EXP-118: a wall 80 thick across a tile line, 42 and 38 into the tiles each side: both; one 30 into its tile
+        # on its -X side: not filled, so that side keeps cover (the game gave high cover there)
+        self.assertEqual(compiler.cover_gaps([1110, 1190, -1732, -868, 14, 80], o), [('-X', 42), ('+X', 38)])
+        self.assertEqual(compiler.cover_gaps([1410, 1490, -1588, -1012, 14, 113], o), [('+X', 50), ('-Y', 52), ('+Y', 44)])
+        self.assertEqual(compiler.cover_gaps([60, 61, 0, 96, 0, 100], o), [], 'thinner than 4 units')
         self.assertEqual(compiler.cover_gaps([48, 240, 0, 96, 400, 500], o, 0.0), [('-X', 48), ('+X', 48)], 'on its own level')
 
 

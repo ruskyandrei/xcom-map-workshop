@@ -443,25 +443,28 @@ def nearest_grid_pose(src_location, src_rotation, location, rotation, origin, si
 
 
 # The game's tile rebuild (research/native/cover-build.md, as cover.js coverTiles has it): a tile is filled, with
-# nowhere to stand, when a piece reaches its middle (40 across, so more than 28 in from its edge); a tile finds cover
-# with sweeps from its middle, 44 to 60 over its floor, that meet a piece within 88 of the middle. A face that ends more
-# than 28 and less than 56 units into a tile therefore fills that tile and is too far from the next tile's middle to
-# give it cover: a gap in the cover all along that side (seen in the size tool plan's Z0 run).
-COVER_GAP = (28.0, 56.0)
+# nowhere to stand, when a piece reaches at least 4 units into its middle (40 across, 28 in from its edge), so 32 units
+# in; a tile finds cover with sweeps from its middle, 44 to 60 over its floor, that meet a piece within 88 of the middle.
+# A face that ends more than 32 and less than 56 units into a tile therefore fills that tile and is too far from the next
+# tile's middle to give it cover: a gap in the cover all along that side, whatever the piece's width (EXP-117: the 1.5
+# pod and dumpster, 40 and 51 in; EXP-118: a wall 80 thick across a tile line, 42 and 38 in; a wall 30 in left its tile
+# standing with high cover).
+COVER_GAP = (32.0, 56.0)
 COVER_SWEEP = (44.0, 60.0)
 
 
 def cover_gaps(box, origin, floor=0.0):
     """The faces of a world box [x0, x1, y0, y1, z0, z1] that end in the cover gap (COVER_GAP) of the tile grid with
     corner `origin` (x, y) and levels from `floor`: [(side, units into the tile)], side '-X', '+X', '-Y' or '+Y'. None
-    where the box misses the height cover is looked for at over the level it stands on, or spans no tile line."""
+    where the box misses the height cover is looked for at over the level it stands on, or is thinner than the 4 units
+    a tile is filled by."""
     base = floor + STOREY * game_round((box[4] - floor) / STOREY)
     if box[4] > base + COVER_SWEEP[0] or box[5] < base + COVER_SWEEP[1]:
         return []
     out = []
     for k, axis in enumerate('XY'):
         lo, hi = box[2 * k], box[2 * k + 1]
-        if hi - lo <= TILE:
+        if hi - lo < 4:
             continue
         for side, d in (('-' + axis, TILE - (lo - origin[k]) % TILE), ('+' + axis, (hi - origin[k]) % TILE)):
             if COVER_GAP[0] + 0.5 < d < COVER_GAP[1] - 0.5:
@@ -1059,7 +1062,7 @@ class Compiler:
         if gaps:
             self.warn('cover-gap', '%s, sized, ends %s: the game fills that tile, so no one stands there, and the tile '
                       'beyond is too far from it for cover (a tile finds cover within 88 units of its middle). A face '
-                      'within 28 units of a tile line, or 56 or more into the tile, keeps cover on that side'
+                      'within 32 units of a tile line, or 56 or more into the tile, keeps cover on that side'
                       % (name, ' and '.join('%d units into the tile past its %s side' % (d, side) for side, d in gaps)),
                       sides=[side for side, _ in gaps], **where)
 

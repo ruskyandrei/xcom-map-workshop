@@ -2151,7 +2151,7 @@ and 6, the game's log; the meshes' collision read with `collision.shape_counts`)
   says it in its log as a warning, naming the mesh (`build.py size_record`). The guide's Size section says it. An even
   size keeps the collision. The page does not know a mesh's shapes before a Build (the export has no shape counts).
 
-### F-318: A sized piece whose face ends 28 to 56 units into a tile fills that tile and gives the next no cover
+### F-318: A sized piece whose face ends 32 to 56 units into a tile fills that tile and gives the next no cover
 **Fixed offline: the Build warns** (4 December 2026: [EXP-117](experiments/EXP-117-sized-pieces.md) run 1, check 2,
 and the game's tile rebuild as research/native/cover-build.md measured it). The game's rule, met by sizes.
 - **Seen.** A FogPod and a dumpster sized 1.5 each way gave no cover on any side. Their boxes end 40 and 51 to 52 units
@@ -2159,9 +2159,13 @@ and the game's tile rebuild as research/native/cover-build.md measured it). The 
   land), and a soldier on the tile beyond, against the piece, read cover 0, on two sides of each. The 0.6, uneven and
   mirrored sizes, whose faces end near a tile line, gave the cover their height gives.
 - **Why** (cover-build.md, as cover.js `coverTiles` models it): a tile is filled, with nowhere to stand, when a piece
-  reaches its middle 40 by 40, more than 28 units in from its edge; a tile finds cover with sweeps from its middle,
-  44 to 60 over its floor, that meet a piece within 88 units. A face more than 28 and less than 56 units into a tile
-  fills it and stands more than 88 from the next tile's middle.
+  reaches at least 4 units into its middle 40 by 40 (28 in from its edge), so 32 units in; a tile finds cover with
+  sweeps from its middle, 44 to 60 over its floor, that meet a piece within 88 units. A face more than 32 and less
+  than 56 units into a tile fills it and stands more than 88 from the next tile's middle, whatever the piece's width.
+- **Seen again** ([EXP-118](experiments/EXP-118-mirrored-bar.md), check 7b): a fracturing wall 80 thick standing across
+  a tile line, 42 and 38 units into the tiles either side, gave no cover on its west side, and a soldier put on the
+  tile it filled stood on its top. A wall 30 units into its tile (2 units into the middle) left the tile standing, and
+  a soldier there had high cover: the band starts at 32, not 28.
 - **Fix.** The compiler warns of a sized piece that collides and gives cover whose box ends in that band on a side, at
   the height cover is looked for (`compiler.cover_gaps`, warning `cover-gap`), naming the sides. On the run's project
   it names exactly the two 1.5 copies. A mirror changes no extent. The guide's Size section gives the numbers.
@@ -6566,6 +6570,34 @@ Nothing in the editor is wrong; a report for Long War's team is kept in `private
   enemies the squad sees (if nothing reads an unseen alien's flankers); a list of units for the loops.
 
 ## Toolchain
+
+### F-321: The pose rule called a fracturing piece mirrored across a tile line off the grid
+**Verified** (4 December 2026: found while making [EXP-118](experiments/EXP-118-mirrored-bar.md)'s project, fixed
+before its run; check 4 played the mirrored walls). A fault of the toolchain.
+- **Seen.** URB_Bar's bar mirrored whole across x = -432 (a tile middle): the compile warned 35 of its fracturing pieces
+  off the grid, and the page showed their Off the grid chip.
+- **Cause.** The rule (compiler `grid_move`, poserule.js `gridMove`) measured a pose as a move of the original's pivot
+  by whole tiles and quarter turns. A mirror moves a pivot by twice its distance from the plane, rarely whole tiles,
+  though the piece's tiles map exactly onto tiles.
+- **Fixed.** With a size the rule works on the full move M = A(pose) · K · A(source)⁻¹. A mirror keeps the grid when
+  M keeps up up and maps the tile grid onto itself (quarter turns, mirrors across tile lines or tile middles); any
+  other size never does, and the warning then names no nearest pose. The page's twin and the gizmo's grid snap take
+  the size too. Shared cases: `pose_rule_cases.json`, seven of them sized. In the run, a mirrored fracturing wall broke
+  where the grenade hit and its tile was open floor afterwards.
+
+### F-320: A ladder mirrored by place and facing kept its facing and stood off the mirrored wall
+**Verified** (4 December 2026: found offline while making [EXP-118](experiments/EXP-118-mirrored-bar.md)'s project,
+fixed before its run; check 3 climbed it). A fault of the toolchain.
+- **Seen.** In the mirrored bar's state, `XComLadder_3`, against the west wall facing it (yaw 0), was mirrored to
+  (816, 336) still facing +X, away from the east wall.
+- **Cause.** Mirror moves a door, ladder or physics asset by place and facing, flipping its own axis nearest the
+  mirror's normal. A ladder's mesh stands ahead of its pivot, against the wall it climbs (18 to 48 units on URB_Bar).
+  For a ladder facing a wall parallel to the plane, the flipped axis is its facing, so the facing came out unchanged
+  and the ladder stood 66 to 96 units off the mirrored wall. A door's leaf is centred on its pivot (within 3 units),
+  so a door lands in its mirrored frame either way.
+- **Fixed.** A ladder flips its own Y or Z, as a light does (mirror.js `mirrorPlace`), so its facing is reflected.
+  Browser check `mirror-building`: a ladder mirrored alone, its box the reflection of its box. In the run, the ladder
+  stood against the east wall facing it, and a soldier climbed it to the roof.
 
 ### F-317: The Build read a piece placed by its archetype as unturned, or at the map's origin
 **Fixed offline** (4 December 2026: found going through the Build's reads of a pose after F-108; measured on the
