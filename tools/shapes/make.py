@@ -356,11 +356,35 @@ def _placed(piece, place):
     return out
 
 
-def from_piece(piece, plane, anchor=None, reach=None, place=None):
+def _merge_short(fpts, fuv, fslot, ftri, least):
+    """from_piece's cut stretches (points, their UVs, each stretch's slot and triangle; lists, changed in place) with
+    each stretch under `least` long merged into a neighbour of its slot: the point between them left out, so the
+    merged stretch runs from the one's far end to the other's (its triangle the longer's). The first and last points
+    stay. Returns how many were merged."""
+    merged = 0
+    while True:
+        lengths = [math.dist(fpts[k], fpts[k + 1]) for k in range(len(fslot))]
+        best = None
+        for j in range(1, len(fpts) - 1):
+            a, b = lengths[j - 1], lengths[j]
+            if min(a, b) < least and fslot[j - 1] == fslot[j] and (best is None or min(a, b) < best[0]):
+                best = (min(a, b), j)
+        if best is None:
+            return merged
+        j = best[1]
+        if lengths[j] > lengths[j - 1]:
+            ftri[j - 1] = ftri[j]
+        del fpts[j], fuv[j], fslot[j], ftri[j]
+        merged += 1
+
+
+def from_piece(piece, plane, anchor=None, reach=None, place=None, least=1.0):
     """A kit piece's own section as a profile (the plan's mapping "as its piece"). `plane`: (point, normal) in the
     record's frame (the piece placed there by `place`; see _placed), its normal the way a sweep's path goes; `anchor`:
     the point of the record's frame the profile's origin stands at (the cut's chain nearest it is taken; left out,
-    the longest chain's start); `reach`: how far along the chain from the anchor's end to take (left out, all).
+    the longest chain's start); `reach`: how far along the chain from the anchor's end to take (left out, all);
+    `least`: a stretch of the cut shorter than this is merged into its neighbour of the same material (the point
+    between left out, a note said), since a sweep along a stretch under a unit is all slivers (G8).
 
     Returns dict(points, closed, skins: [dict(slot, material, look)], plane, anchor (on the chain), gap (from the
     anchor given to the chain's end), chain (kit's),
@@ -447,6 +471,11 @@ def from_piece(piece, plane, anchor=None, reach=None, place=None):
         fuv.append(ub)
         fslot.append(segs[k]['slot'])
         ftri.append(segs[k].get('triangle'))
+    merged = _merge_short(fpts, fuv, fslot, ftri, least)
+    if merged:
+        notes.append('%d stretch%s under %g units long merged into %s neighbour%s (a sweep along such a stretch is all '
+                     'slivers)' % (merged, '' if merged == 1 else 'es', least, 'its' if merged == 1 else 'their',
+                                   '' if merged == 1 else 's'))
     if backwards:
         fpts, fuv, fslot, ftri = fpts[::-1], fuv[::-1], fslot[::-1], ftri[::-1]
         origin, anchor_point = fpts[-1], pts[-1]

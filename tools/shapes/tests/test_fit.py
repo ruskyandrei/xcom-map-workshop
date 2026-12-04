@@ -91,6 +91,53 @@ class CarryOn(unittest.TestCase):
         report = make.check_record(make.record(None, r['skins'], [r['part']], check=False))
         self.assertTrue(report['ok'], report)
 
+    def test_a_stretch_under_a_unit_is_merged_into_its_neighbour(self):
+        # a sheet whose section steps 0.25 aside at 60 up (a dome's lip has such a stretch, 0.27 long): swept along
+        # 400 units that stretch is all slivers, so the profile leaves out its point
+        prof = [(0.0, 0.0), (0.0, 60.0), (0.2, 60.15), (0.2, 120.0), (40.0, 140.0)]
+        lengths = np.r_[0.0, np.cumsum([math.dist(a, b) for a, b in zip(prof, prof[1:])])]
+        pos, uv, tris = [], [], []
+        for k, (y, z) in enumerate(prof):
+            for i in range(5):
+                pos.append((100.0 * i, y, z))
+                uv.append((i / 4.0, 0.9 - lengths[k] / 1000.0))
+        for k in range(len(prof) - 1):
+            for i in range(4):
+                a, b, c, d = k * 5 + i, k * 5 + i + 1, (k + 1) * 5 + i + 1, (k + 1) * 5 + i
+                tris += [(a, b, c), (a, c, d)]
+        pos = np.array(pos)
+        tris = fx._faces_out(pos, tris, lambda m: np.array([0.0, -1.0, 0.0]))
+        lipped = kit.Piece(pos, tris, None, {0: fx.HULL}, uv, name='Lipped', mesh='Kit.Meshes.Lipped',
+                           source=dict(map='TestMap', read='made'))
+        L = kit.edges(lipped)[0]
+        foot = next(r for r in L['runs'] if abs(r['box'][0][2]) < 1e-6 and abs(r['box'][1][2]) < 1e-6)
+
+        def least_angle(P):
+            t = P.positions[P.triangles]
+            e = [t[:, 1] - t[:, 0], t[:, 2] - t[:, 1], t[:, 0] - t[:, 2]]
+            out = []
+            for i in range(3):
+                a, b = -e[(i + 2) % 3], e[i]
+                c = (a * b).sum(1) / np.maximum(np.linalg.norm(a, axis=1) * np.linalg.norm(b, axis=1), 1e-12)
+                out.append(np.degrees(np.arccos(np.clip(c, -1, 1))))
+            return float(np.min(out))
+        kept = fit.carry_on(lipped, foot, None, ends=['flat', 'flat'], least=0.0)
+        self.assertEqual(len(kept['profile']), 5)
+        self.assertLess(least_angle(mesh_of(kept)), 0.5)
+        r = fit.carry_on(lipped, foot, None, ends=['flat', 'flat'])
+        self.assertEqual(len(r['profile']), 4)
+        self.assertTrue(any('1 stretch under 1 units long merged' in n for n in r['notes']), r['notes'])
+        self.assertGreater(min(math.dist(a[:2], b[:2]) for a, b in zip(r['profile'], r['profile'][1:])), 1.0)
+        self.assertGreater(least_angle(mesh_of(r)), 0.5)
+        # its band runs on across the stretch left out: v at the profile's two ends is still the piece's (its foot's
+        # and its top's, whichever way the profile runs)
+        bands = [make._opts(p).get('band') for p in r['profile'][:-1]]
+        ends = sorted([bands[0][0], bands[-1][1]])
+        self.assertAlmostEqual(ends[0], 0.9 - lengths[-1] / 1000.0, places=2)
+        self.assertAlmostEqual(ends[1], 0.9, places=2)
+        self.assertEqual(len(bands), 3)
+        self.assertTrue(all(b is not None for b in bands))
+
     def test_a_station_given_as_a_point(self):
         v = fx.vault()
         path = [[0, 200, 100], [0, 350, 100], [0, 500, 100]]

@@ -105,13 +105,14 @@ def _station_on(pts, closed, station):
     return q, d / max(np.linalg.norm(d), 1e-12), _distance_along(pts, k) + float(np.linalg.norm(q - pts[k]))
 
 
-def _section_at(piece, anchor, t, reach, place, inset):
+def _section_at(piece, anchor, t, reach, place, inset, least=1.0):
     """make.from_piece square to `t` through `anchor`, or a little before or past it (`inset`) where the plane there
     misses the piece's surface at the anchor (an edge at the piece's end lies in the plane that would cut it)."""
     best = None
     for shift in (0.0, -inset, inset):
         try:
-            sec = make.from_piece(piece, (anchor + shift * t, t), anchor=anchor + shift * t, reach=reach, place=place)
+            sec = make.from_piece(piece, (anchor + shift * t, t), anchor=anchor + shift * t, reach=reach, place=place,
+                                  least=least)
         except make.MakeError:
             continue
         sec['shift'] = shift
@@ -126,7 +127,7 @@ def _section_at(piece, anchor, t, reach, place, inset):
 
 def carry_on(piece, edge, path=None, place=None, station=None, reach=None, thickness=None, skins=None,
              ends=None, end_skin=None, under_skin=None, edge_skin=None, sides=None, tolerance=1.0, simplify=2.5,
-             inset=1.0):
+             inset=1.0, least=1.0):
     """A sweep carried on from a piece (the plan's carry_on): its profile the piece's own section where `path`
     passes `edge`, textured as the piece is.
 
@@ -141,6 +142,8 @@ def carry_on(piece, edge, path=None, place=None, station=None, reach=None, thick
       reach      how far along the section from the edge to take (left out, all of it)
       inset      where the plane through the edge misses the piece (an edge at its end), it is cut this far before
                  or past the edge instead (its section's shape taken there)
+      least      a stretch of the section shorter than this merged into its neighbour (make.from_piece): a sweep
+                 along a stretch under a unit is all slivers
       thickness  a slab that thick behind the surface (the section and its offset closed into one profile: its
                  under side in `under_skin`, its two edges in `edge_skin`; each left out, the surface's first skin);
                  left out, the surface alone (`sides` 2 for both of its faces)
@@ -178,7 +181,7 @@ def carry_on(piece, edge, path=None, place=None, station=None, reach=None, thick
     if np.linalg.norm(anchor - q) > 2.0:
         notes.append('the path passes %.1f from the edge at its station: the made part stands that far off the piece'
                      % float(np.linalg.norm(anchor - q)))
-    sec = _section_at(piece, anchor, t, reach, place, inset)
+    sec = _section_at(piece, anchor, t, reach, place, inset, least)
     notes += sec['notes']
     # the texture along: u's rate on the main skin (its longest stretches) says which way the path should run
     lengths = {}
@@ -201,7 +204,7 @@ def carry_on(piece, edge, path=None, place=None, station=None, reach=None, thick
         if ends is not None:
             ends = list(reversed(ends))
         q, t, s_station = _station_on(pts, closed, station)
-        sec = _section_at(piece, anchor, t, reach, place, inset)
+        sec = _section_at(piece, anchor, t, reach, place, inset, least)
         notes.append('the path was turned round so that the texture runs the way the piece\'s does')
     # skins: the piece's materials, each with its own rate along and an offset that meets the piece at the station
     own = make.Skins() if skins is None else skins
