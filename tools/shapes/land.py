@@ -12,6 +12,8 @@ record placed at (X, Y) in a prefab, (-X, -Y)), so the tools can say which tiles
                                            as drawn; align='tiles' moves it so foot and crest pass between tile
                                            middles and says how far each point moved; without it the tiles whose
                                            middles a face takes are listed
+  align(ring, reach, grid, fixed?)         a crest ring moved as plateau's align moves its outline, the face's reach
+                                           one number or one a point, some points fixed (a generator's own face)
   terraces(steps)                          plateaus one on another, each standing on the top under it
   ramp_along(path, width, start, end, landings)   a way up along any path, its floor level across, its sides falling
                                            by a bank's profile, its grade set against the game's ramps (9.5 to 21
@@ -182,25 +184,43 @@ def tile_middles(grid, lo, hi):
     return [(gx + TILE * i + TILE / 2, gy + TILE * j + TILE / 2) for i in range(i0, i1 + 1) for j in range(j0, j1 + 1)]
 
 
+def _reaches(reach, n):
+    """A face's reach a ring point: one number for all, or one a point (a face whose profile changes round it)."""
+    if isinstance(reach, (int, float)):
+        return [float(reach)] * n
+    out = [float(r) for r in reach]
+    if len(out) != n:
+        raise ValueError('a reach a ring point: %d for %d points' % (len(out), n))
+    return out
+
+
 def faces_tiles(crest, reach, grid, margin=EDGE_MARGIN, inner=None):
     """The tile middles that lie on a face: outside its crest ring (counter-clockwise) and within `reach` of it, or
     within `margin` of the crest or the foot. With `inner`, from `inner` out from the crest (0: the crest itself; under
-    0, inside it) to `margin` past the foot."""
+    0, inside it) to `margin` past the foot. `reach`: one number, or one a crest point (a middle takes the larger of
+    its nearest stretch's two ends')."""
+    reaches = _reaches(reach, len(crest))
+    most = max(reaches)
     xs, ys = [p[0] for p in crest], [p[1] for p in crest]
     out = []
-    for q in tile_middles(grid, (min(xs) - reach - TILE, min(ys) - reach - TILE),
-                          (max(xs) + reach + TILE, max(ys) + reach + TILE)):
-        d = min(outline._distance_to_segment(q, a, b) for a, b in zip(crest, crest[1:] + crest[:1]))
-        out_from = -d if outline.inside(q, crest) else d       # (out from the crest: under 0 inside it)
-        if (-margin if inner is None else inner) <= out_from <= reach + margin:
+    stretches = list(zip(crest, crest[1:] + crest[:1]))
+    for q in tile_middles(grid, (min(xs) - most - TILE, min(ys) - most - TILE),
+                          (max(xs) + most + TILE, max(ys) + most + TILE)):
+        ds = [outline._distance_to_segment(q, a, b) for a, b in stretches]
+        k = min(range(len(ds)), key=ds.__getitem__)
+        out_from = -ds[k] if outline.inside(q, crest) else ds[k]       # (out from the crest: under 0 inside it)
+        r = max(reaches[k], reaches[(k + 1) % len(crest)])
+        if (-margin if inner is None else inner) <= out_from <= r + margin:
             out.append([round(q[0], 2), round(q[1], 2)])
     return out
 
 
-def _align(ring, reach, grid, margin=EDGE_MARGIN, most=ALIGN_MOST, step=2.0, inner=None):
+def _align(ring, reach, grid, margin=EDGE_MARGIN, most=ALIGN_MOST, step=2.0, inner=None, fixed=None):
     """The ring moved, each point along its outward mitre, so that no tile middle lies on its face band (crest to
     foot, `margin` either side; with `inner`, from `inner` past the crest: faces_tiles), the moves even along the
-    ring: (ring, moves).
+    ring: (ring, moves). `reach`: the face's reach, one number or one a point (a face whose profile changes round the
+    outline: each point's band its own); `fixed`: [bool] a point that may not move (where a ramp meets a straight crest
+    laid between the middles).
     First the least moves that clear every point's band with neighbours' moves no more than ALIGN_SLOPES of their
     distance apart (the gentlest of them that works) (_even_moves: a way through each point's clearing moves round the ring, by dynamic programming), so
     the outline bends smoothly between the middles. Where no such way is, or it folds the face: each point's least
@@ -210,9 +230,12 @@ def _align(ring, reach, grid, margin=EDGE_MARGIN, most=ALIGN_MOST, step=2.0, inn
     folds."""
     import made_shell_surface
     n = len(ring)
+    reaches = _reaches(reach, n)
+    far = max(reaches)
+    held = [bool(f) for f in (fixed or [False] * n)]
     offsets = made_shell_surface.mitres(ring)
-    middles = tile_middles(grid, (min(p[0] for p in ring) - reach - TILE, min(p[1] for p in ring) - reach - TILE),
-                           (max(p[0] for p in ring) + reach + TILE, max(p[1] for p in ring) + reach + TILE))
+    middles = tile_middles(grid, (min(p[0] for p in ring) - far - TILE, min(p[1] for p in ring) - far - TILE),
+                           (max(p[0] for p in ring) + far + TILE, max(p[1] for p in ring) + far + TILE))
     tries = sorted({0.0} | {s * step for s in range(1, int(most / step) + 1)} | {-s * step for s in range(1, int(most / step) + 1)},
                    key=lambda c: (abs(c), c))
     nears = []
@@ -222,13 +245,15 @@ def _align(ring, reach, grid, margin=EDGE_MARGIN, most=ALIGN_MOST, step=2.0, inn
         nx, ny = nx / ll, ny / ll
         tx, ty = -ny, nx
         near = [((q[0] - p[0]) * nx + (q[1] - p[1]) * ny, abs((q[0] - p[0]) * tx + (q[1] - p[1]) * ty))
-                for q in middles if math.dist(q, p) < reach + TILE + most]
+                for q in middles if math.dist(q, p) < reaches[k] + TILE + most]
         near = [t for t, w in near if w < TILE / 2]
         nears.append(near)
     lo = -margin if inner is None else inner        # (the band's inner end, past the crest)
 
     def clears(k, c, spare=0.0):
-        return all(not (c + lo - spare < t < c + reach + margin + spare) for t in nears[k])
+        if held[k]:
+            return c == 0.0             # (a fixed point stays, whatever its band holds)
+        return all(not (c + lo - spare < t < c + reaches[k] + margin + spare) for t in nears[k])
     wanted = [next((c for c in tries if clears(k, c)), 0.0) for k in range(n)]
 
     def moved_by(moves):
@@ -238,25 +263,25 @@ def _align(ring, reach, grid, margin=EDGE_MARGIN, most=ALIGN_MOST, step=2.0, inn
         if smooth_way is None:
             continue
         moved = moved_by(smooth_way)
-        if not folds(moved, reach) and not outline.crossing(moved, closed=True) and \
-                not faces_tiles(moved, reach, grid, margin, inner):
+        if not folds(moved, reaches) and not outline.crossing(moved, closed=True) and \
+                not faces_tiles(moved, reaches, grid, margin, inner):
             return moved, smooth_way
     # evened: each move the mean of its neighbours' within a tile, keeping the least needed
     even = []
     for k in range(n):
         around = [wanted[(k + j) % n] for j in range(-3, 4)]
-        even.append(sum(around) / len(around) if abs(wanted[k]) < 1e-9 else wanted[k])
+        even.append(0.0 if held[k] else sum(around) / len(around) if abs(wanted[k]) < 1e-9 else wanted[k])
     best = None
     for _ in range(80):
         moved = moved_by(even)
-        if not folds(moved, reach) and not outline.crossing(moved, closed=True):
-            left = len(faces_tiles(moved, reach, grid, margin, inner))
+        if not folds(moved, reaches) and not outline.crossing(moved, closed=True):
+            left = len(faces_tiles(moved, reaches, grid, margin, inner))
             if best is None or left < best[0]:
                 best = (left, moved, list(even))
             if not left:
                 break
-        smooth = [(even[k - 2] + 2 * even[k - 1] + 3 * even[k] + 2 * even[(k + 1) % n] + even[(k + 2) % n]) / 9
-                  for k in range(n)]
+        smooth = [0.0 if held[k] else (even[k - 2] + 2 * even[k - 1] + 3 * even[k] + 2 * even[(k + 1) % n]
+                                       + even[(k + 2) % n]) / 9 for k in range(n)]
         even = [s if clears(k, s) else min((c for c in tries if clears(k, c)), key=lambda c: abs(c - s), default=s)
                 for k, s in enumerate(smooth)]
     if best is not None:
@@ -264,10 +289,19 @@ def _align(ring, reach, grid, margin=EDGE_MARGIN, most=ALIGN_MOST, step=2.0, inn
     # (every ring tried folds: evened further until it doesn't, else the outline kept as drawn)
     for _ in range(40):
         moved = moved_by(even)
-        if not folds(moved, reach) and not outline.crossing(moved, closed=True):
+        if not folds(moved, reaches) and not outline.crossing(moved, closed=True):
             return moved, even
-        even = [(even[k - 1] + even[k] + even[(k + 1) % n]) / 3 for k in range(n)]
+        even = [0.0 if held[k] else (even[k - 1] + even[k] + even[(k + 1) % n]) / 3 for k in range(n)]
     return ring, [0.0] * n
+
+
+def align(ring, reach, grid, fixed=None, margin=EDGE_MARGIN):
+    """A counter-clockwise ring of plan points (a crest) moved, as plateau's align='tiles' moves its outline, so that
+    no tile middle lies on its face from the crest to `margin` past the foot: (ring, moves). `reach`: how far the face
+    reaches out, one number or one a point (a face whose profile changes round the ring); `fixed`: [bool] the points
+    that stay (a straight crest a ramp meets, laid between the middles). A generator that makes its own face round a
+    top (a loft through a profile a point) lines its crest up with this."""
+    return _align([tuple(map(float, p[:2])) for p in ring], reach, grid, margin=margin, inner=0.0, fixed=fixed)
 
 
 ALIGN_SLOPES = (0.35, 0.5, 0.7, 1.0)  # align: neighbours' moves no more than this share of their distance apart,
@@ -317,18 +351,20 @@ def _even_moves(ring, tries, clears, slope=ALIGN_SLOPES[0], small=0.05):
 
 
 def folds(ring, reach, slack=1.1):
-    """The stretches of a counter-clockwise ring along which a face reaching `reach` out from it would pass through
-    itself (its foot's offset running backward there: a corner too tight for the face), `slack` times the reach to
-    spare: [k] (the stretch from point k to k + 1)."""
+    """The stretches of a counter-clockwise ring along which a face reaching `reach` out from it (one number, or one a
+    point) would pass through itself (its foot's offset running backward there: a corner too tight for the face),
+    `slack` times the reach to spare: [k] (the stretch from point k to k + 1)."""
     import made_shell_surface
     offsets = made_shell_surface.mitres(ring)
-    n, far = len(ring), reach * slack + 2.0
+    n = len(ring)
+    far = [r * slack + 2.0 for r in _reaches(reach, n)]
     out = []
     for k in range(n):
         a, b = ring[k], ring[(k + 1) % n]
         tx, ty = b[0] - a[0], b[1] - a[1]
-        qx = tx + (offsets[(k + 1) % n][0] - offsets[k][0]) * far
-        qy = ty + (offsets[(k + 1) % n][1] - offsets[k][1]) * far
+        j = (k + 1) % n
+        qx = tx + offsets[j][0] * far[j] - offsets[k][0] * far[k]
+        qy = ty + offsets[j][1] * far[j] - offsets[k][1] * far[k]
         if qx * tx + qy * ty <= 1e-3 * math.hypot(tx, ty):
             out.append(k)
     return out
