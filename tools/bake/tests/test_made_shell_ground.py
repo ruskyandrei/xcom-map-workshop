@@ -197,12 +197,12 @@ def _plan_area(pts):
 CLIFF = [[0, 64], [-4, 63.2], [-9, 61], [-14, 57], [-17, 50], [-22, 30], [-26, 10], [-30, 2], [-36, 0]]
 
 
-def plateau(rough=None, level=True):
+def plateau(rough=None, level=True, profile=CLIFF):
     """A one-level plateau: a plate top on a rounded square and a cliff's profile swept round it."""
     square = [[0, 0], [384, 0], [384, 384], [0, 384]]
     top = dict(kind='plate', outline=square, z0=-8, z1=64, faces=['top'])
     face = dict(kind='sweep', path=dict(closed=True, points=[[x, y, 0] for x, y in square]),
-                profile=dict(closed=False, points=[list(p) for p in CLIFF]))
+                profile=dict(closed=False, points=[list(p) for p in profile]))
     if rough:
         r = dict(rough)
         if level:
@@ -245,6 +245,46 @@ class Rough(unittest.TestCase):
                                     made_shell_rough.KEEP_AREA * float(np.linalg.norm(f0)) - 1e-9)
         self.assertEqual(list(made_shell_rough.unfolded(points, normals, np.array([1.0, 1.0, 0, 0, 0, 0]), rows,
                                                          first)), [1.0, 1.0, 0, 0, 0, 0])
+
+    def test_a_face_under_a_top_never_rises_through_it(self):
+        # S8's high ground: a cliff whose lip drops half a unit in its first 4, rough 22 deep; its lip points, moved up
+        # their nearly upright normals, stood up to 15 over the top as grey blades and a sawtooth crest
+        lip = [[0, 64], [-1.5, 63.85], [-3, 63.6], [-4, 63.5], [-8, 60], [-14, 40], [-18, 10], [-22, 0]]
+        deep = dict(seed=813, layers=[dict(grain=96, depth=10), dict(grain=32, depth=12)])
+        faces = made_shell.faces_of(plateau(deep, profile=lip))
+        face = [p for poly in faces.polys if poly['chart'][0] == 'sweep' for p in poly['points']]
+        self.assertLessEqual(max(p[2] for p in face), 64 + 1e-6)
+        # and the pattern moved the face all the same, down its lip and out and in on its steep part
+        plain = {tuple(round(v, 3) for v in p) for poly in made_shell.faces_of(plateau(profile=lip)).polys
+                 for p in poly['points']}
+        self.assertTrue(sum(tuple(round(v, 3) for v in p) not in plain for p in face) > len(face) / 2)
+        # a point is held at the top's height at most, its move cut along its normal
+        points = np.array([[-3.0, 10.0, 63.6], [-3.0, 10.0, 30.0], [-3.0, 10.0, 70.0]])
+        normals = np.array([[-0.1, 0.0, 0.995], [-1.0, 0.0, 0.0], [0.0, 0.0, 1.0]])
+        area = [dict(outline=[[0, 0], [384, 0], [384, 384], [0, 384]], z0=64, z1=64)]
+        got = made_shell_rough.held_under(points, normals, np.array([5.0, 5.0, 5.0]), area, 22.0)
+        self.assertAlmostEqual(points[0, 2] + normals[0, 2] * got[0], 64.0, places=9)
+        self.assertEqual(list(got[1:]), [5.0, 5.0], 'a sideways move, and a point already over the top, are left')
+        far = made_shell_rough.held_under(points + [-100.0, 0, 0], normals, np.array([5.0, 5.0, 5.0]), area, 22.0)
+        self.assertEqual(list(far), [5.0, 5.0, 5.0], 'a point further out than the reach is left')
+
+    def test_the_pattern_comes_in_by_distance_from_a_still_edge(self):
+        # points along a line from a still one: a point 3 units out moves no further than 3 (it moved half the depth
+        # when the pattern came in by edges, whatever their length)
+        xs = [0.0, 3.0, 6.0, 16.0, 30.0, 40.0]
+        points = np.array([[x, 0.0, 0.0] for x in xs])
+        edges = {(k, k + 1): 2 for k in range(len(xs) - 1)}
+        still = np.array([True] + [False] * (len(xs) - 1))
+        rough = dict(seed=1, layers=[dict(grain=96, depth=10), dict(grain=32, depth=12)])
+        run = made_shell_rough.fade_run(rough)
+        self.assertEqual(run, 33.0)
+        w = made_shell_rough._fade_weights(points, edges, still, run)
+        self.assertEqual(w[0], 0.0)
+        self.assertEqual(w[-1], 1.0)
+        self.assertTrue(all(a < b for a, b in zip(w, w[1:-1])))
+        for x, weight in zip(xs, w):
+            self.assertLessEqual(weight * made_shell_rough.depth(rough), x + 1e-9)
+        self.assertEqual(made_shell_rough.fade_run(dict(layers=[dict(grain=96, depth=2)])), made_shell_rough.FADE_LEAST)
 
     def test_its_faces_are_cut_to_half_the_finest_grain(self):
         faces = made_shell.faces_of(plateau(FACE_ROUGH))

@@ -15,7 +15,12 @@ beside a part rough at the same grain has no crack). A point moves along its nor
 by area) by the layers' pattern, summed: value noise on a lattice of `grain`, each lattice point's value from a hash of
 its place, the seed and the layer, joined smoothly (quintic) between. Not moved: points of a level area, and the
 part's own open edges (where it meets another part, the ground or its own end), so a rough face keeps meeting a top,
-a plate's edge and the ground; the pattern comes in over FADE_EDGES edges from them.
+a plate's edge and the ground; the pattern comes in smoothly over a distance from them (fade_run: one and a half
+times the layers' depths summed, FADE_LEAST at least, measured along the edges), so a point moves no further than it
+is from a still edge and no blade stands up beside it. And a face under a level area's top never rises through it: a point within
+fade_run of the area's outline in plan, at or under its top, is moved no higher than the top (S8's high ground: a
+cliff's lip points 3 units out from its crest, moved half the pattern's depth up their nearly upright normals, stood
+up to 15 units over the top as grey blades, a sawtooth crest and a dashed rim).
 
 Rough is for the eye: a shape's collision is made from its parts before they are rough (made_shell_land.py and the
 other modes), and the game reads its tiles off collision (F-83), so a rough top's tiles keep their level. What the
@@ -36,7 +41,9 @@ GRAINS = (4.0, 1024.0)
 MAX_DEPTH = 256.0
 CUT_SHARE = 0.5             # faces are cut to edges no longer than this share of the finest grain
 FINEST = 4.0                # and never finer than this
-FADE_EDGES = 2              # the pattern comes in over this many edges from a point that is not moved
+FADE_LEAST = 8.0            # the pattern comes in over FADE_GAIN times its depths summed, and no less than this, from
+FADE_GAIN = 1.5             # a point not moved (smoothstep's steepest is 1.5: so a point moves no further than it is
+#                             from such a point)
 MAX_TRIANGLES = 400000      # a rough part cut finer than this is refused
 KEEP_AREA = 0.25            # a face the pattern would crush under this share of its area (or turn over) has its
 UNFOLD_ROUNDS = 8           # corners' moves halved, up to this many times (the surface folding over itself)
@@ -304,14 +311,17 @@ def roughen(polys, rough):
             e = (min(row[k], row[(k + 1) % 3]), max(row[k], row[(k + 1) % 3]))
             edges[e] = edges.get(e, 0) + 1
     normals /= np.maximum(np.linalg.norm(normals, axis=1), 1e-12)[:, None]
-    # not moved: the part's open edges and its level areas; the pattern comes in over FADE_EDGES edges from them
+    # not moved: the part's open edges and its level areas; the pattern comes in over fade_run units from them, and a
+    # face under a level top is held under it
     still = np.zeros(n, bool)
     for (a, b), count in edges.items():
         if count == 1:
             still[a] = still[b] = True
     still |= _level(points, rough.get('level'))
-    weight = _fade_weights(n, edges, still)
-    move = unfolded(points, normals, pattern(points, rough) * weight, corner_key, first)
+    run = fade_run(rough)
+    weight = _fade_weights(points, edges, still, run)
+    move = held_under(points, normals, pattern(points, rough) * weight, rough.get('level'), run)
+    move = unfolded(points, normals, move, corner_key, first)
     moved = points + normals * move[:, None]
     smooth = rough.get('shading', 'flat') == 'smooth'
     new_normals = np.array([_tri_normal([moved[k] for k in row]) for row in corner_key]).reshape(-1, 3)
@@ -371,30 +381,71 @@ def _tri_normal(p):
     return np.cross(b - a, c - a) / 2.0
 
 
-def _fade_weights(n, edges, still):
-    """Each point's share of its move: 0 where it is not moved, rising to 1 over FADE_EDGES edges from such points."""
+def fade_run(rough):
+    """How far (units, along the surface) the pattern takes to come in from a point that is not moved: FADE_GAIN times
+    its layers' depths summed, FADE_LEAST at least, so a point moves no further than it is from such a point."""
+    return max(FADE_LEAST, FADE_GAIN * depth(rough))
+
+
+def _fade_weights(points, edges, still, run):
+    """Each point's share of its move: 0 where it is not moved, rising smoothly (smoothstep) to 1 at `run` units from
+    such points, the distance measured along the edges (the nearest still point's, by a search that stops at `run`)."""
+    import heapq
+    n = len(points)
     weight = np.ones(n)
     if not still.any():
         return weight
     near = [[] for _ in range(n)]
     for a, b in edges:
-        near[a].append(b)
-        near[b].append(a)
-    hops = np.full(n, FADE_EDGES, np.int64)
-    frontier = [k for k in range(n) if still[k]]
-    for k in frontier:
-        hops[k] = 0
-    step = 0
-    while frontier and step < FADE_EDGES:
-        step += 1
-        nxt = []
-        for k in frontier:
-            for j in near[k]:
-                if hops[j] > step:
-                    hops[j] = step
-                    nxt.append(j)
-        frontier = nxt
-    return np.minimum(hops / float(FADE_EDGES), 1.0)
+        d = float(np.linalg.norm(points[a] - points[b]))
+        near[a].append((b, d))
+        near[b].append((a, d))
+    dist = np.full(n, math.inf)
+    heap = [(0.0, k) for k in np.flatnonzero(still)]
+    for _, k in heap:
+        dist[k] = 0.0
+    heapq.heapify(heap)
+    while heap:
+        d, k = heapq.heappop(heap)
+        if d > dist[k] or d >= run:
+            continue
+        for j, step in near[k]:
+            e = d + step
+            if e < dist[j]:
+                dist[j] = e
+                heapq.heappush(heap, (e, j))
+    t = np.clip(dist / float(run), 0.0, 1.0)
+    return t * t * (3.0 - 2.0 * t)
+
+
+def held_under(points, normals, move, areas, reach):
+    """The moves cut so that no point under a level area's top, within `reach` of its outline in plan (or inside it),
+    ends over that top: a rough face below a top never rises through it. A point already over the top is left as it
+    is; the move keeps its direction (along the normal), only its length is cut."""
+    pts = np.asarray(points, np.float64).reshape(-1, 3)
+    move = np.array(move, np.float64)
+    for area in areas or []:
+        if 'z1' not in area:
+            continue
+        top = float(area['z1'])
+        ring = np.array([(float(x), float(y)) for x, y in area['outline']], np.float64)
+        lo, hi = ring.min(0) - reach, ring.max(0) + reach
+        nz = normals[:, 2]
+        rise = nz * move
+        cand = np.flatnonzero((pts[:, 2] <= top + LEVEL_SLACK) & (rise > top - pts[:, 2]) & (np.abs(nz) > 1e-9)
+                              & (pts[:, 0] >= lo[0]) & (pts[:, 0] <= hi[0]) & (pts[:, 1] >= lo[1]) & (pts[:, 1] <= hi[1]))
+        if not len(cand):
+            continue
+        q = pts[cand, :2]
+        a, b = ring, np.roll(ring, -1, axis=0)
+        ab = b - a
+        t = np.clip((((q[:, None, :] - a[None]) * ab[None]).sum(2)) / np.maximum((ab * ab).sum(1), 1e-12)[None], 0, 1)
+        near_pt = a[None] + t[:, :, None] * ab[None]
+        d = np.sqrt(((q[:, None, :] - near_pt) ** 2).sum(2)).min(1)
+        for i, k in enumerate(cand):
+            if d[i] <= reach or outline.inside(tuple(q[i]), [tuple(p) for p in ring]):
+                move[k] = (top - pts[k, 2]) / nz[k]
+    return move
 
 
 # ---------------------------------------------------------------------------------------------------- words
