@@ -16,7 +16,7 @@ import sys
 from pathlib import Path
 
 TOOLS = Path(__file__).resolve().parent
-FOLDERS = ('viewer', 'editor', 'bake', 'upk', 'lab')
+FOLDERS = ('viewer', 'editor', 'bake', 'upk', 'lab', 'shapes')
 
 
 def same(path):
