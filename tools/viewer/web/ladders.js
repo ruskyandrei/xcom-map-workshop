@@ -41,9 +41,11 @@ export function addedFloors(boxes, origin, dimensions, full = null) {
 }
 
 /** A ladder's height (ladders.py height, the game's GetHeight): its mesh's bounds box (the export's seven floats:
- *  origin, extent, radius) grown by 1, against the actor's own place: max(top, 0) - min(bottom, 0) in z. */
-export function ladderHeight(bounds) {
-  const oz = Number(bounds[2]), ez = Number(bounds[5]);
+ *  origin, extent, radius) grown by 1, against the actor's own place: max(top, 0) - min(bottom, 0) in z. `size`: a
+ *  sized ladder's sizeBy, whose Z multiplier stretches the box; the climb's offsets are not scaled (the Build puts a
+ *  ladder's size on its mesh component, and the game takes them through the actor's frame). */
+export function ladderHeight(bounds, size = null) {
+  const kz = size ? Number(size[2]) : 1, oz = Number(bounds[2]) * kz, ez = Number(bounds[5]) * Math.abs(kz);
   return Math.max(oz + ez + 1, 0) - Math.min(oz - ez - 1, 0);
 }
 

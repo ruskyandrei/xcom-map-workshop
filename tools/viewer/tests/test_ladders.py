@@ -42,7 +42,7 @@ class Ends(unittest.TestCase):
         self.assertGreaterEqual(len(FILE['heights']), 5)
         for c in FILE['heights']:
             with self.subTest(c['why']):
-                self.assertAlmostEqual(ladders.height(c['bounds']), c['height'], delta=1e-9)
+                self.assertAlmostEqual(ladders.height(c['bounds'], c.get('size')), c['height'], delta=1e-9)
         self.assertIsNone(ladders.height_of(dict(meshes={}), dict(mesh='none')))
         self.assertEqual(ladders.height_of(dict(meshes=dict(m=dict(bounds=[0, 0, 0, 1, 1, 95, 9]))), dict(mesh='m')), 192)
 

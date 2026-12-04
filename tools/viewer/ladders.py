@@ -19,19 +19,26 @@ NEAR = 48.0          # how far a near helper may stand from its ladder (half a t
 TURN = 65536
 
 
-def height(bounds):
+def height(bounds, size=None):
     """A ladder's height (the game's GetHeight, research/native/neighbour-links.md section 0): its mesh's bounds box
     (the export's seven floats: origin, extent, radius) grown by 1, against the actor's own place:
     max(top, 0) - min(bottom, 0) in z. A box that starts above its origin (SupplyShipLadder_448's) counts from the
     origin; for one about it this is 2 × (extent z + 1), as before. The collision's own box, which the game unites
-    with the mesh's (0.1 to 0.13 more on most ladders, F-154), is not in the export."""
+    with the mesh's (0.1 to 0.13 more on most ladders, F-154), is not in the export. `size`: a sized ladder's sizeBy
+    (research/editor-contracts.md section 19), whose Z multiplier stretches the box, as GetHeight reads the scaled
+    bounds; the climb's offsets (points) are not scaled: the Build puts a ladder's size on its mesh component and the
+    game takes them through the actor's frame."""
     oz, ez = float(bounds[2]), float(bounds[5])
+    if size is not None:
+        oz, ez = oz * float(size[2]), ez * abs(float(size[2]))
     return max(oz + ez + 1, 0.0) - min(oz - ez - 1, 0.0)
 
 
 def points(location, rotation, h):
     """(top T, foot B): the climb's two points, for a ladder at `location` turned `rotation` (rotator units; pitch and
-    roll are 0 on every ladder seen) whose height is `h` (height)."""
+    roll are 0 on every ladder seen) whose height is `h` (height). A sized ladder's are the same, with the height of
+    its scaled bounds: the Build puts its size on its mesh component (native_copy.mesh_sized), so its actor, through
+    whose frame the game takes the 76, the 16 and the 8, is unscaled."""
     yaw = rotation[1] * 2 * math.pi / TURN
     fx, fy = math.cos(yaw), math.sin(yaw)
     top = (location[0] + TOP_REACH * fx, location[1] + TOP_REACH * fy, location[2] + h + END_LIFT)

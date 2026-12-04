@@ -113,9 +113,22 @@ def check_sized(browser, url, open_viewer):
     assert page.evaluate(STATE_OF, pid)['override'] is None, 'back to 1 where the map has it: no override'
     page.evaluate('() => viewer.gizmo.undo()')
     assert page.evaluate('id => viewer.sizeOf(id)', pid) == [-1.5, 2, 0.5]
+    # a ladder sized taller: its end marks count its height times the Z multiplier, its reach along its facing as it
+    # was (the Build sizes a ladder on its mesh component: F-322), as the compiler's ladder check does
+    ladder = page.evaluate("() => [...viewer.roots.values()].find(r => r.visible && !r.userData.source.added && r.userData.source.actorClass === 'XComLadder')?.userData.source.id ?? null")
+    ladder_ends = None
+    if ladder:
+        page.evaluate('id => viewer.select(id)', ladder)
+        plain = page.evaluate('id => viewer.ladderEnds(id)', ladder)
+        assert page.evaluate('id => viewer.sizePiece(id, [1, 1, 1.15])', ladder)
+        tall = page.evaluate('id => viewer.ladderEnds(id)', ladder)
+        rise = tall['top'][2] - plain['top'][2]
+        assert abs(rise - 0.15 * (plain['top'][2] - plain['foot'][2])) < 2, (plain['top'], tall['top'])
+        assert close(tall['top'][:2], plain['top'][:2], 1e-3) and close(tall['foot'], plain['foot'], 1e-3), (plain, tall)
+        ladder_ends = dict(plain=plain['topTile'], tall=tall['topTile'], climbs=tall['climbs'])
     page.close()
     assert not errors, errors
-    return dict(piece=pid, near=round(hits[0]['distance'], 1), centre=round(centre, 1))
+    return dict(piece=pid, near=round(hits[0]['distance'], 1), centre=round(centre, 1), ladder=ladder_ends)
 
 
 MATRIX = "id => [...viewer.roots.get(id).matrix.elements]"

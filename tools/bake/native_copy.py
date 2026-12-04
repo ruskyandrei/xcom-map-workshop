@@ -365,11 +365,13 @@ def check_sizes(q, made):
     for m in made:
         if not m.get('sizeBy'):
             continue
-        want = m['info']['drawScale3D']
-        got = [float(v) for v in q.effective(m['info']['actor'], 'DrawScale3D', [1.0, 1.0, 1.0])]
-        if any(abs(a - b) > 1e-5 * max(1.0, abs(b)) for a, b in zip(got, want)):
-            raise ValueError('%s: its copy reads DrawScale3D %s, not the %s written for its size %s'
-                             % (m.get('label') or m['actor'], got, want, m['sizeBy']))
+        wants = [(m['info']['actor'], 'DrawScale3D', m['info']['drawScale3D'])]
+        wants += [(c, 'Scale3D', s) for c, s in (m['info'].get('meshScale3D') or {}).items()]
+        for export, prop, want in wants:
+            got = [float(v) for v in q.effective(export, prop, [1.0, 1.0, 1.0])]
+            if any(abs(a - b) > 1e-5 * max(1.0, abs(b)) for a, b in zip(got, want)):
+                raise ValueError('%s: its copy reads %s %s, not the %s written for its size %s'
+                                 % (m.get('label') or m['actor'], prop, got, want, m['sizeBy']))
 
 
 def check_vertex_lightmaps(q, clones):
@@ -520,6 +522,28 @@ def clone_actor(g, p, actor, location, rotation, own_lighting=False, extra_guids
     return clone_assembly(g, p, [(actor, location, rotation, size)], own_lighting, extra_guids)[0]
 
 
+def mesh_sized(p, actor, size):
+    """Whether a copy of `actor` sized by `size` carries its size on its mesh components' Scale3D (mesh_scale)
+    rather than on its DrawScale3D: a ladder's. Long War's map patches set every ladder of the map's kinds to
+    DrawScale3D (1, 1, 1.001) when the battle loads, to have it registered again (EXP-03: patch_bar's script; patch_farm
+    sets 1.0001), which undid a sized ladder's size (EXP-119); the component's own scale is left alone. The game's
+    ladder link builder takes the climb's points through the actor's LocalToWorld (research/native/ladder-links.md),
+    so with the size on the component they stand 76 along its facing and its height plus 8 up, its height (GetHeight)
+    being its scaled bounds', as the compiler's ladder check counts them. Only where every mesh component stands at
+    the actor (no translation, no rotation of its own), where the two scales draw the same."""
+    if size is None or p.cls(actor) != 'XComLadder':
+        return False
+    comps = [c for c in subtree(p, actor) if p.cls(c) in MESH_COMPONENTS]
+    return bool(comps) and all(not any(float(v) for v in p.effective(c, 'Translation', [0, 0, 0]))
+                               and not any(int(v) for v in p.effective(c, 'Rotation', [0, 0, 0])) for c in comps)
+
+
+def mesh_scale(p, component, size):
+    """The Scale3D a mesh component of a copy carrying its size there (mesh_sized) is written with: its own times the
+    multiplier, axis by axis (its Scale stays)."""
+    return [float(v) * float(k) for v, k in zip(p.effective(component, 'Scale3D', [1.0, 1.0, 1.0]), size)]
+
+
 def sized_scale(p, actor, size):
     """The DrawScale3D a copy of `actor` sized by `size` (a project's sizeBy: [x, y, z] over the actor's own scale in
     its own axes, research/editor-contracts.md section 19) is written with: the actor's own (its archetype's where it
@@ -600,6 +624,8 @@ def clone_assembly(g, p, members, own_lighting=False, extra_guids=None, fresh=()
     for actor, location, rotation, size_by, tree, mapping, textures, tex_map, boxes, sizes in plans:
         remap = {**everyone, **tex_map}
         remapped = []
+        on_mesh = mesh_sized(p, actor, size_by)
+        mesh_scales = {}
         for old in tree:
             e = p.exports[old - 1]
             off, size = e['off'], e['size']
@@ -675,11 +701,15 @@ def clone_assembly(g, p, members, own_lighting=False, extra_guids=None, fresh=()
                 # set in place, or added before the closing None when the original stands at the default (0)
                 data = set_struct(walker, g, data, start, 'Location', 'Vector', '<3f', [float(v) for v in location])
                 data = set_struct(walker, g, data, start, 'Rotation', 'Rotator', '<3i', [int(v) for v in rotation])
-                if size_by is not None:
+                if size_by is not None and not on_mesh:
                     # a copy sized or mirrored: its DrawScale3D the donor's times the multiplier, set in place or
                     # added where only the archetype has one (section 19; the write is read back: check_sizes)
                     data = set_struct(walker, g, data, start, 'DrawScale3D', 'Vector', '<3f',
                                       sized_scale(p, actor, size_by))
+            if on_mesh and cls in MESH_COMPONENTS:
+                # a ladder: the size on its mesh component, where Long War's patches leave it (mesh_sized)
+                mesh_scales[old] = mesh_scale(p, old, size_by)
+                data = set_struct(walker, g, data, start, 'Scale3D', 'Vector', '<3f', mesh_scales[old])
             # added lights last, later records first: an insertion moves what follows it (a texture lightmap's record
             # holds no offsets into the export; a vertex lightmap's bulk records are moved below)
             for where, n, new, replace in sorted(inserts, key=lambda x: -x[0]):
@@ -711,7 +741,9 @@ def clone_assembly(g, p, members, own_lighting=False, extra_guids=None, fresh=()
                 raise ValueError('the texture clones did not get the planned indices')
         info = dict(actor=mapping[actor], mapping=mapping, textures=tex_map, remapped=remapped,
                     boxes={t: boxes[t] for t in textures if boxes.get(t)},
-                    **({'drawScale3D': sized_scale(p, actor, size_by)} if size_by is not None else {}))
+                    **({'drawScale3D': (sized_scale(p, actor, [1.0, 1.0, 1.0]) if on_mesh else sized_scale(p, actor, size_by))}
+                       if size_by is not None else {}),
+                    **({'meshScale3D': {mapping[c]: s for c, s in mesh_scales.items()}} if on_mesh else {}))
         left = sorted(i for i in subtree(p, actor) if i in uncloned)
         if left:
             info['uncloned'] = left
@@ -3089,6 +3121,8 @@ def manifest_parts(st, q, bake):
                              **({'generated': m['generated']['kind']} if m.get('generated') else {}),
                              **({'state': m['state']} if m.get('state') else {}),
                              **({'sizeBy': m['sizeBy'], 'drawScale3D': info['drawScale3D']} if m.get('sizeBy') else {}),
+                             **({'meshScale3D': {q.name(c): s for c, s in info['meshScale3D'].items()}}
+                                if info.get('meshScale3D') else {}),
                              **({'collisionLost': lost} if (lost := collision_lost(p, info['mapping'], m.get('sizeBy'))) else {}),
                              parts=children[new],
                              **({'assembly': m['assembly'], 'family': m['family']} if m.get('assembly') else {})))

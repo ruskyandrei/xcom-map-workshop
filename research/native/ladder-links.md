@@ -101,6 +101,14 @@ Pending-kill (destroyed) ladders are skipped.
 `h = GetHeight()`, which is `max(Bounds.Max.Z, Loc.Z) − min(Bounds.Min.Z, Loc.Z)` of the component at `+0x208`.
 Points are local offsets put through LocalToWorld:
 
+> 4 December 2026 (EXP-119, findings register F-322): whether the actor's scale enters these points was never seen:
+> the game's maps scale no ladder, and Long War's map patches set every ladder of the map's kinds to DrawScale3D
+> (1, 1, 1.001) when the battle loads. The Build puts a sized ladder's size on its mesh component's Scale3D instead
+> (native_copy.py `mesh_sized`), which leaves the actor unscaled: its points are then 76 along its facing and h + 8
+> up, h being its component's scaled bounds' (a ladder sized 1.15 as tall gave no climb to the roof its unsized self
+> climbs to; one half as deep climbed). The editor's checks and the bake's link predictor (tile_links.py
+> `ladder_points`) count them so.
+
 | Point | Formula |
 | --- | --- |
 | Top | `Location + 76·fwd + (0,0,h+8)` |

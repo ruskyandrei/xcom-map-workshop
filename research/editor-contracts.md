@@ -1121,7 +1121,8 @@ full move M = A(pose) · K · A(source)⁻¹ (`full_move`): their place is M tim
 (its X axis where M takes it, its Z as near M's as square to that; light_edits.py `moved_light_pose`), their radius
 their own. An assembly's parts go as one when their full moves agree (a car sized whole about one point), else each
 is built on its own with the `assembly-split` warning. A ladder's ends are checked at its height times the Z
-multiplier. The prefab test stage carries the field (prefab_stage.py `PIECE_FIELDS`). The pose rule of ladders, doors,
+multiplier, its reach along its facing and its lift unscaled (the Build sizes a ladder on its mesh component); the
+page's end marks count them the same (ladders.js `ladderHeight` with the size). The prefab test stage carries the field (prefab_stage.py `PIECE_FIELDS`). The pose rule of ladders, doors,
 cars, vans and fracturing pieces (`grid_move`, `nearest_grid_pose`, the page's poserule.js) takes the size: a mirror
 keeps the grid when M keeps up up and maps the tile grid onto itself (quarter turns, mirrors across tile lines or tile
 middles), any other size never does, and the `off-grid` warning then names no nearest pose. A sized piece that collides
@@ -1134,7 +1135,12 @@ section (native_copy.py `collision_lost`, collision.py `shape_counts`), and the 
 
 The Build ([native_copy.py](../tools/bake/native_copy.py)) writes the clone's DrawScale3D (`clone_assembly`,
 `sized_scale`) and reads it back from the written map (`check_sizes`); the copy's section of the record gives its
-`sizeBy` and `drawScale3D`. What goes with a copy goes by the same full move (`carried`): its box and seeds
+`sizeBy` and `drawScale3D`. A ladder is the exception (`mesh_sized`): Long War's map patches set every ladder of the
+map's kinds to DrawScale3D (1, 1, 1.001) when the battle loads, so a ladder's size goes on its mesh components'
+Scale3D (each its own times the multiplier, `mesh_scale`; only where every one stands at the actor, untranslated and
+unturned, as the map's ladders do), its DrawScale3D stays the donor's, and the section gives `meshScale3D` (each
+component's clone by name) beside it. The transform is the same; the game takes the climb's points through the
+unscaled actor (F-322). What goes with a copy goes by the same full move (`carried`): its box and seeds
 (`piece_box`, `assembly_box`), the lights its lightmap may list (`extra_lights`, native_lights.py
 `copy_registrations`), a prop's state box (prop_state.py `state_box`), a fracturing copy's fragment columns (each
 column's box the box of its carried box, a box still under quarter turns and mirrors across world planes, the

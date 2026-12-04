@@ -114,6 +114,21 @@ class Map:
         return rec['loc'][2] if rec else None
 
 
+def ladder_points(mtx, h):
+    """(top, foot) of a ladder's climb (research/native/ladder-links.md): 76 along its facing and h + 8 up, 16 back
+    and 8 up, from its mesh component's world matrix `mtx` and its height `h` (GetHeight, of its scaled bounds). The
+    game takes the offsets through the actor's LocalToWorld, and no ladder's actor is scaled: the game's maps size
+    none, and the Build puts a sized ladder's size on its mesh component (native_copy.mesh_sized), which `mtx`
+    holds. So the facing is a unit vector and up is the world's. tools/viewer/ladders.py points is the same for a
+    turn by yaw."""
+    fwd = np.asarray(mtx[:3, 0], float)
+    fwd = fwd / np.linalg.norm(fwd)
+    org = np.asarray(mtx[:3, 3], float)
+    top = tuple(float(v) for v in org + 76.0 * fwd + (0.0, 0.0, h + 8.0))
+    foot = tuple(float(v) for v in org - 16.0 * fwd + (0.0, 0.0, 8.0))
+    return top, foot
+
+
 def link(to, cost=1.0, types=(), obj=0, pos=()):
     return dict(to=tuple(to), cost=cost, types=tuple(types), obj=obj, pos=[tuple(float(c) for c in q) for q in pos])
 
@@ -399,9 +414,7 @@ class Predictor:
             if h is None:
                 self.notes['ladder without mesh'] += 1
                 continue
-            # top (76, 0, h + 8) and foot (-16, 0, 8) in the ladder's frame
-            top = tuple(float(v) for v in mtx[:3, :3] @ (76.0, 0.0, h + 8.0) + mtx[:3, 3])
-            foot = tuple(float(v) for v in mtx[:3, :3] @ (-16.0, 0.0, 8.0) + mtx[:3, 3])
+            top, foot = ladder_points(mtx, h)
             # (only z is checked against the grid; x and y are read as they come)
             tt = m.at(top)
             ok = -1 < tt[2] < nz and m.raw_flag(tt) & FLOOR

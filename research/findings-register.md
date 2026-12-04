@@ -2128,6 +2128,22 @@ What was read afterwards:
 
 ## Tiles, cover and placement
 
+### F-323: A sized door opens and is walked through as the game's own, and a sized body rests at its size
+**Verified** (4 December 2026: [EXP-119](experiments/EXP-119-sized-doors-ladders-bodies.md) run 1, checks 3 to 6).
+How the game takes doors and physics assets sized, which none of its maps does.
+- **Doors.** Two of URB_Bar's single doors were sized in place: one 0.85 as tall, one 1.2 as wide.
+  - Soldiers walked straight through both.
+  - Each opened to lie flat along its wall, as the map's unsized door `_6` does.
+  - The wider one, closed, sat flush in its opening, and blocked a soldier's own sight of a Sectoid behind it.
+  - Two things the run could not settle: whether the closed door stops a squadsight shot, which another soldier was
+    offered; and a gap above the shorter leaf, since the game cut the wall away in every view.
+  - The game read both at their sizes.
+- **Physics assets (bodies).** One body sized 1.5 each way, one half as high:
+  - both drawn at their sizes, resting on the ground;
+  - a grenade between them moved neither, to the last digit of their places, as unsized bodies lie still in a blast
+    ([EXP-118](experiments/EXP-118-mirrored-bar.md) check 6).
+- **Ladders:** F-322.
+
 ### F-319: A piece sized unevenly whose collision is a simple box, sphere or capsule collides with nothing
 **Fixed offline: the Build warns** (4 December 2026: [EXP-117](experiments/EXP-117-sized-pieces.md) run 1, checks 5
 and 6, the game's log; the meshes' collision read with `collision.shape_counts`). A limit of the game's physics.
@@ -6570,6 +6586,29 @@ Nothing in the editor is wrong; a report for Long War's team is kept in `private
   enemies the squad sees (if nothing reads an unseen alien's flankers); a list of units for the loops.
 
 ## Toolchain
+
+### F-322: Long War's map patches set a sized ladder back to its own size when the battle loads
+**Verified** (4 December 2026: [EXP-119](experiments/EXP-119-sized-doors-ladders-bodies.md) runs 1 and 2). A fault
+of the toolchain, met by Long War Rebalance's patches.
+- **Seen.** In run 1, the two sized ladders were drawn and climbed as their unsized selves. The game read both clones
+  at DrawScale3D (1, 1, 1.001), where the built map holds (1, 1, 0.8) and (0.5, 1, 1).
+- **Cause.** patch_bar's script, run when the level loads, takes every actor of archetype `ARC_LadderMetalA_448` or
+  `ARC_LadderVehicleA_256` and sets its DrawScale3D to (1, 1, 1.001), to have the ladders registered again
+  ([EXP-03](experiments/EXP-03-patch-in-game.md); patch_farm sets 1.0001 on its kinds). A copy keeps its donor's
+  archetype, so the script finds it too.
+- **Fixed.** The Build puts a ladder's size on its mesh components' Scale3D, which the script leaves alone, and keeps
+  the actor's DrawScale3D the donor's (native_copy.py `mesh_sized`, `mesh_scale`; read back by `check_sizes`;
+  `meshScale3D` in the copy's section). It applies only where every component stands at the actor, as the map's
+  ladders do. In run 2 the actor read (1, 1, 1.001) again:
+  - the ladder sized 1.15 as tall was drawn rising above the parapet, and gave no climb to the roof (the compiler's
+    `ladder-climb` warning had said so);
+  - the one half as deep climbed to the roof.
+- **What follows.** With the actor unscaled, the climb's points are 76 along the ladder's facing and its height plus
+  8 up, its height (GetHeight) being its component's scaled bounds'. The compiler counted them so. Two others did not:
+  - the bake's link predictor put the offsets through the scaled matrix; now tile_links.py `ladder_points`;
+  - the page's end marks took the unsized height; now ladders.js `ladderHeight` with the size.
+  Whether the game scales the points with a scaled actor is still unseen: no map scales one
+  (research/native/ladder-links.md).
 
 ### F-321: The pose rule called a fracturing piece mirrored across a tile line off the grid
 **Verified** (4 December 2026: found while making [EXP-118](experiments/EXP-118-mirrored-bar.md)'s project, fixed

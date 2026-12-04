@@ -29,5 +29,8 @@ for (const why of ['', 'foot', 'top', 'foot+top']) assert.ok(whys.has(why), `no 
 assert.ok(cases.some(c => c.ends.linkedTop && c.ends.linkedTop[2] === c.ends.topTile[2] - 1));
 // a ladder's height from its mesh's bounds, as ladders.py height gives it (the game's GetHeight less the collision's box)
 assert.ok(heights.length >= 5);
-for (const c of heights) assert.ok(Math.abs(ladderHeight(c.bounds) - c.height) <= 1e-9, `${c.why}: ${ladderHeight(c.bounds)}`);
+for (const c of heights) {
+  const h = ladderHeight(c.bounds, c.size ?? null);
+  assert.ok(Math.abs(h - c.height) <= 1e-9, `${c.why}: ${h}`);
+}
 console.log(`ladders_test: ok (${cases.length} cases, ${heights.length} heights)`);

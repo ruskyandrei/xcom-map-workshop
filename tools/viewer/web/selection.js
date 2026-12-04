@@ -305,7 +305,8 @@ export function createSelection({ $, actorPose, allBuildings, AREA_SHOWN, areaOw
     const floors = off.size || gone.size ? new Set(data.tactical.floorTiles.filter(f => !off.has(f.actor) && !gone.has(f.actor)).map(f => f.tile.join(',')))
       : floorSet;
     const pose = placedPose(o, root.matrix, root.userData.sizeBy ?? null);
-    const ends = ladderEnds(pose.location, pose.rotation, ladderHeight(data.meshes[o.mesh].bounds), tileCorner(), new Set([...floors, ...added]));
+    const ends = ladderEnds(pose.location, pose.rotation, ladderHeight(data.meshes[o.mesh].bounds, root.userData.sizeBy ?? null),
+                            tileCorner(), new Set([...floors, ...added]));
     ends.newFloor = ends.climbs && [ends.footTile, ends.linkedTop].some(t => !floors.has(t.join(',')));
     return ends;
   }

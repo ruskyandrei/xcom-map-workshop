@@ -233,8 +233,8 @@ class FloorEdits:
 
     def ladder_ends(self, name, src, loc, rot, where, size=None):
         """A ladder copy's climb at its pose and size (`size`: its sizeBy, which stretches its height by the Z
-        multiplier as the game's GetHeight reads its scaled bounds; the climb's reach along its facing is the game's
-        own; ladders.ends against the export's floor tiles whose pieces are still there,
+        multiplier as the game's GetHeight reads its scaled bounds; the climb's reach along its facing and its lift
+        are not, the Build putting a ladder's size on its mesh component, native_copy.mesh_sized; ladders.ends against the export's floor tiles whose pieces are still there,
         floor_now, and the floor the project's own flat pieces are expected to give, added_floors): dict(foot, top) tiles, top being the linked top
         tile T′ that the Build rebuilds first, or None with the warning ladder-climb (the ladder is built all the same,
         as a piece with no climb: the check goes by drawn boxes, and warns rather than refuses). An end that counts on
@@ -244,8 +244,7 @@ class FloorEdits:
         height = ladders.height_of(dict(meshes=self.c.meshes), src)
         bounds = (self.c.meshes.get(src.get('mesh')) or {}).get('bounds')
         if size is not None and bounds:
-            kz = size[2]
-            height = ladders.height([bounds[0], bounds[1], bounds[2] * kz, bounds[3], bounds[4], bounds[5] * abs(kz)])
+            height = ladders.height(bounds, size)
         if not self.c.floors or not grid.get('origin') or height is None:
             self.c.warn('ladder-climb', 'the export of %s has no floor data to check %s\'s ends against: it is built with no '
                       'climb of its own' % (self.c.map, name), family='ladder', **where)

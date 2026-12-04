@@ -35,6 +35,7 @@ MIRRORED = 'XComDestructibleActor_104'  # a van's back panel the bar places mirr
 STOOL = 'XComDestructibleActor_100'     # a stool copied mirrored across its own Y
 STRIP = 'XComFracLevelActor_17'         # a fracturing floor strip copied three levels up, mirrored across its own X
 POD = 'XComLevelActor_350'              # a FogPod (its collision a simple box) copied unevenly: no collision in the game
+LADDER = 'XComLadder_3'                 # a ladder copied half as deep and 0.8 as tall: its size on its mesh component
 COMPONENT_OFFSET = ([0.0, 0.0, 16.0], [0, 4096, 0])
 
 
@@ -42,6 +43,16 @@ def component_matrix(p, ci):
     """A mesh component's own transform as the export reads it (its Translation, Rotation, Scale and Scale3D)."""
     return transform(p.effective(ci, 'Translation', [0, 0, 0]), p.effective(ci, 'Rotation', [0, 0, 0]),
                      [v * p.effective(ci, 'Scale', 1) for v in p.effective(ci, 'Scale3D', [1, 1, 1])])
+
+
+def drawn_height(p, actor):
+    """The height an actor's static meshes are drawn over, in the world."""
+    z = []
+    for ci in native_copy.subtree(p, actor):
+        if native_copy.static_mesh(p, ci) > 0:
+            m = lightmap_texels.world_matrix(p, ci)
+            z += list(lightmap_texels.component_mesh(p, ci)['positions'] @ m[2, :3] + m[2, 3])
+    return max(z) - min(z)
 
 
 class Pure(unittest.TestCase):
@@ -116,6 +127,8 @@ class SizedBuild(unittest.TestCase):
                         rotation=own(STRIP)[1], label=STRIP + '_copy4', sizeBy=[-1.0, 1.0, 1.0]),
             POD: dict(actor=POD, location=[-1296.0, -144.0, 16.0], rotation=[0, 0, 0], label=POD + '_copy5',
                       sizeBy=[2.0, 1.0, 0.5]),
+            LADDER: dict(actor=LADDER, location=[own(LADDER)[0][0], own(LADDER)[0][1] - 384, own(LADDER)[0][2]],
+                         rotation=own(LADDER)[1], label=LADDER + '_copy6', sizeBy=[0.5, 1.0, 0.8]),
         }
         out = folder / 'out'
         out.mkdir()
@@ -132,6 +145,8 @@ class SizedBuild(unittest.TestCase):
     def test_each_clone_reads_its_donors_scale_times_its_size(self):
         p, q = self.p, self.q
         for name, c in self.copies.items():
+            if name == LADDER:
+                continue        # (test_a_ladder_carries_its_size_on_its_mesh_component)
             with self.subTest(copy=name):
                 original, clone = p.by_name[PL + name], self.clone(name)
                 want = [a * k for a, k in zip(p.effective(original, 'DrawScale3D', [1.0, 1.0, 1.0]), c['sizeBy'])]
@@ -158,8 +173,9 @@ class SizedBuild(unittest.TestCase):
                         continue
                     want = np.array(multiply(actor, component_matrix(p, ci)))
                     self.assertTrue(np.allclose(lightmap_texels.world_matrix(q, clone_ci), want, atol=1e-3))
-                    # the component keeps its own transform: the keg's offset among them
-                    self.assertTrue(np.allclose(component_matrix(q, clone_ci), component_matrix(p, ci)))
+                    # the component keeps its own transform: the keg's offset among them (a ladder's carries the size)
+                    own = component_matrix(p, ci) if name != LADDER else component_matrix(p, ci) @ np.diag(c['sizeBy'] + [1.0])
+                    self.assertTrue(np.allclose(component_matrix(q, clone_ci), own))
                     # and the box the Build seeded and lists by is the one the sized copy draws
                     self.assertTrue(np.allclose(
                         native_copy.piece_box(q, self.clone(name), c['location'], c['rotation']),
@@ -167,6 +183,27 @@ class SizedBuild(unittest.TestCase):
         self.assertEqual(component_matrix(self.p, next(
             ci for ci in native_copy.subtree(self.p, self.p.by_name[PL + OFFSET]) if native_copy.static_mesh(self.p, ci) > 0)),
             transform(*COMPONENT_OFFSET, [1, 1, 1]))
+
+    def test_a_ladder_carries_its_size_on_its_mesh_component(self):
+        """Long War's patches set every ladder's DrawScale3D back when the battle loads (EXP-03, EXP-119): a ladder's
+        copy keeps the donor's DrawScale3D, and its mesh component's Scale3D is the donor's times the size."""
+        p, q, c = self.p, self.q, self.copies[LADDER]
+        original, clone = p.by_name[PL + LADDER], self.clone(LADDER)
+        self.assertTrue(np.allclose(q.effective(clone, 'DrawScale3D', [1.0, 1.0, 1.0]),
+                                    p.effective(original, 'DrawScale3D', [1.0, 1.0, 1.0])))
+        section = self.sections[LADDER]
+        self.assertTrue(np.allclose(section['drawScale3D'], p.effective(original, 'DrawScale3D', [1.0, 1.0, 1.0])))
+        comps = [(p.by_name[old], ci) for old, ci in section['exports'].items() if p.cls(p.by_name[old]) in native_copy.MESH_COMPONENTS]
+        self.assertTrue(comps)
+        for ci, clone_ci in comps:
+            want = [v * k for v, k in zip(p.effective(ci, 'Scale3D', [1.0, 1.0, 1.0]), c['sizeBy'])]
+            self.assertTrue(np.allclose(q.effective(clone_ci, 'Scale3D', [1.0, 1.0, 1.0]), want, atol=1e-6))
+            self.assertTrue(np.allclose(section['meshScale3D'][q.name(clone_ci)], want, atol=1e-6))
+        self.assertTrue(native_copy.mesh_sized(p, original, c['sizeBy']))
+        self.assertFalse(native_copy.mesh_sized(p, original, None))
+        self.assertFalse(native_copy.mesh_sized(p, p.by_name[PL + POD], [2.0, 1.0, 0.5]))
+        # the game's GetHeight reads the scaled bounds: 0.8 as tall
+        self.assertAlmostEqual(drawn_height(q, clone) / drawn_height(p, original), 0.8, places=3)
 
     def test_the_original_sized_alone_is_hidden_and_its_copy_stands_in_its_place(self):
         q, s = self.q, self.sections[ORIGINAL]

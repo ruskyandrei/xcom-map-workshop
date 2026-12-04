@@ -1,5 +1,5 @@
 {
- "about": "A ladder's climb ends against the floor tiles: the cases tools/viewer/ladders.py ends (test_ladders.py) and web/ladders.js ladderEnds (ladders_test.mjs) both give, so the inspector's end marks and the compiler's climb warning cannot part. The tiles, the linked top and the verdicts are exact; the points to 1e-9. rotation is a rotator [pitch, yaw, roll] (65536 a turn), height the ladder's height (ladders.py height, web/ladders.js ladderHeight); heights: a mesh's bounds (origin, extent, radius) and the height they give, the game's GetHeight less the collision's own box, origin the corner the game counts the tiles from, floors the tiles [x, y, z] with floor.",
+ "about": "A ladder's climb ends against the floor tiles: the cases tools/viewer/ladders.py ends (test_ladders.py) and web/ladders.js ladderEnds (ladders_test.mjs) both give, so the inspector's end marks and the compiler's climb warning cannot part. The tiles, the linked top and the verdicts are exact; the points to 1e-9. rotation is a rotator [pitch, yaw, roll] (65536 a turn), height the ladder's height (ladders.py height, web/ladders.js ladderHeight); heights: a mesh's bounds (origin, extent, radius), a sized ladder's sizeBy where it has one (its Z stretches the box; the climb's offsets are not scaled, the Build putting a ladder's size on its mesh component), and the height they give, the game's GetHeight less the collision's own box, origin the corner the game counts the tiles from, floors the tiles [x, y, z] with floor.",
  "cases": [
   {"why": "facing +x (no turn): floor at the foot and at the top, so it climbs", "location": [500, 300, 0], "rotation": [0, 0, 0], "height": 192, "origin": [-1000.0, -2000.0, 0.0], "floors": [[15, 23, 0], [16, 23, 3]], "ends": {"top": [576.0, 300.0, 200.0], "foot": [484.0, 300.0, 8.0], "topTile": [16, 23, 3], "footTile": [15, 23, 0], "linkedTop": [16, 23, 3], "footFloor": true, "climbs": true, "why": []}},
   {"why": "the top's tile has no floor and the one under it has: that one is the linked top", "location": [500, 300, 0], "rotation": [0, 0, 0], "height": 192, "origin": [-1000.0, -2000.0, 0.0], "floors": [[15, 23, 0], [16, 23, 2]], "ends": {"top": [576.0, 300.0, 200.0], "foot": [484.0, 300.0, 8.0], "topTile": [16, 23, 3], "footTile": [15, 23, 0], "linkedTop": [16, 23, 2], "footFloor": true, "climbs": true, "why": []}},
@@ -22,6 +22,9 @@
   {"why": "a box straddling its origin by less than a unit: the same", "bounds": [0, 0, 0.5, 30, 20, 95, 101], "height": 192},
   {"why": "a box starting 33.7 over its origin, as SupplyShipLadder_448: 450.1 (2 x (extent + 1) gave 417.4)", "bounds": [0, 0, 241.4, 30, 20, 207.7, 260], "height": 450.1},
   {"why": "a box from well over its origin", "bounds": [0, 0, 200, 10, 10, 40, 45], "height": 241},
-  {"why": "a box wholly under its origin", "bounds": [0, 0, -150, 10, 10, 40, 45], "height": 191}
+  {"why": "a box wholly under its origin", "bounds": [0, 0, -150, 10, 10, 40, 45], "height": 191},
+  {"why": "sized 0.8 as tall (as EXP-119's west ladder): the box stretched, 2 x (0.8 x extent + 1)", "bounds": [0, 0, 0, 30, 20, 95, 101], "size": [1, 1, 0.8], "height": 154},
+  {"why": "sized half as deep and twice as wide: the height is the unsized one", "bounds": [0, 0, 0, 30, 20, 95, 101], "size": [0.5, 2, 1], "height": 192},
+  {"why": "mirrored upside down (Z -1) from well over its origin: the box now under it", "bounds": [0, 0, 200, 10, 10, 40, 45], "size": [1, 1, -1], "height": 241}
  ]
 }
