@@ -245,7 +245,8 @@ MAX_LEAN = 1.0 / math.tan(math.radians(15.0))   # the lean of a mitre at a 30-de
 LEAN_MARGIN = 2.0           # units: what a leaning end's reach keeps clear of the cells and gaps further in
 SHORTEST = 1.0              # units: the least length a free wall's solid keeps at every place across it
 MIN_STRIP = 1.0             # units: a post's strip shorter than this on the solid is none, a gap narrower is closed
-MAX_POSTS = 64              # a wall's strips at most
+SOLID_LEAST = 1e-3          # units: a part of a strip narrower or shorter than this beside its wall's gaps is no solid
+MAX_POSTS = 64              # a wall's strips at most (each piece's, for a wall the Build cuts into pieces)
 
 
 def is_free(wall):
@@ -699,8 +700,11 @@ def solid_wall(wall, R=None):
             openings.append(dict(x0=a, x1=b, z0=float(o['z0']), z1=float(o['z1'])))
     out = dict(wall, x0=x0, x1=x1, openings=openings, **({'lean': lean} if lean else {}))
     if 'posts' in wall:
-        # (its posts' strips as they are made: none left, no posts at all, so the wall is made as one with none)
-        strips = post_strips(posts_of(wall), x0, x1, lean, reach_of(R) if lean else 0.0)
+        # (its posts' strips as they are made: none left, or none with any of the solid in it (a strip inside a gap),
+        # no posts at all, so the wall is made as one with none)
+        R = R or shaped(wall)
+        strips = [s for s in post_strips(posts_of(wall), x0, x1, lean, reach_of(R) if lean else 0.0)
+                  if strip_solid(s, openings, float(R['bottom']), float(R['top']))]
         if strips:
             out['posts'] = strips
         else:
@@ -708,28 +712,53 @@ def solid_wall(wall, R=None):
     return out
 
 
-def posts_of(wall):
-    """A wall's posts' strips as its numbers give them (`posts`: [[a, b]], a < b, finite, at most MAX_POSTS; left
-    out, none), checked: NumbersError (code 'posts') when malformed."""
-    posts = wall.get('posts') or []
-    if not (isinstance(posts, list) and len(posts) <= MAX_POSTS and all(
+def posts_of(wall, most=MAX_POSTS):
+    """A wall's posts' strips as its numbers give them (`posts`: [[a, b]], a < b, finite, at most `most` (a piece's
+    MAX_POSTS; None, any number: a wall the Build cuts into pieces has its count checked piece by piece); left out,
+    none), checked: NumbersError (code 'posts') when malformed, any value but a list included."""
+    posts = wall.get('posts', [])
+    if not (isinstance(posts, list) and (most is None or len(posts) <= most) and all(
             isinstance(s, (list, tuple)) and len(s) == 2 and all(map(_finite, s)) and s[0] < s[1] for s in posts)):
-        raise NumbersError('posts', "a wall's posts are up to %d strips [a, b] along it, a under b (it has %r)"
-                           % (MAX_POSTS, posts))
+        raise NumbersError('posts', "a wall's posts are a list of up to %d strips [a, b] along it, a under b (it has "
+                           '%r)' % (MAX_POSTS, posts))
     return [(float(a), float(b)) for a, b in posts]
 
 
+def strip_solid(strip, openings, zb, zt):
+    """Whether a post's strip [a, b] holds any of the wall's solid between its bottom `zb` and top `zt`: a part of it
+    no opening ({x0, x1, z0, z1}) covers, wider and taller than SOLID_LEAST. tools/editor/wall_posts.held_strips asks
+    it too (walls.js stripSolid is the page's twin)."""
+    a, b = float(strip[0]), float(strip[1])
+    xs = sorted({a, b} | {float(o[k]) for o in openings for k in ('x0', 'x1') if a < float(o[k]) < b})
+    for lo, hi in zip(xs, xs[1:]):
+        if hi - lo <= SOLID_LEAST:
+            continue
+        m = (lo + hi) / 2
+        z = zb
+        for z0, z1 in sorted((float(o['z0']), float(o['z1'])) for o in openings if float(o['x0']) < m < float(o['x1'])):
+            if z0 - z > SOLID_LEAST:
+                return True
+            z = max(z, z1)
+        if zt - z > SOLID_LEAST:
+            return True
+    return False
+
+
 def post_strips(strips, x0, x1, lean=None, reach=0.0):
-    """The strips a wall's posts are made of (the module's docstring, posts): each cut to its solid x0..x1 on its
-    frame's line, one left shorter than MIN_STRIP gone and one that stops short of an end by less reaching it; one
-    within a leaning end's reach (its lean times `reach`, reach_of, and LEAN_MARGIN) of that end grown to the end and
-    that far in, so nothing but the end lies within the reach (as _end_columns keeps it); then those that overlap or
-    stand less than MIN_STRIP apart made one. [[a, b]], in order."""
+    """The strips a wall's posts are made of (the module's docstring, posts): each cut to its solid on its frame's
+    line, x0..x1, or as far as a leaning end reaches past it (its lean times `reach`, reach_of: the end's outer corner
+    stands there), one left shorter than MIN_STRIP gone; then cut to x0..x1, one that stops short of an end by less
+    reaching it; one within a leaning end's reach (its lean times `reach`, and LEAN_MARGIN) of that end grown to the
+    end and that far in, so nothing but the end lies within the reach (as _end_columns keeps it); then those that
+    overlap or stand less than MIN_STRIP apart made one. [[a, b]], in order."""
+    past = [abs(slope) * reach if abs(slope) > 1e-9 else 0.0 for slope in (lean or (0.0, 0.0))]
     out = []
     for a, b in strips:
-        a, b = max(a, x0), min(b, x1)
+        a, b = max(a, x0 - past[0]), min(b, x1 + past[1])
         if b - a < MIN_STRIP:
             continue
+        # (a strip wholly past a leaning end's line is grown from the end below)
+        a, b = max(a, x0), min(b, x1)
         a, b = (x0 if a - x0 < MIN_STRIP else a), (x1 if x1 - b < MIN_STRIP else b)
         for end, slope in enumerate(lean or ()):
             s = abs(slope) * reach + LEAN_MARGIN
@@ -824,7 +853,9 @@ def cells(wall, R=None):
             pieces = [q for piece in pieces for q in beside_strips(piece, strips)]
         for o in wall.get('openings', ()):
             pieces = [q for piece in pieces for q in cut_opening(piece, o)]
-        out += [(s, q) for q in pieces]
+        # (a wall with posts: a piece its cell's seed lies outside, which a strip or a gap parted from the seed, is
+        # centred on its own middle, so Break's blasts (made_blasts.hidden) take it where it is)
+        out += [(s if not strips or in_poly(s, q) else middle(q), q) for q in pieces]
     if strips:
         out += post_cells(wall, strips, R)
     corners = [(o[a], o[b]) for o in wall.get('openings', ()) for a in ('x0', 'x1') for b in ('z0', 'z1')]
@@ -833,18 +864,41 @@ def cells(wall, R=None):
     return [(s, insert_points(q, every)) for s, q in out]
 
 
+def in_poly(p, poly):
+    """Whether the point p (x, z) lies in the convex polygon `poly` ([((x, z), tag)]), its edges included."""
+    pts = [q for q, _ in poly]
+    side = 0
+    for (ax, az), (bx, bz) in zip(pts, pts[1:] + pts[:1]):
+        cross = (bx - ax) * (p[1] - az) - (bz - az) * (p[0] - ax)
+        if abs(cross) <= 1e-6 * max(1.0, math.hypot(bx - ax, bz - az)):
+            continue
+        if side and (cross > 0) != (side > 0):
+            return False
+        side = cross
+    return True
+
+
+def middle(poly):
+    """The middle of a convex polygon's corners (inside it)."""
+    pts = [q for q, _ in poly]
+    return (sum(x for x, _ in pts) / len(pts), sum(z for _, z in pts) / len(pts))
+
+
 def storey_bands(R):
-    """The heights a post's strip is cut at, bottom to top: its storeys (R['storey'], counted from the floor at 0)
+    """The heights a post's strip is cut at, bottom to top: its storeys (R['storey'], counted from the floor at 0 up
+    and down: the floors over it and under it, not the one it stands on, whose skirt under it is its first storey's)
     between the wall's bottom and top. [(z0, z1)]."""
     zb, zt, storey = float(R['bottom']), float(R['top']), float(R.get('storey') or STOREY_HEIGHT)
-    zs = [zb] + [storey * k for k in range(1, int(zt // storey) + 1) if zb + MIN_STRIP < storey * k < zt - MIN_STRIP] + [zt]
+    zs = [zb] + [storey * k for k in range(math.floor(zb / storey), math.floor(zt / storey) + 1)
+                 if k and zb + MIN_STRIP < storey * k < zt - MIN_STRIP] + [zt]
     return list(zip(zs, zs[1:]))
 
 
 def post_seeds(pts, wall, strips, R):
     """The cells' seeds `pts` of a wall with posts: those in a strip left out (its strip is cut into its own
-    fragments), and a stretch between strips (or a strip and an end) with no seed left given one at its middle in
-    each storey, where that is not in a gap, so it has cells."""
+    fragments), and a stretch between strips (or a strip and an end) with no seed left given one in each storey: at
+    its middle, or where that is in a gap at the middle of the largest part of the stretch's storey the gaps leave
+    (a strip of wall over a doorway), so it has cells."""
     kept = [p for p in pts if not any(a - EPS <= p[0] <= b + EPS for a, b in strips)]
     edges = [float(wall['x0'])] + [v for a, b in strips for v in (a, b)] + [float(wall['x1'])]
     for lo, hi in zip(edges[::2], edges[1::2]):
@@ -852,6 +906,11 @@ def post_seeds(pts, wall, strips, R):
             continue
         for za, zc in storey_bands(R):
             p = ((lo + hi) / 2, (za + zc) / 2)
+            if _in_gap(p, wall):
+                parts = [[((lo, za), 'cut'), ((hi, za), 'cut'), ((hi, zc), 'cut'), ((lo, zc), 'cut')]]
+                for o in wall.get('openings', ()):
+                    parts = [q for part in parts for q in cut_opening(part, o)]
+                p = middle(max(parts, key=area)) if parts else p
             if not _in_gap(p, wall):
                 kept.append(p)
     return kept
