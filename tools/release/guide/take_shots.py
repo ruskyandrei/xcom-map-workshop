@@ -27,10 +27,11 @@ that Build: it comes after the project manager's shot, whose queue may have bake
 Some shots take more than one picture: project-menu also the Map menu and the Game menu (map-menu, game-menu),
 diagonal also the Add panel's new mark (diagonal-add), prefab-builder the Prefab button's menu and the Add panel's
 This prefab tab (prefab-menu, this-prefab), looks the Bar in the Neutral look, the Game look and the Game look at noon
-(look-neutral, look-game, look-noon), map-sun the Map settings window's Fog and colour section too (fog-colour), and
-made-walls also the look picker (look-picker), whose cards' pictures the page draws and the server keeps, so a
-first run on a cache without them waits until every wall look's picture is drawn (some hundreds: minutes), and the
-picture shows the picker without its "Drawing pictures" count. made-walls and texture-mapping each draw the same two
+(look-neutral, look-game, look-noon), map-sun the Map settings window's Fog and colour section too (fog-colour), mirror
+a car before and after Mirror X (mirror-before, mirror-after), and made-walls also the look picker (look-picker), whose
+cards' pictures the page draws and the server keeps, so a first run on a cache without them waits until every wall
+look's picture is drawn (some hundreds: minutes), and the picture shows the picker without its "Drawing pictures"
+count. made-walls and texture-mapping each draw the same two
 walls under fine snap, meeting in a mitred corner (made_corner), and undo them after.
 
 The server's answers that would name a folder of this computer are replaced by a usual install's (typical()).
@@ -54,6 +55,11 @@ KEG_A, KEG_B, KEG_C = (ACTOR % ('XComDestructibleActor_%s' % n) for n in ('157',
 SUV = ACTOR % 'XComDestructibleActor_14'
 DUMPSTER = ACTOR % 'XComDestructibleActor_61'            # one of the Bar's six Dumpster_A
 VAN_CAB = ACTOR % 'XComDestructibleActor_527'            # the Bar's delivery van's cab (its body)
+# the Size tool's shot: a diner table in the bar's back room, its far end dragged out toward the claw machine by four
+# steps of 24 (its own Y, the world's X); the Mirror shots: the car park's sedan with its passenger door open (its body,
+# with its glass and doors linked to it)
+SIZE_TABLE, SIZE_FACE, SIZE_STEPS = ACTOR % 'XComDestructibleActor_252', '21', 4
+MIRROR_CAR = ACTOR % 'XComDestructibleActor_55'
 # the mission objects' shot: a council bomb's map and the stream with its bomb and power nodes
 BOMB_MAP, BOMB_STREAM = 'URB_SlaughterhouseA', 'URB_Slaughterhouse_Stream'
 # the project manager's shot: the demo saved again under these names, each with one more edit (the last never built)
@@ -289,8 +295,8 @@ class Shots:
     def rail(self):
         self.page.mouse.move(WIDTH / 2, HEIGHT / 2)      # (off the Views button, whose list shows under the pointer)
         self.page.wait_for_timeout(300)
-        controls = ('#editOff', '#editMove', '#editRotate', '#editBox', '#editAdd', '#viewsButton', '#editSpace', '#editPivot',
-                    '#editSnap', '#editLinked', '#selected')
+        controls = ('#editOff', '#editMove', '#editRotate', '#editSize', '#editBox', '#editAdd', '#viewsButton', '#editSpace',
+                    '#editPivot', '#editSnap', '#editLinked', '#selected')
         marks = [dict(n=k + 1, sel=s, side='right', gap=20) for k, s in enumerate(controls)]
         self.shot('rail', marks, clip=self.around('#rail', pad=(8, 8, 40, 8)))
 
@@ -391,8 +397,8 @@ class Shots:
         page.evaluate("document.getElementById('sourceDetails').open = true; document.getElementById('poseBox').open = true; document.getElementById('flagsBox').open = false")
         page.set_viewport_size(dict(width=WIDTH, height=TALL))      # the panel with its source fields is taller than the window
         page.wait_for_timeout(800)
-        rows = [(1, '#details'), (2, '#editCopy'), (3, '#alignBox .alignto'), (4, '#flagsBox summary'), (5, '#posX'), (6, '#rotP'),
-                (7, '#sourceDetails summary'), (8, '#copyPaths')]
+        rows = [(1, '#details'), (2, '#editCopy'), (3, '#pieceBreak'), (4, '#alignBox .alignto'), (5, '#flagsBox summary'), (6, '#posX'),
+                (7, '#rotP'), (8, '#poseBox .mirrorrow'), (9, '#sizeBox .sizerow'), (10, '#sourceDetails summary'), (11, '#copyPaths')]
         self.shot('piece-panel', self.panel_rows('#inspector', rows), clip=self.around('#inspector', pad=(40, 8, 8, 8)))
         page.evaluate("document.getElementById('sourceDetails').open = false")
         page.set_viewport_size(dict(width=WIDTH, height=HEIGHT))
@@ -518,6 +524,78 @@ class Shots:
         page.locator('#alignTurn').uncheck()
         self.select(KEG_A)
         page.keyboard.press('Control+Shift+G')
+        page.evaluate('viewer.select(null)')
+
+    def size_tool(self):
+        """The Size tool (H) on a diner table under fine snap: the face at its far end dragged out by four steps of 24 and
+        held there, its handle lit and the opposite face's staying, with the hint and the panel's Size section following
+        the drag. Esc puts it back: nothing is changed."""
+        page = self.page
+        page.evaluate('viewer.select(null)')
+        snap, steps = page.evaluate('viewer.gizmo.snap'), page.evaluate('viewer.gizmo.undoDepth()')
+        page.evaluate("viewer.setSnapMode('fine')")
+        table = self.id(SIZE_TABLE)
+        self.select(SIZE_TABLE)
+        b = page.evaluate('id => viewer.pieceBox(id)', table)
+        self.camera([(b[0] + b[1]) / 2 + 60, (b[2] + b[3]) / 2 - 40, 40], [420, -560, 520])
+        page.evaluate('document.activeElement?.blur?.()')
+        page.keyboard.press('h')
+        self.settle(2000)
+        handles = {h['key']: h for h in page.evaluate('viewer.sizeHandles()')}
+        face, other = SIZE_FACE, SIZE_FACE[0] + ('1' if SIZE_FACE.endswith('-1') else '-1')
+        if {face, other} - set(handles): raise SystemExit('the table shows no size handle %s: %s' % (face, sorted(handles)))
+        field = {'X': '#sizeX', 'Y': '#sizeY', 'Z': '#sizeZ'}[handles[face]['axis']]       # (the panel's field for that axis)
+        length = float(page.locator(field).input_value())
+        (x, y), (ox, oy) = handles[face]['screen'], handles[other]['screen']
+        d = ((x - ox) ** 2 + (y - oy) ** 2) ** 0.5
+        ux, uy = (x - ox) / d, (y - oy) / d
+        # (the face drawn out a few pixels at a time until it has gone the steps: Snap holds it there)
+        page.mouse.move(x, y)
+        page.mouse.down()
+        for k in range(1, 400):
+            page.mouse.move(x + ux * 3 * k, y + uy * 3 * k)
+            if float(page.locator(field).input_value()) >= length + 24 * SIZE_STEPS - 0.01: break
+        else: raise SystemExit('the table\'s face did not go %d steps' % SIZE_STEPS)
+        page.mouse.move(x + ux * (3 * k + 4), y + uy * (3 * k + 4))
+        self.settle(1500)
+        handles = {h['key']: h for h in page.evaluate('viewer.sizeHandles()')}
+        at = lambda key, r=9: [handles[key]['screen'][0] - r, handles[key]['screen'][1] - r, 2 * r, 2 * r]   # noqa: E731
+        marks = [dict(n=1, sel='#editSize', side='right', gap=20),
+                 dict(n=2, rect=at(face), side='bottom', gap=50, inset=3),
+                 dict(n=3, rect=at(other), side='top', gap=50, inset=3),
+                 dict(n=4, sel='#dragHint', side='bottom', gap=18)]
+        marks += self.panel_rows('#inspector', [(5, '#sizeBox .sizerow'), (6, '#sizeBox .sizefactors'), (7, '#sizeBox .sizefoot')])
+        self.shot('size-tool', marks, resize=0.75)
+        page.keyboard.press('Escape')
+        page.mouse.up()
+        if page.evaluate('id => viewer.sizeOf(id)', table) or page.evaluate('viewer.gizmo.undoDepth()') != steps:
+            raise SystemExit('Esc did not put the table back')
+        page.keyboard.press('g')
+        page.evaluate('mode => viewer.setSnapMode(mode)', snap)
+        page.evaluate('viewer.select(null)')
+
+    def mirror(self):
+        """The car park's sedan with its passenger door open, picked (the gizmo at its pivot), before and after Mirror X
+        (Alt+X): the plane through its pivot square to the world's X, its open door now on the other side and its
+        number plate reading backwards (mirror-before, mirror-after). Undone after."""
+        page = self.page
+        page.evaluate('viewer.select(null)')
+        steps = page.evaluate('viewer.gizmo.undoDepth()')
+        car = self.id(MIRROR_CAR)
+        self.select(MIRROR_CAR)
+        page.keyboard.press('g')
+        b = page.evaluate('id => viewer.pieceBox(id)', car)
+        self.camera([(b[0] + b[1]) / 2 - 40, (b[2] + b[3]) / 2 + 20, 40], [180, -430, 380])
+        clip = dict(x=170, y=120, width=940, height=640)       # (clear of the piece panel)
+        self.settle(3000)
+        self.shot('mirror-before', clip=clip, resize=0.5)
+        page.evaluate('document.activeElement?.blur?.()')
+        page.keyboard.press('Alt+X')
+        page.wait_for_function('n => viewer.gizmo.undoDepth() === n + 1', arg=steps)
+        page.evaluate("document.getElementById('dragHint').hidden = true")
+        self.settle(2000)
+        self.shot('mirror-after', clip=clip, resize=0.5)
+        self.undo_to(steps)
         page.evaluate('viewer.select(null)')
 
     def add(self):
@@ -1750,9 +1828,9 @@ def prefab_test_shot(browser, server, out):
 # the manager runs builds and leaves its projects saved, view-options opens the demo project again and builds it with
 # baking, and prefab-builder, mission-objects and diagonal open other pages: they come
 # last (project-menu also takes map-menu and game-menu; made-walls also takes look-picker; looks takes look-neutral,
-# look-game and look-noon; map-sun also takes fog-colour; prefab-builder also takes this-prefab, its first picture being
-# prefab-menu; diagonal also takes diagonal-add)
-ORDER = ('window', 'header', 'rail', 'views-list', 'build-menu', 'dock', 'project-menu', 'map-browser', 'piece-panel', 'flags', 'prop-broken', 'box-select', 'group-align', 'add', 'add-large', 'add-all', 'prefabs', 'open-prefabs', 'prefab-test', 'lights',
+# look-game and look-noon; map-sun also takes fog-colour; mirror takes mirror-before and mirror-after; prefab-builder
+# also takes this-prefab, its first picture being prefab-menu; diagonal also takes diagonal-add)
+ORDER = ('window', 'header', 'rail', 'views-list', 'build-menu', 'dock', 'project-menu', 'map-browser', 'piece-panel', 'flags', 'prop-broken', 'box-select', 'group-align', 'size-tool', 'mirror', 'add', 'add-large', 'add-all', 'prefabs', 'open-prefabs', 'prefab-test', 'lights',
          'landing-zones', 'effects', 'effects-switches', 'effect-values', 'add-effects', 'spawns', 'spawns-volume', 'spawns-switches', 'map-grid', 'looks', 'map-sun', 'sun-marker', 'build', 'play', 'floors', 'buildings', 'cover-blocks',
          'made-walls', 'texture-mapping', 'made-ground', 'clear-map', 'missions', 'map-picture', 'squad',
          'manager', 'save-as', 'view-options', 'prefab-builder', 'mission-objects', 'diagonal')
