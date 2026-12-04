@@ -605,7 +605,8 @@ def _assemble(shell, faces, members, template, part_key):
     records = [dict(centre=centre, neighbours=[], dims=[])]
     guid = hashlib.md5(('shell|' + canonical(shell) + part_key).encode()).digest()
     try:
-        return made_mesh.assemble(share, records, template, R, guid, slots=len(shell['skins']), what='a shape')
+        return made_mesh.assemble(share, records, template, R, guid, slots=len(shell['skins']), what='a shape',
+                                  slivers_centred=True)
     except ValueError as error:
         raise ShellError('vertices', str(error))
 

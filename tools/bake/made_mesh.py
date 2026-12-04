@@ -117,6 +117,35 @@ def collinear_corner(points):
     return False
 
 
+SLIVER_AREA, SLIVER_ANGLE = 0.01, 0.5      # the shape checks' G8: a triangle under this area, or a corner under this
+
+
+def sliver_fan(points):
+    """Whether fanning the flat polygon `points` from its first corner makes a triangle the shape checks call a sliver
+    (G8: under SLIVER_AREA, or a corner under SLIVER_ANGLE degrees on a triangle longer than a unit): a long curved
+    edge of many short stretches, a plate's or a cut's (S8's high top), a corner nearly on the line of its
+    neighbours. A face of four corners is only for a triangle under SLIVER_AREA: a thin quad is as thin fanned from
+    its centre (a fine profile's run), and twice the triangles."""
+    if len(points) < 4:
+        return False
+    p0 = points[0]
+    for b, c in zip(points[1:-1], points[2:]):
+        e = (_sub(b, p0), _sub(c, b), _sub(p0, c))
+        cr = _cross(e[0], _sub(c, p0))
+        area = math.sqrt(_dot(cr, cr)) / 2
+        if area < SLIVER_AREA:
+            return True
+        lens = [math.sqrt(_dot(v, v)) for v in e]
+        if len(points) < 5 or max(lens) <= 1.0:
+            continue
+        for k in range(3):
+            u, v = e[(k + 2) % 3], e[k]
+            cos = -_dot(u, v) / max(lens[(k + 2) % 3] * lens[k], 1e-12)
+            if math.degrees(math.acos(max(-1.0, min(1.0, cos)))) < SLIVER_ANGLE:
+                return True
+    return False
+
+
 def tangent_frame(points, uvs, normal):
     """The tangent (the direction u grows along the face, made square to the normal) and the binormal's sign (1 when
     cross(normal, tangent) runs the way v grows), as UE3 keeps them."""
@@ -136,14 +165,16 @@ def tangent_frame(points, uvs, normal):
     return t, sign
 
 
-def assemble(faces, records, template, R, guid, slots=6, what='a mesh'):
+def assemble(faces, records, template, R, guid, slots=6, what='a mesh', slivers_centred=False):
     """The fractured mesh (gen_mesh's form) of the polygons `faces` (Faces: each with its slot, fragment, uv0, chart and
     chart coordinates, and optionally a colour for each corner, else the recipe's outside or interior colour) and the
     fragment records `records` ([dict(centre (x, y, z), neighbours, dims)]), on the donor's decoded mesh `template`,
     with the recipe `R`'s lightmap packing and colours, `slots` sections and the tail's `guid`: dict(mesh, fragments
     (their boxes), lightmapRect, counts). frac_wall.build and frac_slab.build make theirs with it. A template with no
     `fractured` (a plain static mesh's: ground.py's shapes) gives a plain mesh: one record, its sections without
-    fragment runs, its collision triangles' values their slots."""
+    fragment runs, its collision triangles' values their slots. `slivers_centred` (made shapes): a face that would fan
+    into slivers from its first corner (sliver_fan) is fanned from its centre; walls, slabs and ground shapes keep
+    their fans, byte for byte."""
     L = R['lightmap']
     plain = template.get('fractured') is None
     origins, rect = pack_rect(faces.charts, L['density'], L['margin'], L['block'])
@@ -170,10 +201,10 @@ def assemble(faces, records, template, R, guid, slots=6, what='a mesh'):
                 u0, v0 = origins[poly['chart']]
                 density = faces.charts[poly['chart']][2]
                 uv0s, cuvs = poly['uv0'], poly['cuv']
-                if collinear_corner(pts):
-                    # a corner on a straight run (where a neighbour's corner meets this edge): fanned from the centre,
-                    # so no triangle is a sliver of no area. Everything here is affine on the face: the centre's
-                    # values are the corners' means
+                if collinear_corner(pts) or (slivers_centred and sliver_fan(pts)):
+                    # a corner on a straight run (where a neighbour's corner meets this edge), or a fan from the first
+                    # corner that would leave slivers: fanned from the centre, so no triangle is a sliver of no area.
+                    # Everything here is affine on the face: the centre's values are the corners' means
                     def mean(rows):
                         return tuple(sum(r[k] for r in rows) / len(rows) for k in range(len(rows[0])))
                     pts = [mean(pts)] + list(pts)
