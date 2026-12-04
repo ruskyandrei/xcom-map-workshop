@@ -21,6 +21,9 @@
 //   when set, so the state of a piece without it reads as it always has.
 // - state: a prop built already broken, 'damaged' or 'destroyed' (the broken props plan, S21; a root's propState); a key
 //   of the state only when set, as hidesWithFloor, and never on a piece made from numbers.
+// - sizeBy: a piece sized or mirrored (the size tool plan; schema 14): [x, y, z] over its actor's own scale in its own
+//   axes, a negative axis mirroring (a root's userData.sizeBy, gizmo.js); a key of the state only where it is not 1 on
+//   each axis (project.js sizeOrNull), and never on a piece made from numbers.
 // A piece as the page holds it (its source: the export's record of a map's piece, or an added piece's) and the original
 // it stands for, plain exports at the top: whether it is a streamed piece (isStream), the original it is or was
 // copied from (fromOf) and a map's own piece's key in a project (sourceKey: its overrides').
@@ -29,7 +32,7 @@
 // made_looks_wiring.js) read a state from a root (stateOfRoot), write it into a record (recordFields, through
 // recordOf) and make a piece of a record's (stateOf, through optionsOf).
 import { keptValues } from './effects_rules.js';
-import { PROP_STATES, targetKey } from './project.js';
+import { PROP_STATES, sizeOrNull, targetKey } from './project.js';
 
 // Pieces of the packages a mission streams into the map (LWR's patches, mission objects): shown for reference, never
 // edited (a project edits the map's own pieces; the Build makes nothing of theirs).
@@ -43,7 +46,7 @@ export const sourceKey = o => targetKey({ package: o.sourcePackage, level: o.lay
  * any other is a newer editor's, carried as the file has it (the builder's document, prefabs.py `carried`). */
 export const PIECE_FIELDS = new Set(['actor', 'from', 'components', 'location', 'rotation', 'prefab', 'partner', 'tinted',
   'recipe', 'template', 'light', 'cover', 'id', 'flags', 'kind', 'effect', 'sound', 'generated', 'blasts', 'breaksFurther',
-  'hidesWithFloor', 'state']);
+  'hidesWithFloor', 'state', 'sizeBy']);
 /** The kinds of piece made from numbers (one piece each). */
 export const MADE_KINDS = new Set(['fracWall', 'fracSlab', 'ground']);
 
@@ -53,25 +56,27 @@ const objectOrNull = v => (v && typeof v === 'object' && !Array.isArray(v) ? v :
 /** A piece's state, every key given and none shared with what it was made from. A made piece's blasts are its
  * generated's, so `blasts` and `breaksFurther` stay off it; breaksFurther goes with blasts only. */
 export function pieceState({ tinted = false, flags = null, generated = null, blasts = null, breaksFurther = false,
-                             hidesWithFloor = false, state = null } = {}) {
-  const made = objectOrNull(generated), broken = !made && Array.isArray(blasts) && blasts.length > 0;
+                             hidesWithFloor = false, state = null, sizeBy = null } = {}) {
+  const made = objectOrNull(generated), broken = !made && Array.isArray(blasts) && blasts.length > 0, size = made ? null : sizeOrNull(sizeBy);
   return { tinted: tinted === true, flags: objectOrNull(flags) ? { ...flags } : null, generated: made ? structuredClone(made) : null,
            blasts: broken ? cloneBlasts(blasts) : null, breaksFurther: broken && breaksFurther === true,
            ...(hidesWithFloor === true ? { hidesWithFloor: true } : {}),
-           ...(!made && PROP_STATES.includes(state) ? { state } : {}) };
+           ...(!made && PROP_STATES.includes(state) ? { state } : {}),
+           ...(size ? { sizeBy: size } : {}) };
 }
 
 /** The state of a piece the page draws, from its root's userData ({ source, flags, blasts, breaksFurther,
- * hidesWithFloor, propState }): a map's own piece is tinted where it is a spawned preview piece, a copy where it was
- * made tinted. */
-export const stateOfRoot = ({ source, flags = null, blasts = null, breaksFurther = false, hidesWithFloor = false, propState = null }) => pieceState({
+ * hidesWithFloor, propState, sizeBy }): a map's own piece is tinted where it is a spawned preview piece, a copy where it
+ * was made tinted. Where userData has no size of its own (a source as the Add panel holds it), its source's. */
+export const stateOfRoot = ({ source, flags = null, blasts = null, breaksFurther = false, hidesWithFloor = false, propState = null,
+                              sizeBy = source?.sizeBy ?? null }) => pieceState({
   tinted: Boolean(source?.added?.tinted || source?.provenance?.type === 'spawn'), flags,
-  generated: source?.added?.generated ?? null, blasts, breaksFurther, hidesWithFloor, state: propState });
+  generated: source?.added?.generated ?? null, blasts, breaksFurther, hidesWithFloor, state: propState, sizeBy });
 
 /** A record's state: what a piece made from it holds (addedObject's options). A field it lacks gives the piece none. */
 export const stateOf = record => pieceState({ tinted: record?.tinted === true, flags: record?.flags ?? null,
   generated: record?.generated ?? null, blasts: record?.blasts ?? null, breaksFurther: record?.breaksFurther === true,
-  hidesWithFloor: record?.hidesWithFloor === true, state: record?.state ?? null });
+  hidesWithFloor: record?.hidesWithFloor === true, state: record?.state ?? null, sizeBy: record?.sizeBy ?? null });
 
 /** A state as a record's fields: only those it has, in one spelling (and in the order a project has always written
  * them, so a state keyed before reads the same). */
@@ -79,7 +84,8 @@ export function recordFields(state) {
   const s = pieceState(state ?? {});
   return { ...(s.tinted ? { tinted: true } : {}), ...(s.generated ? { generated: s.generated } : {}), ...(s.flags ? { flags: s.flags } : {}),
            ...(s.blasts ? { blasts: s.blasts } : {}), ...(s.breaksFurther ? { breaksFurther: true } : {}),
-           ...(s.hidesWithFloor ? { hidesWithFloor: true } : {}), ...(s.state ? { state: s.state } : {}) };
+           ...(s.hidesWithFloor ? { hidesWithFloor: true } : {}), ...(s.state ? { state: s.state } : {}),
+           ...(s.sizeBy ? { sizeBy: s.sizeBy } : {}) };
 }
 
 /** An added thing's record from what the page knows of it (a unit), in the one shape a project, a prefab and the

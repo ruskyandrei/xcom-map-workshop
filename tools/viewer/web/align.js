@@ -121,7 +121,7 @@ export function createAlign({ $, assemblyOf, copyablePieces, flashHint, floorBas
     if (units.length < 2 || (!axes.length && !turn)) return;
     const at = (b, k) => (by === 'min' ? b.min[k] : by === 'max' ? b.max[k] : (b.min[k] + b.max[k]) / 2);
     // the target's rotation (rotator units), as its Place fields show it
-    const rotation = turn ? placedPose(leadOf(ref).userData.source, leadOf(ref).matrix).rotation : null;
+    const rotation = turn ? placedPose(leadOf(ref).userData.source, leadOf(ref).matrix, leadOf(ref).userData.sizeBy ?? null).rotation : null;
     const goal = unitBox(ref), targets = [], before = [], after = [];
     let turned = 0, offPose = 0;
     for (const u of units) {

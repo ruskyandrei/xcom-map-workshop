@@ -179,7 +179,7 @@ export function createClipboard({ $, actorPose, addedEffect, addedLight, addedOb
     });
     const objs = clip.entries.map(e => {
       const { source, matrix } = e, placed = delta.clone().multiply(matrix), copy = copies.get(unitOf(e));
-      return addedObject(source, placed, optionsOf({ actor: copy.name, id: copy.entity, ...actorPose(source, placed),
+      return addedObject(source, placed, optionsOf({ actor: copy.name, id: copy.entity, ...actorPose(source, placed, stateOfEntry(e).sizeBy ?? null),
         prefab: linkTag(e),
         partner: copies.get(e.partner !== undefined ? e.partner : source.partner)?.name ?? null }, 'piece', stateOfEntry(e)));
     });
@@ -456,7 +456,9 @@ export function createClipboard({ $, actorPose, addedEffect, addedLight, addedOb
   // search for "floor" finds them).
   // (an added piece's source as it stands: its matrix and pose where it was moved to, so its row's picture and copy are
   // the piece as it is)
-  const liveSource = r => ({ ...r.userData.source, matrix: r.matrix.toArray(), ...placedPose(r.userData.source, r.matrix) });
+  // (and its size: a source's matrix carries its sizeBy, gizmo.js)
+  const liveSource = r => ({ ...r.userData.source, matrix: r.matrix.toArray(), sizeBy: r.userData.sizeBy ?? null,
+                             ...placedPose(r.userData.source, r.matrix, r.userData.sizeBy ?? null) });
   const pieceEntries = () => collectPieces({ roots, data, frameOf: s => actorMatrix(s.location, s.rotation).invert(), boundsOf,
     ...(builderMode ? { groups: gizmo.linkedGroups([...roots.values()].filter(r => r.userData.source.added)), live: liveSource }
                     : { groups: gizmo.linkedGroups([...roots.values()].filter(r => !r.userData.source.added)) }) })

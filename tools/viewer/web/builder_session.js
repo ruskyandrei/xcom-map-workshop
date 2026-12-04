@@ -24,7 +24,7 @@ import { gridMove, nearestGridPose } from './poserule.js';
 import { PREFAB_GRID_LEVELS, PREFAB_GRID_TOP, PREFAB_MAX_Z, PREFAB_MIN_Z, PREFAB_TILES, normalizePrefab,
          reconcilePrefab } from './prefab_document.js';
 import { api as prefabApi, newPrefab } from './prefabs.js';
-import { uuid } from './project.js';
+import { sizeOrNull, uuid } from './project.js';
 import { savedWhen } from './project_files.js';
 import { plural, short, text } from './dom_words.js';
 
@@ -114,7 +114,7 @@ export function createBuilderSession({ $, SESSION, actorPose, addRoots, addedObj
       if (r.userData.deleted || isStream(r.userData.source) || r.userData.light) continue;
       const from = recipeOf(r.userData.source);
       if (!from) continue;
-      const pose = actorPose(r.userData.source, r.matrix);
+      const pose = actorPose(r.userData.source, r.matrix, r.userData.sizeBy ?? null);
       ruled.push({ id, r, from, pose, move: gridMove(from.location, from.rotation, pose.location, pose.rotation, origin) });
     }
     const off = ruled.filter(p => !p.move.valid);
@@ -305,7 +305,8 @@ export function createBuilderSession({ $, SESSION, actorPose, addRoots, addedObj
           throw Error('The game package changed while this prefab was open. Reopen the prefab and try again.');
         const source = templateFor(p.from, component);
         if (!source) throw Error(`Could not load ${short(p.actor)} from ${p.from.package}.`);
-        return buildRoot(addedObject(source, movedMatrix(source, p.location, p.rotation), { ...p, entity: p.actor }));
+        const sizeBy = sizeOrNull(p.sizeBy);
+        return buildRoot(addedObject(source, movedMatrix(source, p.location, p.rotation, sizeBy), { ...p, entity: p.actor, sizeBy }));
       })));
       if (before !== builderKey() || saving || gizmo.controls.dragging) throw Error('The prefab changed during the search. Try again.');
       const old = [...roots.values()].filter(r => repaired.has(r.userData.source.actor));

@@ -304,7 +304,7 @@ export function createSelection({ $, actorPose, allBuildings, AREA_SHOWN, areaOw
     const added = addedFloors(boxes, data.tileGrid.origin, dims && [dims[0], dims[1], Math.max(dims[2], own?.[2] ?? 0)], full);
     const floors = off.size || gone.size ? new Set(data.tactical.floorTiles.filter(f => !off.has(f.actor) && !gone.has(f.actor)).map(f => f.tile.join(',')))
       : floorSet;
-    const pose = placedPose(o, root.matrix);
+    const pose = placedPose(o, root.matrix, root.userData.sizeBy ?? null);
     const ends = ladderEnds(pose.location, pose.rotation, ladderHeight(data.meshes[o.mesh].bounds), tileCorner(), new Set([...floors, ...added]));
     ends.newFloor = ends.climbs && [ends.footTile, ends.linkedTop].some(t => !floors.has(t.join(',')));
     return ends;
@@ -348,7 +348,7 @@ export function createSelection({ $, actorPose, allBuildings, AREA_SHOWN, areaOw
     // (a free-form made piece stands anywhere: no Off the grid chip)
     const o = root?.userData.source, from = o && !root.userData.light && !isFree(o.added?.generated) ? recipeOf(o) : null, origin = gridOrigin();
     if (!from || !origin) return null;
-    const pose = actorPose(o, root.matrix);
+    const pose = actorPose(o, root.matrix, root.userData.sizeBy ?? null);
     return gridMove(from.location, from.rotation, pose.location, pose.rotation, origin);
   }
   const OFF_GRID_NOTE = 'Ladders, doors, cars, vans and fracturing pieces (walls, storey floors) map what the game saves '

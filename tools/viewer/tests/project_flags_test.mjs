@@ -3,7 +3,7 @@
 // sorted and keyed with the rest, so an edit of flags alone makes the project unsaved.
 // Run: node tools/viewer/tests/project_flags_test.mjs
 import assert from 'node:assert/strict';
-import { SCHEMA_VERSION, sortState, stateKey, validAdded, validOverride } from '../web/project.js';
+import { SCHEMA_VERSION, sizeOrNull, sortState, stateKey, validAdded, validOverride, validSize } from '../web/project.js';
 
 assert.equal(SCHEMA_VERSION, 14);      // 3: effects' and sounds' records (project_effects_test.mjs); 4: the spawns plan's
 const target = { package: 'URB_Bar', level: 'base', actor: 'TheWorld.PersistentLevel.XComLevelActor_9' };
@@ -82,6 +82,24 @@ assert.ok(!validAdded({ ...copy, state: 'damaged', generated: { kind: 'fracWall'
 
 // sorted and keyed: flags alone change the project's content
 function base0() { return { overrides: [], added: [] }; }
+// a piece sized or mirrored (schema 14, the size tool plan): on an override alone, with a pose, flags or a state, and on
+// a copy of a piece; never zero on an axis, never with a light, box, cover block or made numbers; sizeOrNull tidies
+{
+  assert.ok(validOverride({ target, sizeBy: [1.5, -1, 0.5] }), 'a size alone: the piece where the map has it');
+  assert.ok(validOverride({ target, ...pose, sizeBy: [2, 2, 2], flags: { cover: false }, state: 'damaged' }));
+  for (const bad of [[1, 0, 1], [1, 1], [1, 1, NaN], 'big'])
+    assert.ok(!validOverride({ target, sizeBy: bad }), JSON.stringify(bad));
+  assert.ok(!validOverride({ target, deleted: true, sizeBy: [2, 2, 2] }));
+  assert.ok(!validOverride({ target, light: { brightness: 2 }, sizeBy: [2, 2, 2] }));
+  assert.ok(validAdded({ ...copy, sizeBy: [-1, 1, 1] }));
+  assert.ok(!validAdded({ ...copy, sizeBy: [0, 1, 1] }));
+  assert.ok(!validAdded({ ...copy, generated: { kind: 'fracWall' }, sizeBy: [2, 1, 1] }), 'a made piece keeps sizes of its own');
+  assert.ok(!validAdded({ id: 'e2', actor: 'CoverBlock_copy3', template: { kind: 'cover', version: 2 }, cover: { type: 'low', size: [96, 96] }, ...pose, sizeBy: [2, 1, 1] }));
+  assert.deepEqual(sizeOrNull([1.5, -1, 1 / 3]), [1.5, -1, 0.333333]);
+  for (const none of [[1, 1, 1], [1.0000001, 1, 1], [1, 0, 1], null, undefined, [1e-9, 1, 1]]) assert.equal(sizeOrNull(none), null, JSON.stringify(none));
+  assert.ok(validSize([1, 1, 1]) && !validSize([1, 1, 0]));
+}
+
 const base = base0();
 const flagged = { overrides: [{ target, flags: { walking: false } }], added: [] };
 assert.notEqual(stateKey(sortState(base)), stateKey(sortState(flagged)));

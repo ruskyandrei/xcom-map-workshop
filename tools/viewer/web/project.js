@@ -28,6 +28,14 @@ export const SCHEMA = 'xcom-map-workshop/project', SCHEMA_VERSION = 14;
 // Poses as saved: game units to 1/10000, rotators in native units (65536 a turn), whole where they are within 1/1000.
 export const tidyLocation = v => Number(v.toFixed(4)) + 0;
 export const tidyRotator = v => { const r = Math.round(v); return Math.abs(v - r) < 1e-3 ? r + 0 : Number(v.toFixed(3)); };
+// A piece's size as saved (`sizeBy`, schema 14): each axis to 1/1,000,000; none (null) where it is 1 on each axis, or
+// not a size (three finite numbers, none zero: validSize).
+export const tidySize = v => Number(v.toFixed(6)) + 0;
+export function sizeOrNull(v) {
+  if (!validSize(v)) return null;
+  const tidy = v.map(tidySize);
+  return tidy.every(x => x !== 0) && tidy.some(x => Math.abs(x - 1) > 1e-6) ? tidy : null;
+}
 export const targetKey = t => `${t.package}|${t.level}|${t.actor}`;
 const byTarget = (a, b) => targetKey(a.target).localeCompare(targetKey(b.target));
 const byActor = (a, b) => a.actor.localeCompare(b.actor);

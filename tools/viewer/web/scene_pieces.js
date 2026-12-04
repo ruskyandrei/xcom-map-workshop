@@ -32,7 +32,7 @@ import { TILE } from './constants.js';
 import { COVER_KIND } from './cover.js';
 import { builderMode, cachePrefix, data, faceTemplates, foreignTemplates, geometryCache, loadErrorCount, roots, selected, setLiveCache,
          setLoadErrorCount } from './editor_state.js';
-import { actorMatrix, placedPose } from './gizmo.js';
+import { actorMatrix, movedMatrix, placedPose, sizeMatrix, unsizedActor } from './gizmo.js';
 import { madeGroundShape } from './ground.js';
 import { freeShape, isFree } from './made_free.js';
 import { faceLooks } from './wall_faces.js';
@@ -46,17 +46,17 @@ import { canTake, isDds, missingByAddress, readDds } from './texture_file.js';
 import { OBJECT_BOUNDS, constantAt, inputsRead, programGlsl } from './material_program.js';
 import { madeSlabShape, madeWallShape } from './walls.js';
 
-// An actor's pose at a render matrix: game location and rotator. A piece that was only moved keeps its source's own
-// rotator exactly, so untouched native values stay as they were.
-export function actorPose(source, matrix) {
-  const pose = placedPose(source, matrix);
-  const turn = matrix.clone().multiply(new THREE.Matrix4().fromArray(source.matrix).invert()).elements;
-  const same = [0, 1, 2, 4, 5, 6, 8, 9, 10].every(i => Math.abs(turn[i] - (i % 5 === 0 ? 1 : 0)) < 1e-7);
+// An actor's pose at a render matrix and a size (sizeBy: the root's own, by default its source's; gizmo.js
+// unsizedActor): game location and rotator. A piece that was only moved or sized keeps its source's own rotator
+// exactly, so untouched native values stay as they were.
+export function actorPose(source, matrix, sizeBy = source.sizeBy ?? null) {
+  const pose = placedPose(source, matrix, sizeBy);
+  const turned = unsizedActor(source, matrix, sizeBy).elements, own = actorMatrix(source.location, source.rotation).elements;
+  const same = [0, 1, 2, 4, 5, 6, 8, 9, 10].every(i => Math.abs(turned[i] - own[i]) < 1e-7);
   return { location: pose.location.map(tidyLocation), rotation: same ? [...source.rotation] : pose.rotation.map(tidyRotator) };
 }
-// The render matrix that puts a source piece's actor at a game pose (the inverse of actorPose).
-export const movedMatrix = (source, location, rotation) => actorMatrix(location, rotation)
-  .multiply(actorMatrix(source.location, source.rotation).invert()).multiply(new THREE.Matrix4().fromArray(source.matrix));
+// The render matrix that puts a source piece's actor at a game pose and a size (the inverse of actorPose): gizmo.js's.
+export { movedMatrix };
 
 export function createScenePieces({ assetUrl, camera, content, coverVersion, drawBroken, flashHint, gltfLoader,
                                     gridOrigin, isMade, loadingState, pickables, renderer, select, textureLoader,
@@ -429,6 +429,8 @@ gl_Position.z = gl_Position.w * 0.999999;`);
     root.userData.blasts = obj.initialBlasts ? cloneBlasts(obj.initialBlasts) : null;     // (E6) drawn without what they knock out
     root.userData.breaksFurther = Boolean(obj.initialBreaksFurther);
     root.userData.hidesWithFloor = Boolean(obj.initialHidesWithFloor);     // listed with its building's floor (F-148)
+    // its size now (the size tool plan): the size its matrix was made at, a copy's from its record (gizmo.js sizeMatrix)
+    root.userData.sizeBy = obj.sizeBy ? [...obj.sizeBy] : null;
     if (root.userData.blasts) drawBroken(root);
     // a prop built broken (the broken props plan): a copy's own state, drawn in its look (an original's is set by
     // applyState, with its car's or van's)
@@ -566,8 +568,9 @@ gl_Position.z = gl_Position.w * 0.999999;`);
     return box;
   }
   // A box carried as a piece is carried from one actor pose to another (the Build's moved_box): its turned corners' box.
-  function movedBox(box, before, after) {
-    const m = actorMatrix(after.location, after.rotation).multiply(actorMatrix(before.location, before.rotation).invert());
+  // `sizeBy`: the piece's size where it stands now, over its original's (the size tool plan), carried with the pose.
+  function movedBox(box, before, after, sizeBy = null) {
+    const m = actorMatrix(after.location, after.rotation).multiply(sizeMatrix(sizeBy)).multiply(actorMatrix(before.location, before.rotation).invert());
     const out = [Infinity, -Infinity, Infinity, -Infinity, Infinity, -Infinity];
     for (const x of box.slice(0, 2)) for (const y of box.slice(2, 4)) for (const z of box.slice(4, 6)) {
       vertex.set(x, z, y).applyMatrix4(m);
@@ -616,8 +619,10 @@ gl_Position.z = gl_Position.w * 0.999999;`);
     matrix.decompose(p, q, s);
     return new THREE.Matrix4().compose(p, q, new THREE.Vector3(1, 1, 1));
   }
+  // `placed` is the copy's matrix at its size (`sizeBy`, the size tool plan): what its root is drawn at, and its source's
+  // own size from then on (a made piece has none).
   function addedObject(template, placed, { actor, entity, prefab, partner, location, rotation, tinted, flags = null, generated = null, blasts = null, breaksFurther = false,
-                                          hidesWithFloor = false, state = null }) {
+                                          hidesWithFloor = false, state = null, sizeBy = null }) {
     if (generated && ['fracWall', 'fracSlab', 'ground'].includes(generated.kind)) placed = unscaled(placed);
     return { ...template, ...madeShape(template, generated, location && rotation ? { location, rotation } : null), id: newId(), actor, layer: 'added', hidden: false, environment: false, hiddenBy: null, provenance: null,
       // its piece flags as made (piece flags plan): a paste's are its original's request, a project's its record's; the
@@ -634,6 +639,7 @@ gl_Position.z = gl_Position.w * 0.999999;`);
       // `floors` stays its original's listings (its template's, a copy's included) and `cutout` its original's: the
       // copy's own listings follow where it stands (listingsNow), as the Build lists it.
       floors: originalOf(template)?.floors ?? template.floors ?? [], prefab, partner, matrix: placed.toArray(), location, rotation,
+      sizeBy: !generated && sizeBy ? [...sizeBy] : null,
       // `generated`: a fracturing wall the Build makes from numbers on this piece's materials (custom geometry plan,
       // section 0), kept as the project has it; the view draws the mesh made from its numbers (madeShapeOf)
       added: { from: fromOf(template), entity, tinted, ...(generated ? { generated } : {}),

@@ -15,6 +15,8 @@ const TURN = 65536;   // native rotator units per turn
 // Game space (X, Y, Z up) and the viewer's (X, Y up, Z) differ by a Y/Z swap, its own inverse.
 const BASIS = new THREE.Matrix4().set(1, 0, 0, 0, 0, 0, 1, 0, 0, 1, 0, 0, 0, 0, 0, 1);
 const conjugate = m => BASIS.clone().multiply(m).multiply(BASIS);
+// Two sizes alike (none being 1 on each axis).
+export const sameSize = (a, b) => [0, 1, 2].every(k => Math.abs((a?.[k] ?? 1) - (b?.[k] ?? 1)) < 1e-9);
 
 /** The actor's placement without scale, in the viewer's basis (as export_math.transform). */
 export function actorMatrix(location, rotation) {
@@ -29,14 +31,40 @@ export function actorMatrix(location, rotation) {
   return conjugate(game);
 }
 
+// A piece's size (the size tool plan, `sizeBy`): a multiplier over its actor's own scale in its own axes, a negative
+// axis mirroring. A source's matrix carries the size it was made at (`source.sizeBy`: a copy's from its record, none for
+// the map's own pieces), and a root holds the size it has now beside its matrix (`userData.sizeBy`), so the pose stays a
+// rotation and a mirrored axis is never read back from a matrix: the readers below divide the size out first.
+/** The size as a matrix in the viewer's basis (game x, y, z on the viewer's x, z, y); none: the identity. */
+export function sizeMatrix(sizeBy) {
+  return sizeBy ? new THREE.Matrix4().makeScale(sizeBy[0], sizeBy[2], sizeBy[1]) : new THREE.Matrix4();
+}
+// The ratio from the size a source's matrix carries to the size `sizeBy`, as a matrix (none of either: 1).
+const sizeRatio = (source, sizeBy) => sizeMatrix(source.sizeBy ?? null).multiply(sizeMatrix(sizeBy ?? null).invert());
+
+/** The actor's placement without scale (viewer space) of a piece whose source is `source`, drawn at render matrix
+ *  `matrix` at the size `sizeBy` (the root's own: `userData.sizeBy`; by default the size its source was made at). */
+export function unsizedActor(source, matrix, sizeBy = source.sizeBy ?? null) {
+  return matrix.clone().multiply(new THREE.Matrix4().fromArray(source.matrix).invert())
+    .multiply(actorMatrix(source.location, source.rotation)).multiply(sizeRatio(source, sizeBy));
+}
+
 /** The actor pose (game location, native rotator units) of a piece whose exported source is `source`,
- *  drawn at render matrix `matrix`. A copy placed at a new matrix gets its own pivot this way. */
-export function placedPose(source, matrix) {
-  const actor = matrix.clone().multiply(new THREE.Matrix4().fromArray(source.matrix).invert())
-    .multiply(actorMatrix(source.location, source.rotation));
-  const pose = gamePose(actor);
+ *  drawn at render matrix `matrix` at the size `sizeBy` (as unsizedActor). A copy placed at a new matrix gets its own
+ *  pivot this way. */
+export function placedPose(source, matrix, sizeBy = source.sizeBy ?? null) {
+  const pose = gamePose(unsizedActor(source, matrix, sizeBy));
   return { location: pose.location, rotation: pose.rotation.map(d => d * TURN / 360) };
 }
+
+/** The render matrix of a source piece whose actor stands at `actor` (its placement without scale, viewer space) at
+ *  the size `sizeBy` (none: the size its source was made at): actor × size × (the source's size)⁻¹ ×
+ *  actorMatrix(source pose)⁻¹ × source matrix. */
+export const sizedMatrix = (source, actor, sizeBy = source.sizeBy ?? null) => actor.clone()
+  .multiply(sizeMatrix(sizeBy ?? null)).multiply(sizeMatrix(source.sizeBy ?? null).invert())
+  .multiply(actorMatrix(source.location, source.rotation).invert()).multiply(new THREE.Matrix4().fromArray(source.matrix));
+/** The render matrix that puts a source piece's actor at a game pose and a size (as sizedMatrix). */
+export const movedMatrix = (source, location, rotation, sizeBy = source.sizeBy ?? null) => sizedMatrix(source, actorMatrix(location, rotation), sizeBy);
 
 /** Game location and rotator (degrees) of a pose in the viewer's basis. */
 function gamePose(matrix) {
@@ -167,11 +195,9 @@ export function createGizmo({ world, camera, dom, orbit, roots, baseMatrix, onEd
     }
     return null;
   }
-  // A piece's actor matrix where it is drawn now: its offset from the exported pose times the actor's placement.
-  const actorOf = root => {
-    const s = sourceOf(root);
-    return root.matrix.clone().multiply(new THREE.Matrix4().fromArray(s.matrix).invert()).multiply(actorMatrix(s.location, s.rotation));
-  };
+  // A piece's actor matrix where it is drawn now: its offset from the exported pose times the actor's placement, its
+  // size divided out (a rotation, whatever its size or mirror).
+  const actorOf = root => unsizedActor(sourceOf(root), root.matrix, root.userData.sizeBy ?? null);
   // The controls' own steps: turns only (the snap setting's angle, counted from where the drag started; a building's box
   // by quarter turns). Moves are stepped here, from where the drag started (snap_steps.js), so a piece off the grid
   // keeps its offset: the controls' own move snap would round the pivot to absolute multiples.
@@ -218,9 +244,11 @@ export function createGizmo({ world, camera, dom, orbit, roots, baseMatrix, onEd
     proxy.scale.set(1, 1, 1);
     proxy.updateMatrixWorld(true);
   }
-  function apply(targets, matrices) {
+  // (`sizes`, when given: each root's size with its matrix, sizeBy or null, as one change; a command's)
+  function apply(targets, matrices, sizes = null) {
     targets.forEach((root, i) => {
       root.matrix.copy(matrices[i]);
+      if (sizes) root.userData.sizeBy = sizes[i] ? [...sizes[i]] : null;
       root.matrixWorldNeedsUpdate = true;
       // Back at its base pose (undo, reset, or dragged back) the piece counts as unedited; the edit
       // matrix itself carries rounding noise, so compare poses with a tolerance instead.
@@ -323,11 +351,17 @@ export function createGizmo({ world, camera, dom, orbit, roots, baseMatrix, onEd
     (from === undo ? entry.undo : entry.redo)();
     refresh(); onEdit();
   }
+  // A piece's base pose at the size it has now: its base matrix where its size is its source's.
+  function homeMatrix(root) {
+    const s = sourceOf(root), now = root.userData.sizeBy ?? null;
+    return sameSize(now, s.sizeBy ?? null) ? baseMatrix(root) : movedMatrix(s, s.location, s.rotation, now);
+  }
+  // Reset pose: each piece back to its base pose, its size kept (Reset size is the size's own).
   function reset(targets) {
     const edited = targets.filter(r => r.userData.edit);
     if (!edited.length) return;
     const before = edited.map(r => r.matrix.clone());
-    apply(edited, edited.map(r => baseMatrix(r)));
+    apply(edited, edited.map(homeMatrix));
     commit(edited, before, edited.map(r => r.matrix.clone()), 'Reset pose');
     placeProxy(); onEdit();
   }
@@ -379,8 +413,21 @@ export function createGizmo({ world, camera, dom, orbit, roots, baseMatrix, onEd
                   undo: () => { for (const c of [...parts].reverse()) c.undo(); } });
       refresh();
     },
-    /** Set render matrices as the gizmo does (keeping each root's edit in step); for commands. */
-    applyMatrices(targets, matrices) { apply(targets, matrices); },
+    /** Set render matrices as the gizmo does (keeping each root's edit in step), and with `sizes` each root's size
+     *  (sizeBy or null); for commands. */
+    applyMatrices(targets, matrices, sizes = null) { apply(targets, matrices, sizes); },
+    /** Give these roots new matrices and sizes (sizeBy or null each) as one undo step named `label` (a Mirror, a
+     *  size); false when that changes nothing. */
+    transform(targets, matrices, sizes, label) {
+      const before = targets.map(r => r.matrix.clone()), sizesBefore = targets.map(r => r.userData.sizeBy ?? null);
+      if (targets.every((r, i) => matrices[i].elements.every((v, k) => Math.abs(v - before[i].elements[k]) < 1e-9)
+                              && sameSize(sizes[i], sizesBefore[i]))) return false;
+      api.record({ label, redo: () => apply(targets, matrices, sizes), undo: () => apply(targets, before, sizesBefore) });
+      placeProxy();
+      return true;
+    },
+    /** A piece's base pose at the size it has now (Reset pose's matrix for it). */
+    homeMatrix,
     /** Every root that moves with the current selection. */
     selection() { return group; },
     /** These roots split into what moves as one: an actor's components, a locked group, and with linked pieces on, its

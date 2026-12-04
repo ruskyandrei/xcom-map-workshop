@@ -33,7 +33,7 @@ export function createFloorListings({ allBuildings, boxOf, mapEdits, mapIdOf, mo
     const template = o.added && !made && (o.foreign ? foreignTemplates.get(`${targetKey(o.added.from)}|${o.component}`) : originalOf(o));
     const sourceBuildings = template && (template.foreign?.buildings ?? data.buildings);
     const before = template && { location: template.floorLocation ?? template.location, rotation: template.rotation };
-    const pose = before && placedPose(o, root.matrix);
+    const pose = before && placedPose(o, root.matrix, root.userData.sizeBy ?? null);
     const authored = new Set();
     // The rule's answer for a box against floors, as [[floor, cutdownFloor]]. A piece that collides with nothing is on
     // none: the game lists what touches a floor volume, and only a piece that collides touches one (F-87; `collides`
@@ -120,8 +120,8 @@ export function createFloorListings({ allBuildings, boxOf, mapEdits, mapIdOf, mo
       const record = live.get(mapIdOf(b));
       return { ...b, floors: record ? floorsOf(record) : [] };
     });
-    const from = { location: original.location, rotation: original.rotation }, pose = placedPose(o, root.matrix);
-    const here = floorAt(exported, before), there = floorAt(now, movedBox(before, from, pose));
+    const from = { location: original.location, rotation: original.rotation }, pose = placedPose(o, root.matrix, root.userData.sizeBy ?? null);
+    const here = floorAt(exported, before), there = floorAt(now, movedBox(before, from, pose, root.userData.sizeBy ?? null));
     const result = there && edits.exportIds.has(exported[there.building].id) ? []
       : copyFloors(listings.filter(l => index.has(l.building) && keep(l)).map(l => ({ ...l, building: index.get(l.building) })),
                    here, there, b => exported[b].floors.length).map(l => ({ ...l, building: exported[l.building].id }));

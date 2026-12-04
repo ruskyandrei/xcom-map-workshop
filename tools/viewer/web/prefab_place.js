@@ -115,10 +115,12 @@ export function createPrefabPlace({ $, BUSY_PIECES, actorPose, assetUrl, banner,
       names.set(actor, name); copied.push([memberOf(s), { added: name }]);
       if (was && !tags.has(was)) tags.set(was, `copy${tags.size + 1}:${was.replace(/^copy\d+:/, '')}`);
       const entry = s.foreign?.key ? library?.entry(s.foreign.key) : null;
-      // (its tint, flags, a made piece's numbers and a broken copy's blasts, as a project keeps them: its state)
+      // (its tint, flags, a made piece's numbers, a broken copy's blasts and its size, as a project keeps them: its state;
+      // its pose with that size divided out)
+      const state = list[0].state ?? stateOfRoot({ source: s });
       pieces.push(recordOf({ actor: name, from: { package: from.package, level: from.level, actor: from.actor }, components: list.map(e => e.source.component),
-                             ...actorPose(s, placed), prefab: was ? tags.get(was) : null, partner: s.partner,
-                             state: list[0].state ?? stateOfRoot({ source: s }), recipe: entry ? { key: entry.key, name: entry.name } : null }, 'prefab'));
+                             ...actorPose(s, placed, state.sizeBy ?? null), prefab: was ? tags.get(was) : null, partner: s.partner,
+                             state, recipe: entry ? { key: entry.key, name: entry.name } : null }, 'prefab'));
       donor(from);
     }
     // (a partner is named by its name in the prefab; one left out is no partner)
@@ -231,7 +233,7 @@ export function createPrefabPlace({ $, BUSY_PIECES, actorPose, assetUrl, banner,
         // (each made as its record says, made numbers and blasts included, as a project's copy is)
         for (const source of sources) {
           const state = stateOf(p), o = optionsOf(p, 'piece', state);
-          entries.push({ source, matrix: movedMatrix(source, o.location, o.rotation), unit: o.actor, key, link: o.prefab, partner: o.partner, state });
+          entries.push({ source, matrix: movedMatrix(source, o.location, o.rotation, o.sizeBy ?? null), unit: o.actor, key, link: o.prefab, partner: o.partner, state });
         }
       }
     }

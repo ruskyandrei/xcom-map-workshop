@@ -81,7 +81,8 @@ export function createDeleteReset({ addEffectRoots, addLightRoots, addRoots, bas
     const what = selectionWords([...targets, ...boxes]);
     if (!quiet) flashHint(`Deleted ${what} · Ctrl+Z brings ${targets.length + boxes.length === 1 ? 'it' : 'them'} back${ownSet.size ? ' · the map\'s own building stays' : ''}`);
   }
-  // Reset piece: the selection back where the map has it; a light's values too. One undo step.
+  // Reset piece: the selection back where the map has it, each piece at the size it has (Reset size is the size's own:
+  // the size tool plan); a light's values too. One undo step.
   function resetSelected() {
     const selection = gizmo.selection(), lights = selection.filter(r => r.userData.light && valuesEdited(r));
     // an effect kept where it stands (follow none): back to following its piece (effects and sounds plan, Part C)
@@ -89,7 +90,7 @@ export function createDeleteReset({ addEffectRoots, addLightRoots, addRoots, bas
     // an effect's or sound's values (stage FX5): back to the map's
     const valued = selection.filter(r => r.userData.effect && r.userData.values), fxValues = valued.map(r => r.userData.values);
     if (!lights.length && !stays.length && !valued.length) { gizmo.resetSelection(); return; }
-    const moved = selection.filter(r => r.userData.edit), before = moved.map(r => r.matrix.clone()), home = moved.map(r => baseMatrix(r));
+    const moved = selection.filter(r => r.userData.edit), before = moved.map(r => r.matrix.clone()), home = moved.map(r => gizmo.homeMatrix(r));
     const values = lights.map(r => ({ ...r.userData.values }));
     gizmo.record({ label: 'Reset',
       redo: () => { gizmo.applyMatrices(moved, home); for (const r of lights) setLightValues(r, r.userData.baseValues); for (const r of stays) r.userData.stays = false; for (const r of valued) r.userData.values = null; sceneChanged(); },
@@ -124,7 +125,9 @@ export function createDeleteReset({ addEffectRoots, addLightRoots, addRoots, bas
         && !addedEffects.length && !stays.length && !valued.length
         && !ownBoxes.length && !stage && !landingZones && !clearedParts && !projectMissions && !missionMoves.size && !projectSpawnRules
         && !projectBackgroundSound && !projectMapInfo && !projectAtmosphere && !projectSun && !projectDiagonal) return;
+    // (the map's pieces sized go back to their own size too: the size tool plan)
     const before = moved.map(r => r.matrix.clone()), home = moved.map(r => baseMatrix(r)), picks = gizmo.picks();
+    const sizesBefore = moved.map(r => r.userData.sizeBy ?? null), unsized = moved.map(() => null);
     // the map's own grid, landing zones and no part cleared
     const map = { stage, zones: landingZones ? landingZones.map(z => ({ ...z })) : null, parts: clearedParts,
                   missions: projectMissions ? projectMissions.map(e => ({ ...e })) : null, moves: new Map(missionMoves),
@@ -154,7 +157,7 @@ export function createDeleteReset({ addEffectRoots, addLightRoots, addRoots, bas
         if (stated.length) redrawStates(stated);
         removeRoots(added); removeLightRoots(addedLights); removeEffectRoots(addedEffects); for (const r of stays) r.userData.stays = false;
         for (const r of valued) r.userData.values = null;
-        for (const r of deleted) r.userData.deleted = false; gizmo.applyMatrices(moved, home);
+        for (const r of deleted) r.userData.deleted = false; gizmo.applyMatrices(moved, home, unsized);
         for (const r of changed) setLightValues(r, r.userData.baseValues);
         restore.redo();
         for (const r of ownBoxes) r.userData.deleted = true;
@@ -169,7 +172,7 @@ export function createDeleteReset({ addEffectRoots, addLightRoots, addRoots, bas
         if (stated.length) redrawStates(stated);
         addRoots(added); addLightRoots(addedLights); addEffectRoots(addedEffects); for (const r of stays) r.userData.stays = true;
         valued.forEach((r, k) => { r.userData.values = fxValues[k]; });
-        for (const r of deleted) r.userData.deleted = true; gizmo.applyMatrices(moved, before);
+        for (const r of deleted) r.userData.deleted = true; gizmo.applyMatrices(moved, before, sizesBefore);
         changed.forEach((r, k) => setLightValues(r, valuesBefore[k]));
         restore.undo();
         for (const r of ownBoxes) r.userData.deleted = false;

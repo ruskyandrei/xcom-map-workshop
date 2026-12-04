@@ -81,6 +81,24 @@ assert.deepEqual(cloneBlasts(blasts), blasts);
   assert.ok(PIECE_FIELDS.has('hidesWithFloor'));
 }
 
+// a piece sized or mirrored (the size tool plan, schema 14): a key of the state only where it is not 1 on each axis,
+// tidied to 1/1,000,000, written last, read back, carried by a paste's options; never on a piece made from numbers, and
+// any other value (a zero axis, two numbers, not numbers) is none. A root's own size is read before its source's.
+{
+  const source = { added: { from: { package: 'URB_Bar', level: 'base', actor: 'A' } }, sizeBy: [2, 2, 2] };
+  const state = stateOfRoot({ source, flags: { cover: false }, sizeBy: [1.5, -1, 0.33333333333] });
+  assert.deepEqual(state, { tinted: false, flags: { cover: false }, generated: null, blasts: null, breaksFurther: false, sizeBy: [1.5, -1, 0.333333] });
+  assert.deepEqual(stateOfRoot({ source }).sizeBy, [2, 2, 2], 'a source as the Add panel holds it: its own size');
+  assert.equal('sizeBy' in stateOfRoot({ source, sizeBy: null }), false, 'a root put back to 1 has none');
+  assert.deepEqual(Object.keys(recordFields({ ...state, hidesWithFloor: true, state: 'damaged' })), ['flags', 'hidesWithFloor', 'state', 'sizeBy']);
+  assert.deepEqual(stateOf(recordFields(state)), state);
+  assert.deepEqual(optionsOf({ actor: 'X', id: 'e', ...recordFields(state) }).sizeBy, [1.5, -1, 0.333333]);
+  for (const bad of [[1, 1, 1], [1, 0, 1], [2, 2], ['2', 2, 2], [2, 2, Infinity], 2, 'big'])
+    assert.equal('sizeBy' in stateOf({ sizeBy: bad }), false, JSON.stringify(bad));
+  assert.equal('sizeBy' in pieceState({ generated: wall, sizeBy: [2, 1, 1] }), false, 'a made piece keeps sizes of its own');
+  assert.ok(PIECE_FIELDS.has('sizeBy'));
+}
+
 // every field a state writes is one the editor knows (the builder carries only the others as the file has them)
 for (const k of Object.keys(recordFields({ tinted: true, generated: wall, flags: { cover: true } })).concat(['blasts', 'breaksFurther']))
   assert.ok(PIECE_FIELDS.has(k), k);

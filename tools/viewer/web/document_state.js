@@ -24,7 +24,7 @@ import { areaBindings, builder, builderMode, clearedParts, copySerial, data, eff
 import { handFromSaved, savedDiagonal } from './diagonal_marks.js';
 import { cloneBlasts, isStream, optionsOf, recordOf, sourceKey, stateOfRoot } from './piece_records.js';
 import { offered } from './prop_breaking.js';
-import { memberKey, pruneGroups, sortState, targetKey, validBuilding, validPicture, validPrefabMark, validStage } from './project.js';
+import { memberKey, pruneGroups, sizeOrNull, sortState, targetKey, validBuilding, validPicture, validPrefabMark, validStage } from './project.js';
 import { NEW_VOLUME, SPAWN_COPY_KINDS, copyEntryOf, spawnEntryOf, spawnKey } from './spawns_view.js';
 import { plural, short, text } from './dom_words.js';
 
@@ -48,7 +48,8 @@ export function createDocumentState({ $, actorPose, addedEffectOf, addedLightOf,
         let unit = added.get(o.actor);
         if (!unit) {
           // (its tint, made numbers, flags and a broken copy's blasts: its state)
-          unit = { id: o.added.entity, actor: o.actor, from: o.added.from, components: [], ...actorPose(o, root.matrix),
+          // (its pose with its size divided out, the size in its state: the size tool plan)
+          unit = { id: o.added.entity, actor: o.actor, from: o.added.from, components: [], ...actorPose(o, root.matrix, root.userData.sizeBy ?? null),
                    prefab: o.prefab, partner: o.partner, state: stateOfRoot(root.userData) };
           if (builderMode && builder.metadata.get(o.actor)?.recipe) unit.recipe = builder.metadata.get(o.actor).recipe;
           else if (builderMode && !builder.metadata.has(o.actor) && o.foreign?.key)
@@ -58,11 +59,13 @@ export function createDocumentState({ $, actorPose, addedEffectOf, addedLightOf,
         unit.components.push(o.component);
       } else if ((root.userData.deleted || root.userData.edit || root.userData.flags || root.userData.blasts?.length
                   || root.userData.hidesWithFloor || root.userData.propState) && !overrides.has(sourceKey(o))) {
-        // (flags, blasts or a prop's state alone: an override with no pose, the piece where the map has it; a deleted
-        // piece has none of them)
+        // (flags, blasts, a prop's state or a size alone: an override with no pose, the piece where the map has it; a
+        // deleted piece has none of them; a piece sized where it stands writes its size and no pose, the size tool plan)
         const target = { package: o.sourcePackage, level: o.layer, actor: o.actor };
+        const size = sizeOrNull(root.userData.sizeBy), pose = root.userData.edit ? actorPose(o, root.matrix, root.userData.sizeBy ?? null) : null;
+        const moved = pose && (!size || pose.rotation.some((v, k) => v !== o.rotation[k]) || pose.location.some((v, k) => Math.abs(v - o.location[k]) > 1e-3));
         overrides.set(sourceKey(o), root.userData.deleted ? { target, deleted: true }
-          : { target, ...(root.userData.edit ? actorPose(o, root.matrix) : {}), ...(root.userData.flags ? { flags: { ...root.userData.flags } } : {}),
+          : { target, ...(moved ? pose : {}), ...(size ? { sizeBy: size } : {}), ...(root.userData.flags ? { flags: { ...root.userData.flags } } : {}),
               ...(root.userData.blasts?.length ? { blasts: cloneBlasts(root.userData.blasts) } : {}),
               ...(root.userData.blasts?.length && root.userData.breaksFurther ? { breaksFurther: true } : {}),
               ...(root.userData.hidesWithFloor ? { hidesWithFloor: true } : {}),
@@ -137,7 +140,12 @@ export function createDocumentState({ $, actorPose, addedEffectOf, addedLightOf,
       if (!list) { carried.overrides.push(record); continue; }
       if (record.deleted) { for (const r of list) if (!r.userData.source.hidden && !r.userData.source.environment) r.userData.deleted = true; }
       else {
-        if (record.location !== undefined) gizmo.applyMatrices(list, list.map(r => movedMatrix(r.userData.source, record.location, record.rotation)));
+        // (its pose, its size or both: a size alone keeps the piece where the map has it; the size tool plan)
+        if (record.location !== undefined || record.sizeBy !== undefined) {
+          const size = sizeOrNull(record.sizeBy);
+          gizmo.applyMatrices(list, list.map(r => movedMatrix(r.userData.source, record.location ?? r.userData.source.location,
+                                                             record.rotation ?? r.userData.source.rotation, size)), list.map(() => size));
+        }
         if (record.flags) for (const r of list) r.userData.flags = { ...record.flags };
         if (record.hidesWithFloor === true) for (const r of list) r.userData.hidesWithFloor = true;
         if (record.blasts) for (const r of list) if (mapBreakable(r.userData.source)) {
@@ -192,7 +200,7 @@ export function createDocumentState({ $, actorPose, addedEffectOf, addedLightOf,
       if (sources.some(t => !t)) { carried.added.push(entity); continue; }
       for (const source of sources) {
         const options = optionsOf(entity);
-        objs.push(addedObject(source, movedMatrix(source, options.location, options.rotation), options));
+        objs.push(addedObject(source, movedMatrix(source, options.location, options.rotation, options.sizeBy ?? null), options));
         entityOf.set(objs.at(-1), entity);
       }
     }
@@ -255,7 +263,7 @@ export function createDocumentState({ $, actorPose, addedEffectOf, addedLightOf,
     const all = [...roots.values()];
     removeRoots(all.filter(r => r.userData.source.added));
     const moved = all.filter(r => r.userData.edit && !r.userData.source.added);
-    gizmo.applyMatrices(moved, moved.map(r => baseMatrix(r)));
+    gizmo.applyMatrices(moved, moved.map(r => baseMatrix(r)), moved.map(() => null));
     const stated = [];
     for (const r of all) {
       r.userData.deleted = false; r.userData.flags = null; r.userData.breaksFurther = false; r.userData.hidesWithFloor = false;

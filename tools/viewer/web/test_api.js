@@ -20,7 +20,8 @@ import { activeMapId, areaBindings, boxesShown, builderMode, buildings, buildToo
          texturePicked, volumeRoots, volumesOn, wallDrawing, wavePlayer, zonesOn } from './editor_state.js';
 import { catalogued, lookFromEntry } from './looks.js';
 import { api as prefabApi } from './prefabs.js';
-import { stateKey } from './project.js';
+import { sizeOrNull, stateKey } from './project.js';
+import { sizedMatrix, unsizedActor } from './gizmo.js';
 import { ownLandings } from './spawns.js';
 import { spawnKey } from './spawns_view.js';
 import { gameToView } from './handles.js';
@@ -42,7 +43,7 @@ export function createTestApi({ $, showOpen, precachePictures, pageTables, addVo
                                 likenessPane, stepLikenesses, listingsNow, liveKeys, loaded, madeRoot, mapEdits, mapPicture, mapSettingsState, sunState, previewSun, endSunEdit, memberOf,
                                 missionGizmo, missionProxy, missionsPanel, movedLandingActors, moveMissionGroup,
                                 newBuilding, openLookPicker, openPrefabDocument, outsideBox, ownVolumeLayer,
-                                pasteSnapshot, pasteVolumes, pick, pickables, pickBoxEdge, pickEffect, pickLight,
+                                pasteSnapshot, pasteVolumes, pick, pickAll, pickables, pickBoxEdge, pickEffect, pickLight,
                                 pickMovePoint, pickVolumeEdge, pickZone, placeMove, placeSpawn, plainLook, playArea,
                                 playWave, pointGizmo, prefabClip, prefabPlacementProblem, prefabRecords, projector,
                                 recipeOf, recordVolumes, refreshEffects, refreshPickBox, refreshSpawnMarkers, renderer,
@@ -139,6 +140,21 @@ export function createTestApi({ $, showOpen, precachePictures, pageTables, addVo
     spawnAddEntries, startSpawnPlacing, placeSpawn, spawnPlacing: () => spawnPlacing,
     // where a game point is drawn in the view's canvas (client pixels), for clicks at a tile
     clientAt,
+    // a piece's size (the size tool plan): what its root holds, and a size given to every root of its actor about its
+    // pivot, its pose kept, as one undo step (false: nothing changed)
+    sizeOf: id => roots.get(id)?.userData.sizeBy ?? null,
+    // every piece under a client point, nearest first: its id and its distance from the camera (a mirrored piece is
+    // hit on its near face)
+    hitsAt: (x, y) => pickAll(x, y).map(h => ({ id: h.object.userData.objectId, distance: h.distance })),
+    sizePiece: (id, sizeBy) => {
+      const r = roots.get(id), s = r?.userData.source;
+      if (!r) return false;
+      const list = [...roots.values()].filter(x => x.userData.source.actor === s.actor && x.userData.source.layer === s.layer
+                                                  && x.userData.source.sourcePackage === s.sourcePackage);
+      const size = sizeOrNull(sizeBy);
+      return gizmo.transform(list, list.map(x => sizedMatrix(x.userData.source, unsizedActor(x.userData.source, x.matrix, x.userData.sizeBy ?? null), size)),
+                             list.map(() => size), 'Size');
+    },
     // (the mission objects' hooks before the Spawns view: a stream object picked by its stream and actor)
     setPickedMission: o => setPickedSpawn(o ? spawnKey(o.stream, o.actor) : null),
     pickedMission: () => { const e = spawnEntry(pickedSpawn); return e && e.layer !== 'base' ? { stream: e.stream, actor: e.record.actor } : null; },
