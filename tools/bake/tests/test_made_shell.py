@@ -396,6 +396,83 @@ class Curves(unittest.TestCase):
             made_shell.check(dict(skins=[SKIN], parts=[dict(ROUNDED, path=dict(closed=False, points=[
                 [0, 0, 0], [400, 0, 0, dict(radius=50)], [400, 400, 0]]))]))
 
+    # a fillet: an L turning left (east, then north), a roof's slope inside the turn (+u, its left) from a ridge on the
+    # path down 200 across, as the game's abductor corner piece rounds each contour of its hip by 41
+    SLOPE = [[200, -100], [100, -60], [0, 0]]
+    FILLET = dict(kind='sweep', path=dict(closed=False, points=[[0, 0, 0], [400, 0, 0, dict(corner='fillet', radius=40)],
+                                                                [400, 400, 0]]),
+                  profile=dict(closed=False, points=SLOPE, sides=2))
+
+    def test_a_fillet_rounds_each_line_by_its_radius_or_its_distance_and_keeps_the_paths_corner(self):
+        path = made_shell_sweep.Path(self.FILLET['path'], 1.5)
+        stations = [i for i, o in enumerate(path.opts) if '_fillet' in o]
+        self.assertEqual(len(stations) % 2, 1)             # (an even count of chords: a station at the middle)
+        self.assertGreaterEqual(len(stations) - 1, 6)        # (15 degrees a chord at most)
+        for key, radius in (((200, -100), 40.0), ((100, -60), 40.0), ((30, -18), 30.0), ((0, 0), 0.0)):
+            pts = [path.joint(i, key) for i in stations]
+            self.assertAlmostEqual(path.fillet_at(stations[0], key)[1], radius, places=6)
+            u = key[0]
+            # its line comes in along y = u and goes out along x = 400 - u (the mitre's lines), turning on its arc
+            self.assertAlmostEqual(pts[0][1], u, places=6)
+            self.assertAlmostEqual(pts[-1][0], 400 - u, places=6)
+            centre = (400 - u - radius, u + radius)
+            for p in pts:
+                self.assertAlmostEqual(math.hypot(p[0] - centre[0], p[1] - centre[1]), radius, places=5)
+                self.assertAlmostEqual(p[2], key[1], places=6)
+        # the ridge (on the path) keeps its corner: one point, where a mitre would have it
+        self.assertEqual({tuple(round(v, 6) for v in path.joint(i, (0, 0))) for i in stations}, {(400.0, 0.0, 0.0)})
+
+    def test_round_a_fillet_the_shading_runs_on_and_the_texture_meets_itself_in_the_middle(self):
+        faces = made_shell.faces_of(dict(skins=[SKIN], parts=[self.FILLET]))
+        normals, us = {}, {}
+        for poly in faces.polys:
+            if poly['chart'][0] != 'sweep':
+                continue
+            for p, n, uv in zip(poly['points'], poly['normals'], poly['uv0']):
+                key = tuple(round(v, 4) for v in p)
+                normals.setdefault(key, set()).add(tuple(round(v, 5) for v in n))
+                us.setdefault(key, set()).add(round(uv[0], 5))
+        # one normal at every point (no crease round the corner) but the ridge's corner, where every station's line
+        # meets and each takes its station's own (a cone's tip); one u at every point but on the arcs' middle line,
+        # where the two halves meet as at a mitre
+        tip = (400.0, 0.0, 0.0)
+        self.assertEqual(len(normals.pop(tip)), len([o for o in made_shell_sweep.Path(self.FILLET['path'], 1.5).opts
+                                                     if '_fillet' in o]))
+        self.assertTrue(all(len(v) == 1 for v in normals.values()))
+        seams = [k for k, v in us.items() if len(v) > 1]
+        self.assertTrue(seams)
+        for k in seams:
+            self.assertAlmostEqual(k[0] - 400, -k[1], places=3)      # (on the bisecting plane, x - 400 = -y)
+        # along the line of profile point (100, -60), u grows by its own length: 300 along the run in (its arc starts
+        # 40 + 100 before the corner), then its arc's 40 x 45 degrees up to the middle (each in repeats of 256)
+        u0 = min(us[(0.0, 100.0, -60.0)])
+        self.assertEqual(len(us[(260.0, 100.0, -60.0)]), 1)
+        self.assertAlmostEqual(min(us[(260.0, 100.0, -60.0)]) - u0, 260 / 256, places=4)
+        mid = [k for k in seams if abs(k[2] + 60) < 1e-3]
+        self.assertEqual(len(mid), 1)
+        want = (260 + 40 * math.pi / 4) / 256
+        self.assertAlmostEqual(min(us[mid[0]], key=lambda u: abs(u - u0 - want)) - u0, want, places=4)
+        # the middle starts a chart: two a side (front and back) of the profile's smooth run
+        self.assertEqual(len([k for k in faces.charts if k[0] == 'sweep']), 2)
+
+    def test_a_filleted_box_is_watertight_and_a_fillet_too_large_for_its_runs_is_refused(self):
+        boxed = dict(self.FILLET, profile=dict(closed=True, points=BOX), ends=['flat', 'flat'])
+        count = _edges(made_shell.faces_of(dict(skins=[SKIN], parts=[boxed])))
+        self.assertEqual([k for k, n in count.items() if n != 2], [])
+        # a run too short for the arcs of the lines inside the turn (each needs its distance and radius before the
+        # corner): refused as a fold, naming the fillet
+        short = dict(self.FILLET, path=dict(closed=False, points=[[200, 0, 0], [400, 0, 0, dict(corner='fillet',
+                                                                                                   radius=40)],
+                                                                  [400, 400, 0]]))
+        with self.assertRaises(made_shell.ShellError) as cm:
+            made_shell.faces_of(dict(skins=[SKIN], parts=[short]))
+        self.assertEqual(cm.exception.code, 'fold')
+        self.assertIn('fillet', str(cm.exception))
+        with self.assertRaises(made_shell.ShellError) as cm:
+            made_shell.check(dict(skins=[SKIN], parts=[dict(self.FILLET, path=dict(closed=False, points=[
+                [0, 0, 0], [400, 0, 0, dict(corner='fillet')], [400, 400, 0]]))]))
+        self.assertEqual(cm.exception.code, 'corner')
+
     def test_a_dome_faces_out_and_closes_at_its_crown(self):
         faces = made_shell.faces_of(dict(skins=[SKIN], parts=[DOME]))
         for poly in faces.polys:

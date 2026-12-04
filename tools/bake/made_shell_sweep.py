@@ -5,9 +5,14 @@
             an inside one a valley), corner 'smooth' shaded and textured on across it (a curve given by its points);
             left out, smooth where the path turns by SMOOTH_ANGLE or less and a mitre where it turns more, as a
             profile's point is; corner 'round' by an arc of `radius` tangent to both runs, cut into chords by the
-            shape's tolerance and smooth all along it. The profile there is scaled by `scale` (a taper) and
-            turned by `roll` (degrees, counter-clockwise seen looking back along the path); a rounded corner's arc
-            takes its point's scale and roll all along it. An open path's first or last point may carry `plane`
+            shape's tolerance and smooth all along it; corner 'fillet' a mitre whose crease is rounded off, as the
+            game's rounded hips are (the abductor's roof corner, 41): every profile point's own line turns the
+            corner on an arc of `radius`, or of its distance from the path where that is less (so the path's own
+            line, a ridge, keeps its corner and meets the pieces beside it), all its arcs cut into the same chords
+            (FILLET_STEP degrees at most, an even count) and shaded smooth. The profile there is scaled by `scale`
+            (a taper) and turned by `roll` (degrees, counter-clockwise seen looking back along the path); a rounded
+            corner's arc takes its point's scale and roll all along it. An open path's first or last point may carry
+            `plane`
             [nx, ny, nz]: that end is cut on the plane through the point square to that normal (a part's end met
             to a wall at a slant: shapes/fit.py meet), its profile carried along the end run onto the plane as a
             mitre is carried onto its bisecting plane; a flat end there lies in the plane (no turned end with it).
@@ -29,10 +34,14 @@ keeps the profile exact on every run; one that also climbs keeps it within a twi
 The texture runs along the path: u is the distance along each run's own line from the path's start, over its skin's
 repeat, so it restarts in step at each mitre and lies unstretched on every face; along a rounded corner and across a
 smooth point it is the distance along the path's middle line, so it runs on without a break (pressed on the inside of
-the bend, drawn out on the outside). A closed path smooth where it starts takes the repeat nearest its skin's that goes
-round it a whole number of times, so the texture meets itself where it began. Across the profile it runs by its bands. The lightmap has a chart for each smooth run of the profile on
-each smooth stretch of the path (a crease, a mitre or an end starts a new one), unrolled: its length along the path by
-its length up the profile. A run longer than the lightmap can hold in one chart (max_run) is cut into equal runs.
+the bend, drawn out on the outside). Round a fillet each profile point's texture runs on along its own arc, at its own
+length, from the run before up to the arc's middle and from the run after back to it, so it meets itself in the middle
+as at a mitre (the game's rounded corner pieces do the same along their diagonal). A closed path smooth where it starts
+takes the repeat nearest its skin's that goes round it a whole number of times, so the texture meets itself where it
+began. Across the profile it runs by its bands. The lightmap has a chart for each smooth run of the profile on each
+smooth stretch of the path (a crease, a mitre, a fillet's middle or an end starts a new one), unrolled: its length
+along the path by its length up the profile. A run longer than the lightmap can hold in one chart (max_run) is cut
+into equal runs.
 
 A profile with a thickness (made_shell_profile.py) is swept as the closed ring it makes with its lining, so its flat
 ends fill the ring and its turned ends turn it; its collision ('shell') is that ring's band, the profile's own
@@ -46,6 +55,7 @@ import made_shell_profile as prof
 import outline
 
 SMOOTH_ANGLE = prof.SMOOTH_ANGLE    # a path point left without `corner` is smooth where its path turns by this or less
+FILLET_STEP = 15.0                  # a fillet's arcs are cut into chords turning this many degrees at most
 
 
 def _sub(a, b):
@@ -90,17 +100,26 @@ def arc_steps(radius, angle, tolerance):
     return max(1, int(math.ceil(angle / step - 1e-9)))
 
 
+def fillet_steps(radius, angle, tolerance):
+    """How many chords a fillet's arcs take: as a rounded corner's of `radius` would, at least one every FILLET_STEP
+    degrees, and an even count (its middle, where the texture meets itself, falls on a point)."""
+    steps = max(arc_steps(radius, angle, tolerance), int(math.ceil(math.degrees(angle) / FILLET_STEP - 1e-9)), 2)
+    return steps + steps % 2
+
+
 def _rounded(pts, opts, closed, tolerance):
     """The path's points with each rounded corner made an arc: (points, options, smooth flags), every point of an
     arc smooth, a point 'smooth' smooth, one left without a corner smooth where the path turns by SMOOTH_ANGLE or
-    less, an open path's ends and the rest mitres. ProfileError where a radius is too large for the runs beside
-    it."""
+    less, an open path's ends and the rest mitres. A fillet is made the arc a rounded corner of its radius would be
+    (its points the stations every profile point's own arc is cut at), each of its points' options holding
+    `_fillet` (the corner, shared) and `_step` (which station); its middle is no smooth point, so the lightmap's
+    charts are cut there. ProfileError where a radius is too large for the runs beside it."""
     n = len(pts)
     tangents = [0.0] * n
     arcs = {}
     for i in range(n):
         o = opts[i]
-        if o.get('corner') != 'round' or not (closed or 0 < i < n - 1):
+        if o.get('corner') not in ('round', 'fillet') or not (closed or 0 < i < n - 1):
             continue
         a, p, b = pts[i - 1], pts[i], pts[(i + 1) % n]
         t_in, t_out = _unit(_sub(p, a)), _unit(_sub(b, p))
@@ -127,6 +146,9 @@ def _rounded(pts, opts, closed, tolerance):
     for i in range(n):
         if i not in arcs:
             if out_pts and math.dist(out_pts[-1], pts[i]) < 1e-6:
+                if '_fillet' in out_opts[-1]:
+                    raise prof.ProfileError('corner', 'path point %d: a fillet\'s arc can\'t take a whole run (its '
+                                            'radius leaves no run between it and the point after it)' % i)
                 # (a rounded corner whose arc takes the whole run ends on this point: one point, its own options)
                 out_pts[-1], out_opts[-1] = pts[i], opts[i]
                 continue
@@ -140,17 +162,26 @@ def _rounded(pts, opts, closed, tolerance):
         toward = _unit(_sub(t_out, _mul(t_in, math.cos(angle))))
         centre = _add(start, _mul(toward, r))
         axis = _unit(_cross(t_in, t_out))
-        steps = arc_steps(r, angle, tolerance)
+        fillet = opts[i].get('corner') == 'fillet'
+        steps = fillet_steps(r, angle, tolerance) if fillet else arc_steps(r, angle, tolerance)
         keep = {key: opts[i][key] for key in ('scale', 'roll') if key in opts[i]}
+        shared = dict(point=p, t_in=t_in, t_out=t_out, axis=axis, toward=toward, angle=angle, radius=r, steps=steps,
+                      corner=i) if fillet else None
         for s in range(steps + 1):
             q = _add(centre, rotate(_sub(start, centre), axis, angle * s / steps))
             if out_pts and math.dist(out_pts[-1], q) < 1e-6:
+                if fillet or '_fillet' in out_opts[-1]:
+                    raise prof.ProfileError('corner', 'path point %d: a fillet\'s arc can\'t take a whole run (its '
+                                            'radius leaves no run between it and the corner beside it)' % i)
                 smooth[-1] = True           # (the arc starts where the run before it ended)
                 continue
             out_pts.append(q)
-            out_opts.append(dict(keep))
-            smooth.append(True)
+            out_opts.append(dict(keep, _fillet=shared, _step=s) if fillet else dict(keep))
+            smooth.append(not (fillet and s == steps // 2))
     if closed and len(out_pts) > 1 and math.dist(out_pts[0], out_pts[-1]) < 1e-6:
+        if '_fillet' in out_opts[0] or '_fillet' in out_opts[-1]:
+            raise prof.ProfileError('corner', 'a fillet\'s arc can\'t take a whole run (its radius leaves no run '
+                                    'between it and the corner beside it)')
         out_pts.pop()
         out_opts.pop()
         smooth[0] = smooth[0] or smooth.pop()
@@ -170,6 +201,12 @@ def _smooth_point(pts, opts, i, closed):
     return math.degrees(math.acos(max(-1.0, min(1.0, _dot(t_in, t_out))))) <= SMOOTH_ANGLE
 
 
+def _in_fillet(oa, ob):
+    """Whether the run between points of these options lies along a fillet's arc (a chord between two of its
+    stations: never cut, since every profile point's own arc is cut at its stations alone)."""
+    return '_fillet' in oa and oa.get('_fillet') is ob.get('_fillet')
+
+
 def _split(pts, opts, smooth, closed, splits):
     """Points added at the distances `splits` along the path (an opening's rows), on the runs they fall in: smooth, in
     line, their scale and roll between their ends'."""
@@ -179,7 +216,7 @@ def _split(pts, opts, smooth, closed, splits):
         for k in range(n if closed else n - 1):
             a, b = pts[k], pts[(k + 1) % n]
             length = math.dist(a, b)
-            if s + 1e-6 < v < s + length - 1e-6:
+            if s + 1e-6 < v < s + length - 1e-6 and not _in_fillet(opts[k], opts[(k + 1) % n]):
                 f = (v - s) / length
                 q = tuple(a[i] + (b[i] - a[i]) * f for i in range(3))
                 oa, ob = opts[k], opts[(k + 1) % n]
@@ -208,7 +245,7 @@ def _divided(pts, opts, smooth, closed, max_run):
         out_pts.append(pts[k])
         out_opts.append(opts[k])
         out_smooth.append(smooth[k])
-        if k >= m:
+        if k >= m or _in_fillet(opts[k], opts[(k + 1) % n]):
             continue
         a, b = pts[k], pts[(k + 1) % n]
         pieces = int(math.ceil(math.dist(a, b) / max_run - 1e-9))
@@ -289,8 +326,37 @@ class Path:
             return self.runs[i % len(self.runs)]
         return self.runs[i] if i < len(self.runs) else None
 
+    def fillet_at(self, i, uv):
+        """At a fillet's station i, where the profile point `uv` stands and its own arc's radius: (point, radius).
+        The point's line comes in along the run before the fillet and goes out along the run after it, meeting the
+        other on the bisecting plane (the mitre's point); its arc, tangent to both, has the fillet's radius or the
+        point's distance from the path across the turn where that is less."""
+        o = self.opts[i]
+        f, step = o['_fillet'], o['_step']
+        come = self.incoming(i - step)
+        scale, roll = self.scale_roll(i)
+        u, v = prof.transform(uv, scale, roll)
+        off = _add(_mul(come['across'], u), _mul(come['up'], v))
+        t_in, axis, angle = f['t_in'], f['axis'], f['angle']
+        m = _unit(_add(t_in, f['t_out']))
+        corner = _add(_add(f['point'], off), _mul(t_in, -_dot(off, m) / _dot(t_in, m)))
+        across_turn = _sub(off, _mul(axis, _dot(off, axis)))
+        r = min(f['radius'], math.sqrt(_dot(across_turn, across_turn)))
+        start = _sub(corner, _mul(t_in, r * math.tan(angle / 2.0)))
+        centre = _add(start, _mul(f['toward'], r))
+        return _add(centre, rotate(_sub(start, centre), axis, angle * step / f['steps'])), r
+
+    def still(self, k, uv):
+        """Whether profile point `uv` stays in one place along run k (a fillet's chord, where its arc has no
+        radius: it stands on the path's own line, whose corner is kept)."""
+        r = self.runs[k]
+        oa, ob = self.opts[r['a']], self.opts[r['b']]
+        return _in_fillet(oa, ob) and self.fillet_at(r['a'], uv)[1] < 1e-6
+
     def joint(self, i, uv):
         """Where the profile point `uv` (before its scale and roll) stands at path point i."""
+        if '_fillet' in self.opts[i]:
+            return self.fillet_at(i, uv)[0]
         scale, roll = self.scale_roll(i)
         u, v = prof.transform(uv, scale, roll)
         come, go = self.incoming(i), self.outgoing(i)
@@ -316,19 +382,44 @@ class Path:
         return _unit(tuple(float(v) for v in plane))
 
     def frame(self, i, run):
-        """(across, up) for the normals at point i of `run`: the run's own, or at a smooth point the mean of the two
-        runs' (so the shading runs on round a rounded corner)."""
+        """(across, up) for the normals at point i of `run`: the run's own, at a smooth point the mean of the two
+        runs' (so the shading runs on round a rounded corner), and at a fillet's station the run before it's turned
+        as far as that station is round its arcs (each arc's own way there)."""
+        o = self.opts[i]
+        if '_fillet' in o:
+            f, step = o['_fillet'], o['_step']
+            come = self.incoming(i - step)
+            phi = f['angle'] * step / f['steps']
+            return rotate(come['across'], f['axis'], phi), rotate(come['up'], f['axis'], phi)
         come, go = self.incoming(i), self.outgoing(i)
         if self.smooth[i] and come is not None and go is not None:
             return _unit(_add(come['across'], go['across'])), _unit(_add(come['up'], go['up']))
         return run['across'], run['up']
 
-    def u_at(self, run_index, end, x):
+    def u_at(self, run_index, end, x, uv=None):
         """The distance along the path of point x of run `run_index` at its start (end 0) or end (end 1): along the
-        run's own line, or at a smooth point along the path's middle line (the bisecting plane's distance)."""
+        run's own line, or at a smooth point along the path's middle line (the bisecting plane's distance). Along a
+        fillet's chord (`uv` the profile point x is), the point's own: on the arc's first half the run before's u
+        where its arc starts and its length round it since; on the second half the run after's where it ends, less
+        its length round it still to come."""
         r = self.runs[run_index]
         i = r['a'] if end == 0 else r['b']
+        oa, ob = self.opts[r['a']], self.opts[r['b']]
+        if uv is not None and _in_fillet(oa, ob):
+            f, step = self.opts[i]['_fillet'], self.opts[i]['_step']
+            i0 = i - step
+            last = i0 + f['steps']
+            radius = self.fillet_at(i, uv)[1]
+            phi = f['angle'] * step / f['steps']
+            if max(oa['_step'], ob['_step']) <= f['steps'] // 2:
+                base = self.s[i0] + (self.s[-1] if self.closed and i0 == 0 else 0.0)
+                start = self.fillet_at(i0, uv)[0]
+                return base + _dot(_sub(start, self.points[i0]), f['t_in']) + radius * phi
+            end_point = self.fillet_at(last, uv)[0]
+            return self.s[last] + _dot(_sub(end_point, self.points[last]), f['t_out']) - radius * (f['angle'] - phi)
         base = self.s[run_index] if end == 0 else self.s[run_index + 1]
+        if '_fillet' in self.opts[i]:
+            return base + _dot(_sub(x, self.points[i]), r['t'])     # (a run's end at a fillet's first or last station)
         come, go = self.incoming(i), self.outgoing(i)
         if self.smooth[i] and come is not None and go is not None:
             return base + _dot(_sub(x, self.points[i]), _unit(_add(come['t'], go['t'])))
@@ -354,12 +445,14 @@ def check(part, skins, what):
             raise prof.ProfileError('option', '%s: path point %d has options this editor does not know: %s'
                                     % (what, k, ', '.join(unknown)))
         corner = o.get('corner', 'mitre')
-        if corner not in ('mitre', 'round', 'smooth'):
-            raise prof.ProfileError('corner', "%s: path point %d's corner is 'mitre', 'smooth' or 'round'" % (what, k))
-        if corner == 'round' and not (prof._num(o.get('radius')) and 0.5 <= o['radius'] <= 1e5):
+        if corner not in ('mitre', 'round', 'smooth', 'fillet'):
+            raise prof.ProfileError('corner', "%s: path point %d's corner is 'mitre', 'smooth', 'round' or 'fillet'"
+                                    % (what, k))
+        if corner in ('round', 'fillet') and not (prof._num(o.get('radius')) and 0.5 <= o['radius'] <= 1e5):
             raise prof.ProfileError('corner', "%s: path point %d is rounded: its radius is 0.5 to 100,000" % (what, k))
-        if 'radius' in o and corner != 'round':
-            raise prof.ProfileError('corner', "%s: path point %d has a radius but its corner is not 'round'" % (what, k))
+        if 'radius' in o and corner not in ('round', 'fillet'):
+            raise prof.ProfileError('corner', "%s: path point %d has a radius but its corner is not 'round' or "
+                                    "'fillet'" % (what, k))
         if 'scale' in o and not (prof._num(o['scale']) and 0.01 <= o['scale'] <= 100):
             raise prof.ProfileError('scale', '%s: path point %d\'s scale is 0.01 to 100' % (what, k))
         if 'roll' in o and not prof._num(o['roll']):
@@ -451,9 +544,12 @@ def build(part, out, skins, tolerance, index, max_run=None):
     # a run whose profile points cross over each other along it (a mitre too tight for the profile): refused
     for k, r in enumerate(path.runs):
         for key in keys:
-            if _dot(_sub(joints[r['b']][key], joints[r['a']][key]), r['t']) <= 1e-3:
+            if _dot(_sub(joints[r['b']][key], joints[r['a']][key]), r['t']) <= 1e-3 and not path.still(k, key):
+                fillet = [path.opts[i]['_fillet']['corner'] for i in (r['a'], r['b']) if '_fillet' in path.opts[i]]
                 raise prof.ProfileError('fold', 'part %d: at its path point %d the profile passes through itself (the '
-                                        'corner is too tight for how far the profile reaches)' % (index, r['b']))
+                                        'corner is too tight for how far the profile reaches%s)'
+                                        % (index, fillet[0] if fillet else r['b'],
+                                           ', with its fillet\'s arcs' if fillet else ''))
     sides = int(profile.get('sides', 1))
     # each smooth run's extent along each smooth stretch of the path, for its chart
     extent = {}
@@ -462,7 +558,7 @@ def build(part, out, skins, tolerance, index, max_run=None):
         for e in edges:
             for key in (e['a'], e['b']):
                 for end, i in ((0, r['a']), (1, r['b'])):
-                    u = path.u_at(k, end, joints[i][key])
+                    u = path.u_at(k, end, joints[i][key], key)
                     lo, hi = extent.get((g, e['run']), (u, u))
                     extent[(g, e['run'])] = (min(lo, u), max(hi, u))
     for k, r in enumerate(path.runs):
@@ -478,8 +574,8 @@ def build(part, out, skins, tolerance, index, max_run=None):
             ru = _round_repeat(path, _repeat(skin)[0])
             ou, ov = _offset(skin)
             corners = [joints[r['a']][e['a']], joints[r['a']][e['b']], joints[r['b']][e['b']], joints[r['b']][e['a']]]
-            us = [path.u_at(k, 0, corners[0]), path.u_at(k, 0, corners[1]),
-                  path.u_at(k, 1, corners[2]), path.u_at(k, 1, corners[3])]
+            us = [path.u_at(k, 0, corners[0], e['a']), path.u_at(k, 0, corners[1], e['b']),
+                  path.u_at(k, 1, corners[2], e['b']), path.u_at(k, 1, corners[3], e['a'])]
             normals = [_world_normal(e['na'], ra, fa), _world_normal(e['nb'], ra, fa), _world_normal(e['nb'], rb, fb),
                        _world_normal(e['na'], rb, fb)]
             va = e['va'] if e['va'] is not None else 0.0

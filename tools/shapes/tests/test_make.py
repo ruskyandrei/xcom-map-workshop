@@ -144,6 +144,12 @@ class Paths(unittest.TestCase):
         self.assertEqual([p[:3] for p in o['points']], [[0.0, 10.0, 5.0], [90.0, 10.0, 5.0], [90.0, 100.0, 5.0]])
         self.assertEqual(o['points'][1][3]['radius'], 10.0)    # (a left turn: moving left shrinks it)
 
+    def test_a_polyline_with_fillets(self):
+        path = make.polyline([[0, 0, 5], [100, 0, 5], [100, 100, 5]], corner='fillet', radius=41)
+        self.assertEqual([len(p) for p in path['points']], [3, 4, 3])        # (an open path's ends are no corners)
+        self.assertEqual(path['points'][1][3], dict(corner='fillet', radius=41.0))
+        built([make.sweep(make.line((0, 0), (-20, -10), (-40, -30)), path)])
+
     def test_a_piece_edge_simplified(self):
         L = fx.kit.edges(fx.vault())[0]
         end = next(r for r in L['runs'] if r['box'][0][1] > 199)
