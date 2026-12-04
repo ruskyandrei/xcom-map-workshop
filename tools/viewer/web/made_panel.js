@@ -32,6 +32,7 @@ import { flippedWall, gridCrossings, holeWords, joinedEnds, joinWords, openingPl
 import { FACES, faceLooks, faceOf, faceWords, matchedFace, ownMesh } from './wall_faces.js';
 import { cardKey } from './look_picker.js';
 import { plural, segmented, short } from './dom_words.js';
+import { slabBreaks } from './piece_records.js';
 
 export function createMadePanel({ $, boxOf, breakRow, changeWall, flashHint, gizmo, handleWall, isMadeGround,
                                   isMadeSlab, isMadeWall, isPlain, liveKeys, liveMembers, lookRow, madeRoot,
@@ -197,7 +198,8 @@ export function createMadePanel({ $, boxOf, breakRow, changeWall, flashHint, giz
     lookRow('slab', o.added.generated, madeLookName(look), tool);
     texturePanel(root, tool);
     const cut = slabTiles(s).some(n => n > SLAB.pieceTiles)
-      ? ` The Build makes it as slabs of at most ${SLAB.pieceTiles} by ${SLAB.pieceTiles} tiles side by side: they break as one.` : '';
+      ? ` The Build makes it as slabs of at most ${SLAB.pieceTiles} by ${SLAB.pieceTiles} tiles side by side`
+        + `${slabBreaks(o.added.generated) ? ': they break as one.' : '.'}` : '';
     breakRow('slab', o.added.generated, o.keepsPieces);
     // (the tiles it covers in part, short of their centres, are no floor: F-147)
     const tiles = slabTileWords(slabTilesOf(root));
@@ -224,7 +226,7 @@ export function createMadePanel({ $, boxOf, breakRow, changeWall, flashHint, giz
     $('slabShuffle').disabled = !tool;
     // (the holding floors plan, C1: it holds in battle unless Breaks in battle is ticked)
     $('slabNote').textContent = `Made from numbers on ${look ? `${look.package}'s` : 'its donor\'s'} materials. `
-      + (o.added.generated.breaksInBattle === true || o.added.generated.breaksFurther === true
+      + (slabBreaks(o.added.generated)
         ? `In battle it breaks as the game's ${look?.role === 'roof' ? 'roofs do' : 'floors do'}, a piece at a time, and a break passes to the walls and pieces it touches. `
         : 'In battle it holds: no blast breaks it. ')
       + (look?.role === 'roof' ? 'It is cut away with its building\'s top floor when the cursor is inside, and takes no clicks.'

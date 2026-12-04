@@ -6,7 +6,7 @@
 // Run: node tools/viewer/tests/piece_records_test.mjs
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { MADE_KINDS, PIECE_FIELDS, cloneBlasts, fromOf, isStream, optionsOf, pieceState, recordFields, recordOf, sourceKey, stateOf,
+import { MADE_KINDS, PIECE_FIELDS, cloneBlasts, fromOf, isStream, optionsOf, pieceState, recordFields, recordOf, slabBreaks, sourceKey, stateOf,
          stateOfRoot } from '../web/piece_records.js';
 
 const wall = { kind: 'fracWall', version: 4, wall: { x0: 0, x1: 288, openings: [{ x0: 96, x1: 192, z0: 0, z1: 208 }], seed: 3 },
@@ -200,5 +200,14 @@ for (const c of cases.readers) {
   }
 }
 assert.equal(sites.size, 14, [...sites].join('; '));
+// a made floor or roof breaks in battle by its breaksInBattle, or an older request's breaksFurther with its blasts;
+// breaksFurther alone holds, as the compiler reads it (the holding floors plan, C1, D5)
+const BLAST = [{ at: [0, 0, 0], radius: 96 }];
+assert.equal(slabBreaks({ kind: 'fracSlab', breaksInBattle: true }), true);
+assert.equal(slabBreaks({ kind: 'fracSlab', breaksFurther: true, blasts: BLAST }), true);
+assert.equal(slabBreaks({ kind: 'fracSlab', breaksFurther: true }), false);
+assert.equal(slabBreaks({ kind: 'fracSlab', breaksFurther: true, blasts: [] }), false);
+assert.equal(slabBreaks({ kind: 'fracSlab' }), false);
+assert.equal(slabBreaks(null), false);
 console.log(`piece records: ${4} made pieces and a broken copy go into their records and come back the same; each form's record written and read; `
   + `${cases.writers.length} recorded records written and ${cases.readers.length} read as before`);

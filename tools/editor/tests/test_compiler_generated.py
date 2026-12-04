@@ -558,6 +558,21 @@ class BlastTests(unittest.TestCase):
             spec, report = compiled([made(dict(floor, breaksInBattle=value), at=(0, 1212, 0))])
             self.assertIn('malformed', codes(report), value)
             self.assertFalse([o for o in (spec or {}).get('objects', []) if o['type'] == 'copy'], value)
+        # (a bad value is refused before an older breaksFurther could read as true: review finding 14)
+        blasts = [dict(at=[100.0, 100.0, 193.0], radius=96.0)]
+        spec, report = compiled([made(dict(floor, blasts=blasts, breaksFurther=True, breaksInBattle=False), at=(0, 1212, 0))])
+        self.assertIn('malformed', codes(report))
+        self.assertFalse([o for o in (spec or {}).get('objects', []) if o['type'] == 'copy'])
+
+    def test_a_large_floor_that_holds_is_not_said_to_pass_breaks_between_its_pieces(self):
+        # (review finding 16) cut into slabs: one that holds says so; one that breaks in battle says breaks pass
+        floor = dict(kind='fracSlab', version=1, slab=dict(x0=0.0, x1=96.0 * 30, y0=0.0, y1=192.0, seed=4, holes=[], look='floor'))
+        for breaks in (False, True):
+            _, report = compiled([made(dict(floor, **({'breaksInBattle': True} if breaks else {})), at=(0, 1212, 0))])
+            self.assertTrue(report['ok'], refused(report))
+            note = next(d['message'] for d in report['notes'] if d['code'] == 'made-split')
+            self.assertEqual('a break passes between them' in note, breaks, note)
+            self.assertEqual('it holds in battle' in note, not breaks, note)
 
     def test_bad_blasts_leave_the_record_out(self):
         ground = dict(kind='ground', version=1, ground=dict(shape='patch', x0=0.0, x1=96.0, y0=0.0, y1=96.0))

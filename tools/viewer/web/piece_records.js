@@ -55,6 +55,11 @@ const objectOrNull = v => (v && typeof v === 'object' && !Array.isArray(v) ? v :
 
 /** A piece's state, every key given and none shared with what it was made from. A made piece's blasts are its
  * generated's, so `blasts` and `breaksFurther` stay off it; breaksFurther goes with blasts only. */
+/** Whether a made floor's or roof's request `g` breaks in battle (the holding floors plan, C1): its breaksInBattle,
+ * or an older request's breaksFurther with its blasts (D5); breaksFurther alone the compiler drops
+ * (made_edits.py battle_breaks), so that slab holds. */
+export const slabBreaks = g => g?.breaksInBattle === true || (g?.breaksFurther === true && Boolean(g?.blasts?.length));
+
 export function pieceState({ tinted = false, flags = null, generated = null, blasts = null, breaksFurther = false,
                              hidesWithFloor = false, state = null, sizeBy = null } = {}) {
   const made = objectOrNull(generated), broken = !made && Array.isArray(blasts) && blasts.length > 0, size = made ? null : sizeOrNull(sizeBy);

@@ -20,7 +20,7 @@ import * as THREE from 'three';
 import { TILE } from './constants.js';
 import { onHub } from './edit_hub.js';
 import { breaking, data, roots, selected, setBreaking } from './editor_state.js';
-import { cloneBlasts } from './piece_records.js';
+import { cloneBlasts, slabBreaks } from './piece_records.js';
 import { assemblyState, memberLook, nextState, offered, sharesState, stateHint, stateWords } from './prop_breaking.js';
 import { recall, remember } from './storage.js';
 import { plural } from './dom_words.js';
@@ -49,7 +49,8 @@ export function createMadeBreaking({ $, assemblyOf, changeWall, drawLook, flashH
     $(`${kind}Repair`).disabled = !n;
     $(`${kind}Broken`).textContent = n ? `Broken by ${plural(n, 'blast')}` : '';
     if (kind === 'slab') {
-      const on = g.breaksInBattle === true || g.breaksFurther === true;
+      // (an older slab's breaksFurther counts only with its blasts, as the compiler reads it: made_edits.py battle_breaks)
+      const on = slabBreaks(g);
       $('slabBattle').checked = on;
       $('slabBattleNote').hidden = !on;
       return;

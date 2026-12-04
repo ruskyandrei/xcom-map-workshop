@@ -770,18 +770,17 @@ class MadeEdits:
         """A made piece's request `g` with its `breaksInBattle` (the holding floors plan, B2): a made floor or roof
         holds in battle unless it is true (the Build then lets its fragments go: frac_walls.slab_holds). A made slab's
         `breaksFurther` (with its blasts) reads as breaksInBattle (D5); breaksInBattle on any other kind is dropped with
-        a note. Returns `g` as it was, a new dict, or None after an error (a value other than true)."""
-        if g.get('kind') == 'fracSlab' and g.get('breaksFurther') is True:
-            g = dict({k: v for k, v in g.items() if k != 'breaksFurther'}, breaksInBattle=True)
-        if 'breaksInBattle' not in g:
-            return g
-        if g.get('kind') != 'fracSlab':
+        a note. Returns `g` as it was, a new dict, or None after an error (a value other than true, checked before
+        an older breaksFurther is read as it)."""
+        if 'breaksInBattle' in g and g.get('kind') != 'fracSlab':
             self.c.note('unknown-field', '%s: breaksInBattle is for a made floor or roof; it is ignored' % name, **where)
             return {k: v for k, v in g.items() if k != 'breaksInBattle'}
-        if g['breaksInBattle'] is not True:
+        if 'breaksInBattle' in g and g['breaksInBattle'] is not True:
             self.c.error('malformed', '%s: breaksInBattle is true or left out (it has %r)' % (name, g['breaksInBattle']),
                          **where)
             return None
+        if g.get('kind') == 'fracSlab' and g.get('breaksFurther') is True:
+            g = dict({k: v for k, v in g.items() if k != 'breaksFurther'}, breaksInBattle=True)
         return g
 
     def posts_field(self, g, name, where):
@@ -1381,10 +1380,12 @@ class MadeEdits:
                           FRAC_SLAB_MAX_TILES), **where)
         else:
             nx, ny = (round((float(numbers[b]) - float(numbers[a])) / TILE) for a, b in (('x0', 'x1'), ('y0', 'y1')))
+            # (one that holds in battle has no columns to list: the holding floors plan, B1)
+            how = ("they list each other's fragments where they meet, as the game's touching pieces do, so a break "
+                   'passes between them' if made.get('breaksInBattle') else 'it holds in battle, each slab of it')
             self.c.note('made-split', '%s, %d by %d tiles, is made as %d slabs side by side (each at most %d by %d '
-                      'tiles): they list each other\'s fragments where they meet, as the game\'s touching pieces do, '
-                      'so a break passes between them' % (short(out), nx, ny, len(made_copies), FRAC_SLAB_MAX_TILES,
-                                                         FRAC_SLAB_MAX_TILES), **where)
+                      'tiles): %s' % (short(out), nx, ny, len(made_copies), FRAC_SLAB_MAX_TILES, FRAC_SLAB_MAX_TILES,
+                                      how), **where)
         self.c.entities.append(dict(kind='add', entity=out, id=rec.get('id'), template=rec['from']['actor'],
                                   actorClass=parts[0]['actorClass'], location=loc, rotation=rot,
                                   rotationRounding=tidy(rounding, 6), pieces=len(made_copies),
