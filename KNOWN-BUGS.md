@@ -289,3 +289,15 @@ line, and its finding in the [findings register](research/findings-register.md) 
   grenade on top of such a floor broke nothing in an earlier check.
 - **Finding.** [F-294](research/findings-register.md), which also names the fix to make: made floors and roofs that
   hold in battle by default.
+
+### KB-55: A bush copied under another copy is warned of as a floor without standing room
+
+- **What happens.** The compile report warns that a copied bush, fern or rubble pile "has" another copy "less than
+  150 units over" its tiles, so they "won't be walked on". This happens when a copy hangs over it within 150, for
+  example a bush on a crest whose box reaches over a bush at the foot. The game's bushes and rubble give no floor and
+  block no one, so nothing in the game changes.
+- **Since.** The floor-headroom warning (F-71, November 2026).
+- **Workaround.** Read it as a note for such pieces, or keep the higher piece's box off the lower one's tile middles.
+- **Cause.** The compiler, and the page's added floors, take every copy 40 or less high as a floor unless a flag
+  edit turns its floor off. They never read the donor's own flags, which give these pieces no floor.
+- **Finding.** [F-314](research/findings-register.md).

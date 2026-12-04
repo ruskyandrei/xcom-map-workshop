@@ -99,6 +99,28 @@ class Plateaus(unittest.TestCase):
         self.assertTrue(max(abs(v) for v in m.moved) <= land.ALIGN_MOST)
         made_shell.faces_of(land.record([ROCK, ROCK], m.parts, collision=dict(mode="land", tolerance=land.ALIGN_COLLISION)))
 
+    def test_align_takes_a_reach_a_point_and_leaves_fixed_points_where_they_are(self):
+        # (S8's second high ground: a face whose profile changes round its outline, a gentle block reaching twice as far
+        # as a steep one, and a straight crest where a ramp meets it laid between the middles, which must not move)
+        ring = land._ring(CURVED, 1.5, longest=land.TILE / 4)
+        n = len(ring)
+        reach = [22.0 + 12.0 * (1 + math.cos(2 * math.pi * k / n * 3)) / 2 for k in range(n)]
+        fixed = [4 <= k < 8 for k in range(n)]       # (points whose bands are clear as drawn)
+        moved, moves = land.align(ring, reach, (0, 0), fixed=fixed)
+        self.assertEqual(land.faces_tiles(moved, reach, (0, 0), inner=0.0), [])
+        self.assertEqual(land.folds(moved, reach), [])
+        self.assertTrue(all(moves[k] == 0.0 and moved[k] == ring[k] for k in range(4, 8)))
+        self.assertTrue(any(abs(m) > 0 for m in moves))
+        # a wider face round the curve, 30 to 48, still clears every middle
+        wide = [30.0 + 18.0 * (1 + math.cos(2 * math.pi * k / n * 3)) / 2 for k in range(n)]
+        self.assertEqual(land.faces_tiles(land.align(ring, wide, (0, 0))[0], wide, (0, 0), inner=0.0), [])
+        # one number a point is read point by point: the far side's wider band takes a middle a narrow one leaves
+        wider = [(0, 0), (444, 0), (444, 384), (0, 384)]
+        self.assertEqual(sorted({round(p[0]) for p in land.faces_tiles(wider, [4.0, 40.0, 40.0, 4.0], (-54, 0),
+                                                                        margin=0.0, inner=0.0)}), [474])
+        with self.assertRaises(ValueError):
+            land.faces_tiles(wider, [10.0, 40.0], (0, 0))
+
     def test_a_middle_on_the_lip_is_on_the_face_and_one_inside_the_crest_on_the_top(self):
         # (S8: a middle on a two-level face's lip read a floor a level under the top, sloped: a ramp tile, joined
         # plainly to the ground beside it, so soldiers walked up a face the ramp was meant to be the only way up)

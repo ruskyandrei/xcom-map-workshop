@@ -4,18 +4,29 @@ cut finer to a grain and its points moved by a seeded pattern of given depths, i
   rough  {seed     0 to SEEDS - 1: the same numbers always give the same points
           layers   [{grain, depth} ...] (1 to MAX_LAYERS): each a pattern whose features are about `grain` units
                    across (GRAINS), moving a point up to about `depth` units (0 to MAX_DEPTH) along its normal
-          shading  'flat' (the default: each face its own normal, as the game's rock is) or 'smooth'
+          shading  'smooth' (the default: a corner's normal shared by its faces under CREASE apart, as the game's rock
+                   pieces share theirs: RockPlateau_Piece09 has 1,252 corners for 1,104 points, where a face each
+                   its own normal would need 6,213) or 'flat' (each face its own normal: lit in facets)
           level    [{outline: [[x, y] ...], z0?, z1?} ...]: areas not moved (a top stays a true floor): a point
                    inside an outline or on it (in plan, the record's frame), between z0 and z1 where given}
 
 Everything is in the record's frame, so parts that share points move them alike. The faces are cut into triangles,
 each edge longer than the finest grain's half (CUT_SHARE, never under FINEST) split at its middle, again until none
 is; an edge is split by its own length alone, so two faces that share an edge share its new points too (a part cut
-beside a part rough at the same grain has no crack). A point moves along its normal there (the mean of its faces',
+beside a part rough at the same grain has no crack). Beside a part cut finer (a top rough at a grain of 96 against
+its face at 32), the finer part's points stand on the coarser's edge: conform splits each rough triangle at the points
+of the shape's open edges that lie along its own open edges, so the two meet point for point (S8's high ground: the
+top's crest edges 26 to 41 long against its face's 10 to 14, T-junctions the game draws as a broken line of sky along
+the crest). A point moves along its normal there (the mean of its faces',
 by area) by the layers' pattern, summed: value noise on a lattice of `grain`, each lattice point's value from a hash of
 its place, the seed and the layer, joined smoothly (quintic) between. Not moved: points of a level area, and the
 part's own open edges (where it meets another part, the ground or its own end), so a rough face keeps meeting a top,
-a plate's edge and the ground; the pattern comes in over FADE_EDGES edges from them.
+a plate's edge and the ground; the pattern comes in smoothly over a distance from them (fade_run: one and a half
+times the layers' depths summed, FADE_LEAST at least, measured along the edges), so a point moves no further than it
+is from a still edge and no blade stands up beside it. And a face under a level area's top never rises through it: a point within
+fade_run of the area's outline in plan, at or under its top, is moved no higher than the top (S8's high ground: a
+cliff's lip points 3 units out from its crest, moved half the pattern's depth up their nearly upright normals, stood
+up to 15 units over the top as grey blades, a sawtooth crest and a dashed rim).
 
 Rough is for the eye: a shape's collision is made from its parts before they are rough (made_shell_land.py and the
 other modes), and the game reads its tiles off collision (F-83), so a rough top's tiles keep their level. What the
@@ -36,7 +47,9 @@ GRAINS = (4.0, 1024.0)
 MAX_DEPTH = 256.0
 CUT_SHARE = 0.5             # faces are cut to edges no longer than this share of the finest grain
 FINEST = 4.0                # and never finer than this
-FADE_EDGES = 2              # the pattern comes in over this many edges from a point that is not moved
+FADE_LEAST = 8.0            # the pattern comes in over FADE_GAIN times its depths summed, and no less than this, from
+FADE_GAIN = 1.5             # a point not moved (smoothstep's steepest is 1.5: so a point moves no further than it is
+#                             from such a point)
 MAX_TRIANGLES = 400000      # a rough part cut finer than this is refused
 KEEP_AREA = 0.25            # a face the pattern would crush under this share of its area (or turn over) has its
 UNFOLD_ROUNDS = 8           # corners' moves halved, up to this many times (the surface folding over itself)
@@ -46,6 +59,7 @@ SLOPE_GAIN = 3.0            # the steepest slope a layer gives a level face, as 
 SLOPED = 10.0               # a floor tile steeper than this is sloped: no cover on it (F-81)
 FEET = 4.0                  # P10: the drawn ground within this of the collision under a tile's middle
 CREASE = 60.0               # smooth shading: faces whose first normals are further apart than this keep a crease
+SHADING = 'smooth'          # a rough part's shading left out
 
 
 def _num(v):
@@ -68,7 +82,7 @@ def check(rough, what):
                 and 0 <= layer['depth'] <= MAX_DEPTH):
             raise prof.ProfileError('rough', '%s: its rough layer %d is {grain %g to %g, depth 0 to %g}'
                                     % (what, k, GRAINS[0], GRAINS[1], MAX_DEPTH))
-    if rough.get('shading', 'flat') not in ('flat', 'smooth'):
+    if rough.get('shading', SHADING) not in ('flat', 'smooth'):
         raise prof.ProfileError('rough', "%s: its rough shading is 'flat' or 'smooth'" % what)
     level = rough.get('level', [])
     if not isinstance(level, list):
@@ -254,6 +268,102 @@ def refine(tris, longest):
     return tris
 
 
+ON_EDGE = 0.01              # conform: a point this near an open edge, between its ends, stands on it
+MERGE = 0.05                # and one this near an end of it, or the last point taken, is taken as that one
+
+
+def conform(polys, eligible):
+    """The polygons with each triangle of `eligible` (indices: a rough part's) split where a point of the shape's open
+    edges stands on one of its own open edges (between its ends, within ON_EDGE): fanned from its middle through its
+    corners and those points, their attributes taken along the edge, so parts cut to different grains meet point for
+    point. Returns the new list (the others as they were)."""
+    eligible = set(eligible)
+    count = {}
+    for poly in polys:
+        pts = poly['points']
+        for k in range(len(pts)):
+            e = frozenset((_key(pts[k]), _key(pts[(k + 1) % len(pts)])))
+            count[e] = count.get(e, 0) + 1
+    ends = {}
+    for e, n in count.items():
+        if n == 1:
+            for key in e:
+                ends[key] = key
+    if not ends:
+        return polys
+    cell = 8.0
+    grid = {}
+    for key in ends:
+        grid.setdefault((int(math.floor(key[0] / cell)), int(math.floor(key[1] / cell)), int(math.floor(key[2] / cell))),
+                        []).append(key)
+
+    def on(a, b):
+        """The open edges' points standing on the edge a-b, as (t, point) in order along it."""
+        ab = [b[i] - a[i] for i in range(3)]
+        ll = sum(v * v for v in ab)
+        if ll < 1e-12:
+            return []
+        lo = [int(math.floor((min(a[i], b[i]) - ON_EDGE) / cell)) for i in range(3)]
+        hi = [int(math.floor((max(a[i], b[i]) + ON_EDGE) / cell)) for i in range(3)]
+        found = []
+        for i in range(lo[0], hi[0] + 1):
+            for j in range(lo[1], hi[1] + 1):
+                for k in range(lo[2], hi[2] + 1):
+                    for q in grid.get((i, j, k), ()):
+                        t = sum((q[m] - a[m]) * ab[m] for m in range(3)) / ll
+                        if t <= 1e-6 or t >= 1 - 1e-6:
+                            continue
+                        d = math.sqrt(sum((a[m] + ab[m] * t - q[m]) ** 2 for m in range(3)))
+                        if d <= ON_EDGE and min(math.dist(q, a), math.dist(q, b)) > MERGE:
+                            found.append((t, q))
+        kept = []
+        for t, q in sorted(found):
+            # (a point nearer than MERGE to the last one kept is taken as it: no sliver between the two)
+            if not kept or math.dist(q, kept[-1][1]) > MERGE:
+                kept.append((t, q))
+        return kept
+
+    def lerp(x, y, t):
+        return tuple(x[i] + (y[i] - x[i]) * t for i in range(len(x)))
+    out = []
+    for index, poly in enumerate(polys):
+        pts = poly['points']
+        if index not in eligible or len(pts) != 3:
+            out.append(poly)
+            continue
+        normals = poly.get('normals')
+        colours = poly.get('colours')
+        corners = [dict(p=tuple(pts[k]), n=tuple(normals[k]) if normals else None, uv=tuple(poly['uv0'][k]),
+                        cuv=tuple(poly['cuv'][k]), c=colours[k] if colours else None) for k in range(3)]
+        ring = []
+        for k in range(3):
+            a, b = corners[k], corners[(k + 1) % 3]
+            ring.append(a)
+            if count.get(frozenset((_key(a['p']), _key(b['p'])))) != 1:
+                continue
+            for t, q in on(a['p'], b['p']):
+                n = None
+                if a['n'] is not None and b['n'] is not None:
+                    v = lerp(a['n'], b['n'], t)
+                    ll = math.sqrt(sum(x * x for x in v)) or 1.0
+                    n = tuple(x / ll for x in v)
+                ring.append(dict(p=tuple(float(v) for v in q), n=n, uv=lerp(a['uv'], b['uv'], t),
+                                 cuv=lerp(a['cuv'], b['cuv'], t), c=a['c'] if t < 0.5 else b['c']))
+        if len(ring) == 3:
+            out.append(poly)
+            continue
+        mid = _mean_corner(corners)
+        for k in range(len(ring)):
+            tri = (mid, ring[k], ring[(k + 1) % len(ring)])
+            new = dict(poly, points=[c['p'] for c in tri], uv0=[c['uv'] for c in tri], cuv=[c['cuv'] for c in tri])
+            if normals:
+                new['normals'] = [c['n'] for c in tri]
+            if colours:
+                new['colours'] = [c['c'] for c in tri]
+            out.append(new)
+    return out
+
+
 # ---------------------------------------------------------------------------------------------------- moving the points
 def _level(points, areas):
     """Which points (n, 3) lie in a level area."""
@@ -304,16 +414,19 @@ def roughen(polys, rough):
             e = (min(row[k], row[(k + 1) % 3]), max(row[k], row[(k + 1) % 3]))
             edges[e] = edges.get(e, 0) + 1
     normals /= np.maximum(np.linalg.norm(normals, axis=1), 1e-12)[:, None]
-    # not moved: the part's open edges and its level areas; the pattern comes in over FADE_EDGES edges from them
+    # not moved: the part's open edges and its level areas; the pattern comes in over fade_run units from them, and a
+    # face under a level top is held under it
     still = np.zeros(n, bool)
     for (a, b), count in edges.items():
         if count == 1:
             still[a] = still[b] = True
     still |= _level(points, rough.get('level'))
-    weight = _fade_weights(n, edges, still)
-    move = unfolded(points, normals, pattern(points, rough) * weight, corner_key, first)
+    run = fade_run(rough)
+    weight = _fade_weights(points, edges, still, run)
+    move = held_under(points, normals, pattern(points, rough) * weight, rough.get('level'), run)
+    move = unfolded(points, normals, move, corner_key, first)
     moved = points + normals * move[:, None]
-    smooth = rough.get('shading', 'flat') == 'smooth'
+    smooth = rough.get('shading', SHADING) == 'smooth'
     new_normals = np.array([_tri_normal([moved[k] for k in row]) for row in corner_key]).reshape(-1, 3)
     unit_new = new_normals / np.maximum(np.linalg.norm(new_normals, axis=1), 1e-12)[:, None]
     shared = {}
@@ -328,8 +441,10 @@ def roughen(polys, rough):
         nf = unit_new[i] if np.linalg.norm(new_normals[i]) > 1e-12 else unit_first[i]
         if float(np.dot(nf, unit_first[i])) < 0 and np.linalg.norm(first[i]) > 1e-12:
             nf = unit_first[i]          # (a face the pattern turned over keeps its first facing)
+        # (mapNormal: the face's facing before the rough, which box mapping lays its texture by, so the triangles of
+        # one face share a side and a rough face reads as one rock, not a checker: made_shell_skin.box_uv)
         poly = dict(src, points=pts, normal=tuple(float(v) for v in nf), uv0=[c['uv'] for c in t['c']],
-                    cuv=[c['cuv'] for c in t['c']])
+                    cuv=[c['cuv'] for c in t['c']], mapNormal=tuple(src.get('mapNormal', src['normal'])))
         poly.pop('normals', None)
         if t['c'][0]['c'] is not None:
             poly['colours'] = [c['c'] for c in t['c']]
@@ -371,30 +486,71 @@ def _tri_normal(p):
     return np.cross(b - a, c - a) / 2.0
 
 
-def _fade_weights(n, edges, still):
-    """Each point's share of its move: 0 where it is not moved, rising to 1 over FADE_EDGES edges from such points."""
+def fade_run(rough):
+    """How far (units, along the surface) the pattern takes to come in from a point that is not moved: FADE_GAIN times
+    its layers' depths summed, FADE_LEAST at least, so a point moves no further than it is from such a point."""
+    return max(FADE_LEAST, FADE_GAIN * depth(rough))
+
+
+def _fade_weights(points, edges, still, run):
+    """Each point's share of its move: 0 where it is not moved, rising smoothly (smoothstep) to 1 at `run` units from
+    such points, the distance measured along the edges (the nearest still point's, by a search that stops at `run`)."""
+    import heapq
+    n = len(points)
     weight = np.ones(n)
     if not still.any():
         return weight
     near = [[] for _ in range(n)]
     for a, b in edges:
-        near[a].append(b)
-        near[b].append(a)
-    hops = np.full(n, FADE_EDGES, np.int64)
-    frontier = [k for k in range(n) if still[k]]
-    for k in frontier:
-        hops[k] = 0
-    step = 0
-    while frontier and step < FADE_EDGES:
-        step += 1
-        nxt = []
-        for k in frontier:
-            for j in near[k]:
-                if hops[j] > step:
-                    hops[j] = step
-                    nxt.append(j)
-        frontier = nxt
-    return np.minimum(hops / float(FADE_EDGES), 1.0)
+        d = float(np.linalg.norm(points[a] - points[b]))
+        near[a].append((b, d))
+        near[b].append((a, d))
+    dist = np.full(n, math.inf)
+    heap = [(0.0, k) for k in np.flatnonzero(still)]
+    for _, k in heap:
+        dist[k] = 0.0
+    heapq.heapify(heap)
+    while heap:
+        d, k = heapq.heappop(heap)
+        if d > dist[k] or d >= run:
+            continue
+        for j, step in near[k]:
+            e = d + step
+            if e < dist[j]:
+                dist[j] = e
+                heapq.heappush(heap, (e, j))
+    t = np.clip(dist / float(run), 0.0, 1.0)
+    return t * t * (3.0 - 2.0 * t)
+
+
+def held_under(points, normals, move, areas, reach):
+    """The moves cut so that no point under a level area's top, within `reach` of its outline in plan (or inside it),
+    ends over that top: a rough face below a top never rises through it. A point already over the top is left as it
+    is; the move keeps its direction (along the normal), only its length is cut."""
+    pts = np.asarray(points, np.float64).reshape(-1, 3)
+    move = np.array(move, np.float64)
+    for area in areas or []:
+        if 'z1' not in area:
+            continue
+        top = float(area['z1'])
+        ring = np.array([(float(x), float(y)) for x, y in area['outline']], np.float64)
+        lo, hi = ring.min(0) - reach, ring.max(0) + reach
+        nz = normals[:, 2]
+        rise = nz * move
+        cand = np.flatnonzero((pts[:, 2] <= top + LEVEL_SLACK) & (rise > top - pts[:, 2]) & (np.abs(nz) > 1e-9)
+                              & (pts[:, 0] >= lo[0]) & (pts[:, 0] <= hi[0]) & (pts[:, 1] >= lo[1]) & (pts[:, 1] <= hi[1]))
+        if not len(cand):
+            continue
+        q = pts[cand, :2]
+        a, b = ring, np.roll(ring, -1, axis=0)
+        ab = b - a
+        t = np.clip((((q[:, None, :] - a[None]) * ab[None]).sum(2)) / np.maximum((ab * ab).sum(1), 1e-12)[None], 0, 1)
+        near_pt = a[None] + t[:, :, None] * ab[None]
+        d = np.sqrt(((q[:, None, :] - near_pt) ** 2).sum(2)).min(1)
+        for i, k in enumerate(cand):
+            if d[i] <= reach or outline.inside(tuple(q[i]), [tuple(p) for p in ring]):
+                move[k] = (top - pts[k, 2]) / nz[k]
+    return move
 
 
 # ---------------------------------------------------------------------------------------------------- words

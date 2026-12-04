@@ -4,7 +4,9 @@ the paint catalogue read.
 - **Box mapping** (a skin's map mode 'box'): each face's texture laid from the direction it faces most, in the
   record's frame: from above (x, y, as a flat map, by the skin's origin, turn and repeat) for a face turned more up or
   down than aside, else from the side it faces (u along the level, v down, unmirrored seen from outside). For a cliff,
-  a rock or a rough face, where a mapping from above would smear the texture down every steep face.
+  a rock or a rough face, where a mapping from above would smear the texture down every steep face. A rough part's
+  triangles are laid by the facing their face had before the rough (`mapNormal`, made_shell_rough.py), so one face
+  keeps one side: laid each by its own, a rough steep face read as a checker of square blocks (S8's high ground).
 - **Paint by slope** (a skin's `paint`): the colour a corner takes, between the skin's level colour and its steep one
   by how steep the shape is at that point (its faces' mean normal there, by area, over every face of that skin, so
   faces that share a point share its colour): level under `from` degrees, steep past `to`, smoothly between; the
@@ -91,7 +93,8 @@ def apply(faces, shell):
     if boxed:
         for poly in faces.polys:
             if poly['slot'] in boxed:
-                poly['uv0'] = [box_uv(skins[poly['slot']], p, poly['normal']) for p in poly['points']]
+                facing = poly.get('mapNormal', poly['normal'])
+                poly['uv0'] = [box_uv(skins[poly['slot']], p, facing) for p in poly['points']]
     for slot, paint in painted.items():
         _paint(faces, slot, paint)
 
