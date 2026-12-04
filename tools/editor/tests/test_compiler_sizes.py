@@ -123,6 +123,48 @@ class SizedCopies(unittest.TestCase):
         self.assertEqual(native_copies(spec)[0]['box'], [-48.0, 48.0, 144.0, 240.0, 0.0, 100.0])
 
 
+class CoverGap(unittest.TestCase):
+    """A sized piece that gives cover, its face ending more than 28 and less than 56 units into a tile: the game fills
+    that tile and the tile beyond finds no cover (compiler.cover_gaps; the size tool plan's Z0 run)."""
+    # a destructible that collides and gives cover, on a tile's middle (the grid's corner -2784, -1920): its box at
+    # scale 1 is x 96 to 192, y 0 to 96, 100 high, on the tile lines
+    AT = (-2783.9998 + 96 * 30 + 48, 48, 0)
+
+    def scene(self):
+        s = scene()
+        s['objects'].append(part('XComDestructibleActor_9', cls='XComDestructibleActor', at=self.AT,
+                                 pieceFlags=dict(collides=True, roles=dict(cover='on'))))
+        s['objects'].append(part('XComLevelActor_10', at=self.AT, pieceFlags=dict(collides=True, roles=dict(cover='off'))))
+        return s
+
+    def gaps(self, size, name='XComDestructibleActor_9', copy=False):
+        rec = dict(add(name, 5, self.AT), sizeBy=size) if copy else dict(target=target(name), sizeBy=size)
+        _, report = compile_project(document(*(([], [rec]) if copy else ([rec], [])), schemaVersion=14), self.scene())
+        self.assertTrue(report['ok'], refused(report))
+        return [w for w in report['warnings'] if w['code'] == 'cover-gap']
+
+    def test_twice_as_long_ends_half_a_tile_in_on_both_ends(self):
+        (w,) = self.gaps([2, 1, 1])
+        self.assertEqual(w['sides'], ['-X', '+X'])
+        self.assertIn('48 units into the tile past its -X side', w['message'])
+        (w,) = self.gaps([2, 1, 1], copy=True)
+        self.assertEqual(w['sides'], ['-X', '+X'])
+
+    def test_sizes_that_keep_cover_or_change_no_extent_say_nothing(self):
+        for size in ([1.5, 1, 1], [-1, 1, 1], [2, 1, 0.3]):      # 24 in (a tile filled up to its middle's edge, cover kept);
+            with self.subTest(size=size):                        # a mirror; too low for the height cover is looked at
+                self.assertEqual(self.gaps(size), [])
+        self.assertEqual(self.gaps([2, 1, 1], 'XComLevelActor_10'), [], 'a piece that gives no cover')
+
+    def test_the_rule(self):
+        o = [-2784.0, -1920.0]
+        self.assertEqual(compiler.cover_gaps([48, 240, 0, 96, 0, 100], o), [('-X', 48), ('+X', 48)])
+        self.assertEqual(compiler.cover_gaps([72, 216, 0, 96, 0, 100], o), [])
+        self.assertEqual(compiler.cover_gaps([60, 228, 0, 96, 0, 100], o), [('-X', 36), ('+X', 36)])
+        self.assertEqual(compiler.cover_gaps([40, 60, 0, 96, 0, 100], o), [], 'no tile line spanned')
+        self.assertEqual(compiler.cover_gaps([48, 240, 0, 96, 400, 500], o, 0.0), [('-X', 48), ('+X', 48)], 'on its own level')
+
+
 class Refused(unittest.TestCase):
     def test_a_size_that_is_no_size_is_refused(self):
         for size in ([1, 0, 1], [1, 1], 'big', [1, 'x', 1], [1, float('inf'), 1], [True, 1, 1], None):

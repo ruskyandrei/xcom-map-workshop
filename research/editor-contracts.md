@@ -1121,7 +1121,13 @@ full move M = A(pose) · K · A(source)⁻¹ (`full_move`): their place is M tim
 (its X axis where M takes it, its Z as near M's as square to that; light_edits.py `moved_light_pose`), their radius
 their own. An assembly's parts go as one when their full moves agree (a car sized whole about one point), else each
 is built on its own with the `assembly-split` warning. A ladder's ends are checked at its height times the Z
-multiplier. The prefab test stage carries the field (prefab_stage.py `PIECE_FIELDS`).
+multiplier. The prefab test stage carries the field (prefab_stage.py `PIECE_FIELDS`). The pose rule of ladders, doors,
+cars, vans and fracturing pieces (`grid_move`, `nearest_grid_pose`, the page's poserule.js) takes the size: a mirror
+keeps the grid when M keeps up up and maps the tile grid onto itself (quarter turns, mirrors across tile lines or tile
+middles), any other size never does, and the `off-grid` warning then names no nearest pose. A sized piece that collides
+and gives cover, whose box ends more than 28 and less than 56 units into a tile across, has the warning `cover-gap`
+(`cover_gaps`, the game's tile rebuild as research/native/cover-build.md has it): the game fills that tile and the tile
+beyond finds no cover from it.
 
 The Build ([native_copy.py](../tools/bake/native_copy.py)) writes the clone's DrawScale3D (`clone_assembly`,
 `sized_scale`) and reads it back from the written map (`check_sizes`); the copy's section of the record gives its

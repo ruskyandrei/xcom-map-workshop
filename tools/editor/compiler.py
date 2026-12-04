@@ -442,6 +442,33 @@ def nearest_grid_pose(src_location, src_rotation, location, rotation, origin, si
             [int(src_rotation[0]), int(src_rotation[1]) + turns * QUARTER, int(src_rotation[2])])
 
 
+# The game's tile rebuild (research/native/cover-build.md, as cover.js coverTiles has it): a tile is filled, with
+# nowhere to stand, when a piece reaches its middle (40 across, so more than 28 in from its edge); a tile finds cover
+# with sweeps from its middle, 44 to 60 over its floor, that meet a piece within 88 of the middle. A face that ends more
+# than 28 and less than 56 units into a tile therefore fills that tile and is too far from the next tile's middle to
+# give it cover: a gap in the cover all along that side (seen in the size tool plan's Z0 run).
+COVER_GAP = (28.0, 56.0)
+COVER_SWEEP = (44.0, 60.0)
+
+
+def cover_gaps(box, origin, floor=0.0):
+    """The faces of a world box [x0, x1, y0, y1, z0, z1] that end in the cover gap (COVER_GAP) of the tile grid with
+    corner `origin` (x, y) and levels from `floor`: [(side, units into the tile)], side '-X', '+X', '-Y' or '+Y'. None
+    where the box misses the height cover is looked for at over the level it stands on, or spans no tile line."""
+    base = floor + STOREY * game_round((box[4] - floor) / STOREY)
+    if box[4] > base + COVER_SWEEP[0] or box[5] < base + COVER_SWEEP[1]:
+        return []
+    out = []
+    for k, axis in enumerate('XY'):
+        lo, hi = box[2 * k], box[2 * k + 1]
+        if hi - lo <= TILE:
+            continue
+        for side, d in (('-' + axis, TILE - (lo - origin[k]) % TILE), ('+' + axis, (hi - origin[k]) % TILE)):
+            if COVER_GAP[0] + 0.5 < d < COVER_GAP[1] - 0.5:
+                out.append((side, round(d)))
+    return out
+
+
 def is_mirror(size):
     """Whether a size (size_of's) only mirrors: each factor 1 or -1."""
     return all(abs(abs(k) - 1) <= 1e-6 for k in size)
@@ -804,6 +831,7 @@ class Compiler:
         o = grid.get('origin') or [0, 0, 0]
         self.origin = [game_round(o[0]), game_round(o[1])]
         self.grid_origin = [float(o[0]), float(o[1])] if grid.get('origin') else None
+        self.grid_floor = float(o[2]) if len(o) > 2 else 0.0
         self.assemblies = assemblies(self.scene, self.package)
         # ladders (plan section 5): the original floor tiles their ends are checked against, and the streamed patches'
         # hidden ladders that stand in for the map's own (ladders.helpers), hidden with them (stream copies, G6)
@@ -1016,6 +1044,24 @@ class Compiler:
 
     def boxes(self, parts, loc, rot, along=None, size=None):
         return union([world_box(p, self.meshes, loc, rot, along, size) for p in parts])
+
+    def cover_gap_warning(self, name, src, rec, box, size, where):
+        """A sized piece that gives cover whose box ends in a tile's cover gap on a side (cover_gaps): a warning, said
+        once a piece. A mirror changes no extent; a piece that collides with nothing or gives no cover (its own flags,
+        or the project's) gives none to lose."""
+        if size is None or is_mirror(size) or self.grid_origin is None:
+            return
+        flags = src.get('pieceFlags') or {}
+        cover = ((rec.get('flags') or {}).get('cover') if isinstance(rec.get('flags'), dict) else None) or (flags.get('roles') or {}).get('cover')
+        if not flags.get('collides') or cover != 'on':
+            return
+        gaps = cover_gaps(box, self.grid_origin, self.grid_floor)
+        if gaps:
+            self.warn('cover-gap', '%s, sized, ends %s: the game fills that tile, so no one stands there, and the tile '
+                      'beyond is too far from it for cover (a tile finds cover within 88 units of its middle). A face '
+                      'within 28 units of a tile line, or 56 or more into the tile, keeps cover on that side'
+                      % (name, ' and '.join('%d units into the tile past its %s side' % (d, side) for side, d in gaps)),
+                      sides=[side for side, _ in gaps], **where)
 
     def size_checked(self, rec, where, kind=None):
         """Whether a record's `sizeBy` (research/editor-contracts.md section 19) can be read: absent, or three finite
@@ -1355,6 +1401,7 @@ class Compiler:
         if not extra.get('assembly') and self.single_grid_rule(name, src, loc, rot, where, size) is None:
             return
         new = self.boxes(parts, loc, rot, size=size)
+        self.cover_gap_warning(name, src, rec, new, size, where)
         self.floor_edits.floor_note(name, src, new, where, old, family=extra.get('family'))
         self.light_edits.owner_edits.append(('move', target['actor'], target['actor'],
                                  full_move(src['location'], src['rotation'], loc, rot, size), where))
@@ -1685,6 +1732,7 @@ class Compiler:
         # (a copy sized or mirrored: its multiplier over its donor's scale, section 19; a made piece takes none)
         size = None if made else size_of(rec)
         new = self.boxes(drawn, loc, rot, along, size)
+        self.cover_gap_warning(short(out), src, rec, new, size, where)
         name = short(rec['from']['actor'])
         donor = self.donors.get((rec['from']['package'].casefold(), rec['from']['actor']))
         if (rec['from']['package'].casefold(), rec['from']['actor']) in self.untried_foreign:
