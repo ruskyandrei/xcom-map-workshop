@@ -2127,5 +2127,103 @@ class CoversNoTexel(unittest.TestCase):
                 self.assertEqual(native_copy.extra_lights(p, comp, where, rotation, lights=lights, fresh=fresh), [])
 
 
+@unittest.skipUnless(BAR and BAR.exists(), NO_BAR)
+class PlacedByTheirArchetypes(unittest.TestCase):
+    """(F-317) 92 of URB_Bar's level actors save no Rotation of their own, their archetype turning them: the stool
+    XComDestructibleActor_100, the sedans' glass XComFracLevelActor_42 and _50, the street lights StaticMeshActor_11,
+    _35 and _37, emitters, the landing's soldier points. The export places them through the archetype, and so does
+    the Build (native_copy.placed_pose): a moved one's hide box, its columns carried from where it stands, and the
+    copy that keeps its turn and its tiles. Before, the Build read them unturned."""
+    TURNED = {'XComDestructibleActor_100': -24576, 'XComFracLevelActor_42': -16384, 'XComFracLevelActor_50': -16384,
+              'StaticMeshActor_11': -16384, 'StaticMeshActor_35': -16384, 'StaticMeshActor_37': -16384}
+    OWN = ('XComFracLevelActor_45', 'XComLevelActor_37')       # pieces that save their own turn
+
+    @staticmethod
+    def columns(pkg, index):
+        """A fracturing piece's columns' Bounds boxes [x0, x1, y0, y1, z0, z1] in package `pkg`."""
+        out = []
+        for c in pkg.structs(pkg.own(index, 'FragmentColumns')):
+            v = struct.unpack('<6f', c[('Bounds', 0)]['value'][:24])
+            out.append([v[0], v[3], v[1], v[4], v[2], v[5]])
+        return out
+
+    def test_the_reader_gives_the_exports_pose(self):
+        import export
+        import scene_metadata
+        p = lighting.Package(BAR)
+        with tempfile.TemporaryDirectory() as d:
+            exporter = export.Exporter(p, Path(d))
+            for name in list(self.TURNED) + list(self.OWN):
+                i = p.by_name[PL + name]
+                comp = next(c for c in p.children[i] if native_copy.static_mesh(p, c) > 0)
+                rec = exporter.component(i, comp)
+                with self.subTest(piece=name):
+                    pose = native_copy.placed_pose(p, i)
+                    self.assertEqual(pose, ([float(v) for v in rec['location']], [int(v) for v in rec['rotation']]))
+                    if name in self.TURNED:
+                        self.assertIsNone(p.own(i, 'Rotation'))
+                        self.assertEqual(pose[1], [0, self.TURNED[name], 0])
+                    else:
+                        self.assertEqual(pose[1], [int(v) for v in p.own(i, 'Rotation')])
+        # the landing's soldier points and player start (export 22) the same way
+        landing = scene_metadata.landing_metadata(p)[0]
+        for a in landing['actors']:
+            if a['role'] == 'playerStart' or a['role'].startswith('soldier'):
+                with self.subTest(landing=a['role']):
+                    self.assertFalse(a['savesRotation'])
+                    self.assertEqual(native_copy.placed_pose(p, p.by_name[a['path']]), (a['location'], a['rotation']))
+                    self.assertNotEqual(a['rotation'], [0, 0, 0])
+        # the glass's box where the map places it, by its sedan
+        glass = p.by_name[PL + 'XComFracLevelActor_42']
+        self.assertEqual([round(v) for v in native_copy.piece_box(p, glass, *native_copy.placed_pose(p, glass))],
+                         [19, 257, -692, -477, 67, 104])
+
+    def test_moved_pieces_leave_and_take_the_places_their_archetypes_give(self):
+        # Both sedans' glass moved, hidden with no box given: XComFracLevelActor_42 two tiles east as the compiler
+        # writes a move (its turn as the export has it), XComFracLevelActor_50 two tiles north as the command line's
+        # --copy does (no turn given: its original's kept). Each hide's box, each copy's turn, tiles and columns stand
+        # where the piece stands, the move carrying them and no turn
+        p = lighting.Package(BAR)
+        shift = {'XComFracLevelActor_42': [192.0, 0.0, 0.0], 'XComFracLevelActor_50': [0.0, 192.0, 0.0]}
+        placed = {}
+        for name in shift:
+            i = p.by_name[PL + name]
+            self.assertIsNone(p.own(i, 'Rotation'))
+            placed[name] = ([float(v) for v in p.effective(i, 'Location')], [int(v) for v in p.effective(i, 'Rotation')])
+        copies = [dict(actor='XComFracLevelActor_42', label='move:XComFracLevelActor_42', rotation=[0, -16384, 0],
+                       location=[a + b for a, b in zip(placed['XComFracLevelActor_42'][0], shift['XComFracLevelActor_42'])]),
+                  dict(actor='XComFracLevelActor_50', label='move:XComFracLevelActor_50',
+                       location=[a + b for a, b in zip(placed['XComFracLevelActor_50'][0], shift['XComFracLevelActor_50'])])]
+        with tempfile.TemporaryDirectory() as d:
+            m = native_copy.build(native_copy.BuildState(BAR, d, 'URB_BarArchetypes', copies,
+                                                         hides=[dict(name=n) for n in shift]))
+            q = lighting.Package(Path(d) / 'URB_BarArchetypes.upk')
+            nc = m['nativeCopies']
+            sec = {c['actor']: c for c in nc['copies']}
+            hidden = {h['name']: h for h in nc['hidden']}
+            for c in copies:
+                name, step = c['actor'], shift[c['actor']]
+                i = p.by_name[PL + name]
+                box = native_copy.piece_box(p, i, *placed[name])
+                moved = [v + step[k // 2] for k, v in enumerate(box)]
+                with self.subTest(piece=name):
+                    # the hide: the box it stands in, its tiles rebuilt there
+                    self.assertTrue(np.allclose(hidden[name]['box'], box, atol=0.01), (hidden[name]['box'], box))
+                    self.assertIsNotNone(hidden[name]['volume'])
+                    # the copy: its original's turn written, read back where it was put
+                    new = sec[name]['export']
+                    self.assertEqual(sec[name]['rotation'], [0, -16384, 0])
+                    self.assertEqual(q.own(new, 'Rotation'), [0, -16384, 0])
+                    self.assertTrue(np.allclose(native_copy.placed_pose(q, new)[0], c['location'], atol=1e-3))
+                    # its tiles seeded under the box it stands in now
+                    self.assertTrue(np.allclose(sec[name]['tiles']['box'], moved, atol=0.01), (sec[name]['tiles']['box'], moved))
+                    # its columns carried by the move alone
+                    before, after = self.columns(p, i), self.columns(q, new)
+                    self.assertEqual(len(after), len(before))
+                    self.assertGreater(len(after), 0)
+                    for a, b in zip(before, after):
+                        self.assertTrue(np.allclose(b, [v + step[k // 2] for k, v in enumerate(a)], atol=0.01), (a, b))
+
+
 if __name__ == '__main__':
     unittest.main()

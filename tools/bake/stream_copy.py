@@ -62,13 +62,13 @@ def move_actors(g, p, moves, src):
     poses = {level_actor(p, m['actor'], src): m for m in moves}
     rows = []
     for i, m in poses.items():
-        old = pose(p, i)
+        old = native_copy.placed_pose(p, i)
         location, rotation = [float(v) for v in m['location']], [int(v) for v in m['rotation']]
         relative = None
         base = p.own(i, 'Base', 0)
         if base and base > 0 and p.own(i, 'RelativeLocation') is not None:
             b = poses.get(base)
-            b_loc, b_turn = (b['location'], b['rotation']) if b else pose(p, base)
+            b_loc, b_turn = (b['location'], b['rotation']) if b else native_copy.placed_pose(p, base)
             b_yaw = b_turn[1]
             relative = spawns.turn([location[k] - b_loc[k] for k in range(3)], -b_yaw)
         native_copy.set_pose(walker, g, p, i, location, rotation if list(rotation) != list(old[1]) or p.own(i, 'Rotation') is not None
@@ -77,13 +77,6 @@ def move_actors(g, p, moves, src):
                          new=dict(location=location, rotation=rotation),
                          **({'relative': [round(v, 4) for v in relative]} if relative is not None else {})))
     return rows
-
-
-def pose(p, i):
-    """An actor's place and turn as the game reads them: its own Location and Rotation, else its archetype's (Police
-    Station's captured encoder saves no Rotation; its archetype turns it a quarter), else none."""
-    return ([float(v) for v in p.effective(i, 'Location', [0.0, 0.0, 0.0])],
-            [int(v) for v in p.effective(i, 'Rotation', [0, 0, 0])])
 
 
 def tile_boxes(src, moves):
@@ -97,7 +90,7 @@ def tile_boxes(src, moves):
         i = level_actor(p, m['actor'], src)
         if not (native_copy.has_mesh(p, i) and native_copy.touches_tiles(p, i)):
             continue
-        old = pose(p, i)
+        old = native_copy.placed_pose(p, i)
         out.append(dict(actor=m['actor'], old=native_copy.piece_box(p, i, list(old[0]), list(old[1])),
                         new=native_copy.piece_box(p, i, [float(v) for v in m['location']], [int(v) for v in m['rotation']])))
     return out

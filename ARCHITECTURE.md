@@ -585,6 +585,11 @@ or the path's (`recordOf(unit, 'prefab')` puts a recipe light's values before it
   and moved without the rest of the compiler (section 4).
 - The native edit is the contract between the compiler and the Build. A new lane is added in one change to the
   compiler's spec, `native_split` (`native_edit.py`), the copy tool and the Build.
+- Where the map places an actor is read by `native_copy.placed_pose`: its own Location and Rotation, else its
+  archetype's, as the game and the export read them. `Package.own` answers what an actor saves itself, which is what
+  the Build asks when it decides what to write (a turn that does not change is left to the archetype). A piece placed
+  from an archetype saves no pose of its own, and a box, a carried move or a base read with `own` stood at the origin
+  or unturned (findings register F-108, F-317).
 - A reader of package bytes checks its bounds and refuses (a `ValueError` saying what it met). It never reads on: a
   damaged or modded package then fails in one place with a reason. A package's summary and tables are read by
   `upkinfo`, which refuses a count, a string or a reference that does not fit; an export's native data is read through

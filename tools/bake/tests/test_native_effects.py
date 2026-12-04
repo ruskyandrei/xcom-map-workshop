@@ -696,5 +696,32 @@ class ForeignFlares(SharedPart, unittest.TestCase):
                 self.assertEqual((r['template'], r['colour'], r['can']), (h['template'], h['colour'], h['can']))
 
 
+@unittest.skipUnless(BAR and BAR.exists(), NO_BAR)
+class CarriedTurnedByItsArchetype(unittest.TestCase):
+    def test_an_effect_turned_by_its_archetype_is_carried_from_that_turn(self):
+        # F-317: Bar's pod smoke Emitter_21 saves no Rotation, its archetype turning it a quarter (-16384), and the
+        # stool XComDestructibleActor_100 neither (-24576). The stool moved a tile and turned a quarter more, carrying
+        # the smoke: the smoke turns from its own turn by the quarter, and goes where the stool's move takes it.
+        # Before, both turns were read as none
+        import native_effects
+        import package_grow
+        p = Package(BAR)
+        piece, smoke = p.by_name[PL + 'XComDestructibleActor_100'], p.by_name[PL + 'Emitter_21']
+        self.assertEqual((p.own(piece, 'Rotation'), p.own(smoke, 'Rotation')), (None, None))
+        at, turn = [float(v) for v in p.effective(piece, 'Location')], [int(v) for v in p.effective(piece, 'Rotation')]
+        before, after = (at, turn), ([at[0] + 96.0, at[1], at[2]], [0, turn[1] + 16384, 0])
+        g = package_grow.Grower(str(BAR))
+        clones, gone, report = native_effects.carry(g, p, [(piece, 'move:XComDestructibleActor_100', before, after)],
+                                                    {piece}, {'XComDestructibleActor_100': ['Emitter_21']})
+        self.assertEqual((clones, gone), ([], set()))
+        rec, = report
+        self.assertEqual((rec['how'], rec['rotation']), ('moved', [0, -16384 + 16384, 0]))
+        # its place: turned a quarter about the stool's, which stands where its archetype puts it
+        e_at = [float(v) for v in p.effective(smoke, 'Location')]
+        d = [e_at[0] - at[0], e_at[1] - at[1]]
+        want = [at[0] + 96.0 - d[1], at[1] + d[0], e_at[2]]
+        self.assertTrue(all(abs(a - b) < 0.01 for a, b in zip(rec['location'], want)), (rec['location'], want))
+
+
 if __name__ == '__main__':
     unittest.main()

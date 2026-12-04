@@ -102,9 +102,8 @@ def carry(g, p, copies, hidden, pairs):
         if is_move:
             moved.add(original)
         for e in effects:
-            loc0 = p.own(e, 'Location', [0.0, 0.0, 0.0])
-            rot0 = [int(v) for v in p.own(e, 'Rotation', [0, 0, 0])]
-            loc, rot = native_copy.moved_pose(loc0, rot0, before, after)
+            # (where the effect stands and how it turns: its archetype's where it saves none, F-317)
+            loc, rot = native_copy.moved_pose(*native_copy.placed_pose(p, e), before, after)
             rec = dict(effect=p.name(e).rsplit('.', 1)[-1], template=template(p, e),
                        piece=p.name(original).rsplit('.', 1)[-1], location=[round(v, 3) for v in loc], rotation=rot)
             if is_move:
@@ -369,11 +368,6 @@ def check_values(q, actor, kind, written, what):
             raise ValueError('%s: %s reads back %s, not %s' % (what, key, got.get(key), want))
 
 
-def pose_of(p, i):
-    return ([float(v) for v in p.own(i, 'Location', [0.0, 0.0, 0.0])],
-            [int(v) for v in p.own(i, 'Rotation', [0, 0, 0])])
-
-
 def apply(g, p, ops, classes=EFFECT_CLASSES, what='an effect'):
     """A lane of the native edit (the compiler's `effects`, `sounds` or `flares`: {moves: [{name, location, rotation}],
     deletes: [{name}], copies: [{id, name, source, location, rotation, values?}], values: [{name, effect | sound}]})
@@ -392,7 +386,7 @@ def apply(g, p, ops, classes=EFFECT_CLASSES, what='an effect'):
             raise ValueError('%s is moved or deleted twice' % m['name'])
         edited.add(i)
         loc, rot = [float(v) for v in m['location']], [int(v) for v in m['rotation']]
-        before = pose_of(p, i)
+        before = native_copy.placed_pose(p, i)
         native_copy.set_pose(walker, g, p, i, loc, rot)
         record.append(dict(actor=m['name'], how='moved', export=i, cls=p.cls(i), location=loc, rotation=rot,
                            before=dict(location=before[0], rotation=before[1])))
@@ -513,7 +507,7 @@ def verify(q, record, floors=()):
     for r in record:
         i = r['export']
         if r['how'] == 'moved':
-            loc, rot = pose_of(q, i)
+            loc, rot = native_copy.placed_pose(q, i)
             if any(abs(a - b) > 1e-3 for a, b in zip(loc, r['location'])) or rot != list(r['rotation']):
                 raise ValueError('%s reads back at %s %s, not %s %s' % (r['actor'], loc, rot, r['location'], r['rotation']))
             if i not in listed:
@@ -527,7 +521,7 @@ def verify(q, record, floors=()):
         else:
             if i not in listed or q.cls(i) != r['cls']:
                 raise ValueError('copy %s is not a listed %s' % (r['actor'], r['cls']))
-            loc, rot = pose_of(q, i)
+            loc, rot = native_copy.placed_pose(q, i)
             if any(abs(a - b) > 1e-3 for a, b in zip(loc, r['location'])) or rot != list(r['rotation']):
                 raise ValueError('copy %s reads back at %s %s, not %s %s' % (r['actor'], loc, rot, r['location'], r['rotation']))
             source = {int(k) for k in r['mapping']}

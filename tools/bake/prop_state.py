@@ -191,8 +191,9 @@ def state_box(p, actor, state, location=None, rotation=None, size=None):
     import numpy as np
     import lightmap_texels
     from mesh import read_mesh
-    loc = p.own(actor, 'Location', [0.0, 0.0, 0.0]) if location is None else location
-    rot = p.own(actor, 'Rotation', [0, 0, 0]) if rotation is None else rotation
+    placed = native_copy.placed_pose(p, actor)
+    loc = placed[0] if location is None else location
+    rot = placed[1] if rotation is None else rotation
     box = native_copy.piece_box(p, actor, loc, rot, size)
     s = prop_looks.states(p, actor).get(state) or {}
     comp = prop_looks.component(p, actor)

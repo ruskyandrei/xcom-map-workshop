@@ -131,6 +131,15 @@ class InTheMap(unittest.TestCase):
         whole = native_copy.piece_box(p, p.by_name[PL + TRASH], p.own(p.by_name[PL + TRASH], 'Location'),
                                       p.own(p.by_name[PL + TRASH], 'Rotation', [0, 0, 0]))
         self.assertTrue(all(box[2 * k] <= whole[2 * k] and box[2 * k + 1] >= whole[2 * k + 1] for k in range(3)))
+        # (F-317) the sedan and its glass save no Rotation, their archetypes turning them a quarter: the boxes their
+        # tiles are worked out under stand where the map places them
+        for name in (SEDAN, GLASS):
+            i = p.by_name[PL + name]
+            self.assertIsNone(p.own(i, 'Rotation'))
+            whole = native_copy.piece_box(p, i, p.effective(i, 'Location'), p.effective(i, 'Rotation'))
+            box = prop_state.state_box(p, i, 'destroyed')
+            self.assertTrue(all(box[2 * k] <= whole[2 * k] + 0.01 and box[2 * k + 1] >= whole[2 * k + 1] - 0.01
+                                for k in range(3)), (name, box, whole))
 
     def test_a_copy_takes_its_state_on_its_clone(self):
         (rec,) = self.record['onCopies']

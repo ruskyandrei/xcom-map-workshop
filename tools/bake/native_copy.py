@@ -726,6 +726,19 @@ def set_pose(walker, g, p, index, location=None, rotation=None, relative=None, n
     g.relocate(index, bytes(data))
 
 
+def placed_pose(p, actor):
+    """Where the map places actor `actor` (an export of package `p`: a map of the game, one the Build has staged or
+    grown, or a written map read back): (location [x, y, z], rotation [pitch, yaw, roll]) as the game reads them, its
+    own Location and Rotation, else its archetype's (Package.effective), else the origin and no turn. A piece saves
+    only what differs from its archetype: URB_Bar's stool XComDestructibleActor_100 saves no Rotation, its archetype
+    turning it -24576, and so do 92 of Bar's level actors, URB_PoliceStation's XComFracLevelActor_58 its Location too
+    (findings register F-108, F-317). The one reader of an actor's place for what the Build works out from it (a box,
+    the start of a carried move, a base's place); what the Build writes on an actor still asks what the actor saves
+    of its own (a turn that does not change is left to the archetype)."""
+    return ([float(v) for v in p.effective(actor, 'Location', [0.0, 0.0, 0.0])],
+            [int(v) for v in p.effective(actor, 'Rotation', [0, 0, 0])])
+
+
 def set_object_array(walker, g, data, start, name, values):
     """`data` (an export's bytes, tagged properties from `start`) with the object array property `name` set to
     `values` (export indices): in place when the export saves it, else added before the closing None (nothing is
@@ -772,7 +785,7 @@ def copy_children(p, made, m, level):
     old = p.by_name[PL + m['actor']]
     e = p.exports[old - 1]
     start = legacy_props.props_start(p.data, e, p.names) - e['off']
-    here = np.array(p.own(old, 'Location', [0.0, 0.0, 0.0]), float)
+    here = np.array(placed_pose(p, old)[0], float)
     out, notes = [], []
     for child in object_array(walker, p.data[e['off']:e['off'] + e['size']], start, 'AffectedChildren'):
         if child == 0 and m.get('staged'):
@@ -780,7 +793,7 @@ def copy_children(p, made, m, level):
         if child <= 0 or p.exports[child - 1]['outer'] != level:
             out.append(child)
             continue
-        apart = float(np.linalg.norm(np.array(p.own(child, 'Location', [0.0, 0.0, 0.0]), float) - here))
+        apart = float(np.linalg.norm(np.array(placed_pose(p, child)[0], float) - here))
         best = None
         for other in made:
             if other is not m and p.by_name[PL + other['actor']] == child:
@@ -1398,8 +1411,7 @@ def diagonal_candidates(g, p, box, grid, carry):
     if not marked:
         return
     actor, location, rotation, size = carry
-    src = np.array(transform(p.own(actor, 'Location', [0.0, 0.0, 0.0]), p.own(actor, 'Rotation', [0, 0, 0]),
-                             [1.0, 1.0, 1.0]), float)
+    src = np.array(transform(*placed_pose(p, actor), [1.0, 1.0, 1.0]), float)
     dst = np.array(transform(location, rotation, size or [1.0, 1.0, 1.0]), float)
     back = src @ np.linalg.inv(dst)
     corner = (grid['tx'], grid['ty'], grid['tz'])
@@ -1693,8 +1705,7 @@ def hide_pieces(g, p, hides, volumes=True):
         if i is None or p.exports[i - 1]['outer'] != level:
             raise ValueError(f"no piece {h['name']} in the map's level to hide")
         gone.add(i)
-        box = [float(v) for v in h['box']] if h.get('box') else piece_box(p, i, p.own(i, 'Location', [0.0, 0.0, 0.0]),
-                                                                          p.own(i, 'Rotation', [0, 0, 0]))
+        box = [float(v) for v in h['box']] if h.get('box') else piece_box(p, i, *placed_pose(p, i))
         touches = touches_tiles(p, i)
         tiles = hide_tiles(g, p, box, grid) if rebuild and touches else None
         if tiles:
@@ -1863,7 +1874,7 @@ def clear_level(g, p, gone=(), keep=(), parts=None, talk=None):
             continue
         box = parts.get(part)
         if box and cls in KEEP_OUTSIDE:
-            x, y = p.own(i, 'Location', [0.0, 0.0, 0.0])[:2]
+            x, y = placed_pose(p, i)[0][:2]
             if x < box[0] or x > box[2] or y < box[1] or y > box[3]:
                 beyond[cls] = beyond.get(cls, 0) + 1
                 continue
@@ -2783,8 +2794,7 @@ def blasts_in_place(g, p, pieces, gone=(), tiles=True, volumes=True):
         records.append(break_component(g, p, index, None, e['blasts'], label=e['name'],
                                        breaks_further=bool(e.get('breaksFurther'))))
         if tiles and has_mesh(p, index):
-            boxes.append((e['name'], piece_box(p, index, p.own(index, 'Location', [0.0, 0.0, 0.0]),
-                                               p.own(index, 'Rotation', [0, 0, 0]))))
+            boxes.append((e['name'], piece_box(p, index, *placed_pose(p, index))))
     tile_record, made = flag_tiles(g, p, boxes, volumes) if boxes else (None, [])
     return dict(pieces=records, tiles=tile_record), made
 
@@ -2813,8 +2823,7 @@ def flags_in_place(g, p, pieces, ladders=(), gone=(), tiles=True, volumes=True):
         if not has_mesh(p, index):
             rec['tileWork'] = 'none: the piece has no mesh to box'
             continue
-        boxes.append((e['name'], piece_box(p, index, p.own(index, 'Location', [0.0, 0.0, 0.0]),
-                                           p.own(index, 'Rotation', [0, 0, 0]))))
+        boxes.append((e['name'], piece_box(p, index, *placed_pose(p, index))))
     tile_record, volumes_made = flag_tiles(g, p, boxes, volumes) if boxes else (None, [])
     firsts, after, ladder_records = [], [], []
     for l in ladders if boxes else ():
@@ -3265,7 +3274,8 @@ def clone_copies(st):
         members = []
         for c in group:
             ai = p.by_name[PL + c['actor']]
-            rot = [int(v) for v in p.own(ai, 'Rotation', [0, 0, 0])]
+            # (a copy given no turn, or a yaw alone, keeps its original's: the archetype's where it saves none)
+            rot = placed_pose(p, ai)[1]
             if c.get('rotation') is not None:
                 rotation = [int(v) for v in c['rotation']]
             else:
@@ -3304,10 +3314,9 @@ def clone_copies(st):
         volumes = []
         if van:
             _, a0, loc0, rot0, _, size0 = members[0]
-            before = (p.own(a0, 'Location', [0.0, 0.0, 0.0]), p.own(a0, 'Rotation', [0, 0, 0]))
+            before = placed_pose(p, a0)
             for v in [van['building']] + van['volumes']:
-                volumes.append((v, *moved_pose(p.own(v, 'Location', [0.0, 0.0, 0.0]), p.own(v, 'Rotation', [0, 0, 0]),
-                                               before, (loc0, rot0, size0))))
+                volumes.append((v, *moved_pose(*placed_pose(p, v), before, (loc0, rot0, size0))))
         # the mesh components of pieces brought from another map: lit from nothing in a baked build
         fresh = {ci for c, ai, *_ in members if c.get('staged') and bake
                  for ci in subtree(p, ai) if p.cls(ci) in MESH_COMPONENTS}
@@ -3431,12 +3440,12 @@ def fracturing_copies(st):
     and its own, and its family), fracturing (the fracturing copies, as (original, clone)) and generated_records."""
     import frac_columns
     p, g, bake, made = st.p, st.g, st.bake, st.made
-    # each copy: its original, its clone, the original's pose and its own (with its sizeBy, None for none: carried)
+    # each copy: its original, its clone, the original's pose (where the map places it, F-317) and its own (with its
+    # sizeBy, None for none: carried)
     poses = []
     for m in made:
         original = p.by_name[PL + m['actor']]
-        poses.append((original, m['info']['actor'], (p.own(original, 'Location', [0.0, 0.0, 0.0]),
-                      p.own(original, 'Rotation', [0, 0, 0])), (m['location'], m['rotation'], m.get('sizeBy')),
+        poses.append((original, m['info']['actor'], placed_pose(p, original), (m['location'], m['rotation'], m.get('sizeBy')),
                       m.get('family')))
     # a fracturing copy (a car's glass, a wall, a storey floor): its columns go with it, still listing the pieces
     # copied with it, its assembly's and those carried by the same move (move_columns)
@@ -3516,8 +3525,7 @@ def wall_columns(st):
         for o in break_originals:
             if int(o['group']) in walled:
                 i = p.by_name[PL + o['name']]
-                members.setdefault(int(o['group']), []).append(
-                    (i, piece_box(p, i, p.own(i, 'Location', [0.0, 0.0, 0.0]), p.own(i, 'Rotation', [0, 0, 0])), i))
+                members.setdefault(int(o['group']), []).append((i, piece_box(p, i, *placed_pose(p, i)), i))
                 labels[i] = o['name']
         # (a cover block that breaks is a hidden prop: its entry copies a prop's)
         prop_class = next((i for i in range(1, len(p.exports) + 1) if p.cls(i) == 'XComDestructibleActor'), None)
