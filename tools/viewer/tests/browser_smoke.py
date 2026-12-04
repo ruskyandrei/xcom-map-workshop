@@ -7332,6 +7332,9 @@ CHECKS = (
     Check('mirror-made', lambda c: __import__('browser_size').check_mirror_made(c.browser, c.page.url, open_viewer),
           'Mirror on a made wall with a gap and a floor with a hole: their cuts at their mirror images; a wall refused upside down',
           when=ON_MAP, full=False),
+    Check('mirror-building', lambda c: __import__('browser_size').check_mirror_building(c.browser, c.page.url, open_viewer),
+          "Mirror on a building picked whole: its boxes and its pieces by the boxes' panel's Mirror X, across one tile plane, one undo step",
+          when=ON_MAP, full=False),
     Check('size-tool', lambda c: __import__('browser_size').check_size_tool(c.browser, c.page.url, open_viewer),
           'the Size tool: its mode and handles, a face dragged smoothly and by tiles, a typed size, Reset size, shear refused, '
           'Link axes, the button dimmed for a light', when=ON_MAP, full=False),

@@ -19,7 +19,7 @@ import * as THREE from 'three';
 import { onHub } from './edit_hub.js';
 import { alignTarget, data, groupIndex, selected, setAlignTarget, snapMode, volumeRoots } from './editor_state.js';
 import { nearestLevel } from './floors.js';
-import { actorMatrix, placedPose, recipeMove, turnMove } from './gizmo.js';
+import { placedPose, recipeMove, turnMove, unsizedActor } from './gizmo.js';
 import { stepsOf } from './snap_steps.js';
 import { recall, remember } from './storage.js';
 import { plural, short } from './dom_words.js';
@@ -62,13 +62,13 @@ export function createAlign({ $, assemblyOf, copyablePieces, flashHint, floorBas
     const pivot = assemblyOf(u[0].userData.source)?.pivot, own = s => short(s.added?.from?.actor ?? s.actor);
     return (pivot && u.find(r => own(r.userData.source) === short(pivot))) ?? u.find(r => r.userData.source.id === gizmo.active) ?? u[0];
   }
-  const actorNow = (r, m = r.matrix) => { const s = r.userData.source;
-    return m.clone().multiply(new THREE.Matrix4().fromArray(s.matrix).invert()).multiply(actorMatrix(s.location, s.rotation)); };
+  // (its actor matrix at render matrix `m`, its size divided out: a rotation, whatever its size or mirror)
+  const actorNow = (r, m = r.matrix) => unsizedActor(r.userData.source, m, r.userData.sizeBy ?? null);
   // whether a move moves nothing (its turn within 1e-6, its shift within a hundredth of a unit: the maps' places are
   // thousands of units out, so a matrix worked out and back keeps that much of a float's error)
   const still = m => m.elements.every((v, k) => Math.abs(v - (k % 5 === 0 ? 1 : 0)) < (k >= 12 ? 1e-2 : 1e-6));
   // whether a piece with a pose rule stands at a game pose at render matrix `m`
-  const atGamePose = (r, from, m) => still(recipeMove(new THREE.Matrix4(), actorNow(r, m), from, gridBase()));
+  const atGamePose = (r, from, m) => still(recipeMove(new THREE.Matrix4(), actorNow(r, m), from, gridBase(), r.userData.sizeBy ?? null));
   const unitName = u => {
     const g = liveGroup(memberOf(u[0].userData.source)), name = short(data.meshes[u[0].userData.source.mesh].name);
     return g && u.every(r => groupIndex.get(memberOf(r.userData.source)) === g) ? `the group of ${name}` : name;
@@ -165,7 +165,7 @@ export function createAlign({ $, assemblyOf, copyablePieces, flashHint, floorBas
     const targets = [], before = [], after = [];
     for (const [u, r] of floorUnits(alignUnits().units)) {
       const s = r.userData.source;
-      const actor = r.matrix.clone().multiply(new THREE.Matrix4().fromArray(s.matrix).invert()).multiply(actorMatrix(s.location, s.rotation));
+      const actor = actorNow(r);
       const z = new THREE.Vector3().setFromMatrixPosition(actor).y, dz = nearestLevel(z, floorBaseOf([s])) - z;
       if (Math.abs(dz) < 1e-6) continue;
       const move = new THREE.Matrix4().makeTranslation(0, dz, 0);

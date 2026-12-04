@@ -1,5 +1,5 @@
 {
- "about": "Cases of the pose rule (private/plans/done/cars-doors-ladders-plan.md, section 3.2): compiler.grid_move and nearest_grid_pose, and the editor's recipe snap, give these results. Origin: URB_Bar's tile grid.",
+ "about": "Cases of the pose rule (private/plans/done/cars-doors-ladders-plan.md, section 3.2; with a size, the size tool plan): compiler.grid_move and nearest_grid_pose, and the editor's recipe snap, give these results (`size` the piece's sizeBy where it has one; `nearest` null where no pose puts it on the grid). Origin: URB_Bar's tile grid.",
  "cases": [
   {
    "case": "a ladder moved two tiles along X",
@@ -622,6 +622,388 @@
      0
     ]
    }
+  },
+  {
+   "case": "a fracturing wall mirrored across a tile middle (its own Y flipped): on the grid",
+   "origin": [
+    -2783.999755859375,
+    -1920.0
+   ],
+   "source": {
+    "location": [
+     -995.1751708984375,
+     963.2081298828125,
+     16.000011444091797
+    ],
+    "rotation": [
+     0,
+     -16384,
+     0
+    ]
+   },
+   "pose": {
+    "location": [
+     131.1757,
+     963.2081,
+     16.0
+    ],
+    "rotation": [
+     0,
+     -16384,
+     0
+    ]
+   },
+   "size": [
+    1,
+    -1,
+    1
+   ],
+   "valid": true,
+   "why": [],
+   "turns": 0,
+   "translation": [
+    -863.9995,
+    0.0,
+    0.0
+   ],
+   "nearest": {
+    "location": [
+     131.1757,
+     963.2081,
+     16.0
+    ],
+    "rotation": [
+     0,
+     -16384,
+     0
+    ]
+   }
+  },
+  {
+   "case": "a fracturing wall mirrored across a plane 20 units off the tile middle: whole tiles missed",
+   "origin": [
+    -2783.999755859375,
+    -1920.0
+   ],
+   "source": {
+    "location": [
+     -995.1751708984375,
+     963.2081298828125,
+     16.000011444091797
+    ],
+    "rotation": [
+     0,
+     -16384,
+     0
+    ]
+   },
+   "pose": {
+    "location": [
+     151.1757,
+     963.2081,
+     16.0
+    ],
+    "rotation": [
+     0,
+     -16384,
+     0
+    ]
+   },
+   "size": [
+    1,
+    -1,
+    1
+   ],
+   "valid": false,
+   "why": [
+    "whole tiles"
+   ],
+   "turns": 0,
+   "translation": [
+    -843.9995,
+    0.0,
+    0.0
+   ],
+   "nearest": {
+    "location": [
+     131.1757,
+     963.2081,
+     16.0
+    ],
+    "rotation": [
+     0,
+     -16384,
+     0
+    ]
+   }
+  },
+  {
+   "case": "a fracturing wall mirrored and turned a quarter about its pivot: whole tiles missed",
+   "origin": [
+    -2783.999755859375,
+    -1920.0
+   ],
+   "source": {
+    "location": [
+     -995.1751708984375,
+     963.2081298828125,
+     16.000011444091797
+    ],
+    "rotation": [
+     0,
+     -16384,
+     0
+    ]
+   },
+   "pose": {
+    "location": [
+     131.1757,
+     963.2081,
+     16.0
+    ],
+    "rotation": [
+     0,
+     0,
+     0
+    ]
+   },
+   "size": [
+    1,
+    -1,
+    1
+   ],
+   "valid": false,
+   "why": [
+    "whole tiles"
+   ],
+   "turns": 1,
+   "translation": [
+    1094.3838,
+    -31.9671,
+    0.0
+   ],
+   "nearest": {
+    "location": [
+     92.7921,
+     995.1754,
+     16.0
+    ],
+    "rotation": [
+     0,
+     0,
+     0
+    ]
+   }
+  },
+  {
+   "case": "a fracturing wall mirrored and turned off the quarter turns",
+   "origin": [
+    -2783.999755859375,
+    -1920.0
+   ],
+   "source": {
+    "location": [
+     -995.1751708984375,
+     963.2081298828125,
+     16.000011444091797
+    ],
+    "rotation": [
+     0,
+     -16384,
+     0
+    ]
+   },
+   "pose": {
+    "location": [
+     131.1757,
+     963.2081,
+     16.0
+    ],
+    "rotation": [
+     0,
+     -10923,
+     0
+    ]
+   },
+   "size": [
+    1,
+    -1,
+    1
+   ],
+   "valid": false,
+   "why": [
+    "quarter turns"
+   ],
+   "turns": 0,
+   "translation": [
+    -249.1098,
+    -368.53,
+    0.0
+   ],
+   "nearest": {
+    "location": [
+     131.1757,
+     963.2081,
+     16.0
+    ],
+    "rotation": [
+     0,
+     -16384,
+     0
+    ]
+   }
+  },
+  {
+   "case": "a fracturing wall mirrored on both its own X and Y: a half turn, moved two tiles",
+   "origin": [
+    -2783.999755859375,
+    -1920.0
+   ],
+   "source": {
+    "location": [
+     -995.1751708984375,
+     963.2081298828125,
+     16.000011444091797
+    ],
+    "rotation": [
+     0,
+     -16384,
+     0
+    ]
+   },
+   "pose": {
+    "location": [
+     -803.1751708984375,
+     963.2081298828125,
+     16.000011444091797
+    ],
+    "rotation": [
+     0,
+     -16384,
+     0
+    ]
+   },
+   "size": [
+    -1,
+    -1,
+    1
+   ],
+   "valid": false,
+   "why": [
+    "whole tiles"
+   ],
+   "turns": 0,
+   "translation": [
+    -1798.3503,
+    1926.4163,
+    0.0
+   ],
+   "nearest": {
+    "location": [
+     -828.8243,
+     956.7919,
+     16.0
+    ],
+    "rotation": [
+     0,
+     -16384,
+     0
+    ]
+   }
+  },
+  {
+   "case": "a fracturing wall half as long again: no pose puts it on the grid",
+   "origin": [
+    -2783.999755859375,
+    -1920.0
+   ],
+   "source": {
+    "location": [
+     -995.1751708984375,
+     963.2081298828125,
+     16.000011444091797
+    ],
+    "rotation": [
+     0,
+     -16384,
+     0
+    ]
+   },
+   "pose": {
+    "location": [
+     1158.0,
+     -1300.0,
+     16.0
+    ],
+    "rotation": [
+     0,
+     -16384,
+     0
+    ]
+   },
+   "size": [
+    1.5,
+    1,
+    1
+   ],
+   "valid": false,
+   "why": [
+    "its size"
+   ],
+   "turns": 0,
+   "translation": [
+    2153.1752,
+    -2744.8122,
+    0.0
+   ],
+   "nearest": null
+  },
+  {
+   "case": "a fracturing wall mirrored upside down: no pose puts it on the grid",
+   "origin": [
+    -2783.999755859375,
+    -1920.0
+   ],
+   "source": {
+    "location": [
+     -995.1751708984375,
+     963.2081298828125,
+     16.000011444091797
+    ],
+    "rotation": [
+     0,
+     -16384,
+     0
+    ]
+   },
+   "pose": {
+    "location": [
+     131.1757,
+     963.2081,
+     16.0
+    ],
+    "rotation": [
+     0,
+     -16384,
+     0
+    ]
+   },
+   "size": [
+    1,
+    1,
+    -1
+   ],
+   "valid": false,
+   "why": [
+    "upside down"
+   ],
+   "turns": 0,
+   "translation": [
+    1126.3509,
+    0.0,
+    32.0
+   ],
+   "nearest": null
   }
  ]
 }

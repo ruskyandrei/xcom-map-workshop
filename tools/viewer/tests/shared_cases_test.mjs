@@ -45,10 +45,11 @@ for (const c of cones) near(effectiveCone(c.inner, c.outer), c.effective, 1e-10,
 const poses = read('../../editor/tests/pose_rule_cases.json').cases;
 assert.ok(poses.length >= 10);
 for (const c of poses) {
-  const m = gridMove(c.source.location, c.source.rotation, c.pose.location, c.pose.rotation, c.origin);
+  const m = gridMove(c.source.location, c.source.rotation, c.pose.location, c.pose.rotation, c.origin, c.size ?? null);
   assert.deepEqual([m.valid, m.why, m.turns], [c.valid, c.why, c.turns], c.case);
   near(m.translation, c.translation, 1e-3, c.case);
-  const n = nearestGridPose(c.source.location, c.source.rotation, c.pose.location, c.pose.rotation, c.origin);
+  const n = nearestGridPose(c.source.location, c.source.rotation, c.pose.location, c.pose.rotation, c.origin, c.size ?? null);
+  if (c.nearest === null) { assert.equal(n, null, c.case); continue; }
   assert.deepEqual(n.rotation, c.nearest.rotation, c.case);
   near(n.location, c.nearest.location, 1e-3, c.case);
 }

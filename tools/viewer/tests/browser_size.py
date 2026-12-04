@@ -12,6 +12,11 @@ browser_smoke.py --only <name> on a server of its own, never the main one.
   box reflected across the pivot's plane; twice each, it stands as it stood. A door is mirrored by its place and facing
   only (no size). Shift+click makes a mirrored copy, the original staying, the copy picked: one undo step. Undo takes a
   mirror back; the state read back holds every mirror.
+- mirror-building (stage M): a building of the map picked whole outside the Buildings view (the pieces in its boxes,
+  then one of its boxes, which picks all of them) shows the boxes' panel with its own Mirror row; Mirror X there
+  reflects every box and the pieces across one plane through the tile line or tile middle nearest the pivot, the
+  pieces' matrices turned over, one undo step; undo puts all back. A ladder mirrored alone turns to face the mirrored
+  wall: its box is the reflection of its box.
 """
 
 # One of the map's own pieces that sizes plainly: a single-component level piece or static mesh, drawn, not linked to
@@ -380,3 +385,74 @@ def check_mirror_made(browser, url, open_viewer):
     page.close()
     assert not errors, errors
     return result
+
+
+# a building of the map picked whole as a user picks it outside the Buildings view: the pieces standing in its boxes,
+# then one of its boxes (which picks all of them); the building with the fewest pieces that has a fracturing piece, else
+# the one with the fewest pieces
+BUILDING_PICK = """() => {
+  const by = viewer.buildingsNow().map(b => {
+    const boxes = b.floors.flat(), u = [Math.min(...boxes.map(x => x[0])), Math.max(...boxes.map(x => x[3])),
+                                         Math.min(...boxes.map(x => x[1])), Math.max(...boxes.map(x => x[4]))];
+    const pieces = [...viewer.roots.values()].filter(r => { const s = r.userData.source;
+      if (s.added || !r.visible || s.hidden || s.isVolume || s.isLight || s.isEffect) return false;
+      const x = viewer.pieceBox(s.id); if (!x) return false; const cx = (x[0] + x[1]) / 2, cy = (x[2] + x[3]) / 2;
+      return cx >= u[0] && cx <= u[1] && cy >= u[2] && cy <= u[3]; }).map(r => r.userData.source.id);
+    const volumes = [...viewer.volumeRoots.values()].filter(r => String(r.userData.volume.building).endsWith(b.name) && !r.userData.deleted)
+      .map(r => r.userData.source.id);
+    const frac = pieces.filter(id => ['XComFracLevelActor', 'XComDecoFracLevelActor'].includes(viewer.roots.get(id).userData.source.actorClass));
+    const plain = pieces.filter(id => !['XComInteractiveLevelActor', 'XComLadder', 'KAsset'].includes(viewer.roots.get(id).userData.source.actorClass));
+    return { name: b.name, pieces, volumes, frac, plain };
+  }).filter(b => b.plain.length && b.volumes.length).sort((a, b) => (b.frac.length > 0) - (a.frac.length > 0) || a.pieces.length - b.pieces.length);
+  return by[0] ?? null;
+}"""
+BOXES_OF = "name => viewer.buildingsNow().find(b => b.name === name).floors.flat().map(x => x.map(v => Math.round(v * 100) / 100))"
+
+
+def check_mirror_building(browser, url, open_viewer):
+    errors = []
+    page = open_viewer(browser, url, errors)
+    pick = page.evaluate(BUILDING_PICK)
+    assert pick, 'no building of the map with a piece in it'
+    page.evaluate("ids => { viewer.select(ids[0]); for (const id of ids.slice(1)) viewer.select(id, true); }", pick['pieces'])
+    page.evaluate('id => viewer.select(id, true)', pick['volumes'][0])
+    assert page.evaluate("() => viewer.gizmo.selection().length") == len(pick['pieces']) + len(pick['volumes']), 'the building whole'
+    # the boxes' panel shows, with its own Mirror row (the piece panel's Place fold is not shown for boxes)
+    assert page.locator('#volumeMirrorX').is_visible() and page.locator('#volumeMirrorY').is_visible()
+    page.evaluate("() => { viewer.gizmo.setPivot('centre', true); if (viewer.gizmo.space !== 'world') viewer.gizmo.toggleSpace(); }")
+    pivot = page.evaluate("() => viewer.gizmo.pivotFrame().position.x")
+    boxes, piece = page.evaluate(BOXES_OF, pick['name']), pick['plain'][0]     # (doors, ladders, physics assets: place only)
+    before = page.evaluate(BOX_OF, piece)
+    depth = page.evaluate("() => viewer.gizmo.undoDepth()")
+    page.click('#volumeMirrorX')
+    after = page.evaluate(BOXES_OF, pick['name'])
+    # every box reflected across one plane square to x, through the tile line or tile middle nearest the pivot, and
+    # the piece across the same plane, its matrix turned over
+    at = (min(b[0] for b in after) + max(b[3] for b in boxes)) / 2     # (the boxes' whole reflected: their order may change)
+    assert abs(at - pivot) <= 24.01, (at, pivot)
+    mirrored = sorted(tuple(round(v, 1) for v in (2 * at - b[3], b[1], b[2], 2 * at - b[0], b[4], b[5])) for b in boxes)
+    assert close([v for b in sorted(tuple(round(v, 1) for v in b) for b in after) for v in b], [v for b in mirrored for v in b], 0.2), (boxes, after, at)
+    assert close(page.evaluate(BOX_OF, piece), mirrored_x(before, at), 0.5), (before, page.evaluate(BOX_OF, piece), at)
+    assert page.evaluate("id => viewer.roots.get(id).matrix.determinant()", piece) < 0
+    assert page.evaluate("() => viewer.gizmo.undoDepth()") == depth + 1, 'one undo step'
+    # its fracturing pieces, mirrored across a tile line or tile middle, stay on their pose rule's grid (poserule.js
+    # gridMove with the size: no Off the grid chip, no off-grid warning in the Build)
+    off = [page.evaluate('id => viewer.gridNow(id)', f) for f in pick['frac']]
+    assert all(m and m['valid'] for m in off), [m for m in off if not (m and m['valid'])][:3]
+    # undo: the boxes and the piece as they stood
+    page.evaluate("() => viewer.gizmo.undo()")
+    assert sorted(map(tuple, page.evaluate(BOXES_OF, pick['name']))) == sorted(map(tuple, boxes))
+    assert close(page.evaluate(BOX_OF, piece), before, 1e-3) and page.evaluate("id => viewer.roots.get(id).matrix.determinant()", piece) > 0
+    # a ladder mirrored alone about its own pivot: it stands ahead of its pivot against the wall it climbs, so mirrored
+    # it turns to face the mirrored wall, its box the reflection of its box (it is the same left and right)
+    ladder = page.evaluate("() => [...viewer.roots.values()].find(r => r.visible && !r.userData.source.added && r.userData.source.actorClass === 'XComLadder')?.userData.source.id ?? null")
+    if ladder:
+        page.evaluate('id => viewer.select(id)', ladder)
+        page.evaluate("() => viewer.gizmo.setPivot('origin', true)")
+        lbox, lat = page.evaluate(BOX_OF, ladder), page.evaluate("() => viewer.gizmo.pose().location[0]")
+        page.click('#mirrorX')
+        assert close(page.evaluate(BOX_OF, ladder), mirrored_x(lbox, lat), 0.5), (lbox, page.evaluate(BOX_OF, ladder), lat)
+        assert page.evaluate("id => viewer.roots.get(id).matrix.determinant()", ladder) > 0, 'a ladder is turned, not mirrored'
+    page.close()
+    assert not errors, errors
+    return dict(building=pick['name'], pieces=len(pick['pieces']), boxes=len(boxes), plane=at, fracturing=len(pick['frac']), ladder=bool(ladder))

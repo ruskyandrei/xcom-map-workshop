@@ -2647,17 +2647,21 @@ class FamilyTests(unittest.TestCase):
         self.assertGreater(len(cases), 8)
         for c in cases:
             with self.subTest(case=c['case']):
-                s, p = c['source'], c['pose']
-                m = compiler.grid_move(s['location'], s['rotation'], p['location'], p['rotation'], c['origin'])
+                s, p, size = c['source'], c['pose'], c.get('size')
+                m = compiler.grid_move(s['location'], s['rotation'], p['location'], p['rotation'], c['origin'], size)
                 self.assertEqual((m['valid'], m['why'], m['turns']), (c['valid'], c['why'], c['turns']))
                 for a, b in zip(m['translation'], c['translation']):
                     self.assertAlmostEqual(a, b, delta=1e-3)
-                loc, rot = compiler.nearest_grid_pose(s['location'], s['rotation'], p['location'], p['rotation'], c['origin'])
+                near = compiler.nearest_grid_pose(s['location'], s['rotation'], p['location'], p['rotation'], c['origin'], size)
+                if c['nearest'] is None:
+                    self.assertIsNone(near)
+                    continue
+                loc, rot = near
                 self.assertEqual(rot, c['nearest']['rotation'])
                 for a, b in zip(loc, c['nearest']['location']):
                     self.assertAlmostEqual(a, b, delta=1e-3)
                 # the nearest pose builds, and a valid pose is its own nearest
-                self.assertTrue(compiler.grid_move(s['location'], s['rotation'], loc, rot, c['origin'])['valid'])
+                self.assertTrue(compiler.grid_move(s['location'], s['rotation'], loc, rot, c['origin'], size)['valid'])
                 if c['valid']:
                     for a, b in zip(loc, p['location']):
                         self.assertAlmostEqual(a, b, delta=0.5)

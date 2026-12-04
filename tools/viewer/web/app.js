@@ -917,7 +917,8 @@ const { mirror } = createMirror({
   // (what the game keeps per tile, picked in its own view: the marks, a landing zone, a spawn point mirror themselves)
   perTile: axis => (selected && gizmo.selection().length ? null
     : diagonalOn && pickedMarks().length ? mirrorPicked(axis) : (pickedZone && mirrorZone(axis)) || (pickedSpawn && mirrorSpawn(pickedSpawn, axis)) || null) });
-for (const [k, axis] of [['mirrorX', 0], ['mirrorY', 1], ['mirrorZ', 2]]) $(k).onclick = e => mirror(axis, { copy: e.shiftKey });
+for (const [k, axis] of [['mirrorX', 0], ['mirrorY', 1], ['mirrorZ', 2], ['volumeMirrorX', 0], ['volumeMirrorY', 1]])
+  $(k).onclick = e => mirror(axis, { copy: e.shiftKey });
 // The Size tool (size_tool.js, the size tool plan): the gizmo's Size mode's white face handles, their drags and the piece
 // panel's Size section.
 const { cancelSizeDrag, endSizeDrag, hoverSizeHandle, moveSizeDrag, resetSize, sizeHandleNear, sizeHandleScreens, sizeWhy, startSizeDrag,

@@ -82,11 +82,13 @@ function gamePose(matrix) {
 }
 
 /** The move nearest `delta` (viewer space) that keeps a ladder, door, car or van to its pose rule (poserule.js; Align to
- *  game pose): `actor` is the piece's actor matrix before the move, `from` its original's game pose ({ location,
- *  rotation in rotator units }), `origin` the tile grid's corner (game x, y). */
-export function recipeMove(delta, actor, from, origin) {
+ *  game pose): `actor` is the piece's actor matrix before the move (its size divided out), `from` its original's game
+ *  pose ({ location, rotation in rotator units }), `origin` the tile grid's corner (game x, y), `size` its sizeBy (a
+ *  mirror keeps to the rule across tile lines; another size has no pose on it, and `delta` is given back). */
+export function recipeMove(delta, actor, from, origin, size = null) {
   const pose = gamePose(delta.clone().multiply(actor));
-  const near = nearestGridPose(from.location, from.rotation, pose.location, pose.rotation.map(d => d * TURN / 360), origin);
+  const near = nearestGridPose(from.location, from.rotation, pose.location, pose.rotation.map(d => d * TURN / 360), origin, size);
+  if (!near) return delta;
   return actorMatrix(near.location, near.rotation).multiply(actor.clone().invert());
 }
 
@@ -494,7 +496,7 @@ export function createGizmo({ world, camera, dom, orbit, roots, baseMatrix, onEd
      *  such a piece, or when it is there already. */
     alignToGamePose() {
       if (!rule) return false;
-      return moveGroup(recipeMove(new THREE.Matrix4(), actorOf(rule.root), rule.from, rule.origin));
+      return moveGroup(recipeMove(new THREE.Matrix4(), actorOf(rule.root), rule.from, rule.origin, rule.root.userData.sizeBy ?? null));
     },
     /** The selection moved by `delta` (viewer space) as one undo step; false when that changes nothing. */
     moveBy(delta) { return moveGroup(delta); },

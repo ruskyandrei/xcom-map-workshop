@@ -395,12 +395,20 @@ def is_identity(m):
 
 
 # ---------------------------------------------------------------- the pose rule (plan section 3.2)
-def grid_move(src_location, src_rotation, location, rotation, origin):
+def grid_move(src_location, src_rotation, location, rotation, origin, size=None):
     """How a pose moves its original: dict(turns, translation, valid, why). The move takes a point x of the original to
     R(x) + translation, R the nearest whole number of quarter turns of yaw (`turns`, 0 to 3). It is valid (`why`
     empty) when pitch and roll are unchanged, the yaw changes by whole quarter turns, Z by whole storeys, and in X and Y
     the move maps the tile grid (corner `origin`) onto itself: a whole-tile move combined with a quarter turn about a
-    tile corner. Everything the map saves per tile then maps exactly."""
+    tile corner. Everything the map saves per tile then maps exactly.
+
+    With a size (size_of's: none, or not 1 each way) the move is the full one, M = A(pose) · K · A(source)⁻¹, x going
+    to L(x) + translation: valid when the size is a mirror (each factor 1 or -1) and L keeps up up and maps the tile
+    grid onto itself (quarter turns and mirrors across tile lines or tile middles), Z by whole storeys. `why` says 'its
+    size' for any other size, 'upside down' for a mirror across a level plane. `turns` is then the yaw's, for the
+    record only."""
+    if size is not None:
+        return sized_grid_move(src_location, src_rotation, location, rotation, origin, size)
     dyaw = rotation[1] - src_rotation[1]
     turns = game_round(dyaw / QUARTER)
     why = []
@@ -417,10 +425,14 @@ def grid_move(src_location, src_rotation, location, rotation, origin):
     return dict(turns=turns % 4, translation=t, valid=not why, why=why)
 
 
-def nearest_grid_pose(src_location, src_rotation, location, rotation, origin):
+def nearest_grid_pose(src_location, src_rotation, location, rotation, origin, size=None):
     """The valid pose (grid_move) nearest a proposed one, as (location, rotation): the nearest quarter turn, the
     nearest storey, and in X and Y the nearest of the places c + 96·(i, j), c = o − R(o − L0). The editor's recipe snap
-    is the same function."""
+    is the same function. With a mirror (`size` each way 1 or -1) the yaw that makes the move's turn whole and the
+    place that puts the grid's corner on a corner; with another size, or a mirror across a level plane, None: no pose
+    puts it on the grid."""
+    if size is not None:
+        return sized_nearest_pose(src_location, src_rotation, location, rotation, origin, size)
     turns = game_round((rotation[1] - src_rotation[1]) / QUARTER)
     ro = turned((origin[0] - src_location[0], origin[1] - src_location[1]), turns)
     c = (origin[0] - ro[0], origin[1] - ro[1])
@@ -428,6 +440,68 @@ def nearest_grid_pose(src_location, src_rotation, location, rotation, origin):
     z = src_location[2] + STOREY * game_round((location[2] - src_location[2]) / STOREY)
     return ([tidy(xy[0]), tidy(xy[1]), tidy(z)],
             [int(src_rotation[0]), int(src_rotation[1]) + turns * QUARTER, int(src_rotation[2])])
+
+
+def is_mirror(size):
+    """Whether a size (size_of's) only mirrors: each factor 1 or -1."""
+    return all(abs(abs(k) - 1) <= 1e-6 for k in size)
+
+
+def move_parts(src_location, src_rotation, location, rotation, size):
+    """The full move's linear part (3 × 3) and translation."""
+    m = full_move(src_location, src_rotation, location, rotation, size)
+    return [row[:3] for row in m[:3]], [m[i][3] for i in range(3)]
+
+
+def on_grid(linear, translation, origin):
+    """What keeps a move (linear part, translation) from mapping the tile grid (corner `origin`) onto itself: [] when
+    it does, else 'quarter turns' (its turn is no whole quarter turn about the vertical, with up kept up) and the
+    first of 'whole tiles' and 'whole storeys' it misses."""
+    why = []
+    rows = [[abs(v) for v in row] for row in linear]
+    if (abs(linear[2][2] - 1) > 1e-3 or rows[2][0] > 1e-3 or rows[2][1] > 1e-3 or rows[0][2] > 1e-3 or rows[1][2] > 1e-3
+            or any(min(abs(v), abs(v - 1)) > 1e-3 for row in rows[:2] for v in row[:2])):
+        return ['quarter turns']
+    corner = [sum(linear[k][j] * [origin[0], origin[1], 0.0][j] for j in range(3)) + translation[k] for k in range(2)]
+    if any(abs(v - game_round(v)) * TILE > POSE_SLACK for v in ((corner[k] - origin[k]) / TILE for k in range(2))):
+        why.append('whole tiles')
+    if abs(translation[2] / STOREY - game_round(translation[2] / STOREY)) * STOREY > POSE_SLACK:
+        why.append('whole storeys')
+    return why
+
+
+def sized_grid_move(src_location, src_rotation, location, rotation, origin, size):
+    """grid_move with a size."""
+    turns = game_round((rotation[1] - src_rotation[1]) / QUARTER)
+    linear, t = move_parts(src_location, src_rotation, location, rotation, size)
+    if not is_mirror(size):
+        why = ['its size']
+    elif linear[2][2] < -1 + 1e-3:
+        why = ['upside down']
+    else:
+        why = on_grid(linear, t, origin)
+        if why[:1] == ['quarter turns'] and (abs(rotation[0] - src_rotation[0]) > POSE_SLACK
+                                             or abs(rotation[2] - src_rotation[2]) > POSE_SLACK):
+            why = ['pitch or roll']
+    return dict(turns=turns % 4, translation=t, valid=not why, why=why)
+
+
+def sized_nearest_pose(src_location, src_rotation, location, rotation, origin, size):
+    """nearest_grid_pose with a size."""
+    if not is_mirror(size) or sized_grid_move(src_location, src_rotation, location, rotation, origin, size)['why'][:1] in (
+            ['upside down'], ['pitch or roll']):
+        return None
+    # the yaw that makes the move's turn whole: its turn about the vertical (a turn or a turn and a mirror) moves with
+    # the yaw one for one
+    linear, _ = move_parts(src_location, src_rotation, location, rotation, size)
+    angle = math.atan2(linear[1][0], linear[0][0]) * 65536 / math.tau
+    yaw = int(rotation[1]) + game_round((QUARTER * game_round(angle / QUARTER) - angle))
+    rot = [int(rotation[0]), yaw, int(rotation[2])]
+    linear, t = move_parts(src_location, src_rotation, location, rot, size)
+    corner = [sum(linear[k][j] * [origin[0], origin[1], 0.0][j] for j in range(3)) + t[k] for k in range(2)]
+    xy = [location[k] + origin[k] + TILE * game_round((corner[k] - origin[k]) / TILE) - corner[k] for k in range(2)]
+    z = location[2] - t[2] + STOREY * game_round(t[2] / STOREY)
+    return [tidy(xy[0]), tidy(xy[1]), tidy(z)], rot
 
 
 def same_moves(moves, slack=INSTANCE_MATCH):
@@ -1278,7 +1352,7 @@ class Compiler:
         self.loot(src, name, 'move', where)
         if ladder:
             extra = dict(extra, helpers=self.hide_helpers(target['actor'], where))
-        if not extra.get('assembly') and self.single_grid_rule(name, src, loc, rot, where) is None:
+        if not extra.get('assembly') and self.single_grid_rule(name, src, loc, rot, where, size) is None:
             return
         new = self.boxes(parts, loc, rot, size=size)
         self.floor_edits.floor_note(name, src, new, where, old, family=extra.get('family'))
@@ -1376,7 +1450,7 @@ class Compiler:
                                                                      CORE_WORDS.get(family, 'they')), family, where)
             return
         together = [a for a in members if a in core or (a in recs and self.moved_with(recs[a], moves[0]))]
-        move = self.grid_rule(family, pivot, *poses[pivot], where)
+        move = self.grid_rule(family, pivot, *poses[pivot], where, sizes[pivot])
         if move is None:
             return
         aid = 'move:%s' % short(pivot)
@@ -1407,33 +1481,35 @@ class Compiler:
         for actor in sorted(recs):
             self.override(*recs[actor], extra=dict(extra))
 
-    def grid_rule(self, family, actor, src, loc, rot, where):
-        """The grid move of a piece of a grid family (plan section 3.2); off the grid, with grid False and an
-        off-grid warning naming the nearest pose on the grid. None (with an error) when the export has no tile grid."""
+    def grid_rule(self, family, actor, src, loc, rot, where, size=None):
+        """The grid move of a piece of a grid family (plan section 3.2), at its size (size_of's); off the grid, with
+        grid False and an off-grid warning naming the nearest pose on the grid where there is one. None (with an error)
+        when the export has no tile grid."""
         if not FAMILIES[family]['grid']:
             return dict(turns=0, translation=[0, 0, 0])
         if self.grid_origin is None:
             self.error('pose', 'the export of %s has no tile grid, which %s needs' % (self.map, FAMILIES[family]['what']),
                        family=family, **where)
             return None
-        move = grid_move(src['location'], src['rotation'], loc, rot, self.grid_origin)
+        move = grid_move(src['location'], src['rotation'], loc, rot, self.grid_origin, size)
         if not move['valid']:
-            near_loc, near_rot = nearest_grid_pose(src['location'], src['rotation'], loc, rot, self.grid_origin)
-            self.warn('off-grid', '%s stands off the tile grid (this pose misses %s from where its original stands). It '
-                      'builds where it stands, but what the map saves per tile for %s (its cover and floor, fracture '
-                      'columns, a ladder\'s climb) maps exactly only for whole tiles, whole storeys and quarter turns, '
-                      'with its pitch and roll. The nearest pose on the grid is %s, turned %s' % (short(actor), ', '.join(move['why']), FAMILIES[family]['what'],
-                                            near_loc, near_rot), family=family,
-                      nearest=dict(location=near_loc, rotation=near_rot), **where)
+            near = nearest_grid_pose(src['location'], src['rotation'], loc, rot, self.grid_origin, size)
+            what = ('%s stands off the tile grid (this pose misses %s from where its original stands)' % (short(actor), ', '.join(move['why']))
+                    if near else '%s is %s' % (short(actor), 'sized' if move['why'] == ['its size'] else 'mirrored upside down'))
+            self.warn('off-grid', '%s. It builds where it stands, but what the map saves per tile for %s (its cover and '
+                      'floor, fracture columns, a ladder\'s climb) maps exactly only for whole tiles, whole storeys and '
+                      'quarter turns, with its pitch and roll, and for mirrors across a tile line or tile middle%s'
+                      % (what, FAMILIES[family]['what'], '. The nearest pose on the grid is %s, turned %s' % tuple(near) if near else ''),
+                      family=family, **({'nearest': dict(location=near[0], rotation=near[1])} if near else {}), **where)
             move = dict(move, grid=False)
         return move
 
-    def single_grid_rule(self, name, src, loc, rot, where):
+    def single_grid_rule(self, name, src, loc, rot, where, size=None):
         """The grid move of a piece that is no assembly but whose class's family keeps the pose rule (a fracturing
         piece: its fragment columns are saved one to a tile, and the Build carries them with the copy), as grid_rule
         gives it. A piece of a family without the rule takes any pose. The family is the class's: a door's
         frame edited without its leaf is a destructible prop of its own."""
-        return self.grid_rule(CLASS_FAMILY.get(src['actorClass'], 'other'), name, src, loc, rot, where)
+        return self.grid_rule(CLASS_FAMILY.get(src['actorClass'], 'other'), name, src, loc, rot, where, size)
 
     def added(self):
         known = {'id', 'actor', 'from', 'components', 'location', 'rotation', 'prefab', 'partner', 'tinted', 'light',
@@ -1588,7 +1664,7 @@ class Compiler:
         free = bool(made) and made.get('version') == self.made_edits.BUILD_FREE_VERSION.get(made['kind'])             and (made.get('wall') or made.get('slab') or made.get('ground') or {}).get('free') == 1
         if (made and made['kind'] == 'ground') or piece or free:
             pass
-        elif not extra.get('assembly') and self.single_grid_rule(short(out), src, ruled, rot, where) is None:
+        elif not extra.get('assembly') and self.single_grid_rule(short(out), src, ruled, rot, where, size_of(rec)) is None:
             return
         if made and made['kind'] in MADE_KINDS and not piece:
             pieces = self.made_edits.made_pieces(made)
@@ -1782,7 +1858,7 @@ class Compiler:
                     self.add(rec, w, parts, pose, extra=dict(extra))
                 continue
             head = by_source[pivot][0]
-            move = self.grid_rule(family, head[1]['actor'], head[3][0], head[4][0], head[4][1], head[2])
+            move = self.grid_rule(family, head[1]['actor'], head[3][0], head[4][0], head[4][1], head[2], size_of(head[1]))
             if move is None:
                 continue
             aid = 'add:' + short(head[1]['actor'])

@@ -349,12 +349,13 @@ export function createSelection({ $, actorPose, allBuildings, AREA_SHOWN, areaOw
     const o = root?.userData.source, from = o && !root.userData.light && !isFree(o.added?.generated) ? recipeOf(o) : null, origin = gridOrigin();
     if (!from || !origin) return null;
     const pose = actorPose(o, root.matrix, root.userData.sizeBy ?? null);
-    return gridMove(from.location, from.rotation, pose.location, pose.rotation, origin);
+    return gridMove(from.location, from.rotation, pose.location, pose.rotation, origin, root.userData.sizeBy ?? null);
   }
   const OFF_GRID_NOTE = 'Ladders, doors, cars, vans and fracturing pieces (walls, storey floors) map what the game saves '
     + 'for their tiles exactly only moved by whole tiles (96 across) and storeys (64 up) and turned by quarter turns about '
-    + 'the vertical from where the original stands. This one is off that grid: it builds where it stands, with a warning '
-    + 'in the Build report. Align to game pose (the piece panel\'s Align) puts it on the grid, and tile snap keeps it there';
+    + 'the vertical from where the original stands, or mirrored across a tile line or tile middle; sized otherwise, they '
+    + 'never are. This one is off that grid: it builds where it stands, with a warning in the Build report. Align to game '
+    + 'pose (the piece panel\'s Align) puts it on the grid where a pose can, and tile snap keeps it there';
   function refreshGrid(root) {
     if (!gridChip) return;
     const move = isStream(root?.userData.source) ? null : gridNow(root);
