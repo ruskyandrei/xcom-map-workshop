@@ -724,6 +724,7 @@ class Target:
         self.boxes = [b for f in floors for b in f['boxes']]
         self.shift = None if shift is None else np.asarray(shift, float)
         self.ground, self.name, self.notes, self.source = ground, name, list(notes or []), source
+        self.in_map = False     # (a project's made shapes in a map: its own pieces round them close and hide them)
         if region is None and self.boxes:
             region = (np.min([lo for lo, _ in self.boxes], 0), np.max([hi for _, hi in self.boxes], 0))
         if region is None:
@@ -828,7 +829,48 @@ def load(built, source=None, pieces=None, notes=None):
                 own.add(k)
     else:
         own = set().union(*(f['pieces'] for f in floors)) if floors else set()
+    in_map = False
+    if doc is not None and not is_prefab and not pieces:
+        # (a project's made shapes are its own too: in a map with no building of the project's they are all it has to
+        # check, and the region and the tiles were the origin's with none; the map's pieces round them close and hide
+        # them, as a prefab stage's ground does: in_map)
+        made = project_shells(scene, doc)
+        if made:
+            own = set(own) | made
+            in_map = True
     name = (doc or {}).get('name') or Path(upk).stem
-    return Target(p, scene, own, floors, shift=shift if is_prefab else None,
-                  ground=float(shift[2]) if is_prefab and shift else None, region=region, name=name, notes=notes,
-                  source=dict(built=str(upk), source=str(source) if source else None, prefabTest=bool(folder)))
+    target = Target(p, scene, own, floors, shift=shift if is_prefab else None,
+                    ground=float(shift[2]) if is_prefab and shift else None, region=region, name=name, notes=notes,
+                    source=dict(built=str(upk), source=str(source) if source else None, prefabTest=bool(folder)))
+    target.in_map = in_map
+    return target
+
+
+def shell_mesh_names(shell):
+    """The names of a made shape's meshes in a built map (made_shell.mesh_name, one a cut where it is made as several)."""
+    import made_shell
+    n = made_shell.cut_count(shell)
+    if n <= 1:
+        return [made_shell.mesh_name(shell)]
+    return [made_shell.mesh_name(dict(shell, cut=[i, n])) for i in range(n)]
+
+
+def project_shells(scene, doc):
+    """The scene indices of a project's or prefab's made shapes (its records of kind shell), found by their meshes'
+    names: the Build names their actors anew (a copy's actor name is not kept)."""
+    import made_shell
+    by_mesh = {}
+    for k, pc in enumerate(scene.pieces):
+        for m in pc.meshes:
+            by_mesh.setdefault(m.split('.')[-1], k)
+    out = set()
+    for rec in list(doc.get('added') or []) + list(doc.get('pieces') or []):
+        g = rec.get('generated') or {}
+        if g.get('kind') != 'shell':
+            continue
+        try:
+            names = shell_mesh_names(g['shell'])
+        except made_shell.ShellError:
+            continue
+        out |= {by_mesh[n] for n in names if n in by_mesh}
+    return out
