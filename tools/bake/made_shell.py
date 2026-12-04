@@ -398,12 +398,60 @@ class Surface:
                           [cuv[i] for i in tri])
 
     def flat(self, corners, normal, slot, uv, chart, cuv):
-        """A flat face (a plate's, an end's): one normal for every corner."""
-        self._add(corners, [normal] * len(corners), slot, uv, chart, cuv, face_normal=normal)
+        """A flat face (a plate's, an end's): one normal for every corner. One of four corners or more is fanned from
+        its first corner when it is written (made_mesh; from its centre where a corner lies on a straight run). Where
+        that fan would hold a corner under FAN_SLIVER (an end merged across a game section's near-straight runs), it
+        is laid here as the triangles of the fan from the corner whose fan's least angle is the largest, or of the fan
+        from its centre where that is larger still."""
+        n = len(corners)
+        if n > 3 and not made_mesh.collinear_corner(corners) and _fan_least(corners, 0) < FAN_SLIVER:
+            best = max(range(n), key=lambda k: _fan_least(corners, k))
+            if _centre_least(corners) > _fan_least(corners, best):
+                def mean(rows):
+                    return tuple(sum(r[i] for r in rows) / n for i in range(len(rows[0])))
+                c, cu, cc = mean(corners), mean(uv), mean(cuv)
+                fan = [((c, cu, cc), k, (k + 1) % n) for k in range(n)]
+            else:
+                apex = (corners[best], uv[best], cuv[best])
+                fan = [(apex, (best + i) % n, (best + i + 1) % n) for i in range(1, n - 1)]
+            for (pc, pu, pcu), j, k in fan:
+                self._add([pc, corners[j], corners[k]], [normal] * 3, slot, [pu, uv[j], uv[k]], chart,
+                          [pcu, cuv[j], cuv[k]], face_normal=normal)
+            return
+        self._add(corners, [normal] * n, slot, uv, chart, cuv, face_normal=normal)
 
 
 def _dot(a, b):
     return a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
+
+
+FAN_SLIVER = 1.0           # degrees: a flat face's fan with a corner under this is laid another way (G8's slivers: 0.5)
+
+
+def _least_angle(a, b, c):
+    """The least corner of triangle abc, in degrees (0 for one of no size)."""
+    out = 180.0
+    for p, q, r in ((a, b, c), (b, c, a), (c, a, b)):
+        u = [q[i] - p[i] for i in range(3)]
+        v = [r[i] - p[i] for i in range(3)]
+        lu, lv = math.sqrt(_dot(u, u)), math.sqrt(_dot(v, v))
+        if lu < 1e-9 or lv < 1e-9:
+            return 0.0
+        out = min(out, math.degrees(math.acos(max(-1.0, min(1.0, _dot(u, v) / (lu * lv))))))
+    return out
+
+
+def _fan_least(corners, k):
+    """The least corner of the fan of a flat face from its corner k."""
+    n = len(corners)
+    return min(_least_angle(corners[k], corners[(k + i) % n], corners[(k + i + 1) % n]) for i in range(1, n - 1))
+
+
+def _centre_least(corners):
+    """The least corner of the fan of a flat face from its centre."""
+    n = len(corners)
+    c = [sum(p[i] for p in corners) / n for i in range(3)]
+    return min(_least_angle(c, corners[k], corners[(k + 1) % n]) for k in range(n))
 
 
 def _newell(pts):

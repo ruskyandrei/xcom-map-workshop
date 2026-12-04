@@ -11,6 +11,11 @@ part's own frame. How a vault turns into a lower rounded side, a nose, a fairing
             for a stretch (straight in one section and an arc in the next is fine: each stretch is cut into as many
             chords in every section as its roundest needs). `crease` true: the surface creases at this section (each
             side its own normals and charts); left out, it runs on smoothly through it.
+            A free section, {free: true, points, crease}: its points [[x, y, z, {options}] ...] stand in the part's
+            frame itself, in no plane (an open edge's line, as shapes/fit.py bridge carries one to another); no `at`,
+            `turn`, `scale` or arcs. It takes the plane square to the way the loft goes there (from the section before
+            to the one after), its line laid on that plane from its first point toward its last as a profile's (u, v)
+            for its lengths, bands and facing, and every point of the surface made there lands back on its own points.
   closed    the sections' lines are closed loops (a tube); left out, open
   sides, thickness, liningSkin, edgeSkin    as a profile's (made_shell_profile.py): the thickness in the profile's own
             units, scaled with each section
@@ -92,8 +97,11 @@ def check(part, skins, what):
     count = None
     for k, s in enumerate(secs):
         where = "%s's section %d" % (what, k)
-        if not isinstance(s, dict) or set(s) - {'at', 'turn', 'scale', 'points', 'crease'}:
-            raise prof.ProfileError('sections', '%s is {at, turn, scale, points, crease}' % where)
+        if _free(s):
+            s = _free_checked(s, closed, where, skins, k)
+        elif not isinstance(s, dict) or set(s) - {'at', 'turn', 'scale', 'points', 'crease'}:
+            raise prof.ProfileError('sections', '%s is {at, turn, scale, points, crease}, or {free, points, crease}'
+                                    % where)
         for key in ('at', 'turn'):
             if key in s and not (isinstance(s[key], list) and len(s[key]) == 3 and all(prof._num(v) for v in s[key])):
                 raise prof.ProfileError('place', '%s: its %s is 3 numbers' % (where, key))
@@ -134,17 +142,130 @@ def _scale(section):
     return (float(s), float(s)) if isinstance(s, (int, float)) else (float(s[0]), float(s[1]))
 
 
+# ---------------------------------------------------------------------------------------------------- free sections
+def _free(section):
+    return isinstance(section, dict) and section.get('free') is True
+
+
+def _free_checked(s, closed, where, skins, k):
+    """A free section's numbers checked: a stand-in planar section with the same options (for the checks that follow
+    in check), or ProfileError."""
+    if set(s) - {'free', 'points', 'crease'}:
+        raise prof.ProfileError('sections', '%s is free: {free, points, crease}, no at, turn or scale' % where)
+    pts = s.get('points')
+    if not isinstance(pts, list) or len(pts) < (3 if closed else 2):
+        raise prof.ProfileError('sections', '%s needs its points, %d or more' % (where, 3 if closed else 2))
+    two = []
+    for i, p in enumerate(pts):
+        if not (isinstance(p, list) and len(p) in (3, 4) and all(prof._num(v) for v in p[:3])
+                and (len(p) == 3 or isinstance(p[3], dict))):
+            raise prof.ProfileError('point', '%s: point %d is [x, y, z] or [x, y, z, {options}]' % (where, i))
+        o = dict(p[3]) if len(p) == 4 else {}
+        if 'arc' in o:
+            raise prof.ProfileError('option', '%s is free: its stretches are straight (no arc)' % where)
+        if i and all(abs(p[c] - pts[i - 1][c]) < 1e-6 for c in range(3)):
+            raise prof.ProfileError('point', '%s: points %d and %d are one place' % (where, i - 1, i))
+        two.append([float(i), 0.0] + ([o] if o else []))
+    if closed:
+        two = [[math.cos(2 * math.pi * i / len(two)), math.sin(2 * math.pi * i / len(two))] + q[2:]
+               for i, q in enumerate(two)]
+    out = dict(points=two)
+    if 'crease' in s:
+        out['crease'] = s['crease']
+    return out
+
+
+def _centre(points):
+    return tuple(sum(p[c] for p in points) / len(points) for c in range(3))
+
+
+def _prepared(part):
+    """The part with each free section given its plane (the module's notes): {points (u, v) on it, crease, _axes
+    (centre, y, z, x), _three (its own points), _two (their (u, v))}; a part with none as it is."""
+    secs = part.get('sections') or []
+    if not any(_free(s) for s in secs):
+        return part
+    centres = []
+    for s in secs:
+        if _free(s):
+            centres.append(_centre([[float(v) for v in p[:3]] for p in s['points']]))
+        else:
+            place = _placer(s)
+            centres.append(_centre([place(p) for p in s['points']]))
+    closed = bool(part.get('closed'))
+    out, prev_y = [], None
+    for k, s in enumerate(secs):
+        if not _free(s):
+            out.append(s)
+            prev_y = _frame(s)[1]
+            continue
+        three = [tuple(float(v) for v in p[:3]) for p in s['points']]
+        c = centres[k]
+        x = _unit(_sub(centres[min(k + 1, len(secs) - 1)], centres[max(k - 1, 0)]))
+        if not any(x):
+            raise prof.ProfileError('sections', "the loft's sections %d and %d stand in one place" % (max(k - 1, 0), k))
+        flat = [_sub(_sub(p, c), _mul(x, _dot(_sub(p, c), x))) for p in three]
+        y = _unit(_sub(flat[-1], flat[0])) if not closed else (0.0, 0.0, 0.0)
+        if not any(y) or closed:
+            # (a loop, or a line whose ends meet: its longest reach from its centre)
+            far = max(flat, key=lambda q: _dot(q, q))
+            y = _unit(far)
+        if prev_y is not None and _dot(y, prev_y) < 0 and closed:
+            y = _mul(y, -1.0)
+        z = _unit(_cross(x, y))
+        if not any(z):
+            raise prof.ProfileError('sections', "the loft's free section %d lies along the way the loft goes" % k)
+        y = _cross(z, x)
+        two = [(_dot(q, y), _dot(q, z)) for q in flat]
+        pts = [[u, v] + ([dict(p[3])] if len(p) == 4 else []) for (u, v), p in zip(two, s['points'])]
+        made = dict(points=pts, _axes=(c, y, z, x), _three=three, _two=two)
+        if 'crease' in s:
+            made['crease'] = s['crease']
+        out.append(made)
+        prev_y = y
+    return dict(part, sections=out)
+
+
 def _frame(section):
     """(at, across, up, facing): the section's place and its turned y, z and x axes, in the part's frame."""
+    if '_axes' in section:
+        return section['_axes']
     import made_shell
     rows = made_shell.rotator(section.get('turn'))
     return tuple(float(v) for v in section.get('at', [0.0, 0.0, 0.0])), rows[1], rows[2], rows[0]
 
 
 def _placer(section):
+    if '_three' in section:
+        return _free_placer(section)
     at, y, z, _ = _frame(section)
     su, sv = _scale(section)
     return lambda p: _add(at, _add(_mul(y, p[0] * su), _mul(z, p[1] * sv)))
+
+
+def _free_placer(section):
+    """A free section's (u, v) back to the part's frame: its own point where (u, v) is one of its points, else the
+    place as far along its nearest stretch between its own two points (a point an opening put there)."""
+    three, two = section['_three'], section['_two']
+    index = {(round(u, 9), round(v, 9)): i for i, (u, v) in enumerate(two)}
+    n = len(two)
+
+    def place(p):
+        i = index.get((round(p[0], 9), round(p[1], 9)))
+        if i is not None:
+            return three[i]
+        best = None
+        for j in range(n):
+            a, b = two[j], two[(j + 1) % n]
+            ab = (b[0] - a[0], b[1] - a[1])
+            ll = ab[0] * ab[0] + ab[1] * ab[1]
+            t = 0.0 if ll < 1e-18 else max(0.0, min(1.0, ((p[0] - a[0]) * ab[0] + (p[1] - a[1]) * ab[1]) / ll))
+            d = math.hypot(a[0] + t * ab[0] - p[0], a[1] + t * ab[1] - p[1])
+            if best is None or d < best[0]:
+                best = (d, j, t)
+        _, j, t = best
+        return _add(three[j], _mul(_sub(three[(j + 1) % n], three[j]), t))
+    return place
 
 
 def _lines(part):
@@ -286,6 +407,7 @@ class Loft:
     each point's place at each row, and the rows' places along."""
 
     def __init__(self, part, skins, tolerance, max_run=None):
+        part = _prepared(part)
         secs = part['sections']
         self.closed = bool(part.get('closed'))
         self.creases = [bool(s.get('crease')) for s in secs]
@@ -354,6 +476,7 @@ class Loft:
 def build(part, out, skins, tolerance, index, max_run=None):
     """The loft's faces added to `out` (made_shell.Surface) in the part's frame. `max_run`: the longest run one chart
     takes along it."""
+    part = _prepared(part)
     lf = Loft(part, skins, tolerance, max_run)
     secs = part['sections']
     frames = [_frame(s) for s in secs]
@@ -522,7 +645,7 @@ def _flat_end(lf, part, which, skins, frames, out, index):
     if _dot(normal, _sub(inner, centre)) > 0:
         normal = _mul(normal, -1.0)
     try:
-        pieces = outline.convex_pieces(rings[0], rings[1:])
+        pieces = outline.convex_pieces(rings[0], rings[1:], straight=outline.NEAR_STRAIGHT)
     except ValueError as error:
         raise prof.ProfileError('end', "part %d: its %s end can't be filled: %s" % (index, 'first' if which == 0 else 'last',
                                                                                   error))
@@ -547,6 +670,7 @@ def _flat_end(lf, part, which, skins, frames, out, index):
 def collision(part, tolerance, thickness, mode, index, max_run=None, drawn_tolerance=1.5, skins=()):
     """The loft's collision as convex pieces' corners [[(x, y, z)]] in the part's frame (the module's notes);
     `drawn_tolerance` and `skins`: the shape's own, whose drawn loft these rows take their distances along from."""
+    part = _prepared(part)
     secs = part['sections']
     closed = bool(part.get('closed'))
     tol = max(tolerance, 1.0)

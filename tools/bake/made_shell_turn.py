@@ -154,7 +154,7 @@ def build(part, out, skins, tolerance, index):
         tangent = (-math.sin(a), math.cos(a), 0.0)
         normal = tuple(-v for v in tangent) if which == 0 else tangent
         try:
-            pieces = outline.convex_pieces(keys, rings[1:])
+            pieces = outline.convex_pieces(keys, rings[1:], straight=outline.NEAR_STRAIGHT)
         except ValueError as error:
             raise prof.ProfileError('end', 'part %d: its %s end can\'t be filled: %s'
                                     % (index, 'first' if which == 0 else 'last', error))

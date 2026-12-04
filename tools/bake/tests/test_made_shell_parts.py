@@ -437,6 +437,130 @@ class Lofts(unittest.TestCase):
         made_shell.faces_of(shape(dict(FAIRING, sections=[s0, dict(s1, points=[[104, 0], [104, 80], [-104, 80], [-104, 0]])])))
 
 
+def bent(y, lift):
+    """A free section: an open line across x from -150 to 150 at about y (from its right foot to its left, seen
+    looking back along a loft that runs along +y), bowed toward -y in its middle and lifted at its ends, so no plane
+    holds it."""
+    return [[x, y - 40 * math.cos(math.pi * x / 300), 60 + lift * (x / 150.0) ** 2] for x in (-150, -90, -30, 30, 90, 150)]
+
+
+# (each stretch on the band from 0.3 to 0.2 going up the line: v falling as a profile's repeat lays it, so not mirrored)
+FREE = dict(kind='loft', sections=[dict(free=True, points=[p + ([dict(skin=0, band=[0.3, 0.2])] if k < 5 else [])
+                                                           for k, p in enumerate(bent(0, 30))]),
+                                   dict(free=True, points=bent(150, 60)), dict(free=True, points=bent(300, 10))])
+
+
+class FreeSections(unittest.TestCase):
+    """A loft's free sections: lines in the part's frame itself, in no plane (fit.bridge writes them)."""
+
+    def test_it_passes_through_every_point_and_faces_its_right(self):
+        faces = made_shell.faces_of(shape(FREE))
+        corners = {tuple(round(v, 6) for v in p) for poly in faces.polys for p in poly['points']}
+        for s in FREE['sections']:
+            for p in s['points']:
+                self.assertIn(tuple(round(float(v), 6) for v in p[:3]), corners, p)
+        # drawn from its right foot to its left (as a planar section is), its right is up: every face looks up
+        loft = [poly for poly in faces.polys if poly['chart'][0] == 'loft']
+        self.assertTrue(loft)
+        self.assertTrue(all(poly['normal'][2] > 0 for poly in loft))
+        self.assertEqual(set().union(*signs(faces).values()), {1})
+        # its texture: the first section's band across (drawn a little inset), the distance along by the repeat
+        vs = {round(uv[1], 6) for poly in loft for uv in poly['uv0']}
+        self.assertAlmostEqual(min(vs), 0.2, delta=0.005)
+        self.assertAlmostEqual(max(vs), 0.3, delta=0.005)
+
+    def test_its_collision_and_an_opening_follow_it(self):
+        solids = made_shell.solids(shape(FREE))
+        self.assertTrue(solids)
+        # a hair under its surface at a section's middle point lies in a piece; a tile over it lies in none
+        mid = FREE['sections'][1]['points'][2]
+        self.assertTrue(any(inside(s, (mid[0], mid[1], mid[2] - 2)) for s in solids))
+        self.assertFalse(any(inside(s, (mid[0], mid[1], mid[2] + 50)) for s in solids))
+        holed = dict(FREE, openings=[dict(s0=100, s1=200, t0=100, t1=200)])
+        faces = made_shell.faces_of(shape(holed))
+        self.assertTrue(any(poly['chart'][0] == 'loft' for poly in faces.polys))
+        made_shell.solids(shape(holed))
+
+    def test_a_planar_section_and_free_ones_together(self):
+        mixed = dict(FREE, sections=[dict(at=[0, -150, 60], turn=[0, 90, 0], points=[[150, 0, dict(skin=0)], [90, 0],
+                                                                                      [30, 0], [-30, 0], [-90, 0],
+                                                                                      [-150, 0]])] + FREE['sections'][1:])
+        # (a section turned 90 about z faces +y: its u along -x, so its points from u 150 to -150 run -x to +x)
+        faces = made_shell.faces_of(shape(mixed))
+        self.assertTrue(faces.polys)
+
+    def test_free_sections_it_cant_take_are_refused(self):
+        s0, s1, s2 = FREE['sections']
+        dup = [list(p) for p in s1['points']]
+        dup[1] = list(dup[0])
+        for bad, code in (([s0, dict(s1, at=[0, 0, 0]), s2], 'sections'),
+                          ([s0, dict(s1, points=[p[:3] + [dict(arc=0.3)] for p in s1['points']]), s2], 'option'),
+                          ([s0, dict(s1, points=dup), s2], 'point'),
+                          ([s0, dict(s1, points=s1['points'][:4]), s2], 'sections'),
+                          ([s0, dict(s1, points=[[1, 2] for _ in s1['points']]), s2], 'point')):
+            with self.assertRaises(made_shell.ShellError, msg=bad) as cm:
+                made_shell.faces_of(shape(dict(FREE, sections=bad)))
+            self.assertEqual(cm.exception.code, code, bad)
+
+
+# a section as a game piece's is (the abductor's roof edge's): two runs a hair off straight, one bending 0.2
+# degrees, one 0.8
+NEAR = [[120, 0], [100, 20], [60, 44], [44.1, 55.1], [32, 63.6], [0, 75], [-34.3, 80.3], [-85.3, 88.9], [-120, 0]]
+
+
+def least_angles(m, keep=lambda tri: True):
+    """(the least corner, in degrees, the least area) of a built mesh's triangles that `keep` takes."""
+    lod = m['mesh']['lods'][0]
+    pos, idx = lod['positions'], lod['indices'][1]
+    angle, size = 180.0, math.inf
+    for k in range(0, len(idx), 3):
+        tri = [pos[i] for i in idx[k:k + 3]]
+        if not keep(tri):
+            continue
+        e = [[tri[(j + 1) % 3][c] - tri[j][c] for c in range(3)] for j in range(3)]
+        lens = [math.sqrt(sum(v * v for v in x)) for x in e]
+        cr = [e[0][1] * e[2][2] - e[0][2] * e[2][1], e[0][2] * e[2][0] - e[0][0] * e[2][2],
+              e[0][0] * e[2][1] - e[0][1] * e[2][0]]
+        size = min(size, math.sqrt(sum(v * v for v in cr)) / 2)
+        for j in range(3):
+            a, b = e[j - 1], e[j]
+            c = -sum(p * q for p, q in zip(a, b)) / max(lens[j - 1] * lens[j], 1e-12)
+            angle = min(angle, math.degrees(math.acos(max(-1.0, min(1.0, c)))))
+    return angle, size
+
+
+class FlatEnds(unittest.TestCase):
+    """An end filled across a section whose runs are a hair off straight (a game piece's section, carried on) has no
+    sliver: the convex pieces merge across such a corner, and a flat face whose fan from its first corner has a
+    sliver is fanned from its best corner or its centre."""
+
+    def test_no_sliver_where_the_section_runs_nearly_straight(self):
+        for part in (dict(kind='sweep', path=dict(closed=False, points=[[0, 0, 0], [400, 0, 0]]),
+                          profile=dict(closed=False, points=NEAR), ends=['flat', 'flat']),
+                     dict(kind='loft', sections=[dict(at=[0, 0, 0], points=NEAR), dict(at=[400, 0, 0], points=NEAR)],
+                          ends=['flat', 'flat'])):
+            m = made_shell.build(dict(skins=[SKIN], parts=[part]))
+            angle, size = least_angles(m, lambda tri: all(abs(p[0]) < 1e-3 for p in tri))
+            self.assertGreater(angle, 0.5, part['kind'])
+            self.assertGreater(size, 0.01, part['kind'])
+            # the end is still whole: its triangles' areas add up to the section's
+            lod = m['mesh']['lods'][0]
+            pos, idx = lod['positions'], lod['indices'][1]
+            total = 0.0
+            for k in range(0, len(idx), 3):
+                tri = [pos[i] for i in idx[k:k + 3]]
+                if all(abs(p[0]) < 1e-3 for p in tri):
+                    total += abs((tri[1][1] - tri[0][1]) * (tri[2][2] - tri[0][2])
+                                 - (tri[2][1] - tri[0][1]) * (tri[1][2] - tri[0][2])) / 2
+            self.assertAlmostEqual(total, abs(outline.area([tuple(p) for p in NEAR])), delta=0.5, msg=part['kind'])
+
+    def test_convex_pieces_merge_across_a_near_straight_corner_only_when_asked(self):
+        ring = outline.counter_clockwise([tuple(p) for p in NEAR])
+        strict = outline.convex_pieces(ring)
+        loose = outline.convex_pieces(ring, straight=outline.NEAR_STRAIGHT)
+        self.assertLess(len(loose), len(strict))
+
+
 DENSE = [[50 * math.cos(math.pi * k / 250), 50 * math.sin(math.pi * k / 250)] for k in range(251)]
 
 

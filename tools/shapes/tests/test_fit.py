@@ -91,6 +91,53 @@ class CarryOn(unittest.TestCase):
         report = make.check_record(make.record(None, r['skins'], [r['part']], check=False))
         self.assertTrue(report['ok'], report)
 
+    def test_a_stretch_under_a_unit_is_merged_into_its_neighbour(self):
+        # a sheet whose section steps 0.25 aside at 60 up (a dome's lip has such a stretch, 0.27 long): swept along
+        # 400 units that stretch is all slivers, so the profile leaves out its point
+        prof = [(0.0, 0.0), (0.0, 60.0), (0.2, 60.15), (0.2, 120.0), (40.0, 140.0)]
+        lengths = np.r_[0.0, np.cumsum([math.dist(a, b) for a, b in zip(prof, prof[1:])])]
+        pos, uv, tris = [], [], []
+        for k, (y, z) in enumerate(prof):
+            for i in range(5):
+                pos.append((100.0 * i, y, z))
+                uv.append((i / 4.0, 0.9 - lengths[k] / 1000.0))
+        for k in range(len(prof) - 1):
+            for i in range(4):
+                a, b, c, d = k * 5 + i, k * 5 + i + 1, (k + 1) * 5 + i + 1, (k + 1) * 5 + i
+                tris += [(a, b, c), (a, c, d)]
+        pos = np.array(pos)
+        tris = fx._faces_out(pos, tris, lambda m: np.array([0.0, -1.0, 0.0]))
+        lipped = kit.Piece(pos, tris, None, {0: fx.HULL}, uv, name='Lipped', mesh='Kit.Meshes.Lipped',
+                           source=dict(map='TestMap', read='made'))
+        L = kit.edges(lipped)[0]
+        foot = next(r for r in L['runs'] if abs(r['box'][0][2]) < 1e-6 and abs(r['box'][1][2]) < 1e-6)
+
+        def least_angle(P):
+            t = P.positions[P.triangles]
+            e = [t[:, 1] - t[:, 0], t[:, 2] - t[:, 1], t[:, 0] - t[:, 2]]
+            out = []
+            for i in range(3):
+                a, b = -e[(i + 2) % 3], e[i]
+                c = (a * b).sum(1) / np.maximum(np.linalg.norm(a, axis=1) * np.linalg.norm(b, axis=1), 1e-12)
+                out.append(np.degrees(np.arccos(np.clip(c, -1, 1))))
+            return float(np.min(out))
+        kept = fit.carry_on(lipped, foot, None, ends=['flat', 'flat'], least=0.0)
+        self.assertEqual(len(kept['profile']), 5)
+        self.assertLess(least_angle(mesh_of(kept)), 0.5)
+        r = fit.carry_on(lipped, foot, None, ends=['flat', 'flat'])
+        self.assertEqual(len(r['profile']), 4)
+        self.assertTrue(any('1 stretch under 1 units long merged' in n for n in r['notes']), r['notes'])
+        self.assertGreater(min(math.dist(a[:2], b[:2]) for a, b in zip(r['profile'], r['profile'][1:])), 1.0)
+        self.assertGreater(least_angle(mesh_of(r)), 0.5)
+        # its band runs on across the stretch left out: v at the profile's two ends is still the piece's (its foot's
+        # and its top's, whichever way the profile runs)
+        bands = [make._opts(p).get('band') for p in r['profile'][:-1]]
+        ends = sorted([bands[0][0], bands[-1][1]])
+        self.assertAlmostEqual(ends[0], 0.9 - lengths[-1] / 1000.0, places=2)
+        self.assertAlmostEqual(ends[1], 0.9, places=2)
+        self.assertEqual(len(bands), 3)
+        self.assertTrue(all(b is not None for b in bands))
+
     def test_a_station_given_as_a_point(self):
         v = fx.vault()
         path = [[0, 200, 100], [0, 350, 100], [0, 500, 100]]
@@ -106,8 +153,9 @@ class Bridge(unittest.TestCase):
         end = end_run(v)
         small = [[60 * math.cos(math.pi * k / 12), 600, 40 + 60 * math.sin(math.pi * k / 12)] for k in range(13)]
         b = fit.bridge(end, small, steps=3, looks={0: make.look('Kit.Meshes.Vault', fx.HULL)})
-        secs = b['part']['sections']
+        secs = [sc['points'] for sc in b['part']['sections']]
         self.assertEqual(b['part']['kind'], 'loft')
+        self.assertTrue(all(sc.get('free') for sc in b['part']['sections']))
         self.assertEqual(len(secs), 5)
         self.assertEqual(len({len(sc) for sc in secs}), 1)
         first = np.array([p[:3] for p in secs[0]])
@@ -127,6 +175,16 @@ class Bridge(unittest.TestCase):
         self.assertEqual(secs[0][0][3]['skin'], 0)
         self.assertIn('band', secs[0][0][3])
         self.assertEqual(len(b['skins']), 1)
+        # and the Build makes it: the compiler's rule takes it, its surface passes through every section's points
+        # and reaches the vault's end, facing out of the vault as the vault does
+        rec = make.record(dict(package='Pkg', actor='XComLevelActor_1'), b['skins'], [b['part']])
+        self.assertTrue(make.check_record(rec)['ok'])
+        built = mesh_of(b)
+        made = built.positions
+        for sc in secs:
+            for p in sc:
+                self.assertLess(float(np.linalg.norm(made - np.array(p[:3]), axis=1).min()), 1e-3, p)
+        self.assertGreater(faces_out(built, lambda c: c * [1, 0, 1]), 0.95)
 
     def test_two_loops_matched_from_the_nearest_start(self):
         ring = [[50 * math.cos(2 * math.pi * k / 16), 50 * math.sin(2 * math.pi * k / 16), 0] for k in range(16)]
@@ -137,8 +195,13 @@ class Bridge(unittest.TestCase):
         out = fit.bridge(a, b)
         secs = out['part']['sections']
         self.assertTrue(out['part']['closed'])
-        first, last = np.array([p[:3] for p in secs[0]]), np.array([p[:3] for p in secs[-1]])
+        first, last = np.array([p[:3] for p in secs[0]['points']]), np.array([p[:3] for p in secs[-1]['points']])
         self.assertLess(float(np.abs(first[:, :2] - last[:, :2]).max()), 1e-6)
+        # a tube between the two rings, as the Build makes it, with no open edge but its two ends
+        built = mesh_of(dict(part=out['part'], skins=[dict(look=dict(mesh='Pkg.Meshes.Ring', material='Pkg.M'),
+                                                          map=dict(mode='run', repeat=[100, 100]))]))
+        loops = kit.edges(built, 'piece')
+        self.assertEqual(len(loops), 2)
         with self.assertRaises(make.MakeError):
             fit.bridge(a, dict(points=turned, closed=False))
 
