@@ -294,6 +294,25 @@ class CutForFloors(unittest.TestCase):
         out = make.cut_for_floors(self.vault_numbers(), floors)
         self.assertFalse(out['ok'])
 
+    def test_openings_go_with_the_side_they_stand_on(self):
+        # a wall of two storeys (boxes 0 to 192 and 192 to 384), 16 thick, a door in the lower storey and a window in
+        # the upper: cut at the floor line, each storey keeps its own opening, the upper's t counted from its own foot
+        floors = [[[0, -100, 0, 500, 100, 192]], [[0, -100, 192, 500, 100, 384]]]
+        profile = dict(closed=False, points=make.line((0, 0), (0, 176), (0, 360), skin=0), thickness=16)
+        wall = make.with_openings(make.sweep(profile, [[0, 0, 0], [480, 0, 0]], ends=['flat', 'flat']),
+                                  make.opening(96, 192, 0, 160), make.opening(288, 384, 240, 340))
+        out = make.cut_for_floors(make.shell([SKIN], [wall]), floors)
+        self.assertTrue(out['ok'], out.get('reason'))
+        self.assertEqual(out['height'], 176.0)
+        self.assertEqual(out['lower']['parts'][0]['openings'], [dict(s0=96.0, s1=192.0, t0=0.0, t1=160.0)])
+        self.assertEqual(out['upper']['parts'][0]['openings'], [dict(s0=288.0, s1=384.0, t0=64.0, t1=164.0)])
+        for side in ('lower', 'upper'):
+            made_shell.build(out[side])
+        # a cut that would cross an opening is still refused
+        tall = make.with_openings(make.sweep(profile, [[0, 0, 0], [480, 0, 0]], ends=['flat', 'flat']),
+                                  make.opening(96, 192, 0, 200))
+        self.assertFalse(make.cut_for_floors(make.shell([SKIN], [tall]), floors)['ok'])
+
     def test_a_climbing_path_is_cut_by_hand(self):
         numbers = make.shell([SKIN], [make.sweep(make.rect(-10, 0, 10, 500), [[0, 0, 0], [300, 0, 100]], closed=True)])
         out = make.cut_for_floors(numbers, self.FLOORS, location=(0, 0, 54))
