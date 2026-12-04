@@ -381,8 +381,10 @@ def _merge_short(fpts, fuv, fslot, ftri, least):
 def from_piece(piece, plane, anchor=None, reach=None, place=None, least=1.0):
     """A kit piece's own section as a profile (the plan's mapping "as its piece"). `plane`: (point, normal) in the
     record's frame (the piece placed there by `place`; see _placed), its normal the way a sweep's path goes; `anchor`:
-    the point of the record's frame the profile's origin stands at (the cut's chain nearest it is taken; left out,
-    the longest chain's start); `reach`: how far along the chain from the anchor's end to take (left out, all);
+    the point of the record's frame the profile's origin stands at, in the plane (the cut's chain nearest it is
+    taken; the profile's points stay where the piece's are about the anchor itself, wherever on or off the chain it
+    lies, so a path through it lays the made surface on the piece's; left out, the longest chain's start, the
+    origin); `reach`: how far along the chain from the anchor's end to take (left out, all);
     `least`: a stretch of the cut shorter than this is merged into its neighbour of the same material (the point
     between left out, a note said), since a sweep along a stretch under a unit is all slivers (G8).
 
@@ -486,6 +488,11 @@ def from_piece(piece, plane, anchor=None, reach=None, place=None, least=1.0):
         origin, anchor_point = a + (b - a) * t, pa + (pb - pa) * t
     else:
         origin, anchor_point = fpts[0], pts[0]
+    if anchor is not None:
+        # (the profile about the anchor itself, not about the chain's point nearest it: an anchor a few units off the
+        # chain, as one given at a roof edge's ridge beside its rounded top, would otherwise move the whole made part
+        # that far off the piece, unsaid under the 4 units of the note below)
+        origin = np.asarray(cut['plane']['axes'], float) @ anchor
     slots = []
     for s in fslot:
         if s not in slots:

@@ -138,6 +138,19 @@ class CarryOn(unittest.TestCase):
         self.assertEqual(len(bands), 3)
         self.assertTrue(all(b is not None for b in bands))
 
+    def test_an_edge_point_off_the_section_keeps_the_made_part_on_the_piece(self):
+        # a point 3 over the vault's crown (as a ridge point given beside a roof edge's rounded top, where the edge's
+        # own section has no point): the profile stands about that point, not about the section's point nearest it,
+        # so a path through it lays the made part on the vault's own circle, not 3 over it (the first made bow's vault
+        # stood 2.8 over the game's eaves, a bright line between it and the walls)
+        v = fx.vault()
+        r = fit.carry_on(v, [0, 150, 103], [[0, 150, 103], [0, 500, 103]])
+        P = mesh_of(r)
+        self.assertLess(float(np.abs(np.hypot(P.positions[:, 0], P.positions[:, 2]) - 100).max()), 1e-2)
+        sec = make.from_piece(v, ([0, 150, 103], [0, 1, 0]), anchor=[0, 150, 103])
+        self.assertIn([0.0, -3.0], [[round(c, 6) for c in p[:2]] for p in sec['points']])
+        self.assertEqual(sec['anchor'], [0.0, 150.0, 100.0])     # (the section's point nearest it, as before)
+
     def test_a_station_given_as_a_point(self):
         v = fx.vault()
         path = [[0, 200, 100], [0, 350, 100], [0, 500, 100]]
