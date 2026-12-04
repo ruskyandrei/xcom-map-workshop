@@ -2251,6 +2251,32 @@ class BuildingTests(unittest.TestCase):
         _, report = self.run_buildings([self.hut(), dict(self.hut([[576, 0, 0, 960, 576, 176]]), id='b2')])
         self.assertEqual(warned(report, 'building-o'), [])
 
+    def test_a_mirrored_copy_keeps_its_authored_floor_listing(self):
+        """A copy mirrored (sizeBy -1 on its own Y) and turned: the source building is found from the boxes carried by
+        its full move, so the map's hand-made listing (the roof on its roof floor) goes with it."""
+        s = scene()
+        s['tileGrid'].update(dimensions=[52, 39, 12], size=[96, 96, 64])
+        s['buildings'] = [dict(id='7', name=PL + 'XComBuildingVolume_1', floors=[
+            dict(boxes=[dict(min=[0, 0, 0], max=[384, 576, 320])]),
+            dict(boxes=[dict(min=[0, 0, 192], max=[384, 576, 576])]),
+        ])]
+        s['objects'][0]['floors'] = [dict(building='7', floor=1, cutdownFloor=0)]
+        src = s['objects'][0]
+        roof = dict(add('XComLevelActor_1', 1, (1344, 0, 0), (0, 16384, 0)), sizeBy=[1, -1, 1])
+        m = compiler.full_move(src.get('floorLocation', src['location']), src['rotation'], [1344, 0, 0], [0, 16384, 0], [1, -1, 1])
+
+        def carried(lo, hi):
+            pts = [[sum(m[k][j] * p[j] for j in range(3)) + m[k][3] for k in range(3)]
+                   for p in ([x, y, z] for x in (lo[0], hi[0]) for y in (lo[1], hi[1]) for z in (lo[2], hi[2]))]
+            return [round(min(q[k] for q in pts), 3) for k in range(3)] + [round(max(q[k] for q in pts), 3) for k in range(3)]
+        floors = [carried([0, 0, 0], [384, 576, 320]), carried([0, 0, 192], [384, 576, 576])]
+        spec, report = compile_project(document(added=[roof], buildings=[self.hut([floors[0]], [floors[1]])], schemaVersion=14), s)
+        self.assertTrue(report['ok'], refused(report))
+        _, native = compiler.native_split(spec)
+        carry = native['buildings'][0]['carry'][short(roof['actor'])]
+        self.assertEqual((carry['saved'], carry['floor_map']), ([[1, 0]], [0, 1]))
+        self.assertEqual(carry['floors'], [[floors[0]], [floors[1]]])
+
     def test_copied_overlapping_floors_keep_authored_roof_assignment(self):
         s = scene()
         s['tileGrid'].update(dimensions=[52, 39, 12], size=[96, 96, 64])
@@ -2286,7 +2312,7 @@ class BuildingTests(unittest.TestCase):
         """The twin of web/floors.js sourceFloorMatch: the same cases (tools/viewer/tests/source_floor_match_test.mjs)."""
         for c in json.loads((Path(__file__).parent / 'source_floor_match_cases.json').read_text(encoding='utf-8')):
             got = compiler.source_floor_match(c['buildings'], [dict(boxes=f) for f in c['floors']], c['before'],
-                                              c['location'], c['rotation'])
+                                              c['location'], c['rotation'], c.get('size'))
             self.assertEqual(got and dict(building=got['building']['id'], floorMap=got['floor_map']), c['expect'], c['name'])
 
     def test_the_maps_own_floors_are_warned_of(self):

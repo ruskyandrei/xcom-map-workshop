@@ -25,7 +25,7 @@ import { HANDLE_PICK } from './handles.js';
 import { scaleMarker } from './lights_view.js';
 import { mirrorKind } from './mirror.js';
 import { sizeOrNull } from './project.js';
-import { FLAT, draggedLength, factorText, lengthText, ownFactors, typedLength } from './size_rules.js';
+import { FLAT, draggedLength, factorText, lengthText, ownFactors, resized, typedLength, unsizedKeepingMirror } from './size_rules.js';
 import { stepsOf, stepWords } from './snap_steps.js';
 import { text } from './dom_words.js';
 
@@ -233,7 +233,7 @@ export function createSizeTool({ $, alongLine, camera, editChanged, flashHint, g
     factorsShown.forEach((el, g) => { el.textContent = k ? factorText(k[g]) : ''; el.classList.toggle('changed', Boolean(k) && Math.abs(Math.abs(k[g]) - 1) > 1e-6); });
     $('sizeSum').textContent = dimsText(state.box);
     $('sizeSum').classList.toggle('changed', list.some(r => r.userData.sizeBy));
-    $('sizeReset').disabled = !list.some(r => r.userData.sizeBy && r.userData.sizeBy.some(v => Math.abs(Math.abs(v) - 1) > 1e-6));
+    $('sizeReset').disabled = !list.some(r => resized(r.userData.sizeBy));
   }
   // A typed dimension (game axis `g`): the pieces sized along it about the gizmo's pivot (with Link axes, in proportion),
   // the value taken in Snap's steps as a drag is. One undo step.
@@ -248,12 +248,15 @@ export function createSizeTool({ $, alongLine, camera, editChanged, flashHint, g
     if (out.shear) { flashHint('These pieces are turned differently: sized along one axis they would need shear. Tick Link axes, or size them one at a time'); sizePanel(); return false; }
     return gizmo.transform(list, out.matrices, out.sizes, 'Size');
   }
-  // Reset size: each piece back to its map's own size, where it stands (its pose kept). One undo step.
+  // Reset size: each piece back to its map's own size, where it stands (its pose kept), a mirror kept: the Size tool
+  // sizes a piece's dimensions, its signs aside, and a mirror is the Mirror command's to undo (size_rules.js
+  // unsizedKeepingMirror). Only the pieces sized other than by a mirror; one undo step.
   function resetSize() {
-    const list = targetsNow().filter(r => r.userData.sizeBy);
+    const list = targetsNow().filter(r => resized(r.userData.sizeBy));
     if (!list.length) return false;
-    return gizmo.transform(list, list.map(r => sizedMatrix(r.userData.source, unsizedActor(r.userData.source, r.matrix, r.userData.sizeBy), null)),
-                           list.map(() => null), 'Reset size');
+    const sizes = list.map(r => unsizedKeepingMirror(r.userData.sizeBy));
+    return gizmo.transform(list, list.map((r, i) => sizedMatrix(r.userData.source, unsizedActor(r.userData.source, r.matrix, r.userData.sizeBy), sizes[i])),
+                           sizes, 'Reset size');
   }
   fields.forEach((input, g) => {
     input.addEventListener('change', () => { if (input.value.trim() === '' || !typedSize(g, Number(input.value))) sizePanel(); });

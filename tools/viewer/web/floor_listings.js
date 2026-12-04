@@ -66,7 +66,7 @@ export function createFloorListings({ allBuildings, boxOf, mapEdits, mapIdOf, mo
         // a building that comes from the piece's own map: what the map saved (its hand-made inclusion and exclusion
         // lists among it) where the rule gives the same with the map's boxes as with the building's, which may have been
         // edited since (the Build's buildings.members with the compiler's carry)
-        const match = sourceBuildings && sourceFloorMatch(sourceBuildings, b.floors, before, pose);
+        const match = sourceBuildings && sourceFloorMatch(sourceBuildings, b.floors, before, pose, root.userData.sizeBy ?? null);
         if (match) {
           authored.add(b.project.id);
           const saved = (template.floors ?? []).filter(l => l.building === match.building.id).map(l => [l.floor, l.cutdownFloor]);

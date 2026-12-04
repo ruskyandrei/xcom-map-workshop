@@ -241,10 +241,12 @@ def target_key(target):
 
 
 def valid_size(v):
-    """Whether a record's `sizeBy` is one (research/editor-contracts.md section 19): three finite numbers, none
-    zero."""
+    """Whether a record's `sizeBy` is one (research/editor-contracts.md section 19): three finite numbers, none zero
+    at the precision a project saves it to (1/1,000,000: a value that rounds to zero would build a flat piece, which the
+    Build refuses; the page's validSize agrees)."""
     return (isinstance(v, list) and len(v) == 3
-            and all(isinstance(x, (int, float)) and not isinstance(x, bool) and math.isfinite(x) and x != 0 for x in v))
+            and all(isinstance(x, (int, float)) and not isinstance(x, bool) and math.isfinite(x) and round(x, 6) != 0
+                    for x in v))
 
 
 def size_of(rec):

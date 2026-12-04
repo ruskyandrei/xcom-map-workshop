@@ -1048,16 +1048,19 @@ class Compiler:
     def boxes(self, parts, loc, rot, along=None, size=None):
         return union([world_box(p, self.meshes, loc, rot, along, size) for p in parts])
 
-    def cover_gap_warning(self, name, src, rec, box, size, where):
-        """A sized piece that gives cover whose box ends in a tile's cover gap on a side (cover_gaps): a warning, said
-        once a piece. A mirror changes no extent; a piece that collides with nothing or gives no cover (its own flags,
-        or the project's) gives none to lose."""
+    def cover_gap_warning(self, name, src, copy, size, where):
+        """A sized piece that gives cover whose box (its copy's `box`) ends in a tile's cover gap on a side
+        (cover_gaps): a warning, said once a piece. A mirror changes no extent; a piece that collides with nothing or
+        gives no cover gives none to lose: its Cover after the project's flags edit where it has one (the copy's
+        flagPlan, flag_edits.copy_flags, run first), else its own."""
         if size is None or is_mirror(size) or self.grid_origin is None:
             return
         flags = src.get('pieceFlags') or {}
-        cover = ((rec.get('flags') or {}).get('cover') if isinstance(rec.get('flags'), dict) else None) or (flags.get('roles') or {}).get('cover')
+        plan = copy.get('flagPlan')
+        cover = plan['after'].get('cover') if plan else (flags.get('roles') or {}).get('cover')
         if not flags.get('collides') or cover != 'on':
             return
+        box = copy['box']
         gaps = cover_gaps(box, self.grid_origin, self.grid_floor)
         if gaps:
             self.warn('cover-gap', '%s, sized, ends %s: the game fills that tile, so no one stands there, and the tile '
@@ -1404,7 +1407,6 @@ class Compiler:
         if not extra.get('assembly') and self.single_grid_rule(name, src, loc, rot, where, size) is None:
             return
         new = self.boxes(parts, loc, rot, size=size)
-        self.cover_gap_warning(name, src, rec, new, size, where)
         self.floor_edits.floor_note(name, src, new, where, old, family=extra.get('family'))
         self.light_edits.owner_edits.append(('move', target['actor'], target['actor'],
                                  full_move(src['location'], src['rotation'], loc, rot, size), where))
@@ -1414,6 +1416,7 @@ class Compiler:
                                 **{k: v for k, v in extra.items() if k != 'helpers'}))
         if rec.get('flags'):
             self.flag_edits.copy_flags(self.copies[-1], src, rec['flags'], name, where)
+        self.cover_gap_warning(name, src, self.copies[-1], size, where)
         if rec.get('state'):
             # (a moved prop built broken: its copy carries its state)
             self.state_edits.on_copy(self.copies[-1], parts, rec['state'], name, where)
@@ -1735,7 +1738,6 @@ class Compiler:
         # (a copy sized or mirrored: its multiplier over its donor's scale, section 19; a made piece takes none)
         size = None if made else size_of(rec)
         new = self.boxes(drawn, loc, rot, along, size)
-        self.cover_gap_warning(short(out), src, rec, new, size, where)
         name = short(rec['from']['actor'])
         donor = self.donors.get((rec['from']['package'].casefold(), rec['from']['actor']))
         if (rec['from']['package'].casefold(), rec['from']['actor']) in self.untried_foreign:
@@ -1824,6 +1826,7 @@ class Compiler:
                           **where)
         if rec.get('flags'):
             self.flag_edits.copy_flags(self.copies[-1], src, rec['flags'], short(out), where)
+        self.cover_gap_warning(short(out), src, self.copies[-1], size, where)
         self.flag_edits.copy_fills_tiles(self.copies[-1], src, short(out), where)
         if rec.get('state') and not rec.get('generated'):
             # a copy of a prop built broken (the broken props plan, S21): its clone carries its state

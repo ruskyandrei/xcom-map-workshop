@@ -311,6 +311,14 @@ def check_size_tool(browser, url, open_viewer):
     # Reset size: the map's own size where it stands
     page.click('#sizeReset')
     assert page.evaluate('id => viewer.sizeOf(id)', pid) is None and close(page.evaluate(PANEL), before, 0.05), page.evaluate(PANEL)
+    # a mirror alone is no size to reset (the button off); a mirror sized resets to the mirror alone
+    assert page.evaluate('id => viewer.sizePiece(id, [-1, 1, 1])', pid)
+    assert page.locator('#sizeReset').is_disabled(), 'a mirror alone: nothing to reset'
+    assert page.evaluate('id => viewer.sizePiece(id, [-2, 1, 1])', pid)
+    assert page.locator('#sizeReset').is_enabled()
+    page.click('#sizeReset')
+    assert page.evaluate('id => viewer.sizeOf(id)', pid) == [-1, 1, 1], page.evaluate('id => viewer.sizeOf(id)', pid)
+    assert page.evaluate('id => viewer.sizePiece(id, [1, 1, 1])', pid) and page.evaluate('id => viewer.sizeOf(id)', pid) is None
     # two pieces turned differently: a drag along one axis would need shear, and changes nothing; with Link axes they
     # size in proportion
     second = page.evaluate("""id => { const s = viewer.roots.get(id).userData.source, all = [...viewer.roots.values()];

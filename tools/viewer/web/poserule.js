@@ -63,7 +63,7 @@ function transform(location, rotation, scale) {
 }
 
 // The full move's linear part (3 × 3) and translation.
-function moveParts(srcLocation, srcRotation, location, rotation, size) {
+export function moveParts(srcLocation, srcRotation, location, rotation, size) {
   const a = transform(srcLocation, srcRotation, [1, 1, 1]), b = transform(location, rotation, size);
   const at = [0, 1, 2].map(k => a[k][3]);
   const linear = [0, 1, 2].map(i => [0, 1, 2].map(j => [0, 1, 2].reduce((sum, k) => sum + b[i][k] * a[j][k], 0)));

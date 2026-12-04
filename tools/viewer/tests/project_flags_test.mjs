@@ -98,6 +98,9 @@ function base0() { return { overrides: [], added: [] }; }
   assert.deepEqual(sizeOrNull([1.5, -1, 1 / 3]), [1.5, -1, 0.333333]);
   for (const none of [[1, 1, 1], [1.0000001, 1, 1], [1, 0, 1], null, undefined, [1e-9, 1, 1]]) assert.equal(sizeOrNull(none), null, JSON.stringify(none));
   assert.ok(validSize([1, 1, 1]) && !validSize([1, 1, 0]));
+  // zero at the precision it is saved to is no size, as the compiler's valid_size has it: the record is refused whole
+  assert.ok(!validSize([0.0000001, 2, 1]) && validSize([0.000001, 2, 1]));
+  assert.ok(!validOverride({ target: { package: 'URB_Bar', level: 'base', actor: 'TheWorld.PersistentLevel.XComLevelActor_2' }, sizeBy: [0.0000001, 2, 1] }));
 }
 
 const base = base0();

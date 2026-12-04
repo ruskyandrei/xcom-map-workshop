@@ -10,7 +10,7 @@
 // the cursor: a sidewalk dropped on the road or on another sidewalk stands as the map's sidewalks do, and a storey's
 // floor dropped upstairs lands on that storey.
 
-import { POSE_SLACK, turned } from './poserule.js';
+import { POSE_SLACK, moveParts, turned } from './poserule.js';
 import { LEVEL as STOREY, QUARTER } from './constants.js';
 import { plural } from './dom_words.js';
 
@@ -594,21 +594,37 @@ export const floorsOf = building => building.floors.map((f, index) => {
   return { index, boxes, volumes: [], members: [], bottom: Math.min(...boxes.map(b => b.min[2])), top: Math.max(...boxes.map(b => b.max[2])) };
 });
 
-/** The source building a building of the project comes from, as seen from one piece taken from that source: the
- *  source's buildings carried by the piece's move (from its source pose `from` to `to`, a whole number of quarter
- *  turns), each floor paired with the project floor its boxes overlap most. `floors`: the project building's, as
- *  floorsOf gives them. The source building chosen is the one that overlaps the project building most, and it must
- *  pair its floors with distinct project floors (one at least). Returns { building, floorMap: { source floor: project
- *  floor or null }, moved: the source's floors carried ({ boxes: [{ min, max }] }) } or null. The boxes may have been
- *  edited since: the piece keeps what its map saved where the rule agrees (carriedListing). compiler.py
- *  source_floor_match is the twin; both pass tools/editor/tests/source_floor_match_cases.json. */
-export function sourceFloorMatch(buildings, floors, from, to) {
+/** A piece's move from its source pose `from` to `to` ({location, rotation}), as a function of a point, or null where
+ *  it would turn a floor box off its axes: a whole number of quarter turns; with its `size` (its sizeBy) the full move
+ *  M = A(pose) · K · A(source)⁻¹ (poserule.js moveParts), which must keep up up and lay the floor's axes on its axes,
+ *  as a mirror across a tile line does. compiler.py source_floor_match's is the twin. */
+function floorMove(from, to, size) {
+  if (size) {
+    const { linear: m, translation: t } = moveParts(from.location, from.rotation, to.location, to.rotation, size);
+    const slack = 1e-3 * Math.max(...m.flat().map(Math.abs));
+    if (m[2][2] <= 0 || [0, 1].some(j => Math.abs(m[2][j]) > slack || Math.abs(m[j][2]) > slack)
+        || [0, 1].some(i => Math.min(Math.abs(m[i][0]), Math.abs(m[i][1])) > slack)) return null;
+    return point => [0, 1, 2].map(k => m[k][0] * point[0] + m[k][1] * point[1] + m[k][2] * point[2] + t[k]);
+  }
   const [pitch, yaw, roll] = to.rotation.map((v, k) => ((v - from.rotation[k] + 32768) % 65536 + 65536) % 65536 - 32768);
   const turns = Math.round(yaw / QUARTER);
   if ([pitch, yaw - turns * QUARTER, roll].some(v => Math.abs(v) > POSE_SLACK)) return null;
   const anchor = turned(from.location, turns);
   const shift = to.location.map((v, k) => v - (k < 2 ? anchor[k] : from.location[k]));
-  const move = point => [...turned(point, turns), point[2]].map((v, k) => v + shift[k]);
+  return point => [...turned(point, turns), point[2]].map((v, k) => v + shift[k]);
+}
+
+/** The source building a building of the project comes from, as seen from one piece taken from that source: the
+ *  source's buildings carried by the piece's move (from its source pose `from` to `to`, a whole number of quarter
+ *  turns, or with its `size` a full move that keeps the boxes boxes: floorMove), each floor paired with the project floor its boxes overlap most. `floors`: the project building's, as
+ *  floorsOf gives them. The source building chosen is the one that overlaps the project building most, and it must
+ *  pair its floors with distinct project floors (one at least). Returns { building, floorMap: { source floor: project
+ *  floor or null }, moved: the source's floors carried ({ boxes: [{ min, max }] }) } or null. The boxes may have been
+ *  edited since: the piece keeps what its map saved where the rule agrees (carriedListing). compiler.py
+ *  source_floor_match is the twin; both pass tools/editor/tests/source_floor_match_cases.json. */
+export function sourceFloorMatch(buildings, floors, from, to, size = null) {
+  const move = floorMove(from, to, size);
+  if (!move) return null;
   const carry = box => { const a = move(box.min), z = move(box.max); return { min: a.map((v, j) => Math.min(v, z[j])), max: a.map((v, j) => Math.max(v, z[j])) }; };
   const meet = (p, q) => [0, 1, 2].reduce((n, j) => n * Math.max(0, Math.min(p.max[j], q.max[j]) - Math.max(p.min[j], q.min[j])), 1);
   let best = null;

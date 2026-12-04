@@ -2,7 +2,7 @@
 // through zero, a typed length, the factors on a piece's own axes for a frame's (or none where that needs shear), and
 // the panel's words.
 import assert from 'node:assert/strict';
-import { FLAT, LEAST_SIZE, draggedLength, factorText, lengthText, ownFactors, typedLength } from '../web/size_rules.js';
+import { FLAT, LEAST_SIZE, draggedLength, factorText, lengthText, ownFactors, resized, typedLength, unsizedKeepingMirror } from '../web/size_rules.js';
 
 const near = (a, b, why) => assert.ok(Math.abs(a - b) < 1e-9, `${why ?? ''} ${a} against ${b}`);
 assert.ok(LEAST_SIZE > 0 && FLAT > 0);
@@ -18,6 +18,19 @@ near(draggedLength(100, -150, 24), 4);
 near(typedLength(33.3, 63.7), 33.3);
 near(typedLength(100, 63.7, 24), 111.7);
 near(typedLength(-5, 10), LEAST_SIZE);
+// typed below the least size with Snap on: kept where a drag keeps it, at the nearest step above it (20 with 24 steps
+// stays 20: a whole step in would cross zero), never at the least size off the step
+for (const [typed, current, step] of [[1, 20, 24], [-30, 50, 24], [3, 100, 8]]) {
+  near(typedLength(typed, current, step), draggedLength(current, typed - current, step));
+}
+near(typedLength(1, 20, 24), 20);
+near(typedLength(1, 50, 24), 2);
+// Reset size and a mirror agree: a mirror alone is not sized (the button off), a mirror sized is, and its reset keeps
+// the mirror; a plain size resets to none
+assert.ok(!resized(null) && !resized([1, 1, 1]) && !resized([-1, 1, 1]) && resized([-2, 1, 1]) && resized([1, 1.5, 1]));
+assert.deepEqual(unsizedKeepingMirror([-2, 1, 1]), [-1, 1, 1]);
+assert.deepEqual(unsizedKeepingMirror([1, -0.5, 3]), [1, -1, 1]);
+assert.equal(unsizedKeepingMirror([2, 1, 0.5]), null);
 
 // factors on a piece's own axes: square to the frame, each its own axis's; turned about z, equal factors across the
 // turn; a factor alike on all three, any piece; anything else needs shear

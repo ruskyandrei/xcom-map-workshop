@@ -137,8 +137,10 @@ class CoverGap(unittest.TestCase):
         s['objects'].append(part('XComLevelActor_10', at=self.AT, pieceFlags=dict(collides=True, roles=dict(cover='off'))))
         return s
 
-    def gaps(self, size, name='XComDestructibleActor_9', copy=False):
+    def gaps(self, size, name='XComDestructibleActor_9', copy=False, flags=None):
         rec = dict(add(name, 5, self.AT), sizeBy=size) if copy else dict(target=target(name), sizeBy=size)
+        if flags is not None:
+            rec['flags'] = flags
         _, report = compile_project(document(*(([], [rec]) if copy else ([rec], [])), schemaVersion=14), self.scene())
         self.assertTrue(report['ok'], refused(report))
         return [w for w in report['warnings'] if w['code'] == 'cover-gap']
@@ -156,6 +158,14 @@ class CoverGap(unittest.TestCase):
                 self.assertEqual(self.gaps(size), [])
         self.assertEqual(self.gaps([2, 1, 1], 'XComLevelActor_10'), [], 'a piece that gives no cover')
 
+    def test_the_cover_after_the_projects_flags_decides(self):
+        """A flags edit's Cover, not the donor's: turned off, no warning; turned on, a piece that gave none warns."""
+        for copy in (False, True):
+            with self.subTest(copy=copy):
+                self.assertEqual(self.gaps([2, 1, 1], copy=copy, flags=dict(cover=False)), [])
+                (w,) = self.gaps([2, 1, 1], 'XComLevelActor_10', copy=copy, flags=dict(cover=True))
+                self.assertEqual(w['sides'], ['-X', '+X'])
+
     def test_the_rule(self):
         o = [-2784.0, -1920.0]
         self.assertEqual(compiler.cover_gaps([48, 240, 0, 96, 0, 100], o), [('-X', 48), ('+X', 48)])
@@ -172,7 +182,7 @@ class CoverGap(unittest.TestCase):
 
 class Refused(unittest.TestCase):
     def test_a_size_that_is_no_size_is_refused(self):
-        for size in ([1, 0, 1], [1, 1], 'big', [1, 'x', 1], [1, float('inf'), 1], [True, 1, 1], None):
+        for size in ([1, 0, 1], [1, 1], 'big', [1, 'x', 1], [1, float('inf'), 1], [True, 1, 1], None, [0.0000001, 2, 1]):
             with self.subTest(size=size):
                 _, report = compile_project(document([dict(target=target('XComLevelActor_2'), sizeBy=size)],
                                                      schemaVersion=14), scene())

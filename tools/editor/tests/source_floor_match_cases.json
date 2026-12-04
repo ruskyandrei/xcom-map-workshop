@@ -102,5 +102,9 @@
     "before": {"location": [0, 0, 0], "rotation": [0, 0, 0]},
     "location": [0, 0, 0], "rotation": [0, 0, 0],
     "expect": {"building": "1", "floorMap": [0, null]}
-  }
+  },
+ {"name": "a copy mirrored across its own pivot (sizeBy -1 on X): the boxes carried mirrored, X 0..96 to -96..0", "buildings": [{"id": "1", "floors": [{"boxes": [{"min": [0, 0, 0], "max": [96, 96, 192]}]}]}], "floors": [[[-96, 0, 0, 0, 96, 192]]], "before": {"location": [0, 0, 0], "rotation": [0, 0, 0]}, "location": [0, 0, 0], "rotation": [0, 0, 0], "size": [-1, 1, 1], "expect": {"building": "1", "floorMap": [0]}},
+ {"name": "the same mirror without its size: the source's boxes where they were, meeting nothing, none", "buildings": [{"id": "1", "floors": [{"boxes": [{"min": [0, 0, 0], "max": [96, 96, 192]}]}]}], "floors": [[[-96, 0, 0, 0, 96, 192]]], "before": {"location": [0, 0, 0], "rotation": [0, 0, 0]}, "location": [0, 0, 0], "rotation": [0, 0, 0], "expect": null},
+ {"name": "mirrored and turned a quarter (sizeBy -1 on Y, yaw 16384), moved 480 on: X 0..96 to 480..576, still boxes on their axes", "buildings": [{"id": "1", "floors": [{"boxes": [{"min": [0, 0, 0], "max": [96, 96, 192]}]}]}], "floors": [[[480, 0, 0, 576, 96, 192]]], "before": {"location": [0, 0, 0], "rotation": [0, 0, 0]}, "location": [480, 0, 0], "rotation": [0, 16384, 0], "size": [1, -1, 1], "expect": {"building": "1", "floorMap": [0]}},
+ {"name": "mirrored upside down (sizeBy -1 on Z): the floors would turn over, none", "buildings": [{"id": "1", "floors": [{"boxes": [{"min": [0, 0, 0], "max": [96, 96, 192]}]}]}], "floors": [[[0, 0, -192, 96, 96, 0]]], "before": {"location": [0, 0, 0], "rotation": [0, 0, 0]}, "location": [0, 0, 0], "rotation": [0, 0, 0], "size": [1, 1, -1], "expect": null}
 ]

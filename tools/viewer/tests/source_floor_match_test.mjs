@@ -8,7 +8,7 @@ import { sourceFloorMatch, floorsOf, carriedListing, touchedFloors, ruleListing 
 const cases = JSON.parse(readFileSync(new URL('../../editor/tests/source_floor_match_cases.json', import.meta.url)));
 for (const c of cases) {
   const got = sourceFloorMatch(c.buildings, floorsOf({ floors: c.floors.map(boxes => ({ boxes })) }),
-                               c.before, { location: c.location, rotation: c.rotation });
+                               c.before, { location: c.location, rotation: c.rotation }, c.size ?? null);
   const shown = got && { building: got.building.id, floorMap: Object.keys(got.floorMap).sort((a, b) => a - b).map(k => got.floorMap[k]) };
   assert.deepEqual(shown, c.expect, c.name);
 }

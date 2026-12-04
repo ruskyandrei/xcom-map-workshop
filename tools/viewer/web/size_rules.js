@@ -21,9 +21,10 @@ export function draggedLength(length, delta, step = 0) {
 }
 
 /** A length typed into the panel: as a typed place is taken (snap_steps.js typedStep), a change from `current` in steps
- *  of `step` (0: as typed); never below LEAST_SIZE. */
+ *  of `step` (0: as typed); never below LEAST_SIZE, kept as a drag keeps it (draggedLength: at the nearest step that
+ *  stays above it, so typing and dragging leave the same lengths). */
 export function typedLength(typed, current, step = 0) {
-  return Math.max(LEAST_SIZE, step ? current + stepped(typed - current, step) : typed);
+  return draggedLength(current, typed - current, step);
 }
 
 /** The factors on a piece's own axes that size it by `factors` along a frame's three axes, where its own axes are
@@ -40,6 +41,15 @@ export function ownFactors(axes, factors, tolerance = 1e-6) {
     out.push(f);
   }
   return out;
+}
+
+/** Whether a piece's size (its sizeBy `k`, or null) sizes it other than by a mirror: a factor whose size is not 1. */
+export const resized = k => Boolean(k?.some(v => Math.abs(Math.abs(v) - 1) > 1e-6));
+/** The size Reset size leaves a piece at (its sizeBy `k`): each factor 1 in its own sign, so a mirror stays; null where
+ *  that is no size (no mirror). */
+export function unsizedKeepingMirror(k) {
+  const signs = (k ?? [1, 1, 1]).map(v => (v < 0 ? -1 : 1));
+  return signs.some(v => v < 0) ? signs : null;
 }
 
 /** A dimension as the panel shows it: units to 1/100, whole where it is whole. */

@@ -29,12 +29,12 @@ export const SCHEMA = 'xcom-map-workshop/project', SCHEMA_VERSION = 14;
 export const tidyLocation = v => Number(v.toFixed(4)) + 0;
 export const tidyRotator = v => { const r = Math.round(v); return Math.abs(v - r) < 1e-3 ? r + 0 : Number(v.toFixed(3)); };
 // A piece's size as saved (`sizeBy`, schema 14): each axis to 1/1,000,000; none (null) where it is 1 on each axis, or
-// not a size (three finite numbers, none zero: validSize).
+// not a size (three finite numbers, none zero to 1/1,000,000: validSize).
 export const tidySize = v => Number(v.toFixed(6)) + 0;
 export function sizeOrNull(v) {
   if (!validSize(v)) return null;
   const tidy = v.map(tidySize);
-  return tidy.every(x => x !== 0) && tidy.some(x => Math.abs(x - 1) > 1e-6) ? tidy : null;
+  return tidy.some(x => Math.abs(x - 1) > 1e-6) ? tidy : null;
 }
 export const targetKey = t => `${t.package}|${t.level}|${t.actor}`;
 const byTarget = (a, b) => targetKey(a.target).localeCompare(targetKey(b.target));
@@ -272,7 +272,8 @@ const validState = (r, others) => r.state === undefined || (PROP_STATES.includes
 // (sizeBy: a piece sized or mirrored, the size tool plan: [x, y, z] over the actor's own scale in its own axes, none
 // zero, a negative one mirroring; on one of the map's pieces, alone or with a pose, flags, blasts or a state, and on a
 // copy of a piece, never with a light, effect, sound, spawn point, box, cover block or made numbers)
-export const validSize = v => finite3(v) && v.every(x => x !== 0);
+// (none zero at the precision it is saved to, tidySize: compiler_tables.py valid_size agrees)
+export const validSize = v => finite3(v) && v.every(x => tidySize(x) !== 0);
 const validSizeOf = (r, others) => r.sizeBy === undefined || (validSize(r.sizeBy) && others.every(k => r[k] === undefined));
 export const validOverride = r => isTarget(r?.target) && validLight(r.light) && (r.flags === undefined || validFlags(r.flags))
   && validState(r, ['light', 'effect', 'sound', 'spawn', 'box', 'blasts'])

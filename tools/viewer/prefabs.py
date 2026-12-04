@@ -302,7 +302,7 @@ def check_piece(piece, what):
             size = piece['sizeBy']
             if not isinstance(size, list) or len(size) != 3: raise bad(f"{what}'s size is not three numbers.")
             for v in size:
-                if number(v, 1e4, f"{what}'s size") == 0: raise bad(f"{what}'s size is zero on an axis.")
+                if round(number(v, 1e4, f"{what}'s size"), 6) == 0: raise bad(f"{what}'s size is zero on an axis.")
             if 'generated' in piece: raise bad(f'{what} is made from numbers: it is not sized this way.')
         check_made(piece, what)
         source = record(piece['from'], ('package', 'level', 'actor'), (), f'{what}\'s source', True)

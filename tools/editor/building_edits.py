@@ -25,8 +25,8 @@ it takes from compiler_tables, so it never imports the compiler.
 """
 import math
 
-from compiler_tables import (FAMILIES, MADE_KINDS, POSE_SLACK, QUARTER, game_round, keyable, map_building_id, short,
-                             tidy, turned)
+from compiler_tables import (FAMILIES, MADE_KINDS, POSE_SLACK, QUARTER, full_move, game_round, keyable, map_building_id,
+                             short, tidy, turned)
 
 # The cursor's floors (the export's cursorVolumes, export 20; the floor family's cursor_storeys): a building's floor
 # should start within CURSOR_NEAR of where one starts.
@@ -85,25 +85,38 @@ def building_well_formed(b):
     return True
 
 
-def source_floor_match(buildings, floors, before, location, rotation):
+def source_floor_match(buildings, floors, before, location, rotation, size=None):
     """The source building a building of the project comes from, as seen from one piece taken from that source: the
     source's buildings (an export's: floors with boxes {min, max}) carried by the piece's move (from its source pose
-    `before` {location, rotation} to `location`, `rotation`, a whole number of quarter turns), each floor paired with
+    `before` {location, rotation} to `location`, `rotation`, a whole number of quarter turns; with the piece's `size`,
+    its sizeBy, the full move M = A(pose) · K · A(source)⁻¹, which must keep up up and lay the floor's axes on its
+    axes, as a mirror across a tile line does), each floor paired with
     the project floor its boxes overlap most. `floors`: the project building's ([{boxes: [[x0, y0, z0, x1, y1, z1]]}]).
     The source building chosen is the one that overlaps the project building most, and it must pair its floors with
     distinct project floors (one at least). Returns dict(building, floor_map: [project floor or None per source floor],
     moved: the source's floors carried, [[[x0, y0, z0, x1, y1, z1]]]) or None. The boxes may have been edited since:
     the piece keeps what its map saved where the rule agrees (buildings.carried). web/floors.js sourceFloorMatch is
     the twin; both pass tests/source_floor_match_cases.json."""
-    pitch, yaw, roll = [(a - b + 32768) % 65536 - 32768 for a, b in zip(rotation, before['rotation'])]
-    turns = game_round(yaw / QUARTER)
-    if max(abs(pitch), abs(roll), abs(yaw - turns * QUARTER)) > POSE_SLACK:
-        return None
-    origin = [*turned(before['location'][:2], turns), before['location'][2]]
-    shift = [v - origin[k] for k, v in enumerate(location)]
+    if size is not None:
+        m = full_move(before['location'], before['rotation'], location, rotation, size)
+        lin = [row[:3] for row in m[:3]]
+        slack = 1e-3 * max(abs(v) for row in lin for v in row)
+        if (lin[2][2] <= 0 or any(abs(lin[2][j]) > slack or abs(lin[j][2]) > slack for j in (0, 1))
+                or any(min(abs(lin[i][0]), abs(lin[i][1])) > slack for i in (0, 1))):
+            return None
 
-    def move(point):
-        return [v + shift[k] for k, v in enumerate((*turned(point[:2], turns), point[2]))]
+        def move(point):
+            return [sum(lin[k][j] * point[j] for j in range(3)) + m[k][3] for k in range(3)]
+    else:
+        pitch, yaw, roll = [(a - b + 32768) % 65536 - 32768 for a, b in zip(rotation, before['rotation'])]
+        turns = game_round(yaw / QUARTER)
+        if max(abs(pitch), abs(roll), abs(yaw - turns * QUARTER)) > POSE_SLACK:
+            return None
+        origin = [*turned(before['location'][:2], turns), before['location'][2]]
+        shift = [v - origin[k] for k, v in enumerate(location)]
+
+        def move(point):
+            return [v + shift[k] for k, v in enumerate((*turned(point[:2], turns), point[2]))]
 
     def carry(box):
         a, b = move(box['min']), move(box['max'])
@@ -435,7 +448,7 @@ class BuildingEdits:
             donor = copy.get('donor')
             originals = self.donor_buildings.get(donor['package'].casefold(), []) if donor else (self.c.scene.get('buildings') or [])
             before = dict(location=source.get('floorLocation', source['location']), rotation=source['rotation'])
-            match = source_floor_match(originals, b['floors'], before, copy['location'], copy['rotation'])
+            match = source_floor_match(originals, b['floors'], before, copy['location'], copy['rotation'], copy.get('sizeBy'))
             if match:
                 carry[copy['label']] = dict(
                     saved=[[f['floor'], f['cutdownFloor']] for f in source.get('floors', []) if f['building'] == match['building']['id']],
