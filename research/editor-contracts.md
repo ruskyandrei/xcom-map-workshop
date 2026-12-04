@@ -246,6 +246,13 @@ large for one mesh (65,535 vertices, or a lightmap over 1,024 texels a side) is 
 `<actor>_part<k>`, each with `shell.cut: [k, n]` (the k-th of n meshes, from 0): the compiler's own field, refused in
 a record (`malformed`, `shape: "cut"`).
 
+Stage S4 (4 December 2026) adds, in version 1: an open sweep path's first or last point may carry `plane: [nx, ny,
+nz]`, the normal of a plane through that point (in the record's frame) that the sweep's end is cut by, its flat end
+lying in it (an end met to a wall's face at a slant: `tools/shapes/fit.py` `meet`). It is refused (`shape:
+"plane"`) on a closed path, on a middle point, with a zero or non-numeric normal, with a turned end, or within 3
+degrees of lying along the run. A rounded corner whose arc takes a whole run now ends on that run's point as one
+point (before, a run of no length was left there, which folded the sweep).
+
 ```json
 {
   "schema": "xcom-map-workshop/project",
