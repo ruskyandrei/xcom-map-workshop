@@ -22,6 +22,11 @@ SQUARE = [[0, 0], [384, 0], [384, 384], [0, 384]]
 # a curved outline of about nine by seven tiles, its points arcs (the one the rough was set by)
 BLOB = [[600 + 420 * math.cos(a) + 60 * math.cos(3 * a), 600 + 360 * math.sin(a), dict(arc=0.08)]
         for a in [2 * math.pi * k / 18 for k in range(18)]]
+# a curved outline of about eleven by nine tiles whose radius wanders (S8's high top)
+CURVED = [[540 * (1 + 0.05 * math.cos(2 * a + 0.9) + 0.07 * math.cos(3 * a + 2.3) + 0.035 * math.cos(5 * a + 0.4))
+           * math.cos(a), 440 * (1 + 0.05 * math.cos(2 * a + 0.9) + 0.07 * math.cos(3 * a + 2.3)
+                                 + 0.035 * math.cos(5 * a + 0.4)) * math.sin(a), dict(arc=0.05)]
+          for a in [2 * math.pi * k / 28 for k in range(28)]]
 
 
 def triangles(shell):
@@ -81,6 +86,30 @@ class Plateaus(unittest.TestCase):
         m = land.plateau(BLOB, 1, grid=(0, 0), align='tiles', rough_faces='plateau')
         self.assertEqual(land.folds(m.crest, -min(p[0] for p in m.profile)), [])
         made_shell.faces_of(land.record([ROCK, ROCK], m.parts))
+
+    def test_a_curved_two_level_outline_lined_up_clears_every_middle_off_its_crest(self):
+        # (S8's high ground: a two-level face along a curve meets the tile lattice at every angle; the evening of
+        # each point's least move left 16 middles on its face, the way round the ring by dynamic programming none)
+        face = land.cliff(128, run=16, lip_run=4, lip_drop=0.5)
+        m = land.plateau(CURVED, 2, edge=face, grid=(0, 0), align='tiles', rough_faces='plateau')
+        reach = -min(p[0] for p in m.profile)
+        self.assertEqual(m.tiles, [])
+        self.assertEqual(land.faces_tiles(m.crest, reach, (0, 0), inner=0.0), [])
+        self.assertEqual(land.folds(m.crest, reach), [])
+        self.assertTrue(max(abs(v) for v in m.moved) <= land.ALIGN_MOST)
+        made_shell.faces_of(land.record([ROCK, ROCK], m.parts, collision=dict(mode="land", tolerance=land.ALIGN_COLLISION)))
+
+    def test_a_middle_on_the_lip_is_on_the_face_and_one_inside_the_crest_on_the_top(self):
+        # (S8: a middle on a two-level face's lip read a floor a level under the top, sloped: a ramp tile, joined
+        # plainly to the ground beside it, so soldiers walked up a face the ramp was meant to be the only way up)
+        wider = [(0, 0), (444, 0), (444, 384), (0, 384)]
+        # middles 6 out of its west side lie on the lip, 30 out of its east side on the steep face
+        on_face = land.faces_tiles(wider, 40.0, (-54, 0), margin=0.0, inner=0.0)
+        self.assertEqual(sorted({round(p[0]) for p in on_face}), [-6, 474])
+        # a middle 6 inside the crest stands on the top (the old band took a margin inside the crest as well)
+        inside = land.faces_tiles(wider, 30.0, (6, 0), margin=8.0, inner=0.0)
+        self.assertEqual(sorted({round(p[0]) for p in inside}), [])
+        self.assertEqual(sorted({round(p[0]) for p in land.faces_tiles(wider, 30.0, (6, 0), margin=8.0)}), [438])
 
     def test_a_corner_too_tight_for_its_face_is_said(self):
         notch = [[0, 0], [400, 0], [400, 400], [210, 400], [200, 380], [190, 400], [0, 400]]

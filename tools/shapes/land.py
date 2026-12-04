@@ -60,6 +60,10 @@ MOVE = 7 * TILE                         # a soldier's move, near enough: a ramp 
 SINK = 8.0                              # how far a shape's bottom goes under the ground it meets
 EDGE_MARGIN = 8.0                       # a tile middle this near a face's foot or crest counts as on it
 SLOPED = 10.0                           # F-81
+ALIGN_COLLISION = 4.0                   # a lined-up shape's collision tolerance: its collision's crest and foot
+#                                         stray no further from the drawn ones than its lip and margin leave room for
+ALIGN_MOST = 0.75 * TILE                # align moves an outline's point no further (a two-level face's band, crest to
+#                                         past its foot, is over half a tile across: S8's high top needed 58)
 # rough as the game's pieces are (A7's roughness of their faces at the 8 and 32 grains: plateau 0.5 and 3.5, mud 0.4
 # and 3.2, blocking 0.4 and 2.7), the layers' depths set so a one-level face of plateau() measured as kit_land
 # measures the game's comes to those (measured: 0.55 and 3.55 for 'plateau'; its 96 grain, 11 against the game's
@@ -178,29 +182,40 @@ def tile_middles(grid, lo, hi):
     return [(gx + TILE * i + TILE / 2, gy + TILE * j + TILE / 2) for i in range(i0, i1 + 1) for j in range(j0, j1 + 1)]
 
 
-def faces_tiles(crest, reach, grid, margin=EDGE_MARGIN):
+def faces_tiles(crest, reach, grid, margin=EDGE_MARGIN, inner=None):
     """The tile middles that lie on a face: outside its crest ring (counter-clockwise) and within `reach` of it, or
-    within `margin` of the crest or the foot."""
+    within `margin` of the crest or the foot. With `inner`, from `inner` out from the crest (0: the crest itself; under
+    0, inside it) to `margin` past the foot."""
     xs, ys = [p[0] for p in crest], [p[1] for p in crest]
     out = []
     for q in tile_middles(grid, (min(xs) - reach - TILE, min(ys) - reach - TILE),
                           (max(xs) + reach + TILE, max(ys) + reach + TILE)):
         d = min(outline._distance_to_segment(q, a, b) for a, b in zip(crest, crest[1:] + crest[:1]))
-        inside = outline.inside(q, crest)
-        if (not inside and d <= reach + margin) or (inside and d <= margin):
+        out_from = -d if outline.inside(q, crest) else d       # (out from the crest: under 0 inside it)
+        if (-margin if inner is None else inner) <= out_from <= reach + margin:
             out.append([round(q[0], 2), round(q[1], 2)])
     return out
 
 
-def _align(ring, reach, grid, margin=EDGE_MARGIN, most=TILE / 2, step=2.0):
-    """The ring moved, each point along its outward mitre, by the least that leaves no tile middle on its face band
-    (crest to foot, `margin` either side), then evened along the ring: (ring, moves)."""
+def _align(ring, reach, grid, margin=EDGE_MARGIN, most=ALIGN_MOST, step=2.0, inner=None):
+    """The ring moved, each point along its outward mitre, so that no tile middle lies on its face band (crest to
+    foot, `margin` either side; with `inner`, from `inner` past the crest: faces_tiles), the moves even along the
+    ring: (ring, moves).
+    First the least moves that clear every point's band with neighbours' moves no more than ALIGN_SLOPES of their
+    distance apart (the gentlest of them that works) (_even_moves: a way through each point's clearing moves round the ring, by dynamic programming), so
+    the outline bends smoothly between the middles. Where no such way is, or it folds the face: each point's least
+    clearing move evened over its neighbours, and the two taken in turn (the moves evened, then each that leaves a
+    middle on its band put back to the clearing move nearest it) until the face clears every middle and folds
+    nowhere; the best ring found is kept (fewest middles with no fold), and the outline as drawn when every ring tried
+    folds."""
     import made_shell_surface
     n = len(ring)
     offsets = made_shell_surface.mitres(ring)
     middles = tile_middles(grid, (min(p[0] for p in ring) - reach - TILE, min(p[1] for p in ring) - reach - TILE),
                            (max(p[0] for p in ring) + reach + TILE, max(p[1] for p in ring) + reach + TILE))
-    wanted = []
+    tries = sorted({0.0} | {s * step for s in range(1, int(most / step) + 1)} | {-s * step for s in range(1, int(most / step) + 1)},
+                   key=lambda c: (abs(c), c))
+    nears = []
     for k, p in enumerate(ring):
         nx, ny = offsets[k]
         ll = math.hypot(nx, ny) or 1.0
@@ -209,26 +224,96 @@ def _align(ring, reach, grid, margin=EDGE_MARGIN, most=TILE / 2, step=2.0):
         near = [((q[0] - p[0]) * nx + (q[1] - p[1]) * ny, abs((q[0] - p[0]) * tx + (q[1] - p[1]) * ty))
                 for q in middles if math.dist(q, p) < reach + TILE + most]
         near = [t for t, w in near if w < TILE / 2]
-        best = 0.0
-        for c in sorted({0.0} | {s * step for s in range(1, int(most / step) + 1)} | {-s * step for s in range(1, int(most / step) + 1)},
-                        key=lambda c: (abs(c), c)):
-            if all(not (c - margin < t < c + reach + margin) for t in near):
-                best = c
-                break
-        wanted.append(best)
+        nears.append(near)
+    lo = -margin if inner is None else inner        # (the band's inner end, past the crest)
+
+    def clears(k, c, spare=0.0):
+        return all(not (c + lo - spare < t < c + reach + margin + spare) for t in nears[k])
+    wanted = [next((c for c in tries if clears(k, c)), 0.0) for k in range(n)]
+
+    def moved_by(moves):
+        return [(p[0] + offsets[k][0] * moves[k], p[1] + offsets[k][1] * moves[k]) for k, p in enumerate(ring)]
+    for slope in ALIGN_SLOPES:
+        smooth_way = _even_moves(ring, tries, clears, slope)
+        if smooth_way is None:
+            continue
+        moved = moved_by(smooth_way)
+        if not folds(moved, reach) and not outline.crossing(moved, closed=True) and \
+                not faces_tiles(moved, reach, grid, margin, inner):
+            return moved, smooth_way
     # evened: each move the mean of its neighbours' within a tile, keeping the least needed
     even = []
     for k in range(n):
         around = [wanted[(k + j) % n] for j in range(-3, 4)]
         even.append(sum(around) / len(around) if abs(wanted[k]) < 1e-9 else wanted[k])
-    # (moves that differ too much between neighbours fold the face at the corners they make: evened further until
-    # it doesn't, else the outline kept as drawn)
+    best = None
+    for _ in range(80):
+        moved = moved_by(even)
+        if not folds(moved, reach) and not outline.crossing(moved, closed=True):
+            left = len(faces_tiles(moved, reach, grid, margin, inner))
+            if best is None or left < best[0]:
+                best = (left, moved, list(even))
+            if not left:
+                break
+        smooth = [(even[k - 2] + 2 * even[k - 1] + 3 * even[k] + 2 * even[(k + 1) % n] + even[(k + 2) % n]) / 9
+                  for k in range(n)]
+        even = [s if clears(k, s) else min((c for c in tries if clears(k, c)), key=lambda c: abs(c - s), default=s)
+                for k, s in enumerate(smooth)]
+    if best is not None:
+        return best[1], best[2]
+    # (every ring tried folds: evened further until it doesn't, else the outline kept as drawn)
     for _ in range(40):
-        moved = [(p[0] + offsets[k][0] * even[k], p[1] + offsets[k][1] * even[k]) for k, p in enumerate(ring)]
+        moved = moved_by(even)
         if not folds(moved, reach) and not outline.crossing(moved, closed=True):
             return moved, even
         even = [(even[k - 1] + even[k] + even[(k + 1) % n]) / 3 for k in range(n)]
     return ring, [0.0] * n
+
+
+ALIGN_SLOPES = (0.35, 0.5, 0.7, 1.0)  # align: neighbours' moves no more than this share of their distance apart,
+#                                    the gentlest that clears every middle without folding the face (19 to 45 degrees)
+ALIGN_SPARE = 1.0        # align: a clearing move keeps a middle this much further than the band's margin
+
+
+def _even_moves(ring, tries, clears, slope=ALIGN_SLOPES[0], small=0.05):
+    """One move a ring point from `tries`, each one `clears(k, move)` says leaves its band clear (with ALIGN_SPARE),
+    neighbours' moves no more than `slope` of their distance apart, the sum of the squared steps between neighbours
+    and `small` times the squared moves least: a way round the closed ring by dynamic programming, started at the
+    point with the fewest clearing moves and closed on the move it started with. [move] or None where none is."""
+    import numpy as np
+    n = len(ring)
+    cand = np.array(sorted(tries), float)
+    ok = np.array([[clears(k, c, ALIGN_SPARE) for c in cand] for k in range(n)])
+    if n < 3 or not ok.any(axis=1).all():
+        return None
+    gaps = [math.dist(ring[k], ring[(k + 1) % n]) for k in range(n)]
+    start = int(np.argmin(ok.sum(axis=1)))
+    order = [(start + j) % n for j in range(n)]
+    diff = cand[None, :] - cand[:, None]
+    far = 1.0e18
+    own = np.where(ok, small * cand[None, :] ** 2, far)
+    best = None
+    for s in np.flatnonzero(ok[start]):
+        cost = np.full(len(cand), far)
+        cost[s] = own[start, s]
+        back = []
+        for j in range(1, n + 1):
+            prev, k = order[j - 1], order[j % n]
+            step = np.where(np.abs(diff) <= slope * gaps[prev] + 1e-9, diff ** 2, far)
+            total = cost[:, None] + step
+            back.append(total.argmin(axis=0))
+            cost = total.min(axis=0)
+            if j < n:
+                cost = cost + own[k]
+            else:
+                cost = np.where(np.arange(len(cand)) == s, cost, far)
+        if cost[s] < far / 2 and (best is None or cost[s] < best[0]):
+            moves, at = [0.0] * n, s
+            for j in range(n, 0, -1):
+                moves[order[j % n]] = float(cand[at])
+                at = int(back[j - 1][at])
+            best = (float(cost[s]), moves)
+    return None if best is None else best[1]
 
 
 def folds(ring, reach, slack=1.1):
@@ -255,16 +340,24 @@ def plateau(outline_points, levels=1, edge='cliff', base=0.0, grid=None, align=N
     `edge`: 'cliff', 'bank', or a profile [[u, v] ...] from (0, height) out to (-reach, 0) (a function of the height
     too); `skins`: (the top's, the face's); `bottom`: the top's plate reaches down to it (left out, SINK under base);
     `rough_faces`, `rough_top`: a ROUGH name (or layers) for the face and the top (the top keeps its level line: a
-    level area over all of it unless rough_top is given). Made."""
+    level area over all of it unless rough_top is given). `align` 'tiles' (with `grid`): the outline moved so that no
+    tile middle lies from its crest to EDGE_MARGIN past its foot; record() it with its collision's
+    tolerance ALIGN_COLLISION or less (dict(mode='land', tolerance=ALIGN_COLLISION)), or the collision's simplified
+    crest and foot meet the middles the drawn ones keep off. Made."""
     height = levels * LEVEL
     profile = _profile_of(edge, height)
     reach = -min(p[0] for p in profile)
+    # (the band from the crest itself: a middle on the lip, once it drops under the top's level line, is a floor a
+    # level lower, and sloped a ramp tile, which the game joins plainly to the tile a level under it beside the face:
+    # tile_links' plain step, S8's way up a two-level face. A band from further in, as far as the collision strays,
+    # would keep middles off the collision's sloped lip too, but a two-level face's band is then too wide to clear)
+    inner = 0.0
     ring = _ring(outline_points, tolerance, longest=TILE / 4 if align == 'tiles' else None)
     made = Made(profile=profile, top=base + height)
     if align == 'tiles':
         if grid is None:
             raise ValueError('align="tiles" needs the grid: where the tile corner lies in the record\'s frame')
-        ring, moves = _align(ring, reach, grid)
+        ring, moves = _align(ring, reach, grid, inner=inner)
         made.moved = moves
         made.said.append('the outline moved to keep foot and crest between tile middles: by %.0f at most, %.1f on '
                          'average' % (max(abs(m) for m in moves), sum(abs(m) for m in moves) / len(moves)))
@@ -291,10 +384,11 @@ def plateau(outline_points, levels=1, edge='cliff', base=0.0, grid=None, align=N
     offsets = made_shell_surface.mitres(made.crest)
     made.foot = [(x + ox * reach, y + oy * reach) for (x, y), (ox, oy) in zip(made.crest, offsets)]
     if grid is not None:
-        made.tiles = faces_tiles(made.crest, reach, grid)
+        made.tiles = faces_tiles(made.crest, reach, grid, inner=inner)
         if made.tiles:
-            made.said.append('%d tile middles lie on its face (between crest and foot, or within %g of them): no floor '
-                             'there, and the crest and foot read jagged against the tiles' % (len(made.tiles), EDGE_MARGIN))
+            made.said.append('%d tile middles lie on its face (off its crest, out to %.0f and %g past its foot): no floor '
+                             'there, a lip floor a level under the top joins the ground beside it, and the crest and foot '
+                             'read jagged against the tiles' % (len(made.tiles), reach, EDGE_MARGIN))
     if levels == 1:
         made.said.append('a top one level up is climbed onto from its foot as the game\'s are (F-301), unless what '
                          'stands at its foot leaves no room')
