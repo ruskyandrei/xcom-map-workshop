@@ -157,13 +157,36 @@ def rotator_of(m):
 
 
 def moved_light_pose(location, rotation, move):
-    """A light's pose carried by a rigid move (rigid_move: the owner's before to after): lightAfter = M · lightBefore.
-    A move that only turns about Z adds its turn to the light's yaw, keeping its stored rotator exactly otherwise."""
+    """A light's pose carried by its owner's move (compiler_tables.full_move: the owner's before to after, with its
+    size): its place is M · lightBefore. A rigid move that only turns about Z adds its turn to the light's yaw, keeping
+    its stored rotator exactly otherwise; any other rigid move turns it by M. A move with a size (a stretch or a mirror,
+    research/editor-contracts.md section 19) keeps the light's own frame a rotation: its X axis (where it shines) goes
+    where M takes it and its Z axis as near M's as square to that, so a mirror turns a spot light to the mirrored side
+    and a light pointing down still points down; its radius stays its own."""
     loc = [tidy(sum(move[i][k] * location[k] for k in range(3)) + move[i][3]) for i in range(3)]
+    linear = [[move[i][k] for k in range(3)] for i in range(3)]
+    gram = [[sum(linear[k][i] * linear[k][j] for k in range(3)) for j in range(3)] for i in range(3)]
+    if any(abs(gram[i][j] - (1.0 if i == j else 0.0)) > 1e-6 for i in range(3) for j in range(3)) or det3(linear) < 0:
+        r = transform([0, 0, 0], rotation, [1, 1, 1])
+        x = unit([sum(linear[i][k] * r[k][0] for k in range(3)) for i in range(3)])
+        z = [sum(linear[i][k] * r[k][2] for k in range(3)) for i in range(3)]
+        z = unit([z[i] - sum(z[k] * x[k] for k in range(3)) * x[i] for i in range(3)])
+        y = [z[1] * x[2] - z[2] * x[1], z[2] * x[0] - z[0] * x[2], z[0] * x[1] - z[1] * x[0]]
+        return loc, rotator_of([[x[i], y[i], z[i], 0.0] for i in range(3)] + [[0.0, 0.0, 0.0, 1.0]])
     if all(abs(move[i][2] - (1.0 if i == 2 else 0.0)) < 1e-9 for i in range(3)):
         dyaw = game_round(math.atan2(move[1][0], move[0][0]) * 32768 / math.pi)
         return loc, [int(rotation[0]), int(rotation[1]) + int(dyaw), int(rotation[2])]
     return loc, rotator_of(multiply(move, transform([0, 0, 0], rotation, [1, 1, 1])))
+
+
+def det3(m):
+    return (m[0][0] * (m[1][1] * m[2][2] - m[1][2] * m[2][1]) - m[0][1] * (m[1][0] * m[2][2] - m[1][2] * m[2][0])
+            + m[0][2] * (m[1][0] * m[2][1] - m[1][1] * m[2][0]))
+
+
+def unit(v):
+    n = math.sqrt(sum(c * c for c in v)) or 1.0
+    return [c / n for c in v]
 
 
 class LightEdits:
@@ -172,7 +195,7 @@ class LightEdits:
         # light edits (plan 9.5): the spec's `lights` object, and what each piece edit does to the area lights (the
         # compiler's override and add record each piece edit here; derive_area_lights reads them)
         self.ops = dict(deletes=[], changes=[], adds=[], area=[])
-        self.owner_edits = []    # (kind, owner actor path, owner entity, rigid move or None, where)
+        self.owner_edits = []    # (kind, owner actor path, owner entity, its full_move or None, where)
         self.members = set()     # the group member keys of the lights the project adds
         self.object_boxes = None     # the base map's pieces' world boxes, made when reaching first needs them
         # the project's time of day (sun_mark): the native edit's `sun` object and the report's `sun`, or None
@@ -612,7 +635,7 @@ class LightEdits:
 
     def derive_area_lights(self):
         """The area lights the piece edits take along (plan 4.8), once from the final piece state: a moved original's
-        lights move with it (rigid_move of the owner), a deleted one's go, each copy of an owner gets a copy of each
+        lights move with it (the owner's full_move), a deleted one's go, each copy of an owner gets a copy of each
         of its lights at the copy's place. An edited piece that may own an area light whose glowing piece isn't
         settled (ambiguous or unmatched, and not bound in the project) is an error: assign or keep it fixed."""
         if not self.owner_edits:

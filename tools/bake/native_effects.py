@@ -80,7 +80,9 @@ def carried(p, pairs):
 
 def carry(g, p, copies, hidden, pairs):
     """The effects the moved, copied and deleted pieces carry, made to follow them in `g` (the grower of package `p`).
-    `copies`: [(original export, label, before (location, rotation), after (location, rotation))], one for each copy
+    `copies`: [(original export, label, before (location, rotation), after (location, rotation, and the copy's
+    sizeBy or None: an effect's place goes where the sized piece takes it, its turn and size its own))], one for each
+    copy
     native_copy.build made (a label starting `move:` is a move); `hidden`: the exports the edit takes out; `pairs`:
     the native edit's `carriedEffects`. Returns (the
     clones to add to the level's list, the emitters to take out of it, the report: [dict(effect, template, piece,

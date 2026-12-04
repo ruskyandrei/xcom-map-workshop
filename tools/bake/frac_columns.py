@@ -9,8 +9,8 @@ too, and a box carried by a move is native_copy.moved_box."""
 import struct
 
 # (native_copy puts tools/upk, whose props this reads, on the path; it imports this module only inside its steps)
-from native_copy import (FRACTURING, Walker, entry_for, find_prop, moved_box, rebuilt, struct_elements, struct_entries,
-                         with_array)
+from native_copy import (FRACTURING, Walker, carried, entry_for, find_prop, height_carry, moved_box, rebuilt,
+                         struct_elements, struct_entries, with_array)
 import props as legacy_props
 
 # how much of a column, moved with a copy, must overlap a destination column (of the smaller of the two) for the copy
@@ -50,15 +50,11 @@ def column_with(g, walker, b, column, destructibles, neighbours=None):
 
 
 def same_move(a, b, slack=1.0):
-    """Whether two pieces were carried by one rigid move: `a` and `b` are each (before, after), a pose (location,
-    rotation) each. The same turn, and translations within `slack` units."""
+    """Whether two pieces were carried by one move: `a` and `b` are each (before, after), a pose (location, rotation)
+    each, `after` with the copy's sizeBy where it has one (native_copy.carried: a piece sized about its own place is
+    carried otherwise than one beside it). The same linear part, and translations within `slack` units."""
     import numpy as np
-    from export_math import transform
-
-    def move(before, after):
-        return np.array(transform(after[0], after[1], [1, 1, 1]), float) @ np.linalg.inv(
-            np.array(transform(before[0], before[1], [1, 1, 1]), float))
-    ma, mb = move(*a), move(*b)
+    ma, mb = carried(*a), carried(*b)
     return bool(np.abs(ma[:3, :3] - mb[:3, :3]).max() < 1e-3 and np.abs(ma[:3, 3] - mb[:3, 3]).max() <= slack)
 
 
@@ -75,8 +71,10 @@ def overlap(a, b):
 def move_columns(g, p, original, copy, before, after, members, partners=None):
     """A fracturing copy's own fragment columns (a car's glass, a wall, a storey floor) carried with it
     (private/plans/done/cars-doors-ladders-plan.md, 7.2 and step G8): each column's Bounds box moved as the copy moved from the
-    pose `before` to `after` ((location, rotation) each; a quarter turn keeps it axis aligned), every MinZ (its
-    FragCache's and DestructibleCache's) raised by the storey shift, the fragment indices kept (they index the mesh).
+    pose `before` to `after` ((location, rotation) each, `after` with the copy's sizeBy where it has one; a quarter
+    turn keeps it axis aligned, a mirror across a world plane too, and otherwise it takes the box of the carried box:
+    moved_box), every MinZ (its FragCache's and DestructibleCache's) raised by the storey shift (and stretched with a
+    size: native_copy.height_carry), the fragment indices kept (they index the mesh, the same one).
     Its DestructibleCache (the pieces that go when the column breaks) and its FracActorCache (the other fracturing
     pieces' columns beside it) keep:
     - the entries of the assembly's own copies (`members`, export indices: the clone already points them at the
@@ -96,17 +94,17 @@ def move_columns(g, p, original, copy, before, after, members, partners=None):
     if parsed is None:
         return None
     field, columns = parsed
-    dz = after[0][2] - before[0][2]
-    dropped, carried, near, pieces = 0, 0, [0, 0], []
+    zscale, dz = height_carry(before, after)
+    dropped, listed, near, pieces = 0, 0, [0, 0], []
 
-    def keep(entries, shift):
+    def keep(entries, shift, scale):
         """(the entries kept, how many of them name a partner's copy)"""
         out, moved = [], 0
         for x in entries:
             if x['actor'] in members:
-                out.append(entry_for(x, x['actor'], shift))
+                out.append(entry_for(x, x['actor'], shift, zscale=scale))
             elif x['actor'] in partners:
-                out.append(entry_for(x, partners[x['actor']], shift))
+                out.append(entry_for(x, partners[x['actor']], shift, zscale=scale))
                 moved += 1
         return out, moved
 
@@ -119,36 +117,40 @@ def move_columns(g, p, original, copy, before, after, members, partners=None):
         for entry_start, entry_end in (struct_elements(walker, b, frag[2], frag[3]) if frag else []):
             mz = find_prop(walker, b, entry_start, entry_end, 'MinZ[0]')
             if mz:
-                struct.pack_into('<f', b, mz[2], struct.unpack_from('<f', b, mz[2])[0] + dz)
-        kept, moved = keep(column['entries'], dz)
+                struct.pack_into('<f', b, mz[2], struct.unpack_from('<f', b, mz[2])[0] * zscale + dz)
+        kept, moved = keep(column['entries'], dz, zscale)
         dropped += len(column['entries']) - len(kept)
-        carried += moved
-        beside, _ = keep(column['neighbours'], 0.0)
+        listed += moved
+        beside, _ = keep(column['neighbours'], 0.0, 1.0)
         near[0] += len(beside)
         near[1] += len(column['neighbours']) - len(beside)
         pieces.append(column_with(g, walker, b, column, kept, beside if column['neighbours'] else None))
     g.relocate(copy, rebuilt(b, field, pieces))
-    return dict(columns=len(columns), dropped=dropped, **({'carried': carried} if carried else {}),
+    return dict(columns=len(columns), dropped=dropped, **({'carried': listed} if listed else {}),
                 **({'neighbours': dict(kept=near[0], dropped=near[1])} if any(near) else {}))
 
 
-def shift_fragment_heights(g, p, mapping, dz):
+def shift_fragment_heights(g, p, mapping, dz, zscale=1.0):
     """A fracturing copy moved up or down by `dz`: its fractured mesh components' FragmentBoundsMinZ and
     FragmentBoundsMaxZ, which the map saves as world heights (Bar's inner wall, standing at z 16, saves -0.04 and
-    400; its roof slab at z 400 saves 398 and 402), go with it. `mapping`: the copy's {original export: clone}.
-    Returns the components changed."""
+    400; its roof slab at z 400 saves 398 and 402), go with it: each z to z · zscale + dz (zscale a copy's stretch
+    upward, native_copy.height_carry; 1 for a move), the two swapped where it is negative (a piece mirrored upside
+    down). `mapping`: the copy's {original export: clone}. Returns the components changed."""
     walker = Walker(p, g)
     changed = []
     for old, new in mapping.items():
-        if abs(dz) < 1e-6 or p.cls(old) != 'FracturedStaticMeshComponent':
+        if (abs(dz) < 1e-6 and zscale == 1.0) or p.cls(old) != 'FracturedStaticMeshComponent':
             continue
         e = p.exports[old - 1]
         start = legacy_props.props_start(p.data, e, p.names) - e['off']
         data = bytearray(g.export_data(new))
         found = [f for f in (find_prop(walker, data, start, len(data), name + '[0]')
                              for name in ('FragmentBoundsMinZ', 'FragmentBoundsMaxZ')) if f]
-        for _, _, at, _ in found:
-            struct.pack_into('<f', data, at, struct.unpack_from('<f', data, at)[0] + dz)
+        heights = [struct.unpack_from('<f', data, at)[0] * zscale + dz for _, _, at, _ in found]
+        if zscale < 0 and len(found) == 2:
+            heights.reverse()
+        for (_, _, at, _), z in zip(found, heights):
+            struct.pack_into('<f', data, at, z)
         if found:
             g.relocate(new, bytes(data))
             changed.append(new)
@@ -160,7 +162,8 @@ def edit_columns(g, p, gone, copies, fracturing=()):
     DestructibleCache lists the pieces that go when it breaks (a wall's columns list its door's leaf and frame, 5 to 12
     of them), its FracActorCache the other fracturing pieces' columns beside it. Every hidden piece (`gone`, export
     indices) leaves every column, so breaking a wall no longer acts on a piece out of the level; and each copy in
-    `copies` ([(original, copy) export indices, (location, rotation) of the original, of the copy]) is listed where its
+    `copies` ([(original, copy) export indices, (location, rotation) of the original, of the copy, with its sizeBy as a
+    third item where it has one]) is listed where its
     original's listing lands: each column that lists the original (a hidden wall's too: a door moved with its wall),
     carried by the copy's move, gives the copy an entry (the original's, its MinZ moved with it) in every column it
     covers by COLUMN_MATCH of a fracturing piece still in the map, or of a fracturing piece's copy made in this build
@@ -201,7 +204,7 @@ def edit_columns(g, p, gone, copies, fracturing=()):
              for i, (b, parsed) in pieces.items()}
     added = {}
     for original, copy, before, after in copies:
-        dz = after[0][2] - before[0][2]
+        zscale, dz = height_carry(before, after)
         done = set()
         for i, columns in sources.items():
             for k, column in enumerate(columns):
@@ -214,7 +217,7 @@ def edit_columns(g, p, gone, copies, fracturing=()):
                             if ((j, n) not in done and copy not in listed[j][n]
                                     and overlap(box, target['box']) >= COLUMN_MATCH):
                                 done.add((j, n))
-                                lists[j][n].append(entry_for(entry, copy, dz))
+                                lists[j][n].append(entry_for(entry, copy, dz, zscale=zscale))
                                 added.setdefault(j, []).append(dict(column=n, copy=p.name(original).split('.')[-1]))
     out = {}
     for i, (b, (field, columns)) in pieces.items():

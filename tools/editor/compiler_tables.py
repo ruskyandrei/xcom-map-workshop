@@ -27,7 +27,8 @@ __all__ = ['FRAC_WALL_END_INSET', 'FRAC_SLAB_LOOKS', 'MADE_KINDS', 'GROUND_LOOKS
            'made_wall_along', 'FRAC_WALL_BOTTOM', 'FRAC_WALL_TOPS', 'FAMILIES', 'CLASS_FAMILY', 'ASSEMBLY_FAMILIES',
            'FLOOR_THICK', 'HEADROOM', 'EFFECT_KINDS', 'TILE', 'STOREY', 'QUARTER', 'POSE_SLACK', 'EPS_LOCATION',
            'IDENTITY', 'tile_corner', 'game_round', 'short', 'keyable', 'target_key', 'world_box', 'original_key',
-           'union', 'tidy', 'turned', 'LibraryError', 'STAGE_MAPS', 'map_building_id']
+           'union', 'tidy', 'turned', 'LibraryError', 'STAGE_MAPS', 'map_building_id', 'valid_size', 'size_of',
+           'full_move']
 
 # A fracturing wall made from numbers (custom geometry plan, section 0): its numbers are its tile edges, and its solid
 # stops this short of each end (tools/bake/frac_wall.py RECIPE['endInset']; test_frac_walls checks they agree)
@@ -239,23 +240,54 @@ def target_key(target):
     return key if all(keyable(v) for v in key) else None
 
 
-def world_box(obj, meshes, location, rotation, along=None):
+def valid_size(v):
+    """Whether a record's `sizeBy` is one (research/editor-contracts.md section 19): three finite numbers, none
+    zero."""
+    return (isinstance(v, list) and len(v) == 3
+            and all(isinstance(x, (int, float)) and not isinstance(x, bool) and math.isfinite(x) and x != 0 for x in v))
+
+
+def size_of(rec):
+    """A record's multiplier over its actor's own scale (`sizeBy`, already checked: valid_size) as three floats, or None
+    for none: absent, or 1 on each axis, which builds as the donor stands."""
+    v = rec.get('sizeBy') if isinstance(rec, dict) else None
+    if not valid_size(v):
+        return None
+    size = [round(float(x), 6) for x in v]
+    return None if size == [1.0, 1.0, 1.0] else size
+
+
+def world_box(obj, meshes, location, rotation, along=None, size=None):
     """The world box [x0, x1, y0, y1, z0, z1] of one component placed at the actor pose given. `along` (x0, x1) puts
     the mesh's x range in its own frame in place of its bounds' (a fracturing wall made from numbers on the component's
     materials, tools/bake/frac_wall.py: its section, so its y and z, are the template's); a whole box (x0, x1, y0, y1,
-    z0, z1) in its frame stands for its bounds (a slab made from numbers, frac_slab.local_box)."""
+    z0, z1) in its frame stands for its bounds (a slab made from numbers, frac_slab.local_box). `size`: the actor's
+    multiplier over its own scale (size_of; None for none), axis by axis in its own axes, as the Build writes it into
+    DrawScale3D."""
     b = list(meshes[obj['mesh']]['bounds'])
     if along is not None and len(along) == 6:
         b = [(along[2 * k] + along[2 * k + 1]) / 2 for k in range(3)] + [(along[2 * k + 1] - along[2 * k]) / 2 for k in range(3)]
     elif along is not None:
         b[0], b[3] = (along[0] + along[1]) / 2, (along[1] - along[0]) / 2
-    m = multiply(transform(location, rotation, obj['scale']), obj.get('componentTransform') or IDENTITY)
+    scale = obj['scale'] if size is None else [a * k for a, k in zip(obj['scale'], size)]
+    m = multiply(transform(location, rotation, scale), obj.get('componentTransform') or IDENTITY)
     pts = []
     for sx, sy, sz in product((-1, 1), repeat=3):
         v = [b[0] + sx * b[3], b[1] + sy * b[4], b[2] + sz * b[5]]
         pts.append([sum(m[i][k] * v[k] for k in range(3)) + m[i][3] for i in range(3)])
     return [min(p[0] for p in pts), max(p[0] for p in pts), min(p[1] for p in pts), max(p[1] for p in pts),
             min(p[2] for p in pts), max(p[2] for p in pts)]
+
+
+def full_move(src_location, src_rotation, location, rotation, size=None):
+    """The move M taking an actor from its source pose to a pose and a multiplier (`size`, size_of's; None for none),
+    as a 4 × 4 matrix: each of its components lands at M times where the source has it, M = A(pose) · K · A(source)⁻¹
+    (research/editor-contracts.md sections 3 and 19), a rigid move with no size. The parts of one copy of an assembly
+    share it; a light the piece owns is carried to M times its place."""
+    a = transform(src_location, src_rotation, [1, 1, 1])
+    b = transform(location, rotation, size or [1, 1, 1])
+    inverse = [[a[j][i] for j in range(3)] + [-sum(a[j][i] * a[j][3] for j in range(3))] for i in range(3)] + [[0, 0, 0, 1]]
+    return multiply(b, inverse)
 
 
 def original_key(t):

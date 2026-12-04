@@ -242,17 +242,16 @@ class StateEdits:
         self.assembly_note(assembly['pivot'], assembly['family'], state, fates, where)
         return out
 
-    def copied_assembly(self, assembly, items, rigid_move, same_moves):
+    def copied_assembly(self, assembly, items, move_of, same_moves):
         """The copies of a car's or van's pieces with a state (items: [(source actor, record, where, parts, pose)]),
-        before the compiler builds them (assembly_added): each copy (its pieces copied by one move) takes its records'
-        highest state on every piece that has its look, its glass marked to be broken out, its gone parts left out.
-        Returns the items left."""
+        before the compiler builds them (assembly_added): each copy (its pieces copied by one move, `move_of(item)`:
+        its full move, with its size) takes its records' highest state on every piece that has its look, its glass
+        marked to be broken out, its gone parts left out. Returns the items left."""
         if assembly['family'] not in VEHICLES or not any(i[1].get('state') in STATES for i in items):
             return items
         copies = []     # [(move, [items])]
         for item in items:
-            src, (loc, rot, _) = item[3][0], item[4]
-            move = rigid_move(src['location'], src['rotation'], loc, rot)
+            move = move_of(item)
             for m, group in copies:
                 if same_moves([m, move]):
                     group.append(item)

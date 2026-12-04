@@ -184,21 +184,22 @@ def built(g, p, actor, mapping, state, label=None, light=True):
     return apply(g, p, actor, mapping, state, label=label, light=light)
 
 
-def state_box(p, actor, state, location=None, rotation=None):
+def state_box(p, actor, state, location=None, rotation=None, size=None):
     """The world box [x0, x1, y0, y1, z0, z1] of a prop's whole mesh and of its state's mesh, with the actor at
-    `location` and `rotation` (where the map has it, by default): the tiles of either may change."""
+    `location` and `rotation` (where the map has it, by default) and sized by `size` (a copy's sizeBy, None for
+    none): the tiles of either may change."""
     import numpy as np
     import lightmap_texels
     from mesh import read_mesh
     loc = p.own(actor, 'Location', [0.0, 0.0, 0.0]) if location is None else location
     rot = p.own(actor, 'Rotation', [0, 0, 0]) if rotation is None else rotation
-    box = native_copy.piece_box(p, actor, loc, rot)
+    box = native_copy.piece_box(p, actor, loc, rot, size)
     s = prop_looks.states(p, actor).get(state) or {}
     comp = prop_looks.component(p, actor)
     if s.get('look') == 'mesh' and s['mesh'] > 0 and comp:
         m = read_mesh(p, s['mesh'])
         pts = np.array(m['positions'], float).reshape(-1, 3)[:, [0, 2, 1]]
-        w = lightmap_texels.world_matrix(p, comp, loc, rot)
+        w = lightmap_texels.world_matrix(p, comp, loc, rot, size)
         pts = pts @ w[:3, :3].T + w[:3, 3]
         box = [f(box[2 * k + j], float(getattr(pts[:, k], ('min', 'max')[j])())) for k in range(3)
                for j, f in enumerate((min, max))]

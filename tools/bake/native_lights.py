@@ -822,13 +822,14 @@ def lightmap_kind(p, ci):
     return {2: 'texture', 1: 'vertex'}.get(f['lods'][0]['lightmap']['type'], 'none')
 
 
-def mesh_box(p, ci, meshes, location=None, rotation=None):
-    """A mesh component's world box from its mesh's vertices, its actor at `location`, `rotation` when given."""
+def mesh_box(p, ci, meshes, location=None, rotation=None, size=None):
+    """A mesh component's world box from its mesh's vertices, its actor at `location`, `rotation` when given (and
+    sized by `size`, a copy's sizeBy)."""
     import lightmap_texels
     mi = p.effective(ci, 'StaticMesh', 0)
     if mi not in meshes:
         meshes[mi] = lightmap_texels.component_mesh(p, ci)['positions']
-    m = lightmap_texels.world_matrix(p, ci, location, rotation)
+    m = lightmap_texels.world_matrix(p, ci, location, rotation, size)
     pts = meshes[mi] @ m[:3, :3].T + m[:3, 3]
     return [float(v) for k in range(3) for v in (pts[:, k].min(), pts[:, k].max())]
 
@@ -852,16 +853,17 @@ def registering(state):
             if op['op'] in ('add', 'change') and op['after']['role'] == 'static' and emits(op['after']['raw'])]
 
 
-def copy_registrations(p, state, ci, location, rotation, meshes=None, box=None):
+def copy_registrations(p, state, ci, location, rotation, meshes=None, box=None, size=None):
     """The registering lights whose radius sphere meets the copied mesh component `ci` (of the source) at its copy's
-    pose: [(16-byte LightmapGuid, light id)]. Empty for a component without a LOD-0 texture lightmap. `box`: the world
-    box of the mesh made from numbers that the copy's component gets (frac_walls.wall_box), met in place of the
-    source's mesh at the pose, which is not where the made piece stands (F-280)."""
+    pose and size (`size`, its sizeBy): [(16-byte LightmapGuid, light id)]. Empty for a component without a LOD-0
+    texture lightmap. `box`: the world box of the mesh made from numbers that the copy's component gets
+    (frac_walls.wall_box), met in place of the source's mesh at the pose, which is not where the made piece stands
+    (F-280)."""
     lights = registering(state)
     if not lights or lightmap_kind(p, ci) != 'texture':
         return []
     if box is None:
-        box = mesh_box(p, ci, {} if meshes is None else meshes, location, rotation)
+        box = mesh_box(p, ci, {} if meshes is None else meshes, location, rotation, size)
     return [(e['guids']['LightmapGuid'], e['id']) for e in lights if 'LightmapGuid' in e['guids']
             and sphere_meets(e['raw'], box)]
 

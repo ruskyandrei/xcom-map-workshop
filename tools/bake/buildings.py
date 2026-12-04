@@ -227,7 +227,8 @@ def main_mesh(p, actor):
 def piece_box(p, piece, meshes):
     """A candidate's world box [x0, x1, y0, y1, z0, z1] from its main mesh at its pose, or None when it has no mesh
     that reads. `piece`: dict(source: the export whose mesh it has, location, rotation: its pose, None for the
-    source's own; box: its own box where its mesh isn't its source's, as a wall made from numbers has)."""
+    source's own; sizeBy: a copy's multiplier over its source's scale, when it has one; box: its own box where its mesh
+    isn't its source's, as a wall made from numbers has)."""
     if piece.get('box') is not None:
         return list(piece['box'])
     source = piece['source']
@@ -241,7 +242,8 @@ def piece_box(p, piece, meshes):
     if meshes[source] is None or piece.get('location') is None:
         return meshes[source]
     try:
-        return native_copy.piece_box(p, source, piece['location'], piece.get('rotation') or p.own(source, 'Rotation', [0, 0, 0]))
+        return native_copy.piece_box(p, source, piece['location'],
+                                     piece.get('rotation') or p.own(source, 'Rotation', [0, 0, 0]), piece.get('sizeBy'))
     except Exception:  # noqa: BLE001
         return None
 

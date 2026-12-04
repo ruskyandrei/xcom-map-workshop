@@ -1107,6 +1107,40 @@ prefab piece's. Schema 1 to 13 read as they are; an editor of before schema 14 r
 build the old size. The page holds the multiplier beside a piece's matrix (its root's `userData.sizeBy`) and writes
 it only where it is not 1 on each axis.
 
+The compiler ([compiler.py](../tools/editor/compiler.py) `size_checked`, `override`, `add`) reads it on an override
+(with a pose, or alone) and on an added copy of a piece. A value that is not three finite numbers none of which is
+zero is the error `size`, and a size on a record of a kind that takes none (a light, an effect, sound or lens flare,
+a spawn point or box, a mission object, a cover block, a piece made from numbers) the error `size-kind`: either leaves
+the record out. 1 on each axis is no size: an override with nothing else is noted `unchanged`. A deleted piece's size
+is noted (`size-deleted`). A changed original with a size is built as a copy and an exact hide, as a moved one is,
+and every copy with one carries it on the native edit's `copies` lane as `sizeBy` (the spec's `sizes`, one a copy,
+null for none; `native_split`): no lane of its own. Every box the compiler works out (the copy's `box`, the floor it
+gives or is listed with, the lights near it) is its mesh's bounds through T · R · diag(scale · sizeBy) · C
+([compiler_tables.py](../tools/editor/compiler_tables.py) `world_box`), and the lights a piece owns follow it by its
+full move M = A(pose) · K · A(source)⁻¹ (`full_move`): their place is M times theirs, their frame stays a rotation
+(its X axis where M takes it, its Z as near M's as square to that; light_edits.py `moved_light_pose`), their radius
+their own. An assembly's parts go as one when their full moves agree (a car sized whole about one point), else each
+is built on its own with the `assembly-split` warning. A ladder's ends are checked at its height times the Z
+multiplier. The prefab test stage carries the field (prefab_stage.py `PIECE_FIELDS`).
+
+The Build ([native_copy.py](../tools/bake/native_copy.py)) writes the clone's DrawScale3D (`clone_assembly`,
+`sized_scale`) and reads it back from the written map (`check_sizes`); the copy's section of the record gives its
+`sizeBy` and `drawScale3D`. What goes with a copy goes by the same full move (`carried`): its box and seeds
+(`piece_box`, `assembly_box`), the lights its lightmap may list (`extra_lights`, native_lights.py
+`copy_registrations`), a prop's state box (prop_state.py `state_box`), a fracturing copy's fragment columns (each
+column's box the box of its carried box, a box still under quarter turns and mirrors across world planes, the
+fragment indices kept: frac_columns.py `move_columns`, `same_move`), its saved fragment heights (z · s + d,
+`height_carry`; the minimum and maximum swapped by a mirror upside down), its carried effects' and a van's volumes'
+places (not their turn or size: `moved_pose`), the building floor it is listed in (`edit_floor_caches`,
+buildings.py `piece_box`), the diagonal cover it carries (`diagonal_candidates`). What reads the built map
+(tile_world.py, shadows.py, relight.py, lightmap_texels.py) reads the clone's own scale, a mirrored one by its
+determinant's sign, as for the game's own mirrored pieces.
+
+A blast's place and reach (`blasts` on an override or a copy of a fracturing piece, E6) are in the piece's mesh's
+frame, in its vertices' units: neither the actor's scale, its component's transform nor its size enters them, so a
+piece sized or mirrored keeps the fragments its blasts knock out (made_blasts.py `hidden_at` against
+`fragment_centres`, as the page's made_breaking.js `knockedOut` reads them).
+
 ## What E0 still lacks
 
 - **Resolver discrepancy fixtures.** Test cases capturing the known differences between the preview resolver and the

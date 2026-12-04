@@ -19,15 +19,19 @@ from export_math import multiply, transform  # noqa: E402
 from mesh import read_mesh  # noqa: E402
 
 
-def world_matrix(p, component, location=None, rotation=None):
+def world_matrix(p, component, location=None, rotation=None, size=None):
     """4 x 4 game-space local-to-world matrix of a component (actor transform times component transform). With
     `location` and `rotation`, its actor stands there instead (a copy at a new pose keeps the actor's scale and the
-    component's own transform, as XComMapEdCopier's copies do)."""
+    component's own transform, as XComMapEdCopier's copies do). `size`: a copy's multiplier over the actor's scale,
+    axis by axis in its own axes (a project's sizeBy, research/editor-contracts.md section 19), as the Build writes it
+    into the clone's DrawScale3D."""
     actor = p.exports[component - 1]['outer']
     for flag in ('AbsoluteTranslation', 'AbsoluteRotation', 'AbsoluteScale'):
         if p.effective(component, flag, False):
             raise ValueError(f'unsupported {flag} on {p.name(component)}')
     scale = [v * p.effective(actor, 'DrawScale', 1) for v in p.effective(actor, 'DrawScale3D', [1, 1, 1])]
+    if size is not None:
+        scale = [v * float(k) for v, k in zip(scale, size)]
     cscale = [v * p.effective(component, 'Scale', 1) for v in p.effective(component, 'Scale3D', [1, 1, 1])]
     am = transform(p.effective(actor, 'Location', [0, 0, 0]) if location is None else location,
                    p.effective(actor, 'Rotation', [0, 0, 0]) if rotation is None else rotation, scale)

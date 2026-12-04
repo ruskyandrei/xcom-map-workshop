@@ -329,6 +329,20 @@ def move_bulk_offsets(p, data, metas, off, place, inserts=()):
     return data
 
 
+def check_sizes(q, made):
+    """Each copy sized or mirrored (`made`: clone_copies' records, a sized one with its sizeBy and its clone's
+    drawScale3D) read back from the written map `q`: its clone's DrawScale3D is the one written (sized_scale), to the
+    float's precision, else a ValueError; the writer's own check holds the bytes, this the value the game reads."""
+    for m in made:
+        if not m.get('sizeBy'):
+            continue
+        want = m['info']['drawScale3D']
+        got = [float(v) for v in q.effective(m['info']['actor'], 'DrawScale3D', [1.0, 1.0, 1.0])]
+        if any(abs(a - b) > 1e-5 * max(1.0, abs(b)) for a, b in zip(got, want)):
+            raise ValueError('%s: its copy reads DrawScale3D %s, not the %s written for its size %s'
+                             % (m.get('label') or m['actor'], got, want, m['sizeBy']))
+
+
 def check_vertex_lightmaps(q, clones):
     """The written map `q`: every cloned mesh component (`clones`, {original export: clone}) owns its vertex
     lightmaps, and their inline bulk records point at their own payloads. A clone given new data after it was made
@@ -372,7 +386,7 @@ def guid_field(p, lights):
     return p._guid_field
 
 
-def extra_lights(p, ci, location, rotation, threshold=EXTRA_LIGHT_MIN, lights=None, fresh=False, box=None):
+def extra_lights(p, ci, location, rotation, threshold=EXTRA_LIGHT_MIN, lights=None, fresh=False, box=None, size=None):
     """The baked point, spot and directional lights that component `ci`'s lightmap doesn't list but that light it at
     a new pose: each light within reach of the component there, with its unshadowed light on the component's texels. `lights` are
     the lights after the edit (native_lights registry entries: an edit's changed lights with their new values and
@@ -389,7 +403,8 @@ def extra_lights(p, ci, location, rotation, threshold=EXTRA_LIGHT_MIN, lights=No
     roof slab's donor stood 350 units over it and 576 off), so the lights are found by that box: each that reaches it
     is kept, its peak None (F-280).
 
-    A component whose mesh covers no texel of its lightmap gets no light: the relight leaves it as it was baked."""
+    A component whose mesh covers no texel of its lightmap gets no light: the relight leaves it as it was baked.
+    `size`: the copy's sizeBy (None for none): its texels where the sized copy has them."""
     import numpy as np
     import lightmap_encode as codec
     import lightmap_texels
@@ -407,9 +422,9 @@ def extra_lights(p, ci, location, rotation, threshold=EXTRA_LIGHT_MIN, lights=No
     world = frames = None
     if box is None:
         t = lightmap_fields.texture_fields(p, lm['slots'][1]['index'])
-        size = [t['mips'][0]['width'], t['mips'][0]['height']]
+        atlas = [t['mips'][0]['width'], t['mips'][0]['height']]
         mesh = lightmap_texels.component_mesh(p, ci)
-        geo = lightmap_texels.rasterise(mesh, lightmap_texels.world_matrix(p, ci, location, rotation), lm, size)
+        geo = lightmap_texels.rasterise(mesh, lightmap_texels.world_matrix(p, ci, location, rotation, size), lm, atlas)
         world, frames = geo['world'], geo['frames']
         if not len(world):
             # its mesh covers no texel of its lightmap (Act2_Pier_Asian's two flood lights: a rectangle of 2 by 2
@@ -467,12 +482,21 @@ def dominant_guid(p):
     return None
 
 
-def clone_actor(g, p, actor, location, rotation, own_lighting=False, extra_guids=None):
+def clone_actor(g, p, actor, location, rotation, own_lighting=False, extra_guids=None, size=None):
     """The piece `actor` (export index) cloned under the same level, at `location` (x, y, z) and `rotation` (pitch,
-    yaw, roll, rotator units). With `own_lighting`, its lighting textures are cloned too and the copy reads the clones;
-    `extra_guids` ({mesh component export: [16-byte light guids]}) adds lights to that component's texture lightmaps.
-    Returns dict(actor: new index, mapping {old: new}, textures {old: new}, remapped [(export, path)])."""
-    return clone_assembly(g, p, [(actor, location, rotation)], own_lighting, extra_guids)[0]
+    yaw, roll, rotator units), sized by `size` (sized_scale; None for its own scale). With `own_lighting`, its
+    lighting textures are cloned too and the copy reads the clones; `extra_guids` ({mesh component export: [16-byte
+    light guids]}) adds lights to that component's texture lightmaps. Returns dict(actor: new index, mapping {old:
+    new}, textures {old: new}, remapped [(export, path)])."""
+    return clone_assembly(g, p, [(actor, location, rotation, size)], own_lighting, extra_guids)[0]
+
+
+def sized_scale(p, actor, size):
+    """The DrawScale3D a copy of `actor` sized by `size` (a project's sizeBy: [x, y, z] over the actor's own scale in
+    its own axes, research/editor-contracts.md section 19) is written with: the actor's own (its archetype's where it
+    saves none) times the multiplier, axis by axis. Its DrawScale and its components' transforms stay as they are, so
+    each component stands at T(location) · R(rotation) · diag(DrawScale · DrawScale3D) · its own transform."""
+    return [float(v) * float(k) for v, k in zip(p.effective(actor, 'DrawScale3D', [1.0, 1.0, 1.0]), size)]
 
 
 def made_shadow_maps(p, components, fresh=(), guid=None):
@@ -499,12 +523,13 @@ def made_shadow_maps(p, components, fresh=(), guid=None):
 
 
 def clone_assembly(g, p, members, own_lighting=False, extra_guids=None, fresh=(), shadow_guid=None, made=()):
-    """The pieces `members` ([(actor export index, location, rotation)]) cloned together under the level, as one copy
-    of an assembly (a car's parts, a door's leaf and frame; private/plans/done/cars-doors-ladders-plan.md, step G2). Each clone
-    is clone_actor's, and a reference from any member's exports to any member's (an actor or anything under it) points
-    at that member's clone: a car body's HidingPartner at the glass's copy, the glass's fragment columns at the body's
-    and the light bar's copies. References to anything else stay as they are. Lighting textures are each member's own
-    clones, as clone_actor's are. Returns clone_actor's dict for each member, in order.
+    """The pieces `members` ([(actor export index, location, rotation, size)], size a copy's sizeBy or None; a member
+    of three items has none) cloned together under the level, as one copy of an assembly (a car's parts, a door's leaf
+    and frame; private/plans/done/cars-doors-ladders-plan.md, step G2). Each clone is clone_actor's, and a reference
+    from any member's exports to any member's (an actor or anything under it) points at that member's clone: a car
+    body's HidingPartner at the glass's copy, the glass's fragment columns at the body's and the light bar's copies.
+    References to anything else stay as they are. Lighting textures are each member's own clones, as clone_actor's are.
+    Returns clone_actor's dict for each member, in order.
 
     `fresh` are mesh components (export indices) of pieces brought from another map: a clone's texture lightmaps list
     `extra_guids` alone (the lights they listed are the other map's), and its distance-field shadow maps name
@@ -528,7 +553,9 @@ def clone_assembly(g, p, members, own_lighting=False, extra_guids=None, fresh=()
     uncloned = made_shadow_maps(p, made, fresh, dominant_guid(p)) if made else set()
     at = len(g.entries) + 1
     plans, everyone = [], {}
-    for actor, location, rotation in members:
+    for member in members:
+        actor, location, rotation = member[:3]
+        size_by = member[3] if len(member) > 3 else None
         tree = [i for i in subtree(p, actor) if i not in uncloned]
         mapping = {old: at + k for k, old in enumerate(tree)}
         at += len(tree)
@@ -539,9 +566,9 @@ def clone_assembly(g, p, members, own_lighting=False, extra_guids=None, fresh=()
         if set(mapping) & set(everyone):
             raise ValueError(f'{p.name(actor)} is cloned twice in one assembly')
         everyone.update(mapping)
-        plans.append((actor, location, rotation, tree, mapping, textures, tex_map, boxes, sizes))
+        plans.append((actor, location, rotation, size_by, tree, mapping, textures, tex_map, boxes, sizes))
     infos = []
-    for actor, location, rotation, tree, mapping, textures, tex_map, boxes, sizes in plans:
+    for actor, location, rotation, size_by, tree, mapping, textures, tex_map, boxes, sizes in plans:
         remap = {**everyone, **tex_map}
         remapped = []
         for old in tree:
@@ -619,6 +646,11 @@ def clone_assembly(g, p, members, own_lighting=False, extra_guids=None, fresh=()
                 # set in place, or added before the closing None when the original stands at the default (0)
                 data = set_struct(walker, g, data, start, 'Location', 'Vector', '<3f', [float(v) for v in location])
                 data = set_struct(walker, g, data, start, 'Rotation', 'Rotator', '<3i', [int(v) for v in rotation])
+                if size_by is not None:
+                    # a copy sized or mirrored: its DrawScale3D the donor's times the multiplier, set in place or
+                    # added where only the archetype has one (section 19; the write is read back: check_sizes)
+                    data = set_struct(walker, g, data, start, 'DrawScale3D', 'Vector', '<3f',
+                                      sized_scale(p, actor, size_by))
             # added lights last, later records first: an insertion moves what follows it (a texture lightmap's record
             # holds no offsets into the export; a vertex lightmap's bulk records are moved below)
             for where, n, new, replace in sorted(inserts, key=lambda x: -x[0]):
@@ -649,7 +681,8 @@ def clone_assembly(g, p, members, own_lighting=False, extra_guids=None, fresh=()
             if new != tex_map[t]:
                 raise ValueError('the texture clones did not get the planned indices')
         info = dict(actor=mapping[actor], mapping=mapping, textures=tex_map, remapped=remapped,
-                    boxes={t: boxes[t] for t in textures if boxes.get(t)})
+                    boxes={t: boxes[t] for t in textures if boxes.get(t)},
+                    **({'drawScale3D': sized_scale(p, actor, size_by)} if size_by is not None else {}))
         left = sorted(i for i in subtree(p, actor) if i in uncloned)
         if left:
             info['uncloned'] = left
@@ -956,30 +989,32 @@ def skeletal_mesh(p, ci):
     return p.effective(ci, 'SkeletalMesh', 0) if p.cls(ci) == 'SkeletalMeshComponent' else 0
 
 
-def skeletal_points(p, ci, location, rotation):
+def skeletal_points(p, ci, location, rotation, size=None):
     """World positions of a skeletal component's mesh in its reference pose (a door leaf, closed), with the actor at
-    `location` and `rotation`: the pose the export draws and the compiler's box (skeletal.read_skeletal)."""
+    `location` and `rotation` (and `size`, a copy's sizeBy): the pose the export draws and the compiler's box
+    (skeletal.read_skeletal)."""
     import numpy as np
     import lightmap_texels
     from skeletal import read_skeletal
     pos = np.array(read_skeletal(p, skeletal_mesh(p, ci))['positions'], float).reshape(-1, 3)[:, [0, 2, 1]]
-    m = lightmap_texels.world_matrix(p, ci, location, rotation)
+    m = lightmap_texels.world_matrix(p, ci, location, rotation, size)
     return pos @ m[:3, :3].T + m[:3, 3]
 
 
-def piece_box(p, actor, location, rotation):
-    """The world box [x0, x1, y0, y1, z0, z1] of a piece's meshes with the actor at `location` and `rotation`: its
-    static meshes, and a door leaf's skeletal mesh in its reference pose."""
+def piece_box(p, actor, location, rotation, size=None):
+    """The world box [x0, x1, y0, y1, z0, z1] of a piece's meshes with the actor at `location` and `rotation`, sized
+    by `size` (a copy's sizeBy, None for none): its static meshes, and a door leaf's skeletal mesh in its reference
+    pose."""
     import numpy as np
     import lightmap_texels
     pts = []
     for ci in subtree(p, actor):
         if static_mesh(p, ci) > 0:
             mesh = lightmap_texels.component_mesh(p, ci)
-            m = lightmap_texels.world_matrix(p, ci, location, rotation)
+            m = lightmap_texels.world_matrix(p, ci, location, rotation, size)
             pts.append(mesh['positions'] @ m[:3, :3].T + m[:3, 3])
         elif skeletal_mesh(p, ci) > 0:
-            pts.append(skeletal_points(p, ci, location, rotation))
+            pts.append(skeletal_points(p, ci, location, rotation, size))
     if not pts:
         raise ValueError(f'{p.name(actor)} has no mesh')
     pts = np.concatenate(pts)
@@ -1348,12 +1383,13 @@ def diagonal_words(volume):
 def diagonal_candidates(g, p, box, grid, carry):
     """The tiles a copy of one of the map's own pieces stands on (its world `box`; changed_tiles) where the Build may
     write a corner with diagonal cover the copy carries (diagonal_keep.write's `candidates`, F-155), gathered in the
-    grower's `diagonal_candidates` {tile: 'carried'}. The copy (`carry`: (actor, location, rotation), the original and
-    the copy's pose) carries the map's marks (diagonal cover plan, 5.4): a tile is 'carried' where its centre, taken
-    back through the copy's move, falls on a tile of the original's with diagonal cover in the bake that the project
-    leaves marked (diagonal_marked), and nothing elsewhere; a carried tile gets diagonal cover where a diagonal still
-    gives some there, as a seeded tile would. A piece with no place of its own in the map (made from numbers, a cover
-    block, a piece brought from another map) carries nothing: its diagonal cover is what the project marks (KB-20)."""
+    grower's `diagonal_candidates` {tile: 'carried'}. The copy (`carry`: (actor, location, rotation, size), the original
+    and the copy's pose and sizeBy) carries the map's marks (diagonal cover plan, 5.4): a tile is 'carried' where its
+    centre, taken back through the copy's move, falls on a tile of the original's with diagonal cover in the bake that
+    the project leaves marked (diagonal_marked), and nothing elsewhere; a carried tile gets diagonal cover where a
+    diagonal still gives some there, as a seeded tile would. A piece with no place of its own in the map (made from
+    numbers, a cover block, a piece brought from another map) carries nothing: its diagonal cover is what the project
+    marks (KB-20)."""
     import numpy as np
     from export_math import transform
     tiles = changed_tiles([box], grid)
@@ -1361,10 +1397,10 @@ def diagonal_candidates(g, p, box, grid, carry):
     marked = diagonal_marked(g, p)
     if not marked:
         return
-    actor, location, rotation = carry
+    actor, location, rotation, size = carry
     src = np.array(transform(p.own(actor, 'Location', [0.0, 0.0, 0.0]), p.own(actor, 'Rotation', [0, 0, 0]),
                              [1.0, 1.0, 1.0]), float)
-    dst = np.array(transform(location, rotation, [1.0, 1.0, 1.0]), float)
+    dst = np.array(transform(location, rotation, size or [1.0, 1.0, 1.0]), float)
     back = src @ np.linalg.inv(dst)
     corner = (grid['tx'], grid['ty'], grid['tz'])
     size = (seed_map.TILE, seed_map.TILE, seed_map.FLOOR)
@@ -1589,11 +1625,12 @@ def in_grid(box, grid):
 
 
 def assembly_box(p, members):
-    """The world box of an assembly's copy: the union of its members' piece_box ([(actor, location, rotation)]), of
-    those with a static mesh (a door's skeletal leaf is boxed by its frame until step G4)."""
-    boxes = [piece_box(p, actor, location, rotation) for actor, location, rotation in members if has_mesh(p, actor)]
+    """The world box of an assembly's copy: the union of its members' piece_box ([(actor, location, rotation, size)],
+    size a copy's sizeBy or None; a member of three items has none, as clone_assembly's), of those with a static mesh
+    (a door's skeletal leaf is boxed by its frame until step G4)."""
+    boxes = [piece_box(p, *m[:3], m[3] if len(m) > 3 else None) for m in members if has_mesh(p, m[0])]
     if not boxes:
-        raise ValueError(f'no member of {[p.name(a) for a, _, _ in members]} has a mesh')
+        raise ValueError(f'no member of {[p.name(m[0]) for m in members]} has a mesh')
     return [f(b[k] for b in boxes) for k in range(6) for f in [(min, max)[k % 2]]]
 
 
@@ -1929,14 +1966,15 @@ def struct_entries(walker, b, field, ref):
     return out
 
 
-def entry_for(entry, actor, dz=0.0, floors=0):
-    """A copy of a struct entry (struct_entries') naming `actor`, its MinZ raised by `dz` and its CutdownFloor by
-    `floors`, where it saves them. CutdownFloor names a floor of the building (walls of floor 0 that rise through
-    floor 1 name 2, those of floor 2 name 3) and 0 names none (a door's, on any floor): only one it names moves."""
+def entry_for(entry, actor, dz=0.0, floors=0, zscale=1.0):
+    """A copy of a struct entry (struct_entries') naming `actor`, its MinZ taken to MinZ · zscale + dz (a copy's
+    height_carry; raised by `dz` alone for a move) and its CutdownFloor moved by `floors`, where it saves them.
+    CutdownFloor names a floor of the building (walls of floor 0 that rise through floor 1 name 2, those of floor 2
+    name 3) and 0 names none (a door's, on any floor): only one it names moves."""
     raw = bytearray(entry['raw'])
     struct.pack_into('<i', raw, entry['actorAt'], actor)
     if entry['minZAt'] is not None:
-        struct.pack_into('<f', raw, entry['minZAt'], struct.unpack_from('<f', raw, entry['minZAt'])[0] + dz)
+        struct.pack_into('<f', raw, entry['minZAt'], struct.unpack_from('<f', raw, entry['minZAt'])[0] * zscale + dz)
     if entry['cutdownAt'] is not None and raw[entry['cutdownAt']]:
         raw[entry['cutdownAt']] = max(1, min(255, raw[entry['cutdownAt']] + floors))
     return bytes(raw)
@@ -1980,13 +2018,35 @@ def rebuilt(b, field, pieces):
     return bytes(out)
 
 
-def moved_box(box, before, after):
-    """The world box `box` [x0, x1, y0, y1, z0, z1] carried as a piece is carried from the pose `before` to `after`
-    ((location, rotation) each): the box of its turned corners."""
+def carried(before, after):
+    """The 4 x 4 matrix (numpy) carrying what a piece holds as the piece is carried from the pose `before` to `after`
+    ((location, rotation) each; `after` may hold a third item, the copy's sizeBy, or None): its world points go to M
+    times where they stood, M = A(after) · K · A(before)⁻¹ (research/editor-contracts.md section 19), a rigid move
+    with no size."""
     import numpy as np
     from export_math import transform
-    m = np.array(transform(after[0], after[1], [1, 1, 1]), float) @ np.linalg.inv(
+    size = after[2] if len(after) > 2 and after[2] is not None else [1, 1, 1]
+    return np.array(transform(after[0], after[1], size), float) @ np.linalg.inv(
         np.array(transform(before[0], before[1], [1, 1, 1]), float))
+
+
+def height_carry(before, after):
+    """(scale, shift): a world height z a piece saves (a fragment's MinZ, a fracturing mesh's FragmentBoundsMinZ)
+    carried as carried() carries the piece is z · scale + shift: a rise or fall by the storeys it moved, (1, dz), with
+    no size; with one, the vertical line through the piece's own place carried (exact for a piece standing upright,
+    as the game's fracturing pieces all stand)."""
+    if len(after) < 3 or after[2] is None:
+        return 1.0, float(after[0][2]) - float(before[0][2])
+    m = carried(before, after)
+    return float(m[2][2]), float(m[2][0] * before[0][0] + m[2][1] * before[0][1] + m[2][3])
+
+
+def moved_box(box, before, after):
+    """The world box `box` [x0, x1, y0, y1, z0, z1] carried as a piece is carried from the pose `before` to `after`
+    ((location, rotation) each, `after` with its sizeBy as a third item where it has one: carried): the box of its
+    carried corners."""
+    import numpy as np
+    m = carried(before, after)
     corners = np.array([[x, y, z, 1.0] for x in box[0:2] for y in box[2:4] for z in box[4:6]]) @ m.T
     return [float(v) for k in range(3) for v in (corners[:, k].min(), corners[:, k].max())]
 
@@ -2067,17 +2127,17 @@ def edit_floor_caches(g, p, copies, replaced=None):
     """Copies join the cutaway of the building floor they stand in (private/plans/done/cars-doors-ladders-plan.md, 6.4 and step
     G7). A piece listed in a building floor's m_aCachedActors hides with that floor and cuts down with it; a copy is in
     no list, so it would stay drawn (F-31). Each copy in `copies` ([(original, copy) export indices, (location,
-    rotation) of the original, of the copy]) whose original is listed gets its original's entry in the building floor
-    the copy stands in, as far above it as the original's listing is above the floor the original stands in
-    (CutdownFloor moved by as many floors); a copy of a piece listed though it stands in no floor volume (a ladder on
-    a building's outer wall), standing in none either, keeps its original's listing; any other copy standing in no
-    building floor
-    gets none. (The floor is the one whose floor volumes overlap the copy's box most: floor_at.) The copy keeps its original's floor component and cutout flag (cloned with it). Hidden originals stay
-    listed (dormant, F-58). `replaced`: the map's buildings the Build edits in place ({building export: its new floors'
-    boxes [[x0, y0, z0, x1, y1, z1]] per floor, or None for a deleted one}; buildings.edit): a copy standing in one is
-    left to that edit, which lists it by the carried rule, and the copy's floor is found with their new boxes.
-    Returns the manifest's section: [{copy, building, floor} or {copy, outside: true} or {copy, building, edited:
-    true}]."""
+    rotation) of the original, of the copy, with its sizeBy as a third item where it has one]) whose original is listed
+    gets its original's entry in the building floor the copy stands in, as far above it as the original's listing is
+    above the floor the original stands in (CutdownFloor moved by as many floors); a copy of a piece listed though it
+    stands in no floor volume (a ladder on a building's outer wall), standing in none either, keeps its original's
+    listing; any other copy standing in no building floor gets none. (The floor is the one whose floor volumes overlap
+    the copy's box most: floor_at.) The copy keeps its original's floor component and cutout flag (cloned with it).
+    Hidden originals stay listed (dormant, F-58). `replaced`: the map's buildings the Build edits in place ({building
+    export: its new floors' boxes [[x0, y0, z0, x1, y1, z1]] per floor, or None for a deleted one}; buildings.edit): a
+    copy standing in one is left to that edit, which lists it by the carried rule, and the copy's floor is found with
+    their new boxes. Returns the manifest's section: [{copy, building, floor} or {copy, outside: true} or {copy,
+    building, edited: true}]."""
     walker = Walker(p, g)
     buildings = building_floors(walker, g, p)
     replaced = replaced or {}
@@ -2381,11 +2441,11 @@ def verify_van_lists(q, gone, edited=()):
 
 def moved_pose(location, rotation, before, after):
     """The pose (location, rotation) of a piece at `location`, `rotation` carried as another is carried from the pose
-    `before` to `after` ((location, rotation) each): a van's volumes go with its parts, a quarter turn turning them."""
+    `before` to `after` ((location, rotation) each; `after` may hold the other's sizeBy, which carries the place but
+    not the turn: carried): a van's volumes go with its parts, a quarter turn turning them; a piece's effects follow
+    it."""
     import numpy as np
-    from export_math import transform
-    m = np.array(transform(after[0], after[1], [1, 1, 1]), float) @ np.linalg.inv(
-        np.array(transform(before[0], before[1], [1, 1, 1]), float))
+    m = carried(before, after)
     at = m @ np.array([*location, 1.0])
     return [float(v) for v in at[:3]], [int(r) + int(a) - int(b) for r, a, b in zip(rotation, after[1], before[1])]
 
@@ -2990,6 +3050,7 @@ def manifest_parts(st, q, bake):
                              **({'columns': info['columns']} if info.get('columns') else {}),
                              **({'generated': m['generated']['kind']} if m.get('generated') else {}),
                              **({'state': m['state']} if m.get('state') else {}),
+                             **({'sizeBy': m['sizeBy'], 'drawScale3D': info['drawScale3D']} if m.get('sizeBy') else {}),
                              parts=children[new],
                              **({'assembly': m['assembly'], 'family': m['family']} if m.get('assembly') else {})))
     tool = dict(path='tools/bake/native_copy.py', sha256=lighting.digest(__file__))
@@ -3210,6 +3271,7 @@ def clone_copies(st):
             else:
                 rotation = [rot[0], int(c['yaw']) if c.get('yaw') is not None else rot[1], rot[2]]
             location = [float(v) for v in c['location']]
+            size = c.get('sizeBy')      # (copy_record: three floats, or None for none)
             extra = {}
             if bake:
                 # the component that gets a mesh made from numbers takes the lights that reach the made piece's own
@@ -3221,19 +3283,19 @@ def clone_copies(st):
                     if static_mesh(p, ci) > 0:
                         own_box = made_box if ci == made_ci else None
                         extra[ci] = extra_lights(p, ci, location, rotation, lights=after_lights,
-                                                 fresh=bool(c.get('staged')), box=own_box)
+                                                 fresh=bool(c.get('staged')), box=own_box, size=size)
                         # an added or changed light reaching the copy's place is listed by membership, whatever
                         # its brightness there (plan 4.3)
                         for guid, light in native_lights.copy_registrations(p, state, ci, location, rotation, meshes,
-                                                                            box=own_box):
+                                                                            box=own_box, size=size):
                             same = [x for x in extra[ci] if x['guid'] == guid]
                             for x in same:
                                 x.update(kept=True, membership=True)
                             if not same:
                                 extra[ci].append(dict(light=light, guid=guid, peak=None, kept=True, membership=True))
-            members.append((c, ai, location, rotation, extra))
+            members.append((c, ai, location, rotation, extra, size))
         guids = {ci: list(dict.fromkeys(x['guid'] for x in found if x['kept']))
-                 for *_, extra in members for ci, found in extra.items()}
+                 for *_, extra, _ in members for ci, found in extra.items()}
         # a van's building and floor volumes go with its parts, carried by the same move (plan section 7.6), when the
         # copy has its cab and glass (S22: a van copied without some walls still takes its building)
         found = (van_buildings(p, [ai for _, ai, *_ in members], copied=True)
@@ -3241,11 +3303,11 @@ def clone_copies(st):
         van = found[0] if found else None
         volumes = []
         if van:
-            _, a0, loc0, rot0, _ = members[0]
+            _, a0, loc0, rot0, _, size0 = members[0]
             before = (p.own(a0, 'Location', [0.0, 0.0, 0.0]), p.own(a0, 'Rotation', [0, 0, 0]))
             for v in [van['building']] + van['volumes']:
                 volumes.append((v, *moved_pose(p.own(v, 'Location', [0.0, 0.0, 0.0]), p.own(v, 'Rotation', [0, 0, 0]),
-                                               before, (loc0, rot0))))
+                                               before, (loc0, rot0, size0))))
         # the mesh components of pieces brought from another map: lit from nothing in a baked build
         fresh = {ci for c, ai, *_ in members if c.get('staged') and bake
                  for ci in subtree(p, ai) if p.cls(ci) in MESH_COMPONENTS}
@@ -3253,7 +3315,8 @@ def clone_copies(st):
         # the donor's mesh, is not cloned (frac_walls.add_walls gives each its own)
         made_components = {ci for c, ai, *_ in members if c.get('generated')
                            for ci in [frac_walls.made_component(p, ai, c['generated'])] if ci}
-        infos = clone_assembly(g, p, [(ai, location, rotation) for _, ai, location, rotation, _ in members] + volumes,
+        infos = clone_assembly(g, p, [(ai, location, rotation, size) for _, ai, location, rotation, _, size in members]
+                               + volumes,
                                own_lighting=bake, extra_guids=guids, fresh=fresh,
                                shadow_guid=dominant_guid(p) if fresh else None, made=made_components)
         infos, volume_infos = infos[:len(members)], infos[len(members):]
@@ -3273,7 +3336,7 @@ def clone_copies(st):
         # low scenery the map turned the collision off on (a ground plane or pavement of its backdrop), copied into
         # the play area, gets its collision on: it is floor there, as the map's own floor pieces are (F-100)
         walked = set()
-        for c, ai, location, rotation, _ in members:
+        for c, ai, location, rotation, _, size in members:
             # (collides: the export's rule, which the page reads, F-289)
             if p.cls(ai) not in SCENERY_CLASSES or collides(p, ai) or not has_mesh(p, ai):
                 continue
@@ -3281,13 +3344,13 @@ def clone_copies(st):
             # the editor shows the Floor on for such a copy until it is turned off)
             if (c.get('flags') or {}).get('floor') is False:
                 continue
-            box = piece_box(p, ai, location, rotation)
+            box = piece_box(p, ai, location, rotation, size)
             scenery_grid = scenery_grid or level_grid(p)
             if walkable_scenery(p, ai, box) and in_grid(box, scenery_grid):
                 make_walkable(g, p, ai, infos[[m[1] for m in members].index(ai)]['mapping'])
                 walked.add(ai)
         # ground shapes made from numbers collide and take cover, whatever their donor (a backdrop plane) saves
-        for c, ai, location, rotation, _ in members:
+        for c, ai, location, rotation, *_ in members:
             if (c.get('generated') or {}).get('kind') == 'ground':
                 changed = ground_collision(g, p, ai, infos[[m[1] for m in members].index(ai)]['mapping'])
                 walked.add(ai)
@@ -3319,24 +3382,25 @@ def clone_copies(st):
         # only made the game re-check every tile, F-93)
         box = None
         if tiles and any(touches_tiles(p, ai, (c.get('flags') or {}).get('walking')) or ai in walked
-                         for c, ai, _, _, _ in members):
-            box = assembly_box(p, [(ai, loc, rot) for _, ai, loc, rot, _ in members])
+                         for c, ai, *_ in members):
+            box = assembly_box(p, [(ai, loc, rot, size) for _, ai, loc, rot, _, size in members])
             # a generated wall (frac_walls.py) stands in its own box, not its donor's
-            gen = [(c, ai, loc, rot) for c, ai, loc, rot, _ in members if c.get('generated')]
+            gen = [(c, ai, loc, rot) for c, ai, loc, rot, *_ in members if c.get('generated')]
             if gen:
                 box = frac_walls.wall_box(p, gen[0][1], gen[0][2], gen[0][3], gen[0][0]['generated']) or box
             # a prop built broken stands in the box of both its meshes
-            for c, ai, loc, rot, _ in members:
+            for c, ai, loc, rot, _, size in members:
                 if c.get('state'):
-                    b = prop_state.state_box(p, ai, c['state'], loc, rot)
+                    b = prop_state.state_box(p, ai, c['state'], loc, rot, size)
                     box = [f(box[k], b[k]) for k, f in zip(range(6), (min, max) * 3)]
         tile_info = add_tiles_box(g, p, box) if box is not None else None
         if tile_info:
             # where a copy of the map's own piece carries a slanted corner with diagonal cover (diagonal_keep.write)
-            for c, ai, location, rotation, _ in members:
+            for c, ai, location, rotation, _, size in members:
                 if has_mesh(p, ai) and (collides(p, ai) or ai in walked) and not (c.get('generated') or c.get('staged')) \
                         and getattr(g, 'diagonal_carries', True):
-                    diagonal_candidates(g, p, piece_box(p, ai, location, rotation), tile_info['grid'], (ai, location, rotation))
+                    diagonal_candidates(g, p, piece_box(p, ai, location, rotation, size), tile_info['grid'],
+                                        (ai, location, rotation, size))
         actors += ([info['actor'] for info in infos] + [info['actor'] for info in volume_infos]
                    + ([tile_info['volume']['export']] if tile_info else []))
         # a ladder's linked top tile rebuilt before anything reaches its foot (plan section 5.2, recipe 1)
@@ -3346,8 +3410,9 @@ def clone_copies(st):
                 firsts.append(top['export'])
                 ladders.append(dict(actor=c['actor'], export=info['actor'], foot=list(c['ladder']['foot']),
                                     top=list(c['ladder']['top']), topVolume=top))
-        for k, ((c, ai, location, rotation, extra), info) in enumerate(zip(members, infos)):
+        for k, ((c, ai, location, rotation, extra, size), info) in enumerate(zip(members, infos)):
             made.append(dict(actor=c['actor'], label=c.get('label'), location=location, rotation=rotation, info=info, extra=extra,
+                             **({'sizeBy': size} if size is not None else {}),
                              staged=bool(c.get('staged')), donor=c.get('donor'), generated=c.get('generated'),
                              **({'faceFiles': c['faceFiles']} if c.get('faceFiles') else {}),
                              breakGroup=c.get('breakGroup') or 0, wallGroup=c.get('wallGroup') or 0,
@@ -3366,12 +3431,13 @@ def fracturing_copies(st):
     and its own, and its family), fracturing (the fracturing copies, as (original, clone)) and generated_records."""
     import frac_columns
     p, g, bake, made = st.p, st.g, st.bake, st.made
-    # each copy: its original, its clone, the original's pose and its own
+    # each copy: its original, its clone, the original's pose and its own (with its sizeBy, None for none: carried)
     poses = []
     for m in made:
         original = p.by_name[PL + m['actor']]
         poses.append((original, m['info']['actor'], (p.own(original, 'Location', [0.0, 0.0, 0.0]),
-                      p.own(original, 'Rotation', [0, 0, 0])), (m['location'], m['rotation']), m.get('family')))
+                      p.own(original, 'Rotation', [0, 0, 0])), (m['location'], m['rotation'], m.get('sizeBy')),
+                      m.get('family')))
     # a fracturing copy (a car's glass, a wall, a storey floor): its columns go with it, still listing the pieces
     # copied with it, its assembly's and those carried by the same move (move_columns)
     fracturing = []
@@ -3384,8 +3450,8 @@ def fracturing_copies(st):
             if c not in own and o not in partners and frac_columns.same_move((before, after), (b0, a0)):
                 partners[o] = c
         m['info']['columns'] = frac_columns.move_columns(g, p, original, copy, before, after, own, partners)
-        # the fragments' saved world heights go up or down with a storey move
-        frac_columns.shift_fragment_heights(g, p, m['info']['mapping'], after[0][2] - before[0][2])
+        # the fragments' saved world heights go up or down with a storey move (and stretch with a size)
+        frac_columns.shift_fragment_heights(g, p, m['info']['mapping'], *reversed(height_carry(before, after)))
         fracturing.append((original, copy))
     # generated walls (frac_walls.py, plan section 0): a fracturing copy's mesh and columns made from numbers
     generated = [dict(original=original, info=m['info'], generated=m['generated'], location=after[0], rotation=after[1],
@@ -3471,15 +3537,18 @@ def wall_columns(st):
         gone = {h['export'] for h in hidden}
         level_index = p.by_name['TheWorld.PersistentLevel']
 
-        def heights(i, dz=0.0):
+        def heights(i, carry=(1.0, 0.0)):
             comp = p.own(i, 'FracturedStaticMeshComponent')
             lo, hi = (p.own(comp, 'FragmentBoundsMinZ'), p.own(comp, 'FragmentBoundsMaxZ')) if comp else (None, None)
-            return [None, None, None, None, None if lo is None else lo + dz, None if hi is None else hi + dz]
+            lo, hi = [None if v is None else v * carry[0] + carry[1] for v in (lo, hi)]
+            if carry[0] < 0:
+                lo, hi = hi, lo     # (mirrored upside down: the top is the bottom now)
+            return [None, None, None, None, lo, hi]
         others = [dict(export=i, original=i, bounds=heights(i)) for i in range(1, len(p.exports) + 1)
                   if p.cls(i) in FRACTURING and p.exports[i - 1]['outer'] == level_index and i not in gone
                   and not p.effective(i, 'bHidden', False)]
         made_copies = {r['copy'] for r in generated_records}
-        others += [dict(export=copy, original=original, bounds=heights(original, after[0][2] - before[0][2]))
+        others += [dict(export=copy, original=original, bounds=heights(original, height_carry(before, after)))
                    for original, copy, before, after, family in poses
                    if p.cls(original) in FRACTURING and copy not in made_copies]
         neighbour_listings = frac_walls.neighbour_columns(g, p, generated_records, others)
@@ -3524,7 +3593,8 @@ def edit_buildings(st):
     forced_pieces = [dict(actor=i, source=i, name=p.name(i).split('.')[-1], forced=True)
                      for i in (p.by_name.get(PL + n) for n in sorted(listed_names)) if i and i not in gone]
     forced_pieces += [dict(actor=copy, source=original, location=after[0], rotation=after[1], label=m['label'],
-                           name='copy of ' + p.name(original).split('.')[-1], forced=True)
+                           name='copy of ' + p.name(original).split('.')[-1], forced=True,
+                           **({'sizeBy': after[2]} if after[2] is not None else {}))
                       for m, (original, copy, _, after, _) in zip(made, poses) if m.get('hidesWithFloor')]
     st.forced_listings = list_forced(g, p, forced_pieces, replaced)
     for d in st.forced_listings:
@@ -3543,6 +3613,7 @@ def edit_buildings(st):
         made_boxes = {r['copy']: r['box'] for r in generated_records if r['kind'] in ('fracWall', 'fracSlab', 'ground')}
         candidates += [dict(actor=copy, source=original, location=after[0], rotation=after[1], label=m['label'],
                             name='copy of ' + p.name(original).split('.')[-1],
+                            **({'sizeBy': after[2]} if after[2] is not None else {}),
                             **({'box': made_boxes[copy]} if copy in made_boxes else {}),
                             **({'forced': True} if m.get('hidesWithFloor') else {}))
                        for m, (original, copy, _, after, _) in zip(made, poses)]
@@ -3799,6 +3870,7 @@ def write_and_verify(st):
     q = lighting.Package(dst)
     for m in made:
         check_vertex_lightmaps(q, m['info']['mapping'])
+    check_sizes(q, made)
     if state:
         native_lights.verify(q, state, light_result)
     # the time of day read back: the sun or moon's and the sky light's values, their GUIDs and the shadow map of the
@@ -4093,9 +4165,17 @@ def copy_record(c):
     """A copy as build reads it, from a copy of the native edit (or one main makes from the command line): the record
     whole, as the compiler (and transplant.py) wrote it, since build reads its fields (a made wall's wallGroup among
     them: review finding 36, a copy's field dropped on the way); only the pose and the group are read as numbers."""
-    return dict(c, location=[float(v) for v in c['location']],
-                rotation=[int(v) for v in c['rotation']] if c.get('rotation') is not None else None,
-                breakGroup=int(c.get('breakGroup') or 0))
+    out = dict(c, location=[float(v) for v in c['location']],
+               rotation=[int(v) for v in c['rotation']] if c.get('rotation') is not None else None,
+               breakGroup=int(c.get('breakGroup') or 0))
+    if c.get('sizeBy') is not None:
+        # (a copy sized or mirrored, section 19: three numbers, none zero; 1 each way builds as the donor stands)
+        size = [float(v) for v in c['sizeBy']]
+        if len(size) != 3 or 0.0 in size:
+            raise ValueError('%s: sizeBy must be three numbers, none of them zero (%r)' % (c.get('label') or c['actor'],
+                                                                                       c['sizeBy']))
+        out['sizeBy'] = None if size == [1.0, 1.0, 1.0] else size
+    return out
 
 
 def edit_state(src, out, variant, doc, **options):
