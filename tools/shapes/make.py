@@ -957,9 +957,48 @@ def _cut_part(part, c, where):
             p2 = copy.deepcopy(part)
             p2['profile'] = dict({k: v for k, v in profile.items() if k != 'points'}, closed=False, points=run)
             p2.pop('openings', None)
+            kept = _openings_on(part.get('openings') or [], profile, run)
+            if kept:
+                p2['openings'] = kept
             side.append(p2)
         out.append(side)
     return out[0], out[1]
+
+
+def _openings_on(openings, profile, run, tolerance=1.0):
+    """The openings of a part that lie on `run` (a run split_line cut from the part's profile), each with its t (the
+    length along the profile's line from its first point) counted from the run's first point instead: a cut keeps a
+    door or a window on the side it stands on (the cut never crosses one: _cut_part refuses that first)."""
+    if not openings:
+        return []
+    closed = bool(profile.get('closed'))
+    line = prof.dense(profile['points'], closed, tolerance)
+    if closed:
+        line = line + [line[0]]
+    acc = [0.0]
+    for a, b in zip(line, line[1:]):
+        acc.append(acc[-1] + math.dist(a, b))
+    total = acc[-1]
+    first = run[0][:2]
+    best = (math.inf, 0.0)
+    for k, (a, b) in enumerate(zip(line, line[1:])):
+        ab = (b[0] - a[0], b[1] - a[1])
+        ll = ab[0] ** 2 + ab[1] ** 2
+        f = 0.0 if ll < 1e-12 else min(max(((first[0] - a[0]) * ab[0] + (first[1] - a[1]) * ab[1]) / ll, 0.0), 1.0)
+        d = math.dist(first, (a[0] + f * ab[0], a[1] + f * ab[1]))
+        if d < best[0]:
+            best = (d, acc[k] + f * math.sqrt(ll))
+    start = best[1]
+    run_line = prof.dense(run, False, tolerance)
+    length = sum(math.dist(a, b) for a, b in zip(run_line, run_line[1:]))
+    kept = []
+    for o in openings:
+        t0, t1 = float(o['t0']), float(o['t1'])
+        if closed and t1 < start - 1e-6:
+            t0, t1 = t0 + total, t1 + total     # (a run of a closed profile that goes on past its first point)
+        if t0 >= start - 1e-6 and t1 <= start + length + 1e-6:
+            kept.append(dict(o, t0=round(max(0.0, t0 - start), 6), t1=round(min(length, t1 - start), 6)))
+    return kept
 
 
 def cut_for_floors(shell, floors, location=(0.0, 0.0, 0.0), yaw=0.0, height=None, margin=MARGIN, slack=SLACK):
@@ -969,7 +1008,8 @@ def cut_for_floors(shell, floors, location=(0.0, 0.0, 0.0), yaw=0.0, height=None
     that it touches (F-87's rule; boxes may overlap, as the small scout's do). `shell`: its numbers; `floors`:
     the building's floors' boxes ([[[x0, y0, z0, x1, y1, z1], ...], ...]); `location` and `yaw` (degrees) the
     record's place. The height is the lowest that serves, or a profile point within the range that serves (the
-    first above its bottom), or `height` where given and it serves.
+    first above its bottom), or `height` where given and it serves. A part's openings go with the side they stand on,
+    their t counted from that side's own profile (a storey's windows stay in its wall).
 
     Returns dict(ok, height, range [lowest, past highest], lower, upper (each shell numbers), lists {lower, upper}:
     the floors each is listed on by the rule, notes); ok False with `reason` where no height serves (the boxes leave

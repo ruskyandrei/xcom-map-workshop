@@ -100,6 +100,26 @@ MODES += ('land',)
 SKIN_MODES += ('box',)
 
 
+def skin_looks(generated, map_name):
+    """The skins of a made shape's request (`generated`, {kind 'shell', shell}) whose look names a map other than
+    `map_name` (any case): [dict(map, material)], each once. Their materials are brought from that map into the one
+    being built where it lacks them (made shells plan, section 5; tools/bake/wall_faces.py stage); [] for any other
+    request."""
+    if not isinstance(generated, dict) or generated.get('kind') != 'shell' or not isinstance(generated.get('shell'), dict):
+        return []
+    out = []
+    for s in generated['shell'].get('skins') or []:
+        look = s.get('look') if isinstance(s, dict) else None
+        if not isinstance(look, dict) or not isinstance(look.get('map'), str) or not isinstance(look.get('material'), str):
+            continue
+        if look['map'].lower() == str(map_name).lower():
+            continue
+        row = dict(map=look['map'], material=look['material'])
+        if row not in out:
+            out.append(row)
+    return out
+
+
 class ShellError(ValueError):
     """A shell's numbers that can't be built: its code (a limit's name among them) and the reason."""
 

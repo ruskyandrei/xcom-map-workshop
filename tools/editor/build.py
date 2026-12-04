@@ -1543,6 +1543,10 @@ class Build:
         foreign_sound = bool((self.background_sound or {}).get('donor'))
         # a made wall's face that shows a look of another map (the compiler's faceDonors): its materials brought
         foreign_faces = any(d['map'].lower() != str(self.map).lower() for c in self.natives for d in c.get('faceDonors') or [])
+        # (and a made shape's skin whose look names another map: its material brought the same way)
+        if not foreign_faces and any((c.get('generated') or {}).get('kind') == 'shell' for c in self.natives):
+            import made_shell
+            foreign_faces = any(made_shell.skin_looks(c.get('generated'), self.map) for c in self.natives)
         if not (any(c.get('donor') for c in self.natives) or foreign_effects or foreign_sound or foreign_faces):
             return
         out = self.work / 'transplant'

@@ -27,6 +27,19 @@ BAR_A = 'URB_Bar_FRAC.Meshes.URB_BarIntWallA_FRACTURED'
 BAR_B = 'URB_Bar_FRAC.Meshes.URB_BarIntWallB_FRACTURED'
 
 
+COMBO = 'TexLibraryUFO.Materials.UFOIndustrialTileCombo'
+COMBO_MESH = 'UFO_SmallScout.MeshesRev.SScoutWall_Crnr'
+
+
+def made_shell_request(material, map_name):
+    """A made shape's request: a plate in one skin, its look `material` drawn by the small scout's corner wall, of
+    `map_name` (None: no map named)."""
+    look = dict(mesh=COMBO_MESH, material=material, slot=1, **({'map': map_name} if map_name else {}))
+    return dict(kind='shell', version=1, shell=dict(skins=[dict(look=look, map=dict(mode='flat', repeat=256))],
+                                                    parts=[dict(kind='plate', outline=[[0, 0], [96, 0], [96, 96]],
+                                                                z0=0, z1=8)]))
+
+
 def wall(face_mesh, side):
     """A free wall in the Bar's inside wall's look, its face B showing `side` of the look of `face_mesh`."""
     return dict(kind='fracWall', version=4, wall=dict(free=1, x0=0.0, x1=384.0, seed=6, look=dict(mesh=BAR_A, measure=1),
@@ -43,6 +56,18 @@ class Donors(unittest.TestCase):
         self.assertEqual([d['copy'] for d in wall_faces.foreign_donors(copies, 'urb_bar')], ['A'])
         with self.assertRaises(wall_faces.FaceError):
             wall_faces.face_donors(wall('Nowhere.Meshes.NoWall', 'A'))
+
+    def test_a_made_shapes_skins_of_another_map(self):
+        import made_shell
+        here = made_shell_request(COMBO, 'LSmallScout_River')
+        self.assertEqual(made_shell.skin_looks(here, 'urb_bar'), [dict(map='LSmallScout_River', material=COMBO)])
+        self.assertEqual(made_shell.skin_looks(here, 'LSMALLSCOUT_RIVER'), [])        # the map's own: nothing brought
+        self.assertEqual(made_shell.skin_looks(wall(ICE, 'A'), 'urb_bar'), [])
+        no_map = made_shell_request(COMBO, None)
+        self.assertEqual(made_shell.skin_looks(no_map, 'urb_bar'), [])
+        copies = [dict(actor='A', generated=here), dict(actor='B', generated=no_map), dict(actor='C', generated=wall(ICE, 'A'))]
+        self.assertEqual(wall_faces.skin_donors(copies, 'URB_Bar'),
+                         [dict(map='LSmallScout_River', material=COMBO, copy='A')])
 
     def test_the_materials_list(self):
         faces = {'B': dict(f=dict(offset=3, sections=2), materials=[7, 8, 9])}
@@ -135,6 +160,27 @@ class Build(unittest.TestCase):
         q = self.q
         mesh = q.own(q.own(self.sec['Ice'], 'FracturedStaticMeshComponent'), 'StaticMesh')
         self.assertEqual(len(gen_mesh.read(q, mesh)['lods'][0]['sections']), len(own) + len(theirs))
+
+    def test_a_made_shapes_skin_of_another_map_is_brought(self):
+        # (the small scout's hull sheet, which URB_Bar lacks: staged in from the scout's map, found there by its path)
+        import transplant
+        from package import Package
+        self.assertFalse(frac_walls._find_material(self.bar, COMBO))
+        with tempfile.TemporaryDirectory() as out:
+            staged, _, report = transplant.stage_edit(BAR, Path(out), dict(copies=[
+                dict(actor='Made', generated=made_shell_request(COMBO, 'LSmallScout_River'))]))
+            rows = report['faceMaterials']
+            self.assertEqual([(r['map'], r['skins'], r['materials']) for r in rows], [('LSmallScout_River', [COMBO], 1)])
+            q = Package(staged)
+            self.assertTrue(frac_walls._find_material(q, COMBO))
+            self.assertEqual(frac_walls.shell_materials(q, made_shell_request(COMBO, 'LSmallScout_River')['shell']),
+                             [frac_walls._find_material(q, COMBO)])
+        # a material its map does not hold is refused
+        with tempfile.TemporaryDirectory() as out:
+            with self.assertRaises(transplant.DonorError) as caught:
+                transplant.stage_edit(BAR, Path(out), dict(copies=[
+                    dict(actor='Made', generated=made_shell_request('Nowhere.Materials.None', 'LSmallScout_River'))]))
+        self.assertEqual(caught.exception.code, 'donor-changed')
 
     def test_a_donor_gone_from_its_map_is_refused(self):
         import transplant

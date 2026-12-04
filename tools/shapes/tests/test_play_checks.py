@@ -107,6 +107,19 @@ class Floors(unittest.TestCase):
         self.assertEqual([f.list for f in found if 'nothing of it over them' in f.what], [check.JUDGE])
 
 
+class Decks(unittest.TestCase):
+    """--deck: a top meant as a floor is never a roof, though nothing stands over it (a roof a ladder reaches)."""
+
+    def test_named_decks_are_found_by_name_or_label_and_left_out_of_the_roofs(self):
+        pieces = [types.SimpleNamespace(actor=10 + k, name=n, label='%s (Mesh)' % n) for k, n in
+                  enumerate(['Roof', 'Wall', 'Deck'])]
+        target = types.SimpleNamespace(scene=types.SimpleNamespace(pieces=pieces),
+                                       floors=[dict(pieces={1}), dict(pieces={0, 2})])
+        self.assertEqual(pc.deck_actors(target, ['Roof', 'Deck (Mesh)']), {10, 12})
+        self.assertEqual(pc.roof_actors(target, ['Roof']), {12})
+        self.assertEqual(pc.deck_actors(target), set())
+
+
 class FloorLists(unittest.TestCase):
     """P5: a roof on two floors' lists never cuts away (F-276)."""
 
