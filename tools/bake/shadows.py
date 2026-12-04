@@ -94,13 +94,18 @@ def caster_triangles(p, components=None, materials=False, pose=None, mesh=None):
 
 
 class Occluder:
-    """Embree scene of triangles; answers whether segments are blocked."""
+    """Embree scene of triangles; answers whether segments are blocked, and what a ray meets first (first_hit).
+    `owners` (optional): each triangle's piece (caster_triangles' second array, or any number a triangle), which
+    first_hit hands back with the triangle."""
 
-    def __init__(self, triangles):
+    def __init__(self, triangles, owners=None):
         from embreex import rtcore_scene
         from embreex.mesh_construction import TriangleMesh
         self.scene = rtcore_scene.EmbreeScene()
         self.count = len(triangles)
+        self.owners = None if owners is None else np.asarray(owners)
+        if self.owners is not None and len(self.owners) != self.count:
+            raise ValueError('%d owners for %d triangles' % (len(self.owners), self.count))
         if self.count:
             TriangleMesh(self.scene, np.ascontiguousarray(triangles, np.float32))
 
@@ -121,6 +126,40 @@ class Occluder:
                                  dists=(length[s] * (1 - 1e-4)).astype(np.float32), query='OCCLUDED')
             out[s] = (np.asarray(res) != -1) & ok[s]
         return out
+
+    def first_hit(self, origins, directions, far=FAR, chunk=2_000_000):
+        """What each ray from `origins` along `directions` (any length but zero) meets first within `far`: dict of
+        arrays, one entry a ray: triangle (its index, -1 where none), piece (its owner, -1 where none or no owners
+        were given), distance (inf where none), front (True where the ray met the triangle's front: its normal, as
+        caster_triangles winds it, cross(v1 - v0, v2 - v0), against the ray; False on a miss or a back), point (the
+        place met; the ray's end at `far` where none)."""
+        origins = np.asarray(origins, np.float64).reshape(-1, 3)
+        d = np.broadcast_to(np.asarray(directions, np.float64), origins.shape)
+        length = np.linalg.norm(d, axis=1)
+        if (length < 1e-12).any():
+            raise ValueError('a ray with no direction')
+        dirs = d / length[:, None]
+        n = len(origins)
+        tri = np.full(n, -1, np.int64)
+        dist = np.full(n, np.inf)
+        front = np.zeros(n, bool)
+        if self.count:
+            for k in range(0, n, chunk):
+                s = slice(k, k + chunk)
+                res = self.scene.run(np.ascontiguousarray(origins[s], np.float32),
+                                     np.ascontiguousarray(dirs[s], np.float32),
+                                     dists=np.full(len(origins[s]), far, np.float32), output=1)
+                prim = np.asarray(res['primID'], np.int64)
+                hit = prim >= 0
+                tri[s] = prim
+                dist[s] = np.where(hit, np.asarray(res['tfar'], np.float64), np.inf)
+                ng = np.asarray(res['Ng'], np.float64)
+                front[s] = hit & (np.einsum('ij,ij->i', ng, dirs[s]) < 0)
+        piece = np.full(n, -1, np.int64)
+        if self.owners is not None:
+            piece[tri >= 0] = self.owners[tri[tri >= 0]]
+        point = origins + dirs * np.where(np.isfinite(dist), dist, far)[:, None]
+        return dict(triangle=tri, piece=piece, distance=dist, front=front, point=point)
 
 
 def disk_samples(count):
