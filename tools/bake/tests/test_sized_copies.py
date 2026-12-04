@@ -39,6 +39,8 @@ STRIP = 'XComFracLevelActor_17'         # a fracturing floor strip copied three 
 POD = 'XComLevelActor_350'              # a FogPod (its collision a simple box) copied unevenly: no collision in the game
 LADDER = 'XComLadder_3'                 # a ladder copied half as deep and 0.8 as tall: its size on its mesh component
 LIT_LADDER_AT = [528.0, 670.0, 24.0]    # where the bar's lamps reach a copy of that ladder that its own list lacks
+TABLE = 'XComDestructibleActor_491'     # a pool table, which lists its top in AffectedChildren: copied with it,
+TOP = 'XComDestructibleActor_45'       # both doubled and turned a quarter about the table's place
 COMPONENT_OFFSET = ([0.0, 0.0, 16.0], [0, 4096, 0])
 
 
@@ -133,6 +135,14 @@ class SizedBuild(unittest.TestCase):
             LADDER: dict(actor=LADDER, location=[own(LADDER)[0][0], own(LADDER)[0][1] - 384, own(LADDER)[0][2]],
                          rotation=own(LADDER)[1], label=LADDER + '_copy6', sizeBy=[0.5, 1.0, 0.8]),
         }
+        # the pool table and its top as the editor sizes them together: each doubled in its own axes, the top's place
+        # carried about the table's (both stand unturned)
+        table, top = (native_copy.placed_pose(p, p.by_name[PL + n]) for n in (TABLE, TOP))
+        pivot, turn = [table[0][0], table[0][1] - 480, table[0][2]], [0, 16384, 0]
+        cls.copies[TABLE] = dict(actor=TABLE, location=pivot, rotation=turn, label=TABLE + '_copy7', sizeBy=[2.0, 2.0, 2.0])
+        cls.copies[TOP] = dict(actor=TOP, location=[float(v) for v in np.array(transform(pivot, turn, [2, 2, 2]))
+                                                    @ [*np.subtract(top[0], table[0]), 1.0]][:3],
+                               rotation=turn, label=TOP + '_copy8', sizeBy=[2.0, 2.0, 2.0])
         out = folder / 'out'
         out.mkdir()
         cls.manifest = native_copy.build(native_copy.BuildState(
@@ -278,6 +288,26 @@ class SizedBuild(unittest.TestCase):
                 self.assertAlmostEqual(q.own(qcomp, name), p.own(comp, name) + 192, places=2)
         self.assertEqual(self.sections[STRIP]['columns']['columns'], len(before))
 
+
+    def test_parts_sized_together_about_one_pivot_keep_their_link(self):
+        # the table passes its damage on to its top (AffectedChildren); doubled together, the copies stand 253 apart,
+        # not the 126 the originals do, and the table's copy still lists the top's: the top's place carried by the
+        # table's move, size and turn with it, is where the top's copy stands
+        p, q = self.p, self.q
+
+        def children(pkg, i):
+            e = pkg.exports[i - 1]
+            start = native_copy.legacy_props.props_start(pkg.data, e, pkg.names) - e['off']
+            return native_copy.object_array(native_copy.Walker(pkg), pkg.data[e['off']:e['off'] + e['size']], start,
+                                            'AffectedChildren')
+        self.assertEqual(children(p, p.by_name[PL + TABLE]), [p.by_name[PL + TOP]])
+        apart = np.linalg.norm(np.subtract(self.copies[TOP]['location'], self.copies[TABLE]['location']))
+        self.assertGreater(apart - np.linalg.norm(np.subtract(native_copy.placed_pose(p, p.by_name[PL + TOP])[0],
+                                                              native_copy.placed_pose(p, p.by_name[PL + TABLE])[0])),
+                           native_copy.PART_MATCH)
+        self.assertEqual(children(q, self.clone(TABLE)), [self.clone(TOP)])
+        self.assertEqual(self.sections[TABLE]['parts'], [dict(child=TOP, copy=self.clone(TOP))])
+        self.assertEqual(children(q, q.by_name[PL + TABLE]), [q.by_name[PL + TOP]])        # the original keeps its own
 
     def test_an_uneven_size_of_a_box_collision_is_said_lost_and_an_even_one_or_a_mirror_is_not(self):
         # the game cannot size a box, sphere or capsule unevenly: such a copy gets no collision (EXP-117, F-319)

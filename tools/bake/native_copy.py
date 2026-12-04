@@ -845,16 +845,17 @@ PART_MATCH = 32.0        # how far a part's copy may be from where its parent's 
 
 def copy_children(p, made, m, level):
     """The AffectedChildren a copy keeps from its original: a part of the same assembly (a pool table's top, a van's
-    door) points at that part's copy made in this build, the one standing as far from this copy as the originals stand
-    apart (within PART_MATCH; a rigid move keeps distances), and is dropped when the part wasn't copied with it: the
-    original's parts are the original's. References to anything but the level's actors (a few name archetypes) stay
-    as they are. Returns (children, notes)."""
+    door) points at that part's copy made in this build, the one standing where this copy's move takes the part's
+    original (within PART_MATCH): the original's place carried as this copy is carried, its size and mirror with it
+    (carried), so parts sized or mirrored together about one pivot keep their link. It is dropped when the part wasn't
+    copied with it: the original's parts are the original's. References to anything but the level's actors (a few name
+    archetypes) stay as they are. Returns (children, notes)."""
     import numpy as np
     walker = Walker(p)
     old = p.by_name[PL + m['actor']]
     e = p.exports[old - 1]
     start = legacy_props.props_start(p.data, e, p.names) - e['off']
-    here = np.array(placed_pose(p, old)[0], float)
+    move = carried(placed_pose(p, old), (m['location'], m['rotation'], m.get('sizeBy')))
     out, notes = [], []
     for child in object_array(walker, p.data[e['off']:e['off'] + e['size']], start, 'AffectedChildren'):
         if child == 0 and m.get('staged'):
@@ -862,11 +863,11 @@ def copy_children(p, made, m, level):
         if child <= 0 or p.exports[child - 1]['outer'] != level:
             out.append(child)
             continue
-        apart = float(np.linalg.norm(np.array(placed_pose(p, child)[0], float) - here))
+        there = (move @ np.array([*placed_pose(p, child)[0], 1.0]))[:3]
         best = None
         for other in made:
             if other is not m and p.by_name[PL + other['actor']] == child:
-                off = abs(float(np.linalg.norm(np.array(other['location']) - np.array(m['location']))) - apart)
+                off = float(np.linalg.norm(np.array(other['location'], float) - there))
                 if off <= PART_MATCH and (best is None or off < best[0]):
                     best = (off, other['info']['actor'])
         if best:
