@@ -49,7 +49,7 @@ export function createTestApi({ $, showOpen, precachePictures, pageTables, addVo
                                 recipeOf, recordVolumes, refreshEffects, refreshPickBox, refreshSpawnMarkers, renderer,
                                 resetBaseSpawn, restoreMapBuildings, rockCorners, roomOfSelection, saveBuilder,
                                 savedBuildings, savePrefab, saveProject, select, SESSION, setBinding, setBoxesShown,
-                                setCover, setDiagonalShown, pickedMarks, diagonalGizmo, diagonalWarnings, setEffectsShown, setEffectStays, setGridTool, setLibraryScope,
+                                setCover, setDiagonalShown, pickedMarks, pickMarks, diagonalGizmo, diagonalWarnings, setEffectsShown, setEffectStays, setGridTool, setLibraryScope,
                                 setLightsShown, setLikeness, setMadeLook, setWallFace, matchFace, setNormalEffects, setNormalLights,
                                 setNormalSpawns, setNormalView, setNormalZones, setPickedSpawn, setPickTool, setSnapMode, setSolo,
                                 setSpawnRule, setSpawnsShown, setVolumeBox, setVolumesShown, setVolumeTool, setZones,
@@ -209,10 +209,11 @@ export function createTestApi({ $, showOpen, precachePictures, pageTables, addVo
     zoneGizmo: () => ({ enabled: zoneGizmo.enabled, shown: zoneGizmoHelper.visible, axis: zoneGizmo.axis, mode: zoneGizmo.mode,
                         dragging: zoneGizmo.dragging, at: [zoneProxy.position.x, zoneProxy.position.z, zoneProxy.position.y] }),
     clearMap, clearParts, showClearMap, cleared: () => cleared, clearedParts: () => clearedParts,
-    // the Diagonal cover view (diagonal_wiring.js): on or off, the marks as it shows them, the project's own, the picked,
+    // the Diagonal cover view (diagonal_wiring.js): on or off, the marks as it shows them, the project's own, the picked
+    // (and the marks on some tiles picked, as clicks pick them),
     // and a tile's middle or one of its corner dots in game units (at the tile's floor height `z`), for a check to
     // click at with clientAt
-    diagonalOn: () => diagonalOn, setDiagonalShown, pickedMarks, diagonalGizmo, diagonalHand: () => projectDiagonal,
+    diagonalOn: () => diagonalOn, setDiagonalShown, pickedMarks, pickMarks, diagonalGizmo, diagonalHand: () => projectDiagonal,
     // the warning triangles drawn (KB-22: a mark a streamed level reworks), with their screen points, whether the
     // areas are drawn, and the canvas's tooltip now
     diagonalWarnings,

@@ -21,6 +21,8 @@ browser_smoke.py --only <name> on a server of its own, never the main one.
   the reflection of its box.
 - mirror-builder (stage M): in the prefab builder, a made wall drawn there is mirrored by Alt+X (one undo step) and
   copied mirrored by Shift+Alt+X, and the Size button is dimmed for it with the reason, as in a map.
+- mirror-tiles (the size tool review): Mirror on what the game keeps per tile, picked in its view. Two diagonal cover
+  marks side by side change tiles across the tile line between them, their corners mirrored, full and half kept.
 """
 
 # One of the map's own pieces that sizes plainly: a single-component level piece or static mesh, drawn, not linked to
@@ -527,3 +529,37 @@ def check_builder_mirror(browser, url, open_viewer):
     page.close()
     assert not errors, errors
     return dict(builder=True)
+
+
+# two marks of the project's own put on tiles of the grid (`marks`: [tile, toward, low]), as a project saves them
+PUT_MARKS = """async marks => {
+  const g = viewer.data.tileGrid, c = g.tiles ?? g.origin.map(v => v - 1), at = t => t.map((v, k) => c[k] + [96, 96, 64][k] * (v + 0.5));
+  const s = viewer.editState();
+  s.diagonalCover = { marks: marks.map(([t, toward, low]) => ({ at: at(t), toward, ...(low.length ? { low } : {}) })), removed: [] };
+  await viewer.applyState(s);
+}"""
+MARKS_NOW = "() => viewer.diagonalMarks().filter(m => m.kind !== 'deleted').map(m => [m.key, m.toward, m.low]).sort()"
+
+
+def check_mirror_tiles(browser, url, open_viewer):
+    """Mirror on the things the game keeps per tile, picked in their views: two diagonal cover marks side by side
+    mirrored across the tile line between them change tiles, each with its corners mirrored and its full or half cover
+    kept, as one undo step (review finding 7: each was refused, the other standing on its tile)."""
+    errors = []
+    page = open_viewer(browser, url, errors)
+    result = {}
+    page.evaluate(PUT_MARKS, [[[10, 10, 0], [[-1, -1]], []], [[11, 10, 0], [[1, 1]], [[1, 1]]]])
+    page.evaluate('viewer.setDiagonalShown(true)')
+    assert page.evaluate('k => viewer.pickMarks(k)', ['10,10,0', '11,10,0']) == ['10,10,0', '11,10,0']
+    before, depth = page.evaluate(MARKS_NOW), page.evaluate("() => viewer.gizmo.undoDepth()")
+    page.evaluate('document.activeElement?.blur?.()')
+    page.keyboard.press('Alt+X')
+    swapped = page.evaluate(MARKS_NOW)
+    assert swapped == [['10,10,0', [[-1, 1]], [[-1, 1]]], ['11,10,0', [[1, -1]], []]], (swapped, page.locator('#dragHint').text_content())
+    assert page.evaluate("() => viewer.gizmo.undoDepth()") == depth + 1 and sorted(page.evaluate('viewer.pickedMarks()')) == ['10,10,0', '11,10,0']
+    page.keyboard.press('Control+z')
+    assert page.evaluate(MARKS_NOW) == before
+    result['marks'] = swapped
+    page.close()
+    assert not errors, errors
+    return result

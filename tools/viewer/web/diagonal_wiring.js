@@ -40,7 +40,7 @@ import { clearedParts, data, diagonalCarried, diagonalOn, effectsOn, foreignTemp
          pieces, projectDiagonal, projectMissions, roots, setDiagonalCarried, setDiagonalOnValue, setProjectDiagonal, spawnsOn,
          volumesOn, zonesOn } from './editor_state.js';
 import { CORNERS, KIND_WORDS, TILE_SIZE, addMark, areaWords, builtWords, carryMark, cornerKey, cornerNear, deleteMark,
-         marksNow, heightOf, middleOf, moveMark, ownMarks, resetMark, reworkAreas, reworkWords, reworkedBy, setCorners,
+         marksNow, heightOf, middleOf, moveMark, moveMarks, ownMarks, resetMark, reworkAreas, reworkWords, reworkedBy, setCorners,
          setHalf, tileKey, tileOf, toggleCorner, turnedCorners } from './diagonal_marks.js';
 import { fromOf, isStream } from './piece_records.js';
 import { patchesDropped } from './clear_parts.js';
@@ -388,30 +388,20 @@ export function createDiagonalWiring({ $, camera, controls, flashHint, gizmo, gr
   }
   // The Mirror command (mirror.js, the size tool plan): the picked marks across the world's upright plane square to
   // `axis` (0: x, 1: y) through the tile line or tile middle halfway across their tiles, so tiles land on tiles: each
-  // to its mirrored tile, its corners the mirrored ones; one undo step. False with nothing picked here.
+  // to its mirrored tile, its corners the mirrored ones, full or half as they were; one undo step. The marks move
+  // together (diagonal_marks.js moveMarks), so two picked marks may change tiles; a mark that isn't picked keeps its
+  // tile. False with nothing picked here.
   function mirrorPicked(axis) {
     if (!editable() || !picked.size) return false;
     if (axis > 1) { flashHint('A diagonal cover mark belongs to its tile: Mirror X or Y mirrors it'); return true; }
     const list = marks().filter(x => picked.has(x.key) && x.kind !== 'deleted' && !withCopy(x));
     if (!list.length) { flashHint('A mark a copy carries goes with the copy: mirror the copy'); return true; }
     const span = list.map(m => m.tile[axis]), sum = Math.min(...span) + Math.max(...span);
-    const toTile = t => { const out = [...t]; out[axis] = sum - t[axis]; return out; };
-    let next = projectDiagonal;
-    // (each moved once its mirrored tile is free, a tile having one mark)
-    const waiting = list.filter(m => tileKey(toTile(m.tile)) !== tileKey(m.tile));
-    for (let progress = true; waiting.length && progress;) {
-      progress = false;
-      for (const m of [...waiting]) {
-        const moved = moveMark(data, next, corner(), m.tile, toTile(m.tile), diagonalCarried);
-        if (moved) { next = moved; waiting.splice(waiting.indexOf(m), 1); progress = true; }
-      }
-    }
-    if (waiting.length) { flashHint('Not mirrored: a mark would land on a tile that has another mark'); return true; }
-    for (const m of list) {
-      const turned = setCorners(data, next, corner(), toTile(m.tile), mirroredToward(m.toward, axis), diagonalCarried, mirroredToward(m.low, axis));
-      if (turned) next = turned;
-    }
-    commit(next, `Mirrored ${list.length === 1 ? 'the mark' : `${list.length} marks`} across ${axis === 0 ? 'X' : 'Y'}`, list.map(m => tileKey(toTile(m.tile))));
+    const moves = list.map(m => ({ from: m.tile, to: m.tile.map((v, k) => (k === axis ? sum - v : v)),
+                                   toward: mirroredToward(m.toward, axis), low: mirroredToward(m.low, axis) }));
+    const next = moveMarks(data, projectDiagonal, corner(), moves, diagonalCarried);
+    if (!next) { flashHint('Not mirrored: a mark would land on a tile that has a mark not picked'); return true; }
+    commit(next, `Mirrored ${list.length === 1 ? 'the mark' : `${list.length} marks`} across ${axis === 0 ? 'X' : 'Y'}`, moves.map(v => tileKey(v.to)));
     return true;
   }
   function deletePicked() {
@@ -739,6 +729,8 @@ export function createDiagonalWiring({ $, camera, controls, flashHint, gizmo, gr
            pickedMarks: () => [...picked], diagonalWarnings: () => ({ badges: badges.map(b => ({ key: b.key, streams: [...new Set(b.hits.map(h => h.stream))],
                                                                                     screen: projector()(b.point) })),
                                                                   areas: layer.children.some(o => o.userData.reworkArea), title: renderer.domElement.title }),
+           // (for the browser checks: the marks on these tiles picked, as clicks in the view pick them)
+           pickMarks: keys => { if (diagonalOn) repick(keys); return [...picked]; },
            refreshDiagonal: refresh, setDiagonalShown, startDiagonalPlacing,
            stopDiagonalPlacing };
 }

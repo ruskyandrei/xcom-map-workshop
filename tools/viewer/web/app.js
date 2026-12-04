@@ -835,7 +835,7 @@ const { lightButton, setNormalView, syncLights, viewByKey } = createViews({
 // deleted, the Add panel's Diagonal cover entry and its placing, its panel; after
 // the views, whose switches it calls.
 const { deletePicked, markClip, diagonalClick, diagonalEntries, diagonalGizmo, diagonalKey, drawDiagonal, hoverDiagonal,
-        diagonalWarnings, mirrorPicked, pickedMarks, setDiagonalShown, startDiagonalPlacing, stopDiagonalPlacing } = createDiagonalWiring({
+        diagonalWarnings, mirrorPicked, pickedMarks, pickMarks, setDiagonalShown, startDiagonalPlacing, stopDiagonalPlacing } = createDiagonalWiring({
   $, camera, controls, flashHint, gizmo, groundAt: (x, y, fromZ) => groundAt(x, y, fromZ), lightButton, pickables, projector,
   projectsAvailable, rayAt, renderer, restingHint: () => restingHint(), select, setEffectsShown,
   setLightsShown, setSpawnsShown, setVolumesShown, setZonesShown, stopPickBox, world });
@@ -1073,7 +1073,7 @@ async function startScene({ parameters, familiesAsked, mapName, opening }) {
   // a copy carried from the last map or prefab: the hint says once that Ctrl+V places it here (clipboard.js)
   announceCarried();
   window.viewer = createTestApi({
-    setDiagonalShown, pickedMarks, diagonalGizmo, diagonalWarnings, showOpen, precachePictures,
+    setDiagonalShown, pickedMarks, pickMarks, diagonalGizmo, diagonalWarnings, showOpen, precachePictures,
     pageTables: () => ({ meshes: geometryCache.size, materials: materialCache.size, textures: texturePromises.size, records: libraryRecords.size }),
     $, addVolumes, addWallOpening, allBuildings, applyPrefabDocument, applyState, bombHelperFix, boxOf, BUILD_TOOLS, pickAll, sizeHandleScreens, typedSize, resetSize, sizeWhy,
     builderDocument, builderRecords, buildingsFromVolumes, camera, changes, choosePrefab, chosenStorey, clearMap,
