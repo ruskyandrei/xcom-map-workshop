@@ -1507,8 +1507,10 @@ def add_walls(g, p, items, grid, bake=True):
         wall_box = [v for k in range(3) for v in (lo[k], hi[k])]
         shadow, sm = None, None
         if bake:
-            atlas = atlas_size(p, comp_old)
-            # (at its donor's density, as before; its own textures are no larger than the game's largest, its ring in)
+            # (at its donor's density, as before; its own textures are no larger than the game's largest, its ring in;
+            # a made shape at its own density: its donor is any plain piece, often a stage's plate of a small atlas,
+            # which would squeeze a large shape's lightmap to a few texels, F-310)
+            atlas = None if is_shell else atlas_size(p, comp_old)
             out['lightmapRect'] = fit_rect(fit_rect(out['lightmapRect'], atlas), (OWN_MAX - 2, OWN_MAX - 2))
             light = own_light(g, p, comp_old, out['lightmapRect'])
             if dominant and dominant['source']:

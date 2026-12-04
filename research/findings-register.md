@@ -6592,6 +6592,75 @@ the painted colours of 958 placings on 21 maps; `research/evidence/made-shells-p
   BlendZ_Mask read on UV 1, the lightmap channel of those meshes, and needs two UV channels.
 - **What follows.** A made mesh's second channel is its lightmap's, so the kit's mask can't be reused on it.
 
+### F-307: A made shape copied from a hidden donor was hidden in the battle
+**Verified** (4 December 2026: EXP-111's first map, readback `getall XComLevelActor bHidden`; its second map
+after the fix.)
+- **Seen.** On the S0 join's prefab test none of the three made shapes was drawn, neither the roof, the probe nor
+  the vault. Their actors read `bHidden = True`, and so did the blank stage's own floor plates; the shapes' collision
+  still bent the move range round them.
+- **Cause.** A made shape is written on a copy of a plain piece. The blank stage hides its floor plates, which is
+  where the shapes took their donor (CB2_MP_Blank `XComLevelActor_1`), and the copy kept its donor's `bHidden`.
+- **Fix** ([native_copy.py](../tools/bake/native_copy.py) `show_copy`): a made shape's or ground shape's copy is
+  written shown, whatever its donor was. On the second map every made shape's actor read `bHidden = False` and drew.
+
+### F-308: The battle meets a made shape's collision pieces, not its drawn triangles
+**Verified** (4 December 2026: EXP-111, the probe on the first map, its panel drawn on the second.)
+- **Seen.** Three places, each made to tell the two apart:
+  - A panel with no collision, drawn on the second map. A soldier walked straight through it with no cover
+    (`m_bInCover` False, value 0), and an alien behind it was shot at 100 per cent.
+  - A box of collision with nothing drawn. A soldier beside it had cover 50 on its side (flags 0x101), the path
+    went round it, and an alien behind it was not offered as a target.
+  - A vault with its collision. It was walked into by its open end, and from inside the path went out by that end
+    rather than through a side; there was cover 50 inside along both walls.
+- **What follows.** A made shape's collision pieces are what moves, cover and sight meet; its drawn triangles count
+  for nothing there. A shape's hull must follow what is drawn, as the play checks' P4 measures, and F-296's
+  simple-collision rule holds for made shapes too.
+
+### F-309: A path given by its points shaded in flat facets along it
+**Fixed** (4 December 2026: EXP-111's second map, E1c; not played again.)
+- **Seen.** The made roof follows the scout's rim, a path of 30-odd points along a curve. It was lit in hard facets
+  across the path, one tone to each run, with the highlight filling whole facets. The shell's skin beside it shaded
+  smoothly.
+- **Cause.** Every path point not rounded was a mitre (a crease): each run kept its own normals and its own lightmap
+  chart. A profile's points, by contrast, are smooth where the line turns by 30 degrees or less.
+- **Fix** ([made_shell_sweep.py](../tools/bake/made_shell_sweep.py)): a path point left without a corner is smooth
+  where the path turns by 30 degrees or less (`SMOOTH_ANGLE`, the profile's), and a mitre beyond that.
+  `corner: 'smooth'` and `'mitre'` say it outright. Across a smooth point the normals are shared, the texture runs
+  along the middle line and the chart goes on. A closed path that is smooth where it starts takes the repeat nearest
+  its skin's that goes round a whole number of times, so the texture meets itself (the ring's join, T4).
+
+### F-310: A made shape's lightmap was squeezed to its donor's atlas
+**Fixed** (4 December 2026: the shape checks' L2 on EXP-111's second map; not played again.)
+- **Seen.** The checks found every made shape lit at about half the game's pieces' density beside it: 0.09 to 0.10
+  texels a unit against 0.21 to 0.23. The ring's three meshes were down to 0.000 to 0.015. Each ring mesh's lightmap
+  was 1 by 64 texels, its charts under a texel wide, which L1 counts as charts bleeding into each other.
+- **Cause.** The Build fits a made piece's lightmap rectangle into its donor's atlas, which keeps a made wall at its
+  donor's density. A shape's donor is any plain piece, here the blank stage's floor plate with a small atlas.
+- **Fix** ([frac_walls.py](../tools/bake/frac_walls.py)): a made shape keeps its own rectangle at its own density, up
+  to the game's largest texture.
+
+### F-311: A made vault too low inside gives no floor under it
+**Verified** (4 December 2026: EXP-111's second map, E3c.) F-71's rule holds for made shapes.
+- **Seen.** E3's vault (legs 24, crown 128, two tiles wide) could not be entered. The cursor at the bottom stop
+  landed on its top, and no move into it was made from either open end. The S0 vault (crown 224) was walked into on
+  the first map.
+- **Cause.** Over its tiles' middles the arch stands about 116 over the ground, under the roughly 150 a soldier needs
+  (F-71). The game gives those tiles no floor.
+- **What follows.** A made shape meant to be walked under needs 150 clear over the middle of every tile in it. The
+  specimen is made again taller (E3 again).
+
+### F-312: The made roof's edge stood proud of the side shell as a lip
+**Open** (4 December 2026: EXP-111's second map, E1b; the seam check G4 on the same build.)
+- **Seen.** The made roof sweeps along the rim of the small scout's side shell. Along the whole join its lower edge
+  stands out as a thin ledge, with its thickness showing; over the turn it overhangs. No sky shows through the join.
+- **Measured.** G4 on the build gives the seam between the roof and the shell a step of 7.0 between near-parallel
+  faces, one entering the other by 5.5, at 36 degrees.
+- **Cause.** The game's own dome is an open sheet lying on the skin 0.2 to 8.8 off it, its seam hidden by the
+  overlap (F-295). The made roof is a closed band 12 thick, so at the rim its edge face shows. Its rim also follows
+  a hand-smoothed copy of the line (offline fit: 0.2 to 6.6 under the skin).
+- **Fix to make.** Carry the section on from the shell's own edge (stage S4's `carry_on`), as an open sheet or
+  thinning to nothing at the rim; then E1 again.
+
 ## Performance in the game
 
 ### F-293: Tall sight-blocking pieces in open ground multiply Long War v3's flank checks, so moves stutter with a squadsight soldier

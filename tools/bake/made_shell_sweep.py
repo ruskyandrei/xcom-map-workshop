@@ -1,9 +1,11 @@
 """A made shape's sweep (made shells plan, 3.1): a profile carried along a path, in the part's own frame.
 
   path      {closed, points [[x, y, z, {corner?, radius?, scale?, roll?}] ...]}: a line in space. At each of its
-            points the two runs meet: corner 'mitre' (the default) on the bisecting plane (an outside corner a hip,
-            an inside one a valley); corner 'round' by an arc of `radius` tangent to both runs, cut into chords by
-            the shape's tolerance and smooth all along it. The profile there is scaled by `scale` (a taper) and
+            points the two runs meet on the bisecting plane: corner 'mitre' a crease there (an outside corner a hip,
+            an inside one a valley), corner 'smooth' shaded and textured on across it (a curve given by its points);
+            left out, smooth where the path turns by SMOOTH_ANGLE or less and a mitre where it turns more, as a
+            profile's point is; corner 'round' by an arc of `radius` tangent to both runs, cut into chords by the
+            shape's tolerance and smooth all along it. The profile there is scaled by `scale` (a taper) and
             turned by `roll` (degrees, counter-clockwise seen looking back along the path); a rounded corner's arc
             takes its point's scale and roll all along it.
   profile   made_shell_profile.py's numbers: u across, v up, its surface facing its right
@@ -21,9 +23,10 @@ points, so the two runs share them and close without a gap or an overlap. A path
 keeps the profile exact on every run; one that also climbs keeps it within a twist along the run after the turn.
 
 The texture runs along the path: u is the distance along each run's own line from the path's start, over its skin's
-repeat, so it restarts in step at each mitre and lies unstretched on every face; along a rounded corner it is the
-distance along the path's middle line, so it runs on without a break (pressed on the inside of the bend, drawn out on
-the outside). Across the profile it runs by its bands. The lightmap has a chart for each smooth run of the profile on
+repeat, so it restarts in step at each mitre and lies unstretched on every face; along a rounded corner and across a
+smooth point it is the distance along the path's middle line, so it runs on without a break (pressed on the inside of
+the bend, drawn out on the outside). A closed path smooth where it starts takes the repeat nearest its skin's that goes
+round it a whole number of times, so the texture meets itself where it began. Across the profile it runs by its bands. The lightmap has a chart for each smooth run of the profile on
 each smooth stretch of the path (a crease, a mitre or an end starts a new one), unrolled: its length along the path by
 its length up the profile. A run longer than the lightmap can hold in one chart (max_run) is cut into equal runs.
 
@@ -32,6 +35,8 @@ import math
 
 import made_shell_profile as prof
 import outline
+
+SMOOTH_ANGLE = prof.SMOOTH_ANGLE    # a path point left without `corner` is smooth where its path turns by this or less
 
 
 def _sub(a, b):
@@ -78,7 +83,9 @@ def arc_steps(radius, angle, tolerance):
 
 def _rounded(pts, opts, closed, tolerance):
     """The path's points with each rounded corner made an arc: (points, options, smooth flags), every point of an
-    arc smooth. ProfileError where a radius is too large for the runs beside it."""
+    arc smooth, a point 'smooth' smooth, one left without a corner smooth where the path turns by SMOOTH_ANGLE or
+    less, an open path's ends and the rest mitres. ProfileError where a radius is too large for the runs beside
+    it."""
     n = len(pts)
     tangents = [0.0] * n
     arcs = {}
@@ -112,7 +119,7 @@ def _rounded(pts, opts, closed, tolerance):
         if i not in arcs:
             out_pts.append(pts[i])
             out_opts.append(opts[i])
-            smooth.append(False)
+            smooth.append(_smooth_point(pts, opts, i, closed))
             continue
         t_in, t_out, angle, r, d = arcs[i]
         p = pts[i]
@@ -135,6 +142,19 @@ def _rounded(pts, opts, closed, tolerance):
         out_opts.pop()
         smooth[0] = smooth[0] or smooth.pop()
     return out_pts, out_opts, smooth
+
+
+def _smooth_point(pts, opts, i, closed):
+    """Whether a point that is not rounded is smooth: 'smooth' yes, 'mitre' no, left out by how far the path turns
+    there; an open path's ends never."""
+    n = len(pts)
+    if not closed and i in (0, n - 1):
+        return False
+    corner = opts[i].get('corner')
+    if corner in ('smooth', 'mitre'):
+        return corner == 'smooth'
+    t_in, t_out = _unit(_sub(pts[i], pts[i - 1])), _unit(_sub(pts[(i + 1) % n], pts[i]))
+    return math.degrees(math.acos(max(-1.0, min(1.0, _dot(t_in, t_out))))) <= SMOOTH_ANGLE
 
 
 def _divided(pts, opts, smooth, closed, max_run):
@@ -279,8 +299,8 @@ def check(part, skins, what):
             raise prof.ProfileError('option', '%s: path point %d has options this editor does not know: %s'
                                     % (what, k, ', '.join(unknown)))
         corner = o.get('corner', 'mitre')
-        if corner not in ('mitre', 'round'):
-            raise prof.ProfileError('corner', "%s: path point %d's corner is 'mitre' or 'round'" % (what, k))
+        if corner not in ('mitre', 'round', 'smooth'):
+            raise prof.ProfileError('corner', "%s: path point %d's corner is 'mitre', 'smooth' or 'round'" % (what, k))
         if corner == 'round' and not (prof._num(o.get('radius')) and 0.5 <= o['radius'] <= 1e5):
             raise prof.ProfileError('corner', "%s: path point %d is rounded: its radius is 0.5 to 100,000" % (what, k))
         if 'radius' in o and corner != 'round':
@@ -354,7 +374,7 @@ def build(part, out, skins, tolerance, index, max_run=None):
         fa, fb = path.frame(r['a'], r), path.frame(r['b'], r)
         for e in edges:
             skin = skins[e['skin']]
-            ru, _ = _repeat(skin)
+            ru = _round_repeat(path, _repeat(skin)[0])
             ou, ov = _offset(skin)
             corners = [joints[r['a']][e['a']], joints[r['a']][e['b']], joints[r['b']][e['b']], joints[r['b']][e['a']]]
             us = [path.u_at(k, 0, corners[0]), path.u_at(k, 0, corners[1]),
@@ -519,6 +539,15 @@ def _turned_end(path, which, degrees, edges, runs, skins, tolerance, out, index,
                 out.chart(back, angle * reach, runs[e['run']])
                 out.quad(list(reversed(corners)), [_mul(n, -1.0) for n in reversed(normals)], e['skin'],
                          list(reversed(uv)), back, list(reversed(cuv)))
+
+
+def _round_repeat(path, ru):
+    """The repeat along a closed path that is smooth where it starts: its length over the nearest whole number of
+    `ru`, so the texture comes round to where it began without a jump (T4); else `ru`."""
+    if not (path.closed and path.smooth and path.smooth[0]) or ru <= 0:
+        return ru
+    length = path.s[-1]
+    return length / max(1, round(length / ru))
 
 
 def _repeat(skin):

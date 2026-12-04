@@ -317,6 +317,52 @@ class Curves(unittest.TestCase):
         self.assertTrue(all(len(v) == 1 for v in us.values()))
         self.assertEqual(len([k for k in faces.charts if k[0] == 'sweep']), 4)
 
+    def test_a_path_given_by_its_points_shades_and_textures_on_across_small_turns(self):
+        # a quarter circle given as nine points (each turns 11.25 degrees): smooth at each, so one normal and one u at
+        # each of its points; the same points marked 'mitre' are creases, each run its own chart
+        pts = [[300 * math.sin(math.radians(a)), 300 - 300 * math.cos(math.radians(a)), 0] for a in range(0, 91, 11)]
+        bent = dict(ROUNDED, path=dict(closed=False, points=pts))
+        path = made_shell_sweep.Path(bent['path'], 1.5)
+        self.assertEqual(path.smooth, [False] + [True] * (len(pts) - 2) + [False])
+        self.assertEqual(set(path.stretch), {0})
+        faces = made_shell.faces_of(dict(skins=[SKIN], parts=[bent]))
+        normals, us = {}, {}
+        for poly in faces.polys:
+            if poly['chart'][0] != 'sweep':
+                continue
+            for p, n, uv in zip(poly['points'], poly['normals'], poly['uv0']):
+                key = (tuple(round(v, 4) for v in p), poly['chart'])
+                normals.setdefault(key, set()).add(tuple(round(v, 5) for v in n))
+                us.setdefault(key, set()).add(round(uv[0], 5))
+        self.assertTrue(all(len(v) == 1 for v in normals.values()))
+        self.assertTrue(all(len(v) == 1 for v in us.values()))
+        mitred = [p[:3] + [dict(corner='mitre')] for p in pts[:-1]] + [pts[-1]]
+        path = made_shell_sweep.Path(dict(closed=False, points=mitred), 1.5)
+        self.assertEqual(path.smooth, [False] * len(pts))
+        self.assertEqual(len(set(path.stretch)), len(pts) - 1)
+        # a turn of more than 30 degrees left without a corner stays a mitre; 'smooth' makes it smooth
+        sharp = [[0, 0, 0], [400, 0, 0], [400, 400, 0]]
+        self.assertEqual(made_shell_sweep.Path(dict(closed=False, points=sharp), 1.5).smooth, [False, False, False])
+        sharp[1] = sharp[1] + [dict(corner='smooth')]
+        self.assertEqual(made_shell_sweep.Path(dict(closed=False, points=sharp), 1.5).smooth, [False, True, False])
+
+    def test_a_closed_smooth_path_brings_its_texture_round_whole(self):
+        # a ring of 24 points (each turns 15 degrees: smooth), 300 round: its repeat the nearest to the skin's that goes
+        # round a whole number of times, so where it closes the u of the end and the start differ by whole repeats
+        ring = [[300 * math.cos(math.radians(a)), 300 * math.sin(math.radians(a)), 0] for a in range(0, 360, 15)]
+        part = dict(ROUNDED, path=dict(closed=True, points=ring))
+        part.pop('ends', None)
+        faces = made_shell.faces_of(dict(skins=[SKIN], parts=[part]))
+        us = {}
+        for poly in faces.polys:
+            if poly['chart'][0] != 'sweep':
+                continue
+            for p, n, uv in zip(poly['points'], poly['normals'], poly['uv0']):
+                us.setdefault((tuple(round(v, 4) for v in p), tuple(round(v, 3) for v in n)), []).append(uv[0])
+        jumps = [max(abs(a - b - round(a - b)) for a in u for b in u) for u in us.values()]
+        self.assertLess(max(jumps), 1e-6)
+        self.assertTrue(any(max(u) - min(u) > 0.5 for u in us.values()))      # (the start: u 0 and u whole)
+
     def test_a_rounded_corner_is_watertight_and_closed_by_its_ends(self):
         count = _edges(made_shell.faces_of(dict(skins=[SKIN], parts=[ROUNDED])))
         self.assertEqual([k for k, n in count.items() if n != 2], [])
