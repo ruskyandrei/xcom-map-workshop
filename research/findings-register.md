@@ -2123,6 +2123,39 @@ What was read afterwards:
 
 ## Tiles, cover and placement
 
+### F-326: An invisible ladder, a hidden XComLadder made from a recipe, climbs as the game's own in its three animations
+**Verified** (5 December 2026: [EXP-122](experiments/EXP-122-invisible-ladders.md), two hidden runs on URB_Bar).
+What a climb with no ladder to see needs, and where the game's own ladders stand: the invisible ladder plan, its
+census ([ladder-census-2026-12-05.md](evidence/ladder-census-2026-12-05.md)) and its read of the exe
+([research/native/ladder-links.md](native/ladder-links.md)).
+- **The climb reads no look.** The link step (`0x777580`) and the climb's action read the ladder's place, facing,
+  height (`GetHeight`, its mesh's bounds), `eType` and `LoopAnimations`. Nothing reads whether it is drawn or
+  collides, or what its tag is. Long War's patches already hold 79 hidden ladders, byte for byte the same in every
+  copy.
+- **The recipe.** A hidden `XComLadder` with no archetype and its collision off (`bCollideActors` False; its
+  component's `CollideActors` and `BlockRigidBody` False). It stands on a box mesh of its own height with no
+  BodySetup and no scale anywhere (F-322, F-319), and saves Long War's properties in their order. Its component has
+  the 46-byte empty tail: Long War's 4-byte one stopped a map loading (F-79). It saves its `eType` for a pipe or a
+  lift ([hidden_ladders.py](../tools/bake/hidden_ladders.py)).
+- **Three animations.** `eType` picks the soldier's climb: the game's ladder (none saved), the drain pipe, or the
+  alien lift. The lift's ride effects (`FX_Alien_Air_Lift` Up and Down) are cooked in TacticalResources_SF, which
+  every battle loads.
+- **Where the game's ladders stand.** Of 453, 403 have their place within 2 units of their foot tile's middle along
+  their facing (441 across). 440 face a quarter turn, and 10 more are within 8 rotator units of one. A new invisible
+  ladder starts so, then moves freely.
+- **Played.** All eleven of EXP-122's ladders took a soldier to their tops:
+  - the ladder, the drain pipe and the alien lift;
+  - 1, 2, 3, 5, 6 and 10 storeys, and one 300 high;
+  - onto the editor's invisible floors, and onto URB_Bar's roof behind its parapet, with the top at the roof and a
+    storey over it;
+  - one at its foot tile's edge, and one turned an eighth (onto the tile it faces, diagonally);
+  - again after a save and a load.
+
+  Each wall climb counted as the bar's own ladder of that height, so each took its own column. A shot through one's
+  column was not stopped.
+- **Not seen.** The climbs' animations, the parapet get-off and the lift's beam: every move was over before a hidden
+  run's first picture. A climb down was not told from a drop, since the game's drops reach 10 storeys.
+
 ### F-323: A sized door opens and is walked through as the game's own, and a sized body rests at its size
 **Verified** (4 December 2026: [EXP-119](experiments/EXP-119-sized-doors-ladders-bodies.md) run 1, checks 3 to 6).
 How the game takes doors and physics assets sized, which none of its maps does.
@@ -2137,7 +2170,7 @@ How the game takes doors and physics assets sized, which none of its maps does.
   - both drawn at their sizes, resting on the ground;
   - a grenade between them moved neither, to the last digit of their places, as unsized bodies lie still in a blast
     ([EXP-118](experiments/EXP-118-mirrored-bar.md) check 6).
-- **Ladders:** F-322, F-325.
+- **Ladders:** F-322, F-325, F-326, F-327.
 
 ### F-319: A piece sized unevenly whose collision is a simple box, sphere or capsule collides with nothing
 **Fixed offline: the Build warns** (4 December 2026: [EXP-117](experiments/EXP-117-sized-pieces.md) run 1, checks 5
@@ -6600,6 +6633,18 @@ Nothing in the editor is wrong; a report for Long War's team is kept in `private
 
 ## Toolchain
 
+### F-327: A one-storey invisible ladder would have climbed down from its foot
+**Verified** (5 December 2026: found reading the exe for the invisible ladder plan, fixed before
+[EXP-122](experiments/EXP-122-invisible-ladders.md), whose L8 climbed up and back). A fault the toolchain would have
+had, by the game's rule.
+- **Cause.** The climb's action tells up from down by where the unit starts (`IsAtBottom`). It climbs up when he
+  stands below the ladder's place + 40, which a ladder can only give where `GetHeight` is over 80. A one-storey
+  ladder (64) as tall as its climb would read its foot as its top.
+- **Fixed.** The Build's box mesh stands 30 over the ladder's height, so the game reads `GetHeight` as the height +
+  32 (its bounds grown by 1 each way): `ladders.PATH_OVER`, the twin `pathHeight`. The compiler and the page count
+  its ends at that height, so a one-storey climb reads 96.
+- **Played.** L8, one storey onto an invisible floor: up onto it, and down again to its foot.
+
 ### F-325: A ladder sized taller played its donor's climb and jumped the rest
 **Verified** (5 December 2026: a user's video of a built map, two drain pipes sized 2.11 as tall and one 2.13; the
 fix played by hand the same night in a build of that project, [EXP-121](experiments/EXP-121-sized-pipes.md): each
@@ -6627,9 +6672,13 @@ climb's length.
   - The climb is not the whole rule. The game picks the get-off by a check of its own at the top
     (`DoClimbOverCheck`, native), and a ladder over a parapet climbs higher than its roof: URB_Bar's 448 ladder has 4
     loops for a roof 378 up.
+- **Over a parapet** the game's get-off rises the same and drops a storey (`StopB`), so there the climb needs a
+  storey more. Since 5 December the Build looks for a parapet at each climb's top, by the game's own two lines, and
+  counts that storey (native_copy.py `ladder_parapets`; the census: 372 of the game's 389 ladders and pipes fit). In
+  [EXP-122](experiments/EXP-122-invisible-ladders.md) invisible pipes up URB_Bar's wall ended on its roof behind the
+  parapet.
 - **What is left.** The climb still ends set at its end, up to about half a storey up or down, as the game's own
-  climbs do where a roof is not a whole number of storeys up; over a parapet, a copy sized to a roof whose climb
-  rounds down may stop up to a storey short.
+  climbs do where a roof is not a whole number of storeys up.
 
 ### F-322: Long War's map patches set a sized ladder back to its own size when the battle loads
 **Verified** (4 December 2026: [EXP-119](experiments/EXP-119-sized-doors-ladders-bodies.md) runs 1 and 2). A fault

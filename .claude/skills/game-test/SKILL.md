@@ -151,10 +151,21 @@ Places are world units; a tile is 96 wide and tile centres sit 96 apart (read re
   where the move started to where it ended, not the path: a walk round a wall reads the same as one straight across
   it (F-272). To see the path, `console DebugPaths original 1 | DebugPaths final 1` draws the tile path (green) and
   the line walked; `aim` at the destination and take a shot before ordering the move. A move is over in a second or
-  two, too fast for shots or readbacks during it.
+  two, too fast for shots or readbacks during it, slomo or not (EXP-122 tried 0.05 to 0.25, set before the click: a
+  slomo sent in the same moment as the click loses the click).
+- **Order a move only by `goto`, or by the right-click inside `aim`'s own steps.** `aim` puts the camera back when it
+  ends, so a click sent afterwards in a `send` of its own lands on another tile: in EXP-122 four soldiers went 15 to 18
+  tiles the wrong way and woke pods.
+- **Which ladder he climbed**: "moved N tiles" for a climb grows with its height (on LWR 2.x: 1 storey 1, 2 storeys
+  1, 3 storeys 2, 5 storeys 3, 6 storeys 4, 10 storeys 6). Order a soldier up the map's own ladder of the same height
+  and compare: a way round by another ladder reads more. Going down, the game's drops reach 10 storeys, so only a
+  climb down from higher than that tells a ladder from a drop. A soldier left on a ladder's top tile blocks the next
+  climb there.
 - **Storeys**: `--floor 0` is the ground and the inside of a building (its roof is cut away for the pick); roofs and
   upper storeys need a higher one, and the game takes the ladder or stairs by itself. Read the height `aim` reports
-  to see which storey a number is on that map. Aim at an upper storey from within about ten tiles.
+  to see which storey a number is on that map. Aim at an upper storey from within about ten tiles. The count stops at
+  the map's highest (URB_Bar: 3, `m_iMaxFloor`): there it picks whatever is highest under the cursor, a roof or a
+  platform 640 up alike.
 - **Put a soldier somewhere at once**: `aim <out> <x> <y> "console TeleportToCursor"`, then `key TAB` round to him
   again (his paths are stale until he is reselected).
 - **Aliens**: `aim <out> <x> <y> "console DropSectoid"` (also DropMuton, DropThinMan, DropFloater and the rest of
