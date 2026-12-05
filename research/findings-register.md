@@ -12,6 +12,13 @@ Statuses:
 
 ## Open now
 
+- F-335 (5 December, the EXALT missions plan's A-R4, read offline): a data recovery's hold areas each have a
+  `PointInSpace` the script's camera looks at and lifts the fog round (`pisTransmitter`, `pisDataRelay`), which the
+  export's capture group leaves out, so a moved hold area keeps its camera and reveal at the old place. Not fixed.
+- F-330 (5 December, the EXALT missions plan's A-R6, read offline): a clear of the triggers switches off the four
+  `Array<N>Proximity` listeners of every covert extraction level, whose chains are what start the arrays' wave sets
+  (the wave system watches the Activate Remote Event action itself), so a cleared covert extraction gets no array
+  reinforcements. Not fixed, not played.
 - F-293 (2 December, a user's report on a generated farm map, reproduced from its save): Long War v3's flank sync
   repeats line-check sight tests for every enemy pair when the squad has a squadsight soldier; 44 tall hay bales
   scattered in open ground more than doubled its cost and moves stuttered. Nothing to fix in the editor; the way round
@@ -555,6 +562,159 @@ new strip before the fix, the usual angle after).
 - **Likely cause.** The tile writer's occupancy test for the block takes its +X face, which lies on the tile line,
   as inside the next tile. Older cover blocks would do the same: the size bound raised by the fixes batch plan's D2
   does not touch the tiles' writer.
+
+### F-337: A map of several landings shows only the played group's Skyranger and removes the other evac volumes
+**Read** (5 December 2026, the Skyranger place plan's Part A read 1 and the EXALT missions plan's A-R2;
+[audit_missions.py](../tools/upk/audit_missions.py) `--intro` over the 105 maps with a landing that the LWR v3 lab
+copy's records play, [exalt-missions-census-intro.json](evidence/exalt-missions-census-intro.json); not played).
+- **One landing** (72 maps): the map's own Kismet hides its landing and grounded Skyranger on `CIN_HideForIntro` (by
+  the prefab instances, or the frame, mesh and emitter) and shows them on `CIN_IntroFinished`; 90 maps hide a
+  Skyranger so, some a lamp post or trees with it.
+- **Several landings** (33 maps, every one): every landing and Skyranger is hidden for the intro; the intro's
+  `CIN_IntroFinished`, `CIN_IntroFinished1` or `CIN_IntroFinished2` (its group 0, 1, 2) shows only that group's landing
+  and Skyranger, destroys the other groups' evac volumes and turns their Skyranger sounds off. The other Skyrangers
+  stay hidden through the battle. This answers F-98's open question (CsmallScout_Farm's three Skyrangers are reached
+  through the prefab instances in its `Group0` to `Group2` lists).
+- **Hiding a prefab instance.** The game's `PrefabInstance` declares a native `SetHidden` of its own (Engine,
+  decompiled; the 2011 UDK's has none), which `SeqAct_ToggleHidden` reaches through `Actor.OnToggleHidden`; so hiding a
+  landing's or Skyranger's prefab instance is how the maps hide its pieces. What the native does is not read.
+- **For the plans.** On a built map the played landing's evac volume is the only one left after the intro, whichever
+  group plays; a project's zones that keep several of the map's landings keep this script (the Skyranger plan's S7,
+  D1; the EXALT plan's B3).
+
+### F-336: Long War v3's side of the two EXALT kinds: no landing mutator, the operative's start, pods, its AI
+**Read** (5 December 2026, the EXALT missions plan's A-R7; Long War Rebalance v3 beta 22's `XComLZMutator.u`,
+`XComGame.upk` and `LWRebalance.u`, decompiled from copies of the lab3 copy's packages; not played).
+- **Landing.** `XComLZMutator.PostLevelLoaded` adds the map packs' landing lines, then stops for mission type 5 or 6
+  (and council types 3 and 4) with "Disabled for MissionType", as 2.x does: no Long War line, a map pack's included,
+  plays on these kinds; `HideDropShip` and the Hold the Line landing do not run.
+- **The operative's start** (`XComSpawnMutator.InitOpStartLoc`): the points of unit type 10; only when there is exactly
+  one does Long War keep pods 2,048 units from it (`OP_PROXIMITY` 32 in steps of 64). Two or more switch the check off.
+- **Pods and hold areas** (`IsInsideCaptureVolume`, type 6, `AVOID_CAPTURE_ZONES = true`): a pod place inside a capture
+  volume by `EncompassesPoint` is refused; v3 also refuses a place with no walking route to XCOM's landing
+  (`CanWalkToXCOM`).
+- **Arrays:** three switched on (F-331); `XGBattle_SPCovertOpsExtraction` is the 2.x class byte for byte.
+- **Its EXALT AI** (`LWR_AlienMoves`): EXALT's units are held within 12 tiles across the floor of the active hold
+  area's `Location` (data recovery) or of every switched-on array (covert extraction) (`LeashAnchors`, `LeashCheck`);
+  "the hacker" heads into the active hold area, tested by `EncompassesPoint` at its feet and 96 units up
+  (`InHackZone`). So where the objectives stand shapes how EXALT moves.
+- **Display names.** Nothing matches "(Covert Extraction)" or "(Capture and Hold)" but a settings text;
+  `IsExaltMission` is mission types 5, 6, 13 or a scavenger operation.
+
+### F-335: A data recovery's hold areas have a camera and reveal point each, which a moved hold area leaves behind
+**Open** (5 December 2026, the EXALT missions plan's A-R4; read from the ten data recovery levels' Kismet and the
+export's grouping; not played).
+- **What the script holds.** `pisTransmitter` and `pisDataRelay`, `PointInSpace`s 58 to 83 units from the first and
+  second hold area's captured actor in all ten levels, are what its camera looks at ("Show the transmitter", "Show the
+  data relay") and the actors of its `SeqAct_AddVisibilityMapViewer` ("Reveal transmitter", "Reveal data relay"): the
+  fog is lifted round them.
+- **What a move does.** `mission_metadata.mission_objects` groups a capture volume with its captured actor, the capture
+  actors in it and the nearest rebuild volume, not the point. A moved hold area (EXP-55's capture point 1) keeps the
+  camera and the reveal at the old place; the game's own arrow follows the captured actor (`UpdateIndicatorArrow`).
+- **Fix to make.** The capture group takes its point (the variable whose `PointInSpace` stands nearest its captured
+  actor), as the bomb's group takes its helper (F-124).
+
+### F-334: A hold area counts the units touching it and draws its border from its brush's bounds
+**Read** (5 December 2026, the EXALT missions plan's A-R8; `XComCapturePointVolume`, the same in the stock game, LWR
+2.x and v3; not played).
+- **Counting.** `UpdateCaptureState` counts the living units whose pawns touch the volume (`TouchingActors` of
+  `XComUnitPawn`), aliens and XCOM apart, battle scanners left out; `Touch` and `UnTouch` call it again. The hack
+  advances at the alien turn's start while aliens and no XCOM are in it.
+- **The border.** `InitVisualizationComponent` sizes the zone effect by `BrushComponent.Bounds`, an axis-aligned box,
+  less 16 units on each side. The arrow points at the captured actor, 192 units up.
+- **Long War** tests the volume by `EncompassesPoint` (its pod check and its AI, F-336).
+- **Stretched volumes.** Each of these goes through the brush as the actor holds it, and the game reads and touches a
+  volume stretched by `DrawScale3D` at its stretched size (F-125, F-170). Nothing counts tile by tile; which tiles'
+  units count depends on where a face falls within the tiles (the pawn's radius not read). The game's own hold areas
+  are plain boxes with no saved turn or scale, 3 to 14 tiles a side, some by halves.
+- **For the plan** (D7, Part C): a hold area's faces can follow the Snap setting, and a stretched scale is enough.
+
+### F-333: The ten levels of each EXALT kind share one script; what differs is listed
+**Read** (5 December 2026, the EXALT missions plan's A-R5; [audit_missions.py](../tools/upk/audit_missions.py)
+`--exalt`, each level's ops and links against the level nearest all the others,
+[exalt-missions-census.json](evidence/exalt-missions-census.json) `graphs`).
+- **Covert extraction:** five levels the same graph. The three with a landing of their own add a hide and show of it
+  round the intro and a camera turn; Portent removes `EXT_deleteme` and turns the camera; Liquor Store adds a
+  `pisCovertOperative` variable that nothing uses and lacks the declaration of `bFirstWave`, so its "first wave" line
+  never plays.
+- **Data recovery:** four levels the same. The six with a landing add the same hide, show and turn; Police Station one
+  more fog reveal; Truck Stop a remote event telling the fast-rope intro it is the data recovery; Gas Station a
+  `CNH_HideDropship` event, the removal of tag `XComAlienPod_Abduction`, an added battle-start listener and its own
+  evac objective text, where the other nine use the covert extraction's.
+- **Names.** No level names a map but Truck Stop's event. The risk "the script may hold more than was read" is closed.
+
+### F-332: The evac of a covert extraction: three helpers, every trigger volume of the level, and any dropship volume
+**Read** (5 December 2026, the EXALT missions plan's A-R4; the twenty levels' Kismet and actors).
+- **By reference.** Each level declares in its own Kismet `pisEvac` (a `PointInSpace` 80 to 320 units over the floor
+  marker: the camera's and the arrow's target), `pisEvacWaypoint` (the marker, `ARC_largeWaypoint_Floor`) and
+  `pisEvacWaypointIcon` (a hidden emitter over it), shown at the evac objective; a covert extraction's two touch
+  events hold their trigger volumes ("Reinforcements volume", "Reminder volume"). Every named variable resolves in its
+  own level.
+- **Where they stand.** The marker stands within 0.5 to 48 units of the evac volume of the landing that plays (the
+  map's on ten levels, the level's own on ten, F-328).
+- **Trigger volumes.** 29 over the ten covert levels, none in data recovery: a reminder, a reinforcements volume and
+  in nine levels a third of the evac volume's size on it, named by nothing. 28 hold the marker; Portent's
+  reinforcements volume, 1,795 units off, does not, so the plan's "whose box holds the marker" misses it: every
+  trigger volume of a covert level is the evac's.
+- **The dropship volume is a class.** `XComUnitPawn.Touch` takes the covert operative out of the battle at any
+  `XComBuildingVolume` with `IsDropShip` and fires `SeqEvent_OnUnitTouchedDropshipVolume`, which the script hears.
+  So any landing's evac volume left in the map is an evac.
+
+### F-331: Covert extraction switches on two arrays in the stock game and three under Long War; its script counts two
+**Read** (5 December 2026, the EXALT missions plan's A-R3; `XGBattle_SPCovertOpsExtraction.InitRadarArrays` decompiled
+from the stock `XComGame.upk` (Long War's own backup in the install), the LWR 2.x lab copy's and the lab3 copy's).
+- **The stock game:** with at least two arrays placed, two at random are switched on as objectives.
+- **LWR 2.x and v3:** a third pick in the same place: three of four. With exactly two placed the third pick reads an
+  empty list (two on, an "Accessed None" in the log); with fewer than two none is on and the mission cannot be won.
+- **Data recovery:** every array switched on with no objective look, in all three.
+- **The script** asks `SeqAct_GetRadarArrayActors` for two and counts two hacks, so under Long War the player picks two
+  of three.
+
+### F-330: A clear of the triggers stops every covert extraction array's reinforcements
+**Open** (5 December 2026, the EXALT missions plan's A-R6; read from the ten covert levels with the talk rule
+([kismet_talk.py](../tools/viewer/kismet_talk.py)) as the Build runs it, and `XComWaveSystem`; not played).
+- **What the clear does.** On each covert extraction level it switches off seven events, among them the four
+  `Array<N>Proximity` listeners, whose chains fire the Activate Remote Event `SpawnArray<N>Reinforcements` and say
+  the operative's "near the relay" line.
+- **Why that matters.** A wave set starts when the Activate Remote Event action named by its `EventName` has run
+  (`ActivateCount` over 0, `XComWaveSystem.UpdateSetEventLinks`). With the listeners off those actions never run, so
+  the four array sets never come: a cleared covert extraction (a kept one today, with the Triggers part of Clear map)
+  has no array reinforcements. The time-based set (`StartWaveSpawner`) stays.
+- **Cause.** The talk rule follows a fired remote event to its listeners, and no listener hears those names; the
+  wave system watches the action itself.
+- **Fix to make.** The rule to count an Activate Remote Event whose name is a wave set's `EventName` or
+  `DisableEvent`, in any level loaded with the map, as doing more than speak. Data recovery's sets are untouched.
+
+### F-329: How far a covert extraction's arrays stand from their reinforcements
+**Read** (5 December 2026, the EXALT missions plan's A-R6 for D5; [exalt-missions-census.json](evidence/exalt-missions-census.json)).
+- **Which set.** Each covert array's `Array<N>Proximity` (fired when the operative first stands where it could hack
+  it) leads to `SpawnArray<N>Reinforcements`, its set: all 40 arrays of the ten levels map so.
+- **How far,** across the floor from each array to the nearest destination of its set: 0.92 to 21.18 tiles; 34 of 40
+  within 8.6, 38 within 14; Portent's array 1 at 19.78 and Highway Construction's array 4 at 21.18. The farthest
+  destination of a set is 5.9 to 23.4 tiles off.
+- **For D5:** 20 tiles flags one of the game's arrays, 22 none.
+
+### F-328: An EXALT level's script removes everything tagged `deleteme` as it loads, which decides the landing
+**Read** (5 December 2026, the EXALT missions plan's A-R1; the twenty levels and their maps read with
+[audit_missions.py](../tools/upk/audit_missions.py) `--exalt`; seen in EXP-72's Police Station plays).
+- **The removal.** Each of the 20 levels' script, on `LevelLoaded`, runs `SeqAct_RemoveActor` with a tag and no
+  target: every actor of the world tagged `deleteme` (Portent's level: `EXT_deleteme`) and then `FogPod` is hidden and
+  destroyed. On the 18 maps that covers the terror dressing (dead civilians, decals, blood, terror and abduction pods)
+  and, on 10 maps, the whole landing and its grounded Skyranger.
+- **The level's own landing.** The ten levels that bring one (six data recovery, four covert extraction) are those
+  ten maps'; their landings' soldier points carry the archetype's tag `XComSpawnPoint`, have no grounded Skyranger and
+  are flown to by `CIN_FastropeIntros`, whose place for those maps stands at the level's landing. With the map's
+  landing gone there is one group, at any play count. The native pick would otherwise take both (F-96: it walks every
+  loaded level's prefab instances), tags sorting as text with their case.
+- **Seen.** Police Station's data recovery (EXP-72, three plays): the squad on the level's six points
+  `XComSpawnPoint_19` to `_24`, not the map's.
+- **`ForcedSpawnGroupIndex`** (`XComTacticalGame.InitGame`): from `?SpawnGroup=<tag>`, the number after "Group" in
+  it, else -1; `GetSpawnGroup` uses it before the play count.
+- **What follows.** On those ten maps a project's zone holding the map's own landing moves a landing the mission
+  removes. Every EXALT donor removes whatever another map tags `deleteme`: on the 14 maps whose one landing is tagged
+  so (F-99; DLC1_1_LowFriends, URB_CommercialAlley, URB_PierA and URB_ResearchOutpost besides the EXALT maps), a donor
+  with no landing of its own leaves the squad none. Inferred, not read in the native: that the pick skips destroyed
+  actors (F-96, medium).
 
 ### F-247: What makes a battle on EXALT HQ an EXALT battle
 **Read** (28 November 2026; the decompiled game scripts and Long War Rebalance's `RebalanceMutator` of beta 17 and
@@ -2326,8 +2486,10 @@ back with `tools/bake/buildings.py`.)
   building and the warning for a copy with no floor component is given inside an added one too.
 
 ### F-291: A landing zone's soldier points are checked against the project's copies, not the map's own pieces
-**Open** (1 December 2026: a project on a cleared URB_OfficePaper_EWI that keeps the map's car park and moves the
-map's landing into it; a baked Build with that zone alone, played unattended in the LWR 2.x lab copy.)
+**Fixed** (5 December 2026, branch `exalt-missions`: the compiler's `map_blockers` and the Landing zones view's notes
+count the map's own pieces the project leaves standing; KB-53 out. Found 1 December 2026: a project on a cleared
+URB_OfficePaper_EWI that keeps the map's car park and moves the map's landing into it; a baked Build with that zone
+alone, played unattended in the LWR 2.x lab copy.)
 - **Seen.** Turn 1: of the six soldiers, three stood 140 to 160 units over the asphalt, on a saloon's roof and in the
   bed of the map's own pickup. The game's log then had "Extended Base tile is not a floor tile ... Debugged invalid
   location" for those three (Long War moving them). The compile report of the project had no `landing-blocked`.
