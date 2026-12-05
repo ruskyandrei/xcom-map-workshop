@@ -254,3 +254,194 @@ points back from a radius query of the world's collision hash around the tile's 
 `ActorRadiusCheck`), not from an actor iterator. A hit counts only if it is an `XComInteractiveLevelActor` in
 `'_Pristine'`. So a door taken out of the level's actor list, never put in the collision hash, should get no points
 back (inferred, medium-high; F-26's check in the game confirms it).
+
+## The climb itself: DoClimbOverCheck and the start height (5 December 2026, invisible ladder plan L0)
+
+Static reading of `<lab>\re\XComEW-copy.exe` and of the decompiled scripts (`XGAction_ClimbLadder.uc`,
+`XComLadder.uc`, `XComTacticalController.uc`, `XComGameReplicationInfo.uc`), for the invisible ladder plan's stage L0
+(its decision D10 and finding 8). The root motion of the climb's animations was read from the install's cooked
+packages: the soldiers' AnimSet `CHH_SoldierMale_ANIMSET.Anims.AS_SoldierRifle`, whose ladder sequences are in
+`GameUnit_XComCivilians_SF.upk` and the EXALT units' packages. Nothing was run or patched. The dumps and the scratch
+readers (`root.py`, the per-track decoder) stay in `<lab>\re\ladder\l0`.
+
+### Addresses
+
+| What | Address |
+| --- | --- |
+| `execDoClimbOverCheck` (reads the vector and the optional bool, calls vtable `+0x638`) | `0xEC4550` |
+| `XGUnitNativeBase` vtable (InternalConstructor `0xD0D140` → `0xDCC210`; objects `0x1BC8` bytes) | `0x1AEC218` |
+| **`DoClimbOverCheck`** (the `0x848950` listed above as not read) | **`0x848950`** (to `0x848CDA`) |
+| The unit's pawn | unit `+0x2BC` (as in line-of-sight.md) |
+| `UWorld::MultiLineCheck(Mem, End, Start, Extent, TraceFlags, SourceActor, SourceLight)` | `0x9F2630` |
+| `execComputePath2` → `XComPathingPawn` vtable `0x1AD2428` slot `+0x548` | `0x59A1D0` → `0xC58380` |
+| The path builder: tiles and links to path points | `0x73B830` |
+| A typed link's two path points | `0x9701D0(path, link, &offset, 0)` |
+| `PathPoint` constructor (Position, Traversal, Actor; 0x14 bytes) | `0x6DC810` |
+| `XComPath.Path` array; the pathing pawn's path; its unit pawn | path `+0x3C`; pathing pawn `+0x704`; `+0x6E4` |
+| Tile position: centre in X and Y, `z·64 + 32` over the grid's bottom | world data vtable `0x158` = `0xD5B5E0` |
+| The path search's test of one link for one unit (the lift rule, answer 5) | in `0xC26910`, `0xC270E4`–`0xC2712D` |
+| Animation names of `ESingleAnim` | `XComGameReplicationInfo` defaults, `AnimMapping[19..46]` |
+
+### 1. What `DoClimbOverCheck(Destination, bUseDestinationZ)` does (high)
+
+- L = the unit's pawn's Location. With `bUseDestinationZ`, L.Z is replaced by Destination.Z + 32.
+- d = the direction from L to Destination in X and Y only, made unit length (zero when they are closer than 0.0001).
+- One `MultiLineCheck`: zero extent, trace flags `0x2082`, source actor the unit (not its pawn), no light, from
+  (L.X, L.Y, L.Z − 32) to that point + 64·d. A level line, 64 long.
+- It returns true when any hit's actor is not an `XComLadder` (or a subclass). Ladders are passed over.
+- No tile data, floor flags or cover data are read. Nothing of the ladder itself is read: not its height, its loops or
+  its place.
+- The flags, by stock UE3's values, are movers (`0x2`), world geometry (`0x80`) and terrain (`0x2000`). So the line
+  meets the map's `bWorldGeometry` pieces, movers and terrain, not pawns and not other actors (medium: the values are
+  UE3's, not read here; the cover step's `0x860C0` line meets only `bWorldGeometry` actors, F-153).
+
+How `XGAction_ClimbLadder.ChooseAnims` uses it, at the start of the action, before the unit has moved:
+
+| Way | Call | True | False |
+| --- | --- | --- | --- |
+| Up | `DoClimbOverCheck(m_vDestination, true)` | get-off 23, `AC_NO_ClimbLadderUp_StopB` | get-off 22, `AC_NO_ClimbLadderUp_StopA` |
+| Down | `DoClimbOverCheck(m_vDestination)` | get-on 25, `AC_NO_ClimbLadderDwn_StartB` | get-on 24, `AC_NO_ClimbLadderDwn_StartA` |
+
+The other parts: up, get-on 19 `AC_NO_ClimbLadderUp_StartA`, loop 20 `MV_ClimbLadderUp_LoopA` (21
+`MV_ClimbDrainUp_LoopA` for a pipe); down, loop 26 `MV_ClimbLadderDwn_LoopA` (27 for a pipe), get-off 28
+`AC_NO_ClimbLadderDwn_StopA`. The lift has its own three each way (41 to 46) and no parapet choice.
+
+So the two lines, along the ladder's facing from its place, with the path points of answer 4:
+- **Up:** from the foot point's X and Y (16 behind the place, where the soldier stands) toward the top point, so
+  from −16 to +48, at **32 over the top floor** (Destination is the top floor + 32, and the + 32 and − 32 cancel).
+- **Down:** from the top point (+76, where the soldier stands on the roof) back toward the foot point, so from +76
+  to +12, at the pawn's Location − 32, which is **32 over the top floor** for a soldier (its Location stands 64 over
+  its floor: `CollisionHeight` 64 in `XComUnitPawnNativeBase`'s defaults, the mesh translated down by it).
+- So the check asks: does a world-geometry piece stand at least 32 high over the roof's floor at the roof's edge? For
+  a ladder at the middle of its foot tile, the edge is at +48: the up line ends on it, the down line crosses it.
+  Something only in −16 to +12, or only in +48 to +76, is seen one way and not the other.
+
+### 2. How far each animation moves the unit (high)
+
+Root bone translation, in the unit's own frame (forward is the way it faces, toward the link's far end):
+
+| Animation | Forward | Up | Shape |
+| --- | --- | --- | --- |
+| Up get-on `StartA` | 0 | **+96** | rises; cut at a third when `GetHeight` < 192 (below) |
+| Up loop, whole | 0 | **+128** | the script's half loop is half of it: **+64**, one storey |
+| Up get-off `StopA` | **92** | **+96** | rises 96 (frames 0–22), then steps forward 92 |
+| Up get-off `StopB` | **116** | **+32** | rises 96 (0–20), forward 116 (20–26), drops 64 (30–36) |
+| Down get-on `StartA` | **92** | **−96** | steps forward 92 (0–12), then down 96 |
+| Down get-on `StartB` | **116** | **−32** | up 64 (1–9), forward 116 (9–19), down 96 (19–46) |
+| Down loop, whole | 0 | **−128** | half: −64 |
+| Down get-off `StopA` | 0 | **−96** | |
+
+- The forward 92 is exactly the foot point to the top point (16 + 76). `StopB` and `StartB` go 24 further, and the
+  end's set location takes the 24 back.
+- The same numbers are in the soldiers' pistol set and in the Sectoid's and the Muton's sets (the Muton's get-on
+  rises 93). The Zombie's differ (get-on 128, get-off 64), but its `StopB` and `StartB` also take exactly 64 off its
+  `StopA` and `StartA`. EXALT units use the soldiers' set.
+- So the climb's animated rise is **96 + 64·LoopAnimations + 96 with `StopA`**, and **96 + 64·LoopAnimations + 32
+  with `StopB`**; going down, the same with `StartA` and `StartB`. The first is the census rule (LoopAnimations =
+  nominal height / 64 − 3) exactly.
+- **URB_Bar's ladder to a roof behind a parapet** fits the second: 6 storeys from its foot tile to its top tile (the
+  roof 378 over the foot point), 4 loops, `StopB`: 96 + 256 + 32 = 384. The climb goes up 448, its nominal height,
+  a storey over the roof, then over the parapet and 64 down onto the roof.
+- The tracks: the get-ons and get-offs are stored as plain floats (exact). The loops are stored as 16-bit words
+  (255 and 383 for the up loop); reading them as 128 per whole loop is inferred from the Muton's loop, stored as
+  floats (+128 and −128), and from the census rule (high).
+
+**The cut get-on.** When `GetHeight` is under 192 the script leaves the get-on after a third of its length. The
+soldier's up `StartA` has then risen about 20 of its 96; the down `StartA` has stepped its 92 forward and gone
+about 9 down. So for such a ladder, up plays about 20 + 64·LoopAnimations + 96 (or + 32 with `StopB`), and down
+about 9 + 64·LoopAnimations + 96. A cut `StartB` stops before its forward step is done, about 64 up and 75 forward
+(from the track's keys, not seen).
+
+### 3. What that means for D10: a roof behind a parapet (high)
+
+- **Yes, the loops need the extra storey there.** `StopB` does not climb the parapet's height on its own: it rises
+  the same 96 as `StopA`, then drops 64. A climb of n storeys (foot tile to top tile) lands on the roof with
+  **LoopAnimations = n − 3 when the get-off is `StopA`, and n − 2 when it is `StopB`**. The game's own parapet
+  ladder does exactly that.
+- With n − 3 and a parapet, the soldier's feet go forward at the roof's own height, through the parapet, drop 64
+  below the roof, and are set 64 up onto it at the end. With n − 2 and no parapet, the soldier steps off a storey
+  over the roof and is set 64 down.
+- What picks `StopB` is the map's geometry at the top, not the ladder: the lines of answer 1. The Build can predict
+  them with its own trace engine (`tile_world`): a zero-extent line against the world-geometry pieces, 32 over the
+  top floor, from the foot point 64 toward the top point, and from the top point 64 back. The rule then is n − 2
+  when the line meets something, n − 3 when not, for the invisible ladders and the sized ladders alike (F-325's
+  gap). Where the two lines disagree, one count can't fit both ways; that can be warned about.
+- Where the top handle stands (on the roof, or up to a storey over it) changes nothing here: the check and n come
+  from the floors and the geometry.
+- `StopB` lifts the feet a storey over the roof, so it clears a parapet up to about 64 high.
+- Checkable offline: the census (`audit_ladders.py`) can run the same line on every game ladder and confirm that
+  the ladders with n − 2 loops are those where it meets something.
+
+### 4. The start height for `IsAtBottom` (high on the code)
+
+`SimulatedInit` sets `m_bAscending = m_kLadder.IsAtBottom(m_vSource.Z)`, which is `m_vSource.Z < Location.Z +
+GetHeight() / 2`. `m_vSource` is the path point of the climb (`XComTacticalController.ClimbLadderTraversalPoint`:
+`m_vSource = Path.GetPoint(Index)`, `m_vDestination = Path.GetPoint(Index + 1)`). It is not the soldier's Location.
+
+How the path points are made (`0x73B830`):
+- A plain step's point is its tile's centre in X and Y, and its floor + 24 in Z (+ 32 more in the main loop).
+- A typed link (ladder, drop, climb over) adds two points through `0x9701D0`: **the link's two positions + (0, 0,
+  32)**, of its first and second traversal types (ClimbLadder, then Landing), with the link's PathObject (the
+  ladder) as their actor. The point before is dropped if it lies within 48 of the first position.
+- Large units add (48, 48, 0) as well.
+- A later pass drops only Normal points that lie in line. The ladder's points stay.
+
+The ladder's links (above): up from the foot point B = Location − 16·fwd + (0, 0, 8) to the top floor; down from
+the top point T = Location + 76·fwd + (0, 0, GetHeight + 8) to B. So:
+- **Up:** `m_vSource.Z` = **Location.Z + 40**, whatever the floor's height.
+- **Down:** `m_vSource.Z` = **Location.Z + GetHeight + 40**.
+- The middle is Location.Z + GetHeight / 2. **Up is taken as up only when GetHeight is over 80.** Down is always
+  taken as down.
+
+With the plan's mesh (`GetHeight` = h + 16, the ladder's place on the foot floor):
+
+| Path | h | GetHeight | Middle | Up start | Taken as | Down start | Taken as |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| 1 storey | 64 | 80 | 40 | 40 | **down: `40 < 40` is false** (an exact tie) | 120 | down |
+| 2 storeys | 128 | 144 | 72 | 40 | up, 32 to spare | 184 | down |
+| 3 storeys | 192 | 208 | 104 | 40 | up, 64 to spare | 248 | down |
+
+(Heights over the ladder's place.) For the one-storey path, a soldier at the foot is taken as being at the top.
+The script then plays the down animations going up and sets the soldier on the roof at the end (inferred from the
+script). The game never meets this: its shortest ladders (128 and the APC's 140) have `GetHeight` well over 80.
+
+A one-storey path needs `GetHeight` clearly over 80, for example 96: the mesh up to h + 30 rather than h + 14.
+Its top point is then 104 over its place, 40 over the top floor, so in the top floor's tile or the tile above it,
+from which the game steps down, for any foot height within its tile.
+
+### 5. What else the climb reads from the ladder (high for the script, medium for the native)
+
+- **Script** (`XGAction_ClimbLadder`, `XComLadder`):
+  - Location: the middle test, and the lift effect's place;
+  - Rotation: `m_vFacing`, which the script sets and never uses, and the lift effect;
+  - `GetHeight`: the middle test, the get-on cut under 192, the lift effect's `Height`, and the action's time cost
+    (`int(GetHeight / 100)`);
+  - `LoopAnimations` and `eType`;
+  - the lift effect's three properties.
+
+  The soldier's facing comes from `TurnTowards(NextPoint)` before the action starts: the link's far end, which lies
+  on the ladder's facing line. The root motion plays in that frame.
+- **Native:**
+  - the link builder: Location, Rotation, DrawScale and DrawScale3D, and `GetHeight`, which is the bounds of the
+    component at `+0x208`;
+  - `DoClimbOverCheck`: skips ladders;
+  - the world traces' filters (`0x6855F0`, `0x9BA250`, `0xA58810`): for a ladder that collides;
+  - **the path search's unit test** (in `0xC26910`) reads `eType` through `Cast<AXComLadder>(link.PathObject)`
+    (`0xBD6D40`). For a unit whose `+0x1DC` is 21 or 22 (`eChar_Mechtoid`, `eChar_Mechtoid_Alt`), or whose
+    `+0x7A4` is 6 (taken to be the soldier class, 6 = MEC trooper; not checked), a ClimbLadder link is usable only
+    when its ladder is of type AirLift. Every other unit goes by its traversal table. So mechtoids can ride an
+    invisible lift, as they ride the game's lifts.
+- **Nothing reads** the ladder's mesh asset, its collision, `bHidden`, a socket, its Tag or its archetype in the
+  climb. A hidden ladder with its collision off and a plain box mesh changes nothing above, as long as its
+  component's Bounds give the intended `GetHeight`. LWR's hidden ladders climb (EXP-07), so the bounds are there
+  for a hidden actor. `XComTacticalGRI.FindLadder`, which would read the ladder's move points, has no caller.
+
+### What stays unknown
+
+- Whether the climbing pawn's movement (`EnableRMAInteractPhysics`) is stopped by world collision, for example by a
+  parapet higher than `StopB` lifts the feet.
+- What the unit's `+0x7A4` is (6 for MEC troopers is a guess from the soldier classes' numbering).
+- How often the up and down lines disagree on the game's maps (the census can count it).
+- The per-track word format of the loops was inferred (answer 2), not read from the engine's decoder.
+- The units whose collision height is not 64 run the down line at another height (their Location − 32). Not
+  surveyed.
