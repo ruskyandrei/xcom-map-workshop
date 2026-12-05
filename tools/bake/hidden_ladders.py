@@ -21,13 +21,21 @@ For each ladder:
   in the mesh;
 - a box StaticMesh of our own package (PACKAGE, cover_blocks' box factory with no BodySetup: the tile build's traces
   skip a mesh with none, F-80), standing a little ahead of the actor as a real ladder's mesh does (BOX: x 16 to 48,
-  y -16 to 16) from the actor's place up to `height` + 14. Its bounds grown by 1 each way give GetHeight = `height` +
-  16 (ladders.height), so the climb's top point (Location + 76 along its facing, GetHeight + 8 up) stands 24 over the
-  top floor, in the top floor's tile or the tile above it, from where the game steps down: the ends the compiler
-  works out (floor_edits.ladder_ends, given HEIGHT_OVER more than the path's height) are the ones the game makes.
-  Ladders of one height share their mesh;
-- its LoopAnimations by the sized ladders' rule (native_copy.loops_by_storeys): the climb plays get-on,
-  LoopAnimations half loops of a storey each and get-off, then sets the unit at the link's end (F-325);
+  y -16 to 16) from the actor's place up to `height` + MESH_OVER (30). Its bounds grown by 1 each way give GetHeight
+  = `height` + HEIGHT_OVER (32; ladders.height), so the climb's top point (Location + 76 along its facing, GetHeight +
+  8 up) stands 40 over the top floor, in the top floor's tile or the tile above it, from where the game steps down,
+  whatever the floor's height in its tile: the ends the compiler works out (floor_edits.ladder_ends, given
+  HEIGHT_OVER more than the path's height) are the ones the game makes. 32 and not less: the climb takes a unit for
+  going up when its start (the ladder's place + 40, research/native/ladder-links.md "The climb itself", answer 4)
+  is under the ladder's middle, GetHeight / 2, so a GetHeight of 80 for a one-storey path was an exact tie, taken
+  as going down. Ladders of one height share their mesh;
+- its LoopAnimations from its climb (loops): the climb plays get-on, LoopAnimations half loops of a storey each and
+  get-off, then sets the unit at the link's end (F-325). The plain get-off rises a storey and a half; the get-off
+  over a parapet (StopB, picked by the game's own line at the top: over_parapet) rises the same and drops a storey
+  onto the roof, so a climb of n storeys plays n - 3 half loops, or n - 2 over a parapet. Its own height doesn't
+  count: nothing of it is seen, so its climb is its nominal height, the sized ladders' rule
+  (native_copy.loops_by_storeys) given whole storeys. The parapet is looked for in the written map
+  (parapet_pass: every piece of it, the project's own among them), and the loops set again where it changes them;
 - its tiles as a ladder copy's (native_copy.clone_copies): its foot tile seeded and under a rebuild volume
   (add_tiles_box), its linked top tile under a one-tile volume first in the level's list (tile_volume), and its
   record handed to native_copy.ladder_order, which checks the built map's rebuild order.
@@ -56,8 +64,9 @@ import light_factory  # noqa: E402
 
 PACKAGE = 'XComMapEdLadder'
 LEVEL = cover_blocks.LEVEL
-HEIGHT_OVER = 16.0      # GetHeight over the path's height: the mesh's 14 over it and the bounds' 1 each way
-MESH_OVER = 14.0
+import ladders as _ladders  # noqa: E402
+HEIGHT_OVER = _ladders.PATH_OVER    # GetHeight over the path's height: the mesh's 30 over it and the bounds' 1 each way
+MESH_OVER = HEIGHT_OVER - 2
 BOX = (16.0, 48.0, -16.0, 16.0)     # the mesh's x and y in the actor's frame: ahead of it, as a real ladder's rails
 STOREY = 64.0
 TYPES = {'ladder': None, 'pipe': 'eLadderType_Pipe', 'lift': 'eLadderType_AirLift'}     # None: the class default
@@ -86,7 +95,7 @@ RECIPES = {
             # helpers; eType after StaticMesh as XComLadder declares it; bCollideActors between bHidden and Tag, as
             # Act2_Pier's hidden level actors save it)
             'properties': [
-                ['LoopAnimations', 'int', '$loops'],                # none at 0, the class default
+                ['LoopAnimations', 'int', '$loops'],                # saved at 0 too: parapet_pass sets it
                 ['StaticMesh', 'object', '$mesh'],
                 ['eType', 'enum', ['ELadderType', '$type']],        # none for a ladder, the class default
                 ['VisibilityBlockingData', 'struct VisibilityBlocking', [['bBlockUnitVisibility', 'bool', False]]],
@@ -141,7 +150,7 @@ def mesh_box(height):
 
 
 def mesh_name(height):
-    """The box mesh's name: its top, so ladders of one height share it (Ladder_206)."""
+    """The box mesh's name: its top, so ladders of one height share it (Ladder_222)."""
     top = round(float(height) + MESH_OVER, 3)
     return 'Ladder_' + ('%g' % top).replace('.', 'p')
 
@@ -154,11 +163,15 @@ def game_height(height):
     return ladders.height([0, 0, centre, 0, 0, half, 0])
 
 
-def loops(height, climb=None):
-    """The LoopAnimations a ladder `height` units tall is written with (native_copy.loops_by_storeys): its height in
-    storeys; of the whole storeys either side of it, the one nearer its climb, else the nearer; less 3, never under 0."""
+def loops(height, climb=None, parapet=False):
+    """The LoopAnimations an invisible ladder is written with: its climb (`climb`, storeys from its foot tile to its top
+    tile) less 3, or less 2 over a parapet (`parapet`: the get-off over it drops a storey), never under 0; with no
+    climb (it links nothing), by its height in storeys. The sized ladders' rule (native_copy.loops_by_storeys) with
+    the climb as its nominal height."""
     import native_copy
-    return native_copy.loops_by_storeys(float(height) / STOREY, climb)
+    if climb is None:
+        return native_copy.loops_by_storeys(float(height) / STOREY)
+    return native_copy.loops_by_storeys(int(climb) + (1 if parapet else 0))
 
 
 def tile_box(tile, grid):
@@ -218,7 +231,7 @@ def add_ladders(g, p, ladders, tiles=True):
         actor = len(g.entries) + 1
         rotation = [int(v) for v in l['rotation']]
         count = loops(l['height'], l.get('climb'))
-        values = dict(mesh=actor + 1, staticMesh=meshes[mesh_name(l['height'])], loops=count or None,
+        values = dict(mesh=actor + 1, staticMesh=meshes[mesh_name(l['height'])], loops=count,
                       type=own['types'][l['type']], location=[float(v) for v in l['location']],
                       rotation=rotation if any(rotation) else None)
         for spec, index, outer in ((rec['actor'], actor, level), (rec['mesh'], actor + 1, actor)):
@@ -254,7 +267,7 @@ def read_back(q, records):
         got_type = q.effective(actor, 'eType', None)
         if (got_type or None) != want_type and not (want_type is None and got_type in (None, 0, 'eLadderType_Ladder')):
             raise ValueError(f"{r['name']}: its ladder reads type {got_type!r}, not the {want_type or 'default'} written")
-        got_loops = int(q.effective(actor, 'LoopAnimations', 0) or 0)
+        got_loops = q.own(actor, 'LoopAnimations', None)
         if got_loops != r['loops']:
             raise ValueError(f"{r['name']}: its ladder reads LoopAnimations {got_loops}, not the {r['loops']} written")
         mesh = q.effective(comp, 'StaticMesh', 0)
@@ -269,3 +282,119 @@ def read_back(q, records):
                 raise ValueError(f"{r['name']}: its ladder saves a {prop}, which it is made without")
         if q.own(actor, 'bHidden', None) is not True or q.own(actor, 'bCollideActors', None) is not False:
             raise ValueError(f"{r['name']}: its ladder is not saved hidden with its collision off")
+
+
+# ---------------------------------------------------------------- the parapet at the top
+# The game picks a climb's get-off by one level line at the top (XGUnitNativeBase.DoClimbOverCheck, the exe's
+# 0x848950; research/native/ladder-links.md, "The climb itself"): zero extent, PARAPET_LIFT over the top floor,
+# against the world's geometry but ladders. Going up it runs from the foot point toward the top point, going down
+# from the top point back, along the ladder's facing from its place. A hit picks the get-off over a parapet (StopB,
+# StartB going down), which drops a storey after it rises.
+PARAPET_LIFT = 32.0
+UP_LINE, DOWN_LINE = (-16.0, 48.0), (76.0, 12.0)
+
+
+def parapet_lines(location, rotation, floor_z):
+    """The game's two lines at a ladder's top, (up, down), each (start, end): along its facing (its yaw) from its
+    place, PARAPET_LIFT over `floor_z`, the top floor's height."""
+    yaw = int(rotation[1]) * 2 * math.pi / 65536
+    fx, fy = math.cos(yaw), math.sin(yaw)
+    z = float(floor_z) + PARAPET_LIFT
+
+    def at(a):
+        return (float(location[0]) + a * fx, float(location[1]) + a * fy, z)
+    return (at(UP_LINE[0]), at(UP_LINE[1])), (at(DOWN_LINE[0]), at(DOWN_LINE[1]))
+
+
+def over_parapet(world, location, rotation, floor_z):
+    """What the game's two lines meet at a ladder's top in `world` (a tile_world.World: its engine trace, the
+    world's geometry, ladders passed over): dict(up, down), each the name of the piece met, or None."""
+    up, down = parapet_lines(location, rotation, floor_z)
+
+    def skip(piece):
+        return piece.cls == 'XComLadder'
+    hits = [world.trace(a, b, kind='engine', skip=skip) for a, b in (up, down)]
+    return dict(up=hits[0]['piece'].name if hits[0] else None, down=hits[1]['piece'].name if hits[1] else None)
+
+
+def top_floor_z(m, tile):
+    """The top floor's height at a climb's linked top `tile` (tile_links.Map `m`: its floor record), or, for a tile
+    whose floor the battle's rebuild makes (a floor the project adds), 16 over the tile's bottom, as the maps'
+    ground stands."""
+    z = m.floor_z(m.wrapped(tuple(tile)) or tuple(tile))
+    return float(z) if z is not None else m.corner[2] + STOREY * int(tile[2]) + 16.0
+
+
+def parapets(path, climbs):
+    """{export: dict(up, down, floorZ)}: the game's lines at the top of each climb ([{export, top}]: a ladder of the
+    written map at `path` and its linked top tile), against every piece of that map (tile_world.World)."""
+    import lighting_records
+    import tile_links
+    import tile_world
+    p = lighting_records.Package(Path(path))
+    m = tile_links.Map(p)
+    lines = {}
+    for c in climbs:
+        z = top_floor_z(m, c['top'])
+        lines[c['export']] = (p.effective(c['export'], 'Location', [0.0, 0.0, 0.0]),
+                              p.effective(c['export'], 'Rotation', [0, 0, 0]), z)
+    boxes = []
+    for location, rotation, z in lines.values():
+        pts = [q for line in parapet_lines(location, rotation, z) for q in line]
+        boxes.append(([min(q[k] for q in pts) - 8.0 for k in range(3)], [max(q[k] for q in pts) + 8.0 for k in range(3)]))
+    # only the pieces whose bounds reach a line: a whole map's collision (a battleship's hull, per triangle) is many
+    # gigabytes in the trace engine, and only the roof edges count here
+    world = tile_world.World(p, include=lambda a: near_boxes(p, a, boxes))
+    return {export: dict(over_parapet(world, *line), floorZ=line[2]) for export, line in lines.items()}
+
+
+def near_boxes(p, actor, boxes):
+    """Whether any mesh component of `actor` has its mesh's bounds box, placed in the world, meeting one of `boxes`
+    ([(lo, hi)]): the octree's test, as tile_world places a component."""
+    import lightmap_texels
+    import numpy as np
+    stack = list(p.children.get(actor, []))
+    while stack:
+        c = stack.pop()
+        stack.extend(p.children.get(c, []))
+        if p.cls(c) not in ('StaticMeshComponent', 'FracturedStaticMeshComponent', 'XComMapEdMeshComponent'):
+            continue
+        mi = p.effective(c, 'StaticMesh', 0) or 0
+        if mi <= 0:
+            continue
+        try:
+            mtx = lightmap_texels.world_matrix(p, c)
+            ox, oy, oz, ex, ey, ez, _ = p.native(mi).unpack('7f')
+        except (ValueError, KeyError, IndexError):
+            continue
+        corners = np.array([[ox + sx * ex, oy + sy * ey, oz + sz * ez] for sx in (-1, 1) for sy in (-1, 1)
+                            for sz in (-1, 1)]) @ mtx[:3, :3].T + mtx[:3, 3]
+        lo, hi = corners.min(0), corners.max(0)
+        if any((lo <= np.array(b_hi)).all() and (hi >= np.array(b_lo)).all() for b_lo, b_hi in boxes):
+            return True
+    return False
+
+
+def set_loops(path, loops):
+    """The written map at `path` with each ladder's LoopAnimations set ({export: count}): set in place, or added where
+    the ladder saves none, and the map grown again into the same file (as diagonal_keep's refit is)."""
+    import os
+    import lighting_records
+    import native_copy
+    import native_lights
+    import package_grow
+    if not loops:
+        return
+    p = lighting_records.Package(Path(path))
+    g = package_grow.Grower(str(path))
+    walker = native_copy.Walker(p, g)
+    for export, count in sorted(loops.items()):
+        data = bytearray(g.export_data(export))
+        start = native_lights.props_start(p, export)
+        data = native_lights.set_property(walker, g, data, start, 'LoopAnimations', 'IntProperty', None,
+                                          struct.pack('<i', int(count)))
+        g.relocate(export, bytes(data))
+    tmp = Path(str(path) + '.loops')
+    g.write(str(tmp))
+    del g, p
+    os.replace(tmp, path)

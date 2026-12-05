@@ -50,7 +50,7 @@ class TwinConstants(unittest.TestCase):
         import ladders
         self.assertEqual(dict(topReach=ladders.TOP_REACH, footBack=ladders.FOOT_BACK, endLift=ladders.END_LIFT,
                               turn=ladders.TURN, floorThick=compiler_tables.FLOOR_THICK,
-                              headroom=compiler_tables.HEADROOM), TWIN['ladders'])
+                              headroom=compiler_tables.HEADROOM, pathOver=ladders.PATH_OVER), TWIN['ladders'])
 
     def test_what_long_war_rebalance_is_told_of_a_map(self):
         # the project's lwrMapInfo keys with LWR's keys and values (web/missions.js MAP_INFO); a map pack's lines

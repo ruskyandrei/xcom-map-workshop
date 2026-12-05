@@ -30,7 +30,9 @@ def native_split(spec):
     (a car, a door, a ladder: always made in the map) also carries its `family` and `assembly`, and `assemblies` lists
     each assembly's grid move ({id, family, members, turns, translation}), `covers` the cover blocks (the spec's
     `covers` blocks: name, kind, location, rotation, size, heights, box, and breakGroup for a block that breaks with
-    a group; the spec's `breakOriginals` object carries such a group's map pieces when the project has no copy), `buildings` the buildings made from nothing
+    a group; the spec's `breakOriginals` object carries such a group's map pieces when the project has no copy),
+    `hiddenLadders` the invisible ladders (the spec's `ladders` object: name, type, version, location, rotation,
+    height, climb, ends), `buildings` the buildings made from nothing
     (id, name, kind, floors of boxes), `buildingEdits` the map's own buildings changed or deleted (id, actor, name, kind,
     deleted, moved, floors of boxes and volumes, old: each floor's volumes and their boxes as exported); a ladder copy
     carries its `ladder` ends
@@ -61,6 +63,7 @@ def native_split(spec):
     out, natives, originals, hides, moves = dict(spec, objects=[]), [], [], [], []
     lights, covers, buildings, edits, piece_flags_, flag_ladders, piece_blasts = None, [], [], [], [], [], []
     piece_states = []
+    hidden_ladders = []
     floor_listings = []
     effect_lanes = {}
     stream_hides = out.pop('streamHides', None)
@@ -84,6 +87,9 @@ def native_split(spec):
             continue
         if obj.get('type') == 'covers':
             covers += obj['blocks']
+            continue
+        if obj.get('type') == 'ladders':
+            hidden_ladders += obj['ladders']
             continue
         if obj.get('type') == 'pieceFlags':
             piece_flags_ += obj['pieces']
@@ -187,6 +193,8 @@ def native_split(spec):
         native['lights'] = lights
     if covers:
         native['covers'] = covers
+    if hidden_ladders:
+        native['hiddenLadders'] = hidden_ladders
     if piece_flags_:
         native['pieceFlags'] = piece_flags_
         if flag_ladders:

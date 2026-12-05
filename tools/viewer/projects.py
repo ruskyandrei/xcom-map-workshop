@@ -41,9 +41,10 @@ SCHEMA = 'xcom-map-workshop/project'
 # already broken (`overrides[].state`, `added[].state`: "damaged" or "destroyed"; the broken props plan, S21); 13: Long
 # War's patch levels cleared on their own (`cleared.patches`; KB-39); 14: a piece sized or mirrored
 # (`overrides[].sizeBy`, `added[].sizeBy`: [x, y, z] over the actor's own scale, negative mirrors; the size tool
-# plan). 1 to 13 are read too, and saved as 14.
-SCHEMA_VERSION = 14
-READ_VERSIONS = (1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14)
+# plan); 15: an invisible ladder (an added record of `template` {kind: 'ladder', version} with `ladder` {type,
+# height}; the invisible ladder plan). 1 to 14 are read too, and saved as 15.
+SCHEMA_VERSION = 15
+READ_VERSIONS = (1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15)
 # the parts a clear marks (the compiler's mission_edits.CLEAR_PARTS; the page's clear_parts.js CLEAR_PARTS)
 CLEAR_PARTS = ('pieces', 'lights', 'effects', 'triggers', 'patches')
 MAX_BYTES = 32 << 20

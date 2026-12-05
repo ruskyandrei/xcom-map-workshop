@@ -34,3 +34,16 @@ for (const c of heights) {
   assert.ok(Math.abs(h - c.height) <= 1e-9, `${c.why}: ${h}`);
 }
 console.log(`ladders_test: ok (${cases.length} cases, ${heights.length} heights)`);
+// an invisible ladder's ends (the invisible ladder plan): its record's height + PATH_OVER, the same rule (ladders.py path_height)
+import { pathHeight } from '../web/ladders.js';
+const { paths } = JSON.parse(readFileSync(new URL('./ladder_cases.json', import.meta.url), 'utf8'));
+assert.ok(paths.length >= 6);
+for (const c of paths) {
+  const got = ladderEnds(c.location, c.rotation, pathHeight(c.height), c.origin, new Set(c.floors.map(t => t.join(','))));
+  const { top, foot, ...rest } = got, { top: wantTop, foot: wantFoot, ...want } = c.ends;
+  near(top, wantTop, `${c.why}: top`);
+  near(foot, wantFoot, `${c.why}: foot`);
+  assert.deepEqual(rest, want, c.why);
+}
+assert.ok(paths.some(c => !c.ends.climbs) && paths.some(c => c.ends.linkedTop && c.ends.linkedTop[2] < c.ends.topTile[2]));
+console.log(`ladders_test: paths ok (${paths.length})`);

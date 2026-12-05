@@ -130,7 +130,7 @@ ENVIRONMENT = (
         Package('XCOM_LOWFRIENDS_UPK', 'DLC1_1_LowFriends.upk', 'test_shadowmaps.py'),
         Package('XCOM_MAP_IMAGES_UPK', 'UILibrary_MapImages_SF.upk', 'test_map_frame.py'),
         Package('XCOM_OVERPASS_UPK', 'URB_StreetOverpass.upk', 'test_fixture.py'),
-        Package('XCOM_PATCH_BAR_UPK', 'patch_bar.upk', 'test_stream_copy.py'),
+        Package('XCOM_PATCH_BAR_UPK', 'patch_bar.upk', 'test_stream_copy.py, test_hidden_ladders.py'),
         Package('XCOM_POLICE_PATCH_UPK', 'patch_policestation.upk', 'test_cover_blocks.py'),
         Package('XCOM_POLICE_UPK', 'URB_PoliceStation.upk', 'test_cover_blocks.py, test_gen_mesh.py, '
                 'test_light_factory.py, test_native_copy.py, test_streams.py'),

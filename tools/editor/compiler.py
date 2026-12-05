@@ -73,6 +73,12 @@ object of the spec (each block's corner, rotation, size, heights and world box),
 Build's writer (tools/bake/cover_blocks.py: hidden level actors on box meshes, made from a recipe as LWR's own helpers
 are, on any install).
 
+Invisible ladders (since 5 December 2026; private/plans/todo/invisible-ladder-plan.md) are added pieces made from a
+recipe too (`template` {kind: ladder, version}, `ladder` {type: ladder | pipe | lift, height}): a climb between two
+floors with no ladder to see, the soldier climbing with the type's animation. Their own family checks them and gives
+the spec's `ladders` object (ladder_edits.py), whose climbs the floors family works out with the ladder copies'; the
+Build makes each a hidden ladder of its own (tools/bake/hidden_ladders.py).
+
 Effects and sounds (the effects and sounds plan, stage FX3; project schema 3) are the `effect` and `sound` families:
 an original Emitter or ambient sound moved, turned or deleted in place (an override of its actor), a copy of one (an
 added record with `kind` and `from`), and an effect a piece carries kept where it is (`effect.follow: none`).
@@ -147,6 +153,8 @@ from group_edits import GroupEdits, member_key  # noqa: E402,F401
 # the floors (the cursor's, the floor the copies give, ladders' climbs, building floors, the map's floor tiles
 # still there; nothing reads its tables through the compiler)
 from floor_edits import FloorEdits  # noqa: E402
+# the invisible ladders (nothing reads its tables through the compiler)
+from ladder_edits import LadderEdits  # noqa: E402
 # the native edit (native_split, a function of the spec alone, and the classes whose copies it makes in the map)
 # and the library of other maps' pieces as the compiler asks it (Library): modules of their own, named again here
 # for what reads them through the compiler (the Build, the prefab stage, the tests, the examples' generators and
@@ -228,9 +236,11 @@ SCHEMA = 'xcom-map-workshop/project'
 # `state`; the broken props plan, S21); a project of schema 11 builds as it did. 13: Long War's patch levels cleared on
 # their own (`cleared.patches`: mission_edits.cleared_mark, the records' dropPatches; KB-39); a project of schema 12
 # builds as it did. 14: a piece sized or mirrored (`sizeBy` on an override or an added piece's record: the size
-# tool plan); a project of schema 13 builds as it did.
-SCHEMA_VERSION = 14
-READ_VERSIONS = (1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14)
+# tool plan); a project of schema 13 builds as it did. 15: an invisible ladder (an added record of `template` {kind:
+# 'ladder', version}: ladder_edits.py, the native edit's `hiddenLadders` lane; the invisible ladder plan); a project of
+# schema 14 builds as it did.
+SCHEMA_VERSION = 15
+READ_VERSIONS = (1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15)
 # The families whose pieces can come from another map (private/plans/done/cross-map-assets-implementation-plan.md): plain
 # scenery since EXP-37; destructible props, collectibles, fracturing pieces, doors (one actor: a leaf, or a door
 # without a frame) and physics props since EXP-39 (11 November 2026); ladders since EXP-40 run 2 the same day; effects
@@ -736,6 +746,8 @@ class Compiler:
         # be checked, the building floor a copy stands in and the map's floor tiles still there: their own module
         # (review finding 23)
         self.floor_edits = FloorEdits(self)
+        # invisible ladders: the spec's `ladders` object, their climbs checked with the ladder copies': their own module
+        self.ladder_edits = LadderEdits(self)
         self.cover_members = set()   # their group member keys ('added|' and the output name)
         self.cover_by_member = {}    # member key -> its block in self.covers
         # effects, sounds and lens flares (the effects and sounds plan, Part C): the spec's `effects`, `sounds` and
@@ -1584,7 +1596,7 @@ class Compiler:
     def added(self):
         known = {'id', 'actor', 'from', 'components', 'location', 'rotation', 'prefab', 'partner', 'tinted', 'light',
                  'template', 'cover', 'flags', 'kind', 'effect', 'sound', 'generated', 'blasts', 'breaksFurther',
-                 'hidesWithFloor', 'state', 'sizeBy'}
+                 'hidesWithFloor', 'state', 'sizeBy', 'ladder'}
         gated = {}      # an assembly's copies: id -> (assembly, [(source actor, record, where, parts, pose)])
         for k, rec in enumerate(self.doc.get('added') or []):
             where = dict(record='added[%d]' % k)
@@ -1602,6 +1614,8 @@ class Compiler:
                     else 'an effect, a sound or a lens flare' if 'kind' in rec or 'effect' in rec or 'sound' in rec
                     else 'a cover block' if 'cover' in rec or (isinstance(rec.get('template'), dict)
                                                                and rec['template'].get('kind') == 'cover')
+                    else 'an invisible ladder' if 'ladder' in rec or (isinstance(rec.get('template'), dict)
+                                                                      and rec['template'].get('kind') == 'ladder')
                     else 'a light' if 'template' in rec or 'light' in rec
                     or self.light_edits.light_of(rec.get('from')) is not None
                     else 'a piece made from numbers' if 'generated' in rec else None)
@@ -1627,15 +1641,17 @@ class Compiler:
             if not self.flag_edits.flags_valid(rec, where) or not self.made_edits.generated_valid(rec, where) \
                     or not self.state_edits.state_valid(rec, where, short(out)):
                 continue
-            if 'flags' in rec and ('template' in rec or 'cover' in rec or self.light_edits.light_of(rec.get('from')) is not None):
-                self.error('malformed', '%s is a cover block, a floor or a light, whose flags are its own: a record of one '
-                           'has no flags' % short(out), **where)
+            if 'flags' in rec and ('template' in rec or 'cover' in rec or 'ladder' in rec
+                                   or self.light_edits.light_of(rec.get('from')) is not None):
+                self.error('malformed', '%s is a cover block, a floor, an invisible ladder or a light, whose flags are its '
+                           'own: a record of one has no flags' % short(out), **where)
                 continue
             if self.floor_edits.hides_with_floor(rec, short(out), where):
                 # listed with the floor it stands in (F-148): the copy carries it (mark_listed_copies), once it is made
-                if 'template' in rec or 'cover' in rec or self.light_edits.light_of(rec.get('from')) is not None:
-                    self.note('unknown-field', '%s is a cover block, a floor or a light: no floor lists it, so hidesWithFloor '
-                              'is ignored' % short(out), **where)
+                if 'template' in rec or 'cover' in rec or 'ladder' in rec \
+                        or self.light_edits.light_of(rec.get('from')) is not None:
+                    self.note('unknown-field', '%s is a cover block, a floor, an invisible ladder or a light: no floor lists '
+                              'it, so hidesWithFloor is ignored' % short(out), **where)
                 else:
                     self.pending_listed[short(out)] = where
             if 'template' in rec and not isinstance(rec['template'], dict):
@@ -1649,6 +1665,13 @@ class Compiler:
                 continue
             if 'cover' in rec:
                 self.error('malformed', '%s has cover values but is not a cover block' % short(out), **where)
+                continue
+            if isinstance(rec.get('template'), dict) and rec['template'].get('kind') == 'ladder':
+                self.ladder_edits.ladder_add(rec, where)
+                continue
+            if 'ladder' in rec:
+                self.error('malformed', '%s has invisible ladder values but is not an invisible ladder' % short(out),
+                           **where)
                 continue
             if 'template' in rec or self.light_edits.light_of(rec.get('from')) is not None:
                 self.light_edits.light_add(rec, where)
@@ -2088,6 +2111,10 @@ class Compiler:
         if self.covers:
             # cover blocks (cover_add): made in the map by the Build's writer (native_split moves them there)
             objects.append(dict(type='covers', blocks=sorted(self.covers, key=lambda c: c['name'])))
+        # invisible ladders (ladder_edits): made in the map by the Build's writer too
+        ladder_object = self.ladder_edits.spec_object()
+        if ladder_object:
+            objects.append(ladder_object)
         for kind, key in EFFECT_LANES:
             ops = self.effect_edits.ops[kind]
             if any(ops.values()):

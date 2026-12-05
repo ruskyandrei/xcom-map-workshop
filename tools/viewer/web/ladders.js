@@ -4,6 +4,11 @@
 // gets the down link. The compiler warns of a ladder copy that fails (ladder-climb); the inspector marks both ends.
 // (exported for tests/twin_constants_test.mjs, which holds them to tests/twin_constants.json as ladders.py's)
 export const TOP_REACH = 76, FOOT_BACK = 16, END_LIFT = 8, TURN = 65536;
+// An invisible ladder's height as the game reads it over its record's height (ladders.py PATH_OVER): its box mesh
+// stands 30 over it and the bounds grow by 1 each way, so a one-storey path is taken as going up.
+export const PATH_OVER = 32;
+/** An invisible ladder's height as the game reads it (ladders.py path_height): the `h` its ends are counted with. */
+export const pathHeight = height => Number(height) + PATH_OVER;
 // A flat piece the project adds is expected to give floor, as the compiler has it (floor_edits.py added_floors;
 // EXP-45): no more than FLOOR_THICK high, with HEADROOM clear over a tile (F-71).
 export const FLOOR_THICK = 40, HEADROOM = 150;

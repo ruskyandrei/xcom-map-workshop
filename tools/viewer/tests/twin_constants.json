@@ -14,8 +14,8 @@
  "softFamilies": ["hidden", "assembly", "family", "check"],
  "listedClasses": ["XComLevelActor", "XComOpacityFadeLevelActor", "XComDestructibleActor", "XComFracLevelActor", "XComDecoFracLevelActor",
                    "XComInteractiveLevelActor", "XComLadder", "XComCollectible", "KAsset"],
- "ladders": {"topReach": 76, "footBack": 16, "endLift": 8, "turn": 65536, "floorThick": 40, "headroom": 150},
+ "ladders": {"topReach": 76, "footBack": 16, "endLift": 8, "turn": 65536, "floorThick": 40, "headroom": 150, "pathOver": 32},
  "lwrMapInfo": {"alienDensity": ["AlienDensity", ["Light", "Moderate", "Heavy", "Swarming"]], "holdTheLine": ["HoldTheLine", ["No", "Yes"]]},
- "schemaVersions": {"project": 14, "prefab": 8},
+ "schemaVersions": {"project": 15, "prefab": 9},
  "clearParts": ["pieces", "lights", "effects", "triggers", "patches"]
 }

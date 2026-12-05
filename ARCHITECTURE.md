@@ -124,7 +124,9 @@ which the `Compiler` makes for itself and holds as an attribute named as its mod
   of each group breaks with it;
 - [`floor_edits.py`](tools/editor/floor_edits.py) (`FloorEdits`): the floor a project leaves and the floors its
   pieces are checked against: the cursor's floors, the floor flat pieces give, ladders' climbs, the building floor a
-  copy stands in, and the map's floor tiles still there.
+  copy stands in, and the map's floor tiles still there;
+- [`ladder_edits.py`](tools/editor/ladder_edits.py) (`LadderEdits`): the invisible ladders a project adds, their
+  climbs worked out with the ladder copies' by the floors family.
 
 The `Compiler` class holds only what joins them: the document's and the export's checks; `run`, which calls the
 passes in their order; the family gates (`FAMILIES` says which families build for every project); the map's own

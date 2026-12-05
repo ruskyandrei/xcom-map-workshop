@@ -13,7 +13,7 @@ import { SHIPS } from '../web/missions_panel.js';
 import { MAP_INFO } from '../web/missions.js';
 import { SOFT } from '../web/piece_categories.js';
 import { LISTED_CLASSES } from '../web/floors.js';
-import { END_LIFT, FLOOR_THICK, FOOT_BACK, HEADROOM, TOP_REACH, TURN } from '../web/ladders.js';
+import { END_LIFT, FLOOR_THICK, FOOT_BACK, HEADROOM, PATH_OVER, TOP_REACH, TURN } from '../web/ladders.js';
 import { SCHEMA_VERSION as PROJECT_VERSION } from '../web/project.js';
 import { SCHEMA_VERSION as PREFAB_VERSION } from '../web/prefabs.js';
 
@@ -38,7 +38,7 @@ assert.deepEqual(SOFT, twin.softFamilies);
 assert.deepEqual([...LISTED_CLASSES], twin.listedClasses);
 // a ladder's climb ends (ladders.py ends) and the floor the project's flat pieces give (compiler_tables.py)
 assert.deepEqual({ topReach: TOP_REACH, footBack: FOOT_BACK, endLift: END_LIFT, turn: TURN, floorThick: FLOOR_THICK,
-                   headroom: HEADROOM }, twin.ladders);
+                   headroom: HEADROOM, pathOver: PATH_OVER }, twin.ladders);
 // what Long War Rebalance is told of a map: the project's keys with LWR's keys and values (missions.py MAP_INFO)
 assert.deepEqual(MAP_INFO, twin.lwrMapInfo);
 assert.deepEqual(Object.keys(MAP_INFO), Object.keys(twin.lwrMapInfo));

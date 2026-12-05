@@ -121,7 +121,7 @@ class StoreTests(unittest.TestCase):
     def test_other_schemas_and_versions_are_refused(self):
         for doc, status, words in ((None, 422, 'not an XCOM Map Workshop prefab'), ([], 422, 'not an XCOM Map Workshop prefab'),
                                    (prefab(schema='xcom-map-workshop/project'), 422, 'not an XCOM Map Workshop prefab'),
-                                   (prefab(schemaVersion=9), 409, 'A newer editor is needed'),
+                                   (prefab(schemaVersion=10), 409, 'A newer editor is needed'),
                                    (prefab(id='../../evil'), 422, 'no valid id')):
             with self.assertRaises(ProjectError) as refused: self.store.import_file(doc)
             self.assertEqual(refused.exception.status, status, doc)
@@ -187,7 +187,7 @@ class StoreTests(unittest.TestCase):
         doc['pieces'] += [other, glare]
         doc['groups'].append(dict(id='g-flare', members=[dict(added=glare['actor']), dict(added=other['actor'])]))
         self.assertEqual(validate(doc, ID), [])
-        self.assertEqual(doc['schemaVersion'], 8)
+        self.assertEqual(doc['schemaVersion'], 9)
         self.store.save(ID, doc, 0)
         self.assertEqual(self.store.load(ID)['pieces'][-1], glare)
         row = self.store.list()[0]
@@ -254,7 +254,7 @@ class StoreTests(unittest.TestCase):
         # schema 2 adds a copied piece's flags (piece flags plan), 3 effects and sounds, 4 made pieces and blasts, 5 a
         # building's floors as the cursor's, 6 a copied prop built already broken
         stored = self.store.import_file(prefab(schemaVersion=1))
-        self.assertEqual(self.store.load(stored['id'])['schemaVersion'], 8)
+        self.assertEqual(self.store.load(stored['id'])['schemaVersion'], 9)
         for version in (2, 3, 4, 5):
             with self.assertRaises(ProjectError) as refused: self.store.save(ID, prefab(schemaVersion=version), 1)
             self.assertIn('older than the editor', refused.exception.message)

@@ -23,7 +23,7 @@ import { call } from './api.js';
 // cleared on their own (`cleared.patches`: the variant's records stream none of them; KB-39); 14: a piece sized or
 // mirrored (`sizeBy`: [x, y, z], a multiplier over the actor's own scale in its own axes, negative mirrors, on an
 // override or an added piece's record; the size tool plan). A project of schema 1 to 13 opens, and saves as 14.
-export const SCHEMA = 'xcom-map-workshop/project', SCHEMA_VERSION = 14;
+export const SCHEMA = 'xcom-map-workshop/project', SCHEMA_VERSION = 15;
 
 // Poses as saved: game units to 1/10000, rotators in native units (65536 a turn), whole where they are within 1/1000.
 export const tidyLocation = v => Number(v.toFixed(4)) + 0;

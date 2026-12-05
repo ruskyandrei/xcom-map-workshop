@@ -14,6 +14,12 @@ volume over the copy's T′ first (native_copy.py); the editor marks the ends (w
 import math
 
 TOP_REACH, FOOT_BACK, END_LIFT = 76.0, 16.0, 8.0     # units: along the ladder's facing, and up
+# An invisible ladder's height as the game reads it (GetHeight) over the height its record gives: its box mesh stands
+# 30 over it (tools/bake/hidden_ladders.py) and the bounds grow by 1 each way. 32 so that a one-storey path is taken
+# as going up (XComLadder.IsAtBottom: the climb's start, the ladder's place + 40, under its middle) and its top point
+# (GetHeight + 8 up) lies in the top floor's tile or the one over it, whatever the floors' height in their tiles
+# (research/native/ladder-links.md, "The climb itself"). web/ladders.js PATH_OVER is the twin.
+PATH_OVER = 32.0
 TILE_SIZE = (96.0, 96.0, 64.0)
 NEAR = 48.0          # how far a near helper may stand from its ladder (half a tile)
 TURN = 65536
@@ -32,6 +38,12 @@ def height(bounds, size=None):
     if size is not None:
         oz, ez = oz * float(size[2]), ez * abs(float(size[2]))
     return max(oz + ez + 1, 0.0) - min(oz - ez - 1, 0.0)
+
+
+def path_height(height):
+    """An invisible ladder's height as the game reads it, from its record's `height` (PATH_OVER more): the `h` its
+    ends are counted with (ends). web/ladders.js pathHeight is the twin."""
+    return float(height) + PATH_OVER
 
 
 def points(location, rotation, h):

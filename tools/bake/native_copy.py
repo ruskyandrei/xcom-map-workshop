@@ -553,7 +553,7 @@ def mesh_scale(p, component, size):
 LADDER_STOREY = 64          # a half loop of the climb, one storey (XGAction_ClimbLadder; the census rule below)
 
 
-def ladder_loops(p, actor, size, climb=None):
+def ladder_loops(p, actor, size, climb=None, parapet=False):
     """The LoopAnimations a copy of ladder `actor` sized by `size` is written with, or None where it keeps its
     donor's (not a ladder, not sized, or sized to the same count). The climb moves the unit by its animations alone,
     get-on, LoopAnimations half loops and get-off, and then sets it at the link's end (XGAction_ClimbLadder): a ladder
@@ -561,10 +561,11 @@ def ladder_loops(p, actor, size, climb=None):
     has LoopAnimations = its nominal height / 64 - 3 (the invisible ladder plan's census, 453 ladders), the mesh
     standing a little over the nominal height. The copy's nominal height is its donor's times the Z multiplier, in
     storeys; of the whole storeys either side of it, the one nearer its climb (`climb`: the storeys from its foot tile
-    to its top tile, the compiler's ends) where it has one, else the nearer; never under no loops. (The game picks
-    the get-off by a check of its own at the top, DoClimbOverCheck: a ladder over a parapet climbs higher than its
-    roof, so the climb alone is not the count.) A donor with no loops under 192 tall (the game's two drain pipes of
-    128, the APC's of 140) has its height's whole storeys as its nominal height."""
+    to its top tile, the compiler's ends), a storey more over a parapet (`parapet`: the game's get-off there,
+    DoClimbOverCheck's StopB, rises a storey and a half and drops one, hidden_ladders.over_parapet; the Build looks
+    for it in the written map, ladder_parapets), where it has one, else the nearer; never under no loops. A donor
+    with no loops under 192 tall (the game's two drain pipes of 128, the APC's of 140) has its height's whole storeys
+    as its nominal height."""
     if size is None or p.cls(actor) != 'XComLadder':
         return None
     k = abs(float(size[2]))
@@ -574,15 +575,16 @@ def ladder_loops(p, actor, size, climb=None):
         box = piece_box(p, actor, *placed_pose(p, actor))
         if box[5] - box[4] < 3 * LADDER_STOREY:
             nominal = LADDER_STOREY * max(1, int((box[5] - box[4]) // LADDER_STOREY))
-    new = loops_by_storeys(nominal * k / LADDER_STOREY, climb)
+    new = loops_by_storeys(nominal * k / LADDER_STOREY, None if climb is None else climb + (1 if parapet else 0))
     return new if new != loops else None
 
 
 def loops_by_storeys(storeys, climb=None):
     """The LoopAnimations of a ladder whose nominal height is `storeys` storeys (a sized copy's, ladder_loops; an
-    invisible ladder's, hidden_ladders.loops): of the whole storeys either side of it, the one nearer its climb
-    (`climb`: the storeys from its foot tile to its top tile) where it has one, else the nearer; less 3 (a half loop
-    is a storey, the get-on and get-off the other three: the census rule), never under 0. A whole number of storeys
+    invisible ladder's, hidden_ladders.loops: its climb, a storey more over a parapet): of the whole storeys either
+    side of it, the one nearer its climb (`climb`: the storeys from its foot tile to its top tile, a storey more over a
+    parapet) where it has one, else the nearer; less 3 (a half loop is a storey, the get-on and get-off the other
+    three: the census rule), never under 0. A whole number of storeys
     has one answer. web/ladder_path.js pathLoops is the page's twin (tests/ladder_cases.json, `loops`)."""
     below = math.floor(storeys)
     sides = [below] if below == storeys else [below, below + 1]
@@ -3126,6 +3128,7 @@ class BuildState:
     walled: set = filled(set)           # the break groups that hold a wall made from numbers
     cover_records: list = filled(list)  # the cover blocks made (cover_blocks.add_blocks' records)
     ladder_records: list = filled(list)     # the invisible ladders made (hidden_ladders.add_ladders' records)
+    parapets: list = filled(list)       # the climbs' parapets in the written map (ladder_parapets)
     columns: dict = filled(dict)       # each wall's columns changed by the hides and the door copies (edit_columns)
     door_listings: list = filled(list)  # doors in a made wall's opening, listed in its columns
     group_listings: list = filled(list)     # a made wall's break group's pieces, listed in its columns
@@ -3281,6 +3284,7 @@ def manifest_parts(st, q, bake):
                                                      for f in r['floors']]} if not r['deleted'] else {}))
                                  for r in edit_records],
                   coverBlocks=[dict(c, copy=q.name(c['actor'])) for c in cover_records],
+                  **({'ladderParapets': st.parapets} if st.parapets else {}),
                   **({'hiddenLadders': [dict(r, copy=q.name(r['actor']), mesh=q.name(r['mesh']))
                                         for r in st.ladder_records]} if st.ladder_records else {}),
                   **({'diagonalCover': st.diagonal} if st.diagonal else {}),
@@ -4018,6 +4022,52 @@ def rewrite_tiles(path, boxes):
     return start, counts
 
 
+def ladder_parapets(st, dst):
+    """The climbs of the invisible ladders and the sized ladder copies (the Build's `ladders` records of them) against
+    a parapet at their top: the game's two lines (hidden_ladders.parapets) traced in the map written at `dst`, its
+    every piece there (the project's walls and copies among them). Where the line going up meets one, the get-off
+    drops a storey after it rises, so the loops count a storey more (hidden_ladders.loops, ladder_loops); where that
+    changes the count written, it is set again in the map (hidden_ladders.set_loops), and the records the read-backs
+    check (an invisible ladder's `loops`, a sized copy's `loopAnimations`) take it. Returns the record: one entry a
+    climb, [] for none. A ladder copy that is not sized keeps its donor's count, and the map's own ladders theirs."""
+    import hidden_ladders
+    p = st.p
+    invisible = {r['actor']: r for r in st.ladder_records if r.get('ends')}
+    sized = {m['info']['actor']: m for m in st.made if m.get('sizeBy') and p.cls(p.by_name[PL + m['actor']]) == 'XComLadder'}
+    climbs = [l for l in st.ladders if l['export'] in invisible or l['export'] in sized]
+    if not climbs:
+        return []
+    found = hidden_ladders.parapets(dst, climbs)
+    changes, record = {}, []
+    for l in climbs:
+        f = found[l['export']]
+        parapet, climb = bool(f['up']), int(l['top'][2]) - int(l['foot'][2])
+        if l['export'] in invisible:
+            r = invisible[l['export']]
+            old, new = r['loops'], hidden_ladders.loops(r['height'], climb, parapet)
+            r['loops'], r['parapet'] = new, f
+        else:
+            m = sized[l['export']]
+            original = p.by_name[PL + m['actor']]
+            donor = int(p.effective(original, 'LoopAnimations', 0) or 0)
+            old = m['info'].get('loopAnimations', donor)
+            want = ladder_loops(p, original, m['sizeBy'], climb, parapet)
+            new = donor if want is None else want
+            if new != old:
+                m['info']['loopAnimations'] = new
+        if new != old:
+            changes[l['export']] = new
+        record.append(dict(ladder=l['actor'], up=f['up'], down=f['down'], floorZ=round(f['floorZ'], 3), loops=new,
+                           **({'was': old} if new != old else {}),
+                           **({'disagree': True} if bool(f['up']) != bool(f['down']) else {})))
+    hidden_ladders.set_loops(dst, changes)
+    for rec in record:
+        if rec.get('disagree'):
+            print('ladder %s: the game\'s line at its top meets %s going up and %s going down: its loops fit the climb up'
+                  % (rec['ladder'], rec['up'] or 'nothing', rec['down'] or 'nothing'))
+    return record
+
+
 def write_and_verify(st):
     """The variant map written and read back (BuildState `st`): every new actor in the level's list (add_to_level),
     the map written by the growing writer (<out>/<variant>.upk, or with bake the grown map in <out>/grown, its name
@@ -4056,6 +4106,9 @@ def write_and_verify(st):
     # places the terror civilians and the pods' other aliens from the stored tiles before it runs that rebuild,
     # F-157), and no tile naming an actor taken out of the level (the game frees those, and saving crashed, F-156)
     st.start_tiles, st.forgot = rewrite_tiles(dst, getattr(g, 'change_boxes', []))
+    # the climbs over a parapet: the game's line at each top looked for in the written map, and an invisible ladder's
+    # or a sized copy's loops set again where it changes them (ladder_parapets)
+    st.parapets = ladder_parapets(st, dst)
     if st.start_tiles:
         print('tiles: %s near the changes written as the battle\'s rebuild will leave them (%s)'
               % (st.start_tiles['written'], ', '.join('%s %s' % (k, v) for k, v in st.start_tiles.items()

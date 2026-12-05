@@ -722,6 +722,8 @@ def readme(m):
             + ('the pieces it deletes or moves taken out; ' if m.get('nativeHides') else '')
             + ('its cover blocks and invisible floors made as hidden pieces, in their tiles; '
                if m.get('coverBlocks') else '')
+            + ('its invisible ladders made as hidden ladders, their climbs in the tiles; '
+               if m.get('hiddenLadders') else '')
             + ('its light edits made in the map (%s); ' % lit if lit else ''))
     if m.get('quick'):
         lines += [
@@ -912,6 +914,8 @@ class Build:
         self.compile_report = self.left_out = self.missions_listed = self.native = self.natives = None
         self.stage_kept = True
         self.covers = self.buildings = self.building_edits = self.any_buildings = None
+        # the invisible ladders, and whether the edit makes any hidden piece (a cover block or an invisible ladder)
+        self.ladder_paths, self.hidden_pieces = None, False
         self.piece_flags = self.piece_blasts = self.flags_edit = self.spawn_edits = self.effects_edit = None
         self.states_edit = None
         self.marks_edit, self.diagonal = None, None
@@ -1161,6 +1165,9 @@ class Build:
         patch_spec, self.native = compiler.native_split(compiler.stream_only(spec))
         self.natives = self.native['copies']
         self.covers = self.native.get('covers') or []
+        # invisible ladders (tools/bake/hidden_ladders.py): made in the map by native_copy.py, as cover blocks are
+        self.ladder_paths = self.native.get('hiddenLadders') or []
+        self.hidden_pieces = bool(self.covers or self.ladder_paths)
         # buildings made from nothing (tools/bake/buildings.py): made in the map by native_copy.py, as cover blocks are
         self.buildings = self.native.get('buildings') or []
         # the map's own buildings changed or deleted (buildings.edit): edited in place by native_copy.py too
@@ -1268,6 +1275,7 @@ class Build:
                       if mission_rows else {}),
                    **({'foreignCopies': foreign} if foreign else {}),
                    **({'coverBlocks': len(self.covers)} if self.covers else {}),
+                   **({'hiddenLadders': len(self.ladder_paths)} if self.ladder_paths else {}),
                    **({'pieceFlags': len(self.piece_flags)} if self.piece_flags else {}),
                    **({'flagCopies': n} if (n := sum(1 for c in self.natives if c.get('flags'))) else {}),
                    # props built broken (the broken props plan, S21): where they stand, and copies
@@ -1292,7 +1300,7 @@ class Build:
         change of their own), Long War's patch levels dropped (their part of a clear alone: KB-39) or a map picture (a
         project that only gives its map a picture builds: LWR map packs plan). The compile step's test, and the one
         drop_untried asks again after it drops copies."""
-        return bool(self.natives or self.native['hides'] or self.covers or self.has_patch or self.has_lights
+        return bool(self.natives or self.native['hides'] or self.hidden_pieces or self.has_patch or self.has_lights
                     or self.resizes or self.any_buildings or self.cleared or self.landing_zones is not None
                     or self.native.get('dropPatches')
                     or self.stream_moves or self.native.get('streamHides') or self.flags_edit or self.effects_edit
@@ -1576,7 +1584,7 @@ class Build:
         self.lit = self.work / 'lit'
         if self.quick:
             return self.edit_unbaked()
-        if not (self.natives or self.native['hides'] or self.covers or self.has_lights or self.any_buildings or self.cleared
+        if not (self.natives or self.native['hides'] or self.hidden_pieces or self.has_lights or self.any_buildings or self.cleared
                 or self.moves_landings or self.has_patch or self.flags_edit or self.effects_edit
                 or self.marks_edit or self.sun_turned or self.states_edit):
             # landing-zone lines alone (Clear map plan, section 4), a spawn rule (spawns plan, SP8), or a larger grid
@@ -1585,7 +1593,7 @@ class Build:
             # stage says so as cover blocks alone do, not as a quick build's). A grown grid sent to the relight had
             # no edit for it, and the relight refused (KB-2, T-37)
             return self.edit_unbaked(unchanged=True)
-        if (self.covers or self.any_buildings or self.cleared or self.flags_edit or self.effects_edit
+        if (self.hidden_pieces or self.any_buildings or self.cleared or self.flags_edit or self.effects_edit
                 or self.marks_edit) and not (
                 self.natives or self.native['hides'] or self.has_lights or self.clears_lights or self.has_patch
                 or self.moves_landings or self.sun_turned or self.states_edit):
@@ -1601,7 +1609,9 @@ class Build:
                                                     self.variant, '--copies', self.copies],
                       self.work / 'logs' / 'native-copy.log')
             self.relit = dict(written=0, unchanged=0, skipped=0, shadowMaps=0, copies=[], nativeCopies=[], hidden=0,
-                              lightingUnchanged=True, coverBlocks=len(self.covers), **self.building_record(),
+                              lightingUnchanged=True, coverBlocks=len(self.covers),
+                              **({'hiddenLadders': len(self.ladder_paths)} if self.ladder_paths else {}),
+                              **self.building_record(),
                               **self.flag_record(), **self.diagonal_record(), **self.size_record())
             self.stage('light', cache=None, baked=True, **self.relit)
             return
@@ -1609,7 +1619,7 @@ class Build:
         # the relit pieces of this project's last baked build are kept, and taken again where the new edit leaves a
         # piece's lights and reaching edits as they were (relight.py PieceCache; faster-bake plan, 3.7)
         pieces = ['--piece-cache', self.output / '.work' / 'pieces' / self.variant, '--base', sha256(self.base)]
-        if (self.natives or self.native['hides'] or self.covers or self.has_lights or self.clears_lights or self.any_buildings
+        if (self.natives or self.native['hides'] or self.hidden_pieces or self.has_lights or self.clears_lights or self.any_buildings
                 or self.moves_landings or self.stream_tiles or self.flags_edit or self.sun_turned or self.states_edit):
             # the edit made in the map (copies, hides, light edits), lit there; anything left in the patch modelled
             # as an edit
@@ -1852,7 +1862,7 @@ class Build:
         as baked with the lighting unchanged, as a full build of cover blocks alone records it."""
         self.cache_name = None
         self.unchanged = unchanged
-        if (self.natives or self.native['hides'] or self.covers or self.has_lights or self.any_buildings or self.cleared
+        if (self.natives or self.native['hides'] or self.hidden_pieces or self.has_lights or self.any_buildings or self.cleared
                 or self.moves_landings or self.stream_tiles or self.flags_edit or self.effects_edit or self.marks_edit
                 or self.states_edit):
             # light edits too: the same actor and component changes as a full build's, receivers' lightmap lists left
@@ -1869,7 +1879,8 @@ class Build:
             shutil.copyfile(self.base, self.lit / ('%s.upk' % self.variant))
         self.stage('light', cache=None, baked=unchanged, nativeCopies=len(self.natives), hidden=len(self.native['hides']),
                    **({'lightingUnchanged': True} if unchanged else {}),
-                   **({'coverBlocks': len(self.covers)} if self.covers else {}), **self.building_record(),
+                   **({'coverBlocks': len(self.covers)} if self.covers else {}),
+                   **({'hiddenLadders': len(self.ladder_paths)} if self.ladder_paths else {}), **self.building_record(),
                    **self.flag_record(), **self.diagonal_record(), **self.size_record(),
                    **({'lights': dict(self.lights, **self.light_record())} if self.lights else {}))
 
@@ -1885,7 +1896,7 @@ class Build:
         else:
             shutil.copyfile(lit_map, dst)
             self.seeded = ('no seed plan from the patch: the copies made in the map seeded their own tiles'
-                           if self.natives or self.covers else 'no seed plan: the edit puts nothing on new tiles')
+                           if self.natives or self.hidden_pieces else 'no seed plan: the edit puts nothing on new tiles')
         self.stage('seeds', report=self.seeded)
 
     @staticmethod
@@ -2280,6 +2291,7 @@ class Build:
                                for s, c in streams.items()],
                  families=list(self.enable),
                  nativeCopies=len(self.natives), nativeHides=len(self.native['hides']), coverBlocks=len(self.covers),
+                 **({'hiddenLadders': len(self.ladder_paths)} if self.ladder_paths else {}),
                  **({'pieceFlags': len(self.piece_flags)} if self.piece_flags else {}),
                  **({'pieceStates': n} if (n := len(self.native.get('pieceStates') or [])
                                                 + sum(1 for c in self.natives if c.get('state'))) else {}),

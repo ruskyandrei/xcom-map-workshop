@@ -231,20 +231,27 @@ class FloorEdits:
             self.c.warn('floor-headroom', '%s has %s less than %d units over %d of its tiles: the game gives no floor to a tile a '
                       'soldier can\'t stand on, so they won\'t be walked on' % (label, over, HEADROOM, len(tiles)), tiles=tiles[:12])
 
-    def ladder_ends(self, name, src, loc, rot, where, size=None):
-        """A ladder copy's climb at its pose and size (`size`: its sizeBy, which stretches its height by the Z
-        multiplier as the game's GetHeight reads its scaled bounds; the climb's reach along its facing and its lift
-        are not, the Build putting a ladder's size on its mesh component, native_copy.mesh_sized; ladders.ends against the export's floor tiles whose pieces are still there,
-        floor_now, and the floor the project's own flat pieces are expected to give, added_floors): dict(foot, top) tiles, top being the linked top
-        tile T′ that the Build rebuilds first, or None with the warning ladder-climb (the ladder is built all the same,
-        as a piece with no climb: the check goes by drawn boxes, and warns rather than refuses). An end that counts on
-        a floor the project adds is warned of (ladder-new-floor): that floor is made by the game's rebuild, where the
-        piece can be stood on. Run by ladder_climbs, once every copy, cover block and the stage are known."""
-        grid = self.c.scene.get('tileGrid') or {}
+    def copy_height(self, src, size=None):
+        """A ladder copy's height as the game reads it (ladders.height of its mesh's bounds), at its size (`size`: its
+        sizeBy, which stretches its height by the Z multiplier as the game's GetHeight reads its scaled bounds; the
+        climb's reach along its facing and its lift are not, the Build putting a ladder's size on its mesh component,
+        native_copy.mesh_sized); None when its mesh has no bounds."""
         height = ladders.height_of(dict(meshes=self.c.meshes), src)
         bounds = (self.c.meshes.get(src.get('mesh')) or {}).get('bounds')
         if size is not None and bounds:
             height = ladders.height(bounds, size)
+        return height
+
+    def ladder_ends(self, name, height, loc, rot, where):
+        """A ladder's climb at its pose, `height` being the height the game reads (GetHeight: a copy's copy_height, an
+        invisible ladder's its own height + ladder_edits.HEIGHT_OVER), by ladders.ends against the export's floor tiles
+        whose pieces are still there, floor_now, and the floor the project's own flat pieces are expected to give,
+        added_floors: dict(foot, top) tiles, top being the linked top tile T′ that the Build rebuilds first, or None
+        with the warning ladder-climb (the ladder is built all the same, as a piece with no climb: the check goes by
+        drawn boxes, and warns rather than refuses). An end that counts on a floor the project adds is warned of
+        (ladder-new-floor): that floor is made by the game's rebuild, where the piece can be stood on. Run by
+        ladder_climbs, once every copy, cover block and the stage are known."""
+        grid = self.c.scene.get('tileGrid') or {}
         if not self.c.floors or not grid.get('origin') or height is None:
             self.c.warn('ladder-climb', 'the export of %s has no floor data to check %s\'s ends against: it is built with no '
                       'climb of its own' % (self.c.map, name), family='ladder', **where)
@@ -269,12 +276,15 @@ class FloorEdits:
         return dict(foot=e['footTile'], top=e['linkedTop'])
 
     def ladder_climbs(self):
-        """Each moved or copied ladder's climb (ladder_ends), worked out once the project's copies, cover blocks and
-        stage are all known: a ladder may stand on a floor a later record adds, or on a level the grid grew by. The
-        map's own ladders that stay are checked too where a flags edit takes a floor away (flags-floor)."""
+        """Each moved or copied ladder's climb and each invisible ladder's (ladder_ends), worked out once the project's
+        copies, cover blocks and stage are all known: a ladder may stand on a floor a later record adds, or on a level
+        the grid grew by. A job's `src` is a copy's piece of the export, or an invisible ladder's height as the game
+        reads it (ladder_edits). The map's own ladders that stay are checked too where a flags edit takes a floor
+        away (flags-floor)."""
         jobs, self.ladder_jobs = self.ladder_jobs, []
         for copy, name, src, loc, rot, where in jobs:
-            copy['ladder'] = self.ladder_ends(name, src, loc, rot, where, copy.get('sizeBy'))
+            height = src if isinstance(src, (int, float)) else self.copy_height(src, copy.get('sizeBy'))
+            copy['ladder'] = self.ladder_ends(name, height, loc, rot, where)
         if not self.c.flag_edits.floor_off:
             return
         grid = self.c.scene.get('tileGrid') or {}

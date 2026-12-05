@@ -1,5 +1,6 @@
 """Invisible ladders made from a recipe (hidden_ladders.py): a hidden XComLadder with its collision off on a box mesh of
-its height, its LoopAnimations by the sized ladders' rule, its foot tile queued and its top tile rebuilt first.
+its height, its LoopAnimations from its climb (a storey more over a parapet, found in the written map), its foot tile
+queued and its top tile rebuilt first.
 
 The recipe, geometry and loop checks run anywhere. The map-backed checks read the configured install
 (tools/viewer/settings.py) and skip without it: URB_Bar, where ladders are built, and LWR's patch_bar.upk, whose hidden
@@ -27,7 +28,7 @@ import labpaths  # noqa: E402
 from fixtures import export_bytes  # noqa: E402
 
 BAR, NO_BAR = labpaths.test_file('XCOM_BAR_UPK', labpaths.lwr_cooked('URB_Bar.upk'), 'URB_Bar.upk')
-PATCH, NO_PATCH = labpaths.test_file('XCOM_BAR_PATCH_UPK', labpaths.lwr_cooked('patch_bar.upk'), 'patch_bar.upk')
+PATCH, NO_PATCH = labpaths.test_file('XCOM_PATCH_BAR_UPK', labpaths.lwr_cooked('patch_bar.upk'), 'patch_bar.upk')
 # recipe version 1 as checked; a change to it is a new version
 DIGEST_1 = '0d6b954b829734e994286cfc7afc7e6eb157907b5051acf99f1a75280569780a'
 PL = 'TheWorld.PersistentLevel.'
@@ -75,26 +76,51 @@ class Recipe(unittest.TestCase):
         self.assertEqual(hidden_ladders.recipe(1)['types'],
                          dict(ladder=None, pipe='eLadderType_Pipe', lift='eLadderType_AirLift'))
 
-    def test_the_mesh_stands_on_its_place_up_to_14_over_its_height(self):
+    def test_the_mesh_stands_on_its_place_up_to_30_over_its_height(self):
         for h in (64, 192, 300, 384, 640):
             lo, hi = hidden_ladders.mesh_box(h)
             self.assertEqual(lo[2], 0.0)
-            self.assertEqual(hi[2], h + 14)
+            self.assertEqual(hi[2], h + 30)
             self.assertGreater(lo[0], 0)        # ahead of the actor, as a real ladder's rails
-            # GetHeight: the bounds grown by 1 each way against the place: 16 over the height
-            self.assertEqual(hidden_ladders.game_height(h), h + 16)
-        self.assertEqual(hidden_ladders.mesh_name(384), 'Ladder_398')
-        self.assertEqual(hidden_ladders.mesh_name(300.5), 'Ladder_314p5')
+            # GetHeight: the bounds grown by 1 each way against the place: 32 over the height
+            self.assertEqual(hidden_ladders.game_height(h), h + 32)
+        self.assertEqual(hidden_ladders.mesh_name(384), 'Ladder_414')
+        self.assertEqual(hidden_ladders.mesh_name(300.5), 'Ladder_330p5')
+
+    def test_a_one_storey_climb_is_taken_as_going_up(self):
+        """The climb goes up when its start, the ladder's place + 40, is under its middle, GetHeight / 2
+        (XComLadder.IsAtBottom; research/native/ladder-links.md, "The climb itself", answer 4): over 80 for any path."""
+        for h in (64, 128, 192, 640):
+            self.assertLess(40, hidden_ladders.game_height(h) / 2)
+
+    def test_the_top_point_stands_in_the_top_tile_or_the_one_over_it(self):
+        """Wherever the floors stand in their tiles, the top point (place + GetHeight + 8) of a path of whole storeys
+        lies in the top floor's tile or the one over it, from where the game links the floor under it."""
+        for offset in range(0, 64, 3):          # the foot floor's height in its tile
+            for n in (1, 2, 3, 6, 10):
+                top = offset + hidden_ladders.game_height(64 * n) + 8
+                self.assertIn(int(top // 64), (n, n + 1), (offset, n))
 
     def test_loops_by_the_sized_ladders_rule(self):
         """A half loop a storey, three storeys of get-on and get-off (the census rule); between storeys the one
         nearer the climb, else the nearer; never under 0 (native_copy.loops_by_storeys, the sized ladders' too)."""
-        cases = [(192, None, 0), (256, None, 1), (384, None, 3), (576, None, 6), (640, None, 7), (64, None, 0),
-                 (128, None, 0), (300, None, 2), (300, 4, 1), (300, 5, 2), (288, 4, 1), (288, None, 1), (288, 5, 2),
-                 (384, 6, 3), (384, 5, 3)]
-        for h, climb, want in cases:
-            with self.subTest(h=h, climb=climb):
-                self.assertEqual(hidden_ladders.loops(h, climb), want)
+        # with no climb, by its height; with one, by its climb alone, a storey more over a parapet
+        cases = [(192, None, False, 0), (256, None, False, 1), (384, None, False, 3), (576, None, False, 6),
+                 (640, None, False, 7), (64, None, False, 0), (128, None, False, 0), (300, None, False, 2),
+                 (288, None, False, 1), (300, 4, False, 1), (300, 5, False, 2), (384, 6, False, 3), (384, 5, False, 2),
+                 (448, 6, False, 3), (384, 6, True, 4), (448, 6, True, 4), (64, 1, False, 0), (64, 1, True, 0),
+                 (192, 3, True, 1)]
+        for h, climb, parapet, want in cases:
+            with self.subTest(h=h, climb=climb, parapet=parapet):
+                self.assertEqual(hidden_ladders.loops(h, climb, parapet), want)
+
+    def test_the_parapet_lines(self):
+        """The game's lines at the top (DoClimbOverCheck): 32 over the top floor, along the facing from the place,
+        -16 to 48 going up and 76 to 12 going down."""
+        up, down = hidden_ladders.parapet_lines([100.0, 200.0, 16.0], [0, 16384, 0], 400.0)
+        near = lambda a, b: all(abs(x - y) < 1e-9 for x, y in zip(a, b))       # noqa: E731
+        self.assertTrue(near(up[0], (100.0, 184.0, 432.0)) and near(up[1], (100.0, 248.0, 432.0)))
+        self.assertTrue(near(down[0], (100.0, 276.0, 432.0)) and near(down[1], (100.0, 212.0, 432.0)))
 
     def test_a_malformed_record_is_refused(self):
         for bad in (dict(PIPE, type='rope'), dict(PIPE, height=0), dict(PIPE, height=-64), dict(PIPE, height='64'),
@@ -139,9 +165,9 @@ class BuiltInTheMap(unittest.TestCase):
     def test_it_reads_back(self):
         hidden_ladders.read_back(self.q, self.records)
         r = self.records[0]
-        self.assertEqual((r['loops'], r['gameHeight'], r['type']), (3, 400.0, 'pipe'))
+        self.assertEqual((r['loops'], r['gameHeight'], r['type']), (3, 416.0, 'pipe'))
         # a record that does not match the map is an error
-        for bad in (dict(r, loops=2), dict(r, type='ladder'), dict(r, gameHeight=399.0)):
+        for bad in (dict(r, loops=2), dict(r, type='ladder'), dict(r, gameHeight=415.0)):
             with self.subTest(bad={k: bad[k] for k in ('loops', 'type', 'gameHeight')}):
                 with self.assertRaises(ValueError):
                     hidden_ladders.read_back(self.q, [bad])
@@ -173,7 +199,8 @@ class BuiltInTheMap(unittest.TestCase):
                     self.assertIsNone(q.own(export, prop), prop)
         types = [q.own(r['actor'], 'eType') for r in self.records]
         self.assertEqual(types, ['eLadderType_Pipe', 'eLadderType_AirLift', None])
-        self.assertEqual([q.own(r['actor'], 'LoopAnimations') for r in self.records], [3, 3, None])
+        # saved at 0 too, so the parapet pass sets it in place
+        self.assertEqual([q.own(r['actor'], 'LoopAnimations') for r in self.records], [3, 3, 0])
 
     def test_one_box_mesh_a_height_with_no_body_setup(self):
         q = self.q
@@ -187,7 +214,7 @@ class BuiltInTheMap(unittest.TestCase):
             self.assertIsNone(q.own(m, 'BodySetup'))
             bounds = list(q.native(m).unpack('7f'))
             self.assertEqual(q.native(m).unpack('7fi')[7], 0)       # no BodySetup in its native data either
-            self.assertAlmostEqual(ladders.height(bounds), h + 16, places=4)
+            self.assertAlmostEqual(ladders.height(bounds), h + 32, places=4)
         package = q.exports[pipe['mesh'] - 1]['outer']
         self.assertEqual(q.name(package), 'XComMapEdLadder')
 
@@ -211,7 +238,7 @@ class BuiltInTheMap(unittest.TestCase):
 
     def test_the_predictor_finds_both_links(self):
         """The bake's predictor (tile_links, the game's 0x777580) reads a ladder's height off its built mesh: height
-        + 16, the compiler's number; its up and down links join the planned tiles."""
+        + 32, the compiler's number; its up and down links join the planned tiles."""
         import tile_links
         import tile_world
         q = self.q
@@ -256,6 +283,55 @@ class BuiltInTheMap(unittest.TestCase):
                     centre = (x + ax[0], y + ax[1], z + h)
                     self.assertEqual(world.overlaps(centre, (20.0, 20.0, 20.0), 'occupancy'), [])
                     self.assertEqual(world.overlaps(centre, (20.0, 20.0, 20.0), 'engine'), [])
+
+
+@unittest.skipUnless(BAR and BAR.exists(), NO_BAR)
+class OverAParapet(unittest.TestCase):
+    """A path up the bar's wall where its own ladder climbs, to the roof behind its parapet, and the pipe of
+    BuiltInTheMap, whose roof edge has none: the game's line at the top found in the written map
+    (hidden_ladders.parapets), and the loops set again where it meets the parapet (native_copy.ladder_parapets)."""
+
+    @classmethod
+    def setUpClass(cls):
+        from types import SimpleNamespace
+        cls.tmp = tempfile.TemporaryDirectory()
+        cls.out = Path(cls.tmp.name) / 'parapet.upk'
+        p = lighting.Package(BAR)
+        wall = dict(name='InvisibleLadder_4', type='ladder', location=[432.0, 1296.0, 16.0], rotation=[0, -16384, 0],
+                    height=384.0)
+        cls.input = [with_ends(p, l) for l in (wall, PIPE)]
+        g = package_grow.Grower(str(BAR))
+        actors, firsts, climbs, records = hidden_ladders.add_ladders(g, p, cls.input)
+        native_copy.add_to_level(g, p, firsts + actors)
+        g.write(str(cls.out))
+        cls.written = [r['loops'] for r in records]
+        st = SimpleNamespace(p=p, ladder_records=records, made=[], ladders=climbs)
+        cls.record = native_copy.ladder_parapets(st, cls.out)
+        cls.records, cls.q = records, lighting.Package(cls.out)
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.tmp.cleanup()
+
+    def test_the_wall_climbs_six_storeys_to_the_roof_behind_the_parapet(self):
+        self.assertEqual(self.input[0]['ends'], dict(foot=[33, 33, 0], top=[33, 32, 6]))
+        wall, pipe = self.record
+        # both lines meet the bar's roof edge, as at the bar's own ladder (4 loops for its 6 storeys)
+        self.assertEqual((wall['up'], wall['down']), ('XComFracLevelActor_19', 'XComFracLevelActor_19'))
+        self.assertEqual((pipe['up'], pipe['down']), (None, None))
+        self.assertEqual(self.written, [3, 3])
+        self.assertEqual((wall['loops'], wall['was'], pipe['loops']), (4, 3, 3))
+        self.assertNotIn('was', pipe)
+
+    def test_the_loops_are_set_in_the_map_and_read_back(self):
+        q = self.q
+        self.assertEqual([q.own(r['actor'], 'LoopAnimations') for r in self.records], [4, 3])
+        self.assertEqual([r['loops'] for r in self.records], [4, 3])
+        hidden_ladders.read_back(q, self.records)
+        # the rest of the map as it was written: the ladders' other properties, the level's list
+        listed = set(native_copy.level_actors(q))
+        self.assertTrue({r['actor'] for r in self.records} <= listed)
+        self.assertEqual(q.own(self.records[1]['actor'], 'eType'), 'eLadderType_Pipe')
 
 
 @unittest.skipUnless(BAR and BAR.exists() and PATCH and PATCH.exists(), NO_PATCH if BAR and BAR.exists() else NO_BAR)

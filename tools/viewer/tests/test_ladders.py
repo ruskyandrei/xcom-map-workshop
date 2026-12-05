@@ -46,6 +46,23 @@ class Ends(unittest.TestCase):
         self.assertIsNone(ladders.height_of(dict(meshes={}), dict(mesh='none')))
         self.assertEqual(ladders.height_of(dict(meshes=dict(m=dict(bounds=[0, 0, 0, 1, 1, 95, 9]))), dict(mesh='m')), 192)
 
+    def test_the_invisible_ladders_paths(self):
+        """An invisible ladder's ends (the invisible ladder plan): its record's height + PATH_OVER (path_height), the
+        game's GetHeight of its box mesh, by the same rule; web/ladders.js pathHeight gives the same."""
+        paths = FILE['paths']
+        self.assertGreaterEqual(len(paths), 6)
+        for c in paths:
+            with self.subTest(c['why']):
+                got = ladders.ends(c['location'], c['rotation'], ladders.path_height(c['height']), c['origin'],
+                                   {tuple(t) for t in c['floors']})
+                want = dict(c['ends'])
+                for key in ('top', 'foot'):
+                    for a, b in zip(got.pop(key), want.pop(key)):
+                        self.assertAlmostEqual(a, b, delta=1e-9)
+                self.assertEqual(got, want)
+        self.assertTrue(any(not c['ends']['climbs'] for c in paths))
+        self.assertEqual(ladders.path_height(64), 96.0)
+
     def test_every_verdict_is_among_the_cases(self):
         self.assertEqual({'+'.join(c['ends']['why']) for c in CASES}, {'', 'foot', 'top', 'foot+top'})
         # a linked top under the top's own tile

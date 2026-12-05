@@ -310,7 +310,7 @@ class SchemaAndSplit(unittest.TestCase):
         self.assertTrue(report['ok'], refused(report))
         self.assertEqual(native_copies(spec)[0]['sizeBy'], SIZE)
         self.assertNotIn('unknown-field', noted(report))
-        self.assertEqual(compiler.SCHEMA_VERSION, 14)
+        self.assertGreaterEqual(compiler.SCHEMA_VERSION, 14)
 
 
 if __name__ == '__main__':

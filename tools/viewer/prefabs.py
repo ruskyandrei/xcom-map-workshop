@@ -57,9 +57,10 @@ SCHEMA = 'xcom-map-workshop/prefab'
 # project's added record has it; the broken props plan, S21). 7: a copied piece sized or mirrored (`sizeBy`: [x, y,
 # z], as a project's added record has it; the size tool plan). 8: a made floor or roof that breaks in battle
 # (`generated.breaksInBattle`; the holding floors plan, B2: left out, it holds) and a made wall with no posts at its
-# joints (`generated.posts` false; the plan's Part D, D9: left out, it has them). 1 to 7 are read too
-SCHEMA_VERSION = 8
-READ_VERSIONS = (1, 2, 3, 4, 5, 6, 7, 8)
+# joints (`generated.posts` false; the plan's Part D, D9: left out, it has them). 9: an invisible ladder (a piece of
+# `template` {kind: 'ladder', version} with `ladder` {type, height}; the invisible ladder plan). 1 to 8 are read too
+SCHEMA_VERSION = 9
+READ_VERSIONS = (1, 2, 3, 4, 5, 6, 7, 8, 9)
 STATES = ('damaged', 'destroyed')
 EFFECT_KINDS = ('effect', 'sound', 'flare')
 MAX_PARAMETERS = 64

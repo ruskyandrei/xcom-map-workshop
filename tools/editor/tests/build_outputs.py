@@ -75,7 +75,7 @@ KINDS = ('quick', 'baked')
 # The native edit's lanes: compiler.native_split's keys, and the one the Build adds (streamTiles, from streamMoves).
 # The tool also reads the lanes from native_split's and native_copy.py's code (code_lanes), so a lane added later is
 # required too.
-LANES = ('copies', 'breakOriginals', 'hides', 'lights', 'covers', 'pieceFlags', 'pieceFlagLadders', 'pieceBlasts',
+LANES = ('copies', 'breakOriginals', 'hides', 'lights', 'covers', 'hiddenLadders', 'pieceFlags', 'pieceFlagLadders', 'pieceBlasts',
          'buildings', 'buildingEdits', 'assemblies', 'streamHides', 'streamMoves', 'streamTiles', 'streamClears', 'cleared',
          'landingZones', 'spawnRules', 'carriedEffects', 'effects', 'sounds', 'flares', 'spawns', 'backgroundSound')
 BUILD_LANES = ('streamTiles',)      # added by the Build (Build.compile), not by the compiler
@@ -108,10 +108,11 @@ INPUTS = [
     dict(name='bar-made', maps=BAR, parts=[part('exp84_project.py', *STORE), part('exp82_project.py', *STORE)],
          what='URB_Bar: made walls with openings and flags, made ground and a rock, a door of another map; a made roof '
               'built broken and the map\'s own pieces broken where they stand'),
-    dict(name='bar-groups', maps=BAR, extras=['invisible floor'],
+    dict(name='bar-groups', maps=BAR, extras=['invisible floor', 'invisible ladder'],
          parts=[part('exp88_projects.py', 'walls', *STORE), part('exp52_project.py', *OUT), part('exp50_project.py', *OUT)],
          what='URB_Bar: made walls that break with a prop and a cover block; cover blocks that break with their group, '
-              'the map\'s own pieces among them; the map\'s own buildings edited; an invisible floor'),
+              'the map\'s own pieces among them; the map\'s own buildings edited; an invisible floor; an invisible '
+              'ladder'),
     dict(name='bar-clear', maps=BAR, parts=[part('clear_bar_project.py', '{out}', '--grid', '60', '45', '12', '--zones',
                                                  '--sound', 'SoundAmbience-NorthAmerica.ForestAmbienceCue', '--compile')],
          what='URB_Bar cleared (its triggers taken out), on a larger grid (60 by 45 by 12), with two landing zones (its '
@@ -481,6 +482,19 @@ def invisible_floor(doc, scene):
     doc['nextSerial'] = serial + 1
 
 
+def invisible_ladder(doc, scene):
+    """An invisible ladder (the invisible ladder plan): a drain pipe six storeys from the bar's ground (16) to its roof,
+    west of the bar's own ladder (its foot tile (34, 20, 0), its top (35, 20, 6))."""
+    serial = max([doc.get('nextSerial') or 0] + [len(doc.get('added') or [])]) + 1
+    doc.setdefault('added', []).append({
+        'id': '00000000-0000-4000-8000-%012d' % (990000 + serial),
+        'actor': 'TheWorld.PersistentLevel.InvisibleLadder_copy%d' % serial,
+        'template': dict(kind='ladder', version=1), 'ladder': dict(type='pipe', height=384.0),
+        'location': [528.0, 0.0, 16.0], 'rotation': [0, 0, 0]})
+    doc['nextSerial'] = serial + 1
+    doc['schemaVersion'] = max(doc.get('schemaVersion') or 0, 15)
+
+
 def floor_listing(doc, scene):
     """URB_PoliceStation's XComLevelActor_170, which collides with nothing, listed with the floor it stands in
     (XComBuildingVolume_2's floor 0) where it stands: schema 11's hidesWithFloor, the native edit's floorListings."""
@@ -490,7 +504,8 @@ def floor_listing(doc, scene):
     doc['schemaVersion'] = max(doc.get('schemaVersion') or 0, 11)
 
 
-EXTRAS = {'spawn rule': spawn_rule, 'invisible floor': invisible_floor, 'floor listing': floor_listing}
+EXTRAS = {'spawn rule': spawn_rule, 'invisible floor': invisible_floor, 'invisible ladder': invisible_ladder,
+          'floor listing': floor_listing}
 
 
 def make_input(entry, folder, settings_path, cache):
