@@ -1,11 +1,11 @@
 # EXP-55: a data recovery with a capture point moved
 
-Date: 15 November 2026. Status: **prepared; can't be played under LWR yet**: EXP-53 run 2 showed that a data
-recovery started from the editor stops at Long War's "Mission Briefing: Please Wait" (F-109, waiting on F-89). Plan:
-mission-types-plan.md, Part E and section 6 (and the risk under section 7:
-Part E moves objects the Kismet names). Run after [EXP-53](EXP-53-mission-kinds.md) run 2 (Police Station's data
-recovery as the game has it), which says whether the mission works on this path at all. Finding: F-108 (fixed on
-the way).
+Date: 15 November 2026; brought up to date 5 December 2026 for a hidden run (the EXALT missions plan,
+`private/plans/todo/exalt-missions-plan.md`, run R2). Status: **prepared for a hidden run**. The first status (can't
+be played under LWR; played by hand with `--try-mission-lines`) is out of date: plays of EXALT kinds have saving on
+since EXP-57, which takes them past Long War's start-up reload, and Long War v3 took that reload out (F-247). Plan:
+mission-types-plan.md, Part E and section 6 (and the risk under section 7: Part E moves objects the Kismet names).
+Finding: F-108 (fixed on the way).
 
 ## What it checks
 
@@ -22,9 +22,11 @@ another room on the same floor; a building added round it would be a second run.
 
 ## What is built (offline)
 
-The project **EXP-55 moved capture point**, saved in the editor's store, is built by
-`python -B tools/editor/examples/exp55_project.py <scratch folder> --store`. It is a quick build, 3 seconds, giving
-`URB_PoliceS_X55`, the project's last build in the editor's builds folder.
+The project **EXP-55 moved capture point** is built by
+`python -B tools/editor/examples/exp55_project.py <scratch folder> --store [--projects <folder> --builds <folder>]`
+(the editor's own store, or a scratch store a test server is started with). It is a quick build, about 10 seconds,
+giving `URB_PoliceS_X55`, the project's last build in that builds folder. Since 5 December 2026 the script writes the
+project at today's schema (15): the store refuses to save the schema 1 it wrote on 15 November.
 
 - **Police Station's data recovery** (its third record, `eMission_CaptureAndHold`, streaming
   `URB_PoliceStation_CNH`) is the project's only mission. The variant's one record streams the variant's own copy of
@@ -50,18 +52,14 @@ Picture `EXP-55-overview.png` (not in the repository): overview.
 
 ## What to look at
 
-Open the project **EXP-55 moved capture point** in the editor (the main editor, port 8768). The header shows Data
-recovery (the project's only mission). **Play in game**. The game must be closed first. The main editor runs with
-`--try-mission-lines` for now, so the play has the content options (`?CapturePoints=1` among them), which are still
-untried (O-2, EXP-53 run 2). Claude reads `Launch.log` after the run.
-
-**Under LWR** (the lab copy):
-1. **The encoder** (mark 1) stands in the office past the room it was in, on the floor, turned as before.
-2. **The capture**: soldiers in the dashed box capture it (the objective's counter moves); out of it, they don't.
-3. **The waves**: EXALT drops in as the mission goes on.
-4. **The old room** (mark 2): nothing to capture there, and nothing odd (no invisible wall or blocked tile where
-   the encoder stood).
-5. **Capture point 0** (the transmitter, overview mark 3) works as before.
+A hidden run (the game-test skill) on the LWR 2.x lab copy: Play in game of the project's data recovery on a test
+server started with `--dry-play --install <the lab copy>` and the scratch store's `--projects` and `--builds`, then
+the staged commands file with saving on and the default squad (a soldier first).
+1. **The encoder** stands in the office past the room it was in, on the floor, turned as before.
+2. **The capture**: soldiers in its volume's box capture it (the objective's counter moves); out of it, they don't.
+3. **The waves**: EXALT drops in as the mission goes on (by turns; after the transmitter is captured).
+4. **The old room**: nothing to capture there, and no blocked tile where the encoder stood.
+5. **Capture point 0** (the transmitter) works as before.
 6. Anything odd: a crash on loading, the objective missing, a hang.
 
 Not looked at in this run:

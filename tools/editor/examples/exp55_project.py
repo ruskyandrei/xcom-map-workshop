@@ -11,13 +11,15 @@ ground floor nine tiles along y. Nothing else is edited: the Build writes the va
 (stream_copy.py --moves), which the data recovery's record streams, and seeds and rebuilds the base map's tiles under
 a moved part that touches them.
 
-Usage: exp55_project.py <out> [--compile] [--store]
+Usage: exp55_project.py <out> [--compile] [--store] [--projects <folder> --builds <folder>]
 
 The project and the build go under <out> (a scratch folder); the game and the cache are the settings'. Police Station
 must have an export 24 in the cache (its mission objects). --store saves the project in the editor's own project
 store (its next revision) and builds it into the editor's builds folder, so that the editor's Play in game finds it
-as the project's last build; pick Data recovery in the header before Play in game. A plan of the move (plan.json)
-goes beside it in <out>."""
+as the project's last build; pick Data recovery in the header before Play in game. --projects and --builds name another
+store and builds folder instead (a test server started with the same --projects and --builds, for a hidden run).
+The project is written at today's schema (5 December 2026: the EXALT missions plan's run R2). A plan of the move
+(plan.json) goes beside it in <out>."""
 import hashlib
 import json
 import math
@@ -36,6 +38,10 @@ MAP, STREAM = 'URB_PoliceStation', 'URB_PoliceStation_CNH'
 GROUP, OTHER = 'capture:XComCapturePointVolume_1', 'capture:XComCapturePointVolume_0'
 PROJECT_ID = '00000000-0000-4000-8000-000000000e55'
 MIN_TILES, SEARCH = 6, 24
+
+def option(name):
+    return sys.argv[sys.argv.index(name) + 1] if name in sys.argv else None
+
 
 s = settings_module.load_settings()
 game = settings_module.resolve_game(s['game'])[0]
@@ -96,7 +102,7 @@ plan = dict(group=GROUP, building=building['actor'], offsetTiles=list(best), off
             moved=[dict(actor=o['actor'].rsplit('.', 1)[-1], old=o['location'], new=r['location']) for o, r in zip(members, overrides)])
 print(json.dumps(plan, indent=1))
 centre = [(volume['box']['min'][k] + volume['box']['max'][k]) / 2 + offset[k] for k in range(3)]
-doc = dict(schema='xcom-map-workshop/project', schemaVersion=1, id=PROJECT_ID, name='EXP-55 moved capture point',
+doc = dict(schema=projects.SCHEMA, schemaVersion=projects.SCHEMA_VERSION, id=PROJECT_ID, name='EXP-55 moved capture point',
            mode='edit', revision=1, savedAt='2026-11-15T00:00:00Z',
            source=dict(map=MAP, package=MAP + '.upk', sha256=sha, exporterVersion=scene['exporterVersion']),
            output=dict(shipAs='URB_PoliceS_X55', patch='patch_urb_polices_x55'), overrides=overrides, added=[],
@@ -107,13 +113,13 @@ OUT.mkdir(parents=True, exist_ok=True)
 (OUT / 'plan.json').write_text(json.dumps(plan, indent=1) + '\n', encoding='utf-8', newline='\n')
 builds = OUT / 'builds'
 if '--store' in sys.argv:
-    store = projects.ProjectStore(s['projects'])
+    store = projects.ProjectStore(option('--projects') or s['projects'])
     try:
         revision = store.load(PROJECT_ID).get('revision', 0)
     except projects.ProjectError:
         revision = 0
     saved = store.save(PROJECT_ID, {k: v for k, v in doc.items() if k not in ('revision', 'savedAt')}, revision)
-    project, builds = store.path(PROJECT_ID), Path(s['output'])
+    project, builds = store.path(PROJECT_ID), Path(option('--builds') or s['output'])
     doc = store.load(PROJECT_ID)
     print('saved in the editor\'s store as revision %d: %s' % (saved['revision'], project.name))
 else:
