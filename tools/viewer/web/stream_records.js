@@ -203,3 +203,12 @@ export function ontoMap(points, floorTiles, grid, { taken = new Set(), inside = 
 }
 const centre = (t, grid) => { const [cx, cy, cz] = grid.corner, [sx, sy, sz] = grid.size ?? [96, 96, 64];
   return [cx + (t[0] + 0.5) * sx, cy + (t[1] + 0.5) * sy, cz + t[2] * sz + 16]; };
+/** How much of an added data recovery's or covert extraction's donor the project has placed (the Missions panel's
+ * chip and the EXALT view's flyout, the EXALT missions plan E4/E5): its objectives (the hold areas and the radar
+ * arrays), the operative's point and its own landing. `moved(o)`: whether the project moves (or deletes) an object of
+ * the donor level; `landed`: whether a zone of the project's stands for the donor's landing (its `mission`). { n, m } */
+export function donorPlaced(level, moved, landed) {
+  const parts = (level?.missionObjects ?? []).filter(o => sizedByBox(o) || o.kind === 'radar' || o.kind === 'operative');
+  const landing = (level?.landings ?? []).length > 0;
+  return { n: parts.filter(o => moved(o)).length + (landing && landed ? 1 : 0), m: parts.length + (landing ? 1 : 0) };
+}

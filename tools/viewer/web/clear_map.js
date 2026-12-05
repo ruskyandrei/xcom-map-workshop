@@ -40,6 +40,7 @@ import { createMissionsPanel } from './missions_panel.js';
 import { validLandingZone } from './project.js';
 import { groundOf, ownLandings, startingZones } from './spawns.js';
 import { deletedEntry, spawnEditable, spawnKey, spawnNamed } from './spawns_view.js';
+import { donorPlaced } from './stream_records.js';
 import { recall, remember } from './storage.js';
 import { plural } from './dom_words.js';
 import { fromOf, isStream } from './piece_records.js';
@@ -454,8 +455,10 @@ export function createClearMap({ $, addEffectRoots, addLightRoots, addRoots, all
       if (baseHas(kind) && !listed.some(e => e.kind === kind)) continue;     // the base map's own record is the row for it
       const entry = listed.find(e => e.kind === kind) ?? { kind, ...(k.ufo ? { ship: 'eShip_UFOSmallScout' } : {}) };
       const unknown = k.lwr ? gameUnknownWhy() : null;
-      rows.push({ entry, label: `${k.label} (added)`, checked: has({ kind }), words: '', ufo: k.ufo,
-                  detail: unknown ? `${k.needs} Which game is set isn't known (${unknown}), so the editor can't check that it is Long War.` : k.needs,
+      // (a data recovery or covert extraction added: its row short, with how much of its donor is placed, E4)
+      const placed = k.landing ? donorChip(kind) : null;
+      rows.push({ entry, label: `${k.label} (added)`, checked: has({ kind }), words: '', ufo: k.ufo, ...(placed ?? {}),
+                  detail: placed ? placed.detail : unknown ? `${k.needs} Which game is set isn't known (${unknown}), so the editor can't check that it is Long War.` : k.needs,
                   disabled: k.lwr && plainEw() ? 'Long War only: plain Enemy Within would play the bomb where Slaughterhouse has it.'
                     : k.ufo && !hasUfoBuilding() ? 'Place a UFO prefab first: the mission needs a UFO building on the map.' : null });
     }
@@ -466,6 +469,16 @@ export function createClearMap({ $, addEffectRoots, addLightRoots, addRoots, all
           + 'On a map without one it is made from the map\'s first mission, less a level that holds only that mission\'s voice lines.',
       rows, onOk: entries => setMissions(entries),
     });
+  }
+  // An added data recovery's or covert extraction's row (E4): a chip saying how much of its donor's objectives, the
+  // operative's point and its landing are placed (moved off where the donor's map has them: stream_records.js
+  // donorPlaced), and a short line of where they are placed; null without the donor in the export
+  function donorChip(kind) {
+    const d = data.donors?.[kind];
+    if (!d?.stream) return null;
+    const { n, m } = donorPlaced(d, o => missionMoves.has(spawnKey(d.stream, o.actor)), zoneState().zones.some(z => z.mission === d.stream));
+    return { chip: `${n} of ${m} placed`, chipTitle: `Its objectives, the operative's point and its landing moved off where ${d.stream}'s map has them: ${n} of ${m}`,
+             detail: `Its parts come from ${d.stream} and stand where that map has them until placed: in the EXALT view (Shift+T), its landing in the Landing zones view.` };
   }
   // The project's missions set, one undo step: every base record and nothing added on a map that isn't cleared is the
   // default (null: saved as nothing).

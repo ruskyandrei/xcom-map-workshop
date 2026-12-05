@@ -786,7 +786,7 @@ const { exaltOn, exaltSection, exaltServed, holdBoxWords, holdTilesOf, markersDr
   spawnEntry, stateKeyOf, streamObjects, tileCorner, world,
   // (made further down: called through)
   lightButton: () => lightButton(), numberField: (parent, label, value, options) => numberField(parent, label, value, options),
-  setZonesShown: on => setZonesShown(on) });
+  setZonesShown: on => setZonesShown(on), placeLevelZone: id => placeLevelZone(id), zoneState: () => zoneState() });
 
 // The Effects view (effects_wiring.js): the map's effects, sounds and lens flares as roots, the view, the likeness,
 // the panel with the Wave preview and the values, and the project's records of effects and sounds.
@@ -807,7 +807,7 @@ const { addedEffect, addedEffectOf, addEffectRoots, applyEffectRecord, buildEffe
 // The Landing zones view (zones_wiring.js): the zones drawn, the view, a zone picked with its gizmo and panel, the
 // zones changed and added, and what follows a change of the cleared mark.
 const { zoneClip, carried, clearedChanged, copyZone, deleteZone, explicitZones, movedLandingActors, pickZone,
-        placeZone, placeZoneGizmo, refreshLandingZones, setNormalZones, setZones, setZonesShown, showLandingLayer,
+        placeLevelZone, placeZone, placeZoneGizmo, refreshLandingZones, setNormalZones, setZones, setZonesShown, showLandingLayer,
         startZonePlacing, stopZonePlacing, turnZone, mirrorZone, zoneEntries, zoneFootprint, zoneGizmo, zoneGizmoHelper,
         zoneGizmoWanted, zoneHit, zoneProxy, zonesAt, zonesPickedHere, zoneSoldiers, zoneState } = createZonesWiring({
   $, banner, camera, controls, editChanged, flashHint, floorStays, gizmo, groundHeight, headerMission,

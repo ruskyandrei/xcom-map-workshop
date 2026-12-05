@@ -3,7 +3,7 @@
 // compiler reads (tools/editor/tests/test_stream_edits.py holds its side), the floor tiles a hold area takes in, the
 // two hold areas' order and a donor's points put onto the map. Run: node tools/viewer/tests/stream_records_test.mjs
 import assert from 'node:assert/strict';
-import { addedArray, addedArrayEntryOf, addedArrayRecord, arrayNumbers, arraySet, holdOrder, holdTiles, misplaced,
+import { addedArray, donorPlaced, addedArrayEntryOf, addedArrayRecord, arrayNumbers, arraySet, holdOrder, holdTiles, misplaced,
          movedAdded, ontoMap, ownValue, sizedByBox, streamEntry, streamEntryOf, streamOverride, valueKeys,
          valueOk } from '../web/stream_records.js';
 
@@ -149,4 +149,12 @@ assert.equal(new Set(landed).size, landed.length);
 assert.ok(!landed.includes('2,2'));
 // nowhere free: left where it is
 assert.deepEqual(ontoMap([{ key: 'x', location: at(5, 5, 1) }], [{ tile: [2, 2, 1] }], corner, { taken: new Set(['2,2,1']) }), []);
+// an added mission's donor placed (E4/E5): its hold areas, arrays and operative's point moved, and its landing
+const donor = { missionObjects: [volume, relay, { actor: 'A1', kind: 'radar' }, { actor: 'A2', kind: 'radar' }, { actor: 'O', kind: 'operative' },
+                                 { actor: 'D', kind: 'dropIn' }, { ...volume, actor: 'E', group: 'evac' }, { actor: 'C', kind: 'capturePoint', role: 'camera' }],
+                landings: [{ actors: [] }] };
+assert.deepEqual(donorPlaced(donor, () => false, false), { n: 0, m: 6 });
+assert.deepEqual(donorPlaced(donor, o => ['A1', volume.actor].includes(o.actor), true), { n: 3, m: 6 });
+assert.deepEqual(donorPlaced({ ...donor, landings: [] }, () => true, true), { n: 5, m: 5 });
+assert.deepEqual(donorPlaced(null, () => true, true), { n: 0, m: 0 });
 console.log('stream_records_test: ok');

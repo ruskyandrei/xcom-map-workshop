@@ -2841,7 +2841,9 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
     on that mission, and Long War's lines are not used on it. Its panel has no <b class="ui">Used by</b> and no copy:
     the mission lands at one place. The first move makes it a zone of the project's that names the mission's level;
     <b class="ui">As the level has it</b> (<kbd>Delete</kbd>) puts it back. The mission's evac moves with it (see the
-    <a href="#exalt">EXALT view</a>).</li>
+    <a href="#exalt">EXALT view</a>). A mission you add starts its landing at the map's own landing 1, since every
+    mission of the map shares one intro whose dropship lands there; the panel warns when you move it more than eight
+    tiles from it.</li>
 </ul>
 <p>Until you change one, the zones are the map's original ones. The first change makes them the
   project's.</p>
@@ -2981,10 +2983,13 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
     the hint line names the rest: a mission's own points are moved, not copied or deleted.</li>
   <li><b>The evac</b> follows the landing the mission uses, so it is moved with that landing in the Landing zones
     view.</li>
-  <li><b>A mission you add</b> brings its parts where its donor map has them. The view's list counts them by kind, a
-    row picks those not placed yet, and <b class="ui">Points onto the map</b> puts the reinforcement points picked
-    (else every one) that stand off the map's grid, over no floor or inside a piece, on the nearest free floor tile, in
-    one undo step. Then move them where they should be.</li>
+  <li><b>A mission you add</b> brings its parts where its donor map has them. The view's list says how much is
+    placed (its objectives, the operative's point and its landing, as the <a href="#missions">Missions</a> window's
+    row does) and counts the parts by kind, a row picking those not placed yet. <b class="ui">Its landing</b> places
+    the landing at the map's own landing 1, where the intro's dropship lands, and picks it to move.
+    <b class="ui">Points onto the map</b> puts the reinforcement points picked (else every one) that stand off the
+    map's grid, over no floor or inside a piece, on the nearest free floor tile, in one undo step. Then move them where
+    they should be.</li>
 </ul>
 
 <h3 id="diagonal">Diagonal cover</h3>
@@ -3087,6 +3092,9 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
   Build writes a map record for each, and the header's Mission picker and the <a href="#play">play window</a> list them. Each line says what
   that kind needs. A map that isn't cleared starts with all of its base map's missions; a cleared map is asked when it
   is cleared.</p>
+<p>A data recovery or a covert extraction added to a map brings its parts from the map that has one (the Police
+  Station's, the Research Outpost's); its row shows how many of its objectives, its operative's point and its landing
+  you have placed (for example <b>2 of 6 placed</b>). Place them in the <a href="#exalt">EXALT view</a>.</p>
 <p>An added kind is made from the base map's abduction record. A map without one (EXALT HQ, the Temple Ship, base
   defence and a few others) gives it its first mission's record, less a level of that mission that holds nothing but
   its voice lines, and none of its name: an abduction added on EXALT HQ plays without the EXALT raid's lines, and

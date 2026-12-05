@@ -23,15 +23,15 @@ import { data, missionMoves, missionPickValue, pickedSpawn, pickedWaveSet, roots
          spawnsOn, streamSet } from './editor_state.js';
 import { exaltKind, kindKey, pointSetsWords, servesExalt, waveSetPoints, waveSetWords } from './missions.js';
 import { boxWords, exaltStreams, HOLD_TINTS, levelOf, spawnKey } from './spawns_view.js';
-import { arrayNumbers, arraySet, holdOrder, holdTiles, ontoMap, sizedByBox, TURNS_RANGE } from './stream_records.js';
+import { arrayNumbers, arraySet, donorPlaced, holdOrder, holdTiles, ontoMap, sizedByBox, TURNS_RANGE } from './stream_records.js';
 import { plural, short, text } from './dom_words.js';
 import { gameToView } from './handles.js';
 
 export function createExaltWiring({ $, arrayTemplate, boxOf, copySpawn, deleteSpawn, editLevel, flashHint, gizmo, headerMissions,
-                                    lightButton, movedPicks, numberField, pickSpawns, projectsAvailable,
+                                    lightButton, movedPicks, numberField, pickSpawns, placeLevelZone, projectsAvailable,
                                     sequenceNow, setMissionMoves, setSpawnsShown, setZonesShown, shownSpawns, spawnAt,
                                     spawnBoxNow, spawnDeleted, spawnDonor, spawnEntry, stateKeyOf, streamObjects, tileCorner,
-                                    world }) {
+                                    world, zoneState }) {
   // ---------------------------------------------------------------- the view and its row
   const exaltServed = () => Boolean(data) && servesExalt(headerMissions());
   const exaltOn = () => spawnsOn && spawnsMode === 'exalt';
@@ -106,9 +106,20 @@ export function createExaltWiring({ $, arrayTemplate, boxOf, copySpawn, deleteSp
     const placed = e => missionMoves.has(e.key) && !missionMoves.get(e.key).deleted;
     const rows = [['capturePoint', 'Hold areas'], ['radar', 'Radar arrays'], ['operative', 'Operative\'s point'], ['dropIn', 'Reinforcement points']]
       .map(([kind, label]) => ({ label, all: parts.filter(e => e.record.kind === kind) })).filter(r => r.all.length);
-    const done = parts.filter(placed).length;
-    text(box, 'div', `${headerMissions().find(m => m.value === missionPickValue)?.label ?? 'The added mission'} · ${done} of ${parts.length} placed`, 'flytext');
+    // (the Missions panel's count: its objectives, the operative's point and its landing, stream_records.js donorPlaced)
+    const level = levelOf(data, donor.stream), landing = zoneState().levels.find(l => l.level === donor.stream);
+    const { n, m } = donorPlaced(level, o => missionMoves.has(spawnKey(donor.stream, o.actor)), Boolean(landing?.saved));
+    text(box, 'div', `${headerMissions().find(x => x.value === missionPickValue)?.label ?? 'The added mission'} · ${n} of ${m} placed`, 'flytext');
     const list = text(box, 'div', '', 'ticklist setlist');
+    if (landing) {
+      const b = text(list, 'button', 'Its landing');
+      b.type = 'button';
+      b.title = landing.saved ? 'Placed: a click picks it in the Landing zones view'
+        : 'Not placed: a click places it at the map\'s landing 1, where the intro\'s dropship lands, and picks it in the Landing zones view to move it';
+      text(b, 'span', landing.saved ? '1 of 1' : '0 of 1', 'tickval');
+      b.disabled = !projectsAvailable();
+      b.onclick = () => placeLevelZone(landing.id);
+    }
     for (const r of rows) {
       const left = r.all.filter(e => !placed(e));
       const b = text(list, 'button', r.label);

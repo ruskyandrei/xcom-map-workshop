@@ -35,8 +35,9 @@ import { zoneServes } from './missions.js';
 import { uuid } from './project.js';
 import { mirroredYaw } from './mirror_rules.js';
 import { showMapMenu } from './scene_start.js';
-import { DIRECTIONS as ZONE_DIRECTIONS, draggedHeight, evacBox, explicitEw, groundOf, landingOwn, landingUnmoved, markedEw,
-         ownLandings, ownSlots, placedZone, soldierSpots, turn as turnBy, unheldActors, yawOf } from './spawns.js';
+import { DIRECTIONS as ZONE_DIRECTIONS, draggedHeight, evacBox, explicitEw, frameMove, frameOf, groundOf, landingOwn,
+         landingUnmoved, markedEw, ownLandings, ownSlots, place, placedZone, soldierSpots, turn as turnBy, unheldActors,
+         yawOf } from './spawns.js';
 import { levelOf } from './spawns_view.js';
 import { recall, remember } from './storage.js';
 import { plural } from './dom_words.js';
@@ -119,7 +120,10 @@ export function createZonesWiring({ $, banner, camera, controls, copyThing, edit
   // A mission level's own landing as a zone (the EXALT missions plan, B2): each level the header's mission streams, or
   // its added kind's donor, that brings a landing of its own (export 54's `landings`), as the project's zone naming the
   // level (`mission`) puts it, else where the level has its first landing: [{ id, zone, level, own (spawns.js
-  // landingOwn), saved }]. Its id is the saved zone's, else `level:<level>` until a change writes the zone.
+  // landingOwn), saved, donor }]. Its id is the saved zone's, else `level:<level>` until a change writes the zone. An
+  // added kind's donor landing not placed yet starts at the map's own landing 1 as the project's zones have it
+  // (startZone), where the intro every record of the variant shares flies; a kept record's own level landing starts
+  // where its level has it.
   function levelZones(zones) {
     if (!data || data.scope !== 'map' || data.preview || builderMode) return [];
     const bottom = data.tileGrid?.origin?.[2] ?? null, kind = String(missionPickValue).startsWith('kind:') ? missionPickValue.slice(5) : null;
@@ -127,10 +131,40 @@ export function createZonesWiring({ $, banner, camera, controls, copyThing, edit
     for (const level of new Set([...streamSet, ...(kind && data.donors?.[kind]?.stream ? [data.donors[kind].stream] : [])])) {
       const landing = levelOf(data, level)?.landings?.[0], own = landing ? landingOwn(landing, bottom) : null;
       if (!own) continue;
-      const saved = zones.find(z => z.mission === level);
-      out.push({ id: saved?.id ?? `level:${level}`, zone: saved ?? { id: `level:${level}`, ...own.zone, mission: level }, level, own, saved: Boolean(saved) });
+      const saved = zones.find(z => z.mission === level), donor = !data.streams?.[level];
+      const start = (donor && startZone(zones)) || own.zone;
+      out.push({ id: saved?.id ?? `level:${level}`, zone: saved ?? { id: `level:${level}`, ...start, mission: level }, level, own, saved: Boolean(saved), donor });
     }
     return out;
+  }
+  // Where the map's own landing 1 lands as the project's zones have it (the zone that holds it, else the landing's own
+  // zone), as a zone's place: { location, direction, kind }, or null on a map with no landing of its own
+  function startZone(zones) {
+    const mine = ownLandings(data), slots = ownSlots(zones, mine.length), z = slots.length ? zones[slots[0]] : mine[0]?.zone;
+    return z ? { location: [...z.location], direction: z.direction, kind: ['normal', 'inside'].includes(z.kind) ? z.kind : 'normal' } : null;
+  }
+  // How far across a zone's frame stands from where the intro's dropship lands, the map's own landing 1 as the
+  // project's zones move it (the compiler's landing-exalt-intro, stream_edits.py intro_apart), in units; null with none
+  function introApart(z, zones) {
+    const mine = ownLandings(data), landing = mine[0]?.landing, bottom = data.tileGrid?.origin?.[2] ?? null;
+    if (!landing) return null;
+    const slots = ownSlots(zones, mine.length), moved = slots.length ? frameMove(landing, zones[slots[0]], bottom) : null;
+    const flight = moved ? moved.new[0] : frameOf(landing, bottom)?.[0];
+    if (!flight) return null;
+    const at = place(z).frame.location;
+    return Math.hypot(at[0] - flight[0], at[1] - flight[1]);
+  }
+  // (an added kind's landing this far from the intro's landing starts the squad away from it: stream_edits.py INTRO_APART)
+  const INTRO_APART = 8 * TILE;
+  /** An added kind's donor landing given its zone where it starts (the map's own landing 1), picked: one undo step (the
+   *  EXALT view's placing rows). A landing with its zone already is picked. */
+  function placeLevelZone(id) {
+    const l = levelZoneOf(id);
+    if (!l) return false;
+    if (!zonesPickedHere()) setZonesShown(true);
+    if (l.saved) { pickZone(l.id); return true; }
+    changeZone(l.id, zones => zones, `${levelLabel(l.level)}'s landing placed at the map's landing 1, where the intro lands · move it with its arrows`);
+    return true;
   }
   // (a state made without its levels, as zoneNotes makes one, reads them from its zones)
   const levelZoneOf = (id, st = zoneState()) => (st.levels ?? levelZones(st.zones)).find(l => l.id === id) ?? null;
@@ -423,13 +457,18 @@ export function createZonesWiring({ $, banner, camera, controls, copyThing, edit
   function levelPanel(l, st) {
     const z = l.zone, label = levelLabel(l.level);
     $('landingTitle').textContent = `${label}'s own landing`;
-    $('landingInfo').textContent = `${label}'s own landing: the squad lands here on that mission; Long War's lines are not used on it. `
-      + `${l.saved ? `Moved from where ${l.level} has it: the Build moves the level's landing in its copy, and the mission's evac with it.` : `Where ${l.level} has it.`} `
+    const where = l.donor
+      ? (l.saved ? `Placed: the Build puts ${l.level}'s landing here in its copy, and the mission's evac with it.`
+        : `Not placed yet: it starts at the map's landing 1, where the intro's dropship lands; a move or turn places it there.`)
+      : (l.saved ? `Moved from where ${l.level} has it: the Build moves the level's landing in its copy, and the mission's evac with it.` : `Where ${l.level} has it.`);
+    $('landingInfo').textContent = `${label}'s own landing: the squad lands here on that mission; Long War's lines are not used on it. ${where} `
       + `Facing ${z.direction}; ground at ${Math.round(groundOf(z))}.`;
     $('landingKind').value = ['normal', 'inside'].includes(z.kind) ? z.kind : 'normal';
     $('landingKind').disabled = !['normal', 'inside'].includes(z.kind ?? 'normal');
     $('landingPlay').hidden = true;
-    const notes = zoneNotes(z, -1, st);
+    const notes = zoneNotes(z, -1, st), apart = l.donor ? introApart(z, st.zones) : null;
+    // (every record of the variant shares one intro, whose dropship lands at the map's landing 1: the compiler notes it)
+    if (apart !== null && apart > INTRO_APART) notes.push(`It stands ${Math.round(apart / TILE)} tiles from the map's landing 1, where the intro's dropship lands: the squad starts away from it. Put it by that landing to keep the two together.`);
     $('landingNotes').hidden = !notes.length; $('landingNotes').textContent = notes.join(' ');
   }
   // the label of the mission a level is for: the header's mission's, else its kind's
@@ -635,7 +674,7 @@ export function createZonesWiring({ $, banner, camera, controls, copyThing, edit
   onHub('landing-zones', 'zones', () => { refreshLandingZones(); });
   onHub('cleared', 'zones', () => { refreshLandingZones(); });
 
-  return { carried, levelZones, zoneClip, clearedChanged, copyZone, deleteZone, explicitZones, movedLandingActors, pickZone,
+  return { carried, levelZones, placeLevelZone, zoneClip, clearedChanged, copyZone, deleteZone, explicitZones, movedLandingActors, pickZone,
            placeZone, placeZoneGizmo, refreshLandingZones, setNormalZones, setZones, setZonesShown, showLandingLayer,
            startZonePlacing, stopZonePlacing, turnZone, mirrorZone, zoneEntries, zoneFootprint, zoneGizmo, zoneGizmoHelper,
            zoneGizmoWanted, zoneHit, zoneProxy, zonesAt, zonesPickedHere, zoneSoldiers, zoneState };

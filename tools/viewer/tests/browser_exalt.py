@@ -19,6 +19,12 @@ run through browser_smoke.py --only exalt on a server of its own, never the main
     switch; its panel says it is the mission's own landing and has no Long War or Plain EW tick and no copy; its arrow
     dragged writes one zone naming the level (`mission`), the evac's marker following; a second move changes that zone;
     As the level has it puts it back, the landing staying picked; Ctrl+Z.
+  - a covert extraction added to Bar (Parts E4 and E5): its Missions panel row short, with a chip "0 of N placed"; ticked,
+    the EXALT row comes, the view's flyout counts the donor's parts and its landing ("0 of N placed"), Points onto the
+    map puts the reinforcement points that stand off Bar's grid, over no floor or in a piece on free floor tiles by
+    whole tiles (one undo step); its landing starts at Bar's own landing 1, the landing's row places it there (one
+    undo step) and picks it in the Landing zones view, and moved twelve tiles off it the panel notes the intro lands
+    away; the landing and an array moved count 2, on the flyout and on the Missions panel's chip.
   - on the Liquor Store, the flyout lists the wave sets by what starts each with their point counts; a row's click
     picks its points (ringed), Shift+click on another adds its; a reinforcement point's panel names its sets. An
     array's panel names the reinforcements it calls; Select its points picks them; another number written as its
@@ -92,6 +98,7 @@ def check_exalt(browser, url, open_viewer):
     result['police'] = police_station(browser, base, open_viewer, errors)
     result['liquor'] = liquor_store(browser, base, open_viewer, errors)
     result['levelLanding'] = level_landing(browser, base, open_viewer, errors)
+    result['added'] = added_kind(browser, base, open_viewer, errors)
     assert not errors, errors
     return result
 
@@ -424,5 +431,86 @@ def level_landing(browser, base, open_viewer, errors):
     assert not [z for z in page.evaluate('viewer.zones()') if z.get('mission')] and evac() == evac0
     page.evaluate('s => viewer.setSnapMode(s)', snap0)
     out['moved'] = moved
+    page.close()
+    return out
+
+
+ROW_OF = """label => { const row = [...document.querySelectorAll('#missionsList .missionrow')].find(r => r.querySelector('strong').textContent === label);
+  return row && { chip: row.querySelector('.chip')?.textContent ?? null, words: row.querySelector('small').textContent, ticked: row.querySelector('input').checked }; }"""
+
+
+def added_kind(browser, base, open_viewer, errors):
+    """A covert extraction added to Bar (Parts E4 and E5): the Missions panel's chip, the flyout's count, Points onto the
+    map and the landing's row."""
+    page = open_viewer(browser, base + '?map=URB_Bar', errors)
+    out = {}
+    label = 'Covert extraction (added)'
+    page.evaluate('viewer.showMissions()')
+    page.wait_for_selector('#missionsDialog:not([hidden])')
+    row = page.evaluate(ROW_OF, label)
+    assert row and row['chip'] and row['chip'].startswith('0 of ') and row['chip'].endswith(' placed'), row
+    assert 'EXALT view' in row['words'] and len(row['words']) < 200, row
+    total = int(row['chip'].split()[2])
+    page.locator('#missionsList .missionrow', has_text=label).locator('input').check()
+    page.locator('#missionsOk').click()
+    assert page.evaluate('viewer.exaltServed()') and page.evaluate('viewer.exaltRowShown()')
+    page.evaluate('viewer.setExaltShown(true)')
+    assert page.evaluate("document.querySelector('#mission').value") == 'kind:CovertOpsExtraction'
+    flyout = lambda: page.evaluate('viewer.exaltFlyout()')      # noqa: E731
+    texts = [r['text'] for r in flyout()]
+    assert f'Covert extraction (added) · 0 of {total} placed' in texts, texts
+    # (its landing, not placed, starts at Bar's own landing 1 as the zones have it, where the intro lands)
+    lz = page.evaluate('viewer.levelZones()')
+    first = page.evaluate('viewer.zones()')[0]
+    assert len(lz) == 1 and not lz[0]['saved'] and lz[0]['zone']['location'] == first['location'] \
+        and lz[0]['zone']['direction'] == first['direction'], (lz, first)
+    landing = next(r for r in flyout() if r['text'] == 'Its landing')
+    assert landing['count'] == '0 of 1', landing
+    assert any(r['text'] == 'Reinforcement points' for r in flyout()), texts
+    # Points onto the map: the reinforcement points standing off the grid, over no floor or in a piece, onto free
+    # floor tiles by whole tiles, one undo step
+    open_views(page)
+    depth = page.evaluate(DEPTH)
+    page.locator('#exaltFlyout button', has_text='Points onto the map').click()
+    page.mouse.move(700, 500)
+    moves = [m for m in page.evaluate('viewer.spawnEdits()') if m.get('stream') == 'URB_ResearchOutpost_CovExt']
+    if moves:
+        assert page.evaluate(DEPTH) == depth + 1 and hint_of(page).startswith('Put '), hint_of(page)
+        records = {o['actor']: o for o in page.evaluate("viewer.data.donors.CovertOpsExtraction.missionObjects")}
+        for m in moves:
+            d = [m['location'][k] - records[m['actor']]['location'][k] for k in range(3)]
+            assert all(abs(d[k] / (96 if k < 2 else 64) - round(d[k] / (96 if k < 2 else 64))) < 1e-3 for k in range(3)), (m, d)
+        assert sorted(page.evaluate('viewer.spawnPicks()')) == sorted(f"URB_ResearchOutpost_CovExt|{m['actor']}" for m in moves)
+        keys(page, 'Control+z')
+        assert not page.evaluate('viewer.spawnEdits()')
+    out['ontoMap'] = len(moves)
+    # the landing's row picks it in the Landing zones view; turned, it counts; an array moved counts
+    open_views(page)
+    depth = page.evaluate(DEPTH)
+    page.locator('#exaltFlyout button', has_text='Its landing').click()
+    page.mouse.move(700, 500)
+    mine = [z for z in page.evaluate('viewer.zones()') if z.get('mission')]
+    assert len(mine) == 1 and mine[0]['mission'] == 'URB_ResearchOutpost_CovExt' and mine[0]['location'] == first['location'], mine
+    assert page.evaluate(DEPTH) == depth + 1 and page.evaluate('viewer.zonesOn()') and page.evaluate('viewer.pickedZone()') == mine[0]['id']
+    assert page.locator('#landingInfo').text_content().count('Placed: the Build puts URB_ResearchOutpost_CovExt') == 1
+    assert page.locator('#landingNotes').is_hidden() or 'tiles from the map' not in page.locator('#landingNotes').text_content()
+    keys(page, ']')
+    assert [z['mission'] for z in page.evaluate('viewer.zones()') if z.get('mission')] == ['URB_ResearchOutpost_CovExt']
+    # moved twelve tiles off, the panel notes the intro's dropship lands away from it (stream_edits.py intro_apart)
+    page.evaluate("z => viewer.setZones(viewer.zones().map(v => v.id === z.id ? { ...v, location: [v.location[0] + 12 * 96, v.location[1], v.location[2]] } : v))", mine[0])
+    page.evaluate('id => viewer.pickZone(id)', mine[0]['id'])
+    assert '12 tiles from the map\'s landing 1' in page.locator('#landingNotes').text_content(), page.locator('#landingNotes').text_content()
+    keys(page, 'Control+z')
+    page.evaluate('viewer.setExaltShown(true)')
+    arr = next(s for s in spawns(page) if s['marked'] and s['kind'] == 'radar' and s['layer'] == 'donor')
+    assert page.evaluate('a => viewer.moveMissionGroup(a.stream, a.actor, [96, 0, 0])', arr)
+    texts = [r['text'] for r in flyout()]
+    assert f'Covert extraction (added) · 2 of {total} placed' in texts, texts
+    page.evaluate('viewer.showMissions()')
+    page.wait_for_selector('#missionsDialog:not([hidden])')
+    row = page.evaluate(ROW_OF, label)
+    assert row['chip'] == f'2 of {total} placed' and row['ticked'], row
+    page.locator('#missionsCancel').click()
+    out['placed'] = row['chip']
     page.close()
     return out

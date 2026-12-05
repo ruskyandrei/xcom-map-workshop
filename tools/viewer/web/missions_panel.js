@@ -25,7 +25,8 @@ export function createMissionsPanel({ els }) {
   }
   /**
    * title, note: what the panel asks; rows: [{entry ({record: i} or {kind, ship?}), label, checked, words (its state
-   * played this way), detail (what it needs, its objects), disabled (why not, or null), ufo (a ship type to choose)}];
+   * played this way), detail (what it needs, its objects), disabled (why not, or null), ufo (a ship type to choose),
+   * chip and chipTitle (a chip after the label, as an added EXALT kind's "2 of 8 placed")}];
    * onOk(entries): the ticked rows' entries, in the rows' order.
    */
   function show({ title, note, rows: given, onOk: ok }) {
@@ -42,6 +43,8 @@ export function createMissionsPanel({ els }) {
       const small = document.createElement('small');
       small.textContent = [row.words, row.detail, row.disabled].filter(Boolean).join(' ');
       body.append(name, small);
+      // (a chip after the name: how much of an added mission's parts is placed, E4)
+      if (row.chip) { const chip = document.createElement('span'); chip.className = 'chip'; chip.textContent = row.chip; chip.title = row.chipTitle ?? ''; name.after(' ', chip); }
       label.title = row.disabled ? row.disabled : '';
       label.append(box, body);
       const wrap = document.createElement('div');
