@@ -1232,7 +1232,7 @@ class Build:
         # a mission's objects moved in their streams (mission types plan, Part E): moved in place in the variant's
         # copies of the streams (stream_copies), and the base map's tiles under a moved solid piece rebuilt
         self.stream_moves = self.native.get('streamMoves') or {}
-        if self.stream_moves:
+        if self.stream_moves or self.native.get('streamAdds'):
             self.native['streamTiles'] = self.stream_tile_boxes()
         self.stream_tiles = bool(self.native.get('streamTiles'))
         # a clear of the triggers takes what only speaks in the map's own level by the talk rule (the fixes batch plan,
@@ -1303,7 +1303,8 @@ class Build:
         return bool(self.natives or self.native['hides'] or self.hidden_pieces or self.has_patch or self.has_lights
                     or self.resizes or self.any_buildings or self.cleared or self.landing_zones is not None
                     or self.native.get('dropPatches')
-                    or self.stream_moves or self.native.get('streamHides') or self.flags_edit or self.effects_edit
+                    or self.stream_moves or self.native.get('streamHides') or self.native.get('streamValues')
+                    or self.native.get('streamAdds') or self.flags_edit or self.effects_edit
                     or self.states_edit or self.marks_edit or self.spawn_rules or self.map_info or self.missions_listed is not None or pictures.named(self.doc))
 
     def claims(self):
@@ -1322,7 +1323,8 @@ class Build:
         names = [self.variant] + ([self.patch] if self.has_patch else [])
         maps = installs.maps_text(self.lwr).replace('\r\n', '\n').split('\n')
         names += ['%s_%s' % (s, self.variant) for s in intro_streams(base_records(maps, self.map))]
-        streams = set(self.native.get('streamHides') or {}) | set(self.native.get('streamMoves') or {}) | set(self.talk_clears())
+        streams = set(self.native.get('streamHides') or {}) | set(self.native.get('streamMoves') or {}) | set(self.talk_clears()) \
+            | set(self.native.get('streamValues') or {}) | set(self.native.get('streamAdds') or {})
         names += ['%s_%s' % (s, self.variant) for s in sorted(streams)]
         return names
 
@@ -2012,12 +2014,14 @@ class Build:
         paths.use('bake')
         import stream_copy
         out = []
-        for stream, moves in sorted(self.stream_moves.items()):
+        adds = self.native.get('streamAdds') or {}
+        for stream in sorted(set(self.stream_moves) | set(adds)):
             src = lwr_file(self.lwr, 'CookedPCConsole', '%s.upk' % stream)
             if not src.is_file():
                 raise BuildError('the game install has no %s' % src)
             try:
-                out += [dict(stream=stream, **b) for b in stream_copy.tile_boxes(src, moves)]
+                out += [dict(stream=stream, **b) for b in stream_copy.tile_boxes(src, self.stream_moves.get(stream) or [],
+                                                                                 adds.get(stream) or [])]
             except ValueError as error:
                 raise BuildError('%s: %s' % (stream, error))
         return out
@@ -2069,8 +2073,9 @@ class Build:
         (tools/bake/stream_copy.py): {stream: copy}."""
         copies = {}
         hides, moves = self.native.get('streamHides') or {}, self.native.get('streamMoves') or {}
+        values, adds = self.native.get('streamValues') or {}, self.native.get('streamAdds') or {}
         clears = self.talk_clears()
-        for stream in sorted(set(hides) | set(moves) | set(clears)):
+        for stream in sorted(set(hides) | set(moves) | set(clears) | set(values) | set(adds)):
             src = lwr_file(self.lwr, 'CookedPCConsole', '%s.upk' % stream)
             if not src.is_file():
                 raise BuildError('the game install has no %s' % src)
@@ -2078,9 +2083,18 @@ class Build:
             extra = []
             if moves.get(stream):
                 listed = self.work / ('stream-moves-%s.json' % stream)
-                listed.write_text(json.dumps([dict(actor=m['actor'], location=m['location'], rotation=m['rotation'])
+                listed.write_text(json.dumps([dict(actor=m['actor'], location=m['location'], rotation=m['rotation'],
+                                                   **({'box': m['box']} if m.get('box') else {}))
                                               for m in moves[stream]], indent=1) + '\n', encoding='utf-8', newline='\n')
-                extra = ['--moves', listed, '--base', self.map, '--variant', self.variant]
+                extra = ['--moves', listed]
+            # a mission level's values and added arrays (the EXALT missions plan, Part F)
+            for key, rows in (('values', values.get(stream)), ('adds', adds.get(stream))):
+                if rows:
+                    listed = self.work / ('stream-%s-%s.json' % (key, stream))
+                    listed.write_text(json.dumps(rows, indent=1) + '\n', encoding='utf-8', newline='\n')
+                    extra += ['--' + key, listed]
+            if moves.get(stream) or adds.get(stream):
+                extra += ['--base', self.map, '--variant', self.variant]
             if stream in clears:
                 talk = self.work / ('stream-talk-%s.json' % stream)
                 talk.write_text(json.dumps({k: clears[stream][k] for k in ('events', 'sight', 'volumes')}, indent=1) + '\n',
@@ -2286,6 +2300,10 @@ class Build:
                  intros=[dict(stream=s, copy=c) for s, c in intros.items()], replaceStreams=replace,
                  streamCopies=[dict(stream=s, copy=c, hidden=(self.native.get('streamHides') or {}).get(s) or [],
                                     **({'moved': [m['actor'] for m in self.stream_moves[s]]} if self.stream_moves.get(s) else {}),
+                                    **({'valued': [v['actor'] for v in (self.native.get('streamValues') or {})[s]]}
+                                       if (self.native.get('streamValues') or {}).get(s) else {}),
+                                    **({'added': [a['name'] for a in (self.native.get('streamAdds') or {})[s]]}
+                                       if (self.native.get('streamAdds') or {}).get(s) else {}),
                                     # what a clear of the triggers took of it by the talk rule (the fixes batch plan, C2)
                                     **({'cleared': kismet_talk.counts(clears[s])} if s in clears else {}))
                                for s, c in streams.items()],

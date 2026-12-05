@@ -118,6 +118,7 @@ ENVIRONMENT = (
         Package('XCOM_BLANK_UPK', 'CB2_MP_Blank.upk', 'test_native_copy.py'),
         Package('XCOM_BOMB_STREAM_UPK', 'URB_Slaughterhouse_Stream.upk', 'test_stream_copy.py'),
         Package('XCOM_CAPTURE_STREAM_UPK', 'URB_PoliceStation_CNH.upk', 'test_stream_copy.py'),
+        Package('XCOM_COVERT_LEVEL_UPK', 'URB_LiquorStore_CovExt.upk', 'test_stream_copy.py'),
         Package('XCOM_DEMOLITION_UPK', 'URB_Demolition_EWI.upk', 'test_native_copy.py'),
         Package('XCOM_DIRTROAD_UPK', 'CSmallScout_DirtRoad.upk', 'test_atmosphere.py'),
         Package('XCOM_ENGINE_UPK', 'Engine.upk', "test_atmosphere.py (the script package: the structs' defaults)"),

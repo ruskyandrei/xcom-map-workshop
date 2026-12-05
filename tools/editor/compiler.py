@@ -148,6 +148,8 @@ from building_edits import BUILDING_FLOORS_MAX, BuildingEdits, moved_whole, sour
 # the map grid, the clear, landing zones, missions and spawn places, and the tables others read through the compiler
 # (the tests, the viewer's prefab builder test)
 from mission_edits import CLEAR_PARTS, STAGE_GRID_MAX, STAGE_LEVELS_MAX, MissionEdits, stage_max  # noqa: E402,F401
+# a mission level's volumes sized, its objects' values, its arrays added and counted (the EXALT missions plan)
+from stream_edits import StreamEdits  # noqa: E402
 # the user's groups (which of them break together), and its helper others read through the compiler (the tests)
 from group_edits import GroupEdits, member_key  # noqa: E402,F401
 # the floors (the cursor's, the floor the copies give, ladders' climbs, building floors, the map's floor tiles
@@ -357,7 +359,6 @@ NAME_BASE = 900
 NAME_LIMIT = 30
 # the names Windows keeps for devices (CON, NUL, COM1...): no file can have one, with any extension
 DEVICE_NAMES = {'CON', 'PRN', 'AUX', 'NUL', *('COM%d' % i for i in range(1, 10)), *('LPT%d' % i for i in range(1, 10))}
-ACTOR_NAME = re.compile(r'^[A-Za-z_]\w*\Z')
 # The landing zone's pieces (F-45): LWR's landing-zone mutator (XComLZMutator.RespawnLZObjects) spawns the landing zone
 # with the map's own pieces of these prefabs as templates (the dropship's soldier-spawn markers, the grounded Skyranger),
 # so a moved or deleted one (hidden in the variant) breaks the landing. They are gameplay pieces, not scenery: they can
@@ -400,11 +401,6 @@ def made_broken_words(breaks):
     if breaks:
         return '; it breaks further in battle (Breaks in battle)'
     return '; the rest of it holds in battle: the Build cuts the hole into its mesh'
-
-
-def finite(v, n):
-    return isinstance(v, list) and len(v) == n and all(isinstance(x, (int, float)) and not isinstance(x, bool)
-                                                       and math.isfinite(x) for x in v)
 
 
 def is_landing(obj):
@@ -777,6 +773,7 @@ class Compiler:
         # rule, the landing zones and the missions: their own module, which keeps what its stages work out
         self.package = ''
         self.mission_edits = MissionEdits(self)
+        self.stream_edits = StreamEdits(self)
 
     # ---------------------------------------------------------------- diagnostics
     def error(self, code, message, **where):
@@ -1304,24 +1301,47 @@ class Compiler:
             return
         name = short(actor)
         if rec.get('deleted') is True:
-            self.warn('mission-object-deleted', '%s (%s) is taken out of the variant\'s copy of %s: the mission\'s script '
-                      'counts on it, so the mission may not end as it should' % (missions.object_words(found), name, stream),
-                      stream=stream, actor=actor, **where)
+            # (an array: the stream family counts what is left against what the kind needs, arrays_check)
+            if found.get('kind') != 'radar':
+                self.warn('mission-object-deleted', '%s (%s) is taken out of the variant\'s copy of %s: the mission\'s '
+                          'script counts on it, so the mission may not end as it should' % (
+                              missions.object_words(found), name, stream), stream=stream, actor=actor, **where)
             self.stream_hides.setdefault(stream, set()).add(name)
+            self.entities.append(dict(kind='delete', target=actor, op='stream', stream=stream))
+            return
+        # a volume's box and an object's values (the EXALT missions plan, Parts C and F: stream_edits); with either,
+        # a record moves the object only where it gives a place
+        box = self.stream_edits.box_of(rec, found, stream, name, where) if 'box' in rec else None
+        values = self.stream_edits.values_of(rec, found, stream, info, name, where) if 'values' in rec else None
+        if box is False or values is False:
             return
         location, rotation = rec.get('location'), rec.get('rotation')
-        if not (finite(location, 3) and isinstance(rotation, list) and len(rotation) == 3
-                and all(isinstance(v, int) and not isinstance(v, bool) for v in rotation)):
+        placed = 'location' in rec or 'rotation' in rec or box is not None
+        if box is not None and not ('location' in rec or 'rotation' in rec):
+            # (a box alone: the volume's place is its box's middle, its turn none)
+            location, rotation = [(box[k] + box[k + 3]) / 2 for k in range(3)], [0, 0, 0]
+        if placed and not (finite(location, 3) and isinstance(rotation, list) and len(rotation) == 3
+                           and all(isinstance(v, int) and not isinstance(v, bool) for v in rotation)):
             self.error('malformed', 'a mission object\'s move needs a location of three numbers and a rotation of '
                        'three whole numbers', stream=stream, **where)
             return
-        for f in sorted(set(rec) - {'target', 'location', 'rotation'}):
+        if not placed and values is None:
+            self.error('malformed', 'a mission object\'s record needs a location and rotation, a box or values',
+                       stream=stream, **where)
+            return
+        for f in sorted(set(rec) - {'target', 'location', 'rotation', 'box', 'values'}):
             self.note('unknown-field', 'field %r is not part of a mission object\'s move and is ignored' % f, **where)
+        if values:
+            self.stream_edits.keep_values(stream, name, values)
+            self.entities.append(dict(kind='values', target=actor, op='stream', stream=stream, values=values))
+        if not placed:
+            return
         self.stream_moves.setdefault(stream, []).append(dict(
             actor=name, location=[float(v) for v in location], rotation=[int(v) for v in rotation],
             old=dict(location=list(found.get('location') or [0, 0, 0]), rotation=list(found.get('rotation') or [0, 0, 0])),
-            kind=found.get('kind'), group=found.get('group')))
-        self.entities.append(dict(kind='move', target=actor, op='stream', stream=stream))
+            kind=found.get('kind'), group=found.get('group'), **({'box': box} if box is not None else {})))
+        self.entities.append(dict(kind='move', target=actor, op='stream', stream=stream,
+                                  **({'box': box} if box is not None else {})))
 
     def added_kinds(self):
         """The kinds of mission the project adds (its `missions` entries that name a kind; missions_kept)."""
@@ -1352,6 +1372,8 @@ class Compiler:
                 offsets = set()
                 for o in members:
                     m = by.get(short(o['actor']))
+                    if m and m.get('box'):
+                        continue        # (a sized volume: its place is its box's, sized round its actor, Part C)
                     old = o.get('location') or [0, 0, 0]
                     offsets.add(tuple(round(m['location'][k] - old[k], 1) for k in range(3)) if m else (0.0, 0.0, 0.0))
                 if len(offsets) > 1:
@@ -1611,6 +1633,7 @@ class Compiler:
             # (a size is a copied piece's: never a spawn point's, an effect's, a sound's, a light's, a cover block's or
             # a piece made from numbers, which keep sizes of their own)
             kind = ('a spawn point or a box' if rec.get('kind') in SPAWN_COPY_KINDS
+                    else 'a mission object' if rec.get('kind') == 'radar'
                     else 'an effect, a sound or a lens flare' if 'kind' in rec or 'effect' in rec or 'sound' in rec
                     else 'a cover block' if 'cover' in rec or (isinstance(rec.get('template'), dict)
                                                                and rec['template'].get('kind') == 'cover')
@@ -1624,6 +1647,10 @@ class Compiler:
             if rec.get('kind') in SPAWN_COPY_KINDS:
                 # a pod, a Meld point or a no-spawn volume copied (the editor spawns plan, SP7)
                 self.spawn_edits.spawn_add(rec, where)
+                continue
+            if rec.get('kind') == 'radar':
+                # an array added to a mission's level (the EXALT missions plan, F1)
+                self.stream_edits.stream_add(rec, where)
                 continue
             if 'kind' in rec:
                 # an effect, a sound or a flare copied (the effects and sounds plan, Part C)
@@ -2175,6 +2202,9 @@ class Compiler:
         # a mission's objects moved in their streams (Part E): {stream: [move]}, moved in place in the stream's copy
         if self.stream_moves:
             extra['streamMoves'] = {k: sorted(v, key=lambda m: m['actor']) for k, v in sorted(self.stream_moves.items())}
+        # a mission level's objects given values and its arrays added (the EXALT missions plan, Part F): set and cloned
+        # in the level's copy
+        extra.update(self.stream_edits.spec())
         # the parts the project cleared (the clear-by-parts plan, section 4): the Build's clear_level takes out of each
         # what the editor never showed, a part that keeps the outside leaving what stands outside the play area
         # (`keepOutside`: the box), and the Pieces part puts one rebuild volume over the grid as the project has it
@@ -2299,6 +2329,7 @@ class Compiler:
             self.made_edits.made_slabs_under_map_pieces()
             self.mission_edits.landing_zones()
             self.mission_edits.missions_check()
+            self.stream_edits.arrays_check()
             self.mission_edits.stage_outside()
             self.floor_edits.diagonal_cover()
             self.diagonal_edits.marks()

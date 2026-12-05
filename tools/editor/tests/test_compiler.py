@@ -242,7 +242,10 @@ class CompilerTests(MissionScenes, unittest.TestCase):
             self.assertEqual(codes(report), [code], bad)
         spec, report = compile_project(document([dict(target=stream('XComRadarArrayActor_0'), deleted=True)]), s)
         self.assertTrue(report['ok'], refused(report))
-        self.assertEqual(warned(report, 'mission-object-deleted'), ['mission-object-deleted'])
+        # (an array deleted is counted against what its kind needs instead: the EXALT missions plan, F2; a data
+        # recovery needs none, its arrays are jammers the operative may hack)
+        self.assertEqual(warned(report, 'mission-object-deleted'), [])
+        self.assertEqual(warned(report, 'mission-arrays'), [])
         self.assertEqual(native_split(stream_only(spec))[1]['streamHides'], {'URB_Bar_CNH': ['XComRadarArrayActor_0']})
 
     def test_the_bombs_helper_point_moves_with_the_bomb(self):

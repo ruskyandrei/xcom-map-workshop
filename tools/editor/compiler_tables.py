@@ -11,6 +11,7 @@ table or helper only the compiler reads stays in compiler.py; one only a family 
 """
 import json
 import math
+import re
 import sys
 from itertools import product
 from pathlib import Path
@@ -28,7 +29,7 @@ __all__ = ['FRAC_WALL_END_INSET', 'FRAC_SLAB_LOOKS', 'MADE_KINDS', 'GROUND_LOOKS
            'CLASS_FAMILY', 'ASSEMBLY_FAMILIES', 'FLOOR_THICK', 'HEADROOM', 'EFFECT_KINDS', 'TILE', 'STOREY', 'QUARTER',
            'POSE_SLACK', 'EPS_LOCATION', 'IDENTITY', 'tile_corner', 'game_round', 'short', 'keyable', 'target_key', 'world_box', 'original_key',
            'union', 'tidy', 'turned', 'LibraryError', 'STAGE_MAPS', 'map_building_id', 'valid_size', 'size_of',
-           'full_move']
+           'full_move', 'ACTOR_NAME', 'finite']
 
 # A fracturing wall made from numbers (custom geometry plan, section 0): its numbers are its tile edges, and its solid
 # stops this short of each end (tools/bake/frac_wall.py RECIPE['endInset']; test_frac_walls checks they agree)
@@ -257,6 +258,16 @@ def game_round(n):
 
 def short(path):
     return path.split('.')[-1]
+
+
+# an actor's short name as the game writes one (moved here from the compiler for the stream family, stream_edits.py)
+ACTOR_NAME = re.compile(r'^[A-Za-z_]\w*\Z')
+
+
+def finite(v, n):
+    """Whether v is a list of n finite numbers (no bool)."""
+    return isinstance(v, list) and len(v) == n and all(isinstance(x, (int, float)) and not isinstance(x, bool)
+                                                       and math.isfinite(x) for x in v)
 
 
 def keyable(v):

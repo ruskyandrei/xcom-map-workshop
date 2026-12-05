@@ -39,7 +39,10 @@ def native_split(spec):
     ({foot, top} tiles), and `streamHides` ({stream: [actor]}) the streamed patches' pieces to take out of the
     variant's copies of them (a moved or deleted ladder's helpers), `dropPatches` (a cleared map, or its patch levels'
     part cleared) that the variant's
-    records stream none of LWR's patch levels, `streamClears` ([stream]) the missions' levels the variant streams in
+    records stream none of LWR's patch levels, `streamValues` ({stream: [{actor, values}]}) and `streamAdds` ({stream:
+    [{name, source, location, rotation, values?}]}) a mission level's hold areas' and arrays' values and its arrays
+    added (the EXALT missions plan, Part F: tools/bake/stream_copy.py --values, --adds), `streamClears` ([stream]) the
+    missions' levels the variant streams in
     which a clear of the triggers takes what only speaks (the Build copies each with it taken: kismet_talk, the fixes
     batch plan C2), `lights` the light edits (plan 9.5: deletes,
     changes, adds and the area lights the piece edits take along), and `effects`, `sounds` and `flares` the effects',
@@ -68,6 +71,8 @@ def native_split(spec):
     effect_lanes = {}
     stream_hides = out.pop('streamHides', None)
     stream_moves = out.pop('streamMoves', None)
+    stream_values = out.pop('streamValues', None)
+    stream_adds = out.pop('streamAdds', None)
     drop_patches = out.pop('dropPatches', None)
     stream_clears = out.pop('streamClears', None)
     cleared, zones = out.pop('cleared', None), out.pop('landingZones', None)
@@ -215,6 +220,10 @@ def native_split(spec):
         native['streamHides'] = stream_hides
     if stream_moves:
         native['streamMoves'] = stream_moves
+    if stream_values:
+        native['streamValues'] = stream_values
+    if stream_adds:
+        native['streamAdds'] = stream_adds
     if drop_patches:
         native['dropPatches'] = True
     if stream_clears:

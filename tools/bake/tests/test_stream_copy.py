@@ -253,3 +253,60 @@ class EveryMissionLevelsTalk(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+# the EXALT missions plan (Parts C and F): a covert extraction's level and a data recovery's
+COVERT, NO_COVERT = labpaths.test_file('XCOM_COVERT_LEVEL_UPK', labpaths.lwr_cooked('URB_LiquorStore_CovExt.upk'),
+                                       'URB_LiquorStore_CovExt.upk')
+HOLD, NO_HOLD = labpaths.test_file('XCOM_CAPTURE_STREAM_UPK', labpaths.lwr_cooked('URB_PoliceStation_CNH.upk'),
+                                   'URB_PoliceStation_CNH.upk')
+
+
+class ExaltLevels(unittest.TestCase):
+    @unittest.skipUnless(COVERT and COVERT.exists(), NO_COVERT)
+    def test_an_array_given_anothers_number_and_one_added_with_its_footprint(self):
+        import mission_metadata
+        moves = [dict(actor='XComRadarArrayActor_2', location=[1200, 432, -32], rotation=[0, 32768, 0])]
+        adds = [dict(name='XComRadarArrayActor_2_copy1', source='XComRadarArrayActor_2', location=[-336, -1200, -32],
+                     rotation=[0, 0, 0], values=dict(hackedEvent='Array3Hacked', nearbyEvent='Array3Proximity'))]
+        with tempfile.TemporaryDirectory() as d:
+            dst = Path(d) / 'URB_LiquorStore_CovExt_Test.upk'
+            report = stream_copy.make(COVERT, dst, [], moves=moves, adds=adds,
+                                      values=[dict(actor='XComRadarArrayActor_0', values=dict(hackedEvent='Array1Hacked',
+                                                                                              nearbyEvent='Array1Proximity'))])
+            arrays = {o['actor'].rsplit('.', 1)[-1]: (o['array'], [round(v) for v in o['location']])
+                      for o in mission_metadata.mission_objects(lighting.Package(dst)) if o['kind'] == 'radar'}
+        # the clone is a fifth array, listed, carrying the number it was given; the others keep theirs
+        self.assertEqual(report['added'][0]['actor'], 'XComRadarArrayActor_4')
+        self.assertEqual(arrays, {'XComRadarArrayActor_0': (1, [-816, 816, -32]), 'XComRadarArrayActor_1': (3, [-816, -336, -32]),
+                                  'XComRadarArrayActor_2': (4, [1200, 432, -32]), 'XComRadarArrayActor_3': (1, [48, 1680, -32]),
+                                  'XComRadarArrayActor_4': (3, [-336, -1200, -32])})
+        # its meshes are its class's: the tiles it fills are its footprint, at both places, and where an added one stands
+        boxes = stream_copy.tile_boxes(COVERT, moves, adds)
+        self.assertEqual([(b['actor'], b['old'] and [round(v) for v in b['old']], [round(v) for v in b['new']]) for b in boxes],
+                         [('XComRadarArrayActor_2', [1160, 1240, -88, -8, -32, 88], [1160, 1240, 392, 472, -32, 88]),
+                          ('XComRadarArrayActor_2_copy1', None, [-376, -296, -1240, -1160, -32, 88])])
+        with tempfile.TemporaryDirectory() as d, self.assertRaises(ValueError):
+            stream_copy.make(COVERT, Path(d) / 'x.upk', [], values=[dict(actor='XComRadarArrayActor_0', values=dict(turnsToCapture=2))])
+
+    @unittest.skipUnless(HOLD and HOLD.exists(), NO_HOLD)
+    def test_a_hold_area_stretched_over_its_box_with_its_values(self):
+        import mission_metadata
+        box = [-480, -1824, 100, 288, -1248, 300]
+        with tempfile.TemporaryDirectory() as d:
+            dst = Path(d) / 'URB_PoliceStation_CNH_Test.upk'
+            report = stream_copy.make(HOLD, dst, [], moves=[dict(actor='XComCapturePointVolume_1', location=[0, 0, 0],
+                                                                 rotation=[0, 0, 0], box=box)],
+                                      values=[dict(actor='XComCapturePointVolume_1', values=dict(turnsToCapture=5, sequence=1)),
+                                              dict(actor='XComCapturePointVolume_0', values=dict(sequence=0))])
+            holds = {o['actor'].rsplit('.', 1)[-1]: o for o in mission_metadata.mission_objects(lighting.Package(dst))
+                     if o['actorClass'] == 'XComCapturePointVolume'}
+        got = holds['XComCapturePointVolume_1']
+        self.assertEqual([round(v, 2) for v in got['box']['min'] + got['box']['max']], [-480, -1824, 100, 288, -1248, 300])
+        self.assertEqual({k: v['value'] for k, v in got['values'].items()},
+                         dict(turnsToCapture=5, sequence=1, enteredEvent='TransmitterViolated'))
+        self.assertEqual(holds['XComCapturePointVolume_0']['values']['sequence']['value'], 0)
+        self.assertEqual(report['moved'][0]['box'], [float(v) for v in box])
+        with tempfile.TemporaryDirectory() as d, self.assertRaises(ValueError):
+            stream_copy.make(HOLD, Path(d) / 'x.upk', [], moves=[dict(actor='XComSpawnPoint_0', location=[0, 0, 0],
+                                                                      rotation=[0, 0, 0], box=box)])

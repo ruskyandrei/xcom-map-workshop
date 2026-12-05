@@ -718,16 +718,28 @@ class MissionEdits:
                 short = str(o.get('actor') or '').rsplit('.', 1)[-1]
                 what = missions.object_words(o)
                 if o.get('actorClass') == 'XComCapturePointVolume' and o.get('box'):
-                    d = offset or [0, 0, 0]
-                    b = dict(min=[o['box']['min'][k] + d[k] for k in range(3)], max=[o['box']['max'][k] + d[k] for k in range(3)])
+                    # its box as the project leaves it: moved with its group, or sized (the EXALT missions plan, Part C)
+                    b = self.c.stream_edits.moved_box(name, o)
+                    sized = any(m.get('box') for m in self.c.stream_moves.get(name) or [] if m['actor'] == short)
                     inside = lambda t: (b['min'][0] <= origin[0] + (t[0] + 0.5) * size[0] <= b['max'][0]  # noqa: E731
                                         and b['min'][1] <= origin[1] + (t[1] + 0.5) * size[1] <= b['max'][1]
                                         and b['min'][2] - size[2] <= origin[2] + t[2] * size[2] <= b['max'][2])
-                    had = [t for t in before if inside(t)] if offset is None else [None]
+                    had = [t for t in before if inside(t)] if offset is None and not sized else [None]
                     if had and not any(inside(t) for t in now):
                         self.c.warn('mission-capture', '%s: %s (%s) has none of its %d floor tiles left: no soldier can '
-                                  'stand in it to capture it' % (label, what, short, len(had)),
-                                  stream=name, actor=o.get('actor'), **where)
+                                  'stand in it to capture it' % (label, what, short, len(had)) if had != [None] else
+                                  '%s: %s (%s) takes in no floor tile: no soldier can stand in it to capture it'
+                                  % (label, what, short), stream=name, actor=o.get('actor'), **where)
+                    # the actor it captures, across its box: the game captures by who stands in the volume, and the
+                    # objective's marker and the hack stand at the actor (mission-capture-outside)
+                    target = next((x for x in objects if x.get('group') == o.get('group') and x.get('role') == 'captured'), None)
+                    if target is not None:
+                        at = self.c.moved_object(name, target)[0]
+                        if not (b['min'][0] - 1 <= at[0] <= b['max'][0] + 1 and b['min'][1] - 1 <= at[1] <= b['max'][1] + 1):
+                            self.c.warn('mission-capture-outside', '%s: %s (%s) stands outside its hold area\'s box: the '
+                                        'area is held by standing in its box, away from what the objective marks' % (
+                                            label, missions.object_words(target), str(target.get('actor') or '').rsplit('.', 1)[-1]),
+                                        stream=name, actor=o.get('actor'), **where)
                     continue
                 kind = o.get('kind')
                 if kind not in self.MISSION_REACHED and kind not in self.MISSION_SPAWNS:
