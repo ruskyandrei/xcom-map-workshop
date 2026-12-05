@@ -386,7 +386,8 @@ class StreamEdits:
                 continue
             if self.level_landings(name):
                 seen.add(label)
-                if name not in self.levels:
+                # (an added kind's donor landing with no zone: donors() warns, mission-donor-place)
+                if name not in self.levels and isinstance(index, int):
                     self.c.note('landing-exalt', "%s: the squad lands at %s's own landing whatever the landing zones do: "
                                 "move it in the Landing zones view" % (label, name), stream=name, mission=label)
                 continue
