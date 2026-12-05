@@ -5,8 +5,8 @@ browser, lets you change it, and builds the result into a new map, a *variant*, 
 Nothing of the game's own files is changed.
 
 - **Edit a map's pieces and lights:** move, turn, delete and copy them, and add pieces from any other map.
-- **Shape the map:** prefabs you save and reuse, buildings whose floors cut away, invisible cover blocks, landing
-  zones, a larger grid, or a cleared map to build on.
+- **Shape the map:** prefabs you save and reuse, buildings whose floors cut away, invisible cover blocks, floors
+  and ladders, landing zones, a larger grid, or a cleared map to build on.
 - **Pick the missions** a map is used for and place their objects.
 - **Build** bakes the lighting for where things now stand. **Play in game** starts a battle on your variant straight
   away, with no campaign to start.

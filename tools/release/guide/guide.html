@@ -146,6 +146,7 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
           <li><a href="#add-all">Pieces from other maps</a></li>
           <li><a href="#made">Walls, floors and ground you draw</a></li>
           <li><a href="#cover">Cover blocks and invisible floors</a></li>
+          <li><a href="#invisible-ladder">Invisible ladders</a></li>
           <li><a href="#prefabs">Prefabs</a></li>
         </ol>
       </li>
@@ -319,7 +320,8 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
     in the piece panel's Align section puts one back there). A door needs an opening: delete the wall section where it
     goes, or copy a wall section that already has a doorway.</li>
   <li><b>Add a way up:</b> copy a ladder to where its foot and its top both meet floor. The Build warns of a ladder
-    that isn't expected to climb, and builds it all the same.</li>
+    that isn't expected to climb, and builds it all the same. Where no ladder should be seen, place an
+    <a href="#invisible-ladder">invisible ladder</a>.</li>
   <li><b>Block a route:</b> copy a wall section, a van or a fence into the gap.</li>
 </ul>
 <p>After a change like this, a quick build and a look in the game is the way to know how the game paths around it.</p>
@@ -1311,7 +1313,8 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
     at a time.</li>
   <li><b>What it sizes:</b> the game's pieces and their copies: scenery, props, destructible pieces, the map's walls
     and floors, cars, doors and ladders. <a href="#made">Walls, floors and ground you draw</a>,
-    <a href="#cover">cover blocks</a>, <a href="#lights">lights</a>, <a href="#effects">effects</a> and
+    <a href="#cover">cover blocks</a>, <a href="#invisible-ladder">invisible ladders</a>,
+    <a href="#lights">lights</a>, <a href="#effects">effects</a> and
     <a href="#buildings">floor boxes</a> keep their own handles: while one is selected the Size button is dimmed and
     its tip says why.</li>
   <li><b>The size goes with the piece:</b> a move, a turn, Align, a copy, a paste and a prefab keep it, and so do Reset
@@ -1370,6 +1373,7 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
     anew from them. A wall, floor, roof, ramp or rock can't be turned upside down: Mirror Z leaves it as it is, and
     the hint says why.</td></tr>
   <tr><td>A cover block, an invisible floor</td><td>Its box, at the mirrored place.</td></tr>
+  <tr><td>An invisible ladder</td><td>To the mirrored place and facing, as a ladder, its height kept.</td></tr>
   <tr><td>A building picked whole (its <a href="#building-whole">floor boxes</a>, with the pieces selected with them),
     or a box in the Buildings view</td><td>Across the tile line or tile middle nearest the pivot, so boxes on the tile
     grid stay on it. The boxes' panel has its own Mirror row, X and Y. A box has a floor and a ceiling, so
@@ -1402,7 +1406,8 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
     <li data-n="1"><b>Filter</b> by name, kind or material.</li>
     <li data-n="2"><b>Kind</b> uses the same categories in This map, All maps and the prefab builder.
       <b>Floors</b> finds flat pieces that carry saved floor tiles. <b>Lights</b> has point and spot lights.
-      <b>Invisible</b> has <a href="#cover">cover blocks and invisible floors</a>. <b>Spawn points</b> has a new pod
+      <b>Invisible</b> has <a href="#cover">cover blocks, invisible floors</a> and
+      <a href="#invisible-ladder">invisible ladders</a>. <b>Spawn points</b> has a new pod
       and a new Meld point (on a map with them) and a new no-spawn volume. <b>Diagonal cover</b> has a
       <a href="#diagonal-add">new mark</a>.</li>
     <li data-n="3"><b>Where:</b> the play area or the backdrop, on maps that have a backdrop.</li>
@@ -1878,7 +1883,8 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
 </ul>
 
 <h3 id="cover">Cover blocks and invisible floors</h3>
-<p>Two pieces the game never draws, both under Kind: <b class="ui">Invisible</b> in the piece list. A <b>cover
+<p>Two pieces the game never draws, both under Kind: <b class="ui">Invisible</b> in the piece list (with the
+  <a href="#invisible-ladder">invisible ladder</a>). A <b>cover
   block</b> adds cover and blocks movement where the map has nothing to do it, as Long War's own map patches do (or,
   with Cover set to None, only blocks movement). An <b>invisible floor</b> is something to stand on where the map has
   no floor. Both work on plain Enemy Within too.</p>
@@ -1959,6 +1965,56 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
   <li><b>It does not break.</b> In a group that breaks together, an invisible floor stays.</li>
 </ul>
 
+<h3 id="invisible-ladder">Invisible ladders</h3>
+<p>An <b>invisible ladder</b> is a climb with no ladder to see: soldiers climb from the floor at its foot to the
+  floor at its top, as on a ladder, a drain pipe or the aliens' lift, and nothing is drawn in the game. Long War's own
+  map patches hide ladders the same way. Use it where a way up should not show: a wall soldiers scale, a ledge, a
+  climb onto a rock. Where a ladder should be seen, copy one of the game's and give it the height with the
+  <a href="#size">Size tool</a>. It works on plain Enemy Within too.</p>
+<figure class="zoom">
+  <img src="shots/invisible-ladder.webp" width="1080" height="675" alt="An invisible ladder up the Bar's west wall a tile from the bar's own ladder, picked: its column, the white handle at its top, its two end tiles marked green and its section in the piece panel, set to Drain pipe and 384 units">
+  <figcaption>An invisible ladder beside the bar's own, set to climb as a drain pipe.</figcaption>
+</figure>
+<ol class="legend">
+  <li data-n="1"><b>Its column:</b> a thin box with a chevron for each storey, pointing up, and an arrow at its foot
+    pointing to the tile it climbs to. Click it to pick the ladder.</li>
+  <li data-n="2"><b>Its top handle:</b> drag it up or down to set how high it climbs.</li>
+  <li data-n="3"><b>Its ends:</b> the tile at its foot and the tile it climbs to, green where there is a floor and red
+    where there is none, as for one of the game's ladders.</li>
+  <li data-n="4"><b>How soldiers climb it:</b> <b class="ui">Ladder</b>, <b class="ui">Drain pipe</b> (hand over
+    hand) or <b class="ui">Alien lift</b> (the aliens' float up a beam).</li>
+  <li data-n="5"><b>Height</b> in units, with its storeys beside it (a storey is 64).</li>
+  <li data-n="6"><b>What the game does with it</b> where it stands: the storeys it climbs, or which end has no
+    floor.</li>
+</ol>
+<p><b>To place one:</b> press <kbd>P</kbd>, choose Kind: <b class="ui">Invisible</b>, pick
+  <b class="ui">Invisible ladder</b> and click its foot tile. It goes to the middle of that tile, facing a quarter
+  turn, three storeys tall; <kbd>R</kbd> turns it first. It climbs toward the tile it faces, so face it at the wall or
+  the ledge, with its foot on the tile in front. Set its height to the floor at the top, and check that both end tiles
+  are green.</p>
+<ul>
+  <li><b>Its height</b> follows the <a href="#snap">snap setting</a>, from the handle or typed: smooth with snap off,
+    24 units at 24, a storey at 96. It can be from one storey (64) to 2048 units; held below one storey, the handle
+    stops there and the hint says so. Its top may stand a little over the floor it climbs to: the game takes the
+    tile at its top or the one under it.</li>
+  <li><b>It moves, turns, copies and deletes</b> as a piece does, joins groups, and goes in
+    <a href="#prefabs">prefabs</a>. <a href="#mirror">Mirror</a> moves it to the mirrored place and facing.
+    The Size tool is dimmed while one is selected, as its top handle sets its height.</li>
+  <li><b>The Build</b> makes it a hidden ladder of the game's that nothing collides with, so shots, sight and cover
+    pass it, and works out how far the soldier climbs from its two floors: in whole storeys, a storey more where a
+    parapet stands at the top edge, as the game's own ladders over a parapet do.</li>
+</ul>
+<p><b>What to know:</b></p>
+<ul>
+  <li>Three ways of climbing, the game's own; there is no other.</li>
+  <li>The climb plays in whole storeys, and the soldier is set on the top floor at the end, as on the game's ladders
+    where a roof is not a whole number of storeys up.</li>
+  <li>The soldier climbs facing the way it faces: at a quarter turn in the middle of its tile it looks as the game's
+    ladders do.</li>
+  <li>A unit that can't use ladders can't use this one either.</li>
+  <li>Going down, the game sends a soldier by the nearest way, and takes a drop off the edge where that is nearer.</li>
+</ul>
+
 <h3 id="prefabs">Prefabs</h3>
 <p>A <b>prefab</b> is a set of pieces saved to be placed again as one thing: a barricade, a market stall, or a whole
   building with its lights. Prefabs are kept in a library of their own, apart from maps and projects, so one can be
@@ -1986,8 +2042,9 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
   banner under the header says where it is (the Prefabs tab places it, the Map button's A prefab… opens it), with
   <b class="ui">Edit in the builder</b> to open it at once.</p>
 <ul>
-  <li><b>What goes in:</b> the map's own pieces and the ones you added (pieces from other maps too), cover blocks and
-    invisible floors, lights, effects, sounds and lens flares (with their values), the groups among them, and
+  <li><b>What goes in:</b> the map's own pieces and the ones you added (pieces from other maps too), cover blocks,
+    invisible floors and invisible ladders, lights, effects, sounds and lens flares (with their values), the groups
+    among them, and
     buildings: your own, or <a href="#building-copy-map">the map's own</a>, each saved as a building of the
     prefab.</li>
   <li><b>Lights</b> are saved with all their values, so the prefab needs no light to copy from in the map it is
@@ -2084,7 +2141,7 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
 </div>
 <p>Add pieces from <b class="ui">All maps</b>, where the Add panel opens in the builder, or place another prefab and
   use <b class="ui">Ungroup</b> to edit its pieces. Choose <b class="ui">Lights</b> for point and spot lights, or
-  <b class="ui">Invisible</b> for cover blocks and invisible floors. The <a href="#made">Build menu</a> on the Add
+  <b class="ui">Invisible</b> for cover blocks, invisible floors and invisible ladders. The <a href="#made">Build menu</a> on the Add
   button draws walls, rooms, floors, roofs and ground as in a map, and the prefab keeps them. The Buildings, Lights and
   Effects views, box select, nested groups, copy, paste and undo work as in a map, and a prefab's effects are drawn as
   they look. The ground grid grows with your work; it is a drawing guide and is never saved. Negative X and Y are
@@ -2096,7 +2153,8 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
     <li data-n="2"><b>A row for each distinct piece</b> the prefab holds now, with how many it has: here its three
       kegs. A click puts another on the cursor as it stands in the prefab, its tint and flags with it, in no group.
       The list follows as you add and delete.</li>
-    <li data-n="3"><b>The editor's own pieces</b> (cover block, invisible floor, diagonal cover, point and spot light)
+    <li data-n="3"><b>The editor's own pieces</b> (cover block, invisible floor, invisible ladder, diagonal cover,
+      point and spot light)
       are offered in every tab. Drawn walls, floors and ground and the prefab's cover blocks have no row of their
       own: each is made to its own size.</li>
   </ol>

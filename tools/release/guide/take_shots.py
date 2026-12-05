@@ -1250,6 +1250,70 @@ class Shots:
         page.evaluate('on => { viewer.landingLayer.visible = on; }', zones)
         page.evaluate('mode => viewer.setSnapMode(mode)', snap)
 
+    def invisible_ladder(self):
+        """An invisible ladder up the bar's west wall a tile from the Bar's own ladder (XComLadder_3), placed from the
+        piece list's Invisible kind and given that ladder's climb (viewer.setLadder, one undo step): picked, with its
+        marker, its top handle, its two end tiles marked green and its section. Undone after."""
+        page = self.page
+        page.evaluate('viewer.select(null)')
+        page.locator('#scenery button[data-value="full"]').click()
+        page.locator('#floor button[data-value="all"]').click()
+        steps = page.evaluate('viewer.gizmo.undoDepth()')
+        zones = page.evaluate('viewer.landingLayer.visible')
+        page.evaluate('viewer.landingLayer.visible = false')
+        snap = page.evaluate('viewer.gizmo.snap')
+        page.evaluate("viewer.setSnapMode('tile')")
+        real = page.evaluate("""() => { const r = [...viewer.roots.values()].find(r => r.userData.source.actor === 'TheWorld.PersistentLevel.XComLadder_3');
+          const e = viewer.ladderEnds(r.userData.source.id);
+          return { location: r.userData.source.location, yaw: r.userData.source.rotation[1], storeys: e.linkedTop[2] - e.footTile[2] }; }""")
+        at = real['location']
+        self.camera([at[0], at[1], 200], [-900, 260, 330])
+        self.settle(2500)
+        page.locator('#editAdd').click()
+        page.mouse.move(WIDTH / 2, HEIGHT / 2)
+        page.evaluate("viewer.setLibraryScope('map')")
+        page.locator('#libKind').select_option('Invisible')
+        page.wait_for_selector('.libitem[data-id="invisible-ladder"]')
+        count = page.evaluate('viewer.roots.size')
+        page.locator('.libitem[data-id="invisible-ladder"]').click()
+        x, y = page.evaluate('p => viewer.screenOf(p)', [at[0] - 96 * 3, at[1], at[2]])
+        page.mouse.move(x - 3, y - 2)
+        page.mouse.move(x, y)
+        page.wait_for_function('viewer.placing()?.ghost.visible')
+        page.mouse.click(x, y)
+        page.wait_for_function('n => viewer.roots.size === n + 1', arg=count)
+        lid = page.evaluate('viewer.gizmo.active')
+        page.locator('#libraryClose').click()
+        page.evaluate('([id, h]) => viewer.setLadder(id, { type: "pipe", height: h })', [lid, real['storeys'] * 64])
+        # a tile along the wall from the Bar's own ladder, facing as it does
+        for dy in (-96, 96, -192, 192):
+            page.evaluate('([l, yaw]) => viewer.gizmo.setPose(l, [0, yaw * 360 / 65536, 0])',
+                          [[at[0], at[1] + dy, at[2]], real['yaw']])
+            if page.evaluate('id => viewer.ladderEnds(id)', lid)['climbs']: break
+        else:
+            raise SystemExit('no climb for the invisible ladder beside XComLadder_3')
+        page.evaluate('id => viewer.select(id)', lid)
+        self.settle(2500)
+        pose = page.evaluate('viewer.gizmo.pose()')
+        h = page.evaluate('id => viewer.ladderOf(id)', lid)['height']
+        import math
+        yaw = math.radians(pose['rotation'][1])
+        column = [pose['location'][0] + 32 * math.cos(yaw), pose['location'][1] + 32 * math.sin(yaw), pose['location'][2] + h * 0.45]
+        cx, cy = page.evaluate('p => viewer.screenOf(p)', column)
+        marks = [dict(n=1, rect=[cx - 6, cy - 6, 12, 12], side='left', gap=40, inset=3)]
+        top = page.evaluate('viewer.coverHandles()')['top']
+        marks.append(dict(n=2, rect=[top[0] - 8, top[1] - 8, 16, 16], side='left', gap=40, inset=3))
+        ends = page.evaluate("""() => viewer.ladderMarks.children.map(m => { const p = m.getWorldPosition(m.position.clone());
+          return viewer.screenOf([p.x, p.z, p.y]); })""")
+        for (ex, ey), side in zip(ends, ('left', 'right')):
+            marks.append(dict(n=3, rect=[ex - 8, ey - 8, 16, 16], side=side, gap=40, inset=3))
+        marks += self.panel_rows('#inspector', [(4, '#ladderType'), (5, '#ladderHeight'), (6, '#ladderNote')])
+        self.shot('invisible-ladder', marks, resize=0.75)
+        while page.evaluate('viewer.gizmo.undoDepth()') > steps: page.keyboard.press('Control+z')
+        page.evaluate('viewer.select(null)')
+        page.evaluate('on => { viewer.landingLayer.visible = on; }', zones)
+        page.evaluate('mode => viewer.setSnapMode(mode)', snap)
+
     # --- made pieces: the Add button's Build menu (walls, rooms, floors, roofs, ground)
     def build_menu(self):
         """The Add button hovered: its Build menu."""
@@ -1831,7 +1895,7 @@ def prefab_test_shot(browser, server, out):
 # look-game and look-noon; map-sun also takes fog-colour; mirror takes mirror-before and mirror-after; prefab-builder
 # also takes this-prefab, its first picture being prefab-menu; diagonal also takes diagonal-add)
 ORDER = ('window', 'header', 'rail', 'views-list', 'build-menu', 'dock', 'project-menu', 'map-browser', 'piece-panel', 'flags', 'prop-broken', 'box-select', 'group-align', 'size-tool', 'mirror', 'add', 'add-large', 'add-all', 'prefabs', 'open-prefabs', 'prefab-test', 'lights',
-         'landing-zones', 'effects', 'effects-switches', 'effect-values', 'add-effects', 'spawns', 'spawns-volume', 'spawns-switches', 'map-grid', 'looks', 'map-sun', 'sun-marker', 'build', 'play', 'floors', 'buildings', 'cover-blocks',
+         'landing-zones', 'effects', 'effects-switches', 'effect-values', 'add-effects', 'spawns', 'spawns-volume', 'spawns-switches', 'map-grid', 'looks', 'map-sun', 'sun-marker', 'build', 'play', 'floors', 'buildings', 'cover-blocks', 'invisible-ladder',
          'made-walls', 'texture-mapping', 'made-ground', 'clear-map', 'missions', 'map-picture', 'squad',
          'manager', 'save-as', 'view-options', 'prefab-builder', 'mission-objects', 'diagonal')
 

@@ -709,7 +709,8 @@ map has placed, 250 on the Bar and 175 on the Temple Ship.
 - **Lights** (in the kind list, and a search for "light") has Point Light and Spot Light, to add a new light (see
   Lights below). Their rows show what each starts as, its radius and brightness, and the map's number of such
   lights.
-- **Invisible** (in the kind list, and a search for "cover" or "floor") has the editor's two hidden pieces.
+- **Invisible** (in the kind list, and a search for "cover", "floor" or "ladder") has the editor's three hidden
+  pieces.
   **Cover block** places an invisible piece that gives cover, as LWR's patches add cover where a map lacks it
   (URB_PoliceStation's `highcover`, `Cover2x4`...): a 1 × 1 block of high cover, one tile tall; once placed, the
   piece panel's **Cover block** section sets any width and length from 1 to 128 tiles, its height from 1 to 8 tiles
@@ -744,6 +745,21 @@ map has placed, 250 on the Bar and 175 on the Temple Ship.
   `template` {kind: cover, version} and `cover` {width, length, type, height} (`type` high, low or floor; the first
   records, {width, length, height: high or low}, open as one tile tall). Blocks played in EXP-31 runs 1 to 3 (they
   block and give cover on level ground); the floor and tall blocks not yet.
+  **Invisible ladder** (the invisible ladder plan, EXP-122) places a climb with no ladder to see, as LWR's patches
+  hide theirs: placed at the middle of the tile under the cursor, facing a quarter turn (R turns it), three storeys
+  tall. It climbs from the floor at its foot toward the tile it faces, to the floor at its top or a storey under it,
+  as a ladder of the game's does (`ladders.js` `ladderEnds` at the height the game reads, its own + 32:
+  `pathHeight`); its two end tiles are marked green or red as a ladder's are. It is drawn as a thin column with a
+  chevron up for each storey and an arrow at its foot ([ladder_path.js](web/ladder_path.js), wired in
+  [cover_wiring.js](web/cover_wiring.js)), and has one white handle at its top that sets its height in the snap
+  setting's steps, from one storey (64) to 2048 units, held at 64 with the hint saying so; the piece panel's
+  **Invisible ladder** section picks its animation (Ladder, Drain pipe, Alien lift: the built ladder's `eType`), takes
+  a typed height and says what the game does with it where it stands. Mirror moves it to the mirrored place and
+  facing; the Size tool is dimmed for it. A project saves it as an added piece with `template` {kind: ladder, version}
+  and `ladder` {type, height} (research/editor-contracts.md section 20). The Build makes it from a recipe on any
+  install ([hidden_ladders.py](../bake/hidden_ladders.py): a hidden `XComLadder` with its collision off on a box mesh
+  of its height, no scale anywhere), its loops counted from its climb, a storey more where the game's lines at the top
+  meet a parapet (not for the lift).
 - **Click an entry** to start placing it. A see-through preview follows the cursor (fainter where walls or roofs hide
   it). A click in the view places a copy there: the pivot goes where paste would put it, on the piece under the
   cursor or level with the original, snapped when snap is on; **R** turns it first. With Level snap on (the
