@@ -44,6 +44,8 @@ import { createPrefabPlace } from './prefab_place.js';
 import { AREA_SHOWN, createLightsWiring, REACH_SHOWN } from './lights_wiring.js';
 import { createEffectsWiring } from './effects_wiring.js';
 import { createSpawnsWiring } from './spawns_wiring.js';
+import { createSpawnSelection } from './spawn_selection.js';
+import { createExaltWiring } from './exalt_wiring.js';
 import { createZonesWiring } from './zones_wiring.js';
 import { createBuildingsWiring } from './buildings_wiring.js';
 import { createCoverWiring } from './cover_wiring.js';
@@ -740,9 +742,13 @@ const { mapSettingsState, showMapSettings, startMapSettings, sunChanged } = crea
 // the Spawns view (zones_wiring.js showLandingLayer: made below, as the Spawns view's switch, made just below, asks).
 const LANDING_SHOWN = 'workshop.landingZones';
 const landingLayer = new THREE.Group(); world.add(landingLayer);
-// The Spawns view and the mission moves (spawns_wiring.js): the markers, the view, the picked one's panel and
-// gizmo, the project's moves and edits of spawn points and mission objects, and the spawn rule.
-const { spawnClip, baseSpawnOf, bombHelperFix, copySpawn, deleteSpawn, editBaseSpawn, editedCopies,
+// The Spawns view and the mission moves (spawns_wiring.js): the markers, the view (and the EXALT view, its other
+// mode), the picked ones' panel and gizmo, the project's moves and edits of spawn points and mission objects, and the
+// spawn rule.
+const { addedTemplateOf, arrayTemplate, boxEdit, boxEdited, deletedMoves, editLevel, levelArray, movedPicks, movePicks,
+        pickSpawns, placeClips, sequenceNow, shownSpawns, spawnDeletable, spawnDonor, spawnFacing, stateKeyOf, togglePick,
+        unmirroredWhy,
+        spawnClip, baseSpawnOf, bombHelperFix, copySpawn, deleteSpawn, editBaseSpawn, editedCopies,
         editedSpawns, editSpawnCopy, loadSpawnRules, missionFloorLost, missionGizmo, missionGizmoWanted, missionKey,
         missionOverrides, missionProxy, missionReached, moveMissionGroup, NORMAL_SPAWNS, pickSpawnBox, pickSpawnMarker,
         spawnBoxesAt, spawnMarkersAt, placeMissionGizmo, placeSpawn, refreshSpawnMarkers, resetBaseSpawn, scaleSpawnMarkers, setMissionMoves,
@@ -758,7 +764,29 @@ const { spawnClip, baseSpawnOf, bombHelperFix, copySpawn, deleteSpawn, editBaseS
   numberField: (parent, label, value, options) => numberField(parent, label, value, options),
   pickZone: id => pickZone(id), setEffectsShown: on => setEffectsShown(on), setVolumesShown: on => setVolumesShown(on),
   setZonesShown: on => setZonesShown(on), showLandingLayer: () => showLandingLayer(), stopPickBox: () => stopPickBox(),
-  zoneHit: (clientX, clientY) => zoneHit(clientX, clientY), zoneState: () => zoneState() });
+  zoneHit: (clientX, clientY) => zoneHit(clientX, clientY), zoneState: () => zoneState(),
+  // (the selection's and the EXALT view's, made just below: called through)
+  copyPicks: delta => copyPicks(delta), mirrorPicks: (axis, copy) => mirrorPicks(axis, copy), picksClip: () => picksClip(),
+  picksPanel: () => picksPanel(), exaltSection: (e, line) => exaltSection(e, line), markersDrawn: () => markersDrawn() });
+// Several markers picked in the Spawns and EXALT views (spawn_selection.js; the EXALT missions plan, D-1): their clip,
+// copies, delete, turns, Mirror, box select's take and their panel; right after the Spawns view, whose functions it is
+// given (nothing of it runs as the page loads).
+const { boxCandidates: spawnBoxCandidates, copyPicks, deletePicks, mirrorPicks, picksClip, picksPanel, takeBox: takeSpawnBox,
+        turnPicks } = createSpawnSelection({
+  $, deletedMoves, editedCopies, editedSpawns, flashHint, gizmo, pickSpawns, placeClips, projectsAvailable, setMissionMoves,
+  shownSpawns, spawnAt, spawnClip, spawnDeleted, spawnEntry, spawnFacing, spawnMovable, stateKeyOf, TURNED_KINDS, unmirroredWhy });
+// The EXALT view (exalt_wiring.js; the EXALT missions plan): its switch and row, its flyout (the wave sets, an added
+// mission's placing and Points onto the map), its parts' panel sections and a hold area's floor tiles; after the
+// Spawns view and the selection, whose functions it is given (its hold tiles' layer is made as the page loads, after
+// the spawn markers').
+const { exaltOn, exaltSection, exaltServed, holdBoxWords, holdTilesOf, markersDrawn, pickWaveSet, pointsOntoMap, setExaltShown, setHoldOrder,
+        syncExaltRow } = createExaltWiring({
+  $, arrayTemplate, boxOf, copySpawn, deleteSpawn, editLevel, flashHint, gizmo, headerMissions, movedPicks, pickSpawns,
+  projectsAvailable, sequenceNow, setMissionMoves, setSpawnsShown, shownSpawns, spawnAt, spawnBoxNow, spawnDeleted, spawnDonor,
+  spawnEntry, stateKeyOf, streamObjects, tileCorner, world,
+  // (made further down: called through)
+  lightButton: () => lightButton(), numberField: (parent, label, value, options) => numberField(parent, label, value, options),
+  setZonesShown: on => setZonesShown(on) });
 
 // The Effects view (effects_wiring.js): the map's effects, sounds and lens flares as roots, the view, the likeness,
 // the panel with the Wave preview and the values, and the project's records of effects and sounds.
@@ -798,10 +826,10 @@ const { addVolumes, allBuildings, buildingsFromVolumes, copyVolumes, deleteVolum
         setVolumeBox, setVolumesShown, setVolumeTool, spawnVolumeHandle, startPickDrag, startVolumeDrag, stopPickBox,
         takePickBox, updateVolumeHandles, volumeBox, volumeClick, volumeCopy, volumeHandleNear, volumeHint, volumesAt,
         volumePanel } = createBuildingsWiring({
-  $, boxOf, builderBounds, camera, chosenStorey, editBaseSpawn, editChanged, editedCopies, editedKey, editedSpawns,
-  editSpawnCopy, effectsShown, effectViewOnly, flashHint, gizmo, lightViewOnly, missionGizmo, pick, projectListings,
-  pickZone, projector, boxEdgeAt, rayAt, renderer, restingHint, setEffectsShown, setZonesShown, showPop, spawnBoxNow, spawnEntry,
-  spawnMovable, spawnsShown, storeysNow, volumeLayer, world,
+  $, boxEdit, boxEdited, boxOf, builderBounds, camera, chosenStorey, editChanged, editedKey, effectsShown, effectViewOnly,
+  flashHint, gizmo, holdBoxWords, lightViewOnly, missionGizmo, pick, projectListings, pickZone, projector, boxEdgeAt, rayAt,
+  renderer, restingHint, setEffectsShown, setZonesShown, showPop, spawnBoxCandidates, spawnBoxNow, spawnEntry, spawnMovable,
+  spawnsShown, storeysNow, takeSpawnBox, volumeLayer, world,
   // (made with the selection and the views' switching, just below: called through, since they are not made yet while
   // this runs)
   select: (id, add, keep) => select(id, add, keep), syncLights: () => syncLights(),
@@ -829,8 +857,8 @@ const { copyable, copyablePieces, gridNow, groupables, ladderNow, refreshHighlig
 // switch changed, and the views' buttons; after the selection, the last factory whose functions it calls (nothing of
 // it runs as the page loads), so the five views made before it are given its functions as functions that call them.
 const { lightButton, setNormalView, syncLights, viewByKey } = createViews({
-  $, gizmo, pickZone, refreshLightShapes, refreshLightVisibility, refreshPickBox, refreshVolumes, select,
-  setEffectsShown, setLightsShown, setSpawnsShown, setVolumesShown, setZonesShown, spawnLayer, spawnPanel, spawnsShown,
+  $, exaltServed, gizmo, pickZone, refreshLightShapes, refreshLightVisibility, refreshPickBox, refreshVolumes, select,
+  setEffectsShown, setExaltShown, setLightsShown, setSpawnsShown, setVolumesShown, setZonesShown, spawnLayer, spawnPanel, spawnsShown,
   zonesPickedHere, setDiagonalShown: on => setDiagonalShown(on) });
 // The Diagonal cover view (diagonal_wiring.js): the marks drawn, picked, switched, turned, moved with its gizmo and
 // deleted, the Add panel's Diagonal cover entry and its placing, its panel; after
@@ -871,7 +899,7 @@ const { addLarge, announceCarried, boxMatrix, carryCopy, chooseEntry, chooseLibr
   removeRoots, restingHint, sceneChanged, selectionWords, setLightsShown, setNormalLights, setVolumeBox,
   spawnAddEntries, startSpawnPlacing, startZonePlacing, stopSpawnPlacing, stopZonePlacing, unscaled,
   volumeBox, volumeCopy, world, zoneEntries, diagonalEntries, startDiagonalPlacing, stopDiagonalPlacing, zoneClip, spawnClip, markClip,
-  deleteZone, deleteSpawn, deletePicked,
+  deleteZone, deleteSpawn, deletePicked, deletePicks,
   // (made further down: called through, since they are not made yet while this runs)
   deleteSelection: quiet => deleteSelection(quiet), stopWallDrawing: () => stopWallDrawing() });
 // The made pieces (made_handles.js and the four modules below, made in their code's order: ARCHITECTURE.md, "The
@@ -1063,7 +1091,7 @@ async function startScene({ parameters, familiesAsked, mapName, opening }) {
   opening.done({ counts: { pieces: roots.size, lights: lightRoots.size, ...(data.counts ?? {}) }, look: $('lighting').value });
   // the ground grid and the landing zones, now that the pieces are on the map (Clear map plan, sections 3 and 4), and
   // the mission's objects (mission types plan, C2)
-  refreshGroundGrid(); refreshLandingZones(); refreshSpawnMarkers(); loadSpawnRules();
+  refreshGroundGrid(); refreshLandingZones(); refreshSpawnMarkers(); loadSpawnRules(); syncExaltRow();
   showImportNotes($);
   showLinked($);
   void refreshInstalls();     // the header's Play button goes by them
@@ -1104,7 +1132,10 @@ async function startScene({ parameters, familiesAsked, mapName, opening }) {
     textureHandleScreens, textureSurfaceAt, spawnAddEntries, spawnAt, spawnBoxesAt, spawnBoxNow, spawnDeleted, spawnEntry, spawnLayer, spawnMarkersAt, spawnVolumeHandle, startBuild,
     startLookPick, startSpawnPlacing, startWallDrawing, stopWallDrawing, stopWave, storedLook, storeysNow, streamObjects,
     sun, syncSpawnFilters, takePickBox, updateTileGrid, volumeBox, wallHandlePoint, wallHandlesNow, wallState,
-    world, zoneGizmo, zoneGizmoHelper, zoneHit, zoneProxy, zonesNow });
+    world, zoneGizmo, zoneGizmoHelper, zoneHit, zoneProxy, zonesNow,
+    // (the EXALT view and several markers picked: the EXALT missions plan)
+    copyPicks, deletePicks, editLevel, exaltOn, exaltServed, holdTilesOf, mirrorPicks, pickSpawns, pickWaveSet, pointsOntoMap,
+    setExaltShown, setHoldOrder, togglePick, turnPicks });
   // every refresh the edit hub's runs list is registered by now (edit_hub.js): a lost one fails here, not silently
   checkHub();
 }
@@ -1476,7 +1507,8 @@ $('lightAuto').onclick = () => { const root = lightRoots.get(selected); if (root
 $('editLights').onclick = () => data && setLightsShown(!lightsOn);
 $('editZones').onclick = () => data && setZonesShown(!zonesOn);
 $('editEffects').onclick = () => data && setEffectsShown(!effectsOn);
-$('editSpawns').onclick = () => data && setSpawnsShown(!spawnsOn);
+$('editSpawns').onclick = () => data && setSpawnsShown(!(spawnsOn && !exaltOn()));
+$('editExalt').onclick = () => data && setExaltShown(!exaltOn());
 $('editNormal').onclick = () => data && setNormalView();
 $('normalLights').onchange = e => { setNormalLights(e.target.checked); e.target.blur(); };
 $('areaToggle').onchange = e => { setAreaShown(e.target.checked); remember(AREA_SHOWN, areaShown ? '1' : '0'); refreshLightVisibility(); e.target.blur(); };
@@ -1497,7 +1529,7 @@ const { wheel: stepWheel } = createPickStep({
 // keys were, the last of its runs, after every factory whose functions the keys call.
 const { frame, panCamera, setSnapMode, syncTools } = createNavigation({
   $, builderRecords, camera, cancelPointDrag, content, controls,
-  copySelection, copySpawn, copyZone, deleteSelection, deleteSpawn, deleteWallOpening, deleteZone, dragHint,
+  copyPicks, copySelection, copySpawn, copyZone, deletePicks, deleteSelection, deleteSpawn, deleteWallOpening, deleteZone, dragHint,
   editBaseSpawn, editSpawnCopy, endCoverDrag, endGridDrag, endLightDrag, endPickDrag, endTextureDrag, endVolumeDrag,
   endWallDrag, flashHint, frameEffect, gizmo, groupShortcut, isMadeSlab, isMadeWall, lightPanel, madeRoot,
   breakable: o => mapBreakable(o) || propBreakable(o),
@@ -1505,9 +1537,9 @@ const { frame, panCamera, setSnapMode, syncTools } = createNavigation({
   refreshVolumes, releaseRockPoint, renderer, restingHint, saveProject, select, setEffectsShown,
   alignToGrid, toggleLook, setGridTool, setLightsShown, setNormalView, setOwnPicked, setPickedSpawn, setPickTool, setPlayArea,
   setSolo, setSpawnsShown, setVolumesShown, setVolumeTool, setZonesShown, showFileDialog, stepWheel, addLarge, setAddLarge,
-  showOpen, showPieces, showPop, spawnDeleted, spawnEntry, spawnMovable, startBreak, startLookPick, stepSurface, stopBreak,
+  showOpen, showPieces, showPop, spawnDeletable, spawnDeleted, spawnEntry, spawnMovable, startBreak, startLookPick, stepSurface, stopBreak,
   stopLookPick, stopPickBox, stopPlacing, stopSpawnPlacing, stopWallDrawing, stopZonePlacing, sun, takePickBox,
-  TURNED_KINDS, turnZone, undoStep, viewByKey, volumePanel, wallGhost, wallHint, diagonalKey, mirror, sizeWhy, cancelSizeDrag,
+  TURNED_KINDS, turnPicks, turnZone, undoStep, viewByKey, volumePanel, wallGhost, wallHint, diagonalKey, mirror, sizeWhy, cancelSizeDrag,
   // (a let startScene sets: called through)
   applyLighting: () => applyLighting() });
 window.addEventListener('beforeunload', e => { if (!leaving && unsavedDocument()) e.preventDefault(); });

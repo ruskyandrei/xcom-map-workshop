@@ -358,6 +358,17 @@ export let missionMoves = new Map(), missionDragView = null, spawnPlacing = null
 export function setMissionMovesValue(next) { missionMoves = next; }
 export function setMissionDragView(next) { missionDragView = next; }
 export function setSpawnPlacing(next) { spawnPlacing = next; }
+// - spawnsMode: which of the two marker views is on while spawnsOn is: 'spawns' (the Spawns view) or 'exalt' (the
+//   EXALT view, exalt_wiring.js: an EXALT level's hold areas, arrays, operative's point, reinforcement points and evac;
+//   the EXALT missions plan); either way the other views step aside for spawnsOn;
+// - spawnPicks: every marker picked, by key, in the order picked (spawn_selection.js: Shift or Ctrl+click, box select,
+//   a wave set's row): pickedSpawn is the one of them the gizmo stands at; [] with none picked;
+// - pickedWaveSet: the wave set whose row was clicked in the EXALT view's list (`${stream}|${system}|${set}`), its
+//   markers ringed until another thing is picked, or null.
+export let spawnsMode = 'spawns', spawnPicks = [], pickedWaveSet = null;
+export function setSpawnsModeValue(next) { spawnsMode = next; }
+export function setSpawnPicks(next) { spawnPicks = next; }
+export function setPickedWaveSet(next) { pickedWaveSet = next; }
 
 // What other areas read or set of the Landing zones view (zones_wiring.js; the keys and app.js's pointer handlers):
 // zonePlacing, whether the next click places a landing zone (the Add panel's Landing zones kind): true, a pasted copy's

@@ -14,13 +14,14 @@
 //   (volumeClick) and the map's own picked to be read (setOwnPicked, pickOwn);
 // - the boxes changed, each change one undo step: deleted, copied, pasted, a new building, a box added
 //   (recordVolumes, addVolumes); the map's own buildings back as the map has them (restoreMapBuildings);
-// - the six face handles a box has (and a picked no-spawn volume's, and box select's), their drags (startVolumeDrag,
+// - the six face handles a box has (and a picked no-spawn volume's or hold area's, and box select's), their drags (startVolumeDrag,
 //   moveVolumeDrag, endVolumeDrag), the cursor's floors drawn round the boxes;
 // - the panel (volumePanel): the selected boxes' building, name, kind and floor, their heights, the map's changed
 //   buildings, the notes and warnings;
 // - the Normal button's Floor boxes switch (setBoxesShown) and a box's edge picked in the normal view (pickBoxEdge);
 // - box select: the box drawn over the ground, stretched and moved (setPickTool, startPickDrag, movePickDrag,
-//   endPickDrag), what it would take (refreshPickBox) and Select (takePickBox).
+//   endPickDrag), what it would take (refreshPickBox) and Select (takePickBox); in the Spawns and EXALT views it takes
+//   their markers (spawn_selection.js boxCandidates and takeBox).
 //
 // createBuildingsWiring takes what it needs of app.js as one argument object, when app.js makes it: the gizmo, the
 // camera, the renderer and the scene, the boxes' layer, the floors' listings and the cursor's floors, the Spawns view's
@@ -40,7 +41,7 @@ import { allRoots, boxesShown, builderMode, buildingMeta, buildings, buildingsVe
          pickCentres, pickDrag, pickedSpawn, pickedZone, pickHits, pickTool, placing, roots, selected, setBoxesShownValue,
          setBuildingsValue, setBuildingsVersion, setLightsOn, setLiveCache, setMergedBuildings, setMissionDragView,
          setOwnPickedValue, setPickBoxValue, setPickCentres, setPickDrag, setPickHits, setPickToolValue, setVolumeDrag,
-         setVolumesOn, setVolumeToolValue, snapMode, spawnPlacing, volumeDrag, volumeRoots, volumesOn, volumeTool,
+         setVolumesOn, setVolumeToolValue, snapMode, spawnPlacing, spawnsOn, volumeDrag, volumeRoots, volumesOn, volumeTool,
          zonesOn } from './editor_state.js';
 import { stepWords, typedStep } from './snap_steps.js';
 import { buildingProblems, buildingUnordered, CURSOR_NEAR, cursorAreas, cursorMiss, floorsAround, floorsOf, LISTED_CLASSES,
@@ -51,6 +52,8 @@ import { BUILDING_FLOORS_MAX, BUILDING_SAME, mapBuildingId, targetKey, tidyBuild
          validBuilding } from './project.js';
 import { selectionWords } from './selection.js';
 import { boxWords } from './spawns_view.js';
+import { picksWords } from './spawn_selection.js';
+import { sizedByBox } from './stream_records.js';
 import { plural, short, text } from './dom_words.js';
 import { isStream } from './piece_records.js';
 import { BOX_EDGES, gameToView, HANDLE_PICK } from './handles.js';
@@ -60,13 +63,13 @@ import { BOX_EDGES, gameToView, HANDLE_PICK } from './handles.js';
 // nothing; buildings saved before keep theirs.
 const NEW_CURSOR_FLOORS = true;
 
-export function createBuildingsWiring({ $, boxOf, builderBounds, camera, chosenStorey, copySelection, deleteSelection,
-                                        editBaseSpawn, editChanged, editedCopies, editedKey, editedSpawns,
-                                        editSpawnCopy, effectsShown, effectViewOnly, flashHint, floorOptions, gizmo,
-                                        kindButton, lightViewOnly, missionGizmo, pick, pickZone, projectListings, projector, boxEdgeAt,
-                                        rayAt, renderer, restingHint, select, setEffectsShown, setZonesShown, showPop,
-                                        spawnBoxNow, spawnEntry, spawnMovable, spawnsShown, storeysNow, syncLights,
-                                        volumeLayer, world }) {
+export function createBuildingsWiring({ $, boxEdit, boxEdited, boxOf, builderBounds, camera, chosenStorey, copySelection,
+                                        deleteSelection, editChanged, editedKey, effectsShown, effectViewOnly, flashHint,
+                                        floorOptions, gizmo, holdBoxWords, kindButton, lightViewOnly, missionGizmo, pick,
+                                        pickZone, projectListings, projector, boxEdgeAt, rayAt, renderer, restingHint, select,
+                                        setEffectsShown, setZonesShown, showPop, spawnBoxCandidates, spawnBoxNow, spawnEntry,
+                                        spawnMovable, spawnsShown, storeysNow, syncLights, takeSpawnBox, volumeLayer,
+                                        world }) {
   // allBuildings is what the floors code reads: the map's as exported where unchanged (their saved listings), the
   // project's and the changed ones of the map by their boxes (worked out once for each state of the buildings:
   // mergedBuildings, editor_state.js).
@@ -568,10 +571,12 @@ export function createBuildingsWiring({ $, boxOf, builderBounds, camera, chosenS
                                              new THREE.LineBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.55, depthTest: false }));
   volumeStems.renderOrder = 8; volumeStems.raycast = () => {}; volumeStems.frustumCulled = false; volumeHandleLayer.add(volumeStems);
   const handleVolume = () => { const r = volumeRoots.get(selected); return volumesOn && r && !r.userData.deleted && !placing && pickedVolumes().length === 1 ? r : null; };
-  // the picked no-spawn volume whose handles show: one the project moves (spawnMovable), its markers shown, nothing placed
+  // the picked no-spawn volume or hold area whose handles show: one the project moves (spawnMovable), its markers shown,
+  // nothing placed (the EXALT missions plan, Part C: a hold area's faces as a no-spawn volume's, in the Snap setting's
+  // steps, since the game reads the volume as it stands, D7)
   const spawnVolumeHandle = () => {
     const e = spawnEntry(pickedSpawn);
-    return e?.record.kind === 'noSpawn' && spawnMovable(e) && spawnsShown() && projectsAvailable() && !placing && !spawnPlacing && !volumesOn
+    return (e?.record.kind === 'noSpawn' || sizedByBox(e?.record)) && spawnMovable(e) && spawnsShown() && projectsAvailable() && !placing && !spawnPlacing && !volumesOn
       && !lightsOn && !zonesOn && !effectsOn && !missionGizmo.dragging && spawnBoxNow(e) ? e : null;
   };
   // the box the six handles are on: the selected building's box, a picked no-spawn volume's, or in the normal view the
@@ -630,7 +635,7 @@ export function createBuildingsWiring({ $, boxOf, builderBounds, camera, chosenS
     renderer.domElement.style.cursor = key ? 'grab' : volumeTool || pickTool ? 'crosshair' : '';
     renderer.domElement.title = !key ? '' : key === 'move' ? 'Drag to move the box over the ground'
       : volumesOn ? `${FACE_WORDS[key]}: drag to stretch the box (${faceWords(key)}; Alt for steps of 8)`
-        : spawnVolumeHandle() ? `${FACE_WORDS[key]}: drag to stretch the no-spawn volume (${faceWords(key)}; Alt for steps of 8)` : `${FACE_WORDS[key]}: drag to stretch the box`;
+        : spawnVolumeHandle() ? `${FACE_WORDS[key]}: drag to stretch the ${spawnVolumeHandle().record.kind === 'noSpawn' ? 'no-spawn volume' : 'hold area'} (${faceWords(key)}; Alt for steps of 8)` : `${FACE_WORDS[key]}: drag to stretch the box`;
   }
   // Where the pointer's ray comes nearest a line through `origin` along game axis `axis`: the coordinate on that axis.
   function alongAxis(clientX, clientY, origin, axis) {
@@ -734,7 +739,7 @@ export function createBuildingsWiring({ $, boxOf, builderBounds, camera, chosenS
     const sv = !volumesOn && e.button === 0 && !volumeDrag && !gizmo.controls.dragging ? spawnVolumeHandle() : null, sk = sv && volumeHandleNear(e.clientX, e.clientY);
     if (sk) {
       const before = spawnBoxNow(sv), [, axis] = FACES.find(f => f[0] === sk);
-      setVolumeDrag({ kind: 'spawn', key: sk, entry: sv.key, stream: sv.stream, actor: sv.record.actor, before, box: before, pointerId: e.pointerId,
+      setVolumeDrag({ kind: 'spawn', key: sk, entry: sv, before, box: before, pointerId: e.pointerId,
                      from: alongAxis(e.clientX, e.clientY, facePoint(before, sk), axis) });
       showPop(null);
       renderer.domElement.setPointerCapture(e.pointerId);
@@ -775,9 +780,10 @@ export function createBuildingsWiring({ $, boxOf, builderBounds, camera, chosenS
   function moveVolumeDrag(e) {
     const d = volumeDrag;
     if (d.kind === 'spawn') {
-      // a no-spawn volume's side as a floor box's goes under the snap setting (faceTo: smoothly with snap off, steps of
-      // 24 at fine, the tile lines and levels at tile; Alt: steps of 8), the game reading the volume as it stands (F-125),
-      // at least a quarter tile from the other; drawn live (missionDragView), one undo step at the release
+      // a no-spawn volume's or hold area's side as a floor box's goes under the snap setting (faceTo: smoothly with snap
+      // off, steps of 24 at fine, the tile lines and levels at tile; Alt: steps of 8), the game reading the volume as it
+      // stands (F-125, D7), at least a quarter tile from the other; drawn live (missionDragView), one undo step at the
+      // release (spawns_wiring.js boxEdited, boxEdit)
       const [, axis, side] = FACES.find(f => f[0] === d.key);
       const at = alongAxis(e.clientX, e.clientY, facePoint(d.before, d.key), axis);
       if (at == null || d.from == null) return;
@@ -787,9 +793,9 @@ export function createBuildingsWiring({ $, boxOf, builderBounds, camera, chosenS
       else { value = Math.max(value, d.before[axis] + least); box[axis + 3] = value; }
       if (box.every((v, k) => v === d.box[k])) return;
       d.box = box;
-      setMissionDragView(d.stream === 'copy' ? editedCopies(d.actor, { box }) : editedSpawns(d.actor, { box }));
+      setMissionDragView(boxEdited(d.entry, box));
       runHub('spawn-box');     // the spawn markers drawn (edit_hub.js)
-      volumeHint(`${FACE_WORDS[d.key]} at ${Math.round(value)}: ${boxWords(box)}`);
+      volumeHint(`${FACE_WORDS[d.key]} at ${Math.round(value)}: ${d.entry.record.kind === 'noSpawn' ? boxWords(box) : holdBoxWords(d.entry, box)}`);
       return;
     }
     if (d.kind === 'face') {
@@ -823,8 +829,8 @@ export function createBuildingsWiring({ $, boxOf, builderBounds, camera, chosenS
     renderer.domElement.style.cursor = volumeTool ? 'crosshair' : '';
     if (d.kind === 'spawn') {
       setMissionDragView(null);
-      const changed = d.box.some((v, k) => Math.abs(v - d.before[k]) > 1e-6), hint = `No-spawn volume ${boxWords(d.box)}`;
-      if (!(keep && changed && (d.stream === 'copy' ? editSpawnCopy(d.actor, { box: d.box }, hint) : editBaseSpawn(d.actor, { box: d.box }, hint)))) {
+      const changed = d.box.some((v, k) => Math.abs(v - d.before[k]) > 1e-6);
+      if (!(keep && changed && boxEdit(d.entry, d.box))) {
         runHub('spawn-box'); restingHint();
       }
       return true;
@@ -1128,6 +1134,7 @@ export function createBuildingsWiring({ $, boxOf, builderBounds, camera, chosenS
   })();
   // The pieces Select can take, each with its drawn box and that box's middle (worked out once for a drag).
   function pickCandidates() {
+    if (!pickCentres && spawnsOn) setPickCentres(spawnBoxCandidates());     // (the Spawns or EXALT view: its markers alone)
     if (!pickCentres) {
       setPickCentres([]);
       for (const root of lightsOn || effectsOn ? [] : roots.values()) {
@@ -1184,11 +1191,12 @@ export function createBuildingsWiring({ $, boxOf, builderBounds, camera, chosenS
     }
     parts.hits.geometry.dispose();
     parts.hits.geometry = new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(points, 3));
-    $('boxBarText').textContent = pickHits.length ? `${pickWords()} inside` : lightsOn ? 'No light inside' : effectsOn ? 'No effect or sound inside' : 'No piece inside';
+    $('boxBarText').textContent = pickHits.length ? `${pickHits.length} inside: ${pickWords()}` : lightsOn ? 'No light inside' : effectsOn ? 'No effect or sound inside' : spawnsOn ? 'No marker inside' : 'No piece inside';
     $('boxTake').disabled = $('boxAdd').disabled = !pickHits.length;
   }
   // what the box holds, in words: pieces, lights and floor boxes
   function pickWords() {
+    if (spawnsOn) return picksWords(pickHits.map(c => c.record));
     const of = kind => pickHits.filter(c => c.kind === kind).length;
     const lights = of('light'), boxes = of('box') + of('own'), effects = of('effect'), sounds = of('sound'), flares = of('flare');
     const n = pickHits.length - lights - boxes - effects - sounds - flares;
@@ -1217,7 +1225,7 @@ export function createBuildingsWiring({ $, boxOf, builderBounds, camera, chosenS
   }
   const stopPickBox = () => { if (pickTool || pickBox) setPickTool(false); };
   function startPickDrag(e) {
-    if (volumesOn || placing || e.button !== 0 || pickDrag || gizmo.controls.dragging || !(pickTool || pickBox)) return false;
+    if (volumesOn || placing || e.button !== 0 || pickDrag || gizmo.controls.dragging || missionGizmo.dragging || !(pickTool || pickBox)) return false;
     const key = pickBox ? volumeHandleNear(e.clientX, e.clientY) : null;
     if (key) {
       const [, axis] = FACES.find(f => f[0] === key);
@@ -1281,6 +1289,12 @@ export function createBuildingsWiring({ $, boxOf, builderBounds, camera, chosenS
   function takePickBox(add = false) {
     if (!pickBox) return;
     refreshPickBox(true);
+    if (spawnsOn) {
+      if (!pickHits.length) { flashHint('No marker has its middle inside the box'); return; }
+      const keys = pickHits.map(c => c.key);
+      stopPickBox(); takeSpawnBox(keys, add);
+      return;
+    }
     const owns = pickHits.filter(c => c.kind === 'own'), ids = pickHits.filter(c => c.kind !== 'own').map(c => c.id), was = gizmo.picks();
     if (!ids.length && !owns.length) { flashHint(lightsOn ? 'No light is inside the box' : effectsOn ? 'No effect or sound is inside the box' : 'No piece has its middle inside the box'); return; }
     const before = add ? was.ids.filter(id => allRoots.get(id)) : [];

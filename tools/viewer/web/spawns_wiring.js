@@ -13,7 +13,12 @@
 //   setting's steps, as a box's: the game reads a volume as it stands, F-125);
 // - a spawn point added from the Add panel (spawnAddEntries, startSpawnPlacing, placeSpawn);
 // - the project's spawn rule (Scripted drop-ins land where placed) and what the install does with spawn points
-//   (loadSpawnRules).
+//   (loadSpawnRules);
+// - the EXALT view (the EXALT missions plan; exalt_wiring.js has its switch, flyout and panel sections): the same
+//   markers, gizmo and panel, showing an EXALT level's parts alone (spawns_view.js exaltPart) where the Spawns view
+//   shows the rest (the normal view's switch shows both): a hold area drawn as its box tinted by its order and sized by the Buildings view's face handles
+//   (boxEdit), its values, an array's number, an array deleted or added (stream_records.js the records); several
+//   markers picked (spawnPicks; spawn_selection.js the selection's controls) moved as one by the gizmo (movedPicks).
 //
 // createSpawnsWiring takes what it needs of app.js as one argument object, when app.js makes it: the camera, the
 // renderer and the scene, the Landing zones view's functions (its layer's rule among them), the other views' switches,
@@ -26,29 +31,33 @@ import { ask } from './api.js';
 import { LEVEL, PL, QUARTER, TILE } from './constants.js';
 import { onHub } from './edit_hub.js';
 import { activeMapId, builderMode, data, effectsOn, families, lightsOn, missionDragView, missionIndex, missionMoves,
-         missionPickValue, nextCopySerial, normalSpawns, pickedSpawn, pickedZone, pieces, placing, projectSpawnRules, roots,
-         selected, setMissionDragView, setMissionMovesValue, setNormalSpawnsValue, setPickedSpawnValue,
-         setProjectSpawnRules, setSpawnEntriesNow, setSpawnFilters, setSpawnPlacing, setSpawnRulesData, setSpawnsOn,
-         setSpawnZonePick, snapMode, spawnEntriesNow, spawnFilters, spawnPlacing, spawnRulesData, spawnsOn, spawnZonePick,
-         streamSet, volumesOn, zonesOn } from './editor_state.js';
+         missionPickValue, nextCopySerial, normalSpawns, pickedSpawn, pickedWaveSet, pickedZone, pieces, placing,
+         projectSpawnRules, roots, selected, setMissionDragView, setMissionMovesValue, setNormalSpawnsValue,
+         setPickedSpawnValue, setPickedWaveSet, setProjectSpawnRules, setSpawnEntriesNow, setSpawnFilters, setSpawnPicks,
+         setSpawnPlacing, setSpawnRulesData, setSpawnsModeValue, setSpawnsOn, setSpawnZonePick, snapMode, spawnEntriesNow,
+         spawnFilters, spawnPicks, spawnPlacing, spawnRulesData, spawnsMode, spawnsOn, spawnZonePick, streamSet, volumesOn,
+         zonesOn } from './editor_state.js';
 import { scaleMarker } from './lights_view.js';
 import { uuid, validSpawnRules } from './project.js';
 import { mirroredYaw } from './mirror_rules.js';
 import { consumerWords, fromWords, useLines } from './spawn_rules.js';
 import { addFacingPointer, addPlace, addTemplate, baseEditWords, boxMiddle, boxWords, copyEntry, copyMarkerRecord,
-         copyRecord, copyTemplateWhy, deletedEntry, editCopy, editSpawn, FAMILIES, familyOf, identityLines, KINDS,
-         makeSpawnBox, makeSpawnMarker, NEW_VOLUME, paintSpawnMarker, recordBox, shownEntries, SPAWN_COPY_KINDS,
-         SPAWN_MARKER_SIZE, SPAWN_VALUE_KEYS, spawnEditable, spawnKey, spawnMoveWords, spawnNamed, spawnOverride,
-         spawnRecords, titleOf, volumePlace } from './spawns_view.js';
+         copyRecord, copyTemplateWhy, deletedEntry, editCopy, editSpawn, exaltPart, exaltStreams, FAMILIES, familyOf,
+         HOLD_TINTS, identityLines, KINDS, levelOf, makeSpawnBox, makeSpawnMarker, NEW_VOLUME, paintSpawnMarker, recordBox,
+         ringSpawnMarker, shownEntries, SPAWN_COPY_KINDS, SPAWN_MARKER_SIZE, SPAWN_VALUE_KEYS, spawnEditable, spawnKey,
+         spawnMoveWords, spawnNamed, spawnOverride, spawnRecords, titleOf, volumePlace } from './spawns_view.js';
+import { addedArray, addedArrayRecord, movedAdded, sizedByBox, streamEntry, streamOverride } from './stream_records.js';
+import { waveSetPoints } from './missions.js';
 import { forget, recall, remember } from './storage.js';
 import { plural, short, text } from './dom_words.js';
 import { isStream } from './piece_records.js';
 import { gameToView } from './handles.js';
 import { createViewGizmo } from './view_gizmo.js';
 
-export function createSpawnsWiring({ $, boxEdgeAt, camera, controls, flashHint, floorStays, gizmo, groundAt, groundHeight,
-                                    headerMission, headerMissions, lightButton, movedMatrix, numberField, pick,
-                                    pickZone, projectsAvailable, rayAt, renderer, restingHint, select, setEffectsShown,
+export function createSpawnsWiring({ $, boxEdgeAt, camera, controls, copyPicks, exaltSection, flashHint, floorStays, gizmo,
+                                    groundAt, groundHeight, headerMission, headerMissions, lightButton, markersDrawn,
+                                    mirrorPicks, movedMatrix, numberField, pick, picksClip, picksPanel, pickZone,
+                                    projectsAvailable, rayAt, renderer, restingHint, select, setEffectsShown,
                                     setLightsShown, setVolumesShown, setZonesShown, showLandingLayer, stopPickBox,
                                     tileCorner, world, zoneHit, zoneState }) {
   // ---------------------------------------------------------------- spawn points and objectives (spawns plan, SP3)
@@ -96,12 +105,18 @@ export function createSpawnsWiring({ $, boxEdgeAt, camera, controls, flashHint, 
     const objects = streamObjects(stream);
     return o.group ? objects.filter(x => x.group === o.group) : [o];
   }
+  // (a level object's: its place, box, values or delete, stream_records.js streamOverride; an array added is an added
+  // record, spawnCopyRecords)
   function missionOverrides() {
-    return [...missionMoves.values()].filter(m => m.stream !== 'copy').map(m => (m.stream === null ? spawnOverride(data.name, baseSpawnOf(m.actor), m)
-      : { target: { package: m.stream, level: 'stream', actor: m.actor }, location: [...m.location], rotation: [...m.rotation] }));
+    return [...missionMoves.values()].filter(m => m.stream !== 'copy' && !m.added).map(m => (m.stream === null ? spawnOverride(data.name, baseSpawnOf(m.actor), m)
+      : streamOverride(streamObjects(m.stream).find(o => o.actor === m.actor) ?? null, m)));
   }
-  // the project's copies of the map's pods and Meld points (SP7), as its added records
-  const spawnCopyRecords = () => [...missionMoves.values()].filter(m => m.stream === 'copy').map(m => copyRecord(data.name, m));
+  // the project's copies of the map's pods and Meld points (SP7), and the arrays it adds to a mission's level (F1), as
+  // its added records
+  const spawnCopyRecords = () => [...missionMoves.values()].filter(m => m.stream === 'copy' || m.added)
+    .map(m => (m.added ? addedArrayRecord(m) : copyRecord(data.name, m)));
+  // an added array's template: the level's array it copies
+  const addedTemplateOf = m => (m?.added ? streamObjects(m.stream).find(o => o.actor === m.added.from) ?? null : null);
   // a base spawn point's record (export 33), but a landing's
   const baseSpawnOf = actor => (data?.spawns ?? []).find(r => r.actor === actor && !r.landing) ?? null;
   const spawnFamilyBuilds = () => Boolean(families?.families?.spawn?.builds);
@@ -110,16 +125,66 @@ export function createSpawnsWiring({ $, boxEdgeAt, camera, controls, flashHint, 
   function movedMissions(stream, actor, delta, from = missionMoves) {
     if (stream === null) return editedSpawns(actor, { delta }, from);
     if (stream === 'copy') return editedCopies(actor, { delta }, from);
+    const next = new Map(from), k0 = missionKey(stream, actor), added = from.get(k0);
+    if (added?.added) { const t = addedTemplateOf(added); if (t) next.set(k0, movedAdded(added, t, { delta })); return next; }
     const o = streamObjects(stream).find(x => x.actor === actor);
-    const next = new Map(from);
     if (!o) return next;
+    // (each member's edit moved, its box and values kept: stream_records.js streamEntry)
     for (const m of missionMembers(stream, o)) {
-      const k = missionKey(stream, m.actor), at = from.get(k)?.location ?? m.location;
-      const location = at.map((v, i) => Math.round((v + delta[i]) * 1000) / 1000);
-      if (location.every((v, i) => Math.abs(v - m.location[i]) < 1e-3)) next.delete(k);
-      else next.set(k, { stream, actor: m.actor, location, rotation: (m.rotation ?? [0, 0, 0]).map(v => Math.round(v)) });
+      const k = missionKey(stream, m.actor), entry = streamEntry(stream, m, from.get(k) ?? null, { delta });
+      if (entry) next.set(k, entry); else next.delete(k);
     }
     return next;
+  }
+  // The moves with every marker picked moved by `delta` (game units), each group once (a mission group in the
+  // selection moves whole; spawn_selection.js picks them): the gizmo's drag of several (D-1). Those that don't move (a
+  // Long War patch's point, the evac, a deleted one) stay.
+  function movedPicks(delta, from = missionMoves, keys = spawnPicks) {
+    let next = new Map(from);
+    const done = new Set();
+    for (const key of keys) {
+      const e = spawnEntry(key);
+      if (!spawnMovable(e)) continue;
+      const g = e.record.group && ['stream', 'donor'].includes(e.layer) ? `${e.stream}|${e.record.group}` : key;
+      if (done.has(g)) continue;
+      done.add(g);
+      next = movedMissions(e.stream, e.record.actor, delta, next);
+    }
+    return next;
+  }
+  // A level object's edit after a change of its box, values or delete (stream_records.js streamEntry; an added array's
+  // number, movedAdded), as moves.
+  function editedLevel(stream, actor, change, from = missionMoves) {
+    const next = new Map(from), k = missionKey(stream, actor), m = from.get(k);
+    if (m?.added) { const t = addedTemplateOf(m); if (t) next.set(k, movedAdded(m, t, { array: change.values?.array })); return next; }
+    const o = streamObjects(stream).find(x => x.actor === actor);
+    if (!o) return next;
+    const entry = streamEntry(stream, o, m ?? null, change);
+    if (entry) next.set(k, entry); else next.delete(k);
+    return next;
+  }
+  // One undo step: a level object's box, values or delete changed (the EXALT view's panel and face handles; the test's
+  // way in), or several at once (`changes`: [[stream, actor, change]], a hold area put first with the other second); the
+  // hint says what changed.
+  function editLevel(changes, hint) {
+    const before = new Map(missionMoves);
+    let after = before;
+    for (const [stream, actor, change] of changes) after = editedLevel(stream, actor, change, after);
+    if (stateKeyOf(after) === stateKeyOf(before)) return false;
+    gizmo.record({ label: 'Change mission object', redo: () => setMissionMoves(after), undo: () => setMissionMoves(before) });
+    if (hint) flashHint(hint);
+    return true;
+  }
+  // A box sized by a face handle (buildings_wiring.js, the picked no-spawn volume's or hold area's): the moves it gives,
+  // drawn while the face is dragged, and one undo step at the release.
+  function boxEdited(e, box) {
+    return e.layer === 'copy' ? editedCopies(e.record.actor, { box }) : e.layer === 'base' ? editedSpawns(e.record.actor, { box })
+      : editedLevel(e.stream, e.record.actor, { box });
+  }
+  function boxEdit(e, box) {
+    const hint = `${e.record.kind === 'noSpawn' ? 'No-spawn volume' : 'Hold area'} ${boxWords(box)}`;
+    return e.layer === 'copy' ? editSpawnCopy(e.record.actor, { box }, hint) : e.layer === 'base' ? editBaseSpawn(e.record.actor, { box }, hint)
+      : editLevel([[e.stream, e.record.actor, { box }]], hint);
   }
   // A project saved before export 33 moved the bomb without its helper point (F-124; decision D6): the helper gets the
   // group's move where every other part of the bomb shares one offset and the helper has none. Returns the moves with
@@ -192,6 +257,7 @@ export function createSpawnsWiring({ $, boxEdgeAt, camera, controls, flashHint, 
   // east of it, picked (SP7). Returns the copy's key, or null where it can't be copied.
   function copySpawn(key, delta = [TILE, 0, 0]) {
     const e = spawnEntry(key);
+    if (levelArray(e)) return copyArray(e, delta);
     const o = e?.layer === 'copy' ? copyTemplateOf(missionMoves.get(key)) : e?.layer === 'base' ? e.record : null;
     if (!o || copyTemplateWhy(o) || missionMoves.get(key)?.deleted) return null;
     const at = spawnAt(e), now = missionMoves.get(key);
@@ -207,9 +273,11 @@ export function createSpawnsWiring({ $, boxEdgeAt, camera, controls, flashHint, 
   // The picked spawn point as a copy carries it (Ctrl+C, Ctrl+X): its template, its values and turn and where it stands,
   // so a cut one is placed again; { why } where it isn't copied (a mission's object, a kind not copied), null with none
   // picked.
-  function spawnClip(key = pickedSpawn) {
+  function spawnClip(key = pickedSpawn, one = false) {
+    if (!one && key === pickedSpawn && spawnPicks.length > 1) return picksClip();
     const e = key ? spawnEntry(key) : null;
     if (!e) return null;
+    if (levelArray(e)) return arrayClip(e);
     const o = e.layer === 'copy' ? copyTemplateOf(missionMoves.get(key)) : e.layer === 'base' ? e.record : null;
     if (!o) return { why: 'A mission\'s object isn\'t copied: it is the mission\'s own' };
     if (copyTemplateWhy(o)) return { why: copyTemplateWhy(o) };
@@ -218,28 +286,70 @@ export function createSpawnsWiring({ $, boxEdgeAt, camera, controls, flashHint, 
              box: o.kind === 'noSpawn' ? spawnBoxNow(e) : null, rotation: now?.rotation ?? (o.rotation ?? [0, 0, 0]).map(v => Math.round(v)),
              spawn: now?.spawn ?? {} };
   }
+  // An array of a mission's level (one of its own, or one the project adds): copied as an array added (F1), its
+  // template the level's array it is or copies; the clip carries its level, number and place.
+  const levelArray = e => e?.record.kind === 'radar' && ['stream', 'donor', 'added'].includes(e.layer);
+  const arrayTemplate = e => (e.layer === 'added' ? addedTemplateOf(missionMoves.get(e.key)) : e.record);
+  function arrayClip(e) {
+    const t = arrayTemplate(e), now = missionMoves.get(e.key);
+    if (!t) return { why: 'the array it copies is not in this export' };
+    if (spawnDeleted(e)) return { why: 'it is deleted (its panel\'s Restore brings it back)' };
+    return { thing: 'spawn', name: `radar array ${short(e.record.actor)}`, o: t, stream: e.stream, at: spawnAt(e),
+             rotation: now?.rotation ?? (t.rotation ?? [0, 0, 0]).map(v => Math.round(v)), values: now?.values ?? null, mode: 'exalt' };
+  }
+  // One undo step: a copy of an array a tile east (Ctrl+D, Copy) or where a Shift+drag ends, picked.
+  function copyArray(e, delta) {
+    const clip = arrayClip(e);
+    if (clip.why) { flashHint(`Not copied: ${clip.why}`); return null; }
+    const actor = `${clip.o.actor}_copy${nextCopySerial()}`, k = spawnKey(e.stream, actor);
+    const entry = addedArray(e.stream, clip.o, { id: uuid(), actor, location: clip.at.map((v, i) => v + delta[i]), rotation: clip.rotation, values: clip.values });
+    const before = new Map(missionMoves), after = new Map(missionMoves).set(k, entry);
+    gizmo.record({ label: 'Copy array', redo: () => setMissionMoves(after), undo: () => setMissionMoves(before) });
+    setPickedSpawn(k);
+    flashHint(`Copied ${short(e.record.actor)} · the Build clones it in the variant's copy of ${e.stream}, with its components`);
+    return k;
+  }
+  // The array the Add panel's Radar array copies (F1): the picked one, else the first of the level the header's
+  // mission shows that has arrays: { o, stream }, or null.
+  function arrayToAdd() {
+    const picked = spawnEntry(pickedSpawn);
+    if (levelArray(picked) && arrayTemplate(picked)) return { o: arrayTemplate(picked), stream: picked.stream };
+    const e = spawnEntriesNow.find(x => x.record.kind === 'radar' && ['stream', 'donor'].includes(x.layer) && exaltStreams(data).has(x.stream));
+    return e ? { o: e.record, stream: e.stream } : null;
+  }
   // a copy's template: the base record it copies, or NEW_VOLUME for a no-spawn volume made fresh (no `from`)
   const copyTemplateOf = m => (m?.stream !== 'copy' ? null : m.copy.from ? baseSpawnOf(m.copy.from) : m.copy.kind === 'noSpawn' ? NEW_VOLUME : null);
   // a new copy's name: its template's with a serial (a fresh volume's after the class)
   const copyName = o => `${o.actor ?? `${PL}${o.actorClass}`}_copy${nextCopySerial()}`;
-  // a no-spawn volume's box now (the drag's, the project's, else the map's): [x0, y0, z0, x1, y1, z1]
-  const spawnBoxNow = e => missionMoveOf(e.stream, e.record.actor)?.box ?? recordBox(e.record);
+  // a no-spawn volume's or a hold area's box now (the drag's, the project's, else the map's; a hold area moved with
+  // its group, the map's moved with it): [x0, y0, z0, x1, y1, z1]
+  function spawnBoxNow(e) {
+    const m = missionMoveOf(e.stream, e.record.actor), b = recordBox(e.record);
+    if (m?.box || !b || !m || e.record.kind === 'noSpawn') return m?.box ?? b;
+    return b.map((v, k) => v + m.location[k % 3] - e.record.location[k % 3]);
+  }
   // A new pod or Meld point from the Add panel (its Spawn points kind): the Spawns view is shown with the kind's family,
   // and the next click places a copy of the kind's template (spawns_view.js addTemplate) on the tile under it
   // (the kind being placed, spawnPlacing: editor_state.js)
   // (`clip`: a pasted copy, spawnClip's: its kind's family shown, and the next click places it)
   function startSpawnPlacing(kind, clip = null) {
-    if (clip) kind = clip.o.kind;
-    const template = clip ? clip.o : addTemplate(data?.spawns, kind);
-    if (!template || !spawnFamilyBuilds()) return;
-    setSpawnsShown(true);
+    const first = clip?.many?.[0] ?? clip;
+    if (clip) kind = first.o.kind;
+    const radar = kind === 'radar', array = radar && !clip ? arrayToAdd() : null;
+    const template = clip ? first.o : radar ? array?.o : addTemplate(data?.spawns, kind);
+    if (radar && !template) { flashHint('No level of an EXALT mission the project serves has an array to copy: add a data recovery or covert extraction (the Map menu\'s Missions)'); return; }
+    if (radar && !spawnEntriesNow.some(e => e.stream === (first?.stream ?? array.stream))) {
+      flashHint(`The array is ${first?.stream ?? array.stream}'s: pick the mission that has that level in the header first`); return;
+    }
+    if (!template || (!radar && !spawnFamilyBuilds())) return;
+    setSpawnsShown(true, clip?.mode ?? (radar ? 'exalt' : 'spawns'));
     const family = KINDS[kind].family;
-    if (spawnFilters[family] === false) {
+    if (!radar && spawnFilters[family] === false) {
       setSpawnFilters({ ...spawnFilters, [family]: true }); remember(SPAWN_FILTERS, JSON.stringify(spawnFilters)); syncSpawnFilters(); refreshSpawnMarkers();
     }
     // (the picked point goes, so its arrows are never under the click)
     if (pickedSpawn) setPickedSpawn(null);
-    setSpawnPlacing(clip ?? kind); renderer.domElement.style.cursor = 'crosshair';
+    setSpawnPlacing(clip ?? (radar ? { kind, ...array } : kind)); renderer.domElement.style.cursor = 'crosshair';
     placeMissionGizmo();
     flashHint(`Click ${kind === 'noSpawn' && snapMode !== 'tile' ? 'where' : 'the tile'} the ${clip ? `copy of ${clip.name}` : `new ${KINDS[kind].label.toLowerCase()}`} is to stand ${kind === 'noSpawn' ? 'over' : 'on'} · Esc cancels`);
   }
@@ -252,13 +362,15 @@ export function createSpawnsWiring({ $, boxEdgeAt, camera, controls, flashHint, 
   // it by whole tiles from its template, at the template's height above its own floor; then picked
   // (a pasted copy, spawnPlacing a clip: its template where it stood, with its values and turn, placed as the kind's is)
   function placeSpawn(clientX, clientY) {
-    const clip = typeof spawnPlacing === 'object' ? spawnPlacing : null, kind = clip ? clip.o.kind : spawnPlacing;
+    const placing = spawnPlacing;
+    if (placing?.many) return placeMany(placing, clientX, clientY);
+    if (placing?.kind === 'radar' || placing?.o?.kind === 'radar') return placeArray(placing, clientX, clientY);
+    const clip = typeof placing === 'object' ? placing : null, kind = clip ? clip.o.kind : placing;
     const template = clip ? { ...clip.o, location: clip.at, rotation: clip.rotation, ...(clip.box ? { box: { min: clip.box.slice(0, 3), max: clip.box.slice(3) } } : {}) }
       : addTemplate(data?.spawns, kind);
     stopSpawnPlacing();
     if (!template) return null;
-    const hit = pick(clientX, clientY)?.point
-      ?? rayAt(clientX, clientY).ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), -groundHeight()), new THREE.Vector3());
+    const hit = placeHit(clientX, clientY);
     if (!hit) return null;
     const actor = copyName(template), k = spawnKey('copy', actor);
     let entry;
@@ -282,17 +394,85 @@ export function createSpawnsWiring({ $, boxEdgeAt, camera, controls, flashHint, 
       : `Added a ${KINDS[kind].label.toLowerCase()}, a copy of ${short(template.actor)} · its arrows move it`);
     return k;
   }
+  // where a click places: on a piece, else on the ground grid's plane (a view point), or null
+  const placeHit = (clientX, clientY) => pick(clientX, clientY)?.point
+    ?? rayAt(clientX, clientY).ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), -groundHeight()), new THREE.Vector3());
+  // One undo step: an array added where the click falls (the Add panel's Radar array, `placing` {kind, o, stream}, or a
+  // pasted one, arrayClip's), on the tile under it by whole tiles from its template, at its template's height above its
+  // own floor; then picked.
+  function placeArray(placing, clientX, clientY) {
+    stopSpawnPlacing();
+    const hit = placeHit(clientX, clientY), t = placing.o;
+    if (!hit || !t) return null;
+    const from = placing.at ?? t.location, [tx, ty, tz] = from, template = { ...t, location: from };
+    const place0 = addPlace(template, [hit.x, hit.z, hit.y], null, null);
+    const at = addPlace(template, [hit.x, hit.z, hit.y], groundAt(place0[0], place0[1], hit.y + 64), groundAt(tx, ty, tz + 64));
+    const actor = `${t.actor}_copy${nextCopySerial()}`, k = spawnKey(placing.stream, actor);
+    const entry = addedArray(placing.stream, t, { id: uuid(), actor, location: at, rotation: placing.rotation ?? (t.rotation ?? [0, 0, 0]).map(v => Math.round(v)),
+                                                  values: placing.values ?? null });
+    const before = new Map(missionMoves), after = new Map(missionMoves).set(k, entry);
+    gizmo.record({ label: 'Place array', redo: () => setMissionMoves(after), undo: () => setMissionMoves(before) });
+    setPickedSpawn(k);
+    flashHint(`Added a radar array, a copy of ${short(t.actor)} · the Build clones it in the variant's copy of ${placing.stream} · its arrows move it`);
+    return k;
+  }
+  // One undo step: several copies pasted (a clip of several markers, spawn_selection.js picksClip), each where it
+  // stood from the first by whole tiles and levels, the first on the tile under the click; then picked.
+  function placeMany(clip, clientX, clientY) {
+    stopSpawnPlacing();
+    const hit = placeHit(clientX, clientY), first = clip.many[0];
+    if (!hit) return [];
+    const at = first.at, floor = groundAt(hit.x, hit.z, hit.y + 64), own = groundAt(at[0], at[1], at[2] + 64);
+    const place = addPlace({ location: at }, [hit.x, hit.z, hit.y], floor, own);
+    const keys = placeClips(clip.many, [place[0] - at[0], place[1] - at[1], Math.round((place[2] - at[2]) / LEVEL) * LEVEL]);
+    flashHint(`Placed ${keys.length} ${keys.length === 1 ? 'copy' : 'copies'} · their arrows move them as one`);
+    return keys;
+  }
+  // One undo step: a copy of each clip (spawnClip's: a pod, Meld point, no-spawn volume or copy of one, an array) where
+  // it stood moved by `delta`, the copies picked; their keys.
+  function placeClips(clips, delta) {
+    const before = new Map(missionMoves), after = new Map(missionMoves), keys = [];
+    for (const c of clips) {
+      if (c.o.kind === 'radar') {
+        const actor = `${c.o.actor}_copy${nextCopySerial()}`, k = spawnKey(c.stream, actor);
+        after.set(k, addedArray(c.stream, c.o, { id: uuid(), actor, location: c.at.map((v, i) => v + delta[i]), rotation: c.rotation, values: c.values }));
+        keys.push(k);
+        continue;
+      }
+      const actor = copyName(c.o), k = spawnKey('copy', actor);
+      after.set(k, copyEntry(c.o, { id: uuid(), actor, location: c.at.map((v, i) => v + delta[i]), box: c.box && c.box.map((v, i) => v + delta[i % 3]),
+                                    rotation: c.rotation, spawn: c.spawn ?? {} }));
+      keys.push(k);
+    }
+    if (!keys.length) return keys;
+    gizmo.record({ label: 'Copy spawn points', redo: () => setMissionMoves(after), undo: () => setMissionMoves(before) });
+    pickSpawns(keys, keys[0]);
+    return keys;
+  }
   // One undo step: a base pod, Meld point, drop-in point or no-spawn volume deleted (its moves and values go with it), or
-  // a copy taken away (SP7).
+  // a copy taken away (SP7); an array of a mission's level deleted, or one the project adds taken away (F2).
   function deleteSpawn(key) {
-    const e = spawnEntry(key);
-    if (!e || !['base', 'copy'].includes(e.layer) || (e.layer === 'base' && (!spawnEditable(e.record) || missionMoves.get(key)?.deleted))) return false;
-    const before = new Map(missionMoves), after = new Map(missionMoves);
-    if (e.layer === 'copy') after.delete(key);
-    else after.set(key, deletedEntry(e.record));
-    gizmo.record({ label: 'Delete spawn point', redo: () => setMissionMoves(after), undo: () => setMissionMoves(before) });
-    flashHint(e.layer === 'copy' ? 'Copy taken away' : spawnNamed(e.record) ? 'Deleted · something names it, so the Build keeps it and warns' : 'Deleted · the Build takes it out of the level\'s list');
+    const e = spawnEntry(key), after = e ? deletedMoves(e) : null;
+    if (!after) return false;
+    const before = new Map(missionMoves);
+    if (levelArray(e)) gizmo.record({ label: 'Delete array', redo: () => setMissionMoves(after), undo: () => setMissionMoves(before) });
+    else gizmo.record({ label: 'Delete spawn point', redo: () => setMissionMoves(after), undo: () => setMissionMoves(before) });
+    flashHint(e.layer === 'added' ? 'The added array taken away' : levelArray(e) ? 'Deleted · the Build takes it out of the variant\'s copy of the level; Ctrl+Z brings it back'
+      : e.layer === 'copy' ? 'Copy taken away' : spawnNamed(e.record) ? 'Deleted · something names it, so the Build keeps it and warns' : 'Deleted · the Build takes it out of the level\'s list');
     return true;
+  }
+  // The moves with one marker deleted (a base point, a copy taken away, an array of a level deleted, an added one taken
+  // away), or null where it isn't deleted (a mission's other objects, the evac, one deleted already).
+  function deletedMoves(e, from = missionMoves) {
+    const after = new Map(from);
+    if (levelArray(e)) {
+      if (e.layer === 'added') { after.delete(e.key); return after; }
+      return from.get(e.key)?.deleted ? null : editedLevel(e.stream, e.record.actor, { deleted: true }, from);
+    }
+    if (!['base', 'copy'].includes(e.layer) || (e.layer === 'base' && (!spawnEditable(e.record) || from.get(e.key)?.deleted))) return null;
+    if (e.layer === 'copy') after.delete(e.key);
+    else after.set(e.key, deletedEntry(e.record));
+    return after;
   }
   // One undo step: the picked object's group moved by `delta` (also the test's way in).
   function moveMissionGroup(stream, actor, delta) {
@@ -301,8 +481,18 @@ export function createSpawnsWiring({ $, boxEdgeAt, camera, controls, flashHint, 
     if (stream === 'copy') return editSpawnCopy(actor, { delta }, 'Moved the copy');
     const before = new Map(missionMoves), after = movedMissions(stream, actor, delta);
     gizmo.record({ label: 'Move mission group', redo: () => setMissionMoves(after), undo: () => setMissionMoves(before) });
-    const o = streamObjects(stream).find(x => x.actor === actor), n = missionMembers(stream, o).length;
+    const o = streamObjects(stream).find(x => x.actor === actor), n = o ? missionMembers(stream, o).length : 1;
     flashHint(`Moved ${n > 1 ? `the group of ${n}` : 'the mission object'} · the Build moves ${n > 1 ? 'them' : 'it'} in the stream's copy`);
+    return true;
+  }
+  // One undo step: every marker picked moved by `delta` as one (the gizmo's drag of several, D-1).
+  function movePicks(delta) {
+    if (!delta.some(v => Math.abs(v) > 1e-6)) return false;
+    const before = new Map(missionMoves), after = movedPicks(delta);
+    if (stateKeyOf(after) === stateKeyOf(before)) return false;
+    gizmo.record({ label: 'Move spawn points', redo: () => setMissionMoves(after), undo: () => setMissionMoves(before) });
+    const tiles = Math.round(Math.hypot(delta[0], delta[1]) / TILE), levels = Math.round(delta[2] / LEVEL);
+    flashHint(`Moved ${plural(spawnPicks.length, 'marker')} ${tiles ? `${plural(tiles, 'tile')} across` : ''}${tiles && levels ? ' and ' : ''}${levels ? `${plural(Math.abs(levels), 'level')} ${levels > 0 ? 'up' : 'down'}` : ''} as one`);
     return true;
   }
   // the donor an added kind's objects come from (an added council bomb: Slaughterhouse's stream), or null
@@ -315,7 +505,8 @@ export function createSpawnsWiring({ $, boxEdgeAt, camera, controls, flashHint, 
   // where a marker stands now: where the project's move puts it (a stream's or donor's object, a base spawn point), else
   // where its map has it
   // (a no-spawn volume's: its box's middle)
-  const spawnAt = e => (e.record.kind === 'noSpawn' && (e.record.box || missionMoveOf(e.stream, e.record.actor)?.box)
+  // (a no-spawn volume's or a hold area's: its box's middle)
+  const spawnAt = e => ((e.record.kind === 'noSpawn' && (e.record.box || missionMoveOf(e.stream, e.record.actor)?.box)) || sizedByBox(e.record)
     ? boxMiddle(spawnBoxNow(e)) : missionAt(e.stream, e.record));
   // the spawn points the panel turns: a drop-in point's facing picks the side its units drop from (a unit dropped from a
   // height, as a wave's are from 768 up, starts a tile behind it and lands on it facing its way:
@@ -338,8 +529,10 @@ export function createSpawnsWiring({ $, boxEdgeAt, camera, controls, flashHint, 
   // copy would be the point again, as a Shift+drag that doesn't move makes none). A mission's object, a Long War
   // patch's point and a point the project doesn't edit are left as they are, the hint saying why. False with no point.
   function mirrorSpawn(key, axis, copy = false) {
+    if (key === pickedSpawn && spawnPicks.length > 1) return mirrorPicks(axis, copy);
     const e = spawnEntry(key);
     if (!e) return false;
+    if (levelArray(e) && copy) { flashHint('Not copied: mirrored on its own tile it stands as it stood, so its copy would stand on it · Shift+drag an arrow drags off a copy'); return true; }
     if (!['base', 'copy'].includes(e.layer) || !spawnMovable(e)) { flashHint(unmirroredWhy(e, copy)); return true; }
     if (axis > 1) { flashHint('A spawn point stands on its tile: Mirror X or Y mirrors its facing'); return true; }
     if (copy) {
@@ -359,6 +552,8 @@ export function createSpawnsWiring({ $, boxEdgeAt, camera, controls, flashHint, 
   // the mission's own, as its gizmo's Shift+drag says), a Long War patch's point is shown, not edited, and a point of the
   // map the project doesn't edit stands where the map has it.
   function unmirroredWhy(e, copy) {
+    if (e.record.kind === 'evac') return `${copy ? 'Not copied' : 'Not mirrored'}: the evac follows the landing the mission uses`;
+    if (levelArray(e)) return 'Not mirrored: an array stands on its tile, and a mission\'s object isn\'t turned';
     if (e.layer === 'stream' || e.layer === 'donor') {
       return copy ? 'Not copied: a mission\'s object isn\'t copied, it is the mission\'s own'
         : 'Not mirrored: a mission\'s object moves with its group by whole tiles and isn\'t turned, so it stays as the mission has it';
@@ -371,42 +566,77 @@ export function createSpawnsWiring({ $, boxEdgeAt, camera, controls, flashHint, 
   }
   // the project's copies as the view's entries (SP7): `copy|${actor}`, layer 'copy', their template's record under their
   // own name (spawns_view.js copyMarkerRecord)
+  // (and the arrays the project adds to a level the header's mission shows (F1): layer 'added', under their level's
+  // name, their template's record under their own name, at their place, with their number)
   function copyEntries() {
-    const out = [];
+    const out = [], levels = new Set([...streamSet, spawnDonor()?.stream].filter(Boolean));
     for (const m of missionMoves.values()) {
-      const o = copyTemplateOf(m);
+      const o = copyTemplateOf(m), t = addedTemplateOf(m);
       if (o) out.push({ key: spawnKey('copy', m.actor), layer: 'copy', stream: 'copy', record: copyMarkerRecord(o, m), readOnly: false });
+      else if (t && levels.has(m.stream)) {
+        out.push({ key: spawnKey(m.stream, m.actor), layer: 'added', stream: m.stream, readOnly: false,
+                   record: { ...t, actor: m.actor, location: [...m.location], rotation: [...m.rotation], array: m.values?.array ?? t.array,
+                             copyOf: t.actor, referencedBy: [], uses: [], links: [], group: null, role: null } });
+      }
     }
     return out;
   }
-  const spawnDeleted = e => e?.layer === 'base' && Boolean(missionMoves.get(e.key)?.deleted);
+  // (a base point the project deletes, or an array of a level)
+  const spawnDeleted = e => ['base', 'stream', 'donor'].includes(e?.layer) && Boolean(missionMoves.get(e.key)?.deleted);
+  // the markers drawn now (refreshSpawnMarkers): the view's entries, families and switch applied
+  let shownNow = [];
+  const shownSpawns = () => shownNow;
+  // a hold area's place in the order now (0 first, 1 second): the project's value, else the level's
+  const sequenceNow = e => missionMoves.get(e.key)?.values?.sequence ?? e.record.values?.sequence?.value ?? 0;
   function refreshSpawnMarkers() {
     // (a halo's geometry is three.js's one for every sprite: only its material is the marker's own)
     for (const child of [...spawnLayer.children]) { child.traverse(o => (o.isSprite ? o.material.dispose() : o.geometry?.dispose())); spawnLayer.remove(child); }
     setSpawnEntriesNow(spawnsAvailable() ? [...spawnRecords(data, streamSet, spawnDonor()), ...copyEntries()] : []);
-    // (a deleted base point shows only with the flyout's Deleted points switch on)
-    const shown = shownEntries(spawnEntriesNow, spawnFilters, spawnDeleted);
-    if (pickedSpawn && !shown.some(e => e.key === pickedSpawn)) setPickedSpawnValue(null);      // another mission's, or a family hidden
+    // (the EXALT view shows an EXALT level's parts alone, a deleted array pale among them; the Spawns view the rest,
+    // and the normal view's switch both views' markers, a deleted base point only with the flyout's Deleted points
+    // switch on)
+    const exalt = exaltStreams(data);
+    const shown = spawnsOn && spawnsMode === 'exalt' ? shownEntries(spawnEntriesNow, { deleted: true }).filter(e => exaltPart(e, exalt))
+      : shownEntries(spawnEntriesNow, spawnFilters, spawnDeleted).filter(e => !spawnsOn || !exaltPart(e, exalt));
+    shownNow = shown;
+    // (another mission's, or a family hidden, or the other view's: let go)
+    const keep = spawnPicks.filter(k => shown.some(e => e.key === k));
+    if (keep.length !== spawnPicks.length) { setSpawnPicks(keep); setPickedSpawnValue(keep.includes(pickedSpawn) ? pickedSpawn : keep.at(-1) ?? null); }
     spawnLayer.visible = spawnsShown();
+    const picked = new Set(spawnPicks), ringed = ringedPoints();
     for (const e of shown) {
-      const marker = makeSpawnMarker(THREE, e.record.kind, e.readOnly || spawnDeleted(e));
-      marker.position.copy(gameToView(spawnAt(e)));
-      marker.userData.spawn = e.key;
-      // (the picked pod or drop-in point shows the way it faces)
-      const yaw = e.key === pickedSpawn ? spawnFacing(e) : null;
-      if (yaw !== null) addFacingPointer(THREE, marker, yaw);
-      paintSpawnMarker(THREE, marker, e.key === pickedSpawn);
-      spawnLayer.add(marker);
-      // a no-spawn volume's box round its marker (not picked: the marker is)
-      const b = e.record.kind === 'noSpawn' ? spawnBoxNow(e) : null;
+      const on = picked.has(e.key), pale = e.readOnly || spawnDeleted(e);
+      // a hold area is its box, tinted by its place in the order (design B): a click inside picks it
+      if (!sizedByBox(e.record)) {
+        const marker = makeSpawnMarker(THREE, e.record.kind, pale);
+        marker.position.copy(gameToView(spawnAt(e)));
+        marker.userData.spawn = e.key;
+        // (the picked pod or drop-in point shows the way it faces)
+        const yaw = e.key === pickedSpawn ? spawnFacing(e) : null;
+        if (yaw !== null) addFacingPointer(THREE, marker, yaw);
+        paintSpawnMarker(THREE, marker, on);
+        // (the points of the wave set picked in the EXALT view's list, ringed in the accent colour)
+        if (ringed.has(e.key)) ringSpawnMarker(THREE, marker);
+        spawnLayer.add(marker);
+      }
+      // a no-spawn volume's box round its marker (not picked: the marker is), a hold area's box
+      const b = e.record.kind === 'noSpawn' || sizedByBox(e.record) ? spawnBoxNow(e) : null;
       if (b) {
-        const box = makeSpawnBox(THREE, 'noSpawn', gameToView(boxMiddle(b)), [b[3] - b[0], b[5] - b[2], b[4] - b[1]],
-                                 { pale: e.readOnly || spawnDeleted(e), picked: e.key === pickedSpawn });
+        const box = makeSpawnBox(THREE, e.record.kind, gameToView(boxMiddle(b)), [b[3] - b[0], b[5] - b[2], b[4] - b[1]],
+                                 { pale, picked: on, tint: sizedByBox(e.record) ? HOLD_TINTS[sequenceNow(e)] ?? HOLD_TINTS[0] : null });
         box.userData.spawnBox = e.key;
         spawnLayer.add(box);
       }
     }
-    spawnPanel();
+    spawnPanel(); markersDrawn();
+  }
+  // The keys of the markers ringed: the points of the wave set picked in the EXALT view's list (pickedWaveSet), in its
+  // level.
+  function ringedPoints() {
+    if (!pickedWaveSet) return new Set();
+    const [stream, system, n] = pickedWaveSet.split('|');
+    const set = (levelOf(data, stream)?.waveSets ?? []).find(x => x.system === system && String(x.set) === n);
+    return new Set(waveSetPoints(set).map(a => spawnKey(stream, a)));
   }
   // The picked marker's panel (or the picked zone's, in the Spawns view)
   function spawnPanel() {
@@ -415,6 +645,8 @@ export function createSpawnsWiring({ $, boxEdgeAt, camera, controls, flashHint, 
     $('spawnPanel').hidden = !shown || (!e && k < 0);
     $('spawnZoneEdit').hidden = k < 0;
     $('spawnEdit').hidden = true;
+    // (several picked: the selection's panel, spawn_selection.js)
+    if (shown && spawnPicks.length > 1 && !zones) { picksPanel(); return; }
     const info = $('spawnInfo');
     info.replaceChildren();
     const line = (head, value) => { const p = document.createElement('p'); if (head) text(p, 'strong', `${head}: `); p.append(value); info.append(p); return p; };
@@ -456,6 +688,7 @@ export function createSpawnsWiring({ $, boxEdgeAt, camera, controls, flashHint, 
       line('', `The edit leaves no floor of the map under it: the Build counts its place as lost${o.kind === 'pod' ? ' and warns when fewer pod places are left than the map had' : ' and warns when its spawn group is left without a hard point'}.`);
     }
     if (e.layer === 'patch') line('', `From ${e.stream}, Long War's patch: shown, not edited.`);
+    else if (e.layer === 'added' || o.kind === 'evac' || (spawnDeleted(e) && e.layer !== 'base')) { /* (the EXALT view's own words: exaltSection) */ }
     else if (e.layer === 'copy' && fresh) {
       line('', `A new no-spawn volume: the Build makes it from one of the map's plain volumes, made a no-spawn volume and stretched over this box, with ${Object.keys(baseEdit?.spawn ?? {}).length ? 'the values above' : 'the class\'s values (it keeps aliens and civilians out)'}.`);
       if (!spawnFamilyBuilds()) line('', 'This editor version doesn\'t build edits of spawn points: the Build refuses the project\'s.');
@@ -481,13 +714,16 @@ export function createSpawnsWiring({ $, boxEdgeAt, camera, controls, flashHint, 
       const using = streamMissions(e.stream);
       if (using.length > 1) line('', `The Build moves it for every mission of the variant that streams ${e.stream}: ${using.join(', ')}.`);
     }
-    if (movable && projectsAvailable() && spawnMovable(e)) line('', `Drag the arrows to move it${n > 1 ? ` with its group (${n} parts)` : ''} by whole tiles and levels; Ctrl+Z undoes.`).className = 'how';
+    if (movable && projectsAvailable() && spawnMovable(e)) line('', `Drag the arrows to move it${n > 1 ? ` with its group (${n} parts)` : ''} by whole tiles and levels${sizedByBox(o) ? ', and its white handles to stretch a side in the Snap setting\'s steps (Alt: a side in steps of 8)' : ''}; Ctrl+Z undoes.`).className = 'how';
+    // (an EXALT level's part: its section, exalt_wiring.js: a hold area's values, an array's number and set, a point's
+    // wave sets, the evac's landing)
+    if (exaltPart(e, exaltStreams(data))) exaltSection(e, line);
     if (['base', 'copy'].includes(e.layer) && projectsAvailable() && spawnMovable(e)) {
       const below = [TURNED_KINDS.includes(o.kind) && 'turn it', SPAWN_VALUE_KEYS[o.kind].length && (volume ? 'set what it keeps out' : 'set its values')].filter(Boolean);
       line('', `${volume ? 'Drag the arrows to move it and its white handles to stretch a side, in the Snap setting\'s steps (Alt: a side in steps of 8)'
         : 'Drag the arrows to move it by whole tiles and levels'}${below.length ? `; ${below.join(' and ')} below` : ''}; Ctrl+Z undoes.`).className = 'how';
       spawnEditControls(e, baseEdit);
-    } else if (spawnDeleted(e) && projectsAvailable()) spawnEditControls(e, baseEdit);
+    } else if (e.layer === 'base' && spawnDeleted(e) && projectsAvailable()) spawnEditControls(e, baseEdit);     // (a deleted array's Restore: exaltSection)
   }
   // A base pod's, Meld point's, drop-in point's or no-spawn volume's controls (SP6), or a copy's (SP7): quarter turns
   // for a drop-in point, a pod's commander, secondary and use ticks, a Meld point's difficulty, turn it is
@@ -599,17 +835,32 @@ export function createSpawnsWiring({ $, boxEdgeAt, camera, controls, flashHint, 
     const under = tiles.filter(f => f.tile[0] === tx && f.tile[1] === ty && (f.tile[2] === tz || f.tile[2] === tz - 1));
     return under.length > 0 && under.every(f => f.actor && !floorStays(f.actor));
   }
-  function setPickedSpawn(key) {
-    if (key && selected) select(null);
-    if (key && pickedZone) pickZone(null);     // (one thing picked at a time: a zone picked in the normal view goes)
-    setPickedSpawnValue(key ?? null); setSpawnZonePick(null);
+  // Markers picked: `keys` (several, in the Spawns and EXALT views: D-1), the gizmo at `active`'s; one thing picked at a
+  // time otherwise (a piece selected and a zone picked in the normal view go). keepSet: the wave set picked in the
+  // EXALT view's list stays ringed (its row picked them).
+  function pickSpawns(keys, active = keys.at(-1) ?? null, keepSet = false) {
+    if (keys.length && selected) select(null);
+    if (keys.length && pickedZone) pickZone(null);
+    setPickedSpawnValue(keys.length ? active : null); setSpawnPicks([...keys]); setSpawnZonePick(null);
+    if (!keepSet) setPickedWaveSet(null);
     refreshSpawnMarkers(); placeMissionGizmo();
+  }
+  function setPickedSpawn(key) { pickSpawns(key ? [key] : []); }
+  // Shift or Ctrl+click in the Spawns or EXALT view: the marker added to the markers picked, or taken out.
+  function togglePick(key) {
+    const now = spawnPicks.includes(key) ? spawnPicks.filter(k => k !== key) : [...spawnPicks, key];
+    pickSpawns(now, now.includes(key) ? key : now.includes(pickedSpawn) ? pickedSpawn : now.at(-1));
   }
   // A stream object's group moves by its arrows (a donor's too, an added bomb's: stage SP4), and so does a base pod, Meld
   // point or drop-in point where the spawn family builds (SP6)
-  const spawnMovable = e => Boolean(e) && (e.layer === 'stream' || e.layer === 'donor'
+  // (not the evac, which follows the landing, nor a deleted array; an array the project adds moves alone)
+  const spawnMovable = e => Boolean(e) && (((e.layer === 'stream' || e.layer === 'donor') && e.record.kind !== 'evac' && !spawnDeleted(e))
+    || e.layer === 'added'
     || (e.layer === 'base' && spawnEditable(e.record) && spawnFamilyBuilds() && !spawnDeleted(e))
     || (e.layer === 'copy' && spawnFamilyBuilds()));
+  // What Delete takes of the picked one: a base point or copy the project edits, an array of a level (deleted) or one
+  // it adds (taken away); a deleted one (Restore brings it back)
+  const spawnDeletable = e => Boolean(e) && projectsAvailable() && (levelArray(e) || (['base', 'copy'].includes(e.layer) && (spawnMovable(e) || spawnDeleted(e))));
   // The picked spawn point's or mission object's gizmo, made by view_gizmo.js as every view's is: arrows on its marker
   // that move it (a stream object with its group) by whole tiles across and whole levels (64 units) up, whatever Snap
   // says: it stands on a tile, and the Snap button shows that step while it is picked. A no-spawn volume's arrows go in
@@ -620,28 +871,34 @@ export function createSpawnsWiring({ $, boxEdgeAt, camera, controls, flashHint, 
     && !spawnPlacing && !volumesOn && !lightsOn && !zonesOn && !effectsOn);
   // (a drop-in point of the map, or a copy, turns: a pod's facing aims nothing, 18 November 2026)
   const pickedTurns = () => { const e = spawnEntry(pickedSpawn); return Boolean(e) && ['base', 'copy'].includes(e.layer) && TURNED_KINDS.includes(e.record.kind) && spawnMovable(e); };
-  const pickedVolume = () => spawnEntry(pickedSpawn)?.record.kind === 'noSpawn';
+  // (the no-spawn volumes alone go in the Snap setting's steps; anything else picked, a hold area with its group among
+  // them, by whole tiles and levels)
+  const pickedVolume = () => (spawnPicks.length ? spawnPicks : [pickedSpawn]).every(k => spawnEntry(k)?.record.kind === 'noSpawn');
+  const several = () => spawnPicks.length > 1;
   const missionView = createViewGizmo({ camera, dom: renderer.domElement, world, orbit: controls, flashHint,
     leastSnap: () => (pickedVolume() ? null : 'tile'),
     at: () => { const e = missionGizmoWanted() ? spawnEntry(pickedSpawn) : null; return e ? gameToView(spawnAt(e)) : null; },
-    modes: () => (pickedTurns() ? ['translate', 'rotate'] : ['translate']),
-    what: () => (['stream', 'donor'].includes(spawnEntry(pickedSpawn)?.layer) ? 'a mission object moves with its group by whole tiles' : 'a spawn point stands on a tile'),
-    noTurn: 'A pod\'s or Meld point\'s facing aims nothing: only a drop-in point turns',
+    modes: () => (pickedTurns() && !several() ? ['translate', 'rotate'] : ['translate']),
+    what: () => (several() ? 'the markers picked move as one by whole tiles'
+      : ['stream', 'donor'].includes(spawnEntry(pickedSpawn)?.layer) ? 'a mission object moves with its group by whole tiles' : 'a spawn point stands on a tile'),
+    noTurn: 'A pod\'s or Meld point\'s facing aims nothing, and a mission\'s object isn\'t turned: only a drop-in point turns ([ and ] turn the picked drop-in points)',
     noCopy: () => {
       const e = spawnEntry(pickedSpawn);
+      if (several() || levelArray(e)) return null;       // (copyPicks says which aren't; an array is copied)
       if (!e || !['base', 'copy'].includes(e.layer)) return 'A mission\'s object isn\'t copied: it is the mission\'s own; moved, it takes its group along';
       const o = e.layer === 'copy' ? copyTemplateOf(missionMoves.get(pickedSpawn)) : e.record;
       return !o ? 'It isn\'t copied' : copyTemplateWhy(o);
     },
     preview: change => {
       const e = spawnEntry(pickedSpawn);
-      setMissionDragView(change?.move && e ? movedMissions(e.stream, e.record.actor, change.move) : null);
+      setMissionDragView(change?.move && e ? (several() ? movedPicks(change.move) : movedMissions(e.stream, e.record.actor, change.move)) : null);
       placeStreamRoots(); refreshSpawnMarkers();
     },
     commit: change => {
       const e = spawnEntry(pickedSpawn);
       setMissionDragView(null);
-      if (e && change.move && moveMissionGroup(e.stream, e.record.actor, change.move)) return;
+      if (e && change.move && several() && movePicks(change.move)) return;
+      if (e && change.move && !several() && moveMissionGroup(e.stream, e.record.actor, change.move)) return;
       if (e && change.turns) {
         const turn = change.turns * QUARTER, hint = `Turned a quarter ${change.turns === 3 ? 'left' : change.turns === 1 ? 'right' : 'twice'}`;
         if (e.layer === 'copy') editSpawnCopy(e.record.actor, { turn }, hint); else editBaseSpawn(e.record.actor, { turn }, hint);
@@ -650,7 +907,7 @@ export function createSpawnsWiring({ $, boxEdgeAt, camera, controls, flashHint, 
       placeStreamRoots(); refreshSpawnMarkers();
     },
     revert: () => { setMissionDragView(null); placeStreamRoots(); refreshSpawnMarkers(); },
-    copy: change => { setMissionDragView(null); placeStreamRoots(); copySpawn(pickedSpawn, change.move); } });
+    copy: change => { setMissionDragView(null); placeStreamRoots(); if (several()) copyPicks(change.move); else copySpawn(pickedSpawn, change.move); } });
   const { controls: missionGizmo, proxy: missionProxy, place: placeMissionGizmo } = missionView;
   // The spawn markers within 18 pixels of a screen point (about the halo's size on screen): [{ key, d (pixels),
   // distance (from the camera) }], nearest the camera first (Ctrl and the wheel: pick_step.js). A click takes the one
@@ -688,11 +945,14 @@ export function createSpawnsWiring({ $, boxEdgeAt, camera, controls, flashHint, 
   const pickSpawnBox = (clientX, clientY) => spawnBoxesAt(clientX, clientY)[0]?.key ?? null;
   // A click in the Spawns view: a marker, else a landing zone to describe, else a no-spawn volume's box, else the
   // picked one let go
+  // (Shift or Ctrl+click adds a marker to those picked or takes it out: togglePick; beside them it keeps them)
   function spawnClick(e) {
+    const add = e.shiftKey || e.ctrlKey || e.metaKey;
     const key = pickSpawnMarker(e.clientX, e.clientY);
-    if (key) { setPickedSpawn(key); return; }
+    if (key) { if (add) togglePick(key); else setPickedSpawn(key); return; }
     const z = zoneHit(e.clientX, e.clientY), box = z ? null : pickSpawnBox(e.clientX, e.clientY);
-    if (box) { setPickedSpawn(box); return; }
+    if (box) { if (add) togglePick(box); else setPickedSpawn(box); return; }
+    if (add) return;
     setPickedSpawn(null);
     setSpawnZonePick(z ? z.id : null);
     spawnPanel();
@@ -716,10 +976,13 @@ export function createSpawnsWiring({ $, boxEdgeAt, camera, controls, flashHint, 
       const pick = kind && headerMissions().find(m => m.value === `kind:${kind}`);
       if (pick && missionPickValue !== pick.value) { $('mission').value = pick.value; $('mission').onchange({ target: $('mission') }); }
     }
-    if (!spawnsShown()) setNormalSpawns(true);
     const key = spawnKey(stream, actor), entry = spawnRecords(data, streamSet, spawnDonor()).find(x => x.key === key)
       ?? spawnRecords(data, streamSet, spawnDonor()).find(x => x.record.actor === actor);
     if (!entry) { flashHint(`${short(actor)} is no spawn point or mission object of the mission the header shows`); return; }
+    // (an EXALT level's part shows in the EXALT view; anything else in the Spawns view, or the normal view's switch)
+    if (exaltPart(entry, exaltStreams(data))) setSpawnsShown(true, 'exalt');
+    else if (spawnsOn && spawnsMode === 'exalt') setSpawnsShown(true, 'spawns');
+    else if (!spawnsShown()) setNormalSpawns(true);
     const family = familyOf(entry.record);
     if (spawnFilters[family] === false || (!(family in spawnFilters) && FAMILIES.find(f => f.id === family)?.on === false)) {
       setSpawnFilters({ ...spawnFilters, [family]: true }); remember(SPAWN_FILTERS, JSON.stringify(spawnFilters)); syncSpawnFilters();
@@ -738,9 +1001,18 @@ export function createSpawnsWiring({ $, boxEdgeAt, camera, controls, flashHint, 
   }
   // The Spawns view on or off (Shift+U, the rail's button): the other views step aside, the selection goes, and the
   // landing zones show (a click on one describes it)
-  function setSpawnsShown(on) {
+  // (`mode`: 'spawns', the Spawns view, or 'exalt', the EXALT view (exalt_wiring.js setExaltShown): one switches to the
+  // other where either is on, what is picked let go)
+  function setSpawnsShown(on, mode = 'spawns') {
     on = Boolean(on) && spawnsAvailable();
+    if (on && spawnsOn && mode !== spawnsMode) {
+      if (spawnPlacing) stopSpawnPlacing();
+      setSpawnsModeValue(mode); setPickedSpawn(null); setSpawnZonePick(null);
+      lightButton(); placeMissionGizmo();
+      return;
+    }
     if (on === spawnsOn) return;
+    if (on) setSpawnsModeValue(mode);
     if (on) {
       if (volumesOn) setVolumesShown(false);
       if (lightsOn) setLightsShown(false);
@@ -753,8 +1025,8 @@ export function createSpawnsWiring({ $, boxEdgeAt, camera, controls, flashHint, 
     }
     setSpawnsOn(on); showLandingLayer();     // (the zones show with the view: a click on one describes it)
     refreshSpawnMarkers(); lightButton(); placeMissionGizmo();
-    if (on) {
-      const shown = shownEntries(spawnEntriesNow, spawnFilters), n = kinds => shown.filter(e => kinds.includes(e.record.kind)).length;
+    if (on && spawnsMode === 'spawns') {
+      const shown = shownNow, n = kinds => shown.filter(e => kinds.includes(e.record.kind)).length;
       flashHint(`Spawns view: ${plural(n(['pod']), 'pod')}, ${plural(n(['meld']), 'Meld point')}, ${plural(n(['dropIn']), 'drop-in point')}`
         + `${n(['bomb', 'powerNode', 'capturePoint', 'radar', 'use']) ? `, ${plural(n(['bomb', 'powerNode', 'capturePoint', 'radar', 'use']), 'objective')}` : ''} · click one to see what it is · Shift+U leaves it`);
     }
@@ -818,8 +1090,22 @@ export function createSpawnsWiring({ $, boxEdgeAt, camera, controls, flashHint, 
   // point, each placed with a click as a copy of the map's first plain pod or first Meld point (SP7's copies: the Build
   // clones the template, a pod with a pod index of its own), where the spawn family builds
   function spawnAddEntries() {
-    if (!spawnsAvailable() || !spawnFamilyBuilds()) return [];
-    const out = [];
+    if (!spawnsAvailable()) return [];
+    const out = [], exalt = exaltStreams(data);
+    // (an array of an EXALT level, F1: offered where the map has a level of one, its own or an added kind's donor;
+    // placed as a copy of the level's first array, or the picked one, where the project serves that mission)
+    const levels = [...exalt].map(s => data.streams?.[s] ?? Object.values(data.donors ?? {}).find(d => d.stream === s));
+    const arrays = levels.flatMap(l => (l?.missionObjects ?? []).filter(o => o.kind === 'radar'));
+    if (arrays.length) {
+      out.push({ key: 'spawn:radar', id: 'spawn-new-radar', spawnAdd: 'radar', name: 'Radar array', kind: 'Spawn points', pkg: 'a copy of one of the mission level\'s arrays',
+                 detail: 'Placed on a tile in the EXALT view; a covert extraction\'s calls its template\'s reinforcements', count: arrays.length, builds: true,
+                 title: 'A new radar array of the data recovery or covert extraction the header shows: click the tile it is to stand on. The Build clones one '
+                   + 'of the level\'s arrays with its components; a covert extraction\'s carries its template\'s number (its panel gives it another). '
+                   + 'Move, copy, delete and number it in the EXALT view',
+                 sources: [], pivotIndex: 0, materials: [], milestone: 1, role: null, size: [0, 0, 0], extent: 0, mesh: '',
+                 text: 'radar array exalt objective hack covert extraction data recovery' });
+    }
+    if (!spawnFamilyBuilds()) return out;
     for (const kind of SPAWN_COPY_KINDS) {
       const template = addTemplate(data.spawns, kind);
       if (!template) continue;
@@ -844,7 +1130,10 @@ export function createSpawnsWiring({ $, boxEdgeAt, camera, controls, flashHint, 
   // A no-spawn volume's box dragged by a face handle (the edit hub's spawn-box run): the markers.
   onHub('spawn-box', 'spawns', () => { refreshSpawnMarkers(); });
 
-  return { baseSpawnOf, bombHelperFix, copySpawn, spawnClip, deleteSpawn, editBaseSpawn, editedCopies, mirrorSpawn,
+  return { addedTemplateOf, arrayTemplate, baseSpawnOf, bombHelperFix, boxEdit, boxEdited, copySpawn, spawnClip, deleteSpawn,
+           deletedMoves, editBaseSpawn, editedCopies, editLevel, levelArray, mirrorSpawn, movedPicks, movePicks, pickSpawns,
+           placeClips, sequenceNow, shownSpawns, stateKeyOf,
+           spawnDeletable, spawnDonor, spawnFacing, togglePick, unmirroredWhy,
            editedSpawns, editSpawnCopy, loadSpawnRules, missionFloorLost, missionGizmo, missionGizmoWanted, missionKey,
            missionOverrides, missionProxy, missionReached, moveMissionGroup, NORMAL_SPAWNS, pickSpawnBox, pickSpawnMarker,
            spawnBoxesAt, spawnMarkersAt,

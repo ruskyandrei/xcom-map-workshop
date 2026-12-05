@@ -45,6 +45,8 @@ export const RUNS = {
     'lights',        // lights_wiring.js: the lights drawn follow, and their warnings
     'baked-light',   // app.js: the Game look's baked light (baked_light.js): the map's pieces moved, deleted or relit, and
                      // the added ones, lit live (B4)
+    'exalt',         // exalt_wiring.js: the EXALT view's row, shown while the project serves a data recovery or covert
+                     // extraction (its missions set, a project opened), the view back to Normal when it stops
   ],
   // While a gizmo handle is held, what is seen to move besides the pieces, the highlight and the pose fields
   // (piece_status.js's piece-status runs it, then ends the edit's run: the rest waits for the drag's end).
@@ -95,8 +97,8 @@ export const RUNS = {
     'ground-grid',   // clear_map.js: the ground grid, drawn again (the ground's height goes by the zones)
     'cutaway',       // cutaway.js: which pieces are drawn (a moved zone's own landing pieces are not)
   ],
-  // A no-spawn volume's box dragged by a face handle (buildings_wiring.js, whose handles they are: as the handle moves,
-  // and once it is let go with no change).
+  // A no-spawn volume's or hold area's box dragged by a face handle (buildings_wiring.js, whose handles they are: as the
+  // handle moves, and once it is let go with no change).
   'spawn-box': [
     'spawns',        // spawns_wiring.js: the markers and the no-spawn volumes' boxes drawn
   ],
@@ -107,6 +109,7 @@ export const RUNS = {
     'lights',        // lights_wiring.js: which lights are drawn (the streams' among them)
     'spawns',        // spawns_wiring.js: the markers, and the picked marker's gizmo
     'cutaway',       // cutaway.js: the streams shown
+    'exalt',         // exalt_wiring.js: the EXALT view's row (the header's missions changed with the project's)
   ],
   // The snap setting changed (navigation.js's setSnapMode, given the selected piece's root).
   snap: [

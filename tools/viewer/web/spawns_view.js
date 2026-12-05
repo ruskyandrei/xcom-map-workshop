@@ -7,6 +7,11 @@
 // - for a kind the project adds with a donor stream (the council bomb), the donor's objects (scene.json `donors`),
 //   unless a stream of the mission is the donor itself;
 // - an LWR patch's spawn points (streams[<name>].spawns), read only, with the layer's name.
+// A mission level's own landing (export 54: streams[<name>].landings) is left out: its landing zone stands for it, as
+// the map's own landing's does. A level's evac (export 54's group `evac`: its floor marker, the point over it, the
+// icon's emitter and the trigger volumes) is one marker at the floor marker (kind 'evac'), which follows the landing
+// the mission uses (the EXALT missions plan, B1). The EXALT levels' hold areas, arrays, operative's point,
+// reinforcement points and evac are the EXALT view's (exaltPart), the rest the Spawns view's.
 // One marker an actor: a bomb's button, floor marker, emitters and helper point stay in the inspector. A click on a
 // marker opens the inspector (spawns_wiring.js); the stream objects' group gizmo moves them (Part E), and the base
 // map's pods, Meld points and drop-in points move, turn and take values where the spawn family builds (SP6:
@@ -33,6 +38,8 @@ export const KINDS = {
   loot: { label: 'Loot point', colour: 0xfed330, shape: 'dot', family: 'other' },
   point: { label: 'Point', colour: 0xb8c4cc, shape: 'dot', family: 'other' },
   noSpawn: { label: 'No-spawn volume', colour: 0x8a94a6, shape: 'cube', family: 'other' },
+  // (the evac: the soldiers' colour, for it follows their landing; a cone pointing up, the way they leave)
+  evac: { label: 'The evac', colour: 0x4dd0e1, shape: 'evac', family: 'soldiers' },
   pathNode: { label: 'Patrol node', colour: 0xd1a054, shape: 'diamond', family: 'paths' },
 };
 // the flyout's families, in order, with whether each shows when nothing is saved (patrol nodes start off); and its
@@ -50,8 +57,10 @@ const MULTIPLAYER_UNITS = [8, 9];
 const HELPER_ROLES = ['effect', 'rebuild', 'visible', 'waypoint', 'point'];
 const ROLE_WORDS = { bomb: 'the bomb', button: 'its button', waypoint: 'its floor marker', effect: 'an effect', rebuild: 'its rebuild volume',
                      visible: 'its visible point', point: 'its helper point (the arrow\'s and camera\'s)', node: 'the node',
-                     volume: 'the capture volume', captured: 'the actor it captures', actor: 'a capture actor' };
-const GROUP_WORDS = g => (g === 'bomb' ? 'the bomb' : g.startsWith('node:') ? `power node ${g.slice(5)}` : g.startsWith('capture:') ? `capture point ${g.slice(8)}` : g);
+                     volume: 'the capture volume', captured: 'the actor it captures', actor: 'a capture actor', camera: 'its camera point',
+                     marker: 'its floor marker', icon: 'its icon', trigger: 'a trigger volume' };
+const GROUP_WORDS = g => (g === 'bomb' ? 'the bomb' : g === 'evac' ? 'the evac' : g.startsWith('node:') ? `power node ${g.slice(5)}`
+  : g.startsWith('capture:') ? `the hold area ${g.slice(8)}` : g);
 // a name's last part, as dom_words.js' short, but '' for a missing path (null or undefined)
 const short = path => String(path ?? '').split('.').pop();
 
@@ -74,13 +83,45 @@ export function spawnRecords(data, streams, donor = null) {
   for (const name of set) {
     const s = data?.streams?.[name];
     if (!s) continue;
-    for (const o of s.missionObjects ?? []) out.push({ key: spawnKey(name, o.actor), layer: 'stream', stream: name, record: o, readOnly: false });
+    for (const o of levelRecords(s)) out.push({ key: spawnKey(name, o.actor), layer: 'stream', stream: name, record: o, readOnly: false });
     if (s.kind === 'lwr') for (const r of s.spawns ?? []) out.push({ key: spawnKey(name, r.actor), layer: 'patch', stream: name, record: r, readOnly: true });
   }
   if (donor?.stream && !set.has(donor.stream))
-    for (const o of donor.missionObjects ?? []) out.push({ key: spawnKey(donor.stream, o.actor), layer: 'donor', stream: donor.stream, record: o, readOnly: false, donor: donor.kind });
+    for (const o of levelRecords(donor)) out.push({ key: spawnKey(donor.stream, o.actor), layer: 'donor', stream: donor.stream, record: o, readOnly: false, donor: donor.kind });
   return out;
 }
+// A level's mission objects as markers take them: its own landing's actors left out (its zone stands for them), the
+// evac's floor marker as the evac (kind 'evac').
+function levelRecords(level) {
+  const landing = new Set((level.landings ?? []).flatMap(l => (l.actors ?? []).map(a => a.path)));
+  return (level.missionObjects ?? []).filter(o => !landing.has(o.actor))
+    .map(o => (o.group === 'evac' && o.role === 'marker' ? { ...o, kind: 'evac' } : o));
+}
+
+/** A level of the export by its name: one it streams (streams[<name>]), else an added kind's donor level (donors[kind]
+ * whose stream it is), or null. */
+export const levelOf = (data, stream) => data?.streams?.[stream] ?? Object.values(data?.donors ?? {}).find(d => d.stream === stream) ?? null;
+
+/** The EXALT levels of an export: the mission levels of its data recoveries and covert extractions (export 37's
+ * `kind`), and the donor levels of those kinds added (export 33's `donors`), as a Set of names. */
+export function exaltStreams(data) {
+  const out = new Set();
+  for (const m of data?.missions ?? []) if (EXALT_PARTS_OF.includes(m.kind)) for (const s of m.streams ?? []) if (data.streams?.[s]?.kind === 'mission') out.add(s);
+  for (const [kind, d] of Object.entries(data?.donors ?? {})) if (EXALT_PARTS_OF.includes(kind) && d?.stream) out.add(d.stream);
+  return out;
+}
+// (the two EXALT kinds, as missions.js EXALT_KINDS: kept here so the node tests load this alone)
+const EXALT_PARTS_OF = ['CaptureAndHold', 'CovertOpsExtraction'];
+// the kinds of an EXALT level the EXALT view shows (its pods and other points stay the Spawns view's)
+export const EXALT_PART_KINDS = ['capturePoint', 'radar', 'operative', 'dropIn', 'evac'];
+/** Whether an entry is the EXALT view's: one of an EXALT level's (a stream, a donor or an array added to one)
+ * hold areas, arrays, operative's point, reinforcement points and evac. streams: exaltStreams. */
+export const exaltPart = (entry, streams) => ['stream', 'donor', 'added'].includes(entry?.layer) && streams.has(entry.stream)
+  && EXALT_PART_KINDS.includes(entry.record?.kind);
+
+// The two hold areas' tints by their place in the order (sequence 0 first: violet, the objectives' colour; 1 second:
+// orchid), on their boxes (the EXALT missions plan, design B)
+export const HOLD_TINTS = [0xa55eea, 0xe07ce0];
 
 /** The entries a control draws: marked ones whose family is on (filters: {family: bool}, a missing family as FAMILIES
  * says); one `deleted(entry)` says the project deletes only with the "Deleted points" switch (filters.deleted) on. */
@@ -402,6 +443,7 @@ function shape(THREE, kind) {
     case 'gem': return new THREE.OctahedronGeometry(0.6);
     case 'diamond': return new THREE.OctahedronGeometry(0.32);
     case 'cube': return new THREE.BoxGeometry(0.6, 0.6, 0.6);
+    case 'evac': return new THREE.ConeGeometry(0.45, 1.1, 10).translate(0, 0.1, 0);
     default: return new THREE.SphereGeometry(0.5, 12, 8);
   }
 }
@@ -463,10 +505,11 @@ export function addFacingPointer(THREE, marker, yaw) {
   for (const m of [front, behind]) { m.raycast = () => {}; marker.add(m); }
 }
 
-/** A no-spawn volume's box in the view: its edges in its colour, faint through walls, over a faint fill; `middle` and
- * `size` in the view's basis (x, up, y). pale: a deleted one's or a patch's; picked: brighter. Not picked by rays. */
-export function makeSpawnBox(THREE, kind, middle, size, { pale = false, picked = false } = {}) {
-  const colour = new THREE.Color(KINDS[kind]?.colour ?? 0xffffff);
+/** A no-spawn volume's or a hold area's box in the view: its edges in its colour (`tint`, a hold area's by its order:
+ * HOLD_TINTS), faint through walls, over a faint fill; `middle` and `size` in the view's basis (x, up, y). pale: a
+ * deleted one's or a patch's; picked: brighter. Not picked by rays. */
+export function makeSpawnBox(THREE, kind, middle, size, { pale = false, picked = false, tint = null } = {}) {
+  const colour = new THREE.Color(tint ?? KINDS[kind]?.colour ?? 0xffffff);
   if (pale) colour.lerp(new THREE.Color(0x808080), 0.5);
   if (picked) colour.lerp(new THREE.Color(0xffffff), 0.45);
   const geometry = new THREE.BoxGeometry(...size), group = new THREE.Group();
@@ -477,6 +520,19 @@ export function makeSpawnBox(THREE, kind, middle, size, { pale = false, picked =
   for (const m of [fill, edges, ghost]) { m.raycast = () => {}; group.add(m); }
   group.position.copy(middle);
   return group;
+}
+
+// the accent colour (style.css --accent: what is on), the ring round the markers of the wave set picked in the EXALT
+// view's list (set 1's design A)
+const RING_COLOUR = 0x82d5ce;
+/** A ring round a marker in the accent colour, outside its halo: a point of the wave set picked. */
+export function ringSpawnMarker(THREE, marker) {
+  const map = haloTexture(THREE);
+  if (!map) return;
+  const ring = new THREE.Sprite(new THREE.SpriteMaterial({ map, color: RING_COLOUR, transparent: true, opacity: 1, depthTest: false, depthWrite: false }));
+  ring.scale.set(4, 4, 1); ring.renderOrder = 5; ring.raycast = () => {};
+  marker.add(ring);
+  marker.userData.ring = ring;
 }
 
 /** A marker brighter while its record is picked. */

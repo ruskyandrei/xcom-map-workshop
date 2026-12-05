@@ -2,7 +2,7 @@
 // for a base map, a mission's streams, an added bomb's donor and an LWR patch; one marker an objective; the families;
 // the panel's lines. Run: node tools/viewer/tests/spawns_view_test.mjs
 import assert from 'node:assert/strict';
-import { FAMILIES, KINDS, NEW_VOLUME, SPAWN_VALUE_KEYS, addPlace, addTemplate, boxMiddle, boxWords, copyEntry, copyEntryOf, copyMarkerRecord, copyRecord,
+import { EXALT_PART_KINDS, exaltPart, exaltStreams, FAMILIES, KINDS, NEW_VOLUME, SPAWN_VALUE_KEYS, addPlace, addTemplate, boxMiddle, boxWords, copyEntry, copyEntryOf, copyMarkerRecord, copyRecord,
          copyTemplateWhy, deletedEntry, describe, editCopy, editSpawn, familyOf, groupOf, identityLines, marked, recordBox, shownEntries, spawnEditable,
          spawnEntryOf, spawnKey, spawnMoveWords, spawnNamed, spawnOverride, spawnPosed, spawnRecords, titleOf, volumePlace } from '../web/spawns_view.js';
 import { fromWords } from '../web/spawn_rules.js';
@@ -236,4 +236,36 @@ assert.deepEqual(editCopy(VOL, vt, { delta: [96, 0, 0] }).box, [96, 0, 0, 192, 9
 assert.deepEqual(editCopy(VOL, vt, { spawn: { aliens: true } }).spawn, {});
 assert.deepEqual(copyMarkerRecord(VOL, vt).box, { min: [0, 0, 0], max: [96, 96, 64] });
 assert.equal(boxWords([0, 0, 0, 96, 96, 64]), '1 by 1 tile, 1 level high');
+
+// ---- export 54's EXALT level: its own landing left to its zone, the evac one marker, the EXALT view's parts
+const exalt = {
+  missions: [{ type: 'Abduction', kind: 'Abduction', streams: ['patch_test'] }, { type: 'CovertOpsExtraction', kind: 'CovertOpsExtraction', streams: ['URB_Test_CovExt', 'patch_test'] }],
+  streams: {
+    patch_test: { kind: 'lwr', objects: [], spawns: [] },
+    URB_Test_CovExt: { kind: 'mission', landings: [{ prefab: 'PrefabInstance_1', actors: [{ role: 'playerStart', path: `${L}PlayerStart_3` }, { role: 'soldier1', path: `${L}XComSpawnPoint_19` }] }],
+      missionObjects: [
+        { actor: `${L}PlayerStart_3`, kind: 'landing', location: [0, 0, 0] }, { actor: `${L}XComSpawnPoint_19`, kind: 'soldier', location: [0, 0, 0] },
+        { actor: `${L}XComLevelActor_5`, actorClass: 'XComLevelActor', kind: 'part', group: 'evac', role: 'marker', location: [10, 0, 8] },
+        { actor: `${L}PointInSpace_4`, kind: 'part', group: 'evac', role: 'point', location: [10, 0, 300] },
+        { actor: `${L}Emitter_0`, kind: 'part', group: 'evac', role: 'icon', location: [10, 0, 130] },
+        { actor: `${L}TriggerVolume_0`, kind: 'trigger', group: 'evac', role: 'trigger', location: [10, 0, 90], box: { min: [0, 0, 0], max: [20, 20, 20] } },
+        { actor: `${L}XComRadarArrayActor_0`, kind: 'radar', location: [500, 0, -32], array: 2 },
+        { actor: `${L}XComSpawnPoint_Alien_0`, kind: 'dropIn', location: [96, 96, 16] },
+        { actor: `${L}XComSpawnPoint_0`, kind: 'operative', location: [0, 96, 16] },
+        { actor: `${L}XComAlienPod_2`, kind: 'pod', location: [0, 900, 0] }] } },
+  donors: { CaptureAndHold: { stream: 'URB_PoliceStation_CNH', missionObjects: [] }, 'Special/Bomb': { stream: 'URB_Slaughterhouse_Stream', missionObjects: [] } },
+};
+const levelEntries = spawnRecords(exalt, ['URB_Test_CovExt', 'patch_test']);
+assert.ok(!levelEntries.some(e => ['landing', 'soldier'].includes(e.record.kind)));     // its landing is its zone's
+const shownLevel = shownEntries(levelEntries);
+assert.deepEqual(shownLevel.map(e => e.record.kind), ['evac', 'radar', 'dropIn', 'operative', 'pod']);
+assert.equal(shownLevel[0].record.actor, `${L}XComLevelActor_5`);     // the evac stands at its floor marker
+assert.equal(familyOf({ kind: 'evac' }), 'soldiers');
+assert.deepEqual([...exaltStreams(exalt)].sort(), ['URB_PoliceStation_CNH', 'URB_Test_CovExt']);     // a level and an EXALT donor, no patch
+assert.deepEqual(shownLevel.filter(e => exaltPart(e, exaltStreams(exalt))).map(e => e.record.kind), ['evac', 'radar', 'dropIn', 'operative']);
+assert.ok(EXALT_PART_KINDS.includes('capturePoint'));
+assert.ok(!exaltPart({ layer: 'base', stream: null, record: { kind: 'dropIn' } }, exaltStreams(exalt)));
+assert.ok(exaltPart({ layer: 'added', stream: 'URB_Test_CovExt', record: { kind: 'radar' } }, exaltStreams(exalt)));
+assert.ok(identityLines(shownLevel[0], levelEntries)[1].text.startsWith('Part of the evac (its floor marker)'));
+
 console.log('spawns view: ok');

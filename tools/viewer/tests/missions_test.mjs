@@ -3,8 +3,9 @@
 // ADDED_KINDS), and the project's missions in its state (project.js). Run: node tools/viewer/tests/missions_test.mjs
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { ADDED_KINDS, addedMission, carriedMapInfo, kindKey, mapInfoRecord, mapInfoWords, missionNote, missionTypes, tidyMapInfo,
-         validMapInfo, zoneServes } from '../web/missions.js';
+import { ADDED_KINDS, addedMission, arraySetNumber, carriedMapInfo, EXALT_KINDS, exaltKind, kindKey, mapInfoRecord, mapInfoWords,
+         missionNote, missionTypes, pointSetsWords, servesExalt, tidyMapInfo, validMapInfo, waveSetPoints, waveSetWords,
+         zoneServes } from '../web/missions.js';
 import { sortState, stateKey } from '../web/project.js';
 
 // ---- the kind of an export's mission
@@ -85,4 +86,30 @@ assert.notEqual(stateKey(told), stateKey(sortState({ overrides: [], added: [], l
 // one a newer editor wrote is carried as saved; another shape is dropped
 assert.deepEqual(sortState({ overrides: [], added: [], lwrMapInfo: { alienDensity: 'Huge' } }).lwrMapInfo, { alienDensity: 'Huge' });
 assert.equal(sortState({ overrides: [], added: [], lwrMapInfo: 'Moderate' }).lwrMapInfo, null);
+// ---- the EXALT kinds: a kept record of either, or an added kind of either, serves one
+assert.deepEqual(EXALT_KINDS, ['CaptureAndHold', 'CovertOpsExtraction']);
+assert.ok(exaltKind('CovertOpsExtraction') && !exaltKind('Special/Bomb'));
+assert.ok(servesExalt([{ value: '0', mission: { type: 'Abduction', kind: 'Abduction' } }, { value: '2', mission: { type: 'CaptureAndHold', kind: 'CaptureAndHold' } }]));
+assert.ok(servesExalt([{ value: 'kind:CovertOpsExtraction', mission: addedMission('CovertOpsExtraction') }]));
+assert.ok(!servesExalt([{ value: '0', mission: abduction }, { value: 'kind:Special/Bomb', mission: addedMission('Special/Bomb') }]));
+assert.ok(!servesExalt(null) && !servesExalt([]));
+
+// ---- a wave set in words (tests/wave_set_cases.json, the cases missions.py wave_set_words passes too), its points, a
+// point's sets
+const waveCases = JSON.parse(readFileSync(new URL('./wave_set_cases.json', import.meta.url), 'utf8')).cases;
+assert.ok(waveCases.length >= 6);
+for (const c of waveCases) assert.equal(waveSetWords(c.event), c.words, String(c.event));
+assert.equal(waveSetWords(undefined), 'By turns');
+assert.equal(arraySetNumber({ event: 'SpawnArray3Reinforcements' }), 3);
+assert.equal(arraySetNumber({ event: 'StartWaveSpawner' }), null);
+assert.equal(arraySetNumber(null), null);
+const P = n => `TheWorld.PersistentLevel.XComSpawnPoint_Alien_${n}`;
+const turns = { set: 1, event: null, waves: [{ turn: 2, groups: [{ points: [P(1), P(2)], origins: [] }] }, { turn: 4, groups: [{ points: [P(2), P(3)], origins: [] }] }] };
+const relay = { set: 2, event: 'TransmitterCaptured', waves: [{ turn: 0, groups: [{ points: [P(2)], origins: [P(9)] }, { points: [P(4)], origins: [P(9)] }] }] };
+assert.deepEqual(waveSetPoints(turns), [P(1), P(2), P(3)]);
+assert.deepEqual(waveSetPoints(relay), [P(2), P(9), P(4)]);      // (an origin is a point of the set too, once)
+assert.deepEqual(waveSetPoints(null), []);
+assert.equal(pointSetsWords(P(2), [turns, relay]), 'By turns (waves 1 and 2); After the transmitter (wave 1)');
+assert.equal(pointSetsWords(P(9), [turns, relay]), 'After the transmitter (wave 1)');
+assert.equal(pointSetsWords(P(7), [turns, relay]), '');
 console.log('missions_test: ok');

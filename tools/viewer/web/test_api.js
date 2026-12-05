@@ -16,7 +16,7 @@ import { activeMapId, areaBindings, boxesShown, builderMode, buildings, buildToo
          missionPickValue, normalEffects, normalLights, normalSpawns, normalZones, ownPicked, ownSet, pickBox, pickedEffect,
          pickedSpawn, pickedZone, pickHits, pickTool, pieces, placing, prefabLibrary, prefabTab, project, projectMissions,
          projectBackgroundSound, projectMapInfo, projectSpawnRules, reachNow, rockPoint, roots, selected, setPickBoxValue, setPickToolValue, setSpawnFilters,
-         soloOn, spawnEntriesNow, spawnFilters, spawnPlacing, spawnRulesData, spawnsOn, stage, textureDrag,
+         soloOn, spawnEntriesNow, spawnFilters, spawnPicks, spawnPlacing, spawnRulesData, spawnsOn, stage, textureDrag, pickedWaveSet,
          texturePicked, volumeRoots, volumesOn, wallDrawing, wavePlayer, zonesOn } from './editor_state.js';
 import { catalogued, lookFromEntry } from './looks.js';
 import { api as prefabApi } from './prefabs.js';
@@ -24,6 +24,7 @@ import { sizeOrNull, stateKey } from './project.js';
 import { sizedMatrix, unsizedActor } from './gizmo.js';
 import { ownLandings } from './spawns.js';
 import { spawnKey } from './spawns_view.js';
+import { sizedByBox } from './stream_records.js';
 import { gameToView } from './handles.js';
 import { diagonalCarried, diagonalOn, projectDiagonal } from './editor_state.js';
 import { CORNERS, marksNow, middleOf } from './diagonal_marks.js';
@@ -58,7 +59,9 @@ export function createTestApi({ $, showOpen, precachePictures, pageTables, addVo
                                 spawnVolumeHandle, startBuild, startLookPick, startSpawnPlacing, startWallDrawing,
                                 stopWallDrawing, stopWave, storedLook, storeysNow, streamObjects, sun, syncSpawnFilters,
                                 takePickBox, updateTileGrid, volumeBox, wallHandlePoint, wallHandlesNow,
-                                wallState, world, zoneGizmo, zoneGizmoHelper, zoneHit, zoneProxy, zonesNow }) {
+                                wallState, world, zoneGizmo, zoneGizmoHelper, zoneHit, zoneProxy, zonesNow,
+                                copyPicks, deletePicks, editLevel, exaltOn, exaltServed, holdTilesOf, mirrorPicks, pickSpawns,
+                                pickWaveSet, pointsOntoMap, setExaltShown, setHoldOrder, togglePick, turnPicks }) {
   // Where a game point is drawn in the view's canvas, in client pixels (clientAt and screenOf). Not the handles'
   // projector, which gives null for a point outside the camera's depth range: a check clicks at, or reads, the point
   // it asked for wherever it is.
@@ -240,10 +243,10 @@ export function createTestApi({ $, showOpen, precachePictures, pageTables, addVo
     spawnLayer, spawnsOn: () => spawnsOn, setSpawnsShown, normalSpawns: () => normalSpawns, setNormalSpawns, showSpawn,
     pickedSpawn: () => pickedSpawn, pickSpawn: key => setPickedSpawn(key), spawnRules: () => spawnRulesData, bombHelperFix,
     projectSpawnRules: () => projectSpawnRules, setSpawnRule,
-    spawns: () => { const project = projector(), shown = new Set(spawnLayer.children.map(m => m.userData.spawn));
+    spawns: () => { const project = projector(), shown = new Set(spawnLayer.children.map(m => m.userData.spawn ?? m.userData.spawnBox));
       return spawnEntriesNow.map(e => ({ key: e.key, layer: e.layer, stream: e.stream, kind: e.record.kind, role: e.record.role ?? null,
         group: e.record.group ?? null, actor: e.record.actor, marked: shown.has(e.key), at: spawnAt(e), screen: project(gameToView(spawnAt(e))),
-        deleted: spawnDeleted(e), box: e.record.kind === 'noSpawn' ? spawnBoxNow(e) : null })); },
+        deleted: spawnDeleted(e), box: e.record.kind === 'noSpawn' || sizedByBox(e.record) ? spawnBoxNow(e) : null })); },
     // a no-spawn volume's face handles (the Buildings view's six): where each is on screen, null when none show
     spawnVolumeHandles: () => { const e = spawnVolumeHandle(), b = e && spawnBoxNow(e), project = projector();
       return b ? Object.fromEntries(FACES.map(([key]) => [key, project(gameToView(handlePoint(b, key)))])) : null; },
@@ -251,7 +254,18 @@ export function createTestApi({ $, showOpen, precachePictures, pageTables, addVo
     // the Spawns view those the ray goes into, in the normal view those with an edge near it), each by its key
     spawnPicksAt: (x, y) => ({ markers: spawnMarkersAt(x, y).map(m => m.key), boxes: spawnBoxesAt(x, y).map(b => b.key) }),
     spawnEdits: () => [...missionMoves.values()].map(m => structuredClone(m)),
-    spawnPanelText: () => ($('spawnPanel').hidden ? null : { title: $('spawnTitle').textContent, info: $('spawnInfo').textContent }),
+    spawnPanelText: () => ($('spawnPanel').hidden ? null : { title: $('spawnTitle').textContent, info: $('spawnInfo').textContent,
+                                                             edit: $('spawnEdit').hidden ? null : $('spawnEdit').innerText }),
+    // the EXALT view (the EXALT missions plan): on or off and its row, the markers picked (several: D-1), a wave set's row
+    // picked (D-2), a hold area's floor tiles (Part C), its values and order, an array's edits, the flyout's rows
+    exaltOn: () => exaltOn(), exaltServed: () => exaltServed(), setExaltShown, exaltRowShown: () => !$('editExalt').hidden,
+    spawnPicks: () => [...spawnPicks], pickSpawns, togglePick, pickWaveSet, pickedWaveSet: () => pickedWaveSet, pointsOntoMap,
+    editLevel, setHoldOrder: (key, sequence) => setHoldOrder(spawnEntry(key), sequence), holdTiles: key => holdTilesOf(spawnEntry(key)).map(f => f.tile), copyPicks, deletePicks, mirrorPicks, turnPicks,
+    // (a row's words and its count apart: a button's first text and its .tickval)
+    exaltFlyout: () => [...$('exaltFlyout').querySelectorAll('.flytext, button')].map(b => ({
+      text: (b.matches('button') ? b.firstChild?.textContent ?? '' : b.innerText).replace(/\s+/g, ' ').trim(),
+      count: b.querySelector('.tickval')?.textContent ?? null, on: b.classList.contains('on'), disabled: Boolean(b.disabled),
+      set: b.dataset?.set ?? null })),
     setSpawnFilter: (family, on) => { setSpawnFilters({ ...spawnFilters, [family]: on }); syncSpawnFilters(); refreshSpawnMarkers(); },
     // the Effects view (effects and sounds plan, FX1): each marker's record id, where it stands (game units), its
     // screen point and whether it is a copy the Build makes with a piece

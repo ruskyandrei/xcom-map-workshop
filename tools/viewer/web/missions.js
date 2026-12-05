@@ -81,6 +81,51 @@ export function mapInfoRecord(density, noHold, before = null) {
   return tidyMapInfo({ alienDensity: MAP_INFO.alienDensity[1].includes(density) ? density : undefined,
                        holdTheLine: noHold ? 'No' : kept });
 }
+// The two EXALT kinds (the EXALT missions plan): a map's own record of either, or an added kind of either, gives the
+// project the EXALT view (exalt_wiring.js), by the kinds' names (missions.py's KINDS and ADDED_KINDS).
+export const EXALT_KINDS = ['CaptureAndHold', 'CovertOpsExtraction'];
+/** Whether a kind ('CaptureAndHold', 'Special/Bomb', ...) is one of the two EXALT kinds. */
+export const exaltKind = kind => EXALT_KINDS.includes(kind);
+/** Whether the header's missions (clear_map.js headerMissions: [{value, mission}]) hold an EXALT one: a record of the
+ * map's kept by the project, or a kind the project adds. */
+export const servesExalt = list => (list ?? []).some(m => exaltKind(kindKey(m.mission)) || exaltKind(String(m.value ?? '').replace(/^kind:/, '')));
+
+// A wave set in words (the EXALT missions plan, D-2): what starts it, by its event (export 54's waveSets' `event`;
+// none: the set runs by its turns from the start; mission_metadata.wave_sets). missions.py wave_set_words is the twin,
+// and tests/wave_set_cases.json holds the cases both pass. A covert extraction's array calls the set its number names
+// (SpawnArray<N>Reinforcements, the reads' A-R3); a data recovery's second set comes after the transmitter.
+const ARRAY_SET = /^SpawnArray(\d+)Reinforcements$/;
+export const WAVE_EVENTS = { StartWaveSpawner: 'By turns', TransmitterCaptured: 'After the transmitter', DataRelayCaptured: 'After the data relay' };
+/** The array number a wave set answers (its event SpawnArray<N>Reinforcements), or null. */
+export const arraySetNumber = set => { const m = ARRAY_SET.exec(String(set?.event ?? '')); return m ? Number(m[1]) : null; };
+/** What starts a wave set, by its event: "By turns", "After the transmitter", "Array 2's reinforcements", "When <event>
+ * fires". */
+export function waveSetWords(event) {
+  if (event == null) return 'By turns';
+  if (WAVE_EVENTS[event]) return WAVE_EVENTS[event];
+  const n = arraySetNumber({ event });
+  return n !== null ? `Array ${n}'s reinforcements` : `When ${event} fires`;
+}
+/** A wave set's points: its destinations (where its units drop in) and its origins (where they come from), each once,
+ * in the set's order. */
+export function waveSetPoints(set) {
+  const out = [];
+  for (const w of set?.waves ?? []) for (const g of w.groups ?? []) for (const p of [...(g.points ?? []), ...(g.origins ?? [])]) if (!out.includes(p)) out.push(p);
+  return out;
+}
+/** The sets a point is in, in words with its waves: "By turns (wave 2); After the transmitter (waves 1 and 2)"; '' for
+ * none. sets: its level's waveSets. */
+export function pointSetsWords(actor, sets) {
+  const parts = [];
+  for (const s of sets ?? []) {
+    const waves = (s.waves ?? []).map((w, k) => ((w.groups ?? []).some(g => [...(g.points ?? []), ...(g.origins ?? [])].includes(actor)) ? k + 1 : null)).filter(Boolean);
+    if (!waves.length) continue;
+    const list = waves.length > 1 ? `${waves.slice(0, -1).join(', ')} and ${waves.at(-1)}` : `${waves[0]}`;
+    parts.push(`${waveSetWords(s.event)} (${waves.length > 1 ? 'waves' : 'wave'} ${list})`);
+  }
+  return parts.join('; ');
+}
+
 /** A map info in words: 'abductions up to Moderate, no Hold the Line'. */
 export function mapInfoWords(info) {
   const words = [];

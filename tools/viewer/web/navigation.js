@@ -18,7 +18,7 @@ import { onHub, runHub } from './edit_hub.js';
 import { allRoots, assigning, breaking, builder, builderMode, coverDrag, data, diagonalOn, effectsOn, gridDrag, gridTool, hintTimer, viewGizmos,
          lightDrag, lightRadius, lightRoots, lightsOn, lookPicking, ownPicked, ownSet, pickBox, pickDrag,
          pickedEffect, pickedSpawn, pickedZone, pickTool, pieces, placing, rockPoint, roots, selected, setAssigning,
-         setGhostDirty, setLightRadius, setOwnPickedValue, setSnapModeValue, snapMode, soloOn, spawnPlacing, spawnZonePick, textureDrag, texturePicked, volumeDrag, volumesOn, volumeTool, wallDrag, wallDrawing, sizeDrag,
+         setGhostDirty, setLightRadius, setOwnPickedValue, setSnapModeValue, snapMode, soloOn, spawnPicks, spawnPlacing, spawnZonePick, textureDrag, texturePicked, volumeDrag, volumesOn, volumeTool, wallDrag, wallDrawing, sizeDrag,
          zonePlacing } from './editor_state.js';
 import { recall, remember } from './storage.js';
 import { activeGizmo, cancelGizmoDrag } from './view_gizmo.js';
@@ -36,7 +36,7 @@ const SNAPS = {
 };
 
 export function createNavigation({ $, applyLighting, breakable, builderRecords, camera, cancelPointDrag,
-                                   content, controls, copySelection, copySpawn, copyZone,
+                                   content, controls, copyPicks, copySelection, copySpawn, copyZone, deletePicks,
                                    deleteSelection, deleteSpawn, deleteWallOpening, deleteZone, dragHint, editBaseSpawn,
                                    editSpawnCopy, endCoverDrag, endGridDrag, endLightDrag, endPickDrag, endTextureDrag,
                                    endVolumeDrag, endWallDrag, flashHint, frameEffect, gizmo, groupShortcut, isMadeSlab, isMadeWall,
@@ -46,9 +46,9 @@ export function createNavigation({ $, applyLighting, breakable, builderRecords, 
                                    alignToGrid, toggleLook, setOwnPicked, setPickedSpawn,
                                    setPickTool, setPlayArea, setSolo, setVolumeTool, stepWheel, addLarge, setAddLarge,
                                    showFileDialog, showOpen, showPieces, showPop,
-                                   spawnDeleted, spawnEntry, spawnMovable, startBreak, startLookPick, stepSurface, stopBreak,
+                                   spawnDeletable, spawnDeleted, spawnEntry, spawnMovable, startBreak, startLookPick, stepSurface, stopBreak,
                                    stopLookPick, stopPickBox, stopPlacing, stopSpawnPlacing, stopWallDrawing,
-                                   stopZonePlacing, sun, takePickBox, TURNED_KINDS, turnZone, undoStep, viewByKey, volumePanel,
+                                   stopZonePlacing, sun, takePickBox, TURNED_KINDS, turnPicks, turnZone, undoStep, viewByKey, volumePanel,
                                    wallGhost, wallHint, diagonalKey, mirror, sizeWhy, cancelSizeDrag }) {
   // The gizmo's buttons by the gizmo that is up: its mode lit, Rotate dimmed (its click and R saying why) where what is
   // picked doesn't turn, and the snap button's step in force
@@ -319,7 +319,7 @@ export function createNavigation({ $, applyLighting, breakable, builderRecords, 
   // placing, R and Shift+R turn the piece), P the Add panel, M the map browser, X world or local axes, C the pivot
   // (origin or centre), F frame, L Align to grid, O solo the selected lights, B Break on a picked wall, floor or roof that
   // breaks (else the play area), I the eyedropper while drawing; Shift and a view's key the views (views.js VIEWS:
-  // Shift+N, B, L, Z, X and U; in the Buildings view N draws a new box); arrow keys and WASD move the camera and Q and E turn it; Escape cancels a drag,
+  // Shift+N, B, L, Z, X, U, C and T, the EXALT view's while the project serves an EXALT mission; in the Buildings view N draws a new box); arrow keys and WASD move the camera and Q and E turn it; Escape cancels a drag,
   // stops placing, drawing or a pick, closes a menu or, when there is none of those, clears the selection; Tab, with a
   // made piece's Texture mapping fold open and nothing focused, picks its next surface (Shift+Tab the one before); Ctrl+Z /
   // Ctrl+Y (or Ctrl+Shift+Z) undo and redo, Ctrl+C / X / V copy, cut and paste, Ctrl+G groups the selection and
@@ -387,13 +387,22 @@ export function createNavigation({ $, applyLighting, breakable, builderRecords, 
     if (effectsOn && pickedEffect && key === 'escape' && !e.ctrlKey && !e.metaKey && !e.altKey && !gizmo.busy() && !placing) { pickEffect(null); e.preventDefault(); return; }
     // a picked spawn marker (or a zone the Spawns view describes): Escape lets it go
     if ((pickedSpawn || spawnZonePick) && !selected && key === 'escape' && !e.ctrlKey && !e.metaKey && !e.altKey && !gizmo.busy() && !placing) { setPickedSpawn(null); e.preventDefault(); return; }
-    // a picked base pod, Meld point or drop-in point, or a copy (SP6, SP7), as a landing zone: Delete, Ctrl+D copies,
-    // [ and ] turn a drop-in point a quarter
+    // a picked base pod, Meld point or drop-in point, or a copy (SP6, SP7), or an array of a mission's level (the EXALT
+    // missions plan, F1, F2), as a landing zone: Delete, Ctrl+D copies, [ and ] turn a drop-in point a quarter; several
+    // picked (D-1): each that takes it, the hint naming the rest
     {
       const se = pickedSpawn && !selected && !e.altKey && !placing && !gizmo.busy() ? spawnEntry(pickedSpawn) : null;
-      if (se && ['base', 'copy'].includes(se.layer) && projectsAvailable() && (spawnMovable(se) || spawnDeleted(se))) {
+      if (se && spawnPicks.length > 1 && projectsAvailable()) {
+        if (key === 'delete' && !e.ctrlKey && !e.metaKey) { deletePicks(); e.preventDefault(); return; }
+        if ((e.ctrlKey || e.metaKey) && key === 'd') { copyPicks(); e.preventDefault(); return; }
+        if ((key === '[' || key === ']') && !e.ctrlKey && !e.metaKey) { turnPicks(key === '[' ? -1 : 1); e.preventDefault(); return; }
+      }
+      if (se && spawnDeletable(se)) {
         if (key === 'delete' && !e.ctrlKey && !e.metaKey) { deleteSpawn(pickedSpawn); e.preventDefault(); return; }
         if ((e.ctrlKey || e.metaKey) && key === 'd') { copySpawn(pickedSpawn); e.preventDefault(); return; }
+        if ((key === '[' || key === ']') && !e.ctrlKey && !e.metaKey && se.record.kind === 'radar') {
+          flashHint('An array stands on its tile, and a mission\'s object isn\'t turned'); e.preventDefault(); return;
+        }
         // (a drop-in point only: a pod's facing aims nothing, 18 November 2026)
         if ((key === '[' || key === ']') && !e.ctrlKey && !e.metaKey && TURNED_KINDS.includes(se.record.kind) && spawnMovable(se)) {
           const turn = key === '[' ? -QUARTER : QUARTER, hint = `Turned a quarter ${turn > 0 ? 'right' : 'left'}`;

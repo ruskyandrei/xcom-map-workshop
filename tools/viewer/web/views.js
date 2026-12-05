@@ -1,4 +1,5 @@
-// Switching the views (refactor stage P9): the views (Buildings, Lights, Landing zones, Effects, Spawns) are on one at
+// Switching the views (refactor stage P9): the views (Buildings, Lights, Landing zones, Effects, Spawns, EXALT, Diagonal
+// cover) are on one at
 // a time, or none (the normal view: setNormalView). After a view or one of the Normal view's switches changed:
 // whether lights are drawn, what stays selected and the panel for it (syncLights), and the views' list, the Normal
 // view's switches and the Lights view's Area lights and reach outlines as they now are (lightButton). Each view's own
@@ -7,14 +8,16 @@
 // The views' place (chosen 23 November 2026, design A with design C's switches; UI-GUIDELINES.md section
 // 2): one Views button on the rail, showing the icon of the view that is on, and its list, a row for each view with its
 // key and, under the row of the view that is on, that view's switches. VIEWS is the one table of them: the list's on
-// marks, the button's icon and words and the views' keys (viewByKey, navigation.js) come from it.
+// marks, the button's icon and words and the views' keys (viewByKey, navigation.js) come from it. A view with a `shown`
+// test (the EXALT view: while the project serves a data recovery or a covert extraction) has its row and its key only
+// while that holds.
 //
 // createViews takes what it needs of app.js as one argument object, when app.js makes it, after the selection: the
 // gizmo, the views' switches and refreshes, the Spawns view's layer and its panel (made before it: follow-up 3.24), and
 // whether a landing zone can be picked in the view that is on. It keeps no state: which view is on and the switches are editor_state.js's.
 import { areaShown, boxesShown, data, diagonalOn, effectsOn, lightRoots, lightsOn, lightsShown, normalEffects, normalLights,
          normalSpawns, normalZones, ownSet, pickBox, pickedZone, reachShown, setLightsShownValue, setOwnPickedValue,
-         spawnsOn, volumeRoots, volumesOn, zonesOn } from './editor_state.js';
+         spawnsMode, spawnsOn, volumeRoots, volumesOn, zonesOn } from './editor_state.js';
 
 // The views, in the list's order: the row's id, its name, its icon, its key (with Shift), whether it is on, and the
 // name of its switch among createViews' arguments (the normal view's: setNormalView).
@@ -25,21 +28,27 @@ export const VIEWS = [
   { id: 'editLights', name: 'Lights', icon: 'i-light', key: 'l', on: () => lightsOn, switch: 'setLightsShown' },
   { id: 'editZones', name: 'Landing zones', icon: 'i-zone', key: 'z', on: () => zonesOn, switch: 'setZonesShown' },
   { id: 'editEffects', name: 'Effects', icon: 'i-effect', key: 'x', on: () => effectsOn, switch: 'setEffectsShown' },
-  { id: 'editSpawns', name: 'Spawns', icon: 'i-spawn', key: 'u', on: () => spawnsOn, switch: 'setSpawnsShown' },
+  { id: 'editSpawns', name: 'Spawns', icon: 'i-spawn', key: 'u', on: () => spawnsOn && spawnsMode !== 'exalt', switch: 'setSpawnsShown' },
+  // (T: the free letter of its name; shown while the project serves a data recovery or covert extraction: exalt_wiring.js)
+  { id: 'editExalt', name: 'EXALT', icon: 'i-exalt', key: 't', on: () => spawnsOn && spawnsMode === 'exalt', switch: 'setExaltShown',
+    shown: 'exaltServed' },
   // (C for cover: Shift+D is the camera's fast pan right)
   { id: 'editDiagonal', name: 'Diagonal cover', icon: 'i-diag', key: 'c', on: () => diagonalOn, switch: 'setDiagonalShown' },
 ];
 
-/** The words of the Views button's tooltip: the view that is on and the keys. */
-export function viewsTitle(view) {
-  const keys = VIEWS.map(v => v.key.toUpperCase());
+/** The words of the Views button's tooltip: the view that is on and the keys (`views`: those shown). */
+export function viewsTitle(view, views = VIEWS) {
+  const keys = views.map(v => v.key.toUpperCase());
   return `Views: the ${view.name} view is on. Shift+${keys.slice(0, -1).join(', ')} and ${keys.at(-1)} switch them`;
 }
 
-export function createViews({ $, gizmo, pickZone, refreshLightShapes, refreshLightVisibility, refreshPickBox, refreshVolumes,
-                              select, setDiagonalShown, setEffectsShown, setLightsShown, setSpawnsShown, setVolumesShown,
-                              setZonesShown, spawnLayer, spawnPanel, spawnsShown, zonesPickedHere }) {
-  const switches = { setDiagonalShown, setEffectsShown, setLightsShown, setSpawnsShown, setVolumesShown, setZonesShown };
+export function createViews({ $, exaltServed, gizmo, pickZone, refreshLightShapes, refreshLightVisibility, refreshPickBox,
+                              refreshVolumes, select, setDiagonalShown, setEffectsShown, setExaltShown, setLightsShown,
+                              setSpawnsShown, setVolumesShown, setZonesShown, spawnLayer, spawnPanel, spawnsShown,
+                              zonesPickedHere }) {
+  const switches = { setDiagonalShown, setEffectsShown, setExaltShown, setLightsShown, setSpawnsShown, setVolumesShown, setZonesShown };
+  const tests = { exaltServed };
+  const viewShown = v => !v.shown || Boolean(tests[v.shown]());
   // The normal view: out of the Buildings view, the Lights view, the Landing zones view and the Effects view.
   function setNormalView() {
     for (const v of VIEWS) if (v.switch && v.on()) switches[v.switch](false);
@@ -48,7 +57,7 @@ export function createViews({ $, gizmo, pickZone, refreshLightShapes, refreshLig
    *  view); false for a key no view has. */
   function viewByKey(key) {
     const v = VIEWS.find(x => x.key === key);
-    if (!v) return false;
+    if (!v || !viewShown(v)) return false;
     if (data) { if (!v.switch) setNormalView(); else switches[v.switch](!v.on()); }
     return true;
   }
@@ -72,12 +81,13 @@ export function createViews({ $, gizmo, pickZone, refreshLightShapes, refreshLig
     for (const v of VIEWS) {
       const on = v.on();
       $(v.id).classList.toggle('on', on); $(v.id).setAttribute('aria-pressed', on);
+      if (v.shown) $(v.id).hidden = !viewShown(v);
     }
     // the Views button: the icon of the view that is on, marked on while a view other than the normal one is
     const view = VIEWS.find(v => v.on()) ?? VIEWS[0];
     $('viewsIcon').setAttribute('href', `#${view.icon}`);
     $('viewsButton').classList.toggle('on', view !== VIEWS[0]);
-    $('viewsButton').title = viewsTitle(view);
+    $('viewsButton').title = viewsTitle(view, VIEWS.filter(viewShown));
     $('normalLights').checked = normalLights; $('boxesToggle').checked = boxesShown; $('normalEffects').checked = normalEffects;
     $('normalSpawns').checked = normalSpawns; $('normalZones').checked = normalZones;
     // (the spawn markers show with the view, or with the switch in the normal view)

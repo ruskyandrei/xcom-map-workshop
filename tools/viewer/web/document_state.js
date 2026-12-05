@@ -26,7 +26,8 @@ import { handFromSaved, savedDiagonal } from './diagonal_marks.js';
 import { cloneBlasts, isStream, optionsOf, recordOf, sourceKey, stateOfRoot } from './piece_records.js';
 import { offered } from './prop_breaking.js';
 import { memberKey, pruneGroups, sizeOrNull, sortState, targetKey, validBuilding, validPicture, validPrefabMark, validStage } from './project.js';
-import { NEW_VOLUME, SPAWN_COPY_KINDS, copyEntryOf, spawnEntryOf, spawnKey } from './spawns_view.js';
+import { NEW_VOLUME, SPAWN_COPY_KINDS, copyEntryOf, levelOf, spawnEntryOf, spawnKey } from './spawns_view.js';
+import { addedArrayEntryOf, arrayNumbers, streamEntryOf } from './stream_records.js';
 import { plural, short, text } from './dom_words.js';
 
 export function createDocumentState({ $, actorPose, addedEffectOf, addedLightOf, addedObject, addEffectRoots,
@@ -124,11 +125,11 @@ export function createDocumentState({ $, actorPose, addedEffectOf, addedLightOf,
     const streamMoves = new Map(), stated = [];
     for (const record of state.overrides) {
       if (record.target?.level === 'stream') {
-        // a mission object moved in its stream (Part E): one of this export's, else carried unchanged
-        const o = streamObjects(record.target.package).find(x => x.actor === record.target.actor);
-        if (o && !record.deleted && Array.isArray(record.location) && Array.isArray(record.rotation))
-          streamMoves.set(missionKey(record.target.package, o.actor), { stream: record.target.package, actor: o.actor,
-                                                                        location: [...record.location], rotation: [...record.rotation] });
+        // a mission object moved in its stream (Part E), a hold area sized or valued, an array numbered or deleted (the
+        // EXALT missions plan, Parts C and F: stream_records.js): one of this export's, else carried unchanged
+        const stream = record.target.package, o = streamObjects(stream).find(x => x.actor === record.target.actor);
+        const entry = o ? streamEntryOf(stream, o, record, arrayNumbers(levelOf(data, stream)?.waveSets)) : null;
+        if (entry) streamMoves.set(missionKey(stream, o.actor), entry);
         else carried.overrides.push(record);
         continue;
       }
@@ -165,6 +166,17 @@ export function createDocumentState({ $, actorPose, addedEffectOf, addedLightOf,
     if (stated.length) redrawStates(stated);
     const objs = [], lights = [], effects = [], entityOf = new Map();     // (each made piece's record: entityOf)
     for (const entity of state.added) {
+      if (entity.kind === 'radar') {
+        // an array added to a mission's level (the EXALT missions plan, F1); one the page doesn't take is carried
+        const stream = entity.from?.package, t = typeof stream === 'string' ? streamObjects(stream).find(x => x.actor === entity.from.actor) : null;
+        const entry = t ? addedArrayEntryOf(t, entity, arrayNumbers(levelOf(data, stream)?.waveSets)) : null;
+        if (entry) {
+          streamMoves.set(spawnKey(stream, entry.actor), entry);
+          const serial = Number(/_copy(\d+)$/.exec(entity.actor)?.[1]);
+          if (serial > copySerial) setCopySerial(serial);
+        } else carried.added.push(entity);
+        continue;
+      }
       if (SPAWN_COPY_KINDS.includes(entity.kind)) {
         // a copy of one of the map's pods, Meld points or no-spawn volumes (SP7), or a new volume (no `from`); one the page
         // doesn't take is carried unchanged

@@ -158,6 +158,7 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
           <li><a href="#mapgrid">Map grid</a></li>
           <li><a href="#clearmap">Clear map and landing zones</a></li>
           <li><a href="#spawns">Spawn points</a></li>
+          <li><a href="#exalt">The EXALT view</a></li>
           <li><a href="#diagonal">Diagonal cover</a></li>
           <li><a href="#missions">Missions</a></li>
           <li><a href="#map-settings">Map settings</a></li>
@@ -777,7 +778,9 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
       markers drawn over everything. While it is on, only they are selected. <a href="#effects">More</a></li>
     <li data-n="7"><b>Spawns</b> (<kbd>Shift</kbd>+<kbd>U</kbd>): the map's spawn points and the mission's objectives
       as markers drawn over everything: where the aliens' pods start, the Meld, the drop-in points. While it is on, only
-      they are selected. <a href="#spawns">More</a></li>
+      they are selected. <a href="#spawns">More</a> Where the project serves a data recovery or a covert extraction, an
+      <b>EXALT</b> row (<kbd>Shift</kbd>+<kbd>T</kbd>) below it shows that mission's parts instead.
+      <a href="#exalt">More</a></li>
     <li data-n="8"><b>Diagonal cover</b> (<kbd>Shift</kbd>+<kbd>C</kbd>): the map's diagonal cover marks, drawn over
       everything. While it is on, only marks are picked. <a href="#diagonal">More</a></li>
     <li data-n="9"><b>Map grid</b>: the play area's handles, to make the map's tile grid larger. It is not a view: it
@@ -820,7 +823,8 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
     <a href="#building-whole">whole</a>, by a click on a box's edge.</li>
   <li><b>Effects and sounds:</b> their markers are drawn, and they are clicked, moved, copied, deleted and
     grouped with pieces. Their values are still set in the Effects view.</li>
-  <li><b>Spawn points and objectives:</b> the <a href="#spawns">Spawns view</a>'s markers are drawn too. A click
+  <li><b>Spawn points and objectives:</b> the <a href="#spawns">Spawns view</a>'s and the
+    <a href="#exalt">EXALT view</a>'s markers are drawn too. A click
     on one picks it ahead of the piece behind it, to move and edit as in that view.</li>
   <li><b>Landing zones:</b> the <a href="#landingzones">landing zones</a> are drawn. A click on a zone's number, or
     on one of its soldier points ahead of the piece behind it, picks the zone, to move, turn, copy and delete as in the
@@ -2939,6 +2943,41 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
     too.</li>
 </ul>
 
+<h3 id="exalt">The EXALT view: data recovery and covert extraction</h3>
+<p>A project that serves a data recovery or a covert extraction (the map's own, or one added in the
+  <a href="#missions">Missions</a> panel) has an <b>EXALT</b> row in the Views list (<kbd>Shift</kbd>+<kbd>T</kbd>).
+  It switches the header's mission to that one and draws its parts over everything: the hold areas, the radar arrays,
+  the operative's point, the reinforcement points and the evac. While it is on, only they are picked. The mission's
+  pods stay in the <a href="#spawns">Spawns view</a>, and the level's own landing is a
+  <a href="#landingzones">landing zone</a>.</p>
+<ul>
+  <li><b>A hold area</b> (a data recovery's transmitter and data relay) is drawn as its box: violet for the one the
+    mission asks for first, orchid for the second. Click inside the box to pick it. The floor tiles it takes in are
+    filled, as many as the Build counts, and its panel says how many. Its white handles stretch a side in the Snap
+    setting's steps, since the game reads the area as it stands; its arrows move it with its group by whole tiles.
+    Its panel has <b class="ui">Turns to capture</b> (1 to 9) and <b class="ui">Order</b>: choosing First for one
+    area makes the other second, in one undo step.</li>
+  <li><b>A radar array</b> (a covert extraction's): its panel says which reinforcements it calls, and
+    <b class="ui">Select its points</b> picks their points; its Array list gives it another number, and so other
+    reinforcements. Copy it (<kbd>Ctrl</kbd>+<kbd>D</kbd>, <kbd>Shift</kbd>+drag on an arrow, or
+    <kbd>Ctrl</kbd>+<kbd>C</kbd> and <kbd>Ctrl</kbd>+<kbd>V</kbd>), delete it, or place a new one from the Add
+    panel's <b class="ui">Radar array</b>: the Build clones it in its copy of the mission's level with its
+    components.</li>
+  <li><b>The wave sets</b> are listed under the view's row by what starts each (By turns, After the transmitter,
+    Array 2's reinforcements), with how many points each has. A click on one picks its points and rings them;
+    <kbd>Shift</kbd>+click adds another's. A reinforcement point's panel names the sets it is in.</li>
+  <li><b>Several markers at once:</b> <kbd>Shift</kbd> or <kbd>Ctrl</kbd>+click adds a marker to those picked or
+    takes it out, and <a href="#boxselect">box select</a> takes the markers inside. Their arrows move them as one by
+    whole tiles and levels. Copy, cut, paste, Delete, Mirror and the quarter turns act on those that take them, and
+    the hint line names the rest: a mission's own points are moved, not copied or deleted.</li>
+  <li><b>The evac</b> follows the landing the mission uses, so it is moved with that landing in the Landing zones
+    view.</li>
+  <li><b>A mission you add</b> brings its parts where its donor map has them. The view's list counts them by kind, a
+    row picks those not placed yet, and <b class="ui">Points onto the map</b> puts the reinforcement points picked
+    (else every one) that stand off the map's grid, over no floor or inside a piece, on the nearest free floor tile, in
+    one undo step. Then move them where they should be.</li>
+</ul>
+
 <h3 id="diagonal">Diagonal cover</h3>
 <p>A unit standing in the corner of a slanted wall, inside a UFO's hull for one, can get cover along the tile's
   diagonal, toward the wall. The game doesn't work that out from the pieces: the map's makers marked those tiles by
@@ -2997,8 +3036,9 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
     streamed levels, Long War's patch levels or a mission's own, work some areas of the map out again as every battle
     starts, and that never gives diagonal cover back. Pick the mark to see the area drawn dashed with the level's name;
     the panel says why, and so does the triangle when you point at it. Move the mark off the area. The Build warns of it
-    too. Only the missions your project keeps count, with an added bomb mission's bomb and power nodes, and a bomb, a
-    node or a capture point you move in the <a href="#spawns">Spawns view</a> takes its area with it. Under Long War
+    too. Only the missions your project keeps count, with an added bomb mission's bomb and power nodes, and a bomb or a
+    node you move in the <a href="#spawns">Spawns view</a>, or a hold area in the <a href="#exalt">EXALT view</a>, takes
+    its area with it. Under Long War
     the bomb mutator places the bomb and its nodes itself, so theirs may land elsewhere. A cleared map streams no patch
     level, so their areas take nothing there.</li>
 </ul>
@@ -3716,7 +3756,8 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
   cover over, the cover stays where it was. Untick <b class="ui">Hide patch helpers</b> in View options to see it.</p>
 <p><b>A mission's own objects</b> (the bomb and its power nodes, the data recovery's capture points, radar arrays,
   the operative's and the VIP's places, the waves' drop-in points) show as markers with the mission the header picks,
-  in the <a href="#spawns">Spawns view</a> and with the Normal view's <b class="ui">Spawn points and objectives</b>.
+  in the <a href="#spawns">Spawns view</a> (a data recovery's and a covert extraction's in the
+  <a href="#exalt">EXALT view</a>) and with the Normal view's <b class="ui">Spawn points and objectives</b>.
   Click one: its panel says what it is, the group it belongs to and
   what lists it. With it picked, drag its arrows to move it <b>with its group</b> (a capture point with its volume, a
   power node with its button, effects and rebuild volume) by whole tiles and levels; <kbd>Esc</kbd> during a drag puts

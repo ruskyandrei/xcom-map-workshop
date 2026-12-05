@@ -48,6 +48,7 @@
     <symbol id="i-prefab" viewBox="0 0 24 24"><path d="M12 3.500l7 3.800v7.400l-7 3.800-7-3.800V7.300z"/><path d="M5 7.300l7 3.800 7-3.800M12 11.100v7.400"/><path d="M8.500 21h7"/></symbol>
     <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.500"/><path d="M12 11v5.500M12 7.600v.4"/></symbol>
     <symbol id="i-warn" viewBox="0 0 24 24"><path d="M12 4l9 16H3z"/><path d="M12 10v4.500M12 17v.4"/></symbol>
+    <symbol id="i-exalt" viewBox="0 0 24 24"><path d="M4.5 19.5h15"/><rect x="6.5" y="12.5" width="11" height="5" rx="1"/><path d="M12 12.5V8.5"/><path d="M8.6 6.6a4.8 4.8 0 0 1 6.8 0M10.3 8.2a2.4 2.4 0 0 1 3.4 0"/></symbol>
     <symbol id="i-diag" viewBox="0 0 24 24"><path d="M12 3.5l8.5 8.5-8.5 8.5-8.5-8.5z"/><path d="M9.5 14.5l5-5M14.5 13V9.5H11"/></symbol>
     <symbol id="i-light"viewBox="0 0 24 24"><path d="M9.5 17.5h5M10 20.5h4"/><path d="M12 3.5a5.5 5.5 0 0 0-3.3 9.9c.8.6 1.3 1.4 1.3 2.3v1.8h4v-1.8c0-.9.5-1.7 1.3-2.3A5.5 5.5 0 0 0 12 3.5z"/></symbol>
   </svg>
@@ -99,7 +100,7 @@
       </div>
       <hr>
       <div id="viewsFly" class="railfly viewsfly">
-        <button id="viewsButton" class="modifier" type="button" title="Views: the Normal view is on. Shift+N, B, L, Z, X and U switch them" aria-label="Views" aria-haspopup="true" aria-expanded="false"><svg class="i"><use id="viewsIcon" href="#i-normal"/></svg></button>
+        <button id="viewsButton" class="modifier" type="button" title="Views: the Normal view is on. Shift+N, B, L, Z, X, U and C switch them" aria-label="Views" aria-haspopup="true" aria-expanded="false"><svg class="i"><use id="viewsIcon" href="#i-normal"/></svg></button>
         <div id="viewsFlyout" class="panel flyout viewsflyout" role="group" aria-label="Views">
           <div class="flyhead">Views</div>
           <div class="viewrows">
@@ -109,7 +110,7 @@
               <label class="check" title="The map's lights as markers, selected, moved, copied and deleted with pieces. Their values are set in the Lights view"><input id="normalLights" type="checkbox"> Lights</label>
               <label class="check" title="The project's floor boxes. A click on a box's edge, or the select box, takes its whole building with the pieces picked. Boxes are drawn and stretched in the Buildings view"><input id="boxesToggle" type="checkbox"> Floor boxes</label>
               <label class="check" title="The map's effects, sounds and lens flares as markers, selected, moved, copied, deleted and grouped with pieces where the editor changes them. The Effects view (Shift+X) shows them alone"><input id="normalEffects" type="checkbox"> Effects and sounds</label>
-              <label class="check" title="The map's spawn points (pods, Meld points, drop-in points, starts and other points) and the objectives of the mission the header shows (the bomb and its power nodes, capture points, radar arrays, things to use), as markers picked ahead of the piece behind them. The Spawns view (Shift+U) shows them alone"><input id="normalSpawns" type="checkbox"> Spawn points and objectives</label>
+              <label class="check" title="The map's spawn points (pods, Meld points, drop-in points, starts and other points) and the objectives of the mission the header shows (the bomb and its power nodes, things to use), as markers picked ahead of the piece behind them. The Spawns view (Shift+U) shows them alone; a data recovery's or covert extraction's parts are the EXALT view's (Shift+T)"><input id="normalSpawns" type="checkbox"> Spawn points and objectives</label>
               <label class="check" id="normalZonesRow" title="The landing zones: where the squad lands, drawn as the evac zone, the six soldier points and an arrow for the way it faces, each with its number. A click on a zone's number, or on a soldier point ahead of the piece behind it, picks it, to move and turn with its gizmo; the tile grid shows the tiles its soldiers stand on. The Landing zones view (Shift+Z) shows them alone, over everything"><input id="normalZones" type="checkbox" checked> Landing zones</label>
             </div>
             <button id="editBuildings" type="button" title="Buildings view (Shift+B): the boxes that make pieces a building for the game, to draw, stretch, move and tie to a building and a floor. While it is on only boxes are selected, never a piece" aria-pressed="false"><svg class="i"><use href="#i-building"/></svg><span>Buildings</span><kbd>Shift+B</kbd></button>
@@ -131,9 +132,9 @@
               <div class="flytext">Show:</div>
               <label class="check" title="The places the game deploys alien pods at (rings)"><input id="spawnShow-pods" type="checkbox" checked> Pods</label>
               <label class="check" title="The places Meld canisters can stand (green dots)"><input id="spawnShow-meld" type="checkbox" checked> Meld</label>
-              <label class="check" title="Where scripted actions and wave systems drop aliens in (red arrows)"><input id="spawnShow-dropIns" type="checkbox" checked> Drop-in points</label>
+              <label class="check" title="Where scripted actions and wave systems drop aliens in (red arrows); a data recovery's or covert extraction's reinforcement points are the EXALT view's"><input id="spawnShow-dropIns" type="checkbox" checked> Drop-in points</label>
               <label class="check" title="The soldiers' points and starts of the mission's streams (the map's own landing is its zone)"><input id="spawnShow-soldiers" type="checkbox" checked> Soldier and start points</label>
-              <label class="check" title="The bomb and its power nodes, capture points, radar arrays and things to use (gems)"><input id="spawnShow-objectives" type="checkbox" checked> Objectives</label>
+              <label class="check" title="The bomb and its power nodes and things to use (gems); a data recovery's hold areas and radar arrays, and a covert extraction's, are the EXALT view's"><input id="spawnShow-objectives" type="checkbox" checked> Objectives</label>
               <label class="check" title="Covert operatives', VIPs' and loot points, and no-spawn volumes (grey boxes: the game places no alien or civilian inside one). Multiplayer teams' starts are not shown: a single-player battle never uses them"><input id="spawnShow-other" type="checkbox" checked> Other points and no-spawn volumes</label>
               <label class="check" title="The nodes pods walk their patrols through (small diamonds)"><input id="spawnShow-paths" type="checkbox"> Patrol nodes</label>
               <label class="check" title="The map's points the project deletes (Clear map deletes the map's pods, Meld points and drop-in points), drawn pale: pick one to restore it"><input id="spawnShow-deleted" type="checkbox"> Deleted points</label>
@@ -141,6 +142,8 @@
               <label class="check" title="Every scripted drop-in of every mission of the variant lands at its own point: the Build adds the variant to Long War's ExcludeMaps list (DefaultRandomSpawns.ini), so its drop-in mutator moves none of them near the squad, nor gives them its overwatch and reveal. Wave systems' drop-ins are never moved by Long War. Saved with the project; undo takes it back."><input id="dropInsPlaced" type="checkbox"> Scripted drop-ins land where placed (Long War)</label>
               <div id="dropInsNote" class="flytext" hidden></div>
             </div>
+            <button id="editExalt" type="button" hidden title="EXALT view (Shift+T): the parts of the data recovery or covert extraction the header shows (hold areas, radar arrays, the operative's point, the reinforcement points and the evac), drawn over everything, to pick, move, size, number, copy and delete; its list picks a wave set's points. Shown while the project serves one of those missions" aria-pressed="false"><svg class="i"><use href="#i-exalt"/></svg><span>EXALT</span><kbd>Shift+T</kbd></button>
+            <div id="exaltFlyout" class="viewsub" role="group" aria-label="EXALT view"></div>
             <button id="editDiagonal" type="button" title="Diagonal cover view (Shift+C): the map's diagonal cover marks (a unit on a marked tile gets cover toward its corners, along the tile's diagonals), drawn over everything, to pick, turn, move and delete; new ones come from the Add panel (Diagonal cover). While it is on only marks are picked, never a piece" aria-pressed="false"><svg class="i"><use href="#i-diag"/></svg><span>Diagonal cover</span><kbd>Shift+C</kbd></button>
             <div id="diagonalFlyout" class="viewsub" role="group" aria-label="Diagonal cover view">
               <label class="check" title="The map's marks the project deletes, drawn pale and dashed: pick one to put it back (Reset)"><input id="diagonalShowDeleted" type="checkbox"> Deleted marks</label>

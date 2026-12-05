@@ -5213,7 +5213,8 @@ def check_spawn_edits(page):
         return skip('spawns', 'spawn edits: needs a map (not a preview) of an export with spawn points', whole=True)
     entries = page.evaluate('viewer.spawnAddEntries().map(e => e.name)')
     if not entries: return skip('spawns', 'spawn edits: the spawn family doesn\'t build on this server', whole=True)
-    assert set(entries) <= {'Pod', 'Meld point', 'No-spawn volume'} and 'No-spawn volume' in entries, entries
+    # (a map with a data recovery or covert extraction offers its Radar array too: browser_exalt.py)
+    assert set(entries) <= {'Pod', 'Meld point', 'No-spawn volume', 'Radar array'} and 'No-spawn volume' in entries, entries
     # a map with no no-spawn volume of its own (Act1_IntroLevel) offers a fresh one, which has no actor: the Add panel
     # opened on it threw before (18 November 2026)
     fresh = page.evaluate('''() => { const kept = viewer.data.spawns;
@@ -7353,6 +7354,11 @@ CHECKS = (
           'invisible ladders kept through a prefab: saved as ladder records, placed again as they were, a mirrored copy of the '
           'placed prefab at the mirrored places and facings, the builder changing one\'s animation, one carried to the Police '
           'Station', needs=('projects',), full=False),
+    Check('exalt', lambda c: __import__('browser_exalt').check_exalt(c.browser, c.page.url, open_viewer),
+          'the EXALT view (Bar, the Police Station and the Liquor Store): its row and Shift+T where a data recovery or covert '
+          'extraction is served; hold areas as boxes, picked inside, their face handles by Snap, floor tiles, turns and order; '
+          "the evac read-only; several markers picked, moved as one, box select; wave sets listed and picked; an array's "
+          "reinforcements, number, copy, delete and the Add panel's", needs=('projects',), full=False),
     Check('made-prefab', editing('made_prefab'), 'made pieces kept through a prefab', needs=('projects',), full=False),
     Check('modals', editing('modals'), 'dialogs keep the focus and the keys', full=False),
     Check('reset-all', editing('reset_all'), 'Reset all mends a broken piece', full=False),
@@ -7545,7 +7551,7 @@ ALL_RUNS = (
                                                                         'flags-gate,prepare-routes,car-part-delete,ladders,ladder-prefab']),
     dict(name='documents', map='URB_Bar', smoke=['--projects', '--only', 'documents']),
     dict(name='controls', map='URB_Bar', smoke=['--projects', '--only', 'step-pick,step-views,carried-copy,same-controls,rail-lists,'
-                                                                         'open-window,precache-pictures,car-parts']),
+                                                                         'open-window,precache-pictures,car-parts,exalt']),
     dict(name='police', map='URB_PoliceStation', smoke=['--projects', '--only', 'walls,looks,room-buttons,light-bar,free-handles,texture-mapping,'
                                                                           'floor-listing,wall-faces,flags-scenery-floor']),
     dict(name='temple', map='TempleShip', smoke=['--only', 'temple-interior,temple-look']),

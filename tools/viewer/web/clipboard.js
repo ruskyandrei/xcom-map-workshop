@@ -59,7 +59,7 @@ export function createClipboard({ $, actorPose, addedEffect, addedLight, addedOb
                                   setLightsShown, setNormalLights, setVolumeBox, spawnAddEntries, startSpawnPlacing,
                                   startZonePlacing, stopSpawnPlacing, stopWallDrawing, stopZonePlacing,
                                   unscaled, volumeBox, volumeCopy, world, zoneEntries, diagonalEntries, startDiagonalPlacing,
-                                  stopDiagonalPlacing, zoneClip, spawnClip, markClip, deleteZone, deleteSpawn, deletePicked }) {
+                                  stopDiagonalPlacing, zoneClip, spawnClip, markClip, deleteZone, deleteSpawn, deletePicked, deletePicks }) {
   // What the selection is now (moved pieces at their moved pose), with the pivot piece's game location and a name
   // for hints.
   function snapshot(selection = gizmo.selection(), own = ownSet) {
@@ -261,7 +261,7 @@ export function createClipboard({ $, actorPose, addedEffect, addedLight, addedOb
     if (!clip) return false;
     if (clip.why) { flashHint(`It isn't copied: ${clip.why}`); return true; }
     setClipboard({ ...clip, copied: true });
-    if (cut) { if (clip.thing === 'zone') deleteZone(); else if (clip.thing === 'spawn') deleteSpawn(pickedSpawn); else deletePicked(); }
+    if (cut) { if (clip.thing === 'zone') deleteZone(); else if (clip.thing === 'spawn') { if (clip.many) deletePicks(); else deleteSpawn(pickedSpawn); } else deletePicked(); }
     flashHint(`${cut ? 'Cut' : 'Copied'} ${clip.name} · Ctrl+V to place a copy`);
     return true;
   }

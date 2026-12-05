@@ -1,0 +1,355 @@
+"""The EXALT view (the EXALT missions plan; a view of its own since 5 December 2026), in the browser, on a test server:
+run through browser_smoke.py --only exalt on a server of its own, never the main one.
+
+- exalt (on URB_Bar, the Police Station's capture and hold and the Liquor Store's covert extraction):
+  - on Bar, which serves neither kind, the view's row and Shift+T are not there;
+  - on the Police Station, Shift+T turns the view on with the header's mission switched to its data recovery (capture and hold): its
+    two hold areas drawn as boxes, its arrays and reinforcement points, no pod; the Spawns view (Shift+U) shows none
+    of those and none of the level's own landing. A click inside a hold area's box picks it: its panel says its place
+    in the order, its box and the floor tiles it takes in (filled, as many as the compiler counts), Size dimmed; its
+    east face handle dragged two tiles with tile snap (whole tiles, one undo step, the hint counting the tiles) and
+    about 140 units with snap off (smoothly); its arrows move its group by whole tiles; Turns to capture typed, and
+    Second chosen (the other one first: one undo step), each written as the stream's override and undone; As the map
+    has it. The evac: read-only, no arrows, Delete leaving it, its panel saying it follows the landing. Two
+    reinforcement points Shift+clicked are picked together; their X arrow dragged moves both by the same whole tiles,
+    one undo step; box select (Enter) takes the markers inside; [ and Mirror leave a mission's points, the hint saying
+    why; Delete leaves them too.
+  - on the Liquor Store, the flyout lists the wave sets by what starts each with their point counts; a row's click
+    picks its points (ringed), Shift+click on another adds its; a reinforcement point's panel names its sets. An
+    array's panel names the reinforcements it calls; Select its points picks them; another number written as its
+    values, one undo step. Ctrl+D copies an array a tile east (an added record with its template), Delete takes the
+    copy away; Delete on the level's array writes it deleted (pale, Restore); the Add panel's Radar array placed with
+    a click. An array and a reinforcement point picked: Ctrl+D copies the array alone, the hint naming the point left.
+"""
+import re
+
+import browser_controls as bc
+import browser_walls as bw
+
+DEPTH = '() => viewer.gizmo.undoDepth()'
+EXALT_KINDS = {'capturePoint', 'radar', 'operative', 'dropIn', 'evac'}
+
+
+def hint_of(page):
+    return page.locator('#dragHint').text_content()
+
+
+def keys(page, *pressed):
+    page.evaluate('document.activeElement?.blur?.()')
+    for k in pressed:
+        page.keyboard.press(k)
+        page.wait_for_timeout(60)
+
+
+def spawns(page):
+    return page.evaluate('viewer.spawns()')
+
+
+def entry(page, key):
+    return next(s for s in spawns(page) if s['key'] == key)
+
+
+def stream_overrides(page):
+    return page.evaluate("viewer.editState().overrides.filter(o => o.target.level === 'stream')")
+
+
+def open_views(page):
+    """The Views list opened by the pointer on its button (the EXALT view's flyout is in it, under the view's row)."""
+    page.mouse.move(700, 500); page.wait_for_timeout(200)
+    b = page.evaluate("(() => { const r = document.querySelector('#viewsButton').getBoundingClientRect(); return [r.left, r.top, r.right, r.bottom]; })()")
+    page.mouse.move((b[0] + b[2]) / 2, (b[1] + b[3]) / 2); page.wait_for_timeout(400)
+    assert page.locator('#exaltFlyout').is_visible()
+
+
+def screen_point_inside(page, box, key):
+    """A screen point whose ray goes into the box `key` and near no marker (the camera put above it first)."""
+    page.evaluate('''b => { const c = [(b[0] + b[3]) / 2, (b[1] + b[4]) / 2, b[2]]; viewer.controls.target.set(c[0], c[2], c[1]);
+        viewer.camera.position.set(c[0] + 400, c[2] + 1100, c[1] + 700); viewer.camera.lookAt(c[0], c[2], c[1]); viewer.controls.update(); }''', box)
+    page.wait_for_timeout(300)
+    for fx in (0.2, 0.35, 0.65, 0.8, 0.5):
+        for fy in (0.25, 0.5, 0.75):
+            p = page.evaluate('p => viewer.screenOf(p)', [box[0] + (box[3] - box[0]) * fx, box[1] + (box[4] - box[1]) * fy, box[5]])
+            if not p: continue
+            picks = page.evaluate('([x, y]) => viewer.spawnPicksAt(x, y)', p)
+            if not picks['markers'] and picks['boxes'][:1] == [key]: return p
+    return None
+
+
+def check_exalt(browser, url, open_viewer):
+    errors, result = [], {}
+    base = url.split('?')[0]
+    # Bar: neither kind served, no row, no key
+    page = open_viewer(browser, base + '?map=URB_Bar', errors)
+    assert not page.evaluate('viewer.exaltServed()') and not page.evaluate('viewer.exaltRowShown()')
+    keys(page, 'Shift+T')
+    assert not page.evaluate('viewer.exaltOn()') and not page.evaluate('viewer.spawnsOn()')
+    page.close()
+    result['police'] = police_station(browser, base, open_viewer, errors)
+    result['liquor'] = liquor_store(browser, base, open_viewer, errors)
+    assert not errors, errors
+    return result
+
+
+def police_station(browser, base, open_viewer, errors):
+    page = open_viewer(browser, base + '?map=URB_PoliceStation', errors)
+    out = {}
+    assert page.evaluate('viewer.exaltServed()') and page.evaluate('viewer.exaltRowShown()')
+    page.locator('#mission').select_option('0')
+    keys(page, 'Shift+T')
+    assert page.evaluate('viewer.exaltOn()') and page.locator('#editExalt').get_attribute('aria-pressed') == 'true'
+    assert page.locator('#editSpawns').get_attribute('aria-pressed') == 'false'
+    label = page.evaluate("viewer.headerMissions().find(m => m.value === document.querySelector('#mission').value)?.label")
+    assert label == 'Data recovery', label
+    assert hint_of(page).startswith('EXALT view: 2 hold areas'), hint_of(page)
+    shown = [s for s in spawns(page) if s['marked']]
+    kinds = {s['kind'] for s in shown}
+    assert kinds <= EXALT_KINDS and {'capturePoint', 'radar', 'dropIn'} <= kinds, kinds
+    volumes = [s for s in shown if s['kind'] == 'capturePoint' and s['role'] == 'volume']
+    assert len(volumes) == 2 and all(v['box'] for v in volumes), volumes
+    stream = volumes[0]['stream']
+    out['shown'] = {k: sum(1 for s in shown if s['kind'] == k) for k in sorted(kinds)}
+    # the Spawns view: the level's pods, none of the EXALT view's parts, none of the level's own landing
+    keys(page, 'Shift+U')
+    assert page.evaluate('viewer.spawnsOn()') and not page.evaluate('viewer.exaltOn()')
+    landing = set(page.evaluate("s => (viewer.data.streams[s].landings ?? []).flatMap(l => (l.actors ?? []).map(a => a.path))", stream))
+    in_spawns = [s for s in spawns(page) if s['marked'] and s['stream'] == stream]
+    assert not any(s['kind'] in EXALT_KINDS for s in in_spawns), in_spawns
+    assert not any(s['actor'] in landing for s in spawns(page)), landing
+    keys(page, 'Shift+T')
+    assert page.evaluate('viewer.exaltOn()')
+    # a hold area: a click inside its box picks it; its panel, its floor tiles, Size dimmed
+    vol = volumes[0]
+    at = screen_point_inside(page, vol['box'], vol['key'])
+    assert at, 'no point inside the hold area clear of the markers'
+    page.mouse.move(*at); page.mouse.click(*at)
+    assert page.evaluate('viewer.pickedSpawn()') == vol['key'], page.evaluate('viewer.pickedSpawn()')
+    panel = page.evaluate('viewer.spawnPanelText()')
+    assert re.match(r'Hold area [12] of 2', panel['title']), panel
+    tiles = page.evaluate('k => viewer.holdTiles(k)', vol['key'])
+    assert tiles and f'it takes in {len(tiles)} floor tile' in panel['info'], (len(tiles), panel['info'])
+    assert 'Turns to capture' in panel['edit'] and 'First' in panel['edit'] and 'Second' in panel['edit'], panel
+    assert 'dim' in page.locator('#editSize').get_attribute('class')
+    out['tiles'] = len(tiles)
+    # its east face: whole tiles with tile snap, one undo step; smoothly with snap off
+    snap0 = page.evaluate('viewer.gizmo.snap')
+    page.evaluate("viewer.setSnapMode('tile')")
+    page.wait_for_timeout(100)
+    handles = page.evaluate('viewer.spawnVolumeHandles()')
+    assert handles and sorted(handles) == ['x0', 'x1', 'y0', 'y1', 'z0', 'z1'], handles
+    b0 = vol['box']
+    mid = [(b0[1] + b0[4]) / 2, (b0[2] + b0[5]) / 2]
+
+    def drag_east(units):
+        h = page.evaluate('viewer.spawnVolumeHandles()')['x1']
+        a = page.evaluate('p => viewer.screenOf(p)', [b0[3], *mid])
+        b = page.evaluate('p => viewer.screenOf(p)', [b0[3] + units, *mid])
+        page.mouse.move(*h)
+        page.mouse.down(); page.mouse.move(h[0] + b[0] - a[0], h[1] + b[1] - a[1], steps=12)
+        words = hint_of(page)
+        page.mouse.up()
+        return entry(page, vol['key'])['box'], words
+    depth = page.evaluate(DEPTH)
+    now, words = drag_east(192)
+    assert all(abs(now[k] - b0[k] - (192 if k == 3 else 0)) < 1e-2 for k in range(6)), (b0, now)
+    assert 'floor tile' in words, words
+    assert page.evaluate(DEPTH) == depth + 1
+    assert [o['box'] for o in stream_overrides(page) if o['target']['actor'] == vol['actor']] == [now], stream_overrides(page)
+    keys(page, 'Control+z')
+    assert not page.evaluate('viewer.spawnEdits()')
+    page.evaluate("viewer.setSnapMode('off')")
+    page.evaluate('k => viewer.pickSpawn(k)', vol['key'])
+    page.wait_for_timeout(100)
+    now, _ = drag_east(140)
+    grown = now[3] - b0[3]
+    assert 115 < grown < 165 and min(grown % 24, 24 - grown % 24) > 0.01, (b0, now)
+    keys(page, 'Control+z')
+    assert not page.evaluate('viewer.spawnEdits()')
+    page.evaluate('s => viewer.setSnapMode(s)', snap0)
+    # its arrows move its group by whole tiles
+    page.evaluate('k => viewer.pickSpawn(k)', vol['key'])
+    assert page.evaluate('viewer.missionGizmo().enabled')
+    assert page.evaluate('v => viewer.moveMissionGroup(v.stream, v.actor, [96, 0, 0])', vol)
+    assert abs(entry(page, vol['key'])['box'][0] - b0[0] - 96) < 1e-3
+    keys(page, 'Control+z')
+    # Turns to capture typed; Second chosen (the other first), one undo step; As the map has it
+    page.evaluate('k => viewer.pickSpawn(k)', vol['key'])
+    field = page.locator('#spawnEdit .valuepair input')
+    field.fill('4'); field.press('Enter')
+    mine = lambda: next((o for o in stream_overrides(page) if o['target']['actor'] == vol['actor']), None)      # noqa: E731
+    assert mine() and mine()['values'] == {'turnsToCapture': 4}, stream_overrides(page)
+    seq = 0 if panel['title'].startswith('Hold area 1') else 1
+    depth = page.evaluate(DEPTH)
+    page.locator('#spawnEdit .seg button', has_text='Second' if seq == 0 else 'First').click()
+    assert page.evaluate(DEPTH) == depth + 1
+    values = {o['target']['actor']: o.get('values') for o in stream_overrides(page)}
+    other = next(v for v in volumes if v['key'] != vol['key'])
+    assert values[vol['actor']].get('sequence') == 1 - seq and values[other['actor']] == {'sequence': seq}, values
+    assert page.evaluate('viewer.spawnPanelText()')['title'].startswith(f'Hold area {2 - seq} of 2')
+    keys(page, 'Control+z')
+    assert mine()['values'] == {'turnsToCapture': 4} and len(stream_overrides(page)) == 1, stream_overrides(page)
+    page.locator('#spawnEdit button', has_text='As the map has it').click()
+    assert not stream_overrides(page), stream_overrides(page)
+    keys(page, 'Control+z', 'Control+z')
+    assert not stream_overrides(page)
+    # the evac: read-only, no arrows, Delete leaves it
+    evac = next((s for s in shown if s['kind'] == 'evac'), None)
+    if evac:
+        page.evaluate('k => viewer.pickSpawn(k)', evac['key'])
+        panel = page.evaluate('viewer.spawnPanelText()')
+        assert panel['title'] == 'The evac' and 'follows the landing' in panel['info'], panel
+        assert not page.evaluate('viewer.missionGizmo().enabled')
+        depth = page.evaluate(DEPTH)
+        keys(page, 'Delete')
+        assert page.evaluate(DEPTH) == depth and not page.evaluate('viewer.spawnEdits()')
+        out['evac'] = True
+    # two reinforcement points Shift+clicked; their arrow moves both by whole tiles, one undo step
+    page.evaluate('viewer.pickSpawn(null)')
+    points = [s for s in shown if s['kind'] == 'dropIn']
+    bw.look_at(page, points[0]['at'])
+    pair = clickable_pair(page, points)
+    assert pair, 'no two reinforcement points apart on the screen'
+    for i, (key, xy) in enumerate(pair):
+        page.mouse.move(*xy)
+        if i == 0: page.mouse.click(*xy)
+        else: page.keyboard.down('Shift'); page.mouse.click(*xy); page.keyboard.up('Shift')
+    assert sorted(page.evaluate('viewer.spawnPicks()')) == sorted(k for k, _ in pair), page.evaluate('viewer.spawnPicks()')
+    assert page.evaluate('viewer.spawnPanelText()')['title'] == '2 picked: 2 drop-in points', page.evaluate('viewer.spawnPanelText()')
+    before = {k: entry(page, k)['at'] for k, _ in pair}
+    bw.look_at(page, page.evaluate('viewer.missionGizmo().at'))
+    depth = page.evaluate(DEPTH)
+    x, y, ux, uy = bc.arrow(page, page.evaluate('viewer.missionGizmo().at'), 'viewer.missionGizmo().axis')
+    page.mouse.move(x, y); page.mouse.down(); page.mouse.move(x + ux * 160, y + uy * 160, steps=10); page.mouse.up()
+    page.wait_for_timeout(150)
+    moved = [[entry(page, k)['at'][i] - before[k][i] for i in range(3)] for k, _ in pair]
+    # (to a hundredth: the map keeps -863.9998 for -864)
+    assert all(abs(a - b) < 1e-2 for a, b in zip(*moved)) and abs(moved[0][0]) > 90 and abs(moved[0][0] / 96 - round(moved[0][0] / 96)) < 1e-3, moved
+    assert page.evaluate(DEPTH) == depth + 1
+    keys(page, 'Control+z')
+    assert not page.evaluate('viewer.spawnEdits()')
+    # [ and Mirror leave a mission's points, the hint saying why; Delete leaves them
+    keys(page, '[')
+    assert hint_of(page).startswith('Nothing turned'), hint_of(page)
+    keys(page, 'Alt+X')
+    assert hint_of(page).startswith('Nothing mirrored'), hint_of(page)
+    keys(page, 'Delete')
+    assert "mission's object" in hint_of(page) and page.evaluate(DEPTH) == depth, hint_of(page)
+    # box select takes the markers inside
+    a, b = (entry(page, k)['at'] for k, _ in pair)
+    page.evaluate('viewer.pickSpawn(null)')
+    page.evaluate('b => viewer.setPickBox(b)', [min(a[0], b[0]) - 20, min(a[1], b[1]) - 20, min(a[2], b[2]) - 20,
+                                                 max(a[0], b[0]) + 20, max(a[1], b[1]) + 20, max(a[2], b[2]) + 20])
+    inside = page.locator('#boxBarText').inner_text()
+    assert re.match(r'\d+ inside: ', inside), inside
+    keys(page, 'Enter')
+    picked = page.evaluate('viewer.spawnPicks()')
+    assert {k for k, _ in pair} <= set(picked), (picked, pair)
+    out['boxed'] = len(picked)
+    page.evaluate('viewer.pickSpawn(null)')
+    keys(page, 'Shift+T')
+    assert not page.evaluate('viewer.exaltOn()') and not page.evaluate('viewer.spawnsOn()')
+    page.close()
+    return out
+
+
+def clickable_pair(page, points):
+    """Two markers whose screen points are on the canvas, apart, each the nearest marker to its own point."""
+    found = []
+    for s in spawns(page):
+        if s['key'] not in {p['key'] for p in points} or not s['screen']: continue
+        x, y = s['screen']
+        if not (40 < x < 1200 and 80 < y < 900): continue
+        if page.evaluate('([x, y]) => viewer.spawnPicksAt(x, y)', [x, y])['markers'][:1] != [s['key']]: continue
+        if any(abs(x - fx) + abs(y - fy) < 40 for _, (fx, fy) in found): continue
+        found.append((s['key'], (x, y)))
+        if len(found) == 2: return found
+    return None
+
+
+def liquor_store(browser, base, open_viewer, errors):
+    page = open_viewer(browser, base + '?map=URB_LiquorStore', errors)
+    out = {}
+    page.evaluate('viewer.setExaltShown(true)')
+    assert page.evaluate('viewer.exaltOn()')
+    label = page.evaluate("viewer.headerMissions().find(m => m.value === document.querySelector('#mission').value)?.label")
+    assert label == 'Covert extraction', label
+    shown = [s for s in spawns(page) if s['marked']]
+    arrays = [s for s in shown if s['kind'] == 'radar' and s['layer'] == 'stream']
+    assert len(arrays) >= 2, arrays
+    # the wave sets by what starts each, a row's click picking its points (ringed); Shift+click adds another's
+    rows = [r for r in page.evaluate('viewer.exaltFlyout()') if r['set']]
+    assert rows and any(r['text'].startswith('By turns') for r in rows) and any(r['text'].startswith('Array ') for r in rows), rows
+    out['sets'] = [r['text'] for r in rows]
+    open_views(page)
+    page.locator(f'#exaltFlyout button[data-set="{rows[0]["set"]}"]').click()
+    count = int(rows[0]['count'])
+    picked = page.evaluate('viewer.spawnPicks()')
+    assert len(picked) == count and page.evaluate('viewer.pickedWaveSet()') == rows[0]['set'], (picked, rows[0])
+    ringed = page.evaluate('viewer.spawnLayer.children.filter(m => m.userData.ring).map(m => m.userData.spawn)')
+    assert sorted(ringed) == sorted(picked), (ringed, picked)
+    assert page.locator(f'#exaltFlyout button[data-set="{rows[0]["set"]}"]').get_attribute('class') == 'on'
+    page.locator(f'#exaltFlyout button[data-set="{rows[1]["set"]}"]').click(modifiers=['Shift'])
+    more = page.evaluate('viewer.spawnPicks()')
+    page.mouse.move(700, 500)
+    assert set(picked) < set(more), (picked, more)
+    # a reinforcement point's panel names its sets
+    page.evaluate('k => viewer.pickSpawn(k)', picked[0])
+    info = page.evaluate('viewer.spawnPanelText()')['info']
+    assert 'Wave sets' in info and rows[0]['text'] in info, info
+    # an array: its reinforcements, Select its points, another number
+    arr = arrays[0]
+    page.evaluate('k => viewer.pickSpawn(k)', arr['key'])
+    panel = page.evaluate('viewer.spawnPanelText()')
+    assert 'Its reinforcements' in panel['info'] and 'Select its points' in panel['edit'], panel
+    page.locator('#spawnEdit button', has_text='Select its points').click()
+    assert len(page.evaluate('viewer.spawnPicks()')) > 1 and page.evaluate('viewer.pickedWaveSet()'), page.evaluate('viewer.spawnPicks()')
+    page.evaluate('k => viewer.pickSpawn(k)', arr['key'])
+    select = page.locator('#spawnEdit select')
+    numbers = select.evaluate('s => [...s.options].map(o => o.value)')
+    now = select.input_value()
+    other = next(n for n in numbers if n != now)
+    depth = page.evaluate(DEPTH)
+    select.select_option(other)
+    assert page.evaluate(DEPTH) == depth + 1
+    assert [o['values'] for o in stream_overrides(page)] == [{'array': int(other)}], stream_overrides(page)
+    keys(page, 'Control+z')
+    assert not stream_overrides(page)
+    # Ctrl+D: a copy a tile east, an added record; Delete takes the copy away
+    page.evaluate('k => viewer.pickSpawn(k)', arr['key'])
+    keys(page, 'Control+d')
+    copy = page.evaluate('viewer.pickedSpawn()')
+    c = entry(page, copy)
+    assert c['layer'] == 'added' and c['marked'] and abs(c['at'][0] - arr['at'][0] - 96) < 1e-3, c
+    added = page.evaluate("viewer.editState().added.filter(a => a.kind === 'radar')")
+    assert len(added) == 1 and added[0]['from'] == {'package': arr['stream'], 'level': 'stream', 'actor': arr['actor']}, added
+    keys(page, 'Delete')
+    assert not page.evaluate("viewer.editState().added.filter(a => a.kind === 'radar')")
+    # Delete on the level's array: written deleted, drawn pale, Restore
+    page.evaluate('k => viewer.pickSpawn(k)', arr['key'])
+    keys(page, 'Delete')
+    assert [o.get('deleted') for o in stream_overrides(page)] == [True], stream_overrides(page)
+    assert entry(page, arr['key'])['marked'] and entry(page, arr['key'])['deleted']
+    page.evaluate('k => viewer.pickSpawn(k)', arr['key'])
+    page.locator('#spawnEdit button', has_text='Restore').click()
+    assert not stream_overrides(page), stream_overrides(page)
+    keys(page, 'Control+z', 'Control+z')
+    assert not stream_overrides(page)
+    # the Add panel's Radar array, placed with a click
+    assert 'Radar array' in page.evaluate('viewer.spawnAddEntries().map(e => e.name)')
+    page.evaluate('viewer.pickSpawn(null)')
+    bw.look_at(page, arr['at'])
+    page.evaluate("viewer.startSpawnPlacing('radar')")
+    x, y = page.evaluate("(() => { const r = viewer.renderer.domElement.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; })()")
+    page.mouse.click(x + 60, y + 30)
+    added = page.evaluate("viewer.editState().added.filter(a => a.kind === 'radar')")
+    assert len(added) == 1 and entry(page, page.evaluate('viewer.pickedSpawn()'))['layer'] == 'added', added
+    keys(page, 'Control+z')
+    # an array and a reinforcement point picked: Ctrl+D copies the array alone, the hint naming the point left
+    point = next(s for s in shown if s['kind'] == 'dropIn')
+    page.evaluate('ks => viewer.pickSpawns(ks)', [arr['key'], point['key']])
+    keys(page, 'Control+d')
+    assert len(page.evaluate("viewer.editState().added.filter(a => a.kind === 'radar')")) == 1
+    assert 'drop-in point not copied' in hint_of(page), hint_of(page)
+    keys(page, 'Control+z')
+    out['arrays'] = len(arrays)
+    page.close()
+    return out

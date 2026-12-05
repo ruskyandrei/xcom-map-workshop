@@ -122,9 +122,10 @@ function drawDiagonalIcon(canvas) {
   g.restore();
 }
 // A new spawn point's icon (spawns_wiring.js spawnAddEntries): the Spawns view's marker, an orange ring for a pod, a
-// green dot for a Meld point and a grey box for a no-spawn volume, in its halo
+// green dot for a Meld point and a grey box for a no-spawn volume, in its halo; the EXALT view's violet gem for a radar
+// array
 function drawSpawnIcon(canvas, kind) {
-  const g = canvas.getContext('2d'), s = canvas.width, colour = { pod: '#ff9f43', noSpawn: '#8a94a6' }[kind] ?? '#20bf6b';
+  const g = canvas.getContext('2d'), s = canvas.width, colour = { pod: '#ff9f43', noSpawn: '#8a94a6', radar: '#a55eea' }[kind] ?? '#20bf6b';
   g.fillStyle = '#1f2a33'; g.fillRect(0, 0, s, s);
   g.save(); g.scale(s / 48, s / 48);
   g.strokeStyle = colour; g.globalAlpha = 0.45; g.lineWidth = 3;
@@ -135,6 +136,8 @@ function drawSpawnIcon(canvas, kind) {
     g.lineWidth = 2.5; g.globalAlpha = 0.25; g.fillStyle = colour; g.fillRect(14, 16, 20, 16); g.globalAlpha = 1;
     g.strokeRect(14, 16, 20, 16); g.beginPath(); g.moveTo(14, 16); g.lineTo(19, 11); g.lineTo(39, 11); g.lineTo(34, 16);
     g.moveTo(39, 11); g.lineTo(39, 27); g.lineTo(34, 32); g.stroke();
+  } else if (kind === 'radar') {
+    g.fillStyle = colour; g.beginPath(); g.moveTo(24, 13); g.lineTo(33, 24); g.lineTo(24, 35); g.lineTo(15, 24); g.closePath(); g.fill();
   } else { g.fillStyle = colour; g.beginPath(); g.arc(24, 24, 8, 0, Math.PI * 2); g.fill(); }
   g.restore();
 }

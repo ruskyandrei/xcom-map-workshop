@@ -51,6 +51,14 @@ for controls, a new style) writes the pattern here in the same commit.
     each storey's line and an arrow at its foot along its facing, in a colour nothing else has (periwinkle); picked, its
     end tiles are marked as a ladder's are and one white handle on a stem at its top sizes its height. Its Animation
     and Height stand in its section of the piece panel.
+  - A hold area (since 5 December 2026): its box, tinted by its place in the mission's order (violet first, orchid
+    second), picked by a click inside it in the EXALT view as a no-spawn volume is in the Spawns view; picked, the
+    floor tiles it takes in are filled in its tint and its white face handles size it in the Snap setting's steps (the
+    game reads it as it stands). Several markers of the Spawns or EXALT view are picked by Shift or Ctrl+click and box
+    select, and the wave set a row of the EXALT view's list picked is ringed in the accent colour.
+  - A view that applies to some projects only (the EXALT view, while the project serves a data recovery or covert
+    extraction) has its row in the Views list and its key only while it applies; when it stops, the view goes back to
+    Normal.
 - A check that a new handle or marker can be seen and clicked is made with other things around it (a busy map, several
   things picked), not on an empty one.
 
