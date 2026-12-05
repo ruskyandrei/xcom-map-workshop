@@ -746,7 +746,7 @@ const landingLayer = new THREE.Group(); world.add(landingLayer);
 // mode), the picked ones' panel and gizmo, the project's moves and edits of spawn points and mission objects, and the
 // spawn rule.
 const { addedTemplateOf, arrayTemplate, boxEdit, boxEdited, deletedMoves, editLevel, levelArray, movedPicks, movePicks,
-        pickSpawns, placeClips, sequenceNow, shownSpawns, spawnDeletable, spawnDonor, spawnFacing, stateKeyOf, togglePick,
+        pickSpawns, placeClips, placedLevel, placeHit, sequenceNow, shownSpawns, spawnDeletable, spawnDonor, spawnFacing, stateKeyOf, togglePick,
         unmirroredWhy,
         spawnClip, baseSpawnOf, bombHelperFix, copySpawn, deleteSpawn, editBaseSpawn, editedCopies,
         editedSpawns, editSpawnCopy, loadSpawnRules, missionFloorLost, missionGizmo, missionGizmoWanted, missionKey,
@@ -767,7 +767,9 @@ const { addedTemplateOf, arrayTemplate, boxEdit, boxEdited, deletedMoves, editLe
   zoneHit: (clientX, clientY) => zoneHit(clientX, clientY), zoneState: () => zoneState(),
   // (the selection's and the EXALT view's, made just below: called through)
   copyPicks: delta => copyPicks(delta), mirrorPicks: (axis, copy) => mirrorPicks(axis, copy), picksClip: () => picksClip(),
-  picksPanel: () => picksPanel(), exaltSection: (e, line) => exaltSection(e, line), markersDrawn: () => markersDrawn() });
+  picksPanel: () => picksPanel(), exaltSection: (e, line) => exaltSection(e, line), markersDrawn: () => markersDrawn(),
+  exaltHidden: e => exaltHidden(e), exaltPlace: (placing, clientX, clientY) => exaltPlace(placing, clientX, clientY),
+  pointColours: e => pointColours(e) });
 // Several markers picked in the Spawns and EXALT views (spawn_selection.js; the EXALT missions plan, D-1): their clip,
 // copies, delete, turns, Mirror, box select's take and their panel; right after the Spawns view, whose functions it is
 // given (nothing of it runs as the page loads).
@@ -775,16 +777,17 @@ const { boxCandidates: spawnBoxCandidates, copyPicks, deletePicks, mirrorPicks, 
         turnPicks } = createSpawnSelection({
   $, deletedMoves, editedCopies, editedSpawns, flashHint, gizmo, pickSpawns, placeClips, projectsAvailable, setMissionMoves,
   shownSpawns, spawnAt, spawnClip, spawnDeleted, spawnEntry, spawnFacing, spawnMovable, stateKeyOf, TURNED_KINDS, unmirroredWhy });
-// The EXALT view (exalt_wiring.js; the EXALT missions plan): its switch and row, its flyout (the wave sets, an added
-// mission's placing and Points onto the map), its parts' panel sections and a hold area's floor tiles; after the
-// Spawns view and the selection, whose functions it is given (its hold tiles' layer is made as the page loads, after
-// the spawn markers').
-const { exaltOn, exaltSection, exaltServed, holdBoxWords, holdTilesOf, markersDrawn, pickWaveSet, pointsOntoMap, setExaltShown,
-        syncExaltRow } = createExaltWiring({
-  $, arrayTemplate, boxOf, copySpawn, deleteSpawn, editLevel, flashHint, gizmo, headerMissions, movedPicks, pickSpawns,
-  projectsAvailable, sequenceNow, setMissionMoves, setSpawnsShown, shownSpawns, spawnAt, spawnBoxNow, spawnDeleted, spawnDonor,
-  spawnEntry, stateKeyOf, streamObjects, tileCorner, world,
+// The EXALT view (exalt_wiring.js; the EXALT missions plan and its stages plan): its switch and row, its list (what
+// the mission needs and its reinforcements' stages), the list's place modes, an added mission's parts drawn once
+// placed, a point's stage colours, its parts' panel sections and a hold area's floor tiles; after the Spawns view and
+// the selection, whose functions it is given (its hold tiles' layer is made as the page loads, after the spawn markers').
+const { exaltHidden, exaltOn, exaltPlace, exaltSection, exaltServed, holdBoxWords, holdTilesOf, listNow: exaltListNow, markersDrawn,
+        pickWaveSet, pointColours, setExaltShown, startExaltPlacing, syncExaltRow } = createExaltWiring({
+  $, arrayTemplate, copySpawn, deleteSpawn, editLevel, flashHint, gizmo, headerMissions, pickSpawns, placedLevel, placeHit,
+  placeMissionGizmo, projectsAvailable, renderer, sequenceNow, setMissionMoves, setPickedSpawn, setSpawnsShown, shownSpawns,
+  spawnAt, spawnBoxNow, spawnDeleted, spawnDonor, spawnEntry, startSpawnPlacing, stopSpawnPlacing, streamObjects, world,
   // (made further down: called through)
+  groundAt: (x, y, fromZ) => groundAt(x, y, fromZ),
   lightButton: () => lightButton(), numberField: (parent, label, value, options) => numberField(parent, label, value, options),
   setZonesShown: on => setZonesShown(on), placeLevelZone: id => placeLevelZone(id), zoneState: () => zoneState() });
 
@@ -1134,8 +1137,8 @@ async function startScene({ parameters, familiesAsked, mapName, opening }) {
     sun, syncSpawnFilters, takePickBox, updateTileGrid, volumeBox, wallHandlePoint, wallHandlesNow, wallState,
     world, zoneGizmo, zoneGizmoHelper, zoneHit, zoneProxy, zonesNow,
     // (the EXALT view and several markers picked: the EXALT missions plan)
-    copyPicks, deletePicks, editLevel, exaltOn, exaltServed, holdTilesOf, mirrorPicks, pickSpawns, pickWaveSet, pointsOntoMap,
-    setExaltShown, togglePick, turnPicks, zoneState });
+    copyPicks, deletePicks, editLevel, exaltListNow, exaltOn, exaltServed, holdTilesOf, mirrorPicks, pickSpawns, pickWaveSet,
+    setExaltShown, startExaltPlacing, togglePick, turnPicks, zoneState });
   // every refresh the edit hub's runs list is registered by now (edit_hub.js): a lost one fails here, not silently
   checkHub();
 }

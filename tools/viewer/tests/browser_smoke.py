@@ -7357,8 +7357,9 @@ CHECKS = (
     Check('exalt', lambda c: __import__('browser_exalt').check_exalt(c.browser, c.page.url, open_viewer),
           'the EXALT view (Bar, the Police Station and the Liquor Store): its row and Shift+T where a data recovery or covert '
           'extraction is served; hold areas as boxes, picked inside, their face handles by Snap, floor tiles, turns and order; '
-          "the evac read-only; several markers picked, moved as one, box select; wave sets listed and picked; an array's "
-          "reinforcements, number, copy, delete and the Add panel's", needs=('projects',), full=False),
+          "the evac read-only; several markers picked, moved as one, box select; the list (the parts needed, the stages as waves) "
+          "and its place modes on an added mission; an array's reinforcements, number, copy, delete and the Add panel's",
+          needs=('projects',), full=False),
     Check('made-prefab', editing('made_prefab'), 'made pieces kept through a prefab', needs=('projects',), full=False),
     Check('modals', editing('modals'), 'dialogs keep the focus and the keys', full=False),
     Check('reset-all', editing('reset_all'), 'Reset all mends a broken piece', full=False),

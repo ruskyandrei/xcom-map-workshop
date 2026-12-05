@@ -1,6 +1,7 @@
 // A mission level's objects as a project edits them beyond a move (the EXALT missions plan, Parts C, D, E and F): a hold
-// area's box and values, an array's number, an array deleted, an array added, the floor tiles a hold area takes in and
-// a donor's points put onto the map. The compiler's side is tools/editor/stream_edits.py and compiler.stream_override;
+// area's box and values, an array's number, an array or a reinforcement point deleted, an array or a point added (the
+// EXALT stages plan), the floor tiles a hold area takes in. The compiler's side is tools/editor/stream_edits.py and
+// compiler.stream_override;
 // the records written here are the ones it reads. Pure: spawns_wiring.js and exalt_wiring.js draw and wire them
 // (stream_records_test.mjs).
 //
@@ -11,8 +12,11 @@
 //   the volume over it, unturned (stream_copy.box_volume); a box only moved with its group is a move, not a box;
 // - values: what the project sets: a hold area's turnsToCapture (1 to 9) and sequence (0 first, 1 second), a covert
 //   extraction array's `array` (the number of one of its level's reinforcement sets);
-// - deleted: an array taken out of the level's copy.
-// An array added (F1): { stream, actor, added: { id, from }, location, rotation, values? }, kept under its own key.
+// - deleted: an array or a reinforcement point taken out of the level's copy (a point's wave sets then written anew
+//   without it: the EXALT stages plan, D8).
+// An array added (F1): { stream, actor, added: { id, from }, location, rotation, values? }, kept under its own key; a
+// reinforcement point added (the EXALT stages plan, A2) the same with the wave set it serves: added: { id, from, stage:
+// { system, set } }.
 import { arraySetNumber } from './missions.js';
 
 // a hold area's values and their ranges (stream_edits.TURNS_RANGE and SEQUENCES)
@@ -71,6 +75,8 @@ export function streamEntry(stream, o, before, { delta = [0, 0, 0], box = null, 
                  ...(Object.keys(kept).length ? { values: kept } : {}) };
   return sized || next.values || !near3(location, o.location) || !next.rotation.every((v, k) => v === rotationOf(o)[k]) ? next : null;
 }
+/** Whether a level object can be deleted by itself: an array (F2), a reinforcement point (the EXALT stages plan, D8). */
+export const deletable = o => o?.kind === 'radar' || o?.kind === 'dropIn';
 /** A level object's override (the project's `overrides` record; compiler.stream_override): deleted alone; else its
  * box where it is sized (the Build places the volume by its box), else its place where it moved; its values where it
  * has any. */
@@ -90,7 +96,7 @@ export function streamOverride(o, entry) {
  * that the compiler takes (an array's number among `numbers`, its level's sets), or a mix of them. */
 export function streamEntryOf(stream, o, record, numbers = []) {
   const keys = Object.keys(record);
-  if (record.deleted === true) return o.kind === 'radar' && keys.every(k => ['target', 'deleted'].includes(k)) ? streamEntry(stream, o, null, { deleted: true }) : null;
+  if (record.deleted === true) return deletable(o) && keys.every(k => ['target', 'deleted'].includes(k)) ? streamEntry(stream, o, null, { deleted: true }) : null;
   if (keys.some(k => !['target', 'location', 'rotation', 'box', 'values'].includes(k))) return null;
   const placed = record.location !== undefined || record.rotation !== undefined;
   if (placed && !(finite3(record.location) && whole3(record.rotation))) return null;
@@ -114,17 +120,21 @@ export function addedArray(stream, template, { id, actor, location, rotation, va
   return { stream, actor, added: { id, from: template.actor }, location: location.map(tidy), rotation: rotation.map(v => Math.round(v)),
            ...(Number.isInteger(n) && n !== template.array ? { values: { array: n } } : {}) };
 }
-/** An added array's edit moved by `delta`, or given a number (`array`: its template's, or undefined, takes it away). */
-export function movedAdded(entry, template, { delta = [0, 0, 0], array } = {}) {
+/** An added array's or point's edit moved by `delta`; an array's given a number (`array`: its template's, or undefined,
+ * takes it away), a point's a wave set (`stage`). */
+export function movedAdded(entry, template, { delta = [0, 0, 0], array, stage } = {}) {
+  const location = entry.location.map((v, k) => v + delta[k]);
+  if (entry.added.stage) return addedPoint(entry.stream, template, { id: entry.added.id, actor: entry.actor, location, rotation: entry.rotation, stage: stage ?? entry.added.stage });
   const values = array === undefined ? entry.values ?? null : array === template.array || array === null ? null : { array };
-  return { ...addedArray(entry.stream, template, { id: entry.added.id, actor: entry.actor, location: entry.location.map((v, k) => v + delta[k]),
-                                                   rotation: entry.rotation, values }) };
+  return { ...addedArray(entry.stream, template, { id: entry.added.id, actor: entry.actor, location, rotation: entry.rotation, values }) };
 }
-/** An added array's record (the project's `added`; stream_edits.stream_add): {id, actor, kind, from, location, rotation,
- * values?}. */
-export function addedArrayRecord(entry) {
-  return { id: entry.added.id, actor: entry.actor, kind: 'radar', from: { package: entry.stream, level: 'stream', actor: entry.added.from },
-           location: [...entry.location], rotation: [...entry.rotation], ...(entry.values ? { values: { ...entry.values } } : {}) };
+/** An added array's or point's record (the project's `added`; stream_edits.stream_add): {id, actor, kind, from,
+ * location, rotation, values?} (an array's kind 'radar'), or with `stage` (a point's kind 'dropIn'). */
+export function addedRecord(entry) {
+  const point = Boolean(entry.added.stage);
+  return { id: entry.added.id, actor: entry.actor, kind: point ? 'dropIn' : 'radar', from: { package: entry.stream, level: 'stream', actor: entry.added.from },
+           location: [...entry.location], rotation: [...entry.rotation], ...(point ? { stage: { ...entry.added.stage } } : {}),
+           ...(entry.values ? { values: { ...entry.values } } : {}) };
 }
 /** A saved added array's edit, or null where the page doesn't take it (carried back unchanged): its template one of
  * its level's arrays, an id, a name, a whole place and at most a number among `numbers`. */
@@ -138,6 +148,26 @@ export function addedArrayEntryOf(template, record, numbers = []) {
   if (values !== undefined && !(values && Object.keys(values).length === 1 && valueOk('array', values.array, numbers))) return null;
   return addedArray(from.package, template, { id: record.id, actor: record.actor, location: record.location, rotation: record.rotation,
                                               values: values ?? null });
+}
+
+// ---------------------------------------------------------------- reinforcement points added (the EXALT stages plan, A2)
+/** An added reinforcement point's edit: a copy of level drop-in point `template` in `stream`, at its place, serving wave
+ * set `stage` ({system, set}: one of its level's). */
+export function addedPoint(stream, template, { id, actor, location, rotation, stage }) {
+  return { stream, actor, added: { id, from: template.actor, stage: { system: stage.system, set: stage.set } }, location: location.map(tidy),
+           rotation: rotation.map(v => Math.round(v)) };
+}
+/** A saved added point's edit, or null where the page doesn't take it (carried back unchanged): its template one of its
+ * level's drop-in points, an id, a name, a whole place and a stage among its level's wave sets (`sets`). */
+export function addedPointEntryOf(template, record, sets = []) {
+  const from = record.from, stage = record.stage;
+  if (!template || template.kind !== 'dropIn' || record.kind !== 'dropIn' || typeof record.id !== 'string' || !record.id
+      || typeof record.actor !== 'string' || !from || from.level !== 'stream' || typeof from.package !== 'string'
+      || !finite3(record.location) || !whole3(record.rotation)
+      || Object.keys(record).some(k => !['id', 'actor', 'kind', 'from', 'location', 'rotation', 'stage'].includes(k))) return null;
+  if (!stage || typeof stage !== 'object' || Object.keys(stage).length !== 2
+      || !sets.some(s => s.system === stage.system && s.set === stage.set)) return null;
+  return addedPoint(from.package, template, { id: record.id, actor: record.actor, location: record.location, rotation: record.rotation, stage });
 }
 
 // ---------------------------------------------------------------- hold areas (Part C, F3)
@@ -167,53 +197,4 @@ export function standingTiles(tiles, sz = 64) {
     (tops.get(k) ?? tops.set(k, []).get(k)).push(f.location[2]);
   }
   return tiles.filter(f => !tops.get(`${f.tile[0]},${f.tile[1]}`).some(z => z > f.location[2] && z - f.location[2] < sz));
-}
-
-// ---------------------------------------------------------------- a donor's points onto the map (D-4)
-/** Why a point stands where it can't be used ('' where it can): off the map's grid, over no floor (its tile and the one
- * under it have none), or inside a piece (`inside(point)`). tiles: a Set of 'x,y,z' floor tiles; grid: {corner (the
- * game's tile corner), size, dimensions}. */
-export function misplaced(point, tiles, grid, inside = () => false) {
-  const t = tileOf(point, grid), d = grid.dimensions;
-  if (d && (t[0] < 0 || t[1] < 0 || t[0] >= d[0] || t[1] >= d[1])) return 'off the map\'s grid';
-  if (!tiles.has(`${t[0]},${t[1]},${t[2]}`) && !tiles.has(`${t[0]},${t[1]},${t[2] - 1}`)) return 'over no floor';
-  return inside(point) ? 'inside a piece' : '';
-}
-const tileOf = (p, grid) => { const [cx, cy, cz] = grid.corner, [sx, sy, sz] = grid.size ?? [96, 96, 64];
-  return [Math.floor((p[0] - cx) / sx), Math.floor((p[1] - cy) / sy), Math.floor((p[2] - cz) / sz)]; };
-/** The moves that put each of `points` ([{key, location}]) standing where it can't be used onto the nearest free
- * floor tile: [{key, delta}], each delta whole tiles across and whole levels up (a point keeps its place within its
- * tile, at its new tile's level), nearest across first, then by levels; a tile is free where no other point stands
- * (the points that stand well, and `taken`: more 'x,y,z' tiles held) and nothing is inside (`inside`). Points that stand
- * well are left. floorTiles: [{tile}] the floor tiles that stay. */
-export function ontoMap(points, floorTiles, grid, { taken = new Set(), inside = () => false } = {}) {
-  const tiles = new Set(floorTiles.map(f => f.tile.join(','))), used = new Set(taken), out = [];
-  const [sx, sy, sz] = grid.size ?? [96, 96, 64];
-  const bad = points.filter(p => misplaced(p.location, tiles, grid, inside));
-  for (const p of points) if (!bad.includes(p)) used.add(tileOf(p.location, grid).join(','));
-  const free = floorTiles.map(f => f.tile).filter(t => !inside(centre(t, grid)));
-  for (const p of bad) {
-    const t = tileOf(p.location, grid);
-    let best = null, bestD = Infinity;
-    for (const c of free) {
-      if (used.has(c.join(','))) continue;
-      const d = Math.hypot(c[0] - t[0], c[1] - t[1]) * 1000 + Math.abs(c[2] - t[2]);
-      if (d < bestD) { bestD = d; best = c; }
-    }
-    if (!best) continue;
-    used.add(best.join(','));
-    out.push({ key: p.key, delta: [(best[0] - t[0]) * sx, (best[1] - t[1]) * sy, (best[2] - t[2]) * sz] });
-  }
-  return out;
-}
-const centre = (t, grid) => { const [cx, cy, cz] = grid.corner, [sx, sy, sz] = grid.size ?? [96, 96, 64];
-  return [cx + (t[0] + 0.5) * sx, cy + (t[1] + 0.5) * sy, cz + t[2] * sz + 16]; };
-/** How much of an added data recovery's or covert extraction's donor the project has placed (the Missions panel's
- * chip and the EXALT view's flyout, the EXALT missions plan E4/E5): its objectives (the hold areas and the radar
- * arrays), the operative's point and its own landing. `moved(o)`: whether the project moves (or deletes) an object of
- * the donor level; `landed`: whether a zone of the project's stands for the donor's landing (its `mission`). { n, m } */
-export function donorPlaced(level, moved, landed) {
-  const parts = (level?.missionObjects ?? []).filter(o => sizedByBox(o) || o.kind === 'radar' || o.kind === 'operative');
-  const landing = (level?.landings ?? []).length > 0;
-  return { n: parts.filter(o => moved(o)).length + (landing && landed ? 1 : 0), m: parts.length + (landing ? 1 : 0) };
 }

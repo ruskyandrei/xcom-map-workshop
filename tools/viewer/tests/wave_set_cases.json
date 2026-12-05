@@ -9,14 +9,26 @@
     {"event": "SpawnArray12Reinforcements", "words": "Array 12's reinforcements"},
     {"event": "SeqEvent_RemoteEvent_0", "words": "When SeqEvent_RemoteEvent_0 fires"}
   ],
-  "aboutStages": "A wave set as a stage of an EXALT mission (the EXALT stages plan, B3): the cases missions.py stage_words and web/missions.js stageWords (and stageType) both pass. `event` and `disable` are the set's starting and stopping events.",
+  "aboutStages": "A wave set as a stage of an EXALT mission (the EXALT stages plan, B3): the cases missions.py stage_words and web/missions.js stageWords (and stageType) both pass. `event` and `disable` are the set's starting and stopping events; a covert extraction's set alone is its wave 1.",
   "stages": [
     {"event": null, "disable": "TransmitterCaptured", "words": "While EXALT hacks hold area 1", "type": "first"},
-    {"event": null, "disable": null, "words": "By turns", "type": "turns"},
-    {"event": "StartWaveSpawner", "disable": null, "words": "By turns", "type": "turns"},
+    {"event": null, "disable": null, "words": "Wave 1", "type": "turns"},
+    {"event": "StartWaveSpawner", "disable": null, "words": "Wave 1", "type": "turns"},
     {"event": "TransmitterCaptured", "disable": "DataRelayCaptured", "words": "After EXALT takes hold area 1", "type": "after"},
     {"event": "DataRelayCaptured", "disable": null, "words": "After EXALT takes hold area 2", "type": "after"},
-    {"event": "SpawnArray3Reinforcements", "disable": null, "words": "Array 3's", "type": "array"},
+    {"event": "SpawnArray3Reinforcements", "disable": null, "words": "Wave 1", "type": "array"},
     {"event": "SeqEvent_RemoteEvent_0", "disable": null, "words": "When SeqEvent_RemoteEvent_0 fires", "type": "other"}
-  ]
+  ],
+  "aboutWaves": "A covert extraction's sets as its waves (the Liquor Store's and the Research Outpost's: by turns, then arrays 1 to 4), numbered by when each first comes under Long War's clock (F-340: set i from turn 19 - 3i - difficulty), the set listed last first; `order` is the list's order, by the sets' `set`.",
+  "waves": {
+    "sets": [
+      {"system": "XComWaveSystem_0", "set": 1, "event": null, "disable": null},
+      {"system": "XComWaveSystem_0", "set": 2, "event": "SpawnArray1Reinforcements", "disable": null},
+      {"system": "XComWaveSystem_0", "set": 3, "event": "SpawnArray2Reinforcements", "disable": null},
+      {"system": "XComWaveSystem_0", "set": 4, "event": "SpawnArray3Reinforcements", "disable": null},
+      {"system": "XComWaveSystem_0", "set": 5, "event": "SpawnArray4Reinforcements", "disable": null}
+    ],
+    "words": ["Wave 5", "Wave 4", "Wave 3", "Wave 2", "Wave 1"],
+    "order": [5, 4, 3, 2, 1]
+  }
 }

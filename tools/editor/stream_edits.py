@@ -338,7 +338,7 @@ class StreamEdits:
             new = [a['name'] for a in mine if a['stage'] == stage]
             if not keep and not new and (added or own):
                 need('stage:%s:%d' % stage, '%s has no reinforcement point: its waves would bring nobody, so place at '
-                                            'least one (the + on its row in the EXALT view\'s list)' % missions.stage_words(s))
+                                            'least one (the + on its row in the EXALT view\'s list)' % missions.stage_words(s, info.get('waveSets')))
             if added or new or len(keep) < len(own):
                 rows.append(dict(system=stage[0], set=stage[1], points=keep + new))
         if rows and not any(e.get('code') == 'mission-exalt-needs' and e.get('stream') == stream for e in self.c.errors):

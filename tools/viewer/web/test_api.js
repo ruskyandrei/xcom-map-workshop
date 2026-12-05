@@ -60,8 +60,8 @@ export function createTestApi({ $, showOpen, precachePictures, pageTables, addVo
                                 stopWallDrawing, stopWave, storedLook, storeysNow, streamObjects, sun, syncSpawnFilters,
                                 takePickBox, updateTileGrid, volumeBox, wallHandlePoint, wallHandlesNow,
                                 wallState, world, zoneGizmo, zoneGizmoHelper, zoneHit, zoneProxy, zonesNow,
-                                copyPicks, deletePicks, editLevel, exaltOn, exaltServed, holdTilesOf, mirrorPicks, pickSpawns,
-                                pickWaveSet, pointsOntoMap, setExaltShown, togglePick, turnPicks, zoneState }) {
+                                copyPicks, deletePicks, editLevel, exaltListNow, exaltOn, exaltServed, holdTilesOf, mirrorPicks,
+                                pickSpawns, pickWaveSet, setExaltShown, startExaltPlacing, togglePick, turnPicks, zoneState }) {
   // Where a game point is drawn in the view's canvas, in client pixels (clientAt and screenOf). Not the handles'
   // projector, which gives null for a point outside the camera's depth range: a check clicks at, or reads, the point
   // it asked for wherever it is.
@@ -259,16 +259,22 @@ export function createTestApi({ $, showOpen, precachePictures, pageTables, addVo
     spawnEdits: () => [...missionMoves.values()].map(m => structuredClone(m)),
     spawnPanelText: () => ($('spawnPanel').hidden ? null : { title: $('spawnTitle').textContent, info: $('spawnInfo').textContent,
                                                              edit: $('spawnEdit').hidden ? null : $('spawnEdit').innerText }),
-    // the EXALT view (the EXALT missions plan): on or off and its row, the markers picked (several: D-1), a wave set's row
-    // picked (D-2), a hold area's floor tiles (Part C), its values and order, an array's edits, the flyout's rows
+    // the EXALT view (the EXALT missions plan and its stages plan): on or off and its row, the markers picked (several:
+    // D-1), a stage's points picked, a hold area's floor tiles (Part C), its values, an array's edits, the list's model
+    // (exalt_list.js) and its rows, its place modes
     exaltOn: () => exaltOn(), exaltServed: () => exaltServed(), setExaltShown, exaltRowShown: () => !$('editExalt').hidden,
-    spawnPicks: () => [...spawnPicks], pickSpawns, togglePick, pickWaveSet, pickedWaveSet: () => pickedWaveSet, pointsOntoMap,
+    spawnPicks: () => [...spawnPicks], pickSpawns, togglePick, pickWaveSet, pickedWaveSet: () => pickedWaveSet,
     editLevel, holdTiles: key => holdTilesOf(spawnEntry(key)).map(f => f.tile), copyPicks, deletePicks, mirrorPicks, turnPicks,
-    // (a row's words and its count apart: a button's first text and its .tickval)
-    exaltFlyout: () => [...$('exaltFlyout').querySelectorAll('.flytext, button')].map(b => ({
-      text: (b.matches('button') ? b.firstChild?.textContent ?? '' : b.innerText).replace(/\s+/g, ' ').trim(),
-      count: b.querySelector('.tickval')?.textContent ?? null, on: b.classList.contains('on'), disabled: Boolean(b.disabled),
-      set: b.dataset?.set ?? null })),
+    exaltList: () => { const l = exaltListNow(); return l && { stream: l.stream, kind: l.kind, added: l.added, missing: l.missing,
+      parts: l.parts.map(p => ({ id: p.id, ok: p.ok, optional: p.optional, state: p.state, actors: p.actors })),
+      stages: l.stages.map(s => ({ key: s.key, words: s.words, colour: s.colour, when: s.when, units: s.units, usual: s.usual, count: s.count,
+                                   ok: s.ok, actors: s.actors, added: s.added })) }; },
+    startExaltPlacing,
+    // the list's rows as drawn: a part's or a stage's words, its state or count, its button, whether it warns, is picked
+    exaltFlyout: () => [...$('exaltFlyout').querySelectorAll('.exaltrow')].map(r => ({
+      part: r.dataset.part ?? null, stage: r.dataset.stage ?? null, text: r.querySelector('.exaltname')?.innerText.replace(/\s+/g, ' ').trim() ?? '',
+      count: r.querySelector('.tickval')?.textContent ?? null, button: r.querySelector('button')?.textContent ?? null,
+      warn: r.classList.contains('short'), on: r.classList.contains('on'), width: $('exaltFlyout').closest('.viewrows')?.offsetWidth ?? null })),
     setSpawnFilter: (family, on) => { setSpawnFilters({ ...spawnFilters, [family]: on }); syncSpawnFilters(); refreshSpawnMarkers(); },
     // the Effects view (effects and sounds plan, FX1): each marker's record id, where it stands (game units), its
     // screen point and whether it is a copy the Build makes with a piece

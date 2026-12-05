@@ -144,15 +144,39 @@ export function stageType(set) {
   if (STAGE_EVENTS[event]) return 'after';
   return arraySetNumber(set) !== null ? 'array' : 'other';
 }
-/** A wave set's stage in words: "While EXALT hacks hold area 1", "After EXALT takes hold area 1", "By turns", "Array
- * 2's", "When <event> fires". */
-export function stageWords(set) {
+/** A covert extraction's stage as a wave: its place in the order its system's by-turns and array sets first come under
+ * Long War's clock (F-340: set i from turn 19 - 3i - difficulty, so the set the level lists last comes first): 1 for
+ * the last of them, up to their count for the first (the by-turns set); null for a data recovery's stages and others.
+ * sets: its level's waveSets (the set alone where they are not given). */
+export function stageWave(set, sets) {
+  const clocked = s => ['turns', 'array'].includes(stageType(s));
+  if (!clocked(set)) return null;
+  return 1 + (sets ?? []).filter(s => s !== set && (s.system ?? null) === (set.system ?? null) && clocked(s) && s.set > set.set).length;
+}
+/** A level's stages in the list's order: a covert extraction's by their wave, the first to come at the top; the others
+ * as the level lists them. */
+export function stageOrder(sets) {
+  const list = sets ?? [], systems = [...new Set(list.map(s => s.system))];
+  return list.map((s, k) => ({ s, k, wave: stageWave(s, list) ?? 0 }))
+    .sort((a, b) => systems.indexOf(a.s.system) - systems.indexOf(b.s.system) || a.wave - b.wave || a.k - b.k).map(x => x.s);
+}
+/** A wave set's stage in words: "While EXALT hacks hold area 1", "After EXALT takes hold area 1", "Wave 1" (a covert
+ * extraction's, by stageWave: sets is its level's waveSets), "When <event> fires". */
+export function stageWords(set, sets) {
   const type = stageType(set), event = set?.event ?? null;
   if (type === 'first') return 'While EXALT hacks hold area 1';
-  if (type === 'turns') return 'By turns';
   if (type === 'after') return STAGE_EVENTS[event];
-  if (type === 'array') return `Array ${arraySetNumber(set)}'s`;
+  const wave = stageWave(set, sets);
+  if (wave !== null) return `Wave ${wave}`;
   return `When ${event} fires`;
+}
+/** When a covert extraction's stage comes in plain Enemy Within, which keeps the level's own events: "when the
+ * operative nears or hacks array 4", "on turns 1, 3 and 5" (the by-turns set, from the battle's start); '' for others. */
+export function stagePlain(set) {
+  const type = stageType(set);
+  if (type === 'array') return `when the operative nears or hacks array ${arraySetNumber(set)}`;
+  if (type === 'turns') return stageWhen(set) ? `on ${stageWhen(set)}` : "by its turns from the battle's start";
+  return '';
 }
 /** The points a stage of each kind usually has on the game's own levels: [median, 'range'] (the census: a data
  * recovery's first 11 to 24, its second 8 to 18; a covert extraction's by turns 4 to 16, an array's 3 to 6). */
@@ -172,11 +196,11 @@ const listWords = items => (items.length > 1 ? `${items.slice(0, -1).join(', ')}
 /** When a stage's waves come, in words. A set that runs from the start: "turns 2, 4 and 6"; one an event starts: "at
  * once and 2 turns later". `clock` (a covert extraction under Long War, F-340): its index in its system's sets switches it
  * on at turn 18 - 3 * index on Normal (a turn sooner each difficulty step up: 19 - 3 * index - difficulty), and its waves
- * come every third turn from there to turn 24: "from turn 6, every 3rd turn" (EXP-126 saw array 4's at turn 6). '' where
- * it has no waves. */
+ * come every third turn from there to turn 24: "from turn 6 on Normal, every 3rd turn" (EXP-126 saw array 4's, wave 1,
+ * at turn 6). '' where it has no waves. */
 export function stageWhen(set, { clock = false } = {}) {
   const waves = set?.waves ?? [];
-  if (clock && Number.isInteger(set?.set)) return `from turn ${18 - 3 * (set.set - 1)}, every 3rd turn`;
+  if (clock && Number.isInteger(set?.set)) return `from turn ${18 - 3 * (set.set - 1)} on Normal, every 3rd turn`;
   if (!waves.length) return '';
   const turns = [...new Set(waves.map(w => w.turn ?? 0))].sort((a, b) => a - b);
   if (set?.event == null || set.event === 'StartWaveSpawner') return `${turns.length > 1 ? 'turns' : 'turn'} ${listWords(turns)}`;

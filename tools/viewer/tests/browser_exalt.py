@@ -13,24 +13,31 @@ run through browser_smoke.py --only exalt on a server of its own, never the main
     has it. The evac: read-only, no arrows, Delete leaving it, its panel saying it follows the landing. Two
     reinforcement points Shift+clicked are picked together; their X arrow dragged moves both by the same whole tiles,
     one undo step; box select (Enter) takes the markers inside; [ and Mirror leave a mission's points, the hint saying
-    why; Delete leaves them too.
+    why; Delete writes both deleted (their stages' lists written anew without them: the EXALT stages plan, D8), one
+    undo step.
   - a mission level's own landing as a zone (Part B2, on the Police Station's data recovery): drawn in the Landing
     zones view with the header's mission, picked by a click on its badge in the normal view with the Landing zones
     switch; its panel says it is the mission's own landing and has no Long War or Plain EW tick and no copy; its arrow
     dragged writes one zone naming the level (`mission`), the evac's marker following; a second move changes that zone;
     As the level has it puts it back, the landing staying picked; Ctrl+Z.
-  - a covert extraction added to Bar (Parts E4 and E5): its Missions panel row short, with a chip "0 of N placed"; ticked,
-    the EXALT row comes, the view's flyout counts the donor's parts and its landing ("0 of N placed"), Points onto the
-    map puts the reinforcement points that stand off Bar's grid, over no floor or in a piece on free floor tiles by
-    whole tiles (one undo step); its landing starts at Bar's own landing 1, the landing's row places it there (one
-    undo step) and picks it in the Landing zones view, and moved twelve tiles off it the panel notes the intro lands
-    away; the landing and an array moved count 2, on the flyout and on the Missions panel's chip.
-  - on the Liquor Store, the flyout lists the wave sets by what starts each with their point counts; a row's click
-    picks its points (ringed), Shift+click on another adds its; a reinforcement point's panel names its sets. An
-    array's panel names the reinforcements it calls; Select its points picks them; another number written as its
-    values, one undo step. Ctrl+D copies an array a tile east (an added record with its template), Delete takes the
-    copy away; Delete on the level's array writes it deleted (pale, Restore); the Add panel's Radar array placed with
-    a click. An array and a reinforcement point picked: Ctrl+D copies the array alone, the hint naming the point left.
+  - a covert extraction added to Bar (the EXALT stages plan; Parts E4 and E5): its Missions panel row with a chip
+    "8 to place" (its landing, the operative's start, three arrays, a point in each of five stages); ticked, the EXALT
+    row comes, the list (the Views list wider while it is open) has a row for each part needed and each stage, each
+    warning, and nothing of Research Outpost is drawn; its landing's Place puts it at Bar's own landing 1 (one undo
+    step) and picks it in the Landing zones view, and moved twelve tiles off it the panel notes the intro lands away;
+    the operative's start placed by its Place and a click on the floor, three arrays by Add and a click each (each a
+    number of its own), points of each stage by its + and clicks (the place mode staying on till Esc), each drawn in
+    its stage's colour; then nothing is short, on the list and on the Missions panel's chip ("Placed"); an added
+    point's panel says its stage in words (Wave 1) and its Stage switch moves it to another (one undo step).
+  - a data recovery added to Bar: each hold area placed by its row's Place and a click starts at Police Station's size
+    for it (7 by 6 and 4 by 6 tiles), 256 up from the floor.
+  - on the Liquor Store, the list's stages as waves, Wave 1 (the first to come under Long War) at the top, with their
+    point counts; a row's click picks its points
+    (ringed), Shift+click on another adds its; a reinforcement point's panel names its stage. An array's panel names
+    the reinforcements it calls; Select its points picks them; another number written as its values, one undo step.
+    Ctrl+D copies an array a tile east (an added record with its template), Delete takes the copy away; Delete on the
+    level's array writes it deleted (pale, Restore); the Add panel's Radar array placed with a click. An array and a
+    reinforcement point picked: Ctrl+D copies both, the point a point of its stage.
 """
 import re
 
@@ -113,7 +120,7 @@ def police_station(browser, base, open_viewer, errors):
     assert page.locator('#editSpawns').get_attribute('aria-pressed') == 'false'
     label = page.evaluate("viewer.headerMissions().find(m => m.value === document.querySelector('#mission').value)?.label")
     assert label == 'Data recovery', label
-    assert hint_of(page).startswith('EXALT view: 2 hold areas'), hint_of(page)
+    assert hint_of(page).startswith('EXALT view: its list'), hint_of(page)
     shown = [s for s in spawns(page) if s['marked']]
     kinds = {s['kind'] for s in shown}
     assert kinds <= EXALT_KINDS and {'capturePoint', 'radar', 'dropIn'} <= kinds, kinds
@@ -240,13 +247,16 @@ def police_station(browser, base, open_viewer, errors):
     assert page.evaluate(DEPTH) == depth + 1
     keys(page, 'Control+z')
     assert not page.evaluate('viewer.spawnEdits()')
-    # [ and Mirror leave a mission's points, the hint saying why; Delete leaves them
+    # [ and Mirror leave a mission's points, the hint saying why; Delete writes both deleted (D8), one undo step
     keys(page, '[')
     assert hint_of(page).startswith('Nothing turned'), hint_of(page)
     keys(page, 'Alt+X')
     assert hint_of(page).startswith('Nothing mirrored'), hint_of(page)
     keys(page, 'Delete')
-    assert "mission's object" in hint_of(page) and page.evaluate(DEPTH) == depth, hint_of(page)
+    assert sorted(o['target']['actor'] for o in stream_overrides(page) if o.get('deleted')) == sorted(entry(page, k)['actor'] for k, _ in pair), stream_overrides(page)
+    assert page.evaluate(DEPTH) == depth + 1
+    keys(page, 'Control+z')
+    assert not stream_overrides(page)
     # box select takes the markers inside
     a, b = (entry(page, k)['at'] for k, _ in pair)
     page.evaluate('viewer.pickSpawn(null)')
@@ -289,26 +299,35 @@ def liquor_store(browser, base, open_viewer, errors):
     shown = [s for s in spawns(page) if s['marked']]
     arrays = [s for s in shown if s['kind'] == 'radar' and s['layer'] == 'stream']
     assert len(arrays) >= 2, arrays
-    # the wave sets by what starts each, a row's click picking its points (ringed); Shift+click adds another's
-    rows = [r for r in page.evaluate('viewer.exaltFlyout()') if r['set']]
-    assert rows and any(r['text'].startswith('By turns') for r in rows) and any(r['text'].startswith('Array ') for r in rows), rows
-    out['sets'] = [r['text'] for r in rows]
+    # the list's stages by what starts each (a kept mission: nothing short), a row's click picking its points
+    # (ringed); Shift+click adds another's
+    listed = page.evaluate('viewer.exaltList()')
+    assert listed['missing'] == 0 and not listed['added'], listed
+    rows = [r for r in page.evaluate('viewer.exaltFlyout()') if r['stage']]
+    # (a covert extraction's sets as its waves, Wave 1 at the top: the first to come under Long War's clock)
+    assert rows and [r['text'][:6] for r in rows] == ['Wave %d' % (k + 1) for k in range(len(rows))], rows
+    assert all(not r['warn'] and r['button'] == '+' and 'usually' in r['count'] for r in rows), rows
+    out['stages'] = [r['text'] for r in rows]
     open_views(page)
-    page.locator(f'#exaltFlyout button[data-set="{rows[0]["set"]}"]').click()
-    count = int(rows[0]['count'])
+    assert page.evaluate("document.querySelector('#exaltFlyout').closest('.viewrows').offsetWidth") >= 368
+    stage0 = f'#exaltFlyout .exaltrow[data-stage="{rows[0]["stage"]}"]'
+    page.locator(stage0).locator('.exaltname').click()
+    count = int(rows[0]['count'].split()[0])
     picked = page.evaluate('viewer.spawnPicks()')
-    assert len(picked) == count and page.evaluate('viewer.pickedWaveSet()') == rows[0]['set'], (picked, rows[0])
-    ringed = page.evaluate('viewer.spawnLayer.children.filter(m => m.userData.ring).map(m => m.userData.spawn)')
+    assert len(picked) == count and page.evaluate('viewer.pickedWaveSet()').endswith(rows[0]['stage']), (picked, rows[0])
+    ringed = page.evaluate('viewer.spawnLayer.children.filter(m => m.userData.ring && m.userData.ring.material.color.getHex() === 0x82d5ce).map(m => m.userData.spawn)')
     assert sorted(ringed) == sorted(picked), (ringed, picked)
-    assert page.locator(f'#exaltFlyout button[data-set="{rows[0]["set"]}"]').get_attribute('class') == 'on'
-    page.locator(f'#exaltFlyout button[data-set="{rows[1]["set"]}"]').click(modifiers=['Shift'])
+    assert 'on' in page.locator(stage0).get_attribute('class')
+    page.locator(f'#exaltFlyout .exaltrow[data-stage="{rows[1]["stage"]}"]').locator('.exaltname').click(modifiers=['Shift'])
     more = page.evaluate('viewer.spawnPicks()')
     page.mouse.move(700, 500)
     assert set(picked) < set(more), (picked, more)
-    # a reinforcement point's panel names its sets
+    # a reinforcement point's panel names its stage, with no wave or group numbers; it is drawn in its stage's colour
     page.evaluate('k => viewer.pickSpawn(k)', picked[0])
-    info = page.evaluate('viewer.spawnPanelText()')['info']
-    assert 'Wave sets' in info and rows[0]['text'] in info, info
+    panel = page.evaluate('viewer.spawnPanelText()')
+    assert panel['title'].startswith('Reinforcement point') and 'Wave 1: under Long War its waves come' in panel['info'] and 'plain Enemy Within' in panel['info'] and ' group ' not in panel['info'], panel
+    tint = page.evaluate("k => '#' + viewer.spawnLayer.children.find(m => m.userData.spawn === k).userData.colour.getHexString()", picked[1])
+    assert tint == listed['stages'][0]['colour'], (tint, listed['stages'][0])
     # an array: its reinforcements, Select its points, another number
     arr = arrays[0]
     page.evaluate('k => viewer.pickSpawn(k)', arr['key'])
@@ -357,12 +376,13 @@ def liquor_store(browser, base, open_viewer, errors):
     added = page.evaluate("viewer.editState().added.filter(a => a.kind === 'radar')")
     assert len(added) == 1 and entry(page, page.evaluate('viewer.pickedSpawn()'))['layer'] == 'added', added
     keys(page, 'Control+z')
-    # an array and a reinforcement point picked: Ctrl+D copies the array alone, the hint naming the point left
-    point = next(s for s in shown if s['kind'] == 'dropIn')
+    # an array and a reinforcement point picked: Ctrl+D copies both, the point a point of its stage (the EXALT stages
+    # plan)
+    point = next(s for s in shown if s['kind'] == 'dropIn' and page.evaluate("a => viewer.exaltList().stages.some(s => s.actors.includes(a))", s['actor']))
     page.evaluate('ks => viewer.pickSpawns(ks)', [arr['key'], point['key']])
     keys(page, 'Control+d')
-    assert len(page.evaluate("viewer.editState().added.filter(a => a.kind === 'radar')")) == 1
-    assert 'drop-in point not copied' in hint_of(page), hint_of(page)
+    added = page.evaluate('viewer.editState().added')
+    assert sorted(a['kind'] for a in added) == ['dropIn', 'radar'] and next(a for a in added if a['kind'] == 'dropIn')['stage'], added
     keys(page, 'Control+z')
     out['arrays'] = len(arrays)
     page.close()
@@ -441,83 +461,134 @@ ROW_OF = """label => { const row = [...document.querySelectorAll('#missionsList 
 
 
 def added_kind(browser, base, open_viewer, errors):
-    """A covert extraction added to Bar (Parts E4 and E5): the Missions panel's chip, the flyout's count, Points onto the
-    map and the landing's row."""
+    """A covert extraction added to Bar (the EXALT stages plan; Parts E4 and E5): the Missions panel's chip, the list's
+    rows, nothing drawn till placed, the landing's Place, the operative's start, three arrays and a point a stage placed
+    through the list, each point in its stage's colour, an added point's Stage; then a data recovery's hold areas at
+    their default sizes."""
     page = open_viewer(browser, base + '?map=URB_Bar', errors)
     out = {}
     label = 'Covert extraction (added)'
     page.evaluate('viewer.showMissions()')
     page.wait_for_selector('#missionsDialog:not([hidden])')
     row = page.evaluate(ROW_OF, label)
-    assert row and row['chip'] and row['chip'].startswith('0 of ') and row['chip'].endswith(' placed'), row
-    assert 'EXALT view' in row['words'] and len(row['words']) < 200, row
-    total = int(row['chip'].split()[2])
+    assert row and row['chip'] == '8 to place', row
+    assert 'EXALT view' in row['words'] and len(row['words']) < 220, row
     page.locator('#missionsList .missionrow', has_text=label).locator('input').check()
     page.locator('#missionsOk').click()
     assert page.evaluate('viewer.exaltServed()') and page.evaluate('viewer.exaltRowShown()')
     page.evaluate('viewer.setExaltShown(true)')
     assert page.evaluate("document.querySelector('#mission').value") == 'kind:CovertOpsExtraction'
     flyout = lambda: page.evaluate('viewer.exaltFlyout()')      # noqa: E731
-    texts = [r['text'] for r in flyout()]
-    assert f'Covert extraction (added) · 0 of {total} placed' in texts, texts
+    listed = page.evaluate('viewer.exaltList()')
+    stream = listed['stream']
+    assert listed['added'] and listed['missing'] == 8, listed
+    assert [r['part'] for r in flyout() if r['part']] == ['landing', 'operative', 'arrays'], flyout()
+    assert all(r['warn'] for r in flyout()) and len([r for r in flyout() if r['stage']]) == 5, flyout()
+    # nothing of Research Outpost drawn till placed (D2)
+    assert not [s for s in spawns(page) if s['marked'] and s['stream'] == stream], [s for s in spawns(page) if s['marked']]
     # (its landing, not placed, starts at Bar's own landing 1 as the zones have it, where the intro lands)
     lz = page.evaluate('viewer.levelZones()')
     first = page.evaluate('viewer.zones()')[0]
     assert len(lz) == 1 and not lz[0]['saved'] and lz[0]['zone']['location'] == first['location'] \
         and lz[0]['zone']['direction'] == first['direction'], (lz, first)
-    landing = next(r for r in flyout() if r['text'] == 'Its landing')
-    assert landing['count'] == '0 of 1', landing
-    assert any(r['text'] == 'Reinforcement points' for r in flyout()), texts
-    # Points onto the map: the reinforcement points standing off the grid, over no floor or in a piece, onto free
-    # floor tiles by whole tiles, one undo step
+    # the landing's Place puts it there and picks it in the Landing zones view
     open_views(page)
     depth = page.evaluate(DEPTH)
-    page.locator('#exaltFlyout button', has_text='Points onto the map').click()
-    page.mouse.move(700, 500)
-    moves = [m for m in page.evaluate('viewer.spawnEdits()') if m.get('stream') == 'URB_ResearchOutpost_CovExt']
-    if moves:
-        assert page.evaluate(DEPTH) == depth + 1 and hint_of(page).startswith('Put '), hint_of(page)
-        records = {o['actor']: o for o in page.evaluate("viewer.data.donors.CovertOpsExtraction.missionObjects")}
-        for m in moves:
-            d = [m['location'][k] - records[m['actor']]['location'][k] for k in range(3)]
-            assert all(abs(d[k] / (96 if k < 2 else 64) - round(d[k] / (96 if k < 2 else 64))) < 1e-3 for k in range(3)), (m, d)
-        assert sorted(page.evaluate('viewer.spawnPicks()')) == sorted(f"URB_ResearchOutpost_CovExt|{m['actor']}" for m in moves)
-        keys(page, 'Control+z')
-        assert not page.evaluate('viewer.spawnEdits()')
-    out['ontoMap'] = len(moves)
-    # a donor's point not placed: nothing in the game moves it (F-340), unlike the bomb's objects
-    point = next(s for s in spawns(page) if s['stream'] == 'URB_ResearchOutpost_CovExt' and s['kind'] == 'dropIn')
-    page.evaluate('k => viewer.pickSpawn(k)', point['key'])
-    info = page.evaluate('viewer.spawnPanelText()')['info']
-    assert 'nothing in the game moves it' in info and 'Long War moves it' not in info, info
-    page.evaluate('viewer.pickSpawn(null)')
-    # the landing's row picks it in the Landing zones view; turned, it counts; an array moved counts
-    open_views(page)
-    depth = page.evaluate(DEPTH)
-    page.locator('#exaltFlyout button', has_text='Its landing').click()
+    page.locator('#exaltFlyout [data-part="landing"] button').click()
     page.mouse.move(700, 500)
     mine = [z for z in page.evaluate('viewer.zones()') if z.get('mission')]
-    assert len(mine) == 1 and mine[0]['mission'] == 'URB_ResearchOutpost_CovExt' and mine[0]['location'] == first['location'], mine
+    assert len(mine) == 1 and mine[0]['mission'] == stream and mine[0]['location'] == first['location'], mine
     assert page.evaluate(DEPTH) == depth + 1 and page.evaluate('viewer.zonesOn()') and page.evaluate('viewer.pickedZone()') == mine[0]['id']
-    assert page.locator('#landingInfo').text_content().count('Placed: the Build puts URB_ResearchOutpost_CovExt') == 1
-    assert page.locator('#landingNotes').is_hidden() or 'tiles from the map' not in page.locator('#landingNotes').text_content()
-    keys(page, ']')
-    assert [z['mission'] for z in page.evaluate('viewer.zones()') if z.get('mission')] == ['URB_ResearchOutpost_CovExt']
+    assert page.locator('#landingInfo').text_content().count(f'Placed: the Build puts {stream}') == 1
     # moved twelve tiles off, the panel notes the intro's dropship lands away from it (stream_edits.py intro_apart)
     page.evaluate("z => viewer.setZones(viewer.zones().map(v => v.id === z.id ? { ...v, location: [v.location[0] + 12 * 96, v.location[1], v.location[2]] } : v))", mine[0])
     page.evaluate('id => viewer.pickZone(id)', mine[0]['id'])
     assert '12 tiles from the map\'s landing 1' in page.locator('#landingNotes').text_content(), page.locator('#landingNotes').text_content()
     keys(page, 'Control+z')
     page.evaluate('viewer.setExaltShown(true)')
-    arr = next(s for s in spawns(page) if s['marked'] and s['kind'] == 'radar' and s['layer'] == 'donor')
-    assert page.evaluate('a => viewer.moveMissionGroup(a.stream, a.actor, [96, 0, 0])', arr)
-    texts = [r['text'] for r in flyout()]
-    assert f'Covert extraction (added) · 2 of {total} placed' in texts, texts
+    # the operative's start, three arrays and a point a stage (two in the first), through the list's modes and clicks
+    page.evaluate('''() => { const g = viewer.data.tileGrid, c = [g.origin[0] + g.dimensions[0] * 48, g.origin[1] + g.dimensions[1] * 48];
+        viewer.controls.target.set(c[0], 0, c[1]); viewer.camera.position.set(c[0], 3200, c[1] + 900); viewer.camera.lookAt(c[0], 0, c[1]); viewer.controls.update(); }''')
+    page.wait_for_timeout(300)
+    spots = page.evaluate(FLOOR_SPOTS, 16)
+    assert len(spots) == 16, spots
+    k = iter(spots)
+    open_views(page)
+    page.locator('#exaltFlyout [data-part="operative"] button').click()
+    page.mouse.move(700, 500)
+    page.evaluate('([x, y]) => viewer.placeSpawn(x, y)', next(k))
+    for _ in range(3):
+        page.evaluate("viewer.startSpawnPlacing('radar')")
+        page.evaluate('([x, y]) => viewer.placeSpawn(x, y)', next(k))
+    for n, st in enumerate(listed['stages']):
+        system, number = st['key'].split('|')
+        page.evaluate('p => viewer.startExaltPlacing(p)', dict(exalt='point', stream=stream, stage=dict(system=system, set=int(number)), label=st['words']))
+        for _ in range(2 if n == 0 else 1):
+            page.evaluate('([x, y]) => viewer.placeSpawn(x, y)', next(k))
+        assert page.evaluate('viewer.spawnPlacing()'), 'the place mode stays on for the next point'
+        keys(page, 'Escape')
+    listed = page.evaluate('viewer.exaltList()')
+    assert listed['missing'] == 0 and [s['count'] for s in listed['stages']] == [2, 1, 1, 1, 1], listed
+    numbers = [a.get('values', {}).get('array') for a in page.evaluate("viewer.editState().added.filter(a => a.kind === 'radar')")]
+    assert len(numbers) == 3 and len(set(numbers)) == 3, numbers        # (each its own: None is the template's own number)
+    colours = dict(page.evaluate("viewer.spawnLayer.children.filter(m => m.userData.colour).map(m => [m.userData.spawn, '#' + m.userData.colour.getHexString()])"))
+    for st in listed['stages']:
+        assert all(colours[f'{stream}|{a}'] == st['colour'] for a in st['added']), (st, colours)
     page.evaluate('viewer.showMissions()')
     page.wait_for_selector('#missionsDialog:not([hidden])')
-    row = page.evaluate(ROW_OF, label)
-    assert row['chip'] == f'2 of {total} placed' and row['ticked'], row
+    assert page.evaluate(ROW_OF, label)['chip'] == 'Placed', page.evaluate(ROW_OF, label)
     page.locator('#missionsCancel').click()
-    out['placed'] = row['chip']
+    # an added point's panel: its stage in words, and its Stage switch moves it to another (one undo step)
+    point = listed['stages'][0]['added'][0]
+    page.evaluate('k => viewer.pickSpawn(k)', f'{stream}|{point}')
+    panel = page.evaluate('viewer.spawnPanelText()')
+    assert panel['title'] == 'Reinforcement point · Wave 1' and 'Stage' in panel['edit'], panel
+    depth = page.evaluate(DEPTH)
+    last = listed['stages'][-1]['key']
+    page.locator('#spawnEdit select').select_option(last)
+    assert page.evaluate(DEPTH) == depth + 1
+    moved = next(a for a in page.evaluate('viewer.editState().added') if a['actor'] == point)
+    assert moved['stage'] == {'system': last.split('|')[0], 'set': int(last.split('|')[1])}, moved
+    keys(page, 'Control+z')
+    out['placed'] = listed['missing']
     page.close()
+    out['holds'] = added_holds(browser, base, open_viewer, errors)
     return out
+
+
+# screen points of n floor tiles of the map near its middle, spread out
+FLOOR_SPOTS = """n => { const g = viewer.data.tileGrid, mid = [g.dimensions[0] / 2, g.dimensions[1] / 2];
+  const near = viewer.data.tactical.floorTiles.filter(t => t.tile[2] <= 1 && Math.abs(t.tile[0] - mid[0]) < 14 && Math.abs(t.tile[1] - mid[1]) < 10);
+  const out = []; for (let k = 0; k < n && near.length; k++) { const t = near[(k * 37) % near.length];
+    const p = [g.origin[0] + (t.tile[0] + 0.5) * g.size[0], g.origin[1] + (t.tile[1] + 0.5) * g.size[1], g.origin[2] + t.tile[2] * g.size[2] + 16];
+    const s = viewer.screenOf(p); if (s) out.push(s); } return out; }"""
+
+
+def added_holds(browser, base, open_viewer, errors):
+    """A data recovery added to Bar: each hold area placed by the list starts at Police Station's size for it (7 by 6
+    and 4 by 6 tiles), 256 up from the floor, its group with it."""
+    page = open_viewer(browser, base + '?map=URB_Bar', errors)
+    page.evaluate('viewer.showMissions()')
+    page.wait_for_selector('#missionsDialog:not([hidden])')
+    assert page.evaluate(ROW_OF, 'Data recovery (added)')['chip'] == '6 to place', page.evaluate(ROW_OF, 'Data recovery (added)')
+    page.locator('#missionsList .missionrow', has_text='Data recovery (added)').locator('input').check()
+    page.locator('#missionsOk').click()
+    page.evaluate('viewer.setExaltShown(true)')
+    page.evaluate('''() => { const g = viewer.data.tileGrid, c = [g.origin[0] + g.dimensions[0] * 48, g.origin[1] + g.dimensions[1] * 48];
+        viewer.controls.target.set(c[0], 0, c[1]); viewer.camera.position.set(c[0], 3200, c[1] + 900); viewer.camera.lookAt(c[0], 0, c[1]); viewer.controls.update(); }''')
+    page.wait_for_timeout(300)
+    listed = page.evaluate('viewer.exaltList()')
+    spots = page.evaluate(FLOOR_SPOTS, 8)
+    sizes = {}
+    for n, part in enumerate(p for p in listed['parts'] if p['id'].startswith('hold:')):
+        depth = page.evaluate(DEPTH)
+        page.evaluate('p => viewer.startExaltPlacing(p)', dict(exalt='hold', stream=listed['stream'], actor=part['actors'][0], label=part['id']))
+        page.evaluate('([x, y]) => viewer.placeSpawn(x, y)', spots[n * 3])
+        assert page.evaluate(DEPTH) == depth + 1
+        s = entry(page, f"{listed['stream']}|{part['actors'][0]}")
+        assert s['marked'], s
+        sizes[part['id']] = [round((s['box'][3] - s['box'][0]) / 96, 2), round((s['box'][4] - s['box'][1]) / 96, 2), round(s['box'][5] - s['box'][2])]
+    assert sizes == {'hold:1': [7.0, 6.0, 256], 'hold:2': [4.0, 6.0, 256]}, sizes
+    assert [p['ok'] for p in page.evaluate('viewer.exaltList()')['parts'] if p['id'].startswith('hold:')] == [True, True]
+    page.close()
+    return sizes

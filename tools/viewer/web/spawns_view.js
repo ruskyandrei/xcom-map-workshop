@@ -470,9 +470,10 @@ function haloTexture(THREE) {
 }
 
 /** A marker: a solid shape, the same fainter over everything (so it shows through walls), and a halo of its colour
- * round it. readOnly (a patch's, a deleted point): drawn paler. */
-export function makeSpawnMarker(THREE, kind, readOnly = false) {
-  const colour = new THREE.Color(KINDS[kind]?.colour ?? 0xffffff);
+ * round it. readOnly (a patch's, a deleted point): drawn paler. tint: a colour of its own in place of its kind's (an
+ * EXALT reinforcement point's stage: the EXALT stages plan, B4), a '#rrggbb' text or a number. */
+export function makeSpawnMarker(THREE, kind, readOnly = false, tint = null) {
+  const colour = new THREE.Color(tint ?? KINDS[kind]?.colour ?? 0xffffff);
   if (readOnly) colour.lerp(new THREE.Color(0x808080), 0.5);
   const solid = new THREE.MeshBasicMaterial({ color: colour });
   const ghost = new THREE.MeshBasicMaterial({ color: colour, transparent: true, opacity: GHOST.plain, depthTest: false, depthWrite: false });
@@ -526,12 +527,13 @@ export function makeSpawnBox(THREE, kind, middle, size, { pale = false, picked =
 // the accent colour (style.css --accent: what is on), the ring round the markers of the wave set picked in the EXALT
 // view's list (set 1's design A)
 const RING_COLOUR = 0x82d5ce;
-/** A ring round a marker in the accent colour, outside its halo: a point of the wave set picked. */
-export function ringSpawnMarker(THREE, marker) {
+/** A ring round a marker in the accent colour (or `colour`), outside its halo: a point of the wave set picked; a
+ * reinforcement point's second stage, in that stage's colour (the EXALT stages plan, B4: a point two stages share). */
+export function ringSpawnMarker(THREE, marker, colour = RING_COLOUR, scale = 4) {
   const map = haloTexture(THREE);
   if (!map) return;
-  const ring = new THREE.Sprite(new THREE.SpriteMaterial({ map, color: RING_COLOUR, transparent: true, opacity: 1, depthTest: false, depthWrite: false }));
-  ring.scale.set(4, 4, 1); ring.renderOrder = 5; ring.raycast = () => {};
+  const ring = new THREE.Sprite(new THREE.SpriteMaterial({ map, color: colour, transparent: true, opacity: 1, depthTest: false, depthWrite: false }));
+  ring.scale.set(scale, scale, 1); ring.renderOrder = 5; ring.raycast = () => {};
   marker.add(ring);
   marker.userData.ring = ring;
 }

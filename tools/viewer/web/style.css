@@ -1089,18 +1089,37 @@ canvas { display: block; width: 100%; height: 100%; }
 .ticklist .check .tickval { margin-left: auto; padding-left: 12px; color: #7f95a1; font-size: 11px; white-space: nowrap; }
 .ticklist .check .chip { padding: 1px 8px; font-size: 10px; }
 .ticklist .check.none { color: #7f95a1; cursor: default; }
-/* The same framed list with a button for each row (.setlist: the EXALT view's flyout, exalt_wiring.js): a click picks
-   what the row names (a wave set's points, an added mission's parts still to place); the row picked in the accent
-   colour (.on), what is on; a row with nothing to pick dimmed. */
-.ticklist.setlist { margin: 4px 0 6px; }
-.ticklist.setlist > button { display: flex; align-items: center; width: 100%; padding: 5px 10px; border: 0; border-bottom: 1px solid #ffffff0a;
-  background: none; color: #c7d9e2; font: inherit; font-size: 12px; text-align: left; cursor: pointer; }
-.ticklist.setlist > button:last-child { border-bottom: 0; }
-.ticklist.setlist > button:hover:not(:disabled) { background: #1d2730; }
-.ticklist.setlist > button.on { background: var(--accent-bg); color: var(--accent-text); box-shadow: inset 0 0 0 1px var(--accent); }
-.ticklist.setlist > button:disabled { color: #7f95a1; cursor: default; }
-.ticklist.setlist .tickval { margin-left: auto; padding-left: 12px; color: #7f95a1; font-size: 11px; white-space: nowrap; }
-.ticklist.setlist > button.on .tickval { color: var(--accent-text); }
+/* The EXALT view's list (exalt_wiring.js renderFlyout, the EXALT stages plan's design A): the Views list wider while it
+   is open; what the mission needs and the stages of its reinforcements, a row each in its markers' colour, a part short
+   of what the Build needs and a stage with no point marked with the warning; a stage's bar fills toward the points the
+   game's own levels usually give it. */
+.viewrows.wide { min-width: 368px; }
+.exalthead { display: flex; align-items: center; gap: 6px; padding: 2px 0; color: #dbe7ec; font-size: 12px; }
+.exaltcount { display: inline-flex; align-items: center; gap: 4px; margin-left: auto; color: #7f95a1; font-size: 11px; white-space: nowrap; }
+.exaltcount.warn { color: var(--warn); }
+.exaltcount .i, .exaltmark .i { width: 13px; height: 13px; color: #f2c94c; }
+.exaltsect { margin: 6px 0 3px; color: var(--muted); font-size: 11px; }
+.exaltdim { color: #66798a; }
+.exaltlist { display: flex; flex-direction: column; border: 1px solid var(--line); border-radius: 4px; background: #151c23; }
+.exaltrow { display: flex; align-items: center; gap: 7px; padding: 4px 6px 4px 8px; border-bottom: 1px solid #ffffff0a;
+  color: #c7d9e2; font-size: 12px; }
+.exaltrow:last-child { border-bottom: 0; }
+.exaltrow.pick { cursor: pointer; }
+.exaltrow.pick:hover { background: #1d2730; }
+.exaltrow.short { background: #2d2a1d; }
+.exaltrow.on { background: var(--accent-bg); box-shadow: inset 0 0 0 1px var(--accent); }
+.exaltmark { display: inline-flex; width: 13px; flex: none; justify-content: center; color: #7f95a1; }
+.exaltmark.ok { color: #6fcf97; }
+.exaltswatch { width: 10px; height: 10px; flex: none; border: 1px solid #0008; border-radius: 50%; }
+.exaltname { display: flex; flex: 1; flex-direction: column; min-width: 0; }
+.exaltwhen { color: #7f95a1; font-size: 11px; }
+.exaltbar { display: block; width: 150px; height: 4px; margin-top: 3px; overflow: hidden; border-radius: 2px; background: #ffffff12; }
+.exaltbar > span { display: block; height: 100%; border-radius: 2px; }
+.exaltrow .tickval { margin-left: auto; color: #7f95a1; font-size: 11px; white-space: nowrap; }
+.exaltrow .tickval.warn { color: var(--warn); }
+.rail .exaltrow > button { display: inline-block; width: auto; min-width: 24px; height: 20px; flex: none; padding: 0 8px; border: 1px solid var(--border);
+  border-radius: 4px; background: #1b252e; color: #d3e2e8; font: inherit; font-size: 11px; line-height: 18px; }
+.rail .exaltrow > button:hover:not(:disabled) { border-color: var(--accent); background: #1d2a32; }
 .slider { display: flex; align-items: center; gap: 10px; font-size: 12px; color: #c7d9e2; margin-top: 9px; }
 .slider input { flex: 1; accent-color: var(--accent); }
 /* View options' camera speeds: names of one width, so the sliders line up, and each factor after its slider. */

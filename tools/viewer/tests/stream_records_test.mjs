@@ -1,10 +1,11 @@
 // A mission level's objects as a project edits them beyond a move (stream_records.js; the EXALT missions plan, Parts
 // C, D, E and F): a hold area's box and values, an array's number and delete, an array added, the records the
-// compiler reads (tools/editor/tests/test_stream_edits.py holds its side), the floor tiles a hold area takes in, the
-// two hold areas' order and a donor's points put onto the map. Run: node tools/viewer/tests/stream_records_test.mjs
+// compiler reads (tools/editor/tests/test_stream_edits.py holds its side), the floor tiles a hold area takes in; a
+// reinforcement point added to a stage and one of a level's deleted (the EXALT stages plan).
+// Run: node tools/viewer/tests/stream_records_test.mjs
 import assert from 'node:assert/strict';
-import { addedArray, donorPlaced, addedArrayEntryOf, addedArrayRecord, arrayNumbers, arraySet, holdTiles, misplaced, standingTiles,
-         movedAdded, ontoMap, ownValue, sizedByBox, streamEntry, streamEntryOf, streamOverride, valueKeys,
+import { addedArray, addedArrayEntryOf, addedPoint, addedPointEntryOf, addedRecord, arrayNumbers, arraySet, deletable, holdTiles,
+         standingTiles, movedAdded, ownValue, sizedByBox, streamEntry, streamEntryOf, streamOverride, valueKeys,
          valueOk } from '../web/stream_records.js';
 
 const L = 'TheWorld.PersistentLevel.', S = 'URB_PoliceStation_CNH';
@@ -90,22 +91,22 @@ assert.deepEqual(streamOverride(array(2), e), { target: { package: S, level: 'st
 
 // ---- an array added: its record as the compiler reads it, read back, moved and numbered
 const added = addedArray(S, array(1), { id: 'a1', actor: `${L}XComRadarArrayActor_1_copy3`, location: [1152, 1152, -32], rotation: [0, 16384, 0] });
-assert.deepEqual(addedArrayRecord(added), { id: 'a1', actor: `${L}XComRadarArrayActor_1_copy3`, kind: 'radar',
+assert.deepEqual(addedRecord(added), { id: 'a1', actor: `${L}XComRadarArrayActor_1_copy3`, kind: 'radar',
                                             from: { package: S, level: 'stream', actor: array(1).actor }, location: [1152, 1152, -32], rotation: [0, 16384, 0] });
-assert.deepEqual(Object.keys(addedArrayRecord(added)), ['id', 'actor', 'kind', 'from', 'location', 'rotation']);
+assert.deepEqual(Object.keys(addedRecord(added)), ['id', 'actor', 'kind', 'from', 'location', 'rotation']);
 let numbered = movedAdded(added, array(1), { array: 4 });
-assert.deepEqual(addedArrayRecord(numbered).values, { array: 4 });
+assert.deepEqual(addedRecord(numbered).values, { array: 4 });
 assert.equal(movedAdded(numbered, array(1), { array: 1 }).values, undefined);      // its template's number: none of its own
 numbered = movedAdded(numbered, array(1), { delta: [96, 0, 0] });
 assert.deepEqual(numbered.location, [1248, 1152, -32]);
 assert.deepEqual(numbered.values, { array: 4 });
-assert.deepEqual(addedArrayEntryOf(array(1), addedArrayRecord(numbered), [1, 2, 4]), numbered);
-for (const bad of [{ ...addedArrayRecord(added), kind: 'pod' }, { ...addedArrayRecord(added), id: '' }, { ...addedArrayRecord(added), rotation: [0, 0.5, 0] },
-                   { ...addedArrayRecord(added), values: { array: 3 } }, { ...addedArrayRecord(added), extra: 1 },
-                   { ...addedArrayRecord(added), from: { package: S, level: 'base', actor: array(1).actor } }]) {
+assert.deepEqual(addedArrayEntryOf(array(1), addedRecord(numbered), [1, 2, 4]), numbered);
+for (const bad of [{ ...addedRecord(added), kind: 'pod' }, { ...addedRecord(added), id: '' }, { ...addedRecord(added), rotation: [0, 0.5, 0] },
+                   { ...addedRecord(added), values: { array: 3 } }, { ...addedRecord(added), extra: 1 },
+                   { ...addedRecord(added), from: { package: S, level: 'base', actor: array(1).actor } }]) {
   assert.equal(addedArrayEntryOf(array(1), bad, [1, 2, 4]), null, JSON.stringify(bad));
 }
-assert.equal(addedArrayEntryOf(volume, addedArrayRecord(added)), null);
+assert.equal(addedArrayEntryOf(volume, addedRecord(added)), null);
 
 // ---- the floor tiles a hold area takes in (the compiler's rule): middles inside across, levels from one under its
 // bottom up to its top, a tile once, none whose piece is gone
@@ -122,38 +123,28 @@ const raised = [{ tile: [0, 0, 1], location: [48, 48, 64] }, { tile: [0, 0, 2], 
                 { tile: [1, 0, 1], location: [144, 48, 16] }, { tile: [1, 0, 3], location: [144, 48, 144] }];
 assert.deepEqual(standingTiles(raised).map(f => f.tile.join(',')), ['0,0,2', '1,0,1', '1,0,3']);
 
-// ---- a donor's points onto the map: off the grid, over no floor or inside a piece, to the nearest free floor tile
-const corner = { corner: [-1, -1, -49], size: [96, 96, 64], dimensions: [10, 10, 4] };
-const floors = [[2, 2, 1], [3, 2, 1], [4, 2, 1], [2, 3, 1], [8, 8, 2]].map(t => ({ tile: t }));
-const tiles = new Set(floors.map(f => f.tile.join(',')));
-const at = (x, y, z) => [-1 + x * 96 + 30, -1 + y * 96 + 50, -49 + z * 64 + 20];
-assert.equal(misplaced(at(2, 2, 1), tiles, corner), '');
-assert.equal(misplaced(at(2, 2, 2), tiles, corner), '');        // (its floor is the level under it)
-assert.equal(misplaced(at(5, 5, 1), tiles, corner), 'over no floor');
-assert.equal(misplaced(at(12, 2, 1), tiles, corner), 'off the map\'s grid');
-assert.equal(misplaced(at(2, 2, 1), tiles, corner, () => true), 'inside a piece');
-const points = [{ key: 'a', location: at(2, 2, 1) }, { key: 'b', location: at(5, 5, 1) }, { key: 'c', location: at(12, 2, 1) }, { key: 'd', location: at(3, 3, 3) }];
-const moves = ontoMap(points, floors, corner);
-// a stays; b goes to the nearest free tile (2,3 or 4,2 are as near as 3,2... the nearest across, 4,2 at 3.2 tiles
-// against 3,2 at 3.6 and 2,3 at 3.6), c to the nearest left, d one tile across and two levels down
-const where = Object.fromEntries(moves.map(m => [m.key, m.delta]));
-assert.deepEqual(Object.keys(where).sort(), ['b', 'c', 'd']);
-assert.deepEqual(where.b, [(4 - 5) * 96, (2 - 5) * 96, 0]);
-assert.ok(where.d.every((v, k) => v % [96, 96, 64][k] === 0));
-assert.ok(moves.every(m => m.delta.every((v, k) => Number.isInteger(v / [96, 96, 64][k]))));
-// no two put on one tile, nor on a tile a point that stays holds
-const landed = moves.map(m => { const p = points.find(x => x.key === m.key).location.map((v, k) => v + m.delta[k]);
-  return [Math.floor((p[0] + 1) / 96), Math.floor((p[1] + 1) / 96)].join(','); });
-assert.equal(new Set(landed).size, landed.length);
-assert.ok(!landed.includes('2,2'));
-// nowhere free: left where it is
-assert.deepEqual(ontoMap([{ key: 'x', location: at(5, 5, 1) }], [{ tile: [2, 2, 1] }], corner, { taken: new Set(['2,2,1']) }), []);
-// an added mission's donor placed (E4/E5): its hold areas, arrays and operative's point moved, and its landing
-const donor = { missionObjects: [volume, relay, { actor: 'A1', kind: 'radar' }, { actor: 'A2', kind: 'radar' }, { actor: 'O', kind: 'operative' },
-                                 { actor: 'D', kind: 'dropIn' }, { ...volume, actor: 'E', group: 'evac' }, { actor: 'C', kind: 'capturePoint', role: 'camera' }],
-                landings: [{ actors: [] }] };
-assert.deepEqual(donorPlaced(donor, () => false, false), { n: 0, m: 6 });
-assert.deepEqual(donorPlaced(donor, o => ['A1', volume.actor].includes(o.actor), true), { n: 3, m: 6 });
-assert.deepEqual(donorPlaced({ ...donor, landings: [] }, () => true, true), { n: 5, m: 5 });
-assert.deepEqual(donorPlaced(null, () => true, true), { n: 0, m: 0 });
+// ---- a reinforcement point added to a stage (the EXALT stages plan, A2): its edit, record, move, stage and its saved
+// record read back; a level's point deleted by itself as an array is (D8)
+const drop = { actor: `${L}XComSpawnPoint_Alien_3`, actorClass: 'XComSpawnPoint_Alien', kind: 'dropIn', location: [96, 192, 40], rotation: [0, 16384, 0] };
+const waveSets = [{ system: 'XComWaveSystem_0', set: 1 }, { system: 'XComWaveSystem_0', set: 2 }];
+const point = addedPoint(S, drop, { id: 'p1', actor: `${drop.actor}_copy4`, location: [288.0004, 192, 40], rotation: [0, 16384.2, 0],
+                                    stage: { system: 'XComWaveSystem_0', set: 2, extra: 1 } });
+assert.deepEqual(point, { stream: S, actor: `${drop.actor}_copy4`, added: { id: 'p1', from: drop.actor, stage: { system: 'XComWaveSystem_0', set: 2 } },
+                          location: [288, 192, 40], rotation: [0, 16384, 0] });
+const pointRecord = addedRecord(point);
+assert.deepEqual(pointRecord, { id: 'p1', actor: `${drop.actor}_copy4`, kind: 'dropIn', from: { package: S, level: 'stream', actor: drop.actor },
+                                location: [288, 192, 40], rotation: [0, 16384, 0], stage: { system: 'XComWaveSystem_0', set: 2 } });
+assert.deepEqual(addedPointEntryOf(drop, pointRecord, waveSets), point);
+const moved = movedAdded(point, drop, { delta: [96, 0, 64] }), restaged = movedAdded(point, drop, { stage: waveSets[0] });
+assert.deepEqual([moved.location, moved.added.stage], [[384, 192, 104], point.added.stage]);
+assert.deepEqual(restaged.added.stage, { system: 'XComWaveSystem_0', set: 1 });
+assert.deepEqual(restaged.location, point.location);
+for (const bad of [{ ...pointRecord, stage: { system: 'XComWaveSystem_0', set: 3 } }, { ...pointRecord, stage: undefined },
+                   { ...pointRecord, kind: 'radar' }, { ...pointRecord, values: { array: 1 } }, { ...pointRecord, id: '' }]) {
+  assert.equal(addedPointEntryOf(drop, JSON.parse(JSON.stringify(bad)), waveSets), null, JSON.stringify(bad));
+}
+assert.equal(addedPointEntryOf(array(1), pointRecord, waveSets), null);         // (its template no drop-in point)
+assert.ok(deletable(drop) && deletable(array(1)) && !deletable(volume) && !deletable(null));
+assert.deepEqual(streamEntryOf(S, drop, { target: { package: S, level: 'stream', actor: drop.actor }, deleted: true }).deleted, true);
+assert.equal(streamEntryOf(S, volume, { target: { package: S, level: 'stream', actor: volume.actor }, deleted: true }), null);
 console.log('stream_records_test: ok');

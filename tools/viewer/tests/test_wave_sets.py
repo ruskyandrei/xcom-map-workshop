@@ -21,6 +21,11 @@ class WaveSetWords(unittest.TestCase):
         for case in stages:
             self.assertEqual(missions.stage_words(dict(event=case['event'], disable=case['disable'])), case['words'], case)
 
+    def test_a_covert_extractions_waves(self):
+        waves = json.loads((HERE / 'wave_set_cases.json').read_text(encoding='utf-8'))['waves']
+        self.assertEqual([missions.stage_words(s, waves['sets']) for s in waves['sets']], waves['words'])
+        self.assertEqual(sorted(waves['sets'], key=lambda s: missions.stage_wave(s, waves['sets']))[0]['set'], waves['order'][0])
+
 
 if __name__ == '__main__':
     unittest.main()

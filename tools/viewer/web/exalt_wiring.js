@@ -4,33 +4,46 @@
 // serves one of the two kinds (missions.js servesExalt). Here:
 // - the view on or off (setExaltShown, Shift+T), the row shown or hidden as the project's missions change, the view
 //   back to Normal when the project stops serving one (syncExaltRow);
-// - its flyout: an added mission's objects still where their donor map has them, counted by kind with rows that pick
-//   what is left, and Points onto the map (set 3's design C, D-4: pointsOntoMap); the level's wave sets by what starts
-//   each, a click picking a set's points (set 1's design A, D-2: pickWaveSet);
-// - the panel's sections of its parts (exaltSection): a hold area's box, floor tiles, Turns to capture and order (set
-//   2's design B, F3), an array's reinforcement set, number and Select its points (D-3, F1, F2), a reinforcement point's
-//   wave sets, the evac following the landing (B1);
+// - its list under its row (the EXALT stages plan, design A, the Views list wider while it is open: renderFlyout,
+//   exalt_list.js the model): what the mission needs (its landing, hold areas, operative's start, radar arrays), each
+//   with a tick or a warning and a Place or Add button, and the stages of its reinforcements, each in its colour with
+//   when its waves come, its points against the usual count and a + that places points of it; a click on a stage picks
+//   its points (pickWaveSet). The Build refuses the mission short of what the list warns of (stream_edits.exalt_needs);
+// - the list's place modes (startExaltPlacing, exaltPlace): a hold area at its default size where the next click falls,
+//   the operative's start on the tile clicked, points of a stage a click each;
+// - an added mission's parts drawn once placed, nothing of its donor standing where its own map has it (exaltHidden,
+//   the plan's D2), and a reinforcement point in its stage's colour, a second stage's as a ring (pointColours);
+// - the panel's sections of its parts (exaltSection): a hold area's box, floor tiles and Turns to capture (set 2's
+//   design B, F3), an array's reinforcement set, number and Select its points (D-3, F1, F2), a reinforcement point's
+//   stages and an added one's Stage, the evac following the landing (B1);
 // - the floor tiles a picked hold area takes in, filled in its tint (drawHoldTiles), and what a face handle's drag of it
 //   says (holdBoxWords).
 //
 // createExaltWiring takes the Spawns view's functions (spawns_wiring.js, made just before it, and the selection's) and
-// what it needs of app.js as one argument object. Its state is the hold tiles' layer; which view is on, the markers
-// picked and the wave set picked are editor_state.js's (spawnsOn, spawnsMode, spawnPicks, pickedWaveSet).
+// what it needs of app.js as one argument object; the Spawns view calls exaltHidden, exaltPlace and pointColours through
+// app.js. Its state is the hold tiles' layer; which view is on, the markers picked, the wave set picked and what the
+// next click places are editor_state.js's (spawnsOn, spawnsMode, spawnPicks, pickedWaveSet, spawnPlacing).
 import * as THREE from 'three';
 import { LEVEL, TILE } from './constants.js';
 import { onHub } from './edit_hub.js';
-import { data, missionMoves, missionPickValue, pickedSpawn, pickedWaveSet, roots, setPickedWaveSet, spawnPicks, spawnsMode,
-         spawnsOn, streamSet } from './editor_state.js';
-import { exaltKind, kindKey, pointSetsWords, servesExalt, waveSetPoints, waveSetWords } from './missions.js';
-import { boxWords, exaltStreams, HOLD_TINTS, levelOf, spawnKey } from './spawns_view.js';
-import { arrayNumbers, arraySet, donorPlaced, holdTiles, ontoMap, sizedByBox, standingTiles, TURNS_RANGE } from './stream_records.js';
+import { data, missionMoves, missionPickValue, nextCopySerial, pickedSpawn, pickedWaveSet, roots, setPickedWaveSet,
+         setSpawnPlacing, snapMode, spawnPicks, spawnsMode, spawnsOn, streamSet } from './editor_state.js';
+import { EXALT_KINDS, exaltKind, kindKey, servesExalt, stageColour, stageOrder, stagePlain, stageUnits, stageWhen,
+         stageWords } from './missions.js';
+import { addPlace, boxMiddle, boxWords, EXALT_PART_KINDS, exaltStreams, HOLD_TINTS, levelOf, spawnKey, volumePlace } from './spawns_view.js';
+import { addedPoint, arrayNumbers, arraySet, holdTiles, sizedByBox, standingTiles, TURNS_RANGE } from './stream_records.js';
+import { exaltList, holdAreas, holdTemplate, pointStages, setDestinations } from './exalt_list.js';
+import { uuid } from './project.js';
 import { plural, short, text } from './dom_words.js';
 import { floorQuad, tileGridOf } from './view_layout.js';
 
-export function createExaltWiring({ $, arrayTemplate, boxOf, copySpawn, deleteSpawn, editLevel, flashHint, gizmo, headerMissions,
-                                    lightButton, movedPicks, numberField, pickSpawns, placeLevelZone, projectsAvailable,
-                                    sequenceNow, setMissionMoves, setSpawnsShown, setZonesShown, shownSpawns, spawnAt,
-                                    spawnBoxNow, spawnDeleted, spawnDonor, spawnEntry, stateKeyOf, streamObjects, tileCorner,
+const SVG = 'http://www.w3.org/2000/svg';
+
+export function createExaltWiring({ $, arrayTemplate, copySpawn, deleteSpawn, editLevel, flashHint, gizmo, groundAt, headerMissions,
+                                    lightButton, numberField, pickSpawns, placedLevel, placeHit, placeLevelZone,
+                                    placeMissionGizmo, projectsAvailable, renderer, sequenceNow, setMissionMoves,
+                                    setPickedSpawn, setSpawnsShown, setZonesShown, shownSpawns, spawnBoxNow, spawnAt,
+                                    spawnDeleted, spawnDonor, spawnEntry, startSpawnPlacing, stopSpawnPlacing, streamObjects,
                                     world, zoneState }) {
   // ---------------------------------------------------------------- the view and its row
   const exaltServed = () => Boolean(data) && servesExalt(headerMissions());
@@ -47,9 +60,9 @@ export function createExaltWiring({ $, arrayTemplate, boxOf, copySpawn, deleteSp
       $('mission').value = m.value; $('mission').onchange({ target: $('mission') });
     }
     setSpawnsShown(true, 'exalt');
-    const shown = shownSpawns(), n = kinds => shown.filter(e => kinds.includes(e.record.kind) && !(e.record.kind === 'capturePoint' && e.record.role !== 'volume')).length;
-    flashHint(`EXALT view: ${[n(['capturePoint']) && plural(n(['capturePoint']), 'hold area'), n(['radar']) && plural(n(['radar']), 'radar array'),
-                             plural(n(['dropIn']), 'reinforcement point')].filter(Boolean).join(', ')} · click one to see what it is · Shift+T leaves it`);
+    const now = listNow();
+    flashHint(now?.missing ? `EXALT view: ${plural(now.missing, 'part')} still to place, its list (in the Views list) shows which · Shift+T leaves it`
+      : 'EXALT view: its list (in the Views list) shows what the mission needs and its reinforcements · click a part to see what it is · Shift+T leaves it');
   }
   /** The row and its key shown only while the project serves an EXALT mission; the view back to Normal when it stops. */
   function syncExaltRow() {
@@ -63,110 +76,224 @@ export function createExaltWiring({ $, arrayTemplate, boxOf, copySpawn, deleteSp
     const exalt = exaltStreams(data), stream = [...streamSet].find(s => exalt.has(s)) ?? (exalt.has(spawnDonor()?.stream) ? spawnDonor().stream : null);
     return stream ? { stream, level: levelOf(data, stream) } : null;
   }
+  // the EXALT kind of a level: an added kind's donor's, else that of the export's missions that streams it
+  function kindOf(stream) {
+    const donor = Object.entries(data?.donors ?? {}).find(([, d]) => d?.stream === stream);
+    if (donor && EXALT_KINDS.includes(donor[0])) return donor[0];
+    return (data?.missions ?? []).find(m => EXALT_KINDS.includes(m.kind) && (m.streams ?? []).includes(stream))?.kind ?? null;
+  }
+  // (a covert extraction's stages come on Long War's clock: missions.js stageWhen)
+  const clockOf = stream => kindOf(stream) === 'CovertOpsExtraction';
+  const moveOf = (stream, actor) => missionMoves.get(spawnKey(stream, actor));
+  /** The list of the level the header's mission shows (exalt_list.js exaltList): { stream, level, kind, added, zone,
+   * parts, stages, missing }, or null. */
+  function listNow() {
+    const now = levelNow();
+    if (!now?.level) return null;
+    const donor = spawnDonor(), added = Boolean(donor && donor.stream === now.stream), kind = added ? donor.kind : kindOf(now.stream);
+    const adds = [...missionMoves.values()].filter(m => m.added && m.stream === now.stream)
+      .map(m => ({ actor: m.actor, kind: m.added.stage ? 'dropIn' : 'radar', stage: m.added.stage }));
+    const zone = zoneState().levels.find(l => l.level === now.stream) ?? null;
+    const list = exaltList({ level: now.level, kind, added, adds, landing: Boolean(zone?.saved), clock: kind === 'CovertOpsExtraction',
+                             placed: a => Boolean(moveOf(now.stream, a)) && !moveOf(now.stream, a).deleted,
+                             deleted: a => Boolean(moveOf(now.stream, a)?.deleted) });
+    return { ...now, kind, added, zone, ...list };
+  }
 
-  // ---------------------------------------------------------------- the flyout
+  // ---------------------------------------------------------------- the list (design A)
+  const icon = (id, title = '') => {
+    const s = document.createElementNS(SVG, 'svg'), u = document.createElementNS(SVG, 'use');
+    s.setAttribute('class', 'i'); s.setAttribute('aria-hidden', 'true'); u.setAttribute('href', `#${id}`); s.append(u);
+    if (title) { const t = document.createElementNS(SVG, 'title'); t.textContent = title; s.append(t); }
+    return s;
+  };
+  const swatch = (row, colour) => { const s = text(row, 'span', '', 'exaltswatch'); s.style.background = colour; return s; };
+  const missionLabel = now => headerMissions().find(m => m.value === missionPickValue)?.label ?? (now.added ? 'The added mission' : now.stream);
   function renderFlyout() {
     const box = $('exaltFlyout');
     if (!box) return;
+    box.closest('.viewrows')?.classList.toggle('wide', exaltOn());
     box.replaceChildren();
-    const now = levelNow();
+    const now = listNow();
     if (!now) { text(box, 'div', 'The header\'s mission is neither a data recovery nor a covert extraction.', 'flytext'); return; }
-    placingRows(box, now);
-    const sets = now.level?.waveSets ?? [];
-    text(box, 'div', sets.length ? 'Wave sets · a click picks its points' : 'The level has no wave sets', 'flytext');
-    if (!sets.length) return;
-    const list = text(box, 'div', '', 'ticklist setlist');
-    for (const set of sets) {
-      const key = `${now.stream}|${set.system}|${set.set}`, points = waveSetPoints(set);
-      const b = text(list, 'button', waveSetWords(set.event), pickedWaveSet === key ? 'on' : '');
-      b.type = 'button'; b.dataset.set = key;
-      b.title = `${set.system} set ${set.set}${set.event ? ` (${set.event})` : ''}: ${plural(points.length, 'point')}, where its units drop in and where they come from. A click picks them; Shift+click adds them to those picked`;
-      text(b, 'span', String(points.length), 'tickval');
-      b.onclick = e => pickWaveSet(key, e.shiftKey || e.ctrlKey || e.metaKey);
-    }
+    const edit = projectsAvailable();
+    const head = text(box, 'div', '', 'exalthead');
+    text(head, 'span', missionLabel(now));
+    const count = text(head, 'span', now.missing ? ` ${now.missing} to place` : 'Ready', `exaltcount${now.missing ? ' warn' : ''}`);
+    if (now.missing) count.prepend(icon('i-warn'));
+    count.title = now.missing ? 'The Build needs every part placed and a point in each stage: it refuses the project until they are'
+      : 'Every part it needs is placed, and each stage has a point';
+    text(box, 'div', 'Needed', 'exaltsect');
+    const parts = text(box, 'div', '', 'exaltlist');
+    parts.setAttribute('role', 'list');
+    for (const p of now.parts) partRow(parts, now, p, edit);
+    if (!now.stages.length) { text(box, 'div', 'The level has no reinforcement stages', 'exaltsect'); return; }
+    const sect = text(box, 'div', 'Reinforcements', 'exaltsect');
+    text(sect, 'span', ' · a click picks a stage\'s points', 'exaltdim');
+    const stages = text(box, 'div', '', 'exaltlist');
+    stages.setAttribute('role', 'list');
+    for (const s of now.stages) stageRow(stages, now, s, edit);
   }
-  /** A wave set's points picked (`add`: joined to those picked), its markers ringed. */
+  // A part's row: its mark (a tick, a dash for one not needed, the warning while short), its colour, its name, its
+  // state and its button (Place, Add, Restore); a placed one's click picks it
+  function partRow(list, now, p, edit) {
+    const row = text(list, 'div', '', `exaltrow${p.ok || p.optional ? '' : ' short'}`);
+    row.setAttribute('role', 'listitem'); row.dataset.part = p.id; row.title = p.tip;
+    if (p.optional && !p.actors.length) text(row, 'span', '–', 'exaltmark');
+    else if (p.ok) text(row, 'span', '✓', 'exaltmark ok');
+    else text(row, 'span', '', 'exaltmark warn').append(icon('i-warn', p.tip));
+    swatch(row, p.colour);
+    text(row, 'span', p.label, 'exaltname');
+    text(row, 'span', p.state, `tickval${p.ok || p.optional ? '' : ' warn'}`);
+    const act = edit ? partAction(now, p) : null;
+    if (act) {
+      const b = text(row, 'button', act.label);
+      b.type = 'button'; b.title = act.title;
+      b.onclick = e => { e.stopPropagation(); act.run(); };
+    }
+    const keys = p.actors.map(a => spawnKey(now.stream, a)).filter(k => shownSpawns().some(e => e.key === k));
+    if (p.id === 'landing' && p.ok && now.zone) { row.classList.add('pick'); row.onclick = () => placeLevelZone(now.zone.id); }
+    else if (keys.length && p.ok) { row.classList.add('pick'); row.onclick = () => pickSpawns(keys, keys[0]); }
+  }
+  // what a part's button does: Place one not placed, Add an array, Restore one the project deletes; none for one placed
+  function partAction(now, p) {
+    if (p.id === 'arrays') return { label: 'Add', title: 'A new radar array: click the tile it is to stand on (the Add panel\'s Radar array)', run: () => startSpawnPlacing('radar') };
+    if (p.ok) return null;
+    if (p.state === 'deleted') {
+      return { label: 'Restore', title: 'Back as the map has it', run: () => editLevel(p.actors.map(a => [now.stream, a, { deleted: false }]), `${p.label} restored`) };
+    }
+    if (p.id === 'landing') {
+      return now.zone ? { label: 'Place', title: 'Puts the landing at the map\'s landing 1, where the intro\'s dropship lands, and opens the Landing zones view to move it', run: () => placeLevelZone(now.zone.id) } : null;
+    }
+    const exalt = p.id.startsWith('hold:') ? 'hold' : p.id === 'operative' ? 'operative' : null;
+    return exalt ? { label: 'Place', title: exalt === 'hold' ? 'Click the floor where it is to be: it starts at its default size, and its white handles size it after'
+      : 'Click the tile where the covert operative starts', run: () => startExaltPlacing({ exalt, stream: now.stream, actor: p.actors[0], label: p.label }) } : null;
+  }
+  // A stage's row: its colour, its name, when its waves come and how many units, a bar filling toward the usual count,
+  // its points (or the warning: it needs one) and its +; a click picks its points
+  function stageRow(list, now, s, edit) {
+    const key = `${now.stream}|${s.key}`;
+    const row = text(list, 'div', '', `exaltrow stage pick${pickedWaveSet === key ? ' on' : ''}${s.ok ? '' : ' short'}`);
+    row.setAttribute('role', 'listitem'); row.dataset.stage = s.key;
+    row.title = stageTip(now, s);
+    swatch(row, s.colour);
+    const name = text(row, 'span', '', 'exaltname');
+    text(name, 'span', s.words);
+    const when = [s.when, s.units].filter(Boolean).join(' · ');
+    if (when) text(name, 'span', when, 'exaltwhen');
+    const fill = text(text(name, 'span', '', 'exaltbar'), 'span');
+    fill.style.width = `${Math.min(100, Math.round((s.count / s.usual) * 100))}%`; fill.style.background = s.colour;
+    if (!s.ok) text(row, 'span', '', 'exaltmark warn').append(icon('i-warn', 'No point yet: the Build needs at least one for this stage'));
+    text(row, 'span', s.count ? `${s.count} · usually ${s.usual}` : 'needs 1', `tickval${s.ok ? '' : ' warn'}`);
+    if (edit) {
+      const b = text(row, 'button', '+');
+      b.type = 'button'; b.title = 'Place points of this stage: each click on a tile places one (Esc stops)';
+      b.onclick = e => { e.stopPropagation(); startExaltPlacing({ exalt: 'point', stream: now.stream, stage: { system: s.set.system, set: s.set.set }, label: s.words }); };
+    }
+    row.onclick = e => pickWaveSet(key, e.shiftKey || e.ctrlKey || e.metaKey);
+  }
+  function stageTip(now, s) {
+    const clock = now.kind === 'CovertOpsExtraction';
+    return `${s.words}: ${clock ? 'under Long War ' : ''}its waves come ${s.when || 'by its turns'}${s.units ? ` and bring ${s.units}` : ''}`
+      + `${clock ? ` (a turn sooner for each difficulty above Normal, a turn later on Easy); in plain Enemy Within they come ${s.plain || "by the level's own events"}` : ''}. `
+      + "Each unit lands on one of the stage's points at random, one a point: more points, more places a wave can come from, and fewer points send fewer units. "
+      + `The game's own maps give such a stage ${s.usual} (${s.spread}); the Build needs 1. A click picks its points, Shift+click adds them to those picked`;
+  }
+  /** A stage's points picked (`add`: joined to those picked), their markers ringed; key: `${stream}|${system}|${set}`. */
   function pickWaveSet(key, add = false) {
-    const [stream, system, n] = key.split('|'), set = (levelOf(data, stream)?.waveSets ?? []).find(x => x.system === system && String(x.set) === n);
-    const points = new Set(waveSetPoints(set).map(a => spawnKey(stream, a)));
-    const keys = shownSpawns().filter(e => points.has(e.key)).map(e => e.key);
-    if (!keys.length) { flashHint('None of the set\'s points is drawn'); return; }
-    const list = add ? [...new Set([...spawnPicks, ...keys])] : keys;
+    const now = listNow(), s = now?.stages.find(x => `${now.stream}|${x.key}` === key);
+    if (!s) return;
+    const keys = [...s.actors, ...s.added].map(a => spawnKey(now.stream, a)).filter(k => shownSpawns().some(e => e.key === k));
     setPickedWaveSet(key);
-    pickSpawns(list, keys[0], true);
-    flashHint(`${waveSetWords(set.event)}: ${plural(keys.length, 'point')} picked · their arrows move them as one`);
+    if (!keys.length) { renderFlyout(); flashHint(`${s.words}: no point yet · its + places one`); return; }
+    pickSpawns(add ? [...new Set([...spawnPicks, ...keys])] : keys, keys[0], true);
+    flashHint(`${s.words}: ${plural(keys.length, 'point')} picked · their arrows move them as one`);
   }
-  // An added mission's objects still where their donor map has them (set 3's design C): counted by kind, a row's
-  // click picking what is left of it; Points onto the map (D-4). Pods are left out of the count: Long War places its own.
-  function placingRows(box, now) {
-    const donor = spawnDonor();
-    if (!donor || donor.stream !== now.stream) return;
-    const parts = shownSpawns().filter(e => e.layer === 'donor' && e.record.kind !== 'evac' && !(e.record.kind === 'capturePoint' && e.record.role !== 'volume'));
-    if (!parts.length) return;
-    const placed = e => missionMoves.has(e.key) && !missionMoves.get(e.key).deleted;
-    const rows = [['capturePoint', 'Hold areas'], ['radar', 'Radar arrays'], ['operative', 'Operative\'s point'], ['dropIn', 'Reinforcement points']]
-      .map(([kind, label]) => ({ label, all: parts.filter(e => e.record.kind === kind) })).filter(r => r.all.length);
-    // (the Missions panel's count: its objectives, the operative's point and its landing, stream_records.js donorPlaced)
-    const level = levelOf(data, donor.stream), landing = zoneState().levels.find(l => l.level === donor.stream);
-    const { n, m } = donorPlaced(level, o => missionMoves.has(spawnKey(donor.stream, o.actor)), Boolean(landing?.saved));
-    text(box, 'div', `${headerMissions().find(x => x.value === missionPickValue)?.label ?? 'The added mission'} · ${n} of ${m} placed`, 'flytext');
-    const list = text(box, 'div', '', 'ticklist setlist');
-    if (landing) {
-      const b = text(list, 'button', 'Its landing');
-      b.type = 'button';
-      b.title = landing.saved ? 'Placed: a click picks it in the Landing zones view'
-        : 'Not placed: a click places it at the map\'s landing 1, where the intro\'s dropship lands, and picks it in the Landing zones view to move it';
-      text(b, 'span', landing.saved ? '1 of 1' : '0 of 1', 'tickval');
-      b.disabled = !projectsAvailable();
-      b.onclick = () => placeLevelZone(landing.id);
+
+  // ---------------------------------------------------------------- the list's place modes
+  /** What the next click places (editor_state.js spawnPlacing, as the Add panel's spawn points; spawns_wiring.js
+   * placeSpawn hands the click to exaltPlace): {exalt: 'hold' | 'operative', stream, actor, label} a part of the level
+   * where the click falls, or {exalt: 'point', stream, stage, label} a point of a stage at each click till Esc. */
+  function startExaltPlacing(placing) {
+    if (!projectsAvailable()) return;
+    if (!exaltOn()) setSpawnsShown(true, 'exalt');
+    if (pickedSpawn) setPickedSpawn(null);
+    setSpawnPlacing(placing); renderer.domElement.style.cursor = 'crosshair';
+    placeMissionGizmo();
+    flashHint(placing.exalt === 'hold' ? `Click the floor where ${placing.label.toLowerCase()} is to be: it starts at its default size, and its white handles size it after · Esc cancels`
+      : placing.exalt === 'operative' ? 'Click the tile where the covert operative starts · Esc cancels'
+        : `Click the tiles where points of the stage ${placing.label} stand: each click places one · Esc stops`);
+  }
+  /** One undo step: the list's place mode's click (placing: startExaltPlacing's) taken: a hold area's group moved so its
+   * volume stands at its default size over the click (spawns_view.js volumePlace, under the Snap setting), the
+   * operative's start on the tile clicked (by whole tiles from where it stands, at its height above its floor), or a
+   * point of the stage added there; a part placed is picked. Its key, or null. */
+  function exaltPlace(placing, clientX, clientY) {
+    if (placing.exalt !== 'point') stopSpawnPlacing();
+    const hit = placeHit(clientX, clientY);
+    if (!hit) return null;
+    const at = [hit.x, hit.z, hit.y], stream = placing.stream, before = new Map(missionMoves);
+    if (placing.exalt === 'point') return placePoint(placing, at, before);
+    const k = spawnKey(stream, placing.actor), e = spawnEntry(k), o = e?.record;
+    if (!o) return null;
+    let after;
+    if (placing.exalt === 'hold') {
+      const grid = { origin: data?.tileGrid?.origin ?? [0, 0, 0], size: data?.tileGrid?.size ?? [TILE, TILE, LEVEL] };
+      const box = volumePlace(holdTemplate(o), at, groundAt(at[0], at[1], at[2] + 64), grid, snapMode), now = spawnBoxNow(e);
+      const [a, b] = [boxMiddle(now), boxMiddle(box)];
+      after = placedLevel(stream, o.actor, { delta: [b[0] - a[0], b[1] - a[1], box[2] - now[2]], box });
+    } else {
+      const from = spawnAt(e), template = { ...o, location: from }, place0 = addPlace(template, at, null, null);
+      const to = addPlace(template, at, groundAt(place0[0], place0[1], at[2] + 64), groundAt(from[0], from[1], from[2] + 64));
+      after = placedLevel(stream, o.actor, { delta: [0, 1, 2].map(i => to[i] - from[i]) });
     }
-    for (const r of rows) {
-      const left = r.all.filter(e => !placed(e));
-      const b = text(list, 'button', r.label);
-      b.type = 'button'; b.disabled = !left.length;
-      b.title = left.length ? `${plural(left.length, 'part')} still where ${donor.stream}'s map has them: a click picks them` : 'Every one is placed';
-      text(b, 'span', `${r.all.length - left.length} of ${r.all.length}`, 'tickval');
-      b.onclick = () => pickSpawns(left.map(e => e.key));
-    }
-    const row = text(box, 'div', '', 'row');
-    const go = text(row, 'button', 'Points onto the map');
-    go.type = 'button'; go.disabled = !projectsAvailable();
-    go.title = 'The donor\'s reinforcement points picked (else every one) that stand off the map\'s grid, over no floor or inside a piece, each put on the nearest free floor tile by whole tiles and levels: one undo step. Then move them where they should be';
-    go.onclick = () => pointsOntoMap();
+    if (placing.exalt === 'hold') gizmo.record({ label: 'Place hold area', redo: () => setMissionMoves(after), undo: () => setMissionMoves(before) });
+    else gizmo.record({ label: 'Place operative start', redo: () => setMissionMoves(after), undo: () => setMissionMoves(before) });
+    setPickedSpawn(k);
+    flashHint(placing.exalt === 'hold' ? `Placed ${placing.label.toLowerCase()} at its default size · its white handles size it, its arrows move it`
+      : 'Placed the operative\'s start · its arrows move it');
+    return k;
   }
-  // The map's saved floor tiles that stay (their piece not deleted or moved), and the project's pieces a point stands
-  // inside (the compiler's mission-donor-place rule: a piece taller than a floor, a storey over the point at most)
-  function goneActors() {
-    const out = new Set();
-    for (const r of roots.values()) { const o = r.userData.source; if (!o.added && o.layer === 'base' && (r.userData.deleted || r.userData.edit)) out.add(o.actor); }
-    return out;
+  // A point of a stage added where the click falls: a copy of one of the stage's own points (else of any drop-in point
+  // of the level), on the tile under the click at its template's height above its floor, as the Add panel places a
+  // spawn point; the place mode stays on for the next.
+  function placePoint(placing, at, before) {
+    const level = levelOf(data, placing.stream), drops = (level?.missionObjects ?? []).filter(o => o.kind === 'dropIn');
+    const set = (level?.waveSets ?? []).find(s => s.system === placing.stage.system && s.set === placing.stage.set);
+    const t = drops.find(o => setDestinations(set).includes(o.actor)) ?? drops[0];
+    if (!t || !set) { stopSpawnPlacing(); flashHint('The level has no drop-in point to copy'); return null; }
+    const [tx, ty, tz] = t.location, place0 = addPlace(t, at, null, null);
+    const location = addPlace(t, at, groundAt(place0[0], place0[1], at[2] + 64), groundAt(tx, ty, tz + 64));
+    const actor = `${t.actor}_copy${nextCopySerial()}`, k = spawnKey(placing.stream, actor);
+    const after = new Map(before).set(k, addedPoint(placing.stream, t, { id: uuid(), actor, location, rotation: (t.rotation ?? [0, 0, 0]).map(v => Math.round(v)),
+                                                                        stage: placing.stage }));
+    gizmo.record({ label: 'Place reinforcement point', redo: () => setMissionMoves(after), undo: () => setMissionMoves(before) });
+    const n = listNow()?.stages.find(s => s.set === set)?.count;
+    flashHint(`Placed a point of ${stageWords(set, level.waveSets)}${n ? ` (${n} now)` : ''} · click more tiles, Esc stops`);
+    return k;
   }
-  function insideTest() {
-    const solid = [...roots.values()].filter(r => (r.userData.source.added || r.userData.edit) && !r.userData.deleted && r.userData.source.actorClass !== 'XComLadder')
-      .map(r => boxOf(r)).filter(b => b && b[5] - b[4] > 40);
-    return p => solid.some(b => b[0] <= p[0] && p[0] <= b[1] && b[2] <= p[1] && p[1] <= b[3] && b[4] < p[2] + 2 * LEVEL && b[5] > p[2] - 24);
+
+  // ---------------------------------------------------------------- what is drawn
+  /** Whether a marker's entry is left undrawn: an added mission's part not placed (the plan's D2: nothing of its donor
+   * stands where its own map has it): a donor's hold area, array, operative's point or reinforcement point whose group
+   * the project does not move, and the evac while no zone stands for its landing. */
+  function exaltHidden(e) {
+    if (e?.layer !== 'donor' || !EXALT_KINDS.includes(e.donor) || !EXALT_PART_KINDS.includes(e.record.kind)) return false;
+    if (e.record.kind === 'evac') return !zoneState().levels.find(l => l.level === e.stream)?.saved;
+    const members = e.record.group ? streamObjects(e.stream).filter(o => o.group === e.record.group) : [e.record];
+    return !members.some(o => { const m = moveOf(e.stream, o.actor); return Boolean(m) && !m.deleted; });
   }
-  /** One undo step (D-4): the donor's reinforcement points picked (else every one of them) that stand off the map's
-   *  grid, over no floor or inside a piece, each on the nearest free floor tile, by whole tiles and levels. */
-  function pointsOntoMap() {
-    const donor = spawnDonor(), grid = data?.tileGrid;
-    if (!donor || !grid?.origin) return false;
-    const points = shownSpawns().filter(e => e.layer === 'donor' && e.record.kind === 'dropIn');
-    const picked = points.filter(e => spawnPicks.includes(e.key)), targets = picked.length ? picked : points;
-    const gone = goneActors(), floor = (data.tactical?.floorTiles ?? []).filter(f => !f.actor || !gone.has(f.actor));
-    const corner = { corner: tileCorner(), size: grid.size ?? [TILE, TILE, LEVEL], dimensions: grid.dimensions };
-    const tile = p => [0, 1, 2].map(k => Math.floor((p[k] - corner.corner[k]) / corner.size[k])).join(',');
-    const taken = new Set(shownSpawns().filter(e => !targets.includes(e) && !sizedByBox(e.record)).map(e => tile(spawnAt(e))));
-    const moves = ontoMap(targets.map(e => ({ key: e.key, location: spawnAt(e) })), floor, corner, { taken, inside: insideTest() });
-    if (!moves.length) { flashHint(`The ${plural(targets.length, 'point')} stand where they can be used: none moved`); return false; }
-    let after = missionMoves;
-    for (const m of moves) after = movedPicks(m.delta, after, [m.key]);
-    const before = new Map(missionMoves);
-    if (stateKeyOf(after) === stateKeyOf(before)) return false;
-    gizmo.record({ label: 'Points onto the map', redo: () => setMissionMoves(after), undo: () => setMissionMoves(before) });
-    pickSpawns(moves.map(m => m.key));
-    flashHint(`Put ${plural(moves.length, 'reinforcement point')} on the nearest free floor tile · move them where they should be; Ctrl+Z undoes`);
-    return true;
+  /** A reinforcement point's colours (B4): its stage's, an added one's own; a point of the level that two stages share,
+   * both; null for any other marker. */
+  function pointColours(e) {
+    if (e?.record.kind !== 'dropIn' || !['stream', 'donor', 'added'].includes(e.layer) || !exaltStreams(data).has(e.stream)) return null;
+    const mine = stagesOf(e);
+    return mine.length ? mine.slice(0, 2).map(stageColour) : null;
+  }
+  // the wave sets a point serves: an added one's stage, else those of its level that land units on it
+  function stagesOf(e) {
+    const sets = levelOf(data, e.stream)?.waveSets ?? [], stage = e.record.stage;
+    return stage ? sets.filter(s => s.system === stage.system && s.set === stage.set) : pointStages(e.record.actor, sets);
   }
 
   // ---------------------------------------------------------------- the panel's sections
@@ -187,23 +314,58 @@ export function createExaltWiring({ $, arrayTemplate, boxOf, copySpawn, deleteSp
     }
     if (sizedByBox(o)) { holdSection(e, line, box, edit); return; }
     if (o.kind === 'radar') { arraySection(e, line, box, edit, sets); return; }
-    if (o.kind === 'dropIn') {
-      const words = pointSetsWords(o.actor, sets);
-      line('Wave sets', words ? `${words}.` : 'none: no wave set of its level names it.');
+    if (o.kind === 'dropIn') pointSection(e, line, box, edit, sets);
+  }
+  // A reinforcement point (the EXALT stages plan, B5): the stages it serves in words, with no wave or group numbers; an
+  // added one's Stage, Copy and Delete.
+  function pointSection(e, line, box, edit, sets) {
+    const added = e.layer === 'added', mine = stagesOf(e), clock = clockOf(e.stream);
+    $('spawnTitle').textContent = `Reinforcement point${mine.length ? ` · ${mine.map(s => stageWords(s, sets)).join(' and ')}` : ''}`;
+    for (const s of mine) {
+      const plain = clock ? stagePlain(s) : '';
+      line(stageWords(s, sets), `${clock ? 'under Long War ' : ''}its waves come ${stageWhen(s, { clock }) || 'by its turns'}${stageUnits(s) ? ` and bring ${stageUnits(s)}` : ''}`
+        + `${plain ? ` (plain Enemy Within: ${plain})` : ''}; each unit lands on one of the stage's points at random.`);
     }
+    if (!mine.length) line('', 'No wave set of its level lands units on it.');
+    if (added) line('', `A copy of ${short(arrayTemplate(e)?.actor)}: the Build clones it in the variant's copy of ${e.stream} and gives it to its stage's waves.`);
+    if (spawnDeleted(e)) line('', `Deleted: the Build takes it out of the variant's copy of ${e.stream}, and its stages' waves no longer land on it.`);
+    if (!edit) return;
+    box.hidden = false;
+    if (spawnDeleted(e)) {
+      const row = text(box, 'div', '', 'row');
+      button(row, 'Restore', 'Back as the level has it', () => editLevel([[e.stream, e.record.actor, { deleted: false }]], 'Restored as the level has it'));
+      return;
+    }
+    if (added && sets.length) {
+      const stage = e.record.stage, pick = text(box, 'label', 'Stage ', 'valueline');
+      pick.title = 'Which stage\'s waves land units on it';
+      const select = document.createElement('select');
+      for (const s of stageOrder(sets)) select.append(new Option(stageWords(s, sets), `${s.system}|${s.set}`));
+      select.value = `${stage.system}|${stage.set}`;
+      select.onchange = () => {
+        const [system, n] = select.value.split('|'), s = sets.find(x => x.system === system && String(x.set) === n);
+        editLevel([[e.stream, e.record.actor, { stage: { system, set: Number(n) } }]], `Now a point of ${stageWords(s, sets)}`);
+      };
+      pick.append(select);
+    }
+    const row = text(box, 'div', '', 'row copyrow');
+    button(row, 'Copy', 'A copy a tile east, a point of the same stage (Ctrl+D)', () => copySpawn(e.key));
+    button(row, added ? 'Delete copy' : e.layer === 'donor' ? 'Off the map' : 'Delete',
+           added ? 'The copy taken away (Delete)' : e.layer === 'donor' ? 'Back where its donor has it: not used until placed again (Delete)'
+             : 'Out of the variant\'s copy of the level, and out of its stages\' waves (Delete); Ctrl+Z brings it back', () => deleteSpawn(e.key));
   }
   // A hold area (set 2's design B, F3): its box and the floor tiles it takes in, Turns to capture, its place in the
   // order as words only (the script ties its events to each area, so a swapped order loses the mission when the first
-  // falls: F-339, EXP-125), and back as the map has it. EXALT takes an
-  // area by standing in it with no XCOM unit there, and a soldier standing in it blocks the hack (EXP-55): the words
-  // say so, and name the areas by their order (the script's names are not the game's objectives').
+  // falls: F-339, EXP-125), and back as the map has it (an added mission's: off the map, where its donor has it). EXALT
+  // takes an area by standing in it with no XCOM unit there, and a soldier standing in it blocks the hack (EXP-55): the
+  // words say so, and name the areas by their order (the script's names are not the game's objectives').
   function holdSection(e, line, box, edit) {
     const o = e.record, seq = sequenceNow(e), b = spawnBoxNow(e), tiles = holdTilesOf(e);
-    const others = shownSpawns().filter(x => sizedByBox(x.record) && x.stream === e.stream && x.key !== e.key);
-    $('spawnTitle').textContent = `Hold area ${seq + 1} of ${others.length + 1}`;
+    const all = holdAreas(levelOf(data, e.stream));
+    $('spawnTitle').textContent = `Hold area ${seq + 1} of ${all.length}`;
     const z = tiles.length ? [...new Set(tiles.map(f => Math.round(f.location[2])))] : [];
     line('Box', `${boxWords(b)}, from ${Math.round(b[2])} to ${Math.round(b[5])} up; it takes in ${plural(tiles.length, 'floor tile')}${tiles.length ? ` (filled), ${z.length === 1 ? `all at ${z[0]}` : `at ${z.join(', ')}`} up` : ': no unit can stand in it, so EXALT can\'t take it and the squad can\'t block it'}.`);
-    const order = others.length === 1 ? (seq === 0 ? 'first, the other hold area second' : 'second, after the other hold area') : seq === 0 ? 'first' : 'second';
+    const order = all.length === 2 ? (seq === 0 ? 'first, the other hold area second' : 'second, after the other hold area') : seq === 0 ? 'first' : 'second';
     // (what EXALT does in it is the In the game line's: spawn_rules.js)
     line('', `The mission opens it ${order}.`);
     if (!edit) return;
@@ -214,7 +376,9 @@ export function createExaltWiring({ $, arrayTemplate, boxOf, copySpawn, deleteSp
       title: 'How many turns EXALT must stand in the area, with no XCOM unit there, to take it (1 to 9)',
       onCommit: v => editLevel([[e.stream, o.actor, { values: { turnsToCapture: Math.round(v) } }]], `EXALT takes it after ${plural(Math.round(v), 'turn')} in it unblocked`) });
     const row = text(box, 'div', '', 'row');
-    const reset = button(row, 'As the map has it', 'Back where the map has it, with its group, its size and its own values', () => resetGroup(e));
+    const donor = e.layer === 'donor';
+    const reset = button(row, donor ? 'Off the map' : 'As the map has it', donor ? 'Back where its donor has it, with its group: not used until placed again'
+      : 'Back where the map has it, with its group, its size and its own values', () => resetGroup(e));
     reset.disabled = !missionMoves.has(e.key);
   }
   /** One undo step: a level object's group back where and as the level has it. */
@@ -222,9 +386,9 @@ export function createExaltWiring({ $, arrayTemplate, boxOf, copySpawn, deleteSp
     const members = e.record.group ? streamObjects(e.stream).filter(o => o.group === e.record.group) : [e.record];
     const before = new Map(missionMoves), after = new Map(missionMoves);
     for (const m of members) after.delete(spawnKey(e.stream, m.actor));
-    if (stateKeyOf(after) === stateKeyOf(before)) return false;
+    if (JSON.stringify([...after.entries()]) === JSON.stringify([...before.entries()])) return false;
     gizmo.record({ label: 'Reset mission group', redo: () => setMissionMoves(after), undo: () => setMissionMoves(before) });
-    flashHint('As the map has it');
+    flashHint(e.layer === 'donor' ? 'Off the map: not used until placed again' : 'As the map has it');
     return true;
   }
   // An array (D-3, F1, F2): the reinforcement set it calls on a covert extraction, its number, Select its points, Copy
@@ -233,8 +397,11 @@ export function createExaltWiring({ $, arrayTemplate, boxOf, copySpawn, deleteSp
     const o = e.record, numbers = arrayNumbers(sets), t = arrayTemplate(e), entry = missionMoves.get(e.key);
     const n = entry?.values?.array ?? o.array ?? null, set = n !== null ? arraySet(n, sets) : null;
     if (e.layer === 'added') line('', `A copy of ${short(t?.actor)}: the Build clones it in the variant's copy of ${e.stream}, with its components.`);
-    if (spawnDeleted(e)) line('', `Deleted: the Build takes it out of the variant's copy of ${e.stream}${numbers.length ? '; a covert extraction switches some arrays on as its objectives, and warns below two' : ''}.`);
-    if (set) line('Its reinforcements', `${waveSetWords(set.event)}, ${plural(waveSetPoints(set).length, 'point')} (it sends Array${n}Hacked and Array${n}Proximity).`);
+    if (spawnDeleted(e)) line('', `Deleted: the Build takes it out of the variant's copy of ${e.stream}${numbers.length ? '; a covert extraction switches some arrays on as its objectives, and the Build needs three' : ''}.`);
+    if (set) {
+      line('Its reinforcements', `${stageWords(set, sets)}, ${plural(setDestinations(set).length, 'point')} of the level's own: in plain Enemy Within they come when the operative nears or hacks it (it sends Array${n}Hacked and Array${n}Proximity); `
+        + `under Long War they come ${stageWhen(set, { clock: true })} whatever it does.`);
+    }
     else if (!numbers.length) line('', `It sends ${o.values?.hackedEvent?.value ?? 'its event'} as every array of its level does: no wave set answers it.`);
     if (!edit) return;
     box.hidden = false;
@@ -247,23 +414,32 @@ export function createExaltWiring({ $, arrayTemplate, boxOf, copySpawn, deleteSp
       const pick = text(box, 'label', 'Array ', `valueline${entry?.values?.array !== undefined ? ' edited' : ''}`);
       pick.title = 'Which array it is to the mission: the events it sends (Array<N>Hacked, Array<N>Proximity) and so the reinforcements it calls';
       const select = document.createElement('select');
-      for (const v of numbers) select.append(new Option(`${v}: ${waveSetWords(`SpawnArray${v}Reinforcements`)}`, String(v)));
+      const calls = v => { const s = arraySet(v, sets); return s ? `calls ${stageWords(s, sets).toLowerCase()}` : 'calls no wave'; };
+      for (const v of numbers) select.append(new Option(`${v}: ${calls(v)}`, String(v)));
       select.value = String(n);
-      select.onchange = () => editLevel([[e.stream, o.actor, { values: { array: Number(select.value) } }]], `Array ${select.value}: it calls ${waveSetWords(`SpawnArray${select.value}Reinforcements`).toLowerCase()}`);
+      select.onchange = () => editLevel([[e.stream, o.actor, { values: { array: Number(select.value) } }]], `Array ${select.value}: it ${calls(Number(select.value))}`);
       pick.append(select);
       const row = text(box, 'div', '', 'row');
-      const sel = button(row, 'Select its points', 'Picks the points of the reinforcement set it calls, to move them as one', () => {
+      const sel = button(row, 'Select its points', 'Picks the points of the reinforcement stage it calls, to move them as one', () => {
         if (set) pickWaveSet(`${e.stream}|${set.system}|${set.set}`);
       });
       sel.disabled = !set;
     }
     const row2 = text(box, 'div', '', 'row copyrow');
     button(row2, 'Copy', 'A copy a tile east: the Build clones it with its components, and it calls the same reinforcements (Ctrl+D)', () => copySpawn(e.key));
-    button(row2, e.layer === 'added' ? 'Delete copy' : 'Delete', e.layer === 'added' ? 'The copy taken away (Delete)' : 'Out of the variant\'s copy of the level (Delete); Ctrl+Z brings it back', () => deleteSpawn(e.key));
+    button(row2, e.layer === 'added' ? 'Delete copy' : e.layer === 'donor' ? 'Off the map' : 'Delete',
+           e.layer === 'added' ? 'The copy taken away (Delete)' : e.layer === 'donor' ? 'Back where its donor has it: not used until placed again (Delete)'
+             : 'Out of the variant\'s copy of the level (Delete); Ctrl+Z brings it back', () => deleteSpawn(e.key));
   }
 
   // ---------------------------------------------------------------- a hold area's floor tiles
   const holdLayer = new THREE.Group(); world.add(holdLayer);
+  // the map's pieces the project deletes or moves, whose saved floor tiles go with them
+  function goneActors() {
+    const out = new Set();
+    for (const r of roots.values()) { const o = r.userData.source; if (!o.added && o.layer === 'base' && (r.userData.deleted || r.userData.edit)) out.add(o.actor); }
+    return out;
+  }
   /** The floor tiles a hold area's box takes in now that a unit can stand on (stream_records.js holdTiles: the
    * compiler's count; standingTiles: none under a raised floor). */
   function holdTilesOf(e, box = spawnBoxNow(e)) {
@@ -302,7 +478,7 @@ export function createExaltWiring({ $, arrayTemplate, boxOf, copySpawn, deleteSp
       holdLayer.add(mesh);
     }
   }
-  /** After the markers are drawn (spawns_wiring.js refreshSpawnMarkers): the flyout and the hold area's tiles. */
+  /** After the markers are drawn (spawns_wiring.js refreshSpawnMarkers): the list and the hold area's tiles. */
   function markersDrawn() {
     holdLayer.visible = exaltOn();
     drawHoldTiles(); renderFlyout();
@@ -312,6 +488,6 @@ export function createExaltWiring({ $, arrayTemplate, boxOf, copySpawn, deleteSp
   onHub('edit', 'exalt', () => { if (data) syncExaltRow(); });
   onHub('mission', 'exalt', () => { if (data) syncExaltRow(); });
 
-  return { exaltOn, exaltSection, exaltServed, holdBoxWords, holdTilesOf, markersDrawn, pickWaveSet, pointsOntoMap,
-           setExaltShown, syncExaltRow };
+  return { exaltHidden, exaltOn, exaltPlace, exaltSection, exaltServed, holdBoxWords, holdTilesOf, listNow, markersDrawn, pickWaveSet,
+           pointColours, setExaltShown, startExaltPlacing, syncExaltRow };
 }

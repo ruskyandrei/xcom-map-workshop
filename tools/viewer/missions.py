@@ -416,22 +416,42 @@ def wave_set_words(event):
 
 # A wave set as a stage of an EXALT mission's reinforcements (the EXALT stages plan, B3): what the EXALT view's list
 # calls it, by its event and the event that stops it. A data recovery's first set runs from the start until EXALT takes
-# the first hold area, which the script calls the transmitter (TransmitterCaptured); its next after it. web/missions.js
-# stageWords is the twin; tests/wave_set_cases.json's `stages` hold the cases both pass
+# the first hold area, which the script calls the transmitter (TransmitterCaptured); its next after it. A covert
+# extraction's by-turns and array sets are its waves, numbered by when each first comes under Long War's clock (F-340:
+# set i from turn 19 - 3i - difficulty, so the set the level lists last comes first). web/missions.js stageWords and
+# stageWave are the twins; tests/wave_set_cases.json's `stages` and `waves` hold the cases both pass
 STAGE_EVENTS = {'TransmitterCaptured': 'After EXALT takes hold area 1', 'DataRelayCaptured': 'After EXALT takes hold area 2'}
 
 
-def stage_words(wave_set):
-    """A wave set's stage in the EXALT view's words: 'While EXALT hacks hold area 1', 'After EXALT takes hold area 1',
-    'By turns', "Array 2's", 'When <event> fires'."""
+def _clocked(wave_set):
+    """Whether a wave set is a covert extraction's by-turns or array set (one Long War's clock times)."""
     event, disable = wave_set.get('event'), wave_set.get('disable')
     if event in (None, 'StartWaveSpawner'):
-        return 'While EXALT hacks hold area 1' if disable == 'TransmitterCaptured' else 'By turns'
+        return disable != 'TransmitterCaptured'
+    return bool(_ARRAY_SET.fullmatch(str(event)))
+
+
+def stage_wave(wave_set, sets=None):
+    """A covert extraction's stage's wave: 1 for the last of its system's by-turns and array sets, up to their count for
+    the first; None for a data recovery's stages and others. sets: its level's waveSets."""
+    if not _clocked(wave_set):
+        return None
+    later = [s for s in sets or [] if s is not wave_set and s.get('system') == wave_set.get('system') and _clocked(s)
+             and (s.get('set') or 0) > (wave_set.get('set') or 0)]
+    return 1 + len(later)
+
+
+def stage_words(wave_set, sets=None):
+    """A wave set's stage in the EXALT view's words: 'While EXALT hacks hold area 1', 'After EXALT takes hold area 1',
+    'Wave 1' (a covert extraction's: stage_wave), 'When <event> fires'."""
+    event, disable = wave_set.get('event'), wave_set.get('disable')
+    if event in (None, 'StartWaveSpawner') and disable == 'TransmitterCaptured':
+        return 'While EXALT hacks hold area 1'
     if event in STAGE_EVENTS:
         return STAGE_EVENTS[event]
-    m = _ARRAY_SET.fullmatch(str(event))
-    if m:
-        return "Array %s's" % m.group(1)
+    wave = stage_wave(wave_set, sets)
+    if wave is not None:
+        return 'Wave %d' % wave
     return 'When %s fires' % event
 
 

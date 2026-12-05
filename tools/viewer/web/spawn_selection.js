@@ -15,8 +15,9 @@
 // object. It keeps no state: the markers picked are editor_state.js's (spawnPicks).
 import { QUARTER, TILE } from './constants.js';
 import { data, missionMoves, pickedSpawn, pickedWaveSet, spawnPicks } from './editor_state.js';
+import { setDestinations } from './exalt_list.js';
 import { mirroredYaw } from './mirror_rules.js';
-import { waveSetPoints, waveSetWords } from './missions.js';
+import { stageWords } from './missions.js';
 import { KINDS, levelOf } from './spawns_view.js';
 import { text } from './dom_words.js';
 
@@ -164,9 +165,9 @@ export function createSpawnSelection({ $, deletedMoves, editedCopies, editedSpaw
     $('spawnTitle').textContent = `${list.length} picked: ${picksWords(list.map(e => e.record))}`;
     info.replaceChildren(); box.replaceChildren(); box.hidden = !projectsAvailable();
     const line = value => text(info, 'p', value);
-    // (a wave set picked whole: its words; else what they are in each layer)
+    // (a stage picked whole in the EXALT view's list: its words; else what they are in each layer)
     const set = setOf(list);
-    if (set) line(`${waveSetWords(set.event)}: all ${list.length} of its points.`);
+    if (set) line(`${stageWords(set, levelOf(data, pickedWaveSet.split('|')[0])?.waveSets)}: all ${list.length} of its points.`);
     const layers = new Map();
     for (const e of list) { const k = e.layer === 'base' || e.layer === 'copy' ? 'the map\'s' : e.layer === 'patch' ? 'Long War\'s patch\'s' : 'the mission\'s'; layers.set(k, [...(layers.get(k) ?? []), e.record]); }
     if (layers.size > 1) line(`${[...layers].map(([k, records]) => `${picksWords(records)} of ${k}`).join('; ')}.`);
@@ -190,7 +191,8 @@ export function createSpawnSelection({ $, deletedMoves, editedCopies, editedSpaw
     if (!pickedWaveSet) return null;
     const [stream, system, n] = pickedWaveSet.split('|');
     const set = (levelOf(data, stream)?.waveSets ?? []).find(x => x.system === system && String(x.set) === n);
-    return set && waveSetPoints(set).length === list.length ? set : null;
+    const added = [...missionMoves.values()].filter(m => m.stream === stream && m.added?.stage?.system === system && String(m.added.stage.set) === n);
+    return set && setDestinations(set).length + added.length === list.length ? set : null;
   }
 
   return { boxCandidates, copyPicks, deletePicks, mirrorPicks, picksClip, picksPanel, takeBox, turnPicks };

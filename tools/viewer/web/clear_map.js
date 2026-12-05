@@ -40,7 +40,7 @@ import { createMissionsPanel } from './missions_panel.js';
 import { validLandingZone } from './project.js';
 import { groundOf, ownLandings, startingZones } from './spawns.js';
 import { deletedEntry, spawnEditable, spawnKey, spawnNamed } from './spawns_view.js';
-import { donorPlaced } from './stream_records.js';
+import { exaltList } from './exalt_list.js';
 import { recall, remember } from './storage.js';
 import { plural } from './dom_words.js';
 import { fromOf, isStream } from './piece_records.js';
@@ -470,15 +470,19 @@ export function createClearMap({ $, addEffectRoots, addLightRoots, addRoots, all
       rows, onOk: entries => setMissions(entries),
     });
   }
-  // An added data recovery's or covert extraction's row (E4): a chip saying how much of its donor's objectives, the
-  // operative's point and its landing are placed (moved off where the donor's map has them: stream_records.js
-  // donorPlaced), and a short line of where they are placed; null without the donor in the export
+  // An added data recovery's or covert extraction's row (E4): a chip saying how many of the parts it needs are still to
+  // place (the EXALT view's list, exalt_list.js: the Build refuses it short of them, the EXALT stages plan D3), and a
+  // short line of where they are placed; null without the donor in the export
   function donorChip(kind) {
     const d = data.donors?.[kind];
     if (!d?.stream) return null;
-    const { n, m } = donorPlaced(d, o => missionMoves.has(spawnKey(d.stream, o.actor)), zoneState().zones.some(z => z.mission === d.stream));
-    return { chip: `${n} of ${m} placed`, chipTitle: `Its objectives, the operative's point and its landing moved off where ${d.stream}'s map has them: ${n} of ${m}`,
-             detail: `Its parts come from ${d.stream} and stand where that map has them until placed: in the EXALT view (Shift+T), its landing in the Landing zones view.` };
+    const moved = a => { const m = missionMoves.get(spawnKey(d.stream, a)); return Boolean(m) && !m.deleted; };
+    const adds = [...missionMoves.values()].filter(m => m.added && m.stream === d.stream)
+      .map(m => ({ actor: m.actor, kind: m.added.stage ? 'dropIn' : 'radar', stage: m.added.stage }));
+    const { missing } = exaltList({ level: d, kind, added: true, placed: moved, adds, landing: zoneState().zones.some(z => z.mission === d.stream) });
+    return { chip: missing ? `${missing} to place` : 'Placed', chipTitle: missing ? `${missing} of the parts it needs are not placed yet: the Build refuses it until they are (the EXALT view's list shows which)`
+      : 'Every part it needs is placed',
+             detail: `Nothing of ${d.stream} is used until placed: its parts in the EXALT view (Shift+T), whose list shows what it needs, its landing in the Landing zones view.` };
   }
   // The project's missions set, one undo step: every base record and nothing added on a map that isn't cleared is the
   // default (null: saved as nothing).

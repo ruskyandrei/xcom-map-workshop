@@ -27,7 +27,7 @@ import { cloneBlasts, isStream, optionsOf, recordOf, sourceKey, stateOfRoot } fr
 import { offered } from './prop_breaking.js';
 import { memberKey, pruneGroups, sizeOrNull, sortState, targetKey, validBuilding, validPicture, validPrefabMark, validStage } from './project.js';
 import { NEW_VOLUME, SPAWN_COPY_KINDS, copyEntryOf, levelOf, spawnEntryOf, spawnKey } from './spawns_view.js';
-import { addedArrayEntryOf, arrayNumbers, streamEntryOf } from './stream_records.js';
+import { addedArrayEntryOf, addedPointEntryOf, arrayNumbers, streamEntryOf } from './stream_records.js';
 import { plural, short, text } from './dom_words.js';
 
 export function createDocumentState({ $, actorPose, addedEffectOf, addedLightOf, addedObject, addEffectRoots,
@@ -166,10 +166,12 @@ export function createDocumentState({ $, actorPose, addedEffectOf, addedLightOf,
     if (stated.length) redrawStates(stated);
     const objs = [], lights = [], effects = [], entityOf = new Map();     // (each made piece's record: entityOf)
     for (const entity of state.added) {
-      if (entity.kind === 'radar') {
-        // an array added to a mission's level (the EXALT missions plan, F1); one the page doesn't take is carried
+      if (entity.kind === 'radar' || (entity.kind === 'dropIn' && entity.from?.level === 'stream')) {
+        // an array or a reinforcement point added to a mission's level (the EXALT missions plan, F1; the EXALT stages
+        // plan, A2); one the page doesn't take is carried
         const stream = entity.from?.package, t = typeof stream === 'string' ? streamObjects(stream).find(x => x.actor === entity.from.actor) : null;
-        const entry = t ? addedArrayEntryOf(t, entity, arrayNumbers(levelOf(data, stream)?.waveSets)) : null;
+        const sets = levelOf(data, stream)?.waveSets;
+        const entry = !t ? null : entity.kind === 'radar' ? addedArrayEntryOf(t, entity, arrayNumbers(sets)) : addedPointEntryOf(t, entity, sets ?? []);
         if (entry) {
           streamMoves.set(spawnKey(stream, entry.actor), entry);
           const serial = Number(/_copy(\d+)$/.exec(entity.actor)?.[1]);

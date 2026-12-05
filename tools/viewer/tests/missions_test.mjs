@@ -3,7 +3,7 @@
 // ADDED_KINDS), and the project's missions in its state (project.js). Run: node tools/viewer/tests/missions_test.mjs
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { ADDED_KINDS, addedMission, arraySetNumber, STAGE_USUAL, stageColour, stageType, stageUnits, stageWhen, stageWords, carriedMapInfo, EXALT_KINDS, exaltKind, kindKey, mapInfoRecord, mapInfoWords,
+import { ADDED_KINDS, addedMission, arraySetNumber, STAGE_USUAL, stageColour, stageOrder, stagePlain, stageType, stageUnits, stageWave, stageWhen, stageWords, carriedMapInfo, EXALT_KINDS, exaltKind, kindKey, mapInfoRecord, mapInfoWords,
          missionNote, missionTypes, pointSetsWords, servesExalt, tidyMapInfo, validMapInfo, waveSetPoints, waveSetWords,
          zoneServes } from '../web/missions.js';
 import { sortState, stateKey } from '../web/project.js';
@@ -136,7 +136,17 @@ assert.deepEqual([stageColour(first), stageColour(after)], ['#ffb454', '#ff5a5a'
 assert.deepEqual(STAGE_USUAL.first, [18, '11 to 24']);
 // a covert extraction under Long War's clock (F-340): set i from turn 18 - 3i on Normal, every third turn
 const array4 = { system: 'XComWaveSystem_0', set: 5, event: 'SpawnArray4Reinforcements', disable: null, waves: [{ turn: 0, groups: [group(2)] }] };
-assert.equal(stageWhen(array4, { clock: true }), 'from turn 6, every 3rd turn');
-assert.equal(stageWhen({ ...array4, set: 1, event: null }, { clock: true }), 'from turn 18, every 3rd turn');
+assert.equal(stageWhen(array4, { clock: true }), 'from turn 6 on Normal, every 3rd turn');
+assert.equal(stageWhen({ ...array4, set: 1, event: null }, { clock: true }), 'from turn 18 on Normal, every 3rd turn');
 assert.equal(stageColour(array4), '#ff9f43');
+// ...its sets as its waves (wave_set_cases.json's `waves`, which missions.py stage_words passes too): the set listed
+// last comes first under the clock, and the list puts it at the top; plain Enemy Within's own events in words
+const coverts = JSON.parse(readFileSync(new URL('./wave_set_cases.json', import.meta.url), 'utf8')).waves;
+assert.deepEqual(coverts.sets.map(s => stageWords(s, coverts.sets)), coverts.words);
+assert.deepEqual(stageOrder(coverts.sets).map(s => s.set), coverts.order);
+assert.deepEqual([stageWave(first, [first, after]), stageWave(array4, [array4])], [null, 1]);
+assert.deepEqual(stageOrder([first, after]), [first, after]);           // (a data recovery's as the level lists them)
+assert.equal(stagePlain(array4), 'when the operative nears or hacks array 4');
+assert.equal(stagePlain({ ...array4, set: 1, event: null, waves: [{ turn: 1 }, { turn: 3 }] }), 'on turns 1 and 3');
+assert.equal(stagePlain(first), '');
 console.log('missions_test: ok');
