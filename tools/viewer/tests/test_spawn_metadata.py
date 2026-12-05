@@ -11,6 +11,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'lab'))
 import export  # noqa: E402
 import scene_metadata  # noqa: E402
+import mission_metadata  # noqa: E402
 from package import Package  # noqa: E402
 import labpaths  # noqa: E402
 
@@ -77,7 +78,7 @@ class BarSpawns(unittest.TestCase):
 
 class StreamSpawns(unittest.TestCase):
     def test_police_stations_wave_points(self):
-        objects = scene_metadata.mission_objects(package('URB_PoliceStation_CNH'))
+        objects = mission_metadata.mission_objects(package('URB_PoliceStation_CNH'))
         drops = [o for o in objects if o['kind'] == 'dropIn']
         self.assertEqual(len(drops), 24)
         self.assertEqual(sum(len(wave_uses(o)) for o in drops), 36)
@@ -89,13 +90,13 @@ class StreamSpawns(unittest.TestCase):
         self.assertTrue(all(o['listed'] for o in drops))
 
     def test_hq_assaults_origin_points(self):
-        objects = scene_metadata.mission_objects(package('EWI_HQAssault_Stream'))
+        objects = mission_metadata.mission_objects(package('EWI_HQAssault_Stream'))
         origins = [u for o in objects for u in wave_uses(o) if u['role'] == 'origin']
         self.assertEqual(len(origins), 34)
         self.assertIn(dict(how='wave', by='XComWaveSystem_1', set=17, wave=1, group=1, index=1, role='origin'), origins)
 
     def test_pier_as_scripted_drop_ins(self):
-        objects = scene_metadata.mission_objects(package('URB_PierA_Stream'))
+        objects = mission_metadata.mission_objects(package('URB_PierA_Stream'))
         best = Counter()
         for o in objects:
             if o['kind'] != 'dropIn': continue
@@ -111,7 +112,7 @@ class StreamSpawns(unittest.TestCase):
         self.assertEqual(pod['values']['forceType'], {'value': True, 'from': 'saved'})
 
     def test_the_bomb_group_has_its_helper_point(self):
-        objects = scene_metadata.mission_objects(package('URB_Slaughterhouse_Stream'))
+        objects = mission_metadata.mission_objects(package('URB_Slaughterhouse_Stream'))
         groups = {}
         for o in objects:
             if o['group']: groups.setdefault(o['group'], []).append(o)
@@ -128,7 +129,7 @@ class StreamSpawns(unittest.TestCase):
 
     def test_the_bomb_donor_entry(self):
         package('URB_Slaughterhouse_Stream')
-        donors = scene_metadata.donor_objects(COOKED / 'URB_Slaughterhouse_Stream.upk')
+        donors = mission_metadata.donor_objects(COOKED / 'URB_Slaughterhouse_Stream.upk')
         entry = donors['Special/Bomb']
         self.assertEqual((entry['stream'], entry['package']), ('URB_Slaughterhouse_Stream', 'URB_Slaughterhouse_Stream.upk'))
         self.assertEqual(sum(o['kind'] == 'powerNode' for o in entry['missionObjects']), 8)
@@ -139,14 +140,14 @@ class StreamSpawns(unittest.TestCase):
         self.assertEqual(len(grouped), 9)
         self.assertTrue(set(grouped) <= set(spheres), set(grouped) - set(spheres))
         self.assertTrue(all(s['radius'] > 0 for s in spheres.values()))
-        self.assertEqual(scene_metadata.donor_objects(None), {})
-        self.assertEqual(scene_metadata.donor_objects(COOKED / 'nowhere.upk'), {})
+        self.assertEqual(mission_metadata.donor_objects(None), {})
+        self.assertEqual(mission_metadata.donor_objects(COOKED / 'nowhere.upk'), {})
 
 
 class SameShortNames(unittest.TestCase):
     def test_two_packages_with_the_same_short_actor_name_keep_their_own_records(self):
-        police = scene_metadata.mission_objects(package('URB_PoliceStation_CNH'))
-        pier = scene_metadata.mission_objects(package('URB_PierA_Stream'))
+        police = mission_metadata.mission_objects(package('URB_PoliceStation_CNH'))
+        pier = mission_metadata.mission_objects(package('URB_PierA_Stream'))
         a = {o['actor']: o for o in police if o['kind'] == 'dropIn'}
         b = {o['actor']: o for o in pier if o['kind'] == 'dropIn'}
         same = set(a) & set(b)

@@ -45,7 +45,7 @@ class StreamCopy(unittest.TestCase):
 # the bomb stream LWR gives Slaughterhouse, Boulevard, Fast Food and Street Hurricane (mission types plan, Part E)
 BOMB, NO_BOMB = labpaths.test_file('XCOM_BOMB_STREAM_UPK', labpaths.lwr_cooked('URB_Slaughterhouse_Stream.upk'),
                                    'URB_Slaughterhouse_Stream.upk')
-# a power node's group as export 24 has it (scene_metadata.mission_objects: node:XComLevelActor_6)
+# a power node's group as export 24 has it (mission_metadata.mission_objects: node:XComLevelActor_6)
 NODE = ['XComLevelActor_6', 'XComInteractiveLevelActor_6', 'Emitter_0', 'Emitter_1', 'XComRebuildWorldDataVolume_7']
 
 
@@ -85,8 +85,8 @@ class MissionStreamMoves(unittest.TestCase):
     def test_the_bomb_moves_with_its_helper_point_and_keeps_its_offset(self):
         # export 33 (spawns plan SP3, F-124): the bomb's group of eleven, its PointInSpace helper among them, moved three
         # tiles: the helper keeps its offset from the bomb, which Long War's bomb mutator then finds within 128 units
-        import scene_metadata
-        group = [o['actor'].rsplit('.', 1)[-1] for o in scene_metadata.mission_objects(lighting.Package(BOMB)) if o['group'] == 'bomb']
+        import mission_metadata
+        group = [o['actor'].rsplit('.', 1)[-1] for o in mission_metadata.mission_objects(lighting.Package(BOMB)) if o['group'] == 'bomb']
         self.assertEqual(len(group), 11)
         self.assertIn('PointInSpace_0', group)
         p = lighting.Package(BOMB)

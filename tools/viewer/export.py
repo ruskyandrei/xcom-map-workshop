@@ -25,7 +25,8 @@ from PIL import Image
 from export_math import multiply, transform, view_matrix
 import background_sound
 from scene_metadata import (building_metadata, cursor_volumes, effect_metadata, landing_metadata, destruction, fragment_breaks, kismet_references, prefab_members, tile_grid,
-                            tactical_metadata, spawn_metadata, donor_objects, BOMB_DONOR, trigger_counts)
+                            tactical_metadata, spawn_metadata, trigger_counts)
+from mission_metadata import donor_objects, BOMB_DONOR
 from resolver import resolve_scene
 from composition import compose_scene,content_records
 from lights import light_metadata, light_records
@@ -54,7 +55,7 @@ import settings
 #     fitted zone's frame would stand (spawns.fit_zone)
 # 24: each mission stream's objects (`streams[<name>].missionObjects`: drop-in points, pods, points, landings, capture
 #     points, radar arrays, the bomb and power nodes with their parts, waves, triggers, each with what lists it and the
-#     group it moves with; scene_metadata.mission_objects, private/plans/done/mission-types-plan.md C1)
+#     group it moves with; mission_metadata.mission_objects, private/plans/done/mission-types-plan.md C1)
 # 25: the tile grid of a map whose level volume falls a unit or so short of its whole tiles (2 units of slack, which
 #     export 26 replaced; CSmallScout_Roadhouse had none, so its vans could not be moved)
 # 26: every map's tile grid from the game's own record (scene_metadata.game_grid; private/plans/done/game-grid-plan.md):
@@ -929,7 +930,7 @@ def stream_layers(p, result, stage, records, progress=None, base=None):
     patches (patch_*), "mission" for the rest (a mission's own objects: _CNH, _Bomb, ...). Stream pieces carry no
     floors or scenery role: the page shows them whatever the cutaway, and never edits them. base: the map's
     Exporter (whose assets are the result's), where a stream's stub and imported materials are found. A mission's
-    stream also gets `missionObjects` (export 24: scene_metadata.mission_objects), its objects that have no mesh to show
+    stream also gets `missionObjects` (export 24: mission_metadata.mission_objects), its objects that have no mesh to show
     as pieces among them."""
     streams = {}
     for name in dict.fromkeys(s for r in records for s in r['streams']):
@@ -948,7 +949,7 @@ def stream_layers(p, result, stage, records, progress=None, base=None):
         report_to = lambda source, error, name=name: result['diagnostics'].append(  # noqa: E731
             dict(source=f'{name}: {source}', message=str(error)))
         if kind == 'mission':
-            from scene_metadata import mission_objects
+            from mission_metadata import mission_objects
             entry['missionObjects'] = mission_objects(package, report_to)
         else:
             # an LWR patch's spawn points (export 33), shown read only with the layer named

@@ -95,8 +95,8 @@ class Streams(unittest.TestCase):
     def test_the_bomb_and_its_power_nodes_group_as_long_wars_mutator_finds_them(self):
         stream = POLICE.parent / 'URB_Slaughterhouse_Stream.upk'
         if not stream.exists(): self.skipTest('URB_Slaughterhouse_Stream not available')
-        import scene_metadata
-        objects = scene_metadata.mission_objects(Package(stream))
+        import mission_metadata
+        objects = mission_metadata.mission_objects(Package(stream))
         groups = {}
         for o in objects:
             if o['group']: groups.setdefault(o['group'], []).append(o['role'])
