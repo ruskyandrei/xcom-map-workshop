@@ -37,8 +37,9 @@ export function createSelectKind({ $, boxOf, effectsShown, effectViewOnly, flagK
     if (o.kind === 'flare' && o.template) return `flare:${o.template}`;
     return null;
   }
-  // the mesh a piece counts as for Select all of a kind: a made wall as its look's (its template's)
-  const kindMesh = r => { const m = data.meshes[r.userData.source.mesh]; return m.look ?? m.name; };
+  // the mesh a piece counts as for Select all of a kind: a made wall as its look's (its template's); every invisible
+  // ladder as one, whatever its height
+  const kindMesh = r => { const m = data.meshes[r.userData.source.mesh]; return r.userData.source.ladder ? 'Invisible ladder' : m.look ?? m.name; };
   function kindSeeds() {
     const seeds = new Map();     // full mesh path -> its short name; an effect's system or a sound's waves -> its name
     for (const id of gizmo.picks().ids) {

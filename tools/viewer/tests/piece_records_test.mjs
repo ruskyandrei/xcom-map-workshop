@@ -121,6 +121,15 @@ assert.equal(recordOf({ ...prefabPiece, prefab: undefined, partner: undefined, s
 const cover = { form: 'cover', id: 'e2', actor: 'CoverBlock_copy3', template: { kind: 'cover', version: 2 }, cover: { type: 'low', size: [96, 96], heights: [-12, 84] }, ...pose };
 assert.deepEqual(keys(recordOf(cover)), ['id', 'actor', 'template', 'cover', 'location', 'rotation']);
 assert.notEqual(recordOf(cover).cover, cover.cover, 'a cover block\'s cover is copied');
+// an invisible ladder (the invisible ladder plan): its recipe, its type and height, its pose; its ladder copied
+const ladder = { form: 'ladder', id: 'e6', actor: 'InvisibleLadder_copy7', template: { kind: 'ladder', version: 1 }, ladder: { type: 'pipe', height: 256 }, ...pose };
+assert.deepEqual(keys(recordOf(ladder)), ['id', 'actor', 'template', 'ladder', 'location', 'rotation']);
+assert.notEqual(recordOf(ladder).ladder, ladder.ladder, 'an invisible ladder\'s values are copied');
+assert.deepEqual(recordOf(ladder).ladder, { type: 'pipe', height: 256 });
+const { id: ___, ...prefabLadder } = ladder;
+assert.deepEqual(keys(recordOf(prefabLadder, 'prefab')), ['actor', 'template', 'ladder', 'location', 'rotation']);
+assert.deepEqual(optionsOf(recordOf(ladder), 'ladder'), { actor: 'InvisibleLadder_copy7', entity: 'e6', prefab: null, partner: null, ...pose, tinted: false });
+assert.ok(PIECE_FIELDS.has('ladder'));
 const spot = { form: 'light', id: 'e3', actor: 'SpotLight_copy4', template: { kind: 'spot', version: 1 }, light: { brightness: 2 }, ...pose };
 assert.deepEqual(keys(recordOf(spot)), ['id', 'actor', 'template', 'location', 'rotation', 'light']);
 const { id: __, ...prefabSpot } = spot;

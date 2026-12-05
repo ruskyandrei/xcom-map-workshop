@@ -5,7 +5,7 @@
 // - a piece with a left and a right: its pose and one axis of its size (gizmo.js `sizeBy`), so it is drawn and built
 //   mirrored as the game's own mirrored pieces are;
 // - a door, a ladder or a physics asset: its place and facing only (a door keeps its hinge side; a ladder turns to face
-//   the mirrored wall);
+//   the mirrored wall); an invisible ladder alike, its height kept (it is never sized);
 // - a light, an effect or a sound: its place and its direction;
 // - a cover block: the box at the mirrored place;
 // - a piece made from numbers (a wall, floor, roof, ground shape or rock): in its numbers (made_mirror.js), at scale 1,
@@ -41,6 +41,7 @@ export function mirrorKind(o) {
   if (o.isLight) return 'light';
   if (o.isEffect) return 'effect';
   if (o.cover) return 'cover';
+  if (o.ladder) return 'ladder';
   if (MADE_KINDS.has(o.added?.generated?.kind)) return 'made';
   return PLACE_ONLY.has(o.actorClass) ? 'placed' : 'piece';
 }
@@ -90,10 +91,11 @@ export function createMirror({ gizmo, gridOrigin, coverRecipe, wallState, applyW
     const axes = [0, 1, 2].map(i => toGame(new THREE.Vector3().setFromMatrixColumn(actor, VIEW[i])));
     // (a light's or effect's forward axis keeps pointing the mirrored way: its own Y or Z is flipped; so does a ladder's,
     // which stands ahead of its pivot against the wall it climbs, so that mirrored it faces the mirrored wall)
-    const i = nearestAxis(axes, plane.normal, kind === 'light' || kind === 'effect' || source.actorClass === 'XComLadder' ? [1, 2] : [0, 1, 2]);
+    const i = nearestAxis(axes, plane.normal, kind === 'light' || kind === 'effect' || kind === 'ladder' || source.actorClass === 'XComLadder' ? [1, 2] : [0, 1, 2]);
     const turned = F.clone().multiply(actor).multiply(flipOf(i));
     if (kind === 'piece') return { matrix: sizedMatrix(source, turned, mirroredSize(sizeBy, i)), sizeBy: mirroredSize(sizeBy, i), axis: i };
     if (kind === 'placed' || kind === 'light' || kind === 'effect') return { matrix: sizedMatrix(source, turned, sizeBy), sizeBy, axis: i, placed: kind === 'placed' };
+    if (kind === 'ladder') return { matrix: sizedMatrix(source, turned, null), sizeBy: null, axis: i, placed: true };
     // a box from its corner, or numbers that hold the mirror image at another pivot: moved by `shift` on its own axes
     let shift = [0, 0, 0], numbers = generated, half = false;
     if (kind === 'cover') {

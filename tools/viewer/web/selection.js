@@ -2,7 +2,8 @@
 // and fills the piece panel for it, and the selected piece's marks. Here:
 // - select: the views stepping aside for what is picked and the piece panel for it, its name, chips and source fields;
 //   a cover block's or invisible floor's panel (showCover). A selection the wheel steps to (pick_step.js) takes only
-//   its quick part at each notch (selectStepped), and select once the wheel rests. Each area's own part of it (its section shown or hidden,
+//   its quick part at each notch (selectStepped), and select once the wheel rests; an invisible ladder's panel is
+//   showCover's too. Each area's own part of it (its section shown or hidden,
 //   its panel, the flags chip) is run through the edit hub's select runs, where the area registers it (edit_hub.js);
 // - the selected piece's marks: its highlight (refreshHighlight), a ladder's ends and its chip (ladderNow, floorPlan,
 //   refreshLadder) and the grid chip of a piece off its pose rule (gridNow, refreshGrid), which the edit hub's
@@ -34,7 +35,8 @@ import { allRoots, buildingMeta, data, effectRoots, effectsOn, families, lightRo
          zonesOn, diagonalOn, clearedParts } from './editor_state.js';
 import { placedPose } from './gizmo.js';
 import { changedTiles, worldBox } from './floors.js';
-import { addedFloors, fullTiles, ladderEnds, ladderHeight } from './ladders.js';
+import { addedFloors, fullTiles, ladderEnds, ladderHeight, pathHeight } from './ladders.js';
+import { storeyWords, typeWords } from './ladder_path.js';
 import { plan as planFlags, rawOf as flagRaw } from './piece_flags.js';
 import { destructionNote, lootNote } from './pieces.js';
 import { isFree } from './made_free.js';
@@ -117,7 +119,7 @@ export function createSelection({ $, actorPose, allBuildings, AREA_SHOWN, areaOw
     refreshHighlight(root);
     const details = $('details');
     details.replaceChildren();
-    if (obj.cover) { showCover(root); return; }
+    if (obj.cover || obj.ladder) { showCover(root); return; }
     runHub('select-piece', root, obj);     // a made piece's sections, the Break row (edit_hub.js)
     text(details, 'h2', short(mesh.name));
     text(details, 'div', `${obj.actorClass} · ${obj.sourcePackage || data.source.file.split(/[\\/]/).at(-1)}`, 'sub');
@@ -236,9 +238,11 @@ export function createSelection({ $, actorPose, allBuildings, AREA_SHOWN, areaOw
     ladderMarks.visible = false;
     if (root) refreshHighlight(root); else highlight.visible = false;
   }
-  // A cover block's or invisible floor's panel: what it is, its size, height and cover (coverPanel), its actor and place.
+  // A cover block's, invisible floor's or invisible ladder's panel: what it is, its size, height and cover (coverPanel)
+  // or its animation and height (ladderPanel), its actor and place.
   function showCover(root) {
     const obj = root.userData.source, details = $('details'), c = obj.cover, floor = isFloor(c);
+    if (obj.ladder) { showLadder(root); return; }
     text(details, 'h2', floor ? 'Invisible floor' : isBlocker(c) ? 'Blocker' : 'Cover block');
     text(details, 'div', floor ? `Invisible in the game · a floor to stand on · ${sizeWords(c.size)}`
       : `Invisible in the game · ${isBlocker(c) ? 'blocks walking, no cover' : coverWords(c)} · ${sizeWords(c.size)}, top ${lengthWords(c.heights[1])}`, 'sub');
@@ -263,6 +267,30 @@ export function createSelection({ $, actorPose, allBuildings, AREA_SHOWN, areaOw
     $('copyPaths').onclick = () => copyText($('copyPaths'), `Actor: ${obj.actor}`);
     editChanged();
   }
+  // An invisible ladder's (the invisible ladder plan): its name, kind and height, its chips, its section (cover_wiring.js
+  // ladderPanel, through the select-cover run), its actor and its foot.
+  function showLadder(root) {
+    const obj = root.userData.source, details = $('details'), l = obj.ladder;
+    text(details, 'h2', 'Invisible ladder');
+    text(details, 'div', `Invisible in the game · ${typeWords(l.type)} · ${storeyWords(l.height)}`, 'sub');
+    const chips = text(details, 'div', '', 'chips');
+    chips.append(groupChip);
+    const others = gizmo.selection().filter(r => r !== root);
+    if (others.length) text(chips, 'span', `Moves with ${selectionWords(others, 'other ')}`, 'chip');
+    text(chips, 'span', 'Added invisible ladder', 'chip').title = 'The editor\'s own piece, as LWR\'s patches hide ladders: a hidden '
+      + 'ladder that collides with nothing, climbed between the floor at its foot and the floor at its top (the squares: green has '
+      + 'floor, red has none). The Build makes it on any install, plain Enemy Within included';
+    gridChip = ladderChip = null;
+    runHub('select-cover', root);
+    $('editCopy').disabled = !copyable().length;
+    const dl = $('sourceFields');
+    dl.replaceChildren();
+    field(dl, 'Actor', short(obj.actor));
+    field(dl, 'Class', `${obj.actorClass} (hidden)`);
+    field(dl, 'Map location', placedPose(obj, root.matrix).location.map(v => v.toFixed(2)).join(', ')).title = 'Its foot: the point on its floor its climb is counted from';
+    $('copyPaths').onclick = () => copyText($('copyPaths'), `Actor: ${obj.actor}`);
+    editChanged();
+  }
   // The ladder's ends where the selected ladder stands now (ladders.js against the export's original floor tiles and the
   // floor the project's own flat pieces are expected to give, as the compiler counts it), or null. `newFloor` says an
   // end has floor only by a piece of the project. The floor is counted as the compiler's ladder check counts it
@@ -271,7 +299,8 @@ export function createSelection({ $, actorPose, allBuildings, AREA_SHOWN, areaOw
   // one of the map's own pieces made floor where it stands gives floor; a grown grid's new levels count. A flat piece
   // gives none on a tile one of the map's own pieces fills, or under one (export 51's fullTiles, F-71), less where a
   // deleted or moved piece of the map, or one whose flags change, stood (floor_edits.py map_full_tiles); none of the
-  // map's tiles count on a map whose pieces are cleared.
+  // map's tiles count on a map whose pieces are cleared. An invisible ladder's height is its record's as the game reads
+  // it (ladders.js pathHeight), its ends counted as a ladder's.
   let floorSet = null, fullSet, ladderChip = null, gridChip = null;
   function ladderNow(root) {
     const o = root?.userData.source;
@@ -307,8 +336,8 @@ export function createSelection({ $, actorPose, allBuildings, AREA_SHOWN, areaOw
     const floors = off.size || gone.size ? new Set(data.tactical.floorTiles.filter(f => !off.has(f.actor) && !gone.has(f.actor)).map(f => f.tile.join(',')))
       : floorSet;
     const pose = placedPose(o, root.matrix, root.userData.sizeBy ?? null);
-    const ends = ladderEnds(pose.location, pose.rotation, ladderHeight(data.meshes[o.mesh].bounds, root.userData.sizeBy ?? null),
-                            tileCorner(), new Set([...floors, ...added]));
+    const height = o.ladder ? pathHeight(o.ladder.height) : ladderHeight(data.meshes[o.mesh].bounds, root.userData.sizeBy ?? null);
+    const ends = ladderEnds(pose.location, pose.rotation, height, tileCorner(), new Set([...floors, ...added]));
     ends.newFloor = ends.climbs && [ends.footTile, ends.linkedTop].some(t => !floors.has(t.join(',')));
     return ends;
   }

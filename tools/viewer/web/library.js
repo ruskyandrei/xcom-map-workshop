@@ -222,7 +222,7 @@ export function createLibraryBrowser({ els, mapName, pixelRatio, template, paint
   // -- rows ------------------------------------------------------------------------------------------------------------
   function row(entry) {
     if (rows.has(entry.key)) return rows.get(entry.key);
-    if (entry.light || entry.cover || entry.zone || entry.spawnAdd || entry.diagonal) {     // the recipes: lights, cover, zones,
+    if (entry.light || entry.cover || entry.ladder || entry.zone || entry.spawnAdd || entry.diagonal) {     // the recipes: lights, cover, ladders, zones,
                                                                                            // spawn points, diagonal cover
       const item = pieceRow(entry, pixelRatio(), () => onChooseRecipe(chosen?.key === entry.key ? null : entry), large ? LARGE_THUMB : THUMB);
       item.classList.add('lib');
@@ -433,7 +433,7 @@ export function createLibraryBrowser({ els, mapName, pixelRatio, template, paint
     if (!els.box.hidden) {
       for (const entry of recipes ?? []) {
         const item = rows.get(entry.key);
-        if (entry.cover && item?.parentElement === windowed && !item.thumb.dataset.drawn) paintRecipe(entry, item.thumb);
+        if ((entry.cover || entry.ladder) && item?.parentElement === windowed && !item.thumb.dataset.drawn) paintRecipe(entry, item.thumb);
       }
     }
     const job = toPaint.shift();
@@ -485,7 +485,7 @@ export function createLibraryBrowser({ els, mapName, pixelRatio, template, paint
       if (!els.box.hidden) { render(); make(); }
     },
     setChosen(entry) {
-      chosen = entry?.library || entry?.light || entry?.cover ? entry : null;
+      chosen = entry?.library || entry?.light || entry?.cover || entry?.ladder ? entry : null;
       for (const [k, item] of rows) item.classList.toggle('on', k === chosen?.key);
     },
     used,

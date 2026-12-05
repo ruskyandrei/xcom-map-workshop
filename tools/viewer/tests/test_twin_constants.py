@@ -51,6 +51,10 @@ class TwinConstants(unittest.TestCase):
         self.assertEqual(dict(topReach=ladders.TOP_REACH, footBack=ladders.FOOT_BACK, endLift=ladders.END_LIFT,
                               turn=ladders.TURN, floorThick=compiler_tables.FLOOR_THICK,
                               headroom=compiler_tables.HEADROOM, pathOver=ladders.PATH_OVER), TWIN['ladders'])
+        # an invisible ladder's record (web/ladder_path.js): its recipe versions, its animations and its most height
+        import ladder_edits
+        self.assertEqual(dict(versions=list(ladder_edits.LADDER_RECIPES), types=list(ladder_edits.LADDER_TYPES),
+                              max=ladder_edits.LADDER_MAX), TWIN['invisibleLadder'])
 
     def test_what_long_war_rebalance_is_told_of_a_map(self):
         # the project's lwrMapInfo keys with LWR's keys and values (web/missions.js MAP_INFO); a map pack's lines

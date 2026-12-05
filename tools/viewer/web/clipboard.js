@@ -40,6 +40,8 @@ import { fromOf, MADE_KINDS, optionsOf, stateOfRoot } from './piece_records.js';
 import { collectPieces } from './pieces.js';
 import { buildingKey, groupKey, memberKey, pruneGroups, targetKey, uuid } from './project.js';
 import { droppedAcross, stepped, stepsOf } from './snap_steps.js';
+import { tileMiddle } from './ladder_path.js';
+import { tileCorner } from './map_grid.js';
 import { forgetSession, recallSession, remember, rememberSession } from './storage.js';
 import { plural, short, text } from './dom_words.js';
 
@@ -300,8 +302,10 @@ export function createClipboard({ $, actorPose, addedEffect, addedLight, addedOb
     let [x, y, z] = [point.x, point.z, point.y];
     const [px, py] = clip.pivot;
     // (a prefab or copy with a building goes as the snap says too: tile snap keeps its boxes on the tile grid, snap off
-    // puts a prefab's ground on the point under the cursor)
-    [x, y] = droppedAcross([x, y], [px, py], snapMode);
+    // puts a prefab's ground on the point under the cursor; an invisible ladder from the Add panel starts at the middle
+    // of the tile under it, where the game's own ladders stand, whatever the snap: it moves freely after)
+    const corner = clip.tileMiddle ? tileCorner() : null;
+    [x, y] = corner ? tileMiddle([x, y], corner) : droppedAcross([x, y], [px, py], snapMode);
     // a prefab from the library (its pivot on the tile grid's base): up and down in the snap's steps from there too, so
     // its pieces with a pose rule keep their height on the grid under a snap; snap off, as picked
     if (clip.wrap && stepsOf(snapMode).up) z = clip.pivot[2] + stepped(z - clip.pivot[2], stepsOf(snapMode).up);
@@ -514,7 +518,8 @@ export function createClipboard({ $, actorPose, addedEffect, addedLight, addedOb
     const at = entry.sources[entry.pivotIndex].location;
     // (a row of This prefab is a piece, not the groups it stands in: its copy is in none)
     setClipboard({ entries: entryParts(entry), pivot: entry.cover ? [at[0] + 48, at[1] + 48, at[2]] : [...at],
-                  pivotIndex: entry.pivotIndex, name: entry.name, ...(entry.inPrefab ? { groups: [] } : {}) });
+                  pivotIndex: entry.pivotIndex, name: entry.name, ...(entry.inPrefab ? { groups: [] } : {}),
+                  ...(entry.tileMiddle ? { tileMiddle: true } : {}) });
     startPlacing(clipboard, entry);
   }
   // The floor boxes that come with a clip (a building copied, a prefab's), as outlines added to `group`: the preview

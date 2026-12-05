@@ -30,6 +30,7 @@ export const RUNS = {
                      // run, which the cutaway's select ran
     'marks',         // selection.js: the selected piece's highlight, its ladder's ends and its grid chip
     'floor-note',    // cover_wiring.js: an invisible floor's height over the ground, once a drag ends
+    'ladder-note',   // cover_wiring.js: an invisible ladder's In the game, its climb where it stands now
     'piece-status',  // piece_status.js: the pose fields; while a gizmo handle is held, the drag's run and the end of this one;
                      // then the edit status, Delete, Undo, Redo, Reset and Reset all
     'size-panel',    // size_tool.js: the piece panel's Size section (dimensions, factors, Reset size)
@@ -115,7 +116,7 @@ export const RUNS = {
   // shown or hidden for it (given the root picked, or nothing):
   'select-sections': [
     'lights',        // lights_wiring.js: the light section
-    'cover',         // cover_wiring.js: the cover section
+    'cover',         // cover_wiring.js: the cover section and the invisible ladder's
     'made',          // made_panel.js: the Wall, Floor and Ground sections
     'break',         // made_breaking.js: the Break row of one of the map's fracturing pieces
   ],
@@ -127,9 +128,9 @@ export const RUNS = {
   'select-light': [
     'lights',        // lights_wiring.js: its panel
   ],
-  // a cover block or invisible floor picked (given its root): showCover's
+  // a cover block, invisible floor or invisible ladder picked (given its root): showCover's
   'select-cover': [
-    'cover',         // cover_wiring.js: its cover section
+    'cover',         // cover_wiring.js: its cover section, or its ladder section
   ],
   // a piece picked (given its root and its source), before its name and chips
   'select-piece': [

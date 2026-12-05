@@ -30,6 +30,7 @@ import * as THREE from 'three';
 import { clone as cloneSkeleton } from 'three/addons/utils/SkeletonUtils.js';
 import { TILE } from './constants.js';
 import { COVER_KIND } from './cover.js';
+import { LADDER_KIND, LADDER_VERSION } from './ladder_path.js';
 import { builderMode, cachePrefix, data, faceTemplates, foreignTemplates, geometryCache, loadErrorCount, roots, selected, setLiveCache,
          setLoadErrorCount } from './editor_state.js';
 import { actorMatrix, movedMatrix, placedPose, sizeMatrix, unsizedActor } from './gizmo.js';
@@ -643,7 +644,9 @@ gl_Position.z = gl_Position.w * 0.999999;`);
       // `generated`: a fracturing wall the Build makes from numbers on this piece's materials (custom geometry plan,
       // section 0), kept as the project has it; the view draws the mesh made from its numbers (madeShapeOf)
       added: { from: fromOf(template), entity, tinted, ...(generated ? { generated } : {}),
-               ...(template.cover ? { template: { kind: COVER_KIND, version: coverVersion(template.added?.template?.version, template.cover.type) } } : {}) } };
+               ...(template.cover ? { template: { kind: COVER_KIND, version: coverVersion(template.added?.template?.version, template.cover.type) } } : {}),
+               // (an invisible ladder: the recipe version it was made by, else the latest)
+               ...(template.ladder ? { template: { kind: LADDER_KIND, version: template.added?.template?.version ?? LADDER_VERSION } } : {}) } };
   }
   // The originals by key (recipeOf) and by key and component (templateFor), made at their first use.
   let originalIndex = null;

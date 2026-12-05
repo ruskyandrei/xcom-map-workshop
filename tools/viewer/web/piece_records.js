@@ -4,7 +4,7 @@
 //
 // The whole record (refactor stage P2): this module is the one writer and the one reader of an added thing's record,
 // whatever it is: a copy of a piece (of this map or another, a made wall, floor or ground piece, a broken copy), a
-// cover block, a light (a copy of a map's light, or the editor's own recipe light), an effect, a sound or a lens flare.
+// cover block, an invisible ladder, a light (a copy of a map's light, or the editor's own recipe light), an effect, a sound or a lens flare.
 // - recordOf(unit, path): what the page knows of one added thing (a unit, gathered from its roots or a clip's entry)
 //   as its record, in the fields and the order a project, a prefab and the builder's document have always written.
 // - optionsOf(record, form, state): a record as what makes its root again (addedObject's options for a piece or a cover
@@ -45,7 +45,7 @@ export const sourceKey = o => targetKey({ package: o.sourcePackage, level: o.lay
 /** The fields of a copied piece's record (a project's added record, a prefab's piece) this editor reads and writes;
  * any other is a newer editor's, carried as the file has it (the builder's document, prefabs.py `carried`). */
 export const PIECE_FIELDS = new Set(['actor', 'from', 'components', 'location', 'rotation', 'prefab', 'partner', 'tinted',
-  'recipe', 'template', 'light', 'cover', 'id', 'flags', 'kind', 'effect', 'sound', 'generated', 'blasts', 'breaksFurther',
+  'recipe', 'template', 'light', 'cover', 'ladder', 'id', 'flags', 'kind', 'effect', 'sound', 'generated', 'blasts', 'breaksFurther',
   'hidesWithFloor', 'state', 'sizeBy']);
 /** The kinds of piece made from numbers (one piece each). */
 export const MADE_KINDS = new Set(['fracWall', 'fracSlab', 'ground']);
@@ -99,17 +99,20 @@ export function recordFields(state) {
  *   order: the record lists them sorted), location, rotation, prefab, partner (its link tag and its partner's name;
  *   none: null), state (pieceState's), recipe (the library's { key, name }, or none) };
  * - 'cover': a cover block { id, actor, template (its recipe, { kind, version }), cover, location, rotation };
+ * - 'ladder': an invisible ladder { id, actor, template (its recipe, { kind, version }), ladder ({ type, height }),
+ *   location, rotation };
  * - 'light': a recipe light { id, actor, template, light (every value), location, rotation }, or a copy of a map's
  *   light { id, actor, from, component, location, rotation, light (only the values changed from its original's) };
  * - 'effect': an effect, a sound or a lens flare { id, actor, kind, from, location, rotation, values (as saved:
  *   effects_rules.js savedValues; none: null) }.
  * `id` (the project's entity id) is written only when the unit has one: a prefab's records have none. `path` is the
  * writer's: 'project' (a project, and the builder's document) or 'prefab' (a prefab saved from a selection), which has
- * always put a recipe light's values before its pose. Only `cover` and the components are copied: the unit's other
- * values go into the record as they are. */
+ * always put a recipe light's values before its pose. Only `cover`, `ladder` and the components are copied: the unit's
+ * other values go into the record as they are. */
 export function recordOf(unit, path = 'project') {
   const { form = 'piece', actor, location, rotation } = unit, id = 'id' in unit ? { id: unit.id } : {};
   if (form === 'cover') return { ...id, actor, template: unit.template, cover: { ...unit.cover }, location, rotation };
+  if (form === 'ladder') return { ...id, actor, template: unit.template, ladder: { ...unit.ladder }, location, rotation };
   if (form === 'effect') return { ...id, actor, kind: unit.kind, from: unit.from, location, rotation, ...(unit.values ? { [unit.kind]: unit.values } : {}) };
   if (form === 'light') {
     if (unit.template) return path === 'prefab' ? { ...id, actor, template: unit.template, light: unit.light, location, rotation }
@@ -125,7 +128,8 @@ export function recordOf(unit, path = 'project') {
  * of a piece by the light it names):
  * - 'piece': addedObject's options { actor, entity (the record's id), prefab, partner, location, rotation, and the
  *   piece's state: `state` when given (a paste's clip entry carries its own), else the record's (stateOf) };
- * - 'cover': addedObject's options for a cover block, which takes no link, tint, flags or blasts from its record;
+ * - 'cover' and 'ladder': addedObject's options for a cover block or an invisible ladder, which takes no link, tint,
+ *   flags or blasts from its record;
  * - 'light': what addedLight is made from { actor, entity, location, rotation, recipe (a recipe light's template, else
  *   none), light (its values as saved), from, component (the map light's it copies) }: the page finds its source;
  * - 'effect': what addedEffect is given { actor, entity, kind, from, location, rotation, values (as the page keeps them:
@@ -133,7 +137,7 @@ export function recordOf(unit, path = 'project') {
  * The record's own arrays and objects are handed on as they are (a state is the copy stateOf makes). */
 export function optionsOf(record, form = 'piece', state = null) {
   const { actor, id: entity, location, rotation } = record;
-  if (form === 'cover') return { actor, entity, prefab: null, partner: null, location, rotation, tinted: false };
+  if (form === 'cover' || form === 'ladder') return { actor, entity, prefab: null, partner: null, location, rotation, tinted: false };
   if (form === 'light') return { actor, entity, location, rotation, recipe: record.template, light: record.light, from: record.from,
                                  component: record.components?.[0] };
   if (form === 'effect') return { actor, entity, kind: record.kind, from: record.from, location, rotation, values: keptValues(record[record.kind]) };

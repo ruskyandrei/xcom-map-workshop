@@ -413,6 +413,15 @@
         <div id="coverNote" class="lightnote"></div>
         <div class="row" id="coverFitRow" hidden><button id="coverFit" type="button" title="Raise or lower the floor so its top stands 1 unit over the ground at the tile centre where the ground is highest: the game looks for a tile's floor straight down through the tile's centre, so the floor is found there, as low as it can be">Fit to ground</button></div>
       </div>
+      <div id="ladderBox" class="lightbox" hidden>
+        <div class="posehead">Invisible ladder</div>
+        <div class="row"><div id="ladderType" class="seg" role="group" aria-label="The climb's animation"><button type="button" data-value="ladder" title="Soldiers climb it as a ladder">Ladder</button><button type="button" data-value="pipe" title="Soldiers climb it as a drain pipe, hand over hand">Drain pipe</button><button type="button" data-value="lift" title="Soldiers ride the alien lift's beam up and down, as on the aliens' ships and base: the beam shows on any map">Alien lift</button></div></div>
+        <div class="lightfields">
+          <label title="How high it climbs from its foot, in game units, from one storey (64) up: the white handle at its top sets it too, in Snap's steps (smoothly with snap off, 24 units at 24, a storey of 64 at 96). Its top tile is the tile it faces, at that height or the floor under it">Height<input id="ladderHeight" type="number" min="64" max="2048" step="any"></label>
+          <label>&nbsp;<span id="ladderStoreys"></span></label>
+        </div>
+        <div id="ladderNote" class="lightnote"></div>
+      </div>
       <div id="wallBox" class="lightbox" hidden>
         <div class="posehead"><span id="wallHead" class="headname">Wall</span> <button class="howbutton" type="button" aria-label="About this section" title="What this does"><svg class="i"><use href="#i-info"/></svg></button></div>
         <div id="wallState" class="lightnote"></div>

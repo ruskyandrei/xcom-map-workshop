@@ -3473,7 +3473,7 @@ def check_cover(page):
     page.keyboard.press('p')
     page.locator('#libKind').select_option('Invisible')
     names = page.locator('.libitem strong').all_inner_texts()
-    assert sorted(names) == ['Cover block', 'Invisible floor'], names
+    assert sorted(names) == ['Cover block', 'Invisible floor', 'Invisible ladder'], names     # (the ladder: browser_ladders.py)
     page.wait_for_function("[...document.querySelectorAll('.libitem canvas')].every(c => c.dataset.drawn)", timeout=30000)
     page.locator('.libitem[data-id="cover-block"]').click()
     box = page.locator('#viewport > canvas').bounding_box()
@@ -7345,6 +7345,10 @@ CHECKS = (
     Check('size-tool', lambda c: __import__('browser_size').check_size_tool(c.browser, c.page.url, open_viewer),
           'the Size tool: its mode and handles, a face dragged smoothly and by tiles, a typed size, Reset size, shear refused, '
           'Link axes, the button dimmed for a light', when=ON_MAP, full=False),
+    Check('ladders', lambda c: __import__('browser_ladders').check_ladders(c.browser, c.page.url, open_viewer),
+          "invisible ladders (on the Bar): the Add panel's, placed at a tile's middle; its section; beside the Bar's ladder it "
+          "climbs, its top handle in Snap's steps from one storey up; the animations, a turn, Mirror, copy and paste, Select "
+          'all of a kind, a group, Delete, the state read back; its ends red off the floor', when=ON_MAP, full=False),
     Check('made-prefab', editing('made_prefab'), 'made pieces kept through a prefab', needs=('projects',), full=False),
     Check('modals', editing('modals'), 'dialogs keep the focus and the keys', full=False),
     Check('reset-all', editing('reset_all'), 'Reset all mends a broken piece', full=False),

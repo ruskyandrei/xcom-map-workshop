@@ -43,6 +43,7 @@ export function createFlagsPanel({ $, allBuildings, boxOf, gizmo, ownSize, selec
     const c = flagContract();
     if (!c) return 'the editor\'s server is older than its page: restart it (xcom_editor.cmd restart) to set flags';
     if (o.cover) return isFloor(o.cover) ? 'an invisible floor\'s cover is its own' : 'a cover block\'s cover is its own (its Cover setting)';
+    if (o.ladder) return 'an invisible ladder is hidden and collides with nothing: it has no flags';
     if (isStream(o)) return 'it is a piece of a streamed level, which the editor doesn\'t edit';
     if (o.hidden || o.environment) return 'it is hidden in the game';
     if (!o.pieceFlags) return c.classes[o.actorClass] ? 'its map was exported before flags: open the map again to prepare it' : `the flags are not a setting of a ${o.actorClass}`;
@@ -122,7 +123,7 @@ export function createFlagsPanel({ $, allBuildings, boxOf, gizmo, ownSize, selec
     const box = $('flagsBox');
     const all = !data || volumesOn || lightsOn || zonesOn ? [] : flagTargets();
     if (flagAsk && flagAsk.key !== flagSelectionKey()) closeFlagAsk();
-    if (!all.length || all.every(t => t.source.cover)) { box.hidden = true; return; }
+    if (!all.length || all.every(t => t.source.cover || t.source.ladder)) { box.hidden = true; return; }
     box.hidden = false;
     const c = flagContract(), usable = [], blocked = new Map();
     for (const t of all) {
@@ -203,7 +204,7 @@ export function createFlagsPanel({ $, allBuildings, boxOf, gizmo, ownSize, selec
     const out = [];
     for (const t of usable) {
       const o = t.source;
-      if (!LISTED_CLASSES.has(o.actorClass) || o.cover) continue;
+      if (!LISTED_CLASSES.has(o.actorClass) || o.cover || o.ladder) continue;
       if (o.collides !== false) { out.push({ t, why: 'it collides, so the floor it stands in lists it anyway', anyway: true }); continue; }
       const boxes = t.roots.map(r => boxOf(r)).filter(Boolean);
       const inside = boxes.some(b => allBuildings().some(bd => touchedFloors(b, bd.floors).length));

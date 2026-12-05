@@ -49,7 +49,7 @@ export function createTestApi({ $, showOpen, precachePictures, pageTables, addVo
                                 recipeOf, recordVolumes, refreshEffects, refreshPickBox, refreshSpawnMarkers, renderer,
                                 resetBaseSpawn, restoreMapBuildings, rockCorners, roomOfSelection, saveBuilder,
                                 savedBuildings, savePrefab, saveProject, select, SESSION, setBinding, setBoxesShown,
-                                setCover, setDiagonalShown, pickedMarks, pickMarks, diagonalGizmo, diagonalWarnings, setEffectsShown, setEffectStays, setGridTool, setLibraryScope,
+                                setCover, setLadder, setDiagonalShown, pickedMarks, pickMarks, diagonalGizmo, diagonalWarnings, setEffectsShown, setEffectStays, setGridTool, setLibraryScope,
                                 setLightsShown, setLikeness, setMadeLook, setWallFace, matchFace, setNormalEffects, setNormalLights,
                                 setNormalSpawns, setNormalView, setNormalZones, setPickedSpawn, setPickTool, setSnapMode, setSolo,
                                 setSpawnRule, setSpawnsShown, setVolumeBox, setVolumesShown, setVolumeTool, setZones,
@@ -91,6 +91,11 @@ export function createTestApi({ $, showOpen, precachePictures, pageTables, addVo
       return r ? Object.fromEntries(coverFacesNow(r).map(f => { const p = coverHandlePoint(f);
         return [f.face[0], [...project(p), ...project(p.clone().addScaledVector(f.dir, TILE * tiles))]]; })) : {}; },
     setCover: (id, cover) => { const r = roots.get(id); if (r?.userData.source.cover) setCover(r, normalCover(cover, coverRecipe())); },
+    // an invisible ladder (the invisible ladder plan): its record ({ type, height }, or null for another piece), a record
+    // put on it as one undo step, and its section's text (its top handle is coverHandles' `top`)
+    ladderOf: id => { const l = roots.get(id)?.userData.source.ladder; return l ? { ...l } : null; },
+    setLadder: (id, ladder) => { const r = roots.get(id); if (r?.userData.source.ladder) setLadder(r, ladder); },
+    ladderPanelText: () => sectionText('ladderBox'),
     // made walls (custom geometry plan, M1): the Build menu's tools (B1), drawing, a game point on the screen, the picked
     // wall's handles on the screen ({ key: [x, y, x', y'] }: the handle and a point `units` along its drag axis), its state
     buildTools: () => Object.keys(BUILD_TOOLS), startBuild, buildTool: () => buildTool, startWallDrawing, stopWallDrawing,

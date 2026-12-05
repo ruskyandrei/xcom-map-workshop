@@ -23,7 +23,7 @@ export function createFloorListings({ allBuildings, boxOf, mapEdits, mapIdOf, mo
   // touchedFloors and ruleListing; tools/bake/buildings.py): from the box of what is drawn of it where it stands.
   function projectListings(root) {
     const o = root.userData.source;
-    if (!allBuildings().some(b => b.project) || o.cover || o.hidden || !LISTED_CLASSES.has(o.actorClass)) return [];
+    if (!allBuildings().some(b => b.project) || o.cover || o.ladder || o.hidden || !LISTED_CLASSES.has(o.actorClass)) return [];
     const key = `${buildingsVersion}|${root.matrix.elements.join(',')}|${root.userData.hidesWithFloor ? 'h' : ''}`;
     if (root.userData.ownListingsKey === key) return root.userData.ownListings;
     const out = [], rough = boxOf(root)?.slice();

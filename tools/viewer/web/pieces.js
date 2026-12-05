@@ -148,12 +148,12 @@ const recipe = o => [o.actorClass, o.archetype, o.mesh, o.materials.join(','), (
  *  boundsOf(sources, frame): their box in that frame.
  *  live(root), This prefab's (the builder's): an added piece's source as it stands now (its matrix and pose where it
  *  was moved to). The list is then the prefab's own pieces, those deleted left out, each entry with its parts' states
- *  (`states`: tint, flags, blasts, as a copy takes them) and the prefab's count; made pieces and cover blocks are left
- *  out, each made to its own measure (the Build menu, the cover rows). */
+ *  (`states`: tint, flags, blasts, as a copy takes them) and the prefab's count; made pieces, cover blocks and invisible
+ *  ladders are left out, each made to its own measure (the Build menu, the Invisible rows). */
 export function collectPieces({ roots, data, groups, frameOf, boundsOf, live = null }) {
   const byKey = new Map();
   const radius = s => data.meshes[s.mesh].bounds?.[6] ?? 0;
-  const kept = live ? ({ userData: { source: s, deleted } }) => s.added && !deleted && !s.hidden && !s.cover && !s.added.generated
+  const kept = live ? ({ userData: { source: s, deleted } }) => s.added && !deleted && !s.hidden && !s.cover && !s.ladder && !s.added.generated
                     : ({ userData: { source: s } }) => !s.hidden && !s.environment && !s.added;
   for (const ids of groups) {
     const parts = ids.map(i => roots.get(i)).filter(kept);
@@ -231,16 +231,19 @@ export function pieceRow(entry, pixelRatio, choose, size = THUMB) {
   const [w, d, h] = entry.size.map(Math.round);
   return listRow(entry, pixelRatio, choose, { size,
     sub: `${entry.kind} · ${entry.pkg}${parts}`,
-    detail: entry.cover
+    detail: entry.ladder
+      ? { textContent: 'Any height, ladder, drain pipe or alien lift: set once placed',
+          title: 'Placed three storeys tall, at the middle of the tile under the cursor; its height and animation are set with its white handle and in the piece panel' }
+      : entry.cover
       ? (entry.cover.type === 'floor'
         ? { textContent: 'Any size: set once placed', title: 'Placed as one tile; its width and length are set in the piece panel' }
         : { textContent: 'Any size and height, high or low: set once placed',
             title: 'Placed as one tile of high cover; its width, length, height and cover are set in the piece panel' })
       : { textContent: `${w} × ${d} × ${h}${entry.floor ? ` · floor, ${tiles(w)} × ${tiles(d)} tiles` : ''}`,
           title: 'Width × depth × height in game units (a floor tile is 96 across)' },
-    // a cover block or invisible floor (cover_wiring.js coverEntries) is the editor's own piece: none in the map to
-    // count
-    tags: [entry.cover ? { textContent: 'Invisible', title: 'Hidden in the game' }
+    // a cover block, invisible floor or invisible ladder (cover_wiring.js coverEntries) is the editor's own piece: none
+    // in the map to count
+    tags: [entry.cover || entry.ladder ? { textContent: 'Invisible', title: 'Hidden in the game' }
                        : { textContent: `×${entry.count}`, title: `${entry.count} in this ${entry.inPrefab ? 'prefab' : 'map'}` }],
     title: entry.title ?? [entry.mesh, ...[...new Set(entry.materials)].map(m => `Material: ${m}`)].join('\n'),
   });

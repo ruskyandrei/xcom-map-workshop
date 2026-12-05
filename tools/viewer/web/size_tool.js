@@ -34,7 +34,7 @@ const VIEW = [0, 2, 1], GAME_OF_VIEW = ['X', 'Z', 'Y'];
 const SIZED = new Set(['piece', 'placed']);
 const WHY = { light: 'a light is sized by its reach, in the Lights view', effect: 'an effect keeps its own size',
               cover: 'a cover block keeps its own white handles', made: 'a made piece keeps its own white handles',
-              box: 'a floor box keeps its own white handles' };
+              box: 'a floor box keeps its own white handles', ladder: 'an invisible ladder keeps its own white handle at its top' };
 
 export function createSizeTool({ $, alongLine, camera, editChanged, flashHint, gizmo, projector, renderer, restingHint, world }) {
   const layer = new THREE.Group(); layer.visible = false; world.add(layer);

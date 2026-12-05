@@ -104,6 +104,7 @@ import { createBakedLight } from './baked_light.js';
 import { createBuildLight } from './build_light.js';
 import { missingByAddress } from './texture_file.js';
 import { COVER_KIND } from './cover.js';
+import { LADDER_KIND } from './ladder_path.js';
 import { LEVEL, TILE } from './constants.js';
 import { loadLooks, lookTags } from './looks.js';
 import { createLookPicker, PICTURE, pictureKey as lookPictureKey } from './look_picker.js';
@@ -410,7 +411,7 @@ const { applyState, changes, editState, projectNote } = createDocumentState({
   // (made with the map grid, further down: called through, since they are not made yet while this runs)
   ownSize: () => ownSize(), setStage: next => setStage(next),
   // (made with the cover blocks, further down: called through, since they are not made yet while this runs)
-  coverOf: entity => coverOf(entity), coverVersion: (version, type) => coverVersion(version, type),
+  coverOf: entity => coverOf(entity), coverVersion: (version, type) => coverVersion(version, type), ladderOf: entity => ladderOf(entity),
   // (made with the Effects view, further down: called through, since they are not made yet while this runs)
   addEffectRoots: list => addEffectRoots(list), addedEffectOf: entity => addedEffectOf(entity),
   applyEffectRecord: record => applyEffectRecord(record), clearEffectEdits: () => clearEffectEdits(),
@@ -622,7 +623,7 @@ const { drawPlayArea, endGridDrag, gridHandleAt, gridHandles, gridHit, moveGridD
 // drawing buffer, so a frame is drawn here and copied at once (as pieces.paintThumbs copies its pictures), with the
 // editor's helpers hidden for that frame: everything in the world but the map's pieces, its lights and its effects'
 // likenesses (the grids, the gizmos, the handles, the markers, the play area, the selection's outline), and the pieces
-// the game never draws (cover blocks and invisible floors). The next frame draws them again. (Clear map's module,
+// the game never draws (cover blocks, invisible floors and invisible ladders). The next frame draws them again. (Clear map's module,
 // which makes the Map picture dialog, is given it: it reads the Effects view's likeness layer, made further down.)
 // The Game look's frame (game-likeness plan, C3: post_chain.js): the map's parts (grabView's: the pieces, the lights
 // and the effects' likenesses) drawn to a floating-point target, then bloomed, put in the game's gamma and graded by the
@@ -690,7 +691,7 @@ function grabView() {
   const keep = new Set([content, hemisphere, sun, sun.target, likenessLayer]), hidden = [];
   const hide = object => { if (object.visible) { object.visible = false; hidden.push(object); } };
   for (const child of world.children) if (!keep.has(child) && !child.isLight) hide(child);
-  for (const root of roots.values()) if (root.userData.source.added?.template?.kind === COVER_KIND) hide(root);
+  for (const root of roots.values()) if ([COVER_KIND, LADDER_KIND].includes(root.userData.source.added?.template?.kind)) hide(root);
   try {
     if (!drawFrame(false)) renderer.render(world, camera);
     const source = renderer.domElement;
@@ -843,14 +844,15 @@ const { deletePicked, markClip, diagonalClick, diagonalEntries, diagonalGizmo, d
 // selection made; after the Buildings view, whose box select's slack it reads.
 const { kindButton, selectKind } = createSelectKind({
   $, boxOf, effectsShown, effectViewOnly, flagKey, flashHint, gizmo, PICK_SLACK, select, stopPickBox });
-// Cover blocks and invisible floors (cover_wiring.js): a cover piece's recipe, template and the Add panel's
-// Invisible kind, the ground under an invisible floor, the piece panel's cover section, and the handles on a
-// picked cover piece and their drags.
+// Cover blocks, invisible floors and invisible ladders (cover_wiring.js): a cover piece's recipe, template and the Add
+// panel's Invisible kind, the ground under an invisible floor, the piece panel's cover section, and the handles on a
+// picked cover piece and their drags; an invisible ladder's template, its section and its top handle (after the
+// selection, whose ladder ends its section reads).
 const { askLineCollision, collisionMesh, commitCover, coverEntries, coverFacesNow, coverHandleNear, coverHandlePoint,
         coverOf, coverPanel, coverRecipe, coverVersion, endCoverDrag, fitFloor, groundAt,
-        handleCover, hoverCoverHandle, moveCoverDrag, placedFloorTop, setCover, startCoverDrag,
+        handleCover, hoverCoverHandle, ladderOf, moveCoverDrag, placedFloorTop, setCover, setLadder, startCoverDrag,
         updateCoverHandles } = createCoverWiring({
-  $, alongLine, camera, editChanged, gizmo, gridOrigin, HANDLE_PICK, materialCache, pickables, projector, renderer,
+  $, alongLine, camera, editChanged, gizmo, gridOrigin, HANDLE_PICK, ladderNow, materialCache, pickables, projector, renderer,
   restingHint, sceneChanged, select, showPop, track, volumeHint, world });
 // Copy, paste and placing (clipboard.js): a clip of the selection, a paste, the preview placed with a click,
 // the Add panel shown and an entry of it placed, and a copy dragged off with Shift; after the cover blocks,
@@ -1095,7 +1097,7 @@ async function startScene({ parameters, familiesAsked, mapName, opening }) {
     playArea, playWave, pointGizmo, prefabClip, prefabPlacementProblem, prefabRecords, projector, recipeOf,
     recordVolumes, refreshEffects, refreshPickBox, refreshSpawnMarkers, renderer, resetBaseSpawn, restoreMapBuildings,
     rockCorners, roomOfSelection, saveBuilder, savedBuildings, savePrefab, saveProject, select, SESSION, setBinding,
-    setBoxesShown, setCover, setEffectsShown, setEffectStays, setGridTool, setLibraryScope,
+    setBoxesShown, setCover, setEffectsShown, setEffectStays, setGridTool, setLadder, setLibraryScope,
     setLightsShown, setLikeness, setMadeLook, setWallFace, matchFace, setNormalEffects, setNormalLights, setNormalSpawns, setNormalView, setNormalZones,
     setPickedSpawn, setPickTool, setSnapMode, setSolo, setSpawnRule, setSpawnsShown, setVolumeBox, setVolumesShown,
     setVolumeTool, setZones, setZonesShown, showClearMap, showMapSettings, showMissions, showPieces, showPrepare, showSpawn, snapshot,

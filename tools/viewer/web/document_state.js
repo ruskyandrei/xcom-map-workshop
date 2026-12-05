@@ -15,6 +15,7 @@
 import * as THREE from 'three';
 import { clearedPartsOf } from './clear_parts.js';
 import { COVER_KIND } from './cover.js';
+import { LADDER_KIND } from './ladder_path.js';
 import { areaBindings, builder, builderMode, clearedParts, copySerial, data, effectRoots,
          diagonalCarried, diagonalCarriedOver, eventMemo, landingZones, library, lightIndex, lightRoots, loadErrorCount,
          missionMoves, projectAtmosphere, projectBackgroundSound, projectSun, projectDiagonal, projectMapInfo, projectMissions, projectPicture, projectSpawnRules, roots,
@@ -32,7 +33,7 @@ export function createDocumentState({ $, actorPose, addedEffectOf, addedLightOf,
                                       addLightRoots, addRoots, applyEffectRecord, applyLightRecord, baseMatrix,
                                       baseSpawnOf, buildRoots, clearedChanged, clearEffectEdits, clearLightEdits,
                                       cloneGroups, coverOf, coverVersion, drawBroken, editChanged, effectEdited,
-                                      effectState, gizmo, lightEdited, lightState, liveMembers, loadForeignTemplates,
+                                      effectState, gizmo, ladderOf, lightEdited, lightState, liveMembers, loadForeignTemplates,
                                       mapBreakable, memberOf, missionKey, missionOverrides, movedMatrix, ownSize,
                                       redrawStates, removeRoots, savedBuildings, sceneChanged, setBuildings, setMissionMoves,
                                       setStage, spawnCopyRecords, streamObjects, syncSpawnRule, templateFor }) {
@@ -43,6 +44,9 @@ export function createDocumentState({ $, actorPose, addedEffectOf, addedLightOf,
       if (o.added && o.cover) {      // a cover block: its recipe (a version that makes its type), size and cover, at its corner
         added.set(o.actor, { form: 'cover', id: o.added.entity, actor: o.actor,
                              template: { ...o.added.template, version: coverVersion(o.added.template.version, o.cover.type) }, cover: o.cover,
+                             ...actorPose(o, root.matrix) });
+      } else if (o.added && o.ladder) {      // an invisible ladder: its recipe, type and height, at its foot
+        added.set(o.actor, { form: 'ladder', id: o.added.entity, actor: o.actor, template: { ...o.added.template }, ladder: o.ladder,
                              ...actorPose(o, root.matrix) });
       } else if (o.added) {
         let unit = added.get(o.actor);
@@ -185,6 +189,15 @@ export function createDocumentState({ $, actorPose, addedEffectOf, addedLightOf,
         const serial = Number(/_copy(\d+)$/.exec(entity.actor)?.[1]);
         if (serial > copySerial) setCopySerial(serial);
         objs.push(addedObject(source, new THREE.Matrix4().fromArray(source.matrix), optionsOf(entity, 'cover')));
+        entityOf.set(objs.at(-1), entity);
+        continue;
+      }
+      if (entity.template?.kind === LADDER_KIND) {      // an invisible ladder (the invisible ladder plan)
+        const source = ladderOf(entity);
+        if (!source) { carried.added.push(entity); continue; }
+        const serial = Number(/_copy(\d+)$/.exec(entity.actor)?.[1]);
+        if (serial > copySerial) setCopySerial(serial);
+        objs.push(addedObject(source, new THREE.Matrix4().fromArray(source.matrix), optionsOf(entity, 'ladder')));
         entityOf.set(objs.at(-1), entity);
         continue;
       }

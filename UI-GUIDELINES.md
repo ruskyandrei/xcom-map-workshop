@@ -47,6 +47,10 @@ for controls, a new style) writes the pattern here in the same commit.
     surface's mapping alone, its fields the exact values, and a note under its modes where the look makes a mapping act
     otherwise than it reads (a part of a larger texture, which a mapping repeats whole; a wall's side with no face):
     said, nothing disabled.
+  - An invisible ladder (since 5 December 2026): a thin column up its climb, a spine with a chevron pointing up under
+    each storey's line and an arrow at its foot along its facing, in a colour nothing else has (periwinkle); picked, its
+    end tiles are marked as a ladder's are and one white handle on a stem at its top sizes its height. Its Animation
+    and Height stand in its section of the piece panel.
 - A check that a new handle or marker can be seen and clicked is made with other things around it (a busy map, several
   things picked), not on an empty one.
 

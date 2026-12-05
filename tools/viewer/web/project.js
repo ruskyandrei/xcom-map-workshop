@@ -7,6 +7,7 @@ import { clearedPartsOf } from './clear_parts.js';
 import { carriedMapInfo, tidyMapInfo, validMapInfo } from './missions.js';
 import { validAtmosphere } from './atmosphere_rules.js';
 import { call } from './api.js';
+import { validLadder } from './ladder_path.js';
 
 // 2: pieces' flags (overrides[].flags, added[].flags; piece flags plan); 3: effects and sounds (the effects and sounds
 // plan, Part C: an override of an effect or a sound, and an added record with a `kind`); 4: the spawns plan's
@@ -22,7 +23,9 @@ import { call } from './api.js';
 // 'damaged' or 'destroyed' on an override or an added record; the broken props plan, S21); 13: Long War's patch levels
 // cleared on their own (`cleared.patches`: the variant's records stream none of them; KB-39); 14: a piece sized or
 // mirrored (`sizeBy`: [x, y, z], a multiplier over the actor's own scale in its own axes, negative mirrors, on an
-// override or an added piece's record; the size tool plan). A project of schema 1 to 13 opens, and saves as 14.
+// override or an added piece's record; the size tool plan); 15: an invisible ladder (an added record of `template`
+// { kind: 'ladder', version } with `ladder` { type, height }: ladder_path.js; the invisible ladder plan). A project of
+// schema 1 to 14 opens, and saves as 15.
 export const SCHEMA = 'xcom-map-workshop/project', SCHEMA_VERSION = 15;
 
 // Poses as saved: game units to 1/10000, rotators in native units (65536 a turn), whole where they are within 1/1000.
@@ -298,7 +301,8 @@ export const validOverride = r => isTarget(r?.target) && validLight(r.light) && 
 // (`template`: { kind, version }, editor lights plan 3.5), or a cover block or invisible floor (`template` { kind: 'cover',
 // version } and `cover` { type, size, heights } in units, an invisible floor's { type, size }, an older record's
 // { width, length, type, height } in whole tiles, or a first record's { width, length, height: 'high' | 'low' }:
-// tools/viewer/web/cover.js), never two of them.
+// tools/viewer/web/cover.js), or an invisible ladder (`template` { kind: 'ladder', version } and `ladder` { type,
+// height }: ladder_path.js), never two of them.
 const validRecipe = t => t && typeof t.kind === 'string' && Number.isInteger(t.version) && Object.keys(t).length === 2;
 const finiteList = (v, n) => Array.isArray(v) && v.length === n && v.every(Number.isFinite);
 const validCover = c => c && typeof c === 'object' && (Object.hasOwn(c, 'size')
@@ -326,15 +330,19 @@ export const validAdded = e => typeof e?.id === 'string' && typeof e.actor === '
   && (['pod', 'meld'].includes(e.kind) ? validAddedSpawn(e) : e.kind !== undefined ? validAddedEffect(e) : e.effect === undefined && e.sound === undefined
   && validLight(e.light) && (e.flags === undefined || (e.template === undefined && validFlags(e.flags)))
   && (e.hidesWithFloor === undefined || (e.hidesWithFloor === true && e.template === undefined && e.cover === undefined))
+  && (e.ladder === undefined || e.template?.kind === 'ladder')
   && (e.blasts === undefined || (e.template === undefined && e.generated === undefined && validBlasts(e.blasts)))
   && (e.breaksFurther === undefined || (e.breaksFurther === true && e.blasts !== undefined))
-  && validState(e, ['template', 'cover', 'generated', 'blasts', 'light'])
-  && validSizeOf(e, ['template', 'cover', 'generated', 'light'])
+  && validState(e, ['template', 'cover', 'ladder', 'generated', 'blasts', 'light'])
+  && validSizeOf(e, ['template', 'cover', 'ladder', 'generated', 'light'])
   && (e.template === undefined
     ? isTarget(e.from) && Array.isArray(e.components) && e.components.length > 0 && e.components.every(c => typeof c === 'string')
       && e.cover === undefined
     : e.template?.kind === 'cover'
       ? validRecipe(e.template) && validCover(e.cover) && e.from === undefined && e.components === undefined && e.light === undefined
+    : e.template?.kind === 'ladder'
+      ? validRecipe(e.template) && validLadder(e.ladder) && e.from === undefined && e.components === undefined && e.light === undefined
+        && e.cover === undefined && e.prefab === undefined && e.partner === undefined && e.tinted === undefined
       : validRecipe(e.template) && e.from === undefined && e.components === undefined && e.light !== undefined && e.cover === undefined)));
 // An area light's glowing piece as the project sets it: { target, owner: { target, component } } or owner null (kept
 // fixed).

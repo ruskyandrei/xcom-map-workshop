@@ -27,6 +27,16 @@ assert.ok(!validAdded({ ...copy, flags: { floor: 'off' } }));
 const cover = { id: 'e2', actor: 'TheWorld.PersistentLevel.CoverBlock_copy2', template: { kind: 'cover', version: 2 }, cover: { type: 'high', size: [96, 96], heights: [-12, 96] }, ...pose };
 assert.ok(validAdded(cover));
 assert.ok(!validAdded({ ...cover, flags: { walking: false } }), 'a cover block\'s cover is its own');
+// an invisible ladder (schema 15, the invisible ladder plan): its recipe and { type, height }, nothing of a piece's
+const ladder = { id: 'e4', actor: 'TheWorld.PersistentLevel.InvisibleLadder_copy4', template: { kind: 'ladder', version: 1 }, ladder: { type: 'lift', height: 192 }, ...pose };
+assert.ok(validAdded(ladder));
+for (const bad of [{ flags: { walking: false } }, { sizeBy: [1, 1, 2] }, { state: 'damaged' }, { hidesWithFloor: true },
+                   { cover: { type: 'high', size: [96, 96] } }, { from: target }, { light: { brightness: 1 } }, { prefab: 'copy1:x' },
+                   { ladder: { type: 'rope', height: 192 } }, { ladder: { type: 'ladder', height: 0 } }, { ladder: { type: 'ladder', height: 4096 } },
+                   { ladder: { type: 'ladder', height: 192, sizeBy: [1, 1, 1] } }, { template: { kind: 'ladder', version: 1, extra: 1 } }])
+  assert.ok(!validAdded({ ...ladder, ...bad }), JSON.stringify(bad));
+assert.ok(!validAdded({ ...copy, ladder: { type: 'ladder', height: 192 } }), 'a copy of a piece has no ladder values');
+assert.ok(!validAdded({ ...cover, ladder: { type: 'ladder', height: 192 } }), 'nor a cover block');
 const spot = { id: 'e3', actor: 'TheWorld.PersistentLevel.SpotLight_copy3', template: { kind: 'spot', version: 1 }, light: { brightness: 1 }, ...pose };
 assert.ok(!validAdded({ ...spot, flags: { mouse: false } }));
 

@@ -73,8 +73,9 @@ export function createBuildLight({ $, bakedLight, editState, reachedPieces, refr
       pieceKeys.add(key);
       if (differ.has(key)) { live.add(o.id); continue; }
       if (o.added) {
-        // (a made piece is drawn whole from its numbers, a cover block not at all in the game: both stay live)
-        const component = o.cover || o.added.generated ? null : builtComponent(light.actors, { actor: o.actor, component: o.component, copied: true });
+        // (a made piece is drawn whole from its numbers, a cover block or invisible ladder not at all in the game: they
+        // stay live)
+        const component = o.cover || o.ladder || o.added.generated ? null : builtComponent(light.actors, { actor: o.actor, component: o.component, copied: true });
         if (component && light.pieces[component]) built.set(o.id, component);
         continue;
       }
@@ -104,7 +105,7 @@ export function createBuildLight({ $, bakedLight, editState, reachedPieces, refr
     }
     for (const id of live) built.delete(id);
     since(moved);
-    for (const [key, record] of records) if (key.startsWith('added|') && (record.components || record.cover)) pieceKeys.add(key);
+    for (const [key, record] of records) if (key.startsWith('added|') && (record.components || record.cover || record.ladder)) pieceKeys.add(key);
     changed = [...differ].filter(key => pieceKeys.has(key)).length;
     show();
     return { live, built };

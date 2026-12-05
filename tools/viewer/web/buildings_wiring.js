@@ -412,7 +412,8 @@ export function createBuildingsWiring({ $, boxOf, builderBounds, camera, chosenS
       if (zonesOn) setZonesShown(false);
       if (effectsOn) setEffectsShown(false);
       // the pieces selected on the way in: "Boxes around them" makes a building of them
-      aroundIds = gizmo.selection().filter(r => roots.has(r.userData.source.id) && !r.userData.source.cover && !r.userData.deleted).map(r => r.userData.source.id);
+      aroundIds = gizmo.selection().filter(r => roots.has(r.userData.source.id) && !r.userData.source.cover && !r.userData.source.ladder
+                                                 && !r.userData.deleted).map(r => r.userData.source.id);
       stopPickBox();
       select(null);
       setLightsOn(false);
@@ -886,7 +887,7 @@ export function createBuildingsWiring({ $, boxOf, builderBounds, camera, chosenS
     let listed = 0, cut = 0;
     for (const root of roots.values()) {
       const o = root.userData.source;
-      if (root.userData.deleted || o.cover || o.hidden || !LISTED_CLASSES.has(o.actorClass)) continue;
+      if (root.userData.deleted || o.cover || o.ladder || o.hidden || !LISTED_CLASSES.has(o.actorClass)) continue;
       const rough = boxOf(root);
       if (!rough || !touchedFloors(rough, boxes).length) continue;
       listed++;
