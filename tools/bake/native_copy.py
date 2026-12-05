@@ -1831,6 +1831,22 @@ def hide_tiles(g, p, box, grid=None):
                                                          changed=[box]))
 
 
+def stream_tile_edits(g, p, stream_tiles):
+    """The base map's tiles under a mission level's solid objects as the project leaves them (the native edit's
+    streamTiles, stream_copy.tile_boxes: [{stream, actor, old, new}], each a world box or None): rebuilt where one
+    stood (hide_tiles), seeded and rebuilt where one stands now (add_tiles_box). An added array has no old box and a
+    deleted one no new box (the EXALT missions plan, Part F): that end has nothing to rebuild. Returns (the manifest's
+    rows: stream, actor, old and new tiles, seeded; the rebuild volumes made)."""
+    record, volumes = [], []
+    for t in stream_tiles or ():
+        old = hide_tiles(g, p, t['old']) if t.get('old') else None
+        new = add_tiles_box(g, p, t['new']) if t.get('new') else None
+        volumes += [v['volume']['export'] for v in (old, new) if v]
+        record.append(dict(stream=t['stream'], actor=t['actor'], old=old['tiles'] if old else None,
+                           new=new['tiles'] if new else None, seeded=new['seeded'] if new else 0))
+    return record, volumes
+
+
 def hide_pieces(g, p, hides, volumes=True):
     """The pieces `hides` ({name, box}: actors of the map's level, as an editor delete or move hides them) taken out
     of the map as the level designer's delete takes them: each one's slot in the Level's actor list becomes None, so
@@ -3937,12 +3953,8 @@ def edits_in_place(st):
         hide_volumes = hide_volumes + state_volumes
     # a mission's solid pieces moved in their stream (mission types plan, Part E; stream_copy.tile_boxes): the map's
     # baked tiles rebuilt where each stood, and seeded and rebuilt where it stands now, as a moved landing's are
-    stream_record = []
-    for t in stream_tiles or ():
-        old, new = hide_tiles(g, p, t['old']), add_tiles_box(g, p, t['new'])
-        hide_volumes = hide_volumes + [v['volume']['export'] for v in (old, new) if v]
-        stream_record.append(dict(stream=t['stream'], actor=t['actor'], old=old['tiles'] if old else None,
-                                  new=new['tiles'] if new else None, seeded=new['seeded'] if new else 0))
+    stream_record, stream_volumes = stream_tile_edits(g, p, stream_tiles)
+    hide_volumes = hide_volumes + stream_volumes
     priority = ()
     if ladders and any(a > 0 and p.cls(a) == 'XComRebuildWorldDataVolume' for a in level_actors(p)):
         # A resized map (the blank map, a grown or cleared one: shell.py's ground volume) already has a rebuild

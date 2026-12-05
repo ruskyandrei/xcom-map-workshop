@@ -1234,7 +1234,7 @@ class Build:
         # a mission's objects moved in their streams (mission types plan, Part E): moved in place in the variant's
         # copies of the streams (stream_copies), and the base map's tiles under a moved solid piece rebuilt
         self.stream_moves = self.native.get('streamMoves') or {}
-        if self.stream_moves or self.native.get('streamAdds'):
+        if self.stream_moves or self.native.get('streamAdds') or self.deleted_arrays():
             self.native['streamTiles'] = self.stream_tile_boxes()
         self.stream_tiles = bool(self.native.get('streamTiles'))
         # a clear of the triggers takes what only speaks in the map's own level by the talk rule (the fixes batch plan,
@@ -2017,21 +2017,42 @@ class Build:
         return self._landing_moves
 
     def stream_tile_boxes(self):
-        """The moved mission objects that touch the game's tiles (stream_copy.tile_boxes on the install's streams):
-        [{stream, actor, old, new}], for native_copy.py to rebuild the base map's tiles at both places."""
+        """The moved, added and deleted mission objects that touch the game's tiles (stream_copy.tile_boxes on the
+        install's streams): [{stream, actor, old, new}], for native_copy.py to rebuild the base map's tiles where each
+        stood and stands (an added array has no old place, a deleted one no new place)."""
         paths.use('bake')
         import stream_copy
         out = []
         adds = self.native.get('streamAdds') or {}
-        for stream in sorted(set(self.stream_moves) | set(adds)):
+        hides = self.deleted_arrays()
+        for stream in sorted(set(self.stream_moves) | set(adds) | set(hides)):
             src = lwr_file(self.lwr, 'CookedPCConsole', '%s.upk' % stream)
             if not src.is_file():
                 raise BuildError('the game install has no %s' % src)
             try:
                 out += [dict(stream=stream, **b) for b in stream_copy.tile_boxes(src, self.stream_moves.get(stream) or [],
-                                                                                 adds.get(stream) or [])]
+                                                                                 adds.get(stream) or [],
+                                                                                 hides.get(stream) or [])]
             except ValueError as error:
                 raise BuildError('%s: %s' % (stream, error))
+        return out
+
+    def deleted_arrays(self):
+        """{stream: [actor]}: the radar arrays the project deletes from a mission level (the compiler's streamHides that
+        the export reads as arrays, in the level's objects or an added kind's donor's), whose tiles the base map saved
+        as filled (stream_copy.CLASS_FOOTPRINTS). A ladder's helper hidden in a patch level is none of them."""
+        levels = {}
+        for name, info in ((self.scene or {}).get('streams') or {}).items():
+            levels[name] = (info or {}).get('missionObjects') or []
+        for donor in ((self.scene or {}).get('donors') or {}).values():
+            if isinstance(donor, dict) and donor.get('stream'):
+                levels.setdefault(donor['stream'], donor.get('missionObjects') or [])
+        out = {}
+        for stream, names in sorted((self.native.get('streamHides') or {}).items()):
+            arrays = {str(o.get('actor')).rsplit('.', 1)[-1] for o in levels.get(stream) or [] if o.get('kind') == 'radar'}
+            found = [n for n in names if n in arrays]
+            if found:
+                out[stream] = found
         return out
 
     def talk_plan(self):

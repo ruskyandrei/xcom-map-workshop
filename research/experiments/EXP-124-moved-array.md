@@ -43,3 +43,5 @@ when the plan's runs were cut.
 4. **Array 4's reinforcements:** not reached. Its set started at turn 2; by F-338 its wave comes later on the script's
    turns, and none had come by turn 5. EXP-126 takes it.
 5. **The win:** not reached.
+
+What was not reached is played in [EXP-126](EXP-126-covert-extraction-combined.md), one session on the LWR v3 lab copy among the mission's other edits.

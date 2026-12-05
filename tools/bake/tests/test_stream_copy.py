@@ -286,6 +286,10 @@ class ExaltLevels(unittest.TestCase):
         self.assertEqual([(b['actor'], b['old'] and [round(v) for v in b['old']], [round(v) for v in b['new']]) for b in boxes],
                          [('XComRadarArrayActor_2', [1160, 1240, -88, -8, -32, 88], [1160, 1240, 392, 472, -32, 88]),
                           ('XComRadarArrayActor_2_copy1', None, [-376, -296, -1240, -1160, -32, 88])])
+        # a deleted array: the tiles where it stood, and no new place; a hidden actor that fills no tile by its class, none
+        boxes = stream_copy.tile_boxes(COVERT, [], [], ['XComRadarArrayActor_0', 'XComSpawnPoint_0'])
+        self.assertEqual([(b['actor'], [round(v) for v in b['old']], b['new']) for b in boxes],
+                         [('XComRadarArrayActor_0', [-856, -776, 776, 856, -32, 88], None)])
         with tempfile.TemporaryDirectory() as d, self.assertRaises(ValueError):
             stream_copy.make(COVERT, Path(d) / 'x.upk', [], values=[dict(actor='XComRadarArrayActor_0', values=dict(turnsToCapture=2))])
 

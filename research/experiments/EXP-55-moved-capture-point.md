@@ -97,3 +97,5 @@ called "Transmitter", locked until the first is taken. The script's events call 
 - **6. The camera at the moved camera point:** not judged. The point reads at its new place (48, -720, 160), but the
   moment the script looks at it (the first EXALT unit into the area) was not caught in a picture. EXP-125 takes it.
 - **The win:** not reached (one EXALT operative was still alive at turn 8 after three `killaliens 1`; not looked into).
+
+What was not reached is played in [EXP-125](EXP-125-data-recovery-combined.md), one session on the LWR v3 lab copy among the mission's other edits.

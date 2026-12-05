@@ -456,6 +456,25 @@ class SizeRecord(unittest.TestCase):
             self.assertEqual(build.Build.size_record(b), {})
 
 
+class DeletedArrays(unittest.TestCase):
+    def test_the_arrays_a_project_deletes_from_a_mission_level_are_its_hides_that_the_export_reads_as_arrays(self):
+        # the EXALT missions plan, Part F: their tiles are rebuilt where they stood (stream_copy.tile_boxes' hides); a
+        # ladder's helper hidden in a patch level, or a donor's rebuild volume, is none of them
+        from types import SimpleNamespace
+        pl = 'TheWorld.PersistentLevel.'
+        scene = dict(streams={'URB_LiquorStore_CovExt': dict(missionObjects=[
+                         dict(actor=pl + 'XComRadarArrayActor_0', kind='radar'), dict(actor=pl + 'XComSpawnPoint_0', kind='operative')]),
+                         'patch_bar': dict(missionObjects=[])},
+                     donors={'CovertOpsExtraction': dict(stream='URB_ResearchOutpost_CovExt', missionObjects=[
+                         dict(actor=pl + 'XComRadarArrayActor_3', kind='radar'), dict(actor=pl + 'XComRebuildWorldDataVolume_1', kind='rebuild')])})
+        hides = {'URB_LiquorStore_CovExt': ['XComRadarArrayActor_0', 'XComSpawnPoint_0'], 'patch_bar': ['XComLadder_11'],
+                 'URB_ResearchOutpost_CovExt': ['XComRadarArrayActor_3', 'XComRebuildWorldDataVolume_1']}
+        b = SimpleNamespace(scene=scene, native=dict(streamHides=hides))
+        self.assertEqual(build.Build.deleted_arrays(b), {'URB_LiquorStore_CovExt': ['XComRadarArrayActor_0'],
+                                                         'URB_ResearchOutpost_CovExt': ['XComRadarArrayActor_3']})
+        self.assertEqual(build.Build.deleted_arrays(SimpleNamespace(scene=scene, native={})), {})
+
+
 class ToolRunner(unittest.TestCase):
     def test_a_tool_in_a_folder_the_code_page_lacks_runs_and_is_logged(self):
         """Build._run starts each tool with UTF-8 for its output (procs.utf8_env): a builds folder under a Cyrillic user

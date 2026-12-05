@@ -187,11 +187,13 @@ def footprint_box(p, i, location):
             location[2] - below, location[2] + above]
 
 
-def tile_boxes(src, moves, adds=()):
+def tile_boxes(src, moves, adds=(), hides=()):
     """The moved actors of stream `src` that touch the game's tiles (native_copy.touches_tiles: a mesh that collides,
     a power node, the bomb, an objective's mesh, or one that fills its tiles by its walking though it collides with
     nothing): [{actor, old, new}], each a world box [x0, x1, y0, y1, z0, z1] at the actor's old and new
-    pose. The base map's tiles are rebuilt under the old box and seeded and rebuilt under the new one."""
+    pose. The base map's tiles are rebuilt under the old box and seeded and rebuilt under the new one. An added array
+    (`adds`) has no old box; a hidden actor (`hides`, names) whose class fills tiles by its footprint (a deleted array)
+    has no new one: the tiles where it stood are rebuilt without it."""
     p = lighting.Package(src)
     out = []
     for m in moves:
@@ -211,6 +213,12 @@ def tile_boxes(src, moves, adds=()):
         box = footprint_box(p, i, [float(v) for v in a['location']])
         if box is not None:
             out.append(dict(actor=a['name'], old=None, new=box))
+    # a deleted array leaves the tiles the base map saved as filled under it (new None: nothing stands there now)
+    for name in hides:
+        i = level_actor(p, name, src)
+        box = footprint_box(p, i, list(native_copy.placed_pose(p, i)[0]))
+        if box is not None:
+            out.append(dict(actor=name, old=box, new=None))
     return out
 
 
