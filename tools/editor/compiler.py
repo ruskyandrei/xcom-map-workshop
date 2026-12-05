@@ -240,9 +240,12 @@ SCHEMA = 'xcom-map-workshop/project'
 # builds as it did. 14: a piece sized or mirrored (`sizeBy` on an override or an added piece's record: the size
 # tool plan); a project of schema 13 builds as it did. 15: an invisible ladder (an added record of `template` {kind:
 # 'ladder', version}: ladder_edits.py, the native edit's `hiddenLadders` lane; the invisible ladder plan); a project of
-# schema 14 builds as it did.
-SCHEMA_VERSION = 15
-READ_VERSIONS = (1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15)
+# schema 14 builds as it did. 16: a mission level's objects edited further (the EXALT missions plan: a stream
+# override's `box` and `values` and an added record of kind `radar` copying a level's array: stream_edits.py, the native
+# edit's `streamValues` and `streamAdds` lanes; a landing zone's `mission` standing for a mission level's own landing);
+# a project of schema 15 builds as it did.
+SCHEMA_VERSION = 16
+READ_VERSIONS = (1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16)
 # The families whose pieces can come from another map (private/plans/done/cross-map-assets-implementation-plan.md): plain
 # scenery since EXP-37; destructible props, collectibles, fracturing pieces, doors (one actor: a leaf, or a door
 # without a frame) and physics props since EXP-39 (11 November 2026); ladders since EXP-40 run 2 the same day; effects

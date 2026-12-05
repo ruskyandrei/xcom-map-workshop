@@ -43,8 +43,8 @@ SCHEMA = 'xcom-map-workshop/project'
 # (`overrides[].sizeBy`, `added[].sizeBy`: [x, y, z] over the actor's own scale, negative mirrors; the size tool
 # plan); 15: an invisible ladder (an added record of `template` {kind: 'ladder', version} with `ladder` {type,
 # height}; the invisible ladder plan). 1 to 14 are read too, and saved as 15.
-SCHEMA_VERSION = 15
-READ_VERSIONS = (1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15)
+SCHEMA_VERSION = 16
+READ_VERSIONS = (1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16)
 # the parts a clear marks (the compiler's mission_edits.CLEAR_PARTS; the page's clear_parts.js CLEAR_PARTS)
 CLEAR_PARTS = ('pieces', 'lights', 'effects', 'triggers', 'patches')
 MAX_BYTES = 32 << 20

@@ -492,7 +492,7 @@ def invisible_ladder(doc, scene):
         'template': dict(kind='ladder', version=1), 'ladder': dict(type='pipe', height=384.0),
         'location': [528.0, 0.0, 16.0], 'rotation': [0, 0, 0]})
     doc['nextSerial'] = serial + 1
-    doc['schemaVersion'] = max(doc.get('schemaVersion') or 0, 15)
+    doc['schemaVersion'] = max(doc.get('schemaVersion') or 0, 16)
 
 
 def floor_listing(doc, scene):
