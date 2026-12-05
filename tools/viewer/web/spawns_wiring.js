@@ -714,7 +714,11 @@ export function createSpawnsWiring({ $, boxEdgeAt, camera, controls, copyPicks, 
       line('', `${words ? `${words} ` : ''}The Build ${words ? (volume ? 'moves and stretches it and sets its values' : 'moves it and sets its values') : 'sets its values'} in place: it keeps its name, so what uses it still does${o.links?.length && words ? `; what it links to (${o.links.map(k => k.property).join(', ')}) stays where the map has it` : ''}.`);
       if (!spawnFamilyBuilds()) line('', 'This editor version doesn\'t build edits of spawn points: the Build refuses the project\'s.');
     } else if (e.layer === 'base') line('', spawnMovable(e) ? 'It stands where the map has it.' : baseEditWords);
-    else if (!moved) line('', e.layer === 'donor' ? `It stands where ${e.stream} has it on its own map: Long War moves it when it finds places, else it plays there.` : 'It stands where the original map has it.');
+    // (Long War's bomb mutator places the bomb's donor objects; nothing moves an EXALT donor's, a wave's points least of
+    // all: F-85, F-340)
+    else if (!moved) line('', e.layer !== 'donor' ? 'It stands where the original map has it.'
+      : data?.donors?.['Special/Bomb']?.stream === e.stream ? `It stands where ${e.stream} has it on its own map: Long War moves it when it finds places, else it plays there.`
+        : `It stands where ${e.stream} has it on its own map, and nothing in the game moves it: put it where it belongs here.`);
     else {
       const d = moved.location.map((v, i) => v - o.location[i]);
       const levels = Math.abs(Math.round(d[2] / LEVEL));

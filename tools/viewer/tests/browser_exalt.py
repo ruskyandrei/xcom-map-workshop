@@ -485,6 +485,12 @@ def added_kind(browser, base, open_viewer, errors):
         keys(page, 'Control+z')
         assert not page.evaluate('viewer.spawnEdits()')
     out['ontoMap'] = len(moves)
+    # a donor's point not placed: nothing in the game moves it (F-340), unlike the bomb's objects
+    point = next(s for s in spawns(page) if s['stream'] == 'URB_ResearchOutpost_CovExt' and s['kind'] == 'dropIn')
+    page.evaluate('k => viewer.pickSpawn(k)', point['key'])
+    info = page.evaluate('viewer.spawnPanelText()')['info']
+    assert 'nothing in the game moves it' in info and 'Long War moves it' not in info, info
+    page.evaluate('viewer.pickSpawn(null)')
     # the landing's row picks it in the Landing zones view; turned, it counts; an array moved counts
     open_views(page)
     depth = page.evaluate(DEPTH)
