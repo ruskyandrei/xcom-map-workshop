@@ -280,7 +280,7 @@ export function createSpawnsWiring({ $, boxEdgeAt, camera, controls, copyPicks, 
     if (!e) return null;
     if (levelArray(e)) return arrayClip(e);
     const o = e.layer === 'copy' ? copyTemplateOf(missionMoves.get(key)) : e.layer === 'base' ? e.record : null;
-    if (!o) return { why: 'A mission\'s object isn\'t copied: it is the mission\'s own' };
+    if (!o) return { why: 'a mission\'s object is the mission\'s own' };
     if (copyTemplateWhy(o)) return { why: copyTemplateWhy(o) };
     const now = missionMoves.get(key);
     return { thing: 'spawn', name: `${KINDS[o.kind]?.label ?? 'spawn point'} ${short(e.record.actor)}`, o, at: spawnAt(e),

@@ -143,6 +143,15 @@ def police_station(browser, base, open_viewer, errors):
     assert 'Turns to capture' in panel['edit'] and 'First' in panel['edit'] and 'Second' in panel['edit'], panel
     assert 'dim' in page.locator('#editSize').get_attribute('class')
     out['tiles'] = len(tiles)
+    # one hold area takes neither Delete nor Ctrl+D, and Ctrl+C says why once (KB-58): nothing changes
+    depth = page.evaluate('viewer.gizmo.undoDepth()')
+    keys(page, 'Delete')
+    assert "not deleted: a mission's object is the mission's own" in hint_of(page), hint_of(page)
+    keys(page, 'Control+d')
+    assert "not copied: a mission's object is the mission's own" in hint_of(page), hint_of(page)
+    keys(page, 'Control+c')
+    assert hint_of(page) == "It isn't copied: a mission's object is the mission's own", hint_of(page)
+    assert page.evaluate('viewer.gizmo.undoDepth()') == depth and page.evaluate('viewer.pickedSpawn()') == vol['key']
     # its east face: whole tiles with tile snap, one undo step; smoothly with snap off
     snap0 = page.evaluate('viewer.gizmo.snap')
     page.evaluate("viewer.setSnapMode('tile')")

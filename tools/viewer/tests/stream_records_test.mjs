@@ -3,7 +3,7 @@
 // compiler reads (tools/editor/tests/test_stream_edits.py holds its side), the floor tiles a hold area takes in, the
 // two hold areas' order and a donor's points put onto the map. Run: node tools/viewer/tests/stream_records_test.mjs
 import assert from 'node:assert/strict';
-import { addedArray, donorPlaced, addedArrayEntryOf, addedArrayRecord, arrayNumbers, arraySet, holdOrder, holdTiles, misplaced,
+import { addedArray, donorPlaced, addedArrayEntryOf, addedArrayRecord, arrayNumbers, arraySet, holdOrder, holdTiles, misplaced, standingTiles,
          movedAdded, ontoMap, ownValue, sizedByBox, streamEntry, streamEntryOf, streamOverride, valueKeys,
          valueOk } from '../web/stream_records.js';
 
@@ -117,6 +117,10 @@ assert.deepEqual(holdTiles([0, 0, 80, 192, 192, 160], floor, grid).map(f => f.ti
 assert.deepEqual(holdTiles([0, 0, 96, 192, 192, 160], floor, grid).map(f => f.tile.join(',')), ['1,1,3']);     // and under 96 - 64
 assert.deepEqual(holdTiles([400, 400, 0, 600, 600, 100], floor, grid, a => a === 'C'), []);
 assert.deepEqual(holdTiles(null, floor, grid), []);
+// ...of which those a unit can stand on: none with another of its column less than a level over it (KB-57)
+const raised = [{ tile: [0, 0, 1], location: [48, 48, 64] }, { tile: [0, 0, 2], location: [48, 48, 80] },
+                { tile: [1, 0, 1], location: [144, 48, 16] }, { tile: [1, 0, 3], location: [144, 48, 144] }];
+assert.deepEqual(standingTiles(raised).map(f => f.tile.join(',')), ['0,0,2', '1,0,1', '1,0,3']);
 
 // ---- the two hold areas' order: one put first, the other second (or the other way)
 const volumes = [{ o: volume, sequence: 0 }, { o: relay, sequence: 1 }];

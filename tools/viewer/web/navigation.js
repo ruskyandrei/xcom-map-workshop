@@ -389,12 +389,16 @@ export function createNavigation({ $, applyLighting, breakable, builderRecords, 
     if ((pickedSpawn || spawnZonePick) && !selected && key === 'escape' && !e.ctrlKey && !e.metaKey && !e.altKey && !gizmo.busy() && !placing) { setPickedSpawn(null); e.preventDefault(); return; }
     // a picked base pod, Meld point or drop-in point, or a copy (SP6, SP7), or an array of a mission's level (the EXALT
     // missions plan, F1, F2), as a landing zone: Delete, Ctrl+D copies, [ and ] turn a drop-in point a quarter; several
-    // picked (D-1): each that takes it, the hint naming the rest
+    // picked (D-1): each that takes it, the hint naming the rest; one that takes neither (a mission's own object): the
+    // hint says why (KB-58)
     {
       const se = pickedSpawn && !selected && !e.altKey && !placing && !gizmo.busy() ? spawnEntry(pickedSpawn) : null;
-      if (se && spawnPicks.length > 1 && projectsAvailable()) {
+      const several = se && spawnPicks.length > 1 && projectsAvailable(), neither = se && !several && projectsAvailable() && !spawnDeletable(se);
+      if (several || neither) {
         if (key === 'delete' && !e.ctrlKey && !e.metaKey) { deletePicks(); e.preventDefault(); return; }
         if ((e.ctrlKey || e.metaKey) && key === 'd') { copyPicks(); e.preventDefault(); return; }
+      }
+      if (several) {
         if ((key === '[' || key === ']') && !e.ctrlKey && !e.metaKey) { turnPicks(key === '[' ? -1 : 1); e.preventDefault(); return; }
       }
       if (se && spawnDeletable(se)) {

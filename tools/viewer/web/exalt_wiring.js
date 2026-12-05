@@ -23,9 +23,9 @@ import { data, missionMoves, missionPickValue, pickedSpawn, pickedWaveSet, roots
          spawnsOn, streamSet } from './editor_state.js';
 import { exaltKind, kindKey, pointSetsWords, servesExalt, waveSetPoints, waveSetWords } from './missions.js';
 import { boxWords, exaltStreams, HOLD_TINTS, levelOf, spawnKey } from './spawns_view.js';
-import { arrayNumbers, arraySet, donorPlaced, holdOrder, holdTiles, ontoMap, sizedByBox, TURNS_RANGE } from './stream_records.js';
+import { arrayNumbers, arraySet, donorPlaced, holdOrder, holdTiles, ontoMap, sizedByBox, standingTiles, TURNS_RANGE } from './stream_records.js';
 import { plural, short, text } from './dom_words.js';
-import { gameToView } from './handles.js';
+import { floorQuad, tileGridOf } from './view_layout.js';
 
 export function createExaltWiring({ $, arrayTemplate, boxOf, copySpawn, deleteSpawn, editLevel, flashHint, gizmo, headerMissions,
                                     lightButton, movedPicks, numberField, pickSpawns, placeLevelZone, projectsAvailable,
@@ -279,40 +279,43 @@ export function createExaltWiring({ $, arrayTemplate, boxOf, copySpawn, deleteSp
 
   // ---------------------------------------------------------------- a hold area's floor tiles
   const holdLayer = new THREE.Group(); world.add(holdLayer);
-  /** The floor tiles a hold area's box takes in now (stream_records.js holdTiles: the compiler's count). */
-  function holdTilesOf(e) {
+  /** The floor tiles a hold area's box takes in now that a unit can stand on (stream_records.js holdTiles: the
+   * compiler's count; standingTiles: none under a raised floor). */
+  function holdTilesOf(e, box = spawnBoxNow(e)) {
     const grid = data?.tileGrid;
     if (!grid?.origin) return [];
-    const gone = goneActors();
-    return holdTiles(spawnBoxNow(e), data.tactical?.floorTiles ?? [], { origin: grid.origin, size: grid.size ?? [TILE, TILE, LEVEL] }, a => gone.has(a));
+    const gone = goneActors(), size = grid.size ?? [TILE, TILE, LEVEL];
+    return standingTiles(holdTiles(box, data.tactical?.floorTiles ?? [], { origin: grid.origin, size }, a => gone.has(a)), size[2]);
   }
   /** What a face handle's drag of a hold area says: its size and the floor tiles it takes in. */
   function holdBoxWords(e, box) {
-    const grid = data?.tileGrid, gone = goneActors();
-    const n = grid?.origin ? holdTiles(box, data.tactical?.floorTiles ?? [], { origin: grid.origin, size: grid.size ?? [TILE, TILE, LEVEL] }, a => gone.has(a)).length : 0;
-    return `${boxWords(box)}, ${plural(n, 'floor tile')}`;
+    return `${boxWords(box)}, ${plural(holdTilesOf(e, box).length, 'floor tile')}`;
   }
   // The picked hold area's floor tiles filled in its tint (design B), while it is picked alone in the EXALT view.
   function drawHoldTiles() {
-    for (const c of [...holdLayer.children]) { c.geometry.dispose(); c.material.dispose(); holdLayer.remove(c); }
+    for (const c of [...holdLayer.children]) { c.geometry.dispose(); c.material.dispose(); holdLayer.remove(c); }      // (the two share one geometry: a second dispose is a no-op)
     const e = exaltOn() && spawnPicks.length === 1 ? spawnEntry(pickedSpawn) : null;
     if (!e || !sizedByBox(e.record)) return;
-    const tiles = holdTilesOf(e), grid = data.tileGrid, [sx, sy] = grid.size ?? [TILE, TILE];
+    const tiles = holdTilesOf(e);
     if (!tiles.length) return;
-    const points = new Float32Array(tiles.length * 18);
+    // drawn as View options' floor tiles are (floorQuad's lift, a polygon offset), and again faintly over everything,
+    // as the box's lines are, so tiles under a roof or a floor show through it (Police Station's first hold area, in
+    // the station under its roof: KB-57)
+    const { origin, size } = tileGridOf(data), points = new Float32Array(tiles.length * 18);
     let n = 0;
     for (const f of tiles) {
-      const x = grid.origin[0] + f.tile[0] * sx + 4, y = grid.origin[1] + f.tile[1] * sy + 4, z = f.location[2] + 1.5;
-      for (const [a, b] of [[0, 0], [1, 0], [1, 1], [0, 0], [1, 1], [0, 1]]) {
-        const v = gameToView([x + a * (sx - 8), y + b * (sy - 8), z]);
-        points[n++] = v.x; points[n++] = v.y; points[n++] = v.z;
-      }
+      const q = floorQuad(f, origin, size, 2.5), c = [0, 1, 2].map(k => (q[0][k] + q[2][k]) / 2);
+      const p = q.map(v => [c[0] + (v[0] - c[0]) * 0.9, v[1], c[2] + (v[2] - c[2]) * 0.9]);
+      for (const v of [p[0], p[1], p[2], p[0], p[2], p[3]]) { points[n++] = v[0]; points[n++] = v[1]; points[n++] = v[2]; }
     }
-    const mesh = new THREE.Mesh(new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(points, 3)),
-                                new THREE.MeshBasicMaterial({ color: HOLD_TINTS[sequenceNow(e)] ?? HOLD_TINTS[0], transparent: true, opacity: 0.38,
-                                                              side: THREE.DoubleSide, depthWrite: false }));
-    mesh.renderOrder = 4; mesh.raycast = () => {};
-    holdLayer.add(mesh);
+    const geometry = new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(points, 3));
+    const color = HOLD_TINTS[sequenceNow(e)] ?? HOLD_TINTS[0];
+    for (const [opacity, depthTest, order] of [[0.38, true, 4], [0.12, false, 3]]) {
+      const mesh = new THREE.Mesh(geometry, new THREE.MeshBasicMaterial({ color, transparent: true, opacity, depthTest, side: THREE.DoubleSide,
+                                                                         depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 }));
+      mesh.renderOrder = order; mesh.raycast = () => {};
+      holdLayer.add(mesh);
+    }
   }
   /** After the markers are drawn (spawns_wiring.js refreshSpawnMarkers): the flyout and the hold area's tiles. */
   function markersDrawn() {

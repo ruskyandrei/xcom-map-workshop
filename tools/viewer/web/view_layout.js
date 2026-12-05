@@ -35,7 +35,7 @@ export function tileGridOf(scene) {
 }
 
 // The corners of one saved floor tile's surface, 1.5 units above it, following its slope (a ramp's tiles tilt).
-function floorQuad(floor,origin,size,lift=1.5) {
+export function floorQuad(floor,origin,size,lift=1.5) {
   const [tx,ty]=floor.tile,[nx,ny,nz]=floor.normal,points=[];
   for(const [dx,dy] of [[0,0],[1,0],[1,1],[0,1]]) {
     const x=origin[0]+(tx+dx)*size[0],z=origin[1]+(ty+dy)*size[1];

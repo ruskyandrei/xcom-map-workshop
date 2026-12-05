@@ -156,6 +156,18 @@ export function holdTiles(box, floorTiles, grid, gone = () => false) {
   }
   return out;
 }
+/** Of those floor tiles, the ones a unit can stand on: a tile with another of its column less than a level (`sz`) over it
+ * is a slab under a raised floor (Police Station's first hold area has the room's floor at 80 over one at 64: KB-57), so
+ * it is left out. The compiler's test of a hold area with no floor tile left is the same either way (a column's top
+ * tile is never covered). */
+export function standingTiles(tiles, sz = 64) {
+  const tops = new Map();
+  for (const f of tiles) {
+    const k = `${f.tile[0]},${f.tile[1]}`;
+    (tops.get(k) ?? tops.set(k, []).get(k)).push(f.location[2]);
+  }
+  return tiles.filter(f => !tops.get(`${f.tile[0]},${f.tile[1]}`).some(z => z > f.location[2] && z - f.location[2] < sz));
+}
 /** The two hold areas' values after one is given place `sequence` (0 first, 1 second): it takes that place and the
  * others take the other (the script names two). volumes: [{o, sequence (now)}]; returns [{o, sequence}] for those whose
  * place changes. */
