@@ -57,7 +57,7 @@ export function createNavigation({ $, applyLighting, breakable, builderRecords, 
     const g = activeGizmo(), mode = g?.mode ?? gizmo.mode, turns = g?.turns !== false;
     for (const [id, m] of [['editMove','translate'],['editRotate','rotate'],['editOff','off'],['editSize','size']]) $(id).classList.toggle('on', mode === m);
     // Size (the size tool plan): the normal view's pieces; dimmed, its tip saying why, where what is picked isn't sized here
-    const why = g && !g.pieces ? "what is picked in this view isn't sized" : selected ? sizeWhy() : null;
+    const why = g && !g.pieces ? "what is picked in this view keeps its own handles" : selected ? sizeWhy() : null;
     $('editSize').classList.toggle('dim', Boolean(why));
     $('editSize').title = why ? `Size (H): ${why}` : SIZE_TITLE;
     $('editRotate').classList.toggle('dim', !turns);

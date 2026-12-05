@@ -61,6 +61,9 @@ assert.equal(titleOf(patch[0], entries, 'Council bomb'), 'Pod, patch_test (Long 
 // two pods of the base map: numbered within their layer
 const basePods = entries.filter(e => e.layer === 'base' && e.record.kind === 'pod');
 assert.equal(titleOf(basePods[1], entries, null), 'Pod 2 of 2');
+// an array goes by its number, no count in the level's order
+const arrays = [1, 2].map(n => ({ key: `S|A${n}`, layer: 'stream', stream: 'S', record: { actor: `A${n}`, kind: 'radar', array: 3 - n } }));
+assert.equal(titleOf(arrays[0], arrays, 'Data recovery'), 'Radar array, Data recovery');
 
 // ---- an added bomb: the donor's objects, unless a stream of the mission is the donor itself
 const donor = { kind: 'Special/Bomb', ...data.donors['Special/Bomb'] };

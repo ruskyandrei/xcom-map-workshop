@@ -144,7 +144,8 @@ export function titleOf(entry, entries, missionLabel) {
   const k = same.findIndex(e => e.key === entry.key), label = KINDS[o.kind]?.label ?? o.kind;
   const where = entry.layer === 'base' ? '' : entry.layer === 'patch' ? `, ${entry.stream} (Long War's patch)`
     : entry.layer === 'donor' ? `, ${missionLabel ?? 'the added mission'} (from ${entry.stream})` : missionLabel ? `, ${missionLabel}` : '';
-  return `${label}${same.length > 1 && k >= 0 ? ` ${k + 1} of ${same.length}` : ''}${where}`;
+  // (an array is named by its number, its panel's: a count in the level's order would read as another number)
+  return `${label}${same.length > 1 && k >= 0 && o.kind !== 'radar' ? ` ${k + 1} of ${same.length}` : ''}${where}`;
 }
 
 /** The record's identity line and its values: [{head, text}] sections 1-3 of the inspector (SP3): the actor, class and
