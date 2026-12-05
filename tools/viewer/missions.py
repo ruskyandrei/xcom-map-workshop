@@ -392,10 +392,13 @@ OBJECT_RISK = {
 
 
 # A wave set in words (the EXALT missions plan, D-2): what starts it, by its event (export 54's waveSets' `event`;
-# none: the set runs by its turns from the start). web/missions.js waveSetWords is the twin; tests/wave_set_cases.json
-# holds the cases both pass
-WAVE_EVENTS = {None: 'By turns', 'StartWaveSpawner': 'By turns', 'TransmitterCaptured': 'After the transmitter',
-               'DataRelayCaptured': 'After the data relay'}
+# none: the set runs by its turns from the start). The script names a data recovery's first hold area the transmitter
+# and its second the data relay, where the game's objectives call them otherwise (Police Station's: Encoder, then
+# Transmitter; EXP-55): the words say which comes first. web/missions.js waveSetWords is the twin;
+# tests/wave_set_cases.json holds the cases both pass
+WAVE_EVENTS = {None: 'By turns', 'StartWaveSpawner': 'By turns',
+               'TransmitterCaptured': 'After EXALT takes the first hold area',
+               'DataRelayCaptured': 'After EXALT takes the second hold area'}
 _ARRAY_SET = re.compile(r'SpawnArray(\d+)Reinforcements')
 
 

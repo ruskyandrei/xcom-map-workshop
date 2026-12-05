@@ -748,10 +748,14 @@ class MissionEdits:
                                         and b['min'][2] - size[2] <= origin[2] + t[2] * size[2] <= b['max'][2])
                     had = [t for t in before if inside(t)] if offset is None and not sized else [None]
                     if had and not any(inside(t) for t in now):
-                        self.c.warn('mission-capture', '%s: %s (%s) has none of its %d floor tiles left: no soldier can '
-                                  'stand in it to capture it' % (label, what, short, len(had)) if had != [None] else
-                                  '%s: %s (%s) takes in no floor tile: no soldier can stand in it to capture it'
-                                  % (label, what, short), stream=name, actor=o.get('actor'), **where)
+                        # (EXALT takes a hold area by standing in it with no XCOM there; the squad blocks it so:
+                        # F-334, seen in EXP-55)
+                        self.c.warn('mission-capture', ("%s: %s (%s) has none of its %d floor tiles left: no unit can "
+                                                        "stand in it, so EXALT can't take it and the squad can't block it"
+                                                        % (label, what, short, len(had))) if had != [None] else
+                                    ("%s: %s (%s) takes in no floor tile: no unit can stand in it, so EXALT can't take it "
+                                     "and the squad can't block it" % (label, what, short)),
+                                    stream=name, actor=o.get('actor'), **where)
                     # the actor it captures, across its box: the game captures by who stands in the volume, and the
                     # objective's marker and the hack stand at the actor (mission-capture-outside)
                     target = next((x for x in objects if x.get('group') == o.get('group') and x.get('role') == 'captured'), None)

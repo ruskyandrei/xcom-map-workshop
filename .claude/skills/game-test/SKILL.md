@@ -190,6 +190,9 @@ Places are world units; a tile is 96 wide and tile centres sit 96 apart (read re
   `console Left_Mouse_Button_Press`, then `console Left_Mouse_Button_Release`; put the camera back. The log says "Hack
   in progress", the result comes at the next XCOM turn ("Data Acquired" or "No Data Found"), and the operative is out
   of Tab's round meanwhile. `aim`'s own click usually picks the tile beside the array instead (EXP-123).
+- **A hold area** (data recovery): EXALT takes it by standing in it with no XCOM unit there; a soldier in it
+  blocks the hack. Walk units in and out with `goto`: one put there by TeleportToCursor does not change its count
+  (EXP-55). `console DropSectoid` inside it starts a hack at the next alien turn.
 - **Waves that come late**: an EXALT level's wave sets (an array's reinforcements) come on the script's turns and a roll
   on the aliens left; `console killaliens 1` before ending the turn brings them sooner (EXP-123).
 - **A blast with no soldier**: `aim <out> <x> <y> [--floor <n>] "console ExplodeIt <radius> <damage> <world damage>"`

@@ -3,8 +3,8 @@
   "cases": [
     {"event": null, "words": "By turns"},
     {"event": "StartWaveSpawner", "words": "By turns"},
-    {"event": "TransmitterCaptured", "words": "After the transmitter"},
-    {"event": "DataRelayCaptured", "words": "After the data relay"},
+    {"event": "TransmitterCaptured", "words": "After EXALT takes the first hold area"},
+    {"event": "DataRelayCaptured", "words": "After EXALT takes the second hold area"},
     {"event": "SpawnArray2Reinforcements", "words": "Array 2's reinforcements"},
     {"event": "SpawnArray12Reinforcements", "words": "Array 12's reinforcements"},
     {"event": "SeqEvent_RemoteEvent_0", "words": "When SeqEvent_RemoteEvent_0 fires"}

@@ -1,7 +1,9 @@
 # EXP-55: a data recovery with a capture point moved
 
 Date: 15 November 2026; brought up to date 5 December 2026 for a hidden run (the EXALT missions plan,
-`private/plans/todo/exalt-missions-plan.md`, run R2). Status: **prepared for a hidden run**. The first status (can't
+`private/plans/todo/exalt-missions-plan.md`, run R2). Status: **partly played, passed as far as it went** (5 December
+2026, a hidden run on the LWR 2.x lab copy, stopped before the win when the plan's runs were cut to three on LWR v3;
+what is left goes into EXP-125). The first status (can't
 be played under LWR; played by hand with `--try-mission-lines`) is out of date: plays of EXALT kinds have saving on
 since EXP-57, which takes them past Long War's start-up reload, and Long War v3 took that reload out (F-247). Plan:
 mission-types-plan.md, Part E and section 6 (and the risk under section 7: Part E moves objects the Kismet names).
@@ -67,6 +69,31 @@ Not looked at in this run:
 - baked lighting (quick build);
 - the rebuild volume left at the old place (it rebuilds tiles where nothing now stands, which should do no harm).
 
-## Result
+## Result (5 December 2026)
 
-Not run yet.
+A hidden run by the game-test skill on the LWR 2.x lab copy, out folder `<lab>\hidden-runs\exp55-r2`: Play in game of
+the project's data recovery from a test server with the scratch store, saving on. Stopped at turn 8 when the plan's
+runs were cut (LWR v3 only, three combined runs); the rest goes into EXP-125.
+
+**The checklist's words were wrong about who captures:** EXALT takes a hold area by standing in it with no XCOM unit
+there, and a soldier in it blocks the hack (F-334's read, now seen). And the moved point is the first hold area (order
+0, three turns), which the objectives call "Encoder"; the transmitter outside (order 1, two turns) is the second,
+called "Transmitter", locked until the first is taken. The script's events call the first the transmitter.
+
+- **Landing:** the squad on the level's own six points (XComSpawnPoint_19 to _24); Long War's landing mutator logged
+  itself disabled for the data recovery.
+- **1. The encoder at its new place:** passed. Read at (0, -672, 80); in the office with its capture border drawn round
+  it (`encoder_new.png`).
+- **2. The capture by the moved box:** passed. A Sectoid dropped inside the box with the operative also there: held
+  ("Hack Blocked"); the operative walked out: in danger; the hack advanced one at each alien turn to three, then
+  "Encoder Lost" and "Protect the backup capture area". A unit put in or out by TeleportToCursor did not change the
+  count; walking did.
+- **3. The waves:** passed. The set by turns came once at the end of turn 2 and stopped when the first area fell; the
+  set started by its fall came at the end of turn 3 and again later.
+- **4. The old room:** passed. No encoder and no border there (`old_room.png`); a soldier walked onto two tiles round
+  the old encoder's corner.
+- **5. The second hold area:** passed. Active once the first fell; EXALT entered it at turn 4 ("Hack in Progress"), and
+  a MEC put in it held it (`point0_held.png`).
+- **6. The camera at the moved camera point:** not judged. The point reads at its new place (48, -720, 160), but the
+  moment the script looks at it (the first EXALT unit into the area) was not caught in a picture. EXP-125 takes it.
+- **The win:** not reached (one EXALT operative was still alive at turn 8 after three `killaliens 1`; not looked into).

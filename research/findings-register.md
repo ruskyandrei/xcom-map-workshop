@@ -641,6 +641,12 @@ missions plan's A-R4; read from the ten data recovery levels' Kismet and the exp
   units count depends on where a face falls within the tiles (the pawn's radius not read). The game's own hold areas
   are plain boxes with no saved turn or scale, 3 to 14 tiles a side, some by halves.
 - **For the plan** (D7, Part C): a hold area's faces can follow the Snap setting, and a stretched scale is enough.
+- **Seen** ([EXP-55](experiments/EXP-55-moved-capture-point.md), LWR 2.x, a hold area moved): EXALT takes a hold area
+  by standing in it with no XCOM unit there; a soldier in it blocks the hack ("Hack Blocked"), and the hack advanced
+  one turn at each alien turn with a Sectoid alone inside (3 turns, then "Encoder Lost" and the second area active).
+  The objectives call Police Station's first hold area "Encoder" and its second "Transmitter", where its script's
+  events and camera points call the first the transmitter and the second the data relay. A unit put in or out by
+  TeleportToCursor does not change the count; one that walks does.
 
 ### F-333: The ten levels of each EXALT kind share one script; what differs is listed
 **Read** (5 December 2026, the EXALT missions plan's A-R5; [audit_missions.py](../tools/upk/audit_missions.py)
