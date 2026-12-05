@@ -2,6 +2,7 @@
 install's patch_bar."""
 import os
 from pathlib import Path
+import struct
 import sys
 import tempfile
 import unittest
@@ -314,3 +315,195 @@ class ExaltLevels(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d, self.assertRaises(ValueError):
             stream_copy.make(HOLD, Path(d) / 'x.upk', [], moves=[dict(actor='XComSpawnPoint_0', location=[0, 0, 0],
                                                                       rotation=[0, 0, 0], box=box)])
+
+
+# the EXALT stages plan (Part D): a wave set's reinforcement points rewritten (wave_lists.py, stream_copy --waves), on
+# the two donors (Police Station's data recovery, Research Outpost's covert extraction) and Liquor Store's walk-ins
+DONOR, NO_DONOR = labpaths.install_map('URB_ResearchOutpost_CovExt')
+SYSTEM = 'XComWaveSystem_0'
+
+
+def alien_sets(path):
+    """(the package, the wave system's export, its bytes, the m_arrAlienSets value's offset and size in them)."""
+    import props
+    p = lighting.Package(path)
+    i = p.by_name[PL + SYSTEM]
+    e = p.exports[i - 1]
+    data = bytes(p.data[e['off']:e['off'] + e['size']])
+    rows, _ = props.read_tags(data, props.props_start(p.data, e, p.names) - e['off'], len(data), p.names)
+    v, size = next((v, size) for name, kind, _, _, v, size in rows if name == 'm_arrAlienSets' and kind == 'ArrayProperty')
+    return p, i, data, v, size
+
+
+def short_sets(p):
+    """mission_metadata.wave_sets of `p` by (system, set): ([[points] per group] per wave, [[origins] per group] per
+    wave), short names."""
+    import mission_metadata
+    short = lambda names: [n.rsplit('.', 1)[-1] for n in names]  # noqa: E731
+    return {(s['system'], s['set']): ([[short(g['points']) for g in w['groups']] for w in s['waves']],
+                                      [[short(g['origins']) for g in w['groups']] for w in s['waves']])
+            for s in mission_metadata.wave_sets(p)}
+
+
+class WaveLists(unittest.TestCase):
+    def test_a_rewrite_with_the_same_lists_gives_the_same_bytes(self):
+        import wave_lists
+        levels = [(HOLD, NO_HOLD), (DONOR, NO_DONOR), (COVERT, NO_COVERT)]
+        if not any(path and path.exists() for path, _ in levels):
+            self.skipTest('; '.join(why for _, why in levels))
+        for path, why in levels:
+            with self.subTest(level=path and path.name):
+                if not (path and path.exists()):
+                    continue
+                p, _, data, v, size = alien_sets(path)
+                shape = wave_lists.read(data, p.names, v, v + size)
+                lists = {(s, w, g): refs for s, waves in enumerate(shape) for w, groups in enumerate(waves)
+                         for g, refs in enumerate(groups) if refs is not None}
+                self.assertTrue(lists)
+                self.assertEqual(wave_lists.rewrite(data, p.names, lists, v, v + size), data[v:v + size])
+                # nothing asked: the same bytes too
+                self.assertEqual(wave_lists.rewrite(data, p.names, {}, v, v + size), data[v:v + size])
+
+    def test_points_are_shared_out_among_a_waves_groups_in_turn(self):
+        import wave_lists
+        self.assertEqual(wave_lists.share(['a', 'b', 'c', 'd', 'e'], 3), [['a', 'd'], ['b', 'e'], ['c']])
+        self.assertEqual(wave_lists.share(['a'], 3), [['a'], [], []])
+        self.assertEqual(wave_lists.share([], 2), [[], []])
+        # set 2's first wave has two groups, its second one: each wave gets every point
+        shape = [[[[1]]], [[[2], [3]], [[4]]]]
+        self.assertEqual(wave_lists.stage_lists(shape, 1, [7, 8, 9]), {(1, 0, 0): [7, 9], (1, 0, 1): [8], (1, 1, 0): [7, 8, 9]})
+
+    def test_a_group_that_saves_no_spawn_points_gets_a_tag_where_the_script_puts_it(self):
+        # none of the game's mission levels has one (all 108 read on 5 December 2026): a made-up wave system's value
+        import props
+        import wave_lists
+        names = ['None', 'ArrayProperty', 'IntProperty', 'StructProperty', 'Waves', 'Groups', 'SpawnPoints', 'NumAliens',
+                 'SpawnMethod', 'SpawnMethodData', 'DropHeight', 'TurnAppearance']
+        n = names.index
+
+        def tag(name, kind, value, sub=None):
+            head = struct.pack('<iiiiii', n(name), 0, n(kind), 0, len(value), 0)
+            return head + (struct.pack('<ii', n(sub), 0) if sub else b'') + value
+        none = struct.pack('<ii', 0, 0)
+        method = tag('SpawnMethod', 'StructProperty', tag('DropHeight', 'IntProperty', struct.pack('<i', 192)) + none,
+                     'SpawnMethodData')
+        bare = tag('NumAliens', 'IntProperty', struct.pack('<i', 2)) + method + none
+        listed = tag('NumAliens', 'IntProperty', struct.pack('<i', 1)) + tag('SpawnPoints', 'ArrayProperty',
+                                                                             struct.pack('<ii', 1, 40)) + none
+        wave = tag('TurnAppearance', 'IntProperty', struct.pack('<i', 2)) \
+            + tag('Groups', 'ArrayProperty', struct.pack('<i', 2) + bare + listed) + none
+        value = struct.pack('<i', 1) + tag('Waves', 'ArrayProperty', struct.pack('<i', 1) + wave) + none
+        self.assertEqual(wave_lists.read(value, names), [[[None, [40]]]])
+        # no point for either: the bare group stays bare, the other keeps its tag with count 0
+        out = wave_lists.rewrite(value, names, wave_lists.stage_lists(wave_lists.read(value, names), 0, []))
+        self.assertEqual(wave_lists.read(out, names), [[[None, []]]])
+        self.assertEqual(len(out), len(value) - 4)
+        # three points: the bare group's tag goes in before its SpawnMethod, each enclosing size follows
+        out = wave_lists.rewrite(value, names, wave_lists.stage_lists(wave_lists.read(value, names), 0, [7, 8, 9]))
+        self.assertEqual(wave_lists.read(out, names), [[[[7, 9], [8]]]])
+        group = out.index(struct.pack('<ii', n('NumAliens'), 0))
+        order = [row[0] for row in props.read_tags(out, group, len(out), names)[0]]
+        self.assertEqual(order, ['NumAliens', 'SpawnPoints', 'SpawnMethod'])
+        # a table without the name refuses rather than adds it
+        with self.assertRaises(ValueError):
+            wave_lists.rewrite(value, [x if x != 'SpawnPoints' else 'Other' for x in names], {(0, 0, 0): [7]})
+        with self.assertRaises(ValueError):
+            wave_lists.rewrite(value, names, {(0, 0, 2): [7]})      # no third group
+
+    @unittest.skipUnless(HOLD and HOLD.exists(), NO_HOLD)
+    def test_police_stations_two_stages_rewritten_and_read_back(self):
+        # set 1 (turns 2, 4 and 6, one group a wave) to two points, set 2 (three groups a wave) to one: its first group
+        # gets the point and the other two none; origins, unit counts and the system's other properties stay
+        before = lighting.Package(HOLD)
+        old = short_sets(before)
+        waves = [dict(system=SYSTEM, set=1, points=['XComSpawnPoint_Alien_12', 'XComSpawnPoint_Alien_0']),
+                 dict(system=SYSTEM, set=2, points=['XComSpawnPoint_Alien_65'])]
+        with tempfile.TemporaryDirectory() as d:
+            dst = Path(d) / 'URB_PoliceStation_CNH_Test.upk'
+            report = stream_copy.make(HOLD, dst, [], waves=waves, base='URB_PoliceStation', variant='URB_Test_1234')
+            q = lighting.Package(dst)
+            got = short_sets(q)
+            i = q.by_name[PL + SYSTEM]
+            self.assertEqual({k: v['value'] for k, v in q.properties(i)[0].items() if k[0] != 'm_arrAlienSets'},
+                             {k: v['value'] for k, v in before.properties(i)[0].items() if k[0] != 'm_arrAlienSets'})
+            counts = lambda p: [[g.get(('NumAliens', 0), {}).get('value') for g in p.structs(w[('Groups', 0)]['value'])]  # noqa: E731
+                                for s in p.structs(p.own(i, 'm_arrAlienSets')) for w in p.structs(s[('Waves', 0)]['value'])]
+            self.assertEqual(counts(q), counts(before))
+            self.assertEqual(native_copy.level_actors(q), native_copy.level_actors(before))
+        two = ['XComSpawnPoint_Alien_12', 'XComSpawnPoint_Alien_0']
+        self.assertEqual(got[(SYSTEM, 1)][0], [[two], [two], [two]])
+        self.assertEqual(got[(SYSTEM, 2)][0], [[['XComSpawnPoint_Alien_65'], [], []]] * 2)
+        self.assertEqual([got[k][1] for k in sorted(got)], [old[k][1] for k in sorted(old)])
+        self.assertEqual(report['waves'], [dict(system=SYSTEM, set=1, points=two, waves=[[two]] * 3),
+                                           dict(system=SYSTEM, set=2, points=['XComSpawnPoint_Alien_65'],
+                                                waves=[[['XComSpawnPoint_Alien_65'], [], []]] * 2)])
+        self.assertEqual(report['renamed'], [])         # the level has no switch on the map's name
+
+    @unittest.skipUnless(DONOR and DONOR.exists(), NO_DONOR)
+    def test_an_added_drop_in_point_is_cloned_listed_and_used_by_its_set(self):
+        # Research Outpost's array 4 set (set 5) given an added point and one of the level's; the other sets stay
+        p = lighting.Package(DONOR)
+        template = p.by_name[PL + 'XComSpawnPoint_Alien_12']
+        adds = [dict(name='XComSpawnPoint_Alien_12_copy1', source='XComSpawnPoint_Alien_12', location=[96, -192, 321],
+                     rotation=[0, 16384, 0])]
+        waves = [dict(system=SYSTEM, set=5, points=['XComSpawnPoint_Alien_12_copy1', 'XComSpawnPoint_Alien_35'])]
+        with tempfile.TemporaryDirectory() as d:
+            dst = Path(d) / 'URB_ResearchOutpost_CovExt_Test.upk'
+            report = stream_copy.make(DONOR, dst, [], adds=adds, waves=waves)
+            q = lighting.Package(dst)
+            added, = report['added']
+            clone = added['export']
+            self.assertEqual(q.cls(clone), 'XComSpawnPoint_Alien')
+            self.assertIn(clone, native_copy.level_actors(q))
+            self.assertEqual([round(v, 3) for v in q.own(clone, 'Location')], [96, -192, 321])
+            self.assertEqual(q.own(clone, 'Rotation'), [0, 16384, 0])
+            self.assertEqual(q.own(clone, 'UnitType'), p.own(template, 'UnitType'))
+            got, old = short_sets(q), short_sets(p)
+        name = added['actor']
+        self.assertNotEqual(name, 'XComSpawnPoint_Alien_12')
+        self.assertEqual(got[(SYSTEM, 5)][0], [[[name, 'XComSpawnPoint_Alien_35']]])
+        self.assertEqual({k: v for k, v in got.items() if k != (SYSTEM, 5)}, {k: v for k, v in old.items() if k != (SYSTEM, 5)})
+        self.assertEqual(report['waves'][0]['waves'], [[[name, 'XComSpawnPoint_Alien_35']]])
+        # a drop-in point fills no tile
+        self.assertEqual(stream_copy.tile_boxes(DONOR, [], adds), [])
+
+    @unittest.skipUnless(COVERT and COVERT.exists(), NO_COVERT)
+    def test_a_walk_in_sets_origins_stay_as_they_are(self):
+        # Liquor Store's array 1 set walks in from two origins: given three points, its origins are kept (D10)
+        old = short_sets(lighting.Package(COVERT))
+        points = ['XComSpawnPoint_Alien_12', 'XComSpawnPoint_Alien_17', 'XComSpawnPoint_Alien_40']
+        with tempfile.TemporaryDirectory() as d:
+            dst = Path(d) / 'URB_LiquorStore_CovExt_Test.upk'
+            stream_copy.make(COVERT, dst, [], waves=[dict(system=SYSTEM, set=2, points=points)])
+            got = short_sets(lighting.Package(dst))
+        self.assertEqual(got[(SYSTEM, 2)], ([[points]], old[(SYSTEM, 2)][1]))
+        self.assertEqual(len(old[(SYSTEM, 2)][1][0][0]), 2)
+
+    @unittest.skipUnless(HOLD and HOLD.exists(), NO_HOLD)
+    def test_what_is_no_reinforcement_point_or_set_is_refused(self):
+        wrong = [
+            [dict(system=SYSTEM, set=3, points=['XComSpawnPoint_Alien_12'])],                  # two sets only
+            [dict(system=SYSTEM, set=0, points=['XComSpawnPoint_Alien_12'])],
+            [dict(system=SYSTEM, set=1, points=['XComCapturePointVolume_0'])],                 # no drop-in point
+            [dict(system=SYSTEM, set=1, points=['XComSpawnPoint_Alien_999'])],
+            [dict(system=SYSTEM, set=1, points=['XComSpawnPoint_Alien_12', 'XComSpawnPoint_Alien_12'])],
+            [dict(system='XComCapturePointVolume_0', set=1, points=['XComSpawnPoint_Alien_12'])],
+            [dict(system=SYSTEM, set=1, points=['XComSpawnPoint_Alien_12'])] * 2,
+        ]
+        with tempfile.TemporaryDirectory() as d:
+            for waves in wrong:
+                with self.subTest(waves=waves), self.assertRaises(ValueError):
+                    stream_copy.make(HOLD, Path(d) / 'x.upk', [], waves=waves)
+            # a point taken out of the level
+            with self.assertRaises(ValueError):
+                stream_copy.make(HOLD, Path(d) / 'x.upk', ['XComSpawnPoint_Alien_12'],
+                                 waves=[dict(system=SYSTEM, set=1, points=['XComSpawnPoint_Alien_12'])])
+            # an added array is no point, and an added point takes no values
+            with self.assertRaises(ValueError):
+                stream_copy.make(HOLD, Path(d) / 'x.upk', [], adds=[dict(name='A', source='XComRadarArrayActor_3',
+                                                                          location=[0, 0, 0], rotation=[0, 0, 0])],
+                                 waves=[dict(system=SYSTEM, set=1, points=['A'])])
+            with self.assertRaises(ValueError):
+                stream_copy.make(HOLD, Path(d) / 'x.upk', [], adds=[dict(name='A', source='XComSpawnPoint_Alien_12',
+                                                                          location=[0, 0, 0], rotation=[0, 0, 0],
+                                                                          values=dict(hackedEvent='Array1Hacked'))])

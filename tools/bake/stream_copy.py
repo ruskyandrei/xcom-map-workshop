@@ -34,9 +34,22 @@ An array's meshes come from its class's defaults in the game's script package, n
 fills are its class's footprint (CLASS_FOOTPRINTS: the base maps save one tile column, two levels, as filled under
 each array) for tile_boxes.
 
+The EXALT stages plan (private/plans/todo/exalt-stages-plan.md, Part D) adds:
+- a drop-in point (XComSpawnPoint_Alien) among `--adds`, {name, source, location, rotation} with no values: cloned
+  as an array is, with its unit type, and listed; it fills no tile;
+- `--waves`: a JSON list of {system, set, points}: a wave system of the level (as XComWaveSystem_0), one of its sets
+  (from 1) and the points its reinforcements drop onto, each a drop-in point of the level (as XComSpawnPoint_Alien_12)
+  or the `name` of one of this run's adds. Every wave of the set gets the points, shared out among its groups in turn
+  (point k to group k mod the wave's groups, in the given order: a group may get none, and then brings nobody, F-340);
+  the groups' origins and the other sets stay as they are (wave_lists.py writes the nested lists). The copy is read
+  back (mission_metadata.wave_sets) and refused where a rewritten group's points differ from what was asked.
+A copy with moves, adds or rewritten waves is the variant's alone, so its Switch String entries naming `base` name
+`variant` (the mission levels read so far have none).
+
   python -B tools/bake/stream_copy.py <stream.upk> <copy.upk> [--hide XComLadder_11 ...] [--moves moves.json]
                                       [--base <map> --variant <variant>] [--clear-talk talk.json]
-                                      [--values values.json] [--adds adds.json] [--report report.json]
+                                      [--values values.json] [--adds adds.json] [--waves waves.json]
+                                      [--report report.json]
 """
 import argparse
 import json
@@ -63,7 +76,8 @@ STREAM_VALUES = {
 VALUE_CLASSES = {'turnsToCapture': 'XComCapturePointVolume', 'sequence': 'XComCapturePointVolume',
                  'hackedEvent': 'XComRadarArrayActor', 'nearbyEvent': 'XComRadarArrayActor'}
 BOX_CLASSES = ('XComCapturePointVolume', 'TriggerVolume')
-ADD_CLASSES = ('XComRadarArrayActor',)
+ADD_CLASSES = ('XComRadarArrayActor', 'XComSpawnPoint_Alien')
+POINT_CLASS = 'XComSpawnPoint_Alien'        # a wave group's destination (a drop-in point)
 # what a class whose meshes its defaults give fills of the game's tiles, about its place: (half across, below, above)
 CLASS_FOOTPRINTS = {'XComRadarArrayActor': (40.0, 0.0, 120.0)}
 
@@ -160,13 +174,15 @@ def set_values(walker, g, p, index, values, like=None):
 
 
 def add_actors(walker, g, p, adds, src):
-    """Each add ({name, source, location, rotation, values?}): the level's actor `source` (ADD_CLASSES) cloned with its
-    components, placed and given its values. Returns (the clones' exports, the report's rows)."""
+    """Each add ({name, source, location, rotation, values?}): the level's actor `source` (ADD_CLASSES: an array, or a
+    drop-in point, which takes no values) cloned with its components, placed and given its values. Returns (the clones'
+    exports, the report's rows)."""
     clones, rows = [], []
     for a in adds:
         i = level_actor(p, a['source'], src)
         if p.cls(i) not in ADD_CLASSES:
-            raise ValueError(f"{a['name']} copies {a['source']} ({p.cls(i)}): only an array is added to a mission's level")
+            raise ValueError(f"{a['name']} copies {a['source']} ({p.cls(i)}): only an array or a drop-in point is added "
+                             "to a mission's level")
         location, rotation = [float(v) for v in a['location']], [int(v) for v in a['rotation']]
         made = native_copy.clone_actor(g, p, i, location, rotation)
         written = set_values(walker, g, p, made['actor'], a.get('values') or {}, like=i) if a.get('values') else {}
@@ -174,6 +190,98 @@ def add_actors(walker, g, p, adds, src):
         rows.append(dict(name=a['name'], source=a['source'], export=made['actor'], location=location, rotation=rotation,
                          values=written))
     return clones, rows
+
+
+def wave_points(p, row, added, gone, src):
+    """The exports of a `--waves` row's points, in its order: an add's clone (by its `name`; `added` are add_actors'
+    rows), else a drop-in point of the level that is not taken out (`gone`, exports). A ValueError for anything else,
+    or a point named twice."""
+    names = row.get('points')
+    if not isinstance(names, list) or not all(isinstance(n, str) and n for n in names):
+        raise ValueError(f"{row.get('system')} set {row.get('set')}: its points must be a list of names, not {names!r}")
+    if len(set(names)) != len(names):
+        raise ValueError(f"{row['system']} set {row['set']} names a point twice: {names}")
+    clones = {a['name']: a for a in added}
+    out = []
+    for name in names:
+        if name in clones:
+            source = level_actor(p, clones[name]['source'], src)
+            if p.cls(source) != POINT_CLASS:
+                raise ValueError(f"{name} is a copy of {clones[name]['source']} ({p.cls(source)}), not a drop-in point")
+            out.append(clones[name]['export'])
+            continue
+        i = level_actor(p, name, src)
+        if p.cls(i) != POINT_CLASS:
+            raise ValueError(f'{name} is {p.cls(i)}, not a drop-in point')
+        if i in gone:
+            raise ValueError(f'{name} is taken out of the level and named a point of {row["system"]} set {row["set"]}')
+        out.append(i)
+    return out
+
+
+def rewrite_waves(walker, g, p, waves, added, gone, src):
+    """Each `--waves` row ({system, set, points}): every wave of that set of the wave system given the points, shared
+    out among its groups in turn (wave_lists.stage_lists: point k to group k mod the wave's groups), the groups' origins
+    and the other sets kept, and the system's m_arrAlienSets written back (native_lights.set_property, which sizes its
+    tag). `added` are add_actors' rows, `gone` the exports taken out. Returns the report's rows: {system, set, points
+    (as given), exports ([[export] per group] per wave)}."""
+    import native_lights
+    import props as legacy_props
+    import wave_lists
+    if len({a['name'] for a in added}) != len(added):
+        raise ValueError('two adds share a name: %s' % sorted(a['name'] for a in added))
+    asked, seen = {}, set()
+    for k, row in enumerate(waves):
+        number = row.get('set')
+        if not isinstance(number, int) or isinstance(number, bool) or number < 1:
+            raise ValueError(f"{row.get('system')}: a set is a number from 1, not {number!r}")
+        i = level_actor(p, str(row.get('system')), src)
+        if p.cls(i) != 'XComWaveSystem':
+            raise ValueError(f"{row['system']} is {p.cls(i)}, not a wave system")
+        if (i, number) in seen:
+            raise ValueError(f"{row['system']} set {number} is given twice")
+        seen.add((i, number))
+        asked.setdefault(i, []).append((k, row, wave_points(p, row, added, gone, src)))
+    rows = {}
+    for i, items in asked.items():
+        e = p.exports[i - 1]
+        data = bytearray(g.export_data(i))
+        start = legacy_props.props_start(p.data, e, p.names) - e['off']
+        found = next(((v, size) for prop, kind, _, v, size in walker.walk(bytes(data), start, len(data))
+                      if prop == 'm_arrAlienSets[0]' and kind == 'ArrayProperty'), None)
+        if found is None:
+            raise ValueError(f'{p.name(i)} saves no wave sets')
+        v, size = found
+        shape = wave_lists.read(data, g.names, v, v + size)
+        lists = {}
+        for k, row, refs in items:
+            if row['set'] > len(shape):
+                raise ValueError(f"{row['system']} has {len(shape)} sets, not a set {row['set']}")
+            mine = wave_lists.stage_lists(shape, row['set'] - 1, refs)
+            lists.update(mine)
+            rows[k] = dict(system=row['system'], set=row['set'], points=list(row['points']),
+                           exports=[[mine[(row['set'] - 1, w, n)] for n in range(len(groups))]
+                                    for w, groups in enumerate(shape[row['set'] - 1])])
+        value = wave_lists.rewrite(bytes(data), g.names, lists, v, v + size)
+        data = native_lights.set_property(walker, g, data, start, 'm_arrAlienSets', 'ArrayProperty', None, value)
+        g.relocate(i, bytes(data))
+    return [rows[k] for k in sorted(rows)]
+
+
+def check_waves(q, waved):
+    """The copy `q` read back (mission_metadata.wave_sets): each rewritten set's groups list the points asked, by
+    name (a clone's own name in the copy). Each row's `exports` become `waves` ([[name] per group] per wave); a
+    ValueError where the copy differs."""
+    import mission_metadata
+    sets = {(s['system'], s['set']): s for s in mission_metadata.wave_sets(q)}
+    for row in waved:
+        want = [[[q.name(x).rsplit('.', 1)[-1] for x in group] for group in wave] for wave in row.pop('exports')]
+        got = sets.get((row['system'], row['set']))
+        have = None if got is None else [[[x.rsplit('.', 1)[-1] for x in group['points']] for group in wave['groups']]
+                                         for wave in got['waves']]
+        if have != want:
+            raise ValueError(f"the copy has {row['system']} set {row['set']}'s points as {have}, not {want}")
+        row['waves'] = want
 
 
 def footprint_box(p, i, location):
@@ -234,14 +342,16 @@ def talk_events(p, paths, src):
     return out
 
 
-def make(src, dst, hides, moves=(), base=None, variant=None, clear_talk=None, values=(), adds=()):
+def make(src, dst, hides, moves=(), base=None, variant=None, clear_talk=None, values=(), adds=(), waves=()):
     """<dst>: <src> with the actors `hides` (names in its persistent level, as XComLadder_11) out of its level's actor
-    list, the actors `moves` names moved in place, and, with `base` and `variant` and moves, the Switch String entries
-    naming `base` naming `variant`. `clear_talk` ({events, sight, volumes}, kismet_talk's plan of the level): what only
-    speaks taken, the events switched off and the sight points and trigger volumes out of the level's list. `values`
-    ([{actor, values}]) set on the level's actors, `adds` ([{name, source, location, rotation, values?}]) arrays cloned
-    into its list. Returns the report: source, copy, hidden [{name, export}], moved, renamed, talk ({events, sight,
-    volumes} as taken), valued, added, the list's length."""
+    list, the actors `moves` names moved in place, and, with `base` and `variant` and moves, adds or waves, the Switch
+    String entries naming `base` naming `variant`. `clear_talk` ({events, sight, volumes}, kismet_talk's plan of the
+    level): what only speaks taken, the events switched off and the sight points and trigger volumes out of the level's
+    list. `values` ([{actor, values}]) set on the level's actors, `adds` ([{name, source, location, rotation, values?}])
+    arrays and drop-in points cloned into its list, `waves` ([{system, set, points}]) sets' points rewritten
+    (rewrite_waves, after the adds, whose names they may give). Returns the report: source, copy, hidden [{name,
+    export}], moved, renamed, talk ({events, sight, volumes} as taken), valued, added, waves ([{system, set, points,
+    waves: [[name] per group] per wave}]), the list's length."""
     src, dst = Path(src), Path(dst)
     p = lighting.Package(src)
     talk = dict(dict(events=[], sight=[], volumes=[]), **(clear_talk or {}))
@@ -257,14 +367,15 @@ def make(src, dst, hides, moves=(), base=None, variant=None, clear_talk=None, va
     if events:
         native_copy.switch_off(g, p, events.values())
     moved = move_actors(g, p, moves, src) if moves else []
-    walker = native_copy.Walker(p, g) if values or adds else None
+    walker = native_copy.Walker(p, g) if values or adds or waves else None
     valued = [dict(actor=v['actor'], values=set_values(walker, g, p, level_actor(p, v['actor'], src), v['values']))
               for v in values]
     clones, added = add_actors(walker, g, p, adds, src) if adds else ([], [])
     if clones:
         native_copy.add_to_level(g, p, clones)
+    waved = rewrite_waves(walker, g, p, waves, added, set(gone.values()), src) if waves else []
     renamed = []
-    if (moves or adds) and base and variant:
+    if (moves or adds or waves) and base and variant:
         import intro_copy
         renamed = intro_copy.rename_switches(g, p, base, variant)
     dst.parent.mkdir(parents=True, exist_ok=True)
@@ -291,10 +402,11 @@ def make(src, dst, hides, moves=(), base=None, variant=None, clear_talk=None, va
         if row['export'] not in listed:
             raise ValueError(f"the copy does not list {row['name']}")
         row['actor'] = q.name(row['export']).rsplit('.', 1)[-1]
+    check_waves(q, waved)
     return dict(source=str(src), sourceSha256=lighting.digest(src), copy=str(dst), copySha256=lighting.digest(dst),
                 hidden=[dict(name=n, export=i) for n, i in sorted(gone.items()) if n in hides], moved=moved, renamed=renamed,
                 talk=dict(events=sorted(events), sight=sorted(talk['sight']), volumes=sorted(talk['volumes'])),
-                valued=valued, added=added, actors=len(native_copy.level_actors(q)),
+                valued=valued, added=added, waves=waved, actors=len(native_copy.level_actors(q)),
                 writer=writer, tool=dict(path='tools/bake/stream_copy.py', sha256=lighting.digest(__file__)))
 
 
@@ -309,22 +421,26 @@ def main(argv=None):
     a.add_argument('--variant', help='the variant\'s name, which they name instead')
     a.add_argument('--clear-talk', type=Path, help='a JSON record {events, sight, volumes}: what only speaks, taken')
     a.add_argument('--values', type=Path, help='a JSON list of {actor, values}: values set on the level\'s actors')
-    a.add_argument('--adds', type=Path, help='a JSON list of {name, source, location, rotation, values?}: arrays added')
+    a.add_argument('--adds', type=Path, help='a JSON list of {name, source, location, rotation, values?}: arrays and '
+                   'drop-in points added')
+    a.add_argument('--waves', type=Path, help='a JSON list of {system, set, points}: a wave set\'s points rewritten')
     a.add_argument('--report', type=Path, help='write the report here too')
     args = a.parse_args(argv)
     moves = json.loads(args.moves.read_text(encoding='utf-8')) if args.moves else []
     talk = json.loads(args.clear_talk.read_text(encoding='utf-8')) if args.clear_talk else None
     values = json.loads(args.values.read_text(encoding='utf-8')) if args.values else []
     adds = json.loads(args.adds.read_text(encoding='utf-8')) if args.adds else []
-    if not args.hide and not moves and not talk and not values and not adds:
-        a.error('nothing to do: give --hide, --moves, --clear-talk, --values or --adds')
-    report = make(args.src, args.dst, args.hide, moves, args.base, args.variant, clear_talk=talk, values=values, adds=adds)
+    waves = json.loads(args.waves.read_text(encoding='utf-8')) if args.waves else []
+    if not args.hide and not moves and not talk and not values and not adds and not waves:
+        a.error('nothing to do: give --hide, --moves, --clear-talk, --values, --adds or --waves')
+    report = make(args.src, args.dst, args.hide, moves, args.base, args.variant, clear_talk=talk, values=values, adds=adds,
+                  waves=waves)
     if args.report:
         args.report.write_text(json.dumps(report, indent=1) + '\n', encoding='utf-8', newline='\n')
     said = report['talk']
     print(f"{args.dst.name}: {', '.join(h['name'] for h in report['hidden']) or 'nothing'} out of its level, "
           f"{len(report['moved'])} moved, {len(report['valued'])} given values, {len(report['added'])} added, "
-          f"{len(report['renamed'])} switches renamed"
+          f"{len(report['waves'])} wave sets' points rewritten, {len(report['renamed'])} switches renamed"
           + (f", {len(said['events'])} events that only speak switched off, {len(said['sight'])} sight points and "
              f"{len(said['volumes'])} trigger volumes out" if talk else '') + f" ({report['actors']} slots)")
 

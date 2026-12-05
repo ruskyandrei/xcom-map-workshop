@@ -1515,6 +1515,50 @@ class Builds(unittest.TestCase):
         self.assertEqual(native['streamTiles'], [dict(stream='URB_Bar_CNH', **tiles[0])])
         self.assertEqual(native['streamMoves'], {'URB_Bar_CNH': [move]})
 
+    def test_a_wave_sets_points_ship_in_a_copy_of_its_level_for_that_mission_only(self):
+        # the EXALT stages plan, Part D: the compiler's streamWaves; the Build copies the level with each set's points
+        # (stream-waves-<stream>.json, --waves; the map switches naming the variant as for moves and adds), streams it
+        # in the data recovery's record alone, and the manifest's row says which sets got how many points. Nothing of
+        # the base map's tiles changes for a set's points alone
+        bar = record('bar')
+        cnh = mapsini.set_field(mapsini.add_stream(bar, 'URB_Bar_CNH')[0], 'MissionType', 'eMission_CaptureAndHold', quoted=False)
+        (self.lwr / 'XEW/XComGame/Config/DefaultMaps.ini').write_bytes(
+            ('[XComGame.XComMapManager]\r\n%s\r\n%s\r\n' % (bar, cnh)).encode('latin-1'))
+        (self.lwr / 'XEW/XComGame/CookedPCConsole/URB_Bar_CNH.upk').write_bytes(b'the data recovery stream')
+        waves = [dict(system='XComWaveSystem_0', set=1, points=['XComSpawnPoint_Alien_12', 'XComSpawnPoint_Alien_0']),
+                 dict(system='XComWaveSystem_0', set=2, points=['XComSpawnPoint_Alien_65'])]
+        self.spec = dict(self.spec, objects=[COPY], streamWaves={'URB_Bar_CNH': waves})
+        compiler.compile_project = lambda doc, scene, enable=(), library=None, foreign=(): (self.spec, dict(self.report))
+        split = compiler.native_split
+
+        def native_split(spec):
+            # (the lane leaves the patch spec for the native edit in native_edit.native_split: as it does there)
+            patch, native = split(spec)
+            if 'streamWaves' in patch:
+                patch = dict(patch)
+                native['streamWaves'] = patch.pop('streamWaves')
+            return patch, native
+        with mock.patch.object(compiler, 'native_split', native_split), \
+                mock.patch.object(build.Build, 'stream_tile_boxes', side_effect=AssertionError('no tiles for points')):
+            m = self.make().run()
+        copy = 'URB_Bar_CNH_%s' % VARIANT
+        self.assertEqual(m['streamCopies'], [dict(stream='URB_Bar_CNH', copy=copy, hidden=[],
+                                                  waves=[dict(system='XComWaveSystem_0', set=1, points=2),
+                                                         dict(system='XComWaveSystem_0', set=2, points=1)])])
+        self.assertIn('CookedPCConsole/%s.upk' % copy, m['files'])
+        run, = self.tool('stream_copy.py')
+        self.assertEqual(Path(run[run.index('--waves') + 1]).name, 'stream-waves-URB_Bar_CNH.json')
+        self.assertEqual(json.loads(Path(run[run.index('--waves') + 1]).read_text(encoding='utf-8')), waves)
+        self.assertEqual(run[run.index('--base') + 1:run.index('--base') + 4], ['URB_Bar', '--variant', VARIANT])
+        for lane in ('--moves', '--adds', '--values', '--hide'):
+            self.assertNotIn(lane, run)
+        abduction, recovery = m['config']['maps']
+        self.assertIn('MapName="%s"' % copy, recovery)
+        self.assertNotIn(copy, abduction)
+        native = json.loads(next((self.output / '.work').glob('%s-*/native-edit.json' % VARIANT)).read_text(encoding='utf-8'))
+        self.assertEqual(native['streamWaves'], {'URB_Bar_CNH': waves})
+        self.assertNotIn('streamTiles', native)
+
     def test_a_clear_of_the_triggers_copies_a_missions_level_without_what_only_speaks(self):
         # the fixes batch plan, C2: the compiler's streamClears; the Build copies each level in which the talk rule
         # (talk_plan, stubbed here) takes something, hands stream_copy.py what to take, streams the copy in the

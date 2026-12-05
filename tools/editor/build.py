@@ -1321,7 +1321,7 @@ class Build:
                     or self.resizes or self.any_buildings or self.cleared or self.landing_zones is not None
                     or self.native.get('dropPatches')
                     or self.stream_moves or self.native.get('streamHides') or self.native.get('streamValues')
-                    or self.native.get('streamAdds') or self.flags_edit or self.effects_edit
+                    or self.native.get('streamAdds') or self.native.get('streamWaves') or self.flags_edit or self.effects_edit
                     or self.states_edit or self.marks_edit or self.spawn_rules or self.map_info or self.missions_listed is not None or pictures.named(self.doc))
 
     def claims(self):
@@ -1341,7 +1341,8 @@ class Build:
         maps = installs.maps_text(self.lwr).replace('\r\n', '\n').split('\n')
         names += ['%s_%s' % (s, self.variant) for s in intro_streams(base_records(maps, self.map))]
         streams = set(self.native.get('streamHides') or {}) | set(self.native.get('streamMoves') or {}) | set(self.talk_clears()) \
-            | set(self.native.get('streamValues') or {}) | set(self.native.get('streamAdds') or {})
+            | set(self.native.get('streamValues') or {}) | set(self.native.get('streamAdds') or {}) \
+            | set(self.native.get('streamWaves') or {})
         names += ['%s_%s' % (s, self.variant) for s in sorted(streams)]
         return names
 
@@ -2120,12 +2121,15 @@ class Build:
     def stream_copies(self, cooked_dir):
         """The streamed patches with pieces taken out (the compiler's streamHides: a moved or deleted ladder's
         helpers), the mission streams whose objects the project moves (streamMoves, Part E: moved in place, the
-        map switches naming the variant), and the missions' levels a clear of the triggers takes what only speaks from
-        (talk_clears: its events off, its sight points and touch triggers out), each copied under the variant's name
+        map switches naming the variant), the mission levels whose hold areas and arrays get values, whose arrays and
+        drop-in points are added and whose wave sets get the project's points (streamValues, streamAdds, streamWaves:
+        the EXALT plans), and the missions' levels a clear of the triggers takes what only speaks from (talk_clears:
+        its events off, its sight points and touch triggers out), each copied under the variant's name
         (tools/bake/stream_copy.py): {stream: copy}."""
         copies = {}
         hides, moves = self.native.get('streamHides') or {}, dict(self.native.get('streamMoves') or {})
         values, adds = self.native.get('streamValues') or {}, self.native.get('streamAdds') or {}
+        waves = self.native.get('streamWaves') or {}
         clears = self.talk_clears()
         for stream, plan in clears.items():
             # (an evac's trigger volume the clear takes out goes, rather than following its landing: B1)
@@ -2134,7 +2138,7 @@ class Build:
                 self.echo('note: %s: %s taken out by the clear of the triggers, not moved' % (
                     stream, ', '.join(sorted(gone & {m['actor'] for m in moves[stream]}))))
                 moves[stream] = [m for m in moves[stream] if m['actor'] not in gone]
-        for stream in sorted(set(hides) | set(moves) | set(clears) | set(values) | set(adds)):
+        for stream in sorted(set(hides) | set(moves) | set(clears) | set(values) | set(adds) | set(waves)):
             src = lwr_file(self.lwr, 'CookedPCConsole', '%s.upk' % stream)
             if not src.is_file():
                 raise BuildError('the game install has no %s' % src)
@@ -2146,13 +2150,14 @@ class Build:
                                                    **({'box': m['box']} if m.get('box') else {}))
                                               for m in moves[stream]], indent=1) + '\n', encoding='utf-8', newline='\n')
                 extra = ['--moves', listed]
-            # a mission level's values and added arrays (the EXALT missions plan, Part F)
-            for key, rows in (('values', values.get(stream)), ('adds', adds.get(stream))):
+            # a mission level's values and added arrays (the EXALT missions plan, Part F), its added drop-in points and
+            # the wave sets whose points the project gives (the EXALT stages plan, Part D)
+            for key, rows in (('values', values.get(stream)), ('adds', adds.get(stream)), ('waves', waves.get(stream))):
                 if rows:
                     listed = self.work / ('stream-%s-%s.json' % (key, stream))
                     listed.write_text(json.dumps(rows, indent=1) + '\n', encoding='utf-8', newline='\n')
                     extra += ['--' + key, listed]
-            if moves.get(stream) or adds.get(stream):
+            if moves.get(stream) or adds.get(stream) or waves.get(stream):
                 extra += ['--base', self.map, '--variant', self.variant]
             if stream in clears:
                 talk = self.work / ('stream-talk-%s.json' % stream)
@@ -2367,6 +2372,10 @@ class Build:
                                        if (self.native.get('streamValues') or {}).get(s) else {}),
                                     **({'added': [a['name'] for a in (self.native.get('streamAdds') or {})[s]]}
                                        if (self.native.get('streamAdds') or {}).get(s) else {}),
+                                    # the wave sets whose points it rewrote, and how many points each got
+                                    **({'waves': [dict(system=w['system'], set=w['set'], points=len(w['points']))
+                                                  for w in (self.native.get('streamWaves') or {})[s]]}
+                                       if (self.native.get('streamWaves') or {}).get(s) else {}),
                                     # what a clear of the triggers took of it by the talk rule (the fixes batch plan, C2)
                                     **({'cleared': kismet_talk.counts(clears[s])} if s in clears else {}))
                                for s, c in streams.items()],
