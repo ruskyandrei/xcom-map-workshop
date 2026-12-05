@@ -3657,7 +3657,7 @@ quick build; the cursor lands on an arch and a soldier is sent onto it and along
 - **The fix in the game** (EXP-120 run B, LWR v3): a made floor that holds took a rocket from below, one from above
   and a hit of 1000 with nothing broken, its tiles kept and walked on; one with Breaks in battle broke under a rocket
   from below with every tile over it opened.
-- **Known bug** KB-54, until the fix is merged.
+- **Known bug** KB-54, taken out when the fix was merged into main (5 December 2026).
 
 ### F-324: Fragments that no damage column lists stand through any blast: posts at made walls' joints
 **Verified** (4 December 2026, [EXP-120](experiments/EXP-120-holding-floors.md) run B, LWR v3; the executable's reading

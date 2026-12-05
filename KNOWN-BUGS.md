@@ -277,21 +277,6 @@ line, and its finding in the [findings register](research/findings-register.md) 
   project has not deleted.
 - **Finding.** [F-291](research/findings-register.md).
 
-### KB-54: A made floor broken by a rocket leaves a floor no one sees
-
-- **What happens.** In the battle, a rocket fired up at a made floor from the storey under it breaks the floor: its
-  broken parts are gone, but units still walk and stand where it was, in the air. Reported on a generated map's made
-  office floor (a masonry look); not yet played in a test of our own.
-- **Since.** Made floors and roofs (November 2026).
-- **Workaround.** None in the editor yet.
-- **Cause.** The floor is set up as the game's own floors are, with its donor's keep-whole setting
-  (`bPreventChunkRemoval`). That setting does not stop a blast breaking it: the game hides the broken fragments as on
-  any piece, but skips working out the tiles over them again for a piece with the setting on, so the floor stays in
-  the tiles (read in the executable; the broken parts are most likely cut out of the picture by the look's destroyed
-  materials).
-- **Finding.** [F-294](research/findings-register.md), which also names the fix to make: made floors and roofs that
-  hold in battle by default.
-
 ### KB-56: Break by a made wall's doorway or window can take a piece out of its reach and leave one in it
 
 - **What happens.** Break on a made wall near one of its gaps (a doorway, a window) can knock out a piece of wall on
