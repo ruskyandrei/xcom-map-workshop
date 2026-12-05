@@ -18,8 +18,9 @@ prefab builder's shot a third, which it opens). It needs the Bar exported in the
 URB_SlaughterhouseA, the diagonal cover shot CSmallScout_Farm and the EXALT view's shots URB_PoliceStation and
 URB_LiquorStore, each read from the game on its first open), Playwright (pip install playwright; it drives the
 installed Edge) and Pillow. The whole run takes about five minutes, most of it the manager's builds. The Missions
-window's shot adds a covert extraction to the demo project and places two of its parts (undone after), so the Bar's
-export must carry the EXALT kinds' donors (export 55 or later).
+window's shot adds a covert extraction to the demo project and places its landing, and the EXALT list's shot a data
+recovery with its landing, a hold area and two points (both undone after), so the Bar's export must carry the EXALT
+kinds' donors and their waves' units (export 56 or later).
 
 The Game look's shots (looks, map-sun, sun-marker, view-options) need the Bar's export to carry its baked light (export
 44 or later) and the library read (the time of day's skies are pieces of other maps). view-options opens the demo
@@ -108,6 +109,13 @@ HOLD_CAPTURED = '%s|%s' % (POLICE_LEVEL, ACTOR % 'XComCapturePointActor_1')
 HOLD_VIEW = ([-1380, 1430, 40], [1150, -700, 1500])
 LEVEL_MOVE, LANDING_ID = (-2, -7), 'guide-landing'
 LANDING_VIEW = ([40, 110, 0], [-500, -1100, 1000])         # (the camera's target from the moved landing, and its offset)
+# the EXALT list's shot on the Bar: a data recovery added, its first hold area placed on the street by the landing
+# and two points of its first stage beside it (each the floor tile nearest the place, FLOOR_NEAR), seen from LIST_VIEW
+LIST_HOLD, LIST_POINTS = [250, -1250, 64], ([-450, -1350, 64], [-350, -950, 64])
+LIST_VIEW = ([0, -1150, 40], [520, -1500, 1300])
+FLOOR_NEAR = """p => { const g = viewer.data.tileGrid, f = viewer.data.tactical.floorTiles.filter(t => t.location && t.location[2] < 150);
+  const c = t => [g.origin[0] + (t.tile[0] + 0.5) * g.size[0], g.origin[1] + (t.tile[1] + 0.5) * g.size[1], t.location[2]];
+  return c(f.reduce((b, t) => ((c(t)[0] - p[0]) ** 2 + (c(t)[1] - p[1]) ** 2 < (c(b)[0] - p[0]) ** 2 + (c(b)[1] - p[1]) ** 2 ? t : b))); }"""
 LIQUOR, LIQUOR_LEVEL = 'URB_LiquorStore', 'URB_LiquorStore_CovExt'
 LIQUOR_ARRAY = '%s|%s' % (LIQUOR_LEVEL, ACTOR % 'XComRadarArrayActor_2')
 ARRAY_VIEW = ([1500, -300, 0], [900, -1700, 1600])
@@ -1596,9 +1604,9 @@ class Shots:
 
     def missions(self):
         """The Missions window on the Bar: a covert extraction added (its parts from the Research Outpost's level), its
-        landing placed by the EXALT view's landing row and one of its arrays moved a tile, so that its short row's chip
-        counts 2 of 6 placed; Terror ticked in the window as another added kind. Cancelled, and the covert extraction
-        undone after."""
+        landing placed by the Place on the EXALT view's list, so that its short row's chip counts 7 to place (the
+        operative's start, the radar arrays and a point for each of its five waves); Terror ticked in the window as
+        another added kind. Cancelled, and the covert extraction undone after."""
         page = self.page
         page.evaluate('viewer.select(null)')
         steps = page.evaluate('viewer.gizmo.undoDepth()')
@@ -1609,18 +1617,15 @@ class Shots:
         page.locator('#missionsOk').click()
         page.evaluate('viewer.setExaltShown(true)')
         page.wait_for_function('viewer.exaltOn()')
-        page.locator('#exaltFlyout button', has_text='Its landing').evaluate('b => b.click()')
-        page.evaluate('viewer.setExaltShown(true)')       # (the landing's row picks it in the Landing zones view)
-        moved = page.evaluate("""() => { const a = viewer.spawns().find(s => s.marked && s.kind === 'radar' && s.layer === 'donor');
-          return Boolean(a) && viewer.moveMissionGroup(a.stream, a.actor, [96, 0, 0]); }""")
-        if not moved: raise SystemExit('no array of the added covert extraction moved on %s' % MAP)
+        page.locator('#exaltFlyout [data-part="landing"] button').evaluate('b => b.click()')
+        page.evaluate('viewer.setExaltShown(true)')       # (the landing's Place picks it in the Landing zones view)
         page.evaluate('viewer.pickSpawn(null); viewer.setExaltShown(false)')
         page.evaluate("document.getElementById('projectMissions').click()")
         page.wait_for_selector('#missionsDialog:not([hidden]) #missionsList label')
         terror = page.locator('#missionsList label', has_text='Terror').first
         terror.locator('input').check()
         chip = page.locator(extraction).locator('.chip')
-        if chip.text_content() != '2 of 6 placed': raise SystemExit('the covert extraction\'s chip says %r' % chip.text_content())
+        if chip.text_content() != '7 to place': raise SystemExit('the covert extraction\'s chip says %r' % chip.text_content())
         page.locator(extraction).scroll_into_view_if_needed()
         page.wait_for_timeout(400)
         base = page.locator('#missionsList label').first
@@ -1634,6 +1639,64 @@ class Shots:
         while page.evaluate('viewer.gizmo.undoDepth()') > steps: page.keyboard.press('Control+z')
         page.evaluate('viewer.setZonesShown(false); viewer.setSpawnsShown(false); viewer.select(null)')
         if page.evaluate('viewer.exaltServed()'): raise SystemExit('the covert extraction was not undone')
+
+    def exalt_list(self):
+        """The EXALT view's list on the Bar with a data recovery added (its parts from the Police Station's level): its
+        landing placed by its row's Place, its first hold area by Place and a click on the street (it starts at the
+        Police Station's size for it), two reinforcement points of its first stage by the stage's + and two clicks (Esc
+        ends it); the Views list kept open on the list: what is placed, what is still to place, the stages. Undone
+        after."""
+        page = self.page
+        page.evaluate('viewer.select(null)')
+        steps = page.evaluate('viewer.gizmo.undoDepth()')
+        recovery = '#missionsList .missionrow:has(strong:text-is("Data recovery (added)"))'
+        page.evaluate("document.getElementById('projectMissions').click()")
+        page.wait_for_selector('#missionsDialog:not([hidden]) #missionsList label')
+        page.locator(recovery).locator('input').check()
+        page.locator('#missionsOk').click()
+        page.evaluate('viewer.setExaltShown(true)')
+        page.wait_for_function('viewer.exaltOn()')
+        page.locator('#exaltFlyout [data-part="landing"] button').evaluate('b => b.click()')
+        page.evaluate('viewer.setExaltShown(true); viewer.pickSpawn(null)')
+        zones = page.evaluate('viewer.landingLayer.visible')
+        page.evaluate('viewer.landingLayer.visible = false')     # (a zone's number would be taken for a mark)
+        self.camera(*LIST_VIEW)
+        self.settle(1500)
+        def click(spot):
+            x, y = page.evaluate('p => viewer.screenOf(p)', page.evaluate(FLOOR_NEAR, spot))
+            page.mouse.move(x, y)
+            page.mouse.click(x, y)
+            page.wait_for_timeout(150)
+        page.locator('#exaltFlyout [data-part="hold:1"] button').evaluate('b => b.click()')
+        click(LIST_HOLD)
+        page.locator('#exaltFlyout .exaltrow.stage button').first.evaluate('b => b.click()')
+        for spot in LIST_POINTS: click(spot)
+        page.keyboard.press('Escape')
+        page.evaluate('viewer.pickSpawn(null)')
+        listed = page.evaluate('viewer.exaltList()')
+        if listed['missing'] != 3 or listed['stages'][0]['count'] != 2:
+            raise SystemExit('the data recovery added to %s lists %s' % (MAP, [(p['id'], p['state']) for p in listed['parts']] + [s['count'] for s in listed['stages']]))
+        hold = next(s for s in page.evaluate('viewer.spawns()') if s['marked'] and s['kind'] == 'capturePoint' and s['box']
+                    and s['actor'] == listed['parts'][1]['actors'][0])
+        top = min(self.box_screen(hold['box']), key=lambda q: q[1])
+        point = self.spawn_screen('%s|%s' % (listed['stream'], listed['stages'][0]['added'][0]))
+        self.open_views()
+        self.settle(2000)
+        at = lambda q, r=14: [q[0] - r, q[1] - r, 2 * r, 2 * r]      # noqa: E731
+        head = self.rect('#exaltFlyout .exalthead')
+        marks = [dict(n=1, rect=[head[0], head[1], head[2] + 8, head[3]], side='right', gap=32),
+                 dict(n=2, sel='#exaltFlyout [data-part="hold:1"]', side='right', gap=40),
+                 dict(n=3, sel='#exaltFlyout [data-part="hold:2"]', side='right', gap=40),
+                 dict(n=4, sel='#exaltFlyout [data-part="arrays"]', side='right', gap=40),
+                 dict(n=5, sel='#exaltFlyout .exaltrow.stage', side='right', gap=40),
+                 dict(n=6, sel='#exaltFlyout .exaltrow.stage.short', side='right', gap=40),
+                 dict(n=7, rect=at(top, 8), side='top', gap=40, inset=3),
+                 dict(n=8, rect=at(point), side='bottom', gap=34, inset=3)]
+        self.shot('exalt-list', marks, resize=0.75)
+        self.close_views()
+        while page.evaluate('viewer.gizmo.undoDepth()') > steps: page.keyboard.press('Control+z')
+        page.evaluate('on => { viewer.landingLayer.visible = on; viewer.setZonesShown(false); viewer.setSpawnsShown(false); viewer.select(null); }', zones)
+        if page.evaluate('viewer.exaltServed()'): raise SystemExit('the data recovery was not undone')
 
     def squad(self):
         """The Game menu's Test squad setup: the default six, the first unit open. Cancelled: nothing is saved."""
@@ -2040,8 +2103,8 @@ class Shots:
     def exalt_arrays(self):
         """The EXALT view on the Liquor Store's covert extraction, cut to its ground floor: one of its radar arrays picked,
         with its arrows and its panel (its number, Select its points, Copy and Delete, its reinforcements), another array
-        and its reinforcement points round it, and the Views list kept open on the wave sets listed under the EXALT
-        row."""
+        and its reinforcement points round it, and the Views list kept open on the list under the EXALT row (its waves,
+        Wave 1 at the top)."""
         page = self.page
         self.open_map(LIQUOR)
         page.evaluate('viewer.setExaltShown(true)')
@@ -2055,7 +2118,7 @@ class Shots:
             raise SystemExit('%s calls no reinforcements: %s' % (LIQUOR_ARRAY, page.evaluate('viewer.spawnPanelText()')))
         self.camera(*ARRAY_VIEW)
         self.open_views()
-        page.wait_for_selector('#exaltFlyout .setlist button')
+        page.wait_for_selector('#exaltFlyout .exaltrow.stage')
         self.settle(3000)
         panel, views = self.rect('#spawnPanel'), self.rect('#viewsFlyout')
         picked = self.spawn_screen(LIQUOR_ARRAY)
@@ -2080,7 +2143,7 @@ class Shots:
         point = min(shown, key=lambda p: (p[0] - picked[0]) ** 2 + (p[1] - picked[1]) ** 2)
         at = lambda p, r=14: [p[0] - r, p[1] - r, 2 * r, 2 * r]      # noqa: E731
         marks = [dict(n=1, sel='#editExalt', side='right', gap=18),
-                 dict(n=2, sel='#exaltFlyout .setlist', side='right', gap=18),
+                 dict(n=2, sel='#exaltFlyout > .exaltlist:last-child', side='right', gap=18),
                  dict(n=3, rect=at(picked, 18), side='bottom', gap=70, dx=40, inset=3),
                  dict(n=4, rect=at(array), side='bottom', gap=34, inset=3),
                  dict(n=5, rect=at(point), side='top', gap=34, inset=3)]
@@ -2114,7 +2177,7 @@ def prefab_test_shot(browser, server, out):
 # exalt-landing)
 ORDER = ('window', 'header', 'rail', 'views-list', 'build-menu', 'dock', 'project-menu', 'map-browser', 'piece-panel', 'flags', 'prop-broken', 'box-select', 'group-align', 'size-tool', 'mirror', 'add', 'add-large', 'add-all', 'prefabs', 'open-prefabs', 'prefab-test', 'lights',
          'landing-zones', 'effects', 'effects-switches', 'effect-values', 'add-effects', 'spawns', 'spawns-volume', 'spawns-switches', 'map-grid', 'looks', 'map-sun', 'sun-marker', 'build', 'play', 'floors', 'buildings', 'cover-blocks', 'invisible-ladder',
-         'made-walls', 'texture-mapping', 'made-ground', 'clear-map', 'missions', 'map-picture', 'squad',
+         'made-walls', 'texture-mapping', 'made-ground', 'clear-map', 'missions', 'exalt-list', 'map-picture', 'squad',
          'manager', 'save-as', 'view-options', 'prefab-builder', 'mission-objects', 'diagonal', 'exalt', 'exalt-arrays')
 
 
