@@ -1135,7 +1135,7 @@ async function startScene({ parameters, familiesAsked, mapName, opening }) {
     world, zoneGizmo, zoneGizmoHelper, zoneHit, zoneProxy, zonesNow,
     // (the EXALT view and several markers picked: the EXALT missions plan)
     copyPicks, deletePicks, editLevel, exaltOn, exaltServed, holdTilesOf, mirrorPicks, pickSpawns, pickWaveSet, pointsOntoMap,
-    setExaltShown, setHoldOrder, togglePick, turnPicks });
+    setExaltShown, setHoldOrder, togglePick, turnPicks, zoneState });
   // every refresh the edit hub's runs list is registered by now (edit_hub.js): a lost one fails here, not silently
   checkHub();
 }

@@ -226,4 +226,36 @@ assert.deepEqual(placedZone(770.4, -1700.2, [-1728, -2496, -48], 'off'), [770.4,
 const shifted = { ...intro.zone, location: [intro.zone.location[0] + 96, intro.zone.location[1], intro.zone.location[2]] };
 assert.deepEqual(soldierSpots(shifted, intro), place2(shifted).soldiers);
 
+// A landing's move and what follows it (the EXALT missions plan, B1 and B2; spawns.py frame_of, landing_move's frame,
+// follow and stream_edits.py landing_used): a landing with a frame north at (720, -1680, 0), its soldiers where its
+// zone lays them; a zone a tile east and turned east moves its frame there, a thing 100 east of the old frame and 10 up
+// goes 100 north of the new one, turned a quarter; its own zone moves nothing; a frameless landing by its fitted zone
+const { frameOf, frameMove, follow, landingUsed, landingOwn, norm } = await import('../web/spawns.js');
+const lzOwn = zoneOfFrame([720, -1680, 0], 0);
+const lzLanding = { group: 'L', actors: [{ role: 'frame', path: 'LF', location: [720, -1680, 0], rotation: [0, 0, 0] },
+  ...place(lzOwn).soldiers.map((q, k) => ({ role: `soldier${k + 1}`, path: `S${k}`, location: q.location, rotation: [0, q.yaw, 0] }))] };
+const lzMoved = { location: [816, -1680, 64], direction: 'east', kind: 'normal' };
+assert.deepEqual(frameOf(lzLanding), [[720, -1680, 0], 0]);
+assert.equal(frameMove(lzLanding, lzOwn), null);
+assert.equal(frameMove(lzLanding, null), null);
+const lzFrame = frameMove(lzLanding, lzMoved);
+assert.deepEqual(lzFrame, { old: [[720, -1680, 0], 0], new: [[816, -1680, 0], 16384] });
+assert.deepEqual(follow(lzFrame, [820, -1680, 10], [0, 100, 0]), { location: [816, -1580, 10], rotation: [0, 16484, 0] });
+assert.deepEqual([norm(32768), norm(32769), norm(-16384), norm(65536 + 5)], [32768, -32767, -16384, 5]);
+assert.deepEqual(landingOwn(lzLanding).zone, lzOwn);
+assert.equal(landingOwn({ actors: [] }), null);
+assert.deepEqual(frameOf(intro.landing), [place2(intro.zone).frame.location, place2(intro.zone).frame.yaw]);
+assert.equal(frameMove(intro.landing, intro.zone), null);
+assert.ok(frameMove(intro.landing, shifted));
+// the landing an evac follows: the level's own (the zone naming the level), else the map's first landing moved to
+// the zone that holds it (the first marked Plain EW)
+const lzLevel = { landings: [lzLanding] };
+assert.deepEqual(landingUsed('L_CNH', lzLevel, [{ id: 'm', ...lzMoved, mission: 'L_CNH' }], []), lzFrame);
+assert.equal(landingUsed('L_CNH', lzLevel, [{ id: 'm', ...lzMoved, mission: 'Other' }], []), null);
+assert.equal(landingUsed('L_CNH', lzLevel, null, []), null);
+const lzMap = ownLandings({ landings: [lzLanding] });
+assert.deepEqual(landingUsed('L_CovExt', { landings: [] }, [{ id: 'a', ...lzOwn }, { id: 'b', ...lzMoved, ew: true }], lzMap), lzFrame);
+assert.equal(landingUsed('L_CovExt', {}, [{ id: 'a', ...lzOwn, ew: true }], lzMap), null);
+assert.equal(landingUsed('L_CovExt', {}, [], lzMap), null);
+
 console.log('clear map tests passed');

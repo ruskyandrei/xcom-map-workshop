@@ -168,7 +168,7 @@ export function createExaltWiring({ $, arrayTemplate, boxOf, copySpawn, deleteSp
     box.replaceChildren();
     if (o.kind === 'evac') {
       $('spawnTitle').textContent = 'The evac';
-      line('', 'It follows the landing the mission uses: the Build moves its floor marker, the point over it, its icon and its trigger volumes with that landing, so it is placed with the landing zone, in the Landing zones view.');
+      line('', 'It follows the landing the mission uses (the level\'s own landing where it brings one, else the map\'s landing the first zone marked Plain EW holds): the Build moves its floor marker, the point over it, its icon and its trigger volumes with that landing, so it is placed with the landing zone, in the Landing zones view.');
       box.hidden = false;
       const row = text(box, 'div', '', 'row');
       button(row, 'Landing zones view', 'The Landing zones view (Shift+Z), where the landing the evac follows is moved and turned', () => setZonesShown(true));

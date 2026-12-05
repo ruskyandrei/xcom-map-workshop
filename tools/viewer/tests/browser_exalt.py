@@ -14,6 +14,11 @@ run through browser_smoke.py --only exalt on a server of its own, never the main
     reinforcement points Shift+clicked are picked together; their X arrow dragged moves both by the same whole tiles,
     one undo step; box select (Enter) takes the markers inside; [ and Mirror leave a mission's points, the hint saying
     why; Delete leaves them too.
+  - a mission level's own landing as a zone (Part B2, on the Police Station's data recovery): drawn in the Landing
+    zones view with the header's mission, picked by a click on its badge in the normal view with the Landing zones
+    switch; its panel says it is the mission's own landing and has no Long War or Plain EW tick and no copy; its arrow
+    dragged writes one zone naming the level (`mission`), the evac's marker following; a second move changes that zone;
+    As the level has it puts it back, the landing staying picked; Ctrl+Z.
   - on the Liquor Store, the flyout lists the wave sets by what starts each with their point counts; a row's click
     picks its points (ringed), Shift+click on another adds its; a reinforcement point's panel names its sets. An
     array's panel names the reinforcements it calls; Select its points picks them; another number written as its
@@ -86,6 +91,7 @@ def check_exalt(browser, url, open_viewer):
     page.close()
     result['police'] = police_station(browser, base, open_viewer, errors)
     result['liquor'] = liquor_store(browser, base, open_viewer, errors)
+    result['levelLanding'] = level_landing(browser, base, open_viewer, errors)
     assert not errors, errors
     return result
 
@@ -351,5 +357,72 @@ def liquor_store(browser, base, open_viewer, errors):
     assert 'drop-in point not copied' in hint_of(page), hint_of(page)
     keys(page, 'Control+z')
     out['arrays'] = len(arrays)
+    page.close()
+    return out
+
+
+BADGE_OF = """id => { let b = null; viewer.landingLayer.traverse(o => { if (o.userData.zoneBadge && o.parent?.userData.zoneId === id) b = o; });
+  return b && viewer.screenOf([b.position.x, b.position.z, b.position.y]); }"""
+
+
+def level_landing(browser, base, open_viewer, errors):
+    """A mission level's own landing as a zone (Part B2), on the Police Station's data recovery."""
+    page = open_viewer(browser, base + '?map=URB_PoliceStation', errors)
+    out = {}
+    assert page.evaluate('viewer.levelZones()') == []          # (the header's first mission, its abduction, brings none)
+    cnh = page.evaluate("viewer.headerMissions().find(m => m.label === 'Data recovery').value")
+    page.locator('#mission').select_option(cnh)
+    level = page.evaluate('viewer.levelZones()')
+    assert len(level) == 1 and level[0]['level'] == 'URB_PoliceStation_CNH' and not level[0]['saved'], level
+    lz = level[0]
+    zones = page.evaluate('viewer.zones()')
+    evac = lambda: next(s for s in spawns(page) if s['kind'] == 'evac')['at']      # noqa: E731
+    evac0 = evac()
+    # the normal view with the Landing zones switch: a click on its badge picks it
+    page.evaluate('viewer.setNormalZones(true)')
+    bw.look_at(page, lz['zone']['location'])
+    at = page.evaluate(BADGE_OF, lz['id'])
+    assert at, 'no badge for the level\'s landing'
+    page.mouse.click(*at)
+    assert page.evaluate('viewer.pickedZone()') == lz['id'] and not page.evaluate('viewer.zonesOn()'), page.evaluate('viewer.pickedZone()')
+    page.evaluate('viewer.setZonesShown(true)')
+    page.evaluate('id => viewer.pickZone(id)', lz['id'])
+    assert page.locator('#landingTitle').text_content() == "Data recovery's own landing"
+    info = page.locator('#landingInfo').text_content()
+    assert "the squad lands here on that mission; Long War's lines are not used on it" in info, info
+    assert page.locator('#landingPanel .landingusers').is_hidden() and page.locator('#landingCopy').is_disabled()
+    assert page.locator('#landingDelete').is_disabled() and page.locator('#landingPlay').is_hidden()
+    keys(page, 'Control+d')
+    assert page.evaluate('viewer.zones()') == zones and hint_of(page).startswith('Not copied'), hint_of(page)
+    # its arrow dragged: one zone naming the level, the evac following
+    snap0 = page.evaluate('viewer.gizmo.snap')
+    page.evaluate("viewer.setSnapMode('tile')")
+    bw.look_at(page, page.evaluate('viewer.zoneGizmo().at'))
+    depth = page.evaluate(DEPTH)
+    x, y, ux, uy = bc.arrow(page, page.evaluate('viewer.zoneGizmo().at'), 'viewer.zoneGizmo().axis')
+    page.mouse.move(x, y); page.mouse.down(); page.mouse.move(x + ux * 160, y + uy * 160, steps=10); page.mouse.up()
+    page.wait_for_timeout(150)
+    assert page.evaluate(DEPTH) == depth + 1
+    mine = [z for z in page.evaluate('viewer.zones()') if z.get('mission')]
+    assert len(mine) == 1 and mine[0]['mission'] == 'URB_PoliceStation_CNH' and set(mine[0]) == {'id', 'location', 'direction', 'kind', 'mission'}, mine
+    moved = mine[0]['location'][0] - lz['zone']['location'][0]
+    assert abs(moved) > 90 and abs(moved / 96 - round(moved / 96)) < 1e-3, mine
+    assert page.evaluate('viewer.pickedZone()') == mine[0]['id']
+    assert abs(evac()[0] - evac0[0] - moved) < 1e-2 and abs(evac()[1] - evac0[1]) < 1e-2, (evac0, evac())
+    assert 'Moved from where URB_PoliceStation_CNH has it' in page.locator('#landingInfo').text_content()
+    # a turn changes that zone, no second one
+    keys(page, ']')
+    mine = [z for z in page.evaluate('viewer.zones()') if z.get('mission')]
+    assert len(mine) == 1 and mine[0]['direction'] != lz['zone']['direction'], mine
+    # As the level has it: the zone gone, the landing still picked where the level has it
+    page.locator('#landingDelete').click()
+    assert not [z for z in page.evaluate('viewer.zones()') if z.get('mission')]
+    assert page.evaluate('viewer.pickedZone()') == lz['id'] and evac() == evac0, (page.evaluate('viewer.pickedZone()'), evac())
+    keys(page, 'Control+z')
+    assert len([z for z in page.evaluate('viewer.zones()') if z.get('mission')]) == 1
+    keys(page, 'Control+z', 'Control+z')
+    assert not [z for z in page.evaluate('viewer.zones()') if z.get('mission')] and evac() == evac0
+    page.evaluate('s => viewer.setSnapMode(s)', snap0)
+    out['moved'] = moved
     page.close()
     return out

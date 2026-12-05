@@ -61,7 +61,7 @@ export function createTestApi({ $, showOpen, precachePictures, pageTables, addVo
                                 takePickBox, updateTileGrid, volumeBox, wallHandlePoint, wallHandlesNow,
                                 wallState, world, zoneGizmo, zoneGizmoHelper, zoneHit, zoneProxy, zonesNow,
                                 copyPicks, deletePicks, editLevel, exaltOn, exaltServed, holdTilesOf, mirrorPicks, pickSpawns,
-                                pickWaveSet, pointsOntoMap, setExaltShown, setHoldOrder, togglePick, turnPicks }) {
+                                pickWaveSet, pointsOntoMap, setExaltShown, setHoldOrder, togglePick, turnPicks, zoneState }) {
   // Where a game point is drawn in the view's canvas, in client pixels (clientAt and screenOf). Not the handles'
   // projector, which gives null for a point outside the camera's depth range: a check clicks at, or reads, the point
   // it asked for wherever it is.
@@ -236,6 +236,9 @@ export function createTestApi({ $, showOpen, precachePictures, pageTables, addVo
                        return { ...s, markerAt: p ? [r.left + (p.x + 1) / 2 * r.width, r.top + (1 - p.y) / 2 * r.height] : null }; },
     dragTime: (time, heading) => { previewSun({ time, heading }); endSunEdit(true); },
     stage: () => stage, zones: () => zonesNow(), landingLines: () => landingLines,
+    // the mission levels' own landings shown as zones (the EXALT missions plan, B2): each one's id, level, whether a
+    // zone of the project's stands for it, and its zone
+    levelZones: () => zoneState().levels.map(l => ({ id: l.id, level: l.level, saved: l.saved, zone: structuredClone(l.zone) })),
     groundGrid: () => ({ shown: groundGrid.visible, ...groundGrid.userData, ground: groundHeight() }), pickZone, pickedZone: () => pickedZone,
     lastClearMs: () => lastClearMs, landingLayer, setZones, setZonesShown, zonesOn: () => zonesOn,
     normalZones: () => normalZones, setNormalZones,

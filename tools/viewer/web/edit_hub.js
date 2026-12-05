@@ -96,6 +96,7 @@ export const RUNS = {
   'zone-edit': [
     'ground-grid',   // clear_map.js: the ground grid, drawn again (the ground's height goes by the zones)
     'cutaway',       // cutaway.js: which pieces are drawn (a moved zone's own landing pieces are not)
+    'spawns',        // spawns_wiring.js: the markers, the evac's where the landing its mission uses puts it
   ],
   // A no-spawn volume's or hold area's box dragged by a face handle (buildings_wiring.js, whose handles they are: as the
   // handle moves, and once it is let go with no change).

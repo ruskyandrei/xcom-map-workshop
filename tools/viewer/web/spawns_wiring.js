@@ -47,6 +47,7 @@ import { addFacingPointer, addPlace, addTemplate, baseEditWords, boxMiddle, boxW
          ringSpawnMarker, shownEntries, SPAWN_COPY_KINDS, SPAWN_MARKER_SIZE, SPAWN_VALUE_KEYS, spawnEditable, spawnKey,
          spawnMoveWords, spawnNamed, spawnOverride, spawnRecords, titleOf, volumePlace } from './spawns_view.js';
 import { addedArray, addedArrayRecord, movedAdded, sizedByBox, streamEntry, streamOverride } from './stream_records.js';
+import { follow, landingUsed } from './spawns.js';
 import { waveSetPoints } from './missions.js';
 import { forget, recall, remember } from './storage.js';
 import { plural, short, text } from './dom_words.js';
@@ -506,8 +507,18 @@ export function createSpawnsWiring({ $, boxEdgeAt, camera, controls, copyPicks, 
   // where its map has it
   // (a no-spawn volume's: its box's middle)
   // (a no-spawn volume's or a hold area's: its box's middle)
+  // (the evac's: where the landing its mission uses puts it: evacAt)
   const spawnAt = e => ((e.record.kind === 'noSpawn' && (e.record.box || missionMoveOf(e.stream, e.record.actor)?.box)) || sizedByBox(e.record)
-    ? boxMiddle(spawnBoxNow(e)) : missionAt(e.stream, e.record));
+    ? boxMiddle(spawnBoxNow(e)) : e.record.kind === 'evac' ? evacAt(e) : missionAt(e.stream, e.record));
+  // The evac's marker (B1, B2): its floor marker turned about the frame of the landing its mission uses as that
+  // landing's zone moves it (spawns.js landingUsed and follow, the twins of stream_edits.py landing_used and
+  // spawns.py follow): the level's own landing where it brings one, else the map's landing the first zone marked
+  // Plain EW holds
+  function evacAt(e) {
+    const at = missionAt(e.stream, e.record), st = data ? zoneState() : null;
+    const frame = st ? landingUsed(e.stream, levelOf(data, e.stream), st.zones, st.own, data.tileGrid?.origin?.[2] ?? null) : null;
+    return frame ? follow(frame, at).location : at;
+  }
   // the spawn points the panel turns: a drop-in point's facing picks the side its units drop from (a unit dropped from a
   // height, as a wave's are from 768 up, starts a tile behind it and lands on it facing its way:
   // XGAISpawnMethod_DropIn.OnActivate_UpdateSpawnPoint, XComWaveSystem's DropHeight); a pod's only says where on a ring
@@ -1129,6 +1140,8 @@ export function createSpawnsWiring({ $, boxEdgeAt, camera, controls, copyPicks, 
   onHub('mission', 'spawns', () => { refreshSpawnMarkers(); placeMissionGizmo(); });
   // A no-spawn volume's box dragged by a face handle (the edit hub's spawn-box run): the markers.
   onHub('spawn-box', 'spawns', () => { refreshSpawnMarkers(); });
+  // (the zones changed: the evac follows the landing its mission uses)
+  onHub('zone-edit', 'spawns', () => { refreshSpawnMarkers(); });
 
   return { addedTemplateOf, arrayTemplate, baseSpawnOf, bombHelperFix, boxEdit, boxEdited, copySpawn, spawnClip, deleteSpawn,
            deletedMoves, editBaseSpawn, editedCopies, editLevel, levelArray, mirrorSpawn, movedPicks, movePicks, pickSpawns,

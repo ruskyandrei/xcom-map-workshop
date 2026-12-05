@@ -142,17 +142,21 @@ export function samePlace(a, b, slack = SAME_PLACE) {
   const pa = place(a).soldiers, pb = place(b).soldiers;
   return pa.every((p, k) => p.location.every((v, j) => Math.abs(v - pb[k].location[j]) <= slack));
 }
+/** A landing (a landing_metadata record) as a zone: { zone, group, frame, landing }, its frame's zone, or for a
+ *  landing with no frame its fitted zone (fitZone, on a grid whose bottom is `bottom`) with frame null and fitted true;
+ *  null with neither. */
+export function landingOwn(l, bottom = null) {
+  const frame = l?.actors?.find(a => a.role === 'frame');
+  if (frame) return { zone: zoneOfFrame(frame.location, frame.rotation[1]), group: l.group, frame: frame.path, landing: l };
+  const zone = fitZone(l?.actors, bottom);
+  return zone ? { zone, group: l.group, frame: null, landing: l, fitted: true } : null;
+}
 /** The map's own landings as zones (export 22's `landings`, else its drop zone frames by actor name; spawns.py
  *  own_landings): [{ zone, group, frame, landing }]; a landing with no frame (fitZone) has frame null and fitted true. */
 export function ownLandings(scene) {
   if (Array.isArray(scene.landings)) {
     const bottom = scene.tileGrid?.origin?.[2] ?? null;
-    return scene.landings.map(l => {
-      const frame = l.actors?.find(a => a.role === 'frame');
-      if (frame) return { zone: zoneOfFrame(frame.location, frame.rotation[1]), group: l.group, frame: frame.path, landing: l };
-      const zone = fitZone(l.actors, bottom);
-      return zone ? { zone, group: l.group, frame: null, landing: l, fitted: true } : null;
-    }).filter(Boolean);
+    return scene.landings.map(l => landingOwn(l, bottom)).filter(Boolean);
   }
   const seen = new Set();
   return (scene.objects ?? []).filter(o => o.layer === 'base' && String(o.archetype ?? '').split('.').at(-1) === 'SoldierSpawns_DrpshipVol_12Arc0')
@@ -197,4 +201,48 @@ export function startingZones(own, lines, makeId) {
   }
   lines.forEach((l, i) => { if (!used.has(i)) out.push({ id: makeId(), ...l }); });
   return out;
+}
+
+// ---------------------------------------------------------------- a landing's move and what follows it (the EXALT
+// missions plan, B1 and B2; spawns.py frame_of, landing_move's frame, follow and stream_edits.py landing_used)
+/** A yaw in (-32768, 32768] (spawns.py norm). */
+export const norm = yaw => { const t = ((Math.round(yaw) % 65536) + 65536) % 65536; return t > 32768 ? t - 65536 : t; };
+/** A landing's frame as [location, yaw]: its drop zone frame's, or for a landing with none where its fitted zone puts
+ *  one (on a grid whose bottom is `bottom`); null with neither (spawns.py frame_of). */
+export function frameOf(landing, bottom = null) {
+  const frame = (landing?.actors ?? []).find(a => a.role === 'frame');
+  if (frame) return [[...frame.location], frame.rotation[1]];
+  const zone = fitZone(landing?.actors, bottom);
+  if (!zone) return null;
+  const f = place(zone).frame;
+  return [f.location, f.yaw];
+}
+/** The rigid move of a landing's frame to `zone` (spawns.py landing_move's `frame`): { old: [location, yaw], new:
+ *  [location, yaw] }, or null where the zone leaves the landing where it stands (landingUnmoved) or it has no frame to
+ *  move from. */
+export function frameMove(landing, zone, bottom = null) {
+  const here = frameOf(landing, bottom), own = landingOwn(landing, bottom);
+  if (!here || !zone || !own || landingUnmoved(zone, own)) return null;
+  const at = place(zone).frame;
+  return { old: here, new: [at.location, yawOf(zone.direction)] };
+}
+/** Where a thing at (location, rotation) goes when the landing it stands by moves by `frame` (frameMove's): turned
+ *  about the frame by the frame's turn, as the grounded Skyranger is (spawns.py follow). { location, rotation } */
+export function follow(frame, location, rotation = [0, 0, 0]) {
+  const [[f0, y0], [f1, y1]] = [frame.old, frame.new];
+  const d = turn([0, 1, 2].map(j => location[j] - f0[j]), y1 - y0);
+  return { location: [0, 1, 2].map(j => Math.round((f1[j] + d[j]) * 1e4) / 1e4), rotation: [rotation[0], norm(rotation[1] + y1 - y0), rotation[2]] };
+}
+/** The frame move of the landing a mission level's evac follows (stream_edits.py landing_used): the level's own
+ *  first landing moved to the zone that names the level (`mission`), where it brings one; else the map's first own
+ *  landing moved to the zone that holds it (ownSlots' first: the zone marked Plain EW); null where it doesn't move.
+ *  `level`: the level's export entry (streams[name] or a donor), `zones`: the project's zones, `own`: ownLandings'. */
+export function landingUsed(name, level, zones, own, bottom = null) {
+  if (level?.landings?.length) {
+    const zone = (zones ?? []).find(z => z.mission === name);
+    return zone ? frameMove(level.landings[0], zone, bottom) : null;
+  }
+  if (!zones?.length) return null;
+  const slots = ownSlots(zones, own.length), landing = own[0]?.landing;
+  return slots.length && landing ? frameMove(landing, zones[slots[0]], bottom) : null;
 }
