@@ -162,10 +162,12 @@ import settings
 #     (`streams[<name>].landings`, read as the map's are: scene_metadata.landing_metadata)
 # 55: every added kind's donor in `donors` (missions.donor_streams: the EXALT kinds' with their wave sets and landings,
 #     the EXALT missions plan, Part E); an export 54 made before has the bomb's alone
+# 56: each wave group's units and how they come (`waveSets[].waves[].groups[]`: units, method dropIn or walkIn,
+#     dropHeight: mission_metadata.spawn_method), for the EXALT view's stages (private/plans/todo/exalt-stages-plan.md)
 # The library's pieces are not kept by this version (since 24 November 2026: library.piece_folder): a change here to
 # what a piece of another map carries (its meshes, materials or textures as written, or a field of its record) raises
 # library.PIECE_VERSION as well, and tests/test_piece_version.py's fingerprints are written again.
-EXPORT_VERSION = 55
+EXPORT_VERSION = 56
 LIGHT_METADATA_VERSION = 1
 # What reading one piece, texture, record or streamed package of a damaged or modded package can raise, caught alike by
 # every per-piece guard of the export so one unreadable actor never ends the whole map's (review finding 50): the

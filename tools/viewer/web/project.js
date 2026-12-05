@@ -27,8 +27,9 @@ import { validLadder } from './ladder_path.js';
 // { kind: 'ladder', version } with `ladder` { type, height }: ladder_path.js; the invisible ladder plan); 16: a mission
 // level's objects edited further (a stream override's `box` and `values`, an added record of `kind` 'radar' copying a
 // level's array, a landing zone's `mission` naming the mission level whose own landing it stands for; the EXALT
-// missions plan). A project of schema 1 to 15 opens, and saves as 16.
-export const SCHEMA = 'xcom-map-workshop/project', SCHEMA_VERSION = 16;
+// missions plan); 17: a reinforcement point added to one of an EXALT level's wave sets (an added record of `kind`
+// 'dropIn' with its `stage` { system, set }; the EXALT stages plan). A project of schema 1 to 16 opens, and saves as 17.
+export const SCHEMA = 'xcom-map-workshop/project', SCHEMA_VERSION = 17;
 
 // Poses as saved: game units to 1/10000, rotators in native units (65536 a turn), whole where they are within 1/1000.
 export const tidyLocation = v => Number(v.toFixed(4)) + 0;

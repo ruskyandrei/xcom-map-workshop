@@ -3,7 +3,7 @@
 // ADDED_KINDS), and the project's missions in its state (project.js). Run: node tools/viewer/tests/missions_test.mjs
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { ADDED_KINDS, addedMission, arraySetNumber, carriedMapInfo, EXALT_KINDS, exaltKind, kindKey, mapInfoRecord, mapInfoWords,
+import { ADDED_KINDS, addedMission, arraySetNumber, STAGE_USUAL, stageColour, stageType, stageUnits, stageWhen, stageWords, carriedMapInfo, EXALT_KINDS, exaltKind, kindKey, mapInfoRecord, mapInfoWords,
          missionNote, missionTypes, pointSetsWords, servesExalt, tidyMapInfo, validMapInfo, waveSetPoints, waveSetWords,
          zoneServes } from '../web/missions.js';
 import { sortState, stateKey } from '../web/project.js';
@@ -112,4 +112,31 @@ assert.deepEqual(waveSetPoints(null), []);
 assert.equal(pointSetsWords(P(2), [turns, relay]), 'By turns (waves 1 and 2); After EXALT takes the first hold area (wave 1)');
 assert.equal(pointSetsWords(P(9), [turns, relay]), 'After EXALT takes the first hold area (wave 1)');
 assert.equal(pointSetsWords(P(7), [turns, relay]), '');
+
+// ---- a wave set as a stage (the EXALT stages plan, B3): its words and kind (wave_set_cases.json's `stages`, the cases
+// missions.py stage_words passes too), colour, usual count, when its waves come and how many units
+const stageCases = JSON.parse(readFileSync(new URL('./wave_set_cases.json', import.meta.url), 'utf8')).stages;
+assert.ok(stageCases.length >= 6);
+for (const c of stageCases) {
+  assert.equal(stageWords({ event: c.event, disable: c.disable }), c.words, String(c.event));
+  assert.equal(stageType({ event: c.event, disable: c.disable }), c.type, String(c.event));
+}
+const group = (units, extra = {}) => ({ points: [], origins: [], units, method: 'dropIn', dropHeight: 768, ...extra });
+const first = { system: 'XComWaveSystem_0', set: 1, event: null, disable: 'TransmitterCaptured',
+                waves: [{ turn: 2, groups: [group(3)] }, { turn: 4, groups: [group(4)] }, { turn: 6, groups: [group(3)] }] };
+const after = { system: 'XComWaveSystem_0', set: 2, event: 'TransmitterCaptured', disable: 'DataRelayCaptured',
+                waves: [{ turn: 0, groups: [group(1), group(1), group(1)] }, { turn: 2, groups: [group(2), group(1), group(1)] }] };
+assert.equal(stageWhen(first), 'turns 2, 4 and 6');
+assert.equal(stageWhen(after), 'at once and 2 turns later');
+assert.equal(stageUnits(first), '3 to 4 units each');
+assert.equal(stageUnits(after), '3 to 4 units each');
+assert.equal(stageUnits({ waves: [{ turn: 0, groups: [group(2)] }] }), '2 units');
+assert.equal(stageUnits({ waves: [{ turn: 0, groups: [{ points: [] }] }] }), '');       // (an export before 56: no units read)
+assert.deepEqual([stageColour(first), stageColour(after)], ['#ffb454', '#ff5a5a']);
+assert.deepEqual(STAGE_USUAL.first, [18, '11 to 24']);
+// a covert extraction under Long War's clock (F-340): set i from turn 18 - 3i on Normal, every third turn
+const array4 = { system: 'XComWaveSystem_0', set: 5, event: 'SpawnArray4Reinforcements', disable: null, waves: [{ turn: 0, groups: [group(2)] }] };
+assert.equal(stageWhen(array4, { clock: true }), 'from turn 6, every 3rd turn');
+assert.equal(stageWhen({ ...array4, set: 1, event: null }, { clock: true }), 'from turn 18, every 3rd turn');
+assert.equal(stageColour(array4), '#ff9f43');
 console.log('missions_test: ok');

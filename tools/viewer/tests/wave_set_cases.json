@@ -8,5 +8,15 @@
     {"event": "SpawnArray2Reinforcements", "words": "Array 2's reinforcements"},
     {"event": "SpawnArray12Reinforcements", "words": "Array 12's reinforcements"},
     {"event": "SeqEvent_RemoteEvent_0", "words": "When SeqEvent_RemoteEvent_0 fires"}
+  ],
+  "aboutStages": "A wave set as a stage of an EXALT mission (the EXALT stages plan, B3): the cases missions.py stage_words and web/missions.js stageWords (and stageType) both pass. `event` and `disable` are the set's starting and stopping events.",
+  "stages": [
+    {"event": null, "disable": "TransmitterCaptured", "words": "While EXALT hacks hold area 1", "type": "first"},
+    {"event": null, "disable": null, "words": "By turns", "type": "turns"},
+    {"event": "StartWaveSpawner", "disable": null, "words": "By turns", "type": "turns"},
+    {"event": "TransmitterCaptured", "disable": "DataRelayCaptured", "words": "After EXALT takes hold area 1", "type": "after"},
+    {"event": "DataRelayCaptured", "disable": null, "words": "After EXALT takes hold area 2", "type": "after"},
+    {"event": "SpawnArray3Reinforcements", "disable": null, "words": "Array 3's", "type": "array"},
+    {"event": "SeqEvent_RemoteEvent_0", "disable": null, "words": "When SeqEvent_RemoteEvent_0 fires", "type": "other"}
   ]
 }

@@ -26,8 +26,15 @@ And, from the compiler's landing zones (Part B), a mission level's landing:
   CIN_FastropeIntros, F-328).
 
 And for an added data recovery or covert extraction (Part E, donors): the donor level's rebuild volumes out of its copy,
-the map's own landings tagged `deleteme` (the spec's `retag`) so that the donor's landing plays, and warnings while
-the donor's landing has no zone or a kept EXALT mission would lose its landing.
+the map's own landings tagged `deleteme` (the spec's `retag`) so that the donor's landing plays, and a warning where a
+kept EXALT mission would lose its landing.
+
+And the EXALT stages plan (private/plans/todo/exalt-stages-plan.md, Part C): a reinforcement point added to one of an
+EXALT level's wave sets (stream_add: an added record of kind `dropIn` copying one of the level's drop-in points, with
+its `stage`), and every EXALT mission the variant keeps or adds held to the minimum it needs to play (exalt_check: the
+Build refuses below it, error mission-exalt-needs). An added mission's donor parts left unplaced go out of its level's
+copy (its reinforcement points and arrays), and a stage whose points the project changes gets its lists written anew
+(the spec's streamWaves: stream_copy.py --waves).
 
 A StreamEdits works for one Compiler: it reads the export and the document from it, and says what it finds through its
 error, warn and note, so the report is the compiler's. What it shares with the compiler (ACTOR_NAME, finite, short) it
@@ -45,9 +52,13 @@ BOX_CLASSES = {'XComCapturePointVolume': 'a hold area', 'TriggerVolume': 'a trig
 TURNS_RANGE = (1, 9)        # a hold area's turns to capture the editor offers (2 by the class, 2 or 3 in the game's levels)
 SEQUENCES = (0, 1)          # the two hold areas' order: the script names two (plan, section 12: a third is left out)
 ARRAY_SET = re.compile(r'^SpawnArray(\d+)Reinforcements$')
-# arrays a kind needs to play: a covert extraction switches some on as objectives at random and needs at least two
-# (plan 3.3; the reads' A-R3 sets it); a data recovery switches all on, as jammers, and needs none
-ARRAYS_NEEDED = {'CovertOpsExtraction': 2}
+# arrays a kind needs to play: a covert extraction switches some on as objectives at random, which needs at least two,
+# and Long War switches three on (plan 3.3; the reads' A-R3); one Build plays under both, so three; a data recovery
+# switches all on, as jammers, and needs none. Below it the Build refuses (the EXALT stages plan, D3)
+ARRAYS_NEEDED = {'CovertOpsExtraction': 3}
+# what a project adds to a mission's level: an array (the EXALT missions plan, F1) or a reinforcement point of one of
+# its wave sets (the EXALT stages plan, A2), each copying one of the level's own of its kind
+ADD_KINDS = {'radar': 'an array', 'dropIn': 'a reinforcement point'}
 # D-3, D5: an array this many tiles across the floor from every point its reinforcements arrive at is noted (the game's
 # own 40 stand within 21.18: F-329)
 ARRAY_REACH = 22
@@ -88,6 +99,11 @@ class StreamEdits:
         self.zone_moved = set()
         # the map's actors tagged `deleteme` for an added EXALT kind's level to remove (donors): the spec's retag
         self.retag = []
+        # {stream: [dict(name, stage: (system, set))]}: the reinforcement points added to a level's wave sets
+        self.points = {}
+        # {stream: [dict(system, set, points: [actor])]}: the stages whose lists the Build writes anew (exalt_check):
+        # the spec's streamWaves
+        self.waves = {}
 
     # ------------------------------------------------------------ an override's parts
     def box_of(self, rec, found, stream, name, where):
@@ -159,31 +175,37 @@ class StreamEdits:
     def keep_values(self, stream, name, values):
         self.values.setdefault(stream, {}).setdefault(name, {}).update(values)
 
-    # ------------------------------------------------------------ an array added
+    # ------------------------------------------------------------ an array or a reinforcement point added
     def stream_add(self, rec, where):
-        """An added array (`kind: radar`, `from` one of a mission level's arrays: {package, level: "stream", actor}),
-        cloned in the variant's copy of that level with its components, at its place (whole tiles: a mission's object),
-        with its own number (`values.array`) or its template's."""
+        """An added array or reinforcement point (`kind` radar or dropIn, ADD_KINDS; `from` one of a mission level's own
+        of that kind: {package, level: "stream", actor}), cloned in the variant's copy of that level with its
+        components, at its place (whole tiles: a mission's object). An array takes its own number (`values.array`) or
+        its template's; a point takes the wave set it serves (`stage`: {system, set}, one of its level's: stage_of),
+        whose lists the Build writes anew with it (exalt_check)."""
         out = rec['actor']
         name = short(out)
-        for f in sorted(set(rec) - {'id', 'actor', 'kind', 'from', 'location', 'rotation', 'values'}):
-            self.c.note('unknown-field', 'field %r is not part of an added array and is ignored' % f, **where)
+        kind = rec.get('kind')
+        what = ADD_KINDS[kind]
+        fields = {'id', 'actor', 'kind', 'from', 'location', 'rotation'} | ({'values'} if kind == 'radar' else {'stage'})
+        for f in sorted(set(rec) - fields):
+            self.c.note('unknown-field', 'field %r is not part of %s added and is ignored' % (f, what), **where)
         src = rec.get('from')
         if not (isinstance(src, dict) and src.get('level') == 'stream' and isinstance(src.get('package'), str)):
-            self.c.error('malformed', '%s is an added array, so it copies one of a mission level\'s arrays: {package, '
-                         'level: "stream", actor}' % name, **where)
+            self.c.error('malformed', '%s is %s added, so it copies one of a mission level\'s own: {package, level: '
+                         '"stream", actor}' % (name, what), **where)
             return
         stream = src['package']
         info, donor = self.c.stream_info(stream)
         if donor is not None and donor not in self.c.added_kinds():
-            self.c.error('stream-donor', '%s copies an array of %s, the level an added %s takes its objects from: only a '
+            self.c.error('stream-donor', '%s copies one of %s, the level an added %s takes its objects from: only a '
                          'project that adds that mission adds to it' % (name, stream, missions.label(donor).lower()), **where)
             return
         found = next((o for o in (info or {}).get('missionObjects') or [] if o.get('actor') == src.get('actor')), None) \
             if isinstance(info, dict) and info.get('kind') == 'mission' else None
-        if found is None or found.get('kind') != 'radar':
-            self.c.error('stream-actor', '%s copies %s, which is no array of %s in the export' % (
-                name, short(str(src.get('actor'))), stream), stream=stream, **where)
+        if found is None or found.get('kind') != kind:
+            self.c.error('stream-actor', '%s copies %s, which is no %s of %s in the export' % (
+                name, short(str(src.get('actor'))), 'array' if kind == 'radar' else 'reinforcement point', stream),
+                stream=stream, **where)
             return
         if not isinstance(rec.get('id'), str) or not rec['id']:
             self.c.error('malformed', '%s has no id' % name, **where)
@@ -191,43 +213,136 @@ class StreamEdits:
         location, rotation = rec.get('location'), rec.get('rotation')
         if not (finite(location, 3) and isinstance(rotation, list) and len(rotation) == 3
                 and all(isinstance(v, int) and not isinstance(v, bool) for v in rotation)):
-            self.c.error('malformed', 'an added array needs a location of three numbers and a rotation of three whole '
-                         'numbers', stream=stream, **where)
+            self.c.error('malformed', '%s added needs a location of three numbers and a rotation of three whole '
+                         'numbers' % (what[0].upper() + what[1:]), stream=stream, **where)
             return
-        values = {}
-        if 'values' in rec:
+        values, stage = {}, None
+        if kind == 'radar' and 'values' in rec:
             values = self.values_of(rec, found, stream, info, name, where)
             if values is False:
+                return
+        if kind == 'dropIn':
+            stage = self.stage_of(rec.get('stage'), info)
+            if stage is None:
+                sets = ['%s set %d' % (s.get('system'), s.get('set')) for s in info.get('waveSets') or []]
+                self.c.error('malformed', '%s: a reinforcement point added serves one of its level\'s wave sets, `stage`: '
+                             '{system, set} (%s), not %s' % (name, ', '.join(sets) or 'this level has none',
+                                                              rec.get('stage')), stream=stream, **where)
                 return
         add = dict(name=name, source=short(found['actor']), location=[float(v) for v in location],
                    rotation=[int(v) for v in rotation], **({'values': values} if values else {}))
         self.adds.setdefault(stream, []).append(add)
-        self.added.setdefault(stream, []).append(dict(add, id=rec['id'], actor=out, template=found))
+        self.added.setdefault(stream, []).append(dict(add, id=rec['id'], actor=out, template=found,
+                                                      **({'stage': stage} if stage else {})))
+        if stage:
+            self.points.setdefault(stream, []).append(dict(name=name, stage=stage))
         self.c.entities.append(dict(kind='add', entity=out, id=rec['id'], op='stream', stream=stream,
-                                    template=found['actor'], location=add['location'], rotation=add['rotation']))
+                                    template=found['actor'], location=add['location'], rotation=add['rotation'],
+                                    **({'stage': list(stage)} if stage else {})))
 
-    # ------------------------------------------------------------ checks
-    def arrays_check(self):
-        """A warning (mission-arrays) for a mission level of a kind that needs arrays (ARRAYS_NEEDED) left with fewer
-        than it needs after the project's deletes and adds."""
-        kinds = {}
+    @staticmethod
+    def stage_of(stage, info):
+        """A point's `stage` ({system, set}) as (system, set) where its level has that wave set, else None."""
+        if not isinstance(stage, dict) or set(stage) != {'system', 'set'}:
+            return None
+        system, number = stage.get('system'), stage.get('set')
+        if not isinstance(system, str) or not isinstance(number, int) or isinstance(number, bool):
+            return None
+        found = any(s.get('system') == system and s.get('set') == number for s in (info or {}).get('waveSets') or [])
+        return (system, number) if found else None
+
+    # ------------------------------------------------------------ an EXALT mission's minimum (the EXALT stages plan)
+    def exalt_check(self):
+        """Each data recovery or covert extraction the variant keeps or adds, held to what it needs to play (the EXALT
+        stages plan, section 2: exalt_needs), its unplaced donor parts hidden and its changed stages' lists written
+        anew; then each covert extraction's arrays far from their reinforcements noted (array_reach). One check a
+        level, under the first mission that streams it."""
         found = [m for m in self.c.scene.get('missions') or [] if isinstance(m, dict)]
+        seen = set()
         for label, index, name, _ in self.c.mission_edits.kept_streams():
             # (index: a kept record's place in the export's missions, or an added kind)
             kind = index if isinstance(index, str) else (
                 found[index].get('kind') or found[index].get('type') if 0 <= index < len(found) else None)
+            if kind not in EXALT_KINDS or name in seen:
+                continue
+            seen.add(name)
+            added = isinstance(index, str)
+            where = dict(mission=label, missionKind=index) if added else dict(mission=label, missionIndex=index)
+            info = self.c.stream_info(name)[0] or {}
+            self.exalt_needs(label, kind, name, info, added, where)
             if kind in ARRAYS_NEEDED:
-                kinds.setdefault(name, (kind, label))
-        for stream, (kind, label) in sorted(kinds.items()):
-            info = self.c.stream_info(stream)[0] or {}
-            arrays = [o for o in info.get('missionObjects') or [] if o.get('kind') == 'radar']
-            gone = self.c.stream_hides.get(stream) or set()
-            left = sum(1 for o in arrays if short(o['actor']) not in gone) + len(self.adds.get(stream) or [])
-            if left < ARRAYS_NEEDED[kind]:
-                self.c.warn('mission-arrays', '%s: %d radar array%s left in %s, and the mission needs %d: it switches some '
-                            'on as its objectives' % (label, left, '' if left == 1 else 's', stream, ARRAYS_NEEDED[kind]),
-                            stream=stream, arrays=left)
-            self.array_reach(stream, label, info, arrays, gone)
+                arrays = [o for o in info.get('missionObjects') or [] if o.get('kind') == 'radar']
+                self.array_reach(name, label, info, arrays, self.c.stream_hides.get(name) or set())
+
+    def exalt_needs(self, label, kind, stream, info, added, where):
+        """An EXALT level against its minimum (error mission-exalt-needs, one a part; the page's list says the same,
+        exalt_list.js):
+        - an added mission: its landing placed (a zone for its donor's landing), each hold area of a data recovery
+          placed (moved or sized), the operative's start placed; its donor's arrays and reinforcement points that are
+          not placed go out of its level's copy (hides): nothing of the donor's stands where its own map has it (D2);
+        - a kept mission: none of those deleted;
+        - a covert extraction: at least ARRAYS_NEEDED arrays (its own placed or kept, and those added); a kept one only
+          where the project's deletes leave fewer than it had;
+        - each wave set of the level at least one point: its own points kept (an added mission's: placed) and those
+          added to it (stream_add); a kept one's set only where it had a point.
+        A stage gets its lists written anew (self.waves) where the project changes its points: every stage of an added
+        mission, a kept mission's where a point is added to it or one of its own deleted."""
+        objects = [o for o in info.get('missionObjects') or [] if isinstance(o, dict)]
+        gone = self.c.stream_hides.get(stream) or set()
+        moved = {m['actor'] for m in self.c.stream_moves.get(stream) or []} | {a for s, a in self.zone_moved if s == stream}
+        name = lambda o: short(str(o.get('actor')))  # noqa: E731
+        placed = lambda o: name(o) in moved and name(o) not in gone  # noqa: E731
+        kept = lambda o: placed(o) if added else name(o) not in gone  # noqa: E731
+
+        def need(part, why):
+            self.c.error('mission-exalt-needs', '%s: %s' % (label, why), stream=stream, part=part, **where)
+
+        if added and info.get('landings') and stream not in self.levels:
+            need('landing', "its landing is not placed: put it on the map (Place in the EXALT view's list, or a zone for "
+                            "%s's landing in the Landing zones view)" % stream)
+        if kind == 'CaptureAndHold':
+            areas = sorted((o for o in objects if o.get('actorClass') == 'XComCapturePointVolume' and o.get('box')
+                            and o.get('group') != 'evac'),
+                           key=lambda o: (((o.get('values') or {}).get('sequence') or {}).get('value') or 0, name(o)))
+            for k, o in enumerate(areas):
+                if not kept(o):
+                    need('hold:%d' % (k + 1), 'hold area %d is %s: a data recovery needs both its hold areas%s' % (
+                        k + 1, 'deleted' if name(o) in gone else 'not placed',
+                        '' if name(o) in gone else " (Place in the EXALT view's list puts it on the map)"))
+        operatives = [o for o in objects if o.get('kind') == 'operative']
+        if operatives and not any(kept(o) for o in operatives):
+            need('operative', "the operative's start is %s: without it the game brings no operative%s" % (
+                'deleted' if all(name(o) in gone for o in operatives) and not added else 'not placed',
+                " (Place in the EXALT view's list puts it on the map)" if added else ''))
+        arrays = [o for o in objects if o.get('kind') == 'radar']
+        added_arrays = [a for a in self.added.get(stream) or [] if a['template'].get('kind') == 'radar']
+        points = [o for o in objects if o.get('kind') == 'dropIn']
+        if added:
+            hide = [name(o) for o in arrays + points if not placed(o) and name(o) not in gone]
+            if hide:
+                self.c.stream_hides.setdefault(stream, set()).update(hide)
+                self.c.note('mission-exalt-unplaced', "%s: %d of %s's arrays and reinforcement points that are not "
+                            "placed are taken out of its copy: nothing of it stands where its own map has it" % (
+                                label, len(hide), stream), stream=stream, parts=len(hide), **where)
+        left = sum(1 for o in arrays if kept(o)) + len(added_arrays)
+        if kind in ARRAYS_NEEDED and left < ARRAYS_NEEDED[kind] and (added or left < len(arrays)):
+            need('arrays', '%d radar array%s, and a covert extraction needs %d: it switches some on as its objectives '
+                           '(Long War three, plain Enemy Within two)' % (left, '' if left == 1 else 's', ARRAYS_NEEDED[kind]))
+        mine = self.points.get(stream) or []
+        rows = []
+        for s in info.get('waveSets') or []:
+            stage = (s.get('system'), s.get('set'))
+            own = sorted({short(p) for w in s.get('waves') or [] for g in w.get('groups') or [] for p in g.get('points') or []})
+            by_name = {name(o): o for o in points}
+            keep = [p for p in own if p in by_name and kept(by_name[p])] if added else [p for p in own if p not in gone]
+            new = [a['name'] for a in mine if a['stage'] == stage]
+            if not keep and not new and (added or own):
+                need('stage:%s:%d' % stage, '%s has no reinforcement point: its waves would bring nobody, so place at '
+                                            'least one (the + on its row in the EXALT view\'s list)' % missions.stage_words(s))
+            if added or new or len(keep) < len(own):
+                rows.append(dict(system=stage[0], set=stage[1], points=keep + new))
+        if rows and not any(e.get('code') == 'mission-exalt-needs' and e.get('stream') == stream for e in self.c.errors):
+            self.waves[stream] = rows
 
     def array_reach(self, stream, label, info, arrays, gone):
         """D-3: a note (mission-array-far) for each array of a covert extraction's level, as the project leaves it (moved,
@@ -397,7 +512,7 @@ class StreamEdits:
                 continue
             if self.level_landings(name):
                 seen.add(label)
-                # (an added kind's donor landing with no zone: donors() warns, mission-donor-place)
+                # (an added kind's donor landing with no zone: the minimum's error, exalt_needs)
                 if name not in self.levels and isinstance(index, int):
                     self.c.note('landing-exalt', "%s: the squad lands at %s's own landing whatever the landing zones do: "
                                 "move it in the Landing zones view" % (label, name), stream=name, mission=label)
@@ -421,8 +536,8 @@ class StreamEdits:
         the project moves; the map's own landings and their grounded Skyrangers tagged `deleteme` in the variant
         (self.retag, the spec's `retag`), which every EXALT level's script removes as it loads, so that the donor's
         landing is the one that plays (F-328: a note, mission-donor-landing); a warning (mission-donor-landing) for a
-        kept EXALT mission whose level brings no landing, which would then have none; a warning (mission-donor-place)
-        while no zone stands for the donor's landing."""
+        kept EXALT mission whose level brings no landing, which would then have none. (A donor's landing with no zone
+        is short of the minimum: exalt_needs.)"""
         kinds = sorted(k for k in self.c.added_kinds() if (missions.ADDED_KINDS.get(k) or {}).get('landing'))
         donors = self.c.scene.get('donors') or {}
         brought = []
@@ -442,11 +557,8 @@ class StreamEdits:
                 self.c.stream_hides.setdefault(stream, set()).update(rebuild)
             if donor.get('landings'):
                 brought.append((label, stream))
-                if stream not in self.levels:
-                    self.c.warn('mission-donor-place', "%s: the squad's landing still stands where %s has it: place it in "
-                                "the Landing zones view (a zone for %s's landing)" % (label, stream, stream),
-                                stream=stream, missionKind=kind)
-                else:
+                # (with no zone for it, the minimum's error says so: exalt_needs)
+                if stream in self.levels:
                     self.intro_apart(label, stream, kind)
         if not brought:
             return
@@ -517,7 +629,7 @@ class StreamEdits:
         return dict(min=[box['min'][k] + d[k] for k in range(3)], max=[box['max'][k] + d[k] for k in range(3)])
 
     def spec(self):
-        """The spec's streamValues, streamAdds and levelLandings, where there are any. levelLandings: {level: dict(zone
+        """The spec's streamValues, streamAdds, streamWaves (exalt_needs) and levelLandings, where there are any. levelLandings: {level: dict(zone
         (the zone's id) or None, frame (its landing's move) or None)} for every level of a kept record that brings its own
         landing, which the Build's fast-rope intro copy follows in place of the map's landing (F-328); retag (donors)."""
         out = {}
@@ -536,4 +648,6 @@ class StreamEdits:
                                    for s, vs in sorted(self.values.items())}
         if self.adds:
             out['streamAdds'] = {s: sorted(v, key=lambda a: a['name']) for s, v in sorted(self.adds.items())}
+        if self.waves:
+            out['streamWaves'] = {s: v for s, v in sorted(self.waves.items())}
         return out

@@ -129,6 +129,69 @@ export function pointSetsWords(actor, sets) {
   return parts.join('; ');
 }
 
+// ---------------------------------------------------------------- a wave set as a stage (the EXALT stages plan, B3)
+// The EXALT view's list shows an EXALT level's wave sets as the stages of its reinforcements: what each is called (its
+// event and the one that stops it: missions.py stage_words is the twin, tests/wave_set_cases.json's `stages` hold the
+// cases both pass), its colour (its points' markers and its row), how many points the game's own levels give a stage of
+// its kind (STAGE_USUAL: the twenty EXALT levels read, research/evidence/exalt-missions-census.json), when its waves come
+// and how many units they bring (export 56's groups).
+const STAGE_EVENTS = { TransmitterCaptured: 'After EXALT takes hold area 1', DataRelayCaptured: 'After EXALT takes hold area 2' };
+/** A wave set's kind of stage: 'first' (a data recovery's, from the start until EXALT takes hold area 1), 'after' (after
+ * EXALT takes a hold area), 'turns' (a covert extraction's by turns), 'array' (an array's), 'other'. */
+export function stageType(set) {
+  const event = set?.event ?? null;
+  if (event === null || event === 'StartWaveSpawner') return set?.disable === 'TransmitterCaptured' ? 'first' : 'turns';
+  if (STAGE_EVENTS[event]) return 'after';
+  return arraySetNumber(set) !== null ? 'array' : 'other';
+}
+/** A wave set's stage in words: "While EXALT hacks hold area 1", "After EXALT takes hold area 1", "By turns", "Array
+ * 2's", "When <event> fires". */
+export function stageWords(set) {
+  const type = stageType(set), event = set?.event ?? null;
+  if (type === 'first') return 'While EXALT hacks hold area 1';
+  if (type === 'turns') return 'By turns';
+  if (type === 'after') return STAGE_EVENTS[event];
+  if (type === 'array') return `Array ${arraySetNumber(set)}'s`;
+  return `When ${event} fires`;
+}
+/** The points a stage of each kind usually has on the game's own levels: [median, 'range'] (the census: a data
+ * recovery's first 11 to 24, its second 8 to 18; a covert extraction's by turns 4 to 16, an array's 3 to 6). */
+export const STAGE_USUAL = { first: [18, '11 to 24'], after: [12, '8 to 18'], turns: [12, '4 to 16'], array: [6, '3 to 6'], other: [6, '3 to 6'] };
+const ARRAY_COLOURS = ['#fd79a8', '#74b9ff', '#ffe066', '#ff9f43'];
+/** A stage's colour, as a '#rrggbb' text: a data recovery's first amber and its next red; a covert extraction's by
+ * turns pale, its arrays' rose, blue, yellow and orange by their number. */
+export function stageColour(set) {
+  const type = stageType(set);
+  if (type === 'first') return '#ffb454';
+  if (type === 'after') return set?.event === 'DataRelayCaptured' ? '#c56cf0' : '#ff5a5a';
+  if (type === 'turns') return '#e8eef2';
+  if (type === 'array') return ARRAY_COLOURS[(arraySetNumber(set) - 1) % ARRAY_COLOURS.length];
+  return '#b8c4cc';
+}
+const listWords = items => (items.length > 1 ? `${items.slice(0, -1).join(', ')} and ${items.at(-1)}` : `${items[0] ?? ''}`);
+/** When a stage's waves come, in words. A set that runs from the start: "turns 2, 4 and 6"; one an event starts: "at
+ * once and 2 turns later". `clock` (a covert extraction under Long War, F-340): its index in its system's sets switches it
+ * on at turn 18 - 3 * index on Normal (a turn sooner each difficulty step up: 19 - 3 * index - difficulty), and its waves
+ * come every third turn from there to turn 24: "from turn 6, every 3rd turn" (EXP-126 saw array 4's at turn 6). '' where
+ * it has no waves. */
+export function stageWhen(set, { clock = false } = {}) {
+  const waves = set?.waves ?? [];
+  if (clock && Number.isInteger(set?.set)) return `from turn ${18 - 3 * (set.set - 1)}, every 3rd turn`;
+  if (!waves.length) return '';
+  const turns = [...new Set(waves.map(w => w.turn ?? 0))].sort((a, b) => a - b);
+  if (set?.event == null || set.event === 'StartWaveSpawner') return `${turns.length > 1 ? 'turns' : 'turn'} ${listWords(turns)}`;
+  return listWords(turns.map(t => (t === 0 ? 'at once' : t === 1 ? 'a turn later' : `${t} turns later`)));
+}
+/** How many units a stage's waves bring (export 56's groups' units; '' with none read): "3 units", "3 units each",
+ * "3 to 4 units each". A group brings one a point at most (F-340). */
+export function stageUnits(set) {
+  const counts = (set?.waves ?? []).map(w => (w.groups ?? []).reduce((n, g) => n + (Number.isInteger(g.units) ? g.units : 0), 0));
+  if (!counts.length || !counts.some(Boolean)) return '';
+  const lo = Math.min(...counts), hi = Math.max(...counts), u = n => `${n} ${n === 1 ? 'unit' : 'units'}`;
+  if (counts.length === 1) return u(lo);
+  return lo === hi ? `${u(lo)} each` : `${lo} to ${u(hi)} each`;
+}
+
 /** A map info in words: 'abductions up to Moderate, no Hold the Line'. */
 export function mapInfoWords(info) {
   const words = [];

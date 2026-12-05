@@ -107,6 +107,19 @@ class StreamSpawns(unittest.TestCase):
         # each point of a set names that set in its referencedBy, as the export has listed them since 24
         named = {o['actor']: o['referencedBy'] for o in objects}
         self.assertTrue(all(any('set 3 ' in r for r in named[a]) for g in sets[2]['waves'][0]['groups'] for a in g['points']))
+        # export 56 (the EXALT stages plan): a group's units and how they come: the turns set drops in, each array's
+        # walks in from its origins
+        self.assertEqual([[(g['units'], g['method']) for w in s['waves'] for g in w['groups']] for s in sets],
+                         [[(2, 'dropIn'), (2, 'dropIn')]] + [[(2, 'walkIn')]] * 4)
+        self.assertEqual(sets[0]['waves'][0]['groups'][0]['dropHeight'], 768)
+        self.assertNotIn('dropHeight', sets[1]['waves'][0]['groups'][0])
+
+    def test_police_stations_wave_groups(self):
+        # export 56: the second set's three groups of one, two of them dropping from 192 up (F-340)
+        sets = mission_metadata.wave_sets(package('URB_PoliceStation_CNH'))
+        self.assertEqual([[sum(g['units'] for g in w['groups']) for w in s['waves']] for s in sets], [[3, 4, 3], [3, 4]])
+        self.assertEqual([g['dropHeight'] for g in sets[1]['waves'][0]['groups']], [192, 192, 768])
+        self.assertTrue(all(g['method'] == 'dropIn' for s in sets for w in s['waves'] for g in w['groups']))
 
     def test_hq_assaults_origin_points(self):
         objects = mission_metadata.mission_objects(package('EWI_HQAssault_Stream'))

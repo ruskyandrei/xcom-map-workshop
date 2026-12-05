@@ -1,7 +1,10 @@
 """The stream family (stream_edits.py, the EXALT missions plan, Parts B, C and F) on the compiler's mission scene: a hold
 area's box and values, an array's number, an array deleted below what a covert extraction needs, an array added, and
 the hold area's checks reading its box as the project leaves it; a mission level's own landing moved as a landing
-zone, the evac following the landing the mission uses, and the warning for a mission that lands where no zone says."""
+zone, the evac following the landing the mission uses, and the warning for a mission that lands where no zone says. And
+the EXALT stages plan's: each EXALT mission held to its minimum (error mission-exalt-needs), reinforcement points added
+to a stage, an added mission's unplaced donor parts out of its copy, and the stages' lists the Build writes anew
+(streamWaves)."""
 import copy
 from pathlib import Path
 import sys
@@ -114,12 +117,15 @@ class StreamEdits(unittest.TestCase, MissionScenes):
         # a data recovery's array has no number to give
         _, report = compile_project(self.doc([dict(target=stream('XComRadarArrayActor_0'), values=dict(array=1))]), self.s)
         self.assertEqual(codes(report), ['malformed'])
-        # three of the four deleted: one left, and a covert extraction switches none on below two (A-R3)
+        # two of the four deleted: two left, and Long War switches three on (A-R3): the Build refuses (the EXALT stages
+        # plan, D3); one deleted, three left
         gone = [dict(target=stream('XComRadarArrayActor_%d' % n), deleted=True) for n in (1, 2, 3)]
-        _, report = compile_project(self.doc(gone), s)
-        self.assertEqual(warned(report, 'mission-arrays'), ['mission-arrays'])
         _, report = compile_project(self.doc(gone[:2]), s)
-        self.assertEqual(warned(report, 'mission-arrays'), [])
+        self.assertEqual(codes(report), ['mission-exalt-needs'])
+        self.assertEqual(report['errors'][0]['part'], 'arrays')
+        self.assertIn('2 radar arrays', report['errors'][0]['message'])
+        _, report = compile_project(self.doc(gone[:1]), s)
+        self.assertTrue(report['ok'], report['errors'])
         # an evac trigger volume follows the landing: never sized by hand
         t = self.at(40, 5, 0.0)
         _, report = compile_project(self.doc([dict(target=stream('TriggerVolume_0'), box=[t[0] - 9, t[1] - 9, 0, t[0] + 9, t[1] + 9, 9])]), s)
@@ -147,13 +153,12 @@ class StreamEdits(unittest.TestCase, MissionScenes):
 
     def test_an_array_added(self):
         s = covert(self.s, self.at)
-        gone = [dict(target=stream('XComRadarArrayActor_%d' % n), deleted=True) for n in (1, 2, 3)]
+        gone = [dict(target=stream('XComRadarArrayActor_%d' % n), deleted=True) for n in (1, 2)]
 
         add = {'id': 'a1', 'actor': PL + 'XComRadarArrayActor_1_copy1', 'kind': 'radar', 'from': stream('XComRadarArrayActor_1'),
                'location': self.at(12, 12, -32.0), 'rotation': [0, 16384, 0], 'values': {'array': 3}}
         spec, report = compile_project(self.doc(gone, [add]), s)
-        self.assertTrue(report['ok'], report['errors'])
-        self.assertEqual(warned(report, 'mission-arrays'), [])        # the copy is the second array
+        self.assertTrue(report['ok'], report['errors'])        # the copy is the third array
         native = native_split(stream_only(spec))[1]
         self.assertEqual(native['streamAdds'], {'URB_Bar_CNH': [dict(
             name='XComRadarArrayActor_1_copy1', source='XComRadarArrayActor_1', location=self.at(12, 12, -32.0),
@@ -164,6 +169,68 @@ class StreamEdits(unittest.TestCase, MissionScenes):
             _, report = compile_project(self.doc((), [wrong]), s)
             self.assertEqual(len(codes(report)), 1, wrong)       # left out, with what is wrong said
             self.assertNotIn('streamAdds', native_split(stream_only(compile_project(self.doc((), [wrong]), s)[0]))[1])
+
+
+class KeptStages(unittest.TestCase, MissionScenes):
+    """The EXALT stages plan on a map's own data recovery (D8): its reinforcement points serve its wave sets as the
+    level has them; a point added to a stage, or one of a stage's deleted, writes that stage's lists anew; a stage left
+    with none, a hold area or the operative's start deleted, is short of the minimum."""
+    def setUp(self):
+        self.s, self.at = self.mission_scene()
+        level = self.s['streams']['URB_Bar_CNH']
+        level['missionObjects'].append(dict(level['missionObjects'][2], actor=PL + 'XComSpawnPoint_Alien_1', location=self.at(12, 12)))
+        group = lambda points: dict(points=[PL + p for p in points], origins=[], units=2, method='dropIn', dropHeight=768)  # noqa: E731
+        level['waveSets'] = [
+            dict(system='XComWaveSystem_0', set=1, event=None, disable='TransmitterCaptured', points=2,
+                 waves=[dict(turn=2, groups=[group(['XComSpawnPoint_Alien_0', 'XComSpawnPoint_Alien_1'])])]),
+            dict(system='XComWaveSystem_0', set=2, event='TransmitterCaptured', disable='DataRelayCaptured', points=1,
+                 waves=[dict(turn=0, groups=[group(['XComSpawnPoint_Alien_1'])])])]
+        self.doc = lambda overrides=(), added=(): document(list(overrides), list(added), missions=[dict(record=1)])
+        self.point = lambda n, stage, **more: dict(dict(  # noqa: E731
+            id='p%d' % n, actor=PL + 'XComSpawnPoint_Alien_0_copy%d' % n, kind='dropIn', **{'from': stream('XComSpawnPoint_Alien_0')},
+            location=self.at(20 + n, 20, 40.0), rotation=[0, 0, 0], stage=dict(system='XComWaveSystem_0', set=stage)), **more)
+
+    def test_as_the_level_has_them_nothing_is_written(self):
+        spec, report = compile_project(self.doc(), self.s)
+        self.assertTrue(report['ok'], report['errors'])
+        self.assertNotIn('streamWaves', native_split(stream_only(spec))[1])
+
+    def test_a_point_added_to_a_stage(self):
+        spec, report = compile_project(self.doc((), [self.point(1, 2)]), self.s)
+        self.assertTrue(report['ok'], report['errors'])
+        native = native_split(stream_only(spec))[1]
+        self.assertEqual(native['streamAdds']['URB_Bar_CNH'], [dict(name='XComSpawnPoint_Alien_0_copy1', source='XComSpawnPoint_Alien_0',
+                                                                   location=self.at(21, 20, 40.0), rotation=[0, 0, 0])])
+        # (only the stage it joins is written anew: the first keeps its own lists)
+        self.assertEqual(native['streamWaves'], {'URB_Bar_CNH': [dict(system='XComWaveSystem_0', set=2,
+                                                                      points=['XComSpawnPoint_Alien_1', 'XComSpawnPoint_Alien_0_copy1'])]})
+        self.assertEqual(next(e for e in report['entities'] if e.get('id') == 'p1')['stage'], ['XComWaveSystem_0', 2])
+        # a stage its level has not, or none, or a point that copies no drop-in point
+        for wrong in (self.point(1, 3), dict(self.point(1, 2), stage=None), dict(self.point(1, 2), stage=dict(system='XComWaveSystem_1', set=1)),
+                      self.point(1, 2, **{'from': stream('XComRadarArrayActor_0')})):
+            spec, report = compile_project(self.doc((), [wrong]), self.s)
+            self.assertEqual(len(codes(report)), 1, wrong)
+            self.assertNotIn('streamAdds', native_split(stream_only(spec))[1])
+
+    def test_a_stage_left_with_no_point(self):
+        gone = dict(target=stream('XComSpawnPoint_Alien_1'), deleted=True)
+        spec, report = compile_project(self.doc([gone]), self.s)
+        self.assertEqual(codes(report), ['mission-exalt-needs'])
+        self.assertEqual(report['errors'][0]['part'], 'stage:XComWaveSystem_0:2')
+        self.assertIn('After EXALT takes hold area 1 has no reinforcement point', report['errors'][0]['message'])
+        self.assertNotIn('mission-object-deleted', warned(report))      # (its stages are written anew without it)
+        # one put in its place: the first stage loses it, the second gets the new one
+        spec, report = compile_project(self.doc([gone], [self.point(1, 2)]), self.s)
+        self.assertTrue(report['ok'], report['errors'])
+        self.assertEqual(native_split(stream_only(spec))[1]['streamWaves']['URB_Bar_CNH'], [
+            dict(system='XComWaveSystem_0', set=1, points=['XComSpawnPoint_Alien_0']),
+            dict(system='XComWaveSystem_0', set=2, points=['XComSpawnPoint_Alien_0_copy1'])])
+
+    def test_a_hold_area_or_the_operatives_start_deleted(self):
+        for actor, part in (('XComCapturePointVolume_0', 'hold:1'), ('XComSpawnPoint_0', 'operative')):
+            _, report = compile_project(self.doc([dict(target=stream(actor), deleted=True)]), self.s)
+            self.assertEqual([e.get('part') for e in report['errors'] if e['code'] == 'mission-exalt-needs'], [part], actor)
+            self.assertIn('deleted', report['errors'][0]['message'])
 
 
 def landing_record(prefab, zone, names):
@@ -303,33 +370,84 @@ class AddedExalt(unittest.TestCase, MissionScenes):
             unitType=None, box=None, referencedBy=[], group=None, role=None), **more)
         home = dict(location=far(-30000, -30000, 64.0), direction='north')
         self.landing = landing_record('PrefabInstance_1', home, LEVEL_NAMES)
+        area = lambda n, x, seq: obj('XComCapturePointVolume_%d' % n, 'XComCapturePointVolume', 'capturePoint', far(x, -28000, 0.0),  # noqa: E731
+                                     group='capture:XComCapturePointVolume_%d' % n, role='volume',
+                                     box=dict(min=[x - 300, -28300, 0], max=[x + 300, -27700, 256]),
+                                     values=dict(sequence=dict(value=seq, **{'from': 'saved'})))
+        group = lambda points: dict(points=[PL + p for p in points], origins=[], units=3, method='dropIn', dropHeight=768)  # noqa: E731
         self.s['donors'] = {'CaptureAndHold': dict(
-            stream='URB_PoliceStation_CNH', package='URB_PoliceStation_CNH.upk', rebuildSpheres=[], waveSets=[],
+            stream='URB_PoliceStation_CNH', package='URB_PoliceStation_CNH.upk', rebuildSpheres=[],
+            waveSets=[dict(system='XComWaveSystem_0', set=1, event=None, disable='TransmitterCaptured', points=2,
+                           waves=[dict(turn=2, groups=[group(['XComSpawnPoint_Alien_3', 'XComSpawnPoint_Alien_4'])])]),
+                      dict(system='XComWaveSystem_0', set=2, event='TransmitterCaptured', disable='DataRelayCaptured', points=1,
+                           waves=[dict(turn=0, groups=[group(['XComSpawnPoint_Alien_4'])])])],
             landings=[self.landing], missionObjects=[
                 obj('XComSpawnPoint_7', 'XComSpawnPoint', 'operative', far(-29000, -29000), unitType=10),
                 obj('XComRadarArrayActor_0', 'XComRadarArrayActor', 'radar', far(-29500, -29000)),
                 obj('XComSpawnPoint_Alien_3', 'XComSpawnPoint_Alien', 'dropIn', far(-29000, -29500)),
                 obj('XComSpawnPoint_Alien_4', 'XComSpawnPoint_Alien', 'dropIn', far(-29100, -29500)),
+                area(1, -29000, 1), area(0, -27000, 0),
                 obj('XComRebuildWorldDataVolume_1', 'XComRebuildWorldDataVolume', 'rebuild', far(-29000, -29000))])}
-        self.doc = lambda zones=None, missions=None: document(
-            (), (), missions=missions or [dict(record=0), dict(kind='CaptureAndHold')],
+        self.doc = lambda zones=None, missions=None, overrides=(), added=(): document(
+            list(overrides), list(added), missions=missions or [dict(record=0), dict(kind='CaptureAndHold')],
             **({'landingZones': zones} if zones is not None else {}))
+        self.zone = dict(id='m', location=self.at(30, 20, 64.0), direction='east', mission='URB_PoliceStation_CNH')
+        police = lambda actor: stream(actor, 'URB_PoliceStation_CNH')  # noqa: E731
+        self.police = police
+        c, d = self.at(10, 10, 0.0), self.at(20, 10, 0.0)
+        # every part placed: both hold areas sized where they belong, the operative's start moved, a point added to
+        # each stage
+        self.placed = [dict(target=police('XComCapturePointVolume_0'), box=[c[0] - 336, c[1] - 288, 0, c[0] + 336, c[1] + 288, 256]),
+                       dict(target=police('XComCapturePointVolume_1'), box=[d[0] - 192, d[1] - 288, 0, d[0] + 192, d[1] + 288, 256]),
+                       dict(target=police('XComSpawnPoint_7'), location=self.at(12, 14), rotation=[0, 0, 0])]
+        self.points = [dict(id='p%d' % n, actor=PL + 'XComSpawnPoint_Alien_3_copy%d' % n, kind='dropIn',
+                            **{'from': police('XComSpawnPoint_Alien_3')}, location=self.at(25 + n, 25, 40.0), rotation=[0, 0, 0],
+                            stage=dict(system='XComWaveSystem_0', set=n)) for n in (1, 2)]
 
-    def test_a_data_recovery_added_where_its_donor_has_it(self):
+    def test_a_data_recovery_added_with_nothing_placed(self):
+        # the EXALT stages plan, D3: the Build refuses, naming each part short of the minimum (and no warnings of
+        # donor parts standing where Police Station has them: none is used there)
         spec, report = compile_project(self.doc(), self.s)
+        self.assertFalse(report['ok'])
+        self.assertIsNone(spec)
+        self.assertEqual(sorted(e['part'] for e in report['errors'] if e['code'] == 'mission-exalt-needs'),
+                         ['hold:1', 'hold:2', 'landing', 'operative', 'stage:XComWaveSystem_0:1', 'stage:XComWaveSystem_0:2'])
+        self.assertEqual(codes(report), ['mission-exalt-needs'] * 6)
+        self.assertEqual(warned(report, 'mission-donor'), [])
+        hold2 = next(e for e in report['errors'] if e['part'] == 'hold:2')
+        self.assertIn('hold area 2 is not placed', hold2['message'])        # (the second by its sequence: XComCapturePointVolume_1)
+        self.assertEqual(hold2['missionKind'], 'CaptureAndHold')
+
+    def test_a_data_recovery_added_and_placed(self):
+        spec, report = compile_project(self.doc([self.zone], overrides=self.placed, added=self.points), self.s)
         self.assertTrue(report['ok'], report['errors'])
-        place = [d for d in report['warnings'] if d['code'] == 'mission-donor-place']
-        self.assertEqual(sorted(d.get('actor') or d['stream'] for d in place),
-                         [PL + 'XComRadarArrayActor_0', PL + 'XComSpawnPoint_7', 'URB_PoliceStation_CNH'])
-        self.assertEqual(next(d for d in report['notes'] if d['code'] == 'mission-donor-points')['points'], 2)
         native = native_split(stream_only(spec))[1]
-        self.assertEqual(native['streamHides']['URB_PoliceStation_CNH'], ['XComRebuildWorldDataVolume_1'])
+        # what is not placed goes out of its copy: the array and both of the donor's points; the rebuild volume too
+        self.assertEqual(native['streamHides']['URB_PoliceStation_CNH'], ['XComRadarArrayActor_0', 'XComRebuildWorldDataVolume_1',
+                                                                         'XComSpawnPoint_Alien_3', 'XComSpawnPoint_Alien_4'])
+        self.assertIn('mission-exalt-unplaced', noted(report))
+        # every stage written anew with the points added to it
+        self.assertEqual(native['streamWaves'], {'URB_PoliceStation_CNH': [
+            dict(system='XComWaveSystem_0', set=1, points=['XComSpawnPoint_Alien_3_copy1']),
+            dict(system='XComWaveSystem_0', set=2, points=['XComSpawnPoint_Alien_3_copy2'])]})
+        self.assertEqual([a['name'] for a in native['streamAdds']['URB_PoliceStation_CNH']],
+                         ['XComSpawnPoint_Alien_3_copy1', 'XComSpawnPoint_Alien_3_copy2'])
         # the map's landing tagged for the donor's level to remove, so the donor's plays
         self.assertEqual(native['retag'], dict(tag='deleteme', actors=sorted(PL + n for n in MAP_NAMES)))
         self.assertIn('mission-donor-landing', noted(report))
         self.assertNotIn('levelLandings', native)        # (a donor's landing never moves the map's fast-rope place)
+        # a donor point placed serves its own stages (XComSpawnPoint_Alien_4: both), beside those added
+        moved = dict(target=self.police('XComSpawnPoint_Alien_4'), location=self.at(30, 25, 40.0), rotation=[0, 0, 0])
+        spec, report = compile_project(self.doc([self.zone], overrides=self.placed + [moved], added=self.points[:1]), self.s)
+        self.assertTrue(report['ok'], report['errors'])
+        native = native_split(stream_only(spec))[1]
+        self.assertEqual(native['streamWaves']['URB_PoliceStation_CNH'], [
+            dict(system='XComWaveSystem_0', set=1, points=['XComSpawnPoint_Alien_4', 'XComSpawnPoint_Alien_3_copy1']),
+            dict(system='XComWaveSystem_0', set=2, points=['XComSpawnPoint_Alien_4'])])
+        self.assertNotIn('XComSpawnPoint_Alien_4', native['streamHides']['URB_PoliceStation_CNH'])
         # the kept data recovery's level brings no landing: tagged so, the map's landing is gone for it too
-        spec, report = compile_project(self.doc(missions=[dict(record=1), dict(kind='CaptureAndHold')]), self.s)
+        spec, report = compile_project(self.doc([self.zone], missions=[dict(record=1), dict(kind='CaptureAndHold')],
+                                                overrides=self.placed, added=self.points), self.s)
         self.assertIn('mission-donor-landing', warned(report))
 
     def test_an_export_with_no_donor_for_the_kind(self):
@@ -340,19 +458,17 @@ class AddedExalt(unittest.TestCase, MissionScenes):
         self.assertEqual(codes(report), ['export-version'])
 
     def test_the_donors_landing_placed_as_a_zone(self):
-        zone = dict(id='m', location=self.at(30, 20, 64.0), direction='east', mission='URB_PoliceStation_CNH')
-        spec, report = compile_project(self.doc([zone]), self.s)
+        zone = self.zone
+        spec, report = compile_project(self.doc([zone], overrides=self.placed, added=self.points), self.s)
         self.assertTrue(report['ok'], report['errors'])
-        self.assertNotIn('URB_PoliceStation_CNH', [d['stream'] for d in report['warnings'] if d['code'] == 'mission-donor-place'
-                                                   and 'actor' not in d])
         moves = {m['actor']: m for m in native_split(stream_only(spec))[1]['streamMoves']['URB_PoliceStation_CNH']}
-        self.assertEqual(sorted(moves), sorted(LEVEL_NAMES))
+        self.assertEqual(sorted(moves), sorted(LEVEL_NAMES + ['XComCapturePointVolume_0', 'XComCapturePointVolume_1', 'XComSpawnPoint_7']))
         self.assertEqual(moves['XComSpawnPoint_19']['location'], [round(v, 4) for v in spawns.place(zone)['soldiers'][0][0]])
         self.assertEqual(warned(report, 'landing'), [])
         # the intro flies to the map's landing by tile (5, 30), some 27 tiles off: noted; the landing put by it, not
         self.assertGreater(next(d for d in report['notes'] if d['code'] == 'landing-exalt-intro')['tiles'], 20)
         near = dict(zone, location=self.at(7, 27, 64.0))
-        _, report = compile_project(self.doc([near]), self.s)
+        _, report = compile_project(self.doc([near], overrides=self.placed, added=self.points), self.s)
         self.assertNotIn('landing-exalt-intro', noted(report))
 
 

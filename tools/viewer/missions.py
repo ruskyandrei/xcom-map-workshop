@@ -414,6 +414,27 @@ def wave_set_words(event):
     return 'When %s fires' % event
 
 
+# A wave set as a stage of an EXALT mission's reinforcements (the EXALT stages plan, B3): what the EXALT view's list
+# calls it, by its event and the event that stops it. A data recovery's first set runs from the start until EXALT takes
+# the first hold area, which the script calls the transmitter (TransmitterCaptured); its next after it. web/missions.js
+# stageWords is the twin; tests/wave_set_cases.json's `stages` hold the cases both pass
+STAGE_EVENTS = {'TransmitterCaptured': 'After EXALT takes hold area 1', 'DataRelayCaptured': 'After EXALT takes hold area 2'}
+
+
+def stage_words(wave_set):
+    """A wave set's stage in the EXALT view's words: 'While EXALT hacks hold area 1', 'After EXALT takes hold area 1',
+    'By turns', "Array 2's", 'When <event> fires'."""
+    event, disable = wave_set.get('event'), wave_set.get('disable')
+    if event in (None, 'StartWaveSpawner'):
+        return 'While EXALT hacks hold area 1' if disable == 'TransmitterCaptured' else 'By turns'
+    if event in STAGE_EVENTS:
+        return STAGE_EVENTS[event]
+    m = _ARRAY_SET.fullmatch(str(event))
+    if m:
+        return "Array %s's" % m.group(1)
+    return 'When %s fires' % event
+
+
 def object_words(o, plural=False):
     """A mission object in words ('a capture point'; plural: 'capture points')."""
     words = OBJECT_WORDS.get(o.get('kind'), (o.get('kind') or 'object', (o.get('kind') or 'object') + 's'))

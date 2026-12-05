@@ -243,9 +243,11 @@ SCHEMA = 'xcom-map-workshop/project'
 # schema 14 builds as it did. 16: a mission level's objects edited further (the EXALT missions plan: a stream
 # override's `box` and `values` and an added record of kind `radar` copying a level's array: stream_edits.py, the native
 # edit's `streamValues` and `streamAdds` lanes; a landing zone's `mission` standing for a mission level's own landing);
-# a project of schema 15 builds as it did.
-SCHEMA_VERSION = 16
-READ_VERSIONS = (1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16)
+# a project of schema 15 builds as it did. 17: a reinforcement point added to one of an EXALT level's wave sets (an added
+# record of kind `dropIn` with its `stage`: stream_edits.py, the EXALT stages plan; the native edit's `streamWaves` lane);
+# a project of schema 16 builds as it did.
+SCHEMA_VERSION = 17
+READ_VERSIONS = (1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17)
 # The families whose pieces can come from another map (private/plans/done/cross-map-assets-implementation-plan.md): plain
 # scenery since EXP-37; destructible props, collectibles, fracturing pieces, doors (one actor: a leaf, or a door
 # without a frame) and physics props since EXP-39 (11 November 2026); ladders since EXP-40 run 2 the same day; effects
@@ -1304,8 +1306,9 @@ class Compiler:
             return
         name = short(actor)
         if rec.get('deleted') is True:
-            # (an array: the stream family counts what is left against what the kind needs, arrays_check)
-            if found.get('kind') != 'radar':
+            # (an array: the stream family counts what is left against what the kind needs; a reinforcement point: its
+            # wave sets' lists are written anew without it, and each needs one left: exalt_needs)
+            if found.get('kind') not in ('radar', 'dropIn'):
                 self.warn('mission-object-deleted', '%s (%s) is taken out of the variant\'s copy of %s: the mission\'s '
                           'script counts on it, so the mission may not end as it should' % (
                               missions.object_words(found), name, stream), stream=stream, actor=actor, **where)
@@ -1637,7 +1640,8 @@ class Compiler:
             # (a size is a copied piece's: never a spawn point's, an effect's, a sound's, a light's, a cover block's or
             # a piece made from numbers, which keep sizes of their own)
             kind = ('a spawn point or a box' if rec.get('kind') in SPAWN_COPY_KINDS
-                    else 'a mission object' if rec.get('kind') == 'radar'
+                    else 'a mission object' if rec.get('kind') == 'radar' or (rec.get('kind') == 'dropIn' and isinstance(
+                        rec.get('from'), dict) and rec['from'].get('level') == 'stream')
                     else 'an effect, a sound or a lens flare' if 'kind' in rec or 'effect' in rec or 'sound' in rec
                     else 'a cover block' if 'cover' in rec or (isinstance(rec.get('template'), dict)
                                                                and rec['template'].get('kind') == 'cover')
@@ -1652,8 +1656,10 @@ class Compiler:
                 # a pod, a Meld point or a no-spawn volume copied (the editor spawns plan, SP7)
                 self.spawn_edits.spawn_add(rec, where)
                 continue
-            if rec.get('kind') == 'radar':
-                # an array added to a mission's level (the EXALT missions plan, F1)
+            if rec.get('kind') == 'radar' or (rec.get('kind') == 'dropIn' and isinstance(rec.get('from'), dict)
+                                              and rec['from'].get('level') == 'stream'):
+                # an array or a reinforcement point added to a mission's level (the EXALT missions plan, F1; the EXALT
+                # stages plan, A2)
                 self.stream_edits.stream_add(rec, where)
                 continue
             if 'kind' in rec:
@@ -2333,7 +2339,7 @@ class Compiler:
             self.made_edits.made_slabs_under_map_pieces()
             self.mission_edits.landing_zones()
             self.mission_edits.missions_check()
-            self.stream_edits.arrays_check()
+            self.stream_edits.exalt_check()
             self.stream_edits.donors()
             self.mission_edits.stage_outside()
             self.floor_edits.diagonal_cover()

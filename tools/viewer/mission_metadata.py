@@ -283,12 +283,34 @@ def capture_cameras(p, level, out, by_index, record_of, warn=None):
         if record["group"] is None: record.update(group=near["group"], role="camera")
 
 
+# a wave group's SpawnMethodData as the game's script defaults it (XComWaveSystem's structdefaultproperties): a group
+# drops in from 768 up unless it says otherwise, and sends no unit unless it says how many
+DROP_HEIGHT = 768
+
+
+def spawn_method(p, group):
+    """A wave group's units and how they come (export 56): dict(units: NumAliens (0 by the struct's default: such a
+    group sends nobody), method: 'dropIn' or 'walkIn' (SpawnMethod.SpawnType), dropHeight: SpawnMethod.DropHeight for
+    a drop-in group). The game spawns a group only with units and at least one destination point (XComWaveSystem: F-340)."""
+    from package import Reader
+    units = group.get(("NumAliens", 0), {}).get("value")
+    raw = group.get(("SpawnMethod", 0), {}).get("value")
+    method = p.tagged(Reader(raw)) if isinstance(raw, (bytes, bytearray)) and raw else {}
+    walk = str(method.get(("SpawnType", 0), {}).get("value") or "").endswith("WalkIn")
+    height = method.get(("DropHeight", 0), {}).get("value")
+    return dict(units=units if isinstance(units, int) and not isinstance(units, bool) else 0,
+                method="walkIn" if walk else "dropIn",
+                **({} if walk else {"dropHeight": height if isinstance(height, (int, float)) and not isinstance(height, bool)
+                                    else DROP_HEIGHT}))
+
+
 # the words of a wave set by what starts it (the page's twin: web/missions.js waveSetWords)
 def wave_sets(p, warn=None):
     """A level's wave systems' sets (export 54: streams[<level>].waveSets): [dict(system: its actor's short name, set:
     its number from 1, event: the event that starts it (None: from the battle's start, by turns), disable: the one
-    that stops it, waves: [dict(turn: TurnAppearance, groups: [dict(points: [actor], origins: [actor])])], points:
-    the destination points' count)], in the system's order. A drop-in point's `referencedBy` names the same set
+    that stops it, waves: [dict(turn: TurnAppearance, groups: [dict(points: [actor], origins: [actor], units, method,
+    dropHeight?)])], points: the destination points' count)], in the system's order; a group's units and method are
+    export 56's (spawn_method). A drop-in point's `referencedBy` names the same set
     (`XComWaveSystem_0 set 2 wave 1 group 1 SpawnPoints`)."""
     level = p.by_name.get("TheWorld.PersistentLevel")
     if level is None: return []
@@ -305,7 +327,8 @@ def wave_sets(p, warn=None):
                     for group in p.structs(wave.get(("Groups", 0), {}).get("value")):
                         refs = {key: [p.name(r) for r in _ref_array(p, group.get((key, 0), {}).get("value"), lambda r: r > 0)]
                                 for key in ("SpawnPoints", "OriginationPoints")}
-                        groups.append(dict(points=refs["SpawnPoints"], origins=refs["OriginationPoints"]))
+                        groups.append(dict(points=refs["SpawnPoints"], origins=refs["OriginationPoints"],
+                                           **spawn_method(p, group)))
                         points.update(refs["SpawnPoints"])
                     turn = wave.get(("TurnAppearance", 0), {}).get("value")
                     waves.append(dict(turn=turn if isinstance(turn, int) else 0, groups=groups))
