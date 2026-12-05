@@ -289,6 +289,15 @@ class InstalledMaps(unittest.TestCase):
         self.assertFalse(kt.talk_only_level(assault))      # its four pods
         self.assertEqual((len(assault['events']), assault['voiceLines'], len(assault['sight'])), (3, 3, 1))
 
+    def test_a_covert_extractions_arrays_keep_calling_their_reinforcements(self):
+        # F-330: the four Array<N>Proximity listeners fire SpawnArray<N>Reinforcements, which no listener hears but the
+        # wave system's sets start by: they stay on; the reminder volume and the two talk-only events go
+        plan, _, missing = world('URB_LiquorStore', ['URB_LiquorStore_CovExt', 'CIN_DropshipIntros', 'patch_liquorestore'])
+        level = plan['URB_LiquorStore_CovExt']
+        self.assertEqual([e.rsplit('.', 1)[-1] for e in level['events']],
+                         ['SeqEvent_RemoteEvent_0', 'SeqEvent_RemoteEvent_14', 'SeqEvent_Touch_2'])
+        self.assertEqual(level['volumes'], ['TriggerVolume_2'])
+
 
 @unittest.skipUnless(os.environ.get('XCOM_INSTALL_TESTS'), 'the checks over every map run with every suite, or with '
                      'python tools/run_tests.py viewer --install')

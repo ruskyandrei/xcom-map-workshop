@@ -41,11 +41,14 @@ MISSION_VALUES = {
 }
 ARRAY_EVENT = re.compile(r"Array(\d+)Hacked$")
 # - the evac group: what the mission's script holds by its evac variables (the floor marker the arrow points at, the
-#   point over it and the icon's emitter: the same names in every level of the two kinds read, the template's), and the
-#   trigger volumes whose box holds the marker (the reminder and the reinforcements' trigger round the evac: plan B1);
-#   its group moves with the landing the mission uses, never alone
+#   point over it and the icon's emitter: the same names in all 20 levels of the two kinds, the template's), and every
+#   trigger volume of the level (the reminder, the reinforcements' trigger and the volume of the evac's size: a covert
+#   extraction's only trigger volumes, F-332; Portent's reinforcements volume stands 1,795 units from its marker); its
+#   group moves with the landing the mission uses, never alone (plan B1)
 EVAC_VARIABLES = {"pisEvacWaypoint": "marker", "pisEvac": "point", "pisEvacWaypointIcon": "icon"}
-EVAC_REACH = 24.0      # a trigger volume holds the marker when the marker is inside its box, this much spare
+# - a data recovery hold area's camera and reveal point: the PointInSpace its script holds by these variables, nearest
+#   the hold area's captured actor (58 to 83 units in the ten levels), in the hold area's group (role "camera", F-335)
+CAPTURE_VARIABLES = ("pisTransmitter", "pisDataRelay")
 
 
 def mission_objects(p, warn=None):
@@ -169,6 +172,7 @@ def mission_objects(p, warn=None):
         hit = nearest(rebuild, centre)
         if hit: hit.update(group=gid, role="rebuild")
     evac_group(p, level, out, by_index, record_of, warn)
+    capture_cameras(p, level, out, by_index, record_of, warn)
     # wave systems: the drop-in points their groups name
     for index, record in list(by_index.items()):
         if record["actorClass"] != "XComWaveSystem": continue
@@ -201,20 +205,25 @@ def mission_values(p, index, record):
         record["array"] = int(m.group(1)) if m else None
 
 
-def evac_variables(p, level):
-    """The level's actors its script holds by an evac variable (EVAC_VARIABLES): {export index: role}, from every
-    SeqVar_Object of the level's sequences named so."""
+def held_variables(p, level, names):
+    """The level's actors its script holds by a variable of `names` ({VarName: value}): {export index: value}, from
+    every SeqVar_Object of the level's sequences named so."""
     out = {}
     for index, name in enumerate(p.paths, 1):
         if p.cls(index) != "SeqVar_Object" or not name.startswith(LEVEL_PREFIX): continue
         try:
-            role = EVAC_VARIABLES.get(str(p.own(index, "VarName") or ""))
+            value = names.get(str(p.own(index, "VarName") or ""))
             target = p.own(index, "ObjValue", 0) or 0
         except Exception:      # noqa: BLE001
             continue
-        if role and target > 0 and p.exports[target - 1]["outer"] == level:
-            out.setdefault(target, role)
+        if value and target > 0 and p.exports[target - 1]["outer"] == level:
+            out.setdefault(target, value)
     return out
+
+
+def evac_variables(p, level):
+    """The level's actors its script holds by an evac variable (EVAC_VARIABLES): {export index: role}."""
+    return held_variables(p, level, EVAC_VARIABLES)
 
 
 LEVEL_PREFIX = "TheWorld.PersistentLevel."
@@ -222,9 +231,9 @@ LEVEL_PREFIX = "TheWorld.PersistentLevel."
 
 def evac_group(p, level, out, by_index, record_of, warn=None):
     """The mission's evac (export 54): the actors its script holds by an evac variable, each with its role (marker,
-    point, icon: records added for those mission_objects does not list), and every trigger volume whose box holds the
-    marker (role trigger), in group "evac". Nothing for a level whose script names no evac marker, and nothing that
-    another group (the bomb's) has taken."""
+    point, icon: records added for those mission_objects does not list), and every trigger volume of the level (role
+    trigger), in group "evac". Nothing for a level whose script names no evac marker, and nothing that another group
+    (the bomb's) has taken."""
     try:
         held = evac_variables(p, level)
     except Exception as error:      # noqa: BLE001
@@ -242,14 +251,36 @@ def evac_group(p, level, out, by_index, record_of, warn=None):
             out.append(record)
             by_index[index] = record
         if record["group"] is None: record.update(group="evac", role=role)
-    marker = next((r for r in out if r["group"] == "evac" and r["role"] == "marker"), None)
-    if marker is None: return
-    at = marker["location"]
+    if not any(r["group"] == "evac" and r["role"] == "marker" for r in out): return
     for r in out:
-        box = r.get("box")
-        if r["actorClass"] != "TriggerVolume" or r["group"] is not None or not box: continue
-        if all(box["min"][k] - EVAC_REACH <= at[k] <= box["max"][k] + EVAC_REACH for k in range(3)):
+        if r["actorClass"] == "TriggerVolume" and r["group"] is None:
             r.update(group="evac", role="trigger")
+
+
+def capture_cameras(p, level, out, by_index, record_of, warn=None):
+    """Each hold area's camera and reveal point (CAPTURE_VARIABLES, F-335): the PointInSpace so held nearest the
+    area's captured actor joins its group (role "camera"; a record added for it)."""
+    try:
+        held = held_variables(p, level, {n: n for n in CAPTURE_VARIABLES})
+    except Exception as error:      # noqa: BLE001
+        if warn: warn("hold areas", f"the hold areas' camera points not read: {error}")
+        return
+    captured = [r for r in out if r["role"] == "captured" and str(r["group"] or "").startswith("capture:")]
+    for index in sorted(held):
+        if p.cls(index) != "PointInSpace": continue
+        at = p.effective(index, "Location", [0.0, 0.0, 0.0])
+        near = min(captured, key=lambda r: math.hypot(r["location"][0] - at[0], r["location"][1] - at[1]), default=None)
+        if near is None: continue
+        record = by_index.get(index)
+        if record is None:
+            try:
+                record = record_of(index, "part")
+            except Exception as error:      # noqa: BLE001
+                if warn: warn(p.name(index), f"a hold area's camera point not read: {error}")
+                continue
+            out.append(record)
+            by_index[index] = record
+        if record["group"] is None: record.update(group=near["group"], role="camera")
 
 
 # the words of a wave set by what starts it (the page's twin: web/missions.js waveSetWords)

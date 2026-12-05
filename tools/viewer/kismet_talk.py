@@ -10,7 +10,10 @@ a variable it writes (a flag a later line checks), that op's outputs followed to
 that is narration, the camera's look at what is spoken of and the record of having spoken (TALK), or flow (FLOW and
 WRITERS), and every remote event it fires that a listener in another level loaded with it hears is heard only by clean
 listeners: worked out over every level at once, from the events that fire nothing across, so a loop between levels
-stays unclean. A clean event that reaches talk is *talk-only*; one that reaches nothing leads nowhere.
+stays unclean. A remote event that a wave system's set starts or stops by (its EventName, its DisableEvent) is no
+talk, though nothing listens to it: the wave system watches the firing action itself (XComWaveSystem's set event
+links), so a chain that fires one does more than speak (F-330: a covert extraction's arrays call their reinforcements
+so). A clean event that reaches talk is *talk-only*; one that reaches nothing leads nowhere.
 
 1. A talk-only event whose own chain reaches a narration (directly, not only through a variable it writes) is switched
    off (bEnabled false, as a taken trigger volume's events are: F-159, which holds across a save, EXP-94).
@@ -58,6 +61,7 @@ SUBSEQUENCES = frozenset({'Sequence', 'PrefabSequence'})
 FIRE = 'SeqAct_ActivateRemoteEvent'
 REMOTE = 'SeqEvent_RemoteEvent'
 SIGHT = 'XComSquadVisiblePoint'
+WAVES = 'XComWaveSystem'
 VOLUME = 'TriggerVolume'
 SIGHT_EVENTS = ('nmRemoteEventToTrigger', 'nmRemoteEventToTriggerOnNarrativeComplete')
 # what of the script may name a sight point that goes: talk, and its own end once it has spoken (AlienBase01 destroys
@@ -85,7 +89,8 @@ class Level:
     {group: {op}}; shared {group} (a sub-sequence's own variables); listed (the level's actors, or None where the list
     can't be read); classes {class: count} of the listed actors; sight {export: {fires: [name], speaks}}; volumes
     {export: {water, events: [event]}}; named {actor: [sequence object]} (kismet_walk's); short {export: its name's last
-    part}, path {sequence object: its path under the persistent level}; unread [(name, why)]."""
+    part}, path {sequence object: its path under the persistent level}; waves {the names its wave systems' sets start
+    and stop by}; unread [(name, why)]."""
 
     def __init__(self, name):
         self.name = name
@@ -93,6 +98,7 @@ class Level:
         self.variables, self.readers, self.shared = {}, {}, set()
         self.listed, self.classes, self.sight, self.volumes, self.named = None, {}, {}, {}, {}
         self.short, self.path, self.unread = {}, {}, []
+        self.waves = set()
 
 
 def read_level(p, name=None):
@@ -169,6 +175,12 @@ def read_level(p, name=None):
                                           speaks=bool(p.own(i, 'Narrative')))
                 elif cls == VOLUME:
                     level.volumes[i] = dict(water=bool(p.own(i, 'bWaterVolume', False)), events=[])
+                elif cls == WAVES:
+                    for row in p.structs(p.own(i, 'm_arrAlienSets')):
+                        for key in ('EventName', 'DisableEvent'):
+                            found = _name(row.get((key, 0), {}).get('value'))
+                            if found:
+                                level.waves.add(found)
             except Exception as error:      # noqa: BLE001
                 level.unread.append((p.name(i), str(error)))
             level.short[i] = _short(p.name(i))
@@ -245,6 +257,8 @@ def plan(levels, own=None):
     unread = sorted({'%s: %s' % (name, _short(u[0])) for name, level in levels.items() for u in level.unread})
     reach = {(name, e): walk(level, e) for name, level in levels.items()
              for e, event in level.events.items() if event['enabled'] and not unread}
+    # the names a wave system of any level starts or stops a set by: firing one does more than speak (F-330)
+    waves = {n for level in levels.values() for n in level.waves}
 
     def heard(name, fired):
         """The enabled listeners in levels other than `name` of the remote event `fired`."""
@@ -254,7 +268,7 @@ def plan(levels, own=None):
     while grew:
         grew = False
         for key, r in reach.items():
-            if key in clean or r['effects']:
+            if key in clean or r['effects'] or r['fired'] & waves:
                 continue
             if all(k in clean for f in r['fired'] for k in heard(key[0], f)):
                 clean.add(key)

@@ -12,13 +12,6 @@ Statuses:
 
 ## Open now
 
-- F-335 (5 December, the EXALT missions plan's A-R4, read offline): a data recovery's hold areas each have a
-  `PointInSpace` the script's camera looks at and lifts the fog round (`pisTransmitter`, `pisDataRelay`), which the
-  export's capture group leaves out, so a moved hold area keeps its camera and reveal at the old place. Not fixed.
-- F-330 (5 December, the EXALT missions plan's A-R6, read offline): a clear of the triggers switches off the four
-  `Array<N>Proximity` listeners of every covert extraction level, whose chains are what start the arrays' wave sets
-  (the wave system watches the Activate Remote Event action itself), so a cleared covert extraction gets no array
-  reinforcements. Not fixed, not played.
 - F-293 (2 December, a user's report on a generated farm map, reproduced from its save): Long War v3's flank sync
   repeats line-check sight tests for every enemy pair when the squad has a squadsight soldier; 44 tall hay bales
   scattered in open ground more than doubled its cost and moves stuttered. Nothing to fix in the editor; the way round
@@ -602,8 +595,10 @@ copy's records play, [exalt-missions-census-intro.json](evidence/exalt-missions-
   `IsExaltMission` is mission types 5, 6, 13 or a scavenger operation.
 
 ### F-335: A data recovery's hold areas have a camera and reveal point each, which a moved hold area leaves behind
-**Open** (5 December 2026, the EXALT missions plan's A-R4; read from the ten data recovery levels' Kismet and the
-export's grouping; not played).
+**Fixed** (5 December 2026, branch `exalt-missions`, export 54: the hold area's group takes the `PointInSpace` its
+script holds by `pisTransmitter` or `pisDataRelay` nearest its captured actor, role `camera`, so a move of the group
+takes it along and the compiler's group check warns when it is left. Not played.) Found (5 December 2026, the EXALT
+missions plan's A-R4; read from the ten data recovery levels' Kismet and the export's grouping; not played).
 - **What the script holds.** `pisTransmitter` and `pisDataRelay`, `PointInSpace`s 58 to 83 units from the first and
   second hold area's captured actor in all ten levels, are what its camera looks at ("Show the transmitter", "Show the
   data relay") and the actors of its `SeqAct_AddVisibilityMapViewer` ("Reveal transmitter", "Reveal data relay"): the
@@ -671,7 +666,10 @@ from the stock `XComGame.upk` (Long War's own backup in the install), the LWR 2.
   of three.
 
 ### F-330: A clear of the triggers stops every covert extraction array's reinforcements
-**Open** (5 December 2026, the EXALT missions plan's A-R6; read from the ten covert levels with the talk rule
+**Fixed** (5 December 2026, branch `exalt-missions`: the talk rule counts a fired remote event that a wave set of any
+loaded level starts or stops by as doing more than speak; on Liquor Store's level the clear now switches off 3 events
+instead of 7, the four `Array<N>Proximity` listeners staying; the census in `research/evidence` was read before the
+fix. Not played.) Found (5 December 2026, the EXALT missions plan's A-R6; read from the ten covert levels with the talk rule
 ([kismet_talk.py](../tools/viewer/kismet_talk.py)) as the Build runs it, and `XComWaveSystem`; not played).
 - **What the clear does.** On each covert extraction level it switches off seven events, among them the four
   `Array<N>Proximity` listeners, whose chains fire the Activate Remote Event `SpawnArray<N>Reinforcements` and say

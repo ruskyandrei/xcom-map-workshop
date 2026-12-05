@@ -88,7 +88,8 @@ class Streams(unittest.TestCase):
         for o in objects:
             if o['group']: groups.setdefault(o['group'], []).append(o['role'])
         self.assertEqual(sorted(groups), ['capture:XComCapturePointVolume_0', 'capture:XComCapturePointVolume_1', 'evac'])
-        self.assertEqual([sorted(groups[g]) for g in sorted(groups)][:2], [['captured', 'volume']] * 2)   # its rebuild volumes stand elsewhere
+        # (its rebuild volumes stand elsewhere; its camera and reveal point goes with it since export 54: F-335)
+        self.assertEqual([sorted(groups[g]) for g in sorted(groups)][:2], [['camera', 'captured', 'volume']] * 2)
         volume = next(o for o in objects if o['actorClass'] == 'XComCapturePointVolume')
         self.assertLess(volume['box']['min'][0], volume['box']['max'][0])
         # export 54 (the EXALT missions plan, section 5): the evac the script's variables hold (no trigger volume on a
