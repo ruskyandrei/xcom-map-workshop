@@ -57,6 +57,8 @@ ARRAY_EVENT = re.compile(r'^Array(\d+)Hacked$')
 # game's own pick, and leaves from the evac by it
 EXALT_KINDS = ('CaptureAndHold', 'CovertOpsExtraction')
 PL = 'TheWorld.PersistentLevel.'
+# an added kind's landing this far (units, across) from the map's own landing 1 lands away from where the intro flies
+INTRO_APART = 8 * 96.0
 
 
 def array_sets(info):
@@ -435,6 +437,8 @@ class StreamEdits:
                     self.c.warn('mission-donor-place', "%s: the squad's landing still stands where %s has it: place it in "
                                 "the Landing zones view (a zone for %s's landing)" % (label, stream, stream),
                                 stream=stream, missionKind=kind)
+                else:
+                    self.intro_apart(label, stream, kind)
         if not brought:
             return
         me = self.c.mission_edits
@@ -461,6 +465,31 @@ class StreamEdits:
                             "landings are tagged for the EXALT levels to remove: this mission would have none to land at"
                             % (mission.get('label') or 'mission %d' % (index + 1), ' and '.join(l for l, _ in brought)),
                             missionIndex=index)
+
+    def intro_apart(self, label, stream, kind):
+        """A note (landing-exalt-intro) for an added kind whose landing's zone stands more than INTRO_APART from the map's
+        own landing 1 as the project leaves it: the variant's records share one intro copy, whose flight for the map
+        goes to that landing (intro_copy.py), so the dropship lands there and the squad starts at the donor's landing.
+        The flight by the landing used is the Skyranger place plan's stage 2."""
+        me = self.c.mission_edits
+        found = me.own_landings_found or []
+        landing = found[0].get('landing') if found else None
+        level = (self.levels.get(stream) or {})
+        mine = level.get('frame')
+        if not landing or mine is None:
+            return
+        bottom = ((self.c.scene.get('tileGrid') or {}).get('origin') or [None, None, None])[2]
+        here = spawns.frame_of(landing, bottom)
+        slots = spawns.own_slots(me.zones, me.own_count) if me.zones else []
+        moved = spawns.landing_move(landing, me.zones[slots[0]], bottom) if slots else None
+        flight = moved['frame']['new'][0] if moved else (here[0] if here else None)
+        if flight is None:
+            return
+        apart = ((mine['new'][0][0] - flight[0]) ** 2 + (mine['new'][0][1] - flight[1]) ** 2) ** 0.5
+        if apart > INTRO_APART:
+            self.c.note('landing-exalt-intro', "%s: the intro's dropship lands at the map's own landing, %d tiles from %s's "
+                        "landing where the squad starts: put that landing by the map's landing to keep the two together"
+                        % (label, int(round(apart / 96.0)), stream), stream=stream, missionKind=kind, tiles=round(apart / 96.0, 1))
 
     def moved_box(self, stream, o):
         """A volume's box with the project's edits, {min, max}: its own box (the override's), else the export's moved by

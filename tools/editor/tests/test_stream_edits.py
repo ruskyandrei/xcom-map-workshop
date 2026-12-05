@@ -345,6 +345,11 @@ class AddedExalt(unittest.TestCase, MissionScenes):
         self.assertEqual(sorted(moves), sorted(LEVEL_NAMES))
         self.assertEqual(moves['XComSpawnPoint_19']['location'], [round(v, 4) for v in spawns.place(zone)['soldiers'][0][0]])
         self.assertEqual(warned(report, 'landing'), [])
+        # the intro flies to the map's landing by tile (5, 30), some 27 tiles off: noted; the landing put by it, not
+        self.assertGreater(next(d for d in report['notes'] if d['code'] == 'landing-exalt-intro')['tiles'], 20)
+        near = dict(zone, location=self.at(7, 27, 64.0))
+        _, report = compile_project(self.doc([near]), self.s)
+        self.assertNotIn('landing-exalt-intro', noted(report))
 
 
 if __name__ == '__main__':
