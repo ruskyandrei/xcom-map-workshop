@@ -272,7 +272,7 @@ form when a size or its texture mapping is edited (`tools/viewer/web/made_free.j
 | `source` | The base map: catalogue id, package file, SHA-256 and the exporter version it was edited on. |
 | `output` | The variant's map and edit-patch names. Fixed at the project's first save: the server gives a new project its name as one word, at most 24 characters, numbered when another project, build or package of the game installs has it (`patch_<map in lower case>` for the patch), and refuses a later save that changes them (tools/viewer/outputnames.py, projects.py). Save as under a new name makes a new project with names of its own; replacing a project keeps its own. Projects saved before 16 November 2026 keep theirs (the base map's, the project's and four digits of the id; up to 30 characters). The Build and the installs check them again against everything that holds names, and refuse what another project holds. |
 | `overrides` | Originals moved (`location`, `rotation`) or deleted (`deleted: true`), one record per actor, sorted by key. An actor not listed is as exported. Optional `hidesWithFloor: true` (schema 11), alone or with a pose: section 15. Optional `sizeBy` (schema 14), alone or with a pose: section 19. |
-| `added` | Added actors, sorted by output name. `id` is the entity's UUID. `actor` is its output name: `<template actor>_copy<serial>`, kept once given. `from` and `components` name the template. Optional `tinted: true` for a tinted spawn's copy (preview layouts only). Optional `hidesWithFloor: true` on a copy of a piece (schema 11): section 15. Optional `sizeBy` on a copy of a piece (schema 14): section 19. |
+| `added` | Added actors, sorted by output name. `id` is the entity's UUID. `actor` is its output name: `<template actor>_copy<serial>`, kept once given. `from` and `components` name the template. Optional `tinted: true` for a tinted spawn's copy (preview layouts only). Optional `hidesWithFloor: true` on a copy of a piece (schema 11): section 15. Optional `sizeBy` on a copy of a piece (schema 14): section 19. An invisible ladder (schema 15) is an added record of its own: section 20. |
 | `nextSerial` | The highest copy serial used. A new copy never reuses an output name, even one whose piece was deleted. |
 | `view` | The camera at the last save, in the viewer's basis. A convenience only: it never hides or changes pieces. |
 | `overrides[].flags`, `added[].flags` | Optional (schema 2, 16 November 2026; piece flags plan): the settings the game reads for a piece, as the user asked for them, only those asked: `walking` (blocks walking), `cover` (gives cover), `sight` (blocks sight), `floor` and `mouse` (the mouse picks it), each strictly `true` or `false`; never empty. An override may be flags alone, with no pose (the piece stays where the map has it), or flags with a pose. A deleted piece's flags are kept for an undo and not built (a note). A cover block, an invisible floor or a light has no flags (refused); a role the piece's class doesn't have is noted and left out. The compiler plans each request against the piece's settings as export 27 has them (`pieceFlags`; [piece_flags.py](../tools/viewer/piece_flags.py)): a flags-only override goes into the spec's `pieceFlags` object, written on the map's own actor by the Build ([native_copy.py](../tools/bake/native_copy.py) `set_roles`); a copy carries its flags to its clone. What each role writes, the prop's pathing gate (opening it writes the roles not asked for so they stay as they were, the companions) and what a role does not decide are in [research/native/piece-flags.md](native/piece-flags.md). |
@@ -1163,6 +1163,31 @@ A blast's place and reach (`blasts` on an override or a copy of a fracturing pie
 frame, in its vertices' units: neither the actor's scale, its component's transform nor its size enters them, so a
 piece sized or mirrored keeps the fragments its blasts knock out (made_blasts.py `hidden_at` against
 `fragment_centres`, as the page's made_breaking.js `knockedOut` reads them).
+
+## 20. An invisible ladder (project schema 15, prefab schema 9)
+
+An added record (a project's `added`, a prefab's `pieces`) of `template` `{kind: "ladder", version: 1}` and `ladder`
+`{type, height}` is an invisible ladder: a climb between two floors with no ladder to see (the invisible ladder plan).
+`type` is `ladder`, `pipe` or `lift`, the animation the soldier climbs with (the game's ladder, drain pipe or alien
+lift: the built ladder's `eType`). `height` is in units, over 0 and up to 2048 (the compiler warns under 64,
+`ladder-short`). `location` is the point on its foot floor the climb's ends are counted from, `rotation` `[0, yaw,
+0]` the way the soldier faces while climbing, toward the top (a pitch or roll is built as 0, with a note). It has no
+`from`, `components`, `cover`, `light`, `flags`, `sizeBy`, `prefab`, `partner` or `tinted`; any other key is refused.
+Its output name is `<template name>_copy<serial>` like a cover block's.
+
+The game reads its height as `height` + 32 (its box mesh stands 30 over it, the bounds grown by 1 each way:
+[ladders.py](../tools/viewer/ladders.py) `PATH_OVER`, `path_height`; web/ladders.js `pathHeight`), and its ends are
+a ladder's (`ladders.ends` with that height): the foot tile, and the top tile or the one under it, each with floor.
+The compiler checks them as a ladder copy's ([ladder_edits.py](../tools/editor/ladder_edits.py),
+[floor_edits.py](../tools/editor/floor_edits.py) `ladder_ends`: `ladder-climb`, `ladder-new-floor`) and gives the
+spec's `ladders` object (`name, type, version, location, rotation, height, climb, ends`), the native edit's
+`hiddenLadders` lane. The Build makes a hidden `XComLadder` with its collision off on a box mesh of its height,
+with no scale, and writes its `LoopAnimations` from its climb: the storeys from its foot tile to its top tile, less
+3, or less 2 where either of the game's two lines at the top meets a parapet (not for the lift, whose ride has no
+get-off over one), looked for in the written map without its backdrops
+([hidden_ladders.py](../tools/bake/hidden_ladders.py); native_copy.py `ladder_parapets`; the manifest's
+`hiddenLadders` and `ladderParapets`). The game's own ladders fit that count best
+([ladder-census-2026-12-05.md](evidence/ladder-census-2026-12-05.md)).
 
 ## What E0 still lacks
 
