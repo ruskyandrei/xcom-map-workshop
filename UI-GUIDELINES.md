@@ -83,7 +83,9 @@ for controls, a new style) writes the pattern here in the same commit.
     window with sides: the Open window's Maps and Prefabs sides, a switch in each head, each side a browser made for
     its kind. A library's files (rename, duplicate, export, delete, import) are managed in its window, not on the
     rows of the panel that places from it;
-  - the hint line: what the pointer is doing now.
+  - the hint line: what the pointer is doing now. A place mode (the next click places a piece, a spawn point, an
+    EXALT part or a landing zone) shows there as a banner, larger and with its kind's icon, for as long as the mode
+    lasts (hints.js); a notice meanwhile shows under it.
 
   A new control goes where its kind is. A new place is a larger change (section 4).
 - **The same controls on every thing** (since 23 November 2026, Discord S18). Everything that has a place in the map

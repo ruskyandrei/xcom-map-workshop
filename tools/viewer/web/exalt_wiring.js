@@ -27,7 +27,7 @@ import * as THREE from 'three';
 import { LEVEL, TILE } from './constants.js';
 import { onHub } from './edit_hub.js';
 import { data, missionMoves, missionPickValue, nextCopySerial, pickedSpawn, pickedWaveSet, roots, setPickedWaveSet,
-         setSpawnPlacing, snapMode, spawnPicks, spawnsMode, spawnsOn, streamSet } from './editor_state.js';
+         setPlaceBanner, setSpawnPlacing, snapMode, spawnPicks, spawnsMode, spawnsOn, streamSet } from './editor_state.js';
 import { EXALT_KINDS, exaltKind, kindKey, servesExalt, stageColour, stageOrder, stagePlain, stageUnits, stageWhen,
          stageWords } from './missions.js';
 import { addPlace, boxMiddle, boxWords, EXALT_PART_KINDS, exaltStreams, HOLD_TINTS, levelOf, spawnKey, volumePlace } from './spawns_view.js';
@@ -41,7 +41,7 @@ const SVG = 'http://www.w3.org/2000/svg';
 
 export function createExaltWiring({ $, arrayTemplate, copySpawn, deleteSpawn, editLevel, flashHint, gizmo, groundAt, headerMissions,
                                     lightButton, numberField, pickSpawns, placedLevel, placeHit, placeLevelZone,
-                                    placeMissionGizmo, projectsAvailable, renderer, sequenceNow, setMissionMoves,
+                                    placeMissionGizmo, projectsAvailable, renderer, restingHint, sequenceNow, setMissionMoves,
                                     setPickedSpawn, setSpawnsShown, setZonesShown, shownSpawns, spawnBoxNow, spawnAt,
                                     spawnDeleted, spawnDonor, spawnEntry, startSpawnPlacing, stopSpawnPlacing, streamObjects,
                                     world, zoneState }) {
@@ -220,9 +220,10 @@ export function createExaltWiring({ $, arrayTemplate, copySpawn, deleteSpawn, ed
     if (pickedSpawn) setPickedSpawn(null);
     setSpawnPlacing(placing); renderer.domElement.style.cursor = 'crosshair';
     placeMissionGizmo();
-    flashHint(placing.exalt === 'hold' ? `Click the floor where ${placing.label.toLowerCase()} is to be: it starts at its default size, and its white handles size it after · Esc cancels`
-      : placing.exalt === 'operative' ? 'Click the tile where the covert operative starts · Esc cancels'
-        : `Click the tiles where points of the stage ${placing.label} stand: each click places one · Esc stops`);
+    setPlaceBanner({ icon: 'i-exalt', words: placing.exalt === 'hold' ? `Click the floor where ${placing.label.toLowerCase()} is to be: it starts at its default size, and its white handles size it after`
+      : placing.exalt === 'operative' ? 'Click the tile where the covert operative starts'
+        : `Placing reinforcement points of ${placing.label}: each click on a tile places one` });
+    restingHint();
   }
   /** One undo step: the list's place mode's click (placing: startExaltPlacing's) taken: a hold area's group moved so its
    * volume stands at its default size over the click (spawns_view.js volumePlace, under the Snap setting), the
@@ -269,7 +270,7 @@ export function createExaltWiring({ $, arrayTemplate, copySpawn, deleteSpawn, ed
                                                                         stage: placing.stage }));
     gizmo.record({ label: 'Place reinforcement point', redo: () => setMissionMoves(after), undo: () => setMissionMoves(before) });
     const n = listNow()?.stages.find(s => s.set === set)?.count;
-    flashHint(`Placed a point of ${stageWords(set, level.waveSets)}${n ? ` (${n} now)` : ''} · click more tiles, Esc stops`);
+    flashHint(`Placed a point of ${stageWords(set, level.waveSets)}${n ? ` (${n} now)` : ''}`);
     return k;
   }
 

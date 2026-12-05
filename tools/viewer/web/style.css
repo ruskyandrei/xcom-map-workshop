@@ -146,6 +146,13 @@ canvas { display: block; width: 100%; height: 100%; }
 .busyring { flex-shrink: 0; width: 10px; height: 10px; border-radius: 50%; border: 2px solid #34505a; border-top-color: var(--accent); animation: buildspin .9s linear infinite; }
 .busyrow { display: flex; align-items: center; gap: 8px; padding: 6px 12px; color: #a9bcc6; font-size: 11px; border-top: 1px solid var(--line); }
 .hint kbd { border: 1px solid #3a4a55; border-radius: 3px; padding: 0 4px; font-size: 11px; color: #e3eaef; }
+/* A place mode's banner in the hint's place (hints.js): larger, its kind's icon, for as long as the mode lasts; a
+   notice shows under it meanwhile */
+.hint.place { top: 14px; padding: 9px 16px; font-size: 14px; color: #e3eaef; border-color: #4f7f7c; }
+.hint.place .placeline { display: flex; align-items: center; gap: 10px; }
+.hint.place .placeline .i { width: 22px; height: 22px; color: var(--accent); }
+.hint.place kbd { font-size: 12px; }
+.hint.place .placenote { margin-top: 5px; padding-left: 32px; font-size: 12px; color: var(--accent-text); }
 /* The tile grid's readout, above the dock: the covered tiles in the footprint's amber, blue when the piece floats. */
 .tilenote { left: 50%; transform: translateX(-50%); bottom: 64px; padding: 4px 10px; font-size: 11px; color: #f2c46d; pointer-events: none; white-space: nowrap; }
 .tilenote.floating { color: #8fb4ff; }

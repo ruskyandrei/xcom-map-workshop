@@ -1287,7 +1287,7 @@ def check_box_select(page):
     page.evaluate('box => viewer.setPickBox(box)', around(at))
     hits = page.evaluate('viewer.pickHits()')
     assert a in hits and b not in hits, (a, hits)
-    assert page.locator('#boxBarText').inner_text() == f"{len(hits)} piece{'' if len(hits) == 1 else 's'} inside"
+    assert page.locator('#boxBarText').inner_text() == f"{len(hits)} inside: {len(hits)} piece{'' if len(hits) == 1 else 's'}"
     # a face handle stretches that face alone; the middle dot moves the box and keeps its size
     before = page.evaluate('viewer.pickBox()')
     hx, hy = page.evaluate("viewer.pickFaceHandle('z1')")

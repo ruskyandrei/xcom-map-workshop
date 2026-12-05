@@ -375,6 +375,10 @@ export function setPickedWaveSet(next) { pickedWaveSet = next; }
 // zone (its fields but the place, Ctrl+V), or false.
 export let zonePlacing = false;
 export function setZonePlacing(next) { zonePlacing = next; }
+// placeBanner, what the place mode on places (spawnPlacing or zonePlacing): {icon, words}, the hint line's banner for as
+// long as that mode lasts (hints.js restingHint), or null.
+export let placeBanner = null;
+export function setPlaceBanner(next) { placeBanner = next; }
 
 // What other areas read or set of the Buildings view and box select (buildings_wiring.js; the selection,
 // selection.js; the views' switching, views.js; the map's buildings' records, the clipboard, Select all of a kind, the

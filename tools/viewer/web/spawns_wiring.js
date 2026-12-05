@@ -36,7 +36,7 @@ import { onHub } from './edit_hub.js';
 import { activeMapId, builderMode, data, effectsOn, families, lightsOn, missionDragView, missionIndex, missionMoves,
          missionPickValue, nextCopySerial, normalSpawns, pickedSpawn, pickedWaveSet, pickedZone, pieces, placing,
          projectSpawnRules, roots, selected, setMissionDragView, setMissionMovesValue, setNormalSpawnsValue,
-         setPickedSpawnValue, setPickedWaveSet, setProjectSpawnRules, setSpawnEntriesNow, setSpawnFilters, setSpawnPicks,
+         setPickedSpawnValue, setPickedWaveSet, setPlaceBanner, setProjectSpawnRules, setSpawnEntriesNow, setSpawnFilters, setSpawnPicks,
          setSpawnPlacing, setSpawnRulesData, setSpawnsModeValue, setSpawnsOn, setSpawnZonePick, snapMode, spawnEntriesNow,
          spawnFilters, spawnPicks, spawnPlacing, spawnRulesData, spawnsMode, spawnsOn, spawnZonePick, streamSet, volumesOn,
          zonesOn } from './editor_state.js';
@@ -386,7 +386,9 @@ export function createSpawnsWiring({ $, boxEdgeAt, camera, controls, copyPicks, 
     const free = radar && !clip ? freeArrayNumber(array.stream) : null;
     setSpawnPlacing(clip ?? (radar ? { kind, ...array, ...(free !== null ? { values: { array: free } } : {}) } : kind)); renderer.domElement.style.cursor = 'crosshair';
     placeMissionGizmo();
-    flashHint(`Click ${kind === 'noSpawn' && snapMode !== 'tile' ? 'where' : 'the tile'} the ${clip ? `copy of ${clip.name}` : `new ${KINDS[kind].label.toLowerCase()}`} is to stand ${kind === 'noSpawn' ? 'over' : 'on'} · Esc cancels`);
+    setPlaceBanner({ icon: radar ? 'i-exalt' : 'i-spawn',
+                     words: `Click ${kind === 'noSpawn' && snapMode !== 'tile' ? 'where' : 'the tile'} the ${clip ? `copy of ${clip.name}` : `new ${KINDS[kind].label.toLowerCase()}`} is to stand ${kind === 'noSpawn' ? 'over' : 'on'}` });
+    restingHint();
   }
   function stopSpawnPlacing() {
     if (!spawnPlacing) return;

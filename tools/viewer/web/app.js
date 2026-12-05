@@ -784,7 +784,7 @@ const { boxCandidates: spawnBoxCandidates, copyPicks, deletePicks, mirrorPicks, 
 const { exaltHidden, exaltOn, exaltPlace, exaltSection, exaltServed, holdBoxWords, holdTilesOf, listNow: exaltListNow, markersDrawn,
         pickWaveSet, pointColours, setExaltShown, startExaltPlacing, syncExaltRow } = createExaltWiring({
   $, arrayTemplate, copySpawn, deleteSpawn, editLevel, flashHint, gizmo, headerMissions, pickSpawns, placedLevel, placeHit,
-  placeMissionGizmo, projectsAvailable, renderer, sequenceNow, setMissionMoves, setPickedSpawn, setSpawnsShown, shownSpawns,
+  placeMissionGizmo, projectsAvailable, renderer, restingHint, sequenceNow, setMissionMoves, setPickedSpawn, setSpawnsShown, shownSpawns,
   spawnAt, spawnBoxNow, spawnDeleted, spawnDonor, spawnEntry, startSpawnPlacing, stopSpawnPlacing, streamObjects, world,
   // (made further down: called through)
   groundAt: (x, y, fromZ) => groundAt(x, y, fromZ),

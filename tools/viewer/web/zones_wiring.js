@@ -28,7 +28,7 @@ import { projectsAvailable } from './document_session.js';
 import { onHub, runHub } from './edit_hub.js';
 import { builderMode, cleared, data, diagonalOn, effectsOn, landingZones, lightsOn, missionPickValue, normalZones,
          pickedSpawn, pickedZone, pieces, placing, project, roots, selected, setEffectsDirty, setLandingZones,
-         setMergedBuildings, setNormalZonesValue, setPickedZone, setZonePlacing, setZonesOn, snapMode, spawnsOn, stage,
+         setMergedBuildings, setNormalZonesValue, setPickedZone, setPlaceBanner, setZonePlacing, setZonesOn, snapMode, spawnsOn, stage,
          streamSet, volumesOn, zonePlacing, zonesOn } from './editor_state.js';
 import { tileCorner } from './map_grid.js';
 import { zoneServes } from './missions.js';
@@ -641,7 +641,8 @@ export function createZonesWiring({ $, banner, camera, controls, copyThing, edit
   function startZonePlacing(template = null) {
     setZonesShown(true);
     setZonePlacing(template ?? true); renderer.domElement.style.cursor = 'crosshair';
-    flashHint(`Click where the ${template ? 'copy of the landing zone' : 'new landing zone'} is to stand (${ZONE_PLACE_WORDS[snapMode]}, as the snap setting) · Esc cancels`);
+    setPlaceBanner({ icon: 'i-zone', words: `Click where the ${template ? 'copy of the landing zone' : 'new landing zone'} is to stand (${ZONE_PLACE_WORDS[snapMode]}, as the snap setting)` });
+    restingHint();
   }
   function stopZonePlacing() {
     if (!zonePlacing) return;
