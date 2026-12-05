@@ -97,7 +97,8 @@ export function consumerWords(record, context = {}) {
       break;
     case 'operative': lines.push('Where the covert operative starts.'); break;
     case 'vip': lines.push('Where a VIP the mission escorts starts.'); break;
-    case 'capturePoint': lines.push('A capture point: the squad holds it to take the data.'); break;
+    // (EXALT takes a hold area by standing in it with no XCOM unit there; a soldier in it blocks the hack: EXP-55)
+    case 'capturePoint': lines.push('A hold area\'s part: EXALT takes the area by standing in it with no XCOM unit there; a soldier standing in it blocks the hack.'); break;
     case 'radar': lines.push('A radar array the mission\'s script uses.'); break;
     case 'pathNode': lines.push('A patrol node: the pods that list it walk their route through it.'); break;
     case 'noSpawn': {

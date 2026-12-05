@@ -109,7 +109,7 @@ const relay = { set: 2, event: 'TransmitterCaptured', waves: [{ turn: 0, groups:
 assert.deepEqual(waveSetPoints(turns), [P(1), P(2), P(3)]);
 assert.deepEqual(waveSetPoints(relay), [P(2), P(9), P(4)]);      // (an origin is a point of the set too, once)
 assert.deepEqual(waveSetPoints(null), []);
-assert.equal(pointSetsWords(P(2), [turns, relay]), 'By turns (waves 1 and 2); After the transmitter (wave 1)');
-assert.equal(pointSetsWords(P(9), [turns, relay]), 'After the transmitter (wave 1)');
+assert.equal(pointSetsWords(P(2), [turns, relay]), 'By turns (waves 1 and 2); After EXALT takes the first hold area (wave 1)');
+assert.equal(pointSetsWords(P(9), [turns, relay]), 'After EXALT takes the first hold area (wave 1)');
 assert.equal(pointSetsWords(P(7), [turns, relay]), '');
 console.log('missions_test: ok');

@@ -6,19 +6,21 @@ The EXALT missions plan's page parts (Parts C and F, B1, D-1 to D-4), in a view 
 mission to one of the two and draws that level's parts over everything; the Spawns view keeps the pods and the other
 points, and the Normal view's Spawn points and objectives switch shows both views' markers.
 
-- A hold area is drawn as its box, tinted by its place in the order (violet first, orchid second), picked by a click
-  inside it; picked, the floor tiles it takes in (the compiler's rule: a saved floor tile whose middle is inside the
-  box, its piece not deleted or moved) are filled and counted in its panel. Its white face handles size it in the Snap
+- A hold area is drawn as its box, tinted by its place in the order (violet first, orchid second, the panel naming it
+  by that place: the script's names are not the game's objectives', EXP-55), picked by a click inside it; picked,
+  the floor tiles it takes in (the compiler's rule: a saved floor tile whose middle is inside the box, its piece not
+  deleted or moved) are filled and counted in its panel. Its white face handles size it in the Snap
   setting's steps and write the stream override's `box`; its arrows move its group by whole tiles. Its panel has Turns
-  to capture (1 to 9) and Order (First or Second: one undo step writes both areas' `sequence`), and As the map has it.
+  to capture (1 to 9: the turns EXALT must stand in it unblocked to take it; a soldier in it blocks the hack) and
+  Order (First or Second: one undo step writes both areas' `sequence`), and As the map has it.
 - The evac is one read-only marker at its floor marker: no arrows, no delete, its panel saying it follows the landing
   the mission uses, with a button to the Landing zones view. A level's own landing is not drawn as markers.
 - Several markers picked (Shift or Ctrl+click, box select), never with pieces, zones or marks: the gizmo moves them as
   one by whole tiles and levels, one undo step; Ctrl+C, Ctrl+X, Ctrl+V, Ctrl+D, Shift+drag, Delete, Mirror and [ ]
   act on those that take them, the hint naming the rest; their panel says what they are.
-- The view's flyout lists the level's wave sets by what starts each ("By turns", "After the transmitter", "Array 2's
-  reinforcements": `waveSetWords`, the twin of missions.py's `wave_set_words`, passing the shared cases) with their
-  point counts; a click picks a set's points and rings them, Shift+click adds another's; a reinforcement point's panel
+- The view's flyout lists the level's wave sets by what starts each ("By turns", "After EXALT takes the first hold
+  area", "Array 2's reinforcements": `waveSetWords`, the twin of missions.py's `wave_set_words`, passing the shared
+  cases) with their point counts; a click picks a set's points and rings them, Shift+click adds another's; a reinforcement point's panel
   names its sets.
 - An array's panel names the reinforcements it calls, Select its points, and its number (`values.array`); Ctrl+D,
   Copy and Shift+drag add an array (an added record with `kind: 'radar'` and `from`), the Add panel's Radar array

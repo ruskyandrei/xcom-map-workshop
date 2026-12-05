@@ -23,7 +23,7 @@ import { data, missionMoves, missionPickValue, pickedSpawn, pickedWaveSet, roots
          spawnsOn, streamSet } from './editor_state.js';
 import { exaltKind, kindKey, pointSetsWords, servesExalt, waveSetPoints, waveSetWords } from './missions.js';
 import { boxWords, exaltStreams, HOLD_TINTS, levelOf, spawnKey } from './spawns_view.js';
-import { arrayNumbers, arraySet, holdName, holdOrder, holdTiles, ontoMap, sizedByBox, TURNS_RANGE } from './stream_records.js';
+import { arrayNumbers, arraySet, holdOrder, holdTiles, ontoMap, sizedByBox, TURNS_RANGE } from './stream_records.js';
 import { plural, short, text } from './dom_words.js';
 import { gameToView } from './handles.js';
 
@@ -182,33 +182,33 @@ export function createExaltWiring({ $, arrayTemplate, boxOf, copySpawn, deleteSp
     }
   }
   // A hold area (set 2's design B, F3): its box and the floor tiles it takes in, Turns to capture, its place in the
-  // order (choosing First for one makes the other second: one undo step), and back as the map has it.
+  // order (choosing First for one makes the other second: one undo step), and back as the map has it. EXALT takes an
+  // area by standing in it with no XCOM unit there, and a soldier standing in it blocks the hack (EXP-55): the words
+  // say so, and name the areas by their order (the script's names are not the game's objectives').
   function holdSection(e, line, box, edit) {
     const o = e.record, seq = sequenceNow(e), b = spawnBoxNow(e), tiles = holdTilesOf(e);
     const others = shownSpawns().filter(x => sizedByBox(x.record) && x.stream === e.stream && x.key !== e.key);
-    const name = holdName(o);
-    $('spawnTitle').textContent = `Hold area ${seq + 1} of ${others.length + 1}${name ? `: ${name}` : ''}`;
+    $('spawnTitle').textContent = `Hold area ${seq + 1} of ${others.length + 1}`;
     const z = tiles.length ? [...new Set(tiles.map(f => Math.round(f.location[2])))] : [];
-    line('Box', `${boxWords(b)}, from ${Math.round(b[2])} to ${Math.round(b[5])} up; it takes in ${plural(tiles.length, 'floor tile')}${tiles.length ? ` (filled), ${z.length === 1 ? `all at ${z[0]}` : `at ${z.join(', ')}`} up` : ': no soldier can stand in it to capture it'}.`);
+    line('Box', `${boxWords(b)}, from ${Math.round(b[2])} to ${Math.round(b[5])} up; it takes in ${plural(tiles.length, 'floor tile')}${tiles.length ? ` (filled), ${z.length === 1 ? `all at ${z[0]}` : `at ${z.join(', ')}`} up` : ': no unit can stand in it, so EXALT can\'t take it and the squad can\'t block it'}.`);
+    const order = others.length === 1 ? (seq === 0 ? 'first, the other hold area second' : 'second, after the other hold area') : seq === 0 ? 'first' : 'second';
+    // (what EXALT does in it is the In the game line's: spawn_rules.js)
+    line('', `The mission opens it ${order}.`);
     if (!edit) return;
     box.hidden = false;
     const entry = missionMoves.get(e.key), values = entry?.values ?? {};
     const pair = text(box, 'div', '', `valuepair${'turnsToCapture' in values ? ' edited' : ''}`);
     numberField(pair, 'Turns to capture', values.turnsToCapture ?? o.values?.turnsToCapture?.value ?? 2, { lo: TURNS_RANGE[0], hi: TURNS_RANGE[1], step: 1,
-      title: 'How many turns the squad holds the area, with no alien in it, to capture it (1 to 9)',
-      onCommit: v => editLevel([[e.stream, o.actor, { values: { turnsToCapture: Math.round(v) } }]], `Captured in ${plural(Math.round(v), 'turn')} held`) });
-    const order = text(box, 'div', '', `valueline${'sequence' in values ? ' edited' : ''}`);
-    text(order, 'span', 'Order');
-    const seg = text(order, 'div', '', 'seg');
+      title: 'How many turns EXALT must stand in the area, with no XCOM unit there, to take it (1 to 9)',
+      onCommit: v => editLevel([[e.stream, o.actor, { values: { turnsToCapture: Math.round(v) } }]], `EXALT takes it after ${plural(Math.round(v), 'turn')} in it unblocked`) });
+    const orderRow = text(box, 'div', '', `valueline${'sequence' in values ? ' edited' : ''}`);
+    text(orderRow, 'span', 'Order');
+    const seg = text(orderRow, 'div', '', 'seg');
     for (const [label, s] of [['First', 0], ['Second', 1]]) {
       const b2 = text(seg, 'button', label, seq === s ? 'on' : '');
       b2.type = 'button';
-      b2.title = s === 0 ? 'The mission asks for this area first; the other comes after it' : 'The mission asks for this area after the other';
+      b2.title = s === 0 ? 'The mission opens this area first; the other comes second' : 'The mission opens this area second, after the other';
       b2.onclick = () => setHoldOrder(e, s);
-    }
-    if (others.length === 1) {
-      const other = others[0], oname = holdName(other.record);
-      line('', `${oname ? `${oname[0].toUpperCase()}${oname.slice(1)} (hold area ${sequenceNow(other) + 1})` : `Hold area ${sequenceNow(other) + 1}`} comes ${seq === 0 ? 'after' : 'before'} it.`);
     }
     const row = text(box, 'div', '', 'row');
     const reset = button(row, 'As the map has it', 'Back where the map has it, with its group, its size and its own values', () => resetGroup(e));

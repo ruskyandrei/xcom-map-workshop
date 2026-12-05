@@ -2951,11 +2951,13 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
   pods stay in the <a href="#spawns">Spawns view</a>, and the level's own landing is a
   <a href="#landingzones">landing zone</a>.</p>
 <ul>
-  <li><b>A hold area</b> (a data recovery's transmitter and data relay) is drawn as its box: violet for the one the
-    mission asks for first, orchid for the second. Click inside the box to pick it. The floor tiles it takes in are
+  <li><b>A hold area</b> (a data recovery's) is drawn as its box: violet for the one the mission opens first, orchid
+    for the second. EXALT takes an area by standing in it for its turns with no XCOM unit there; a soldier standing in
+    it blocks the hack. Click inside the box to pick it. The floor tiles it takes in are
     filled, as many as the Build counts, and its panel says how many. Its white handles stretch a side in the Snap
     setting's steps, since the game reads the area as it stands; its arrows move it with its group by whole tiles.
-    Its panel has <b class="ui">Turns to capture</b> (1 to 9) and <b class="ui">Order</b>: choosing First for one
+    Its panel has <b class="ui">Turns to capture</b> (1 to 9: the turns EXALT must stand in it unblocked to take
+    it) and <b class="ui">Order</b>: choosing First for one
     area makes the other second, in one undo step.</li>
   <li><b>A radar array</b> (a covert extraction's): its panel says which reinforcements it calls, and
     <b class="ui">Select its points</b> picks their points; its Array list gives it another number, and so other
@@ -2963,8 +2965,8 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
     <kbd>Ctrl</kbd>+<kbd>C</kbd> and <kbd>Ctrl</kbd>+<kbd>V</kbd>), delete it, or place a new one from the Add
     panel's <b class="ui">Radar array</b>: the Build clones it in its copy of the mission's level with its
     components.</li>
-  <li><b>The wave sets</b> are listed under the view's row by what starts each (By turns, After the transmitter,
-    Array 2's reinforcements), with how many points each has. A click on one picks its points and rings them;
+  <li><b>The wave sets</b> are listed under the view's row by what starts each (By turns, After EXALT takes the
+    first hold area, Array 2's reinforcements), with how many points each has. A click on one picks its points and rings them;
     <kbd>Shift</kbd>+click adds another's. A reinforcement point's panel names the sets it is in.</li>
   <li><b>Several markers at once:</b> <kbd>Shift</kbd> or <kbd>Ctrl</kbd>+click adds a marker to those picked or
     takes it out, and <a href="#boxselect">box select</a> takes the markers inside. Their arrows move them as one by

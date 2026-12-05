@@ -93,13 +93,16 @@ export const servesExalt = list => (list ?? []).some(m => exaltKind(kindKey(m.mi
 // A wave set in words (the EXALT missions plan, D-2): what starts it, by its event (export 54's waveSets' `event`;
 // none: the set runs by its turns from the start; mission_metadata.wave_sets). missions.py wave_set_words is the twin,
 // and tests/wave_set_cases.json holds the cases both pass. A covert extraction's array calls the set its number names
-// (SpawnArray<N>Reinforcements, the reads' A-R3); a data recovery's second set comes after the transmitter.
+// (SpawnArray<N>Reinforcements, the reads' A-R3). A data recovery's sets after a hold area is taken are said by the
+// area's place in the order: the script's names (transmitter, data relay) are not the game's objectives' (Police
+// Station's first is its Encoder, its second its Transmitter: EXP-55).
 const ARRAY_SET = /^SpawnArray(\d+)Reinforcements$/;
-export const WAVE_EVENTS = { StartWaveSpawner: 'By turns', TransmitterCaptured: 'After the transmitter', DataRelayCaptured: 'After the data relay' };
+export const WAVE_EVENTS = { StartWaveSpawner: 'By turns', TransmitterCaptured: 'After EXALT takes the first hold area',
+                             DataRelayCaptured: 'After EXALT takes the second hold area' };
 /** The array number a wave set answers (its event SpawnArray<N>Reinforcements), or null. */
 export const arraySetNumber = set => { const m = ARRAY_SET.exec(String(set?.event ?? '')); return m ? Number(m[1]) : null; };
-/** What starts a wave set, by its event: "By turns", "After the transmitter", "Array 2's reinforcements", "When <event>
- * fires". */
+/** What starts a wave set, by its event: "By turns", "After EXALT takes the first hold area", "Array 2's
+ * reinforcements", "When <event> fires". */
 export function waveSetWords(event) {
   if (event == null) return 'By turns';
   if (WAVE_EVENTS[event]) return WAVE_EVENTS[event];
@@ -113,8 +116,8 @@ export function waveSetPoints(set) {
   for (const w of set?.waves ?? []) for (const g of w.groups ?? []) for (const p of [...(g.points ?? []), ...(g.origins ?? [])]) if (!out.includes(p)) out.push(p);
   return out;
 }
-/** The sets a point is in, in words with its waves: "By turns (wave 2); After the transmitter (waves 1 and 2)"; '' for
- * none. sets: its level's waveSets. */
+/** The sets a point is in, in words with its waves: "By turns (wave 2); After EXALT takes the first hold area (waves
+ * 1 and 2)"; '' for none. sets: its level's waveSets. */
 export function pointSetsWords(actor, sets) {
   const parts = [];
   for (const s of sets ?? []) {

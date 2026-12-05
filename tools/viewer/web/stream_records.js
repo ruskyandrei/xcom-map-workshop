@@ -163,12 +163,6 @@ export function holdOrder(volumes, picked, sequence) {
   return volumes.map(v => ({ o: v.o, sequence: v.o.actor === picked ? sequence : 1 - sequence }))
     .filter((v, k) => v.sequence !== volumes[k].sequence);
 }
-/** What a hold area is called, by the event it sends as the first alien enters it (export 54's enteredEvent):
- * "the transmitter", "the data relay", else null. */
-export function holdName(o) {
-  const e = String(o?.values?.enteredEvent?.value ?? '');
-  return /transmitter/i.test(e) ? 'the transmitter' : /datarelay|relay/i.test(e) ? 'the data relay' : null;
-}
 
 // ---------------------------------------------------------------- a donor's points onto the map (D-4)
 /** Why a point stands where it can't be used ('' where it can): off the map's grid, over no floor (its tile and the one

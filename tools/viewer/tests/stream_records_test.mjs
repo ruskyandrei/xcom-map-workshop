@@ -3,7 +3,7 @@
 // compiler reads (tools/editor/tests/test_stream_edits.py holds its side), the floor tiles a hold area takes in, the
 // two hold areas' order and a donor's points put onto the map. Run: node tools/viewer/tests/stream_records_test.mjs
 import assert from 'node:assert/strict';
-import { addedArray, addedArrayEntryOf, addedArrayRecord, arrayNumbers, arraySet, holdName, holdOrder, holdTiles, misplaced,
+import { addedArray, addedArrayEntryOf, addedArrayRecord, arrayNumbers, arraySet, holdOrder, holdTiles, misplaced,
          movedAdded, ontoMap, ownValue, sizedByBox, streamEntry, streamEntryOf, streamOverride, valueKeys,
          valueOk } from '../web/stream_records.js';
 
@@ -122,9 +122,6 @@ assert.deepEqual(holdTiles(null, floor, grid), []);
 const volumes = [{ o: volume, sequence: 0 }, { o: relay, sequence: 1 }];
 assert.deepEqual(holdOrder(volumes, relay.actor, 0).map(v => [v.o.actor, v.sequence]), [[volume.actor, 1], [relay.actor, 0]]);
 assert.deepEqual(holdOrder(volumes, volume.actor, 0), []);       // (as it is: nothing changes)
-assert.equal(holdName(volume), 'the transmitter');
-assert.equal(holdName(relay), 'the data relay');
-assert.equal(holdName({ values: {} }), null);
 
 // ---- a donor's points onto the map: off the grid, over no floor or inside a piece, to the nearest free floor tile
 const corner = { corner: [-1, -1, -49], size: [96, 96, 64], dimensions: [10, 10, 4] };
