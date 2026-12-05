@@ -1140,7 +1140,12 @@ map's kinds to DrawScale3D (1, 1, 1.001) when the battle loads, so a ladder's si
 Scale3D (each its own times the multiplier, `mesh_scale`; only where every one stands at the actor, untranslated and
 unturned, as the map's ladders do), its DrawScale3D stays the donor's, and the section gives `meshScale3D` (each
 component's clone by name) beside it. The transform is the same; the game takes the climb's points through the
-unscaled actor (F-322). What goes with a copy goes by the same full move (`carried`): its box and seeds
+unscaled actor (F-322). A ladder sized taller or shorter also gets the climb's half loops for its new height, since
+the climb moves the unit by its animations alone and sets it at the end after them (F-325). `ladder_loops` takes its
+donor's nominal height (LoopAnimations + 3 storeys of 64) times the Z multiplier. Of the whole storeys either side,
+it takes the one nearer the copy's climb (the compiler's `ladder` ends: top tile's level minus foot tile's,
+`ladder_climb`), else the nearer one. It writes that minus 3, never under 0, read back by `check_sizes`;
+`loopAnimations` is in the section. What goes with a copy goes by the same full move (`carried`): its box and seeds
 (`piece_box`, `assembly_box`), the lights its lightmap may list (`extra_lights`, native_lights.py
 `copy_registrations`), a prop's state box (prop_state.py `state_box`), a fracturing copy's fragment columns (each
 column's box the box of its carried box, a box still under quarter turns and mirrors across world planes, the

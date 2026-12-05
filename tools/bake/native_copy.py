@@ -361,7 +361,8 @@ def collision_lost(p, mapping, size_by):
 def check_sizes(q, made):
     """Each copy sized or mirrored (`made`: clone_copies' records, a sized one with its sizeBy and its clone's
     drawScale3D) read back from the written map `q`: its clone's DrawScale3D is the one written (sized_scale), to the
-    float's precision, else a ValueError; the writer's own check holds the bytes, this the value the game reads."""
+    float's precision, and so are a ladder's mesh scales and climb loops (ladder_loops), else a ValueError; the
+    writer's own check holds the bytes, this the value the game reads."""
     for m in made:
         if not m.get('sizeBy'):
             continue
@@ -372,6 +373,11 @@ def check_sizes(q, made):
             if any(abs(a - b) > 1e-5 * max(1.0, abs(b)) for a, b in zip(got, want)):
                 raise ValueError('%s: its copy reads %s %s, not the %s written for its size %s'
                                  % (m.get('label') or m['actor'], prop, got, want, m['sizeBy']))
+        if 'loopAnimations' in m['info']:
+            got = q.effective(m['info']['actor'], 'LoopAnimations', 0)
+            if got != m['info']['loopAnimations']:
+                raise ValueError('%s: its copy reads LoopAnimations %s, not the %s written for its size %s'
+                                 % (m.get('label') or m['actor'], got, m['info']['loopAnimations'], m['sizeBy']))
 
 
 def check_vertex_lightmaps(q, clones):
@@ -544,6 +550,45 @@ def mesh_scale(p, component, size):
     return [float(v) * float(k) for v, k in zip(p.effective(component, 'Scale3D', [1.0, 1.0, 1.0]), size)]
 
 
+LADDER_STOREY = 64          # a half loop of the climb, one storey (XGAction_ClimbLadder; the census rule below)
+
+
+def ladder_loops(p, actor, size, climb=None):
+    """The LoopAnimations a copy of ladder `actor` sized by `size` is written with, or None where it keeps its
+    donor's (not a ladder, not sized, or sized to the same count). The climb moves the unit by its animations alone,
+    get-on, LoopAnimations half loops and get-off, and then sets it at the link's end (XGAction_ClimbLadder): a ladder
+    made taller with its donor's count played the donor's climb and jumped the rest (F-325). Every ladder of the game
+    has LoopAnimations = its nominal height / 64 - 3 (the invisible ladder plan's census, 453 ladders), the mesh
+    standing a little over the nominal height. The copy's nominal height is its donor's times the Z multiplier, in
+    storeys; of the whole storeys either side of it, the one nearer its climb (`climb`: the storeys from its foot tile
+    to its top tile, the compiler's ends) where it has one, else the nearer; never under no loops. (The game picks
+    the get-off by a check of its own at the top, DoClimbOverCheck: a ladder over a parapet climbs higher than its
+    roof, so the climb alone is not the count.) A donor with no loops under 192 tall (the game's two drain pipes of
+    128, the APC's of 140) has its height's whole storeys as its nominal height."""
+    if size is None or p.cls(actor) != 'XComLadder':
+        return None
+    k = abs(float(size[2]))
+    loops = int(p.effective(actor, 'LoopAnimations', 0) or 0)
+    nominal = LADDER_STOREY * (loops + 3)
+    if loops <= 0:
+        box = piece_box(p, actor, *placed_pose(p, actor))
+        if box[5] - box[4] < 3 * LADDER_STOREY:
+            nominal = LADDER_STOREY * max(1, int((box[5] - box[4]) // LADDER_STOREY))
+    storeys = nominal * k / LADDER_STOREY
+    below = math.floor(storeys)
+    sides = [below] if below == storeys else [below, below + 1]
+    near = climb if climb is not None else storeys
+    new = max(0, min(sides, key=lambda n: (abs(n - near), abs(n - storeys))) - 3)
+    return new if new != loops else None
+
+
+def ladder_climb(c):
+    """A copy's climb in storeys, from its foot tile to its top tile, as the compiler's ends give them (`ladder`:
+    floor_edits.ladder_ends), for its loops (ladder_loops); None where it has none (not a ladder, or no climb)."""
+    ends = c.get('ladder')
+    return int(ends['top'][2]) - int(ends['foot'][2]) if ends else None
+
+
 def sized_scale(p, actor, size):
     """The DrawScale3D a copy of `actor` sized by `size` (a project's sizeBy: [x, y, z] over the actor's own scale in
     its own axes, research/editor-contracts.md section 19) is written with: the actor's own (its archetype's where it
@@ -576,8 +621,9 @@ def made_shadow_maps(p, components, fresh=(), guid=None):
 
 
 def clone_assembly(g, p, members, own_lighting=False, extra_guids=None, fresh=(), shadow_guid=None, made=()):
-    """The pieces `members` ([(actor export index, location, rotation, size)], size a copy's sizeBy or None; a member
-    of three items has none) cloned together under the level, as one copy of an assembly (a car's parts, a door's leaf
+    """The pieces `members` ([(actor export index, location, rotation, size, climb)], size a copy's sizeBy or None,
+    climb a ladder copy's storeys from its foot tile to its top tile, for its loops (ladder_loops); a member of three
+    items has neither, of four no climb) cloned together under the level, as one copy of an assembly (a car's parts, a door's leaf
     and frame; private/plans/done/cars-doors-ladders-plan.md, step G2). Each clone is clone_actor's, and a reference
     from any member's exports to any member's (an actor or anything under it) points at that member's clone: a car
     body's HidingPartner at the glass's copy, the glass's fragment columns at the body's and the light bar's copies.
@@ -609,6 +655,7 @@ def clone_assembly(g, p, members, own_lighting=False, extra_guids=None, fresh=()
     for member in members:
         actor, location, rotation = member[:3]
         size_by = member[3] if len(member) > 3 else None
+        climb = member[4] if len(member) > 4 else None
         tree = [i for i in subtree(p, actor) if i not in uncloned]
         mapping = {old: at + k for k, old in enumerate(tree)}
         at += len(tree)
@@ -619,12 +666,13 @@ def clone_assembly(g, p, members, own_lighting=False, extra_guids=None, fresh=()
         if set(mapping) & set(everyone):
             raise ValueError(f'{p.name(actor)} is cloned twice in one assembly')
         everyone.update(mapping)
-        plans.append((actor, location, rotation, size_by, tree, mapping, textures, tex_map, boxes, sizes))
+        plans.append((actor, location, rotation, size_by, climb, tree, mapping, textures, tex_map, boxes, sizes))
     infos = []
-    for actor, location, rotation, size_by, tree, mapping, textures, tex_map, boxes, sizes in plans:
+    for actor, location, rotation, size_by, climb, tree, mapping, textures, tex_map, boxes, sizes in plans:
         remap = {**everyone, **tex_map}
         remapped = []
         on_mesh = mesh_sized(p, actor, size_by)
+        loops = ladder_loops(p, actor, size_by, climb)
         mesh_scales = {}
         for old in tree:
             e = p.exports[old - 1]
@@ -706,6 +754,11 @@ def clone_assembly(g, p, members, own_lighting=False, extra_guids=None, fresh=()
                     # added where only the archetype has one (section 19; the write is read back: check_sizes)
                     data = set_struct(walker, g, data, start, 'DrawScale3D', 'Vector', '<3f',
                                       sized_scale(p, actor, size_by))
+                if loops is not None:
+                    # a ladder sized taller or shorter: its climb's half loops for its new height (ladder_loops)
+                    import native_lights
+                    data = native_lights.set_property(walker, g, data, start, 'LoopAnimations', 'IntProperty', None,
+                                                      struct.pack('<i', loops))
             # added lights last, later records first: an insertion moves what follows it (a texture lightmap's record
             # holds no offsets into the export; a vertex lightmap's bulk records are moved below). Their places were
             # measured in the donor's bytes, so nothing ahead of them may grow before they are written.
@@ -751,7 +804,8 @@ def clone_assembly(g, p, members, own_lighting=False, extra_guids=None, fresh=()
                     boxes={t: boxes[t] for t in textures if boxes.get(t)},
                     **({'drawScale3D': (sized_scale(p, actor, [1.0, 1.0, 1.0]) if on_mesh else sized_scale(p, actor, size_by))}
                        if size_by is not None else {}),
-                    **({'meshScale3D': {mapping[c]: s for c, s in mesh_scales.items()}} if on_mesh else {}))
+                    **({'meshScale3D': {mapping[c]: s for c, s in mesh_scales.items()}} if on_mesh else {}),
+                    **({'loopAnimations': loops} if loops is not None else {}))
         left = sorted(i for i in subtree(p, actor) if i in uncloned)
         if left:
             info['uncloned'] = left
@@ -3175,6 +3229,7 @@ def manifest_parts(st, q, bake):
                              **({'sizeBy': m['sizeBy'], 'drawScale3D': info['drawScale3D']} if m.get('sizeBy') else {}),
                              **({'meshScale3D': {q.name(c): s for c, s in info['meshScale3D'].items()}}
                                 if info.get('meshScale3D') else {}),
+                             **({'loopAnimations': info['loopAnimations']} if 'loopAnimations' in info else {}),
                              **({'collisionLost': lost} if (lost := collision_lost(p, info['mapping'], m.get('sizeBy'))) else {}),
                              parts=children[new],
                              **({'assembly': m['assembly'], 'family': m['family']} if m.get('assembly') else {})))
@@ -3441,7 +3496,8 @@ def clone_copies(st):
         # the donor's mesh, is not cloned (frac_walls.add_walls gives each its own)
         made_components = {ci for c, ai, *_ in members if c.get('generated')
                            for ci in [frac_walls.made_component(p, ai, c['generated'])] if ci}
-        infos = clone_assembly(g, p, [(ai, location, rotation, size) for _, ai, location, rotation, _, size in members]
+        infos = clone_assembly(g, p, [(ai, location, rotation, size, ladder_climb(c))
+                                      for c, ai, location, rotation, _, size in members]
                                + volumes,
                                own_lighting=bake, extra_guids=guids, fresh=fresh,
                                shadow_guid=dominant_guid(p) if fresh else None, made=made_components)

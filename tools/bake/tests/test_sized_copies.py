@@ -109,6 +109,55 @@ class Pure(unittest.TestCase):
         with self.assertRaises(ValueError):
             native_copy.copy_record(dict(actor='A', location=[0, 0, 0], sizeBy=[1, 0, 1]))
 
+    def test_a_sized_ladders_climb_plays_its_new_height(self):
+        """F-325: the climb moves the unit by its animations alone, so a ladder made taller with its donor's loops
+        played the donor's climb and jumped the rest. Loops = nominal height / 64 - 3, the nominal height the donor's
+        times the Z multiplier, to the nearest storey."""
+        class Ladders:
+            """Stand-in package: export 1 a ladder of `loops`, `tall` high; export 2 not a ladder."""
+            def __init__(self, loops, tall):
+                self.loops, self.tall = loops, tall
+
+            def cls(self, i):
+                return 'XComLadder' if i == 1 else 'XComLevelActor'
+
+            def effective(self, i, key, default=None):
+                return self.loops if key == 'LoopAnimations' and self.loops is not None else default
+
+        def loops(loops, tall, size, climb=None):
+            p = Ladders(loops, tall)
+            with mock.patch.object(native_copy, 'placed_pose', lambda p, a: ([0.0, 0.0, 0.0], [0, 0, 0])), \
+                 mock.patch.object(native_copy, 'piece_box', lambda p, a, *_: [0, 10, 0, 10, 0, p.tall]):
+                return native_copy.ladder_loops(p, 1, size, climb)
+
+        # the reported pipes: the game's 192 drain pipe (no loops saved) 2.11 as tall, 405.7, 6 storeys, 3 loops; its
+        # climb of 6 storeys (a roof 399 over its foot) keeps that
+        self.assertEqual(loops(None, 221.5, [1.0, 1.0, 2.112961]), 3)
+        self.assertEqual(loops(None, 221.5, [1.0, 1.0, 2.112961], climb=6), 3)
+        # the 256 pipe 2.13 as tall, 544.7: 9 storeys by itself, 8 by its climb (a roof 511 over its foot)
+        self.assertEqual(loops(1, 285.5, [1.0, 1.0, 2.127659]), 6)
+        self.assertEqual(loops(1, 285.5, [1.0, 1.0, 2.127659], climb=8), 5)
+        # a climb only picks between the storeys either side: one far off moves the count no further
+        self.assertEqual(loops(1, 285.5, [1.0, 1.0, 2.127659], climb=3), 5)
+        self.assertEqual(loops(1, 285.5, [1.0, 1.0, 2.127659], climb=12), 6)
+        self.assertEqual(loops(4, 477.0, [1.0, 1.0, 1.5], climb=5), 7)     # 672, exactly 10.5 storeys: 10 or 11
+        self.assertIsNone(loops(4, 477.0, [1.0, 1.0, 1.0], climb=3))        # its own height: its own count
+        self.assertEqual(native_copy.ladder_climb(dict(ladder=dict(foot=[53, 23, 6], top=[52, 23, 14]))), 8)
+        self.assertIsNone(native_copy.ladder_climb(dict(ladder=None)))
+        self.assertIsNone(native_copy.ladder_climb(dict()))
+        self.assertEqual(loops(4, 477.0, [0.5, 1.0, 0.8]), 3)              # the bar's 448 ladder: 358.4, 6 storeys
+        self.assertEqual(loops(4, 477.0, [1.0, 1.0, 1.15]), 5)             # 515.2, 8 storeys
+        self.assertEqual(loops(4, 477.0, [1.0, 1.0, -1.15]), 5)            # upside down: its height the same
+        self.assertEqual(loops(4, 477.0, [1.0, 1.0, 0.3]), 0)              # under 3 storeys: no loops, never fewer
+        # the game's 128 pipes (no loops, under 192 tall): their nominal height their whole storeys
+        self.assertEqual(loops(0, 150.0, [1.0, 1.0, 2.0]), 1)
+        self.assertEqual(loops(0, 140.0, [1.0, 1.0, 3.0]), 3)
+        # its donor's count kept: no size, its own height, a size that rounds to the same, or wider only
+        for size in (None, [1.0, 1.0, 1.0], [1.0, 1.0, 1.05], [2.0, 0.5, 1.0]):
+            self.assertIsNone(loops(4, 477.0, size), size)
+        self.assertIsNone(loops(0, 221.5, [1.0, 1.0, 1.1]))
+        self.assertIsNone(native_copy.ladder_loops(Ladders(4, 477.0), 2, [1.0, 1.0, 2.0]))    # not a ladder
+
     def test_a_volume_is_laid_over_its_carried_corners(self):
         # a van's floor volume's brush (its bounds' origin off its pivot), carried by a mirror, a size and a quarter
         # turn: laid as the same box, turned with the move, its scales positive
@@ -262,6 +311,15 @@ class SizedBuild(unittest.TestCase):
         self.assertFalse(native_copy.mesh_sized(p, p.by_name[PL + POD], [2.0, 1.0, 0.5]))
         # the game's GetHeight reads the scaled bounds: 0.8 as tall
         self.assertAlmostEqual(drawn_height(q, clone) / drawn_height(p, original), 0.8, places=3)
+        # and its climb plays that height (F-325): the bar's 448 ladder of 4 loops, 0.8 as tall, 6 storeys, 3 loops
+        self.assertEqual(p.effective(original, 'LoopAnimations', 0), 4)
+        self.assertEqual(q.effective(clone, 'LoopAnimations', 0), 3)
+        self.assertEqual(section['loopAnimations'], 3)
+        # the other copies saved no loops of their own
+        for name in self.copies:
+            if name != LADDER:
+                self.assertIsNone(q.own(self.clone(name), 'LoopAnimations'), name)
+                self.assertNotIn('loopAnimations', self.sections[name])
 
     def test_the_original_sized_alone_is_hidden_and_its_copy_stands_in_its_place(self):
         q, s = self.q, self.sections[ORIGINAL]
@@ -466,6 +524,9 @@ class SizedLadderBaked(unittest.TestCase):
                                         native_copy.mesh_scale(p, ci, self.copy['sizeBy']), atol=1e-6))
         self.assertTrue(np.allclose(q.effective(s['export'], 'DrawScale3D', [1.0, 1.0, 1.0]),
                                     p.effective(p.by_name[PL + LADDER], 'DrawScale3D', [1.0, 1.0, 1.0])))
+        # its climb's loops for 1.15 as tall, on the actor beside its grown map (F-325): 515.2, 8 storeys, 5 loops
+        self.assertEqual(q.effective(s['export'], 'LoopAnimations', 0), 5)
+        self.assertEqual(s['loopAnimations'], 5)
 
 
 if __name__ == '__main__':

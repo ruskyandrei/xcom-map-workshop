@@ -108,6 +108,13 @@ Points are local offsets put through LocalToWorld:
 > up, h being its component's scaled bounds' (a ladder sized 1.15 as tall gave no climb to the roof its unsized self
 > climbs to; one half as deep climbed). The editor's checks and the bake's link predictor (tile_links.py
 > `ladder_points`) count them so.
+>
+> 5 December 2026 (F-325): the height sets the link's ends only. The climb itself is the unit's animations with root
+> motion, get-on, `LoopAnimations` half loops and get-off, after which `XGAction_ClimbLadder` sets the unit at the
+> link's end. A ladder sized taller with its donor's count played the donor's climb and jumped the rest, so the Build
+> writes a sized ladder's count for its new height (native_copy.py `ladder_loops`). The get-off is picked at the top
+> by the native `XGUnitNativeBase.DoClimbOverCheck(destination, bUseDestinationZ)`: up, `StopB` when it says there
+> is something to climb over (URB_Bar's ladder to a roof behind a parapet, 4 loops for a roof 378 up), else `StopA`.
 
 | Point | Formula |
 | --- | --- |

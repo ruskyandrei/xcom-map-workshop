@@ -2137,7 +2137,7 @@ How the game takes doors and physics assets sized, which none of its maps does.
   - both drawn at their sizes, resting on the ground;
   - a grenade between them moved neither, to the last digit of their places, as unsized bodies lie still in a blast
     ([EXP-118](experiments/EXP-118-mirrored-bar.md) check 6).
-- **Ladders:** F-322.
+- **Ladders:** F-322, F-325.
 
 ### F-319: A piece sized unevenly whose collision is a simple box, sphere or capsule collides with nothing
 **Fixed offline: the Build warns** (4 December 2026: [EXP-117](experiments/EXP-117-sized-pieces.md) run 1, checks 5
@@ -6600,6 +6600,37 @@ Nothing in the editor is wrong; a report for Long War's team is kept in `private
 
 ## Toolchain
 
+### F-325: A ladder sized taller played its donor's climb and jumped the rest
+**Verified** (5 December 2026: a user's video of a built map, two drain pipes sized 2.11 as tall and one 2.13; the
+fix played by hand the same night in a build of that project, [EXP-121](experiments/EXP-121-sized-pipes.md): each
+of the three pipes played its climb to the top). A fault of the toolchain: the Build sized the ladder but left its
+climb's length.
+- **Seen.** A soldier climbed the pipe about as far as the unsized pipe reaches, then stood on the roof: the rest of
+  the climb was not played.
+- **Cause.** The climb moves the unit by its animations alone, with root motion: get-on, `LoopAnimations` half loops
+  (a whole loop for every two, a half for an odd one), get-off; then the unit is set at the link's end
+  (`XGAction_ClimbLadder`, `<lab>\reference\XComGame-decompiled`). The height (`GetHeight`, the scaled bounds) sets
+  where the climb ends, not how far the animation goes. Every ladder of the game has `LoopAnimations` = its nominal
+  height / 64 - 3 (the invisible ladder plan's census, 453 ladders): a half loop is one storey. A copy kept its
+  donor's count. The pipes' donors are EWI_ChryssalidHive's `ARC_DrainPipeA_192` (no loops saved) and
+  `ARC_DrainPipeA_256` (1): played at 192 and 256 units where they stand about 406 and 545.
+- **Fixed.** The Build writes a sized ladder's `LoopAnimations` (native_copy.py `ladder_loops`, read back by
+  `check_sizes`, `loopAnimations` in the copy's section).
+  - The copy's nominal height is its donor's times the Z multiplier, in storeys.
+  - Of the whole storeys either side of it, the Build takes the one nearer the copy's climb: the storeys from its
+    foot tile to its top tile, the compiler's ends (`ladder_climb`). With no climb it takes the nearer one.
+  - The count is never under no loops. A donor with no loops and under 192 tall (the game's two 128 drain pipes, the
+    APC's 140 ladder) counts its height's whole storeys. A size that keeps the count writes nothing.
+  - The reported pipes' roofs stand 399 and 511 over their feet. Their nominal heights are 405.7 (6.3 storeys) and
+    544.7 (8.5); their climbs are 6 and 8 storeys; they get 3 and 5 loops. By the nearer storey alone the second
+    would get 6 and climb about a storey past its roof.
+  - The climb is not the whole rule. The game picks the get-off by a check of its own at the top
+    (`DoClimbOverCheck`, native), and a ladder over a parapet climbs higher than its roof: URB_Bar's 448 ladder has 4
+    loops for a roof 378 up.
+- **What is left.** The climb still ends set at its end, up to about half a storey up or down, as the game's own
+  climbs do where a roof is not a whole number of storeys up; over a parapet, a copy sized to a roof whose climb
+  rounds down may stop up to a storey short.
+
 ### F-322: Long War's map patches set a sized ladder back to its own size when the battle loads
 **Verified** (4 December 2026: [EXP-119](experiments/EXP-119-sized-doors-ladders-bodies.md) runs 1 and 2). A fault
 of the toolchain, met by Long War Rebalance's patches.
@@ -6841,6 +6872,25 @@ and `test_a_packs_scripts_leave_the_records_its_maps_have_none_for_in_use`; not 
   read back after the load). Before it every load with aliens had crashed (six of six).
 - **Known gap**: with the budget off the game's textures all stay mapped in its 32-bit address space; a long
   session might run out of it. Not seen in runs of a few minutes.
+
+### T-53: Hidden runs of a large generated snow map's 5 December builds never end the battle's intro
+**Open** (5 December 2026: [EXP-121](experiments/EXP-121-sized-pipes.md), six starts on both lab copies).
+- **Seen.** `m_bTacticalIntroDone` was never set in 240 s. Long War's achievements line `why=PostLevelLoaded` repeated
+  about 600 times, where a good run logs it until the intro ends. With no shots and no console input, the run could
+  check nothing. The same happened:
+  - on the LWR 2.x lab copy and on the LWR v3 lab copy;
+  - with the map's own fastrope intro, and with a map pack's intro streamed in its place (below);
+  - with a build of the user's own project, which got through the intro in the user's own game.
+- **Not the cause.** That project's builds of 29 November ended the intro in 10 to 13 s on the LWR 2.x lab copy.
+  F-325's loops are ruled out: a build without them hung the same way, and a build with them played by hand.
+- **New since 29 November.** Many edits to the project, among them three ladders sized unevenly whose box collision
+  the game cannot scale (F-319: the log's `Cannot 3D-Scale rigid-body primitives` for each). Which edit stops the
+  intro is not known. A build without the sized ladders would tell.
+- **Two staging traps met on the way** (the game-test skill names the first):
+  - an older copy of the same map in the LWR v3 copy's `LWRMapPacks` made the name ambiguous, and the game stopped
+    loading;
+  - a map pack's line for the test slot's display name (Billys_Fix_Pack_V2's Commercial Alley Redux) won over the
+    test slot's line, and its intro and patch levels were streamed instead.
 
 ### T-52: The game allows one instance per Windows session; a second copy's game quits at once
 **Worked around** (21 November 2026: the LWR v3 copy's game started and played on the desktop beside a hidden run of
