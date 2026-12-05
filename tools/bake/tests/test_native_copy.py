@@ -82,6 +82,28 @@ class FillsTiles(unittest.TestCase):
         self.assertEqual((piece.box_solids, piece.line_solids, piece.engine_box), ([], [], []))
 
 
+class StreamTileEdits(unittest.TestCase):
+    def test_an_added_array_seeds_its_new_place_and_a_deleted_one_rebuilds_its_old_place_only(self):
+        # the EXALT missions plan, Part F (stream_copy.tile_boxes): an added array has no old box, a deleted one no new box;
+        # a moved one both. Each end with a box gets its rebuild; an end with none is left (it crashed the Build before)
+        old_box, new_box = [0, 80, 0, 80, -32, 88], [960, 1040, 0, 80, -32, 88]
+        hid, added = [], []
+        hide = lambda g, p, box: (hid.append(box), dict(tiles=[0, 0, 0, 0, 0, 1], volume=dict(export=10 + len(hid))))[1]  # noqa: E731
+        add = lambda g, p, box: (added.append(box), dict(tiles=[10, 10, 0, 0, 0, 1], seeded=2, volume=dict(export=20 + len(added))))[1]  # noqa: E731
+        tiles = [dict(stream='L', actor='XComRadarArrayActor_3_copy1', old=None, new=new_box),
+                 dict(stream='L', actor='XComRadarArrayActor_0', old=old_box, new=None),
+                 dict(stream='L', actor='XComRadarArrayActor_2', old=old_box, new=new_box)]
+        with mock.patch.object(native_copy, 'hide_tiles', hide), mock.patch.object(native_copy, 'add_tiles_box', add):
+            record, volumes = native_copy.stream_tile_edits(None, None, tiles)
+        self.assertEqual((hid, added), ([old_box, old_box], [new_box, new_box]))
+        self.assertEqual([(r['actor'], r['old'], r['new'], r['seeded']) for r in record],
+                         [('XComRadarArrayActor_3_copy1', None, [10, 10, 0, 0, 0, 1], 2),
+                          ('XComRadarArrayActor_0', [0, 0, 0, 0, 0, 1], None, 0),
+                          ('XComRadarArrayActor_2', [0, 0, 0, 0, 0, 1], [10, 10, 0, 0, 0, 1], 2)])
+        self.assertEqual(volumes, [21, 11, 12, 22])
+        self.assertEqual(native_copy.stream_tile_edits(None, None, ()), ([], []))
+
+
 @unittest.skipUnless(DEMO and DEMO.exists(), NO_DEMO)
 class NothingToRelight(unittest.TestCase):
     def test_a_landing_moved_with_no_piece_that_has_a_mesh_starts_no_relight(self):
@@ -167,7 +189,7 @@ class CommandLine(unittest.TestCase):
                  landingZones='landing_zones', carriedEffects='carried_effects', effects='effects', sounds='sounds',
                  flares='flares', spawns='spawns', backgroundSound='background_sound', streamTiles='stream_tiles', pieceFlags='piece_flags',
                  pieceFlagLadders='flag_ladders', pieceBlasts='piece_blasts', pieceStates='piece_states', diagonalCover='diagonal_cover',
-                 kismetCuts='kismet_cuts', atmosphere='atmosphere', sun='sun', floorListings='floor_listings')
+                 kismetCuts='kismet_cuts', atmosphere='atmosphere', sun='sun', floorListings='floor_listings', retag='retag')
 
     def run_main(self, doc, *more):
         got = {}
