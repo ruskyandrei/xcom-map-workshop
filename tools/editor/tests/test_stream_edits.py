@@ -121,6 +121,26 @@ class StreamEdits(unittest.TestCase, MissionScenes):
         _, report = compile_project(self.doc([dict(target=stream('TriggerVolume_0'), box=[t[0] - 9, t[1] - 9, 0, t[0] + 9, t[1] + 9, 9])]), s)
         self.assertEqual(codes(report), ['stream-evac'])
 
+    def test_an_array_far_from_its_reinforcements(self):
+        # D-3: array 1's set arrives at the drop-in point on tile (10, 10); the array 20.6 tiles off is the game's way
+        s = covert(self.s, self.at)
+        sets = s['streams']['URB_Bar_CNH']['waveSets']
+        sets[1]['waves'] = [dict(turn=0, groups=[dict(points=[PL + 'XComSpawnPoint_Alien_0'], origins=[])])]
+        _, report = compile_project(self.doc(), s)
+        self.assertNotIn('mission-array-far', noted(report))
+        far = dict(target=stream('XComRadarArrayActor_1'), location=self.at(45, 35, -32.0), rotation=[0, 0, 0])
+        _, report = compile_project(self.doc([far]), s)
+        note = next(d for d in report['notes'] if d['code'] == 'mission-array-far')
+        self.assertEqual(note['tiles'], 43.0)
+        self.assertIn("array 1's reinforcements", note['message'])
+        # an added copy numbered 1, far off; array 4 renumbered 1 where it stands (25 tiles off)
+        add = {'id': 'a1', 'actor': PL + 'XComRadarArrayActor_1_copy1', 'kind': 'radar', 'from': stream('XComRadarArrayActor_1'),
+               'location': self.at(48, 36, -32.0), 'rotation': [0, 0, 0], 'values': {'array': 1}}
+        renumbered = dict(target=stream('XComRadarArrayActor_4'), values=dict(array=1))
+        _, report = compile_project(self.doc([renumbered], [add]), s)
+        self.assertEqual(sorted(d['actor'] for d in report['notes'] if d['code'] == 'mission-array-far'),
+                         [PL + 'XComRadarArrayActor_1_copy1', PL + 'XComRadarArrayActor_4'])
+
     def test_an_array_added(self):
         s = covert(self.s, self.at)
         gone = [dict(target=stream('XComRadarArrayActor_%d' % n), deleted=True) for n in (1, 2, 3)]

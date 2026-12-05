@@ -1,0 +1,12 @@
+{
+  "about": "A wave set in words (the EXALT missions plan, D-2): the cases tools/viewer/missions.py wave_set_words (test_wave_sets.py) and web/missions.js waveSetWords both pass. `event` is export 54's waveSets' event (null: none, the set runs by its turns from the start).",
+  "cases": [
+    {"event": null, "words": "By turns"},
+    {"event": "StartWaveSpawner", "words": "By turns"},
+    {"event": "TransmitterCaptured", "words": "After the transmitter"},
+    {"event": "DataRelayCaptured", "words": "After the data relay"},
+    {"event": "SpawnArray2Reinforcements", "words": "Array 2's reinforcements"},
+    {"event": "SpawnArray12Reinforcements", "words": "Array 12's reinforcements"},
+    {"event": "SeqEvent_RemoteEvent_0", "words": "When SeqEvent_RemoteEvent_0 fires"}
+  ]
+}

@@ -9,7 +9,8 @@ is new beside it:
 - `values`: a hold area's turns to capture (1 to 9) and its place in the order (0 first, 1 second), and a covert
   extraction array's number (`array`: its events then Array<N>Hacked and Array<N>Proximity, so it calls set
   SpawnArray<N>Reinforcements) (values_of): the spec's `streamValues`;
-- an array deleted: counted against what the kind needs (arrays_check);
+- an array deleted: counted against what the kind needs (arrays_check); an array far from where its reinforcements
+  arrive noted (array_reach, D-3);
 - an array added (stream_add: an added record of kind `radar` copying one of the level's arrays): the spec's
   `streamAdds`, cloned in the level's copy with its components.
 
@@ -43,6 +44,11 @@ ARRAY_SET = re.compile(r'^SpawnArray(\d+)Reinforcements$')
 # arrays a kind needs to play: a covert extraction switches some on as objectives at random and needs at least two
 # (plan 3.3; the reads' A-R3 sets it); a data recovery switches all on, as jammers, and needs none
 ARRAYS_NEEDED = {'CovertOpsExtraction': 2}
+# D-3, D5: an array this many tiles across the floor from every point its reinforcements arrive at is noted (the game's
+# own 40 stand within 21.18: F-329)
+ARRAY_REACH = 22
+TILE_ACROSS = 96.0
+ARRAY_EVENT = re.compile(r'^Array(\d+)Hacked$')
 # the two EXALT kinds, on which Long War's landing mutator stands aside (A-R7): the squad lands at a landing of the
 # game's own pick, and leaves from the evac by it
 EXALT_KINDS = ('CaptureAndHold', 'CovertOpsExtraction')
@@ -204,6 +210,41 @@ class StreamEdits:
                 self.c.warn('mission-arrays', '%s: %d radar array%s left in %s, and the mission needs %d: it switches some '
                             'on as its objectives' % (label, left, '' if left == 1 else 's', stream, ARRAYS_NEEDED[kind]),
                             stream=stream, arrays=left)
+            self.array_reach(stream, label, info, arrays, gone)
+
+    def array_reach(self, stream, label, info, arrays, gone):
+        """D-3: a note (mission-array-far) for each array of a covert extraction's level, as the project leaves it (moved,
+        renumbered, added), more than ARRAY_REACH tiles across the floor from every point of its reinforcement set
+        (SpawnArray<N>Reinforcements, the points as moved): the reinforcements arrive far from the array they answer."""
+        objects = {short(o['actor']): o for o in info.get('missionObjects') or []}
+        sets = {}
+        for s in info.get('waveSets') or []:
+            m = ARRAY_SET.match(str(s.get('event') or ''))
+            if m:
+                sets.setdefault(int(m.group(1)), set()).update(
+                    short(p) for w in s.get('waves') or [] for g in w.get('groups') or [] for p in g.get('points') or [])
+        rows = []
+        for o in arrays:
+            name = short(o['actor'])
+            if name in gone:
+                continue
+            event = ((self.values.get(stream) or {}).get(name) or {}).get('hackedEvent')
+            number = int(ARRAY_EVENT.match(event).group(1)) if event else o.get('array')
+            rows.append((name, number, self.c.moved_object(stream, o)[0]))
+        for add in self.adds.get(stream) or []:
+            event = (add.get('values') or {}).get('hackedEvent')
+            source = objects.get(add['source']) or {}
+            rows.append((add['name'], int(ARRAY_EVENT.match(event).group(1)) if event else source.get('array'), add['location']))
+        for name, number, at in rows:
+            points = [self.c.moved_object(stream, objects[p])[0] for p in sorted(sets.get(number) or ()) if p in objects]
+            if not points:
+                continue
+            near = min(((p[0] - at[0]) ** 2 + (p[1] - at[1]) ** 2) ** 0.5 for p in points) / TILE_ACROSS
+            if near > ARRAY_REACH:
+                self.c.note('mission-array-far', '%s: array %d (%s) stands %d tiles from the nearest point its '
+                            'reinforcements (%s) arrive at: the game\'s own arrays stand within %d' % (
+                                label, number, name, int(round(near)), missions.wave_set_words('SpawnArray%dReinforcements' % number).lower(),
+                                ARRAY_REACH), stream=stream, actor=PL + name, tiles=round(near, 1))
 
     # ------------------------------------------------------------ a mission level's landing (Part B)
     def level_landings(self, name):

@@ -391,6 +391,24 @@ OBJECT_RISK = {
 }
 
 
+# A wave set in words (the EXALT missions plan, D-2): what starts it, by its event (export 54's waveSets' `event`;
+# none: the set runs by its turns from the start). web/missions.js waveSetWords is the twin; tests/wave_set_cases.json
+# holds the cases both pass
+WAVE_EVENTS = {None: 'By turns', 'StartWaveSpawner': 'By turns', 'TransmitterCaptured': 'After the transmitter',
+               'DataRelayCaptured': 'After the data relay'}
+_ARRAY_SET = re.compile(r'SpawnArray(\d+)Reinforcements')
+
+
+def wave_set_words(event):
+    """What starts a wave set, in the Spawns flyout's and the compiler's words."""
+    if event in WAVE_EVENTS:
+        return WAVE_EVENTS[event]
+    m = _ARRAY_SET.fullmatch(str(event))
+    if m:
+        return "Array %s's reinforcements" % m.group(1)
+    return 'When %s fires' % event
+
+
 def object_words(o, plural=False):
     """A mission object in words ('a capture point'; plural: 'capture points')."""
     words = OBJECT_WORDS.get(o.get('kind'), (o.get('kind') or 'object', (o.get('kind') or 'object') + 's'))
