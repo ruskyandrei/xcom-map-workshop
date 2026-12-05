@@ -556,6 +556,32 @@ new strip before the fix, the usual angle after).
   as inside the next tile. Older cover blocks would do the same: the size bound raised by the fixes batch plan's D2
   does not touch the tiles' writer.
 
+### F-340: How a wave's drop-in points are used, and Long War's own clock for a covert extraction's sets
+**Read** (5 December 2026: `XComWaveSystem`, `XGAISpawnMethod`, `_DropIn` and `_WalkIn`, decompiled from Long War v3
+beta 22's `XComGame.upk` and compared with the stock game's and LWR 2.x's; each level's wave groups read from the LWR v3
+lab copy; the timing matches [EXP-126](experiments/EXP-126-covert-extraction-combined.md)).
+- **Which points.** A group spawns as many units as its count or its destinations allow, whichever is fewer. Each unit
+  takes one of the group's destinations at random, none twice, with the origin of the same index (the last origin
+  where there are fewer). Long War leaves the points alone (F-85): its `SpawnedReinforcementUnit` hook only counts the
+  unit as revealed and announces a leader. Units were seen at moved points in EXP-72 run 5 and EXP-126 (set 1).
+- **Drop-in** (the default method): the unit starts `DropHeight` up (768 by default, 192 for some of Police Station's
+  data recovery groups) and a tile (96 units) behind where its origin faces (the destination itself where the group
+  has no origins), then drops onto the destination facing that way. The turn changes only where the drop starts and
+  which way the unit lands facing; nothing in the game's rules reads a unit's facing.
+- **Walk-in:** the unit appears at its origin and walks to its destination (to the nearest valid place where that is
+  blocked). Facing is not read.
+- **In the levels read:** Liquor Store's covert extraction drops its by-turns set in and walks its four array sets in
+  from origins; Research Outpost's covert extraction and Police Station's data recovery drop every group in.
+- **Long War's clock on a covert extraction** (mission type 5; not in the stock game, the same in LWR 2.x and v3). Set
+  `i` (0 the by-turns set, 1 to 4 the arrays') is switched on at turn `20 - 3i - difficulty`, whatever starts it. Its
+  waves come only on that turn and every third turn after it, up to turn 24, and only while fewer than 10 plus a roll
+  of 0 to 6 enemies are active. They are never marked done, so they come again each time. An array's proximity event
+  changes nothing of when its set comes. EXP-126, on Normal (difficulty 1), saw sets 4, 3 and 1 at the ends of turns
+  6, 9 and 15, as the rule gives. A data recovery's sets keep the level's own events and turns.
+- **For the editor.** The panel turns every drop-in point. The turn does something only for the points of a drop-in
+  group. The array sets' words ("Array N's reinforcements") fit plain Enemy Within; under Long War a covert
+  extraction's sets come by the clock above.
+
 ### F-339: A data recovery's two hold areas put in the other order lose the mission when EXALT takes the first
 **Accepted** (5 December 2026, [EXP-125](experiments/EXP-125-data-recovery-combined.md): Police Station's data recovery
 with its hold areas' `m_iCaptureSequenceIndex` swapped, a hidden run on the LWR v3 lab copy).
