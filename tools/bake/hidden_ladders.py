@@ -31,7 +31,8 @@ For each ladder:
   as going down. Ladders of one height share their mesh;
 - its LoopAnimations from its climb (loops): the climb plays get-on, LoopAnimations half loops of a storey each and
   get-off, then sets the unit at the link's end (F-325). The plain get-off rises a storey and a half; the get-off
-  over a parapet (StopB, picked by the game's own line at the top: over_parapet) rises the same and drops a storey
+  over a parapet (StopB, picked by the game's own lines at the top: over_parapet; counted where either line meets
+  one, as the game's own ladders fit best) rises the same and drops a storey
   onto the roof, so a climb of n storeys plays n - 3 half loops, or n - 2 over a parapet (not for the alien lift,
   whose ride has three animations each way of its own and no get-off over a parapet). Its own height doesn't
   count: nothing of it is seen, so its climb is its nominal height, the sized ladders' rule
@@ -349,9 +350,14 @@ def parapets(path, climbs):
     return {export: dict(over_parapet(world, *line), floorZ=line[2]) for export, line in lines.items()}
 
 
+BACKDROP = 16384.0      # wider than this across, a piece is a backdrop round the map (the census's rule)
+
+
 def near_boxes(p, actor, boxes):
     """Whether any mesh component of `actor` has its mesh's bounds box, placed in the world, meeting one of `boxes`
-    ([(lo, hi)]): the octree's test, as tile_world places a component."""
+    ([(lo, hi)]): the octree's test, as tile_world places a component. A backdrop (a box over BACKDROP across: a sky
+    dome, a black ground plane, background mountains) holds every top in its box and would fill the trace engine's
+    cell index with tens of millions of cells (the census's audit_ladders.near_tops); it is left out."""
     import lightmap_texels
     import numpy as np
     stack = list(p.children.get(actor, []))
@@ -371,6 +377,8 @@ def near_boxes(p, actor, boxes):
         corners = np.array([[ox + sx * ex, oy + sy * ey, oz + sz * ez] for sx in (-1, 1) for sy in (-1, 1)
                             for sz in (-1, 1)]) @ mtx[:3, :3].T + mtx[:3, 3]
         lo, hi = corners.min(0), corners.max(0)
+        if max(hi[0] - lo[0], hi[1] - lo[1]) > BACKDROP:
+            continue        # a backdrop round the map (a sky dome, a ground plane, mountains): not at a roof's edge
         if any((lo <= np.array(b_hi)).all() and (hi >= np.array(b_lo)).all() for b_lo, b_hi in boxes):
             return True
     return False

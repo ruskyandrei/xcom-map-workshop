@@ -4025,12 +4025,14 @@ def rewrite_tiles(path, boxes):
 def ladder_parapets(st, dst):
     """The climbs of the invisible ladders and the sized ladder copies (the Build's `ladders` records of them) against
     a parapet at their top: the game's two lines (hidden_ladders.parapets) traced in the map written at `dst`, its
-    every piece there (the project's walls and copies among them). Where the line going up meets one, the get-off
+    every piece there (the project's walls and copies among them). Where either line meets one, the get-off
     drops a storey after it rises, so the loops count a storey more (hidden_ladders.loops, ladder_loops), but for
     an alien lift, whose ride has no get-off over a parapet (XGAction_ClimbLadder.ChooseAnims); where that
     changes the count written, it is set again in the map (hidden_ladders.set_loops), and the records the read-backs
     check (an invisible ladder's `loops`, a sized copy's `loopAnimations`) take it. Returns the record: one entry a
-    climb, [] for none. A ladder copy that is not sized keeps its donor's count, and the map's own ladders theirs."""
+    climb, [] for none. A ladder copy that is not sized keeps its donor's count, and the map's own ladders theirs.
+    Where only one line meets the parapet the count fits that way and the other way ends set a storey off, as the
+    game's own such ladders do."""
     import hidden_ladders
     p = st.p
     invisible = {r['actor']: r for r in st.ladder_records if r.get('ends')}
@@ -4046,7 +4048,10 @@ def ladder_parapets(st, dst):
         # (the alien lift's ride has no get-off over a parapet: its three animations each way are its own)
         lift = (invisible[l['export']]['type'] == 'lift' if l['export'] in invisible
                 else p.effective(p.by_name[PL + sized[l['export']]['actor']], 'eType', None) == 'eLadderType_AirLift')
-        parapet = bool(f['up']) and not lift
+        # either line: one count serves both ways, and the game's own ladders fit it best (the census: 372 of 389
+        # climbing ladders and pipes, against 368 by the line going up; every line up that meets one, the line down
+        # meets too)
+        parapet = bool(f['up'] or f['down']) and not lift
         if l['export'] in invisible:
             r = invisible[l['export']]
             old, new = r['loops'], hidden_ladders.loops(r['height'], climb, parapet)
@@ -4068,8 +4073,9 @@ def ladder_parapets(st, dst):
     hidden_ladders.set_loops(dst, changes)
     for rec in record:
         if rec.get('disagree'):
-            print('ladder %s: the game\'s line at its top meets %s going up and %s going down: its loops fit the climb up'
-                  % (rec['ladder'], rec['up'] or 'nothing', rec['down'] or 'nothing'))
+            print('ladder %s: the game\'s line at its top meets %s going up and %s going down: its loops count the '
+                  'parapet, so the climb the other way ends set a storey off' % (rec['ladder'], rec['up'] or 'nothing',
+                                                                                rec['down'] or 'nothing'))
     return record
 
 
