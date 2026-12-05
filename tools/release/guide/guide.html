@@ -1388,8 +1388,8 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
     <kbd>Shift</kbd>, the marks' copies go to those tiles (none if a copy would land on a mark), and a landing
     zone's copy stands on the zone, facing the mirrored way, to be dragged off. A spawn point makes no mirrored
     copy: it would stand on the point, and the hint says why.</td></tr>
-  <tr><td>A mission's object (a capture point, a bomb, a power node)</td><td>Left as the mission has it: it moves
-    with its group by whole tiles and isn't turned or copied, and the hint says so.</td></tr>
+  <tr><td>A mission's object (a hold area, a radar array, a bomb, a power node)</td><td>Left as the mission has it: it
+    moves with its group by whole tiles and isn't turned or mirrored, and the hint says so.</td></tr>
 </table>
 <p><b>On the grid:</b> a ladder, door, car, van or fracturing piece keeps what the map saves for its tiles only on its
   original's tile grid (<a href="#grid-rule">the grid rule</a>). Mirrored across a tile line or a tile middle, it stays
@@ -2837,14 +2837,31 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
     picked zone. It builds first when the build is not of what is on screen.</li>
   <li id="level-landing"><b>A mission's own landing.</b> Some missions bring a landing of their own (a data recovery,
     a covert extraction, and the mission you add of those kinds). While the header shows such a mission, its landing
-    is drawn as a zone with an <b>M</b> badge, in violet, and picked and moved like any zone: the squad lands there
-    on that mission, and Long War's lines are not used on it. Its panel has no <b class="ui">Used by</b> and no copy:
-    the mission lands at one place. The first move makes it a zone of the project's that names the mission's level;
-    <b class="ui">As the level has it</b> (<kbd>Delete</kbd>) puts it back. The mission's evac moves with it (see the
-    <a href="#exalt">EXALT view</a>). A mission you add starts its landing at the map's own landing 1, since every
-    mission of the map shares one intro whose dropship lands there; the panel warns when you move it more than eight
-    tiles from it.</li>
+    is drawn as a zone with an <b>M</b> badge, in violet, and picked and moved like any zone, in the Landing zones view
+    or in the normal view with its Landing zones switch: the squad lands there on that mission, and Long War's lines
+    are not used on it. Its panel has no <b class="ui">Used by</b>, no copy and no <b class="ui">Land here</b>: the
+    mission lands at one place. The first move makes it a zone of the project's that names the mission's level;
+    <b class="ui">As the level has it</b> (<kbd>Delete</kbd>) puts it back. The map's own zones still show, numbered
+    without it. The mission's evac moves with it (see the <a href="#exalt">EXALT view</a>). A mission you add starts
+    its landing at the map's own landing 1, since every mission of the map shares one intro whose dropship lands
+    there; the panel notes when you move it more than eight tiles from it.</li>
 </ul>
+<figure class="zoom">
+  <img src="shots/exalt-landing.webp" width="1080" height="675" alt="The Police Station's data recovery's own landing moved along the street and picked in the normal view: its M badge, the evac's marker in its middle, the map's zone 3 beside it, and its panel">
+  <figcaption>The data recovery's own landing on the Police Station, moved along the street and picked in the normal
+    view with its Landing zones and Spawn points and objectives switches on.</figcaption>
+</figure>
+<ol class="legend">
+  <li data-n="1"><b>Mission</b> in the header: the landing shows while it is the data recovery.</li>
+  <li data-n="2"><b>Its M badge.</b> Picked, the landing is drawn in white as any zone is; otherwise in violet.</li>
+  <li data-n="3"><b>A zone of the map's,</b> with its number: the one the level's landing stood beside.</li>
+  <li data-n="4"><b>The evac's marker</b>, in the landing's middle: it moved with the landing.</li>
+  <li data-n="5"><b>What it is:</b> the mission's own landing, here moved from where the level has it, and the evac
+    with it.</li>
+  <li data-n="6"><b class="ui">Copy</b> is greyed: the mission lands at one place.</li>
+  <li data-n="7"><b class="ui">As the level has it</b> (<kbd>Delete</kbd>) puts it back where the level has it, the
+    evac with it.</li>
+</ol>
 <p>Until you change one, the zones are the map's original ones. The first change makes them the
   project's.</p>
 
@@ -2853,8 +2870,9 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
   <a href="#views">Views list</a>) shows where the game puts
   things when a battle starts and while it goes on: the places the alien pods deploy at, where the Meld canisters can
   stand, the drop-in points where reinforcements come in, the soldiers' and other points, and the objectives of the
-  mission the header shows (the bomb and its power nodes, capture points, radar arrays). They are markers drawn over
-  everything, each in a halo of its colour. While the view is on, only they are selected.</p>
+  mission the header shows (the bomb and its power nodes). They are markers drawn over everything, each in a halo of
+  its colour. While the view is on, only they are selected. A data recovery's and a covert extraction's parts are the
+  <a href="#exalt">EXALT view</a>'s.</p>
 <figure class="zoom">
   <img src="shots/spawns.webp" width="1080" height="675" alt="The Spawns view on the Bar's ground floor: a pod picked with its arrows and its panel, another pod and Meld points around it">
 </figure>
@@ -2954,35 +2972,81 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
 
 <h3 id="exalt">The EXALT view: data recovery and covert extraction</h3>
 <p>A project that serves a data recovery or a covert extraction (the map's own, or one added in the
-  <a href="#missions">Missions</a> panel) has an <b>EXALT</b> row in the Views list (<kbd>Shift</kbd>+<kbd>T</kbd>).
+  <a href="#missions">Missions</a> window) has an <b>EXALT</b> row in the Views list (<kbd>Shift</kbd>+<kbd>T</kbd>).
   It switches the header's mission to that one and draws its parts over everything: the hold areas, the radar arrays,
   the operative's point, the reinforcement points and the evac. While it is on, only they are picked. The mission's
   pods stay in the <a href="#spawns">Spawns view</a>, and the level's own landing is a
-  <a href="#landingzones">landing zone</a>.</p>
+  <a href="#level-landing">landing zone</a>.</p>
+<figure class="zoom">
+  <img src="shots/exalt.webp" width="1080" height="675" alt="The EXALT view on the Police Station's data recovery: the hold area it opens second picked in the car park, with its box, its white handles, its floor tiles filled and the transmitter it holds, reinforcement points round it, and the hold area's panel">
+  <figcaption>The Police Station's data recovery, cut to its ground floor: the hold area the mission opens second,
+    picked.</figcaption>
+</figure>
+<ol class="legend">
+  <li data-n="1"><b>The Views button</b> shows the EXALT view's icon while it is on (<kbd>Shift</kbd>+<kbd>T</kbd>).</li>
+  <li data-n="2"><b>The picked hold area's box,</b> in its tint: violet for the one the mission opens first, orchid for
+    the second, as here.</li>
+  <li data-n="3"><b>A side's white handle:</b> drag it to move that side in the Snap setting's steps. Each side has
+    one.</li>
+  <li data-n="4"><b>The floor tiles it takes in,</b> filled: as many as the Build counts.</li>
+  <li data-n="5"><b>Its capture point,</b> the transmitter the area holds: it moves with the area.</li>
+  <li data-n="6"><b>A reinforcement point</b> (a red arrow), where a wave of EXALT comes in.</li>
+  <li data-n="7"><b class="ui">Turns to capture</b>, 1 to 9: the turns EXALT must stand in the area unblocked to take
+    it.</li>
+  <li data-n="8"><b class="ui">Order</b>: First or Second. Choosing one for this area gives the other area the other
+    place, in one undo step.</li>
+  <li data-n="9"><b class="ui">As the map has it</b> puts the area back where the map has it, with its group, its size
+    and its own values.</li>
+  <li data-n="10"><b>About:</b> what it is, what moves with it, what the game does with it, its box and the floor
+    tiles it takes in.</li>
+</ol>
 <ul>
-  <li><b>A hold area</b> (a data recovery's) is drawn as its box: violet for the one the mission opens first, orchid
-    for the second. EXALT takes an area by standing in it for its turns with no XCOM unit there; a soldier standing in
-    it blocks the hack. Click inside the box to pick it. The floor tiles it takes in are
-    filled, as many as the Build counts, and its panel says how many. Its white handles stretch a side in the Snap
-    setting's steps, since the game reads the area as it stands; its arrows move it with its group by whole tiles.
-    Its panel has <b class="ui">Turns to capture</b> (1 to 9: the turns EXALT must stand in it unblocked to take
-    it) and <b class="ui">Order</b>: choosing First for one
-    area makes the other second, in one undo step.</li>
-  <li><b>A radar array</b> (a covert extraction's): its panel says which reinforcements it calls, and
-    <b class="ui">Select its points</b> picks their points; its Array list gives it another number, and so other
-    reinforcements. Copy it (<kbd>Ctrl</kbd>+<kbd>D</kbd>, <kbd>Shift</kbd>+drag on an arrow, or
-    <kbd>Ctrl</kbd>+<kbd>C</kbd> and <kbd>Ctrl</kbd>+<kbd>V</kbd>), delete it, or place a new one from the Add
-    panel's <b class="ui">Radar array</b>: the Build clones it in its copy of the mission's level with its
-    components.</li>
-  <li><b>The wave sets</b> are listed under the view's row by what starts each (By turns, After EXALT takes the
-    first hold area, Array 2's reinforcements), with how many points each has. A click on one picks its points and rings them;
-    <kbd>Shift</kbd>+click adds another's. A reinforcement point's panel names the sets it is in.</li>
+  <li><b>A hold area</b> (a data recovery's) is drawn as its box. EXALT takes an area by standing in it for its turns
+    with no XCOM unit there; a soldier standing in it blocks the hack. Click inside the box to pick it. Its white
+    handles stretch a side in the Snap setting's steps, since the game reads the area as it stands; its arrows move it
+    with its group by whole tiles and levels. A data recovery keeps its two hold areas: they are moved, sized and
+    ordered, not copied or deleted.</li>
+</ul>
+<figure class="zoom">
+  <img src="shots/exalt-arrays.webp" width="1080" height="675" alt="The EXALT view on the Liquor Store's covert extraction: the Views list open with its wave sets under the EXALT row, a radar array picked with its arrows and its panel, another array and reinforcement points round it">
+  <figcaption>The Liquor Store's covert extraction, one of its radar arrays picked, the Views list kept open on the
+    wave sets.</figcaption>
+</figure>
+<ol class="legend">
+  <li data-n="1"><b>The EXALT row</b> in the <a href="#views">Views list</a>, kept open by a click on its button.</li>
+  <li data-n="2"><b>The wave sets</b> under it, by what starts each, with how many points each has (where its units
+    drop in and where they come from). A click on one picks its points and rings them; <kbd>Shift</kbd>+click adds
+    another's.</li>
+  <li data-n="3"><b>The picked radar array</b> with its arrows: they move it by whole tiles and levels.</li>
+  <li data-n="4"><b>Another array</b> (a violet gem).</li>
+  <li data-n="5"><b>One of the points</b> of the reinforcements it calls.</li>
+  <li data-n="6"><b class="ui">Array</b>: its number to the mission's script, and so the reinforcements it calls. The
+    title counts the level's arrays in their own order.</li>
+  <li data-n="7"><b class="ui">Select its points</b> picks the points of those reinforcements, to move them as one.</li>
+  <li data-n="8"><b class="ui">Copy</b> (<kbd>Ctrl</kbd>+<kbd>D</kbd>) and <b class="ui">Delete</b>
+    (<kbd>Delete</kbd>).</li>
+  <li data-n="9"><b>About:</b> what the game does with it, and its reinforcements in words (here Array 4's, 12
+    points).</li>
+</ol>
+<ul>
+  <li><b>A radar array</b> (a covert extraction's, and a data recovery's): on a covert extraction its panel says which
+    reinforcements it calls, and its Array list gives it another number, and so other reinforcements; a data
+    recovery's arrays all send the same event, which no wave set answers. Copy it (<kbd>Ctrl</kbd>+<kbd>D</kbd>,
+    <kbd>Shift</kbd>+drag on an arrow, or <kbd>Ctrl</kbd>+<kbd>C</kbd> and <kbd>Ctrl</kbd>+<kbd>V</kbd>), or place a
+    new one from the <a href="#add">Add panel</a>'s <b class="ui">Radar array</b> (Kind: Spawn points): the Build
+    clones it in its copy of the mission's level with its components. A deleted array is drawn pale, with
+    <b class="ui">Restore</b> in its panel; a covert extraction switches some arrays on as its objectives, and the
+    Build warns below two.</li>
+  <li><b>The wave sets</b> show under the view's row while it is on, by what starts each (By turns, After EXALT takes
+    the first hold area, Array 2's reinforcements). A reinforcement point's panel names the sets it is in.</li>
   <li><b>Several markers at once:</b> <kbd>Shift</kbd> or <kbd>Ctrl</kbd>+click adds a marker to those picked or
     takes it out, and <a href="#boxselect">box select</a> takes the markers inside. Their arrows move them as one by
     whole tiles and levels. Copy, cut, paste, Delete, Mirror and the quarter turns act on those that take them, and
     the hint line names the rest: a mission's own points are moved, not copied or deleted.</li>
-  <li><b>The evac</b> follows the landing the mission uses, so it is moved with that landing in the Landing zones
-    view.</li>
+  <li><b>The evac</b> is drawn at its floor marker, with no arrows: it follows the landing the mission uses (the
+    level's own landing where it brings one), and the Build moves its marker, its icon and its trigger volumes with
+    that landing. The <b class="ui">Landing zones view</b> button in its panel turns on the view where that landing is
+    moved.</li>
   <li><b>A mission you add</b> brings its parts where its donor map has them. The view's list says how much is
     placed (its objectives, the operative's point and its landing, as the <a href="#missions">Missions</a> window's
     row does) and counts the parts by kind, a row picking those not placed yet. <b class="ui">Its landing</b> places
@@ -3086,25 +3150,31 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
 </ul>
 
 <h3 id="missions">Missions</h3>
-<p><b class="ui">Missions…</b> in the <a href="#map-menu">Map menu</a> lists the base map's missions and the kinds a map can be given by its record
-  alone: an abduction, a terror site, a bomb mission (Long War only) and a crashed or landed UFO (once a UFO prefab,
-  or a building of kind UFO, stands on the map, with the UFO's type to choose). Tick the ones the project is for: the
+<p><b class="ui">Missions…</b> in the <a href="#map-menu">Map menu</a> lists the base map's missions and the kinds a
+  map can be given: by its record alone an abduction, a terror site, a bomb mission (Long War only) and a crashed or
+  landed UFO (once a UFO prefab, or a building of kind UFO, stands on the map, with the UFO's type to choose), and,
+  with their parts from another map, a data recovery and a covert extraction. Tick the ones the project is for: the
   Build writes a map record for each, and the header's Mission picker and the <a href="#play">play window</a> list them. Each line says what
   that kind needs. A map that isn't cleared starts with all of its base map's missions; a cleared map is asked when it
   is cleared.</p>
-<p>A data recovery or a covert extraction added to a map brings its parts from the map that has one (the Police
-  Station's, the Research Outpost's); its row shows how many of its objectives, its operative's point and its landing
-  you have placed (for example <b>2 of 6 placed</b>). Place them in the <a href="#exalt">EXALT view</a>.</p>
+<p>A data recovery or a covert extraction can be added to any map that hasn't one. Its parts come from the Police
+  Station's data recovery or the Research Outpost's covert extraction, and stand where that map has them until you
+  place them: in the <a href="#exalt">EXALT view</a>, its landing in the Landing zones view. Its row says so, with a
+  chip of how many of its objectives (its hold areas and radar arrays), its operative's point and its landing you have
+  placed.</p>
 <p>An added kind is made from the base map's abduction record. A map without one (EXALT HQ, the Temple Ship, base
   defence and a few others) gives it its first mission's record, less a level of that mission that holds nothing but
   its voice lines, and none of its name: an abduction added on EXALT HQ plays without the EXALT raid's lines, and
   lands as the map's own missions do (the fast-rope intro).</p>
 <div class="split">
-  <figure><img src="shots/missions.webp" width="512" height="607" alt="The Missions window on the Bar: its note on what an added kind is made from, Abduction ticked, Terror ticked as an added kind, and the other kinds with what they need"></figure>
+  <figure><img src="shots/missions.webp" width="544" height="690" alt="The Missions window on the Bar: its note on what an added kind is made from, Abduction ticked, Terror ticked as an added kind, the other kinds with what they need, and a covert extraction added with its chip, 2 of 6 placed"></figure>
   <ol class="legend">
     <li data-n="1"><b>The base map's missions:</b> the Bar has an abduction.</li>
     <li data-n="2"><b>A kind added by its record</b>, here a terror site, with what that kind needs under it.</li>
-    <li data-n="3"><b>OK</b> needs one ticked; the change is one undo step.</li>
+    <li data-n="3"><b>A covert extraction added:</b> where its parts come from and where they are placed.</li>
+    <li data-n="4"><b>Its chip:</b> how many of its parts are placed, here its landing and one of its four radar
+      arrays (<b>2 of 6 placed</b>). The EXALT view's list counts them the same way.</li>
+    <li data-n="5"><b>OK</b> needs one ticked; the change is one undo step.</li>
   </ol>
 </div>
 <h3 id="map-settings">Map settings</h3>
@@ -3723,7 +3793,7 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
   <tr><td>Floor boxes</td><td><a href="#buildings">Buildings</a>, yours and the map's</td><td>Whole tiles and levels, never turned alone</td><td>Yes</td></tr>
   <tr><td>Landing zones</td><td><a href="#landingzones">Where the squad lands</a></td><td>Freely; in the snap's steps with snap on; quarter turns</td><td>Yes</td></tr>
   <tr><td>Spawn points</td><td><a href="#spawns">Pods, Meld points, drop-in points</a>, <a href="#nospawn">no-spawn volumes</a></td><td>One at a time, whole tiles and levels, quarter turns (drop-in points); a no-spawn volume freely, its sides by its handles</td><td>Yes</td></tr>
-  <tr><td>A mission's objects</td><td><a href="#mission-objects">The bomb and its power nodes, capture points</a></td><td>With their group, whole tiles and levels</td><td>Yes</td></tr>
+  <tr><td>A mission's objects</td><td><a href="#mission-objects">The bomb and its power nodes</a>, <a href="#exalt">hold areas and radar arrays</a></td><td>With their group, whole tiles and levels; a hold area's sides by its handles</td><td>Yes</td></tr>
   <tr><td>Diagonal cover marks</td><td><a href="#diagonal">A tile's cover toward its corners</a></td><td>Whole tiles and levels, quarter turns; a map's mark with its wall</td><td>Yes</td></tr>
   <tr><td>Patch helpers</td><td>Long War Rebalance's invisible cover and blockers</td><td>Not at all</td><td>Left as they are</td></tr>
 </table>
@@ -3771,12 +3841,12 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
   a patch to most maps, mostly invisible cover blocks and blockers. The editor shows the patch so you can plan around
   it, but it isn't part of your project. So if you move a wrecked car that Long War Rebalance has put invisible
   cover over, the cover stays where it was. Untick <b class="ui">Hide patch helpers</b> in View options to see it.</p>
-<p><b>A mission's own objects</b> (the bomb and its power nodes, the data recovery's capture points, radar arrays,
+<p><b>A mission's own objects</b> (the bomb and its power nodes, a data recovery's hold areas, radar arrays,
   the operative's and the VIP's places, the waves' drop-in points) show as markers with the mission the header picks,
   in the <a href="#spawns">Spawns view</a> (a data recovery's and a covert extraction's in the
   <a href="#exalt">EXALT view</a>) and with the Normal view's <b class="ui">Spawn points and objectives</b>.
   Click one: its panel says what it is, the group it belongs to and
-  what lists it. With it picked, drag its arrows to move it <b>with its group</b> (a capture point with its volume, a
+  what lists it. With it picked, drag its arrows to move it <b>with its group</b> (a hold area with its capture point, a
   power node with its button, effects and rebuild volume) by whole tiles and levels; <kbd>Esc</kbd> during a drag puts
   it back, and <kbd>Ctrl</kbd>+<kbd>Z</kbd> undoes. The Build moves them in its own copy of the mission's stream, which
   only that mission's record uses, so every reference the mission's script has to them still holds. It warns when an
@@ -3825,6 +3895,7 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
   <tr><td><kbd>Shift</kbd>+<kbd>X</kbd></td><td>The <a href="#effects">Effects view</a> on or off (only effects, sounds and lens flares are selected)</td></tr>
   <tr><td><kbd>Shift</kbd>+<kbd>U</kbd></td><td>The <a href="#spawns">Spawns view</a> on or off (only spawn points and objectives are selected)</td></tr>
   <tr><td><kbd>Ctrl</kbd>+<kbd>D</kbd> · <kbd>Del</kbd></td><td>A picked spawn point: a copy a tile east at once (a pod or a Meld point) · delete it</td></tr>
+  <tr><td><kbd>Shift</kbd>+<kbd>T</kbd></td><td>The <a href="#exalt">EXALT view</a> on or off, while the project serves a data recovery or a covert extraction (only that mission's parts are picked)</td></tr>
   <tr><td><kbd>Shift</kbd>+<kbd>C</kbd></td><td>The <a href="#diagonal">Diagonal cover view</a> on or off (only diagonal cover marks are picked)</td></tr>
   <tr><td><kbd>Shift</kbd>+drag a move handle</td><td>Drag a copy of what is picked (a box: into its own building, on its floor); the original stays</td></tr>
   <tr><td><kbd>Ctrl</kbd>+wheel</td><td><a href="#step-pick">Step through what is under the cursor</a>, nearest first</td></tr>
@@ -3880,16 +3951,26 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
     <ul>
       <li><b>No mission scripting.</b> What the mission's script does, its timers and triggers, and when
         reinforcements come stay as the base map has them. Where things are can be changed: the squad's
-        <a href="#landingzones">landing zones</a>, and the aliens' pods, the Meld and the drop-in points in the
-        <a href="#spawns">Spawns view</a>. A drop-in point can be moved, not added.</li>
+        <a href="#landingzones">landing zones</a>, the aliens' pods, the Meld and the drop-in points in the
+        <a href="#spawns">Spawns view</a>, and a data recovery's or covert extraction's parts in the
+        <a href="#exalt">EXALT view</a>, with a hold area's turns and order and an array's number. A drop-in point can
+        be moved, not added.</li>
       <li><b>Pieces the mission script uses are best left where they are.</b> A piece marked
         <b class="ui">Mission script</b>, moved, builds, but the script goes on acting on the original; deleted, the
         Build takes it out of the script, and what the script waited on it for never comes. One of the landing's own
         pieces, moved or deleted as a piece, breaks Long War's landing. The Build warns of these.
         Move the landing zone instead.</li>
       <li><b>Long War Rebalance's invisible cover and blockers can't be edited.</b> They show for reference. A
-        mission's own objects (a bomb, the data recovery's capture points) can be moved, but not copied or deleted:
+        mission's own objects (a bomb and its power nodes, a data recovery's hold areas, the operative's and the
+        reinforcement points) can be moved, but not copied or deleted; a radar array can be copied and deleted too:
         <a href="#mission-objects">what a mission adds</a>.</li>
+      <li><b>A data recovery keeps its two hold areas.</b> They are moved, sized and ordered; a third isn't
+        offered.</li>
+      <li><b>A data recovery or covert extraction you add flies its intro to the map's own landing.</b> Every mission
+        of the variant shares one intro, whose dropship lands at the map's landing 1: place the added mission's
+        landing by it. Its panel notes a landing more than eight tiles away. <a href="#level-landing">More</a></li>
+      <li><b>The evac follows the landing.</b> Its marker, icon and trigger volumes move with the landing the mission
+        uses; its trigger volume is never sized by hand.</li>
       <li><b>Under Long War, the aliens' pods and the Meld go where its rules put them</b> whenever it finds room for
         them, and so do the bomb and its power nodes. Your places for them play where it doesn't, and on plain Enemy
         Within: <a href="#spawns-game">what the game does with them</a>.</li>

@@ -277,3 +277,28 @@ line, and its finding in the [findings register](research/findings-register.md) 
   the mesh of every made wall with a gap, so it waits for a change that rebuilds them anyway.
 - **Finding.** None: read from the code (a review of the holding floors branch, its finding 5, asked whether gaps on
   main do as its strips did).
+
+### KB-57: A hold area's floor tiles show no fill where the map's floor is drawn over their saved height
+
+- **What happens.** Picked in the EXALT view, the Police Station data recovery's first hold area (in the station's
+  back room) fills none of its floor tiles, though its panel counts 84 of them. The hold area in the car park fills
+  its tiles as it should.
+- **Since.** The EXALT view (EXALT missions plan, 5 December 2026).
+- **Workaround.** Read the count in the panel's Box line: it is the Build's.
+- **Cause.** The view draws each tile 1.5 units over the height the map saved for it (64 and 80 up in that room), with
+  the depth test on (`drawHoldTiles` in `exalt_wiring.js`), and the room's floor piece is drawn higher, so it hides
+  the fill.
+- **Finding.** None: seen on the page while taking the guide's pictures (5 December 2026).
+
+### KB-58: Copy and Delete on one picked mission object say nothing
+
+- **What happens.** With one hold area, capture point, operative's point or reinforcement point picked in the EXALT
+  view, `Ctrl+D` and `Delete` do nothing and the hint line says nothing; with several picked, the hint says why they
+  are left. `Ctrl+C` says why, in doubled words: "It isn't copied: A mission's object isn't copied: it is the
+  mission's own".
+- **Since.** Seen on 5 December 2026, in the EXALT view.
+- **Workaround.** None needed: nothing is changed.
+- **Cause.** The view's key handler acts on one picked marker only where it can be deleted, and says nothing
+  otherwise (`navigation.js`); the copy's hint puts "It isn't copied:" before a reason that says so already
+  (`clipboard.js`).
+- **Finding.** None: seen on the page and read from the code.
