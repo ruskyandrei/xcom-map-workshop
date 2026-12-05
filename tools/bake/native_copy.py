@@ -574,12 +574,20 @@ def ladder_loops(p, actor, size, climb=None):
         box = piece_box(p, actor, *placed_pose(p, actor))
         if box[5] - box[4] < 3 * LADDER_STOREY:
             nominal = LADDER_STOREY * max(1, int((box[5] - box[4]) // LADDER_STOREY))
-    storeys = nominal * k / LADDER_STOREY
+    new = loops_by_storeys(nominal * k / LADDER_STOREY, climb)
+    return new if new != loops else None
+
+
+def loops_by_storeys(storeys, climb=None):
+    """The LoopAnimations of a ladder whose nominal height is `storeys` storeys (a sized copy's, ladder_loops; an
+    invisible ladder's, hidden_ladders.loops): of the whole storeys either side of it, the one nearer its climb
+    (`climb`: the storeys from its foot tile to its top tile) where it has one, else the nearer; less 3 (a half loop
+    is a storey, the get-on and get-off the other three: the census rule), never under 0. A whole number of storeys
+    has one answer. web/ladder_path.js pathLoops is the page's twin (tests/ladder_cases.json, `loops`)."""
     below = math.floor(storeys)
     sides = [below] if below == storeys else [below, below + 1]
     near = climb if climb is not None else storeys
-    new = max(0, min(sides, key=lambda n: (abs(n - near), abs(n - storeys))) - 3)
-    return new if new != loops else None
+    return max(0, min(sides, key=lambda n: (abs(n - near), abs(n - storeys))) - 3)
 
 
 def ladder_climb(c):
@@ -3062,6 +3070,7 @@ class BuildState:
     assemblies: tuple = ()          # assemblies
     lights: object = None           # lights
     covers: tuple = ()              # covers
+    hidden_ladders: tuple = ()      # hiddenLadders (the invisible ladders: hidden_ladders.py)
     buildings: tuple = ()           # buildings
     building_edits: tuple = ()      # buildingEdits
     cleared: object = None          # cleared ({grid?, parts: {part: {keepOutside?}}}: the compiler's)
@@ -3116,7 +3125,8 @@ class BuildState:
     # the walls' columns (wall_columns), and what it reads that build made
     walled: set = filled(set)           # the break groups that hold a wall made from numbers
     cover_records: list = filled(list)  # the cover blocks made (cover_blocks.add_blocks' records)
-    columns: dict = filled(dict)        # each wall's columns changed by the hides and the door copies (edit_columns)
+    ladder_records: list = filled(list)     # the invisible ladders made (hidden_ladders.add_ladders' records)
+    columns: dict = filled(dict)       # each wall's columns changed by the hides and the door copies (edit_columns)
     door_listings: list = filled(list)  # doors in a made wall's opening, listed in its columns
     group_listings: list = filled(list)     # a made wall's break group's pieces, listed in its columns
     neighbour_listings: list = filled(list)     # made walls and the fracturing pieces they meet, listing each other
@@ -3271,6 +3281,8 @@ def manifest_parts(st, q, bake):
                                                      for f in r['floors']]} if not r['deleted'] else {}))
                                  for r in edit_records],
                   coverBlocks=[dict(c, copy=q.name(c['actor'])) for c in cover_records],
+                  **({'hiddenLadders': [dict(r, copy=q.name(r['actor']), mesh=q.name(r['mesh']))
+                                        for r in st.ladder_records]} if st.ladder_records else {}),
                   **({'diagonalCover': st.diagonal} if st.diagonal else {}),
                   **({'kismetCuts': st.kismet_record} if st.kismet_record else {}),
                   **({'startTiles': st.start_tiles} if st.start_tiles else {}),
@@ -4055,6 +4067,9 @@ def write_and_verify(st):
     for m in made:
         check_vertex_lightmaps(q, m['info']['mapping'])
     check_sizes(q, made)
+    if st.ladder_records:
+        import hidden_ladders
+        hidden_ladders.read_back(q, st.ladder_records)
     if state:
         native_lights.verify(q, state, light_result)
     # the time of day read back: the sun or moon's and the sky light's values, their GUIDs and the shadow map of the
@@ -4136,6 +4151,12 @@ def build(st):
     `covers` are the editor's cover blocks (the compiler's: name, kind, location, rotation, size, heights, box):
     invisible pieces that give cover, a hidden level actor and a box mesh made from a recipe (cover_blocks.py), each
     in its tiles as a copy is. The manifest's `coverBlocks` lists them.
+
+    `hidden_ladders` are the editor's invisible ladders (the compiler's: name, type, location, rotation, height,
+    climb, ends): a climb with no ladder to see, a hidden XComLadder with its collision off on a box mesh of its
+    height, made from a recipe (hidden_ladders.py), its foot tile queued and its top tile rebuilt first as a ladder
+    copy's (its climb in the manifest's `ladders`, checked by ladder_order). Each is read back (type, loops, height);
+    the manifest's `hiddenLadders` lists them.
 
     `buildings` are buildings made from nothing (buildings.py: id, name, kind, floors of boxes): a building volume
     and floor volumes cloned from the map's, each floor listing the pieces that stand in it after the edit (the map's
@@ -4239,6 +4260,15 @@ def build(st):
     # the cover blocks: hidden level actors on box meshes, made from a recipe (cover_blocks.py), each in its tiles
     cover_actors, st.cover_records = cover_blocks.add_blocks(g, p, st.covers) if st.covers else ([], [])
     st.actors += cover_actors
+    # the invisible ladders: hidden ladder actors on box meshes, made from a recipe (hidden_ladders.py), each with its
+    # foot tile queued and its top tile's volume first, as a ladder copy's
+    if st.hidden_ladders:
+        import hidden_ladders
+        ladder_actors, ladder_firsts, ladder_climbs, st.ladder_records = hidden_ladders.add_ladders(
+            g, p, st.hidden_ladders, tiles=st.tiles)
+        st.actors += ladder_actors
+        st.firsts += ladder_firsts
+        st.ladders += ladder_climbs
     # the fracturing copies and the walls made from numbers (fracturing_copies)
     fracturing_copies(st)
     st.walled = {m['wallGroup'] for m in st.made if m.get('wallGroup')}
@@ -4368,6 +4398,7 @@ def edit_state(src, out, variant, doc, **options):
     state's other inputs (bake, cache, receivers_near, jobs, tiles, edit_spec, piece_cache, base). Each lane goes to
     its field as it is, and each copy through copy_record."""
     copies, break_originals, hides, assemblies, lights, covers, buildings, edits = [], [], [], [], None, [], [], []
+    hidden_ladders = []
     cleared = landing_zones = carried_effects = effects = sounds = flares = spawns = background_sound = None
     diagonal_cover = atmosphere = sun = None
     kismet_cuts, floor_listings = [], []
@@ -4376,6 +4407,7 @@ def edit_state(src, out, variant, doc, **options):
         assemblies = doc.get('assemblies') or []
         lights = doc.get('lights')
         covers = doc.get('covers') or []
+        hidden_ladders = doc.get('hiddenLadders') or []
         buildings = doc.get('buildings') or []
         edits = doc.get('buildingEdits') or []
         cleared = doc.get('cleared')
@@ -4398,7 +4430,8 @@ def edit_state(src, out, variant, doc, **options):
     for c in doc:
         copies.append(copy_record(c))
     return BuildState(src, out, variant, copies, break_originals=break_originals, hides=hides, assemblies=assemblies,
-                      lights=lights, covers=covers, buildings=buildings, building_edits=edits, cleared=cleared,
+                      lights=lights, covers=covers, hidden_ladders=hidden_ladders, buildings=buildings,
+                      building_edits=edits, cleared=cleared,
                       landing_zones=landing_zones, carried_effects=carried_effects, stream_tiles=stream_tiles,
                       piece_flags=piece_flags, flag_ladders=flag_ladders, effects=effects, sounds=sounds, flares=flares,
                       spawns=spawns, background_sound=background_sound, piece_blasts=piece_blasts,

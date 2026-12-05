@@ -487,6 +487,9 @@ def _property(g, name, kind, value, values):
         enum, item = value[0], fill(value[1])
         return (struct.pack('<iiiiii', g.name(name), 0, g.name('ByteProperty'), 0, 8, 0)
                 + struct.pack('<ii', g.name(enum), 0) + struct.pack('<ii', g.name(item), 0))
+    if kind == 'int':       # (hidden_ladders' LoopAnimations)
+        return (struct.pack('<iiiiii', g.name(name), 0, g.name('IntProperty'), 0, 4, 0)
+                + struct.pack('<i', int(fill(value))))
     if kind == 'objects':
         refs = [fill(v) for v in value]
         payload = struct.pack('<i', len(refs)) + b''.join(struct.pack('<i', r) for r in refs)
@@ -527,17 +530,17 @@ def export_template(g, p, cls, outer=None, outer_class=None):
     raise ValueError(f'the map has no {cls} export{under} to take an entry from')
 
 
-def _package(g, p, meshes):
-    """Our forced-export package (PACKAGE), its entry copied from one of the map's own (class, flags, export flags),
-    with its own net object count (its meshes are numbered 1 up, then their body setups) and a GUID from its
-    contents."""
+def _package(g, p, meshes, name=PACKAGE, objects=None):
+    """Our forced-export package (`name`: PACKAGE, or hidden_ladders' own), its entry copied from one of the map's own
+    (class, flags, export flags), with its own net object count (`objects`; the cover blocks': their meshes are
+    numbered 1 up, then their body setups) and a GUID from its contents."""
     data = struct.pack('<i', -1) + struct.pack('<ii', g.name('None'), 0)
-    index = g.add_export(export_template(g, p, 'Package', outer=0), data, number=0, name_index=g.name(PACKAGE))
+    index = g.add_export(export_template(g, p, 'Package', outer=0), data, number=0, name_index=g.name(name))
     e = g.entries[index - 1]
     if e.get('<I', 44) != 1:
         raise ValueError('the map\'s forced-export packages count net objects for more than one generation')
-    e.put('<I', 48, 2 * len(meshes) + 1)
-    guid = hashlib.md5(('%s|%s' % (PACKAGE, ','.join(meshes))).encode()).digest()
+    e.put('<I', 48, 2 * len(meshes) + 1 if objects is None else objects)
+    guid = hashlib.md5(('%s|%s' % (name, ','.join(meshes))).encode()).digest()
     e.data[52:68] = guid
     return index
 
