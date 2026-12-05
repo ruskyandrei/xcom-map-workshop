@@ -94,6 +94,7 @@ These are in the game-test skill now.
   own in each of its three animations, onto the editor's invisible floors and onto a roof behind a parapet, at 1 to
   10 storeys, off its tile's middle and turned an eighth, after a load, and stops no shot.
 - [F-327](../findings-register.md): the one-storey climb, which would have read its foot as its top, climbed up.
-- F-325's gap closes for a roof behind a parapet: the Build's count with the parapet's storey ended L2 and L3 on the
-  roof.
+- For a roof behind a parapet, L2 and L3 (built with the parapet's storey in their count) ended on the roof. That
+  does not show the count right: the game sets the soldier at the link's end whatever the count, and the get-off was
+  not seen. The count rests on the exe's read and the census (F-325).
 - Left to see by eye: the climbs' animations, the parapet get-off and the lift's beam.

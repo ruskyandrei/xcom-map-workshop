@@ -26,6 +26,8 @@ MARKS = "() => viewer.ladderMarks.visible ? viewer.ladderMarks.children.map(m =>
 CORNER = "() => viewer.data.tileGrid.tiles ?? viewer.data.tileGrid.origin.map(v => v - 1)"
 WHY = 'an invisible ladder keeps its own white handle at its top'
 # the camera `back` units in front of a game point, looking along the way [fx, fy] at it, a little from above
+# its marker's parts: the column it is picked by and the lines (the spine, the chevrons, the foot's arrow)
+PARTS = "id => viewer.roots.get(id).children.map(c => c.isLineSegments ? 'lines' : c.isMesh ? 'column' : 'other')"
 LOOK_AT = """([c, [fx, fy], back]) => { viewer.controls.target.set(c[0], c[2], c[1]);
   viewer.camera.position.set(c[0] - fx * back, c[2] + back * 0.25, c[1] - fy * back); viewer.camera.lookAt(c[0], c[2], c[1]); viewer.controls.update(); }"""
 
@@ -167,10 +169,17 @@ def check_ladders(browser, url, open_viewer):
     assert ladder(page, lid)['height'] == 300 and page.locator('#ladderStoreys').inner_text() == '4.69 storeys'
     keys(page, 'Control+z')
     assert ladder(page, lid)['height'] == base and page.evaluate(DEPTH) == depth
+    # Esc in the field puts the height back and commits nothing
+    page.locator('#ladderHeight').fill('300'); page.locator('#ladderHeight').press('Escape')
+    assert ladder(page, lid)['height'] == base and page.evaluate(DEPTH) == depth, (ladder(page, lid), page.evaluate(DEPTH))
+    assert page.locator('#ladderHeight').input_value() == str(int(base)), page.locator('#ladderHeight').input_value()
 
     # ---- the three animations, each one undo step
+    assert sorted(page.evaluate(PARTS, lid)) == ['column', 'lines'], page.evaluate(PARTS, lid)
     page.locator('#ladderType button[data-value="pipe"]').click()
     assert ladder(page, lid)['type'] == 'pipe' and 'as a drain pipe' in page.locator('#ladderNote').inner_text()
+    # its marker drawn whole again: the lines kept with the column
+    assert sorted(page.evaluate(PARTS, lid)) == ['column', 'lines'], page.evaluate(PARTS, lid)
     page.locator('#ladderType button[data-value="lift"]').click()
     assert ladder(page, lid)['type'] == 'lift' and "alien lift's beam" in page.locator('#ladderNote').inner_text()
     assert page.evaluate(RECORDS)[0]['ladder'] == dict(type='lift', height=base)
@@ -213,6 +222,19 @@ def check_ladders(browser, url, open_viewer):
     assert a['ladder'] == b['ladder'] == dict(type='ladder', height=base) and a['actor'] != b['actor'] and a['id'] != b['id'], (a, b)
     other = page.evaluate('viewer.gizmo.active')
     assert other != lid
+    # the clip holds the ladder as it was copied: the original changed after, a paste is still the copied one
+    page.evaluate('id => viewer.select(id)', lid)
+    keys(page, 'Control+c')
+    page.evaluate('([id, h]) => viewer.setLadder(id, { type: "lift", height: h })', [lid, base + 192])
+    keys(page, 'Control+v')
+    page.mouse.move(sx + 40, sy)
+    page.wait_for_function('viewer.placing()?.ghost.visible')
+    page.mouse.click(sx + 40, sy)
+    page.wait_for_function('() => viewer.editState().added.filter(a => a.template?.kind === "ladder").length === 3')
+    third = page.evaluate('viewer.gizmo.active')
+    assert ladder(page, third) == dict(type='ladder', height=base), ladder(page, third)
+    keys(page, 'Control+z', 'Control+z')
+    assert len(page.evaluate(RECORDS)) == 2 and ladder(page, lid) == dict(type='ladder', height=base), (page.evaluate(RECORDS), ladder(page, lid))
     # Select all of a kind takes both; Ctrl+G groups them, one undo step
     page.evaluate('id => viewer.select(id)', lid)
     assert page.locator('#editKindCount').inner_text() == '2'

@@ -206,7 +206,7 @@ export function createCoverWiring({ $, alongLine, camera, editChanged, gizmo, gr
     Object.assign(o, { ladder: { ...l }, mesh, materials });
     const old = new Set(root.userData.parts), parts = [];
     root.clear();
-    for (const child of ladderScene(l).scene.children) {
+    for (const child of [...ladderScene(l).scene.children]) {
       root.add(child);
       if (!child.isMesh) continue;
       Object.assign(child.userData, { baseMaterial: ladderFill, objectId: o.id });
@@ -243,7 +243,12 @@ export function createCoverWiring({ $, alongLine, camera, editChanged, gizmo, gr
   $('ladderHeight').addEventListener('change', commitLadderHeight);
   $('ladderHeight').addEventListener('keydown', e => {
     if (e.key === 'Enter') { commitLadderHeight(); e.target.blur(); }
-    else if (e.key === 'Escape') { const root = pickedLadder(); if (root) ladderPanel(root); e.target.blur(); }
+    else if (e.key === 'Escape') {
+      const root = pickedLadder();
+      if (root) $('ladderHeight').value = String(root.userData.source.ladder.height);
+      e.target.blur();
+      if (root) ladderPanel(root);
+    }
   });
 
   // Invisible floors and the ground (EXP-32): the game looks for a tile's floor along one line straight down through the
@@ -445,7 +450,8 @@ export function createCoverWiring({ $, alongLine, camera, editChanged, gizmo, gr
     const old = new Set(root.userData.parts);
     root.clear();
     const parts = [];
-    for (const child of base.scene.children) {
+    // (from a copy of the list: an add takes each part out of its group's, which would skip the edges after the box)
+    for (const child of [...base.scene.children]) {
       root.add(child);
       if (!child.isMesh) continue;
       Object.assign(child.userData, { baseMaterial: material, objectId: o.id });

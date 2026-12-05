@@ -252,7 +252,9 @@ class FloorEdits:
         (ladder-new-floor): that floor is made by the game's rebuild, where the piece can be stood on. Run by
         ladder_climbs, once every copy, cover block and the stage are known."""
         grid = self.c.scene.get('tileGrid') or {}
-        if not self.c.floors or not grid.get('origin') or height is None:
+        # (floor data with no floor tile in it, a map cleared to nothing, still takes the floors the project adds)
+        has_data = (self.c.scene.get('tactical') or {}).get('floorTiles') is not None
+        if not has_data or not grid.get('origin') or height is None:
             self.c.warn('ladder-climb', 'the export of %s has no floor data to check %s\'s ends against: it is built with no '
                       'climb of its own' % (self.c.map, name), family='ladder', **where)
             return None

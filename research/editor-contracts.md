@@ -1177,7 +1177,8 @@ Its output name is `<template name>_copy<serial>` like a cover block's.
 
 The game reads its height as `height` + 32 (its box mesh stands 30 over it, the bounds grown by 1 each way:
 [ladders.py](../tools/viewer/ladders.py) `PATH_OVER`, `path_height`; web/ladders.js `pathHeight`), and its ends are
-a ladder's (`ladders.ends` with that height): the foot tile, and the top tile or the one under it, each with floor.
+a ladder's (`ladders.ends` with that height): the foot tile, and the top tile or the one under it (only from level
+1 up, as the game's link step looks), each with floor.
 The compiler checks them as a ladder copy's ([ladder_edits.py](../tools/editor/ladder_edits.py),
 [floor_edits.py](../tools/editor/floor_edits.py) `ladder_ends`: `ladder-climb`, `ladder-new-floor`) and gives the
 spec's `ladders` object (`name, type, version, location, rotation, height, climb, ends`), the native edit's

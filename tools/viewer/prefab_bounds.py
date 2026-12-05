@@ -116,7 +116,8 @@ def measure(document, library=None, *, resolved=None, recipes=None):
                 unknown.append(name); continue
             lo, hi = hidden_ladders.mesh_box(ladder['height'])
             pts = np.array([[x, z, y, 1] for x, y, z in itertools.product((lo[0], hi[0]), (lo[1], hi[1]), (lo[2], hi[2]))])
-            boxes.append((name, extent(pts, matrix(piece['location'], piece['rotation']))))
+            # (upright, turned by its yaw alone, as the compiler builds it: ladder_edits, ladder-upright)
+            boxes.append((name, extent(pts, matrix(piece['location'], [0, piece['rotation'][1], 0]))))
         elif template.get('kind') == 'cover':
             recipe = COVER_RECIPES.get(template['version'])
             c = piece['cover']

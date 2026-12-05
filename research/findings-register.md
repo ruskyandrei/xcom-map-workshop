@@ -6674,9 +6674,11 @@ climb's length.
     loops for a roof 378 up.
 - **Over a parapet** the game's get-off rises the same and drops a storey (`StopB`), so there the climb needs a
   storey more. Since 5 December the Build looks for a parapet at each climb's top, by the game's own two lines, and
-  counts that storey (native_copy.py `ladder_parapets`; the census: 372 of the game's 389 ladders and pipes fit). In
+  counts that storey (native_copy.py `ladder_parapets`; the census: 372 of the game's 389 ladders and pipes fit). A
+  sized copy whose nominal height is the climb's whole storeys reaches that storey too. In
   [EXP-122](experiments/EXP-122-invisible-ladders.md) invisible pipes up URB_Bar's wall ended on its roof behind the
-  parapet.
+  parapet, but the game sets a soldier at the link's end whatever the count, and the get-off was not seen: the count
+  rests on the exe's read and the census, not on that run.
 - **What is left.** The climb still ends set at its end, up to about half a storey up or down, as the game's own
   climbs do where a roof is not a whole number of storeys up.
 

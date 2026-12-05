@@ -153,8 +153,9 @@ def mesh_box(height):
 
 def mesh_name(height):
     """The box mesh's name: its top, so ladders of one height share it (Ladder_222)."""
-    top = round(float(height) + MESH_OVER, 3)
-    return 'Ladder_' + ('%g' % top).replace('.', 'p')
+    # (to a thousandth, the record's precision: %g's six figures put 1030.001 and 1030.004 in one mesh)
+    top = ('%.3f' % (float(height) + MESH_OVER)).rstrip('0').rstrip('.')
+    return 'Ladder_' + top.replace('.', 'p')
 
 
 def game_height(height):

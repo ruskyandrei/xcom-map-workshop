@@ -577,7 +577,9 @@ def survey(job):
         if with_climb:
             add_climbs(p, out)
     except (OSError, ValueError, IndexError, KeyError, MemoryError) as error:
-        out.update(error='%s: %s' % (type(error).__name__, error), ladders=[])
+        # (the file's name only: the census is committed, and no folder of one computer goes into it)
+        out.update(error='%s: %s' % (type(error).__name__, str(error).replace(str(Path(path)), Path(path).name)
+                                     .replace(str(path), Path(path).name)), ladders=[])
     return out
 
 

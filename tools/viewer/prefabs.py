@@ -289,6 +289,10 @@ def check_piece(piece, what):
             # an invisible ladder (schema 9): its animation and its height, as the compiler takes them (whether it climbs
             # is the compiler's, where it is placed)
             record(piece, ('actor', 'template', 'ladder', 'location', 'rotation'), (), what)
+            # (the fields other pieces have, which the compiler refuses on an invisible ladder)
+            others = [k for k in ('from', 'components', 'cover', 'light', 'flags', 'sizeBy', 'state', 'blasts',
+                                  'breaksFurther', 'generated', 'prefab', 'partner', 'tinted', 'hidesWithFloor') if k in piece]
+            if others: raise bad(f'{what} is an invisible ladder, which has no {", ".join(others)}.')
             ladder = record(piece['ladder'], ('type', 'height'), (), f'{what}\'s ladder', True)
             if ladder['type'] not in LADDER_TYPES:
                 raise bad(f'{what}\'s animation is not {", ".join(LADDER_TYPES)}.')

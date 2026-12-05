@@ -70,7 +70,8 @@ export function ladderEnds(location, rotation, h, origin, floors) {
   const { top, foot } = ladderPoints(location, rotation, h);
   const t = tileOf(top, origin), f = tileOf(foot, origin), below = [t[0], t[1], t[2] - 1];
   const has = tile => floors.has(tile.join(','));
-  const linkedTop = has(t) ? t : has(below) ? below : null;
+  // (the tile under the top only from level 1 up: the link step looks no lower, research/native/ladder-links.md)
+  const linkedTop = has(t) ? t : below[2] >= 1 && has(below) ? below : null;
   const why = [['foot', has(f)], ['top', Boolean(linkedTop)]].filter(([, ok]) => !ok).map(([w]) => w);
   return { top, foot, topTile: t, footTile: f, linkedTop, footFloor: has(f), climbs: !why.length, why };
 }

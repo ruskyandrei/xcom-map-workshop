@@ -157,6 +157,9 @@ class GroupEdits:
                     else:
                         entry['notBreakable'].append(short(m['added']))     # an invisible floor stays
                     continue
+                if key in self.c.ladder_edits.members:
+                    entry['notBreakable'].append(short(m['added']))     # an invisible ladder stays (plan D7)
+                    continue
                 if key in copies:
                     c = copies[key]
                     if c['actorClass'] in BREAKABLE:

@@ -1,5 +1,5 @@
 """Invisible ladders in a project (ladder_edits.py; the invisible ladder plan, stage L2): the record checked, its climb
-worked out with the ladder copies' (floor_edits.ladder_ends, given its height + 16), the spec's `ladders` object and
+worked out with the ladder copies' (floor_edits.ladder_ends, given its height + 32), the spec's `ladders` object and
 the native edit's `hiddenLadders` lane, and the warnings a ladder copy gets."""
 from pathlib import Path
 import sys
@@ -54,16 +54,21 @@ class Climbs(unittest.TestCase):
                                                                                   dict(type='pipe', height=384.0)))
         self.assertEqual(entity['newBox'][4:], [16.0, 16.0 + 384 + 30])
 
-    def test_its_ends_are_the_ladder_copies_rule_with_16_more(self):
-        # a height of 368: the game's 384, its top point 408 up, in the roof's own level
+    def test_its_ends_are_the_ladder_copies_rule_with_32_more(self):
+        # a height of 368: the game's 400, its top point 424 up, in the roof's own level
         spec, _ = compile_project(document(added=[ladder(1, height=368.0)]), assembly_scene())
         self.assertEqual(ladders_of(spec)[0]['ends'], dict(foot=[34, 20, 0], top=[35, 20, 6]))
-        # 320: its top point 344 up, in level 5, with the roof (6) over it: no floor there or under it
+        # 336: its top point 392 over the ground (16), in the roof's level by the 32; by 16 alone it would be 376, in
+        # level 5 with no floor there or under it, and no climb
+        spec, report = compile_project(document(added=[ladder(1, height=336.0)]), assembly_scene())
+        self.assertEqual(warned(report, 'ladder-climb'), [])
+        self.assertEqual(ladders_of(spec)[0]['ends'], dict(foot=[34, 20, 0], top=[35, 20, 6]))
+        # 320: its top point 360 up, in level 5, with the roof (6) over it: no floor there or under it
         spec, report = compile_project(document(added=[ladder(1, height=320.0)]), assembly_scene())
         [w] = warned(report, 'ladder-climb')
         self.assertEqual(w['ends']['top'], [35, 20, 5])
         self.assertEqual(ladders_of(spec)[0]['ends'], None)
-        # 432: its top point 456 up, in level 7: the roof under it is the linked top (a ladder over a parapet)
+        # 432: its top point 472 up, in level 7: the roof under it is the linked top (a ladder over a parapet)
         spec, _ = compile_project(document(added=[ladder(1, height=432.0)]), assembly_scene())
         self.assertEqual(ladders_of(spec)[0]['ends'], dict(foot=[34, 20, 0], top=[35, 20, 6]))
         self.assertEqual(ladders_of(spec)[0]['climb'], 6)
@@ -117,7 +122,11 @@ class Records(unittest.TestCase):
                ladder(1, template=dict(kind='ladder')), ladder(1, template=dict(kind='ladder', version=True)),
                ladder(1, **{'from': dict(package='URB_Bar', level='base', actor=PL + 'XComLadder_20')}),
                ladder(1, cover=dict(type='floor', size=[96, 96])), ladder(1, flags=dict(cover='off')),
-               ladder(1, sizeBy=[1, 1, 2]), ladder(1, location=[0, 0])]
+               ladder(1, sizeBy=[1, 1, 2]), ladder(1, location=[0, 0]),
+               # a height that tidies to nothing (to a thousandth, as the record keeps it), a version that is no
+               # integer (the Build's factory takes 1, not 1.0), a state, blasts or numbers of a made piece
+               ladder(1, height=0.0004), ladder(1, template=dict(kind='ladder', version=1.0)),
+               ladder(1, state='destroyed'), ladder(1, blasts=[]), ladder(1, generated=dict(kind='wall'))]
         for rec in bad:
             with self.subTest(rec={k: rec[k] for k in rec if k not in ('id', 'actor')}):
                 spec, report = compile_project(document(added=[rec]), assembly_scene())
@@ -143,8 +152,41 @@ class Records(unittest.TestCase):
     def test_one_under_a_storey_is_warned_of(self):
         spec, report = compile_project(document(added=[ladder(1, height=40.0)]), assembly_scene())
         self.assertTrue(report['ok'], report['errors'])
-        self.assertEqual(len(warned(report, 'ladder-short')), 1)
+        [w] = warned(report, 'ladder-short')
         self.assertEqual(len(ladders_of(spec)), 1)
+        # the game reads 72, under the 80 its up or down test needs: it plays the climb the wrong way
+        self.assertIn('wrong way', w['message'])
+        # 60: the game reads 92, so the way is right, but the climb may join tiles of one level
+        _, report = compile_project(document(added=[ladder(1, height=60.0)]), assembly_scene())
+        [w] = warned(report, 'ladder-short')
+        self.assertIn('its own level', w['message'])
+        self.assertNotIn('wrong way', w['message'])
+
+    def test_in_a_group_that_breaks_together_it_stays(self):
+        """An invisible ladder is no destructible (plan D7): in a group with Break together on, it moves with the group
+        and stays, noted as an invisible floor is, never called not built."""
+        a, b = ladder(1), ladder(2, at=(528.0, 192.0, 16.0))
+        groups = [dict(id='g1', members=[dict(added=a['actor']), dict(added=b['actor'])], locked=True,
+                       breakTogether=True)]
+        spec, report = compile_project(document(added=[a, b], groups=groups), assembly_scene())
+        self.assertTrue(report['ok'], report['errors'])
+        self.assertEqual(len(ladders_of(spec)), 2)
+        self.assertEqual(warned(report, 'group-member'), [])
+        notes = [n for n in report['notes'] if n['code'] == 'group-unbreakable']
+        self.assertTrue(any('InvisibleLadder_copy1' in n['message'] for n in notes), notes)
+
+    def test_on_floor_data_with_no_floor_tiles_it_climbs_the_projects_floors(self):
+        """An export whose floor data holds no floor tile (a map cleared to nothing): the floors the project adds still
+        give the climb its ends."""
+        s = assembly_scene()
+        s['tactical'] = dict(s.get('tactical') or {}, floorTiles=[])
+        ox, oy = s['tileGrid']['origin'][:2]
+        foot = floor(2, (ox + 96 * 41, oy + 96 * 19, 16.0 + 2))
+        top = floor(3, (ox + 96 * 43, oy + 96 * 19, 192.0 + 16 + 4))
+        spec, report = compile_project(document(added=[ladder(1, at=(1300.0, 0.0, 16.0), height=192.0), foot, top]), s)
+        self.assertTrue(report['ok'], report['errors'])
+        self.assertNotIn('no floor data', ' '.join(w['message'] for w in warned(report, 'ladder-climb')))
+        self.assertEqual(ladders_of(spec)[0]['ends'], dict(foot=[42, 20, 0], top=[43, 20, 3]))
 
     def test_none_makes_no_lane(self):
         spec, report = compile_project(document(), assembly_scene())

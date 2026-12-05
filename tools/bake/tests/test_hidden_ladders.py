@@ -86,6 +86,9 @@ class Recipe(unittest.TestCase):
             self.assertEqual(hidden_ladders.game_height(h), h + 32)
         self.assertEqual(hidden_ladders.mesh_name(384), 'Ladder_414')
         self.assertEqual(hidden_ladders.mesh_name(300.5), 'Ladder_330p5')
+        # to a thousandth, the record's precision: two heights a few thousandths apart are two meshes
+        self.assertEqual(hidden_ladders.mesh_name(1000.001), 'Ladder_1030p001')
+        self.assertNotEqual(hidden_ladders.mesh_name(1000.001), hidden_ladders.mesh_name(1000.004))
 
     def test_a_one_storey_climb_is_taken_as_going_up(self):
         """The climb goes up when its start, the ladder's place + 40, is under its middle, GetHeight / 2
@@ -327,6 +330,9 @@ class OverAParapet(unittest.TestCase):
         self.assertTrue(lift['up'] and lift['lift'])
         self.assertEqual(lift['loops'], 3)
         self.assertNotIn('was', lift)
+        # each entry names its ladder's export and its name (two copies of one donor would share an actor)
+        self.assertEqual([r['export'] for r in self.record], [r['actor'] for r in self.records])
+        self.assertEqual([r['copy'] for r in self.record], ['InvisibleLadder_4', 'InvisibleLadder_1', 'InvisibleLadder_5'])
 
     def test_the_loops_are_set_in_the_map_and_read_back(self):
         q = self.q

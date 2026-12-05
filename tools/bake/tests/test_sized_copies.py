@@ -124,11 +124,11 @@ class Pure(unittest.TestCase):
             def effective(self, i, key, default=None):
                 return self.loops if key == 'LoopAnimations' and self.loops is not None else default
 
-        def loops(loops, tall, size, climb=None):
+        def loops(loops, tall, size, climb=None, parapet=False):
             p = Ladders(loops, tall)
             with mock.patch.object(native_copy, 'placed_pose', lambda p, a: ([0.0, 0.0, 0.0], [0, 0, 0])), \
                  mock.patch.object(native_copy, 'piece_box', lambda p, a, *_: [0, 10, 0, 10, 0, p.tall]):
-                return native_copy.ladder_loops(p, 1, size, climb)
+                return native_copy.ladder_loops(p, 1, size, climb, parapet)
 
         # the reported pipes: the game's 192 drain pipe (no loops saved) 2.11 as tall, 405.7, 6 storeys, 3 loops; its
         # climb of 6 storeys (a roof 399 over its foot) keeps that
@@ -157,6 +157,27 @@ class Pure(unittest.TestCase):
             self.assertIsNone(loops(4, 477.0, size), size)
         self.assertIsNone(loops(0, 221.5, [1.0, 1.0, 1.1]))
         self.assertIsNone(native_copy.ladder_loops(Ladders(4, 477.0), 2, [1.0, 1.0, 2.0]))    # not a ladder
+        # over a parapet the get-off rises the same and drops a storey, so a storey more: the 256 pipe 1.5 as tall,
+        # exactly 6 storeys (the roof's, so no side reaches 7), to a roof behind a parapet plays 4, not 3; with no
+        # parapet its 3. The bar's 448 ladder sized just under 6 storeys the same: 4, its donor's count (None)
+        self.assertEqual(loops(1, 285.5, [1.0, 1.0, 1.5], climb=6, parapet=True), 4)
+        self.assertEqual(loops(1, 285.5, [1.0, 1.0, 1.5], climb=6), 3)
+        self.assertIsNone(loops(4, 477.0, [1.0, 1.0, 0.857], climb=6, parapet=True))
+        self.assertEqual(loops(4, 477.0, [1.0, 1.0, 0.857], climb=6), 3)
+        # a copy already a storey over its roof (7.3 storeys for a climb of 6) keeps the 4 its sides give
+        self.assertIsNone(loops(4, 477.0, [1.0, 1.0, 7.3 / 7], climb=6, parapet=True))
+        # never more than a storey past its sides: a copy two storeys short of the climb keeps its nearer side
+        self.assertEqual(loops(4, 477.0, [1.0, 1.0, 4 / 7], climb=6, parapet=True), 1)
+
+    def test_stacked_ladders_have_the_higher_top_first(self):
+        """Two ladders up a tower, the first's top the second's foot: the higher top's volume goes first in the
+        level's list, so the shared tile is queued after it and the upper climb keeps its down link (ladder_order)."""
+        lower = dict(top=[5, 5, 3], topVolume=dict(export=10))
+        upper = dict(top=[6, 5, 6], topVolume=dict(export=11))
+        self.assertEqual(native_copy.ladder_firsts([lower, upper], [10, 11]), [11, 10])
+        self.assertEqual(native_copy.ladder_firsts([upper, lower], [11, 10]), [11, 10])
+        # anything else that was first stays after them, in its order
+        self.assertEqual(native_copy.ladder_firsts([lower, upper], [10, 7, 11, 3]), [11, 10, 7, 3])
 
     def test_a_volume_is_laid_over_its_carried_corners(self):
         # a van's floor volume's brush (its bounds' origin off its pivot), carried by a mirror, a size and a quarter

@@ -37,6 +37,7 @@ class LadderEdits:
     def __init__(self, compiler):
         self.c = compiler
         self.paths = []         # the invisible ladders checked (ladder_add), their ends filled by the floors family
+        self.members = set()    # their group member keys ('added|<output name>'), for the groups family
 
     def ladder_add(self, rec, where):
         """An invisible ladder's record checked, its pose taken, its climb queued with the ladder copies'
@@ -45,8 +46,9 @@ class LadderEdits:
         out = rec['actor']
         name = short(out)
         template = rec['template']
-        if set(template) != {'kind', 'version'} or template.get('version') not in LADDER_RECIPES \
-                or isinstance(template.get('version'), bool):
+        version = template.get('version')
+        if set(template) != {'kind', 'version'} or isinstance(version, bool) or not isinstance(version, int) \
+                or version not in LADDER_RECIPES:
             self.c.error('ladder-recipe', '%s is made from an invisible ladder recipe this compiler doesn\'t know (%r); '
                          'its versions are %s' % (name, template, list(LADDER_RECIPES)), **where)
             return
@@ -54,11 +56,15 @@ class LadderEdits:
             self.c.error('malformed', '%s is an invisible ladder: it copies no piece and has no light or cover values'
                          % name, **where)
             return
+        if any(k in rec for k in ('state', 'blasts', 'breaksFurther', 'generated')):
+            self.c.error('malformed', '%s is an invisible ladder: it has no state, blasts or numbers of a made piece'
+                         % name, **where)
+            return
         ladder = rec.get('ladder')
         height = ladder.get('height') if isinstance(ladder, dict) else None
         if not isinstance(ladder, dict) or set(ladder) != set(LADDER_KEYS) or ladder['type'] not in LADDER_TYPES \
                 or isinstance(height, bool) or not isinstance(height, (int, float)) or not math.isfinite(height) \
-                or not 0 < height <= LADDER_MAX:
+                or not 0 < tidy(float(height), 3) <= LADDER_MAX:
             self.c.error('malformed', '%s: an invisible ladder has a type of %s and a height over 0 and up to %d units'
                          % (name, ' or '.join(LADDER_TYPES), LADDER_MAX), **where)
             return
@@ -74,8 +80,12 @@ class LadderEdits:
         rot = [0, rot[1], 0]
         height = tidy(float(height), 3)
         if height < STOREY:
-            self.c.warn('ladder-short', '%s climbs %g units, under a storey: the game joins its foot to a tile on the same '
-                        'level, so soldiers climb it in place of walking that step' % (name, height), **where)
+            # (the climb tells up from down by where the soldier starts against the ladder's place + 40, which needs
+            # a height the game reads over 80: research/native/ladder-links.md, F-327)
+            self.c.warn('ladder-short', '%s climbs %g units, under a storey: %s' % (
+                name, height, 'the game takes a soldier at its foot to be at its top, so it plays the climb the wrong way'
+                if height + HEIGHT_OVER <= 80 else 'the game may join its foot to a tile of its own level, where soldiers '
+                'climb it in place of walking that step'), **where)
         game = height + HEIGHT_OVER
         lo, hi = hidden_ladders.mesh_box(height)
         yaw = rot[1] * 2 * math.pi / 65536
@@ -86,6 +96,7 @@ class LadderEdits:
         record = dict(name=name, label=name, type=ladder['type'], version=template['version'], location=loc,
                       rotation=rot, height=height, gameHeight=game, box=[tidy(v, 3) for v in box])
         self.paths.append(record)
+        self.members.add('added|' + out)
         self.c.floor_edits.ladder_jobs.append((record, name, game, loc, rot, where))
         self.c.entities.append(dict(kind='add', entity=out, id=rec.get('id'), template=dict(template),
                                     ladder=dict(type=ladder['type'], height=height), actorClass='XComLadder',

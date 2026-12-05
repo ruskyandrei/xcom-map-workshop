@@ -257,6 +257,17 @@ class Summary(unittest.TestCase):
         self.assertEqual(self.got['backdrops'], dict(C=1))
         self.assertIn('2 of 3 hold', audit.report(self.got))
 
+    def test_a_package_that_cant_be_read_is_named_by_its_file_alone(self):
+        # (the census is committed: no folder of one computer in it)
+        import tempfile
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / 'Nowhere_Map.upk'
+            got = audit.survey(('Nowhere_Map', 'base', str(path)))
+        self.assertEqual(got['ladders'], [])
+        self.assertIn('Nowhere_Map.upk', got['error'])
+        self.assertNotIn(folder, got['error'])
+        self.assertNotIn(str(Path(folder)), got['error'])
+
     def test_the_json_reads_back_as_the_result(self):
         result = dict(tool='t', summary=self.got, maps=self.MAPS)
         text = audit.dump(result)

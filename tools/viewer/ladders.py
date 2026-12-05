@@ -71,7 +71,8 @@ def ends(location, rotation, h, origin, floors):
     top, foot = points(location, rotation, h)
     t, f = tile_of(top, origin), tile_of(foot, origin)
     below = (t[0], t[1], t[2] - 1)
-    linked = t if t in floors else below if below in floors else None
+    # (the tile under the top only from level 1 up: the link step looks no lower, research/native/ladder-links.md)
+    linked = t if t in floors else below if below[2] >= 1 and below in floors else None
     why = [w for w, ok in (('foot', f in floors), ('top', linked is not None)) if not ok]
     return dict(top=list(top), foot=list(foot), topTile=list(t), footTile=list(f),
                 linkedTop=list(linked) if linked else None, footFloor=f in floors, climbs=not why, why=why)

@@ -303,11 +303,17 @@ class StoreTests(unittest.TestCase):
         from prefab_bounds import measure
         size = measure(dict(doc, pieces=[ladder], groups=[], buildings=[]))
         self.assertEqual((size['bounds'], size['unknown']), ([128, 64, 0, 160, 96, 286], []))
+        # a tilted one is measured upright, as the compiler builds it (ladder-upright): the same box
+        tilted = dict(ladder, rotation=[16384, 16384, 0])
+        self.assertEqual(measure(dict(doc, pieces=[tilted], groups=[], buildings=[]))['bounds'], size['bounds'])
         for path, value in ((['ladder', 'type'], 'rope'), (['ladder', 'type'], None), (['ladder', 'height'], 0),
                             (['ladder', 'height'], -64), (['ladder', 'height'], 4096), (['ladder', 'height'], True),
                             (['ladder', 'height'], '256'), (['ladder', 'height'], float('nan')), (['ladder', 'extra'], 1),
                             (['ladder'], DROP), (['ladder'], [256]), (['template', 'version'], 0),
-                            (['from'], dict(package='URB_Bar', level='base', actor=PL + 'Wall_1')), (['cover'], dict(type='high'))):
+                            (['from'], dict(package='URB_Bar', level='base', actor=PL + 'Wall_1')), (['cover'], dict(type='high')),
+                            # the fields of other pieces, which the compiler refuses on an invisible ladder
+                            (['sizeBy'], [1, 1, 2]), (['state'], 'destroyed'), (['flags'], dict(cover=False)),
+                            (['hidesWithFloor'], True)):
             with self.assertRaises(ProjectError, msg=(path, value)):
                 validate(changed(['pieces', 5] + path, value, doc), ID)
 

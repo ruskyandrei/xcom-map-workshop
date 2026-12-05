@@ -83,7 +83,8 @@ export function createClipboard({ $, actorPose, addedEffect, addedLight, addedOb
              buildingMeta: Object.fromEntries([...[...new Set(boxes.map(r => r.userData.volume.building))].map(id => [id, { ...buildingMeta.get(id) }]),
                                                ...[...own].map(b => [`own:${b.name}`, { name: short(b.name), kind: 'building' }])]),
              // (a piece's state: its tint, flags, made numbers and blasts, piece_records.js)
-             entries: list.map(r => ({ source: r.userData.source, matrix: r.matrix.clone(),
+             entries: list.map(r => ({ source: r.userData.source.cover || r.userData.source.ladder ? { ...r.userData.source } : r.userData.source,
+                                       matrix: r.matrix.clone(),
                                        ...(r.userData.light ? { values: { ...r.userData.values } } : {}),
                                        ...(r.userData.effect && r.userData.values ? { values: structuredClone(r.userData.values) } : {}),
                                        ...(r.userData.light || r.userData.effect ? {} : { state: stateOfRoot(r.userData) }) })),

@@ -575,7 +575,14 @@ def ladder_loops(p, actor, size, climb=None, parapet=False):
         box = piece_box(p, actor, *placed_pose(p, actor))
         if box[5] - box[4] < 3 * LADDER_STOREY:
             nominal = LADDER_STOREY * max(1, int((box[5] - box[4]) // LADDER_STOREY))
-    new = loops_by_storeys(nominal * k / LADDER_STOREY, None if climb is None else climb + (1 if parapet else 0))
+    storeys = nominal * k / LADDER_STOREY
+    near = None if climb is None else climb + (1 if parapet else 0)
+    new = loops_by_storeys(storeys, near)
+    if parapet and near is not None and new + 3 < near <= math.ceil(storeys) + 1:
+        # over a parapet the get-off rises the same and drops a storey: a copy sized to the roof (its nominal height
+        # the climb's whole storeys, so no side reaches the storey over it) plays that storey too, as the game's own
+        # ladders there stand a storey over the roof
+        new = near - 3
     return new if new != loops else None
 
 
@@ -1642,6 +1649,14 @@ def rebuild_order(p, queued=True):
                     if (x, y, z) not in order and (not queued or flags((x, y, z)) & 0xFFF):
                         order[(x, y, z)] = len(order)
     return order
+
+
+def ladder_firsts(ladders, firsts):
+    """The ladders' top tile volumes in the order they go first in the level's list: highest first, so where one
+    climb's foot is another's top (two ladders stacked up a tower), that tile is queued after the top over it and the
+    upper climb keeps its down link (ladder_order); then any other of `firsts`, as they were."""
+    tops = [l['topVolume']['export'] for l in sorted(ladders, key=lambda l: -l['top'][2])]
+    return tops + [f for f in firsts if f not in set(tops)]
 
 
 def ladder_order(p, ladders):
@@ -3925,8 +3940,11 @@ def edits_in_place(st):
         # A resized map (the blank map, a grown or cleared one: shell.py's ground volume) already has a rebuild
         # volume. It would queue the ladders' newly seeded tiles before their top volumes. Queue the top tiles
         # first, highest first when two climbs share a tile. A map of the game's as it is has none.
-        priority = [l['topVolume']['export'] for l in sorted(ladders, key=lambda l: -l['top'][2])]
+        priority = ladder_firsts(ladders, [])
         firsts = []
+    elif ladders:
+        # (on a map of the game's as it is, the top volumes go first in the level's list in the same order)
+        firsts = ladder_firsts(ladders, firsts)
     st.registration, st.landing_record, st.stream_record = registration, landing_record, stream_record
     st.flag_record, st.blast_record, st.priority = flag_record, blast_record, priority
     st.hide_volumes, st.firsts, st.ladders = hide_volumes, firsts, ladders
@@ -4067,7 +4085,10 @@ def ladder_parapets(st, dst):
                 m['info']['loopAnimations'] = new
         if new != old:
             changes[l['export']] = new
-        record.append(dict(ladder=l['actor'], up=f['up'], down=f['down'], floorZ=round(f['floorZ'], 3), loops=new,
+        # (a sized copy by its own label and its export, as two copies of one donor name the same actor)
+        label = invisible[l['export']]['name'] if l['export'] in invisible else sized[l['export']].get('label')
+        record.append(dict(ladder=l['actor'], export=l['export'], **({'copy': label} if label else {}),
+                           up=f['up'], down=f['down'], floorZ=round(f['floorZ'], 3), loops=new,
                            **({'was': old} if new != old else {}), **({'lift': True} if lift else {}),
                            **({'disagree': True} if bool(f['up']) != bool(f['down']) and not lift else {})))
     hidden_ladders.set_loops(dst, changes)
