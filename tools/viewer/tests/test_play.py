@@ -1211,16 +1211,18 @@ class Launch(unittest.TestCase):
         self.assertFalse(missions.valid_entry(dict(record=1), 1))
         landed ='MissionType=eMission_LandedUFO, ShipType=eShip_UFOSmallScout, CouncilType=eFCMType_None'
         hive = 'MapFamily="EWI_ChryssalidHive", MissionType=eMission_Special, CouncilType=eFCMType_Assault'
-        extraction = 'MissionType=eMission_CovertOpsExtraction, CouncilType=eFCMType_None'     # (not played yet)
         for record_text, tried_lines, tried_options in (
                 (landed, ['set XGBattleDesc m_eUFOType eShip_UFOSmallScout'], [('Meld', '1')]),
-                (hive, ['set XGBattleDesc m_eCouncilType eFCM_ChryssalidHive'], []),
-                (extraction, [], [('RadarArrays', '1')])):
+                (hive, ['set XGBattleDesc m_eCouncilType eFCM_ChryssalidHive'], [])):
             untried = missions.play_setup(record_text)
             self.assertEqual((untried['lines'], untried['options']), ([], []))
             self.assertEqual(len(untried['missing']), len(tried_lines) + bool(tried_options))
             tried = missions.play_setup(record_text, try_untried=True)
             self.assertEqual((tried['lines'], tried['options'], tried['missing']), (tried_lines, tried_options, []))
+        # covert extraction, played to the win without the open line's options since EXP-123: it misses nothing
+        extraction = 'MissionType=eMission_CovertOpsExtraction, CouncilType=eFCMType_None'
+        played = missions.play_setup(extraction)
+        self.assertEqual((played['state'], played['lines'], played['options'], played['missing']), ('works', [], [], []))
         # a council mission the script doesn't tell apart needs no council line
         self.assertEqual(missions.play_setup(bomb_record(), try_untried=True)['lines'], [])
         self.assertIsNone(missions.civilian_content('[XComGame.XComContentManager]'))

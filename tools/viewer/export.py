@@ -160,10 +160,12 @@ import settings
 #     marker); each mission level's wave sets (`streams[<name>].waveSets`: each set's starting and stopping events,
 #     its waves' turns and their groups' destination and origin points) and its own landings
 #     (`streams[<name>].landings`, read as the map's are: scene_metadata.landing_metadata)
+# 55: every added kind's donor in `donors` (missions.donor_streams: the EXALT kinds' with their wave sets and landings,
+#     the EXALT missions plan, Part E); an export 54 made before has the bomb's alone
 # The library's pieces are not kept by this version (since 24 November 2026: library.piece_folder): a change here to
 # what a piece of another map carries (its meshes, materials or textures as written, or a field of its record) raises
 # library.PIECE_VERSION as well, and tests/test_piece_version.py's fingerprints are written again.
-EXPORT_VERSION = 54
+EXPORT_VERSION = 55
 LIGHT_METADATA_VERSION = 1
 # What reading one piece, texture, record or streamed package of a damaged or modded package can raise, caught alike by
 # every per-piece guard of the export so one unreadable actor never ends the whole map's (review finding 50): the

@@ -2025,16 +2025,23 @@ class Build:
         out = []
         adds = self.native.get('streamAdds') or {}
         hides = self.deleted_arrays()
+        # an added kind's donor level that none of the base map's records streams (the EXALT missions plan, Part E):
+        # its objects' old places are on the donor's own map, so nothing of this map is rebuilt there
+        maps = installs.maps_text(self.lwr).replace('\r\n', '\n').split('\n')
+        own = {s for r in base_records(maps, self.map) for s in mapsini.slot_streams(r)}
+        donors = set(mission_kinds.donor_streams().values()) - own
         for stream in sorted(set(self.stream_moves) | set(adds) | set(hides)):
             src = lwr_file(self.lwr, 'CookedPCConsole', '%s.upk' % stream)
             if not src.is_file():
                 raise BuildError('the game install has no %s' % src)
             try:
-                out += [dict(stream=stream, **b) for b in stream_copy.tile_boxes(src, self.stream_moves.get(stream) or [],
-                                                                                 adds.get(stream) or [],
-                                                                                 hides.get(stream) or [])]
+                boxes = stream_copy.tile_boxes(src, self.stream_moves.get(stream) or [], adds.get(stream) or [],
+                                               [] if stream in donors else hides.get(stream) or [])
             except ValueError as error:
                 raise BuildError('%s: %s' % (stream, error))
+            if stream in donors:
+                boxes = [dict(b, old=None) for b in boxes if b.get('new')]
+            out += [dict(stream=stream, **b) for b in boxes]
         return out
 
     def deleted_arrays(self):

@@ -328,6 +328,13 @@ class AddedExalt(unittest.TestCase, MissionScenes):
         spec, report = compile_project(self.doc(missions=[dict(record=1), dict(kind='CaptureAndHold')]), self.s)
         self.assertIn('mission-donor-landing', warned(report))
 
+    def test_an_export_with_no_donor_for_the_kind(self):
+        # an export before 55 has the bomb's donor alone: the kind can't be placed, and the map wants exporting anew
+        s = copy.deepcopy(self.s)
+        s['donors'] = {}
+        _, report = compile_project(self.doc(), s)
+        self.assertEqual(codes(report), ['export-version'])
+
     def test_the_donors_landing_placed_as_a_zone(self):
         zone = dict(id='m', location=self.at(30, 20, 64.0), direction='east', mission='URB_PoliceStation_CNH')
         spec, report = compile_project(self.doc([zone]), self.s)

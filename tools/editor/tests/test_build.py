@@ -475,6 +475,26 @@ class DeletedArrays(unittest.TestCase):
         self.assertEqual(build.Build.deleted_arrays(SimpleNamespace(scene=scene, native={})), {})
 
 
+class DonorTileBoxes(unittest.TestCase):
+    def test_a_donor_levels_objects_rebuild_nothing_where_they_stood_on_their_own_map(self):
+        # the EXALT missions plan, Part E: an added kind's donor level (one no base record streams) has its objects' old
+        # places on the donor's own map: only their new places are seeded and rebuilt, and a deleted donor array none
+        from types import SimpleNamespace
+        from unittest import mock
+        import paths
+        paths.use('bake')
+        import stream_copy
+        b = SimpleNamespace(native=dict(streamAdds={}), lwr='lwr', map='URB_Bar',
+                            stream_moves={'URB_PoliceStation_CNH': [dict(actor='XComSpawnPoint_7')], 'URB_Bar_CNH': [dict(actor='X')]},
+                            deleted_arrays=lambda: {'URB_PoliceStation_CNH': ['XComRadarArrayActor_0']})
+        boxes = lambda src, moves, adds, hides: ([dict(actor=m['actor'], old=[0] * 6, new=[1] * 6) for m in moves]  # noqa: E731
+                                                 + [dict(actor=h, old=[0] * 6, new=None) for h in hides])
+        with mock.patch.object(build, 'lwr_file', lambda *a: mock.Mock(is_file=lambda: True)),                 mock.patch.object(build.installs, 'maps_text', lambda lwr: ''),                 mock.patch.object(build, 'base_records', lambda maps, m: ['r']),                 mock.patch.object(build.mapsini, 'slot_streams', lambda r: ['URB_Bar_CNH']),                 mock.patch.object(stream_copy, 'tile_boxes', boxes):
+            out = build.Build.stream_tile_boxes(b)
+        self.assertEqual(out, [dict(stream='URB_Bar_CNH', actor='X', old=[0] * 6, new=[1] * 6),
+                               dict(stream='URB_PoliceStation_CNH', actor='XComSpawnPoint_7', old=None, new=[1] * 6)])
+
+
 class ToolRunner(unittest.TestCase):
     def test_a_tool_in_a_folder_the_code_page_lacks_runs_and_is_logged(self):
         """Build._run starts each tool with UTF-8 for its output (procs.utf8_env): a builds folder under a Cyrillic user

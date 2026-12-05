@@ -419,6 +419,10 @@ class StreamEdits:
             donor = donors.get(kind) or {}
             stream = donor.get('stream')
             if not stream:
+                # (an export before 55 has the bomb's donor alone: nothing of the kind can be placed or checked)
+                self.c.error('export-version', 'the export of %s has no %s to add (an export before 55): open the map '
+                             'again, so the editor exports it anew' % (self.c.map, missions.label(kind).lower()),
+                             missionKind=kind)
                 continue
             label = '%s (added)' % missions.label(kind)
             moved = {m['actor'] for m in self.c.stream_moves.get(stream) or []}
