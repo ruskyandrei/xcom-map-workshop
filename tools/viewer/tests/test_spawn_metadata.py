@@ -162,6 +162,18 @@ class StreamSpawns(unittest.TestCase):
         self.assertEqual(mission_metadata.donor_objects(None), {})
         self.assertEqual(mission_metadata.donor_objects(COOKED / 'nowhere.upk'), {})
 
+    def test_the_exalt_donors(self):
+        # the EXALT missions plan, D1: each kind's donor brings its landing, its evac, its wave sets and its points
+        for kind, level, points in (('CaptureAndHold', 'URB_PoliceStation_CNH', 24),
+                                    ('CovertOpsExtraction', 'URB_ResearchOutpost_CovExt', 19)):
+            package(level)
+            entry = mission_metadata.donor_objects(COOKED / ('%s.upk' % level), kind=kind)[kind]
+            self.assertEqual(entry['stream'], level)
+            self.assertEqual(len(entry['landings']), 1, level)
+            self.assertEqual(sum(o['kind'] == 'dropIn' for o in entry['missionObjects']), points, level)
+            self.assertTrue(entry['waveSets'], level)
+            self.assertTrue(any(o.get('group') == 'evac' for o in entry['missionObjects']), level)
+
 
 class SameShortNames(unittest.TestCase):
     def test_two_packages_with_the_same_short_actor_name_keep_their_own_records(self):

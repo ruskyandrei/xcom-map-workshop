@@ -1180,7 +1180,9 @@ class Build:
         self.piece_blasts = self.native.get('pieceBlasts') or []
         # (and the map's own pieces listed with their building's floor where they stand, F-148: a floor's list grows,
         # no light changes)
-        self.flags_edit = bool(self.piece_flags or self.piece_blasts or self.native.get('floorListings'))
+        # (the map's own landings tagged for an added EXALT kind's level to remove are settings too: the native edit's
+        # retag, the EXALT missions plan, D1)
+        self.flags_edit = bool(self.piece_flags or self.piece_blasts or self.native.get('floorListings') or self.native.get('retag'))
         # the map's own props built broken where they stand (the broken props plan, S21): a mesh changes, so it is an
         # edit of the light as a copy is (the relight takes the old mesh's shadow out and the new one's in), made in
         # the map by native_copy.py (tools/bake/prop_state.py)
@@ -2039,7 +2041,8 @@ class Build:
         no voice line is switched off by the rule."""
         if self._talk is None:
             maps = installs.maps_text(self.lwr).replace('\r\n', '\n').split('\n')
-            names = {s for r in base_records(maps, self.map) for s in mapsini.slot_streams(r)} | {mission_kinds.BOMB_STREAM}
+            donors = set(mission_kinds.donor_streams().values())
+            names = {s for r in base_records(maps, self.map) for s in mapsini.slot_streams(r)} | donors
             folders = settings_module.cooked_folders(self.lwr)
             found = {n: next((f / ('%s.upk' % n) for f in folders if (f / ('%s.upk' % n)).is_file()), None) for n in names}
             try:
@@ -2049,7 +2052,7 @@ class Build:
                           'left out of a record and no voice line is switched off' % error)
                 self._talk = {}
             else:
-                missing = [n for n in missing if n != mission_kinds.BOMB_STREAM]
+                missing = [n for n in missing if n not in donors]
                 if missing:
                     self.echo('note: the voice lines were read without %s, which the game install lacks' % ', '.join(missing))
         return self._talk

@@ -3092,6 +3092,7 @@ class BuildState:
     building_edits: tuple = ()      # buildingEdits
     cleared: object = None          # cleared ({grid?, parts: {part: {keepOutside?}}}: the compiler's)
     landing_zones: object = None    # landingZones
+    retag: object = None            # retag ({tag, actors}: the map's own landings an added EXALT kind's level removes)
     carried_effects: object = None  # carriedEffects
     piece_cache: object = None      # with bake: the folder of the project's last baked pieces (--piece-cache)
     base: object = None             # with piece_cache: the SHA-256 of the map before any of the edit (--base)
@@ -3161,6 +3162,7 @@ class BuildState:
     effect_moved: set = filled(set)     # the effects moved (carried or by a lane), which a clear keeps
     registration: object = filled()     # the light edits listed in the receivers' lightmaps (baked), or None
     landing_record: object = filled()   # the map's landings moved (native_spawns.apply), or None
+    retag_record: object = filled()     # the map's actors tagged anew (native_spawns.retag), or None
     landing_out: object = filled()      # the map's landings no zone holds taken out (native_spawns.take_out), or None
     landing_gone: set = filled(set)     # their actors (export indices)
     sound_record: object = filled()     # the map's background sound written (native_sounds.background), or None
@@ -3322,6 +3324,7 @@ def manifest_parts(st, q, bake):
                      if neighbour_listings else {}),
                   **({'cleared': cleared_record} if cleared_record else {}),
                   **({'landings': landing_record} if landing_record else {}),
+                  **({'retagged': st.retag_record} if st.retag_record else {}),
                   **({'landingsOut': st.landing_out} if st.landing_out else {}),
                   **({'madeCursors': dict(cursor_record, added=[dict({k: v for k, v in a.items() if k != 'export'},
                                                                      copy=q.name(a['export']).split('.')[-1])
@@ -3906,6 +3909,11 @@ def edits_in_place(st):
         import native_spawns
         landing_record, landing_volumes = native_spawns.apply(g, p, landing_zones, st.gone())
         hide_volumes = hide_volumes + landing_volumes
+    # the map's own landings tagged for an added EXALT kind's level to remove (the EXALT missions plan, D1; F-328)
+    if st.retag:
+        import native_spawns
+        st.retag_record = native_spawns.retag(g, p, st.retag['actors'], st.retag['tag'], st.gone())
+        print("    the map's own landings tagged %s: %d actors" % (st.retag['tag'], len(st.retag_record)))
     # the map's own pieces whose flags change where they stand: after every copy is made from them and the clear
     # has run, so neither a copy nor a piece the clear takes out gets them
     if piece_flags:
@@ -4484,7 +4492,7 @@ def edit_state(src, out, variant, doc, **options):
     its field as it is, and each copy through copy_record."""
     copies, break_originals, hides, assemblies, lights, covers, buildings, edits = [], [], [], [], None, [], [], []
     hidden_ladders = []
-    cleared = landing_zones = carried_effects = effects = sounds = flares = spawns = background_sound = None
+    cleared = landing_zones = carried_effects = effects = sounds = flares = spawns = background_sound = retag = None
     diagonal_cover = atmosphere = sun = None
     kismet_cuts, floor_listings = [], []
     stream_tiles, piece_flags, flag_ladders, piece_blasts, piece_states = [], [], [], [], []
@@ -4497,6 +4505,7 @@ def edit_state(src, out, variant, doc, **options):
         edits = doc.get('buildingEdits') or []
         cleared = doc.get('cleared')
         landing_zones = doc.get('landingZones')
+        retag = doc.get('retag')
         carried_effects = doc.get('carriedEffects')
         effects, sounds, flares = doc.get('effects'), doc.get('sounds'), doc.get('flares')
         spawns = doc.get('spawns')
@@ -4517,7 +4526,7 @@ def edit_state(src, out, variant, doc, **options):
     return BuildState(src, out, variant, copies, break_originals=break_originals, hides=hides, assemblies=assemblies,
                       lights=lights, covers=covers, hidden_ladders=hidden_ladders, buildings=buildings,
                       building_edits=edits, cleared=cleared,
-                      landing_zones=landing_zones, carried_effects=carried_effects, stream_tiles=stream_tiles,
+                      landing_zones=landing_zones, retag=retag, carried_effects=carried_effects, stream_tiles=stream_tiles,
                       piece_flags=piece_flags, flag_ladders=flag_ladders, effects=effects, sounds=sounds, flares=flares,
                       spawns=spawns, background_sound=background_sound, piece_blasts=piece_blasts,
                       piece_states=piece_states, diagonal_cover=diagonal_cover, kismet_cuts=kismet_cuts, atmosphere=atmosphere, sun=sun,

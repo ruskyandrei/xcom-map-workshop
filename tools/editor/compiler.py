@@ -2334,6 +2334,7 @@ class Compiler:
             self.mission_edits.landing_zones()
             self.mission_edits.missions_check()
             self.stream_edits.arrays_check()
+            self.stream_edits.donors()
             self.mission_edits.stage_outside()
             self.floor_edits.diagonal_cover()
             self.diagonal_edits.marks()

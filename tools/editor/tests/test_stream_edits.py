@@ -287,5 +287,58 @@ class LevelLanding(unittest.TestCase, MissionScenes):
         self.assertNotIn('levelLandings', native_split(stream_only(spec))[1])
 
 
+
+class AddedExalt(unittest.TestCase, MissionScenes):
+    """Part E: a data recovery added to a map from Police Station's level (its donor), placed as the export carries it."""
+    def setUp(self):
+        self.s, self.at = self.mission_scene()
+        self.s['landings'] = [landing_record('PrefabInstance_14', dict(location=self.at(5, 30, 64.0), direction='south'), MAP_NAMES)]
+        far = lambda x, y, z=40.0: [x, y, z]  # noqa: E731  (Police Station's places: off this map's grid)
+        obj = lambda actor, cls, kind, where, **more: dict(dict(  # noqa: E731
+            actor=PL + actor, actorClass=cls, kind=kind, location=where, rotation=[0, 0, 0], archetype=None, tag=None,
+            unitType=None, box=None, referencedBy=[], group=None, role=None), **more)
+        home = dict(location=far(-30000, -30000, 64.0), direction='north')
+        self.landing = landing_record('PrefabInstance_1', home, LEVEL_NAMES)
+        self.s['donors'] = {'CaptureAndHold': dict(
+            stream='URB_PoliceStation_CNH', package='URB_PoliceStation_CNH.upk', rebuildSpheres=[], waveSets=[],
+            landings=[self.landing], missionObjects=[
+                obj('XComSpawnPoint_7', 'XComSpawnPoint', 'operative', far(-29000, -29000), unitType=10),
+                obj('XComRadarArrayActor_0', 'XComRadarArrayActor', 'radar', far(-29500, -29000)),
+                obj('XComSpawnPoint_Alien_3', 'XComSpawnPoint_Alien', 'dropIn', far(-29000, -29500)),
+                obj('XComSpawnPoint_Alien_4', 'XComSpawnPoint_Alien', 'dropIn', far(-29100, -29500)),
+                obj('XComRebuildWorldDataVolume_1', 'XComRebuildWorldDataVolume', 'rebuild', far(-29000, -29000))])}
+        self.doc = lambda zones=None, missions=None: document(
+            (), (), missions=missions or [dict(record=0), dict(kind='CaptureAndHold')],
+            **({'landingZones': zones} if zones is not None else {}))
+
+    def test_a_data_recovery_added_where_its_donor_has_it(self):
+        spec, report = compile_project(self.doc(), self.s)
+        self.assertTrue(report['ok'], report['errors'])
+        place = [d for d in report['warnings'] if d['code'] == 'mission-donor-place']
+        self.assertEqual(sorted(d.get('actor') or d['stream'] for d in place),
+                         [PL + 'XComRadarArrayActor_0', PL + 'XComSpawnPoint_7', 'URB_PoliceStation_CNH'])
+        self.assertEqual(next(d for d in report['notes'] if d['code'] == 'mission-donor-points')['points'], 2)
+        native = native_split(stream_only(spec))[1]
+        self.assertEqual(native['streamHides']['URB_PoliceStation_CNH'], ['XComRebuildWorldDataVolume_1'])
+        # the map's landing tagged for the donor's level to remove, so the donor's plays
+        self.assertEqual(native['retag'], dict(tag='deleteme', actors=sorted(PL + n for n in MAP_NAMES)))
+        self.assertIn('mission-donor-landing', noted(report))
+        self.assertNotIn('levelLandings', native)        # (a donor's landing never moves the map's fast-rope place)
+        # the kept data recovery's level brings no landing: tagged so, the map's landing is gone for it too
+        spec, report = compile_project(self.doc(missions=[dict(record=1), dict(kind='CaptureAndHold')]), self.s)
+        self.assertIn('mission-donor-landing', warned(report))
+
+    def test_the_donors_landing_placed_as_a_zone(self):
+        zone = dict(id='m', location=self.at(30, 20, 64.0), direction='east', mission='URB_PoliceStation_CNH')
+        spec, report = compile_project(self.doc([zone]), self.s)
+        self.assertTrue(report['ok'], report['errors'])
+        self.assertNotIn('URB_PoliceStation_CNH', [d['stream'] for d in report['warnings'] if d['code'] == 'mission-donor-place'
+                                                   and 'actor' not in d])
+        moves = {m['actor']: m for m in native_split(stream_only(spec))[1]['streamMoves']['URB_PoliceStation_CNH']}
+        self.assertEqual(sorted(moves), sorted(LEVEL_NAMES))
+        self.assertEqual(moves['XComSpawnPoint_19']['location'], [round(v, 4) for v in spawns.place(zone)['soldiers'][0][0]])
+        self.assertEqual(warned(report, 'landing'), [])
+
+
 if __name__ == '__main__':
     unittest.main()

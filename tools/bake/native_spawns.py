@@ -109,6 +109,30 @@ def apply(g, p, zones, gone=()):
     return report, volumes
 
 
+def retag(g, p, paths, tag, gone=()):
+    """Each of the map's actors `paths` tagged `tag` in place (its Tag name property, added where it saves none): an
+    added EXALT kind's donor level removes every actor tagged `deleteme` as it loads, so the map's own landings and
+    their grounded Skyrangers go and the donor's landing plays (the EXALT missions plan, D1; F-328). `gone`: actors the
+    edit takes out (left as they are). Returns the report: [dict(actor, old)], `old` the tag the actor had."""
+    import native_copy
+    import native_lights
+    walker = native_copy.Walker(p, g)
+    out = []
+    for path in paths:
+        i = p.by_name.get(path)
+        if i is None or i in gone:
+            continue
+        old = p.effective(i, 'Tag')
+        e = p.exports[i - 1]
+        data = bytearray(g.export_data(i))
+        start = legacy_props.props_start(p.data, e, p.names) - e['off']
+        data = native_lights.set_property(walker, g, data, start, 'Tag', 'NameProperty', None,
+                                          struct.pack('<ii', g.name(tag), 0))
+        g.relocate(i, bytes(data))
+        out.append(dict(actor=path.split('.')[-1], old=str(old) if old else None))
+    return out
+
+
 def unheld_actors(p, zones):
     """The actors (export indices) of the landings the compiler names to take out (`zones['takenOut']`, prefab
     instances by name): each prefab instance and the placed actors of its ArchetypeToInstanceMap, and the grounded

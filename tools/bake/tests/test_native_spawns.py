@@ -265,6 +265,28 @@ class FarmLandingTakenOut(unittest.TestCase):
             native_spawns.unheld_actors(self.p, dict(self.ZONES, takenOut=['PrefabInstance_99']))
 
 
+@unittest.skipUnless(BAR and BAR.exists(), NO_BAR)
+class BarRetagged(unittest.TestCase):
+    def test_the_landing_is_tagged_for_an_exalt_level_to_remove(self):
+        """The EXALT missions plan, D1: URB_Bar's landing and its grounded Skyranger tagged `deleteme` in place (the tag
+        every EXALT level's script removes as it loads, F-328); the rest of the map's tags as they were."""
+        p = Package(BAR)
+        landing = scene_metadata.landing_metadata(p)[0]
+        paths = [a['path'] for a in landing['actors'] + (landing.get('skyranger') or {}).get('actors', [])]
+        g = package_grow.Grower(str(BAR))
+        report = native_spawns.retag(g, p, paths, 'deleteme')
+        self.assertEqual(len(report), len(paths))
+        with tempfile.TemporaryDirectory() as d:
+            out = Path(d) / Path(BAR).name
+            g.write(str(out))
+            q = Package(out)
+            self.assertEqual({str(q.effective(q.by_name[x], 'Tag')) for x in paths}, {'deleteme'})
+            others = [n for n in p.by_name if n.startswith('TheWorld.PersistentLevel.') and n.count('.') == 2
+                      and n not in paths][:200]
+            self.assertEqual([str(q.effective(q.by_name[n], 'Tag')) for n in others],
+                             [str(p.effective(p.by_name[n], 'Tag')) for n in others])
+
+
 class SpawnValueBytes(unittest.TestCase):
     """The spawns lane's values as bytes (the editor spawns plan, SP6): a bool one byte, a whole number four, the Meld
     difficulty its enum value's name and number 0."""

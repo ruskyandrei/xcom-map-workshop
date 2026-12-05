@@ -45,6 +45,9 @@ export const ADDED_KINDS = {
   Abduction: { label: 'Abduction', needs: 'Nothing under Long War (pods and Meld are placed at load); plain Enemy Within plays the base map\'s pods where they stood.' },
   TerrorSite: { label: 'Terror', needs: 'Nothing under Long War: civilians stand at cover the game finds.' },
   'Special/Bomb': { label: 'Council bomb', lwr: true, needs: 'Long War only: its bomb mutator places Slaughterhouse\'s bomb and power nodes on the map.' },
+  // (the EXALT missions plan, Part E: a level that brings its own landing, the donor, placed on the map)
+  CaptureAndHold: { label: 'Data recovery', landing: true, needs: 'Police Station\'s data recovery, placed on the map: its landing (a landing zone), the two hold areas, the arrays, the operative\'s point and the reinforcement points stand where Police Station has them until placed.' },
+  CovertOpsExtraction: { label: 'Covert extraction', landing: true, needs: 'Research Outpost\'s covert extraction, placed on the map: its landing (a landing zone, the evac following it), the arrays, the operative\'s point and the reinforcement points stand where Research Outpost has them until placed.' },
   Crash: { label: 'Crashed UFO', ufo: true, needs: 'A UFO building on the map (a UFO prefab): Long War puts the commander\'s pod in it.' },
   LandedUFO: { label: 'Landed UFO', ufo: true, needs: 'A UFO building on the map (a UFO prefab): Long War puts the commander\'s pod in it.' },
 };

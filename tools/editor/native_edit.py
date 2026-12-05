@@ -74,6 +74,7 @@ def native_split(spec):
     stream_values = out.pop('streamValues', None)
     stream_adds = out.pop('streamAdds', None)
     level_landings = out.pop('levelLandings', None)
+    retag = out.pop('retag', None)
     drop_patches = out.pop('dropPatches', None)
     stream_clears = out.pop('streamClears', None)
     cleared, zones = out.pop('cleared', None), out.pop('landingZones', None)
@@ -227,6 +228,8 @@ def native_split(spec):
         native['streamAdds'] = stream_adds
     if level_landings:
         native['levelLandings'] = level_landings
+    if retag:
+        native['retag'] = retag
     if drop_patches:
         native['dropPatches'] = True
     if stream_clears:

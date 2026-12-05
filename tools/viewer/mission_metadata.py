@@ -6,7 +6,7 @@ for the EXALT missions plan (private/plans/todo/exalt-missions-plan.md, section 
 import math
 import re
 
-from scene_metadata import SpawnReader, UNIT_KINDS, _ref_array, _unit_type, rebuild_spheres, volume_bounds
+from scene_metadata import SpawnReader, UNIT_KINDS, _ref_array, _unit_type, landing_metadata, rebuild_spheres, volume_bounds
 
 
 # private/plans/done/mission-types-plan.md, C1: the objects of a mission's stream that its script and the game's
@@ -320,11 +320,13 @@ def wave_sets(p, warn=None):
 BOMB_DONOR = "URB_Slaughterhouse_Stream"
 
 
-def donor_objects(path, warn=None):
-    """The bomb donor's mission objects (export 33, review item 7): {"Special/Bomb": dict(stream, package,
-    missionObjects, rebuildSpheres)} read from the install's URB_Slaughterhouse_Stream (`path`, export.stream_package's),
-    without its pieces; {} where the package isn't there or doesn't read. rebuildSpheres (export 42): its rebuild
-    volumes as the battle reads them (rebuild_spheres), which an added bomb mission streams with it (KB-22)."""
+def donor_objects(path, warn=None, kind="Special/Bomb"):
+    """An added kind's donor's mission objects (export 33, review item 7; the EXALT kinds' since export 54): {kind:
+    dict(stream, package, missionObjects, rebuildSpheres, waveSets, landings)} read from the install's level the kind
+    streams (`path`, export.stream_package's: URB_Slaughterhouse_Stream for the bomb, missions.donor_streams), without
+    its pieces; {} where the package isn't there or doesn't read. rebuildSpheres (export 42): its rebuild volumes as the
+    battle reads them (rebuild_spheres), which an added bomb mission streams with it (KB-22); waveSets and landings
+    (export 54) as a mission stream's (wave_sets, scene_metadata.landing_metadata: a landing with no actors left out)."""
     from pathlib import Path
     from package import Package
     if path is None or not Path(path).is_file(): return {}
@@ -333,7 +335,10 @@ def donor_objects(path, warn=None):
         package = Package(path)
         objects = mission_objects(package, warn)
         spheres = rebuild_spheres(package, warn)
+        sets = wave_sets(package, warn)
+        landings = [l for l in landing_metadata(package, warn) if l["actors"]]
     except Exception as error:      # noqa: BLE001
-        if warn: warn(BOMB_DONOR, f"bomb donor not read: {error}")
+        if warn: warn(path.stem, f"donor not read: {error}")
         return {}
-    return {"Special/Bomb": dict(stream=BOMB_DONOR, package=path.name, missionObjects=objects, rebuildSpheres=spheres)}
+    return {kind: dict(stream=path.stem, package=path.name, missionObjects=objects, rebuildSpheres=spheres, waveSets=sets,
+                       landings=landings)}

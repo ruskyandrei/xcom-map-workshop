@@ -556,6 +556,24 @@ new strip before the fix, the usual angle after).
   as inside the next tile. Older cover blocks would do the same: the size bound raised by the fixes batch plan's D2
   does not touch the tiles' writer.
 
+### F-338: A covert extraction plays to the win on both Long Wars; an array is hacked by a click, its reinforcements come on the script's turns
+**Verified** (5 December 2026, [EXP-123](experiments/EXP-123-covert-extraction-played.md): URB_LiquorStore's covert
+extraction played to the end in hidden runs on the LWR 2.x and the LWR v3 beta 22 lab copies).
+- **The landing.** "XComLZMutator: Disabled for MissionType eMission_CovertOpsExtraction" on both (F-336, A-R7): the
+  squad lands at the map's one landing, the evac is the map's dropship volume, the operative starts on his roof.
+- **The arrays.** Long War switches three of the four on (F-331); the hack is no ability on the bar: the operative
+  clicks the array (`ClickInterativeLevelActor`, then `PerformInteract`), which uses his turn ("Hack in progress"),
+  and the result comes at the next XCOM turn: "Data Acquired", or "No Data Found" on one of the three. Two acquired
+  open "Escort the operative to the EVAC zone".
+- **The reinforcements.** An array's `Array<N>Proximity` starts set `SpawnArray<N>Reinforcements` (F-329), but its
+  waves come on the script's turns (seen from turn 9 on) and only while a roll on the aliens left allows (14 active
+  held set 2 back at turn 12); with the aliens killed, the end of turn 15 brought all four sets, each at its own
+  points, 5 to 7 tiles from its array. An array switched off has its set come all the same.
+- **The end.** The operative into the evac volume is off the battlefield; the five soldiers in, End Turn asks to
+  extract, and the battle ends Mission Completed (16 turns, rated Excellent) on both copies.
+- **For the editor.** Covert extraction is set "works" (missions.py KINDS). The game-test skill holds the click and the
+  late waves.
+
 ### F-337: A map of several landings shows only the played group's Skyranger and removes the other evac volumes
 **Read** (5 December 2026, the Skyranger place plan's Part A read 1 and the EXALT missions plan's A-R2;
 [audit_missions.py](../tools/upk/audit_missions.py) `--intro` over the 105 maps with a landing that the LWR v3 lab

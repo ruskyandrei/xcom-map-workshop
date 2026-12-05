@@ -689,6 +689,9 @@ class MissionEdits:
     # places most of its drop-ins and pods itself)
     MISSION_REACHED = {'capturePoint', 'radar', 'bomb', 'powerNode', 'use', 'soldier', 'landing', 'operative', 'vip'}
     MISSION_SPAWNS = {'dropIn', 'pod'}
+    # an added kind's objects warned of while they stand where the donor's map has them (mission-donor-place): its
+    # objectives and the operative's point (the landing's soldier points: the stream family's landing check)
+    DONOR_PLACED = {'bomb', 'powerNode', 'capturePoint', 'radar', 'operative'}
 
     def mission_objects(self):
         """C3, for each mission the variant keeps (kept_missions) and each stream of it that has objects: a warning
@@ -723,7 +726,7 @@ class MissionEdits:
                 self.c.note('mission-cleared', '%s: %s of %s stand where the original map had them, on a cleared map: '
                           'place them, or drop the mission' % (label, '%d objects' % len(unmoved) if len(unmoved) != len(objects)
                                                               else 'the %d objects' % len(objects), name), stream=name, **where)
-            lost = []
+            lost, strays = [], []
             for o in objects:
                 p, offset = self.c.moved_object(name, o)
                 key = (index, name, o.get('actor'))
@@ -738,6 +741,8 @@ class MissionEdits:
                     # its box as the project leaves it: moved with its group, or sized (the EXALT missions plan, Part C)
                     b = self.c.stream_edits.moved_box(name, o)
                     sized = any(m.get('box') for m in self.c.stream_moves.get(name) or [] if m['actor'] == short)
+                    if donor and offset is None and not sized:
+                        continue        # (a donor's hold area where the donor's map has it: its actor is warned of)
                     inside = lambda t: (b['min'][0] <= origin[0] + (t[0] + 0.5) * size[0] <= b['max'][0]  # noqa: E731
                                         and b['min'][1] <= origin[1] + (t[1] + 0.5) * size[1] <= b['max'][1]
                                         and b['min'][2] - size[2] <= origin[2] + t[2] * size[2] <= b['max'][2])
@@ -763,20 +768,24 @@ class MissionEdits:
                     continue
                 if o.get('role') in ('effect', 'rebuild', 'visible', 'waypoint', 'volume', 'point'):
                     continue
-                if donor:
-                    # an added kind's object stands where its own map has it until placed: its fallback place
-                    # (Long War plays it there when it finds no place of its own), checked on this map as it is
-                    if kind in ('bomb', 'powerNode') and offset is None:
-                        out_grid = g is not None and not (g[0] <= p[0] <= g[3] and g[1] <= p[1] <= g[4])
-                        inside = next((c for c in solid if c['box'][0] <= p[0] <= c['box'][1] and c['box'][2] <= p[1] <= c['box'][3]
-                                       and c['box'][4] < p[2] + STOREY and c['box'][5] > p[2] - 24), None)
-                        why = ('off the map\'s grid' if out_grid else 'over no floor' if not under(p, now)
-                               else 'inside %s' % inside['label'].split(':', 1)[-1] if inside else None)
+                if donor and offset is None:
+                    # an added kind's object stands where its own map has it until placed, checked on this map as it
+                    # is: the bomb's is its fallback place (Long War plays it there when it finds no place of its
+                    # own); an EXALT kind's plays there (the EXALT missions plan, E5); its points and pods are counted
+                    out_grid = g is not None and not (g[0] <= p[0] <= g[3] and g[1] <= p[1] <= g[4])
+                    inside = next((c for c in solid if c['box'][0] <= p[0] <= c['box'][1] and c['box'][2] <= p[1] <= c['box'][3]
+                                   and c['box'][4] < p[2] + STOREY and c['box'][5] > p[2] - 24), None)
+                    why = ('off the map\'s grid' if out_grid else 'over no floor' if not under(p, now)
+                           else 'inside %s' % inside['label'].split(':', 1)[-1] if inside else None)
+                    if kind in self.MISSION_SPAWNS:
                         if why:
-                            self.c.warn('mission-donor-place', '%s: %s (%s) still stands where %s has it, which here is %s: Long '
-                                      'War plays it there when it finds no place of its own; place it on the map'
-                                      % (label, what, short, name, why), stream=name, actor=o.get('actor'), **where)
-                        continue
+                            strays.append(o)
+                    elif why and kind in self.DONOR_PLACED:
+                        self.c.warn('mission-donor-place', '%s: %s (%s) still stands where %s has it, which here is %s: %s' % (
+                            label, what, short, name, why, 'Long War plays it there when it finds no place of its own; '
+                            'place it on the map' if kind in ('bomb', 'powerNode') else 'the mission plays it there; '
+                            'place it on the map'), stream=name, actor=o.get('actor'), **where)
+                    continue
                 # (moved, it needs floor where it stands now, whatever the map had there)
                 bare = (under(p, before) or offset is not None) and not under(p, now)
                 on = next((c for c in solid if c['box'][0] <= p[0] <= c['box'][1] and c['box'][2] <= p[1] <= c['box'][3]
@@ -791,6 +800,11 @@ class MissionEdits:
                     self.c.warn('mission-object', '%s: %s (%s) is inside %s now: %s' % (
                         label, what, short, on['label'].split(':', 1)[-1], missions.object_risk(o)),
                         stream=name, actor=o.get('actor'), **where)
+            if strays:
+                self.c.note('mission-donor-points', '%s: %d of %s\'s reinforcement points and pods still stand where its '
+                            'map has them, off the grid, over no floor or inside a piece: the EXALT view\'s Points onto '
+                            'the map puts them on the nearest free floor tiles (D-4)' % (label, len(strays), name),
+                            stream=name, points=len(strays), **where)
             if lost:
                 count = {}
                 for o in lost: count[o['kind']] = count.get(o['kind'], 0) + 1

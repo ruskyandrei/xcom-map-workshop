@@ -26,7 +26,8 @@ from export_math import multiply, transform, view_matrix
 import background_sound
 from scene_metadata import (building_metadata, cursor_volumes, effect_metadata, landing_metadata, destruction, fragment_breaks, kismet_references, prefab_members, tile_grid,
                             tactical_metadata, spawn_metadata, trigger_counts)
-from mission_metadata import donor_objects, BOMB_DONOR
+from mission_metadata import donor_objects
+import missions as mission_kinds
 from resolver import resolve_scene
 from composition import compose_scene,content_records
 from lights import light_metadata, light_records
@@ -997,7 +998,7 @@ def talk_counts(p, result, report):
     each stream's `talk` (kismet_talk.counts) and `talkOnly`, and the bomb donor's `talk`. Where the levels can't be
     read, report(what, error) says so and none of them is written."""
     import kismet_talk
-    names = {s for r in map_records(p.path, cinematics=True) for s in r['streams']} | {BOMB_DONOR}
+    names = {s for r in map_records(p.path, cinematics=True) for s in r['streams']} | set(mission_kinds.donor_streams().values())
     try:
         plan, _, _ = kismet_talk.read_world(p.path, {n: stream_package(p.path, n) for n in names}, opened={p.path.stem: p})
     except UNREADABLE as error:
@@ -1067,9 +1068,13 @@ def export_map(source, cache_root, scope, specs=(), progress=None):
             # layout's only: a preview carries the patch it builds on itself
             result['missions'] = map_records(p.path)
             result['streams'] = stream_layers(p, result, stage, result['missions'], progress, base=exporter)
-            # the bomb donor's objects (export 33): an added bomb mission's markers, without its pieces
-            result['donors'] = donor_objects(stream_package(p.path, BOMB_DONOR), lambda source, error: result['diagnostics'].append(
-                dict(source=f'{BOMB_DONOR}: {source}', message=str(error))))
+            # each added kind's donor's objects (export 33: the bomb's; export 54: the EXALT kinds', with their wave
+            # sets and landings): an added mission's markers, without its pieces
+            result['donors'] = {}
+            for kind, donor in sorted(mission_kinds.donor_streams().items()):
+                result['donors'].update(donor_objects(stream_package(p.path, donor), lambda source, error, donor=donor:
+                                                      result['diagnostics'].append(dict(source=f'{donor}: {source}',
+                                                                                        message=str(error))), kind))
             # what of the map's script only speaks (export 51)
             talk_counts(p, result, lambda what, error: result['diagnostics'].append(
                 dict(source=what, message=f'Voice lines not read: {error}')))

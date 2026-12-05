@@ -81,7 +81,7 @@ KINDS = {
     'TerrorSite': dict(label='Terror', state='works', run='EXP-53 run 6', lines=('civilians',)),
     'CaptureAndHold': dict(label='Data recovery', state='works', run='EXP-57 run 2, with saving on',
                            options=('CapturePoints', 'RadarArrays'), note=OPERATIVE_NOTE, operative=True),
-    'CovertOpsExtraction': dict(label='Covert extraction', state='untried', run='EXP-57, with saving on',
+    'CovertOpsExtraction': dict(label='Covert extraction', state='works', run='EXP-123, played to the win on LWR 2.x and v3',
                                 options=('RadarArrays',), note=OPERATIVE_NOTE, operative=True),
     'Special/Bomb': dict(label='Council bomb', state='works', run='EXP-53 run 1', lines=('councilType',)),
     'Special/Assault': dict(label='Council assault', state='untried', run='EXP-53 run 4', lines=('councilType',)),
@@ -425,6 +425,11 @@ def object_risk(o):
 # i, the export's `missions` order) or {kind: one of ADDED_KINDS, ship: a UFO type for a UFO mission}: a kind a record
 # alone gives a map (decision 6), made from the base map's abduction record (or its first that is no council mission).
 BOMB_STREAM = 'URB_Slaughterhouse_Stream'     # LWR gives Boulevard, Fast Food and Street Hurricane their bomb with it
+# The EXALT kinds' donors (the EXALT missions plan, D1): levels that bring their own landing with their evac and helpers,
+# which the Build makes the one that plays (the variant's own landings tagged `deleteme`, which every EXALT level's
+# script removes as it loads: F-328)
+CAPTURE_DONOR = 'URB_PoliceStation_CNH'       # data recovery: 24 reinforcement points, played (EXP-72)
+COVERT_DONOR = 'URB_ResearchOutpost_CovExt'   # covert extraction: 19 reinforcement points
 def group_words(group):
     """A mission object's group as words: 'the bomb', 'power node XComLevelActor_6', 'capture point ...'."""
     group = str(group or '')
@@ -446,11 +451,27 @@ ADDED_KINDS = {
     'Special/Bomb': dict(fields=dict(MissionType='eMission_Special', CouncilType='eFCMType_Bomb', ShipType='eShip_None'),
                          rotation=False, stream=BOMB_STREAM, lwr=True,
                          needs='Long War only: its bomb mutator places Slaughterhouse\'s bomb and power nodes on the map.'),
+    'CaptureAndHold': dict(fields=dict(MissionType='eMission_CaptureAndHold', CouncilType='eFCMType_None', ShipType='eShip_None'),
+                           rotation=True, stream=CAPTURE_DONOR, landing=True,
+                           needs='Police Station\'s data recovery, placed on the map: its landing (a landing zone), the two '
+                                 'hold areas, the arrays, the operative\'s point and the reinforcement points stand where '
+                                 'Police Station has them until placed.'),
+    'CovertOpsExtraction': dict(fields=dict(MissionType='eMission_CovertOpsExtraction', CouncilType='eFCMType_None',
+                                            ShipType='eShip_None'),
+                                rotation=True, stream=COVERT_DONOR, landing=True,
+                                needs='Research Outpost\'s covert extraction, placed on the map: its landing (a landing '
+                                      'zone, the evac following it), the arrays, the operative\'s point and the '
+                                      'reinforcement points stand where Research Outpost has them until placed.'),
     'Crash': dict(fields=dict(MissionType='eMission_Crash', CouncilType='eFCMType_None'), rotation=True, ufo=True,
                   needs='A UFO building on the map (a UFO prefab): Long War puts the commander\'s pod in it.'),
     'LandedUFO': dict(fields=dict(MissionType='eMission_LandedUFO', CouncilType='eFCMType_None'), rotation=True, ufo=True,
                       needs='A UFO building on the map (a UFO prefab): Long War puts the commander\'s pod in it.'),
 }
+
+
+def donor_streams():
+    """{kind: the level an added kind streams and takes its objects from} (ADDED_KINDS' `stream`)."""
+    return {kind: k['stream'] for kind, k in ADDED_KINDS.items() if k.get('stream')}
 
 
 def valid_entry(entry, records):

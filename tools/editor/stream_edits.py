@@ -23,7 +23,11 @@ And, from the compiler's landing zones (Part B), a mission level's landing:
   landing that the first zone marked Plain EW holds;
 - a warning (landing-exalt, the plan's G9) where a data recovery or covert extraction lands where no zone says, and
   the spec's levelLandings, which the Build's fast-rope intro copy follows (a level's landing is flown to by
-  CIN_FastropeIntros, F-333).
+  CIN_FastropeIntros, F-328).
+
+And for an added data recovery or covert extraction (Part E, donors): the donor level's rebuild volumes out of its copy,
+the map's own landings tagged `deleteme` (the spec's `retag`) so that the donor's landing plays, and warnings while
+the donor's landing has no zone or a kept EXALT mission would lose its landing.
 
 A StreamEdits works for one Compiler: it reads the export and the document from it, and says what it finds through its
 error, warn and note, so the report is the compiler's. What it shares with the compiler (ACTOR_NAME, finite, short) it
@@ -80,6 +84,8 @@ class StreamEdits:
         # {(level, actor)}: the actors a zone or the evac's following moves, which the mission checks leave to the
         # zone checks
         self.zone_moved = set()
+        # the map's actors tagged `deleteme` for an added EXALT kind's level to remove (donors): the spec's retag
+        self.retag = []
 
     # ------------------------------------------------------------ an override's parts
     def box_of(self, rec, found, stream, name, where):
@@ -395,6 +401,62 @@ class StreamEdits:
                 "%s has no landing of its own, and Long War's lines are not used on this mission: the squad has "
                 'nowhere to land' % self.c.map)), mission=label)
 
+    # ------------------------------------------------------------ an added kind's donor that brings its landing (Part E)
+    def donors(self):
+        """For each added kind whose donor brings its own landing (missions.ADDED_KINDS' `landing`: the two EXALT kinds,
+        D1): its level's rebuild volumes out of the variant's copy (E3: the Build seeds and rebuilds the tiles of what
+        is placed, and a rebuild volume where the donor's map had it would rework the tiles under it, KB-22), but one
+        the project moves; the map's own landings and their grounded Skyrangers tagged `deleteme` in the variant
+        (self.retag, the spec's `retag`), which every EXALT level's script removes as it loads, so that the donor's
+        landing is the one that plays (F-328: a note, mission-donor-landing); a warning (mission-donor-landing) for a
+        kept EXALT mission whose level brings no landing, which would then have none; a warning (mission-donor-place)
+        while no zone stands for the donor's landing."""
+        kinds = sorted(k for k in self.c.added_kinds() if (missions.ADDED_KINDS.get(k) or {}).get('landing'))
+        donors = self.c.scene.get('donors') or {}
+        brought = []
+        for kind in kinds:
+            donor = donors.get(kind) or {}
+            stream = donor.get('stream')
+            if not stream:
+                continue
+            label = '%s (added)' % missions.label(kind)
+            moved = {m['actor'] for m in self.c.stream_moves.get(stream) or []}
+            rebuild = {short(o['actor']) for o in donor.get('missionObjects') or [] if o.get('kind') == 'rebuild'} - moved
+            if rebuild:
+                self.c.stream_hides.setdefault(stream, set()).update(rebuild)
+            if donor.get('landings'):
+                brought.append((label, stream))
+                if stream not in self.levels:
+                    self.c.warn('mission-donor-place', "%s: the squad's landing still stands where %s has it: place it in "
+                                "the Landing zones view (a zone for %s's landing)" % (label, stream, stream),
+                                stream=stream, missionKind=kind)
+        if not brought:
+            return
+        me = self.c.mission_edits
+        gone = me.unheld_paths()
+        deleted = {e['target'] for e in self.c.entities if e['kind'] == 'delete' and e.get('op') != 'stream'}
+        paths = []
+        for o in me.own_landings_found or []:
+            landing = o.get('landing') or {}
+            for a in (landing.get('actors') or []) + ((landing.get('skyranger') or {}).get('actors') or []):
+                if (a.get('tag') or '').lower() != 'deleteme' and a['path'] not in gone and a['path'] not in deleted \
+                        and a['path'] not in paths:
+                    paths.append(a['path'])
+        self.retag = sorted(paths)
+        if self.retag:
+            self.c.note('mission-donor-landing', "%s: the map's own landings are tagged deleteme in the variant (%d actors), "
+                        "so %s's landing is the one that plays: every EXALT level removes what is tagged so as it loads"
+                        % (', '.join(l for l, _ in brought), len(self.retag), ' and '.join(s for _, s in brought)),
+                        actors=len(self.retag))
+        # a kept EXALT mission whose level brings no landing lands at the map's: tagged so, it would have none
+        for index, mission in me.kept_missions():
+            kind = mission.get('kind') or mission.get('type')
+            if kind in EXALT_KINDS and not any(self.level_landings(s) for s in mission.get('streams') or []):
+                self.c.warn('mission-donor-landing', "%s: its level brings no landing, and with %s added the map's own "
+                            "landings are tagged for the EXALT levels to remove: this mission would have none to land at"
+                            % (mission.get('label') or 'mission %d' % (index + 1), ' and '.join(l for l, _ in brought)),
+                            missionIndex=index)
+
     def moved_box(self, stream, o):
         """A volume's box with the project's edits, {min, max}: its own box (the override's), else the export's moved by
         its move's offset; None for an object with no box."""
@@ -413,15 +475,19 @@ class StreamEdits:
 
     def spec(self):
         """The spec's streamValues, streamAdds and levelLandings, where there are any. levelLandings: {level: dict(zone
-        (the zone's id) or None, frame (its landing's move) or None)} for every kept level that brings its own landing,
-        which the Build's fast-rope intro copy follows in place of the map's landing (F-333)."""
+        (the zone's id) or None, frame (its landing's move) or None)} for every level of a kept record that brings its own
+        landing, which the Build's fast-rope intro copy follows in place of the map's landing (F-328); retag (donors)."""
         out = {}
         levels = {}
-        for _, _, name, _ in self.c.mission_edits.kept_streams():
-            if self.level_landings(name) and name not in levels:
+        # (a kept record's level: an added kind's donor lands on a map whose own fast-rope place, if any, is the
+        # map's landing's)
+        for _, index, name, _ in self.c.mission_edits.kept_streams():
+            if isinstance(index, int) and self.level_landings(name) and name not in levels:
                 levels[name] = dict(zone=(self.levels.get(name) or {}).get('zone'), frame=(self.levels.get(name) or {}).get('frame'))
         if levels:
             out['levelLandings'] = dict(sorted(levels.items()))
+        if self.retag:
+            out['retag'] = dict(tag='deleteme', actors=self.retag)
         if self.values:
             out['streamValues'] = {s: [dict(actor=a, values=dict(sorted(v.items()))) for a, v in sorted(vs.items())]
                                    for s, vs in sorted(self.values.items())}
