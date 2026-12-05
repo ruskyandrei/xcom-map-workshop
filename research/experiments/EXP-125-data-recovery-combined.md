@@ -51,19 +51,22 @@ test server started with `--dry-play --install <the LWR v3 lab copy>` and the sc
 `--builds`. `killaliens 1` brings the late waves (F-338).
 1. **The intro and the landing.** The fast-rope intro flies to the moved landing round (2351, -1009). The squad stands at
    the six moved points; no one is at the old landing round (2000, -50).
-2. **The order.** The first objective is the data relay (hold area 0, outside the station in the north-west), not the
-   transmitter.
-3. **Three turns.** The data relay is captured after three turns held, not two.
-4. **The transmitter at its new place.** Second, hold area 1 is in the station round the encoder at (0, -672). Its
-   border is drawn at the sized box: 9 tiles along x by 4 along y.
-5. **Held by its sized box.** A soldier on a tile of the sized box only (x -432 or 336) holds it: its turns count. A
-   soldier on a tile of the 7 by 6 box only (y -912 or -432) does not. This is Part C's question: whether the stretched
-   volume is touched at its new size.
+(EXALT takes a hold area by standing in it with no XCOM unit there, and a soldier in it blocks the hack: F-334, seen
+in EXP-55. `console DropSectoid` inside an area starts a hack; walk units in and out with `goto`, since a teleport does
+not change the area's count.)
+2. **The order.** The first active area is hold area 0 (outside the station in the north-west), not hold area 1; say
+   what the objectives call each.
+3. **Three turns.** EXALT takes hold area 0 after three turns of hacking, not two.
+4. **Hold area 1 at its new place.** Second, it is in the station round the encoder at (0, -672). Its border is drawn
+   at the sized box: 9 tiles along x by 4 along y.
+5. **Counted by its sized box.** A Sectoid on a tile of the sized box only (x -432 or 336) starts the hack, and a
+   soldier walked onto such a tile blocks it. A unit on a tile of the old 7 by 6 box only (y -912 or -432) counts for
+   nothing. This is Part C's question: whether the stretched volume is touched at its new size.
 6. **The old room** (-96, -1536) has nothing to capture, and the encoder's old tile can be walked.
-7. **The waves** come by turns and after the transmitter is captured, as the script has them. Say when each came now that
-   the transmitter is second.
-8. **The evac.** With both captured, the arrow and the marker show the evac round (2351, -1013), and the squad leaves
-   there.
+7. **The waves** come by turns and after EXALT takes the first area, as the script has them. Say when each came now
+   that the order is swapped.
+8. **The evac,** if the mission gets there: the arrow and the marker show it round (2351, -1013). Not needed for a
+   pass; the run stops at the key points.
 9. Anything odd: a crash, an objective missing, a hang.
 
 ## Result

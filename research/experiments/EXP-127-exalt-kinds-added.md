@@ -87,8 +87,9 @@ For each added kind:
 4. **The objectives** stand where the table says, on floor, and the objective markers point at them.
 
 Data recovery:
-5. **Hold area 1 captured** at its new place round (-337, -1681): held its turns, it is captured and the objective moves
-   on to hold area 0.
+5. **The first hold area works** at its new place round (-337, -1681): a Sectoid dropped in it with no soldier there
+   hacks it turn by turn until EXALT takes it, and the objective moves on to the second (EXALT takes a hold area, a
+   soldier in it blocks: F-334).
 
 Covert extraction:
 6. **An array hacked** at its new place (one Long War switched on): "Hack in progress", then the result next turn.
