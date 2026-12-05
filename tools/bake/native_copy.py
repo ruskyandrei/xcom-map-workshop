@@ -4026,7 +4026,8 @@ def ladder_parapets(st, dst):
     """The climbs of the invisible ladders and the sized ladder copies (the Build's `ladders` records of them) against
     a parapet at their top: the game's two lines (hidden_ladders.parapets) traced in the map written at `dst`, its
     every piece there (the project's walls and copies among them). Where the line going up meets one, the get-off
-    drops a storey after it rises, so the loops count a storey more (hidden_ladders.loops, ladder_loops); where that
+    drops a storey after it rises, so the loops count a storey more (hidden_ladders.loops, ladder_loops), but for
+    an alien lift, whose ride has no get-off over a parapet (XGAction_ClimbLadder.ChooseAnims); where that
     changes the count written, it is set again in the map (hidden_ladders.set_loops), and the records the read-backs
     check (an invisible ladder's `loops`, a sized copy's `loopAnimations`) take it. Returns the record: one entry a
     climb, [] for none. A ladder copy that is not sized keeps its donor's count, and the map's own ladders theirs."""
@@ -4041,7 +4042,11 @@ def ladder_parapets(st, dst):
     changes, record = {}, []
     for l in climbs:
         f = found[l['export']]
-        parapet, climb = bool(f['up']), int(l['top'][2]) - int(l['foot'][2])
+        climb = int(l['top'][2]) - int(l['foot'][2])
+        # (the alien lift's ride has no get-off over a parapet: its three animations each way are its own)
+        lift = (invisible[l['export']]['type'] == 'lift' if l['export'] in invisible
+                else p.effective(p.by_name[PL + sized[l['export']]['actor']], 'eType', None) == 'eLadderType_AirLift')
+        parapet = bool(f['up']) and not lift
         if l['export'] in invisible:
             r = invisible[l['export']]
             old, new = r['loops'], hidden_ladders.loops(r['height'], climb, parapet)
@@ -4058,8 +4063,8 @@ def ladder_parapets(st, dst):
         if new != old:
             changes[l['export']] = new
         record.append(dict(ladder=l['actor'], up=f['up'], down=f['down'], floorZ=round(f['floorZ'], 3), loops=new,
-                           **({'was': old} if new != old else {}),
-                           **({'disagree': True} if bool(f['up']) != bool(f['down']) else {})))
+                           **({'was': old} if new != old else {}), **({'lift': True} if lift else {}),
+                           **({'disagree': True} if bool(f['up']) != bool(f['down']) and not lift else {})))
     hidden_ladders.set_loops(dst, changes)
     for rec in record:
         if rec.get('disagree'):

@@ -299,7 +299,9 @@ class OverAParapet(unittest.TestCase):
         p = lighting.Package(BAR)
         wall = dict(name='InvisibleLadder_4', type='ladder', location=[432.0, 1296.0, 16.0], rotation=[0, -16384, 0],
                     height=384.0)
-        cls.input = [with_ends(p, l) for l in (wall, PIPE)]
+        # a lift up the same wall a tile east: its ride has no get-off over a parapet, so its loops stay
+        lift = dict(wall, name='InvisibleLadder_5', type='lift', location=[528.0, 1296.0, 16.0])
+        cls.input = [with_ends(p, l) for l in (wall, PIPE, lift)]
         g = package_grow.Grower(str(BAR))
         actors, firsts, climbs, records = hidden_ladders.add_ladders(g, p, cls.input)
         native_copy.add_to_level(g, p, firsts + actors)
@@ -315,18 +317,21 @@ class OverAParapet(unittest.TestCase):
 
     def test_the_wall_climbs_six_storeys_to_the_roof_behind_the_parapet(self):
         self.assertEqual(self.input[0]['ends'], dict(foot=[33, 33, 0], top=[33, 32, 6]))
-        wall, pipe = self.record
+        wall, pipe, lift = self.record
         # both lines meet the bar's roof edge, as at the bar's own ladder (4 loops for its 6 storeys)
         self.assertEqual((wall['up'], wall['down']), ('XComFracLevelActor_19', 'XComFracLevelActor_19'))
         self.assertEqual((pipe['up'], pipe['down']), (None, None))
-        self.assertEqual(self.written, [3, 3])
+        self.assertEqual(self.written, [3, 3, 3])
         self.assertEqual((wall['loops'], wall['was'], pipe['loops']), (4, 3, 3))
         self.assertNotIn('was', pipe)
+        self.assertTrue(lift['up'] and lift['lift'])
+        self.assertEqual(lift['loops'], 3)
+        self.assertNotIn('was', lift)
 
     def test_the_loops_are_set_in_the_map_and_read_back(self):
         q = self.q
-        self.assertEqual([q.own(r['actor'], 'LoopAnimations') for r in self.records], [4, 3])
-        self.assertEqual([r['loops'] for r in self.records], [4, 3])
+        self.assertEqual([q.own(r['actor'], 'LoopAnimations') for r in self.records], [4, 3, 3])
+        self.assertEqual([r['loops'] for r in self.records], [4, 3, 3])
         hidden_ladders.read_back(q, self.records)
         # the rest of the map as it was written: the ladders' other properties, the level's list
         listed = set(native_copy.level_actors(q))

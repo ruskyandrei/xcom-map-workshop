@@ -32,7 +32,8 @@ For each ladder:
 - its LoopAnimations from its climb (loops): the climb plays get-on, LoopAnimations half loops of a storey each and
   get-off, then sets the unit at the link's end (F-325). The plain get-off rises a storey and a half; the get-off
   over a parapet (StopB, picked by the game's own line at the top: over_parapet) rises the same and drops a storey
-  onto the roof, so a climb of n storeys plays n - 3 half loops, or n - 2 over a parapet. Its own height doesn't
+  onto the roof, so a climb of n storeys plays n - 3 half loops, or n - 2 over a parapet (not for the alien lift,
+  whose ride has three animations each way of its own and no get-off over a parapet). Its own height doesn't
   count: nothing of it is seen, so its climb is its nominal height, the sized ladders' rule
   (native_copy.loops_by_storeys) given whole storeys. The parapet is looked for in the written map
   (parapet_pass: every piece of it, the project's own among them), and the loops set again where it changes them;
