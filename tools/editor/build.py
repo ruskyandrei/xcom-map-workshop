@@ -544,6 +544,18 @@ def intro_stream(record):
     return next((n for n in mapsini.slot_streams(record) if n in INTROS), None)
 
 
+def mission_of(warning):
+    """The mission a compiler warning is about, for the build window's list by mission: its `mission`, else, for one that
+    names its mission by index or kind (missionIndex, missionKind), the words before its first ": "; else None (the
+    map's own script)."""
+    if warning.get('mission'):
+        return warning['mission']
+    if 'missionIndex' in warning or 'missionKind' in warning:
+        head = str(warning.get('message') or '').split(': ', 1)
+        return head[0] if len(head) == 2 else None
+    return None
+
+
 def intro_streams(records):
     """The distinct landing intros the records stream, in order: a map's missions can land differently (13 LWR maps
     have records with the Skyranger intro and records with the fast-rope one, or none)."""
@@ -1267,8 +1279,11 @@ class Build:
             self.echo('left out: %s' % row['message'])
         # what the edit does to the missions the variant keeps (mission types plan, C3): the build window lists them by
         # mission; the build goes on
-        mission_rows = [dict(mission=w.get('mission'), message=w['message'], **({'actor': w['actor']} if w.get('actor') else {}))
-                        for w in report.get('warnings') or [] if str(w.get('code', '')).startswith(('mission-', 'spawn-'))]
+        # (a landing warning of an EXALT mission, landing-exalt, is the mission's too; a warning that names its mission by
+        # its index or kind only says it first in its words, "<mission>: ...")
+        mission_rows = [dict(mission=mission_of(w), message=w['message'], **({'actor': w['actor']} if w.get('actor') else {}))
+                        for w in report.get('warnings') or []
+                        if str(w.get('code', '')).startswith(('mission-', 'spawn-', 'landing-exalt'))]
         for row in mission_rows[:LEFT_OUT_SHOWN]:
             self.echo('mission: %s' % row['message'])
         self.stage('compile', spec=str(self.spec), nativeCopies=len(self.natives), families=list(self.enable),

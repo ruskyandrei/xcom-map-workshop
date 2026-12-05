@@ -475,6 +475,16 @@ class DeletedArrays(unittest.TestCase):
         self.assertEqual(build.Build.deleted_arrays(SimpleNamespace(scene=scene, native={})), {})
 
 
+class MissionOf(unittest.TestCase):
+    def test_a_warnings_mission_for_the_build_window(self):
+        self.assertEqual(build.mission_of(dict(mission='Data recovery', message='Data recovery: x')), 'Data recovery')
+        self.assertEqual(build.mission_of(dict(missionKind='CaptureAndHold', message="Data recovery (added): the squad's landing")),
+                         'Data recovery (added)')
+        self.assertEqual(build.mission_of(dict(missionIndex=2, message='Covert extraction: its level brings no landing')),
+                         'Covert extraction')
+        self.assertIsNone(build.mission_of(dict(message="XComLevelActor_2 is moved, and the map's Kismet acts on it")))
+
+
 class DonorTileBoxes(unittest.TestCase):
     def test_a_donor_levels_objects_rebuild_nothing_where_they_stood_on_their_own_map(self):
         # the EXALT missions plan, Part E: an added kind's donor level (one no base record streams) has its objects' old
