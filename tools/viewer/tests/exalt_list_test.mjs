@@ -70,8 +70,8 @@ list = exaltList({ level: covert, kind: 'CovertOpsExtraction', added: true, plac
 const arrays = list.parts.find(p => p.id === 'arrays');
 assert.deepEqual([arrays.ok, arrays.optional, arrays.state], [false, false, '2 of 3']);
 // (its sets as its waves, the first to come under Long War's clock at the top: array 4's, then the by-turns set)
-assert.deepEqual(list.stages.map(s => [s.words, s.when, s.colour]), [['Wave 1', 'from turn 6 on Normal, every 3rd turn', '#ff9f43'],
-                                                                     ['Wave 2', 'from turn 18 on Normal, every 3rd turn', '#e8eef2']]);
+assert.deepEqual(list.stages.map(s => [s.words, s.when, s.colour]), [['Wave 1', 'from turn 6 on Classic, every 3rd turn', '#ff9f43'],
+                                                                     ['Wave 2', 'from turn 18 on Classic, every 3rd turn', '#e8eef2']]);
 assert.deepEqual(list.stages.map(s => s.plain), ['when the operative nears or hacks array 4', 'on turn 0']);
 assert.equal(list.missing, 3);      // (an array, and a point for each stage: the donor's Q is not placed)
 // ...a kept one with its four: one deleted leaves three; two leave two, below what it needs

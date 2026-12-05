@@ -134,10 +134,10 @@ assert.equal(stageUnits({ waves: [{ turn: 0, groups: [group(2)] }] }), '2 units'
 assert.equal(stageUnits({ waves: [{ turn: 0, groups: [{ points: [] }] }] }), '');       // (an export before 56: no units read)
 assert.deepEqual([stageColour(first), stageColour(after)], ['#ffb454', '#ff5a5a']);
 assert.deepEqual(STAGE_USUAL.first, [18, '11 to 24']);
-// a covert extraction under Long War's clock (F-340): set i from turn 18 - 3i on Normal, every third turn
+// a covert extraction under Long War's clock (F-340): set i from turn 18 - 3i on Classic (LWR v3's difficulty 1), every third turn
 const array4 = { system: 'XComWaveSystem_0', set: 5, event: 'SpawnArray4Reinforcements', disable: null, waves: [{ turn: 0, groups: [group(2)] }] };
-assert.equal(stageWhen(array4, { clock: true }), 'from turn 6 on Normal, every 3rd turn');
-assert.equal(stageWhen({ ...array4, set: 1, event: null }, { clock: true }), 'from turn 18 on Normal, every 3rd turn');
+assert.equal(stageWhen(array4, { clock: true }), 'from turn 6 on Classic, every 3rd turn');
+assert.equal(stageWhen({ ...array4, set: 1, event: null }, { clock: true }), 'from turn 18 on Classic, every 3rd turn');
 assert.equal(stageColour(array4), '#ff9f43');
 // ...its sets as its waves (wave_set_cases.json's `waves`, which missions.py stage_words passes too): the set listed
 // last comes first under the clock, and the list puts it at the top; plain Enemy Within's own events in words

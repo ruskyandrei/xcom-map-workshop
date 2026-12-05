@@ -198,7 +198,7 @@ Places are world units; a tile is 96 wide and tile centres sit 96 apart (read re
 - **A stage's points** (an EXALT level's wave set, the EXALT view's list): check them by the stage's first wave. Each
   unit lands on one of the stage's points, one a point, so `getall XGUnit Location` after the wave tells whether the
   new units stand on the project's points and nowhere else. Under Long War a covert extraction's sets come on its
-  clock, not on the arrays' events: Wave 1 (set 5, array 4's) from the end of turn 6 on Normal, each later wave three
+  clock, not on the arrays' events: Wave 1 (set 5, array 4's) from the end of turn 6 on Classic (difficulty 1, the hidden runs'), each later wave three
   turns after the one before (F-340).
 - **A blast with no soldier**: `aim <out> <x> <y> [--floor <n>] "console ExplodeIt <radius> <damage> <world damage>"`
   bursts at the cursor with a projectile as its causer (a fracturing piece counts the world damage: 35 is a rocket's

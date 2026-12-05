@@ -576,8 +576,11 @@ lab copy; the timing matches [EXP-126](experiments/EXP-126-covert-extraction-com
   `i` (0 the by-turns set, 1 to 4 the arrays') is switched on at turn `20 - 3i - difficulty`, whatever starts it. Its
   waves come only on that turn and every third turn after it, up to turn 24, and only while fewer than 10 plus a roll
   of 0 to 6 enemies are active. They are never marked done, so they come again each time. An array's proximity event
-  changes nothing of when its set comes. EXP-126, on Normal (difficulty 1), saw sets 4, 3 and 1 at the ends of turns
-  6, 9 and 15, as the rule gives. A data recovery's sets keep the level's own events and turns.
+  changes nothing of when its set comes. EXP-126, on difficulty 1 (which LWR v3 calls Classic: its difficulties are Easy,
+  Classic, Brutal, Impossible and Pain, 0 to 4), saw sets 4, 3 and 1 at the ends of turns
+  6, 9 and 15. EXP-128's log says when: "Set Activated: 4", "CurrTurn: 6", "Difficulty: 1" in EXALT's turn 6, and set
+  3 in its turn 9, so a set comes in EXALT's turn `19 - 3i - difficulty`, after XCOM's turn of that number: a turn
+  before the formula above reads. A data recovery's sets keep the level's own events and turns.
 - **For the editor.** The panel turns every drop-in point. The turn does something only for the points of a drop-in
   group. The array sets' words ("Array N's reinforcements") fit plain Enemy Within; under Long War a covert
   extraction's sets come by the clock above.

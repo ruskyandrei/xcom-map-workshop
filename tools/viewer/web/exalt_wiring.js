@@ -195,7 +195,7 @@ export function createExaltWiring({ $, arrayTemplate, copySpawn, deleteSpawn, ed
   function stageTip(now, s) {
     const clock = now.kind === 'CovertOpsExtraction';
     return `${s.words}: ${clock ? 'under Long War ' : ''}its waves come ${s.when || 'by its turns'}${s.units ? ` and bring ${s.units}` : ''}`
-      + `${clock ? ` (a turn sooner for each difficulty above Normal, a turn later on Easy); in plain Enemy Within they come ${s.plain || "by the level's own events"}` : ''}. `
+      + `${clock ? ` (a turn later on Easy, a turn sooner for each difficulty above Classic: Brutal, Impossible, Pain); in plain Enemy Within they come ${s.plain || "by the level's own events"}` : ''}. `
       + "Each unit lands on one of the stage's points at random, one a point: more points, more places a wave can come from, and fewer points send fewer units. "
       + `The game's own maps give such a stage ${s.usual} (${s.spread}); the Build needs 1. A click picks its points, Shift+click adds them to those picked`;
   }

@@ -195,12 +195,13 @@ export function stageColour(set) {
 const listWords = items => (items.length > 1 ? `${items.slice(0, -1).join(', ')} and ${items.at(-1)}` : `${items[0] ?? ''}`);
 /** When a stage's waves come, in words. A set that runs from the start: "turns 2, 4 and 6"; one an event starts: "at
  * once and 2 turns later". `clock` (a covert extraction under Long War, F-340): its index in its system's sets switches it
- * on at turn 18 - 3 * index on Normal (a turn sooner each difficulty step up: 19 - 3 * index - difficulty), and its waves
- * come every third turn from there to turn 24: "from turn 6 on Normal, every 3rd turn" (EXP-126 saw array 4's, wave 1,
- * at turn 6). '' where it has no waves. */
+ * on at the end of turn 19 - 3 * index - difficulty: 18 - 3 * index on difficulty 1, which Long War Rebalance v3 calls
+ * Classic (0 Easy, 1 Classic, 2 Brutal, 3 Impossible, 4 Pain), a turn sooner each step up; its waves come every third
+ * turn from there to turn 24: "from turn 6 on Classic, every 3rd turn" (EXP-126 and EXP-128 saw array 4's, wave 1, at
+ * the end of turn 6 on Classic: the log's "Set Activated: 4, CurrTurn: 6, Difficulty: 1"). '' where it has no waves. */
 export function stageWhen(set, { clock = false } = {}) {
   const waves = set?.waves ?? [];
-  if (clock && Number.isInteger(set?.set)) return `from turn ${18 - 3 * (set.set - 1)} on Normal, every 3rd turn`;
+  if (clock && Number.isInteger(set?.set)) return `from turn ${18 - 3 * (set.set - 1)} on Classic, every 3rd turn`;
   if (!waves.length) return '';
   const turns = [...new Set(waves.map(w => w.turn ?? 0))].sort((a, b) => a - b);
   if (set?.event == null || set.event === 'StartWaveSpawner') return `${turns.length > 1 ? 'turns' : 'turn'} ${listWords(turns)}`;
