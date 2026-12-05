@@ -87,10 +87,27 @@ class Streams(unittest.TestCase):
         groups = {}
         for o in objects:
             if o['group']: groups.setdefault(o['group'], []).append(o['role'])
-        self.assertEqual(sorted(groups), ['capture:XComCapturePointVolume_0', 'capture:XComCapturePointVolume_1'])
-        self.assertEqual([sorted(roles) for roles in groups.values()], [['captured', 'volume']] * 2)   # its rebuild volumes stand elsewhere
+        self.assertEqual(sorted(groups), ['capture:XComCapturePointVolume_0', 'capture:XComCapturePointVolume_1', 'evac'])
+        self.assertEqual([sorted(groups[g]) for g in sorted(groups)][:2], [['captured', 'volume']] * 2)   # its rebuild volumes stand elsewhere
         volume = next(o for o in objects if o['actorClass'] == 'XComCapturePointVolume')
         self.assertLess(volume['box']['min'][0], volume['box']['max'][0])
+        # export 54 (the EXALT missions plan, section 5): the evac the script's variables hold (no trigger volume on a
+        # data recovery), each hold area's turns and order, the arrays' events (all the same on a data recovery)
+        self.assertEqual(sorted(groups['evac']), ['icon', 'marker', 'point'])
+        holds = {o['actor'].rsplit('.', 1)[-1]: {k: v['value'] for k, v in o['values'].items()}
+                 for o in objects if o['actorClass'] == 'XComCapturePointVolume'}
+        self.assertEqual(holds, {'XComCapturePointVolume_0': dict(turnsToCapture=2, sequence=1, enteredEvent='DataRelayViolated'),
+                                 'XComCapturePointVolume_1': dict(turnsToCapture=3, sequence=0, enteredEvent='TransmitterViolated')})
+        self.assertEqual({o['values']['hackedEvent']['value'] for o in objects if o['kind'] == 'radar'}, {'RadarArrayUsed'})
+        self.assertEqual({o['array'] for o in objects if o['kind'] == 'radar'}, {None})
+        # its wave sets: by turns (three waves, stopped by the transmitter's capture), then after the transmitter
+        sets = streams['URB_PoliceStation_CNH']['waveSets']
+        self.assertEqual([(s['event'], s['disable'], [w['turn'] for w in s['waves']], s['points']) for s in sets],
+                         [(None, 'TransmitterCaptured', [2, 4, 6], 24), ('TransmitterCaptured', 'DataRelayCaptured', [0, 2], 8)])
+        # and its own landing, read as a map's (a frame, its volume, the start and six soldier points)
+        landings = streams['URB_PoliceStation_CNH']['landings']
+        self.assertEqual(len(landings), 1)
+        self.assertEqual(sorted(a['role'] for a in landings[0]['actors'])[:3], ['frame', 'playerStart', 'point'])
 
     def test_the_bomb_and_its_power_nodes_group_as_long_wars_mutator_finds_them(self):
         stream = POLICE.parent / 'URB_Slaughterhouse_Stream.upk'

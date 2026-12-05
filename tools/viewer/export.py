@@ -152,10 +152,17 @@ import settings
 # 53: what a particle system plays in the game (`effectSystems[<id>].sounds`: effects_metadata.particle_sounds, the
 #     cues its XComParticleModuleEvent_PlaySound modules play: the fires' crackle, the birds' calls), their waves in
 #     `soundWaves`, so an effect's panel says it and plays them
+# 54: a mission level's EXALT parts (the EXALT missions plan, private/plans/todo/exalt-missions-plan.md, section 5;
+#     mission_metadata.py): a hold area's turns to capture, order and entered event and an array's hacked and nearby
+#     events as `values` (an array also its `array` number, covert extraction's Array<N>), the `evac` group (the
+#     floor marker, point and icon the script's evac variables hold, and the trigger volumes whose box holds the
+#     marker); each mission level's wave sets (`streams[<name>].waveSets`: each set's starting and stopping events,
+#     its waves' turns and their groups' destination and origin points) and its own landings
+#     (`streams[<name>].landings`, read as the map's are: scene_metadata.landing_metadata)
 # The library's pieces are not kept by this version (since 24 November 2026: library.piece_folder): a change here to
 # what a piece of another map carries (its meshes, materials or textures as written, or a field of its record) raises
 # library.PIECE_VERSION as well, and tests/test_piece_version.py's fingerprints are written again.
-EXPORT_VERSION = 53
+EXPORT_VERSION = 54
 LIGHT_METADATA_VERSION = 1
 # What reading one piece, texture, record or streamed package of a damaged or modded package can raise, caught alike by
 # every per-piece guard of the export so one unreadable actor never ends the whole map's (review finding 50): the
@@ -949,8 +956,11 @@ def stream_layers(p, result, stage, records, progress=None, base=None):
         report_to = lambda source, error, name=name: result['diagnostics'].append(  # noqa: E731
             dict(source=f'{name}: {source}', message=str(error)))
         if kind == 'mission':
-            from mission_metadata import mission_objects
+            from mission_metadata import mission_objects, wave_sets
             entry['missionObjects'] = mission_objects(package, report_to)
+            entry['waveSets'] = wave_sets(package, report_to)
+            # (a landing prefab whose actors were all deleted is no landing: Police Station's level has one)
+            entry['landings'] = [l for l in landing_metadata(package, report_to) if l['actors']]
         else:
             # an LWR patch's spawn points (export 33), shown read only with the layer named
             entry['spawns'] = spawn_metadata(package, [], report_to)

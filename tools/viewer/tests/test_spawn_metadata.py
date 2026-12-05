@@ -89,6 +89,25 @@ class StreamSpawns(unittest.TestCase):
         self.assertTrue(all(u['role'] == 'destination' and u['index'] >= 1 for o in drops for u in wave_uses(o)))
         self.assertTrue(all(o['listed'] for o in drops))
 
+    def test_liquor_stores_covert_extraction_parts(self):
+        # export 54 (the EXALT missions plan, section 5): the evac the script's variables hold and the three trigger
+        # volumes whose box holds its marker; each array's number from its events; a wave set for each array
+        level = package('URB_LiquorStore_CovExt')
+        objects = mission_metadata.mission_objects(level)
+        evac = {o['actor'].rsplit('.', 1)[-1]: o['role'] for o in objects if o['group'] == 'evac'}
+        self.assertEqual(evac, {'XComLevelActor_5': 'marker', 'PointInSpace_4': 'point', 'Emitter_0': 'icon',
+                                'TriggerVolume_0': 'trigger', 'TriggerVolume_1': 'trigger', 'TriggerVolume_2': 'trigger'})
+        arrays = {o['actor'].rsplit('.', 1)[-1]: (o['array'], o['values']['nearbyEvent']['value'])
+                  for o in objects if o['kind'] == 'radar'}
+        self.assertEqual(arrays, {'XComRadarArrayActor_0': (2, 'Array2Proximity'), 'XComRadarArrayActor_1': (3, 'Array3Proximity'),
+                                  'XComRadarArrayActor_2': (4, 'Array4Proximity'), 'XComRadarArrayActor_3': (1, 'Array1Proximity')})
+        sets = mission_metadata.wave_sets(level)
+        self.assertEqual([(s['event'], s['points']) for s in sets],
+                         [('StartWaveSpawner', 4)] + [('SpawnArray%dReinforcements' % n, k) for n, k in ((1, 5), (2, 5), (3, 5), (4, 6))])
+        # each point of a set names that set in its referencedBy, as the export has listed them since 24
+        named = {o['actor']: o['referencedBy'] for o in objects}
+        self.assertTrue(all(any('set 3 ' in r for r in named[a]) for g in sets[2]['waves'][0]['groups'] for a in g['points']))
+
     def test_hq_assaults_origin_points(self):
         objects = mission_metadata.mission_objects(package('EWI_HQAssault_Stream'))
         origins = [u for o in objects for u in wave_uses(o) if u['role'] == 'origin']

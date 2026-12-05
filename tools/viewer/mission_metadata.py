@@ -4,8 +4,9 @@ and the group it moves with, and the added kinds' donor levels read the same way
 for the EXALT missions plan (private/plans/todo/exalt-missions-plan.md, section 8); the spawn reader it builds on
 (SpawnReader, the unit types) stays there."""
 import math
+import re
 
-from scene_metadata import SpawnReader, UNIT_KINDS, _ref_array, _unit_type, rebuild_spheres
+from scene_metadata import SpawnReader, UNIT_KINDS, _ref_array, _unit_type, rebuild_spheres, volume_bounds
 
 
 # private/plans/done/mission-types-plan.md, C1: the objects of a mission's stream that its script and the game's
@@ -25,6 +26,26 @@ BOMB_PARTS = {("XComLevelActor", "ARC_AlienBomb_XLA"): "bomb", ("XComInteractive
 NODE_PARTS = {("XComInteractiveLevelActor", "ARC_IA_HotButtonColumnLow"): "button",
               ("Emitter", "ARC_Energy_Node_Inactive"): "effect", ("Emitter", "ARC_Energy_Node_Active"): "effect"}
 NEAR_2D = 128.0     # XComBombMutator: a node's parts and a rebuild volume belong to it within this, in x and y
+
+# Export 54 (the EXALT missions plan, private/plans/todo/exalt-missions-plan.md, section 5):
+# - a hold area's values and an array's event names, as `values` ({name: {value, from}}, as a spawn point's): the
+#   capture volume's turns to capture (2 by its class), its place in the order (0 by its class) and the event it sends
+#   when the first alien enters; an array's hacked and nearby events (XComRadarArrayActor's remote events, which the
+#   level's script hears), and on a covert extraction the number they carry (`array`: Array<N>Hacked, which ties the
+#   array to its reinforcement set SpawnArray<N>Reinforcements; a data recovery's arrays all send RadarArrayUsed);
+MISSION_VALUES = {
+    "XComCapturePointVolume": (("turnsToCapture", "m_iTurnsToCapture", 2), ("sequence", "m_iCaptureSequenceIndex", 0),
+                               ("enteredEvent", "m_nFirstAlienEnteredRemoteEvent", None)),
+    "XComRadarArrayActor": (("hackedEvent", "m_nOperativeActivatedRemoteEvent", None),
+                            ("nearbyEvent", "m_nOperativeOperativeNearbyRemoteEvent", None)),
+}
+ARRAY_EVENT = re.compile(r"Array(\d+)Hacked$")
+# - the evac group: what the mission's script holds by its evac variables (the floor marker the arrow points at, the
+#   point over it and the icon's emitter: the same names in every level of the two kinds read, the template's), and the
+#   trigger volumes whose box holds the marker (the reminder and the reinforcements' trigger round the evac: plan B1);
+#   its group moves with the landing the mission uses, never alone
+EVAC_VARIABLES = {"pisEvacWaypoint": "marker", "pisEvac": "point", "pisEvacWaypointIcon": "icon"}
+EVAC_REACH = 24.0      # a trigger volume holds the marker when the marker is inside its box, this much spare
 
 
 def mission_objects(p, warn=None):
@@ -79,6 +100,7 @@ def mission_objects(p, warn=None):
         except Exception as error:      # noqa: BLE001
             if warn: warn(p.name(index), f"mission object not read: {error}")
             continue
+        mission_values(p, index, record)
         out.append(record)
         by_index[index] = record
 
@@ -146,6 +168,7 @@ def mission_objects(p, warn=None):
                 if inside or near(r["location"], centre): r.update(group=gid, role="actor")
         hit = nearest(rebuild, centre)
         if hit: hit.update(group=gid, role="rebuild")
+    evac_group(p, level, out, by_index, record_of, warn)
     # wave systems: the drop-in points their groups name
     for index, record in list(by_index.items()):
         if record["actorClass"] != "XComWaveSystem": continue
@@ -161,6 +184,106 @@ def mission_objects(p, warn=None):
             if warn: warn(record["actor"], f"wave groups not read: {error}")
     for r in out: r["referencedBy"] = sorted(set(r["referencedBy"]))
     return sorted(out, key=lambda r: r["actor"])
+
+
+def mission_values(p, index, record):
+    """A hold area's or an array's values (MISSION_VALUES) set on its record, and an array's `array` number (export 54).
+    A value the actor does not save is its class's ('class')."""
+    fields = MISSION_VALUES.get(record["actorClass"])
+    if not fields: return
+    values = dict(record.get("values") or {})
+    for name, key, default in fields:
+        item = p.properties(index)[0].get((key, 0))
+        values[name] = {"value": item["value"] if item is not None else default, "from": "saved" if item is not None else "class"}
+    record["values"] = values
+    if record["actorClass"] == "XComRadarArrayActor":
+        m = ARRAY_EVENT.search(str(values["hackedEvent"]["value"] or ""))
+        record["array"] = int(m.group(1)) if m else None
+
+
+def evac_variables(p, level):
+    """The level's actors its script holds by an evac variable (EVAC_VARIABLES): {export index: role}, from every
+    SeqVar_Object of the level's sequences named so."""
+    out = {}
+    for index, name in enumerate(p.paths, 1):
+        if p.cls(index) != "SeqVar_Object" or not name.startswith(LEVEL_PREFIX): continue
+        try:
+            role = EVAC_VARIABLES.get(str(p.own(index, "VarName") or ""))
+            target = p.own(index, "ObjValue", 0) or 0
+        except Exception:      # noqa: BLE001
+            continue
+        if role and target > 0 and p.exports[target - 1]["outer"] == level:
+            out.setdefault(target, role)
+    return out
+
+
+LEVEL_PREFIX = "TheWorld.PersistentLevel."
+
+
+def evac_group(p, level, out, by_index, record_of, warn=None):
+    """The mission's evac (export 54): the actors its script holds by an evac variable, each with its role (marker,
+    point, icon: records added for those mission_objects does not list), and every trigger volume whose box holds the
+    marker (role trigger), in group "evac". Nothing for a level whose script names no evac marker, and nothing that
+    another group (the bomb's) has taken."""
+    try:
+        held = evac_variables(p, level)
+    except Exception as error:      # noqa: BLE001
+        if warn: warn("evac", f"the evac's variables not read: {error}")
+        return
+    if "marker" not in held.values(): return
+    for index, role in sorted(held.items()):
+        record = by_index.get(index)
+        if record is None:
+            try:
+                record = record_of(index, "part")
+            except Exception as error:      # noqa: BLE001
+                if warn: warn(p.name(index), f"the evac's {role} not read: {error}")
+                continue
+            out.append(record)
+            by_index[index] = record
+        if record["group"] is None: record.update(group="evac", role=role)
+    marker = next((r for r in out if r["group"] == "evac" and r["role"] == "marker"), None)
+    if marker is None: return
+    at = marker["location"]
+    for r in out:
+        box = r.get("box")
+        if r["actorClass"] != "TriggerVolume" or r["group"] is not None or not box: continue
+        if all(box["min"][k] - EVAC_REACH <= at[k] <= box["max"][k] + EVAC_REACH for k in range(3)):
+            r.update(group="evac", role="trigger")
+
+
+# the words of a wave set by what starts it (the page's twin: web/missions.js waveSetWords)
+def wave_sets(p, warn=None):
+    """A level's wave systems' sets (export 54: streams[<level>].waveSets): [dict(system: its actor's short name, set:
+    its number from 1, event: the event that starts it (None: from the battle's start, by turns), disable: the one
+    that stops it, waves: [dict(turn: TurnAppearance, groups: [dict(points: [actor], origins: [actor])])], points:
+    the destination points' count)], in the system's order. A drop-in point's `referencedBy` names the same set
+    (`XComWaveSystem_0 set 2 wave 1 group 1 SpawnPoints`)."""
+    level = p.by_name.get("TheWorld.PersistentLevel")
+    if level is None: return []
+    out = []
+    for index, name in enumerate(p.paths, 1):
+        if p.cls(index) != "XComWaveSystem" or p.exports[index - 1]["outer"] != level: continue
+        short = name.rsplit(".", 1)[-1]
+        try:
+            for s, row in enumerate(p.structs(p.own(index, "m_arrAlienSets"))):
+                value = lambda key, row=row: row.get((key, 0), {}).get("value")  # noqa: E731
+                waves, points = [], set()
+                for wave in p.structs(value("Waves")):
+                    groups = []
+                    for group in p.structs(wave.get(("Groups", 0), {}).get("value")):
+                        refs = {key: [p.name(r) for r in _ref_array(p, group.get((key, 0), {}).get("value"), lambda r: r > 0)]
+                                for key in ("SpawnPoints", "OriginationPoints")}
+                        groups.append(dict(points=refs["SpawnPoints"], origins=refs["OriginationPoints"]))
+                        points.update(refs["SpawnPoints"])
+                    turn = wave.get(("TurnAppearance", 0), {}).get("value")
+                    waves.append(dict(turn=turn if isinstance(turn, int) else 0, groups=groups))
+                event, disable = value("EventName"), value("DisableEvent")
+                out.append(dict(system=short, set=s + 1, event=str(event) if event else None,
+                                disable=str(disable) if disable else None, waves=waves, points=len(points)))
+        except Exception as error:      # noqa: BLE001
+            if warn: warn(name, f"wave sets not read: {error}")
+    return out
 
 
 BOMB_DONOR = "URB_Slaughterhouse_Stream"
