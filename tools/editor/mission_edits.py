@@ -28,9 +28,10 @@ import math
 from pathlib import Path
 
 # (compiler_tables puts tools/viewer and tools/bake on the path, for missions and spawns)
-from compiler_tables import FLOOR_THICK, HEADROOM, STAGE_MAPS, STOREY, TILE, tidy, tile_corner
+from compiler_tables import FLOOR_THICK, HEADROOM, STAGE_MAPS, STOREY, TILE, tidy, tile_corner, world_box
 import mapsini
 import missions
+from scene_metadata import landing_archetype
 import spawns
 
 # The parts of a map a clear takes that the Build acts on (private/plans/done/modular-clear-plan.md, section 2), the
@@ -134,6 +135,8 @@ class MissionEdits:
         self._missions_kept = None
         # the missions' levels a clear of the triggers takes what only speaks from (talk_check)
         self.stream_clears = []
+        # the map's own pieces that stand where a soldier would land (map_blockers), worked out the first time
+        self._map_blockers = None
 
     def stage(self):
         """The project's `stage` (optional): `grid` [nx, ny] or [nx, ny, nz], the map's tile grid made that many tiles
@@ -413,7 +416,7 @@ class MissionEdits:
     # ---------------------------------------------------------------- landing zones (Clear map plan, section 4)
     def landing_zones(self):
         """The project's landing zones (`landingZones`, optional): checked for shape, then warned of: a soldier point
-        over no floor (landing-floor), a piece the project puts on one (landing-blocked), a zone outside the grid
+        over no floor (landing-floor), a piece standing on one (landing-blocked: the project's or the map's own), a zone outside the grid
         (landing-outside), more zones than the map has landings of its own (landing-lwr-only), a zone that plays
         nowhere (landing-unused), none (landing-none). A zone this compiler can't read, or whose id an earlier one has,
         is left out (landing-shape) and the rest are the variant's; a list that is no list, or whose zones are all left
@@ -865,9 +868,42 @@ class MissionEdits:
                 self.c.note('spawn-outside', '%s of the map stand outside the grid as the project sizes it, %s among them'
                           % (words, name(out[0])), actor=out[0].get('actor'), count=len(out), **where)
 
+    # the map's own pieces a soldier point can stand on: those the game counts for walking (piece_flags' roles), of the
+    # map's own levels (not a mission's stream), drawn, standing on the ground: a piece whose box starts more than a
+    # quarter storey under the point's ground is the ground (a terrain mesh's box reaches far under it and over its
+    # hollows), which the floor check reads by its tiles
+    BLOCKING_WALKING = ('on', 'partial')
+    BLOCKING_SUNK = STOREY / 4
+
+    def map_blockers(self):
+        """The map's own pieces the project leaves standing where a soldier point may fall (KB-53, F-291): [(world box
+        [x0, x1, y0, y1, z0, z1], its short name, whether it is the map's)], a box for each component with a mesh, of the
+        pieces the game counts for walking (their piece flags, a stationary flags edit of the project's taken as it
+        leaves them), not hidden, not the landing's own, and not deleted or moved by the project (a moved one is a copy,
+        checked as copies are; a cleared map's pieces go by their delete records). Worked out once."""
+        if self._map_blockers is not None:
+            return self._map_blockers
+        # (a landing's own pieces, its frame and grounded Skyranger, go with their zone)
+        gone = {e['target'] for e in self.c.entities if e['kind'] in ('delete', 'move')}
+        walking = {e['target']: (e.get('after') or {}).get('walking') for e in self.c.entities if e['kind'] == 'flags'}
+        out = []
+        for o in self.c.scene.get('objects') or []:
+            actor = o.get('actor')
+            if (actor in gone or o.get('layer') == 'stream' or o.get('hidden') or o.get('mesh') not in self.c.meshes
+                    or o.get('location') is None or o.get('rotation') is None or landing_archetype(str(o.get('archetype') or ''))):
+                continue
+            role = walking.get(actor) or ((o.get('pieceFlags') or {}).get('roles') or {}).get('walking')
+            if role not in self.BLOCKING_WALKING:
+                continue
+            out.append(([float(v) for v in world_box(o, self.c.meshes, o['location'], o['rotation'])],
+                        str(actor).rsplit('.', 1)[-1], True))
+        self._map_blockers = out
+        return out
+
     def check_zones(self, zones, own=False):
-        """Warnings for zones' places: outside the grid, over no floor, a piece of the project on a soldier point, and
-        a grid too small for LWR's pods (stage-small, F-90)."""
+        """Warnings for zones' places: outside the grid, over no floor, a piece on a soldier point (the project's copies
+        and the map's own pieces it leaves standing: map_blockers), and a grid too small for LWR's pods (stage-small,
+        F-90)."""
         g = self.grid_box()
         if g is None:
             return
@@ -901,12 +937,13 @@ class MissionEdits:
                         and not any(b[0] <= p[0] <= b[1] and b[2] <= p[1] <= b[3] and abs(b[5] - ground) <= 20.0
                                     for b in scenery)):
                     bare.append(n + 1)
-                for c in self.c.copies:
-                    b = c['box']
-                    if c.get('actorClass') == 'XComLadder' or b[5] - b[4] <= FLOOR_THICK:
+                # what stands on the point: the project's copies, then the map's own pieces it leaves (KB-53, F-291)
+                for b, who, own_piece in [(c['box'], c['label'].split(':', 1)[-1], False) for c in self.c.copies
+                                          if c.get('actorClass') != 'XComLadder'] + self.map_blockers():
+                    if b[5] - b[4] <= FLOOR_THICK or own_piece and b[4] < ground - self.BLOCKING_SUNK:
                         continue
                     if b[0] <= p[0] <= b[1] and b[2] <= p[1] <= b[3] and b[4] < ground + HEADROOM and b[5] > ground + 8:
-                        blocked.append((n + 1, c['label'].split(':', 1)[-1]))
+                        blocked.append((n + 1, who))
                         break
             if bare:
                 self.c.warn('landing-floor', '%s: soldier point%s %s %s over no floor of the map or the project: lay floor '

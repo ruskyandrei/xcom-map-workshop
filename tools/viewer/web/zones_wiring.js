@@ -357,6 +357,14 @@ export function createZonesWiring({ $, banner, camera, controls, copyThing, edit
     const notes = zoneNotes(z, k, { zones, own, slots });
     $('landingNotes').hidden = !notes.length; $('landingNotes').textContent = notes.join(' ');
   }
+  // Whether the game counts a piece of the map for walking as the project leaves it: its own flags (the export's
+  // piece_flags roles), the project's Walking setting for it taken first
+  function ownWalking(root) {
+    const asked = root.userData.flags?.walking;
+    if (asked === false) return false;
+    return asked === true || ['on', 'partial'].includes(root.userData.source.pieceFlags?.roles?.walking);
+  }
+
   // Notes while editing, none of which blocks: outside the grid, a soldier point over no floor, a piece on one, played
   // under LWR only, played nowhere
   function zoneNotes(z, k, { zones, own, slots }) {
@@ -371,6 +379,14 @@ export function createZonesWiring({ $, banner, camera, controls, copyThing, edit
       .filter(b => b.max.y - b.min.y <= 40 && Math.abs(b.max.y - ground) <= 20);
     const tall = [...roots.values()].filter(r => r.userData.source.added && !r.userData.deleted).map(r => new THREE.Box3().setFromObject(r))
       .filter(b => b.max.y - b.min.y > 40 && b.min.y < ground + 150 && b.max.y > ground + 8);
+    // and the map's own pieces the project leaves standing that the game counts for walking, standing on the ground
+    // (a box starting more than a quarter level under it is the ground's), not the landing's own (the compiler's
+    // map_blockers, KB-53)
+    tall.push(...[...roots.values()].filter(r => !r.userData.source.added && !r.userData.deleted && !r.userData.source.foreign
+                                            && r.userData.source.layer !== 'stream' && !isLanding(r.userData.source)
+                                            && !r.userData.source.hidden && ownWalking(r))
+      .map(r => new THREE.Box3().setFromObject(r))
+      .filter(b => b.max.y - b.min.y > 40 && b.min.y >= ground - LEVEL / 4 && b.min.y < ground + 150 && b.max.y > ground + 8));
     // on a map grown as it is, the map's own low scenery past its far sides: the Build makes it walkable (F-100; the
     // compiler's scenery_floor), and the map's saved floor tiles stop at its own grid; not a piece whose Floor the
     // project turns off (F-100 gives way to it)

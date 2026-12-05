@@ -1839,6 +1839,39 @@ class ClearTests(unittest.TestCase):
         self.assertIn('landing-blocked', warned(report))
         self.assertIn('XComLevelActor_2_copy1', next(d for d in report['warnings'] if d['code'] == 'landing-blocked')['message'])
 
+    def test_a_zone_on_one_of_the_maps_own_pieces(self):
+        # KB-53 (F-291): a piece of the map that the project leaves standing on soldier point 4, which the game counts
+        # for walking (a parked car), is warned of as a copy is; deleted or moved away, or one the game walks through,
+        # it is not
+        def car(walking, name='XComDestructibleActor_80'):
+            return part(name, cls='XComDestructibleActor', at=(719, -1393, 0),
+                        pieceFlags=dict(family='destructible', roles=dict(walking=walking), collides=True))
+        s = clear_scene()
+        s['objects'].append(car('on'))
+        _, report = compile_project(document(landingZones=[ZONE]), s)
+        w = next(d for d in report['warnings'] if d['code'] == 'landing-blocked')
+        self.assertIn('XComDestructibleActor_80 stands on soldier point 4', w['message'])
+        _, report = compile_project(document([dict(target=target('XComDestructibleActor_80'), deleted=True)],
+                                             landingZones=[ZONE]), s)
+        self.assertNotIn('landing-blocked', warned(report))
+        moved = dict(target=target('XComDestructibleActor_80'), location=[1500, -1393, 0], rotation=[0, 0, 0])
+        _, report = compile_project(document([moved], landingZones=[ZONE]), s)
+        self.assertNotIn('landing-blocked', warned(report))
+        for walking in ('off', 'n/a', None):
+            s = clear_scene()
+            s['objects'].append(car(walking))
+            _, report = compile_project(document(landingZones=[ZONE]), s)
+            self.assertNotIn('landing-blocked', warned(report), walking)
+        # a mission's stream piece is not the map's; ground whose box starts well under the zone's ground (a terrain
+        # mesh over a hollow) is the floor check's; a landing's own Skyranger goes with its zone
+        for other in (dict(car('on'), layer='stream'), part('XComLevelActor_81', at=(719, -1393, -60),
+                                                             pieceFlags=dict(roles=dict(walking='on'))),
+                      dict(car('on'), archetype=SKYRANGER)):
+            s = clear_scene()
+            s['objects'].append(other)
+            _, report = compile_project(document(landingZones=[ZONE]), s)
+            self.assertNotIn('landing-blocked', warned(report), other['actor'])
+
 
 class FakeLibrary:
     """The library as the compiler asks it: pieces of URB_PoliceStation, by actor."""
