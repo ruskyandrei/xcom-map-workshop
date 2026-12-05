@@ -62,9 +62,12 @@ Each check ends as **passed**, **failed** or **unclear**, with the evidence in a
   take the folder Steam runs only while it is a lab copy; else they stop with a sentence naming the copies there
   and how to name one. They never pick another copy by themselves, and never the user's own copy by default.
   Steam must be running; the named copy's game must not be.
-- Which copy: `lab` (`XCom-Enemy-Unknown.Lab`, LWR 2.x, a marker without a `copy=` line) unless the check is of
-  LWR v3; then `lab3` (`XCom-Enemy-Unknown.Lab3`, LWR v3.00.00 beta 19; its marker has `copy=lab3`). Both are lab
-  copies, active or parked: stage, deploy and play there freely, with no switch.
+- Which copy: `lab3` (`XCom-Enemy-Unknown.Lab3`, LWR v3; its marker has `copy=lab3`), always: LWR 2.x is no longer
+  tested (since 5 December 2026), so `lab` (`XCom-Enemy-Unknown.Lab`, LWR 2.x, a marker without a `copy=` line) is
+  run only when the requester names it. Both are lab copies, active or parked: stage, deploy and play there freely,
+  with no switch.
+- **Few runs.** A session takes long: check several things in one run where one map holds them (the requester's
+  project puts its edits apart on the map), and play to the points asked about, not to the win unless asked.
 - `lwr3` (its marker has `copy=lwr3`) is the user's own LWR v3 copy, with their campaign, and often the folder Steam
   runs: never run, stage into or change it unless the user asks. The tools refuse it by name; only its folder
   reaches it, with a note.
@@ -99,12 +102,12 @@ Each check ends as **passed**, **failed** or **unclear**, with the evidence in a
 ## Starting
 
 ```
-python tools/lab/hidden_game.py --game lab --map <Map> --squad tools/viewer/tests/squad_default_lwr.txt \
+python tools/lab/hidden_game.py --game lab3 --map <Map> --squad tools/viewer/tests/squad_default_lwr.txt \
     --out <lab>\hidden-runs\<name> --timeout 3400 \
     --step "waitlog 240 m_bTacticalIntroDone" --step "wait 50" --serve 1800
 ```
 
-(`--game lab3` for a check of LWR v3.)
+(`--game lab` only when the requester asks for LWR 2.x.)
 
 Run it in the background; it is ready when `<out>\inbox` exists. Always give `--squad`: the game's own squad for this
 start cannot walk, and a move order then hangs the game. `--no-aliens` gives an empty map; `--play-file` takes a
