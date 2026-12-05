@@ -1360,7 +1360,8 @@ class Compiler:
             return info, None
         for kind, donor in sorted((self.scene.get('donors') or {}).items()):
             if isinstance(donor, dict) and donor.get('stream') == stream:
-                return dict(kind='mission', missionObjects=donor.get('missionObjects') or []), kind
+                return dict(kind='mission', missionObjects=donor.get('missionObjects') or [],
+                            landings=donor.get('landings') or [], waveSets=donor.get('waveSets') or []), kind
         return info, None
 
     def stream_groups(self):

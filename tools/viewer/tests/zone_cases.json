@@ -44,6 +44,20 @@
     {"why": "a field it doesn't know", "valid": false, "zone": {"id": "z", "location": [0, 0, 0], "direction": "north", "extra": 1}},
     {"why": "not a record", "valid": false, "zone": null},
     {"why": "a list", "valid": false, "zone": []},
-    {"why": "a word", "valid": false, "zone": "zone"}
+    {"why": "a word", "valid": false, "zone": "zone"},
+    {"why": "a mission level's own landing (the EXALT missions plan, B2)", "valid": true,
+      "zone": {"id": "m", "location": [2352, 20, 64], "direction": "east", "kind": "normal", "mission": "URB_PoliceStation_CNH"}},
+    {"why": "a mission level's landing with no line", "valid": true,
+      "zone": {"id": "m", "location": [0, 0, 64], "direction": "east", "lwr": false, "mission": "URB_PoliceStation_CNH"}},
+    {"why": "a mission level's landing marked Plain EW: it holds none of the map's", "valid": false,
+      "zone": {"id": "m", "location": [0, 0, 64], "direction": "east", "ew": true, "mission": "URB_PoliceStation_CNH"}},
+    {"why": "a mission level's landing kept for a mission", "valid": false,
+      "zone": {"id": "m", "location": [0, 0, 64], "direction": "east", "missionType": "eMission_Abduction", "mission": "L"}},
+    {"why": "a mission level's landing with a line's other fields", "valid": false,
+      "zone": {"id": "m", "location": [0, 0, 64], "direction": "east", "other": "x", "mission": "L"}},
+    {"why": "a mission level that is no name", "valid": false,
+      "zone": {"id": "m", "location": [0, 0, 64], "direction": "east", "mission": "a level"}},
+    {"why": "a mission level that is nothing", "valid": false,
+      "zone": {"id": "m", "location": [0, 0, 64], "direction": "east", "mission": null}}
   ]
 }

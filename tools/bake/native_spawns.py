@@ -46,33 +46,9 @@ import props as legacy_props  # noqa: E402
 import scene_metadata  # noqa: E402
 import spawns  # noqa: E402
 
-TURN = 65536
-SAME = 4.0     # a zone that lays the landing out this near its own zone's layout leaves the landing unmoved
-
-
-def norm(yaw):
-    """A yaw in (-32768, 32768]."""
-    yaw = int(round(yaw)) % TURN
-    return yaw - TURN if yaw > TURN // 2 else yaw
-
-
-def unmoved(landing, zone, bottom=None):
-    """Whether the zone leaves the landing where the map has it: the zone faces as the landing's own zone (the one its
-    frame gives, spawns.zone_of_frame) and lays the frame and the six soldier points out within SAME units of where
-    that zone lays them. The map's own soldier points are not compared: on 89 of the install's 141 landings with a
-    frame they stand off the mutator's layout (the police station's on raised ground, many a third of a tile off), and
-    an unmoved landing keeps them as the map has them (KB-13, T-51). web/spawns.js landingUnmoved is the twin."""
-    by = {a['role']: a for a in landing['actors']}
-    frame = by.get('frame')
-    if frame is None:
-        fitted = spawns.fit_zone(landing['actors'], bottom)
-        return fitted is not None and spawns.at_own_place(zone, dict(zone=fitted))
-    own = spawns.zone_of_frame(frame['location'], frame['rotation'][1])
-    if zone['direction'] != own['direction']:
-        return False
-    at, mine = spawns.place(zone), spawns.place(own)
-    pairs = [(mine['frame'][0], at['frame'][0])] + [(mine['soldiers'][k][0], at['soldiers'][k][0]) for k in range(6)]
-    return all(all(abs(a[j] - b[j]) <= SAME for j in range(3)) for a, b in pairs)
+TURN = spawns.TURN
+# (the moves themselves are spawns.py's, which the compiler reads too: a mission level's landing, the EXALT plan's B2)
+SAME, norm, unmoved = spawns.SAME, spawns.norm, spawns.unmoved
 
 
 def plan(landings, zones, bottom=None):
@@ -85,39 +61,12 @@ def plan(landings, zones, bottom=None):
         if k >= len(landings):
             break
         landing, zone = landings[k], zones['zones'][slot]
-        by = {a['role']: a for a in landing['actors']}
-        here = spawns.frame_of(landing, bottom)
-        if here is None or unmoved(landing, zone, bottom):
+        m = spawns.landing_move(landing, zone, bottom)
+        if m is None:
             continue
-        at = spawns.place(zone)
-        frame = by.get('frame')
-        f_loc, f_yaw = here
-        z_yaw = spawns.yaw_of(zone['direction'])
-        actors = []
-
-        def move(a, location, yaw):
-            actors.append(dict(path=a['path'], role=a['role'], actorClass=a['actorClass'], savesRotation=a['savesRotation'],
-                               old=(list(a['location']), list(a['rotation'])),
-                               new=([round(v, 4) for v in location], [a['rotation'][0], norm(yaw), a['rotation'][2]])))
-        if frame:
-            move(frame, at['frame'][0], z_yaw)
-        for role in ('volume', 'playerStart', 'point'):
-            if role in by:
-                a = by[role]
-                move(a, at[role][0], z_yaw + a['rotation'][1] - f_yaw)
-        for n in range(6):
-            a = by.get('soldier%d' % (n + 1))
-            if a:
-                move(a, at['soldiers'][n][0], at['soldiers'][n][1])
         sky = landing.get('skyranger')
-        if sky:
-            turn = z_yaw - f_yaw
-            for a in sky['actors']:
-                d = spawns.turn([a['location'][j] - f_loc[j] for j in range(3)], turn)
-                move(a, [at['frame'][0][j] + d[j] for j in range(3)], a['rotation'][1] + turn)
         out.append(dict(landing=landing['prefab'], group=landing.get('group'), index=k, zone=zone['id'], slot=slot,
-                        frame=dict(old=[list(f_loc), f_yaw], new=[list(at['frame'][0]), z_yaw]),
-                        skyranger=sky['prefab'] if sky else None, actors=actors))
+                        frame=m['frame'], skyranger=sky['prefab'] if sky else None, actors=m['actors']))
     return out
 
 

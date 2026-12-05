@@ -1,6 +1,7 @@
-"""The stream family (stream_edits.py, the EXALT missions plan, Parts C and F) on the compiler's mission scene: a hold
+"""The stream family (stream_edits.py, the EXALT missions plan, Parts B, C and F) on the compiler's mission scene: a hold
 area's box and values, an array's number, an array deleted below what a covert extraction needs, an array added, and
-the hold area's checks reading its box as the project leaves it."""
+the hold area's checks reading its box as the project leaves it; a mission level's own landing moved as a landing
+zone, the evac following the landing the mission uses, and the warning for a mission that lands where no zone says."""
 import copy
 from pathlib import Path
 import sys
@@ -9,7 +10,8 @@ import unittest
 HERE = Path(__file__).resolve().parent
 sys.path[:0] = [str(HERE), str(HERE.parent)]
 from compiler import compile_project, native_split, stream_only  # noqa: E402
-from editor_fixtures import PL, MissionScenes, codes, document  # noqa: E402
+from editor_fixtures import PL, MissionScenes, codes, document, noted  # noqa: E402
+import spawns  # noqa: E402
 
 
 def stream(actor, package='URB_Bar_CNH'):
@@ -138,6 +140,131 @@ class StreamEdits(unittest.TestCase, MissionScenes):
             _, report = compile_project(self.doc((), [wrong]), s)
             self.assertEqual(len(codes(report)), 1, wrong)       # left out, with what is wrong said
             self.assertNotIn('streamAdds', native_split(stream_only(compile_project(self.doc((), [wrong]), s)[0]))[1])
+
+
+def landing_record(prefab, zone, names):
+    """A landing (export 22's or 54's record) laid out where `zone` puts it, its actors named by `names` (the frame, the
+    evac volume, the player start, the point and the six soldier points, in that order)."""
+    at, yaw = spawns.place(zone), spawns.yaw_of(zone['direction'])
+
+    def actor(role, name, cls, loc, rot):
+        return dict(role=role, path=PL + name, actorClass=cls, archetype=None, location=[float(v) for v in loc],
+                    rotation=[0, rot, 0], tag=None, savesRotation=True)
+    actors = [actor('frame', names[0], 'XComLevelActor', at['frame'][0], yaw),
+              actor('volume', names[1], 'XComBuildingVolume', at['volume'][0], 0),
+              actor('playerStart', names[2], 'PlayerStart', at['playerStart'][0], yaw),
+              actor('point', names[3], 'PointInSpace', at['point'][0], yaw)]
+    actors += [actor('soldier%d' % (n + 1), names[4 + n], 'XComSpawnPoint', loc, face) for n, (loc, face) in enumerate(at['soldiers'])]
+    return dict(prefab=prefab, template='Landing', group='XComSpawnPoint', actors=actors, skyranger=None)
+
+
+LEVEL_NAMES = ['XComLevelActor_5', 'XComBuildingVolume_3', 'PlayerStart_3', 'PointInSpace_6'] + [
+    'XComSpawnPoint_%d' % n for n in range(19, 25)]
+MAP_NAMES = ['XComLevelActor_60', 'XComBuildingVolume_1', 'PlayerStart_0', 'PointInSpace_0'] + [
+    'XComSpawnPoint_%d' % n for n in range(1, 7)]
+
+
+class LevelLanding(unittest.TestCase, MissionScenes):
+    """Part B: a level's own landing as a zone (`mission`), the evac's following, G9."""
+    def setUp(self):
+        self.s, self.at = self.mission_scene()
+        self.home = dict(location=self.at(20, 8, 64.0), direction='north')
+        self.map_home = dict(location=self.at(5, 30, 64.0), direction='south')
+        self.s['landings'] = [landing_record('PrefabInstance_14', self.map_home, MAP_NAMES)]
+        level = self.s['streams']['URB_Bar_CNH']
+        m = self.at(40, 30, 0.0)
+        level['missionObjects'] += [
+            dict(actor=PL + 'XComLevelActor_3', actorClass='XComLevelActor', kind='part', location=m, rotation=[0, 0, 0],
+                 archetype=None, tag=None, unitType=None, box=None, referencedBy=[], group='evac', role='marker'),
+            dict(actor=PL + 'PointInSpace_2', actorClass='PointInSpace', kind='part', location=[m[0], m[1], 64.0],
+                 rotation=[0, 0, 0], archetype=None, tag=None, unitType=None, box=None, referencedBy=[], group='evac',
+                 role='point')]
+        self.doc = lambda zones, overrides=(): document(list(overrides), (), missions=[dict(record=1)], landingZones=zones)
+
+    def with_level_landing(self):
+        s = copy.deepcopy(self.s)
+        level = s['streams']['URB_Bar_CNH']
+        level['landings'] = [landing_record('PrefabInstance_1', self.home, LEVEL_NAMES)]
+        level['missionObjects'] += [dict(actor=a['path'], actorClass=a['actorClass'], kind='soldier', location=a['location'],
+                                         rotation=a['rotation'], archetype=None, tag='XComSpawnPoint', unitType=None, box=None,
+                                         referencedBy=[], group=None, role=None)
+                                    for a in level['landings'][0]['actors'] if a['role'].startswith('soldier')]
+        return s
+
+    def test_a_levels_landing_moved_by_its_zone_and_the_evac_with_it(self):
+        s = self.with_level_landing()
+        zone = dict(id='m', location=self.at(30, 20, 64.0), direction='east', mission='URB_Bar_CNH')
+        spec, report = compile_project(self.doc([zone]), s)
+        self.assertTrue(report['ok'], report['errors'])
+        self.assertEqual(warned(report, 'landing'), [])
+        self.assertNotIn('landingZones', spec)          # no zone of the map's: the map's landings as the map has them
+        native = native_split(stream_only(spec))[1]
+        moves = {m['actor']: m for m in native['streamMoves']['URB_Bar_CNH']}
+        self.assertEqual(sorted(moves), sorted(LEVEL_NAMES + ['PointInSpace_2', 'XComLevelActor_3']))
+        at = spawns.place(zone)
+        self.assertEqual(moves['XComSpawnPoint_19']['location'], [round(v, 4) for v in at['soldiers'][0][0]])
+        self.assertEqual(moves['XComLevelActor_5']['rotation'], [0, spawns.QUARTER, 0])
+        # the evac turned about the landing's frame as the frame turns (north to east: a quarter)
+        frame = native['levelLandings']['URB_Bar_CNH']['frame']
+        self.assertEqual(native['levelLandings']['URB_Bar_CNH']['zone'], 'm')
+        marker = next(o for o in s['streams']['URB_Bar_CNH']['missionObjects'] if o['actor'] == PL + 'XComLevelActor_3')
+        self.assertEqual(moves['XComLevelActor_3']['location'], spawns.follow(frame, marker['location'], [0, 0, 0])[0])
+        self.assertEqual(moves['XComLevelActor_3']['rotation'], [0, spawns.QUARTER, 0])
+        self.assertIn('mission-evac', noted(report))
+        self.assertNotIn('mission-object', warned(report))
+        # the zone over no floor is said in the level's words
+        bare = copy.deepcopy(s)
+        bare['tactical']['floorTiles'] = [f for f in bare['tactical']['floorTiles'] if not (25 <= f['tile'][0] <= 35)]
+        _, report = compile_project(self.doc([zone]), bare)
+        floor = next(d for d in report['warnings'] if d['code'] == 'landing-floor')
+        self.assertTrue(floor['message'].startswith("URB_Bar_CNH's landing"), floor['message'])
+        # a hand move of one of its soldier points gives way to the zone
+        hand = dict(target=stream('XComSpawnPoint_19'), location=self.at(2, 2), rotation=[0, 0, 0])
+        spec, report = compile_project(self.doc([zone], [hand]), s)
+        self.assertIn('landing-mission', noted(report))
+        moves = {m['actor']: m for m in native_split(stream_only(spec))[1]['streamMoves']['URB_Bar_CNH']}
+        self.assertEqual(moves['XComSpawnPoint_19']['location'], [round(v, 4) for v in at['soldiers'][0][0]])
+
+    def test_a_levels_landing_left_where_it_stands(self):
+        s = self.with_level_landing()
+        home = dict(id='m', mission='URB_Bar_CNH', **self.home)
+        spec, report = compile_project(self.doc([home]), s)
+        self.assertTrue(report['ok'], report['errors'])
+        native = native_split(stream_only(spec))[1]
+        self.assertNotIn('streamMoves', native)
+        self.assertEqual(native['levelLandings'], {'URB_Bar_CNH': dict(zone='m', frame=None)})
+        # with zones of the map's only, the level's landing is noted as the one this mission lands at (G9's other half)
+        mine = dict(id='z', ew=True, **spawns.zone_of_frame(s['landings'][0]['actors'][0]['location'], spawns.yaw_of('south')))
+        spec, report = compile_project(self.doc([mine]), s)
+        self.assertIn('landing-exalt', noted(report))
+        self.assertNotIn('landing-exalt', warned(report))
+        self.assertEqual(native_split(stream_only(spec))[1]['levelLandings'], {'URB_Bar_CNH': dict(zone=None, frame=None)})
+
+    def test_zones_for_no_levels_landing_left_out(self):
+        s = self.with_level_landing()
+        zone = dict(id='m', location=self.at(30, 20, 64.0), direction='east', mission='URB_Bar_CNH')
+        for zones in ([dict(zone, mission='URB_Nowhere')], [zone, dict(zone, id='m2')]):
+            _, report = compile_project(self.doc(zones), s)
+            self.assertEqual(codes(report), ['landing-mission'], zones)
+        # a level that brings no landing (the plain scene's)
+        _, report = compile_project(self.doc([zone]), self.s)
+        self.assertEqual(codes(report), ['landing-mission'])
+
+    def test_a_mission_with_no_landing_of_its_own_and_none_held(self):
+        # G9: a data recovery on a map whose level brings no landing, and no zone holds the map's landing
+        own = dict(spawns.zone_of_frame(self.s['landings'][0]['actors'][0]['location'], spawns.yaw_of('south')), id='z')
+        _, report = compile_project(self.doc([dict(own, missionType='eMission_Abduction')]), self.s)
+        g9 = next(d for d in report['warnings'] if d['code'] == 'landing-exalt')
+        self.assertIn("Long War's lines are not used", g9['message'])
+        _, report = compile_project(self.doc([dict(own, ew=True)]), self.s)
+        self.assertNotIn('landing-exalt', warned(report))
+        # the zone marked Plain EW moved: the evac follows the map's landing it holds
+        moved = dict(own, ew=True, location=self.at(12, 30, 64.0), direction='west')
+        spec, report = compile_project(self.doc([moved]), self.s)
+        self.assertTrue(report['ok'], report['errors'])
+        moves = {m['actor']: m for m in native_split(stream_only(spec))[1]['streamMoves']['URB_Bar_CNH']}
+        self.assertEqual(sorted(moves), ['PointInSpace_2', 'XComLevelActor_3'])
+        self.assertNotIn('levelLandings', native_split(stream_only(spec))[1])
 
 
 if __name__ == '__main__':

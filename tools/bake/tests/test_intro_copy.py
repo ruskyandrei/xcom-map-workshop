@@ -19,6 +19,10 @@ TERROR, NO_TERROR = labpaths.install_map('URB_StreetHurricane_Terror')
 BAR, NO_BAR = labpaths.install_map('URB_Bar')
 # F-287: the map whose first and third flight places stand off their landings' grounded Skyrangers
 RIVER, NO_RIVER = labpaths.install_map('LSmallScout_River')
+# F-328: the fast-rope intro, whose place for Police Station stands at its data recovery level's own landing
+FASTROPE, NO_FASTROPE = labpaths.test_file('XCOM_FASTROPE_UPK', labpaths.lwr_cooked('CIN_FastropeIntros.upk'),
+                                           'CIN_FastropeIntros.upk')
+POLICE, NO_POLICE = labpaths.install_map('URB_PoliceStation')
 
 
 @unittest.skipUnless(INTRO and INTRO.exists(), NO_INTRO)
@@ -283,6 +287,29 @@ class EntranceCopy(unittest.TestCase):
         self.assertEqual(report['left'], [])
         self.assertEqual(after, [['AlienBase01', 'AlienBase01_One_1', 'AlienBase01_Three_3', 'AlienBase02', 'AlienBase02_Two_2',
                                   'Default']])
+
+
+
+@unittest.skipUnless(FASTROPE and FASTROPE.exists() and POLICE and POLICE.exists(), NO_FASTROPE or NO_POLICE)
+class LevelLanding(unittest.TestCase):
+    def test_a_levels_landing_moves_the_fast_rope_place_as_it_is(self):
+        """The EXALT missions plan, B2: Police Station's fast-rope place stands at its data recovery level's landing,
+        some 36 units from its frame and far from the map's grounded Skyranger. Moved as a level's landing (`level`),
+        it moves by the landing's rigid move, never from the map's Skyranger (F-287's rule is the map's landings')."""
+        import math
+        before, = intro_copy.anchors(intro_copy.lighting.Package(FASTROPE), 'URB_PoliceStation')
+        frame = [2352.0, -44.0, 0.0]
+        self.assertLess(math.dist(before['location'][:2], frame[:2]), 100)
+        move = dict(index=0, level=True, frame=dict(old=[frame, 16384], new=[[frame[0] - 960, frame[1], 0.0], 32768]))
+        with tempfile.TemporaryDirectory() as d:
+            dst = Path(d) / 'CIN_FastropeIntros_URB_Police_Test_1234.upk'
+            report = intro_copy.make(FASTROPE, dst, 'URB_PoliceStation', 'URB_Police_Test_1234', [move], POLICE)
+            got, = intro_copy.anchors(intro_copy.lighting.Package(dst), 'URB_Police_Test_1234')
+        rel = [before['location'][0] - frame[0], before['location'][1] - frame[1]]
+        want = [frame[0] - 960 - rel[1], frame[1] + rel[0]]
+        self.assertTrue(all(abs(got['location'][k] - want[k]) < 0.01 for k in range(2)), (got, want))
+        self.assertNotIn('skyranger', report['moved'][0])
+        self.assertEqual(got['rotation'][1], before['rotation'][1] + 16384)
 
 
 if __name__ == '__main__':

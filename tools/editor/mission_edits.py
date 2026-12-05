@@ -81,6 +81,8 @@ def tidy_zone(z):
         out['ew'] = True
     if z.get('other'):
         out['other'] = z['other']
+    if z.get('mission'):
+        out['mission'] = z['mission']
     return out
 
 
@@ -431,7 +433,7 @@ class MissionEdits:
             self.c.leave_out('landing-shape', '"landingZones" must be a list of landing zones: it is left out, and the '
                            'variant lands as %s does' % self.c.map, record='landingZones')
             raw = None
-        kept, ids = [], set()
+        kept, ids, levels = [], set(), []
         for k, z in enumerate(raw or []):
             where = dict(record='landingZones[%d]' % k)
             if not spawns.valid_zone(z):
@@ -442,10 +444,23 @@ class MissionEdits:
                                % (k + 1, z['id']), **where)
             else:
                 ids.add(z['id'])
-                kept.append(z)
-        if raw and not kept:
+                # (a zone for a mission level's own landing: the stream family's, the EXALT missions plan's B2)
+                (levels.append((k, z)) if z.get('mission') else kept.append(z))
+        self.c.stream_edits.mission_zones(levels)
+        self.map_zones(raw, kept, levels)
+        self.c.stream_edits.evac_follow()
+        self.c.stream_edits.landing_check()
+
+    def map_zones(self, raw, kept, levels):
+        """landing_zones' part for the map's own landings: `kept` its valid zones but those for a mission level's
+        landing (`levels`)."""
+        own = self.own_landings_found
+        if raw and not kept and not levels:
             # every zone left out: the variant lands as the map does, not at none
             self.c.note('landing-own', 'every landing zone of the project is left out: the variant lands as %s does' % self.c.map)
+            raw = None
+        elif raw and not kept:
+            # (only zones for mission levels' landings: the map's landings are as the map has them)
             raw = None
         if raw is None:
             if self.pieces_cleared or self.stage_grid:
@@ -717,6 +732,8 @@ class MissionEdits:
                 seen.add(key)
                 short = str(o.get('actor') or '').rsplit('.', 1)[-1]
                 what = missions.object_words(o)
+                if (name, short) in self.c.stream_edits.zone_moved and o.get('group') != 'evac':
+                    continue        # (a level's landing a zone moves: the zone checks say what stands on it)
                 if o.get('actorClass') == 'XComCapturePointVolume' and o.get('box'):
                     # its box as the project leaves it: moved with its group, or sized (the EXALT missions plan, Part C)
                     b = self.c.stream_edits.moved_box(name, o)
@@ -912,10 +929,11 @@ class MissionEdits:
         self._map_blockers = out
         return out
 
-    def check_zones(self, zones, own=False):
+    def check_zones(self, zones, own=False, labels=None):
         """Warnings for zones' places: outside the grid, over no floor, a piece on a soldier point (the project's copies
         and the map's own pieces it leaves standing: map_blockers), and a grid too small for LWR's pods (stage-small,
-        F-90)."""
+        F-90). `labels`: each zone's words, for zones that stand for a mission level's landing (their landings have
+        frames: their soldiers stand where the zone lays them)."""
         g = self.grid_box()
         if g is None:
             return
@@ -923,12 +941,14 @@ class MissionEdits:
         # a soldier's spot's tile as the game counts it (tile_corner)
         corner, size = tile_corner(grid), grid.get('size') or [TILE, TILE, STOREY]
         label = (lambda k: "the map's landing %d" % (k + 1)) if own else (lambda k: 'landing zone %d' % (k + 1))
+        if labels:
+            label = lambda k: labels[k]  # noqa: E731
         floors = self.c.floor_edits.floor_now()
         added, _ = self.c.floor_edits.added_floors()
         scenery = self.c.floor_edits.scenery_floor()
         # each zone's own landing, where it is one (a landing with no frame keeps its own points until its zone moves)
         found = self.own_landings_found or []
-        mine = {k: found[k] for k in range(min(len(zones), len(found)))} if own else \
+        mine = {} if labels else {k: found[k] for k in range(min(len(zones), len(found)))} if own else \
             {k: found[j] for j, k in enumerate(spawns.own_slots(zones, len(found)))}
         far = []
         for k, z in enumerate(zones):

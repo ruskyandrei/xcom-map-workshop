@@ -210,7 +210,9 @@ def move_anchors(g, p, base, moves, filled=None, landings=None):
     places fill_places gave ({action: (location, rotation)}), taken as the old ones. `landings`: the map's
     (scene_metadata.landing_metadata); with them a place more than APART from its landing's grounded Skyranger moves
     from the Skyranger's place and yaw (F-287): its row then names the `skyranger`, has that place as `old` and the
-    place the intro saved as `saved`."""
+    place the intro saved as `saved`. A move marked `level` is a mission level's own landing (the EXALT missions plan,
+    B2: CIN_FastropeIntros's place for the map stands at it, F-328), which has no grounded Skyranger: its places move
+    as they are."""
     import math
     import spawns
     w = native_copy.Walker(p, g)
@@ -221,7 +223,7 @@ def move_anchors(g, p, base, moves, filled=None, landings=None):
     for m in moves:
         mine = [a for a in places if (a['group'] if a['group'] is not None else 0) == m['index']]
         (f0, y0), (f1, y1) = m['frame']['old'], m['frame']['new']
-        sky = grounded(landings, m['index'])
+        sky = None if m.get('level') else grounded(landings, m['index'])
         for a in mine:
             start, turned, more = a['location'], a['rotation'], {}
             if sky and a['action'] not in (filled or {}) and math.dist(start[:2], sky[0][:2]) > APART:

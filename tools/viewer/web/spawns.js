@@ -112,7 +112,8 @@ export function soldierSpots(zone, own = null) {
   }
   return place(zone).soldiers;
 }
-const keptForMission = z => Boolean(z.missionType || z.councilType);
+// (a zone for a mission level's own landing, `mission`, holds none of the map's: the EXALT missions plan, B2)
+const keptForMission = z => Boolean(z.missionType || z.councilType || z.mission);
 /** Whether the list says which zones plain EW plays (`ew: true`, the panel's Plain EW) rather than by order. */
 export const explicitEw = zones => zones.some(z => 'ew' in z);
 /** The indices of the zones that are also the map's own landings (spawns.py own_slots): those marked `ew: true`, the

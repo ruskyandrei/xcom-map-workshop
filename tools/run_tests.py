@@ -124,6 +124,7 @@ ENVIRONMENT = (
         Package('XCOM_ENGINE_UPK', 'Engine.upk', "test_atmosphere.py (the script package: the structs' defaults)"),
         Package('XCOM_ENTRANCE_UPK', 'CIN_TP05A_EnteringAlienBase.upk', 'test_intro_copy.py'),
         Package('XCOM_FARM_UPK', 'CsmallScout_Farm.upk', 'test_native_lights.py'),
+        Package('XCOM_FASTROPE_UPK', 'CIN_FastropeIntros.upk', 'test_intro_copy.py'),
         Package('XCOM_FORESTTRENCH_UPK', 'CLrgScout_ForestTrench.upk', 'test_light_factory.py'),
         Package('XCOM_FURIES_UPK', 'DLC2_3_Furies.upk', 'test_package_grow.py'),
         Package('XCOM_HIGHWAYFALLEN_UPK', 'URB_HighwayFallen.upk', 'test_native_flags.py'),

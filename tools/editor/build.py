@@ -1957,10 +1957,16 @@ class Build:
         if not src.is_file():
             raise BuildError('the game install has no %s' % src)
         copy = '%s_%s' % (stream, self.variant)
-        moves = self.landing_moves()
+        levels = self.native.get('levelLandings') or {}
+        if stream == 'CIN_FastropeIntros' and levels:
+            # a map whose mission level brings its own landing: the fast-rope intro's place for the map stands at that
+            # landing (F-328), which a zone for it moves (the EXALT missions plan, B2), never the map's own landings
+            moves = [dict(index=0, frame=v['frame'], level=True) for _, v in sorted(levels.items()) if v.get('frame')][:1]
+        else:
+            moves = self.landing_moves()
         extra = []
         if moves:
-            path = self.work / 'landing-moves.json'
+            path = self.work / ('landing-moves-%s.json' % stream)
             path.write_text(json.dumps(moves, indent=1) + '\n', encoding='utf-8', newline='\n')
             extra = ['--landing-moves', path]
         report = self.work / ('intro-copy-%s.json' % stream)
@@ -2072,9 +2078,16 @@ class Build:
         (talk_clears: its events off, its sight points and touch triggers out), each copied under the variant's name
         (tools/bake/stream_copy.py): {stream: copy}."""
         copies = {}
-        hides, moves = self.native.get('streamHides') or {}, self.native.get('streamMoves') or {}
+        hides, moves = self.native.get('streamHides') or {}, dict(self.native.get('streamMoves') or {})
         values, adds = self.native.get('streamValues') or {}, self.native.get('streamAdds') or {}
         clears = self.talk_clears()
+        for stream, plan in clears.items():
+            # (an evac's trigger volume the clear takes out goes, rather than following its landing: B1)
+            gone = set(plan.get('volumes') or []) | set(plan.get('sight') or [])
+            if moves.get(stream) and gone & {m['actor'] for m in moves[stream]}:
+                self.echo('note: %s: %s taken out by the clear of the triggers, not moved' % (
+                    stream, ', '.join(sorted(gone & {m['actor'] for m in moves[stream]}))))
+                moves[stream] = [m for m in moves[stream] if m['actor'] not in gone]
         for stream in sorted(set(hides) | set(moves) | set(clears) | set(values) | set(adds)):
             src = lwr_file(self.lwr, 'CookedPCConsole', '%s.upk' % stream)
             if not src.is_file():

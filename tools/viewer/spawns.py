@@ -13,8 +13,11 @@ zone holds (unheld, unheld_actors; KNOWN-BUGS.md KB-38).
 
 A zone, as the project saves it (research/editor-contracts.md, `landingZones`):
   {id, location: [x, y, z] (StartLoc), direction: north | east | south | west (StartDir), kind (ESpawnLoc),
-   missionType?, councilType?, alternate?: {location, direction} (AltSpawnLoc, AltSpawnDir), lwr?: false, other?}
-The web page has the same rules in web/spawns.js.
+   missionType?, councilType?, alternate?: {location, direction} (AltSpawnLoc, AltSpawnDir), lwr?: false, other?,
+   mission?}
+A zone with `mission` (the EXALT missions plan, B2) stands for the own landing of that mission level (a package the
+variant streams, whose level brings a landing): it has no line and holds none of the map's landings, so it carries
+none of ew, missionType, councilType, alternate and other. The web page has the same rules in web/spawns.js.
 
   python -B tools/viewer/spawns.py check <DefaultLZMutator.ini>   every line parsed and written back byte for byte
 """
@@ -28,6 +31,8 @@ KINDS = {'normal': 'ESL_Normal', 'inside': 'ESL_Inside', 'alternate': 'ESL_Alter
          'default': 'ESL_Default'}
 KIND_OF = {v: k for k, v in KINDS.items()}
 QUARTER = 16384
+TURN = 65536
+SAME = 4.0     # a zone that lays the landing out this near its own zone's layout leaves the landing unmoved
 # XComLZMutator's defaultproperties: each actor's offset from StartLoc, before StartDir's turn
 OFFSETS = {
     'playerStart': (8.0, 189.0, 16.0),       # dps
@@ -296,6 +301,78 @@ def frame_of(landing, bottom=None):
     return location, yaw
 
 
+def norm(yaw):
+    """A yaw in (-32768, 32768]."""
+    yaw = int(round(yaw)) % TURN
+    return yaw - TURN if yaw > TURN // 2 else yaw
+
+
+def unmoved(landing, zone, bottom=None):
+    """Whether the zone leaves the landing where the map has it: the zone faces as the landing's own zone (the one its
+    frame gives, zone_of_frame) and lays the frame and the six soldier points out within SAME units of where that zone
+    lays them. The map's own soldier points are not compared: on 89 of the install's 141 landings with a frame they
+    stand off the mutator's layout (the police station's on raised ground, many a third of a tile off), and an
+    unmoved landing keeps them as the map has them (KB-13, T-51). web/spawns.js landingUnmoved is the twin."""
+    by = {a['role']: a for a in landing['actors']}
+    frame = by.get('frame')
+    if frame is None:
+        fitted = fit_zone(landing['actors'], bottom)
+        return fitted is not None and at_own_place(zone, dict(zone=fitted))
+    own = zone_of_frame(frame['location'], frame['rotation'][1])
+    if zone['direction'] != own['direction']:
+        return False
+    at, mine = place(zone), place(own)
+    pairs = [(mine['frame'][0], at['frame'][0])] + [(mine['soldiers'][k][0], at['soldiers'][k][0]) for k in range(6)]
+    return all(all(abs(a[j] - b[j]) <= SAME for j in range(3)) for a, b in pairs)
+
+
+def landing_move(landing, zone, bottom=None):
+    """One landing (a landing_metadata record: scene_metadata.py) moved to `zone`, as tools/bake/native_spawns.py
+    moves it: dict(frame=dict(old=[location, yaw], new=[location, yaw]), actors=[dict(path, role, actorClass,
+    savesRotation, old: (location, rotation), new: (location, rotation))]), or None where the zone leaves it where it
+    stands (unmoved) or it has no frame to move from (frame_of). The frame goes to the zone's place, turned by its
+    direction; the evac volume, the player start and the point to their offsets, each turned on as the frame is; the
+    six soldier points to their offsets; the grounded Skyranger by the frame's rigid move."""
+    by = {a['role']: a for a in landing['actors']}
+    here = frame_of(landing, bottom)
+    if here is None or unmoved(landing, zone, bottom):
+        return None
+    at = place(zone)
+    f_loc, f_yaw = here
+    z_yaw = yaw_of(zone['direction'])
+    actors = []
+
+    def move(a, location, yaw):
+        actors.append(dict(path=a['path'], role=a['role'], actorClass=a['actorClass'], savesRotation=a['savesRotation'],
+                           old=(list(a['location']), list(a['rotation'])),
+                           new=([round(v, 4) for v in location], [a['rotation'][0], norm(yaw), a['rotation'][2]])))
+    if by.get('frame'):
+        move(by['frame'], at['frame'][0], z_yaw)
+    for role in ('volume', 'playerStart', 'point'):
+        if role in by:
+            a = by[role]
+            move(a, at[role][0], z_yaw + a['rotation'][1] - f_yaw)
+    for n in range(6):
+        a = by.get('soldier%d' % (n + 1))
+        if a:
+            move(a, at['soldiers'][n][0], at['soldiers'][n][1])
+    sky = landing.get('skyranger')
+    if sky:
+        rot = z_yaw - f_yaw
+        for a in sky['actors']:
+            d = turn([a['location'][j] - f_loc[j] for j in range(3)], rot)
+            move(a, [at['frame'][0][j] + d[j] for j in range(3)], a['rotation'][1] + rot)
+    return dict(frame=dict(old=[list(f_loc), f_yaw], new=[list(at['frame'][0]), z_yaw]), actors=actors)
+
+
+def follow(frame, location, rotation):
+    """Where a thing at (location, rotation) goes when the landing it stands by moves by `frame` (landing_move's: its
+    old and new [location, yaw]): turned about the frame by the frame's turn, as the grounded Skyranger is."""
+    (f0, y0), (f1, y1) = frame['old'], frame['new']
+    d = turn([location[j] - f0[j] for j in range(3)], y1 - y0)
+    return [round(f1[j] + d[j], 4) for j in range(3)], [rotation[0], norm(rotation[1] + y1 - y0), rotation[2]]
+
+
 def at_own_place(zone, own):
     """Whether `zone` stands where the map's own landing `own` (an own_landings record) has it: the same direction
     and place within half a unit."""
@@ -314,7 +391,10 @@ def soldier_spots(zone, own=None):
     return place(zone)['soldiers']
 
 
-ZONE_KEYS = ('id', 'location', 'direction', 'kind', 'missionType', 'councilType', 'alternate', 'lwr', 'ew', 'other')
+ZONE_KEYS = ('id', 'location', 'direction', 'kind', 'missionType', 'councilType', 'alternate', 'lwr', 'ew', 'other',
+             'mission')
+# what a mission level's landing (`mission`) carries no more than: it has no line and holds none of the map's landings
+MISSION_ZONE_KEYS = ('id', 'location', 'direction', 'kind', 'lwr', 'mission')
 # (matched whole, fullmatch: `$` would take a name ending in a line break, which writes a line of its own)
 _TYPE = re.compile(r'[A-Za-z0-9_]+')
 # A zone's `other` goes into the game's ini as written, so it must stay on its line: no line break of any kind and no
@@ -340,7 +420,9 @@ def valid_zone(z):
         return False
     if not _finite3(z.get('location')) or z.get('direction') not in DIRECTIONS or not (isinstance(z.get('kind', 'normal'), str) and z.get('kind', 'normal') in KINDS):
         return False
-    if any(k in z and not (isinstance(z[k], str) and _TYPE.fullmatch(z[k])) for k in ('missionType', 'councilType')):
+    if any(k in z and not (isinstance(z[k], str) and _TYPE.fullmatch(z[k])) for k in ('missionType', 'councilType', 'mission')):
+        return False
+    if 'mission' in z and set(z) - set(MISSION_ZONE_KEYS):
         return False
     alt = z.get('alternate')
     if 'alternate' in z and not (isinstance(alt, dict) and set(alt) == {'location', 'direction'} and _finite3(alt['location'])
@@ -350,8 +432,9 @@ def valid_zone(z):
 
 
 def kept_for_mission(zone):
-    """Whether a zone is kept for one mission or council mission (a landing of the map's own can't be)."""
-    return bool(zone.get('missionType') or zone.get('councilType'))
+    """Whether a zone is kept for one mission or council mission, or stands for a mission level's own landing (a
+    landing of the map's own can't be)."""
+    return bool(zone.get('missionType') or zone.get('councilType') or zone.get('mission'))
 
 
 def explicit(zones):
