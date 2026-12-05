@@ -28,4 +28,5 @@ server started with `--dry-play --install <the lab copy>` and the scratch store'
 
 ## Result
 
-Not run yet.
+Not run yet. Folded into [EXP-126](EXP-126-covert-extraction-combined.md) (5 December 2026): its one session on the LWR
+v3 lab copy moves array 4 and the operative's point by this run's rule, among the covert extraction's other edits.

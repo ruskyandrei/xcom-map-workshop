@@ -1,6 +1,6 @@
 ### A project with an added array builds, and a deleted array's tiles are rebuilt
 
-Found preparing the EXALT missions plan's run R7 (EXP-128): the Build of a covert extraction with an array added
+Found preparing the EXALT missions plan's covert extraction run (EXP-126): the Build of a covert extraction with an array added
 stopped in `native_copy.py` with a TypeError. The array's tile box that `stream_copy.tile_boxes` gives has no old place
 (`old: null`: nothing stood there), and the native edit called `hide_tiles` on it all the same.
 - [native_copy.py](../../tools/bake/native_copy.py): the stream tiles are worked in `stream_tile_edits` (new). An end
@@ -16,4 +16,4 @@ stopped in `native_copy.py` with a TypeError. The array's tile box that `stream_
 
 Checked: `StreamTileEdits` (new: an added, a deleted and a moved array's ends), `ExaltLevels` (a deleted array's box
 on Liquor Store's level) and `test_every_lane_reaches_its_field` in the bake suite; `DeletedArrays` (new) and the
-editor suite. EXP-128's project a built quick: the copy's tiles seeded, the deleted array's rebuilt. Not played.
+editor suite. EXP-126's project built quick: the copy's tiles seeded, the deleted array's rebuilt. Not played.

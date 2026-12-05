@@ -69,4 +69,5 @@ Not looked at in this run:
 
 ## Result
 
-Not run yet.
+Not run yet. Folded into [EXP-125](EXP-125-data-recovery-combined.md) (5 December 2026): its one session on the LWR v3
+lab copy moves capture point 1 by this run's rule, then sizes its volume, among the data recovery's other edits.
