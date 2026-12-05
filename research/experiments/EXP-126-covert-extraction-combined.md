@@ -1,6 +1,6 @@
 # EXP-126: a covert extraction with everything a project can change in it, triggers cleared (the EXALT missions plan, combined run)
 
-Date: 5 December 2026. Status: **prepared for a hidden run** on the LWR v3 lab copy. Plan:
+Date: 5 December 2026. Status: **played to the win** on the LWR v3 lab copy (passed). Plan:
 `private/plans/todo/exalt-missions-plan.md`, section 10. This one session takes in run R3 (EXP-124's moved array and
 operative), R4's moved landing with the triggers cleared (Part B, and F-330's fix in the game), R5's moved reinforcement
 set (Part D) and R7's added and deleted arrays (Part F).
@@ -98,4 +98,25 @@ extraction, on a test server started with `--dry-play --install <the LWR v3 lab 
 
 ## Result
 
-Not run yet.
+**Passed** (5 December 2026, one hidden session on the LWR v3 lab copy, build `URB_Liquor_X126`, saving on, played to
+the win; out folder `<lab>\hidden-runs\exp126-b`, shots checked by the coordinator).
+1. **The landing: passed.** The squad stood at the moved points round (1295, -1489), the dropship volume at
+   (1295, -1824); no one at the old place. A grounded Skyranger shows past the evac's south side: the map's own, moved
+   with the landing to (235, -2990). Its mesh is 1,900 units long and reaches the grid's edge by the evac, as the map's
+   own does by its evac (its box reaches tile row 2 there, the moved one's row 1): the game's look, not a fault.
+2. **The operative: passed,** on the ground at (-528, 912).
+3. **The arrays: passed.** Long War switched on array 4 (`XComRadarArrayActor_2`, at its new place (1199, 431)),
+   array 1 and the copy (`_4` at (-1489, -721), turned as array 1); array 2 stayed off. The old tiles of array 3 and
+   array 4 can be walked. Array 4's mesh at its new place is not clear in the shots.
+4. **The hacks: passed.** The copy, hacked on turn 1: "Data Acquired" on turn 2. Array 4, turn 3: "No Data Found".
+   Array 1, turn 10: "Data Acquired".
+5. **The reinforcements with the triggers cleared: passed** (F-330 in the game). The operative near them fired
+   `SpawnArray3`, `SpawnArray1` and `SpawnArray4`; set 4 came at the end of turn 6, set 3 at the end of turn 9 and set 1
+   at the end of turn 15 at its moved points in the north-east, none at the old ones (`killaliens 1` on turns 3 and 10
+   to make room under the cap, F-338).
+6. **The evac: passed.** The marker at (1295, -1782); the operative left the battlefield there; the soldiers went in,
+   the extract dialog came up and the mission ended Mission Completed in 16 turns, rated Excellent.
+7. `getall TriggerVolume` still lists the reminder volume `TriggerVolume_2` at its old place (1920, -1776). The copy
+   took it out of the level's actor list and switched off the touch event that named it, so it is an object loaded
+   by that event, not an actor of the level. The build's manifest listed it among the moved actors as well; it now
+   leaves out what the clear takes. Voice lines were not checked.

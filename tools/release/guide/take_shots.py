@@ -1945,7 +1945,7 @@ class Shots:
     def exalt(self):
         """The EXALT view on the Police Station's data recovery, cut to its ground floor: the hold area it opens second
         picked in the car park, its box with its white handles, its floor tiles filled, the transmitter it captures and
-        its panel (Turns to capture, Order, As the map has it, About), reinforcement points round it (exalt); then the
+        its panel (Turns to capture, As the map has it, About), reinforcement points round it (exalt); then the
         level's own landing moved six tiles off the map's zone 3 and picked in the normal view with its Landing zones
         and Spawn points and objectives switches, the evac's marker following it (exalt-landing). Undone after."""
         page = self.page
@@ -1991,8 +1991,7 @@ class Shots:
                  dict(n=4, rect=at(floor, 8), side='left', gap=150, inset=3),
                  dict(n=5, rect=at(captured, 16), side='right', gap=120, dy=-60, inset=3),
                  dict(n=6, rect=at(point, 16), side='bottom', gap=40, inset=3)]
-        marks += self.panel_rows('#spawnPanel', [(7, '#spawnEdit .valuepair'), (8, '#spawnEdit .valueline'), (9, '#spawnEdit .row'),
-                                                 (10, '#spawnInfo')])
+        marks += self.panel_rows('#spawnPanel', [(7, '#spawnEdit .valuepair'), (8, '#spawnEdit .row'), (9, '#spawnInfo')])
         self.shot('exalt', marks, resize=0.75)
         page.evaluate('viewer.pickSpawn(null)')
         page.keyboard.press('Shift+T')

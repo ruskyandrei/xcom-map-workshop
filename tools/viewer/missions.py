@@ -79,9 +79,11 @@ KINDS = {
                       lines=('ufoType',), note=COMMANDER_NOTE),
     # (played and working with the civilians' looks: EXP-53 run 6, 15 November, URB_StreetHurricane_Terror's variant)
     'TerrorSite': dict(label='Terror', state='works', run='EXP-53 run 6', lines=('civilians',)),
-    'CaptureAndHold': dict(label='Data recovery', state='works', run='EXP-57 run 2, with saving on',
+    # (EXP-125: moved, stretched and its landing moved; EXP-127: added to a generated map, both on LWR v3)
+    'CaptureAndHold': dict(label='Data recovery', state='works', run='EXP-57 run 2, with saving on; EXP-125, EXP-127',
                            options=('CapturePoints', 'RadarArrays'), note=OPERATIVE_NOTE, operative=True),
-    'CovertOpsExtraction': dict(label='Covert extraction', state='works', run='EXP-123, played to the win on LWR 2.x and v3',
+    # (EXP-126: edited, triggers cleared, played to the win; EXP-127: added to a generated map, both on LWR v3)
+    'CovertOpsExtraction': dict(label='Covert extraction', state='works', run='EXP-123, played to the win on LWR 2.x and v3; EXP-126, EXP-127',
                                 options=('RadarArrays',), note=OPERATIVE_NOTE, operative=True),
     'Special/Bomb': dict(label='Council bomb', state='works', run='EXP-53 run 1', lines=('councilType',)),
     'Special/Assault': dict(label='Council assault', state='untried', run='EXP-53 run 4', lines=('councilType',)),

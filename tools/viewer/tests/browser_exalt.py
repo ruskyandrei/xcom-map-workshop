@@ -8,8 +8,8 @@ run through browser_smoke.py --only exalt on a server of its own, never the main
     of those and none of the level's own landing. A click inside a hold area's box picks it: its panel says its place
     in the order, its box and the floor tiles it takes in (filled, as many as the compiler counts), Size dimmed; its
     east face handle dragged two tiles with tile snap (whole tiles, one undo step, the hint counting the tiles) and
-    about 140 units with snap off (smoothly); its arrows move its group by whole tiles; Turns to capture typed, and
-    Second chosen (the other one first: one undo step), each written as the stream's override and undone; As the map
+    about 140 units with snap off (smoothly); its arrows move its group by whole tiles; Turns to capture typed,
+    written as the stream's override, and no Order buttons (a swapped order loses the mission: F-339); As the map
     has it. The evac: read-only, no arrows, Delete leaving it, its panel saying it follows the landing. Two
     reinforcement points Shift+clicked are picked together; their X arrow dragged moves both by the same whole tiles,
     one undo step; box select (Enter) takes the markers inside; [ and Mirror leave a mission's points, the hint saying
@@ -140,7 +140,7 @@ def police_station(browser, base, open_viewer, errors):
     assert re.match(r'Hold area [12] of 2', panel['title']), panel
     tiles = page.evaluate('k => viewer.holdTiles(k)', vol['key'])
     assert tiles and f'it takes in {len(tiles)} floor tile' in panel['info'], (len(tiles), panel['info'])
-    assert 'Turns to capture' in panel['edit'] and 'First' in panel['edit'] and 'Second' in panel['edit'], panel
+    assert 'Turns to capture' in panel['edit'] and 'Second' not in panel['edit'], panel      # (no Order: F-339)
     assert 'dim' in page.locator('#editSize').get_attribute('class')
     out['tiles'] = len(tiles)
     # one hold area takes neither Delete nor Ctrl+D, and Ctrl+C says why once (KB-58): nothing changes
@@ -193,22 +193,14 @@ def police_station(browser, base, open_viewer, errors):
     assert page.evaluate('v => viewer.moveMissionGroup(v.stream, v.actor, [96, 0, 0])', vol)
     assert abs(entry(page, vol['key'])['box'][0] - b0[0] - 96) < 1e-3
     keys(page, 'Control+z')
-    # Turns to capture typed; Second chosen (the other first), one undo step; As the map has it
+    # Turns to capture typed; no Order to choose (F-339); As the map has it
     page.evaluate('k => viewer.pickSpawn(k)', vol['key'])
     field = page.locator('#spawnEdit .valuepair input')
     field.fill('4'); field.press('Enter')
     mine = lambda: next((o for o in stream_overrides(page) if o['target']['actor'] == vol['actor']), None)      # noqa: E731
     assert mine() and mine()['values'] == {'turnsToCapture': 4}, stream_overrides(page)
-    seq = 0 if panel['title'].startswith('Hold area 1') else 1
-    depth = page.evaluate(DEPTH)
-    page.locator('#spawnEdit .seg button', has_text='Second' if seq == 0 else 'First').click()
-    assert page.evaluate(DEPTH) == depth + 1
-    values = {o['target']['actor']: o.get('values') for o in stream_overrides(page)}
-    other = next(v for v in volumes if v['key'] != vol['key'])
-    assert values[vol['actor']].get('sequence') == 1 - seq and values[other['actor']] == {'sequence': seq}, values
-    assert page.evaluate('viewer.spawnPanelText()')['title'].startswith(f'Hold area {2 - seq} of 2')
-    keys(page, 'Control+z')
-    assert mine()['values'] == {'turnsToCapture': 4} and len(stream_overrides(page)) == 1, stream_overrides(page)
+    assert page.locator('#spawnEdit button', has_text='Second').count() == 0, page.evaluate('viewer.spawnPanelText()')
+    assert 'The mission opens it ' in page.evaluate('viewer.spawnPanelText()')['info']
     page.locator('#spawnEdit button', has_text='As the map has it').click()
     assert not stream_overrides(page), stream_overrides(page)
     keys(page, 'Control+z', 'Control+z')

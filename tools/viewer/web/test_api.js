@@ -61,7 +61,7 @@ export function createTestApi({ $, showOpen, precachePictures, pageTables, addVo
                                 takePickBox, updateTileGrid, volumeBox, wallHandlePoint, wallHandlesNow,
                                 wallState, world, zoneGizmo, zoneGizmoHelper, zoneHit, zoneProxy, zonesNow,
                                 copyPicks, deletePicks, editLevel, exaltOn, exaltServed, holdTilesOf, mirrorPicks, pickSpawns,
-                                pickWaveSet, pointsOntoMap, setExaltShown, setHoldOrder, togglePick, turnPicks, zoneState }) {
+                                pickWaveSet, pointsOntoMap, setExaltShown, togglePick, turnPicks, zoneState }) {
   // Where a game point is drawn in the view's canvas, in client pixels (clientAt and screenOf). Not the handles'
   // projector, which gives null for a point outside the camera's depth range: a check clicks at, or reads, the point
   // it asked for wherever it is.
@@ -263,7 +263,7 @@ export function createTestApi({ $, showOpen, precachePictures, pageTables, addVo
     // picked (D-2), a hold area's floor tiles (Part C), its values and order, an array's edits, the flyout's rows
     exaltOn: () => exaltOn(), exaltServed: () => exaltServed(), setExaltShown, exaltRowShown: () => !$('editExalt').hidden,
     spawnPicks: () => [...spawnPicks], pickSpawns, togglePick, pickWaveSet, pickedWaveSet: () => pickedWaveSet, pointsOntoMap,
-    editLevel, setHoldOrder: (key, sequence) => setHoldOrder(spawnEntry(key), sequence), holdTiles: key => holdTilesOf(spawnEntry(key)).map(f => f.tile), copyPicks, deletePicks, mirrorPicks, turnPicks,
+    editLevel, holdTiles: key => holdTilesOf(spawnEntry(key)).map(f => f.tile), copyPicks, deletePicks, mirrorPicks, turnPicks,
     // (a row's words and its count apart: a button's first text and its .tickval)
     exaltFlyout: () => [...$('exaltFlyout').querySelectorAll('.flytext, button')].map(b => ({
       text: (b.matches('button') ? b.firstChild?.textContent ?? '' : b.innerText).replace(/\s+/g, ' ').trim(),

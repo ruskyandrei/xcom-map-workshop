@@ -23,7 +23,7 @@ import { data, missionMoves, missionPickValue, pickedSpawn, pickedWaveSet, roots
          spawnsOn, streamSet } from './editor_state.js';
 import { exaltKind, kindKey, pointSetsWords, servesExalt, waveSetPoints, waveSetWords } from './missions.js';
 import { boxWords, exaltStreams, HOLD_TINTS, levelOf, spawnKey } from './spawns_view.js';
-import { arrayNumbers, arraySet, donorPlaced, holdOrder, holdTiles, ontoMap, sizedByBox, standingTiles, TURNS_RANGE } from './stream_records.js';
+import { arrayNumbers, arraySet, donorPlaced, holdTiles, ontoMap, sizedByBox, standingTiles, TURNS_RANGE } from './stream_records.js';
 import { plural, short, text } from './dom_words.js';
 import { floorQuad, tileGridOf } from './view_layout.js';
 
@@ -193,7 +193,8 @@ export function createExaltWiring({ $, arrayTemplate, boxOf, copySpawn, deleteSp
     }
   }
   // A hold area (set 2's design B, F3): its box and the floor tiles it takes in, Turns to capture, its place in the
-  // order (choosing First for one makes the other second: one undo step), and back as the map has it. EXALT takes an
+  // order as words only (the script ties its events to each area, so a swapped order loses the mission when the first
+  // falls: F-339, EXP-125), and back as the map has it. EXALT takes an
   // area by standing in it with no XCOM unit there, and a soldier standing in it blocks the hack (EXP-55): the words
   // say so, and name the areas by their order (the script's names are not the game's objectives').
   function holdSection(e, line, box, edit) {
@@ -212,25 +213,9 @@ export function createExaltWiring({ $, arrayTemplate, boxOf, copySpawn, deleteSp
     numberField(pair, 'Turns to capture', values.turnsToCapture ?? o.values?.turnsToCapture?.value ?? 2, { lo: TURNS_RANGE[0], hi: TURNS_RANGE[1], step: 1,
       title: 'How many turns EXALT must stand in the area, with no XCOM unit there, to take it (1 to 9)',
       onCommit: v => editLevel([[e.stream, o.actor, { values: { turnsToCapture: Math.round(v) } }]], `EXALT takes it after ${plural(Math.round(v), 'turn')} in it unblocked`) });
-    const orderRow = text(box, 'div', '', `valueline${'sequence' in values ? ' edited' : ''}`);
-    text(orderRow, 'span', 'Order');
-    const seg = text(orderRow, 'div', '', 'seg');
-    for (const [label, s] of [['First', 0], ['Second', 1]]) {
-      const b2 = text(seg, 'button', label, seq === s ? 'on' : '');
-      b2.type = 'button';
-      b2.title = s === 0 ? 'The mission opens this area first; the other comes second' : 'The mission opens this area second, after the other';
-      b2.onclick = () => setHoldOrder(e, s);
-    }
     const row = text(box, 'div', '', 'row');
     const reset = button(row, 'As the map has it', 'Back where the map has it, with its group, its size and its own values', () => resetGroup(e));
     reset.disabled = !missionMoves.has(e.key);
-  }
-  /** One undo step: the hold area given place `sequence` in the order, the other the other place (holdOrder). */
-  function setHoldOrder(e, sequence) {
-    const volumes = shownSpawns().filter(x => sizedByBox(x.record) && x.stream === e.stream).map(x => ({ o: x.record, sequence: sequenceNow(x) }));
-    const changes = holdOrder(volumes, e.record.actor, sequence).map(v => [e.stream, v.o.actor, { values: { sequence: v.sequence } }]);
-    if (!changes.length) return false;
-    return editLevel(changes, `${sequence === 0 ? 'First' : 'Second'}: the other hold area comes ${sequence === 0 ? 'after' : 'before'} it`);
   }
   /** One undo step: a level object's group back where and as the level has it. */
   function resetGroup(e) {
@@ -328,5 +313,5 @@ export function createExaltWiring({ $, arrayTemplate, boxOf, copySpawn, deleteSp
   onHub('mission', 'exalt', () => { if (data) syncExaltRow(); });
 
   return { exaltOn, exaltSection, exaltServed, holdBoxWords, holdTilesOf, markersDrawn, pickWaveSet, pointsOntoMap,
-           setExaltShown, setHoldOrder, syncExaltRow };
+           setExaltShown, syncExaltRow };
 }

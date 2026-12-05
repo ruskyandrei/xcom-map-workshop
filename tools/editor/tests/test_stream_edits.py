@@ -93,6 +93,10 @@ class StreamEdits(unittest.TestCase, MissionScenes):
         self.assertEqual(native['streamValues'], {'URB_Bar_CNH': [dict(actor='XComCapturePointVolume_0',
                                                                       values=dict(sequence=1, turnsToCapture=4))]})
         self.assertNotIn('streamMoves', native)     # values alone move nothing
+        # a changed order is written, with a warning: the script ties its events to each area (F-339, EXP-125)
+        self.assertEqual(len(warned(report, 'mission-hold-order')), 1)
+        _, report = compile_project(self.doc([dict(rec, values=dict(turnsToCapture=4))]), self.s)
+        self.assertEqual(warned(report, 'mission-hold-order'), [])
         for values in (dict(turnsToCapture=0), dict(turnsToCapture=10), dict(sequence=2), dict(turnsToCapture=True),
                        dict(other=1), {}):
             _, report = compile_project(self.doc([dict(target=stream('XComCapturePointVolume_0'), values=values)]), self.s)

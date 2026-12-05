@@ -1545,6 +1545,29 @@ class Builds(unittest.TestCase):
         self.assertEqual(m['stages'][[s['stage'] for s in m['stages']].index('streams')]['cleared'],
                          {'URB_Bar_CNH': dict(events=1, voiceLines=2, sight=1, volumes=0, left=9)})
 
+    def test_a_trigger_volume_the_clear_takes_is_neither_moved_nor_named_moved(self):
+        # (EXP-126: an evac's reminder volume the clear takes out goes, rather than following its landing; the manifest
+        # named it among the moved all the same)
+        bar = record('bar')
+        cnh = mapsini.set_field(mapsini.add_stream(bar, 'URB_Bar_CNH')[0], 'MissionType', 'eMission_CaptureAndHold', quoted=False)
+        (self.lwr / 'XEW/XComGame/Config/DefaultMaps.ini').write_bytes(
+            ('[XComGame.XComMapManager]\r\n%s\r\n%s\r\n' % (bar, cnh)).encode('latin-1'))
+        (self.lwr / 'XEW/XComGame/CookedPCConsole/URB_Bar_CNH.upk').write_bytes(b'the data recovery stream')
+        moves = [dict(actor=a, location=[96.0, 0.0, 0.0], rotation=[0, 0, 0], old=dict(location=[0.0, 0.0, 0.0], rotation=[0, 0, 0]),
+                      kind='evac', group='evac') for a in ('TriggerVolume_0', 'TriggerVolume_2')]
+        self.spec = dict(self.spec, objects=[COPY], streamMoves={'URB_Bar_CNH': moves}, streamClears=['URB_Bar_CNH'])
+        compiler.compile_project = lambda doc, scene, enable=(), library=None, foreign=(): (self.spec, dict(self.report))
+        talk = dict(events=['Main_Sequence.SeqEvent_Touch_2'], sight=[], volumes=['TriggerVolume_2'], voiceLines=1, left=3,
+                    keepSight=[], talkOnly=False, unread=[])
+        with mock.patch.object(build.Build, 'talk_plan', lambda b: dict(URB_Bar_CNH=talk)), \
+                mock.patch.object(build.Build, 'stream_tile_boxes', lambda b: []):
+            m = self.make().run()
+        copy, = m['streamCopies']
+        self.assertEqual(copy['moved'], ['TriggerVolume_0'])
+        run, = self.tool('stream_copy.py')
+        self.assertEqual([r['actor'] for r in json.loads(Path(run[run.index('--moves') + 1]).read_text(encoding='utf-8'))],
+                         ['TriggerVolume_0'])
+
     def test_a_clear_of_the_triggers_hands_the_copy_tool_the_maps_own_talk(self):
         # the fixes batch plan, C3 (F-165): with the triggers part cleared, the talk rule's plan of the map's own level
         # (talk_plan, stubbed here) goes to native_copy.py in the clear's mark: its events that only speak, the sight

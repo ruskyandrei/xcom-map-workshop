@@ -1,6 +1,6 @@
 # EXP-127: data recovery and covert extraction added to a generated map (the EXALT missions plan, combined run)
 
-Date: 5 December 2026. Status: **prepared for a hidden run** on the LWR v3 lab copy. Plan:
+Date: 5 December 2026. Status: **played** to the key points on the LWR v3 lab copy (passed). Plan:
 `private/plans/todo/exalt-missions-plan.md`, section 10, run R6 (Part E), in one session that plays each added kind to
 its key points, not to the win.
 
@@ -103,4 +103,44 @@ Both:
 
 ## Result
 
-Not run yet.
+**Passed** (5 December 2026, one hidden session per mission on the LWR v3 lab copy, build `Whiteout_X127`, saving on;
+out folders `<lab>\hidden-runs\exp127-c-dr` and `exp127-c-ce`, shots checked by the coordinator). Played to the key
+points, not to the win.
+
+Data recovery (added):
+1. **The start: passed.** The intro ended at 17 seconds (T-53 not met).
+2. **The intro** plays (inside the drop ship); where it lands was not judged.
+3. **The landing: passed.** The squad stood at the donor's points round (1295, -1969), the dropship volume at
+   (1726, -1969). A grounded Skyranger stands beside the landing: the drop-ship intro's own, which stays where its
+   flight ends (F-287), at the map's landing 1, where the donor's landing was put. The map's own soldier points were
+   gone (point 3 of the covert extraction).
+4. **The objectives: passed.** The encoder at (-337, -1681), the data relay's actor at (-1969, 1487), the four arrays
+   and the operative where the table has them; the encoder's border drawn in its office.
+5. **The first hold area: passed.** Two Sectoids standing in it at (-337, -1873) and (-241, -1873): in danger, the
+   hack to 3 and "Hack Complete"; on turn 6 "Encoder Lost", the objective "Protect the backup capture area" and
+   "Transmitter Secure". (A first Sectoid made one turn of progress, then walked out.)
+8. **EXALT's units** stayed by the switched-on arrays, some 20 tiles from hold area 1; reinforcements came in the
+   west round (-1495, -145).
+
+Covert extraction (added):
+1. **The start: passed** (21 seconds).
+2. **The intro** plays; where it lands was not judged.
+3. **The landing: passed.** The squad at the donor's points as above; the level holds only the donor's soldier points
+   (`XComSpawnPoint_1` to `_6`), none from the map's landing, which the Build tagged `deleteme`. The same grounded
+   Skyranger, the intro's, beside it.
+4. **The objectives: passed.** The arrays where the table has them, Long War switching on `_0`, `_1` and `_3`; the
+   operative (`XGUnit_19`) at (-1873, 143); "Data Required (2 from 3 Arrays)".
+6. **The arrays hacked: passed.** `_1` on turn 1, "Data Acquired" on turn 2; `_0` on turn 3, "No Data Found"; `_3` on
+   turn 5, "Data Acquired" on turn 6.
+7. **The operative out at the evac: passed.** On turn 6 "Escort the operative to the EVAC zone", the marker by the
+   landing and the evac point at (1679, -1969); the operative there left the battlefield, the escort objective was
+   ticked and "Get to the EVAC zone" followed.
+8. **EXALT's units** started at the map's own alien points, not the donor's. Long War's array leash held them (11
+   lines "21 tiles from a radar array - dashes back"): by turn 7, 10 of 12 were within about 10 tiles of a switched-on
+   array, two at 17 and 20. Set 4 was started on turn 6; nothing had come by turn 7 (the script's turns, F-338).
+9. On turn 1 a pod reveal held the game 75 seconds (Long War's reveal) before it went on by itself; the array
+   proximity events log the game's harmless "failed to find target event". No crash.
+
+The checklist's "no grounded Skyranger" (point 3) was wrong: the added kinds stream the map's drop-ship intro, whose
+Skyranger stays where it lands. With the donor's landing put by the map's landing, it stands where a Skyranger stands
+on the map as it is.

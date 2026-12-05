@@ -779,7 +779,7 @@ const { boxCandidates: spawnBoxCandidates, copyPicks, deletePicks, mirrorPicks, 
 // mission's placing and Points onto the map), its parts' panel sections and a hold area's floor tiles; after the
 // Spawns view and the selection, whose functions it is given (its hold tiles' layer is made as the page loads, after
 // the spawn markers').
-const { exaltOn, exaltSection, exaltServed, holdBoxWords, holdTilesOf, markersDrawn, pickWaveSet, pointsOntoMap, setExaltShown, setHoldOrder,
+const { exaltOn, exaltSection, exaltServed, holdBoxWords, holdTilesOf, markersDrawn, pickWaveSet, pointsOntoMap, setExaltShown,
         syncExaltRow } = createExaltWiring({
   $, arrayTemplate, boxOf, copySpawn, deleteSpawn, editLevel, flashHint, gizmo, headerMissions, movedPicks, pickSpawns,
   projectsAvailable, sequenceNow, setMissionMoves, setSpawnsShown, shownSpawns, spawnAt, spawnBoxNow, spawnDeleted, spawnDonor,
@@ -1135,7 +1135,7 @@ async function startScene({ parameters, familiesAsked, mapName, opening }) {
     world, zoneGizmo, zoneGizmoHelper, zoneHit, zoneProxy, zonesNow,
     // (the EXALT view and several markers picked: the EXALT missions plan)
     copyPicks, deletePicks, editLevel, exaltOn, exaltServed, holdTilesOf, mirrorPicks, pickSpawns, pickWaveSet, pointsOntoMap,
-    setExaltShown, setHoldOrder, togglePick, turnPicks, zoneState });
+    setExaltShown, togglePick, turnPicks, zoneState });
   // every refresh the edit hub's runs list is registered by now (edit_hub.js): a lost one fails here, not silently
   checkHub();
 }

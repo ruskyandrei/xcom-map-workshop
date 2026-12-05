@@ -556,6 +556,21 @@ new strip before the fix, the usual angle after).
   as inside the next tile. Older cover blocks would do the same: the size bound raised by the fixes batch plan's D2
   does not touch the tiles' writer.
 
+### F-339: A data recovery's two hold areas put in the other order lose the mission when EXALT takes the first
+**Accepted** (5 December 2026, [EXP-125](experiments/EXP-125-data-recovery-combined.md): Police Station's data recovery
+with its hold areas' `m_iCaptureSequenceIndex` swapped, a hidden run on the LWR v3 lab copy).
+- **Seen.** The game opens the area whose index is 0 first (the data relay, outside), and the objectives name the
+  areas by that order ("Encoder" first, "Transmitter" second). When EXALT took it, both "Protect" objectives were
+  failed and the objective became "Get to the EVAC zone": the mission's lost path. Wave set 1, which
+  `TransmitterCaptured` starts and `DataRelayCaptured` stops, never came.
+- **Cause** (from what was seen; the script not read for it): the level's script ties its events to each area (its
+  `enteredEvent` and the capture each area fires: `TransmitterViolated`, `DataRelayCaptured` and the like), not to
+  the order, so the area opened first fired the data relay's capture, which the script takes as the second area lost.
+- **For the editor.** The EXALT view no longer offers the order; the panel says it in words. A project that sets it
+  (one saved before) is warned (`mission-hold-order`, stream_edits.py) and built as it says. Putting the areas in the
+  other order would also take swapping their event names, and whatever else the script names them by: not tried.
+  Moving the two areas gives any layout.
+
 ### F-338: A covert extraction plays to the win on both Long Wars; an array is hacked by a click, its reinforcements come on the script's turns
 **Verified** (5 December 2026, [EXP-123](experiments/EXP-123-covert-extraction-played.md): URB_LiquorStore's covert
 extraction played to the end in hidden runs on the LWR 2.x and the LWR v3 beta 22 lab copies).
@@ -647,6 +662,10 @@ missions plan's A-R4; read from the ten data recovery levels' Kismet and the exp
   The objectives call Police Station's first hold area "Encoder" and its second "Transmitter", where its script's
   events and camera points call the first the transmitter and the second the data relay. A unit put in or out by
   TeleportToCursor does not change the count; one that walks does.
+- **Seen stretched** ([EXP-125](experiments/EXP-125-data-recovery-combined.md), LWR v3): a hold area stretched from 7
+  by 6 tiles to 9 by 4 counts by its new box. Units walked by `goto`: a Sectoid on a tile of the stretched box only
+  put it in danger and a soldier walked onto one held it ("Hack Blocked"); a unit on a tile of the old box only
+  counted for nothing.
 
 ### F-333: The ten levels of each EXALT kind share one script; what differs is listed
 **Read** (5 December 2026, the EXALT missions plan's A-R5; [audit_missions.py](../tools/upk/audit_missions.py)
@@ -690,10 +709,11 @@ from the stock `XComGame.upk` (Long War's own backup in the install), the LWR 2.
   of three.
 
 ### F-330: A clear of the triggers stops every covert extraction array's reinforcements
-**Fixed** (5 December 2026, branch `exalt-missions`: the talk rule counts a fired remote event that a wave set of any
+**Verified** (5 December 2026, branch `exalt-missions`: the talk rule counts a fired remote event that a wave set of any
 loaded level starts or stops by as doing more than speak; on Liquor Store's level the clear now switches off 3 events
 instead of 7, the four `Array<N>Proximity` listeners staying; the census in `research/evidence` was read before the
-fix. Not played.) Found (5 December 2026, the EXALT missions plan's A-R6; read from the ten covert levels with the talk rule
+fix. Played in [EXP-126](experiments/EXP-126-covert-extraction-combined.md), LWR v3, the triggers cleared: the arrays'
+proximity fired sets 4, 3 and 1, which came on turns 6, 9 and 15, set 1 at its moved points.) Found (5 December 2026, the EXALT missions plan's A-R6; read from the ten covert levels with the talk rule
 ([kismet_talk.py](../tools/viewer/kismet_talk.py)) as the Build runs it, and `XComWaveSystem`; not played).
 - **What the clear does.** On each covert extraction level it switches off seven events, among them the four
   `Array<N>Proximity` listeners, whose chains fire the Activate Remote Event `SpawnArray<N>Reinforcements` and say
@@ -737,6 +757,10 @@ fix. Not played.) Found (5 December 2026, the EXALT missions plan's A-R6; read f
   so (F-99; DLC1_1_LowFriends, URB_CommercialAlley, URB_PierA and URB_ResearchOutpost besides the EXALT maps), a donor
   with no landing of its own leaves the squad none. Inferred, not read in the native: that the pick skips destroyed
   actors (F-96, medium).
+- **Seen with a donor** ([EXP-127](experiments/EXP-127-exalt-kinds-added.md), LWR v3): a generated map whose own
+  landing the Build tagged `deleteme`, with Police Station's data recovery and Research Outpost's covert extraction
+  added. Each level held only its donor's soldier points and the squad landed there. The map's drop-ship intro still
+  plays for the added kinds, and its own Skyranger stays where its flight ends (F-287), at the map's landing.
 
 ### F-247: What makes a battle on EXALT HQ an EXALT battle
 **Read** (28 November 2026; the decompiled game scripts and Long War Rebalance's `RebalanceMutator` of beta 17 and

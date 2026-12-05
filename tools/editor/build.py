@@ -2358,7 +2358,11 @@ class Build:
                  **({'dropPatches': True} if self.native.get('dropPatches') else {}),
                  intros=[dict(stream=s, copy=c) for s, c in intros.items()], replaceStreams=replace,
                  streamCopies=[dict(stream=s, copy=c, hidden=(self.native.get('streamHides') or {}).get(s) or [],
-                                    **({'moved': [m['actor'] for m in self.stream_moves[s]]} if self.stream_moves.get(s) else {}),
+                                    # (less what the clear takes out rather than moves: stream_copies)
+                                    **({'moved': [m['actor'] for m in self.stream_moves[s]
+                                                  if m['actor'] not in set((clears.get(s) or {}).get('volumes') or [])
+                                                  | set((clears.get(s) or {}).get('sight') or [])]}
+                                       if self.stream_moves.get(s) else {}),
                                     **({'valued': [v['actor'] for v in (self.native.get('streamValues') or {})[s]]}
                                        if (self.native.get('streamValues') or {}).get(s) else {}),
                                     **({'added': [a['name'] for a in (self.native.get('streamAdds') or {})[s]]}

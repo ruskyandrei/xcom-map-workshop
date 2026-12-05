@@ -114,8 +114,9 @@ class StreamEdits:
 
     def values_of(self, rec, found, stream, info, name, where):
         """An override's values, checked: {game value: value} for the Build (stream_copy.STREAM_VALUES), or False with
-        an error. A hold area: turnsToCapture (TURNS_RANGE), sequence (SEQUENCES); a covert extraction's array:
-        array (a number its level's wave sets answer: array_sets)."""
+        an error. A hold area: turnsToCapture (TURNS_RANGE), sequence (SEQUENCES; written, with a warning where it
+        changes the map's order: mission-hold-order); a covert extraction's array: array (a number its level's wave
+        sets answer: array_sets)."""
         values = rec.get('values')
         cls = found.get('actorClass')
         if not isinstance(values, dict) or not values:
@@ -133,6 +134,14 @@ class StreamEdits:
                     self.c.error('malformed', '%s: a hold area takes turnsToCapture (%d to %d) and sequence (0 first, 1 '
                                  'second), not %s=%r' % (name, TURNS_RANGE[0], TURNS_RANGE[1], key, v), stream=stream, **where)
                     return False
+            own = ((found.get('values') or {}).get('sequence') or {}).get('value')
+            if 'sequence' in out and out['sequence'] != own:
+                # (the page no longer sets it: the level's script ties its events to each area, not to the order, so the
+                # area opened first fires the second's when EXALT takes it: F-339, EXP-125)
+                self.c.warn('mission-hold-order', "%s is set to open %s: the mission's script ties its events to each hold "
+                            "area, not to the order, so when EXALT takes the area opened first the mission counts it as the "
+                            "second and is lost. Put it back with As the map has it, and move the hold areas instead"
+                            % (name, 'first' if out['sequence'] == 0 else 'second'), stream=stream, **where)
             return out
         if cls == 'XComRadarArrayActor':
             numbers = array_sets(info)

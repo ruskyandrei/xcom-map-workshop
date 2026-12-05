@@ -1,6 +1,6 @@
 # EXP-125: a data recovery with everything a project can change in it (the EXALT missions plan, combined run)
 
-Date: 5 December 2026. Status: **prepared for a hidden run** on the LWR v3 lab copy. Plan:
+Date: 5 December 2026. Status: **played** on the LWR v3 lab copy (passed, but for the order: F-339). Plan:
 `private/plans/todo/exalt-missions-plan.md`, section 10. This one session takes in run R2 (EXP-55's moved capture point),
 R4's moved level landing (Part B), R5's resized hold area (Part C) and R7's hold area values (Part F).
 
@@ -71,4 +71,27 @@ not change the area's count.)
 
 ## Result
 
-Not run yet.
+**Passed, but for the order** (5 December 2026, one hidden session on the LWR v3 lab copy, build `URB_PoliceS_X125`,
+saving on; out folder `<lab>\hidden-runs\exp125-a`, shots checked by the coordinator).
+1. **The landing: passed.** The squad stood at the five moved points round (1967, -1009), the dropship volume at
+   (2398, -1009). The intro's shots were taken once the battle had begun, so the fast-rope flight was not seen; its copy
+   was streamed.
+2. **The order: as built.** Hold area 0 (the data relay, outside) was active first and the objectives called it
+   "Encoder"; hold area 1 came second, "Transmitter". The objectives name the areas by their order.
+3. **Three turns: passed.** EXALT took hold area 0 after three turns of hacking ("Hack Complete" on its third turn).
+4. **Hold area 1 at its new place: passed** round the encoder at (0, -672, 80). Its border was not seen: by then the
+   mission was on its lost path (point 9).
+5. **Counted by its sized box: passed** (Part C's question). With units walked by `goto`: a Sectoid on a tile of the
+   old box only and a soldier walked onto a tile of the sized box only, the area uncontested; a Sectoid on a sized-only
+   tile and the soldier on an old-only tile, the area in danger; a soldier walked onto a sized-only tile, the area held
+   with "Transmitter Hack Blocked" on the HUD. The game counts the stretched volume at its new size (F-334).
+6. **The old room: passed.** Nothing to capture there; two of its tiles walked.
+7. **The waves.** The set by turns came at the end of turn 2. Set 1 (started by `TransmitterCaptured`, stopped by
+   `DataRelayCaptured`) was stopped without coming, the data relay having been taken first.
+8. **The evac: passed.** Its point stood at (2351, -1013) with the marker on it.
+9. **The order swapped loses the mission.** When EXALT took the area opened first, both "Protect" objectives were
+   failed and the objective became "Get to the EVAC zone", the mission's lost path: the script ties its events to each
+   area, not to the order (F-339). The editor no longer offers the order; a project that sets it is warned
+   (`mission-hold-order`).
+
+No crash, no hang.

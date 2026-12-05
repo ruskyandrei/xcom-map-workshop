@@ -2993,19 +2993,19 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
   <li data-n="6"><b>A reinforcement point</b> (a red arrow), where a wave of EXALT comes in.</li>
   <li data-n="7"><b class="ui">Turns to capture</b>, 1 to 9: the turns EXALT must stand in the area unblocked to take
     it.</li>
-  <li data-n="8"><b class="ui">Order</b>: First or Second. Choosing one for this area gives the other area the other
-    place, in one undo step.</li>
-  <li data-n="9"><b class="ui">As the map has it</b> puts the area back where the map has it, with its group, its size
+  <li data-n="8"><b class="ui">As the map has it</b> puts the area back where the map has it, with its group, its size
     and its own values.</li>
-  <li data-n="10"><b>About:</b> what it is, what moves with it, what the game does with it, its box and the floor
-    tiles it takes in.</li>
+  <li data-n="9"><b>About:</b> what it is, what moves with it, what the game does with it, its box, the floor tiles it
+    takes in and which the mission opens first.</li>
 </ol>
 <ul>
   <li><b>A hold area</b> (a data recovery's) is drawn as its box. EXALT takes an area by standing in it for its turns
     with no XCOM unit there; a soldier standing in it blocks the hack. Click inside the box to pick it. Its white
     handles stretch a side in the Snap setting's steps, since the game reads the area as it stands; its arrows move it
-    with its group by whole tiles and levels. A data recovery keeps its two hold areas: they are moved, sized and
-    ordered, not copied or deleted.</li>
+    with its group by whole tiles and levels. A data recovery keeps its two hold areas, in their order: they are moved
+    and sized, not copied, deleted or put in the other order (the mission's script ties its events to each area, so
+    with the order swapped the mission is lost when EXALT takes the first). Tiles under a roof or a floor show faintly
+    through it.</li>
 </ul>
 <figure class="zoom">
   <img src="shots/exalt-arrays.webp" width="1080" height="675" alt="The EXALT view on the Liquor Store's covert extraction: the Views list open with its wave sets under the EXALT row, a radar array picked with its arrows and its panel, another array and reinforcement points round it">
@@ -3020,8 +3020,7 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
   <li data-n="3"><b>The picked radar array</b> with its arrows: they move it by whole tiles and levels.</li>
   <li data-n="4"><b>Another array</b> (a violet gem).</li>
   <li data-n="5"><b>One of the points</b> of the reinforcements it calls.</li>
-  <li data-n="6"><b class="ui">Array</b>: its number to the mission's script, and so the reinforcements it calls. The
-    title counts the level's arrays in their own order.</li>
+  <li data-n="6"><b class="ui">Array</b>: its number to the mission's script, and so the reinforcements it calls.</li>
   <li data-n="7"><b class="ui">Select its points</b> picks the points of those reinforcements, to move them as one.</li>
   <li data-n="8"><b class="ui">Copy</b> (<kbd>Ctrl</kbd>+<kbd>D</kbd>) and <b class="ui">Delete</b>
     (<kbd>Delete</kbd>).</li>
@@ -3953,7 +3952,7 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
         reinforcements come stay as the base map has them. Where things are can be changed: the squad's
         <a href="#landingzones">landing zones</a>, the aliens' pods, the Meld and the drop-in points in the
         <a href="#spawns">Spawns view</a>, and a data recovery's or covert extraction's parts in the
-        <a href="#exalt">EXALT view</a>, with a hold area's turns and order and an array's number. A drop-in point can
+        <a href="#exalt">EXALT view</a>, with a hold area's turns and an array's number. A drop-in point can
         be moved, not added.</li>
       <li><b>Pieces the mission script uses are best left where they are.</b> A piece marked
         <b class="ui">Mission script</b>, moved, builds, but the script goes on acting on the original; deleted, the
@@ -3964,8 +3963,9 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
         mission's own objects (a bomb and its power nodes, a data recovery's hold areas, the operative's and the
         reinforcement points) can be moved, but not copied or deleted; a radar array can be copied and deleted too:
         <a href="#mission-objects">what a mission adds</a>.</li>
-      <li><b>A data recovery keeps its two hold areas.</b> They are moved, sized and ordered; a third isn't
-        offered.</li>
+      <li><b>A data recovery keeps its two hold areas, in their order.</b> They are moved and sized; a third isn't
+        offered, and the order isn't changed: the mission's script ties its events to each area, so with the order
+        swapped the mission is lost when EXALT takes the first. Move the areas instead.</li>
       <li><b>A data recovery or covert extraction you add flies its intro to the map's own landing.</b> Every mission
         of the variant shares one intro, whose dropship lands at the map's landing 1: place the added mission's
         landing by it. Its panel notes a landing more than eight tiles away. <a href="#level-landing">More</a></li>

@@ -168,13 +168,6 @@ export function standingTiles(tiles, sz = 64) {
   }
   return tiles.filter(f => !tops.get(`${f.tile[0]},${f.tile[1]}`).some(z => z > f.location[2] && z - f.location[2] < sz));
 }
-/** The two hold areas' values after one is given place `sequence` (0 first, 1 second): it takes that place and the
- * others take the other (the script names two). volumes: [{o, sequence (now)}]; returns [{o, sequence}] for those whose
- * place changes. */
-export function holdOrder(volumes, picked, sequence) {
-  return volumes.map(v => ({ o: v.o, sequence: v.o.actor === picked ? sequence : 1 - sequence }))
-    .filter((v, k) => v.sequence !== volumes[k].sequence);
-}
 
 // ---------------------------------------------------------------- a donor's points onto the map (D-4)
 /** Why a point stands where it can't be used ('' where it can): off the map's grid, over no floor (its tile and the one
