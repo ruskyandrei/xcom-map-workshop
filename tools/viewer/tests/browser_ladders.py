@@ -12,6 +12,10 @@ browser_smoke.py --only ladders on a server of its own, never the main one.
   A quarter turn, Mirror X (its facing reflected, its height kept, one undo step) and a mirrored copy. Copy and paste
   make a second one alike; Select all of a kind takes both; Ctrl+G groups them; Delete and Ctrl+Z; the state read back
   holds both as they were. Off the map's floor, both its end marks are red and the sentence says there is no climb.
+- ladder-prefab (stage L4, on URB_Bar, a server with --projects): two saved as a prefab are kept as ladder records;
+  placed again each is as it was; the placed prefab's mirrored copy carries each to the mirrored place and facing; the
+  prefab builder picks one with its section and changes its animation, one undo step; one copied on the Bar is carried
+  to the Police Station and placed there by Ctrl+V.
 """
 import math
 
@@ -240,6 +244,130 @@ def check_ladders(browser, url, open_viewer):
     assert not ends['climbs'] and ends['why'] == ['foot', 'top'], ends
     assert page.evaluate(MARKS) == [RED, RED], page.evaluate(MARKS)
     assert page.locator('#ladderNote').inner_text() == 'No climb: there is no floor at its foot or its top.'
+    page.close()
+    assert not errors, errors
+    return result
+
+
+def place_ladder(page, at, yaw, height, kind='ladder'):
+    """An invisible ladder from the Add panel, then put at the game point `at` turned `yaw` (rotator units) with its
+    animation and height: its id."""
+    page.evaluate('viewer.select(null)')
+    keys(page, 'p')
+    page.locator('#libKind').select_option('Invisible')
+    page.locator('.libitem[data-id="invisible-ladder"]').click()
+    box = page.locator('#viewport > canvas').bounding_box()
+    cx, cy = box['x'] + box['width'] * 0.47, box['y'] + box['height'] * 0.55
+    page.mouse.move(cx, cy)
+    page.wait_for_function('viewer.placing()?.ghost.visible')
+    count = page.evaluate('viewer.roots.size')
+    page.mouse.click(cx, cy)
+    page.wait_for_function('n => viewer.roots.size === n + 1', arg=count)
+    keys(page, 'p')
+    lid = page.evaluate('viewer.gizmo.active')
+    page.evaluate('([l, yaw]) => viewer.gizmo.setPose(l, [0, yaw * 360 / 65536, 0])', [at, yaw])
+    page.evaluate('([id, l]) => viewer.setLadder(id, l)', [lid, dict(type=kind, height=height)])
+    return lid
+
+
+def check_ladder_prefab(browser, url, open_viewer):
+    """Invisible ladders in prefabs (stage L4; a server that saves: --projects): two on the Bar saved as a prefab, kept
+    as ladder records (schema 9); placed again, each as it was and where it was against the other; the placed prefab
+    mirrored by Shift+Alt+X carries each to the mirrored place and facing, its height and animation kept; the prefab
+    builder opens them, picks one with its section and changes its animation there as in a map, one undo step; one
+    copied on the Bar comes along to the Police Station and Ctrl+V places it there as it was."""
+    errors, result = [], {}
+    page = open_viewer(browser, url.split('?')[0] + '?map=URB_Bar', errors)
+    set_snap(page, 'off')
+    real = page.evaluate("""() => [...viewer.roots.values()].find(r => r.userData.source.actor === 'TheWorld.PersistentLevel.XComLadder_3').userData.source.location""")
+    a = place_ladder(page, [real[0], real[1] + 96, real[2]], 0, 384)
+    b = place_ladder(page, [real[0] - 192, real[1] - 96, real[2]], 16384, 200, 'pipe')
+    before = page.evaluate(RECORDS)
+    assert sorted((r['ladder']['type'], r['ladder']['height']) for r in before) == [('ladder', 384), ('pipe', 200)], before
+    page.evaluate('ids => viewer.gizmo.setSelection(ids, ids[0])', [a, b])
+    records = page.evaluate('() => { const r = viewer.prefabRecords(); return { pieces: r.pieces, left: r.left }; }')
+    assert records['left'] == [] and len(records['pieces']) == 2, records
+    saved = page.evaluate("async () => viewer.savePrefab('Ladder prefab check')")
+    doc = page.evaluate('id => viewer.prefabApi.load(id)', saved['id'])
+    assert doc['schemaVersion'] == 9, doc['schemaVersion']
+    kept = sorted(doc['pieces'], key=lambda p: p['ladder']['type'])
+    assert [set(p) for p in kept] == [{'actor', 'template', 'ladder', 'location', 'rotation'}] * 2, kept
+    assert [(p['template'], p['ladder'], p['rotation']) for p in kept] == [
+        (dict(kind='ladder', version=1), dict(type='ladder', height=384), [0, 0, 0]),
+        (dict(kind='ladder', version=1), dict(type='pipe', height=200), [0, 16384, 0])], kept
+    # placed again: each as it was, and where it was against the other
+    placed = page.evaluate("""async id => {
+      const T = await import('/vendor/three/three.module.js'), doc = await viewer.prefabApi.load(id), clip = await viewer.prefabClip(doc);
+      if (clip.left.length) return { left: clip.left };
+      await viewer.pasteSnapshot(clip, new T.Matrix4().makeTranslation(0, 0, 0));
+      return { ids: viewer.gizmo.picks().ids };
+    }""", saved['id'])
+    assert 'ids' in placed, placed
+    now = page.evaluate(RECORDS)
+    assert len(now) == 4, now
+    old = sorted(before, key=lambda r: r['ladder']['type'])
+    fresh = sorted((r for r in now if r['actor'] not in {x['actor'] for x in before}), key=lambda r: r['ladder']['type'])
+    assert [(r['ladder'], r['rotation'][1] % 65536) for r in fresh] == [(r['ladder'], r['rotation'][1] % 65536) for r in old], (fresh, old)
+    apart = lambda rs: [rs[1]['location'][k] - rs[0]['location'][k] for k in range(3)]      # noqa: E731
+    assert all(abs(u - v) < 1e-2 for u, v in zip(apart(fresh), apart(old))), (fresh, old)
+    # the placed prefab mirrored (a mirrored copy, Shift+Alt+X) across X: each ladder at the mirrored place and facing
+    # (the one facing along X is the active one, so the gizmo's X is the world's in either space)
+    ids = page.evaluate("""ids => ids.filter(id => viewer.ladderOf(id))
+      .sort((p, q) => viewer.roots.get(p).userData.source.rotation[1] - viewer.roots.get(q).userData.source.rotation[1])""", placed['ids'])
+    assert len(ids) == 2, ids
+    page.evaluate('ids => viewer.gizmo.setSelection(ids, ids[0])', ids)
+    pivot = page.evaluate('(() => { const f = viewer.gizmo.pivotFrame(); return [f.position.x, f.position.z, f.position.y]; })()')
+    keys(page, 'Shift+Alt+X')
+    after = page.evaluate(RECORDS)
+    assert len(after) == 6, after
+    copies = [r for r in after if r['actor'] not in {x['actor'] for x in now}]
+    for c in copies:
+        twin = next(r for r in fresh if r['ladder'] == c['ladder'])
+        assert abs(c['location'][0] - (2 * pivot[0] - twin['location'][0])) < 1e-2, (c, twin, pivot)
+        assert abs(c['location'][1] - twin['location'][1]) < 1e-2 and abs(c['location'][2] - twin['location'][2]) < 1e-2, (c, twin)
+        assert (c['rotation'][1] - (32768 - twin['rotation'][1])) % 65536 == 0, (c['rotation'], twin['rotation'])
+    assert sorted(c['ladder']['type'] for c in copies) == ['ladder', 'pipe'], copies
+    result['mirrored'] = sorted(c['rotation'][1] % 65536 for c in copies)
+    # the prefab builder: both drawn, one picked with its section, its animation changed as in a map, one undo step
+    builder = open_viewer(browser, url.split('?')[0] + f"?prefab={saved['id']}", errors)
+    builder.wait_for_function('viewer.builderMode && viewer.builderDocument().pieces.length === 2', timeout=120000)
+    pieces = builder.evaluate('viewer.builderDocument().pieces')
+    assert sorted(p['ladder']['type'] for p in pieces) == ['ladder', 'pipe'] and builder.evaluate('viewer.dirty()') is False, pieces
+    pid = builder.evaluate("() => [...viewer.roots.values()].find(r => r.userData.source.ladder?.type === 'pipe').userData.source.id")
+    builder.evaluate('id => viewer.select(id)', pid)
+    assert builder.locator('#details h2').inner_text() == 'Invisible ladder'
+    assert builder.locator('#ladderBox').is_visible() and builder.locator('#ladderType button.on').inner_text() == 'Drain pipe'
+    note = builder.locator('#ladderNote').inner_text()
+    assert note.startswith(('Soldiers climb it as a drain pipe', 'No climb')), note
+    builder.locator('#ladderType button[data-value="lift"]').click()
+    assert sorted(p['ladder']['type'] for p in builder.evaluate('viewer.builderDocument().pieces')) == ['ladder', 'lift']
+    assert builder.evaluate('viewer.dirty()') is True
+    keys(builder, 'Control+z')
+    assert sorted(p['ladder']['type'] for p in builder.evaluate('viewer.builderDocument().pieces')) == ['ladder', 'pipe']
+    result['builder note'] = note
+    builder.close()
+    page.evaluate('id => viewer.prefabApi.remove(id)', saved['id'])
+    # ---- the copy carried to another map: copied on the Bar, Ctrl+V on the Police Station places it as it was
+    page.evaluate('id => viewer.select(id)', a)
+    keys(page, 'Control+c')
+    page.evaluate('q => { void viewer.goTo(q); }', {'map': 'URB_PoliceStation'})
+    try: page.locator('#leaveDiscard').click(timeout=4000)
+    except Exception: pass      # (nothing unsaved: no question)
+    page.wait_for_function("new URLSearchParams(location.search).get('map') === 'URB_PoliceStation'", timeout=60000)
+    page.wait_for_function("window.viewer && document.querySelector('#loading').hidden", timeout=180000)
+    page.wait_for_timeout(500)
+    assert page.locator('#dragHint').inner_text() == 'The copy came along: Ctrl+V places it here', hint_of(page)
+    keys(page, 'Control+v')
+    page.wait_for_function('viewer.placing()', timeout=60000)
+    box = page.locator('#viewport > canvas').bounding_box()
+    point = (box['x'] + box['width'] * 0.5, box['y'] + box['height'] * 0.55)
+    page.mouse.move(*point)
+    page.wait_for_function('viewer.placing()?.ghost.visible', timeout=30000)
+    page.mouse.click(*point)
+    page.wait_for_function('!viewer.placing()', timeout=60000)
+    (carried,) = page.evaluate(RECORDS)
+    assert carried['ladder'] == dict(type='ladder', height=384) and carried['template'] == dict(kind='ladder', version=1), carried
+    result['carried'] = carried['location']
     page.close()
     assert not errors, errors
     return result

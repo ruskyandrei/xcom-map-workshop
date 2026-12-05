@@ -17,6 +17,7 @@ for folder in (TOOLS / 'viewer', TOOLS / 'bake', TOOLS / 'upk'):
         sys.path.append(str(folder))
 
 import compiler  # noqa: E402
+import ladder_edits  # noqa: E402
 from game_files import lwr_file  # noqa: E402
 from export import EXPORT_VERSION  # noqa: E402
 import library as piece_library  # noqa: E402
@@ -35,8 +36,8 @@ MAP = 'CB2_MP_Blank'
 OWN_GRID = [36, 36, 12]
 # a piece record's fields the compiler reads; a newer editor's field a prefab carries stays out of the test's project
 PIECE_FIELDS = ('actor', 'from', 'components', 'location', 'rotation', 'prefab', 'partner', 'tinted', 'recipe',
-                'template', 'light', 'cover', 'flags', 'kind', 'effect', 'sound', 'generated', 'blasts', 'breaksFurther',
-                'state', 'sizeBy')
+                'template', 'light', 'cover', 'ladder', 'flags', 'kind', 'effect', 'sound', 'generated', 'blasts',
+                'breaksFurther', 'state', 'sizeBy')
 # The backdrop (prefab plan 5.11): URB_TruckStop_EWI's sky dome (Skybox.Meshes.SkyDome with the noon sky, a hemisphere
 # 127,000 units across), centred on the stage at its ground, and the same dome turned over under it, so what shows
 # past the hidden ground is sky, not black.
@@ -160,6 +161,7 @@ def resolve_sources(snapshot, cache, game):
             kind, version = template['kind'], template['version']
             known = (piece['cover']['type'] in compiler.COVER_RECIPES.get(version, {}).get('heights', ())
                      if kind == 'cover'
+                     else version in ladder_edits.LADDER_RECIPES if kind == 'ladder'
                      else version in compiler.LIGHT_RECIPES.get(kind, {}))
             if not known:
                 gone.append(left('recipe-unsupported', f'{piece["actor"]} uses an unsupported {kind} recipe.',
@@ -377,16 +379,17 @@ def compile_stage(project, scene, library, ids, donors):
     # (a rotation rounded to whole rotation units, a 65,536th of a turn, is said nowhere: it changes nothing in the
     # game; the compiler's notes aren't listed either, only its warnings: 14 November 2026)
     for entity in report['entities']:
-        # what the map saves per tile for a piece of a grid family or a cover block needs its tile in the grid: only
-        # the rest may stick out into the allowance (prefab plan 5.6b)
+        # what the map saves per tile for a piece of a grid family, a cover block or an invisible ladder needs its tile
+        # in the grid: only the rest may stick out into the allowance (prefab plan 5.6b)
         family = entity.get('family') or compiler.CLASS_FAMILY.get(entity.get('actorClass'), 'other')
         if (entity.get('entity') in labels and entity.get('kind') == 'add' and entity.get('location')
-                and ('cover' in entity or compiler.FAMILIES.get(family, {}).get('grid'))):
+                and ('cover' in entity or 'ladder' in entity or compiler.FAMILIES.get(family, {}).get('grid'))):
             z = entity['location'][2] - ground
             if not -SLACK <= z < top:
+                what = 'a cover block' if 'cover' in entity else 'an invisible ladder' if 'ladder' in entity else f'a {family}'
                 warnings.append(issue('pivot-outside-grid', f'{labels[entity["entity"]]} stands at height {z:g}, outside '
-                                      f'the tile grid (0 to {top}): a {"cover block" if "cover" in entity else family} '
-                                      'has its tile in the grid, so there it gives no cover and can\'t be stood on.',
+                                      f'the tile grid (0 to {top}): {what} has its tile in the grid, so there '
+                                      + ('it climbs nowhere.' if 'ladder' in entity else 'it gives no cover and can\'t be stood on.'),
                                       actor=labels[entity['entity']]))
     if spec is not None:
         actors = {e['entity'] for e in report['entities'] if e['kind'] == 'add' or e.get('op') == 'add'}

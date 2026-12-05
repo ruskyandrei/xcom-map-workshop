@@ -108,6 +108,15 @@ def measure(document, library=None, *, resolved=None, recipes=None):
         if template.get('kind') in ('point', 'spot') or (not template and 'kind' in piece):
             # a light, an effect, a sound or a lens flare is where it stands: a sound's reach is no part of the footprint
             boxes.append((name, piece['location'] * 2))
+        elif template.get('kind') == 'ladder':
+            # an invisible ladder: the box mesh the Build makes for it (hidden_ladders.mesh_box), where it stands
+            import hidden_ladders
+            ladder = piece['ladder']
+            if not isinstance(ladder, dict) or not isinstance(ladder.get('height'), (int, float)) or isinstance(ladder.get('height'), bool):
+                unknown.append(name); continue
+            lo, hi = hidden_ladders.mesh_box(ladder['height'])
+            pts = np.array([[x, z, y, 1] for x, y, z in itertools.product((lo[0], hi[0]), (lo[1], hi[1]), (lo[2], hi[2]))])
+            boxes.append((name, extent(pts, matrix(piece['location'], piece['rotation']))))
         elif template.get('kind') == 'cover':
             recipe = COVER_RECIPES.get(template['version'])
             c = piece['cover']

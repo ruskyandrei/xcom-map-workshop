@@ -17,6 +17,8 @@ only. Every later editor reads schema 1 (plan D11).
                   from numbers, `generated`, and a broken copy's `blasts`, as a project's records have them)
                   | { actor, template: {kind: "cover", version}, cover, location,
                   rotation } | { actor, template: {kind: "spot" | "point", version}, light, location, rotation }
+                  | { actor, template: {kind: "ladder", version}, ladder: {type, height}, location, rotation } (schema
+                  9: an invisible ladder, as a project's added record has it)
                   | { actor, kind: "effect" | "sound", from, location, rotation, effect? | sound? } (schema 3: a copy
                   of a map's effect or ambient sound, with the values a project's record has)
                   | { actor, kind: "flare", from, location, rotation } (schema 3 too, since stage FX6b: a copy of a
@@ -46,6 +48,8 @@ paths.use('editor')
 # Build checks a placed prefab's records against
 from effect_edits import EFFECT_VALUE_KEYS  # noqa: E402
 from light_edits import LIGHT_KEYS  # noqa: E402
+# an invisible ladder's animations and the most height a record holds: the compiler's (its ladder family's)
+from ladder_edits import LADDER_MAX, LADDER_TYPES  # noqa: E402
 
 SCHEMA = 'xcom-map-workshop/prefab'
 # 2: a copied piece's flags (`flags`; piece flags plan). 3: effects and sounds (pieces with a `kind`; the effects and
@@ -281,6 +285,14 @@ def check_piece(piece, what):
                 cover = record(piece['cover'], ('width', 'length', 'type', 'height'), (), f'{what}\'s cover', True)
                 for key in ('width', 'length', 'height'): whole(cover[key], 1, 64, f'{what}\'s {key}')
             named(cover['type'], WORD, f'{what}\'s cover type')
+        elif kind == 'ladder':
+            # an invisible ladder (schema 9): its animation and its height, as the compiler takes them (whether it climbs
+            # is the compiler's, where it is placed)
+            record(piece, ('actor', 'template', 'ladder', 'location', 'rotation'), (), what)
+            ladder = record(piece['ladder'], ('type', 'height'), (), f'{what}\'s ladder', True)
+            if ladder['type'] not in LADDER_TYPES:
+                raise bad(f'{what}\'s animation is not {", ".join(LADDER_TYPES)}.')
+            if number(ladder['height'], LADDER_MAX, f'{what}\'s height') <= 0: raise bad(f'{what}\'s height is not over 0.')
         elif kind in LIGHT_KINDS:
             record(piece, ('actor', 'template', 'light', 'location', 'rotation'), (), what)
             # (a point light has no cones)

@@ -4811,7 +4811,7 @@ def check_library_flares(browser, url):
     prefab, = [p for p in listed if p['id'] == saved['id']]
     assert (prefab['pieces'], prefab['effects'], prefab['sounds'], prefab['flares']) == (0, 0, 0, 2), prefab
     doc = page.evaluate('id => viewer.prefabApi.load(id)', saved['id'])
-    assert doc['schemaVersion'] == 8 and all(sorted(p) == ['actor', 'from', 'kind', 'location', 'rotation'] and p['kind'] == 'flare' for p in doc['pieces']), doc['pieces']
+    assert doc['schemaVersion'] == 9 and all(sorted(p) == ['actor', 'from', 'kind', 'location', 'rotation'] and p['kind'] == 'flare' for p in doc['pieces']), doc['pieces']
     page.keyboard.press('p')
     choose(page, 'libScope', 'prefabs')
     page.wait_for_selector('#prefabList .libitem')
@@ -7349,6 +7349,10 @@ CHECKS = (
           "invisible ladders (on the Bar): the Add panel's, placed at a tile's middle; its section; beside the Bar's ladder it "
           "climbs, its top handle in Snap's steps from one storey up; the animations, a turn, Mirror, copy and paste, Select "
           'all of a kind, a group, Delete, the state read back; its ends red off the floor', when=ON_MAP, full=False),
+    Check('ladder-prefab', lambda c: __import__('browser_ladders').check_ladder_prefab(c.browser, c.page.url, open_viewer),
+          'invisible ladders kept through a prefab: saved as ladder records, placed again as they were, a mirrored copy of the '
+          'placed prefab at the mirrored places and facings, the builder changing one\'s animation, one carried to the Police '
+          'Station', needs=('projects',), full=False),
     Check('made-prefab', editing('made_prefab'), 'made pieces kept through a prefab', needs=('projects',), full=False),
     Check('modals', editing('modals'), 'dialogs keep the focus and the keys', full=False),
     Check('reset-all', editing('reset_all'), 'Reset all mends a broken piece', full=False),
@@ -7538,7 +7542,7 @@ ALL_RUNS = (
     dict(name='editing', map='URB_Bar', smoke=['--projects', '--only', 'made-prefab,modals,reset-all,draw-errors,look-undo,failed-reads,'
                                                                         'let-go,paste-buildings,squad-read,ladder-floor,small-defects,'
                                                                         'grid-panel,made-break,made-openings,rock-corner,select-kind,diagonal,'
-                                                                        'flags-gate,prepare-routes,car-part-delete']),
+                                                                        'flags-gate,prepare-routes,car-part-delete,ladders,ladder-prefab']),
     dict(name='documents', map='URB_Bar', smoke=['--projects', '--only', 'documents']),
     dict(name='controls', map='URB_Bar', smoke=['--projects', '--only', 'step-pick,step-views,carried-copy,same-controls,rail-lists,'
                                                                          'open-window,precache-pictures,car-parts']),

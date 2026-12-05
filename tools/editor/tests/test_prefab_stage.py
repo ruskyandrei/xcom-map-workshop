@@ -225,6 +225,28 @@ class StageTests(unittest.TestCase):
         self.assertEqual(project['buildings'][0]['floors'][0]['boxes'], [[192, -192, 0, 384, 0, 176]])
         self.assertEqual(project['stage'], dict(grid=[36, 36, 18], ground=True, hideGround=True))
 
+    def test_an_invisible_ladder_reaches_the_tests_project(self):
+        # the invisible ladder plan, stage L4: its record kept whole (template, ladder, pose), moved with the rest
+        ladder = dict(actor='Path', template=dict(kind='ladder', version=1), ladder=dict(type='lift', height=192),
+                      location=[48, 48, 0], rotation=[0, 16384, 0])
+        doc = snapshot(pieces=[ladder])
+        stage.validate_snapshot(doc)
+        left, records, targets, donors, notes = stage.resolve_sources(doc, None, None)
+        self.assertEqual((left['pieces'], notes), ([ladder], []))
+        scene = dict(name=stage.MAP, source=dict(sha256='a' * 64), exporterVersion=20, tileGrid=GRID)
+        with patch.object(stage, 'stock_overrides', return_value=[]):
+            project, ids = stage.make_project(left, scene, dict(grid=[36, 36], translation=[384, -192, 0]), targets, TEST)
+        (staged,) = project['added']
+        self.assertEqual({k: v for k, v in staged.items() if k not in ('id', 'actor')},
+                         dict(template=ladder['template'], ladder=ladder['ladder'], location=[432, -144, 0], rotation=ladder['rotation']))
+        self.assertEqual(ids['added']['Path'], staged['actor'])
+        self.assertIn('ladder', stage.PIECE_FIELDS)
+        # a recipe version the compiler doesn't make is left out and named
+        newer = dict(ladder, actor='Newer', template=dict(kind='ladder', version=99))
+        left, _, _, _, notes = stage.resolve_sources(snapshot(pieces=[ladder, newer]), None, None)
+        self.assertEqual(([p['actor'] for p in left['pieces']], [(n['code'], n['actor']) for n in notes]),
+                         (['Path'], [('recipe-unsupported', 'Newer')]))
+
     def test_made_pieces_and_a_broken_copy_reach_the_tests_project(self):
         # review finding 6: a prefab's made wall (its numbers, its own blasts) and a broken copy (its blasts, Breaks
         # further in battle) are built by Test in game as they are, not as their donors
@@ -367,10 +389,12 @@ class StageTests(unittest.TestCase):
         self.assertEqual([e['code'] for e in errors], ['compile-count'])
 
     def test_grid_pieces_and_cover_blocks_keep_their_pivot_in_the_grid(self):
-        ids = dict(added={'Door': 'D', 'Cover': 'C', 'Prop': 'P', 'High door': 'H'}, building={})
+        ids = dict(added={'Door': 'D', 'Cover': 'C', 'Prop': 'P', 'High door': 'H', 'Path': 'L'}, building={})
         entities = [
             dict(entity='D', kind='add', actorClass='XComInteractiveLevelActor', location=[0, 0, -64]),
             dict(entity='C', kind='add', actorClass='XComLevelActor', cover=dict(type='low'), location=[0, 0, 1152]),
+            # an invisible ladder (the compiler's entity names its ladder): its foot tile is in the grid too
+            dict(entity='L', kind='add', actorClass='XComLadder', ladder=dict(type='ladder', height=192), location=[0, 0, 1180]),
             dict(entity='P', kind='add', actorClass='XComLevelActor', location=[0, 0, -150]),
             dict(entity='H', kind='add', actorClass='XComInteractiveLevelActor', location=[0, 0, 1088]),
         ]
@@ -380,8 +404,10 @@ class StageTests(unittest.TestCase):
             _, errors, issues = stage.compile_stage(PROJECT, scene, None, ids, {})
         # (warnings since R1: they are built, and give no cover there)
         self.assertEqual((errors, sorted((e['code'], e['actor']) for e in issues)),
-                         ([], [('pivot-outside-grid', 'Cover'), ('pivot-outside-grid', 'Door')]))
-        # on a taller stage the cover block at 1,152 is in the grid
+                         ([], [('pivot-outside-grid', 'Cover'), ('pivot-outside-grid', 'Door'), ('pivot-outside-grid', 'Path')]))
+        self.assertIn('an invisible ladder has its tile in the grid, so there it climbs nowhere',
+                      next(e['message'] for e in issues if e['actor'] == 'Path'))
+        # on a taller stage the cover block at 1,152 and the ladder at 1,180 are in the grid
         with patch.object(stage.compiler, 'compile_project', return_value=(None, report)):
             _, _, issues = stage.compile_stage(dict(PROJECT, stage=dict(grid=[36, 36, 19])), scene, None, ids, {})
         self.assertEqual([e['actor'] for e in issues], ['Door'])

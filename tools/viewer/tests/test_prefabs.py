@@ -287,6 +287,30 @@ class StoreTests(unittest.TestCase):
         (card,) = self.store.list()
         self.assertEqual((saved['revision'], card['unknownFields']), (1, ['colour', 'cursor', 'height', 'note', 'roof']))
 
+    def test_an_invisible_ladder_is_kept_measured_and_checked(self):
+        # a piece of the ladder recipe (schema 9, the invisible ladder plan): its animation and height, as a project's
+        # added record has them and the compiler takes them (ladder_edits.py)
+        doc = prefab()
+        ladder = dict(actor=PL + 'InvisibleLadder_copy6', template=dict(kind='ladder', version=1),
+                      ladder=dict(type='pipe', height=256), location=[144, 48, 0], rotation=[0, 16384, 0])
+        doc['pieces'].append(ladder)
+        self.assertEqual(validate(doc, ID), [])
+        self.store.save(ID, doc, 0)
+        self.assertEqual(self.store.load(ID)['pieces'][-1], ladder)
+        self.assertEqual(self.store.list()[0]['pieces'], 5)
+        # its size: the box the Build makes for it (hidden_ladders.mesh_box: 16 to 48 ahead, 32 across, up to its
+        # height + 30), turned with it
+        from prefab_bounds import measure
+        size = measure(dict(doc, pieces=[ladder], groups=[], buildings=[]))
+        self.assertEqual((size['bounds'], size['unknown']), ([128, 64, 0, 160, 96, 286], []))
+        for path, value in ((['ladder', 'type'], 'rope'), (['ladder', 'type'], None), (['ladder', 'height'], 0),
+                            (['ladder', 'height'], -64), (['ladder', 'height'], 4096), (['ladder', 'height'], True),
+                            (['ladder', 'height'], '256'), (['ladder', 'height'], float('nan')), (['ladder', 'extra'], 1),
+                            (['ladder'], DROP), (['ladder'], [256]), (['template', 'version'], 0),
+                            (['from'], dict(package='URB_Bar', level='base', actor=PL + 'Wall_1')), (['cover'], dict(type='high'))):
+            with self.assertRaises(ProjectError, msg=(path, value)):
+                validate(changed(['pieces', 5] + path, value, doc), ID)
+
     def test_malformed_and_hostile_files_are_refused_whole(self):
         long = 'A' * 300
         cases = [

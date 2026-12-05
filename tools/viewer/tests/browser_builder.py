@@ -261,7 +261,7 @@ def check_real_sources(browser, url, box_id, screenshot=None):
     page.goto(base + '?prefab=new'); page.wait_for_function('window.viewer && document.querySelector("#loading").hidden')
     page.evaluate('viewer.showPieces(true)'); page.wait_for_function('viewer.library.ready()', timeout=120000)
     assert page.locator('#builderRecipes').count() == 0
-    for kind, rows in [('lights', ['Point Light', 'Spot Light']), ('Invisible', ['Cover block', 'Invisible floor'])]:
+    for kind, rows in [('lights', ['Point Light', 'Spot Light']), ('Invisible', ['Cover block', 'Invisible floor', 'Invisible ladder'])]:
         page.locator('#libAllKind').select_option(kind)
         assert page.locator('#libAllList .libitem strong').all_inner_texts() == rows
         page.wait_for_function("Array.from(document.querySelectorAll('#libAllList canvas')).every(c => c.dataset.drawn)")

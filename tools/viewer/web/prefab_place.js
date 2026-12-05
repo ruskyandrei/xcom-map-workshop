@@ -15,6 +15,7 @@
 import * as THREE from 'three';
 import { PL, TILE } from './constants.js';
 import { COVER_KIND } from './cover.js';
+import { LADDER_KIND, LADDER_VERSION } from './ladder_path.js';
 import { builder, builderMode, chooseToken, data, donorHashes, effectIndex, effectTemplates, families, foreignEffects,
          geometryCache, library, libraryRecords, nextChooseToken, pieces, prefabPictures, prefabTab, setClipboard } from './editor_state.js';
 import { recordName, savedValues } from './effects_rules.js';
@@ -28,7 +29,7 @@ import { plural, short, text } from './dom_words.js';
 export function createPrefabPlace({ $, BUSY_PIECES, actorPose, assetUrl, banner, boxMatrix, builderRecords, busy,
                                     busyPaint, busyStart, copyable, coverOf, coverVersion, effectTemplate,
                                     effectViewOnly, flashHint, ghostEdges, ghostLine, gltfLoader, goTo, gridNow, groupTree,
-                                    isForeignTarget, libraryTemplate, lightPose, lightsBlocked, linkOf, madeShape,
+                                    isForeignTarget, ladderOf, libraryTemplate, lightPose, lightsBlocked, linkOf, madeShape,
                                     mapChain, matrixBox, memberOf, movedMatrix, nextFrame, physicalBox, previewGroup,
                                     readEffectRecords, readLibraryRecords, recipeLight, recordId, rootName, saveBuilder,
                                     selectionGroup, snapshot, startPlacing, stopPlacing, templateFor, track,
@@ -108,6 +109,13 @@ export function createPrefabPlace({ $, BUSY_PIECES, actorPose, assetUrl, banner,
         names.set(actor, name); copied.push([memberOf(s), { added: name }]);
         pieces.push(recordOf({ form: 'cover', actor: name, template: { kind: COVER_KIND, version: coverVersion(s.added?.template?.version, s.cover.type) },
                                cover: s.cover, ...actorPose(s, placed) }, 'prefab'));
+        continue;
+      }
+      if (s.ladder) {       // an invisible ladder: its recipe, type and height, at its foot (the invisible ladder plan)
+        const name = `${from.actor}_copy${++n}`;
+        names.set(actor, name); copied.push([memberOf(s), { added: name }]);
+        pieces.push(recordOf({ form: 'ladder', actor: name, template: { kind: LADDER_KIND, version: s.added?.template?.version ?? LADDER_VERSION },
+                               ladder: s.ladder, ...actorPose(s, placed) }, 'prefab'));
         continue;
       }
       if (from.level !== 'base') { left.push(`${short(data.meshes[s.mesh].name)}: a piece of a level the mission streams in, not of a map`); continue; }
@@ -221,6 +229,10 @@ export function createPrefabPlace({ $, BUSY_PIECES, actorPose, assetUrl, banner,
         const source = coverOf(p), c = optionsOf(p, 'cover');
         if (!source) { left.push(`${short(c.actor)}: a cover block of a recipe this editor doesn't make`); continue; }
         entries.push({ source, matrix: new THREE.Matrix4().fromArray(source.matrix), unit: c.actor, key, link: c.prefab, partner: c.partner });
+      } else if (p.template?.kind === LADDER_KIND) {
+        const source = ladderOf(p), l = optionsOf(p, 'ladder');
+        if (!source) { left.push(`${short(l.actor)}: an invisible ladder of a recipe this editor doesn't make`); continue; }
+        entries.push({ source, matrix: new THREE.Matrix4().fromArray(source.matrix), unit: l.actor, key });
       } else if (p.template) {
         const l = optionsOf(p, 'light'), made = lightsBlocked() ? null : recipeLight(l.recipe, l.light, l.location, l.rotation);
         if (!made) { left.push(`${short(l.actor)}: a ${l.recipe.kind} light${lightsBlocked() ? ` (${lightsBlocked()})` : ', which this editor can\'t make yet'}`); continue; }

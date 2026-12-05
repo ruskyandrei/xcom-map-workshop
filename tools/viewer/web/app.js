@@ -484,7 +484,7 @@ const { choosePrefab, drawPrefabPictures, prefabClip, prefabPlacementProblem, pr
   // (made with the cover blocks, the Effects view and the clipboard, further down: called through, since they are not
   // made yet while this runs)
   boxMatrix: b => boxMatrix(b), coverOf: entity => coverOf(entity),
-  coverVersion: (version, type) => coverVersion(version, type), effectViewOnly: (o, cap) => effectViewOnly(o, cap),
+  coverVersion: (version, type) => coverVersion(version, type), ladderOf: entity => ladderOf(entity), effectViewOnly: (o, cap) => effectViewOnly(o, cap),
   groupTree: (copied, chainOf) => groupTree(copied, chainOf), linkOf: e => linkOf(e), mapChain: key => mapChain(key),
   matrixBox: matrix => matrixBox(matrix), previewGroup: (parts, override, frame) => previewGroup(parts, override, frame),
   snapshot: (selection, own) => snapshot(selection, own), startPlacing: (clip, entry) => startPlacing(clip, entry),
