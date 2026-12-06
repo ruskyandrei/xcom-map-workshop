@@ -83,6 +83,8 @@ def tidy_zone(z):
         out['other'] = z['other']
     if z.get('mission'):
         out['mission'] = spawns.zone_levels(z)
+    if z.get('flight'):
+        out['flight'] = z['flight']
     return out
 
 

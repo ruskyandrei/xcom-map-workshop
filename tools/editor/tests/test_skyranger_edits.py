@@ -1,5 +1,6 @@
 """The map's one Skyranger in the compiler (skyranger_edits.py; the Skyranger place plan, stage 1: S1, S2, S5 to S7,
-S9, S10): the lane it hands the Build and the report, on the compiler tests' cleared Bar with two landings."""
+S9, S10; stage 2: F1 to F3): the lane it hands the Build and the report, on the compiler tests' cleared Bar with two
+landings."""
 from pathlib import Path
 import sys
 import unittest
@@ -51,6 +52,12 @@ def lane(spec):
     return compiler.native_split(spec)[1].get('skyranger')
 
 
+def lane1(spec):
+    """The lane without stage 2's chain and end (SkyrangerChain looks at those)."""
+    got = lane(spec)
+    return got and {k: v for k, v in got.items() if k not in ('chain', 'end')}
+
+
 class SkyrangerLane(unittest.TestCase):
     def test_hidden_by_default_every_grounded_skyranger_goes(self):
         # S10: a project that says nothing of its Skyranger hides it after the landing: both landings' grounded
@@ -58,18 +65,19 @@ class SkyrangerLane(unittest.TestCase):
         s = two_landings()
         spec, report = compile_project(document(landingZones=ZONES), s)
         self.assertTrue(report['ok'], refused(report))
-        self.assertEqual(lane(spec), dict(shown=False, takenOut=['PrefabInstance_11', 'PrefabInstance_10'], intro=landed(False)))
-        self.assertEqual(report['skyranger'], dict(shown=False, flight=None, baseFlight='02', takenOut=['PrefabInstance_11', 'PrefabInstance_10'],
-                                                   place=dict(location=[720.0, -2970.0, 0.0], yaw=0, how='landing')))
+        self.assertEqual(lane1(spec), dict(shown=False, takenOut=['PrefabInstance_11', 'PrefabInstance_10'], intro=landed(False)))
+        self.assertEqual({k: v for k, v in report['skyranger'].items() if k != 'chain'},
+                         dict(shown=False, flight=None, baseFlight='02', takenOut=['PrefabInstance_11', 'PrefabInstance_10'],
+                              place=dict(location=[720.0, -2970.0, 0.0], yaw=0, how='landing')))
         out = next(d for d in report['notes'] if d['code'] == 'skyranger-out')
         self.assertEqual(out['prefabs'], ['PrefabInstance_11', 'PrefabInstance_10'])
         self.assertIn('hidden after the landing', out['message'])
         self.assertEqual(warned(report, 'skyranger'), [])
         # the same with no landing zones at all, and with `shown: false` said
         spec, _ = compile_project(document(), s)
-        self.assertEqual(lane(spec)['takenOut'], ['PrefabInstance_11', 'PrefabInstance_10'])
+        self.assertEqual(lane1(spec)['takenOut'], ['PrefabInstance_11', 'PrefabInstance_10'])
         spec, _ = compile_project(document(landingZones=ZONES, skyranger=dict(shown=False)), s)
-        self.assertEqual(lane(spec), dict(shown=False, takenOut=['PrefabInstance_11', 'PrefabInstance_10'], intro=landed(False)))
+        self.assertEqual(lane1(spec), dict(shown=False, takenOut=['PrefabInstance_11', 'PrefabInstance_10'], intro=landed(False)))
 
     def test_a_grounded_skyranger_by_no_landing_goes_too(self):
         # (the Codex review) export 58's `skyrangers` lists every grounded Skyranger, one by no landing too
@@ -94,27 +102,27 @@ class SkyrangerLane(unittest.TestCase):
         spec, report = compile_project(document(landingZones=ZONES, skyranger=dict(shown=True)), s)
         self.assertTrue(report['ok'], refused(report))
         # (kept, every group's flight lands at it: one ship, the Codex review)
-        self.assertEqual(lane(spec), dict(shown=True, takenOut=['PrefabInstance_10'], keep='PrefabInstance_11', intro=landed(True)))
+        self.assertEqual(lane1(spec), dict(shown=True, takenOut=['PrefabInstance_10'], keep='PrefabInstance_11', intro=landed(True)))
         self.assertEqual(report['skyranger']['keep'], 'PrefabInstance_11')
         self.assertIn("but landing 1's, which stays", next(d for d in report['notes'] if d['code'] == 'skyranger-out')['message'])
         # a map of one landing: nothing goes, the one kept
         s['landings'] = s['landings'][:1]
         spec, report = compile_project(document(landingZones=ZONES[:1], skyranger=dict(shown=True)), s)
-        self.assertEqual(lane(spec), dict(shown=True, takenOut=[], keep='PrefabInstance_11', intro=landed(True)))
+        self.assertEqual(lane1(spec), dict(shown=True, takenOut=[], keep='PrefabInstance_11', intro=landed(True)))
         self.assertNotIn('skyranger-out', noted(report))
 
     def test_a_place_set_by_hand_and_a_flight_go_to_the_build(self):
         s = two_landings()
         sky = dict(PLACE, flight='05', shown=True)
         spec, report = compile_project(document(landingZones=ZONES, skyranger=sky), s)
-        self.assertEqual(lane(spec), dict(shown=True, takenOut=['PrefabInstance_10'], keep='PrefabInstance_11',
+        self.assertEqual(lane1(spec), dict(shown=True, takenOut=['PrefabInstance_10'], keep='PrefabInstance_11',
                                           place=dict(location=[1500, 600, 0], yaw=0), flight='05',
                                           intro=landed(True, (1500.0, 600.0, 0.0))))
         self.assertEqual(report['skyranger']['place'], dict(location=[1500, 600, 0], yaw=0, how='hand'))
         self.assertEqual((report['skyranger']['flight'], report['skyranger']['baseFlight']), ('05', '02'))
         # hidden, with a place and a flight: the intro lands there (place_all) and its end takes the ship away
         spec, _ = compile_project(document(landingZones=ZONES, skyranger=dict(PLACE, flight='05')), s)
-        self.assertEqual(lane(spec), dict(shown=False, takenOut=['PrefabInstance_11', 'PrefabInstance_10'],
+        self.assertEqual(lane1(spec), dict(shown=False, takenOut=['PrefabInstance_11', 'PrefabInstance_10'],
                                           place=dict(location=[1500, 600, 0], yaw=0), flight='05',
                                           intro=landed(True, (1500.0, 600.0, 0.0))))
 
@@ -125,7 +133,7 @@ class SkyrangerLane(unittest.TestCase):
                 spec, report = compile_project(document(landingZones=ZONES, skyranger=bad), s)
                 self.assertTrue(report['ok'])
                 self.assertIn('skyranger-shape', [d['code'] for d in report['leftOut']])
-                self.assertEqual(lane(spec), dict(shown=False, takenOut=['PrefabInstance_11', 'PrefabInstance_10'],
+                self.assertEqual(lane1(spec), dict(shown=False, takenOut=['PrefabInstance_11', 'PrefabInstance_10'],
                                                   intro=landed(False)))
 
     def test_no_grounded_skyranger(self):
@@ -133,18 +141,121 @@ class SkyrangerLane(unittest.TestCase):
         s = two_landings()
         for landing in s['landings']:
             landing.pop('skyranger')
-        spec, report = compile_project(document(landingZones=ZONES), s)
-        self.assertIsNone(lane(spec))
+        spec, report = compile_project(document(landingZones=ZONES[:1]), s)
+        # (nothing but the chain's zone 1 at that place: the map's intro picks its place by the group, F-356)
+        self.assertEqual(lane1(spec), dict(shown=False, takenOut=[], intro=landed(False)))
         self.assertEqual(report['skyranger']['place'], dict(location=[720.0, -2970.0, 0.0], yaw=0, how='flight'))
+        # (landing 2's zone: the intro's place for group 0 carried behind it, as landing 1's grounded one would be)
+        spec, report = compile_project(document(landingZones=ZONES), s)
+        self.assertEqual([(c['zone'], c['location']) for c in lane(spec)['chain']],
+                         [('z1', [720.0, -2970.0, 0.0]), ('z2', [-1199.0, -691.0, 0.0])])
         self.assertNotIn('skyranger-out', noted(report))
         # kept on such a map there is none to keep, but the intro's ship stays: the lane says shown
         spec, report = compile_project(document(landingZones=ZONES, skyranger=dict(shown=True)), s)
-        self.assertEqual(lane(spec), dict(shown=True, takenOut=[], intro=landed(True)))
+        self.assertEqual(lane1(spec), dict(shown=True, takenOut=[], intro=landed(True)))
         # and neither a grounded Skyranger nor a flight place: no place, no warning
         s.pop('intro')
         spec, report = compile_project(document(landingZones=ZONES), s)
         self.assertNotIn('place', report['skyranger'])
         self.assertEqual(warned(report, 'skyranger') + noted(report, 'skyranger'), [])
+
+
+class SkyrangerChain(unittest.TestCase):
+    """Stage 2 (F1 to F3; F-356): the zones Long War lands at by a line with an evac, each with the box round the
+    volume the mutator spawns for its line (written half a unit higher), where its flight lands (the Skyranger place
+    for zone 1, else the game's own layout behind it: landing 1's grounded Skyranger carried) and its own flight; the
+    Skyranger place at the intro's end while it is kept."""
+    # z1 (719, -1681, 64) facing north holds landing 1: its line's volume at (719, -1728, 96.5), its flight the
+    # Skyranger place (landing 1's grounded Skyranger), the case's own flight
+    Z1 = dict(zone='z1', box=[671.0, 767.0, -1776.0, -1680.0, 96.25, 96.75], location=[720.0, -2970.0, 0.0], yaw=0)
+    # z2's frame (-1199, 599, 0) facing north: its line's volume at (-1199, 552, 96.5); landing 1's Skyranger, 1,290
+    # south of its frame, 1,290 south of z2's
+    Z2 = dict(zone='z2', box=[-1247.0, -1151.0, 504.0, 600.0, 96.25, 96.75], location=[-1199.0, -691.0, 0.0], yaw=0)
+
+    def test_every_zone_long_war_lands_at_by_its_line(self):
+        s = two_landings()
+        spec, report = compile_project(document(landingZones=ZONES), s)
+        self.assertTrue(report['ok'], refused(report))
+        self.assertEqual(lane(spec)['chain'], [self.Z1, self.Z2])
+        self.assertEqual(report['skyranger']['chain'], [self.Z1, self.Z2])
+        self.assertNotIn('end', lane(spec))                  # (hidden: the ship leaves with the intro, wherever it landed)
+        # a zone's own flight goes with it; zone 1's lands at the Skyranger with the Skyranger's
+        zones = [dict(ZONES[0], flight='03'), dict(ZONES[1], flight='05')]
+        spec, _ = compile_project(document(landingZones=zones), s)
+        self.assertEqual(lane(spec)['chain'], [self.Z1, dict(self.Z2, flight='05')])
+        # one zone: zone 1's alone, for this map's intro picks its place by the group, which a Long War campaign
+        # takes from the map's play count
+        spec, report = compile_project(document(landingZones=ZONES[:1]), s)
+        self.assertEqual(lane(spec)['chain'], [self.Z1])
+        # with no zones of the project's: the map's own lines, as written, and no chain
+        spec, report = compile_project(document(), s)
+        self.assertNotIn('chain', lane(spec) or {})
+
+    def test_zone_1_on_a_map_whose_intro_has_one_place(self):
+        # the case leads straight to its place, where what falls through lands: no entry for zone 1, the others kept
+        s = two_landings()
+        s['intro']['places'] = [dict(s['intro']['places'][1], group=None)]
+        spec, _ = compile_project(document(landingZones=ZONES), s)
+        self.assertEqual([c['zone'] for c in lane(spec)['chain']], ['z2'])
+        spec, report = compile_project(document(landingZones=ZONES[:1]), s)
+        self.assertNotIn('chain', lane(spec))
+        self.assertNotIn('chain', report['skyranger'])
+
+    def test_zone_1_wherever_it_is_in_the_list(self):
+        s = two_landings()
+        first = dict(ZONE, id='lwr', location=[-1199, 599, 64])           # Long War's line alone, listed first
+        spec, report = compile_project(document(landingZones=[first, dict(ZONE, id='z1', ew=True)]), s)
+        chain = {c['zone']: c for c in lane(spec)['chain']}
+        self.assertEqual(list(chain), ['lwr', 'z1'])
+        self.assertEqual(chain['z1']['location'], [720.0, -2970.0, 0.0])
+        self.assertEqual(chain['lwr']['location'], [-1199.0, -691.0, 0.0])
+
+    def test_only_zones_long_war_lands_at_by_a_line_with_an_evac(self):
+        s = two_landings()
+        z3 = dict(ZONE, id='z3', location=[2639, 599, 64])
+        for zone, there in ((dict(z3, lwr=False), False), (dict(z3, lwr=False, mission=['DLC1_1_LowFriends']), False),
+                            (dict(z3, kind='default'), False), (dict(z3, kind='noEvac'), False),
+                            (dict(z3, kind='inside'), True), (dict(z3, mission=['DLC1_1_LowFriends']), True)):
+            spec, report = compile_project(document(landingZones=ZONES + [zone]), s)
+            self.assertEqual('z3' in [c['zone'] for c in lane(spec)['chain']], there, zone)
+        # plain EW's mark alone: no line, no entry (plain EW's group picks its place, as stage 1 has it)
+        spec, _ = compile_project(document(landingZones=[ZONES[0], dict(ZONES[1], lwr=False)]), s)
+        self.assertEqual([c['zone'] for c in lane(spec)['chain']], ['z1'])
+
+    def test_a_zone_whose_box_holds_a_volume_plain_ew_plays_is_left_out(self):
+        # landing 2's own volume where the map has it, (-1199, 552, 96): a Long War zone half a unit under z2 has its
+        # line's volume there, which the intro could not tell from plain EW's
+        s = two_landings()
+        s['landings'][1]['actors'].append(dict(role='volume', path=PL + 'XComBuildingVolume_9', actorClass='XComBuildingVolume',
+                                               savesRotation=True, location=[-1199.0, 552.0, 96.0], rotation=[0, 0, 0]))
+        low = dict(ZONE, id='z3', location=[-1199, 599, 63.5])
+        spec, report = compile_project(document(landingZones=ZONES + [low]), s)
+        self.assertEqual([c['zone'] for c in lane(spec)['chain']], ['z1', 'z2'])
+        note = next(d for d in report['notes'] if d['code'] == 'zone-flight-plain-ew')
+        self.assertEqual(note['zones'], [3])
+        self.assertIn("landing 2's does under plain EW", note['message'])
+        self.assertNotIn('zone-flight-plain-ew', warned(report))
+
+    def test_kept_the_ship_ends_at_the_skyranger_place(self):
+        s = two_landings()
+        spec, report = compile_project(document(landingZones=ZONES, skyranger=dict(shown=True)), s)
+        self.assertEqual(lane(spec)['end'], dict(location=[720.0, -2970.0, 0.0], yaw=0))
+        self.assertEqual(report['skyranger']['end'], dict(location=[720.0, -2970.0, 0.0], yaw=0))
+        spec, _ = compile_project(document(landingZones=ZONES, skyranger=dict(PLACE, yaw=16384, shown=True)), s)
+        self.assertEqual(lane(spec)['end'], dict(location=[1500, 600, 0], yaw=16384))
+        # one zone, kept: its flight lands at the place already, and no end is written
+        spec, _ = compile_project(document(landingZones=ZONES[:1], skyranger=dict(shown=True)), s)
+        self.assertEqual([c['zone'] for c in lane(spec)['chain']], ['z1'])
+        self.assertNotIn('end', lane(spec))
+
+    def test_a_flight_place_in_pieces_is_a_note(self):
+        s = two_landings()
+        crate = add('XComLevelActor_2', 1, (-1199, -691, 0))
+        _, report = compile_project(document(added=[crate], landingZones=ZONES), s)
+        blocked = next(d for d in report['notes'] if d['code'] == 'zone-flight-blocked')
+        self.assertEqual((blocked['zones'], blocked['pieces']), ([2], ['XComLevelActor_2_copy1']))
+        self.assertIn('landing zone 2', blocked['message'])
+        self.assertNotIn('zone-flight-blocked', warned(report))
 
 
 class SkyrangerChecks(unittest.TestCase):

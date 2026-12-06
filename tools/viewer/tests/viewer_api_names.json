@@ -302,8 +302,10 @@
   "wallState",
   "wave",
   "world",
+  "zoneFlight",
   "zoneGizmo",
   "zoneHit",
+  "zoneMarks",
   "zones",
   "zonesOn"
  ],
@@ -610,8 +612,10 @@
   "wallState",
   "wave",
   "world",
+  "zoneFlight",
   "zoneGizmo",
   "zoneHit",
+  "zoneMarks",
   "zones",
   "zonesOn"
  ],
@@ -918,8 +922,10 @@
   "wallState",
   "wave",
   "world",
+  "zoneFlight",
   "zoneGizmo",
   "zoneHit",
+  "zoneMarks",
   "zones",
   "zonesOn"
  ]

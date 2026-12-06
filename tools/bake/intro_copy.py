@@ -49,13 +49,22 @@ A map pack carries one copy of each intro for all its maps (`pack_copy`, written
 the game's intro with, in each Switch String that has a case for a map's base map, one more case right after it, the
 map's own name, whose output link is the base case's (the same actions). The base map's own case stays. Maps of one
 base share its flight places, so each map's moved, filled or placed places (its build's report names the actions;
-their values are read from the build's own copy), its flights (the remote events its places fire) and whether its end
-unloads the intro go into the pack's copy, and a map that differs from another's there in any of them keeps its own
-copy. The pack's copy's end names the pack's copy.
+their values are read from the build's own copy) and its flights (the remote events its places fire) go into the
+pack's copy; a map whose places or flights differ from another's there gets a branch of its own (clones of its case's
+Set Locations and remote events, intro_chain.own_branch), and where the maps' ends differ (one unloads the intro,
+another keeps its ship) a switch on the map's name picks each one's (intro_chain.write_ends). The pack's copy's end
+names the pack's copy.
+
+The Skyranger place plan's stage 2 (`chain`, `end`: tools/bake/intro_chain.py): a chain of new Kismet nodes in front of
+the variant's case picks the flight by where Long War's evac volume stands (F-356), each zone's own place and flight,
+the case's own place (the Skyranger's) where no zone holds it; and with the Skyranger kept, a Set Location at the
+intro's end puts the ship that landed at a zone at the Skyranger place. A pack's copy writes each map's chain behind its own
+case, read from its build's own copy (intro_chain.copy_chain, copy_end).
 
   python -B tools/bake/intro_copy.py <intro.upk> <copy.upk> <base map> <variant> [--report report.json]
-                                     [--landing-moves moves.json] [--map <map.upk>] [--place x,y,z,yaw]
-                                     [--flight 01..08] [--keep-ship] [--no-level-names]
+                                     [--landing-moves moves.json] [--map <map.upk>] [--place=x,y,z,yaw]
+                                     [--first-place=x,y,z,yaw] [--flight 01..08] [--keep-ship] [--no-level-names]
+                                     [--chain chain.json [--end=x,y,z,yaw]]
 """
 import argparse
 import json
@@ -434,7 +443,7 @@ def name_levels(g, p, original, copy, unload=True):
 
 
 def make(src, dst, base, variant, moves=None, map_path=None, levels=True, unload=True, place=None, flight=None,
-         first_place=None):
+         first_place=None, chain=None, end=None):
     """Writes the copy; returns its report: each switch whose entries named `base`, and where. When no switch names
     `base` (the intro has no landing of its own for that map), nothing is written and `copy` is None: the variant
     streams the original, as its base map does. `moves`: the map's own landings the project moves
@@ -447,7 +456,10 @@ def make(src, dst, base, variant, moves=None, map_path=None, levels=True, unload
     `placed`). `first_place`: (location, yaw), the Skyranger's place written into the first group's flight place
     alone (the group Long War plays, F-97), after the fill and the moves have put the others (report: `placed`): the
     intro lands where the editor draws the Skyranger (the Codex review). `flight`: '01' to '08', the flight every
-    place of the base map plays (set_flights; report: `flights`)."""
+    place of the base map plays (set_flights; report: `flights`). `chain`: the zones whose squad the flight lands
+    behind (the compiler's skyranger lane `chain`: stage 2, intro_chain.write_chain; report: `chain`), `end`:
+    (location, yaw), where the intro's end puts the ship, the chain written (intro_chain.write_end; report: `end`).
+    The chain and the end are read back before the copy is kept."""
     src, dst = Path(src), Path(dst)
     if dst.stem.lower() == src.stem.lower():
         raise ValueError('the copy needs a name of its own')
@@ -473,11 +485,23 @@ def make(src, dst, base, variant, moves=None, map_path=None, levels=True, unload
         report['placed'] = place_all(g, p, base, first_place[0], first_place[1], groups={None, 0})
     if flight and renamed:
         report['flights'] = set_flights(g, p, base, flight)
+    if chain and renamed:
+        # (after the places and flights: the zones' nodes clone the case's, with what those wrote)
+        import intro_chain
+        report['chain'] = intro_chain.write_chain(g, p, variant, chain)
+        if end and any('left' not in r for r in report['chain']):
+            report['end'] = intro_chain.write_end(g, p, end[0], end[1])
     if levels and renamed:
         report['levels'] = name_levels(g, p, src.stem, dst.stem, unload=unload)
     if renamed:
         dst.parent.mkdir(parents=True, exist_ok=True)
         g.write(str(dst))
+        if report.get('chain'):
+            try:
+                intro_chain.check_copy(dst, variant, report['chain'], report.get('end'))
+            except Exception:
+                dst.unlink()                     # no copy that failed its check is left behind
+                raise
         report['copy'] = str(dst)
     return report
 
@@ -579,24 +603,29 @@ def flight_places(copy, actions):
 
 def pack_copy(src, dst, maps):
     """A map pack's one copy of the intro `src` for several maps (see the module notes). `maps`: [dict(base, variant,
-    places={action: (location, rotation)}, flights={event: remote event}, unload=True)] in order (`unload` false: a map
-    whose Skyranger is kept, whose end leaves the intro loaded). A map is left out (it keeps its own copy) when no case
-    names its base, when an action or event of its own is not in the intro, or when its base's flight places, its
-    flights or its unload would differ from a map's already in. Returns dict(copy (None when no map is in),
+    places={action: (location, rotation)}, flights={event: remote event}, unload=True, chain=[], end=None)] in order
+    (`unload` false: a map whose Skyranger is kept, whose end leaves the intro loaded; `chain`: the zones its flight
+    lands behind, intro_chain.copy_chain; `end`: where its end puts the ship, intro_chain.copy_end). Maps of one base
+    share its flight places and flights; a map whose places or flights differ from those already in gets a branch of
+    its own (intro_chain.own_branch), a map with a chain its chain in front of its case (the Skyranger place plan,
+    stage 2), and where the maps' ends differ a switch on the map's name picks each one's (intro_chain.write_ends). A
+    map is left out (it keeps its own copy) when no case names its base, when an action or event of its own is not in
+    the intro, or when its own nodes can't be made. Returns dict(copy (None when no map is in),
     cases=[{variant, base, switches}], places=[{action, location, rotation, variants}], flights=[{event, flight,
-    variants}], levels (name_levels' rows), left=[{variant, base, why}]). The copy is read back before it is kept."""
+    variants}], own=[{variant, switches}], chains=[{variant, rows}], ends (write_ends' row, or None), made (the objects
+    added), levels (name_levels' rows), left=[{variant, base, why}]). The copy is read back before it is kept."""
+    import intro_chain
     src, dst = Path(src), Path(dst)
     if dst.stem.lower() == src.stem.lower():
         raise ValueError('the copy needs a name of its own')
     p = lighting.Package(src)
     ops = {name.split('.')[-1]: i for name, i in p.by_name.items() if '.Main_Sequence.' in name}
     named = [t for *_, entries in switches(p) for _, t in entries]
-    report = dict(source=str(src), copy=None, cases=[], places=[], flights=[], left=[])
-    taken, flown, fired = [], {}, {}             # the maps in, each action's place there (None: the intro's own), each event's flight
-    unloads = set()                              # whether the maps in unload the intro at its end
+    report = dict(source=str(src), copy=None, cases=[], places=[], flights=[], own=[], chains=[], ends=None, made=0,
+                  left=[])
+    taken, flown, fired = [], {}, {}             # the maps in, each shared action's place there (None: the intro's own), each event's flight
     for m in maps:
         base, variant, places, flights = m['base'], m['variant'], m.get('places') or {}, m.get('flights') or {}
-        unload = m.get('unload', True) is not False
         if not any(same_map(t, base) for t in named):
             report['left'].append(dict(variant=variant, base=base, why='the intro has no case for %s' % base))
             continue
@@ -609,31 +638,23 @@ def pack_copy(src, dst, maps):
         flight.update({ops[a]: (list(v[0]), list(v[1])) for a, v in places.items()})
         events = {ops[a['event']]: None for a in mine if a.get('event') in ops}
         events.update({ops[e]: v for e, v in flights.items()})
-        clash = next((t for t in taken if any(i in t['flight'] and t['flight'][i] != v for i, v in flight.items())), None)
-        if clash is not None:
-            report['left'].append(dict(variant=variant, base=base, why='its landing flies otherwise than %s\'s'
-                                       % clash['variant']))
-            continue
-        clash = next((t for t in taken if any(i in t['events'] and t['events'][i] != v for i, v in events.items())), None)
-        if clash is not None:
-            report['left'].append(dict(variant=variant, base=base, why='its landing plays another flight than %s\'s'
-                                       % clash['variant']))
-            continue
-        if unloads and unload not in unloads:
-            report['left'].append(dict(variant=variant, base=base, why='its Skyranger %s on the map after the landing, '
-                                       'and %s\'s %s' % ('stays' if not unload else 'leaves', taken[0]['variant'],
-                                                          'leaves' if not unload else 'stays')))
-            continue
-        unloads.add(unload)
-        taken.append(dict(base=base, variant=variant, flight=flight, events=events))
-        for i, v in flight.items():
-            flown.setdefault(i, (v, []))[1].append(variant)
-        for i, v in events.items():
-            fired.setdefault(i, (v, []))[1].append(variant)
+        shared = [x for x in taken if not x['own']]
+        own = any(any(i in x['flight'] and x['flight'][i] != v for i, v in flight.items()) or
+                  any(i in x['events'] and x['events'][i] != v for i, v in events.items()) for x in shared)
+        # (how its intro ends: the ship put at its place, the intro unloaded, or left)
+        ending = m['end'] if m.get('end') else (True if m.get('unload', True) is not False else None)
+        taken.append(dict(base=base, variant=variant, flight=flight, events=events, own=own, chain=m.get('chain') or [],
+                          ending=ending))
+        if not own:
+            for i, v in flight.items():
+                flown.setdefault(i, (v, []))[1].append(variant)
+            for i, v in events.items():
+                fired.setdefault(i, (v, []))[1].append(variant)
     if not taken:
         return report
     g = package_grow.Grower(str(src))
-    added = add_cases(g, p, [(t['base'], t['variant']) for t in taken])
+    before = len(g.entries)
+    added = add_cases(g, p, [(x['base'], x['variant']) for x in taken])
     w = native_copy.Walker(p, g)
     for i, (v, variants) in sorted(flown.items()):
         if v is None:
@@ -650,9 +671,39 @@ def pack_copy(src, dst, maps):
         data[at:at + 8] = struct.pack('<ii', g.name(base_name), number)
         g.relocate(i, bytes(data))
         report['flights'].append(dict(event=p.name(i).split('.')[-1], flight=v, variants=variants))
-    report['levels'] = name_levels(g, p, src.stem, dst.stem, unload=unloads != {False})
-    report['cases'] = [dict(variant=t['variant'], base=t['base'], switches=[s.split('.')[-1] for s in added[t['variant']]])
-                       for t in taken]
+    # each map's own nodes: its branch where it differs (its case, or its chain's last miss, led there), its chain
+    for x in taken:
+        branch = None
+        if x['own']:
+            nodes, made = intro_chain.Nodes(g, p), {}
+            mine = {i: v for i, v in x['flight'].items() if v is not None}
+            fires = {i: v for i, v in x['events'].items() if v}
+
+            def branch(first, nodes=nodes, made=made, mine=mine, fires=fires):
+                if first not in made:
+                    made[first] = intro_chain.own_branch(nodes, first, mine, fires)
+                return made[first]
+        if x['chain']:
+            rows = intro_chain.write_chain(g, p, x['variant'], x['chain'], fallback_of=branch)
+            report['chains'].append(dict(variant=x['variant'], rows=rows))
+        if x['own']:
+            # (a case its chain leads from already falls through to the branch)
+            switched = [r['switch'] for r in report['chains'][-1]['rows'] if 'left' not in r] if x['chain'] else []
+            switched += intro_chain.relink_case(g, p, x['variant'], branch)
+            nodes.list_new()
+            report['own'].append(dict(variant=x['variant'], switches=switched))
+    endings = [x['ending'] for x in taken]
+    if all(e == endings[0] for e in endings):
+        if isinstance(endings[0], dict):
+            report['ends'] = intro_chain.write_end(g, p, endings[0]['location'], endings[0]['yaw'])
+        unload = endings[0] is True
+    else:
+        report['ends'] = intro_chain.write_ends(g, p, [(x['variant'], x['ending']) for x in taken])
+        unload = True                            # (the unload is reached by the maps that unload and by Default only)
+    report['levels'] = name_levels(g, p, src.stem, dst.stem, unload=unload)
+    report['made'] = len(g.entries) - before
+    report['cases'] = [dict(variant=x['variant'], base=x['base'], switches=[s.split('.')[-1] for s in added[x['variant']]])
+                       for x in taken]
     dst.parent.mkdir(parents=True, exist_ok=True)
     g.write(str(dst))
     try:
@@ -666,11 +717,15 @@ def pack_copy(src, dst, maps):
 
 def check_pack_copy(dst, source, report):
     """The written copy read back: every switch's cases and outputs as many; each map's case in exactly the switches
-    that have its base's case, right after it, with the base case's output; each place written; as many objects as the
-    intro has."""
+    that have its base's case, right after it, with the base case's output (a map with its own branch or a chain: its
+    own); each place written; each chain as written (intro_chain.check_copy); the ends' switch with a case for each
+    map; as many objects as the intro has and those made."""
+    import intro_chain
     q = lighting.Package(dst)
-    if len(q.exports) != len(source.exports):
-        raise ValueError('the copy has %d objects, the intro %d' % (len(q.exports), len(source.exports)))
+    if len(q.exports) != len(source.exports) + report.get('made', 0):
+        raise ValueError('the copy has %d objects, the intro %d and %d made' % (len(q.exports), len(source.exports),
+                                                                             report.get('made', 0)))
+    own = {o['variant'] for o in report.get('own') or []} | {c['variant'] for c in report.get('chains') or []}
     w = native_copy.Walker(q)
     for i, data, _, _, entries in switches(q):
         e = q.exports[i - 1]
@@ -680,12 +735,16 @@ def check_pack_copy(dst, source, report):
         outputs = [bytes(data[a:b]) for a, b in _elements(w, data, o_at, o_size)]
         if len(outputs) != len(names):
             raise ValueError('%s: %d cases, %d outputs' % (q.name(i), len(names), len(outputs)))
+        if report.get('ends') and report['ends'].get('switch') == q.name(i).split('.')[-1]:
+            if names != [c['variant'] for c in report['ends']['cases']] + ['Default']:
+                raise ValueError('%s: its cases are not the maps\' ends' % q.name(i))
+            continue
         for c in report['cases']:
             here = [k for k, t in enumerate(names) if t == c['variant']]
             bases = [k for k, t in enumerate(names) if same_map(t, c['base'])]
             if bool(here) != bool(bases) or bool(here) != (q.name(i).split('.')[-1] in c['switches']):
                 raise ValueError('%s: %s is not where %s is' % (q.name(i), c['variant'], c['base']))
-            if here and outputs[here[0]] != outputs[bases[0]]:
+            if here and c['variant'] not in own and outputs[here[0]] != outputs[bases[0]]:
                 raise ValueError('%s: %s leads elsewhere than %s' % (q.name(i), c['variant'], c['base']))
     ops = {name.split('.')[-1]: k for name, k in q.by_name.items() if '.Main_Sequence.' in name}
     for place in report['places']:
@@ -696,6 +755,10 @@ def check_pack_copy(dst, source, report):
     if report.get('flights') and flight_names(dst, [f['event'] for f in report['flights']]) != \
             {f['event']: f['flight'] for f in report['flights']}:
         raise ValueError('a flight is not the one written')
+    for c in report.get('chains') or []:
+        intro_chain.check_copy(dst, c['variant'], c['rows'])
+    if report.get('ends') and 'setLocation' in report['ends']:
+        intro_chain.check_copy(dst, None, [], report['ends'])
     named = {r['action']: r['new'] for r in report.get('levels') or [] if r['new']}
     for a in level_actions(q):
         short = q.name(a['action']).split('.')[-1]
@@ -725,14 +788,19 @@ def main(argv=None):
                                                              'landed ship stays on the map (the Skyranger kept, S10)')
     a.add_argument('--no-level-names', action='store_true', help='write no level action (as before the Skyranger '
                                                                   'place plan: a check\'s copy)')
+    a.add_argument('--chain', type=Path, help='a JSON file of the zones whose squad the flight lands behind (the '
+                                              'compiler\'s skyranger lane `chain`: [{box, location, yaw, flight?}])')
+    a.add_argument('--end', help='with --chain, where the intro\'s end puts the ship, x,y,z,yaw (the Skyranger kept)')
     args = a.parse_args(argv)
     moves = json.loads(args.landing_moves.read_text(encoding='utf-8')) if args.landing_moves else None
     def place_of(text):
         x, y, z, yaw = (float(v) for v in text.split(','))
         return [x, y, z], yaw
+    chain = json.loads(args.chain.read_text(encoding='utf-8')) if args.chain else None
     report = make(args.src, args.dst, args.base, args.variant, moves, args.map, levels=not args.no_level_names,
                   unload=not args.keep_ship, place=place_of(args.place) if args.place else None, flight=args.flight,
-                  first_place=place_of(args.first_place) if args.first_place else None)
+                  first_place=place_of(args.first_place) if args.first_place else None, chain=chain,
+                  end=place_of(args.end) if args.end else None)
     for r in report['renamed']:
         print(f"{r['switch']}: entry {', '.join(map(str, r['entries']))} of {r['of']} names {args.variant} "
               f"instead of {args.base}")
@@ -748,6 +816,16 @@ def main(argv=None):
         print(f"{r['action']} (group {r['group']}): the Skyranger place, {r['new']['location']} yaw {r['new']['rotation'][1]}")
     for r in report.get('flights') or []:
         print(f"{r['event']} ({', '.join(r['actions'])}): plays {r['new']} in place of {r['old']}")
+    for r in report.get('chain') or []:
+        if 'left' in r:
+            print(f"{r['switch']}: no chain ({r['left']}): the flight lands as the Skyranger place has it")
+            continue
+        print(f"{r['switch']}: a chain of {len(r['zones'])} zone{'' if len(r['zones']) == 1 else 's'} in front of "
+              f"{r['fallback']}: " + '; '.join(f"{z['box']} to {z['location']} yaw {z['yaw']}"
+                                               + (f" flight {z['flight']}" if z['flight'] else '') for z in r['zones']))
+    if report.get('end'):
+        e = report['end']
+        print(f"{e['after']}: leads to {e['setLocation']}, the ship to {e['location']} yaw {e['yaw']}, in place of {e['cut']}")
     for r in report.get('levels') or []:
         print(f"{r['action']} ({r['kind']}): " + (f"names {r['new']} in place of {r['old']}" if r['new'] else
                                                   f"left naming {r['old']}: the landed ship stays on the map"))

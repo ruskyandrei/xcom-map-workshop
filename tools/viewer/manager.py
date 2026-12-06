@@ -571,12 +571,14 @@ def intro_file(stream, record):
 def _shared_intros(parts, files, work, record, cooked):
     """One copy of each landing intro for all the pack's maps (tools/bake/intro_copy.py pack_copy; EXP-87, F-142): the
     game's intro (the install the editor reads) with each map's case added after its base map's, and each map's moved
-    or placed flight, its flights and whether its end unloads the intro, from its build's own copy and report. It takes the maps' own copies' place in `files`, in their file lists and in their
-    lines (the ini's and the classic ones). A map it can't take (its flight differs from another's of its base, or the copy can't be
-    written) keeps its own copy: the pack then works as before, and the map's introOwn says why. Returns
-    {file: {stream, maps}}."""
+    or placed flight, its flights, whether its end unloads the intro, its chain and its end's place (the Skyranger
+    place plan, stage 2: intro_chain.copy_chain and copy_end), from its build's own copy and report. It takes the maps'
+    own copies' place in `files`, in their file lists and in their lines (the ini's and the classic ones). A map it
+    can't take (its own copy can't be read, or the pack's can't be written) keeps its own copy: the pack then works as
+    before, and the map's introOwn says why. Returns {file: {stream, maps}}."""
     import hashlib
     paths.use('bake')
+    import intro_chain
     import intro_copy
     groups = {}
     for p in parts:
@@ -592,7 +594,10 @@ def _shared_intros(parts, files, work, record, cooked):
                 places = intro_copy.flight_places(files[f'{copy}.upk'][0], p['introActions'].get(stream) or [])
                 events, unload = (p.get('introEnds') or {}).get(stream, ([], True))
                 flights = intro_copy.flight_names(files[f'{copy}.upk'][0], events) if events else {}
-                maps.append(dict(base=p['base'], variant=p['variant'], places=places, flights=flights, unload=unload))
+                chain = intro_chain.copy_chain(files[f'{copy}.upk'][0], p['variant'])
+                end = intro_chain.copy_end(files[f'{copy}.upk'][0])
+                maps.append(dict(base=p['base'], variant=p['variant'], places=places, flights=flights, unload=unload,
+                                 chain=chain, end=end))
             except Exception as error:                    # its own copy can't be read: it goes as it is
                 why[p['variant']] = f'its own copy can\'t be read ({error})'
         report = dict(cases=[], left=[])

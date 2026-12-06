@@ -556,6 +556,43 @@ new strip before the fix, the usual angle after).
   as inside the next tile. Older cover blocks would do the same: the size bound raised by the fixes batch plan's D2
   does not touch the tiles' writer.
 
+### F-356: The landing intro can tell where Long War landed the squad by the evac volume its mutator spawns
+**Verified** (6 December 2026, [EXP-131](experiments/EXP-131-intro-volume-read.md) runs a to d on the LWR v3 lab copy;
+LWR v3 beta 22's `XComLZMutator.u` and `XComGame.upk`, decompiled). Stage 2 of the Skyranger place plan is built on it.
+- **Long War's landing.** `XComLZMutator.PostLevelLoaded` picks one of the map's lines at random and lays the landing
+  out there: it finds the landing prefab's actors by archetype (`FindLZObjectsByArchetype`, every duplicate destroyed),
+  spawns each anew from its old one as template at the line's place (`RespawnLZObjects`, `CalcLocations`) and destroys
+  the old. The dropship volume (`SoldierSpawns_DrpshipVol_Arc0`, an `XComBuildingVolume` with `IsDropShip`) goes to
+  `StartLoc + (0, -47, 32)` turned by `StartDir`, as spawns.py `place()` has it; a no-evac line (`ESL_NoEvacZone`)
+  spawns none, a default line (`ESL_Default`) moves nothing. It stops for the two EXALT kinds and council types 3 and 4
+  (F-336) and lays Hold the Line's out near the map's middle.
+- **The intro's group number is not Long War's.** The intro's event gets `GroupNumber` = `XGBattle.GetSpawnGroup()`:
+  the URL's `SpawnGroup` where one is forced, else `GetSpawnGroupIndex(m_kDesc.m_iPlayCount)` (native), the map's play
+  count; Long War's line is picked apart from it. A test play's count is 0 (group 0, as F-97 and F-287 saw); in a
+  campaign the group follows the play count, so a map of several landings can play another group's flight wherever
+  Long War lands the squad.
+- **The read.** XCOM's `SeqAct_GetExtractionVolume` walks every `XComBuildingVolume` and returns the first with
+  `IsDropShip`, found at run time: the one Long War spawned (the game itself takes the last for its own uses,
+  `XGLevel.InitFloorVolumes`, and the first for a covert extraction's AI). EXP-131: Kismet nodes in front of the atrium
+  mall's case (Get Extraction Volume, Get Location and Rotation, Get Vector Components, Compare Floats against zone 2's
+  box, log nodes) read `XComBuildingVolume_0` at (-1393, -2208), zone 2's line (-1393, -2161, 64) facing north, took
+  zone 2's branch, and the flight landed at zone 2's flight place: the soldier whose point holds a piece (F-352) was
+  left at (-2379, -3699, 190), as in EXP-130's run H, where the Skyranger place stood there. Group number 0.
+- **As the Build writes it** (EXP-131 runs c and d, the project built in full): with the line lifted (Z 64.5) and the
+  chain's six compares, the intro's rig stood exactly at flight 02's place behind zone 2 with the end taken out (run
+  d), and with the end, the Skyranger kept, exactly at the Skyranger place (run c: F3 works). The soldier left where
+  the ship landed rides with the rig, so with the end he stands in the air at the Skyranger place.
+- **Plain EW.** No mutator: every landing's own volume stays until the intro's end (F-337), and which comes first in
+  the actor list is the map's (landing 1's on 7 of the 20 maps with several landings read). So the chain tells only a
+  volume Long War spawned: the Build writes each such line half a unit higher than its zone (spawns.py `LINE_LIFT`),
+  and the box is a quarter of a unit up and down round where that line's volume stands. A landing the Build moves for
+  plain EW gets its volume at `place()`'s for its zone (unlifted), and the map's own volumes stand 1.12 below `place()`
+  for their own zones (57 of the 60 landings in the viewer cache; the other three 9 and 14 units off): every one misses.
+- **What it gives.** The chain (tools/bake/intro_chain.py): a zone Long War lands at by a line with an evac plays its
+  own flight behind it, zone 1 the Skyranger place's; a volume in no box falls through to the case as stage 1 has it
+  (plain EW, a mission's own landing, a no-evac or default zone, Hold the Line). Corrects F-97's "under LWR the intro
+  always uses group 0's place" for campaigns; F-350's "not tried" is answered another way.
+
 ### F-355: A kept Skyranger's engine sound stays off in a plain EW battle at a map's second or third landing
 **Open** (6 December 2026, read in the Skyranger branch's Codex review, its finding 13; not played). KB-60.
 - **Read.** On CLrgScout_TheBarrens each group's end of the intro shows its own object list (F-337) and switches off
@@ -625,7 +662,8 @@ corrects F-346). The Skyranger place plan's stage 2 stops at stage 1 on it.
   them. The attempt is kept on the branch `skyranger-place-chain` (tools/bake/intro_chain.py, kismet_links
   `intro_chains`), not merged.
 - **Not tried:** reading the squad's place in the map's own Kismet (its spawn points, after Long War's mutator has
-  moved them) and handing it to the intro by remote events, which cross levels.
+  moved them) and handing it to the intro by remote events, which cross levels. Answered another way: the evac volume
+  Long War spawns at its line tells the zone (F-356).
 - Seen on the way: the slots as the event filled them for the default six: `Soldier1`..`Soldier3`, `Soldier5`,
   `Soldier6` and `Mec1` hold soldiers' pawns, `Soldier4` and `Mec2` none.
 
@@ -6372,7 +6410,9 @@ read 2). A reference fact, not a defect.
   exactly, Bar's 287 units ahead. They are not the landing's `PointInSpace`, player start or soldier points.
 - **At the end** the soldiers are put back at their spawn points.
 - **So**: a moved landing lands the squad at the new place, but the flight plays at the old one unless the variant's
-  intro copy gets new values (a same-size write). Under LWR the intro always uses group 0's place.
+  intro copy gets new values (a same-size write). Under LWR the intro always uses group 0's place. (Corrected by
+  F-356: the group is the map's play count's, 0 in a test play; in a campaign it varies, whichever line Long War
+  lands at.)
 
 ### F-113: Cover blocks smaller than a tile do what the tile rebuild makes of them
 **Verified** (15 November 2026, [EXP-59](experiments/EXP-59-small-cover-blocks.md) run 1: block B held as a

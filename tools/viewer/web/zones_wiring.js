@@ -19,7 +19,8 @@
 // - what follows a change of the cleared mark (clearedChanged), the Map menu's items among it (scene_start.js'
 //   showMapMenu);
 // - the map's one Skyranger, picked here as a zone is (its id SKYRANGER in pickedZone), which skyranger_wiring.js draws
-//   and edits (`sky`: its draw, the pieces it hides, why it isn't copied or deleted, its quarter turn and mirror).
+//   and edits (`sky`: its draw, the pieces it hides, why it isn't copied or deleted, its quarter turn and mirror), and
+//   the picked zone's own flight (stage 2: `sky.zoneFlightPanel` fills its row, the select's change is here).
 //
 // createZonesWiring takes what it needs of app.js as one argument object, when app.js makes it: the camera, the
 // renderer and the scene, the landing zones' layer and its storage key, the other views' switches, the header's
@@ -520,9 +521,10 @@ export function createZonesWiring({ $, banner, camera, controls, copyThing, edit
     $('landingPlay').disabled = !serves;
     $('landingPlay').title = serves ? 'Play in game, the squad landing at this zone' + (mission ? ` (${mission.label}, the mission the header shows)` : '')
       : `This zone is kept for another mission than the one the header shows (${mission?.label}): pick that mission in the header to land here`;
-    const notes = zoneNotes(z, k, { zones, own, slots });
+    // the intro's flight for this zone (skyranger_wiring.js: its row, and a note where it lands in pieces)
+    const notes = [...zoneNotes(z, k, { zones, own, slots }), ...(sky.zoneFlightPanel?.(z, k, zones, slots) ?? [])];
     // (an added mission landing here: every record of the variant shares one intro, whose dropship lands at the
-    // Skyranger: the compiler notes it, landing-exalt-intro)
+    // Skyranger, Long War landing it by no line: the compiler notes it, landing-exalt-intro)
     const apart = zoneLevels(z).some(l => !data.streams?.[l]) ? introApart(z, zones) : null;
     if (apart && apart.units > INTRO_APART) notes.push(`It stands ${Math.round(apart.units / TILE)} tiles from ${apart.from}, where the intro's dropship lands: the squad of ${zoneLevels(z).filter(l => !data.streams?.[l]).map(missionWords).join(' and ')} starts away from it.`);
     $('landingNotes').hidden = !notes.length; $('landingNotes').textContent = notes.join(' ');
@@ -553,6 +555,7 @@ export function createZonesWiring({ $, banner, camera, controls, copyThing, edit
   // turn writes a zone of its own ticked for it, and a tick on another zone lands the mission there instead
   function levelPanel(l, st) {
     const z = l.zone, label = missionWords(l.level);
+    $('landingFlightRow').hidden = true; $('landingFlightLine').hidden = true;
     $('landingTitle').textContent = `${label}'s own landing`;
     $('landingInfo').textContent = `Where ${l.level} has it: the squad lands here on that mission, and Long War's lines are not used on it. `
       + `Moved or turned, it becomes a landing zone ticked for the mission; tick the mission on another zone to land it there. Facing ${z.direction}; ground at ${Math.round(groundOf(z))}.`;
@@ -704,6 +707,13 @@ export function createZonesWiring({ $, banner, camera, controls, copyThing, edit
   $('landingCopy').onclick = () => copyThing();
   $('landingDelete').onclick = deleteZone;
   $('landingKind').onchange = e => changeZone(pickedZone, (zones, k) => { zones[k] = { ...zones[k], kind: e.target.value }; return zones; }, 'Changed the landing zone\'s kind');
+  // the zone's own flight (the Skyranger place plan, stage 2): none plays the Skyranger's
+  $('landingFlight').onchange = e => {
+    const v = e.target.value;
+    changeZone(pickedZone, (zones, k) => { const { flight, ...rest } = zones[k]; zones[k] = v ? { ...rest, flight: v } : rest; return zones; },
+      v ? `The intro plays flight ${v} when the squad lands at this zone` : 'This zone plays the Skyranger\'s flight');
+    e.target.blur();
+  };
   $('landingLwr').onchange = e => !levelZoneOf(pickedZone) && changeZone(pickedZone, (zones, k) => {
     const { lwr, ...rest } = zones[k]; zones[k] = e.target.checked ? rest : { ...rest, lwr: false }; return zones;
   }, e.target.checked ? 'Long War lands at the zone' : 'Long War no longer lands at the zone');

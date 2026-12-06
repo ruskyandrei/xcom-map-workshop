@@ -394,7 +394,7 @@ def soldier_spots(zone, own=None):
 
 
 ZONE_KEYS = ('id', 'location', 'direction', 'kind', 'missionType', 'councilType', 'alternate', 'lwr', 'ew', 'other',
-             'mission')
+             'mission', 'flight')
 # what a zone saved before schema 18 that stands for a mission level's landing (`mission` one level's name) carries no
 # more than: it had no line and held none of the map's landings (ticked reads it as a zone with the tick alone)
 MISSION_ZONE_KEYS = ('id', 'location', 'direction', 'kind', 'lwr', 'mission')
@@ -441,7 +441,9 @@ def valid_zone(z):
     if 'alternate' in z and not (isinstance(alt, dict) and set(alt) == {'location', 'direction'} and _finite3(alt['location'])
                                  and alt['direction'] in DIRECTIONS):
         return False
-    return z.get('lwr', False) is False and z.get('ew', True) is True and plain_other(z.get('other', ''))
+    # (`flight`: the flight the intro plays where the squad lands at this zone, the Skyranger place plan's stage 2, F1)
+    return z.get('lwr', False) is False and z.get('ew', True) is True and plain_other(z.get('other', '')) \
+        and z.get('flight', '01') in FLIGHTS
 
 
 def zone_levels(zone):
@@ -632,15 +634,80 @@ def skyranger_place(scene, zones=None, sky=None):
         location, rotation = (follow(move['frame'], mesh['location'], mesh['rotation']) if move
                               else ([float(v) for v in mesh['location']], list(mesh['rotation'])))
         return dict(location=location, yaw=float(rotation[1]), how='landing')
-    places = ((scene.get('intro') or {}).get('places')) or []
-    first = next((x for x in places if x.get('group') in (None, 0)
-                  and any(abs(float(v)) > 1e-3 for v in x.get('location') or [])), None)
+    first = first_flight_place(scene)
     if first is None:
         return None
     location, rotation = ([float(v) for v in first['location']], list(first['rotation']))
     if move:
         location, rotation = follow(move['frame'], location, rotation)
     return dict(location=location, yaw=float(rotation[1]), how='flight')
+
+
+def first_flight_place(scene):
+    """The intro's flight place for the map's group 0 (the export's `intro.places`), not one saved at the world's
+    origin (F-106); None for none."""
+    places = ((scene.get('intro') or {}).get('places')) or []
+    return next((x for x in places if x.get('group') in (None, 0)
+                 and any(abs(float(v)) > 1e-3 for v in x.get('location') or [])), None)
+
+
+# the kinds of zone whose Long War line lays the landing out with an evac (ESL_Normal, ESL_Inside, ESL_Alternate): the
+# mutator spawns its dropship volume where place() puts it, which the intro reads to tell the zone (stage 2, F-356);
+# a default zone keeps the map's own landing, a no-evac zone has no volume
+LINE_FLIGHT_KINDS = ('normal', 'inside', 'alternate')
+# how much higher than its zone the Build writes such a zone's Long War line (StartLoc's Z), so that the volume the
+# mutator spawns for it stands where no volume of plain EW's does: a landing the Build moves for plain EW gets its
+# volume at place()'s for the zone (landing_move), and the map's own landings' stand 1.12 below that for their own
+# zones (57 of the 60 landings read; the other three further off): F-356. Half a unit is not seen.
+LINE_LIFT = 0.5
+# the box round a line's volume the intro's chain tells a zone by: across, half a tile (the mutator puts the volume
+# exactly at place()'s for the line); up and down, a quarter of a unit, which plain EW's volumes miss
+VOLUME_HALF = 48.0
+VOLUME_HEIGHT_HALF = 0.25
+
+
+def lands_by_line(zone):
+    """Whether Long War lands a squad at `zone` by a landing line that lays it out with an evac volume (stage 2, F-356):
+    a zone of Long War's list (not `lwr: false`) of a kind in LINE_FLIGHT_KINDS. web/spawns.js landsByLine is the
+    twin."""
+    return zone.get('lwr', True) is not False and (zone.get('kind') or 'normal') in LINE_FLIGHT_KINDS
+
+
+def line_zone(zone):
+    """The zone as the Build writes its Long War line: LINE_LIFT higher where it lands by its line (lands_by_line),
+    else as it is."""
+    if not lands_by_line(zone):
+        return zone
+    x, y, z = (float(v) for v in zone['location'])
+    return dict(zone, location=[x, y, z + LINE_LIFT])
+
+
+def volume_box(zone):
+    """The box the intro's chain tells `zone` by (stage 2, F2; F-356): [x0, x1, y0, y1, z0, z1] round the dropship
+    volume Long War's mutator spawns for its line as the Build writes it (place()'s `volume` for line_zone: StartLoc +
+    (0, -47, 32) turned by StartDir)."""
+    (x, y, z), _ = place(line_zone(zone))['volume']
+    return [x - VOLUME_HALF, x + VOLUME_HALF, y - VOLUME_HALF, y + VOLUME_HALF, z - VOLUME_HEIGHT_HALF, z + VOLUME_HEIGHT_HALF]
+
+
+def zone_flight_place(scene, zone):
+    """Where the intro's flight lands for `zone` (the Skyranger place plan, stage 2: F1): the game's own layout behind
+    it, landing 1's grounded Skyranger (else the intro's flight place for group 0) carried by the rigid move from landing
+    1's frame to the zone's (follow), whichever landing the zone holds. dict(location, yaw), or None where the map has
+    no landing or neither place. web/spawns.js zoneFlightPlace is the twin."""
+    own = own_landings(scene)
+    landing = own[0].get('landing') if own else None
+    bottom = ((scene.get('tileGrid') or {}).get('origin') or [None, None, None])[2]
+    here = frame_of(landing, bottom) if landing else None
+    if here is None:
+        return None
+    mesh = grounded_mesh(landing) or first_flight_place(scene)
+    if mesh is None:
+        return None
+    at = place(zone)['frame'][0]
+    location, rotation = follow(dict(old=[list(here[0]), here[1]], new=[at, yaw_of(zone['direction'])]),
+                                [float(v) for v in mesh['location']], list(mesh['rotation']))
+    return dict(location=location, yaw=float(rotation[1]))
 
 
 def main(argv=None):

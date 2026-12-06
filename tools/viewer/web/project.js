@@ -159,7 +159,7 @@ export const STAGE_MAPS = ['CB2_MP_Blank'];
 // not know, as written) }. Absent: the base map's lines and its own landings, as they are. tools/viewer/spawns.py
 // reads and writes the lines.
 const LANDING_DIRECTIONS = ['north', 'east', 'south', 'west'], LANDING_KINDS = ['normal', 'inside', 'alternate', 'noEvac', 'default'];
-const LANDING_KEYS = ['id', 'location', 'direction', 'kind', 'missionType', 'councilType', 'alternate', 'lwr', 'ew', 'other', 'mission'];
+const LANDING_KEYS = ['id', 'location', 'direction', 'kind', 'missionType', 'councilType', 'alternate', 'lwr', 'ew', 'other', 'mission', 'flight'];
 // A zone's `mission` (the Skyranger place plan, E1; schema 18): the mission levels ticked as landing at it, beside its
 // other marks, on a zone of kind normal or inside; a level is named by one zone at most. A zone saved before named one
 // level as a string and stood for that landing alone (spawns.py MISSION_ZONE_KEYS: no line, none of the map's
@@ -185,6 +185,7 @@ export const validLandingZone = z => Boolean(z) && typeof z === 'object' && !Arr
     && Array.isArray(z.alternate.location) && z.alternate.location.length === 3 && z.alternate.location.every(Number.isFinite)
     && LANDING_DIRECTIONS.includes(z.alternate.direction)))
   && [undefined, false].includes(z.lwr) && [undefined, true].includes(z.ew) && plainOther(z.other)
+  && (z.flight === undefined || SKYRANGER_FLIGHTS.includes(z.flight))
   && Object.keys(z).every(k => LANDING_KEYS.includes(k));
 // The map's one Skyranger (schema 18; the Skyranger place plan, S1): { location?: [x, y, z], yaw?, flight?, shown? },
 // every key optional: `location` and `yaw` together (the place set by hand), `flight` one of the game's eight flights,
@@ -211,7 +212,8 @@ export const tidyLandingZone = z => ({ id: z.id, location: z.location.map(tidyLo
   ...(z.missionType ? { missionType: z.missionType } : {}), ...(z.councilType ? { councilType: z.councilType } : {}),
   ...(z.alternate ? { alternate: { location: z.alternate.location.map(tidyLocation), direction: z.alternate.direction } } : {}),
   ...(z.lwr === false || typeof z.mission === 'string' ? { lwr: false } : {}),
-  ...(z.ew === true ? { ew: true } : {}), ...(z.other ? { other: z.other } : {}), ...(z.mission ? { mission: zoneLevels(z) } : {}) });
+  ...(z.ew === true ? { ew: true } : {}), ...(z.other ? { other: z.other } : {}), ...(z.mission ? { mission: zoneLevels(z) } : {}),
+  ...(z.flight ? { flight: z.flight } : {}) });
 // The most a project's grid may be on each axis, given the map's own grid [nx, ny, nz]: 256 tiles across and deep and
 // 30 levels, or the map's own where that is more, so a map is never past the limit at its own size (compiler.py
 // stage_max is the twin; while the limit was 128, TempleShip, 203 tiles deep, snapped back: T-41)

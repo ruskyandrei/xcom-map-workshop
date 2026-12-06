@@ -283,5 +283,35 @@ class Skyranger(unittest.TestCase):
         for case in self.cases['valid']:
             self.assertEqual(spawns.valid_skyranger(case['skyranger']), case['valid'], case['why'])
 
+    def test_where_the_flight_lands_for_a_zone(self):
+        # stage 2, F1: landing 1's layout carried behind each zone (the cases web/spawns.js zoneFlightPlace passes too)
+        self.assertGreaterEqual(len(self.cases['zoneFlight']), 6)
+        for case in self.cases['zoneFlight']:
+            self.assertEqual(spawns.zone_flight_place(case['scene'], case['zone']), case['expect'], case['why'])
+
+    def test_which_zone_the_intro_tells_by_its_evac_volume(self):
+        # F-356: the zones Long War lands at by a line with an evac (the cases web/spawns.js landsByLine passes too)
+        self.assertGreaterEqual(len(self.cases['landsByLine']), 8)
+        for case in self.cases['landsByLine']:
+            self.assertEqual(spawns.lands_by_line(case['zone']), case['expect'], case['why'])
+        # such a zone's line goes half a unit higher; another's as it is
+        zone = dict(id='a', location=[100, -200, 64], direction='east', kind='normal')
+        self.assertEqual(spawns.line_zone(zone)['location'], [100.0, -200.0, 64.5])
+        self.assertEqual(spawns.write_line('M', spawns.line_zone(zone)),
+                         'LZArray=(MapName="M",ESpawnLoc=ESL_Normal,StartLoc=(X=100,Y=-200,Z=64.5),StartDir=ELZD_East)')
+        for other in (dict(zone, kind='default'), dict(zone, kind='noEvac'), dict(zone, lwr=False)):
+            self.assertIs(spawns.line_zone(other), other)
+        # the box round the volume the mutator spawns for the line (EXP-131: (-1393, -2161, 64) facing north read
+        # (-1393, -2208, 96) on a line not lifted): half a tile across, a quarter of a unit up and down
+        north = dict(id='b', location=[-1393, -2161, 64], direction='north')
+        self.assertEqual(spawns.volume_box(north), [-1441.0, -1345.0, -2256.0, -2160.0, 96.25, 96.75])
+        self.assertEqual(spawns.volume_box(zone), [100 + 47 - 48, 100 + 47 + 48, -248.0, -152.0, 96.25, 96.75])
+        # the map's own volume, laid out as plain EW has it (place() for an unlifted zone, or 1.12 lower where the
+        # map has it), stands off the box
+        (x, y, z), _ = spawns.place(north)['volume']
+        box = spawns.volume_box(north)
+        for h in (z, z - 1.12):
+            self.assertFalse(box[4] <= h <= box[5], h)
+
 if __name__ == '__main__':
     unittest.main()

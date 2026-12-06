@@ -827,7 +827,8 @@ const { zoneClip, carried, clearedChanged, copyZone, deleteZone, explicitZones, 
 // The map's one Skyranger (skyranger_wiring.js; the Skyranger place plan, stage 1): drawn on the landing zones' layer,
 // picked there as a zone is, moved and turned by its gizmo, its panel; the zones' wiring calls it through skyHooks.
 const { hiddenActors: skyrangerHidden, placeNow: skyrangerPlaceNow, refresh: refreshSkyranger, skyrangerGizmo, skyrangerGizmoWanted,
-        skyrangerProxy, view: skyrangerView, flights: skyrangerFlights } = Object.assign(skyHooks, (() => {
+        skyrangerProxy, view: skyrangerView, flights: skyrangerFlights, zoneFlightOf: skyrangerZoneFlight,
+        zoneShip: skyrangerZoneShip } = Object.assign(skyHooks, (() => {
   const w = createSkyrangerWiring({ $, camera, controls, editChanged, flashHint, floorStays, gizmo, isLanding, landingLayer,
                                     projectChanged, redraw: () => refreshLandingZones(), renderer, world, zonesNow });
   return { ...w, why: w.skyrangerWhy };
@@ -1149,7 +1150,7 @@ async function startScene({ parameters, familiesAsked, mapName, opening }) {
     startLookPick, startSpawnPlacing, startWallDrawing, stopWallDrawing, stopWave, storedLook, storeysNow, streamObjects,
     sun, syncSpawnFilters, takePickBox, updateTileGrid, volumeBox, wallHandlePoint, wallHandlesNow, wallState,
     world, zoneGizmo, zoneGizmoHelper, zoneHit, zoneProxy, zonesNow,
-    skyrangerGizmo, skyrangerHidden, skyrangerPlaceNow, skyrangerProxy, skyrangerFlights,
+    skyrangerGizmo, skyrangerHidden, skyrangerPlaceNow, skyrangerProxy, skyrangerFlights, skyrangerZoneFlight, skyrangerZoneShip,
     // (the EXALT view and several markers picked: the EXALT missions plan)
     copyPicks, deletePicks, editLevel, exaltListNow, exaltOn, exaltServed, holdTilesOf, mirrorPicks, pickSpawns, pickWaveSet,
     setExaltShown, startExaltPlacing, togglePick, turnPicks, zoneState });

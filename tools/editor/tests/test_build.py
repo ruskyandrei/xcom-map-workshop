@@ -291,18 +291,22 @@ class ConfigLines(unittest.TestCase):
         self.assertEqual(missions.added_words(dict(kind='TerrorSite')), 'Terror')
 
     def test_the_projects_landing_zones_are_the_variants_lines(self):
-        """Clear map plan, step C7: zones without lwr: false, in order, in place of the base map's lines."""
+        """Clear map plan, step C7: zones without lwr: false, in order, in place of the base map's lines; a zone
+        that lands by its line with an evac half a unit higher (spawns.line_zone: the intro tells its volume from plain
+        EW's, F-356), a default one as it is."""
         zones = [dict(id='a', location=[719, -1681, 64], direction='north', kind='normal'),
                  dict(id='b', location=[1, 2, 64], direction='east', kind='inside', lwr=False),
-                 dict(id='c', location=[5, 6.5, 80], direction='west', kind='normal', missionType='eMission_Abduction')]
+                 dict(id='c', location=[5, 6.5, 80], direction='west', kind='normal', missionType='eMission_Abduction'),
+                 dict(id='d', location=[7, 8, 64], direction='south', kind='default')]
         lz = ['LZArray=(MapName="URB_Bar",StartLoc=(X=1,Y=2,Z=3))']
         c = build.config_lines([record('bar')], lz, [], 'URB_Bar', VARIANT, PATCH, 'x', zones=zones)
         self.assertEqual(c['landingZones'], [
-            'LZArray=(MapName="%s",ESpawnLoc=ESL_Normal,StartLoc=(X=719,Y=-1681,Z=64),StartDir=ELZD_North)' % VARIANT,
-            'LZArray=(MapName="%s",MissionType=eMission_Abduction,ESpawnLoc=ESL_Normal,StartLoc=(X=5,Y=6.5,Z=80),'
-            'StartDir=ELZD_West)' % VARIANT])
+            'LZArray=(MapName="%s",ESpawnLoc=ESL_Normal,StartLoc=(X=719,Y=-1681,Z=64.5),StartDir=ELZD_North)' % VARIANT,
+            'LZArray=(MapName="%s",MissionType=eMission_Abduction,ESpawnLoc=ESL_Normal,StartLoc=(X=5,Y=6.5,Z=80.5),'
+            'StartDir=ELZD_West)' % VARIANT,
+            'LZArray=(MapName="%s",ESpawnLoc=ESL_Default,StartLoc=(X=7,Y=8,Z=64),StartDir=ELZD_South)' % VARIANT])
         self.assertTrue(c['landingZonesFromProject'])
-        self.assertEqual(c['landingZoneIds'], ['a', 'c'])       # Land here finds a zone's line by them
+        self.assertEqual(c['landingZoneIds'], ['a', 'c', 'd'])       # Land here finds a zone's line by them
         self.assertEqual(build.config_lines([record('bar')], lz, [], 'URB_Bar', VARIANT, PATCH, 'x', zones=[])['landingZones'], [])
         # without zones, as before: a copy of the base map's, and no mark
         c = build.config_lines([record('bar')], lz, [], 'URB_Bar', VARIANT, PATCH, 'x')
@@ -817,11 +821,13 @@ class Builds(unittest.TestCase):
         """The Skyranger place plan, S6, S9, S10: a project whose one change is its Skyranger (the lane skyranger_edits.py
         hands the Build): a grounded Skyranger taken out casts no shadow, so the build bakes; the dropship intro's copy
         is told the place set by hand (--place), the flight (--flight) and, kept on the map, to leave its end's unload
-        (--keep-ship). A place west of the origin goes as one word (--place=-...), which argparse can't take for an
-        option (F-351)."""
+        (--keep-ship); stage 2's chain (--chain, a file of the zones) and end (--end). A place west of the origin goes
+        as one word (--place=-...), which argparse can't take for an option (F-351)."""
         self.spec['objects'] = []
+        chain = [dict(zone='z2', box=[-1487.0, -911.0, 695.0, 1175.0, 96.25, 96.75], location=[-1199.0, -691.0, 0.0], yaw=0, flight='02')]
         self.spec['skyranger'] = dict(shown=True, takenOut=['PrefabInstance_10'], keep='PrefabInstance_11',
-                                      place=dict(location=[-1500, 600.5, 0], yaw=-16384), flight='05')
+                                      place=dict(location=[-1500, 600.5, 0], yaw=-16384), flight='05', chain=chain,
+                                      end=dict(location=[-1500, 600.5, 0], yaw=-16384))
         self.doc['skyranger'] = dict(location=[-1500, 600.5, 0], yaw=-16384, flight='05', shown=True)
         self.project.write_text(json.dumps(self.doc), encoding='utf-8')
         m = self.make().run()
@@ -834,6 +840,8 @@ class Builds(unittest.TestCase):
         self.assertIn('--place=-1500.0,600.5,0.0,-16384.0', intro)
         self.assertEqual(intro[intro.index('--flight') + 1], '05')
         self.assertIn('--keep-ship', intro)
+        self.assertEqual(json.loads(Path(intro[intro.index('--chain') + 1]).read_text(encoding='utf-8')), chain)
+        self.assertIn('--end=-1500.0,600.5,0.0,-16384.0', intro)
         # hidden, with no place or flight: no word to the intro copy, which names its own end (the default); a project
         # that says no more than that of its Skyranger is work (it hides the Skyranger every project hides)
         self.spec['skyranger'] = dict(shown=False, takenOut=['PrefabInstance_11'])
@@ -841,9 +849,9 @@ class Builds(unittest.TestCase):
         self.project.write_text(json.dumps(self.doc), encoding='utf-8')
         self.make('111500').run()
         intro = self.tool('intro_copy.py')[-1]
-        for flag in ('--flight', '--keep-ship'):
+        for flag in ('--flight', '--keep-ship', '--chain'):
             self.assertNotIn(flag, intro)
-        self.assertFalse([a for a in map(str, intro) if a.startswith('--place')])
+        self.assertFalse([a for a in map(str, intro) if a.startswith(('--place', '--end'))])
         self.assertIn('--bake', self.tool('native_copy.py')[-1])
         # the lane's `intro` (the Codex review): hidden and not set by hand, the first group's flight alone lands where
         # the editor draws the Skyranger (--first-place=); kept, every group's (--place=)

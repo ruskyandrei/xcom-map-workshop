@@ -61,6 +61,11 @@ for controls, a new style) writes the pattern here in the same commit.
     the objectives' violet, with the missions' mark (EXALT, a pill as tall as the number's badge) beside the number. A
     kept mission's level landing no zone ticks is drawn where its level has it, in violet with the EXALT pill in place
     of a number, picked and moved by the same gizmo and keys (its first move makes a zone of its own ticked for it).
+  - A landing zone's own flight (since 6 December 2026, the Skyranger place plan's stage 2) is a Flight drop-down in
+    its panel, the Skyranger's flight first, on a zone Long War lands at by its line with an evac (normal, inside or
+    alternate); the ship's place behind the zone is drawn faintly with its path in while the zone is picked, not
+    edited (the game's own layout), and the panel's notes say where it lands in pieces. Zone 1's panel says its flight
+    lands at the Skyranger, whose panel picks it.
   - A view that applies to some projects only (the EXALT view, while the project serves a data recovery or covert
     extraction) has its row in the Views list and its key only while it applies; when it stops, the view goes back to
     Normal.

@@ -18,11 +18,21 @@ What the Build does with it, every project (S10: the Skyranger is hidden after t
   landed ship stays where it landed: under Long War, which removes the grounded one, the intro's ship is what stays.
 - `place` also goes into every flight place of the dropship intro (intro_copy place_all) and `flight` behind each
   (set_flights).
+- Stage 2 (F1 to F3): the flight lands at the zone Long War lands the squad at. `chain` lists every zone that lands by
+  its Long War line with an evac (spawns.lands_by_line): the box round the evac volume Long War's mutator spawns for
+  its line (spawns.volume_box, the line written LINE_LIFT higher), where its flight lands (the Skyranger place for the
+  zone that holds landing 1; else spawns.zone_flight_place, the game's own layout behind it) and its flight where it
+  has one of its own; the intro copy writes a chain of nodes in front of the map's case that reads where that volume
+  stands (XCOM's Get Extraction Volume) and picks among them (tools/bake/intro_chain.py; F-356, EXP-131). A volume in
+  no box (plain EW's own, a mission's own landing, the map's own lines, Hold the Line's) falls through to the case, as
+  stage 1 has it. Kept on the map, `end` is the Skyranger place, where the intro's end puts the ship that landed at a
+  zone (F3).
 
 Warnings, only for what can cause a problem in the game (S5), for a Skyranger kept on the map: its box meets pieces
 (skyranger-blocked), or it stands over tiles soldiers can reach (skyranger-tiles: the grounded Skyranger is in the baked
 tiles). Hidden, the same two are notes, as is the flight's path in meeting pieces (skyranger-flight: seen during the
-landing only), from the flights the editor knows (tools/viewer/dropship_flights.json, Part A's read 5).
+landing only), from the flights the editor knows (tools/viewer/dropship_flights.json, Part A's read 5). A zone's flight
+place meeting pieces is a note too (zone-flight-blocked: the ship is there during the landing only).
 
 A SkyrangerEdits works for one Compiler, as the other families do. `lane` is the spec's `skyranger`, or None
 (compiler.native_split hands it to the Build); `report` is the compile report's `skyranger`.
@@ -126,11 +136,23 @@ class SkyrangerEdits:
                                              yaw=int(round(self.place['yaw'])), how=self.place['how'])}
                               if self.place else {}),
                            takenOut=taken, **({'keep': keep} if keep else {}))
-        if taken or keep or hand or flight or shown:
+        # (with no zones of the project's, the map's own lines land the squad, as written: no chain)
+        chain = self.chain(zones, own) if zones else []
+        end = dict(location=[round(v, 4) for v in self.place['location']], yaw=int(round(self.place['yaw']))) \
+            if shown and chain and self.place else None
+        # (no end where every zone of the chain lands at the place already: zone 1's alone)
+        if end and all(c['location'] == end['location'] and c['yaw'] == end['yaw'] for c in chain):
+            end = None
+        if chain:
+            self.report['chain'] = [dict(z) for z in chain]
+        if end:
+            self.report['end'] = dict(end)
+        if taken or keep or hand or flight or shown or chain:
             self.lane = dict(shown=shown, takenOut=taken, **({'keep': keep} if keep else {}),
                              **({'place': dict(location=[round(v, 4) for v in hand['location']], yaw=int(round(hand['yaw'])))}
                                 if hand else {}),
-                             **({'flight': flight} if flight else {}))
+                             **({'flight': flight} if flight else {}),
+                             **({'chain': chain} if chain else {}), **({'end': end} if end else {}))
             # where the intro's ship lands (the Codex review): the place the editor draws, for the first group (the one
             # Long War plays, F-97) whatever the case, and for every group where it is set by hand or kept (one ship, D1)
             if self.place:
@@ -143,19 +165,109 @@ class SkyrangerEdits:
                 ', and the intro\'s ship leaves when the squad is out'), prefabs=taken)
         if self.place:
             self.checks(shown, keep)
+        if chain:
+            self.chain_checks(chain)
 
-    def footprint(self):
-        """The ship's box at the place: (corners, [z0, z1]), from its mesh's bounds where the map has the mesh."""
+    def chain(self, zones, own):
+        """Stage 2 (F1, F2; F-356): the zones the intro's flight lands at by the evac volume Long War spawns for their
+        lines, every zone that lands by its line (spawns.lands_by_line): [dict(zone (its id), box (spawns.volume_box),
+        location, yaw, flight?)]. The zone that holds landing 1 lands at the Skyranger place with the Skyranger's flight
+        (none of its own: the case's); another at its flight place (spawns.zone_flight_place) with its own flight, left
+        out where it has none (a map with no landing of its own, or neither a grounded Skyranger nor a flight place for
+        group 0). A zone whose box holds a volume plain EW plays (plain_volumes) is left out, noted: there the intro
+        could not tell the two (zone-flight-plain-ew)."""
+        slots = spawns.own_slots(zones, len(own)) if own else []
+        first = slots[0] if slots else None
+        # (landing 1's zone needs no entry where the intro has one place for the map: what falls through lands there;
+        # on a map whose intro picks a place by the group it does, for in a Long War campaign the group follows the
+        # map's play count, not the line the squad lands at: F-356)
+        grouped = any(x.get('group') is not None for x in (self.c.scene.get('intro') or {}).get('places') or [])
+        plain = self.plain_volumes(zones, own, slots)
+        number = {z.get('id'): k + 1 for k, z in enumerate(self.c.doc.get('landingZones') or []) if isinstance(z, dict)}
+        out = []
+        for k, z in enumerate(zones):
+            if not spawns.lands_by_line(z):
+                continue
+            if k == first:
+                if not self.place or not grouped:
+                    continue
+                at, flight = self.place, None
+            else:
+                at, flight = spawns.zone_flight_place(self.c.scene, z), z.get('flight')
+                if at is None:
+                    continue
+            box = spawns.volume_box(z)
+            met = [n for n, v in plain if all(box[2 * j] <= v[j] <= box[2 * j + 1] for j in range(3))]
+            if met:
+                self.c.note('zone-flight-plain-ew', "landing zone %d: its evac volume under Long War stands where landing %s's "
+                            "does under plain EW, so the intro can't tell them: it lands as the Skyranger place has it"
+                            % (number.get(z['id'], k + 1), ' and '.join(str(n) for n in met)),
+                            zones=[number.get(z['id'], k + 1)])
+                continue
+            out.append(dict(zone=z['id'], box=[round(v, 3) for v in box],
+                            location=[round(v, 4) for v in at['location']], yaw=int(round(at['yaw'])),
+                            **({'flight': flight} if flight else {})))
+        return out
+
+    def plain_volumes(self, zones, own, slots):
+        """[(landing number, [x, y, z])]: where each of the map's own landings a zone holds has its evac volume in the
+        built map, which plain EW plays (moved with its zone: spawns.landing_move; else where the map has it). A landing
+        no zone holds is taken out, its volume with it."""
+        bottom = ((self.c.scene.get('tileGrid') or {}).get('origin') or [None, None, None])[2]
+        out = []
+        for j, k in enumerate(slots):
+            landing = own[j].get('landing') or {}
+            vol = next((a for a in landing.get('actors') or [] if a.get('role') == 'volume'), None)
+            if vol is None:
+                continue
+            moved = spawns.landing_move(landing, zones[k], bottom)
+            got = next((a for a in (moved or {}).get('actors') or [] if a['role'] == 'volume'), None)
+            out.append((j + 1, [float(v) for v in (got['new'][0] if got else vol['location'])]))
+        return out
+
+    def chain_checks(self, chain):
+        """A zone's flight place meeting pieces: a note (zone-flight-blocked), the ship standing there during the
+        landing only. Zones are numbered as the project lists them."""
+        pieces = self.pieces()
+        number = {z.get('id'): k + 1 for k, z in enumerate(self.c.doc.get('landingZones') or []) if isinstance(z, dict)}
+        for c in chain:
+            corners, (z0, z1) = spawns.skyranger_footprint(dict(location=c['location'], yaw=c['yaw']), self.box())
+            met = self.met(pieces, corners, z0, z1)
+            if met:
+                self.c.note('zone-flight-blocked', "landing zone %d: the intro's flight lands in %s, seen during the "
+                            "landing only" % (number[c['zone']], ', '.join(met[:6]) + (', ...' if len(met) > 6 else '')),
+                            zones=[number[c['zone']]], pieces=met[:12])
+
+    def box(self):
+        """The ship's box about its pivot (middle, half sizes): its mesh's bounds where the map has the mesh."""
         own = self.own()
         mesh = spawns.grounded_mesh((own[0] or {}).get('landing')) if own else None
-        box = spawns.SKYRANGER_BOX
         if mesh:
             obj = next((o for o in self.c.scene.get('objects') or [] if o.get('actor') == mesh['path']
                         and o.get('mesh') in self.c.meshes), None)
             b = self.c.meshes[obj['mesh']]['bounds'] if obj else None
             if b and obj.get('scale') in (None, [1, 1, 1], [1.0, 1.0, 1.0]):
-                box = ((b[0], b[1], b[2]), (b[3], b[4], b[5]))
-        return spawns.skyranger_footprint(self.place, box)
+                return ((b[0], b[1], b[2]), (b[3], b[4], b[5]))
+        return spawns.SKYRANGER_BOX
+
+    def footprint(self):
+        """The ship's box at the place: (corners, [z0, z1])."""
+        return spawns.skyranger_footprint(self.place, self.box())
+
+    def pieces(self):
+        """[(box, who)]: the project's pieces and the map's that block, but the landings' own and their Skyrangers'."""
+        landing = set()
+        for o in self.own():
+            for a in ((o.get('landing') or {}).get('actors') or []) + (((o.get('landing') or {}).get('skyranger') or {}).get('actors') or []):
+                landing.add(str(a.get('path')).rsplit('.', 1)[-1])
+        return [(c['box'], c['label'].split(':', 1)[-1]) for c in self.c.copies if c.get('box')] + \
+               [(b, who) for b, who, _ in self.c.mission_edits.map_blockers() if who not in landing]
+
+    @staticmethod
+    def met(pieces, corners, z0, z1):
+        """The names of the pieces (pieces()) that stand in the ship's box: taller than a floor, across its height."""
+        return sorted({who for b, who in pieces if b[5] - b[4] > FLOOR_THICK and b[4] < z1 and b[5] > z0 + 8
+                       and overlaps(corners, b)})
 
     def checks(self, shown, keep=None):
         """S5: the ship's box meeting pieces, over tiles soldiers can reach, and (hidden) the flight's path meeting
@@ -164,14 +276,8 @@ class SkyrangerEdits:
         Build makes (the Codex review)."""
         say = self.c.warn if shown else self.c.note
         corners, (z0, z1) = self.footprint()
-        landing = set()
-        for o in self.own():
-            for a in ((o.get('landing') or {}).get('actors') or []) + (((o.get('landing') or {}).get('skyranger') or {}).get('actors') or []):
-                landing.add(str(a.get('path')).rsplit('.', 1)[-1])
-        pieces = [(c['box'], c['label'].split(':', 1)[-1]) for c in self.c.copies if c.get('box')] + \
-                 [(b, who) for b, who, _ in self.c.mission_edits.map_blockers() if who not in landing]
-        met = sorted({who for b, who in pieces if b[5] - b[4] > FLOOR_THICK and b[4] < z1 and b[5] > z0 + 8
-                      and overlaps(corners, b)})
+        pieces = self.pieces()
+        met = self.met(pieces, corners, z0, z1)
         words = 'kept on the map' if shown else 'hidden after the landing, seen during it'
         if met:
             say('skyranger-blocked', 'the Skyranger (%s) stands in %s: move it clear in the Landing zones view' % (

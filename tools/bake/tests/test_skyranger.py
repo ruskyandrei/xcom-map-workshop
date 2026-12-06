@@ -4,9 +4,11 @@ intro_anchors' groups), on the configured install's maps (skipped without them).
 import json
 from pathlib import Path
 import shutil
+import struct
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 HERE = Path(__file__).resolve().parent
 TOOLS = HERE.parents[1]
@@ -14,6 +16,7 @@ sys.path.insert(0, str(HERE.parent))
 sys.path.insert(0, str(TOOLS / 'upk'))
 sys.path.insert(0, str(TOOLS / 'viewer'))
 sys.path.insert(0, str(TOOLS / 'lab'))
+import intro_chain  # noqa: E402
 import intro_copy  # noqa: E402
 import kismet_links  # noqa: E402
 import labpaths  # noqa: E402
@@ -297,26 +300,167 @@ class IntroSkyranger(unittest.TestCase):
         report, q, dst = self.make('URB_Bar', 'X_Test', place=([10.0, 20.0, 0.0], -49152.4))
         self.assertEqual(kismet_links.intro_anchors(str(dst))['X_Test'][0]['rotation'][1], 16384)
 
-    def test_a_packs_copy_keeps_maps_of_one_base_apart_where_flights_or_ends_differ(self):
+    def test_a_packs_copy_gives_a_map_of_one_base_its_own_where_flights_or_ends_differ(self):
         report, q, a = self.make('URB_Bar', 'URB_Bar_A', flight='05')
         report_b, q, b = self.make('URB_Bar', 'URB_Bar_B', flight='06')
         event = report['flights'][0]['event']
         maps = [dict(base='URB_Bar', variant='URB_Bar_A', places={}, flights=intro_copy.flight_names(a, [event])),
                 dict(base='URB_Bar', variant='URB_Bar_B', places={}, flights=intro_copy.flight_names(b, [event]))]
         with tempfile.TemporaryDirectory() as d:
+            # (stage 2: B's flight differs from A's, so B gets a branch of its own, no longer a copy of its own)
             out = intro_copy.pack_copy(INTRO, Path(d) / 'CIN_DropshipIntros_Pack_0001.upk', maps)
-            self.assertEqual([c['variant'] for c in out['cases']], ['URB_Bar_A'])
-            self.assertIn('another flight', out['left'][0]['why'])
+            self.assertEqual([c['variant'] for c in out['cases']], ['URB_Bar_A', 'URB_Bar_B'])
+            self.assertEqual((out['left'], [o['variant'] for o in out['own']]), ([], ['URB_Bar_B']))
             self.assertEqual(out['flights'], [dict(event=event, flight='CIN_PlayDS_05', variants=['URB_Bar_A'])])
             self.assertEqual({r['new'] for r in out['levels']}, {'CIN_DropshipIntros_Pack_0001'})
-            # the same flight shares the copy; a kept ship's end keeps a copy of its own
+            found = kismet_links.intro_anchors(out['copy'])
+            self.assertEqual((found['URB_Bar_A'][0]['flight'], found['URB_Bar_B'][0]['flight']), ('CIN_PlayDS_05', 'CIN_PlayDS_06'))
+            self.assertNotEqual(found['URB_Bar_A'][0]['action'], found['URB_Bar_B'][0]['action'])
+            self.assertEqual(out['made'], 2)                 # (B's Set Location and its remote event)
+            # the same flight shares the copy and its actions, and nothing is made
             same = [maps[0], dict(maps[1], flights=maps[0]['flights'])]
             out = intro_copy.pack_copy(INTRO, Path(d) / 'CIN_DropshipIntros_Pack_0002.upk', same)
-            self.assertEqual(len(out['cases']), 2)
+            self.assertEqual((len(out['cases']), out['own'], out['made']), (2, [], 0))
+            # a kept ship's end and an unloaded one: a switch on the map's name picks each one's
             kept = [maps[0], dict(maps[0], variant='URB_Bar_C', unload=False)]
             out = intro_copy.pack_copy(INTRO, Path(d) / 'CIN_DropshipIntros_Pack_0003.upk', kept)
-            self.assertEqual([c['variant'] for c in out['cases']], ['URB_Bar_A'])
-            self.assertIn('stays on the map', out['left'][0]['why'])
+            self.assertEqual([c['variant'] for c in out['cases']], ['URB_Bar_A', 'URB_Bar_C'])
+            self.assertEqual([(c['variant'], c['to']) for c in out['ends']['cases']],
+                             [('URB_Bar_A', 'SeqAct_MultiLevelStreaming_1'), ('URB_Bar_C', None)])
+            self.assertEqual({r['new'] for r in out['levels']}, {'CIN_DropshipIntros_Pack_0003'})
+
+
+@unittest.skipUnless(INTRO and INTRO.exists(), NO_INTRO)
+class IntroChain(unittest.TestCase):
+    """Stage 2 (F2, F3; F-356): the chain written in front of a map's case (intro_chain.write_chain), read back by
+    kismet_links; the end that puts the ship at the Skyranger place (write_end); a pack's copy with a chain for each map."""
+    Z = [dict(zone='b', box=[0.0, 500.0, 0.0, 500.0, 96.25, 96.75], location=[100.0, 200.0, 0.0], yaw=16384, flight='05'),
+         dict(zone='c', box=[-1000.0, -500.0, 2000.0, 2600.0, 64.25, 64.75], location=[-700.0, 2000.0, 4.0], yaw=0)]
+    BOX_B, BOX_C = [0.0, 500.0, 0.0, 500.0, 96.25, 96.75], [-1000.0, -500.0, 2000.0, 2600.0, 64.25, 64.75]
+
+    def make(self, base, variant, **kw):
+        d = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, d, True)
+        dst = Path(d) / ('CIN_DropshipIntros_%s.upk' % variant)
+        report = intro_copy.make(INTRO, dst, base, variant, **kw)
+        return report, intro_copy.lighting.Package(dst), dst
+
+    def zones(self, chain):
+        return [(z['box'], [round(v, 3) for v in z['location']], z['rotation'][1], z['flight']) for z in chain['zones']]
+
+    def test_a_one_landing_map(self):
+        report, q, dst = self.make('URB_Bar', 'X_Test', chain=self.Z, flight='07')
+        found = kismet_links.intro_chains(str(dst))
+        self.assertEqual(list(found), ['X_Test'])
+        c = found['X_Test']
+        # XCOM's Get Extraction Volume into an object variable, its place read, X, Y and Z told against each zone's box
+        # in turn (F-356)
+        by = {n.split('.')[-1]: i for n, i in q.by_name.items()}
+        self.assertEqual((q.cls(by[c['head']]), q.cls(by[c['volume']]), q.cls(by[c['read']])),
+                         ('SeqAct_GetExtractionVolume', 'SeqVar_Object', 'SeqAct_GetLocationAndRotation'))
+        self.assertEqual(self.zones(c), [(self.BOX_B, [100.0, 200.0, 0.0], 16384, 'CIN_PlayDS_05'),
+                                         (self.BOX_C, [-700.0, 2000.0, 4.0], 0, 'CIN_PlayDS_07')])
+        # its one variable link as the class's defaults have it, written; its class imported from XComGame, once
+        links = q.structs(q.own(by[c['head']], 'VariableLinks'))
+        self.assertEqual([str(r[('PropertyName', 0)]['value']) for r in links], ['ExtractionVolume'])
+        self.assertIn(b'ExtractionVolume\x00', bytes(links[0][('LinkDesc', 0)]['value']))
+        imported = [im for im in q.imports if im['name'] == 'SeqAct_GetExtractionVolume' and im['cls'] == 'Class']
+        self.assertEqual(len(imported), 1)
+        self.assertEqual(q.imports[-imported[0]['outer'] - 1]['name'], 'XComGame')
+        # no zone held: the case's own Set Location (the Skyranger place, its flight)
+        anchors = kismet_links.intro_anchors(str(dst))['X_Test']
+        self.assertEqual([(a['action'], a['flight']) for a in anchors], [(c['fallback'], 'CIN_PlayDS_07')])
+        self.assertEqual(c['fallback'], report['chain'][0]['fallback'])
+        # what was added: an object, a vector and three floats, the three Get nodes, and eight nodes a zone (six
+        # compares, its Set Location and its remote event), each under Main_Sequence and listed in it
+        p = intro_copy.lighting.Package(INTRO)
+        self.assertEqual(len(q.exports), len(p.exports) + 8 + 8 * 2)
+        seq = next(i for n, i in q.by_name.items() if n.endswith('.Main_Sequence') and q.cls(i) == 'Sequence')
+        raw = q.own(seq, 'SequenceObjects')
+        listed = set(struct.unpack_from('<%di' % struct.unpack_from('<i', raw)[0], raw, 4))
+        new = set(range(len(p.exports) + 1, len(q.exports) + 1))
+        self.assertLessEqual(new, listed)
+        self.assertEqual({q.own(i, 'ParentSequence') for i in new}, {seq})
+        self.assertEqual(sorted(q.cls(i) for i in new).count('SeqCond_CompareFloat'), 12)
+        # the vector's saved place is far off any map, so no volume read falls through
+        vector = next(i for i in new if q.cls(i) == 'SeqVar_Vector')
+        self.assertEqual([float(v) for v in q.own(vector, 'VectValue')], list(intro_chain.NOWHERE))
+        # every other map's case is as it was
+        self.assertNotIn('URB_Bar', found)
+        self.assertEqual(kismet_links.intro_anchors(str(dst))['CsmallScout_Farm'],
+                         kismet_links.intro_anchors(str(INTRO))['CsmallScout_Farm'])
+
+    def test_a_three_landing_map(self):
+        report, q, dst = self.make('CsmallScout_Farm', 'X_Test', chain=self.Z[1:])
+        c = kismet_links.intro_chains(str(dst))['X_Test']
+        by = {n.split('.')[-1]: i for n, i in q.by_name.items()}
+        # no zone held: the Compare Int of the group, its three places as they were
+        self.assertEqual(q.cls(by[c['fallback']]), 'SeqCond_CompareInt')
+        self.assertEqual(sorted(a['group'] for a in kismet_links.intro_anchors(str(dst))['X_Test']), [0, 1, 2])
+        # a zone with no flight of its own plays the map's landing 1's (group 0's: the Farm's 02)
+        self.assertEqual(self.zones(c), [(self.BOX_C, [-700.0, 2000.0, 4.0], 0, 'CIN_PlayDS_02')])
+
+    def test_the_end_puts_a_kept_ship_at_the_skyranger_place(self):
+        report, q, dst = self.make('URB_Bar', 'X_Test', chain=self.Z[:1], end=([9.0, 8.0, 7.0], 100), unload=False)
+        e = report['end']
+        self.assertEqual((e['after'], e['cut']), ('SeqAct_ModifyProperty_2', 'SeqAct_MultiLevelStreaming_1'))
+        self.assertEqual(intro_chain.copy_end(dst), dict(location=[9.0, 8.0, 7.0], yaw=100))
+        by = {n.split('.')[-1]: i for n, i in q.by_name.items()}
+        self.assertEqual(q.own(by[e['setLocation']], 'RotationValue')[1], 100)
+        # no chain, no end: the flight lands at the place already
+        report, q, dst = self.make('URB_Bar', 'X_Test', end=([9.0, 8.0, 7.0], 100))
+        self.assertNotIn('end', report)
+        self.assertIsNone(intro_chain.copy_end(dst))
+        # and the copy's chain read back as write_chain takes it
+        report, q, dst = self.make('URB_Bar', 'X_Test', chain=self.Z, flight='07')
+        self.assertEqual(intro_chain.copy_chain(dst, 'X_Test'),
+                         [dict(box=z['box'], location=z['location'], yaw=z['yaw'], event='CIN_PlayDS_%s' % (z.get('flight') or '07'))
+                          for z in self.Z])
+
+    def test_a_copy_that_reads_back_otherwise_is_not_kept(self):
+        d = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, d, True)
+        with mock.patch.object(kismet_links, 'intro_chains', return_value={}):
+            with self.assertRaises(ValueError):
+                intro_copy.make(INTRO, d / 'CIN_DropshipIntros_X_Test.upk', 'URB_Bar', 'X_Test', chain=self.Z)
+        self.assertFalse((d / 'CIN_DropshipIntros_X_Test.upk').exists())
+
+    def test_the_command_line(self):
+        d = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, d, True)
+        (d / 'chain.json').write_text(json.dumps(self.Z), encoding='utf-8')
+        # (a place west of the origin, as the Build gives it: one word)
+        code = intro_copy.main([str(INTRO), str(d / 'CIN_DropshipIntros_X_Test.upk'), 'URB_Bar', 'X_Test', '--keep-ship',
+                                '--place=-517,3815,-4.6,16384', '--chain', str(d / 'chain.json'), '--end=-517,3815,-4.6,16384',
+                                '--report', str(d / 'r.json')])
+        self.assertEqual(code, 0)
+        r = json.loads((d / 'r.json').read_text(encoding='utf-8'))
+        self.assertEqual((len(r['chain'][0]['zones']), r['end']['location'], r['end']['yaw']), (2, [-517.0, 3815.0, -4.6], 16384))
+        self.assertEqual([round(v, 3) for v in r['placed'][0]['new']['location']], [-517.0, 3815.0, -4.6])
+
+    def test_a_packs_copy_gives_each_map_its_chain_and_end(self):
+        ra, _, a = self.make('URB_Bar', 'URB_Bar_A', chain=self.Z[:1], flight='05', unload=False, end=([9.0, 8.0, 7.0], 100))
+        rb, _, b = self.make('URB_Bar', 'URB_Bar_B', chain=self.Z[1:], flight='06')
+        event = rb['flights'][0]['event']
+        maps = [dict(base='URB_Bar', variant='URB_Bar_A', places={}, flights=intro_copy.flight_names(a, [event]), unload=False,
+                     chain=intro_chain.copy_chain(a, 'URB_Bar_A'), end=intro_chain.copy_end(a)),
+                dict(base='URB_Bar', variant='URB_Bar_B', places={}, flights=intro_copy.flight_names(b, [event]),
+                     chain=intro_chain.copy_chain(b, 'URB_Bar_B'), end=intro_chain.copy_end(b))]
+        with tempfile.TemporaryDirectory() as d:
+            out = intro_copy.pack_copy(INTRO, Path(d) / 'CIN_DropshipIntros_Pack_0001.upk', maps)
+            self.assertEqual(([c['variant'] for c in out['cases']], out['left']), (['URB_Bar_A', 'URB_Bar_B'], []))
+            self.assertEqual([c['variant'] for c in out['chains']], ['URB_Bar_A', 'URB_Bar_B'])
+            found = kismet_links.intro_chains(out['copy'])
+            self.assertEqual(self.zones(found['URB_Bar_A']), [(self.BOX_B, [100.0, 200.0, 0.0], 16384, 'CIN_PlayDS_05')])
+            self.assertEqual(self.zones(found['URB_Bar_B']), [(self.BOX_C, [-700.0, 2000.0, 4.0], 0, 'CIN_PlayDS_06')])
+            # B's flight differs from A's: its chain falls through to a Set Location of its own, playing its flight
+            anchors = kismet_links.intro_anchors(out['copy'])
+            self.assertEqual([(a['action'], a['flight']) for a in anchors['URB_Bar_B']], [(found['URB_Bar_B']['fallback'], 'CIN_PlayDS_06')])
+            self.assertNotEqual(found['URB_Bar_A']['fallback'], found['URB_Bar_B']['fallback'])
+            # A's end puts its ship at its place; B's unloads the intro
+            self.assertEqual([c['variant'] for c in out['ends']['cases']], ['URB_Bar_A', 'URB_Bar_B'])
+            self.assertEqual(out['ends']['cases'][1]['to'], 'SeqAct_MultiLevelStreaming_1')
+            self.assertEqual(out['made'], 8 + 8 + 8 + 8 + 2 + 1 + 1)   # (two heads, a zone each, B's branch, the switch, A's end)
 
 
 @unittest.skipUnless(FASTROPE and FASTROPE.exists(), NO_FASTROPE)

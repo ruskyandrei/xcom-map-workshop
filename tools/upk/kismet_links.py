@@ -111,6 +111,18 @@ def intro_anchors(intro_path):
         flight = kp.name(named['EventName'][1])[0] if 'EventName' in named else None
         return dict(location=loc, rotation=rot, action=op, event=event, flight=flight)
 
+    def chain_fallback(ops_, outs, head):
+        """The op a chain's last zone misses to: on from its head through its Get nodes to its first compare, then
+        each zone's first compare's 'A < B' walked zone by zone."""
+        node = head
+        for _ in range(3):
+            if ops_.get(node, (None,))[0] not in CHAIN_GETS:
+                break
+            node = next((t for _, l in outs(ops_[node][1]) for t in l), None)
+        while ops_.get(node, (None,))[0] == 'SeqCond_CompareFloat':
+            node = next((t for desc, l in outs(ops_[node][1]) if desc.strip() == 'A < B' for t in l), None)
+        return node
+
     anchors = collections.defaultdict(list)
     for op, (cls, d) in ops.items():
         if cls != 'SeqCond_SwitchString' or 'StringArray' not in d:
@@ -121,6 +133,11 @@ def intro_anchors(intro_path):
                 continue
             for target in links:
                 tcls = ops.get(target, (None,))[0]
+                # (a chain a Build wrote in front of the case, stage 2: its places are intro_chains'; the case keeps
+                # the place no zone leads to, its fallback, found by walking on to the op no compare leads past)
+                if tcls == 'SeqAct_GetExtractionVolume':
+                    target = chain_fallback(ops, outputs, target)
+                    tcls = ops.get(target, (None,))[0]
                 if tcls == 'SeqAct_SetLocation':
                     anchors[cases[k]].append(dict(group=None, **setloc(target)))
                 elif tcls == 'SeqCond_CompareInt':
@@ -143,6 +160,109 @@ def intro_anchors(intro_path):
                         if not any(x['action'] == t2 for x in anchors[cases[k]]):
                             anchors[cases[k]].append(dict(group=min(groups) if groups else None, **setloc(t2)))
     return dict(anchors)
+
+
+# the Get nodes at a chain's head (tools/bake/intro_chain.py; F-356): the volume found, its place read, its components
+CHAIN_GETS = ('SeqAct_GetExtractionVolume', 'SeqAct_GetLocationAndRotation', 'SeqAct_GetVectorComponents')
+
+
+def intro_chains(intro_path):
+    """The chains a Build wrote in front of a case of the dropship intro (tools/bake/intro_chain.py; the Skyranger place
+    plan, stage 2, F-356): {case: dict(head (the Get Extraction Volume), volume (its object variable), read (the Get
+    Location and Rotation of it), vector, x, y, z, zones: [dict(box: [x0, x1, y0, y1, z0, z1], location, rotation,
+    action, event, flight)], fallback (the op no zone leads to))}. A case whose output leads to no Get Extraction Volume
+    has none. Raises ValueError where a chain is not whole: a read of another variable than the volume's, a compare
+    whose value or links are not the chain's, a zone's Set Location that leads to no remote event."""
+    b, h = upkinfo.load(intro_path)
+    names, imps, exps = upkinfo.tables(b, h)
+    kp = P(b, names, imps, exps)
+    ops = {}
+    for n, e in enumerate(exps):
+        full = upkinfo.objname(n + 1, imps, exps)
+        if '.Main_Sequence.' not in full:
+            continue
+        d, _ = kp.props(props_start(b, e, names), e['off'] + e['size'])
+        ops[full.split('.')[-1]] = (upkinfo.clsname(e['cls'], imps, exps), d)
+
+    def output_list(d):
+        # [(desc, links)] in order: a pack's copy has cases whose outputs share their base case's desc
+        out = []
+        for k, ol in enumerate(kp.array_of_structs(d['OutputLinks']) if 'OutputLinks' in d else []):
+            desc = kp.str_(ol['LinkDesc']) if 'LinkDesc' in ol else str(k)
+            out.append((desc, [kp.objp(l['LinkedOp']) for l in kp.array_of_structs(ol['Links']) if 'LinkedOp' in l] if 'Links' in ol else []))
+        return out
+
+    def outputs(d):
+        return dict(output_list(d))
+
+    def variables(d):
+        out = {}
+        for vl in kp.array_of_structs(d['VariableLinks']) if 'VariableLinks' in d else []:
+            desc = kp.str_(vl['LinkDesc']) if 'LinkDesc' in vl else '?'
+            refs = []
+            if 'LinkedVariables' in vl:
+                _, o, size, _ = vl['LinkedVariables']
+                n = struct.unpack_from('<i', b, o)[0]
+                refs = [kp.obj(struct.unpack_from('<i', b, o + 4 + 4 * k)[0]) for k in range(n)]
+            out[desc] = refs
+        return out
+
+    def one(names_, what):
+        if len(names_) != 1:
+            raise ValueError('%s: %d links, not one' % (what, len(names_)))
+        return names_[0]
+
+    found = {}
+    for op, (cls, d) in ops.items():
+        if cls != 'SeqCond_SwitchString' or 'StringArray' not in d:
+            continue
+        cases = [kp.str_(e['StringName']) if 'StringName' in e else '' for e in kp.array_of_structs(d['StringArray'])]
+        for k, (_, links) in enumerate(output_list(d)):
+            if k >= len(cases) or len(links) != 1 or ops.get(links[0], (None,))[0] != 'SeqAct_GetExtractionVolume':
+                continue
+            head = links[0]
+            volume = one(variables(ops[head][1]).get('ExtractionVolume', []), head + ' ExtractionVolume')
+            read = one(outputs(ops[head][1]).get('Out', []), head)
+            if ops.get(read, (None,))[0] != 'SeqAct_GetLocationAndRotation':
+                raise ValueError('%s leads to %s, not Get Location and Rotation' % (head, read))
+            hv = variables(ops[read][1])
+            if hv.get('Target', []) != [volume]:
+                raise ValueError('%s reads %s, not the volume %s' % (read, ', '.join(hv.get('Target', [])), volume))
+            comps = one(outputs(ops[read][1]).get('Out', []), read)
+            if ops[comps][0] != 'SeqAct_GetVectorComponents':
+                raise ValueError('%s leads to %s, not Get Vector Components' % (read, comps))
+            cv = variables(ops[comps][1])
+            x, y, z = one(cv.get('X', []), comps + ' X'), one(cv.get('Y', []), comps + ' Y'), one(cv.get('Z', []), comps + ' Z')
+            node, zones = one(outputs(ops[comps][1]).get('Out', []), comps), []
+            while ops.get(node, (None,))[0] == 'SeqCond_CompareFloat':
+                bounds, miss = [], None
+                for want_var, low in ((x, True), (x, False), (y, True), (y, False), (z, True), (z, False)):
+                    cls_, cd = ops[node]
+                    if cls_ != 'SeqCond_CompareFloat':
+                        raise ValueError('%s: a zone of six compares ends at %s' % (cases[k], node))
+                    if one(variables(cd).get('A', []), node + ' A') != want_var:
+                        raise ValueError('%s compares the wrong value' % node)
+                    out = outputs(cd)
+                    hit, gone = one(out.get('A >= B' if low else 'A <= B', []), node), one(out.get('A < B' if low else 'A > B', []), node)
+                    if miss is not None and gone != miss:
+                        raise ValueError('%s misses to %s, not %s' % (node, gone, miss))
+                    miss = gone
+                    bounds.append(struct.unpack_from('<f', b, cd['ValueB'][1])[0])
+                    node = hit
+                if ops.get(node, (None,))[0] != 'SeqAct_SetLocation':
+                    raise ValueError('a zone of %s leads to %s, not a Set Location' % (cases[k], node))
+                cls_, sd = ops[node]
+                loc = list(struct.unpack_from('<3f', b, sd['LocationValue'][1])) if 'LocationValue' in sd else [0.0, 0.0, 0.0]
+                rot = list(struct.unpack_from('<3i', b, sd['RotationValue'][1])) if 'RotationValue' in sd else [0, 0, 0]
+                event = next((t for t in outputs(sd).get('Out', []) if ops.get(t, (None,))[0] == 'SeqAct_ActivateRemoteEvent'), None)
+                if event is None:
+                    raise ValueError('%s leads to no remote event' % node)
+                flight = kp.name(ops[event][1]['EventName'][1])[0] if 'EventName' in ops[event][1] else None
+                zones.append(dict(box=bounds, location=loc, rotation=rot, action=node, event=event, flight=flight))
+                node = miss
+            found[cases[k]] = dict(head=head, volume=volume, read=read, vector=one(hv.get('Location', []), read + ' Location'),
+                                   x=x, y=y, z=z, zones=zones, fallback=node)
+    return found
 
 
 def main():
