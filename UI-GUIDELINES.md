@@ -56,8 +56,11 @@ for controls, a new style) writes the pattern here in the same commit.
     floor tiles it takes in are filled in its tint and its white face handles size it in the Snap setting's steps (the
     game reads it as it stands). Several markers of the Spawns or EXALT view are picked by Shift or Ctrl+click and box
     select, and the wave set a row of the EXALT view's list picked is ringed in the accent colour.
-  - A mission level's own landing (since 5 December 2026) is a landing zone like the others, in the objectives' violet
-    with an M badge in place of a number, picked and moved by the same gizmo and keys.
+  - A mission's landing (since 6 December 2026, the Skyranger place plan's E1 to E3) is a tick on a landing zone, "<the
+    mission> lands here", in the zone's panel beside Long War and Plain EW; the zone is drawn once, by its number, with a
+    small M in the objectives' violet beside it. A kept mission's level landing no zone ticks is drawn where its level
+    has it with an M badge in place of a number, picked and moved by the same gizmo and keys (its first move makes a zone
+    of its own ticked for it).
   - A view that applies to some projects only (the EXALT view, while the project serves a data recovery or covert
     extraction) has its row in the Views list and its key only while it applies; when it stops, the view goes back to
     Normal.

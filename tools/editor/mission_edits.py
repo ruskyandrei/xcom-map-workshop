@@ -82,7 +82,7 @@ def tidy_zone(z):
     if z.get('other'):
         out['other'] = z['other']
     if z.get('mission'):
-        out['mission'] = z['mission']
+        out['mission'] = spawns.zone_levels(z)
     return out
 
 
@@ -444,23 +444,28 @@ class MissionEdits:
                                % (k + 1, z['id']), **where)
             else:
                 ids.add(z['id'])
-                # (a zone for a mission level's own landing: the stream family's, the EXALT missions plan's B2)
-                (levels.append((k, z)) if z.get('mission') else kept.append(z))
-        self.c.stream_edits.mission_zones(levels)
-        self.map_zones(raw, kept, levels)
+                # (the mission levels ticked on it land there too: the stream family's, the Skyranger place plan's E1;
+                # a zone saved before schema 18 that stood for one level's landing alone reads as that tick alone)
+                z = spawns.ticked(z)
+                kept.append(z)
+                if spawns.zone_levels(z):
+                    levels.append((len(kept) - 1, k, z))
+        mine = [z for z in kept if not spawns.mission_only(z)]
+        self.map_zones(raw, kept if mine else [], levels)
+        self.c.stream_edits.mission_zones(levels, checked=self.zones is not None)
         self.c.stream_edits.evac_follow()
         self.c.stream_edits.landing_check()
 
     def map_zones(self, raw, kept, levels):
-        """landing_zones' part for the map's own landings: `kept` its valid zones but those for a mission level's
-        landing (`levels`)."""
+        """landing_zones' part for the map's own landings: `kept` its valid zones (none when every one is there for
+        missions' landings alone: spawns.mission_only), `levels` those that tick a mission level."""
         own = self.own_landings_found
         if raw and not kept and not levels:
             # every zone left out: the variant lands as the map does, not at none
             self.c.note('landing-own', 'every landing zone of the project is left out: the variant lands as %s does' % self.c.map)
             raw = None
         elif raw and not kept:
-            # (only zones for mission levels' landings: the map's landings are as the map has them)
+            # (only zones for missions' landings alone: the map's landings are as the map has them)
             raw = None
         if raw is None:
             if self.pieces_cleared or self.stage_grid:
@@ -473,7 +478,9 @@ class MissionEdits:
             return
         slots = spawns.own_slots(self.zones, self.own_count)
         lwr_only = [k + 1 for k in range(len(self.zones)) if k not in slots and self.zones[k].get('lwr', True) is not False]
-        nowhere = [k + 1 for k in range(len(self.zones)) if k not in slots and self.zones[k].get('lwr', True) is False]
+        # (a zone missions land at is played by them: the Skyranger place plan, E1)
+        nowhere = [k + 1 for k in range(len(self.zones)) if k not in slots and self.zones[k].get('lwr', True) is False
+                   and not spawns.zone_levels(self.zones[k])]
         if lwr_only:
             self.c.warn('landing-lwr-only', '%s %s under Long War only: a plain install plays the map\'s %d landing%s of '
                       'its own, at the zones marked Plain EW' % (zone_words(lwr_only), 'plays' if len(lwr_only) == 1 else 'play',

@@ -31,7 +31,7 @@ assert.deepEqual(pointStages(L + 'P9', police.waveSets), []);
 
 // ---- an added data recovery with nothing placed: every part and both stages short
 let list = exaltList({ level: police, kind: 'CaptureAndHold', added: true });
-assert.deepEqual(list.parts.map(p => [p.id, p.ok, p.state]), [['landing', false, 'not placed'], ['hold:1', false, 'not placed'], ['hold:2', false, 'not placed'],
+assert.deepEqual(list.parts.map(p => [p.id, p.ok, p.state]), [['landing', false, 'no zone ticked'], ['hold:1', false, 'not placed'], ['hold:2', false, 'not placed'],
                                                               ['operative', false, 'not placed'], ['arrays', true, 'optional']]);
 assert.equal(list.parts.find(p => p.id === 'arrays').optional, true);        // (a data recovery's arrays: none needed)
 assert.match(list.parts[1].tip, /starts at 7 by 6 tiles/);
@@ -42,13 +42,14 @@ assert.deepEqual(list.stages.map(s => [s.words, s.when, s.units, s.count, s.ok, 
 assert.equal(list.missing, 6);
 // ...every part placed, a donor point placed (P2: both stages) and one added to the second
 const placed = new Set(['XComCapturePointVolume_0', 'XComCapturePointVolume_1', 'XComSpawnPoint_7', 'P2'].map(a => L + a));
-list = exaltList({ level: police, kind: 'CaptureAndHold', added: true, placed: a => placed.has(a), landing: true,
+list = exaltList({ level: police, kind: 'CaptureAndHold', added: true, placed: a => placed.has(a), landing: 'Landing zone 2',
                    adds: [{ actor: `${L}P1_copy1`, kind: 'dropIn', stage: { system: 'XComWaveSystem_0', set: 2 } }] });
 assert.equal(list.missing, 0);
 assert.deepEqual(list.stages.map(s => [s.actors, s.added, s.count]), [[[L + 'P2'], [], 1], [[L + 'P2'], [`${L}P1_copy1`], 2]]);
 // (a wave brings at most a unit a point: one point, one unit a wave; two points among two groups, one each)
 assert.deepEqual(list.stages.map(s => s.units), ['1 unit each', '2 units']);
-assert.deepEqual(list.parts.map(p => p.state), ['placed', 'placed', 'placed', 'placed', 'optional']);
+assert.deepEqual(list.parts.map(p => p.state), ['Landing zone 2', 'placed', 'placed', 'placed', 'optional']);
+assert.ok(list.parts[0].tip.includes('landing zone 2'));
 
 // ---- a kept data recovery: as the map has it, nothing short; its deletes are (D8)
 list = exaltList({ level: police, kind: 'CaptureAndHold' });
@@ -67,7 +68,7 @@ const covert = { missionObjects: [obj('O', 'operative'), ...[1, 2, 3, 4].map(n =
                  waveSets: [{ system: 'XComWaveSystem_0', set: 1, event: 'StartWaveSpawner', disable: null, waves: [{ turn: 0, groups: [group(['Q'], 3)] }] },
                             { system: 'XComWaveSystem_0', set: 5, event: 'SpawnArray4Reinforcements', disable: null, waves: [{ turn: 0, groups: [group([], 2)] }] }] };
 assert.equal(ARRAYS_NEEDED.CovertOpsExtraction, 3);
-list = exaltList({ level: covert, kind: 'CovertOpsExtraction', added: true, placed: a => [L + 'O', L + 'A1'].includes(a), landing: true, clock: true,
+list = exaltList({ level: covert, kind: 'CovertOpsExtraction', added: true, placed: a => [L + 'O', L + 'A1'].includes(a), landing: 'Landing zone 1', clock: true,
                    adds: [{ actor: `${L}A1_copy1`, kind: 'radar' }] });
 const arrays = list.parts.find(p => p.id === 'arrays');
 assert.deepEqual([arrays.ok, arrays.optional, arrays.state], [false, false, '2 of 3']);

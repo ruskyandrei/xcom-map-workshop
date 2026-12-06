@@ -44,9 +44,11 @@ SCHEMA = 'xcom-map-workshop/project'
 # plan); 15: an invisible ladder (an added record of `template` {kind: 'ladder', version} with `ladder` {type,
 # height}; the invisible ladder plan); 16: a mission level's objects edited further (the EXALT missions plan); 17: a
 # reinforcement point added to one of an EXALT level's wave sets (an added record of kind `dropIn` with its `stage`
-# {system, set}; the EXALT stages plan). 1 to 16 are read too, and saved as 17.
-SCHEMA_VERSION = 17
-READ_VERSIONS = (1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17)
+# {system, set}; the EXALT stages plan); 18: a landing zone's `mission` a list of the mission levels that land at it,
+# beside its other marks (a string naming one level, before; the Skyranger place plan, E1). 1 to 17 are read too, and
+# saved as 18.
+SCHEMA_VERSION = 18
+READ_VERSIONS = (1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18)
 # the parts a clear marks (the compiler's mission_edits.CLEAR_PARTS; the page's clear_parts.js CLEAR_PARTS)
 CLEAR_PARTS = ('pieces', 'lights', 'effects', 'triggers', 'patches')
 MAX_BYTES = 32 << 20

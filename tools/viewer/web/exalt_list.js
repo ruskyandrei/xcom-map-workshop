@@ -2,7 +2,7 @@
 // list): what a data recovery or covert extraction needs and what the project has placed of it, and the stages of its
 // reinforcements with their points. The compiler's twin is tools/editor/stream_edits.py exalt_needs, whose errors
 // (mission-exalt-needs) are the triangles here: the Build refuses below this minimum (the plan's D3).
-// - Needed: its landing (an added mission's: a zone for its donor's landing), each hold area of a data recovery, the
+// - Needed: its landing (an added mission's: a landing zone ticked for it, the Skyranger place plan's E4), each hold area of a data recovery, the
 //   operative's start, the radar arrays (a covert extraction's three: Long War switches three on, plain Enemy Within
 //   two; a data recovery's are its jammers, none needed). An added mission's part is placed once the project moves it
 //   (or sizes it); a kept mission's stands as the map has it until deleted.
@@ -39,20 +39,20 @@ export const pointStages = (actor, sets) => (sets ?? []).filter(s => setDestinat
  * - placed(actor): whether the project moves or sizes the level's object (not deleted);
  * - deleted(actor): whether the project deletes it;
  * - adds: the project's arrays and points added to the level: [{ actor, kind: 'radar' | 'dropIn', stage?: {system, set} }];
- * - landing: whether the donor's landing is placed (a zone of the project's stands for it), for an added mission;
+ * - landing: the words of the landing zone ticked for an added mission ('Landing zone 2'), or null while none is;
  * - clock: a covert extraction's stages come on Long War's clock (missions.js stageWhen).
  * A part: { id, label, colour, ok, optional, state, tip, actors }; a stage: { key, set, words, colour, when, units, usual,
  * spread, actors (its points kept and placed), added (its points added), count, ok }. missing: the parts and stages
  * short of the minimum. */
-export function exaltList({ level, kind, added = false, placed = () => false, deleted = () => false, adds = [], landing = false, clock = false }) {
+export function exaltList({ level, kind, added = false, placed = () => false, deleted = () => false, adds = [], landing = null, clock = false }) {
   const objects = level?.missionObjects ?? [];
   const kept = o => (added ? placed(o.actor) : !deleted(o.actor));
   const parts = [];
   if ((level?.landings ?? []).length && added) {
-    parts.push({ id: 'landing', label: 'Landing', colour: PART_COLOURS.landing, ok: landing, optional: false, actors: [],
-                 state: landing ? 'placed' : 'not placed',
-                 tip: landing ? 'The squad lands here and leaves from the evac beside it: a click picks it in the Landing zones view'
-                   : 'Needed: where the squad lands, the evac beside it. Place puts it at the map\'s landing 1 and opens the Landing zones view to move it; the Build needs it' });
+    parts.push({ id: 'landing', label: 'Landing', colour: PART_COLOURS.landing, ok: Boolean(landing), optional: false, actors: [],
+                 state: landing || 'no zone ticked',
+                 tip: landing ? `The squad lands at ${landing.toLowerCase()} and leaves from the evac beside it: a click picks the zone in the Landing zones view`
+                   : 'Needed: a landing zone ticked for this mission, where the squad lands and leaves from the evac beside it; the Build needs it. Place ticks the zone of the map\'s landing 1 and opens the Landing zones view' });
   }
   if (kind === 'CaptureAndHold') {
     holdAreas(level).forEach((o, k) => {

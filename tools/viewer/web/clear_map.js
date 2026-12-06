@@ -37,7 +37,7 @@ import { survivesClear } from './effects_rules.js';
 import { createMapPicture } from './map_picture.js';
 import { ADDED_KINDS, addedMission, kindKey } from './missions.js';
 import { createMissionsPanel } from './missions_panel.js';
-import { validLandingZone } from './project.js';
+import { validLandingZone, zoneLevels } from './project.js';
 import { groundOf, ownLandings, startingZones } from './spawns.js';
 import { deletedEntry, spawnEditable, spawnKey, spawnNamed } from './spawns_view.js';
 import { exaltList } from './exalt_list.js';
@@ -479,10 +479,11 @@ export function createClearMap({ $, addEffectRoots, addLightRoots, addRoots, all
     const moved = a => { const m = missionMoves.get(spawnKey(d.stream, a)); return Boolean(m) && !m.deleted; };
     const adds = [...missionMoves.values()].filter(m => m.added && m.stream === d.stream)
       .map(m => ({ actor: m.actor, kind: m.added.stage ? 'dropIn' : 'radar', stage: m.added.stage }));
-    const { missing } = exaltList({ level: d, kind, added: true, placed: moved, adds, landing: zoneState().zones.some(z => z.mission === d.stream) });
+    const k = zoneState().zones.findIndex(z => zoneLevels(z).includes(d.stream));
+    const { missing } = exaltList({ level: d, kind, added: true, placed: moved, adds, landing: k >= 0 ? `Landing zone ${k + 1}` : null });
     return { chip: missing ? `${missing} to place` : 'Placed', chipTitle: missing ? `${missing} of the parts it needs are not placed yet: the Build refuses it until they are (the EXALT view's list shows which)`
       : 'Every part it needs is placed',
-             detail: `Nothing of ${d.stream} is used until placed: its parts in the EXALT view (Shift+T), whose list shows what it needs, its landing in the Landing zones view.` };
+             detail: `Nothing of ${d.stream} is used until placed: its parts in the EXALT view (Shift+T), whose list shows what it needs, its landing by a landing zone ticked for it in the Landing zones view.` };
   }
   // The project's missions set, one undo step: every base record and nothing added on a map that isn't cleared is the
   // default (null: saved as nothing).

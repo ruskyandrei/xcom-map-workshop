@@ -234,12 +234,13 @@ export function follow(frame, location, rotation = [0, 0, 0]) {
   return { location: [0, 1, 2].map(j => Math.round((f1[j] + d[j]) * 1e4) / 1e4), rotation: [rotation[0], norm(rotation[1] + y1 - y0), rotation[2]] };
 }
 /** The frame move of the landing a mission level's evac follows (stream_edits.py landing_used): the level's own
- *  first landing moved to the zone that names the level (`mission`), where it brings one; else the map's first own
+ *  first landing moved to the zone that ticks the level (`mission`), where it brings one; else the map's first own
  *  landing moved to the zone that holds it (ownSlots' first: the zone marked Plain EW); null where it doesn't move.
  *  `level`: the level's export entry (streams[name] or a donor), `zones`: the project's zones, `own`: ownLandings'. */
 export function landingUsed(name, level, zones, own, bottom = null) {
   if (level?.landings?.length) {
-    const zone = (zones ?? []).find(z => z.mission === name);
+    // (the zone that ticks the level: a list since schema 18, one level's name before)
+    const zone = (zones ?? []).find(z => (Array.isArray(z.mission) ? z.mission.includes(name) : z.mission === name));
     return zone ? frameMove(level.landings[0], zone, bottom) : null;
   }
   if (!zones?.length) return null;

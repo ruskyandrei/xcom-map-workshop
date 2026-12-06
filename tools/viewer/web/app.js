@@ -789,7 +789,8 @@ const { exaltHidden, exaltOn, exaltPlace, exaltSection, exaltServed, holdBoxWord
   // (made further down: called through)
   groundAt: (x, y, fromZ) => groundAt(x, y, fromZ),
   lightButton: () => lightButton(), numberField: (parent, label, value, options) => numberField(parent, label, value, options),
-  setZonesShown: on => setZonesShown(on), placeLevelZone: id => placeLevelZone(id), zoneState: () => zoneState() });
+  setZonesShown: on => setZonesShown(on), placeLevelLanding: level => placeLevelLanding(level), pickZone: id => pickZone(id),
+  zoneState: () => zoneState() });
 
 // The Effects view (effects_wiring.js): the map's effects, sounds and lens flares as roots, the view, the likeness,
 // the panel with the Wave preview and the values, and the project's records of effects and sounds.
@@ -810,10 +811,10 @@ const { addedEffect, addedEffectOf, addEffectRoots, applyEffectRecord, buildEffe
 // The Landing zones view (zones_wiring.js): the zones drawn, the view, a zone picked with its gizmo and panel, the
 // zones changed and added, and what follows a change of the cleared mark.
 const { zoneClip, carried, clearedChanged, copyZone, deleteZone, explicitZones, movedLandingActors, pickZone,
-        placeLevelZone, placeZone, placeZoneGizmo, refreshLandingZones, setNormalZones, setZones, setZonesShown, showLandingLayer,
+        placeLevelLanding, placeZone, placeZoneGizmo, refreshLandingZones, setNormalZones, setZones, setZonesShown, showLandingLayer,
         startZonePlacing, stopZonePlacing, turnZone, mirrorZone, zoneEntries, zoneFootprint, zoneGizmo, zoneGizmoHelper,
         zoneGizmoWanted, zoneHit, zoneProxy, zonesAt, zonesPickedHere, zoneSoldiers, zoneState } = createZonesWiring({
-  $, banner, camera, controls, editChanged, flashHint, floorStays, gizmo, groundHeight, headerMission,
+  $, banner, camera, controls, editChanged, flashHint, floorStays, gizmo, groundHeight, headerMission, headerMissions,
   isLanding, landHere, LANDING_SHOWN, landingLayer, ownSize, projectChanged, rayAt, renderer, restingHint,
   setEffectsShown, setLightsShown, setPickedSpawn, setSpawnsShown, world, zonesNow,
   // (made further down: called through, since they are not made yet while this runs)

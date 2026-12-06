@@ -33,14 +33,14 @@ import { EARLY_CAPTURE, EXALT_KINDS, exaltKind, kindKey, servesExalt, stageColou
 import { addPlace, boxMiddle, boxWords, donorTemplate, EXALT_PART_KINDS, exaltStreams, HOLD_TINTS, levelOf, spawnKey, volumePlace } from './spawns_view.js';
 import { addedPoint, arrayNumbers, arraySet, entryPlaces, holdTiles, sizedByBox, standingTiles, TURNS_RANGE } from './stream_records.js';
 import { exaltList, holdAreas, holdTemplate, pointStages, setDestinations } from './exalt_list.js';
-import { uuid } from './project.js';
+import { uuid, zoneLevels } from './project.js';
 import { plural, short, text } from './dom_words.js';
 import { floorQuad, tileGridOf } from './view_layout.js';
 
 const SVG = 'http://www.w3.org/2000/svg';
 
 export function createExaltWiring({ $, arrayTemplate, copySpawn, deleteSpawn, editLevel, flashHint, gizmo, groundAt, headerMissions,
-                                    lightButton, numberField, pickSpawns, placedLevel, placeHit, placeLevelZone,
+                                    lightButton, numberField, pickSpawns, pickZone, placedLevel, placeHit, placeLevelLanding,
                                     placeMissionGizmo, projectsAvailable, renderer, restingHint, sequenceNow, setMissionMoves,
                                     setPickedSpawn, setSpawnsShown, setZonesShown, shownSpawns, spawnBoxNow, spawnAt,
                                     spawnDeleted, spawnDonor, spawnEntry, startSpawnPlacing, stopSpawnPlacing, streamObjects,
@@ -93,10 +93,11 @@ export function createExaltWiring({ $, arrayTemplate, copySpawn, deleteSpawn, ed
     const donor = spawnDonor(), added = Boolean(donor && donor.stream === now.stream), kind = added ? donor.kind : kindOf(now.stream);
     const adds = [...missionMoves.values()].filter(m => m.added && m.stream === now.stream)
       .map(m => ({ actor: m.actor, kind: m.added.stage ? 'dropIn' : 'radar', stage: m.added.stage }));
-    const zone = zoneState().levels.find(l => l.level === now.stream) ?? null;
+    // (the landing zone ticked for the level: the Skyranger place plan, E4)
+    const zones = zoneState().zones, k = zones.findIndex(z => zoneLevels(z).includes(now.stream)), zone = k >= 0 ? { id: zones[k].id, number: k + 1 } : null;
     const objects = new Map((now.level.missionObjects ?? []).map(o => [o.actor, o]));
     // (placed as the compiler counts it: moved or sized; a number or turns alone place nothing: entryPlaces)
-    const list = exaltList({ level: now.level, kind, added, adds, landing: Boolean(zone?.saved), clock: kind === 'CovertOpsExtraction',
+    const list = exaltList({ level: now.level, kind, added, adds, landing: zone ? `Landing zone ${zone.number}` : null, clock: kind === 'CovertOpsExtraction',
                              placed: a => entryPlaces(objects.get(a), moveOf(now.stream, a)),
                              deleted: a => Boolean(moveOf(now.stream, a)?.deleted) });
     return { ...now, kind, added, zone, ...list };
@@ -154,7 +155,7 @@ export function createExaltWiring({ $, arrayTemplate, copySpawn, deleteSpawn, ed
       b.onclick = e => { e.stopPropagation(); act.run(); };
     }
     const keys = p.actors.map(a => spawnKey(now.stream, a)).filter(k => shownSpawns().some(e => e.key === k));
-    if (p.id === 'landing' && p.ok && now.zone) { row.classList.add('pick'); row.onclick = () => placeLevelZone(now.zone.id); }
+    if (p.id === 'landing' && p.ok && now.zone) { row.classList.add('pick'); row.onclick = () => pickZone(now.zone.id); }
     else if (keys.length && p.ok) { row.classList.add('pick'); row.onclick = () => pickSpawns(keys, keys[0]); }
   }
   // what a part's button does: Place one not placed, Add an array, Restore one the project deletes; none for one placed
@@ -165,7 +166,7 @@ export function createExaltWiring({ $, arrayTemplate, copySpawn, deleteSpawn, ed
       return { label: 'Restore', title: 'Back as the map has it', run: () => editLevel(p.actors.map(a => [now.stream, a, { deleted: false }]), `${p.label} restored`) };
     }
     if (p.id === 'landing') {
-      return now.zone ? { label: 'Place', title: 'Puts the landing at the map\'s landing 1, where the intro\'s dropship lands, and opens the Landing zones view to move it', run: () => placeLevelZone(now.zone.id) } : null;
+      return { label: 'Place', title: 'Ticks the mission on the landing zone of the map\'s landing 1 (else the first normal or inside zone) and opens the Landing zones view, where the zone is moved or another ticked', run: () => placeLevelLanding(now.stream) };
     }
     const exalt = p.id.startsWith('hold:') ? 'hold' : p.id === 'operative' ? 'operative' : null;
     return exalt ? { label: 'Place', title: exalt === 'hold' ? 'Click the floor where it is to be: it starts at its default size, and its white handles size it after'
@@ -288,7 +289,7 @@ export function createExaltWiring({ $, arrayTemplate, copySpawn, deleteSpawn, ed
    * the project does not move, and the evac while no zone stands for its landing. */
   function exaltHidden(e) {
     if (e?.layer !== 'donor' || !EXALT_KINDS.includes(e.donor) || !EXALT_PART_KINDS.includes(e.record.kind)) return false;
-    if (e.record.kind === 'evac') return !zoneState().levels.find(l => l.level === e.stream)?.saved;
+    if (e.record.kind === 'evac') return !zoneState().zones.some(z => zoneLevels(z).includes(e.stream));
     const members = e.record.group ? streamObjects(e.stream).filter(o => o.group === e.record.group) : [e.record];
     return !members.some(o => entryPlaces(o, moveOf(e.stream, o.actor)));
   }

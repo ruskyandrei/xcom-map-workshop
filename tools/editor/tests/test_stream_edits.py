@@ -341,18 +341,52 @@ class LevelLanding(unittest.TestCase, MissionScenes):
         self.assertEqual(moves['XComLevelActor_3']['rotation'], [0, spawns.QUARTER, 0])
         self.assertIn('mission-evac', noted(report))
         self.assertNotIn('mission-object', warned(report))
-        # the zone over no floor is said in the level's words
+        # the zone over no floor is said by its number, as every zone is (the Skyranger place plan, E3: a zone the
+        # mission lands at is one of the numbered zones)
         bare = copy.deepcopy(s)
         bare['tactical']['floorTiles'] = [f for f in bare['tactical']['floorTiles'] if not (25 <= f['tile'][0] <= 35)]
         _, report = compile_project(self.doc([zone]), bare)
-        floor = next(d for d in report['warnings'] if d['code'] == 'landing-floor')
-        self.assertTrue(floor['message'].startswith("URB_Bar_CNH's landing"), floor['message'])
+        floor = [d for d in report['warnings'] if d['code'] == 'landing-floor']
+        self.assertEqual(len(floor), 1)
+        self.assertTrue(floor[0]['message'].startswith('landing zone 1:'), floor[0]['message'])
         # a hand move of one of its soldier points gives way to the zone
         hand = dict(target=stream('XComSpawnPoint_19'), location=self.at(2, 2), rotation=[0, 0, 0])
         spec, report = compile_project(self.doc([zone], [hand]), s)
         self.assertIn('landing-mission', noted(report))
         moves = {m['actor']: m for m in native_split(stream_only(spec))[1]['streamMoves']['URB_Bar_CNH']}
         self.assertEqual(moves['XComSpawnPoint_19']['location'], [round(v, 4) for v in at['soldiers'][0][0]])
+
+    def test_a_tick_on_a_zone_of_the_maps_lands_the_level_there(self):
+        """The Skyranger place plan, E1 and E5: the level ticked on the zone that holds the map's landing 1 builds the same
+        level landing as a zone of its own on that spot did (its moves and levelLandings), and the zone stays the map's
+        (its line, its Plain EW mark). A zone saved before (`mission` one level's name) reads as that tick alone."""
+        s = self.with_level_landing()
+        where = dict(location=self.at(30, 20, 64.0), direction='east')
+        alone = dict(id='m', mission='URB_Bar_CNH', **where)
+        shared = dict(id='z', ew=True, mission=['URB_Bar_CNH'], **where)
+        spec_alone, report = compile_project(self.doc([dict(id='z', ew=True, **where), alone]), s)
+        self.assertTrue(report['ok'], report['errors'])
+        spec_shared, report = compile_project(self.doc([shared]), s)
+        self.assertTrue(report['ok'], report['errors'])
+        a, b = native_split(stream_only(spec_alone))[1], native_split(stream_only(spec_shared))[1]
+        # (each move names its zone)
+        same = lambda moves, zone: {k: [dict(m, landing=zone) if 'landing' in m else m for m in v] for k, v in moves.items()}  # noqa: E731
+        self.assertEqual(same(b['streamMoves'], 'm'), a['streamMoves'])
+        self.assertEqual(b['levelLandings'], {'URB_Bar_CNH': dict(a['levelLandings']['URB_Bar_CNH'], zone='z')})
+        # the zone is the map's too: its line is written and it holds the map's landing 1
+        self.assertEqual([z['id'] for z in spec_shared['landingZones']['zones']], ['z'])
+        self.assertEqual(spec_shared['landingZones']['own'], [0])
+        self.assertEqual(spec_shared['landingZones']['zones'][0]['mission'], ['URB_Bar_CNH'])
+        # the old zone of its own reads as a zone with no line and no Plain EW mark: not a zone of the map's
+        self.assertEqual([z['id'] for z in spec_alone['landingZones']['zones']], ['z', 'm'])
+        old = dict(spec_alone['landingZones']['zones'][1])
+        self.assertEqual([round(v, 3) for v in old.pop('location')], [round(v, 3) for v in where['location']])
+        self.assertEqual(old, dict(id='m', mission=['URB_Bar_CNH'], lwr=False, kind='normal', direction='east'))
+        self.assertNotIn('landing-unused', warned(report))
+        # a level ticked on two zones lands at the first; the second's tick is left out, the zone kept
+        _, report = compile_project(self.doc([shared, dict(alone, id='m2', mission=['URB_Bar_CNH'])]), s)
+        self.assertEqual(codes(report), ['landing-mission'])
+        self.assertIn('as an earlier zone does', report['leftOut'][0]['message'])
 
     def test_a_levels_landing_left_where_it_stands(self):
         s = self.with_level_landing()

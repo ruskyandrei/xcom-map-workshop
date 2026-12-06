@@ -238,7 +238,7 @@ export function createTestApi({ $, showOpen, precachePictures, pageTables, addVo
     stage: () => stage, zones: () => zonesNow(), landingLines: () => landingLines,
     // the mission levels' own landings shown as zones (the EXALT missions plan, B2): each one's id, level, whether a
     // zone of the project's stands for it, and its zone
-    levelZones: () => zoneState().levels.map(l => ({ id: l.id, level: l.level, saved: l.saved, zone: structuredClone(l.zone) })),
+    levelZones: () => zoneState().levels.map(l => ({ id: l.id, level: l.level, zone: structuredClone(l.zone) })),
     groundGrid: () => ({ shown: groundGrid.visible, ...groundGrid.userData, ground: groundHeight() }), pickZone, pickedZone: () => pickedZone,
     lastClearMs: () => lastClearMs, landingLayer, setZones, setZonesShown, zonesOn: () => zonesOn,
     normalZones: () => normalZones, setNormalZones,

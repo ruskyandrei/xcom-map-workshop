@@ -10,10 +10,12 @@
 //   soldiers stand on, for the tile grid (zoneFootprint);
 // - the zones changed, each change one undo step (setZones, changeZone): copied, deleted, a kind or a game's mark
 //   changed; a zone added with a click (startZonePlacing, placeZone);
-// - a mission level's own landing as a zone (the EXALT missions plan, B2: levelZones): for the level the header's
-//   mission streams, or its added kind's donor, drawn where the level has it, or where the project's zone naming the
-//   level (`mission`) puts it; the first move writes that zone, at most one for each level, with no line and no Plain
-//   EW mark; Delete puts the landing back where the level has it;
+// - the missions that land at a zone (the Skyranger place plan, E1 to E4): a zone's `mission` ticks the mission levels
+//   whose own landing is laid out there (an EXALT level's, or an added kind's donor's), one tick for each such mission
+//   the project serves in the zone's panel, a level ticked on one zone at most (ticking it moves it), the zone drawn
+//   once with a mark; a kept mission's level landing no zone ticks drawn where its level has it (levelZones), whose
+//   first move writes a zone of its own ticked for it; the EXALT view's Place ticks the zone of the map's landing 1
+//   (placeLevelLanding);
 // - what follows a change of the cleared mark (clearedChanged), the Map menu's items among it (scene_start.js'
 //   showMapMenu).
 //
@@ -32,7 +34,7 @@ import { builderMode, cleared, data, diagonalOn, effectsOn, landingZones, lights
          streamSet, volumesOn, zonePlacing, zonesOn } from './editor_state.js';
 import { tileCorner } from './map_grid.js';
 import { zoneServes } from './missions.js';
-import { uuid } from './project.js';
+import { uuid, zoneLevels } from './project.js';
 import { mirroredYaw } from './mirror_rules.js';
 import { showMapMenu } from './scene_start.js';
 import { DIRECTIONS as ZONE_DIRECTIONS, draggedHeight, evacBox, explicitEw, frameMove, frameOf, groundOf, landingOwn,
@@ -45,7 +47,7 @@ import { gameToView } from './handles.js';
 import { createViewGizmo } from './view_gizmo.js';
 
 export function createZonesWiring({ $, banner, camera, controls, copyThing, editChanged, flashHint, floorStays, gizmo,
-                                   groundHeight, headerMission, isLanding, landHere, LANDING_SHOWN, landingLayer,
+                                   groundHeight, headerMission, headerMissions, isLanding, landHere, LANDING_SHOWN, landingLayer,
                                    lightButton, ownSize, projectChanged, rayAt, renderer, restingHint, select,
                                    setEffectsShown, setLightsShown, setPickedSpawn, setSpawnsShown, setVolumesShown,
                                    stopPickBox, world, zonesNow }) {
@@ -117,26 +119,41 @@ export function createZonesWiring({ $, banner, camera, controls, copyThing, edit
     const levels = levelZones(zones).map(l => (zoneDragView?.change && l.id === zoneDragView.id ? { ...l, zone: { ...l.zone, ...zoneDragView.change } } : l));
     return { zones, own, slots, levels };
   }
-  // A mission level's own landing as a zone (the EXALT missions plan, B2): each level the header's mission streams, or
-  // its added kind's donor, that brings a landing of its own (export 54's `landings`), as the project's zone naming the
-  // level (`mission`) puts it, else where the level has its first landing: [{ id, zone, level, own (spawns.js
-  // landingOwn), saved, donor }]. Its id is the saved zone's, else `level:<level>` until a change writes the zone. An
-  // added kind's donor landing not placed yet starts at the map's own landing 1 as the project's zones have it
-  // (startZone), where the intro every record of the variant shares flies; a kept record's own level landing starts
-  // where its level has it.
+  // A kept mission's level landing that no zone ticks (the Skyranger place plan, E3): each level the header's mission
+  // streams that brings a landing of its own (export 54's `landings`), drawn where the level has its first landing:
+  // [{ id: `level:<level>`, zone, level, own (spawns.js landingOwn) }]. Its first move writes a zone of its own ticked
+  // for it (changeZone). An added kind's donor landing is placed by a tick alone (placeLevelLanding), so it is not
+  // drawn until one is.
   function levelZones(zones) {
     if (!data || data.scope !== 'map' || data.preview || builderMode) return [];
-    const bottom = data.tileGrid?.origin?.[2] ?? null, kind = String(missionPickValue).startsWith('kind:') ? missionPickValue.slice(5) : null;
-    const out = [];
-    for (const level of new Set([...streamSet, ...(kind && data.donors?.[kind]?.stream ? [data.donors[kind].stream] : [])])) {
+    const bottom = data.tileGrid?.origin?.[2] ?? null, ticked = new Set(zones.flatMap(zoneLevels)), out = [];
+    for (const level of streamSet) {
+      if (ticked.has(level) || !data.streams?.[level]) continue;
       const landing = levelOf(data, level)?.landings?.[0], own = landing ? landingOwn(landing, bottom) : null;
-      if (!own) continue;
-      const saved = zones.find(z => z.mission === level), donor = !data.streams?.[level];
-      const start = (donor && startZone(zones)) || own.zone;
-      out.push({ id: saved?.id ?? `level:${level}`, zone: saved ?? { id: `level:${level}`, ...start, mission: level }, level, own, saved: Boolean(saved), donor });
+      if (own) out.push({ id: `level:${level}`, zone: { id: `level:${level}`, ...own.zone }, level, own });
     }
     return out;
   }
+  // The missions the project serves whose level brings a landing of its own, each once: [{ level, label, donor }] (a
+  // kept record's level, or an added kind's donor), in the header's order: a zone's panel has a tick for each.
+  function landingMissions() {
+    if (!data || data.scope !== 'map' || data.preview || builderMode) return [];
+    const out = [], seen = new Set();
+    for (const m of headerMissions()) {
+      const kind = String(m.value).startsWith('kind:') ? String(m.value).slice(5) : null;
+      const levels = kind ? [data.donors?.[kind]?.stream].filter(Boolean) : (m.mission?.streams ?? []);
+      for (const level of levels) {
+        if (seen.has(level) || !levelOf(data, level)?.landings?.length) continue;
+        seen.add(level);
+        out.push({ level, label: m.label ?? level, donor: Boolean(kind) });
+      }
+    }
+    return out;
+  }
+  // a level's mission's words, for the hints and notes
+  const missionWords = level => landingMissions().find(m => m.level === level)?.label ?? levelLabel(level);
+  // the kinds a zone that missions land at may be (spawns.py TICK_KINDS): one place, with an evac
+  const tickable = z => ['normal', 'inside'].includes(z?.kind ?? 'normal');
   // Where the map's own landing 1 lands as the project's zones have it (the zone that holds it, else the landing's own
   // zone), as a zone's place: { location, direction, kind }, or null on a map with no landing of its own
   function startZone(zones) {
@@ -156,20 +173,54 @@ export function createZonesWiring({ $, banner, camera, controls, copyThing, edit
   }
   // (an added kind's landing this far from the intro's landing starts the squad away from it: stream_edits.py INTRO_APART)
   const INTRO_APART = 8 * TILE;
-  /** An added kind's donor landing given its zone where it starts (the map's own landing 1), picked: one undo step (the
-   *  EXALT view's placing rows). A landing with its zone already is picked. */
-  function placeLevelZone(id) {
-    const l = levelZoneOf(id);
-    if (!l) return false;
+  /** A mission's landing placed by a tick (the EXALT view's Place, the Skyranger place plan E4): the level ticked on the
+   *  zone that holds the map's landing 1, else on the first normal or inside zone; with no such zone, a zone of its
+   *  own made where the map's landing 1 lands (else at the grid's middle). The Landing zones view opens with the zone
+   *  picked; one undo step. A level ticked already has its zone picked. */
+  function placeLevelLanding(level) {
+    const zones = explicitZones(), have = zones.findIndex(z => zoneLevels(z).includes(level));
     if (!zonesPickedHere()) setZonesShown(true);
-    if (l.saved) { pickZone(l.id); return true; }
-    changeZone(l.id, zones => zones, `${levelLabel(l.level)}'s landing placed at the map's landing 1, where the intro lands · move it with its arrows`);
+    if (have >= 0) { pickZone(zones[have].id); return true; }
+    const slots = ownSlots(zones, ownLandings(data).length);
+    const k = slots.length && tickable(zones[slots[0]]) ? slots[0] : zones.findIndex(tickable);
+    const words = missionWords(level);
+    if (k >= 0) {
+      tickLevel(level, zones[k].id, true, `${words} lands at landing zone ${k + 1}${slots[0] === k ? ', where the map\'s landing 1 is' : ''} · move the zone, or tick another`);
+      pickZone(zones[k].id);
+      return true;
+    }
+    const start = startZone(zones) ?? gridMiddle();
+    if (!start) return false;
+    const id = uuid();
+    setZones([...zones, { id, ...start, mission: [level], lwr: false }], `A landing zone of its own for ${words} · move it with its arrows`);
+    pickZone(id);
     return true;
+  }
+  // the middle of the tile grid on its first level, as a zone's place (a map with no landing of its own)
+  function gridMiddle() {
+    const g = data?.tileGrid;
+    if (!g?.origin || !g.dimensions) return null;
+    const [sx, sy] = g.size ?? [TILE, TILE];
+    return { location: [Math.round(g.origin[0] + g.dimensions[0] * sx / 2), Math.round(g.origin[1] + g.dimensions[1] * sy / 2), g.origin[2] + 64], direction: 'north', kind: 'normal' };
+  }
+  /** The level ticked on zone `id` (on: the tick taken from the zone that had it) or taken off it: one undo step. */
+  function tickLevel(level, id, on, words = null) {
+    const name = missionWords(level);
+    changeZone(id, (zones, k) => {
+      const out = zones.map((z, j) => {
+        const mine = zoneLevels(z);
+        if (!mine.includes(level) || (j === k && on)) return z;
+        const { mission, ...rest } = z, left = mine.filter(l => l !== level);
+        return left.length ? { ...rest, mission: left } : rest;
+      });
+      if (on && !zoneLevels(out[k]).includes(level)) out[k] = { ...out[k], mission: [...zoneLevels(out[k]), level] };
+      return out;
+    }, words ?? (on ? `${name} lands at the zone` : `${name} no longer lands at the zone: tick it on another`));
   }
   // (a state made without its levels, as zoneNotes makes one, reads them from its zones)
   const levelZoneOf = (id, st = zoneState()) => (st.levels ?? levelZones(st.zones)).find(l => l.id === id) ?? null;
-  // a zone's number in the list as drawn: the zones that stand for a level's landing are drawn apart, with no number
-  const zoneNumber = (zones, k) => zones.slice(0, k + 1).filter(z => !z.mission).length;
+  // a zone's number in the list as drawn (every zone is numbered: the Skyranger place plan, E3)
+  const zoneNumber = (zones, k) => k + 1;
   // The floor's top under a point at a zone's ground: the map's floor tile there on the ground's level, by its saved
   // height (the tutorial's road is 18 over its level's start, so marks at the ground itself sink under it), else null
   let floorTopIndex = null;
@@ -241,8 +292,9 @@ export function createZonesWiring({ $, banner, camera, controls, copyThing, edit
     placeZoneGizmo();
     if (!on) { $('landingPanel').hidden = true; return; }
     const st = zoneState(), { zones, own, slots } = st;
-    // (a zone that stands for a level's landing is drawn with its level, while the header's mission shows it)
-    zones.forEach((z, k) => { if (!z.mission) drawZone(z, st, String(zoneNumber(zones, k)), slots.has(k) ? ZONE_OWN : ZONE_LWR, slots.has(k) ? own[slots.get(k)] : null); });
+    // (every zone by its number, a mark beside it for the missions that land there; a kept mission's level landing no
+    // zone ticks where its level has it)
+    zones.forEach((z, k) => drawZone(z, st, String(zoneNumber(zones, k)), slots.has(k) ? ZONE_OWN : ZONE_LWR, slots.has(k) ? own[slots.get(k)] : null));
     for (const l of st.levels) drawZone(l.zone, st, 'M', ZONE_LEVEL, null);
     landingPanel();
   }
@@ -278,6 +330,12 @@ export function createZonesWiring({ $, banner, camera, controls, copyThing, edit
       const label = zoneLabel(badge, color); label.position.copy(gameToView([mid[0], mid[1], lift + 140])); group.add(label);
       // the number is drawn over everything and picks its zone wherever the zone is (under a floor, inside a piece)
       delete label.raycast; label.userData.zoneId = z.id; label.userData.zoneBadge = true;
+      // the missions that land at it (the Skyranger place plan, E3): an M in the objectives' violet beside the number
+      if (badge !== 'M' && zoneLevels(z).length) {
+        const mark = zoneLabel('M', picked ? ZONE_PICKED : ZONE_LEVEL); mark.scale.set(44, 44, 1);
+        mark.position.copy(gameToView([mid[0], mid[1], lift + 140])); mark.center.set(-0.9, 0.5);
+        delete mark.raycast; mark.userData.zoneId = z.id; mark.userData.zoneBadge = true; group.add(mark);
+      }
       // one of the map's own landings: the grounded Skyranger, carried with it
       const mesh = o?.landing?.skyranger?.actors?.find(a => a.role === 'mesh');
       if (mesh) {
@@ -337,14 +395,14 @@ export function createZonesWiring({ $, banner, camera, controls, copyThing, edit
     if (!explicitEw(zones)) for (const k of ownSlots(zones, data ? ownLandings(data).length : 0)) zones[k].ew = true;
     return zones;
   }
-  // (a level's landing not yet moved: its zone is written first, naming the level, at most one for each: B2)
+  // (a kept mission's level landing no zone ticks: a zone of its own is written first, ticked for it)
   function changeZone(id, change, words) {
     let zones = explicitZones(), k = zones.findIndex(z => z.id === id), made = null;
     if (k < 0) {
       const l = levelZoneOf(id);
       if (!l) return;
       made = uuid();
-      zones = [...zones, { id: made, location: [...l.zone.location], direction: l.zone.direction, kind: l.zone.kind ?? 'normal', mission: l.level }];
+      zones = [...zones, { id: made, location: [...l.zone.location], direction: l.zone.direction, kind: l.zone.kind ?? 'normal', mission: [l.level], lwr: false }];
       k = zones.length - 1;
     }
     const next = change(zones, k);
@@ -418,18 +476,18 @@ export function createZonesWiring({ $, banner, camera, controls, copyThing, edit
     const panel = $('landingPanel'), st = zoneState(), { zones, own, slots } = st, level = levelZoneOf(pickedZone, st);
     const k = level ? -1 : zones.findIndex(z => z.id === pickedZone);
     panel.hidden = (k < 0 && !level) || volumesOn;
-    // (a level's landing has no line, no Plain EW mark and no copy: levelPanel)
+    // (a level's landing where its level has it: no line, no Plain EW mark, no copy, nothing to delete: levelPanel)
     $('landingPanel').querySelector('.landingusers').hidden = Boolean(level);
     $('landingCopy').disabled = Boolean(level);
     $('landingCopy').title = level ? 'A level\'s own landing isn\'t copied: the mission lands at one place' : COPY_TITLE;
-    $('landingDelete').textContent = level ? 'As the level has it' : 'Delete';
-    $('landingDelete').title = level ? 'Back where the level has its landing (Delete)' : DELETE_TITLE;
-    $('landingDelete').disabled = Boolean(level) && !level.saved;
+    $('landingDelete').disabled = Boolean(level);
+    $('landingDelete').title = level ? 'It stands where its level has it: there is nothing to delete' : DELETE_TITLE;
     pickedLevel = level?.level ?? null;
     if (level) { levelPanel(level, st); return; }
     if (k < 0) return;
     const z = zones[k];
-    $('landingTitle').textContent = `Landing zone ${zoneNumber(zones, k)} of ${zones.filter(v => !v.mission).length}`;
+    $('landingTitle').textContent = `Landing zone ${zoneNumber(zones, k)} of ${zones.length}`;
+    missionTicks(z, k, zones);
     const group = own[slots.get(k)]?.group;
     $('landingInfo').textContent = [slots.has(k) && own.length > 1 ? `Plain EW lands here in place of the map's own landing ${slots.get(k) + 1}${/^Group/.test(group ?? '') ? ` (${group})` : ''}.` : '',
       z.missionType || z.councilType ? `Kept for ${[z.missionType, z.councilType].filter(Boolean).join(', ')}.` : '',
@@ -447,28 +505,46 @@ export function createZonesWiring({ $, banner, camera, controls, copyThing, edit
     $('landingPlay').title = serves ? 'Play in game, the squad landing at this zone' + (mission ? ` (${mission.label}, the mission the header shows)` : '')
       : `This zone is kept for another mission than the one the header shows (${mission?.label}): pick that mission in the header to land here`;
     const notes = zoneNotes(z, k, { zones, own, slots });
+    // (an added mission landing here: every record of the variant shares one intro, whose dropship lands at the map's
+    // landing 1: the compiler notes it, landing-exalt-intro)
+    const apart = zoneLevels(z).some(l => !data.streams?.[l]) ? introApart(z, zones) : null;
+    if (apart !== null && apart > INTRO_APART) notes.push(`It stands ${Math.round(apart / TILE)} tiles from the map's landing 1, where the intro's dropship lands: the squad of ${zoneLevels(z).filter(l => !data.streams?.[l]).map(missionWords).join(' and ')} starts away from it.`);
     $('landingNotes').hidden = !notes.length; $('landingNotes').textContent = notes.join(' ');
+  }
+  // The zone's mission ticks (the Skyranger place plan, E2): one for each mission the project serves whose level brings
+  // a landing ("<mission> lands here"), shown only while there is one; not on a zone of another kind than normal or
+  // inside (an alternate zone is two places, a no-evac zone has no evac to leave by).
+  function missionTicks(z, k, zones) {
+    const box = $('landingMissions'), list = landingMissions();
+    box.replaceChildren();
+    box.hidden = !list.length;
+    for (const m of list) {
+      const row = document.createElement('label'), input = document.createElement('input'), elsewhere = zones.findIndex((v, j) => j !== k && zoneLevels(v).includes(m.level));
+      row.className = 'check'; input.type = 'checkbox'; input.checked = zoneLevels(z).includes(m.level);
+      input.disabled = !tickable(z) && !input.checked;
+      row.title = !tickable(z) ? 'Missions land at a normal or inside zone: an alternate zone is two places, and a no-evac zone has no evac to leave by'
+        : `${m.label} lands here: ${m.donor ? 'its donor level\'s landing' : 'its level\'s own landing'} is laid out at this zone in the Build, its evac with it`
+          + (elsewhere >= 0 && !input.checked ? `. It lands at landing zone ${elsewhere + 1} now: ticking it here moves it` : '');
+      input.onchange = e => { tickLevel(m.level, z.id, e.target.checked); e.target.blur(); };
+      row.append(input, ` ${m.label} lands here`);
+      box.append(row);
+    }
   }
   const COPY_TITLE = $('landingCopy').title, DELETE_TITLE = $('landingDelete').title;
   // the level whose landing the panel shows (zonesChanged keeps it picked)
   let pickedLevel = null;
-  // A mission level's own landing picked (B2): its mission's words, where it stands, its kind; no line, no Plain EW mark,
-  // no Land here (the mission lands there as it is played)
+  // A kept mission's level landing no zone ticks (the Skyranger place plan, E3): where its level has it; a move or a
+  // turn writes a zone of its own ticked for it, and a tick on another zone lands the mission there instead
   function levelPanel(l, st) {
-    const z = l.zone, label = levelLabel(l.level);
+    const z = l.zone, label = missionWords(l.level);
     $('landingTitle').textContent = `${label}'s own landing`;
-    const where = l.donor
-      ? (l.saved ? `Placed: the Build puts ${l.level}'s landing here in its copy, and the mission's evac with it.`
-        : `Not placed yet: it starts at the map's landing 1, where the intro's dropship lands; a move or turn places it there.`)
-      : (l.saved ? `Moved from where ${l.level} has it: the Build moves the level's landing in its copy, and the mission's evac with it.` : `Where ${l.level} has it.`);
-    $('landingInfo').textContent = `${label}'s own landing: the squad lands here on that mission; Long War's lines are not used on it. ${where} `
-      + `Facing ${z.direction}; ground at ${Math.round(groundOf(z))}.`;
+    $('landingInfo').textContent = `Where ${l.level} has it: the squad lands here on that mission, and Long War's lines are not used on it. `
+      + `Moved or turned, it becomes a landing zone ticked for the mission; tick the mission on another zone to land it there. Facing ${z.direction}; ground at ${Math.round(groundOf(z))}.`;
     $('landingKind').value = ['normal', 'inside'].includes(z.kind) ? z.kind : 'normal';
-    $('landingKind').disabled = !['normal', 'inside'].includes(z.kind ?? 'normal');
+    $('landingKind').disabled = true;
+    $('landingMissions').hidden = true;
     $('landingPlay').hidden = true;
-    const notes = zoneNotes(z, -1, st), apart = l.donor ? introApart(z, st.zones) : null;
-    // (every record of the variant shares one intro, whose dropship lands at the map's landing 1: the compiler notes it)
-    if (apart !== null && apart > INTRO_APART) notes.push(`It stands ${Math.round(apart / TILE)} tiles from the map's landing 1, where the intro's dropship lands: the squad starts away from it. Put it by that landing to keep the two together.`);
+    const notes = zoneNotes(z, -1, st);
     $('landingNotes').hidden = !notes.length; $('landingNotes').textContent = notes.join(' ');
   }
   // the label of the mission a level is for: the header's mission's, else its kind's
@@ -525,7 +601,7 @@ export function createZonesWiring({ $, banner, camera, controls, copyThing, edit
     });
     if (bare.length) notes.push(`Soldier point${bare.length === 1 ? '' : 's'} ${bare.join(', ')} ${bare.length === 1 ? 'is' : 'are'} over no floor: lay floor there.`);
     if (blocked.length) notes.push(`A piece stands on soldier point${blocked.length === 1 ? '' : 's'} ${blocked.join(', ')}.`);
-    if (!slots.has(k) && z.lwr === false) notes.push('Neither Long War nor plain EW uses it: it is never played.');
+    if (!slots.has(k) && z.lwr === false && !zoneLevels(z).length) notes.push('Neither Long War nor plain EW uses it: it is never played.');
     // (a landing no zone holds is taken out by the Build, its Skyranger with it: KB-38)
     const left = own.length - slots.size;
     if (slots.has(k) && left > 0) notes.push(`The map's other ${left === 1 ? 'landing is' : `${left} landings are`} taken out of the map with ${left === 1 ? 'its Skyranger' : 'their Skyrangers'}: mark ${left === 1 ? 'another zone' : 'more zones'} Plain EW to keep ${left === 1 ? 'it' : 'them'}.`);
@@ -551,7 +627,7 @@ export function createZonesWiring({ $, banner, camera, controls, copyThing, edit
     if (copy) {
       if (!quarters) { flashHint('Not copied: mirrored where it lands, it faces as it faced, so its copy would be the zone itself · Shift+drag an arrow drags off a copy'); return true; }
       const id = uuid();
-      changeZone(pickedZone, (zones, k) => { const { lwr, ew, ...rest } = zones[k]; zones.push({ ...rest, id, location: [...zones[k].location], direction: facing }); return zones; },
+      changeZone(pickedZone, (zones, k) => { const { lwr, ew, mission, ...rest } = zones[k]; zones.push({ ...rest, id, location: [...zones[k].location], direction: facing }); return zones; },
                  `A mirrored copy of the landing zone, facing ${facing}, on the zone itself · drag it off by its arrows`);
       pickZone(id);
       return true;
@@ -561,13 +637,14 @@ export function createZonesWiring({ $, banner, camera, controls, copyThing, edit
                `Mirrored the landing zone: it faces ${facing}`);
     return true;
   }
-  // The picked zone as a copy carries it (Ctrl+C, Ctrl+X, the panel's Copy): its fields but its name and the plain EW
-  // and Long War marks (a copy is Long War's, as copyZone makes it), and where it stands; null with none picked.
+  // The picked zone as a copy carries it (Ctrl+C, Ctrl+X, the panel's Copy): its fields but its name, the plain EW and
+  // Long War marks (a copy is Long War's, as copyZone makes it) and its missions' ticks (a mission lands at one zone),
+  // and where it stands; null with none picked.
   function zoneClip() {
     const z = zonesPickedHere() ? pickedZoneNow() : null;
     if (!z) return null;
     if (levelZoneOf(z.id)) return { thing: 'zone', why: 'a level\'s own landing is one place, where its mission lands' };
-    const { id, lwr, ew, ...rest } = z;
+    const { id, lwr, ew, mission, ...rest } = z;
     return { thing: 'zone', name: 'the landing zone', zone: rest };
   }
   // A copy is played by Long War; plain EW keeps the zones it had. Ctrl+D's two tiles along x, or `at` (a Shift+drag's
@@ -576,7 +653,7 @@ export function createZonesWiring({ $, banner, camera, controls, copyThing, edit
     if (levelZoneOf(pickedZone)) { flashHint('Not copied: a level\'s own landing is one place, where its mission lands · move it with its arrows'); return; }
     const id = uuid();
     changeZone(pickedZone, (zones, k) => {
-      const l = zones[k].location, { lwr, ew, ...rest } = zones[k];
+      const l = zones[k].location, { lwr, ew, mission, ...rest } = zones[k];
       zones.push({ ...rest, id, location: at ? [...at] : [l[0] + 192, l[1], l[2]] });
       return zones;
     }, 'Copied the landing zone');
@@ -587,22 +664,19 @@ export function createZonesWiring({ $, banner, camera, controls, copyThing, edit
   // hint says
   function deleteZone() {
     const level = levelZoneOf(pickedZone);
-    if (level) {
-      // (a level's landing: back where the level has it, the zone naming it gone; it stays picked there)
-      if (!level.saved) { flashHint(`${levelLabel(level.level)}'s own landing stands where ${level.level} has it: it isn't deleted, the mission lands there`); return; }
-      changeZone(pickedZone, (zones, k) => { zones.splice(k, 1); return zones; }, `${levelLabel(level.level)}'s own landing is back where ${level.level} has it`);
-      pickZone(`level:${level.level}`);
-      return;
-    }
+    if (level) { flashHint(`${missionWords(level.level)}'s own landing stands where ${level.level} has it: it isn't deleted, the mission lands there`); return; }
     let moved = false;
-    const held = zoneState().slots.size;
+    const held = zoneState().slots.size, ticks = zoneLevels(zonesNow().find(z => z.id === pickedZone) ?? {}).map(missionWords);
     changeZone(pickedZone, (zones, k) => {
       const [gone] = zones.splice(k, 1);
       if (gone.ew && zones.length && !zones.some(z => z.ew)) { zones[0] = { ...zones[0], ew: true }; moved = true; }
       return zones;
     }, 'Deleted the landing zone');
     const lost = zoneState().slots.size < held;
-    if (moved || lost) flashHint(`Deleted the landing zone${moved ? ' · zone 1 is now plain EW\'s' : ''}${lost ? ` · the map's landing ${held} goes with it` : ''} · Ctrl+Z undoes`);
+    if (moved || lost || ticks.length) {
+      flashHint(`Deleted the landing zone${moved ? ' · zone 1 is now plain EW\'s' : ''}${lost ? ` · the map's landing ${held} goes with it` : ''}`
+        + `${ticks.length ? ` · ${ticks.join(' and ')} ${ticks.length === 1 ? 'lands' : 'land'} at no zone now: tick ${ticks.length === 1 ? 'it' : 'them'} on another` : ''} · Ctrl+Z undoes`);
+    }
     pickZone(null);
   }
   // the panel's Copy copies, as a piece's does (Ctrl+V or a click then places it; Ctrl+D makes one beside at once)
@@ -617,7 +691,7 @@ export function createZonesWiring({ $, banner, camera, controls, copyThing, edit
   $('landingEw').onchange = e => {
     const zones = explicitZones(), k = zones.findIndex(z => z.id === pickedZone), own = data ? ownLandings(data).length : 0;
     const marked = zones.filter(z => z.ew).length;
-    if (k < 0 || zones[k].mission) return;
+    if (k < 0) return;
     if (!e.target.checked && zones[k].ew && marked <= 1) {
       e.target.checked = true;
       banner('Plain EW needs a landing zone: tick Plain EW on the zone it should land at instead, and the mark moves there.', [], { timeout: 8000 });
@@ -675,7 +749,7 @@ export function createZonesWiring({ $, banner, camera, controls, copyThing, edit
   onHub('landing-zones', 'zones', () => { refreshLandingZones(); });
   onHub('cleared', 'zones', () => { refreshLandingZones(); });
 
-  return { carried, levelZones, placeLevelZone, zoneClip, clearedChanged, copyZone, deleteZone, explicitZones, movedLandingActors, pickZone,
+  return { carried, levelZones, landingMissions, placeLevelLanding, tickLevel, zoneClip, clearedChanged, copyZone, deleteZone, explicitZones, movedLandingActors, pickZone,
            placeZone, placeZoneGizmo, refreshLandingZones, setNormalZones, setZones, setZonesShown, showLandingLayer,
            startZonePlacing, stopZonePlacing, turnZone, mirrorZone, zoneEntries, zoneFootprint, zoneGizmo, zoneGizmoHelper,
            zoneGizmoWanted, zoneHit, zoneProxy, zonesAt, zonesPickedHere, zoneSoldiers, zoneState };

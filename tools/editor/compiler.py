@@ -245,9 +245,11 @@ SCHEMA = 'xcom-map-workshop/project'
 # edit's `streamValues` and `streamAdds` lanes; a landing zone's `mission` standing for a mission level's own landing);
 # a project of schema 15 builds as it did. 17: a reinforcement point added to one of an EXALT level's wave sets (an added
 # record of kind `dropIn` with its `stage`: stream_edits.py, the EXALT stages plan; the native edit's `streamWaves` lane);
-# a project of schema 16 builds as it did.
-SCHEMA_VERSION = 17
-READ_VERSIONS = (1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17)
+# a project of schema 16 builds as it did. 18: a landing zone's `mission` a list of the mission levels that land at it,
+# beside its other marks (spawns.py ticked reads a zone of before, one level's name, as that tick alone; the Skyranger
+# place plan, E1); a project of schema 17 builds as it did.
+SCHEMA_VERSION = 18
+READ_VERSIONS = (1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18)
 # The families whose pieces can come from another map (private/plans/done/cross-map-assets-implementation-plan.md): plain
 # scenery since EXP-37; destructible props, collectibles, fracturing pieces, doors (one actor: a leaf, or a door
 # without a frame) and physics props since EXP-39 (11 November 2026); ladders since EXP-40 run 2 the same day; effects

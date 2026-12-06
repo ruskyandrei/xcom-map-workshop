@@ -14,10 +14,12 @@ zone holds (unheld, unheld_actors; KNOWN-BUGS.md KB-38).
 A zone, as the project saves it (research/editor-contracts.md, `landingZones`):
   {id, location: [x, y, z] (StartLoc), direction: north | east | south | west (StartDir), kind (ESpawnLoc),
    missionType?, councilType?, alternate?: {location, direction} (AltSpawnLoc, AltSpawnDir), lwr?: false, other?,
-   mission?}
-A zone with `mission` (the EXALT missions plan, B2) stands for the own landing of that mission level (a package the
-variant streams, whose level brings a landing): it has no line and holds none of the map's landings, so it carries
-none of ew, missionType, councilType, alternate and other. The web page has the same rules in web/spawns.js.
+   mission?: [level, ...]}
+A zone's `mission` (the Skyranger place plan, E1; schema 18) ticks the mission levels (packages the variant streams,
+whose level brings a landing: an EXALT level's own, or an added kind's donor's) that land at it: each level's landing is
+laid out there, beside the zone's other marks, on a zone of kind normal or inside; a level is named by one zone at most.
+A zone saved before named one level as a string and stood for that landing alone, with no line and none of the map's
+landings (ticked reads it so). The web page has the same rules in web/spawns.js and web/project.js.
 
   python -B tools/viewer/spawns.py check <DefaultLZMutator.ini>   every line parsed and written back byte for byte
 """
@@ -393,8 +395,11 @@ def soldier_spots(zone, own=None):
 
 ZONE_KEYS = ('id', 'location', 'direction', 'kind', 'missionType', 'councilType', 'alternate', 'lwr', 'ew', 'other',
              'mission')
-# what a mission level's landing (`mission`) carries no more than: it has no line and holds none of the map's landings
+# what a zone saved before schema 18 that stands for a mission level's landing (`mission` one level's name) carries no
+# more than: it had no line and held none of the map's landings (ticked reads it as a zone with the tick alone)
 MISSION_ZONE_KEYS = ('id', 'location', 'direction', 'kind', 'lwr', 'mission')
+# the kinds a zone that missions land at may be (the Skyranger place plan, E1): one place, with an evac
+TICK_KINDS = ('normal', 'inside')
 # (matched whole, fullmatch: `$` would take a name ending in a line break, which writes a line of its own)
 _TYPE = re.compile(r'[A-Za-z0-9_]+')
 # A zone's `other` goes into the game's ini as written, so it must stay on its line: no line break of any kind and no
@@ -420,10 +425,18 @@ def valid_zone(z):
         return False
     if not _finite3(z.get('location')) or z.get('direction') not in DIRECTIONS or not (isinstance(z.get('kind', 'normal'), str) and z.get('kind', 'normal') in KINDS):
         return False
-    if any(k in z and not (isinstance(z[k], str) and _TYPE.fullmatch(z[k])) for k in ('missionType', 'councilType', 'mission')):
+    if any(k in z and not (isinstance(z[k], str) and _TYPE.fullmatch(z[k])) for k in ('missionType', 'councilType')):
         return False
-    if 'mission' in z and set(z) - set(MISSION_ZONE_KEYS):
-        return False
+    mission = z.get('mission')
+    if 'mission' in z:
+        if isinstance(mission, str):
+            # (a zone saved before schema 18: one level's name, and nothing else of a line)
+            if not _TYPE.fullmatch(mission) or set(z) - set(MISSION_ZONE_KEYS):
+                return False
+        elif not (isinstance(mission, list) and mission and len(set(map(repr, mission))) == len(mission)
+                  and all(isinstance(m, str) and _TYPE.fullmatch(m) for m in mission)
+                  and z.get('kind', 'normal') in TICK_KINDS and 'alternate' not in z):
+            return False
     alt = z.get('alternate')
     if 'alternate' in z and not (isinstance(alt, dict) and set(alt) == {'location', 'direction'} and _finite3(alt['location'])
                                  and alt['direction'] in DIRECTIONS):
@@ -431,9 +444,32 @@ def valid_zone(z):
     return z.get('lwr', False) is False and z.get('ew', True) is True and plain_other(z.get('other', ''))
 
 
+def zone_levels(zone):
+    """The mission levels whose landing a zone says lands there (the Skyranger place plan, E1: `mission`, a list of
+    levels since schema 18, one level's name before): [] for none."""
+    mission = zone.get('mission')
+    return [mission] if isinstance(mission, str) else list(mission or [])
+
+
+def ticked(zone):
+    """A valid zone as schema 18 has it: one saved before (`mission` one level's name, the zone standing for that
+    level's landing alone) with the tick for its level and neither other mark (`lwr: false`, no Plain EW), so it builds
+    as it did; any other zone as it is."""
+    if isinstance(zone.get('mission'), str):
+        return dict(zone, mission=[zone['mission']], lwr=False)
+    return zone
+
+
+def mission_only(zone):
+    """Whether a zone is there for missions' landings alone: a level ticked, and neither Long War's line nor Plain
+    EW's mark."""
+    return bool(zone_levels(zone)) and zone.get('lwr', True) is False and zone.get('ew') is not True
+
+
 def kept_for_mission(zone):
     """Whether a zone is kept for one mission or council mission, or stands for a mission level's own landing (a
-    landing of the map's own can't be)."""
+    landing of the map's own can't be). Asked of a list that marks no zone Plain EW, which only a project saved before
+    the mark has (its zones naming a level stand for that landing alone)."""
     return bool(zone.get('missionType') or zone.get('councilType') or zone.get('mission'))
 
 

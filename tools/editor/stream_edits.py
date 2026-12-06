@@ -287,7 +287,7 @@ class StreamEdits:
     def exalt_needs(self, label, kind, stream, info, added, where):
         """An EXALT level against its minimum (error mission-exalt-needs, one a part; the page's list says the same,
         exalt_list.js):
-        - an added mission: its landing placed (a zone for its donor's landing), each hold area of a data recovery
+        - an added mission: a landing zone ticked for it (its donor's landing laid out there), each hold area of a data recovery
           placed (moved or sized), the operative's start placed; its donor's arrays and reinforcement points that are
           not placed go out of its level's copy (hides): nothing of the donor's stands where its own map has it (D2);
         - a kept mission: none of those deleted;
@@ -323,8 +323,8 @@ class StreamEdits:
             self.c.error('mission-exalt-needs', '%s: %s' % (label, why), stream=stream, part=part, **where)
 
         if added and info.get('landings') and stream not in self.levels:
-            need('landing', "its landing is not placed: put it on the map (Place in the EXALT view's list, or a zone for "
-                            "%s's landing in the Landing zones view)" % stream)
+            need('landing', "no landing zone is ticked for it: tick one in the Landing zones view (Place in the EXALT "
+                            "view's list ticks the zone of the map's landing 1)")
         if kind == 'CaptureAndHold':
             areas = sorted((o for o in objects if o.get('actorClass') == 'XComCapturePointVolume' and o.get('box')
                             and o.get('group') != 'evac'),
@@ -414,54 +414,58 @@ class StreamEdits:
         """A mission level's own landings (export 54's streams[<level>].landings, or an added kind's donor's), or []."""
         return (self.c.stream_info(name)[0] or {}).get('landings') or []
 
-    def mission_zones(self, zones):
-        """The project's zones that stand for a mission level's own landing (`mission`), as landing_zones keeps them
-        ([(k, zone)]: valid, ids unique, k its place in the list): each moves the landing of the level it names in the
-        variant's copy of the level (a stream move for each of its actors: spawns.landing_move), and is checked as any
-        zone is. A hand move of one of that landing's actors gives way to it (landing-mission). A zone naming a level
-        the variant does not stream, or one that brings no landing, or a level an earlier zone names, is left out
-        (landing-mission)."""
+    def mission_zones(self, zones, checked=False):
+        """The project's zones that tick mission levels as landing at them (`mission`: the Skyranger place plan, E1), as
+        landing_zones keeps them ([(n, k, zone)]: valid, ids unique, n its zone number less one, k its place in the
+        document's list): each level's own landing is moved to its zone in the variant's copy of the level (a stream
+        move for each of its actors: spawns.landing_move), its soldiers laid out at the zone's offsets as the map's own
+        landing's are. A hand move of one of that landing's actors gives way to it (landing-mission). A level the
+        variant does not stream, or one that brings no landing, or a level an earlier zone ticks, is left out of that
+        zone's ticks (landing-mission). `checked`: the zones were checked as the map's (map_zones); else (every zone is
+        there for missions' landings alone) they are checked here."""
         streamed = {name for _, _, name, _ in self.c.mission_edits.kept_streams()}
         bottom = ((self.c.scene.get('tileGrid') or {}).get('origin') or [None, None, None])[2]
-        checked, labels = [], []
-        for k, z in zones:
+        check, labels = [], []
+        for n, k, z in zones:
             where = dict(record='landingZones[%d]' % k)
-            level = z['mission']
-            landings = self.level_landings(level) if level in streamed else []
-            if level in self.levels:
-                self.c.leave_out('landing-mission', 'landing zone %d stands for the landing of %s, as an earlier zone does: '
-                                 'it is left out' % (k + 1, level), **where)
-                continue
-            if not landings:
-                self.c.leave_out('landing-mission', 'landing zone %d stands for the own landing of %s, %s: it is left out' % (
-                    k + 1, level, 'which brings no landing of its own' if level in streamed else
-                    'which the variant streams for none of its missions'), **where)
-                continue
-            m = spawns.landing_move(landings[0], z, bottom)
-            self.levels[level] = dict(zone=z['id'], frame=m['frame'] if m else None)
-            if m is None:
-                if self.c.mission_edits.pieces_cleared or self.c.mission_edits.stage_grid:
-                    checked.append(z)
-                    labels.append("%s's landing" % level)
-                continue
-            objects = {short(o['actor']): o for o in (self.c.stream_info(level)[0] or {}).get('missionObjects') or []}
-            names = [short(a['path']) for a in m['actors'] if a['path'].startswith(PL) and a['path'].count('.') == 2]
-            self.give_way(level, names, 'its landing zone (landing zone %d) moves the landing' % (k + 1), where)
-            for a in m['actors']:
-                name = short(a['path'])
-                if name not in names:
+            for level in spawns.zone_levels(z):
+                landings = self.level_landings(level) if level in streamed else []
+                if level in self.levels:
+                    self.c.leave_out('landing-mission', 'landing zone %d ticks %s, as an earlier zone does: the mission '
+                                     'lands at the earlier one' % (n + 1, level), **where)
                     continue
-                o = objects.get(name) or {}
-                self.c.stream_moves.setdefault(level, []).append(dict(
-                    actor=name, location=a['new'][0], rotation=[int(v) for v in a['new'][1]],
-                    old=dict(location=list(a['old'][0]), rotation=list(a['old'][1])), kind=o.get('kind') or 'landing',
-                    group=None, landing=z['id']))
-                self.zone_moved.add((level, name))
-                self.c.entities.append(dict(kind='move', target=a['path'], op='stream', stream=level, zone=z['id']))
-            checked.append(z)
-            labels.append("%s's landing" % level)
-        if checked:
-            self.c.mission_edits.check_zones(checked, labels=labels)
+                if not landings:
+                    self.c.leave_out('landing-mission', 'landing zone %d ticks %s, %s: the tick is left out' % (
+                        n + 1, level, 'which brings no landing of its own' if level in streamed else
+                        'which the variant streams for none of its missions'), **where)
+                    continue
+                m = spawns.landing_move(landings[0], z, bottom)
+                self.levels[level] = dict(zone=z['id'], frame=m['frame'] if m else None)
+                if m is None:
+                    if not checked and (self.c.mission_edits.pieces_cleared or self.c.mission_edits.stage_grid) \
+                            and z not in check:
+                        check.append(z)
+                        labels.append('landing zone %d' % (n + 1))
+                    continue
+                objects = {short(o['actor']): o for o in (self.c.stream_info(level)[0] or {}).get('missionObjects') or []}
+                names = [short(a['path']) for a in m['actors'] if a['path'].startswith(PL) and a['path'].count('.') == 2]
+                self.give_way(level, names, 'its landing zone (landing zone %d) moves the landing' % (n + 1), where)
+                for a in m['actors']:
+                    name = short(a['path'])
+                    if name not in names:
+                        continue
+                    o = objects.get(name) or {}
+                    self.c.stream_moves.setdefault(level, []).append(dict(
+                        actor=name, location=a['new'][0], rotation=[int(v) for v in a['new'][1]],
+                        old=dict(location=list(a['old'][0]), rotation=list(a['old'][1])), kind=o.get('kind') or 'landing',
+                        group=None, landing=z['id']))
+                    self.zone_moved.add((level, name))
+                    self.c.entities.append(dict(kind='move', target=a['path'], op='stream', stream=level, zone=z['id']))
+                if not checked and z not in check:
+                    check.append(z)
+                    labels.append('landing zone %d' % (n + 1))
+        if check:
+            self.c.mission_edits.check_zones(check, labels=labels)
 
     def give_way(self, level, names, why, where):
         """The project's own moves of these actors of a level taken back: a zone or the evac's following moves them now

@@ -29,7 +29,7 @@ import { validLadder } from './ladder_path.js';
 // level's array, a landing zone's `mission` naming the mission level whose own landing it stands for; the EXALT
 // missions plan); 17: a reinforcement point added to one of an EXALT level's wave sets (an added record of `kind`
 // 'dropIn' with its `stage` { system, set }; the EXALT stages plan). A project of schema 1 to 16 opens, and saves as 17.
-export const SCHEMA = 'xcom-map-workshop/project', SCHEMA_VERSION = 17;
+export const SCHEMA = 'xcom-map-workshop/project', SCHEMA_VERSION = 18;
 
 // Poses as saved: game units to 1/10000, rotators in native units (65536 a turn), whole where they are within 1/1000.
 export const tidyLocation = v => Number(v.toFixed(4)) + 0;
@@ -160,10 +160,19 @@ export const STAGE_MAPS = ['CB2_MP_Blank'];
 // reads and writes the lines.
 const LANDING_DIRECTIONS = ['north', 'east', 'south', 'west'], LANDING_KINDS = ['normal', 'inside', 'alternate', 'noEvac', 'default'];
 const LANDING_KEYS = ['id', 'location', 'direction', 'kind', 'missionType', 'councilType', 'alternate', 'lwr', 'ew', 'other', 'mission'];
-// what a mission level's own landing (a zone's `mission`, the EXALT missions plan, B2) carries no more than: it has
-// no line and holds none of the map's landings (spawns.py MISSION_ZONE_KEYS)
+// A zone's `mission` (the Skyranger place plan, E1; schema 18): the mission levels ticked as landing at it, beside its
+// other marks, on a zone of kind normal or inside; a level is named by one zone at most. A zone saved before named one
+// level as a string and stood for that landing alone (spawns.py MISSION_ZONE_KEYS: no line, none of the map's
+// landings), which tidyLandingZone reads as the tick and neither other mark (spawns.py ticked).
 const MISSION_ZONE_KEYS = ['id', 'location', 'direction', 'kind', 'lwr', 'mission'];
+const TICK_KINDS = ['normal', 'inside'];
 const typeName = v => v === undefined || (typeof v === 'string' && /^[A-Za-z0-9_]+$/.test(v));
+const missionMark = z => z.mission === undefined
+  || (typeof z.mission === 'string' && typeName(z.mission) && Object.keys(z).every(k => MISSION_ZONE_KEYS.includes(k)))
+  || (Array.isArray(z.mission) && z.mission.length > 0 && new Set(z.mission).size === z.mission.length
+      && z.mission.every(m => typeof m === 'string' && typeName(m)) && TICK_KINDS.includes(z.kind ?? 'normal') && z.alternate === undefined);
+/** The mission levels a zone ticks (spawns.py zone_levels): [] for none. */
+export const zoneLevels = z => (typeof z?.mission === 'string' ? [z.mission] : Array.isArray(z?.mission) ? [...z.mission] : []);
 // `other` goes into the game's ini as written: it must stay on its line (spawns.py plain_other is the twin)
 const plainOther = v => v === undefined || (typeof v === 'string' && /^[^\x00-\x08\x0a-\x1f\x7f\x85\u2028\u2029]{0,4000}$/.test(v));
 // (spawns.py valid_zone is the twin: tests/zone_cases.json holds the cases both pass; a field given is one of its kind,
@@ -171,8 +180,7 @@ const plainOther = v => v === undefined || (typeof v === 'string' && /^[^\x00-\x
 export const validLandingZone = z => Boolean(z) && typeof z === 'object' && !Array.isArray(z) && typeof z.id === 'string' && z.id !== ''
   && Array.isArray(z.location) && z.location.length === 3 && z.location.every(Number.isFinite)
   && LANDING_DIRECTIONS.includes(z.direction) && (z.kind === undefined || LANDING_KINDS.includes(z.kind))
-  && typeName(z.missionType) && typeName(z.councilType) && typeName(z.mission)
-  && (z.mission === undefined || Object.keys(z).every(k => MISSION_ZONE_KEYS.includes(k)))
+  && typeName(z.missionType) && typeName(z.councilType) && missionMark(z)
   && (z.alternate === undefined || (Boolean(z.alternate) && typeof z.alternate === 'object' && Object.keys(z.alternate).length === 2
     && Array.isArray(z.alternate.location) && z.alternate.location.length === 3 && z.alternate.location.every(Number.isFinite)
     && LANDING_DIRECTIONS.includes(z.alternate.direction)))
@@ -180,8 +188,9 @@ export const validLandingZone = z => Boolean(z) && typeof z === 'object' && !Arr
   && Object.keys(z).every(k => LANDING_KEYS.includes(k));
 export const tidyLandingZone = z => ({ id: z.id, location: z.location.map(tidyLocation), direction: z.direction, kind: z.kind ?? 'normal',
   ...(z.missionType ? { missionType: z.missionType } : {}), ...(z.councilType ? { councilType: z.councilType } : {}),
-  ...(z.alternate ? { alternate: { location: z.alternate.location.map(tidyLocation), direction: z.alternate.direction } } : {}), ...(z.lwr === false ? { lwr: false } : {}),
-  ...(z.ew === true ? { ew: true } : {}), ...(z.other ? { other: z.other } : {}), ...(z.mission ? { mission: z.mission } : {}) });
+  ...(z.alternate ? { alternate: { location: z.alternate.location.map(tidyLocation), direction: z.alternate.direction } } : {}),
+  ...(z.lwr === false || typeof z.mission === 'string' ? { lwr: false } : {}),
+  ...(z.ew === true ? { ew: true } : {}), ...(z.other ? { other: z.other } : {}), ...(z.mission ? { mission: zoneLevels(z) } : {}) });
 // The most a project's grid may be on each axis, given the map's own grid [nx, ny, nz]: 256 tiles across and deep and
 // 30 levels, or the map's own where that is more, so a map is never past the limit at its own size (compiler.py
 // stage_max is the twin; while the limit was 128, TempleShip, 203 tiles deep, snapped back: T-41)

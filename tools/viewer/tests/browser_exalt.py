@@ -15,16 +15,19 @@ run through browser_smoke.py --only exalt on a server of its own, never the main
     one undo step; box select (Enter) takes the markers inside; [ and Mirror leave a mission's points, the hint saying
     why; Delete writes both deleted (their stages' lists written anew without them: the EXALT stages plan, D8), one
     undo step.
-  - a mission level's own landing as a zone (Part B2, on the Police Station's data recovery): drawn in the Landing
-    zones view with the header's mission, picked by a click on its badge in the normal view with the Landing zones
-    switch; its panel says it is the mission's own landing and has no Long War or Plain EW tick and no copy; its arrow
-    dragged writes one zone naming the level (`mission`), the evac's marker following; a second move changes that zone;
-    As the level has it puts it back, the landing staying picked; Ctrl+Z.
+  - a mission level's own landing (Part B2 and the Skyranger place plan's E1 to E3, on the Police Station's data
+    recovery): drawn where the level has it while no zone ticks it, picked by a click on its badge in the normal view
+    with the Landing zones switch; its panel says where it stands, with no Long War or Plain EW tick, no copy and no
+    delete; its arrow dragged writes one zone of its own ticked for the level (`mission: [level]`, `lwr: false`), the
+    evac's marker following, the zone's panel showing the tick; a turn changes that zone; the tick moved to zone 1 takes
+    it from the zone of its own and the evac follows; the zone with the tick deleted, the landing is back where the
+    level has it; Ctrl+Z.
   - a covert extraction added to Bar (the EXALT stages plan; Parts E4 and E5): its Missions panel row with a chip
     "8 to place" (its landing, the operative's start, three arrays, a point in each of five stages); ticked, the EXALT
     row comes, the list (the Views list wider while it is open) has a row for each part needed and each stage, each
-    warning, and nothing of Research Outpost is drawn; its landing's Place puts it at Bar's own landing 1 (one undo
-    step) and picks it in the Landing zones view, and moved twelve tiles off it the panel notes the intro lands away;
+    warning, and nothing of Research Outpost is drawn; its landing's Place ticks it on the zone of Bar's own landing 1
+    (one undo step) and picks that zone in the Landing zones view, the list's row naming the zone, and ticked on a
+    zone twelve tiles off it the panel notes the intro lands away;
     the operative's start placed by its Place and a click on the floor, three arrays by Add and a click each (each a
     number of its own), points of each stage by its + and clicks (the place mode staying on till Esc), each drawn in
     its stage's colour; then nothing is short, on the list and on the Missions panel's chip ("Placed"); an added
@@ -394,18 +397,20 @@ BADGE_OF = """id => { let b = null; viewer.landingLayer.traverse(o => { if (o.us
 
 
 def level_landing(browser, base, open_viewer, errors):
-    """A mission level's own landing as a zone (Part B2), on the Police Station's data recovery."""
+    """A mission level's own landing (Part B2; the Skyranger place plan, E1 to E3), on the Police Station's data
+    recovery."""
     page = open_viewer(browser, base + '?map=URB_PoliceStation', errors)
     out = {}
     assert page.evaluate('viewer.levelZones()') == []          # (the header's first mission, its abduction, brings none)
     cnh = page.evaluate("viewer.headerMissions().find(m => m.label === 'Data recovery').value")
     page.locator('#mission').select_option(cnh)
     level = page.evaluate('viewer.levelZones()')
-    assert len(level) == 1 and level[0]['level'] == 'URB_PoliceStation_CNH' and not level[0]['saved'], level
+    assert len(level) == 1 and level[0]['level'] == 'URB_PoliceStation_CNH' and level[0]['id'] == 'level:URB_PoliceStation_CNH', level
     lz = level[0]
     zones = page.evaluate('viewer.zones()')
     evac = lambda: next(s for s in spawns(page) if s['kind'] == 'evac')['at']      # noqa: E731
     evac0 = evac()
+    ticked = lambda: [z for z in page.evaluate('viewer.zones()') if z.get('mission')]      # noqa: E731
     # the normal view with the Landing zones switch: a click on its badge picks it
     page.evaluate('viewer.setNormalZones(true)')
     bw.look_at(page, lz['zone']['location'])
@@ -417,12 +422,12 @@ def level_landing(browser, base, open_viewer, errors):
     page.evaluate('id => viewer.pickZone(id)', lz['id'])
     assert page.locator('#landingTitle').text_content() == "Data recovery's own landing"
     info = page.locator('#landingInfo').text_content()
-    assert "the squad lands here on that mission; Long War's lines are not used on it" in info, info
-    assert page.locator('#landingPanel .landingusers').is_hidden() and page.locator('#landingCopy').is_disabled()
-    assert page.locator('#landingDelete').is_disabled() and page.locator('#landingPlay').is_hidden()
+    assert "Where URB_PoliceStation_CNH has it: the squad lands here on that mission" in info, info
+    assert page.locator('#landingPanel .landingusers').first.is_hidden() and page.locator('#landingMissions').is_hidden()
+    assert page.locator('#landingCopy').is_disabled() and page.locator('#landingDelete').is_disabled() and page.locator('#landingPlay').is_hidden()
     keys(page, 'Control+d')
     assert page.evaluate('viewer.zones()') == zones and hint_of(page).startswith('Not copied'), hint_of(page)
-    # its arrow dragged: one zone naming the level, the evac following
+    # its arrow dragged: one zone of its own ticked for the level, the evac following
     snap0 = page.evaluate('viewer.gizmo.snap')
     page.evaluate("viewer.setSnapMode('tile')")
     bw.look_at(page, page.evaluate('viewer.zoneGizmo().at'))
@@ -431,25 +436,39 @@ def level_landing(browser, base, open_viewer, errors):
     page.mouse.move(x, y); page.mouse.down(); page.mouse.move(x + ux * 160, y + uy * 160, steps=10); page.mouse.up()
     page.wait_for_timeout(150)
     assert page.evaluate(DEPTH) == depth + 1
-    mine = [z for z in page.evaluate('viewer.zones()') if z.get('mission')]
-    assert len(mine) == 1 and mine[0]['mission'] == 'URB_PoliceStation_CNH' and set(mine[0]) == {'id', 'location', 'direction', 'kind', 'mission'}, mine
+    mine = ticked()
+    assert len(mine) == 1 and mine[0]['mission'] == ['URB_PoliceStation_CNH'] and mine[0]['lwr'] is False \
+        and set(mine[0]) == {'id', 'location', 'direction', 'kind', 'mission', 'lwr'}, mine
     moved = mine[0]['location'][0] - lz['zone']['location'][0]
     assert abs(moved) > 90 and abs(moved / 96 - round(moved / 96)) < 1e-3, mine
-    assert page.evaluate('viewer.pickedZone()') == mine[0]['id']
+    assert page.evaluate('viewer.pickedZone()') == mine[0]['id'] and page.evaluate('viewer.levelZones()') == []
     assert abs(evac()[0] - evac0[0] - moved) < 1e-2 and abs(evac()[1] - evac0[1]) < 1e-2, (evac0, evac())
-    assert 'Moved from where URB_PoliceStation_CNH has it' in page.locator('#landingInfo').text_content()
+    n = len(page.evaluate('viewer.zones()'))
+    assert page.locator('#landingTitle').text_content() == f'Landing zone {n} of {n}', page.locator('#landingTitle').text_content()
+    tick = page.locator('#landingMissions label', has_text='Data recovery lands here')
+    assert tick.count() == 1 and tick.locator('input').is_checked()
     # a turn changes that zone, no second one
     keys(page, ']')
-    mine = [z for z in page.evaluate('viewer.zones()') if z.get('mission')]
+    mine = ticked()
     assert len(mine) == 1 and mine[0]['direction'] != lz['zone']['direction'], mine
-    # As the level has it: the zone gone, the landing still picked where the level has it
-    page.locator('#landingDelete').click()
-    assert not [z for z in page.evaluate('viewer.zones()') if z.get('mission')]
-    assert page.evaluate('viewer.pickedZone()') == lz['id'] and evac() == evac0, (page.evaluate('viewer.pickedZone()'), evac())
+    # the tick moved to zone 1: taken from the zone of its own, the evac following the level's landing there
+    first = page.evaluate('viewer.zones()')[0]
+    page.evaluate('id => viewer.pickZone(id)', first['id'])
+    page.locator('#landingMissions label', has_text='Data recovery lands here').locator('input').check()
+    mine = ticked()
+    assert [z['id'] for z in mine] == [first['id']] and mine[0]['mission'] == ['URB_PoliceStation_CNH'], mine
+    assert len(page.evaluate('viewer.zones()')) == n           # (the zone of its own stays, with no tick)
     keys(page, 'Control+z')
-    assert len([z for z in page.evaluate('viewer.zones()') if z.get('mission')]) == 1
+    assert [z['id'] for z in ticked()] != [first['id']] and len(ticked()) == 1
+    # the zone with the tick deleted: the landing back where the level has it
+    page.evaluate('id => viewer.pickZone(id)', ticked()[0]['id'])
+    page.locator('#landingDelete').click()
+    assert not ticked() and evac() == evac0 and len(page.evaluate('viewer.levelZones()')) == 1, (ticked(), evac())
+    assert 'lands at no zone now' in hint_of(page), hint_of(page)
+    keys(page, 'Control+z')
+    assert len(ticked()) == 1
     keys(page, 'Control+z', 'Control+z')
-    assert not [z for z in page.evaluate('viewer.zones()') if z.get('mission')] and evac() == evac0
+    assert not ticked() and evac() == evac0
     page.evaluate('s => viewer.setSnapMode(s)', snap0)
     out['moved'] = moved
     page.close()
@@ -486,23 +505,25 @@ def added_kind(browser, base, open_viewer, errors):
     assert all(r['warn'] for r in flyout()) and len([r for r in flyout() if r['stage']]) == 5, flyout()
     # nothing of Research Outpost drawn till placed (D2)
     assert not [s for s in spawns(page) if s['marked'] and s['stream'] == stream], [s for s in spawns(page) if s['marked']]
-    # (its landing, not placed, starts at Bar's own landing 1 as the zones have it, where the intro lands)
-    lz = page.evaluate('viewer.levelZones()')
+    # (its landing, with no zone ticked, is not drawn: the Skyranger place plan, E4; the row says what it needs)
+    assert page.evaluate('viewer.levelZones()') == []
+    landing = next(r for r in flyout() if r['part'] == 'landing')
+    assert landing['count'] == 'no zone ticked', landing
     first = page.evaluate('viewer.zones()')[0]
-    assert len(lz) == 1 and not lz[0]['saved'] and lz[0]['zone']['location'] == first['location'] \
-        and lz[0]['zone']['direction'] == first['direction'], (lz, first)
-    # the landing's Place puts it there and picks it in the Landing zones view
+    # the landing's Place ticks it on the zone of Bar's landing 1 and picks that zone in the Landing zones view
     open_views(page)
     depth = page.evaluate(DEPTH)
     page.locator('#exaltFlyout [data-part="landing"] button').click()
     page.mouse.move(700, 500)
     mine = [z for z in page.evaluate('viewer.zones()') if z.get('mission')]
-    assert len(mine) == 1 and mine[0]['mission'] == stream and mine[0]['location'] == first['location'], mine
-    assert page.evaluate(DEPTH) == depth + 1 and page.evaluate('viewer.zonesOn()') and page.evaluate('viewer.pickedZone()') == mine[0]['id']
-    assert page.locator('#landingInfo').text_content().count(f'Placed: the Build puts {stream}') == 1
-    # moved twelve tiles off, the panel notes the intro's dropship lands away from it (stream_edits.py intro_apart)
-    page.evaluate("z => viewer.setZones(viewer.zones().map(v => v.id === z.id ? { ...v, location: [v.location[0] + 12 * 96, v.location[1], v.location[2]] } : v))", mine[0])
-    page.evaluate('id => viewer.pickZone(id)', mine[0]['id'])
+    assert len(mine) == 1 and mine[0]['id'] == first['id'] and mine[0]['mission'] == [stream] and mine[0]['location'] == first['location'], mine
+    assert page.evaluate(DEPTH) == depth + 1 and page.evaluate('viewer.zonesOn()') and page.evaluate('viewer.pickedZone()') == first['id']
+    assert page.locator('#landingMissions label', has_text=f'{label} lands here').locator('input').is_checked()
+    assert next(r for r in flyout() if r['part'] == 'landing')['count'] == 'Landing zone 1', flyout()
+    # ticked on a zone twelve tiles off, the panel notes the intro's dropship lands away from it (stream_edits.py intro_apart)
+    page.evaluate('''([z, s]) => viewer.setZones([...viewer.zones().map(v => (v.id === z.id ? { ...v, mission: undefined } : v)).map(v => JSON.parse(JSON.stringify(v))),
+        { id: 'far', location: [z.location[0] + 12 * 96, z.location[1], z.location[2]], direction: z.direction, kind: 'normal', lwr: false, mission: [s] }])''', [mine[0], stream])
+    page.evaluate("viewer.pickZone('far')")
     assert '12 tiles from the map\'s landing 1' in page.locator('#landingNotes').text_content(), page.locator('#landingNotes').text_content()
     keys(page, 'Control+z')
     page.evaluate('viewer.setExaltShown(true)')
