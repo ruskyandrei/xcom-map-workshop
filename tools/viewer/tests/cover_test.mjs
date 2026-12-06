@@ -7,7 +7,7 @@ import { registerHooks } from 'node:module';
 
 // cover.js draws with three.js only inside its drawing functions: a stand-in is enough for what is tested here
 registerHooks({ resolve: (s, c, next) => (s === 'three' ? { url: 'data:text/javascript,export {}', shortCircuit: true } : next(s, c)) });
-const { coverAcross, coverFaces, coverMeshId, coverStart, floorStart, lengthWords, normalCover, resizedCover, retyped, sizeWords,
+const { coverAcross, coverFaces, coverMeshId, coverStart, floorStart, lengthWords, normalCover, patchBlocksNote, resizedCover, retyped, sizeWords,
         MIN_ACROSS, MIN_HIGH } = await import('../web/cover.js');
 
 // the latest recipe as families.py hands it to the page (compiler.COVER_RECIPES[2])
@@ -80,6 +80,27 @@ assert.deepEqual(retyped(low, recipe, 'high').heights, [-12, 96]);
 // ---- words
 assert.equal(lengthWords(96), '1 tile'); assert.equal(lengthWords(288), '3 tiles'); assert.equal(lengthWords(40), '40 units');
 assert.equal(sizeWords([192, 96]), '2 × 1 tiles'); assert.equal(sizeWords([48, 96]), '48 × 96 units');
+
+// a map piece Long War backs with hidden cover blocks (families.json's coverHelpers, KB-39): the piece panel's chip
+assert.equal(patchBlocksNote(undefined, 'XComDestructibleActor_61'), null);
+assert.equal(patchBlocksNote([], 'XComDestructibleActor_61'), null);
+assert.deepEqual(patchBlocksNote([{ stream: 'patch_bar', actor: 'XComLevelActor_1', cover: 'high', tiles: [2, 2], pieces: ['XComDestructibleActor_61'] }],
+                                 'XComDestructibleActor_61'),
+                 { label: 'Long War cover block',
+                   title: 'Long War backs this piece with a hidden cover block (high cover, 2 × 2 tiles) in patch_bar; it goes when the piece is deleted or moved' });
+{
+  const van = ['XComDestructibleActor_101', 'XComLevelActor_1'];
+  const blocks = ['_25', '_26', '_40'].map(n => ({ stream: 'patch_bar', actor: `XComLevelActor${n}`, cover: 'high', tiles: [1, 1], pieces: van }));
+  assert.deepEqual(patchBlocksNote(blocks, 'XComDestructibleActor_101'),
+                   { label: 'Long War cover blocks · 3',
+                     title: 'Long War backs this piece with 3 hidden cover blocks (high cover, 1 tile each) in patch_bar; each goes when every '
+                       + 'piece it stands in is deleted or moved, and they stand in XComLevelActor_1 too' });
+  // kinds of their own, and a wall a tile wide whose cover the mesh's name does not say
+  const mixed = patchBlocksNote([{ stream: 'patch_a', actor: 'A', cover: null, tiles: [0, 1], pieces: ['P'] },
+                                 { stream: 'patch_b', actor: 'B', cover: 'low', tiles: [1, 3], pieces: ['P', 'Q', 'R'] }], 'P');
+  assert.equal(mixed.title, 'Long War backs this piece with 2 hidden cover blocks (cover, 1 tile wide; low cover, 1 × 3 tiles) in patch_a and '
+                            + 'patch_b; each goes when every piece it stands in is deleted or moved, and they stand in Q and R too');
+}
 // ---- KB-4: the tiles a floor covers where it would land (cover_wiring.js placedFloorTop: coverTiles at the place it is
 // asked for, through cover.js frameOf), whose centres' ground it is fitted over: at a place, turned, off the tile lines
 {

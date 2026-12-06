@@ -6929,6 +6929,24 @@ def check_typed_pose(ctx):
     assert page.locator('#inspector').is_hidden() and page.locator('#finder').count() == 0
     page.evaluate('id => viewer.select(id)', own_piece(page, ctx.is_bar))
     assert page.locator('#inspector').is_visible() and page.locator("#details h2").inner_text()
+    lw_chip = page.locator('#details .chips .chip', has_text='Long War cover block')
+    if ctx.is_bar:
+        # a piece Long War backs with hidden cover blocks in patch_bar says so (families.json's coverHelpers, KB-39):
+        # a dumpster its 2 by 2 block, a moving van's cab its five blocks, which stand in the van's base too
+        def pick_actor(name):
+            page.evaluate('''actor => viewer.select([...viewer.roots.values()].find(r => r.userData.source.layer === 'base'
+                && r.userData.source.actor === actor).userData.source.id)''', 'TheWorld.PersistentLevel.' + name)
+        pick_actor('XComDestructibleActor_61')
+        assert lw_chip.inner_text() == 'Long War cover block', lw_chip.all_inner_texts()
+        assert lw_chip.get_attribute('title') == ('Long War backs this piece with a hidden cover block (high cover, 2 × 2 tiles) in '
+                                                  'patch_bar; it goes when the piece is deleted or moved'), lw_chip.get_attribute('title')
+        pick_actor('XComDestructibleActor_101')
+        assert lw_chip.inner_text() == 'Long War cover blocks · 5', lw_chip.all_inner_texts()
+        assert lw_chip.get_attribute('title').endswith('and they stand in XComLevelActor_1 too'), lw_chip.get_attribute('title')
+        # (a piece no block stands in: a fence beside the dumpsters, which a block reaches over)
+        pick_actor('XComDestructibleActor_89')
+        assert lw_chip.count() == 0, lw_chip.all_inner_texts()
+        page.evaluate('id => viewer.select(id)', own_piece(page, ctx.is_bar))
     start = page.evaluate('viewer.gizmo.pose()')
     page.locator('#posX').fill(f"{start['location'][0] + 48:.2f}"); page.locator('#posX').press('Enter')
     moved = page.evaluate('viewer.gizmo.pose()')

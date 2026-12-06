@@ -5,7 +5,9 @@ LWR's patches, which every record of their map keeps streaming, hold hidden piec
 patch_bar holds a hidden ladder beside each of the bar's two. The game makes a climb for any ladder of any loaded
 level, so a bar ladder moved or deleted would still climb where it stood. The variant streams this copy instead
 (the Build's manifest, replaceStreams): the named actors' slots in its persistent level's actor list are emptied, as
-the map's own hidden pieces are (native_copy.empty_slots), so the game never spawns them. Nothing else changes.
+the map's own hidden pieces are (native_copy.empty_slots), so the game never spawns them. Nothing else changes. The
+same takes out Long War's hidden cover blocks whose map pieces a project deletes or moves (tools/viewer/cover_helpers.py,
+KNOWN-BUGS.md KB-39): patch_bar's on the Bar's dumpsters and vans.
 
 A mission's stream is copied the same way when the project moves its objects (private/plans/done/mission-types-plan.md,
 Part E): each named actor's Location and Rotation are set in place (`--moves`: a JSON list of {actor, location,

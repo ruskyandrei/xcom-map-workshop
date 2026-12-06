@@ -2158,7 +2158,7 @@ class Build:
 
     def stream_copies(self, cooked_dir):
         """The streamed patches with pieces taken out (the compiler's streamHides: a moved or deleted ladder's
-        helpers), the mission streams whose objects the project moves (streamMoves, Part E: moved in place, the
+        helpers, Long War's hidden cover blocks whose pieces are all deleted or moved), the mission streams whose objects the project moves (streamMoves, Part E: moved in place, the
         map switches naming the variant), the mission levels whose hold areas and arrays get values, whose arrays and
         drop-in points are added and whose wave sets get the project's points (streamValues, streamAdds, streamWaves:
         the EXALT plans), and the missions' levels a clear of the triggers takes what only speaks from (talk_clears:

@@ -112,6 +112,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent / 'viewer'))
 from export_math import multiply, transform  # noqa: E402
+import cover_helpers  # noqa: E402
 import ladders  # noqa: E402
 import mapsini  # noqa: E402
 import missions  # noqa: E402
@@ -882,6 +883,10 @@ class Compiler:
             self.floor_boxes = [(b['name'], f.get('index', k), f.get('boxes') or []) for b in self.scene.get('buildings') or []
                                 for k, f in enumerate(b.get('floors') or [])]
         self.ladder_helpers = ladders.helpers(self.scene)
+        # Long War's hidden cover blocks standing in the map's pieces (cover_helpers.blocks, KB-39), hidden with them
+        # (hide_cover_helpers), and the map's own pieces the project deletes or moves ({actor: 'deleted' or 'moved'})
+        self.cover_blocks = cover_helpers.blocks(self.scene)
+        self.originals_gone = {}
         self.stream_hides = {}
         # a mission's objects moved in their stream (mission types plan, Part E): {stream: [{actor, location, rotation,
         # old, kind, group}]}, moved in place in the variant's copy of the stream (tools/bake/stream_copy.py --moves)
@@ -1137,6 +1142,50 @@ class Compiler:
                           'ends: check its old place in the game' % (short(actor), short(actor), short(h['actor']),
                           h['stream'], h['distance']), **where)
         return ['%s.%s' % (h['stream'], short(h['actor'])) for h in found]
+
+    def hide_cover_helpers(self):
+        """Long War's hidden cover blocks (cover_helpers.blocks; KNOWN-BUGS.md KB-39, F-265) whose every piece the
+        project deletes or moves: each goes into its level's stream hides, so its cover goes with its pieces (a note, one
+        for the blocks of each set of pieces); its tiles are reworked by its level's own rebuild volumes at the battle's
+        start, as they always were. A block only part of whose pieces go stays, its cover with the pieces left (a note
+        saying which). A moved piece's block goes too (the plan's D1): the piece gives the cover its own collision
+        gives where it stands, as its copies do. Nothing when the records stream none of Long War's patch levels: those
+        hides would go with them (spec, drop)."""
+        if not self.originals_gone or self.mission_edits.drop_patches:
+            return
+        out, held = cover_helpers.stale(self.cover_blocks, self.originals_gone)
+        done = lambda actors: ' or '.join(sorted({self.originals_gone[a] for a in actors}, key=('deleted', 'moved').index))  # noqa: E731
+        joined = lambda names: ', '.join(names[:-1]) + ' and ' + names[-1] if len(names) > 1 else names[0]  # noqa: E731
+        sets = {}
+        for b in out:
+            sets.setdefault((b['stream'], tuple(b['pieces'])), []).append(b)
+            self.stream_hides.setdefault(b['stream'], set()).add(short(b['actor']))
+        for (stream, pieces), found in sorted(sets.items()):
+            names = [short(b['actor']) for b in found]
+            kinds = sorted({cover_helpers.words(b) for b in found})
+            kinds = [kinds[0] + ' each'] if len(kinds) == 1 and len(names) > 1 else kinds
+            self.note('cover-helper', "%s %s %s, so Long War's hidden cover block%s %s in %s (%s) go%s with %s: the Build "
+                      "takes %s out of the variant's copy of %s" % (
+                          joined([short(a) for a in pieces]), 'is' if len(pieces) == 1 else 'are', done(pieces),
+                          '' if len(names) == 1 else 's', joined(names), stream, '; '.join(kinds),
+                          'es' if len(names) == 1 else '', 'it' if len(pieces) == 1 else 'them',
+                          'it' if len(names) == 1 else 'them', stream),
+                      stream=stream, blocks=names, pieces=[short(a) for a in pieces])
+        stays = {}
+        for b, lost, kept in held:
+            stays.setdefault((b['stream'], tuple(lost), tuple(kept)), []).append(b)
+        for (stream, lost, kept), found in sorted(stays.items()):
+            names = [short(b['actor']) for b in found]
+            kinds = sorted({cover_helpers.words(b) for b in found})
+            self.note('cover-helper', "%s %s %s, but Long War's hidden cover block%s %s in %s (%s) also stand%s in %s, "
+                      "which stay%s: the block%s keep%s %s cover there" % (
+                          joined([short(a) for a in lost]), 'is' if len(lost) == 1 else 'are', done(lost),
+                          '' if len(names) == 1 else 's', joined(names), stream,
+                          '; '.join(kinds) + (' each' if len(kinds) == 1 and len(names) > 1 else ''),
+                          's' if len(names) == 1 else '',
+                          joined([short(a) for a in kept]), 's' if len(kept) == 1 else '', '' if len(names) == 1 else 's',
+                          's' if len(names) == 1 else '', 'its' if len(names) == 1 else 'their'),
+                      stream=stream, blocks=names, pieces=[short(a) for a in lost], kept=[short(a) for a in kept])
 
     # ---------------------------------------------------------------- records
     def overrides(self):
@@ -1444,6 +1493,7 @@ class Compiler:
         ladder = extra.get('family') == 'ladder'
         if rec.get('deleted') is True:
             self.loot(src, name, 'delete', where)
+            self.originals_gone[target['actor']] = 'deleted'
             if ladder:
                 extra = dict(extra, helpers=self.hide_helpers(target['actor'], where))
             self.light_edits.owner_edits.append(('delete', target['actor'], target['actor'], None, where))
@@ -1470,6 +1520,7 @@ class Compiler:
             extra = dict(extra, helpers=self.hide_helpers(target['actor'], where))
         if not extra.get('assembly') and self.single_grid_rule(name, src, loc, rot, where, size) is None:
             return
+        self.originals_gone[target['actor']] = 'moved'
         new = self.boxes(parts, loc, rot, size=size)
         self.floor_edits.floor_note(name, src, new, where, old, family=extra.get('family'))
         self.light_edits.owner_edits.append(('move', target['actor'], target['actor'],
@@ -2207,7 +2258,7 @@ class Compiler:
         if drop:
             self.stream_hides = {k: v for k, v in self.stream_hides.items() if not mapsini.is_patch(k)}
         # The streamed patches' pieces the Build takes out of its copies of them ({stream: [actor]}): a moved or
-        # deleted ladder's helpers (G6).
+        # deleted ladder's helpers (G6), Long War's hidden cover blocks whose pieces are all deleted or moved (KB-39).
         extra = dict(streamHides={k: sorted(v) for k, v in sorted(self.stream_hides.items())}) if self.stream_hides else {}
         if drop:
             extra['dropPatches'] = True
@@ -2330,6 +2381,7 @@ class Compiler:
             self.atmosphere_edits.check()
             self.light_edits.sun_mark()
             self.overrides()
+            self.hide_cover_helpers()
             self.added()
             self.floor_edits.mark_listed_copies()
             self.made_edits.join_made_walls()

@@ -1,0 +1,9 @@
+{"map": "URB_Bar", "project": "fac1c2e2-a28e-4c1f-80d2-5c45412af1f4", "shots": [
+ {"out": "EXP-132-area.png", "title": "EXP-132: the Bar's dumpsters and first van, Long War's hidden cover blocks",
+  "target": [-2400, -1300, 60], "camera": [0, 1100, 1300],
+  "marks": [
+   {"n": "1", "at": [-2688, -1344, 60], "color": "#ff6b6b", "r": 44, "text": "dumpster deleted: its 2 by 2 block goes; its tiles walk, no cover from it"},
+   {"n": "2", "at": [-2640, -1200, 40], "color": "#ffd166", "r": 30, "text": "just north of 1: no cover toward the south"},
+   {"n": "3", "at": [-2112, -1248, 60], "color": "#ff6b6b", "r": 44, "text": "first van deleted whole: its five blocks go; its tiles walk"},
+   {"n": "4", "at": [-2304, -1344, 60], "color": "#5ad17a", "r": 44, "side": "left", "text": "dumpster kept: its block stays (the control)"},
+   {"n": "5", "at": [-2352, -1200, 40], "color": "#5ad17a", "r": 30, "side": "left", "text": "just north of 4: high cover toward the south, as before"}]}]}

@@ -127,26 +127,6 @@ line, and its finding in the [findings register](research/findings-register.md) 
   on any map, and a battle with saving off never finishes that save. Which one the report met needs its game log.
 - **Finding.** [F-247](research/findings-register.md).
 
-### KB-39: A deleted map piece that Long War backs with a hidden cover block leaves the block behind
-
-- **What happens.** Under Long War, deleting some of a map's pieces leaves invisible cover where they stood. The game
-  shows cover shields on empty tiles, and units can't see through the spot. The editor draws nothing there, and
-  nothing there can be selected. On URB_Bar these pieces are its two dumpsters (behind the fence, around x -2700 to
-  -2200, y -1440 to -1250) and its three moving vans (around (-2170, -1200), (-2540, 910) and (1870, 1390)). Many
-  other maps have such pieces too (24 of the 40 checked), Truck Stop, Liquor Store and Commercial Restaurant among
-  them.
-- **Since.** Every release that deletes a map's pieces: the Build streams the map's Long War patch levels unless the
-  map's pieces are cleared.
-- **Workaround.** In Clear map, tick only **Long War's patch levels** (since 28 November 2026, project schema 13). The
-  built map then streams none of Long War's patch levels, so their hidden blocks go. So do their other changes to the
-  map: hidden ladders, lights and the scripts that adjust its pieces. In an editor without that row, put a piece
-  where each block stands (each gives high cover), or clear the map's pieces, which drops the patch levels too.
-- **Cause.** Long War's patch levels (`patch_bar` on URB_Bar) put hidden `XComLevelActor`s on `CoverPatch` box
-  meshes in place of some of the map's own pieces. The Build takes a patch level's hidden piece out of its copy of
-  the level only for a deleted or moved ladder (`ladders.helpers`), never for a cover block. The battle's tile
-  rebuild over the deleted piece then finds the block and gives its cover.
-- **Finding.** [F-265](research/findings-register.md).
-
 ### KB-40: New box draws over whole tiles at a level, whatever the Snap setting
 
 - **What happens.** In the Buildings view, **New box** (N) draws a box over whole tiles, at the level nearest the

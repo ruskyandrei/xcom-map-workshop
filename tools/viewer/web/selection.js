@@ -25,7 +25,7 @@
 // Lights view's storage key. Its own state is inside it (the map's floor tiles as a set, and the piece panel's ladder
 // and grid chips); the selection itself (selected) is editor_state.js's.
 import { LEVEL, TILE } from './constants.js';
-import { coverWords, isBlocker, isFloor, lengthWords, sizeWords } from './cover.js';
+import { coverWords, isBlocker, isFloor, lengthWords, patchBlocksNote, sizeWords } from './cover.js';
 import { copyText, field, plural, short, text } from './dom_words.js';
 import { onHub, runHub, STOP } from './edit_hub.js';
 import { recordName } from './effects_rules.js';
@@ -159,7 +159,11 @@ export function createSelection({ $, actorPose, allBuildings, AREA_SHOWN, areaOw
     if (helpers?.length && !obj.added && obj.layer === 'base') text(chips, 'span', `Patch helper${helpers.length > 1 ? 's' : ''}`, 'chip').title =
       `${helpers.map(h => `${short(h.actor)} in ${h.stream}${h.match === 'near' ? ` (near: ${h.distance} units off, with other ends)` : ''}`).join(', ')}: `
       + 'a hidden ladder a streamed patch places with this one. Moved or deleted, the Build takes it out of the variant\'s copy of the patch, so the old place no longer climbs';
-    const loot = isStream(obj) ? null : lootNote(obj);
+    // Long War's hidden cover blocks standing in it (families.json's coverHelpers, KB-39): the Build takes each out with
+    // the last piece it stands in
+    const backed = !obj.added && obj.layer === 'base' ? patchBlocksNote(families?.coverHelpers?.[obj.actor], short(obj.actor)) : null;
+    if (backed) text(chips, 'span', backed.label, 'chip').title = backed.title;
+    const loot =isStream(obj) ? null : lootNote(obj);
     if (loot) text(chips, 'span', loot.label, 'chip').title = loot.title;
     runHub('select-chips', chips, root);
     // the generated area lights it glows with (export 18's associations, or the project's): they follow it

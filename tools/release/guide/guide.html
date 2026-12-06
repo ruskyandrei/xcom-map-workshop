@@ -1048,6 +1048,7 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
   <tr><td>Mission loot</td><td>A collectible such as a UFO power core: the game counts it as loot at the mission's end, a damaged one as the damaged item. A copy counts too, and breaks like the original. A moved one still counts once; a deleted one no longer counts.</td></tr>
   <tr><td>Mission script</td><td>The map's mission script uses this piece. Moved, the script still acts on the original, not on the copy: the Build warns. Deleted, the Build takes it out of the script, and warns only where the script waits on it.</td></tr>
   <tr><td>Landing zone</td><td>One of the pieces Long War spawns the dropship's landing from. Moved or deleted, the landing breaks: the Build warns. A copy is an ordinary piece.</td></tr>
+  <tr><td>Long War cover block</td><td>Long War backs the piece with a hidden cover block in its patch level (Bar's dumpsters and moving vans have them): its tooltip says what cover and how many tiles. Deleted or moved, with every other piece the block stands in (a van's cab and base), the Build takes the block out too, so no cover is left where nothing is drawn. A copy gets none.</td></tr>
   <tr><td>A package's name</td><td>The piece comes from a mission or from Long War Rebalance's patch, not from the map. It can be looked at, not edited.</td></tr>
   <tr><td>Flags</td><td>One of its <a href="#flags">flags</a> is off, or you changed one.</td></tr>
 </table>
@@ -2743,10 +2744,11 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
         landing's intro script and the background sound stay.</li>
       <li><b class="ui">Long War's patch levels</b>: the levels Long War streams into the map's missions to change
         it as it loads. They hold hidden cover blocks and ladders that stand in for the map's own pieces (Bar's
-        dumpsters and moving vans have them), lights, and scripts that change the map's pieces. Delete such a piece
-        and its hidden block stays, giving cover and blocking sight where nothing is drawn: clear this part to take
-        them all. The map's pieces then stand as the original made them, without Long War's changes. The missions'
-        own levels stay. Plain Enemy Within has none, and a clear of the pieces takes them too.</li>
+        dumpsters and moving vans have them), lights, and scripts that change the map's pieces. You need not clear
+        them for a piece you delete or move: the Build takes its hidden ladder or cover block out with it (the
+        <b class="ui">Long War cover block</b> chip marks such a piece). Clear this part to take all of Long War's
+        changes: the map's pieces then stand as the original made them. The missions' own levels stay. Plain Enemy
+        Within has none, and a clear of the pieces takes them too.</li>
     </ul></li>
   <li><b>A part already cleared</b> says so (<b class="ui">Cleared</b>) and counts only what stands since: clear it
     again to take that too. A part with nothing to take says none. The window then opens with the parts not yet
@@ -3900,7 +3902,7 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
   <tr><td>Spawn points</td><td><a href="#spawns">Pods, Meld points, drop-in points</a>, <a href="#nospawn">no-spawn volumes</a></td><td>One at a time, whole tiles and levels, quarter turns (drop-in points); a no-spawn volume freely, its sides by its handles</td><td>Yes</td></tr>
   <tr><td>A mission's objects</td><td><a href="#mission-objects">The bomb and its power nodes</a>, <a href="#exalt">hold areas and radar arrays</a></td><td>With their group, whole tiles and levels; a hold area's sides by its handles</td><td>Yes</td></tr>
   <tr><td>Diagonal cover marks</td><td><a href="#diagonal">A tile's cover toward its corners</a></td><td>Whole tiles and levels, quarter turns; a map's mark with its wall</td><td>Yes</td></tr>
-  <tr><td>Patch helpers</td><td>Long War Rebalance's invisible cover and blockers</td><td>Not at all</td><td>Left as they are</td></tr>
+  <tr><td>Patch helpers</td><td>Long War Rebalance's invisible cover and blockers</td><td>Not at all</td><td>Left as they are, but a hidden cover block goes with the pieces it stands in</td></tr>
 </table>
 <p>"Freely" means in the <a href="#snap">snap setting's steps</a>, which govern every move and turn: with snap off,
   anywhere. The game's pieces, the first eight rows, are also <a href="#size">sized</a> and mirrored; the rest keep

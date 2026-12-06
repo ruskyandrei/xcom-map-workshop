@@ -37,7 +37,8 @@ def native_split(spec):
     deleted, moved, floors of boxes and volumes, old: each floor's volumes and their boxes as exported); a ladder copy
     carries its `ladder` ends
     ({foot, top} tiles), and `streamHides` ({stream: [actor]}) the streamed patches' pieces to take out of the
-    variant's copies of them (a moved or deleted ladder's helpers), `dropPatches` (a cleared map, or its patch levels'
+    variant's copies of them (a moved or deleted ladder's helpers, and Long War's hidden cover blocks
+    whose pieces are all deleted or moved: cover_helpers.py), `dropPatches` (a cleared map, or its patch levels'
     part cleared) that the variant's
     records stream none of LWR's patch levels, `streamValues` ({stream: [{actor, values}]}) and `streamAdds` ({stream:
     [{name, source, location, rotation, values?}]}) a mission level's hold areas' and arrays' values and its arrays

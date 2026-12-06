@@ -11,6 +11,7 @@ import threading
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'editor'))
 import compiler  # noqa: E402
+import cover_helpers  # noqa: E402
 import ladders  # noqa: E402
 import piece_flags  # noqa: E402
 
@@ -52,6 +53,8 @@ def families(scene):
     """table(), the map's assemblies (compiler.assemblies), each once: dict(family, pivot, members, leaves, core), actor
     paths of the base level of the map's own package (`core`, compiler.assembly_core: what always moves together, a
     car's body and its glass; the other members go with it when the page's Linked pieces is on); its ladders' helpers in streamed patches (ladders.helpers); its
+    pieces Long War backs with a hidden cover block (`coverHelpers`: {piece actor: [dict(stream, actor, cover, tiles,
+    pieces)]}, cover_helpers.blocks, the actors short: the Build takes a block out with its last piece, KB-39); its
     landing-zone pieces (compiler.landing_actors: moved or deleted with a warning, F-45); and light_table()."""
     found, seen = [], set()
     for assembly in compiler.assemblies(scene, scene.get('name')).values():
@@ -60,7 +63,16 @@ def families(scene):
         found.append(dict(family=assembly['family'], pivot=assembly['pivot'], members=assembly['members'],
                           leaves=assembly.get('leaves') or [], core=assembly['core']))
     return dict(table(), map=scene.get('name'), assemblies=sorted(found, key=lambda a: a['pivot']),
-                helpers=ladders.helpers(scene), landing=compiler.landing_actors(scene), **light_table(scene))
+                helpers=ladders.helpers(scene), coverHelpers=cover_table(scene), landing=compiler.landing_actors(scene),
+                **light_table(scene))
+
+
+def cover_table(scene):
+    """families()' coverHelpers: each map piece Long War backs with a hidden cover block, and the blocks."""
+    short = lambda actor: actor.rsplit('.', 1)[-1]  # noqa: E731
+    return {actor: [dict(stream=b['stream'], actor=short(b['actor']), cover=b['cover'], tiles=b['tiles'],
+                         pieces=[short(a) for a in b['pieces']]) for b in found]
+            for actor, found in sorted(cover_helpers.by_piece(cover_helpers.blocks(scene)).items())}
 
 
 class FamilyCache:

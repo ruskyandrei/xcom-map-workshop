@@ -3090,6 +3090,53 @@ class FamilyTests(unittest.TestCase):
                                        with_helper((432, 1396, 16)), enable=['ladder'])
         self.assertNotIn('streamHides', spec)
 
+    def test_long_wars_hidden_cover_block_goes_with_the_last_piece_it_stands_in(self):
+        # KB-39 (F-265): patch_bar's hidden CoverPatch blocks stand in the Bar's dumpsters and vans (cover_helpers.py);
+        # the Build takes a block out of the variant's copy of the patch when every piece it stands in is deleted or
+        # moved, as a ladder's helper is, and leaves one whose pieces are only partly gone
+        s = scene()
+        for o in s['objects']:
+            o['pieceFlags'] = dict(collides=True, roles=dict(cover='on'))
+        s['meshes']['cp'] = dict(name='CoverPatch.highcover', bounds=[0, 0, 50, 48, 48, 50, 100])
+        # XComLevelActor_40 on XComLevelActor_1 alone; _41 half on it and half on XComLevelActor_2, 96 beside it
+        blocks = [part(n, at=at, mesh='cp', layer='stream', package='patch_bar', hidden=True)
+                  for n, at in (('XComLevelActor_40', (0, 0, 0)), ('XComLevelActor_41', (48, 0, 0)))]
+        s['streams'] = {'patch_bar': dict(kind='lwr', objects=blocks, lights=[], rebuildSpheres=[])}
+        deleted = lambda *names: [dict(target=target(n), deleted=True) for n in names]  # noqa: E731
+        notes = lambda report: [n for n in report['notes'] if n['code'] == 'cover-helper']  # noqa: E731
+
+        spec, report = compile_project(document(deleted('XComLevelActor_1')), s)
+        self.assertTrue(report['ok'], refused(report))
+        self.assertEqual(spec['streamHides'], {'patch_bar': ['XComLevelActor_40']})
+        patch, native = compiler.native_split(compiler.stream_only(spec))
+        self.assertEqual(native['streamHides'], {'patch_bar': ['XComLevelActor_40']})
+        self.assertNotIn('streamHides', patch)
+        gone, kept = notes(report)
+        self.assertEqual((gone['blocks'], gone['pieces']), (['XComLevelActor_40'], ['XComLevelActor_1']))
+        self.assertEqual(gone['message'], "XComLevelActor_1 is deleted, so Long War's hidden cover block XComLevelActor_40 in "
+                         "patch_bar (high cover, 1 tile) goes with it: the Build takes it out of the variant's copy of patch_bar")
+        self.assertEqual((kept['blocks'], kept['pieces'], kept['kept']), (['XComLevelActor_41'], ['XComLevelActor_1'], ['XComLevelActor_2']))
+        self.assertIn('also stands in XComLevelActor_2, which stays', kept['message'])
+        self.assertEqual(report['warnings'], [])       # a note: nothing can go wrong in the game
+        # the other piece moved too (the plan's D1): both blocks go, said once for each set of pieces
+        moved = dict(target=target('XComLevelActor_2'), location=[96, 96 * 3, 0])
+        spec, report = compile_project(document(deleted('XComLevelActor_1') + [moved]), s)
+        self.assertTrue(report['ok'], refused(report))
+        self.assertEqual(spec['streamHides'], {'patch_bar': ['XComLevelActor_40', 'XComLevelActor_41']})
+        self.assertEqual([n['blocks'] for n in notes(report)], [['XComLevelActor_40'], ['XComLevelActor_41']])
+        self.assertIn('XComLevelActor_1 and XComLevelActor_2 are deleted or moved', notes(report)[1]['message'])
+        # a piece no block stands in, and a copy of a piece with one: nothing to hide
+        spec, report = compile_project(document(deleted('XComLevelActor_5'), [add('XComLevelActor_1', 0, (0, 960, 0))]), s)
+        self.assertTrue(report['ok'], refused(report))
+        self.assertNotIn('streamHides', spec)
+        self.assertEqual(notes(report), [])
+        # with Long War's patch levels cleared (Clear map's row) the records stream none of them: no hides, no notes
+        spec, report = compile_project(document(deleted('XComLevelActor_1', 'XComLevelActor_2'), cleared={'patches': {}}), s)
+        self.assertTrue(report['ok'], refused(report))
+        self.assertTrue(spec['dropPatches'])
+        self.assertNotIn('streamHides', spec)
+        self.assertEqual(notes(report), [])
+
     def test_assembly_cores_edited_in_part_are_warned_of(self):
         # a car's body and its glass always go together (its core, S22): one without the other is warned of and each
         # record built on its own

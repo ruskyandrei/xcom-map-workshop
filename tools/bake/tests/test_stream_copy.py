@@ -39,6 +39,30 @@ class StreamCopy(unittest.TestCase):
             self.assertEqual([q.cls(h) for h in helpers], ['XComLadder', 'XComLadder'])
             self.assertEqual([h['name'] for h in report['hidden']], ['XComLadder_11', 'XComLadder_15'])
 
+    def test_the_bars_hidden_cover_blocks_leave_the_copys_level_with_its_ladders_kept(self):
+        # KB-39 (F-265): a project that deletes a dumpster and a van takes Long War's hidden cover blocks standing in
+        # them out of its copy of patch_bar (the compiler's streamHides: cover_helpers.py); its ladders, the other
+        # dumpster's block, its rebuild volumes and its script stay
+        blocks = ['XComLevelActor_1'] + ['XComLevelActor_%d' % n for n in (25, 26, 40, 44, 46)]
+        p = lighting.Package(PATCH)
+        before = native_copy.level_actors(p)
+        gone = [p.by_name[PL + n] for n in blocks]
+        kept = [p.by_name[PL + n] for n in ('XComLevelActor_3', 'XComLadder_11', 'XComLadder_15')]
+        self.assertTrue(all(a in before for a in gone + kept))
+        self.assertEqual({p.cls(a) for a in gone}, {'XComLevelActor'})
+        with tempfile.TemporaryDirectory() as d:
+            dst = Path(d) / 'patch_bar_URB_Bar_Test_1234.upk'
+            report = stream_copy.make(PATCH, dst, blocks)
+            q = lighting.Package(dst)
+            after = native_copy.level_actors(q)
+            self.assertEqual(len(q.exports), len(p.exports))
+            self.assertEqual(after, [0 if a in gone else a for a in before])
+            self.assertTrue(all(a in after for a in kept))
+            # the rebuild volumes that rework the blocks' tiles at the battle's start are still in the level
+            volumes = [a for a in before if p.cls(a) == 'XComRebuildWorldDataVolume']
+            self.assertTrue(volumes and all(a in after for a in volumes))
+            self.assertEqual(sorted(h['name'] for h in report['hidden']), sorted(blocks))
+
     def test_an_actor_the_patch_lacks_is_refused(self):
         with tempfile.TemporaryDirectory() as d, self.assertRaises(ValueError):
             stream_copy.make(PATCH, Path(d) / 'x.upk', ['XComLadder_999'])

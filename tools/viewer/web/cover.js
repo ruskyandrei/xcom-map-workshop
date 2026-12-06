@@ -61,6 +61,28 @@ const round = v => Math.round(v * 100) / 100;
 /** A length in words: whole tiles as tiles ("2 tiles"), anything else in units ("48 units"). */
 export const lengthWords = v => (v % TILE === 0 ? `${v / TILE} tile${v === TILE ? '' : 's'}` : `${round(v)} units`);
 /** A size across in words: "1 × 2 tiles" when both are whole tiles, else "48 × 96 units". */
+/** The piece panel's chip for one of the map's pieces that Long War backs with hidden cover blocks in a patch level
+ *  (families.json's coverHelpers for the piece: [{ stream, actor, cover ('high', 'low' or null), tiles (its footprint
+ *  in whole tiles, the smaller first), pieces (the short names of every piece it stands in) }], from
+ *  tools/viewer/cover_helpers.py; KNOWN-BUGS.md KB-39): { label, title }, or null for a piece with none. `actor`: the
+ *  piece's short name. The Build takes a block out with the last of its pieces deleted or moved. */
+export function patchBlocksNote(blocks, actor) {
+  if (!blocks?.length) return null;
+  const one = blocks.length === 1;
+  const reach = ([a, b]) => (a === 0 ? `${b} tile${b === 1 ? '' : 's'} wide` : a === 1 && b === 1 ? '1 tile' : `${a} × ${b} tiles`);
+  const kinds = [...new Set(blocks.map(b => `${b.cover ? `${b.cover} cover` : 'cover'}, ${reach(b.tiles)}`))];
+  const others = [...new Set(blocks.flatMap(b => b.pieces))].filter(p => p !== actor);
+  const joined = list => (list.length > 1 ? `${list.slice(0, -1).join(', ')} and ${list.at(-1)}` : list[0]);
+  const streams = [...new Set(blocks.map(b => b.stream))];
+  return {
+    label: one ? 'Long War cover block' : `Long War cover blocks · ${blocks.length}`,
+    title: `Long War backs this piece with ${one ? 'a hidden cover block' : `${blocks.length} hidden cover blocks`} `
+      + `(${kinds.length === 1 && !one ? `${kinds[0]} each` : kinds.join('; ')}) in ${joined(streams)}; `
+      + (others.length ? `${one ? 'it goes' : 'each goes'} when every piece it stands in is deleted or moved, `
+                         + `and ${one ? 'it stands' : 'they stand'} in ${joined(others)} too`
+        : `${one ? 'it goes' : 'they go'} when the piece is deleted or moved`),
+  };
+}
 export const sizeWords = ([x, y]) => (x % TILE === 0 && y % TILE === 0 ? `${x / TILE} × ${y / TILE} tiles` : `${round(x)} × ${round(y)} units`);
 const coverName = c => (isFloor(c) ? `Invisible floor ${sizeWords(c.size)}`
   : `${isBlocker(c) ? 'Blocker' : 'Cover block'} ${sizeWords(c.size)}, top ${round(c.heights[1])} (${coverWords(c)})`);

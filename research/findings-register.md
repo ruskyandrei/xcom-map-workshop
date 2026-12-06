@@ -53,9 +53,11 @@ Statuses:
   nothing reads zeroed, F-274), and the game reads them.
 - F-265 (28 November, a report on a project built on URB_Bar): deleting a map piece that Long War's patch level backs
   with a hidden cover block (`patch_bar`'s 15 on Bar's dumpsters and moving vans) leaves the block giving cover and
-  blocking sight where nothing is drawn; 24 of 40 exported maps have such blocks. Open, KB-39. Clear map's new part,
-  Long War's patch levels (project schema 13), drops them with the levels as a workaround; the fix to make takes a
-  block out with the piece it stands in.
+  blocking sight where nothing is drawn; 24 of 40 exported maps have such blocks. Fixed and verified 6 December
+  (EXP-132; KB-39 out): the
+  Build takes a block out of the variant's copy of its patch level when every piece it stands in is deleted or moved
+  (tools/viewer/cover_helpers.py, the compiler's streamHides). Clear map's part Long War's patch levels (project schema
+  13), the workaround till then, stays for a map free of all of Long War's changes.
 - F-264 (28 November, a report on a cleared LAbductor_FarmOutskirts): a clear that keeps one landing zone leaves the
   map's other landings in the map. Their frame stays drawn but is no zone, and their Skyranger's lights, dust and
   sound can't be deleted ("it goes with its zone"). A plain install still lands at them (the Build's
@@ -4704,8 +4706,12 @@ the cause proved by a patched map and the fix played the same day: save, load an
 ## Removing map pieces (EXP-07)
 
 ### F-265: A deleted piece's hidden Long War cover block stays, giving cover and blocking sight where nothing is drawn
-**Open** (28 November 2026: a report on a project built on URB_Bar, its pieces deleted by hand and cars and props of
-other maps placed; read offline from the project, URB_Bar's export 52 and the compiler; not played). Known bug KB-39.
+**Verified** (6 December 2026, EXP-132 on the LWR v3 lab copy: with a dumpster and a van deleted, their tiles walk,
+give no cover and let sight through, and the kept dumpster keeps its block's high cover). Fixed the same day on branch
+bug-b23-kb39 ([cover_helpers.py](../tools/viewer/cover_helpers.py), the compiler's `hide_cover_helpers`; KB-39 out of
+KNOWN-BUGS.md). Found 28 November 2026: a report on a project built on URB_Bar, its
+pieces deleted by hand and cars and props of other maps placed; read offline from the project, URB_Bar's export 52 and
+the compiler; not played.
 - **The report.** Cover shields on empty tiles beside the project's cars, and a soldier's sight stopped by nothing
   drawn, at the places of the map's dumpsters and moving vans.
 - **What stands there.** URB_Bar's records stream `patch_bar` and `patch_hide_randomized_objects` (no pieces). Besides
@@ -4733,10 +4739,27 @@ other maps placed; read offline from the project, URB_Bar's export 52 and the co
   and the scripts that change the map's pieces as it loads. On the reported project with the part ticked, the
   compiler gives `dropPatches` and no `streamHides`, and a quick Build's records stream no patch level (checked
   offline; not played).
-- **Fix to make.** Take a patch level's hidden cover block out of the variant's copy of the level when every map
-  piece it stands in is deleted or moved, as a ladder's helper is (`streamHides`). Match it to the map's pieces whose
-  box it lies inside, not counting floors and ground planes, and rebuild its tiles. The page could then draw the block
-  with its piece. That takes KB-39 out, and the map keeps the rest of Long War's changes.
+- **The fix (6 December).** The Build takes a patch level's hidden cover block out of the variant's copy of the level
+  when every map piece it stands in is deleted or moved, as a ladder's helper is (`streamHides`), with a compile note
+  (`cover-helper`); a block only some of whose pieces go stays, with a note. Read first on the 40 exported maps
+  (the plan's K0):
+  - the blocks are the hidden actors on `CoverPatch` meshes that are no floors: `highcover` (165), `High3` (30),
+    `Wall` (16, some laid flat as floors), `HalfCover` (4), `High2x2`, `Cover2x4` (2 each), `CoverSmallCar` (1); the
+    `Floor`, `Floor4`, `Floor20x2`, `Floor21x2`, `Floor5` and `floor2` ones (47) are hidden floors (Liquor Store's 23
+    and Commercial Street's 11 are all floors). The export has each mesh's bounds (no export change);
+  - a block stands in a map piece when the piece collides and gives cover by its flags (not the environment, the
+    backdrop or a volume), covers a quarter or more of the block's footprint, and rises through it (half a storey
+    shared, its top above the block's middle). The fences beside the Bar's dumpsters, which a 2 by 2 block reaches
+    over whole, give no cover by their flags, nor do its trash piles and road paint, so each dumpster's block stands in
+    the dumpster alone and each van's in its cab and base. Semis and moving vans elsewhere match their cabs, Deep
+    Woods' `High3` blocks its rock plateau, Deluge's its towers' main pieces; a few blocks match nothing (some of
+    AlienBase01's, three of Deep Woods' below its ground, one wall on a Slaughterhouse ladder) and stay;
+  - every block on the exports that have them (41 and on) lies inside one of its level's own rebuild volumes as the
+    battle reads them (F-150): the battle reworks its tiles at its start, with the block or without it, and the base
+    map's baked tiles never held it. So the Build adds no rebuild volume for a block.
+  The dumpster blocks are named by patch_bar's script (`SeqAct_AddDestructibleActorEvent`, which destroys each block
+  with its dumpster: EXP-03); emptying a block's slot leaves that script acting on an actor never spawned: in EXP-132
+  it logs two script warnings (Accessed None) as the level loads, and nothing else comes of it.
 
 ### F-19: The map's destructibles are neither bStatic nor bNoDelete
 **Verified** (EXP-07 run 2: 413 actors hidden, the bar gone from view). In run 1 the hider skipped all 306 destructible props inside the
