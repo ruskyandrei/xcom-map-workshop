@@ -1291,9 +1291,11 @@ class Compiler:
         stream, actor = target.get('package'), target.get('actor')
         info, donor = self.stream_info(stream)
         if donor is not None and donor not in self.added_kinds():
-            self.error('stream-donor', '%s names %s, the stream an added %s takes its objects from: only a project that '
-                       'adds that mission moves them (the Missions item of the Project menu)' % (
-                           short(str(actor)), stream, missions.label(donor).lower()), **where)
+            # (the mission taken out of the project's list: its edits are kept, and used again when it is added back)
+            self.leave_out('stream-donor', '%s names %s, the stream an added %s takes its objects from, and the project no '
+                           'longer adds that mission: the edit is left out, and used again when the mission is added '
+                           'back (the Missions item of the Map menu)' % (short(str(actor)), stream, missions.label(donor).lower()),
+                           **where)
             return
         if not isinstance(info, dict) or info.get('kind') != 'mission':
             self.error('stream', '%s names %s, which is no mission stream of %s in the export' % (

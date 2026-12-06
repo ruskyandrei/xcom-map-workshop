@@ -44,7 +44,7 @@ import { scaleMarker } from './lights_view.js';
 import { uuid, validSpawnRules } from './project.js';
 import { mirroredYaw } from './mirror_rules.js';
 import { consumerWords, fromWords, useLines } from './spawn_rules.js';
-import { addFacingPointer, addPlace, addTemplate, baseEditWords, boxMiddle, boxWords, copyEntry, copyMarkerRecord,
+import { addFacingPointer, addPlace, addTemplate, baseEditWords, donorTemplate, boxMiddle, boxWords, copyEntry, copyMarkerRecord,
          copyRecord, copyTemplateWhy, deletedEntry, editCopy, editSpawn, exaltPart, exaltStreams, FAMILIES, familyOf,
          HOLD_TINTS, identityLines, KINDS, levelOf, makeSpawnBox, makeSpawnMarker, NEW_VOLUME, paintSpawnMarker, recordBox,
          ringSpawnMarker, shownEntries, SPAWN_COPY_KINDS, SPAWN_MARKER_SIZE, SPAWN_VALUE_KEYS, spawnEditable, spawnKey,
@@ -442,9 +442,11 @@ export function createSpawnsWiring({ $, boxEdgeAt, camera, controls, copyPicks, 
     stopSpawnPlacing();
     const hit = placeHit(clientX, clientY), t = placing.o;
     if (!hit || !t) return null;
-    const from = placing.at ?? t.location, [tx, ty, tz] = from, template = { ...t, location: from };
+    // (an added mission's own array, not one pasted from this map, stands on its donor's map: its floor there is not this map's)
+    const from = placing.at ?? t.location, [tx, ty, tz] = from, away = !placing.at && spawnDonor()?.stream === placing.stream;
+    const { template, floor } = away ? donorTemplate(t, from, data?.tileGrid) : { template: { ...t, location: from }, floor: groundAt(tx, ty, tz + 64) };
     const place0 = addPlace(template, [hit.x, hit.z, hit.y], null, null);
-    const at = addPlace(template, [hit.x, hit.z, hit.y], groundAt(place0[0], place0[1], hit.y + 64), groundAt(tx, ty, tz + 64));
+    const at = addPlace(template, [hit.x, hit.z, hit.y], groundAt(place0[0], place0[1], hit.y + 64), floor);
     const actor = `${t.actor}_copy${nextCopySerial()}`, k = spawnKey(placing.stream, actor);
     const entry = addedOf(placing.stream, { o: t, rotation: placing.rotation ?? (t.rotation ?? [0, 0, 0]).map(v => Math.round(v)),
                                             values: placing.values ?? null, stage: placing.stage ?? null }, at, actor);
@@ -954,7 +956,7 @@ export function createSpawnsWiring({ $, boxEdgeAt, camera, controls, copyPicks, 
     noTurn: 'A pod\'s or Meld point\'s facing aims nothing, and a mission\'s object isn\'t turned: only a drop-in point turns ([ and ] turn the picked drop-in points)',
     noCopy: () => {
       const e = spawnEntry(pickedSpawn);
-      if (several() || levelArray(e)) return null;       // (copyPicks says which aren't; an array is copied)
+      if (several() || levelPart(e)) return null;        // (copyPicks says which aren't; an array or a reinforcement point is copied)
       if (!e || !['base', 'copy'].includes(e.layer)) return 'A mission\'s object isn\'t copied: it is the mission\'s own; moved, it takes its group along';
       const o = e.layer === 'copy' ? copyTemplateOf(missionMoves.get(pickedSpawn)) : e.record;
       return !o ? 'It isn\'t copied' : copyTemplateWhy(o);
@@ -1195,8 +1197,14 @@ export function createSpawnsWiring({ $, boxEdgeAt, camera, controls, copyPicks, 
     return out;
   }
 
-  // The mission picked changed (the edit hub's mission run, edit_hub.js): the markers and the picked one's gizmo.
-  onHub('mission', 'spawns', () => { refreshSpawnMarkers(); placeMissionGizmo(); });
+  // The mission picked changed (the edit hub's mission run, edit_hub.js): the markers and the picked one's gizmo; a
+  // place mode of a level the header no longer shows (an array, an EXALT part or a stage's point) stops, so a click
+  // never adds to a mission out of sight.
+  onHub('mission', 'spawns', () => {
+    refreshSpawnMarkers();
+    if (spawnPlacing?.stream && !spawnEntriesNow.some(e => e.stream === spawnPlacing.stream)) stopSpawnPlacing();
+    placeMissionGizmo();
+  });
   // A no-spawn volume's box dragged by a face handle (the edit hub's spawn-box run): the markers.
   onHub('spawn-box', 'spawns', () => { refreshSpawnMarkers(); });
   // (the zones changed: the evac follows the landing its mission uses)

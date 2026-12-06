@@ -556,6 +556,39 @@ new strip before the fix, the usual angle after).
   as inside the next tile. Older cover blocks would do the same: the size bound raised by the fixes batch plan's D2
   does not touch the tiles' writer.
 
+### F-341: Police Station's data recovery starts its second reinforcement stage only if EXALT takes hold area 1 before the first stage's turn-4 wave
+**Accepted** (5 December 2026). Seen in [EXP-128](experiments/EXP-128-exalt-stages.md)'s added data recovery and in a
+run of Police Station's own, both on the LWR v3 lab copy at difficulty 1 (Classic). The cause was read from the level
+by a Codex review of the branch and checked against the package.
+- **Seen.**
+  - The first wave set came as the level gives it, on turns 2, 4 and 6: 3, 4 and 3 units on the stock level, two a
+    wave on EXP-128's two points.
+  - Long War's hacker took hold area 1 ("Hack Complete", "Encoder Lost", "Protect the backup capture area") in
+    EXALT's turn 7 on the stock level and turn 8 in EXP-128.
+  - No wave of the second set came in the turns after, though `killaliens 1` left a single EXALT unit and room under
+    the cap. The second set is started by TransmitterCaptured and runs until DataRelayCaptured: at once and two turns
+    later.
+  - The stock log has ten SpawnWave traces, all of the first set. Long War's own line read `LWRMISSION ... waves=3/5
+    owed=0 ... kismetAllWaves=1` from turn 5 to the end.
+  - On the stock level the last EXALT unit then took hold area 2 in EXALT's turn 11, and the mission was lost ("Get to
+    the EVAC zone").
+- **Cause: the level's own script.** In `URB_PoliceStation_CNH`:
+  - The first set's turn-4 wave has one group whose `m_strOnGroupSpawned` is `AllWavesSpawned`. The game sends a
+    group's spawned event through each unit it spawns (XComWaveSystem.SpawnGroup, XGAISpawnMethod), so it fires when
+    that wave lands.
+  - The level's `AllWavesSpawned` listener sets a flag, which Long War's line shows as `kismetAllWaves`.
+  - When EXALT takes hold area 1, `SeqCond_CompareBool_4` fires the `TransmitterCaptured` action only on its False
+    output, and the wave system starts the second set on that action.
+  - So the second set comes only if hold area 1 falls before the turn-4 wave lands. With 3 turns to take it, that
+    means a hacker in it from the first turns.
+  - The same script plays in plain Enemy Within. The copy keeps it byte for byte: the gate, the setter, the listener
+    and the action.
+  - The second set's last wave sends `AllWavesSpawned` from its third group: a group the Build leaves with no point
+    (fewer points than groups) sends nothing. The Build therefore gives a stage's points first to the groups that
+    send an event when they spawn.
+- **For the editor.** The EXALT list's tip on a data recovery's later stage says it comes only after an early
+  capture. The Build still asks a point of it.
+
 ### F-340: How a wave's drop-in points are used, and Long War's own clock for a covert extraction's sets
 **Read** (5 December 2026: `XComWaveSystem`, `XGAISpawnMethod`, `_DropIn` and `_WalkIn`, decompiled from Long War v3
 beta 22's `XComGame.upk` and compared with the stock game's and LWR 2.x's; each level's wave groups read from the LWR v3

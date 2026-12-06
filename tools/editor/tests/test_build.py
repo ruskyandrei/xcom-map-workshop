@@ -1527,19 +1527,11 @@ class Builds(unittest.TestCase):
         (self.lwr / 'XEW/XComGame/CookedPCConsole/URB_Bar_CNH.upk').write_bytes(b'the data recovery stream')
         waves = [dict(system='XComWaveSystem_0', set=1, points=['XComSpawnPoint_Alien_12', 'XComSpawnPoint_Alien_0']),
                  dict(system='XComWaveSystem_0', set=2, points=['XComSpawnPoint_Alien_65'])]
-        self.spec = dict(self.spec, objects=[COPY], streamWaves={'URB_Bar_CNH': waves})
+        # (the lists alone, no other edit: the Build still has work to do; the lane goes to the native edit by
+        # native_edit.native_split itself, which the test leaves alone)
+        self.spec = dict(self.spec, objects=[], streamWaves={'URB_Bar_CNH': waves})
         compiler.compile_project = lambda doc, scene, enable=(), library=None, foreign=(): (self.spec, dict(self.report))
-        split = compiler.native_split
-
-        def native_split(spec):
-            # (the lane leaves the patch spec for the native edit in native_edit.native_split: as it does there)
-            patch, native = split(spec)
-            if 'streamWaves' in patch:
-                patch = dict(patch)
-                native['streamWaves'] = patch.pop('streamWaves')
-            return patch, native
-        with mock.patch.object(compiler, 'native_split', native_split), \
-                mock.patch.object(build.Build, 'stream_tile_boxes', side_effect=AssertionError('no tiles for points')):
+        with mock.patch.object(build.Build, 'stream_tile_boxes', side_effect=AssertionError('no tiles for points')):
             m = self.make().run()
         copy = 'URB_Bar_CNH_%s' % VARIANT
         self.assertEqual(m['streamCopies'], [dict(stream='URB_Bar_CNH', copy=copy, hidden=[],

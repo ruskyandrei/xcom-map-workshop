@@ -285,6 +285,9 @@ const validState = (r, others) => r.state === undefined || (PROP_STATES.includes
 // (none zero at the precision it is saved to, tidySize: compiler_tables.py valid_size agrees)
 export const validSize = v => finite3(v) && v.every(x => tidySize(x) !== 0);
 const validSizeOf = (r, others) => r.sizeBy === undefined || (validSize(r.sizeBy) && others.every(k => r[k] === undefined));
+// (a mission level's object may be given its values alone, its place as the level has it: a hold area's turns, an
+// array's number; stream_records.js streamEntryOf reads each key, and carries what it can't take)
+const validLevelValues = v => Boolean(v) && typeof v === 'object' && !Array.isArray(v) && Object.keys(v).length > 0;
 export const validOverride = r => isTarget(r?.target) && validLight(r.light) && (r.flags === undefined || validFlags(r.flags))
   && validState(r, ['light', 'effect', 'sound', 'spawn', 'box', 'blasts'])
   && validSizeOf(r, ['light', 'effect', 'sound', 'spawn', 'box', 'deleted'])
@@ -303,7 +306,9 @@ export const validOverride = r => isTarget(r?.target) && validLight(r.light) && 
       || ((r.effect !== undefined || r.sound !== undefined) && r.location === undefined && r.rotation === undefined
           && r.light === undefined && r.flags === undefined)
       || (r.spawn !== undefined && r.location === undefined && r.rotation === undefined)
-      || r.box !== undefined);
+      || r.box !== undefined
+      || (r.target.level === 'stream' && validLevelValues(r.values) && r.location === undefined && r.rotation === undefined
+          && r.light === undefined && r.flags === undefined && r.effect === undefined && r.sound === undefined && r.spawn === undefined));
 // An added actor: a copy of a source actor's components (`from`, `components`), a light made from a built-in recipe
 // (`template`: { kind, version }, editor lights plan 3.5), or a cover block or invisible floor (`template` { kind: 'cover',
 // version } and `cover` { type, size, heights } in units, an invisible floor's { type, size }, an older record's
@@ -332,9 +337,19 @@ const validAddedSpawn = e => ['pod', 'meld'].includes(e.kind) && isTarget(e.from
 // A no-spawn volume the project adds: a copy of the map's (`from`) or a new one (no `from`), placed by its box alone.
 const validAddedVolume = e => e.kind === 'noSpawn' && (e.from === undefined || isTarget(e.from)) && validSpawnBox(e.box) && validSpawnValues(e.spawn)
   && Object.keys(e).every(k => ['id', 'kind', 'actor', 'from', 'box', 'spawn'].includes(k));
+// An array or a reinforcement point added to a mission level (the EXALT missions plan, F1; the EXALT stages plan, A2):
+// kind radar, or dropIn with the wave set it serves (`stage` {system, set}), a copy of one of the level's own (`from`,
+// level "stream"), with an array's number (`values`) at most; stream_records.js addedArrayEntryOf and addedPointEntryOf
+// read it further, and what they can't take is carried.
+const validWaveStage = s => Boolean(s) && typeof s.system === 'string' && Number.isInteger(s.set) && Object.keys(s).length === 2;
+const validAddedStream = e => isTarget(e.from) && e.from.level === 'stream'
+  && (e.kind === 'radar' ? e.stage === undefined : validWaveStage(e.stage))
+  && (e.values === undefined || validLevelValues(e.values))
+  && Object.keys(e).every(k => ['id', 'actor', 'kind', 'from', 'location', 'rotation', 'values', 'stage'].includes(k));
 export const validAdded = e => typeof e?.id === 'string' && typeof e.actor === 'string'
   && (e.kind === 'noSpawn' ? validAddedVolume(e) : finite3(e.location) && finite3(e.rotation)
-  && (['pod', 'meld'].includes(e.kind) ? validAddedSpawn(e) : e.kind !== undefined ? validAddedEffect(e) : e.effect === undefined && e.sound === undefined
+  && (['pod', 'meld'].includes(e.kind) ? validAddedSpawn(e) : ['radar', 'dropIn'].includes(e.kind) ? validAddedStream(e)
+    : e.kind !== undefined ? validAddedEffect(e) : e.effect === undefined && e.sound === undefined
   && validLight(e.light) && (e.flags === undefined || (e.template === undefined && validFlags(e.flags)))
   && (e.hidesWithFloor === undefined || (e.hidesWithFloor === true && e.template === undefined && e.cover === undefined))
   && (e.ladder === undefined || e.template?.kind === 'ladder')

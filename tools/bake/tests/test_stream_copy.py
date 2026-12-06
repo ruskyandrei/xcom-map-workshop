@@ -6,6 +6,7 @@ import struct
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent))
@@ -372,6 +373,23 @@ class WaveLists(unittest.TestCase):
         # set 2's first wave has two groups, its second one: each wave gets every point
         shape = [[[[1]]], [[[2], [3]], [[4]]]]
         self.assertEqual(wave_lists.stage_lists(shape, 1, [7, 8, 9]), {(1, 0, 0): [7, 9], (1, 0, 1): [8], (1, 1, 0): [7, 8, 9]})
+        # the groups that send an event when they spawn are served first (F-341): one point and three groups, the third
+        # sending AllWavesSpawned, goes to the third; with enough points every group gets one, as before
+        self.assertEqual(wave_lists.share(['a'], 3, first=[2]), [[], [], ['a']])
+        self.assertEqual(wave_lists.share(['a', 'b'], 3, first=[2, 0]), [['a'], [], ['b']])
+        self.assertEqual(wave_lists.share(['a', 'b', 'c', 'd'], 3, first=[2]), [['b'], ['c'], ['a', 'd']])
+        sends = [[[False]], [[False, True], [False]]]
+        self.assertEqual(wave_lists.stage_lists(shape, 1, [7], sends), {(1, 0, 0): [], (1, 0, 1): [7], (1, 1, 0): [7]})
+
+    def test_the_groups_that_send_an_event_when_they_spawn_are_read(self):
+        # Police Station's data recovery (the install's level): set 1's turn-4 wave and set 2's last wave's third group
+        # send AllWavesSpawned (F-341)
+        import wave_lists
+        if not (HOLD and HOLD.exists()):
+            self.skipTest(NO_HOLD)
+        p, _, data, v, size = alien_sets(HOLD)
+        self.assertEqual(wave_lists.events(data, p.names, v, v + size),
+                         [[[False], [True], [False]], [[False, False, False], [False, False, True]]])
 
     def test_a_group_that_saves_no_spawn_points_gets_a_tag_where_the_script_puts_it(self):
         # none of the game's mission levels has one (all 108 read on 5 December 2026): a made-up wave system's value
@@ -412,8 +430,9 @@ class WaveLists(unittest.TestCase):
 
     @unittest.skipUnless(HOLD and HOLD.exists(), NO_HOLD)
     def test_police_stations_two_stages_rewritten_and_read_back(self):
-        # set 1 (turns 2, 4 and 6, one group a wave) to two points, set 2 (three groups a wave) to one: its first group
-        # gets the point and the other two none; origins, unit counts and the system's other properties stay
+        # set 1 (turns 2, 4 and 6, one group a wave) to two points, set 2 (three groups a wave) to one: its first wave's
+        # first group gets the point, its last wave's third group (the one that sends AllWavesSpawned: F-341) gets it,
+        # the others none; origins, unit counts and the system's other properties stay
         before = lighting.Package(HOLD)
         old = short_sets(before)
         waves = [dict(system=SYSTEM, set=1, points=['XComSpawnPoint_Alien_12', 'XComSpawnPoint_Alien_0']),
@@ -432,12 +451,36 @@ class WaveLists(unittest.TestCase):
             self.assertEqual(native_copy.level_actors(q), native_copy.level_actors(before))
         two = ['XComSpawnPoint_Alien_12', 'XComSpawnPoint_Alien_0']
         self.assertEqual(got[(SYSTEM, 1)][0], [[two], [two], [two]])
-        self.assertEqual(got[(SYSTEM, 2)][0], [[['XComSpawnPoint_Alien_65'], [], []]] * 2)
+        last = [['XComSpawnPoint_Alien_65'], [], []], [[], [], ['XComSpawnPoint_Alien_65']]
+        self.assertEqual(got[(SYSTEM, 2)][0], list(last))
         self.assertEqual([got[k][1] for k in sorted(got)], [old[k][1] for k in sorted(old)])
         self.assertEqual(report['waves'], [dict(system=SYSTEM, set=1, points=two, waves=[[two]] * 3),
                                            dict(system=SYSTEM, set=2, points=['XComSpawnPoint_Alien_65'],
-                                                waves=[[['XComSpawnPoint_Alien_65'], [], []]] * 2)])
+                                                waves=list(last))])
         self.assertEqual(report['renamed'], [])         # the level has no switch on the map's name
+
+    @unittest.skipUnless(HOLD and HOLD.exists(), NO_HOLD)
+    def test_the_read_back_refuses_a_reference_its_names_pass_over(self):
+        # (Codex review 16) a list the Build leaves empty that holds a null reference reads by name as empty: the raw
+        # references are compared too
+        import wave_lists
+        waves = [dict(system=SYSTEM, set=2, points=['XComSpawnPoint_Alien_65'])]
+        with tempfile.TemporaryDirectory() as d:
+            dst = Path(d) / 'URB_PoliceStation_CNH_Test.upk'
+            stream_copy.make(HOLD, dst, [], waves=waves, base='URB_PoliceStation', variant='URB_Test_1234')
+            q = lighting.Package(dst)
+        x = q.by_name[PL + 'XComSpawnPoint_Alien_65']
+        row = lambda: [dict(system=SYSTEM, set=2, points=['XComSpawnPoint_Alien_65'], exports=[[[x], [], []], [[], [], [x]]])]  # noqa: E731
+        stream_copy.check_waves(q, row())
+        real = wave_lists.read
+
+        def null_in_an_empty_list(*a, **k):
+            shape = real(*a, **k)
+            shape[1][0][1] = [0]
+            return shape
+        with mock.patch.object(wave_lists, 'read', null_in_an_empty_list):
+            with self.assertRaises(ValueError):
+                stream_copy.check_waves(q, row())
 
     @unittest.skipUnless(DONOR and DONOR.exists(), NO_DONOR)
     def test_an_added_drop_in_point_is_cloned_listed_and_used_by_its_set(self):

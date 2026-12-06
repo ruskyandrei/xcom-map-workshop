@@ -84,8 +84,12 @@ export function exaltList({ level, kind, added = false, placed = () => false, de
     const actors = own.filter(a => (added ? placed(a) : !deleted(a)));
     const addedHere = adds.filter(a => a.kind === 'dropIn' && a.stage?.system === set.system && a.stage?.set === set.set).map(a => a.actor);
     const n = actors.length + addedHere.length, [usual, spread] = STAGE_USUAL[stageType(set)] ?? STAGE_USUAL.other;
+    // (its lists written anew, as stream_edits.exalt_needs does: every stage of an added mission, a kept one's with a
+    // point added or one of its own deleted; its waves then bring at most a unit a point: stageUnits; with none yet,
+    // what its waves bring given enough)
+    const anew = added || addedHere.length > 0 || actors.length < own.length;
     return { key: stageKey(set), set, words: stageWords(set, sets), colour: stageColour(set), when: stageWhen(set, { clock }), plain: clock ? stagePlain(set) : '',
-             units: stageUnits(set),
+             units: stageUnits(set, anew && n ? n : null),
              usual, spread, actors, added: addedHere, count: n, ok: n > 0 || (!added && !own.length) };
   });
   const missing = parts.filter(p => !p.ok && !p.optional).length + stages.filter(s => !s.ok).length;

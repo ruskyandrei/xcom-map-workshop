@@ -132,6 +132,12 @@ assert.equal(stageUnits(first), '3 to 4 units each');
 assert.equal(stageUnits(after), '3 to 4 units each');
 assert.equal(stageUnits({ waves: [{ turn: 0, groups: [group(2)] }] }), '2 units');
 assert.equal(stageUnits({ waves: [{ turn: 0, groups: [{ points: [] }] }] }), '');       // (an export before 56: no units read)
+// its lists written anew with two points, one (Codex review 15): a group brings at most its share of them, as EXP-128's
+// first stage brought two a wave on its two points
+assert.equal(stageUnits(first, 2), '2 units each');
+assert.equal(stageUnits(after, 1), '1 unit each');
+assert.equal(stageUnits(after, 4), '3 to 4 units each');
+assert.equal(stageUnits(after, 0), '');
 assert.deepEqual([stageColour(first), stageColour(after)], ['#ffb454', '#ff5a5a']);
 assert.deepEqual(STAGE_USUAL.first, [18, '11 to 24']);
 // a covert extraction under Long War's clock (F-340): set i from turn 18 - 3i on Classic (LWR v3's difficulty 1), every third turn

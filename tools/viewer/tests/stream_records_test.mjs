@@ -4,7 +4,8 @@
 // reinforcement point added to a stage and one of a level's deleted (the EXALT stages plan).
 // Run: node tools/viewer/tests/stream_records_test.mjs
 import assert from 'node:assert/strict';
-import { addedArray, addedArrayEntryOf, addedPoint, addedPointEntryOf, addedRecord, arrayNumbers, arraySet, deletable, holdTiles,
+import { validAdded, validOverride } from '../web/project.js';
+import { addedArray, addedArrayEntryOf, addedPoint, addedPointEntryOf, addedRecord, arrayNumbers, arraySet, deletable, entryPlaces, holdTiles,
          standingTiles, movedAdded, ownValue, sizedByBox, streamEntry, streamEntryOf, streamOverride, valueKeys,
          valueOk } from '../web/stream_records.js';
 
@@ -55,9 +56,20 @@ assert.equal(streamEntry(S, volume, e, { delta: [-192, 0, 0] }), null);
 // ---- a hold area's values: kept where they differ from its own; with its box, both written
 e = streamEntry(S, volume, null, { values: { turnsToCapture: 4, sequence: 1 } });
 assert.deepEqual(streamOverride(volume, e), { target: { package: S, level: 'stream', actor: volume.actor }, values: { turnsToCapture: 4, sequence: 1 } });
+// (a project opened again takes it: the page's check of a saved override lets a level object's values alone through)
+assert.ok(validOverride(streamOverride(volume, e)));
+assert.ok(!validOverride({ target: { package: S, level: 'stream', actor: volume.actor }, values: {} }));
+assert.ok(!validOverride({ target: { package: S, level: 'base', actor: volume.actor }, values: { turnsToCapture: 4 } }));
 assert.equal(streamEntry(S, volume, e, { values: { turnsToCapture: 3, sequence: 0 } }), null);       // its own values again
 e = streamEntry(S, volume, e, { box: [-500, -1824, 76, 192, -1248, 256] });
 assert.deepEqual(Object.keys(streamOverride(volume, e)), ['target', 'box', 'values']);
+// ---- placed as the compiler counts it (Codex review 8): a place or a box saved; values alone, or a delete, place nothing
+assert.ok(!entryPlaces(array(2), streamEntry(S, array(2), null, { values: { array: 4 } })));
+assert.ok(!entryPlaces(volume, streamEntry(S, volume, null, { values: { turnsToCapture: 4 } })));
+assert.ok(entryPlaces(volume, streamEntry(S, volume, null, { box: [-480, -1824, 76, 288, -1248, 256] })));
+assert.ok(entryPlaces(array(2), streamEntry(S, array(2), null, { delta: [96, 0, 0], values: { array: 4 } })));
+assert.ok(!entryPlaces(array(2), streamEntry(S, array(2), null, { deleted: true })));
+assert.ok(!entryPlaces(array(2), null));
 // moved and valued: its place and values
 e = streamEntry(S, array(2), null, { delta: [96, 0, 0], values: { array: 4 } });
 assert.deepEqual(streamOverride(array(2), e), { target: { package: S, level: 'stream', actor: array(2).actor }, location: [288, 0, -32],
@@ -96,6 +108,10 @@ assert.deepEqual(addedRecord(added), { id: 'a1', actor: `${L}XComRadarArrayActor
 assert.deepEqual(Object.keys(addedRecord(added)), ['id', 'actor', 'kind', 'from', 'location', 'rotation']);
 let numbered = movedAdded(added, array(1), { array: 4 });
 assert.deepEqual(addedRecord(numbered).values, { array: 4 });
+// (a project opened again takes them: the page's check of a saved added record lets an array through to its reader)
+assert.ok(validAdded(addedRecord(added)) && validAdded(addedRecord(numbered)));
+assert.ok(!validAdded({ ...addedRecord(added), stage: { system: 'XComWaveSystem_0', set: 1 } }));
+assert.ok(!validAdded({ ...addedRecord(added), from: { package: S, level: 'base', actor: array(1).actor } }));
 assert.equal(movedAdded(numbered, array(1), { array: 1 }).values, undefined);      // its template's number: none of its own
 numbered = movedAdded(numbered, array(1), { delta: [96, 0, 0] });
 assert.deepEqual(numbered.location, [1248, 1152, -32]);
@@ -132,6 +148,10 @@ const point = addedPoint(S, drop, { id: 'p1', actor: `${drop.actor}_copy4`, loca
 assert.deepEqual(point, { stream: S, actor: `${drop.actor}_copy4`, added: { id: 'p1', from: drop.actor, stage: { system: 'XComWaveSystem_0', set: 2 } },
                           location: [288, 192, 40], rotation: [0, 16384, 0] });
 const pointRecord = addedRecord(point);
+// (and a point: its stage whole, nothing else of its own)
+assert.ok(validAdded(pointRecord));
+assert.ok(!validAdded({ ...pointRecord, stage: undefined }) && !validAdded({ ...pointRecord, stage: { system: 'x', set: 1.5 } })
+          && !validAdded({ ...pointRecord, components: ['x'] }));
 assert.deepEqual(pointRecord, { id: 'p1', actor: `${drop.actor}_copy4`, kind: 'dropIn', from: { package: S, level: 'stream', actor: drop.actor },
                                 location: [288, 192, 40], rotation: [0, 16384, 0], stage: { system: 'XComWaveSystem_0', set: 2 } });
 assert.deepEqual(addedPointEntryOf(drop, pointRecord, waveSets), point);

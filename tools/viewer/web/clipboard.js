@@ -533,7 +533,8 @@ export function createClipboard({ $, actorPose, addedEffect, addedLight, addedOb
     }
   }
   function startPlacing(clip, entry = null) {
-    stopPlacing(); stopWallDrawing();
+    // (one place mode at a time: a spawn point's or a zone's would wait under the piece's and come back after it)
+    stopPlacing(); stopWallDrawing(); stopSpawnPlacing(); stopZonePlacing();
     if (entry && large) setAddLarge(false);       // (an Add panel row: the click that places it falls in the view)
     // a floor piece snaps by levels (dropTarget): its saved floor's height over its pivot
     clip.floor = clip.prefab || clip.entries.some(e => e.source.isLight || e.source.isEffect) ? null : floorSupportOf(clip.entries.map(e => e.source));

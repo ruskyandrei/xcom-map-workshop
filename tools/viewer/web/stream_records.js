@@ -91,6 +91,14 @@ export function streamOverride(o, entry) {
   }
   return { ...out, ...values };
 }
+/** Whether an edit places level object `o` as the compiler counts it (compiler.stream_override: a place or a box
+ * saved): moved, turned or sized, not deleted; values alone (an array's number, a hold area's turns) place nothing, so an
+ * added mission's donor part with only those still goes out of its copy (stream_edits.exalt_needs). */
+export function entryPlaces(o, entry) {
+  if (!entry || entry.deleted) return false;
+  const r = streamOverride(o, entry);
+  return 'box' in r || 'location' in r;
+}
 /** A saved override's edit of level object `o`, or null where the page doesn't take it (it is carried and saved back
  * unchanged): a delete of an array alone; else a whole place, a box (a capture volume's), values of the object's keys
  * that the compiler takes (an array's number among `numbers`, its level's sets), or a mix of them. */

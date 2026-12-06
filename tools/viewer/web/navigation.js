@@ -404,8 +404,11 @@ export function createNavigation({ $, applyLighting, breakable, builderRecords, 
       if (se && spawnDeletable(se)) {
         if (key === 'delete' && !e.ctrlKey && !e.metaKey) { deleteSpawn(pickedSpawn); e.preventDefault(); return; }
         if ((e.ctrlKey || e.metaKey) && key === 'd') { copySpawn(pickedSpawn); e.preventDefault(); return; }
-        if ((key === '[' || key === ']') && !e.ctrlKey && !e.metaKey && se.record.kind === 'radar') {
-          flashHint('An array stands on its tile, and a mission\'s object isn\'t turned'); e.preventDefault(); return;
+        // (a mission level's array or reinforcement point, its own or added, isn't turned, as its gizmo offers no turn:
+        // spawns_wiring.js pickedTurns)
+        if ((key === '[' || key === ']') && !e.ctrlKey && !e.metaKey && (se.record.kind === 'radar' || !['base', 'copy'].includes(se.layer))) {
+          flashHint(se.record.kind === 'radar' ? 'An array stands on its tile, and a mission\'s object isn\'t turned' : 'A mission\'s object isn\'t turned');
+          e.preventDefault(); return;
         }
         // (a drop-in point only: a pod's facing aims nothing, 18 November 2026)
         if ((key === '[' || key === ']') && !e.ctrlKey && !e.metaKey && TURNED_KINDS.includes(se.record.kind) && spawnMovable(se)) {

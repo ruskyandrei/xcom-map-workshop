@@ -150,6 +150,13 @@ class StreamEdits(unittest.TestCase, MissionScenes):
         _, report = compile_project(self.doc([renumbered], [add]), s)
         self.assertEqual(sorted(d['actor'] for d in report['notes'] if d['code'] == 'mission-array-far'),
                          [PL + 'XComRadarArrayActor_1_copy1', PL + 'XComRadarArrayActor_4'])
+        # its set's point deleted and one added beside the far array (Codex review 15): measured to the points the set
+        # has now, not to the level's own
+        stage = dict(system=sets[1]['system'], set=sets[1]['set'])
+        point = {'id': 'p1', 'actor': PL + 'XComSpawnPoint_Alien_0_copy1', 'kind': 'dropIn', 'from': stream('XComSpawnPoint_Alien_0'),
+                 'location': self.at(44, 35, 40.0), 'rotation': [0, 0, 0], 'stage': stage}
+        _, report = compile_project(self.doc([far, dict(target=stream('XComSpawnPoint_Alien_0'), deleted=True)], [point]), s)
+        self.assertNotIn('mission-array-far', noted(report))
 
     def test_an_array_added(self):
         s = covert(self.s, self.at)
@@ -212,6 +219,16 @@ class KeptStages(unittest.TestCase, MissionScenes):
             self.assertEqual(len(codes(report)), 1, wrong)
             self.assertNotIn('streamAdds', native_split(stream_only(spec))[1])
 
+    def test_a_kept_stage_keeps_its_points_in_the_levels_order(self):
+        # its origins are paired with its points by index (Codex review 4): a point added goes after the level's own,
+        # which stay as the level lists them, not sorted
+        group = self.s['streams']['URB_Bar_CNH']['waveSets'][0]['waves'][0]['groups'][0]
+        group['points'] = [PL + 'XComSpawnPoint_Alien_1', PL + 'XComSpawnPoint_Alien_0']
+        spec, report = compile_project(self.doc((), [self.point(1, 1)]), self.s)
+        self.assertTrue(report['ok'], report['errors'])
+        self.assertEqual(native_split(stream_only(spec))[1]['streamWaves']['URB_Bar_CNH'], [dict(
+            system='XComWaveSystem_0', set=1, points=['XComSpawnPoint_Alien_1', 'XComSpawnPoint_Alien_0', 'XComSpawnPoint_Alien_0_copy1'])])
+
     def test_a_stage_left_with_no_point(self):
         gone = dict(target=stream('XComSpawnPoint_Alien_1'), deleted=True)
         spec, report = compile_project(self.doc([gone]), self.s)
@@ -225,6 +242,27 @@ class KeptStages(unittest.TestCase, MissionScenes):
         self.assertEqual(native_split(stream_only(spec))[1]['streamWaves']['URB_Bar_CNH'], [
             dict(system='XComWaveSystem_0', set=1, points=['XComSpawnPoint_Alien_0']),
             dict(system='XComWaveSystem_0', set=2, points=['XComSpawnPoint_Alien_0_copy1'])])
+
+    def test_a_walk_in_origin_deleted_stays_as_an_origin(self):
+        # (Codex review 5) the second stage's units walk in from _2, a point of no stage's landing list, and land on _1:
+        # its delete keeps it in the copy, since a hide would leave the group's origin naming an actor never spawned;
+        # where it is a landing point too, the stage loses it there
+        level = self.s['streams']['URB_Bar_CNH']
+        level['missionObjects'].append(dict(level['missionObjects'][2], actor=PL + 'XComSpawnPoint_Alien_2', location=self.at(14, 12)))
+        level['waveSets'][1]['waves'][0]['groups'][0]['origins'] = [PL + 'XComSpawnPoint_Alien_2']
+        spec, report = compile_project(self.doc([dict(target=stream('XComSpawnPoint_Alien_2'), deleted=True)]), self.s)
+        self.assertTrue(report['ok'], report['errors'])
+        self.assertEqual(noted(report, 'mission-origin'), ['mission-origin-kept'])
+        native = native_split(stream_only(spec))[1]
+        self.assertNotIn('XComSpawnPoint_Alien_2', (native.get('streamHides') or {}).get('URB_Bar_CNH', []))
+        self.assertNotIn('streamWaves', native)
+        # the first stage's origin and landing point at once: kept, and out of the first stage's list
+        level['waveSets'][0]['waves'][0]['groups'][0]['origins'] = [PL + 'XComSpawnPoint_Alien_0']
+        spec, report = compile_project(self.doc([dict(target=stream('XComSpawnPoint_Alien_0'), deleted=True)]), self.s)
+        self.assertTrue(report['ok'], report['errors'])
+        native = native_split(stream_only(spec))[1]
+        self.assertNotIn('XComSpawnPoint_Alien_0', (native.get('streamHides') or {}).get('URB_Bar_CNH', []))
+        self.assertEqual(native['streamWaves']['URB_Bar_CNH'], [dict(system='XComWaveSystem_0', set=1, points=['XComSpawnPoint_Alien_1'])])
 
     def test_a_hold_area_or_the_operatives_start_deleted(self):
         for actor, part in (('XComCapturePointVolume_0', 'hold:1'), ('XComSpawnPoint_0', 'operative')):
@@ -417,6 +455,16 @@ class AddedExalt(unittest.TestCase, MissionScenes):
         hold2 = next(e for e in report['errors'] if e['part'] == 'hold:2')
         self.assertIn('hold area 2 is not placed', hold2['message'])        # (the second by its sequence: XComCapturePointVolume_1)
         self.assertEqual(hold2['missionKind'], 'CaptureAndHold')
+
+    def test_a_mission_taken_off_the_list_leaves_its_parts_out(self):
+        # its placed parts, added points and landing are kept in the project and left out of the Build, which builds
+        # the rest (unticked in the Missions window, it comes back with them when ticked again)
+        spec, report = compile_project(self.doc([self.zone], missions=[dict(record=0)], overrides=self.placed, added=self.points), self.s)
+        self.assertTrue(report['ok'], report['errors'])
+        self.assertIn('stream-donor', {r['code'] for r in report['leftOut']})
+        native = native_split(stream_only(spec))[1]
+        for lane in ('streamAdds', 'streamMoves', 'streamWaves', 'streamHides'):
+            self.assertNotIn('URB_PoliceStation_CNH', native.get(lane) or {}, lane)
 
     def test_a_data_recovery_added_and_placed(self):
         spec, report = compile_project(self.doc([self.zone], overrides=self.placed, added=self.points), self.s)

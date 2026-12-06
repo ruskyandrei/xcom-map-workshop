@@ -221,7 +221,8 @@ def wave_points(p, row, added, gone, src):
 
 def rewrite_waves(walker, g, p, waves, added, gone, src):
     """Each `--waves` row ({system, set, points}): every wave of that set of the wave system given the points, shared
-    out among its groups in turn (wave_lists.stage_lists: point k to group k mod the wave's groups), the groups' origins
+    out among its groups in turn (wave_lists.stage_lists: point k to group k mod the wave's groups, those that send an
+    event when they spawn first), the groups' origins
     and the other sets kept, and the system's m_arrAlienSets written back (native_lights.set_property, which sizes its
     tag). `added` are add_actors' rows, `gone` the exports taken out. Returns the report's rows: {system, set, points
     (as given), exports ([[export] per group] per wave)}."""
@@ -253,11 +254,12 @@ def rewrite_waves(walker, g, p, waves, added, gone, src):
             raise ValueError(f'{p.name(i)} saves no wave sets')
         v, size = found
         shape = wave_lists.read(data, g.names, v, v + size)
+        sends = wave_lists.events(data, g.names, v, v + size)
         lists = {}
         for k, row, refs in items:
             if row['set'] > len(shape):
                 raise ValueError(f"{row['system']} has {len(shape)} sets, not a set {row['set']}")
-            mine = wave_lists.stage_lists(shape, row['set'] - 1, refs)
+            mine = wave_lists.stage_lists(shape, row['set'] - 1, refs, sends)
             lists.update(mine)
             rows[k] = dict(system=row['system'], set=row['set'], points=list(row['points']),
                            exports=[[mine[(row['set'] - 1, w, n)] for n in range(len(groups))]
@@ -270,10 +272,28 @@ def rewrite_waves(walker, g, p, waves, added, gone, src):
 
 def check_waves(q, waved):
     """The copy `q` read back (mission_metadata.wave_sets): each rewritten set's groups list the points asked, by
-    name (a clone's own name in the copy). Each row's `exports` become `waves` ([[name] per group] per wave); a
-    ValueError where the copy differs."""
+    name (a clone's own name in the copy), and as the raw references the game reads (wave_lists.read): the exports
+    asked and nothing besides, so a list left empty holds no reference at all (the export's reader passes over a null
+    one: Codex review 16). Each row's `exports` become `waves` ([[name] per group] per wave); a ValueError where the
+    copy differs."""
     import mission_metadata
+    import props as legacy_props
+    import wave_lists
     sets = {(s['system'], s['set']): s for s in mission_metadata.wave_sets(q)}
+    raw = {}
+    for row in waved:
+        i = q.by_name.get(PL + row['system'])
+        if i not in raw:
+            e = q.exports[i - 1]
+            data = bytes(q.data[e['off']:e['off'] + e['size']])
+            tags, _ = legacy_props.read_tags(data, legacy_props.props_start(q.data, e, q.names) - e['off'], len(data), q.names)
+            v, size = next(((v, size) for name, kind, _, _, v, size in tags if name == 'm_arrAlienSets' and kind == 'ArrayProperty'),
+                           (None, 0))
+            raw[i] = [] if v is None else wave_lists.read(data, q.names, v, v + size)
+        shape = raw[i][row['set'] - 1] if row['set'] <= len(raw[i]) else None
+        have = None if shape is None else [[[] if group is None else list(group) for group in wave] for wave in shape]
+        if have != row['exports']:
+            raise ValueError(f"the copy's {row['system']} set {row['set']} holds the references {have}, not {row['exports']}")
     for row in waved:
         want = [[[q.name(x).rsplit('.', 1)[-1] for x in group] for group in wave] for wave in row.pop('exports')]
         got = sets.get((row['system'], row['set']))

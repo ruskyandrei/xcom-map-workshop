@@ -652,7 +652,7 @@ export function createZonesWiring({ $, banner, camera, controls, copyThing, edit
     const template = typeof zonePlacing === 'object' ? zonePlacing : null;
     setZonePlacing(false); renderer.domElement.style.cursor = ''; pieces.setChosen?.(null);
     const ground = groundHeight(), at = rayAt(clientX, clientY).ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), -ground), new THREE.Vector3());
-    if (!at) return;
+    if (!at) { restingHint(); return; }      // (the mode is over: its banner goes)
     const first = zonesNow()[0], [x, y] = placedZone(at.x, at.z, data.tileGrid.origin, snapMode), id = uuid();
     const zones = explicitZones(), ew = !zones.some(z => z.ew) && ownLandings(data).length > 0;
     setZones([...zones, template ? { ...template, id, location: [x, y, ground + 64] }

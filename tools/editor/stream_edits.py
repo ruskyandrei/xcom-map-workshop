@@ -197,8 +197,10 @@ class StreamEdits:
         stream = src['package']
         info, donor = self.c.stream_info(stream)
         if donor is not None and donor not in self.c.added_kinds():
-            self.c.error('stream-donor', '%s copies one of %s, the level an added %s takes its objects from: only a '
-                         'project that adds that mission adds to it' % (name, stream, missions.label(donor).lower()), **where)
+            # (the mission taken out of the project's list: its parts are kept, and used again when it is added back)
+            self.c.leave_out('stream-donor', '%s copies one of %s, the level an added %s takes its objects from, and the '
+                             'project no longer adds that mission: it is left out, and used again when the mission is '
+                             'added back' % (name, stream, missions.label(donor).lower()), **where)
             return
         found = next((o for o in (info or {}).get('missionObjects') or [] if o.get('actor') == src.get('actor')), None) \
             if isinstance(info, dict) and info.get('kind') == 'mission' else None
@@ -286,9 +288,24 @@ class StreamEdits:
         - each wave set of the level at least one point: its own points kept (an added mission's: placed) and those
           added to it (stream_add); a kept one's set only where it had a point.
         A stage gets its lists written anew (self.waves) where the project changes its points: every stage of an added
-        mission, a kept mission's where a point is added to it or one of its own deleted."""
+        mission, a kept mission's where a point is added to it or one of its own deleted. A kept mission's point deleted
+        that is also where a walk-in group's units set out from (its origins, which the Build keeps as they are) stays
+        in the copy for that (mission-origin-kept), out of the stages it lands units in."""
         objects = [o for o in info.get('missionObjects') or [] if isinstance(o, dict)]
-        gone = self.c.stream_hides.get(stream) or set()
+        gone = set(self.c.stream_hides.get(stream) or ())
+        if not added:
+            origins = {short(p) for s in info.get('waveSets') or [] for w in s.get('waves') or [] for g in w.get('groups') or []
+                       for p in g.get('origins') or []}
+            held = sorted(origins & gone)
+            if held:
+                # (a hide empties the actor's slot: the group's origin would name an actor the game never spawns)
+                self.c.stream_hides[stream].difference_update(held)
+                one = len(held) == 1
+                self.c.note('mission-origin-kept', '%s: %s %s in its copy of %s as where a walk-in stage\'s units set out '
+                            'from (the Build keeps the stages\' origins as the level has them), and %s out of the stages '
+                            '%s units in' % (label, ', '.join(held), 'stays' if one else 'stay', stream,
+                                             'is taken' if one else 'are taken', 'it lands' if one else 'they land'),
+                            stream=stream, actors=[PL + h for h in held], **where)
         moved = {m['actor'] for m in self.c.stream_moves.get(stream) or []} | {a for s, a in self.zone_moved if s == stream}
         name = lambda o: short(str(o.get('actor')))  # noqa: E731
         placed = lambda o: name(o) in moved and name(o) not in gone  # noqa: E731
@@ -332,7 +349,9 @@ class StreamEdits:
         rows = []
         for s in info.get('waveSets') or []:
             stage = (s.get('system'), s.get('set'))
-            own = sorted({short(p) for w in s.get('waves') or [] for g in w.get('groups') or [] for p in g.get('points') or []})
+            # in the level's own order: the game pairs a group's walk-in origins with its points by index, and the
+            # Build keeps the origins as they are, so a kept stage keeps its pairs (a point added goes last)
+            own = list(dict.fromkeys(short(p) for w in s.get('waves') or [] for g in w.get('groups') or [] for p in g.get('points') or []))
             by_name = {name(o): o for o in points}
             keep = [p for p in own if p in by_name and kept(by_name[p])] if added else [p for p in own if p not in gone]
             new = [a['name'] for a in mine if a['stage'] == stage]
@@ -347,14 +366,16 @@ class StreamEdits:
     def array_reach(self, stream, label, info, arrays, gone):
         """D-3: a note (mission-array-far) for each array of a covert extraction's level, as the project leaves it (moved,
         renumbered, added), more than ARRAY_REACH tiles across the floor from every point of its reinforcement set
-        (SpawnArray<N>Reinforcements, the points as moved): the reinforcements arrive far from the array they answer."""
+        (SpawnArray<N>Reinforcements) as the project leaves them: its own as moved, less those deleted or not placed
+        (`gone`), and those added to it: the reinforcements arrive far from the array they answer."""
         objects = {short(o['actor']): o for o in info.get('missionObjects') or []}
         sets = {}
         for s in info.get('waveSets') or []:
             m = ARRAY_SET.match(str(s.get('event') or ''))
             if m:
-                sets.setdefault(int(m.group(1)), set()).update(
-                    short(p) for w in s.get('waves') or [] for g in w.get('groups') or [] for p in g.get('points') or [])
+                own, stages = sets.setdefault(int(m.group(1)), (set(), set()))
+                own.update(short(p) for w in s.get('waves') or [] for g in w.get('groups') or [] for p in g.get('points') or [])
+                stages.add((s.get('system'), s.get('set')))
         rows = []
         for o in arrays:
             name = short(o['actor'])
@@ -368,7 +389,9 @@ class StreamEdits:
             source = objects.get(add['source']) or {}
             rows.append((add['name'], int(ARRAY_EVENT.match(event).group(1)) if event else source.get('array'), add['location']))
         for name, number, at in rows:
-            points = [self.c.moved_object(stream, objects[p])[0] for p in sorted(sets.get(number) or ()) if p in objects]
+            own, stages = sets.get(number) or ((), ())
+            points = [self.c.moved_object(stream, objects[p])[0] for p in sorted(own) if p in objects and p not in gone]
+            points += [a['location'] for a in self.added.get(stream) or [] if a.get('stage') in stages]
             if not points:
                 continue
             near = min(((p[0] - at[0]) ** 2 + (p[1] - at[1]) ** 2) ** 0.5 for p in points) / TILE_ACROSS

@@ -338,6 +338,19 @@ export function addPlace(template, at, floor, templateFloor) {
   const x = tx + Math.round((at[0] - tx) / 96) * 96, y = ty + Math.round((at[1] - ty) / 96) * 96;
   return [x, y, Math.round((floor ?? at[2]) + over)];
 }
+/** A point's or operative start's height over its floor where the page cannot measure it (DONOR_OVER, a soldier's
+ * point's: spawns.SOLDIERS' StartLoc less 16, as EXP-128's project placed them); an array stands on its floor. */
+export const DONOR_OVER = 48;
+/** A template that stands on another map (an added mission's donor's part, not placed on this one) made ready for
+ * addPlace: the floor under it is the donor's, not this map's, so it is taken DONOR_OVER under a point (an array: under
+ * its feet), and its place goes to the nearest tile centre of this map's grid (`grid`: the export's tileGrid, its
+ * origin a corner), so a copy steps from there by whole tiles onto this map's tiles. { template, floor }. */
+export function donorTemplate(o, location, grid) {
+  const [ox, oy] = grid?.origin ?? [0, 0], [sx, sy] = grid?.size ?? [96, 96];
+  const centre = (v, o0, s) => o0 + (Math.floor((v - o0) / s) + 0.5) * s;
+  return { template: { ...o, location: [centre(location[0], ox, sx), centre(location[1], oy, sy), location[2]] },
+           floor: location[2] - (o.kind === 'radar' ? 0 : DONOR_OVER) };
+}
 /** A copy's entry ({stream: 'copy', copy: {id, kind, from}, actor, location, rotation, box?, spawn}: kept as
  * `copy|${actor}`) of template `o`; a no-spawn volume's has its `box` (its location the box's middle) and `from` null
  * for a fresh one (NEW_VOLUME). */

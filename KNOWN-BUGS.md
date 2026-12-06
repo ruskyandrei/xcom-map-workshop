@@ -277,3 +277,16 @@ line, and its finding in the [findings register](research/findings-register.md) 
   the mesh of every made wall with a gap, so it waits for a change that rebuilds them anyway.
 - **Finding.** None: read from the code (a review of the holding floors branch, its finding 5, asked whether gaps on
   main do as its strips did).
+
+### KB-59: A hold area on a floor the project adds shows no floor tiles in the EXALT view
+
+- **What happens.** Pick a data recovery's hold area that stands on floor the project adds (a made floor, a copy of a
+  floor piece, an invisible floor on a cleared map): its panel and its face handles' drag count only the map's own
+  floor tiles, and the view highlights none of the added ones. The panel can say no unit can stand in it while the
+  Build counts the added floor and plays it.
+- **Since.** The hold area's floor tiles in the EXALT view (EXALT missions plan, 5 December 2026).
+- **Workaround.** Trust the compile's checks over the panel's count: the compiler counts the added floors, and warns
+  (mission-capture) only where a hold area has no floor tile left.
+- **Cause.** `holdTilesOf` (exalt_wiring.js) reads the export's `tactical.floorTiles` alone, while the compiler
+  (`mission_edits` capture check) adds the project's floors (`floor_edits.added_floors`, `floor_now`).
+- **Finding.** None: read from the code (the EXALT branch's Codex review, its finding 14).

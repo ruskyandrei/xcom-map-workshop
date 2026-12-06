@@ -2,7 +2,7 @@
 // for a base map, a mission's streams, an added bomb's donor and an LWR patch; one marker an objective; the families;
 // the panel's lines. Run: node tools/viewer/tests/spawns_view_test.mjs
 import assert from 'node:assert/strict';
-import { EXALT_PART_KINDS, exaltPart, exaltStreams, FAMILIES, KINDS, NEW_VOLUME, SPAWN_VALUE_KEYS, addPlace, addTemplate, boxMiddle, boxWords, copyEntry, copyEntryOf, copyMarkerRecord, copyRecord,
+import { EXALT_PART_KINDS, exaltPart, exaltStreams, FAMILIES, KINDS, NEW_VOLUME, SPAWN_VALUE_KEYS, addPlace, addTemplate, donorTemplate, boxMiddle, boxWords, copyEntry, copyEntryOf, copyMarkerRecord, copyRecord,
          copyTemplateWhy, deletedEntry, describe, editCopy, editSpawn, familyOf, groupOf, identityLines, marked, recordBox, shownEntries, spawnEditable,
          spawnEntryOf, spawnKey, spawnMoveWords, spawnNamed, spawnOverride, spawnPosed, spawnRecords, titleOf, volumePlace } from '../web/spawns_view.js';
 import { fromWords } from '../web/spawn_rules.js';
@@ -181,6 +181,16 @@ assert.deepEqual(addPlace(T48, [2300, 10, 300], 256, 0), [2256, 48, 304]);
 assert.deepEqual(addPlace(T48, [1960, 150, 40], null, null), [1968, 144, 40]);
 assert.deepEqual(addPlace(T48, [1600, -210, 12], 0, null), [1584, -240, 0]);
 assert.deepEqual(addPlace({ location: [0, 0, 900] }, [0, 0, 0], 0, 0), [0, 0, 128]);      // (a height over its floor kept to a level or two)
+// a donor's operative start at (1234, -2210, 425) on a map whose ground under that place is 0 (Codex review 9): taken
+// 48 over its own floor, not 425 over this map's (kept to 128), and onto this map's tile centres (origin -1, -1)
+{
+  const grid = { origin: [-1, -1, 0], size: [96, 96, 64] };
+  const { template, floor } = donorTemplate({ kind: 'operative', location: [1234, -2210, 425] }, [1234, -2210, 425], grid);
+  assert.deepEqual(template.location, [1199, -2257, 425]);
+  assert.equal(floor, 377);
+  assert.deepEqual(addPlace(template, [150, -140, 16], 16, floor), [143, -145, 64]);
+  assert.equal(donorTemplate({ kind: 'radar', location: [0, 0, 20] }, [0, 0, 20], grid).floor, 20);   // an array on its floor
+}
 
 // ---- multiplayer teams' starts get no marker (18 November 2026); a deleted base point shows only with the
 // flyout's Deleted points switch

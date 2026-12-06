@@ -317,9 +317,12 @@ class CompilerTests(MissionScenes, unittest.TestCase):
         s['tactical']['floorTiles'] = [f for f in s['tactical']['floorTiles'] if f['tile'][:2] != [5, 5]]
         _, report = compile_project(document(moves, missions=bomb_mission), s)
         self.assertIn('over no floor', ' '.join(w['message'] for w in report['warnings'] if w['code'] == 'mission-donor-place'))
-        # the donor's objects moved by a project that adds no bomb: an error that says so
-        _, report = compile_project(document(moves), s)
-        self.assertEqual(sorted(set(codes(report))), ['stream-donor'])
+        # the donor's objects moved by a project that no longer adds the bomb: left out, the rest built (the mission
+        # taken off the list keeps its edits for when it comes back)
+        spec, report = compile_project(document(moves), s)
+        self.assertTrue(report['ok'], refused(report))
+        self.assertEqual(sorted({r['code'] for r in report['leftOut']}), ['stream-donor'])
+        self.assertNotIn('URB_Slaughterhouse_Stream', native_split(stream_only(spec))[1].get('streamMoves') or {})
 
     def test_the_drop_in_rule_is_checked_passed_on_and_says_what_it_covers(self):
         # spawns plan SP8: spawnRules {"dropIns": "placed"} or nothing; it is work of its own, goes to the Build's

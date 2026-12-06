@@ -46,6 +46,8 @@ list = exaltList({ level: police, kind: 'CaptureAndHold', added: true, placed: a
                    adds: [{ actor: `${L}P1_copy1`, kind: 'dropIn', stage: { system: 'XComWaveSystem_0', set: 2 } }] });
 assert.equal(list.missing, 0);
 assert.deepEqual(list.stages.map(s => [s.actors, s.added, s.count]), [[[L + 'P2'], [], 1], [[L + 'P2'], [`${L}P1_copy1`], 2]]);
+// (a wave brings at most a unit a point: one point, one unit a wave; two points among two groups, one each)
+assert.deepEqual(list.stages.map(s => s.units), ['1 unit each', '2 units']);
 assert.deepEqual(list.parts.map(p => p.state), ['placed', 'placed', 'placed', 'placed', 'optional']);
 
 // ---- a kept data recovery: as the map has it, nothing short; its deletes are (D8)

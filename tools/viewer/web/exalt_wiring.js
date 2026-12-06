@@ -28,10 +28,10 @@ import { LEVEL, TILE } from './constants.js';
 import { onHub } from './edit_hub.js';
 import { data, missionMoves, missionPickValue, nextCopySerial, pickedSpawn, pickedWaveSet, roots, setPickedWaveSet,
          setPlaceBanner, setSpawnPlacing, snapMode, spawnPicks, spawnsMode, spawnsOn, streamSet } from './editor_state.js';
-import { EXALT_KINDS, exaltKind, kindKey, servesExalt, stageColour, stageOrder, stagePlain, stageUnits, stageWhen,
+import { EARLY_CAPTURE, EXALT_KINDS, exaltKind, kindKey, servesExalt, stageColour, stageOrder, stagePlain, stageUnits, stageWhen,
          stageWords } from './missions.js';
-import { addPlace, boxMiddle, boxWords, EXALT_PART_KINDS, exaltStreams, HOLD_TINTS, levelOf, spawnKey, volumePlace } from './spawns_view.js';
-import { addedPoint, arrayNumbers, arraySet, holdTiles, sizedByBox, standingTiles, TURNS_RANGE } from './stream_records.js';
+import { addPlace, boxMiddle, boxWords, donorTemplate, EXALT_PART_KINDS, exaltStreams, HOLD_TINTS, levelOf, spawnKey, volumePlace } from './spawns_view.js';
+import { addedPoint, arrayNumbers, arraySet, entryPlaces, holdTiles, sizedByBox, standingTiles, TURNS_RANGE } from './stream_records.js';
 import { exaltList, holdAreas, holdTemplate, pointStages, setDestinations } from './exalt_list.js';
 import { uuid } from './project.js';
 import { plural, short, text } from './dom_words.js';
@@ -94,8 +94,10 @@ export function createExaltWiring({ $, arrayTemplate, copySpawn, deleteSpawn, ed
     const adds = [...missionMoves.values()].filter(m => m.added && m.stream === now.stream)
       .map(m => ({ actor: m.actor, kind: m.added.stage ? 'dropIn' : 'radar', stage: m.added.stage }));
     const zone = zoneState().levels.find(l => l.level === now.stream) ?? null;
+    const objects = new Map((now.level.missionObjects ?? []).map(o => [o.actor, o]));
+    // (placed as the compiler counts it: moved or sized; a number or turns alone place nothing: entryPlaces)
     const list = exaltList({ level: now.level, kind, added, adds, landing: Boolean(zone?.saved), clock: kind === 'CovertOpsExtraction',
-                             placed: a => Boolean(moveOf(now.stream, a)) && !moveOf(now.stream, a).deleted,
+                             placed: a => entryPlaces(objects.get(a), moveOf(now.stream, a)),
                              deleted: a => Boolean(moveOf(now.stream, a)?.deleted) });
     return { ...now, kind, added, zone, ...list };
   }
@@ -184,7 +186,8 @@ export function createExaltWiring({ $, arrayTemplate, copySpawn, deleteSpawn, ed
     const fill = text(text(name, 'span', '', 'exaltbar'), 'span');
     fill.style.width = `${Math.min(100, Math.round((s.count / s.usual) * 100))}%`; fill.style.background = s.colour;
     if (!s.ok) text(row, 'span', '', 'exaltmark warn').append(icon('i-warn', 'No point yet: the Build needs at least one for this stage'));
-    text(row, 'span', s.count ? `${s.count} · usually ${s.usual}` : 'needs 1', `tickval${s.ok ? '' : ' warn'}`);
+    // (a kept stage with no point in its level to begin with needs none: the level plays it as it is)
+    text(row, 'span', s.count ? `${s.count} · usually ${s.usual}` : s.ok ? 'none' : 'needs 1', `tickval${s.ok ? '' : ' warn'}`);
     if (edit) {
       const b = text(row, 'button', '+');
       b.type = 'button'; b.title = 'Place points of this stage: each click on a tile places one (Esc stops)';
@@ -195,9 +198,10 @@ export function createExaltWiring({ $, arrayTemplate, copySpawn, deleteSpawn, ed
   function stageTip(now, s) {
     const clock = now.kind === 'CovertOpsExtraction';
     return `${s.words}: ${clock ? 'under Long War ' : ''}its waves come ${s.when || 'by its turns'}${s.units ? ` and bring ${s.units}` : ''}`
-      + `${clock ? ` (a turn later on Easy, a turn sooner for each difficulty above Classic: Brutal, Impossible, Pain); in plain Enemy Within they come ${s.plain || "by the level's own events"}` : ''}. `
-      + "Each unit lands on one of the stage's points at random, one a point: more points, more places a wave can come from, and fewer points send fewer units. "
-      + `The game's own maps give such a stage ${s.usual} (${s.spread}); the Build needs 1. A click picks its points, Shift+click adds them to those picked`;
+      + `${clock ? ` (a turn later on Easy, a turn sooner for each difficulty above Classic: Brutal, Impossible, Pain); in plain Enemy Within they come ${s.plain || "by the level's own events"}` : ''}.`
+      + `${s.set.event === 'TransmitterCaptured' && EARLY_CAPTURE[now.stream] ? ` The level's own script starts it only if EXALT takes hold area 1 before the first stage's turn-${EARLY_CAPTURE[now.stream]} wave lands, under Long War and in plain Enemy Within alike.` : ''}`
+      + " Each unit lands on one of the stage's points at random, one a point: more points, more places a wave can come from, and fewer points send fewer units. "
+      + `The game's own maps give such a stage ${s.usual} (${s.spread}); ${s.count || !s.ok ? 'the Build needs 1' : 'this one has none in its level, which plays it as it is, so the Build needs none'}. A click picks its points, Shift+click adds them to those picked`;
   }
   /** A stage's points picked (`add`: joined to those picked), their markers ringed; key: `${stream}|${system}|${set}`. */
   function pickWaveSet(key, add = false) {
@@ -244,8 +248,10 @@ export function createExaltWiring({ $, arrayTemplate, copySpawn, deleteSpawn, ed
       const [a, b] = [boxMiddle(now), boxMiddle(box)];
       after = placedLevel(stream, o.actor, { delta: [b[0] - a[0], b[1] - a[1], box[2] - now[2]], box });
     } else {
-      const from = spawnAt(e), template = { ...o, location: from }, place0 = addPlace(template, at, null, null);
-      const to = addPlace(template, at, groundAt(place0[0], place0[1], at[2] + 64), groundAt(from[0], from[1], from[2] + 64));
+      // (an added mission's start not yet placed stands on its donor's map: its floor there is not this map's)
+      const from = spawnAt(e), away = e.layer === 'donor' && !entryPlaces(o, moveOf(stream, o.actor));
+      const { template, floor } = away ? donorTemplate(o, from, data?.tileGrid) : { template: { ...o, location: from }, floor: groundAt(from[0], from[1], from[2] + 64) };
+      const place0 = addPlace(template, at, null, null), to = addPlace(template, at, groundAt(place0[0], place0[1], at[2] + 64), floor);
       after = placedLevel(stream, o.actor, { delta: [0, 1, 2].map(i => to[i] - from[i]) });
     }
     if (placing.exalt === 'hold') gizmo.record({ label: 'Place hold area', redo: () => setMissionMoves(after), undo: () => setMissionMoves(before) });
@@ -263,8 +269,10 @@ export function createExaltWiring({ $, arrayTemplate, copySpawn, deleteSpawn, ed
     const set = (level?.waveSets ?? []).find(s => s.system === placing.stage.system && s.set === placing.stage.set);
     const t = drops.find(o => setDestinations(set).includes(o.actor)) ?? drops[0];
     if (!t || !set) { stopSpawnPlacing(); flashHint('The level has no drop-in point to copy'); return null; }
-    const [tx, ty, tz] = t.location, place0 = addPlace(t, at, null, null);
-    const location = addPlace(t, at, groundAt(place0[0], place0[1], at[2] + 64), groundAt(tx, ty, tz + 64));
+    // (an added mission's points stand on its donor's map: their floor there is not this map's)
+    const [tx, ty, tz] = t.location, away = spawnDonor()?.stream === placing.stream;
+    const { template, floor } = away ? donorTemplate(t, t.location, data?.tileGrid) : { template: t, floor: groundAt(tx, ty, tz + 64) };
+    const place0 = addPlace(template, at, null, null), location = addPlace(template, at, groundAt(place0[0], place0[1], at[2] + 64), floor);
     const actor = `${t.actor}_copy${nextCopySerial()}`, k = spawnKey(placing.stream, actor);
     const after = new Map(before).set(k, addedPoint(placing.stream, t, { id: uuid(), actor, location, rotation: (t.rotation ?? [0, 0, 0]).map(v => Math.round(v)),
                                                                         stage: placing.stage }));
@@ -282,7 +290,7 @@ export function createExaltWiring({ $, arrayTemplate, copySpawn, deleteSpawn, ed
     if (e?.layer !== 'donor' || !EXALT_KINDS.includes(e.donor) || !EXALT_PART_KINDS.includes(e.record.kind)) return false;
     if (e.record.kind === 'evac') return !zoneState().levels.find(l => l.level === e.stream)?.saved;
     const members = e.record.group ? streamObjects(e.stream).filter(o => o.group === e.record.group) : [e.record];
-    return !members.some(o => { const m = moveOf(e.stream, o.actor); return Boolean(m) && !m.deleted; });
+    return !members.some(o => entryPlaces(o, moveOf(e.stream, o.actor)));
   }
   /** A reinforcement point's colours (B4): its stage's, an added one's own; a point of the level that two stages share,
    * both; null for any other marker. */

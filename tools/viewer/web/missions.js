@@ -136,12 +136,15 @@ export function pointSetsWords(actor, sets) {
 // its kind (STAGE_USUAL: the twenty EXALT levels read, research/evidence/exalt-missions-census.json), when its waves come
 // and how many units they bring (export 56's groups).
 const STAGE_EVENTS = { TransmitterCaptured: 'After EXALT takes hold area 1', DataRelayCaptured: 'After EXALT takes hold area 2' };
+/** The data recovery levels whose own script starts the stage after hold area 1 only on an early capture, with the
+ * turn of the first stage's wave that closes it (F-341: Police Station's turn-4 wave sends AllWavesSpawned). */
+export const EARLY_CAPTURE = { URB_PoliceStation_CNH: 4 };
 /** A wave set's kind of stage: 'first' (a data recovery's, from the start until EXALT takes hold area 1), 'after' (after
  * EXALT takes a hold area), 'turns' (a covert extraction's by turns), 'array' (an array's), 'other'. */
 export function stageType(set) {
   const event = set?.event ?? null;
   if (event === null || event === 'StartWaveSpawner') return set?.disable === 'TransmitterCaptured' ? 'first' : 'turns';
-  if (STAGE_EVENTS[event]) return 'after';
+  if (Object.hasOwn(STAGE_EVENTS, event)) return 'after';      // (not an Object's own name: 'constructor')
   return arraySetNumber(set) !== null ? 'array' : 'other';
 }
 /** A covert extraction's stage as a wave: its place in the order its system's by-turns and array sets first come under
@@ -208,9 +211,14 @@ export function stageWhen(set, { clock = false } = {}) {
   return listWords(turns.map(t => (t === 0 ? 'at once' : t === 1 ? 'a turn later' : `${t} turns later`)));
 }
 /** How many units a stage's waves bring (export 56's groups' units; '' with none read): "3 units", "3 units each",
- * "3 to 4 units each". A group brings one a point at most (F-340). */
-export function stageUnits(set) {
-  const counts = (set?.waves ?? []).map(w => (w.groups ?? []).reduce((n, g) => n + (Number.isInteger(g.units) ? g.units : 0), 0));
+ * "3 to 4 units each". A group brings one a point at most (F-340): where the project writes the stage's lists anew
+ * with `points` points, each wave's groups share them in turn (the Build's wave_lists.share, which serves a group that
+ * sends an event first: the same count but where a group brings none) and each brings at most its share. */
+export function stageUnits(set, points = null) {
+  const counts = (set?.waves ?? []).map(w => (w.groups ?? []).reduce((n, g, j, groups) => {
+    const units = Number.isInteger(g.units) ? g.units : 0;
+    return n + (points === null ? units : Math.min(units, Math.floor(points / groups.length) + (j < points % groups.length ? 1 : 0)));
+  }, 0));
   if (!counts.length || !counts.some(Boolean)) return '';
   const lo = Math.min(...counts), hi = Math.max(...counts), u = n => `${n} ${n === 1 ? 'unit' : 'units'}`;
   if (counts.length === 1) return u(lo);

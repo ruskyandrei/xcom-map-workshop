@@ -14,7 +14,9 @@ so a rewrite with the lists unchanged gives the same bytes. A group that saves n
 first of the properties after it in the script's order that it saves (the name SpawnPoints and the kind
 ArrayProperty must be in the package's name table already); a group given no destinations keeps its tag, with count
 0, or stays without one. `share` and `stage_lists` are the plan's rule D9: a stage's points shared out among each
-wave's groups in turn.
+wave's groups in turn, the groups that send an event when they spawn served first (`events`: the game sends a group's
+m_strOnGroupSpawned through each unit it spawns, so a group given no point sends nothing; Police Station's data recovery
+closes its second stage, and ends its last wave, with such events: F-341).
 
 The bytes are walked by props.tags with the names they were written with: for bytes a Build has written, its
 grower's table (package_grow.Grower names).
@@ -105,6 +107,28 @@ def read(b, names, at=0, end=None):
     return out
 
 
+def events(b, names, at=0, end=None):
+    """Whether each group of the m_arrAlienSets value `b[at:end]` sends an event when it spawns (it saves an
+    m_strOnGroupSpawned other than None): [[[bool] per group] per wave] per set, the shape of read's."""
+    end = len(b) if end is None else end
+    out = []
+    for s0, s1 in _elements(b, at, end - at, names):
+        rows, _ = _rows(b, s0, s1, names)
+        waves = _value(rows, 'Waves', 'ArrayProperty')
+        sets = []
+        for w0, w1 in (_elements(b, waves[3], waves[4], names) if waves else []):
+            rows, _ = _rows(b, w0, w1, names)
+            groups = _value(rows, 'Groups', 'ArrayProperty')
+            wave = []
+            for g0, g1 in (_elements(b, groups[3], groups[4], names) if groups else []):
+                rows, _ = _rows(b, g0, g1, names)
+                row = _value(rows, 'm_strOnGroupSpawned', 'NameProperty')
+                wave.append(row is not None and str(names[struct.unpack_from('<i', b, row[3])[0]]) != 'None')
+            sets.append(wave)
+        out.append(sets)
+    return out
+
+
 def _name_index(names, text):
     """Where `text` stands in the name table (number 0), or a ValueError."""
     try:
@@ -182,13 +206,20 @@ def rewrite(b, names, lists, at=0, end=None):
     return _array(b, at, end - at, names, set_of)
 
 
-def share(points, groups):
-    """`points` shared out among `groups` groups in turn (the stages plan's D9): point k goes to group k mod groups,
-    in the given order. [[points] per group]; a group may get none."""
-    return [list(points[g::groups]) for g in range(groups)]
+def share(points, groups, first=()):
+    """`points` shared out among `groups` groups in turn (the stages plan's D9): the groups `first` names (those that
+    send an event when they spawn), then the others, each in the level's order, point k going to the k-th of that turn
+    (mod groups). [[points] per group]; a group may get none, never one of `first` while another has a point."""
+    turn = [g for g in range(groups) if g in set(first)] + [g for g in range(groups) if g not in set(first)]
+    out = [[] for _ in range(groups)]
+    for k, point in enumerate(points):
+        out[turn[k % groups]].append(point)
+    return out
 
 
-def stage_lists(shape, s, points):
+def stage_lists(shape, s, points, sends=None):
     """{(set, wave, group): points} for every wave of set `s` (from 0) of `shape` (read's), each wave's groups
-    sharing `points` in turn (share)."""
-    return {(s, w, g): mine for w, groups in enumerate(shape[s]) for g, mine in enumerate(share(points, len(groups)))}
+    sharing `points` in turn (share), those that send an event when they spawn first (`sends`: events', or None)."""
+    def first(w):
+        return [g for g, yes in enumerate(sends[s][w]) if yes] if sends else []
+    return {(s, w, g): mine for w, groups in enumerate(shape[s]) for g, mine in enumerate(share(points, len(groups), first(w)))}

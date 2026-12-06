@@ -32,19 +32,25 @@ export function createHints({ $, gizmo }) {
   function flashHint(message) {
     logEvent('notice', { words: typeof message === 'string' ? message : message?.textContent ?? '' });
     if (gizmo.controls.dragging) return;
-    const hint = $('dragHint'), mode = placeNow();
+    const hint = $('dragHint'), mode = bannerNow();
     if (mode) banner(hint, mode, message);
     else { hint.classList.remove('place'); hint.replaceChildren(message); hint.hidden = false; }
     clearTimeout(hintTimer);
     setHintTimer(setTimeout(restingHint, 2500));
   }
-  // The place mode on, {icon, words}, or null: a spawn point's or a zone's (placeBanner), else the piece being placed
+  // The place mode on, {icon, words}, or null, in the order a click in the view takes them (app.js's pointerup): the
+  // piece being placed, else a zone's or a spawn point's (placeBanner)
   function placeNow() {
-    if (placeBanner && (spawnPlacing || zonePlacing)) return placeBanner;
-    if (!placing) return null;
+    if (!placing) return placeBanner && (spawnPlacing || zonePlacing) ? placeBanner : null;
     const turned = placing.turns ? ` (turned ${placing.turns * 90}°)` : '';
     const floor = placing.clip.floor != null ? ' · a floor piece: Align to level (the piece panel) puts it on its levels' : '';
     return { icon: 'i-add', words: `Placing ${placing.clip.name}${turned}${floor} · click to place · R turns · Shift+click places more` };
+  }
+  // The banner to show, or null: the place mode on, but box select's drag before a spawn point's or a zone's mode,
+  // notice or none (its own line says what a drag does)
+  function bannerNow() {
+    const mode = placeNow();
+    return mode && (placing || !pickTool) ? mode : null;
   }
   // A place mode's banner: its icon, its words, Esc, and a notice under it while one shows
   function banner(hint, { icon, words }, note = null) {
@@ -60,8 +66,8 @@ export function createHints({ $, gizmo }) {
   }
   // With nothing else to say: the place mode's banner, box select's drag, or nothing.
   function restingHint() {
-    const hint = $('dragHint'), mode = placeNow();
-    if (mode && (placing || !pickTool)) { banner(hint, mode); return; }
+    const hint = $('dragHint'), mode = bannerNow();
+    if (mode) { banner(hint, mode); return; }
     hint.classList.remove('place');
     if (pickTool) {
       hint.hidden = false; hint.replaceChildren('Box select: drag over the ground, around the pieces to take · ');

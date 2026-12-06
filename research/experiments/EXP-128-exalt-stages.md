@@ -1,7 +1,8 @@
 # EXP-128: an added EXALT mission's own parts and reinforcement points (the EXALT stages plan)
 
 Date: 5 December 2026. Status: **played** on the LWR v3 lab copy: the covert extraction passed; the data recovery passed
-but for its second stage, which never came (an open question: a run of the stock level is to settle it). Plan:
+but for its second stage, which never came, nor does it on the stock level: the level's script starts it only on a
+capture before turn 4 (F-341). Plan:
 `private/plans/todo/exalt-stages-plan.md`, section 5, one session per added kind.
 
 ## What is built (offline)
@@ -104,8 +105,18 @@ Data recovery (added):
    - Offline, the copy keeps the script chain of TransmitterCaptured whole: the two events it starts from
      (`TransmitterCaptured`, `TransmitterDestroyed`) stay on; the clear of the triggers switched off only the level's
      speaking events (the waves' "spawned" lines, the violations, the one-turn-left lines, the arrays' lines).
-   - No earlier run reached this: EXP-125 took the lost path, and EXP-127 stopped at turn 6. A run of Police Station's
-     own data recovery, unedited, is to tell whether LWR v3 ever sends this stage.
+   - No earlier run reached this: EXP-125 took the lost path, and EXP-127 stopped at turn 6.
+   - **The stock level does the same** (out folder `<lab>\hidden-runs\stock-dr`). Police Station's own data recovery,
+     unedited but for one prop moved a tile at the far side of the map, was played at Classic:
+     - stage 1 came on turns 2, 4 and 6 (3, 4 and 3 units);
+     - Long War's hacker took hold area 1 in EXALT's turn 7;
+     - no wave came in turns 7 to 12, and the log has only stage 1's ten SpawnWave traces, with Long War's line at
+       `waves=3/5 owed=0 ... kismetAllWaves=1`;
+     - the last EXALT unit took hold area 2 in turn 11.
+
+     So the build is not at fault. The level's own script starts the second stage only if EXALT takes hold area 1
+     before the first stage's turn-4 wave lands: that wave's group sends AllWavesSpawned, which closes the gate
+     (F-341, read by the branch's Codex review).
 
 Covert extraction (added):
 1. **The start and the arrays: passed.** Only the three clones are arrays: `_4` at (-433, -145) array 1, `_5` at
