@@ -489,8 +489,13 @@ def edge_closure(scene, segs, owner_tris, close=CLOSE, angles=(0, 45, -45, 90, -
         for ang in angles:
             r = math.radians(ang)
             d = o * math.cos(r) + n * math.sin(r)
-            got = scene.rays().hit(p, d, far=close)
-            closed[s] |= got['triangle'] >= 0
+            # (an edge of a triangle with no area has no side to look from: nothing of it is drawn, so it
+            # counts as closed; a ray with no direction is refused by the ray caster)
+            aimed = np.linalg.norm(d, axis=1) > 1e-6
+            closed[s, ~aimed] = True
+            if aimed.any():
+                got = scene.rays().hit(p[aimed], d[aimed], far=close)
+                closed[s, aimed] |= got['triangle'] >= 0
     return closed.sum(0) >= 2
 
 

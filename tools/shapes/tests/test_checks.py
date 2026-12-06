@@ -153,6 +153,13 @@ class OpenEdges(unittest.TestCase):
     def test_an_edge_no_view_sees_is_not(self):
         self.assertEqual(check.open_edge_findings(self.lidless(lid=10.0), [0], [[240, 240, 1000]]), [])
 
+    def test_a_triangle_with_no_area_is_passed_over(self):
+        # (a built map can hold one: its edges have no side to look from, and a ray with no direction is refused)
+        parts = {'box': np.concatenate(list(fx.room(roof=False).values())),
+                 'sliver': np.array([[[0.0, 0.0, 300.0], [100.0, 0.0, 300.0], [50.0, 0.0, 300.0]]])}
+        got = check.open_edge_findings(scene_of(parts), [0, 1], [[240, 240, 1000]])
+        self.assertEqual([f.list for f in got], [check.MUST])
+
     def test_a_game_mesh_s_open_edges_are_one_to_judge(self):
         scene = self.lidless()
         scene.pieces[0].made = False
