@@ -145,7 +145,8 @@ export function createGroups({ $, flashHint, gizmo, goTo, groupables, groupChip,
     $('groupMake').hidden = kind !== 'new';
     const adding = kind === 'new' ? groupToAddTo() : null;
     $('groupAdd').hidden = !adding;
-    $('groupDissolve').hidden = $('groupBreakRow').hidden = !g;
+    // (the prefab row too: the "Not grouped" path returns before the group's own lines, B23)
+    $('groupDissolve').hidden = $('groupBreakRow').hidden = $('groupPrefabRow').hidden = !g;
     if (!g) {
       $('groupTitle').textContent = 'Not grouped';
       $('groupText').textContent = wholeGroups

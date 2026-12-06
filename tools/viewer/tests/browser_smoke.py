@@ -6311,6 +6311,21 @@ def prefab_library(browser, url):
     assert 'Placed from the prefab Smoke prefab (revision 3)' in page.locator('#groupText').inner_text()
     # and offers the prefab in the builder while the library has it (the prefab menus plan)
     assert page.locator('#groupPrefabOpen').is_visible() and page.locator('#groupPrefabOpen').inner_text() == 'Open Smoke prefab in the builder'
+    # two loose pieces picked after it: the section reads Not grouped, without the prefab's row (B23: the row stayed
+    # with the prefab picked before); the prefab picked again: the row is back
+    placed_pick, placed_count = page.evaluate('viewer.gizmo.active'), page.evaluate('viewer.gizmo.selection().length')
+    loose = page.evaluate('''() => { const ids = [...viewer.roots.values()].filter(r => !r.userData.deleted
+        && r.userData.source.layer === 'base').map(r => r.userData.source.id);
+      for (let i = 0; i < ids.length && i < 200; i++) for (let j = i + 1; j < Math.min(ids.length, i + 40); j++) {
+        viewer.select(ids[i]); viewer.select(ids[j], true);
+        if (!document.getElementById('groupBox').hidden && document.getElementById('groupTitle').textContent === 'Not grouped') return [ids[i], ids[j]];
+      }
+      return null; }''')
+    assert loose, 'no two loose pieces of the map make a Not grouped selection'
+    assert page.locator('#groupMake').is_visible() and page.locator('#groupPrefabRow').is_hidden()
+    page.evaluate('id => viewer.select(id)', placed_pick)
+    assert page.evaluate('viewer.gizmo.selection().length') == placed_count
+    assert page.locator('#groupPrefabOpen').is_visible() and page.locator('#groupPrefabOpen').inner_text() == 'Open Smoke prefab in the builder'
     # one undo step takes all of it back; redo brings it again
     page.keyboard.press('Control+z')
     assert page.evaluate('viewer.roots.size') == count and len(page.evaluate('viewer.editState().buildings')) == 1 and len(page.evaluate('viewer.groupList()')) == 1
