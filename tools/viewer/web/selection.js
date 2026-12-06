@@ -163,7 +163,7 @@ export function createSelection({ $, actorPose, allBuildings, AREA_SHOWN, areaOw
     // the last piece it stands in
     const backed = !obj.added && obj.layer === 'base' ? patchBlocksNote(families?.coverHelpers?.[obj.actor], short(obj.actor)) : null;
     if (backed) text(chips, 'span', backed.label, 'chip').title = backed.title;
-    const loot =isStream(obj) ? null : lootNote(obj);
+    const loot = isStream(obj) ? null : lootNote(obj);
     if (loot) text(chips, 'span', loot.label, 'chip').title = loot.title;
     runHub('select-chips', chips, root);
     // the generated area lights it glows with (export 18's associations, or the project's): they follow it
