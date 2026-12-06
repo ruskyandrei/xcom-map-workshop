@@ -2134,7 +2134,7 @@ class Shots:
     def exalt_landing(self):
         """The data recovery's landing moved off where its level has it (LEVEL_MOVE, beside the map's zone 3): as its
         first move makes it (zones_wiring.js changeZone), a landing zone of its own ticked for the level, Long War off,
-        numbered after the map's zones with an M beside its number; picked in the normal view with its Landing zones and
+        numbered after the map's zones with EXALT beside its number; picked in the normal view with its Landing zones and
         Spawn points and objectives switches, the evac's marker following it, its panel's tick "Data recovery lands
         here" on."""
         page = self.page
@@ -2154,15 +2154,15 @@ class Shots:
         target, offset = LANDING_VIEW
         self.camera([x + target[0], y + target[1], target[2]], offset)
         self.settle(3000)
-        # a zone's badges in the window: its number's middle, and the middle of the M beside it (if it has one: a sprite
-        # of 44 units whose centre is -0.9, so its middle stands 0.9 * 44 + 22 units right of the number's, along the
-        # camera's right)
+        # a zone's badges in the window: its number's middle, and the right end of the EXALT pill beside it (if it has
+        # one: a sprite whose centre is left of it, -center.x of its width, so its right end stands (1 - center.x) widths
+        # right of the number's middle, along the camera's right)
         badges = """id => { const out = []; viewer.landingLayer.traverse(o => { if (o.userData.zoneBadge && o.userData.zoneId === id) out.push(o); });
           const right = viewer.camera.matrixWorld.elements.slice(0, 3);
-          return out.map(b => { const p = b.getWorldPosition(b.position.clone()), s = b.center.x < 0 ? (-b.center.x + 0.5) * b.scale.x : 0;
+          return out.map(b => { const p = b.getWorldPosition(b.position.clone()), s = b.center.x < 0 ? (-b.center.x + 1) * b.scale.x : 0;
                                 return viewer.screenOf([p.x + right[0] * s, p.z + right[2] * s, p.y + right[1] * s]); }); }"""
         mine = page.evaluate(badges, LANDING_ID)
-        if len(mine) != 2: raise SystemExit('the zone ticked for %s has %d badges, not its number and an M' % (POLICE_LEVEL, len(mine)))
+        if len(mine) != 2: raise SystemExit('the zone ticked for %s has %d badges, not its number and EXALT' % (POLICE_LEVEL, len(mine)))
         # the map's zone the level's landing stood beside (its number, 3, marked 3), and the evac's marker in its middle
         near = min(page.evaluate('viewer.zones()'), key=lambda v: 1e12 if v.get('mission') else
                    (v['location'][0] - z['location'][0]) ** 2 + (v['location'][1] - z['location'][1]) ** 2)
@@ -2171,9 +2171,10 @@ class Shots:
         theirs = page.evaluate(badges, near['id'])[0]
         evac = next(s['screen'] for s in page.evaluate('viewer.spawns()') if s['kind'] == 'evac')
         at = lambda p, r=14: [p[0] - r, p[1] - r, 2 * r, 2 * r]      # noqa: E731
-        # (a dashed box round the number and its M: the number's disc about 25 pixels from its middle to its edge, the M's 15)
+        # (a dashed box round the number and the EXALT pill: the number's disc about 25 pixels from its middle to its
+        # edge, the pill's right end read)
         (nx, ny), (mx, my) = mine
-        both = [nx - 26, min(ny, my) - 26, mx - nx + 43, abs(my - ny) + 52]
+        both = [nx - 26, min(ny, my) - 26, mx - nx + 32, abs(my - ny) + 52]
         marks = [dict(n=1, sel='#missionPick', side='bottom', gap=20),
                  dict(n=2, rect=both, side='top', gap=24, frame=True),
                  dict(n=3, rect=at(theirs), side='left', gap=40, inset=3),

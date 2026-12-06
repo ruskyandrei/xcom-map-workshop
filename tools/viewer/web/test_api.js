@@ -242,6 +242,9 @@ export function createTestApi({ $, showOpen, precachePictures, pageTables, addVo
     levelZones: () => zoneState().levels.map(l => ({ id: l.id, level: l.level, zone: structuredClone(l.zone) })),
     groundGrid: () => ({ shown: groundGrid.visible, ...groundGrid.userData, ground: groundHeight() }), pickZone, pickedZone: () => pickedZone,
     lastClearMs: () => lastClearMs, landingLayer, setZones, setZonesShown, zonesOn: () => zonesOn,
+    // each zone drawn: its id, its colour unpicked (a number) and the missions' mark beside its number (EXALT, M) or none
+    zoneMarks: () => landingLayer.children.filter(g => g.userData.zoneColor !== undefined)
+      .map(g => ({ id: g.userData.zoneId, color: g.userData.zoneColor, mark: g.userData.zoneMark ?? null })),
     normalZones: () => normalZones, setNormalZones,
     // the Spawns view (spawns plan, SP3): the entries drawn now, with where each marker stands and its screen point
     spawnLayer, spawnsOn: () => spawnsOn, setSpawnsShown, normalSpawns: () => normalSpawns, setNormalSpawns, showSpawn,

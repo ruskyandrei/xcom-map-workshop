@@ -13,7 +13,7 @@
 // - the missions that land at a zone (the Skyranger place plan, E1 to E4): a zone's `mission` ticks the mission levels
 //   whose own landing is laid out there (an EXALT level's, or an added kind's donor's), one tick for each such mission
 //   the project serves in the zone's panel, a level ticked on one zone at most (ticking it moves it), the zone drawn
-//   once with a mark; a kept mission's level landing no zone ticks drawn where its level has it (levelZones), whose
+//   once, in the missions' violet with their mark (EXALT) beside its number; a kept mission's level landing no zone ticks drawn where its level has it (levelZones), whose
 //   first move writes a zone of its own ticked for it; the EXALT view's Place ticks the zone of the map's landing 1
 //   (placeLevelLanding);
 // - what follows a change of the cleared mark (clearedChanged), the Map menu's items among it (scene_start.js'
@@ -35,7 +35,7 @@ import { builderMode, cleared, data, diagonalOn, effectsOn, landingZones, lights
          setMergedBuildings, setNormalZonesValue, setPickedZone, setPlaceBanner, setZonePlacing, setZonesOn, snapMode, spawnsOn, stage,
          streamSet, volumesOn, zonePlacing, zonesOn } from './editor_state.js';
 import { tileCorner } from './map_grid.js';
-import { zoneServes } from './missions.js';
+import { exaltKind, kindKey, zoneServes } from './missions.js';
 import { uuid, zoneLevels } from './project.js';
 import { mirroredYaw } from './mirror_rules.js';
 import { showMapMenu } from './scene_start.js';
@@ -107,7 +107,8 @@ export function createZonesWiring({ $, banner, camera, controls, copyThing, edit
               sources: [], pivotIndex: 0, materials: [], milestone: 1, role: null, size: [0, 0, 0], extent: 0, mesh: '',
               text: 'landing zone lz drop zone skyranger squad start spawn evac' }];
   }
-  // (a mission level's own landing: the objectives' violet, for it is the mission's own; its badge an M)
+  // (a zone missions land at, and a mission level's own landing: the objectives' violet, for it is the mission's own;
+  // the missions' mark, missionMark, beside the number or as the level's landing's badge)
   const ZONE_OWN = 0x4aa3ff, ZONE_LWR = 0xffb347, ZONE_PICKED = 0xffffff, ZONE_LEVEL = 0xa55eea;
   // (whether the next click places a zone, zonePlacing, and the picked zone, pickedZone: editor_state.js)
   // While the zone gizmo is dragged: { id, change } drawn in place of the zone (zoneState)
@@ -148,7 +149,7 @@ export function createZonesWiring({ $, banner, camera, controls, copyThing, edit
       for (const level of levels) {
         if (seen.has(level) || !levelOf(data, level)?.landings?.length) continue;
         seen.add(level);
-        out.push({ level, label: m.label ?? level, donor: Boolean(kind) });
+        out.push({ level, label: m.label ?? level, donor: Boolean(kind), exalt: exaltKind(kind ?? kindKey(m.mission)) });
       }
     }
     return out;
@@ -274,15 +275,23 @@ export function createZonesWiring({ $, banner, camera, controls, copyThing, edit
     const k = st.zones.findIndex(x => x.id === z.id);
     return soldierSpots(z, k >= 0 && st.slots.has(k) ? st.own[st.slots.get(k)] : null);
   }
+  // A zone's badge: a round one for a number of one or two figures, a pill for a word (the missions' mark, EXALT)
   function zoneLabel(text, color) {
-    const canvas = document.createElement('canvas'); canvas.width = 64; canvas.height = 64;
+    const wide = text.length > 2, w = wide ? 40 + 24 * text.length : 64;
+    const canvas = document.createElement('canvas'); canvas.width = w; canvas.height = 64;
     const c = canvas.getContext('2d');
-    c.fillStyle = `#${color.toString(16).padStart(6, '0')}`; c.beginPath(); c.arc(32, 32, 28, 0, Math.PI * 2); c.fill();
-    c.fillStyle = '#10161a'; c.font = 'bold 34px sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(text, 32, 34);
+    c.fillStyle = `#${color.toString(16).padStart(6, '0')}`; c.beginPath();
+    if (wide) c.roundRect(4, 6, w - 8, 52, 26); else c.arc(32, 32, 28, 0, Math.PI * 2);
+    c.fill();
+    c.fillStyle = '#10161a'; c.font = `bold ${wide ? 30 : 34}px sans-serif`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(text, w / 2, 34);
     const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(canvas), depthTest: false, transparent: true }));
-    sprite.scale.set(70, 70, 1); sprite.renderOrder = 9; sprite.raycast = () => {};
+    sprite.scale.set(70 * w / 64, 70, 1); sprite.renderOrder = 9; sprite.raycast = () => {};
     return sprite;
   }
+  // The mark of the missions that land at a zone (its levels ticked, or a kept level's own landing): EXALT where every
+  // one is an EXALT mission (today all are: the levels that bring a landing are EXALT's, F-328, and so are the added
+  // kinds' donors), else M
+  const missionMark = levels => (levels.length && levels.every(l => landingMissions().find(m => m.level === l)?.exalt) ? 'EXALT' : 'M');
   // The rigid move from one of the map's own landings to its zone: a point of the landing (the Skyranger) carried along
   function carried(point, from, to) {
     const d = yawOf(to.direction) - yawOf(from.direction), v = turnBy([point[0] - from.location[0], point[1] - from.location[1], 0], d);
@@ -298,21 +307,26 @@ export function createZonesWiring({ $, banner, camera, controls, copyThing, edit
     placeZoneGizmo();
     if (!on) { $('landingPanel').hidden = true; sky.draw?.(); return; }
     const st = zoneState(), { zones, own, slots } = st;
-    // (every zone by its number, a mark beside it for the missions that land there; a kept mission's level landing no
-    // zone ticks where its level has it)
-    zones.forEach((z, k) => drawZone(z, st, String(zoneNumber(zones, k)), slots.has(k) ? ZONE_OWN : ZONE_LWR, slots.has(k) ? own[slots.get(k)] : null));
-    for (const l of st.levels) drawZone(l.zone, st, 'M', ZONE_LEVEL, null);
+    // (every zone by its number; one that missions land at in the missions' violet, their mark beside the number; a
+    // kept mission's level landing no zone ticks where its level has it, by the mark alone)
+    zones.forEach((z, k) => {
+      const levels = zoneLevels(z);
+      drawZone(z, st, String(zoneNumber(zones, k)), levels.length ? ZONE_LEVEL : slots.has(k) ? ZONE_OWN : ZONE_LWR,
+               slots.has(k) ? own[slots.get(k)] : null, levels.length ? missionMark(levels) : null);
+    });
+    for (const l of st.levels) drawZone(l.zone, st, null, ZONE_LEVEL, null, missionMark([l.level]));
     landingPanel();
     sky.draw?.();       // the map's one Skyranger (skyranger_wiring.js), over the zones
   }
-  // One zone's footprint: `badge` its number's words, `color` its colour unpicked, `o` the map's own landing it holds
-  function drawZone(z, st, badge, unpicked, o) {
+  // One zone's footprint: `badge` its number's words (null: none), `color` its colour unpicked, `o` the map's own
+  // landing it holds, `mark` the missions' mark (missionMark) beside the number, or in its place
+  function drawZone(z, st, badge, unpicked, o, mark = null) {
     {
       const group = new THREE.Group(), soldiers = zoneSoldiers(z, st), ground = groundOf(z), picked = z.id === pickedZone;
       // the marks lie on the floor under each soldier point, so a floor over the level's start doesn't hide them
       const tops = soldiers.map(s => floorTop(s.location[0], s.location[1], ground) ?? ground), lift = Math.max(...tops);
       const color = picked ? ZONE_PICKED : unpicked;
-      group.userData.zoneId = z.id;
+      Object.assign(group.userData, { zoneId: z.id, zoneColor: unpicked, zoneMark: mark });
       const b = evacBox(z);
       // the evac zone's footprint on the ground (picked by it) and its box faintly
       const foot = new THREE.Mesh(new THREE.PlaneGeometry(b[3] - b[0], b[4] - b[1]).rotateX(-Math.PI / 2), zoneMaterial(color, picked ? 0.32 : 0.18));
@@ -334,14 +348,16 @@ export function createZonesWiring({ $, banner, camera, controls, copyThing, edit
       const pts = []; for (let i = 0; i < arrow.length; i += 2) pts.push(arrow[i], lift + 6, arrow[i + 1]);
       const line = new THREE.LineSegments(new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(pts, 3)), zoneMaterial(color, 0.9, true));
       line.raycast = () => {}; group.add(line);
-      const label = zoneLabel(badge, color); label.position.copy(gameToView([mid[0], mid[1], lift + 140])); group.add(label);
-      // the number is drawn over everything and picks its zone wherever the zone is (under a floor, inside a piece)
+      // the number (or a kept level's landing's mark) is drawn over everything and picks its zone wherever the zone is
+      // (under a floor, inside a piece)
+      const label = zoneLabel(badge ?? mark, color); label.position.copy(gameToView([mid[0], mid[1], lift + 140])); group.add(label);
       delete label.raycast; label.userData.zoneId = z.id; label.userData.zoneBadge = true;
-      // the missions that land at it (the Skyranger place plan, E3): an M in the objectives' violet beside the number
-      if (badge !== 'M' && zoneLevels(z).length) {
-        const mark = zoneLabel('M', picked ? ZONE_PICKED : ZONE_LEVEL); mark.scale.set(44, 44, 1);
-        mark.position.copy(gameToView([mid[0], mid[1], lift + 140])); mark.center.set(-0.9, 0.5);
-        delete mark.raycast; mark.userData.zoneId = z.id; mark.userData.zoneBadge = true; group.add(mark);
+      // the missions that land at it (the Skyranger place plan, E3): their mark beside the number, a pill as tall as
+      // the number's badge starting just past it
+      if (badge !== null && mark) {
+        const pill = zoneLabel(mark, color);
+        pill.position.copy(label.position); pill.center.set(-40 / pill.scale.x, 0.5);
+        delete pill.raycast; pill.userData.zoneId = z.id; pill.userData.zoneBadge = true; group.add(pill);
       }
       // (the map's grounded Skyranger the landing carries is the Skyranger's own drawing: skyranger_wiring.js)
       // the Landing zones view: drawn over everything

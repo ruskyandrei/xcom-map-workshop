@@ -393,6 +393,8 @@ def liquor_store(browser, base, open_viewer, errors):
     return out
 
 
+# the colour of a zone missions land at and of a level's own landing (zones_wiring.js ZONE_LEVEL)
+VIOLET = 0xa55eea
 BADGE_OF = """id => { let b = null; viewer.landingLayer.traverse(o => { if (o.userData.zoneBadge && o.parent?.userData.zoneId === id) b = o; });
   return b && viewer.screenOf([b.position.x, b.position.z, b.position.y]); }"""
 
@@ -412,8 +414,11 @@ def level_landing(browser, base, open_viewer, errors):
     evac = lambda: next(s for s in spawns(page) if s['kind'] == 'evac')['at']      # noqa: E731
     evac0 = evac()
     ticked = lambda: [z for z in page.evaluate('viewer.zones()') if z.get('mission')]      # noqa: E731
-    # the normal view with the Landing zones switch: a click on its badge picks it
+    # the normal view with the Landing zones switch: drawn in the missions' violet, EXALT its badge; a click on the
+    # badge picks it
     page.evaluate('viewer.setNormalZones(true)')
+    marks = lambda: {m['id']: m for m in page.evaluate('viewer.zoneMarks()')}      # noqa: E731
+    assert marks()[lz['id']]['color'] == VIOLET and marks()[lz['id']]['mark'] == 'EXALT', marks()
     bw.look_at(page, lz['zone']['location'])
     at = page.evaluate(BADGE_OF, lz['id'])
     assert at, 'no badge for the level\'s landing'
@@ -459,6 +464,11 @@ def level_landing(browser, base, open_viewer, errors):
     mine = ticked()
     assert [z['id'] for z in mine] == [first['id']] and mine[0]['mission'] == ['URB_PoliceStation_CNH'], mine
     assert len(page.evaluate('viewer.zones()')) == n           # (the zone of its own stays, with no tick)
+    # the zone ticked drawn in the missions' violet, EXALT beside its number; the zone of its own, now without the
+    # tick, in its own colour with no mark
+    m = marks()
+    assert m[first['id']]['color'] == VIOLET and m[first['id']]['mark'] == 'EXALT', m[first['id']]
+    assert all(v['mark'] is None and v['color'] != VIOLET for k, v in m.items() if k != first['id']), m
     keys(page, 'Control+z')
     assert [z['id'] for z in ticked()] != [first['id']] and len(ticked()) == 1
     # the zone with the tick deleted: the landing back where the level has it
