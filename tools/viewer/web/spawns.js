@@ -311,11 +311,52 @@ const firstFlightPlace = scene => (scene.intro?.places ?? []).find(x => [null, u
 // Whether Long War lands a squad at a zone by a landing line that lays it out with an evac volume, which the intro reads
 // to tell the zone (stage 2, F-356): a zone of Long War's list of a normal, inside or alternate kind. spawns.py
 // lands_by_line is the twin.
-export const landsByLine = zone => zone?.lwr !== false && ['normal', 'inside', 'alternate'].includes(zone?.kind ?? 'normal');
+export const landsByLine = zone => zone?.lwr !== false && ['normal', 'inside', 'alternate'].includes(zone?.kind ?? 'normal')
+  && !NO_MUTATOR_MISSIONS.includes(zone?.missionType);
+// (spawns.py NO_MUTATOR_MISSIONS: the missions Long War's landing mutator does not run on, F-336; LINE_LIFT, the
+// height a zone's line goes up; VOLUME_HALF, VOLUME_HEIGHT_HALF, BOX_SLACK: the box the chain tells a zone by)
+export const NO_MUTATOR_MISSIONS = ['eMission_CovertOpsExtraction', 'eMission_CaptureAndHold'];
+export const LINE_LIFT = 0.5, VOLUME_HALF = 2, VOLUME_HEIGHT_HALF = 0.25, BOX_SLACK = 1e-3;
+const round3 = v => Math.round(v * 1e3) / 1e3;
+/** Where Long War's mutator spawns the dropship volume for the zone's line as the Build writes it, LINE_LIFT higher
+ *  where it lands by its line (spawns.py line_volume): [x, y, z]. */
+export function lineVolume(zone) {
+  const [x, y, z] = zone.location.map(Number);
+  return place({ ...zone, location: [x, y, landsByLine(zone) ? z + LINE_LIFT : z] }).volume.location;
+}
+/** The box the intro's chain tells a zone by, [x0, x1, y0, y1, z0, z1] round lineVolume (spawns.py volume_box). */
+export function volumeBox(zone) {
+  const [x, y, z] = lineVolume(zone);
+  return [x - VOLUME_HALF, x + VOLUME_HALF, y - VOLUME_HALF, y + VOLUME_HALF, z - VOLUME_HEIGHT_HALF, z + VOLUME_HEIGHT_HALF].map(round3);
+}
+export const inBox = (box, v) => [0, 1, 2].every(j => box[2 * j] - BOX_SLACK <= Number(v[j]) && Number(v[j]) <= box[2 * j + 1] + BOX_SLACK);
+/** Where each of the map's own landings has its dropship volume in the built map, which plain EW plays: [[landing
+ *  number, [x, y, z]]] (spawns.py plain_volumes): moved with the zone that holds it, else where the map has it; every
+ *  landing where the map has it when no zone holds any; one past those the zones hold is taken out. */
+export function plainVolumes(scene, zones) {
+  const own = ownLandings(scene), bottom = scene.tileGrid?.origin?.[2] ?? null, slots = own.length ? ownSlots(zones, own.length) : [];
+  const out = [];
+  own.forEach((o, j) => {
+    const vol = (o.landing?.actors ?? []).find(a => a.role === 'volume');
+    if (!vol || (slots.length && j >= slots.length)) return;
+    const moved = slots.length ? frameMove(o.landing, zones[slots[j]], bottom) : null;
+    out.push([j + 1, moved ? place(zones[slots[j]]).volume.location.map(v => Math.round(v * 1e4) / 1e4) : vol.location.map(Number)]);
+  });
+  return out;
+}
+/** What the chain could take for zone k's volume (spawns.py flight_clashes): { plain: the map's own landings' numbers
+ *  whose volume stands in its box, zones: the indices of the other zones that land by their line whose volume does }. */
+export function flightClashes(scene, zones, k) {
+  const box = volumeBox(zones[k]);
+  return { plain: plainVolumes(scene, zones).filter(([, v]) => inBox(box, v)).map(([n]) => n),
+           zones: zones.map((z, j) => j).filter(j => j !== k && landsByLine(zones[j]) && inBox(box, lineVolume(zones[j]))) };
+}
 // where the intro's flight lands for a zone (stage 2, F1): landing 1's grounded Skyranger (else the intro's group 0
-// place) carried by the rigid move from landing 1's frame to the zone's; {location, yaw} or null. spawns.py
-// zone_flight_place is the twin.
+// place) carried by the rigid move from landing 1's frame to the zone's (an alternate zone's with a place of its own:
+// the frame there, where Long War puts the squad); {location, yaw} or null. spawns.py zone_flight_place is the twin.
 export function zoneFlightPlace(scene, zone) {
+  if ((zone.kind ?? 'normal') === 'alternate' && zone.alternate)
+    zone = { ...zone, location: zone.alternate.location, direction: zone.alternate.direction, kind: 'normal' };
   const own = ownLandings(scene), landing = own[0]?.landing ?? null, bottom = scene.tileGrid?.origin?.[2] ?? null;
   const here = landing ? frameOf(landing, bottom) : null;
   if (!here) return null;

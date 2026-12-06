@@ -113,19 +113,29 @@ def intro_anchors(intro_path):
 
     def chain_fallback(ops_, outs, head):
         """The op a chain's last zone misses to: on from its head through its Get nodes to its first compare, then
-        each zone's first compare's 'A < B' walked zone by zone."""
+        each zone's first compare's 'A < B' walked zone by zone; None where a miss leads back to a compare walked
+        already (a damaged chain: the Codex review)."""
         node = head
         for _ in range(3):
             if ops_.get(node, (None,))[0] not in CHAIN_GETS:
                 break
             node = next((t for _, l in outs(ops_[node][1]) for t in l), None)
+        seen = set()
         while ops_.get(node, (None,))[0] == 'SeqCond_CompareFloat':
+            if node in seen:
+                return None
+            seen.add(node)
             node = next((t for desc, l in outs(ops_[node][1]) if desc.strip() == 'A < B' for t in l), None)
         return node
 
     anchors = collections.defaultdict(list)
     for op, (cls, d) in ops.items():
         if cls != 'SeqCond_SwitchString' or 'StringArray' not in d:
+            continue
+        # (a pack's switch of ends, on the map's name between the intro's end and its unload, its Default to the unload
+        # (tools/bake/intro_chain.py write_ends): no landing; no switch of the game's intros leads to a Multi Level
+        # Streaming action. A map whose end parks the ship read its Set Location as a second landing: the Codex review)
+        if any(ops.get(t, (None,))[0] == 'SeqAct_MultiLevelStreaming' for _, links in outputs(d) for t in links):
             continue
         cases = [kp.str_(e['StringName']) if 'StringName' in e else '' for e in kp.array_of_structs(d['StringArray'])]
         for k, (_, links) in enumerate(outputs(d)):
@@ -171,8 +181,9 @@ def intro_chains(intro_path):
     plan, stage 2, F-356): {case: dict(head (the Get Extraction Volume), volume (its object variable), read (the Get
     Location and Rotation of it), vector, x, y, z, zones: [dict(box: [x0, x1, y0, y1, z0, z1], location, rotation,
     action, event, flight)], fallback (the op no zone leads to))}. A case whose output leads to no Get Extraction Volume
-    has none. Raises ValueError where a chain is not whole: a read of another variable than the volume's, a compare
-    whose value or links are not the chain's, a zone's Set Location that leads to no remote event."""
+    has none. Raises ValueError where a chain is not whole: a read of another variable than the volume's, components of
+    another vector than the one the read writes, a compare whose value or links are not the chain's, a miss that leads
+    back to a compare walked already, a zone's Set Location that leads to no remote event."""
     b, h = upkinfo.load(intro_path)
     names, imps, exps = upkinfo.tables(b, h)
     kp = P(b, names, imps, exps)
@@ -229,17 +240,26 @@ def intro_chains(intro_path):
             if hv.get('Target', []) != [volume]:
                 raise ValueError('%s reads %s, not the volume %s' % (read, ', '.join(hv.get('Target', [])), volume))
             comps = one(outputs(ops[read][1]).get('Out', []), read)
-            if ops[comps][0] != 'SeqAct_GetVectorComponents':
+            if ops.get(comps, (None,))[0] != 'SeqAct_GetVectorComponents':
                 raise ValueError('%s leads to %s, not Get Vector Components' % (read, comps))
+            vector = one(hv.get('Location', []), read + ' Location')
             cv = variables(ops[comps][1])
+            # (the components are the vector's the read writes: the Codex review)
+            if cv.get('Input Vector', []) != [vector]:
+                raise ValueError('%s takes the components of %s, not of %s' % (
+                    comps, ', '.join(str(v) for v in cv.get('Input Vector', [])) or 'nothing', vector))
             x, y, z = one(cv.get('X', []), comps + ' X'), one(cv.get('Y', []), comps + ' Y'), one(cv.get('Z', []), comps + ' Z')
-            node, zones = one(outputs(ops[comps][1]).get('Out', []), comps), []
+            node, zones, seen = one(outputs(ops[comps][1]).get('Out', []), comps), [], set()
             while ops.get(node, (None,))[0] == 'SeqCond_CompareFloat':
                 bounds, miss = [], None
                 for want_var, low in ((x, True), (x, False), (y, True), (y, False), (z, True), (z, False)):
-                    cls_, cd = ops[node]
+                    cls_, cd = ops.get(node, (None, None))
                     if cls_ != 'SeqCond_CompareFloat':
                         raise ValueError('%s: a zone of six compares ends at %s' % (cases[k], node))
+                    # (a damaged chain whose links lead back was walked for ever: the Codex review)
+                    if node in seen:
+                        raise ValueError('%s: the chain leads back to %s' % (cases[k], node))
+                    seen.add(node)
                     if one(variables(cd).get('A', []), node + ' A') != want_var:
                         raise ValueError('%s compares the wrong value' % node)
                     out = outputs(cd)
@@ -260,8 +280,8 @@ def intro_chains(intro_path):
                 flight = kp.name(ops[event][1]['EventName'][1])[0] if 'EventName' in ops[event][1] else None
                 zones.append(dict(box=bounds, location=loc, rotation=rot, action=node, event=event, flight=flight))
                 node = miss
-            found[cases[k]] = dict(head=head, volume=volume, read=read, vector=one(hv.get('Location', []), read + ' Location'),
-                                   x=x, y=y, z=z, zones=zones, fallback=node)
+            found[cases[k]] = dict(head=head, volume=volume, read=read, vector=vector, x=x, y=y, z=z, zones=zones,
+                                   fallback=node)
     return found
 
 

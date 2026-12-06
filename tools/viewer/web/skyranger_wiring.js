@@ -30,8 +30,8 @@ import { gameToView } from './handles.js';
 import { tileCorner } from './map_grid.js';
 import { mirroredYaw } from './mirror_rules.js';
 import { SKYRANGER_FLIGHTS, tidyLocation, tidySkyranger, validSkyranger } from './project.js';
-import { SKYRANGER_BOX, footprintInside as inside, footprintOverlaps as overlaps, groundedMesh, landsByLine, ownLandings, ownSlots, skyrangerFootprint,
-         skyrangerPlace, turn, zoneFlightPlace } from './spawns.js';
+import { SKYRANGER_BOX, flightClashes, footprintInside as inside, footprintOverlaps as overlaps, groundedMesh, landsByLine, ownLandings, ownSlots,
+         skyrangerFootprint, skyrangerPlace, turn, zoneFlightPlace } from './spawns.js';
 import { runHub } from './edit_hub.js';
 import { createViewGizmo } from './view_gizmo.js';
 
@@ -177,13 +177,14 @@ export function createSkyrangerWiring({ $, camera, controls, editChanged, flashH
     }
     return { corners: c, local };
   }
-  /** The ship on the landing zones' layer (zones_wiring.js refreshLandingZones calls it after the zones). */
-  function draw() {
+  /** The ship on the landing zones' layer (zones_wiring.js refreshLandingZones calls it after the zones, with them as
+   *  a drag shows them). */
+  function draw(zones = null) {
     dropGhost();
     const at = placeNow();
     placeGizmo();
     refresh();
-    drawZoneFlight();
+    drawZoneFlight(zones);
     if (!at) return;
     const picked = pickedZone === SKYRANGER, shown = sky().shown === true, color = picked ? SHIP_PICKED : SHIP;
     const group = new THREE.Group();
@@ -241,23 +242,28 @@ export function createSkyrangerWiring({ $, camera, controls, editChanged, flashH
   // The picked zone's flight as the Build writes it (skyranger_edits.py chain): { zone, k, place, flight (its own or
   // null), first (it holds landing 1: its flight lands at the Skyranger) }, or null for a zone with no flight of its
   // own: no project list of zones, a zone Long War's landing line doesn't lay out with an evac (spawns.js
-  // landsByLine: the intro tells a zone by the evac volume Long War puts there, F-356), or no place to land behind it
-  function zoneFlightOf(id) {
+  // landsByLine: the intro tells a zone by the evac volume Long War puts there, F-356), or no place to land behind it.
+  // A zone whose volume the intro can't tell from plain EW's or another zone's (flightClashes) has `clash` and no place.
+  // `zones`: the list as a drag shows it (zonesNow's else)
+  function zoneFlightOf(id, zones = null) {
     if (!editing() || !landingZones || !id || id === SKYRANGER) return null;
-    const zones = zonesNow(), k = zones.findIndex(z => z.id === id);
+    zones = zones ?? zonesNow();
+    const k = zones.findIndex(z => z.id === id);
     if (k < 0) return null;
     const z = zones[k], slots = ownSlots(zones, ownLandings(data).length);
     if (k === slots[0]) return { zone: z, k, place: null, flight: null, first: true };
     if (!landsByLine(z)) return null;
+    const clash = flightClashes(data, zones, k);
+    if (clash.plain.length || clash.zones.length) return { zone: z, k, place: null, flight: null, first: false, clash };
     const at = zoneFlightPlace(data, z);
     return at ? { zone: z, k, place: at, flight: z.flight ?? null, first: false } : null;
   }
   // the flight a zone plays where it names none: the Skyranger's (the map's own where that says none)
   const skyFlight = () => sky().flight ?? baseFlight();
   let zoneShip = null;      // the picked zone's flight place drawn (a group on the landing zones' layer)
-  function drawZoneFlight() {
+  function drawZoneFlight(zones = null) {
     zoneShip = null;
-    const f = zonesOn && landingLayer.visible ? zoneFlightOf(pickedZone) : null;
+    const f = zonesOn && landingLayer.visible ? zoneFlightOf(pickedZone, zones) : null;
     if (!f?.place) return;
     zoneShip = new THREE.Group();
     outline(zoneShip, f.place, ZONE_SHIP, 0.4, flightOf(f.flight ?? skyFlight()));
@@ -265,11 +271,18 @@ export function createSkyrangerWiring({ $, camera, controls, editChanged, flashH
   }
   /** The landing zone panel's Flight row for zone k (zones_wiring.js landingPanel): filled, shown for a zone with a
    *  flight of its own, and the notes on it (the ship landing in pieces there). */
-  function zoneFlightPanel(z, k) {
-    const f = zoneFlightOf(z?.id), row = $('landingFlightRow'), line = $('landingFlightLine');
+  function zoneFlightPanel(z, k, zones = null) {
+    const f = zoneFlightOf(z?.id, zones), row = $('landingFlightRow'), line = $('landingFlightLine');
     row.hidden = !f?.place; line.hidden = !f;
     if (!f) return [];
     if (f.first) { line.textContent = 'The intro lands at the Skyranger when the squad lands here: its panel picks the place and the flight.'; return []; }
+    if (f.clash) {
+      // (skyranger_edits.py chain leaves such a zone out: zone-flight-plain-ew, zone-flight-shared)
+      const where = f.clash.plain.length ? `landing ${f.clash.plain.join(' and ')}'s does under plain EW`
+        : `zone ${f.clash.zones.map(j => j + 1).join(' and ')}'s does`;
+      line.textContent = `The intro lands as the Skyranger has it when the squad lands here: under Long War this zone's evac stands where ${where}, so the intro can't tell them apart.`;
+      return [];
+    }
     const own = skyFlight(), select = $('landingFlight');
     const options = [['', `The Skyranger's${own ? ` (${`${own} ${flightOf(own)?.name ?? ''}`.trim()})` : ''}`],
                      ...SKYRANGER_FLIGHTS.map(id => [id, `${id} ${flightOf(id)?.name ?? ''}`.trim()])];

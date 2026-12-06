@@ -15,6 +15,7 @@ from editor_fixtures import PL, add, document, noted, refused, warned  # noqa: E
 from test_compiler import FRAME, ZONE, clear_scene, part  # noqa: E402
 
 import skyranger_edits  # noqa: E402
+import spawns  # noqa: E402
 
 
 def two_landings():
@@ -167,10 +168,10 @@ class SkyrangerChain(unittest.TestCase):
     Skyranger place at the intro's end while it is kept."""
     # z1 (719, -1681, 64) facing north holds landing 1: its line's volume at (719, -1728, 96.5), its flight the
     # Skyranger place (landing 1's grounded Skyranger), the case's own flight
-    Z1 = dict(zone='z1', box=[671.0, 767.0, -1776.0, -1680.0, 96.25, 96.75], location=[720.0, -2970.0, 0.0], yaw=0)
+    Z1 = dict(zone='z1', box=[717.0, 721.0, -1730.0, -1726.0, 96.25, 96.75], location=[720.0, -2970.0, 0.0], yaw=0)
     # z2's frame (-1199, 599, 0) facing north: its line's volume at (-1199, 552, 96.5); landing 1's Skyranger, 1,290
     # south of its frame, 1,290 south of z2's
-    Z2 = dict(zone='z2', box=[-1247.0, -1151.0, 504.0, 600.0, 96.25, 96.75], location=[-1199.0, -691.0, 0.0], yaw=0)
+    Z2 = dict(zone='z2', box=[-1201.0, -1197.0, 550.0, 554.0, 96.25, 96.75], location=[-1199.0, -691.0, 0.0], yaw=0)
 
     def test_every_zone_long_war_lands_at_by_its_line(self):
         s = two_landings()
@@ -215,7 +216,10 @@ class SkyrangerChain(unittest.TestCase):
         z3 = dict(ZONE, id='z3', location=[2639, 599, 64])
         for zone, there in ((dict(z3, lwr=False), False), (dict(z3, lwr=False, mission=['DLC1_1_LowFriends']), False),
                             (dict(z3, kind='default'), False), (dict(z3, kind='noEvac'), False),
-                            (dict(z3, kind='inside'), True), (dict(z3, mission=['DLC1_1_LowFriends']), True)):
+                            (dict(z3, kind='inside'), True), (dict(z3, mission=['DLC1_1_LowFriends']), True),
+                            # (kept for an EXALT kind alone: Long War's mutator does not run there, F-336; the Codex review)
+                            (dict(z3, missionType='eMission_CovertOpsExtraction'), False),
+                            (dict(z3, missionType='eMission_Abduction'), True)):
             spec, report = compile_project(document(landingZones=ZONES + [zone]), s)
             self.assertEqual('z3' in [c['zone'] for c in lane(spec)['chain']], there, zone)
         # plain EW's mark alone: no line, no entry (plain EW's group picks its place, as stage 1 has it)
@@ -235,6 +239,53 @@ class SkyrangerChain(unittest.TestCase):
         self.assertEqual(note['zones'], [3])
         self.assertIn("landing 2's does under plain EW", note['message'])
         self.assertNotIn('zone-flight-plain-ew', warned(report))
+
+    def test_zones_whose_volumes_stand_together_are_left_out(self):
+        # (the Codex review) a zone 24 units east of z2, facing as it does: Long War's volume for either would stand in
+        # the other's box if the box were half a tile across; two units across, both are told apart
+        s = two_landings()
+        near = dict(ZONE, id='z3', location=[-1175, 599, 64])
+        spec, report = compile_project(document(landingZones=ZONES + [dict(near, flight='08')]), s)
+        self.assertEqual([c['zone'] for c in lane(spec)['chain']], ['z1', 'z2', 'z3'])
+        self.assertFalse([d for d in report['notes'] if d['code'] == 'zone-flight-shared'])
+        # one unit apart: the intro can't tell them, and both are left out, noted
+        close = dict(ZONE, id='z3', location=[-1198, 599, 64])
+        spec, report = compile_project(document(landingZones=ZONES + [dict(close, flight='08')]), s)
+        self.assertEqual([c['zone'] for c in lane(spec)['chain']], ['z1'])
+        notes = [d for d in report['notes'] if d['code'] == 'zone-flight-shared']
+        self.assertEqual(sorted(d['zones'][0] for d in notes), [2, 3])
+        self.assertIn("stands where zone 3's does", notes[0]['message'])
+
+    def test_a_volume_plain_ew_keeps_where_no_zone_holds_a_landing(self):
+        # (the Codex review) every zone kept for a mission and none marked Plain EW: the map keeps both its landings
+        # where it has them, and a Long War zone whose box holds landing 2's own volume is left out
+        s = two_landings()
+        s['landings'][1]['actors'].append(dict(role='volume', path=PL + 'XComBuildingVolume_9', actorClass='XComBuildingVolume',
+                                               savesRotation=True, location=[-1199.0, 552.0, 96.0], rotation=[0, 0, 0]))
+        zones = [dict(ZONE, missionType='eMission_Abduction'), dict(ZONE, id='z3', location=[-1199, 599, 63.5],
+                                                                    missionType='eMission_TerrorSite')]
+        spec, report = compile_project(document(landingZones=zones), s)
+        self.assertNotIn('z3', [c['zone'] for c in (lane(spec) or {}).get('chain') or []])
+        note = next(d for d in report['notes'] if d['code'] == 'zone-flight-plain-ew')
+        self.assertEqual(note['zones'], [2])
+
+    def test_a_malformed_zone_leaves_the_others_chain(self):
+        # (the Codex review) a zone whose id is a list is left out by the landing zones family; the chain goes on
+        s = two_landings()
+        for bad in ({'id': []}, {'id': {}}, dict(ZONE, id=['z9'])):
+            spec, report = compile_project(document(landingZones=ZONES + [bad]), s)
+            self.assertEqual(lane(spec)['chain'], [self.Z1, self.Z2], bad)
+
+    def test_an_alternate_zones_flight_lands_where_its_squad_stands(self):
+        # (the Codex review) Long War puts an alternate zone's squad at its own place (AltSpawnLoc), the evac at the
+        # zone's: the ship lands behind the squad
+        s = two_landings()
+        alt = dict(ZONE, id='z3', location=[2639, 599, 64], kind='alternate',
+                   alternate=dict(location=[-1199, 599, 64], direction='north'))
+        spec, _ = compile_project(document(landingZones=ZONES[:1] + [alt]), s)
+        entry = next(c for c in lane(spec)['chain'] if c['zone'] == 'z3')
+        self.assertEqual(entry['location'], self.Z2['location'])             # behind z2's frame, where the squad is
+        self.assertEqual(entry['box'], spawns.volume_box(alt))               # told by the evac's volume, at the zone's
 
     def test_kept_the_ship_ends_at_the_skyranger_place(self):
         s = two_landings()

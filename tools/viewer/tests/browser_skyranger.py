@@ -120,6 +120,14 @@ def check_skyranger(browser, url, open_viewer):
     key(page, 'Control+z')
     assert 'flight' not in next(z for z in page.evaluate('viewer.zones()') if z['id'] == 'east')
     out['zoneFlight'] = f['place']
+    # a zone a unit east of that one: the intro can't tell their volumes apart, so neither has a Flight row, and the
+    # panel says why (spawns.js flightClashes, the compiler's zone-flight-shared: the Codex review)
+    near = dict(east, id='near', location=[east['location'][0] + 1, east['location'][1], east['location'][2]])
+    page.evaluate('zs => viewer.setZones(zs)', [dict(first, ew=True), east, near])
+    page.evaluate("viewer.pickZone('near')")
+    f = page.evaluate('viewer.zoneFlight()')
+    assert f and not f['row'] and not f['drawn'] and "stands where zone 2's does" in f['line'], f
+    page.evaluate('zs => viewer.setZones(zs)', [dict(first, ew=True), east])
     # landing 1's zone: its flight lands at the Skyranger, whose panel picks it
     page.evaluate(f"viewer.pickZone('{first['id']}')")
     f = page.evaluate('viewer.zoneFlight()')

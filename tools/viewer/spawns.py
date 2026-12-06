@@ -660,17 +660,24 @@ LINE_FLIGHT_KINDS = ('normal', 'inside', 'alternate')
 # volume at place()'s for the zone (landing_move), and the map's own landings' stand 1.12 below that for their own
 # zones (57 of the 60 landings read; the other three further off): F-356. Half a unit is not seen.
 LINE_LIFT = 0.5
-# the box round a line's volume the intro's chain tells a zone by: across, half a tile (the mutator puts the volume
-# exactly at place()'s for the line); up and down, a quarter of a unit, which plain EW's volumes miss
-VOLUME_HALF = 48.0
+# the box round a line's volume the intro's chain tells a zone by: across, two units (the mutator puts the volume
+# exactly at place()'s for the line, EXP-131, so another zone's line half a tile away stays out: the Codex review);
+# up and down, a quarter of a unit, which plain EW's volumes miss
+VOLUME_HALF = 2.0
 VOLUME_HEIGHT_HALF = 0.25
+# the slack a box is read with: the package keeps it as floats of three decimals (the compiler's rounding)
+BOX_SLACK = 1e-3
+# the missions Long War's landing mutator does not run on (F-336: the two EXALT kinds): a line kept for one of them
+# alone lays no landing out
+NO_MUTATOR_MISSIONS = ('eMission_CovertOpsExtraction', 'eMission_CaptureAndHold')
 
 
 def lands_by_line(zone):
     """Whether Long War lands a squad at `zone` by a landing line that lays it out with an evac volume (stage 2, F-356):
-    a zone of Long War's list (not `lwr: false`) of a kind in LINE_FLIGHT_KINDS. web/spawns.js landsByLine is the
-    twin."""
-    return zone.get('lwr', True) is not False and (zone.get('kind') or 'normal') in LINE_FLIGHT_KINDS
+    a zone of Long War's list (not `lwr: false`) of a kind in LINE_FLIGHT_KINDS, not kept for a mission the mutator
+    does not run on (NO_MUTATOR_MISSIONS). web/spawns.js landsByLine is the twin."""
+    return zone.get('lwr', True) is not False and (zone.get('kind') or 'normal') in LINE_FLIGHT_KINDS \
+        and zone.get('missionType') not in NO_MUTATOR_MISSIONS
 
 
 def line_zone(zone):
@@ -682,19 +689,67 @@ def line_zone(zone):
     return dict(zone, location=[x, y, z + LINE_LIFT])
 
 
+def line_volume(zone):
+    """Where Long War's mutator spawns the dropship volume for the zone's line as the Build writes it (place()'s
+    `volume` for line_zone: StartLoc + (0, -47, 32) turned by StartDir): [x, y, z]."""
+    return [float(v) for v in place(line_zone(zone))['volume'][0]]
+
+
 def volume_box(zone):
-    """The box the intro's chain tells `zone` by (stage 2, F2; F-356): [x0, x1, y0, y1, z0, z1] round the dropship
-    volume Long War's mutator spawns for its line as the Build writes it (place()'s `volume` for line_zone: StartLoc +
-    (0, -47, 32) turned by StartDir)."""
-    (x, y, z), _ = place(line_zone(zone))['volume']
-    return [x - VOLUME_HALF, x + VOLUME_HALF, y - VOLUME_HALF, y + VOLUME_HALF, z - VOLUME_HEIGHT_HALF, z + VOLUME_HEIGHT_HALF]
+    """The box the intro's chain tells `zone` by (stage 2, F2; F-356): [x0, x1, y0, y1, z0, z1] round line_volume, as
+    the package keeps it (three decimals). web/spawns.js volumeBox is the twin."""
+    x, y, z = line_volume(zone)
+    return [round(v, 3) for v in (x - VOLUME_HALF, x + VOLUME_HALF, y - VOLUME_HALF, y + VOLUME_HALF,
+                                  z - VOLUME_HEIGHT_HALF, z + VOLUME_HEIGHT_HALF)]
+
+
+def in_box(box, v):
+    """Whether the point `v` falls in `box` ([x0, x1, y0, y1, z0, z1]) as the chain's compares read it, with BOX_SLACK
+    for the package's floats."""
+    return all(box[2 * j] - BOX_SLACK <= float(v[j]) <= box[2 * j + 1] + BOX_SLACK for j in range(3))
+
+
+def plain_volumes(scene, zones):
+    """[(landing number, [x, y, z])]: where each of the map's own landings has its dropship volume in the built map, which
+    plain EW plays (and keeps until the intro's end, F-337): a landing a zone holds (own_slots) moved with it
+    (landing_move: at place()'s volume for the zone, not lifted), else where the map has it; with no zone holding any
+    (unheld: none) every landing where the map has it; a landing past those the zones hold is taken out, its volume with
+    it. A landing with no record (an export before 22) is left out: its volume is not known. web/spawns.js plainVolumes
+    is the twin."""
+    own = own_landings(scene)
+    bottom = ((scene.get('tileGrid') or {}).get('origin') or [None, None, None])[2]
+    slots = own_slots(zones, len(own)) if own else []
+    out = []
+    for j, o in enumerate(own):
+        landing = o.get('landing') or {}
+        vol = next((a for a in landing.get('actors') or [] if a.get('role') == 'volume'), None)
+        if vol is None or (slots and j >= len(slots)):
+            continue
+        moved = landing_move(landing, zones[slots[j]], bottom) if slots else None
+        got = next((a for a in (moved or {}).get('actors') or [] if a['role'] == 'volume'), None)
+        out.append((j + 1, [float(v) for v in (got['new'][0] if got else vol['location'])]))
+    return out
+
+
+def flight_clashes(scene, zones, k):
+    """What the chain could take for zone `k`'s volume (the Codex review): dict(plain: the numbers of the map's own
+    landings whose volume plain EW plays stands in its box (plain_volumes), zones: the indices of the other zones Long
+    War lands at by a line (lands_by_line) whose volume stands in it). Either way the intro could not tell them, and the
+    zone is left out of the chain. web/spawns.js flightClashes is the twin."""
+    box = volume_box(zones[k])
+    return dict(plain=[n for n, v in plain_volumes(scene, zones) if in_box(box, v)],
+                zones=[j for j, z in enumerate(zones) if j != k and lands_by_line(z) and in_box(box, line_volume(z))])
 
 
 def zone_flight_place(scene, zone):
     """Where the intro's flight lands for `zone` (the Skyranger place plan, stage 2: F1): the game's own layout behind
     it, landing 1's grounded Skyranger (else the intro's flight place for group 0) carried by the rigid move from landing
-    1's frame to the zone's (follow), whichever landing the zone holds. dict(location, yaw), or None where the map has
-    no landing or neither place. web/spawns.js zoneFlightPlace is the twin."""
+    1's frame to the zone's (follow), whichever landing the zone holds; for an alternate zone with a place of its own,
+    to the frame at that place, where Long War puts the squad (AltSpawnLoc, AltSpawnDir: the Codex review), the evac
+    staying at the zone's own. dict(location, yaw), or None where the map has no landing or neither place.
+    web/spawns.js zoneFlightPlace is the twin."""
+    if (zone.get('kind') or 'normal') == 'alternate' and zone.get('alternate'):
+        zone = dict(zone, location=zone['alternate']['location'], direction=zone['alternate']['direction'], kind='normal')
     own = own_landings(scene)
     landing = own[0].get('landing') if own else None
     bottom = ((scene.get('tileGrid') or {}).get('origin') or [None, None, None])[2]

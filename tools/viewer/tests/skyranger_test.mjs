@@ -5,7 +5,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { FLIGHTS, SKYRANGER_SIZE, footprintInside as inside, footprintOverlaps as overlaps, skyrangerFootprint, skyrangerPlace,
-         landsByLine, zoneFlightPlace } from '../web/spawns.js';
+         landsByLine, zoneFlightPlace, flightClashes, plainVolumes, volumeBox, lineVolume } from '../web/spawns.js';
 import { SKYRANGER_FLIGHTS, tidySkyranger, validSkyranger } from '../web/project.js';
 
 const cases = JSON.parse(readFileSync(new URL('./skyranger_cases.json', import.meta.url), 'utf8'));
@@ -18,6 +18,17 @@ for (const c of cases.zoneFlight) assert.deepEqual(zoneFlightPlace(c.scene, c.zo
 // the zones Long War lands at by a line with an evac, which the chain tells apart (spawns.py lands_by_line, F-356)
 assert.ok(cases.landsByLine.length >= 8);
 for (const c of cases.landsByLine) assert.equal(landsByLine(c.zone), c.expect, c.why);
+// the volumes plain EW keeps and the zones the chain can't tell apart (spawns.py plain_volumes, flight_clashes: the
+// Codex review); the box round a line's volume (volume_box: EXP-131's zone 2, lifted)
+assert.ok(cases.flightClashes.length >= 5);
+for (const c of cases.flightClashes) {
+  assert.deepEqual(flightClashes(c.scene, c.zones, c.k), c.expect, c.why);
+  assert.deepEqual(plainVolumes(c.scene, c.zones), c.plain, c.why);
+}
+const lz2 = { id: 'b', location: [-1393, -2161, 64], direction: 'north' };
+assert.deepEqual(lineVolume(lz2), [-1393, -2208, 96.5]);
+assert.deepEqual(volumeBox(lz2), [-1395, -1391, -2210, -2206, 96.25, 96.75]);
+assert.equal(volumeBox({ ...lz2, location: [-1393, -2161, 63.7504] })[4], 96);
 const own = skyrangerFootprint({ location: [0, 0, 0], yaw: 0 }).corners;
 assert.deepEqual([Math.round((own[1][0] - own[0][0]) * 10) / 10, Math.round((own[2][1] - own[1][1]) * 10) / 10], SKYRANGER_SIZE);
 assert.deepEqual(FLIGHTS, ['01', '02', '03', '04', '05', '06', '07', '08']);

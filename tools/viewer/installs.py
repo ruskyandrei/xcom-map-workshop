@@ -280,6 +280,36 @@ def plan_variant_lz(lz, m, note, zone=None):
         [l.encode('latin-1') for l in lines]
 
 
+def variant_zones(lz, m, note):
+    """The landing-zone lines a package's variant brings (plan_variant_lz's, its note first), whatever the install's
+    DefaultLZMutator.ini (`lz`, lines of bytes) holds of the variant: planned on its lines with every line naming the
+    variant taken out, so a map pack exported from an install that has the variant already (installed for campaigns
+    there) still carries them. A build that sets none copies the base map's lines from `lz`."""
+    tag = f'MapName="{m["variant"]}"'.encode()
+    return plan_variant_lz([l for l in lz if tag not in l], m, note)[1]
+
+
+def _campaign_zones_out(lz, ledger, variant):
+    """DefaultLZMutator.ini's lines (`lz`, not changed) without the variant's landing-zone lines that its earlier
+    campaign install wrote (the ledger's landingZones blocks of `variant`), each block's removal checked, so that a newer
+    build's install puts its own lines in their place: (the lines, the blocks taken out). Nothing is taken out, (lz,
+    []), when a block is no longer there as written (edited by hand since: it is left, and the newer build adds none,
+    as plan_variant_lz does for a variant with lines) or another line still names the variant (a line the editor didn't
+    write, or a play's from before play names)."""
+    import mapsini as dep
+    blocks = [b for b in ledger.get('landingZones') or [] if b['variant'] == variant and b.get('lines')]
+    out = list(lz)
+    for block in blocks:
+        want = _encoded(block)
+        found = _run(out, want)
+        if found is None: return lz, []
+        new = out[:found] + out[found + len(want):]
+        dep.check_change(out, new, removed=(found, len(want)))
+        out = new
+    if any(f'MapName="{variant}"'.encode() in l for l in out): return lz, []
+    return out, blocks
+
+
 def _run(lines, want):
     """Where the run of lines `want` starts in `lines`, or None."""
     return next((i for i in range(len(lines) - len(want) + 1) if lines[i:i + len(want)] == want), None) if want else None
@@ -1723,7 +1753,9 @@ def _install_rotation(game, folder, mode, now=None):
     name take their names (they go back when no variant replaces them any more: remove_rotation, reset). An earlier rotation install of the variant, of the same project, is replaced; what belongs
     to another project, or a file the editor didn't put there, is never replaced: everything is checked (preflight,
     the planned config lines) before anything is written. The record Play in game adds (install_package) is separate and stays first, so a play still
-    opens the variant by it. Returns what was installed, with mission_warnings."""
+    opens the variant by it. The landing-zone lines an earlier campaign install of the variant wrote make way for this
+    build's in the same change (_campaign_zones_out: unless edited by hand since). Returns what was installed, with
+    mission_warnings."""
     import mapsini as dep
     if mode not in ROTATION_MODES: raise InstallError(f'mode must be one of {", ".join(ROTATION_MODES)}')
     game = Path(game)
@@ -1745,7 +1777,10 @@ def _install_rotation(game, folder, mode, now=None):
         if not any(dst.name.lower() == f'{patch}.upk'.lower() for _, dst, _ in files) and not (cooked(game) / f'{patch}.upk').is_file():
             raise InstallError(f'{patch}.upk is in neither the package nor the install')
     preflight(game, ledger, m, files)
-    lz_at, lz_new = plan_variant_lz(lz, m, note) if lz is not None else (None, [])
+    # an earlier campaign install's landing lines of the variant make way for this build's (its zones moved or added,
+    # the Build's lift: F-356), unless one was edited by hand since (_campaign_zones_out)
+    lz_base, lz_old = _campaign_zones_out(lz, ledger, variant) if lz is not None else (None, [])
+    lz_at, lz_new = plan_variant_lz(lz_base, m, note) if lz is not None else (None, [])
     rs = dep.lines_of(config(game, RANDOM_SPAWNS).read_bytes()) if config(game, RANDOM_SPAWNS).is_file() else None
     rs_at, rs_new, rs_why = plan_variant_exclusion(game, rs, m, exclusion_note(note, m))
     new_maps = list(maps)
@@ -1769,9 +1804,10 @@ def _install_rotation(game, folder, mode, now=None):
     # the planned lines checked on copies before anything is written
     _plan_rotation(json.loads(json.dumps(ledger)), list(new_maps), others + [entry], pristine)
     new_lz = None
-    if lz_new:
-        new_lz = lz[:lz_at] + lz_new + lz[lz_at:]
-        dep.check_change(lz, new_lz, inserted=(lz_at, len(lz_new)))
+    if lz_new or lz_old:
+        # (the earlier lines' removals checked by _campaign_zones_out, the new lines' insertion here)
+        new_lz = lz_base[:lz_at] + lz_new + lz_base[lz_at:] if lz_new else lz_base
+        if lz_new: dep.check_change(lz_base, new_lz, inserted=(lz_at, len(lz_new)))
     new_rs = None
     if rs_new:
         new_rs = rs[:rs_at] + rs_new + rs[rs_at:]
@@ -1783,8 +1819,9 @@ def _install_rotation(game, folder, mode, now=None):
         _write_rotation(game, ledger, maps, new_maps, others + [entry], pristine)
         if new_lz is not None:
             _write_config(game, LZ, new_lz)
-            ledger.setdefault('landingZones', []).append(dict(variant=variant, lines=[l.decode('latin-1') for l in lz_new]))
-        else:
+            ledger['landingZones'] = [b for b in ledger.get('landingZones') or [] if b not in lz_old] + \
+                ([dict(variant=variant, lines=[l.decode('latin-1') for l in lz_new])] if lz_new else [])
+        if not lz_new:
             # the variant's landing zones a play put there are the campaign's from now on
             taken = [b for b in ledger.get('playZones') or [] if b['variant'] == variant]
             ledger['playZones'] = [b for b in ledger.get('playZones') or [] if b not in taken]

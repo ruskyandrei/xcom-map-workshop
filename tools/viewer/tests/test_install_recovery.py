@@ -108,6 +108,41 @@ class Recovery(unittest.TestCase):
                     undo(game)
                     self.assert_settled(game, original)
 
+    def test_a_newer_campaign_build_stopped_after_any_write_leaves_the_earlier_install(self):
+        """A newer build installed for campaigns over an earlier one takes the earlier build's landing lines out and
+        puts its own in, in the same change: stopped after any of its writes, the next look at the install leaves
+        either the earlier install as it was or the newer one, its ledger noting the lines that stand; Remove from game
+        then brings back the install's own files."""
+        folder = self.output / VARIANT
+
+        def zone(z):
+            return [f'LZArray=(MapName="{VARIANT}",ESpawnLoc=ESL_Normal,StartLoc=(X=1103,Y=1583,Z={z}),StartDir=ELZD_East)']
+
+        def earlier(game):
+            self.package(zones=zone(64))
+            installs.install_rotation(game, folder, 'replace')
+            self.package(revision=2, zones=zone(64.5))
+        newer = lambda game: installs.install_rotation(game, folder, 'replace')    # noqa: E731
+        game = self.fresh('newer counted')
+        earlier(game)
+        with Stops() as counted: newer(game)
+        updated = (self.state(game), installs.read_ledger(game)['landingZones'])
+        lz = installs.config(game, installs.LZ).read_bytes()
+        self.assertIn(zone(64.5)[0].encode(), lz)
+        self.assertNotIn(zone(64)[0].encode(), lz)
+        self.assertIn('config', counted.kinds)
+        for at, kind in enumerate(counted.kinds, 1):
+            with self.subTest(step=at, after=kind):
+                game = self.fresh(f'newer {at}')
+                original = self.state(game)
+                earlier(game)
+                installed = (self.state(game), installs.read_ledger(game)['landingZones'])
+                with self.assertRaises(Killed), Stops(at): newer(game)
+                self.assertIsNone(installs.ready(game))                     # the next look settles it
+                self.assertIn((self.state(game), installs.read_ledger(game)['landingZones']), (installed, updated))
+                installs.reset(game)
+                self.assert_settled(game, original)
+
     def test_after_a_stop_the_variant_is_no_map_of_the_install_and_installs_again(self):
         """The first review's fixture stopped a campaign replacement at its final ledger write: the map rotation had
         changed and the ledger knew none of it. The next look at the install undoes it, so the variant is not listed

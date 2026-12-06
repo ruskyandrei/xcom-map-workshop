@@ -592,6 +592,11 @@ LWR v3 beta 22's `XComLZMutator.u` and `XComGame.upk`, decompiled). Stage 2 of t
   own flight behind it, zone 1 the Skyranger place's; a volume in no box falls through to the case as stage 1 has it
   (plain EW, a mission's own landing, a no-evac or default zone, Hold the Line). Corrects F-97's "under LWR the intro
   always uses group 0's place" for campaigns; F-350's "not tried" is answered another way.
+- **The box's size** (the branch's second Codex review): the mutator puts the volume exactly where the line lays it out
+  (EXP-131 read it to the unit), so the box is two units across, not half a tile: zones a little apart are told apart.
+  A zone whose box still holds another zone's line volume, or a volume plain EW keeps (every landing where the map has
+  it when no zone holds one), is left out; a line kept for an EXALT kind alone gets no entry (no mutator, F-336); an
+  alternate zone's flight lands behind its squad's own place (AltSpawnLoc), its evac and box staying at the zone's.
 
 ### F-355: A kept Skyranger's engine sound stays off in a plain EW battle at a map's second or third landing
 **Open** (6 December 2026, read in the Skyranger branch's Codex review, its finding 13; not played). KB-60.

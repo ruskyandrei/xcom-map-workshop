@@ -302,16 +302,29 @@ class Skyranger(unittest.TestCase):
         for other in (dict(zone, kind='default'), dict(zone, kind='noEvac'), dict(zone, lwr=False)):
             self.assertIs(spawns.line_zone(other), other)
         # the box round the volume the mutator spawns for the line (EXP-131: (-1393, -2161, 64) facing north read
-        # (-1393, -2208, 96) on a line not lifted): half a tile across, a quarter of a unit up and down
+        # (-1393, -2208, 96) on a line not lifted, (-1393, -2208, 96.5) lifted): two units across, a quarter of a unit
+        # up and down, as the package keeps it
         north = dict(id='b', location=[-1393, -2161, 64], direction='north')
-        self.assertEqual(spawns.volume_box(north), [-1441.0, -1345.0, -2256.0, -2160.0, 96.25, 96.75])
-        self.assertEqual(spawns.volume_box(zone), [100 + 47 - 48, 100 + 47 + 48, -248.0, -152.0, 96.25, 96.75])
+        self.assertEqual(spawns.line_volume(north), [-1393.0, -2208.0, 96.5])
+        self.assertEqual(spawns.volume_box(north), [-1395.0, -1391.0, -2210.0, -2206.0, 96.25, 96.75])
+        self.assertEqual(spawns.volume_box(zone), [100 + 47 - 2, 100 + 47 + 2, -202.0, -198.0, 96.25, 96.75])
+        # a box read as the package keeps it: three decimals, a thousandth's slack (the Codex review)
+        odd = dict(north, location=[-1393, -2161, 63.7504])
+        self.assertEqual(spawns.volume_box(odd)[4], 96.0)
+        self.assertTrue(spawns.in_box(spawns.volume_box(odd), [-1393, -2208, 96.0]))
         # the map's own volume, laid out as plain EW has it (place() for an unlifted zone, or 1.12 lower where the
         # map has it), stands off the box
         (x, y, z), _ = spawns.place(north)['volume']
         box = spawns.volume_box(north)
         for h in (z, z - 1.12):
             self.assertFalse(box[4] <= h <= box[5], h)
+        # the volumes plain EW keeps and the zones the chain could not tell apart (the cases web/spawns.js
+        # plainVolumes and flightClashes pass too)
+        self.assertGreaterEqual(len(self.cases['flightClashes']), 5)
+        for case in self.cases['flightClashes']:
+            got = spawns.flight_clashes(case['scene'], case['zones'], case['k'])
+            self.assertEqual(dict(plain=got['plain'], zones=got['zones']), case['expect'], case['why'])
+            self.assertEqual([[n, v] for n, v in spawns.plain_volumes(case['scene'], case['zones'])], case['plain'], case['why'])
 
 if __name__ == '__main__':
     unittest.main()

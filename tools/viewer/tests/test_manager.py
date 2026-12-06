@@ -264,6 +264,57 @@ class Manager(ManagerInstalls, unittest.TestCase):
         self.assertIn('XCOM is running', error.exception.message)
         self.assertEqual(self.files(self.lwr)['DefaultMaps.ini'], before['DefaultMaps.ini'])
 
+    def test_a_newer_build_installed_for_campaigns_brings_its_own_landing_lines(self):
+        """A campaign install of a newer build of a variant installed for campaigns already takes out the landing lines
+        the earlier install wrote and puts the newer build's in (a zone the Build now lifts half a unit, F-356, and one
+        added), once, under their note; a play's lines under its play name stay; Remove from game takes out exactly
+        the new lines, and the file is byte for byte as it was. Lines edited by hand since stay, and the newer build's
+        are not added (the earlier behaviour, which the review found leaves stale lines in the game)."""
+        before = self.files(self.lwr)
+        folder = self.output / VARIANT
+        tag, note = f'MapName="{VARIANT}"'.encode(), f';{VARIANT} locations = '.encode()
+
+        def zone(x, z, facing='East'):
+            return f'LZArray=(MapName="{VARIANT}",ESpawnLoc=ESL_Normal,StartLoc=(X={x},Y=1583,Z={z}),StartDir=ELZD_{facing})'
+
+        def zones():
+            return dep.lines_of(self.files(self.lwr)['DefaultLZMutator.ini'])
+        old, lifted, added = zone(1103, 64), zone(1103, 64.5), zone(0, 64.5, 'North')
+        player = self.player()
+        self.package(zones=[old])
+        player.play(dict(project=ID))
+        self.settle(player)
+        installs.install_rotation(self.lwr, folder, 'additional')
+        self.assertEqual([l for l in zones() if tag in l], [old.encode()])
+        played = [l for l in zones() if PLAY.encode() in l]
+        plays = installs.read_ledger(self.lwr)['playZones']
+        for revision, lines in ((2, [lifted]), (3, [lifted, added])):
+            self.package(revision=revision, zones=lines)
+            installs.install_rotation(self.lwr, folder, 'additional')
+            lz = zones()
+            at = lz.index(lines[0].encode())
+            self.assertEqual([l for l in lz if tag in l], [l.encode() for l in lines], revision)
+            self.assertEqual(lz[at:at + len(lines)], [l.encode() for l in lines])
+            self.assertEqual([l for l in lz if l.startswith(note)], [lz[at - 1]])      # one note, over the new lines
+            self.assertEqual([b['lines'] for b in installs.read_ledger(self.lwr)['landingZones']],
+                             [[lz[at - 1].decode('latin-1')] + lines])
+            self.assertEqual(([l for l in lz if PLAY.encode() in l], installs.read_ledger(self.lwr)['playZones']), (played, plays))
+        installs.clear_play(self.lwr)
+        self.assertEqual(gamemaps.undo(player, dict(variants=[VARIANT]))['undone'], [VARIANT])
+        self.assertEqual(self.files(self.lwr), before)
+        # an earlier install's line edited by hand since: it stays, the newer build adds none, Remove from game says so
+        self.package(revision=4, zones=[old])
+        installs.install_rotation(self.lwr, folder, 'additional')
+        lz = installs.config(self.lwr, installs.LZ)
+        lz.write_bytes(lz.read_bytes().replace(b'Y=1583', b'Y=1600'))
+        edited, noted = zones(), installs.read_ledger(self.lwr)['landingZones']
+        self.package(revision=5, zones=[lifted])
+        installs.install_rotation(self.lwr, folder, 'additional')
+        self.assertEqual((zones(), installs.read_ledger(self.lwr)['landingZones']), (edited, noted))
+        done = installs.reset(self.lwr)
+        self.assertTrue(any(f'landing-zone lines for {VARIANT}' in n for n in done['left']), done['left'])
+        self.assertEqual(zones(), edited)
+
     def test_game_maps_lists_the_records_and_switches_them_off_and_on(self):
         terror, council = self.more_missions(self.lwr)
         before = self.files(self.lwr)
@@ -402,6 +453,37 @@ class Manager(ManagerInstalls, unittest.TestCase):
         r = manager.pack(self.store, self.builds, self.player(), dict(projects=[OTHER_ID], mode='additional', projectFiles=True))
         with zipfile.ZipFile(r['zip']) as z: readme = z.read('README.txt').decode('latin-1')
         self.assertIn('saved after this build', readme)
+
+    def test_a_pack_of_a_variant_in_the_authors_game_carries_its_landing_lines(self):
+        """The pack's landing lines are the build's own, whatever the author's install holds of the variant: with it
+        installed for campaigns there (its lines in DefaultLZMutator.ini already), the pack's ini and the README's
+        classic steps still carry the project's own lines, and a build that sets none the base map's lines copied."""
+        player = self.player()
+        own = [f'LZArray=(MapName="{VARIANT}",ESpawnLoc=ESL_Normal,StartLoc=(X=1103,Y=1583,Z=64.5),StartDir=ELZD_East)']
+        copied = [f'LZArray=(MapName="{VARIANT}",StartLoc=(X=1,Y=2,Z=3))']
+        for zones, lines in ((own, own), (None, copied)):
+            with self.subTest(own=zones is not None):
+                self.package(zones=zones)
+                installs.install_rotation(self.lwr, self.output / VARIANT, 'additional')
+                try:
+                    self.assertIn(lines[0].encode(), self.files(self.lwr)['DefaultLZMutator.ini'])
+                    before = self.files(self.lwr)
+                    r = manager.pack(self.store, self.builds, player,
+                                     dict(projects=[ID], mode='additional', name=f'Installed {"own" if zones else "copied"}'))
+                    with zipfile.ZipFile(r['zip']) as z:
+                        described = json.loads(z.read('pack.json'))
+                        held = pack_ini(z, described)
+                        readme = z.read('README.txt').decode('latin-1')
+                    self.assertEqual(described['maps'][0]['landingZones'][1:], lines)
+                    self.assertEqual(described['maps'][0]['packLines'][-len(lines):], lines)
+                    self.assertEqual([z_['MapName'] for z_ in held['LZArray']], [VARIANT] * len(lines))
+                    for line in lines:
+                        self.assertIn(line.encode(), held['data'])
+                        self.assertIn(line, readme)
+                    self.assertIn('DefaultLZMutator.ini', readme)
+                    self.assertEqual(self.files(self.lwr), before)            # a pack installs nothing
+                finally:
+                    installs.reset(self.lwr)
 
     def test_a_pack_beside_the_maps_keeps_names_of_its_own_and_borrows_pictures(self):
         self.more_missions(self.lwr)

@@ -719,7 +719,7 @@ def check_pack_copy(dst, source, report):
     """The written copy read back: every switch's cases and outputs as many; each map's case in exactly the switches
     that have its base's case, right after it, with the base case's output (a map with its own branch or a chain: its
     own); each place written; each chain as written (intro_chain.check_copy); the ends' switch with a case for each
-    map; as many objects as the intro has and those made."""
+    map, each leading where the report says (check_ends); as many objects as the intro has and those made."""
     import intro_chain
     q = lighting.Package(dst)
     if len(q.exports) != len(source.exports) + report.get('made', 0):
@@ -738,6 +738,7 @@ def check_pack_copy(dst, source, report):
         if report.get('ends') and report['ends'].get('switch') == q.name(i).split('.')[-1]:
             if names != [c['variant'] for c in report['ends']['cases']] + ['Default']:
                 raise ValueError('%s: its cases are not the maps\' ends' % q.name(i))
+            check_ends(q, w, i, data, start, report['ends'])
             continue
         for c in report['cases']:
             here = [k for k, t in enumerate(names) if t == c['variant']]
@@ -765,6 +766,39 @@ def check_pack_copy(dst, source, report):
         if short in named and any(text != named[short] for _, text in a['names']):
             raise ValueError('%s names another level than the copy' % short)
     return True
+
+
+def check_ends(q, w, i, data, start, ends):
+    """A pack copy's switch of ends (export `i` of the written package `q`, its data and where its properties start)
+    followed output by output (intro_chain.write_ends; the Codex review): each map's case leads to the op its row
+    names (`to`): a Set Location of the rig at the row's place and yaw, which leads nowhere, the intro's unload
+    (`cut`), or nothing; its Default to the unload; and the intro's end (`after`) leads to the switch, not the unload."""
+    import intro_chain
+    ops = {name.split('.')[-1]: k for name, k in q.by_name.items() if '.Main_Sequence.' in name}
+
+    def led(k, of=None):
+        """The short names of the ops output `k` of the switch (or of the op named `of`) leads to."""
+        here, at = data, start
+        if of is not None:
+            e = q.exports[ops[of] - 1]
+            here, at = bytes(q.data[e['off']:e['off'] + e['size']]), legacy_props.props_start(q.data, e, q.names) - e['off']
+        return [q.name(op).split('.')[-1] if op else 'nothing' for op, _ in intro_chain.output_targets(w, here, at, k)]
+    for k, c in enumerate(ends['cases'] + [dict(variant='Default', to=ends['cut'])]):
+        if led(k) != ([c['to']] if c['to'] else []):
+            raise ValueError('%s: %s leads to %s, not %s' % (q.name(i), c['variant'], ', '.join(led(k)) or 'nothing',
+                                                           c['to'] or 'nothing'))
+        if c['to'] is None or c['to'] == ends['cut']:
+            if 'location' in c:
+                raise ValueError('%s: %s puts no ship at its place' % (q.name(i), c['variant']))
+            continue
+        s = ops[c['to']]
+        if q.cls(s) != 'SeqAct_SetLocation' or 'location' not in c or not intro_chain.at_place(q, s, c['location'], c['yaw']):
+            raise ValueError('%s: %s is no Set Location at the place written for %s' % (q.name(i), c['to'], c['variant']))
+        if led(0, c['to']):
+            raise ValueError('%s: %s leads on to %s' % (q.name(i), c['to'], ', '.join(led(0, c['to']))))
+    after = led(0, ends['after'])
+    if ends['switch'] not in after or ends['cut'] in after:
+        raise ValueError('%s does not lead to %s in place of %s' % (ends['after'], ends['switch'], ends['cut']))
 
 
 def main(argv=None):

@@ -300,7 +300,7 @@ export function createZonesWiring({ $, banner, camera, controls, copyThing, edit
   }
   function refreshLandingZones() {
     for (const child of [...landingLayer.children]) {
-      child.traverse(o => { o.geometry?.dispose(); if (o.material?.map) o.material.map.dispose(); });
+      child.traverse(o => { o.geometry?.dispose(); o.material?.map?.dispose(); o.material?.dispose?.(); });
       landingLayer.remove(child);
     }
     const on = data && !builderMode && data.scope === 'map' && !data.preview;
@@ -317,7 +317,7 @@ export function createZonesWiring({ $, banner, camera, controls, copyThing, edit
     });
     for (const l of st.levels) drawZone(l.zone, st, null, ZONE_LEVEL, null, missionMark([l.level]));
     landingPanel();
-    sky.draw?.();       // the map's one Skyranger (skyranger_wiring.js), over the zones
+    sky.draw?.(zones);  // the map's one Skyranger (skyranger_wiring.js), over the zones (as dragged)
   }
   // One zone's footprint: `badge` its number's words (null: none), `color` its colour unpicked, `o` the map's own
   // landing it holds, `mark` the missions' mark (missionMark) beside the number, or in its place
@@ -357,7 +357,7 @@ export function createZonesWiring({ $, banner, camera, controls, copyThing, edit
       // the number's badge starting just past it
       if (badge !== null && mark) {
         const pill = zoneLabel(mark, color);
-        pill.position.copy(label.position); pill.center.set(-40 / pill.scale.x, 0.5);
+        pill.position.copy(label.position); pill.center.set(-(label.scale.x / 2 + 5) / pill.scale.x, 0.5);
         delete pill.raycast; pill.userData.zoneId = z.id; pill.userData.zoneBadge = true; group.add(pill);
       }
       // (the map's grounded Skyranger the landing carries is the Skyranger's own drawing: skyranger_wiring.js)

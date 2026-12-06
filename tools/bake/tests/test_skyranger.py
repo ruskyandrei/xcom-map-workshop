@@ -7,6 +7,7 @@ import shutil
 import struct
 import sys
 import tempfile
+import threading
 import unittest
 from unittest import mock
 
@@ -348,6 +349,48 @@ class IntroChain(unittest.TestCase):
     def zones(self, chain):
         return [(z['box'], [round(v, 3) for v in z['location']], z['rotation'][1], z['flight']) for z in chain['zones']]
 
+    def tampered(self, src, change, name='Tampered'):
+        """A copy of the package at `src` with change(g, p, w, at) made to it (g a grower over it, p the package, w a
+        walker, at(name) an export's index and the offset of its properties), written beside it as <stem>_<name>."""
+        p = intro_copy.lighting.Package(src)
+        g = package_grow.Grower(str(src))
+        w = native_copy.Walker(p, g)
+        by = {n.split('.')[-1]: i for n, i in p.by_name.items() if '.Main_Sequence.' in n}
+
+        def at(name):
+            i = by[name]
+            e = p.exports[i - 1]
+            return i, intro_chain.legacy_props.props_start(p.data, e, p.names) - e['off']
+        change(g, p, w, at)
+        out = Path(src).with_name('%s_%s.upk' % (Path(src).stem, name))
+        g.write(str(out))
+        return out
+
+    def relinked(self, g, p, at, name, links):
+        """Op `name`'s outputs {index: [(op, input index)]} made those links, in the grower `g`."""
+        nodes = intro_chain.Nodes.__new__(intro_chain.Nodes)
+        nodes.p, nodes.g, nodes.t = p, g, intro_chain.Tags(g)
+        i, start = at(name)
+        data = bytearray(g.export_data(i))
+        for k, targets in links.items():
+            data = nodes.links_of(data, start, k, targets)
+        g.relocate(i, bytes(data))
+
+    def bounded(self, fn, seconds=20):
+        """fn() run with a time limit: its value, or the exception it raised (a call still running fails the test)."""
+        got = {}
+
+        def run():
+            try:
+                got['value'] = fn()
+            except Exception as error:          # (handed back to the test)
+                got['error'] = error
+        t = threading.Thread(target=run, daemon=True)
+        t.start()
+        t.join(seconds)
+        self.assertFalse(t.is_alive(), 'still running after %d seconds' % seconds)
+        return got.get('error', got.get('value'))
+
     def test_a_one_landing_map(self):
         report, q, dst = self.make('URB_Bar', 'X_Test', chain=self.Z, flight='07')
         found = kismet_links.intro_chains(str(dst))
@@ -461,6 +504,129 @@ class IntroChain(unittest.TestCase):
             self.assertEqual([c['variant'] for c in out['ends']['cases']], ['URB_Bar_A', 'URB_Bar_B'])
             self.assertEqual(out['ends']['cases'][1]['to'], 'SeqAct_MultiLevelStreaming_1')
             self.assertEqual(out['made'], 8 + 8 + 8 + 8 + 2 + 1 + 1)   # (two heads, a zone each, B's branch, the switch, A's end)
+            # (the Codex review) the switch of ends is no landing: A's end's Set Location was read as a second landing of A's
+            self.assertEqual([x['action'] for x in anchors['URB_Bar_A']], [found['URB_Bar_A']['fallback']])
+            # the switch of ends read back output by output: A's output and B's swapped is refused (the Codex review)
+            p = intro_copy.lighting.Package(INTRO)
+            self.assertTrue(intro_copy.check_pack_copy(Path(out['copy']), p, out))
+
+            def swapped(g, q, w, at):
+                i, start = at(out['ends']['switch'])
+                data = bytes(g.export_data(i))
+                self.relinked(g, q, at, out['ends']['switch'], {0: intro_chain.output_targets(w, data, start, 1),
+                                                                1: intro_chain.output_targets(w, data, start, 0)})
+            with self.assertRaises(ValueError):
+                intro_copy.check_pack_copy(self.tampered(out['copy'], swapped), p, out)
+
+    def test_a_case_whose_place_saves_no_location_or_no_turn(self):
+        # (the Codex review, 6 December 2026) Street Hurricane Terror's case saves no LocationValue (F-106; stage 1 adds
+        # one to the copy), Marshlands' group 0 no RotationValue: the Build failed with "saves no place to clone". Each
+        # zone's clone writes both, with the pitch and roll its template saves, else none
+        p = intro_copy.lighting.Package(INTRO)
+        by = {n.split('.')[-1]: i for n, i in p.by_name.items() if '.Main_Sequence.' in n}
+        self.assertIsNone(p.own(by['SeqAct_SetLocation_34'], 'LocationValue'))
+        self.assertIsNone(p.own(by['SeqAct_SetLocation_132'], 'RotationValue'))
+        for base, kw in (('URB_StreetHurricane_Terror', dict(place=([1000.0, -2000.0, 4.0], 8192))),
+                         ('URB_StreetHurricane_Terror', {}), ('CSmallScout_Marshlands', {})):
+            with self.subTest(base=base, placed='place' in kw):
+                report, q, dst = self.make(base, 'X_Test', chain=self.Z, end=([9.0, 8.0, 7.0], 100), unload=False, **kw)
+                c = kismet_links.intro_chains(str(dst))['X_Test']
+                self.assertEqual([z[:3] for z in self.zones(c)], [(self.BOX_B, [100.0, 200.0, 0.0], 16384),
+                                                                   (self.BOX_C, [-700.0, 2000.0, 4.0], 0)])
+                self.assertEqual(c['zones'][0]['flight'], 'CIN_PlayDS_05')
+                self.assertEqual(intro_chain.copy_end(dst), dict(location=[9.0, 8.0, 7.0], yaw=100))
+        # (Marshlands' group 0 saves no turn: its clones none but the yaw)
+        self.assertEqual([z['rotation'] for z in c['zones']], [[0, 16384, 0], [0, 0, 0]])
+
+    def test_a_yaw_past_a_turn_in_the_chain_and_the_end(self):
+        # (the Codex review) a saved hand yaw any number of turns round (2147483648 is none) went into a zone's clone or
+        # the end raw, past what the package's signed numbers hold: each is written as its turn, as stage 1 writes it
+        zones = [dict(self.Z[0], yaw=2147483648 + 16384), dict(self.Z[1], yaw=-49152)]
+        report, q, dst = self.make('URB_Bar', 'X_Test', chain=zones, end=([9.0, 8.0, 7.0], 2147483648 + 100), unload=False)
+        self.assertEqual([z['rotation'][1] for z in kismet_links.intro_chains(str(dst))['X_Test']['zones']], [16384, 16384])
+        self.assertEqual([z['yaw'] for z in report['chain'][0]['zones']], [16384, 16384])
+        self.assertEqual((report['end']['yaw'], intro_chain.copy_end(dst)['yaw']), (100, 100))
+        # and a pack's switch of ends, a kept ship's Set Location
+        maps = [dict(base='URB_Bar', variant='URB_Bar_A', unload=False, end=dict(location=[9.0, 8.0, 7.0], yaw=2147483648 + 100)),
+                dict(base='URB_Bar', variant='URB_Bar_B')]
+        with tempfile.TemporaryDirectory() as d:
+            out = intro_copy.pack_copy(INTRO, Path(d) / 'CIN_DropshipIntros_Pack_0001.upk', maps)
+            q = intro_copy.lighting.Package(out['copy'])
+            by = {n.split('.')[-1]: i for n, i in q.by_name.items() if '.Main_Sequence.' in n}
+            sl = out['ends']['cases'][0]['to']
+            self.assertEqual((q.cls(by[sl]), q.own(by[sl], 'RotationValue')[1], out['ends']['cases'][0]['yaw']),
+                             ('SeqAct_SetLocation', 100, 100))
+
+    def test_a_packs_map_that_keeps_the_intros_own_flight(self):
+        # (the Codex review) the first of two maps of one base plays flight 05, the second the intro's own: the second's
+        # branch took its remote event's flight from the copy, where the first's was written already, and played 05
+        stock = kismet_links.intro_anchors(str(INTRO))
+        for base in ('URB_Bar', 'CsmallScout_Farm'):
+            with self.subTest(base=base):
+                report, _, a = self.make(base, 'X_A', flight='05')
+                events = [r['event'] for r in report['flights']]
+                maps = [dict(base=base, variant='X_A', flights=intro_copy.flight_names(a, events)), dict(base=base, variant='X_B')]
+                with tempfile.TemporaryDirectory() as d:
+                    out = intro_copy.pack_copy(INTRO, Path(d) / 'CIN_DropshipIntros_Pack_0001.upk', maps)
+                    self.assertEqual([o['variant'] for o in out['own']], ['X_B'])
+                    found = kismet_links.intro_anchors(out['copy'])
+                self.assertEqual({x['flight'] for x in found['X_A']}, {'CIN_PlayDS_05'})
+                self.assertEqual(sorted((x['group'] or 0, x['flight']) for x in found['X_B']),
+                                 sorted((x['group'] or 0, x['flight']) for x in stock[base]))
+                self.assertNotIn('CIN_PlayDS_05', {x['flight'] for x in stock[base]})
+
+    def test_the_ends_place_is_told_within_a_hundredth(self):
+        # (the Codex review) 100.015 is saved as 100.01499938964844: rounded to hundredths the two differed, and a good
+        # copy was thrown away
+        report, q, dst = self.make('URB_Bar', 'X_Test', chain=self.Z[:1], end=([100.015, 8.0, 7.0], 100), unload=False)
+        self.assertTrue(intro_chain.check_copy(dst, 'X_Test', report['chain'], report['end']))
+        for wrong in (dict(location=[100.03, 8.0, 7.0]), dict(yaw=101)):
+            with self.subTest(**wrong), self.assertRaises(ValueError):
+                intro_chain.check_copy(dst, 'X_Test', report['chain'], dict(report['end'], **wrong))
+
+    def test_a_read_of_another_vector_is_refused(self):
+        # (the Codex review) Get Vector Components' Input Vector is the vector Get Location and Rotation writes: one
+        # cleared, or one of another variable, read back as the same chain
+        report, q, dst = self.make('URB_Bar', 'X_Test', chain=self.Z[:1])
+        c = kismet_links.intro_chains(str(dst))['X_Test']
+        by = {n.split('.')[-1]: i for n, i in q.by_name.items() if '.Main_Sequence.' in n}
+        comps = next(n for n, i in by.items() if q.cls(i) == 'SeqAct_GetVectorComponents')
+
+        def unlinked(to):
+            def change(g, p, w, at):
+                i, start = at(comps)
+                data = bytearray(g.export_data(i))
+                links, size = intro_chain.array_at(w, data, start, 'VariableLinks')
+                a, b = intro_chain.elements(w, data, links, size)[0]
+                v = next(v for prop, _, _, v, _ in w.walk(bytes(data), a, b) if prop == 'LinkedVariables[0]')
+                self.assertEqual(struct.unpack_from('<i', data, v + 4)[0], by[c['vector']])
+                struct.pack_into('<i', data, v + 4, to)
+                g.relocate(i, bytes(data))
+            return change
+        for to in (0, by[c['x']]):
+            with self.subTest(to=to):
+                bad = self.tampered(dst, unlinked(to), 'To%d' % to)
+                with self.assertRaises(ValueError):
+                    kismet_links.intro_chains(str(bad))
+                with self.assertRaises(ValueError):
+                    intro_chain.check_copy(bad, 'X_Test', report['chain'])
+
+    def test_a_chain_that_loops_back_is_refused_not_walked_for_ever(self):
+        # (the Codex review) a zone's misses that lead back to its first compare: both walkers went round for ever
+        report, q, dst = self.make('URB_Bar', 'X_Test', chain=self.Z[:1])
+        compares = report['chain'][0]['zones'][0]['compares']
+        by = {n.split('.')[-1]: i for n, i in q.by_name.items() if '.Main_Sequence.' in n}
+
+        def looped(g, p, w, at):
+            for k, name in enumerate(compares):
+                miss = intro_chain.OUTPUTS.index('A < B' if k % 2 == 0 else 'A > B')
+                self.relinked(g, p, at, name, {miss: [(by[compares[0]], 0)]})
+        bad = self.tampered(dst, looped)
+        self.assertIsInstance(self.bounded(lambda: kismet_links.intro_chains(str(bad))), ValueError)
+        got = self.bounded(lambda: kismet_links.intro_anchors(str(bad)))
+        self.assertIsInstance(got, dict)
+        self.assertNotIn('X_Test', got)
+        self.assertEqual(got['CsmallScout_Farm'], kismet_links.intro_anchors(str(INTRO))['CsmallScout_Farm'])
 
 
 @unittest.skipUnless(FASTROPE and FASTROPE.exists(), NO_FASTROPE)

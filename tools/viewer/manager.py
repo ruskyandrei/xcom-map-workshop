@@ -63,7 +63,8 @@ have been played in the game with a variant. All of that is said as warnings, ne
   DELETE /manager/packs/<folder>   a saved pack forgotten (its zips stay)
 
 The pack's lines, the ini's and the classic ones, are worked out from the game install the editor reads (the same
-lines install_rotation would add there); the README says so, since another install's records may differ.
+lines install_rotation would add there, the landing zones as it would add them to an install without the variant's:
+installs.variant_zones); the README says so, since another install's records may differ.
 
 Install and the pack read packages while the build queue may be building (build queue plan, 9.4): they lease the
 projects' packages (builds.py lease), so a project being built, or about to be, is left out with the reason and the
@@ -698,7 +699,9 @@ def _pack(projects, builds, player, request, chosen, mode, now, work):
             stands = set(plan['standsFor'])
             switch = [dep.field(l, 'DisplayName') or '' for l in live if l.decode('latin-1') in stands]
             keep = [dep.field(l, 'DisplayName') or '' for l in live if l.decode('latin-1') not in stands]
-            _, zones = installs.plan_variant_lz(lz, m, note) if lz is not None else (None, [])
+            # the build's own landing lines, whatever the author's install holds of the variant (installed there, its
+            # lines are in its file already); a build that sets none copies the base map's from that file
+            zones = installs.variant_zones(lz or [], m, note)
             # the project's spawn rule (spawns plan, SP8): its ExcludeMaps lines, which the scripts add where the
             # target install has Long War's drop-in section
             exclusion = ([l.decode('latin-1') for l in spawnrules.exclusion_block(variant, installs.exclusion_note(note, m))]

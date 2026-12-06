@@ -235,25 +235,27 @@ class Nodes:
                          + t.int('ObjInstanceVersion', 1) + t.obj('ParentSequence', self.seq) + t.end())
 
     def set_location(self, template, location, yaw, then, rotation=None):
-        """A clone of Set Location `template` (the rig its target), at `location` and `yaw` (the saved pitch and roll
-        kept; `rotation`, all three, in their place), its output to `then` (an op, or None: no link; a dict {op: op}:
-        each link sent where it sends it, the others kept)."""
+        """A clone of Set Location `template` (the rig its target), at `location` and `yaw` (the pitch and roll the
+        template saves in the copy kept, else none; `rotation`, all three, in their place), its output to `then` (an op,
+        or None: no link; a dict {op: op}: each link sent where it sends it, the others kept). Its LocationValue and
+        RotationValue are written in place, or added where the template saves none (the Codex review: stage 1 adds them
+        to the copy's own, F-106's Street Hurricane Terror; Marshlands' and Quagmire's group 0 save no RotationValue).
+        The caller gives the yaw as the package saves it (intro_copy.turn_of)."""
+        import native_lights
+
         def change(data, start):
             if isinstance(then, dict):
                 data = self.relinked(data, start, then)
             else:
                 data = self.links_of(data, start, 0, [(then, 0)] if then else [])
-            rot = rotation or [(self.p.own(template, 'RotationValue') or [0, 0, 0])[0], yaw,
-                               (self.p.own(template, 'RotationValue') or [0, 0, 0])[2]]
             w = native_copy.Walker(self.p, self.g)
-            for prop, kind, sub, at, size in w.walk(bytes(data), start, len(data)):
-                if prop == 'LocationValue[0]':
-                    struct.pack_into('<3f', data, at, *[float(v) for v in location])
-                elif prop == 'RotationValue[0]':
-                    struct.pack_into('<3i', data, at, int(rot[0]), int(round(rot[1])), int(rot[2]))
-            return data
-        if self.p.own(template, 'LocationValue') is None or self.p.own(template, 'RotationValue') is None:
-            raise ValueError('%s saves no place to clone' % self.p.name(template))
+            at = w.value(bytes(data), start, len(data), 'RotationValue[0]')
+            saved = list(struct.unpack_from('<3i', data, at)) if at is not None else [0, 0, 0]
+            rot = rotation or [saved[0], yaw, saved[2]]
+            data = native_lights.set_property(w, self.g, data, start, 'LocationValue', 'StructProperty', 'Vector',
+                                              struct.pack('<3f', *[float(v) for v in location]))
+            return native_lights.set_property(w, self.g, data, start, 'RotationValue', 'StructProperty', 'Rotator',
+                                              struct.pack('<3i', int(rot[0]), int(round(rot[1])), int(rot[2])))
         return self.clone(template, change)
 
     def relinked(self, data, start, mapping):
@@ -361,7 +363,8 @@ def write_chain(g, p, variant, zones, fallback_of=None):
     case renamed already: intro_copy.rename_switches). `zones`: [dict(box: [x0, x1, y0, y1, z0, z1] (spawns.volume_box), location,
     yaw, flight ('01' to '08', or None: the case's own flight), event? (the remote event's name, in place of flight))],
     the compiler's (skyranger_edits.py `chain`) or a build's own copy's (copy_chain). Returns the report's rows:
-    [dict(switch, head, fallback, zones: [dict(box, location, yaw, flight, setLocation, event, compares)])], a case
+    [dict(switch, head, fallback, zones: [dict(box, location, yaw (as written: its turn), flight, setLocation, event,
+    compares)])], a case
     whose landing has no Set Location to clone as dict(switch, left), or [] with no zone or no case.
     `fallback_of(op)`: where a squad no zone holds goes in place of `op`, the op the case leads to (a pack's map with a
     branch of its own: own_branch), the nodes still cloned from `op`'s."""
@@ -395,10 +398,14 @@ def write_chain(g, p, variant, zones, fallback_of=None):
         miss, made = last, []
         for z in reversed(zones):
             flight = z.get('flight')
-            # (a zone read from a build's own copy names its remote event: copy_chain)
+            # (a zone read from a build's own copy names its remote event: copy_chain, a pack's rows. A zone with no
+            # flight of its own plays the case's, as the copy has it: in a build's own copy, the flight stage 1 wrote
+            # there, set_flights)
             event = nodes.remote_event(template_are, z.get('event') or ('CIN_PlayDS_%s' % flight if flight
                                                                          else event_of(p, g, w, template_are)))
-            sl = nodes.set_location(template_sl, z['location'], z['yaw'], event)
+            # (a yaw any number of turns round written as its turn, as stage 1 writes it: the Codex review)
+            yaw = intro_copy.turn_of(z['yaw'])
+            sl = nodes.set_location(template_sl, z['location'], yaw, event)
             x0, x1, y0, y1, z0, z1 = z['box']
             c6 = nodes.compare(z_, z1, False, sl, miss)
             c5 = nodes.compare(z_, z0, True, c6, miss)
@@ -407,7 +414,7 @@ def write_chain(g, p, variant, zones, fallback_of=None):
             c2 = nodes.compare(x, x1, False, c3, miss)
             c1 = nodes.compare(x, x0, True, c2, miss)
             made.append(dict(box=[round(v, 3) for v in z['box']], location=[round(float(v), 3) for v in z['location']],
-                             yaw=int(round(z['yaw'])), flight=flight, setLocation=p_name(g, sl), event=p_name(g, event),
+                             yaw=yaw, flight=flight, setLocation=p_name(g, sl), event=p_name(g, event),
                              compares=[p_name(g, c) for c in (c1, c2, c3, c4, c5, c6)],
                              **({'remoteEvent': z['event']} if z.get('event') else {})))
             miss = c1
@@ -426,7 +433,9 @@ def write_end(g, p, location, yaw, template=None):
     """F3: a Set Location of the rig to the Skyranger place (`location`, `yaw`) between the intro's end (the Modify
     Property whose output leads to the "Unload!") and that unload, whose link it takes: the ship that landed at a zone
     stands at the place after the landing. `template`: the Set Location cloned (else the intro's first that saves a
-    place). Returns the report's row: dict(after, setLocation, cut)."""
+    place). Returns the report's row: dict(after, setLocation, cut, location, yaw), the yaw as written (its turn)."""
+    import intro_copy
+    yaw = intro_copy.turn_of(yaw)
     nodes = Nodes(g, p)
     w = native_copy.Walker(p, g)
     unload = next((i for i in range(1, len(p.exports) + 1) if p.cls(i) == 'SeqAct_MultiLevelStreaming'), None)
@@ -456,7 +465,7 @@ def write_end(g, p, location, yaw, template=None):
     g.relocate(i, bytes(nodes.links_of(data, start, 0, kept + [(sl, 0)])))
     nodes.list_new()
     return dict(after=p.name(i).split('.')[-1], setLocation=p_name(g, sl), cut=p.name(unload).split('.')[-1],
-                location=[round(float(v), 4) for v in location], yaw=int(round(yaw)))
+                location=[round(float(v), 4) for v in location], yaw=yaw)
 
 
 def relink_case(g, p, variant, to_of):
@@ -488,7 +497,9 @@ def own_branch(nodes, first, places, events):
     """For one map of a pack whose places or flights differ from another map's of its base: a clone of its case's op
     `first` and what that leads to (a Compare Int of the group, its Set Locations, their remote events), each Set
     Location at the map's place where `places` ({action: (location, rotation)}) has one and each remote event firing
-    the map's flight where `events` ({event: name}) has one, the intro's own elsewhere. Returns the clone of `first`."""
+    the map's flight where `events` ({event: name}) has one, the intro's own elsewhere: the original package's (the
+    copy's may hold another map's flight already, pack_copy's shared ones: the Codex review). Returns the clone of
+    `first`."""
     p, g = nodes.p, nodes.g
     w = native_copy.Walker(p, g)
 
@@ -498,7 +509,7 @@ def own_branch(nodes, first, places, events):
 
     def branch(sl):
         targets = output_targets(w, bytes(g.export_data(sl)), start_of(sl), 0)
-        mapping = {op: nodes.remote_event(op, events.get(op) or event_of(p, g, w, op))
+        mapping = {op: nodes.remote_event(op, events.get(op) or stock_event(p, op))
                    for op, _ in targets if op > 0 and p.cls(op) == 'SeqAct_ActivateRemoteEvent'}
         location, rotation = places.get(sl) or (p.own(sl, 'LocationValue'), p.own(sl, 'RotationValue'))
         if location is None or rotation is None:
@@ -517,7 +528,7 @@ def own_branch(nodes, first, places, events):
             if op > 0 and p.cls(op) == 'SeqAct_SetLocation' and op not in mapping:
                 mapping[op] = branch(op)
             elif op > 0 and p.cls(op) == 'SeqAct_ActivateRemoteEvent' and op not in mapping:
-                mapping[op] = nodes.remote_event(op, events.get(op) or event_of(p, g, w, op))
+                mapping[op] = nodes.remote_event(op, events.get(op) or stock_event(p, op))
     return nodes.relink(first, mapping)
 
 
@@ -526,7 +537,8 @@ def write_ends(g, p, ends):
     True: the intro unloaded, None: left as it is): a clone of one of the intro's Switch Strings, on the map's name,
     between the intro's end (the Modify Property that leads to its "Unload!") and that unload, each map's case leading
     to a Set Location of the rig of its own, to the unload or to nothing, and its Default to the unload, as before.
-    Returns the report's row: dict(after, switch, cases: [dict(variant, to)], cut)."""
+    Returns the report's row: dict(after, switch, cases: [dict(variant, to (the op its case leads to, or None), and for
+    a ship put at its place, location and yaw as written)], cut); intro_copy.check_pack_copy follows each case."""
     import intro_copy
     nodes = Nodes(g, p)
     w = native_copy.Walker(p, g)
@@ -542,13 +554,15 @@ def write_ends(g, p, ends):
     t = nodes.t
     cases, outputs, rows = [], [], []
     for variant, end in ends:
+        place = {}
         if isinstance(end, dict):
-            to = [(nodes.set_location(template_sl, end['location'], end['yaw'], None), 0)]
+            place = dict(location=[round(float(v), 4) for v in end['location']], yaw=intro_copy.turn_of(end['yaw']))
+            to = [(nodes.set_location(template_sl, end['location'], place['yaw'], None), 0)]
         else:
             to = [(unload, k_unload)] if end is True else []
         cases.append(t.struct(t.str('StringName', variant)))
         outputs.append(t.struct(*([t.links(to)] if to else []), t.str('LinkDesc', variant)))
-        rows.append(dict(variant=variant, to=p_name(g, to[0][0]) if to else None))
+        rows.append(dict(variant=variant, to=p_name(g, to[0][0]) if to else None, **place))
     cases.append(t.struct(t.str('StringName', 'Default')))
     outputs.append(t.struct(t.links([(unload, k_unload)]), t.str('LinkDesc', 'Default')))
 
@@ -643,7 +657,9 @@ def check_copy(path, variant, rows, end=None):
         q = Package(path)
         by = {n.split('.')[-1]: i for n, i in q.by_name.items() if '.Main_Sequence.' in n}
         i = by.get(end['setLocation'])
-        if i is None or [round(float(v), 2) for v in q.own(i, 'LocationValue')] != [round(float(v), 2) for v in end['location']]:
+        # (within a hundredth, as the zones' places: the package saves a float32, which may round to another
+        # hundredth than the place written: the Codex review)
+        if i is None or not at_place(q, i, end['location'], end['yaw']):
             raise ValueError('the end\'s %s is not at the place written' % end['setLocation'])
         w = native_copy.Walker(q)
         e = q.exports[by[end['after']] - 1]
@@ -652,6 +668,13 @@ def check_copy(path, variant, rows, end=None):
         if i not in ops or by.get(end['cut']) in ops:
             raise ValueError('%s does not lead to the end\'s Set Location alone' % end['after'])
     return True
+
+
+def at_place(q, i, location, yaw):
+    """Whether Set Location `i` of the written package `q` saves `location` (within 0.01 on each axis) and `yaw`."""
+    saved, rotation = q.own(i, 'LocationValue'), q.own(i, 'RotationValue')
+    return saved is not None and rotation is not None and int(rotation[1]) == yaw and \
+        all(abs(float(a) - float(b)) <= 0.01 for a, b in zip(saved, location))
 
 
 def case_templates(p, g, w, first):
@@ -690,6 +713,17 @@ def event_of(p, g, w, are):
         raise ValueError('%s saves no EventName' % p.name(are))
     index, number = struct.unpack_from('<ii', g.export_data(are), found[0])
     return g.name_of(index, number)
+
+
+def stock_event(p, are):
+    """The remote event an Activate Remote Event fires in the original package `p` (the intro's own flight)."""
+    import intro_copy
+    e = p.exports[are - 1]
+    found = intro_copy.event_name_at(p, p.data[e['off']:e['off'] + e['size']],
+                                     legacy_props.props_start(p.data, e, p.names) - e['off'])
+    if found is None:
+        raise ValueError('%s saves no EventName' % p.name(are))
+    return found[1]
 
 
 def p_name(g, i):

@@ -174,16 +174,15 @@ class SkyrangerEdits:
         location, yaw, flight?)]. The zone that holds landing 1 lands at the Skyranger place with the Skyranger's flight
         (none of its own: the case's); another at its flight place (spawns.zone_flight_place) with its own flight, left
         out where it has none (a map with no landing of its own, or neither a grounded Skyranger nor a flight place for
-        group 0). A zone whose box holds a volume plain EW plays (plain_volumes) is left out, noted: there the intro
-        could not tell the two (zone-flight-plain-ew)."""
+        group 0). A zone whose box holds a volume plain EW plays, or another zone's volume (spawns.flight_clashes), is
+        left out, noted: there the intro could not tell them (zone-flight-plain-ew, zone-flight-shared)."""
         slots = spawns.own_slots(zones, len(own)) if own else []
         first = slots[0] if slots else None
         # (landing 1's zone needs no entry where the intro has one place for the map: what falls through lands there;
         # on a map whose intro picks a place by the group it does, for in a Long War campaign the group follows the
         # map's play count, not the line the squad lands at: F-356)
         grouped = any(x.get('group') is not None for x in (self.c.scene.get('intro') or {}).get('places') or [])
-        plain = self.plain_volumes(zones, own, slots)
-        number = {z.get('id'): k + 1 for k, z in enumerate(self.c.doc.get('landingZones') or []) if isinstance(z, dict)}
+        number = self.numbers()
         out = []
         for k, z in enumerate(zones):
             if not spawns.lands_by_line(z):
@@ -196,47 +195,47 @@ class SkyrangerEdits:
                 at, flight = spawns.zone_flight_place(self.c.scene, z), z.get('flight')
                 if at is None:
                     continue
-            box = spawns.volume_box(z)
-            met = [n for n, v in plain if all(box[2 * j] <= v[j] <= box[2 * j + 1] for j in range(3))]
-            if met:
+            clash = spawns.flight_clashes(self.c.scene, zones, k)
+            if clash['plain']:
                 self.c.note('zone-flight-plain-ew', "landing zone %d: its evac volume under Long War stands where landing %s's "
                             "does under plain EW, so the intro can't tell them: it lands as the Skyranger place has it"
-                            % (number.get(z['id'], k + 1), ' and '.join(str(n) for n in met)),
+                            % (number.get(z['id'], k + 1), ' and '.join(str(n) for n in clash['plain'])),
                             zones=[number.get(z['id'], k + 1)])
                 continue
-            out.append(dict(zone=z['id'], box=[round(v, 3) for v in box],
+            if clash['zones']:
+                them = [number.get(zones[j]['id'], j + 1) for j in clash['zones']]
+                self.c.note('zone-flight-shared', "landing zone %d: its evac volume under Long War stands where zone %s's "
+                            "does, so the intro can't tell them: it lands as the Skyranger place has it"
+                            % (number.get(z['id'], k + 1), ' and '.join(str(n) for n in them)),
+                            zones=[number.get(z['id'], k + 1)] + them)
+                continue
+            out.append(dict(zone=z['id'], box=spawns.volume_box(z),
                             location=[round(v, 4) for v in at['location']], yaw=int(round(at['yaw'])),
                             **({'flight': flight} if flight else {})))
         return out
 
-    def plain_volumes(self, zones, own, slots):
-        """[(landing number, [x, y, z])]: where each of the map's own landings a zone holds has its evac volume in the
-        built map, which plain EW plays (moved with its zone: spawns.landing_move; else where the map has it). A landing
-        no zone holds is taken out, its volume with it."""
-        bottom = ((self.c.scene.get('tileGrid') or {}).get('origin') or [None, None, None])[2]
-        out = []
-        for j, k in enumerate(slots):
-            landing = own[j].get('landing') or {}
-            vol = next((a for a in landing.get('actors') or [] if a.get('role') == 'volume'), None)
-            if vol is None:
-                continue
-            moved = spawns.landing_move(landing, zones[k], bottom)
-            got = next((a for a in (moved or {}).get('actors') or [] if a['role'] == 'volume'), None)
-            out.append((j + 1, [float(v) for v in (got['new'][0] if got else vol['location'])]))
+    def numbers(self):
+        """{zone id: its number in the project's list}: the first zone of an id (a later one of the same id is left out
+        as the landing zones family leaves it); an id that is no string names none (a malformed zone, the Codex
+        review)."""
+        out = {}
+        for k, z in enumerate(self.c.doc.get('landingZones') or []):
+            if isinstance(z, dict) and isinstance(z.get('id'), str):
+                out.setdefault(z['id'], k + 1)
         return out
 
     def chain_checks(self, chain):
         """A zone's flight place meeting pieces: a note (zone-flight-blocked), the ship standing there during the
         landing only. Zones are numbered as the project lists them."""
         pieces = self.pieces()
-        number = {z.get('id'): k + 1 for k, z in enumerate(self.c.doc.get('landingZones') or []) if isinstance(z, dict)}
+        number = self.numbers()
         for c in chain:
             corners, (z0, z1) = spawns.skyranger_footprint(dict(location=c['location'], yaw=c['yaw']), self.box())
             met = self.met(pieces, corners, z0, z1)
             if met:
                 self.c.note('zone-flight-blocked', "landing zone %d: the intro's flight lands in %s, seen during the "
-                            "landing only" % (number[c['zone']], ', '.join(met[:6]) + (', ...' if len(met) > 6 else '')),
-                            zones=[number[c['zone']]], pieces=met[:12])
+                            "landing only" % (number.get(c['zone'], 0), ', '.join(met[:6]) + (', ...' if len(met) > 6 else '')),
+                            zones=[number.get(c['zone'], 0)], pieces=met[:12])
 
     def box(self):
         """The ship's box about its pivot (middle, half sizes): its mesh's bounds where the map has the mesh."""
