@@ -6,7 +6,9 @@ mesh tools/bake/frac_wall.py builds from them, as the export's mesh files are (m
 slot order (each side's face by storey, the trims, the inside faces), which the page binds to its template's
 materials. A slot the wall has no triangles in (openings over a whole storey's face) is drawn as one triangle of no
 area inside the wall, so every slot keeps its place in that order. The geometry is the numbers' and the recipe's
-alone, so no map is read. Meshes are kept by their numbers while the server runs (the last CACHE_SIZE).
+alone, so no map is read. Meshes are kept by their numbers while the server runs: the last CACHE_SIZE of those made
+quickly, and apart from them those that took SLOW seconds or more to make (the most lately used, SLOW_BYTES together),
+so that a project's long made shapes are made once a server's run and not at every opening.
 
 A floor or roof slab made from numbers (kind 'fracSlab': tools/bake/frac_slab.py, custom geometry plan M5) is drawn
 the same way: GET /generated/fracslab.glb?slab=<its numbers as JSON>, its two sections (the top with the edges, the
@@ -38,6 +40,7 @@ import math
 from pathlib import Path
 import sys
 import threading
+import time
 
 HERE = Path(__file__).resolve().parent
 # (after the viewer's own modules, so no module of the Build's can stand in for one of them)
@@ -54,6 +57,8 @@ from mesh import write_glb  # noqa: E402
 import wall_profile  # noqa: E402
 
 CACHE_SIZE = 32
+SLOW = 1.0            # a mesh that took this many seconds or more to make is kept apart from the quick ones
+SLOW_BYTES = 256 * 1024 * 1024      # the slow meshes kept: the most lately used, this many bytes together
 PIECES_KEPT = 96      # the made pieces kept (Meshes.piece)
 # the longest wall drawn (its tile edges' distance), the widest slab and the most storeys: the compiler's bounds
 # (MADE_MAX_TILES, MADE_MAX_STOREYS); the Build cuts them into pieces the game takes (made_split)
@@ -394,11 +399,22 @@ class _Bytes:
 class Meshes:
     """The made walls' and slabs' mesh files, by their numbers."""
 
-    def __init__(self, size=CACHE_SIZE):
+    def __init__(self, size=CACHE_SIZE, slow=SLOW, slow_bytes=SLOW_BYTES):
         self.size = size
+        self.slow, self.slow_bytes = slow, slow_bytes
         self.kept = OrderedDict()
+        self.slow_kept = OrderedDict()      # the meshes that took SLOW or more to make (made)
         self.piece_kept = OrderedDict()     # (maker, a piece's numbers) -> its build (piece)
         self.lock = threading.Lock()
+
+    def kept_mesh(self, key):
+        """The mesh kept under `key` (quick or slow), now the most lately used of its kind; None where none is."""
+        with self.lock:
+            for store in (self.kept, self.slow_kept):
+                if key in store:
+                    store.move_to_end(key)
+                    return store[key]
+        return None
 
     def piece(self, build, numbers):
         """build(numbers), kept (PIECES_KEPT): a long or tall made wall is cut into pieces, and the page asks for the
@@ -434,10 +450,9 @@ class Meshes:
         wall = free_numbers('wall', text) if free_text(text) else wall_numbers(text)
         blasts = blasts_of(blasts)
         key = json.dumps(wall, sort_keys=True) + ('|' + json.dumps(blasts) if blasts else '')
-        with self.lock:
-            if key in self.kept:
-                self.kept.move_to_end(key)
-                return self.kept[key]
+        kept = self.kept_mesh(key)
+        if kept is not None:
+            return kept
         built, sections = with_recipe('wall', wall)
         try:
             cut = made_split.wall_pieces(built, wall_look_storeys, wall_heights, ends=True)
@@ -453,10 +468,9 @@ class Meshes:
         slab = free_numbers('slab', text) if free_text(text) else slab_numbers(text)
         blasts = blasts_of(blasts)
         key = 'slab:' + json.dumps(slab, sort_keys=True) + ('|' + json.dumps(blasts) if blasts else '')
-        with self.lock:
-            if key in self.kept:
-                self.kept.move_to_end(key)
-                return self.kept[key]
+        kept = self.kept_mesh(key)
+        if kept is not None:
+            return kept
         built, sections = with_recipe('slab', slab)
         cut = made_split.slab_pieces(built)
         cut = ([(0.0, 0.0, 0.0, built)] if len(cut) == 1
@@ -467,10 +481,9 @@ class Meshes:
         """The GLB of the ground shape whose numbers are the JSON `text`."""
         shape = free_numbers('ground', text) if free_text(text) else ground_numbers(text)
         key = 'ground:' + json.dumps(shape, sort_keys=True)
-        with self.lock:
-            if key in self.kept:
-                self.kept.move_to_end(key)
-                return self.kept[key]
+        kept = self.kept_mesh(key)
+        if kept is not None:
+            return kept
         built, sections = with_recipe('ground', shape)
         return self.made(key, lambda: [(ground_shapes.build(built), (0.0, 0.0, 0.0), [])], sections or GROUND_SLOTS,
                          'ground shape')
@@ -483,10 +496,9 @@ class Meshes:
         except made_shell.ShellError as error:
             raise GeneratedError('%s (%s)' % (error, error.code))
         key = 'shell:' + made_shell.canonical(numbers)
-        with self.lock:
-            if key in self.kept:
-                self.kept.move_to_end(key)
-                return self.kept[key]
+        kept = self.kept_mesh(key)
+        if kept is not None:
+            return kept
         # (a shape too large for one mesh is drawn as all the meshes the Build makes of it: made_shell.build_all)
         return self.made(key, lambda: [(out, (0.0, 0.0, 0.0), []) for out in made_shell.build_all(numbers)],
                          len(numbers['skins']), 'made shape')
@@ -502,6 +514,7 @@ class Meshes:
         return dict(points=[[round(v, 4) for v in p] for p in points], corners=corners)
 
     def made(self, key, build, slots, what):
+        started = time.monotonic()
         try:
             built = build()
         except GeneratedError:
@@ -514,8 +527,16 @@ class Meshes:
             raise GeneratedError('the %s has %d slots, not %d' % (what, len(mesh['sections']), slots))
         sink = _Bytes()
         write_glb(mesh, sink)
+        took = time.monotonic() - started
         with self.lock:
-            self.kept[key] = sink.data
-            while len(self.kept) > self.size:
-                self.kept.popitem(last=False)
+            if took >= self.slow:
+                # (a long made shape took half a minute to make: a project of 83 made pieces, ten of them such
+                # shapes, pushed every one out of the last CACHE_SIZE and made them all again at each opening)
+                self.slow_kept[key] = sink.data
+                while len(self.slow_kept) > 1 and sum(len(d) for d in self.slow_kept.values()) > self.slow_bytes:
+                    self.slow_kept.popitem(last=False)
+            else:
+                self.kept[key] = sink.data
+                while len(self.kept) > self.size:
+                    self.kept.popitem(last=False)
         return sink.data

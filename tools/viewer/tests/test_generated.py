@@ -61,6 +61,31 @@ class FracWall(unittest.TestCase):
             meshes.fracwall(json.dumps(dict(x0=0, x1=96, seed=seed)))
         self.assertEqual(len(meshes.kept), 2)
 
+    def test_a_mesh_slow_to_make_is_not_pushed_out_by_quick_ones(self):
+        # (a project's long made shapes, half a minute each, were made again at every opening: its other made pieces
+        # had pushed them out of the last CACHE_SIZE)
+        meshes = generated.Meshes(size=2, slow=0.0)
+        slow = meshes.fracwall(json.dumps(dict(x0=0, x1=96, seed=1)))
+        meshes.slow = 3600.0
+        for seed in (2, 3, 4):
+            meshes.fracwall(json.dumps(dict(x0=0, x1=96, seed=seed)))
+        self.assertEqual((len(meshes.kept), len(meshes.slow_kept)), (2, 1))
+        self.assertIs(meshes.fracwall(json.dumps(dict(x0=0, x1=96, seed=1))), slow)
+
+    def test_the_slow_meshes_kept_are_the_last_used_within_their_bytes(self):
+        meshes = generated.Meshes(slow=0.0)
+        first = meshes.fracwall(json.dumps(dict(x0=0, x1=96, seed=1)))
+        meshes.slow_bytes = len(first) * 2 + 16
+        second = meshes.fracwall(json.dumps(dict(x0=0, x1=96, seed=2)))
+        self.assertIs(meshes.fracwall(json.dumps(dict(x0=0, x1=96, seed=1))), first)      # (used again: now the last)
+        meshes.fracwall(json.dumps(dict(x0=0, x1=96, seed=3)))
+        self.assertEqual(len(meshes.slow_kept), 2)
+        self.assertIs(meshes.fracwall(json.dumps(dict(x0=0, x1=96, seed=1))), first)
+        self.assertIsNot(meshes.fracwall(json.dumps(dict(x0=0, x1=96, seed=2))), second)   # (made again: it had gone)
+        meshes.slow_bytes = 1
+        meshes.fracwall(json.dumps(dict(x0=0, x1=96, seed=4)))
+        self.assertEqual(len(meshes.slow_kept), 1)                                         # (one stays, whatever its size)
+
     def test_malformed_numbers_are_refused(self):
         for text in ('not json', '[]', json.dumps(dict(x0=0)), json.dumps(dict(x0=0, x1=39)),
                      json.dumps(dict(x0=0, x1=generated.MAX_LENGTH + 1)), json.dumps(dict(x0=0, x1=96, seed=1.5)),
