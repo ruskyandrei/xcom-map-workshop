@@ -50,6 +50,7 @@ The collision: 'shell', thin pieces behind the surface on a simplified line (eac
 collision's tolerance, a point kept in all where any section keeps it) along rows cut by that tolerance, as thick as
 the collision says or, with a thickness, as the surface and its lining; 'solid', each row's section filled (the first
 section's convex pieces, carried to every section). Openings: 'shell' leaves them out; 'solid' keeps its pieces whole."""
+import itertools
 import math
 
 import made_shell_opening as opening
@@ -141,6 +142,105 @@ def check(part, skins, what):
 def _scale(section):
     s = section.get('scale', 1.0)
     return (float(s), float(s)) if isinstance(s, (int, float)) else (float(s[0]), float(s[1]))
+
+
+def size(part, at, rows=None):
+    """What the loft comes to, from its numbers with nothing made (made_shell.limits_problem, before they are
+    checked): dict(triangles, pieces, points, area) as made_shell_sweep.size gives them, `pairs` of sections, and
+    `rows`: the rows along taken for them, each pair of sections its most (MAX_STEPS) unless `rows` gives them
+    (exact_rows')."""
+    secs = [s for s in part.get('sections') if isinstance(s, dict)] if isinstance(part.get('sections'), list) else []
+    closed = bool(part.get('closed'))
+    openings = part.get('openings') if isinstance(part.get('openings'), list) else []
+    counts, places, lengths, reaches = [], [], [], []
+    for s in secs:
+        pts = s.get('points') if isinstance(s.get('points'), list) else []
+        if _free(s):
+            three = [q for q in (prof.numbers(p, 3) for p in pts) if q]
+            n = len(three)
+            counts.append([1] * (n if closed else max(n - 1, 0)))
+            c = _centre(three) if three else (0.0, 0.0, 0.0)
+            places.append(c)
+            lengths.append(sum(math.dist(three[k], three[(k + 1) % n]) for k in range(n if closed else n - 1)) if n > 1
+                           else 0.0)
+            reaches.append(max([math.dist(q, c) for q in three] or [0.0]))
+            continue
+        sc = s.get('scale', 1.0)
+        su = max([abs(float(v)) for v in (sc if isinstance(sc, list) else [sc]) if prof._num(v)] or [1.0])
+        line = prof.line_size(pts, closed, at['lines'] / su if su > 0 else 1e9)
+        counts.append(line['chords'])
+        places.append(prof.numbers(s.get('at'), 3) or (0.0, 0.0, 0.0))
+        lengths.append(line['length'] * su)
+        reaches.append(max(abs(v) for v in line['box']) * su if line['box'] else 0.0)
+    # (each stretch's most in any section; sections of different counts, which its check refuses, each taken whole)
+    across = sum(max(c) for c in itertools.zip_longest(*counts, fillvalue=0)) if counts else 0
+    across += 2 * len(openings)
+    lined = 'thickness' in part
+    if lined:
+        across = 2 * across + 2
+    pairs = max(len(secs) - 1, 0)
+    if rows is None:
+        rows = dict(drawn=pairs * MAX_STEPS, collision=pairs * MAX_STEPS)
+    tris = 2 * (rows['drawn'] + 1 + 2 * len(openings)) * across * (2 if part.get('sides') == 2 else 1)
+    tris += 4 * len(openings) * (across + rows['drawn']) + 2 * 2 * (across + 2)
+    if 'area' in rows:          # (its lining's among its edges there)
+        area = rows['area'] * (2 if part.get('sides') == 2 else 1)
+    else:
+        area = sum((math.dist(places[k], places[k + 1]) + reaches[k] + reaches[k + 1]) * max(lengths[k], lengths[k + 1])
+                   for k in range(pairs)) * (2 if lined or part.get('sides') == 2 else 1)
+    pieces = 0.0
+    if at['mode'] == 'land' and not closed:
+        pieces = pairs
+    elif at['mode'] not in ('none', 'given'):
+        # (a point kept in every section where any section's simplified line keeps it: exact_rows counts them; else
+        # every section's kept)
+        kept = rows.get('kept')
+        if kept is None:
+            each = []
+            for s in secs:
+                pts = s.get('points') if isinstance(s.get('points'), list) else []
+                sc = s.get('scale', 1.0)
+                su = max([abs(float(v)) for v in (sc if isinstance(sc, list) else [sc]) if prof._num(v)] or [1.0])
+                got = None if _free(s) else prof.kept_points(pts, closed, max(at['collision'], 1.0) / su if su > 0
+                                                              else 1e9, at['collision'], at['chords'])
+                each.append((len(pts) if _free(s) else across) if got is None else got)
+            kept = sum(each)
+        pieces = (rows['collision'] + 1 + 2 * len(openings)) * (min(kept, across) + 2 * len(openings) + 2)
+    return dict(triangles=tris, pieces=pieces, points=across, area=area, rows=rows, pairs=pairs)
+
+
+CURVED = 1.2        # exact_rows: a loft's surface taken as this much more than the straight one between its sections
+
+
+def exact_rows(part, at):
+    """The rows along the loft as drawn and as its collision cuts them, worked out on its sections as the loft places
+    them (Loft without its rows, and its Curve's steps: each section's points made, no row), about its area (the
+    straight surface between its sections, CURVED more) and how many points of its sections its collision keeps
+    (collision's own rule): dict(drawn, collision, area, kept?). For a loft whose numbers are checked."""
+    lf = Loft(part, (), at['tolerance'], at['max_run'], rows=False)
+    out = {}
+    if at['collision']:
+        prepared = _prepared(part)
+        closed = bool(prepared.get('closed'))
+        built = prof.expand_sections(_lines(prepared), closed, _tolerances(prepared, max(at['collision'], 1.0)))
+        kept = set()
+        for line in (prof.points_of(e, closed) for e, _ in built):
+            index = {p: i for i, p in enumerate(line)}
+            kept |= {index[p] for p in outline.simplify(line, at['collision'], closed) if p in index}
+        out['kept'] = len(kept) + 2
+    pairs = range(len(lf.curve.pts) - 1)
+    for key, tolerance in (('drawn', at['tolerance']), ('collision', at['collision'] or at['tolerance'])):
+        out[key] = sum(lf.curve.steps(k, tolerance, at['max_run']) for k in pairs)
+    def triangle(p, q, r):
+        n = _cross(_sub(q, p), _sub(r, p))
+        return math.sqrt(_dot(n, n)) / 2
+    area = 0.0
+    for k in pairs:
+        A, B = lf.curve.pts[k], lf.curve.pts[k + 1]
+        for a, b in lf.index:
+            area += triangle(A[a], A[b], B[b]) + triangle(A[a], B[b], B[a])
+    out['area'] = area * CURVED
+    return out
 
 
 # ---------------------------------------------------------------------------------------------------- free sections
@@ -416,9 +516,9 @@ class Curve:
 # ---------------------------------------------------------------------------------------------------- the surface
 class Loft:
     """A loft made ready (the module's notes): its sections' lines expanded alike, split at its openings and lined,
-    each point's place at each row, and the rows' places along."""
+    each point's place at each row, and the rows' places along (`rows` False: its sections and its curve alone)."""
 
-    def __init__(self, part, skins, tolerance, max_run=None):
+    def __init__(self, part, skins, tolerance, max_run=None, rows=True):
         part = _prepared(part)
         secs = part['sections']
         self.closed = bool(part.get('closed'))
@@ -464,6 +564,8 @@ class Loft:
             self.flat.append(two)
             pts.append([place(p) for p in two])
         self.curve = Curve(pts, self.creases)
+        if not rows:
+            return
         self.rows = self.curve.rows(tolerance, max_run, opening.s_values(self.openings))
         self.s = [r['s'] for r in self.rows]
         self.P = [r['pts'] for r in self.rows]

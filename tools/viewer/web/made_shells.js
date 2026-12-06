@@ -82,8 +82,18 @@ export function shellBox(shell) {
       const r = Math.max(Math.abs(lo2[0]), Math.abs(hi2[0]));
       for (const x of [-r, r]) for (const y of [-r, r]) for (const z of [lo2[1], hi2[1]]) corners.push([x, y, z]);
     } else if (part.kind === 'loft') {
-      // (each section's box in its own plane, placed, scaled and turned as it is: the curve between stays near them)
+      // (each section's box in its own plane, placed, scaled and turned as it is: the curve between stays near them; a
+      // free section's points stand in the part's frame itself, [x, y, z], in no plane: made_shell_loft.py, review
+      // finding 21)
       for (const s of part.sections ?? []) {
+        if (s?.free) {
+          const pts = s.points ?? [];
+          if (!pts.length) continue;
+          const span = Math.max(1, ...[0, 1, 2].map(k => Math.max(...pts.map(p => p[k] ?? 0)) - Math.min(...pts.map(p => p[k] ?? 0))));
+          const pad = (part.thickness ?? 0) + 0.1 * span;
+          for (const p of pts) for (const d of [-pad, pad]) corners.push([0, 1, 2].map(k => (p[k] ?? 0) + d));
+          continue;
+        }
         const [lo2, hi2] = flatBox(s.points, part.thickness, 0.1);
         const sc = Array.isArray(s.scale) ? s.scale : [s.scale ?? 1, s.scale ?? 1];
         const m = ROT(s.turn), at = s.at ?? [0, 0, 0];
@@ -103,6 +113,15 @@ export function shellBox(shell) {
   return [lo[0], hi[0], lo[1], hi[1], lo[2], hi[2]];
 }
 
+/** Whether a made shape is a deck (made_cursors.is_deck's twin): its request `generated` of the structure role, its
+ * record's `flags` turning its floor on (a structure is no floor by default), so it brings cursor floors of its own over
+ * its box, as a made floor does (made shells plan, 6.4, 6.5; review finding 8). */
+export function isShellDeck(generated, flags) {
+  // (a shape that collides with nothing, collision mode 'none', is no floor and no deck whatever its flags)
+  return generated?.kind === 'shell' && (generated.shell?.role ?? 'structure') === 'structure' && flags?.floor === true
+    && generated.shell?.collision?.mode !== 'none';
+}
+
 /** A box [x0, x1, y0, y1, z0, z1] as the scene's mesh bounds ([centre x, y, z, half x, y, z, radius]). */
 export function boundsOf(box) {
   const h = [0, 1, 2].map(k => (box[2 * k + 1] - box[2 * k]) / 2);
@@ -115,6 +134,17 @@ export function skinMaterials(shell, materials, fallback) {
   const byName = new Map();
   for (const [id, m] of Object.entries(materials ?? {})) if (m?.name) byName.set(m.name.toLowerCase(), id);
   return (shell?.skins ?? []).map(s => byName.get(String(s?.look?.material ?? '').toLowerCase()) ?? fallback);
+}
+
+/** The most materials one request asks of a map (library.py MATERIALS_MOST, which refuses a longer list whole;
+ * pinned in tests/twin_constants.json, review finding 22). */
+export const MATERIALS_MOST = 64;
+
+/** A list cut into runs of at most `most` (a map's missing materials asked MATERIALS_MOST at a time). */
+export function inChunks(list, most = MATERIALS_MOST) {
+  const out = [];
+  for (let k = 0; k < list.length; k += most) out.push(list.slice(k, k + most));
+  return out;
 }
 
 /** What the scene lacks to draw some shapes' skins in their own materials, a map at a time: [{ package, names }], each

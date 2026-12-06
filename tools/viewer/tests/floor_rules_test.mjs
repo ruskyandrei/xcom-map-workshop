@@ -5,8 +5,39 @@
 // walking height and the building for a floor; a made floor's tiles in words, and whether a slab is turned.
 // Run: node tools/viewer/tests/floor_rules_test.mjs
 import assert from 'node:assert/strict';
-import { buildingWithFloor, changedTiles, classifyFloors, floorIndex, floorStamps, floorUnder, levelHeight, nearestLevel, ownedFloors, slabTileWords,
+import { buildingWithFloor, changedTiles, classifyFloors, floorIndex, floorStamps, floorUnder, levelHeight, listCollides, madeShapeListings, nearestLevel, ownedFloors, slabTileWords,
          slabTurned, stampSignature, storeyHeight, worldBox } from '../web/floors.js';
+
+// a made shape in the map's own buildings the project leaves as they are (the Build's list_made_walls; review finding
+// 14): a structure by the rule from its own box, the ground role in none, an edited building's listing the project's
+{
+  const house = { id: '7', floors: [{ boxes: [{ min: [0, 0, 0], max: [960, 960, 192] }] }, { boxes: [{ min: [0, 0, 192], max: [960, 960, 384] }] }] };
+  const low = [100, 200, 100, 200, 0, 100], tall = [100, 200, 100, 200, 0, 300], none = new Set();
+  assert.deepEqual(madeShapeListings({ skins: [] }, low, [house], none, true, false), [{ building: '7', floor: 0, cutdownFloor: 0 }]);
+  assert.deepEqual(madeShapeListings({ role: 'structure' }, tall, [house], none, true, false),
+                   [{ building: '7', floor: 0, cutdownFloor: 0 }, { building: '7', floor: 1, cutdownFloor: 0 }]);
+  assert.deepEqual(madeShapeListings({}, tall, [house], none, true, true), [{ building: '7', floor: 0, cutdownFloor: 1 }]);
+  assert.deepEqual(madeShapeListings({ role: 'ground' }, low, [house], none, true, false), []);
+  assert.deepEqual(madeShapeListings({}, low, [house], new Set(['7']), true, false), []);
+  assert.deepEqual(madeShapeListings({}, low, [house], none, false, false), []);
+  assert.deepEqual(madeShapeListings({}, [2000, 2100, 0, 100, 0, 100], [house], none, true, false), []);
+  assert.deepEqual(madeShapeListings({}, null, [house], none, true, false), []);
+
+  // (review finding 11c) a made shape collides for the rule by its own collision mode, whatever its donor; any other
+  // piece by its donor's record. The answers are the Build's buildings.rule's for the same boxes and floors (worked out
+  // once in Python, its `collides` the shape's): a colliding shape on a donor that collides with nothing [(0, 0)], a
+  // shape of mode none on a colliding donor [], an older kind on a donor that collides with nothing [], and the
+  // shape of mode none listed with its floor (forced) [(0, 0)]
+  const shape = mode => ({ kind: 'shell', version: 1, shell: { skins: [], parts: [], ...(mode ? { collision: { mode } } : {}) } });
+  const listedFor = (generated, donorCollides, forced = false) =>
+    madeShapeListings(generated.shell ?? {}, low, [house], none, listCollides(generated, donorCollides) || forced, false);
+  assert.deepEqual(listedFor(shape(null), false), [{ building: '7', floor: 0, cutdownFloor: 0 }]);
+  assert.deepEqual(listedFor(shape('solid'), false), [{ building: '7', floor: 0, cutdownFloor: 0 }]);
+  assert.deepEqual(listedFor(shape('none'), true), []);
+  assert.deepEqual(listedFor(shape('none'), true, true), [{ building: '7', floor: 0, cutdownFloor: 0 }]);
+  assert.deepEqual([listCollides({ kind: 'fracWall', version: 5, wall: {} }, false), listCollides({ kind: 'ground' }, undefined),
+                    listCollides(null, false), listCollides(undefined, undefined)], [false, true, false, true]);
+}
 
 // boxes [x0, y0, z0, x1, y1, z1]
 const kinds = classifyFloors([

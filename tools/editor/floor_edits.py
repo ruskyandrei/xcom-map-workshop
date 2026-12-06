@@ -91,9 +91,11 @@ class FloorEdits:
 
     def with_made_slabs(self, storeys, grid_box):
         """The cursor's floors `storeys` [(floor, box)] with the made floors' and roofs' own over their footprints, as
-        the Build gives them (made_cursors.storeys; M5b), and the buildings' whose floors are the cursor's over theirs
+        the Build gives them (made_cursors.storeys; M5b), the made shapes' that are decks over theirs (made_slab_boxes:
+        a deck alone brings them, review finding 8), and the buildings' whose floors are the cursor's over theirs
         (cursor_areas)."""
-        slabs = self.c.made_edits.made_slab_boxes() if self.c.made_edits.slabs else []
+        made = self.c.made_edits
+        slabs = made.made_slab_boxes() if made.slabs or made.decks else []
         areas = self.cursor_areas()
         if not slabs and not areas:
             return storeys

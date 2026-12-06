@@ -789,11 +789,17 @@ def turned_prefab(doc, q):
     for p in out['pieces']:
         x, y = p['location'][0], p['location'][1]
         if (p.get('template') or {}).get('kind') == 'cover' and p.get('cover'):
-            sx, sy = p['cover']['size']
+            cover = p['cover']
+            # (units as the handles size it, or an older record of whole tiles: width along x, length along y;
+            # prefabs.check_piece takes both)
+            units = 'size' in cover
+            sx, sy = cover['size'] if units else (cover['width'] * TILE, cover['length'] * TILE)
             corners = [turn_point(x + a, y + b, q, w, d) for a in (0, sx) for b in (0, sy)]
             p['location'] = [min(c[0] for c in corners), min(c[1] for c in corners), p['location'][2]]
-            if q % 2:
-                p['cover']['size'] = [sy, sx]
+            if q % 2 and units:
+                cover['size'] = [sy, sx]
+            elif q % 2:
+                cover['width'], cover['length'] = cover['length'], cover['width']
             continue
         nx, ny = turn_point(x, y, q, w, d)
         p['location'] = [round(nx, 4), round(ny, 4), p['location'][2]]

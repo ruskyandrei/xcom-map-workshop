@@ -993,7 +993,9 @@ def _make_piece(cache, actor, shared, path, digest, generation, folder, record):
 
 # ---------------------------------------------------------------------------------------------------- materials
 MATERIAL_VERSION = 1    # a material's record as materials() keeps it
-MATERIALS_MOST = 64     # materials asked of a map at once
+MATERIALS_MOST = 64     # materials asked of a map at once (web/made_shells.js asks no more: tests/twin_constants.json)
+# the longest material path asked: a made shape's texts are held to the same (made_edits.SHELL_TEXT, test_library)
+MATERIAL_TEXT = 400
 MATERIAL_PATH = re.compile(r'[A-Za-z0-9_]+(\.[A-Za-z0-9_-]+)+')
 
 
@@ -1009,7 +1011,7 @@ def materials(cache, game, package, names, shared=None):
     if not NAME.fullmatch(package):
         raise ProjectError(400, 'Materials are asked of a map by its name.')
     if not (isinstance(names, list) and 0 < len(names) <= MATERIALS_MOST
-            and all(isinstance(n, str) and len(n) <= 400 and MATERIAL_PATH.fullmatch(n) for n in names)):
+            and all(isinstance(n, str) and len(n) <= MATERIAL_TEXT and MATERIAL_PATH.fullmatch(n) for n in names)):
         raise ProjectError(400, "Send the materials' paths (Package.Group.Name), 1 to %d of them." % MATERIALS_MOST)
     shared = {} if shared is None else shared
     path = donor_path(game, package, shared, 'the materials come')

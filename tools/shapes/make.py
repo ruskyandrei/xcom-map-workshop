@@ -1010,13 +1010,18 @@ def _cut_part(part, c, where, span=None):
     else:
         raise MakeError('%s: a %s part is cut by hand' % (where, kind))
     profile = part['profile']
+    line_pts = prof.dense(profile['points'], bool(profile.get('closed')), 1.0)
+    if profile.get('closed'):
+        line_pts = line_pts + [line_pts[0]]     # (its closing stretch, where t goes on to)
     for o in part.get('openings') or []:
-        line_pts = prof.dense(profile['points'], bool(profile.get('closed')), 1.0)
+        # the opening's height: the stretch of each chord from t0 to t1, not the chord's ends
         acc, vs = 0.0, []
         for a, b in zip(line_pts, line_pts[1:]):
-            if o['t0'] <= acc + math.dist(a, b) and acc <= o['t1']:
-                vs += [a[1] * scale + base, b[1] * scale + base]
-            acc += math.dist(a, b)
+            length = math.dist(a, b)
+            t_a, t_b = max(float(o['t0']), acc), min(float(o['t1']), acc + length)
+            if length > 1e-12 and t_a <= t_b:
+                vs += [(a[1] + (b[1] - a[1]) * (t - acc) / length) * scale + base for t in (t_a, t_b)]
+            acc += length
         if vs and min(vs) < c < max(vs):
             raise MakeError('%s: the cut at %g crosses an opening' % (where, c))
     below, above = split_line(profile['points'], bool(profile.get('closed')), (c - base) / scale)
@@ -1033,6 +1038,41 @@ def _cut_part(part, c, where, span=None):
             side.append(p2)
         out.append(side)
     return out[0], out[1]
+
+
+def _cut_given(collision, c):
+    """A shape's hand-written collision (mode 'given', made_shell.solids: boxes [x0, x1, y0, y1, z0, z1] and hulls of
+    points, in the record's frame) cut at the height c of that frame: (the lower record's collision, the upper's,
+    notes). Each solid goes to the side it lies on; a box the cut crosses is split at it; a hull it crosses is refused
+    (MakeError: no one set of its points is each side's). A side left with no solids has mode 'none'. Other modes are
+    made from the parts, so they go with them: (collision, collision, [])."""
+    if not (isinstance(collision, dict) and collision.get('mode') == 'given'):
+        return collision, collision, []
+    sides = ([], [])
+    for k, s in enumerate(collision.get('solids') or []):
+        if 'box' in s:
+            z0, z1 = float(s['box'][4]), float(s['box'][5])
+        else:
+            z0, z1 = min(float(p[2]) for p in s['hull']), max(float(p[2]) for p in s['hull'])
+        if z1 <= c + 1e-6:
+            sides[0].append(copy.deepcopy(s))
+        elif z0 >= c - 1e-6:
+            sides[1].append(copy.deepcopy(s))
+        elif 'box' in s:
+            sides[0].append(dict(box=list(s['box'][:5]) + [round(c, 6)]))
+            sides[1].append(dict(box=list(s['box'][:4]) + [round(c, 6), s['box'][5]]))
+        else:
+            raise MakeError('collision solid %d (a hull from %g to %g) straddles the cut at %g: a hull is not cut here; '
+                            'give it as two hulls (or boxes) that meet at the cut, each wholly on one side' % (k, z0, z1, c))
+    out, notes = [], []
+    for name, solids in zip(('lower', 'upper'), sides):
+        rest = {key: v for key, v in collision.items() if key != 'solids'}
+        if solids:
+            out.append(dict(rest, solids=solids))
+        else:
+            out.append(dict(rest, mode='none'))
+            notes.append('the %s record has none of the given collision solids: its collision is mode none' % name)
+    return out[0], out[1], notes
 
 
 def _openings_on(openings, profile, run, tolerance=1.0):
@@ -1082,10 +1122,12 @@ def cut_for_floors(shell, floors, location=(0.0, 0.0, 0.0), yaw=0.0, height=None
     their t counted from that side's own profile (a storey's windows stay in its wall). A sweep scaled alike all along
     its path is cut as a plain one; one scaled differently along it (a swelling hull) goes whole to the side it lies
     on, and a cut that crosses it is refused, saying why (_cut_part: no one line of its profile is a level cut).
+    Hand-written collision (mode 'given') goes solid by solid with the side it lies on, a box the cut crosses split at
+    it (_cut_given).
 
     Returns dict(ok, height, range [lowest, past highest], lower, upper (each shell numbers), lists {lower, upper}:
     the floors each is listed on by the rule, notes); ok False with `reason` where no height serves (the boxes leave
-    none, a part can't be cut by a level line, the cut would cross an opening), nothing cut."""
+    none, a part can't be cut by a level line, the cut would cross an opening or a given hull), nothing cut."""
     def box_of(numbers):
         return _yaw_box(made_shell.local_box(numbers), location, yaw)
     whole = box_of(shell)
@@ -1148,12 +1190,16 @@ def cut_for_floors(shell, floors, location=(0.0, 0.0, 0.0), yaw=0.0, height=None
             b, a = _cut_part(part, c_local, 'part %d' % k, span=lambda part=part: span_of(part))
             lower_parts += b
             upper_parts += a
+        lower_collision, upper_collision, given_notes = _cut_given(shell.get('collision'), c_local)
     except MakeError as error:
         return dict(ok=False, reason=str(error), range=[least, most])
     if not lower_parts or not upper_parts:
         return dict(ok=False, reason='the cut at %.1f leaves nothing on one side' % c, range=[least, most])
     lower = dict(copy.deepcopy(shell), parts=lower_parts)
     upper = dict(copy.deepcopy(shell), parts=upper_parts)
+    if 'collision' in shell:
+        lower['collision'], upper['collision'] = copy.deepcopy(lower_collision), copy.deepcopy(upper_collision)
+    notes += given_notes
     lists = dict(lower=touched(box_of(lower), floors, margin, slack), upper=touched(box_of(upper), floors, margin, slack))
     if lists['upper'] != [top_floor]:
         return dict(ok=False, reason='cut at %.1f the upper record is still on floors %s, not floor %d alone'

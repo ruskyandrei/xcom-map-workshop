@@ -2412,7 +2412,10 @@ def list_made_walls(g, p, walls, replaced=None):
         boxes = [[list(x['min']) + list(x['max']) for x in f['volumes']] for f in floors]
         lists = None
         for w in walls:
-            listed = building_tools.rule(p, w['original'], w['box'], boxes)
+            # (a made shape collides as its collision mode says, whatever its donor: frac_walls' record's `collides`; the
+            # older kinds are tested by their donor, as they were)
+            listed = building_tools.rule(p, w['original'], w['box'], boxes,
+                                         collides=w['collides'] if w.get('kind') == 'shell' else None)
             if not listed:
                 continue
             if lists is None:
@@ -2852,7 +2855,7 @@ def set_struct_bool(walker, g, data, start, outer, struct_name, field, value):
     return data, 'struct added'
 
 
-def set_roles(g, p, source, index, request, known=None, label=None, made=None):
+def set_roles(g, p, source, index, request, known=None, label=None, made=None, shell=None):
     """A piece's flags (piece flags plan, 3.2) written on the export `index` of the map being built: the source actor
     `source` (the same export for a piece of the map left where it stands, the original for a copy) has its settings
     resolved from the package (piece_flags.resolve: the actor, its archetypes in the map, the class default), with
@@ -2862,11 +2865,12 @@ def set_roles(g, p, source, index, request, known=None, label=None, made=None):
     archetype or a component, and the bytes after the properties (the actor's native tail) stay as they were. A
     request that a prop's gate makes ambiguous here is refused (nothing written). made: the generated kind of a piece
     made from numbers, planned on what the Build makes of its donor (piece_flags.made_settings: a ground shape's
-    class, retyped later by frac_walls, and ground_collision's writes). Returns the manifest's record."""
+    class, retyped later by frac_walls, and ground_collision's writes; `shell`, a made shape's numbers, whose ground
+    role takes them too). Returns the manifest's record."""
     import native_lights
     import piece_flags
     r = piece_flags.resolve(p, source)
-    cls, raw, sources = piece_flags.made_settings(r['cls'], r['raw'], r['source'], made) if made else \
+    cls, raw, sources = piece_flags.made_settings(r['cls'], r['raw'], r['source'], made, shell) if made else \
         (r['cls'], dict(r['raw']), dict(r['source']))
     for k, v in (known or {}).items():
         if k in raw:
@@ -3609,8 +3613,10 @@ def clone_copies(st):
         # the play area, gets its collision on: it is floor there, as the map's own floor pieces are (F-100)
         walked = set()
         for c, ai, location, rotation, _, size in members:
-            # (collides: the export's rule, which the page reads, F-289)
-            if p.cls(ai) not in SCENERY_CLASSES or collides(p, ai) or not has_mesh(p, ai):
+            # (collides: the export's rule, which the page reads, F-289; a made shape's collision and floor are its own,
+            # its collision mode's and its flags', whatever its donor: below)
+            if p.cls(ai) not in SCENERY_CLASSES or collides(p, ai) or not has_mesh(p, ai) \
+                    or (c.get('generated') or {}).get('kind') == 'shell':
                 continue
             # (the user's Floor off gives way to nothing: such a copy keeps its collision off, piece flags plan 6.2;
             # the editor shows the Floor on for such a copy until it is turned off)
@@ -3630,18 +3636,18 @@ def clone_copies(st):
                     print('    %s: a ground shape on %s, which saves its collision or cover off: on for the shape (%s)'
                           % (c.get('label') or c['actor'], p.name(ai).split('.')[-1], ', '.join(changed)))
         # made shapes (made shells plan, 6.4): the ground role collides as a ground shape does; the structure role
-        # collides with its floor off (its flags, below, written always); collision mode 'none' collides with nothing
+        # collides with its floor off (its flags, below, written always); collision mode 'none' collides with nothing,
+        # whatever its role (piece_flags.shell_ground and shell_collides say the same to the flags)
         for c, ai, location, rotation, *_ in members:
             gen = c.get('generated') or {}
             if gen.get('kind') != 'shell':
                 continue
             mapping = infos[[m[1] for m in members].index(ai)]['mapping']
-            import made_shell
-            if made_shell.role_of(gen['shell']) == 'ground':
+            if piece_flags.shell_ground(gen['shell']):
                 ground_collision(g, p, ai, mapping)
                 walked.add(ai)
             else:
-                shell_collision(g, p, ai, mapping, collides=made_shell.collision_mode(gen['shell']) != 'none')
+                shell_collision(g, p, ai, mapping, collides=piece_flags.shell_collides(gen['shell']))
         # a made piece draws a mesh of its own, so its copy is shown whatever its donor was: the blank stage's floor
         # plates, which a made shape may take as its donor, are hidden by its equipping (shell.py --hide-ground), and
         # the S0 game check found its made shapes hidden with them
@@ -3653,11 +3659,11 @@ def clone_copies(st):
         for (c, ai, *_), info in zip(members, infos):
             kind = (c.get('generated') or {}).get('kind')
             if kind == 'shell':
-                # (a made shape's flags are written always: its role's defaults, the copy's own over them)
-                import piece_flags
+                # (a made shape's flags are written always: its role's defaults, the copy's own over them, planned on
+                # what the Build made of its donor, ground_collision's writes on one of the ground role among them)
                 request = dict(piece_flags.shell_roles(c['generated']['shell']), **(c.get('flags') or {}))
                 flag_copies.append(set_roles(g, p, ai, info['actor'], request, label=c.get('label') or c['actor'],
-                                             made=kind))
+                                             made=kind, shell=c['generated']['shell']))
                 continue
             if c.get('flags'):
                 flag_copies.append(set_roles(g, p, ai, info['actor'], c['flags'],
@@ -3677,9 +3683,11 @@ def clone_copies(st):
                                                           label=c.get('label') or c['actor'], light=not bake),
                                          copy=info['actor']))
         # (a piece that touches no tile, a sky dome 127,000 units across, changes none: seeding the whole grid under it
-        # only made the game re-check every tile, F-93)
+        # only made the game re-check every tile, F-93; a made shape that collides touches them whatever its donor)
         box = None
         if tiles and any(touches_tiles(p, ai, (c.get('flags') or {}).get('walking')) or ai in walked
+                         or ((c.get('generated') or {}).get('kind') == 'shell'
+                             and piece_flags.shell_collides(c['generated']['shell']))
                          for c, ai, *_ in members):
             box = assembly_box(p, [(ai, loc, rot, size) for _, ai, loc, rot, _, size in members])
             # a generated wall (frac_walls.py) stands in its own box, not its donor's
@@ -3917,12 +3925,15 @@ def edit_buildings(st):
                       if i > 0 and i not in gone and p.exports[i - 1]['outer'] == level_index
                       and not p.effective(i, 'bHidden', False)]
         made_boxes = {r['copy']: r['box'] for r in generated_records if r['kind'] in ('fracWall', 'fracSlab', 'ground', 'shell')}
-        # (a made shape of the ground role is in no building's floors: made shells plan, 6.8)
+        # (a made shape of the ground role is in no building's floors: made shells plan, 6.8; one of the structure role
+        # is listed by its own collision, not its donor's: buildings.rule's `collides`)
         land = {r['copy'] for r in generated_records if r['kind'] == 'shell' and r.get('role') == 'ground'}
+        shaped = {r['copy']: r['collides'] for r in generated_records if r['kind'] == 'shell'}
         candidates += [dict(actor=copy, source=original, location=after[0], rotation=after[1], label=m['label'],
                             name='copy of ' + p.name(original).split('.')[-1],
                             **({'sizeBy': after[2]} if after[2] is not None else {}),
                             **({'box': made_boxes[copy]} if copy in made_boxes else {}),
+                            **({'collides': shaped[copy]} if copy in shaped else {}),
                             **({'forced': True} if m.get('hidesWithFloor') else {}))
                        for m, (original, copy, _, after, _) in zip(made, poses) if copy not in land]
         if buildings:
@@ -4099,8 +4110,10 @@ def floors_and_cursors(st):
     cursor_record, cursor_clones = None, []
     import made_cursors
     areas = made_cursors.build_areas(st.buildings)
-    if areas or any(r['kind'] == 'fracSlab' for r in generated_records):
-        made_slabs = made_cursors.build_slabs(p, generated_records, st.copies)
+    # (a made floor, or a made shape that is a deck, made_cursors.is_deck, alone is enough: build_slabs gives the
+    # floors of both, and a deck with no made floor beside it brought none)
+    made_slabs = made_cursors.build_slabs(p, generated_records, st.copies)
+    if areas or made_slabs:
         cursor_record, cursor_clones = made_cursors.apply(g, p, made_slabs, areas)
         if cursor_record:
             print("    the made floors' and buildings' cursor floors: %d of the map's cursor volumes taken out (%s), %d made "

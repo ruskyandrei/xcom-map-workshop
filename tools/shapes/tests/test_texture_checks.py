@@ -230,5 +230,46 @@ class Texels(unittest.TestCase):
         self.assertAlmostEqual(numbers['game']['p50'], 0.1, places=6)
 
 
+class Unbaked(unittest.TestCase):
+    """The L checks on a build whose lighting was not baked, and a check that can't find its input."""
+
+    def test_a_quick_build_of_a_map_says_so_in_its_manifest(self):
+        import json
+        import tempfile
+        import types
+        with tempfile.TemporaryDirectory() as folder:
+            cooked = Path(folder) / 'Variant' / 'CookedPCConsole'
+            cooked.mkdir(parents=True)
+            upk = cooked / 'Variant.upk'
+            upk.write_bytes(b'')
+            target = types.SimpleNamespace(source=dict(built=str(upk)))
+            self.assertTrue(tc.baked(target))               # (no manifest: a map is taken as baked)
+            for quick in (True, False):
+                (cooked.parent / 'manifest.json').write_text(json.dumps(dict(quick=quick)), encoding='utf-8')
+                self.assertEqual(tc.baked(target), not quick)
+
+    def test_a_check_that_cannot_find_its_input_is_skipped_with_a_line_and_the_rest_run(self):
+        import types
+        from unittest import mock
+        made = quad(0, 0, 100, 100)
+        scene = scene_of([('made', True, made, 5, mapped(made, 100, 100), mapped(made, 10, 10))])
+        target = types.SimpleNamespace(scene=scene, own=[0], p=None, notes=[], source=None)
+
+        def missing(*_):
+            raise FileNotFoundError('<cache>/Variant_Lighting.tfc')
+        found = check.Finding('L1', check.JUDGE, 'a chart')
+        with mock.patch.object(tc, 'l3_seams', missing), mock.patch.object(tc, 'l1_charts', lambda *a: ([found], {})):
+            got, numbers = tc.run(target, None, [], dict(baked=True), lambda c: c in ('L1', 'L3', 'T4'))
+        self.assertEqual(got, [found])
+        self.assertIn('T4', numbers)
+        self.assertIn('not found', numbers['L3']['skipped'])
+        self.assertTrue(any(n.startswith('L3 skipped') for n in target.notes), target.notes)
+        # an unbaked build skips L1 to L3 with a line too
+        target.notes = []
+        _, numbers = tc.run(target, None, [], dict(baked=False), lambda c: c in ('L1', 'L3'))
+        self.assertEqual(set(numbers['L1']), {'skipped'})
+        self.assertEqual(len(target.notes), 1)
+
+
 if __name__ == '__main__':
     unittest.main()

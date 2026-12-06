@@ -13,6 +13,7 @@
 import { POSE_SLACK, moveParts, turned } from './poserule.js';
 import { LEVEL as STOREY, QUARTER } from './constants.js';
 import { plural } from './dom_words.js';
+import { shellCollides } from './piece_flags.js';
 
 const FLAT = 48;        // units: a floor piece is at most this tall
 const THIN = 8;         // units: a decoration (rug, plate) is at most this thick
@@ -587,6 +588,29 @@ export function ruleListing(floors, mask) {
   if (!floors.length) return [];
   if (mask && floors.length > 1) return [{ floor: Math.min(...floors), cutdownFloor: Math.max(...floors) }];
   return [...floors].sort((a, b) => a - b).map(floor => ({ floor, cutdownFloor: 0 }));
+}
+/** Whether a piece collides for the game editor's rule (the Build's buildings.rule and its `collides`): a made shape by
+ *  its own collision mode, whatever its donor (piece_flags.js shellCollides; review finding 11c), any other piece by its
+ *  export record's (`sourceCollides`, a copy's its donor's; false: it collides with nothing). `generated`: a copy's made
+ *  request, or none. The cutout mask stays the donor's component's (`cutout`), as the Build's rule reads it. */
+export function listCollides(generated, sourceCollides) {
+  return generated?.kind === 'shell' ? shellCollides(generated.shell) : sourceCollides !== false;
+}
+/** Where the map's own buildings that the project leaves as they are list a made shape (the Build's
+ *  native_copy.list_made_walls): one of the structure role by the rule from its own world box `box` [x0, x1, y0, y1, z0,
+ *  z1] (touchedFloors, ruleListing with its cutout `mask`), as a piece placed there would be, never by its donor's
+ *  listings; one of the ground role in none (the made shells plan, 6.8; review finding 14). `buildings`: the export's
+ *  ({ id, floors }); `edited`: the ids of those the project changes or deletes (theirs is the project's listing);
+ *  `listed`: whether the rule lists it at all (it collides, or is listed with its floor though it doesn't: F-148).
+ *  [{ building, floor, cutdownFloor }]. */
+export function madeShapeListings(shell, box, buildings, edited, listed, mask) {
+  if ((shell?.role ?? 'structure') === 'ground' || !box || !listed) return [];
+  const out = [];
+  for (const b of buildings ?? []) {
+    if (edited.has(b.id)) continue;
+    for (const l of ruleListing(touchedFloors(box, b.floors), mask)) out.push({ building: b.id, floor: l.floor, cutdownFloor: l.cutdownFloor });
+  }
+  return out;
 }
 /** A project building's floors as the export has a building's: [{ index, bottom, top, boxes: [{min, max}] }]. */
 export const floorsOf = building => building.floors.map((f, index) => {

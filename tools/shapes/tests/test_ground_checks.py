@@ -89,6 +89,31 @@ class Reading(unittest.TestCase):
         self.assertTrue(g.footprint)
 
 
+class Found(unittest.TestCase):
+    def test_each_placed_copy_is_found_where_it_stands(self):
+        # one made ground placed twice draws one mesh with two actors, the copy at x 1000 first in the map: each
+        # record takes the actor at its own place, not both the first
+        import json
+        import tempfile
+        import geometry
+        numbers = land.record([ROCK], land.plateau(SQUARE, 1, skins=(0, 0)).parts)
+        name = geometry.shell_mesh_names(numbers)[0]
+        generated = dict(kind='shell', version=1, shell=numbers)
+        doc = dict(added=[dict(label='Near', location=[0, 0, 0], generated=generated),
+                          dict(label='Far', location=[1000, 0, 0], generated=generated)])
+        pieces = [geometry.Piece('far', 11, 'XComLevelActor', [geometry.MADE_PACKAGE + name]),
+                  geometry.Piece('near', 12, 'XComLevelActor', [geometry.MADE_PACKAGE + name])]
+        where = {11: [1000.0, 0.0, 0.0], 12: [0.0, 0.0, 0.0]}
+        package = types.SimpleNamespace(effective=lambda a, key, default=None: where[a] if key == 'Location' else default)
+        with tempfile.TemporaryDirectory() as folder:
+            source = Path(folder) / 'project.json'
+            source.write_text(json.dumps(doc), encoding='utf-8')
+            target = types.SimpleNamespace(source=dict(source=str(source)), shift=None, p=package,
+                                           scene=types.SimpleNamespace(pieces=pieces))
+            found = gc.grounds(target)
+        self.assertEqual([(g.label, g.piece, g.actor) for g in found], [('Near', [1], {12}), ('Far', [0], {11})])
+
+
 class Levels(unittest.TestCase):
     def test_every_top_tile_reads_on_its_level(self):
         g = square_ground()

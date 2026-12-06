@@ -22,7 +22,7 @@ import { api as prefabApi } from './prefabs.js';
 import { targetKey } from './project.js';
 import { plural, short } from './dom_words.js';
 import { fromOf } from './piece_records.js';
-import { skinsWanted } from './made_shells.js';
+import { inChunks, MATERIALS_MOST, skinsWanted } from './made_shells.js';
 
 export function createLibraryTemplates({ boundsOf, buildRoot, collisionMesh, effectSource, foreignAssemblies,
                                          lightSource }) {
@@ -176,21 +176,22 @@ export function createLibraryTemplates({ boundsOf, buildRoot, collisionMesh, eff
   // The materials some made shapes' skins name and the page hasn't (made_shells.js skinsWanted), read from their maps
   // (POST /library/materials.json: library.py materials), so a shape is drawn in its own materials whether or not a
   // piece of that map is placed (a prefab made only of made shapes). Read before the shapes are drawn; their meshes then
-  // bind them by name (made_shells.js skinMaterials). A material asked for once is not asked again. Gives what could
-  // not be had, as sentences.
+  // bind them by name (made_shells.js skinMaterials). A material asked for once is not asked again. A map's are asked
+  // MATERIALS_MOST at a time, the most the server takes in one request (review finding 22: 65 refused all 65). Gives
+  // what could not be had, as sentences.
   const skinsAsked = new Map();
   async function loadSkinMaterials(shells) {
     const failed = [];
     await Promise.all(skinsWanted(shells, data?.materials, data?.name).map(async want => {
       const names = want.names.filter(n => !skinsAsked.has(`${want.package}|${n}`.toLowerCase()));
-      if (names.length) {
-        const asked = call('POST', '/library/materials.json', { package: want.package, names },
+      for (const chunk of inChunks(names, MATERIALS_MOST)) {
+        const asked = call('POST', '/library/materials.json', { package: want.package, names: chunk },
                            { fallback: r => `its map could not be read (${r.status})` }).then(answer => {
           for (const [k, t] of Object.entries(answer.textures ?? {})) data.textures[k] ??= { ...t, url: answer.base + t.url };
           for (const [k, m] of Object.entries(answer.materials ?? {})) data.materials[k] ??= m;
           return answer.missing ?? [];
         });
-        for (const n of names) {
+        for (const n of chunk) {
           const key = `${want.package}|${n}`.toLowerCase();
           skinsAsked.set(key, asked);
           asked.catch(() => skinsAsked.delete(key));

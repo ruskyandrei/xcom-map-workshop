@@ -63,6 +63,37 @@ def check(part, skins, what):
         opening.check(part['openings'], what)
 
 
+def size(part, at):
+    """What the turn comes to, from its numbers with nothing made (made_shell.limits_problem, before they are
+    checked): dict(triangles, pieces, points, area) as made_shell_sweep.size gives them."""
+    profile = part.get('profile') if isinstance(part.get('profile'), dict) else {}
+    openings = part.get('openings') if isinstance(part.get('openings'), list) else []
+    closed = bool(profile.get('closed'))
+    line = prof.line_size(profile.get('points'), closed, at['lines'])
+    across = sum(line['chords']) + 2 * len(openings)
+    lined = 'thickness' in profile
+    if lined:
+        across = 2 * across + 2
+    box = line['box'] or [0.0, 0.0, 0.0, 0.0]
+    reach = max(box[1], 0.0)
+    a0 = float(part['from']) if prof._num(part.get('from')) else 0.0
+    a1 = float(part['to']) if prof._num(part.get('to')) else 360.0
+    angle = math.radians(min(abs(a1 - a0), 360.0))
+    steps = prof.arc_bound(max(reach, at['tolerance']), angle, at['tolerance']) + 3 + 2 * len(openings)
+    tris = 2 * steps * across * (2 if profile.get('sides') == 2 else 1) + 4 * len(openings) * (across + steps)
+    tris += 2 * 2 * (across + 2)                    # (its flat ends)
+    area = angle * reach * line['length'] * (2 if lined or profile.get('sides') == 2 else 1)
+    area += 2 * (box[1] - box[0]) * (box[3] - box[2])
+    pieces = 0.0
+    if at['mode'] not in ('none', 'given'):
+        ring = prof.kept_points(profile.get('points'), closed, max(at['collision'], 1.0), at['collision'], at['chords'])
+        if ring is None:
+            ring = sum(prof.line_size(profile.get('points'), closed, max(at['collision'], 1.0))['chords'])
+        ring += 2 * len(openings) + 2
+        pieces = (prof.arc_bound(max(reach, at['collision']), angle, at['collision']) + 3 + 2 * len(openings)) * ring
+    return dict(triangles=tris, pieces=pieces, points=across, area=area)
+
+
 def _span(part):
     a0, a1 = math.radians(float(part.get('from', 0.0))), math.radians(float(part.get('to', 360.0)))
     return a0, a1, (a1 - a0) >= 2 * math.pi - 1e-9

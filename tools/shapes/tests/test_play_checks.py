@@ -166,6 +166,18 @@ class FourTurns(unittest.TestCase):
         # a point light moves but keeps no turn (the Build writes it unturned)
         self.assertEqual((turned['pieces'][2]['location'][:2], turned['pieces'][2]['rotation']), ([144.0, 48.0], [0, 0, 0]))
 
+    def test_an_older_cover_record_of_whole_tiles_turns_as_one_of_units(self):
+        # {width (x), length (y), type, height} in tiles, which the prefab reader still takes: turned as size [288, 96]
+        doc = prefab()
+        doc['pieces'][1]['cover'] = dict(type='low', width=3, length=1, height=2)
+        turned = pc.turned_prefab(doc, 1)
+        self.assertEqual(turned['pieces'][1]['location'][:2], [96.0, 0.0])
+        self.assertEqual(turned['pieces'][1]['cover'], dict(type='low', width=1, length=3, height=2))
+        self.assertEqual(pc.turned_prefab(doc, 2)['pieces'][1]['cover'], doc['pieces'][1]['cover'])
+        for _ in range(3):
+            turned = pc.turned_prefab(turned, 1)
+        self.assertEqual(turned, doc)
+
     def test_four_quarter_turns_come_back(self):
         doc = prefab()
         turned = doc

@@ -505,6 +505,78 @@ def check(part, skins, what):
         opening.check(part['openings'], what)
 
 
+def stations(path, tolerance, max_run, splits=0):
+    """At most how many runs the path is made into (Path's: its points, each rounded corner's arc, each run longer
+    than `max_run` cut, `splits` points added), and its length, from its numbers with nothing made; a point that is not
+    three numbers passed over."""
+    path = path if isinstance(path, dict) else {}
+    raw = path.get('points') if isinstance(path.get('points'), list) else []
+    pts = [(q, p[3] if len(p) > 3 and isinstance(p[3], dict) else {}) for p in raw for q in [prof.numbers(p, 3)] if q]
+    closed = bool(path.get('closed'))
+    n = len(pts)
+    length = sum(math.dist(pts[k][0], pts[(k + 1) % n][0]) for k in range(n if closed else n - 1)) if n > 1 else 0.0
+    count = n + splits + (length / max_run if max_run else 0.0)
+    for i in range(n):
+        o = pts[i][1]
+        if o.get('corner') not in ('round', 'fillet') or not (closed or 0 < i < n - 1) or \
+                not prof._num(o.get('radius')):
+            continue
+        t_in, t_out = _unit(_sub(pts[i][0], pts[i - 1][0])), _unit(_sub(pts[(i + 1) % n][0], pts[i][0]))
+        angle = math.acos(max(-1.0, min(1.0, _dot(t_in, t_out))))
+        count += prof.arc_bound(float(o['radius']), angle, tolerance) + 2 + math.degrees(angle) / FILLET_STEP
+    return count, length
+
+
+def size(part, at):
+    """What the sweep comes to, from its numbers with nothing made (made_shell.limits_problem, before they are
+    checked): dict(triangles: its drawn triangles at most, pieces: its collision's, points: its profile's points as
+    drawn, area: its surface's, about). `at`: made_shell.size_context's tolerances and longest run."""
+    profile = part.get('profile') if isinstance(part.get('profile'), dict) else {}
+    openings = part.get('openings') if isinstance(part.get('openings'), list) else []
+    line = prof.line_size(profile.get('points'), bool(profile.get('closed')), at['lines'])
+    across = sum(line['chords']) + 4 * len(openings)        # (their places, and mirrored at a turned end)
+    lined = 'thickness' in profile
+    if lined:
+        across = 2 * across + 2
+    sides = 2 if lined or profile.get('sides') == 2 else 1
+    runs, length = stations(part.get('path'), at['tolerance'], at['max_run'], 2 * len(openings))
+    box = line['box'] or [0.0, 0.0, 0.0, 0.0]
+    path = part.get('path') if isinstance(part.get('path'), dict) else {}
+    raw = path.get('points') if isinstance(path.get('points'), list) else []
+    scales = [p[3]['scale'] for p in raw if isinstance(p, list) and len(p) > 3 and isinstance(p[3], dict)
+              and prof._num(p[3].get('scale'))]
+    scale = max([1.0] + [abs(float(s)) for s in scales])
+    reach = max(abs(v) for v in box) * scale
+    tris = 2 * runs * across * (2 if profile.get('sides') == 2 else 1) + 4 * len(openings) * (across + runs)
+    area = length * line['length'] * scale * sides
+    ends = part.get('ends') if isinstance(part.get('ends'), list) else []
+    turned = [math.radians(float(e['turn'])) for e in ends if isinstance(e, dict) and prof._num(e.get('turn'))]
+    for angle in turned:
+        tris += 2 * prof.arc_bound(max(reach, at['tolerance']), angle, at['tolerance']) * across
+        area += abs(angle) * reach * line['length'] * scale
+    flat = sum(1 for e in ends if e == 'flat')
+    tris += flat * 2 * (across + 2)
+    area += (flat + len(turned)) * 4 * reach * reach
+    pieces = 0.0
+    if at['mode'] not in ('none', 'given'):
+        closed = bool(profile.get('closed'))
+        if at['mode'] == 'land' and not closed:
+            ring = prof.kept_points(profile.get('points'), False, 1.0, 2.0, at['chords'])
+            ring = sum(prof.line_size(profile.get('points'), False, 1.0)['chords']) if ring is None else ring
+            runs_c = stations(part.get('path'), at['collision'] / 3.0, at['max_run'])[0]
+        else:
+            ring = prof.kept_points(profile.get('points'), closed, max(at['collision'], 1.0), at['collision'],
+                                    at['chords'])
+            if ring is None:
+                ring = sum(prof.line_size(profile.get('points'), closed, max(at['collision'], 1.0))['chords'])
+            ring += 2 * len(openings) + 2
+            runs_c = stations(part.get('path'), at['collision'], at['max_run'], 2 * len(openings))[0]
+        pieces = runs_c * ring
+        for angle in turned:
+            pieces += prof.arc_bound(max(reach, at['collision']), angle, at['collision']) * ring
+    return dict(triangles=tris, pieces=pieces, points=across, area=area)
+
+
 def _end_ok(e):
     if e in ('open', 'flat'):
         return True
@@ -593,8 +665,9 @@ def build(part, out, skins, tolerance, index, max_run=None):
                 out.quad(prof.back_order(corners), [_mul(n, -1.0) for n in prof.back_order(normals)], e['skin'],
                          [(2 * ou - u, v) for u, v in prof.back_order(uv)], back, prof.back_order(cuv))
     if thickness and openings:
-        opening.reveals(out, openings, path.s, lambda j, key: joints[j][key], edges, twins, index, skins, edge_skin,
-                        line_length, closed_profile, lambda j: (index, j))
+        # (a closed path's distances along end with its closing station, which is its first point again)
+        opening.reveals(out, openings, path.s, lambda j, key: joints[j % len(joints)][key], edges, twins, index, skins,
+                        edge_skin, line_length, closed_profile, lambda j: (index, j))
     ends = part.get('ends', ['open', 'open'])
     if not path.closed:
         for which, style in enumerate(ends):

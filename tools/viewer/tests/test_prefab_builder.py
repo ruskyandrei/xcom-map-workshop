@@ -12,7 +12,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import viewer_fixtures as fixtures
 from prefab_bounds import measure, policy, require_supported
 from prefabs import validate
-from export_math import transform, view_matrix
+from export_math import multiply, transform, view_matrix
 from library import pieces_root
 
 
@@ -76,6 +76,38 @@ class BoundsTests(unittest.TestCase):
             self.assertEqual(asked, [[short, 'Other_1']])
             self.assertEqual(result['unknown'], ['Other_1'])
             self.assertEqual(measure(prefab, batched)['bounds'], [0, 0, 0, 96, 96, 2200])
+
+    def test_a_made_shape_stands_where_its_donors_component_puts_it(self):
+        # (review finding 13) a plate a tile square, 16 high, made on a donor whose mesh component stands 16 units up
+        # in its actor (the editor suite's XComLevelActor_5) and on one turned a quarter too: its box where the Build
+        # places it and the compiler boxes it (compiler_tables.world_box), not at the bare actor pose; the component's
+        # scale is left out, as the Build makes a made piece at scale 1
+        import compiler_tables
+        import made_shell
+        skin = dict(look=dict(mesh='Pkg.Donor', material='Pkg.Materials.Hull'), map=dict(mode='run', repeat=256))
+        shell = dict(skins=[skin], parts=[dict(kind='plate', outline=[[0, 0], [96, 0], [96, 96], [0, 96]], z0=0, z1=16)])
+        source = copy.deepcopy(fixtures.prefab()['pieces'][0])
+        source.update(location=[960, 480, 0], rotation=[0, 0, 0], generated=dict(kind='shell', version=1, shell=shell))
+        actor, component = source['from']['actor'], source['components'][0]
+        prefab = fixtures.prefab(pieces=[source], floor=dict(tiles=[12, 8]), buildings=[], groups=[])
+        for turn, scale, want in (([0, 0, 0], [1, 1, 1], [960, 480, 16, 1056, 576, 32]),
+                                  ([0, 16384, 0], [1, 1, 1], [864, 480, 16, 960, 576, 32]),
+                                  ([0, 0, 0], [2, 2, 2], [960, 480, 16, 1056, 576, 32])):
+            cm = transform([0, 0, 16], turn, scale)
+            donor = dict(actor=actor, component=component, location=[100, 0, 0], rotation=[0, 4096, 0], scale=[1, 1, 1],
+                         componentTransform=cm,
+                         matrix=view_matrix(multiply(transform([100, 0, 0], [0, 4096, 0], [1, 1, 1]), cm)))
+            for record in (dict(objects=[donor]), dict(objects=[{k: v for k, v in donor.items() if k != 'componentTransform'}])):
+                result = measure(prefab, SimpleNamespace(cache=None, piece=lambda _: record))
+                self.assertTrue(result['verified'], (turn, scale))
+                self.assertEqual([round(v, 3) for v in result['bounds']], want, (turn, scale, sorted(record['objects'][0])))
+            if scale == [1, 1, 1]:
+                b = compiler_tables.world_box(dict(mesh='m', scale=[1, 1, 1], componentTransform=cm), dict(m=dict(bounds=[0] * 7)),
+                                              source['location'], source['rotation'], tuple(made_shell.local_box(shell)))
+                self.assertEqual([round(b[k], 3) for k in (0, 2, 4, 1, 3, 5)], want)
+        # with no donor's record to read, its place is unknown, as a plain piece's is
+        self.assertFalse(measure(prefab)['verified'])
+        self.assertEqual(measure(prefab)['unknown'], [source['actor']])
 
     def test_legacy_import_is_readable_and_unknown_is_not_certified(self):
         old = fixtures.prefab(floor=dict(tiles=[512, 512]))

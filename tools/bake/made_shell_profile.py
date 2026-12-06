@@ -138,6 +138,68 @@ def expand(points, closed, tolerance, repeat_v=None):
     return _finish(edges, _smooth_joins(edges, opts, closed), closed)
 
 
+def numbers(p, n):
+    """The first `n` items of `p` as floats where they are numbers (a point's place), else None."""
+    if isinstance(p, (list, tuple)) and len(p) >= n and all(_num(v) for v in p[:n]):
+        return tuple(float(v) for v in p[:n])
+    return None
+
+
+def arc_bound(radius, angle, tolerance):
+    """At most how many chords an arc of `radius` turning `angle` (radians) is cut into at `tolerance` (the sweep's
+    and the turn's arc_steps: their step 2 acos(1 - tolerance / radius) is at least 2 sqrt(2 tolerance / radius)), for
+    any numbers, with nothing made; a float, never past the count by more than 2)."""
+    angle = abs(angle)
+    if not radius > tolerance:
+        return max(1.0, angle / (math.pi / 2) + 1.0)
+    return angle * math.sqrt(radius / (8.0 * tolerance)) + 2.0
+
+
+def line_size(points, closed, tolerance):
+    """What the line comes to at `tolerance`, worked out from its numbers with nothing made (made_shell.limits_problem's
+    measure, before the line is checked): dict(chords: each stretch's chords, as outline.arc cuts it, length (its arcs'
+    length round them), box [u0, u1, v0, v1] its points and arcs stand in (an arc's whole circle), or None). A point
+    that is not two numbers is passed over (the line's check refuses it)."""
+    pts = [p for p in points if isinstance(p, (list, tuple)) and len(p) >= 2 and _num(p[0]) and _num(p[1])] \
+        if isinstance(points, list) else []
+    out = dict(chords=[], length=0.0, box=None)
+    if not pts:
+        return out
+    box = [math.inf, -math.inf, math.inf, -math.inf]
+
+    def take(u0, u1, v0, v1):
+        box[0], box[1], box[2], box[3] = min(box[0], u0), max(box[1], u1), min(box[2], v0), max(box[3], v1)
+    n = len(pts)
+    for p in pts:
+        take(float(p[0]), float(p[0]), float(p[1]), float(p[1]))
+    for k in range(n if closed else n - 1):
+        a, b = (float(pts[k][0]), float(pts[k][1])), (float(pts[(k + 1) % n][0]), float(pts[(k + 1) % n][1]))
+        bulge = options(pts[k]).get('arc')
+        info = outline.arc_of(a, b, float(bulge)) if _num(bulge) and abs(bulge) <= 1e3 else None
+        if info is None:
+            out['chords'].append(1)
+            out['length'] += math.dist(a, b)
+            continue
+        r, c = info['radius'], info['centre']
+        out['chords'].append(outline.arc_steps(r, info['turn'], tolerance))
+        out['length'] += r * abs(info['turn'])
+        take(c[0] - r, c[0] + r, c[1] - r, c[1] + r)
+    out['box'] = box
+    return out
+
+
+def kept_points(points, closed, tolerance, simplify, most):
+    """How many points a collision keeps of the line (dense at `tolerance`, then outline.simplify by `simplify`), or
+    None where its points are more than `most` as drawn or are not a line's (line_size counts them then)."""
+    if sum(line_size(points, closed, tolerance)['chords']) > most:
+        return None
+    try:
+        check_line(points, closed, 'a line')       # (nothing is cut of a line its check refuses)
+        return len(outline.simplify(dense(points, closed, tolerance), simplify, closed))
+    except (ProfileError, TypeError, ValueError, IndexError, KeyError, ZeroDivisionError, OverflowError):
+        return None
+
+
 def chord_counts(points, closed, tolerance):
     """How many chords each stretch of the line is cut into by `tolerance`."""
     pts = [(float(p[0]), float(p[1])) for p in points]

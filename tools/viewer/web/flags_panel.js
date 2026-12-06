@@ -92,7 +92,9 @@ export function createFlagsPanel({ $, allBuildings, boxOf, gizmo, ownSize, selec
     const c = flagContract(), [cls, pf] = flagSource(t.source), { raw: own, assumed } = flagRaw(pf);
     const boxes = t.roots.map(r => boxOf(r)).filter(Boolean);
     const box = boxes.length ? boxes.reduce((a, b) => a.map((v, k) => (k % 2 ? Math.max(v, b[k]) : Math.min(v, b[k])))) : null;
-    const scenery = lowScenery(c, cls, pf.collides, box) && sceneryReached(t, box) ? sceneryFloor(own, request) : null;
+    // (a made shape is never low scenery: the Build's floor for it passes made shapes by; review finding 6c)
+    const scenery = t.source.added?.generated?.kind !== 'shell' && lowScenery(c, cls, pf.collides, box) && sceneryReached(t, box)
+      ? sceneryFloor(own, request) : null;
     const raw = scenery?.raw ?? own, collides = scenery ? scenery.collides : pf.collides;
     const plan = planFlags(c, cls, raw, request, assumed);
     const written = new Set(plan.writes.map(([k]) => k));

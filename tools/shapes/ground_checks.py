@@ -158,8 +158,10 @@ class Ground:
 
 def grounds(target):
     """The made ground shapes of a target, from the document it was built from: [Ground], each with its piece in the
-    built map's scene where one draws its mesh."""
+    built map's scene where one draws its mesh. A shape placed more than once draws one mesh with an actor for each
+    record: each record takes, of the pieces drawing each of its meshes, the one whose actor stands nearest its place."""
     import made_shell
+    import geometry
     source = (target.source or {}).get('source')
     if not source:
         return []
@@ -167,10 +169,13 @@ def grounds(target):
     records = list(doc.get('pieces') or []) + list(doc.get('added') or [])
     shift = target.shift if target.shift is not None and str(doc.get('schema', '')).endswith('/prefab') else None
     out = []
-    by_mesh = {}
-    for k, pc in enumerate(target.scene.pieces):
-        for m in pc.meshes:
-            by_mesh.setdefault(m.split('.')[-1], k)
+    by_mesh = geometry.mesh_pieces(target.scene)
+
+    def nearest(candidates, place):
+        if len(candidates) == 1:
+            return candidates[0]
+        return min(candidates, key=lambda k: float(np.linalg.norm(np.asarray(
+            target.p.effective(target.scene.pieces[k].actor, 'Location', [0.0, 0.0, 0.0]), float) - place)))
     for rec in records:
         g = rec.get('generated') or {}
         if g.get('kind') != 'shell' or (g.get('shell') or {}).get('role') != 'ground':
@@ -179,11 +184,10 @@ def grounds(target):
         ground = Ground(rec.get('label') or rec.get('actor', '?').split('.')[-1], g['shell'], place,
                         rec.get('rotation', [0, 0, 0]))
         try:
-            import geometry
             names = geometry.shell_mesh_names(g['shell'])
         except made_shell.ShellError:
             names = []
-        hits = [by_mesh[nm] for nm in names if nm in by_mesh]
+        hits = [nearest(by_mesh[nm], place) for nm in names if nm in by_mesh]
         if hits:
             ground.piece = hits
             ground.actor = {target.scene.pieces[h].actor for h in hits}

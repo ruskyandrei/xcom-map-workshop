@@ -184,6 +184,33 @@ class Plates(unittest.TestCase):
             c = [sum(q[k] for q in p['points']) / 4 for k in range(2)]
             self.assertLess((c[0] - 125) * p['normal'][0] + (c[1] - 75) * p['normal'][1], 0)
 
+    def test_a_plate_too_large_for_one_mesh_is_cut_between_its_pieces(self):
+        # (a plate kept one cut for all its faces: a 192 square at 4 texels a unit, whose top and bottom each fit one
+        # mesh's lightmap but not together, was refused as too large between two of its cuts)
+        square = dict(kind='plate', outline=[[0, 0], [192, 0], [192, 192], [0, 192]], z0=0, z1=16)
+        dense = dict(skins=[SKIN], parts=[square], light=dict(density=4.0))
+        n = made_shell.cut_count(dense)
+        self.assertGreaterEqual(n, 2)
+        meshes = [made_shell.build(dict(dense, cut=[k, n])) for k in range(n)]
+        whole = made_shell.faces_of(dense)
+        self.assertEqual(sum(m['counts']['triangles'] for m in meshes), sum(len(p['points']) - 2 for p in whole.polys))
+        for m in meshes:
+            self.assertLessEqual(max(m['lightmapRect']), made_shell.MAX_TEXELS)
+        # the top and the bottom in meshes of their own
+        held = [{whole.polys[i]['chart'][2] for i in members} for members in made_shell.groups(dense, whole)]
+        self.assertEqual(len(held), n)
+        self.assertFalse([h for h in held if {'top', 'bottom'} <= h], held)
+
+    def test_a_plate_that_fits_one_mesh_builds_the_mesh_it_built_with_one_cut(self):
+        # (fixtures.made_digest of the build before a plate's pieces had cuts of their own: its mesh, collision and
+        # lightmap rectangle; alone, and beside a vault)
+        import fixtures
+        for numbers, digest in ((dict(skins=[SKIN], parts=[PLATE]),
+                                 '9c9a7cdac91c110f22908dc92867b8bdc2ac0683893fcfe7f7c5dc6c12f4e3d3'),
+                                (shell(), '02145676fb3c3cf493ae72fba9ff84b9a367c7298ccfc15f8123a6f3406669a0')):
+            self.assertEqual(made_shell.cut_count(numbers), 1)
+            self.assertEqual(fixtures.made_digest(made_shell.build(numbers), made_shell.mesh_name(numbers)), digest)
+
     def test_a_long_curved_top_is_fanned_from_its_centre_with_no_sliver(self):
         # (S8's high top: a top 11 tiles across whose curved edge is many short stretches, its first corner's
         # neighbour all but on the line between them; fanned from that corner it left zero-area triangles, G8)
@@ -227,6 +254,55 @@ class Records(unittest.TestCase):
             self.assertEqual(cm.exception.code, name)
         deep = shell(parts=[dict(PLATE, z0=[[[[[[[[0]]]]]]]])])
         self.assertEqual(made_shell.limits_problem(deep)[0], 'depth')
+
+    def test_numbers_that_would_make_too_much_are_refused_by_name_before_anything_is_made(self):
+        # (review finding 3: each passes the counts, its depth, values, parts, points and heights, and its expansion
+        # grows with its size or a fine tolerance: a sweep of two points far apart cut into runs one chart holds, a
+        # turn of a great radius, a plate's arc of a great radius, a part made rough at a fine grain, a surface whose
+        # long outline crosses thousands of grid lines)
+        import time
+        far = dict(VAULT, path=dict(closed=False, points=[[0, 0, 0], [1e9, 0, 0]]), ends=['open', 'open'])
+        wide = dict(DOME, profile=dict(closed=False, points=[[1e10, 0], [1e10, 10]]))
+        arc = dict(PLATE, outline=[[0, 0], [1e7, 0, dict(arc=1.0)], [1e7, 1e7], [0, 1e7]], holes=[])
+        rough = dict(kind='plate', outline=[[0, 0], [10000, 0], [10000, 10000], [0, 10000]], z0=0, z1=0,
+                     rough=dict(layers=[dict(grain=4, depth=1)]))
+        strip = dict(kind='surface', outline=[[0, 0], [48, 0], [48, 8191 * 48], [0, 8191 * 48]], cell=48, rows=8192,
+                     columns=2, heights=[0.0] * 16384, z0=-8.0)
+        for numbers, name in ((shell(parts=[far]), 'triangles'), (shell(parts=[wide], tolerance=0.1), 'triangles'),
+                              (shell(parts=[arc]), 'chords'), (shell(parts=[rough]), 'triangles'),
+                              (dict(role='ground', skins=[SKIN], parts=[strip]), 'chords')):
+            start = time.perf_counter()
+            problem = made_shell.limits_problem(numbers)
+            self.assertEqual(problem[0], name, (numbers['parts'][0]['kind'], problem))
+            self.assertGreater(problem[2], problem[1])
+            self.assertIn(str(problem[1]), made_shell.limit_words(problem))
+            with self.assertRaises(made_shell.ShellError) as cm:
+                made_shell.check(numbers)
+            self.assertEqual(cm.exception.code, name)
+            self.assertLess(time.perf_counter() - start, 1.0, numbers['parts'][0]['kind'])
+        # numbers too large for a float are over too, not past every check
+        huge = dict(VAULT, path=dict(closed=False, points=[[-1.7e308, 0, 0], [1.7e308, 0, 0]]), ends=['open', 'open'])
+        self.assertEqual(made_shell.limits_problem(shell(parts=[huge]))[0], 'triangles')
+
+    def test_its_size_is_no_less_than_what_it_makes(self):
+        # (each part's size is an upper bound on its triangles and its collision's pieces, near them for a plain part)
+        vault = dict(kind='sweep', path=dict(closed=False, points=[[0, 0, 0], [384, 0, 0]]),
+                     profile=dict(closed=False, points=ARCH), ends=[dict(turn=180), 'flat'])
+        half = dict(DOME, profile=dict(closed=True, points=[[0, 0], [300, 0, dict(arc=math.tan(math.radians(90) / 4))],
+                                                             [0, 300]]), ends=['flat', 'flat'], to=180)
+        fillet = Curves.FILLET
+        for numbers in (shell(), dict(skins=[SKIN], parts=[ROUNDED]), dict(skins=[SKIN], parts=[DOME], tolerance=0.3),
+                        dict(skins=[SKIN], parts=[half]), dict(skins=[SKIN], parts=[vault]),
+                        dict(skins=[SKIN], parts=[fillet]),
+                        dict(skins=[SKIN], parts=[ROUNDED], collision=dict(mode='solid')),
+                        dict(skins=[SKIN], parts=[PLATE], light=dict(density=2.0))):
+            got = made_shell.size(numbers)
+            faces = made_shell.faces_of(numbers)
+            made = sum(len(p['points']) - 2 for p in faces.polys)
+            self.assertGreaterEqual(got['triangles'], made, numbers['parts'][0]['kind'])
+            self.assertLess(got['triangles'], 4 * made + 100, numbers['parts'][0]['kind'])
+            self.assertGreaterEqual(got['pieces'], len(made_shell.solids(numbers)), numbers['parts'][0]['kind'])
+            self.assertEqual(got['passed'], 0)
 
     def test_the_turn_is_the_games(self):
         sys.path.insert(0, str(HERE.parent.parent / 'viewer'))
@@ -602,6 +678,9 @@ class Decks(unittest.TestCase):
         plain = dict(deck, label='Vault', flags=None)
         ground = dict(deck, label='Rise', generated=dict(kind='shell', shell=dict(role='ground', skins=[SKIN], parts=[PLATE])))
         self.assertEqual([made_cursors.is_deck(c) for c in (deck, plain, ground)], [True, False, False])
+        # (a shape that collides with nothing is no deck, whatever its flags)
+        ghost = dict(deck, generated=dict(kind='shell', shell=dict(skins=[SKIN], parts=[PLATE], collision=dict(mode='none'))))
+        self.assertFalse(made_cursors.is_deck(ghost))
         records = [dict(kind='shell', label=c['label'], box=[0, 96, 0, 192, 200, 216]) for c in (deck, plain, ground)]
         slabs = made_cursors.build_slabs(None, records, [deck, plain, ground])
         self.assertEqual(slabs, [dict(box=[0, 0, 200, 96, 192, 216], label='Deck')])

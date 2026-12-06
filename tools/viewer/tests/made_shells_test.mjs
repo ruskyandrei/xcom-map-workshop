@@ -1,8 +1,8 @@
 // made_shells.js: a made shape's key and address, its box until its mesh loads, its skins' materials and what the scene
 // lacks of them, its words, and the loader that asks for its mesh by POST.
 import assert from 'node:assert/strict';
-import { boundsOf, madeShellShape, postedMeshes, shellBox, shellKey, shellUrl, shellWords, skinMaterials, skinsWanted,
-         stableJson } from '../web/made_shells.js';
+import { boundsOf, inChunks, isShellDeck, madeShellShape, MATERIALS_MOST, postedMeshes, shellBox, shellKey, shellUrl,
+         shellWords, skinMaterials, skinsWanted, stableJson } from '../web/made_shells.js';
 
 const skin = material => ({ look: { mesh: 'Pkg.Donor', material }, map: { repeat: 256 } });
 const shell = {
@@ -49,6 +49,13 @@ const read = { 'lib-LSmallScout_River-812': { name: 'TexLibraryUFO.Materials.UFO
 assert.deepEqual(skinsWanted(madeOnly, read, 'CB2_MP_Blank'), []);
 assert.deepEqual(madeShellShape({ mesh: 'donor', materials: ['olive'] }, madeOnly[0], { donor: { name: 'Donor' } }, read).materials,
                  ['lib-LSmallScout_River-812', 'lib-LSmallScout_River-907', 'm3']);
+// 65 materials of one map are asked in two requests, the server taking MATERIALS_MOST at once (review finding 22)
+const many = Array.from({ length: 65 }, (_, k) => `Pkg.Materials.M${k}`);
+const wanted = skinsWanted([{ skins: many.map(m => ufo(m)) }], {}, null);
+assert.deepEqual(wanted.map(w => w.names.length), [65]);
+assert.deepEqual(inChunks(wanted[0].names, MATERIALS_MOST).map(c => c.length), [64, 1]);
+assert.deepEqual(inChunks(wanted[0].names, MATERIALS_MOST).flat(), many);
+assert.deepEqual(inChunks([], MATERIALS_MOST), []);
 
 // the shape's record goes into the scene's meshes once, a section a skin, its numbers kept for the POST
 const meshes = { donor: { name: 'Donor', sections: [{ slot: 0, count: 2 }] } };
@@ -80,6 +87,29 @@ const loft = { skins: shell.skins, parts: [{ kind: 'loft', sections: [
 const lb = shellBox(loft);
 // (the second section turned a quarter about z: its across axis along -x, scaled 2: from x 400 - 208 to 400 + 208)
 assert.ok(lb[0] <= 192 && lb[1] >= 608 && lb[2] <= -104 && lb[3] >= 104 && lb[5] >= 80 + 104, lb);
+// a loft between free sections, whose points stand in the part's frame (review finding 21): the box holds
+// made_shell.local_box's (worked out once in Python: x 300 to 400, y 0 to 64, z 0 to 96), and a part placed and turned
+// a quarter about z (at y 1000: x -64 to 0, y 1300 to 1400), and is near it (within a tenth of the sections' span)
+const free = { kind: 'loft', sections: [{ free: true, points: [[300, 0, 0], [300, 64, 96]] },
+                                        { free: true, points: [[400, 0, 0], [400, 64, 96]] }] };
+const near = (got, want) => {
+  for (let k = 0; k < 6; k++) {
+    assert.ok(k % 2 ? got[k] >= want[k] - 1e-6 : got[k] <= want[k] + 1e-6, `${got} holds ${want}`);
+    assert.ok(Math.abs(got[k] - want[k]) <= 9.6 + 1e-6, `${got} near ${want}`);
+  }
+};
+near(shellBox({ skins: shell.skins, parts: [free] }), [300, 400, 0, 64, 0, 96]);
+near(shellBox({ skins: shell.skins, parts: [{ ...free, at: [0, 1000, 0], turn: [0, 90, 0] }] }), [-64, 0, 1300, 1400, 0, 96]);
+
+// a deck: a structure whose record's flags turn its floor on (made_cursors.is_deck's twin, review finding 8)
+const structure = { kind: 'shell', version: 1, shell };
+assert.equal(isShellDeck(structure, { floor: true }), true);
+assert.equal(isShellDeck({ ...structure, shell: { ...shell, role: 'structure' } }, { floor: true, cover: false }), true);
+for (const [generated, flags] of [[structure, null], [structure, { floor: false }], [structure, { cover: true }],
+                                  [{ ...structure, shell: { ...shell, role: 'ground' } }, { floor: true }],
+                                  [{ ...structure, shell: { ...shell, collision: { mode: 'none' } } }, { floor: true }],
+                                  [{ kind: 'fracSlab', version: 1, slab: {} }, { floor: true }], [null, { floor: true }]])
+  assert.equal(isShellDeck(generated, flags), false, JSON.stringify([generated?.kind, flags]));
 
 // a made ground shape: a rough surface on a painted skin, filled up to its surface unless it says otherwise
 const surface = { kind: 'surface', outline: [[24, 24], [168, 24], [168, 168]], cell: 32, rows: 7, columns: 7,

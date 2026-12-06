@@ -165,36 +165,40 @@ def record(value, required, optional, what, strict=False):
     return value
 
 
-def made_values(value, what, budget, depth=0, most=None):
+def made_values(value, what, budget, depth=0, most=None, text=UNKNOWN_TEXT):
     """A made piece's numbers as data only: records with word keys, lists, finite numbers in range, true or false, and
-    texts of up to UNKNOWN_TEXT characters, at most MADE_DEPTH (`most`) deep and MADE_VALUES values in all (`budget`, a
-    list of one count)."""
+    texts of up to UNKNOWN_TEXT characters (`text`), at most MADE_DEPTH (`most`) deep and MADE_VALUES values in all
+    (`budget`, a list of one count)."""
     most = MADE_DEPTH if most is None else most
     budget[0] -= 1
     if budget[0] < 0 or depth > most: raise bad(f'{what} holds too much.')
     if isinstance(value, dict):
         for k, v in value.items():
             if not isinstance(k, str) or not WORD.fullmatch(k): raise bad(f'{what} has a field this editor can\'t take.')
-            made_values(v, what, budget, depth + 1, most)
+            made_values(v, what, budget, depth + 1, most, text)
     elif isinstance(value, list):
-        for v in value: made_values(v, what, budget, depth + 1, most)
+        for v in value: made_values(v, what, budget, depth + 1, most, text)
     elif isinstance(value, str):
-        if len(value) > UNKNOWN_TEXT or not value.isprintable(): raise bad(f'{what} has a text this editor can\'t take.')
+        if len(value) > text or not value.isprintable(): raise bad(f'{what} has a text this editor can\'t take.')
     elif not isinstance(value, bool):
         number(value, 2 ** 31, what)      # (a rock's seed reaches 2^31: ground.js ROCK_SEEDS)
 
 
 def check_shell(g, what):
-    """A made shape's numbers: data only (made_values' rules, SHELL_DEPTH deep and SHELL_NODES in all), then held to
-    the shape's own limits (made_shell.limits_problem), a refusal naming the limit and its number."""
+    """A made shape's request, refused exactly where the compiler leaves its record out (made_edits.shell_problem, which
+    the compiler's check asks: its version, the shape's limits, its longest text, no blasts, no cut, its numbers as the
+    Build checks them; review finding 12), a refusal naming the limit or the shape's reason. Then data only (made_values'
+    rules, SHELL_DEPTH deep, SHELL_NODES in all, texts up to made_edits.SHELL_TEXT). Its other top-level fields are kept:
+    the compiler drops them with a note, as it does a project's."""
     if not isinstance(g.get('shell'), dict): raise bad(f'{what} is a made shape with no numbers.')
-    paths.use('bake')
-    import made_shell
-    # (the shape's limits first, so one over them is refused by the limit's name)
-    problem = made_shell.limits_problem(g['shell'])
+    import made_edits
+    problem = made_edits.shell_problem(g)
     if problem:
-        raise bad(f'{what} is a made shape over its limits: {made_shell.limit_words(problem)} ({problem[0]}).')
-    made_values(g, f'{what}\'s made numbers', [SHELL_NODES], most=SHELL_DEPTH)
+        code, words, fields = problem
+        if code == 'shell-limit':
+            raise bad(f'{what} is a made shape over its limits: {words} ({fields["limit"]}).')
+        raise bad(f'{what} is a made shape the Build can\'t make: {words}.')
+    made_values(g, f'{what}\'s made numbers', [SHELL_NODES], most=SHELL_DEPTH, text=made_edits.SHELL_TEXT)
 
 
 def check_blasts(blasts, what):
@@ -209,17 +213,17 @@ def check_blasts(blasts, what):
 def check_made(piece, what):
     """A copied piece's made numbers and blasts (schema 4): `generated` {kind, version, ...} of a kind this editor makes,
     `blasts` on a copy that isn't made from numbers, `breaksFurther` true and with blasts, `breaksInBattle` (schema 8)
-    true, `posts` (schema 8 too) false."""
-    if 'generated' in piece:
+    true, `posts` (schema 8 too) false; a made shape's request held to the compiler's own rules (check_shell)."""
+    if isinstance(piece.get('generated'), dict) and piece['generated'].get('kind') == 'shell':
+        # (a made shape's request: refused where the compiler leaves it out, kept where it takes it: check_shell)
+        check_shell(piece['generated'], what)
+    elif 'generated' in piece:
         g = record(piece['generated'], ('kind', 'version'), ('wall', 'slab', 'ground', 'shell', 'blasts', 'breaksFurther', 'breaksInBattle',
                                                              'posts'),
                    f'{what}\'s made numbers', True)
         if g['kind'] not in MADE_KINDS: raise bad(f'{what} is made from numbers of a kind this editor doesn\'t know.')
         whole(g['version'], 1, 1000, f'{what}\'s made numbers\' version')
-        if g['kind'] == 'shell':
-            check_shell(g, what)
-        else:
-            made_values(g, f'{what}\'s made numbers', [MADE_VALUES])
+        made_values(g, f'{what}\'s made numbers', [MADE_VALUES])
         if 'blasts' in g: check_blasts(g['blasts'], f'{what}\'s blasts')
         if g.get('breaksFurther', True) is not True: raise bad(f'{what}\'s breaksFurther is not true.')
         if g.get('breaksInBattle', True) is not True: raise bad(f'{what}\'s breaksInBattle is not true.')

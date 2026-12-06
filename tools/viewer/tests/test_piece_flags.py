@@ -49,9 +49,10 @@ def made_cases():
             record = dict(family=family, raw=raw, roles={}, collides=rng.choice((True, False)), bodySetup=rng.choice((True, False, None)))
             for kind in ('fracWall', 'fracSlab', 'ground'):
                 out.append([cls, record, kind, list(pf.made(cls, record, kind))])
-            # (a made shape of each role, a structure with no collision, and see-through skins: its role's flags
-            # written first, a see-through skin's over them)
+            # (a made shape of each role, a structure and a ground shape with no collision, and see-through skins: its
+            # role's flags written first, a see-through skin's over them)
             for shell in (dict(role='structure'), dict(role='ground'), dict(collision=dict(mode='none')),
+                          dict(role='ground', collision=dict(mode='none')), dict(role='ground', collision=dict(mode='land')),
                           dict(skins=[dict(), dict(seeThrough='glass')]), dict(skins=[dict(seeThrough='field')]),
                           dict(role='ground', skins=[dict(seeThrough='glass'), dict(seeThrough='field')])):
                 out.append([cls, record, 'shell', list(pf.made(cls, record, 'shell', shell)), shell])
@@ -421,6 +422,35 @@ class MadePieces(unittest.TestCase):
                          dict(walking=False, cover=False, sight=False, floor=False, mouse=False))
         # the copy's own flags still go over them (the Build: dict(shell_roles(...), **flags))
         self.assertEqual(dict(pf.shell_roles(dict(skins=[dict(skin, seeThrough='field')])), mouse=True)['mouse'], True)
+
+    def test_a_shape_with_no_collision_is_scenery_whatever_its_role(self):
+        # (review finding 6: the ground role took a made ground's flags and collision over collision mode 'none')
+        for role in ('structure', 'ground'):
+            shell = dict(role=role, collision=dict(mode='none'))
+            self.assertEqual(pf.shell_roles(shell), pf.MADE_SHELL['scenery'], role)
+            self.assertFalse(pf.shell_collides(shell))
+            _, record = pf.made('XComLevelActor', self.record('XComLevelActor'), 'shell', shell)
+            self.assertIs(record['collides'], False, role)
+            self.assertEqual({k: record['roles'][k] for k in ('walking', 'cover', 'sight', 'floor')},
+                             dict(walking='off', cover='off', sight='off', floor='off'))
+        for shell in (dict(), dict(role='ground'), dict(collision=dict(mode='solid')), dict(role='ground', collision=dict(mode='land'))):
+            self.assertIs(pf.made('XComLevelActor', self.record('XComLevelActor'), 'shell', shell)[1]['collides'], True, shell)
+
+    def test_a_ground_shapes_flags_are_planned_on_what_its_ground_collision_wrote(self):
+        # (review finding 7) the donor saves bPathColliding off; the Build's ground_collision writes it on for the ground
+        # role, so an explicit Floor off must write it off again: planned on the written value, as a ground shape's are
+        donor = self.record('XComLevelActor', bPathColliding=False, bIgnoreForCover=True, bIsValidDestination=False)
+        own = [{k: v[i] for k, v in donor['raw'].items()} for i in (0, 1)]
+        shell = dict(role='ground')
+        cls, raw, source = pf.made_settings('XComLevelActor', *own, 'shell', shell)
+        self.assertEqual({k: (raw[k], source[k]) for k in ('bPathColliding', 'bIgnoreForCover', 'bIsValidDestination')},
+                         dict(bPathColliding=(True, 'build'), bIgnoreForCover=(False, 'build'), bIsValidDestination=(True, 'build')))
+        request = dict(pf.shell_roles(shell), floor=False)
+        self.assertEqual(pf.plan(cls, raw, request)['writes'], [('bPathColliding', False)])
+        # the same as a ground shape's; a structure, or a ground shape with no collision, keeps its donor's settings
+        self.assertEqual(pf.made_settings('XComLevelActor', *own, 'ground'), (cls, raw, source))
+        for other in (dict(), dict(role='ground', collision=dict(mode='none'))):
+            self.assertEqual(pf.made_settings('XComLevelActor', *own, 'shell', other)[1]['bPathColliding'], False, other)
 
 
 class SceneryFloor(unittest.TestCase):

@@ -1,0 +1,613 @@
+{
+ "note": "A made shape's request (generated, kind shell) and whether a project's record of it builds: the compiler's check (tools/editor/made_edits.py shell_problem, test_compiler_generated.py MadeShapes) and the prefab's (tools/viewer/prefabs.py check_shell, test_prefabs.py) both give each case's `builds` (review finding 12).",
+ "cases": [
+  {
+   "name": "a plate",
+   "generated": {
+    "kind": "shell",
+    "version": 1,
+    "shell": {
+     "skins": [
+      {
+       "look": {
+        "mesh": "Pkg.Donor",
+        "material": "Pkg.Materials.Hull"
+       },
+       "map": {
+        "mode": "run",
+        "repeat": 256
+       }
+      }
+     ],
+     "parts": [
+      {
+       "kind": "plate",
+       "outline": [
+        [
+         0,
+         0
+        ],
+        [
+         96,
+         0
+        ],
+        [
+         96,
+         96
+        ],
+        [
+         0,
+         96
+        ]
+       ],
+       "z0": 0,
+       "z1": 16
+      }
+     ]
+    }
+   },
+   "builds": true
+  },
+  {
+   "name": "version 2",
+   "generated": {
+    "kind": "shell",
+    "version": 2,
+    "shell": {
+     "skins": [
+      {
+       "look": {
+        "mesh": "Pkg.Donor",
+        "material": "Pkg.Materials.Hull"
+       },
+       "map": {
+        "mode": "run",
+        "repeat": 256
+       }
+      }
+     ],
+     "parts": [
+      {
+       "kind": "plate",
+       "outline": [
+        [
+         0,
+         0
+        ],
+        [
+         96,
+         0
+        ],
+        [
+         96,
+         96
+        ],
+        [
+         0,
+         96
+        ]
+       ],
+       "z0": 0,
+       "z1": 16
+      }
+     ]
+    }
+   },
+   "builds": false
+  },
+  {
+   "name": "a cut written in the record",
+   "generated": {
+    "kind": "shell",
+    "version": 1,
+    "shell": {
+     "skins": [
+      {
+       "look": {
+        "mesh": "Pkg.Donor",
+        "material": "Pkg.Materials.Hull"
+       },
+       "map": {
+        "mode": "run",
+        "repeat": 256
+       }
+      }
+     ],
+     "parts": [
+      {
+       "kind": "plate",
+       "outline": [
+        [
+         0,
+         0
+        ],
+        [
+         96,
+         0
+        ],
+        [
+         96,
+         96
+        ],
+        [
+         0,
+         96
+        ]
+       ],
+       "z0": 0,
+       "z1": 16
+      }
+     ],
+     "cut": [
+      0,
+      2
+     ]
+    }
+   },
+   "builds": false
+  },
+  {
+   "name": "a part with nothing in it",
+   "generated": {
+    "kind": "shell",
+    "version": 1,
+    "shell": {
+     "skins": [
+      {
+       "look": {
+        "mesh": "Pkg.Donor",
+        "material": "Pkg.Materials.Hull"
+       },
+       "map": {
+        "mode": "run",
+        "repeat": 256
+       }
+      }
+     ],
+     "parts": [
+      {}
+     ]
+    }
+   },
+   "builds": false
+  },
+  {
+   "name": "a field the shape doesn't have",
+   "generated": {
+    "kind": "shell",
+    "version": 1,
+    "shell": {
+     "skins": [
+      {
+       "look": {
+        "mesh": "Pkg.Donor",
+        "material": "Pkg.Materials.Hull"
+       },
+       "map": {
+        "mode": "run",
+        "repeat": 256
+       }
+      }
+     ],
+     "parts": [
+      {
+       "kind": "plate",
+       "outline": [
+        [
+         0,
+         0
+        ],
+        [
+         96,
+         0
+        ],
+        [
+         96,
+         96
+        ],
+        [
+         0,
+         96
+        ]
+       ],
+       "z0": 0,
+       "z1": 16
+      }
+     ],
+     "colour": "ffffffff"
+    }
+   },
+   "builds": false
+  },
+  {
+   "name": "a material path of 202 characters",
+   "generated": {
+    "kind": "shell",
+    "version": 1,
+    "shell": {
+     "skins": [
+      {
+       "look": {
+        "mesh": "Pkg.Donor",
+        "material": "Pkg.Materials.AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+       },
+       "map": {
+        "mode": "run",
+        "repeat": 256
+       }
+      }
+     ],
+     "parts": [
+      {
+       "kind": "plate",
+       "outline": [
+        [
+         0,
+         0
+        ],
+        [
+         96,
+         0
+        ],
+        [
+         96,
+         96
+        ],
+        [
+         0,
+         96
+        ]
+       ],
+       "z0": 0,
+       "z1": 16
+      }
+     ]
+    }
+   },
+   "builds": true
+  },
+  {
+   "name": "a material path of 400 characters, the longest",
+   "generated": {
+    "kind": "shell",
+    "version": 1,
+    "shell": {
+     "skins": [
+      {
+       "look": {
+        "mesh": "Pkg.Donor",
+        "material": "Pkg.Materials.AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+       },
+       "map": {
+        "mode": "run",
+        "repeat": 256
+       }
+      }
+     ],
+     "parts": [
+      {
+       "kind": "plate",
+       "outline": [
+        [
+         0,
+         0
+        ],
+        [
+         96,
+         0
+        ],
+        [
+         96,
+         96
+        ],
+        [
+         0,
+         96
+        ]
+       ],
+       "z0": 0,
+       "z1": 16
+      }
+     ]
+    }
+   },
+   "builds": true
+  },
+  {
+   "name": "a material path of 401 characters",
+   "generated": {
+    "kind": "shell",
+    "version": 1,
+    "shell": {
+     "skins": [
+      {
+       "look": {
+        "mesh": "Pkg.Donor",
+        "material": "Pkg.Materials.AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+       },
+       "map": {
+        "mode": "run",
+        "repeat": 256
+       }
+      }
+     ],
+     "parts": [
+      {
+       "kind": "plate",
+       "outline": [
+        [
+         0,
+         0
+        ],
+        [
+         96,
+         0
+        ],
+        [
+         96,
+         96
+        ],
+        [
+         0,
+         96
+        ]
+       ],
+       "z0": 0,
+       "z1": 16
+      }
+     ]
+    }
+   },
+   "builds": false
+  },
+  {
+   "name": "an unknown field beside the shape (dropped with a note)",
+   "generated": {
+    "kind": "shell",
+    "version": 1,
+    "shell": {
+     "skins": [
+      {
+       "look": {
+        "mesh": "Pkg.Donor",
+        "material": "Pkg.Materials.Hull"
+       },
+       "map": {
+        "mode": "run",
+        "repeat": 256
+       }
+      }
+     ],
+     "parts": [
+      {
+       "kind": "plate",
+       "outline": [
+        [
+         0,
+         0
+        ],
+        [
+         96,
+         0
+        ],
+        [
+         96,
+         96
+        ],
+        [
+         0,
+         96
+        ]
+       ],
+       "z0": 0,
+       "z1": 16
+      }
+     ]
+    },
+    "note": "from a newer editor"
+   },
+   "builds": true
+  },
+  {
+   "name": "breaksInBattle false beside the shape (dropped with a note)",
+   "generated": {
+    "kind": "shell",
+    "version": 1,
+    "shell": {
+     "skins": [
+      {
+       "look": {
+        "mesh": "Pkg.Donor",
+        "material": "Pkg.Materials.Hull"
+       },
+       "map": {
+        "mode": "run",
+        "repeat": 256
+       }
+      }
+     ],
+     "parts": [
+      {
+       "kind": "plate",
+       "outline": [
+        [
+         0,
+         0
+        ],
+        [
+         96,
+         0
+        ],
+        [
+         96,
+         96
+        ],
+        [
+         0,
+         96
+        ]
+       ],
+       "z0": 0,
+       "z1": 16
+      }
+     ]
+    },
+    "breaksInBattle": false
+   },
+   "builds": true
+  },
+  {
+   "name": "posts true beside the shape (dropped with a note)",
+   "generated": {
+    "kind": "shell",
+    "version": 1,
+    "shell": {
+     "skins": [
+      {
+       "look": {
+        "mesh": "Pkg.Donor",
+        "material": "Pkg.Materials.Hull"
+       },
+       "map": {
+        "mode": "run",
+        "repeat": 256
+       }
+      }
+     ],
+     "parts": [
+      {
+       "kind": "plate",
+       "outline": [
+        [
+         0,
+         0
+        ],
+        [
+         96,
+         0
+        ],
+        [
+         96,
+         96
+        ],
+        [
+         0,
+         96
+        ]
+       ],
+       "z0": 0,
+       "z1": 16
+      }
+     ]
+    },
+    "posts": true
+   },
+   "builds": true
+  },
+  {
+   "name": "blasts",
+   "generated": {
+    "kind": "shell",
+    "version": 1,
+    "shell": {
+     "skins": [
+      {
+       "look": {
+        "mesh": "Pkg.Donor",
+        "material": "Pkg.Materials.Hull"
+       },
+       "map": {
+        "mode": "run",
+        "repeat": 256
+       }
+      }
+     ],
+     "parts": [
+      {
+       "kind": "plate",
+       "outline": [
+        [
+         0,
+         0
+        ],
+        [
+         96,
+         0
+        ],
+        [
+         96,
+         96
+        ],
+        [
+         0,
+         96
+        ]
+       ],
+       "z0": 0,
+       "z1": 16
+      }
+     ]
+    },
+    "blasts": [
+     {
+      "at": [
+       0,
+       0,
+       0
+      ],
+      "radius": 96
+     }
+    ]
+   },
+   "builds": false
+  },
+  {
+   "name": "breaksFurther",
+   "generated": {
+    "kind": "shell",
+    "version": 1,
+    "shell": {
+     "skins": [
+      {
+       "look": {
+        "mesh": "Pkg.Donor",
+        "material": "Pkg.Materials.Hull"
+       },
+       "map": {
+        "mode": "run",
+        "repeat": 256
+       }
+      }
+     ],
+     "parts": [
+      {
+       "kind": "plate",
+       "outline": [
+        [
+         0,
+         0
+        ],
+        [
+         96,
+         0
+        ],
+        [
+         96,
+         96
+        ],
+        [
+         0,
+         96
+        ]
+       ],
+       "z0": 0,
+       "z1": 16
+      }
+     ]
+    },
+    "breaksFurther": true
+   },
+   "builds": false
+  }
+ ]
+}

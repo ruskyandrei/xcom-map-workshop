@@ -30,13 +30,14 @@ import math
 from itertools import product
 from pathlib import Path
 
-# (compiler_tables puts tools/viewer on the path, for export_math, and tools/bake, for the Build's looks, ground
-# shapes, blasts, made floors' cursors and cuts, and a made wall's storeys)
+# (compiler_tables puts tools/viewer on the path, for export_math and a made shape's role flags, and tools/bake, for
+# the Build's looks, ground shapes, blasts, made floors' cursors and cuts, and a made wall's storeys)
 from compiler_tables import (FRAC_SLAB_LOOKS, GROUND_LOOKS, HEADROOM, MADE_KINDS, STOREY, TILE, donor_shape, game_round,
                              keyable, made_wall_along, short, stacked_heights, tidy, tile_corner, union, wall_heights,
                              wall_look_storeys, world_box)
 from export_math import transform
 import looks
+import piece_flags
 import ground as ground_shapes
 import made_blasts
 import made_cursors
@@ -640,6 +641,53 @@ def opening_box(location, rotation, o, half=12.0):
 
 WALL_STACK_GAP = 24.0      # a made wall's bottom this near another's top stands on it (made_walls_stacked)
 
+# The longest text a made shape's numbers hold (a skin's mesh, material or map path): the longest material path the
+# editor's server reads of a map (tools/viewer/library.py MATERIAL_TEXT), so a skin the page can draw builds, and one
+# past it is refused alike by the compiler and the prefab's check (shell_problem; review finding 12).
+SHELL_TEXT = 400
+
+
+def longest_text(value):
+    """The most characters of any text in `value` (records and lists followed through), 0 for none."""
+    if isinstance(value, str):
+        return len(value)
+    if isinstance(value, dict):
+        return max([longest_text(v) for v in value.values()], default=0)
+    if isinstance(value, list):
+        return max([longest_text(v) for v in value], default=0)
+    return 0
+
+
+def shell_problem(g):
+    """Why the compiler leaves a made shape's request `g` ({kind 'shell', version, shell, ...}) out of the build, or None
+    for one it takes: (code, the reason in words, the report's fields). Asked in order: its version
+    (GENERATED_VERSIONS), the shape's limits (made_shell.limits_problem: 'shell-limit' with the limit's name), its
+    longest text (SHELL_TEXT: the limit 'text'), no blasts (a made shape does not break), no `cut` (the compiler's own),
+    and its numbers as the Build checks them (made_shell.check: 'malformed' with the shape's code). The prefab's check
+    asks the same (tools/viewer/prefabs.py check_shell), so a prefab and a project never disagree about a shape's
+    record. The request's other top-level fields are the compiler's to drop with a note (shell_valid); whether the shape
+    fits its meshes is the compiler's add's to ask (made_shell.cut_count, which makes its faces)."""
+    if g.get('version') not in GENERATED_VERSIONS['shell']:
+        return ('malformed', "a made shape's request is version %s (it has %r)"
+                % (' or '.join(map(str, GENERATED_VERSIONS['shell'])), g.get('version')), {})
+    n = g.get('shell')
+    problem = made_shell.limits_problem(n) if isinstance(n, dict) else None
+    if problem:
+        return 'shell-limit', made_shell.limit_words(problem), dict(limit=problem[0])
+    longest = longest_text(n)
+    if longest > SHELL_TEXT:
+        return 'shell-limit', 'a text of it has %d characters, past the %d a text may' % (longest, SHELL_TEXT), dict(limit='text')
+    if 'blasts' in g or 'breaksFurther' in g:
+        return 'malformed', 'a made shape does not break (it has blasts)', {}
+    if isinstance(n, dict) and 'cut' in n:
+        return ('malformed', "a made shape's cut is the compiler's own (it makes one where the shape needs more than one "
+                'mesh), not written in a record', dict(shape='cut'))
+    try:
+        made_shell.check(n)
+    except made_shell.ShellError as error:
+        return 'malformed', "its numbers are not a made shape's (%s: %s)" % (error.code, error), dict(shape=error.code)
+    return None
+
 
 def overlaps_by(a, b, least):
     """Whether boxes a and b ([x0, x1, y0, y1, z0, z1]) overlap at all across and by more than `least` along x or y
@@ -866,27 +914,16 @@ class MadeEdits:
 
     def shell_valid(self, rec, g, where):
         """A made shape's request (made shells plan, 3.3: {kind 'shell', version 1, shell}) checked as the Build
-        checks it (tools/bake/made_shell.py check, its limits the prefab's too: made_shell.LIMITS), refused with the
-        limit's name and number or the reason; a malformed one leaves the record out."""
+        checks it (shell_problem, which the prefab's check asks too), refused with the limit's name and number or the
+        reason; a malformed one leaves the record out."""
         name = rec.get('label') or short(rec.get('from', {}).get('actor', '?'))
         n = g.get('shell')
-        problem = made_shell.limits_problem(n) if isinstance(n, dict) else None
+        problem = shell_problem(g)
         if problem:
-            self.c.error('shell-limit', '%s: %s (made_shell.LIMITS %s), so it is left out of the build'
-                         % (name, made_shell.limit_words(problem), problem[0]), limit=problem[0], **where)
-            return False
-        if 'blasts' in g or 'breaksFurther' in g:
-            self.c.error('malformed', '%s: a made shape does not break (it has blasts)' % name, **where)
-            return False
-        if isinstance(n, dict) and 'cut' in n:
-            self.c.error('malformed', "%s: a made shape's cut is the compiler's own (it makes one where the shape needs "
-                         'more than one mesh), not written in a record' % name, shape='cut', **where)
-            return False
-        try:
-            made_shell.check(n)
-        except made_shell.ShellError as error:
-            self.c.error('malformed', "%s: its numbers are not a made shape's (%s: %s), so it is left out of the build"
-                         % (name, error.code, error), shape=error.code, **where)
+            code, words, fields = problem
+            if code == 'shell-limit':
+                words += ' (%s)' % ('made_edits.SHELL_TEXT' if fields['limit'] == 'text' else 'made_shell.LIMITS %s' % fields['limit'])
+            self.c.error(code, '%s: %s, so it is left out of the build' % (name, words), **fields, **where)
             return False
         unknown = sorted(set(g) - {'kind', 'version', 'shell'})
         if unknown:
@@ -902,6 +939,22 @@ class MadeEdits:
                 if words:
                     self.c.note('shell-rough-top', '%s: %s' % (name, words), **where)
         return True
+
+    def shell_floor(self, copy, where):
+        """A made shape's copy (each of its meshes'), once its flags are planned (flag_edits.copy_flags): its floor is
+        its role's (piece_flags.shell_roles: a structure is no floor, the ground role is) with its record's flags over
+        it, as the Build writes them (native_copy set_roles), whether or not the record has flags (`floorAfter`, which
+        floor_edits.added_floors and the checks of what stands on a floor read; review finding 10); one of collision
+        mode 'none' collides with nothing, so is no floor whatever its flags. One whose flags as planned (the copy's
+        `flags`, the Build's) turn the floor of a structure on is a deck (made_cursors.is_deck): it brings cursor floors
+        over its box, as the Build's build_slabs gives each of its meshes them (finding 9)."""
+        shell = copy['generated']['shell']
+        if not piece_flags.shell_collides(shell):
+            copy['floorAfter'] = 'off'
+        elif 'floorAfter' not in copy:
+            copy['floorAfter'] = 'on' if piece_flags.shell_roles(shell)['floor'] else 'off'
+        if made_cursors.is_deck(copy):
+            self.decks.append((copy, dict(where)))
 
     def shell_notes(self, name, n, where):
         """What a made shape's see-through skins and openings do (made shells plan, 6.4 and 3.1)."""
@@ -1146,11 +1199,12 @@ class MadeEdits:
                             stair=bool(v.get('stair')))
                        for k, v in enumerate(self.c.scene.get('cursorVolumes') or []) if v.get('box')]
             crossed = {}
-            whole = {c['label']: c.get('whole') or c['label'] for c, _ in self.slabs}
+            # (a deck made as several meshes, each one, is named by its whole, as a cut slab is)
+            whole = {c['label']: c.get('whole') or c['label'] for c, _ in self.slabs + self.decks}
             for c in made_cursors.split(volumes, slabs)['crossed']:
                 crossed.setdefault(whole.get(c['slab'], c['slab']), set()).add('%s (%s)' % (short(str(c['volume'])), "a stair's" if c['why'] == 'stair' else 'turned'))
             for label, names in sorted(crossed.items()):
-                where = next((w for c, w in self.slabs if (c.get('whole') or c['label']) == label), {})
+                where = next((w for c, w in self.slabs + self.decks if (c.get('whole') or c['label']) == label), {})
                 self.c.warn('slab-cursor-volume', "%s is over the map's cursor %s %s, which the Build leaves as %s over it: "
                           "the cursor may keep to %s floor there rather than the made floor's" % (
                               label, 'volume' if len(names) == 1 else 'volumes', ', '.join(sorted(names)),

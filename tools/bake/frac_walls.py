@@ -1194,21 +1194,27 @@ def shell_materials(p, shell, files=None, opened=None):
 
 
 def _find_material(p, path):
-    """A material's export or import in `p` by its path (package.group.name, any case), or 0."""
+    """A material's export or import in `p` by its path (package.group.name, any case), or 0: the material of that
+    path (an object of that path of another class is none); else, the path's first part being the map's own name, the
+    map's own material of the rest of it (a map saves its own objects without its name); else the one material whose
+    path ends in it (a path given without its package; where two packages hold one, none, as nothing says which). A
+    path with a package never finds another package's material of the same name."""
     want = path.lower()
     hit = p.by_name.get(path)
-    if hit:
+    if hit and p.cls(hit) in MATERIAL_CLASSES:
         return hit
     named = list(p.by_name.items()) + [(p.name(-i), -i) for i in range(1, len(p.imports) + 1)]
-    for name, index in named:
-        if name.lower() == want and p.cls(index) in MATERIAL_CLASSES:
-            return index
-    # (a path without its package: the object's own path inside the map)
-    tail = want.split('.', 1)[1] if '.' in want else want
-    for name, index in named:
-        if (name.lower().endswith('.' + tail) or name.lower() == tail) and p.cls(index) in MATERIAL_CLASSES:
-            return index
-    return 0
+    materials = [(name.lower(), index) for name, index in named if p.cls(index) in MATERIAL_CLASSES]
+    found = next((index for name, index in materials if name == want), 0)
+    if found:
+        return found
+    head, _, rest = want.partition('.')
+    if rest and head == Path(p.path).stem.lower():
+        found = next((index for name, index in materials if name == rest), 0)
+        if found:
+            return found
+    under = [index for name, index in materials if name.endswith('.' + want)]
+    return under[0] if len(under) == 1 else 0
 
 
 MATERIAL_CLASSES = ('Material', 'MaterialInstanceConstant', 'MaterialInstanceTimeVarying')
@@ -1498,7 +1504,11 @@ def add_walls(g, p, items, grid, bake=True):
     made = {}
     for net, name in enumerate(names, 1):
         item, comp_old, donor_mesh, template, out, _ = next(b for b in built if b[5] == name)
-        body_old = p.own(donor_mesh, 'BodySetup') or gen_mesh.read(p, donor_mesh)['bodySetup']
+        # (the body setup's entry is its donor mesh's; a donor mesh with none, as a plain piece's may be, lends none, so
+        # another body setup of the map's lends its entry, as cover_blocks takes one: a template of 0 would copy the
+        # entry just added, the mesh, and the body setup would be saved as a static mesh)
+        body_old = (p.own(donor_mesh, 'BodySetup') or gen_mesh.read(p, donor_mesh)['bodySetup']
+                    or cover_blocks.export_template(g, p, 'RB_BodySetup', outer_class='StaticMesh'))
         index = len(g.entries) + 1
         mesh = dict(out['mesh'], bodySetup=index + 1)
         simple = item['generated'].get('kind') == 'shell' and made_shell.collision_mode(item['generated']['shell']) != 'none'
@@ -1593,7 +1603,9 @@ def add_walls(g, p, items, grid, bake=True):
                                 fragments=0, vertices=out['counts']['vertices'], triangles=out['counts']['triangles'],
                                 solids=len(out['solids']), columns=0, painted=False, box=wall_box,
                                 **({'skins': len(item['skinMaterials']), 'simpleCollision': simple_flags(item),
-                                    'role': made_shell.role_of(item['generated']['shell'])} if is_shell else {}),
+                                    'role': made_shell.role_of(item['generated']['shell']),
+                                    'collides': made_shell.collision_mode(item['generated']['shell']) != 'none'}
+                                   if is_shell else {}),
                                 lightmapRect=out['lightmapRect'],
                                 light=(None if light is None else dict(kind='rect', rect=light['rect']) if light['kind'] == 'rect'
                                        else dict(kind='even', piece=light['piece'], light=round(light['light'], 4))),

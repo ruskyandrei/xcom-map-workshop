@@ -786,27 +786,9 @@ def load(built, source=None, pieces=None, notes=None):
     shift = placement.get('translation')
     prefab_doc = bool(doc) and str(doc.get('schema', '')).endswith('/prefab')
     is_prefab = prefab_doc or (bool(doc) and 'prefabTest' in doc)
-    wanted = []
-    for b in (doc or {}).get('buildings') or []:
-        floors = []
-        for f in b.get('floors') or []:
-            boxes = [_box6(x) for x in f.get('boxes') or []]
-            if prefab_doc and shift:
-                boxes = [(lo + shift, hi + shift) for lo, hi in boxes]
-            floors.append(boxes)
-        wanted.append((b.get('name') or 'building', floors))
     built_buildings = buildings(p)
-    floors = []
-    for name, want in wanted:
-        match = next((bb for bb in built_buildings if bb['floors'] and len(bb['floors']) == len(want)
-                      and all(_same_boxes(w, f['boxes']) for w, f in zip(want, bb['floors']))), None)
-        if match is None:
-            notes.append('building %s: no building of the built map has its floor boxes; its boxes are used with '
-                         'no floor lists' % name)
-            floors += [dict(boxes=w, pieces=set(), building=name) for w in want]
-            continue
-        floors += [dict(boxes=f['boxes'], pieces={by_actor[a] for a in f['residents'] if a in by_actor},
-                        building=name) for f in match['floors']]
+    floors = match_buildings((doc or {}).get('buildings') or [], built_buildings, by_actor,
+                             shift if prefab_doc else None, notes)
     if doc is None:
         for bb in built_buildings:
             if any(f['residents'] for f in bb['floors']):
@@ -846,6 +828,54 @@ def load(built, source=None, pieces=None, notes=None):
     return target
 
 
+def written_boxes(building, shift=None):
+    """A project's or prefab's building record's floor boxes as the Build writes its floor volumes: [[(lo, hi)] a
+    floor], moved by `shift` (a prefab document's boxes into its test map). A building made from nothing with
+    cursorFloors has each volume buildings.DEEP under its box (F-281; tools/bake/buildings.py make); a map's building
+    edited in place (`replaces`) keeps its boxes; one deleted has none."""
+    import buildings as building_volumes
+    if building.get('deleted'):
+        return []
+    deep = building_volumes.DEEP if building.get('cursorFloors') is True and building.get('replaces') is None else 0.0
+    down = np.array([0.0, 0.0, deep])
+    out = []
+    for f in building.get('floors') or []:
+        boxes = [(lo - down, hi - down) for lo, hi in (_box6(x) for x in f.get('boxes') or [])]
+        if shift is not None:
+            boxes = [(lo + shift, hi + shift) for lo, hi in boxes]
+        out.append(boxes)
+    return out
+
+
+def match_buildings(records, built, by_actor, shift=None, notes=None):
+    """The floors of a document's building records (`records`) in the built map: each record matched to the built
+    building ({floors: [dict(boxes, residents)]}, buildings()) whose floors' boxes are those the Build writes for it
+    (written_boxes), its floors with their lists as scene indices (`by_actor`: actor export to scene index); one with
+    no match keeps its written boxes with no lists, said in `notes`. A deleted record has no floors to match; a built
+    building is matched once (two records of the same boxes take two buildings, each its own list).
+    [dict(boxes, pieces, building)], lowest first a building."""
+    notes = [] if notes is None else notes
+    floors, used = [], set()
+    for b in records:
+        if b.get('deleted'):
+            continue
+        name = b.get('name') or 'building'
+        want = written_boxes(b, None if shift is None else np.asarray(shift, float))
+        match = next((k for k, bb in enumerate(built) if k not in used and bb['floors'] and len(bb['floors']) == len(want)
+                      and all(_same_boxes(w, f['boxes']) for w, f in zip(want, bb['floors']))), None)
+        if match is not None:
+            used.add(match)
+            match = built[match]
+        if match is None:
+            notes.append('building %s: no building of the built map has its floor boxes; its boxes are used with '
+                         'no floor lists' % name)
+            floors += [dict(boxes=w, pieces=set(), building=name) for w in want]
+            continue
+        floors += [dict(boxes=f['boxes'], pieces={by_actor[a] for a in f['residents'] if a in by_actor},
+                        building=name) for f in match['floors']]
+    return floors
+
+
 def shell_mesh_names(shell):
     """The names of a made shape's meshes in a built map (made_shell.mesh_name, one a cut where it is made as several)."""
     import made_shell
@@ -855,14 +885,22 @@ def shell_mesh_names(shell):
     return [made_shell.mesh_name(dict(shell, cut=[i, n])) for i in range(n)]
 
 
-def project_shells(scene, doc):
-    """The scene indices of a project's or prefab's made shapes (its records of kind shell), found by their meshes'
-    names: the Build names their actors anew (a copy's actor name is not kept)."""
-    import made_shell
+def mesh_pieces(scene):
+    """{a mesh's short name: [the scene index of every piece that draws it]}: a made shape placed twice draws one mesh
+    (named for its numbers) with two actors, each standing where its record puts it."""
     by_mesh = {}
     for k, pc in enumerate(scene.pieces):
         for m in pc.meshes:
-            by_mesh.setdefault(m.split('.')[-1], k)
+            by_mesh.setdefault(m.split('.')[-1], []).append(k)
+    return by_mesh
+
+
+def project_shells(scene, doc):
+    """The scene indices of a project's or prefab's made shapes (its records of kind shell), found by their meshes'
+    names: the Build names their actors anew (a copy's actor name is not kept). Every piece that draws one of them:
+    a shape placed twice is two pieces of one mesh."""
+    import made_shell
+    by_mesh = mesh_pieces(scene)
     out = set()
     for rec in list(doc.get('added') or []) + list(doc.get('pieces') or []):
         g = rec.get('generated') or {}
@@ -872,5 +910,5 @@ def project_shells(scene, doc):
             names = shell_mesh_names(g['shell'])
         except made_shell.ShellError:
             continue
-        out |= {by_mesh[n] for n in names if n in by_mesh}
+        out |= {k for n in names for k in by_mesh.get(n, ())}
     return out

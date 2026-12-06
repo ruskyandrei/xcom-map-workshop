@@ -1278,10 +1278,21 @@ def write_sheets(findings, shots, scene, prefix):
                 shots / ('%s-sheet-%s.png' % (prefix, 'must' if name == MUST else 'judge')))
 
 
+def asked(only):
+    """The checks a run with --only `only` makes (empty: all): each named, and those a named one is made of (F4 is
+    the findings of the checks its objections are tied to, belong.OBJECTIONS)."""
+    only = set(only or [])
+    if 'F4' in only:
+        import belong
+        only |= {c for o in belong.OBJECTIONS for c in o['checks']}
+    return only
+
+
 def run(target, opts):
-    """Every check asked for on a Target: (findings [Finding], numbers dict)."""
+    """Every check asked for on a Target: (findings [Finding], numbers dict). A check asked for alone is given what it
+    needs of the others' work (P4 the rays from inside that G1 makes)."""
     import play_checks
-    only = set(opts.get('only') or [])
+    only = asked(opts.get('only'))
 
     def wanted(code):
         return not only or code in only
@@ -1300,7 +1311,8 @@ def run(target, opts):
     regions = room_regions(rooms, tiles.corner)
     numbers['rooms'] = [dict(name=r['name'], tiles=len(r['tiles'])) for r in rooms]
     rays = None
-    if wanted('G1') or wanted('G2') or wanted('G5'):
+    if wanted('G1') or wanted('G2') or wanted('G5') or wanted('P4'):
+        # (the rays from inside: G1's, which G2, G5 and P4's faces against collision read too)
         got = leaks(enc, target.boxes, seeds, opts.get('directions', DIRECTIONS))
         rays = got.get('rays')
         if rays is not None:
@@ -1363,10 +1375,14 @@ def report(target, findings, numbers, opts):
     for f in findings:
         counts.setdefault(f.code, {MUST: 0, JUDGE: 0})[f.list] += 1
     import belong
+    # (a check asked for that was skipped, its numbers say why: a quick build's L1 to L3, F1 with no family, a check
+    # whose input was not found, has not run for F4's objections)
+    skipped = {code for code, n in numbers.items() if isinstance(n, dict) and n.get('skipped')}
+    ran = (asked(opts.get('only')) or set(NAMES)) - skipped
     return dict(name=target.name, source=target.source, shift=None if target.shift is None else
                 [round(float(v), 2) for v in target.shift], notes=target.notes, numbers=_plain(numbers),
                 counts=counts, mustBeNone=[f.to_dict(target) for f in must], toJudge=[f.to_dict(target) for f in judge],
-                objections=belong.objections(findings, set(opts.get('only') or []) or None),
+                objections=belong.objections(findings, ran),
                 options={k: _plain(v) for k, v in opts.items() if k not in ('family', 'like')})
 
 
@@ -1418,7 +1434,8 @@ def main(argv=None):
     ap.add_argument('--pieces', nargs='+', help='the actors whose pieces are the building\'s own')
     ap.add_argument('--directions', type=int, default=DIRECTIONS)
     ap.add_argument('--only', nargs='+', help='only these checks (G1 ... G8, P1 ... P6, P8 ... P12, T1 ... T5, '
-                    'L1 ... L4, F1, F5, F6)')
+                    'L1 ... L4, F1, F4, F5, F6; each with what it needs of the others: F4 runs the checks its '
+                    'objections are tied to)')
     ap.add_argument('--deck', nargs='+', default=[], help='actors whose tops are meant as floors (P1)')
     ap.add_argument('--bands', help='a band catalogue (JSON: material short name to its bands) for T3')
     ap.add_argument('--quick', action='store_true', help='take the build as unbaked (no L1 to L3), whatever it says')

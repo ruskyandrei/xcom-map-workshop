@@ -493,6 +493,8 @@ def run(target, opts, wanted):
     if 'F1' in need and opts.get('family'):
         got, numbers['F1'] = f1_kit(target, made, opts['family'])
         out += got
+    elif 'F1' in need:
+        numbers['F1'] = dict(skipped="no family's numbers given (--family)")
     if 'F6' in need:
         got, numbers['F6'] = f6_ground(target, opts.get('like'))
         out += got

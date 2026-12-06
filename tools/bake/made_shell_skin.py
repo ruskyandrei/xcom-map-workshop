@@ -107,9 +107,13 @@ def _paint(faces, slot, paint):
     for poly in polys:
         pts = poly['points']
         a = _area_normal(pts)
+        n = poly['normal']
         if not any(a):
-            n = poly['normal']
             a = (n[0] * 1e-9, n[1] * 1e-9, n[2] * 1e-9)
+        elif a[0] * n[0] + a[1] * n[1] + a[2] * n[2] < 0:
+            # (a face whose corners go round the other way from the way it faces: made_shell.Surface keeps its facing
+            # in its normal, which the mesh is wound by)
+            a = (-a[0], -a[1], -a[2])
         for p in pts:
             k = _key(p)
             s = sums.setdefault(k, [0.0, 0.0, 0.0, p])
@@ -201,9 +205,12 @@ def layer_colour(record, layer):
 def paint_notes(shell):
     """Lines on a shape's paint against the catalogue: a painted skin whose material does not mix by painted colour
     (the paint shows nothing), and a skin of the ground role whose material does but has no paint (drawn in its one
-    colour: the fallback)."""
+    colour: the fallback). The catalogue is read only for a painted skin or a shape of the ground role: an unpainted
+    structure skin has no note either way."""
     out = []
     for k, s in enumerate(shell.get('skins') or []):
+        if not s.get('paint') and shell.get('role') != 'ground':
+            continue
         material = (s.get('look') or {}).get('material')
         r = recipe(material)
         if s.get('paint') and r is not None and r.get('mix') != 'vertex colour':

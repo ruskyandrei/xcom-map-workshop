@@ -404,7 +404,7 @@ def build_slabs(p, records, copies):
     them: each one's box as the Build made it (`records`, frac_walls.add_walls'), [x0, y0, z0, x1, y1, z1]; one turned
     off the quarter turns its steps on the map's tile grid (native_copy.level_grid's tile corner), from its copy's pose
     and numbers in the native edit (`copies`, by label)."""
-    by_label = {c.get('label'): c for c in copies}
+    by_label = {c.get('label'): c for c in copies or []}
     out, corner = [], None
     for r in records:
         if r['kind'] == 'shell' and is_deck(by_label.get(r['label'])):
@@ -430,10 +430,13 @@ def build_slabs(p, records, copies):
 def is_deck(copy):
     """Whether a made shape's copy (the native edit's, or the compiler's) is a deck: a structure whose record turns
     its floor on (a structure is no floor by default: piece_flags.MADE_SHELL), so it brings cursor floors of its own
-    over its box as a made floor does (made shells plan, 6.4, 6.5)."""
+    over its box as a made floor does (made shells plan, 6.4, 6.5). A shape whose collision mode is 'none' collides
+    with nothing (piece_flags.shell_collides), so it is no floor and no deck whatever its flags say."""
     if not copy or (copy.get('generated') or {}).get('kind') != 'shell':
         return False
     shell = copy['generated'].get('shell') or {}
+    if (shell.get('collision') or {}).get('mode') == 'none':
+        return False
     return shell.get('role', 'structure') == 'structure' and (copy.get('flags') or {}).get('floor') is True
 
 

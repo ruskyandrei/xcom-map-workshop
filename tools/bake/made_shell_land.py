@@ -72,7 +72,9 @@ def _sweep(part, tolerance, max_run):
 def _loft(part, tolerance):
     """A loft of an open line as land: its sections' points (each line as drawn, arcs cut by the tolerance) in the
     part's frame, the sections the straight lines between their neighbours can't stand in for kept (_kept_sections), a
-    convex piece between each two kept: their points and those points' feet at the part's lowest point."""
+    convex piece between each two kept: their points and those points' feet at the part's lowest point. A free
+    section is placed as the loft places it (made_shell_loft._prepared: its own points, on the plane it is given)."""
+    part = made_shell_loft._prepared(part)
     secs = part['sections']
     built = prof.expand_sections(made_shell_loft._lines(part), False, made_shell_loft._tolerances(part, tolerance))
     lines = [prof.points_of(e, False) for e, _ in built]

@@ -319,6 +319,71 @@ class CutForFloors(unittest.TestCase):
                                   make.opening(96, 192, 0, 200))
         self.assertFalse(make.cut_for_floors(make.shell([SKIN], [tall]), floors)['ok'])
 
+    def test_an_opening_is_as_high_as_its_own_stretch_of_the_profile(self):
+        # a wall in one straight stretch from 0 to 384, a window from 20 to 60 up it: a cut at 200 is well above the
+        # window (the stretch's ends, 0 and 384, are not the window's)
+        floors = [[[0, -100, 0, 500, 100, 192]], [[0, -100, 192, 500, 100, 384]]]
+        profile = dict(closed=False, points=make.line((0, 0), (0, 384), skin=0), thickness=16)
+        wall = make.with_openings(make.sweep(profile, [[0, 0, 0], [480, 0, 0]], ends=['flat', 'flat']),
+                                  make.opening(96, 192, 20, 60))
+        out = make.cut_for_floors(make.shell([SKIN], [wall]), floors, height=200.0)
+        self.assertTrue(out['ok'], out.get('reason'))
+        self.assertEqual(out['lower']['parts'][0]['openings'], [dict(s0=96.0, s1=192.0, t0=20.0, t1=60.0)])
+        self.assertNotIn('openings', out['upper']['parts'][0])
+        made_shell.build(out['lower'])
+        made_shell.build(out['upper'])
+        # a cut through the window is still refused, and so is one through a window on a closed profile's closing
+        # stretch (a box's left side, from (-8, 384) down to (-8, 0): t 416 to 800, the window v 300 down to 116)
+        out = make.cut_for_floors(make.shell([SKIN], [wall]), floors, height=40.0)
+        self.assertFalse(out['ok'])
+        box = make.with_openings(make.sweep(dict(closed=True, points=make.line((-8, 0), (8, 0), (8, 384), (-8, 384),
+                                                                                skin=0)),
+                                            [[0, 0, 0], [480, 0, 0]], ends=['flat', 'flat']),
+                                 make.opening(96, 192, 500, 684))
+        out = make.cut_for_floors(make.shell([SKIN], [box]), floors, height=200.0)
+        self.assertFalse(out['ok'])
+        self.assertIn('crosses an opening', out['reason'])
+
+    def test_given_collision_goes_with_the_side_it_lies_on(self):
+        # a wall from 0 to 384 cut at 200: a given box the wall's height is split at the cut, one wholly above goes up
+        # alone, a hull wholly below goes down alone
+        floors = [[[0, -100, 0, 500, 100, 192]], [[0, -100, 192, 500, 100, 384]]]
+        profile = dict(closed=False, points=make.line((0, 0), (0, 384), skin=0), thickness=16)
+        wall = make.sweep(profile, [[0, 0, 0], [480, 0, 0]], ends=['flat', 'flat'])
+        hull = [[0, -8, 0], [480, -8, 0], [480, 8, 0], [0, 8, 0], [0, 0, 40]]
+        given = dict(mode='given', solids=[dict(box=[0, 480, -8, 8, 0, 384]), dict(box=[0, 480, -8, 8, 300, 384]),
+                                           dict(hull=hull)])
+        numbers = make.shell([SKIN], [wall], collision=given)
+        out = make.cut_for_floors(numbers, floors, height=200.0)
+        self.assertTrue(out['ok'], out.get('reason'))
+        self.assertEqual(out['lower']['collision'], dict(mode='given', solids=[
+            dict(box=[0, 480, -8, 8, 0, 200.0]), dict(hull=hull)]))
+        self.assertEqual(out['upper']['collision'], dict(mode='given', solids=[
+            dict(box=[0, 480, -8, 8, 200.0, 384]), dict(box=[0, 480, -8, 8, 300, 384])]))
+        self.assertEqual(numbers['collision'], given)              # (the shape asked for is left as it was)
+        for side in ('lower', 'upper'):
+            self.assertTrue(make.check_record(make.record(DONOR, out[side]['skins'], out[side]['parts'], check=False,
+                                                          collision=out[side]['collision']))['ok'])
+        # the record's place moves the cut, not the solids (they are in the record's frame)
+        out = make.cut_for_floors(numbers, [[[0, -100, 54, 500, 100, 246]], [[0, -100, 246, 500, 100, 438]]],
+                                  location=(0, 0, 54), height=254.0)
+        self.assertTrue(out['ok'], out.get('reason'))
+        self.assertEqual(out['lower']['collision']['solids'][0], dict(box=[0, 480, -8, 8, 0, 200.0]))
+        # a side left with none of the given solids has no collision, said in a note
+        solo = dict(mode='given', tolerance=4.0, solids=[dict(box=[0, 480, -8, 8, 0, 100])])
+        out = make.cut_for_floors(make.shell([SKIN], [wall], collision=solo), floors, height=200.0)
+        self.assertTrue(out['ok'], out.get('reason'))
+        self.assertEqual(out['upper']['collision'], dict(mode='none', tolerance=4.0))
+        self.assertTrue(any('upper' in n and 'given' in n for n in out['notes']), out['notes'])
+        made_shell.check(out['upper'])
+        # a hull the cut crosses is refused, naming it
+        crossing = dict(mode='given', solids=[dict(box=[0, 480, -8, 8, 0, 384]),
+                                              dict(hull=[p[:2] + [p[2] * 8] for p in hull])])
+        out = make.cut_for_floors(make.shell([SKIN], [wall], collision=crossing), floors, height=200.0)
+        self.assertFalse(out['ok'])
+        self.assertIn('solid 1', out['reason'])
+        self.assertIn('hull', out['reason'])
+
     def test_the_cut_at_a_profile_point_counts_from_the_records_place(self):
         # the vault's springing (v 350) stands at 404 in the world, the record 54 up: the cut is there, not at 350 + 0
         out = make.cut_for_floors(self.vault_numbers(), self.FLOORS, location=(0, 0, 54))

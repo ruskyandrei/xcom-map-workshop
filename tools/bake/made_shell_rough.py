@@ -50,7 +50,7 @@ FINEST = 4.0                # and never finer than this
 FADE_LEAST = 8.0            # the pattern comes in over FADE_GAIN times its depths summed, and no less than this, from
 FADE_GAIN = 1.5             # a point not moved (smoothstep's steepest is 1.5: so a point moves no further than it is
 #                             from such a point)
-MAX_TRIANGLES = 400000      # a rough part cut finer than this is refused
+MAX_TRIANGLES = 250000      # a rough part cut finer than this is refused, counted before (made_shell.LIMITS' triangles)
 KEEP_AREA = 0.25            # a face the pattern would crush under this share of its area (or turn over) has its
 UNFOLD_ROUNDS = 8           # corners' moves halved, up to this many times (the surface folding over itself)
 LEVEL_SLACK = 0.05          # a point this near a level area's outline (or its heights) is in it
@@ -167,6 +167,20 @@ def target(rough):
     return max(FINEST, CUT_SHARE * min(float(layer['grain']) for layer in rough['layers']))
 
 
+def size(rough, triangles, area):
+    """About how many triangles a rough part comes to, from its numbers with nothing made (made_shell.limits_problem):
+    its faces' own (`triangles`) and its surface (`area`) over the triangles cutting it finer leaves at its grain
+    (about target() squared over 16 each: a right triangle halved across its long side until that is under the target
+    keeps a long side over half of it). Its numbers unchecked, `triangles`."""
+    layers = rough.get('layers') if isinstance(rough, dict) and isinstance(rough.get('layers'), list) else []
+    grains = [float(g['grain']) for g in layers if isinstance(g, dict) and _num(g.get('grain'))
+              and GRAINS[0] <= g['grain'] <= GRAINS[1]]
+    if not grains:
+        return triangles
+    t = max(FINEST, CUT_SHARE * min(grains))
+    return triangles + 16.0 * area / (t * t)
+
+
 def _key(p):
     return (round(p[0], 4), round(p[1], 4), round(p[2], 4))
 
@@ -246,6 +260,11 @@ def refine(tris, longest):
             if not more:
                 break
             marked |= more
+        # (a triangle is cut into one more for each of its edges marked: counted before any is made)
+        coming = sum(1 + sum(1 for k in range(3) if edge(t['c'], k) in marked) for t in tris)
+        if coming > MAX_TRIANGLES:
+            raise prof.ProfileError('rough', 'a rough part cut finer than %d triangles: make its grain larger or the '
+                                    'part smaller' % MAX_TRIANGLES)
 
         def split(c):
             cut = [k for k in range(3) if edge(c, k) in marked]

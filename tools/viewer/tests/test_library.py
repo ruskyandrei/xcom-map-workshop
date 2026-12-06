@@ -287,6 +287,17 @@ class RecordCoreTests(unittest.TestCase):
         self.assertEqual(library.with_core(kept)['assembly']['core'], [pl + 'Body'])
         self.assertEqual(library.with_core(dict(objects=[])), dict(objects=[]))
 
+    def test_the_longest_material_path_is_a_made_shapes_longest_text(self):
+        # (review finding 12) a made shape's texts are held to the longest material path the server reads of a map, by
+        # the compiler and the prefab's check alike (made_edits.SHELL_TEXT); past it, a path is refused before the map
+        # is looked for
+        sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'editor'))
+        import made_edits
+        self.assertEqual(library.MATERIAL_TEXT, made_edits.SHELL_TEXT)
+        with self.assertRaises(ProjectError) as refused:
+            library.materials(Path(tempfile.gettempdir()), None, 'URB_Bar', ['Pkg.Materials.' + 'A' * (library.MATERIAL_TEXT - 13)])
+        self.assertEqual(refused.exception.status, 400)
+
 
 class StateTests(unittest.TestCase):
     def setUp(self):

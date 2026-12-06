@@ -360,6 +360,75 @@ class FlagsAndFloorTests(unittest.TestCase):
         new, _ = c.added_floors()
         self.assertEqual(sorted(set(new.values())), ['XComLevelActor_1', 'XComLevelActor_2_copy2'])
 
+    # ---------------------------------------------------------------- a made shape's floor (made shells plan, 6.4, 6.5)
+    SKIN = dict(look=dict(mesh='Pkg.Donor', material='Pkg.Materials.Hull'), map=dict(mode='run', repeat=256))
+
+    @staticmethod
+    def plate(x0, size, z0, z1):
+        return dict(kind='plate', outline=[[x0, 0], [x0 + size, 0], [x0 + size, size], [x0, size]], z0=z0, z1=z1)
+
+    def shell_compiled(self, shell, flags=None):
+        """A made shape copied from XComLevelActor_1 to the grid's corner on a map whose cursor floors are the Build's
+        (export 20, no cursor volumes of its own): the compiler after its run."""
+        s = flagged(scene())
+        s['exporterVersion'] = 20
+        s['tileGrid'] = dict(origin=[0.0, 0.0, 0.0], dimensions=[20, 20, 8], size=[96, 96, 64])
+        rec = dict(add('XComLevelActor_1', 1, (0, 0, 0)), generated=dict(kind='shell', version=1, shell=shell))
+        if flags is not None:
+            rec['flags'] = flags
+        c = compiler.Compiler(document((), [rec], schemaVersion=2), s)
+        _, report = c.run()
+        self.assertTrue(report['ok'], refused(report))
+        return c
+
+    def test_a_structure_shell_is_no_floor_unless_its_flags_say(self):
+        # (review finding 10) a plate a tile square from Z 128 to 144: a structure is no floor whether or not the record
+        # has flags, as the Build writes it; Floor on makes it one; the ground role is one
+        roof = dict(skins=[self.SKIN], parts=[self.plate(0, 96, 128, 144)])
+        label = 'XComLevelActor_1_copy1'
+        self.assertEqual(self.shell_compiled(roof).added_floors(), ({}, {}))
+        self.assertEqual(self.shell_compiled(roof, dict(cover=False)).added_floors()[0], {})
+        self.assertEqual(self.shell_compiled(roof, dict(floor=True)).added_floors()[0], {(0, 0, 2): label})
+        self.assertEqual(self.shell_compiled(dict(roof, role='ground')).added_floors()[0], {(0, 0, 2): label})
+        self.assertEqual(self.shell_compiled(dict(roof, role='ground'), dict(floor=False)).added_floors()[0], {})
+        # one that collides with nothing (collision mode none) is no floor whatever its flags
+        scenery = dict(roof, collision=dict(mode='none'))
+        self.assertEqual(self.shell_compiled(scenery, dict(floor=True)).added_floors()[0], {})
+        self.assertEqual(self.shell_compiled(dict(scenery, role='ground')).added_floors()[0], {})
+
+    def test_a_low_shell_that_collides_with_nothing_is_no_low_scenery(self):
+        # (review finding 6c) a plate 16 high on the ground in the tile grid, of collision mode none: the Build's floor
+        # for low scenery passes made shapes by, so its flags are planned on its own settings (scenery's: no floor), not
+        # with its Floor turned on as low scenery's are, and it gives no floor
+        low = dict(skins=[self.SKIN], parts=[self.plate(0, 96, 0, 16)], collision=dict(mode='none'))
+        c = self.shell_compiled(low, dict(mouse=False))
+        (copy,) = c.copies
+        self.assertEqual((copy['flagPlan']['after']['floor'], copy['floorAfter']), ('off', 'off'))
+        self.assertEqual(c.added_floors()[0], {})
+        # a colliding one plans its flags on its role's as before: a structure's Floor off, the ground role's on
+        self.assertEqual(self.shell_compiled(dict(low, collision=dict(mode='shell')), dict(mouse=False)).copies[0]['floorAfter'], 'off')
+        self.assertEqual(self.shell_compiled(dict(low, role='ground', collision=dict(mode='land')), dict(mouse=False)).copies[0]['floorAfter'], 'on')
+
+    def test_a_shell_deck_alone_brings_its_cursor_floor(self):
+        # (review finding 8) a deck (a structure whose flags turn its floor on) is the only made floor of the project:
+        # the cursor's floors break under it over its box (its break taking the map's at 192, the nearest), as the
+        # Build's build_slabs gives them
+        deck = dict(skins=[self.SKIN], parts=[self.plate(0, 192, 128, 144)])
+        plain = self.shell_compiled(deck).floor_edits.cursor_storeys()
+        self.assertEqual([f for f, _ in plain], [1, 2, 3, 4])
+        storeys = self.shell_compiled(deck, dict(floor=True)).floor_edits.cursor_storeys()
+        over = sorted((f, b[2], b[5]) for f, b in storeys if b[:2] == [0.0, 0.0] and b[3:5] == [192.0, 192.0])
+        self.assertEqual(over[:2], [(1, 0.0, 126.0), (2, 126.0, 384.0)])
+
+    def test_every_mesh_of_a_split_deck_is_a_cursor_floor(self):
+        # (review finding 9) two plates a lightmap too large for one mesh: two copies, each a deck with its own box
+        deck = dict(skins=[self.SKIN], parts=[self.plate(0, 96, 128, 144), self.plate(480, 96, 128, 144)],
+                    light=dict(density=2))
+        c = self.shell_compiled(deck, dict(floor=True))
+        self.assertEqual([x['label'] for x in c.copies], ['XComLevelActor_1_copy1_part1', 'XComLevelActor_1_copy1_part2'])
+        self.assertEqual([[round(v, 3) for v in s['box']] for s in c.made_edits.made_slab_boxes()],
+                         [[0.0, 0.0, 128.0, 96.0, 96.0, 144.0], [480.0, 0.0, 128.0, 576.0, 96.0, 144.0]])
+
     def test_the_maps_ladders_near_a_tile_change_are_rebuilt_top_first(self):
         s = assembly_scene()
         s['objects'].append(part('XComLevelActor_42', at=(432, 1200, 16)))      # beside XComLadder_20's foot

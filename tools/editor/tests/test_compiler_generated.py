@@ -1022,6 +1022,23 @@ class MadeShapes(unittest.TestCase):
         spec, report = compiled([made(dict(SHELL, shell=dict(SHELL['shell'], cut=[0, 2])), name='XComLevelActor_1')])
         self.assertIn('malformed', codes(report))
 
+    def test_a_shapes_record_builds_as_the_prefabs_check_takes_it(self):
+        # (review finding 12) the shared cases the prefab's check passes too (test_prefabs.py): a record left out here is
+        # refused in a prefab, one built here kept there
+        cases = json.loads((HERE.parents[1] / 'viewer' / 'tests' / 'shell_record_cases.json').read_text(encoding='utf-8'))
+        for case in cases['cases']:
+            spec, report = compiled([made(case['generated'], name='XComLevelActor_1')])
+            shape = [d for d in refused(report) if d['code'] in ('malformed', 'shell-limit')]
+            self.assertEqual(not shape, case['builds'], (case['name'], shape))
+            if case['builds']:
+                (copy,) = compiler.native_split(spec)[1]['copies']
+                self.assertEqual(set(copy['generated']), {'kind', 'version', 'shell'}, case['name'])
+        # a text past the longest is refused by its limit's name
+        (long,) = [c for c in cases['cases'] if c['name'] == 'a material path of 401 characters']
+        (err,) = refused(compiled([made(long['generated'], name='XComLevelActor_1')])[1])
+        self.assertEqual((err['code'], err['limit']), ('shell-limit', 'text'))
+        self.assertIn('401 characters, past the 400', err['message'])
+
     def test_lofts_openings_and_see_through_skins_are_built_and_said(self):
         # (made shells plan, stage S5: a loft with a thickness and an opening, a field skin, and openings with solid
         # collision)

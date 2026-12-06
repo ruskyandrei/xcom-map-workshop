@@ -333,6 +333,65 @@ class Facets(unittest.TestCase):
         self.assertEqual(check.kinks([(0, 0), (10, 0), (20, 1)]), [])
 
 
+class OnlyOne(unittest.TestCase):
+    """A check named alone (--only) does all of itself: it is given what other checks would have made for it."""
+
+    def run_only(self, only):
+        """check.run on the room with only `only`, everything but the G checks stood in for: (the rays P4 was given
+        from inside, the codes the P, T and F parts were asked for, the report's objections)."""
+        import types
+        import belong
+        import ground_checks
+        import play_checks
+        import texture_checks
+        scene = scene_of(fx.room())
+        target = types.SimpleNamespace(scene=scene, own=list(range(len(scene.pieces))), ground=None, region=BOX[0],
+                                       shift=None, boxes=BOX, in_map=False, floors=[], name='room', source=None,
+                                       notes=[], p=None)
+        tiles = types.SimpleNamespace(seeds=lambda head: (fx.seeds(), [None] * len(fx.seeds())), rooms=lambda: [],
+                                      corner=(0.0, 0.0, 0.0), floor_points=lambda: [],
+                                      room_of=lambda *a: np.zeros(len(fx.seeds()), np.int64))
+        rays, asked = [], set()
+
+        def part(codes):
+            def run(*args):
+                asked.update(c for c in codes if args[-1](c))
+                return [], {}
+            return run
+        # (the G checks but G1's rays stood in for: they have tests of their own)
+        g_checks = {name: (lambda *a, **k: []) for name in (
+            'camera_leaks', 'backs', 'backs_from_rays', 'open_edge_findings', 'through_walls', 'seen_from_outside',
+            'flicker', 'bad_triangles', 'facets')}
+        g_checks.update(piece_homes=lambda *a, **k: {}, seams=lambda *a, **k: ([], 0))
+        with mock.patch.object(play_checks, 'Tiles', lambda target, decks=(): tiles), \
+                mock.patch.multiple(check, views_for=lambda *a, **k: ([], []), **g_checks), \
+                mock.patch.object(play_checks, 'run', part(('P1', 'P2', 'P3', 'P4', 'P5', 'P6'))), \
+                mock.patch.object(ground_checks, 'run', part(ground_checks.CODES)), \
+                mock.patch.object(texture_checks, 'run', part(texture_checks.CODES)), \
+                mock.patch.object(belong, 'run', part(belong.CODES)), \
+                mock.patch.object(play_checks, 'p4_faces', lambda t, enc, got, seeds: rays.append(got) or []):
+            opts = dict(only=only, directions=60)
+            findings, numbers = check.run(target, opts)
+            rep = check.report(target, findings, numbers, opts)
+        return rays, asked, rep['objections']
+
+    def test_p4_alone_makes_the_rays_from_inside_it_needs(self):
+        rays, asked, _ = self.run_only(['P4'])
+        self.assertEqual(len(rays), 1)
+        self.assertEqual(rays[0]['piece'].shape, (len(fx.seeds()), 60))
+        self.assertEqual(asked, {'P4'})
+        # (and with G1 it is given the same rays, once)
+        rays, _, _ = self.run_only(['G1', 'P4'])
+        self.assertEqual(len(rays), 1)
+
+    def test_f4_alone_runs_the_checks_its_objections_are_tied_to(self):
+        _, asked, objections = self.run_only(['F4'])
+        tied = {c for o in objections for c in o['checks']}
+        self.assertTrue({'P1', 'T1', 'T2', 'T5', 'L1', 'L2', 'F1', 'F5', 'F6'} <= asked, asked)
+        self.assertTrue(asked <= tied | {'F4'}, asked - tied)
+        self.assertTrue(all(o['ran'] for o in objections), [o['what'] for o in objections if not o['ran']])
+
+
 class Report(unittest.TestCase):
     def test_a_report_has_both_lists_and_a_table(self):
         f1 = check.Finding('G1', check.MUST, 'a leak', place=(1, 2, 3), pieces=['wall'], size=10.0)
@@ -345,6 +404,22 @@ class Report(unittest.TestCase):
         text = check.markdown(rep)
         self.assertIn('| G1 | leak | 1 | 0 |', text)
         self.assertIn('a seam / here', text)
+
+    def test_an_objection_whose_checks_were_skipped_has_not_run(self):
+        # (a quick build's L1 and L2, F1 with no family: their objections say not run, not none found)
+        class T:
+            name, source, shift, notes = 'test', None, None, []
+        skipped = dict(L1=dict(skipped='a quick build'), L2=dict(skipped='a quick build'),
+                       F1=dict(skipped='no family'))
+        rep = check.report(T, [], skipped, {})
+        not_run = sorted(o['what'] for o in rep['objections'] if not o['ran'])
+        self.assertEqual(not_run, ['a flat plate standing in for a roof',
+                                   'a made shape blurred or blotched in its light (EXP-111, F-310)'])
+        self.assertIn('not run | not run', check.markdown(rep))
+        import belong
+        import types
+        target = types.SimpleNamespace(scene=scene_of(fx.room()), own=[])
+        self.assertIn('skipped', belong.run(target, {}, lambda c: c == 'F1')[1]['F1'])
 
 
 if __name__ == '__main__':

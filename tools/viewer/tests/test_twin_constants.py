@@ -88,6 +88,12 @@ class TwinConstants(unittest.TestCase):
         self.assertIn(projects.SCHEMA_VERSION, projects.READ_VERSIONS)
         self.assertIn(prefabs.SCHEMA_VERSION, prefabs.READ_VERSIONS)
 
+    def test_the_most_materials_asked_at_once(self):
+        # the most materials library.py materials takes in one request, which the page asks a map's missing skins in
+        # (web/made_shells.js MATERIALS_MOST; review finding 22: 65 were refused whole)
+        import library
+        self.assertEqual(library.MATERIALS_MOST, TWIN['skinMaterialsMost'])
+
 
 if __name__ == '__main__':
     unittest.main()

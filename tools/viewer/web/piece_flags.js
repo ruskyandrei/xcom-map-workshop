@@ -201,9 +201,15 @@ export function rawOf(record) {
   return { raw, assumed };
 }
 
+/** Whether a made shape collides: every collision mode but 'none', whatever its role (piece_flags.shell_collides). */
+export const shellCollides = shell => shell?.collision?.mode !== 'none';
+/** Whether the Build makes a made shape's copy as a ground shape's: the ground role, colliding (piece_flags.shell_ground). */
+const shellGround = shell => (shell?.role ?? 'structure') === 'ground' && shellCollides(shell);
+
 /** [class, raw, source] of a piece made from numbers (generated kind `kind`) on a donor of class `cls` with these
- * settings, as the Build makes it: piece_flags.made_settings' twin (contract.madeGround, contract.classDefaults). */
-function madeSettings(contract, cls, raw, source, kind) {
+ * settings, as the Build makes it: piece_flags.made_settings' twin (contract.madeGround, contract.classDefaults); a
+ * made shape (`shell`, its numbers) takes the ground shape's writes where it is made as one (shellGround). */
+function madeSettings(contract, cls, raw, source, kind, shell = null) {
   const g = kind === 'shell' ? contract.madeShell : contract.madeGround;
   if (!['ground', 'shell'].includes(kind) || !g) return [cls, { ...raw }, { ...source }];
   const next = g.retyped[cls] ?? cls, family = contract.classes[next];
@@ -213,20 +219,21 @@ function madeSettings(contract, cls, raw, source, kind) {
     if (prop in raw && (next === cls || ['actor', 'archetype'].includes(source[prop]))) { outRaw[prop] = raw[prop]; outSource[prop] = source[prop] ?? 'class'; }
     else { outRaw[prop] = table[prop] ?? false; outSource[prop] = source[prop] === 'assumed' ? 'assumed' : 'table'; }
   }
-  if (kind === 'shell') return [next, outRaw, outSource];
-  for (const [prop, w] of Object.entries(g.always))
+  if (kind === 'shell' && !shellGround(shell)) return [next, outRaw, outSource];
+  const ground = contract.madeGround ?? {};
+  for (const [prop, w] of Object.entries(ground.always ?? {}))
     if (w.classes.includes(cls) && prop in outRaw) { outRaw[prop] = w.value; outSource[prop] = 'build'; }
-  for (const [prop, value] of Object.entries(g.saved))
+  for (const [prop, value] of Object.entries(ground.saved ?? {}))
     if (outSource[prop] === 'actor') { outRaw[prop] = value; outSource[prop] = 'build'; }
   return [next, outRaw, outSource];
 }
 
-/** A made shape's role flags as the Build writes them: piece_flags.shell_roles' twin (contract.madeShell), a
- * see-through skin's (`seeThrough` 'glass' or 'field') over its role's. */
+/** A made shape's role flags as the Build writes them: piece_flags.shell_roles' twin (contract.madeShell), one with
+ * no collision scenery's whatever its role, a see-through skin's (`seeThrough` 'glass' or 'field') over its role's. */
 export function shellRoles(contract, shell) {
   const m = contract.madeShell ?? {};
-  const out = (shell?.role ?? 'structure') === 'ground' ? { ...m.ground }
-    : { ...((shell?.collision?.mode === 'none') ? m.scenery : m.structure) };
+  const out = !shellCollides(shell) ? { ...m.scenery }
+    : { ...((shell?.role ?? 'structure') === 'ground' ? m.ground : m.structure) };
   const kinds = new Set((Array.isArray(shell?.skins) ? shell.skins : []).map(s => s?.seeThrough));
   for (const kind of ['glass', 'field']) if (kinds.has(kind)) Object.assign(out, m.seeThrough?.[kind] ?? {});
   return out;
@@ -234,16 +241,16 @@ export function shellRoles(contract, shell) {
 
 /** [class, record] of a piece made from numbers on a donor whose export record is `record`: piece_flags.made's twin
  * (its settings as the Build makes them, simple collision of its own, and a ground shape collides; a made shape's
- * role flags written on them first, `shell` its numbers). */
+ * role flags written on them first, `shell` its numbers, and it collides as its collision mode says). */
 export function made(contract, cls, record, kind, shell = null) {
   const raw = {}, source = {};
   for (const [k, [v, s]] of Object.entries(record?.raw ?? {})) { raw[k] = v; source[k] = s; }
-  const [next, r, s] = madeSettings(contract, cls, raw, source, kind);
+  const [next, r, s] = madeSettings(contract, cls, raw, source, kind, shell);
   if (kind === 'shell' && contract.classes[next]) {
     const written = plan(contract, next, r, shellRoles(contract, shell), Object.keys(s).filter(k => s[k] === 'assumed'));
     for (const [prop, value] of written.writes) if (prop in r) { r[prop] = Boolean(value); s[prop] = 'build'; }
   }
-  const collides = ['ground', 'shell'].includes(kind) ? true : record?.collides;
+  const collides = kind === 'ground' ? true : kind === 'shell' ? shellCollides(shell) : record?.collides;
   const out = { ...record, family: contract.classes[next] ?? null, raw: Object.fromEntries(Object.keys(r).map(k => [k, [r[k], s[k]]])),
                 collides, bodySetup: true };
   if (contract.classes[next]) {

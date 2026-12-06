@@ -18,5 +18,6 @@
  "invisibleLadder": {"versions": [1], "types": ["ladder", "pipe", "lift"], "max": 2048},
  "lwrMapInfo": {"alienDensity": ["AlienDensity", ["Light", "Moderate", "Heavy", "Swarming"]], "holdTheLine": ["HoldTheLine", ["No", "Yes"]]},
  "schemaVersions": {"project": 18, "prefab": 9},
- "clearParts": ["pieces", "lights", "effects", "triggers", "patches"]
+ "clearParts": ["pieces", "lights", "effects", "triggers", "patches"],
+ "skinMaterialsMost": 64
 }

@@ -12,7 +12,11 @@ The top and bottom are cut into convex pieces (outline.convex_pieces) and laid f
 from x and y over its repeat, turned by its map's `turn` (degrees) about its `origin`, the bottom seen from below. The
 edge runs round the outline and each hole: u along it (its length over the skin's repeat), v down it; its arcs are
 smooth, its corners creases unless a point says otherwise. The lightmap has a chart for the top, one for the bottom
-and one for each smooth run of the edge."""
+and one for each smooth run of the edge.
+
+Each piece of the top and the bottom, and each face of the edge, carries a cut of its own (made_shell.py cuts a plate
+too large for one mesh between them)."""
+import itertools
 import math
 
 import made_shell_profile as prof
@@ -44,6 +48,28 @@ def check(part, skins, what):
         raise prof.ProfileError('outline', '%s: %s' % (what, error))
 
 
+def size(part, at):
+    """What the plate comes to, from its numbers with nothing made (made_shell.limits_problem, before they are
+    checked): dict(triangles, pieces, points, area) as made_shell_sweep.size gives them, `points` the outline's and its
+    holes' together (they are filled as one ring)."""
+    holes = [h for h in part.get('holes') if isinstance(h, list)] if isinstance(part.get('holes'), list) else []
+    lines = [prof.line_size(part.get('outline'), True, at['lines'])] + [prof.line_size(h, True, at['lines'])
+                                                                         for h in holes]
+    points = sum(sum(line['chords']) for line in lines)
+    z0 = float(part['z0']) if prof._num(part.get('z0')) else 0.0
+    z1 = float(part['z1']) if prof._num(part.get('z1')) else z0
+    box = lines[0]['box'] or [0.0, 0.0, 0.0, 0.0]
+    tris = 2 * (points + 2 * len(holes)) + 2 * points
+    faces = part.get('faces') if isinstance(part.get('faces'), list) else ['top', 'bottom', 'edge']
+    area = ((('top' in faces) + ('bottom' in faces)) * (box[1] - box[0]) * (box[3] - box[2])
+            + ('edge' in faces) * sum(line['length'] for line in lines) * abs(z1 - z0))
+    pieces = 0.0
+    if at['mode'] not in ('none', 'given'):
+        pieces = sum(sum(prof.line_size(line, True, at['collision'])['chords'])
+                     for line in [part.get('outline')] + holes) + 2 * len(holes)
+    return dict(triangles=tris, pieces=pieces, points=points, area=area)
+
+
 def _line(points, tolerance):
     return prof.dense(points, True, tolerance)
 
@@ -62,8 +88,14 @@ def _flat_uv(skin, x, y, below=False):
 
 
 def build(part, out, skins, tolerance, index):
-    """The plate's faces added to `out` (made_shell.Surface) in the part's frame."""
+    """The plate's faces added to `out` (made_shell.Surface) in the part's frame, each piece of its top and its bottom
+    and each face of its edge with a cut of its own, (index, 0, j) in the order they are made (made_shell.groups keeps
+    a plate's cuts together in one mesh where they fit, as (index, 0), and shares them out where they don't)."""
     z0, z1 = float(part['z0']), float(part['z1'])
+    made = itertools.count()
+
+    def next_cut():
+        out.cut = (index, 0, next(made))
     thin = z1 - z0 < 1e-6
     faces = part.get('faces', ['top'] if thin else ['top', 'bottom', 'edge'])
     if thin:
@@ -81,6 +113,7 @@ def build(part, out, skins, tolerance, index):
         chart = ('plate', index, face)
         out.chart(chart, hi[0] - lo[0], hi[1] - lo[1])
         for piece in pieces:
+            next_cut()
             pts = piece if face == 'top' else list(reversed(piece))
             corners = [(x, y, z) for x, y in pts]
             uv = [_flat_uv(skin, x, y, below=face == 'bottom') for x, y in pts]
@@ -95,6 +128,7 @@ def build(part, out, skins, tolerance, index):
             pts = list(points) if (area >= 0) != is_hole else _reversed_line(points)
             edges, runs = prof.expand(_with_default_skin(pts, edge_default), True, tolerance)
             for e in edges:
+                next_cut()
                 sk = skins[e['skin']]
                 m = sk.get('map') or {}
                 r = m.get('repeat', 256.0)

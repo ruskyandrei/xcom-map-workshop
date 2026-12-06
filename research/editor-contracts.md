@@ -234,9 +234,14 @@ version: 1, shell: {role, skins, parts, collision, light, tolerance}}` on a copy
 profile along a path; `plate`, an outline with holes between two heights) in the record's frame, each skin a slot
 (`look: {mesh, material}` naming the material, `map` how its texture lies), `tools/bake/made_shell.py` saying what
 every field means. Its numbers are held to the shape's own limits (`made_shell.LIMITS`: 9 deep, 64 parts, 512 points a
-line, 16,384 heights a surface, 32,768 values in all) by the compiler (`made_edits.shell_valid`, code `shell-limit`
-with the limit's name) and by the prefab's check alike (`tools/viewer/prefabs.py` `check_shell`), a prefab's made
-numbers otherwise bounded as before; neither schema changes. The page asks for its mesh by `POST
+line, 16,384 heights a surface, 32,768 values in all; and what its numbers would make, worked out from lengths, radii
+and tolerances before anything is made: 2,048 points in a line as drawn (`chords`), 250,000 triangles, 8,000 collision
+pieces) by the compiler (`made_edits.shell_valid`, code `shell-limit` with the limit's name) and by the prefab's check
+alike (`tools/viewer/prefabs.py` `check_shell`): both ask the one check of a shape's request,
+`made_edits.shell_problem` (its version, its limits, a text of at most 400 characters, no blasts, no `cut` of its own,
+then `made_shell.check`), so a prefab is refused exactly where the compiler would leave the record out; a prefab's
+other made numbers are bounded as before; neither schema changes. A shape whose collision mode is `none` collides with
+nothing whatever its role, and its flags are scenery's (`piece_flags.shell_roles`, `shell_collides`). The page asks for its mesh by `POST
 /generated/shell.glb` with `{shell}` as the body, and for the materials its skins name that it has none of by `POST
 /library/materials.json` with `{package, names}` (the look's `map`, else the open map, and the materials' paths:
 `tools/viewer/library.py` `materials`), so a skin is drawn in its own material whether or not a piece of its map is

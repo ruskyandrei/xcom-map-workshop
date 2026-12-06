@@ -380,6 +380,27 @@ class Rough(unittest.TestCase):
         flat = made_shell.solids(plateau())
         self.assertEqual(len(made_shell.solids(plateau(sharp, level=False))), len(flat))
 
+    def test_its_size_is_worked_out_from_its_surface_and_grain(self):
+        # (made_shell.size: a surface's triangles at most; a rough part's about, from its faces' and its area over its
+        # target's square, the long thin faces round a cliff cut into about twice as many; its refine counts a round's
+        # triangles before it makes them, the hard limit)
+        for numbers, rough in ((ground(mound()), False), (ground(mound(edge=[[2, 0.2], [6, 0.7], [8, 1.0]])), False),
+                               (plateau(FACE_ROUGH), True), (ground(dict(mound(), rough=FACE_ROUGH)), True)):
+            got = made_shell.size(numbers)
+            made = sum(len(p['points']) - 2 for p in made_shell.faces_of(numbers).polys)
+            self.assertGreaterEqual(got['triangles'], made / 2.5 if rough else made)
+            self.assertLess(got['triangles'], (8 if rough else 5) * made)
+            self.assertGreaterEqual(got['pieces'], len(made_shell.solids(numbers)))
+        square = dict(kind='plate', outline=[[0, 0], [3000, 0], [3000, 3000], [0, 3000]], z0=0, z1=0)
+        tris = made_shell_rough._triangulated(made_shell.faces_of(ground(square)).polys)
+        before = made_shell_rough.MAX_TRIANGLES
+        self.addCleanup(setattr, made_shell_rough, 'MAX_TRIANGLES', before)
+        made_shell_rough.MAX_TRIANGLES = 1000
+        with self.assertRaises(made_shell.prof.ProfileError) as cm:
+            made_shell_rough.refine(tris, 4.0)
+        self.assertEqual(cm.exception.code, 'rough')
+        self.assertEqual(before, made_shell.LIMITS['triangles'])
+
     def test_its_numbers_are_checked(self):
         for bad in (dict(seed=-1, layers=[dict(grain=32, depth=1)]), dict(layers=[]),
                     dict(layers=[dict(grain=2, depth=1)]), dict(layers=[dict(grain=32, depth=1)], shading='soft'),
@@ -400,6 +421,20 @@ class Skins(unittest.TestCase):
                if 20 < q[2] < 45]
         self.assertTrue(mid)
         self.assertEqual({c.hex() for c in mid}, {STEEP})
+
+    def test_slope_paint_goes_by_the_way_a_face_faces_not_its_winding(self):
+        # (a level ring turned from the profile [[200, 100], [40, 100]]: its faces face up, its corners wound the other
+        # way round; the paint took its normal from the winding and painted every corner of it steep)
+        ring = dict(kind='turn', profile=dict(closed=False, points=[[200, 100], [40, 100]]))
+        skin = dict(SKIN, paint=dict(level=LEVEL, steep=STEEP, wobble=0))
+        faces = made_shell.faces_of(ground(ring, skins=[skin]))
+        self.assertTrue(all(p['normal'][2] > 0.99 for p in faces.polys))
+        self.assertEqual({c.hex() for p in faces.polys for c in p['colours']}, {LEVEL})
+        # and its underside (the same ring drawn the other way) is steep, past 'to'
+        under = dict(ring, profile=dict(closed=False, points=[[40, 100], [200, 100]]))
+        faces = made_shell.faces_of(ground(under, skins=[skin]))
+        self.assertTrue(all(p['normal'][2] < -0.99 for p in faces.polys))
+        self.assertEqual({c.hex() for p in faces.polys for c in p['colours']}, {STEEP})
 
     def test_the_border_is_uneven_by_its_seed_and_the_last_ring_takes_the_edge_colour(self):
         skin = dict(SKIN, paint=dict(level=LEVEL, steep=STEEP, wobble=20, seed=4, grain=48))
@@ -454,6 +489,22 @@ class Skins(unittest.TestCase):
         self.assertIn('one colour', notes[0][1])
         self.assertIn('shows nothing', notes[1][1])
         self.assertEqual(made_shell_skin.paint_notes(dict(ground(mound()), role='structure')), [])
+
+    def test_an_unpainted_structure_shape_s_notes_need_no_catalogue(self):
+        # (the paint catalogue read for every skin: a plain structure shape needed looks/paint.json to compile)
+        saved = made_shell_skin.CATALOGUE, made_shell_skin._CATALOGUE
+
+        def restore():
+            made_shell_skin.CATALOGUE, made_shell_skin._CATALOGUE = saved
+        self.addCleanup(restore)
+        made_shell_skin.CATALOGUE, made_shell_skin._CATALOGUE = HERE / 'no-such-paint.json', None
+        plain = dict(skins=[SKIN, dict(SKIN, look=dict(mesh='m', material='Pkg.Materials.Hull'))],
+                     parts=[dict(kind='plate', outline=[[0, 0], [96, 0], [96, 96]], z0=0, z1=16)])
+        self.assertEqual(made_shell_skin.paint_notes(plain), [])
+        # (a painted skin, or the ground role, still reads it)
+        for numbers in (dict(plain, skins=[dict(SKIN, paint=dict(level=LEVEL, steep=STEEP))]), ground(mound())):
+            with self.assertRaises(FileNotFoundError):
+                made_shell_skin.paint_notes(numbers)
 
     def test_paint_numbers_are_checked(self):
         for bad in (dict(level=LEVEL), dict(level=LEVEL, steep='red'), dict(level=LEVEL, steep=STEEP, **{'from': 50, 'to': 40}),
@@ -517,6 +568,25 @@ class LandCollision(unittest.TestCase):
         self.assertEqual(len(made_shell_land.pieces(dict(kind='loft', sections=straight), 4.0, 16.0, 0)), 1)
         bent = [dict(s, at=[s['at'][0], -8.0 * max(0, k - 12), 64.0]) for k, s in enumerate(straight)]
         self.assertEqual(len(made_shell_land.pieces(dict(kind='loft', sections=bent), 4.0, 16.0, 0)), 2)
+
+    def test_a_loft_of_free_sections_collides_as_land_where_it_is_drawn(self):
+        # (free sections stand in the part's frame as they are: read as planar (u, v) sections they were laid in the
+        # part's y-z plane, a piece of no volume, and the face drew with no collision; in structure mode it had two)
+        face = dict(kind='loft', sections=[dict(free=True, points=[[300, 0, 0], [300, 64, 96]]),
+                                           dict(free=True, points=[[400, 0, 0], [400, 64, 96]])])
+        shell = ground(face)
+        solids = made_shell.solids(shell)
+        self.assertEqual(len(solids), 1)
+        corners = np.array(solids[0]['VertexData'], float)
+        self.assertTrue(np.allclose(corners.min(0), [300, 0, 0]) and np.allclose(corners.max(0), [400, 64, 96]),
+                        (corners.min(0), corners.max(0)))
+        faces = made_shell.faces_of(shell)
+        for x, y in ((320, 32), (350, 16), (390, 48)):
+            self.assertAlmostEqual(collision_top(solids, x, y), drawn_height(faces, x, y), places=3)
+        # the same loft's sections placed by hand make the same piece
+        placed = [dict(at=[x, 0, 0], turn=[0, 0, 0], points=[[0, 0], [64, 96]]) for x in (300, 400)]
+        self.assertEqual(sorted(map(tuple, made_shell_land.pieces(face, 4.0, 16.0, 0)[0])),
+                         sorted(map(tuple, made_shell_land.pieces(dict(face, sections=placed), 4.0, 16.0, 0)[0])))
 
     def test_a_surface_s_collision_stays_within_its_limit_where_units_stand(self):
         part = mound()
@@ -599,6 +669,22 @@ class LandCollision(unittest.TestCase):
         part['outline'] = [[24, 24], [1488, 24], [1488, 1488], [24, 1488]]
         self.assertGreater(len(made_shell_surface._blocks_within(made_shell_surface.Grid(part), 3.0, 12.0)), 2000)
         self.assertLessEqual(len(made_shell.solids(ground(part))), made_shell_surface.MAX_BLOCKS)
+
+    def test_heights_wilder_than_any_standing_limit_still_make_no_more_blocks_than_the_most(self):
+        # (heights hundreds apart cell to cell: the blocks were loosened only to a limit of 256 and then left as a
+        # piece a cell, 32,000 pieces on a grid of 128 by 128; each block's measures are now worked out once)
+        import random
+        import time
+        rng = random.Random(7)
+        part = dict(kind='surface', outline=[[0, 0], [744, 0], [744, 744], [0, 744]], cell=24.0, rows=32, columns=32,
+                    heights=[round(rng.random() * 5000, 3) for _ in range(32 * 32)], z0=-8.0)
+        start = time.perf_counter()
+        blocks = made_shell_surface._blocks(made_shell_surface.Grid(part), 12.0)
+        self.assertLessEqual(len(blocks) + sum(1 for b in blocks if made_shell_surface._twisted(
+            made_shell_surface.Grid(part), *b)), made_shell_surface.MAX_BLOCKS)
+        self.assertLess(time.perf_counter() - start, 10.0)
+        # (every cell in one block or another, none twice)
+        self.assertEqual(sum((i1 - i0) * (j1 - j0) for i0, j0, i1, j1 in blocks), 31 * 31)
 
     def test_a_ground_shape_s_mesh_bounds_take_its_collision_in(self):
         # (the game's occupancy step passes over a piece whose mesh bounds are flat and narrow: a top drawn alone over

@@ -17,6 +17,7 @@ import { END_LIFT, FLOOR_THICK, FOOT_BACK, HEADROOM, PATH_OVER, TOP_REACH, TURN 
 import { LADDER_MAX, LADDER_TYPES, LADDER_VERSIONS } from '../web/ladder_path.js';
 import { SCHEMA_VERSION as PROJECT_VERSION } from '../web/project.js';
 import { SCHEMA_VERSION as PREFAB_VERSION } from '../web/prefabs.js';
+import { MATERIALS_MOST } from '../web/made_shells.js';
 
 const twin = JSON.parse(readFileSync(new URL('./twin_constants.json', import.meta.url), 'utf8'));
 
@@ -47,4 +48,6 @@ assert.deepEqual(MAP_INFO, twin.lwrMapInfo);
 assert.deepEqual(Object.keys(MAP_INFO), Object.keys(twin.lwrMapInfo));
 // the document versions the page saves (projects.py and prefabs.py read and save the same)
 assert.deepEqual({ project: PROJECT_VERSION, prefab: PREFAB_VERSION }, twin.schemaVersions);
+// the most materials the page asks of a map in one request: the most library.py materials takes (review finding 22)
+assert.equal(MATERIALS_MOST, twin.skinMaterialsMost);
 console.log('twin_constants_test: ok');

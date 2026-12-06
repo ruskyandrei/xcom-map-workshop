@@ -93,6 +93,24 @@ def extent(points, placement):
     return [*posed[:, [0, 2, 1]].min(axis=0).tolist(), *posed[:, [0, 2, 1]].max(axis=0).tolist()]
 
 
+def component_place(o):
+    """Where a donor's mesh component stands in its actor, at scale 1 (a library record's object `o`): its place and
+    turn (the export's componentTransform; from its drawn matrix and its actor's pose and scale for a record without
+    one), its scale left out, as the Build makes a made piece (frac_walls.piece_matrix, unscale). A 4 x 4 game matrix."""
+    cm = o.get('componentTransform')
+    if cm is None:
+        # (export_math.view_matrix undone: the viewer's column-major matrix, its y and z swapped, as game rows)
+        order, flat = (0, 2, 1, 3), o['matrix']
+        drawn = [[flat[order[c] * 4 + order[r]] for c in range(4)] for r in range(4)]
+        cm = (np.linalg.inv(np.array(transform(o['location'], o['rotation'], o.get('scale') or [1, 1, 1]))) @ np.array(drawn)).tolist()
+    m = np.array(cm, float)
+    for j in range(3):
+        length = np.linalg.norm(m[:3, j])
+        if length > 1e-12:
+            m[:3, j] /= length
+    return m
+
+
 def measure(document, library=None, *, resolved=None, recipes=None):
     from compiler import COVER_RECIPES, cover_shape
     from library import pieces_root
@@ -108,6 +126,19 @@ def measure(document, library=None, *, resolved=None, recipes=None):
         keys = list(sources)
         answers = library.records([sources[key] for key in keys])
         resolved = {key: answer['record'] for key, answer in zip(keys, answers) if answer.get('record')}
+
+    def donor(source):
+        """(the donor's library record, its objects of the piece's actor by component), or an exception as below."""
+        key = (source['package'], source['actor'])
+        if library is None: raise ValueError('No source library')
+        if resolved is not None:
+            record = resolved[key]
+        else:
+            if key not in records:
+                records[key] = library.piece(sources[key])
+            record = records[key]
+        return record, {o['component']: o for o in record['objects']
+                        if o['actor'] == source['actor'] or o['actor'].split('.')[-1] == source['actor']}
     for piece in document['pieces']:
         name = piece['actor']; template = piece.get('template', {})
         if template.get('kind') in ('point', 'spot') or (not template and 'kind' in piece):
@@ -136,27 +167,27 @@ def measure(document, library=None, *, resolved=None, recipes=None):
             boxes.append((name, extent(pts, matrix(piece['location'], piece['rotation']))))
         elif (piece.get('generated') or {}).get('kind') == 'shell':
             # a made shape stands in its own faces' box (tools/bake/made_shell.py local_box), its donor's mesh no part
-            # of what it draws (the made shells plan)
+            # of what it draws (the made shells plan), where its donor's mesh component stands in the actor at scale 1
+            # (component_place): as the Build places it and the compiler boxes it (compiler_tables.world_box; review
+            # finding 13). Its donor's record unread, it is unknown, as a plain piece's is.
             import made_shell
             try:
+                _, objects = donor(piece['from'])
                 b = made_shell.local_box(piece['generated']['shell'])
-            except (ValueError, KeyError, TypeError):
+                corners = np.array([[x, y, z, 1] for x, y, z in itertools.product(b[0:2], b[2:4], b[4:6])])
+                pose = np.array(transform(piece['location'], piece['rotation'], [1, 1, 1]))
+                posed = np.concatenate([corners @ (pose @ component_place(objects[c])).T for c in piece['components']])
+                box = [*posed[:, :3].min(axis=0).tolist(), *posed[:, :3].max(axis=0).tolist()]
+                if not all(math.isfinite(v) for v in box): raise ValueError('Nonfinite geometry')
+            except (ProjectError, OSError, ValueError, KeyError, TypeError, IndexError, np.linalg.LinAlgError):
                 unknown.append(name); continue
-            pts = np.array([[x, z, y, 1] for x, y, z in itertools.product(b[0:2], b[2:4], b[4:6])])
-            boxes.append((name, extent(pts, matrix(piece['location'], piece['rotation']))))
+            boxes.append((name, box))
         else:
-            source = piece['from']; key = (source['package'], source['actor'])
+            source = piece['from']
             try:
-                if library is None: raise ValueError('No source library')
-                if resolved is not None:
-                    record = resolved[key]
-                else:
-                    if key not in records:
-                        records[key] = library.piece(sources[key])
-                    record = records[key]
+                record, objects = donor(source)
                 base = record['base'].removeprefix('/cache-library/')
                 folder = pieces_root(library.cache) / base
-                objects = {o['component']: o for o in record['objects'] if o['actor'] == source['actor'] or o['actor'].split('.')[-1] == source['actor']}
                 pending = []
                 for component in piece['components']:
                     o = objects[component]; mesh = record['meshes'][o['mesh']]

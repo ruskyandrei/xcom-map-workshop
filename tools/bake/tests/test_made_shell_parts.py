@@ -301,6 +301,21 @@ class Openings(unittest.TestCase):
                      openings=[dict(s0=100, s1=250, t0=0, t1=100)])
         self.assertEqual(open_edges(made_shell.faces_of(shape(vault))), [])
 
+    def test_an_opening_ending_where_a_closed_path_closes_has_its_reveals(self):
+        # (a lined square loop 96 a side: the distances along it hold its closing station, 384, which is its first
+        # point again; the reveals at an opening ending there read that point, not one past the path's last)
+        loop = dict(kind='sweep', path=dict(closed=True, points=[[0, 0, 0], [96, 0, 0], [96, 96, 0], [0, 96, 0]]),
+                    profile=dict(closed=False, points=[[0, 0], [0, 100]], thickness=8, liningSkin=1))
+        for s0, s1 in ((360, 380), (360, 384)):
+            faces = made_shell.faces_of(shape(dict(loop, openings=[dict(s0=s0, s1=s1, t0=20, t1=60)])))
+            self.assertEqual(open_edges(faces), [], (s0, s1))
+            jambs = [p for p in faces.polys if p['chart'][0] == 'reveal' and p['chart'][3] == 1]
+            # the far jamb stands across the last run (going -y along x = 0) 4 short of its end, or at its end, the
+            # loop's first point, on that corner's mitre (x = y)
+            self.assertTrue(jambs)
+            for q in (q for p in jambs for q in p['points']):
+                self.assertAlmostEqual(q[1], 4.0 if s1 == 380 else q[0], places=6, msg=(s1, q))
+
     def test_openings_that_cant_be_are_refused(self):
         for openings in ([dict(s0=0, s1=100, t0=0, t1=50)],                          # (reaches a flat end)
                          [dict(s0=100, s1=600, t0=0, t1=50)],                        # (past the path's end)
@@ -681,6 +696,27 @@ class Records(unittest.TestCase):
         with self.assertRaises(made_shell.ShellError) as cm:
             made_shell.check(dict(skins=[dict(SKIN, seeThrough='smoke')], parts=[NOSE]))
         self.assertEqual(cm.exception.code, 'skin')
+
+    def test_a_lofts_and_an_openings_size_is_no_less_than_what_they_make(self):
+        # (made_shell.size: a loft's rows worked out on its sections as placed, not each pair's most)
+        lined = dict(FAIRING, thickness=8, openings=[dict(s0=100, s1=200, t0=20, t1=60)])
+        for numbers in (shape(FAIRING), shape(NOSE), shape(WALL), shape(FREE), shape(SPAN), shape(FAIRING, tolerance=0.2),
+                        LoftCuts.TUBE, shape(lined)):
+            got = made_shell.size(numbers)
+            made = sum(len(p['points']) - 2 for p in made_shell.faces_of(numbers).polys)
+            self.assertGreaterEqual(got['triangles'], made)
+            self.assertLess(got['triangles'], 3 * made + 200, numbers['parts'][0].get('sections', [None])[0])
+            self.assertGreaterEqual(got['pieces'], len(made_shell.solids(numbers)))
+        # a section left empty and another scaled far past its range (each refused by the loft's check): its lines as
+        # drawn counted whole, never made (the empty one cut the count to nothing, and the sections were made with
+        # 300,000 points each: 27 GB)
+        secs = [dict(s) for s in FAIRING['sections']]
+        secs[1], secs[2] = dict(secs[1], points=[]), dict(secs[2], scale=1e9)
+        self.assertEqual(made_shell.limits_problem(shape(dict(FAIRING, sections=secs)))[0], 'chords')
+        # a loft whose sections are far apart is cut into rows one chart holds, at most MAX_STEPS a pair: no more
+        far = shape(dict(FAIRING, sections=[dict(s, at=[s['at'][0] * 1e5, 0, 0]) for s in FAIRING['sections']]))
+        self.assertIsNone(made_shell.limits_problem(far))
+        self.assertLessEqual(made_shell.size(far)['triangles'], made_shell.LIMITS['triangles'])
 
     def test_a_loft_counts_its_sections_points_toward_the_limits(self):
         long = [[k * 0.5, 0.0] for k in range(513)]

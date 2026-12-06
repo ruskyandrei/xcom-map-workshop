@@ -85,6 +85,64 @@ class Rays(unittest.TestCase):
         self.assertEqual(int((more.owner == 4).sum()), 2)
 
 
+class ProjectShells(unittest.TestCase):
+    def test_every_placed_copy_of_a_made_mesh_is_found(self):
+        # one made shape placed twice draws one mesh with two actors: both are the project's, not the first alone
+        import make
+        skin = make.skin(make.look('Kit.Meshes.Vault', 'Kit.Materials.Hull', map='TestMap', slot=0), repeat=[300, 1])
+        numbers = make.shell([skin], [make.sweep(make.rect(0, 0, 10, 10), [[0, 0, 0], [10, 0, 0]], closed=True)])
+        name = geometry.shell_mesh_names(numbers)[0]
+        scene = geometry.Scene.made_up(fx.room())
+        for k, mesh in ((0, name), (1, 'Game.Wall'), (3, name)):
+            scene.pieces[k].meshes = [geometry.MADE_PACKAGE + mesh if mesh == name else mesh]
+        doc = dict(added=[dict(generated=dict(kind='shell', version=1, shell=numbers))] * 2)
+        self.assertEqual(geometry.project_shells(scene, doc), {0, 3})
+
+
+class Buildings(unittest.TestCase):
+    """A document's buildings matched to the built map's by the boxes the Build writes for them."""
+
+    HUT = dict(id='b1', name='Hut', cursorFloors=True,
+               floors=[dict(boxes=[[0, 0, 0, 384, 384, 176]]), dict(boxes=[[0, 0, 176, 384, 384, 352]])])
+
+    @staticmethod
+    def built(drop):
+        def box(z0, z1):
+            return np.array([0.0, 0.0, z0 - drop]), np.array([384.0, 384.0, z1 - drop])
+        return [dict(floors=[dict(boxes=[box(0, 176)], residents={5}), dict(boxes=[box(176, 352)], residents={6, 7})])]
+
+    def test_a_building_with_cursor_floors_matches_its_volumes_written_under_its_boxes(self):
+        # (the Build writes such a building's floor volumes buildings.DEEP, 12, under its boxes: F-281)
+        notes = []
+        floors = geometry.match_buildings([self.HUT], self.built(12.0), {5: 0, 6: 1}, notes=notes)
+        self.assertEqual(notes, [])
+        self.assertEqual([f['pieces'] for f in floors], [{0}, {1}])
+        self.assertEqual(float(floors[0]['boxes'][0][0][2]), -12.0)
+        # without the tick its volumes stand on its boxes
+        unticked = dict(self.HUT, cursorFloors=False)
+        self.assertEqual([f['pieces'] for f in geometry.match_buildings([unticked], self.built(0.0), {5: 0}, notes=notes)],
+                         [{0}, set()])
+        self.assertEqual(notes, [])
+        geometry.match_buildings([unticked], self.built(12.0), {}, notes=notes)
+        self.assertEqual(len(notes), 1)
+        # a prefab document's boxes moved into its test map; a map's building edited in place keeps its boxes; one
+        # deleted has none to match
+        moved = geometry.written_boxes(self.HUT, np.array([1000.0, 0.0, 0.0]))
+        np.testing.assert_allclose(moved[0][0][0], [1000.0, 0.0, -12.0])
+        edited = dict(self.HUT, replaces=dict(package='Map', level='base', actor='TheWorld.PersistentLevel.B_0'))
+        self.assertEqual(float(geometry.written_boxes(edited)[0][0][0][2]), 0.0)
+        gone = dict(id='b2', replaces=edited['replaces'], deleted=True)
+        self.assertEqual(geometry.match_buildings([gone], self.built(0.0), {}, notes=notes), [])
+        self.assertEqual(len(notes), 1)
+
+    def test_two_buildings_of_the_same_boxes_take_a_built_one_each(self):
+        built = self.built(12.0)
+        twin = dict(floors=[dict(boxes=f['boxes'], residents={r + 10 for r in f['residents']}) for f in built[0]['floors']])
+        floors = geometry.match_buildings([self.HUT, dict(self.HUT, id='b2')], built + [twin],
+                                          {5: 0, 6: 1, 15: 2, 16: 3})
+        self.assertEqual([f['pieces'] for f in floors], [{0}, {1}, {2}, {3}])
+
+
 class Directions(unittest.TestCase):
     def test_even_directions_are_unit_and_spread(self):
         d = geometry.even_directions(2000)

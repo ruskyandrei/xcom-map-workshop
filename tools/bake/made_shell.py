@@ -38,8 +38,9 @@ build(shell, template) gives the mesh as the Build writes it (made_mesh.assemble
 collision elements; the editor draws the same mesh (tools/viewer/generated.py).
 
 A shape too large for one mesh (over MAX_VERTICES, or with charts that MAX_TEXELS can't hold) is made as several
-(made shells plan, 6.6): its faces are made whole, each carrying its cut (a sweep's run, a turn's step, a plate's
-cell), and shared out between meshes by whole cuts, in order (groups); each mesh's charts are its own share of the
+(made shells plan, 6.6): its faces are made whole, each carrying its cut (a sweep's run, a turn's step, a loft's row,
+a surface's grid row, a plate's piece), and shared out between meshes by whole cuts, in order (groups: a plate's
+pieces together where they fit); each mesh's charts are its own share of the
 whole's, so the meshes hold the same points with the same normals and texture where they meet; the collision is made
 whole and each element goes to the mesh it stands in. The compiler makes a copy for each mesh (cut_count), each
 built with its `cut`."""
@@ -78,8 +79,9 @@ MAX_VERTICES = 65535        # a mesh's most (16-bit indices): a larger shape is 
 MAX_TEXELS = 1024           # a mesh's lightmap's longest side (made shells plan, 6.2): past it, more meshes
 CUT_VERTICES = 60000        # how many vertices a mesh of a cut shape is given at most (some room under MAX_VERTICES)
 # a record's limits (decision D16): how deep its numbers nest, its parts, the points of any one line (a profile, a
-# path, an outline, a hole), and every value in it counted
-LIMITS = dict(depth=9, parts=64, points=512, values=32768, heights=16384)
+# path, an outline, a hole), and every value in it counted; and what its numbers come to (size): any one line's points
+# as drawn, its triangles and its collision's pieces
+LIMITS = dict(depth=9, parts=64, points=512, values=32768, heights=16384, chords=2048, triangles=250000, pieces=8000)
 RECIPE = dict(slots={}, colours=dict(outside='ffffffff', interior='ffffffff'),
               lightmap=dict(density=LIGHT_DENSITY, margin=2, interiorDensity=1.0, block=4))
 SKIN_MODES = ('run', 'flat')
@@ -147,7 +149,13 @@ def measure(value, depth=1):
 
 def limits_problem(shell):
     """The first limit `shell` (its numbers, as a record holds them under generated.shell) is over: (name, its number,
-    what it has), or None. The prefab's check and the compiler's ask the same."""
+    what it has), or None. The prefab's check and the compiler's ask the same: its counts, then its size (what its
+    numbers come to: size)."""
+    return _counts_problem(shell) or (size_problem(shell) if isinstance(shell, dict) else None)
+
+
+def _counts_problem(shell):
+    """The first of the limits on what the numbers hold (depth to heights) `shell` is over, or None."""
     depth, values = measure(shell)
     if depth > LIMITS['depth']:
         return 'depth', LIMITS['depth'], depth
@@ -181,7 +189,116 @@ def limits_problem(shell):
 
 LIMIT_WORDS = dict(depth='its numbers nest %d deep, past the %d a shape may', values='it holds %d values, past the %d '
                    'a shape may', parts='it has %d parts, past the %d a shape may', points='a line of it has %d points, '
-                   'past the %d a line may', heights='a surface of it has %d heights, past the %d a surface may')
+                   'past the %d a line may', heights='a surface of it has %d heights, past the %d a surface may',
+                   chords='a line of it would be drawn with about %d points, past the %d a line may',
+                   triangles='it would be made of about %d triangles, past the %d a shape may',
+                   pieces='its collision would be about %d pieces, past the %d a shape may')
+
+
+# ---------------------------------------------------------------------------------------------------- size
+# What a shape's numbers come to before anything is made of them (a sweep of two points far apart, a turn of a great
+# radius, a fine tolerance or a rough grain each passes the counts above and would make millions of faces): any one
+# line's points as drawn, its triangles and its collision's pieces, worked out by each part's `size` from its lengths,
+# radii, tolerances and counts (a loft's rows from its sections, made without its rows), each an upper bound or, for
+# a rough part's triangles, about one (rough's refine counts its triangles before it makes them). LIMITS' numbers are
+# set against the made shapes so far: the largest 60,000 triangles (worked out at about 60,000; cut into three
+# meshes, built in about 5 s and 170 MB) and 1,611 collision pieces (worked out at 3,630; about 5 s of hulls); a line
+# is filled (a plate's top, a flat end) in time that grows with its points squared (about 4 s at 2,000 points, 12 s
+# for a star of them).
+
+
+def size_context(shell):
+    """The tolerances and longest run a shape's size is worked out at: dict(tolerance (the shape's), collision (its
+    collision's, None for mode 'none' or 'given'), lines (the least a line is cut at anywhere: drawn, checked or
+    collided), max_run, mode). Numbers out of their range taken as the finest they may be (the check refuses them)."""
+    def within(v, lo, hi, default, finest):
+        if v is None:
+            return default
+        return float(v) if _num(v) and lo <= v <= hi else finest
+    tol = within(shell.get('tolerance'), 0.1, 64.0, TOLERANCE, 0.1)
+    c = shell.get('collision') if isinstance(shell.get('collision'), dict) else {}
+    mode = c.get('mode', default_mode(shell))
+    coll = within(c.get('tolerance'), 0.5, 256.0, COLLISION_TOLERANCE, 0.5) if mode not in ('none', 'given') else None
+    light = shell.get('light') if isinstance(shell.get('light'), dict) else {}
+    d = within(light.get('density'), 0.001, 4.0, LIGHT_DENSITY, 4.0)
+    m = RECIPE['lightmap']
+    return dict(tolerance=tol, collision=coll, lines=min(tol, coll or tol, 1.0), mode=mode,
+                max_run=(MAX_TEXELS - 4 * m['margin'] - 2 * m['block']) / d, chords=LIMITS['chords'])
+
+
+def size(shell, strict=False):
+    """What the shape comes to (the module's notes on size): dict(triangles, pieces, chords: its longest line's points
+    as drawn), and `passed`: how many parts it passed over, whose numbers it could not read (their check refuses
+    them). `strict` (numbers already checked): nothing passed over, what can't be worked out raised (a ProfileError
+    where the numbers can't be built, as the build would)."""
+    at = size_context(shell)
+    parts = [p for p in shell.get('parts') if isinstance(p, dict)] if isinstance(shell.get('parts'), list) else []
+    sizes = [None] * len(parts)
+
+    def measure(k, exact=False):
+        part = parts[k]
+        kind = part.get('kind')
+        if not isinstance(kind, str) or kind not in PART_MODULES:
+            return None
+        try:
+            if kind == 'loft':
+                rows = made_shell_loft.exact_rows(part, at) if exact else None
+                got = made_shell_loft.size(part, at, rows)
+            else:
+                got = PART_MODULES[kind].size(part, at)
+            if part.get('rough') is not None:
+                got = dict(got, triangles=made_shell_rough.size(part['rough'], got['triangles'], got['area']))
+            return got
+        except Exception:           # (a ProfileError where the numbers can't be built: strict, their refusal)
+            if strict:
+                raise
+            return None
+
+    def total():
+        out = dict(triangles=0.0, pieces=0.0, chords=0.0)
+        for got in sizes:
+            if got:
+                out['triangles'] += got['triangles']
+                out['pieces'] += got['pieces']
+                out['chords'] = max(out['chords'], got['points'])
+        solids = (shell.get('collision') or {}).get('solids') if isinstance(shell.get('collision'), dict) else None
+        if at['mode'] == 'given' and isinstance(solids, list):
+            out['pieces'] += len(solids)
+        return out
+    for k in range(len(parts)):
+        sizes[k] = measure(k)
+        # a loft's rows taken at their most (MAX_STEPS a pair), its collision's points as every section's and its
+        # surface from its sections' reach are far too many: worked out on its sections as placed (Loft's sections
+        # made, no row: as many points as one row a pair has faces, which the limits hold first)
+        got = sizes[k]
+        if got and parts[k].get('kind') == 'loft' and got['points'] <= LIMITS['chords'] and \
+                got['pairs'] * got['points'] <= LIMITS['triangles']:
+            try:
+                # (its sections are made only once its own check passes: one it refuses is passed over, refused there)
+                made_shell_loft.check(parts[k], 1 << 30, 'part %d' % k)
+            except prof.ProfileError:
+                if strict:
+                    raise
+                sizes[k] = None
+                continue
+            sizes[k] = measure(k, exact=True) or got
+    out = total()
+    out['passed'] = sum(1 for got in sizes if got is None)
+    return out
+
+
+def _over(got):
+    """The first size limit `got` (size's) is over: (name, its number, what it has, a whole number), or None."""
+    for name in ('chords', 'triangles', 'pieces'):
+        if not got[name] <= LIMITS[name]:         # ('not': a size past every number, or none, is over too)
+            has = got[name]
+            return name, LIMITS[name], int(math.ceil(has)) if math.isfinite(has) and has < 1e18 else 10 ** 18
+    return None
+
+
+def size_problem(shell, strict=False):
+    """The first size limit (chords, triangles, pieces) the shape is over, as limits_problem gives it, or None."""
+    return _over(size(shell, strict))
 
 
 def limit_words(problem):
@@ -195,7 +312,10 @@ def check(shell):
     numbers as they are."""
     if not isinstance(shell, dict):
         raise ShellError('shell', 'a shell is its numbers, {skins, parts, ...}')
-    problem = limits_problem(shell)
+    # (limits_problem's: its counts, then its size, before anything below cuts a line or fills an outline)
+    problem = _counts_problem(shell)
+    sized = size(shell) if not problem else None
+    problem = problem or _over(sized)
     if problem:
         raise ShellError(problem[0], 'a shape over its limits: %s' % limit_words(problem))
     unknown = sorted(set(shell) - {'role', 'skins', 'parts', 'collision', 'light', 'tolerance', 'cut'})
@@ -245,6 +365,14 @@ def check(shell):
     if not isinstance(light, dict) or set(light) - {'density'} or \
             ('density' in light and not (_num(light['density']) and 0.001 <= light['density'] <= 4)):
         raise ShellError('light', "a shape's light is {density}: 0.001 to 4 texels a unit")
+    if sized['passed']:
+        # (its size again on its checked numbers where the first measure passed over a part it could not read)
+        try:
+            problem = size_problem(shell, strict=True)
+        except prof.ProfileError as error:
+            raise ShellError(error.code, str(error))
+        if problem:
+            raise ShellError(problem[0], 'a shape over its limits: %s' % limit_words(problem))
     return shell
 
 
@@ -583,11 +711,16 @@ def _whole(shell):
     return {k: v for k, v in shell.items() if k != 'cut'}
 
 
-def _units(faces):
-    """The faces' cuts in the order they were made: [(cut, [face indices])]."""
+def _units(faces, members=None, whole=False):
+    """The faces' cuts in the order they were made: [(cut, [face indices])], of all the faces or of `members`. A cut
+    of three numbers (a plate's piece, (part, 0, piece)) counted as its first two unless `whole` (a plate's pieces
+    are kept together where they fit: groups)."""
     order, at = [], {}
-    for i, poly in enumerate(faces.polys):
+    for i in (range(len(faces.polys)) if members is None else members):
+        poly = faces.polys[i]
         key = poly.get('cut')
+        if key is not None and not whole:
+            key = tuple(key[:2])
         if key not in at:
             at[key] = len(order)
             order.append((key, []))
@@ -627,20 +760,27 @@ def _fits(faces, members, shell):
 
 def groups(shell, faces=None):
     """The meshes the shape is made as: [[face indices]], whole cuts in order, each mesh as many as fit
-    (a whole shape that fits: one). ShellError where one cut alone does not fit."""
+    (a whole shape that fits: one); a plate's pieces kept together where they fit in one mesh, else shared out by
+    piece. ShellError where one cut alone does not fit."""
     faces = faces if faces is not None else faces_of(_whole(shell))
     everything = list(range(len(faces.polys)))
     if _fits(faces, everything, shell):
         return [everything]
     out, current = [], []
     for key, members in _units(faces):
+        units = [(key, members)]
         if not _fits(faces, members, shell):
-            raise ShellError('cut', 'part %d of the shape is too large for one mesh between two of its cuts (its run, '
-                             'step or cell %s): make it finer or smaller' % (key[0], key[1]))
-        if current and not _fits(faces, current + members, shell):
-            out.append(current)
-            current = []
-        current = current + members
+            units = _units(faces, members, whole=True)
+            for piece, them in units:
+                if len(units) == 1 or not _fits(faces, them, shell):
+                    raise ShellError('cut', 'part %d of the shape is too large for one mesh between two of its cuts '
+                                     '(its run, step, cell or piece %s): make it finer or smaller'
+                                     % (piece[0], piece[-1]))
+        for _, them in units:
+            if current and not _fits(faces, current + them, shell):
+                out.append(current)
+                current = []
+            current = current + them
     if current:
         out.append(current)
     return out

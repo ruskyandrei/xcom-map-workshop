@@ -37,7 +37,7 @@ import { placedPose } from './gizmo.js';
 import { changedTiles, worldBox } from './floors.js';
 import { addedFloors, fullTiles, ladderEnds, ladderHeight, pathHeight } from './ladders.js';
 import { storeyWords, typeWords } from './ladder_path.js';
-import { plan as planFlags, rawOf as flagRaw } from './piece_flags.js';
+import { plan as planFlags, rawOf as flagRaw, shellCollides, shellRoles } from './piece_flags.js';
 import { destructionNote, lootNote } from './pieces.js';
 import { isFree } from './made_free.js';
 import { gridMove } from './poserule.js';
@@ -326,8 +326,10 @@ export function createSelection({ $, actorPose, allBuildings, AREA_SHOWN, areaOw
         continue;
       }
       // a cover block is no floor, bar the invisible floor, which is made to carry one (EXP-32); a copy whose flags make
-      // it no floor (and that collides) gives none
-      if ((s.cover && s.cover.type !== 'floor') || (floor?.collides && floor.after === 'off')) continue;
+      // it no floor (and that collides) gives none, and a made shape that is no floor gives none whether or not it
+      // collides (made_edits.py shell_floor)
+      if ((s.cover && s.cover.type !== 'floor')
+          || (floor?.after === 'off' && (floor.collides || s.added?.generated?.kind === 'shell'))) continue;
       boxes.push(boxOf(r));
     }
     const dims = data.tileGrid.dimensions, own = ownSize()?.dims;
@@ -347,12 +349,19 @@ export function createSelection({ $, actorPose, allBuildings, AREA_SHOWN, areaOw
   }
   // A piece's Floor before and after its flags (piece_flags.js plan, as the compiler's flag_plan), with whether it
   // collides, or null when it has no flags request (or they can't be planned).
+  // A made shape's floor is its role's, its flags over it, whether or not it has flags (piece_flags.js shellRoles; the
+  // compiler's made_edits.py shell_floor, review finding 10): a structure is no floor until its flags say so; it collides
+  // by its collision mode (shellCollides), and one that collides with nothing (mode 'none') is no floor whatever its
+  // flags (ladderNow).
   function floorPlan(r) {
-    const s = r.userData.source, c = flagContract();
-    if (!c || !r.userData.flags || !s.pieceFlags) return null;
+    const s = r.userData.source, c = flagContract(), kind = s.added?.generated?.kind, shell = s.added?.generated?.shell;
+    if (kind === 'shell' && !shellCollides(shell)) return { before: null, after: 'off', collides: false };
+    const own = kind === 'shell' && c ? { before: null, after: shellRoles(c, shell).floor ? 'on' : 'off', collides: true } : null;
+    if (!c || !r.userData.flags || !s.pieceFlags) return own;
     const [cls, pf] = flagSource(s), { raw, assumed } = flagRaw(pf), p = planFlags(c, cls, raw, r.userData.flags, assumed);
-    if (Object.keys(p.conflicts).length) return null;
-    return { before: p.before.floor, after: p.after.floor, collides: s.added?.generated?.kind === 'ground' || s.pieceFlags.collides !== false };
+    if (Object.keys(p.conflicts).length) return own;
+    return { before: p.before.floor, after: p.after.floor,
+             collides: kind === 'ground' || (kind === 'shell' ? shellCollides(shell) : s.pieceFlags.collides !== false) };
   }
   const LADDER_NOTE = 'The game makes a ladder\'s climb between floors: its foot tile, and its top tile or the one below '
     + 'it, must have floor (the squares: green has floor, red has none). The map\'s own floor counts, and so does a flat '

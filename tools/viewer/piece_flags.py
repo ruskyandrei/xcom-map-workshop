@@ -103,11 +103,12 @@ MADE_GROUND = dict(retyped={'StaticMeshActor': 'XComLevelActor'},
 # What the Build does to a made shape (made shells plan, 6.4): its copy retyped as a ground shape's, and its role's
 # flags written always (native_copy.clone_copies through set_roles), the copy's own flags over them: a structure blocks
 # walking, gives cover and blocks sight, is no floor (so no roof becomes a place to stand by accident) and is the
-# mouse's; a structure with collision mode 'none' (scenery) blocks nothing; the ground role takes everything a made
-# ground does. A see-through skin (made shells plan, 6.4; a skin's `seeThrough`) turns its record's flags off over its
-# role's: 'glass' is seen through (sight off), 'field' seen and walked through as the game's energy fields are (walking,
-# cover, sight and mouse off: their XComOpacityFadeLevelActors save bAlwaysConsiderForCover false, bIgnoreForCover and
-# bIgnoreFor3DCursorCollision true). web/piece_flags.js MADE_SHELL is the twin.
+# mouse's; a shape with collision mode 'none' (scenery, whatever its role: it collides with nothing) blocks nothing;
+# the ground role takes everything a made ground does, the settings ground_collision writes on its copy too
+# (MADE_GROUND, shell_ground). A see-through skin (made shells plan, 6.4; a skin's `seeThrough`) turns its record's
+# flags off over its role's: 'glass' is seen through (sight off), 'field' seen and walked through as the game's energy
+# fields are (walking, cover, sight and mouse off: their XComOpacityFadeLevelActors save bAlwaysConsiderForCover false,
+# bIgnoreForCover and bIgnoreFor3DCursorCollision true). web/piece_flags.js MADE_SHELL is the twin.
 MADE_SHELL = dict(retyped={'StaticMeshActor': 'XComLevelActor'},
                   structure=dict(walking=True, cover=True, sight=True, floor=False, mouse=True),
                   scenery=dict(walking=False, cover=False, sight=False, floor=False, mouse=True),
@@ -115,14 +116,28 @@ MADE_SHELL = dict(retyped={'StaticMeshActor': 'XComLevelActor'},
                   seeThrough=dict(glass=dict(sight=False), field=dict(walking=False, cover=False, sight=False, mouse=False)))
 
 
-def shell_roles(shell):
-    """A made shape's role flags as the Build writes them (MADE_SHELL): its role's, a structure with no collision
-    scenery's, and a see-through skin's over them."""
+def shell_collides(shell):
+    """Whether a made shape collides: every collision mode but 'none' (made_shell.collision_mode; a mode left out is
+    its role's default, which collides), whatever its role and its donor."""
+    collision = shell.get('collision') if isinstance(shell, dict) else None
+    return not (isinstance(collision, dict) and collision.get('mode') == 'none')
+
+
+def shell_ground(shell):
+    """Whether the Build makes a made shape's copy as a ground shape's (native_copy.ground_collision): the ground role,
+    colliding."""
     shell = shell if isinstance(shell, dict) else {}
-    if shell.get('role', 'structure') == 'ground':
-        out = dict(MADE_SHELL['ground'])
-    elif (shell.get('collision') or {}).get('mode') == 'none':
+    return shell.get('role', 'structure') == 'ground' and shell_collides(shell)
+
+
+def shell_roles(shell):
+    """A made shape's role flags as the Build writes them (MADE_SHELL): its role's, one with no collision scenery's
+    whatever its role, and a see-through skin's over them."""
+    shell = shell if isinstance(shell, dict) else {}
+    if not shell_collides(shell):
         out = dict(MADE_SHELL['scenery'])
+    elif shell.get('role', 'structure') == 'ground':
+        out = dict(MADE_SHELL['ground'])
     else:
         out = dict(MADE_SHELL['structure'])
     kinds = {s.get('seeThrough') for s in shell.get('skins') or [] if isinstance(s, dict)}
@@ -718,13 +733,16 @@ def raw_of(record):
     return raw, assumed
 
 
-def made_settings(cls, raw, source, kind):
+def made_settings(cls, raw, source, kind, shell=None):
     """(class, raw, source) of a piece made from numbers (generated kind `kind`: fracWall, fracSlab, ground, shell) on a donor of
     class `cls` with the settings `raw` and where each came from (`source`, resolve's), as the Build makes it. A wall's
     or floor's are its donor's. A ground shape takes the class MADE_GROUND gives it: retyped, what the donor saves
     itself (or an archetype of the map gives) keeps its value and the rest is the new class's default (a cooked map's
     static mesh actors have no archetype, so the class's default object gives the rest: bPathColliding on); then the
-    Build's writes (source 'build'). web/piece_flags.js madeSettings is the twin."""
+    Build's writes (source 'build'). A made shape (`shell`, its numbers) is retyped the same, and takes those writes
+    where the Build makes it as a ground shape (shell_ground: the ground role, colliding), so that its flags are
+    planned on what ground_collision left (an explicit Floor off was lost on the donor's bPathColliding). web/piece_flags.js
+    madeSettings is the twin."""
     raw, source = dict(raw), dict(source)
     if kind not in ('ground', 'shell'):
         return cls, raw, source
@@ -740,7 +758,7 @@ def made_settings(cls, raw, source, kind):
             out_raw[prop], out_source[prop] = raw[prop], source.get(prop, 'class')
         else:
             out_raw[prop], out_source[prop] = table.get(prop, False), 'assumed' if source.get(prop) == 'assumed' else 'table'
-    if kind == 'shell':
+    if kind == 'shell' and not shell_ground(shell):
         return new, out_raw, out_source
     for prop, w in MADE_GROUND['always'].items():
         if cls in w['classes'] and prop in out_raw:
@@ -755,16 +773,16 @@ def made(cls, record, kind, shell=None):
     """(class, record) of a piece made from numbers on a donor whose export record (describe's) is `record`:
     made_settings' class and settings, its roles from them, simple collision of its own, and a ground shape collides.
     A made shape (`shell`, its numbers) has its role's flags (shell_roles) written on those settings first, as the Build
-    writes them. web/piece_flags.js made is the twin."""
+    writes them, and collides as its collision mode says (shell_collides). web/piece_flags.js made is the twin."""
     raw = {k: v[0] for k, v in (record.get('raw') or {}).items()}
     source = {k: v[1] for k, v in (record.get('raw') or {}).items()}
-    new, raw, source = made_settings(cls, raw, source, kind)
+    new, raw, source = made_settings(cls, raw, source, kind, shell)
     if kind == 'shell' and family_of(new) is not None:
         written = plan(new, raw, shell_roles(shell), [k for k, v in source.items() if v == 'assumed'])
         for prop, value in written['writes']:
             if prop in raw:
                 raw[prop], source[prop] = bool(value), 'build'
-    collides_ = True if kind in ('ground', 'shell') else record.get('collides')
+    collides_ = (True if kind == 'ground' else shell_collides(shell) if kind == 'shell' else record.get('collides'))
     facts = dict(collides=collides_, bodySetup=True, assumed=[k for k, v in source.items() if v == 'assumed'])
     out = dict(record, family=family_of(new), raw={k: [raw[k], source[k]] for k in raw}, collides=collides_, bodySetup=True)
     if family_of(new) is not None:

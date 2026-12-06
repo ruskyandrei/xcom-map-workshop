@@ -122,7 +122,6 @@ if str(HERE.parent / 'bake') not in sys.path:
     sys.path.append(str(HERE.parent / 'bake'))
 import looks  # noqa: E402,F401  (the made family's; read through the compiler by its tests: compiler.looks)
 import made_shell  # noqa: E402  (a made shape's box and words: tools/bake/made_shell.py)
-import made_cursors  # noqa: E402  (a made shape that is a floor: tools/bake/made_cursors.py is_deck)
 import spawns  # noqa: E402
 # the tables and helpers the compiler shares with its edit families: compiler_tables.__all__ (compiler.FAMILIES
 # and the rest are its objects); the spawn family, and its table the compiler reads; the effects family, and its
@@ -1970,8 +1969,6 @@ class Compiler:
                               % (short(out), round(slope)), **where)
             elif rec['generated']['kind'] == 'shell':
                 sh = rec['generated']['shell']
-                if made_cursors.is_deck(dict(self.copies[-1], flags=rec.get('flags'))):
-                    self.made_edits.decks.append((self.copies[-1], dict(where)))
                 kinds = sorted({p['kind'] for p in sh['parts']})
                 self.note('generated-shell', "%s is a made shape (%s, %d part%s: %s) made from numbers on %d skin%s, "
                           "its collision %s; it doesn't break, and the editor predicts nothing of its tiles: the cover "
@@ -1994,6 +1991,9 @@ class Compiler:
                           **where)
         if rec.get('flags'):
             self.flag_edits.copy_flags(self.copies[-1], src, rec['flags'], short(out), where)
+        if (rec.get('generated') or {}).get('kind') == 'shell':
+            # (each mesh of a made shape: its floor, and whether it is a deck, once its flags are planned)
+            self.made_edits.shell_floor(self.copies[-1], where)
         self.cover_gap_warning(short(out), src, self.copies[-1], size, where)
         self.flag_edits.copy_fills_tiles(self.copies[-1], src, short(out), where)
         if rec.get('state') and not rec.get('generated'):

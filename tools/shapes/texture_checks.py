@@ -873,51 +873,72 @@ def l4_sun(target, tiles, regions, made, lift=4.0, spacing=24.0):
 # ---------------------------------------------------------------- all of them
 
 def baked(target):
-    """Whether the target's lighting was baked: a prefab test says (its test.json's quick), a map is taken as baked."""
+    """Whether the target's lighting was baked, as its build says: a prefab test by its test.json's quick, a map's
+    build by its manifest.json's (beside its CookedPCConsole folder, tools/editor/build.py); a map with neither is
+    taken as baked."""
     import json
-    folder = geometry.test_folder(target.source['built']) if target.source else None
-    if folder is None:
-        return True
-    try:
-        return not json.loads((folder / 'test.json').read_text(encoding='utf-8')).get('quick', False)
-    except (OSError, ValueError):
-        return True
+    from pathlib import Path
+    built = target.source['built'] if target.source else None
+    folder = geometry.test_folder(built) if built else None
+    if folder is not None:
+        records = [folder / 'test.json']
+    elif built:
+        records = [Path(built).parent / 'manifest.json', Path(built).parent.parent / 'manifest.json']
+    else:
+        records = []
+    for record in records:
+        try:
+            return not json.loads(record.read_text(encoding='utf-8')).get('quick', False)
+        except (OSError, ValueError, AttributeError):
+            continue
+    return True
 
 
 def run(target, tiles, regions, opts, wanted):
-    """The T and L checks asked for: ([Finding], numbers)."""
+    """The T and L checks asked for: ([Finding], numbers). A check whose input is not there (a file it reads: the
+    lighting texture cache L3 reads the stored light from) is skipped with a line in the target's notes, and the rest
+    run; L1 to L3 are skipped so on a build whose lighting was not baked."""
     need = [c for c in CODES if wanted(c)]
     if not need:
         return [], {}
     scene = target.scene
     made = made_pieces(scene, target.own)
     out, numbers = [], dict(madePieces=len(made))
+    notes = getattr(target, 'notes', None)
+    notes = [] if notes is None else notes
     p = target.p
+
+    def attempt(code, fn, *args):
+        try:
+            got, numbers[code] = fn(*args)
+        except OSError as error:
+            numbers[code] = dict(skipped='its input was not found: %s' % error)
+            notes.append('%s skipped: its input was not found (%s)' % (code, error))
+            return
+        out.extend(got)
     if 'T1' in need:
-        got, numbers['T1'] = t1_stretch(scene, made, p)
-        out += got
+        attempt('T1', t1_stretch, scene, made, p)
     if 'T2' in need:
-        got, numbers['T2'] = t2_density(scene, made, p)
-        out += got
+        attempt('T2', t2_density, scene, made, p)
     if 'T3' in need:
-        got, numbers['T3'] = t3_bands(scene, made, opts.get('bands') or catalogue(), p)
-        out += got
+        attempt('T3', lambda: t3_bands(scene, made, opts.get('bands') or catalogue(), p))
     if 'T4' in need:
-        got, numbers['T4'] = t4_runs_on(scene, made)
-        out += got
+        attempt('T4', t4_runs_on, scene, made)
     if 'T5' in need:
-        got, numbers['T5'] = t5_repetition(scene, made, p)
-        out += got
+        attempt('T5', t5_repetition, scene, made, p)
     lit = opts.get('baked', baked(target))
+    unlit = []
     for code, fn in (('L1', l1_charts), ('L2', l2_texels), ('L3', l3_seams)):
         if code not in need:
             continue
         if lit:
-            got, numbers[code] = fn(scene, made, p)
-            out += got
+            attempt(code, fn, scene, made, p)
         else:
             numbers[code] = dict(skipped='a quick build: its lighting was not baked')
+            unlit.append(code)
+    if unlit:
+        notes.append('%s skipped: a quick build, its lighting not baked (--quick, or its build says so)'
+                     % ', '.join(unlit))
     if 'L4' in need:
-        got, numbers['L4'] = l4_sun(target, tiles, regions, made)
-        out += got
+        attempt('L4', l4_sun, target, tiles, regions, made)
     return out, numbers

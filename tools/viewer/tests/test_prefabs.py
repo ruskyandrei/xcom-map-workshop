@@ -288,6 +288,31 @@ class StoreTests(unittest.TestCase):
                 validate(changed(at + path, value, doc), ID)
             self.assertIn('(%s)' % limit, refused.exception.message)
 
+    def test_a_shapes_record_is_refused_where_the_compiler_leaves_it_out(self):
+        # (review finding 12) the shared cases the compiler passes too (test_compiler_generated.py MadeShapes): refused
+        # here exactly where the compiler leaves the record out, kept where it builds it, with the shape's reason
+        cases = json.loads(Path(__file__).with_name('shell_record_cases.json').read_text(encoding='utf-8'))['cases']
+        for case in cases:
+            doc = prefab()
+            piece = large_shell_piece()
+            piece['generated'] = case['generated']
+            doc['pieces'].append(piece)
+            if case['builds']:
+                self.assertEqual(validate(doc, ID), [], case['name'])
+                continue
+            with self.assertRaises(ProjectError, msg=case['name']) as refused:
+                validate(doc, ID)
+            self.assertIn('made shape', refused.exception.message, case['name'])
+        by_name = {c['name']: c['generated'] for c in cases}
+        for name, words in (('version 2', 'version 1 (it has 2)'), ('a cut written in the record', "cut is the compiler's own"),
+                            ('a part with nothing in it', '(part: part 0 is one of'), ('blasts', 'does not break'),
+                            ('a material path of 401 characters', 'past the 400 a text may (text)')):
+            doc = prefab()
+            doc['pieces'].append(dict(large_shell_piece(), generated=by_name[name]))
+            with self.assertRaises(ProjectError) as refused:
+                validate(doc, ID)
+            self.assertIn(words, refused.exception.message, name)
+
     def test_a_loft_with_openings_a_lining_and_a_see_through_skin_is_kept(self):
         # (the made shells plan, S5: the new fields are data under the shape's own limits; a loft's band options nest
         # 9 deep, the most a shape may)

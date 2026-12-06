@@ -77,7 +77,9 @@ class FlagEdits:
         raw, assumed = piece_flags.raw_of(record)
         if box is None:
             box = self.c.boxes([src], src['location'], src['rotation']) if src.get('mesh') in self.c.meshes else None
-        scenery = scenery and piece_flags.low_scenery(cls, record.get('collides'), box)
+        # (a made shape is never low scenery: the Build's floor for it passes made shapes by, so one that collides with
+        # nothing stays so; review finding 6c)
+        scenery = scenery and made != 'shell' and piece_flags.low_scenery(cls, record.get('collides'), box)
         if scenery:
             raw, collides, scenery = piece_flags.scenery_floor(raw, flags)
             record = dict(record, collides=collides)
@@ -196,8 +198,13 @@ class FlagEdits:
         if applied is None:
             return
         copy['flags'] = applied
-        # (low scenery the Build gives collision collides: its Floor on, piece_flags.scenery_floor)
-        collides = kind in ('ground', 'shell') or plan['scenery'] == 'on' or src.get('pieceFlags', {}).get('collides') is not False
+        # (low scenery the Build gives collision collides: its Floor on, piece_flags.scenery_floor; a made shape collides
+        # by its collision mode, piece_flags.shell_collides: one of mode 'none' gets no floor of its flags, and
+        # made_edits.shell_floor makes it none)
+        if kind == 'shell':
+            collides = piece_flags.shell_collides((copy.get('generated') or {}).get('shell'))
+        else:
+            collides = kind == 'ground' or plan['scenery'] == 'on' or src.get('pieceFlags', {}).get('collides') is not False
         copy['floorAfter'] = plan['after']['floor'] if collides else None
         copy['flagPlan'] = dict(before=plan['before'], after=plan['after'], companions=plan['companions'],
                                 writes=[list(w) for w in plan['writes']])

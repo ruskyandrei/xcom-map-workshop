@@ -318,3 +318,43 @@ line, and its finding in the [findings register](research/findings-register.md) 
 - **Cause.** Not known: whether the game's own power core gives cover where its maps place it, or the copy lacks a
   flag it needs, has not been read.
 - **Finding.** [F-316](research/findings-register.md).
+
+### KB-63: A made ground shape on a backdrop piece is in no building's floor list
+
+- **What happens.** A ground shape made from numbers on a donor that collides with nothing (a backdrop plane, a
+  decoration) and standing inside a building is not put on that building's floor lists by the Build, so the game's
+  cutaway never hides it with its floor. A made shape (kind `shell`) is listed by its own collision; the older ground
+  kind still goes by its donor's.
+- **Since.** Ground shapes (November 2026). Read from the code; not played.
+- **Workaround.** Make the ground shape on a donor that collides.
+- **Cause.** `native_copy.list_made_walls` hands `buildings.rule` the donor, whose collision the rule tests; a ground
+  shape's own copy always collides. A made copy set to hide with its floor (`hidesWithFloor`) is also measured by
+  its donor's mesh at the copy's pose rather than its own box (`native_copy.list_forced`).
+- **Finding.** None: read in the made shapes branch's outside review (its finding 11's neighbours).
+
+### KB-64: A made piece on a sized donor whose mesh is set off from its actor is drawn beside where it is built
+
+- **What happens.** A wall, floor, ground shape or made shape made on a donor actor that is itself sized, and whose
+  mesh component is set off from the actor, stands in the editor at the offset times the actor's size, and in the
+  built map at the plain offset: the two differ by the offset times the size less one. The compiler's box for it keeps
+  the component's own size, which the Build sets to one. Nearly every donor has a mesh that is not set off, and then
+  nothing differs.
+- **Since.** Made pieces at scale 1 whatever their donor's (November 2026). Read from the code; not played.
+- **Workaround.** Make the piece on a donor that is not sized, or whose mesh is not set off from its actor.
+- **Cause.** The page's `unscaled()` keeps the actor-scaled component offset and `compiler_tables.world_box` the
+  component's `Scale3D`; the Build's `frac_walls.piece_matrix` with `unscale` keeps neither. A prefab's measured
+  bounds follow the Build.
+- **Finding.** None: read while fixing the made shapes branch's outside review (its finding 13).
+
+### KB-65: In a map building the project leaves alone, the editor hides a made wall, floor or ground shape by its donor's floors
+
+- **What happens.** In the editor's cutaway, a made wall, floor or ground shape standing in one of the map's own
+  buildings that the project does not change hides and shows with the floors its donor piece was listed on, not with
+  the floors its own box stands in. The Build lists it by its own box, so the game's cutaway can hide it on other
+  floors than the editor showed. A made shape (kind `shell`) is drawn by its own box.
+- **Since.** Made pieces in the map's buildings (November 2026). Read from the code; not played.
+- **Workaround.** Trust the built map. In a building whose boxes the project changes (the Buildings view) the editor
+  lists the piece by its own box.
+- **Cause.** `floor_listings.js` `mapListings` gives an added copy its donor's saved listings, while
+  `native_copy.list_made_walls` applies the rule to the piece's own box.
+- **Finding.** None: read while fixing the made shapes branch's outside review (its finding 14).

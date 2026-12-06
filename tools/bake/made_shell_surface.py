@@ -116,6 +116,42 @@ def edge_points(part, what='a surface'):
     return out
 
 
+def size(part, at):
+    """What the surface comes to, from its numbers with nothing made (made_shell.limits_problem, before they are
+    checked): dict(triangles, pieces, points, area) as made_shell_sweep.size gives them, `points` its ring's (its
+    outline's as drawn, cut again at every grid line it crosses: ring_edges)."""
+    rows, columns, cell = part.get('rows'), part.get('columns'), part.get('cell')
+    heights = part.get('heights') if isinstance(part.get('heights'), list) else []
+    if not (isinstance(rows, int) and isinstance(columns, int) and _num(cell) and cell > 0 and rows >= 2
+            and columns >= 2 and len(heights) == rows * columns and all(_num(h) for h in heights)):
+        return dict(triangles=0.0, pieces=0.0, points=0.0, area=0.0)      # (its check refuses it)
+    line = prof.line_size(part.get('outline'), True, at['lines'])
+    chords = sum(line['chords'])
+    # (each chord crosses at most its length along x and along y over the cell, and one more line each way)
+    ring = chords + 2 ** 0.5 * line['length'] / cell + 2 * chords
+    edge = part.get('edge') if isinstance(part.get('edge'), list) else [[0, 1]]
+    m = min(len(edge), 64) + 1
+    cells = (rows - 1) * (columns - 1)
+    tris = 2 * cells + 10 * ring + 2 * ring * (m - 1)
+    area = 0.0
+    for j in range(rows - 1):
+        for i in range(columns - 1):
+            h = heights[j * columns + i]
+            area += cell * cell + cell * (abs(heights[j * columns + i + 1] - h)
+                                          + abs(heights[(j + 1) * columns + i] - h))
+    if line['box']:         # (the top is the grid within its outline: the share of it the outline's box covers)
+        u0, u1, v0, v1 = line['box']
+        area *= min(1.0, max(u1 - u0, 0.0) * max(v1 - v0, 0.0) / (cells * cell * cell))
+    z0 = float(part['z0']) if _num(part.get('z0')) else min(heights)
+    out = max([abs(float(p[0])) for p in edge if isinstance(p, list) and p and _num(p[0])] or [0.0])
+    area += line['length'] * (max(heights) - z0 + out)
+    pieces = 0.0
+    if at['mode'] not in ('none', 'given'):
+        pc = sum(prof.line_size(part.get('outline'), True, max(at['collision'], 1.0))['chords'])
+        pieces = 2 * MAX_BLOCKS + 8 * pc + pc * (m - 1)
+    return dict(triangles=tris, pieces=pieces, points=ring, area=area)
+
+
 def _dense(points, tolerance):
     return outline.counter_clockwise(prof.dense(points, True, tolerance))
 
@@ -682,11 +718,14 @@ def _blocks(g, tolerance):
     heights within each stay within LAND_STAND of the block's top as a trace meets it (_game_height) where any of its
     cells is under STEEP degrees, within `tolerance` where all are steeper: [(i0, j0, i1, j1)] grid points. Heights too
     uneven for MAX_BLOCKS blocks at those limits are taken at limits an eighth larger, and again, until they fit
-    (check P10 then finds the feet that stray)."""
+    (check P10 then finds the feet that stray), so its pieces are never more; a block's measures are worked out once
+    (heights wild enough to need a limit past 256 were left there, after 38 passes, as a piece a cell: 32,000 pieces
+    on a grid of 128 by 128, a minute and a half of hulls)."""
     stand, steep = LAND_STAND, tolerance
+    seen = {}
     while True:
-        out = _blocks_within(g, stand, steep)
-        if len(out) + sum(1 for b in out if _twisted(g, *b)) <= MAX_BLOCKS or stand > 256:
+        out = _blocks_within(g, stand, steep, seen)
+        if len(out) + sum(1 for b in out if _twisted(g, *b)) <= MAX_BLOCKS or stand > LOOSEST:
             return out
         stand, steep = stand * 1.125, steep * 1.125
 
@@ -699,15 +738,21 @@ def _twisted(g, i0, j0, i1, j1):
 
 
 MAX_BLOCKS = 400            # a surface's land collision pieces at most (the game's large pieces carry 1 to about 50)
+LOOSEST = 4 * 2 * HEIGHT_REACH  # _blocks: past a limit this loose every block fits (a block's heights all within it)
 
 
-def _blocks_within(g, stand, tolerance):
+def _blocks_within(g, stand, tolerance, seen=None):
     size = 1
     while size < max(g.rows - 1, g.columns - 1):
         size *= 2
     out = []
+    seen = {} if seen is None else seen
 
-    def fits(i0, j0, i1, j1):
+    def measures(i0, j0, i1, j1):
+        """(how far the block's heights stray from its piece's top at most, its gentlest cell's slope), once a block."""
+        key = (i0, j0, i1, j1)
+        if key in seen:
+            return seen[key]
         worst, gentlest = 0.0, 90.0
         for j in range(j0, j1 + 1):
             for i in range(i0, i1 + 1):
@@ -718,6 +763,11 @@ def _blocks_within(g, stand, tolerance):
                 gx = (g.at(i + 1, j) - g.at(i, j)) / g.cell
                 gy = (g.at(i, j + 1) - g.at(i, j)) / g.cell
                 gentlest = min(gentlest, math.degrees(math.atan(math.hypot(gx, gy))))
+        seen[key] = worst, gentlest
+        return worst, gentlest
+
+    def fits(i0, j0, i1, j1):
+        worst, gentlest = measures(i0, j0, i1, j1)
         # (measured against the piece's top as the game's trace meets it: its corners' upper hull, a triangle of it
         # within _SNAP of level met at its highest corner; a block with any cell a unit can stand on is held to the
         # standing limit; a single cell too twisted is made as two pieces: collision)
