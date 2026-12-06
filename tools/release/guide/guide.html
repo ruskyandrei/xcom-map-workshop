@@ -772,8 +772,8 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
       fitted. While it is on, only boxes can be selected. <a href="#buildings">More</a></li>
     <li data-n="4"><b>Lights</b> (<kbd>Shift</kbd>+<kbd>L</kbd>) shows the map's lights as markers you can select and
       edit. While it is on, only lights can be selected. <a href="#lights">More</a></li>
-    <li data-n="5"><b>Landing zones</b> (<kbd>Shift</kbd>+<kbd>Z</kbd>): only landing zones are selected, drawn over
-      everything. <a href="#landingzones">More</a></li>
+    <li data-n="5"><b>Landing zones</b> (<kbd>Shift</kbd>+<kbd>Z</kbd>): only landing zones and the Skyranger are
+      selected, drawn over everything. <a href="#landingzones">More</a></li>
     <li data-n="6"><b>Effects</b> (<kbd>Shift</kbd>+<kbd>X</kbd>): the map's effects, sounds and lens flares as
       markers drawn over everything. While it is on, only they are selected. <a href="#effects">More</a></li>
     <li data-n="7"><b>Spawns</b> (<kbd>Shift</kbd>+<kbd>U</kbd>): the map's spawn points and the mission's objectives
@@ -2795,7 +2795,7 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
 </ol>
 <ul>
   <li><b>Zones are edited in the Landing zones view</b> (<kbd>Shift</kbd>+<kbd>Z</kbd>, or its row in the tool
-    strip's <a href="#views">Views list</a>). There they are drawn over everything, even under a floor, and a click picks a zone, never a piece.
+    strip's <a href="#views">Views list</a>). There they are drawn over everything, even under a floor, and a click picks a zone or the <a href="#skyranger">Skyranger</a>, never a piece.
     In the normal view, with its <a href="#normal-view">Landing zones</a> switch on, a click on a zone's number or on
     one of its soldier points picks it too, ahead of the piece behind it; the landing's pieces stay pieces.</li>
   <li><b>Click a zone</b> to pick it. A gizmo appears on its drop zone, the tile grid shows the tiles its six
@@ -2812,10 +2812,8 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
         <kbd>]</kbd> turn it too, and <kbd>Alt</kbd>+<kbd>X</kbd> or <kbd>Alt</kbd>+<kbd>Y</kbd> turns it to face the
         mirrored way.</li>
     </ul>
-    The zone and its Skyranger follow as you drag. <kbd>Esc</kbd> during a drag puts the zone back, and every drag
-    is one undo step. A build with <b class="ui">Bake the lighting</b> moves the Skyranger's shadow with it. Under
-    Long War the map's grounded Skyranger is taken away when the battle starts (the tutorial's stays), so there only
-    its shadow shows.</li>
+    <kbd>Esc</kbd> during a drag puts the zone back, and every drag is one undo step. The
+    <a href="#skyranger">Skyranger</a> follows zone 1 as you drag it, until you place the Skyranger yourself.</li>
   <li><b>To add one</b>, choose <b class="ui">Landing zones</b> under Kind in the <a href="#add">Add panel</a>
     (<kbd>P</kbd>), then click where it is to stand: where you click with snap off, on steps of 24 units, or on a
     tile with tile snap. The Landing zones view comes on.</li>
@@ -2832,38 +2830,98 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
     With fewer zones ticked than the map has landings, the Build takes the others out of the map with their
     grounded Skyrangers, and the view no longer shows them. The panel says so.</li>
   <li><b>The panel warns, without stopping you,</b> about a soldier tile outside the grid or over no floor, a piece
-    standing on one, and a zone that is played under Long War only or not at all.</li>
+    standing on one, and a zone that is played under Long War only or not at all. Mind a piece on a soldier tile:
+    after the landing the game puts each soldier on their tile, and where a piece they can't stand on is there, that
+    soldier is left in the air where the intro's Skyranger landed (on a car's roof they stand on top). The Build
+    warns of it too, naming the piece.</li>
   <li><b class="ui">Land here</b>, with a project open, plays its build in the game with the squad landing at the
     picked zone. It builds first when the build is not of what is on screen.</li>
-  <li id="level-landing"><b>A mission's own landing.</b> Some missions bring a landing of their own (a data recovery,
-    a covert extraction, and the mission you add of those kinds). While the header shows such a mission, its landing
-    is drawn as a zone with an <b>M</b> badge, in violet, and picked and moved like any zone, in the Landing zones view
-    or in the normal view with its Landing zones switch: the squad lands there on that mission, and Long War's lines
-    are not used on it. Its panel has no <b class="ui">Used by</b>, no copy and no <b class="ui">Land here</b>: the
-    mission lands at one place. The first move makes it a zone of the project's that names the mission's level;
-    <b class="ui">As the level has it</b> (<kbd>Delete</kbd>) puts it back. The map's own zones still show, numbered
-    without it. The mission's evac moves with it (see the <a href="#exalt">EXALT view</a>). A mission you add starts
-    its landing at the map's own landing 1, since every mission of the map shares one intro whose dropship lands
-    there; the panel notes when you move it more than eight tiles from it.</li>
+  <li id="level-landing"><b>Where a mission lands.</b> A data recovery and a covert extraction, kept or added, bring
+    a landing of their own. A zone's panel has a tick for each such mission the project serves, such as
+    <b class="ui">Data recovery lands here</b>. Ticked, the Build lays that mission's landing out at the zone, its
+    evac with it (see the <a href="#exalt">EXALT view</a>). A mission lands at one zone, so a tick on another zone
+    moves it there; only a normal or inside zone takes one. Every zone is numbered, with an <b>M</b> beside the
+    number where missions land.
+    <ul>
+      <li><b>No zone ticked:</b> while the header shows the mission, its level's own landing is drawn where its level
+        has it, in violet, with an <b>M</b> in place of a number. A click on its badge picks it. Its panel says where
+        it stands, with no Long War or Plain EW tick, no copy and no delete. Moved or turned, it becomes a landing
+        zone of its own, ticked for the mission, with Long War off. Delete that zone and the landing is back where its
+        level has it.</li>
+      <li><b>A mission you add</b> has no landing until a zone is ticked for it: the <b class="ui">Place</b> on its
+        Landing row in the EXALT view's list ticks it on the zone that holds the map's landing 1. Every mission of the
+        map shares one intro, whose dropship lands at the <a href="#skyranger">Skyranger</a> (where you placed it,
+        else beside zone 1). Ticked on a zone more than eight tiles from the Skyranger, the added mission gets a note
+        in the zone's panel and in the Build's notes: its squad starts away from where the intro landed.</li>
+    </ul></li>
 </ul>
 <figure class="zoom">
-  <img src="shots/exalt-landing.webp" width="1080" height="675" alt="The Police Station's data recovery's own landing moved along the street and picked in the normal view: its M badge, the evac's marker in its middle, the map's zone 3 beside it, and its panel">
-  <figcaption>The data recovery's own landing on the Police Station, moved along the street and picked in the normal
-    view with its Landing zones and Spawn points and objectives switches on.</figcaption>
+  <img src="shots/exalt-landing.webp" width="1080" height="675" alt="The Police Station's data recovery's landing moved along the street, now landing zone 6 with an M beside its number, picked in the normal view: the evac's marker in its middle, the map's zone 3 beside it, and its panel with Long War off and Data recovery lands here ticked">
+  <figcaption>The data recovery's landing on the Police Station, moved along the street: its first move made it a
+    landing zone of its own, ticked for the mission. Picked in the normal view with its Landing zones and Spawn points
+    and objectives switches on.</figcaption>
 </figure>
 <ol class="legend">
-  <li data-n="1"><b>Mission</b> in the header: the landing shows while it is the data recovery.</li>
-  <li data-n="2"><b>Its M badge.</b> Picked, the landing is drawn in white as any zone is; otherwise in violet.</li>
-  <li data-n="3"><b>A zone of the map's,</b> with its number: the one the level's landing stood beside.</li>
-  <li data-n="4"><b>The evac's marker</b>, in the landing's middle: it moved with the landing.</li>
-  <li data-n="5"><b>What it is:</b> the mission's own landing, here moved from where the level has it, and the evac
+  <li data-n="1"><b>Mission</b> in the header: the data recovery, whose evac the view shows.</li>
+  <li data-n="2"><b>The zone's number with an M:</b> a mission lands here. Picked, the zone is drawn in white;
+    otherwise the M is violet.</li>
+  <li data-n="3"><b>A zone of the map's,</b> its number alone: no mission lands at it.</li>
+  <li data-n="4"><b>The evac's marker</b>, in the zone's middle: it moved with the landing.</li>
+  <li data-n="5"><b class="ui">Used by</b>: Long War is off on a zone made from a mission's landing.</li>
+  <li data-n="6"><b class="ui">Data recovery lands here</b>, ticked. Tick it on another zone to land the mission
+    there.</li>
+  <li data-n="7"><b class="ui">Delete</b> takes the zone away: the landing is back where its level has it, the evac
     with it.</li>
-  <li data-n="6"><b class="ui">Copy</b> is greyed: the mission lands at one place.</li>
-  <li data-n="7"><b class="ui">As the level has it</b> (<kbd>Delete</kbd>) puts it back where the level has it, the
-    evac with it.</li>
 </ol>
 <p>Until you change one, the zones are the map's original ones. The first change makes them the
   project's.</p>
+<h4 id="skyranger">The Skyranger</h4>
+<p>A map has one Skyranger: the ship the landing intro flies in, whose ramp the squad walks down. It is drawn where it
+  lands, as a box with its nose and the map's grounded Skyranger in it, in the Landing zones view and in the normal
+  view with its <a href="#normal-view">Landing zones</a> switch on. It starts beside zone 1, where the map has its
+  grounded Skyranger by its first landing (on a map without one, where the intro's flight lands), and follows that
+  zone until you move it. The Build lands the intro's ship there, with the flight you pick.</p>
+<figure class="zoom">
+  <img src="shots/skyranger.webp" width="1080" height="675" alt="The Landing zones view on the Bar: the Skyranger picked on the street beside zone 1, with its gizmo, its flight's path in dashed over the car park, and its panel">
+</figure>
+<ol class="legend">
+  <li data-n="1"><b>The Skyranger</b> where the intro lands: its box, its nose and the map's grounded Skyranger.</li>
+  <li data-n="2"><b>Its gizmo:</b> arrows to move it, <kbd>R</kbd> for its ring.</li>
+  <li data-n="3"><b>The flight's path in</b>, dashed, while it is picked: here it comes in over the car park.</li>
+  <li data-n="4"><b class="ui">Beside zone 1</b>, or <b class="ui">Placed by hand</b> once you have moved or turned
+    it. <b class="ui">Put back beside zone 1</b> makes it follow the zone again.</li>
+  <li data-n="5"><b>What the game does</b> with it.</li>
+  <li data-n="6"><b class="ui">Flight</b>: which of the game's eight flights the intro plays, the map's own marked,
+    with what the picked one looks like under it.</li>
+  <li data-n="7"><b class="ui">Stays on the map</b>: kept after the landing.</li>
+  <li data-n="8"><b>A note:</b> here it stands in the wall beside the street, which is seen during the landing
+    only.</li>
+</ol>
+<ul>
+  <li><b>Click it in the Landing zones view</b> to pick it, as a zone is. Its gizmo moves and turns it as the
+    <a href="#snap">Snap setting</a> says: its arrows (<kbd>G</kbd>) move it freely with snap off, in steps of 24
+    units, or by whole tiles across and storeys up, up and down too; its ring (<kbd>R</kbd>) turns it to any angle
+    with snap off, by 15 degrees, or by quarter turns. <kbd>[</kbd> and <kbd>]</kbd> turn it a quarter, and
+    <kbd>Alt</kbd>+<kbd>X</kbd> or <kbd>Alt</kbd>+<kbd>Y</kbd> turns it to face the mirrored way where it stands.
+    Each change is one undo step.</li>
+  <li><b>It is the only one:</b> copy, cut, <kbd>Ctrl</kbd>+<kbd>D</kbd> and <kbd>Delete</kbd> say so in the hint
+    line, and <kbd>Shift</kbd> on an arrow moves it without a copy.</li>
+  <li><b>It leaves after the landing.</b> The squad walks off its ramp, and the ship flies away when the squad is
+    out. The Build takes the map's grounded Skyrangers out of the map, under plain EW as under Long War, so no ship
+    stands there in the battle, and the editor no longer shows them where the map has them.</li>
+  <li><b class="ui">Stays on the map</b> keeps it where it landed. On plain EW the map's grounded Skyranger stands
+    there through the battle. Under Long War, which takes the grounded one away when the battle starts, the intro's
+    ship stays until a save is loaded. Kept, the panel and the Build warn when it stands in pieces, or over floor
+    tiles soldiers can reach, which they then can't stand on.</li>
+  <li><b class="ui">Flight</b> picks how the intro flies in: straight down, from the left, a long street approach,
+    the highway, a helicopter shot, or a short cut of the street or highway landing. The line under it says where the
+    ship comes from, what the cameras do and whether the squad is seen walking out. Flight 05 ends with the ship
+    still hovering: kept on the map, it stays in the air.</li>
+  <li><b>While it leaves after the landing,</b> a piece in its box or across its flight's path in is a note, not a
+    warning: it is seen during the landing only.</li>
+  <li><b>Its shadow:</b> a build with <b class="ui">Bake the lighting</b> takes the grounded Skyranger's shadow off
+    the map, or moves it with a Skyranger that stays. A quick build keeps the old one.</li>
+</ul>
 
 <h3 id="spawns">Spawn points: where the aliens start</h3>
 <p>The <b>Spawns view</b> (<kbd>Shift</kbd>+<kbd>U</kbd>, or its row in the tool strip's
@@ -2975,19 +3033,20 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
   <a href="#missions">Missions</a> window) has an <b>EXALT</b> row in the Views list (<kbd>Shift</kbd>+<kbd>T</kbd>).
   It switches the header's mission to that one and draws its parts over everything: the hold areas, the radar arrays,
   the operative's point, the reinforcement points and the evac. While it is on, only they are picked. The mission's
-  pods stay in the <a href="#spawns">Spawns view</a>, and the level's own landing is a
-  <a href="#level-landing">landing zone</a>.</p>
+  pods stay in the <a href="#spawns">Spawns view</a>, and the mission lands at a
+  <a href="#level-landing">landing zone ticked for it</a>.</p>
 <p>Under the row, while the view is on, its <b>list</b> says what the mission needs and what reinforcements it has
   (the Views list widens for it). Each part and each stage has a button that places it: click it, then click the map.
   The banner at the top says what the next click places while you do; <kbd>Esc</kbd> stops.</p>
 <figure class="zoom">
-  <img src="shots/exalt-list.webp" width="1080" height="675" alt="The EXALT view's list on the Bar with a data recovery added: 3 to place, the landing and hold area 1 placed, hold area 2 and the operative's start not placed with their Place buttons, radar arrays optional, the first stage with 2 points and the second needing one, the placed hold area's box and two points in the first stage's amber">
-  <figcaption>A data recovery added to the Bar: its landing, its first hold area and two points of its first stage
-    placed.</figcaption>
+  <img src="shots/exalt-list.webp" width="1080" height="675" alt="The EXALT view's list on the Bar with a data recovery added: 3 to place, the landing ticked on landing zone 1 and hold area 1 placed, hold area 2 and the operative's start not placed with their Place buttons, radar arrays optional, the first stage with 2 points and the second needing one, the placed hold area's box and two points in the first stage's amber">
+  <figcaption>A data recovery added to the Bar: its landing ticked on landing zone 1, its first hold area and two
+    points of its first stage placed.</figcaption>
 </figure>
 <ol class="legend">
   <li data-n="1"><b>The mission</b> and how many parts are still to place (<b>Ready</b> once none is).</li>
-  <li data-n="2"><b>A part placed</b>, ticked; a click on its row picks it.</li>
+  <li data-n="2"><b>A part placed</b>, ticked; a click on its row picks it. The Landing row above names the zone the
+    mission is ticked on, here Landing zone 1, and a click on it picks that zone.</li>
   <li data-n="3"><b>A part still to place</b>, with the warning: its <b class="ui">Place</b>, then a click on the map.
     A hold area starts at its donor's size (here 7 by 6 and 4 by 6 tiles), 256 up from the floor; its white handles
     size it after.</li>
@@ -3085,8 +3144,9 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
     level's own landing where it brings one), and the Build moves its marker, its icon and its trigger volumes with
     that landing. The <b class="ui">Landing zones view</b> button in its panel turns on the view where that landing is
     moved.</li>
-  <li><b>A mission you add</b> starts with nothing placed. Its landing's <b class="ui">Place</b> puts it at the map's
-    own landing 1, where the intro's dropship lands, and picks it to move.</li>
+  <li><b>A mission you add</b> starts with nothing placed. Its landing's <b class="ui">Place</b> ticks it on the zone
+    that holds the map's own landing 1, by the <a href="#skyranger">Skyranger</a> the intro's dropship lands at, and
+    picks that zone in the Landing zones view: move the zone, or tick the mission on another.</li>
 </ul>
 
 <h3 id="diagonal">Diagonal cover</h3>
@@ -3923,7 +3983,7 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
   <tr><td><kbd>Shift</kbd>+<kbd>N</kbd></td><td>The Normal view</td></tr>
   <tr><td><kbd>Shift</kbd>+<kbd>B</kbd></td><td>The Buildings view on or off (only boxes are selected)</td></tr>
   <tr><td><kbd>Shift</kbd>+<kbd>L</kbd></td><td>The Lights view on or off (only lights are selected)</td></tr>
-  <tr><td><kbd>Shift</kbd>+<kbd>Z</kbd></td><td>The <a href="#landingzones">Landing zones view</a> on or off (only landing zones are selected)</td></tr>
+  <tr><td><kbd>Shift</kbd>+<kbd>Z</kbd></td><td>The <a href="#landingzones">Landing zones view</a> on or off (only landing zones and the Skyranger are selected)</td></tr>
   <tr><td><kbd>Ctrl</kbd>+<kbd>D</kbd> · <kbd>Del</kbd></td><td>A picked landing zone: a copy two tiles east at once · delete it</td></tr>
   <tr><td><kbd>Shift</kbd>+<kbd>X</kbd></td><td>The <a href="#effects">Effects view</a> on or off (only effects, sounds and lens flares are selected)</td></tr>
   <tr><td><kbd>Shift</kbd>+<kbd>U</kbd></td><td>The <a href="#spawns">Spawns view</a> on or off (only spawn points and objectives are selected)</td></tr>
@@ -4001,9 +4061,10 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
       <li><b>A data recovery keeps its two hold areas, in their order.</b> They are moved and sized; a third isn't
         offered, and the order isn't changed: the mission's script ties its events to each area, so with the order
         swapped the mission is lost when EXALT takes the first. Move the areas instead.</li>
-      <li><b>A data recovery or covert extraction you add flies its intro to the map's own landing.</b> Every mission
-        of the variant shares one intro, whose dropship lands at the map's landing 1: place the added mission's
-        landing by it. Its panel notes a landing more than eight tiles away. <a href="#level-landing">More</a></li>
+      <li><b>A data recovery or covert extraction you add flies its intro to the Skyranger.</b> Every mission
+        of the variant shares one intro, whose dropship lands at the <a href="#skyranger">Skyranger</a>, beside the
+        map's landing 1 until you move it: tick the added mission on a zone by it. Its zone's panel and the Build's
+        notes say when it stands more than eight tiles from the Skyranger. <a href="#level-landing">More</a></li>
       <li><b>The evac follows the landing.</b> Its marker, icon and trigger volumes move with the landing the mission
         uses; its trigger volume is never sized by hand.</li>
       <li><b>Under Long War, the aliens' pods and the Meld go where its rules put them</b> whenever it finds room for
@@ -4095,8 +4156,6 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
     game.</li>
   <li><b>A baked build keeps some of the old sun under a new time of day:</b> the light it bounced into the map, and
     the darkness of pieces it never reached.</li>
-  <li><b>On plain Enemy Within, a moved landing leaves the grounded Skyranger's dust</b> where the landing was, in
-    the editor as in the game. Under Long War the dust goes with the Skyranger when the battle starts.</li>
   <li><b>If something looks wrong in the game,</b> please report it.</li>
 </ul>
 

@@ -20,7 +20,8 @@ URB_LiquorStore, each read from the game on its first open), Playwright (pip ins
 installed Edge) and Pillow. The whole run takes about five minutes, most of it the manager's builds. The Missions
 window's shot adds a covert extraction to the demo project and places its landing, and the EXALT list's shot a data
 recovery with its landing, a hold area and two points (both undone after), so the Bar's export must carry the EXALT
-kinds' donors and their waves' units (export 56 or later).
+kinds' donors and their waves' units (export 56 or later). The Skyranger's shot (skyranger) needs the Bar's export to
+carry its intro's flight places (export 57 or later).
 
 The Game look's shots (looks, map-sun, sun-marker, view-options) need the Bar's export to carry its baked light (export
 44 or later) and the library read (the time of day's skies are pieces of other maps). view-options opens the demo
@@ -31,8 +32,8 @@ Some shots take more than one picture: project-menu also the Map menu and the Ga
 diagonal also the Add panel's new mark (diagonal-add), prefab-builder the Prefab button's menu and the Add panel's
 This prefab tab (prefab-menu, this-prefab), looks the Bar in the Neutral look, the Game look and the Game look at noon
 (look-neutral, look-game, look-noon), map-sun the Map settings window's Fog and colour section too (fog-colour), mirror
-a car before and after Mirror X (mirror-before, mirror-after), exalt the data recovery's own landing moved and picked
-(exalt-landing), and made-walls also the look picker (look-picker), whose
+a car before and after Mirror X (mirror-before, mirror-after), exalt the data recovery's landing moved, a zone ticked
+for it, and picked (exalt-landing), and made-walls also the look picker (look-picker), whose
 cards' pictures the page draws and the server keeps, so a first run on a cache without them waits until every wall
 look's picture is drawn (some hundreds: minutes), and the picture shows the picker without its "Drawing pictures"
 count. made-walls and texture-mapping each draw the same two
@@ -100,8 +101,8 @@ PICKED_CORNER, NEW_CORNER = 0, 1                 # north-west (up and right in t
 DIAGONAL_VIEW = ([2250, -2440, -117], [0, -560, 760])
 # the EXALT view's shots: the Police Station's data recovery, the hold area it opens second picked in the car park
 # (the first's floor tiles, saved under the room's floor it stands on, are drawn under it: KB-57), with the transmitter
-# it captures; then its own landing moved off the map's zone 3 (LEVEL_MOVE, in tiles) and picked in the normal view
-# with the evac following it; the Liquor Store's covert extraction, one of its arrays picked beside its reinforcement
+# it captures; then its own landing moved off the map's zone 3 (LEVEL_MOVE, in tiles), a zone ticked for it, and picked
+# in the normal view with the evac following it; the Liquor Store's covert extraction, one of its arrays picked beside its reinforcement
 # points, the wave sets listed under the EXALT row; markers by their spawn key, stream|actor
 POLICE, POLICE_LEVEL = 'URB_PoliceStation', 'URB_PoliceStation_CNH'
 HOLD = '%s|%s' % (POLICE_LEVEL, ACTOR % 'XComCapturePointVolume_0')
@@ -119,6 +120,11 @@ FLOOR_NEAR = """p => { const g = viewer.data.tileGrid, f = viewer.data.tactical.
 LIQUOR, LIQUOR_LEVEL = 'URB_LiquorStore', 'URB_LiquorStore_CovExt'
 LIQUOR_ARRAY = '%s|%s' % (LIQUOR_LEVEL, ACTOR % 'XComRadarArrayActor_2')
 ARRAY_VIEW = ([1500, -300, 0], [900, -1700, 1600])
+# the Skyranger's shot: the Bar's Skyranger (beside zone 1, on the street south of it) seen from the south, the
+# camera's target from where it stands; a point on its box's east side (on the left: the view looks north), in the
+# ship's own frame, and the point of flight 03's path in that its mark goes on, over the car park (by index)
+SKY_VIEW = ([440, 770, 200], [300, -3400, 2600])
+SKY_SIDE, SKY_PATH = [518, 700, 0], 11
 PROJECTS_FOLDER = r'C:\Users\you\AppData\Local\Programs\XCOM Map Workshop\projects'
 GAME_FOLDER = r'C:\Program Files (x86)\Steam\steamapps\common\XCom-Enemy-Unknown'
 
@@ -162,6 +168,16 @@ CAMERA = """([t, c, fov]) => { viewer.controls.target.set(t[0], t[2], t[1]);
   viewer.camera.updateProjectionMatrix(); viewer.controls.update(); }"""
 
 ID_OF = "actor => viewer.data.objects.find(o => o.actor === actor && !o.hidden)?.id"
+
+
+def placed(place, point):
+    """A point in a ship's own frame ([across, along, up]) where it stands at `place` ({location, yaw}), in game units
+    (spawns.js turn)."""
+    import math
+    a = place['yaw'] * math.pi / 32768
+    c, s = math.cos(a), math.sin(a)
+    x, y, z = place['location']
+    return [x + point[0] * c - point[1] * s, y + point[0] * s + point[1] * c, z + point[2]]
 
 
 def typical(page):
@@ -253,6 +269,14 @@ class Shots:
         if resize != 1: image = image.resize((round(image.width * resize), round(image.height * resize)), Image.LANCZOS)
         image.save(path, 'WEBP', quality=QUALITY, method=6)
         print('%-14s %4d x %-4d %4d KB' % (name, image.width, image.height, path.stat().st_size // 1024), flush=True)
+
+    def scene(self, scenery, floor):
+        """The Scene and Floors buttons set; returns what they were, to put back with scene(*was)."""
+        page = self.page
+        was = page.evaluate("['#scenery', '#floor'].map(s => document.querySelector(s + ' button.on')?.dataset.value ?? null)")
+        page.locator('#scenery button[data-value="%s"]' % scenery).click()
+        page.locator('#floor button[data-value="%s"]' % floor).click()
+        return was
 
     def close_pops(self):
         page = self.page
@@ -801,6 +825,49 @@ class Shots:
         marks += self.panel_rows('#landingPanel', rows)
         self.shot('landing-zones', marks, resize=0.75)
         page.evaluate('viewer.setZonesShown(false)')
+
+    def skyranger(self):
+        """The Landing zones view: the map's one Skyranger picked where it stands beside zone 1, with its gizmo, its
+        flight's path in (dashed) and its panel: Beside zone 1 and Put back, what the game does with it, Flight and its
+        line, Stays on the map, and its note (on the Bar it stands in the wall south of the street)."""
+        page = self.page
+        page.evaluate('viewer.select(null)')
+        page.evaluate('viewer.setZonesShown(true)')
+        page.wait_for_function('viewer.skyranger().flights > 0', timeout=30000)
+        was = self.scene('full', 'all')
+        page.evaluate("viewer.pickZone('skyranger')")
+        page.wait_for_selector('#skyrangerPanel', state='visible')
+        sky = page.evaluate('viewer.skyranger()')
+        place, panel = sky['place'], sky['panel']
+        if place['how'] != 'landing' or panel['chip'] != 'Beside zone 1':
+            raise SystemExit('the Skyranger of %s is not beside zone 1: %s' % (MAP, sky))
+        target, offset = SKY_VIEW
+        self.camera([place['location'][0] + target[0], place['location'][1] + target[1], target[2]], offset)
+        self.settle(3000)
+        screen = lambda p: page.evaluate('p => viewer.screenOf(p)', p)      # noqa: E731
+        at = lambda p, r=10: [p[0] - r, p[1] - r, 2 * r, 2 * r]             # noqa: E731
+        side = screen(placed(place, SKY_SIDE))
+        pivot = screen(place['location'])
+        path = screen(self.path_point(place, panel['flight'], SKY_PATH))
+        marks = [dict(n=1, rect=at(side), side='left', gap=70, inset=3),
+                 dict(n=2, rect=at(pivot, 8), side='bottom', gap=120, dx=-70, inset=3),
+                 dict(n=3, rect=at(path, 6), side='top', gap=40, inset=3)]
+        marks += self.panel_rows('#skyrangerPanel', [(4, '#skyrangerPanel .chiprow'), (5, '#skyrangerInfo'), (6, '#skyrangerFlight'),
+                                                     (7, '#skyrangerShown'), (8, '#skyrangerNotes')])
+        self.shot('skyranger', marks, resize=0.75)
+        page.evaluate('viewer.pickZone(null)')
+        page.evaluate('viewer.setZonesShown(false)')
+        self.scene(*was)
+
+    @staticmethod
+    def path_point(place, flight, k):
+        """A point of a flight's path in (dropship_flights.json, in the ship's own frame) where the ship stands at
+        `place`, by its index."""
+        import json
+        flights = json.loads((HERE.parents[1] / 'viewer' / 'dropship_flights.json').read_text(encoding='utf-8'))['flights']
+        found = next((x for x in flights if x['id'] == flight), None)
+        if not found: raise SystemExit('no flight %s in dropship_flights.json' % flight)
+        return placed(place, found['path'][k])
 
     # --- the Effects view
     def effect_id(self, actor):
@@ -1642,10 +1709,10 @@ class Shots:
 
     def exalt_list(self):
         """The EXALT view's list on the Bar with a data recovery added (its parts from the Police Station's level): its
-        landing placed by its row's Place, its first hold area by Place and a click on the street (it starts at the
-        Police Station's size for it), two reinforcement points of its first stage by the stage's + and two clicks (Esc
-        ends it); the Views list kept open on the list: what is placed, what is still to place, the stages. Undone
-        after."""
+        landing ticked on landing zone 1 (the zone of the Bar's landing 1) by its row's Place, which the row then names;
+        its first hold area by Place and a click on the street (it starts at the Police Station's size for it), two
+        reinforcement points of its first stage by the stage's + and two clicks (Esc ends it); the Views list kept open
+        on the list: what is placed, what is still to place, the stages. Undone after."""
         page = self.page
         page.evaluate('viewer.select(null)')
         steps = page.evaluate('viewer.gizmo.undoDepth()')
@@ -1674,7 +1741,8 @@ class Shots:
         page.keyboard.press('Escape')
         page.evaluate('viewer.pickSpawn(null)')
         listed = page.evaluate('viewer.exaltList()')
-        if listed['missing'] != 3 or listed['stages'][0]['count'] != 2:
+        landing = next((p['state'] for p in listed['parts'] if p['id'] == 'landing'), None)
+        if listed['missing'] != 3 or listed['stages'][0]['count'] != 2 or landing != 'Landing zone 1':
             raise SystemExit('the data recovery added to %s lists %s' % (MAP, [(p['id'], p['state']) for p in listed['parts']] + [s['count'] for s in listed['stages']]))
         hold = next(s for s in page.evaluate('viewer.spawns()') if s['marked'] and s['kind'] == 'capturePoint' and s['box']
                     and s['actor'] == listed['parts'][1]['actors'][0])
@@ -2009,8 +2077,9 @@ class Shots:
         """The EXALT view on the Police Station's data recovery, cut to its ground floor: the hold area it opens second
         picked in the car park, its box with its white handles, its floor tiles filled, the transmitter it captures and
         its panel (Turns to capture, As the map has it, About), reinforcement points round it (exalt); then the
-        level's own landing moved six tiles off the map's zone 3 and picked in the normal view with its Landing zones
-        and Spawn points and objectives switches, the evac's marker following it (exalt-landing). Undone after."""
+        level's own landing moved off the map's zone 3, a landing zone ticked for it, and picked in the normal view
+        with its Landing zones and Spawn points and objectives switches, the evac's marker following it
+        (exalt-landing). Undone after."""
         page = self.page
         self.open_map(POLICE)
         page.locator('#mission').select_option(page.evaluate("viewer.headerMissions().find(m => m.label === 'Data recovery').value"))
@@ -2063,6 +2132,11 @@ class Shots:
         self.exalt_landing()
 
     def exalt_landing(self):
+        """The data recovery's landing moved off where its level has it (LEVEL_MOVE, beside the map's zone 3): as its
+        first move makes it (zones_wiring.js changeZone), a landing zone of its own ticked for the level, Long War off,
+        numbered after the map's zones with an M beside its number; picked in the normal view with its Landing zones and
+        Spawn points and objectives switches, the evac's marker following it, its panel's tick "Data recovery lands
+        here" on."""
         page = self.page
         steps = page.evaluate('viewer.gizmo.undoDepth()')
         switches = page.evaluate('[viewer.normalSpawns(), viewer.normalZones()]')
@@ -2070,31 +2144,42 @@ class Shots:
         level = page.evaluate('viewer.levelZones()')
         if len(level) != 1 or level[0]['level'] != POLICE_LEVEL: raise SystemExit('%s shows no landing of %s: %s' % (POLICE, POLICE_LEVEL, level))
         z = level[0]['zone']
-        page.evaluate('''([z, id, d]) => viewer.setZones([...viewer.zones(), { id, location: [z.location[0] + d[0] * 96, z.location[1] + d[1] * 96, z.location[2]],
-          direction: z.direction, kind: z.kind ?? 'normal', mission: z.mission }])''', [z, LANDING_ID, LEVEL_MOVE])
+        page.evaluate('''([z, id, d, level]) => viewer.setZones([...viewer.zones(), { id, location: [z.location[0] + d[0] * 96, z.location[1] + d[1] * 96, z.location[2]],
+          direction: z.direction, kind: z.kind ?? 'normal', mission: [level], lwr: false }])''', [z, LANDING_ID, LEVEL_MOVE, POLICE_LEVEL])
         page.evaluate('id => viewer.pickZone(id)', LANDING_ID)
-        page.wait_for_function("document.getElementById('landingInfo').textContent.includes('Moved from where')")
+        tick = page.locator('#landingMissions label', has_text='Data recovery lands here').locator('input')
+        if tick.count() != 1 or not tick.is_checked() or page.evaluate('viewer.levelZones()') or page.locator('#landingLwr').is_checked():
+            raise SystemExit('the moved landing of %s is not a zone ticked for it, Long War off: %s' % (POLICE_LEVEL, page.locator('#landingPanel').inner_text()))
         x, y, h = page.evaluate('id => viewer.zones().find(z => z.id === id).location', LANDING_ID)
         target, offset = LANDING_VIEW
         self.camera([x + target[0], y + target[1], target[2]], offset)
         self.settle(3000)
-        badge = """id => { let b = null; viewer.landingLayer.traverse(o => { if (o.userData.zoneBadge && o.userData.zoneId === id) b = o; });
-                          const p = b.getWorldPosition(b.position.clone()); return viewer.screenOf([p.x, p.z, p.y]); }"""
-        mine = page.evaluate(badge, LANDING_ID)
+        # a zone's badges in the window: its number's middle, and the middle of the M beside it (if it has one: a sprite
+        # of 44 units whose centre is -0.9, so its middle stands 0.9 * 44 + 22 units right of the number's, along the
+        # camera's right)
+        badges = """id => { const out = []; viewer.landingLayer.traverse(o => { if (o.userData.zoneBadge && o.userData.zoneId === id) out.push(o); });
+          const right = viewer.camera.matrixWorld.elements.slice(0, 3);
+          return out.map(b => { const p = b.getWorldPosition(b.position.clone()), s = b.center.x < 0 ? (-b.center.x + 0.5) * b.scale.x : 0;
+                                return viewer.screenOf([p.x + right[0] * s, p.z + right[2] * s, p.y + right[1] * s]); }); }"""
+        mine = page.evaluate(badges, LANDING_ID)
+        if len(mine) != 2: raise SystemExit('the zone ticked for %s has %d badges, not its number and an M' % (POLICE_LEVEL, len(mine)))
         # the map's zone the level's landing stood beside (its number, 3, marked 3), and the evac's marker in its middle
         near = min(page.evaluate('viewer.zones()'), key=lambda v: 1e12 if v.get('mission') else
                    (v['location'][0] - z['location'][0]) ** 2 + (v['location'][1] - z['location'][1]) ** 2)
-        number = page.evaluate("id => viewer.zones().filter(z => !z.mission).findIndex(z => z.id === id) + 1", near['id'])
+        number = page.evaluate("id => viewer.zones().findIndex(z => z.id === id) + 1", near['id'])
         if number != 3: raise SystemExit('the zone beside %s\'s landing is number %d, not 3' % (POLICE_LEVEL, number))
-        theirs = page.evaluate(badge, near['id'])
+        theirs = page.evaluate(badges, near['id'])[0]
         evac = next(s['screen'] for s in page.evaluate('viewer.spawns()') if s['kind'] == 'evac')
         at = lambda p, r=14: [p[0] - r, p[1] - r, 2 * r, 2 * r]      # noqa: E731
+        # (a dashed box round the number and its M: the number's disc about 25 pixels from its middle to its edge, the M's 15)
+        (nx, ny), (mx, my) = mine
+        both = [nx - 26, min(ny, my) - 26, mx - nx + 43, abs(my - ny) + 52]
         marks = [dict(n=1, sel='#missionPick', side='bottom', gap=20),
-                 dict(n=2, rect=at(mine), side='top', gap=40, inset=3),
+                 dict(n=2, rect=both, side='top', gap=24, frame=True),
                  dict(n=3, rect=at(theirs), side='left', gap=40, inset=3),
                  dict(n=4, rect=at(evac, 18), side='bottom', gap=120, dx=-90, inset=3)]
-        marks += self.panel_rows('#landingPanel', [(5, '#landingInfo')])
-        marks += [dict(n=6, sel='#landingCopy', side='bottom', gap=18), dict(n=7, sel='#landingDelete', side='bottom', gap=18)]
+        marks += self.panel_rows('#landingPanel', [(5, '#landingPanel .landingusers'), (6, '#landingMissions')])
+        marks += [dict(n=7, sel='#landingDelete', side='bottom', gap=18)]
         self.shot('exalt-landing', marks, resize=0.75)
         page.evaluate('viewer.pickZone(null)')
         while page.evaluate('viewer.gizmo.undoDepth()') > steps: page.keyboard.press('Control+z')
@@ -2176,7 +2261,7 @@ def prefab_test_shot(browser, server, out):
 # also takes this-prefab, its first picture being prefab-menu; diagonal also takes diagonal-add; exalt also takes
 # exalt-landing)
 ORDER = ('window', 'header', 'rail', 'views-list', 'build-menu', 'dock', 'project-menu', 'map-browser', 'piece-panel', 'flags', 'prop-broken', 'box-select', 'group-align', 'size-tool', 'mirror', 'add', 'add-large', 'add-all', 'prefabs', 'open-prefabs', 'prefab-test', 'lights',
-         'landing-zones', 'effects', 'effects-switches', 'effect-values', 'add-effects', 'spawns', 'spawns-volume', 'spawns-switches', 'map-grid', 'looks', 'map-sun', 'sun-marker', 'build', 'play', 'floors', 'buildings', 'cover-blocks', 'invisible-ladder',
+         'landing-zones', 'skyranger', 'effects', 'effects-switches', 'effect-values', 'add-effects', 'spawns', 'spawns-volume', 'spawns-switches', 'map-grid', 'looks', 'map-sun', 'sun-marker', 'build', 'play', 'floors', 'buildings', 'cover-blocks', 'invisible-ladder',
          'made-walls', 'texture-mapping', 'made-ground', 'clear-map', 'missions', 'exalt-list', 'map-picture', 'squad',
          'manager', 'save-as', 'view-options', 'prefab-builder', 'mission-objects', 'diagonal', 'exalt', 'exalt-arrays')
 
