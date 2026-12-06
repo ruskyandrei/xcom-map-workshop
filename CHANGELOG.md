@@ -12,6 +12,7 @@ this ledger records the tools and documents.
 
 | Month | Days |
 | --- | --- |
-| [November 2026](changelog/2026-11.md) | 5 to 20 November: from the first blank-map experiment to release 0.6.0 and the whole-editor review |
+| [December 2026](changelog/2026-12.md) | 1 to 6 December: Size and Mirror, invisible ladders, EXALT missions on any map, the Skyranger, made shapes, release 0.9.0 |
+| [November 2026](changelog/2026-11.md) | 5 to 30 November: from the first blank-map experiment to releases 0.6.0 to 0.8.3 |
 
 Before 5 November 2026 the history is in Git and in the experiment notes.

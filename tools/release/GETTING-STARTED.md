@@ -61,6 +61,21 @@ checks, if something seems wrong.
 
 Each of these has its own section in the user guide, with pictures.
 
+New in 0.9.0:
+- **Size** (H): a piece made longer, wider, taller or smaller with white handles on its faces, and a ladder made
+  taller is climbed all the way.
+- **Mirror** (Alt+X, Alt+Y, Alt+Z): what is picked made its own mirror image, with Shift for a mirrored copy; whole
+  buildings and the walls, floors and ground you drew too.
+- **Invisible ladders** in the Add panel's Invisible kind: a climb with nothing to see.
+- **A data recovery or a covert extraction added to any map** (Missions…), placed in the new **EXALT view**
+  (Shift+T) from a list of what the mission needs, and its landing a tick on a landing zone.
+- **The Skyranger** placed, turned and given its flight in the Landing zones view; it flies away after the landing
+  unless **Stays on the map** is ticked.
+- **Floors and roofs you draw hold in battle** unless **Breaks in battle** is ticked, and posts stand at your walls'
+  joints.
+- **The sounds effects play** (a fire's crackle) listed under Sounds, and **Landing zones** as a switch of the
+  normal view.
+
 New in 0.8.3:
 - **Each face of a made wall its own look:** each face has a row in the Wall section, and Choose… opens the look
   picker with a card for each side of each of the game's walls; Match gives the wall the game's own pair again, and
