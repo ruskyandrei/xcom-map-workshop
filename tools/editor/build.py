@@ -2004,11 +2004,20 @@ class Build:
         sky = self.skyranger or {}
         if stream == 'CIN_DropshipIntros':
             if sky.get('place'):
-                extra += ['--place', ','.join('%r' % float(v) for v in list(sky['place']['location']) + [sky['place']['yaw']])]
+                # (one word, `--place=`: a place west of the origin starts with a minus, which argparse takes for an option)
+                extra += ['--place=' + ','.join('%r' % float(v) for v in list(sky['place']['location']) + [sky['place']['yaw']])]
             if sky.get('flight'):
                 extra += ['--flight', sky['flight']]
             if sky.get('shown'):
                 extra += ['--keep-ship']
+            # stage 2: the chain that lands the flight behind the zone the squad is at, and (kept) the ship put at the
+            # Skyranger place at the intro's end
+            if sky.get('chain'):
+                path = self.work / 'intro-chain.json'
+                path.write_text(json.dumps(sky['chain'], indent=1) + '\n', encoding='utf-8', newline='\n')
+                extra += ['--chain', path]
+                if sky.get('end'):
+                    extra += ['--end=' + ','.join('%r' % float(v) for v in list(sky['end']['location']) + [sky['end']['yaw']])]
         self.tool(None, [sys.executable, '-B', '-u', INTRO_COPY, src, cooked_dir / ('%s.upk' % copy), self.map,
                          self.variant, '--report', report] + extra,
                   self.work / 'logs' / ('intro-copy-%s.log' % stream))
@@ -2018,6 +2027,8 @@ class Build:
                        **({'filled': r['filled']} if r.get('filled') else {}),
                        **({'placed': r['placed']} if r.get('placed') else {}),
                        **({'flights': r['flights']} if r.get('flights') else {}),
+                       **({'chain': r['chain']} if r.get('chain') else {}),
+                       **({'end': r['end']} if r.get('end') else {}),
                        **({'levels': r['levels']} if r.get('levels') else {}),
                        **({'warning': 'no flight place found for landing %s: the intro flies to the old place'
                            % ', '.join(map(str, r['notFound']))} if r.get('notFound') else {}))

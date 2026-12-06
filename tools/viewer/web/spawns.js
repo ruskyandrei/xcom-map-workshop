@@ -301,8 +301,22 @@ export function skyrangerPlace(scene, zones = null, sky = null) {
     const at = move ? follow(move, mesh.location, mesh.rotation) : { location: mesh.location.map(Number), rotation: [...mesh.rotation] };
     return { location: at.location, yaw: at.rotation[1], how: 'landing' };
   }
-  const first = (scene.intro?.places ?? []).find(x => [null, undefined, 0].includes(x.group) && (x.location ?? []).some(v => Math.abs(v) > 1e-3));
+  const first = firstFlightPlace(scene);
   if (!first) return null;
   const at = move ? follow(move, first.location, first.rotation) : { location: first.location.map(Number), rotation: [...first.rotation] };
   return { location: at.location, yaw: at.rotation[1], how: 'flight' };
+}
+// the intro's flight place for the map's group 0, not one saved at the world's origin (F-106); spawns.py first_flight_place
+const firstFlightPlace = scene => (scene.intro?.places ?? []).find(x => [null, undefined, 0].includes(x.group) && (x.location ?? []).some(v => Math.abs(v) > 1e-3)) ?? null;
+// where the intro's flight lands for a zone (stage 2, F1): landing 1's grounded Skyranger (else the intro's group 0
+// place) carried by the rigid move from landing 1's frame to the zone's; {location, yaw} or null. spawns.py
+// zone_flight_place is the twin.
+export function zoneFlightPlace(scene, zone) {
+  const own = ownLandings(scene), landing = own[0]?.landing ?? null, bottom = scene.tileGrid?.origin?.[2] ?? null;
+  const here = landing ? frameOf(landing, bottom) : null;
+  if (!here) return null;
+  const mesh = groundedMesh(landing) ?? firstFlightPlace(scene);
+  if (!mesh) return null;
+  const at = follow({ old: here, new: [place(zone).frame.location, yawOf(zone.direction)] }, mesh.location.map(Number), [...mesh.rotation]);
+  return { location: at.location, yaw: at.rotation[1] };
 }

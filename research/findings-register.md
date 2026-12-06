@@ -556,6 +556,35 @@ new strip before the fix, the usual angle after).
   as inside the next tile. Older cover blocks would do the same: the size bound raised by the fixes batch plan's D2
   does not touch the tiles' writer.
 
+### F-351: A Skyranger place west of the origin stopped the Build at the intro copy
+**Fixed** (6 December 2026, found by a full build of the atrium mall project for EXP-130; checked offline).
+- **Seen.** The Build's intro stage failed with `intro_copy.py: error: argument --place: expected one argument` for a
+  place set by hand at (-517, 3815, -4.6): build.py passed `--place` and the value as two words, and argparse takes a
+  word that starts with a minus for an option.
+- **Fix.** The place and stage 2's end go as one word (`--place=<x,y,z,yaw>`, `--end=...`); test_build's Skyranger
+  case and test_skyranger's command line use a place west of the origin. Never in a release (the Skyranger place
+  plan's stage 1, the same branch).
+
+### F-350: Kismet nodes the tools add to the landing intro pick the flight by where the squad stands
+**Fixed** (6 December 2026, the Skyranger place plan's stage 2, F2 and F3; [intro_chain.py](../tools/bake/intro_chain.py),
+read back by [kismet_links.py](../tools/upk/kismet_links.py) `intro_chains`; checked offline on CIN_DropshipIntros;
+EXP-130 plays it).
+- **The problem it answers.** The intro picks its flight place by the map's name and, on a map of several landings, by
+  `GroupNumber`; Long War lands at its own lines whatever the group, so the flight went to the map's first landing
+  however the squad landed (F-97, F-287), and an added mission's dropship landed away from its zone.
+- **The nodes.** In front of the variant's case: `SeqAct_GetLocationAndRotation` (its Target the named variables
+  `Soldier1` to `Soldier6`, `Mec1`, `Mec2`, which F-346 found filled with the pawns at their spawn points when the event
+  fires; its Location into a `SeqVar_Vector` saved at (-1e7, -1e7, 0), so a squad not read falls through),
+  `SeqAct_GetVectorComponents` into two `SeqVar_Float`, and four `SeqCond_CompareFloat` a zone (A >= B with A < B,
+  A <= B with A > B, the bound in each node's own `ValueB`), a hit to a clone of the case's Set Location and of its
+  remote event. The three classes are Engine's, imported anew (the intro had none of them); the node layouts are the
+  game streams' and the intro's Compare Int's. Each node: flags 0x0007000100000000, Main_Sequence its outer and its
+  ParentSequence, listed in its SequenceObjects, a net index of its own.
+- **The end** (F3): kept on the map, a Set Location of the rig to the Skyranger place takes the link of the Modify
+  Property that sets `m_bTacticalIntroDone` to the "Unload!" (`SeqAct_MultiLevelStreaming_1`, its one link).
+- **Open until played:** whether Get Location reads the first filled slot (Soldier1 empty under a squad led by a MEC),
+  and what the flight's cameras show at an inner zone.
+
 ### F-349: A console event of the landing intro can play a flight in battle while the intro's level is loaded
 **Read, not tried** (6 December 2026, the Skyranger place plan's read 5; Engine's PlayerController and the intro's
 Kismet, [skyranger-place-reads.md](skyranger-place-reads.md)).

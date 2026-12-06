@@ -551,10 +551,14 @@ class AddedExalt(unittest.TestCase, MissionScenes):
         self.assertEqual(sorted(moves), sorted(LEVEL_NAMES + ['XComCapturePointVolume_0', 'XComCapturePointVolume_1', 'XComSpawnPoint_7']))
         self.assertEqual(moves['XComSpawnPoint_19']['location'], [round(v, 4) for v in spawns.place(zone)['soldiers'][0][0]])
         self.assertEqual(warned(report, 'landing'), [])
-        # the intro flies to the map's landing by tile (5, 30), some 27 tiles off: noted; the landing put by it, not
-        self.assertGreater(next(d for d in report['notes'] if d['code'] == 'landing-exalt-intro')['tiles'], 20)
-        near = dict(zone, location=self.at(7, 27, 64.0))
-        _, report = compile_project(self.doc([near], overrides=self.placed, added=self.points), self.s)
+        # the intro's flight lands behind the zone the squad stands at (the Skyranger place plan, stage 2): a zone that
+        # missions land at alone is in its chain, the map's own landing 1 left as it is (the landing here has no
+        # grounded Skyranger: the intro's flight place for group 0 gives the layout)
+        s = copy.deepcopy(self.s)
+        s['intro'] = dict(stream='CIN_DropshipIntros', places=[dict(group=0, location=self.at(5, 44, 0.0), rotation=[0, 0, 0],
+                                                                    action='SeqAct_SetLocation_1', event='E1', flight='03')])
+        _, report = compile_project(self.doc([zone], overrides=self.placed, added=self.points), s)
+        self.assertEqual([c['zone'] for c in report['skyranger']['chain']], [zone['id']])
         self.assertNotIn('landing-exalt-intro', noted(report))
 
 

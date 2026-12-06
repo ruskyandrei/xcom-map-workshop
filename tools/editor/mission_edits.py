@@ -83,6 +83,8 @@ def tidy_zone(z):
         out['other'] = z['other']
     if z.get('mission'):
         out['mission'] = spawns.zone_levels(z)
+    if z.get('flight'):
+        out['flight'] = z['flight']
     return out
 
 
@@ -130,6 +132,7 @@ class MissionEdits:
         self.map_info = None        # what Long War Rebalance is told of the map (map_info_mark)
         self.stage_grid = None
         self.zones, self.own_landings_found, self.own_count = None, None, None
+        self.level_zones = []
         # the map's landings no zone holds, which the Build takes out (landing_zones: spawns.unheld_actors' prefabs),
         # and their actors' paths as overrides() asks before landing_zones() has run (unheld_paths)
         self.taken_out, self._unheld = [], None
@@ -451,6 +454,8 @@ class MissionEdits:
                 if spawns.zone_levels(z):
                     levels.append((len(kept) - 1, k, z))
         mine = [z for z in kept if not spawns.mission_only(z)]
+        # (the zones missions land at, the Skyranger's chain's while no zone is the map's: skyranger_edits.py)
+        self.level_zones = [tidy_zone(z) for _, _, z in levels]
         self.map_zones(raw, kept if mine else [], levels)
         self.c.stream_edits.mission_zones(levels, checked=self.zones is not None)
         self.c.stream_edits.evac_follow()

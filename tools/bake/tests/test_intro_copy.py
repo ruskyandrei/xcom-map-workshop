@@ -194,8 +194,9 @@ class IntroCopy(unittest.TestCase):
 
     def test_a_packs_copy_adds_each_maps_case_after_its_bases(self):
         """F-142: one copy for a pack's maps. Two of URB_Bar and one of the farm get cases after their bases', with the
-        base's output; the farm's moved place is written; a third of URB_Bar flying elsewhere and a map the intro has
-        no case for are left out (they keep their own copies)."""
+        base's output; the farm's moved place is written; a third of URB_Bar flying elsewhere gets a branch of its own
+        (the Skyranger place plan, stage 2: a clone of the Set Location at its place and of its remote event); a map the
+        intro has no case for is left out (it keeps its own copy)."""
         p = intro_copy.lighting.Package(INTRO)
         before = {p.name(i).split('.')[-1]: [t for _, t in e] for i, _, _, _, e in intro_copy.switches(p)}
         farm = ([-286.02734375, 6877.921875, 0.0], [0, -32764, 0])
@@ -210,18 +211,22 @@ class IntroCopy(unittest.TestCase):
             after = {q.name(i).split('.')[-1]: [t for _, t in e] for i, _, _, _, e in intro_copy.switches(q)}
             farm_after = {a['group']: a for a in intro_copy.anchors(q, 'CSmallScout__Farm_x')}
             farm_before = {a['group']: a for a in intro_copy.anchors(p, 'CsmallScout_Farm')}
-            self.assertEqual(len(q.exports), len(p.exports))
+            moved, = intro_copy.anchors(q, 'URB_Bar_Moved')
+            bar_after, = intro_copy.anchors(q, 'URB_Bar_One_1')
+            self.assertEqual(len(q.exports), len(p.exports) + 2)
         self.assertEqual(report['copy'], str(dst))
         self.assertEqual([(c['variant'], c['switches']) for c in report['cases']],
                          [('URB_Bar_One_1', ['SeqCond_SwitchString_8']), ('Pinkbar', ['SeqCond_SwitchString_8']),
-                          ('CSmallScout__Farm_x', ['SeqCond_SwitchString_6'])])
+                          ('CSmallScout__Farm_x', ['SeqCond_SwitchString_6']), ('URB_Bar_Moved', ['SeqCond_SwitchString_8'])])
         self.assertEqual([(l['variant'], l['why']) for l in report['left']],
-                         [('URB_Bar_Moved', 'its landing flies otherwise than URB_Bar_One_1\'s'),
-                          ('URB_Nowhere_X', 'the intro has no case for URB_Nowhere')])
+                         [('URB_Nowhere_X', 'the intro has no case for URB_Nowhere')])
+        self.assertEqual(report['own'], [dict(variant='URB_Bar_Moved', switches=['SeqCond_SwitchString_8'])])
+        self.assertEqual((moved['location'], moved['rotation']), ([1.0, 2.0, 0.0], [0, 0, 0]))
+        self.assertNotEqual(moved['action'], bar_after['action'])
         # each new case right after its base's, every case of the intro kept
         bar = before['SeqCond_SwitchString_8'].index('URB_Bar')
-        self.assertEqual(after['SeqCond_SwitchString_8'], before['SeqCond_SwitchString_8'][:bar + 1] + ['URB_Bar_One_1', 'Pinkbar']
-                         + before['SeqCond_SwitchString_8'][bar + 1:])
+        self.assertEqual(after['SeqCond_SwitchString_8'], before['SeqCond_SwitchString_8'][:bar + 1]
+                         + ['URB_Bar_One_1', 'Pinkbar', 'URB_Bar_Moved'] + before['SeqCond_SwitchString_8'][bar + 1:])
         self.assertEqual(len(after['SeqCond_SwitchString_6']), len(before['SeqCond_SwitchString_6']) + 1)
         self.assertEqual((after['SeqCond_SwitchString_1'], after['SeqCond_SwitchString_5']),
                          (before['SeqCond_SwitchString_1'], before['SeqCond_SwitchString_5']))

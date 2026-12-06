@@ -272,5 +272,13 @@ class Skyranger(unittest.TestCase):
         for case in self.cases['valid']:
             self.assertEqual(spawns.valid_skyranger(case['skyranger']), case['valid'], case['why'])
 
+    def test_where_the_flight_lands_for_a_zone(self):
+        # stage 2, F1: landing 1's layout carried behind each zone (the cases web/spawns.js zoneFlightPlace passes too)
+        self.assertGreaterEqual(len(self.cases['zoneFlight']), 6)
+        for case in self.cases['zoneFlight']:
+            self.assertEqual(spawns.zone_flight_place(case['scene'], case['zone']), case['expect'], case['why'])
+        # the box the chain tells a zone's squad by: its points' bounds and a tile
+        self.assertEqual(spawns.squad_box([[0, 0, 5], [100, -50, 5]]), [-96.0, 196.0, -146.0, 96.0])
+
 if __name__ == '__main__':
     unittest.main()

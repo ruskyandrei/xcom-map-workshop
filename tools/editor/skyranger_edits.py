@@ -18,11 +18,18 @@ What the Build does with it, every project (S10: the Skyranger is hidden after t
   landed ship stays where it landed: under Long War, which removes the grounded one, the intro's ship is what stays.
 - `place` also goes into every flight place of the dropship intro (intro_copy place_all) and `flight` behind each
   (set_flights).
+- Stage 2 (F1 to F3): the flight lands at the zone the squad lands at. `chain` lists every zone but the one that holds
+  landing 1 (whose flight lands at the Skyranger place): the box its squad is told by (spawns.squad_box), its flight
+  place (spawns.zone_flight_place: the game's own layout behind it) and its flight where it has one of its own; the
+  intro copy writes a chain of nodes in front of the map's case that picks among them by where the first soldier stands
+  (tools/bake/intro_chain.py). Kept on the map, `end` is the Skyranger place, where the intro's end puts the ship that
+  landed at a zone (F3).
 
 Warnings, only for what can cause a problem in the game (S5), for a Skyranger kept on the map: its box meets pieces
 (skyranger-blocked), or it stands over tiles soldiers can reach (skyranger-tiles: the grounded Skyranger is in the baked
 tiles). Hidden, the same two are notes, as is the flight's path in meeting pieces (skyranger-flight: seen during the
-landing only), from the flights the editor knows (tools/viewer/dropship_flights.json, Part A's read 5).
+landing only), from the flights the editor knows (tools/viewer/dropship_flights.json, Part A's read 5). A zone's flight
+place meeting pieces is a note too (zone-flight-blocked: the ship is there during the landing only).
 
 A SkyrangerEdits works for one Compiler, as the other families do. `lane` is the spec's `skyranger`, or None
 (compiler.native_split hands it to the Build); `report` is the compile report's `skyranger`.
@@ -122,11 +129,21 @@ class SkyrangerEdits:
                                              yaw=int(round(self.place['yaw'])), how=self.place['how'])}
                               if self.place else {}),
                            takenOut=taken, **({'keep': keep} if keep else {}))
-        if taken or keep or hand or flight or shown:
+        # (with no zone of the map's, the map's landings play where they stand, and the zones missions land at alone
+        # are the chain's)
+        chain = self.chain(zones, own) if zones else self.chain(self.c.mission_edits.level_zones, [])
+        end = dict(location=[round(v, 4) for v in self.place['location']], yaw=int(round(self.place['yaw']))) \
+            if shown and chain and self.place else None
+        if chain:
+            self.report['chain'] = [dict(z) for z in chain]
+        if end:
+            self.report['end'] = dict(end)
+        if taken or keep or hand or flight or shown or chain:
             self.lane = dict(shown=shown, takenOut=taken, **({'keep': keep} if keep else {}),
                              **({'place': dict(location=[round(v, 4) for v in hand['location']], yaw=int(round(hand['yaw'])))}
                                 if hand else {}),
-                             **({'flight': flight} if flight else {}))
+                             **({'flight': flight} if flight else {}),
+                             **({'chain': chain} if chain else {}), **({'end': end} if end else {}))
         if taken:
             self.c.note('skyranger-out', "%s: the map's grounded Skyranger%s %s taken out of the map%s" % (
                 'kept on the map' if shown else 'hidden after the landing', '' if len(taken) == 1 else 's',
@@ -134,33 +151,82 @@ class SkyrangerEdits:
                 ', and the intro\'s ship leaves when the squad is out'), prefabs=taken)
         if self.place:
             self.checks(shown)
+        if chain:
+            self.chain_checks(chain)
 
-    def footprint(self):
-        """The ship's box at the place: (corners, [z0, z1]), from its mesh's bounds where the map has the mesh."""
+    def chain(self, zones, own):
+        """Stage 2 (F1, F2): the zones the intro's flight lands behind, every one but the zone that holds landing 1
+        (its squad falls through to the Skyranger place) and those no squad lands at: [dict(zone (its id), box,
+        location, yaw, flight?)], a zone with no flight place (a map with no landing of its own, or neither a grounded
+        Skyranger nor a flight place for group 0) left out."""
+        slots = spawns.own_slots(zones, len(own)) if own else []
+        first = slots[0] if slots else None
+        out = []
+        for k, z in enumerate(zones):
+            # (a zone no squad lands at, with neither Long War's line nor a landing of the map's nor a mission's: none)
+            if k == first or (k not in slots and z.get('lwr', True) is False and not spawns.zone_levels(z)):
+                continue
+            at = spawns.zone_flight_place(self.c.scene, z)
+            if at is None:
+                continue
+            held = own[slots.index(k)] if k in slots else None
+            spots = [s[0] for s in spawns.soldier_spots(z, held)]
+            out.append(dict(zone=z['id'], box=[round(v, 3) for v in spawns.squad_box(spots)],
+                            location=[round(v, 4) for v in at['location']], yaw=int(round(at['yaw'])),
+                            **({'flight': z['flight']} if z.get('flight') else {})))
+        return out
+
+    def chain_checks(self, chain):
+        """A zone's flight place meeting pieces: a note (zone-flight-blocked), the ship standing there during the
+        landing only. Zones are numbered as the project lists them."""
+        pieces = self.pieces()
+        number = {z.get('id'): k + 1 for k, z in enumerate(self.c.doc.get('landingZones') or []) if isinstance(z, dict)}
+        for c in chain:
+            corners, (z0, z1) = spawns.skyranger_footprint(dict(location=c['location'], yaw=c['yaw']), self.box())
+            met = self.met(pieces, corners, z0, z1)
+            if met:
+                self.c.note('zone-flight-blocked', "landing zone %d: the intro's flight lands in %s, seen during the "
+                            "landing only" % (number[c['zone']], ', '.join(met[:6]) + (', ...' if len(met) > 6 else '')),
+                            zones=[number[c['zone']]], pieces=met[:12])
+
+    def box(self):
+        """The ship's box about its pivot (middle, half sizes): its mesh's bounds where the map has the mesh."""
         own = self.own()
         mesh = spawns.grounded_mesh((own[0] or {}).get('landing')) if own else None
-        box = spawns.SKYRANGER_BOX
         if mesh:
             obj = next((o for o in self.c.scene.get('objects') or [] if o.get('actor') == mesh['path']
                         and o.get('mesh') in self.c.meshes), None)
             b = self.c.meshes[obj['mesh']]['bounds'] if obj else None
             if b and obj.get('scale') in (None, [1, 1, 1], [1.0, 1.0, 1.0]):
-                box = ((b[0], b[1], b[2]), (b[3], b[4], b[5]))
-        return spawns.skyranger_footprint(self.place, box)
+                return ((b[0], b[1], b[2]), (b[3], b[4], b[5]))
+        return spawns.SKYRANGER_BOX
+
+    def footprint(self):
+        """The ship's box at the place: (corners, [z0, z1])."""
+        return spawns.skyranger_footprint(self.place, self.box())
+
+    def pieces(self):
+        """[(box, who)]: the project's pieces and the map's that block, but the landings' own and their Skyrangers'."""
+        landing = set()
+        for o in self.own():
+            for a in ((o.get('landing') or {}).get('actors') or []) + (((o.get('landing') or {}).get('skyranger') or {}).get('actors') or []):
+                landing.add(str(a.get('path')).rsplit('.', 1)[-1])
+        return [(c['box'], c['label'].split(':', 1)[-1]) for c in self.c.copies if c.get('box')] + \
+               [(b, who) for b, who, _ in self.c.mission_edits.map_blockers() if who not in landing]
+
+    @staticmethod
+    def met(pieces, corners, z0, z1):
+        """The names of the pieces (pieces()) that stand in the ship's box: taller than a floor, across its height."""
+        return sorted({who for b, who in pieces if b[5] - b[4] > FLOOR_THICK and b[4] < z1 and b[5] > z0 + 8
+                       and overlaps(corners, b)})
 
     def checks(self, shown):
         """S5: the ship's box meeting pieces, over tiles soldiers can reach, and (hidden) the flight's path meeting
         pieces: warnings for a Skyranger kept on the map, notes for a hidden one."""
         say = self.c.warn if shown else self.c.note
         corners, (z0, z1) = self.footprint()
-        landing = set()
-        for o in self.own():
-            for a in ((o.get('landing') or {}).get('actors') or []) + (((o.get('landing') or {}).get('skyranger') or {}).get('actors') or []):
-                landing.add(str(a.get('path')).rsplit('.', 1)[-1])
-        pieces = [(c['box'], c['label'].split(':', 1)[-1]) for c in self.c.copies if c.get('box')] + \
-                 [(b, who) for b, who, _ in self.c.mission_edits.map_blockers() if who not in landing]
-        met = sorted({who for b, who in pieces if b[5] - b[4] > FLOOR_THICK and b[4] < z1 and b[5] > z0 + 8
-                      and overlaps(corners, b)})
+        pieces = self.pieces()
+        met = self.met(pieces, corners, z0, z1)
         words = 'kept on the map' if shown else 'hidden after the landing, seen during it'
         if met:
             say('skyranger-blocked', 'the Skyranger (%s) stands in %s: move it clear in the Landing zones view' % (
