@@ -36,6 +36,7 @@ import { builderMode, cachePrefix, data, faceTemplates, foreignTemplates, geomet
 import { actorMatrix, movedMatrix, placedPose, sizeMatrix, unsizedActor } from './gizmo.js';
 import { madeGroundShape } from './ground.js';
 import { freeShape, isFree } from './made_free.js';
+import { madeShellShape } from './made_shells.js';
 import { faceLooks } from './wall_faces.js';
 import { withBasicFog, withLocalLights } from './lighting.js';
 import { isPlain } from './made_requests.js';
@@ -610,6 +611,8 @@ gl_Position.z = gl_Position.w * 0.999999;`);
     }
     if (generated?.kind === 'fracSlab') return madeSlabShape(template, generated.slab, generated.blasts, data.meshes);
     if (generated?.kind === 'ground') return madeGroundShape(template, generated.ground, data.meshes);
+    // (a made shape: its mesh asked for by POST with its numbers, its skins' materials the map's own of their paths)
+    if (generated?.kind === 'shell') return madeShellShape(template, generated.shell, data.meshes, data.materials);
     return generated?.kind === 'fracWall' ? madeWallShape(template, generated.wall, generated.blasts, data.meshes) : {};
   }
   // An added piece: a copy of one source component, as its own actor (output name, entity id, prefab and partner).
@@ -624,7 +627,7 @@ gl_Position.z = gl_Position.w * 0.999999;`);
   // own size from then on (a made piece has none).
   function addedObject(template, placed, { actor, entity, prefab, partner, location, rotation, tinted, flags = null, generated = null, blasts = null, breaksFurther = false,
                                           hidesWithFloor = false, state = null, sizeBy = null }) {
-    if (generated && ['fracWall', 'fracSlab', 'ground'].includes(generated.kind)) placed = unscaled(placed);
+    if (generated && ['fracWall', 'fracSlab', 'ground', 'shell'].includes(generated.kind)) placed = unscaled(placed);
     return { ...template, ...madeShape(template, generated, location && rotation ? { location, rotation } : null), id: newId(), actor, layer: 'added', hidden: false, environment: false, hiddenBy: null, provenance: null,
       // its piece flags as made (piece flags plan): a paste's are its original's request, a project's its record's; the
       // template's settings (pieceFlags) stay its baseline

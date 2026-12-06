@@ -1,0 +1,586 @@
+{
+ "about": "The paint catalogue (made shells plan, section 5, audit A8): for each material instance the game's high ground draws with, the layers its compiled shader draws, base first, each later one mixed in over what lies under it by its weight, which names the painted vertex colour's channel that brings it and the way the channel moves it; the colour textures its parameters name and its shader never samples (namedNotDrawn); the slopes each layer is found on, on the game's own pieces (range: the middle 80% of its share of the area, in degrees; byBand: its mean share in each slope band, overhang past 90); what white (no colours) draws (whiteShare); the UV channels its program reads (uvChannels) and its compiled record's NumUserTexCoords; the maps and pieces it was read from. A layer is named by its texture parameter and the texture this instance gives it: the names can mislead (RocksRiver_VertPaint gives Grass a mud texture). Written by `python -B research/evidence/made-shells-paint.py --catalogue tools/bake/looks/paint.json`; read by no tool yet (the ground role's paint, stage S6).",
+ "built": "<game>: 16 instances from the high-ground audit of made-shells-high-ground-2026-12-04.json",
+ "instances": [
+  {
+   "material": "GroundForest.Materials.GroundForestDirt_A",
+   "master": "GEN_MaterialParents.Master_Materials.PROP_DifEms_Nrm",
+   "switches": {},
+   "mix": "none",
+   "shaderMap": {
+    "base": "47b200304a85bc662367ce9acffcaf94",
+    "switches": [],
+    "matched": "exact"
+   },
+   "program": "the likeness export of LSmallScout_River (export 52)",
+   "vertexColour": false,
+   "sampled": [
+    "Diffuse",
+    "Normal"
+   ],
+   "layers": [
+    {"layer": "Diffuse", "texture": "GroundForest.Textures.GroundForestDirt_DIFF", "role": "base", "mix": "none", "uv": "uv0", "meanColour": [70, 63, 49], "whiteShare": 1.0, "slopes": {"range": [11.1, 77.6], "median": 29.1, "share": 1.0, "byBand": {"0-10": 1.0, "10-20": 1.0, "20-30": 1.0, "30-45": 1.0, "45-60": 1.0, "60-75": 1.0, "75-90": 1.0, "overhang": 1.0}}}
+   ],
+   "namedNotDrawn": [],
+   "uvChannels": 1,
+   "numUserTexCoords": 1,
+   "readFrom": {
+    "maps": {"LAbductor_WindingStream": 24, "CSmallScout_DirtRoad": 23, "CSmallScout_Marshlands": 20, "LSmallScout_Rivervalley": 20, "CSmallScout_Quagmire": 19, "LLrgScout_CreepyForest": 19, "LSmallScout_River": 19, "CSmallScout_Badlands": 18, "CLrgScout_TheBarrens": 14, "CSupplyShip_Wildfire": 14, "CSupplyShip_OverlookA": 13, "LLrgScout_Hillside": 12, "LAbductor_FarmOutskirts": 11, "LSupplyShip_ForestGrove": 10, "COverseer_TheBarrens": 8, "CAbductor_Cliffside": 6, "CLrgScout_DeepWoods": 6, "CLrgScout_ForestTrench": 6, "COverseer_ForestTrench": 6, "COverseer_DeepWoods": 4, "CAbductor_ScorchedEarth": 3, "CLrgScout_Stonewall": 3, "COverseer_Stonewall": 3, "DLC2_3_Furies": 3, "URB_HighwayConstruction_EWI": 1},
+    "pieces": {"BranchRamp_A": 263, "BranchRamp_B": 22},
+    "placings": 285,
+    "painted": 2,
+    "stream": 0,
+    "white": 283
+   }
+  },
+  {
+   "material": "GroundForest.Materials.GroundForest_Dirt",
+   "master": "GEN_MaterialParents.Vertex_Paint.VP_Terrain_Sharp",
+   "switches": {},
+   "mix": "vertex colour",
+   "shaderMap": {
+    "base": "22393f6b4d2c8e2352070cae0fd5f419",
+    "switches": [],
+    "matched": "exact"
+   },
+   "program": "sliced from the install (LLrgScout_Hillside)",
+   "vertexColour": true,
+   "sampled": [
+    "Botom_Diffuse",
+    "Botom_Normal",
+    "Mid_Diffuse",
+    "Top_Diffuse",
+    "Top_Normal"
+   ],
+   "layers": [
+    {"layer": "Botom_Diffuse", "texture": "GroundForest.Textures.GroundForestDirt_DIFF", "role": "base", "mix": "none", "uv": "uv0", "meanColour": [70, 63, 49], "whiteShare": 0.0, "slopes": {"range": [2.4, 130.8], "median": 46.8, "share": 0.327, "byBand": {"0-10": 0.202, "10-20": 0.247, "20-30": 0.255, "30-45": 0.485, "45-60": 0.624, "60-75": 0.66, "75-90": 0.69, "overhang": 0.726}}},
+    {"layer": "Mid_Diffuse", "texture": "GroundCemetery.Textures.Grass_New_DIFF", "role": "over", "mix": "vertex colour and texture", "weight": "saturate(2 x R - Botom_Diffuse.a)", "channels": ["R"], "direction": {"R": "more R, more of it"}, "weightTextures": ["Botom_Diffuse"], "weightUV": {"Botom_Diffuse": "uv0"}, "uv": "uv0", "meanColour": [72, 79, 52], "whiteShare": 0.19, "slopes": {"range": [1.2, 54.9], "median": 6.2, "share": 0.636, "byBand": {"0-10": 0.753, "10-20": 0.739, "20-30": 0.678, "30-45": 0.51, "45-60": 0.35, "60-75": 0.316, "75-90": 0.305, "overhang": 0.247}}},
+    {"layer": "Top_Diffuse", "texture": "GroundForest.Textures.GroundLeaves_DIFF", "role": "over", "mix": "vertex colour and texture", "weight": "saturate(smoothstep(saturate(5 x (6 x Top_Diffuse.a x G - 0.8))))", "channels": ["G"], "direction": {"G": "more G, more of it"}, "weightTextures": ["Top_Diffuse"], "weightUV": {"Top_Diffuse": "uv0"}, "uv": "uv0", "meanColour": [103, 84, 57], "whiteShare": 0.81, "slopes": {"range": [1.2, 62.4], "median": 6.1, "share": 0.038, "byBand": {"0-10": 0.045, "10-20": 0.013, "20-30": 0.067, "30-45": 0.006, "45-60": 0.026, "60-75": 0.024, "75-90": 0.004, "overhang": 0.028}}}
+   ],
+   "namedNotDrawn": [],
+   "uvChannels": 1,
+   "numUserTexCoords": 1,
+   "readFrom": {
+    "maps": {"LLrgScout_Hillside": 1},
+    "pieces": {"RockPlateau_Piece03": 1},
+    "placings": 1,
+    "painted": 1,
+    "stream": 0,
+    "white": 0
+   }
+  },
+  {
+   "material": "MudPlateaus.Materials.RockPlateauMud_TallPiece_02",
+   "master": "GEN_MaterialParents.Master_Materials.ENV_TerrainCliffKit",
+   "switches": {},
+   "mix": "texture mask",
+   "shaderMap": {
+    "base": "9f1ddc4148e6295e19ef32950323b790",
+    "switches": [],
+    "matched": "exact"
+   },
+   "program": "sliced from the install (URB_GasStation_EWI)",
+   "vertexColour": false,
+   "sampled": [
+    "BlendZ_Mask",
+    "Diffuse_Dirt",
+    "Diffuse_Grass",
+    "Diffuse_Rock",
+    "Normal"
+   ],
+   "layers": [
+    {"layer": "Diffuse_Rock", "texture": "MudPlateaus.Textures.RockMud_DIFF", "role": "base", "mix": "none", "uv": "uv0", "meanColour": [127, 107, 87], "whiteShare": 0.803, "slopes": {"range": [41.5, 154.8], "median": 79.6, "share": 0.74, "byBand": {"0-10": 0.097, "10-20": 0.545, "20-30": 0.442, "30-45": 0.579, "45-60": 0.746, "60-75": 0.799, "75-90": 0.796, "overhang": 0.848}}},
+    {"layer": "Diffuse_Dirt", "texture": "GroundCemetery.Textures.Grass_Dry_Lighter_DIFF", "role": "over", "mix": "texture mask", "weight": "saturate(BlendZ_Mask.r)", "weightTextures": ["BlendZ_Mask"], "weightUV": {"BlendZ_Mask": "uv1"}, "uv": "uv0", "meanColour": [102, 96, 66], "whiteShare": 0.041, "slopes": {"range": [29.9, 147.0], "median": 68.0, "share": 0.059, "byBand": {"0-10": 0.061, "10-20": 0.057, "20-30": 0.074, "30-45": 0.072, "45-60": 0.075, "60-75": 0.054, "75-90": 0.05, "overhang": 0.051}}},
+    {"layer": "Diffuse_Grass", "texture": "MudPlateaus.Textures.GroundForestMudPlateauDirt_DIFF", "role": "over", "mix": "texture mask", "weight": "saturate(BlendZ_Mask.r) x BlendZ_Mask.g", "weightTextures": ["BlendZ_Mask"], "weightUV": {"BlendZ_Mask": "uv1"}, "uv": "uv0", "meanColour": [98, 64, 42], "whiteShare": 0.156, "slopes": {"range": [6.3, 122.1], "median": 50.3, "share": 0.201, "byBand": {"0-10": 0.842, "10-20": 0.398, "20-30": 0.483, "30-45": 0.349, "45-60": 0.178, "60-75": 0.147, "75-90": 0.154, "overhang": 0.1}}}
+   ],
+   "namedNotDrawn": [],
+   "uvChannels": 2,
+   "numUserTexCoords": 2,
+   "readFrom": {
+    "maps": {"URB_GasStation_EWI": 9},
+    "pieces": {"RockPlateauMud_TallPiece02": 9},
+    "placings": 9,
+    "painted": 0,
+    "stream": 0,
+    "white": 9
+   }
+  },
+  {
+   "material": "MudPlateaus.Materials.RockPlateaus_Mud",
+   "master": "GEN_MaterialParents.Master_Materials.ENV_ForestGround",
+   "switches": {
+    "Rock_DifNrm": false
+   },
+   "mix": "vertex colour",
+   "shaderMap": {
+    "base": "172d031942d928ea4848ee82989329c6",
+    "switches": [["Rock_DifNrm", false]],
+    "matched": "exact"
+   },
+   "program": "the likeness export of CLrgScout_TheBarrens (export 50)",
+   "vertexColour": true,
+   "sampled": [
+    "Dirt",
+    "Dirt_Normal",
+    "Grass",
+    "Leaves",
+    "Leaves_Normal"
+   ],
+   "layers": [
+    {"layer": "Dirt", "texture": "MudPlateaus.Textures.RockMud_DIFF", "role": "base", "mix": "none", "uv": "uv0", "meanColour": [127, 107, 87], "whiteShare": 0.0, "slopes": {"range": [8.5, 143.3], "median": 78.0, "share": 0.16, "byBand": {"0-10": 0.03, "10-20": 0.18, "20-30": 0.22, "30-45": 0.388, "45-60": 0.437, "60-75": 0.457, "75-90": 0.388, "overhang": 0.382}}},
+    {"layer": "Grass", "texture": "MudPlateaus.Textures.GroundForestMudPlateauDirt_DIFF", "role": "over", "mix": "vertex colour and texture", "weight": "saturate(2 x R - Dirt.a)", "channels": ["R"], "direction": {"R": "more R, more of it"}, "weightTextures": ["Dirt"], "weightUV": {"Dirt": "uv0"}, "uv": "uv0", "meanColour": [98, 64, 42], "whiteShare": 0.455, "slopes": {"range": [1.4, 86.4], "median": 7.1, "share": 0.498, "byBand": {"0-10": 0.565, "10-20": 0.507, "20-30": 0.513, "30-45": 0.378, "45-60": 0.359, "60-75": 0.363, "75-90": 0.364, "overhang": 0.375}}},
+    {"layer": "Leaves", "texture": "TerrainPackage.Textures.RurUS_GrassDry_DIFF", "role": "over", "mix": "vertex colour and texture", "weight": "saturate(Leaves.a x G)", "channels": ["G"], "direction": {"G": "more G, more of it"}, "weightTextures": ["Leaves"], "weightUV": {"Leaves": "uv0"}, "uv": "uv0", "meanColour": [128, 110, 59], "whiteShare": 0.545, "slopes": {"range": [1.4, 85.7], "median": 6.8, "share": 0.342, "byBand": {"0-10": 0.405, "10-20": 0.313, "20-30": 0.267, "30-45": 0.234, "45-60": 0.205, "60-75": 0.18, "75-90": 0.247, "overhang": 0.243}}}
+   ],
+   "namedNotDrawn": [
+    {"layer": "Rock", "texture": "Rock_B.Textures.Rock_B_DIFF"}
+   ],
+   "uvChannels": 1,
+   "numUserTexCoords": 1,
+   "readFrom": {
+    "maps": {"CAbductor_Cliffside": 79, "CLrgScout_TheBarrens": 63, "CSmallScout_Badlands": 62, "COverseer_TheBarrens": 61, "CAbductor_ScorchedEarth": 52, "URB_GasStation_EWI": 31},
+    "pieces": {"RockPlateauMud_Piece03": 84, "RockPlateauMud_Piece09": 60, "RockPlateauMud_Piece02": 41, "RockPlateauMud_Piece05": 41, "RockPlateauMud_Piece01": 38, "RockPlateauMud_Piece10": 31, "RockPlateauMud_Piece12": 17, "RockPlateauMud_Piece08": 17, "RockPlateauMud_Piece11": 9, "RockPlateauMud_TallPiece01": 7, "RockPlateauMud_Piece07": 3},
+    "placings": 348,
+    "painted": 213,
+    "stream": 114,
+    "white": 21
+   }
+  },
+  {
+   "material": "RiverMud.Materials.RiverMud_A_DIF",
+   "master": "GEN_MaterialParents.Master_Materials.PROP_DifEms_Nrm",
+   "switches": {},
+   "mix": "none",
+   "shaderMap": {
+    "base": "47b200304a85bc662367ce9acffcaf94",
+    "switches": [],
+    "matched": "exact"
+   },
+   "program": "sliced from the install (CSmallScout_DirtRoad)",
+   "vertexColour": false,
+   "sampled": [
+    "Diffuse",
+    "Normal"
+   ],
+   "layers": [
+    {"layer": "Diffuse", "texture": "RiverMud.Textures.RiverMud_B_DIF", "role": "base", "mix": "none", "uv": "uv0", "meanColour": [75, 62, 48], "whiteShare": 1.0, "slopes": {"range": [8.3, 154.2], "median": 81.5, "share": 1.0, "byBand": {"0-10": 1.0, "10-20": 1.0, "20-30": 1.0, "30-45": 1.0, "45-60": 1.0, "60-75": 1.0, "75-90": 1.0, "overhang": 1.0}}}
+   ],
+   "namedNotDrawn": [],
+   "uvChannels": 1,
+   "numUserTexCoords": 1,
+   "readFrom": {
+    "maps": {"CSmallScout_DirtRoad": 12},
+    "pieces": {"rockBlockingPlateform2": 12},
+    "placings": 12,
+    "painted": 0,
+    "stream": 0,
+    "white": 12
+   }
+  },
+  {
+   "material": "RockPlateaus.Materials.RockPlateaus_Ground",
+   "master": "GEN_MaterialParents.Master_Materials.ENV_ForestGround",
+   "switches": {
+    "Rock_DifNrm": false
+   },
+   "mix": "vertex colour",
+   "shaderMap": {
+    "base": "172d031942d928ea4848ee82989329c6",
+    "switches": [["Rock_DifNrm", false]],
+    "matched": "exact"
+   },
+   "program": "the likeness export of LSupplyShip_ForestGrove (export 52)",
+   "vertexColour": true,
+   "sampled": [
+    "Dirt",
+    "Dirt_Normal",
+    "Grass",
+    "Leaves",
+    "Leaves_Normal"
+   ],
+   "layers": [
+    {"layer": "Dirt", "texture": "Rock_A.Textures.RockA_DIFF", "role": "base", "mix": "none", "uv": "uv0", "meanColour": [114, 114, 114], "whiteShare": 0.0, "slopes": {"range": [7.0, 143.0], "median": 75.5, "share": 0.335, "byBand": {"0-10": 0.106, "10-20": 0.33, "20-30": 0.385, "30-45": 0.553, "45-60": 0.564, "60-75": 0.568, "75-90": 0.573, "overhang": 0.527}}},
+    {"layer": "Grass", "texture": "GroundCemetery.Textures.Grass_New_DIFF", "role": "over", "mix": "vertex colour and texture", "weight": "saturate(2 x R - Dirt.a)", "channels": ["R"], "direction": {"R": "more R, more of it"}, "weightTextures": ["Dirt"], "weightUV": {"Dirt": "uv0"}, "uv": "uv0", "meanColour": [72, 79, 52], "whiteShare": 0.68, "slopes": {"range": [1.7, 101.9], "median": 8.3, "share": 0.57, "byBand": {"0-10": 0.766, "10-20": 0.528, "20-30": 0.474, "30-45": 0.342, "45-60": 0.362, "60-75": 0.376, "75-90": 0.384, "overhang": 0.425}}},
+    {"layer": "Leaves", "texture": "GroundForest.Textures.GroundLeaves_DIFF", "role": "over", "mix": "vertex colour and texture", "weight": "saturate(Leaves.a x G)", "channels": ["G"], "direction": {"G": "more G, more of it"}, "weightTextures": ["Leaves"], "weightUV": {"Leaves": "uv0"}, "uv": "uv0", "meanColour": [103, 84, 57], "whiteShare": 0.32, "slopes": {"range": [1.7, 85.2], "median": 8.3, "share": 0.096, "byBand": {"0-10": 0.128, "10-20": 0.142, "20-30": 0.141, "30-45": 0.106, "45-60": 0.074, "60-75": 0.056, "75-90": 0.042, "overhang": 0.048}}}
+   ],
+   "namedNotDrawn": [
+    {"layer": "Rock", "texture": "Rock_B.Textures.Rock_B_DIFF"}
+   ],
+   "uvChannels": 1,
+   "numUserTexCoords": 1,
+   "readFrom": {
+    "maps": {"LSupplyShip_ForestGrove": 76, "LLrgScout_Hillside": 72, "CSupplyShip_Wildfire": 65, "CSmallScout_Marshlands": 64, "CSmallScout_Quagmire": 59, "CSupplyShip_OverlookA": 57, "CLrgScout_Stonewall": 55, "COverseer_ForestTrench": 54, "LSmallScout_Rivervalley": 49, "COverseer_Stonewall": 47, "CLrgScout_ForestTrench": 45, "CLrgScout_DeepWoods": 39, "COverseer_DeepWoods": 38, "LSmallScout_River": 36, "URB_HighwayConstruction_EWI": 36, "CSmallScout_DirtRoad": 35, "LAbductor_FarmOutskirts": 35, "LLrgScout_CreepyForest": 33, "LAbductor_WindingStream": 29, "CSmallScout_Roadhouse": 20, "URB_StreetOverpass_EWI": 14},
+    "pieces": {"RockPlateau_Piece03": 262, "RockPlateau_Piece10": 132, "RockPlateau_Piece05": 111, "RockPlateau_Piece08": 100, "RockPlateau_Piece09": 96, "RockPlateau_Piece02": 94, "RockPlateau_Piece01": 88, "RockPlateau_Piece04": 24, "RockPlateau_TallPiece01": 23, "RockPlateau_TallPiece02": 13, "RockPlateau_Piece07": 12, "RockPlateauMud_Piece09": 3},
+    "placings": 958,
+    "painted": 409,
+    "stream": 549,
+    "white": 0
+   }
+  },
+  {
+   "material": "RockPlateaus.Materials.RockPlateaus_Ground_CherryBlossom",
+   "master": "GEN_MaterialParents.Master_Materials.ENV_ForestGround",
+   "switches": {
+    "Rock_DifNrm": false
+   },
+   "mix": "vertex colour",
+   "shaderMap": {
+    "base": "172d031942d928ea4848ee82989329c6",
+    "switches": [["Rock_DifNrm", false]],
+    "matched": "exact"
+   },
+   "program": "the likeness export of LSupplyShip_ForestGrove (export 52)",
+   "vertexColour": true,
+   "sampled": [
+    "Dirt",
+    "Dirt_Normal",
+    "Grass",
+    "Leaves",
+    "Leaves_Normal"
+   ],
+   "layers": [
+    {"layer": "Dirt", "texture": "Rock_A.Textures.RockA_DIFF", "role": "base", "mix": "none", "uv": "uv0", "meanColour": [114, 114, 114], "whiteShare": 0.0, "slopes": {"range": [12.0, 139.4], "median": 76.5, "share": 0.382, "byBand": {"0-10": 0.111, "10-20": 0.432, "20-30": 0.323, "30-45": 0.517, "45-60": 0.57, "60-75": 0.554, "75-90": 0.576, "overhang": 0.48}}},
+    {"layer": "Grass", "texture": "GroundCemetery.Textures.Grass_New_DIFF", "role": "over", "mix": "vertex colour and texture", "weight": "saturate(2 x R - Dirt.a)", "channels": ["R"], "direction": {"R": "more R, more of it"}, "weightTextures": ["Dirt"], "weightUV": {"Dirt": "uv0"}, "uv": "uv0", "meanColour": [72, 79, 52], "whiteShare": 0.0, "slopes": {"range": [2.1, 119.9], "median": 14.0, "share": 0.402, "byBand": {"0-10": 0.624, "10-20": 0.317, "20-30": 0.336, "30-45": 0.217, "45-60": 0.217, "60-75": 0.279, "75-90": 0.302, "overhang": 0.341}}},
+    {"layer": "Leaves", "texture": "GroundForest.Textures.GroundLeaves_CherryBlossomDIFF", "role": "over", "mix": "vertex colour and texture", "weight": "saturate(Leaves.a x G)", "channels": ["G"], "direction": {"G": "more G, more of it"}, "weightTextures": ["Leaves"], "weightUV": {"Leaves": "uv0"}, "uv": "uv0", "meanColour": [112, 84, 67], "whiteShare": 1.0, "slopes": {"range": [2.6, 118.6], "median": 25.5, "share": 0.216, "byBand": {"0-10": 0.265, "10-20": 0.25, "20-30": 0.341, "30-45": 0.266, "45-60": 0.212, "60-75": 0.167, "75-90": 0.122, "overhang": 0.179}}}
+   ],
+   "namedNotDrawn": [
+    {"layer": "Rock", "texture": "Rock_B.Textures.Rock_B_DIFF"}
+   ],
+   "uvChannels": 1,
+   "numUserTexCoords": 1,
+   "readFrom": {
+    "maps": {"LSupplyShip_ForestGrove": 4},
+    "pieces": {"RockPlateau_Piece01": 3, "RockPlateau_Piece07": 1},
+    "placings": 4,
+    "painted": 4,
+    "stream": 0,
+    "white": 0
+   }
+  },
+  {
+   "material": "Rock_C.Materials.RockC",
+   "master": "GEN_MaterialParents.Master_Materials.ENV_TerrainCliffKit",
+   "switches": {},
+   "mix": "texture mask",
+   "shaderMap": {
+    "base": "9f1ddc4148e6295e19ef32950323b790",
+    "switches": [],
+    "matched": "exact"
+   },
+   "program": "sliced from the install (CSupplyShip_Wildfire)",
+   "vertexColour": false,
+   "sampled": [
+    "BlendZ_Mask",
+    "Diffuse_Dirt",
+    "Diffuse_Grass",
+    "Diffuse_Rock",
+    "Normal"
+   ],
+   "layers": [
+    {"layer": "Diffuse_Rock", "texture": "Rock_C.Textures.RockC_DIFF", "role": "base", "mix": "none", "uv": "uv0", "meanColour": [102, 94, 86], "whiteShare": 0.811, "slopes": {"range": [17.8, 147.1], "median": 62.9, "share": 0.803, "byBand": {"0-10": 0.785, "10-20": 0.871, "20-30": 0.847, "30-45": 0.814, "45-60": 0.817, "60-75": 0.79, "75-90": 0.833, "overhang": 0.755}}},
+    {"layer": "Diffuse_Dirt", "texture": "Rock_C.Textures.RockC_DIFF", "role": "over", "mix": "texture mask", "weight": "saturate(BlendZ_Mask.r)", "weightTextures": ["BlendZ_Mask"], "weightUV": {"BlendZ_Mask": "uv1"}, "uv": "uv0", "meanColour": [102, 94, 86], "whiteShare": 0.1, "slopes": {"range": [18.3, 148.3], "median": 63.4, "share": 0.101, "byBand": {"0-10": 0.14, "10-20": 0.091, "20-30": 0.099, "30-45": 0.105, "45-60": 0.105, "60-75": 0.106, "75-90": 0.094, "overhang": 0.099}}},
+    {"layer": "Diffuse_Grass", "texture": "Rock_C.Textures.RockC_DIFF", "role": "over", "mix": "texture mask", "weight": "saturate(BlendZ_Mask.r) x BlendZ_Mask.g", "weightTextures": ["BlendZ_Mask"], "weightUV": {"BlendZ_Mask": "uv1"}, "uv": "uv0", "meanColour": [102, 94, 86], "whiteShare": 0.09, "slopes": {"range": [31.0, 159.7], "median": 79.5, "share": 0.096, "byBand": {"0-10": 0.076, "10-20": 0.039, "20-30": 0.054, "30-45": 0.081, "45-60": 0.078, "60-75": 0.104, "75-90": 0.073, "overhang": 0.147}}}
+   ],
+   "namedNotDrawn": [],
+   "uvChannels": 2,
+   "numUserTexCoords": 2,
+   "readFrom": {
+    "maps": {"CSupplyShip_Wildfire": 30, "LAbductor_WindingStream": 29, "LSmallScout_Rivervalley": 29, "CSmallScout_Marshlands": 28, "CSmallScout_Quagmire": 28, "LSupplyShip_ForestGrove": 27, "CSmallScout_DirtRoad": 25, "CSmallScout_Badlands": 24, "CSupplyShip_OverlookA": 22, "LSmallScout_River": 22, "LLrgScout_CreepyForest": 19, "CLrgScout_TheBarrens": 18, "COverseer_TheBarrens": 15, "COverseer_ForestTrench": 14, "LLrgScout_Hillside": 14, "CLrgScout_ForestTrench": 13, "LAbductor_FarmOutskirts": 13, "CLrgScout_DeepWoods": 10, "CAbductor_Cliffside": 9, "COverseer_DeepWoods": 7, "DLC2_3_Furies": 5, "CLrgScout_Stonewall": 4, "COverseer_Stonewall": 4, "CAbductor_ScorchedEarth": 3, "URB_HighwayConstruction_EWI": 1},
+    "pieces": {"BranchRamp_A": 263, "BranchRamp_C": 128, "BranchRamp_B": 22},
+    "placings": 413,
+    "painted": 2,
+    "stream": 0,
+    "white": 411
+   }
+  },
+  {
+   "material": "RocksVertPaint.Materials.RocksRiver_VertPaint",
+   "master": "GEN_MaterialParents.Master_Materials.ENV_ForestGround",
+   "switches": {
+    "Rock_DifNrm": false
+   },
+   "mix": "vertex colour",
+   "shaderMap": {
+    "base": "172d031942d928ea4848ee82989329c6",
+    "switches": [["Rock_DifNrm", false]],
+    "matched": "exact"
+   },
+   "program": "the likeness export of COverseer_TheBarrens (export 50)",
+   "vertexColour": true,
+   "sampled": [
+    "Dirt",
+    "Dirt_Normal",
+    "Grass",
+    "Leaves",
+    "Leaves_Normal"
+   ],
+   "layers": [
+    {"layer": "Dirt", "texture": "AlienBase_Enviroment.Textures.chasm1_Dif", "role": "base", "mix": "none", "uv": "uv0", "meanColour": [139, 125, 108], "whiteShare": 0.0, "slopes": {"range": [19.7, 137.3], "median": 76.8, "share": 0.272, "byBand": {"0-10": 0.016, "10-20": 0.283, "20-30": 0.499, "30-45": 0.609, "45-60": 0.311, "60-75": 0.212, "75-90": 0.423, "overhang": 0.32}}},
+    {"layer": "Grass", "texture": "MudPlateaus.Textures.GroundForestMudPlateauDirt_DIFF", "role": "over", "mix": "vertex colour and texture", "weight": "saturate(2 x R - Dirt.a)", "channels": ["R"], "direction": {"R": "more R, more of it"}, "weightTextures": ["Dirt"], "weightUV": {"Dirt": "uv0"}, "uv": "uv0", "meanColour": [98, 64, 42], "whiteShare": 0.0, "slopes": {"range": [14.5, 132.1], "median": 70.1, "share": 0.178, "byBand": {"0-10": 0.06, "10-20": 0.168, "20-30": 0.077, "30-45": 0.102, "45-60": 0.09, "60-75": 0.363, "75-90": 0.143, "overhang": 0.186}}},
+    {"layer": "Leaves", "texture": "usRurSum_Map1.Textures.Grass_New_Dark_DIFF", "role": "over", "mix": "vertex colour and texture", "weight": "saturate(Leaves.a x G)", "channels": ["G"], "direction": {"G": "more G, more of it"}, "weightTextures": ["Leaves"], "weightUV": {"Leaves": "uv0"}, "uv": "uv0", "meanColour": [84, 73, 41], "whiteShare": 1.0, "slopes": {"range": [3.2, 124.3], "median": 58.5, "share": 0.55, "byBand": {"0-10": 0.924, "10-20": 0.548, "20-30": 0.424, "30-45": 0.289, "45-60": 0.598, "60-75": 0.425, "75-90": 0.435, "overhang": 0.494}}}
+   ],
+   "namedNotDrawn": [
+    {"layer": "Rock", "texture": "Rock_B.Textures.Rock_B_DIFF"}
+   ],
+   "uvChannels": 1,
+   "numUserTexCoords": 1,
+   "readFrom": {
+    "maps": {"COverseer_TheBarrens": 10},
+    "pieces": {"RocksVertPaint96x192": 10},
+    "placings": 10,
+    "painted": 1,
+    "stream": 9,
+    "white": 0
+   }
+  },
+  {
+   "material": "SnowForest_Ground.Materials.SnowForestGround",
+   "master": "SnowForest_Ground.Materials.SnowGround_VPaint",
+   "switches": {},
+   "mix": "vertex colour",
+   "shaderMap": {
+    "base": "6620acdd4f1115628ed47bbf5d8ec818",
+    "switches": [],
+    "matched": "exact"
+   },
+   "program": "sliced from the install (DLC2_3_Furies)",
+   "vertexColour": true,
+   "sampled": [
+    "Botom_Diffuse",
+    "Botom_Normal",
+    "Mid_Diffuse",
+    "Snow_Normal",
+    "Top_Diffuse"
+   ],
+   "layers": [
+    {"layer": "Botom_Diffuse", "texture": "SnowForest_Ground.Textures.Rock_DIF", "role": "base", "mix": "none", "uv": "uv0", "meanColour": [114, 114, 114], "whiteShare": 0.0, "slopes": {"range": [17.0, 140.1], "median": 76.9, "share": 0.133, "byBand": {"0-10": 0.018, "10-20": 0.103, "20-30": 0.124, "30-45": 0.234, "45-60": 0.236, "60-75": 0.366, "75-90": 0.307, "overhang": 0.287}}},
+    {"layer": "Mid_Diffuse", "texture": "SnowForest_Ground.Textures.SnowForestGround_DIFF", "role": "over", "mix": "vertex colour and texture", "weight": "saturate(2 x R - Botom_Diffuse.a)", "channels": ["R"], "direction": {"R": "more R, more of it"}, "weightTextures": ["Botom_Diffuse"], "weightUV": {"Botom_Diffuse": "uv0"}, "uv": "uv0", "meanColour": [47, 34, 28], "whiteShare": 0.0, "slopes": {"range": [3.2, 138.8], "median": 67.4, "share": 0.227, "byBand": {"0-10": 0.133, "10-20": 0.185, "20-30": 0.233, "30-45": 0.237, "45-60": 0.219, "60-75": 0.26, "75-90": 0.406, "overhang": 0.476}}},
+    {"layer": "Top_Diffuse", "texture": "SnowForest_Ground.Textures.Snow_DIF", "role": "over", "mix": "vertex colour and texture", "weight": "saturate(smoothstep(saturate(3.3333 x (G x Top_Diffuse.a + G x Top_Diffuse.a - 0.7))))", "channels": ["G"], "direction": {"G": "more G, more of it"}, "weightTextures": ["Top_Diffuse"], "weightUV": {"Top_Diffuse": "uv0"}, "uv": "uv0", "meanColour": [204, 211, 209], "whiteShare": 1.0, "slopes": {"range": [1.4, 74.8], "median": 7.0, "share": 0.64, "byBand": {"0-10": 0.848, "10-20": 0.712, "20-30": 0.643, "30-45": 0.529, "45-60": 0.545, "60-75": 0.374, "75-90": 0.287, "overhang": 0.237}}}
+   ],
+   "namedNotDrawn": [],
+   "uvChannels": 1,
+   "numUserTexCoords": 1,
+   "readFrom": {
+    "maps": {"DLC2_3_Furies": 44},
+    "pieces": {"RockPlateau_Piece03": 17, "RockPlateau_Piece02": 13, "RockPlateau_Piece10": 6, "RockPlateau_Piece05": 5, "RockPlateau_Piece09": 2, "RockPlateau_Piece04": 1},
+    "placings": 44,
+    "painted": 20,
+    "stream": 24,
+    "white": 0
+   }
+  },
+  {
+   "material": "StoneyPlateaus.Materials.StoneyPlateaus_Ground",
+   "master": "GEN_MaterialParents.Master_Materials.ENV_ForestGround",
+   "switches": {
+    "Rock_DifNrm": false
+   },
+   "mix": "vertex colour",
+   "shaderMap": {
+    "base": "172d031942d928ea4848ee82989329c6",
+    "switches": [["Rock_DifNrm", false]],
+    "matched": "exact"
+   },
+   "program": "the likeness export of CLrgScout_ForestTrench (export 53)",
+   "vertexColour": true,
+   "sampled": [
+    "Dirt",
+    "Dirt_Normal",
+    "Grass",
+    "Leaves",
+    "Leaves_Normal"
+   ],
+   "layers": [
+    {"layer": "Dirt", "texture": "Rock_A.Textures.RockA_DIFF", "role": "base", "mix": "none", "uv": "uv0", "meanColour": [114, 114, 114], "whiteShare": 0.0, "slopes": {"range": [11.3, 135.9], "median": 67.3, "share": 0.281, "byBand": {"0-10": 0.062, "10-20": 0.257, "20-30": 0.291, "30-45": 0.38, "45-60": 0.476, "60-75": 0.511, "75-90": 0.504, "overhang": 0.549}}},
+    {"layer": "Grass", "texture": "GroundCemetery.Textures.Grass_New_DIFF", "role": "over", "mix": "vertex colour and texture", "weight": "saturate(2 x R - Dirt.a)", "channels": ["R"], "direction": {"R": "more R, more of it"}, "weightTextures": ["Dirt"], "weightUV": {"Dirt": "uv0"}, "uv": "uv0", "meanColour": [72, 79, 52], "whiteShare": 0.106, "slopes": {"range": [1.9, 86.8], "median": 9.7, "share": 0.481, "byBand": {"0-10": 0.596, "10-20": 0.422, "20-30": 0.453, "30-45": 0.409, "45-60": 0.372, "60-75": 0.385, "75-90": 0.408, "overhang": 0.352}}},
+    {"layer": "Leaves", "texture": "GroundForest.Textures.CraterRubble_DIFF", "role": "over", "mix": "vertex colour and texture", "weight": "saturate(Leaves.a x G)", "channels": ["G"], "direction": {"G": "more G, more of it"}, "weightTextures": ["Leaves"], "weightUV": {"Leaves": "uv0"}, "uv": "uv0", "meanColour": [80, 68, 46], "whiteShare": 0.894, "slopes": {"range": [1.7, 70.6], "median": 8.4, "share": 0.238, "byBand": {"0-10": 0.342, "10-20": 0.321, "20-30": 0.256, "30-45": 0.211, "45-60": 0.152, "60-75": 0.104, "75-90": 0.088, "overhang": 0.099}}}
+   ],
+   "namedNotDrawn": [
+    {"layer": "Rock", "texture": "Rock_B.Textures.Rock_B_DIFF"}
+   ],
+   "uvChannels": 1,
+   "numUserTexCoords": 1,
+   "readFrom": {
+    "maps": {"CLrgScout_ForestTrench": 5, "COverseer_ForestTrench": 4},
+    "pieces": {"StoneyPlateau_Piece02": 8, "StoneyPlateau_Piece05": 1},
+    "placings": 9,
+    "painted": 2,
+    "stream": 7,
+    "white": 0
+   }
+  },
+  {
+   "material": "rockBlockingPlateform.Materials.rockBlockingPlateform1",
+   "master": "GEN_MaterialParents.Master_Materials.ENV_TerrainCliffKit",
+   "switches": {},
+   "mix": "texture mask",
+   "shaderMap": {
+    "base": "9f1ddc4148e6295e19ef32950323b790",
+    "switches": [],
+    "matched": "exact"
+   },
+   "program": "the likeness export of CLrgScout_DeepWoods (export 52)",
+   "vertexColour": false,
+   "sampled": [
+    "BlendZ_Mask",
+    "Diffuse_Dirt",
+    "Diffuse_Grass",
+    "Diffuse_Rock",
+    "Normal"
+   ],
+   "layers": [
+    {"layer": "Diffuse_Rock", "texture": "Rock_A.Textures.RockA_DIFF", "role": "base", "mix": "none", "uv": "uv0", "meanColour": [114, 114, 114], "whiteShare": 0.784, "slopes": {"range": [62.9, 159.6], "median": 87.7, "share": 0.758, "byBand": {"0-10": 0.15, "10-20": 0.07, "20-30": 0.219, "30-45": 0.423, "45-60": 0.614, "60-75": 0.799, "75-90": 0.938, "overhang": 0.976}}},
+    {"layer": "Diffuse_Dirt", "texture": "GroundCemetery.Textures.Grass_Dry_Lighter_DIFF", "role": "over", "mix": "texture mask", "weight": "saturate(BlendZ_Mask.r)", "weightTextures": ["BlendZ_Mask"], "weightUV": {"BlendZ_Mask": "uv1"}, "uv": "uv0", "meanColour": [102, 96, 66], "whiteShare": 0.015, "slopes": {"range": [2.3, 85.8], "median": 26.8, "share": 0.021, "byBand": {"0-10": 0.068, "10-20": 0.009, "20-30": 0.062, "30-45": 0.023, "45-60": 0.061, "60-75": 0.023, "75-90": 0.013, "overhang": 0.003}}},
+    {"layer": "Diffuse_Grass", "texture": "GroundCemetery.Textures.Grass_New_DIFF", "role": "over", "mix": "texture mask", "weight": "saturate(BlendZ_Mask.r) x BlendZ_Mask.g", "weightTextures": ["BlendZ_Mask"], "weightUV": {"BlendZ_Mask": "uv1"}, "uv": "uv0", "meanColour": [72, 79, 52], "whiteShare": 0.202, "slopes": {"range": [2.2, 75.1], "median": 12.2, "share": 0.221, "byBand": {"0-10": 0.782, "10-20": 0.921, "20-30": 0.719, "30-45": 0.554, "45-60": 0.325, "60-75": 0.178, "75-90": 0.049, "overhang": 0.021}}}
+   ],
+   "namedNotDrawn": [],
+   "uvChannels": 2,
+   "numUserTexCoords": 2,
+   "readFrom": {
+    "maps": {"LSmallScout_Rivervalley": 13, "COverseer_DeepWoods": 12, "CLrgScout_DeepWoods": 8, "CSupplyShip_OverlookA": 7, "COverseer_ForestTrench": 2, "CLrgScout_ForestTrench": 1},
+    "pieces": {"rockBlockingPlateform1": 43},
+    "placings": 43,
+    "painted": 0,
+    "stream": 0,
+    "white": 43
+   }
+  },
+  {
+   "material": "rockBlockingPlateform.Materials.rockBlockingPlateform2",
+   "master": "GEN_MaterialParents.Master_Materials.ENV_TerrainCliffKit",
+   "switches": {},
+   "mix": "texture mask",
+   "shaderMap": {
+    "base": "9f1ddc4148e6295e19ef32950323b790",
+    "switches": [],
+    "matched": "exact"
+   },
+   "program": "the likeness export of CLrgScout_DeepWoods (export 52)",
+   "vertexColour": false,
+   "sampled": [
+    "BlendZ_Mask",
+    "Diffuse_Dirt",
+    "Diffuse_Grass",
+    "Diffuse_Rock",
+    "Normal"
+   ],
+   "layers": [
+    {"layer": "Diffuse_Rock", "texture": "Rock_A.Textures.RockA_DIFF", "role": "base", "mix": "none", "uv": "uv0", "meanColour": [114, 114, 114], "whiteShare": 0.837, "slopes": {"range": [60.5, 158.8], "median": 86.8, "share": 0.779, "byBand": {"0-10": 0.078, "10-20": 0.185, "20-30": 0.351, "30-45": 0.643, "45-60": 0.817, "60-75": 0.904, "75-90": 0.969, "overhang": 0.975}}},
+    {"layer": "Diffuse_Dirt", "texture": "GroundCemetery.Textures.Grass_Dry_Lighter_DIFF", "role": "over", "mix": "texture mask", "weight": "saturate(BlendZ_Mask.r)", "weightTextures": ["BlendZ_Mask"], "weightUV": {"BlendZ_Mask": "uv1"}, "uv": "uv0", "meanColour": [102, 96, 66], "whiteShare": 0.012, "slopes": {"range": [3.4, 135.9], "median": 52.2, "share": 0.014, "byBand": {"0-10": 0.031, "10-20": 0.022, "20-30": 0.025, "30-45": 0.038, "45-60": 0.022, "60-75": 0.013, "75-90": 0.008, "overhang": 0.009}}},
+    {"layer": "Diffuse_Grass", "texture": "GroundCemetery.Textures.Grass_New_DIFF", "role": "over", "mix": "texture mask", "weight": "saturate(BlendZ_Mask.r) x BlendZ_Mask.g", "weightTextures": ["BlendZ_Mask"], "weightUV": {"BlendZ_Mask": "uv1"}, "uv": "uv0", "meanColour": [72, 79, 52], "whiteShare": 0.151, "slopes": {"range": [1.7, 61.1], "median": 8.5, "share": 0.207, "byBand": {"0-10": 0.89, "10-20": 0.793, "20-30": 0.623, "30-45": 0.319, "45-60": 0.161, "60-75": 0.084, "75-90": 0.023, "overhang": 0.017}}}
+   ],
+   "namedNotDrawn": [],
+   "uvChannels": 2,
+   "numUserTexCoords": 2,
+   "readFrom": {
+    "maps": {"CLrgScout_DeepWoods": 15, "COverseer_DeepWoods": 15, "CSupplyShip_OverlookA": 4, "LSmallScout_River": 2},
+    "pieces": {"rockBlockingPlateform2": 36},
+    "placings": 36,
+    "painted": 0,
+    "stream": 0,
+    "white": 36
+   }
+  },
+  {
+   "material": "rockBlockingPlateform.Materials.rockBlockingPlateform3",
+   "master": "GEN_MaterialParents.Master_Materials.ENV_TerrainCliffKit",
+   "switches": {},
+   "mix": "texture mask",
+   "shaderMap": {
+    "base": "9f1ddc4148e6295e19ef32950323b790",
+    "switches": [],
+    "matched": "exact"
+   },
+   "program": "the likeness export of LSmallScout_River (export 52)",
+   "vertexColour": false,
+   "sampled": [
+    "BlendZ_Mask",
+    "Diffuse_Dirt",
+    "Diffuse_Grass",
+    "Diffuse_Rock",
+    "Normal"
+   ],
+   "layers": [
+    {"layer": "Diffuse_Rock", "texture": "Rock_A.Textures.RockA_DIFF", "role": "base", "mix": "none", "uv": "uv0", "meanColour": [114, 114, 114], "whiteShare": 0.734, "slopes": {"range": [60.4, 154.1], "median": 84.9, "share": 0.64, "byBand": {"0-10": 0.044, "10-20": 0.214, "20-30": 0.223, "30-45": 0.312, "45-60": 0.66, "60-75": 0.708, "75-90": 0.833, "overhang": 0.858}}},
+    {"layer": "Diffuse_Dirt", "texture": "GroundCemetery.Textures.Grass_Dry_Lighter_DIFF", "role": "over", "mix": "texture mask", "weight": "saturate(BlendZ_Mask.r)", "weightTextures": ["BlendZ_Mask"], "weightUV": {"BlendZ_Mask": "uv1"}, "uv": "uv0", "meanColour": [102, 96, 66], "whiteShare": 0.022, "slopes": {"range": [9.2, 141.7], "median": 75.4, "share": 0.03, "byBand": {"0-10": 0.023, "10-20": 0.031, "20-30": 0.056, "30-45": 0.043, "45-60": 0.034, "60-75": 0.056, "75-90": 0.024, "overhang": 0.027}}},
+    {"layer": "Diffuse_Grass", "texture": "GroundCemetery.Textures.Grass_New_DIFF", "role": "over", "mix": "texture mask", "weight": "saturate(BlendZ_Mask.r) x BlendZ_Mask.g", "weightTextures": ["BlendZ_Mask"], "weightUV": {"BlendZ_Mask": "uv1"}, "uv": "uv0", "meanColour": [72, 79, 52], "whiteShare": 0.244, "slopes": {"range": [2.5, 89.0], "median": 18.7, "share": 0.33, "byBand": {"0-10": 0.933, "10-20": 0.755, "20-30": 0.721, "30-45": 0.645, "45-60": 0.306, "60-75": 0.237, "75-90": 0.143, "overhang": 0.115}}}
+   ],
+   "namedNotDrawn": [],
+   "uvChannels": 2,
+   "numUserTexCoords": 2,
+   "readFrom": {
+    "maps": {"COverseer_DeepWoods": 9, "LSmallScout_River": 9, "CLrgScout_DeepWoods": 8},
+    "pieces": {"rockBlockingPlateform3": 26},
+    "placings": 26,
+    "painted": 0,
+    "stream": 0,
+    "white": 26
+   }
+  },
+  {
+   "material": "treeCover.Materials.TreeBark_A",
+   "master": "GEN_MaterialParents.Master_Materials.PROP_DifEms_Nrm",
+   "switches": {},
+   "mix": "none",
+   "shaderMap": {
+    "base": "47b200304a85bc662367ce9acffcaf94",
+    "switches": [],
+    "matched": "exact"
+   },
+   "program": "the likeness export of LSupplyShip_ForestGrove (export 52)",
+   "vertexColour": false,
+   "sampled": [
+    "Diffuse",
+    "Normal"
+   ],
+   "layers": [
+    {"layer": "Diffuse", "texture": "treeCover.Textures.TreeBarkA_DIFF", "role": "base", "mix": "none", "uv": "uv0", "meanColour": [85, 79, 67], "whiteShare": 1.0, "slopes": {"range": [23.3, 152.9], "median": 68.7, "share": 1.0, "byBand": {"0-10": 1.0, "10-20": 1.0, "20-30": 1.0, "30-45": 1.0, "45-60": 1.0, "60-75": 1.0, "75-90": 1.0, "overhang": 1.0}}}
+   ],
+   "namedNotDrawn": [],
+   "uvChannels": 1,
+   "numUserTexCoords": 1,
+   "readFrom": {
+    "maps": {"CSupplyShip_Wildfire": 30, "LAbductor_WindingStream": 29, "LSmallScout_Rivervalley": 29, "CSmallScout_Marshlands": 28, "CSmallScout_Quagmire": 28, "LSupplyShip_ForestGrove": 27, "CSmallScout_DirtRoad": 25, "CSmallScout_Badlands": 24, "CSupplyShip_OverlookA": 22, "LSmallScout_River": 22, "LLrgScout_CreepyForest": 19, "CLrgScout_TheBarrens": 18, "COverseer_TheBarrens": 15, "COverseer_ForestTrench": 14, "LLrgScout_Hillside": 14, "CLrgScout_ForestTrench": 13, "LAbductor_FarmOutskirts": 13, "CLrgScout_DeepWoods": 10, "CAbductor_Cliffside": 9, "COverseer_DeepWoods": 7, "DLC2_3_Furies": 5, "CLrgScout_Stonewall": 4, "COverseer_Stonewall": 4, "CAbductor_ScorchedEarth": 3, "URB_HighwayConstruction_EWI": 1},
+    "pieces": {"BranchRamp_A": 263, "BranchRamp_C": 128, "BranchRamp_B": 22},
+    "placings": 413,
+    "painted": 2,
+    "stream": 0,
+    "white": 411
+   }
+  },
+  {
+   "material": "treeCover.Materials.TreeSplinter_A",
+   "master": "GEN_MaterialParents.Master_Materials.PROP_Objects",
+   "switches": {
+    "Reflect": false,
+    "EmsFlicker": false
+   },
+   "mix": "none",
+   "shaderMap": {
+    "base": "acad640d49963317188f94ad316e49b8",
+    "switches": [["EmsFlicker", false], ["Reflect", false]],
+    "matched": "exact"
+   },
+   "program": "the likeness export of LSupplyShip_ForestGrove (export 52)",
+   "vertexColour": false,
+   "sampled": [
+    "Diffuse",
+    "Normal",
+    "Spc_Ems_Mpc_Opc"
+   ],
+   "layers": [
+    {"layer": "Diffuse", "texture": "treeCover.Textures.TreeSplinterA_DIFF", "role": "base", "mix": "none", "uv": "uv0", "meanColour": [137, 118, 78], "whiteShare": 1.0, "slopes": {"range": [16.6, 116.7], "median": 40.2, "share": 1.0, "byBand": {"0-10": 1.0, "10-20": 1.0, "20-30": 1.0, "30-45": 1.0, "45-60": 1.0, "60-75": 1.0, "75-90": 1.0, "overhang": 1.0}}}
+   ],
+   "namedNotDrawn": [],
+   "uvChannels": 1,
+   "numUserTexCoords": 1,
+   "readFrom": {
+    "maps": {"LSupplyShip_ForestGrove": 17, "CSupplyShip_Wildfire": 16, "CSmallScout_Quagmire": 9, "CSupplyShip_OverlookA": 9, "LSmallScout_Rivervalley": 9, "COverseer_ForestTrench": 8, "CSmallScout_Marshlands": 8, "CLrgScout_ForestTrench": 7, "COverseer_TheBarrens": 7, "CSmallScout_Badlands": 6, "LAbductor_WindingStream": 5, "CLrgScout_DeepWoods": 4, "CLrgScout_TheBarrens": 4, "CAbductor_Cliffside": 3, "COverseer_DeepWoods": 3, "LSmallScout_River": 3, "CSmallScout_DirtRoad": 2, "DLC2_3_Furies": 2, "LAbductor_FarmOutskirts": 2, "LLrgScout_Hillside": 2, "CLrgScout_Stonewall": 1, "COverseer_Stonewall": 1},
+    "pieces": {"BranchRamp_C": 128},
+    "placings": 128,
+    "painted": 0,
+    "stream": 0,
+    "white": 128
+   }
+  }
+ ]
+}

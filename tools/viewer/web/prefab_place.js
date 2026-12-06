@@ -29,11 +29,11 @@ import { plural, short, text } from './dom_words.js';
 export function createPrefabPlace({ $, BUSY_PIECES, actorPose, assetUrl, banner, boxMatrix, builderRecords, busy,
                                     busyPaint, busyStart, copyable, coverOf, coverVersion, effectTemplate,
                                     effectViewOnly, flashHint, ghostEdges, ghostLine, gltfLoader, goTo, gridNow, groupTree,
-                                    isForeignTarget, ladderOf, libraryTemplate, lightPose, lightsBlocked, linkOf, madeShape,
-                                    mapChain, matrixBox, memberOf, movedMatrix, nextFrame, physicalBox, previewGroup,
-                                    readEffectRecords, readLibraryRecords, recipeLight, recordId, rootName, saveBuilder,
-                                    selectionGroup, snapshot, startPlacing, stopPlacing, templateFor, track,
-                                    withStorableCone }) {
+                                    isForeignTarget, ladderOf, libraryTemplate, lightPose, lightsBlocked, linkOf, loadSkinMaterials,
+                                    madeShape, mapChain, matrixBox, memberOf, movedMatrix, nextFrame, physicalBox,
+                                    previewGroup, readEffectRecords, readLibraryRecords, recipeLight, recordId, rootName,
+                                    saveBuilder, selectionGroup, shellsOf, snapshot, startPlacing, stopPlacing, templateFor,
+                                    track, withStorableCone }) {
   // ---- Prefabs (prefab plan 5.6 and 5.7; prefabs.js, tools/viewer/prefabs.py). A prefab is what a paste makes, saved:
   // added records in a space of its own (the tile grid: the origin a tile corner at ground level), with the groups and
   // buildings among them. Saving a selection writes those records; placing reads them into a clip and pastes it, as one
@@ -249,6 +249,11 @@ export function createPrefabPlace({ $, BUSY_PIECES, actorPose, assetUrl, banner,
         }
       }
     }
+    // the materials its made shapes' skins name, read from their maps where no piece of them brought them (a prefab made
+    // only of made shapes): drawn in them, not their donor's (library_templates.js loadSkinMaterials); a skin that
+    // can't be is drawn in its donor's, and said, the piece placed all the same
+    const unskinned = await loadSkinMaterials(shellsOf(records));
+    if (unskinned.length) flashHint(unskinned.length > 1 ? `${unskinned[0]} (and ${unskinned.length - 1} more)` : unskinned[0]);
     // its made pieces' meshes asked for now, so the placing preview draws them as they will stand (previewGroup); one
     // the server can't draw shows its donor there, and the paste says why (buildRoot)
     await Promise.all(entries.filter(e => e.state?.generated).map(e => {

@@ -1779,6 +1779,39 @@ def ground_collision(g, p, actor, mapping):
     return changed
 
 
+def shell_collision(g, p, actor, mapping, collides=True):
+    """A made shape's copy (made shells plan, 6.3, 6.4): `collides`, as a ground shape's copy (bCollideActors on the
+    actor; CollideActors and BlockRigidBody on its mesh components), its floor and the rest left to its role's flags
+    (set_roles writes them); not `collides` (collision mode 'none': scenery), those three written off, so no trace
+    meets it whatever its mesh saves. Returns the names changed."""
+    import native_lights
+    walker = Walker(p, g)
+    changed = []
+    value = b'\x01' if collides else b'\x00'
+    parts = [(actor, ('bCollideActors',))]
+    parts += [(ci, ('CollideActors', 'BlockRigidBody')) for ci in subtree(p, actor) if static_mesh(p, ci) > 0]
+    for source, names in parts:
+        index = mapping.get(source, source)
+        data = bytearray(g.export_data(index))
+        start = native_lights.props_start(p, source)
+        for name in names:
+            if p.effective(source, name, True) is not collides:
+                changed.append(name)
+            data = native_lights.set_property(walker, g, data, start, name, 'BoolProperty', None, value)
+        g.relocate(index, bytes(data))
+    return changed
+
+
+def show_copy(g, p, actor, mapping):
+    """A copy's actor written bHidden false (a made piece's: it draws a mesh of its own)."""
+    import native_lights
+    index = mapping.get(actor, actor)
+    data = bytearray(g.export_data(index))
+    data = native_lights.set_property(Walker(p, g), g, data, native_lights.props_start(p, actor), 'bHidden',
+                                      'BoolProperty', None, b'\x00')
+    g.relocate(index, bytes(data))
+
+
 def in_grid(box, grid):
     """Whether a world box crosses the tile grid's footprint (level_grid's)."""
     return (box[1] > grid['ox'] and box[0] < grid['ox'] + 96.0 * grid['nx']
@@ -2363,8 +2396,10 @@ def list_made_walls(g, p, walls, replaced=None):
     and buildings made from nothing list them by the same rule themselves. Returns the manifest's section: [dict(wall,
     building, floors: [[floor, CutdownFloor]])]."""
     import buildings as building_tools
-    # (ground shapes too, M6: their donor is a ground plane, in no building)
-    walls = [w for w in walls if w.get('kind') in ('fracWall', 'fracSlab', 'ground')]
+    # (ground shapes too, M6: their donor is a ground plane, in no building; and made shapes of the structure role,
+    # made shells plan 6.5: a made shape of the ground role is no building's, on no floor's list, 6.8)
+    walls = [w for w in walls if w.get('kind') in ('fracWall', 'fracSlab', 'ground')
+             or (w.get('kind') == 'shell' and w.get('role', 'structure') == 'structure')]
     if not walls:
         return []
     walker = Walker(p, g)
@@ -3594,11 +3629,37 @@ def clone_copies(st):
                 if changed:
                     print('    %s: a ground shape on %s, which saves its collision or cover off: on for the shape (%s)'
                           % (c.get('label') or c['actor'], p.name(ai).split('.')[-1], ', '.join(changed)))
+        # made shapes (made shells plan, 6.4): the ground role collides as a ground shape does; the structure role
+        # collides with its floor off (its flags, below, written always); collision mode 'none' collides with nothing
+        for c, ai, location, rotation, *_ in members:
+            gen = c.get('generated') or {}
+            if gen.get('kind') != 'shell':
+                continue
+            mapping = infos[[m[1] for m in members].index(ai)]['mapping']
+            import made_shell
+            if made_shell.role_of(gen['shell']) == 'ground':
+                ground_collision(g, p, ai, mapping)
+                walked.add(ai)
+            else:
+                shell_collision(g, p, ai, mapping, collides=made_shell.collision_mode(gen['shell']) != 'none')
+        # a made piece draws a mesh of its own, so its copy is shown whatever its donor was: the blank stage's floor
+        # plates, which a made shape may take as its donor, are hidden by its equipping (shell.py --hide-ground), and
+        # the S0 game check found its made shapes hidden with them
+        for c, ai, location, rotation, *_ in members:
+            if (c.get('generated') or {}).get('kind') in ('shell', 'ground') and p.effective(ai, 'bHidden', False):
+                show_copy(g, p, ai, infos[[m[1] for m in members].index(ai)]['mapping'])
         # the copies' flags, on their clones (the bPathColliding make_walkable wrote counts as theirs; a ground
         # shape's writes are made_settings')
         for (c, ai, *_), info in zip(members, infos):
+            kind = (c.get('generated') or {}).get('kind')
+            if kind == 'shell':
+                # (a made shape's flags are written always: its role's defaults, the copy's own over them)
+                import piece_flags
+                request = dict(piece_flags.shell_roles(c['generated']['shell']), **(c.get('flags') or {}))
+                flag_copies.append(set_roles(g, p, ai, info['actor'], request, label=c.get('label') or c['actor'],
+                                             made=kind))
+                continue
             if c.get('flags'):
-                kind = (c.get('generated') or {}).get('kind')
                 flag_copies.append(set_roles(g, p, ai, info['actor'], c['flags'],
                                              known={'bPathColliding': True} if ai in walked and kind != 'ground' else None,
                                              label=c.get('label') or c['actor'], made=kind))
@@ -3719,6 +3780,12 @@ def fracturing_copies(st):
             elif r['kind'] == 'ground':
                 print('    %s: a ground shape made from numbers as %s, %d triangles, one collision element; its lightmap %s'
                       % (r['label'], r['meshName'], r['triangles'], lit))
+            elif r['kind'] == 'shell':
+                # (its collision elements beside the game's own large pieces' counts: made shells plan, 6.3)
+                print('    %s: a made shape (%s) as %s, %d triangles, %d skin%s, %d collision element%s%s; its lightmap %s'
+                      % (r['label'], r.get('role', 'structure'), r['meshName'], r['triangles'], r['skins'],
+                         '' if r['skins'] == 1 else 's', r['solids'], '' if r['solids'] == 1 else 's',
+                         ', simple collision flags saved true' if r.get('simpleCollision') else ', no collision', lit))
     st.poses, st.fracturing, st.generated_records = poses, fracturing, generated_records
 
 
@@ -3816,7 +3883,7 @@ def edit_buildings(st):
         if bi is not None:
             replaced[bi] = None if e.get('deleted') else [x for f in e['floors'] for x in [f['boxes']]]
     # a van's parts are in its own building's cutaway, which comes with them
-    made_walls = {r['copy'] for r in generated_records if r['kind'] in ('fracWall', 'fracSlab', 'ground')}
+    made_walls = {r['copy'] for r in generated_records if r['kind'] in ('fracWall', 'fracSlab', 'ground', 'shell')}
     floor_caches = edit_floor_caches(g, p, [x[:4] for x in poses if x[4] != 'van' and x[1] not in made_walls], replaced)
     # walls made from numbers in the map's own buildings they stand in, by their own boxes (M3 item 7)
     made_floors = list_made_walls(g, p, generated_records, replaced) if made_walls else []
@@ -3849,13 +3916,15 @@ def edit_buildings(st):
                       for i in level_actors(p)
                       if i > 0 and i not in gone and p.exports[i - 1]['outer'] == level_index
                       and not p.effective(i, 'bHidden', False)]
-        made_boxes = {r['copy']: r['box'] for r in generated_records if r['kind'] in ('fracWall', 'fracSlab', 'ground')}
+        made_boxes = {r['copy']: r['box'] for r in generated_records if r['kind'] in ('fracWall', 'fracSlab', 'ground', 'shell')}
+        # (a made shape of the ground role is in no building's floors: made shells plan, 6.8)
+        land = {r['copy'] for r in generated_records if r['kind'] == 'shell' and r.get('role') == 'ground'}
         candidates += [dict(actor=copy, source=original, location=after[0], rotation=after[1], label=m['label'],
                             name='copy of ' + p.name(original).split('.')[-1],
                             **({'sizeBy': after[2]} if after[2] is not None else {}),
                             **({'box': made_boxes[copy]} if copy in made_boxes else {}),
                             **({'forced': True} if m.get('hidesWithFloor') else {}))
-                       for m, (original, copy, _, after, _) in zip(made, poses)]
+                       for m, (original, copy, _, after, _) in zip(made, poses) if copy not in land]
         if buildings:
             building_actors, building_records = new_buildings.make(g, p, buildings, candidates)
         if building_edits:

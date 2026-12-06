@@ -50,6 +50,8 @@ export function createSizeTool({ $, alongLine, camera, editChanged, flashHint, g
   function sizeWhy(list = targetsNow()) {
     if (!list.length) return 'pick a piece to size';
     const other = list.find(r => !SIZED.has(mirrorKind(r.userData.source)));
+    // (a made shape has no handles: the script that makes it sizes it, made_shells.js)
+    if (other?.userData.source.added?.generated?.kind === 'shell') return 'a made shape is sized by the script that makes it';
     return other ? WHY[mirrorKind(other.userData.source)] ?? 'it isn\'t sized here' : null;
   }
   const sizable = (list = targetsNow()) => !sizeWhy(list);

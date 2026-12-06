@@ -24,6 +24,7 @@ import { slabTileWords } from './floors.js';
 import { catalogued, entryForPiece, madeLookName } from './looks.js';
 import { gridOrigin } from './map_grid.js';
 import { freeRequest, freeSizeWords, pivotedToCorner, toolFree } from './made_free.js';
+import { shellWords } from './made_shells.js';
 import { actorMatrix } from './gizmo.js';
 import { flippedWall, gridCrossings, holeWords, joinedEnds, joinWords, openingPlay, openingWords, playWords, reshuffled,
          reshuffledSlab, rowTiles, rowWords, SLAB, slabLookOf, slabTiles, slabWords, sortedOpenings, steppedStoreys, storeyWords, toolSlab,
@@ -460,12 +461,21 @@ export function createMadePanel({ $, boxOf, breakRow, changeWall, flashHint, giz
     $('wallBox').hidden = !isMadeWall(root?.userData.source);
     $('slabBox').hidden = !isMadeSlab(root?.userData.source);
     $('groundBox').hidden = !isMadeGround(root?.userData.source);
+    $('shellBox').hidden = root?.userData.source?.added?.generated?.kind !== 'shell';
   });
   onHub('select-piece', 'made', (root, obj) => {
     if (isMadeWall(obj)) wallPanel(root);
     if (isMadeSlab(obj)) slabPanel(root);
     if (isMadeGround(obj)) groundPanel(root);
+    if (obj?.added?.generated?.kind === 'shell') shellPanel(obj);
   });
+  // A made shape's section (the made shells plan, section 4): what it is and that a script shapes it.
+  function shellPanel(obj) {
+    const words = shellWords(obj.added.generated.shell);
+    $('shellHead').textContent = words.title;
+    $('shellState').textContent = words.state;
+    $('shellHow').textContent = words.how;
+  }
 
   return { addWallOpening, deleteWallOpening, groundPanel, roomOfSelection, slabPanel, wallPanel };
 }

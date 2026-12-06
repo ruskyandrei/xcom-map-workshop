@@ -139,6 +139,9 @@ const oldWall = { kind: 'fracWall', version: 1, blasts: [{ at: [60, 0, 100], rad
   assert.deepEqual([a.generated.wall.y0, a.generated.wall.y1, a.generated.wall.sides], [-8, 8, { A: 'B', B: 'A' }]);
   assert.deepEqual(a.shift, [0, 0, 0]);
   assert.deepEqual(mirroredMade(oldWall, 2), { refused: MIRROR_WORDS.wallUp });
+  // (a made shape is a script's: refused on every axis, in its own words)
+  for (const axis of [0, 1, 2])
+    assert.deepEqual(mirroredMade({ kind: 'shell', version: 1, shell: { skins: [], parts: [] } }, axis), { refused: MIRROR_WORDS.shell });
 }
 {
   // an older plain wall one storey tall, one tile long
@@ -312,7 +315,8 @@ const rock = { kind: 'ground', version: POINTS_VERSION, ground: { shape: 'rock',
 }
 
 // ---- what is refused, and numbers that are not a made piece's
-assert.deepEqual(mirroredMade({ kind: 'shell', version: 1, shell: {} }, 0), { refused: MIRROR_WORDS.kind });
+assert.deepEqual(mirroredMade({ kind: 'relit', version: 1 }, 0), { refused: MIRROR_WORDS.kind });
+assert.deepEqual(mirroredMade({ kind: 'shell', version: 1, shell: {} }, 0), { refused: MIRROR_WORDS.shell });
 assert.deepEqual(mirroredMade({ kind: 'fracWall', version: 5, wall: { ...freeWall.wall, x1: 'long' } }, 0), { refused: MIRROR_WORDS.numbers });
 assert.deepEqual(mirroredMade({ kind: 'fracSlab', version: 1, slab: { x0: 0, x1: 96, y0: 0 } }, 1), { refused: MIRROR_WORDS.numbers });
 assert.throws(() => mirroredMade(oldWall, 3), RangeError);

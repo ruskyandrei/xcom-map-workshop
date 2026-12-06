@@ -369,5 +369,67 @@ class DonorLooks(unittest.TestCase):
         self.assertIn('measures it', str(caught.exception))
 
 
+
+SKIN = dict(look=dict(mesh='Pkg.Donor', material='Pkg.Materials.Hull'), map=dict(repeat=256))
+SHELL = dict(skins=[SKIN, SKIN], parts=[
+    dict(kind='sweep', path=dict(closed=False, points=[[0, 0, 0], [480, 0, 0]]),
+         profile=dict(closed=False, points=[[200, 0], [200, 150, dict(arc=0.4142, skin=1)], [-200, 150, dict(skin=0)], [-200, 0]]))])
+
+
+class Shells(unittest.TestCase):
+    def test_a_made_shape_is_a_section_a_skin(self):
+        meshes = generated.Meshes()
+        doc = gltf(meshes.shell(SHELL))
+        prims = doc['meshes'][0]['primitives']
+        self.assertEqual([p['extras']['materialSlot'] for p in prims], [0, 1])
+        # (the same numbers in another order are one file)
+        self.assertIs(meshes.shell(dict(parts=SHELL['parts'], skins=SHELL['skins'])), meshes.shell(SHELL))
+
+    def test_malformed_numbers_are_refused_with_their_code(self):
+        for bad in (None, {}, dict(SHELL, skins=[]), dict(SHELL, parts=[dict(kind='dome')])):
+            with self.assertRaises(generated.GeneratedError, msg=bad):
+                generated.Meshes().shell(bad)
+
+    def test_a_shape_made_as_several_meshes_is_drawn_whole(self):
+        import math
+        dense = [[50 * math.cos(math.pi * k / 300), 50 * math.sin(math.pi * k / 300)] for k in range(301)]
+        kerb = dict(kind='sweep', path=dict(closed=False, points=[[400 * k, 0, 0] for k in range(90)]),
+                    profile=dict(closed=False, points=dense))
+        big = dict(SHELL, parts=[kerb])
+        doc = gltf(generated.Meshes().shell(big))
+        n = sum(1 for m in doc['meshes'] for _ in m['primitives'])
+        self.assertGreaterEqual(n, 1)
+        # every mesh the Build makes of it is in the file: its triangles all there
+        accessors = doc['accessors']
+        tris = sum(accessors[p['indices']]['count'] // 3 for m in doc['meshes'] for p in m['primitives']
+                   if p['extras']['materialSlot'] == 0)       # (the kerb's own skin; the other slot holds nothing)
+        self.assertEqual(tris, sum(out['counts']['triangles'] for out in generated.made_shell.build_all(big)))
+
+    def test_a_lined_loft_with_an_opening_and_a_see_through_skin_is_drawn(self):
+        # (made shells plan, stage S5: the preview draws what the Build makes)
+        loft = dict(kind='loft', thickness=8, liningSkin=1, openings=[dict(s0=40, s1=120, t0=0, t1=60)],
+                    sections=[dict(at=[0, 0, 0], points=[[104, 0], [104, 80, dict(arc=1.0)], [-104, 80], [-104, 0]]),
+                              dict(at=[200, 0, 0], points=[[150, 0], [150, 20, dict(arc=0.6)], [-150, 20], [-150, 0]])])
+        numbers = dict(SHELL, skins=[SHELL['skins'][0], dict(SHELL['skins'][1], seeThrough='field')], parts=[loft])
+        doc = gltf(generated.Meshes().shell(numbers))
+        accessors = doc['accessors']
+        tris = sum(accessors[p['indices']]['count'] // 3 for m in doc['meshes'] for p in m['primitives'])
+        self.assertEqual(tris, generated.made_shell.build(numbers)['counts']['triangles'])
+
+    def test_a_made_ground_shape_is_drawn_with_its_paint(self):
+        # (a rough surface on a skin painted by slope: its corners' colours go with its mesh, as the Build writes them)
+        heights = [0.0 if (k % 7 in (0, 6) or k // 7 in (0, 6)) else 64.0 for k in range(49)]
+        surface = dict(kind='surface', outline=[[30, 30], [170, 30], [170, 170], [30, 170]], cell=32, rows=7, columns=7,
+                       heights=heights, z0=-8, rough=dict(seed=1, layers=[dict(grain=32, depth=2)]))
+        skin = dict(SKIN, map=dict(mode='box', repeat=256), paint=dict(level='ff59ffff', steep='ff1a40ff', wobble=0))
+        payload = generated.Meshes().shell(dict(role='ground', skins=[skin], parts=[surface]))
+        doc = gltf(payload)
+        (prim,) = doc['meshes'][0]['primitives']
+        self.assertIn('COLOR_0', prim['attributes'])
+        out = generated.made_shell.build(dict(role='ground', skins=[skin], parts=[surface]))
+        colours = {bytes(c) for c in out['mesh']['lods'][0]['colours']}
+        self.assertTrue({bytes.fromhex('ff59ffff'), bytes.fromhex('ff1a40ff')} <= colours, colours)
+
+
 if __name__ == '__main__':
     unittest.main()

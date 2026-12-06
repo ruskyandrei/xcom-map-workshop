@@ -228,6 +228,61 @@ that. A record need not carry it, and one it carries is accepted (as `uv_mapping
 the Build's is worked out again from the pose. An editor from before refuses these
 versions by their number; older versions are read and built as they were, and the page upgrades a piece to the free
 form when a size or its texture mapping is edited (`tools/viewer/web/made_free.js`).
+Since 4 December 2026 (the made shells plan) a made piece's `generated` may be a made shape: `{kind: "shell",
+version: 1, shell: {role, skins, parts, collision, light, tolerance}}` on a copy of a plain piece (an
+`XComLevelActor`, `StaticMeshActor` or `XComOpacityFadeLevelActor`, as a ground shape's): its parts (`sweep`, a
+profile along a path; `plate`, an outline with holes between two heights) in the record's frame, each skin a slot
+(`look: {mesh, material}` naming the material, `map` how its texture lies), `tools/bake/made_shell.py` saying what
+every field means. Its numbers are held to the shape's own limits (`made_shell.LIMITS`: 9 deep, 64 parts, 512 points a
+line, 16,384 heights a surface, 32,768 values in all) by the compiler (`made_edits.shell_valid`, code `shell-limit`
+with the limit's name) and by the prefab's check alike (`tools/viewer/prefabs.py` `check_shell`), a prefab's made
+numbers otherwise bounded as before; neither schema changes. The page asks for its mesh by `POST
+/generated/shell.glb` with `{shell}` as the body, and for the materials its skins name that it has none of by `POST
+/library/materials.json` with `{package, names}` (the look's `map`, else the open map, and the materials' paths:
+`tools/viewer/library.py` `materials`), so a skin is drawn in its own material whether or not a piece of its map is
+placed. A made shape doesn't break (`blasts` refused) and is made at
+scale 1; its flags are its role's (`piece_flags.MADE_SHELL`: a structure blocks walking, gives cover and blocks
+sight and is no floor), the record's own `flags` over them. An editor from before refuses the kind by its name.
+
+Stage S3 (4 December 2026) adds, in version 1: the `turn` part (a profile in (r, z) turned about the part's z axis
+between `from` and `to` degrees, its ends `open` or `flat` where it is not turned all the way round); a path point's
+`corner: "round"` with its `radius` (an arc tangent to both runs, smooth along it); a sweep's end `{turn: degrees}`
+(the profile's half on the right of u = 0 turned outward about the line u = 0, the profile its own mirror). A shape too
+large for one mesh (65,535 vertices, or a lightmap over 1,024 texels a side) is made by the compiler as copies
+`<actor>_part<k>`, each with `shell.cut: [k, n]` (the k-th of n meshes, from 0): the compiler's own field, refused in
+a record (`malformed`, `shape: "cut"`).
+
+Stage S4 (4 December 2026) adds, in version 1: an open sweep path's first or last point may carry `plane: [nx, ny,
+nz]`, the normal of a plane through that point (in the record's frame) that the sweep's end is cut by, its flat end
+lying in it (an end met to a wall's face at a slant: `tools/shapes/fit.py` `meet`). It is refused (`shape:
+"plane"`) on a closed path, on a middle point, with a zero or non-numeric normal, with a turned end, or within 3
+degrees of lying along the run. A rounded corner whose arc takes a whole run now ends on that run's point as one
+point (before, a run of no length was left there, which folded the sweep).
+
+Stage S5 (4 December 2026) adds, in version 1: the `loft` part (`sections`: two to 128 profiles of one point count,
+each `{at, turn, scale, points, crease}` placed in the part's frame, u along the section's own y and v along its z,
+the first section's options every section's and a later one's own `arc` alone; `closed`, `sides`, `thickness`,
+`liningSkin`, `edgeSkin`, `ends` (`open` or `flat`), `endSkin`, `openings`); a profile's `thickness` (sides 1) with
+`liningSkin` and `edgeSkin`, on a sweep's or turn's profile and on a loft; a sweep's, turn's or loft's `openings:
+[{s0, s1, t0, t1}]` (s along the surface as its texture runs, t up the profile from its first point), refused where
+they overlap, overflow or reach a flat or turned end (`malformed`, `shape: "opening"`); and a skin's `seeThrough`,
+`"glass"` (the record's sight off) or `"field"` (its walking, cover, sight and mouse off), the record's own `flags`
+over them (`piece_flags.MADE_SHELL.seeThrough`, in the page's contract as `madeShell.seeThrough`). The compiler notes
+`shell-see-through` (with `seeThrough`, the kinds) and `shell-openings-solid` (openings whose collision is solid, so
+units don't pass them). `tools/bake/made_shell_loft.py`, `made_shell_opening.py` and `made_shell_profile.py` say what
+every field means.
+Stage S6 (4 December 2026, the ground role) adds, in version 1: the `surface` part (`outline`, `cell` 24 to 48,
+`rows`, `columns`, `heights` as one row of rows x columns numbers row by row, `z0`, `edge` [[out, down] ...],
+`skin`, `edgeSkin`: `tools/bake/made_shell_surface.py`); any part's `rough` (`{seed, layers: [{grain, depth}],
+shading, level: [{outline, z0?, z1?}]}`: `made_shell_rough.py`); a skin's map mode `box` and its `paint` (`{level,
+steep, from, to, seed, wobble, grain, edge?: {colour, z, blend}}`: `made_shell_skin.py`); collision mode `land`
+(`made_shell_land.py`), which a shape of the ground role takes when its collision names no mode. The compiler notes a
+painted skin whose material mixes nothing by painted colour and a ground skin whose material does but has no paint
+(`shell-paint`, from the paint catalogue `tools/bake/looks/paint.json`), and a rough ground part with no level area
+whose pattern may lift its drawn top off its collision past check P10's 4 units or tilt it past 10 degrees
+(`shell-rough-top`). A surface counts toward `heights` (16,384 a surface). A ground shape's mesh bounds take its
+collision in (the game's occupancy step passes over a flat, narrow mesh: a top drawn alone over its solid would
+leave the tiles under it floors of their own).
 
 ```json
 {

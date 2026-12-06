@@ -98,6 +98,7 @@ import { createPieceStatus } from './piece_status.js';
 import { holdModals, releaseAfterChange } from './modal.js';
 import { ask, call, sendPng } from './api.js';
 import { isFree } from './made_free.js';
+import { postedMeshes } from './made_shells.js';
 import { moveWords, typedStep } from './snap_steps.js';
 import { recall, remember } from './storage.js';
 import { segButton, segmented } from './dom_words.js';
@@ -199,7 +200,8 @@ world.add(volumeLayer);
 const cutMaterials = new Map();
 const helperMaterial = new THREE.MeshBasicMaterial({color:0x59d5df,wireframe:true,transparent:true,opacity:0.65,depthWrite:false});
 const textureLoader = new THREE.TextureLoader();
-const gltfLoader = new GLTFLoader();
+// (a made shape's mesh is asked for by POST, its numbers the body: made_shells.js)
+const gltfLoader = postedMeshes(new GLTFLoader(), () => data.meshes);
 // (A streamed piece, isStream, the original a piece is, fromOf, and a map's own piece's key in a project, sourceKey:
 // piece_records.js.)
 // The looks made walls, slabs and ground shapes can take (custom geometry plan, M4: looks.js), read once; a project
@@ -303,7 +305,7 @@ function sceneChanged() { touchShadows(); setLiveCache(null); setEffectsDirty(tr
 // piece's or an effect's template, the templates a project's records name, and what such a piece costs and
 // says.
 const { assetUrl, bakeNote, effectTemplate, foreignCost, foreignNote, isForeignTarget, libraryTemplate,
-        loadForeignTemplates, readEffectRecords, readLibraryRecords, recordId } = createLibraryTemplates({
+        loadForeignTemplates, loadSkinMaterials, readEffectRecords, readLibraryRecords, recordId, shellsOf } = createLibraryTemplates({
   boundsOf, buildRoot, foreignAssemblies,
   // (made further down: called through, since they are not made yet while this runs)
   collisionMesh: c => collisionMesh(c), effectSource: rec => effectSource(rec),
@@ -408,8 +410,10 @@ const SESSION = uuid();
 const { applyState, changes, editState, projectNote } = createDocumentState({
   $, actorPose, addLightRoots, addRoots, addedLightOf, addedObject, applyLightRecord, baseMatrix, buildRoots,
   clearLightEdits, cloneGroups, editChanged, gizmo, lightEdited, lightState, liveMembers,
-  // (and the donors of the looks made walls' faces show: made_looks_wiring.js, made further down, called through)
-  loadForeignTemplates: async (added, progress) => [...await loadForeignTemplates(added, progress), ...await loadFaceTemplates(added)],
+  // (and the donors of the looks made walls' faces show: made_looks_wiring.js, made further down, called through; and
+  // the materials made shapes' skins name: library_templates.js loadSkinMaterials)
+  loadForeignTemplates: async (added, progress) => [...await loadForeignTemplates(added, progress), ...await loadFaceTemplates(added),
+                                                    ...await loadSkinMaterials(shellsOf(added))],
   memberOf, movedMatrix, removeRoots, sceneChanged, templateFor,
   // (made with the map grid, further down: called through, since they are not made yet while this runs)
   ownSize: () => ownSize(), setStage: next => setStage(next),
@@ -479,9 +483,9 @@ const { applyPrefabDocument, builderBounds, builderDocument, builderKey, builder
 const { choosePrefab, drawPrefabPictures, prefabClip, prefabPlacementProblem, prefabRecords, savePrefab,
         showPrefabDialog } = createPrefabPlace({
   $, BUSY_PIECES, actorPose, assetUrl, banner, builderRecords, busy, busyPaint, busyStart, effectTemplate,
-  flashHint, ghostEdges, ghostLine, gltfLoader, goTo, isForeignTarget, libraryTemplate, lightPose, lightsBlocked, madeShape,
-  memberOf, movedMatrix, nextFrame, physicalBox, readEffectRecords, readLibraryRecords, recipeLight, recordId,
-  rootName, saveBuilder, selectionGroup, templateFor, track, withStorableCone,
+  flashHint, ghostEdges, ghostLine, gltfLoader, goTo, isForeignTarget, libraryTemplate, lightPose, lightsBlocked, loadSkinMaterials,
+  madeShape, memberOf, movedMatrix, nextFrame, physicalBox, readEffectRecords, readLibraryRecords, recipeLight, recordId,
+  rootName, saveBuilder, selectionGroup, shellsOf, templateFor, track, withStorableCone,
   // (made with the selection, further down: called through, since they are not made yet while this runs)
   copyable: () => copyable(), gridNow: root => gridNow(root),
   // (made with the cover blocks, the Effects view and the clipboard, further down: called through, since they are not

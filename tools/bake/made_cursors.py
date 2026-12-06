@@ -407,6 +407,11 @@ def build_slabs(p, records, copies):
     by_label = {c.get('label'): c for c in copies}
     out, corner = [], None
     for r in records:
+        if r['kind'] == 'shell' and is_deck(by_label.get(r['label'])):
+            # (a made shape that is a floor, a deck: its box, made_shells plan 6.5)
+            b = r['box']
+            out.append(dict(box=[b[0], b[2], b[4], b[1], b[3], b[5]], label=r['label']))
+            continue
         if r['kind'] != 'fracSlab':
             continue
         b, c = r['box'], by_label.get(r['label'])
@@ -420,6 +425,16 @@ def build_slabs(p, records, copies):
         else:
             out.append(dict(box=[b[0], b[2], b[4], b[1], b[3], b[5]], label=r['label']))
     return out
+
+
+def is_deck(copy):
+    """Whether a made shape's copy (the native edit's, or the compiler's) is a deck: a structure whose record turns
+    its floor on (a structure is no floor by default: piece_flags.MADE_SHELL), so it brings cursor floors of its own
+    over its box as a made floor does (made shells plan, 6.4, 6.5)."""
+    if not copy or (copy.get('generated') or {}).get('kind') != 'shell':
+        return False
+    shell = copy['generated'].get('shell') or {}
+    return shell.get('role', 'structure') == 'structure' and (copy.get('flags') or {}).get('floor') is True
 
 
 def build_areas(buildings):

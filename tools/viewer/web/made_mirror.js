@@ -63,6 +63,7 @@ const RINGS = [7, 8, 6, 3];
 export const MIRROR_WORDS = Object.freeze({
   kind: 'Only a wall, floor, roof or ground shape made from numbers is mirrored in its numbers',
   numbers: 'Its numbers are not ones the editor makes, so it is not mirrored',
+  shell: 'A made shape is not mirrored here: the script that makes it mirrors its numbers',
   wallUp: 'A made wall is not turned upside down: its look has a bottom and a top',
   slabUp: 'A made floor or roof is not turned upside down: its look draws its top and its underside differently',
   rampAlong: 'A ramp is not mirrored along its slope, which always rises toward its far end: turn it round instead',
@@ -89,6 +90,8 @@ const wrapped = t => { const r = ((t % 360) + 360) % 360; return r > 180 ? r - 3
  *  F·A·D·T(shift)·H. */
 export function mirroredMade(generated, axis, { seedPoints = null, halfTurn = false } = {}) {
   if (![0, 1, 2].includes(axis)) throw new RangeError(`a mirror's axis is 0, 1 or 2 (it has ${axis})`);
+  // (a made shape, kind 'shell', is a script's: made_shells.js)
+  if (generated?.kind === 'shell') return { refused: MIRROR_WORDS.shell };
   const key = KEY[generated?.kind], n = key ? generated[key] : null;
   if (!n || typeof n !== 'object') return { refused: MIRROR_WORDS.kind };
   const free = isFree(generated);

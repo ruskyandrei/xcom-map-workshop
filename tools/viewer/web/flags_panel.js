@@ -66,7 +66,7 @@ export function createFlagsPanel({ $, allBuildings, boxOf, gizmo, ownSize, selec
   // made a level piece that collides, 19 November 2026: flags on made pieces).
   function flagSource(o) {
     const kind = o.added?.generated?.kind;
-    return kind && o.pieceFlags ? madeFlags(flagContract(), o.actorClass, o.pieceFlags, kind) : [o.actorClass, o.pieceFlags];
+    return kind && o.pieceFlags ? madeFlags(flagContract(), o.actorClass, o.pieceFlags, kind, o.added?.generated?.shell) : [o.actorClass, o.pieceFlags];
   }
   // Whether the Build's floor for low scenery reaches a piece where it stands (F-100; piece_flags.js lowScenery says
   // which pieces it gives collision): a copy or a moved piece in the tile grid as the project has it

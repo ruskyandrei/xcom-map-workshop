@@ -27,7 +27,11 @@ put at its place, joined into one mesh with the same sections.
 A made wall, floor or roof built broken (B5: its blasts, made_blasts) is drawn with the fragments its blasts knock out
 left out: ?blasts=<its blasts as JSON> beside its numbers. A made wall's numbers may hold its posts (the holding floors
 plan, Part D: `posts`, the strips at its joints the page works out as the compiler does, walls.js madeWallPosts): its
-cells are cut at them as the Build cuts them, and a blast leaves them standing."""
+cells are cut at them as the Build cuts them, and a blast leaves them standing.
+
+A made shape (kind 'shell': tools/bake/made_shell.py, the made shells plan) is asked for by POST /generated/shell.glb
+with {shell: <its numbers>} as the body (its numbers can pass what a request line holds), a section a skin in its
+skins' order."""
 from collections import OrderedDict
 import json
 import math
@@ -44,6 +48,7 @@ import frac_wall  # noqa: E402
 import ground as ground_shapes  # noqa: E402
 import looks  # noqa: E402
 import made_blasts  # noqa: E402
+import made_shell  # noqa: E402
 import made_split  # noqa: E402
 from mesh import write_glb  # noqa: E402
 import wall_profile  # noqa: E402
@@ -469,6 +474,22 @@ class Meshes:
         built, sections = with_recipe('ground', shape)
         return self.made(key, lambda: [(ground_shapes.build(built), (0.0, 0.0, 0.0), [])], sections or GROUND_SLOTS,
                          'ground shape')
+
+    def shell(self, numbers):
+        """The GLB of the made shape whose numbers are `numbers` (made shells plan: the request's body, already
+        parsed), a section a skin in order."""
+        try:
+            made_shell.check(numbers)
+        except made_shell.ShellError as error:
+            raise GeneratedError('%s (%s)' % (error, error.code))
+        key = 'shell:' + made_shell.canonical(numbers)
+        with self.lock:
+            if key in self.kept:
+                self.kept.move_to_end(key)
+                return self.kept[key]
+        # (a shape too large for one mesh is drawn as all the meshes the Build makes of it: made_shell.build_all)
+        return self.made(key, lambda: [(out, (0.0, 0.0, 0.0), []) for out in made_shell.build_all(numbers)],
+                         len(numbers['skins']), 'made shape')
 
     def ground_corners(self, text):
         """A rock's points and corners (ground.rock_corners) for the editor's blue dots: {points: [[x, y, z]],

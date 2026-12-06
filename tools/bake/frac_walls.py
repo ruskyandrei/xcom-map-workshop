@@ -63,6 +63,15 @@ columns moved by move_columns), then add_walls changes it:
                    (unscale): the shape is made in world units, its look's repeat the one its donor's placing draws
                    (custom geometry plan, M4b item 5). A look given whole (ground_measure's recipe) carries its colour,
                    so the donor's paint is not passed to it;
+  kind 'shell'     dict(kind, version 1, shell: made_shell.py's numbers): a made shape (made shells plan) on a copy of
+                   one of the game's plain pieces, made as a ground shape is (a plain static mesh by made_shell.build,
+                   at scale 1, retyped as a ground shape's copy), with a section for each of its skins, its
+                   component's Materials the skins' materials (shell_materials: found in the map by their path, or
+                   brought from the skin's map when the Build staged them), its body setup the shape's own collision
+                   (made_shell.solids: thin pieces behind its surface, or as its mode says), and its mesh saving
+                   UseSimpleLineCollision and UseSimpleBoxCollision true whatever its donor's (made shells plan, 6.3:
+                   with either false the game would meet its drawn triangles for that kind of check, and the
+                   collision made for it would count for nothing); no columns (it doesn't break);
   kind 'relit'     the copy's mesh is the donor's, unchanged: it only goes to the relight lit from nothing, as a
                    generated wall is (a reference beside one, in the same light).
 
@@ -101,6 +110,7 @@ import frac_wall  # noqa: E402
 import ground  # noqa: E402
 import gen_mesh  # noqa: E402
 import looks  # noqa: E402
+import made_shell  # noqa: E402
 import native_fields  # noqa: E402
 import wall_faces  # noqa: E402
 from package import FormatError, Reader  # noqa: E402
@@ -108,11 +118,13 @@ import props as legacy_props  # noqa: E402
 
 PACKAGE = 'XComMapEdGeo'
 CUT_PACKAGE = 'XComMapEdCut'    # the map's own meshes copied with a broken piece's hole cut in (cut_copy, F-139)
-KINDS = ('fracWall', 'fracSlab', 'ground', 'relit')
+KINDS = ('fracWall', 'fracSlab', 'ground', 'shell', 'relit')
 MADE = ('fracWall', 'fracSlab')     # the fracturing kinds made from numbers (their own mesh and columns)
+PLAIN = ('ground', 'shell')         # the kinds made as a plain static mesh on a plain piece (no columns)
+SHELL_VERSIONS = (1,)               # a made shape's request (made shells plan, 3.3)
 # the kinds whose copy stands at scale 1 whatever its donor's (their numbers and looks are in world units: the editor
 # draws them so, custom geometry plan M4b item 5)
-UNSCALED = ('fracWall', 'fracSlab', 'ground')
+UNSCALED = ('fracWall', 'fracSlab', 'ground', 'shell')
 # the classes a ground shape copies (plain pieces with a StaticMeshComponent, which the editor copies natively)
 GROUND_CLASSES = ('XComLevelActor', 'StaticMeshActor', 'XComOpacityFadeLevelActor')
 # the request's versions: 1, a wall's numbers; 2 (custom geometry plan, M3 item 2 and M4 item 1), with its end styles
@@ -137,6 +149,12 @@ def check(generated):
     """The copy's `generated` request, checked: dict(kind, version, wall) or ValueError."""
     if not isinstance(generated, dict) or generated.get('kind') not in KINDS:
         raise ValueError('a generated piece of an unknown kind: %r' % (generated,))
+    if generated['kind'] == 'shell':
+        if generated.get('version') not in SHELL_VERSIONS:
+            raise ValueError('a made shape of request version %r (this Build knows %s)'
+                             % (generated.get('version'), ' and '.join(map(str, SHELL_VERSIONS))))
+        made_shell.check(generated.get('shell'))
+        return generated
     if generated.get('version', 1) not in VERSIONS:
         raise ValueError('generated wall request version %r (this Build knows %s)'
                          % (generated.get('version'), ' and '.join(map(str, VERSIONS))))
@@ -242,9 +260,11 @@ def wall_box(p, actor, location, rotation, generated):
     """The world box a generated copy stands in (its tiles are seeded and rebuilt over it): the generated wall's,
     or for 'relit' the donor's own box at the copy's pose (None: let the caller work it out as for any copy)."""
     kind = generated.get('kind')
-    if kind not in MADE and kind != 'ground':
+    if kind not in MADE and kind not in PLAIN:
         return None
     comp = mesh_component(p, actor)
+    if kind == 'shell':
+        return world_box(made_shell.local_box(generated['shell']), piece_matrix(p, comp, location, rotation, kind))
     generated = looks.resolved(generated, p, p.name(actor))
     box = (local_box(generated['wall']) if kind == 'fracWall' else frac_slab.local_box(generated['slab']) if kind == 'fracSlab'
            else ground.local_box(generated['ground']))
@@ -338,9 +358,9 @@ def mesh_component(p, actor):
 
 
 def donor_component(p, actor, kind):
-    """The component of the donor `actor` whose mesh a generated copy of `kind` takes or makes: a ground shape's
-    StaticMeshComponent, the others' FracturedStaticMeshComponent (0 where it saves none)."""
-    return p.own(actor, 'StaticMeshComponent' if kind == 'ground' else 'FracturedStaticMeshComponent') or 0
+    """The component of the donor `actor` whose mesh a generated copy of `kind` takes or makes: a ground shape's or
+    made shape's StaticMeshComponent, the others' FracturedStaticMeshComponent (0 where it saves none)."""
+    return p.own(actor, 'StaticMeshComponent' if kind in PLAIN else 'FracturedStaticMeshComponent') or 0
 
 
 def made_component(p, actor, generated):
@@ -1136,8 +1156,13 @@ def body_setup_boxes(g, boxes, spec):
             + _tag(g, 'AggGeom', 'StructProperty', len(agg), 'KAggregateGeom') + agg + _none(g))
 
 
-def mesh_properties(g, p, donor_mesh, body):
-    """The generated mesh's tagged properties: the donor mesh's, its BodySetup the new one."""
+SIMPLE_COLLISION = ('UseSimpleRigidBodyCollision', 'UseSimpleLineCollision', 'UseSimpleBoxCollision')
+
+
+def mesh_properties(g, p, donor_mesh, body, simple=False):
+    """The generated mesh's tagged properties: the donor mesh's, its BodySetup the new one. `simple` (a made shape's,
+    made shells plan 6.3): the three simple-collision flags saved true whatever the donor mesh saves, so every trace
+    meets the shape's own collision and none its drawn triangles."""
     out = _tag(g, 'BodySetup', 'ObjectProperty', 4) + struct.pack('<i', body)
     for name in ('LightMapCoordinateIndex', 'LightMapResolution'):
         value = p.own(donor_mesh, name)
@@ -1145,11 +1170,53 @@ def mesh_properties(g, p, donor_mesh, body):
             value = 1       # (a made mesh's lightmap is its second channel, whatever channel the donor's is in)
         if value is not None:
             out += _tag(g, name, 'IntProperty', 4) + struct.pack('<i', int(value))
-    for name in ('UseSimpleRigidBodyCollision', 'UseSimpleLineCollision', 'UseSimpleBoxCollision'):
-        value = p.own(donor_mesh, name)
+    for name in SIMPLE_COLLISION:
+        value = True if simple else p.own(donor_mesh, name)
         if value is not None:
             out += _tag(g, name, 'BoolProperty', 0) + bytes([1 if value else 0])
     return out + _none(g)
+
+
+def shell_materials(p, shell, files=None, opened=None):
+    """A made shape's skins' materials as references of `p` (the map being grown's source), slot by slot: each skin's
+    look's material found by its path in the map, else in the map its look names (`files`: {map: its staged file},
+    transplant's; the material then brought into the staged map, so found there by path). ValueError for a material
+    that can't be found."""
+    out = []
+    for k, skin in enumerate(shell['skins']):
+        path = skin['look']['material']
+        found = _find_material(p, path)
+        if not found:
+            raise ValueError("skin %d's material %s is not in the map (its look's map %s was not staged)"
+                             % (k, path, skin['look'].get('map') or 'is not named'))
+        out.append(found)
+    return out
+
+
+def _find_material(p, path):
+    """A material's export or import in `p` by its path (package.group.name, any case), or 0."""
+    want = path.lower()
+    hit = p.by_name.get(path)
+    if hit:
+        return hit
+    named = list(p.by_name.items()) + [(p.name(-i), -i) for i in range(1, len(p.imports) + 1)]
+    for name, index in named:
+        if name.lower() == want and p.cls(index) in MATERIAL_CLASSES:
+            return index
+    # (a path without its package: the object's own path inside the map)
+    tail = want.split('.', 1)[1] if '.' in want else want
+    for name, index in named:
+        if (name.lower().endswith('.' + tail) or name.lower() == tail) and p.cls(index) in MATERIAL_CLASSES:
+            return index
+    return 0
+
+
+MATERIAL_CLASSES = ('Material', 'MaterialInstanceConstant', 'MaterialInstanceTimeVarying')
+
+
+def simple_flags(item):
+    """Whether a made shape's mesh saves the simple-collision flags true (every mode but 'none')."""
+    return made_shell.collision_mode(item['generated']['shell']) != 'none'
 
 
 def _package(g, p, names):
@@ -1384,11 +1451,13 @@ def add_walls(g, p, items, grid, bake=True):
     for item in items:
         original = item['original']
         # (a look named by its donor takes its recipe from the catalogue, or from measuring the donor here)
-        gen = item['resolved'] = check(looks.resolved(item['generated'], p, p.name(original)))
+        gen = item['resolved'] = check(item['generated'] if item['generated'].get('kind') == 'shell'
+                                       else looks.resolved(item['generated'], p, p.name(original)))
         comp_old = donor_component(p, original, gen['kind'])
-        if gen['kind'] == 'ground':
+        if gen['kind'] in PLAIN:
             if not comp_old or p.cls(original) not in GROUND_CLASSES:
-                raise ValueError('%s is no plain piece: a ground shape copies one (%s)' % (p.name(original), ', '.join(GROUND_CLASSES)))
+                raise ValueError('%s is no plain piece: a %s copies one (%s)' % (
+                    p.name(original), 'ground shape' if gen['kind'] == 'ground' else 'made shape', ', '.join(GROUND_CLASSES)))
         else:
             if not comp_old or p.cls(original) not in native_copy.FRACTURING:
                 raise ValueError('%s is no fracturing piece: a generated wall copies one' % p.name(original))
@@ -1405,6 +1474,13 @@ def add_walls(g, p, items, grid, bake=True):
             paint = None if isinstance(gen['ground'].get('look'), dict) else donor_paint(p, comp_old, template)
             out = ground.build(gen['ground'], template, colour=ground.dominant_colour(paint['colours'], template) if paint else None)
             built.append((item, comp_old, donor_mesh, template, out, ground.mesh_name(gen['ground'])))
+            continue
+        if gen['kind'] == 'shell':
+            # (a made shape: its skins' materials found before anything is written, so a missing one stops nothing
+            # half made)
+            item['skinMaterials'] = shell_materials(p, gen['shell'])
+            out = made_shell.build(gen['shell'], template)
+            built.append((item, comp_old, donor_mesh, template, out, made_shell.mesh_name(gen['shell'])))
             continue
         if gen['kind'] == 'fracSlab':
             # (one that holds in battle saves its fragments not destroyable, a mesh of its own name: B1's L2)
@@ -1425,7 +1501,8 @@ def add_walls(g, p, items, grid, bake=True):
         body_old = p.own(donor_mesh, 'BodySetup') or gen_mesh.read(p, donor_mesh)['bodySetup']
         index = len(g.entries) + 1
         mesh = dict(out['mesh'], bodySetup=index + 1)
-        head = struct.pack('<i', net) + mesh_properties(g, p, donor_mesh, index + 1)
+        simple = item['generated'].get('kind') == 'shell' and made_shell.collision_mode(item['generated']['shell']) != 'none'
+        head = struct.pack('<i', net) + mesh_properties(g, p, donor_mesh, index + 1, simple=simple)
         data = head + gen_mesh.write(mesh, g.next_offset() + len(head))
         if g.add_export(donor_mesh, data, number=0, name_index=g.name(name)) != index:
             raise RuntimeError('the generated mesh did not get the planned index')
@@ -1439,7 +1516,8 @@ def add_walls(g, p, items, grid, bake=True):
         info = item['info']
         comp_new = info['mapping'][comp_old]
         is_wall = item['generated']['kind'] == 'fracWall'
-        plain = item['generated']['kind'] == 'ground'
+        plain = item['generated']['kind'] in PLAIN
+        is_shell = item['generated']['kind'] == 'shell'
         matrix = piece_matrix(p, comp_old, item['location'], item['rotation'], item['generated']['kind'])
         if item['generated']['kind'] in UNSCALED and donor_scale(p, comp_old) is not None:
             unscale(g, p, item['original'], info['actor'], comp_old, comp_new)
@@ -1457,8 +1535,10 @@ def add_walls(g, p, items, grid, bake=True):
         wall_box = [v for k in range(3) for v in (lo[k], hi[k])]
         shadow, sm = None, None
         if bake:
-            atlas = atlas_size(p, comp_old)
-            # (at its donor's density, as before; its own textures are no larger than the game's largest, its ring in)
+            # (at its donor's density, as before; its own textures are no larger than the game's largest, its ring in;
+            # a made shape at its own density: its donor is any plain piece, often a stage's plate of a small atlas,
+            # which would squeeze a large shape's lightmap to a few texels, F-310)
+            atlas = None if is_shell else atlas_size(p, comp_old)
             out['lightmapRect'] = fit_rect(fit_rect(out['lightmapRect'], atlas), (OWN_MAX - 2, OWN_MAX - 2))
             light = own_light(g, p, comp_old, out['lightmapRect'])
             if dominant and dominant['source']:
@@ -1476,6 +1556,13 @@ def add_walls(g, p, items, grid, bake=True):
         gone = item.get('gone') or []
         g.relocate(comp_new, component_data(g, walker, p, comp_old, comp_new, made[name], out, paint, matrix, light,
                                             shadow, plain=plain, gone=gone, faces=faces))
+        if is_shell:
+            # (a made shape's Materials: its skins', slot by slot)
+            import native_copy
+            ec = p.exports[comp_old - 1]
+            g.relocate(comp_new, bytes(native_copy.set_object_array(
+                walker, g, bytearray(g.export_data(comp_new)), legacy_props.props_start(p.data, ec, p.names) - ec['off'],
+                'Materials', item['skinMaterials'])))
         if faces:
             # (its Materials: its donor's, then each face look's donor's, slot by slot: wall_faces.materials_list)
             import native_copy
@@ -1500,10 +1587,13 @@ def add_walls(g, p, items, grid, bake=True):
             g.relocate(comp_new, allow_chunk_removal(g, walker, g.export_data(comp_new),
                                                      legacy_props.props_start(p.data, ec, p.names) - ec['off'], keep=set_to))
         if plain:
-            records.append(dict(kind='ground', copy=info['actor'], original=item['original'], openings=[], group=0, retyped=retyped,
+            records.append(dict(kind=item['generated']['kind'], copy=info['actor'], original=item['original'], openings=[],
+                                group=0, retyped=retyped,
                                 label=item.get('label'), mesh=made[name], meshName=name, bodySetup=made[name] + 1,
                                 fragments=0, vertices=out['counts']['vertices'], triangles=out['counts']['triangles'],
                                 solids=len(out['solids']), columns=0, painted=False, box=wall_box,
+                                **({'skins': len(item['skinMaterials']), 'simpleCollision': simple_flags(item),
+                                    'role': made_shell.role_of(item['generated']['shell'])} if is_shell else {}),
                                 lightmapRect=out['lightmapRect'],
                                 light=(None if light is None else dict(kind='rect', rect=light['rect']) if light['kind'] == 'rect'
                                        else dict(kind='even', piece=light['piece'], light=round(light['light'], 4))),

@@ -243,6 +243,18 @@ line, and its finding in the [findings register](research/findings-register.md) 
   boxes of every building, the added ones too.
 - **Finding.** [F-290](research/findings-register.md).
 
+### KB-55: A bush copied under another copy is warned of as a floor without standing room
+
+- **What happens.** The compile report warns that a copied bush, fern or rubble pile "has" another copy "less than
+  150 units over" its tiles, so they "won't be walked on". This happens when a copy hangs over it within 150, for
+  example a bush on a crest whose box reaches over a bush at the foot. The game's bushes and rubble give no floor and
+  block no one, so nothing in the game changes.
+- **Since.** The floor-headroom warning (F-71, November 2026).
+- **Workaround.** Read it as a note for such pieces, or keep the higher piece's box off the lower one's tile middles.
+- **Cause.** The compiler, and the page's added floors, take every copy 40 or less high as a floor unless a flag
+  edit turns its floor off. They never read the donor's own flags, which give these pieces no floor.
+- **Finding.** [F-314](research/findings-register.md).
+
 ### KB-56: Break by a made wall's doorway or window can take a piece out of its reach and leave one in it
 
 - **What happens.** Break on a made wall near one of its gaps (a doorway, a window) can knock out a piece of wall on
@@ -283,3 +295,26 @@ line, and its finding in the [findings register](research/findings-register.md) 
 - **Cause.** native_spawns.share_skyranger puts the kept Skyranger and its dust in each group's object list, but
   leaves the other groups' sound toggles as the map has them.
 - **Finding.** F-355 (read in the Skyranger branch's Codex review, its finding 13; not played).
+
+### KB-61: A made shape's roof can stay undrawn in the game
+
+- **What happens.** A made shape (a piece of kind `shell`, which a script writes) set as the roof of a made building,
+  listed on the upper floor alone, was not drawn in the battle at all: the rooms under it stood open to the sky from
+  every place the cursor was put, while its collision was there (the cursor stopped on its top). The editor drew it,
+  and hid and showed it with the floors as meant. Seen on one build, a ship made wholly of made shapes on the blank
+  stage; a made roof on another build (a corner block) drew and hid as meant.
+- **Since.** Made shapes (December 2026).
+- **Workaround.** None known. Look at a made roof in the game before relying on it.
+- **Cause.** Not known: whether the roof is built hidden or not drawn, and whether its floor list, the building's
+  boxes or the mesh is at fault, has not been read from the built map.
+- **Finding.** [F-315](research/findings-register.md).
+
+### KB-62: A copied power core gave no cover beside it
+
+- **What happens.** The game's power core (an XComCollectible filling four tiles) copied into a building gave cover 0
+  on two of its sides in the battle.
+- **Since.** Not known; seen in December 2026.
+- **Workaround.** Put a cover block where the core should give cover.
+- **Cause.** Not known: whether the game's own power core gives cover where its maps place it, or the copy lacks a
+  flag it needs, has not been read.
+- **Finding.** [F-316](research/findings-register.md).

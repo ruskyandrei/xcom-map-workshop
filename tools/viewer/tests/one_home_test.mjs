@@ -19,6 +19,7 @@ const ALLOWED = {
     'effects_wiring.js': [1, "the wave's range probe: one byte asked again for the server's words on a wave the browser could not play"],
     'loading.js': [1, "the scene's layout read with its progress (call reads an answer whole)"],
     'map_settings.js': [1, "the background sound's range probe: one byte asked again for the server's words on a wave the browser could not play"],
+    'made_shells.js': [1, "a made shape's mesh asked for with its numbers as a POST body (too long for an address), its bytes handed to the glTF loader"],
     'map_picture.js': [2, "the project's kept picture and a map's own picture, read as blobs"],
     'prefabs.js': [1, "a prefab's picture read as a blob, for its duplicate"],
     'scene_pieces.js': [1, "a texture file of the game's blocks (DDS) read as bytes for the GPU"],

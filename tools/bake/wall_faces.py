@@ -8,8 +8,11 @@ map), so the copy's Materials become the wall's own donor's followed by each fac
 
   face_donors(generated)            [dict(face, mesh, map, actor)] of a request's faces of another look
   foreign_donors(copies, map)       those of a native edit's copies whose donor is in another map than `map`
+  skin_donors(copies, map)          the made shapes' skins whose look names another map: [dict(map, material, copy)]
+                                    (made shells plan, section 5: brought as a wall face's look is)
   donor_materials(p, actor)         the donor actor's component's Materials (object references of `p`)
-  stage(dest, donors, cooked, ...)  their materials brought into the map being staged (transplant.py), each once
+  stage(dest, donors, cooked, ...)  their materials brought into the map being staged (transplant.py), each once: an
+                                    actor's every material, or the one a skin's look names
   face_inputs(p, item, built)       what frac_walls.add_walls needs of each face: its materials in `p`, its paint
 """
 from pathlib import Path
@@ -54,6 +57,19 @@ def foreign_donors(copies, map_name):
     return out
 
 
+def skin_donors(copies, map_name):
+    """The skins of the native edit's made shapes (`copies` whose request is {kind 'shell'}) whose look names another
+    map than `map_name` (made_shell.skin_looks): [dict(map, material, copy: the copy's actor)]. A skin's look names its
+    material through a game mesh of its map; that material is brought from there as a face look's are, so a made
+    shape builds in any map, not only one that already holds its materials."""
+    import made_shell
+    out = []
+    for c in copies or []:
+        for d in made_shell.skin_looks(c.get('generated'), map_name):
+            out.append(dict(d, copy=c.get('actor')))
+    return out
+
+
 def donor_component(p, actor):
     """The donor actor's (by name, in package `p`'s level) FracturedStaticMeshComponent: (actor export, component
     export). FaceError where it isn't there."""
@@ -71,11 +87,13 @@ def donor_materials(p, actor):
 
 
 def stage(dest, donors, cooked, schema, donor_class, donor_file):
-    """The materials of each face donor of another map (`donors`, foreign_donors') brought into the map `dest`
+    """The materials of each face donor of another map (`donors`, foreign_donors': every material of its actor) and of
+    each made shape's skin of another map (skin_donors': the material it names) brought into the map `dest`
     (transplant.Destination) grows, as assets with what they refer to, each once and only where the map has none of
     that path (transplant.bring with assets). `donor_class` and `donor_file` are transplant's Donor and donor_file.
-    Returns (report rows [dict(map, file, actors, materials, objectsBrought, objectsReused, bytes, brought)], {map: its
-    file})."""
+    Returns (report rows [dict(map, file, actors, skins (the materials skins named), materials, objectsBrought,
+    objectsReused, bytes, brought)], {map: its file})."""
+    import frac_walls
     import transplant
     rows, files = [], {}
     by_map = {}
@@ -87,7 +105,7 @@ def stage(dest, donors, cooked, schema, donor_class, donor_file):
         files[group[0]['map']] = str(path)
         donor = donor_class(path, schema)
         wanted = []
-        for actor in dict.fromkeys(d['actor'] for d in group):
+        for actor in dict.fromkeys(d['actor'] for d in group if d.get('actor')):
             try:
                 refs = donor_materials(donor.p, actor)
             except FaceError as error:
@@ -95,7 +113,15 @@ def stage(dest, donors, cooked, schema, donor_class, donor_file):
             for ref in refs:
                 if ref > 0 and ref not in wanted and dest.assets.get(donor.key(ref)) is None:
                     wanted.append(ref)
-        row = dict(map=path.stem, file=str(path), actors=sorted({d['actor'] for d in group}), materials=len(wanted),
+        for material in dict.fromkeys(d['material'] for d in group if d.get('material')):
+            ref = frac_walls._find_material(donor.p, material)
+            if not ref:
+                raise transplant.DonorError('donor-changed', '%s holds no material %s, which a made shape\'s skin names'
+                                            % (path.name, material))
+            if ref > 0 and ref not in wanted and dest.assets.get(donor.key(ref)) is None:
+                wanted.append(ref)
+        row = dict(map=path.stem, file=str(path), actors=sorted({d['actor'] for d in group if d.get('actor')}),
+                   skins=sorted({d['material'] for d in group if d.get('material')}), materials=len(wanted),
                    objectsBrought=0, objectsReused=0, bytes=0, brought=[])
         if wanted:
             r = transplant.bring(dest.g, dest, donor, wanted, assets=True)

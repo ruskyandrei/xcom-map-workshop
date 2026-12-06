@@ -12,6 +12,10 @@ Statuses:
 
 ## Open now
 
+- F-314 (4 December, the made shells S8 high ground's dressing, compile reports read offline): the compiler's
+  floor-headroom counts a thin copied bush or rubble pile as a floor and warns when another copy hangs within 150
+  over one of its tile middles. The game's bushes and rubble piles give no floor and block no one (KB-55). Not fixed;
+  a warning only, nothing is built differently.
 - F-293 (2 December, a user's report on a generated farm map, reproduced from its save): Long War v3's flank sync
   repeats line-check sight tests for every enemy pair when the squad has a squadsight soldier; 44 tall hay bales
   scattered in open ground more than doubled its cost and moves stuttered. Nothing to fix in the editor; the way round
@@ -4170,6 +4174,23 @@ quick build; the cursor lands on an arch and a soldier is sent onto it and along
 - **Now (16 November 2026):** turn **Mouse picks it** on for the pieces in the editor's Flags; the Build writes it on
   each piece, any class but a door (EXP-60 played it on the arches). `cursor_pick.py` is retired.
 
+### F-314: The compiler warns of floor taken from a copied bush, which gives no floor
+**Open** (4 December 2026: the made shells S8 high ground's second version; its compile reports and the donors'
+flags read offline. No game run.)
+- **Seen.** The high ground's generator put bushes and ferns 22 to 60 in from its crests and more at its feet. The
+  compile gave 40 floor-headroom warnings of the form "Bush_A_B's copy has Bush_B's copy less than 150 units over 1
+  of its tiles: the game gives no floor to a tile a soldier can't stand on, so they won't be walked on".
+- **Cause.** `floor_edits.added_floors` takes every copy no more than `FLOOR_THICK` (40) high as a floor, unless a
+  flag edit on the copy turns its floor off (`floorAfter`). A copy with no flag edit keeps its donor's flags, and the
+  rule never reads them. Bush_A_B (36 high), fernBig (40) and the RockPile pieces (11) are thin enough. Their flags
+  give them no floor: `bPathColliding` off, so the tile build's floor line passes them by (`tile_build.find_floor`),
+  and Floor off in the piece flags roles. A crest bush whose box hangs over a foot bush's tile middle therefore
+  raises a warning about a floor that is never there. The page's `selection.js` takes its added floors by the same
+  rule.
+- **What follows.** A warning only: the Build makes the same map either way. The fix would read the donor's floor
+  role for a copy with no flag edit, in both the compiler and the page (their added-floor cases are shared in
+  `tools/viewer/tests/added_floor_cases.json`). The S8 generator keeps its dressing clear of the rule instead.
+
 ## Damage and glass
 
 ### F-294: A made floor broke under a rocket from below and left a floor no one sees
@@ -7123,6 +7144,248 @@ and 98 deleted, read offline with [built-map-size.py](evidence/built-map-size.py
 - **Left.** The game's own blocks stay as they are (ours of them would be about 5% larger). zlib (in the
   executable) was not tried.
 
+## Made shapes (made shells plan)
+
+The audits behind the made shells plan's stage S0, read offline over the install's base maps with the scripts and
+dated JSON in `research/evidence/made-shells-*.py`; the whole account is [made-shells-audits.md](made-shells-audits.md).
+
+### F-295: The small scout's side shell is closed at its top; its dome's rim is the line a roof carries on from
+**Read** (4 December 2026; LSmallScout_River and the other small scout maps, `gen_mesh.read` and `tools/shapes/kit.py`;
+not played.)
+- **The shell.** `UFO_SmallScout.MeshesRev.SSWingStructRev` (XComDestructibleActor_15 and its mirror _16 on
+  LSmallScout_River) has three open edges, the outer skin's (1,260 long), the inner wall's (910) and the rim's end
+  (168); each is closed by the shell's own other faces within 4 to 8 units, or by the ground. Its top is no open edge
+  to build from.
+- **The dome.** `UFO_SmallScout.Meshes.SSRoof` (XComLevelActor_90) is an open sheet whose rim lies on the shells' outer
+  skin a little below their crest, 0.2 to 8.8 units off it (2.3 in the middle), for 525 units. From there it rises at
+  about 50 degrees for 30 units, then 36, 28, and 14 by 200 units in.
+- **The seam.** The dome restarts its texture at the rim (v 0.96 over skin near v 0.85) and the seam is hidden by the
+  rim's overlap, not by matching textures.
+- **What follows.** A made roof carried on from a side shell carries on from that rim line with the dome's first
+  stretch of profile, leaving the shell's crest and flap under it, as the game does (the plan's experiment E1).
+
+### F-296: The game's hull pieces are met by their simple collision only
+**Read** (4 December 2026; every mesh placed by the four ship kits and the 97 base maps' donor meshes; not played.)
+- No hull mesh of the small scout, large scout, abductor and supply ship kits saves `UseSimpleLineCollision` or
+  `UseSimpleBoxCollision` false, so a colliding hull piece is met by its convex hulls and boxes, for line traces and
+  swept boxes alike (F-83's reading of the flags). The one exception is the alien base's `alienIndusWallMain` (all
+  three false).
+- Of 3,035 donor meshes over the base maps, 30 save line and box false, most of them flat things on the ground.
+- **What follows.** A made shape saves both flags true whatever its donor's (made shells plan 6.3), so it is met as
+  the game's hulls are; experiment E2 tries a shape whose hulls and triangles differ.
+
+### F-297: No donor mesh is in every base map
+**Read** (4 December 2026; 61,831 placings of 3,035 meshes over the 97 base maps that the made ground rule would take
+as donors; not played.)
+- Every base map has donors for a made shape, but no one mesh is in all of them: three cover all by some placing (the
+  sky dome, LDKit2's 1x1x1 block and the construction kit's `CFloor_864`) and nine by plain placings.
+- **What follows.** A made shape's donor is taken from the map it is built into, a plain placing first (the prefab
+  test stage CB2_MP_Blank has 17 placings of `CFloor_864`, `XComLevelActor_1` first).
+
+### F-298: The game's large pieces carry 1 to about 20 collision elements
+**Read** (4 December 2026; the collision of every large piece in the ship kits and the high ground; not played.)
+- Ship hull pieces 1 to 19 (middle 1 to 3); one-piece roofs and ceilings 16 to 44; the high ground's plateau pieces 1
+  to 16 (middle 5, mostly boxes, not hulls); the blocking rocks 3 to 13; the branch ramps one hull each; other large
+  pieces at most 50.
+- **What follows.** The range a made shape's element count is set beside, and the counts experiment E7 tries (F-293
+  is why the count may matter).
+
+### F-299: The ships' hull materials are band sheets
+**Read** (4 December 2026; the UVs of the four ship kits' pieces by material; not played.)
+- On the roots ALIEN_Exterior, ALIEN_Base, ALIEN_Base_Tint and ALIEN_Base_NoLMSPC the hull materials are laid as strips
+  across v, repeating along a run every 280 to 380 units on the small scout (`UFOIndustrialTileComboScout`'s four bands:
+  v 0 to 0.254, 0.273 to 0.469, 0.500 to 0.691, 0.715 to 0.984). The kits' floors and glass tile instead.
+- Curved hull pieces sweep v without a break, so the bands found are clusters of use, not cut lines.
+- **What follows.** A made part carried on from a piece takes that piece's own v from its section; a band catalogue
+  is for a part that stands alone.
+
+### F-300: The game's tall and blocking rock pieces are scenery outside the tile grid
+**Read** (4 December 2026; audit A7, 1,903 placings of the high ground's 31 meshes on 28 of the 97 base maps,
+`research/evidence/made-shells-high-ground.py`; the account is [made-shells-ground-audits.md](made-shells-ground-audits.md);
+not played.)
+- All 52 tall pieces and 116 of the 117 blocking pieces lie wholly outside their map's tile grid, and so do a third of
+  the plateau and mud placings. Nothing in their flags keeps them from being stood on: they are out of reach.
+- **What follows.** A made ground shape meant as a backdrop takes the scenery role (collision none) or stands outside
+  the grid; one inside it is walked.
+
+### F-301: The game's one-level plateaus are climbed onto: the bake links their tops to their feet
+**Read** (4 December 2026; audit A7, the baked links of the 28 maps; which unit takes which link not read; not played.)
+- 4,273 ClimbOnto links (rise 44 to 85, median 64) lead onto plateau tops and 1,506 onto mud tops; 2,266 JumpUp and
+  2,262 WallClimb links (rise 79 to 256, median 128) onto two-level ones; 702 plain. 513 of the 968 plateaus are
+  reached by a typed link. The branch ramps take 1,550 plain links up onto their tiles (rise 24 to 80) and 285 off
+  them onto plateau tops.
+- **What follows.** As F-129 found for a made block a storey high, a made top one level high is climbed onto as the
+  game's are; a top meant to be reached by its ramp alone has to be higher, or kept from the climb (experiment E11).
+
+### F-302: The game's ground is drawn up to about 10 units off its collision at tile middles
+**Read** (4 December 2026; audit A7, the plateau pieces' drawn tops against their hulls and the baked floor; not
+played.)
+- The baked floor is the collision's top (median 0.0, more than 4 units off on 3.6% of tiles), while the drawn top is
+  more than 4 units off the collision at 37% of plateau tile middles (25% at scale 1; Piece02 on 42% of its standable
+  ground). The plateaus collide by about 5 hulls each (3 to 11), all with both simple-collision switches on (F-296).
+- **What follows.** The made shells plan's limit P10 (drawn ground within 4 of its collision) is stricter than the
+  game's own pieces.
+
+### F-303: A branch ramp's drawn surface lies 3 to 12 units off its single hull
+**Read** (4 December 2026; audit A7; not played.)
+- BranchRamp_A, B and C each collide by one convex hull; the drawn walking line is 3 units over it (A: 14.5 degrees,
+  232 long, 60 high, 1.9 tiles clear), 12 over (B: 9.5 degrees, 571, 96, 1.7 tiles) and 6 under (C: 20.8 degrees,
+  416, 158, 2.1 tiles). 78% of their tiles carry the sloped flag and none has cover.
+- **What follows.** The grades, widths and flags a made ramp along a rise is set beside.
+
+### F-304: The high ground's faces carry their own UVs at the top's density
+**Read** (4 December 2026; audit A7; not played.)
+- Tops are mapped from above on Piece02 to 05 (76 to 91% of their top area); Piece01, 07, 08 and 09 have no top
+  mapped so. Faces are mapped neither from above nor as a box, at the same units a repeat as the top (Piece03: 260 on
+  top, 261 on faces), stretched 1.1 to 1.2.
+- **What follows.** A made rise maps its tops flat and its faces along the face, at one density.
+
+### F-305: RockPlateaus_Ground draws rock on faces and grass on tops from one instance; no forest ground instance draws its Rock layer
+**Read** (4 December 2026; audit A8, the material instances the high ground draws with and their shaders' programs,
+the painted colours of 958 placings on 21 maps; `research/evidence/made-shells-paint.py`, catalogue
+`tools/bake/looks/paint.json`; not played.) Extends F-167.
+- The ENV_ForestGround family (RockPlateaus_Ground, its CherryBlossom, StoneyPlateaus_Ground, RockPlateaus_Mud,
+  RocksRiver_VertPaint) takes Dirt as its base, mixes Grass in by saturate(2 R - Dirt.a) and Leaves by
+  saturate(Leaves.a G), on one UV channel. Its Rock_DifNrm switch is off on all five, so their Rock texture is never
+  sampled.
+- RockPlateaus_Ground's Dirt layer holds a rock texture (RockA_DIFF): its painted colour gives rock 0.11 of the colour
+  on level ground and 0.55 to 0.57 on faces, grass 0.77 on level ground. A layer's name says nothing of its texture
+  (RocksRiver_VertPaint's Grass is a mud).
+- SnowForestGround takes rock as its base, snow ground by red and snow by smoothstep(G Top.a); GroundForest_Dirt has
+  the same structure. TreeBark_A, TreeSplinter_A, GroundForestDirt_A and RiverMud_A_DIF are single textures.
+- **What follows.** Rock on a made rise's faces under grass comes from RockPlateaus_Ground by red near 1 on level
+  ground and 0.3 or lower on faces; experiment E12 tries it beside RocksRiver_VertPaint.
+
+### F-306: The cliff kit mixes its layers by a mask on the lightmap channel, not by paint
+**Read** (4 December 2026; audit A8; not played.)
+- ENV_TerrainCliffKit (rockBlockingPlateform1 to 3, RockPlateauMud_TallPiece_02, RockC) lays its grass by
+  BlendZ_Mask read on UV 1, the lightmap channel of those meshes, and needs two UV channels.
+- **What follows.** A made mesh's second channel is its lightmap's, so the kit's mask can't be reused on it.
+
+### F-307: A made shape copied from a hidden donor was hidden in the battle
+**Verified** (4 December 2026: EXP-111's first map, readback `getall XComLevelActor bHidden`; its second map
+after the fix.)
+- **Seen.** On the S0 join's prefab test none of the three made shapes was drawn, neither the roof, the probe nor
+  the vault. Their actors read `bHidden = True`, and so did the blank stage's own floor plates; the shapes' collision
+  still bent the move range round them.
+- **Cause.** A made shape is written on a copy of a plain piece. The blank stage hides its floor plates, which is
+  where the shapes took their donor (CB2_MP_Blank `XComLevelActor_1`), and the copy kept its donor's `bHidden`.
+- **Fix** ([native_copy.py](../tools/bake/native_copy.py) `show_copy`): a made shape's or ground shape's copy is
+  written shown, whatever its donor was. On the second map every made shape's actor read `bHidden = False` and drew.
+
+### F-308: The battle meets a made shape's collision pieces, not its drawn triangles
+**Verified** (4 December 2026: EXP-111, the probe on the first map, its panel drawn on the second.)
+- **Seen.** Three places, each made to tell the two apart:
+  - A panel with no collision, drawn on the second map. A soldier walked straight through it with no cover
+    (`m_bInCover` False, value 0), and an alien behind it was shot at 100 per cent.
+  - A box of collision with nothing drawn. A soldier beside it had cover 50 on its side (flags 0x101), the path
+    went round it, and an alien behind it was not offered as a target.
+  - A vault with its collision. It was walked into by its open end, and from inside the path went out by that end
+    rather than through a side; there was cover 50 inside along both walls.
+- **What follows.** A made shape's collision pieces are what moves, cover and sight meet; its drawn triangles count
+  for nothing there. A shape's hull must follow what is drawn, as the play checks' P4 measures, and F-296's
+  simple-collision rule holds for made shapes too.
+
+### F-309: A path given by its points shaded in flat facets along it
+**Fixed** (4 December 2026: EXP-111's second map, E1c; not played again.)
+- **Seen.** The made roof follows the scout's rim, a path of 30-odd points along a curve. It was lit in hard facets
+  across the path, one tone to each run, with the highlight filling whole facets. The shell's skin beside it shaded
+  smoothly.
+- **Cause.** Every path point not rounded was a mitre (a crease): each run kept its own normals and its own lightmap
+  chart. A profile's points, by contrast, are smooth where the line turns by 30 degrees or less.
+- **Fix** ([made_shell_sweep.py](../tools/bake/made_shell_sweep.py)): a path point left without a corner is smooth
+  where the path turns by 30 degrees or less (`SMOOTH_ANGLE`, the profile's), and a mitre beyond that.
+  `corner: 'smooth'` and `'mitre'` say it outright. Across a smooth point the normals are shared, the texture runs
+  along the middle line and the chart goes on. A closed path that is smooth where it starts takes the repeat nearest
+  its skin's that goes round a whole number of times, so the texture meets itself (the ring's join, T4).
+
+### F-310: A made shape's lightmap was squeezed to its donor's atlas
+**Fixed** (4 December 2026: the shape checks' L2 on EXP-111's second map; not played again.)
+- **Seen.** The checks found every made shape lit at about half the game's pieces' density beside it: 0.09 to 0.10
+  texels a unit against 0.21 to 0.23. The ring's three meshes were down to 0.000 to 0.015. Each ring mesh's lightmap
+  was 1 by 64 texels, its charts under a texel wide, which L1 counts as charts bleeding into each other.
+- **Cause.** The Build fits a made piece's lightmap rectangle into its donor's atlas, which keeps a made wall at its
+  donor's density. A shape's donor is any plain piece, here the blank stage's floor plate with a small atlas.
+- **Fix** ([frac_walls.py](../tools/bake/frac_walls.py)): a made shape keeps its own rectangle at its own density, up
+  to the game's largest texture.
+
+### F-311: A made vault too low inside gives no floor under it
+**Verified** (4 December 2026: EXP-111's second map, E3c.) F-71's rule holds for made shapes.
+- **Seen.** E3's vault (legs 24, crown 128, two tiles wide) could not be entered. The cursor at the bottom stop
+  landed on its top, and no move into it was made from either open end. The S0 vault (crown 224) was walked into on
+  the first map.
+- **Cause.** Over its tiles' middles the arch stands about 116 over the ground, under the roughly 150 a soldier needs
+  (F-71). The game gives those tiles no floor.
+- **What follows.** A made shape meant to be walked under needs 150 clear over the middle of every tile in it. The
+  specimen is made again taller (E3 again).
+
+### F-312: The made roof's edge stood proud of the side shell as a lip
+**Accepted** (4 December 2026: EXP-111's second map, E1b; the seam check G4 on the same build. EXP-112: the roof
+made again as an open sheet shows the same ledge, and so does the game's own dome on its own map.)
+- **Seen.** The made roof sweeps along the rim of the small scout's side shell. Along the whole join its lower edge
+  stands out as a thin ledge, with its thickness showing; over the turn it overhangs. No sky shows through the join.
+- **Measured.** G4 on the build gives the seam between the roof and the shell a step of 7.0 between near-parallel
+  faces, one entering the other by 5.5, at 36 degrees.
+- **Cause.** The game's own dome is an open sheet lying on the skin 0.2 to 8.8 off it, its seam hidden by the
+  overlap (F-295). The made roof is a closed band 12 thick, so at the rim its edge face shows. Its rim also follows
+  a hand-smoothed copy of the line (offline fit: 0.2 to 6.6 under the skin).
+- **Fix to make.** Carry the section on from the shell's own edge (stage S4's `carry_on`), as an open sheet or
+  thinning to nothing at the rim; then E1 again.
+- **EXP-112.** The roof made again as an open sheet, smooth along its path, still stands off the skin along the
+  join, with a dark strip under it, about as far as before. The same views of the game's own small scout on its own
+  map (LSmallScout_River, its dome over the same side shell) show the dome lapping over the skin the same way: a lip,
+  an edge proud of the skin with a dark strip under it, plates whose rims reach past the shell's outline over the
+  turn. The game's rim is a little thicker and rounded. The join is the game's own kind; nothing to fix.
+
+### F-313: A made vault's collision under its drawing takes the floor from the tiles inside it
+**Verified** (4 December 2026: EXP-112's first map, E3c; the built map's stored tiles and the tile build's own
+working read offline.)
+- **Seen.** The L vault (legs 96, crown 200, two tiles wide, drawn about 186 over its tiles' middles) could not be
+  entered. A cursor inside it offered no path, a move into it did not happen, and a soldier put inside by the
+  console was moved out past its wall. The S0 vault on the same map (legs 120, crown 224) kept its floors.
+- **Cause.** The game's standing-room step (research/native/cover-build.md, section 2; `tile_build.standing_room`)
+  takes a tile's floor away when the tile over it is filled whole: something in that tile's middle box, 40 by 40
+  round its middle and 124 to 156 over the floor's level base. The vault's collision follows its arch by straight
+  chord pieces under the drawn surface. The piece over each wall's top comes within 20 of a tile's middle below 156
+  (the crown's pieces start at 157.3, just clear), though the drawn arch stands 186 over the middle. The S0 vault's
+  pieces stay 3 to 4 clear of the box. The built map's stored tiles already leave those 24 tiles without a floor,
+  as the Build's own emulation works them out. The shape checks looked only at tiles that had a floor, so nothing
+  was reported.
+- **What follows.** F-311's 150 over a tile's middle is not enough: what counts is collision, in a box 40 wide round
+  the middle, up to 156 over the level's base. Check F5 now asks the game's rule of a built map (`belong.lost_floors`):
+  a floor a made piece takes away though its drawing stands 150 or more over it must be none. The E3 vault is made
+  again with its collision clear of the box.
+- **Fixed in the game** (EXP-114, 4 December). The vault made again (legs 128, crown 232, its collision clear of the
+  box) was entered from its open end, a soldier standing inside at floor level, and walked round its corner.
+
+### F-315: A made UFO's roof and crest are never drawn in the game, though their collision is there
+**Open** (4 December 2026: EXP-116, the Small UFO Crescent's first baked build, a prefab test on the blank stage; the
+cause not looked for yet: the work was paused.)
+- **Seen.** In every shot the ship's halls and rooms were open to the sky, wherever the cursor stood:
+  - in the court;
+  - on the crest's top;
+  - with the soldier and cursor wholly outside the ship.
+
+  The cursor stopped on the crest's top (z 361), so the roof record's collision is built.
+- **The page draws them.** The roof record (roof, crest, ceiling 12 under the roof, upper seals) is cut at 186 and
+  listed on the upper floor, and the builder showed it hiding and showing with the floors as meant. The tips' tops,
+  outside the building's boxes, never hid either.
+- **Not known:**
+  - whether the roof is built and hidden from the start, or not drawn at all;
+  - whether the cause is the floor lists (a roof on the upper floor alone, with the lower floor's boxes stopping at
+    194), the building's boxes made from the walkable tiles, or the mesh itself.
+
+  The S8 corner block's made roof drew and hid as meant in EXP-114.
+- **What follows.** Read the built map's actors for the roof record (hidden flags, floor lists, the cutaway volumes)
+  before the crescent's next build.
+
+### F-316: The power core copied into a made UFO gives no cover beside it
+**Open** (4 December 2026: EXP-116; not looked into yet.)
+- **Seen.** The game's power core (an XComCollectible, health 110, filling four tiles) copied into the Small UFO
+  Crescent's core room gave cover 0 on its south and west sides.
+- **Not known:** whether the game's own power core gives cover where its maps place it, or the copy lost a flag it
+  needs. Read the scout's own core's flags, and the tiles' cover beside it in a game map, before the next build.
+
 ## Performance in the game
 
 ### F-293: Tall sight-blocking pieces in open ground multiply Long War v3's flank checks, so moves stutter with a squadsight soldier
@@ -7161,6 +7424,10 @@ Nothing in the editor is wrong; a report for Long War's team is kept in `private
 - **Census.** Of the 5,299 meshes on the level pieces of the editor's 151 donor maps, 33 are met by their triangles in
   line checks (521 of 95,432 pieces): the four hay bales, flat decals and stains, and a few large pieces (a silo, a
   windmill, a semi cab). A ray test against triangles and body tells the hay bales (95 to 100 % alike) from the rest.
+- **A wall's collision count** (EXP-113, 4 December). A made wall 288 high met by 1, 20 or 200 collision boxes cost
+  the same: 0.018, 0.018 and 0.020 ms per unit over three sessions each. That is 50 times under this map's levels,
+  because the eight Sectoids stood behind the wall in no cover and no soldier saw them, so the costly checks for
+  unseen targets in cover were probably never asked. The count is not ruled out where those checks run.
 - **Cause.** Long War v3's flank sync repeats the same sight tests for pairs whose answer cannot have changed, and with
   a squadsight soldier those tests are line checks across the map; every tall sight-blocker standing across long
   sight lines multiplies them.

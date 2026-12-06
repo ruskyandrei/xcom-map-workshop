@@ -40,6 +40,9 @@ import looks
 import ground as ground_shapes
 import made_blasts
 import made_cursors
+import made_shell
+import made_shell_rough
+import made_shell_skin
 import made_split
 import frac_wall     # (loaded already: ground's import loads it)
 import uv_mapping
@@ -74,7 +77,8 @@ GROUND_MAX_TILES = 64       # (one plain piece, not cut: B4; ground.MAX_TILES)
 # the generated request versions each kind takes (tools/bake/frac_walls.py VERSIONS, OTHER_VERSIONS); a look named by
 # its donor (custom geometry plan, M4: {mesh, measure}, looks.py) comes with a wall's version 3 and a slab's or ground
 # shape's version 2, which always name one
-GENERATED_VERSIONS = {'fracWall': (1, 2, 3, 4, 5), 'fracSlab': (1, 2, 3, 4), 'ground': (1, 2, 3, 4, 5), 'relit': (1,)}
+GENERATED_VERSIONS = {'fracWall': (1, 2, 3, 4, 5), 'fracSlab': (1, 2, 3, 4), 'ground': (1, 2, 3, 4, 5), 'shell': (1,),
+                      'relit': (1,)}
 DONOR_LOOK_SINCE = {'fracWall': 3, 'fracSlab': 2, 'ground': 2}
 # a made piece with no look chosen (custom geometry editing plan, B2, 19 November 2026): drawn plain in the editor, its
 # numbers its kind's default look's as version 1 has them; the Build makes it in that look (D-1) and warns made-no-look,
@@ -656,6 +660,7 @@ class MadeEdits:
         self.parts = {}        # a made wall's label: its template's parts (join_made_walls makes its box again)
         self.slabs = []        # (copy, where) of each floor or roof made from numbers (made_slabs_in_floors)
         self.wholes = []       # (copy, where) of each made wall as drawn: its copy, or its pieces' whole (split_made)
+        self.decks = []        # (copy, where) of each made shape that is a floor (made_cursors.is_deck)
         self.broken_wholes = {}     # a cut piece's member key: how many blasts it was given (split_made)
 
     def generated_valid(self, rec, where):
@@ -671,6 +676,8 @@ class MadeEdits:
         # version 3 and a slab's or ground shape's version 2 name the look by its donor)
         ok = isinstance(g, dict) and keyable(g.get('kind')) and g.get('kind') in GENERATED_VERSIONS \
             and g.get('version') in GENERATED_VERSIONS[g['kind']]
+        if ok and g['kind'] == 'shell':
+            return self.shell_valid(rec, g, where)
         if ok and g['version'] == FREE_VERSION.get(g['kind']):
             return self.free_generated(rec, g, num, where)
         # (a plain piece's numbers are checked as version 1's; a rock's with points as its look's version)
@@ -856,6 +863,60 @@ class MadeEdits:
             self.c.note('mapped-atlas', "%s's look draws a part of a larger texture (an atlas) on its %s: mapped, the "
                         'whole texture repeats there, its other parts with it' % (name, role), **where)
         return True
+
+    def shell_valid(self, rec, g, where):
+        """A made shape's request (made shells plan, 3.3: {kind 'shell', version 1, shell}) checked as the Build
+        checks it (tools/bake/made_shell.py check, its limits the prefab's too: made_shell.LIMITS), refused with the
+        limit's name and number or the reason; a malformed one leaves the record out."""
+        name = rec.get('label') or short(rec.get('from', {}).get('actor', '?'))
+        n = g.get('shell')
+        problem = made_shell.limits_problem(n) if isinstance(n, dict) else None
+        if problem:
+            self.c.error('shell-limit', '%s: %s (made_shell.LIMITS %s), so it is left out of the build'
+                         % (name, made_shell.limit_words(problem), problem[0]), limit=problem[0], **where)
+            return False
+        if 'blasts' in g or 'breaksFurther' in g:
+            self.c.error('malformed', '%s: a made shape does not break (it has blasts)' % name, **where)
+            return False
+        if isinstance(n, dict) and 'cut' in n:
+            self.c.error('malformed', "%s: a made shape's cut is the compiler's own (it makes one where the shape needs "
+                         'more than one mesh), not written in a record' % name, shape='cut', **where)
+            return False
+        try:
+            made_shell.check(n)
+        except made_shell.ShellError as error:
+            self.c.error('malformed', "%s: its numbers are not a made shape's (%s: %s), so it is left out of the build"
+                         % (name, error.code, error), shape=error.code, **where)
+            return False
+        unknown = sorted(set(g) - {'kind', 'version', 'shell'})
+        if unknown:
+            self.c.note('unknown-field', '%s: a made shape\'s request has no %s; ignored' % (name, ', '.join(unknown)), **where)
+            rec['generated'] = {k: v for k, v in g.items() if k in ('kind', 'version', 'shell')}
+        self.shell_notes(name, n, where)
+        # (the ground role's skins against the paint catalogue, and rough tops: made shells plan, sections 5 and 6.8)
+        for code, words in made_shell_skin.paint_notes(n):
+            self.c.note(code, '%s: %s' % (name, words), **where)
+        if made_shell.role_of(n) == 'ground':
+            for k, part in enumerate(n['parts']):
+                words = made_shell_rough.top_words(part, k)
+                if words:
+                    self.c.note('shell-rough-top', '%s: %s' % (name, words), **where)
+        return True
+
+    def shell_notes(self, name, n, where):
+        """What a made shape's see-through skins and openings do (made shells plan, 6.4 and 3.1)."""
+        kinds = made_shell.see_through(n)
+        if kinds:
+            self.c.note('shell-see-through', '%s has a see-through skin (%s): units see through it%s, over its role\'s '
+                        'flags (its own flags over that); its collision stays as its mode says'
+                        % (name, ' and '.join(kinds), ', walk through it and get no cover from it, and the mouse picks '
+                                                      'what is behind it' if 'field' in kinds else ''),
+                        seeThrough=kinds, **where)
+        holed = [k for k, p in enumerate(n['parts']) if p.get('openings')]
+        if holed and made_shell.collision_mode(n) == 'solid':
+            self.c.note('shell-openings-solid', '%s has openings in part%s %s, but its collision is solid: units do '
+                        'not pass through them (collision shell leaves them open)'
+                        % (name, '' if len(holed) == 1 else 's', ', '.join(map(str, holed))), **where)
 
     def face_donors(self, copy, name, where):
         """A made wall's faces that show a side of another look (the wall faces from any look plan): their donors
@@ -1053,6 +1114,11 @@ class MadeEdits:
         made_cursors.build_slabs gives them."""
         corner = tile_corner(self.c.scene.get('tileGrid'))
         out = []
+        for c, _ in self.decks:
+            # (a made shape that is a floor, a deck: its box, as the Build's build_slabs takes it)
+            b = c.get('box')
+            if b:
+                out.append(dict(box=[b[0], b[2], b[4], b[1], b[3], b[5]], label=c['label']))
         for c, _ in self.slabs:
             b = c.get('box')
             if not b:
@@ -1072,7 +1138,7 @@ class MadeEdits:
         - slab-headroom: a made slab less than HEADROOM over the map's own floor tiles under it (F-71: the game gives
           no floor to a tile a soldier can't stand on). A made slab over another flat piece the project adds is
           floor_headroom's."""
-        if not self.slabs:
+        if not self.slabs and not self.decks:
             return
         slabs = self.made_slab_boxes()
         if (self.c.scene.get('exporterVersion') or 0) >= 20:
@@ -1346,6 +1412,28 @@ class MadeEdits:
                 w, wall_look_storeys, lambda n: wall_heights(n)[:2])]
         s = made['slab']
         return [((float(s['x0']) + dx, float(s['y0']) + dy, 0.0), n) for dx, dy, n in made_split.slab_pieces(s)]
+
+    def split_shell(self, rec, where, parts, pose, extra, meshes):
+        """A made shape too large for one mesh (made shells plan, 6.6; made_shell.groups) made as `meshes` copies
+        (`<actor>_part<k>`) at its own place, each with its `cut`, all one member of the project's groups (the
+        whole's); the notes and checks name the whole."""
+        out, made = rec['actor'], rec['generated']
+        loc, rot, rounding = pose
+        first = len(self.c.copies)
+        for k in range(meshes):
+            gen = dict(made, shell=dict(made['shell'], cut=[k, meshes]))
+            self.c.add(dict(rec, actor='%s_part%d' % (out, k + 1), generated=gen), where, parts, pose,
+                       extra=dict(extra, piece=k + 1, member='added|' + out, whole=short(out)))
+        made_copies = self.c.copies[first:]
+        if not made_copies:
+            return
+        self.c.note('made-shell-cut', '%s is made as %d meshes, each its own actor (one mesh holds at most %d vertices '
+                    'and a lightmap %d texels a side): they hold the same points, normals and texture where they meet'
+                    % (short(out), len(made_copies), made_shell.MAX_VERTICES, made_shell.MAX_TEXELS), **where)
+        self.c.entities.append(dict(kind='add', entity=out, id=rec.get('id'), template=rec['from']['actor'],
+                                  actorClass=parts[0]['actorClass'], location=loc, rotation=rot,
+                                  rotationRounding=tidy(rounding, 6), pieces=len(made_copies),
+                                  newBox=[tidy(v, 3) for v in union([c['box'] for c in made_copies])], **extra))
 
     def split_made(self, rec, where, parts, pose, extra, pieces):
         """A made wall or floor cut into pieces the game is known to take (custom geometry editing plan, B4, D-3;

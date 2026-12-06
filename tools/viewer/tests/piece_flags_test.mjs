@@ -24,7 +24,7 @@ for (const [cls, raw, assumed, collides, facts, expected, plans] of groups) {
 assert.ok(planned > 500 && described > 30, `${planned} plans, ${described} descriptions`);
 
 // pieces made from numbers: their flags planned on what the Build makes of their donor (piece_flags.made)
-for (const [cls, record, kind, want] of madeCases) assert.deepEqual(made(contract, cls, record, kind), want, `${cls} ${kind} ${JSON.stringify(record)}`);
+for (const [cls, record, kind, want, shell] of madeCases) assert.deepEqual(made(contract, cls, record, kind, shell ?? null), want, `${cls} ${kind} ${JSON.stringify(record)}`);
 assert.ok(madeCases.length >= 60, `${madeCases.length} made cases`);
 
 // the Build's floor for low scenery (F-100): which pieces it gives collision, and the flags planned on what it leaves

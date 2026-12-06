@@ -443,7 +443,7 @@ class BuildingEdits:
         for copy in self.c.copies:
             source = self.floor_sources.get(copy['label'])
             # (a wall made from numbers is not its donor: the rule lists it by its own box, custom geometry plan M3)
-            if source is None or (copy.get('generated') or {}).get('kind') in MADE_KINDS + ('ground',):
+            if source is None or (copy.get('generated') or {}).get('kind') in MADE_KINDS + ('ground', 'shell'):
                 continue
             donor = copy.get('donor')
             originals = self.donor_buildings.get(donor['package'].casefold(), []) if donor else (self.c.scene.get('buildings') or [])

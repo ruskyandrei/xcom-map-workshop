@@ -17,7 +17,7 @@ A root may also be an asset (`assets`): the map's background sound's cue, brough
 waves, under its own package, for tools/bake/native_sounds.py to point the map's level-loaded sound at (the edit's
 `backgroundSound` with a `donor`); and the materials of a look of another map that a made wall's face shows
 (tools/bake/wall_faces.py), each copy with such a face given that map's file (`faceFiles`), where the Build reads the
-donor's paint.
+donor's paint; and the material a made shape's skin names through a look of another map (wall_faces.skin_donors).
 
 `roots` are actors of the donor's level. Each comes in as a **staged actor**: the actor and everything under it, and
 the baked textures they read, as new exports under this map's level with names of their own, not in the Level's actor
@@ -435,8 +435,9 @@ def stage_edit(map_path, out, edit, cooked=None, schema=None):
     sound = sound if sound and sound.get('donor') and sound.get('cue') else None
     # the made walls' faces that show a side of a look of another map (the wall faces from any look plan, 3.2): that
     # look's donor's materials brought as assets (tools/bake/wall_faces.py)
+    # and the made shapes' skins whose look names another map: the material it names, brought the same way
     try:
-        face_donors = wall_faces.foreign_donors(copies, map_path.stem)
+        face_donors = wall_faces.foreign_donors(copies, map_path.stem) + wall_faces.skin_donors(copies, map_path.stem)
     except wall_faces.FaceError as error:
         raise DonorError('no-donor', str(error)) from None
     if not wanted and not effects_wanted and not sound and not face_donors:

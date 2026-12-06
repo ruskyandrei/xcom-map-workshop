@@ -40,6 +40,9 @@
       "*/test_*.py",
       "test_*.py"
     ],
+    "an agent's tool": [
+      "tools/shapes/*"
+    ],
     "the lab": [
       "tools/bake/*_fixture.py",
       "tools/bake/udk_*.py",

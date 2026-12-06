@@ -22,6 +22,7 @@ import { api as prefabApi } from './prefabs.js';
 import { targetKey } from './project.js';
 import { plural, short } from './dom_words.js';
 import { fromOf } from './piece_records.js';
+import { skinsWanted } from './made_shells.js';
 
 export function createLibraryTemplates({ boundsOf, buildRoot, collisionMesh, effectSource, foreignAssemblies,
                                          lightSource }) {
@@ -172,6 +173,42 @@ export function createLibraryTemplates({ boundsOf, buildRoot, collisionMesh, eff
         .catch(error => failed.push(`${short(from.actor)} of ${from.package} could not be read from the game's maps (${error.message})`)))]);
     return failed;
   }
+  // The materials some made shapes' skins name and the page hasn't (made_shells.js skinsWanted), read from their maps
+  // (POST /library/materials.json: library.py materials), so a shape is drawn in its own materials whether or not a
+  // piece of that map is placed (a prefab made only of made shapes). Read before the shapes are drawn; their meshes then
+  // bind them by name (made_shells.js skinMaterials). A material asked for once is not asked again. Gives what could
+  // not be had, as sentences.
+  const skinsAsked = new Map();
+  async function loadSkinMaterials(shells) {
+    const failed = [];
+    await Promise.all(skinsWanted(shells, data?.materials, data?.name).map(async want => {
+      const names = want.names.filter(n => !skinsAsked.has(`${want.package}|${n}`.toLowerCase()));
+      if (names.length) {
+        const asked = call('POST', '/library/materials.json', { package: want.package, names },
+                           { fallback: r => `its map could not be read (${r.status})` }).then(answer => {
+          for (const [k, t] of Object.entries(answer.textures ?? {})) data.textures[k] ??= { ...t, url: answer.base + t.url };
+          for (const [k, m] of Object.entries(answer.materials ?? {})) data.materials[k] ??= m;
+          return answer.missing ?? [];
+        });
+        for (const n of names) {
+          const key = `${want.package}|${n}`.toLowerCase();
+          skinsAsked.set(key, asked);
+          asked.catch(() => skinsAsked.delete(key));
+        }
+      }
+      for (const n of want.names) {
+        try {
+          if ((await skinsAsked.get(`${want.package}|${n}`.toLowerCase())).some(m => m.toLowerCase() === n.toLowerCase()))
+            failed.push(`A made shape's skin in ${short(n)} is drawn in its donor's material: ${want.package} has no such material`);
+        } catch (error) {
+          failed.push(`A made shape's skin in ${short(n)} is drawn in its donor's material: ${error.message}`);
+        }
+      }
+    }));
+    return failed;
+  }
+  // The made shapes' numbers some added records hold (a project's, a prefab's).
+  const shellsOf = added => (added ?? []).map(e => (e?.generated?.kind === 'shell' ? e.generated.shell : null)).filter(Boolean);
   const foreignCount = () => new Set([...roots.values()].map(r => r.userData.source).filter(o => o.added && o.foreign).map(o => o.actor)).size;
   const kilobytes = bytes => (bytes >= 1 << 20 ? `${(bytes / (1 << 20)).toFixed(1)} MB` : `${Math.max(1, Math.round(bytes / 1024))} KB`);
   function foreignCost(obj) {
@@ -186,5 +223,5 @@ export function createLibraryTemplates({ boundsOf, buildRoot, collisionMesh, eff
     + `where ${foreignCount() === 1 ? 'it stands' : 'they stand'}; unbaked, ${foreignCount() === 1 ? 'it keeps' : 'they keep'} the light of the map ${foreignCount() === 1 ? 'it comes' : 'they come'} from.` : null);
 
   return { assetUrl, bakeNote, effectTemplate, foreignCost, foreignNote, isForeignTarget, libraryTemplate,
-           loadForeignTemplates, readEffectRecords, readLibraryRecords, recordId };
+           loadForeignTemplates, loadSkinMaterials, readEffectRecords, readLibraryRecords, recordId, shellsOf };
 }

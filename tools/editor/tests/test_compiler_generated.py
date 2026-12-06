@@ -964,5 +964,120 @@ class PostsTests(unittest.TestCase):
                       "within 32 of the joint's corner", next(d['message'] for d in report['notes'] if d['code'] == 'wall-posts'))
 
 
+# a made shape (the made shells plan): a vault swept along two runs, and a plate
+SKIN = dict(look=dict(mesh='Pkg.Donor', material='Pkg.Materials.Hull'), map=dict(mode='run', repeat=256))
+VAULT = dict(kind='sweep', path=dict(closed=False, points=[[0, 0, 0], [480, 0, 0]]),
+             profile=dict(closed=False, points=[[200, 0], [200, 150, dict(arc=0.41421356)], [-200, 150], [-200, 0]]))
+SHELL = dict(kind='shell', version=1, shell=dict(skins=[SKIN], parts=[VAULT]))
+
+
+class MadeShapes(unittest.TestCase):
+    def test_a_made_shape_copies_a_plain_piece_in_its_own_box(self):
+        spec, report = compiled([made(SHELL, name='XComLevelActor_1', at=(10, 20, 30))])
+        self.assertTrue(report['ok'], refused(report))
+        self.assertEqual(noted(report, 'generated'), ['generated-shell'])
+        _, native = compiler.native_split(spec)
+        (copy,) = native['copies']
+        self.assertEqual(copy['generated'], SHELL)
+        # its box is its drawn faces', where it stands (no grid rule: it stands anywhere)
+        self.assertEqual([round(v, 3) for v in copy['box']], [10.0, 490.0, -180.0, 220.0, 30.0, 262.843])
+
+    def test_a_made_shape_on_a_fracturing_piece_or_malformed_is_left_out(self):
+        spec, report = compiled([made(SHELL)])          # (a fracturing piece)
+        self.assertIn('malformed', codes(report))
+        for bad in (dict(SHELL, version=2), dict(SHELL, shell=dict(SHELL['shell'], parts=[])),
+                    dict(SHELL, shell=dict(SHELL['shell'], extra=1)), dict(SHELL, blasts=[])):
+            spec, report = compiled([made(bad, name='XComLevelActor_1')])
+            self.assertIn('malformed', codes(report), bad)
+
+    def test_a_made_shape_over_a_limit_is_refused_by_the_limits_name(self):
+        long_path = dict(VAULT, path=dict(closed=False, points=[[k * 10.0, 0, 0] for k in range(600)]))
+        spec, report = compiled([made(dict(SHELL, shell=dict(SHELL['shell'], parts=[long_path])), name='XComLevelActor_1')])
+        (err,) = [d for d in refused(report) if d['code'] == 'shell-limit']
+        self.assertEqual(err['limit'], 'points')
+        self.assertIn('512', err['message'])
+
+    def test_a_made_shape_too_large_for_one_mesh_is_made_as_copies_with_their_cuts(self):
+        # (a straight kerb of a fine profile: over one mesh's vertices, made_shell.groups)
+        import math
+        dense = [[50 * math.cos(math.pi * k / 300), 50 * math.sin(math.pi * k / 300)] for k in range(301)]
+        kerb = dict(kind='sweep', path=dict(closed=False, points=[[400 * k, 0, 0] for k in range(90)]),
+                    profile=dict(closed=False, points=dense))
+        big = dict(SHELL, shell=dict(SHELL['shell'], parts=[kerb]))
+        spec, report = compiled([made(big, name='XComLevelActor_1')])
+        self.assertTrue(report['ok'], refused(report))
+        self.assertIn('made-shell-cut', noted(report, 'made-shell'))
+        _, native = compiler.native_split(spec)
+        copies = native['copies']
+        self.assertGreaterEqual(len(copies), 2)
+        n = len(copies)
+        self.assertEqual([c['generated']['shell']['cut'] for c in copies], [[k, n] for k in range(n)])
+        self.assertEqual([c['label'] for c in copies], [c['label'].rsplit('_part', 1)[0] + '_part%d' % (k + 1) for k, c in enumerate(copies)])
+        self.assertEqual(len({c['label'].rsplit('_part', 1)[0] for c in copies}), 1)
+        # each copy stands in its own mesh's box, end to end along the kerb
+        boxes = [c['box'] for c in copies]
+        self.assertTrue(all(a[1] <= b[1] for a, b in zip(boxes, boxes[1:])))
+
+    def test_a_cut_written_in_a_record_is_refused(self):
+        spec, report = compiled([made(dict(SHELL, shell=dict(SHELL['shell'], cut=[0, 2])), name='XComLevelActor_1')])
+        self.assertIn('malformed', codes(report))
+
+    def test_lofts_openings_and_see_through_skins_are_built_and_said(self):
+        # (made shells plan, stage S5: a loft with a thickness and an opening, a field skin, and openings with solid
+        # collision)
+        skins = [dict(SHELL['shell']['skins'][0], seeThrough='field')]
+        loft = dict(kind='loft', thickness=8, openings=[dict(s0=40, s1=120, t0=0, t1=60)],
+                    sections=[dict(at=[0, 0, 0], points=[[104, 0], [104, 80, dict(arc=1.0)], [-104, 80], [-104, 0]]),
+                              dict(at=[200, 0, 0], points=[[150, 0], [150, 20, dict(arc=0.6)], [-150, 20], [-150, 0]])])
+        spec, report = compiled([made(dict(SHELL, shell=dict(skins=skins, parts=[loft])), name='XComLevelActor_1')])
+        self.assertTrue(report['ok'], refused(report))
+        (note,) = [d for d in report['notes'] if d['code'] == 'shell-see-through']
+        self.assertEqual(note['seeThrough'], ['field'])
+        self.assertIn('walk through it', note['message'])
+        self.assertIn('loft', next(d['message'] for d in report['notes'] if d['code'] == 'generated-shell'))
+        solid = dict(SHELL['shell'], parts=[dict(VAULT, openings=[dict(s0=100, s1=200, t0=10, t1=100)])],
+                     collision=dict(mode='solid'))
+        spec, report = compiled([made(dict(SHELL, shell=solid), name='XComLevelActor_1')])
+        self.assertTrue(report['ok'], refused(report))
+        self.assertEqual(noted(report, 'shell'), ['shell-openings-solid'])
+        # an opening a part can't have is refused with the shape's code
+        bad = dict(SHELL['shell'], parts=[dict(VAULT, openings=[dict(s0=100, s1=90, t0=10, t1=100)])])
+        spec, report = compiled([made(dict(SHELL, shell=bad), name='XComLevelActor_1')])
+        self.assertIn('opening', [d.get('shape') for d in refused(report)])
+
+
+class MadeGround(unittest.TestCase):
+    """A made shape in the ground role (made shells plan, stage S6): a surface, rough and painted."""
+
+    ROCK = dict(look=dict(mesh='Pkg.Donor', material='RockPlateaus.Materials.RockPlateaus_Ground'), map=dict(mode='box'))
+    SURFACE = dict(kind='surface', outline=[[24, 24], [168, 24], [168, 168], [24, 168]], cell=32, rows=7, columns=7,
+                   heights=[float(k % 5) for k in range(49)], z0=-8)
+
+    def test_a_ground_surface_compiles_in_no_building_and_its_paint_and_rough_tops_are_noted(self):
+        rough = dict(self.SURFACE, rough=dict(seed=1, layers=[dict(grain=32, depth=6)]))
+        g = dict(kind='shell', version=1, shell=dict(role='ground', skins=[self.ROCK], parts=[rough]))
+        spec, report = compiled([made(g, name='XComLevelActor_1')])
+        self.assertTrue(report['ok'], refused(report))
+        self.assertEqual(noted(report, 'shell-'), ['shell-paint', 'shell-rough-top'])
+        self.assertIn('one colour', next(d['message'] for d in report['notes'] if d['code'] == 'shell-paint'))
+        _, native = compiler.native_split(spec)
+        (copy,) = native['copies']
+        self.assertEqual(copy['generated']['shell']['role'], 'ground')
+        # painted, and rough with its top kept level: nothing more to say
+        painted = dict(self.ROCK, paint=dict(level='ff59ffff', steep='ff1a40ff'))
+        level = dict(rough, rough=dict(rough['rough'], level=[dict(outline=[[24, 24], [168, 24], [168, 168]])]))
+        g = dict(g, shell=dict(g['shell'], skins=[painted], parts=[level]))
+        spec, report = compiled([made(g, name='XComLevelActor_1')])
+        self.assertTrue(report['ok'], refused(report))
+        self.assertEqual(noted(report, 'shell-'), [])
+
+    def test_a_surface_over_its_limit_of_heights_is_refused_by_name(self):
+        big = dict(self.SURFACE, rows=129, columns=128, heights=[0.0] * (129 * 128))
+        g = dict(kind='shell', version=1, shell=dict(role='ground', skins=[self.ROCK], parts=[big]))
+        spec, report = compiled([made(g, name='XComLevelActor_1')])
+        (err,) = [d for d in refused(report) if d['code'] == 'shell-limit']
+        self.assertEqual(err['limit'], 'heights')
+
+
 if __name__ == '__main__':
     unittest.main()
