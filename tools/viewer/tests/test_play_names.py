@@ -112,7 +112,7 @@ class BesideAPack(PlayInstalls, unittest.TestCase):
         player = self.player()
         r = player.play(dict(project=ID))
         self.assertEqual((r['played']['map'], r['played']['variant']), (PLAY, VARIANT))
-        self.assertTrue((self.lwr / 'XEW/Binaries' / installs.PLAY_FILE).read_text(encoding='ascii').endswith(f'\nopen {PLAY}\n'))
+        self.assertTrue((self.lwr / 'XEW/Binaries' / installs.PLAY_FILE).read_text(encoding='ascii').endswith(f'\nopen {PLAY}?Meld=1\n'))
         self.assertTrue((cooked / f'{PLAY}.upk').is_file() and (cooked / f'CIN_DropshipIntros_{PLAY}.upk').is_file())
         self.assertFalse((cooked / f'{VARIANT}.upk').exists())
         mine, = self.records(self.lwr, PLAY)

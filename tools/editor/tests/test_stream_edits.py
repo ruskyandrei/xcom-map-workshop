@@ -481,8 +481,12 @@ class AddedExalt(unittest.TestCase, MissionScenes):
         self.assertEqual([a['name'] for a in native['streamAdds']['URB_PoliceStation_CNH']],
                          ['XComSpawnPoint_Alien_3_copy1', 'XComSpawnPoint_Alien_3_copy2'])
         # the map's landing tagged for the donor's level to remove, so the donor's plays
-        self.assertEqual(native['retag'], dict(tag='deleteme', actors=sorted(PL + n for n in MAP_NAMES)))
+        # and the map's other actors that level would remove kept (F-343), its landing left to it
+        self.assertEqual(native['retag'], dict(tag='deleteme', actors=sorted(PL + n for n in MAP_NAMES),
+                                               keep=dict(tags=['deleteme', 'FogPod'], tag='MapWorkshopKept',
+                                                         skip=sorted(PL + n for n in MAP_NAMES))))
         self.assertIn('mission-donor-landing', noted(report))
+        self.assertIn('mission-donor-kept', noted(report))
         self.assertNotIn('levelLandings', native)        # (a donor's landing never moves the map's fast-rope place)
         # a donor point placed serves its own stages (XComSpawnPoint_Alien_4: both), beside those added
         moved = dict(target=self.police('XComSpawnPoint_Alien_4'), location=self.at(30, 25, 40.0), rotation=[0, 0, 0])

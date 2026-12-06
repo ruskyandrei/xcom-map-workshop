@@ -112,10 +112,11 @@ for _key, _kind in KINDS.items():
 LINES = {
     # (O-2 answered, EXP-53 runs 2, 3 and 5, 15 November: with them the map's loader loaded CapturePointResources,
     # RadarArrayResources and MeldResources, and the battles started; runs 2 and 3 then hung for a reason of their own,
-    # F-109. Still left out of plays: every kind played works without them, its content loading when first needed,
-    # and as standard they would change every abduction's start, which no run has tried.)
-    'options': dict(state='untried', run='EXP-53 runs 2, 3 and 5 (O-2)',
-                    missing='The campaign\'s extra content for it ({options}) loads when first needed.'),
+    # F-109. Without them that content never loads (F-342): a hold area has no border, an array no mesh, and a Meld
+    # canister is not made. The shell's own starts in the lab runs carry them, 28 with ?Meld=1 and 4 with
+    # ?CapturePoints=1?RadarArrays=1.)
+    'options': dict(state='works', run='EXP-53 runs 2, 3 and 5 (O-2); F-342',
+                    missing='The campaign\'s extra content for it ({options}) is not loaded.'),
     # (F-107: a terror battle started without them hung at the loading screen, 12 and 15 November; with them it played,
     # EXP-53 run 6, 15 November. The missing sentence is for an install whose DefaultContent.ini gives no looks.)
     'civilians': dict(state='works', run='EXP-53 run 6 (O-4)',

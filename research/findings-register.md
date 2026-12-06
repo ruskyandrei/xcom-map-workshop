@@ -556,6 +556,45 @@ new strip before the fix, the usual angle after).
   as inside the next tile. Older cover blocks would do the same: the size bound raised by the fixes batch plan's D2
   does not touch the tiles' writer.
 
+### F-343: An added EXALT kind's level removes the map's terror dressing and fog pods, and leaves their smoke
+**Fixed** (6 December 2026). Seen in a play of a data recovery added to URB_FastFood (from Police Station's level),
+LWR v3: the map's fog pods were gone and their green smoke still rose where they stood.
+- **Cause.** Every EXALT level's script removes, as it loads, every actor of the world tagged `deleteme` or `FogPod`
+  (F-328). The Build relies on that for the map's own landings, which it tags `deleteme` so the donor's landing plays.
+  But the map's other actors so tagged go too. URB_FastFood tags 70 actors `deleteme` (30 decals, 20 emitters, 20
+  KAssets: its terror dressing) and its 3 fog pods `FogPod`. The pods' smoke emitters are tagged `Emitter`, so they
+  stay and smoke over nothing. URB_Bar has 50 and 5.
+- **Fix.** Where an EXALT kind is added, the Build tags those actors `MapWorkshopKept` in the variant, the map's
+  landings apart, so they stand as the map has them and as the editor shows them (the spec's `retag.keep`:
+  [stream_edits.py](../tools/editor/stream_edits.py) `donors`, [native_spawns.py](../tools/bake/native_spawns.py)
+  `kept`; a note, `mission-donor-kept`). A kept EXALT mission of the same variant then keeps them too, where its own
+  map would remove them.
+- **Checked** offline: Bar's 55 retagged and its landing left `deleteme` (the bake suite's
+  `test_what_an_exalt_level_would_remove_is_kept`). Not yet seen in the game.
+
+### F-342: A battle started by Play in game loaded no content of its mission kind: no hold area border, no array mesh, no Meld canister
+**Fixed** (6 December 2026). Seen in a play of a data recovery added to URB_FastFood, LWR v3: the hold areas had no
+border, and none of the radar arrays showed.
+- **Seen in the log.** `Failed to find object 'ParticleSystem FX_Zone_Marker.P_Zone_Marker'` once for each hold area,
+  and `GetGameContent missed cache trying to find ExaltTriArray.Meshes.ExaltTriArray` (with the array's effects,
+  materials and sound) for each array. The same lines are in EXP-128's three runs, the stock level's too. The lab
+  runs' abduction plays logged `Failed to load 'XComMeldContainerActor MeldCanister_MOD.MeldCanister_ARC'` 250 times.
+- **Cause.** The content is in packages that the map's loader adds only for the URL options the campaign's travel
+  line carries (XComContent.ini's `[Content.MapContent]`: `$CAPTUREPOINTS` loads CapturePointResources, `$RADARARRAYS`
+  RadarArrayResources, `$MELD` MeldResources). Read from those packages: `FX_Zone_Marker.P_Zone_Marker` is in
+  CapturePointResources, `ExaltTriArray.Meshes.ExaltTriArray` and `FX_Radar_Array.*` in RadarArrayResources,
+  `MeldCanister_MOD.MeldCanister_ARC` in MeldResources. The volume asks for its border with `DynamicLoadObject` and
+  the array for its mesh from the content manager's cache, and neither loads a package. Play in game's `open` line
+  went without the options (missions.py `LINES['options']`, untried since EXP-53), on the belief that the content
+  loads when first needed. The shell's own starts in the lab runs carry them: 28 with `?Meld=1`, 4 with
+  `?CapturePoints=1?RadarArrays=1` (EXP-55's data recovery), 2 with `?RadarArrays=1` (EXP-124's covert extraction).
+- **Fix.** Play in game's `open` line carries the kind's options always: `?Meld=1` for abductions and UFOs,
+  `?CapturePoints=1?RadarArrays=1` for a data recovery, `?RadarArrays=1` for a covert extraction
+  ([missions.py](../tools/viewer/missions.py)). EXP-53 runs 2, 3 and 5 played with them: the packages loaded and the
+  battles started.
+- **Not affected** (inferred): a campaign's battle, whose travel line the game builds with them, as the shell's starts
+  above have them.
+
 ### F-341: Police Station's data recovery starts its second reinforcement stage only if EXALT takes hold area 1 before the first stage's turn-4 wave
 **Accepted** (5 December 2026). Seen in [EXP-128](experiments/EXP-128-exalt-stages.md)'s added data recovery and in a
 run of Police Station's own, both on the LWR v3 lab copy at difficulty 1 (Classic). The cause was read from the level

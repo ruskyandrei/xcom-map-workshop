@@ -133,6 +133,23 @@ def retag(g, p, paths, tag, gone=()):
     return out
 
 
+def kept(g, p, tags, tag, skip=(), gone=()):
+    """The map's actors an added EXALT kind's level would remove as it loads (their Tag one of `tags`, in any case: the
+    map's terror dressing and fog pods, F-328), but those `skip` names (the map's landings, which it is to remove),
+    tagged `tag` in place, so they stand as the map has them (F-343). `gone`: actors the edit takes out (left as they
+    are). Returns retag's report."""
+    import native_copy
+    want, skip = {t.lower() for t in tags}, set(skip)
+    paths = []
+    for i in native_copy.level_actors(p):
+        if not i or i in gone or p.name(i) in skip:
+            continue
+        old = p.effective(i, 'Tag')
+        if old and str(old).lower() in want:
+            paths.append(p.name(i))
+    return retag(g, p, paths, tag, gone)
+
+
 def unheld_actors(p, zones):
     """The actors (export indices) of the landings the compiler names to take out (`zones['takenOut']`, prefab
     instances by name): each prefab instance and the placed actors of its ArchetypeToInstanceMap, and the grounded

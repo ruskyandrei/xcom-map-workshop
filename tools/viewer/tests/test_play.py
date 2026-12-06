@@ -92,7 +92,7 @@ class Play(PlayInstalls, unittest.TestCase):
         exe = self.lwr / 'XEW/Binaries/Win32/XComEW.exe'
         self.assertEqual(self.started, [([str(exe), '-FROMLAUNCHER', f'-EXEC={installs.PLAY_FILE}'], exe.parent)])
         lines = (self.lwr / 'XEW/Binaries' / installs.PLAY_FILE).read_text(encoding='ascii').split('\n')
-        self.assertEqual((lines[0], lines[-2], lines[-1]), ('set XComContentManager bAllowJITLoad True', 'open URB_Bar', ''))
+        self.assertEqual((lines[0], lines[-2], lines[-1]), ('set XComContentManager bAllowJITLoad True', 'open URB_Bar?Meld=1', ''))
         self.assertEqual(lines[1], 'set XComOnlineProfileSettingsDataBlob m_eAlienType eChar_Sectoid')
         self.assertEqual(len(lines), 4)                                      # no squad line
         self.settle(player)
@@ -140,7 +140,7 @@ class Play(PlayInstalls, unittest.TestCase):
         self.assertEqual((r['played']['map'], r['played']['variant'], r['played']['project']['revision'], r['played']['quick']),
                          (PLAY, VARIANT, 1, False))
         self.assertEqual(self.started[-1][0][1:], ['-FROMLAUNCHER', f'-EXEC={installs.PLAY_FILE}'])
-        self.assertIn(f'open {PLAY}\n', (self.lwr / 'XEW/Binaries' / installs.PLAY_FILE).read_text(encoding='ascii'))
+        self.assertIn(f'open {PLAY}?Meld=1\n', (self.lwr / 'XEW/Binaries' / installs.PLAY_FILE).read_text(encoding='ascii'))
         # a record of its own after Bar's, out of rotation, streaming its own copy of the landing intro
         maps = dep.lines_of(self.files(self.lwr)['DefaultMaps.ini'])
         mine, = self.records(self.lwr, PLAY)
@@ -320,9 +320,12 @@ class Play(PlayInstalls, unittest.TestCase):
         self.assertEqual(r['played']['mission']['missing'], [missions.LINES['civilians']['missing']])
         self.assertIn('never leaves the loading screen', r['played']['mission']['missing'][0])
         content.write_text(CONTENT, encoding='latin-1', newline='\r\n')
+        # the open line's options, as the campaign's travel line has them (F-342: without them the content never loads,
+        # a Meld canister is not made)
         r = self.played(dict(map='URB_Bar', mission=0))
-        self.assertEqual(r['played']['mission']['missing'], [])     # abductions play and work without the option
-        self.assertIn('?Meld=1', missions.play_setup('MissionType=eMission_LandedUFO')['missing'][0])
+        self.assertEqual(r['played']['mission']['missing'], [])
+        self.assertEqual(play_file.read_text(encoding='ascii').split('\n')[-2], 'open URB_Bar?Meld=1')
+        self.assertEqual(missions.play_setup('MissionType=eMission_LandedUFO')['options'], [('Meld', '1')])
         self.assertEqual(missions.play_setup('MissionType=eMission_Crash')['missing'], [])     # played and working
         # tried (serve --try-mission-lines): the open line's options too
         player = self.player(try_lines=True)
@@ -384,7 +387,7 @@ class Play(PlayInstalls, unittest.TestCase):
         self.assertEqual(r['played']['saving'], dict(key='F5', forced=None))
         self.assertEqual(self.started[-1][0][-1], f'-EXEC={installs.START_FILE}')
         self.assertEqual(start_file.read_text(encoding='ascii'), f'setbind F5 exec {installs.PLAY_FILE}\n')
-        self.assertTrue(play_file.read_text(encoding='ascii').endswith('\nopen URB_Bar\n'))
+        self.assertTrue(play_file.read_text(encoding='ascii').endswith('\nopen URB_Bar?Meld=1\n'))
         self.assertTrue(player.status()['game']['play'])
         self.running = False
         self.settle(player)
@@ -462,7 +465,7 @@ class Play(PlayInstalls, unittest.TestCase):
         player = self.player()
         r = player.play(dict(map='Act1_IntroLevel'))
         self.assertEqual(r['played']['recordCopy'], 'live')
-        self.assertIn('open Act1_IntroLevel\n', (self.lwr / 'XEW/Binaries' / installs.PLAY_FILE).read_text(encoding='ascii'))
+        self.assertIn('open Act1_IntroLevel?Meld=1\n', (self.lwr / 'XEW/Binaries' / installs.PLAY_FILE).read_text(encoding='ascii'))
         now = dep.lines_of(maps.read_bytes())
         mine, = self.records(self.lwr, 'Act1_IntroLevel')
         self.assertEqual(now.index(mine), 4)                                  # after the commented-out abduction
@@ -614,7 +617,7 @@ class Play(PlayInstalls, unittest.TestCase):
         player.remove()
         r = player.play(dict(project=ID, zone='a'))
         self.assertEqual(r['played']['spawnGroup'], 'Group0')
-        self.assertIn(f'open {PLAY}?SpawnGroup=Group0' + chr(10), (self.lwr / 'XEW/Binaries' / installs.PLAY_FILE).read_text(encoding='ascii'))
+        self.assertIn(f'open {PLAY}?SpawnGroup=Group0?Meld=1' + chr(10), (self.lwr / 'XEW/Binaries' / installs.PLAY_FILE).read_text(encoding='ascii'))
         self.settle(player)
         player.remove()
 
@@ -632,7 +635,7 @@ class Play(PlayInstalls, unittest.TestCase):
         self.assertFalse(r['played']['squad'])
         self.assertEqual((plain / 'XEW/Binaries' / installs.PLAY_FILE).read_text(encoding='ascii'),
                          f'set XComContentManager bAllowJITLoad True\n'
-                         f'set XComOnlineProfileSettingsDataBlob m_eAlienType eChar_Sectoid\nopen {PLAY}\n')
+                         f'set XComOnlineProfileSettingsDataBlob m_eAlienType eChar_Sectoid\nopen {PLAY}?Meld=1\n')
         mine, = self.records(plain, PLAY)
         self.assertEqual(dep.field(mine, 'DisplayName'), f'{PLAY} (XCOM Map Workshop)')
         self.assertFalse((plain / 'XEW/XComGame/Config/DefaultLZMutator.ini').exists())
@@ -1211,18 +1214,21 @@ class Launch(unittest.TestCase):
         self.assertFalse(missions.valid_entry(dict(record=1), 1))
         landed ='MissionType=eMission_LandedUFO, ShipType=eShip_UFOSmallScout, CouncilType=eFCMType_None'
         hive = 'MapFamily="EWI_ChryssalidHive", MissionType=eMission_Special, CouncilType=eFCMType_Assault'
-        for record_text, tried_lines, tried_options in (
+        # (the open line's options go in always, F-342; the untried lines only when asked)
+        for record_text, tried_lines, options in (
                 (landed, ['set XGBattleDesc m_eUFOType eShip_UFOSmallScout'], [('Meld', '1')]),
                 (hive, ['set XGBattleDesc m_eCouncilType eFCM_ChryssalidHive'], [])):
             untried = missions.play_setup(record_text)
-            self.assertEqual((untried['lines'], untried['options']), ([], []))
-            self.assertEqual(len(untried['missing']), len(tried_lines) + bool(tried_options))
+            self.assertEqual((untried['lines'], untried['options']), ([], options))
+            self.assertEqual(len(untried['missing']), len(tried_lines))
             tried = missions.play_setup(record_text, try_untried=True)
-            self.assertEqual((tried['lines'], tried['options'], tried['missing']), (tried_lines, tried_options, []))
-        # covert extraction, played to the win without the open line's options since EXP-123: it misses nothing
+            self.assertEqual((tried['lines'], tried['options'], tried['missing']), (tried_lines, options, []))
+        # the EXALT kinds: a hold area's border and the arrays' meshes are in the content the options load (F-342)
         extraction = 'MissionType=eMission_CovertOpsExtraction, CouncilType=eFCMType_None'
         played = missions.play_setup(extraction)
-        self.assertEqual((played['state'], played['lines'], played['options'], played['missing']), ('works', [], [], []))
+        self.assertEqual((played['state'], played['lines'], played['options'], played['missing']), ('works', [], [('RadarArrays', '1')], []))
+        recovery = missions.play_setup('MissionType=eMission_CaptureAndHold, CouncilType=eFCMType_None')
+        self.assertEqual(recovery['options'], [('CapturePoints', '1'), ('RadarArrays', '1')])
         # a council mission the script doesn't tell apart needs no council line
         self.assertEqual(missions.play_setup(bomb_record(), try_untried=True)['lines'], [])
         self.assertIsNone(missions.civilian_content('[XComGame.XComContentManager]'))

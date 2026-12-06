@@ -68,6 +68,11 @@ ARRAY_EVENT = re.compile(r'^Array(\d+)Hacked$')
 # game's own pick, and leaves from the evac by it
 EXALT_KINDS = ('CaptureAndHold', 'CovertOpsExtraction')
 PL = 'TheWorld.PersistentLevel.'
+# the tags every EXALT level's script removes as it loads (F-328: "Delete fogged bodies", "Delete more fogpod crap"), and
+# the tag the Build gives the map's other actors so tagged where an EXALT kind is added, so they stand as the map has
+# them (its terror dressing, its fog pods): F-343
+DONOR_REMOVES = ('deleteme', 'FogPod')
+KEPT_TAG = 'MapWorkshopKept'
 # an added kind's landing this far (units, across) from the map's own landing 1 lands away from where the intro flies
 INTRO_APART = 8 * 96.0
 
@@ -97,8 +102,11 @@ class StreamEdits:
         # {(level, actor)}: the actors a zone or the evac's following moves, which the mission checks leave to the
         # zone checks
         self.zone_moved = set()
-        # the map's actors tagged `deleteme` for an added EXALT kind's level to remove (donors): the spec's retag
+        # the map's actors tagged `deleteme` for an added EXALT kind's level to remove (donors): the spec's retag; and
+        # its landings' actors, which the Build leaves out when it tags the map's other actors that level would
+        # remove (keep_skip; None where no EXALT kind is added)
         self.retag = []
+        self.keep_skip = None
         # {stream: [dict(name, stage: (system, set))]}: the reinforcement points added to a level's wave sets
         self.points = {}
         # {stream: [dict(system, set, points: [actor])]}: the stages whose lists the Build writes anew (exalt_check):
@@ -558,7 +566,9 @@ class StreamEdits:
         is placed, and a rebuild volume where the donor's map had it would rework the tiles under it, KB-22), but one
         the project moves; the map's own landings and their grounded Skyrangers tagged `deleteme` in the variant
         (self.retag, the spec's `retag`), which every EXALT level's script removes as it loads, so that the donor's
-        landing is the one that plays (F-328: a note, mission-donor-landing); a warning (mission-donor-landing) for a
+        landing is the one that plays (F-328: a note, mission-donor-landing); the map's other actors so tagged (its
+        terror dressing, its fog pods: DONOR_REMOVES) tagged KEPT_TAG, so that they stand as the map has them (the
+        spec's retag's `keep`, F-343: a note, mission-donor-kept); a warning (mission-donor-landing) for a
         kept EXALT mission whose level brings no landing, which would then have none. (A donor's landing with no zone
         is short of the minimum: exalt_needs.)"""
         kinds = sorted(k for k in self.c.added_kinds() if (missions.ADDED_KINDS.get(k) or {}).get('landing'))
@@ -588,14 +598,20 @@ class StreamEdits:
         me = self.c.mission_edits
         gone = me.unheld_paths()
         deleted = {e['target'] for e in self.c.entities if e['kind'] == 'delete' and e.get('op') != 'stream'}
-        paths = []
+        paths, landings = [], set()
         for o in me.own_landings_found or []:
             landing = o.get('landing') or {}
             for a in (landing.get('actors') or []) + ((landing.get('skyranger') or {}).get('actors') or []):
+                landings.add(a['path'])
                 if (a.get('tag') or '').lower() != 'deleteme' and a['path'] not in gone and a['path'] not in deleted \
                         and a['path'] not in paths:
                     paths.append(a['path'])
         self.retag = sorted(paths)
+        self.keep_skip = sorted(landings)
+        self.c.note('mission-donor-kept', "%s: the map's other actors tagged %s (its terror dressing, its fog pods) are "
+                    "tagged %s in the variant, so they stand as the map has them: every EXALT level removes what is "
+                    "tagged so as it loads, the effects placed beside them apart" % (
+                        ', '.join(l for l, _ in brought), ' or '.join(DONOR_REMOVES), KEPT_TAG))
         if self.retag:
             self.c.note('mission-donor-landing', "%s: the map's own landings are tagged deleteme in the variant (%d actors), "
                         "so %s's landing is the one that plays: every EXALT level removes what is tagged so as it loads"
@@ -664,8 +680,10 @@ class StreamEdits:
                 levels[name] = dict(zone=(self.levels.get(name) or {}).get('zone'), frame=(self.levels.get(name) or {}).get('frame'))
         if levels:
             out['levelLandings'] = dict(sorted(levels.items()))
-        if self.retag:
-            out['retag'] = dict(tag='deleteme', actors=self.retag)
+        if self.retag or self.keep_skip is not None:
+            out['retag'] = dict(tag='deleteme', actors=self.retag,
+                                **({'keep': dict(tags=list(DONOR_REMOVES), tag=KEPT_TAG, skip=self.keep_skip)}
+                                   if self.keep_skip is not None else {}))
         if self.values:
             out['streamValues'] = {s: [dict(actor=a, values=dict(sorted(v.items()))) for a, v in sorted(vs.items())]
                                    for s, vs in sorted(self.values.items())}

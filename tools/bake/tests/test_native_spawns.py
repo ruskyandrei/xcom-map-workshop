@@ -287,6 +287,27 @@ class BarRetagged(unittest.TestCase):
                              [str(p.effective(p.by_name[n], 'Tag')) for n in others])
 
 
+    def test_what_an_exalt_level_would_remove_is_kept(self):
+        """F-343: URB_Bar's terror dressing (tagged `deleteme`) and fog pods (`FogPod`), which every EXALT level's script
+        removes as it loads, tagged anew so they stand; its landing, named in `skip`, left as it is."""
+        p = Package(BAR)
+        landing = scene_metadata.landing_metadata(p)[0]
+        paths = [a['path'] for a in landing['actors'] + (landing.get('skyranger') or {}).get('actors', [])]
+        g = package_grow.Grower(str(BAR))
+        native_spawns.retag(g, p, paths, 'deleteme')
+        report = native_spawns.kept(g, p, ['deleteme', 'FogPod'], 'MapWorkshopKept', skip=paths)
+        self.assertEqual(sorted({r['old'] for r in report}), ['FogPod', 'deleteme'])
+        self.assertEqual(len(report), 55)          # (50 tagged deleteme, 5 FogPod: none of them the landing's)
+        with tempfile.TemporaryDirectory() as d:
+            out = Path(d) / Path(BAR).name
+            g.write(str(out))
+            q = Package(out)
+            level = [i for i in native_copy.level_actors(q) if i]
+            tags = {str(q.effective(i, 'Tag')).lower() for i in level if q.name(i) not in paths}
+            self.assertFalse(tags & {'deleteme', 'fogpod'})
+            self.assertEqual({str(q.effective(q.by_name[x], 'Tag')) for x in paths}, {'deleteme'})
+
+
 class SpawnValueBytes(unittest.TestCase):
     """The spawns lane's values as bytes (the editor spawns plan, SP6): a bool one byte, a whole number four, the Meld
     difficulty its enum value's name and number 0."""

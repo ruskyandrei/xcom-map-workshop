@@ -3108,7 +3108,8 @@ class BuildState:
     building_edits: tuple = ()      # buildingEdits
     cleared: object = None          # cleared ({grid?, parts: {part: {keepOutside?}}}: the compiler's)
     landing_zones: object = None    # landingZones
-    retag: object = None            # retag ({tag, actors}: the map's own landings an added EXALT kind's level removes)
+    retag: object = None            # retag ({tag, actors, keep?}: the map's own landings an added EXALT kind's level
+                                    # removes; keep {tags, tag, skip}: its other actors that level would remove, kept)
     carried_effects: object = None  # carriedEffects
     piece_cache: object = None      # with bake: the folder of the project's last baked pieces (--piece-cache)
     base: object = None             # with piece_cache: the SHA-256 of the map before any of the edit (--base)
@@ -3930,6 +3931,13 @@ def edits_in_place(st):
         import native_spawns
         st.retag_record = native_spawns.retag(g, p, st.retag['actors'], st.retag['tag'], st.gone())
         print("    the map's own landings tagged %s: %d actors" % (st.retag['tag'], len(st.retag_record)))
+        # and the map's other actors that level would remove (its terror dressing, its fog pods) kept as they stand,
+        # tagged anew (F-343); the landings just tagged left to it
+        keep = st.retag.get('keep')
+        if keep:
+            kept = native_spawns.kept(g, p, keep['tags'], keep['tag'], set(keep.get('skip') or ()) | set(st.retag['actors']), st.gone())
+            st.retag_record = st.retag_record + [dict(r, tag=keep['tag']) for r in kept]
+            print("    the map's actors an EXALT level would remove kept, tagged %s: %d actors" % (keep['tag'], len(kept)))
     # the map's own pieces whose flags change where they stand: after every copy is made from them and the clear
     # has run, so neither a copy nor a piece the clear takes out gets them
     if piece_flags:
