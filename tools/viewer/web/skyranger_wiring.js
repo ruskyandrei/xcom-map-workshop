@@ -25,7 +25,7 @@ import { builderMode, data, normalZones, pickedZone, projectSkyranger, roots, se
 import { gameToView } from './handles.js';
 import { tileCorner } from './map_grid.js';
 import { mirroredYaw } from './mirror_rules.js';
-import { SKYRANGER_FLIGHTS, tidySkyranger } from './project.js';
+import { SKYRANGER_FLIGHTS, tidyLocation, tidySkyranger, validSkyranger } from './project.js';
 import { SKYRANGER_BOX, footprintInside as inside, footprintOverlaps as overlaps, groundedMesh, ownLandings, skyrangerFootprint,
          skyrangerPlace, turn } from './spawns.js';
 import { runHub } from './edit_hub.js';
@@ -47,11 +47,18 @@ export function createSkyrangerWiring({ $, camera, controls, editChanged, flashH
   const flightOf = id => (flights ?? []).find(f => f.id === id) ?? null;
   // the map's own flight for group 0 (the export's intro places: 57), '01' to '08' or another event's own name, or null
   const baseFlight = () => ((data?.intro?.places ?? []).find(p => p.group === null || p.group === undefined || p.group === 0)?.flight) ?? null;
+  // each landing's own flight where they differ (plain EW's groups 1 and 2: the Farm's 02, 06 and 08), else null: then
+  // a flight picked is kept even where it is group 0's, and none picked is each landing's own (the Codex review)
+  const ownFlights = () => {
+    const all = [...new Set((data?.intro?.places ?? []).map(p => p.flight).filter(Boolean))];
+    return all.length > 1 ? all : null;
+  };
 
   // ---------------------------------------------------------------- where it stands
   let drag = null;          // while the gizmo is dragged: { location, yaw } drawn in place of the place
   const editing = () => Boolean(data) && data.scope === 'map' && !data.preview && !builderMode;
-  const sky = () => projectSkyranger ?? {};
+  // (a record of another shape, which the compiler leaves out, is none here too: the Codex review)
+  const sky = () => (projectSkyranger && validSkyranger(projectSkyranger) ? projectSkyranger : {});
   /** Where it stands now: { location, yaw, how } (spawns.js skyrangerPlace; a drag's place while one goes on), or null. */
   function placeNow() {
     if (!editing()) return null;
@@ -77,8 +84,9 @@ export function createSkyrangerWiring({ $, camera, controls, editChanged, flashH
   }
   // (the zones' layer drawn again: the ship with it, zones_wiring.js refreshLandingZones; the Build's pieces hidden anew)
   function changed() { redraw(); runHub('zone-edit'); projectChanged(); editChanged(); }
-  // the place set by hand: where it stands now, moved or turned
-  const placed = (location, yaw) => ({ ...sky(), location: location.map(v => Math.round(v * 100) / 100), yaw: Math.round(((yaw % 65536) + 98304) % 65536 - 32768) });
+  // the place set by hand: where it stands now, moved or turned (the record's own precision, the yaw within one turn:
+  // nothing rounded to a unit, as the Snap setting asks; the Codex review)
+  const placed = (location, yaw) => ({ ...sky(), location: location.map(tidyLocation), yaw: tidyLocation(((yaw % 65536) + 98304) % 65536 - 32768) });
   /** [ and ]: a quarter turn left or right (an explicit command, whatever the snap). */
   function turnQuarter(way) {
     const at = placeNow();
@@ -91,7 +99,9 @@ export function createSkyrangerWiring({ $, camera, controls, editChanged, flashH
     if (!at) return false;
     if (copy) { flashHint('Not copied: a map has one Skyranger'); return true; }
     if (axis > 1) { flashHint('The Skyranger lands on the ground: Mirror X or Y mirrors its facing'); return true; }
-    setSky(placed(at.location, mirroredYaw(at.yaw, axis)), 'Mirrored the Skyranger\'s facing');
+    // (its nose is along its own -y, where mirroredYaw takes a facing along x: the other axis's rule mirrors it; the
+    // Codex review)
+    setSky(placed(at.location, mirroredYaw(at.yaw, 1 - axis)), 'Mirrored the Skyranger\'s facing');
     return true;
   }
   /** Why the Skyranger isn't copied, cut or deleted (zones_wiring.js: Ctrl+C, Ctrl+X, Ctrl+D, Delete). */
@@ -165,10 +175,14 @@ export function createSkyrangerWiring({ $, camera, controls, editChanged, flashH
     // the picked flight's path in, dashed (shown only while it is picked: S9)
     const flight = flightOf(sky().flight ?? baseFlight());
     if (picked && flight?.path?.length > 1) {
-      const pts = flight.path.map(([u, v, w]) => local([u, v, w]));
-      const line = new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts.map(gameToView)), lineMaterial(0x7fc8ff, 0.7, true));
-      line.computeLineDistances(); line.raycast = () => {}; line.renderOrder = 9;
-      group.add(line);
+      // (a run of the path for each shot: a cut of the cameras, `breaks`, puts the ship at the next point at once)
+      const cuts = new Set(flight.breaks ?? []), runs = [[]];
+      flight.path.forEach((p, k) => { if (cuts.has(k) && runs.at(-1).length) runs.push([]); runs.at(-1).push(local(p)); });
+      for (const pts of runs.filter(r => r.length > 1)) {
+        const line = new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts.map(gameToView)), lineMaterial(0x7fc8ff, 0.7, true));
+        line.computeLineDistances(); line.raycast = () => {}; line.renderOrder = 9;
+        group.add(line);
+      }
     }
     landingLayer.add(group);
     // the grounded Skyranger's mesh at the place, where the map has one (its own piece hidden: hiddenActors)
@@ -186,11 +200,28 @@ export function createSkyrangerWiring({ $, camera, controls, editChanged, flashH
   function hiddenActors() {
     const out = new Set();
     if (!editing()) return out;
-    const shown = sky().shown === true, hand = Boolean(projectSkyranger?.location);
+    const shown = sky().shown === true, hand = Boolean(sky().location);
     ownLandings(data).forEach((o, k) => {
       if (shown && k === 0 && !hand) return;
       for (const a of o.landing?.skyranger?.actors ?? []) out.add(a.path);
     });
+    // and those by no landing (export 58), which the Build takes out whichever way (the Codex review)
+    const mine = new Set(ownLandings(data).map(o => o.landing?.skyranger?.prefab).filter(Boolean));
+    for (const s of data.skyrangers ?? []) if (!mine.has(s.prefab)) for (const a of s.actors ?? []) out.add(a.path);
+    return out;
+  }
+  /** The Build's changes to the Skyranger's actors, for the Effects view's markers (effects_wiring.js landingShifts):
+   *  path -> null for one it takes out (hiddenActors), or { frame } for landing 1's carried rigidly to the place set by
+   *  hand while it is kept (native_spawns.skyranger_move; the Codex review). */
+  function actorShifts() {
+    const out = new Map();
+    if (!editing()) return out;
+    for (const path of hiddenActors()) out.set(path, null);
+    const s = sky(), mesh = groundedMesh(landing1());
+    if (s.shown === true && s.location && mesh) {
+      const frame = { old: [mesh.location, mesh.rotation[1]], new: [s.location, s.yaw] };
+      for (const a of landing1()?.skyranger?.actors ?? []) out.set(a.path, { frame });
+    }
     return out;
   }
   function placeGizmo() { view.place(); }
@@ -210,10 +241,12 @@ export function createSkyrangerWiring({ $, camera, controls, editChanged, flashH
     $('skyrangerInfo').textContent = shown
       ? `The intro's Skyranger lands here and stays after the landing. Plain EW: ${mesh ? 'the map\'s grounded Skyranger stands here' : 'the landed ship stands here'} through the battle. Long War, which takes the grounded one away, keeps the intro's ship here until a save is loaded.`
       : `The intro's Skyranger lands here, the squad walks off its ramp, and it leaves when the squad is out.${mesh ? ' The map\'s grounded Skyranger is taken out (plain EW too).' : ''}`;
-    // the flights: the eight, the map's own marked (or first, where it is none of them)
-    const select = $('skyrangerFlight'), base = baseFlight(), own = SKYRANGER_FLIGHTS.includes(base);
-    const options = [...(own ? [] : [['', `The map's own${base ? ` (${flightOf(base)?.name ?? base})` : ''}`]]),
-                     ...SKYRANGER_FLIGHTS.map(id => [id, `${id} ${flightOf(id)?.name ?? ''}${id === base ? ' (the map\'s own)' : ''}`.trim()])];
+    // the flights: the eight, the map's own marked (or first, where it is none of them, or where its landings' differ)
+    const select = $('skyrangerFlight'), base = baseFlight(), each = ownFlights(), own = SKYRANGER_FLIGHTS.includes(base) && !each;
+    const flightId = f => (/^CIN_PlayDS_(\d\d)$/.exec(f)?.[1] ?? f);
+    const options = [...(own ? [] : [['', each ? `Each landing's own (${each.map(flightId).join(', ')})`
+                                              : `The map's own${base ? ` (${flightOf(base)?.name ?? base})` : ''}`]]),
+                     ...SKYRANGER_FLIGHTS.map(id => [id, `${id} ${flightOf(id)?.name ?? ''}${id === base ? (each ? ' (landing 1\'s own)' : ' (the map\'s own)') : ''}`.trim()])];
     select.replaceChildren(...options.map(([v, t]) => Object.assign(document.createElement('option'), { value: v, textContent: t })));
     select.value = s.flight ?? (own ? base : '');
     const flight = flightOf(s.flight ?? base);
@@ -245,7 +278,9 @@ export function createSkyrangerWiring({ $, camera, controls, editChanged, flashH
         const [sx, sy, sz] = grid.size ?? [96, 96, 64], level = Math.floor((at.location[2] + 1 - corner[2]) / sz);
         const over = (data.tactical?.floorTiles ?? []).filter(f => f.tile[2] === level && floorStays(f.actor)
           && inside(corners, corner[0] + (f.tile[0] + 0.5) * sx, corner[1] + (f.tile[1] + 0.5) * sy)).length;
-        if (over) out.push(`It stands over ${over} floor tile${over === 1 ? '' : 's'} soldiers can reach: the grounded Skyranger is in the tiles the Build makes, and soldiers can't stand there.`);
+        // (with no grounded Skyranger kept the ship that stays is the intro's, in no tile: the Codex review)
+        if (over) out.push(`It stands over ${over} floor tile${over === 1 ? '' : 's'} soldiers can reach: ${groundedMesh(landing1())
+          ? 'the grounded Skyranger is in the tiles the Build makes, and soldiers can\'t stand there' : 'the ship that stays is the intro\'s, which is in no tile the Build makes'}.`);
       }
       if (flight === '05') out.push('Flight 05 ends with the ship still hovering about 230 up: kept on the map, it stays in the air.');
     }
@@ -256,8 +291,9 @@ export function createSkyrangerWiring({ $, camera, controls, editChanged, flashH
     setSky(rest, 'The Skyranger is beside zone 1 again: it follows the zone');
   };
   $('skyrangerFlight').onchange = e => {
-    const v = e.target.value, base = baseFlight(), { flight, ...rest } = sky();
-    // (the map's own flight is said by saying nothing: each of its places keeps its own)
+    const v = e.target.value, base = ownFlights() ? null : baseFlight(), { flight, ...rest } = sky();
+    // (the map's own flight is said by saying nothing: each of its places keeps its own; where its landings' differ,
+    // a flight picked is kept, group 0's too: the Codex review)
     setSky(v && v !== base ? { ...rest, flight: v } : rest, v && v !== base ? `The intro plays flight ${v} (${flightOf(v)?.name ?? ''}) at the Skyranger` : 'The intro plays the map\'s own flight');
     e.target.blur();
   };
@@ -267,6 +303,6 @@ export function createSkyrangerWiring({ $, camera, controls, editChanged, flashH
     e.target.blur();
   };
 
-  return { draw, hiddenActors, mirror, placeGizmo, placeNow, refresh, skyrangerGizmo: view.controls, skyrangerGizmoWanted: wanted,
+  return { actorShifts, draw, hiddenActors, mirror, placeGizmo, placeNow, refresh, skyrangerGizmo: view.controls, skyrangerGizmoWanted: wanted,
            skyrangerProxy: view.proxy, skyrangerWhy, turnQuarter, view, flights: () => flights };
 }

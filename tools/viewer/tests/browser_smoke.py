@@ -1714,9 +1714,11 @@ def check_clear_map(page):
     first_own = next((z for z in before_zones if z.get('ew')), before_zones[0])
     assert len(left) == 1 and left[0]['id'] == first_own['id'] and left[0].get('lwr') is not False, left
     assert left[0].get('ew') is (True if page.evaluate('viewer.ownLandingCount()') else None), left
-    # the zone left is where the map has its landing (the Bar's line a unit off its frame), so its Skyranger isn't
-    # taken for moved and hidden; it stays with its lights, dust and sound, and no other effect or sound is left
-    assert page.evaluate('viewer.movedLandingActors()') == [], page.evaluate('viewer.movedLandingActors()')
+    # the zone left is where the map has its landing (the Bar's line a unit off its frame), so nothing of the landing is
+    # taken for moved; its Skyranger, hidden after the landing by default since the Skyranger place plan's stage 1, is
+    # what the view hides, with its dust and sound (export 58's `skyrangers`), and no other effect or sound is left
+    sky = page.evaluate("[...new Set((viewer.data.skyrangers ?? []).flatMap(s => s.actors.map(a => a.path)))]")
+    assert sky and sorted(page.evaluate('viewer.movedLandingActors()')) == sorted(sky), (page.evaluate('viewer.movedLandingActors()'), sky)
     page.evaluate('viewer.effectMarkers()')
     left_fx = page.evaluate("""() => [...viewer.effectRoots.values()].filter(r => r.userData.there).map(r => r.userData.source)
                                 .filter(o => !o.added && !o.stream).map(o => [o.actor, o.kind, Boolean(o.landingActor)])""")
@@ -4409,7 +4411,10 @@ def check_effects_view(page):
     page.keyboard.press('Shift+X')
     assert page.evaluate('viewer.effectsOn()') and page.locator('#editEffects').get_attribute('aria-pressed') == 'true'
     marks = page.evaluate('viewer.effectMarkers()')
-    own = page.evaluate('(viewer.data.effects ?? []).length + (viewer.data.sounds ?? []).length + (viewer.data.flares ?? []).length')
+    # (the map's own, but those the Build takes out with their landing or Skyranger: the Skyranger leaves after the
+    # landing by default, its emitter, dust and sound with it, drawn as gone)
+    own = page.evaluate('''(() => { const gone = new Set(viewer.movedLandingActors());
+      return [...(viewer.data.effects ?? []), ...(viewer.data.sounds ?? []), ...(viewer.data.flares ?? [])].filter(o => !gone.has(o.actor)).length; })()''')
     assert len([m for m in marks if not m['derived'] and not m['id'].startswith('stream-')]) == own, (len(marks), own)
     if not marks:
         page.keyboard.press('Shift+X'); page.evaluate('id => viewer.select(id)', held); return
@@ -4423,7 +4428,9 @@ def check_effects_view(page):
         assert re.match(r'(Effect|Sound|Lens flare): ', page.locator('#effectTitle').inner_text(), re.I)
         page.keyboard.press('Escape')
         assert page.evaluate('viewer.pickedEffect()') is None and page.locator('#effectPanel').is_hidden()
-    heard = page.evaluate("(viewer.data.sounds ?? []).find(s => s.values?.radiusMax > 0 && s.values?.attenuate !== false)?.id ?? null")
+    # (a sound the Build keeps: not the Skyranger's, which leaves after the landing by default)
+    heard = page.evaluate("""(() => { const gone = new Set(viewer.movedLandingActors());
+      return (viewer.data.sounds ?? []).find(s => s.values?.radiusMax > 0 && s.values?.attenuate !== false && !gone.has(s.actor))?.id ?? null; })()""")
     if heard:
         page.evaluate(f'viewer.pickEffect({heard!r})')
         assert page.evaluate('viewer.effectShapes.children.length') == 1
@@ -4611,7 +4618,8 @@ def check_effects_box(page):
     hits = page.evaluate('viewer.pickHits()')
     assert fx['id'] in hits, hits
     words = page.locator('#boxBarText').inner_text()
-    assert re.search(r'\d+ effects?\b', words) and words.endswith(' inside'), words
+    # (the bar's words: "<n> inside: <what>", since the EXALT stages plan)
+    assert re.match(r'\d+ inside: ', words) and re.search(r'\d+ effects?\b', words), words
     page.keyboard.press('Enter')
     assert fx['id'] in page.evaluate('viewer.gizmo.picks().ids') and page.evaluate('viewer.pickBox()') is None
     assert not page.evaluate('viewer.effectsOn()')
@@ -5018,7 +5026,9 @@ def check_wave_preview(page):
     """The Effects view's Wave preview (effects and sounds plan, FX2; /maps/<id>/wave.ogg, audio.py): a click on a
     sound's Play plays its wave, decoded by the browser at the length the export gives; a seek moves it and it lets go
     at its end; Stop, Escape and picking something else stop it; an id the map doesn't list shows the server's reason."""
-    sound = page.evaluate("(viewer.data.sounds ?? []).find(s => (s.waves ?? []).some(w => viewer.data.soundWaves?.[w]?.playable))?.id ?? null")
+    # (a sound the Build keeps: not the Skyranger's, which leaves after the landing by default)
+    sound = page.evaluate("""(() => { const gone = new Set(viewer.movedLandingActors());
+      return (viewer.data.sounds ?? []).find(s => !gone.has(s.actor) && (s.waves ?? []).some(w => viewer.data.soundWaves?.[w]?.playable))?.id ?? null; })()""")
     if not sound: return skip('effects', 'the Wave preview: the map has no sound with a playable wave')
     page.evaluate(f'viewer.pickEffect({sound!r})')
     wave = page.evaluate(f"viewer.data.sounds.find(s => s.id === {sound!r}).waves.find(w => viewer.data.soundWaves[w].playable)")

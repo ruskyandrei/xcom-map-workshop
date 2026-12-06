@@ -149,8 +149,9 @@ def skyranger_move(p, sky, gone=()):
     if mesh is None or p.by_name.get(mesh['path']) in set(gone):
         return []
     place = sky['place']
+    # (the yaw as the package saves it, within one turn: a project's yaw may be any number of turns round)
     frame = dict(old=[[float(v) for v in mesh['location']], int(mesh['rotation'][1])],
-                 new=[[float(v) for v in place['location']], int(round(place['yaw']))])
+                 new=[[float(v) for v in place['location']], (int(round(float(place['yaw']))) + 32768) % 65536 - 32768])
     actors = []
     for a in landings[0]['skyranger']['actors']:
         location, rotation = spawns.follow(frame, a['location'], a['rotation'])
@@ -166,13 +167,23 @@ def share_skyranger(g, p, keep, others):
     (SeqVar_ObjectList) that listed one of the Skyrangers taken out (`others`, their prefab instances' names), as read
     in `p` before the Kismet cut, unless the list holds it already (S7): a map of several landings hides every group's
     landing and Skyranger for the intro by those lists and shows the played group's at its end (F-337), so the one
-    Skyranger shows whichever group plays. Returns the lists' names. Run after kismet_cut, which reads `p`'s offsets."""
+    Skyranger shows whichever group plays. Its dust, an actor of its own beside the prefab
+    (scene_metadata.skyranger_metadata's role `dust`), joins each list that listed a taken-out one's dust, so it shows
+    with it (CLrgScout_TheBarrens: the Codex review). Returns the lists' names. Run after kismet_cut, which reads
+    `p`'s offsets."""
     import native_copy
     level = 'TheWorld.PersistentLevel.'
     k = p.by_name.get(level + str(keep))
     want = {p.by_name[level + n] for n in others or () if level + n in p.by_name}
     if k is None or not want:
         return []
+    skies = {s['prefab']: s for s in scene_metadata.skyranger_metadata(p)}
+
+    def dust(prefab):
+        return [p.by_name[a['path']] for a in (skies.get(prefab) or {}).get('actors') or []
+                if a['role'] == 'dust' and a['path'] in p.by_name]
+    mine = dust(keep)
+    theirs = {i for n in others or () for i in dust(n)}
     walker = native_copy.Walker(p)
     out = []
     for name, i in sorted(p.by_name.items()):
@@ -181,16 +192,20 @@ def share_skyranger(g, p, keep, others):
         e = p.exports[i - 1]
         start = legacy_props.props_start(p.data, e, p.names) - e['off']
         found = _obj_list(walker, p.data[e['off']:e['off'] + e['size']], start)
-        if found is None or not (set(found[2]) & want) or k in found[2]:
+        if found is None or not (set(found[2]) & (want | theirs)):
             continue
+        add = ([k] if set(found[2]) & want else []) + (mine if set(found[2]) & theirs else [])
         data = bytearray(g.export_data(i))
         now = _obj_list(walker, data, start)
-        if now is None or k in now[2]:
+        if now is None:
             continue
         at, size, refs = now
-        data[at + size:at + size] = struct.pack('<i', k)
-        struct.pack_into('<i', data, at, len(refs) + 1)
-        struct.pack_into('<i', data, at - 8, size + 4)
+        add = [a for a in add if a not in refs]
+        if not add:
+            continue
+        data[at + size:at + size] = struct.pack('<%di' % len(add), *add)
+        struct.pack_into('<i', data, at, len(refs) + len(add))
+        struct.pack_into('<i', data, at - 8, size + 4 * len(add))
         g.relocate(i, bytes(data))
         out.append(name.split('.')[-1])
     return out
@@ -264,9 +279,9 @@ def unheld_actors(p, zones):
         for _, inst in scene_metadata.prefab_pairs(p, i):
             if inst > 0 and p.name(inst).startswith(level) and p.name(inst).count('.') == 2:
                 out.add(inst)
-    for landing in scene_metadata.landing_metadata(p):
-        sky = landing.get('skyranger')
-        if sky and sky['prefab'] in names:
+    # (every grounded Skyranger's, by a landing or not: scene_metadata.skyranger_metadata)
+    for sky in scene_metadata.skyranger_metadata(p):
+        if sky['prefab'] in names:
             out |= {p.by_name[a['path']] for a in sky['actors'] if a['role'] == 'dust' and a['path'] in p.by_name}
     return out
 

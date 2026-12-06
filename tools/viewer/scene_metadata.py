@@ -650,6 +650,19 @@ def landing_metadata(p, warn=None):
     archetype, location, rotation, tag, savesRotation); `skyranger` the nearest grounded Skyranger's prefab
     (dict(prefab, actors), roles mesh, emitter, sound, point, and dust: SKYRANGER_EXTRA's emitter nearest it) or
     None. The landing's actors have no mesh but the frame, so the export's pieces don't show them."""
+    return _landing_records(p, warn)[0]
+
+
+def skyranger_metadata(p, warn=None):
+    """Every grounded Skyranger of the map (export 58), by prefab name: [dict(prefab, template, actors)] as a landing's
+    `skyranger` is, those no landing has beside it too (none within 2,500 of a landing's frame, or no landing:
+    DLC1_1_LowFriends, DEMO_SonOfFacemelt; the Codex review, 6 December 2026), so a Skyranger hidden after the landing
+    takes them all out."""
+    return sorted(_landing_records(p, warn)[1], key=lambda s: s["prefab"])
+
+
+def _landing_records(p, warn=None):
+    """(landing_metadata's landings, every grounded Skyranger's record) of one pass over the map."""
     level = "TheWorld.PersistentLevel."
     landings, skyrangers = [], []
     for index, name in enumerate(p.paths, 1):
@@ -721,7 +734,7 @@ def landing_metadata(p, warn=None):
                     if near is None or d < near[0]:
                         near = (d, sky)
         landing["skyranger"] = near[1] if near and near[0] < 2500 else None
-    return sorted(landings, key=lambda l: (str(l["group"]), l["prefab"]))
+    return sorted(landings, key=lambda l: (str(l["group"]), l["prefab"])), skyrangers
 
 
 def plain_box(p, volume):

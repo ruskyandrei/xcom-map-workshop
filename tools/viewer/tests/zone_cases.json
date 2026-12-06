@@ -1,5 +1,5 @@
 {
-  "about": "A project's landing zones: the cases tools/viewer/spawns.py valid_zone (test_spawns.py) and web/project.js validLandingZone (clear_map_test.mjs) both pass (review finding 27). A field given is one of its kind: null is no value of any of them.",
+  "about": "A project's landing zones: the cases tools/viewer/spawns.py valid_zone (test_spawns.py) and web/project.js validLandingZone (clear_map_test.mjs) both pass (review finding 27). A field given is one of its kind: null is no value of any of them. `legacy`: zones saved before schema 18 (`mission` one level's name) and the schema-18 zone spawns.py ticked and web/project.js tidyLandingZone both read them as (the Codex review).",
   "cases": [
     {"why": "the least a zone has", "valid": true, "zone": {"id": "z", "location": [1, 2, 3], "direction": "west"}},
     {"why": "a plain zone", "valid": true, "zone": {"id": "z1", "location": [719, -1681, 64], "direction": "north", "kind": "normal"}},
@@ -82,5 +82,13 @@
       "zone": {"id": "z", "location": [0, 0, 64], "direction": "east", "kind": "noEvac", "mission": ["L"]}},
     {"why": "missions that are a record", "valid": false,
       "zone": {"id": "z", "location": [0, 0, 64], "direction": "east", "mission": {"L": true}}}
+  ],
+  "legacy": [
+    {"why": "a level's landing of kind normal", "zone": {"id": "m", "location": [0, 0, 64], "direction": "east", "kind": "normal", "mission": "L"}, "read": {"id": "m", "location": [0, 0, 64], "direction": "east", "kind": "normal", "lwr": false, "mission": ["L"]}},
+    {"why": "no kind said: normal", "zone": {"id": "m", "location": [0, 0, 64], "direction": "east", "lwr": false, "mission": "L"}, "read": {"id": "m", "location": [0, 0, 64], "direction": "east", "kind": "normal", "lwr": false, "mission": ["L"]}},
+    {"why": "inside", "zone": {"id": "m", "location": [0, 0, 64], "direction": "east", "kind": "inside", "mission": "L"}, "read": {"id": "m", "location": [0, 0, 64], "direction": "east", "kind": "inside", "lwr": false, "mission": ["L"]}},
+    {"why": "noEvac lays the points back as inside does", "zone": {"id": "m", "location": [0, 0, 64], "direction": "east", "kind": "noEvac", "mission": "L"}, "read": {"id": "m", "location": [0, 0, 64], "direction": "east", "kind": "inside", "lwr": false, "mission": ["L"]}},
+    {"why": "alternate with no alternate place, as inside", "zone": {"id": "m", "location": [0, 0, 64], "direction": "east", "kind": "alternate", "mission": "L"}, "read": {"id": "m", "location": [0, 0, 64], "direction": "east", "kind": "inside", "lwr": false, "mission": ["L"]}},
+    {"why": "default lays them out as normal", "zone": {"id": "m", "location": [0, 0, 64], "direction": "east", "kind": "default", "mission": "L"}, "read": {"id": "m", "location": [0, 0, 64], "direction": "east", "kind": "normal", "lwr": false, "mission": ["L"]}}
   ]
 }

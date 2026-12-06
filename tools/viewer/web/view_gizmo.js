@@ -86,8 +86,9 @@ export function createViewGizmo({ camera, dom, world, orbit, at, modes = ['trans
       let a = 2 * Math.atan2(proxy.quaternion.y, proxy.quaternion.w);
       if (step > 0) a = Math.round(a / step) * step;
       proxy.quaternion.setFromAxisAngle(new THREE.Vector3(0, 1, 0), a);
-      const yaw = Math.round(-a * 32768 / Math.PI);
-      d.change = yaw ? { yaw } : null;
+      // (not rounded to a unit: the place keeps the yaw as turned, to the record's precision; the Codex review)
+      const yaw = -a * 32768 / Math.PI;
+      d.change = Math.abs(yaw) > 1e-6 ? { yaw } : null;
     } else {
       // a turn about the view's up is the opposite turn of the game's yaw (the view's basis is x, up, y)
       const q = Math.round(2 * Math.atan2(proxy.quaternion.y, proxy.quaternion.w) / QUARTER_TURN);

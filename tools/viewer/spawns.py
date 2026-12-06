@@ -451,12 +451,19 @@ def zone_levels(zone):
     return [mission] if isinstance(mission, str) else list(mission or [])
 
 
+# a zone saved before schema 18 of a kind a tick can't have: the tick kind that lays its landing out the same (no
+# alternate place is saved on one, so alternate and noEvac put the soldier points back as inside does: place)
+LEGACY_TICK_KIND = {'inside': 'inside', 'alternate': 'inside', 'noEvac': 'inside'}
+
+
 def ticked(zone):
     """A valid zone as schema 18 has it: one saved before (`mission` one level's name, the zone standing for that
-    level's landing alone) with the tick for its level and neither other mark (`lwr: false`, no Plain EW), so it builds
-    as it did; any other zone as it is."""
+    level's landing alone) with the tick for its level, neither other mark (`lwr: false`, no Plain EW) and a kind a tick
+    can have that lays it out the same (LEGACY_TICK_KIND; normal else), so it builds as it did and stays valid saved
+    again (the Codex review; web/project.js tidyLandingZone is the twin, tests/zone_cases.json `legacy`); any other
+    zone as it is."""
     if isinstance(zone.get('mission'), str):
-        return dict(zone, mission=[zone['mission']], lwr=False)
+        return dict(zone, mission=[zone['mission']], lwr=False, kind=LEGACY_TICK_KIND.get(zone.get('kind'), 'normal'))
     return zone
 
 

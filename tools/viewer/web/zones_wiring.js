@@ -156,7 +156,8 @@ export function createZonesWiring({ $, banner, camera, controls, copyThing, edit
   // a level's mission's words, for the hints and notes
   const missionWords = level => landingMissions().find(m => m.level === level)?.label ?? levelLabel(level);
   // the kinds a zone that missions land at may be (spawns.py TICK_KINDS): one place, with an evac
-  const tickable = z => ['normal', 'inside'].includes(z?.kind ?? 'normal');
+  // (a zone with an alternate place takes no tick either: the Codex review)
+  const tickable = z => ['normal', 'inside'].includes(z?.kind ?? 'normal') && z?.alternate === undefined;
   // Where the map's own landing 1 lands as the project's zones have it (the zone that holds it, else the landing's own
   // zone), as a zone's place: { location, direction, kind }, or null on a map with no landing of its own
   function startZone(zones) {

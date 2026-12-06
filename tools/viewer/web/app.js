@@ -808,7 +808,8 @@ const { addedEffect, addedEffectOf, addEffectRoots, applyEffectRecord, buildEffe
   // (made further down: called through, since they are not made yet while this runs)
   select: (id, add, keep) => select(id, add, keep), lightButton: () => lightButton(), allBuildings: () => allBuildings(),
   carried: (point, from, to) => carried(point, from, to), setVolumesShown: on => setVolumesShown(on),
-  setZonesShown: on => setZonesShown(on), stopPickBox: () => stopPickBox(), zoneState: () => zoneState() });
+  setZonesShown: on => setZonesShown(on), stopPickBox: () => stopPickBox(), zoneState: () => zoneState(),
+  skyrangerShifts: () => skyHooks.actorShifts?.() });
 // (the Skyranger's hooks the zones' wiring calls: skyranger_wiring.js fills them once it is made, below)
 const skyHooks = {};
 // The Landing zones view (zones_wiring.js): the zones drawn, the view, a zone picked with its gizmo and panel, the

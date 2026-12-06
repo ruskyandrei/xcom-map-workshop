@@ -203,7 +203,11 @@ export const tidySkyranger = s => {
                 ...(s.flight ? { flight: s.flight } : {}), ...(s.shown === true ? { shown: true } : {}) };
   return Object.keys(out).length ? out : null;
 };
-export const tidyLandingZone = z => ({ id: z.id, location: z.location.map(tidyLocation), direction: z.direction, kind: z.kind ?? 'normal',
+// a zone saved before schema 18 (`mission` one level's name) of a kind a tick can't have: the tick kind that lays its
+// landing out the same (spawns.py LEGACY_TICK_KIND and ticked are the twins; tests/zone_cases.json `legacy`)
+const LEGACY_TICK_KIND = { inside: 'inside', alternate: 'inside', noEvac: 'inside' };
+export const tidyLandingZone = z => ({ id: z.id, location: z.location.map(tidyLocation), direction: z.direction,
+  kind: typeof z.mission === 'string' ? LEGACY_TICK_KIND[z.kind] ?? 'normal' : z.kind ?? 'normal',
   ...(z.missionType ? { missionType: z.missionType } : {}), ...(z.councilType ? { councilType: z.councilType } : {}),
   ...(z.alternate ? { alternate: { location: z.alternate.location.map(tidyLocation), direction: z.alternate.direction } } : {}),
   ...(z.lwr === false || typeof z.mission === 'string' ? { lwr: false } : {}),

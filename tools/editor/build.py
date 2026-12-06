@@ -1999,14 +1999,17 @@ class Build:
         if Path(self.install_base).is_file():
             extra += ['--map', self.install_base]
         # the map's one Skyranger (the Skyranger place plan, S6, S9, S10), on the dropship intro only (the fast-rope
-        # intro has no landed ship: its end always unloads it): the place set by hand into every flight place, the
-        # flight picked, and its end leaving the intro loaded where the Skyranger stays on the map
+        # intro has no landed ship: its end always unloads it): where it stands into every flight place where it is set
+        # by hand or kept (one ship), else into the first group's alone (the editor draws it there; the Codex review),
+        # the flight picked, and its end leaving the intro loaded where the Skyranger stays on the map
         sky = self.skyranger or {}
         if stream == 'CIN_DropshipIntros':
-            if sky.get('place'):
+            land = sky.get('intro') or (dict(sky['place'], every=True) if sky.get('place') else None)
+            if land:
                 # (one word, `--place=`: a place west of the origin starts with a minus, which argparse takes for an
                 # option: F-351)
-                extra += ['--place=' + ','.join('%r' % float(v) for v in list(sky['place']['location']) + [sky['place']['yaw']])]
+                extra += [('--place=' if land.get('every') else '--first-place=')
+                          + ','.join('%r' % float(v) for v in list(land['location']) + [land['yaw']])]
             if sky.get('flight'):
                 extra += ['--flight', sky['flight']]
             if sky.get('shown'):

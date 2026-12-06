@@ -111,7 +111,11 @@ class SkyrangerEdits:
             prefab = ((o.get('landing') or {}).get('skyranger') or {}).get('prefab')
             if prefab and prefab not in prefabs:
                 prefabs.append(prefab)
-        keep = prefabs[0] if shown and prefabs and spawns.grounded_mesh((own[0] or {}).get('landing')) else None
+        # and those by no landing (export 58's `skyrangers`: DLC1_1_LowFriends's, DEMO_SonOfFacemelt's), which go too
+        for s in self.c.scene.get('skyrangers') or []:
+            if s.get('prefab') and s['prefab'] not in prefabs:
+                prefabs.append(s['prefab'])
+        keep = prefabs[0] if shown and own and prefabs and spawns.grounded_mesh((own[0] or {}).get('landing')) else None
         taken = [x for x in prefabs if x != keep]
         hand = self.place if self.place and self.place['how'] == 'hand' else None
         flight = sky.get('flight')
@@ -127,13 +131,18 @@ class SkyrangerEdits:
                              **({'place': dict(location=[round(v, 4) for v in hand['location']], yaw=int(round(hand['yaw'])))}
                                 if hand else {}),
                              **({'flight': flight} if flight else {}))
+            # where the intro's ship lands (the Codex review): the place the editor draws, for the first group (the one
+            # Long War plays, F-97) whatever the case, and for every group where it is set by hand or kept (one ship, D1)
+            if self.place:
+                self.lane['intro'] = dict(location=[round(v, 4) for v in self.place['location']],
+                                          yaw=int(round(self.place['yaw'])), every=bool(hand or shown))
         if taken:
             self.c.note('skyranger-out', "%s: the map's grounded Skyranger%s %s taken out of the map%s" % (
                 'kept on the map' if shown else 'hidden after the landing', '' if len(taken) == 1 else 's',
                 'is' if len(taken) == 1 else 'are', ', but landing 1\'s, which stays' if keep else
                 ', and the intro\'s ship leaves when the squad is out'), prefabs=taken)
         if self.place:
-            self.checks(shown)
+            self.checks(shown, keep)
 
     def footprint(self):
         """The ship's box at the place: (corners, [z0, z1]), from its mesh's bounds where the map has the mesh."""
@@ -148,9 +157,11 @@ class SkyrangerEdits:
                 box = ((b[0], b[1], b[2]), (b[3], b[4], b[5]))
         return spawns.skyranger_footprint(self.place, box)
 
-    def checks(self, shown):
+    def checks(self, shown, keep=None):
         """S5: the ship's box meeting pieces, over tiles soldiers can reach, and (hidden) the flight's path meeting
-        pieces: warnings for a Skyranger kept on the map, notes for a hidden one."""
+        pieces: warnings for a Skyranger kept on the map, notes for a hidden one. The tiles are a warning only where a
+        grounded Skyranger is kept (`keep`): the intro's ship, which stays on a map without one, is in no tile the
+        Build makes (the Codex review)."""
         say = self.c.warn if shown else self.c.note
         corners, (z0, z1) = self.footprint()
         landing = set()
@@ -170,22 +181,33 @@ class SkyrangerEdits:
         if corner:
             size = grid.get('size') or [96.0, 96.0, 64.0]
             level = int(math.floor((self.place['location'][2] + 1.0 - corner[2]) / size[2]))
-            over = [t for t in self.c.floor_edits.floor_now() if t[2] == level and inside(
+            # (the map's floor tiles as the project leaves them, and the floor it adds: a cleared map's)
+            added, _ = self.c.floor_edits.added_floors()
+            floors = set(self.c.floor_edits.floor_now()) | set(added)
+            over = [t for t in sorted(floors) if t[2] == level and inside(
                 corners, corner[0] + (t[0] + 0.5) * size[0], corner[1] + (t[1] + 0.5) * size[1])]
             if over:
-                say('skyranger-tiles', 'the Skyranger (%s) stands over %d floor tile%s soldiers can reach%s' % (
-                    words, len(over), '' if len(over) == 1 else 's',
-                    ': the grounded Skyranger is in the tiles the Build makes, and soldiers can\'t stand there'
-                    if shown else ''), tiles=len(over))
+                blocks = shown and keep
+                (self.c.warn if blocks else self.c.note)(
+                    'skyranger-tiles', 'the Skyranger (%s) stands over %d floor tile%s soldiers can reach%s' % (
+                        words, len(over), '' if len(over) == 1 else 's',
+                        ': the grounded Skyranger is in the tiles the Build makes, and soldiers can\'t stand there'
+                        if blocks else ': the ship that stays is the intro\'s, which is in no tile the Build makes'
+                        if shown else ''), tiles=len(over))
         if shown:
             return
         flight = self.lane_flight()
-        path = (load_flights().get(flight) or {}).get('path') if flight else None
+        record = (load_flights().get(flight) or {}) if flight else {}
+        path = record.get('path')
         if not path:
             return
+        # (a cut of the flight's cameras: the ship is at the next point at once, flying none of the way between)
+        cuts = set(record.get('breaks') or ())
         x, y, z = self.place['location']
         hit = set()
         for k in range(len(path) - 1):
+            if k + 1 in cuts:
+                continue
             for s in range(5):
                 f = s / 5.0
                 p = [path[k][j] + (path[k + 1][j] - path[k][j]) * f for j in range(3)]

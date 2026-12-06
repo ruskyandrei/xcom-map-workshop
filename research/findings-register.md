@@ -556,6 +556,31 @@ new strip before the fix, the usual angle after).
   as inside the next tile. Older cover blocks would do the same: the size bound raised by the fixes batch plan's D2
   does not touch the tiles' writer.
 
+### F-355: A kept Skyranger's engine sound stays off in a plain EW battle at a map's second or third landing
+**Open** (6 December 2026, read in the Skyranger branch's Codex review, its finding 13; not played). KB-60.
+- **Read.** On CLrgScout_TheBarrens each group's end of the intro shows its own object list (F-337) and switches off
+  the other groups' Skyranger sounds. The Build adds the one kept Skyranger and its dust to every group's list
+  (native_spawns.share_skyranger), but the toggles stay: group 1's end still switches off group 0's sound, the kept
+  ship's. Long War plays group 0 every time (F-97), so only plain EW meets it.
+
+### F-354: A map's grounded Skyranger can stand by no landing
+**Fixed** (6 December 2026, the Skyranger branch's Codex review, its finding 3; read from the install's maps).
+- **Seen.** landing_metadata pairs a grounded Skyranger with the landing whose frame is within 2,500 of it; on
+  DLC1_1_LowFriends (PrefabInstance_8) and DEMO_SonOfFacemelt (PrefabInstance_9) none is, so the hidden Skyranger
+  (the default since stage 1) left them in the map.
+- **Fix.** Export 58 lists every grounded Skyranger (`skyrangers`: scene_metadata.skyranger_metadata, its dust with
+  it); the compiler takes those by no landing out with the others, the Build finds their dust by the same list
+  (native_spawns.unheld_actors), and the page hides them.
+
+### F-353: The intro's Compare Int can send two groups to one flight place
+**Fixed** (6 December 2026, the Skyranger branch's Codex review, its finding 1; read from `CIN_DropshipIntros`).
+- **Seen.** CSmallScout_Roadhouse sends groups 1 and 2 to one Set Location (`A == B` and `A > B`), and
+  CLrgScout_TheBarrens groups 0 and 2 to another (`A < B` and `A > B`). Since stage 1 (F-348's reading) the place
+  took the first output's group only: Roadhouse's read as group 2, so a move of its landing 1 found no flight place
+  and the intro flew to the old one; the Barrens' group 0 had none.
+- **Fix.** A place's group is the lowest any output sends there (kismet_links.intro_anchors); export 58 carries the
+  groups read so.
+
 ### F-352: A soldier point on a piece the soldier can't stand on leaves that soldier in the air at the intro's Skyranger
 **Accepted** (6 December 2026, [EXP-130](experiments/EXP-130-intro-chain.md) runs A, B, D, E, G and H on the LWR v3
 lab copy; the compiler's `landing-blocked` warning names the piece). A case of F-06.

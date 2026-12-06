@@ -25,7 +25,8 @@ import { areaBindings, builder, builderMode, clearedParts, copySerial, data, eff
 import { handFromSaved, savedDiagonal } from './diagonal_marks.js';
 import { cloneBlasts, isStream, optionsOf, recordOf, sourceKey, stateOfRoot } from './piece_records.js';
 import { offered } from './prop_breaking.js';
-import { memberKey, pruneGroups, sizeOrNull, sortState, targetKey, validBuilding, validPicture, validPrefabMark, validStage } from './project.js';
+import { memberKey, pruneGroups, sizeOrNull, sortState, targetKey, tidyLandingZone, validBuilding, validLandingZone, validPicture, validPrefabMark,
+         validStage } from './project.js';
 import { NEW_VOLUME, SPAWN_COPY_KINDS, copyEntryOf, levelOf, spawnEntryOf, spawnKey } from './spawns_view.js';
 import { addedArrayEntryOf, addedPointEntryOf, arrayNumbers, streamEntryOf } from './stream_records.js';
 import { plural, short, text } from './dom_words.js';
@@ -109,7 +110,9 @@ export function createDocumentState({ $, actorPose, addedEffectOf, addedLightOf,
     setProjectSkyranger(state.skyranger ?? null);
     // the diagonal cover marks (schema 7): the project's own; the carried ones are worked out again from the pieces
     { const read = handFromSaved(state.diagonalCover); setProjectDiagonal(read.hand); setDiagonalCarriedOver(read.carriedOver); }
-    setLandingZones(Array.isArray(state.landingZones) ? state.landingZones.map(z => ({ ...z })) : null);
+    // (a zone saved before schema 18 read as schema 18 has it, so an edit of it stays valid: the Codex review)
+    setLandingZones(Array.isArray(state.landingZones)
+      ? state.landingZones.map(z => (validLandingZone(z) && typeof z.mission === 'string' ? tidyLandingZone(z) : { ...z })) : null);
     setProjectMissions(Array.isArray(state.missions) ? state.missions.map(e => ({ ...e })) : null);
     setProjectPicture(validPicture(state.picture) ? { sha256: state.picture.sha256 } : null);
     setProjectSpawnRules(state.spawnRules ?? null); syncSpawnRule();

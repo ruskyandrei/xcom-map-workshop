@@ -24,7 +24,7 @@ from materials import coordinates, profile, static_switches, constant_color, app
 from PIL import Image
 from export_math import multiply, transform, view_matrix
 import background_sound
-from scene_metadata import (building_metadata, cursor_volumes, effect_metadata, landing_metadata, destruction, fragment_breaks, kismet_references, prefab_members, tile_grid,
+from scene_metadata import (building_metadata, cursor_volumes, effect_metadata, landing_metadata, skyranger_metadata, destruction, fragment_breaks, kismet_references, prefab_members, tile_grid,
                             tactical_metadata, spawn_metadata, trigger_counts)
 from mission_metadata import donor_objects
 import missions as mission_kinds
@@ -168,10 +168,14 @@ import settings
 #     event, flight}]}, intro_places: kismet_links.intro_anchors on the install's CIN_DropshipIntros), where the ship
 #     lands where the map has no grounded Skyranger and which of the game's flights each place plays (the Skyranger
 #     place plan, S2 and S9)
+# 58: a flight place two groups share read as the lowest group its Compare Int sends there (it was the first output's:
+#     CSmallScout_Roadhouse's landing 1 had none), and every grounded Skyranger of the map (`skyrangers`:
+#     scene_metadata.skyranger_metadata, those by no landing too), which a Skyranger hidden after the landing takes out
+#     (the Codex review of the Skyranger place plan)
 # The library's pieces are not kept by this version (since 24 November 2026: library.piece_folder): a change here to
 # what a piece of another map carries (its meshes, materials or textures as written, or a field of its record) raises
 # library.PIECE_VERSION as well, and tests/test_piece_version.py's fingerprints are written again.
-EXPORT_VERSION = 57
+EXPORT_VERSION = 58
 LIGHT_METADATA_VERSION = 1
 # What reading one piece, texture, record or streamed package of a damaged or modded package can raise, caught alike by
 # every per-piece guard of the export so one unreadable actor never ends the whole map's (review finding 50): the
@@ -891,6 +895,7 @@ class Exporter:
                     buildings=buildings,
                     cursorVolumes=[] if self.prefix else self.guarded('cursor volumes', lambda: cursor_volumes(p), []),
                     landings=self.landings, **spawns, **sound,
+                    skyrangers=[] if self.prefix else self.guarded('skyrangers', lambda: skyranger_metadata(p, self.warn), []),
                     effects=effects['effects'], sounds=effects['sounds'], flares=effects['flares'],
                     effectSystems=effects['systems'], soundWaves=effects['waves'], decals=decals,
                     lighting="dynamic", lightMetadata=dict(version=LIGHT_METADATA_VERSION, areaMatcher=self.area_matcher),

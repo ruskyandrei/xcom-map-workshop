@@ -250,13 +250,16 @@ def move_anchors(g, p, base, moves, filled=None, landings=None):
     return done, [m['index'] for m in moves if not m['found']]
 
 
-def place_all(g, p, base, location, yaw):
+def place_all(g, p, base, location, yaw, groups=None):
     """Every flight place of the base map (every group's) given the Skyranger place (S6): `location` and `yaw`, the
-    saved pitch and roll kept. The report's rows: [dict(action, group, old, new)]."""
+    saved pitch and roll kept; with `groups` (a set: None for a map of one landing, 0, 1, 2), only those groups'
+    places. The report's rows: [dict(action, group, old, new)]."""
     w = native_copy.Walker(p, g)
     rows = []
     for a in anchors(p, base):
-        rotation = [int(a['rotation'][0]), int(round(yaw)), int(a['rotation'][2])]
+        if groups is not None and a['group'] not in groups:
+            continue
+        rotation = [int(a['rotation'][0]), turn_of(yaw), int(a['rotation'][2])]
         set_place(g, p, w, a['action'], [float(v) for v in location], rotation)
         rows.append(dict(action=p.name(a['action']).split('.')[-1], group=a['group'],
                          old=dict(location=a['location'], rotation=a['rotation']),
@@ -362,11 +365,19 @@ LEVEL_ACTIONS = {'SeqAct_MultiLevelStreaming': 'unload', 'SeqAct_LevelStreaming'
 
 def split_name(text):
     """(base, number) of a name made from `text`, as the engine splits it: a last `_<digits>` (no leading zero but
-    `_0`) is its number plus one, kept apart from the base (URB_Bar_2 is URB_Bar and 3); else (text, 0)."""
+    `_0`) is its number plus one, kept apart from the base (URB_Bar_2 is URB_Bar and 3), where that number fits the
+    name's signed 32-bit count; else (text, 0) (River_202612061234 stays whole: the Codex review)."""
     head, sep, tail = text.rpartition('_')
-    if sep and head and tail.isascii() and tail.isdigit() and (tail == '0' or not tail.startswith('0')):
+    if sep and head and tail.isascii() and tail.isdigit() and (tail == '0' or not tail.startswith('0')) \
+            and int(tail) + 1 <= 0x7FFFFFFF:
         return head, int(tail) + 1
     return text, 0
+
+
+def turn_of(yaw):
+    """A yaw as the package saves it: the same facing within one turn, -32768 to 32767 (a project's yaw may be any
+    number of turns round: the Codex review)."""
+    return (int(round(float(yaw))) + 32768) % 65536 - 32768
 
 
 def read_name(names, data, at):
@@ -422,7 +433,8 @@ def name_levels(g, p, original, copy, unload=True):
     return rows
 
 
-def make(src, dst, base, variant, moves=None, map_path=None, levels=True, unload=True, place=None, flight=None):
+def make(src, dst, base, variant, moves=None, map_path=None, levels=True, unload=True, place=None, flight=None,
+         first_place=None):
     """Writes the copy; returns its report: each switch whose entries named `base`, and where. When no switch names
     `base` (the intro has no landing of its own for that map), nothing is written and `copy` is None: the variant
     streams the original, as its base map does. `moves`: the map's own landings the project moves
@@ -432,8 +444,10 @@ def make(src, dst, base, variant, moves=None, map_path=None, levels=True, unload
     `skyranger`). `levels`: the intro's level actions name the copy (name_levels; report: `levels`), but its unload
     while `unload` is false (a Skyranger kept on the map). `place`: (location, yaw), the project's Skyranger place set
     by hand, written into every flight place of the base map in place of the fill and the moves (place_all; report:
-    `placed`). `flight`: '01' to '08', the flight every place of the base map plays (set_flights; report:
-    `flights`)."""
+    `placed`). `first_place`: (location, yaw), the Skyranger's place written into the first group's flight place
+    alone (the group Long War plays, F-97), after the fill and the moves have put the others (report: `placed`): the
+    intro lands where the editor draws the Skyranger (the Codex review). `flight`: '01' to '08', the flight every
+    place of the base map plays (set_flights; report: `flights`)."""
     src, dst = Path(src), Path(dst)
     if dst.stem.lower() == src.stem.lower():
         raise ValueError('the copy needs a name of its own')
@@ -455,6 +469,8 @@ def make(src, dst, base, variant, moves=None, map_path=None, levels=True, unload
             report['filled'] = rows
     if moves and renamed:
         report['moved'], report['notFound'] = move_anchors(g, p, base, moves, filled, landings)
+    if first_place is not None and place is None and renamed:
+        report['placed'] = place_all(g, p, base, first_place[0], first_place[1], groups={None, 0})
     if flight and renamed:
         report['flights'] = set_flights(g, p, base, flight)
     if levels and renamed:
@@ -702,6 +718,8 @@ def main(argv=None):
                                             'own (F-287)')
     a.add_argument('--place', help='the project\'s Skyranger place set by hand, x,y,z,yaw: written into every flight '
                                     'place of the base map (S6)')
+    a.add_argument('--first-place', help='the Skyranger\'s place, x,y,z,yaw: written into the first group\'s flight '
+                                          'place alone, after the moves (the Codex review)')
     a.add_argument('--flight', choices=FLIGHTS, help='the flight every place of the base map plays (S9)')
     a.add_argument('--keep-ship', action='store_true', help='leave the intro\'s unload naming its own level, so the '
                                                              'landed ship stays on the map (the Skyranger kept, S10)')
@@ -709,12 +727,12 @@ def main(argv=None):
                                                                   'place plan: a check\'s copy)')
     args = a.parse_args(argv)
     moves = json.loads(args.landing_moves.read_text(encoding='utf-8')) if args.landing_moves else None
-    place = None
-    if args.place:
-        x, y, z, yaw = (float(v) for v in args.place.split(','))
-        place = ([x, y, z], yaw)
+    def place_of(text):
+        x, y, z, yaw = (float(v) for v in text.split(','))
+        return [x, y, z], yaw
     report = make(args.src, args.dst, args.base, args.variant, moves, args.map, levels=not args.no_level_names,
-                  unload=not args.keep_ship, place=place, flight=args.flight)
+                  unload=not args.keep_ship, place=place_of(args.place) if args.place else None, flight=args.flight,
+                  first_place=place_of(args.first_place) if args.first_place else None)
     for r in report['renamed']:
         print(f"{r['switch']}: entry {', '.join(map(str, r['entries']))} of {r['of']} names {args.variant} "
               f"instead of {args.base}")

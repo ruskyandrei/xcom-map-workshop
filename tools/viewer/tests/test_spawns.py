@@ -44,6 +44,17 @@ class Lines(unittest.TestCase):
         for case in cases:
             self.assertEqual(spawns.valid_zone(case['zone']), case['valid'], case['why'])
 
+    def test_a_zone_saved_before_schema_18_reads_as_a_valid_one(self):
+        # (the Codex review) zone_cases.json's `legacy`, which tidyLandingZone gives too (clear_map_test.mjs): the tick,
+        # no line, and a kind a tick can have that lays the landing out the same
+        import json
+        for case in json.loads((HERE / 'zone_cases.json').read_text(encoding='utf8'))['legacy']:
+            self.assertTrue(spawns.valid_zone(case['zone']), case['why'])
+            read = spawns.ticked(case['zone'])
+            self.assertEqual(read, case['read'], case['why'])
+            self.assertTrue(spawns.valid_zone(read), case['why'])
+            self.assertEqual(spawns.place(read)['soldiers'], spawns.place(case['zone'])['soldiers'], case['why'])
+
     def test_fields_it_does_not_know_and_other_orders_are_kept(self):
         line = BAR_1[:-1] + ',Spare=(A=1,B="x,y"))'
         name, zone = spawns.parse_line(line)

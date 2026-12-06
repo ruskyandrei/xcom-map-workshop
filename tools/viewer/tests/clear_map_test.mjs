@@ -21,6 +21,12 @@ for (const bad of [null, [], { ...zone, id: '' }, { ...zone, location: [1, 2] },
   const { cases } = JSON.parse(readFileSync(new URL('./zone_cases.json', import.meta.url), 'utf8'));
   assert.ok(cases.length > 30);
   for (const c of cases) assert.equal(validLandingZone(c.zone), c.valid, c.why);
+  // a zone saved before schema 18 as spawns.py ticked reads it, valid saved again (the Codex review)
+  for (const c of JSON.parse(readFileSync(new URL('./zone_cases.json', import.meta.url), 'utf8')).legacy) {
+    assert.ok(validLandingZone(c.zone), c.why);
+    assert.deepEqual(tidyLandingZone(c.zone), c.read, c.why);
+    assert.ok(validLandingZone(tidyLandingZone(c.zone)), c.why);
+  }
 }
 assert.deepEqual(tidyLandingZone({ id: 'z2', location: [1.000001, 2, 3], direction: 'west' }),
                  { id: 'z2', location: [1, 2, 3], direction: 'west', kind: 'normal' });

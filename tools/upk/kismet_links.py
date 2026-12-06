@@ -124,18 +124,24 @@ def intro_anchors(intro_path):
                 if tcls == 'SeqAct_SetLocation':
                     anchors[cases[k]].append(dict(group=None, **setloc(target)))
                 elif tcls == 'SeqCond_CompareInt':
-                    # GroupNumber against the node's ValueB: an output's group is the first of 0 to 2 its test takes
-                    # (a two-landing map's `A >= B` takes groups 1 and 2: its landing 1; read as no group before, so
-                    # its place moved with landing 0's: the Skyranger place plan's Part A, read 5)
+                    # GroupNumber against the node's ValueB: a place's group is the lowest of 0 to 2 that any output
+                    # leading to it takes (a two-landing map's `A >= B` takes groups 1 and 2: its landing 1, read as no
+                    # group before, so its place moved with landing 0's: the Skyranger place plan's Part A, read 5;
+                    # CSmallScout_Roadhouse sends groups 1 and 2 to one place by `A == B` and `A > B`, which is its
+                    # landing 1's, and CLrgScout_TheBarrens groups 0 and 2 by `A < B` and `A > B`, landing 0's)
                     cd = ops[target][1]
                     value_b = kp.int_(cd['ValueB']) if 'ValueB' in cd else 0
+                    taken = {}
                     for desc, tl in outputs(cd):
                         test = COMPARE.get(desc.strip())
-                        group = next((g for g in range(3) if test and test(g, value_b)), None)
+                        groups = {g for g in range(3) if test and test(g, value_b)}
                         for t2 in tl:
-                            # (two outputs to one place, as a two-landing map's == and >=: the place once)
-                            if ops.get(t2, (None,))[0] == 'SeqAct_SetLocation'                                     and not any(x['action'] == t2 for x in anchors[cases[k]]):
-                                anchors[cases[k]].append(dict(group=group, **setloc(t2)))
+                            if ops.get(t2, (None,))[0] == 'SeqAct_SetLocation':
+                                taken.setdefault(t2, set()).update(groups)
+                    for t2, groups in taken.items():
+                        # (two outputs to one place, as a two-landing map's == and >=: the place once)
+                        if not any(x['action'] == t2 for x in anchors[cases[k]]):
+                            anchors[cases[k]].append(dict(group=min(groups) if groups else None, **setloc(t2)))
     return dict(anchors)
 
 

@@ -290,3 +290,16 @@ line, and its finding in the [findings register](research/findings-register.md) 
 - **Cause.** `holdTilesOf` (exalt_wiring.js) reads the export's `tactical.floorTiles` alone, while the compiler
   (`mission_edits` capture check) adds the project's floors (`floor_edits.added_floors`, `floor_now`).
 - **Finding.** None: read from the code (the EXALT branch's Codex review, its finding 14).
+
+### KB-60: On plain EW, a kept Skyranger can be silent in a battle at a map's second or third landing
+
+- **What happens.** On a map with several landings of its own (the Farm, the Barrens), with the Skyranger kept on the
+  map ("Stays on the map"), a plain Enemy Within battle at landing 2 or 3 shows landing 1's Skyranger, but its engine
+  sound can stay off: that group's end of the intro still switches off the sound of landing 1's Skyranger, as the
+  map's script did when each landing had its own.
+- **Since.** The Skyranger kept on the map (the Skyranger place plan, stage 1, 6 December 2026).
+- **Workaround.** Leave "Stays on the map" unticked (the default), or play under Long War, which plays landing 1's
+  group every time.
+- **Cause.** native_spawns.share_skyranger puts the kept Skyranger and its dust in each group's object list, but
+  leaves the other groups' sound toggles as the map has them.
+- **Finding.** F-355 (read in the Skyranger branch's Codex review, its finding 13; not played).

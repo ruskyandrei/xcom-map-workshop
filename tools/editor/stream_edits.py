@@ -440,7 +440,8 @@ class StreamEdits:
                         'which the variant streams for none of its missions'), **where)
                     continue
                 m = spawns.landing_move(landings[0], z, bottom)
-                self.levels[level] = dict(zone=z['id'], frame=m['frame'] if m else None)
+                # (`here`: the landing's frame as the zone lays it out, for intro_apart)
+                self.levels[level] = dict(zone=z['id'], frame=m['frame'] if m else None, here=spawns.place(z)['frame'][0])
                 if m is None:
                     if not checked and (self.c.mission_edits.pieces_cleared or self.c.mission_edits.stage_grid) \
                             and z not in check:
@@ -638,8 +639,9 @@ class StreamEdits:
         (A flight by the landing used, the Skyranger place plan's stage 2, can't be had: F-350.)"""
         me = self.c.mission_edits
         level = (self.levels.get(stream) or {})
-        mine = level.get('frame')
-        if mine is None:
+        # (where the zone that ticks it lays the landing out, moved or where its level has it: the Codex review)
+        here = level.get('here')
+        if here is None:
             return
         ship = self.c.skyranger_edits.place
         if ship:
@@ -650,13 +652,13 @@ class StreamEdits:
             if not landing:
                 return
             bottom = ((self.c.scene.get('tileGrid') or {}).get('origin') or [None, None, None])[2]
-            here = spawns.frame_of(landing, bottom)
+            own = spawns.frame_of(landing, bottom)
             slots = spawns.own_slots(me.zones, me.own_count) if me.zones else []
             moved = spawns.landing_move(landing, me.zones[slots[0]], bottom) if slots else None
-            flight, where = moved['frame']['new'][0] if moved else (here[0] if here else None), "at the map's own landing"
+            flight, where = moved['frame']['new'][0] if moved else (own[0] if own else None), "at the map's own landing"
             if flight is None:
                 return
-        apart = ((mine['new'][0][0] - flight[0]) ** 2 + (mine['new'][0][1] - flight[1]) ** 2) ** 0.5
+        apart = ((here[0] - flight[0]) ** 2 + (here[1] - flight[1]) ** 2) ** 0.5
         if apart > INTRO_APART:
             self.c.note('landing-exalt-intro', "%s: the intro's dropship lands %s, %d tiles from %s's landing where the squad "
                         "starts: put that landing by it, or the Skyranger by the landing, to keep the two together"

@@ -845,6 +845,20 @@ class Builds(unittest.TestCase):
             self.assertNotIn(flag, intro)
         self.assertFalse([a for a in map(str, intro) if a.startswith('--place')])
         self.assertIn('--bake', self.tool('native_copy.py')[-1])
+        # the lane's `intro` (the Codex review): hidden and not set by hand, the first group's flight alone lands where
+        # the editor draws the Skyranger (--first-place=); kept, every group's (--place=)
+        self.spec['skyranger'] = dict(shown=False, takenOut=['PrefabInstance_11'],
+                                      intro=dict(location=[-720, -2970, 0], yaw=0, every=False))
+        self.make('111600').run()
+        intro = self.tool('intro_copy.py')[-1]
+        self.assertIn('--first-place=-720.0,-2970.0,0.0,0.0', intro)
+        self.assertFalse([a for a in map(str, intro) if a.startswith('--place')])
+        self.spec['skyranger'] = dict(shown=True, takenOut=[], keep='PrefabInstance_11',
+                                      intro=dict(location=[-720, -2970, 0], yaw=0, every=True))
+        self.make('111700').run()
+        intro = self.tool('intro_copy.py')[-1]
+        self.assertIn('--place=-720.0,-2970.0,0.0,0.0', intro)
+        self.assertFalse([a for a in map(str, intro) if a.startswith('--first-place')])
 
     def test_a_spawn_rule_alone_builds_with_its_exclusion_line(self):
         """Editor spawns plan, SP8: a project whose one change is its spawn rule (scripted drop-ins where placed) is

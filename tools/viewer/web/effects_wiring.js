@@ -38,14 +38,14 @@ import { actorMatrix } from './gizmo.js';
 import { setParagraphs } from './missions.js';
 import { isStream, optionsOf, recordOf } from './piece_records.js';
 import { targetKey, uuid } from './project.js';
-import { landingUnmoved, unheldActors, yawOf } from './spawns.js';
+import { follow, landingUnmoved, unheldActors, yawOf } from './spawns.js';
 import { recall, remember } from './storage.js';
 import { plural, short, text } from './dom_words.js';
 
 export function createEffectsWiring({ $, actorPose, allBuildings, assetUrl, baseMatrix, camera, carried, controls, effectTemplate,
                                      flashHint, gizmo, gltfLoader, isForeignTarget, lightButton, ownerRoot,
                                      pointOutside, renderer, sceneChanged, select, setLightsShown, setPickedSpawn,
-                                     setSpawnsShown, setVolumesShown, setZonesShown, stopPickBox, texture, track,
+                                     setSpawnsShown, setVolumesShown, setZonesShown, skyrangerShifts = () => new Map(), stopPickBox, texture, track,
                                      viewport, world, zoneState }) {
   // ---------------------------------------------------------------- the Effects view (effects and sounds plan, FX1)
   // The map's effects, sounds and lens flares (export 28; effects_view.js draws them, effects_rules.js says what they
@@ -78,6 +78,9 @@ export function createEffectsWiring({ $, actorPose, allBuildings, assetUrl, base
       if (landingUnmoved(z, o)) continue;
       for (const a of o.landing?.skyranger?.actors ?? []) out.set(a.path, { from: o.zone, to: z });
     }
+    // the map's one Skyranger (skyranger_wiring.js actorShifts): its actors taken out, or carried to the place set by
+    // hand, in place of their zone's move (the Codex review)
+    for (const [path, shift] of skyrangerShifts() ?? []) out.set(path, shift);
     return out;
   }
   // The roots (effects and sounds plan, FX3): one per record, its marker a child at the actor's place, its matrix the
@@ -158,7 +161,10 @@ export function createEffectsWiring({ $, actorPose, allBuildings, assetUrl, base
         let matrix = base;
         const shift = o.landingRole ? shifts.get(o.actor) : undefined;
         if (shift === null) root.userData.derivedGone = true;      // (its landing is taken out)
-        else if (shift) {
+        else if (shift?.frame) {
+          const f = follow(shift.frame, o.location, o.rotation ?? [0, 0, 0]);
+          matrix = actorMatrix(f.location, f.rotation);
+        } else if (shift) {
           const d = yawOf(shift.to.direction) - yawOf(shift.from.direction), [pi, y, w] = o.rotation ?? [0, 0, 0];
           matrix = actorMatrix(carried(o.location, shift.from, shift.to), [pi, y + d, w]);
         } else if (carrier?.userData.deleted) root.userData.derivedGone = true;

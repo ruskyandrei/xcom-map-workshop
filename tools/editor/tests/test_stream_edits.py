@@ -566,6 +566,12 @@ class AddedExalt(unittest.TestCase, MissionScenes):
             self.assertEqual(n is not None, far, where)
             if n:
                 self.assertIn("lands at the Skyranger, 2", n['message'])
+        # a zone where the donor's landing stands (nothing moved) is measured from its own place too (the Codex review)
+        home = dict(zone, location=list(self.landing['actors'][0]['location'][:2]) + [64.0], direction='north')
+        doc = self.doc([home], overrides=self.placed, added=self.points)
+        doc['skyranger'] = dict(location=self.at(31, 21, 0.0), yaw=0)
+        _, report = compile_project(doc, self.s)
+        self.assertIn('landing-exalt-intro', noted(report))
 
 
 if __name__ == '__main__':
