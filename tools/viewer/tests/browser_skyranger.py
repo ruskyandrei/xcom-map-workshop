@@ -2,9 +2,8 @@
 S9, S10), on the Bar: drawn where landing 1's grounded Skyranger stands and its pieces hidden while it leaves after the
 landing; picked with a click; its panel (design A): the chip, Put back, the flights with the map's own marked, the
 picked flight's line, Stays on the map; its gizmo moving it smoothly with Snap off and by whole tiles with tile snap;
-[ and ] a quarter turn; Delete, Ctrl+C and Ctrl+D saying a map has one Skyranger; each change one undo step; stage 2's
-zone flight (a zone's Flight row in the landing zone panel, its flight place drawn behind it, landing 1's zone landing
-at the Skyranger); the record saved and read back.
+[ and ] a quarter turn; Delete, Ctrl+C and Ctrl+D saying a map has one Skyranger; each change one undo step; the record
+saved and read back.
 
 Run by browser_smoke.py (its check `skyranger`, which needs a test server with a projects folder of its own).
 """
@@ -102,29 +101,6 @@ def check_skyranger(browser, url, open_viewer):
     page.locator('#skyrangerBack').click()
     assert sky(page)['record'] is None and sky(page)['panel']['chip'] == 'Beside zone 1'
     page.evaluate("viewer.setSnapMode('off')")
-    # stage 2: a zone ten tiles east lands the intro's flight behind it, landing 1's ship carried there; its own flight
-    first = page.evaluate('viewer.zones()')[0]
-    east = dict(first, id='east', location=[first['location'][0] + 960, first['location'][1], first['location'][2]])
-    east.pop('ew', None)
-    page.evaluate('zs => viewer.setZones(zs)', [dict(first, ew=True), east])
-    page.evaluate("viewer.pickZone('east')")
-    f = page.evaluate('viewer.zoneFlight()')
-    assert f and not f['first'] and f['row'] and f['drawn'] and f['value'] == '' and len(f['options']) == 9, f
-    assert f['options'][0][1].startswith("The Skyranger's (03"), f['options']
-    # (the zone stands where the map's landing does to the unit, its frame a unit off the landing's own)
-    want = [out['place']['location'][0] + 960, out['place']['location'][1], out['place']['location'][2]]
-    assert all(abs(a - b) < 2 for a, b in zip(f['place']['location'], want)), (f['place'], want)
-    page.locator('#landingFlight').select_option('05')
-    assert next(z for z in page.evaluate('viewer.zones()') if z['id'] == 'east').get('flight') == '05'
-    assert page.evaluate('viewer.zoneFlight()')['value'] == '05'
-    key(page, 'Control+z')
-    assert 'flight' not in next(z for z in page.evaluate('viewer.zones()') if z['id'] == 'east')
-    out['zoneFlight'] = f['place']
-    # landing 1's zone: its flight lands at the Skyranger, whose panel picks it
-    page.evaluate(f"viewer.pickZone('{first['id']}')")
-    f = page.evaluate('viewer.zoneFlight()')
-    assert f['first'] and not f['row'] and 'lands at the Skyranger' in f['line'] and not f['drawn'], f
-    page.evaluate("viewer.pickZone('skyranger')")
     # saved and read back
     page.locator('#skyrangerFlight').select_option('02')
     key(page, ']')

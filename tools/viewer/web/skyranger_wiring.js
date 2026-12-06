@@ -15,31 +15,26 @@
 //   view has them);
 // - which of the map's own Skyranger pieces the view no longer shows (hiddenActors): every grounded Skyranger while it
 //   leaves after the landing (the Build takes them out), and while it stays, the other landings' and landing 1's when
-//   it is placed by hand (drawn at the place instead);
-// - stage 2 (F1): each zone the squad lands at, but the one that holds landing 1 (whose flight lands at the Skyranger),
-//   has its own flight place, the game's own layout behind it (spawns.js zoneFlightPlace), drawn faintly with its path
-//   in while the zone is picked, and its own flight, the landing zone panel's Flight row (zoneFlightPanel; the
-//   compiler's chain, skyranger_edits.py), noted where the ship lands in pieces.
+//   it is placed by hand (drawn at the place instead).
 // createSkyrangerWiring takes what it needs of app.js as one argument object; the flights come from the server
 // (/dropship-flights.json: tools/viewer/dropship_flights.json).
 import * as THREE from 'three';
 import { ask } from './api.js';
 import { QUARTER } from './constants.js';
-import { builderMode, data, landingZones, normalZones, pickedZone, projectSkyranger, roots, setProjectSkyranger, snapMode, zonesOn } from './editor_state.js';
+import { builderMode, data, normalZones, pickedZone, projectSkyranger, roots, setProjectSkyranger, snapMode, zonesOn } from './editor_state.js';
 import { gameToView } from './handles.js';
 import { tileCorner } from './map_grid.js';
 import { mirroredYaw } from './mirror_rules.js';
-import { SKYRANGER_FLIGHTS, tidySkyranger, zoneLevels } from './project.js';
-import { SKYRANGER_BOX, footprintInside as inside, footprintOverlaps as overlaps, groundedMesh, ownLandings, ownSlots, skyrangerFootprint,
-         skyrangerPlace, turn, zoneFlightPlace } from './spawns.js';
+import { SKYRANGER_FLIGHTS, tidySkyranger } from './project.js';
+import { SKYRANGER_BOX, footprintInside as inside, footprintOverlaps as overlaps, groundedMesh, ownLandings, skyrangerFootprint,
+         skyrangerPlace, turn } from './spawns.js';
 import { runHub } from './edit_hub.js';
 import { createViewGizmo } from './view_gizmo.js';
 
 /** The Skyranger's id in the picked zone's place (editor_state.js pickedZone). */
 export const SKYRANGER = 'skyranger';
-// (the ship's colour on the landing zones' layer: the map's own landings' blue, white while picked; a zone's flight place
-// a fainter grey blue)
-const SHIP = 0x4aa3ff, SHIP_PICKED = 0xffffff, ZONE_SHIP = 0x9fb7cc;
+// (the ship's colour on the landing zones' layer: the map's own landings' blue, white while picked)
+const SHIP = 0x4aa3ff, SHIP_PICKED = 0xffffff;
 // the words for the snap setting's steps (snap_steps.js SNAP_STEPS)
 const MOVE_WORDS = { off: 'smoothly', fine: 'in steps of 24 units', tile: 'by whole tiles across and storeys up' };
 const TURN_WORDS = { off: 'to any angle', fine: 'by 15 degrees', tile: 'by quarter turns' };
@@ -139,48 +134,42 @@ export function createSkyrangerWiring({ $, camera, controls, editChanged, flashH
   };
   let ghost = null;         // the grounded Skyranger's mesh drawn at the place (a clone of its piece), in the world
   function dropGhost() { if (ghost) { world.remove(ghost); ghost = null; } }
-  // A ship's box at `at` ({ location, yaw }) into `group`: its box's edges and its nose (the mesh's -y end; the ramp at
-  // +y faces the squad), at `opacity`, and the flight `flight`'s path in, dashed, where given; returns its corners and
-  // its local point maker
-  function outline(group, at, color, opacity, flight = null) {
-    const [[cx, cy, cz], [hx, hy, hz]] = shipBox(), [x, y, z] = at.location;
-    const local = ([u, v, w]) => { const d = turn([u, v, 0], at.yaw); return [x + d[0], y + d[1], z + w]; };
-    const z0 = cz - hz, z1 = cz + hz, c = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([sx, sy]) => [cx + sx * hx, cy + sy * hy]);
-    const edges = [];
-    for (let k = 0; k < 4; k++) {
-      const a = c[k], b = c[(k + 1) % 4];
-      edges.push(local([...a, z0]), local([...b, z0]), local([...a, z1]), local([...b, z1]), local([...a, z0]), local([...a, z1]));
-    }
-    group.add(segments(edges, lineMaterial(color, opacity)));
-    const nose = cy - hy;
-    group.add(segments([local([-200, nose + 180, z0 + 6]), local([0, nose - 10, z0 + 6]), local([0, nose - 10, z0 + 6]), local([200, nose + 180, z0 + 6])],
-                       lineMaterial(color, Math.min(1, opacity + 0.15))));
-    if (flight?.path?.length > 1) {
-      const pts = flight.path.map(([u, v, w]) => local([u, v, w]));
-      const line = new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts.map(gameToView)), lineMaterial(0x7fc8ff, 0.7, true));
-      line.computeLineDistances(); line.raycast = () => {}; line.renderOrder = 9;
-      group.add(line);
-    }
-    return { corners: c, local };
-  }
   /** The ship on the landing zones' layer (zones_wiring.js refreshLandingZones calls it after the zones). */
   function draw() {
     dropGhost();
     const at = placeNow();
     placeGizmo();
     refresh();
-    drawZoneFlight();
     if (!at) return;
     const picked = pickedZone === SKYRANGER, shown = sky().shown === true, color = picked ? SHIP_PICKED : SHIP;
     const group = new THREE.Group();
     group.userData.zoneId = SKYRANGER;
-    // its box, nose and (shown only while it is picked: S9) the picked flight's path in
-    const { corners: c, local } = outline(group, at, color, shown || picked ? 0.75 : 0.45, picked ? flightOf(sky().flight ?? baseFlight()) : null);
+    const [[cx, cy, cz], [hx, hy, hz]] = shipBox(), [x, y, z] = at.location;
+    const local = ([u, v, w]) => { const d = turn([u, v, 0], at.yaw); return [x + d[0], y + d[1], z + w]; };
+    const z0 = cz - hz, z1 = cz + hz, c = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([sx, sy]) => [cx + sx * hx, cy + sy * hy]);
     // its footprint, picked by it, faint (fainter while it leaves after the landing)
     const foot = new THREE.Mesh(new THREE.ShapeGeometry(new THREE.Shape(c.map(([u, v]) => { const p = local([u, v, 0]); return new THREE.Vector2(p[0], p[1]); }))),
       new THREE.MeshBasicMaterial({ color, transparent: true, opacity: picked ? 0.3 : shown ? 0.2 : 0.12, depthWrite: false, depthTest: false, side: THREE.DoubleSide }));
-    foot.geometry.rotateX(Math.PI / 2); foot.position.y = at.location[2] + 4; foot.userData.zoneId = SKYRANGER; foot.renderOrder = 8;
+    foot.geometry.rotateX(Math.PI / 2); foot.position.y = z + 4; foot.userData.zoneId = SKYRANGER; foot.renderOrder = 8;
     group.add(foot);
+    // its box's edges, and its nose (the mesh's -y end; the ramp at +y faces the squad)
+    const edges = [];
+    for (let k = 0; k < 4; k++) {
+      const a = c[k], b = c[(k + 1) % 4];
+      edges.push(local([...a, z0]), local([...b, z0]), local([...a, z1]), local([...b, z1]), local([...a, z0]), local([...a, z1]));
+    }
+    group.add(segments(edges, lineMaterial(color, shown || picked ? 0.75 : 0.45)));
+    const nose = cy - hy;
+    group.add(segments([local([-200, nose + 180, z0 + 6]), local([0, nose - 10, z0 + 6]), local([0, nose - 10, z0 + 6]), local([200, nose + 180, z0 + 6])],
+                       lineMaterial(color, 0.9)));
+    // the picked flight's path in, dashed (shown only while it is picked: S9)
+    const flight = flightOf(sky().flight ?? baseFlight());
+    if (picked && flight?.path?.length > 1) {
+      const pts = flight.path.map(([u, v, w]) => local([u, v, w]));
+      const line = new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts.map(gameToView)), lineMaterial(0x7fc8ff, 0.7, true));
+      line.computeLineDistances(); line.raycast = () => {}; line.renderOrder = 9;
+      group.add(line);
+    }
     landingLayer.add(group);
     // the grounded Skyranger's mesh at the place, where the map has one (its own piece hidden: hiddenActors)
     const mesh = groundedMesh(landing1()), root = mesh ? [...roots.values()].find(r => r.userData.source?.actor === mesh.path) : null;
@@ -205,49 +194,6 @@ export function createSkyrangerWiring({ $, camera, controls, editChanged, flashH
     return out;
   }
   function placeGizmo() { view.place(); }
-
-  // ---------------------------------------------------------------- each zone's flight (stage 2: F1)
-  // The picked zone's flight as the Build writes it (skyranger_edits.py chain): { zone, k, place, flight (its own or
-  // null), first (it holds landing 1: its flight lands at the Skyranger) }, or null for a zone the squad lands at no
-  // flight of its own for (no project list of zones, no squad there, or no place to land behind it)
-  function zoneFlightOf(id) {
-    if (!editing() || !landingZones || !id || id === SKYRANGER) return null;
-    const zones = zonesNow(), k = zones.findIndex(z => z.id === id);
-    if (k < 0) return null;
-    const z = zones[k], slots = ownSlots(zones, ownLandings(data).length);
-    if (k === slots[0]) return { zone: z, k, place: null, flight: null, first: true };
-    if (z.lwr === false && !slots.includes(k) && !zoneLevels(z).length) return null;
-    const at = zoneFlightPlace(data, z);
-    return at ? { zone: z, k, place: at, flight: z.flight ?? null, first: false } : null;
-  }
-  // the flight a zone plays where it names none: the Skyranger's (the map's own where that says none)
-  const skyFlight = () => sky().flight ?? baseFlight();
-  let zoneShip = null;      // the picked zone's flight place drawn (a group on the landing zones' layer)
-  function drawZoneFlight() {
-    zoneShip = null;
-    const f = zonesOn && landingLayer.visible ? zoneFlightOf(pickedZone) : null;
-    if (!f?.place) return;
-    zoneShip = new THREE.Group();
-    outline(zoneShip, f.place, ZONE_SHIP, 0.4, flightOf(f.flight ?? skyFlight()));
-    landingLayer.add(zoneShip);
-  }
-  /** The landing zone panel's Flight row for zone k (zones_wiring.js landingPanel): filled, shown for a zone with a
-   *  flight of its own, and the notes on it (the ship landing in pieces there). */
-  function zoneFlightPanel(z, k) {
-    const f = zoneFlightOf(z?.id), row = $('landingFlightRow'), line = $('landingFlightLine');
-    row.hidden = !f?.place; line.hidden = !f;
-    if (!f) return [];
-    if (f.first) { line.textContent = 'The intro lands at the Skyranger when the squad lands here: its panel picks the place and the flight.'; return []; }
-    const own = skyFlight(), select = $('landingFlight');
-    const options = [['', `The Skyranger's${own ? ` (${`${own} ${flightOf(own)?.name ?? ''}`.trim()})` : ''}`],
-                     ...SKYRANGER_FLIGHTS.map(id => [id, `${id} ${flightOf(id)?.name ?? ''}`.trim()])];
-    select.replaceChildren(...options.map(([v, t]) => Object.assign(document.createElement('option'), { value: v, textContent: t })));
-    select.value = f.flight ?? '';
-    const flight = flightOf(f.flight ?? own);
-    line.textContent = `The ship lands behind the zone, as the game lays a landing out.${flight?.line ? ` ${flight.line}` : ''}`;
-    const met = piecesIn(f.place);
-    return met.length ? [`The intro's ship lands in ${met.length === 1 ? 'a piece' : `${met.length} pieces`} behind this zone (${met.slice(0, 4).join(', ')}${met.length > 4 ? ', ...' : ''}): seen during the landing only.`] : [];
-  }
 
   // ---------------------------------------------------------------- its panel (design A)
   function refresh() {
@@ -279,9 +225,8 @@ export function createSkyrangerWiring({ $, camera, controls, editChanged, flashH
   }
   // Notes while editing, none of which blocks (the compiler's skyranger-blocked and skyranger-tiles: warnings for a
   // Skyranger kept on the map, notes for one that leaves; and flight 05's hover)
-  // the pieces that stand in a ship's box at `at` (taller than a floor, across its height), by name
-  function piecesIn(at) {
-    const [[, , cz], [, , hz]] = shipBox();
+  function shipNotes(at, shown, flight) {
+    const out = [], [[cx, cy, cz], [hx, hy, hz]] = shipBox();
     const { corners } = skyrangerFootprint(at, shipBox()), z0 = at.location[2] + cz - hz, z1 = at.location[2] + cz + hz;
     const own = new Set([...ownLandings(data).flatMap(o => [...(o.landing?.actors ?? []), ...(o.landing?.skyranger?.actors ?? [])].map(a => a.path))]);
     const met = [];
@@ -292,10 +237,6 @@ export function createSkyrangerWiring({ $, camera, controls, editChanged, flashH
       if (b.isEmpty() || b.max.y - b.min.y <= 40 || b.min.y >= z1 || b.max.y <= z0 + 8) continue;
       if (overlaps(corners, [b.min.x, b.max.x, b.min.z, b.max.z])) met.push(String(o.actor ?? o.id).split('.').pop());
     }
-    return met;
-  }
-  function shipNotes(at, shown, flight) {
-    const out = [], { corners } = skyrangerFootprint(at, shipBox()), met = piecesIn(at);
     const words = shown ? '' : ' (seen during the landing only)';
     if (met.length) out.push(`It stands in ${met.length === 1 ? 'a piece' : `${met.length} pieces`} (${met.slice(0, 4).join(', ')}${met.length > 4 ? ', ...' : ''})${words}: move it clear.`);
     if (shown) {
@@ -327,6 +268,5 @@ export function createSkyrangerWiring({ $, camera, controls, editChanged, flashH
   };
 
   return { draw, hiddenActors, mirror, placeGizmo, placeNow, refresh, skyrangerGizmo: view.controls, skyrangerGizmoWanted: wanted,
-           skyrangerProxy: view.proxy, skyrangerWhy, turnQuarter, view, flights: () => flights, zoneFlightOf, zoneFlightPanel,
-           zoneShip: () => zoneShip };
+           skyrangerProxy: view.proxy, skyrangerWhy, turnQuarter, view, flights: () => flights };
 }

@@ -1857,6 +1857,8 @@ class ClearTests(unittest.TestCase):
         _, report = compile_project(document(landingZones=[ZONE]), s)
         w = next(d for d in report['warnings'] if d['code'] == 'landing-blocked')
         self.assertIn('XComDestructibleActor_80 stands on soldier point 4', w['message'])
+        # what the game does with the soldier sent there (F-352)
+        self.assertIn("left in the air where the intro's Skyranger landed", w['message'])
         _, report = compile_project(document([dict(target=target('XComDestructibleActor_80'), deleted=True)],
                                              landingZones=[ZONE]), s)
         self.assertNotIn('landing-blocked', warned(report))

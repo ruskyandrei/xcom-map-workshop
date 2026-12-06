@@ -81,14 +81,6 @@
     {"why": "a mission ticked on a no-evac zone (a covert extraction leaves by the evac)", "valid": false,
       "zone": {"id": "z", "location": [0, 0, 64], "direction": "east", "kind": "noEvac", "mission": ["L"]}},
     {"why": "missions that are a record", "valid": false,
-      "zone": {"id": "z", "location": [0, 0, 64], "direction": "east", "mission": {"L": true}}},
-    {"why": "a zone's own flight (the Skyranger place plan, stage 2)", "valid": true,
-      "zone": {"id": "z", "location": [0, 0, 64], "direction": "east", "flight": "05"}},
-    {"why": "a flight that is not one of the game's eight", "valid": false,
-      "zone": {"id": "z", "location": [0, 0, 64], "direction": "east", "flight": "09"}},
-    {"why": "a flight that is a number", "valid": false,
-      "zone": {"id": "z", "location": [0, 0, 64], "direction": "east", "flight": 5}},
-    {"why": "a flight on a mission zone saved before schema 18 (one level's name, nothing else of a line)", "valid": false,
-      "zone": {"id": "z", "location": [0, 0, 64], "direction": "east", "mission": "L", "flight": "05"}}
+      "zone": {"id": "z", "location": [0, 0, 64], "direction": "east", "mission": {"L": true}}}
   ]
 }

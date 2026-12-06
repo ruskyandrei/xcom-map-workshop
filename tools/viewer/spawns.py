@@ -394,7 +394,7 @@ def soldier_spots(zone, own=None):
 
 
 ZONE_KEYS = ('id', 'location', 'direction', 'kind', 'missionType', 'councilType', 'alternate', 'lwr', 'ew', 'other',
-             'mission', 'flight')
+             'mission')
 # what a zone saved before schema 18 that stands for a mission level's landing (`mission` one level's name) carries no
 # more than: it had no line and held none of the map's landings (ticked reads it as a zone with the tick alone)
 MISSION_ZONE_KEYS = ('id', 'location', 'direction', 'kind', 'lwr', 'mission')
@@ -441,9 +441,7 @@ def valid_zone(z):
     if 'alternate' in z and not (isinstance(alt, dict) and set(alt) == {'location', 'direction'} and _finite3(alt['location'])
                                  and alt['direction'] in DIRECTIONS):
         return False
-    # (`flight`: the flight the intro plays where the squad lands at this zone, the Skyranger place plan's stage 2, F1)
-    return z.get('lwr', False) is False and z.get('ew', True) is True and plain_other(z.get('other', '')) \
-        and z.get('flight', '01') in FLIGHTS
+    return z.get('lwr', False) is False and z.get('ew', True) is True and plain_other(z.get('other', ''))
 
 
 def zone_levels(zone):
@@ -627,51 +625,15 @@ def skyranger_place(scene, zones=None, sky=None):
         location, rotation = (follow(move['frame'], mesh['location'], mesh['rotation']) if move
                               else ([float(v) for v in mesh['location']], list(mesh['rotation'])))
         return dict(location=location, yaw=float(rotation[1]), how='landing')
-    first = first_flight_place(scene)
+    places = ((scene.get('intro') or {}).get('places')) or []
+    first = next((x for x in places if x.get('group') in (None, 0)
+                  and any(abs(float(v)) > 1e-3 for v in x.get('location') or [])), None)
     if first is None:
         return None
     location, rotation = ([float(v) for v in first['location']], list(first['rotation']))
     if move:
         location, rotation = follow(move['frame'], location, rotation)
     return dict(location=location, yaw=float(rotation[1]), how='flight')
-
-
-def first_flight_place(scene):
-    """The intro's flight place for the map's group 0 (the export's `intro.places`), not one saved at the world's
-    origin (F-106); None for none."""
-    places = ((scene.get('intro') or {}).get('places')) or []
-    return next((x for x in places if x.get('group') in (None, 0)
-                 and any(abs(float(v)) > 1e-3 for v in x.get('location') or [])), None)
-
-
-SQUAD_GROW = 96.0      # a zone's squad box: its soldier points' bounds grown by a tile (stage 2, F2)
-
-
-def squad_box(spots, grow=SQUAD_GROW):
-    """The box the intro's chain tells a zone's squad by (stage 2, F2): [x0, x1, y0, y1], the bounds of its soldier
-    points ([[x, y, ...]], soldier_spots' places) grown by `grow`."""
-    xs, ys = [float(s[0]) for s in spots], [float(s[1]) for s in spots]
-    return [min(xs) - grow, max(xs) + grow, min(ys) - grow, max(ys) + grow]
-
-
-def zone_flight_place(scene, zone):
-    """Where the intro's flight lands for `zone` (the Skyranger place plan, stage 2: F1): the game's own layout behind
-    it, landing 1's grounded Skyranger (else the intro's flight place for group 0) carried by the rigid move from landing
-    1's frame to the zone's (follow), whichever landing the zone holds. dict(location, yaw), or None where the map has
-    no landing or neither place. web/spawns.js zoneFlightPlace is the twin."""
-    own = own_landings(scene)
-    landing = own[0].get('landing') if own else None
-    bottom = ((scene.get('tileGrid') or {}).get('origin') or [None, None, None])[2]
-    here = frame_of(landing, bottom) if landing else None
-    if here is None:
-        return None
-    mesh = grounded_mesh(landing) or first_flight_place(scene)
-    if mesh is None:
-        return None
-    at = place(zone)['frame'][0]
-    location, rotation = follow(dict(old=[list(here[0]), here[1]], new=[at, yaw_of(zone['direction'])]),
-                                [float(v) for v in mesh['location']], list(mesh['rotation']))
-    return dict(location=location, yaw=float(rotation[1]))
 
 
 def main(argv=None):

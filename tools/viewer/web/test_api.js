@@ -61,7 +61,6 @@ export function createTestApi({ $, showOpen, precachePictures, pageTables, addVo
                                 takePickBox, updateTileGrid, volumeBox, wallHandlePoint, wallHandlesNow,
                                 wallState, world, zoneGizmo, zoneGizmoHelper, zoneHit, zoneProxy, zonesNow,
                                 skyrangerGizmo, skyrangerHidden, skyrangerPlaceNow, skyrangerProxy, skyrangerFlights,
-                                skyrangerZoneFlight, skyrangerZoneShip,
                                 copyPicks, deletePicks, editLevel, exaltListNow, exaltOn, exaltServed, holdTilesOf, mirrorPicks,
                                 pickSpawns, pickWaveSet, setExaltShown, startExaltPlacing, togglePick, turnPicks, zoneState }) {
   // Where a game point is drawn in the view's canvas, in client pixels (clientAt and screenOf). Not the handles'
@@ -315,13 +314,6 @@ export function createTestApi({ $, showOpen, precachePictures, pageTables, addVo
           line: $('skyrangerLine').textContent, shown: $('skyrangerShown').checked,
           notes: $('skyrangerNotes').hidden ? null : $('skyrangerNotes').textContent },
       hidden: [...skyrangerHidden()], flights: skyrangerFlights()?.length ?? null }),
-    // a zone's own flight (stage 2): where its ship lands, its flight, the landing panel's Flight row as shown, drawn
-    zoneFlight: (id = pickedZone) => {
-      const f = skyrangerZoneFlight(id);
-      return f && { first: f.first, place: f.place, flight: f.flight, row: !$('landingFlightRow').hidden, value: $('landingFlight').value,
-                    options: [...$('landingFlight').options].map(o => [o.value, o.textContent]), line: $('landingFlightLine').hidden ? null : $('landingFlightLine').textContent,
-                    drawn: Boolean(skyrangerZoneShip()), notes: $('landingNotes').hidden ? null : $('landingNotes').textContent };
-    },
     skyrangerGizmo: () => ({ enabled: skyrangerGizmo.enabled, axis: skyrangerGizmo.axis, mode: skyrangerGizmo.mode, dragging: skyrangerGizmo.dragging,
                              at: [skyrangerProxy.position.x, skyrangerProxy.position.z, skyrangerProxy.position.y] }),
     // for the browser smoke test: floor pieces (each carrying actor's kind, and the floor stamps' supports), the

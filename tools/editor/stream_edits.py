@@ -73,6 +73,8 @@ PL = 'TheWorld.PersistentLevel.'
 # them (its terror dressing, its fog pods): F-343
 DONOR_REMOVES = ('deleteme', 'FogPod')
 KEPT_TAG = 'MapWorkshopKept'
+# an added kind's landing this far (units, across) from the map's own landing 1 lands away from where the intro flies
+INTRO_APART = 8 * 96.0
 
 
 def array_sets(info):
@@ -591,9 +593,10 @@ class StreamEdits:
             if rebuild:
                 self.c.stream_hides.setdefault(stream, set()).update(rebuild)
             if donor.get('landings'):
-                # (with no zone for it, the minimum's error says so: exalt_needs; the intro's flight lands at its zone
-                # by the chain the Skyranger's lane gives the Build, skyranger_edits.py)
                 brought.append((label, stream))
+                # (with no zone for it, the minimum's error says so: exalt_needs)
+                if stream in self.levels:
+                    self.intro_apart(label, stream, kind)
         if not brought:
             return
         me = self.c.mission_edits
@@ -626,6 +629,39 @@ class StreamEdits:
                             "landings are tagged for the EXALT levels to remove: this mission would have none to land at"
                             % (mission.get('label') or 'mission %d' % (index + 1), ' and '.join(l for l, _ in brought)),
                             missionIndex=index)
+
+    def intro_apart(self, label, stream, kind):
+        """A note (landing-exalt-intro) for an added kind whose landing's zone stands more than INTRO_APART from where the
+        intro's dropship lands: the variant's records share one intro copy, whose flight lands at the map's one Skyranger
+        (skyranger_edits' place: set by hand, else beside landing 1 as the project leaves it), so the squad starts at the
+        donor's landing away from it. On a map with no Skyranger place, the map's own landing 1 as the project leaves it.
+        (A flight by the landing used, the Skyranger place plan's stage 2, can't be had: F-350.)"""
+        me = self.c.mission_edits
+        level = (self.levels.get(stream) or {})
+        mine = level.get('frame')
+        if mine is None:
+            return
+        ship = self.c.skyranger_edits.place
+        if ship:
+            flight, where = ship['location'], 'at the Skyranger'
+        else:
+            found = me.own_landings_found or []
+            landing = found[0].get('landing') if found else None
+            if not landing:
+                return
+            bottom = ((self.c.scene.get('tileGrid') or {}).get('origin') or [None, None, None])[2]
+            here = spawns.frame_of(landing, bottom)
+            slots = spawns.own_slots(me.zones, me.own_count) if me.zones else []
+            moved = spawns.landing_move(landing, me.zones[slots[0]], bottom) if slots else None
+            flight, where = moved['frame']['new'][0] if moved else (here[0] if here else None), "at the map's own landing"
+            if flight is None:
+                return
+        apart = ((mine['new'][0][0] - flight[0]) ** 2 + (mine['new'][0][1] - flight[1]) ** 2) ** 0.5
+        if apart > INTRO_APART:
+            self.c.note('landing-exalt-intro', "%s: the intro's dropship lands %s, %d tiles from %s's landing where the squad "
+                        "starts: put that landing by it, or the Skyranger by the landing, to keep the two together"
+                        % (label, where, int(round(apart / 96.0)), stream), stream=stream, missionKind=kind,
+                        tiles=round(apart / 96.0, 1))
 
     def moved_box(self, stream, o):
         """A volume's box with the project's edits, {min, max}: its own box (the override's), else the export's moved by

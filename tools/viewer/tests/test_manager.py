@@ -479,8 +479,8 @@ class Manager(ManagerInstalls, unittest.TestCase):
     @unittest.skipUnless(INTRO and INTRO.exists(), NO_INTRO)
     def test_a_packs_maps_share_one_copy_of_the_landing_intro(self):
         """F-142: one copy of the intro for all the pack's maps, each map's case after its base map's, in place of each
-        build's own; a map whose landing flies otherwise than another's of its base shares it too, by a branch of its own
-        (the Skyranger place plan, stage 2); a moved flight goes into the pack's copy."""
+        build's own; a map whose landing flies otherwise than another's of its base keeps its own copy; a moved flight
+        goes into the pack's copy."""
         import intro_copy
         shutil.copyfile(INTRO, self.lwr / 'XEW/XComGame/CookedPCConsole/CIN_DropshipIntros.upk')
         self.package()
@@ -514,26 +514,20 @@ class Manager(ManagerInstalls, unittest.TestCase):
         at = cases['SeqCond_SwitchString_8'].index('URB_Bar')
         self.assertEqual(cases['SeqCond_SwitchString_8'][at:at + 3], ['URB_Bar', VARIANT, OTHER])
         self.assertFalse(r['packed'][0]['warnings'] or r['packed'][1]['warnings'])
-        # the second bar's landing moved: its flight differs from the first's, and it shares the copy all the same, its
-        # case leading to a Set Location of its own at its own copy's place
+        # the second bar's landing moved: its flight differs from the first's, so it keeps its own copy
         move = dict(index=0, frame=dict(old=[[720.0, -1680.0, 0.0], 0], new=[[1103.0, -1681.0, 0.0], 16384]))
         own = self.real_intro(OTHER, [move])
         r = manager.pack(self.store, self.builds, player, dict(projects=[ID, OTHER_ID], mode='additional', name='Intro pack 2'))
         with zipfile.ZipFile(r['zip']) as z:
             names = set(z.namelist())
             described = json.loads(z.read('pack.json'))
-            (file, intro), = described['introFiles'].items()
-            copy.write_bytes(z.read(f'CookedPCConsole/LWRMapPacks/{described["folder"]}/{file}'))
-        self.assertEqual(intro['maps'], [VARIANT, OTHER])
-        self.assertFalse([n for n in names if f'CIN_DropshipIntros_{OTHER}' in n])
+        folder = described['folder']
+        self.assertIn(f'CookedPCConsole/LWRMapPacks/{folder}/CIN_DropshipIntros_{OTHER}.upk', names)
         first, second = described['maps']
         self.assertIn('introShared', first)
-        self.assertIn('introShared', second)
-        mine = intro_copy.anchors(intro_copy.lighting.Package(copy), OTHER)
-        theirs = intro_copy.anchors(intro_copy.lighting.Package(own), OTHER)
-        self.assertEqual([(a['location'], a['rotation']) for a in mine], [(a['location'], a['rotation']) for a in theirs])
-        game = intro_copy.anchors(intro_copy.lighting.Package(INTRO), 'URB_Bar')
-        self.assertEqual([a['location'] for a in intro_copy.anchors(intro_copy.lighting.Package(copy), VARIANT)], [a['location'] for a in game])
+        self.assertEqual(second['introOwn'][0]['file'], f'CIN_DropshipIntros_{OTHER}.upk')
+        self.assertIn(f'otherwise than {VARIANT}', second['introOwn'][0]['why'])
+        self.assertTrue(any(f'MapName="CIN_DropshipIntros_{OTHER}"' in l for l in second['packLines']))
         # alone, its moved flight goes into the pack's copy, the place its own copy has
         r = manager.pack(self.store, self.builds, player, dict(projects=[OTHER_ID], mode='additional', name='Moved'))
         with zipfile.ZipFile(r['zip']) as z:
@@ -548,8 +542,8 @@ class Manager(ManagerInstalls, unittest.TestCase):
     @unittest.skipUnless(INTRO and INTRO.exists(), NO_INTRO)
     def test_a_packs_maps_share_the_intro_only_where_their_flights_and_ends_agree(self):
         """The Skyranger place plan, S9 and S10: a map's picked flight goes into the pack's copy; a map of the same base
-        whose flight differs, or whose Skyranger stays on the map while the other's leaves, shares it too (stage 2: a
-        branch of its own, a switch on the map's name at the end); the pack's copy's end names the pack's copy."""
+        whose flight differs, or whose Skyranger stays on the map while the other's leaves, keeps its own copy; the
+        pack's copy's end names the pack's copy."""
         import intro_copy
         shutil.copyfile(INTRO, self.lwr / 'XEW/XComGame/CookedPCConsole/CIN_DropshipIntros.upk')
         self.package()
@@ -563,24 +557,19 @@ class Manager(ManagerInstalls, unittest.TestCase):
             (file, intro), = described['introFiles'].items()
             copy = Path(self.temp.name) / file
             copy.write_bytes(z.read(f'CookedPCConsole/LWRMapPacks/Flights/{file}'))
-        self.assertEqual(intro['maps'], [VARIANT, OTHER])
+        first, second = described['maps']
+        self.assertEqual(intro['maps'], [VARIANT])
+        self.assertIn(f'another flight than {VARIANT}', second['introOwn'][0]['why'])
         q = intro_copy.lighting.Package(copy)
-        found = __import__('kismet_links').intro_anchors(str(copy))
-        self.assertEqual(({a['flight'] for a in found[VARIANT]}, {a['flight'] for a in found[OTHER]}), ({'CIN_PlayDS_05'}, {'CIN_PlayDS_06'}))
+        self.assertEqual({a['flight'] for a in __import__('kismet_links').intro_anchors(str(copy))[VARIANT]}, {'CIN_PlayDS_05'})
         self.assertEqual({a['kind']: a['names'][0][1] for a in intro_copy.level_actions(q)},
                          dict(unload=copy.stem, visibility=copy.stem))
-        # the same flight, but the second's Skyranger stays on the map: the copy shared, a switch at its end leaving the
-        # second's intro loaded and unloading the first's
+        # the same flight, but the second's Skyranger stays on the map: its own copy still
         self.real_intro(OTHER, flight='05', unload=False)
         r = manager.pack(self.store, self.builds, player, dict(projects=[ID, OTHER_ID], mode='additional', name='Flights 2'))
         with zipfile.ZipFile(r['zip']) as z:
             described = json.loads(z.read('pack.json'))
-            (file, intro), = described['introFiles'].items()
-            copy.write_bytes(z.read(f'CookedPCConsole/LWRMapPacks/{described["folder"]}/{file}'))
-        self.assertEqual(intro['maps'], [VARIANT, OTHER])
-        ends = [t for i, _, _, _, e in intro_copy.switches(intro_copy.lighting.Package(copy)) for t in [[x for _, x in e]]
-                if t == [VARIANT, OTHER, 'Default']]
-        self.assertEqual(len(ends), 1)
+        self.assertIn('stays on the map', described['maps'][1]['introOwn'][0]['why'])
         # alone, its kept end goes into the pack's copy: the unload left naming the game's intro
         r = manager.pack(self.store, self.builds, player, dict(projects=[OTHER_ID], mode='additional', name='Kept'))
         with zipfile.ZipFile(r['zip']) as z:

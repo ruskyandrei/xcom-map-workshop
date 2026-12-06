@@ -556,34 +556,53 @@ new strip before the fix, the usual angle after).
   as inside the next tile. Older cover blocks would do the same: the size bound raised by the fixes batch plan's D2
   does not touch the tiles' writer.
 
+### F-352: A soldier point on a piece the soldier can't stand on leaves that soldier in the air at the intro's Skyranger
+**Accepted** (6 December 2026, [EXP-130](experiments/EXP-130-intro-chain.md) runs A, B, D, E, G and H on the LWR v3
+lab copy; the compiler's `landing-blocked` warning names the piece). A case of F-06.
+- **Seen.** The squad landed at a zone placed for the experiment in the atrium mall, whose soldier point 5
+  (-1585, -1777) falls on a trash can the project copied there (URB_TrainStation's `ARC_Trashcan_D`, at
+  (-1584, -1776)). In every start at that zone five soldiers stood on points 1 to 4 and 6; the fifth unit
+  (`XGUnit_6`, the order of the units is the order of the points) stayed at the height of the dropship's cabin
+  (z 190) where the landing intro had set the squad down, its pawn's `Base` None: over the street at the Skyranger
+  place in runs A to G, beside flight 02's place behind the zone in run H. Kept or hidden Skyranger, the intro's
+  level left loaded or unloaded, near or far from the zone: always the same. Starts at the other zone (points on
+  bare street) put all six on their points.
+- **Cause.** The mutator lays the six points without looking at the tiles (F-06); after the intro the script puts each
+  unit back at the place it noted, its point (`RestoreIntroPawns`, read in
+  [skyranger-place-reads.md](skyranger-place-reads.md)), and where that tile holds a piece it can't stand on, the unit
+  stays where the intro had it. A car roof (F-06) is a piece it stands on.
+- **What the editor does.** The compile notes already warn of the piece on the point (`landing-blocked`, F-06); the
+  warning now says what happens to that soldier. The user's own project's zones are clear of it.
+
 ### F-351: A Skyranger place west of the origin stopped the Build at the intro copy
 **Fixed** (6 December 2026, found by a full build of the atrium mall project for EXP-130; checked offline).
 - **Seen.** The Build's intro stage failed with `intro_copy.py: error: argument --place: expected one argument` for a
   place set by hand at (-517, 3815, -4.6): build.py passed `--place` and the value as two words, and argparse takes a
   word that starts with a minus for an option.
-- **Fix.** The place and stage 2's end go as one word (`--place=<x,y,z,yaw>`, `--end=...`); test_build's Skyranger
-  case and test_skyranger's command line use a place west of the origin. Never in a release (the Skyranger place
-  plan's stage 1, the same branch).
+- **Fix.** The place goes as one word (`--place=<x,y,z,yaw>`); test_build's Skyranger case and test_skyranger's
+  command line use a place west of the origin. Never in a release (the Skyranger place plan's stage 1, the same
+  branch).
 
-### F-350: Kismet nodes the tools add to the landing intro pick the flight by where the squad stands
-**Fixed** (6 December 2026, the Skyranger place plan's stage 2, F2 and F3; [intro_chain.py](../tools/bake/intro_chain.py),
-read back by [kismet_links.py](../tools/upk/kismet_links.py) `intro_chains`; checked offline on CIN_DropshipIntros;
-EXP-130 plays it).
-- **The problem it answers.** The intro picks its flight place by the map's name and, on a map of several landings, by
-  `GroupNumber`; Long War lands at its own lines whatever the group, so the flight went to the map's first landing
-  however the squad landed (F-97, F-287), and an added mission's dropship landed away from its zone.
-- **The nodes.** In front of the variant's case: `SeqAct_GetLocationAndRotation` (its Target the named variables
-  `Soldier1` to `Soldier6`, `Mec1`, `Mec2`, which F-346 found filled with the pawns at their spawn points when the event
-  fires; its Location into a `SeqVar_Vector` saved at (-1e7, -1e7, 0), so a squad not read falls through),
-  `SeqAct_GetVectorComponents` into two `SeqVar_Float`, and four `SeqCond_CompareFloat` a zone (A >= B with A < B,
-  A <= B with A > B, the bound in each node's own `ValueB`), a hit to a clone of the case's Set Location and of its
-  remote event. The three classes are Engine's, imported anew (the intro had none of them); the node layouts are the
-  game streams' and the intro's Compare Int's. Each node: flags 0x0007000100000000, Main_Sequence its outer and its
-  ParentSequence, listed in its SequenceObjects, a net index of its own.
-- **The end** (F3): kept on the map, a Set Location of the rig to the Skyranger place takes the link of the Modify
-  Property that sets `m_bTacticalIntroDone` to the "Unload!" (`SeqAct_MultiLevelStreaming_1`, its one link).
-- **Open until played:** whether Get Location reads the first filled slot (Soldier1 empty under a squad led by a MEC),
-  and what the flight's cameras show at an inner zone.
+### F-350: At the landing intro's event the squad's pawns are already in the dropship's cabin
+**Accepted** (6 December 2026, [EXP-130](experiments/EXP-130-intro-chain.md) runs A, B and D on the LWR v3 lab copy;
+corrects F-346). The Skyranger place plan's stage 2 stops at stage 1 on it.
+- **Seen.** Kismet nodes written into the atrium mall's intro copy in front of its case (Get Location and Rotation of
+  the named variables `Soldier1`..`Soldier6`, `Mec1`, `Mec2`, Get Vector Components, Compare Floats against a zone's
+  box) ran at the event, about 0.8 s after the intro's level streamed in, and read the first soldier at
+  (-0.001, 339.2): the dropship's cabin at the rig's place in the intro's level, not the spawn point at zone 2 where
+  Long War had put the squad (the log's `Spawn Point 1 Location: -1201.00,-1777.00,48.00`) and where the same pawn
+  stood after the intro (-1393, -1681). Logged by log nodes cloned from the intro's own `SeqAct_Log_1`. So the flight
+  fell through to the Skyranger place in every run; the zone's own nodes never ran.
+- **What it gives.** No variable the intro's level holds tells where the squad landed: the slots hold pawns already
+  attached to the cabin, the event's own variables are the group and the map's name, and the spawn points and player
+  starts are the map's actors, which a streamed level's Kismet cannot name. The nodes themselves worked: the three
+  Engine classes imported anew, the cloned log nodes, the reads and the compares ran with nothing in the log against
+  them. The attempt is kept on the branch `skyranger-place-chain` (tools/bake/intro_chain.py, kismet_links
+  `intro_chains`), not merged.
+- **Not tried:** reading the squad's place in the map's own Kismet (its spawn points, after Long War's mutator has
+  moved them) and handing it to the intro by remote events, which cross levels.
+- Seen on the way: the slots as the event filled them for the default six: `Soldier1`..`Soldier3`, `Soldier5`,
+  `Soldier6` and `Mec1` hold soldiers' pawns, `Soldier4` and `Mec2` none.
 
 ### F-349: A console event of the landing intro can play a flight in battle while the intro's level is loaded
 **Read, not tried** (6 December 2026, the Skyranger place plan's read 5; Engine's PlayerController and the intro's
@@ -632,8 +651,9 @@ not played).
 - The editor's copy of the eight flights' names, lines and paths: [dropship_flights.json](../tools/viewer/dropship_flights.json).
 
 ### F-346: The pawns stand at their spawn points when the landing intro's event fires
-**Read** (6 December 2026, the Skyranger place plan's read 2; LWR v3's XGBattle and pawn classes, decompiled;
-[skyranger-place-reads.md](skyranger-place-reads.md); not played).
+**Wrong** (6 December 2026, the Skyranger place plan's read 2; LWR v3's XGBattle and pawn classes, decompiled;
+[skyranger-place-reads.md](skyranger-place-reads.md)). Played in EXP-130: at the event the pawns are already in the
+cabin at the rig's place (F-350); the reading below of what the code calls stays as read.
 - `PlayCinTacticalIntro` records each pawn's `Location`, then attaches it to the dropship's `Cabin` socket (`SetBase`,
   which keeps its world place) and calls `SetupForMatinee` without a base (physics interpolating, collision and foot
   IK off, no move); the event then fires with the pawns as `Soldier1` to `Soldier6`, `Mec1`, `Mec2` (slots counted
@@ -3715,6 +3735,9 @@ points). A reference fact, not a defect.
   The editor now warns when an added piece covers a soldier point (`landing-blocked`) and lets the author move
   the zone. A moved and an added zone played on the cleared Bar under LWR. The original car-row obstruction
   remains a separate case. [EXP-51](experiments/EXP-51-cleared-bar.md)
+
+  A piece the soldier can't stand on (a trash can) leaves that soldier in the air where the landing intro set the
+  squad down: F-352, [EXP-130](experiments/EXP-130-intro-chain.md).
 
 ### F-85: When LWR uses the map's authored spawn points
 

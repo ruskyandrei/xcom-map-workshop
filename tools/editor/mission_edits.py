@@ -83,8 +83,6 @@ def tidy_zone(z):
         out['other'] = z['other']
     if z.get('mission'):
         out['mission'] = spawns.zone_levels(z)
-    if z.get('flight'):
-        out['flight'] = z['flight']
     return out
 
 
@@ -132,7 +130,6 @@ class MissionEdits:
         self.map_info = None        # what Long War Rebalance is told of the map (map_info_mark)
         self.stage_grid = None
         self.zones, self.own_landings_found, self.own_count = None, None, None
-        self.level_zones = []
         # the map's landings no zone holds, which the Build takes out (landing_zones: spawns.unheld_actors' prefabs),
         # and their actors' paths as overrides() asks before landing_zones() has run (unheld_paths)
         self.taken_out, self._unheld = [], None
@@ -454,8 +451,6 @@ class MissionEdits:
                 if spawns.zone_levels(z):
                     levels.append((len(kept) - 1, k, z))
         mine = [z for z in kept if not spawns.mission_only(z)]
-        # (the zones missions land at, the Skyranger's chain's while no zone is the map's: skyranger_edits.py)
-        self.level_zones = [tidy_zone(z) for _, _, z in levels]
         self.map_zones(raw, kept if mine else [], levels)
         self.c.stream_edits.mission_zones(levels, checked=self.zones is not None)
         self.c.stream_edits.evac_follow()
@@ -1017,7 +1012,11 @@ class MissionEdits:
                           zone=z['id'], points=bare)
             if blocked:
                 who = sorted({b for _, b in blocked})
-                self.c.warn('landing-blocked', '%s: %s stand%s on soldier point%s %s, where a soldier lands (F-06)'
+                # (the game puts the soldier on top of a piece it can stand on, a car's roof; else it leaves them in
+                # the air where the landing intro set them down, at the intro's Skyranger: F-352)
+                self.c.warn('landing-blocked', '%s: %s stand%s on soldier point%s %s, where a soldier lands: the '
+                          'soldier is put on top of it, or left in the air where the intro\'s Skyranger landed '
+                          '(F-06, F-352)'
                           % (label(k), ', '.join(who), 's' if len(who) == 1 else '', '' if len(blocked) == 1 else 's',
                              numbers([n for n, _ in blocked])), zone=z['id'])
             # LWR's pod mutator keeps only map sections at least POD_DISTANCE tiles from the squad's middle (F-90)

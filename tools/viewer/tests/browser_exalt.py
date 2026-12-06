@@ -42,6 +42,7 @@ run through browser_smoke.py --only exalt on a server of its own, never the main
     level's array writes it deleted (pale, Restore); the Add panel's Radar array placed with a click. An array and a
     reinforcement point picked: Ctrl+D copies both, the point a point of its stage.
 """
+import math
 import re
 
 import browser_controls as bc
@@ -520,11 +521,15 @@ def added_kind(browser, base, open_viewer, errors):
     assert page.evaluate(DEPTH) == depth + 1 and page.evaluate('viewer.zonesOn()') and page.evaluate('viewer.pickedZone()') == first['id']
     assert page.locator('#landingMissions label', has_text=f'{label} lands here').locator('input').is_checked()
     assert next(r for r in flyout() if r['part'] == 'landing')['count'] == 'Landing zone 1', flyout()
-    # ticked on a zone twelve tiles off, the panel notes the intro's dropship lands away from it (stream_edits.py intro_apart)
+    # ticked on a zone twelve tiles off, the panel notes the intro's dropship lands away from it, at the Skyranger
+    # (stream_edits.py intro_apart)
     page.evaluate('''([z, s]) => viewer.setZones([...viewer.zones().map(v => (v.id === z.id ? { ...v, mission: undefined } : v)).map(v => JSON.parse(JSON.stringify(v))),
         { id: 'far', location: [z.location[0] + 12 * 96, z.location[1], z.location[2]], direction: z.direction, kind: 'normal', lwr: false, mission: [s] }])''', [mine[0], stream])
     page.evaluate("viewer.pickZone('far')")
-    assert '12 tiles from the map\'s landing 1' in page.locator('#landingNotes').text_content(), page.locator('#landingNotes').text_content()
+    ship = page.evaluate('viewer.skyranger().place')['location']
+    far = page.evaluate("viewer.zones().find(v => v.id === 'far').location")
+    words = '%d tiles from the Skyranger, where the intro' % round(math.hypot(far[0] - ship[0], far[1] - ship[1]) / 96)
+    assert words in page.locator('#landingNotes').text_content(), (words, page.locator('#landingNotes').text_content())
     keys(page, 'Control+z')
     page.evaluate('viewer.setExaltShown(true)')
     # the operative's start, three arrays and a point a stage (two in the first), through the list's modes and clicks
