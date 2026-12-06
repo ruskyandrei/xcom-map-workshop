@@ -40,6 +40,22 @@ class Streams(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             self.assertEqual(export.map_records(Path(d) / 'URB_PoliceStation.upk'), [])
 
+    def test_the_dropship_intros_flight_places_for_the_map(self):
+        # export 57 (the Skyranger place plan, S2 and S9): the intro's places for the map, each with the flight it plays
+        intro = export.intro_places(POLICE)
+        self.assertEqual(intro['stream'], 'CIN_DropshipIntros')
+        self.assertTrue(intro['places'])
+        for a in intro['places']:
+            self.assertEqual(sorted(a), ['action', 'event', 'flight', 'group', 'location', 'rotation'])
+            self.assertTrue(a['flight'] in ('01', '02', '03', '04', '05', '06', '07', '08') or a['flight'].startswith('CIN_'), a)
+        # the case is found whatever its case (the intro names CsmallScout_Farm), and a map it has none for has none
+        farm = export.intro_places(POLICE, 'CSmallScout_Farm')
+        self.assertEqual(sorted(a['group'] for a in farm['places']), [0, 1, 2])
+        self.assertEqual([a['flight'] for a in sorted(farm['places'], key=lambda a: a['group'])], ['02', '06', '08'])
+        self.assertIsNone(export.intro_places(POLICE, 'No_Such_Map'))
+        with tempfile.TemporaryDirectory() as d:
+            self.assertIsNone(export.intro_places(Path(d) / 'URB_PoliceStation.upk'))
+
     def test_a_streamed_package_becomes_a_layer_of_fixed_pieces(self):
         seen = []
         with tempfile.TemporaryDirectory() as d:

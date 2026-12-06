@@ -92,7 +92,8 @@ for controls, a new style) writes the pattern here in the same commit.
 
   A new control goes where its kind is. A new place is a larger change (section 4).
 - **The same controls on every thing** (since 23 November 2026, Discord S18). Everything that has a place in the map
-  (a piece, a light, an effect, a floor box, a landing zone, a spawn point, a mission object, a diagonal cover mark)
+  (a piece, a light, an effect, a floor box, a landing zone, the map's Skyranger, a spawn point, a mission object, a
+  diagonal cover mark)
   is picked, moved, turned, copied and deleted with one set of controls, meaning the same on each:
 
   | Control | What it does, everywhere |
@@ -115,6 +116,9 @@ for controls, a new style) writes the pattern here in the same commit.
   - A new kind of thing in the view takes every control of the table it can, with the same keys, and names in a hint
     the ones it can't. It adds no key or drag of its own for something the table already has (Ctrl+D, a copy at once
     beside, is the landing zones' and spawn points' shortcut and stays theirs).
+  - The map's one Skyranger (in the Landing zones view, since 6 December 2026) takes them all but the copies and
+    Delete: Ctrl+C, Ctrl+X, Ctrl+D, Shift+drag and Delete say in the hint that a map has one Skyranger. Its ring turns
+    it to any angle with Snap off, by the Snap setting's angle with it on (`view_gizmo.js` freeTurn).
   - A view's gizmo is made by [`view_gizmo.js`](tools/viewer/web/view_gizmo.js), so the rail's buttons, G, R and V,
     Shift+drag, Esc, the press's busy test and the Snap button's step come with it. A `TransformControls` made by
     hand in a view is a fault.

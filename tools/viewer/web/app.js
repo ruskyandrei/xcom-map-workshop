@@ -47,6 +47,7 @@ import { createSpawnsWiring } from './spawns_wiring.js';
 import { createSpawnSelection } from './spawn_selection.js';
 import { createExaltWiring } from './exalt_wiring.js';
 import { createZonesWiring } from './zones_wiring.js';
+import { createSkyrangerWiring } from './skyranger_wiring.js';
 import { createBuildingsWiring } from './buildings_wiring.js';
 import { createCoverWiring } from './cover_wiring.js';
 import { createFlagsPanel } from './flags_panel.js';
@@ -808,6 +809,8 @@ const { addedEffect, addedEffectOf, addEffectRoots, applyEffectRecord, buildEffe
   select: (id, add, keep) => select(id, add, keep), lightButton: () => lightButton(), allBuildings: () => allBuildings(),
   carried: (point, from, to) => carried(point, from, to), setVolumesShown: on => setVolumesShown(on),
   setZonesShown: on => setZonesShown(on), stopPickBox: () => stopPickBox(), zoneState: () => zoneState() });
+// (the Skyranger's hooks the zones' wiring calls: skyranger_wiring.js fills them once it is made, below)
+const skyHooks = {};
 // The Landing zones view (zones_wiring.js): the zones drawn, the view, a zone picked with its gizmo and panel, the
 // zones changed and added, and what follows a change of the cleared mark.
 const { zoneClip, carried, clearedChanged, copyZone, deleteZone, explicitZones, movedLandingActors, pickZone,
@@ -816,10 +819,18 @@ const { zoneClip, carried, clearedChanged, copyZone, deleteZone, explicitZones, 
         zoneGizmoWanted, zoneHit, zoneProxy, zonesAt, zonesPickedHere, zoneSoldiers, zoneState } = createZonesWiring({
   $, banner, camera, controls, editChanged, flashHint, floorStays, gizmo, groundHeight, headerMission, headerMissions,
   isLanding, landHere, LANDING_SHOWN, landingLayer, ownSize, projectChanged, rayAt, renderer, restingHint,
-  setEffectsShown, setLightsShown, setPickedSpawn, setSpawnsShown, world, zonesNow,
+  setEffectsShown, setLightsShown, setPickedSpawn, setSpawnsShown, world, zonesNow, sky: skyHooks,
   // (made further down: called through, since they are not made yet while this runs)
   select: (id, add, keep) => select(id, add, keep), lightButton: () => lightButton(),
   setVolumesShown: on => setVolumesShown(on), stopPickBox: () => stopPickBox(), copyThing: cut => copyThing(cut) });
+// The map's one Skyranger (skyranger_wiring.js; the Skyranger place plan, stage 1): drawn on the landing zones' layer,
+// picked there as a zone is, moved and turned by its gizmo, its panel; the zones' wiring calls it through skyHooks.
+const { hiddenActors: skyrangerHidden, placeNow: skyrangerPlaceNow, refresh: refreshSkyranger, skyrangerGizmo, skyrangerGizmoWanted,
+        skyrangerProxy, view: skyrangerView, flights: skyrangerFlights } = Object.assign(skyHooks, (() => {
+  const w = createSkyrangerWiring({ $, camera, controls, editChanged, flashHint, floorStays, gizmo, isLanding, landingLayer,
+                                    projectChanged, redraw: () => refreshLandingZones(), renderer, world, zonesNow });
+  return { ...w, why: w.skyrangerWhy };
+})());
 // The Buildings view and box select (buildings_wiring.js): the project's buildings as boxes and the map's own, the
 // view, its handles, drags and panel, the Normal button's Floor boxes, and box select.
 const { addVolumes, allBuildings, buildingsFromVolumes, copyVolumes, deleteVolumes, drawCursorRings, endPickDrag,
@@ -1137,6 +1148,7 @@ async function startScene({ parameters, familiesAsked, mapName, opening }) {
     startLookPick, startSpawnPlacing, startWallDrawing, stopWallDrawing, stopWave, storedLook, storeysNow, streamObjects,
     sun, syncSpawnFilters, takePickBox, updateTileGrid, volumeBox, wallHandlePoint, wallHandlesNow, wallState,
     world, zoneGizmo, zoneGizmoHelper, zoneHit, zoneProxy, zonesNow,
+    skyrangerGizmo, skyrangerHidden, skyrangerPlaceNow, skyrangerProxy, skyrangerFlights,
     // (the EXALT view and several markers picked: the EXALT missions plan)
     copyPicks, deletePicks, editLevel, exaltListNow, exaltOn, exaltServed, holdTilesOf, mirrorPicks, pickSpawns, pickWaveSet,
     setExaltShown, startExaltPlacing, togglePick, turnPicks, zoneState });
@@ -1556,6 +1568,7 @@ let builderRefresh = 0, builderTarget = '';
 renderer.setAnimationLoop(() => {
   const began = performance.now();
   if (zoneGizmo.enabled !== zoneGizmoWanted() && !zoneGizmo.dragging) placeZoneGizmo();     // (a view or placing began or ended)
+  if (skyrangerGizmo.enabled !== skyrangerGizmoWanted() && !skyrangerGizmo.dragging) skyrangerView.place();
   if (missionGizmo.enabled !== missionGizmoWanted() && !missionGizmo.dragging) placeMissionGizmo();
   syncTools();     // (the rail's gizmo buttons and snap by what is picked: navigation.js)
   const now = performance.now(), sinceFrame = Math.min(0.05, (now - lastFrame) / 1000);

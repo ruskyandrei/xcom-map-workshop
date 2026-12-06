@@ -714,6 +714,19 @@ class Handler(SimpleHTTPRequestHandler):
             except (OSError, ValueError) as error: self.send_json(500, dict(error=f"Could not read the time of day's curve: {error}"))
         return True
 
+    # The dropship intro's flights (the Skyranger place plan, S9; the Skyranger's panel and the path drawn from it): GET
+    # /dropship-flights.json gives dropship_flights.json's `flights` (each flight's id, name, line and path in the
+    # rig's frame: tools/upk/intro_flights.py wrote it), the eight the panel offers first, in order.
+    def handle_flights(self, method):
+        if urlsplit(self.path).path != '/dropship-flights.json': return False
+        if method != 'GET': self.send_json(405, dict(error='Not allowed.'))
+        else:
+            try:
+                flights = json.loads((Path(__file__).resolve().parent / 'dropship_flights.json').read_text(encoding='utf-8'))['flights']
+                self.send_json(200, dict(flights=flights))
+            except (OSError, ValueError, KeyError) as error: self.send_json(500, dict(error=f"Could not read the dropship's flights: {error}"))
+        return True
+
     # The game's maps' looks (atmosphere.py's catalogue; the Map settings window's Fog and colour): GET
     # /atmospheres.json lists them (atmospheres.json: each look's fog and grade and the maps that have it).
     def handle_atmospheres(self, method):
@@ -1118,7 +1131,7 @@ class Handler(SimpleHTTPRequestHandler):
         elif urlsplit(self.path).path.endswith('.swatch.png'): self.dds_png(swatch=True)
         elif urlsplit(self.path).path.endswith('.dds.png'): self.dds_png()
         elif urlsplit(self.path).path == '/guide.html': self.user_guide()
-        elif not any(handle('GET') for handle in (self.handle_map, self.handle_families, self.handle_collision, self.handle_wave, self.handle_background_sound, self.handle_atmospheres, self.handle_sun_curve, self.handle_generated, self.handle_looks, self.handle_play, self.handle_squad, self.handle_manager, self.handle_queue, self.handle_setup, self.handle_precache, self.handle_library, self.handle_prefabs, self.handle_prefab_tests, self.handle_log, self.handle_project)):
+        elif not any(handle('GET') for handle in (self.handle_map, self.handle_families, self.handle_collision, self.handle_wave, self.handle_background_sound, self.handle_atmospheres, self.handle_sun_curve, self.handle_flights, self.handle_generated, self.handle_looks, self.handle_play, self.handle_squad, self.handle_manager, self.handle_queue, self.handle_setup, self.handle_precache, self.handle_library, self.handle_prefabs, self.handle_prefab_tests, self.handle_log, self.handle_project)):
             super().do_GET()
 
     def do_PUT(self): self.answer('PUT', self.route_PUT)

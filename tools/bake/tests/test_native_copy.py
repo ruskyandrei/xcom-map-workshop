@@ -189,7 +189,8 @@ class CommandLine(unittest.TestCase):
                  landingZones='landing_zones', carriedEffects='carried_effects', effects='effects', sounds='sounds',
                  flares='flares', spawns='spawns', backgroundSound='background_sound', streamTiles='stream_tiles', pieceFlags='piece_flags',
                  pieceFlagLadders='flag_ladders', pieceBlasts='piece_blasts', pieceStates='piece_states', diagonalCover='diagonal_cover',
-                 kismetCuts='kismet_cuts', atmosphere='atmosphere', sun='sun', floorListings='floor_listings', retag='retag')
+                 kismetCuts='kismet_cuts', atmosphere='atmosphere', sun='sun', floorListings='floor_listings', retag='retag',
+                 skyranger='skyranger')
 
     def run_main(self, doc, *more):
         got = {}

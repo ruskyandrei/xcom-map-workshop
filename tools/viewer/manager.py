@@ -529,13 +529,25 @@ def _compressed(m, staged, work, packed):
 
 
 def _intro_actions(m):
-    """{intro stream: [the flight actions its build moved or filled in its own copy]}, from the build's report."""
+    """{intro stream: [the flight actions its build moved, filled or placed in its own copy]}, from the build's report."""
     out = {}
     for s in m.get('stages') or []:
         if not isinstance(s, dict) or s.get('stage') != 'intro': continue
         names = [r.get('action') for r in s.get('filled') or [] if isinstance(r, dict) and 'left' not in r] \
-            + [r.get('action') for r in s.get('moved') or [] if isinstance(r, dict)]
+            + [r.get('action') for r in (s.get('moved') or []) + (s.get('placed') or []) if isinstance(r, dict)]
         out.setdefault(s.get('stream'), []).extend(n for n in names if isinstance(n, str))
+    return out
+
+
+def _intro_ends(m):
+    """{intro stream: (the remote events its build wrote a flight into, whether its end unloads the intro)}, from the
+    build's report (the Skyranger place plan, S6 and S9): a build whose report names no unload left unloads it."""
+    out = {}
+    for s in m.get('stages') or []:
+        if not isinstance(s, dict) or s.get('stage') != 'intro': continue
+        events = [r.get('event') for r in s.get('flights') or [] if isinstance(r, dict) and isinstance(r.get('event'), str)]
+        kept = any(isinstance(r, dict) and r.get('kind') == 'unload' and r.get('new') is None for r in s.get('levels') or [])
+        out[s.get('stream')] = (events, not kept)
     return out
 
 
@@ -559,7 +571,7 @@ def intro_file(stream, record):
 def _shared_intros(parts, files, work, record, cooked):
     """One copy of each landing intro for all the pack's maps (tools/bake/intro_copy.py pack_copy; EXP-87, F-142): the
     game's intro (the install the editor reads) with each map's case added after its base map's, and each map's moved
-    flight from its build's own copy. It takes the maps' own copies' place in `files`, in their file lists and in their
+    or placed flight, its flights and whether its end unloads the intro, from its build's own copy and report. It takes the maps' own copies' place in `files`, in their file lists and in their
     lines (the ini's and the classic ones). A map it can't take (its flight differs from another's of its base, or the copy can't be
     written) keeps its own copy: the pack then works as before, and the map's introOwn says why. Returns
     {file: {stream, maps}}."""
@@ -578,7 +590,9 @@ def _shared_intros(parts, files, work, record, cooked):
         for p, copy in members:
             try:
                 places = intro_copy.flight_places(files[f'{copy}.upk'][0], p['introActions'].get(stream) or [])
-                maps.append(dict(base=p['base'], variant=p['variant'], places=places))
+                events, unload = (p.get('introEnds') or {}).get(stream, ([], True))
+                flights = intro_copy.flight_names(files[f'{copy}.upk'][0], events) if events else {}
+                maps.append(dict(base=p['base'], variant=p['variant'], places=places, flights=flights, unload=unload))
             except Exception as error:                    # its own copy can't be read: it goes as it is
                 why[p['variant']] = f'its own copy can\'t be read ({error})'
         report = dict(cases=[], left=[])
@@ -710,7 +724,7 @@ def _pack(projects, builds, player, request, chosen, mode, now, work):
             # the pack's lines typed now: one the game can't read leaves this project out, with why (review finding 44)
             pack_lines.check_lines(mine + picture_lines + zone_lines + info_lines)
             part = dict(id=project_id, name=name, variant=variant, base=base, mode=its, quick=bool(m.get('quick')),
-                        intros=_intros_of(m), introActions=_intro_actions(m),
+                        intros=_intros_of(m), introActions=_intro_actions(m), introEnds=_intro_ends(m),
                         revision=(m.get('project') or {}).get('revision'), buildId=m.get('buildId'), folder=folder,
                         files=sorted(src.name for src, _, _ in package_files),
                         records=[l.decode('latin-1') for l in plan['block']], switch=switch, keep=keep,

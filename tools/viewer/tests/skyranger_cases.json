@@ -1,0 +1,1050 @@
+{
+ "about": "The map's one Skyranger (the Skyranger place plan, S2): where it stands (tools/viewer/spawns.py skyranger_place and web/spawns.js skyrangerPlace, test_spawns.py and skyranger_test.mjs), the box it takes (skyranger_footprint, skyrangerFootprint), and a project's `skyranger` record (spawns.py valid_skyranger and web/project.js validSkyranger).",
+ "place": [
+  {
+   "why": "a place set by hand stands before all",
+   "scene": {
+    "tileGrid": {
+     "origin": [
+      0,
+      0,
+      0
+     ]
+    },
+    "landings": [
+     {
+      "group": "Group0",
+      "actors": [
+       {
+        "role": "frame",
+        "path": "F",
+        "actorClass": "StaticMeshActor",
+        "savesRotation": true,
+        "location": [
+         719.9998779296875,
+         -1679.9998779296875,
+         0
+        ],
+        "rotation": [
+         0,
+         0,
+         0
+        ]
+       }
+      ],
+      "skyranger": {
+       "prefab": "P",
+       "actors": [
+        {
+         "role": "mesh",
+         "path": "M",
+         "actorClass": "StaticMeshActor",
+         "savesRotation": true,
+         "location": [
+          500,
+          4000,
+          0
+         ],
+         "rotation": [
+          0,
+          16384,
+          0
+         ]
+        },
+        {
+         "role": "dust",
+         "path": "D",
+         "actorClass": "StaticMeshActor",
+         "savesRotation": true,
+         "location": [
+          520,
+          4100,
+          0
+         ],
+         "rotation": [
+          0,
+          0,
+          0
+         ]
+        }
+       ]
+      }
+     }
+    ]
+   },
+   "zones": [
+    {
+     "id": "moved",
+     "location": [
+      1679,
+      -1681,
+      64
+     ],
+     "direction": "north",
+     "ew": true
+    }
+   ],
+   "sky": {
+    "location": [
+     1,
+     2,
+     3
+    ],
+    "yaw": 100,
+    "flight": "04",
+    "shown": true
+   },
+   "expect": {
+    "location": [
+     1.0,
+     2.0,
+     3.0
+    ],
+    "yaw": 100.0,
+    "how": "hand"
+   }
+  },
+  {
+   "why": "landing 1's grounded Skyranger, where the map has it, while no zone is given",
+   "scene": {
+    "tileGrid": {
+     "origin": [
+      0,
+      0,
+      0
+     ]
+    },
+    "landings": [
+     {
+      "group": "Group0",
+      "actors": [
+       {
+        "role": "frame",
+        "path": "F",
+        "actorClass": "StaticMeshActor",
+        "savesRotation": true,
+        "location": [
+         719.9998779296875,
+         -1679.9998779296875,
+         0
+        ],
+        "rotation": [
+         0,
+         0,
+         0
+        ]
+       }
+      ],
+      "skyranger": {
+       "prefab": "P",
+       "actors": [
+        {
+         "role": "mesh",
+         "path": "M",
+         "actorClass": "StaticMeshActor",
+         "savesRotation": true,
+         "location": [
+          500,
+          4000,
+          0
+         ],
+         "rotation": [
+          0,
+          16384,
+          0
+         ]
+        },
+        {
+         "role": "dust",
+         "path": "D",
+         "actorClass": "StaticMeshActor",
+         "savesRotation": true,
+         "location": [
+          520,
+          4100,
+          0
+         ],
+         "rotation": [
+          0,
+          0,
+          0
+         ]
+        }
+       ]
+      }
+     }
+    ]
+   },
+   "zones": null,
+   "sky": null,
+   "expect": {
+    "location": [
+     500.0,
+     4000.0,
+     0.0
+    ],
+    "yaw": 16384.0,
+    "how": "landing"
+   }
+  },
+  {
+   "why": "landing 1's grounded Skyranger, where the map has it, while its zone stands at the map's own place",
+   "scene": {
+    "tileGrid": {
+     "origin": [
+      0,
+      0,
+      0
+     ]
+    },
+    "landings": [
+     {
+      "group": "Group0",
+      "actors": [
+       {
+        "role": "frame",
+        "path": "F",
+        "actorClass": "StaticMeshActor",
+        "savesRotation": true,
+        "location": [
+         719.9998779296875,
+         -1679.9998779296875,
+         0
+        ],
+        "rotation": [
+         0,
+         0,
+         0
+        ]
+       }
+      ],
+      "skyranger": {
+       "prefab": "P",
+       "actors": [
+        {
+         "role": "mesh",
+         "path": "M",
+         "actorClass": "StaticMeshActor",
+         "savesRotation": true,
+         "location": [
+          500,
+          4000,
+          0
+         ],
+         "rotation": [
+          0,
+          16384,
+          0
+         ]
+        },
+        {
+         "role": "dust",
+         "path": "D",
+         "actorClass": "StaticMeshActor",
+         "savesRotation": true,
+         "location": [
+          520,
+          4100,
+          0
+         ],
+         "rotation": [
+          0,
+          0,
+          0
+         ]
+        }
+       ]
+      }
+     }
+    ]
+   },
+   "zones": [
+    {
+     "id": "own",
+     "location": [
+      719,
+      -1681,
+      64
+     ],
+     "direction": "north",
+     "ew": true
+    }
+   ],
+   "sky": {
+    "flight": "03",
+    "shown": false
+   },
+   "expect": {
+    "location": [
+     500.0,
+     4000.0,
+     0.0
+    ],
+    "yaw": 16384.0,
+    "how": "landing"
+   }
+  },
+  {
+   "why": "carried with the zone that holds landing 1 (a tile across: the same turn, 960 units east)",
+   "scene": {
+    "tileGrid": {
+     "origin": [
+      0,
+      0,
+      0
+     ]
+    },
+    "landings": [
+     {
+      "group": "Group0",
+      "actors": [
+       {
+        "role": "frame",
+        "path": "F",
+        "actorClass": "StaticMeshActor",
+        "savesRotation": true,
+        "location": [
+         719.9998779296875,
+         -1679.9998779296875,
+         0
+        ],
+        "rotation": [
+         0,
+         0,
+         0
+        ]
+       }
+      ],
+      "skyranger": {
+       "prefab": "P",
+       "actors": [
+        {
+         "role": "mesh",
+         "path": "M",
+         "actorClass": "StaticMeshActor",
+         "savesRotation": true,
+         "location": [
+          500,
+          4000,
+          0
+         ],
+         "rotation": [
+          0,
+          16384,
+          0
+         ]
+        },
+        {
+         "role": "dust",
+         "path": "D",
+         "actorClass": "StaticMeshActor",
+         "savesRotation": true,
+         "location": [
+          520,
+          4100,
+          0
+         ],
+         "rotation": [
+          0,
+          0,
+          0
+         ]
+        }
+       ]
+      }
+     }
+    ]
+   },
+   "zones": [
+    {
+     "id": "z0",
+     "location": [
+      0,
+      0,
+      64
+     ],
+     "direction": "west"
+    },
+    {
+     "id": "moved",
+     "location": [
+      1679,
+      -1681,
+      64
+     ],
+     "direction": "north",
+     "ew": true
+    }
+   ],
+   "sky": null,
+   "expect": {
+    "location": [
+     1459.0001,
+     3998.9999,
+     0.0
+    ],
+    "yaw": 16384.0,
+    "how": "landing"
+   }
+  },
+  {
+   "why": "carried and turned with the zone that holds landing 1",
+   "scene": {
+    "tileGrid": {
+     "origin": [
+      0,
+      0,
+      0
+     ]
+    },
+    "landings": [
+     {
+      "group": "Group0",
+      "actors": [
+       {
+        "role": "frame",
+        "path": "F",
+        "actorClass": "StaticMeshActor",
+        "savesRotation": true,
+        "location": [
+         719.9998779296875,
+         -1679.9998779296875,
+         0
+        ],
+        "rotation": [
+         0,
+         0,
+         0
+        ]
+       }
+      ],
+      "skyranger": {
+       "prefab": "P",
+       "actors": [
+        {
+         "role": "mesh",
+         "path": "M",
+         "actorClass": "StaticMeshActor",
+         "savesRotation": true,
+         "location": [
+          500,
+          4000,
+          0
+         ],
+         "rotation": [
+          0,
+          16384,
+          0
+         ]
+        },
+        {
+         "role": "dust",
+         "path": "D",
+         "actorClass": "StaticMeshActor",
+         "savesRotation": true,
+         "location": [
+          520,
+          4100,
+          0
+         ],
+         "rotation": [
+          0,
+          0,
+          0
+         ]
+        }
+       ]
+      }
+     }
+    ]
+   },
+   "zones": [
+    {
+     "id": "turned",
+     "location": [
+      719,
+      -1681,
+      64
+     ],
+     "direction": "east",
+     "ew": true
+    }
+   ],
+   "sky": {},
+   "expect": {
+    "location": [
+     -4960.9999,
+     -1900.9999,
+     0.0
+    ],
+    "yaw": 32768.0,
+    "how": "landing"
+   }
+  },
+  {
+   "why": "no grounded Skyranger: the intro's place for group 0, not the one at the world's origin",
+   "scene": {
+    "tileGrid": {
+     "origin": [
+      0,
+      0,
+      0
+     ]
+    },
+    "landings": [
+     {
+      "group": "Group0",
+      "actors": [
+       {
+        "role": "frame",
+        "path": "F",
+        "actorClass": "StaticMeshActor",
+        "savesRotation": true,
+        "location": [
+         719.9998779296875,
+         -1679.9998779296875,
+         0
+        ],
+        "rotation": [
+         0,
+         0,
+         0
+        ]
+       }
+      ]
+     }
+    ],
+    "intro": {
+     "stream": "CIN_DropshipIntros",
+     "places": [
+      {
+       "group": 1,
+       "location": [
+        9000,
+        9000,
+        0
+       ],
+       "rotation": [
+        0,
+        0,
+        0
+       ],
+       "action": "A1",
+       "event": "E1",
+       "flight": "06"
+      },
+      {
+       "group": 0,
+       "location": [
+        0,
+        0,
+        0
+       ],
+       "rotation": [
+        0,
+        0,
+        0
+       ],
+       "action": "A0",
+       "event": "E0",
+       "flight": "02"
+      },
+      {
+       "group": 0,
+       "location": [
+        -1265,
+        4319,
+        0
+       ],
+       "rotation": [
+        0,
+        -16384,
+        0
+       ],
+       "action": "A2",
+       "event": "E2",
+       "flight": "02"
+      }
+     ]
+    }
+   },
+   "zones": null,
+   "sky": null,
+   "expect": {
+    "location": [
+     -1265.0,
+     4319.0,
+     0.0
+    ],
+    "yaw": -16384.0,
+    "how": "flight"
+   }
+  },
+  {
+   "why": "no grounded Skyranger: the intro's place, moved with landing 1's zone",
+   "scene": {
+    "tileGrid": {
+     "origin": [
+      0,
+      0,
+      0
+     ]
+    },
+    "landings": [
+     {
+      "group": "Group0",
+      "actors": [
+       {
+        "role": "frame",
+        "path": "F",
+        "actorClass": "StaticMeshActor",
+        "savesRotation": true,
+        "location": [
+         719.9998779296875,
+         -1679.9998779296875,
+         0
+        ],
+        "rotation": [
+         0,
+         0,
+         0
+        ]
+       }
+      ]
+     }
+    ],
+    "intro": {
+     "stream": "CIN_DropshipIntros",
+     "places": [
+      {
+       "group": 1,
+       "location": [
+        9000,
+        9000,
+        0
+       ],
+       "rotation": [
+        0,
+        0,
+        0
+       ],
+       "action": "A1",
+       "event": "E1",
+       "flight": "06"
+      },
+      {
+       "group": 0,
+       "location": [
+        0,
+        0,
+        0
+       ],
+       "rotation": [
+        0,
+        0,
+        0
+       ],
+       "action": "A0",
+       "event": "E0",
+       "flight": "02"
+      },
+      {
+       "group": 0,
+       "location": [
+        -1265,
+        4319,
+        0
+       ],
+       "rotation": [
+        0,
+        -16384,
+        0
+       ],
+       "action": "A2",
+       "event": "E2",
+       "flight": "02"
+      }
+     ]
+    }
+   },
+   "zones": [
+    {
+     "id": "moved",
+     "location": [
+      1679,
+      -1681,
+      64
+     ],
+     "direction": "north",
+     "ew": true
+    }
+   ],
+   "sky": null,
+   "expect": {
+    "location": [
+     -305.9999,
+     4317.9999,
+     0.0
+    ],
+    "yaw": -16384.0,
+    "how": "flight"
+   }
+  },
+  {
+   "why": "a map of one landing: the place of no group",
+   "scene": {
+    "tileGrid": {
+     "origin": [
+      0,
+      0,
+      0
+     ]
+    },
+    "landings": [
+     {
+      "group": "Group0",
+      "actors": [
+       {
+        "role": "frame",
+        "path": "F",
+        "actorClass": "StaticMeshActor",
+        "savesRotation": true,
+        "location": [
+         719.9998779296875,
+         -1679.9998779296875,
+         0
+        ],
+        "rotation": [
+         0,
+         0,
+         0
+        ]
+       }
+      ]
+     }
+    ],
+    "intro": {
+     "stream": "CIN_DropshipIntros",
+     "places": [
+      {
+       "group": null,
+       "location": [
+        560,
+        -2683,
+        0
+       ],
+       "rotation": [
+        0,
+        16384,
+        0
+       ],
+       "action": "A",
+       "event": "E",
+       "flight": "03"
+      }
+     ]
+    }
+   },
+   "zones": null,
+   "sky": null,
+   "expect": {
+    "location": [
+     560.0,
+     -2683.0,
+     0.0
+    ],
+    "yaw": 16384.0,
+    "how": "flight"
+   }
+  },
+  {
+   "why": "neither a grounded Skyranger nor a flight place: none",
+   "scene": {
+    "tileGrid": {
+     "origin": [
+      0,
+      0,
+      0
+     ]
+    },
+    "landings": [
+     {
+      "group": "Group0",
+      "actors": [
+       {
+        "role": "frame",
+        "path": "F",
+        "actorClass": "StaticMeshActor",
+        "savesRotation": true,
+        "location": [
+         719.9998779296875,
+         -1679.9998779296875,
+         0
+        ],
+        "rotation": [
+         0,
+         0,
+         0
+        ]
+       }
+      ]
+     }
+    ],
+    "intro": null
+   },
+   "zones": null,
+   "sky": null,
+   "expect": null
+  },
+  {
+   "why": "only a place at the world's origin: none",
+   "scene": {
+    "tileGrid": {
+     "origin": [
+      0,
+      0,
+      0
+     ]
+    },
+    "landings": [
+     {
+      "group": "Group0",
+      "actors": [
+       {
+        "role": "frame",
+        "path": "F",
+        "actorClass": "StaticMeshActor",
+        "savesRotation": true,
+        "location": [
+         719.9998779296875,
+         -1679.9998779296875,
+         0
+        ],
+        "rotation": [
+         0,
+         0,
+         0
+        ]
+       }
+      ]
+     }
+    ],
+    "intro": {
+     "stream": "CIN_DropshipIntros",
+     "places": [
+      {
+       "group": null,
+       "location": [
+        0,
+        0,
+        0
+       ],
+       "rotation": [
+        0,
+        0,
+        0
+       ],
+       "action": "A",
+       "event": "E",
+       "flight": "01"
+      }
+     ]
+    }
+   },
+   "zones": null,
+   "sky": null,
+   "expect": null
+  }
+ ],
+ "footprint": [
+  {
+   "place": {
+    "location": [
+     1000,
+     2000,
+     64
+    ],
+    "yaw": 16384
+   },
+   "expect": {
+    "corners": [
+     [
+      1517.2,
+      1482.0
+     ],
+     [
+      1517.2,
+      2518.0
+     ],
+     [
+      -151.8,
+      2518.0
+     ],
+     [
+      -151.8,
+      1482.0
+     ]
+    ],
+    "z": [
+     54.4,
+     696.8
+    ]
+   }
+  }
+ ],
+ "valid": [
+  {
+   "why": "none of its keys: the defaults",
+   "valid": true,
+   "skyranger": {}
+  },
+  {
+   "why": "hidden",
+   "valid": true,
+   "skyranger": {
+    "shown": false
+   }
+  },
+  {
+   "why": "kept on the map, set by hand, with a flight",
+   "valid": true,
+   "skyranger": {
+    "location": [
+     1.5,
+     -2,
+     64
+    ],
+    "yaw": -16384,
+    "flight": "08",
+    "shown": true
+   }
+  },
+  {
+   "why": "a flight alone",
+   "valid": true,
+   "skyranger": {
+    "flight": "01"
+   }
+  },
+  {
+   "why": "a place without its yaw",
+   "valid": false,
+   "skyranger": {
+    "location": [
+     1,
+     2,
+     3
+    ]
+   }
+  },
+  {
+   "why": "a yaw without its place",
+   "valid": false,
+   "skyranger": {
+    "yaw": 0
+   }
+  },
+  {
+   "why": "a place of two numbers",
+   "valid": false,
+   "skyranger": {
+    "location": [
+     1,
+     2
+    ],
+    "yaw": 0
+   }
+  },
+  {
+   "why": "a place with a number written as text",
+   "valid": false,
+   "skyranger": {
+    "location": [
+     1,
+     "2",
+     3
+    ],
+    "yaw": 0
+   }
+  },
+  {
+   "why": "a yaw of true",
+   "valid": false,
+   "skyranger": {
+    "location": [
+     1,
+     2,
+     3
+    ],
+    "yaw": true
+   }
+  },
+  {
+   "why": "a yaw of null",
+   "valid": false,
+   "skyranger": {
+    "location": [
+     1,
+     2,
+     3
+    ],
+    "yaw": null
+   }
+  },
+  {
+   "why": "a flight the game has not",
+   "valid": false,
+   "skyranger": {
+    "flight": "09"
+   }
+  },
+  {
+   "why": "a flight as a number",
+   "valid": false,
+   "skyranger": {
+    "flight": 4
+   }
+  },
+  {
+   "why": "the Highway's own flight, which no flight picker offers",
+   "valid": false,
+   "skyranger": {
+    "flight": "Highway1"
+   }
+  },
+  {
+   "why": "shown as 1",
+   "valid": false,
+   "skyranger": {
+    "shown": 1
+   }
+  },
+  {
+   "why": "shown as null",
+   "valid": false,
+   "skyranger": {
+    "shown": null
+   }
+  },
+  {
+   "why": "a key it has not",
+   "valid": false,
+   "skyranger": {
+    "shown": true,
+    "zone": "z1"
+   }
+  },
+  {
+   "why": "not a record",
+   "valid": false,
+   "skyranger": [
+    "01"
+   ]
+  },
+  {
+   "why": "null",
+   "valid": false,
+   "skyranger": null
+  }
+ ]
+}

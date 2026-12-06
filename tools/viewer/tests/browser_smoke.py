@@ -7360,6 +7360,11 @@ CHECKS = (
           "the evac read-only; several markers picked, moved as one, box select; the list (the parts needed, the stages as waves) "
           "and its place modes on an added mission; an array's reinforcements, number, copy, delete and the Add panel's",
           needs=('projects',), full=False),
+    Check('skyranger', lambda c: __import__('browser_skyranger').check_skyranger(c.browser, c.page.url, open_viewer),
+          "the map's one Skyranger (the Bar): drawn where landing 1's grounded Skyranger stands, its pieces hidden while it "
+          "leaves after the landing; picked with a click; its panel (the chip, Put back, the flights with the map's own, "
+          'Stays on the map); its gizmo smooth with Snap off and by tiles with tile snap; [ and ]; no copy or delete; '
+          'saved and read back', needs=('projects',), full=False),
     Check('made-prefab', editing('made_prefab'), 'made pieces kept through a prefab', needs=('projects',), full=False),
     Check('modals', editing('modals'), 'dialogs keep the focus and the keys', full=False),
     Check('reset-all', editing('reset_all'), 'Reset all mends a broken piece', full=False),

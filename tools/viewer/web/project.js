@@ -85,7 +85,7 @@ export const stateKey = state => JSON.stringify([state.overrides, state.added, s
                                                  state.missions ?? null, state.spawnRules ?? null, state.picture?.sha256 ?? null,
                                                  state.backgroundSound ?? null,
                                                  state.lwrMapInfo ?? null, state.diagonalCover ?? null, state.atmosphere ?? null,
-                                                 state.sun ?? null]);
+                                                 state.sun ?? null, state.skyranger ?? null]);
 // The project's map picture (LWR map packs plan, 4.3): null, or { sha256 }, the SHA-256 of the 512 x 256 picture the
 // server keeps with the project (tools/viewer/pictures.py); the Build writes it into the map.
 export const validPicture = p => Boolean(p) && typeof p === 'object' && !Array.isArray(p) && Object.keys(p).length === 1
@@ -186,6 +186,23 @@ export const validLandingZone = z => Boolean(z) && typeof z === 'object' && !Arr
     && LANDING_DIRECTIONS.includes(z.alternate.direction)))
   && [undefined, false].includes(z.lwr) && [undefined, true].includes(z.ew) && plainOther(z.other)
   && Object.keys(z).every(k => LANDING_KEYS.includes(k));
+// The map's one Skyranger (schema 18; the Skyranger place plan, S1): { location?: [x, y, z], yaw?, flight?, shown? },
+// every key optional: `location` and `yaw` together (the place set by hand), `flight` one of the game's eight flights,
+// `shown` true keeps it on the map after the landing (spawns.py valid_skyranger is the twin: tests/skyranger_cases.json
+// holds the cases both pass)
+export const SKYRANGER_KEYS = ['location', 'yaw', 'flight', 'shown'];
+export const SKYRANGER_FLIGHTS = ['01', '02', '03', '04', '05', '06', '07', '08'];
+export const validSkyranger = s => Boolean(s) && typeof s === 'object' && !Array.isArray(s)
+  && Object.keys(s).every(k => SKYRANGER_KEYS.includes(k)) && ('location' in s) === ('yaw' in s)
+  && (!('location' in s) || (Array.isArray(s.location) && s.location.length === 3 && s.location.every(v => typeof v === 'number' && Number.isFinite(v))
+                             && typeof s.yaw === 'number' && Number.isFinite(s.yaw)))
+  && (!('flight' in s) || SKYRANGER_FLIGHTS.includes(s.flight)) && (!('shown' in s) || typeof s.shown === 'boolean');
+// (a record that says nothing is none: hidden after the landing, beside zone 1, the map's own flight)
+export const tidySkyranger = s => {
+  const out = { ...(s.location ? { location: s.location.map(tidyLocation), yaw: tidyLocation(s.yaw) } : {}),
+                ...(s.flight ? { flight: s.flight } : {}), ...(s.shown === true ? { shown: true } : {}) };
+  return Object.keys(out).length ? out : null;
+};
 export const tidyLandingZone = z => ({ id: z.id, location: z.location.map(tidyLocation), direction: z.direction, kind: z.kind ?? 'normal',
   ...(z.missionType ? { missionType: z.missionType } : {}), ...(z.councilType ? { councilType: z.councilType } : {}),
   ...(z.alternate ? { alternate: { location: z.alternate.location.map(tidyLocation), direction: z.alternate.direction } } : {}),
@@ -241,6 +258,9 @@ export function sortState(state) {
            // the map's time of day (schema 10): the window keeps it tidied (sun_rules.js tidySun); one of another shape is
            // carried as it is, for the compiler to leave out; an empty one says nothing
            sun: state.sun && typeof state.sun === 'object' && Object.keys(state.sun).length ? JSON.parse(JSON.stringify(state.sun)) : null,
+           // the map's one Skyranger (schema 18): one the page can't read is carried as it is, for the compiler to leave out
+           skyranger: validSkyranger(state.skyranger) ? tidySkyranger(state.skyranger)
+             : state.skyranger && typeof state.skyranger === 'object' && !Array.isArray(state.skyranger) ? { ...state.skyranger } : null,
            // the diagonal cover the project marks (schema 7): diagonal_marks.js savedDiagonal made it, its marks and places
            // in order; a record the page can't read is carried in it as saved, for the compiler to leave out
            diagonalCover: diagonalShape(state.diagonalCover) ? { marks: state.diagonalCover.marks ?? [], removed: state.diagonalCover.removed ?? [] } : null,

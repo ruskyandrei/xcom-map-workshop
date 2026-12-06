@@ -556,6 +556,94 @@ new strip before the fix, the usual angle after).
   as inside the next tile. Older cover blocks would do the same: the size bound raised by the fixes batch plan's D2
   does not touch the tiles' writer.
 
+### F-349: A console event of the landing intro can play a flight in battle while the intro's level is loaded
+**Read, not tried** (6 December 2026, the Skyranger place plan's read 5; Engine's PlayerController and the intro's
+Kismet, [skyranger-place-reads.md](skyranger-place-reads.md)).
+- `ce DS1` to `ce DS8` and `ce DS_Highway1` (`exec CE`, `exec CauseEvent`) fire the intro's "Play preview" console
+  events, each of which plays its flight at the rig's place with the preview stand-ins.
+- On the game's maps the level is gone when the intro ends; on a built map before F-344's fix it stayed; with the
+  copy's unload named it goes, but where the Skyranger stays on the map (the unload left).
+- Inferred: the real pawns, still in the named slots, are pulled into the cabin and not put back, and the preview's
+  end runs the intro's end again (`CIN_IntroFinished*`, the unload). For checks: a preview right after the landing,
+  before any move, judged by its look only.
+
+### F-348: The intro reader took a two-landing map's second flight place for landing 1's
+**Fixed** (6 December 2026, found in the Skyranger place plan's read 5; read from the intro and the code; checked
+offline).
+- **Seen in the read.** The five two-landing maps (CAbductor_Cliffside, CSupplyShip_OverlookA,
+  LAbductor_FarmOutskirts, LSupplyShip_ForestGrove, LSupplyShip_RockyGorge) send group 1 by the Compare Int's
+  'A == B' and groups 1 and 2 by its 'A >= B' to one Set Location. `kismet_links.intro_anchors` knew only 'A < B',
+  'A == B' and 'A > B', and listed that Set Location a second time with no group, which `intro_copy.move_anchors`
+  takes for landing 1's (group 0).
+- **What came of it.** A project that moved landing 1 of such a map moved landing 2's flight place by landing 1's move
+  too (written twice when both moved, the later write staying). Under Long War only group 0's flight plays, so it
+  showed under plain Enemy Within only.
+- **Fix.** Each output's test is read against the node's `ValueB`; its group is the first of 0 to 2 the test takes,
+  and a place two outputs lead to is listed once ([kismet_links.py](../tools/upk/kismet_links.py) `intro_anchors`,
+  `COMPARE`). The bake suite's `test_a_two_landing_maps_groups_are_each_read_once`: the five maps read groups 0 and 1,
+  and a move of CAbductor_Cliffside's landing 1 moves group 0's place alone.
+
+### F-347: The landing intro's flight is the Skyranger's Hover bone in its animations; nine matinees, eight flights
+**Read** (6 December 2026, the Skyranger place plan's read 5; [intro_flights.py](../tools/upk/intro_flights.py),
+[skyranger-intro-flights.json](evidence/skyranger-intro-flights.json), [skyranger-place-reads.md](skyranger-place-reads.md);
+not played).
+- Each `CIN_PlayDS_<n>` plays one `SeqAct_Interp`; the dropship and its Calibrator hold one key or a few relative to
+  their bases, and the path is `Hover_bindjoint`'s translation in the played sequences (VariableKeyLerp; the root bone
+  still), turned by the mesh's RotOrigin (yaw 180).
+- In the rig's frame the landed ship's nose points to −y, its ramp to +y; the paths reach 339 (01) to 24,527 (04)
+  units, the cameras 900 to 2,400 (5,972 for 05).
+- `CIN_PlayDS_Highway1` is flight 04 with rain effects and a longer opening (one place, URB_Highway1); 06 is 02's path
+  from a rear camera; 07 and 08 are the ends of the street and highway landings. Flight 05 ends with the ship about
+  233 units over its landed height (the matinee ends mid-sequence).
+- 117 Set Locations each lead to their own Activate Remote Event, `EventName` its first property at +28; the nine
+  flight names are all in the name table (419 to 427), so a place's flight is a same-size write
+  (`intro_copy.set_flights`).
+- The flights need nothing of a map but what each map's own Kismet hides for the intro (F-337; "Needs Hiden" on
+  CSmallScout_DirtRoad's flight 01, whose map hides five pine trees).
+- The editor's copy of the eight flights' names, lines and paths: [dropship_flights.json](../tools/viewer/dropship_flights.json).
+
+### F-346: The pawns stand at their spawn points when the landing intro's event fires
+**Read** (6 December 2026, the Skyranger place plan's read 2; LWR v3's XGBattle and pawn classes, decompiled;
+[skyranger-place-reads.md](skyranger-place-reads.md); not played).
+- `PlayCinTacticalIntro` records each pawn's `Location`, then attaches it to the dropship's `Cabin` socket (`SetBase`,
+  which keeps its world place) and calls `SetupForMatinee` without a base (physics interpolating, collision and foot
+  IK off, no move); the event then fires with the pawns as `Soldier1` to `Soldier6`, `Mec1`, `Mec2` (slots counted
+  apart: `CollapseSlots`; the Volunteer in `Soldier1`; the covert operative left out).
+- Nothing before the rig's Set Location moves the dropship. So a Kismet read of the first filled slot's location
+  before the Set Location gives the squad's landing (the plan's stage 2). Open: the plan's run F4 shows it.
+
+### F-345: A loaded save streams no landing intro, on any map
+**Verified** (6 December 2026: read in the exe and the scripts, the Skyranger place plan's read 3; seen in
+[EXP-129](experiments/EXP-129-intro-end-and-load.md)'s looks 2 and 3).
+- **Read.** Both load paths, `AddStreamingMapsFromURL(URL, false)` (`XComTacticalGame`, body `0x4C5740`) and
+  `AddStreamingMaps(name, false)` (`XGLevel`), skip every stream whose name contains `CIN_DropshipIntros` or
+  `CIN_FastropeIntros` (a substring test, so a variant's copy too), and a save records no streamed level. So
+  `CIN_DS_OnLoadedSaveGame` (fired by `XGLevel`) finds no listener and the intros' Level Visibility on it never runs.
+- **Seen.** On a built map whose intro had stayed loaded (look 2: its ship parked after the landing), the load line
+  names the copy with `?LoadingSave` but no `AddStreamingMap` of it follows, and no actor of it is there after the
+  load.
+- **What comes of it.** A Skyranger kept on the map under Long War (which removes the grounded one) is the intro's
+  ship, and goes at a load. Corrects the Skyranger plan's reading that the intro's level comes back after a load.
+
+### F-344: A built map's landing intro never left at its end: the copy's end named the game's intro
+**Verified** (6 December 2026, [EXP-129](experiments/EXP-129-intro-end-and-load.md): the atrium mall project built with
+and without the fix, hidden runs on the LWR v3 lab copy).
+- **Seen.** On the game's map the intro's level unloads at the end of the landing (`ActivateLevel CIN_DropshipIntros
+  0 0 1` in the log) and its ship goes. On a built map it stayed loaded: its ship stood parked where the flight left
+  it, as F-106 and F-287's runs saw, until a load (F-345).
+- **Cause** (read in the exe, the Skyranger place plan's read 3). `XComMapManager::AddStreamingMap` (`0x78B170`)
+  makes a `LevelStreamingKismet` per stream, its `PackageName` the record's `MapName` as a name (split). The intro's
+  "Unload!" (`SeqAct_MultiLevelStreaming`) and load hide (`SeqAct_LevelVisibility`) save only a `LevelName`, resolved
+  by `0x10842F0`, which takes the first `StreamingLevels` entry whose `PackageName` index and number equal it. The
+  copy, streamed as `CIN_DropshipIntros_<variant>`, was reached by neither while they named `CIN_DropshipIntros`.
+  The values: `SeqAct_MultiLevelStreaming_1` at +56 and `SeqAct_LevelVisibility_3` at +28 in CIN_DropshipIntros;
+  `SeqAct_MultiLevelStreaming_0` at +56 and `SeqAct_LevelVisibility_3` at +28 in CIN_FastropeIntros.
+- **Fix.** Every intro copy's level actions name the copy, split as the engine makes the streaming level's name
+  ([intro_copy.py](../tools/bake/intro_copy.py) `name_levels`, `split_name`), the map pack's shared copy its own
+  name; where the project keeps its Skyranger on the map (the plan's S10) the unload is left as it was, so the landed
+  ship stays. Look 3 of EXP-129: the copy's level unloads at the end of the landing (`ActivateLevel
+  CIN_DropshipIntros_Atrium_mall 0 0 1`) and the ship is gone, after a load too.
+
 ### F-343: An added EXALT kind's level removes the map's terror dressing and fog pods, and leaves their smoke
 **Fixed** (6 December 2026). Seen in a play of a data recovery added to URB_FastFood (from Police Station's level),
 LWR v3: the map's fog pods were gone and their green smoke still rose where they stood.

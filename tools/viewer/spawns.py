@@ -198,7 +198,7 @@ def turn(v, yaw):
     a = yaw * math.pi / 32768.0
     c, s = math.cos(a), math.sin(a)
     if yaw % QUARTER == 0:           # exact for quarter turns
-        c, s = [(1, 0), (0, 1), (-1, 0), (0, -1)][(yaw // QUARTER) % 4]
+        c, s = [(1, 0), (0, 1), (-1, 0), (0, -1)][int(yaw // QUARTER) % 4]
     return (v[0] * c - v[1] * s, v[0] * s + v[1] * c, v[2])
 
 
@@ -559,6 +559,81 @@ def unheld_actors(own, zones):
             prefabs.append(sky['prefab'])
             actors |= {a['path'] for a in sky.get('actors') or []}
     return dict(prefabs=prefabs, actors=actors)
+
+
+# ---------------------------------------------------------------- the map's one Skyranger (the Skyranger place plan)
+# A project's `skyranger` (schema 18): {location?: [x, y, z], yaw?, flight?, shown?}, every key optional; `location`
+# and `yaw` together are a place set by hand (the grounded Skyranger's mesh's pivot and yaw), `flight` the flight the
+# intro plays there, `shown: true` keeps the Skyranger on the map after the landing (S10). web/spawns.js has the twins.
+SKYRANGER_KEYS = ('location', 'yaw', 'flight', 'shown')
+FLIGHTS = ('01', '02', '03', '04', '05', '06', '07', '08')
+# the grounded Skyranger's mesh (VEH_Skyranger_Grounded_REV) across and along, about its pivot (F-287); its box's
+# middle and half sizes in its own axes (its bounds: 317 ahead of the pivot along its own y, from about the ground up)
+SKYRANGER_SIZE = (1036.0, 1669.0)
+SKYRANGER_BOX = ((0.0, 317.3, 311.6), (518.0, 834.5, 321.2))
+
+
+def skyranger_footprint(place, box=SKYRANGER_BOX):
+    """The ship's box at `place` (skyranger_place's): ([its four corners [x, y] on the ground, in order], [z0, z1]). `box`:
+    (middle, half sizes) in the mesh's own axes. web/spawns.js skyrangerFootprint is the twin."""
+    (cx, cy, cz), (hx, hy, hz) = box
+    x, y, z = place['location']
+    corners = []
+    for sx, sy in ((-1, -1), (1, -1), (1, 1), (-1, 1)):
+        v = turn((cx + sx * hx, cy + sy * hy, 0.0), place['yaw'])
+        corners.append([round(x + v[0], 3), round(y + v[1], 3)])
+    return corners, [round(z + cz - hz, 3), round(z + cz + hz, 3)]
+
+
+def valid_skyranger(s):
+    """Whether a project's `skyranger` has its shape (web/project.js validSkyranger is the twin; tests/
+    skyranger_cases.json holds the cases both pass): a record of the keys above alone, `location` three finite numbers
+    and `yaw` a finite number, given together or not at all, `flight` one of FLIGHTS, `shown` true or false."""
+    if not isinstance(s, dict) or set(s) - set(SKYRANGER_KEYS) or ('location' in s) != ('yaw' in s):
+        return False
+    if 'location' in s and not (_finite3(s['location']) and isinstance(s['yaw'], (int, float))
+                                and not isinstance(s['yaw'], bool) and math.isfinite(s['yaw'])):
+        return False
+    return s.get('flight', '01') in FLIGHTS and isinstance(s.get('shown', False), bool)
+
+
+def grounded_mesh(landing):
+    """A landing's grounded Skyranger's mesh actor (landing_metadata's skyranger role `mesh`), or None."""
+    return next((a for a in ((landing or {}).get('skyranger') or {}).get('actors') or [] if a.get('role') == 'mesh'), None)
+
+
+def skyranger_place(scene, zones=None, sky=None):
+    """Where the map's one Skyranger stands (S2; web/spawns.js skyrangerPlace is the twin): dict(location, yaw, how),
+    or None where there is none. `zones`: the project's zones (None: the map's own landings as they are); `sky`: its
+    `skyranger`. In order:
+    - `hand`: the place the project sets by hand;
+    - `landing`: landing 1's grounded Skyranger, carried with the zone that holds that landing (the frame's rigid
+      move, follow), or where the map has it while no zone holds a landing;
+    - `flight`: else (no grounded Skyranger) the intro's flight place for the map's group 0 (the export's
+      `intro.places`; not one saved at the world's origin, F-106), moved with landing 1's zone as today;
+    - None: else (the intro has no case for the map either)."""
+    sky = sky or {}
+    if 'location' in sky and 'yaw' in sky:
+        return dict(location=[float(v) for v in sky['location']], yaw=float(sky['yaw']), how='hand')
+    own = own_landings(scene)
+    bottom = ((scene.get('tileGrid') or {}).get('origin') or [None, None, None])[2]
+    landing = own[0].get('landing') if own else None
+    slots = own_slots(zones, len(own)) if zones and own else []
+    move = landing_move(landing, zones[slots[0]], bottom) if landing and slots else None
+    mesh = grounded_mesh(landing)
+    if mesh:
+        location, rotation = (follow(move['frame'], mesh['location'], mesh['rotation']) if move
+                              else ([float(v) for v in mesh['location']], list(mesh['rotation'])))
+        return dict(location=location, yaw=float(rotation[1]), how='landing')
+    places = ((scene.get('intro') or {}).get('places')) or []
+    first = next((x for x in places if x.get('group') in (None, 0)
+                  and any(abs(float(v)) > 1e-3 for v in x.get('location') or [])), None)
+    if first is None:
+        return None
+    location, rotation = ([float(v) for v in first['location']], list(first['rotation']))
+    if move:
+        location, rotation = follow(move['frame'], location, rotation)
+    return dict(location=location, yaw=float(rotation[1]), how='flight')
 
 
 def main(argv=None):

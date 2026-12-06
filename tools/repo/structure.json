@@ -14,6 +14,7 @@
     "tools/editor/mission_edits.py",
     "tools/editor/native_edit.py",
     "tools/editor/piece_lookup.py",
+    "tools/editor/skyranger_edits.py",
     "tools/editor/spawn_edits.py",
     "tools/editor/state_edits.py",
     "tools/editor/stream_edits.py",

@@ -59,7 +59,10 @@ def native_split(spec):
     `floorListings` the map's own pieces, where they stand, listed with the building floor they stand in though they
     collide with nothing ({target, name, box}: tools/bake/native_copy.py list_forced; a copy asked the same carries
     `hidesWithFloor`; F-148), and `pieceStates` the map's own props built broken where they stand ({name, state}:
-    tools/bake/prop_state.py; a copy built so carries its `state`), and a copy sized or mirrored its `sizeBy` ([x, y,
+    tools/bake/prop_state.py; a copy built so carries its `state`), and `skyranger` the map's one Skyranger ({shown,
+    takenOut: [prefab], keep?, place?: {location, yaw}, flight?}: the grounded Skyrangers taken out, the one kept and
+    its place set by hand, tools/bake/native_spawns.py; its place and flight go into the intro copy too, intro_copy.py;
+    the Skyranger place plan), and a copy sized or mirrored its `sizeBy` ([x, y,
     z] over its donor's scale in its own axes, research/editor-contracts.md section 19: its clone's DrawScale3D is the
     donor's times it, native_copy.clone_assembly). A group with a
     copy of another class stays
@@ -81,6 +84,7 @@ def native_split(spec):
     drop_patches = out.pop('dropPatches', None)
     stream_clears = out.pop('streamClears', None)
     cleared, zones = out.pop('cleared', None), out.pop('landingZones', None)
+    skyranger = out.pop('skyranger', None)
     spawn_rules = out.pop('spawnRules', None)
     carried = out.pop('carriedEffects', None)
     sound = out.pop('backgroundSound', None)
@@ -243,6 +247,8 @@ def native_split(spec):
         native['cleared'] = cleared
     if zones is not None:
         native['landingZones'] = zones
+    if skyranger:
+        native['skyranger'] = skyranger
     if spawn_rules:
         native['spawnRules'] = spawn_rules
     if carried:

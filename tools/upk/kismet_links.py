@@ -69,10 +69,17 @@ class P:
         return struct.unpack_from('<i', s.b, val[1])[0]
 
 
+# a Compare Int's outputs as tests of A against B
+COMPARE = {'A < B': lambda a, b: a < b, 'A <= B': lambda a, b: a <= b, 'A == B': lambda a, b: a == b,
+           'A > B': lambda a, b: a > b, 'A >= B': lambda a, b: a >= b}
+
+
 def intro_anchors(intro_path):
-    """Where CIN_DropshipIntros puts its flight for each map: {map: [{group, location, rotation, action}]}, group None
-    for a map whose switch entry leads straight to a Set Location, else 0, 1 or 2 (a Compare Int of GroupNumber with
-    1: A < B, A == B, A > B)."""
+    """Where CIN_DropshipIntros puts its flight for each map: {map: [{group, location, rotation, action, event,
+    flight}]}, group None for a map whose switch entry leads straight to a Set Location, else 0, 1 or 2 (a Compare Int
+    of GroupNumber with 1: A < B, A == B, A > B). `event` is the Activate Remote Event the Set Location leads to and
+    `flight` the remote event it fires (CIN_PlayDS_01 to _08, CIN_PlayDS_Highway1: the flight played there; the
+    Skyranger place plan, S9), each None where the Set Location leads to none."""
     b, h = upkinfo.load(intro_path)
     names, imps, exps = upkinfo.tables(b, h)
     kp = P(b, names, imps, exps)
@@ -98,7 +105,11 @@ def intro_anchors(intro_path):
         cls, d = ops[op]
         loc = list(struct.unpack_from('<3f', b, d['LocationValue'][1])) if 'LocationValue' in d else [0.0, 0.0, 0.0]
         rot = list(struct.unpack_from('<3i', b, d['RotationValue'][1])) if 'RotationValue' in d else [0, 0, 0]
-        return dict(location=loc, rotation=rot, action=op)
+        event = next((t for _, links in outputs(d) for t in links
+                      if ops.get(t, (None,))[0] == 'SeqAct_ActivateRemoteEvent'), None)
+        named = ops[event][1] if event else {}
+        flight = kp.name(named['EventName'][1])[0] if 'EventName' in named else None
+        return dict(location=loc, rotation=rot, action=op, event=event, flight=flight)
 
     anchors = collections.defaultdict(list)
     for op, (cls, d) in ops.items():
@@ -113,10 +124,17 @@ def intro_anchors(intro_path):
                 if tcls == 'SeqAct_SetLocation':
                     anchors[cases[k]].append(dict(group=None, **setloc(target)))
                 elif tcls == 'SeqCond_CompareInt':
-                    for desc, tl in outputs(ops[target][1]):
-                        group = {'A < B': 0, 'A == B': 1, 'A > B': 2}.get(desc.strip())
+                    # GroupNumber against the node's ValueB: an output's group is the first of 0 to 2 its test takes
+                    # (a two-landing map's `A >= B` takes groups 1 and 2: its landing 1; read as no group before, so
+                    # its place moved with landing 0's: the Skyranger place plan's Part A, read 5)
+                    cd = ops[target][1]
+                    value_b = kp.int_(cd['ValueB']) if 'ValueB' in cd else 0
+                    for desc, tl in outputs(cd):
+                        test = COMPARE.get(desc.strip())
+                        group = next((g for g in range(3) if test and test(g, value_b)), None)
                         for t2 in tl:
-                            if ops.get(t2, (None,))[0] == 'SeqAct_SetLocation':
+                            # (two outputs to one place, as a two-landing map's == and >=: the place once)
+                            if ops.get(t2, (None,))[0] == 'SeqAct_SetLocation'                                     and not any(x['action'] == t2 for x in anchors[cases[k]]):
                                 anchors[cases[k]].append(dict(group=group, **setloc(t2)))
     return dict(anchors)
 

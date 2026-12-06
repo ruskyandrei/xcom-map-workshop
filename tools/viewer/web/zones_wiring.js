@@ -17,7 +17,9 @@
 //   first move writes a zone of its own ticked for it; the EXALT view's Place ticks the zone of the map's landing 1
 //   (placeLevelLanding);
 // - what follows a change of the cleared mark (clearedChanged), the Map menu's items among it (scene_start.js'
-//   showMapMenu).
+//   showMapMenu);
+// - the map's one Skyranger, picked here as a zone is (its id SKYRANGER in pickedZone), which skyranger_wiring.js draws
+//   and edits (`sky`: its draw, the pieces it hides, why it isn't copied or deleted, its quarter turn and mirror).
 //
 // createZonesWiring takes what it needs of app.js as one argument object, when app.js makes it: the camera, the
 // renderer and the scene, the landing zones' layer and its storage key, the other views' switches, the header's
@@ -45,12 +47,13 @@ import { recall, remember } from './storage.js';
 import { plural } from './dom_words.js';
 import { gameToView } from './handles.js';
 import { createViewGizmo } from './view_gizmo.js';
+import { SKYRANGER } from './skyranger_wiring.js';
 
 export function createZonesWiring({ $, banner, camera, controls, copyThing, editChanged, flashHint, floorStays, gizmo,
                                    groundHeight, headerMission, headerMissions, isLanding, landHere, LANDING_SHOWN, landingLayer,
                                    lightButton, ownSize, projectChanged, rayAt, renderer, restingHint, select,
                                    setEffectsShown, setLightsShown, setPickedSpawn, setSpawnsShown, setVolumesShown,
-                                   stopPickBox, world, zonesNow }) {
+                                   sky = {}, stopPickBox, world, zonesNow }) {
   // ---------------------------------------------------------------- landing zones (Clear map plan, section 4)
   // Each zone drawn as its footprint: the evac zone's box (faint), the six soldier points as dots, an arrow the way the
   // squad faces, its number, and for a zone that is one of the map's own landings the grounded Skyranger's outline. A
@@ -290,13 +293,14 @@ export function createZonesWiring({ $, banner, camera, controls, copyThing, edit
     const on = data && !builderMode && data.scope === 'map' && !data.preview;
     $('normalZonesRow').hidden = !on;
     placeZoneGizmo();
-    if (!on) { $('landingPanel').hidden = true; return; }
+    if (!on) { $('landingPanel').hidden = true; sky.draw?.(); return; }
     const st = zoneState(), { zones, own, slots } = st;
     // (every zone by its number, a mark beside it for the missions that land there; a kept mission's level landing no
     // zone ticks where its level has it)
     zones.forEach((z, k) => drawZone(z, st, String(zoneNumber(zones, k)), slots.has(k) ? ZONE_OWN : ZONE_LWR, slots.has(k) ? own[slots.get(k)] : null));
     for (const l of st.levels) drawZone(l.zone, st, 'M', ZONE_LEVEL, null);
     landingPanel();
+    sky.draw?.();       // the map's one Skyranger (skyranger_wiring.js), over the zones
   }
   // One zone's footprint: `badge` its number's words, `color` its colour unpicked, `o` the map's own landing it holds
   function drawZone(z, st, badge, unpicked, o) {
@@ -336,14 +340,7 @@ export function createZonesWiring({ $, banner, camera, controls, copyThing, edit
         mark.position.copy(gameToView([mid[0], mid[1], lift + 140])); mark.center.set(-0.9, 0.5);
         delete mark.raycast; mark.userData.zoneId = z.id; mark.userData.zoneBadge = true; group.add(mark);
       }
-      // one of the map's own landings: the grounded Skyranger, carried with it
-      const mesh = o?.landing?.skyranger?.actors?.find(a => a.role === 'mesh');
-      if (mesh) {
-        const c = carried(mesh.location, o.zone, z), yaw = mesh.rotation[1] + yawOf(z.direction) - yawOf(o.zone.direction);
-        const outline = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(900, 300, 700)), zoneMaterial(color, 0.3, true));
-        outline.position.copy(gameToView([c[0], c[1], c[2] + 150])); outline.rotation.y = -yaw * Math.PI / 32768; outline.raycast = () => {};
-        group.add(outline);
-      }
+      // (the map's grounded Skyranger the landing carries is the Skyranger's own drawing: skyranger_wiring.js)
       // the Landing zones view: drawn over everything
       if (zonesOn) group.traverse(c => { if (c.material) { c.material.depthTest = false; c.renderOrder = Math.max(c.renderOrder, 8); } });
       landingLayer.add(group);
@@ -354,7 +351,7 @@ export function createZonesWiring({ $, banner, camera, controls, copyThing, edit
   // keeps them), which the zone draws, and a landing's that no zone holds, which the Build takes out (spawns.js
   // unheldActors; KNOWN-BUGS.md KB-38)
   function movedLandingActors() {
-    const { zones, own, slots } = zoneState(), out = new Set(unheldActors(own, zones).actors);
+    const { zones, own, slots } = zoneState(), out = new Set([...unheldActors(own, zones).actors, ...(sky.hiddenActors?.() ?? [])]);
     for (const [k, j] of slots) {
       const o = own[j], z = zones[k];
       if (landingUnmoved(z, o)) continue;
@@ -380,7 +377,7 @@ export function createZonesWiring({ $, banner, camera, controls, copyThing, edit
   }
   function zonesChanged() {
     // (a level's landing stays picked as its zone is written or taken away: its id changes, its level doesn't)
-    if (pickedZone && !zonesNow().some(z => z.id === pickedZone) && !levelZoneOf(pickedZone)) {
+    if (pickedZone && pickedZone !== SKYRANGER && !zonesNow().some(z => z.id === pickedZone) && !levelZoneOf(pickedZone)) {
       setPickedZone(pickedLevel ? levelZoneOf(`level:${pickedLevel}`)?.id ?? zoneState().levels.find(l => l.level === pickedLevel)?.id ?? null : null);
     }
     setEffectsDirty(true);     // (the landing's effects and sound follow a moved zone)
@@ -428,7 +425,7 @@ export function createZonesWiring({ $, banner, camera, controls, copyThing, edit
   // the hints' words for the snap setting's steps (snap_steps.js SNAP_STEPS, spawns.js placedZone)
   const ZONE_MOVE_WORDS = { off: 'smoothly', fine: 'in steps of 24 units', tile: 'by whole tiles across and storeys up' };
   const ZONE_PLACE_WORDS = { off: 'anywhere', fine: 'on steps of 24 units', tile: 'on a tile' };
-  const zoneGizmoWanted = () => Boolean(pickedZone && zonesPickedHere() && landingLayer.visible && !placing);
+  const zoneGizmoWanted = () => Boolean(pickedZone && pickedZone !== SKYRANGER && zonesPickedHere() && landingLayer.visible && !placing);
   const pickedZoneNow = () => zonesNow().find(v => v.id === pickedZone) ?? levelZoneOf(pickedZone)?.zone;
   // (a drag's change as the zone's own fields: the zone keeps its own height, moved by dz, and one saved under the grid
   // comes onto it: draggedHeight)
@@ -611,13 +608,15 @@ export function createZonesWiring({ $, banner, camera, controls, copyThing, edit
   $('normalZones').onchange = e => { setNormalZones(e.target.checked); e.target.blur(); };
   const zoneTurn = (k, dir) => (zones => { zones[k] = { ...zones[k], direction: ZONE_DIRECTIONS[(ZONE_DIRECTIONS.indexOf(zones[k].direction) + dir + 4) % 4] }; return zones; });
   $('landingPlay').onclick = landHere;
-  const turnZone = dir => changeZone(pickedZone, (zones, k) => zoneTurn(k, dir)(zones), 'Turned the landing zone');
+  const turnZone = dir => (pickedZone === SKYRANGER ? sky.turnQuarter?.(dir)
+    : changeZone(pickedZone, (zones, k) => zoneTurn(k, dir)(zones), 'Turned the landing zone'));
   // The Mirror command (mirror.js, the size tool plan) on the picked zone: it stays where it lands (the plane goes
   // through it) and faces the mirrored way across the world's upright plane square to `axis`, by quarter turns as a
   // zone turns; one undo step. With `copy` (Shift), a mirrored copy instead, the zone staying: a copy as copyZone makes
   // it, on the zone's own place facing the mirrored way, picked; none where the mirror doesn't change its facing (it
   // would be the zone again, as a Shift+drag that doesn't move makes none). False with no zone picked here.
   function mirrorZone(axis, copy = false) {
+    if (pickedZone === SKYRANGER) return Boolean(sky.mirror?.(axis, copy));
     const z = zonesPickedHere() ? pickedZoneNow() : null;
     if (!z) return false;
     if (axis > 1) { flashHint('A landing zone lands on the ground: Mirror X or Y mirrors its facing'); return true; }
@@ -641,6 +640,7 @@ export function createZonesWiring({ $, banner, camera, controls, copyThing, edit
   // Long War marks (a copy is Long War's, as copyZone makes it) and its missions' ticks (a mission lands at one zone),
   // and where it stands; null with none picked.
   function zoneClip() {
+    if (pickedZone === SKYRANGER && zonesPickedHere()) return { thing: 'zone', why: sky.why ?? 'a map has one Skyranger' };
     const z = zonesPickedHere() ? pickedZoneNow() : null;
     if (!z) return null;
     if (levelZoneOf(z.id)) return { thing: 'zone', why: 'a level\'s own landing is one place, where its mission lands' };
@@ -650,6 +650,7 @@ export function createZonesWiring({ $, banner, camera, controls, copyThing, edit
   // A copy is played by Long War; plain EW keeps the zones it had. Ctrl+D's two tiles along x, or `at` (a Shift+drag's
   // drop).
   function copyZone(at = null) {
+    if (pickedZone === SKYRANGER) { flashHint(`Not copied: ${sky.why ?? 'a map has one Skyranger'}`); return; }
     if (levelZoneOf(pickedZone)) { flashHint('Not copied: a level\'s own landing is one place, where its mission lands · move it with its arrows'); return; }
     const id = uuid();
     changeZone(pickedZone, (zones, k) => {
@@ -663,6 +664,7 @@ export function createZonesWiring({ $, banner, camera, controls, copyThing, edit
   // of the map's own landings takes the map's last held landing with it (the Build takes it out: KB-38), which the
   // hint says
   function deleteZone() {
+    if (pickedZone === SKYRANGER) { flashHint(`Not deleted: ${sky.why ?? 'a map has one Skyranger'}`); return; }
     const level = levelZoneOf(pickedZone);
     if (level) { flashHint(`${missionWords(level.level)}'s own landing stands where ${level.level} has it: it isn't deleted, the mission lands there`); return; }
     let moved = false;

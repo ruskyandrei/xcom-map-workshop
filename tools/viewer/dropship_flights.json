@@ -1,0 +1,1157 @@
+{
+ "flights": [
+  {
+   "id": "01",
+   "event": "CIN_PlayDS_01",
+   "name": "Vertical landing",
+   "line": "Drops straight down onto the spot from about 3,400 up, seen from one camera on the ground ahead and to the left. No soldiers shown.",
+   "mecs": false,
+   "seconds": 7.9,
+   "reach": 1295,
+   "path": [
+    [-10, 338, 3388],
+    [-12, 295, 2205],
+    [2, 244, 948],
+    [14, 229, 758],
+    [44, 206, 614],
+    [-5, 210, 380],
+    [-6, 205, 358],
+    [-3, 203, 353],
+    [2, 204, 360],
+    [2, 202, 227],
+    [2, 199, 210],
+    [2, 202, 227],
+    [2, 193, 222]
+   ],
+   "breaks": []
+  },
+  {
+   "id": "02",
+   "event": "CIN_PlayDS_02",
+   "name": "From the left",
+   "line": "Glides in from the left and behind, from about 2,800 away, seen from one camera ahead and to the right. The squad and MECs walk out.",
+   "mecs": true,
+   "seconds": 9.27,
+   "reach": 935,
+   "path": [
+    [-2343, 1626, 1492],
+    [-2069, 1542, 1287],
+    [-1882, 1480, 1165],
+    [-1708, 1418, 1063],
+    [-1349, 1285, 869],
+    [-1067, 1173, 722],
+    [-851, 1076, 615],
+    [-727, 1012, 560],
+    [-617, 949, 520],
+    [-499, 873, 488],
+    [-313, 719, 452],
+    [-235, 645, 444],
+    [-167, 570, 442],
+    [-36, 364, 461],
+    [-22, 337, 441],
+    [-14, 315, 404],
+    [-1, 253, 211],
+    [1, 240, 207],
+    [2, 213, 228],
+    [2, 200, 222]
+   ],
+   "breaks": []
+  },
+  {
+   "id": "03",
+   "event": "CIN_PlayDS_03",
+   "name": "Street, long",
+   "line": "A long low curve in from far ahead and to the right (about 18,000 away) round to behind the spot; three shots, one riding the ship. The squad and MECs walk out.",
+   "mecs": true,
+   "seconds": 22.93,
+   "reach": 1774,
+   "path": [
+    [8643, -15848, 4312],
+    [8287, -12033, 3611],
+    [7510, -7252, 2848],
+    [6654, -3696, 2330],
+    [6223, -2398, 2128],
+    [5754, -1326, 1948],
+    [5332, -554, 1784],
+    [4865, 69, 1614],
+    [4180, 692, 1397],
+    [3479, 1137, 1198],
+    [2753, 1435, 1029],
+    [1907, 1614, 866],
+    [624, 1668, 642],
+    [46, 1675, 428],
+    [42, 1673, 721],
+    [-71, 1624, 732],
+    [-100, 1600, 732],
+    [-111, 1565, 734],
+    [-95, 1477, 727],
+    [-105, 1508, 437],
+    [-69, 1392, 419],
+    [-27, 1114, 358],
+    [-15, 952, 332],
+    [1, 519, 286],
+    [1, 463, 263],
+    [1, 440, 222],
+    [1, 422, 208],
+    [2, 407, 206],
+    [1, 363, 223],
+    [-1, 324, 214],
+    [0, 189, 222]
+   ],
+   "breaks": [14, 19]
+  },
+  {
+   "id": "04",
+   "event": "CIN_PlayDS_04",
+   "name": "Highway",
+   "line": "Comes in high from far behind and to the left (about 24,000 away), hovers, then lands straight; opening, landing, cabin and exit shots. The squad and MECs walk out.",
+   "mecs": true,
+   "seconds": 17.87,
+   "reach": 2351,
+   "path": [
+    [-9947, 22420, 6039],
+    [-7637, 18033, 5001],
+    [-6328, 15613, 4393],
+    [-4713, 12786, 3592],
+    [-4021, 11617, 3237],
+    [-2532, 9158, 2466],
+    [-2108, 8445, 2258],
+    [-1753, 7826, 2100],
+    [-844, 6158, 1699],
+    [-233, 5000, 1376],
+    [74, 4388, 1224],
+    [408, 3664, 1103],
+    [738, 2744, 972],
+    [-158, 1599, 482],
+    [-39, 1033, 402],
+    [-12, 862, 369],
+    [3, 742, 329],
+    [1, 467, 270],
+    [0, 451, 255],
+    [0, 439, 224],
+    [0, 421, 211],
+    [0, 406, 209],
+    [0, 365, 228],
+    [0, 285, 216],
+    [0, 189, 222]
+   ],
+   "breaks": [13]
+  },
+  {
+   "id": "05",
+   "event": "CIN_PlayDS_05",
+   "name": "Helicopter shot",
+   "line": "Curves in from the right (about 15,000 away) with one camera flying high alongside; ends still hovering about 230 up. No soldiers shown.",
+   "mecs": false,
+   "seconds": 7.43,
+   "reach": 5972,
+   "path": [
+    [14814, -3114, 3022],
+    [13255, -1973, 2717],
+    [11769, -939, 2451],
+    [10578, -153, 2255],
+    [9828, 314, 2138],
+    [9291, 634, 2055],
+    [8125, 1278, 1875],
+    [7515, 1585, 1781],
+    [7080, 1784, 1717],
+    [6662, 1956, 1657],
+    [6134, 2148, 1576],
+    [5641, 2303, 1492],
+    [5289, 2395, 1427],
+    [4953, 2461, 1362],
+    [4626, 2499, 1296],
+    [4304, 2510, 1231],
+    [3890, 2494, 1145],
+    [3497, 2447, 1060],
+    [3126, 2374, 979],
+    [2783, 2280, 906],
+    [2469, 2168, 844],
+    [2187, 2044, 789],
+    [1939, 1910, 743],
+    [1614, 1704, 688],
+    [1250, 1443, 630],
+    [968, 1216, 591],
+    [734, 1006, 563],
+    [350, 596, 534],
+    [221, 489, 511],
+    [47, 339, 458],
+    [-19, 245, 455]
+   ],
+   "breaks": []
+  },
+  {
+   "id": "06",
+   "event": "CIN_PlayDS_06",
+   "name": "From the left, rear camera",
+   "line": "The glide of 02 in from the left and behind, seen from one camera behind the ship. The squad and MECs walk out.",
+   "mecs": true,
+   "seconds": 10.03,
+   "reach": 1922,
+   "path": [
+    [-2343, 1626, 1492],
+    [-2069, 1542, 1287],
+    [-1882, 1480, 1165],
+    [-1708, 1418, 1063],
+    [-1349, 1285, 869],
+    [-1067, 1173, 722],
+    [-851, 1076, 615],
+    [-727, 1012, 560],
+    [-617, 949, 520],
+    [-499, 873, 488],
+    [-313, 719, 452],
+    [-235, 645, 444],
+    [-167, 570, 442],
+    [-36, 364, 461],
+    [-22, 337, 441],
+    [-14, 315, 404],
+    [-1, 253, 211],
+    [1, 240, 207],
+    [2, 213, 228],
+    [2, 200, 222]
+   ],
+   "breaks": []
+  },
+  {
+   "id": "07",
+   "event": "CIN_PlayDS_07",
+   "name": "Street, short",
+   "line": "Only the last 1,400 units of the street landing, low from behind, from one close camera. The squad and MECs walk out.",
+   "mecs": true,
+   "seconds": 11.07,
+   "reach": 1235,
+   "path": [
+    [-79, 1430, 428],
+    [-40, 1225, 379],
+    [-21, 1046, 346],
+    [1, 519, 286],
+    [1, 463, 263],
+    [1, 440, 222],
+    [1, 422, 208],
+    [2, 407, 206],
+    [1, 363, 223],
+    [-1, 324, 214],
+    [0, 189, 222]
+   ],
+   "breaks": []
+  },
+  {
+   "id": "08",
+   "event": "CIN_PlayDS_08",
+   "name": "Highway, short",
+   "line": "Only the last settle of the highway landing: a cabin shot, then the exit. The squad and MECs walk out.",
+   "mecs": true,
+   "seconds": 7.73,
+   "reach": 903,
+   "path": [
+    [0, 427, 214],
+    [0, 406, 209],
+    [0, 365, 228],
+    [0, 285, 216],
+    [0, 189, 222]
+   ],
+   "breaks": []
+  },
+  {
+   "id": "Highway1",
+   "event": "CIN_PlayDS_Highway1",
+   "name": "Highway, rain",
+   "line": "Flight 04 with rain: the same approach, landing and shots, about 2 s longer, with spray and rain effects in place of dust.",
+   "mecs": true,
+   "seconds": 19.8,
+   "reach": 2352,
+   "path": [
+    [-9867, 22415, 5972],
+    [-7558, 18028, 4934],
+    [-6876, 16754, 4622],
+    [-6249, 15608, 4326],
+    [-5400, 14108, 3909],
+    [-4633, 12781, 3524],
+    [-3941, 11612, 3169],
+    [-2453, 9153, 2398],
+    [-2028, 8440, 2191],
+    [-1674, 7821, 2032],
+    [-1198, 6953, 1831],
+    [-764, 6152, 1631],
+    [-154, 4995, 1308],
+    [153, 4383, 1156],
+    [328, 4021, 1088],
+    [488, 3659, 1035],
+    [741, 2936, 943],
+    [818, 2739, 904],
+    [-158, 1599, 482],
+    [-39, 1033, 402],
+    [-12, 862, 369],
+    [3, 742, 329],
+    [1, 467, 270],
+    [0, 451, 255],
+    [0, 439, 224],
+    [0, 421, 211],
+    [0, 406, 209],
+    [0, 365, 228],
+    [0, 285, 216],
+    [0, 189, 222]
+   ],
+   "breaks": [18]
+  }
+ ],
+ "places": {
+  "Act2_Pier": {
+   "single": {
+    "action": "SeqAct_SetLocation_8",
+    "event": "SeqAct_ActivateRemoteEvent_57",
+    "flight": "04"
+   }
+  },
+  "Act2_Pier_Asian": {
+   "single": {
+    "action": "SeqAct_SetLocation_118",
+    "event": "SeqAct_ActivateRemoteEvent_109",
+    "flight": "08"
+   }
+  },
+  "CAbductor_Cliffside": {
+   "0": {
+    "action": "SeqAct_SetLocation_38",
+    "event": "SeqAct_ActivateRemoteEvent_73",
+    "flight": "02"
+   },
+   "1": {
+    "action": "SeqAct_SetLocation_39",
+    "event": "SeqAct_ActivateRemoteEvent_59",
+    "flight": "03"
+   },
+   "2": {
+    "action": "SeqAct_SetLocation_39",
+    "event": "SeqAct_ActivateRemoteEvent_59",
+    "flight": "03"
+   }
+  },
+  "CAbductor_ScorchedEarth": {
+   "0": {
+    "action": "SeqAct_SetLocation_234",
+    "event": "SeqAct_ActivateRemoteEvent_214",
+    "flight": "06"
+   },
+   "2": {
+    "action": "SeqAct_SetLocation_50",
+    "event": "SeqAct_ActivateRemoteEvent_213",
+    "flight": "04"
+   },
+   "1": {
+    "action": "SeqAct_SetLocation_51",
+    "event": "SeqAct_ActivateRemoteEvent_63",
+    "flight": "01"
+   }
+  },
+  "CBattleship_01": {
+   "2": {
+    "action": "SeqAct_SetLocation_42",
+    "event": "SeqAct_ActivateRemoteEvent_61",
+    "flight": "02"
+   },
+   "0": {
+    "action": "SeqAct_SetLocation_43",
+    "event": "SeqAct_ActivateRemoteEvent_117",
+    "flight": "01"
+   },
+   "1": {
+    "action": "SeqAct_SetLocation_46",
+    "event": "SeqAct_ActivateRemoteEvent_118",
+    "flight": "07"
+   }
+  },
+  "CBattleship_02": {
+   "0": {
+    "action": "SeqAct_SetLocation_36",
+    "event": "SeqAct_ActivateRemoteEvent_119",
+    "flight": "07"
+   },
+   "2": {
+    "action": "SeqAct_SetLocation_44",
+    "event": "SeqAct_ActivateRemoteEvent_27",
+    "flight": "06"
+   },
+   "1": {
+    "action": "SeqAct_SetLocation_45",
+    "event": "SeqAct_ActivateRemoteEvent_116",
+    "flight": "01"
+   }
+  },
+  "CLrgScout_DeepWoods": {
+   "1": {
+    "action": "SeqAct_SetLocation_37",
+    "event": "SeqAct_ActivateRemoteEvent_111",
+    "flight": "08"
+   },
+   "0": {
+    "action": "SeqAct_SetLocation_47",
+    "event": "SeqAct_ActivateRemoteEvent_75",
+    "flight": "08"
+   },
+   "2": {
+    "action": "SeqAct_SetLocation_52",
+    "event": "SeqAct_ActivateRemoteEvent_112",
+    "flight": "04"
+   }
+  },
+  "CLrgScout_ForestTrench": {
+   "2": {
+    "action": "SeqAct_SetLocation_65",
+    "event": "SeqAct_ActivateRemoteEvent_72",
+    "flight": "04"
+   },
+   "1": {
+    "action": "SeqAct_SetLocation_66",
+    "event": "SeqAct_ActivateRemoteEvent_121",
+    "flight": "08"
+   },
+   "0": {
+    "action": "SeqAct_SetLocation_67",
+    "event": "SeqAct_ActivateRemoteEvent_120",
+    "flight": "01"
+   }
+  },
+  "CLrgScout_Stonewall": {
+   "0": {
+    "action": "SeqAct_SetLocation_119",
+    "event": "SeqAct_ActivateRemoteEvent_102",
+    "flight": "08"
+   },
+   "1": {
+    "action": "SeqAct_SetLocation_120",
+    "event": "SeqAct_ActivateRemoteEvent_103",
+    "flight": "01"
+   },
+   "2": {
+    "action": "SeqAct_SetLocation_121",
+    "event": "SeqAct_ActivateRemoteEvent_78",
+    "flight": "07"
+   }
+  },
+  "CLrgScout_TheBarrens": {
+   "0": {
+    "action": "SeqAct_SetLocation_62",
+    "event": "SeqAct_ActivateRemoteEvent_101",
+    "flight": "02"
+   },
+   "2": {
+    "action": "SeqAct_SetLocation_62",
+    "event": "SeqAct_ActivateRemoteEvent_101",
+    "flight": "02"
+   },
+   "1": {
+    "action": "SeqAct_SetLocation_63",
+    "event": "SeqAct_ActivateRemoteEvent_4",
+    "flight": "01"
+   }
+  },
+  "COverseer_DeepWoods": {
+   "1": {
+    "action": "SeqAct_SetLocation_37",
+    "event": "SeqAct_ActivateRemoteEvent_111",
+    "flight": "08"
+   },
+   "0": {
+    "action": "SeqAct_SetLocation_47",
+    "event": "SeqAct_ActivateRemoteEvent_75",
+    "flight": "08"
+   },
+   "2": {
+    "action": "SeqAct_SetLocation_52",
+    "event": "SeqAct_ActivateRemoteEvent_112",
+    "flight": "04"
+   }
+  },
+  "COverseer_ForestTrench": {
+   "2": {
+    "action": "SeqAct_SetLocation_65",
+    "event": "SeqAct_ActivateRemoteEvent_72",
+    "flight": "04"
+   },
+   "1": {
+    "action": "SeqAct_SetLocation_66",
+    "event": "SeqAct_ActivateRemoteEvent_121",
+    "flight": "08"
+   },
+   "0": {
+    "action": "SeqAct_SetLocation_67",
+    "event": "SeqAct_ActivateRemoteEvent_120",
+    "flight": "01"
+   }
+  },
+  "COverseer_Stonewall": {
+   "0": {
+    "action": "SeqAct_SetLocation_119",
+    "event": "SeqAct_ActivateRemoteEvent_102",
+    "flight": "08"
+   },
+   "1": {
+    "action": "SeqAct_SetLocation_120",
+    "event": "SeqAct_ActivateRemoteEvent_103",
+    "flight": "01"
+   },
+   "2": {
+    "action": "SeqAct_SetLocation_121",
+    "event": "SeqAct_ActivateRemoteEvent_78",
+    "flight": "07"
+   }
+  },
+  "COverseer_TheBarrens": {
+   "2": {
+    "action": "SeqAct_SetLocation_62",
+    "event": "SeqAct_ActivateRemoteEvent_101",
+    "flight": "02"
+   },
+   "1": {
+    "action": "SeqAct_SetLocation_63",
+    "event": "SeqAct_ActivateRemoteEvent_4",
+    "flight": "01"
+   },
+   "0": {
+    "action": "SeqAct_SetLocation_64",
+    "event": "SeqAct_ActivateRemoteEvent_0",
+    "flight": "02"
+   }
+  },
+  "CSmallScout_Badlands": {
+   "2": {
+    "action": "SeqAct_SetLocation_128",
+    "event": "SeqAct_ActivateRemoteEvent_83",
+    "flight": "06"
+   },
+   "1": {
+    "action": "SeqAct_SetLocation_129",
+    "event": "SeqAct_ActivateRemoteEvent_91",
+    "flight": "06"
+   },
+   "0": {
+    "action": "SeqAct_SetLocation_130",
+    "event": "SeqAct_ActivateRemoteEvent_85",
+    "flight": "02"
+   }
+  },
+  "CSmallScout_DirtRoad": {
+   "0": {
+    "action": "SeqAct_SetLocation_125",
+    "event": "SeqAct_ActivateRemoteEvent_95",
+    "flight": "04"
+   },
+   "1": {
+    "action": "SeqAct_SetLocation_126",
+    "event": "SeqAct_ActivateRemoteEvent_96",
+    "flight": "01"
+   },
+   "2": {
+    "action": "SeqAct_SetLocation_127",
+    "event": "SeqAct_ActivateRemoteEvent_81",
+    "flight": "01"
+   }
+  },
+  "CSmallScout_Marshlands": {
+   "2": {
+    "action": "SeqAct_SetLocation_131",
+    "event": "SeqAct_ActivateRemoteEvent_92",
+    "flight": "02"
+   },
+   "0": {
+    "action": "SeqAct_SetLocation_132",
+    "event": "SeqAct_ActivateRemoteEvent_93",
+    "flight": "06"
+   },
+   "1": {
+    "action": "SeqAct_SetLocation_133",
+    "event": "SeqAct_ActivateRemoteEvent_94",
+    "flight": "06"
+   }
+  },
+  "CSmallScout_NukedCity": {
+   "0": {
+    "action": "SeqAct_SetLocation_57",
+    "event": "SeqAct_ActivateRemoteEvent_38",
+    "flight": "08"
+   },
+   "1": {
+    "action": "SeqAct_SetLocation_81",
+    "event": "SeqAct_ActivateRemoteEvent_155",
+    "flight": "07"
+   },
+   "2": {
+    "action": "SeqAct_SetLocation_81",
+    "event": "SeqAct_ActivateRemoteEvent_155",
+    "flight": "07"
+   }
+  },
+  "CSmallScout_Quagmire": {
+   "2": {
+    "action": "SeqAct_SetLocation_134",
+    "event": "SeqAct_ActivateRemoteEvent_136",
+    "flight": "08"
+   },
+   "1": {
+    "action": "SeqAct_SetLocation_135",
+    "event": "SeqAct_ActivateRemoteEvent_84",
+    "flight": "01"
+   },
+   "0": {
+    "action": "SeqAct_SetLocation_136",
+    "event": "SeqAct_ActivateRemoteEvent_130",
+    "flight": "06"
+   }
+  },
+  "CSmallScout_Roadhouse": {
+   "1": {
+    "action": "SeqAct_SetLocation_101",
+    "event": "SeqAct_ActivateRemoteEvent_32",
+    "flight": "02"
+   },
+   "2": {
+    "action": "SeqAct_SetLocation_101",
+    "event": "SeqAct_ActivateRemoteEvent_32",
+    "flight": "02"
+   },
+   "0": {
+    "action": "SeqAct_SetLocation_82",
+    "event": "SeqAct_ActivateRemoteEvent_164",
+    "flight": "08"
+   }
+  },
+  "CSupplyShip_OverlookA": {
+   "0": {
+    "action": "SeqAct_SetLocation_141",
+    "event": "SeqAct_ActivateRemoteEvent_88",
+    "flight": "01"
+   },
+   "1": {
+    "action": "SeqAct_SetLocation_142",
+    "event": "SeqAct_ActivateRemoteEvent_133",
+    "flight": "01"
+   },
+   "2": {
+    "action": "SeqAct_SetLocation_142",
+    "event": "SeqAct_ActivateRemoteEvent_133",
+    "flight": "01"
+   }
+  },
+  "CSupplyShip_Wildfire": {
+   "0": {
+    "action": "SeqAct_SetLocation_137",
+    "event": "SeqAct_ActivateRemoteEvent_134",
+    "flight": "04"
+   },
+   "2": {
+    "action": "SeqAct_SetLocation_138",
+    "event": "SeqAct_ActivateRemoteEvent_90",
+    "flight": "08"
+   },
+   "1": {
+    "action": "SeqAct_SetLocation_139",
+    "event": "SeqAct_ActivateRemoteEvent_87",
+    "flight": "04"
+   }
+  },
+  "CsmallScout_Farm": {
+   "2": {
+    "action": "SeqAct_SetLocation_56",
+    "event": "SeqAct_ActivateRemoteEvent_138",
+    "flight": "08"
+   },
+   "0": {
+    "action": "SeqAct_SetLocation_58",
+    "event": "SeqAct_ActivateRemoteEvent_137",
+    "flight": "02"
+   },
+   "1": {
+    "action": "SeqAct_SetLocation_87",
+    "event": "SeqAct_ActivateRemoteEvent_149",
+    "flight": "06"
+   }
+  },
+  "DEMO_SonOfFacemelt": {
+   "single": {
+    "action": "SeqAct_SetLocation_94",
+    "event": "SeqAct_ActivateRemoteEvent_43",
+    "flight": "05"
+   }
+  },
+  "DLC1_2_CnfndLight": {
+   "single": {
+    "action": "SeqAct_SetLocation_73",
+    "event": "SeqAct_ActivateRemoteEvent_31",
+    "flight": "01"
+   }
+  },
+  "DLC2_1_Portent": {
+   "single": {
+    "action": "SeqAct_SetLocation_72",
+    "event": "SeqAct_ActivateRemoteEvent_160",
+    "flight": "08"
+   }
+  },
+  "DLC2_2_Deluge": {
+   "single": {
+    "action": "SeqAct_SetLocation_94",
+    "event": "SeqAct_ActivateRemoteEvent_43",
+    "flight": "05"
+   }
+  },
+  "DLC2_3_Furies": {
+   "single": {
+    "action": "SeqAct_SetLocation_13",
+    "event": "SeqAct_ActivateRemoteEvent_11",
+    "flight": "04"
+   }
+  },
+  "EWI_MeldTutorial": {
+   "single": {
+    "action": "SeqAct_SetLocation_83",
+    "event": "SeqAct_ActivateRemoteEvent_52",
+    "flight": "07"
+   }
+  },
+  "LAbductor_FarmOutskirts": {
+   "0": {
+    "action": "SeqAct_SetLocation_48",
+    "event": "SeqAct_ActivateRemoteEvent_77",
+    "flight": "08"
+   },
+   "1": {
+    "action": "SeqAct_SetLocation_49",
+    "event": "SeqAct_ActivateRemoteEvent_62",
+    "flight": "01"
+   },
+   "2": {
+    "action": "SeqAct_SetLocation_49",
+    "event": "SeqAct_ActivateRemoteEvent_62",
+    "flight": "01"
+   }
+  },
+  "LAbductor_WindingStream": {
+   "0": {
+    "action": "SeqAct_SetLocation_19",
+    "event": "SeqAct_ActivateRemoteEvent_60",
+    "flight": "07"
+   },
+   "2": {
+    "action": "SeqAct_SetLocation_40",
+    "event": "SeqAct_ActivateRemoteEvent_115",
+    "flight": "01"
+   },
+   "1": {
+    "action": "SeqAct_SetLocation_41",
+    "event": "SeqAct_ActivateRemoteEvent_82",
+    "flight": "01"
+   }
+  },
+  "LLrgScout_CreepyForest": {
+   "2": {
+    "action": "SeqAct_SetLocation_152",
+    "event": "SeqAct_ActivateRemoteEvent_80",
+    "flight": "06"
+   },
+   "0": {
+    "action": "SeqAct_SetLocation_153",
+    "event": "SeqAct_ActivateRemoteEvent_98",
+    "flight": "08"
+   },
+   "1": {
+    "action": "SeqAct_SetLocation_71",
+    "event": "SeqAct_ActivateRemoteEvent_97",
+    "flight": "04"
+   }
+  },
+  "LLrgScout_Hillside": {
+   "2": {
+    "action": "SeqAct_SetLocation_122",
+    "event": "SeqAct_ActivateRemoteEvent_79",
+    "flight": "01"
+   },
+   "1": {
+    "action": "SeqAct_SetLocation_123",
+    "event": "SeqAct_ActivateRemoteEvent_100",
+    "flight": "06"
+   },
+   "0": {
+    "action": "SeqAct_SetLocation_124",
+    "event": "SeqAct_ActivateRemoteEvent_99",
+    "flight": "04"
+   }
+  },
+  "LSmallScout_River": {
+   "0": {
+    "action": "SeqAct_SetLocation_146",
+    "event": "SeqAct_ActivateRemoteEvent_139",
+    "flight": "08"
+   },
+   "1": {
+    "action": "SeqAct_SetLocation_147",
+    "event": "SeqAct_ActivateRemoteEvent_140",
+    "flight": "04"
+   },
+   "2": {
+    "action": "SeqAct_SetLocation_148",
+    "event": "SeqAct_ActivateRemoteEvent_135",
+    "flight": "08"
+   }
+  },
+  "LSmallScout_Rivervalley": {
+   "2": {
+    "action": "SeqAct_SetLocation_149",
+    "event": "SeqAct_ActivateRemoteEvent_122",
+    "flight": "01"
+   },
+   "1": {
+    "action": "SeqAct_SetLocation_150",
+    "event": "SeqAct_ActivateRemoteEvent_142",
+    "flight": "01"
+   },
+   "0": {
+    "action": "SeqAct_SetLocation_151",
+    "event": "SeqAct_ActivateRemoteEvent_141",
+    "flight": "08"
+   }
+  },
+  "LSupplyShip_ForestGrove": {
+   "0": {
+    "action": "SeqAct_SetLocation_144",
+    "event": "SeqAct_ActivateRemoteEvent_132",
+    "flight": "01"
+   },
+   "1": {
+    "action": "SeqAct_SetLocation_145",
+    "event": "SeqAct_ActivateRemoteEvent_89",
+    "flight": "01"
+   },
+   "2": {
+    "action": "SeqAct_SetLocation_145",
+    "event": "SeqAct_ActivateRemoteEvent_89",
+    "flight": "01"
+   }
+  },
+  "LSupplyShip_RockyGorge": {
+   "0": {
+    "action": "SeqAct_SetLocation_59",
+    "event": "SeqAct_ActivateRemoteEvent_76",
+    "flight": "07"
+   },
+   "1": {
+    "action": "SeqAct_SetLocation_60",
+    "event": "SeqAct_ActivateRemoteEvent_131",
+    "flight": "01"
+   },
+   "2": {
+    "action": "SeqAct_SetLocation_60",
+    "event": "SeqAct_ActivateRemoteEvent_131",
+    "flight": "01"
+   }
+  },
+  "URB_Bar": {
+   "single": {
+    "action": "SeqAct_SetLocation_84",
+    "event": "SeqAct_ActivateRemoteEvent_23",
+    "flight": "03"
+   }
+  },
+  "URB_Bar_Terror": {
+   "single": {
+    "action": "SeqAct_SetLocation_25",
+    "event": "SeqAct_ActivateRemoteEvent_26",
+    "flight": "03"
+   }
+  },
+  "URB_Boulevard": {
+   "single": {
+    "action": "SeqAct_SetLocation_75",
+    "event": "SeqAct_ActivateRemoteEvent_65",
+    "flight": "06"
+   }
+  },
+  "URB_Boulevard_Euro": {
+   "single": {
+    "action": "SeqAct_SetLocation_116",
+    "event": "SeqAct_ActivateRemoteEvent_107",
+    "flight": "06"
+   }
+  },
+  "URB_CemeteryGrand": {
+   "single": {
+    "action": "SeqAct_SetLocation_76",
+    "event": "SeqAct_ActivateRemoteEvent_66",
+    "flight": "08"
+   }
+  },
+  "URB_CommercialAlley": {
+   "single": {
+    "action": "SeqAct_SetLocation_77",
+    "event": "SeqAct_ActivateRemoteEvent_67",
+    "flight": "07"
+   }
+  },
+  "URB_CommercialAlley_Terror": {
+   "single": {
+    "action": "SeqAct_SetLocation_30",
+    "event": "SeqAct_ActivateRemoteEvent_45",
+    "flight": "07"
+   }
+  },
+  "URB_CommercialRestaurant": {
+   "single": {
+    "action": "SeqAct_SetLocation_15",
+    "event": "SeqAct_ActivateRemoteEvent_30",
+    "flight": "08"
+   }
+  },
+  "URB_CommercialStreet": {
+   "single": {
+    "action": "SeqAct_SetLocation_79",
+    "event": "SeqAct_ActivateRemoteEvent_69",
+    "flight": "07"
+   }
+  },
+  "URB_CommercialStreet_Terror": {
+   "single": {
+    "action": "SeqAct_SetLocation_18",
+    "event": "SeqAct_ActivateRemoteEvent_56",
+    "flight": "07"
+   }
+  },
+  "URB_ConvienienceStore": {
+   "single": {
+    "action": "SeqAct_SetLocation_78",
+    "event": "SeqAct_ActivateRemoteEvent_68",
+    "flight": "07"
+   }
+  },
+  "URB_ConvienienceStore_Terror": {
+   "single": {
+    "action": "SeqAct_SetLocation_17",
+    "event": "SeqAct_ActivateRemoteEvent_20",
+    "flight": "01"
+   }
+  },
+  "URB_Demolition_EWI": {
+   "single": {
+    "action": "SeqAct_SetLocation_85",
+    "event": "SeqAct_ActivateRemoteEvent_147",
+    "flight": "06"
+   }
+  },
+  "URB_FastFood": {
+   "single": {
+    "action": "SeqAct_SetLocation_24",
+    "event": "SeqAct_ActivateRemoteEvent_37",
+    "flight": "02"
+   }
+  },
+  "URB_FastFood_EWI": {
+   "single": {
+    "action": "SeqAct_SetLocation_86",
+    "event": "SeqAct_ActivateRemoteEvent_148",
+    "flight": "02"
+   }
+  },
+  "URB_GasStation_EWI": {
+   "single": {
+    "action": "SeqAct_SetLocation_88",
+    "event": "SeqAct_ActivateRemoteEvent_28",
+    "flight": "03"
+   }
+  },
+  "URB_Highway1": {
+   "single": {
+    "action": "SeqAct_SetLocation_23",
+    "event": "SeqAct_ActivateRemoteEvent_36",
+    "flight": "Highway1"
+   }
+  },
+  "URB_HighwayBridge": {
+   "single": {
+    "action": "SeqAct_SetLocation_22",
+    "event": "SeqAct_ActivateRemoteEvent_15",
+    "flight": "01"
+   }
+  },
+  "URB_HighwayConstruction": {
+   "single": {
+    "action": "SeqAct_SetLocation_35",
+    "event": "SeqAct_ActivateRemoteEvent_16",
+    "flight": "01"
+   }
+  },
+  "URB_HighwayConstruction_EWI": {
+   "single": {
+    "action": "SeqAct_SetLocation_89",
+    "event": "SeqAct_ActivateRemoteEvent_151",
+    "flight": "07"
+   }
+  },
+  "URB_HighwayFallen": {
+   "single": {
+    "action": "SeqAct_SetLocation_28",
+    "event": "SeqAct_ActivateRemoteEvent_58",
+    "flight": "06"
+   }
+  },
+  "URB_IndustrialOffice": {
+   "single": {
+    "action": "SeqAct_SetLocation_20",
+    "event": "SeqAct_ActivateRemoteEvent_41",
+    "flight": "04"
+   }
+  },
+  "URB_LiquorStore": {
+   "single": {
+    "action": "SeqAct_SetLocation_21",
+    "event": "SeqAct_ActivateRemoteEvent_50",
+    "flight": "06"
+   }
+  },
+  "URB_MilitaryAmmo": {
+   "single": {
+    "action": "SeqAct_SetLocation_11",
+    "event": "SeqAct_ActivateRemoteEvent_33",
+    "flight": "08"
+   }
+  },
+  "URB_OfficePaper": {
+   "single": {
+    "action": "SeqAct_SetLocation_155",
+    "event": "SeqAct_ActivateRemoteEvent_49",
+    "flight": "08"
+   }
+  },
+  "URB_OfficePaper_EWI": {
+   "single": {
+    "action": "SeqAct_SetLocation_74",
+    "event": "SeqAct_ActivateRemoteEvent_64",
+    "flight": "04"
+   }
+  },
+  "URB_OfficePaper_Terror": {
+   "single": {
+    "action": "SeqAct_SetLocation_90",
+    "event": "SeqAct_ActivateRemoteEvent_152",
+    "flight": "08"
+   }
+  },
+  "URB_PierA": {
+   "single": {
+    "action": "SeqAct_SetLocation_8",
+    "event": "SeqAct_ActivateRemoteEvent_57",
+    "flight": "04"
+   }
+  },
+  "URB_PierA_Asian": {
+   "single": {
+    "action": "SeqAct_SetLocation_118",
+    "event": "SeqAct_ActivateRemoteEvent_109",
+    "flight": "08"
+   }
+  },
+  "URB_PierA_Terror": {
+   "single": {
+    "action": "SeqAct_SetLocation_91",
+    "event": "SeqAct_ActivateRemoteEvent_153",
+    "flight": "05"
+   }
+  },
+  "URB_PoliceStation": {
+   "single": {
+    "action": "SeqAct_SetLocation_10",
+    "event": "SeqAct_ActivateRemoteEvent_48",
+    "flight": "08"
+   }
+  },
+  "URB_ResearchOutpost": {
+   "single": {
+    "action": "SeqAct_SetLocation_9",
+    "event": "SeqAct_ActivateRemoteEvent_10",
+    "flight": "03"
+   }
+  },
+  "URB_ResearchOutpost_EWI": {
+   "single": {
+    "action": "SeqAct_SetLocation_93",
+    "event": "SeqAct_ActivateRemoteEvent_156",
+    "flight": "03"
+   }
+  },
+  "URB_RooftopsConst": {
+   "single": {
+    "action": "SeqAct_SetLocation_3",
+    "event": "SeqAct_ActivateRemoteEvent_54",
+    "flight": "06"
+   }
+  },
+  "URB_RooftopsConst_Asian": {
+   "single": {
+    "action": "SeqAct_SetLocation_92",
+    "event": "SeqAct_ActivateRemoteEvent_158",
+    "flight": "02"
+   }
+  },
+  "URB_SlaughterhouseA": {
+   "single": {
+    "action": "SeqAct_SetLocation_26",
+    "event": "SeqAct_ActivateRemoteEvent_39",
+    "flight": "07"
+   }
+  },
+  "URB_SmallCemetery": {
+   "single": {
+    "action": "SeqAct_SetLocation_29",
+    "event": "SeqAct_ActivateRemoteEvent_8",
+    "flight": "07"
+   }
+  },
+  "URB_StreetHurricane": {
+   "single": {
+    "action": "SeqAct_SetLocation_80",
+    "event": "SeqAct_ActivateRemoteEvent_70",
+    "flight": "01"
+   }
+  },
+  "URB_StreetHurricane_Terror": {
+   "single": {
+    "action": "SeqAct_SetLocation_34",
+    "event": "SeqAct_ActivateRemoteEvent_42",
+    "flight": "01"
+   }
+  },
+  "URB_StreetOverpass": {
+   "single": {
+    "action": "SeqAct_SetLocation_27",
+    "event": "SeqAct_ActivateRemoteEvent_40",
+    "flight": "07"
+   }
+  },
+  "URB_StreetOverpass_EWI": {
+   "single": {
+    "action": "SeqAct_SetLocation_96",
+    "event": "SeqAct_ActivateRemoteEvent_159",
+    "flight": "05"
+   }
+  },
+  "URB_TrainStation": {
+   "single": {
+    "action": "SeqAct_SetLocation_5",
+    "event": "SeqAct_ActivateRemoteEvent_6",
+    "flight": "06"
+   }
+  },
+  "URB_Trainyard": {
+   "single": {
+    "action": "SeqAct_SetLocation_1",
+    "event": "SeqAct_ActivateRemoteEvent_12",
+    "flight": "04"
+   }
+  },
+  "URB_TruckStop": {
+   "single": {
+    "action": "SeqAct_SetLocation_2",
+    "event": "SeqAct_ActivateRemoteEvent_22",
+    "flight": "01"
+   }
+  }
+ }
+}

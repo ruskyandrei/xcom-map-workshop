@@ -189,6 +189,12 @@ def validate(document, project_id):
     zones =document.get('landingZones', [])
     if not isinstance(zones, list) or not all(isinstance(item, dict) for item in zones):
         raise ProjectError(422, '"landingZones" must be a list of records.')
+    # The map's one Skyranger (schema 18; the Skyranger place plan, S1): optional, a record; the compiler holds it to its
+    # shape (spawns.valid_skyranger: a record of another shape is kept, for the compiler to leave out).
+    sky = document.get('skyranger')
+    if sky is not None and not isinstance(sky, dict):
+        raise ProjectError(422, '"skyranger" must be a record: the place the Skyranger lands at, its flight and whether it '
+                                'stays.')
     # The missions the variant serves (mission types plan, D1): optional; the compiler checks the entries.
     listed = document.get('missions', [])
     if not isinstance(listed, list) or not all(isinstance(item, dict) for item in listed):

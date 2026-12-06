@@ -1,0 +1,5435 @@
+{
+ "tool": "tools/upk/intro_flights.py",
+ "flights": [
+  {
+   "id": "01",
+   "event": "CIN_PlayDS_01",
+   "matinee": "SeqAct_Interp_10",
+   "comment": "1 Vertical landing",
+   "seconds": 7.9,
+   "touchdown": 7.17,
+   "anims": [
+    {
+     "start": 0.0,
+     "anim": "Anim_Land_Vertical2",
+     "startOffset": 0.40000003576278687,
+     "endOffset": 4.619998931884766,
+     "rate": 1.2000000476837158,
+     "looping": false,
+     "reverse": false
+    }
+   ],
+   "calibrator": {
+    "keys": 1,
+    "at": [
+     [
+      344.0,
+      120.0,
+      0.0
+     ],
+     [
+      0.0,
+      0.0,
+      90.0
+     ]
+    ]
+   },
+   "dropship": {
+    "keys": 1,
+    "at": [
+     [
+      -117.5,
+      342.05,
+      0.0
+     ],
+     [
+      0.0,
+      0.0,
+      -90.0
+     ]
+    ]
+   },
+   "start": [
+    -10,
+    338,
+    3388
+   ],
+   "landed": [
+    1.9,
+    193.1,
+    221.5
+   ],
+   "pathReach": 339,
+   "pathTop": 3388,
+   "reach": 1295,
+   "jumps": [],
+   "shots": [
+    {
+     "group": "CamA2_Front",
+     "camera": "CameraActor_9",
+     "base": "SkeletalMeshActor_1",
+     "bone": null,
+     "start": 0.0,
+     "end": 7.9,
+     "reach": 1295,
+     "height": 27,
+     "lowest": 27,
+     "rides": false
+    }
+   ],
+   "slots": [],
+   "mecs": false,
+   "soldiers": [],
+   "groups": [
+    "Actors",
+    "Calibrator",
+    "Cam02",
+    "Cam04",
+    "CamA1_Behind",
+    "CamA2_Front",
+    "CamA3_Wing,Door",
+    "Cameras",
+    "Dropship",
+    "Effects",
+    "GroundDebris_L",
+    "GroundDebris_R",
+    "OverheadLight",
+    "RearJets",
+    "Thruster_L",
+    "Thruster_R"
+   ],
+   "preview": {
+    "console": "DS1",
+    "action": "SeqAct_ActivateRemoteEvent_14",
+    "fires": "CIN_DS_StartPreview_NoSoldiers"
+   },
+   "path": [
+    [
+     -10,
+     338,
+     3388
+    ],
+    [
+     -12,
+     295,
+     2205
+    ],
+    [
+     2,
+     244,
+     948
+    ],
+    [
+     14,
+     229,
+     758
+    ],
+    [
+     44,
+     206,
+     614
+    ],
+    [
+     -5,
+     210,
+     380
+    ],
+    [
+     -6,
+     205,
+     358
+    ],
+    [
+     -3,
+     203,
+     353
+    ],
+    [
+     2,
+     204,
+     360
+    ],
+    [
+     2,
+     202,
+     227
+    ],
+    [
+     2,
+     199,
+     210
+    ],
+    [
+     2,
+     202,
+     227
+    ],
+    [
+     2,
+     193,
+     222
+    ]
+   ],
+   "breaks": []
+  },
+  {
+   "id": "02",
+   "event": "CIN_PlayDS_02",
+   "matinee": "SeqAct_Interp_11",
+   "comment": "2 Land from left",
+   "seconds": 9.27,
+   "touchdown": 7.3,
+   "anims": [
+    {
+     "start": 0.03333299979567528,
+     "anim": "Anim_Land_Left",
+     "startOffset": 0.6933339834213257,
+     "endOffset": 0.0,
+     "rate": 1.2999999523162842,
+     "looping": false,
+     "reverse": false
+    }
+   ],
+   "calibrator": {
+    "keys": 1,
+    "at": [
+     [
+      344.0,
+      128.0,
+      0.0
+     ],
+     [
+      0.0,
+      0.0,
+      90.0
+     ]
+    ]
+   },
+   "dropship": {
+    "keys": 1,
+    "at": [
+     [
+      -117.5,
+      342.05,
+      0.0
+     ],
+     [
+      0.0,
+      0.0,
+      -90.0
+     ]
+    ]
+   },
+   "start": [
+    -2343,
+    1626,
+    1492
+   ],
+   "landed": [
+    2.0,
+    199.9,
+    222.3
+   ],
+   "pathReach": 2852,
+   "pathTop": 1492,
+   "reach": 935,
+   "jumps": [],
+   "shots": [
+    {
+     "group": "Cam1_Front",
+     "camera": "CameraActor_10",
+     "base": "SkeletalMeshActor_1",
+     "bone": null,
+     "start": 0.0,
+     "end": 9.27,
+     "reach": 935,
+     "height": 69,
+     "lowest": 34,
+     "rides": false
+    }
+   ],
+   "slots": [
+    "Soldier1",
+    "Soldier2",
+    "Soldier3",
+    "Soldier4",
+    "Mec1",
+    "Mec2"
+   ],
+   "mecs": true,
+   "soldiers": [
+    "Soldier1",
+    "Soldier2",
+    "Soldier3",
+    "Soldier4"
+   ],
+   "groups": [
+    "Actors",
+    "CabinLight",
+    "CabinLightFill",
+    "Calibrator",
+    "Cam1_Front",
+    "Cam2_Rear",
+    "Cam3_Door",
+    "Cam4",
+    "Cam5",
+    "Cameras",
+    "Dropship",
+    "Effects",
+    "GroundDebris_L",
+    "GroundDebris_R",
+    "Mec1",
+    "Mec2",
+    "OverheadLight",
+    "RearJets",
+    "Soldier1",
+    "Soldier2",
+    "Soldier3",
+    "Soldier4",
+    "Thruster_L",
+    "Thruster_R"
+   ],
+   "preview": {
+    "console": "DS2",
+    "action": "SeqAct_ActivateRemoteEvent_145",
+    "fires": "CIN_DS_StartPreview"
+   },
+   "path": [
+    [
+     -2343,
+     1626,
+     1492
+    ],
+    [
+     -2069,
+     1542,
+     1287
+    ],
+    [
+     -1882,
+     1480,
+     1165
+    ],
+    [
+     -1708,
+     1418,
+     1063
+    ],
+    [
+     -1349,
+     1285,
+     869
+    ],
+    [
+     -1067,
+     1173,
+     722
+    ],
+    [
+     -851,
+     1076,
+     615
+    ],
+    [
+     -727,
+     1012,
+     560
+    ],
+    [
+     -617,
+     949,
+     520
+    ],
+    [
+     -499,
+     873,
+     488
+    ],
+    [
+     -313,
+     719,
+     452
+    ],
+    [
+     -235,
+     645,
+     444
+    ],
+    [
+     -167,
+     570,
+     442
+    ],
+    [
+     -36,
+     364,
+     461
+    ],
+    [
+     -22,
+     337,
+     441
+    ],
+    [
+     -14,
+     315,
+     404
+    ],
+    [
+     -1,
+     253,
+     211
+    ],
+    [
+     1,
+     240,
+     207
+    ],
+    [
+     2,
+     213,
+     228
+    ],
+    [
+     2,
+     200,
+     222
+    ]
+   ],
+   "breaks": []
+  },
+  {
+   "id": "03",
+   "event": "CIN_PlayDS_03",
+   "matinee": "SeqAct_Interp_3",
+   "comment": "3 Street",
+   "seconds": 22.93,
+   "touchdown": 19.87,
+   "anims": [
+    {
+     "start": -0.013372659683227539,
+     "anim": "Anim_Land_Street1",
+     "startOffset": 6.316091060638428,
+     "endOffset": 17.059171676635742,
+     "rate": 1.0,
+     "looping": false,
+     "reverse": false
+    },
+    {
+     "start": 8.299999237060547,
+     "anim": "Anim_Land_Street1",
+     "startOffset": 14.40000057220459,
+     "endOffset": 14.566665649414062,
+     "rate": 1.0,
+     "looping": false,
+     "reverse": false
+    },
+    {
+     "start": 11.033333778381348,
+     "anim": "Anim_Land_Street1",
+     "startOffset": 16.804885864257812,
+     "endOffset": 0.0,
+     "rate": 1.0,
+     "looping": false,
+     "reverse": false
+    }
+   ],
+   "calibrator": {
+    "keys": 1,
+    "at": [
+     [
+      342.1,
+      117.01,
+      0.0
+     ],
+     [
+      0.0,
+      0.0,
+      90.0
+     ]
+    ]
+   },
+   "dropship": {
+    "keys": 5,
+    "at": [
+     [
+      -117.5,
+      342.05,
+      480.0
+     ],
+     [
+      0.0,
+      0.0,
+      -90.0
+     ]
+    ]
+   },
+   "start": [
+    8643,
+    -15848,
+    4312
+   ],
+   "landed": [
+    0.1,
+    189.0,
+    222.3
+   ],
+   "pathReach": 18052,
+   "pathTop": 4312,
+   "reach": 1774,
+   "jumps": [
+    {
+     "at": 8.3333,
+     "distance": 293
+    },
+    {
+     "at": 11.0667,
+     "distance": 292
+    }
+   ],
+   "shots": [
+    {
+     "group": "Cam07c",
+     "camera": "CameraActor_9",
+     "base": "SkeletalMeshActor_1",
+     "bone": null,
+     "start": 0.0,
+     "end": 8.3,
+     "reach": 1452,
+     "height": 208,
+     "lowest": 33,
+     "rides": false
+    },
+    {
+     "group": "Cam02_Attached",
+     "camera": "CameraActor_1",
+     "base": "SkeletalMeshActor_2",
+     "bone": "apStagingArea",
+     "start": 8.3,
+     "end": 11.03,
+     "reach": 1774,
+     "height": 530,
+     "lowest": 264,
+     "rides": true
+    },
+    {
+     "group": "Cam04_Close",
+     "camera": "CameraActor_3",
+     "base": "SkeletalMeshActor_1",
+     "bone": null,
+     "start": 11.03,
+     "end": 22.93,
+     "reach": 1236,
+     "height": 75,
+     "lowest": 6,
+     "rides": false
+    }
+   ],
+   "slots": [
+    "Soldier1",
+    "Soldier2",
+    "Soldier3",
+    "Soldier4",
+    "Mec1",
+    "Mec2"
+   ],
+   "mecs": true,
+   "soldiers": [
+    "Soldier1",
+    "Soldier2",
+    "Soldier3",
+    "Soldier4"
+   ],
+   "groups": [
+    "Actors",
+    "CabinLight",
+    "CabinLightFill",
+    "Calibrator",
+    "Cam01_ShipExt",
+    "Cam02_Attached",
+    "Cam03_Above",
+    "Cam04_Close",
+    "Cam05_Attached",
+    "Cam06",
+    "Cam07_Above",
+    "Cam07b",
+    "Cam07c",
+    "Cam08_Flyin",
+    "Cameras",
+    "Dropship",
+    "Effects",
+    "GroundDebris_L",
+    "GroundDebris_R",
+    "Mec1",
+    "Mec2",
+    "OverheadLight",
+    "RearJets",
+    "Soldier1",
+    "Soldier2",
+    "Soldier3",
+    "Soldier4",
+    "Sparks1",
+    "Thruster_L",
+    "Thruster_R",
+    "TrashBlowing"
+   ],
+   "preview": {
+    "console": "DS3",
+    "action": "SeqAct_ActivateRemoteEvent_21",
+    "fires": "CIN_DS_StartPreview"
+   },
+   "path": [
+    [
+     8643,
+     -15848,
+     4312
+    ],
+    [
+     8287,
+     -12033,
+     3611
+    ],
+    [
+     7510,
+     -7252,
+     2848
+    ],
+    [
+     6654,
+     -3696,
+     2330
+    ],
+    [
+     6223,
+     -2398,
+     2128
+    ],
+    [
+     5754,
+     -1326,
+     1948
+    ],
+    [
+     5332,
+     -554,
+     1784
+    ],
+    [
+     4865,
+     69,
+     1614
+    ],
+    [
+     4180,
+     692,
+     1397
+    ],
+    [
+     3479,
+     1137,
+     1198
+    ],
+    [
+     2753,
+     1435,
+     1029
+    ],
+    [
+     1907,
+     1614,
+     866
+    ],
+    [
+     624,
+     1668,
+     642
+    ],
+    [
+     46,
+     1675,
+     428
+    ],
+    [
+     42,
+     1673,
+     721
+    ],
+    [
+     -71,
+     1624,
+     732
+    ],
+    [
+     -100,
+     1600,
+     732
+    ],
+    [
+     -111,
+     1565,
+     734
+    ],
+    [
+     -95,
+     1477,
+     727
+    ],
+    [
+     -105,
+     1508,
+     437
+    ],
+    [
+     -69,
+     1392,
+     419
+    ],
+    [
+     -27,
+     1114,
+     358
+    ],
+    [
+     -15,
+     952,
+     332
+    ],
+    [
+     1,
+     519,
+     286
+    ],
+    [
+     1,
+     463,
+     263
+    ],
+    [
+     1,
+     440,
+     222
+    ],
+    [
+     1,
+     422,
+     208
+    ],
+    [
+     2,
+     407,
+     206
+    ],
+    [
+     1,
+     363,
+     223
+    ],
+    [
+     -1,
+     324,
+     214
+    ],
+    [
+     0,
+     189,
+     222
+    ]
+   ],
+   "breaks": [
+    14,
+    19
+   ]
+  },
+  {
+   "id": "04",
+   "event": "CIN_PlayDS_04",
+   "matinee": "SeqAct_Interp_2",
+   "comment": "4 Highway ",
+   "seconds": 17.87,
+   "touchdown": 14.27,
+   "anims": [
+    {
+     "start": 0.43333300948143005,
+     "anim": "Anim_ApproachAndHover1",
+     "startOffset": 0.0,
+     "endOffset": 0.0,
+     "rate": 1.5,
+     "looping": false,
+     "reverse": false
+    },
+    {
+     "start": 6.199999809265137,
+     "anim": "Anim_Land_Straight1",
+     "startOffset": 1.6333329677581787,
+     "endOffset": 0.0,
+     "rate": 1.0,
+     "looping": false,
+     "reverse": false
+    }
+   ],
+   "calibrator": {
+    "keys": 1,
+    "at": [
+     [
+      342.14,
+      116.78,
+      0.0
+     ],
+     [
+      0.0,
+      0.0,
+      90.0
+     ]
+    ]
+   },
+   "dropship": {
+    "keys": 2,
+    "at": [
+     [
+      1706.27,
+      -718.73,
+      -42.33
+     ],
+     [
+      0.0,
+      0.0,
+      -73.12
+     ]
+    ]
+   },
+   "start": [
+    -9947,
+    22420,
+    6039
+   ],
+   "landed": [
+    0.1,
+    188.9,
+    222.3
+   ],
+   "pathReach": 24527,
+   "pathTop": 6039,
+   "reach": 2351,
+   "jumps": [
+    {
+     "at": 6.2,
+     "distance": 1534
+    }
+   ],
+   "shots": [
+    {
+     "group": "Shot01_Opening",
+     "camera": "CameraActor_2",
+     "base": "SkeletalMeshActor_1",
+     "bone": null,
+     "start": 0.0,
+     "end": 6.2,
+     "reach": 2351,
+     "height": 462,
+     "lowest": 307,
+     "rides": false
+    },
+    {
+     "group": "Shot02_Landing",
+     "camera": "CameraActor_3",
+     "base": "SkeletalMeshActor_1",
+     "bone": null,
+     "start": 6.2,
+     "end": 11.3,
+     "reach": 1463,
+     "height": 1089,
+     "lowest": 595,
+     "rides": false
+    },
+    {
+     "group": "Shot03_Interior",
+     "camera": "CameraActor_1",
+     "base": "SkeletalMeshActor_2",
+     "bone": "apStagingArea",
+     "start": 11.3,
+     "end": 13.47,
+     "reach": 483,
+     "height": 353,
+     "lowest": 266,
+     "rides": true
+    },
+    {
+     "group": "Shot04_Exit",
+     "camera": "CameraActor_0",
+     "base": "SkeletalMeshActor_1",
+     "bone": null,
+     "start": 13.47,
+     "end": 17.87,
+     "reach": 903,
+     "height": 74,
+     "lowest": 61,
+     "rides": false
+    }
+   ],
+   "slots": [
+    "Soldier1",
+    "Soldier2",
+    "Soldier3",
+    "Soldier4",
+    "Mec1",
+    "Mec2"
+   ],
+   "mecs": true,
+   "soldiers": [
+    "Soldier1",
+    "Soldier2",
+    "Soldier3",
+    "Soldier4"
+   ],
+   "groups": [
+    "Actors",
+    "CabinLight_Fill",
+    "CabinLight_Key",
+    "Calibrator",
+    "Cameras",
+    "DebrisKickup",
+    "Dropship",
+    "Effects",
+    "Mec1",
+    "Mec2",
+    "OverheadLight",
+    "RearJets",
+    "Shot01_Opening",
+    "Shot02_Landing",
+    "Shot03_Interior",
+    "Shot04_Exit",
+    "Soldier1",
+    "Soldier2",
+    "Soldier3",
+    "Soldier4",
+    "Sparks1",
+    "Thruster_L",
+    "Thruster_R"
+   ],
+   "preview": {
+    "console": "DS4",
+    "action": "SeqAct_ActivateRemoteEvent_24",
+    "fires": "CIN_DS_StartPreview"
+   },
+   "path": [
+    [
+     -9947,
+     22420,
+     6039
+    ],
+    [
+     -7637,
+     18033,
+     5001
+    ],
+    [
+     -6328,
+     15613,
+     4393
+    ],
+    [
+     -4713,
+     12786,
+     3592
+    ],
+    [
+     -4021,
+     11617,
+     3237
+    ],
+    [
+     -2532,
+     9158,
+     2466
+    ],
+    [
+     -2108,
+     8445,
+     2258
+    ],
+    [
+     -1753,
+     7826,
+     2100
+    ],
+    [
+     -844,
+     6158,
+     1699
+    ],
+    [
+     -233,
+     5000,
+     1376
+    ],
+    [
+     74,
+     4388,
+     1224
+    ],
+    [
+     408,
+     3664,
+     1103
+    ],
+    [
+     738,
+     2744,
+     972
+    ],
+    [
+     -158,
+     1599,
+     482
+    ],
+    [
+     -39,
+     1033,
+     402
+    ],
+    [
+     -12,
+     862,
+     369
+    ],
+    [
+     3,
+     742,
+     329
+    ],
+    [
+     1,
+     467,
+     270
+    ],
+    [
+     0,
+     451,
+     255
+    ],
+    [
+     0,
+     439,
+     224
+    ],
+    [
+     0,
+     421,
+     211
+    ],
+    [
+     0,
+     406,
+     209
+    ],
+    [
+     0,
+     365,
+     228
+    ],
+    [
+     0,
+     285,
+     216
+    ],
+    [
+     0,
+     189,
+     222
+    ]
+   ],
+   "breaks": [
+    13
+   ]
+  },
+  {
+   "id": "05",
+   "event": "CIN_PlayDS_05",
+   "matinee": "SeqAct_Interp_6",
+   "comment": "5 Helicopter Shot",
+   "seconds": 7.43,
+   "touchdown": 7.4,
+   "anims": [
+    {
+     "start": -0.034458160400390625,
+     "anim": "Anim_Land_Street1",
+     "startOffset": 6.828338623046875,
+     "endOffset": 4.987356185913086,
+     "rate": 1.0,
+     "looping": false,
+     "reverse": false
+    }
+   ],
+   "calibrator": {
+    "keys": 1,
+    "at": [
+     [
+      1286.1,
+      -658.99,
+      0.0
+     ],
+     [
+      0.0,
+      0.0,
+      135.0
+     ]
+    ]
+   },
+   "dropship": {
+    "keys": 1,
+    "at": [
+     [
+      -117.5,
+      342.05,
+      28.05
+     ],
+     [
+      0.0,
+      0.0,
+      -90.0
+     ]
+    ]
+   },
+   "start": [
+    14814,
+    -3114,
+    3022
+   ],
+   "landed": [
+    -18.5,
+    245.3,
+    454.8
+   ],
+   "pathReach": 15137,
+   "pathTop": 3022,
+   "reach": 5972,
+   "jumps": [],
+   "shots": [
+    {
+     "group": "Cam08_Flyin",
+     "camera": "CameraActor_10",
+     "base": "SkeletalMeshActor_1",
+     "bone": null,
+     "start": 0.0,
+     "end": 7.43,
+     "reach": 5972,
+     "height": 2420,
+     "lowest": 449,
+     "rides": false
+    }
+   ],
+   "slots": [],
+   "mecs": false,
+   "soldiers": [],
+   "groups": [
+    "Actors",
+    "Calibrator",
+    "Cam08_Flyin",
+    "Cameras",
+    "Dropship",
+    "Effects",
+    "GroundDebris_L",
+    "GroundDebris_R",
+    "LeftFlare",
+    "Lights,Flares",
+    "OverheadLight",
+    "RearJets",
+    "RightFlare",
+    "Thruster_L",
+    "Thruster_R"
+   ],
+   "preview": {
+    "console": "DS5",
+    "action": "SeqAct_ActivateRemoteEvent_34",
+    "fires": "CIN_DS_StartPreview_NoSoldiers"
+   },
+   "path": [
+    [
+     14814,
+     -3114,
+     3022
+    ],
+    [
+     13255,
+     -1973,
+     2717
+    ],
+    [
+     11769,
+     -939,
+     2451
+    ],
+    [
+     10578,
+     -153,
+     2255
+    ],
+    [
+     9828,
+     314,
+     2138
+    ],
+    [
+     9291,
+     634,
+     2055
+    ],
+    [
+     8125,
+     1278,
+     1875
+    ],
+    [
+     7515,
+     1585,
+     1781
+    ],
+    [
+     7080,
+     1784,
+     1717
+    ],
+    [
+     6662,
+     1956,
+     1657
+    ],
+    [
+     6134,
+     2148,
+     1576
+    ],
+    [
+     5641,
+     2303,
+     1492
+    ],
+    [
+     5289,
+     2395,
+     1427
+    ],
+    [
+     4953,
+     2461,
+     1362
+    ],
+    [
+     4626,
+     2499,
+     1296
+    ],
+    [
+     4304,
+     2510,
+     1231
+    ],
+    [
+     3890,
+     2494,
+     1145
+    ],
+    [
+     3497,
+     2447,
+     1060
+    ],
+    [
+     3126,
+     2374,
+     979
+    ],
+    [
+     2783,
+     2280,
+     906
+    ],
+    [
+     2469,
+     2168,
+     844
+    ],
+    [
+     2187,
+     2044,
+     789
+    ],
+    [
+     1939,
+     1910,
+     743
+    ],
+    [
+     1614,
+     1704,
+     688
+    ],
+    [
+     1250,
+     1443,
+     630
+    ],
+    [
+     968,
+     1216,
+     591
+    ],
+    [
+     734,
+     1006,
+     563
+    ],
+    [
+     350,
+     596,
+     534
+    ],
+    [
+     221,
+     489,
+     511
+    ],
+    [
+     47,
+     339,
+     458
+    ],
+    [
+     -19,
+     245,
+     455
+    ]
+   ],
+   "breaks": []
+  },
+  {
+   "id": "06",
+   "event": "CIN_PlayDS_06",
+   "matinee": "SeqAct_Interp_4",
+   "comment": "6 Land from Left Rear Cam",
+   "seconds": 10.03,
+   "touchdown": 7.3,
+   "anims": [
+    {
+     "start": 0.03333299979567528,
+     "anim": "Anim_Land_Left",
+     "startOffset": 0.6933339834213257,
+     "endOffset": 0.0,
+     "rate": 1.2999999523162842,
+     "looping": false,
+     "reverse": false
+    }
+   ],
+   "calibrator": {
+    "keys": 1,
+    "at": [
+     [
+      344.0,
+      128.0,
+      0.0
+     ],
+     [
+      0.0,
+      0.0,
+      90.0
+     ]
+    ]
+   },
+   "dropship": {
+    "keys": 1,
+    "at": [
+     [
+      -117.5,
+      342.05,
+      0.0
+     ],
+     [
+      0.0,
+      0.0,
+      -90.0
+     ]
+    ]
+   },
+   "start": [
+    -2343,
+    1626,
+    1492
+   ],
+   "landed": [
+    2.0,
+    199.9,
+    222.3
+   ],
+   "pathReach": 2852,
+   "pathTop": 1492,
+   "reach": 1922,
+   "jumps": [],
+   "shots": [
+    {
+     "group": "Cam2_Rear",
+     "camera": "CameraActor_6",
+     "base": "SkeletalMeshActor_1",
+     "bone": null,
+     "start": 0.0,
+     "end": 10.03,
+     "reach": 1922,
+     "height": 347,
+     "lowest": 233,
+     "rides": false
+    }
+   ],
+   "slots": [
+    "Soldier1",
+    "Soldier2",
+    "Soldier3",
+    "Soldier4",
+    "Mec1",
+    "Mec2"
+   ],
+   "mecs": true,
+   "soldiers": [
+    "Soldier1",
+    "Soldier2",
+    "Soldier3",
+    "Soldier4"
+   ],
+   "groups": [
+    "Actors",
+    "CabinLight",
+    "CabinLightFill",
+    "Calibrator",
+    "Cam1_Front",
+    "Cam2_Rear",
+    "Cam3_Door",
+    "Cam4",
+    "Cam5",
+    "Cameras",
+    "Dropship",
+    "Effects",
+    "GroundDebris_L",
+    "GroundDebris_R",
+    "Mec1",
+    "Mec2",
+    "OverheadLight",
+    "RearJets",
+    "Soldier1",
+    "Soldier2",
+    "Soldier3",
+    "Soldier4",
+    "Thruster_L",
+    "Thruster_R"
+   ],
+   "preview": {
+    "console": "DS6",
+    "action": "SeqAct_ActivateRemoteEvent_123",
+    "fires": "CIN_DS_StartPreview"
+   },
+   "path": [
+    [
+     -2343,
+     1626,
+     1492
+    ],
+    [
+     -2069,
+     1542,
+     1287
+    ],
+    [
+     -1882,
+     1480,
+     1165
+    ],
+    [
+     -1708,
+     1418,
+     1063
+    ],
+    [
+     -1349,
+     1285,
+     869
+    ],
+    [
+     -1067,
+     1173,
+     722
+    ],
+    [
+     -851,
+     1076,
+     615
+    ],
+    [
+     -727,
+     1012,
+     560
+    ],
+    [
+     -617,
+     949,
+     520
+    ],
+    [
+     -499,
+     873,
+     488
+    ],
+    [
+     -313,
+     719,
+     452
+    ],
+    [
+     -235,
+     645,
+     444
+    ],
+    [
+     -167,
+     570,
+     442
+    ],
+    [
+     -36,
+     364,
+     461
+    ],
+    [
+     -22,
+     337,
+     441
+    ],
+    [
+     -14,
+     315,
+     404
+    ],
+    [
+     -1,
+     253,
+     211
+    ],
+    [
+     1,
+     240,
+     207
+    ],
+    [
+     2,
+     213,
+     228
+    ],
+    [
+     2,
+     200,
+     222
+    ]
+   ],
+   "breaks": []
+  },
+  {
+   "id": "07",
+   "event": "CIN_PlayDS_07",
+   "matinee": "SeqAct_Interp_5",
+   "comment": "3 Street",
+   "seconds": 11.07,
+   "touchdown": 8.2,
+   "anims": [
+    {
+     "start": 0.0,
+     "anim": "Anim_Land_Street1",
+     "startOffset": 17.43821907043457,
+     "endOffset": 0.0,
+     "rate": 1.0,
+     "looping": false,
+     "reverse": false
+    }
+   ],
+   "calibrator": {
+    "keys": 1,
+    "at": [
+     [
+      342.1,
+      117.01,
+      0.0
+     ],
+     [
+      0.0,
+      0.0,
+      90.0
+     ]
+    ]
+   },
+   "dropship": {
+    "keys": 2,
+    "at": [
+     [
+      -117.5,
+      342.05,
+      0.0
+     ],
+     [
+      0.0,
+      0.0,
+      -90.0
+     ]
+    ]
+   },
+   "start": [
+    -79,
+    1430,
+    428
+   ],
+   "landed": [
+    0.1,
+    189.0,
+    222.3
+   ],
+   "pathReach": 1432,
+   "pathTop": 428,
+   "reach": 1235,
+   "jumps": [],
+   "shots": [
+    {
+     "group": "Cam04_Close",
+     "camera": "CameraActor_3",
+     "base": "SkeletalMeshActor_1",
+     "bone": null,
+     "start": 0.0,
+     "end": 11.07,
+     "reach": 1235,
+     "height": 74,
+     "lowest": 6,
+     "rides": false
+    }
+   ],
+   "slots": [
+    "Soldier1",
+    "Soldier2",
+    "Soldier3",
+    "Soldier4",
+    "Mec1",
+    "Mec2"
+   ],
+   "mecs": true,
+   "soldiers": [
+    "Soldier1",
+    "Soldier2",
+    "Soldier3",
+    "Soldier4"
+   ],
+   "groups": [
+    "Actors",
+    "CabinLight",
+    "CabinLightFill",
+    "Calibrator",
+    "Cam04_Close",
+    "Cameras",
+    "Dropship",
+    "Effects",
+    "GroundDebris_L",
+    "GroundDebris_R",
+    "Mec1",
+    "Mec2",
+    "OverheadLight",
+    "RearJets",
+    "Soldier1",
+    "Soldier2",
+    "Soldier3",
+    "Soldier4",
+    "Sparks1",
+    "Thruster_L",
+    "Thruster_R"
+   ],
+   "preview": {
+    "console": "DS7",
+    "action": "SeqAct_ActivateRemoteEvent_143",
+    "fires": "CIN_DS_StartPreview"
+   },
+   "path": [
+    [
+     -79,
+     1430,
+     428
+    ],
+    [
+     -40,
+     1225,
+     379
+    ],
+    [
+     -21,
+     1046,
+     346
+    ],
+    [
+     1,
+     519,
+     286
+    ],
+    [
+     1,
+     463,
+     263
+    ],
+    [
+     1,
+     440,
+     222
+    ],
+    [
+     1,
+     422,
+     208
+    ],
+    [
+     2,
+     407,
+     206
+    ],
+    [
+     1,
+     363,
+     223
+    ],
+    [
+     -1,
+     324,
+     214
+    ],
+    [
+     0,
+     189,
+     222
+    ]
+   ],
+   "breaks": []
+  },
+  {
+   "id": "08",
+   "event": "CIN_PlayDS_08",
+   "matinee": "SeqAct_Interp_16",
+   "comment": "Highway Dropship Intro MEC",
+   "seconds": 7.73,
+   "touchdown": 3.87,
+   "anims": [
+    {
+     "start": 0.7666664123535156,
+     "anim": "Anim_Land_Straight1",
+     "startOffset": 6.600000381469727,
+     "endOffset": 0.0,
+     "rate": 1.0,
+     "looping": false,
+     "reverse": false
+    }
+   ],
+   "calibrator": {
+    "keys": 1,
+    "at": [
+     [
+      342.14,
+      116.78,
+      0.0
+     ],
+     [
+      0.0,
+      0.0,
+      90.0
+     ]
+    ]
+   },
+   "dropship": {
+    "keys": 1,
+    "at": [
+     [
+      -117.5,
+      342.05,
+      0.0
+     ],
+     [
+      0.0,
+      0.0,
+      -90.0
+     ]
+    ]
+   },
+   "start": [
+    0,
+    427,
+    214
+   ],
+   "landed": [
+    0.1,
+    188.8,
+    222.3
+   ],
+   "pathReach": 427,
+   "pathTop": 228,
+   "reach": 903,
+   "jumps": [],
+   "shots": [
+    {
+     "group": "Shot03_Interior",
+     "camera": "CameraActor_1",
+     "base": "SkeletalMeshActor_2",
+     "bone": "apStagingArea",
+     "start": 0.0,
+     "end": 3.07,
+     "reach": 496,
+     "height": 349,
+     "lowest": 243,
+     "rides": true
+    },
+    {
+     "group": "Shot04_Exit",
+     "camera": "CameraActor_0",
+     "base": "SkeletalMeshActor_1",
+     "bone": null,
+     "start": 3.07,
+     "end": 7.73,
+     "reach": 903,
+     "height": 74,
+     "lowest": 61,
+     "rides": false
+    }
+   ],
+   "slots": [
+    "Soldier1",
+    "Soldier2",
+    "Soldier3",
+    "Soldier4",
+    "Mec1",
+    "Mec2"
+   ],
+   "mecs": true,
+   "soldiers": [
+    "Soldier1",
+    "Soldier2",
+    "Soldier3",
+    "Soldier4"
+   ],
+   "groups": [
+    "Actors",
+    "CabinLight_Fill",
+    "CabinLight_Key",
+    "Calibrator",
+    "Cameras",
+    "Dropship",
+    "Effects",
+    "Lights,Flares",
+    "Mec1",
+    "Mec2",
+    "OverheadLight",
+    "RearJets",
+    "Shot03_Interior",
+    "Shot04_Exit",
+    "Soldier1",
+    "Soldier2",
+    "Soldier3",
+    "Soldier4",
+    "Sparks1"
+   ],
+   "preview": {
+    "console": "DS8",
+    "action": "SeqAct_ActivateRemoteEvent_157",
+    "fires": "CIN_DS_StartPreview"
+   },
+   "path": [
+    [
+     0,
+     427,
+     214
+    ],
+    [
+     0,
+     406,
+     209
+    ],
+    [
+     0,
+     365,
+     228
+    ],
+    [
+     0,
+     285,
+     216
+    ],
+    [
+     0,
+     189,
+     222
+    ]
+   ],
+   "breaks": []
+  },
+  {
+   "id": "Highway1",
+   "event": "CIN_PlayDS_Highway1",
+   "matinee": "SeqAct_Interp_0",
+   "comment": "Highway Dropship Intro MEC",
+   "seconds": 19.8,
+   "touchdown": 16.2,
+   "anims": [
+    {
+     "start": 2.3666670322418213,
+     "anim": "Anim_ApproachAndHover1",
+     "startOffset": 0.0,
+     "endOffset": 0.0,
+     "rate": 1.5,
+     "looping": false,
+     "reverse": false
+    },
+    {
+     "start": 8.133333206176758,
+     "anim": "Anim_Land_Straight1",
+     "startOffset": 1.6333329677581787,
+     "endOffset": 0.0,
+     "rate": 1.0,
+     "looping": false,
+     "reverse": false
+    }
+   ],
+   "calibrator": {
+    "keys": 1,
+    "at": [
+     [
+      342.14,
+      116.78,
+      0.0
+     ],
+     [
+      0.0,
+      0.0,
+      90.0
+     ]
+    ]
+   },
+   "dropship": {
+    "keys": 2,
+    "at": [
+     [
+      1701.2,
+      -798.57,
+      -110.02
+     ],
+     [
+      0.0,
+      0.0,
+      -73.12
+     ]
+    ]
+   },
+   "start": [
+    -9867,
+    22415,
+    5972
+   ],
+   "landed": [
+    0.1,
+    188.9,
+    222.3
+   ],
+   "pathReach": 24491,
+   "pathTop": 5972,
+   "reach": 2352,
+   "jumps": [
+    {
+     "at": 8.1333,
+     "distance": 1558
+    }
+   ],
+   "shots": [
+    {
+     "group": "Shot01_Opening",
+     "camera": "CameraActor_2",
+     "base": "SkeletalMeshActor_1",
+     "bone": null,
+     "start": 0.0,
+     "end": 8.13,
+     "reach": 2352,
+     "height": 463,
+     "lowest": 299,
+     "rides": false
+    },
+    {
+     "group": "Shot02_Landing",
+     "camera": "CameraActor_3",
+     "base": "SkeletalMeshActor_1",
+     "bone": null,
+     "start": 8.13,
+     "end": 13.23,
+     "reach": 1463,
+     "height": 1089,
+     "lowest": 595,
+     "rides": false
+    },
+    {
+     "group": "Shot03_Interior",
+     "camera": "CameraActor_1",
+     "base": "SkeletalMeshActor_2",
+     "bone": "apStagingArea",
+     "start": 13.23,
+     "end": 15.4,
+     "reach": 483,
+     "height": 356,
+     "lowest": 272,
+     "rides": true
+    },
+    {
+     "group": "Shot04_Exit",
+     "camera": "CameraActor_0",
+     "base": "SkeletalMeshActor_1",
+     "bone": null,
+     "start": 15.4,
+     "end": 19.8,
+     "reach": 903,
+     "height": 74,
+     "lowest": 61,
+     "rides": false
+    }
+   ],
+   "slots": [
+    "Soldier1",
+    "Soldier2",
+    "Soldier3",
+    "Soldier4",
+    "Mec1",
+    "Mec2"
+   ],
+   "mecs": true,
+   "soldiers": [
+    "Soldier1",
+    "Soldier2",
+    "Soldier3",
+    "Soldier4"
+   ],
+   "groups": [
+    "Actors",
+    "CabinLight_Fill",
+    "CabinLight_Key",
+    "Calibrator",
+    "Cameras",
+    "Dropship",
+    "Effects",
+    "Lights,Flares",
+    "Mec1",
+    "Mec2",
+    "OverheadLight",
+    "RainonSign",
+    "RearJets",
+    "Shot01_Opening",
+    "Shot02_Landing",
+    "Shot03_Interior",
+    "Shot04_Exit",
+    "Soldier1",
+    "Soldier2",
+    "Soldier3",
+    "Soldier4",
+    "Sparks1",
+    "Thruster_L",
+    "Thruster_R",
+    "WaterKickup",
+    "WaterTrails"
+   ],
+   "preview": {
+    "console": "DS_Highway1",
+    "action": "SeqAct_ActivateRemoteEvent_17",
+    "fires": "CIN_DS_StartPreview"
+   },
+   "path": [
+    [
+     -9867,
+     22415,
+     5972
+    ],
+    [
+     -7558,
+     18028,
+     4934
+    ],
+    [
+     -6876,
+     16754,
+     4622
+    ],
+    [
+     -6249,
+     15608,
+     4326
+    ],
+    [
+     -5400,
+     14108,
+     3909
+    ],
+    [
+     -4633,
+     12781,
+     3524
+    ],
+    [
+     -3941,
+     11612,
+     3169
+    ],
+    [
+     -2453,
+     9153,
+     2398
+    ],
+    [
+     -2028,
+     8440,
+     2191
+    ],
+    [
+     -1674,
+     7821,
+     2032
+    ],
+    [
+     -1198,
+     6953,
+     1831
+    ],
+    [
+     -764,
+     6152,
+     1631
+    ],
+    [
+     -154,
+     4995,
+     1308
+    ],
+    [
+     153,
+     4383,
+     1156
+    ],
+    [
+     328,
+     4021,
+     1088
+    ],
+    [
+     488,
+     3659,
+     1035
+    ],
+    [
+     741,
+     2936,
+     943
+    ],
+    [
+     818,
+     2739,
+     904
+    ],
+    [
+     -158,
+     1599,
+     482
+    ],
+    [
+     -39,
+     1033,
+     402
+    ],
+    [
+     -12,
+     862,
+     369
+    ],
+    [
+     3,
+     742,
+     329
+    ],
+    [
+     1,
+     467,
+     270
+    ],
+    [
+     0,
+     451,
+     255
+    ],
+    [
+     0,
+     439,
+     224
+    ],
+    [
+     0,
+     421,
+     211
+    ],
+    [
+     0,
+     406,
+     209
+    ],
+    [
+     0,
+     365,
+     228
+    ],
+    [
+     0,
+     285,
+     216
+    ],
+    [
+     0,
+     189,
+     222
+    ]
+   ],
+   "breaks": [
+    18
+   ]
+  }
+ ],
+ "places": [
+  {
+   "action": "SeqAct_SetLocation_1",
+   "export": 2881,
+   "comment": "URB_Trainyard",
+   "location": [
+    3233.96,
+    -2602.52,
+    0.0
+   ],
+   "yaw": 8195,
+   "cases": [
+    {
+     "map": "URB_Trainyard",
+     "group": null
+    }
+   ],
+   "event": "SeqAct_ActivateRemoteEvent_12",
+   "eventExport": 2718,
+   "eventName": "CIN_PlayDS_04",
+   "eventNameAt": 28,
+   "eventNameFirst": true,
+   "eventComment": " ",
+   "eventIncoming": [
+    "SeqAct_SetLocation_1"
+   ]
+  },
+  {
+   "action": "SeqAct_SetLocation_10",
+   "export": 2882,
+   "comment": "URB_PoliceStation",
+   "location": [
+    2466.07,
+    -3040.75,
+    0.0
+   ],
+   "yaw": 3551,
+   "cases": [
+    {
+     "map": "URB_PoliceStation",
+     "group": null
+    }
+   ],
+   "event": "SeqAct_ActivateRemoteEvent_48",
+   "eventExport": 2791,
+   "eventName": "CIN_PlayDS_08",
+   "eventNameAt": 28,
+   "eventNameFirst": true,
+   "eventComment": " ",
+   "eventIncoming": [
+    "SeqAct_SetLocation_10"
+   ]
+  },
+  {
+   "action": "SeqAct_SetLocation_101",
+   "export": 2883,
+   "comment": "CSmallScout_Roadhouse_1",
+   "location": [
+    -2878.51,
+    -1087.96,
+    0.0
+   ],
+   "yaw": -4092,
+   "cases": [
+    {
+     "map": "CSmallScout_Roadhouse",
+     "group": 1
+    },
+    {
+     "map": "CSmallScout_Roadhouse",
+     "group": 2
+    }
+   ],
+   "event": "SeqAct_ActivateRemoteEvent_32",
+   "eventExport": 2777,
+   "eventName": "CIN_PlayDS_02",
+   "eventNameAt": 28,
+   "eventNameFirst": true,
+   "eventComment": "",
+   "eventIncoming": [
+    "SeqAct_SetLocation_101"
+   ]
+  },
+  {
+   "action": "SeqAct_SetLocation_11",
+   "export": 2884,
+   "comment": "URB_MilitaryAmmo",
+   "location": [
+    3760.0,
+    -2612.0,
+    0.0
+   ],
+   "yaw": 8192,
+   "cases": [
+    {
+     "map": "URB_MilitaryAmmo",
+     "group": null
+    }
+   ],
+   "event": "SeqAct_ActivateRemoteEvent_33",
+   "eventExport": 2778,
+   "eventName": "CIN_PlayDS_08",
+   "eventNameAt": 28,
+   "eventNameFirst": true,
+   "eventComment": "",
+   "eventIncoming": [
+    "SeqAct_SetLocation_11"
+   ]
+  },
+  {
+   "action": "SeqAct_SetLocation_116",
+   "export": 2885,
+   "comment": "URB_Boulevard_Euro",
+   "location": [
+    3716.0,
+    -299.0,
+    0.0
+   ],
+   "yaw": 9830,
+   "cases": [
+    {
+     "map": "URB_Boulevard_Euro",
+     "group": null
+    }
+   ],
+   "event": "SeqAct_ActivateRemoteEvent_107",
+   "eventExport": 2708,
+   "eventName": "CIN_PlayDS_06",
+   "eventNameAt": 28,
+   "eventNameFirst": true,
+   "eventComment": "",
+   "eventIncoming": [
+    "SeqAct_SetLocation_116"
+   ]
+  },
+  {
+   "action": "SeqAct_SetLocation_118",
+   "export": 2886,
+   "comment": "URB_PierA_Asian",
+   "location": [
+    456.0,
+    -4032.0,
+    1.0
+   ],
+   "yaw": 2084,
+   "cases": [
+    {
+     "map": "Act2_Pier_Asian",
+     "group": null
+    },
+    {
+     "map": "URB_PierA_Asian",
+     "group": null
+    }
+   ],
+   "event": "SeqAct_ActivateRemoteEvent_109",
+   "eventExport": 2709,
+   "eventName": "CIN_PlayDS_08",
+   "eventNameAt": 28,
+   "eventNameFirst": true,
+   "eventComment": "",
+   "eventIncoming": [
+    "SeqAct_SetLocation_118"
+   ]
+  },
+  {
+   "action": "SeqAct_SetLocation_119",
+   "export": 2887,
+   "comment": "COverseer_Stonewall",
+   "location": [
+    110.61,
+    -6544.53,
+    0.0
+   ],
+   "yaw": -347,
+   "cases": [
+    {
+     "map": "CLrgScout_Stonewall",
+     "group": 0
+    },
+    {
+     "map": "COverseer_Stonewall",
+     "group": 0
+    }
+   ],
+   "event": "SeqAct_ActivateRemoteEvent_102",
+   "eventExport": 2706,
+   "eventName": "CIN_PlayDS_08",
+   "eventNameAt": 28,
+   "eventNameFirst": true,
+   "eventComment": "",
+   "eventIncoming": [
+    "SeqAct_SetLocation_119"
+   ]
+  },
+  {
+   "action": "SeqAct_SetLocation_120",
+   "export": 2888,
+   "comment": "COverseer_Stonewall",
+   "location": [
+    3535.71,
+    -6312.09,
+    0.0
+   ],
+   "yaw": -92,
+   "cases": [
+    {
+     "map": "CLrgScout_Stonewall",
+     "group": 1
+    },
+    {
+     "map": "COverseer_Stonewall",
+     "group": 1
+    }
+   ],
+   "event": "SeqAct_ActivateRemoteEvent_103",
+   "eventExport": 2707,
+   "eventName": "CIN_PlayDS_01",
+   "eventNameAt": 28,
+   "eventNameFirst": true,
+   "eventComment": "",
+   "eventIncoming": [
+    "SeqAct_SetLocation_120"
+   ]
+  },
+  {
+   "action": "SeqAct_SetLocation_121",
+   "export": 2889,
+   "comment": "COverseer_Stonewall",
+   "location": [
+    3937.54,
+    2829.73,
+    0.0
+   ],
+   "yaw": 30916,
+   "cases": [
+    {
+     "map": "CLrgScout_Stonewall",
+     "group": 2
+    },
+    {
+     "map": "COverseer_Stonewall",
+     "group": 2
+    }
+   ],
+   "event": "SeqAct_ActivateRemoteEvent_78",
+   "eventExport": 2818,
+   "eventName": "CIN_PlayDS_07",
+   "eventNameAt": 28,
+   "eventNameFirst": true,
+   "eventComment": "",
+   "eventIncoming": [
+    "SeqAct_SetLocation_121"
+   ]
+  },
+  {
+   "action": "SeqAct_SetLocation_122",
+   "export": 2890,
+   "comment": "LLrgScout_Hillside",
+   "location": [
+    955.8,
+    -6352.26,
+    192.0
+   ],
+   "yaw": 5088,
+   "cases": [
+    {
+     "map": "LLrgScout_Hillside",
+     "group": 2
+    }
+   ],
+   "event": "SeqAct_ActivateRemoteEvent_79",
+   "eventExport": 2819,
+   "eventName": "CIN_PlayDS_01",
+   "eventNameAt": 28,
+   "eventNameFirst": true,
+   "eventComment": "",
+   "eventIncoming": [
+    "SeqAct_SetLocation_122"
+   ]
+  },
+  {
+   "action": "SeqAct_SetLocation_123",
+   "export": 2891,
+   "comment": "LLrgScout_Hillside",
+   "location": [
+    -1776.0,
+    -6464.0,
+    192.0
+   ],
+   "yaw": null,
+   "cases": [
+    {
+     "map": "LLrgScout_Hillside",
+     "group": 1
+    }
+   ],
+   "event": "SeqAct_ActivateRemoteEvent_100",
+   "eventExport": 2704,
+   "eventName": "CIN_PlayDS_06",
+   "eventNameAt": 28,
+   "eventNameFirst": true,
+   "eventComment": "",
+   "eventIncoming": [
+    "SeqAct_SetLocation_123"
+   ]
+  },
+  {
+   "action": "SeqAct_SetLocation_124",
+   "export": 2892,
+   "comment": "LLrgScout_Hillside",
+   "location": [
+    2775.16,
+    -570.83,
+    196.22
+   ],
+   "yaw": 17632,
+   "cases": [
+    {
+     "map": "LLrgScout_Hillside",
+     "group": 0
+    }
+   ],
+   "event": "SeqAct_ActivateRemoteEvent_99",
+   "eventExport": 2841,
+   "eventName": "CIN_PlayDS_04",
+   "eventNameAt": 28,
+   "eventNameFirst": true,
+   "eventComment": "",
+   "eventIncoming": [
+    "SeqAct_SetLocation_124"
+   ]
+  },
+  {
+   "action": "SeqAct_SetLocation_125",
+   "export": 2893,
+   "comment": "CSmallScout_DirtRoad",
+   "location": [
+    3872.45,
+    1806.19,
+    -60.08
+   ],
+   "yaw": 15588,
+   "cases": [
+    {
+     "map": "CSmallScout_DirtRoad",
+     "group": 0
+    }
+   ],
+   "event": "SeqAct_ActivateRemoteEvent_95",
+   "eventExport": 2837,
+   "eventName": "CIN_PlayDS_04",
+   "eventNameAt": 28,
+   "eventNameFirst": true,
+   "eventComment": "",
+   "eventIncoming": [
+    "SeqAct_SetLocation_125"
+   ]
+  },
+  {
+   "action": "SeqAct_SetLocation_126",
+   "export": 2894,
+   "comment": "CSmallScout_DirtRoad",
+   "location": [
+    229.91,
+    -4045.89,
+    3.14
+   ],
+   "yaw": -251,
+   "cases": [
+    {
+     "map": "CSmallScout_DirtRoad",
+     "group": 1
+    }
+   ],
+   "event": "SeqAct_ActivateRemoteEvent_96",
+   "eventExport": 2838,
+   "eventName": "CIN_PlayDS_01",
+   "eventNameAt": 28,
+   "eventNameFirst": true,
+   "eventComment": "",
+   "eventIncoming": [
+    "SeqAct_SetLocation_126"
+   ]
+  },
+  {
+   "action": "SeqAct_SetLocation_127",
+   "export": 2895,
+   "comment": "CSmallScout_DirtRoad",
+   "location": [
+    2350.05,
+    -3917.65,
+    67.13
+   ],
+   "yaw": 868,
+   "cases": [
+    {
+     "map": "CSmallScout_DirtRoad",
+     "group": 2
+    }
+   ],
+   "event": "SeqAct_ActivateRemoteEvent_81",
+   "eventExport": 2822,
+   "eventName": "CIN_PlayDS_01",
+   "eventNameAt": 28,
+   "eventNameFirst": true,
+   "eventComment": "Needs Hiden",
+   "eventIncoming": [
+    "SeqAct_SetLocation_127"
+   ]
+  },
+  {
+   "action": "SeqAct_SetLocation_128",
+   "export": 2896,
+   "comment": "CSmallScout_Badlands",
+   "location": [
+    -2453.44,
+    6406.17,
+    192.0
+   ],
+   "yaw": 28619,
+   "cases": [
+    {
+     "map": "CSmallScout_Badlands",
+     "group": 2
+    }
+   ],
+   "event": "SeqAct_ActivateRemoteEvent_83",
+   "eventExport": 2824,
+   "eventName": "CIN_PlayDS_06",
+   "eventNameAt": 28,
+   "eventNameFirst": true,
+   "eventComment": "",
+   "eventIncoming": [
+    "SeqAct_SetLocation_128"
+   ]
+  },
+  {
+   "action": "SeqAct_SetLocation_129",
+   "export": 2897,
+   "comment": "CSmallScout_Badlands",
+   "location": [
+    -1344.71,
+    1153.31,
+    192.0
+   ],
+   "yaw": 13156,
+   "cases": [
+    {
+     "map": "CSmallScout_Badlands",
+     "group": 1
+    }
+   ],
+   "event": "SeqAct_ActivateRemoteEvent_91",
+   "eventExport": 2833,
+   "eventName": "CIN_PlayDS_06",
+   "eventNameAt": 28,
+   "eventNameFirst": true,
+   "eventComment": "",
+   "eventIncoming": [
+    "SeqAct_SetLocation_129"
+   ]
+  },
+  {
+   "action": "SeqAct_SetLocation_13",
+   "export": 2898,
+   "comment": "DLC2_3_Furies",
+   "location": [
+    4065.0,
+    417.0,
+    0.0
+   ],
+   "yaw": 23312,
+   "cases": [
+    {
+     "map": "DLC2_3_Furies",
+     "group": null
+    }
+   ],
+   "event": "SeqAct_ActivateRemoteEvent_11",
+   "eventExport": 2710,
+   "eventName": "CIN_PlayDS_04",
+   "eventNameAt": 28,
+   "eventNameFirst": true,
+   "eventComment": "",
+   "eventIncoming": [
+    "SeqAct_SetLocation_13"
+   ]
+  },
+  {
+   "action": "SeqAct_SetLocation_130",
+   "export": 2899,
+   "comment": "CSmallScout_Badlands",
+   "location": [
+    -8483.28,
+    -3246.2,
+    192.01
+   ],
+   "yaw": -5472,
+   "cases": [
+    {
+     "map": "CSmallScout_Badlands",
+     "group": 0
+    }
+   ],
+   "event": "SeqAct_ActivateRemoteEvent_85",
+   "eventExport": 2826,
+   "eventName": "CIN_PlayDS_02",
+   "eventNameAt": 28,
+   "eventNameFirst": true,
+   "eventComment": "",
+   "eventIncoming": [
+    "SeqAct_SetLocation_130"
+   ]
+  },
+  {
+   "action": "SeqAct_SetLocation_131",
+   "export": 2900,
+   "comment": "CSmallScout_Marshlands",
+   "location": [
+    4576.0,
+    3360.0,
+    0.0
+   ],
+   "yaw": 16384,
+   "cases": [
+    {
+     "map": "CSmallScout_Marshlands",
+     "group": 2
+    }
+   ],
+   "event": "SeqAct_ActivateRemoteEvent_92",
+   "eventExport": 2834,
+   "eventName": "CIN_PlayDS_02",
+   "eventNameAt": 28,
+   "eventNameFirst": true,
+   "eventComment": "",
+   "eventIncoming": [
+    "SeqAct_SetLocation_131"
+   ]
+  },
+  {
+   "action": "SeqAct_SetLocation_132",
+   "export": 2901,
+   "comment": "CSmallScout_Marshlands",
+   "location": [
+    -1440.0,
+    -3456.0,
+    -0.28
+   ],
+   "yaw": null,
+   "cases": [
+    {
+     "map": "CSmallScout_Marshlands",
+     "group": 0
+    }
+   ],
+   "event": "SeqAct_ActivateRemoteEvent_93",
+   "eventExport": 2835,
+   "eventName": "CIN_PlayDS_06",
+   "eventNameAt": 28,
+   "eventNameFirst": true,
+   "eventComment": " ",
+   "eventIncoming": [
+    "SeqAct_SetLocation_132"
+   ]
+  },
+  {
+   "action": "SeqAct_SetLocation_133",
+   "export": 2902,
+   "comment": "CSmallScout_Marshlands",
+   "location": [
+    4400.0,
+    -1088.0,
+    12.29
+   ],
+   "yaw": 16384,
+   "cases": [
+    {
+     "map": "CSmallScout_Marshlands",
+     "group": 1
+    }
+   ],
+   "event": "SeqAct_ActivateRemoteEvent_94",
+   "eventExport": 2836,
+   "eventName": "CIN_PlayDS_06",
+   "eventNameAt": 28,
+   "eventNameFirst": true,
+   "eventComment": " ",
+   "eventIncoming": [
+    "SeqAct_SetLocation_133"
+   ]
+  },
+  {
+   "action": "SeqAct_SetLocation_134",
+   "export": 2903,
+   "comment": "CSmallScout_Quagmire",
+   "location": [
+    3046.3,
+    5737.3,
+    0.0
+   ],
+   "yaw": -32764,
+   "cases": [
+    {
+     "map": "CSmallScout_Quagmire",
+     "group": 2
+    }
+   ],
+   "event": "SeqAct_ActivateRemoteEvent_136",
+   "eventExport": 2732,
+   "eventName": "CIN_PlayDS_08",
+   "eventNameAt": 28,
+   "eventNameFirst": true,
+   "eventComment": "",
+   "eventIncoming": [
+    "SeqAct_SetLocation_134"
+   ]
+  },
+  {
+   "action": "SeqAct_SetLocation_135",
+   "export": 2904,
+   "comment": "CSmallScout_Quagmire",
+   "location": [
+    4618.61,
+    1281.55,
+    76.29
+   ],
+   "yaw": 16384,
+   "cases": [
+    {
+     "map": "CSmallScout_Quagmire",
+     "group": 1
+    }
+   ],
+   "event": "SeqAct_ActivateRemoteEvent_84",
+   "eventExport": 2825,
+   "eventName": "CIN_PlayDS_01",
+   "eventNameAt": 28,
+   "eventNameFirst": true,
+   "eventComment": "",
+   "eventIncoming": [
+    "SeqAct_SetLocation_135"
+   ]
+  },
+  {
+   "action": "SeqAct_SetLocation_136",
+   "export": 2905,
+   "comment": "CSmallScout_Quagmire",
+   "location": [
+    -576.0,
+    -3456.0,
+    -0.28
+   ],
+   "yaw": null,
+   "cases": [
+    {
+     "map": "CSmallScout_Quagmire",
+     "group": 0
+    }
+   ],
+   "event": "SeqAct_ActivateRemoteEvent_130",
+   "eventExport": 2726,
+   "eventName": "CIN_PlayDS_06",
+   "eventNameAt": 28,
+   "eventNameFirst": true,
+   "eventComment": "",
+   "eventIncoming": [
+    "SeqAct_SetLocation_136"
+   ]
+  },
+  {
+   "action": "SeqAct_SetLocation_137",
+   "export": 2906,
+   "comment": "CSupplyShip_Wildfire",
+   "location": [
+    1.02,
+    -5374.92,
+    126.59
+   ],
+   "yaw": 3,
+   "cases": [
+    {
+     "map": "CSupplyShip_Wildfire",
+     "group": 0
+    }
+   ],
+   "event": "SeqAct_ActivateRemoteEvent_134",
+   "eventExport": 2730,
+   "eventName": "CIN_PlayDS_04",
+   "eventNameAt": 28,
+   "eventNameFirst": true,
+   "eventComment": "",
+   "eventIncoming": [
+    "SeqAct_SetLocation_137"
+   ]
+  },
+  {
+   "action": "SeqAct_SetLocation_138",
+   "export": 2907,
+   "comment": "CSupplyShip_Wildfire",
+   "location": [
+    -5374.92,
+    3166.98,
+    64.68
+   ],
+   "yaw": -16380,
+   "cases": [
+    {
+     "map": "CSupplyShip_Wildfire",
+     "group": 2
+    }
+   ],
+   "event": "SeqAct_ActivateRemoteEvent_90",
+   "eventExport": 2832,
+   "eventName": "CIN_PlayDS_08",
+   "eventNameAt": 28,
+   "eventNameFirst": true,
+   "eventComment": "",
+   "eventIncoming": [
+    "SeqAct_SetLocation_138"
+   ]
+  },
+  {
+   "action": "SeqAct_SetLocation_139",
+   "export": 2908,
+   "comment": "CSupplyShip_Wildfire",
+   "location": [
+    4794.5,
+    -1485.7,
+    64.0
+   ],
+   "yaw": 17951,
+   "cases": [
+    {
+     "map": "CSupplyShip_Wildfire",
+     "group": 1
+    }
+   ],
+   "event": "SeqAct_ActivateRemoteEvent_87",
+   "eventExport": 2828,
+   "eventName": "CIN_PlayDS_04",
+   "eventNameAt": 28,
+   "eventNameFirst": true,
+   "eventComment": "",
+   "eventIncoming": [
+    "SeqAct_SetLocation_139"
+   ]
+  },
+  {
+   "action": "SeqAct_SetLocation_141",
+   "export": 2909,
+   "comment": "CSupplyShip_OverlookA",
+   "location": [
+    5395.15,
+    -5356.55,
+    256.0
+   ],
+   "yaw": 2435,
+   "cases": [
+    {
+     "map": "CSupplyShip_OverlookA",
+     "group": 0
+    }
+   ],
+   "event": "SeqAct_ActivateRemoteEvent_88",
+   "eventExport": 2829,
+   "eventName": "CIN_PlayDS_01",
+   "eventNameAt": 28,
+   "eventNameFirst": true,
+   "eventComment": "",
+   "eventIncoming": [
+    "SeqAct_SetLocation_141"
+   ]
+  },
+  {
+   "action": "SeqAct_SetLocation_142",
+   "export": 2910,
+   "comment": "CSupplyShip_OverlookA",
+   "location": [
+    -4318.92,
+    -865.02,
+    96.0
+   ],
+   "yaw": -16380,
+   "cases": [
+    {
+     "map": "CSupplyShip_OverlookA",
+     "group": 1
+    },
+    {
+     "map": "CSupplyShip_OverlookA",
+     "group": 2
+    }
+   ],
+   "event": "SeqAct_ActivateRemoteEvent_133",
+   "eventExport": 2729,
+   "eventName": "CIN_PlayDS_01",
+   "eventNameAt": 28,
+   "eventNameFirst": true,
+   "eventComment": "",
+   "eventIncoming": [
+    "SeqAct_SetLocation_142"
+   ]
+  },
+  {
+   "action": "SeqAct_SetLocation_144",
+   "export": 2911,
+   "comment": "LSupplyShip_ForestGrove",
+   "location": [
+    4874.39,
+    2589.6,
+    7.39
+   ],
+   "yaw": 16387,
+   "cases": [
+    {
+     "map": "LSupplyShip_ForestGrove",
+     "group": 0
+    }
+   ],
+   "event": "SeqAct_ActivateRemoteEvent_132",
+   "eventExport": 2728,
+   "eventName": "CIN_PlayDS_01",
+   "eventNameAt": 28,
+   "eventNameFirst": true,
+   "eventComment": "",
+   "eventIncoming": [
+    "SeqAct_SetLocation_144"
+   ]
+  },
+  {
+   "action": "SeqAct_SetLocation_145",
+   "export": 2912,
+   "comment": "LSupplyShip_ForestGrove",
+   "location": [
+    -3602.5,
+    -587.84,
+    4.74
+   ],
+   "yaw": -16380,
+   "cases": [
+    {
+     "map": "LSupplyShip_ForestGrove",
+     "group": 1
+    },
+    {
+     "map": "LSupplyShip_ForestGrove",
+     "group": 2
+    }
+   ],
+   "event": "SeqAct_ActivateRemoteEvent_89",
+   "eventExport": 2830,
+   "eventName": "CIN_PlayDS_01",
+   "eventNameAt": 28,
+   "eventNameFirst": true,
+   "eventComment": "",
+   "eventIncoming": [
+    "SeqAct_SetLocation_145"
+   ]
+  },
+  {
+   "action": "SeqAct_SetLocation_146",
+   "export": 2913,
+   "comment": "LSmallScout_River",
+   "location": [
+    2431.09,
+    -10.63,
+    70.41
+   ],
+   "yaw": 16675,
+   "cases": [
+    {
+     "map": "LSmallScout_River",
+     "group": 0
+    }
+   ],
+   "event": "SeqAct_ActivateRemoteEvent_139",
+   "eventExport": 2735,
+   "eventName": "CIN_PlayDS_08",
+   "eventNameAt": 28,
+   "eventNameFirst": true,
+   "eventComment": "",
+   "eventIncoming": [
+    "SeqAct_SetLocation_146"
+   ]
+  },
+  {
+   "action": "SeqAct_SetLocation_147",
+   "export": 2914,
+   "comment": "LSmallScout_River",
+   "location": [
+    -191.73,
+    4981.41,
+    70.4
+   ],
+   "yaw": 33223,
+   "cases": [
+    {
+     "map": "LSmallScout_River",
+     "group": 1
+    }
+   ],
+   "event": "SeqAct_ActivateRemoteEvent_140",
+   "eventExport": 2737,
+   "eventName": "CIN_PlayDS_04",
+   "eventNameAt": 28,
+   "eventNameFirst": true,
+   "eventComment": "",
+   "eventIncoming": [
+    "SeqAct_SetLocation_147"
+   ]
+  },
+  {
+   "action": "SeqAct_SetLocation_148",
+   "export": 2915,
+   "comment": "LSmallScout_River",
+   "location": [
+    3261.15,
+    80.84,
+    69.91
+   ],
+   "yaw": 14339,
+   "cases": [
+    {
+     "map": "LSmallScout_River",
+     "group": 2
+    }
+   ],
+   "event": "SeqAct_ActivateRemoteEvent_135",
+   "eventExport": 2731,
+   "eventName": "CIN_PlayDS_08",
+   "eventNameAt": 28,
+   "eventNameFirst": true,
+   "eventComment": "",
+   "eventIncoming": [
+    "SeqAct_SetLocation_148"
+   ]
+  },
+  {
+   "action": "SeqAct_SetLocation_149",
+   "export": 2916,
+   "comment": "LSmallScout_Rivervalley",
+   "location": [
+    -4790.09,
+    -1800.71,
+    0.0
+   ],
+   "yaw": -13376,
+   "cases": [
+    {
+     "map": "LSmallScout_Rivervalley",
+     "group": 2
+    }
+   ],
+   "event": "SeqAct_ActivateRemoteEvent_122",
+   "eventExport": 2721,
+   "eventName": "CIN_PlayDS_01",
+   "eventNameAt": 28,
+   "eventNameFirst": true,
+   "eventComment": "",
+   "eventIncoming": [
+    "SeqAct_SetLocation_149"
+   ]
+  },
+  {
+   "action": "SeqAct_SetLocation_15",
+   "export": 2917,
+   "comment": "URB_CommercialRestaurant",
+   "location": [
+    3603.15,
+    -2966.69,
+    -12.49
+   ],
+   "yaw": 8130,
+   "cases": [
+    {
+     "map": "URB_CommercialRestaurant",
+     "group": null
+    }
+   ],
+   "event": "SeqAct_ActivateRemoteEvent_30",
+   "eventExport": 2775,
+   "eventName": "CIN_PlayDS_08",
+   "eventNameAt": 28,
+   "eventNameFirst": true,
+   "eventComment": "",
+   "eventIncoming": [
+    "SeqAct_SetLocation_15"
+   ]
+  },
+  {
+   "action": "SeqAct_SetLocation_150",
+   "export": 2918,
+   "comment": "LSmallScout_Rivervalley",
+   "location": [
+    -4793.94,
+    2795.07,
+    -0.0
+   ],
+   "yaw": -19072,
+   "cases": [
+    {
+     "map": "LSmallScout_Rivervalley",
+     "group": 1
+    }
+   ],
+   "event": "SeqAct_ActivateRemoteEvent_142",
+   "eventExport": 2739,
+   "eventName": "CIN_PlayDS_01",
+   "eventNameAt": 28,
+   "eventNameFirst": true,
+   "eventComment": "",
+   "eventIncoming": [
+    "SeqAct_SetLocation_150"
+   ]
+  },
+  {
+   "action": "SeqAct_SetLocation_151",
+   "export": 2919,
+   "comment": "LSmallScout_Rivervalley",
+   "location": [
+    6773.65,
+    123.05,
+    0.0
+   ],
+   "yaw": 17088,
+   "cases": [
+    {
+     "map": "LSmallScout_Rivervalley",
+     "group": 0
+    }
+   ],
+   "event": "SeqAct_ActivateRemoteEvent_141",
+   "eventExport": 2738,
+   "eventName": "CIN_PlayDS_08",
+   "eventNameAt": 28,
+   "eventNameFirst": true,
+   "eventComment": "",
+   "eventIncoming": [
+    "SeqAct_SetLocation_151"
+   ]
+  },
+  {
+   "action": "SeqAct_SetLocation_152",
+   "export": 2920,
+   "comment": "LLrgScout_CreepyForest",
+   "location": [
+    4322.04,
+    -4580.93,
+    137.34
+   ],
+   "yaw": 8159,
+   "cases": [
+    {
+     "map": "LLrgScout_CreepyForest",
+     "group": 2
+    }
+   ],
+   "event": "SeqAct_ActivateRemoteEvent_80",
+   "eventExport": 2821,
+   "eventName": "CIN_PlayDS_06",
+   "eventNameAt": 28,
+   "eventNameFirst": true,
+   "eventComment": "",
+   "eventIncoming": [
+    "SeqAct_SetLocation_152"
+   ]
+  },
+  {
+   "action": "SeqAct_SetLocation_153",
+   "export": 2921,
+   "comment": "LLrgScout_CreepyForest",
+   "location": [
+    2027.93,
+    -4808.53,
+    64.0
+   ],
+   "yaw": -127,
+   "cases": [
+    {
+     "map": "LLrgScout_CreepyForest",
+     "group": 0
+    }
+   ],
+   "event": "SeqAct_ActivateRemoteEvent_98",
+   "eventExport": 2840,
+   "eventName": "CIN_PlayDS_08",
+   "eventNameAt": 28,
+   "eventNameFirst": true,
+   "eventComment": "",
+   "eventIncoming": [
+    "SeqAct_SetLocation_153"
+   ]
+  },
+  {
+   "action": "SeqAct_SetLocation_155",
+   "export": 2922,
+   "comment": "URB_OfficePaper",
+   "location": [
+    2570.0,
+    -3479.0,
+    0.0
+   ],
+   "yaw": 8192,
+   "cases": [
+    {
+     "map": "URB_OfficePaper",
+     "group": null
+    }
+   ],
+   "event": "SeqAct_ActivateRemoteEvent_49",
+   "eventExport": 2792,
+   "eventName": "CIN_PlayDS_08",
+   "eventNameAt": 28,
+   "eventNameFirst": true,
+   "eventComment": " ",
+   "eventIncoming": [
+    "SeqAct_SetLocation_155"
+   ]
+  },
+  {
+   "action": "SeqAct_SetLocation_17",
+   "export": 2923,
+   "comment": "URB_ConvienienceStore_Terror",
+   "location": [
+    2930.83,
+    -2716.71,
+    3.45
+   ],
+   "yaw": 8372,
+   "cases": [
+    {
+     "map": "URB_ConvienienceStore_Terror",
+     "group": null
+    }
+   ],
+   "event": "SeqAct_ActivateRemoteEvent_20",
+   "eventExport": 2763,
+   "eventName": "CIN_PlayDS_01",
+   "eventNameAt": 28,
+   "eventNameFirst": true,
+   "eventComment": "",
+   "eventIncoming": [
+    "SeqAct_SetLocation_17"
+   ]
+  },
+  {
+   "action": "SeqAct_SetLocation_18",
+   "export": 2924,
+   "comment": "URB_CommercialStreet_Terror",
+   "location": [
+    3348.32,
+    -1612.06,
+    -15.9
+   ],
+   "yaw": 11152,
+   "cases": [
+    {
+     "map": "URB_CommercialStreet_Terror",
+     "group": null
+    }
+   ],
+   "event": "SeqAct_ActivateRemoteEvent_56",
+   "eventExport": 2797,
+   "eventName": "CIN_PlayDS_07",
+   "eventNameAt": 28,
+   "eventNameFirst": true,
+   "eventComment": "",
+   "eventIncoming": [
+    "SeqAct_SetLocation_18"
+   ]
+  },
+  {
+   "action": "SeqAct_SetLocation_19",
+   "export": 2925,
+   "comment": "LAbductor_WindingStream",
+   "location": [
+    4142.95,
+    2283.53,
+    70.0
+   ],
+   "yaw": 16811,
+   "cases": [
+    {
+     "map": "LAbductor_WindingStream",
+     "group": 0
+    }
+   ],
+   "event": "SeqAct_ActivateRemoteEvent_60",
+   "eventExport": 2802,
+   "eventName": "CIN_PlayDS_07",
+   "eventNameAt": 28,
+   "eventNameFirst": true,
+   "eventComment": "",
+   "eventIncoming": [
+    "SeqAct_SetLocation_19"
+   ]
+  },
+  {
+   "action": "SeqAct_SetLocation_2",
+   "export": 2926,
+   "comment": "URB_TruckStop",
+   "location": [
+    4507.0,
+    -1717.0,
+    0.0
+   ],
+   "yaw": 17476,
+   "cases": [
+    {
+     "map": "URB_TruckStop",
+     "group": null
+    }
+   ],
+   "event": "SeqAct_ActivateRemoteEvent_22",
+   "eventExport": 2767,
+   "eventName": "CIN_PlayDS_01",
+   "eventNameAt": 28,
+   "eventNameFirst": true,
+   "eventComment": "",
+   "eventIncoming": [
+    "SeqAct_SetLocation_2"
+   ]
+  },
+  {
+   "action": "SeqAct_SetLocation_20",
+   "export": 2927,
+   "comment": "URB_IndustrialOffice",
+   "location": [
+    2666.0,
+    -3146.0,
+    0.0
+   ],
+   "yaw": 8192,
+   "cases": [
+    {
+     "map": "URB_IndustrialOffice",
+     "group": null
+    }
+   ],
+   "event": "SeqAct_ActivateRemoteEvent_41",
+   "eventExport": 2786,
+   "eventName": "CIN_PlayDS_04",
+   "eventNameAt": 28,
+   "eventNameFirst": true,
+   "eventComment": "",
+   "eventIncoming": [
+    "SeqAct_SetLocation_20"
+   ]
+  },
+  {
+   "action": "SeqAct_SetLocation_21",
+   "export": 2928,
+   "comment": "URB_LiquorStore",
+   "location": [
+    3088.19,
+    -2837.63,
+    -12.42
+   ],
+   "yaw": 8991,
+   "cases": [
+    {
+     "map": "URB_LiquorStore",
+     "group": null
+    }
+   ],
+   "event": "SeqAct_ActivateRemoteEvent_50",
+   "eventExport": 2794,
+   "eventName": "CIN_PlayDS_06",
+   "eventNameAt": 28,
+   "eventNameFirst": true,
+   "eventComment": "",
+   "eventIncoming": [
+    "SeqAct_SetLocation_21"
+   ]
+  },
+  {
+   "action": "SeqAct_SetLocation_22",
+   "export": 2929,
+   "comment": "URB_HighwayBridge",
+   "location": [
+    3991.58,
+    348.85,
+    196.0
+   ],
+   "yaw": 22207,
+   "cases": [
+    {
+     "map": "URB_HighwayBridge",
+     "group": null
+    }
+   ],
+   "event": "SeqAct_ActivateRemoteEvent_15",
+   "eventExport": 2747,
+   "eventName": "CIN_PlayDS_01",
+   "eventNameAt": 28,
+   "eventNameFirst": true,
+   "eventComment": "",
+   "eventIncoming": [
+    "SeqAct_SetLocation_22"
+   ]
+  },
+  {
+   "action": "SeqAct_SetLocation_23",
+   "export": 2930,
+   "comment": "URB_Highway1",
+   "location": [
+    1359.0,
+    -3100.0,
+    4.0
+   ],
+   "yaw": 3821,
+   "cases": [
+    {
+     "map": "URB_Highway1",
+     "group": null
+    }
+   ],
+   "event": "SeqAct_ActivateRemoteEvent_36",
+   "eventExport": 2780,
+   "eventName": "CIN_PlayDS_Highway1",
+   "eventNameAt": 28,
+   "eventNameFirst": true,
+   "eventComment": "",
+   "eventIncoming": [
+    "SeqAct_SetLocation_23"
+   ]
+  },
+  {
+   "action": "SeqAct_SetLocation_234",
+   "export": 2931,
+   "comment": "CAbductor_ScorchedEarth",
+   "location": [
+    672.65,
+    -4990.66,
+    8.7
+   ],
+   "yaw": 3260,
+   "cases": [
+    {
+     "map": "CAbductor_ScorchedEarth",
+     "group": 0
+    }
+   ],
+   "event": "SeqAct_ActivateRemoteEvent_214",
+   "eventExport": 2766,
+   "eventName": "CIN_PlayDS_06",
+   "eventNameAt": 28,
+   "eventNameFirst": true,
+   "eventComment": "",
+   "eventIncoming": [
+    "SeqAct_SetLocation_234"
+   ]
+  },
+  {
+   "action": "SeqAct_SetLocation_24",
+   "export": 2932,
+   "comment": "URB_FastFood",
+   "location": [
+    3584.0,
+    -888.0,
+    0.0
+   ],
+   "yaw": 9830,
+   "cases": [
+    {
+     "map": "URB_FastFood",
+     "group": null
+    }
+   ],
+   "event": "SeqAct_ActivateRemoteEvent_37",
+   "eventExport": 2781,
+   "eventName": "CIN_PlayDS_02",
+   "eventNameAt": 28,
+   "eventNameFirst": true,
+   "eventComment": "",
+   "eventIncoming": [
+    "SeqAct_SetLocation_24"
+   ]
+  },
+  {
+   "action": "SeqAct_SetLocation_25",
+   "export": 2933,
+   "comment": "URB_BarTerror",
+   "location": [
+    561.0,
+    -2681.92,
+    0.0
+   ],
+   "yaw": 191,
+   "cases": [
+    {
+     "map": "URB_Bar_Terror",
+     "group": null
+    }
+   ],
+   "event": "SeqAct_ActivateRemoteEvent_26",
+   "eventExport": 2771,
+   "eventName": "CIN_PlayDS_03",
+   "eventNameAt": 28,
+   "eventNameFirst": true,
+   "eventComment": "",
+   "eventIncoming": [
+    "SeqAct_SetLocation_25"
+   ]
+  },
+  {
+   "action": "SeqAct_SetLocation_26",
+   "export": 2934,
+   "comment": "URB_SlaughterhouseA",
+   "location": [
+    1652.75,
+    -2966.99,
+    -0.0
+   ],
+   "yaw": 4128,
+   "cases": [
+    {
+     "map": "URB_SlaughterhouseA",
+     "group": null
+    }
+   ],
+   "event": "SeqAct_ActivateRemoteEvent_39",
+   "eventExport": 2783,
+   "eventName": "CIN_PlayDS_07",
+   "eventNameAt": 28,
+   "eventNameFirst": true,
+   "eventComment": " ",
+   "eventIncoming": [
+    "SeqAct_SetLocation_26"
+   ]
+  },
+  {
+   "action": "SeqAct_SetLocation_27",
+   "export": 2935,
+   "comment": "URB_StreetOverpass",
+   "location": [
+    3278.83,
+    -1183.08,
+    0.0
+   ],
+   "yaw": 17412,
+   "cases": [
+    {
+     "map": "URB_StreetOverpass",
+     "group": null
+    }
+   ],
+   "event": "SeqAct_ActivateRemoteEvent_40",
+   "eventExport": 2785,
+   "eventName": "CIN_PlayDS_07",
+   "eventNameAt": 28,
+   "eventNameFirst": true,
+   "eventComment": " ",
+   "eventIncoming": [
+    "SeqAct_SetLocation_27"
+   ]
+  },
+  {
+   "action": "SeqAct_SetLocation_28",
+   "export": 2936,
+   "comment": "URB_HighwayFallen",
+   "location": [
+    337.67,
+    -4640.95,
+    447.0
+   ],
+   "yaw": 4704,
+   "cases": [
+    {
+     "map": "URB_HighwayFallen",
+     "group": null
+    }
+   ],
+   "event": "SeqAct_ActivateRemoteEvent_58",
+   "eventExport": 2799,
+   "eventName": "CIN_PlayDS_06",
+   "eventNameAt": 28,
+   "eventNameFirst": true,
+   "eventComment": "",
+   "eventIncoming": [
+    "SeqAct_SetLocation_28"
+   ]
+  },
+  {
+   "action": "SeqAct_SetLocation_29",
+   "export": 2937,
+   "comment": "URB_SmallCemetery",
+   "location": [
+    361.0,
+    -1337.0,
+    -16.0
+   ],
+   "yaw": -54249,
+   "cases": [
+    {
+     "map": "URB_SmallCemetery",
+     "group": null
+    }
+   ],
+   "event": "SeqAct_ActivateRemoteEvent_8",
+   "eventExport": 2820,
+   "eventName": "CIN_PlayDS_07",
+   "eventNameAt": 28,
+   "eventNameFirst": true,
+   "eventComment": " ",
+   "eventIncoming": [
+    "SeqAct_SetLocation_29"
+   ]
+  },
+  {
+   "action": "SeqAct_SetLocation_3",
+   "export": 2938,
+   "comment": "URB_RooftopsConst",
+   "location": [
+    1803.0,
+    141.99,
+    64.0
+   ],
+   "yaw": -36955,
+   "cases": [
+    {
+     "map": "URB_RooftopsConst",
+     "group": null
+    }
+   ],
+   "event": "SeqAct_ActivateRemoteEvent_54",
+   "eventExport": 2796,
+   "eventName": "CIN_PlayDS_06",
+   "eventNameAt": 28,
+   "eventNameFirst": true,
+   "eventComment": " ",
+   "eventIncoming": [
+    "SeqAct_SetLocation_3"
+   ]
+  },
+  {
+   "action": "SeqAct_SetLocation_30",
+   "export": 2939,
+   "comment": "URB_CommercialAlley_Terror",
+   "location": [
+    3261.04,
+    -1365.5,
+    0.0
+   ],
+   "yaw": 4740,
+   "cases": [
+    {
+     "map": "URB_CommercialAlley_Terror",
+     "group": null
+    }
+   ],
+   "event": "SeqAct_ActivateRemoteEvent_45",
+   "eventExport": 2790,
+   "eventName": "CIN_PlayDS_07",
+   "eventNameAt": 28,
+   "eventNameFirst": true,
+   "eventComment": "",
+   "eventIncoming": [
+    "SeqAct_SetLocation_30"
+   ]
+  },
+  {
+   "action": "SeqAct_SetLocation_34",
+   "export": 2940,
+   "comment": "URB_StreetHurricane_Terror",
+   "location": null,
+   "yaw": -54249,
+   "cases": [
+    {
+     "map": "URB_StreetHurricane_Terror",
+     "group": null
+    }
+   ],
+   "event": "SeqAct_ActivateRemoteEvent_42",
+   "eventExport": 2787,
+   "eventName": "CIN_PlayDS_01",
+   "eventNameAt": 28,
+   "eventNameFirst": true,
+   "eventComment": " ",
+   "eventIncoming": [
+    "SeqAct_SetLocation_34"
+   ]
+  },
+  {
+   "action": "SeqAct_SetLocation_35",
+   "export": 2941,
+   "comment": "URB_HighwayConstruction",
+   "location": [
+    963.0,
+    -3881.0,
+    0.0
+   ],
+   "yaw": 6371,
+   "cases": [
+    {
+     "map": "URB_HighwayConstruction",
+     "group": null
+    }
+   ],
+   "event": "SeqAct_ActivateRemoteEvent_16",
+   "eventExport": 2757,
+   "eventName": "CIN_PlayDS_01",
+   "eventNameAt": 28,
+   "eventNameFirst": true,
+   "eventComment": "",
+   "eventIncoming": [
+    "SeqAct_SetLocation_35"
+   ]
+  },
+  {
+   "action": "SeqAct_SetLocation_36",
+   "export": 2942,
+   "comment": "CBattleship_02",
+   "location": [
+    2441.02,
+    -7711.04,
+    192.0
+   ],
+   "yaw": 3076,
+   "cases": [
+    {
+     "map": "CBattleship_02",
+     "group": 0
+    }
+   ],
+   "event": "SeqAct_ActivateRemoteEvent_119",
+   "eventExport": 2717,
+   "eventName": "CIN_PlayDS_07",
+   "eventNameAt": 28,
+   "eventNameFirst": true,
+   "eventComment": "",
+   "eventIncoming": [
+    "SeqAct_SetLocation_36"
+   ]
+  },
+  {
+   "action": "SeqAct_SetLocation_37",
+   "export": 2943,
+   "comment": "CLrgScout_DeepWoods",
+   "location": [
+    1408.12,
+    922.61,
+    -0.56
+   ],
+   "yaw": 29028,
+   "cases": [
+    {
+     "map": "CLrgScout_DeepWoods",
+     "group": 1
+    },
+    {
+     "map": "COverseer_DeepWoods",
+     "group": 1
+    }
+   ],
+   "event": "SeqAct_ActivateRemoteEvent_111",
+   "eventExport": 2711,
+   "eventName": "CIN_PlayDS_08",
+   "eventNameAt": 28,
+   "eventNameFirst": true,
+   "eventComment": "",
+   "eventIncoming": [
+    "SeqAct_SetLocation_37"
+   ]
+  },
+  {
+   "action": "SeqAct_SetLocation_38",
+   "export": 2944,
+   "comment": "CAbductor_Cliffside0",
+   "location": [
+    4281.87,
+    13.12,
+    0.5
+   ],
+   "yaw": 15876,
+   "cases": [
+    {
+     "map": "CAbductor_Cliffside",
+     "group": 0
+    }
+   ],
+   "event": "SeqAct_ActivateRemoteEvent_73",
+   "eventExport": 2814,
+   "eventName": "CIN_PlayDS_02",
+   "eventNameAt": 28,
+   "eventNameFirst": true,
+   "eventComment": "",
+   "eventIncoming": [
+    "SeqAct_SetLocation_38"
+   ]
+  },
+  {
+   "action": "SeqAct_SetLocation_39",
+   "export": 2945,
+   "comment": "CAbductor_Cliffside1",
+   "location": [
+    550.98,
+    4132.46,
+    297.0
+   ],
+   "yaw": -32764,
+   "cases": [
+    {
+     "map": "CAbductor_Cliffside",
+     "group": 1
+    },
+    {
+     "map": "CAbductor_Cliffside",
+     "group": 2
+    }
+   ],
+   "event": "SeqAct_ActivateRemoteEvent_59",
+   "eventExport": 2800,
+   "eventName": "CIN_PlayDS_03",
+   "eventNameAt": 28,
+   "eventNameFirst": true,
+   "eventComment": "",
+   "eventIncoming": [
+    "SeqAct_SetLocation_39"
+   ]
+  },
+  {
+   "action": "SeqAct_SetLocation_40",
+   "export": 2946,
+   "comment": "LAbductor_WindingStream",
+   "location": [
+    4071.23,
+    -1199.22,
+    65.26
+   ],
+   "yaw": 12828,
+   "cases": [
+    {
+     "map": "LAbductor_WindingStream",
+     "group": 2
+    }
+   ],
+   "event": "SeqAct_ActivateRemoteEvent_115",
+   "eventExport": 2713,
+   "eventName": "CIN_PlayDS_01",
+   "eventNameAt": 28,
+   "eventNameFirst": true,
+   "eventComment": "",
+   "eventIncoming": [
+    "SeqAct_SetLocation_40"
+   ]
+  },
+  {
+   "action": "SeqAct_SetLocation_41",
+   "export": 2947,
+   "comment": "LAbductor_WindingStream",
+   "location": [
+    1113.97,
+    -2681.5,
+    61.22
+   ],
+   "yaw": -356,
+   "cases": [
+    {
+     "map": "LAbductor_WindingStream",
+     "group": 1
+    }
+   ],
+   "event": "SeqAct_ActivateRemoteEvent_82",
+   "eventExport": 2823,
+   "eventName": "CIN_PlayDS_01",
+   "eventNameAt": 28,
+   "eventNameFirst": true,
+   "eventComment": "",
+   "eventIncoming": [
+    "SeqAct_SetLocation_41"
+   ]
+  },
+  {
+   "action": "SeqAct_SetLocation_42",
+   "export": 2948,
+   "comment": "CBattleship_01",
+   "location": [
+    -1938.84,
+    -7545.84,
+    192.0
+   ],
+   "yaw": 3076,
+   "cases": [
+    {
+     "map": "CBattleship_01",
+     "group": 2
+    }
+   ],
+   "event": "SeqAct_ActivateRemoteEvent_61",
+   "eventExport": 2803,
+   "eventName": "CIN_PlayDS_02",
+   "eventNameAt": 28,
+   "eventNameFirst": true,
+   "eventComment": "",
+   "eventIncoming": [
+    "SeqAct_SetLocation_42"
+   ]
+  },
+  {
+   "action": "SeqAct_SetLocation_43",
+   "export": 2949,
+   "comment": "CBattleship_01",
+   "location": [
+    407.9,
+    -8385.84,
+    383.98
+   ],
+   "yaw": 6852,
+   "cases": [
+    {
+     "map": "CBattleship_01",
+     "group": 0
+    }
+   ],
+   "event": "SeqAct_ActivateRemoteEvent_117",
+   "eventExport": 2715,
+   "eventName": "CIN_PlayDS_01",
+   "eventNameAt": 28,
+   "eventNameFirst": true,
+   "eventComment": "",
+   "eventIncoming": [
+    "SeqAct_SetLocation_43"
+   ]
+  },
+  {
+   "action": "SeqAct_SetLocation_44",
+   "export": 2950,
+   "comment": "CBattleship_02",
+   "location": [
+    -1938.84,
+    -7545.84,
+    192.0
+   ],
+   "yaw": 3076,
+   "cases": [
+    {
+     "map": "CBattleship_02",
+     "group": 2
+    }
+   ],
+   "event": "SeqAct_ActivateRemoteEvent_27",
+   "eventExport": 2772,
+   "eventName": "CIN_PlayDS_06",
+   "eventNameAt": 28,
+   "eventNameFirst": true,
+   "eventComment": "",
+   "eventIncoming": [
+    "SeqAct_SetLocation_44"
+   ]
+  },
+  {
+   "action": "SeqAct_SetLocation_45",
+   "export": 2951,
+   "comment": "CBattleship_02",
+   "location": [
+    450.27,
+    -8455.32,
+    384.0
+   ],
+   "yaw": 11268,
+   "cases": [
+    {
+     "map": "CBattleship_02",
+     "group": 1
+    }
+   ],
+   "event": "SeqAct_ActivateRemoteEvent_116",
+   "eventExport": 2714,
+   "eventName": "CIN_PlayDS_01",
+   "eventNameAt": 28,
+   "eventNameFirst": true,
+   "eventComment": "",
+   "eventIncoming": [
+    "SeqAct_SetLocation_45"
+   ]
+  },
+  {
+   "action": "SeqAct_SetLocation_46",
+   "export": 2952,
+   "comment": "CBattleship_01",
+   "location": [
+    2441.02,
+    -7711.04,
+    192.0
+   ],
+   "yaw": 3076,
+   "cases": [
+    {
+     "map": "CBattleship_01",
+     "group": 1
+    }
+   ],
+   "event": "SeqAct_ActivateRemoteEvent_118",
+   "eventExport": 2716,
+   "eventName": "CIN_PlayDS_07",
+   "eventNameAt": 28,
+   "eventNameFirst": true,
+   "eventComment": "",
+   "eventIncoming": [
+    "SeqAct_SetLocation_46"
+   ]
+  },
+  {
+   "action": "SeqAct_SetLocation_47",
+   "export": 2953,
+   "comment": "CLrgScout_DeepWoods",
+   "location": [
+    1740.87,
+    -4728.46,
+    128.0
+   ],
+   "yaw": 16322,
+   "cases": [
+    {
+     "map": "CLrgScout_DeepWoods",
+     "group": 0
+    },
+    {
+     "map": "COverseer_DeepWoods",
+     "group": 0
+    }
+   ],
+   "event": "SeqAct_ActivateRemoteEvent_75",
+   "eventExport": 2815,
+   "eventName": "CIN_PlayDS_08",
+   "eventNameAt": 28,
+   "eventNameFirst": true,
+   "eventComment": "",
+   "eventIncoming": [
+    "SeqAct_SetLocation_47"
+   ]
+  },
+  {
+   "action": "SeqAct_SetLocation_48",
+   "export": 2954,
+   "comment": "LAbductor_Farmoutskirts",
+   "location": [
+    3806.92,
+    -606.98,
+    0.0
+   ],
+   "yaw": 16384,
+   "cases": [
+    {
+     "map": "LAbductor_FarmOutskirts",
+     "group": 0
+    }
+   ],
+   "event": "SeqAct_ActivateRemoteEvent_77",
+   "eventExport": 2817,
+   "eventName": "CIN_PlayDS_08",
+   "eventNameAt": 28,
+   "eventNameFirst": true,
+   "eventComment": "",
+   "eventIncoming": [
+    "SeqAct_SetLocation_48"
+   ]
+  },
+  {
+   "action": "SeqAct_SetLocation_49",
+   "export": 2955,
+   "comment": "LAbductor_Farmoutskirts",
+   "location": [
+    2088.31,
+    3117.72,
+    -0.0
+   ],
+   "yaw": 30019,
+   "cases": [
+    {
+     "map": "LAbductor_FarmOutskirts",
+     "group": 1
+    },
+    {
+     "map": "LAbductor_FarmOutskirts",
+     "group": 2
+    }
+   ],
+   "event": "SeqAct_ActivateRemoteEvent_62",
+   "eventExport": 2804,
+   "eventName": "CIN_PlayDS_01",
+   "eventNameAt": 28,
+   "eventNameFirst": true,
+   "eventComment": "",
+   "eventIncoming": [
+    "SeqAct_SetLocation_49"
+   ]
+  },
+  {
+   "action": "SeqAct_SetLocation_5",
+   "export": 2956,
+   "comment": "URB_TrainStation",
+   "location": [
+    1892.0,
+    -4704.0,
+    -128.0
+   ],
+   "yaw": 5461,
+   "cases": [
+    {
+     "map": "URB_TrainStation",
+     "group": null
+    }
+   ],
+   "event": "SeqAct_ActivateRemoteEvent_6",
+   "eventExport": 2801,
+   "eventName": "CIN_PlayDS_06",
+   "eventNameAt": 28,
+   "eventNameFirst": true,
+   "eventComment": " ",
+   "eventIncoming": [
+    "SeqAct_SetLocation_5"
+   ]
+  },
+  {
+   "action": "SeqAct_SetLocation_50",
+   "export": 2957,
+   "comment": "CAbductor_ScorchedEarth",
+   "location": [
+    -1979.0,
+    -4797.0,
+    196.0
+   ],
+   "yaw": -331,
+   "cases": [
+    {
+     "map": "CAbductor_ScorchedEarth",
+     "group": 2
+    }
+   ],
+   "event": "SeqAct_ActivateRemoteEvent_213",
+   "eventExport": 2765,
+   "eventName": "CIN_PlayDS_04",
+   "eventNameAt": 28,
+   "eventNameFirst": true,
+   "eventComment": "",
+   "eventIncoming": [
+    "SeqAct_SetLocation_50"
+   ]
+  },
+  {
+   "action": "SeqAct_SetLocation_51",
+   "export": 2958,
+   "comment": "CAbductor_ScorchedEarth",
+   "location": [
+    3623.99,
+    -1339.1,
+    97.15
+   ],
+   "yaw": 16240,
+   "cases": [
+    {
+     "map": "CAbductor_ScorchedEarth",
+     "group": 1
+    }
+   ],
+   "event": "SeqAct_ActivateRemoteEvent_63",
+   "eventExport": 2805,
+   "eventName": "CIN_PlayDS_01",
+   "eventNameAt": 28,
+   "eventNameFirst": true,
+   "eventComment": "",
+   "eventIncoming": [
+    "SeqAct_SetLocation_51"
+   ]
+  },
+  {
+   "action": "SeqAct_SetLocation_52",
+   "export": 2959,
+   "comment": "CLrgScout_DeepWoods",
+   "location": [
+    -4444.07,
+    3056.78,
+    256.0
+   ],
+   "yaw": -31164,
+   "cases": [
+    {
+     "map": "CLrgScout_DeepWoods",
+     "group": 2
+    },
+    {
+     "map": "COverseer_DeepWoods",
+     "group": 2
+    }
+   ],
+   "event": "SeqAct_ActivateRemoteEvent_112",
+   "eventExport": 2712,
+   "eventName": "CIN_PlayDS_04",
+   "eventNameAt": 28,
+   "eventNameFirst": true,
+   "eventComment": "",
+   "eventIncoming": [
+    "SeqAct_SetLocation_52"
+   ]
+  },
+  {
+   "action": "SeqAct_SetLocation_56",
+   "export": 2960,
+   "comment": "CSmallScout_Farm_2",
+   "location": [
+    5182.92,
+    2641.03,
+    0.0
+   ],
+   "yaw": 16387,
+   "cases": [
+    {
+     "map": "CsmallScout_Farm",
+     "group": 2
+    }
+   ],
+   "event": "SeqAct_ActivateRemoteEvent_138",
+   "eventExport": 2734,
+   "eventName": "CIN_PlayDS_08",
+   "eventNameAt": 28,
+   "eventNameFirst": true,
+   "eventComment": "",
+   "eventIncoming": [
+    "SeqAct_SetLocation_56"
+   ]
+  },
+  {
+   "action": "SeqAct_SetLocation_57",
+   "export": 2961,
+   "comment": "CSmallScout_NukedCity_0",
+   "location": [
+    5028.75,
+    4260.16,
+    592.0
+   ],
+   "yaw": 20483,
+   "cases": [
+    {
+     "map": "CSmallScout_NukedCity",
+     "group": 0
+    }
+   ],
+   "event": "SeqAct_ActivateRemoteEvent_38",
+   "eventExport": 2782,
+   "eventName": "CIN_PlayDS_08",
+   "eventNameAt": 28,
+   "eventNameFirst": true,
+   "eventComment": "",
+   "eventIncoming": [
+    "SeqAct_SetLocation_57"
+   ]
+  },
+  {
+   "action": "SeqAct_SetLocation_58",
+   "export": 2962,
+   "comment": "CSmallScout_Farm_0",
+   "location": [
+    -1265.03,
+    4318.92,
+    0.0
+   ],
+   "yaw": -32764,
+   "cases": [
+    {
+     "map": "CsmallScout_Farm",
+     "group": 0
+    }
+   ],
+   "event": "SeqAct_ActivateRemoteEvent_137",
+   "eventExport": 2733,
+   "eventName": "CIN_PlayDS_02",
+   "eventNameAt": 28,
+   "eventNameFirst": true,
+   "eventComment": "",
+   "eventIncoming": [
+    "SeqAct_SetLocation_58"
+   ]
+  },
+  {
+   "action": "SeqAct_SetLocation_59",
+   "export": 2963,
+   "comment": "LSuppyShip_RockyGorge",
+   "location": [
+    1438.98,
+    6718.92,
+    0.0
+   ],
+   "yaw": -32764,
+   "cases": [
+    {
+     "map": "LSupplyShip_RockyGorge",
+     "group": 0
+    }
+   ],
+   "event": "SeqAct_ActivateRemoteEvent_76",
+   "eventExport": 2816,
+   "eventName": "CIN_PlayDS_07",
+   "eventNameAt": 28,
+   "eventNameFirst": true,
+   "eventComment": "",
+   "eventIncoming": [
+    "SeqAct_SetLocation_59"
+   ]
+  },
+  {
+   "action": "SeqAct_SetLocation_60",
+   "export": 2964,
+   "comment": "LSuppyShip_RockyGorge",
+   "location": [
+    673.02,
+    -6814.92,
+    0.0
+   ],
+   "yaw": 3,
+   "cases": [
+    {
+     "map": "LSupplyShip_RockyGorge",
+     "group": 1
+    },
+    {
+     "map": "LSupplyShip_RockyGorge",
+     "group": 2
+    }
+   ],
+   "event": "SeqAct_ActivateRemoteEvent_131",
+   "eventExport": 2727,
+   "eventName": "CIN_PlayDS_01",
+   "eventNameAt": 28,
+   "eventNameFirst": true,
+   "eventComment": "",
+   "eventIncoming": [
+    "SeqAct_SetLocation_60"
+   ]
+  },
+  {
+   "action": "SeqAct_SetLocation_62",
+   "export": 2965,
+   "comment": "CLrgScout_TheBarrens",
+   "location": [
+    -1409.9,
+    6153.5,
+    192.0
+   ],
+   "yaw": 22147,
+   "cases": [
+    {
+     "map": "CLrgScout_TheBarrens",
+     "group": 0
+    },
+    {
+     "map": "CLrgScout_TheBarrens",
+     "group": 2
+    },
+    {
+     "map": "COverseer_TheBarrens",
+     "group": 2
+    }
+   ],
+   "event": "SeqAct_ActivateRemoteEvent_101",
+   "eventExport": 2705,
+   "eventName": "CIN_PlayDS_02",
+   "eventNameAt": 28,
+   "eventNameFirst": true,
+   "eventComment": "",
+   "eventIncoming": [
+    "SeqAct_SetLocation_62"
+   ]
+  },
+  {
+   "action": "SeqAct_SetLocation_63",
+   "export": 2966,
+   "comment": "CLrgScout_TheBarrens",
+   "location": [
+    -1068.18,
+    660.92,
+    208.0
+   ],
+   "yaw": 14820,
+   "cases": [
+    {
+     "map": "CLrgScout_TheBarrens",
+     "group": 1
+    },
+    {
+     "map": "COverseer_TheBarrens",
+     "group": 1
+    }
+   ],
+   "event": "SeqAct_ActivateRemoteEvent_4",
+   "eventExport": 2784,
+   "eventName": "CIN_PlayDS_01",
+   "eventNameAt": 28,
+   "eventNameFirst": true,
+   "eventComment": "",
+   "eventIncoming": [
+    "SeqAct_SetLocation_63"
+   ]
+  },
+  {
+   "action": "SeqAct_SetLocation_64",
+   "export": 2967,
+   "comment": "CLrgScout_TheBarrens",
+   "location": [
+    -5930.94,
+    -2906.14,
+    192.0
+   ],
+   "yaw": -4028,
+   "cases": [
+    {
+     "map": "COverseer_TheBarrens",
+     "group": 0
+    }
+   ],
+   "event": "SeqAct_ActivateRemoteEvent_0",
+   "eventExport": 2701,
+   "eventName": "CIN_PlayDS_02",
+   "eventNameAt": 28,
+   "eventNameFirst": true,
+   "eventComment": "",
+   "eventIncoming": [
+    "SeqAct_SetLocation_64"
+   ]
+  },
+  {
+   "action": "SeqAct_SetLocation_65",
+   "export": 2968,
+   "comment": "COverseerl_ForestTrench",
+   "location": [
+    5054.52,
+    5471.98,
+    62.07
+   ],
+   "yaw": 24439,
+   "cases": [
+    {
+     "map": "CLrgScout_ForestTrench",
+     "group": 2
+    },
+    {
+     "map": "COverseer_ForestTrench",
+     "group": 2
+    }
+   ],
+   "event": "SeqAct_ActivateRemoteEvent_72",
+   "eventExport": 2813,
+   "eventName": "CIN_PlayDS_04",
+   "eventNameAt": 28,
+   "eventNameFirst": true,
+   "eventComment": "",
+   "eventIncoming": [
+    "SeqAct_SetLocation_65"
+   ]
+  },
+  {
+   "action": "SeqAct_SetLocation_66",
+   "export": 2969,
+   "comment": "COverseerl_ForestTrench",
+   "location": [
+    -3203.28,
+    6538.21,
+    65.35
+   ],
+   "yaw": -26968,
+   "cases": [
+    {
+     "map": "CLrgScout_ForestTrench",
+     "group": 1
+    },
+    {
+     "map": "COverseer_ForestTrench",
+     "group": 1
+    }
+   ],
+   "event": "SeqAct_ActivateRemoteEvent_121",
+   "eventExport": 2720,
+   "eventName": "CIN_PlayDS_08",
+   "eventNameAt": 28,
+   "eventNameFirst": true,
+   "eventComment": "",
+   "eventIncoming": [
+    "SeqAct_SetLocation_66"
+   ]
+  },
+  {
+   "action": "SeqAct_SetLocation_67",
+   "export": 2970,
+   "comment": "COverseerl_ForestTrench",
+   "location": [
+    7518.92,
+    17.02,
+    0.0
+   ],
+   "yaw": 16387,
+   "cases": [
+    {
+     "map": "CLrgScout_ForestTrench",
+     "group": 0
+    },
+    {
+     "map": "COverseer_ForestTrench",
+     "group": 0
+    }
+   ],
+   "event": "SeqAct_ActivateRemoteEvent_120",
+   "eventExport": 2719,
+   "eventName": "CIN_PlayDS_01",
+   "eventNameAt": 28,
+   "eventNameFirst": true,
+   "eventComment": "",
+   "eventIncoming": [
+    "SeqAct_SetLocation_67"
+   ]
+  },
+  {
+   "action": "SeqAct_SetLocation_71",
+   "export": 2971,
+   "comment": "LLrgScout_CreepyForest",
+   "location": [
+    525.31,
+    -4847.98,
+    65.34
+   ],
+   "yaw": -4447,
+   "cases": [
+    {
+     "map": "LLrgScout_CreepyForest",
+     "group": 1
+    }
+   ],
+   "event": "SeqAct_ActivateRemoteEvent_97",
+   "eventExport": 2839,
+   "eventName": "CIN_PlayDS_04",
+   "eventNameAt": 28,
+   "eventNameFirst": true,
+   "eventComment": "",
+   "eventIncoming": [
+    "SeqAct_SetLocation_71"
+   ]
+  },
+  {
+   "action": "SeqAct_SetLocation_72",
+   "export": 2972,
+   "comment": "DLC2_1_Portent",
+   "location": [
+    3071.0,
+    414.0,
+    0.0
+   ],
+   "yaw": 9508,
+   "cases": [
+    {
+     "map": "DLC2_1_Portent",
+     "group": null
+    }
+   ],
+   "event": "SeqAct_ActivateRemoteEvent_160",
+   "eventExport": 2758,
+   "eventName": "CIN_PlayDS_08",
+   "eventNameAt": 28,
+   "eventNameFirst": true,
+   "eventComment": "",
+   "eventIncoming": [
+    "SeqAct_SetLocation_72"
+   ]
+  },
+  {
+   "action": "SeqAct_SetLocation_73",
+   "export": 2973,
+   "comment": "DLC1_2_CnfndLight",
+   "location": [
+    2136.0,
+    3023.0,
+    -112.0
+   ],
+   "yaw": -47968,
+   "cases": [
+    {
+     "map": "DLC1_2_CnfndLight",
+     "group": null
+    }
+   ],
+   "event": "SeqAct_ActivateRemoteEvent_31",
+   "eventExport": 2776,
+   "eventName": "CIN_PlayDS_01",
+   "eventNameAt": 28,
+   "eventNameFirst": true,
+   "eventComment": "",
+   "eventIncoming": [
+    "SeqAct_SetLocation_73"
+   ]
+  },
+  {
+   "action": "SeqAct_SetLocation_74",
+   "export": 2974,
+   "comment": "URB_OfficePaper_EWI",
+   "location": [
+    1521.84,
+    4381.91,
+    0.0
+   ],
+   "yaw": 24639,
+   "cases": [
+    {
+     "map": "URB_OfficePaper_EWI",
+     "group": null
+    }
+   ],
+   "event": "SeqAct_ActivateRemoteEvent_64",
+   "eventExport": 2806,
+   "eventName": "CIN_PlayDS_04",
+   "eventNameAt": 28,
+   "eventNameFirst": true,
+   "eventComment": "",
+   "eventIncoming": [
+    "SeqAct_SetLocation_74"
+   ]
+  },
+  {
+   "action": "SeqAct_SetLocation_75",
+   "export": 2975,
+   "comment": "URB_Boulevard",
+   "location": [
+    3716.0,
+    -299.0,
+    0.0
+   ],
+   "yaw": 9830,
+   "cases": [
+    {
+     "map": "URB_Boulevard",
+     "group": null
+    }
+   ],
+   "event": "SeqAct_ActivateRemoteEvent_65",
+   "eventExport": 2807,
+   "eventName": "CIN_PlayDS_06",
+   "eventNameAt": 28,
+   "eventNameFirst": true,
+   "eventComment": "",
+   "eventIncoming": [
+    "SeqAct_SetLocation_75"
+   ]
+  },
+  {
+   "action": "SeqAct_SetLocation_76",
+   "export": 2976,
+   "comment": "URB_CemetaryGrand",
+   "location": [
+    4124.0,
+    -6.0,
+    96.0
+   ],
+   "yaw": 16384,
+   "cases": [
+    {
+     "map": "URB_CemeteryGrand",
+     "group": null
+    }
+   ],
+   "event": "SeqAct_ActivateRemoteEvent_66",
+   "eventExport": 2808,
+   "eventName": "CIN_PlayDS_08",
+   "eventNameAt": 28,
+   "eventNameFirst": true,
+   "eventComment": "",
+   "eventIncoming": [
+    "SeqAct_SetLocation_76"
+   ]
+  },
+  {
+   "action": "SeqAct_SetLocation_77",
+   "export": 2977,
+   "comment": "URB_CommercialAlley",
+   "location": [
+    3261.04,
+    -1365.5,
+    0.0
+   ],
+   "yaw": 4740,
+   "cases": [
+    {
+     "map": "URB_CommercialAlley",
+     "group": null
+    }
+   ],
+   "event": "SeqAct_ActivateRemoteEvent_67",
+   "eventExport": 2809,
+   "eventName": "CIN_PlayDS_07",
+   "eventNameAt": 28,
+   "eventNameFirst": true,
+   "eventComment": "",
+   "eventIncoming": [
+    "SeqAct_SetLocation_77"
+   ]
+  },
+  {
+   "action": "SeqAct_SetLocation_78",
+   "export": 2978,
+   "comment": "URB_ConvienienceStore",
+   "location": [
+    2930.83,
+    -2716.71,
+    3.45
+   ],
+   "yaw": 8372,
+   "cases": [
+    {
+     "map": "URB_ConvienienceStore",
+     "group": null
+    }
+   ],
+   "event": "SeqAct_ActivateRemoteEvent_68",
+   "eventExport": 2810,
+   "eventName": "CIN_PlayDS_07",
+   "eventNameAt": 28,
+   "eventNameFirst": true,
+   "eventComment": "",
+   "eventIncoming": [
+    "SeqAct_SetLocation_78"
+   ]
+  },
+  {
+   "action": "SeqAct_SetLocation_79",
+   "export": 2979,
+   "comment": "URB_CommercialStreet",
+   "location": [
+    3573.79,
+    -1735.71,
+    -15.9
+   ],
+   "yaw": 11152,
+   "cases": [
+    {
+     "map": "URB_CommercialStreet",
+     "group": null
+    }
+   ],
+   "event": "SeqAct_ActivateRemoteEvent_69",
+   "eventExport": 2811,
+   "eventName": "CIN_PlayDS_07",
+   "eventNameAt": 28,
+   "eventNameFirst": true,
+   "eventComment": "",
+   "eventIncoming": [
+    "SeqAct_SetLocation_79"
+   ]
+  },
+  {
+   "action": "SeqAct_SetLocation_8",
+   "export": 2980,
+   "comment": "URB_PierA",
+   "location": [
+    456.0,
+    -4032.0,
+    1.0
+   ],
+   "yaw": 2002,
+   "cases": [
+    {
+     "map": "Act2_Pier",
+     "group": null
+    },
+    {
+     "map": "URB_PierA",
+     "group": null
+    }
+   ],
+   "event": "SeqAct_ActivateRemoteEvent_57",
+   "eventExport": 2798,
+   "eventName": "CIN_PlayDS_04",
+   "eventNameAt": 28,
+   "eventNameFirst": true,
+   "eventComment": " ",
+   "eventIncoming": [
+    "SeqAct_SetLocation_8"
+   ]
+  },
+  {
+   "action": "SeqAct_SetLocation_80",
+   "export": 2981,
+   "comment": "URB_StreetHurricane",
+   "location": [
+    3181.0,
+    -269.0,
+    6.0
+   ],
+   "yaw": -54249,
+   "cases": [
+    {
+     "map": "URB_StreetHurricane",
+     "group": null
+    }
+   ],
+   "event": "SeqAct_ActivateRemoteEvent_70",
+   "eventExport": 2812,
+   "eventName": "CIN_PlayDS_01",
+   "eventNameAt": 28,
+   "eventNameFirst": true,
+   "eventComment": " ",
+   "eventIncoming": [
+    "SeqAct_SetLocation_80"
+   ]
+  },
+  {
+   "action": "SeqAct_SetLocation_81",
+   "export": 2982,
+   "comment": "CSmallScout_NukedCity_1",
+   "location": [
+    2304.7,
+    -766.69,
+    576.0
+   ],
+   "yaw": 2819,
+   "cases": [
+    {
+     "map": "CSmallScout_NukedCity",
+     "group": 1
+    },
+    {
+     "map": "CSmallScout_NukedCity",
+     "group": 2
+    }
+   ],
+   "event": "SeqAct_ActivateRemoteEvent_155",
+   "eventExport": 2752,
+   "eventName": "CIN_PlayDS_07",
+   "eventNameAt": 28,
+   "eventNameFirst": true,
+   "eventComment": "",
+   "eventIncoming": [
+    "SeqAct_SetLocation_81"
+   ]
+  },
+  {
+   "action": "SeqAct_SetLocation_82",
+   "export": 2983,
+   "comment": "CSmallScout_Roadhouse_0",
+   "location": [
+    2176.54,
+    -1086.61,
+    0.0
+   ],
+   "yaw": 4099,
+   "cases": [
+    {
+     "map": "CSmallScout_Roadhouse",
+     "group": 0
+    }
+   ],
+   "event": "SeqAct_ActivateRemoteEvent_164",
+   "eventExport": 2759,
+   "eventName": "CIN_PlayDS_08",
+   "eventNameAt": 28,
+   "eventNameFirst": true,
+   "eventComment": "",
+   "eventIncoming": [
+    "SeqAct_SetLocation_82"
+   ]
+  },
+  {
+   "action": "SeqAct_SetLocation_83",
+   "export": 2984,
+   "comment": "EWI_MeldTutorial",
+   "location": [
+    300.0,
+    -3000.0,
+    0.0
+   ],
+   "yaw": 191,
+   "cases": [
+    {
+     "map": "EWI_MeldTutorial",
+     "group": null
+    }
+   ],
+   "event": "SeqAct_ActivateRemoteEvent_52",
+   "eventExport": 2795,
+   "eventName": "CIN_PlayDS_07",
+   "eventNameAt": 28,
+   "eventNameFirst": true,
+   "eventComment": "",
+   "eventIncoming": [
+    "SeqAct_SetLocation_83"
+   ]
+  },
+  {
+   "action": "SeqAct_SetLocation_84",
+   "export": 2985,
+   "comment": "URB_Bar",
+   "location": [
+    560.0,
+    -2683.01,
+    0.0
+   ],
+   "yaw": 191,
+   "cases": [
+    {
+     "map": "URB_Bar",
+     "group": null
+    }
+   ],
+   "event": "SeqAct_ActivateRemoteEvent_23",
+   "eventExport": 2768,
+   "eventName": "CIN_PlayDS_03",
+   "eventNameAt": 28,
+   "eventNameFirst": true,
+   "eventComment": "",
+   "eventIncoming": [
+    "SeqAct_SetLocation_84"
+   ]
+  },
+  {
+   "action": "SeqAct_SetLocation_85",
+   "export": 2986,
+   "comment": "URB_Demolition_EWI",
+   "location": [
+    3057.84,
+    -1442.08,
+    0.0
+   ],
+   "yaw": 8259,
+   "cases": [
+    {
+     "map": "URB_Demolition_EWI",
+     "group": null
+    }
+   ],
+   "event": "SeqAct_ActivateRemoteEvent_147",
+   "eventExport": 2744,
+   "eventName": "CIN_PlayDS_06",
+   "eventNameAt": 28,
+   "eventNameFirst": true,
+   "eventComment": "",
+   "eventIncoming": [
+    "SeqAct_SetLocation_85"
+   ]
+  },
+  {
+   "action": "SeqAct_SetLocation_86",
+   "export": 2987,
+   "comment": "URB_FastFood_EWI",
+   "location": [
+    -3230.0,
+    1709.0,
+    0.0
+   ],
+   "yaw": -24512,
+   "cases": [
+    {
+     "map": "URB_FastFood_EWI",
+     "group": null
+    }
+   ],
+   "event": "SeqAct_ActivateRemoteEvent_148",
+   "eventExport": 2745,
+   "eventName": "CIN_PlayDS_02",
+   "eventNameAt": 28,
+   "eventNameFirst": true,
+   "eventComment": "",
+   "eventIncoming": [
+    "SeqAct_SetLocation_86"
+   ]
+  },
+  {
+   "action": "SeqAct_SetLocation_87",
+   "export": 2988,
+   "comment": "CSmallScout_Farm_1",
+   "location": [
+    -4383.27,
+    -1505.3,
+    0.0
+   ],
+   "yaw": -19451,
+   "cases": [
+    {
+     "map": "CsmallScout_Farm",
+     "group": 1
+    }
+   ],
+   "event": "SeqAct_ActivateRemoteEvent_149",
+   "eventExport": 2746,
+   "eventName": "CIN_PlayDS_06",
+   "eventNameAt": 28,
+   "eventNameFirst": true,
+   "eventComment": "",
+   "eventIncoming": [
+    "SeqAct_SetLocation_87"
+   ]
+  },
+  {
+   "action": "SeqAct_SetLocation_88",
+   "export": 2989,
+   "comment": "URB_GasStation_EWI",
+   "location": [
+    -4146.33,
+    -581.08,
+    0.0
+   ],
+   "yaw": -10587,
+   "cases": [
+    {
+     "map": "URB_GasStation_EWI",
+     "group": null
+    }
+   ],
+   "event": "SeqAct_ActivateRemoteEvent_28",
+   "eventExport": 2773,
+   "eventName": "CIN_PlayDS_03",
+   "eventNameAt": 28,
+   "eventNameFirst": true,
+   "eventComment": "",
+   "eventIncoming": [
+    "SeqAct_SetLocation_88"
+   ]
+  },
+  {
+   "action": "SeqAct_SetLocation_89",
+   "export": 2990,
+   "comment": "URB_HighwayConstruction_EWI",
+   "location": [
+    512.94,
+    607.76,
+    0.0
+   ],
+   "yaw": 13635,
+   "cases": [
+    {
+     "map": "URB_HighwayConstruction_EWI",
+     "group": null
+    }
+   ],
+   "event": "SeqAct_ActivateRemoteEvent_151",
+   "eventExport": 2748,
+   "eventName": "CIN_PlayDS_07",
+   "eventNameAt": 28,
+   "eventNameFirst": true,
+   "eventComment": "",
+   "eventIncoming": [
+    "SeqAct_SetLocation_89"
+   ]
+  },
+  {
+   "action": "SeqAct_SetLocation_9",
+   "export": 2991,
+   "comment": "URB_ResearchOutpost",
+   "location": [
+    3272.0,
+    -2237.0,
+    0.0
+   ],
+   "yaw": 8192,
+   "cases": [
+    {
+     "map": "URB_ResearchOutpost",
+     "group": null
+    }
+   ],
+   "event": "SeqAct_ActivateRemoteEvent_10",
+   "eventExport": 2703,
+   "eventName": "CIN_PlayDS_03",
+   "eventNameAt": 28,
+   "eventNameFirst": true,
+   "eventComment": " ",
+   "eventIncoming": [
+    "SeqAct_SetLocation_9"
+   ]
+  },
+  {
+   "action": "SeqAct_SetLocation_90",
+   "export": 2992,
+   "comment": "URB_OfficePaper_Terror",
+   "location": [
+    2327.84,
+    -1651.02,
+    0.0
+   ],
+   "yaw": 6912,
+   "cases": [
+    {
+     "map": "URB_OfficePaper_Terror",
+     "group": null
+    }
+   ],
+   "event": "SeqAct_ActivateRemoteEvent_152",
+   "eventExport": 2749,
+   "eventName": "CIN_PlayDS_08",
+   "eventNameAt": 28,
+   "eventNameFirst": true,
+   "eventComment": "",
+   "eventIncoming": [
+    "SeqAct_SetLocation_90"
+   ]
+  },
+  {
+   "action": "SeqAct_SetLocation_91",
+   "export": 2993,
+   "comment": "URB_PierA_Terror",
+   "location": [
+    -446.16,
+    4077.91,
+    0.0
+   ],
+   "yaw": 37947,
+   "cases": [
+    {
+     "map": "URB_PierA_Terror",
+     "group": null
+    }
+   ],
+   "event": "SeqAct_ActivateRemoteEvent_153",
+   "eventExport": 2750,
+   "eventName": "CIN_PlayDS_05",
+   "eventNameAt": 28,
+   "eventNameFirst": true,
+   "eventComment": "",
+   "eventIncoming": [
+    "SeqAct_SetLocation_91"
+   ]
+  },
+  {
+   "action": "SeqAct_SetLocation_92",
+   "export": 2994,
+   "comment": "URB_RooftopConst_Asian",
+   "location": [
+    1649.77,
+    -94.63,
+    66.0
+   ],
+   "yaw": 29795,
+   "cases": [
+    {
+     "map": "URB_RooftopsConst_Asian",
+     "group": null
+    }
+   ],
+   "event": "SeqAct_ActivateRemoteEvent_158",
+   "eventExport": 2755,
+   "eventName": "CIN_PlayDS_02",
+   "eventNameAt": 28,
+   "eventNameFirst": true,
+   "eventComment": "",
+   "eventIncoming": [
+    "SeqAct_SetLocation_92"
+   ]
+  },
+  {
+   "action": "SeqAct_SetLocation_93",
+   "export": 2995,
+   "comment": "URB_ResearchOutpost_EWI",
+   "location": [
+    -1774.16,
+    -3426.09,
+    0.0
+   ],
+   "yaw": 65592,
+   "cases": [
+    {
+     "map": "URB_ResearchOutpost_EWI",
+     "group": null
+    }
+   ],
+   "event": "SeqAct_ActivateRemoteEvent_156",
+   "eventExport": 2753,
+   "eventName": "CIN_PlayDS_03",
+   "eventNameAt": 28,
+   "eventNameFirst": true,
+   "eventComment": "",
+   "eventIncoming": [
+    "SeqAct_SetLocation_93"
+   ]
+  },
+  {
+   "action": "SeqAct_SetLocation_94",
+   "export": 2996,
+   "comment": "DLC2_2_Deluge",
+   "location": [
+    1413.0,
+    -3287.0,
+    192.0
+   ],
+   "yaw": 136480,
+   "cases": [
+    {
+     "map": "DEMO_SonOfFacemelt",
+     "group": null
+    },
+    {
+     "map": "DLC2_2_Deluge",
+     "group": null
+    }
+   ],
+   "event": "SeqAct_ActivateRemoteEvent_43",
+   "eventExport": 2788,
+   "eventName": "CIN_PlayDS_05",
+   "eventNameAt": 28,
+   "eventNameFirst": true,
+   "eventComment": "",
+   "eventIncoming": [
+    "SeqAct_SetLocation_94"
+   ]
+  },
+  {
+   "action": "SeqAct_SetLocation_96",
+   "export": 2997,
+   "comment": "URB_StreetOverpass_EWI",
+   "location": [
+    -5710.16,
+    3277.91,
+    288.0
+   ],
+   "yaw": 49208,
+   "cases": [
+    {
+     "map": "URB_StreetOverpass_EWI",
+     "group": null
+    }
+   ],
+   "event": "SeqAct_ActivateRemoteEvent_159",
+   "eventExport": 2756,
+   "eventName": "CIN_PlayDS_05",
+   "eventNameAt": 28,
+   "eventNameFirst": true,
+   "eventComment": "",
+   "eventIncoming": [
+    "SeqAct_SetLocation_96"
+   ]
+  }
+ ],
+ "names": {
+  "CIN_PlayDS_01": 419,
+  "CIN_PlayDS_02": 420,
+  "CIN_PlayDS_03": 421,
+  "CIN_PlayDS_04": 422,
+  "CIN_PlayDS_05": 423,
+  "CIN_PlayDS_06": 424,
+  "CIN_PlayDS_07": 425,
+  "CIN_PlayDS_08": 426,
+  "CIN_PlayDS_Highway1": 427
+ },
+ "anims": {
+  "Anim_ApproachAndHover1": {
+   "length": 20.000001907348633,
+   "frames": 601
+  },
+  "Anim_Flight_MedTurb": {
+   "length": 33.36666488647461,
+   "frames": 1001
+  },
+  "Anim_FlyingState": {
+   "length": 0.06666667014360428,
+   "frames": 2
+  },
+  "Anim_Intro_Ramp": {
+   "length": 4.666666507720947,
+   "frames": 140
+  },
+  "Anim_Intro_Throttle": {
+   "length": 2.0,
+   "frames": 60
+  },
+  "Anim_Land_Base1": {
+   "length": 27.53333282470703,
+   "frames": 826
+  },
+  "Anim_Land_Forward": {
+   "length": 14.5,
+   "frames": 435
+  },
+  "Anim_Land_Intro_Movie": {
+   "length": 21.63333511352539,
+   "frames": 650
+  },
+  "Anim_Land_Left": {
+   "length": 14.466668128967285,
+   "frames": 435
+  },
+  "Anim_Land_Right": {
+   "length": 14.466668128967285,
+   "frames": 435
+  },
+  "Anim_Land_Straight1": {
+   "length": 14.666667938232422,
+   "frames": 441
+  },
+  "Anim_Land_Street1": {
+   "length": 31.666669845581055,
+   "frames": 951
+  },
+  "Anim_Land_Vertical": {
+   "length": 14.466668128967285,
+   "frames": 435
+  },
+  "Anim_Land_Vertical2": {
+   "length": 14.466668128967285,
+   "frames": 435
+  },
+  "Anim_Land_VerticalLeft": {
+   "length": 14.466668128967285,
+   "frames": 435
+  },
+  "Anim_Land_VerticalRight": {
+   "length": 14.466668128967285,
+   "frames": 435
+  },
+  "Anim_Takeoff_Base": {
+   "length": 19.366666793823242,
+   "frames": 581
+  },
+  "Anim_Takeoff_Base2": {
+   "length": 22.03333282470703,
+   "frames": 661
+  },
+  "Anim_Takeoff_Forward": {
+   "length": 13.366666793823242,
+   "frames": 401
+  },
+  "Anim_Takeoff_Left": {
+   "length": 13.366666793823242,
+   "frames": 401
+  },
+  "Anim_Takeoff_Right": {
+   "length": 13.366666793823242,
+   "frames": 401
+  },
+  "Anim_Takeoff_Vertical": {
+   "length": 14.699999809265137,
+   "frames": 441
+  },
+  "Anim_Takeoff_VerticalLeft": {
+   "length": 14.699999809265137,
+   "frames": 441
+  },
+  "Anim_Takeoff_VerticalRight": {
+   "length": 14.699999809265137,
+   "frames": 441
+  }
+ }
+}

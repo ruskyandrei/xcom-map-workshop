@@ -16,7 +16,7 @@ import { clearedPartsOf } from './clear_parts.js';
 import { onHub } from './edit_hub.js';
 import { logEvent, openTimer } from './editor_log.js';
 import { activeMapId, adoptedDraft, areaBindings, builder, builderMode, buildTimer, clearedParts, copySerial, data, groups,
-         landingRead, landingZones, looksReady, project, projectAtmosphere, projectBackgroundSound, projectSun, projectDiagonal, projectMapInfo, projectMissions, projectSpawnRules, recoveryKept,
+         landingRead, landingZones, looksReady, project, projectAtmosphere, projectBackgroundSound, projectSun, projectSkyranger, projectDiagonal, projectMapInfo, projectMissions, projectSpawnRules, recoveryKept,
          recoveryTimer, recoveryTrouble, saving, setAdoptedDraft, setAskedPick, setLastBuildValue, setLeaving,
          setProject, setRecoveryKept, setRecoveryTimer, setRecoveryTrouble, setSaving, stage } from './editor_state.js';
 import { api as projectApi, newDocument, sortState, sourceOf, stateKey, validAdded, validBinding, validBuilding, validGroup,
@@ -182,6 +182,7 @@ export function createDocumentSession({ $, applyState, bombHelperFix, builderDoc
                                        spawnRules: doc.spawnRules ?? null, picture: doc.picture ?? null,
                                        backgroundSound: doc.backgroundSound ?? null, lwrMapInfo: doc.lwrMapInfo ?? null,
                                        atmosphere: doc.atmosphere ?? null, sun: doc.sun ?? null, diagonalCover: doc.diagonalCover ?? null,
+                                       skyranger: doc.skyranger ?? null,
                                        nextSerial: doc.nextSerial }, openingProgress(doc.name));
     opening.step('edits');
     // a building this page can't read is kept and saved back unchanged, and so is one of the map's it can't edit
@@ -232,6 +233,7 @@ export function createDocumentSession({ $, applyState, bombHelperFix, builderDoc
                       spawnRules: recovery.spawnRules ?? null, picture: recovery.picture ?? null,
                       backgroundSound: recovery.backgroundSound ?? null, lwrMapInfo: recovery.lwrMapInfo ?? null,
                       atmosphere: recovery.atmosphere ?? null, sun: recovery.sun ?? null, diagonalCover: recovery.diagonalCover ?? null,
+                      skyranger: recovery.skyranger ?? null,
                       nextSerial: recovery.nextSerial };
       if (stateKey(sortState(state)) !== project.savedKey) {
         const when = new Date(recovery.savedAt).toLocaleString();
@@ -357,7 +359,7 @@ export function createDocumentSession({ $, applyState, bombHelperFix, builderDoc
                                                  landingZones: state.landingZones, missions: state.missions, spawnRules: state.spawnRules,
                                                  picture: state.picture, backgroundSound: state.backgroundSound,
                                                  lwrMapInfo: state.lwrMapInfo, atmosphere: state.atmosphere, sun: state.sun,
-                                                 diagonalCover: state.diagonalCover }),
+                                                 skyranger: state.skyranger, diagonalCover: state.diagonalCover }),
                          nextSerial: copySerial, view: { camera: camera.position.toArray(), target: controls.target.toArray() } };
       if (project && !replace && !fresh) document.source = source;     // a newer export of the same package binds it
       if (!document.stage) delete document.stage;     // the map's own size is said by saying nothing
@@ -369,6 +371,7 @@ export function createDocumentSession({ $, applyState, bombHelperFix, builderDoc
       if (document.lwrMapInfo == null) delete document.lwrMapInfo;     // Long War Rebalance is told nothing of the map
       if (document.atmosphere == null) delete document.atmosphere;     // the map's own fog and colour
       if (document.sun == null) delete document.sun;     // the map's own sun or moon, sky light and time of day
+      if (document.skyranger == null) delete document.skyranger;     // hidden after the landing, beside zone 1, its own flight
       if (document.diagonalCover == null) delete document.diagonalCover;     // the map's own diagonal cover as it is
       if (document.landingZones == null) delete document.landingZones;     // the map's own landings and lines
       if (document.missions == null) delete document.missions;     // every mission of the base map
@@ -436,7 +439,7 @@ export function createDocumentSession({ $, applyState, bombHelperFix, builderDoc
   const dirty = () => builderMode ? !builder.loading && builderKey() !== builder.savedKey : Boolean(project) && stateKey(editState()) !== project.savedKey;
   const unsavedDocument = () => builderMode || project ? dirty() : Boolean(changes().total || savedBuildings().length || groups.size || stage || areaBindings.size
     || clearedParts || landingZones || projectMissions || projectSpawnRules || projectBackgroundSound || projectMapInfo || projectAtmosphere || projectSun
-    || projectDiagonal);
+    || projectSkyranger || projectDiagonal);
   function saveState() { return builderMode ? !builder.doc?.revision ? 'not saved' : dirty() ? 'unsaved' : 'saved' : !project ? 'not saved' : dirty() ? 'unsaved' : 'saved'; }
 
   return { banner, dirty, discardAndGo, discardDraft, draftWords, dropAdopted, ensureSavedFor, goTo, keepRecovery,

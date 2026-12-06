@@ -18,7 +18,7 @@
 import * as THREE from 'three';
 import { TILE } from './constants.js';
 import { onHub, STOP } from './edit_hub.js';
-import { builderMode, cleared, clearedParts, data, floorTileLayer, landingZones, loadErrorCount, pickBox, pickDrag, placing, pointer,
+import { builderMode, cleared, clearedParts, data, floorTileLayer, loadErrorCount, pickBox, pickDrag, placing, pointer,
          roots, selected, setFloorTileLayer, setTileKey, setTipDirty, streamSet, tileKey } from './editor_state.js';
 import { stampSignature } from './floors.js';
 import { withLocalLights } from './lighting.js';
@@ -48,7 +48,9 @@ export function createCutaway({ $, allBuildings, cutMaterials, editedKey, flashH
     // doesn't come back with them. (interiorPlanes: x min/max, then the height's two, then z min/max.)
     const focus=interior ? focusBounds(data) : null, heightPlanes=scenePlanes.slice(2, 4);
     const actors=new Map();
-    const movedLanding = landingZones && !builderMode ? movedLandingActors() : null;
+    // (the map's own landing pieces a moved zone takes along, and the grounded Skyrangers the Build takes out or the
+    // Skyranger's place moves: zones_wiring.js movedLandingActors, skyranger_wiring.js hiddenActors)
+    const movedLanding = !builderMode ? movedLandingActors() : null;
     for (const root of roots.values()) {
       const obj = root.userData.source;
       // a streamed package's pieces show with the chosen mission's streams

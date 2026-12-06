@@ -244,5 +244,33 @@ class Export23(unittest.TestCase):
         self.assertTrue(spawns.own_landings(dict(landings=temple))[0]['fitted'])
         self.assertIsNotNone(temple[0]['skyranger'])                    # matched from the fitted zone's frame
 
+
+class Skyranger(unittest.TestCase):
+    """The map's one Skyranger (the Skyranger place plan, S2): skyranger_cases.json, which web/spawns.js and
+    web/project.js pass too (skyranger_test.mjs)."""
+    @classmethod
+    def setUpClass(cls):
+        import json
+        cls.cases = json.loads((HERE / 'skyranger_cases.json').read_text(encoding='utf8'))
+
+    def test_where_it_stands(self):
+        for case in self.cases['place']:
+            got = spawns.skyranger_place(case['scene'], case['zones'], case['sky'])
+            self.assertEqual(got, case['expect'], case['why'])
+
+    def test_the_box_it_takes(self):
+        for case in self.cases['footprint']:
+            corners, z = spawns.skyranger_footprint(case['place'])
+            self.assertEqual(dict(corners=corners, z=z), case['expect'])
+        # its box at the map's own place and turn is the grounded mesh's bounds: 1,036 across, 1,669 along its own y
+        corners, z = spawns.skyranger_footprint(dict(location=[0, 0, 0], yaw=0))
+        self.assertEqual(corners, [[-518.0, -517.2], [518.0, -517.2], [518.0, 1151.8], [-518.0, 1151.8]])
+        self.assertEqual([round(corners[1][0] - corners[0][0], 1), round(corners[2][1] - corners[1][1], 1)],
+                         list(spawns.SKYRANGER_SIZE))
+
+    def test_its_record(self):
+        for case in self.cases['valid']:
+            self.assertEqual(spawns.valid_skyranger(case['skyranger']), case['valid'], case['why'])
+
 if __name__ == '__main__':
     unittest.main()

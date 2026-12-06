@@ -247,3 +247,62 @@ export function landingUsed(name, level, zones, own, bottom = null) {
   const slots = ownSlots(zones, own.length), landing = own[0]?.landing;
   return slots.length && landing ? frameMove(landing, zones[slots[0]], bottom) : null;
 }
+
+// ---------------------------------------------------------------- the map's one Skyranger (the Skyranger place plan,
+// S2; spawns.py skyranger_place and its neighbours are the twins, tests/skyranger_cases.json the cases both pass)
+export const FLIGHTS = ['01', '02', '03', '04', '05', '06', '07', '08'];
+// the grounded Skyranger's mesh (VEH_Skyranger_Grounded_REV) across and along, about its pivot (F-287)
+export const SKYRANGER_SIZE = [1036, 1669];
+// its box's middle and half sizes in its own axes (its bounds: 317 ahead of the pivot along its own y)
+export const SKYRANGER_BOX = [[0, 317.3, 311.6], [518, 834.5, 321.2]];
+/** The ship's box at `place` (skyrangerPlace's): { corners: [[x, y] * 4] on the ground, in order, z: [z0, z1] }. */
+export function skyrangerFootprint(place, box = SKYRANGER_BOX) {
+  const [[cx, cy, cz], [hx, hy, hz]] = box, [x, y, z] = place.location;
+  const r = v => Math.round(v * 1000) / 1000;
+  const corners = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([sx, sy]) => { const v = turn([cx + sx * hx, cy + sy * hy, 0], place.yaw); return [r(x + v[0]), r(y + v[1])]; });
+  return { corners, z: [r(z + cz - hz), r(z + cz + hz)] };
+}
+/** A landing's grounded Skyranger's mesh actor, or null. */
+export const groundedMesh = landing => (landing?.skyranger?.actors ?? []).find(a => a.role === 'mesh') ?? null;
+/** Where the map's one Skyranger stands: { location, yaw, how } or null. `how`: 'hand' (the project's place), 'landing'
+ *  (landing 1's grounded Skyranger, carried with the zone that holds that landing, or where the map has it while no
+ *  zone holds one), 'flight' (no grounded Skyranger: the intro's group 0 flight place, the export's `intro.places`,
+ *  not one at the world's origin, moved with landing 1's zone). `zones`: the project's zones (null: the map's own
+ *  landings as they are); `sky`: its `skyranger`. */
+/** Whether a convex footprint (corners [x, y] in order) meets a ground rectangle [x0, x1, y0, y1], by the separating
+ *  axes of both (tools/editor/skyranger_edits.py overlaps is the twin; the Skyranger panel's notes). */
+export function footprintOverlaps(corners, box) {
+  const rect = [[box[0], box[2]], [box[1], box[2]], [box[1], box[3]], [box[0], box[3]]];
+  for (const shape of [corners, rect]) {
+    for (let k = 0; k < shape.length; k++) {
+      const [x0, y0] = shape[k], [x1, y1] = shape[(k + 1) % shape.length], nx = y1 - y0, ny = x0 - x1;
+      const a = corners.map(([x, y]) => nx * x + ny * y), b = rect.map(([x, y]) => nx * x + ny * y);
+      if (Math.max(...a) < Math.min(...b) || Math.max(...b) < Math.min(...a)) return false;
+    }
+  }
+  return true;
+}
+/** Whether (x, y) lies inside a convex footprint (corners in order, either way round; skyranger_edits.py inside). */
+export function footprintInside(corners, x, y) {
+  const signs = new Set();
+  for (let k = 0; k < corners.length; k++) {
+    const [x0, y0] = corners[k], [x1, y1] = corners[(k + 1) % corners.length], c = (x1 - x0) * (y - y0) - (y1 - y0) * (x - x0);
+    if (Math.abs(c) > 1e-9) signs.add(c > 0);
+  }
+  return signs.size <= 1;
+}
+export function skyrangerPlace(scene, zones = null, sky = null) {
+  if (sky && Array.isArray(sky.location) && Number.isFinite(sky.yaw)) return { location: sky.location.map(Number), yaw: Number(sky.yaw), how: 'hand' };
+  const own = ownLandings(scene), bottom = scene.tileGrid?.origin?.[2] ?? null, landing = own[0]?.landing ?? null;
+  const slots = zones?.length && own.length ? ownSlots(zones, own.length) : [];
+  const move = landing && slots.length ? frameMove(landing, zones[slots[0]], bottom) : null;
+  const mesh = groundedMesh(landing);
+  if (mesh) {
+    const at = move ? follow(move, mesh.location, mesh.rotation) : { location: mesh.location.map(Number), rotation: [...mesh.rotation] };
+    return { location: at.location, yaw: at.rotation[1], how: 'landing' };
+  }
+  const first = (scene.intro?.places ?? []).find(x => [null, undefined, 0].includes(x.group) && (x.location ?? []).some(v => Math.abs(v) > 1e-3));
+  if (!first) return null;
+  const at = move ? follow(move, first.location, first.rotation) : { location: first.location.map(Number), rotation: [...first.rotation] };
+  return { location: at.location, yaw: at.rotation[1], how: 'flight' };
+}

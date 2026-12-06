@@ -15,7 +15,7 @@ import { activeMapId, areaBindings, boxesShown, builderMode, buildings, buildToo
          likenessThin, lineCollision, lineCollisionFailed, lookPicker, lookPicking, missionIndex, missionMoves,
          missionPickValue, normalEffects, normalLights, normalSpawns, normalZones, ownPicked, ownSet, pickBox, pickedEffect,
          pickedSpawn, pickedZone, pickHits, pickTool, pieces, placing, prefabLibrary, prefabTab, project, projectMissions,
-         projectBackgroundSound, projectMapInfo, projectSpawnRules, reachNow, rockPoint, roots, selected, setPickBoxValue, setPickToolValue, setSpawnFilters,
+         projectBackgroundSound, projectMapInfo, projectSkyranger, projectSpawnRules, reachNow, rockPoint, roots, selected, setPickBoxValue, setPickToolValue, setSpawnFilters,
          soloOn, spawnEntriesNow, spawnFilters, spawnPicks, spawnPlacing, spawnRulesData, spawnsOn, stage, textureDrag, pickedWaveSet,
          texturePicked, volumeRoots, volumesOn, wallDrawing, wavePlayer, zonesOn } from './editor_state.js';
 import { catalogued, lookFromEntry } from './looks.js';
@@ -60,6 +60,7 @@ export function createTestApi({ $, showOpen, precachePictures, pageTables, addVo
                                 stopWallDrawing, stopWave, storedLook, storeysNow, streamObjects, sun, syncSpawnFilters,
                                 takePickBox, updateTileGrid, volumeBox, wallHandlePoint, wallHandlesNow,
                                 wallState, world, zoneGizmo, zoneGizmoHelper, zoneHit, zoneProxy, zonesNow,
+                                skyrangerGizmo, skyrangerHidden, skyrangerPlaceNow, skyrangerProxy, skyrangerFlights,
                                 copyPicks, deletePicks, editLevel, exaltListNow, exaltOn, exaltServed, holdTilesOf, mirrorPicks,
                                 pickSpawns, pickWaveSet, setExaltShown, startExaltPlacing, togglePick, turnPicks, zoneState }) {
   // Where a game point is drawn in the view's canvas, in client pixels (clientAt and screenOf). Not the handles'
@@ -305,6 +306,16 @@ export function createTestApi({ $, showOpen, precachePictures, pageTables, addVo
                                        added: Boolean(m.userData.record.added),
                                        ...(w => ({ at: [w.x, w.z, w.y], screen: project(w) }))(m.getWorldPosition(new THREE.Vector3())) })); },
     zoneHit: (x, y) => zoneHit(x, y), movedLandingActors: () => [...movedLandingActors()],
+    // the map's one Skyranger (skyranger_wiring.js): where it stands, the project's record, its panel as shown, the
+    // Skyranger pieces the view hides, its gizmo's handle on the screen, the flights read
+    skyranger: () => ({ place: skyrangerPlaceNow(), record: projectSkyranger, panel: $('skyrangerPanel').hidden ? null
+      : { chip: $('skyrangerChip').textContent, back: !$('skyrangerBack').disabled, info: $('skyrangerInfo').textContent,
+          flight: $('skyrangerFlight').value, options: [...$('skyrangerFlight').options].map(o => [o.value, o.textContent]),
+          line: $('skyrangerLine').textContent, shown: $('skyrangerShown').checked,
+          notes: $('skyrangerNotes').hidden ? null : $('skyrangerNotes').textContent },
+      hidden: [...skyrangerHidden()], flights: skyrangerFlights()?.length ?? null }),
+    skyrangerGizmo: () => ({ enabled: skyrangerGizmo.enabled, axis: skyrangerGizmo.axis, mode: skyrangerGizmo.mode, dragging: skyrangerGizmo.dragging,
+                             at: [skyrangerProxy.position.x, skyrangerProxy.position.z, skyrangerProxy.position.y] }),
     // for the browser smoke test: floor pieces (each carrying actor's kind, and the floor stamps' supports), the
     // screen point of a game point, building-floor listings and the overlay
     floorPieces: () => { const f = floorData(); return { kinds: Object.fromEntries(f.kinds), supports: [...f.stamps.values()].map(v => [v.actor, v.support]) }; },

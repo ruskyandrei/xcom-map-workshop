@@ -937,6 +937,9 @@ class Build:
         self.has_patch = self.resizes = self.cleared = self.landing_zones = self.spawn_rules = self.map_info = None
         self.clears_lights = False
         self.has_lights, self.lights, self.moves_landings = False, None, False
+        # the map's one Skyranger (the native edit's `skyranger`: skyranger_edits.py), and whether it changes the map
+        # (a grounded Skyranger taken out or moved: its shadow goes with it, so it is relit as a moved landing is)
+        self.skyranger, self.skyranger_edit = None, False
         self.stream_moves = self.stream_tiles = self.spec = self.copies = None
         self.untried_dropped = []
         # patch_and_cook: the cooked patch and its seed plan; shell: what the equipped map brought
@@ -1243,6 +1246,9 @@ class Build:
         # the project's spawn rule (spawns plan, SP8): the variant's ExcludeMaps line, a change of its own
         self.spawn_rules = self.native.get('spawnRules')
         self.moves_landings = bool(self.landing_zones and self.landing_zones.get('own'))
+        self.skyranger = self.native.get('skyranger')
+        self.skyranger_edit = bool(self.skyranger and (self.skyranger.get('takenOut')
+                                                       or (self.skyranger.get('shown') and self.skyranger.get('place'))))
         # a mission's objects moved in their streams (mission types plan, Part E): moved in place in the variant's
         # copies of the streams (stream_copies), and the base map's tiles under a moved solid piece rebuilt
         self.stream_moves = self.native.get('streamMoves') or {}
@@ -1322,7 +1328,8 @@ class Build:
                     or self.native.get('dropPatches')
                     or self.stream_moves or self.native.get('streamHides') or self.native.get('streamValues')
                     or self.native.get('streamAdds') or self.native.get('streamWaves') or self.flags_edit or self.effects_edit
-                    or self.states_edit or self.marks_edit or self.spawn_rules or self.map_info or self.missions_listed is not None or pictures.named(self.doc))
+                    or self.states_edit or self.marks_edit or self.spawn_rules or self.map_info or self.missions_listed is not None or pictures.named(self.doc)
+                    or bool(self.doc.get('skyranger')))
 
     def claims(self):
         """Who holds which names now (outputnames.Claims), this project's own left out."""
@@ -1605,7 +1612,7 @@ class Build:
         if self.quick:
             return self.edit_unbaked()
         if not (self.natives or self.native['hides'] or self.hidden_pieces or self.has_lights or self.any_buildings or self.cleared
-                or self.moves_landings or self.has_patch or self.flags_edit or self.effects_edit
+                or self.moves_landings or self.skyranger_edit or self.has_patch or self.flags_edit or self.effects_edit
                 or self.marks_edit or self.sun_turned or self.states_edit):
             # landing-zone lines alone (Clear map plan, section 4), a spawn rule (spawns plan, SP8), or a larger grid
             # (the shell stage's, with a mission's objects moved in their stream or not): nothing in the map's light
@@ -1616,7 +1623,7 @@ class Build:
         if (self.hidden_pieces or self.any_buildings or self.cleared or self.flags_edit or self.effects_edit
                 or self.marks_edit) and not (
                 self.natives or self.native['hides'] or self.has_lights or self.clears_lights or self.has_patch
-                or self.moves_landings or self.sun_turned or self.states_edit):
+                or self.moves_landings or self.skyranger_edit or self.sun_turned or self.states_edit):
             # cover blocks alone: hidden pieces change no baked light (a hidden actor casts no baked shadow,
             # shadows.py), so there is nothing to relight. The map is made as a quick build makes it and keeps the
             # original's lightmaps: lighting unchanged, no texture cache. The same for buildings made from nothing:
@@ -1640,7 +1647,7 @@ class Build:
         # piece's lights and reaching edits as they were (relight.py PieceCache; faster-bake plan, 3.7)
         pieces = ['--piece-cache', self.output / '.work' / 'pieces' / self.variant, '--base', sha256(self.base)]
         if (self.natives or self.native['hides'] or self.hidden_pieces or self.has_lights or self.clears_lights or self.any_buildings
-                or self.moves_landings or self.stream_tiles or self.flags_edit or self.sun_turned or self.states_edit):
+                or self.moves_landings or self.skyranger_edit or self.stream_tiles or self.flags_edit or self.sun_turned or self.states_edit):
             # the edit made in the map (copies, hides, light edits), lit there; anything left in the patch modelled
             # as an edit
             # (the map is the base map, or the staged one with the pieces of other maps in it: those are lit from
@@ -1883,7 +1890,7 @@ class Build:
         self.cache_name = None
         self.unchanged = unchanged
         if (self.natives or self.native['hides'] or self.hidden_pieces or self.has_lights or self.any_buildings or self.cleared
-                or self.moves_landings or self.stream_tiles or self.flags_edit or self.effects_edit or self.marks_edit
+                or self.moves_landings or self.skyranger_edit or self.stream_tiles or self.flags_edit or self.effects_edit or self.marks_edit
                 or self.states_edit):
             # light edits too: the same actor and component changes as a full build's, receivers' lightmap lists left
             # as they are (editor lights plan, 4.3). The map is the base map, or the staged one with the pieces of
@@ -1991,13 +1998,27 @@ class Build:
         # the base map, whose grounded Skyrangers give a place to an entry of the intro that saves none (F-106)
         if Path(self.install_base).is_file():
             extra += ['--map', self.install_base]
+        # the map's one Skyranger (the Skyranger place plan, S6, S9, S10), on the dropship intro only (the fast-rope
+        # intro has no landed ship: its end always unloads it): the place set by hand into every flight place, the
+        # flight picked, and its end leaving the intro loaded where the Skyranger stays on the map
+        sky = self.skyranger or {}
+        if stream == 'CIN_DropshipIntros':
+            if sky.get('place'):
+                extra += ['--place', ','.join('%r' % float(v) for v in list(sky['place']['location']) + [sky['place']['yaw']])]
+            if sky.get('flight'):
+                extra += ['--flight', sky['flight']]
+            if sky.get('shown'):
+                extra += ['--keep-ship']
         self.tool(None, [sys.executable, '-B', '-u', INTRO_COPY, src, cooked_dir / ('%s.upk' % copy), self.map,
                          self.variant, '--report', report] + extra,
                   self.work / 'logs' / ('intro-copy-%s.log' % stream))
         r = json.loads(report.read_text(encoding='utf-8')) if report.is_file() else {}
-        if r.get('moved') or r.get('notFound') or r.get('filled'):
+        if r.get('moved') or r.get('notFound') or r.get('filled') or r.get('placed') or r.get('flights') or r.get('levels'):
             self.stage('intro', stream=stream, moved=r.get('moved') or [],
                        **({'filled': r['filled']} if r.get('filled') else {}),
+                       **({'placed': r['placed']} if r.get('placed') else {}),
+                       **({'flights': r['flights']} if r.get('flights') else {}),
+                       **({'levels': r['levels']} if r.get('levels') else {}),
                        **({'warning': 'no flight place found for landing %s: the intro flies to the old place'
                            % ', '.join(map(str, r['notFound']))} if r.get('notFound') else {}))
         return copy if (cooked_dir / ('%s.upk' % copy)).is_file() else None

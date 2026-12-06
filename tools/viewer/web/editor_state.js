@@ -92,6 +92,10 @@ export function setProjectAtmosphere(next) { projectAtmosphere = next; }
 // the marker on its arc, sun_wiring.js)
 export let projectSun = null;
 export function setProjectSun(next) { projectSun = next; }
+// The map's one Skyranger the project sets (schema 18; skyranger_wiring.js): null (hidden after the landing, beside
+// zone 1, the map's own flight), or { location?, yaw?, flight?, shown? } (project.js validSkyranger)
+export let projectSkyranger = null;
+export function setProjectSkyranger(next) { projectSkyranger = next; }
 // The diagonal cover the project marks (schema 7; diagonal_marks.js): its own marks and the map's it deletes ({ marks,
 // removed }, or null: the map's as it is), the marks that follow their pieces as the pieces stand now (worked out by
 // diagonal_wiring.js after each edit: saved with the project for the Build, worked out again when it opens), and the

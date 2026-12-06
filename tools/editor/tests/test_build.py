@@ -813,6 +813,37 @@ class Builds(unittest.TestCase):
         self.assertEqual(edit['landingZones']['own'], [0])
         self.assertFalse(m['lightingUnchanged'])
 
+    def test_the_skyranger_alone_is_relit_and_tells_the_intro_copy(self):
+        """The Skyranger place plan, S6, S9, S10: a project whose one change is its Skyranger (the lane skyranger_edits.py
+        hands the Build): a grounded Skyranger taken out casts no shadow, so the build bakes; the dropship intro's copy
+        is told the place set by hand (--place), the flight (--flight) and, kept on the map, to leave its end's unload
+        (--keep-ship)."""
+        self.spec['objects'] = []
+        self.spec['skyranger'] = dict(shown=True, takenOut=['PrefabInstance_10'], keep='PrefabInstance_11',
+                                      place=dict(location=[1500, 600.5, 0], yaw=-16384), flight='05')
+        self.doc['skyranger'] = dict(location=[1500, 600.5, 0], yaw=-16384, flight='05', shown=True)
+        self.project.write_text(json.dumps(self.doc), encoding='utf-8')
+        m = self.make().run()
+        light, = self.tool('native_copy.py')
+        self.assertIn('--bake', light)
+        edit = json.loads(Path(light[light.index('--copies') + 1]).read_text(encoding='utf-8'))
+        self.assertEqual(edit['skyranger'], self.spec['skyranger'])
+        self.assertFalse(m['lightingUnchanged'])
+        intro, = self.tool('intro_copy.py')
+        self.assertEqual(intro[intro.index('--place') + 1], '1500.0,600.5,0.0,-16384.0')
+        self.assertEqual(intro[intro.index('--flight') + 1], '05')
+        self.assertIn('--keep-ship', intro)
+        # hidden, with no place or flight: no word to the intro copy, which names its own end (the default); a project
+        # that says no more than that of its Skyranger is work (it hides the Skyranger every project hides)
+        self.spec['skyranger'] = dict(shown=False, takenOut=['PrefabInstance_11'])
+        self.doc['skyranger'] = dict(shown=False)
+        self.project.write_text(json.dumps(self.doc), encoding='utf-8')
+        self.make('111500').run()
+        intro = self.tool('intro_copy.py')[-1]
+        for flag in ('--place', '--flight', '--keep-ship'):
+            self.assertNotIn(flag, intro)
+        self.assertIn('--bake', self.tool('native_copy.py')[-1])
+
     def test_a_spawn_rule_alone_builds_with_its_exclusion_line(self):
         """Editor spawns plan, SP8: a project whose one change is its spawn rule (scripted drop-ins where placed) is
         work: it builds the map with the lighting unchanged, and the manifest and README carry the variant's ExcludeMaps

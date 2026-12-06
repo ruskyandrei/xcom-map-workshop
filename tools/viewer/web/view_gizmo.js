@@ -6,13 +6,16 @@
 // - at(): where the gizmo stands for what is picked (a view point), or null when nothing is;
 // - modes: the modes it has, ['translate'] or ['translate', 'rotate'] (a ring that steps by quarter turns), or a
 //   function giving them for what is picked;
+// - freeTurn: the ring turns to any angle with Snap off and by the Snap setting's angular step with it on (the map's
+//   Skyranger: the Skyranger place plan, S3), its change then { yaw: game yaw units } in place of { turns };
 // - leastSnap: the least step what it moves takes ('tile': whole tiles across and levels up, for a thing the game keeps
 //   per tile), or null to follow the Snap setting, or a function giving either for what is picked (a no-spawn volume
 //   follows the setting where a spawn point takes whole tiles); `what` names it for the Snap button's tip;
 // - step(delta): the move allowed for a dragged one (game units [dx, dy, dz]); by default the steps in force (the Snap
 //   setting, or the least step where that is coarser);
 // - preview(change), commit(change), revert(): the drag drawn, made one undo step, and put back. A change is
-//   { move: [dx, dy, dz] } (game units, stepped) or { turns: n } (quarter turns of the game's yaw, 1 to 3);
+//   { move: [dx, dy, dz] } (game units, stepped) or { turns: n } (quarter turns of the game's yaw, 1 to 3), or with
+//   freeTurn { yaw: n } (game yaw units, stepped);
 // - copy(change): a Shift+drag's copy put down where the drag ended (the original stays, one undo step), or none
 //   where the thing isn't copied; noTurn, noCopy: what the hint says where it does neither (noCopy a function too,
 //   giving the sentence, or null where what is picked copies).
@@ -22,14 +25,15 @@
 import * as THREE from 'three';
 import { TransformControls } from 'three/addons/controls/TransformControls.js';
 import { snapMode, viewGizmos } from './editor_state.js';
-import { snapInForce, steppedMove } from './snap_steps.js';
+import { snapInForce, steppedMove, stepsOf } from './snap_steps.js';
 
 const QUARTER_TURN = Math.PI / 2;
 
 /** A view's gizmo, as the module's comment says. Gives { controls, helper, proxy, place, setMode, mode, busy, cancel,
  *  enabled, leastSnap, what, noTurn, turns, snap }. */
 export function createViewGizmo({ camera, dom, world, orbit, at, modes = ['translate'], leastSnap = null, what = '', step = null, preview,
-                                  commit, revert, copy = null, noTurn = null, noCopy = null, said = null, flashHint = () => {}, size = 1 }) {
+                                  commit, revert, copy = null, noTurn = null, noCopy = null, said = null, flashHint = () => {}, size = 1,
+                                  freeTurn = false }) {
   const modesNow = () => (typeof modes === 'function' ? modes() : modes);
   const leastNow = () => (typeof leastSnap === 'function' ? leastSnap() : leastSnap);
   const stepNow = step ?? (d => steppedMove(d, snapInForce(snapMode, leastNow())));
@@ -49,6 +53,8 @@ export function createViewGizmo({ camera, dom, world, orbit, at, modes = ['trans
     if (!point || controls.dragging || mode === 'off') return;
     proxy.position.copy(point); proxy.quaternion.identity(); proxy.updateMatrixWorld(true);
     controls.setMode(mode);
+    // (a free turn steps by the Snap setting's angle, none with it off; the controls' own snap is left off for it)
+    controls.setRotationSnap(freeTurn ? null : QUARTER_TURN);
     controls.showX = controls.showZ = mode !== 'rotate';
   }
   /** The mode (the rail's Move, Rotate and Select; G, R and V): false, with the hint, where the thing doesn't turn. */
@@ -74,6 +80,14 @@ export function createViewGizmo({ camera, dom, world, orbit, at, modes = ['trans
       const p = proxy.position, moved = stepNow([p.x - d.at.x, p.z - d.at.z, p.y - d.at.y]);     // (game axes: x, y, up)
       p.set(d.at.x + moved[0], d.at.y + moved[2], d.at.z + moved[1]);
       d.change = moved.some(v => v) ? { move: moved } : null;
+    } else if (freeTurn) {
+      // any angle, or the angular step in force (degrees); the game's yaw turns the other way (the view's basis is x, up, y)
+      const step = stepsOf(snapInForce(snapMode, leastNow())).turn * Math.PI / 180;
+      let a = 2 * Math.atan2(proxy.quaternion.y, proxy.quaternion.w);
+      if (step > 0) a = Math.round(a / step) * step;
+      proxy.quaternion.setFromAxisAngle(new THREE.Vector3(0, 1, 0), a);
+      const yaw = Math.round(-a * 32768 / Math.PI);
+      d.change = yaw ? { yaw } : null;
     } else {
       // a turn about the view's up is the opposite turn of the game's yaw (the view's basis is x, up, y)
       const q = Math.round(2 * Math.atan2(proxy.quaternion.y, proxy.quaternion.w) / QUARTER_TURN);

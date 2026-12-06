@@ -458,17 +458,21 @@ class Manager(ManagerInstalls, unittest.TestCase):
         self.assertNotIn('.tfc', readme)
         self.assertEqual([p.name for p in (self.output / manager.PACKS).iterdir()], [Path(r['zip']).name])
 
-    def real_intro(self, variant, moves=None):
+    def real_intro(self, variant, moves=None, flight=None, unload=True):
         """The build's own copy of the landing intro made for real (intro_copy.make on the game's), in its manifest
-        (files, intros, replaceStreams) with its report when the project moves the landing (`moves`)."""
+        (files, intros, replaceStreams) with its report when the project moves the landing (`moves`), picks a flight
+        (`flight`) or keeps its Skyranger on the map (`unload` false: the Skyranger place plan, S9 and S10)."""
         import intro_copy
         folder = self.output / variant
         copy = f'CIN_DropshipIntros_{variant}'
-        report = intro_copy.make(INTRO, folder / 'CookedPCConsole' / f'{copy}.upk', 'URB_Bar', variant, moves)
+        report = intro_copy.make(INTRO, folder / 'CookedPCConsole' / f'{copy}.upk', 'URB_Bar', variant, moves,
+                                 flight=flight, unload=unload)
         m = json.loads((folder / 'manifest.json').read_text(encoding='utf-8'))
         m['files'][f'CookedPCConsole/{copy}.upk'] = hashlib.sha256((folder / 'CookedPCConsole' / f'{copy}.upk').read_bytes()).hexdigest()
         m.update(intros=[dict(stream='CIN_DropshipIntros', copy=copy)], replaceStreams={'CIN_DropshipIntros': copy})
-        if moves: m['stages'] = [dict(stage='intro', stream='CIN_DropshipIntros', moved=report['moved'])]
+        if moves or flight or not unload:
+            m['stages'] = [dict(stage='intro', stream='CIN_DropshipIntros', moved=report.get('moved') or [],
+                                **({'flights': report['flights']} if report.get('flights') else {}), levels=report['levels'])]
         (folder / 'manifest.json').write_text(json.dumps(m), encoding='utf-8')
         return folder / 'CookedPCConsole' / f'{copy}.upk'
 
@@ -534,6 +538,46 @@ class Manager(ManagerInstalls, unittest.TestCase):
         mine = intro_copy.anchors(intro_copy.lighting.Package(copy), OTHER)
         theirs = intro_copy.anchors(intro_copy.lighting.Package(own), OTHER)
         self.assertEqual([(a['location'], a['rotation']) for a in mine], [(a['location'], a['rotation']) for a in theirs])
+
+    @unittest.skipUnless(INTRO and INTRO.exists(), NO_INTRO)
+    def test_a_packs_maps_share_the_intro_only_where_their_flights_and_ends_agree(self):
+        """The Skyranger place plan, S9 and S10: a map's picked flight goes into the pack's copy; a map of the same base
+        whose flight differs, or whose Skyranger stays on the map while the other's leaves, keeps its own copy; the
+        pack's copy's end names the pack's copy."""
+        import intro_copy
+        shutil.copyfile(INTRO, self.lwr / 'XEW/XComGame/CookedPCConsole/CIN_DropshipIntros.upk')
+        self.package()
+        self.second()
+        self.real_intro(VARIANT, flight='05')
+        self.real_intro(OTHER, flight='06')
+        player = self.player()
+        r = manager.pack(self.store, self.builds, player, dict(projects=[ID, OTHER_ID], mode='additional', name='Flights'))
+        with zipfile.ZipFile(r['zip']) as z:
+            described = json.loads(z.read('pack.json'))
+            (file, intro), = described['introFiles'].items()
+            copy = Path(self.temp.name) / file
+            copy.write_bytes(z.read(f'CookedPCConsole/LWRMapPacks/Flights/{file}'))
+        first, second = described['maps']
+        self.assertEqual(intro['maps'], [VARIANT])
+        self.assertIn(f'another flight than {VARIANT}', second['introOwn'][0]['why'])
+        q = intro_copy.lighting.Package(copy)
+        self.assertEqual({a['flight'] for a in __import__('kismet_links').intro_anchors(str(copy))[VARIANT]}, {'CIN_PlayDS_05'})
+        self.assertEqual({a['kind']: a['names'][0][1] for a in intro_copy.level_actions(q)},
+                         dict(unload=copy.stem, visibility=copy.stem))
+        # the same flight, but the second's Skyranger stays on the map: its own copy still
+        self.real_intro(OTHER, flight='05', unload=False)
+        r = manager.pack(self.store, self.builds, player, dict(projects=[ID, OTHER_ID], mode='additional', name='Flights 2'))
+        with zipfile.ZipFile(r['zip']) as z:
+            described = json.loads(z.read('pack.json'))
+        self.assertIn('stays on the map', described['maps'][1]['introOwn'][0]['why'])
+        # alone, its kept end goes into the pack's copy: the unload left naming the game's intro
+        r = manager.pack(self.store, self.builds, player, dict(projects=[OTHER_ID], mode='additional', name='Kept'))
+        with zipfile.ZipFile(r['zip']) as z:
+            described = json.loads(z.read('pack.json'))
+            (file, _), = described['introFiles'].items()
+            copy.write_bytes(z.read(f'CookedPCConsole/LWRMapPacks/Kept/{file}'))
+        names = {a['kind']: a['names'][0][1] for a in intro_copy.level_actions(intro_copy.lighting.Package(copy))}
+        self.assertEqual(names, dict(unload='CIN_DropshipIntros', visibility=Path(file).stem))
 
     def test_a_saved_pack_keeps_its_folder_and_number_and_counts_its_versions(self):
         self.package()

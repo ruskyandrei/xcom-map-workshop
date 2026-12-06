@@ -31,6 +31,15 @@ A full Build's relight sees the move (F-98): native_copy.py hands each moved pie
 moved in place (--moved-in-place, with its old pose), so its shadow leaves the old place and falls at the new one. Its
 own lightmap and shadow maps keep their bake.
 
+The map's one Skyranger (the Skyranger place plan, S6, S7, S10; the native edit's `skyranger` lane, the compiler's
+skyranger_edits.py): the grounded Skyrangers it names (`takenOut`: hidden after the landing, every landing's; kept, every
+one but landing 1's) are taken out as a landing no zone holds is (taken_out merges the two lanes' names for take_out,
+unheld_actors and the Kismet cut). Kept with a place set by hand, landing 1's grounded Skyranger moves to it on its own
+(skyranger_move: its mesh's pivot to the place, its emitter, sound, PointInSpace and dust rigidly with it), and the zone
+that holds landing 1 no longer carries it (apply's `skip`). On a map of several landings the kept one joins each group's
+object list in the map's Kismet in place of that group's own (share_skyranger), so the intro hides it and every group's
+end shows it.
+
   python -B tools/bake/native_spawns.py <map.upk> <native-edit.json> <out.upk>   (a check: the moves on their own)
 """
 import json
@@ -70,13 +79,24 @@ def plan(landings, zones, bottom=None):
     return out
 
 
-def apply(g, p, zones, gone=()):
+def apply(g, p, zones, gone=(), skip=()):
     """The project's own landings moved in the map (`g` the grower of package `p`): returns (the report: the moves,
     each actor's old and new pose, and the tiles; the rebuild volumes to add to the level). `gone`: actors the edit
-    takes out (never moved)."""
+    takes out (never moved). `skip`: actors' paths another move places (a grounded Skyranger the Skyranger lane moves
+    on its own), left out of these moves."""
+    import native_copy
+    moves = plan(scene_metadata.landing_metadata(p), zones, native_copy.level_grid(p)['oz'])
+    for m in moves:
+        m['actors'] = [a for a in m['actors'] if a['path'] not in set(skip)]
+    return move_actors(g, p, moves, gone)
+
+
+def move_actors(g, p, moves, gone=()):
+    """Each move's actors set at their new poses in `g` (plan's or skyranger_move's records): returns (the report, the
+    rebuild volumes). A based player start gets its relative place anew; a piece in the baked tiles (the Skyranger)
+    has its old tiles rebuilt and its new ones seeded."""
     import native_copy
     walker = native_copy.Walker(p, g)
-    moves = plan(scene_metadata.landing_metadata(p), zones, native_copy.level_grid(p)['oz'])
     volumes, report = [], []
     for m in moves:
         tiles = []
@@ -107,6 +127,82 @@ def apply(g, p, zones, gone=()):
                                   new=new['tiles'] if new else None, seeded=new['seeded'] if new else 0))
         report.append(dict(m, tiles=tiles))
     return report, volumes
+
+
+def taken_out(zones, sky):
+    """The prefabs the edit takes out whole, as take_out and unheld_actors read them (dict(takenOut) or None): the
+    landings no zone holds (the landing zones lane's `takenOut`, with the grounded Skyrangers that go with them) and
+    the grounded Skyrangers the Skyranger lane takes out (its `takenOut`)."""
+    names = sorted(set((zones or {}).get('takenOut') or ()) | set((sky or {}).get('takenOut') or ()))
+    return dict(takenOut=names) if names else None
+
+
+def skyranger_move(p, sky, gone=()):
+    """Landing 1's grounded Skyranger moved to the Skyranger lane's place set by hand, when it is kept on the map (S6):
+    [a move record as plan's: dict(landing, skyranger, index 0, frame, actors)] (each actor rigidly with the mesh: the
+    frame is the mesh's pivot and yaw, from where the map has it to the place), or [] (hidden, no place, no grounded
+    Skyranger, or the mesh taken out)."""
+    if not (sky and sky.get('shown') and sky.get('place')):
+        return []
+    landings = scene_metadata.landing_metadata(p)
+    mesh = spawns.grounded_mesh(landings[0]) if landings else None
+    if mesh is None or p.by_name.get(mesh['path']) in set(gone):
+        return []
+    place = sky['place']
+    frame = dict(old=[[float(v) for v in mesh['location']], int(mesh['rotation'][1])],
+                 new=[[float(v) for v in place['location']], int(round(place['yaw']))])
+    actors = []
+    for a in landings[0]['skyranger']['actors']:
+        location, rotation = spawns.follow(frame, a['location'], a['rotation'])
+        actors.append(dict(path=a['path'], role=a['role'], actorClass=a['actorClass'], savesRotation=a['savesRotation'],
+                           old=(list(a['location']), list(a['rotation'])), new=(location, rotation)))
+    sky_prefab = landings[0]['skyranger']['prefab']
+    return [dict(landing=landings[0]['prefab'], group=landings[0].get('group'), index=0, zone=None, slot=None,
+                 frame=frame, skyranger=sky_prefab, actors=actors, own=True)]
+
+
+def share_skyranger(g, p, keep, others):
+    """The kept grounded Skyranger (`keep`, its prefab instance's name) put in each of the map's Kismet object lists
+    (SeqVar_ObjectList) that listed one of the Skyrangers taken out (`others`, their prefab instances' names), as read
+    in `p` before the Kismet cut, unless the list holds it already (S7): a map of several landings hides every group's
+    landing and Skyranger for the intro by those lists and shows the played group's at its end (F-337), so the one
+    Skyranger shows whichever group plays. Returns the lists' names. Run after kismet_cut, which reads `p`'s offsets."""
+    import native_copy
+    level = 'TheWorld.PersistentLevel.'
+    k = p.by_name.get(level + str(keep))
+    want = {p.by_name[level + n] for n in others or () if level + n in p.by_name}
+    if k is None or not want:
+        return []
+    walker = native_copy.Walker(p)
+    out = []
+    for name, i in sorted(p.by_name.items()):
+        if p.cls(i) != 'SeqVar_ObjectList':
+            continue
+        e = p.exports[i - 1]
+        start = legacy_props.props_start(p.data, e, p.names) - e['off']
+        found = _obj_list(walker, p.data[e['off']:e['off'] + e['size']], start)
+        if found is None or not (set(found[2]) & want) or k in found[2]:
+            continue
+        data = bytearray(g.export_data(i))
+        now = _obj_list(walker, data, start)
+        if now is None or k in now[2]:
+            continue
+        at, size, refs = now
+        data[at + size:at + size] = struct.pack('<i', k)
+        struct.pack_into('<i', data, at, len(refs) + 1)
+        struct.pack_into('<i', data, at - 8, size + 4)
+        g.relocate(i, bytes(data))
+        out.append(name.split('.')[-1])
+    return out
+
+
+def _obj_list(walker, data, start):
+    """(value offset, size, refs) of an object list's ObjList in `data`, or None."""
+    for prop, kind, _, at, size in walker.walk(bytes(data), start, len(data)):
+        if prop == 'ObjList[0]' and kind == 'ArrayProperty':
+            count = struct.unpack_from('<i', data, at)[0]
+            return at, size, list(struct.unpack_from('<%di' % count, data, at + 4))
+    return None
 
 
 def retag(g, p, paths, tag, gone=()):

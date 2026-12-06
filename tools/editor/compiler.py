@@ -138,6 +138,7 @@ from state_edits import StateEdits  # noqa: E402
 # the diagonal cover the project marks (schema 7; nothing reads its tables through the compiler)
 from diagonal_edits import DiagonalEdits  # noqa: E402
 from atmosphere_edits import AtmosphereEdits  # noqa: E402
+from skyranger_edits import SkyrangerEdits  # noqa: E402
 # the made walls, floors, roofs and ground shapes family, and its tables and helpers others read through the compiler
 # (the tests, the bake suite's agreement test, an example)
 from made_edits import (FRAC_SLAB_MAX_TILES, FRAC_WALL_LOOKS, FRAC_WALL_MIN_LENGTH, WALL_SWEEPS,  # noqa: E402,F401
@@ -775,6 +776,7 @@ class Compiler:
         self.diagonal_edits = DiagonalEdits(self)
         # the map's fog and post-process settings the project changes (game-likeness plan, C5): the spec's `atmosphere`
         self.atmosphere_edits = AtmosphereEdits(self)
+        self.skyranger_edits = SkyrangerEdits(self)
         # what run()'s stages work out, in its order (review finding 23): check_document the map's package (it keeps
         # this value when the stage doesn't run: a document that stops earlier). The map grid, the clear, the drop-in
         # rule, the landing zones and the missions: their own module, which keeps what its stages work out
@@ -2264,6 +2266,10 @@ class Compiler:
                                          ownLandings=self.mission_edits.own_count,
                                          # the landings no zone holds, by their prefabs: the Build takes them out
                                          **({'takenOut': self.mission_edits.taken_out} if self.mission_edits.taken_out else {}))
+        # the map's one Skyranger (skyranger_edits.py): the grounded Skyrangers taken out, the one kept, its place set by
+        # hand and its flight
+        if self.skyranger_edits.lane:
+            extra['skyranger'] = self.skyranger_edits.lane
         return dict(
             **extra,
             name=self.out['patch'], base='',
@@ -2277,7 +2283,7 @@ class Compiler:
     def has_edits(self):
         return any(self.doc.get(k) for k in ('overrides', 'added', 'areaLightBindings', 'buildings', 'cleared',
                                              'landingZones', 'stage', 'spawnRules', 'backgroundSound', 'lwrMapInfo',
-                                             'diagonalCover', 'atmosphere', 'sun'))
+                                             'diagonalCover', 'atmosphere', 'sun', 'skyranger'))
 
     # ---------------------------------------------------------------- the mission family's, by name
     def stage(self):
@@ -2342,6 +2348,7 @@ class Compiler:
             self.made_edits.made_slab_tiles()
             self.made_edits.made_slabs_under_map_pieces()
             self.mission_edits.landing_zones()
+            self.skyranger_edits.check()
             self.mission_edits.missions_check()
             self.stream_edits.exalt_check()
             self.stream_edits.donors()
@@ -2388,6 +2395,9 @@ class Compiler:
                       # (it changes nothing in the map, so the spec's `sun` does not carry it) and whether it turns the
                       # sun or moon
                       **({'sun': dict(self.light_edits.sun_report)} if self.light_edits.sun_report else {}),
+                      # the map's one Skyranger: where it stands and how that is reckoned, its flight and the base
+                      # map's, whether it stays, the grounded Skyrangers taken out
+                      **({'skyranger': dict(self.skyranger_edits.report)} if self.skyranger_edits.report else {}),
                       missions=self.mission_edits.missions_kept()[0] if self.map is not None else None,
                       buildings=[dict(id=b['id'], name=b['name'], kind=b['kind'], floors=len(b['floors']),
                                       **({'cursorFloors': True} if b.get('cursorFloors') else {}))

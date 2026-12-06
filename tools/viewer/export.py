@@ -164,10 +164,14 @@ import settings
 #     the EXALT missions plan, Part E); an export 54 made before has the bomb's alone
 # 56: each wave group's units and how they come (`waveSets[].waves[].groups[]`: units, method dropIn or walkIn,
 #     dropHeight: mission_metadata.spawn_method), for the EXALT view's stages (private/plans/todo/exalt-stages-plan.md)
+# 57: the dropship intro's flight places for the map (`intro`: {stream, places: [{group, location, rotation, action,
+#     event, flight}]}, intro_places: kismet_links.intro_anchors on the install's CIN_DropshipIntros), where the ship
+#     lands where the map has no grounded Skyranger and which of the game's flights each place plays (the Skyranger
+#     place plan, S2 and S9)
 # The library's pieces are not kept by this version (since 24 November 2026: library.piece_folder): a change here to
 # what a piece of another map carries (its meshes, materials or textures as written, or a field of its record) raises
 # library.PIECE_VERSION as well, and tests/test_piece_version.py's fingerprints are written again.
-EXPORT_VERSION = 56
+EXPORT_VERSION = 57
 LIGHT_METADATA_VERSION = 1
 # What reading one piece, texture, record or streamed package of a damaged or modded package can raise, caught alike by
 # every per-piece guard of the export so one unreadable actor never ends the whole map's (review finding 50): the
@@ -928,6 +932,26 @@ def map_records(package_path, cinematics=False):
     return out
 
 
+def intro_places(package_path, map_name=None):
+    """The dropship intro's flight places for the map (export 57; the Skyranger place plan, S2 and S9): {stream, places:
+    [{group, location, rotation, action, event, flight}]}, `flight` the game's flight a place plays ('01' to '08', or
+    the remote event's own name where it is none of them: 'CIN_PlayDS_Highway1'), read from the install's
+    CIN_DropshipIntros (kismet_links.intro_anchors, its case for the map's name whatever its case); None where the
+    intro has no case for the map, or no intro is beside the map."""
+    import kismet_links
+    path = stream_package(package_path, 'CIN_DropshipIntros')
+    if path is None:
+        return None
+    name = (map_name or Path(package_path).stem).casefold()
+    found = next((v for k, v in kismet_links.intro_anchors(str(path)).items() if k.casefold() == name), None)
+    if not found:
+        return None
+    flight = lambda e: e[len('CIN_PlayDS_'):] if e and e.startswith('CIN_PlayDS_') and e[len('CIN_PlayDS_'):].isdigit() else e  # noqa: E731
+    return dict(stream='CIN_DropshipIntros', places=[
+        dict(group=a['group'], location=[round(float(v), 3) for v in a['location']], rotation=[int(v) for v in a['rotation']],
+             action=a['action'], event=a['event'], flight=flight(a['flight'])) for a in found])
+
+
 def stream_package(package_path, name):
     """A streamed package beside the map's (the EW folder), else in the base game's CookedPCConsole, or None."""
     cooked = Path(package_path).resolve().parent
@@ -1082,6 +1106,12 @@ def export_map(source, cache_root, scope, specs=(), progress=None):
             # what of the map's script only speaks (export 51)
             talk_counts(p, result, lambda what, error: result['diagnostics'].append(
                 dict(source=what, message=f'Voice lines not read: {error}')))
+            # the dropship intro's flight places for the map (export 57)
+            try:
+                result['intro'] = intro_places(p.path)
+            except UNREADABLE as error:
+                result['intro'] = None
+                result['diagnostics'].append(dict(source='CIN_DropshipIntros', message=f'Flight places not read: {error}'))
         for scene in [result]+[s for _,s in previews]:
             for key in ('meshes','materials','textures'):scene[key]=result[key]
             scene['counts'].update(components=len(scene['objects']),lights=len(scene.get('lights',[])),meshes=len(exporter.meshes),

@@ -3108,6 +3108,8 @@ class BuildState:
     building_edits: tuple = ()      # buildingEdits
     cleared: object = None          # cleared ({grid?, parts: {part: {keepOutside?}}}: the compiler's)
     landing_zones: object = None    # landingZones
+    skyranger: object = None        # skyranger ({shown, takenOut, keep?, place?, flight?}: the map's one Skyranger, the
+                                    # compiler's skyranger_edits.py)
     retag: object = None            # retag ({tag, actors, keep?}: the map's own landings an added EXALT kind's level
                                     # removes; keep {tags, tag, skip}: its other actors that level would remove, kept)
     carried_effects: object = None  # carriedEffects
@@ -3182,6 +3184,7 @@ class BuildState:
     retag_record: object = filled()     # the map's actors tagged anew (native_spawns.retag), or None
     landing_out: object = filled()      # the map's landings no zone holds taken out (native_spawns.take_out), or None
     landing_gone: set = filled(set)     # their actors (export indices)
+    skyranger_record: object = filled() # the map's one Skyranger: its own move and the group lists it joined, or None
     sound_record: object = filled()     # the map's background sound written (native_sounds.background), or None
     atmosphere_record: object = filled()    # the map's fog and post-process settings written (native_world.apply)
     flag_record: object = filled()      # the map's own pieces' flags written (flags_in_place), or None
@@ -3343,6 +3346,7 @@ def manifest_parts(st, q, bake):
                   **({'landings': landing_record} if landing_record else {}),
                   **({'retagged': st.retag_record} if st.retag_record else {}),
                   **({'landingsOut': st.landing_out} if st.landing_out else {}),
+                  **({'skyranger': st.skyranger_record} if st.skyranger_record else {}),
                   **({'madeCursors': dict(cursor_record, added=[dict({k: v for k, v in a.items() if k != 'export'},
                                                                      copy=q.name(a['export']).split('.')[-1])
                                                                 for a in cursor_record['added']])}
@@ -3892,11 +3896,13 @@ def edits_in_place(st):
                                               exclude={h['export'] for h in hidden})
     if light_result and light_result['gone']:
         empty_slots(g, p, light_result['gone'])
-    # the map's landings no zone holds taken out whole (native_spawns.take_out; KB-38, F-264): before the clear, which
-    # keeps a landing's actors, and the moves, which never move these
-    if landing_zones:
-        import native_spawns
-        st.landing_out, st.landing_gone, out_volumes = native_spawns.take_out(g, p, landing_zones, st.gone(),
+    # the map's landings no zone holds taken out whole (native_spawns.take_out; KB-38, F-264), and the grounded
+    # Skyrangers the Skyranger lane takes out (the Skyranger place plan, S10): before the clear, which keeps a landing's
+    # actors, and the moves, which never move these
+    import native_spawns
+    taken = native_spawns.taken_out(landing_zones, st.skyranger)
+    if taken:
+        st.landing_out, st.landing_gone, out_volumes = native_spawns.take_out(g, p, taken, st.gone(),
                                                                              volumes=not st.pieces_cleared)
         hide_volumes = hide_volumes + out_volumes
         if st.landing_out:
@@ -3922,10 +3928,26 @@ def edits_in_place(st):
     import native_world
     st.atmosphere_record = native_world.apply(g, p, st.atmosphere)
     landing_record = None
+    # the kept Skyranger moved to its place on its own (the Skyranger place plan, S6): the zone that holds landing 1 no
+    # longer carries it
+    own_move = native_spawns.skyranger_move(p, st.skyranger, st.gone())
     if landing_zones:
-        import native_spawns
-        landing_record, landing_volumes = native_spawns.apply(g, p, landing_zones, st.gone())
+        landing_record, landing_volumes = native_spawns.apply(
+            g, p, landing_zones, st.gone(), skip={a['path'] for m in own_move for a in m['actors']})
         hide_volumes = hide_volumes + landing_volumes
+    if own_move:
+        sky_record, sky_volumes = native_spawns.move_actors(g, p, own_move, st.gone())
+        landing_record = (landing_record or []) + sky_record
+        hide_volumes = hide_volumes + sky_volumes
+        print("    the map's Skyranger moved to its place: %d actors" % len(own_move[0]['actors']))
+    # on a map of several landings, the one Skyranger kept joins each group's list in place of that group's own (S7)
+    if st.skyranger and st.skyranger.get('shown') and st.skyranger.get('keep'):
+        shared = native_spawns.share_skyranger(g, p, st.skyranger['keep'], st.skyranger.get('takenOut') or ())
+        st.skyranger_record = dict(moved=bool(own_move), groupLists=shared) if (own_move or shared) else None
+        if shared:
+            print("    the map's Skyranger joins the group lists %s" % ', '.join(shared))
+    elif own_move:
+        st.skyranger_record = dict(moved=True, groupLists=[])
     # the map's own landings tagged for an added EXALT kind's level to remove (the EXALT missions plan, D1; F-328)
     if st.retag:
         import native_spawns
@@ -4394,11 +4416,13 @@ def build(st):
     st.kismet_record = None
     hidden_now = {h['export'] for h in st.hidden}
     cut_now = {p.by_name[PL + n] for n in st.kismet_cuts or () if PL + n in p.by_name and p.by_name[PL + n] in hidden_now}
-    # and of the landings no zone holds, which edits_in_place takes out whole (native_spawns.take_out; KB-38): the
-    # intro's hide list names their prefabs and the Skyranger's dust, a variable their evac volume or sound
-    if st.landing_zones:
-        import native_spawns
-        cut_now |= native_spawns.unheld_actors(p, st.landing_zones)
+    # and of the landings no zone holds and the grounded Skyrangers the Skyranger lane takes out, which edits_in_place
+    # takes out whole (native_spawns.take_out; KB-38): the intro's hide list names their prefabs and the Skyranger's
+    # dust, a variable their evac volume or sound
+    import native_spawns
+    taken = native_spawns.taken_out(st.landing_zones, st.skyranger)
+    if taken:
+        cut_now |= native_spawns.unheld_actors(p, taken)
     if cut_now:
         import kismet_cut
         st.kismet_record = kismet_cut.cut(g, p, cut_now)
@@ -4513,6 +4537,7 @@ def edit_state(src, out, variant, doc, **options):
     copies, break_originals, hides, assemblies, lights, covers, buildings, edits = [], [], [], [], None, [], [], []
     hidden_ladders = []
     cleared = landing_zones = carried_effects = effects = sounds = flares = spawns = background_sound = retag = None
+    skyranger = None
     diagonal_cover = atmosphere = sun = None
     kismet_cuts, floor_listings = [], []
     stream_tiles, piece_flags, flag_ladders, piece_blasts, piece_states = [], [], [], [], []
@@ -4525,6 +4550,7 @@ def edit_state(src, out, variant, doc, **options):
         edits = doc.get('buildingEdits') or []
         cleared = doc.get('cleared')
         landing_zones = doc.get('landingZones')
+        skyranger = doc.get('skyranger')
         retag = doc.get('retag')
         carried_effects = doc.get('carriedEffects')
         effects, sounds, flares = doc.get('effects'), doc.get('sounds'), doc.get('flares')
@@ -4546,7 +4572,8 @@ def edit_state(src, out, variant, doc, **options):
     return BuildState(src, out, variant, copies, break_originals=break_originals, hides=hides, assemblies=assemblies,
                       lights=lights, covers=covers, hidden_ladders=hidden_ladders, buildings=buildings,
                       building_edits=edits, cleared=cleared,
-                      landing_zones=landing_zones, retag=retag, carried_effects=carried_effects, stream_tiles=stream_tiles,
+                      landing_zones=landing_zones, skyranger=skyranger, retag=retag, carried_effects=carried_effects,
+                      stream_tiles=stream_tiles,
                       piece_flags=piece_flags, flag_ladders=flag_ladders, effects=effects, sounds=sounds, flares=flares,
                       spawns=spawns, background_sound=background_sound, piece_blasts=piece_blasts,
                       piece_states=piece_states, diagonal_cover=diagonal_cover, kismet_cuts=kismet_cuts, atmosphere=atmosphere, sun=sun,

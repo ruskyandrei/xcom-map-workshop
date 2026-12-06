@@ -115,6 +115,21 @@ class Curve(unittest.TestCase):
             server.shutdown()
             server.server_close()
 
+    def test_the_flights_route(self):
+        # the dropship intro's flights for the Skyranger's panel (the Skyranger place plan, S9)
+        from viewer import Handler, LocalServer
+        server = LocalServer(('127.0.0.1', 0), partial(Handler, catalogue=dict(defaultMap=None, maps={})))
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        try:
+            with urlopen(f'http://127.0.0.1:{server.server_port}/dropship-flights.json') as r:
+                self.assertEqual(r.status, 200)
+                flights = json.loads(r.read())['flights']
+        finally:
+            server.shutdown()
+            server.server_close()
+        self.assertEqual([f['id'] for f in flights][:8], ['01', '02', '03', '04', '05', '06', '07', '08'])
+        self.assertTrue(all(f['name'] and f['line'] and len(f['path']) >= 2 for f in flights))
+
 
 if __name__ == '__main__':
     unittest.main()

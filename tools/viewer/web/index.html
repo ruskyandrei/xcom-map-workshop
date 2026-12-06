@@ -318,6 +318,18 @@
       <div id="landingNotes" class="lightnote warn" hidden></div>
       <div class="lightnote how">The gizmo moves it as the Snap setting says (G); R turns it by quarter turns ([ and ] too); Shift on an arrow drags off a copy. Ctrl+Z undoes.</div>
     </section>
+    <section id="skyrangerPanel" class="panel" aria-label="Skyranger" hidden>
+      <div class="posehead"><span class="headname">Skyranger</span><button class="howbutton" type="button" aria-label="About this panel" title="What this does"><svg class="i"><use href="#i-info"/></svg></button></div>
+      <div class="row chiprow"><span id="skyrangerChip" class="chip">Beside zone 1</span><button id="skyrangerBack" type="button" title="Put it back where it follows zone 1: beside the zone that holds the map's landing 1, as the map has its Skyranger">Put back beside zone 1</button></div>
+      <div id="skyrangerInfo" class="lightnote"></div>
+      <div class="lightfields">
+        <label title="Which of the game's flights the landing intro plays at the Skyranger: where the ship comes in from and what its cameras do. The dashed line in the view is its path in">Flight<select id="skyrangerFlight"></select></label>
+      </div>
+      <div id="skyrangerLine" class="lightnote"></div>
+      <label class="check" title="Kept on the map after the landing: plain EW keeps the map's grounded Skyranger here through the battle; Long War, which takes the grounded one away, keeps the intro's ship here until a save is loaded. Unticked, it leaves when the squad is out"><input id="skyrangerShown" type="checkbox"> Stays on the map</label>
+      <div id="skyrangerNotes" class="lightnote warn" hidden></div>
+      <div class="lightnote how">The gizmo moves it as the Snap setting says (G) and turns it (R); [ and ] turn it a quarter. A map has one Skyranger: it has no copy or delete. Ctrl+Z undoes.</div>
+    </section>
     <section id="gridPanel" class="panel" aria-label="Map grid" hidden>
       <div class="posehead"><span class="headname">Map grid</span><button class="howbutton" type="button" aria-label="About this panel" title="What this does"><svg class="i"><use href="#i-info"/></svg></button></div>
       <div id="gridSize" class="lightnote"></div>

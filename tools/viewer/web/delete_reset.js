@@ -11,8 +11,8 @@
 // broken piece drawn and the hints. What the other areas draw after a step follows the edit hub's runs (clear,
 // landing-zones, project-missions: edit_hub.js). It keeps no state of its own.
 import { areaBindings, buildingMeta, clearedParts, effectRoots, groups, hintTimer, landingZones,
-         lightRoots, missionMoves, ownSet, pickedEffect, projectAtmosphere, projectBackgroundSound, projectSun, projectDiagonal, projectMapInfo, projectMissions, projectSpawnRules, roots,
-         setAreaBindings, setProjectAtmosphere, setProjectBackgroundSound, setProjectSun, setProjectDiagonal, setProjectMapInfo,
+         lightRoots, missionMoves, ownSet, pickedEffect, projectAtmosphere, projectBackgroundSound, projectSun, projectSkyranger, projectDiagonal, projectMapInfo, projectMissions, projectSpawnRules, roots,
+         setAreaBindings, setProjectAtmosphere, setProjectBackgroundSound, setProjectSun, setProjectSkyranger, setProjectDiagonal, setProjectMapInfo,
          setClearedParts, setGroups, setLandingZones, setLightsDirty, setMergedBuildings, setPickedZone,
          setProjectMissions, setProjectSpawnRules, stage, volumesOn } from './editor_state.js';
 import { runHub } from './edit_hub.js';
@@ -124,7 +124,7 @@ export function createDeleteReset({ addEffectRoots, addLightRoots, addRoots, bas
     if (!added.length && !deleted.length && !moved.length && !flagged.length && !listed.length && !broken.length && !groups.size && !addedLights.length && !changed.length && !areaBindings.size && !restore.count
         && !addedEffects.length && !stays.length && !valued.length
         && !ownBoxes.length && !stage && !landingZones && !clearedParts && !projectMissions && !missionMoves.size && !projectSpawnRules
-        && !projectBackgroundSound && !projectMapInfo && !projectAtmosphere && !projectSun && !projectDiagonal) return;
+        && !projectBackgroundSound && !projectMapInfo && !projectAtmosphere && !projectSun && !projectSkyranger && !projectDiagonal) return;
     // (the map's pieces sized go back to their own size too: the size tool plan)
     const before = moved.map(r => r.matrix.clone()), home = moved.map(r => baseMatrix(r)), picks = gizmo.picks();
     const sizesBefore = moved.map(r => r.userData.sizeBy ?? null), unsized = moved.map(() => null);
@@ -132,13 +132,14 @@ export function createDeleteReset({ addEffectRoots, addLightRoots, addRoots, bas
     const map = { stage, zones: landingZones ? landingZones.map(z => ({ ...z })) : null, parts: clearedParts,
                   missions: projectMissions ? projectMissions.map(e => ({ ...e })) : null, moves: new Map(missionMoves),
                   rules: projectSpawnRules, sound: projectBackgroundSound, info: projectMapInfo, atmosphere: projectAtmosphere, sun: projectSun,
-                  diagonal: projectDiagonal };
+                  skyranger: projectSkyranger, diagonal: projectDiagonal };
     const mapState = m => {
       setClearedParts(m.parts ?? null); setLandingZones(m.zones ? m.zones.map(z => ({ ...z })) : null);
       setProjectBackgroundSound(m.sound ?? null);
       setProjectMapInfo(m.info ?? null);
       setProjectAtmosphere(m.atmosphere ?? null);
       setProjectSun(m.sun ?? null);
+      setProjectSkyranger(m.skyranger ?? null);
       setProjectDiagonal(m.diagonal ?? null);
       setProjectMissions(m.missions ? m.missions.map(e => ({ ...e })) : null);
       setMissionMoves(new Map(m.moves ?? []));
