@@ -7733,6 +7733,26 @@ and `test_a_packs_scripts_leave_the_records_its_maps_have_none_for_in_use`; not 
 - **Known gap**: with the budget off the game's textures all stay mapped in its 32-bit address space; a long
   session might run out of it. Not seen in runs of a few minutes.
 
+### T-54: From LWR v3 beta 24 the console is a Long War setting, off by default, and hidden runs can't open it
+**Worked around in the LWR v3 lab copy** (6 December 2026: beta 24 laid over both LWR v3 copies; three hidden runs
+on URB_Bar).
+- **Seen.** In a hidden run on beta 24, `console getall XGUnit Location` got no answer and `shot` wrote no picture.
+  The log reads `LWRSET console off: no key opens it (saved to XComInput.ini)` as the battle loads.
+- **Cause.** Beta 24 ships one `Engine.upk` that holds the console, and drops the separate
+  `Engine.upk.renamethistoenableconsole`. Its LWR Settings page has a Console row, setting 39, stored in the
+  profile's stats as `LWR_SET_` keys. When the battle loads, `RebalanceMutator.LWRSApply` calls
+  `LWRSConsoleApply(LWRSValue(39))`, which sets `Console.TypeKey` to `Backslash` or `None` and saves it to
+  XComInput.ini. With no stored value the default is 0, written into the code (`LWRSDefault`), with no ini to change
+  it. A battle opened by `-EXEC` never logs in (F-89), so it gets the default and the console goes off.
+  A `[Engine.Console] TypeKey=Backslash` line in DefaultInput.ini reaches the game, but LWR overrides it.
+- **Workaround.** A key binding runs a command without the console. The LWR v3 lab copy's DefaultInput.ini has
+  `.Bindings=(Name="ScrollLock",Command="set Console TypeKey Backslash")` under `[XComGame.XComTacticalInput]`. A
+  `key 0x91` step before the first console step turns the console on for that run, nothing saved. Checked in a
+  hidden run: the console answered with 15 unit locations, and `shot` wrote its picture. Long War counts console use,
+  so the first command shows its "Consultant" achievement pop-up in the run's pictures.
+- **Left.** GameRemote does not press the key by itself yet, so on beta 24 each run needs the `key 0x91` step until
+  it does. A `setbind` in the start file would not last past the map's load.
+
 ### T-53: Hidden runs of a large generated snow map's 5 December builds never end the battle's intro
 **Open** (5 December 2026: [EXP-121](experiments/EXP-121-sized-pipes.md), six starts on both lab copies).
 - **Seen.** `m_bTacticalIntroDone` was never set in 240 s. Long War's achievements line `why=PostLevelLoaded` repeated
