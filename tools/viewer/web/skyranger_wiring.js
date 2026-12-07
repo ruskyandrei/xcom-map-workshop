@@ -203,7 +203,13 @@ export function createSkyrangerWiring({ $, camera, controls, editChanged, flashH
       ghost = new THREE.Group(); ghost.matrixAutoUpdate = false;
       const from = gameToView(mesh.location), to = gameToView(at.location), d = -(at.yaw - mesh.rotation[1]) * Math.PI / 32768;
       ghost.matrix.makeTranslation(to.x, to.y, to.z).multiply(new THREE.Matrix4().makeRotationY(d)).multiply(new THREE.Matrix4().makeTranslation(-from.x, -from.y, -from.z));
-      const copy = root.clone(true);
+      // (three's clone copies each object's userData through JSON, and what the baked light keeps there, a geometry
+      // and an interleaved buffer, can't go that way: it threw at every pick with the baked light shown. The copy is
+      // only drawn, so it takes none)
+      const kept = [];
+      root.traverse(o => { kept.push([o, o.userData]); o.userData = {}; });
+      let copy;
+      try { copy = root.clone(true); } finally { for (const [o, data] of kept) o.userData = data; }
       copy.visible = true; copy.traverse(o => { o.raycast = () => {}; });
       ghost.add(copy); world.add(ghost);
     }

@@ -44,6 +44,16 @@ def check_skyranger(browser, url, open_viewer):
     assert [round(v, 2) for v in s['place']['location']] == [round(v, 2) for v in mesh['location']], (s['place'], mesh)
     assert mesh['path'] in s['hidden'], s['hidden']
     out['place'] = s['place']
+    # in the Game look too: the baked light keeps a geometry and an interleaved buffer in each part's userData, and the
+    # copy of the grounded Skyranger drawn at the place (three's clone, which copies userData through JSON) threw at
+    # every drawing of the zones
+    page.locator('#lighting button[data-value=game]').click()
+    page.wait_for_function('viewer.post.baked()?.on === true', timeout=120000)
+    page.evaluate('viewer.setZonesShown(false)')
+    page.evaluate('viewer.setZonesShown(true)')
+    assert not errors, errors
+    assert sky(page)['place'] == s['place'], sky(page)['place']
+    page.locator('#lighting button[data-value=neutral]').click()
     # picked with a click on it
     bw.look_at(page, s['place']['location'])
     x, y = page.evaluate('p => viewer.screenOf(p)', [s['place']['location'][0], s['place']['location'][1] + 300, s['place']['location'][2]])
