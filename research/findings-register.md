@@ -2645,6 +2645,33 @@ What was read afterwards:
 
 ## Tiles, cover and placement
 
+### F-358: The game's translucent snow pieces are not dimmed by the fog of war: they stay fully lit in explored fog and past the edge of sight
+**Verified** as the game's own behaviour (7 December 2026: a play of a baked build of a generated snow map on the
+LWR v3 copy, then hidden runs on the LWR v3 lab copy of that build and of the game's own DLC2_3_Furies). The step
+of the engine that passes them over was not read, and a piece of the game's own map wholly in explored fog was not
+caught in a picture.
+- **Seen.** On a night snow map with some 200 copied snow pieces (`SnowDrift_A`, `SnowClump_Roadside`,
+  `SnowClump_A`), the drifts looked right in a soldier's sight and glowed once they were back in the fog.
+- **The pieces.** All the game's drifts and clumps wear `SnowForest_Ground.Materials.SnowPatch`, a translucent
+  material. In the baked build they are saved as in the game's own maps (a texture lightmap of colour scale 1.0, one
+  shadow map, the same lighting flags and light environment), so the Build writes nothing differently.
+- **The three fog states on the built map** (hidden run, a soldier put beside the pieces by TeleportToCursor and then
+  22 tiles away):
+  - in sight: the same tone as the snow round them;
+  - never seen (the far fog at turn 1): not to be told from the dark ground, at a drift, a clump and a froth mesh;
+  - seen before, not seen now: the ground, trees, crates and rocks go a desaturated grey, and every drift, bank
+    clump and loose clump keeps its full saturated blue, far brighter than anything round it;
+  - at the edge of sight: a long bank clump that is partly seen is drawn fully lit along its whole length into the
+    fog, ending sharply where the piece ends, while the ground beside it is already dark.
+- **The game's own map does the same.** On DLC2_3_Furies its own `SnowClump_Roadside` at the edge of the squad's
+  sight stayed fully white on ground gone dark, ending sharply, and looked the same with the fog switched off. There
+  it reads as white snow in the dark, because that map's light is neutral and the pieces are few; on a map lit blue
+  by its moon with snow pieces everywhere it reads as a glow.
+- **Also seen.** A UFO hull's iridescent band shows through the never-seen fog the same way.
+- **What a map can do.** Use fewer of these pieces away from where they read as snow on snow, or lay opaque snow
+  instead (made ground or a made shape in a snow look, the masked `SnowChunks` pieces). The editor has no setting
+  for a copied piece's material.
+
 ### F-357: A copied backdrop fence with Blocks walking on is walked through: its mesh has no collision a sweep meets
 **Open** (7 December 2026: a play of a quick build of a generated map on the LWR v3 copy, the built map's tiles read
 offline, then one hidden run on the LWR v3 lab copy with Blockers along the fence; the editor's side not looked into).
