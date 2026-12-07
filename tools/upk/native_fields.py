@@ -209,7 +209,7 @@ def _material_resource(o):
     r.take(24)
     r.take(r.count() * 16)
     r.take(4)
-    if o.p.header['lic'] == 64:
+    if o.p.header['lic'] in (59, 64):           # Firaxis's cooks, Enemy Unknown's (59) and EW's; not the UDK's
         r.take(16)
         r.take(r.count() * 16)
         o.fields.append((o.at(), 'cook4'))
@@ -405,6 +405,8 @@ def _fragment(o, fragments):
     if r.count() != neighbours:                 # each shared face's size
         raise NativeError('a fragment with other counts of neighbours and shared faces')
     r.take(4 * neighbours)
+    if o.p.header['lic'] == 59:                 # Enemy Unknown's fragment ends here: EW added the index below
+        return
     if not -1 <= r.i32() < fragments:           # EW's own: a fragment of this mesh, or -1
         raise NativeError('a fragment whose last index is no fragment')
 

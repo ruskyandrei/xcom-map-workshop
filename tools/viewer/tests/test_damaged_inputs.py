@@ -3,6 +3,7 @@ unreadable record ends nothing but itself, Package.cls names an import's own cla
 answer when it can't be read, a missing area-light matcher says why (and the compiler says what helps), a failed
 read of the script defaults is not kept, PowerShell starts once for the setup dialog, and a pack's zip is opened once
 as it is."""
+import struct
 import json
 from pathlib import Path
 import sys
@@ -33,6 +34,19 @@ class Damaged(unittest.TestCase):
         self.root = Path(self.tmp.name)
         self.path = self.root / 'Tiny.upk'
         self.path.write_bytes(tiny_package('Thing'))
+
+    def test_a_package_is_read_by_its_licensee(self):
+        """EW's (64), Enemy Unknown's (59) and the UDK's (0) are read; any other licensee is refused with why."""
+        raw = bytearray(tiny_package('Thing'))
+        for licensee, read in ((0, True), (59, True), (64, True), (58, False), (65, False)):
+            struct.pack_into('<H', raw, 6, licensee)
+            self.path.write_bytes(bytes(raw))
+            if read:
+                self.assertEqual(Package(self.path).header['lic'], licensee)
+            else:
+                with self.assertRaises(FormatError) as refused:
+                    Package(self.path)
+                self.assertIn('licensee', str(refused.exception))
 
     def test_package_cls_of_an_import_is_its_own_class(self):
         p = Package(self.path)

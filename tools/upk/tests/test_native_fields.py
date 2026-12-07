@@ -492,5 +492,49 @@ class MeshLods(unittest.TestCase):
             native_fields.fields(MadeUp(64, bytes(data)), 1, 0)
 
 
+# Enemy Unknown's own cook of a map EW left out, in the base game's folder beside the EW one's
+EU_MAP = BAR.parents[3] / 'XComGame' / 'CookedPCConsole' / 'URB_GasStation.upk' if BAR else None
+
+
+@unittest.skipUnless(EU_MAP and EU_MAP.exists(), 'the install has no Enemy Unknown URB_GasStation.upk')
+class EnemyUnknown(unittest.TestCase):
+    """A package Enemy Unknown cooked (licensee 59) is read with EW's layouts but for a fractured mesh's fragments,
+    which lack the index EW added (research/eu-maps-log.md, EU-10)."""
+
+    @classmethod
+    def setUpClass(cls):
+        from package import Package
+        cls.p = Package(EU_MAP)
+        # Enemy Unknown's own scripts: they declare the arrays EW's dropped
+        cls.schema = schema.Schema(schema.build(EU_MAP.parent))
+
+    def test_the_package_is_enemy_unknowns(self):
+        self.assertEqual(self.p.header['lic'], 59)
+
+    def test_materials_instances_and_fractured_meshes_read_to_their_ends(self):
+        """fields() reads an export to its last byte or raises: every material, material instance and fractured
+        mesh of the map, and a hundred of its textures and static meshes."""
+        p = self.p
+        read = {}
+        for i in range(1, len(p.exports) + 1):
+            cls = p.cls(i)
+            if cls in ('Material', 'DecalMaterial', 'MaterialInstanceConstant', 'FracturedStaticMesh') \
+                    or (cls in ('Texture2D', 'StaticMesh') and read.get(cls, 0) < 100):
+                native_fields.fields(p, i, typed_props.fields(p, i, self.schema).end)
+                read[cls] = read.get(cls, 0) + 1
+        for cls in ('Material', 'MaterialInstanceConstant', 'FracturedStaticMesh', 'Texture2D', 'StaticMesh'):
+            self.assertGreater(read.get(cls, 0), 20, cls)
+
+    def test_a_materials_references_are_textures(self):
+        p = self.p
+        i = p.by_name['GEN_MaterialParents.Master_Materials.BLDG_Floors']
+        e = p.exports[i - 1]
+        found = native_fields.fields(p, i, typed_props.fields(p, i, self.schema).end)
+        refs = [struct.unpack_from('<i', p.data, e['off'] + at)[0] for at, k in found if k == 'object']
+        self.assertTrue(refs)
+        for ref in refs:
+            self.assertIn('Texture', p.cls(ref) if ref > 0 else p.imports[-ref - 1]['cls'])
+
+
 if __name__ == '__main__':
     unittest.main()

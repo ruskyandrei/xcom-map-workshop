@@ -87,8 +87,9 @@ class Package:
         self.path = Path(path).resolve()
         self.caches = caches
         self.data, self.header = upkinfo.load(self.path)
-        if self.header["ver"] != 845 or self.header["lic"] not in (0,64):
-            raise FormatError("This importer supports v845 EW/licensee 64 and UDK/licensee 0 packages only")
+        # licensee 59 is Enemy Unknown's own cook: read as EW's but for a fractured mesh's fragments (native_fields)
+        if self.header["ver"] != 845 or self.header["lic"] not in (0,59,64):
+            raise FormatError("This importer supports v845 packages of EW (licensee 64), Enemy Unknown (59) and the UDK (0) only")
         self.names, self.imports, self.exports = upkinfo.tables(self.data, self.header)
         self.paths = [self.name(i + 1) for i in range(len(self.exports))]
         self.by_name = {p: i + 1 for i, p in enumerate(self.paths)}
