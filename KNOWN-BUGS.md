@@ -358,3 +358,15 @@ line, and its finding in the [findings register](research/findings-register.md) 
 - **Cause.** `floor_listings.js` `mapListings` gives an added copy its donor's saved listings, while
   `native_copy.list_made_walls` applies the rule to the piece's own box.
 - **Finding.** None: read while fixing the made shapes branch's outside review (its finding 14).
+
+### KB-66: A copied backdrop piece with Blocks walking on can be walked through
+
+- **What happens.** A piece copied from outside its own map's play area (a boundary fence panel, a far wall) can be
+  stood in and walked across in the game though Blocks walking is on in its panel: the editor shows the flag as on
+  and the Build warns of nothing.
+- **Since.** Copies of any piece of a map (the first versions). Met on 7 December 2026 with URB_ResearchOutpost_EWI's
+  chain-link fence panels along a ledge.
+- **Workaround.** Lay a Blocker (a cover block that gives no cover) along the piece, as thin as the piece: units can't stand in it or cross it, and it is seen and shot past.
+- **Cause.** The piece's mesh has a collision body with nothing in it, so the game's walking test never meets it; the
+  Build's own tile model counts it as filling its tiles.
+- **Finding.** F-357.

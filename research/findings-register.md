@@ -12,6 +12,10 @@ Statuses:
 
 ## Open now
 
+- F-357 (7 December, a play of a quick build of a generated map, then its tiles read offline and a hidden run): a
+  backdrop fence copied onto a ledge with Blocks walking on let soldiers stand in it and walk across it. Its mesh has
+  a BodySetup with no collision element, so no sweep of the game's meets it, while the Build's own tile model calls
+  its row occupied (KB-66). Not fixed; got round by Blockers along the fence.
 - F-314 (4 December, the made shells S8 high ground's dressing, compile reports read offline): the compiler's
   floor-headroom counts a thin copied bush or rubble pile as a floor and warns when another copy hangs within 150
   over one of its tile middles. The game's bushes and rubble piles give no floor and block no one (KB-55). Not fixed;
@@ -2640,6 +2644,32 @@ What was read afterwards:
   so now.
 
 ## Tiles, cover and placement
+
+### F-357: A copied backdrop fence with Blocks walking on is walked through: its mesh has no collision a sweep meets
+**Open** (7 December 2026: a play of a quick build of a generated map on the LWR v3 copy, the built map's tiles read
+offline, then one hidden run on the LWR v3 lab copy with Blockers along the fence; the editor's side not looked into).
+- **Seen.** Fifteen copies of URB_ResearchOutpost_EWI's `XComLevelActor_61`, a chain-link fence panel, stood along a
+  terrace's ledge, one tile row, with Blocks walking on and Gives cover and Blocks sight off. In the play soldiers
+  pathed onto the fence's tiles and across them.
+- **The piece.** In its own map the panel stands 288 units outside the grid: a backdrop piece that no unit ever
+  reaches. Its mesh has a BodySetup with no box, sphere or hull element, and the world the Build reads for its tiles
+  has no solid of it for a box sweep or a line (box solids 0, line solids 0); only the occupancy test has it.
+- **The Build's tiles disagree with the game.** The quick build's tile data had the fence's row marked occupied
+  and without the floor bit before any Blocker was laid (the rows beside it: floor, not occupied), and the pathing
+  and sight sweeps from the row and its neighbours (64 over the floor, 96 to each side) met nothing. The battle rebuilds those tiles as it starts, and its result let units stand there: so the game's
+  occupancy test does not count this mesh, and the Build's model of it does. Which step of the game's test passes
+  over a BodySetup with no element was not read.
+- **Got round.** A Blocker (cover block of type `block`: hidden, tiles occupied, no cover, seen past) 16 thick and
+  200 high along each panel, turned as the panel is. On a quick build with them the pathing sweep from both rows
+  beside the fence meets the Blocker and the sight sweep stays free.
+- **Played with the Blockers** (hidden run, the LWR v3 lab copy, a soldier put on the terrace two tiles from the
+  fence):
+  - a move ordered onto a fence tile was refused, and no path was drawn to the ledge's lip beyond it;
+  - a move toward the fence ended on the tile before its row;
+  - with the fog on, the low ground beyond the fence was revealed from the soldier's place: the fence and its
+    Blockers are seen past. No alien stood there, so no shot across it was tried.
+- **What the editor could do.** Note at the compile a copied piece with Blocks walking on whose mesh gives the
+  sweeps nothing, or lay the Blocker itself. Neither is built.
 
 ### F-326: An invisible ladder, a hidden XComLadder made from a recipe, climbs as the game's own in its three animations
 **Verified** (5 December 2026: [EXP-122](experiments/EXP-122-invisible-ladders.md), two hidden runs on URB_Bar).
