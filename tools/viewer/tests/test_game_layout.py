@@ -24,7 +24,7 @@ import settings  # noqa: E402
 # Left in the Build's own files, counted so that none is added: the base map's and the streams' paths (game_files'
 # lwr_file with the folder's name), the package's folder and the names its manifest lists, the prefab test's check of
 # them. Each goes onto settings with the Build's next change; its count here then falls.
-LEFT = {'build.py': 8, 'prefab_stage.py': 1, 'prefab_tests.py': 2}
+LEFT = {'build.py': 7, 'prefab_stage.py': 1, 'prefab_tests.py': 2}
 
 
 def shipped():

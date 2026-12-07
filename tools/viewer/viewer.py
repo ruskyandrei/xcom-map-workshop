@@ -40,12 +40,12 @@ from precache import PrecacheRunner
 import guide
 import gamemaps
 import manager
+import map_sources
 import pictures
 import texture
 from atomic_files import write_bytes as atomic_write
-from maplist import lwr_maps
-from settings import (KEYS, doctor, editor_folder, game_config, game_cooked, game_kind, load_settings, resolve_game,
-                      save_settings, settings_path)
+from settings import (IMPORTED_FOLDER, KEYS, doctor, editor_folder, game_config, game_cooked, game_kind, load_settings,
+                      resolve_game, save_settings, settings_path)
 
 WEB = Path(__file__).resolve().parent / "web"
 
@@ -61,26 +61,27 @@ class Live:
 MAIN_PORT = 8768     # the main viewer/editor server (AGENTS.md): the one that prunes old exports (prune.py)
 
 
-def install_catalogue(catalogue, cache_root, settings, prune=False):
-    """The exported maps' catalogue with every map the game install plays (export on first open), and the exporter
-    for them: (catalogue, exports or None). `prune`: the exporter deletes a map's older generations once it has
-    switched the map to a new one (the main server's)."""
+def install_catalogue(catalogue, cache_root, settings, prune=False, imported=None):
+    """The exported maps' catalogue with every map the game install plays and every map of the library of imported
+    maps (`imported`, its folder, or None; map_sources.maps), each exported on first open, and the exporter for them:
+    (catalogue, exports or None). `prune`: the exporter deletes a map's older generations once it has switched the map
+    to a new one (the main server's)."""
     if settings['game'] is None: return catalogue, None
     game, note = resolve_game(settings['game'])
     if game is None:
         print(f"Only exported maps are listed: {note}", flush=True)
         return catalogue, None
     try:
-        # each exported map serves its export of the install's own file of it (review finding 18)
-        from maplist import package_of
+        # each exported map serves its export of the install's own file of it, or the library's (review finding 18)
         digests = PackageDigests(cache_root)
         def digest(name):
-            path = package_of(game, name)
+            path = map_sources.package_of(game, imported, name)
             try: return digests.digest(path) if path else None
             except OSError: return None
-        catalogue = with_install(catalogue, lwr_maps(game), digest)
+        catalogue = with_install(catalogue, map_sources.maps(game, imported), digest)
         digests.save()
-        return catalogue, ExportRunner(catalogue, cache_root, settings['game'], prune=prune, digests=digests)
+        return catalogue, ExportRunner(catalogue, cache_root, settings['game'], prune=prune, digests=digests,
+                                       imported=imported)
     except (OSError, ValueError) as error:
         print(f"Only exported maps are listed: {error}", flush=True)
         return catalogue, None
@@ -101,10 +102,11 @@ def install_busy(live, precache):
                                 'install.', code='install-busy')
 
 
-def landing_lines(map_id):
+def landing_lines(map_id, imported=None):
     """The game install's landing-zone lines for a map (DefaultLZMutator.ini; tools/viewer/spawns.py): dict(kind: the
     install's kind (settings.game_kind), file, lines: [zone without an id, in order]). A plain install, or none set,
-    has no lines."""
+    has no lines. A map of the library of imported maps (`imported`, its folder) the install has no lines for takes
+    its own (map_sources.landing_zones_of), `file` its map.json."""
     import spawns
     try:
         game, _ = resolve_game(load_settings()['game']) if load_settings().get('game') else (None, None)
@@ -115,7 +117,13 @@ def landing_lines(map_id):
     ini = game_config(game) / 'DefaultLZMutator.ini'
     if not ini.is_file():
         return dict(kind=game_kind(game), file=None, lines=[])
-    zones = spawns.map_lines(ini.read_text(encoding='latin-1'), map_id)
+    text = ini.read_text(encoding='latin-1')
+    zones = spawns.map_lines(text, map_id)
+    if not zones and map_sources.is_imported(game, imported, map_id):
+        own = map_sources.landing_zones_of(game, imported, map_id)
+        if own:
+            zones = spawns.map_lines('\n'.join(own), map_id)
+            ini = map_sources.library_entry(imported, map_id)['folder'] / map_sources.MAP_FILE
     return dict(kind=game_kind(game), file=str(ini), lines=[z for z in zones if not z.get('verbatim')])
 
 
@@ -187,11 +195,12 @@ class Handler(SimpleHTTPRequestHandler):
 
     def __init__(self, *args, catalogue=None, projects=None, builds=None, exports=None, player=None, live=None,
                  setup=None, library=None, prefabs=None, prefab_tests=None, precache=None, queue=None, reports=None,
-                 **kwargs):
+                 imported=None, **kwargs):
         # what a change of the game install replaces (gamesetup.py) is read from `live` on each request, since a
         # kept-alive connection outlives it
         self.live = live or Live(catalogue, exports, player, library)
         self.projects = projects
+        self.imported = imported    # the library of imported maps' folder (map_sources.py), or None
         self.prefabs = prefabs
         self.prefab_tests = prefab_tests
         self.precache = precache
@@ -596,7 +605,7 @@ class Handler(SimpleHTTPRequestHandler):
         if len(parts) == 3 and parts[0] == 'maps' and parts[2] == 'landing-lines.json':
             # the game install's LZArray lines for the map (Clear map plan, section 4): read each time, never exported
             if method != 'GET': self.send_json(405, dict(error='Not allowed.'))
-            else: self.send_json(200, landing_lines(parts[1]))
+            else: self.send_json(200, landing_lines(parts[1], self.imported))
             return True
         if len(parts) == 3 and parts[0] == 'maps' and parts[2] == 'spawn-rules.json':
             # the install's spawn mutators and their config (spawns plan SP2): read each time, never exported
@@ -655,8 +664,10 @@ class Handler(SimpleHTTPRequestHandler):
                 scene = self.wave_cache.scene(root)       # (read once per version of the file, not per wave)
                 find = (lambda: self.exports.package(parts[1])) if self.exports else (lambda: scene['source']['file'])
                 cooked = lambda: Path(find())
+                # (a map of the imported maps finds its streams in the install's cooked folders: stream_package's game)
+                game = lambda: self.exports.game() if self.exports else None
                 data, etag, record = self.wave_cache.get(
-                    root, scene, wave_id, find, lambda name: stream_package(cooked(), name))
+                    root, scene, wave_id, find, lambda name: stream_package(cooked(), name, game()))
             except KeyError: self.send_json(404, dict(error='That wave is not one of this map\'s.'), body=method == 'GET')
             except OggError as error: self.send_json(422, dict(error=f'The wave can\'t be played: {error}'), body=method == 'GET')
             except ProjectError as error: self.send_json(error.status, dict(error=error.message, **error.extra), body=method == 'GET')
@@ -1272,6 +1283,8 @@ def main():
     exp.add_argument("--cache",type=Path,help="The viewer cache to export into (default: the cache setting)")
     exp.add_argument("--scope",choices=("map",),default="map",help="map, the whole map (the only scope)")
     exp.add_argument("--spec",type=Path,action="append",default=[],help="Include a patch spec as an experimental preview (repeatable)")
+    exp.add_argument("--records",type=Path,help="A map outside the install (the library of imported maps): its DefaultMaps.ini records, a file of lines or its map.json")
+    exp.add_argument("--game",type=Path,help="With --records: the game folder whose cooked folders hold the map's streams and the game's texture caches")
     serve = sub.add_parser("serve",help="Open an exported scene locally")
     serve.add_argument("scene",type=Path,nargs="?",help="Cache root with prepared maps, or one exact cache generation (default: the cache setting)")
     # 8768 is the main viewer/editor server (AGENTS.md); test servers use 8790-8799.
@@ -1287,6 +1300,7 @@ def main():
     serve.add_argument("--try-mission-lines",action="store_true",help="Play in game puts in every mission command not yet known to work (missions.LINES: the open line's content options, the civilians' looks, the UFO and council types), for the game runs that try them (EXP-53)")
     serve.add_argument("--install",type=Path,help="The game folder Play in game installs into and starts (default: the install setting, else the game install); tests use a scratch copy")
     serve.add_argument("--logs",type=Path,help="The editor log's folder (default: logs beside the settings file); a test server given a scratch settings file writes there already")
+    serve.add_argument("--imported",type=Path,help="The library of imported maps' folder (default: the imported setting); tests use a scratch folder")
     serve.add_argument("--no-log",action="store_true",help="Keep no editor log (and make no bug reports)")
     conf = sub.add_parser("settings",help="Show the editor settings, or set them (a folder path, or an empty string to clear)")
     for key in KEYS: conf.add_argument(f"--{key}")
@@ -1339,7 +1353,12 @@ def main():
     elif args.command == "export":
         # progress lines for the server's export on first open (exports.py)
         report = lambda what, done, total: print(f"progress: {what} {done}/{total}", flush=True)  # noqa: E731
-        folder, data = export_map(args.map,args.cache,args.scope,args.spec,progress=report)
+        records = None
+        if args.records:
+            import map_sources
+            try: records = map_sources.records_file(args.records)
+            except (OSError, ValueError) as error: ap.error(f"--records: {error}")
+        folder, data = export_map(args.map,args.cache,args.scope,args.spec,progress=report,records=records,game=args.game)
         print(json.dumps({"folder":str(folder),"counts":data["counts"],"diagnostics":len(data["diagnostics"])},indent=2))
     elif args.command == "settings":
         updates = {key: (getattr(args, key) or None) for key in KEYS if getattr(args, key) is not None}
@@ -1408,6 +1427,8 @@ def serve_cache(args, ap, server, exact):
         settings = load_settings()
         projects = ProjectStore(args.projects or settings['projects'])
         prefabs = PrefabStore(args.prefabs or (args.projects.parent / 'prefabs' if args.projects else settings['prefabs']))
+        # the library of imported maps (map_sources.py): beside the projects, as the prefabs
+        imported = Path(args.imported or (args.projects.parent / IMPORTED_FOLDER if args.projects else settings['imported']))
     except (OSError,ValueError) as error:ap.error(f"Settings: {error}")
     # Build finds a project's export by its map and hash under the cache root (one exact generation's is two up).
     cache_root = args.scene.parent.parent if exact else args.scene
@@ -1420,11 +1441,11 @@ def serve_cache(args, ap, server, exact):
     # a scratch projects folder beside the settings' builds folder (a test server given --projects alone) must not
     # make every real variant look abandoned to the prune at start: only each variant's newest are then kept whole
     builds = BuildRunner(projects, cache_root, args.builds or settings['output'], enable=args.family,
-                         orphans=not (args.projects and not args.builds))
+                         orphans=not (args.projects and not args.builds), imported=imported)
     # the editor log (editor_log.py): the folders as now written as placeholders, those this server was given too
     log_folder = None if args.no_log else (args.logs or editor_log.default_folder())
     log_roots = lambda current: editor_log.roots(current, projects=projects.root, builds=builds.output,  # noqa: E731
-                                                 cache=cache_root, prefabs=prefabs.root,
+                                                 cache=cache_root, prefabs=prefabs.root, imported=imported,
                                                  **({'install': args.install} if args.install else {}),
                                                  **({'logs': log_folder} if log_folder else {}))
     if log_folder:
@@ -1438,10 +1459,11 @@ def serve_cache(args, ap, server, exact):
     if not (WEB/"vendor/three/three.module.js").is_file():
         ap.error("Run python tools/viewer/setup_vendor.py once to install the pinned browser library")
     # Serving a cache root lists every map the game install plays; those not exported yet export on first open.
-    catalogue, exports = (exported, None) if exact else install_catalogue(exported, cache_root, settings, main_server)
+    catalogue, exports = (exported, None) if exact else install_catalogue(exported, cache_root, settings, main_server, imported)
     # Play in game (play.py): in the install setting's game, else the game install.
     dry = dict(start=lambda argv, cwd=None, how='steam': None, command=lambda game, name, steam: ([], None, 'dry'), appear=0, cleanup=False) if args.dry_play else {}
-    live = Live(catalogue, exports, Player(settings, builds, catalogue, projects, install=args.install, try_lines=args.try_mission_lines, **dry),
+    live = Live(catalogue, exports, Player(settings, builds, catalogue, projects, install=args.install, try_lines=args.try_mission_lines,
+                                           imported=imported, **dry),
                 None if exact else LibraryRunner(cache_root, settings['game']))
     # the test squad (squads.py): its file beside the settings, checked against the install Play in game uses
     from squads import SquadService, SquadStore, store_path
@@ -1455,13 +1477,13 @@ def serve_cache(args, ap, server, exact):
     from settings import game_install
     projects.names = outputnames.Service(projects, builds.output, lambda: [
         (game_install(live.player.settings)[0], 'the game install'),
-        (live.player.target()[0], 'the install Play in game uses')])
+        (live.player.target()[0], 'the install Play in game uses')], imported=imported)
 
     def configure(new_settings):
         """Another game install chosen in the page: its maps listed (the exported ones kept), Play in game
         pointed at it."""
         fresh = load_catalogue(cache_root, allow_empty=True) if not exact else exported
-        catalogue, exports = (fresh, None) if exact else install_catalogue(fresh, cache_root, new_settings, main_server)
+        catalogue, exports = (fresh, None) if exact else install_catalogue(fresh, cache_root, new_settings, main_server, imported)
         with live.player.lock:
             live.catalogue, live.exports = catalogue, exports
             live.player.settings, live.player.catalogue = new_settings, catalogue
@@ -1481,7 +1503,8 @@ def serve_cache(args, ap, server, exact):
         check = [str(Path(play).resolve())] if play and not outputnames.same(play, game) else []
         return dict(projects=str(projects.root.resolve()), output=str(builds.output.resolve()),
                     cache=str(Path(cache_root).resolve()), game=str(Path(game).resolve()),
-                    udk=str(Path(current['udk']).resolve()) if current.get('udk') else None, checkGames=check)
+                    udk=str(Path(current['udk']).resolve()) if current.get('udk') else None, checkGames=check,
+                    imported=str(imported.resolve()))
     queue = BuildQueue(projects, builds, queue_context)
 
     def settings_guard():
@@ -1494,7 +1517,7 @@ def serve_cache(args, ap, server, exact):
                          reveal_with=explorer if sys.platform == 'win32' else None) if editor_log.LOG else None
     server.RequestHandlerClass = partial(Handler, live=live, projects=projects, builds=builds, setup=setup,
                                          prefabs=prefabs, prefab_tests=prefab_tests, precache=precache, queue=queue,
-                                         reports=reports)
+                                         reports=reports, imported=imported)
     # the port is this server's: an earlier server's builds proved gone (or kept as busy until they are) and its
     # package swaps settled before any request can build (builds.py recover); a server that could not bind has
     # started nothing

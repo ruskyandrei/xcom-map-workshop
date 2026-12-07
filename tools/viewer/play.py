@@ -76,7 +76,7 @@ from settings import documents, game_kind, game_setting, install_game, kind_labe
 class Player:
     def __init__(self, settings, builds=None, catalogue=None, projects=None, *, install=None, start=gamelaunch.start,
                  steam=gamelaunch.steam_exe, command=gamelaunch.command, user_documents=None, appear=300, every=3,
-                 cleanup=True, try_lines=False, squads=None):
+                 cleanup=True, try_lines=False, squads=None, imported=None):
         """settings: the editor's settings (load_settings); install: a game folder that overrides the install setting
         (serve --install: tests use a scratch copy). builds: the BuildRunner; catalogue: the server's maps. start, steam
         and command: gamelaunch's, which tests and serve --dry-play replace (a dry play starts nothing); user_documents: the Documents folder the game keeps its settings
@@ -84,7 +84,8 @@ class Player:
         how often it looks. cleanup: whether a play's things are taken out of the game once it has closed (not for a
         dry play). try_lines: put in the mission commands not yet known to work (serve --try-mission-lines: EXP-53).
         squads: the test squad (squads.SquadService, set by the server once the player exists, as it plays in the
-        player's install); None: no squad is set and the game's own lands (tests)."""
+        player's install); None: no squad is set and the game's own lands (tests). imported: the library of imported
+        maps' folder (map_sources.py), or None."""
         self.settings, self.override = settings, Path(install) if install else None
         self.builds, self.catalogue, self.projects = builds, catalogue, projects
         self.start, self.steam, self.command, self.documents = start, steam, command, user_documents
@@ -92,6 +93,7 @@ class Player:
         self.lock, self.watching, self.stop_watch = threading.Lock(), None, None
         self.test_watching = None
         self.squads = squads
+        self.imported = Path(imported) if imported else None
 
     def target(self):
         """(the game folder plays go to or None, what was found, where the choice came from)."""

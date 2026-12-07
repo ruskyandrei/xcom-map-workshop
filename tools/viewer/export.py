@@ -909,23 +909,27 @@ class Exporter:
                     **({'content': self.guarded('level records', lambda: content_records(p), [])} if self.prefix else {}))
 
 
-def map_records(package_path, cinematics=False):
+def map_records(package_path, cinematics=False, records=None):
     """The DefaultMaps.ini records that play this map (maplist.records: the live ones, or a switched-off map's), from
     the install its package is in
-    (<game>/XEW/XComGame/CookedPCConsole/<map>.upk, so <game>/XEW/XComGame/Config/DefaultMaps.ini): each record's
+    (<game>/XEW/XComGame/CookedPCConsole/<map>.upk, so <game>/XEW/XComGame/Config/DefaultMaps.ini), or from `records`
+    (lines of text: a map of the library of imported maps keeps its own, map_sources.py): each record's
     mission (maplist.mission_of) and the packages it streams, landing intros and other cinematics (CIN_) left out
     unless `cinematics` (the talk rule reads every level loaded with the map: talk_counts). [] for a package outside
-    an install."""
+    an install given no records."""
     import maplist
     import mapsini
     import installs
     import missions
     path = Path(package_path).resolve()
-    ini = path.parent.parent / 'Config' / 'DefaultMaps.ini'
-    if not ini.is_file(): return []
-    # LWR's own records: what the editor installed (installs.py) taken out
-    game = ini.parents[3] if len(ini.parents) > 3 else None
-    text = installs.maps_text(game) if game and installs.config(game, 'DefaultMaps.ini') == ini else ini.read_text(encoding='latin-1')
+    if records is not None:
+        text = '\n'.join(records)
+    else:
+        ini = path.parent.parent / 'Config' / 'DefaultMaps.ini'
+        if not ini.is_file(): return []
+        # LWR's own records: what the editor installed (installs.py) taken out
+        game = ini.parents[3] if len(ini.parents) > 3 else None
+        text = installs.maps_text(game) if game and installs.config(game, 'DefaultMaps.ini') == ini else ini.read_text(encoding='latin-1')
     out = []
     for line in maplist.records(text):
         if (mapsini.field(line, 'Name') or '').casefold() != path.stem.casefold(): continue
@@ -937,14 +941,27 @@ def map_records(package_path, cinematics=False):
     return out
 
 
-def intro_places(package_path, map_name=None):
+INTRO = 'CIN_DropshipIntros'
+
+
+def intro_stream(package_path, records=()):
+    """The dropship intro the map's records stream: its own copy (<intro>_<map>, as a Build's variant or a converted
+    map of the library of imported maps has) where one of `records` (map_records' entries) streams it, else the
+    install's CIN_DropshipIntros."""
+    own = f'{INTRO}_{Path(package_path).stem}'.casefold()
+    return next((s for r in records for s in r.get('streams') or () if s.casefold() == own), INTRO)
+
+
+def intro_places(package_path, map_name=None, game=None, records=()):
     """The dropship intro's flight places for the map (export 57; the Skyranger place plan, S2 and S9): {stream, places:
     [{group, location, rotation, action, event, flight}]}, `flight` the game's flight a place plays ('01' to '08', or
-    the remote event's own name where it is none of them: 'CIN_PlayDS_Highway1'), read from the install's
-    CIN_DropshipIntros (kismet_links.intro_anchors, its case for the map's name whatever its case); None where the
-    intro has no case for the map, or no intro is beside the map."""
+    the remote event's own name where it is none of them: 'CIN_PlayDS_Highway1'), read from the intro the records
+    stream (intro_stream: the install's CIN_DropshipIntros, or the map's own copy) (kismet_links.intro_anchors, its case
+    for the map's name whatever its case); None where the intro has no case for the map, or no intro is found
+    (stream_package, `game` as there)."""
     import kismet_links
-    path = stream_package(package_path, 'CIN_DropshipIntros')
+    stream = intro_stream(package_path, records)
+    path = stream_package(package_path, stream, game)
     if path is None:
         return None
     name = (map_name or Path(package_path).stem).casefold()
@@ -952,31 +969,40 @@ def intro_places(package_path, map_name=None):
     if not found:
         return None
     flight = lambda e: e[len('CIN_PlayDS_'):] if e and e.startswith('CIN_PlayDS_') and e[len('CIN_PlayDS_'):].isdigit() else e  # noqa: E731
-    return dict(stream='CIN_DropshipIntros', places=[
+    return dict(stream=stream, places=[
         dict(group=a['group'], location=[round(float(v), 3) for v in a['location']], rotation=[int(v) for v in a['rotation']],
              action=a['action'], event=a['event'], flight=flight(a['flight'])) for a in found])
 
 
-def stream_package(package_path, name):
-    """A streamed package beside the map's (the EW folder), else in the base game's CookedPCConsole, or None."""
+def stream_package(package_path, name, game=None):
+    """A streamed package beside the map's (the EW folder), else in the install's cooked folders: those of `game` (a
+    map of the library of imported maps, which lies outside any install: map_sources.py), else the base game's
+    CookedPCConsole of the install the map lies in (<game>/XEW/XComGame/CookedPCConsole). None where none has it."""
     cooked = Path(package_path).resolve().parent
-    for folder in (cooked, settings.cooked_folders(cooked.parents[2])[-1]):
+    if game is not None:
+        folders = (cooked,) + tuple(settings.cooked_folders(game))
+    elif len(cooked.parents) > 2:
+        folders = (cooked, settings.cooked_folders(cooked.parents[2])[-1])
+    else:
+        folders = (cooked,)
+    for folder in folders:
         if (folder / f'{name}.upk').is_file(): return folder / f'{name}.upk'
     return None
 
 
-def stream_layers(p, result, stage, records, progress=None, base=None):
+def stream_layers(p, result, stage, records, progress=None, base=None, game=None):
     """Each package the map's records stream, exported as a layer the page overlays (`streams` in scene.json): its
     pieces and lights (layer "stream", `stream` its name), their assets added to the scene's. kind "lwr" for LWR's
     patches (patch_*), "mission" for the rest (a mission's own objects: _CNH, _Bomb, ...). Stream pieces carry no
     floors or scenery role: the page shows them whatever the cutaway, and never edits them. base: the map's
     Exporter (whose assets are the result's), where a stream's stub and imported materials are found. A mission's
     stream also gets `missionObjects` (export 24: mission_metadata.mission_objects), its objects that have no mesh to show
-    as pieces among them."""
+    as pieces among them. `game`: the install whose cooked folders a map of the library of imported maps finds its
+    streams in (stream_package)."""
     streams = {}
     for name in dict.fromkeys(s for r in records for s in r['streams']):
         kind = 'lwr' if name.lower().startswith('patch_') else 'mission'
-        path = stream_package(p.path, name)
+        path = stream_package(p.path, name, game)
         entry = streams[name] = dict(kind=kind, package=path.name if path else None, objects=[], lights=[],
                                      error=None if path else 'not in the install')
         if not path: continue
@@ -1025,15 +1051,16 @@ def stream_layers(p, result, stage, records, progress=None, base=None):
     return streams
 
 
-def talk_counts(p, result, report):
+def talk_counts(p, result, report, records=None, game=None):
     """What of the map's script only speaks (export 51; kismet_talk.read_world over the map, every level its records
     stream and the bomb donor): `triggerCounts.talk` (the map's own voice lines a clear of the triggers switches off),
     each stream's `talk` (kismet_talk.counts) and `talkOnly`, and the bomb donor's `talk`. Where the levels can't be
-    read, report(what, error) says so and none of them is written."""
+    read, report(what, error) says so and none of them is written. `records` and `game` as map_records' and
+    stream_package's (a map of the library of imported maps)."""
     import kismet_talk
-    names = {s for r in map_records(p.path, cinematics=True) for s in r['streams']} | set(mission_kinds.donor_streams().values())
+    names = {s for r in map_records(p.path, cinematics=True, records=records) for s in r['streams']} | set(mission_kinds.donor_streams().values())
     try:
-        plan, _, _ = kismet_talk.read_world(p.path, {n: stream_package(p.path, n) for n in names}, opened={p.path.stem: p})
+        plan, _, _ = kismet_talk.read_world(p.path, {n: stream_package(p.path, n, game) for n in names}, opened={p.path.stem: p})
     except UNREADABLE as error:
         report('voice lines', error)
         return
@@ -1048,9 +1075,13 @@ def talk_counts(p, result, report):
             donor['talk'] = kismet_talk.counts(plan[donor['stream']])
 
 
-def export_map(source, cache_root, scope, specs=(), progress=None):
-    """progress(what, done, total), as each package's pieces are read."""
-    p = Package(source)
+def export_map(source, cache_root, scope, specs=(), progress=None, records=None, game=None):
+    """progress(what, done, total), as each package's pieces are read. A map of the library of imported maps
+    (map_sources.py) lies outside any install: `records` are its DefaultMaps.ini records (lines of text, map_records)
+    and `game` the install whose cooked folders hold its streams, the game's texture caches, script packages and
+    shader cache (map_sources.caches_elsewhere)."""
+    elsewhere = settings.game_cooked(game) if game is not None else None
+    p = Package(source, caches=elsewhere)
     digest = sha256(p.path)       # once: the folder's name and the scene's source both take it
     fingerprint = digest[:16]
     parent = Path(cache_root).resolve() / p.path.stem
@@ -1059,7 +1090,8 @@ def export_map(source, cache_root, scope, specs=(), progress=None):
     stage = Path(tempfile.mkdtemp(prefix=".export-",dir=parent))
     try:
         exporter = Exporter(p,stage,progress=(lambda done, total: progress('reading the map', done, total)) if progress else None,
-                            digest=digest, programs=material_programs.Programs(Path(cache_root).resolve()), lightmaps=True)
+                            digest=digest, programs=material_programs.Programs(Path(cache_root).resolve(), elsewhere=elsewhere),
+                            lightmaps=True)
         result = exporter.run(scope)
         previews=[]
         inherited={}
@@ -1099,21 +1131,22 @@ def export_map(source, cache_root, scope, specs=(), progress=None):
         if scope == 'map':
             # what the game streams into the map with each mission (LWR's patches, mission objects); the original
             # layout's only: a preview carries the patch it builds on itself
-            result['missions'] = map_records(p.path)
-            result['streams'] = stream_layers(p, result, stage, result['missions'], progress, base=exporter)
+            result['missions'] = map_records(p.path, records=records)
+            result['streams'] = stream_layers(p, result, stage, result['missions'], progress, base=exporter, game=game)
             # each added kind's donor's objects (export 33: the bomb's; export 54: the EXALT kinds', with their wave
             # sets and landings): an added mission's markers, without its pieces
             result['donors'] = {}
             for kind, donor in sorted(mission_kinds.donor_streams().items()):
-                result['donors'].update(donor_objects(stream_package(p.path, donor), lambda source, error, donor=donor:
+                result['donors'].update(donor_objects(stream_package(p.path, donor, game), lambda source, error, donor=donor:
                                                       result['diagnostics'].append(dict(source=f'{donor}: {source}',
                                                                                         message=str(error))), kind))
             # what of the map's script only speaks (export 51)
             talk_counts(p, result, lambda what, error: result['diagnostics'].append(
-                dict(source=what, message=f'Voice lines not read: {error}')))
+                dict(source=what, message=f'Voice lines not read: {error}')), records=records, game=game)
             # the dropship intro's flight places for the map (export 57)
             try:
-                result['intro'] = intro_places(p.path)
+                result['intro'] = intro_places(p.path, game=game,
+                                               records=map_records(p.path, cinematics=True, records=records))
             except UNREADABLE as error:
                 result['intro'] = None
                 result['diagnostics'].append(dict(source='CIN_DropshipIntros', message=f'Flight places not read: {error}'))

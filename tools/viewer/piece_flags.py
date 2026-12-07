@@ -494,6 +494,16 @@ class ScriptDefaults:
                 cls._done[folder] = found
             return cls._done[folder]
 
+    @classmethod
+    def near(cls, p):
+        """The script packages for the package `p`: its own folder's (a map of the install), else those of the folder
+        it reads the game's texture caches from (`p.caches`: a map of the library of imported maps reads the install's,
+        map_sources.caches_elsewhere), else None."""
+        found = cls.of(Path(p.path).parent)
+        if found is None and getattr(p, 'caches', None):
+            found = cls.of(p.caches)
+        return found
+
     @staticmethod
     def _read(folder):
         import struct
@@ -585,7 +595,7 @@ def resolve(p, actor):
             if ok:
                 found[prop] = (value, 'actor' if k == 0 else 'archetype')
     # the rest from the class defaults: an import archetype of the script packages (Default__X), else the class
-    scripts = ScriptDefaults.of(Path(p.path).parent)
+    scripts = ScriptDefaults.near(p)
     tail = index if index < 0 else 0
     default_path = None
     if tail < 0:

@@ -15,8 +15,10 @@ takes the new generation, so the page can open it at once, with no restart.
                                 bar, its streamed packages' the rest), the error, the log's last lines, and whether
                                 another map is exporting (busy)
 
-The package is found when the export starts (maplist.package_of in the install settings.resolve_game finds then), since
-switch_install renames the install's folder while the server runs.
+The package is found when the export starts (map_sources.package_of in the install settings.resolve_game finds then,
+or the library of imported maps), since switch_install renames the install's folder while the server runs. A map of
+the library is exported with its own records and the install's cooked folders (`viewer.py export --records <its
+map.json> --game <install>`).
 
 An export is a contained process tree, as a build is (procs.launch; review finding 48): Cancel ends it by its job,
 never by a process id that may have been reused, and a server that dies, however it dies, takes it with it, so no
@@ -33,8 +35,8 @@ import time
 from builds import PROGRESS
 from catalogue import generation, select
 import editor_log
+import map_sources
 import procs
-from maplist import package_of
 from projects import ProjectError
 from settings import resolve_game
 
@@ -56,16 +58,18 @@ def result_of(lines):
 
 
 class ExportRunner:
-    def __init__(self, catalogue, cache, lwr, command=None, prune=False, digests=None):
+    def __init__(self, catalogue, cache, lwr, command=None, prune=False, digests=None, imported=None):
         """catalogue: the server's (its entries are updated in place); cache: the cache root exports go to; lwr: the
-        game setting (a game folder or a folder holding it, or None). command(package) gives the export's command line
-        (tests stub it). prune: once a map has its new generation, its older ones are deleted (prune.py; the main
-        server's runner). digests: the install's packages' SHA-256 (catalogue.PackageDigests), by which recheck sees a
-        package changed in place."""
+        game setting (a game folder or a folder holding it, or None). command(package[, more]) gives the export's
+        command line, `more` the arguments a map of the library of imported maps adds (tests stub it). prune: once a
+        map has its new generation, its older ones are deleted (prune.py; the main server's runner). digests: the
+        install's packages' SHA-256 (catalogue.PackageDigests), by which recheck sees a package changed in place.
+        imported: the library of imported maps' folder (map_sources.py), or None."""
         self.catalogue, self.cache, self.lwr, self.prune = catalogue, Path(cache), lwr, prune
         self.digests = digests
-        self.command = command or (lambda package: [sys.executable, '-B', '-u', str(VIEWER), 'export', str(package),
-                                                    '--scope', 'map', '--cache', str(self.cache)])
+        self.imported = Path(imported) if imported else None
+        self.command = command or (lambda package, more=(): [sys.executable, '-B', '-u', str(VIEWER), 'export', str(package),
+                                                             '--scope', 'map', '--cache', str(self.cache)] + list(more))
         self.lock = threading.Lock()
         self.job = None
 
@@ -74,13 +78,30 @@ class ExportRunner:
         if entry is None: raise ProjectError(404, f'No map called {map_id} is listed.')
         return entry
 
-    def package(self, map_id):
+    def game(self):
         if self.lwr is None: raise ProjectError(409, 'The game install is not set: choose it in the editor (viewer.py settings --game ...).')
         game, note = resolve_game(self.lwr)
         if game is None: raise ProjectError(409, f'The game install was not found: {note}')
-        path = package_of(game, map_id)
-        if path is None: raise ProjectError(404, f'{map_id}.upk is not in {game}.')
+        return game
+
+    def package(self, map_id):
+        game = self.game()
+        path = map_sources.package_of(game, self.imported, map_id)
+        if path is None:
+            raise ProjectError(404, f'{map_id}.upk is not in {game}' + (' nor in the imported maps' if self.imported else '') + '.')
         return path
+
+    def export_command(self, map_id):
+        """The export's command line for the map: a map of the library of imported maps (map_sources.is_imported) is
+        exported with its records and the install's cooked folders."""
+        package = self.package(map_id)
+        if self.imported is None:
+            return self.command(package)
+        game = self.game()
+        if not map_sources.is_imported(game, self.imported, map_id):
+            return self.command(package)
+        entry = map_sources.library_entry(self.imported, map_id)
+        return self.command(package, ['--records', str(entry['folder'] / map_sources.MAP_FILE), '--game', str(game)])
 
     def start(self, map_id, prepare=False, owner=None):
         """Export the map; `prepare`: again, though it is exported (a newer exporter's data). The entry keeps its
@@ -92,12 +113,12 @@ class ExportRunner:
             if running:
                 raise ProjectError(409, f'{running["label"]} is being prepared. One map at a time.',
                                    exporting=running['map'])
-            package = self.package(map_id)
+            package, command = self.package(map_id), self.export_command(map_id)
             job = dict(map=map_id, label=entry.get('label') or map_id, package=str(package), state='running',
                        startedAt=now(), started=time.monotonic(), seconds=0, lines=[], error=None, folder=None,
                        progress=None, owner=owner)
             try:
-                tree = procs.launch(self.command(package), stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
+                tree = procs.launch(command, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
                                     encoding='utf-8', errors='replace', creationflags=procs.CREATE_NO_WINDOW)
             except OSError as error:
                 raise ProjectError(500, f'{job["label"]} could not be prepared: its export did not start ({error}).')

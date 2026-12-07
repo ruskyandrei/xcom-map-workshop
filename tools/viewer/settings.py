@@ -34,8 +34,10 @@ APP = 'XCOM Map Workshop'
 # 2011-09 with the XComGame stubs, for a patch. lab: optional, our own lab's working folder (logs, fixtures, snapshots,
 # compiled helpers): only the lab tools in tools/lab, tools/bake, tools/patch and tools/re use it, never the editor.
 # prefabs: the user's prefab library (tools/viewer/prefabs.py), one file for each prefab; unset, a `prefabs` folder
-# beside the projects folder.
-KEYS = ('projects', 'output', 'cache', 'game', 'install', 'udk', 'lab', 'prefabs')
+# beside the projects folder. imported: the library of imported maps (tools/viewer/map_sources.py), one folder for each
+# map; unset, an `Imported maps` folder beside the projects folder.
+KEYS = ('projects', 'output', 'cache', 'game', 'install', 'udk', 'lab', 'prefabs', 'imported')
+IMPORTED_FOLDER = 'Imported maps'
 # Earlier names of settings, read and set as the setting they name now (load_settings gives both).
 ALIASES = {'lwr': 'game'}
 
@@ -118,7 +120,7 @@ def load_settings(path=None):
     """Every setting as a Path, or None where unset and without a default."""
     path = path or settings_path()
     stored = _stored(path)
-    result = dict(default_folders(), game=None, install=None, udk=None, lab=None, prefabs=None)
+    result = dict(default_folders(), game=None, install=None, udk=None, lab=None, prefabs=None, imported=None)
     for key in KEYS:
         value = stored.get(key)
         if value is None:
@@ -133,6 +135,9 @@ def load_settings(path=None):
         # A portable upgrade can find a standalone prefab library in Documents even with no projects there.
         result['prefabs'] = (previous if stored.get('projects') is None and _holds_anything(previous)
                              and not _holds_anything(beside_projects) else beside_projects)
+    # the imported maps go beside the projects too (a release's own folder, else Documents\XCOM Map Workshop)
+    if result['imported'] is None:
+        result['imported'] = result['projects'].parent / IMPORTED_FOLDER
     for old, new in ALIASES.items(): result[old] = result[new]
     return result
 
@@ -327,6 +332,7 @@ def doctor(settings, sources=()):
     checks = [_check('settings', 'ok', f'{settings_path()}' + ('' if settings_path().is_file() else ' (not written yet: defaults in use)'))]
     checks.append(_writable_folder('projects', settings['projects']))
     if settings.get('prefabs'): checks.append(_writable_folder('prefabs', settings['prefabs']))
+    if settings.get('imported'): checks.append(_writable_folder('imported', settings['imported']))
     checks.append(_writable_folder('output', settings['output']))
     checks.append(_writable_folder('cache', settings['cache']))
     version = sys.version_info

@@ -145,9 +145,10 @@ def find_ci(folder, name):
     return None
 
 
-def base_streams(game, base):
+def base_streams(game, base, imported=None):
     """The streams the base map's records load in the install `game` (its intros and its other streams, in order),
-    from its DefaultMaps.ini as the install has it (the editor's lines taken out). [] for a map with no record."""
+    from its DefaultMaps.ini as the install has it (the editor's lines taken out), or a map of the library of imported
+    maps' own records (`imported`, its folder: map_sources.records_of). [] for a map with no record."""
     import installs
     import maplist
     import mapsini
@@ -156,6 +157,9 @@ def base_streams(game, base):
     for record in maplist.records(text):
         if (mapsini.field(record, 'Name') or '').lower() != base.lower(): continue
         found += mapsini.slot_streams(record)
+    if not found and imported is not None:
+        import map_sources
+        found = [s for r in map_sources.records_of(game, imported, base) for s in mapsini.slot_streams(r)]
     return list(dict.fromkeys(found))
 
 
@@ -163,9 +167,10 @@ class Claims:
     """Who holds which names (the module's list), read once: `taken(names)` and `conflicts(names)` say which of
     `names` are held by anything but the project `project_id` (with proof it is its own)."""
 
-    def __init__(self, projects=None, builds=None, games=(), project_id=None):
+    def __init__(self, projects=None, builds=None, games=(), project_id=None, imported=None):
         """projects: the projects folder, or the server's ProjectStore, whose files are read only when they changed
-        since its last look (review finding 20)."""
+        since its last look (review finding 20). imported: the library of imported maps' folder (map_sources.py),
+        whose maps' names and the streams their folders keep are taken."""
         self.project_id = project_id
         self.held = {}      # lower-case name -> [(what holds it, owner project id or None, soft)]
         self.notes = []     # what could not be looked at, in words (an install that is not set)
@@ -174,6 +179,10 @@ class Claims:
         if builds is not None: self._builds(Path(builds))
         for game in games:
             if game is not None: self._game(Path(game))
+        if imported is not None:
+            import map_sources
+            for name in map_sources.library_names(imported):
+                self.add(name, f'{name} in the imported maps')
 
     def add(self, name, what, owner=None, soft=False):
         """`soft`: held by something whose owner nothing says but that may be a project's own earlier work (a file
@@ -303,10 +312,11 @@ class Service:
     project's names as it saves (ProjectStore.check_output, inside the store's lock). One server process: two servers
     writing one projects folder are not kept apart here; the Build and the installs check again."""
 
-    def __init__(self, store, builds, games):
+    def __init__(self, store, builds, games, imported=None):
         """store: the ProjectStore; builds: the builds folder; games(): [(game folder or None, what it is)], the install
-        the editor reads and the one it plays in."""
+        the editor reads and the one it plays in; imported: the library of imported maps' folder, or None."""
         self.store, self.builds, self.games = store, Path(builds) if builds else None, games
+        self.imported = imported
 
     def _folders(self):
         found, notes = [], []
@@ -320,7 +330,7 @@ class Service:
     def claims(self, project_id=None):
         games, notes = self._folders()
         try:
-            claims = Claims(self.store, self.builds, games, project_id)
+            claims = Claims(self.store, self.builds, games, project_id, imported=self.imported)
         except NamesError as error:
             raise ProjectError(503, f'The map name can\'t be worked out: {error}.')
         claims.notes = notes
@@ -328,7 +338,7 @@ class Service:
 
     def streams(self, games, base):
         for game in games:
-            try: return base_streams(game, base)
+            try: return base_streams(game, base, self.imported)
             except (OSError, ValueError): continue
         return list(INTROS)     # no install to read: every intro a build could copy
 

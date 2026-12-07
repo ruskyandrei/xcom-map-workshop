@@ -447,6 +447,36 @@ def png(size=(512, 256), mode='RGB', colour=(40, 90, 160), text=None, alpha=None
     return out.getvalue()
 
 
+# ---------------------------------------------------------------- the library of imported maps (map_sources.py)
+
+def library_map(library, name, records=(), landing=(), minimods=(), data=b'map', streams=(), label=None, **more):
+    """A map of the library of imported maps in the folder `library`, as map_import.py leaves one:
+    <library>/<name>/<name>.upk (holding `data`), each of `streams` beside it (a name: its .upk holds the name) and its
+    map.json with `records` (DefaultMaps.ini lines), `landing` and `minimods` (its Long War lines) and `more`. Its
+    folder."""
+    import map_sources
+    folder = Path(library) / name
+    folder.mkdir(parents=True, exist_ok=True)
+    (folder / f'{name}.upk').write_bytes(data)
+    for stream in streams:
+        (folder / f'{stream}.upk').write_bytes(stream.encode())
+    doc = dict(schema=map_sources.SCHEMA, schemaVersion=map_sources.SCHEMA_VERSION, name=name,
+               label=label or name.replace('_', ' '), records=list(records), landingZones=list(landing),
+               miniMods=list(minimods), streams=[f'{s}.upk' for s in streams], caches=[], notes=[],
+               sha256=hashlib.sha256(data).hexdigest(), licensee=64, **more)
+    (folder / map_sources.MAP_FILE).write_text(json.dumps(doc, indent=1) + '\n', encoding='utf-8', newline='\n')
+    return folder
+
+
+def library_record(name, mission='eMission_Abduction', streams=('CIN_DropshipIntros',), display=None):
+    """A DefaultMaps.ini record (text) of the map `name` for a library map's map.json."""
+    slots = ', '.join(f'StreamingMaps[{k}]=(MapName="{s}",Loc=(X=0,Y=0,Z=0),Rot=(Pitch=0,Yaw=0,Roll=0))'
+                      for k, s in enumerate(streams))
+    return (f'Maps=( MapFamily="{name}", Name="{name}", DisplayName="{display or name + " (Somewhere) |0"}", '
+            f'MissionType={mission}, bInRotation=True, TimeOfDay=eMissionTime_Night, CouncilType=eFCMType_None, '
+            f'NewMap=True' + (f', {slots}' if slots else '') + ' )')
+
+
 # ---------------------------------------------------------------- a tiny package (test_damaged_inputs', test_package_lifetime's)
 
 def _fstring(text):

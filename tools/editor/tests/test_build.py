@@ -500,7 +500,8 @@ class DonorTileBoxes(unittest.TestCase):
         import stream_copy
         b = SimpleNamespace(native=dict(streamAdds={}), lwr='lwr', map='URB_Bar',
                             stream_moves={'URB_PoliceStation_CNH': [dict(actor='XComSpawnPoint_7')], 'URB_Bar_CNH': [dict(actor='X')]},
-                            deleted_arrays=lambda: {'URB_PoliceStation_CNH': ['XComRadarArrayActor_0']})
+                            deleted_arrays=lambda: {'URB_PoliceStation_CNH': ['XComRadarArrayActor_0']},
+                            maps_lines=lambda: [''], stream_file=lambda stream: Path(stream + '.upk'))
         boxes = lambda src, moves, adds, hides: ([dict(actor=m['actor'], old=[0] * 6, new=[1] * 6) for m in moves]  # noqa: E731
                                                  + [dict(actor=h, old=[0] * 6, new=None) for h in hides])
         with mock.patch.object(build, 'lwr_file', lambda *a: mock.Mock(is_file=lambda: True)),                 mock.patch.object(build.installs, 'maps_text', lambda lwr: ''),                 mock.patch.object(build, 'base_records', lambda maps, m: ['r']),                 mock.patch.object(build.mapsini, 'slot_streams', lambda r: ['URB_Bar_CNH']),                 mock.patch.object(stream_copy, 'tile_boxes', boxes):
@@ -1308,6 +1309,55 @@ class Builds(unittest.TestCase):
         self.assertNotIn('.tfc', readme)
         # a full build's manifest says it isn't quick
         self.assertFalse(self.make('111500').run()['quick'])
+
+    def test_a_map_of_the_imported_maps_builds_from_its_folder(self):
+        """(the import map plan, M1) A project on a map of the library of imported maps (map_sources.py): its package
+        and records are the library's, its streams the install's or its folder's; the stages read a copy of it in the
+        work folder whose texture caches' link names its folder, then the install's; nothing is written in the
+        library."""
+        import map_sources
+        library = Path(self.tmp.name) / 'Imported maps'
+        own = library / 'EU_Place'
+        own.mkdir(parents=True)
+        data = b'an imported map'
+        (own / 'EU_Place.upk').write_bytes(data)
+        (own / 'CIN_DropshipIntros_EU_Place.upk').write_bytes(b'its own landing')
+        line = ('Maps=( MapFamily="EU_Place", Name="EU_Place", DisplayName="EU_Place (Place) |0", MissionType=eMission_Abduction, '
+                'bInRotation=True, TimeOfDay=eMissionTime_Night, CouncilType=eFCMType_None, '
+                'StreamingMaps[0]=(MapName="CIN_DropshipIntros",Loc=(X=0,Y=0,Z=0),Rot=(Pitch=0,Yaw=0,Roll=0)) )')
+        zone = 'LZArray=(MapName="EU_Place",ESpawnLoc=ESL_Normal,StartLoc=(X=1,Y=2,Z=3),StartDir=ELZD_North)'
+        (own / 'map.json').write_text(json.dumps(dict(schema=map_sources.SCHEMA, schemaVersion=1, name='EU_Place', label='Place',
+                                                      records=[line], landingZones=[zone], miniMods=[],
+                                                      streams=['CIN_DropshipIntros_EU_Place.upk'])), encoding='utf-8')
+        before = sorted((p.name, p.stat().st_size) for p in own.iterdir())
+        self.doc['source'] = dict(map='EU_Place', sha256=hashlib.sha256(data).hexdigest(), exporterVersion=12)
+        self.project.write_text(json.dumps(self.doc), encoding='utf-8')
+        self.spec['objects'] = [COPY, HIDE]
+        b = build.Build(build.BuildInputs(self.project, self.tmp.name, self.output, self.lwr, None, patch_work=self.work,
+                                          run=self.run_tool, seed=self.seed, echo=self.said.append, quick=True,
+                                          named=self.name_copy, picture=self.picture_copy, imported=library))
+        m = b.run()
+        light, = self.tool('native_copy.py')
+        base = Path(light[light.index(str(build.NATIVE_COPY)) + 1])
+        self.assertEqual((base.name, base.parent.name, base.read_bytes()), ('EU_Place.upk', 'base', data))
+        cooked = self.lwr / 'XEW/XComGame/CookedPCConsole'
+        self.assertEqual((base.parent / 'tfc-folder.txt').read_text(encoding='utf-8').splitlines(),
+                         [str(own.resolve()), str(cooked.resolve())])
+        self.assertEqual(m['source']['file'], str(own / 'EU_Place.upk'))
+        # its record and landing zone, under the variant's name; the install's intro copied under the variant's name
+        record_line, = m['config']['maps']
+        self.assertIn('Name="%s"' % VARIANT, record_line)
+        self.assertIn('MapName="%s"' % INTRO, record_line)
+        self.assertEqual(m['config']['landingZones'], [zone.replace('EU_Place', VARIANT)])
+        intro, = self.tool('intro_copy.py')
+        self.assertEqual(intro[intro.index(str(build.INTRO_COPY)) + 1], str(cooked / 'CIN_DropshipIntros.upk'))
+        self.assertEqual(sorted((p.name, p.stat().st_size) for p in own.iterdir()), before)
+        # without the library the install has no such map
+        self.doc['source']['sha256'] = hashlib.sha256(data).hexdigest()
+        with self.assertRaises(build.BuildError) as failed:
+            build.Build(build.BuildInputs(self.project, self.tmp.name, self.output, self.lwr, None, run=self.run_tool,
+                                          echo=self.said.append, quick=True)).run()
+        self.assertIn('the game install has no', str(failed.exception))
 
     def test_pieces_of_other_maps_are_staged_in_the_map_before_the_copies_are_made(self):
         lamp = dict(COPY, labels=['XComLevelActor_15_copy1'], donors=[dict(package='URB_PoliceStation', sha256='d' * 64)],

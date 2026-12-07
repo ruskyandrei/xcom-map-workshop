@@ -58,7 +58,7 @@ def roots(settings, **more):
     <game>, ...), the folder beside the settings file (<workshop>), the editor's own folder (<editor>), and `more`."""
     from settings import settings_path
     names = dict(projects='projects', output='builds', cache='cache', game='game', install='install', udk='udk', lab='lab',
-                 prefabs='prefabs')
+                 prefabs='prefabs', imported='imported')
     out = {name: settings.get(key) for key, name in names.items()}
     out.update(workshop=settings_path().parent, editor=Path(__file__).resolve().parents[2])
     out.update(more)

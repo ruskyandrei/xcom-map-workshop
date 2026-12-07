@@ -29,12 +29,17 @@ class Programs:
     """The shader cache of each cooked folder an export reads (opened once, kept in `keep`, the editor's cache
     folder), and what an export says once."""
 
-    def __init__(self, keep=None):
+    def __init__(self, keep=None, elsewhere=None):
+        """`elsewhere`: the cooked folder whose shader cache a package outside the install reads (a map of the library
+        of imported maps: the install's, map_sources.caches_elsewhere), where its own folder has none."""
         self.keep = Path(keep) if keep else None
+        self.elsewhere = Path(elsewhere).resolve() if elsewhere else None
         self.caches = {}
 
     def cache_for(self, package_path):
         folder = Path(package_path).resolve().parent
+        if self.elsewhere is not None and not (folder / shader_cache.FILE_NAME).is_file():
+            folder = self.elsewhere
         if folder not in self.caches:
             path = folder / shader_cache.FILE_NAME
             try:

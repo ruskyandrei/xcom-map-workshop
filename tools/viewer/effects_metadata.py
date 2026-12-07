@@ -89,7 +89,7 @@ class Defaults:
         self.p = p
         if scripts is None:
             import piece_flags
-            scripts = piece_flags.ScriptDefaults.of(Path(p.path).parent)
+            scripts = piece_flags.ScriptDefaults.near(p)
         self.scripts = scripts or None
 
     def value(self, index, key, zero=None):

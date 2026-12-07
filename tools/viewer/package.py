@@ -17,32 +17,50 @@ class FormatError(ValueError):
 
 
 # A package written away from the map it came from (a grown map in a build's work folder) reads the game's texture
-# caches where they are: this file beside it names their folder. Lighting.tfc is 1.4 GB, and a hard link can't cross
-# drives.
+# caches where they are: this file beside it names their folder, one a line, looked in in order (a map of the library
+# of imported maps keeps a cache of its own in its folder, and reads the game's from the install's: map_sources.py).
+# Lighting.tfc is 1.4 GB, and a hard link can't cross drives.
 CACHE_FOLDER_LINK = "tfc-folder.txt"
+
+
+def linked_folders(folder):
+    """The folders the CACHE_FOLDER_LINK in `folder` names, in order; [] without one."""
+    link = Path(folder) / CACHE_FOLDER_LINK
+    if not link.is_file():
+        return []
+    return [Path(line.strip()) for line in link.read_text(encoding="utf-8").splitlines() if line.strip()]
 
 
 def cache_file(folder, cache, elsewhere=None):
     """The texture cache `cache` (a name, as Lighting) of a package in `folder`: <cache>.tfc beside it, else in the
-    folder its CACHE_FOLDER_LINK names, else in the folder `elsewhere` (where the caller knows the caches are: a Build's
-    map reads the textures it did not write from the game install's, build_light.py)."""
+    first folder its CACHE_FOLDER_LINK names that has it (the first one named where none has it), else in the folder
+    `elsewhere` (where the caller knows the caches are: a Build's map reads the textures it did not write from the game
+    install's, build_light.py; a library map the game's, map_sources.caches_elsewhere)."""
     path = Path(folder) / (cache + ".tfc")
-    link = Path(folder) / CACHE_FOLDER_LINK
-    if not path.exists() and link.is_file():
-        return Path(link.read_text(encoding="utf-8").strip()) / (cache + ".tfc")
-    if not path.exists() and elsewhere is not None:
+    if path.exists():
+        return path
+    linked = linked_folders(folder)
+    if linked:
+        return next((f / (cache + ".tfc") for f in linked if (f / (cache + ".tfc")).exists()), linked[0] / (cache + ".tfc"))
+    if elsewhere is not None:
         return Path(elsewhere) / (cache + ".tfc")
     return path
 
 
-def link_caches(folder, caches):
-    """Points the packages in `folder` at the texture caches in the folder `caches` (cache_file)."""
+def link_caches(folder, caches, *more):
+    """Points the packages in `folder` at the texture caches in the folder `caches`, then in each of `more`
+    (cache_file)."""
     Path(folder).mkdir(parents=True, exist_ok=True)
-    # a folder that is itself pointed elsewhere (a staged map's, transplant.py) gives the folder it names
-    link = Path(caches) / CACHE_FOLDER_LINK
-    if link.is_file() and not any(Path(caches).glob("*.tfc")):
-        caches = link.read_text(encoding="utf-8").strip()
-    (Path(folder) / CACHE_FOLDER_LINK).write_text(str(Path(caches).resolve()) + "\n", encoding="utf-8", newline="\n")
+    found = []
+    for place in (caches,) + more:
+        # a folder that is itself pointed elsewhere (a staged map's, transplant.py) gives the folders it names, after
+        # itself where it holds caches of its own
+        linked = linked_folders(place)
+        if not linked or any(Path(place).glob("*.tfc")):
+            found.append(Path(place).resolve())
+        found += [f.resolve() for f in linked]
+    lines = list(dict.fromkeys(str(f) for f in found))
+    (Path(folder) / CACHE_FOLDER_LINK).write_text("".join(f"{line}\n" for line in lines), encoding="utf-8", newline="\n")
 
 
 # Observed on URB_Bar; other dominant-light classes are unverified and parse normally.

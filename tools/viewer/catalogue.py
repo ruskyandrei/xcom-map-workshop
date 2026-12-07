@@ -179,7 +179,9 @@ def with_install(catalogue, installed, digests=None):
             found=digests(name)
             if found is not None:
                 entry=maps[name]=select(entry,*found)
-        entry.update(label=info['label'],groups=list(info['groups']),missions=[dict(m) for m in info['missions']],installed=True)
+        # (a map of the library of imported maps is one the user can open as an install's: installed, and imported)
+        entry.update(label=info['label'],groups=list(info['groups']),missions=[dict(m) for m in info['missions']],installed=True,
+                     imported=bool(info.get('imported')))
     if default is not None and not (maps.get(default) or {}).get('root'):
         default=next((name for name,entry in sorted(maps.items(),key=lambda pair:pair[1]['label'].casefold())
                       if entry.get('root')),None)
@@ -189,7 +191,8 @@ def with_install(catalogue, installed, digests=None):
 
 def public_catalogue(catalogue, current=None):
     """What the page shows: each map's id, label, whether it is exported (ready) and checked in the game, its mission
-    groups (an export the install doesn't list is 'other') and its missions. With `current`, the exporter version a
+    groups (an export the install doesn't list is 'other') and its missions, and `imported: True` for a map of the
+    library of imported maps (map_sources.py). With `current`, the exporter version a
     server that exports maps writes, `outdated: True` marks an exported map of the install whose export is older: the
     page exports it again when it opens (an update's exporter fixes reach maps exported before it)."""
     def outdated(entry):
@@ -199,7 +202,8 @@ def public_catalogue(catalogue, current=None):
     return dict(defaultMap=catalogue['defaultMap'],maps=[
         dict(id=entry['id'],name=entry['name'],label=entry['label'],ready=bool(entry.get('ready')),
              checked=bool(entry.get('checked')),groups=entry.get('groups') or ['other'],
-             missions=entry.get('missions') or [],**({'outdated':True} if outdated(entry) else {}))
+             missions=entry.get('missions') or [],**({'outdated':True} if outdated(entry) else {}),
+             **({'imported':True} if entry.get('imported') else {}))
         for entry in list(catalogue['maps'].values())])
 
 

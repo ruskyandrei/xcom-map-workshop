@@ -20,8 +20,11 @@ own). EXP-22 built ladders with --family ladder, EXP-23 doors with --family door
 and --family van and EXP-26 run 1 lights with --family light, before each family was switched on for every project.
 Fracturing pieces and physics props were switched on without one (9 November 2026; EXP-28 has their game runs).
 
-Folders default to the editor's settings (tools/viewer/settings.py: projects, output, lwr, and udk, which only a
-patch needs) and the main viewer cache. Where Windows' long paths are off (the usual), a build whose files would
+Folders default to the editor's settings (tools/viewer/settings.py: projects, output, lwr, imported, and udk, which
+only a patch needs) and the main viewer cache. A base map the install has no file of is looked for in the library of
+imported maps (--imported, tools/viewer/map_sources.py): its records, landing zones and MiniMods lines are its own
+where the install has none, its streams the install's or its folder's, and the stages read a copy of it in the work
+folder (Build.library_base). Where Windows' long paths are off (the usual), a build whose files would
 pass its 260 characters stops before its first stage, saying by how many (Build.check_paths, error code
 path-too-long). Stages, each logged in the build's work folder (<output>/.work/<Variant>-<stamp>/logs;
 --work gives another, and a prefab test's Build works in the test's own folder: Build.work_folder):
@@ -158,6 +161,7 @@ import folder_scrub  # noqa: E402
 import installs  # noqa: E402
 import kismet_talk  # noqa: E402
 import made_store  # noqa: E402  (tools/bake, on the path from compiler's import)
+import map_sources  # noqa: E402
 import maplist  # noqa: E402
 import mapsini  # noqa: E402
 import missions as mission_kinds  # noqa: E402
@@ -881,6 +885,9 @@ class BuildInputs:
     # the last stage, every package's literal blocks compressed (Build.compress, F-266); off only by the command line's
     # --no-compress: the tests that don't look at a package's size, and an uncompressed build to compare with
     compress: bool = True
+    # the library of imported maps' folder (tools/viewer/map_sources.py; --imported, else the settings'), or None: a
+    # base map the install has no file of is looked for there
+    imported: object = None
 
 
 class Build:
@@ -900,6 +907,7 @@ class Build:
         self.enable = tuple(inputs.enable)
         self.foreign = tuple(inputs.foreign)
         self.cache, self.output, self.lwr = Path(inputs.cache), Path(inputs.output), Path(inputs.lwr)
+        self.imported = Path(inputs.imported) if inputs.imported else None
         self.udk = Path(inputs.udk) if inputs.udk else None
         self.radius = inputs.radius
         # patchtool's work folder: the builds folder's own, so a build needs nothing from our lab's layout
@@ -918,10 +926,12 @@ class Build:
         # The state the stages fill, in run's order; none of it is read before its stage has run.
         # snapshot: the project's document (its bytes read once), its picture file, its names and source map, the
         # export, the install's base map (`base`, which the shell stage may replace with the equipped map), the work
-        # folder and the decoded packages kept in it (unpacked)
+        # folder and the decoded packages kept in it (unpacked); `library`, the base map's entry in the library of
+        # imported maps where the install has no file of it (map_sources.library_entry), else None
         self.doc = self.project_sha = self.picture_png = None
         self.variant = self.patch = self.map = self.sha = self.export = self.scene = None
         self.base = self.install_base = self.install_cooked = self.work = self.unpacked_work = None
+        self.library = None
         # compile: the compiler's report (compile-report.json) and what it left out, whether the map's size and the
         # missions list are read, and the native edit with what the stages after it read of it; `copies` is the edit's
         # file (transplant names the staged one). drop_untried changes some of them, and lists the untried pieces the
@@ -1053,6 +1063,9 @@ class Build:
         self.map, self.sha = src.get('map'), src.get('sha256')
         if not (self.variant and self.patch and self.map and self.sha):
             raise BuildError('the project has no output names or source binding')
+        # a map of the library of imported maps: the base where the install has no file of its name (map_sources.py)
+        if not lwr_file(self.lwr, 'CookedPCConsole', '%s.upk' % self.map).is_file():
+            self.library = map_sources.library_entry(self.imported, self.map)
         # the files it writes must fit Windows' path limit, checked before anything else (and again with the names
         # the compile adds: preflight)
         self.work = self.work_folder()
@@ -1065,14 +1078,18 @@ class Build:
             self.export, self.scene = compiler.find_export(self.cache, self.doc, minimum=EXPORT_MINIMUM)
         except compiler.ExportMissing as error:
             raise BuildError(str(error), code=compiler.ExportMissing.code)
-        self.base = lwr_file(self.lwr, 'CookedPCConsole', '%s.upk' % self.map)
+        self.base = self.library['package'] if self.library else lwr_file(self.lwr, 'CookedPCConsole', '%s.upk' % self.map)
         if not self.base.is_file():
-            raise BuildError('the game install has no %s' % self.base)
+            raise BuildError('the game install has no %s' % self.base
+                             + (' and the imported maps have none either' if self.imported else ''))
         if sha256(self.base) != self.sha:
             raise BuildError('%s is not the map the project was made on (SHA-256 %s)' % (self.base, self.sha))
-        # the install's own file and folder: `base` becomes the equipped map where the shell stage makes one
-        self.install_base, self.install_cooked = self.base, self.base.parent
+        # the map's own file and the install's folder (whose script packages, donors and texture caches the stages
+        # read, whatever folder the map is in): `base` becomes the equipped map where the shell stage makes one
+        self.install_base, self.install_cooked = self.base, settings_module.game_cooked(self.lwr)
         (self.work / 'logs').mkdir(parents=True, exist_ok=True)
+        if self.library:
+            self.base = self.library_base()
         self.unpacked()
         self.stage('snapshot', project=self.doc.get('id'), revision=self.doc.get('revision'), base=str(self.base),
                    export=str(self.export))
@@ -1089,13 +1106,58 @@ class Build:
             return self.project_path.parent / PREFAB_TEST_WORK
         return self.output / '.work' / ('%s-%s' % (self.variant, self.stamp))
 
+    def library_base(self):
+        """A base map of the library of imported maps copied into the work folder, <work>/base/<Map>.upk, with the
+        texture caches' link beside it (package.link_caches): the map's own folder first (a cache it keeps there), then
+        the install's cooked folder (the game's caches). Every stage after reads the copy, and every map they write
+        follows its link; nothing is written in the library's folder (map_sources.py)."""
+        from package import link_caches
+        folder = self.work / 'base'
+        folder.mkdir(parents=True, exist_ok=True)
+        copy = folder / Path(self.install_base).name
+        shutil.copyfile(self.install_base, copy)
+        link_caches(folder, Path(self.install_base).parent, self.install_cooked)
+        return copy
+
+    def maps_lines(self):
+        """The DefaultMaps.ini lines the Build reads: the install's as it has it (installs.maps_text: the editor's lines
+        taken out), with the base map's own records after them where it is a map of the library of imported maps
+        that the install has no record of (map_sources.py)."""
+        maps = installs.maps_text(self.lwr).replace('\r\n', '\n').split('\n')
+        if self.library and not any(installs.same_map(mapsini.field(l, 'Name'), self.map)
+                                    for l in maplist.records('\n'.join(maps))):
+            maps += list(self.library['records'])
+        return maps
+
+    def config_lines_of(self, name):
+        """A Long War config file's lines as the Build reads them (DefaultLZMutator.ini, DefaultMiniMods.ini), None
+        where the install has no such file (plain EW), with a map of the library of imported maps' own lines for the
+        base after them where the install has none for it (map_sources.landing_zones_of, mini_mods_of)."""
+        path = lwr_file(self.lwr, 'Config', name)
+        if not path.is_file():
+            return None
+        lines = config_text(path)
+        if self.library:
+            own = (map_sources.landing_zones_of if name == 'DefaultLZMutator.ini' else map_sources.mini_mods_of)(
+                self.lwr, self.imported, self.map)
+            lines += [l for l in own if l not in lines]
+        return lines
+
+    def stream_file(self, stream):
+        """A package the base map's records stream: the install's (its EW folder, then the base game's), else a map of
+        the library of imported maps' own (its folder: map_sources.stream_file). A BuildError where none has it."""
+        src = map_sources.stream_file(self.lwr, self.imported if self.library else None, self.map, stream)
+        if src is None:
+            raise BuildError('the game install has no %s' % lwr_file(self.lwr, 'CookedPCConsole', '%s.upk' % stream)
+                             + (', and the imported map %s has none beside it' % self.map if self.library else ''))
+        return src
+
     def intro_names(self):
         """The variant's copies of the intros its base map's records stream (as output_names names them), read from
         the install before the snapshot stage for check_paths; [] where the records can't be read (the stages after
         say why)."""
         try:
-            maps = installs.maps_text(self.lwr).replace('\r\n', '\n').split('\n')
-            return ['%s_%s' % (s, self.variant) for s in intro_streams(base_records(maps, self.map))]
+            return ['%s_%s' % (s, self.variant) for s in intro_streams(base_records(self.maps_lines(), self.map))]
         except (BuildError, OSError, ValueError, installs.InstallError):
             return []
 
@@ -1341,7 +1403,7 @@ class Build:
         """Who holds which names now (outputnames.Claims), this project's own left out."""
         games = [self.lwr] + [g for g in self.games if not outputnames.same(g, self.lwr)]
         try:
-            return outputnames.Claims(self.projects, self.output, games, self.doc.get('id'))
+            return outputnames.Claims(self.projects, self.output, games, self.doc.get('id'), imported=self.imported)
         except outputnames.NamesError as error:
             raise BuildError('the names the build writes can\'t be checked: %s' % error)
 
@@ -1351,8 +1413,7 @@ class Build:
         intros its base map's records stream and of the streams the edit changes. (Its texture cache never leaves the
         work folder: its lightmaps go inside the map.)"""
         names = [self.variant] + ([self.patch] if self.has_patch else [])
-        maps = installs.maps_text(self.lwr).replace('\r\n', '\n').split('\n')
-        names += ['%s_%s' % (s, self.variant) for s in intro_streams(base_records(maps, self.map))]
+        names += ['%s_%s' % (s, self.variant) for s in intro_streams(base_records(self.maps_lines(), self.map))]
         streams = set(self.native.get('streamHides') or {}) | set(self.native.get('streamMoves') or {}) | set(self.talk_clears()) \
             | set(self.native.get('streamValues') or {}) | set(self.native.get('streamAdds') or {}) \
             | set(self.native.get('streamWaves') or {})
@@ -1988,9 +2049,7 @@ class Build:
         """An intro stream copied with the base map's landing under the variant's name (tools/bake/intro_copy.py):
         the copy's name, or None when the intro has no landing of its own for the base map (then the variant streams
         it unchanged)."""
-        src = lwr_file(self.lwr, 'CookedPCConsole', '%s.upk' % stream)
-        if not src.is_file():
-            raise BuildError('the game install has no %s' % src)
+        src = self.stream_file(stream)
         copy = '%s_%s' % (stream, self.variant)
         levels = self.native.get('levelLandings') or {}
         if stream == 'CIN_FastropeIntros' and levels:
@@ -2089,13 +2148,10 @@ class Build:
         hides = self.deleted_arrays()
         # an added kind's donor level that none of the base map's records streams (the EXALT missions plan, Part E):
         # its objects' old places are on the donor's own map, so nothing of this map is rebuilt there
-        maps = installs.maps_text(self.lwr).replace('\r\n', '\n').split('\n')
-        own = {s for r in base_records(maps, self.map) for s in mapsini.slot_streams(r)}
+        own = {s for r in base_records(self.maps_lines(), self.map) for s in mapsini.slot_streams(r)}
         donors = set(mission_kinds.donor_streams().values()) - own
         for stream in sorted(set(self.stream_moves) | set(adds) | set(hides)):
-            src = lwr_file(self.lwr, 'CookedPCConsole', '%s.upk' % stream)
-            if not src.is_file():
-                raise BuildError('the game install has no %s' % src)
+            src = self.stream_file(stream)
             try:
                 boxes = stream_copy.tile_boxes(src, self.stream_moves.get(stream) or [], adds.get(stream) or [],
                                                [] if stream in donors else hides.get(stream) or [])
@@ -2130,11 +2186,10 @@ class Build:
         {level: its plan}. {} where a level can't be read, said in the log: no level is then left out of a record and
         no voice line is switched off by the rule."""
         if self._talk is None:
-            maps = installs.maps_text(self.lwr).replace('\r\n', '\n').split('\n')
             donors = set(mission_kinds.donor_streams().values())
-            names = {s for r in base_records(maps, self.map) for s in mapsini.slot_streams(r)} | donors
-            folders = settings_module.cooked_folders(self.lwr)
-            found = {n: next((f / ('%s.upk' % n) for f in folders if (f / ('%s.upk' % n)).is_file()), None) for n in names}
+            names = {s for r in base_records(self.maps_lines(), self.map) for s in mapsini.slot_streams(r)} | donors
+            found = {n: map_sources.stream_file(self.lwr, self.imported if self.library else None, self.map, n)
+                     for n in names}
             try:
                 self._talk, _, missing = kismet_talk.read_world(Path(self.install_base), found)
             except (OSError, ValueError, struct.error, IndexError) as error:
@@ -2185,9 +2240,7 @@ class Build:
                     stream, ', '.join(sorted(gone & {m['actor'] for m in moves[stream]}))))
                 moves[stream] = [m for m in moves[stream] if m['actor'] not in gone]
         for stream in sorted(set(hides) | set(moves) | set(clears) | set(values) | set(adds) | set(waves)):
-            src = lwr_file(self.lwr, 'CookedPCConsole', '%s.upk' % stream)
-            if not src.is_file():
-                raise BuildError('the game install has no %s' % src)
+            src = self.stream_file(stream)
             copy = '%s_%s' % (stream, self.variant)
             extra = []
             if moves.get(stream):
@@ -2338,11 +2391,10 @@ class Build:
         if self.cooked:
             shutil.copyfile(self.cooked, cooked_dir / ('%s.upk' % self.patch))
         patch = self.patch if self.cooked else None
-        # the install's own config: what the editor installed (installs.py) taken out
-        cfg = lambda name: (installs.maps_text(self.lwr).replace('\r\n', '\n').split('\n') if name == 'DefaultMaps.ini'  # noqa: E731
-                            else config_text(lwr_file(self.lwr, 'Config', name))
-                            # Long War's files (DefaultLZMutator.ini, DefaultMiniMods.ini): None where the install has none
-                            if lwr_file(self.lwr, 'Config', name).is_file() else None)
+        # the install's own config: what the editor installed (installs.py) taken out; Long War's files
+        # (DefaultLZMutator.ini, DefaultMiniMods.ini) None where the install has none; a map of the library of imported
+        # maps' own lines added (maps_lines, config_lines_of)
+        cfg = lambda name: self.maps_lines() if name == 'DefaultMaps.ini' else self.config_lines_of(name)  # noqa: E731
         maps = cfg('DefaultMaps.ini')
         records = base_records(maps, self.map)
         intros = self.intro_copies(cooked_dir, records)
@@ -2566,6 +2618,8 @@ def main(argv=None):
     a.add_argument('--no-compress', dest='compress', action='store_false',
                    help='leave the packages\' literal blocks uncompressed (every build compresses them as its last '
                         'stage): a larger package, the same content')
+    a.add_argument('--imported', type=Path, help='the library of imported maps (default: the settings\' imported '
+                                                  'folder; with --pinned, none unless given)')
     args = a.parse_args(argv)
     if args.attempt and not PROJECT_ID.fullmatch(args.attempt):
         a.error('--attempt takes a UUID')
@@ -2573,11 +2627,12 @@ def main(argv=None):
         if not (args.lwr and args.cache and args.output and Path(args.project).suffix.lower() == '.json'):
             a.error('--pinned needs the project file, --game, --cache and --output')
         s = dict(projects=None, cache=None, output=None, udk=None)
-        lwr, udk = args.lwr, args.udk
+        lwr, udk, imported = args.lwr, args.udk, args.imported
     else:
         s = settings_module.load_settings()
         lwr = args.lwr or (settings_module.resolve_game(s['game'])[0] if s['game'] else None)
         udk = args.udk or s['udk']
+        imported = args.imported or s.get('imported')
     if not lwr:
         a.error('set the game install (viewer.py settings, or --lwr)')
     try:
@@ -2594,7 +2649,7 @@ def main(argv=None):
         Build(BuildInputs(project, args.cache or s['cache'], args.output or s['output'], lwr, udk, radius=args.radius,
                           enable=args.family, quick=args.quick, foreign=args.foreign_family, games=games,
                           projects=args.projects, attempt=args.attempt, saved_file=args.saved_file,
-                          work=args.work, compress=args.compress)).run()
+                          work=args.work, compress=args.compress, imported=imported)).run()
     except BuildError as error:
         if error.code:
             print('build failed code: %s' % error.code)
