@@ -207,6 +207,11 @@ Places are world units; a tile is 96 wide and tile centres sit 96 apart (read re
 - **A blast with no soldier**: `aim <out> <x> <y> [--floor <n>] "console ExplodeIt <radius> <damage> <world damage>"`
   bursts at the cursor with a projectile as its causer (a fracturing piece counts the world damage: 35 is a rocket's
   or a grenade's on Long War, 1000 breaks any toughness), and strikes no piece directly.
+  - The cursor moves with the camera: after a `ViewLocation` (or any camera change) in a later `send`, the cursor is
+    no longer on the aimed tile and the burst goes off elsewhere. To photograph a burst, put both in one console
+    line inside `aim`'s own steps: `"console ExplodeIt ... | ViewLocation <x> <y> <z>"`.
+  - `aim` says "too far to point at" beyond about 20 tiles from the active soldier: `TeleportToCursor` him partway
+    first.
 - **A made floor in a picture**: take it by `aim` (the camera straight down on a soldier) beside a picture taken the
   same way before the hit; with `ViewLocation` the cutaway can hide a made floor even when it is whole (EXP-120).
 - **Next soldier**: `key TAB`. **End the turn**: `console EndTurn`, then wait about 25 seconds.
