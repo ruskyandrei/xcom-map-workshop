@@ -733,6 +733,7 @@ class Compiler:
         # (an override or an added piece) leaves that piece out and the build goes on; `errors` are the document's
         self.left_out = []
         self.copies, self.hides = [], []
+        self.moved_from = {}        # a moved piece's copy (its label) -> its box where the map has it
         self.full_tiles = None      # the map's fully occupied tiles (index_export; F-71)
         self.pending_listed = {}    # added pieces asked to be listed with their floor: {label: where}, taken as each copy is made
         self.kismet_cuts = []       # the deleted pieces the map's Kismet names, which it lets go of (kismet_named)
@@ -1530,6 +1531,7 @@ class Compiler:
                                 member=original_key(target), actorClass=src['actorClass'], ladder=None,
                                 **({'sizeBy': size} if size else {}),
                                 **{k: v for k, v in extra.items() if k != 'helpers'}))
+        self.moved_from['move:' + name] = old
         if rec.get('flags'):
             self.flag_edits.copy_flags(self.copies[-1], src, rec['flags'], name, where)
         self.cover_gap_warning(name, src, self.copies[-1], size, where)

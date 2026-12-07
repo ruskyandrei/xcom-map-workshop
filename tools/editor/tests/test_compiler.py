@@ -596,6 +596,20 @@ class CompilerTests(MissionScenes, unittest.TestCase):
         _, report = compile_project(document(added=[add('XComLevelActor_2', 0, at(15, 15, 0.0))]), s)
         pods = next(w for w in report['warnings'] if w['code'] == 'spawn-pod-places')
         self.assertEqual((pods['before'], pods['now'], pods['actor']), (3, 2, PL + 'XComAlienPod_1'))
+        # a piece of the map moved onto the second pod: its place is lost as under a copy
+        onto = [dict(target=target('XComLevelActor_2'), location=at(15, 15, 0.0), rotation=[0, 0, 0])]
+        _, report = compile_project(document(onto), s)
+        pods = next(w for w in report['warnings'] if w['code'] == 'spawn-pod-places')
+        self.assertEqual((pods['before'], pods['now'], pods['actor']), (3, 2, PL + 'XComAlienPod_1'))
+        # a piece of the map whose box holds the second pod's place where the map has it (a ship's earth collar, a
+        # ring round what stands in it), lowered a little: the place was played inside that box and still is
+        s3, at3 = self.spawn_scene()
+        ring = next(o for o in s3['objects'] if o['actor'] == PL + 'XComLevelActor_2' and o.get('layer') != 'inherited')
+        ring['location'] = at3(15, 15, 0.0)
+        lowered = [dict(target=target('XComLevelActor_2'), location=at3(15, 15, -3.0), rotation=[0, 0, 0])]
+        _, report = compile_project(document(lowered), s3)
+        self.assertTrue(report['ok'], refused(report))
+        self.assertEqual(spawn_codes(report), [])
         # every floor tile the deleted piece's (a cleared map's): no pod place left, the Meld group has no point
         s2, _ = self.spawn_scene()
         for f in s2['tactical']['floorTiles']:

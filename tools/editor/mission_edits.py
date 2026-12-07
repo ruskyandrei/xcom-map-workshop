@@ -790,8 +790,7 @@ class MissionEdits:
                     if index in ('CaptureAndHold', 'CovertOpsExtraction') and kind != 'pod':
                         continue
                     out_grid = g is not None and not (g[0] <= p[0] <= g[3] and g[1] <= p[1] <= g[4])
-                    inside = next((c for c in solid if c['box'][0] <= p[0] <= c['box'][1] and c['box'][2] <= p[1] <= c['box'][3]
-                                   and c['box'][4] < p[2] + STOREY and c['box'][5] > p[2] - 24), None)
+                    inside = next((c for c in solid if self.stands_in(c, p)), None)
                     why = ('off the map\'s grid' if out_grid else 'over no floor' if not under(p, now)
                            else 'inside %s' % inside['label'].split(':', 1)[-1] if inside else None)
                     if kind in self.MISSION_SPAWNS:
@@ -805,8 +804,7 @@ class MissionEdits:
                     continue
                 # (moved, it needs floor where it stands now, whatever the map had there)
                 bare = (under(p, before) or offset is not None) and not under(p, now)
-                on = next((c for c in solid if c['box'][0] <= p[0] <= c['box'][1] and c['box'][2] <= p[1] <= c['box'][3]
-                           and c['box'][4] < p[2] + STOREY and c['box'][5] > p[2] - 24), None)
+                on = next((c for c in solid if self.stands_in(c, p)), None)
                 if kind in self.MISSION_SPAWNS:
                     if bare or on: lost.append(o)
                     continue
@@ -828,6 +826,16 @@ class MissionEdits:
                 self.c.note('mission-spawns', '%s: %s of %s stand over no floor or inside a piece now (Long War places '
                           'most drop-ins and pods itself; plain Enemy Within uses them where they stand)'
                           % (label, words, name), stream=name, **where)
+
+    def stands_in(self, c, p):
+        """Whether the place `p` (a pod's, a Meld point's, a mission object's) counts as inside the copy `c`: in its
+        box, a storey over the place and 24 under it. A piece of the map that the project moved or sized takes a place
+        only when the place was not in its box where the map has the piece: the map plays the place there, so the box
+        is wider than the piece (a ship's earth collar is a ring whose box holds the whole ship), and an unmoved piece
+        of the map is never asked."""
+        held = lambda b: b[0] <= p[0] <= b[1] and b[2] <= p[1] <= b[3] and b[4] < p[2] + STOREY and b[5] > p[2] - 24  # noqa: E731
+        was = self.c.moved_from.get(c.get('label'))
+        return held(c['box']) and not (was is not None and held(was))
 
     def projected_spawns(self):
         """The base map's spawn points as the variant will have them (export 33: scene.json's `spawns`): [(record,
@@ -873,8 +881,7 @@ class MissionEdits:
         box_now = [g[0], g[1], g[3], g[4]]
         solid = [c for c in self.c.copies if c.get('box') and c.get('actorClass') != 'XComLadder' and c['box'][5] - c['box'][4] > FLOOR_THICK]
         inside_box = lambda p, b: b[0] <= p[0] <= b[2] and b[1] <= p[1] <= b[3]  # noqa: E731
-        in_piece = lambda p: any(c['box'][0] <= p[0] <= c['box'][1] and c['box'][2] <= p[1] <= c['box'][3]  # noqa: E731
-                                 and c['box'][4] < p[2] + STOREY and c['box'][5] > p[2] - 24 for c in solid)
+        in_piece = lambda p: any(self.stands_in(c, p) for c in solid)  # noqa: E731
         under = lambda p, floors: tile(p) in floors or tile(p, -1) in floors  # noqa: E731
         was = lambda r: not r.get('copied') and inside_box(r['location'], box_before) and under(r['location'], before)  # noqa: E731
         usable = lambda p: inside_box(p, box_now) and under(p, now) and not in_piece(p)  # noqa: E731
