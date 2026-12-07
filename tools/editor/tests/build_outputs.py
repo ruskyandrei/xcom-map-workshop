@@ -625,8 +625,9 @@ def run_build(project, cache, install, output, quick, enable, foreign, log):
     b = build.Build(build.BuildInputs(project, cache, output, install, None, now=NOW, run=rec, echo=lines.append,
                                       quick=quick, enable=enable, foreign=foreign, games=()))
     rec.build = b
-    # (the Build points the decoders at its work folder and the cache's kept images through the environment)
-    saved = {k: os.environ.get(k) for k in (decomp.WORK_ENV, decomp.KEEP_ENV)}
+    # (the Build points the decoders at its work folder and the cache's kept images, and made shapes at the cache's
+    # store, through the environment)
+    saved = {k: os.environ.get(k) for k in (decomp.WORK_ENV, decomp.KEEP_ENV, build.made_store.ENV)}
     error = m = None
     try:
         m = b.run()

@@ -47,7 +47,8 @@ built with its `cut`.
 
 What a shape's numbers come to is kept once made (_facts, _made): a shape cut into several meshes is asked for once a
 mesh, by the compiler (cut_count, then local_box a copy), by the map edit (the box of each copy, twice) and by
-build."""
+build. Where a store folder is set (made_store.py: the Build and the editor's server set it under the cache), it is
+kept on disk too, so the next process or build of the same numbers and code makes nothing."""
 import collections
 import hashlib
 import json
@@ -67,6 +68,7 @@ import made_shell_skin
 import made_shell_surface
 import made_shell_sweep
 import made_shell_turn
+import made_store
 
 PART_KINDS = ('sweep', 'turn', 'loft', 'plate')
 PART_MODULES = dict(sweep=made_shell_sweep, turn=made_shell_turn, loft=made_shell_loft, plate=made_shell_plate)
@@ -829,13 +831,36 @@ def groups(shell, faces=None):
 # What a shape's numbers come to, kept from one asking to the next by its numbers without their cut (canonical):
 # - the boxes of the whole and of each of its meshes (_FACTS): small, kept for every shape asked for;
 # - its faces, its meshes' faces and its collision (_MADE): large, the shapes last asked for, up to MADE_KEPT faces
-#   together (the last one always).
+#   together (the last one always);
+# - each of them on disk as well where made_store has a folder (its facts, faces and solids): read before anything
+#   is made, written once made. With the store on, a shape's meshes (groups) are worked out as its faces are made, so
+#   its entries are whole: the compile then reads its facts alone.
 MADE_KEPT = 60000           # in a process that stays (the editor's server): about 150 MB of faces
 BUILD_KEPT = 300000         # in a build's process, which ends with its map (native_copy.py): a large map's every shape
 FACTS_KEPT = 4096
 _MADE = collections.OrderedDict()       # numbers -> [faces, groups or None, solids or None]
 _FACTS = collections.OrderedDict()      # numbers -> [the whole's box, its meshes' boxes or None]
 _MADE_LOCK = threading.Lock()
+
+
+def _stored_or_made(whole, key):
+    """[faces, groups or None, None] of a shape's numbers (`key` their canonical form): the store's (made_store
+    'faces') where it holds them, else made (faces_of) and, with the store on, its groups too (None where they are
+    refused: asked for again, and refused, where they are needed) and kept there."""
+    kept = made_store.read('faces', key)
+    if kept is not None:
+        faces = made_mesh.Faces()
+        faces.polys, faces.charts = kept[0], kept[1]
+        return [faces, kept[2], None]
+    faces = faces_of(whole)
+    if not made_store.folder():
+        return [faces, None, None]
+    try:
+        parts = groups(whole, faces)
+    except ShellError:
+        parts = None
+    made_store.write('faces', key, (faces.polys, faces.charts, parts))
+    return [faces, parts, None]
 
 
 def _made(whole):
@@ -848,7 +873,7 @@ def _made(whole):
         if held is not None:
             _MADE.move_to_end(key)
     if held is None:
-        held = [faces_of(whole), None, None]
+        held = _stored_or_made(whole, key)
         with _MADE_LOCK:
             held = _MADE.setdefault(key, held)
             _MADE.move_to_end(key)
@@ -867,22 +892,33 @@ def _meshes(whole):
 
 
 def _solids(whole):
-    """The shape's collision (solids), kept."""
+    """The shape's collision (solids), kept (in the store too: made_store 'solids')."""
     held = _made(whole)
     if held[2] is None:
-        held[2] = solids(whole)
+        key = canonical(whole)
+        got = made_store.read('solids', key)
+        if got is None:
+            got = solids(whole)
+            made_store.write('solids', key, got)
+        held[2] = got
     return held[2]
 
 
 def _facts(whole, meshes=False):
     """The box of the whole shape's faces and, with `meshes`, of each mesh it is made as: [(lo, hi), [(lo, hi)] or
-    None], kept."""
+    None], kept (in the store too, with its meshes' boxes where they can be had: made_store 'facts')."""
     key = canonical(whole)
     with _MADE_LOCK:
         facts = _FACTS.get(key)
     if facts is None:
-        faces = _made(whole)[0]
-        facts = [_box_of(faces, range(len(faces.polys))), None]
+        facts = made_store.read('facts', key)
+        if facts is None:
+            faces, parts = _made(whole)[:2]
+            facts = [_box_of(faces, range(len(faces.polys))), None]
+            if made_store.folder():
+                if parts is not None:
+                    facts[1] = [_box_of(faces, members) for members in parts]
+                made_store.write('facts', key, facts)
         with _MADE_LOCK:
             facts = _FACTS.setdefault(key, facts)
             while len(_FACTS) > FACTS_KEPT:

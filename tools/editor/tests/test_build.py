@@ -561,6 +561,11 @@ class Generators(unittest.TestCase):
 
 class Builds(unittest.TestCase):
     def setUp(self):
+        # (a Build names its folders to the tools through the environment: its made shapes' store, in this temporary
+        # cache, is not left set for the tests after it)
+        environ = mock.patch.dict(os.environ)
+        environ.start()
+        self.addCleanup(environ.stop)
         self.tmp = tempfile.TemporaryDirectory()
         root = Path(self.tmp.name)
         self.lwr, self.udk, self.work, self.output = root / 'lwr', root / 'udk', root / 'patchtool', root / 'builds'

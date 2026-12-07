@@ -157,6 +157,7 @@ import decomp  # noqa: E402
 import folder_scrub  # noqa: E402
 import installs  # noqa: E402
 import kismet_talk  # noqa: E402
+import made_store  # noqa: E402  (tools/bake, on the path from compiler's import)
 import maplist  # noqa: E402
 import mapsini  # noqa: E402
 import missions as mission_kinds  # noqa: E402
@@ -1032,6 +1033,9 @@ class Build:
         os.environ[decomp.WORK_ENV] = str(self.unpacked_work)
         keep = self.cache / '.unpacked'
         os.environ[decomp.KEEP_ENV] = str(keep)
+        # what made shapes' numbers come to, for the compile in this process, the map edit after it, the next build
+        # and the editor's server (tools/bake/made_store.py)
+        os.environ[made_store.ENV] = str(self.cache / made_store.FOLDER)
         try:
             decomp.keep(str(self.base), str(keep))
         except (OSError, ValueError, KeyError, struct.error):

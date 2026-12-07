@@ -155,6 +155,12 @@ ENVIRONMENT = (
             "A folder of kept decoded images of the install's maps, which decomp.py reads (and writes only in its keep "
             'step), so a later Build opens them without decoding; the Build sets it.',
             'nothing is read from it.'),
+        Var('XCOM_MADE_SHAPES',
+            "The folder where tools/bake/made_store.py keeps what made shapes' numbers come to (their faces, their "
+            "meshes' boxes, their collision), read and written: the Build and the editor's server set it to the "
+            "cache's .made-shapes folder, so a shape is made once for every build and the server until its numbers or "
+            "the code that makes it change (build_outputs.py's Builds set it too, in their scratch cache).",
+            'nothing is kept on disk: each process makes the shapes it needs again.'),
         Var('XCOM_WORKSHOP_TEST_FOLDER',
             'The test folder tools/viewer/prefab_tests.py hands to the PowerShell it starts to look for a process still '
             'working in it.',

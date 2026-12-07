@@ -33,6 +33,7 @@ import atmosphere
 import sun_curve
 import background_sound
 from generated import GeneratedError, Meshes as GeneratedMeshes
+import made_store  # (tools/bake, on the path from generated's import)
 import looks as made_looks
 from library import LibraryRunner, pieces_root
 from precache import PrecacheRunner
@@ -1410,6 +1411,9 @@ def serve_cache(args, ap, server, exact):
     except (OSError,ValueError) as error:ap.error(f"Settings: {error}")
     # Build finds a project's export by its map and hash under the cache root (one exact generation's is two up).
     cache_root = args.scene.parent.parent if exact else args.scene
+    # made shapes' faces, meshes' boxes and collision kept on disk in the cache, as the Build keeps them: a shape a
+    # build made (or this server made before it restarted) is read, not made again (tools/bake/made_store.py)
+    os.environ[made_store.ENV] = str(Path(cache_root) / made_store.FOLDER)
     if args.family:
         import families as family_table
         family_table.ENABLED.update(args.family)
