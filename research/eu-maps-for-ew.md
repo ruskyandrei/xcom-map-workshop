@@ -2,8 +2,9 @@
 
 Status, **7 December 2026**: the rendering faults are explained, and the four maps are **converted once, offline,
 by private one-off tools** (not by the Build, and not as base maps of the editor): each fix at its source, EW's own
-textures in place of EU's wherever EW has them. The converted Gas Station played a mission in a hidden run with none
-of the faults; Demolition and the two Museums are converted and pass the offline audit, their runs still to come.
+textures in place of EU's wherever EW has them. All four played in hidden runs on the LWR v3 lab copy with none
+of the faults. Each is one file of 31 to 39 MB under a name of its own (`EU_GasStation`, `EU_Demolition`,
+`EU_Museum`, `EU_Museum_Euro`), with a landing copy and its records, as an LWR 3 map pack and as plain record lines.
 The [lab log](eu-maps-log.md) has the runs and the findings (EU-1 to EU-13).
 
 The question: can the maps of the Extra Maps mod (Nexus 686, version 1.0) be made proper EW/LWR maps, and fixed on
@@ -37,9 +38,11 @@ Demolition and the two Museums have the same four in the same shape (counted off
 
 ## What a converted map still lacks
 
-- Seen on the converted Gas Station and not yet explained: two flat black rectangles at the feet of the canopy's
-  columns when the canopy is cut away (to be compared with EW's own Gas Station), and a dark shape nearest the
-  camera on turn 1 that is probably the fog of war.
+- Nothing of the faults. Two things seen on the converted Gas Station were the game's own: flat black rectangles
+  at the canopy's columns (the cut-away draws black inside a solid prop on the camera's target, on EW's own Gas
+  Station too), and a dark shape on turn 1 that was the fog of war.
+- The Museum's far side is a facade: the rest of the building is a level only Enemy Unknown's council extraction
+  streamed, which an abduction or terror record never had.
 - About 259 `AddNetObject` duplicate-index errors in the log against EW's 19: harmless, EU-12.
 - EW's gameplay pieces on plain Enemy Within. EW's redux of two of the maps (`URB_GasStation_EWI`,
   `URB_Demolition_EWI`) adds Meld canisters, a pod, ladders and destructibles. Under LWR v3 a Meld canister stood in
@@ -58,11 +61,15 @@ lists the passes and what each did; in short:
    empty-mip fix (EU-5) and a small cache of their own;
 3. materials take EW's shader Id and settings (EU-3, EU-7);
 4. the floor lists move to the building volumes (EU-6);
-5. the package is compressed; its record is LWR's own commented-out line, streaming a landing copy (EU-2) and
-   neither `EU2EW_Textures` nor `patch_hideroofs`.
+5. EW's whole export replaces the few materials EW rebuilt with its textures in another order;
+6. the map's own small texture cache is moved inside the package, and the package is compressed; its record is
+   LWR's own commented-out line, streaming a landing copy (EU-2) and neither `EU2EW_Textures` nor `patch_hideroofs`
+   (EU-13: with the floor lists in place, roofs cut as on EW's maps without it).
 
 The package keeps EU's licensee number: the two games differ in a fractured mesh's layout (EU-10), and the game
 reads each package by its own number.
 
-Still open: whether the editor should open the converted maps (its readers refuse licensee 59 today, and its Build
-has never run on such a base); EW's gameplay pieces on plain Enemy Within (LWR places Meld itself).
+The editor's readers take a package of licensee 59 since 7 December (the exporter read the converted Gas Station
+whole). Still open: the editor has no way to take a map that is not in the install's records, and its Build has
+never run on such a base (its lighting tools take licensee 64 only); EW's gameplay pieces on plain Enemy Within
+(LWR places Meld itself).

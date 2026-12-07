@@ -144,6 +144,47 @@ with a live record (LWR's commented-out line, streaming the landing copy and no 
   (probably the columns' cut tops; to be compared with EW's own Gas Station); a dark shape nearest the camera in
   the turn-1 picture that later views of the same place show pale and textured (probably the fog of war).
 
+### The other maps played, and the Gas Station's leftovers (hidden runs `eu-e1` to `eu-e5`, LWR v3 lab copy)
+
+All four staged under their own names with live records that stream the landing copy and neither `EU2EW_Textures`
+nor `patch_hideroofs`.
+- **Demolition (`eu-e1`): every check passed.** Loads and lands with the interface whole; textured and sharp zoomed
+  in on the building, the yard and the props; its fire, steam and glow effects draw; the roof draws with the cursor
+  outside the building and is cut with it inside (EU-13); two turns played.
+- **Museum and Museum Europe (`eu-e2`, `eu-e3`): load, land and play**, textured zoomed in on the facade, the
+  plaza, the park, the portico and the roads; roofs draw from outside and cut from inside; turns played.
+  - The Museum's far side is a facade with nothing behind it. That is the map as made: the rest of the building is
+    `URB_Museum_Stream`, which only Enemy Unknown's council extraction record streams. An abduction or terror
+    record never had it.
+  - A black box seen over a prop in one picture is the game's cut-away, below.
+- **The Gas Station's two leftovers (`eu-e4`, `eu-e5`) are the game's, not the conversion's.**
+  - The flat black rectangles at the canopy's columns: the game's cut-away draws black inside a solid prop that
+    stands on the camera's target. EW's own Gas Station (`URB_GasStation_Redux`) shows the same at its columns
+    from the same camera.
+  - The dark shape nearest the camera in the turn-1 picture was the fog of war: with the fog lifted the same place
+    is pale and textured.
+- **Roofs without `patch_hideroofs`:** as on EW's own maps on all four (EU-13).
+
+### After the runs: stand-in materials, one file a map, and a pack
+
+- **Materials EW rebuilt.** Where EW's material of the same name reads its textures in another order, or an
+  instance's set of textures differs, EU's export drew with the wrong picture in a slot once it had EW's Id. The
+  conversion now takes EW's whole export for those (three or four a map), so the piece looks as it does on EW's
+  maps rather than as it did in Enemy Unknown.
+- **One file a map.** The map's own texture cache is moved inside the package (the Build's `inline_lighting`, with
+  plain textures taken as well as lightmaps), since a pack folder's cache is not found by the game (F-140 in the
+  findings register). The four maps are 31 to 39 MB each, compressed, and read every other texture from EW's own
+  caches.
+- **A pack.** The maps renamed `EU_GasStation`, `EU_Demolition`, `EU_Museum`, `EU_Museum_Euro` (so that they meet
+  neither the base game's packages nor the Extra Maps mod's files), each with a landing copy
+  (`CIN_DropshipIntros_<map>`), six records and thirteen landing zones as an LWR 3 map pack's
+  `XComLWRMapPacks.ini`, and the records as plain lines for any other install. `patch_museum_multi`, LWR's own
+  patch level for the Museums, stays in the LWR lines only.
+- **The editor reads a converted map.** With licensee 59 let through the package reader and the native layouts
+  (EU-10; in the repository since 7 December), the exporter read the converted Gas Station whole in 15 seconds: a
+  tile grid of 47 by 45 by 12 from its world data, three buildings. The Build has not run on one: its lighting
+  tools take licensee 64 only.
+
 ## Findings
 
 ### EU-1: Some pieces of Enemy Unknown's maps draw as flat black shapes in EW
@@ -280,8 +321,9 @@ differently, and the map's copies arrive beside the ones EW already has in memor
 play; nothing else was seen to follow from the errors.
 
 ### EU-13: LWR's records for these maps stream patch_hideroofs
-**Open** (7 December). `patch_hideroofs` is Kismet only: on level load it sets "hideable when blocking the object
-of interest" on actors it finds by a filter, LWR's way round roofs that never cut (EU-6). In run `eu-d1`, whose
-record still streamed it, the roofs were cut with the cursor inside a building and also with it outside. The
-converted maps' records leave it out; whether roofs then draw from outside and cut from inside is the next runs'
-question.
+**Explained, fixed in the records** (7 December). `patch_hideroofs` is Kismet only: on level load it sets "hideable
+when blocking the object of interest" on actors it finds by a filter, LWR's way round roofs that never cut (EU-6).
+In run `eu-d1`, whose record still streamed it, the roofs were cut with the cursor inside a building and also with
+it outside. With the floor lists where EW reads them the level is not needed: the converted maps' records leave it
+out, and in runs `eu-e1` to `eu-e3` a roof draws with the cursor outside its building and is cut with it inside,
+as on EW's own maps.
