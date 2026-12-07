@@ -43,10 +43,16 @@ a surface's grid row, a plate's piece), and shared out between meshes by whole c
 pieces together where they fit); each mesh's charts are its own share of the
 whole's, so the meshes hold the same points with the same normals and texture where they meet; the collision is made
 whole and each element goes to the mesh it stands in. The compiler makes a copy for each mesh (cut_count), each
-built with its `cut`."""
+built with its `cut`.
+
+What a shape's numbers come to is kept once made (_facts, _made): a shape cut into several meshes is asked for once a
+mesh, by the compiler (cut_count, then local_box a copy), by the map edit (the box of each copy, twice) and by
+build."""
+import collections
 import hashlib
 import json
 import math
+import threading
 
 import frac_slab
 import frac_wall
@@ -747,15 +753,44 @@ def _group_faces(faces, members):
     return share
 
 
-def _fits(faces, members, shell):
-    """Whether these faces make one mesh: under CUT_VERTICES corners (a fanned face's centre counted) and their
-    charts packed within MAX_TEXELS a side."""
-    corners = sum(len(faces.polys[i]['points']) + 1 for i in members)
+def _extent(faces, members):
+    """What _fits asks of these faces: their corners (a fanned face's centre counted) and each chart's share of
+    them, {chart: (s0, t0, s1, t1)} (as _group_faces finds it)."""
+    corners, low = 0, {}
+    for i in members:
+        poly = faces.polys[i]
+        corners += len(poly['points']) + 1
+        for s, t in poly['cuv']:
+            lo = low.get(poly['chart'])
+            low[poly['chart']] = (min(lo[0], s), min(lo[1], t), max(lo[2], s), max(lo[3], t)) if lo else (s, t, s, t)
+    return corners, low
+
+
+def _joined(a, b):
+    """Two extents (_extent) as the one of their faces together."""
+    low = dict(a[1])
+    for key, e in b[1].items():
+        lo = low.get(key)
+        low[key] = (min(lo[0], e[0]), min(lo[1], e[1]), max(lo[2], e[2]), max(lo[3], e[3])) if lo else e
+    return a[0] + b[0], low
+
+
+def _extent_fits(faces, extent, shell):
+    """Whether faces of this extent make one mesh: under CUT_VERTICES corners and their charts, each cut down to
+    its share, packed within MAX_TEXELS a side."""
+    corners, low = extent
     if corners > CUT_VERTICES:
         return False
     m = RECIPE['lightmap']
-    _, rect = made_mesh.pack_rect(_group_faces(faces, members).charts, density(shell), m['margin'], m['block'])
+    charts = {key: [max(s1 - s0, 1e-3), max(t1 - t0, 1e-3), faces.charts[key][2]] for key, (s0, t0, s1, t1) in low.items()}
+    _, rect = made_mesh.pack_rect(charts, density(shell), m['margin'], m['block'])
     return max(rect) <= MAX_TEXELS
+
+
+def _fits(faces, members, shell):
+    """Whether these faces make one mesh: under CUT_VERTICES corners (a fanned face's centre counted) and their
+    charts packed within MAX_TEXELS a side."""
+    return _extent_fits(faces, _extent(faces, members), shell)
 
 
 def groups(shell, faces=None):
@@ -766,7 +801,9 @@ def groups(shell, faces=None):
     everything = list(range(len(faces.polys)))
     if _fits(faces, everything, shell):
         return [everything]
-    out, current = [], []
+    # (a mesh's extent grows a cut at a time: read anew from every face at each cut, a shape of many cuts took
+    # most of a build's time here)
+    out, current, held = [], [], None
     for key, members in _units(faces):
         units = [(key, members)]
         if not _fits(faces, members, shell):
@@ -777,18 +814,88 @@ def groups(shell, faces=None):
                                      '(its run, step, cell or piece %s): make it finer or smaller'
                                      % (piece[0], piece[-1]))
         for _, them in units:
-            if current and not _fits(faces, current + them, shell):
+            own = _extent(faces, them)
+            both = _joined(held, own) if current else own
+            if current and not _extent_fits(faces, both, shell):
                 out.append(current)
-                current = []
+                current, both = [], own
             current = current + them
+            held = both
     if current:
         out.append(current)
     return out
 
 
+# What a shape's numbers come to, kept from one asking to the next by its numbers without their cut (canonical):
+# - the boxes of the whole and of each of its meshes (_FACTS): small, kept for every shape asked for;
+# - its faces, its meshes' faces and its collision (_MADE): large, the shapes last asked for, up to MADE_KEPT faces
+#   together (the last one always).
+MADE_KEPT = 60000           # in a process that stays (the editor's server): about 150 MB of faces
+BUILD_KEPT = 300000         # in a build's process, which ends with its map (native_copy.py): a large map's every shape
+FACTS_KEPT = 4096
+_MADE = collections.OrderedDict()       # numbers -> [faces, groups or None, solids or None]
+_FACTS = collections.OrderedDict()      # numbers -> [the whole's box, its meshes' boxes or None]
+_MADE_LOCK = threading.Lock()
+
+
+def _made(whole):
+    """What is kept of a shape's numbers without their cut, its faces made if they are not kept (faces_of): [faces,
+    groups or None, solids or None] (_meshes and _solids fill the rest). None of it is to be changed by who takes
+    it."""
+    key = canonical(whole)
+    with _MADE_LOCK:
+        held = _MADE.get(key)
+        if held is not None:
+            _MADE.move_to_end(key)
+    if held is None:
+        held = [faces_of(whole), None, None]
+        with _MADE_LOCK:
+            held = _MADE.setdefault(key, held)
+            _MADE.move_to_end(key)
+            count = sum(len(h[0].polys) for h in _MADE.values())
+            while count > MADE_KEPT and len(_MADE) > 1:
+                count -= len(_MADE.popitem(last=False)[1][0].polys)
+    return held
+
+
+def _meshes(whole):
+    """The shape's faces and the meshes it is made as (groups), kept."""
+    held = _made(whole)
+    if held[1] is None:
+        held[1] = groups(whole, held[0])
+    return held[0], held[1]
+
+
+def _solids(whole):
+    """The shape's collision (solids), kept."""
+    held = _made(whole)
+    if held[2] is None:
+        held[2] = solids(whole)
+    return held[2]
+
+
+def _facts(whole, meshes=False):
+    """The box of the whole shape's faces and, with `meshes`, of each mesh it is made as: [(lo, hi), [(lo, hi)] or
+    None], kept."""
+    key = canonical(whole)
+    with _MADE_LOCK:
+        facts = _FACTS.get(key)
+    if facts is None:
+        faces = _made(whole)[0]
+        facts = [_box_of(faces, range(len(faces.polys))), None]
+        with _MADE_LOCK:
+            facts = _FACTS.setdefault(key, facts)
+            while len(_FACTS) > FACTS_KEPT:
+                _FACTS.popitem(last=False)
+    if meshes and facts[1] is None:
+        faces, parts = _meshes(whole)
+        facts[1] = [_box_of(faces, members) for members in parts]
+    return facts
+
+
 def cut_count(shell):
     """How many meshes (and so copies) the shape is made as."""
-    return len(groups(_whole(shell)))
+    return len(_facts(_whole(shell), meshes=True)[1])
 
 
 def _assemble(shell, faces, members, template, part_key):
@@ -836,31 +943,29 @@ def build(shell, template=None):
     every mesh)."""
     check(shell)
     whole = _whole(shell)
-    faces = faces_of(whole)
-    parts = groups(whole, faces)
+    faces, parts = _meshes(whole)
     cut = shell.get('cut')
     if cut is None:
         if len(parts) > 1:
             raise ShellError('cut', 'the shape is made as %d meshes: each is built with its cut' % len(parts))
-        return _covering(dict(_assemble(whole, faces, parts[0], template, ''), solids=solids(whole)), whole)
+        return _covering(dict(_assemble(whole, faces, parts[0], template, ''), solids=list(_solids(whole))), whole)
     k, n = cut
     if n != len(parts):
         raise ShellError('cut', 'the shape is made as %d meshes, not the %d its cut says: compile it again' % (len(parts), n))
-    boxes = [_box_of(faces, members) for members in parts]
+    boxes = _facts(whole, meshes=True)[1]
     return _covering(dict(_assemble(whole, faces, parts[k], template, '|%d/%d' % (k, n)),
-                          solids=_shared(solids(whole), boxes)[k]), whole)
+                          solids=_shared(_solids(whole), boxes)[k]), whole)
 
 
 def build_all(shell, template=None):
     """Every mesh the shape is made as, each as build gives it (the editor's preview draws them together)."""
     check(shell)
     whole = _whole(shell)
-    faces = faces_of(whole)
-    parts = groups(whole, faces)
+    faces, parts = _meshes(whole)
     if len(parts) == 1:
-        return [_covering(dict(_assemble(whole, faces, parts[0], template, ''), solids=solids(whole)), whole)]
-    boxes = [_box_of(faces, members) for members in parts]
-    shared = _shared(solids(whole), boxes)
+        return [_covering(dict(_assemble(whole, faces, parts[0], template, ''), solids=list(_solids(whole))), whole)]
+    boxes = _facts(whole, meshes=True)[1]
+    shared = _shared(_solids(whole), boxes)
     return [_covering(dict(_assemble(whole, faces, members, template, '|%d/%d' % (k, len(parts))), solids=shared[k]), whole)
             for k, members in enumerate(parts)]
 
@@ -892,12 +997,10 @@ def local_box(shell):
     """The box the shape stands in, in its mesh's frame: [x0, x1, y0, y1, z0, z1] of its drawn faces (with its `cut`,
     of its own mesh's)."""
     whole = _whole(shell)
-    faces = faces_of(whole)
     if shell.get('cut') is not None:
-        members = groups(whole, faces)[shell['cut'][0]]
+        lo, hi = _facts(whole, meshes=True)[1][shell['cut'][0]]
     else:
-        members = range(len(faces.polys))
-    lo, hi = _box_of(faces, members)
+        lo, hi = _facts(whole)[0]
     return [v for k in range(3) for v in (lo[k], hi[k])]
 
 

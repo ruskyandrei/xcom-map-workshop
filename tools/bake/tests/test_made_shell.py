@@ -670,6 +670,102 @@ class Cuts(unittest.TestCase):
         path = made_shell_sweep.Path(long_run['parts'][0]['path'], 1.5, made_shell.max_run(long_run))
         self.assertGreater(len(path.runs), 1)
 
+    # forty runs lit at a texel a unit: seven meshes by what one lightmap holds
+    LIT = dict(skins=[SKIN], light=dict(density=1.0),
+               parts=[dict(kind='sweep', path=dict(closed=False, points=[[400 * k, 0, 0] for k in range(40)]),
+                           profile=dict(closed=False, points=[[60, 0], [60, 80], [-60, 80], [-60, 0]]))])
+
+    def test_the_meshes_are_those_of_reading_every_face_again_at_each_cut(self):
+        # (groups grows a mesh's extent a cut at a time; it read every face of the mesh again at each cut, which on a
+        # shape of many cuts took most of a build's time)
+        import made_mesh
+
+        def fits(faces, members, numbers):
+            if sum(len(faces.polys[i]['points']) + 1 for i in members) > made_shell.CUT_VERTICES:
+                return False
+            m = made_shell.RECIPE['lightmap']
+            charts = made_shell._group_faces(faces, members).charts
+            return max(made_mesh.pack_rect(charts, made_shell.density(numbers), m['margin'], m['block'])[1]) <= made_shell.MAX_TEXELS
+        for numbers, least in ((self.KERB, 2), (self.LIT, 7)):
+            faces = made_shell.faces_of(numbers)
+            out, current = [], []
+            for _, members in made_shell._units(faces):
+                if current and not fits(faces, current + members, numbers):
+                    out.append(current)
+                    current = []
+                current = current + members
+            out.append(current)
+            self.assertGreaterEqual(len(out), least)
+            self.assertEqual(made_shell.groups(numbers, faces), out)
+
+    def test_a_shape_asked_for_once_a_mesh_has_its_faces_made_once(self):
+        # (the compiler asks how many meshes, then each copy's box; the map edit each copy's box twice; build each mesh:
+        # every one made the whole shape's faces and shared them out again)
+        numbers = dict(self.LIT, tolerance=1.25)        # (numbers no other test asks for)
+        made, real, solid, real_solids = [], made_shell.faces_of, [], made_shell.solids
+        made_shell.faces_of = lambda shell: made.append(1) or real(shell)
+        made_shell.solids = lambda shell: solid.append(1) or real_solids(shell)
+        try:
+            n = made_shell.cut_count(numbers)
+            boxes = [made_shell.local_box(dict(numbers, cut=[k, n])) for k in range(n)]
+            meshes = [made_shell.build(dict(numbers, cut=[k, n])) for k in range(n)]
+            self.assertEqual(len(made_shell.build_all(numbers)), n)
+            self.assertEqual((len(made), len(solid)), (1, 1))
+            # other numbers are another shape
+            longer = dict(numbers, tolerance=1.0)
+            self.assertEqual(made_shell.cut_count(longer), n)
+            self.assertEqual(len(made), 2)
+        finally:
+            made_shell.faces_of, made_shell.solids = real, real_solids
+        self.assertEqual(n, 7)
+        self.assertEqual(sum(len(m['solids']) for m in meshes), len(real_solids(numbers)))
+        self.assertEqual(len({tuple(b) for b in boxes}), n)
+        # what is kept is what making it again gives
+        faces = real(numbers)
+        parts = made_shell.groups(numbers, faces)
+        for k, members in enumerate(parts):
+            lo, hi = made_shell._box_of(faces, members)
+            self.assertEqual(boxes[k], [v for i in range(3) for v in (lo[i], hi[i])])
+            self.assertEqual(meshes[k]['counts']['triangles'], sum(len(faces.polys[i]['points']) - 2 for i in members))
+
+    def test_kept_shapes_are_let_go_past_the_limit(self):
+        kept, made_shell.MADE_KEPT = made_shell.MADE_KEPT, 150
+        try:
+            shapes = [dict(self.LIT, tolerance=t) for t in (1.1, 1.2, 1.3)]      # (117 faces each)
+            for numbers in shapes:
+                made_shell.cut_count(numbers)
+                self.assertIn(made_shell.canonical(numbers), made_shell._MADE)      # (the last made is always kept)
+                self.assertLessEqual(sum(len(h[0].polys) for h in made_shell._MADE.values()), 150)
+            self.assertEqual(list(made_shell._MADE), [made_shell.canonical(shapes[-1])])
+            # a shape let go keeps its meshes' count and boxes: asking them makes nothing again
+            made, real = [], made_shell.faces_of
+            made_shell.faces_of = lambda shell: made.append(1) or real(shell)
+            try:
+                self.assertEqual(made_shell.cut_count(shapes[0]), 7)
+                first = made_shell.local_box(dict(shapes[0], cut=[0, 7]))
+                self.assertLess(first[1], made_shell.local_box(shapes[0])[1])
+                self.assertEqual(made, [])
+                made_shell.build(dict(shapes[0], cut=[0, 7]))       # (its mesh is made from its faces again)
+                self.assertEqual(made, [1])
+            finally:
+                made_shell.faces_of = real
+        finally:
+            made_shell.MADE_KEPT = kept
+
+    def test_a_whole_shapes_box_asks_for_no_meshes(self):
+        # (a shape with a cut too large for any mesh still has a box: local_box of the whole never shares it out)
+        numbers = dict(self.LIT, tolerance=1.35)
+        real = made_shell.groups
+
+        def refuse(*a, **k):
+            raise AssertionError('shared out')
+        made_shell.groups = refuse
+        try:
+            box = made_shell.local_box(numbers)
+        finally:
+            made_shell.groups = real
+        self.assertEqual((box[0], box[1]), (0.0, 400.0 * 39))
+
 
 class Decks(unittest.TestCase):
     def test_a_structure_whose_record_turns_its_floor_on_brings_cursor_floors_as_a_made_floor(self):

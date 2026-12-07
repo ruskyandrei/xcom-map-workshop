@@ -4725,6 +4725,10 @@ def main():
         a.error('--edit-spec needs --bake')
     if args.sun_turned and not args.bake:
         a.error('--sun-turned needs --bake')
+    # (this process ends with its map: a large map's made shapes all keep their faces between the copies' boxes
+    # and their meshes, clone_copies' and frac_walls.add_walls')
+    import made_shell
+    made_shell.MADE_KEPT = made_shell.BUILD_KEPT
     m = build(st)
     # one line per copy; the whole record is the manifest's nativeCopies section
     for c in m['nativeCopies']['copies']:
