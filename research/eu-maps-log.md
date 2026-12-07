@@ -165,6 +165,24 @@ nor `patch_hideroofs`.
     is pale and textured.
 - **Roofs without `patch_hideroofs`:** as on EW's own maps on all four (EU-13).
 
+### The packages after the material swap played (hidden runs `eu-f1` to `eu-f4`, LWR v3 lab copy)
+
+The four maps as converted with EW's whole export for the rebuilt materials, still with their cache beside them
+(before it was moved inside). Each loaded and landed with the interface whole, its log held no shader-map line and
+no failed load naming map content, its overview matched the earlier run's, and a turn was played.
+- **Gas Station:** the diner's window wall draws with red frames and glass that shows the floor behind; a blast at
+  its corner leaves textured brick and concrete rubble and dark shards, no white or checkered piece. Pale flat
+  chunks lie inside the diner after the blast, shaded like plaster; not compared with EW's own diner.
+- **Demolition:** a street tree's trunk is textured bark; the bulldozer blown up becomes its burnt, rust-speckled
+  wreck. Nothing on the map has breakable glass.
+- **Museum:** the limousine and a station wagon blown up burn to textured wrecks; a shard in flight draws as a
+  see-through outlined piece, and one small pale piece lies beside the wreck afterwards (a shard in the light, or
+  not: too small to tell). The tree trunks were not seen (the camera gave only canopy, twice).
+- **Museum Europe:** the park's tree trunks are textured bark; two cars blown up leave embers, dark chunks and
+  textured wrecks.
+
+Not played: the packages with the cache inside and under their new names (the pack's form).
+
 ### After the runs: stand-in materials, one file a map, and a pack
 
 - **Materials EW rebuilt.** Where EW's material of the same name reads its textures in another order, or an
