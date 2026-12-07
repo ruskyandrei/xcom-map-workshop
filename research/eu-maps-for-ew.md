@@ -1,7 +1,10 @@
 # Enemy Unknown's maps as EW/LWR maps
 
-Status, **7 December 2026**: the rendering faults are explained and their fixes shown in the game on test packages;
-**nothing of it is in the Build yet**. The [lab log](eu-maps-log.md) has the runs and the findings (EU-1 to EU-8).
+Status, **7 December 2026**: the rendering faults are explained, and the four maps are **converted once, offline,
+by private one-off tools** (not by the Build, and not as base maps of the editor): each fix at its source, EW's own
+textures in place of EU's wherever EW has them. The converted Gas Station played a mission in a hidden run with none
+of the faults; Demolition and the two Museums are converted and pass the offline audit, their runs still to come.
+The [lab log](eu-maps-log.md) has the runs and the findings (EU-1 to EU-13).
 
 The question: can the maps of the Extra Maps mod (Nexus 686, version 1.0) be made proper EW/LWR maps, and fixed on
 the way? A community member saw black patches on the ground in its Gas Station.
@@ -24,7 +27,7 @@ Four things EW does differently from EU, each found and fixed on a test package 
 | | What EU's map has | What EW expects | Seen as | Fix |
 | --- | --- | --- | --- | --- |
 | EU-5 | textures whose top mip is an empty entry (EU ran with `LODBias=1`) | every mip its `LODBias=0` shows | black and ragged areas close to the camera, black large pieces | drop the empty entries, halve the stated size |
-| EU-8 | imports of textures, materials and meshes from EU's startup package | that content in the map | black patches under the bodies (pale under DXVK), bodies and rubble with no material | copy each into the map from an EW package, re-point the references |
+| EU-8 | imports of textures, materials and meshes from EU's always-loaded script package | that content in the map | black patches under the bodies (pale under DXVK), bodies and rubble with no material | copy each into the map from EU's own package, re-point the references |
 | EU-3, EU-7 | materials with EU's shader-map Ids and settings | EW's Id and EW's settings | checkerboards; glass and effects with the default material | take EW's Id and simple properties for every material EW has |
 | EU-6 | per-floor piece lists on the floor volumes | the lists on the building volume | roofs and upper floors that never cut away | move the lists, with `CutdownFloor` by the game's rule |
 
@@ -34,36 +37,32 @@ Demolition and the two Museums have the same four in the same shape (counted off
 
 ## What a converted map still lacks
 
-- The bodies in the splatter and the brick rubble of broken walls: the imported materials and meshes of EU-8.
-- Not looked at closely: checker squares round the Convenience Store's landing beacons, two small black squares by
-  the Gas Station's pumps, the flat look of three asphalt patches (maybe as made), about 240 `AddNetObject`
-  duplicate-index errors in the log against EW's 19.
-- EW's gameplay pieces. EW's redux of two of the maps (`URB_GasStation_EWI`, `URB_Demolition_EWI`) adds Meld
-  canisters, a pod, ladders and destructibles; the editor places Meld and pods on any base map now.
-- A battle opened bare on a converted map (no record) starts with a half-set interface; with its record it played
-  normally in November.
+- Seen on the converted Gas Station and not yet explained: two flat black rectangles at the feet of the canopy's
+  columns when the canopy is cut away (to be compared with EW's own Gas Station), and a dark shape nearest the
+  camera on turn 1 that is probably the fog of war.
+- About 259 `AddNetObject` duplicate-index errors in the log against EW's 19: harmless, EU-12.
+- EW's gameplay pieces on plain Enemy Within. EW's redux of two of the maps (`URB_GasStation_EWI`,
+  `URB_Demolition_EWI`) adds Meld canisters, a pod, ladders and destructibles. Under LWR v3 a Meld canister stood in
+  the converted Gas Station without any spawn place in the map.
+- Not compared with EW: the flat look of three asphalt patches of the Gas Station (maybe as made).
 
-## The plan
+## How they were converted
 
-Make each EU map a base map of the editor, so the Build turns it into an EW/LWR variant as it does any map: from the
-player's own install, not the mod's files, and without `EU2EW_Textures`, so plain Enemy Within can play it too.
+The plan first written here (each EU map a base map of the editor, converted by a stage of the Build) was not built:
+the conversion is needed once, so it is a set of private tools run over the install's own EU packages, and the
+converted packages go into a game install as map files with their records. The log's section on the conversion
+lists the passes and what each did; in short:
 
-1. **Bring November's branch onto main** (moderate; about 1,100 lines that predate a month of changes to the Build):
-   - the readers take licensee 59;
-   - the exporter gives an EU map its play area from the level volume's brush;
-   - the Build's convert stage copies the mips an EU map keeps in EU's caches into the variant's own cache;
-   - `material_ids.py`, EW's Ids from an index of EW's packages;
-   - `intro_copy.py --landing-from`, the borrowed landing.
-2. **The texture fix** (small): EU-5's rewrite in the convert stage, with tests on EU's originals.
-3. **Materials** (small to moderate): EU-7's settings beside the Ids, from the same index.
-4. **Startup content** (moderate): EU-8 for textures, materials and meshes, with the typed walker
-   (`typed_props.py`) to re-point every reference, as the cross-map copies do.
-5. **Floor lists** (small to moderate): EU-6, written as the Build writes a made building's.
-6. **Smaller packages** (optional): point a texture at EW's cache where EW has the same texture; of the 89 MB cache
-   a converted Gas Station ships, most would go, and the top mips would come back.
-7. **Records and landing zones**: LWR's own commented records and its 13 landing zones, renamed to the variant as the
-   Build does for any map; rotation stays the player's choice.
-8. **In the game**: one hidden run a map with its record, then the editor's usual checks.
+1. the shared content EU kept in its script package is copied into the map (EU-8);
+2. EW's own export replaces every texture EW has, at full size and read from EW's caches (EU-9); the rest get the
+   empty-mip fix (EU-5) and a small cache of their own;
+3. materials take EW's shader Id and settings (EU-3, EU-7);
+4. the floor lists move to the building volumes (EU-6);
+5. the package is compressed; its record is LWR's own commented-out line, streaming a landing copy (EU-2) and
+   neither `EU2EW_Textures` nor `patch_hideroofs`.
 
-Risks: something in the Museums or Demolition that the Gas Station and the control map don't have; the unexplained
-leftovers above.
+The package keeps EU's licensee number: the two games differ in a fractured mesh's layout (EU-10), and the game
+reads each package by its own number.
+
+Still open: whether the editor should open the converted maps (its readers refuse licensee 59 today, and its Build
+has never run on such a base); EW's gameplay pieces on plain Enemy Within (LWR places Meld itself).

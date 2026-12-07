@@ -9,7 +9,9 @@ statuses.
 Where things are (none of it in the repository):
 - the test packages and scratch scripts: `<lab>\eu-maps-work` and `<lab>\eu-maps-scratch` (December's scripts in its
   `dec7` folder);
-- the hidden runs' pictures and reports: `<lab>\hidden-runs\eu-a1` to `eu-c2`;
+- the hidden runs' pictures and reports: `<lab>\hidden-runs\eu-a1` to `eu-c2`, and `eu-d1` on for the converted maps;
+- the conversion's tools (one-off, kept out of the repository's tools): `private/eu-maps`, with a README; its work
+  folder is `<lab>\eu-maps-work\rebuild`;
 - November's full log, with every run's detail: `private/research/eu-maps`.
 
 ## November 2026: runs 1 to 7 (played on screen, LWR 2.x), in short
@@ -80,6 +82,68 @@ EU's cook of the Convenience Store (run 5's package), EW's own cook of it, and t
   - the log: `CreateImport` failures for `BrickPile.Meshes` and `BrickPile.Textures` (EU-8), and about 240
     `AddNetObject` duplicate-index errors against EW's 19.
 
+## December 2026: the four maps converted (7 December)
+
+The maps are converted once, by private one-off tools (`private/eu-maps`: `convert.py` runs its passes over the
+install's own EU package, `audit.py` checks the result without the game). The package keeps EU's licensee number.
+The passes, in order:
+
+1. the content the map imports from EU's always-loaded packages copied in, every reference re-pointed (EU-8);
+2. EW's shader-map Ids (EU-3), and every mip the map reads from EU's caches copied into a cache of its own
+   (`Textures_59nn.tfc`), by November's two tools;
+3. EW's own export put in place of every texture EW has under the same name, at the same export number (EU-9);
+4. the empty top mip entries dropped from the textures that are still EU's (EU-5);
+5. EW's settings and Id for every material EW has (EU-7);
+6. the floor lists moved to the building volumes (EU-6);
+7. the map's own cache written again without what nothing reads any more, and the package compressed as the Build
+   compresses one.
+
+What the conversion did to each map, and what the audit found:
+
+| | Gas Station | Demolition | Museum | Museum Euro | Museum's stream |
+| --- | --- | --- | --- | --- | --- |
+| Imports brought in from EU's packages | 49 | 47 | 41 | 41 | 0 |
+| Materials given EW's Id | 301 | 234 | 230 | 241 | 22 |
+| Materials EW has no package for | 24 | 34 | 14 | 16 | 4 |
+| Buildings whose floors were listed | 2 | 1 | 3 | 3 | 0 |
+| Package, compressed | 21.3 MB | 18.2 MB | 17.8 MB | 18.2 MB | 2.0 MB |
+| Own texture cache | 14.8 MB | 13.0 MB | 21.6 MB | 18.4 MB | none |
+
+The audit, the same on all five: no texture of the map's own starts with an empty mip entry; every mip kept outside
+the package lies in a cache that is there; no content import is left that EW's always-loaded packages lack, but
+three interface movies (`gfxComponents`, `gfxGamepadIcons`, `gfxXComIcons`) that EU's cooked interface objects name;
+every material's Id, and every instance's base material Id, is in EW's compiled shaders (EU-11); every building with
+floor volumes lists pieces. The own cache was 81 to 90 MB before the textures were swapped for EW's.
+
+Two things the audit caught on the way:
+- a flip-book texture (`FX_Shared.TFB_RExpl_Explo001`, Demolition's explosion) that November's cache copy leaves
+  pointing at EU's cache offsets: the swap now takes flip-books too;
+- a floor of Demolition's building that saves mesh groups beside its volumes: the floors pass keeps whatever else
+  a floor saves.
+
+### The converted Gas Station played (hidden run `eu-d1`, LWR v3 lab copy)
+
+Staged under its own name in the lab copy's EW folder (it comes before the base game's package of the same name),
+with a live record (LWR's commented-out line, streaming the landing copy and no longer `EU2EW_Textures`).
+- **Loads and lands, the interface whole.** `m_bTacticalIntroDone` is logged, as on any map with a record; the
+  turn counter and the Meld counter read normally (a bare converted map showed "TURN LABEL 000").
+- **The converted package is the one loaded:** the building volumes' `Floors` hold pieces in the running game.
+- **The log:** no `Incomplete cached shader map` or `Missing cached shader map` line; no `CreateImport` failure
+  naming map content (the 49 `BrickPile` failures of the earlier runs are gone, and the meshes' collision is
+  cooked at load); 259 `AddNetObject` errors, as before (EU-12).
+- **Zoomed right in at the pumps, the diner and the store:** textured, sharp, nothing black or ragged.
+- **Bodies:** each is a dark body-shaped splatter edged in green with webbing strands over it, as on EW's maps;
+  no pale quad, no blue and white figure.
+- **Rubble:** a blast at the diner's corner wall leaves a pile of textured chunks; no new log line.
+- **Glass** draws as glass with what is behind it; a Meld canister stands in the diner (LWR places them itself).
+- **A turn plays:** a soldier moved, the Sectoids moved and shot, turn 2 came.
+- **Roofs:** cut away with the cursor inside the diner and the store. They were never seen drawn in this run, with
+  the cursor inside or out. The record still streamed LWR's `patch_hideroofs` then (EU-13); the next runs go
+  without it.
+- **Left:** two flat black rectangles at the feet of the canopy's columns when the canopy is hidden or cut
+  (probably the columns' cut tops; to be compared with EW's own Gas Station); a dark shape nearest the camera in
+  the turn-1 picture that later views of the same place show pale and textured (probably the fog of war).
+
 ## Findings
 
 ### EU-1: Some pieces of Enemy Unknown's maps draw as flat black shapes in EW
@@ -116,11 +180,12 @@ default material. The fix writes EW's Id into each such material, found in EW's 
   and `SizeY` are halved for each, `FirstResourceMemMip` and `MipTailBaseIdx` go down by as many. Done in place: the
   export's head is written 24 bytes later for each dropped entry, over the dropped entries, so no mip data moves
   and inline mips keep their absolute offsets.
-- **Better still, not built:** EW's own copy of a texture has the top mip, in EW's `Textures.tfc`. A texture whose
-  other mips match EW's copy could point at EW's cache: full detail, and nothing to ship for it.
+- **Better still, and built (EU-9):** EW's own copy of a texture has the top mip, in EW's `Textures.tfc`. EW's
+  export takes the EU texture's place; only the textures EW lacks are trimmed (61 in the Gas Station).
 
 ### EU-6: Enemy Unknown keeps the per-floor piece lists on its floor volumes; EW reads them from the building volume
-**Fix verified with EW's lists** (round 2); the converter is not built.
+**Fix verified with EW's lists** (round 2); **the lists made from EU's own play too** (run `eu-d1`: the building
+volumes hold the pieces in the game and the roofs cut away over the cursor), with one thing open, EU-13.
 - EU: each `XComFloorVolume` has `m_aCachedActors` (plain object references) and `m_aCachedEmitters`, and each piece
   saves a floor component of its own. EW: each floor of `XComBuildingVolume.Floors` has `m_aCachedActors` (entries
   of `ResidentActor`, and `CutdownFloor` for a masked piece) and `m_aCachedEmitters`; EW's game skips the floor
@@ -129,6 +194,9 @@ default material. The fix writes EW's Id into each such material, found in EW's 
   from EU's own: a floor's entries are its floor volumes' lists, and a piece with `bCutoutMask` listed on several
   floors stays on the lowest with `CutdownFloor` the highest (F-87's rule, which the Build already writes for made
   buildings).
+- Built so (`pass_floors.py`): the Gas Station's two buildings get 302 and 74 pieces, and 66, 13 and 11, with 14
+  cut-down entries; Demolition's one building 113, 46, 30 and 8 with 52. A floor keeps what else it saves (its
+  volumes, mesh groups). The floor volumes keep their old lists, which EW skips.
 
 ### EU-7: Materials whose settings EW changed
 **Fix verified** (round 3: no `Incomplete cached shader map` line left, glass draws).
@@ -140,18 +208,80 @@ default material. The fix writes EW's Id into each such material, found in EW's 
   place, taken out or added; the expression graph stays. 25 materials in the Convenience Store, 27 in the Gas
   Station.
 
-### EU-8: Enemy Unknown's maps import content from EU's startup package, which EW's doesn't have
-**Fix verified for the textures** (round 3); materials and meshes are left.
-- EU's `Startup.upk` is 7.7 MB unpacked, EW's 0.6 MB. An EU map imports from it about 50 objects EW's always-loaded
-  packages lack: textures of `FX_Shared`, `FX_Shared_B`, `GEN_MaterialParents.Textures`, `UI_Cover` and
-  `UnitCursor`; materials (`PROP_DifOpc_Nrm`, `Building_Fracturable_DecoFrac`, the fogged bodies' two); the five
-  `BrickPile` meshes.
+### EU-8: Enemy Unknown's maps import content from EU's always-loaded packages, which EW's don't have
+**Fix verified** (round 3 for the textures; run `eu-d1` for the materials and meshes).
+- **Where it is.** EU cooked shared content into its script package: EU's `XComGame.upk` is 12 MB unpacked and
+  holds `FX_Shared`, `FX_Shared_B`, `GEN_MaterialParents`, `UI_Cover`, `UnitCursor`, `BrickPile`,
+  `CHH_FoggedMaleCivs` and more. (Round 3 took it for EU's `Startup.upk`, which has none of these.) EW's
+  always-loaded packages lack about 50 of the objects an EU map imports from there: 33 textures, ten materials
+  (`PROP_DifOpc_Nrm`, `Building_Fracturable_DecoFrac`, the fogged bodies' two), two instances, the five `BrickPile`
+  meshes.
 - 60 materials of the Gas Station name one of those textures in their compiled texture list. The one that shows:
   `M_Fogged_Body_Decal_Master`, on 37 decals (25 in Demolition, 33 in each Museum).
 - LWR ships these textures and materials in `EU2EW_Textures`, as a startup package and a streamed level of the
   maps' records. The texture is in memory in a run (`getall` finds `FX_Shared.Fogged_Body_Decal_A`), yet the map's
   import of it draws nothing.
-- Fix: each imported texture a compiled list names becomes an export of the map, copied from an EW package (its
-  mips stay in EW's cache), and the list entries name the new export. 24 textures a map.
-- Left: the imported materials (the bodies in the splatter draw with the default material) and the `BrickPile`
-  meshes (the rubble a broken wall leaves). The same way would do: copy from an EW map, re-point the references.
+- **Fix.** Each such import becomes an export of the map, copied from EU's own `XComGame.upk` with what it refers
+  to (the main checkout's cross-map copier, which renumbers names and references), and every reference to the
+  import is re-pointed: 387 in the Gas Station, in material instances, materials' compiled texture lists, texture
+  sample expressions, skeletal meshes, the debris components' properties, and ten keys of the level's texture
+  streaming list. The copied textures then go through the swap for EW's (EU-9), the copied materials through EU-3
+  and EU-7. A copied object whose class is the script package's own (a physical material's property object) gets
+  that class as an import.
+- What the walker can't read (a level's native data) was searched for an import's number as raw bytes: each of ten
+  textures occurs once, each as a key of the texture streaming list (a count and that many 20-byte records follow,
+  then the next texture), and was changed there.
+
+### EU-9: Enemy Within has most of what the four maps are made of, under the same names
+**Measured** (7 December), and used.
+- Of 3,110 content objects across the four maps EW has: 1,121 of 1,252 textures, 559 of 708 static meshes, 15 of 81
+  fractured meshes, 226 of 236 materials, 391 of 509 material instances, 88 of 101 particle systems, 168 of 173
+  sounds. They lie in 79 EW packages (most in `CSmallScout_Roadhouse`, `DLC2_3_Furies`, `URB_CommercialAlley`,
+  `URB_GasStation_EWI`).
+- Textures compared mip by mip (the unpacked bytes): 1,111 hold the same picture in both games; 619 of those have
+  in EW the top mip EU's cook left empty; 10 differ (five mission-summary pictures, an explosion dust texture, a
+  road barrel, a road sign, a bulldozer, an excavator); 131 have no EW copy (the Museum's kit, the roof and trim
+  libraries, a hot dog cart, 29 interface pictures EU cooked into every map).
+- What EW lacks otherwise: the Museum's meshes (`MuseumBuilding`, `MuseumWalls`, `GroundMuseum`, `StairsMarble`),
+  the fractured meshes of `URB_Demolition_FRAC` and `URB_GasStation_FRAC`, seven effects materials, one decal
+  material.
+- **Use.** A texture's layout is the same in both games, so EW's export replaces EU's at the same export number
+  and every reference stays as it is; its mips stay in EW's caches. 558 textures of the Gas Station were swapped;
+  251 interface pictures that EW keeps only in its seek-free interface packages were left (the walker does not
+  read those packages' bulk records, and the map's look does not depend on them).
+
+### EU-10: The two games' packages differ in one layout met so far: a fractured mesh's fragments
+**Measured** (7 December).
+- EU's packages are licensee 59, EW's 64. With the licensee test opened to 59, the main checkout's walker
+  (`transplant.Donor.fields`: every name, reference and bulk record of an export) reads a converted Gas Station's
+  18,127 of 18,289 exports to their ends with EW's layouts: textures, static and skeletal meshes, components,
+  materials and instances, sounds, particle systems.
+- A material ends as EW's does (`native_fields` tests for licensee 64 there, to tell it from the UDK's 0; 59 goes
+  with 64).
+- A fractured mesh differs: each of EW's fragments ends with one more index (a fragment of the mesh, or -1), which
+  EU's lack. So an EW fractured mesh can't lie in an EU package, nor the other way round; the converted maps keep
+  EU's.
+- Arrays that EW's scripts no longer declare (`XComFloorVolume.m_aCachedActors`,
+  `XComFloorComponent.OwnerMeshComponents`) are typed by a schema built from EU's own script packages.
+- Not read by the walker on any map, EU's or EW's: the level, the world, the world data, prefab instances, the
+  debris components' native data.
+
+### EU-11: EW's compiled shaders hold the Ids of the materials EW has no package for
+**Measured** (7 December). The Id of every material of the converted maps, and the base material Id of every
+instance with shaders of its own, occurs in EW's `RefShaderCache` (unpacked, 186 MB): the materials synced to EW's
+Id, and also the 14 to 34 a map that no EW package holds (`M_Fogged_Body_Decal_Master`, the texture libraries'
+blend instances, the Museum's). In the game the Gas Station logs no missing or incomplete shader map.
+
+### EU-12: The AddNetObject errors come from EU's cook of shared packages meeting EW's
+**Explained** (7 December); left. A converted Gas Station logs about 259 `AddNetObject ... duplicate NetIndex`
+errors as the map loads (EW's own maps about 19). Each names two objects of one shared package (`FX_Shared`,
+`FX_Destruction_Fracture`, `FX_Psionics_Sectoid`): EU's cook and EW's cook numbered that package's objects
+differently, and the map's copies arrive beside the ones EW already has in memory. A net index is for network
+play; nothing else was seen to follow from the errors.
+
+### EU-13: LWR's records for these maps stream patch_hideroofs
+**Open** (7 December). `patch_hideroofs` is Kismet only: on level load it sets "hideable when blocking the object
+of interest" on actors it finds by a filter, LWR's way round roofs that never cut (EU-6). In run `eu-d1`, whose
+record still streamed it, the roofs were cut with the cursor inside a building and also with it outside. The
+converted maps' records leave it out; whether roofs then draw from outside and cut from inside is the next runs'
+question.
