@@ -1046,7 +1046,19 @@ def level_grid(p):
     - tx, ty, tz: the corner the game counts its tiles from (its world data's WorldBounds, a unit under ox, oy, oz),
       for what the game itself works out from it (rebuild_order);
     - nx, ny, nz: the tile counts of the map's tile data (a box can miss them: CBattleship_01's is half a level over
-      its 15 levels). A package with no tile data takes the box's, rounded."""
+      its 15 levels). A package with no tile data takes the box's, rounded.
+    Read once for each open package (its four scans of every export were asked for again at each copy, about a
+    tenth of a large map's edit), a copy given each time."""
+    found = _GRID.get(p)
+    if found is None:
+        found = _GRID[p] = _level_grid(p)
+    return dict(found)
+
+
+_GRID = weakref.WeakKeyDictionary()       # package -> its tile grid (level_grid)
+
+
+def _level_grid(p):
     level = p.by_name['TheWorld.PersistentLevel']
     vols = [i for i in range(1, len(p.exports) + 1) if p.cls(i) == 'XComLevelVolume'
             and p.exports[i - 1]['outer'] == level and p.own(i, 'Brush', 0) > 0]
@@ -1163,16 +1175,32 @@ def piece_box(p, actor, location, rotation, size=None):
     import lightmap_texels
     pts = []
     for ci in subtree(p, actor):
-        if static_mesh(p, ci) > 0:
-            mesh = lightmap_texels.component_mesh(p, ci)
+        mi = static_mesh(p, ci)
+        if mi > 0:
+            positions = mesh_points(p, ci, mi)
             m = lightmap_texels.world_matrix(p, ci, location, rotation, size)
-            pts.append(mesh['positions'] @ m[:3, :3].T + m[:3, 3])
+            pts.append(positions @ m[:3, :3].T + m[:3, 3])
         elif skeletal_mesh(p, ci) > 0:
             pts.append(skeletal_points(p, ci, location, rotation, size))
     if not pts:
         raise ValueError(f'{p.name(actor)} has no mesh')
     pts = np.concatenate(pts)
     return [float(v) for k in range(3) for v in (pts[:, k].min(), pts[:, k].max())]
+
+
+_POINTS = weakref.WeakKeyDictionary()     # package -> {static mesh: its vertices' positions} (mesh_points)
+
+
+def mesh_points(p, ci, mi):
+    """The game-space positions of static mesh `mi`'s vertices, as component `ci` (which draws it) has them
+    (lightmap_texels.component_mesh's), read once for each mesh of an open package: piece_box asked for a copy's
+    meshes again at each of its boxes, the buildings' members' too (about a quarter of a large map's edit). Not to be
+    changed by who takes them."""
+    held = _POINTS.setdefault(p, {})
+    if mi not in held:
+        import lightmap_texels
+        held[mi] = lightmap_texels.component_mesh(p, ci)['positions']
+    return held[mi]
 
 
 _STATIC = weakref.WeakKeyDictionary()     # package -> its static flags (static_flags)
