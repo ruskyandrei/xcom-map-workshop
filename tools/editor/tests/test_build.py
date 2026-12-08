@@ -1359,6 +1359,52 @@ class Builds(unittest.TestCase):
                                           echo=self.said.append, quick=True)).run()
         self.assertIn('the game install has no', str(failed.exception))
 
+    def test_an_imported_maps_own_landing_and_streams_ship_under_the_variants_names(self):
+        """(the import map plan, M4) A base of the library whose records stream its own landing copy and a stream copy
+        the install lacks: the variant's intro is made from its own copy (named <intro>_<variant>, its case for the
+        base named for the variant), the stream ships as <head>_<variant> (copied as it is where no switch names the
+        base), the records stream both, and the manifest carries the base's records for the installs."""
+        import map_sources
+        library = Path(self.tmp.name) / 'Imported maps'
+        own = library / 'EU_Place'
+        own.mkdir(parents=True)
+        data = b'an imported map'
+        (own / 'EU_Place.upk').write_bytes(data)
+        (own / 'CIN_DropshipIntros_EU_Place.upk').write_bytes(b'its own landing')
+        (own / 'URB_Stream_EU_Place.upk').write_bytes(b'its stream copy')
+        slot = 'StreamingMaps[%d]=(MapName="%s",Loc=(X=0,Y=0,Z=0),Rot=(Pitch=0,Yaw=0,Roll=0))'
+        line = ('Maps=( MapFamily="EU_Place", Name="EU_Place", DisplayName="EU_Place (Place) |0", MissionType=eMission_Abduction, '
+                'bInRotation=True, TimeOfDay=eMissionTime_Night, CouncilType=eFCMType_None, '
+                + ', '.join(slot % (k, s) for k, s in enumerate(['CIN_DropshipIntros_EU_Place', 'URB_Stream_EU_Place'])) + ' )')
+        (own / 'map.json').write_text(json.dumps(dict(schema=map_sources.SCHEMA, schemaVersion=1, name='EU_Place', label='Place',
+                                                      records=[line], landingZones=[], miniMods=[],
+                                                      streams=['CIN_DropshipIntros_EU_Place.upk', 'URB_Stream_EU_Place.upk'])),
+                                      encoding='utf-8')
+        self.doc['source'] = dict(map='EU_Place', sha256=hashlib.sha256(data).hexdigest(), exporterVersion=12)
+        self.project.write_text(json.dumps(self.doc), encoding='utf-8')
+        self.spec['objects'] = [COPY, HIDE]
+        b = build.Build(build.BuildInputs(self.project, self.tmp.name, self.output, self.lwr, None, patch_work=self.work,
+                                          run=self.run_tool, seed=self.seed, echo=self.said.append, quick=True,
+                                          named=self.name_copy, picture=self.picture_copy, imported=library))
+        intro, stream = 'CIN_DropshipIntros_%s' % VARIANT, 'URB_Stream_%s' % VARIANT
+        m = b.run()
+        self.assertEqual(b.output_names(), [VARIANT, intro, stream])       # (what the build claims and checks)
+        landing, copied = self.tool('intro_copy.py')
+        k = landing.index(str(build.INTRO_COPY))
+        self.assertEqual(landing[k + 1:k + 5], [str(own / 'CIN_DropshipIntros_EU_Place.upk'),
+                                                str(b.work / 'package' / 'CookedPCConsole' / ('%s.upk' % intro)),
+                                                'EU_Place', VARIANT])
+        k = copied.index(str(build.INTRO_COPY))
+        self.assertEqual((copied[k + 1], Path(copied[k + 2]).name), (str(own / 'URB_Stream_EU_Place.upk'), '%s.upk' % stream))
+        self.assertEqual(m['replaceStreams'], {'CIN_DropshipIntros_EU_Place': intro, 'URB_Stream_EU_Place': stream})
+        self.assertEqual(m['intros'], [dict(stream='CIN_DropshipIntros_EU_Place', copy=intro)])
+        record_line, = m['config']['maps']
+        self.assertEqual(mapsini.slot_streams(record_line), [intro, stream])
+        self.assertIn('CookedPCConsole/%s.upk' % stream, m['files'])
+        built = self.output / VARIANT / 'CookedPCConsole'
+        self.assertEqual((built / ('%s.upk' % stream)).read_bytes(), b'intro copy of its stream copy')
+        self.assertEqual((m['source']['imported'], m['source']['records']), (True, [line]))
+
     def test_pieces_of_other_maps_are_staged_in_the_map_before_the_copies_are_made(self):
         lamp = dict(COPY, labels=['XComLevelActor_15_copy1'], donors=[dict(package='URB_PoliceStation', sha256='d' * 64)],
                     **{'from': ['XComLevelActor_15']})

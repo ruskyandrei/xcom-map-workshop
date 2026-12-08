@@ -261,13 +261,17 @@ def game_running(game=None):
 def plan_variant_lz(lz, m, note, zone=None):
     """(where, lines) to add to DefaultLZMutator.ini (lines of bytes) for a package's variant: the project's own
     landing-zone lines when it set them (the manifest's config.landingZonesFromProject; Clear map plan, section 4),
-    after the base map's last line or at the end of the file, else a copy of the base map's (mapsini.plan_lz).
-    Nothing when the variant has lines already, or the project's list writes none. `zone` (Land here: a zone's id):
-    that zone's line alone."""
+    after the base map's last line or at the end of the file, else a copy of the base map's (mapsini.plan_lz), or for a
+    base of the library of imported maps that the install has no line of, the Build's (config.landingZones: the
+    library's lines for the base, renamed) at the end of the file. Nothing when the variant has lines already, or the
+    project's list writes none. `zone` (Land here: a zone's id): that zone's line alone."""
     import mapsini as dep
     base, variant, c = m['source']['map'], m['variant'], m.get('config') or {}
     if not c.get('landingZonesFromProject'):
-        return dep.plan_lz(lz, base, variant, note)
+        at, lines = dep.plan_lz(lz, base, variant, note)
+        # an imported base (map_sources.py): the install has no line of it, the Build's lines are its library's
+        if lines or not (m.get('source') or {}).get('imported') or not c.get('landingZones'):
+            return at, lines
     tag = f'MapName="{variant}"'.encode()
     lines = c.get('landingZones') or []
     if zone is not None:
@@ -276,8 +280,8 @@ def plan_variant_lz(lz, m, note, zone=None):
         return None, []
     mine = [i for i, l in enumerate(lz) if f'MapName="{base}"'.encode() in l and not l.lstrip().startswith(b';')]
     at = mine[-1] + 1 if mine else (len(lz) - 1 if lz and lz[-1] == b'' else len(lz))
-    return at, [f';{variant} locations = the project\'s landing zones ({note})'.encode()] + \
-        [l.encode('latin-1') for l in lines]
+    whose = 'the project\'s landing zones' if c.get('landingZonesFromProject') else f'{base}\'s landing zones'
+    return at, [f';{variant} locations = {whose} ({note})'.encode()] + [l.encode('latin-1') for l in lines]
 
 
 def variant_zones(lz, m, note):
@@ -511,15 +515,27 @@ def base_records(lines, base):
     return found
 
 
-def _after_base(lines, ledger, base):
+def _after_base(lines, ledger, base, imported=False):
     """The index after the base map's last record in `lines`: its live records, the ones the editor commented out
     (a replaced map's, or switched off in the Game maps window), or, for a map the install comments out that the editor
-    takes (maplist.SWITCHED_OFF), those. None when it has none."""
+    takes (maplist.SWITCHED_OFF), those. None when it has none, but for a base of the library of imported maps
+    (`imported`: the manifest's source says so), which the install has no record of: after the last map record."""
     import mapsini as dep
     off = {c['written'].encode('latin-1') for c in ledger.get('linesOff') or [] if c.get('base') == base}
     at = [i for i, l in enumerate(lines) if (dep.is_record(l) and same_map(dep.field(l, 'Name'), base)) or l in off]
     if not at: at = [i for i, _ in base_records(lines, base)]
+    if not at and imported: at = [i for i, l in enumerate(lines) if dep.is_record(l)]
     return max(at) + 1 if at else None
+
+
+def package_base_records(lines, m):
+    """The base map's records for the package `m`: the install's (base_records), else, for a base of the library of
+    imported maps, the ones its manifest carries (source.records), each (None, bytes)."""
+    found = base_records(lines, m['source']['map'])
+    source = m.get('source') or {}
+    if not found and source.get('imported'):
+        found = [(None, r.encode('latin-1')) for r in source.get('records') or [] if isinstance(r, str)]
+    return found
 
 
 def plan_record(lines, base, variant, streams=(), replace=None, note='', mission=None, index=None, drop_patches=False):
@@ -1299,6 +1315,47 @@ def _install_package(game, folder, now=None, *, expected=None, test=None, zone=N
         return _install_variant(game, m, files, now, zone=zone, mission=mission)
 
 
+def library_package(game, entry):
+    """(manifest, files) of a map of the library of imported maps (map_sources.py: `entry`, its library entry) as a
+    package a play installs (read_package's form): the map and the streams its folder keeps, its records as the
+    Build's own lines (config.maps, one mission each, out of rotation as a play's are) and its landing zones as a
+    Build's of an imported base (plan_variant_lz), under its own name; `project` names it, so that a play of it
+    replaces its own earlier one.
+    Its texture caches kept beside it (entry['caches']: a cache the import could not put inside) are not shipped, as
+    no build ships one."""
+    import mapsini as dep
+    import maplist
+    name, folder = entry['name'], Path(entry['folder'])
+    sources = [Path(entry['package'])] + [folder / s for s in entry['streams'] if (folder / s).is_file()]
+    files = [(src, cooked(game) / src.name, sha256(src)) for src in sources]
+    records = list(entry['records'])
+    played = [dep.set_field(r, 'bInRotation', 'False', quoted=False) if dep.unquoted(r, 'bInRotation') else r for r in records]
+    m = dict(schema=PACKAGE_SCHEMA, schemaVersion=1, buildId=f'{name}-imported', variant=name,
+             project=dict(id=f'imported:{name}', name=entry.get('label') or name),
+             source=dict(map=name, sha256=entry.get('sha256'), imported=True, records=records),
+             files={f'{settings.COOKED}/{src.name}': digest for src, _, digest in files}, streams=[], replaceStreams={},
+             config=dict(maps=played, recordMissions=[[k] for k in range(len(records))],
+                         missions=[maplist.mission_of(r)[2] for r in records], landingZones=list(entry['landingZones']),
+                         miniMods=list(entry['miniMods'])))
+    return m, files
+
+
+def install_library_map(game, entry, now=None, mission=None):
+    """Play in game of a map of the library of imported maps alone (no project): installed as a build is for a play
+    (library_package, under play names), its record after the game's map records; the play's end, and Remove from
+    game, take it out as a build's play. `mission`: the index of one of its records (None: the first)."""
+    with _INSTALLING:
+        game = Path(game)
+        if not entry['records']:
+            raise InstallError(f'{entry["name"]} has no record: import it again with the missions it serves ticked')
+        _check_ready(game)
+        m, files = library_package(game, entry)
+        with tempfile.TemporaryDirectory(prefix='xmw-play-') as scratch:
+            try: m, files = play_names.for_play(m, files, play_taken(game, m['project']['id']), scratch, sha256)
+            except play_names.PlayNameError as error: raise InstallError(str(error)) from None
+            return _install_variant(game, m, files, now, mission=mission)
+
+
 def play_taken(game, project):
     """The names (lower case) a play of `project` (its id) may not give its packages in `game` (play_names.for_play):
     every file's name without its extension anywhere under CookedPCConsole (a map pack's folder too), every map name of
@@ -1367,7 +1424,7 @@ def _install_variant(game, m, files, now=None, *, test=None, zone=None, mission=
     for old in [b for b in records if b['variant'] == variant]:
         if not _take_out(new_maps, old): raise InstallError(f'the record the editor wrote for {variant} has changed; take it out by hand')
     entry = dict(variant=variant, lines=[l.decode('latin-1') for l in block])
-    at = _after_base(new_maps, ledger, base)
+    at = _after_base(new_maps, ledger, base, imported=bool((m.get('source') or {}).get('imported')))
     if at is None: raise InstallError(f'DefaultMaps.ini has no record for {base}')
     new_maps[at:at] = block
     # the result without the editor's lines must be the install's own lines
@@ -1551,13 +1608,24 @@ def rotation_plan(lines, m, note='', mode='additional', pack=False):
 
     pack: the records as a map pack's XComLWRMapPacks.ini holds them (LWR map packs plan, 6.2). A pack can't comment a
     record out; LWR puts a pack line in the place of the game's record with the same DisplayName and ShipType. So in
-    replace mode every record that stands for a base map record takes that record's DisplayName, in rotation or not."""
+    replace mode every record that stands for a base map record takes that record's DisplayName, in rotation or not.
+
+    A base of the library of imported maps that the install has no record of: its records from the manifest
+    (package_base_records), and always beside (nothing of the game's to replace), the plan saying `imported`."""
+    variant, base = m['variant'], m['source']['map']
+    found = package_base_records(lines, m)
+    if not found: raise ValueError(f'no record for {base}')
+    if (m.get('source') or {}).get('imported') and not base_records(lines, base):
+        return dict(_rotation_plan(found, m, note, 'additional', pack), imported=True)
+    return _rotation_plan(found, m, note, mode, pack)
+
+
+def _rotation_plan(found, m, note, mode, pack):
+    """rotation_plan for the base map's records `found`."""
     import mapsini as dep
     import maplist
     import missions as missions_module
     variant, base = m['variant'], m['source']['map']
-    found = base_records(lines, base)
-    if not found: raise ValueError(f'no record for {base}')
     c = m.get('config') or {}
     if c.get('maps') and isinstance(c.get('recordMissions'), list) and len(c['recordMissions']) == len(c['maps']):
         return _rotation_from_build(found, m, note, mode, pack)
@@ -1639,7 +1707,7 @@ def _rotation_from_build(found, m, note, mode, pack=False):
                 kept=[base_mission(l) for i, (_, l) in enumerate(found) if i not in stood])
 
 
-def mission_warnings(missions, base, mode, lwr=True, kept=()):
+def mission_warnings(missions, base, mode, lwr=True, kept=(), imported=False):
     """What happens to the missions when a variant with these records (rotation_plan's missions) is installed for
     campaigns, in sentences. The missions whose records are out of rotation (council missions, the story's) get their
     map by its record's name: a variant can replace that map but not stand beside it, except that Long War's mutator
@@ -1647,7 +1715,8 @@ def mission_warnings(missions, base, mode, lwr=True, kept=()):
     asked for by name too: F-117) takes the original's name, so the variant plays a new campaign's first mission.
     kept: the missions of the base map's records the variant has no record for (rotation_plan's kept), which a
     replacing variant leaves to the original (F-118). Nothing here says a mission is untried (16 November
-    2026)."""
+    2026). imported: the base is an imported map the game has no record of (rotation_plan's `imported`), which can't
+    be replaced."""
     named = [x for x in missions if not x['inRotation']]
     out = []
     if mode == 'replace' and kept:
@@ -1671,8 +1740,8 @@ def mission_warnings(missions, base, mode, lwr=True, kept=()):
                        'so the variant turns up as one.')
         if rest:
             out.append(f'{", ".join(x["label"] for x in rest)}: the game asks for {"these missions\' map" if len(rest) > 1 else "this mission\'s map"} '
-                       f'by name, so an additional map is never picked for {"them" if len(rest) > 1 else "it"}. '
-                       'Replace the original to play the variant there.')
+                       f'by name, so an additional map is never picked for {"them" if len(rest) > 1 else "it"}.'
+                       + ('' if imported else ' Replace the original to play the variant there.'))
     return out
 
 
@@ -1772,6 +1841,8 @@ def _install_rotation(game, folder, mode, now=None):
     if foreign and patchtool_record(pristine, variant) is None:
         raise InstallError(f'DefaultMaps.ini has a record named {variant} (line {foreign[0] + 1}) that neither the editor '
                            'nor patchtool wrote; take it out first')
+    if (m.get('source') or {}).get('imported') and not base_records(pristine, base):
+        mode = 'additional'         # (an imported base: nothing of the game's to replace; rotation_plan)
     plan = rotation_plan(pristine, m, note, mode)
     for patch in list(m.get('streams') or []) + list((m.get('replaceStreams') or {}).values()):
         if not any(dst.name.lower() == f'{patch}.upk'.lower() for _, dst, _ in files) and not (cooked(game) / f'{patch}.upk').is_file():
@@ -1786,7 +1857,7 @@ def _install_rotation(game, folder, mode, now=None):
     new_maps = list(maps)
     left = _rotation_out(new_maps, ledger, variant)
     if left: raise InstallError(left[0])
-    at = _after_base(new_maps, ledger, base)
+    at = _after_base(new_maps, ledger, base, imported=bool((m.get('source') or {}).get('imported')))
     if at is None: raise InstallError(f'DefaultMaps.ini has no record for {base}')
     # after the base map's last record, and after the records Play in game added there (they stay first)
     blocks = [_encoded(b) for b in ledger.get('records') or []]
@@ -1836,7 +1907,8 @@ def _install_rotation(game, folder, mode, now=None):
             ledger['dropInExclusions'] = (ledger.get('dropInExclusions') or []) + taken
         ledger.setdefault('history', []).append(dict(at=entry['installedAt'], rotation=variant, mode=mode, buildId=m.get('buildId')))
         write_ledger(game, ledger)
-    warnings = mission_warnings(plan['missions'], base, mode, lwr=settings.game_kind(game) == 'lwr', kept=plan['kept'])
+    warnings = mission_warnings(plan['missions'], base, mode, lwr=settings.game_kind(game) == 'lwr', kept=plan['kept'],
+                                imported=bool(plan.get('imported')))
     rivals =[e['variant'] for e in others if e['base'] == base and e['mode'] == 'replace'] if mode == 'replace' else []
     if rivals and any(x['byName'] for x in plan['missions']):
         warnings.append(f'{", ".join(rivals)} replace{"s" if len(rivals) == 1 else ""} {base} too: for a mission the game asks for by name, it plays one of them.')

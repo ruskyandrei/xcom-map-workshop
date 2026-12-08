@@ -19,7 +19,7 @@ export const missionRequest = value => (String(value).startsWith('kind:') ? Stri
 export function playedMessage(r, mapLabel) {
   const p = r.played;
   const what = (p.kind === 'project' ? `${p.project?.name}, revision ${p.project?.revision}${p.quick ? ' (lighting not baked)' : ''}`
-    : `${mapLabel(p.map)} (original map)`) + (p.mission?.label ? `, ${p.mission.label}` : '');
+    : `${mapLabel(p.base ?? p.map)} (${p.imported ? 'imported map' : 'original map'})`) + (p.mission?.label ? `, ${p.mission.label}` : '');
   return [
     p.how === 'dry' ? `Starting XCOM is left out here (serve --dry-play): ${what}.` : `Starting XCOM: ${what}.`,
     p.how === 'steam' ? 'Pick Enemy Within if the game\'s launcher asks.'
@@ -34,7 +34,7 @@ export function playedMessage(r, mapLabel) {
 
 /** One thing the editor installed, in a few words. */
 const installedName = i => i.kind === 'map' ? `a record for ${i.map} (its own are commented out)`
-  : `${i.project?.name ?? 'a project'}, revision ${i.project?.revision} (${i.map})${i.quick ? ', lighting not baked' : ''}`;
+  : `${i.project?.name ?? 'a project'}${i.project?.revision != null ? `, revision ${i.project.revision}` : ''} (${i.map})${i.quick ? ', lighting not baked' : ''}`;
 
 /** What the editor has in the install, in a few words; null when that isn't known. */
 export function inGame(game, mapLabel) {

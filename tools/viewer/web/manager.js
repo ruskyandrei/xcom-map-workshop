@@ -87,7 +87,8 @@ export function createProjectManager({ els, api = managerApi, mapLabel, onOpen, 
   let lastFocus = null, queueBusy = false, ticker = null, lastLive = '';
   // a project's way, where one was chosen here; else the way it is in the game now, else additional
   const own = new Map();
-  const modeOf = p => own.get(p.id) ?? (p.inGame?.rotation || 'additional');
+  // (a build on an imported map the game has no record of goes in beside: there is nothing of the game's to replace)
+  const modeOf = p => p.build?.imported ? 'additional' : own.get(p.id) ?? (p.inGame?.rotation || 'additional');
   const sortKey = () => (SORTS[els.sort.value] ? els.sort.value : 'savedAt');
   const sorter = (a, b) => (DOWN[sortKey()] ? -1 : 1) * SORTS[sortKey()](a, b);
   const words = () => els.search.value.trim().toLocaleLowerCase().split(/\s+/).filter(Boolean);
@@ -293,7 +294,9 @@ export function createProjectManager({ els, api = managerApi, mapLabel, onOpen, 
         seg.setAttribute('aria-label', `How ${p.name ?? p.id} goes into the game`);
         for (const [value, label] of [['additional', 'Additional'], ['replace', 'Replace']]) {
           const on = modeOf(p) === value;
-          const button = el('button', { type: 'button', textContent: label, title: MODE_TITLES[value], className: on ? 'on' : '' });
+          const none = value === 'replace' && p.build.imported;
+          const button = el('button', { type: 'button', textContent: label, className: on ? 'on' : '', disabled: none,
+                                        title: none ? 'Its map is an imported map: the game has no map of its own to replace' : MODE_TITLES[value] });
           button.setAttribute('role', 'radio'); button.setAttribute('aria-checked', on);
           button.onclick = () => { own.set(p.id, value); renderPicked(); update(); };
           seg.append(button);

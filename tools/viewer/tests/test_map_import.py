@@ -79,16 +79,20 @@ class Scratch(unittest.TestCase):
 
     def build(self, name='My_Build', variant=None):
         """A map this editor built (<builds>/<name>/CookedPCConsole/<name>.upk, its manifest.json one folder up, its
-        lightmaps in <name>_Lighting.tfc beside it, its landing copy and a stream copy named for it)."""
+        lightmaps in <name>_Lighting.tfc beside it, its landing copy and a stream copy named for it): on Bar, its
+        records the Build's own lines (out of rotation, for plays), one for Bar's abduction record and one for an added
+        bomb mission."""
         top = self.root / 'builds' / name
         cooked = top / 'CookedPCConsole'
         streams = [f'CIN_DropshipIntros_{name}', f'URB_Shop_Stream_{name}']
         path = self.put(cooked, name, cache=f'{name}_Lighting', streams=streams)
         records = [map_record(name, streams + ['patch_shop'], rotation='False') + '   ',
-                   map_record(name, streams[:1], mission='eMission_TerrorSite', rotation='False')]
+                   map_record(name, streams[:1], mission='eMission_Special', rotation='False')]
         manifest = dict(schema=map_import.BUILD_SCHEMA, schemaVersion=1, variant=variant or name, patch=f'patch_{name.lower()}',
+                        source=dict(map='URB_Bar', sha256='b' * 64),
                         files={f'CookedPCConsole/{f}.upk': 'a' * 64 for f in [name] + streams},
-                        config=dict(maps=records, missions=['Abduction', 'Terror'], landingZones=[zone(name), zone(name, 5)],
+                        config=dict(maps=records, missions=['Abduction', 'Council bomb'], recordMissions=[[0], ['Special/Bomb']],
+                                    landingZones=[zone(name), zone(name, 5)],
                                     miniMods=[rule(name)], missionsFromProject=True, landingZonesFromProject=True))
         (top / 'manifest.json').write_text(json.dumps(manifest, indent=1), encoding='utf-8', newline='\n')
         (self.game / 'XEW/XComGame/CookedPCConsole/patch_shop.upk').write_bytes(b'patch')
@@ -172,6 +176,14 @@ class Reading(Scratch):
                          [('CIN_DropshipIntros_My_Build', 'beside'), ('URB_Shop_Stream_My_Build', 'beside'), ('patch_shop', 'game')])
         self.assertEqual(found['caches'], [dict(name='My_Build_Lighting', textures=1, state='beside')])
         self.assertEqual(found['notes'], [])
+        # its records in rotation as a campaign install puts them: as Bar's record is, the added bomb mission out
+        beside = map_import.records_beside(self.build(), 'My_Build', self.game)['records']
+        self.assertEqual([mapsini.unquoted(r, 'bInRotation') for r in beside], ['True', 'False'])
+        self.assertEqual([mapsini.slot_streams(r) for r in beside],
+                         [['CIN_DropshipIntros_My_Build', 'URB_Shop_Stream_My_Build', 'patch_shop'], ['CIN_DropshipIntros_My_Build']])
+        # (as the manifest has them where the install is not known)
+        beside = map_import.records_beside(self.build(), 'My_Build')['records']
+        self.assertEqual([mapsini.unquoted(r, 'bInRotation') for r in beside], ['False', 'False'])
         # a manifest of another build is not this map's
         other = self.build('Elsewhere', variant='Someone_Else')
         self.assertEqual(map_import.read(other, self.game, self.library)['records']['count'], 0)
@@ -289,9 +301,11 @@ class Importing(Scratch):
         self.assertEqual((facts['caches'], facts['compressed']), ({}, True))
         self.assertEqual(entry['inside'], [dict(cache='My_Build_Lighting', textures=1, mips=2, bytes=20)])
         self.assertEqual(entry['caches'], [])
-        # its records, zones and rules named for it, its copies too; rotation and the rest as built
+        # its records, zones and rules named for it, its copies too; the rest as built, but the records in rotation as a
+        # campaign install of the build puts them (the Build's own lines are out of rotation, for plays)
+        self.assertEqual([(mapsini.field(line, 'Name'), mapsini.unquoted(line, 'bInRotation')) for line in entry['records']],
+                         [('My_Build_2', 'True'), ('My_Build_2', 'False')])
         for line in entry['records']:
-            self.assertEqual((mapsini.field(line, 'Name'), mapsini.unquoted(line, 'bInRotation')), ('My_Build_2', 'False'))
             self.assertTrue(mapsini.field(line, 'DisplayName').startswith('My_Build_2 (Beta/'))
         self.assertEqual(mapsini.slot_streams(entry['records'][0]),
                          ['CIN_DropshipIntros_My_Build_2', 'URB_Shop_Stream_My_Build_2', 'patch_shop'])

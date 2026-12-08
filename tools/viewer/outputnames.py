@@ -101,20 +101,29 @@ def is_device(name):
     return name.split('.')[0].upper() in DEVICES
 
 
-def derived(variant, streams=()):
+def copy_name(stream, variant, own=None):
+    """The name of a build's copy of a stream of its base map: <stream>_<variant>; where the base is a map of the
+    library of imported maps (`own`: its name), one of its own copies (<head>_<own>: its landing copy, a build's stream
+    copy) gives <head>_<variant>, as its intro copy's name keeps the intro's own at its start."""
+    if own and stream.lower().endswith(f'_{own}'.lower()) and len(stream) > len(own) + 1:
+        return stream[:-len(own)] + variant
+    return f'{stream}_{variant}'
+
+
+def derived(variant, streams=(), own=None):
     """Every name a build of `variant` can write: the map, its patch and a copy of each stream in `streams` (the intros
-    and the other streams of its base map's records)."""
-    return [variant, patch_name(variant)] + [f'{s}_{variant}' for s in dict.fromkeys(streams)]
+    and the other streams of its base map's records; copy_name, `own` the base where it is an imported map)."""
+    return list(dict.fromkeys([variant, patch_name(variant)] + [copy_name(s, variant, own) for s in streams]))
 
 
-def allocate(name, taken, streams=()):
+def allocate(name, taken, streams=(), own=None):
     """A new project's output names for the project name `name`: {shipAs, patch, reason}. `taken(names)` says why
     one of the names is taken (a phrase), or None. reason: why the map name is not the name as one word (a kept
     prefix, taken, a device name), or None. A NamesError when every number is taken."""
     stem, prefix = convert(name), kept_prefix(_word(name))
     first_why = None
     for n, candidate in enumerate(candidates(stem)):
-        why = 'Windows keeps that name for a device' if is_device(candidate) else taken(derived(candidate, streams))
+        why = 'Windows keeps that name for a device' if is_device(candidate) else taken(derived(candidate, streams, own))
         if why is None:
             reasons = []
             if prefix: reasons.append(f'names that start {prefix} are kept for other files, so Map goes in front')
@@ -124,7 +133,7 @@ def allocate(name, taken, streams=()):
     raise NamesError(f'every name from {stem[:LIMIT]} to {candidate} is taken; choose another project name')
 
 
-def accepts(name, output, taken, streams=()):
+def accepts(name, output, taken, streams=(), own=None):
     """None when `output` is names `allocate` could give the project name `name` now (one of its numbered names, free),
     else why not (a phrase)."""
     if not valid_output(output): return 'they are not package names'
@@ -132,7 +141,7 @@ def accepts(name, output, taken, streams=()):
     if output['patch'] != patch_name(variant): return f'its patch must be {patch_name(variant)}'
     if variant not in candidates(convert(name)): return f'{variant} is not a name the project name gives'
     if is_device(variant): return 'a name Windows keeps for a device'
-    return taken(derived(variant, streams))
+    return taken(derived(variant, streams, own))
 
 
 def find_ci(folder, name):
@@ -342,6 +351,13 @@ class Service:
             except (OSError, ValueError): continue
         return list(INTROS)     # no install to read: every intro a build could copy
 
+    def own(self, games, base):
+        """`base` where it is a map of the library of imported maps (its own copies' names: copy_name), else None."""
+        if self.imported is None or not isinstance(base, str):
+            return None
+        import map_sources
+        return base if any(map_sources.is_imported(game, self.imported, base) for game in games or [None]) else None
+
     def preview(self, name, base, target=None):
         """What the Save dialog shows for saving under `name`: a new project's names (fresh), or those of the project
         `target` (the open project or the one replaced: fixed). {name, fresh, output, reason, limit, notes,
@@ -354,12 +370,13 @@ class Service:
             document = self.store.load(self.store.check_id(target))
             output = document.get('output')
             claims, games = self.claims(target)
-            clash = claims.conflicts(derived(output['shipAs'], self.streams(games, base))) if valid_output(output) else []
+            clash = (claims.conflicts(derived(output['shipAs'], self.streams(games, base), self.own(games, base)))
+                     if valid_output(output) else [])
             return dict(name=name, fresh=False, output=output if valid_output(output) else None, reason=None,
                         limit=LIMIT, notes=claims.notes,
                         conflicts=[f'{n}: {what}' for n, what in clash])
         claims, games = self.claims()
-        try: output = allocate(name, claims.taken, self.streams(games, base))
+        try: output = allocate(name, claims.taken, self.streams(games, base), self.own(games, base))
         except NamesError as error: raise ProjectError(409, f'No map name is free: {error}.')
         reason = output.pop('reason')
         return dict(name=name, fresh=True, output=output, reason=reason, limit=LIMIT, notes=claims.notes, conflicts=[])
@@ -373,9 +390,10 @@ class Service:
             raise ProjectError(422, 'A new project needs its map name: reload the page and save again.')
         claims, games = self.claims()
         streams = self.streams(games, base) if isinstance(base, str) else list(INTROS)
-        why = accepts(name, output, claims.taken, streams)
+        own = self.own(games, base)
+        why = accepts(name, output, claims.taken, streams, own)
         if why is None: return
-        try: proposal = allocate(name, claims.taken, streams)
+        try: proposal = allocate(name, claims.taken, streams, own)
         except NamesError as error: raise ProjectError(409, f'No map name is free: {error}.')
         reason = proposal.pop('reason')
         shown = output.get('shipAs') if isinstance(output, dict) else None

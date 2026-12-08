@@ -544,9 +544,19 @@ def base_records(maps, base):
     return records
 
 
-def intro_stream(record):
-    """The intro a map record streams (one of INTROS: a landing, or the alien bases' entrance), or None."""
-    return next((n for n in mapsini.slot_streams(record) if n in INTROS), None)
+def intro_stream(record, own=None):
+    """The intro a map record streams (one of INTROS: a landing, or the alien bases' entrance), or None. `own`: a base
+    map of the library of imported maps, whose records may stream its own copy of an intro, <intro>_<own> (a converted
+    map's, a build's), which is the intro then."""
+    return next((n for n in mapsini.slot_streams(record) if intro_kind(n, own)), None)
+
+
+def intro_kind(stream, own=None):
+    """The intro (one of INTROS) a stream is: itself, or with `own` (an imported base) its own copy <intro>_<own>; None
+    for another stream."""
+    if stream in INTROS:
+        return stream
+    return next((i for i in INTROS if own and stream.lower() == ('%s_%s' % (i, own)).lower()), None)
 
 
 def mission_of(warning):
@@ -561,10 +571,10 @@ def mission_of(warning):
     return None
 
 
-def intro_streams(records):
+def intro_streams(records, own=None):
     """The distinct landing intros the records stream, in order: a map's missions can land differently (13 LWR maps
-    have records with the Skyranger intro and records with the fast-rope one, or none)."""
-    return list(dict.fromkeys(s for s in map(intro_stream, records) if s))
+    have records with the Skyranger intro and records with the fast-rope one, or none). `own`: as intro_stream's."""
+    return list(dict.fromkeys(s for s in (intro_stream(r, own) for r in records) if s))
 
 
 def mission_label(record):
@@ -1152,14 +1162,33 @@ class Build:
                              + (', and the imported map %s has none beside it' % self.map if self.library else ''))
         return src
 
+    def own(self):
+        """The base map's name where it is a map of the library of imported maps (its own copies of streams are named
+        for it: outputnames.copy_name), else None."""
+        return self.map if self.library else None
+
+    def copy_name(self, stream):
+        """The name of the variant's copy of a stream of the base map (outputnames.copy_name)."""
+        return outputnames.copy_name(stream, self.variant, self.own())
+
     def intro_names(self):
         """The variant's copies of the intros its base map's records stream (as output_names names them), read from
         the install before the snapshot stage for check_paths; [] where the records can't be read (the stages after
         say why)."""
         try:
-            return ['%s_%s' % (s, self.variant) for s in intro_streams(base_records(self.maps_lines(), self.map))]
+            return [self.copy_name(s) for s in intro_streams(base_records(self.maps_lines(), self.map), self.own())]
         except (BuildError, OSError, ValueError, installs.InstallError):
             return []
+
+    def library_streams(self, records):
+        """The streams of the base map's `records` that the install has no file of, which a base of the library of
+        imported maps keeps in its folder (its landing copy, a build's stream copies): each ships with the build as a
+        copy of the variant's (library_stream_copies, the intro copies). [] for a map of the install."""
+        if not self.library:
+            return []
+        cooked = settings_module.cooked_folders(self.lwr)
+        streams = dict.fromkeys(s for r in records for s in mapsini.slot_streams(r))
+        return [s for s in streams if not any((folder / ('%s.upk' % s)).is_file() for folder in cooked)]
 
     def deepest_files(self, names):
         """The files of the build that lie deepest, each (path, what it is): in the work folder, its compile report,
@@ -1413,12 +1442,13 @@ class Build:
         intros its base map's records stream and of the streams the edit changes. (Its texture cache never leaves the
         work folder: its lightmaps go inside the map.)"""
         names = [self.variant] + ([self.patch] if self.has_patch else [])
-        names += ['%s_%s' % (s, self.variant) for s in intro_streams(base_records(self.maps_lines(), self.map))]
+        records = base_records(self.maps_lines(), self.map)
+        names += [self.copy_name(s) for s in intro_streams(records, self.own())]
         streams = set(self.native.get('streamHides') or {}) | set(self.native.get('streamMoves') or {}) | set(self.talk_clears()) \
             | set(self.native.get('streamValues') or {}) | set(self.native.get('streamAdds') or {}) \
-            | set(self.native.get('streamWaves') or {})
-        names += ['%s_%s' % (s, self.variant) for s in sorted(streams)]
-        return names
+            | set(self.native.get('streamWaves') or {}) | set(self.library_streams(records))
+        names += [self.copy_name(s) for s in sorted(streams)]
+        return list(dict.fromkeys(names))
 
     def check_names(self, names):
         """A BuildError naming what holds each of `names` that anything but this project holds (another project's
@@ -2037,9 +2067,10 @@ class Build:
         self.stage('picture', written=True, export=report.get('export'), how=report.get('how'), **self.pictured)
 
     def intro_copies(self, cooked_dir, records):
-        """The variant's own intros (F-45, F-76), one per intro its base records stream: {stream: copy}."""
+        """The variant's own intros (F-45, F-76), one per intro its base records stream (an imported base's own copy
+        among them): {stream: copy}."""
         copies = {}
-        for stream in intro_streams(records):
+        for stream in intro_streams(records, self.own()):
             copy = self.intro_copy(cooked_dir, stream)
             if copy:
                 copies[stream] = copy
@@ -2048,11 +2079,14 @@ class Build:
     def intro_copy(self, cooked_dir, stream):
         """An intro stream copied with the base map's landing under the variant's name (tools/bake/intro_copy.py):
         the copy's name, or None when the intro has no landing of its own for the base map (then the variant streams
-        it unchanged)."""
+        it unchanged; an imported base's own copy, which the install lacks, then ships as it is: library_stream_copies).
+        An imported base's own copy (<intro>_<base>) is copied as its intro is, its case for the base named for the
+        variant and its level actions naming the copy."""
         src = self.stream_file(stream)
-        copy = '%s_%s' % (stream, self.variant)
+        copy = self.copy_name(stream)
+        kind = intro_kind(stream, self.own())
         levels = self.native.get('levelLandings') or {}
-        if stream == 'CIN_FastropeIntros' and levels:
+        if kind == 'CIN_FastropeIntros' and levels:
             # a map whose mission level brings its own landing: the fast-rope intro's place for the map stands at that
             # landing (F-328), which a zone for it moves (the EXALT missions plan, B2), never the map's own landings
             moves = [dict(index=0, frame=v['frame'], level=True) for _, v in sorted(levels.items()) if v.get('frame')][:1]
@@ -2072,7 +2106,7 @@ class Build:
         # by hand or kept (one ship), else into the first group's alone (the editor draws it there; the Codex review),
         # the flight picked, and its end leaving the intro loaded where the Skyranger stays on the map
         sky = self.skyranger or {}
-        if stream == 'CIN_DropshipIntros':
+        if kind == 'CIN_DropshipIntros':
             land = sky.get('intro') or (dict(sky['place'], every=True) if sky.get('place') else None)
             if land:
                 # (one word, `--place=`: a place west of the origin starts with a minus, which argparse takes for an
@@ -2241,7 +2275,7 @@ class Build:
                 moves[stream] = [m for m in moves[stream] if m['actor'] not in gone]
         for stream in sorted(set(hides) | set(moves) | set(clears) | set(values) | set(adds) | set(waves)):
             src = self.stream_file(stream)
-            copy = '%s_%s' % (stream, self.variant)
+            copy = self.copy_name(stream)
             extra = []
             if moves.get(stream):
                 listed = self.work / ('stream-moves-%s.json' % stream)
@@ -2275,6 +2309,26 @@ class Build:
             self.stage('streams', copies=copies, hidden=hides, **({'moved': {s: len(v) for s, v in moves.items()}} if moves else {}),
                        **({'tiles': len(self.native.get('streamTiles') or [])} if moves else {}),
                        **({'cleared': {s: kismet_talk.counts(v) for s, v in clears.items()}} if clears else {}))
+        return copies
+
+    def library_stream_copies(self, cooked_dir, records, replaced):
+        """The streams of an imported base's records that the install lacks (library_streams) and no other copy
+        replaces (`replaced`: {stream: copy}), each shipped as the variant's copy (copy_name): tools/bake/intro_copy.py
+        gives its switches naming the base the variant's name and its level actions naming itself the copy's; one with
+        none is copied as it is. {stream: copy}."""
+        copies = {}
+        for stream in self.library_streams(records):
+            if stream in replaced:
+                continue
+            src, copy = self.stream_file(stream), self.copy_name(stream)
+            dst = cooked_dir / ('%s.upk' % copy)
+            self.tool(None, [sys.executable, '-B', '-u', INTRO_COPY, src, dst, self.map, self.variant],
+                      self.work / 'logs' / ('library-stream-%s.log' % stream))
+            if not dst.is_file():
+                shutil.copyfile(src, dst)
+            copies[stream] = copy
+        if copies:
+            self.stage('libraryStreams', copies=copies)
         return copies
 
     def lighting_inside(self, cooked_dir):
@@ -2401,6 +2455,8 @@ class Build:
         streams = self.stream_copies(cooked_dir)
         clears = self.talk_clears()
         replace = dict(intros, **streams)
+        # an imported base's streams the install lacks ship with the build, under the variant's names
+        replace.update(self.library_stream_copies(cooked_dir, records, replace))
         self.compress(cooked_dir)
         files = {'CookedPCConsole/%s' % f.name: sha256(f) for f in sorted(cooked_dir.iterdir())}
         name = re.sub(r'[^\x20-\x7E]|"|\|', '', self.doc.get('name') or '').strip() or 'variant'
@@ -2444,7 +2500,11 @@ class Build:
                               savedAt=self.doc.get('savedAt'), file=str(self.saved_file or self.project_path),
                               sha256=self.project_sha),
                  source=dict(map=self.map, sha256=self.sha, file=str(self.install_base),
-                             exporterVersion=self.scene.get('exporterVersion')), variant=self.variant,
+                             exporterVersion=self.scene.get('exporterVersion'),
+                             # a base of the library of imported maps: its records, which an install lacks (installs.py
+                             # base_records takes them from here)
+                             **({'imported': True, 'records': list(self.library['records'])} if self.library else {})),
+                 variant=self.variant,
                  **({'prefabTest': self.doc['prefabTest']} if 'prefabTest' in self.doc else {}),
                  **({'leftOut': self.left_out} if self.left_out else {}),
                  **({'shell': self.shelled} if self.shelled else {}),

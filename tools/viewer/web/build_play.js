@@ -13,7 +13,7 @@
 // window follows, a play waiting for its build, the next play's landing zone, mission and saving); the play status,
 // which the Missions panel reads too, the picked landing zone, the mission picker's value and the prefab builder's
 // state (builder) are editor_state.js's.
-import { activeMapId, builder, builderMode, buildTimer, landingZones, lastBuild, missionPickValue, pickedZone,
+import { activeMapId, builder, builderMode, buildTimer, landingZones, lastBuild, mapCatalogue, missionPickValue, pickedZone,
          playStatus, project, saving, setBuildTimer, setLastBuildValue, setPlayStatus } from './editor_state.js';
 import { createBuildOptions, savingHelp } from './build_options.js';
 import { chipWords, clock } from './build_queue.js';
@@ -382,6 +382,8 @@ export function createBuildPlay({ $, bakeNote, banner, buildChanged, builderDocu
       : cantStart ? `Not possible: ${cantStart}`
       : project ? `Start the game in a battle on ${project.doc.name}, in ${where}: no campaign to start, and nothing of the game's own is changed. Build's panel asks first whether to bake the lighting${builtAsShown()
           ? `, or to play its last build as it is (revision ${project.revision}, lighting ${lastBuild.package.quick ? 'not baked' : 'baked'})` : ''}`
+      : mapCatalogue?.maps.find(m => m.id === activeMapId)?.imported
+        ? `Start the game in a battle on ${mapLabel(activeMapId)} as imported (no project open, so no edits), in ${where}: no campaign to start; the map, its streamed levels and its record are put into the game for the play, as a project's build is, and come out again when the game closes`
       : `Start the game in a battle on the original ${mapLabel(activeMapId)} (no project open, so no edits), in ${where}: no campaign to start, and nothing is installed (but a copy of the map's record where the game comments its records out: the tutorial's map)`;
     maps.title = `The map records of ${where} as the game reads them now: which are in rotation, which a project's build replaces or adds to, and each one switched off or on. It undoes what the editor changed${s?.game?.anything ? ' (there is something of the editor\'s in the game now)' : ''}`;
   }

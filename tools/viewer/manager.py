@@ -137,7 +137,8 @@ def _mode_warnings(lines, m, missions, base, mode, lwr):
     if m and lines is not None:
         try: plan = installs.rotation_plan(lines, m, '', mode)
         except (KeyError, TypeError, ValueError, installs.InstallError): plan = None
-        if plan: return installs.mission_warnings(plan['missions'], base, mode, lwr=lwr, kept=plan['kept'])
+        if plan: return installs.mission_warnings(plan['missions'], base, mode, lwr=lwr, kept=plan['kept'],
+                                                  imported=bool(plan.get('imported')))
     return installs.mission_warnings(missions, base, mode, lwr=lwr) if missions else []
 
 
@@ -178,6 +179,9 @@ def listing(projects, builds, player):
                          editorVersion=m.get('editorVersion'), quick=bool(m.get('quick')),
                          lightingUnchanged=bool(m.get('lightingUnchanged')), seconds=m.get('seconds'), folder=str(folder),
                          stale=(m.get('project') or {}).get('revision') != summary.get('revision'))
+            # on a map of the library of imported maps the game has no record of: nothing to replace (installs.py)
+            if (m.get('source') or {}).get('imported') and lines is not None                     and not installs.base_records(lines, (m.get('source') or {}).get('map')):
+                build['imported'] = True
         missions = _missions(lines, summary.get('map'))
         warnings = []
         if build and build['quick']: warnings.append('Its last build is a quick one: its lighting is not baked.')
@@ -262,7 +266,9 @@ def install(projects, builds, player, request):
                     # the package's guard held while it is read and copied: no build swaps it meanwhile
                     with publication.guard(folder.parent, folder.name):
                         done = installs.install_rotation(game, folder, its)
-                    results.append(dict(id=project_id, name=name, ok=True, mode=its, variant=done['variant'], base=done['base'],
+                    # (the way it went in: beside, whatever was asked, for a build on an imported map the game has
+                    # no record of)
+                    results.append(dict(id=project_id, name=name, ok=True, mode=done.get('mode', its), variant=done['variant'], base=done['base'],
                                         switchedOff=done['switchedOff'], quick=done['quick'], warnings=done['warnings'],
                                         missions=[x['label'] for x in done['missions'] if x['inRotation']]))
                 except (OSError, ValueError, KeyError, installs.InstallError, publication.PublishError) as error:
@@ -554,12 +560,13 @@ def _intro_ends(m):
 
 def _intros_of(m):
     """[(intro stream, the build's own copy)]: the manifest's intros, or for a manifest without them its replaceStreams'
-    intros."""
+    intros; the game's intros alone (an imported base's own landing copy, which the game lacks, is the build's own
+    file in the pack)."""
     import outputnames
     listed = [(i.get('stream'), i.get('copy')) for i in m.get('intros') or [] if isinstance(i, dict)]
     if not listed:
-        listed = [(s, c) for s, c in (m.get('replaceStreams') or {}).items() if s in outputnames.INTROS]
-    return [(s, c) for s, c in listed if isinstance(s, str) and isinstance(c, str)]
+        listed = list((m.get('replaceStreams') or {}).items())
+    return [(s, c) for s, c in listed if isinstance(s, str) and isinstance(c, str) and s in outputnames.INTROS]
 
 
 def intro_file(stream, record):
@@ -683,6 +690,9 @@ def _pack(projects, builds, player, request, chosen, mode, now, work):
             continue
         try:
             m, package_files = installs.read_package(folder)
+            # a build on a map of the library of imported maps: the game has no record of its base to replace
+            imported = bool((m.get('source') or {}).get('imported')) and not installs.base_records(lines, m['source']['map'])
+            if imported: its = 'additional'
             plan = installs.rotation_plan(lines, m, note, its)
             in_pack = installs.rotation_plan(lines, m, note, its, pack=True)
             base, variant = m['source']['map'], m['variant']
@@ -707,7 +717,8 @@ def _pack(projects, builds, player, request, chosen, mode, now, work):
             exclusion = ([l.decode('latin-1') for l in spawnrules.exclusion_block(variant, installs.exclusion_note(note, m))]
                          if (m.get('config') or {}).get('dropInExclusion') else None)
             warnings = (['Its lighting is not baked (a quick build).'] if m.get('quick') else []) \
-                + installs.mission_warnings(plan['missions'], base, its, lwr=game_kind(game) == 'lwr', kept=plan['kept'])
+                + installs.mission_warnings(plan['missions'], base, its, lwr=game_kind(game) == 'lwr', kept=plan['kept'],
+                                           imported=bool(plan.get('imported')))
             # the picture on the mission screens (plan 4.6): the map's own, else the base map's lent by a Pictures
             # line, else none (a map that replaces its base map shows the base map's under LWR 3.00.00 beta 18)
             own = bool(m.get('picture'))
@@ -742,6 +753,8 @@ def _pack(projects, builds, player, request, chosen, mode, now, work):
                         **({'mapInfo': info_lines} if info_lines else {}),
                         **({'dropInExclusion': exclusion} if exclusion else {}),
                         **({'ownZones': True} if (m.get('config') or {}).get('landingZonesFromProject') else {}),
+                        # (its records after the game's map records, its zones at the end: the install script)
+                        **({'imported': True} if imported else {}),
                         # the maps its pieces of other maps came from, for the record (no folder of this PC)
                         donors=[{k: d.get(k) for k in ('map', 'sha256', 'pieces')} for d in m.get('donors') or []],
                         # its packages compressed by the pack (_compressed): its own manifest's hashes are of them
@@ -782,6 +795,7 @@ def _pack(projects, builds, player, request, chosen, mode, now, work):
                                               'records', 'switch', 'keep', 'landingZones', 'donors', 'warnings', 'packLines',
                                               'ownPicture', 'pictureFrom')},
                            **({'ownZones': True} if p.get('ownZones') else {}),
+                           **({'imported': True} if p.get('imported') else {}),
                            **({'mapInfo': p['mapInfo']} if p.get('mapInfo') else {}),
                            **({'introShared': p['introShared']} if p.get('introShared') else {}),
                            **({'introOwn': p['introOwn']} if p.get('introOwn') else {}),

@@ -21,12 +21,14 @@ mission ticked, as an added mission kind's is made (missions.added_record), stre
 other level but an added kind's own.
 
 The kept lines are the found ones with the map's name set (its records' Name and the head of their display names, a
-zone's MapName, a rule's Map); the rest (rotation, the display name's words) stays as found. The map's own copies
-beside it (<stream>_<map>: a converted map's or a build's landing copy, a build's stream copies) take the new name with
-it, as the records stream them: intro_copy.py gives a copy's cases and level actions the new names (a landing's case
-for the map, a moved mission level's switches), and a copy with none is copied as it is. A stream the records name
-that neither the game nor the folder has is taken out of them, with a note (Long War's patch levels on an install
-without them among them). A texture cache the map names that the game lacks is moved inside the map where it lies
+zone's MapName, a rule's Map); the rest (rotation, the display name's words) stays as found, but that a build's
+records, which the Build writes out of rotation for plays, come in or out of rotation as installing the build for
+campaigns puts them (installs.rotation_plan: as its base map's records are) where the install is known. The map's own
+copies beside it (<stream>_<map>: a converted map's or a build's landing copy, a build's stream copies) take the new
+name with it, as the records stream them: intro_copy.py gives a copy's cases and level actions the new names (a
+landing's case for the map, a moved mission level's switches), and a copy with none is copied as it is. A stream the
+records name that neither the game nor the folder has is taken out of them, with a note (Long War's patch levels on an
+install without them among them). A texture cache the map names that the game lacks is moved inside the map where it lies
 beside it (inline_lighting.py, the plain textures too; a build's <Name>_Lighting.tfc among them), and the map
 compressed as a build's is; one not found is a note. A map of Enemy Unknown's format keeps its cache beside it, with a
 note (inline_lighting.py writes EW's licensee-64 packages only).
@@ -228,10 +230,25 @@ def _manifest(path, name):
     return None
 
 
-def records_beside(path, name):
+def build_records(m, game):
+    """A build's records (its manifest `m`'s config.maps) as installing it for campaigns beside its base writes them
+    in `game` (installs.rotation_plan: each in or out of rotation as the base map's record it stands for is), or as the
+    manifest has them where that can't be planned (no install, no record of the base)."""
+    maps = [l for l in (m.get('config') or {}).get('maps') or [] if isinstance(l, str)]
+    if game is None or not maps:
+        return maps
+    import installs
+    try:
+        plan = installs.rotation_plan(installs.pristine_lines(game), m, '', 'additional')
+    except (OSError, ValueError, KeyError, TypeError, installs.InstallError):
+        return maps
+    return [line.decode('latin-1') for line in plan['block'][1:]]
+
+
+def records_beside(path, name, game=None):
     """The records, landing zones and MiniMods lines found beside the package `path` for its map `name` (see the
     module notes): dict(source, records, landingZones, zonesSource, miniMods, modsSource), each source a file name or
-    None."""
+    None. `game`: the install, which puts a build's records in rotation as a campaign install would (build_records)."""
     path = Path(path)
     sources = []
     found = _manifest(path, name)
@@ -240,7 +257,8 @@ def records_beside(path, name):
         config = m.get('config') or {}
         pick = lambda key: [l.strip() for l in config.get(key) or [] if isinstance(l, str)]  # noqa: E731
         sources.append((f'{where.parent.name}/manifest.json' if where.parent != path.parent else 'manifest.json',
-                        ([l for l in pick('maps') if _named(l, name)], [l for l in pick('landingZones') if _zone_names(l, name)],
+                        ([l.strip() for l in build_records(m, game) if _named(l, name)],
+                         [l for l in pick('landingZones') if _zone_names(l, name)],
                          [l for l in pick('miniMods') if _rule_names(l, name)])))
     try:
         files = sorted(p for p in path.parent.iterdir() if p.is_file() and p.suffix.lower() in ('.ini', '.txt'))
@@ -369,7 +387,7 @@ def read(file, game, imported, taken=None):
         refuse(404, 'Choose a map package (a .upk file).', 'import-file')
     facts = package_facts(path)
     stem = path.stem
-    found = records_beside(path, stem)
+    found = records_beside(path, stem, game)
     kinds = [maplist.mission_of(r) for r in found['records']]
     streams, landing = [], None
     for stream in dict.fromkeys(s for r in found['records'] for s in mapsini.slot_streams(r)):
@@ -533,7 +551,7 @@ def import_map(file, request, game, imported, taken=None):
     own = {s['name']: s['name'][:-len(old)] + name if copy_heads([s['name']], old) else s['name'] for s in copies}
     label = request.get('label') if isinstance(request.get('label'), str) and request['label'].strip() else found['label']
     label = re.sub(r'\s+', ' ', label).strip()[:80]
-    beside = records_beside(path, old)
+    beside = records_beside(path, old, game)
     notes = list(found['notes'])
     if beside['records']:
         records = [renamed(r, old, name, own) for r in beside['records']]

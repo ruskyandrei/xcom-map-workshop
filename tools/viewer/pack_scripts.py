@@ -475,6 +475,10 @@ foreach ($map in @($pack.maps)) {
         if ($maps[$i] -match $mine) { $has = $true }
     }
     if ($has) { $skipped += "$($map.variant): the game already has a record of that name"; continue }
+    if ($last -lt 0 -and $map.imported) {
+        # a map made on an imported map, which no game has a record of: after the last map record
+        for ($i = 0; $i -lt $maps.Count; $i++) { if ($maps[$i] -match '^\s*;*\s*Maps=\(') { $last = $i } }
+    }
     if ($last -lt 0) { $skipped += "$($map.variant): this game has no record for its base map, $($map.base)"; continue }
     $records = [string[]]@($map.records)
     $maps.InsertRange($last + 1, $records)
@@ -505,7 +509,7 @@ foreach ($map in @($pack.maps)) {
             if ($lz[$i].Contains($own)) { $there = $true }
             if ($lz[$i].Contains($tag) -and -not $lz[$i].TrimStart().StartsWith(';')) { $at = $i }
         }
-        if (-not $there -and ($at -ge 0 -or $map.ownZones)) {
+        if (-not $there -and ($at -ge 0 -or $map.ownZones -or $map.imported)) {
             $lines = [string[]]@($map.landingZones)
             # the project's own zones on a map with none of its own go at the end
             if ($at -lt 0) { $at = $lz.Count - 1; while ($at -ge 0 -and $lz[$at] -eq '') { $at-- } }

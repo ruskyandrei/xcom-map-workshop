@@ -352,6 +352,8 @@ class Player:
         entry = (self.catalogue or {}).get('maps', {}).get(map_id) if isinstance(map_id, str) else None
         if entry is None: raise ProjectError(404, f'No map {map_id!r}.')
         name = entry['name']
+        if not (installs.cooked(game) / f'{name}.upk').is_file() and entry.get('imported') and self.imported is not None:
+            return self._library_map(game, name, mission)
         if not (installs.cooked(game) / f'{name}.upk').is_file(): raise installs.InstallError(f'{game} has no {name}.upk')
         record = installs.map_record(game, name, mission)
         played = dict(kind='map', map=name, base=name, project=None, mission=dict(id=mission or 0),
@@ -368,6 +370,21 @@ class Player:
             if theirs.is_file() and installs.sha256(theirs) != installs.sha256(ours):
                 played['note'] = (f'This install\'s {name}.upk differs from the one the editor shows; the game plays '
                                   'this install\'s.')
+        return played
+
+    def _library_map(self, game, name, mission=None):
+        """A map of the library of imported maps played alone: put into the install as a build is for a play
+        (installs.install_library_map: its package, the streams its folder keeps and its record, under play names),
+        taken out again as a play's things are."""
+        import map_sources
+        entry = map_sources.library_entry(self.imported, name)
+        if entry is None: raise installs.InstallError(f'{name} is no longer in your imported maps')
+        installed = installs.install_library_map(game, entry, mission=mission)
+        played = dict(installed, kind='map', base=name, project=None,
+                      mission=dict(installed.get('mission') or {}, id=mission or 0), imported=True)
+        if entry['caches']:
+            played['note'] = (f'{name}\'s textures in {", ".join(entry["caches"])} are not put into the game (a play '
+                              'ships no texture cache), so the game lacks them on this map.')
         return played
 
     def remove(self):
