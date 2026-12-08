@@ -28,7 +28,10 @@ the map's own.
 
 The fields of an export are found by its property types (tools/upk/typed_props.py, from the game's script packages)
 and, for the classes that keep numbers in native data, by their layouts (tools/upk/native_fields.py). An export with
-an array the schema can't type, or native data with no layout, is refused: nothing is guessed.
+an array the schema can't type, or native data with no layout, is refused: nothing is guessed. A donor of Enemy
+Unknown's cook (licensee 59: a converted map of the library of imported maps) is walked with the base game's script
+packages (donor_schema), the folder beside Enemy Within's; what its objects save that Enemy Within's classes lack is
+`undeclared` (the library lists such a piece as one that can't be placed).
 
 A native edit (the editor's native-edit.json: {copies: [...]}) names a foreign copy by `donor` ({package, [sha256]})
 beside its `actor`, the actor's name in the donor's level. stage_edit stages each distinct (donor, actor) once and
@@ -76,6 +79,68 @@ SHELLS = ('Prefab',)
 
 class Refused(ValueError):
     """An object can't be brought: it has a field this module can't find."""
+
+
+UNDECLARED = 'it saves what Enemy Within lacks: '     # Refused's words for undeclared (library.reason_of reads them)
+# properties Enemy Unknown's classes save that Enemy Within's no longer declare, which Enemy Within's loader skips as
+# unknown, harmlessly: its own default level piece saves the floor component's (research/native/building-cutaway.md),
+# and every converted map of Enemy Unknown saves both on each floor and plays clean (research/eu-maps-log.md, EU-10)
+SKIPPED_AT_LOAD = ('XComFloorComponent.OwnerMeshComponents', 'XComFloorVolume.m_aCachedActors')
+_BASE_SCHEMAS = {}
+
+
+def licensee_of(path):
+    """A package file's licensee (64 Enemy Within's cook, 59 Enemy Unknown's), from its header."""
+    with Path(path).open('rb') as f:
+        head = f.read(8)
+    return struct.unpack_from('<H', head, 6)[0] if len(head) == 8 else None
+
+
+def base_cooked(cooked):
+    """The base game's cooked folder beside Enemy Within's `cooked` (<install>/XEW/XComGame/CookedPCConsole):
+    <install>/XComGame/CookedPCConsole, where Enemy Unknown's script packages are (settings.cooked_folders')."""
+    import settings
+    return settings.cooked_folders(Path(cooked).parents[2])[1]
+
+
+def donor_schema(path, cooked, schema):
+    """The schema the donor map `path` is walked with: `schema` (Enemy Within's) for a package of Enemy Within's cook,
+    the base game's (base_cooked) for one of Enemy Unknown's."""
+    if licensee_of(path) != EU:
+        return schema
+    base = base_cooked(cooked)
+    if str(base) not in _BASE_SCHEMAS:
+        if not (base / 'XComGame.upk').is_file():
+            raise DonorError('no-donor', 'the map %s is of Enemy Unknown\'s cook, and the base game\'s script packages are '
+                             'not in %s' % (Path(path).stem, base))
+        _BASE_SCHEMAS[str(base)] = schema_module.Schema(schema_module.build(base))
+    return _BASE_SCHEMAS[str(base)]
+
+
+def undeclared(donor, indices, schema):
+    """What the donor's objects `indices` save that the classes of `schema` (Enemy Within's, for a donor of Enemy
+    Unknown's cook walked with its own) don't have: sorted names, 'Class' for a class `schema` lacks, 'Class.Property'
+    for a property its class lacks (but those its loader skips harmlessly, SKIPPED_AT_LOAD). A class neither schema
+    knows (a native one with no script) is not looked at, nor what is inside a struct."""
+    p, out = donor.p, set()
+    for i in indices:
+        cls = typed_props.class_path(p, i)
+        if cls is None:
+            continue
+        short = cls.rsplit('.', 1)[-1]
+        if cls not in schema.structs:
+            if cls in donor.schema.structs:
+                out.add(short)
+            continue
+        try:
+            saved = p.properties(i)[0]
+        except ValueError:
+            continue                # (the closure's walk read it, or refused it, already)
+        for name, _slot in saved:
+            if (schema.prop(cls, name) is None and donor.schema.prop(cls, name) is not None
+                    and '%s.%s' % (short, name) not in SKIPPED_AT_LOAD):
+                out.add('%s.%s' % (short, name))
+    return sorted(out)
 
 
 class Donor:
@@ -479,7 +544,7 @@ def stage_edit(map_path, out, edit, cooked=None, schema=None, imported=None):
             if c['donor'].get('sha256') and c['donor']['sha256'].lower() != digest:
                 raise DonorError('donor-changed', 'the map %s is not the file the piece %s was taken from'
                                  % (path.name, c.get('actor') or c['source']))
-        donor = Donor(path, schema)
+        donor = Donor(path, donor_schema(path, cooked, schema))
         actors = list(dict.fromkeys(c['actor'] for c in group))
         effect_actors = [a for a in dict.fromkeys(c['source'] for c in effect_group) if a not in actors]
         for actor in actors + effect_actors:
@@ -562,7 +627,7 @@ def stage_edit(map_path, out, edit, cooked=None, schema=None, imported=None):
         path = donor_file(cooked, sound['donor']['package'], imported)
         if sound['donor'].get('sha256') and sound['donor']['sha256'].lower() != sha256(path):
             raise DonorError('donor-changed', 'the map %s is not the file the background sound was taken from' % path.name)
-        donor = Donor(path, schema)
+        donor = Donor(path, donor_schema(path, cooked, schema))
         cue = donor.p.by_name.get(sound['cue'])
         if cue is None or donor.p.cls(cue) != 'SoundCue':
             raise DonorError('donor-changed', '%s holds no sound cue %s' % (path.name, sound['cue']))
@@ -575,8 +640,9 @@ def stage_edit(map_path, out, edit, cooked=None, schema=None, imported=None):
                                              already=True)
     face_files = {}
     if face_donors:
-        report['faceMaterials'], face_files = wall_faces.stage(dest, face_donors, cooked, schema, Donor,
-                                                               lambda folder, package: donor_file(folder, package, imported))
+        report['faceMaterials'], face_files = wall_faces.stage(
+            dest, face_donors, cooked, schema, lambda path, given: Donor(path, donor_schema(path, cooked, given)),
+            lambda folder, package: donor_file(folder, package, imported))
     target = out / 'staged' / map_path.name
     target.parent.mkdir(parents=True, exist_ok=True)
     report['writer'] = dest.g.write(str(target))

@@ -424,11 +424,13 @@ def read(file, game, imported, taken=None):
             notes.append(f"{c['textures']} of its textures lie in {c['name']}.tfc, which is not beside it: the editor "
                          "draws them grey, and the game shows them only where that cache is in its own folder.")
     empty = facts['emptyTop']
-    if len(empty) >= UNCONVERTED or facts['floorsUnlisted']:
-        notes.append("It looks like a map of Enemy Unknown that was not converted for Enemy Within ("
+    unconverted = len(empty) >= UNCONVERTED or bool(facts['floorsUnlisted'])
+    if unconverted:
+        notes.append(map_sources.UNCONVERTED_NOTE + " for Enemy Within ("
                      + ', '.join(([f'{len(empty)} textures keep their largest mip elsewhere'] if empty else [])
                                  + (['its buildings list no piece on their floors'] if facts['floorsUnlisted'] else []))
-                     + '): it draws wrong in Enemy Within, black patches close up among it.')
+                     + "): it draws wrong in Enemy Within, black patches close up among it, and it lends no pieces "
+                       "to other maps (the Add panel's All maps leaves it out).")
     elif empty:
         notes.append(f"{len(empty)} of its textures keep{'s' if len(empty) == 1 else ''} an empty largest mip, as Enemy "
                      "Unknown's cook left its own "
@@ -441,7 +443,7 @@ def read(file, game, imported, taken=None):
         notes.append('No record of it was found beside the file: tick the missions it serves, and its records are '
                      'made from the game\'s own (landing with the game\'s intro, which has no case for it: no fly-in).')
     return dict(file=str(path), fileName=path.name, size=facts['size'], licensee=facts['licensee'],
-                format='eu' if facts['licensee'] == 59 else 'ew',
+                format='eu' if facts['licensee'] == 59 else 'ew', unconverted=unconverted,
                 name=dict(value=stem, free=why is None, why=why,
                           suggestion=None if why is None else free_name(stem, game, imported, taken, heads)),
                 label=label_of(stem),
@@ -616,6 +618,7 @@ def import_map(file, request, game, imported, taken=None):
                                    importedAt=time.strftime('%Y-%m-%dT%H:%M:%S')),
                        licensee=found['licensee'], sha256=digest, notes=notes, streams=[s for s in streams if s],
                        caches=kept_caches, **({'inside': moved} if moved else {}),
+                       **({'unconverted': True} if found.get('unconverted') else {}),
                        **({'recordsFrom': beside['source']} if beside['source'] else {}))
             (scratch / map_sources.MAP_FILE).write_text(json.dumps(doc, indent=1) + '\n', encoding='utf-8', newline='\n')
             atomic_files.replace(scratch, library / name)

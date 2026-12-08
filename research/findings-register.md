@@ -528,6 +528,20 @@ Statuses:
 **Verified** (EXP-05 run 5).
 - Fix: set `TintColor` and call `UpdateTintColor()` on both the car and its glass.
 
+### F-360: A piece of a converted Enemy Unknown map saves one list Enemy Within's classes lack: its floor component's
+**Fixed** (8 December 2026: the import map lending plan's L2, the three converted maps' closures read offline; the
+pieces lent to a map of Enemy Within not played yet).
+- **Seen.** Every closure of a piece of the converted Gas Station and the two Museums that holds a floor component
+  (246, 146 and 164 recipes) saves `XComFloorComponent.OwnerMeshComponents`, which Enemy Within's script no longer
+  declares; nothing else any closure saves is missing from Enemy Within's classes, and no class is.
+- **Why it is harmless.** Enemy Within's loader skips a property its class doesn't declare. Its own default level
+  piece saves this one (research/native/building-cutaway.md), and the converted maps save it on every floor and play
+  with a clean log (research/eu-maps-log.md, EU-10).
+- **Fix.** `transplant.undeclared` finds what a closure of Enemy Unknown's cook saves that Enemy Within's classes
+  lack, and the library lists such a piece as one that can't be placed; this list (and the floor volume's
+  `m_aCachedActors`) is let through as `SKIPPED_AT_LOAD`. A built map with lent pieces reads back whole with Enemy
+  Within's schema, the floor components' list untyped, as it is in the converted maps.
+
 ### F-359: A baked Build's relight fails on one URB_FastFood piece near a moved piece, which keeps its bake
 **Open** (8 December 2026: the import map plan's checks on a test server, two baked Builds read offline; not played,
 the cause not traced).

@@ -590,6 +590,82 @@ class FracturingPieceAcrossTheCooks(unittest.TestCase):
         self.check('into_ew', EU_COUNTER_MESH, 59, 64)
 
 
+@unittest.skipUnless(BAR and BAR.exists() and EU_GAS.exists(), 'the install has no URB_Bar or no Enemy Unknown URB_GasStation')
+class LentByEnemyUnknown(unittest.TestCase):
+    """(the import map lending plan, L2) Enemy Unknown's Gas Station, copied into a scratch library of imported maps
+    as a map of its format (licensee 59), lends its diner counter (a fracturing piece) to the bar: the donor is walked
+    with the base game's scripts (donor_schema), the counter's fractured mesh comes in Enemy Within's form (each
+    fragment's last index added as -1), and what the counter's objects save that Enemy Within's classes lack is
+    looked for, at the scan as at the stage."""
+
+    @classmethod
+    def setUpClass(cls):
+        import map_sources
+        import shutil
+        cls.tmp = tempfile.TemporaryDirectory()
+        root = Path(cls.tmp.name)
+        cls.library = root / 'Imported maps'
+        own = cls.library / 'EU_Gas'
+        own.mkdir(parents=True)
+        cls.donor_file = own / 'EU_Gas.upk'
+        shutil.copyfile(EU_GAS, cls.donor_file)
+        (own / map_sources.MAP_FILE).write_text(json.dumps(dict(schema=map_sources.SCHEMA, schemaVersion=1, name='EU_Gas',
+                                                                licensee=59)), encoding='utf-8')
+        edit = dict(copies=[dict(actor=EU_COUNTER, donor=dict(package='EU_Gas', sha256=transplant.sha256(EU_GAS)),
+                                 location=StagedCopy.SPOT, rotation=[0, 0, 0], label='counter')])
+        cls.staged, cls.new_edit, cls.report = transplant.stage_edit(BAR, root / 'out', edit, schema=game_schema(),
+                                                                     imported=cls.library)
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.tmp.cleanup()
+
+    def test_the_counter_is_staged_with_its_mesh_in_enemy_withins_form(self):
+        import gen_mesh
+        donor, = self.report['donors']
+        # (what it cuts is its columns' lists of the pieces beside it in its own map, which the Build makes anew)
+        self.assertEqual((donor['map'], donor['pieces']), ('EU_Gas', 1))
+        q = Package(self.staged)
+        self.assertEqual(q.header['lic'], 64)
+        counter, = self.new_edit['copies']
+        component = next(i for i in q.children[q.by_name[PL + counter['actor']]] if q.cls(i) == 'FracturedStaticMeshComponent')
+        mesh = q.own(component, 'StaticMesh')
+        self.assertEqual((q.name(mesh), q.cls(mesh)), (EU_COUNTER_MESH, 'FracturedStaticMesh'))
+        fragments = gen_mesh.read(q, mesh)['fractured']['fragments']
+        self.assertGreater(len(fragments), 1)
+        self.assertTrue(all(f['extra'] == -1 for f in fragments))
+        found = native_fields.fields(q, mesh, q.properties(mesh)[1] - q.exports[mesh - 1]['off'])
+        self.assertEqual(len([k for _, k in found if k == native_fields.FRAGMENT_END]), len(fragments))
+
+    def test_a_donor_of_enemy_unknowns_cook_is_walked_with_the_base_games_scripts(self):
+        within = game_schema()
+        self.assertIs(transplant.donor_schema(BAR, BAR.parent, within), within)
+        base = transplant.donor_schema(self.donor_file, BAR.parent, within)
+        self.assertIsNot(base, within)
+        self.assertIs(transplant.donor_schema(EU_GAS, BAR.parent, within), base)      # (read once)
+        self.assertEqual(transplant.base_cooked(BAR.parent), EU_GAS.parent)
+
+    def test_what_enemy_withins_classes_lack_is_found(self):
+        from unittest import mock
+        base = transplant.donor_schema(self.donor_file, BAR.parent, game_schema())
+        donor = transplant.Donor(self.donor_file, base)
+        plan = transplant.closure(donor, [donor.p.by_name[PL + EU_COUNTER]], transplant.Destination(BAR))
+        # its floor component saves a list Enemy Within's class no longer declares, which Enemy Within's loader skips
+        self.assertEqual(transplant.undeclared(donor, plan.bring, game_schema()), [])
+        with mock.patch.object(transplant, 'SKIPPED_AT_LOAD', ()):
+            self.assertEqual(transplant.undeclared(donor, plan.bring, game_schema()), ['XComFloorComponent.OwnerMeshComponents'])
+
+    def test_the_scan_reads_it_with_its_scripts_and_lists_the_counter(self):
+        import library
+        import settings
+        within, base = (str(f) for f in settings.cooked_folders(BAR.parents[3]))
+        r = library.scan_donor(('EU_Gas', 'base', str(self.donor_file), base, within))
+        self.assertNotIn('error', r)
+        counter = next(x for x in r['pieces'] if x['actor'] == EU_COUNTER)
+        self.assertEqual((counter['refused'], counter['actorClass']), (None, 'XComFracLevelActor'))
+        self.assertGreater(counter['closure']['objects'], 0)
+
+
 @unittest.skipUnless(BAR and BAR.exists() and OUTPOST and OUTPOST.exists(), NO_BAR if not (BAR and BAR.exists()) else NO_OUTPOST)
 class StagedVan(unittest.TestCase):
     """A van of another map (URB_ResearchOutpost_EWI's moving van) staged with the building it takes along, and

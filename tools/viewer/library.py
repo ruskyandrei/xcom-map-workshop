@@ -2,8 +2,10 @@
 
 Every Firaxis-cooked base map and stream the install's DefaultMaps.ini names is a donor: a piece any of them has
 placed can be placed in another map (tools/bake/transplant.py brings it and what it depends on). So is each map of the
-library of imported maps (map_sources.py; the import map lending plan): its pieces are listed, and a project's Build
-brings them, as a game map's are. Every function that reads a donor's file finds it in the donors list (`donors`,
+library of imported maps (map_sources.py; the import map lending plan) that lends them (lends: one of Enemy
+Within's format, or of Enemy Unknown's that was converted for it): its pieces are listed, and a project's Build brings
+them, as a game map's are. A map of Enemy Unknown's format is read with the base game's script packages, and a piece of
+it that saves what Enemy Within's classes lack is listed as one that can't be placed (transplant.undeclared). Every function that reads a donor's file finds it in the donors list (`donors`,
 kept in `shared` by the readers of many: share()), with the install's cooked folder for the game's texture caches.
 
   scan(game, cache)            read every donor's placed pieces and write <cache>/library/index.json
@@ -176,7 +178,7 @@ def donors(game, imported=None):
         return list(kept[1])
     out = _list_donors(game, text)
     taken = {name.lower() for name, _, _ in out}
-    out += [(name, 'base', path) for name, path in imported_donors(imported) if name.lower() not in taken]
+    out += [(name, 'base', path) for name, path, _ in imported_donors(imported) if name.lower() not in taken]
     _DONORS[(str(game), str(imported))] = (key, out)
     return list(out)
 
@@ -202,15 +204,25 @@ def _library_listing(imported):
 
 
 def lends(entry):
-    """Whether a map of the library of imported maps lends its pieces: a map of Enemy Within's format (licensee
-    64)."""
-    return entry.get('licensee') == 64
+    """Whether a map of the library of imported maps lends its pieces: a map of Enemy Within's format (licensee 64),
+    or of Enemy Unknown's (59) that was converted for Enemy Within. An unconverted one would draw wrong (textures with
+    an empty top mip, materials with Enemy Unknown's shader Ids): the import's check says which (map.json's
+    `unconverted`, and before that field its note, map_sources.UNCONVERTED_NOTE)."""
+    import map_sources
+    if entry.get('licensee') == 64:
+        return True
+    if entry.get('licensee') != 59:
+        return False
+    if 'unconverted' in entry:
+        return not entry['unconverted']
+    return not any(str(n).startswith(map_sources.UNCONVERTED_NOTE) for n in entry.get('notes') or [])
 
 
 def imported_donors(imported):
-    """[(name, path)] of the maps of the library of imported maps that lend their pieces (lends), by name."""
+    """[(name, path, licensee)] of the maps of the library of imported maps that lend their pieces (lends), by name."""
     import map_sources
-    return [(name, Path(entry['package'])) for name, entry in map_sources.library(imported).items() if lends(entry)]
+    return [(name, Path(entry['package']), entry.get('licensee')) for name, entry in map_sources.library(imported).items()
+            if lends(entry)]
 
 
 def shared_for(imported=None):
@@ -433,18 +445,30 @@ def cut_links(p, plan):
 
 def scan_donor(job):
     """One donor's placed pieces: dict(package, role, sha256, size, mtime, pieces [dict(actor, key, recipe, name,
-    actorClass, size, hidden, partner, closure, refused, cuts)]) or dict(package, error)."""
+    actorClass, size, hidden, partner, closure, refused, cuts)]) or dict(package, error). `job`: (name, role, path,
+    the folder of the script packages it is read with (default: its own), the folder of Enemy Within's where it is of
+    Enemy Unknown's cook (a closure that saves what those classes lack is refused: transplant.undeclared))."""
     name, role, path = job[:3]
     path = Path(path)
     try:
         import schema as schema_module
         import transplant
+
+        def schema_of(folder):
+            if folder not in _SCHEMAS:
+                _SCHEMAS[folder] = schema_module.Schema(schema_module.build(Path(folder)))
+            return _SCHEMAS[folder]
         # (the script packages the schema is read from: the donor's own folder, or for a map of the library of
-        # imported maps the install's cooked folder, the job's fourth value)
-        folder = str(job[3]) if len(job) > 3 and job[3] else str(path.parent)
-        if folder not in _SCHEMAS:
-            _SCHEMAS[folder] = schema_module.Schema(schema_module.build(Path(folder)))
-        donor = transplant.Donor(path, _SCHEMAS[folder])
+        # imported maps the install's cooked folder, the base game's for one of Enemy Unknown's format)
+        donor = transplant.Donor(path, schema_of(str(job[3]) if len(job) > 3 and job[3] else str(path.parent)))
+        within = schema_of(str(job[4])) if len(job) > 4 and job[4] else None
+
+        def close(roots, **options):
+            plan = transplant.closure(donor, roots, _Nowhere, **options)
+            lacking = transplant.undeclared(donor, plan.bring, within) if within is not None else []
+            if lacking:
+                raise transplant.Refused(transplant.UNDECLARED + ', '.join(lacking))
+            return plan
         p = donor.p
         stat = path.stat()
         pieces, closures = [], {}
@@ -473,7 +497,7 @@ def scan_donor(job):
             key = what['key']
             if key not in closures:
                 try:
-                    plan = transplant.closure(donor, roots, _Nowhere)
+                    plan = close(roots)
                     closures[key] = dict(objects=len(plan.bring),
                                          bytes=sum(p.exports[i - 1]['size'] for i in plan.bring),
                                          cuts=sorted({p.cls(ref) for _, ref in plan.cut}), refused=None,
@@ -499,24 +523,25 @@ def scan_donor(job):
                                refused=found['refused'], cuts=found['cuts'], links=found['links'],
                                shelled=found['shelled']))
         # a stream's effects are a mission's own (plan Part E): the base maps' only
-        effects = scan_effects(donor) if role == 'base' else []
+        effects = scan_effects(donor, close) if role == 'base' else []
         return dict(package=name, role=role, sha256=sha256(path), size=stat.st_size, mtime=int(stat.st_mtime),
                     pieces=pieces, effects=effects)
     except Exception as error:  # noqa: BLE001 (one unreadable donor must not stop the scan)
         return dict(package=name, role=role, error='%s: %s' % (type(error).__name__, error))
 
 
-def scan_effects(donor):
+def scan_effects(donor, close=None):
     """A base donor's effects, ambient sounds and lens flares as library pieces (effects_library.py; the effects and
     sounds plan, Part E; flares since FX6b): [dict(kind, actor, key, recipe, name, actorClass, group, system, emitters,
     lit, startsOn, scripted, waves, seconds, cue, sharedCue, sounds, soundKind, flare, colour, closure, refused, cuts,
     reason)]. `sounds`, `soundKind`: what an effect's particles play in the game and the sound kind that lists it
     too (effects_library.effect_sounds, sound_kind). `reason`: why one can't be brought
     (effects_library.blocked), with no closure worked out for it; `closure` what one copy brings into a map that has
-    none of it, worked out once per recipe."""
+    none of it, worked out once per recipe (by `close`(roots), scan_donor's, else transplant.closure)."""
     import effects_library
     import effects_metadata
     import transplant
+    close = close or (lambda roots: transplant.closure(donor, roots, _Nowhere))
     p = donor.p
     described = effects_metadata.describe(p)
     systems, waves = described['systems'], described['waves']
@@ -529,7 +554,7 @@ def scan_effects(donor):
         reason = effects_library.blocked(record)
         if reason is None and key not in closures:
             try:
-                plan = transplant.closure(donor, [actor], _Nowhere)
+                plan = close([actor])
                 closures[key] = dict(closure=dict(objects=len(plan.bring),
                                                   bytes=sum(p.exports[i - 1]['size'] for i in plan.bring)),
                                      cuts=sorted({p.cls(ref) for _, ref in plan.cut}), refused=None)
@@ -568,6 +593,8 @@ def effect_reason(piece, families, placeable=None):
         placeable = compiler.FOREIGN_FAMILIES
     if piece.get('reason'):
         return 'unavailable', 'It can\'t be brought into another map: %s.' % piece['reason']
+    if lacking(piece):
+        return 'closure', lacking(piece)
     if piece.get('refused'):
         m = (re.search(r': an? ([A-Za-z0-9_]+) has \d+ bytes of native data', piece['refused'])
              or re.search(r'\(([A-Za-z0-9_]+)\)', piece['refused']))
@@ -601,6 +628,8 @@ def reason_of(piece, family, families, placeable=None):
                             'into): assemblies from other maps come with a later step.')
     if piece['hidden']:
         return 'hidden', 'It is hidden in its own map (a helper, not something to see).'
+    if lacking(piece):
+        return 'closure', lacking(piece)
     if piece['refused']:
         m = (re.search(r': an? ([A-Za-z0-9_]+) has \d+ bytes of native data', piece['refused'])
              or re.search(r'\(([A-Za-z0-9_]+)\)', piece['refused']))
@@ -613,6 +642,17 @@ def reason_of(piece, family, families, placeable=None):
     if set(held_by(piece, family)) & set(compiler.FOREIGN_UNCHECKED):
         return 'check', 'Brought as any other piece.'
     return None, None
+
+
+def lacking(piece):
+    """The reason for a piece of a map of Enemy Unknown's format that saves what Enemy Within's classes lack
+    (scan_donor's refusal, transplant.undeclared), or None."""
+    import transplant
+    refused = piece.get('refused') or ''
+    if not refused.startswith(transplant.UNDECLARED):
+        return None
+    return ('It saves what Enemy Within\'s classes lack (%s): it can\'t be brought into another map.'
+            % refused[len(transplant.UNDECLARED):])
 
 
 def held_by(piece, family='', whole=None):
@@ -895,7 +935,7 @@ def scan(game, cache, jobs=None, progress=None, only=None, imported=None, merge=
         wanted = [d for d in wanted if d[0].lower() in names]
     if not wanted:
         raise ValueError('no donor maps were found in %s' % game)
-    lent = {name.lower() for name, _ in imported_donors(imported)}
+    lent = {name.lower(): licensee for name, _, licensee in imported_donors(imported)}
     if merge:
         index = load_index(cache)
         if index is None:
@@ -906,8 +946,12 @@ def scan(game, cache, jobs=None, progress=None, only=None, imported=None, merge=
     if progress:
         progress(0, len(wanted), '')
     jobs = max(1, min(jobs or 6, os.cpu_count() or 1, len(wanted)))
-    # (a map of the library reads the install's script packages)
-    work = [(name, role, str(path), str(cooked_of(game)) if name.lower() in lent else None) for name, role, path in wanted]
+    # (a map of the library reads the install's script packages, the base game's for one of Enemy Unknown's format,
+    # whose pieces are checked against Enemy Within's)
+    import settings as settings_module
+    within, base = (str(f) for f in settings_module.cooked_folders(game))
+    work = [(name, role, str(path)) + ((base, within) if lent.get(name.lower()) == 59 else (within, None) if name.lower() in lent
+                                       else (None, None)) for name, role, path in wanted]
     if jobs == 1:
         stream = map(scan_donor, work)
         pool = None

@@ -225,6 +225,8 @@ class Reading(Scratch):
         with mock.patch.object(map_import, 'UNCONVERTED', 1):
             many = map_import.read(folder / 'EU_Few.upk', self.game, self.library)
         self.assertIn('not converted for Enemy Within (1 textures keep their largest mip elsewhere)', many['notes'][0])
+        self.assertIn('it lends no pieces to other maps', many['notes'][0])
+        self.assertEqual((few['unconverted'], many['unconverted']), (False, True))
         big = map_import.read(self.put(folder, 'EU_Big', licensee=59, cache='Textures', tfc=False, mips=(None, b'B' * 4), size=2048),
                               self.game, self.library)
         self.assertEqual(len(big['notes']), 1)          # (no record found) alone
