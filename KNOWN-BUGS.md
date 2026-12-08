@@ -393,3 +393,20 @@ line, and its finding in the [findings register](research/findings-register.md) 
 - **Workaround.** None in the editor.
 - **Cause.** Not traced: numpy reduces an empty array inside the relight's work on that one piece.
 - **Finding.** [F-359](research/findings-register.md).
+
+### KB-70: A piece with every flag off can still close the tile under it
+
+- **What happens.** A copy of some pieces with Blocks walking, Gives cover, Blocks sight and Floor all off still
+  closes a tile in the game: units can't move onto it, and paths and the move range go round it. The same piece
+  placed a little to one side leaves every tile open, so copies of one piece seem to block or not by chance. Reported
+  with the pier maps' barge hooks (`DeckBargeHook`) on a ship deck. 6,373 pieces of 461 meshes in 100 of the listed
+  maps are saved this way: the game's no-walk rocks, railing posts, columns, consoles, lamp posts and more.
+- **Since.** Pieces' flags came in (0.5.3). Before them, nothing in the editor said such a piece took a tile's floor.
+- **Workaround.** Place the piece so that no tile's middle lies under it: on the line between two tiles, as the
+  map's own hooks stand (with Snap on, half a tile across from where it closes a tile). Floor on is no way round:
+  units then stand on the piece's top (on the hook, 42 over the deck).
+- **Cause.** The piece saves `bCanStepUpOn` off and keeps `bPathColliding` on. The game's floor search for a tile
+  stops at such a piece and finds no floor, so the tile whose middle is under it has none. The editor shows that as
+  Floor off, and a Floor off asked of a piece it already shows off is not saved, so nothing turns `bPathColliding`
+  off.
+- **Finding.** [F-363](research/findings-register.md).

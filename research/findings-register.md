@@ -12,6 +12,10 @@ Statuses:
 
 ## Open now
 
+- F-363 (8 December, a player's report of copied barge hooks closing ship deck tiles; read from the floor line and
+  worked out offline): a piece saved with `bCanStepUpOn` off and `bPathColliding` on takes the floor from the tile
+  whose middle is under it, while the editor shows its Floor off and can't save a Floor off for it (KB-70). Not
+  fixed; got round by placing such a piece off every tile's middle.
 - F-359 (8 December, two baked Builds read offline): with URB_FastFood's `StaticMeshActor_0` moved, the relight
   fails on `StaticMeshActor_134.StaticMeshComponent_607` (numpy's zero-size maximum) and leaves it with its bake; the
   Build goes on (KB-67). Not traced.
@@ -2726,6 +2730,40 @@ What was read afterwards:
   so now.
 
 ## Tiles, cover and placement
+
+### F-363: A piece whose Floor the editor shows off can take the floor from the tile under it: it saves `bCanStepUpOn` off with `bPathColliding` on
+**Open** (8 December 2026: a player's report; the cause read from the tile build's floor line,
+[research/native/cover-build.md](native/cover-build.md) section 2, item 6, and worked out offline on URB_PierA with
+the repository's model of that line; not played).
+- **Reported.** Copies of the pier maps' barge hook (`DeckBarge.Materials.DeckBargeHook`, an `XComLevelActor`
+  128 long, 31 wide and 40 high) on a ship deck, every flag off but Mouse picks it: one pair left their tiles open,
+  another closed them (no move onto them, the move range drawn round them). Copies of the open pair moved along one
+  axis closed tiles from some point on.
+- **The piece.** The map's four hooks save `bCanStepUpOn` off and take `bPathColliding` on from their class. The
+  editor's Floor is the two together (`piece_flags.roles`), so their Floor shows off, with the limit `stops-floor`.
+- **Why.** The floor line, from 30 over a tile's middle to 34 under it, passes a piece without `bPathColliding` and
+  ends at one with it but without `bCanStepUpOn`, with no floor. So the tile whose middle is under such a piece has no
+  floor: no unit stands on it or paths through it, whatever its Blocks walking says. The map stands its hooks on tile
+  lines (their middles 7.00 and 21.07 tiles across the grid), so no tile's middle is under one. A copy moved across
+  until its 31-wide footprint covers a tile's middle closes that tile, and the next along it too (it is 1.33 tiles
+  long).
+- **Worked out** (`tile_build.find_floor` on `XComLevelActor_261`, the hook as the map saves it): at the hook's middle
+  the line finds no floor; 48 aside it finds the deck. With the hook's `bPathColliding` off it finds the deck under
+  the hook; with its `bCanStepUpOn` on (Floor on) it finds the hook's top, 42.5 over the deck, along its whole length.
+- **Why the editor can't turn it off.** Floor off writes `bPathColliding` off (`piece_flags.primary_writes`), and the
+  Build writes what the saved request plans (`native_copy.set_roles`). But the page saves the request normalized
+  (`piece_flags.normalize`, its twin in `web/piece_flags.js`): a role asked for the state it shows already is
+  dropped. So Floor off on a piece that shows off is never saved: with every flag off but the mouse, the hook's saved
+  request is walking and sight off only, and the Build leaves its `bPathColliding` on.
+- **How common** (a read-only survey of the 151 maps the editor lists, base maps, persistent level): 6,373 drawn,
+  colliding pieces of 461 meshes in 100 maps save it so (`XComDestructibleActor` 3,141, `XComLevelActor` 2,773,
+  `XComFracLevelActor` 443, `StaticMeshActor` 16). The most are `RocksNoWalk96` (534 in 22 maps: the maps' own rocks
+  made for no one to stand on), metal railing posts and spans, alien columns, alien consoles, energy field debris, the
+  grounded Skyranger and fog pods; `DeckBargeHook` 16 in the four pier maps. The maps use it on purpose to close
+  tiles.
+- **What the editor could do.** Show it on the Floor row as a state of its own (the tile under it is closed), so that
+  Floor off is saved and writes `bPathColliding` off; and note at the compile a copy in that state whose footprint
+  covers a tile's middle. Not built.
 
 ### F-358: The game's translucent snow pieces are not dimmed by the fog of war: they stay fully lit in explored fog and past the edge of sight
 **Verified** as the game's own behaviour (7 December 2026: a play of a baked build of a generated snow map on the
