@@ -203,6 +203,41 @@ export function holdTiles(box, floorTiles, grid, gone = () => false) {
   }
   return out;
 }
+/** A hold area's side dragged to `value` (game units along `axis`; `side` -1 the low side, 1 the high): on the tile
+ * lines, its top and bottom on the levels (a hold area moves and sizes by whole tiles only: the game draws no border
+ * by halves, 8 December 2026), at least a tile (a level) from the other side, and not past its capture point
+ * (`point`, or null), which stays inside across and stands from a level under the bottom to the top (heldMove).
+ * grid: {origin, size}. */
+export function holdFace(box, axis, side, value, grid, point = null) {
+  const o = grid.origin[axis], s = (grid.size ?? [96, 96, 64])[axis];
+  const line = v => o + Math.round((v - o) / s) * s;
+  const down = v => o + Math.floor((v - o) / s + 1e-6) * s, up = v => o + Math.ceil((v - o) / s - 1e-6) * s;
+  let v = line(value);
+  if (side < 0) {
+    v = Math.min(v, down(box[axis + 3] - s));
+    if (point) v = Math.min(v, down(axis === 2 ? point[2] + s : point[axis]));
+  } else {
+    v = Math.max(v, up(box[axis] + s));
+    if (point) v = Math.max(v, up(point[axis]));
+  }
+  return v;
+}
+/** Whether a level object is a hold area's capture point: the actor its volume captures (the encoder, the transmitter).
+ * It moves by itself within its area, with every other part of its group but the volume (its camera point: F-335). */
+export const isCapturePoint = o => o?.role === 'captured' && String(o?.group ?? '').startsWith('capture:');
+/** A capture point's move `delta` held to its hold area's box: by whole tiles across and levels up (`step`), each axis
+ * it moves along kept so the point stays inside the box across and from a level under its bottom up to its top; an
+ * axis with no room, or not moved, stays. at: the point now; box: [x0, y0, z0, x1, y1, z1], or null (not held). */
+export function heldMove(at, box, delta, step = [96, 96, 64]) {
+  if (!box) return delta;
+  const lo = [box[0], box[1], box[2] - step[2]], hi = [box[3], box[4], box[5]];
+  return delta.map((d, k) => {
+    const n = Math.round(d / step[k]);
+    if (!n) return 0;
+    const least = Math.ceil((lo[k] - at[k]) / step[k] - 1e-6), most = Math.floor((hi[k] - at[k]) / step[k] + 1e-6);
+    return least > most ? 0 : Math.min(Math.max(n, least), most) * step[k] || 0;      // (no -0)
+  });
+}
 /** Of those floor tiles, the ones whose middle is outside the border the game draws (16 in from the box's sides):
  * a unit there counts though it stands outside the border. None when the box's sides are on tile lines. */
 export function pastBorder(box, tiles, grid) {

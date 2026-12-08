@@ -189,21 +189,46 @@ def police_station(browser, base, open_viewer, errors):
     assert [o['box'] for o in stream_overrides(page) if o['target']['actor'] == vol['actor']] == [now], stream_overrides(page)
     keys(page, 'Control+z')
     assert not page.evaluate('viewer.spawnEdits()')
+    # with snap off too, a hold area's side goes to the tile lines (whole tiles only, 8 December 2026)
     page.evaluate("viewer.setSnapMode('off')")
     page.evaluate('k => viewer.pickSpawn(k)', vol['key'])
     page.wait_for_timeout(100)
     now, _ = drag_east(140)
-    grown = now[3] - b0[3]
-    assert 115 < grown < 165 and min(grown % 24, 24 - grown % 24) > 0.01, (b0, now)
+    assert abs(now[3] - b0[3] - 96) < 1e-2, (b0, now)
     keys(page, 'Control+z')
     assert not page.evaluate('viewer.spawnEdits()')
-    page.evaluate('s => viewer.setSnapMode(s)', snap0)
     # its arrows move its group by whole tiles
     page.evaluate('k => viewer.pickSpawn(k)', vol['key'])
     assert page.evaluate('viewer.missionGizmo().enabled')
     assert page.evaluate('v => viewer.moveMissionGroup(v.stream, v.actor, [96, 0, 0])', vol)
     assert abs(entry(page, vol['key'])['box'][0] - b0[0] - 96) < 1e-3
     keys(page, 'Control+z')
+    # its capture point moves by itself within the area, with its camera point, by whole tiles, held inside the box;
+    # the west side then stops at it
+    point = next(s for s in spawns(page) if s['group'] == vol['group'] and s['role'] == 'captured')
+    camera = next((s for s in spawns(page) if s['group'] == vol['group'] and s['role'] == 'camera'), None)
+    page.evaluate('k => viewer.pickSpawn(k)', point['key'])
+    assert 'within its hold area' in page.evaluate('viewer.spawnPanelText()')['info'], page.evaluate('viewer.spawnPanelText()')
+    depth = page.evaluate(DEPTH)
+    assert page.evaluate('p => viewer.moveMissionGroup(p.stream, p.actor, [-96, 0, 0])', point)
+    assert page.evaluate(DEPTH) == depth + 1
+    assert abs(entry(page, point['key'])['at'][0] - point['at'][0] + 96) < 1e-3
+    assert entry(page, vol['key'])['box'] == b0, entry(page, vol['key'])['box']
+    if camera: assert abs(entry(page, camera['key'])['at'][0] - camera['at'][0] + 96) < 1e-3
+    page.evaluate('p => viewer.moveMissionGroup(p.stream, p.actor, [-96 * 40, 0, 0])', point)
+    at = entry(page, point['key'])['at']
+    assert b0[0] - 1e-3 <= at[0] < b0[0] + 96, (b0, at)       # held at the west side
+    page.evaluate('k => viewer.pickSpawn(k)', vol['key'])
+    page.wait_for_timeout(100)
+    h = page.evaluate('viewer.spawnVolumeHandles()')['x0']
+    a = page.evaluate('p => viewer.screenOf(p)', [b0[0], *mid])
+    b = page.evaluate('p => viewer.screenOf(p)', [b0[0] + 300, *mid])
+    page.mouse.move(*h); page.mouse.down(); page.mouse.move(h[0] + b[0] - a[0], h[1] + b[1] - a[1], steps=12); page.mouse.up()
+    assert entry(page, vol['key'])['box'][0] <= at[0] + 1e-3, (entry(page, vol['key'])['box'], at)
+    while page.evaluate(DEPTH) > depth:
+        keys(page, 'Control+z')
+    assert not page.evaluate('viewer.spawnEdits()'), page.evaluate('viewer.spawnEdits()')
+    page.evaluate('s => viewer.setSnapMode(s)', snap0)
     # Turns to capture typed; no Order to choose (F-339); As the map has it
     page.evaluate('k => viewer.pickSpawn(k)', vol['key'])
     field = page.locator('#spawnEdit .valuepair input')
@@ -616,15 +641,31 @@ def added_holds(browser, base, open_viewer, errors):
     listed = page.evaluate('viewer.exaltList()')
     spots = page.evaluate(FLOOR_SPOTS, 8)
     sizes = {}
-    for n, part in enumerate(p for p in listed['parts'] if p['id'].startswith('hold:')):
+    # on the tile lines with Snap off too, the capture point on a tile corner as Police Station has it (whole tiles
+    # only, 8 December 2026)
+    page.evaluate("viewer.setSnapMode('off')")
+    origin = page.evaluate('viewer.data.tileGrid.origin')
+    on_line = lambda v, k: abs((v - origin[k]) / 96 - round((v - origin[k]) / 96)) < 1e-3      # noqa: E731
+
+    def place(part, spot):
         depth = page.evaluate(DEPTH)
         page.evaluate('p => viewer.startExaltPlacing(p)', dict(exalt='hold', stream=listed['stream'], actor=part['actors'][0], label=part['id']))
-        page.evaluate('([x, y]) => viewer.placeSpawn(x, y)', spots[n * 3])
+        page.evaluate('([x, y]) => viewer.placeSpawn(x, y)', spot)
         assert page.evaluate(DEPTH) == depth + 1
         s = entry(page, f"{listed['stream']}|{part['actors'][0]}")
-        assert s['marked'], s
+        point = next(p for p in spawns(page) if p['group'] == s['group'] and p['role'] == 'captured')
+        assert s['marked'] and all(on_line(s['box'][k], k % 3) for k in (0, 1, 3, 4)), s
+        assert on_line(point['at'][0], 0) and on_line(point['at'][1], 1), point
+        return s, point
+    for n, part in enumerate(p for p in listed['parts'] if p['id'].startswith('hold:')):
+        s, point = place(part, spots[n * 3])
         sizes[part['id']] = [round((s['box'][3] - s['box'][0]) / 96, 2), round((s['box'][4] - s['box'][1]) / 96, 2), round(s['box'][5] - s['box'][2])]
     assert sizes == {'hold:1': [7.0, 6.0, 256], 'hold:2': [4.0, 6.0, 256]}, sizes
+    # the last one's capture point moved within it, the area placed again: the point back where the level has it in it
+    offset = [point['at'][k] - s['box'][k] for k in range(2)]
+    assert page.evaluate('p => viewer.moveMissionGroup(p.stream, p.actor, [96, 96, 0])', point)
+    s, point = place(part, spots[1])
+    assert [point['at'][k] - s['box'][k] for k in range(2)] == offset, (offset, point, s)
     assert [p['ok'] for p in page.evaluate('viewer.exaltList()')['parts'] if p['id'].startswith('hold:')] == [True, True]
     page.close()
     return sizes

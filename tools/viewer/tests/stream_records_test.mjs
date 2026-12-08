@@ -6,7 +6,7 @@
 import assert from 'node:assert/strict';
 import { validAdded, validOverride } from '../web/project.js';
 import { addedArray, addedArrayEntryOf, addedPoint, addedPointEntryOf, addedRecord, arrayNumbers, arraySet, deletable, entryPlaces, holdTiles,
-         pastBorder, standingTiles, movedAdded, ownValue, sizedByBox, streamEntry, streamEntryOf, streamOverride, valueKeys,
+         heldMove, holdFace, isCapturePoint, pastBorder, standingTiles, movedAdded, ownValue, sizedByBox, streamEntry, streamEntryOf, streamOverride, valueKeys,
          valueOk } from '../web/stream_records.js';
 
 const L = 'TheWorld.PersistentLevel.', S = 'URB_PoliceStation_CNH';
@@ -146,6 +146,28 @@ assert.deepEqual(past([0, 0, 16, 226, 192, 160]), ['2,0,1']);      // its middle
 assert.deepEqual(past([0, 0, 16, 192, 192, 160]), []);             // sides on tile lines: none
 assert.deepEqual(past([40, 0, 16, 192, 192, 160]), ['0,0,1']);     // 48 inside 40 by less than 16
 assert.deepEqual(pastBorder(null, [], grid), []);
+
+// ---- a hold area by whole tiles only (8 December 2026): a side dragged goes to the tile lines (its top and bottom to
+// the levels), a tile from the other side and never past its capture point; the capture point moves within its area
+const hb = [0, 0, 16, 288, 192, 272], pt = [144, 48, 16];
+assert.equal(holdFace(hb, 0, 1, 330, grid), 288);
+assert.equal(holdFace(hb, 0, 1, 340, grid), 384);
+assert.equal(holdFace(hb, 0, 1, 50, grid), 96);                 // a tile from x0
+assert.equal(holdFace(hb, 0, -1, 250, grid), 192);              // a tile from x1
+assert.equal(holdFace(hb, 0, -1, 250, grid, pt), 96);           // not past the point at 144
+assert.equal(holdFace(hb, 0, 1, 50, grid, pt), 192);
+assert.equal(holdFace(hb, 2, -1, 200, grid), 208);              // the levels: -48 + 64k
+assert.equal(holdFace(hb, 2, -1, 200, grid, pt), 80);           // the point's floor at most a level under the bottom
+assert.equal(holdFace(hb, 2, 1, 0, grid, pt), 80);              // a level over the bottom
+assert.equal(holdFace([0, 0, 16, 250, 192, 272], 0, -1, 230, grid), 96);    // a tile line a tile from an off-line side
+assert.ok(isCapturePoint({ role: 'captured', group: 'capture:XComCapturePointVolume_1' }));
+assert.ok(!isCapturePoint({ role: 'volume', group: 'capture:XComCapturePointVolume_1' }) && !isCapturePoint({ role: 'captured', group: 'bomb' }));
+assert.deepEqual(heldMove(pt, hb, [96, 0, 0]), [96, 0, 0]);
+assert.deepEqual(heldMove(pt, hb, [192, 96, 0]), [96, 96, 0]);    // 144 + 192 is past 288; 48 + 96 inside
+assert.deepEqual(heldMove(pt, hb, [-288, -96, -128]), [-96, 0, -64]);   // to 0, y has no room down, z a level under
+assert.deepEqual(heldMove(pt, null, [500, 0, 0]), [500, 0, 0]);
+assert.deepEqual(heldMove([400, 48, 16], hb, [96, 0, 0]), [-192, 0, 0]);   // outside: back in
+assert.deepEqual(heldMove(pt, [100, 0, 16, 180, 192, 272], [96, 0, 0]), [0, 0, 0]);
 // ...of which those a unit can stand on: none with another of its column less than a unit's height (128) over it
 // (KB-57; a platform's top at 128 over the ground at 64, F-362)
 const raised = [{ tile: [0, 0, 1], location: [48, 48, 64] }, { tile: [0, 0, 2], location: [48, 48, 80] },

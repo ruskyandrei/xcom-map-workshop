@@ -27,10 +27,11 @@ import * as THREE from 'three';
 import { LEVEL, TILE } from './constants.js';
 import { onHub } from './edit_hub.js';
 import { data, missionMoves, missionPickValue, nextCopySerial, pickedSpawn, pickedWaveSet, roots, setPickedWaveSet,
-         setPlaceBanner, setSpawnPlacing, snapMode, spawnPicks, spawnsMode, spawnsOn, streamSet } from './editor_state.js';
+         setPlaceBanner, setSpawnPlacing, spawnPicks, spawnsMode, spawnsOn, streamSet } from './editor_state.js';
 import { EARLY_CAPTURE, EXALT_KINDS, exaltKind, kindKey, servesExalt, stageColour, stageOrder, stagePlain, stageUnits, stageWhen,
          stageWords } from './missions.js';
-import { addPlace, boxMiddle, boxWords, donorTemplate, EXALT_PART_KINDS, exaltStreams, HOLD_TINTS, levelOf, spawnKey, volumePlace } from './spawns_view.js';
+import { addPlace, boxMiddle, boxWords, donorTemplate, EXALT_PART_KINDS, exaltStreams, HOLD_TINTS, levelOf, recordBox, spawnKey,
+         volumePlace } from './spawns_view.js';
 import { addedPoint, arrayNumbers, arraySet, entryPlaces, holdTiles, pastBorder, sizedByBox, standingTiles, TURNS_RANGE } from './stream_records.js';
 import { exaltList, holdAreas, holdTemplate, pointStages, setDestinations } from './exalt_list.js';
 import { uuid, zoneLevels } from './project.js';
@@ -244,10 +245,16 @@ export function createExaltWiring({ $, arrayTemplate, copySpawn, deleteSpawn, ed
     if (!o) return null;
     let after;
     if (placing.exalt === 'hold') {
+      // on the tile lines whatever Snap says (a hold area moves and sizes by whole tiles only: 8 December 2026), its
+      // group first put back as its level has it, so its capture point lands where the level has it in its box (Police
+      // Station's on a tile corner) and not where an earlier edit left it
       const grid = { origin: data?.tileGrid?.origin ?? [0, 0, 0], size: data?.tileGrid?.size ?? [TILE, TILE, LEVEL] };
-      const box = volumePlace(holdTemplate(o), at, groundAt(at[0], at[1], at[2] + 64), grid, snapMode), now = spawnBoxNow(e);
-      const [a, b] = [boxMiddle(now), boxMiddle(box)];
-      after = placedLevel(stream, o.actor, { delta: [b[0] - a[0], b[1] - a[1], box[2] - now[2]], box });
+      // (the level's box to half units: its export carries float noise, -1823.9998 for -1824)
+      const template = holdTemplate(o), own = recordBox(template).map(v => Math.round(v * 2) / 2);
+      const box = volumePlace(template, at, groundAt(at[0], at[1], at[2] + 64), grid, 'tile');
+      const [a, b] = [boxMiddle(own), boxMiddle(box)], reset = new Map(missionMoves);
+      for (const m of o.group ? streamObjects(stream).filter(x => x.group === o.group) : [o]) reset.delete(spawnKey(stream, m.actor));
+      after = placedLevel(stream, o.actor, { delta: [b[0] - a[0], b[1] - a[1], box[2] - own[2]], box }, reset);
     } else {
       // (an added mission's start not yet placed stands on its donor's map: its floor there is not this map's)
       const from = spawnAt(e), away = e.layer === 'donor' && !entryPlaces(o, moveOf(stream, o.actor));
@@ -377,7 +384,11 @@ export function createExaltWiring({ $, arrayTemplate, copySpawn, deleteSpawn, ed
     line('Box', `${boxWords(b)}, from ${Math.round(b[2])} to ${Math.round(b[5])} up; it takes in ${plural(tiles.length, 'floor tile')}${tiles.length ? ` (filled), ${z.length === 1 ? `all at ${z[0]}` : `at ${z.join(', ')}`} up` : ': no unit can stand in it, so EXALT can\'t take it and the squad can\'t block it'}.`);
     // (a unit counts once its body touches the box, and the game draws the border 16 in from its sides: F-362)
     const past = pastBorder(b, tiles, tileGridOf(data)).length;
-    if (past) line('', `${past === tiles.length ? 'All' : past} of them lie outside the border the game draws, 16 units inside the box, yet count: a unit counts once its body, 14 units round its tile's middle, touches the box. Sides on tile lines (Snap: Tile) make the border and the tiles agree.`);
+    // (sides off the tile lines are a level's own halves or an edit from before whole tiles only, 8 December 2026)
+    if (past) {
+      line('', `Its sides are part way across tiles, so ${past === tiles.length ? 'all' : past} of them lie outside the border the game draws, 16 units inside the box, yet count: a unit counts once its body, 14 units round its tile's middle, touches the box. `
+        + `A side dragged goes to a tile line${e.layer === 'donor' ? '; Off the map, then the EXALT list\'s Place, puts the whole area and its capture point back on the tiles' : ''}.`);
+    }
     const order = all.length === 2 ? (seq === 0 ? 'first, the other hold area second' : 'second, after the other hold area') : seq === 0 ? 'first' : 'second';
     // (what EXALT does in it is the In the game line's: spawn_rules.js)
     line('', `The mission opens it ${order}.`);

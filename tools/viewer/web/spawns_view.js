@@ -19,6 +19,7 @@
 // deleted point shows only with the flyout's Deleted points switch. Pure but for the marker shapes, which take
 // three.js as an argument so the node tests load this.
 import { droppedAcross, typedStep } from './snap_steps.js';
+import { isCapturePoint } from './stream_records.js';
 
 // kind -> what it is called, its colour, its marker's shape and the flyout family it shows under
 export const KINDS = {
@@ -159,8 +160,11 @@ export function identityLines(entry, entries, fromWords = () => '') {
   if (values.length) out.push({ head: 'Values', text: values.map(([k, v]) => `${VALUE_WORDS[k] ?? k} ${valueText(v.value)} ${fromWords(v.from)}`.trim()).join('; ') + '.' });
   if (o.other?.length) out.push({ text: `It also saves ${o.other.join(', ')}.` });
   if (o.group) {
-    const members = groupOf(entry, entries).filter(e => e.key !== entry.key).map(e => ROLE_WORDS[e.record.role] ?? e.record.role);
-    out.push({ head: 'Group', text: `Part of ${GROUP_WORDS(o.group)} (${ROLE_WORDS[o.role] ?? o.role}); it moves with ${members.length ? [...new Set(members)].join(', ') : 'nothing else'}.` });
+    // (a hold area's capture point moves within its area by itself, the rest of its group but the volume with it: 8
+    // December 2026)
+    const alone = isCapturePoint(o), others = groupOf(entry, entries).filter(e => e.key !== entry.key && !(alone && e.record.role === 'volume'));
+    const members = [...new Set(others.map(e => ROLE_WORDS[e.record.role] ?? e.record.role))], list = members.length ? members.join(', ') : 'nothing else';
+    out.push({ head: 'Group', text: `Part of ${GROUP_WORDS(o.group)} (${ROLE_WORDS[o.role] ?? o.role}); ${alone ? `it moves within the area by itself, with ${list}, and with the whole area by the area's arrows` : `it moves with ${list}`}.` });
   }
   return out;
 }

@@ -1425,9 +1425,10 @@ class Compiler:
         return info, None
 
     def stream_groups(self):
-        """A warning (mission-group-split) for a mission object's group (a capture point with its volume, a bomb or a
-        power node with its button, emitters and rebuild volume) whose members were not all moved by one offset: LWR's
-        handlers and the mission's script expect them together."""
+        """A warning (mission-group-split) for a mission object's group (a capture point with its camera point, a bomb
+        or a power node with its button, emitters and rebuild volume) whose members were not all moved by one offset:
+        LWR's handlers and the mission's script expect them together. A hold area's volume is left out: its capture
+        point moves within it by itself (8 December 2026), and mission-capture-outside warns when it stands outside."""
         for stream, moves in sorted(self.stream_moves.items()):
             objects = (self.stream_info(stream)[0] or {}).get('missionObjects') or []
             by = {m['actor']: m for m in moves}
@@ -1436,6 +1437,8 @@ class Compiler:
                 offsets = set()
                 for o in members:
                     m = by.get(short(o['actor']))
+                    if group.startswith('capture:') and o.get('role') == 'volume':
+                        continue        # (the area itself: its point moves within it)
                     if m and m.get('box'):
                         continue        # (a sized volume: its place is its box's, sized round its actor, Part C)
                     old = o.get('location') or [0, 0, 0]

@@ -750,7 +750,7 @@ const landingLayer = new THREE.Group(); world.add(landingLayer);
 // The Spawns view and the mission moves (spawns_wiring.js): the markers, the view (and the EXALT view, its other
 // mode), the picked ones' panel and gizmo, the project's moves and edits of spawn points and mission objects, and the
 // spawn rule.
-const { addedTemplateOf, arrayTemplate, boxEdit, boxEdited, deletedMoves, editLevel, levelArray, movedPicks, movePicks,
+const { addedTemplateOf, arrayTemplate, boxEdit, boxEdited, capturePointAt, deletedMoves, editLevel, levelArray, movedPicks, movePicks,
         pickSpawns, placeClips, placedLevel, placeHit, sequenceNow, shownSpawns, spawnDeletable, spawnDonor, spawnFacing, stateKeyOf, togglePick,
         unmirroredWhy,
         spawnClip, baseSpawnOf, bombHelperFix, copySpawn, deleteSpawn, editBaseSpawn, editedCopies,
@@ -847,7 +847,7 @@ const { addVolumes, allBuildings, buildingsFromVolumes, copyVolumes, deleteVolum
         setVolumeBox, setVolumesShown, setVolumeTool, spawnVolumeHandle, startPickDrag, startVolumeDrag, stopPickBox,
         takePickBox, updateVolumeHandles, volumeBox, volumeClick, volumeCopy, volumeHandleNear, volumeHint, volumesAt,
         volumePanel } = createBuildingsWiring({
-  $, boxEdit, boxEdited, boxOf, builderBounds, camera, chosenStorey, editChanged, editedKey, effectsShown, effectViewOnly,
+  $, boxEdit, boxEdited, boxOf, builderBounds, camera, capturePointAt, chosenStorey, editChanged, editedKey, effectsShown, effectViewOnly,
   flashHint, gizmo, holdBoxWords, lightViewOnly, missionGizmo, pick, projectListings, pickZone, projector, boxEdgeAt, rayAt,
   renderer, restingHint, setEffectsShown, setZonesShown, showPop, spawnBoxCandidates, spawnBoxNow, spawnEntry, spawnMovable,
   spawnsShown, storeysNow, takeSpawnBox, volumeLayer, world,

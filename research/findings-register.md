@@ -550,10 +550,15 @@ counts taken offline on a tester's project; not played since the fix).
   column less than 128 over it (`standingTiles`); the compiler's empty-area warning (`mission_edits.mission_objects`)
   uses the same reach by levels. The panel says how many counted tiles lie outside the border the game draws, and
   that sides on tile lines make the two agree. On the tester's project the page now fills the 56.
-- **Left (KB-69).** The list's Place puts the hold area by the Snap setting and moves its group by the box's shift,
-  while the group's arrows go by whole tiles: placed with Snap off, the capture point and camera point stand off the
-  tile grid for good (the reported encoder stood 3.5 units off a tile line one way and 41 the other, where Police
-  Station has it on a tile corner), and the capture point can't be moved apart from its area.
+- **Also (KB-69, fixed the same day).** The list's Place put the hold area by the Snap setting and moved its group by
+  the box's shift, while the group's arrows go by whole tiles: placed with Snap off, the capture point and camera point
+  stood off the tile grid for good (the reported encoder 3.5 units off a tile line one way and 41 the other, where
+  Police Station has it on a tile corner), and the capture point couldn't be moved apart from its area. Now a hold
+  area is placed, moved and sized by whole tiles only (the game draws no border by halves), placed with its group as
+  its level has it, so its capture point lands on its tile corner; and its capture point, with its camera point, moves
+  by itself within the area by whole tiles (`stream_records.js holdFace`, `heldMove`; the compiler's group check
+  leaves the volume out, `compiler.stream_groups`). On the tester's project, Off the map and Place again with Snap off
+  gave a 7 by 6 box on the tile lines and the encoder on a tile corner.
 
 ### F-361: A burst off the end of a fracturing wall breaks only the columns its narrowed box meets
 **Explained** (8 December 2026: EXP-133, runs d and e, on a made wall 768 long lent to URB_Bar; the rule read from

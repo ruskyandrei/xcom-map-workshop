@@ -212,8 +212,11 @@ class CompilerTests(MissionScenes, unittest.TestCase):
         s, at = self.mission_scene()
         stream = lambda actor: dict(package='URB_Bar_CNH', level='stream', actor=PL + actor)  # noqa: E731
         volume = s['streams']['URB_Bar_CNH']['missionObjects'][4]
-        s['streams']['URB_Bar_CNH']['missionObjects'].append(dict(volume, actor=PL + 'XComCapturePointActor_0', actorClass='XComCapturePointActor',
-                                                                  kind='capturePoint', role='actor', box=None))
+        c = volume['location']
+        s['streams']['URB_Bar_CNH']['missionObjects'] += [
+            dict(volume, actor=PL + 'XComCapturePointActor_0', actorClass='XComCapturePointActor', kind='capturePoint', role='captured', box=None),
+            dict(volume, actor=PL + 'PointInSpace_4', actorClass='PointInSpace', kind='part', role='camera', box=None,
+                 location=[c[0] + 48, c[1] - 48, c[2] + 160])]
         there = at(12, 10)
         moves = [dict(target=stream('XComSpawnPoint_1'), location=at(21, 20), rotation=[0, 16384, 0]),
                  dict(target=stream('XComCapturePointVolume_0'), location=[there[0], there[1], 0.0], rotation=[0, 0, 0])]
@@ -225,11 +228,24 @@ class CompilerTests(MissionScenes, unittest.TestCase):
         self.assertEqual(got[1]['location'], at(21, 20))
         self.assertEqual(got[1]['rotation'], [0, 16384, 0])
         self.assertEqual(got[1]['old']['location'], at(20, 20))
-        # the capture point's actor stayed behind: its group was not moved as one
-        self.assertEqual(warned(report, 'mission-group-split'), ['mission-group-split'])
+        # the area moved away from its capture point: the point may move within its area by itself (8 December 2026),
+        # so no split, but it stands outside the area now
+        self.assertEqual(warned(report, 'mission-group-split'), [])
+        self.assertEqual(warned(report, 'mission-capture-outside'), ['mission-capture-outside'])
+        # the point taken along but not its camera point: its group was not moved as one
         moves.append(dict(target=stream('XComCapturePointActor_0'), location=[there[0], there[1], 0.0], rotation=[0, 0, 0]))
         spec, report = compile_project(document([dict(target=target('XComLevelActor_2'), deleted=True)] + moves), s)
+        self.assertEqual(warned(report, 'mission-group-split'), ['mission-group-split'])
+        self.assertEqual(warned(report, 'mission-capture-outside'), [])
+        moves.append(dict(target=stream('PointInSpace_4'), location=[there[0] + 48, there[1] - 48, 160.0], rotation=[0, 0, 0]))
+        spec, report = compile_project(document([dict(target=target('XComLevelActor_2'), deleted=True)] + moves), s)
         self.assertEqual(warned(report, 'mission-group-split'), [])
+        # the point and its camera moved within the area by a tile, the area where the level has it: no warning
+        within = [dict(target=stream('XComCapturePointActor_0'), location=[c[0] + 96, c[1], c[2]], rotation=[0, 0, 0]),
+                  dict(target=stream('PointInSpace_4'), location=[c[0] + 144, c[1] - 48, c[2] + 160], rotation=[0, 0, 0]),
+                  dict(target=stream('XComCapturePointVolume_0'), box=[c[0] - 48, c[1] - 48, 0, c[0] + 144, c[1] + 48, 128])]
+        _, report = compile_project(document(within), s)
+        self.assertEqual(warned(report, 'mission-group-split') + warned(report, 'mission-capture-outside'), [])
         # moved over no floor: the floor where it stands now is checked
         s['tactical']['floorTiles'] = [f for f in s['tactical']['floorTiles'] if f['tile'][:2] != [21, 20]]
         _, report = compile_project(document([dict(target=target('XComLevelActor_2'), deleted=True)] + moves), s)

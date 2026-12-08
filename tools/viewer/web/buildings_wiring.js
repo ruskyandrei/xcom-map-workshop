@@ -53,7 +53,7 @@ import { BUILDING_FLOORS_MAX, BUILDING_SAME, mapBuildingId, targetKey, tidyBuild
 import { selectionWords } from './selection.js';
 import { boxWords } from './spawns_view.js';
 import { picksWords } from './spawn_selection.js';
-import { sizedByBox } from './stream_records.js';
+import { holdFace, sizedByBox } from './stream_records.js';
 import { plural, short, text } from './dom_words.js';
 import { isStream } from './piece_records.js';
 import { BOX_EDGES, gameToView, HANDLE_PICK } from './handles.js';
@@ -63,7 +63,7 @@ import { BOX_EDGES, gameToView, HANDLE_PICK } from './handles.js';
 // nothing; buildings saved before keep theirs.
 const NEW_CURSOR_FLOORS = true;
 
-export function createBuildingsWiring({ $, boxEdit, boxEdited, boxOf, builderBounds, camera, chosenStorey, copySelection,
+export function createBuildingsWiring({ $, boxEdit, boxEdited, boxOf, builderBounds, camera, capturePointAt, chosenStorey, copySelection,
                                         deleteSelection, editChanged, editedKey, effectsShown, effectViewOnly, flashHint,
                                         floorOptions, gizmo, holdBoxWords, kindButton, lightViewOnly, missionGizmo, pick,
                                         pickZone, projectListings, projector, boxEdgeAt, rayAt, renderer, restingHint, select,
@@ -635,7 +635,8 @@ export function createBuildingsWiring({ $, boxEdit, boxEdited, boxOf, builderBou
     renderer.domElement.style.cursor = key ? 'grab' : volumeTool || pickTool ? 'crosshair' : '';
     renderer.domElement.title = !key ? '' : key === 'move' ? 'Drag to move the box over the ground'
       : volumesOn ? `${FACE_WORDS[key]}: drag to stretch the box (${faceWords(key)}; Alt for steps of 8)`
-        : spawnVolumeHandle() ? `${FACE_WORDS[key]}: drag to stretch the ${spawnVolumeHandle().record.kind === 'noSpawn' ? 'no-spawn volume' : 'hold area'} (${faceWords(key)}; Alt for steps of 8)` : `${FACE_WORDS[key]}: drag to stretch the box`;
+        : spawnVolumeHandle()?.record.kind === 'noSpawn' ? `${FACE_WORDS[key]}: drag to stretch the no-spawn volume (${faceWords(key)}; Alt for steps of 8)`
+          : spawnVolumeHandle() ? `${FACE_WORDS[key]}: drag to move the hold area's side ${key[0] === 'z' ? 'to the levels' : 'to the tile lines'}, never past its capture point` : `${FACE_WORDS[key]}: drag to stretch the box`;
   }
   // Where the pointer's ray comes nearest a line through `origin` along game axis `axis`: the coordinate on that axis.
   function alongAxis(clientX, clientY, origin, axis) {
@@ -780,17 +781,22 @@ export function createBuildingsWiring({ $, boxEdit, boxEdited, boxOf, builderBou
   function moveVolumeDrag(e) {
     const d = volumeDrag;
     if (d.kind === 'spawn') {
-      // a no-spawn volume's or hold area's side as a floor box's goes under the snap setting (faceTo: smoothly with snap
-      // off, steps of 24 at fine, the tile lines and levels at tile; Alt: steps of 8), the game reading the volume as it
-      // stands (F-125, D7), at least a quarter tile from the other; drawn live (missionDragView), one undo step at the
-      // release (spawns_wiring.js boxEdited, boxEdit)
+      // a no-spawn volume's side as a floor box's goes under the snap setting (faceTo: smoothly with snap off, steps of
+      // 24 at fine, the tile lines and levels at tile; Alt: steps of 8), the game reading the volume as it stands
+      // (F-125), at least a quarter tile from the other; a hold area's to the tile lines and levels only, a tile from
+      // the other and not past its capture point (stream_records.js holdFace: the game draws no border by halves, 8
+      // December 2026); drawn live (missionDragView), one undo step at the release (spawns_wiring.js boxEdited, boxEdit)
       const [, axis, side] = FACES.find(f => f[0] === d.key);
       const at = alongAxis(e.clientX, e.clientY, facePoint(d.before, d.key), axis);
       if (at == null || d.from == null) return;
-      const least = axis === 2 ? 16 : 24, box = [...d.before];
-      let value = faceTo(side < 0 ? d.before[axis] : d.before[axis + 3], at - d.from, axis, e.altKey, null);
-      if (side < 0) { value = Math.min(value, d.before[axis + 3] - least); box[axis] = value; }
-      else { value = Math.max(value, d.before[axis] + least); box[axis + 3] = value; }
+      const least = axis === 2 ? 16 : 24, box = [...d.before], start = side < 0 ? d.before[axis] : d.before[axis + 3];
+      let value;
+      if (sizedByBox(d.entry.record) && volumeGrid()) value = holdFace(d.before, axis, side, start + at - d.from, volumeGrid(), capturePointAt(d.entry));
+      else {
+        value = faceTo(start, at - d.from, axis, e.altKey, null);
+        value = side < 0 ? Math.min(value, d.before[axis + 3] - least) : Math.max(value, d.before[axis] + least);
+      }
+      if (side < 0) box[axis] = value; else box[axis + 3] = value;
       if (box.every((v, k) => v === d.box[k])) return;
       d.box = box;
       setMissionDragView(boxEdited(d.entry, box));

@@ -49,7 +49,8 @@ import { addFacingPointer, addPlace, addTemplate, baseEditWords, donorTemplate, 
          HOLD_TINTS, identityLines, KINDS, levelOf, makeSpawnBox, makeSpawnMarker, NEW_VOLUME, paintSpawnMarker, recordBox,
          ringSpawnMarker, shownEntries, SPAWN_COPY_KINDS, SPAWN_MARKER_SIZE, SPAWN_VALUE_KEYS, spawnEditable, spawnKey,
          spawnMoveWords, spawnNamed, spawnOverride, spawnRecords, titleOf, volumePlace } from './spawns_view.js';
-import { addedArray, addedPoint, addedRecord, arrayNumbers, movedAdded, sizedByBox, streamEntry, streamOverride } from './stream_records.js';
+import { addedArray, addedPoint, addedRecord, arrayNumbers, heldMove, isCapturePoint, movedAdded, sizedByBox, streamEntry,
+         streamOverride } from './stream_records.js';
 import { pointStages, setDestinations } from './exalt_list.js';
 import { follow, landingUsed } from './spawns.js';
 import { forget, recall, remember } from './storage.js';
@@ -140,6 +141,43 @@ export function createSpawnsWiring({ $, boxEdgeAt, camera, controls, copyPicks, 
     }
     return next;
   }
+  // A hold area's capture point (the encoder, the transmitter: stream_records.js isCapturePoint) picked alone moves by
+  // itself within its area, by whole tiles and levels, with the rest of its group but the volume (its camera point,
+  // which the script looks at and lifts the fog round: F-335); the volume's own arrows move the whole area (8 December
+  // 2026). In a level object's stream, not an added array's.
+  const capturePointIn = (stream, o) => Boolean(stream) && stream !== 'copy' && isCapturePoint(o);
+  // the box of the hold area whose capture point is `o`, as the moves `from` leave it ([x0, y0, z0, x1, y1, z1]), or null
+  function holdBoxOf(stream, o, from = missionMoves) {
+    const v = streamObjects(stream).find(x => x.group === o.group && x.role === 'volume' && sizedByBox(x));
+    const m = v ? from.get(missionKey(stream, v.actor)) : null, b = v ? recordBox(v) : null;
+    if (!b || m?.box || !m) return m?.box ?? b;
+    return b.map((val, k) => val + m.location[k % 3] - v.location[k % 3]);
+  }
+  // where a hold area's capture point stands now (the drag's, the project's, else the level's), for its sides' drags
+  // (buildings_wiring.js: a side stops at it); null for a box that holds none
+  function capturePointAt(e) {
+    const o = e?.record.group ? streamObjects(e.stream).find(x => x.group === e.record.group && isCapturePoint(x)) : null;
+    return o ? missionAt(e.stream, o) : null;
+  }
+  // The moves with capture point `o` moved by `delta` held inside its area (heldMove), with its group but the volume.
+  function movedCapture(stream, o, delta, from = missionMoves) {
+    const at = from.get(missionKey(stream, o.actor))?.location ?? o.location;
+    const d = heldMove(at, holdBoxOf(stream, o, from), delta, [TILE, TILE, LEVEL]), next = new Map(from);
+    for (const m of missionMembers(stream, o)) {
+      if (m.role === 'volume') continue;
+      const k = missionKey(stream, m.actor), entry = streamEntry(stream, m, from.get(k) ?? null, { delta: d });
+      if (entry) next.set(k, entry); else next.delete(k);
+    }
+    return next;
+  }
+  // what goes with a capture point when it moves alone, in words: ", with its camera point"
+  function withWords(stream, o) {
+    const rest = missionMembers(stream, o).filter(m => m.role !== 'volume' && m.actor !== o.actor);
+    return rest.length === 1 && rest[0].role === 'camera' ? ', with its camera point' : rest.length ? `, with ${plural(rest.length, 'part')} of its group` : '';
+  }
+  // the picked marker's drag: a capture point within its area, anything else with its group
+  const movedPicked = (e, delta) => (capturePointIn(e.stream, e.record) ? movedCapture(e.stream, e.record, delta)
+    : movedMissions(e.stream, e.record.actor, delta));
   // The moves with every marker picked moved by `delta` (game units), each group once (a mission group in the
   // selection moves whole; spawn_selection.js picks them): the gizmo's drag of several (D-1). Those that don't move (a
   // Long War patch's point, the evac, a deleted one) stay.
@@ -527,9 +565,17 @@ export function createSpawnsWiring({ $, boxEdgeAt, camera, controls, copyPicks, 
     if (!delta.some(v => Math.abs(v) > 1e-6)) return false;
     if (stream === null) return editBaseSpawn(actor, { delta }, 'Moved the spawn point · the Build moves it in place');
     if (stream === 'copy') return editSpawnCopy(actor, { delta }, 'Moved the copy');
-    const before = new Map(missionMoves), after = movedMissions(stream, actor, delta);
+    const o = streamObjects(stream).find(x => x.actor === actor), before = new Map(missionMoves);
+    if (capturePointIn(stream, o)) {
+      const after = movedCapture(stream, o, delta);
+      if (stateKeyOf(after) === stateKeyOf(before)) { flashHint('It stays in its hold area: there is no room that way'); return false; }
+      gizmo.record({ label: 'Move capture point', redo: () => setMissionMoves(after), undo: () => setMissionMoves(before) });
+      flashHint(`Moved the capture point within its hold area${withWords(stream, o)} · the Build moves it in the stream's copy`);
+      return true;
+    }
+    const after = movedMissions(stream, actor, delta);
     gizmo.record({ label: 'Move mission group', redo: () => setMissionMoves(after), undo: () => setMissionMoves(before) });
-    const o = streamObjects(stream).find(x => x.actor === actor), n = o ? missionMembers(stream, o).length : 1;
+    const n = o ? missionMembers(stream, o).length : 1;
     flashHint(`Moved ${n > 1 ? `the group of ${n}` : 'the mission object'} · the Build moves ${n > 1 ? 'them' : 'it'} in the stream's copy`);
     return true;
   }
@@ -779,14 +825,19 @@ export function createSpawnsWiring({ $, boxEdgeAt, camera, controls, copyPicks, 
     else {
       const d = moved.location.map((v, i) => v - o.location[i]);
       const levels = Math.abs(Math.round(d[2] / LEVEL));
-      line('', `Moved ${Math.round(Math.hypot(d[0], d[1]) / TILE)} tiles across${levels ? ` and ${levels} ${levels === 1 ? 'level' : 'levels'} ${d[2] > 0 ? 'up' : 'down'}` : ''} from where ${e.layer === 'donor' ? 'its stream' : 'the original map'} has it${n > 1 ? ', with its group' : ''}: the Build moves ${n > 1 ? 'them' : 'it'} in the variant's copy of ${e.stream}.`);
+      const alone = capturePointIn(e.stream, o);      // (its group's other parts said where they are by their own panels)
+      line('', `Moved ${Math.round(Math.hypot(d[0], d[1]) / TILE)} tiles across${levels ? ` and ${levels} ${levels === 1 ? 'level' : 'levels'} ${d[2] > 0 ? 'up' : 'down'}` : ''} from where ${e.layer === 'donor' ? 'its stream' : 'the original map'} has it${n > 1 && !alone ? ', with its group' : ''}: the Build moves ${n > 1 && !alone ? 'them' : 'it'} in the variant's copy of ${e.stream}.`);
     }
     if (movable) {
       // a stream's copy replaces it in every record that streams it (keyed by the source package): name them all
       const using = streamMissions(e.stream);
       if (using.length > 1) line('', `The Build moves it for every mission of the variant that streams ${e.stream}: ${using.join(', ')}.`);
     }
-    if (movable && projectsAvailable() && spawnMovable(e)) line('', `Drag the arrows to move it${n > 1 ? ` with its group (${n} parts)` : ''} by whole tiles and levels${sizedByBox(o) ? ', and its white handles to stretch a side in the Snap setting\'s steps (Alt: a side in steps of 8)' : ''}; Ctrl+Z undoes.`).className = 'how';
+    // (a hold area moves and sizes by whole tiles only, its capture point within it: 8 December 2026)
+    if (movable && projectsAvailable() && spawnMovable(e)) {
+      line('', capturePointIn(e.stream, o) ? `Drag the arrows to move it within its hold area${withWords(e.stream, o)}, by whole tiles and levels; the hold area's own arrows (click inside its box) move the whole area; Ctrl+Z undoes.`
+        : `Drag the arrows to move it${n > 1 ? ` with its group (${n} parts)` : ''} by whole tiles and levels${sizedByBox(o) ? ', and its white handles to move a side to the tile lines (its top and bottom to the levels)' : ''}; Ctrl+Z undoes.`).className = 'how';
+    }
     // (an EXALT level's part: its section, exalt_wiring.js: a hold area's values, an array's number and set, a point's
     // wave sets, the evac's landing)
     if (exaltPart(e, exaltStreams(data))) exaltSection(e, line);
@@ -952,7 +1003,8 @@ export function createSpawnsWiring({ $, boxEdgeAt, camera, controls, copyPicks, 
     at: () => { const e = missionGizmoWanted() ? spawnEntry(pickedSpawn) : null; return e ? gameToView(spawnAt(e)) : null; },
     modes: () => (pickedTurns() && !several() ? ['translate', 'rotate'] : ['translate']),
     what: () => (several() ? 'the markers picked move as one by whole tiles'
-      : ['stream', 'donor'].includes(spawnEntry(pickedSpawn)?.layer) ? 'a mission object moves with its group by whole tiles' : 'a spawn point stands on a tile'),
+      : capturePointIn(spawnEntry(pickedSpawn)?.stream, spawnEntry(pickedSpawn)?.record) ? 'a capture point moves within its hold area by whole tiles'
+        : ['stream', 'donor'].includes(spawnEntry(pickedSpawn)?.layer) ? 'a mission object moves with its group by whole tiles' : 'a spawn point stands on a tile'),
     noTurn: 'A pod\'s or Meld point\'s facing aims nothing, and a mission\'s object isn\'t turned: only a drop-in point turns ([ and ] turn the picked drop-in points)',
     noCopy: () => {
       const e = spawnEntry(pickedSpawn);
@@ -963,7 +1015,7 @@ export function createSpawnsWiring({ $, boxEdgeAt, camera, controls, copyPicks, 
     },
     preview: change => {
       const e = spawnEntry(pickedSpawn);
-      setMissionDragView(change?.move && e ? (several() ? movedPicks(change.move) : movedMissions(e.stream, e.record.actor, change.move)) : null);
+      setMissionDragView(change?.move && e ? (several() ? movedPicks(change.move) : movedPicked(e, change.move)) : null);
       placeStreamRoots(); refreshSpawnMarkers();
     },
     commit: change => {
@@ -1216,7 +1268,7 @@ export function createSpawnsWiring({ $, boxEdgeAt, camera, controls, copyPicks, 
     const moved = movedMissions(stream, actor, delta, from);
     return box ? editedLevel(stream, actor, { box }, moved) : moved;
   }
-  return { addedTemplateOf, arrayTemplate, baseSpawnOf, bombHelperFix, boxEdit, boxEdited, copySpawn, spawnClip, deleteSpawn,
+  return { addedTemplateOf, arrayTemplate, baseSpawnOf, bombHelperFix, boxEdit, boxEdited, capturePointAt, copySpawn, spawnClip, deleteSpawn,
            deletedMoves, editBaseSpawn, editedCopies, editLevel, levelArray, levelPoint, mirrorSpawn, movedPicks, movePicks, pickSpawns,
            placedLevel, placeHit,
            placeClips, sequenceNow, shownSpawns, stateKeyOf,
