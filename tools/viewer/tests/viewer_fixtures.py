@@ -7,7 +7,9 @@ is fixtures.py). The records more than one suite shares come from their one home
   ManagerInstalls with the manager's and the packs' helpers), with the records and config lines they hold;
 - the stand-in for build.py the build runner's and the queue's tests start (STANDIN);
 - a scene of one piece (scene); the configured install's effects (INSTALL, records); a prefab and a server with a
-  prefab library (prefab, PrefabServer); a picture's bytes (png); a tiny package (tiny_package)."""
+  prefab library (prefab, PrefabServer); a picture's bytes (png); a tiny package (tiny_package);
+- a map of the library of imported maps (library_map, library_record) and a map package made from nothing, with a
+  texture in a cache of its own (made_up_map)."""
 from functools import partial
 import hashlib
 import io
@@ -466,6 +468,31 @@ def library_map(library, name, records=(), landing=(), minimods=(), data=b'map',
                sha256=hashlib.sha256(data).hexdigest(), licensee=64, **more)
     (folder / map_sources.MAP_FILE).write_text(json.dumps(doc, indent=1) + '\n', encoding='utf-8', newline='\n')
     return folder
+
+
+def made_up_map(licensee=64, cache=None, mips=(b'A' * 16, b'B' * 4), size=4):
+    """A map package made from nothing (shared_fixtures.made_up_package): its world and level, and with `cache` one
+    Texture2D whose mips lie in that texture cache (its TextureFileCacheName), each mip's bytes from `mips` (None: an
+    entry with no data, as Enemy Unknown's cook left its top mips), the first `size` texels wide, laid out as the
+    cooked maps' textures are (a net index, the cache's name, None, then an empty source art, the mips' bulk records
+    with their sizes, a GUID). `licensee` 59 makes it Enemy Unknown's. (the package's bytes, the cache's)."""
+    from shared_fixtures import made_up_package
+    names = ('TextureFileCacheName', 'NameProperty') + ((cache,) if cache else ())
+    objects = [('World', 'TheWorld', 0), ('Level', 'PersistentLevel', 1)] + ([('Texture2D', 'Wall_Diff', 1)] if cache else [])
+    index = made_up_package([o + (b'',) for o in objects], extra_names=names)[1]['index']
+    none = struct.pack('<ii', 0, 0)
+    bodies, tfc = [struct.pack('<i', 0) + none, struct.pack('<i', 0) + none + struct.pack('<ii', 0, 0)], b''
+    if cache:
+        tag = struct.pack('<6i', index['TextureFileCacheName'], 0, index['NameProperty'], 0, 8, 0) + struct.pack('<ii', index[cache], 0)
+        native = struct.pack('<4i', 0, 0, 0, 0) + struct.pack('<i', len(mips))
+        for k, mip in enumerate(mips):
+            record = struct.pack('<4i', 0x21, 0, -1, -1) if mip is None else struct.pack('<4i', 1, len(mip), len(mip), len(tfc))
+            native += record + struct.pack('<2i', size >> k, size >> k)
+            tfc += mip or b''
+        bodies.append(struct.pack('<i', 0) + tag + none + native + bytes(16))
+    data = bytearray(made_up_package([o + (b,) for o, b in zip(objects, bodies)], extra_names=names)[0])
+    struct.pack_into('<H', data, 6, licensee)
+    return bytes(data), tfc
 
 
 def library_record(name, mission='eMission_Abduction', streams=('CIN_DropshipIntros',), display=None):

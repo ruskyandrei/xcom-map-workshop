@@ -12,6 +12,9 @@ Statuses:
 
 ## Open now
 
+- F-359 (8 December, two baked Builds read offline): with URB_FastFood's `StaticMeshActor_0` moved, the relight
+  fails on `StaticMeshActor_134.StaticMeshComponent_607` (numpy's zero-size maximum) and leaves it with its bake; the
+  Build goes on (KB-67). Not traced.
 - F-357 (7 December, a play of a quick build of a generated map, then its tiles read offline and a hidden run): a
   backdrop fence copied onto a ledge with Blocks walking on let soldiers stand in it and walk across it. Its mesh has
   a BodySetup with no collision element, so no sweep of the game's meets it, while the Build's own tile model calls
@@ -524,6 +527,21 @@ Statuses:
 ### F-03: Paint per object
 **Verified** (EXP-05 run 5).
 - Fix: set `TintColor` and call `UpdateTintColor()` on both the car and its glass.
+
+### F-359: A baked Build's relight fails on one URB_FastFood piece near a moved piece, which keeps its bake
+**Open** (8 December 2026: the import map plan's checks on a test server, two baked Builds read offline; not played,
+the cause not traced).
+- **Seen.** A project on URB_FastFood with `StaticMeshActor_0` moved 96 units east, built with its lighting: the
+  relight relit 23 pieces, kept 94 as they were, and skipped 3. Two of the skipped are the moved piece's own old
+  components ("the edit removes it"); the third, `StaticMeshActor_134.StaticMeshComponent_607`, is marked failed with
+  numpy's "zero-size array to reduction operation maximum which has no identity". The Build goes on and that piece
+  keeps the map's own bake.
+- **Not the import.** The same project on a built Fast Food imported into the library of imported maps (its
+  lightmaps already inside it) gives the same report, piece for piece.
+- **Not F-292.** That one was a minimum in the copy step's `extra_lights`, for a copy covering no texel of its
+  lightmap, which the relight already leaves out as `Excluded`; this is a maximum inside the relight's worker for a
+  piece of the map itself.
+- **Reach.** What it costs is that piece's light: a shadow the moved piece cast on it, or now casts, stays as it was.
 
 ### F-252: A grown grid reached into the map's camera blocking volumes, and the camera turned straight down in them
 **Verified** (28 November 2026, a report on Act1_IntroLevel: the battle's camera often turned to look straight down,

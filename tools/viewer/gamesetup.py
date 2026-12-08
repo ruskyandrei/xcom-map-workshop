@@ -86,15 +86,21 @@ if ($dialog.ShowDialog($owner) -eq [System.Windows.Forms.DialogResult]::OK) { [C
 '''
 
 
-def browse(start=None):
-    """A Windows folder dialog on this computer (Windows PowerShell, always there): the folder chosen, or None."""
-    if sys.platform != 'win32': raise ProjectError(404, 'The folder dialog is Windows only: type the folder instead.')
+def windows_dialog(script, start=None, refusal='The folder dialog is Windows only: type the folder instead.'):
+    """A Windows dialog on this computer, `script` run by Windows PowerShell (always there) with the folder to start
+    in as $env:WORKSHOP_START: what it writes (the folder or file chosen), or None. The import's file dialog
+    (map_import.py) takes it too."""
+    if sys.platform != 'win32': raise ProjectError(404, refusal)
     powershell = Path(os.environ.get('SystemRoot', r'C:\Windows')) / 'System32' / 'WindowsPowerShell' / 'v1.0' / 'powershell.exe'
     env = dict(os.environ, WORKSHOP_START=str(start or ''))
-    out = subprocess.run([str(powershell), '-NoProfile', '-STA', '-ExecutionPolicy', 'Bypass', '-Command', BROWSE],
+    out = subprocess.run([str(powershell), '-NoProfile', '-STA', '-ExecutionPolicy', 'Bypass', '-Command', script],
                          capture_output=True, text=True, env=env, creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0))
-    folder = out.stdout.strip()
-    return folder or None
+    return out.stdout.strip() or None
+
+
+def browse(start=None):
+    """A Windows folder dialog on this computer: the folder chosen, or None."""
+    return windows_dialog(BROWSE, start)
 
 
 class GameSetup:

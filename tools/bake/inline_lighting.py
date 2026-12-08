@@ -122,9 +122,11 @@ def texture_data(p, index, cache_bytes, base, name_index):
     return bytes(out), moved
 
 
-def inline(src, dst, cache=None, tfc=None, echo=print):
+def inline(src, dst, cache=None, tfc=None, echo=print, classes=None):
     """dst: the map `src` with every texture that names the cache `cache` (default <map>_Lighting) holding its mips
-    inline (see the module notes). Returns {textures, mips, bytes, cache, sha256}."""
+    inline (see the module notes). `classes`: the texture classes taken (default the lightmaps',
+    lightmap_fields.TEXTURE_CLASSES; an imported map's own cache moves its plain Texture2Ds too, laid out as a
+    ShadowMapTexture2D is: tools/viewer/map_import.py). Returns {textures, mips, bytes, cache, sha256}."""
     src, dst = Path(src), Path(dst)
     cache = cache or f'{src.stem}_Lighting'
     tfc = Path(tfc) if tfc else src.parent / f'{cache}.tfc'
@@ -132,7 +134,7 @@ def inline(src, dst, cache=None, tfc=None, echo=print):
     if p.header['lic'] != 64: raise InlineError('EW licensee-64 maps only')
     chosen = []
     for k in range(1, len(p.exports) + 1):
-        if p.cls(k) not in lightmap_fields.TEXTURE_CLASSES: continue
+        if p.cls(k) not in (classes or lightmap_fields.TEXTURE_CLASSES): continue
         if (p.effective(k, 'TextureFileCacheName') or '').lower() == cache.lower(): chosen.append(k)
     if not chosen:
         raise NotNamed(f'no texture of {src.name} names the cache {cache}')
@@ -189,7 +191,8 @@ def check(dst, chosen, source, cache_bytes):
         if mips_of(q, k) != mips_of(source, j, cache_bytes): raise InlineError(f'{name}: its mips differ from the source\'s')
         for prop in ('SizeX', 'SizeY', 'Format', 'MipTailBaseIdx'):
             if q.effective(k, prop) != source.effective(j, prop): raise InlineError(f'{name}: {prop} changed')
-        lightmap_fields.texture_fields(q, k)          # the audit reader's own checks
+        if q.cls(k) in lightmap_fields.TEXTURE_CLASSES:
+            lightmap_fields.texture_fields(q, k)      # the audit reader's own checks (a lightmap's or shadow map's)
     return True
 
 

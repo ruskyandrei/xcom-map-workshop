@@ -195,12 +195,13 @@ class Handler(SimpleHTTPRequestHandler):
 
     def __init__(self, *args, catalogue=None, projects=None, builds=None, exports=None, player=None, live=None,
                  setup=None, library=None, prefabs=None, prefab_tests=None, precache=None, queue=None, reports=None,
-                 imported=None, **kwargs):
+                 imported=None, imports=None, **kwargs):
         # what a change of the game install replaces (gamesetup.py) is read from `live` on each request, since a
         # kept-alive connection outlives it
         self.live = live or Live(catalogue, exports, player, library)
         self.projects = projects
         self.imported = imported    # the library of imported maps' folder (map_sources.py), or None
+        self.imports = imports      # the import's routes (map_import.Imports), or None
         self.prefabs = prefabs
         self.prefab_tests = prefab_tests
         self.precache = precache
@@ -590,6 +591,32 @@ class Handler(SimpleHTTPRequestHandler):
             else: raise ProjectError(405, 'Not allowed.')
         except ProjectError as error:
             self.send_json(error.status, dict(error=error.message, **error.extra))
+        finally:
+            self.drain_body()
+        return True
+
+    # Import a map (map_import.py): POST /maps/import/browse opens a file dialog on this computer ({file} or {file:
+    # null}); POST /maps/import/read {file} says what the import step shows, changing nothing; POST /maps/import {file,
+    # name, label, missions} copies the map into the library of imported maps and lists it ({map, notes, folder});
+    # POST /maps/<id>/remove takes a library map out ({name, kept, projects: the projects on it}).
+    def handle_imports(self, method):
+        parts = urlsplit(self.path).path.strip('/').split('/')
+        if not (parts == ['maps', 'import'] or (len(parts) == 3 and parts[:2] == ['maps', 'import'] and parts[2] in ('browse', 'read'))
+                or (len(parts) == 3 and parts[0] == 'maps' and parts[2] == 'remove')):
+            return False
+        self.body_read = False
+        try:
+            if self.imports is None: raise ProjectError(404, 'This server imports no maps.')
+            if method != 'POST': raise ProjectError(405, 'Not allowed.')
+            if not self.same_origin(): raise ProjectError(403, 'Changes are only accepted from the viewer itself.')
+            if parts[-1] == 'browse': self.send_json(200, self.imports.browse())
+            elif parts[-1] == 'read': self.send_json(200, self.imports.read(self.body_json()))
+            elif parts == ['maps', 'import']: self.send_json(200, self.imports.start(self.body_json()))
+            else: self.send_json(200, self.imports.remove(unquote(parts[1])))
+        except ProjectError as error:
+            self.send_json(error.status, dict(error=error.message, **error.extra))
+        except OSError as error:
+            self.send_json(500, dict(error=f'The map could not be imported: {error.strerror or error}', code='import-storage'))
         finally:
             self.drain_body()
         return True
@@ -1183,7 +1210,7 @@ class Handler(SimpleHTTPRequestHandler):
     def do_POST(self): self.answer('POST', self.route_POST)
 
     def route_POST(self):
-        if not any(handle('POST') for handle in (self.handle_map, self.handle_generated, self.handle_play, self.handle_squad, self.handle_manager, self.handle_queue, self.handle_setup, self.handle_precache, self.handle_library, self.handle_prefabs, self.handle_prefab_tests, self.handle_log, self.handle_project)): self.send_error(405)
+        if not any(handle('POST') for handle in (self.handle_imports, self.handle_map, self.handle_generated, self.handle_play, self.handle_squad, self.handle_manager, self.handle_queue, self.handle_setup, self.handle_precache, self.handle_library, self.handle_prefabs, self.handle_prefab_tests, self.handle_log, self.handle_project)): self.send_error(405)
 
     def do_DELETE(self): self.answer('DELETE', self.route_DELETE)
 
@@ -1428,7 +1455,8 @@ def serve_cache(args, ap, server, exact):
         projects = ProjectStore(args.projects or settings['projects'])
         prefabs = PrefabStore(args.prefabs or (args.projects.parent / 'prefabs' if args.projects else settings['prefabs']))
         # the library of imported maps (map_sources.py): beside the projects, as the prefabs
-        imported = Path(args.imported or (args.projects.parent / IMPORTED_FOLDER if args.projects else settings['imported']))
+        # (whole, as the page shows it and a Build is given it)
+        imported = Path(args.imported or (args.projects.parent / IMPORTED_FOLDER if args.projects else settings['imported'])).absolute()
     except (OSError,ValueError) as error:ap.error(f"Settings: {error}")
     # Build finds a project's export by its map and hash under the cache root (one exact generation's is two up).
     cache_root = args.scene.parent.parent if exact else args.scene
@@ -1478,6 +1506,9 @@ def serve_cache(args, ap, server, exact):
     projects.names = outputnames.Service(projects, builds.output, lambda: [
         (game_install(live.player.settings)[0], 'the game install'),
         (live.player.target()[0], 'the install Play in game uses')], imported=imported)
+    # Import a map (map_import.py): into the library, the map listed at once in the live catalogue
+    import map_import
+    imports = None if exact else map_import.Imports(live, imported, projects)
 
     def configure(new_settings):
         """Another game install chosen in the page: its maps listed (the exported ones kept), Play in game
@@ -1517,7 +1548,7 @@ def serve_cache(args, ap, server, exact):
                          reveal_with=explorer if sys.platform == 'win32' else None) if editor_log.LOG else None
     server.RequestHandlerClass = partial(Handler, live=live, projects=projects, builds=builds, setup=setup,
                                          prefabs=prefabs, prefab_tests=prefab_tests, precache=precache, queue=queue,
-                                         reports=reports, imported=imported)
+                                         reports=reports, imported=imported, imports=imports)
     # the port is this server's: an earlier server's builds proved gone (or kept as busy until they are) and its
     # package swaps settled before any request can build (builds.py recover); a server that could not bind has
     # started nothing

@@ -370,3 +370,14 @@ line, and its finding in the [findings register](research/findings-register.md) 
 - **Cause.** The piece's mesh has a collision body with nothing in it, so the game's walking test never meets it; the
   Build's own tile model counts it as filling its tiles.
 - **Finding.** F-357.
+
+### KB-67: A baked Build can leave one piece near an edit with its old light
+
+- **What happens.** The Build's log says `skipped <piece>: ValueError: zero-size array to reduction operation maximum
+  which has no identity` in its light stage, and the Build goes on. That piece keeps the light the map had: a shadow
+  the edit should add to it or take from it is not there. Met on URB_FastFood with `StaticMeshActor_0` moved
+  (`StaticMeshActor_134`'s component), on the game's map and on a built Fast Food imported alike.
+- **Since.** Seen on 8 December 2026; how long it has been so is not known.
+- **Workaround.** None in the editor.
+- **Cause.** Not traced: numpy reduces an empty array inside the relight's work on that one piece.
+- **Finding.** [F-359](research/findings-register.md).
