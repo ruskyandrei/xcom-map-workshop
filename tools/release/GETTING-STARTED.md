@@ -59,7 +59,14 @@ checks, if something seems wrong.
 
 ## New in this version
 
-Each of these has its own section in the user guide, with pictures.
+Each of these has its own section in the user guide, most with pictures.
+
+New in 0.9.1:
+- **Import a map** (Import… at the foot of the Open window's Maps side): a map pack's map, a converted Enemy Unknown
+  map or a map you built, copied into your imported maps and then opened, built and played like a map of the game.
+- **Imported maps lend their pieces** to every other map, in the Add panel's All maps, tagged Imported.
+- **Hold areas by whole tiles:** a data recovery's hold areas keep to the tile lines whatever the Snap setting says,
+  fill the tiles the game counts, and their capture point moves by itself within its area.
 
 New in 0.9.0:
 - **Size** (H): a piece made longer, wider, taller or smaller with white handles on its faces, and a ladder made

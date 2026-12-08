@@ -133,6 +133,7 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
           <li><a href="#viewoptions">View options</a></li>
           <li><a href="#game-look">The Game look</a></li>
           <li><a href="#maps">Open window: maps</a></li>
+          <li><a href="#import-map">Importing a map</a></li>
         </ol>
       </li>
       <li class="part"><a href="#pieces">Pieces</a>
@@ -991,6 +992,34 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
   <li data-n="8"><b>Open</b> (or double-click a map, or <kbd>Enter</kbd>). <kbd>Esc</kbd> closes the window.</li>
 </ol>
 
+<h3 id="import-map">Importing a map</h3>
+<p>A map that isn't in your install, such as a map from someone's map pack, an Enemy Unknown map converted for Enemy
+  Within, or a map you built, comes in with <b class="ui">Import…</b> at the left of the map browser's foot. Pick its
+  <code>.upk</code> file (several can be picked at once). Before anything is copied, the <b>Import a map</b> step shows
+  what the editor read:</p>
+<ul>
+  <li><b>Name:</b> the package's own. You type another only when that one is taken, and the step says why.</li>
+  <li><b>Shown as:</b> its name in the map browser.</li>
+  <li><b>Missions:</b> ticked from the map's records found beside the file and then fixed. Where none were found,
+    tick the missions it should serve yourself (each tick's tip says what that mission needs).</li>
+  <li><b>Found beside it:</b> what came with the file. That can be its records (from a map pack's ini, a build's
+    folder or the game's config files), its landing, its textures and its streamed levels.</li>
+  <li><b>Notes</b> on anything the editor would treat differently, such as an Enemy Unknown map that was not
+    converted.</li>
+</ul>
+<p><b class="ui">Import</b> copies the map into your imported maps (<a href="#files">Where things are</a>), and nothing
+  goes into the game. The map is listed at once with an <b>imported</b> tag by its name, under its missions and under
+  the <b>Imported</b> chip, and is read from the file the first time you open it, as a game map is. Of several files
+  picked together, those that need nothing from you are imported without the step, and one line tells of them all.</p>
+<p>A project on an imported map is edited, built, played (<a href="#play">Play in game</a>), installed for campaigns
+  and packed like one on a game map. In a campaign install it always goes in beside the game's maps (Additional), since
+  there is no game map for it to replace. <b class="ui">Play in game</b> also plays an imported map by itself, with no
+  project. Its pieces join <a href="#add-all">All maps</a> for every other map.</p>
+<p><b class="ui">Remove…</b> takes the chosen imported map out of the list (not the open one). It first names the
+  projects on that map and the projects and prefabs that place its pieces. Those still open and show the pieces, but a
+  Build leaves each such piece out with a message until the map is imported again. The removed map's folder is kept
+  aside, and importing the same file again brings it all back.</p>
+
 <h2 id="pieces">Pieces</h2>
 <p class="partintro">Selecting pieces, changing them, adding more, drawing your own, and saving sets of them as prefabs.</p>
 
@@ -1491,6 +1520,11 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
   where it stands.</p>
 <p><b>Effects, sounds and lens flares</b> of the other maps are listed here too, under their own kinds in the Kind
   menu: <a href="#effects-other">Effects from other maps</a>.</p>
+<p><b>Imported maps</b> (<a href="#import-map">Importing a map</a>) lend their pieces too. A piece that only an
+  imported map has carries an <b>Imported</b> tag, and its line names that map; the filter finds it by the map's name.
+  A map just imported is listed in the background ("Listing the pieces of …"). An Enemy Unknown map that was not
+  converted for Enemy Within lends nothing. If the foot says the maps have changed since they were read, click
+  <b class="ui">Read them again</b>.</p>
 
 <h3 id="made">Walls, rooms, floors, roofs and ground you draw</h3>
 <p>The game's pieces come in the sizes its maps happen to have, which the <a href="#size">Size tool</a> stretches.
@@ -4045,11 +4079,12 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
   <section>
     <h3>Maps and pieces</h3>
     <ul>
-      <li><b>A new map starts from one of the game's.</b> <a href="#clearmap">Clear map</a> empties it, and you
+      <li><b>A new map starts from one of the game's,</b> or from a map you <a href="#import-map">imported</a>.
+        <a href="#clearmap">Clear map</a> empties it, and you
         build on its light and landing; its <a href="#time-of-day">time of day, sky</a>, <a href="#fog-colour">fog and
         colour</a> can be changed in Map settings.</li>
-      <li><b>Only the game's own models, materials and sounds.</b> Any piece of any map in your install can be
-        placed, and <a href="#made">walls, floors, roofs and ground you draw</a> take the look of the game's, but you
+      <li><b>Only the game's own models, materials and sounds.</b> Any piece of any map in your install, or of a map
+        you imported, can be placed, and <a href="#made">walls, floors, roofs and ground you draw</a> take the look of the game's, but you
         can't import your own models, textures or sounds.</li>
       <li><b>The game's pieces are moved, turned, <a href="#size">sized</a> and <a href="#mirror">mirrored</a>, not
         reshaped,</b> and a piece's material or colour can't be changed. What you draw yourself is sized and shaped by
@@ -4183,8 +4218,19 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
 </ul>
 
 <h2 id="new">New in this version</h2>
-<p>What has been added since version 0.4.1, each with the section that explains it: first what 0.9.0 adds, then
-  0.8.3, 0.8.2, 0.8.1, 0.8.0, 0.7.2, 0.7.1, 0.7.0, 0.6.0, 0.5.3, 0.5.2, 0.5.1 and 0.5.0.</p>
+<p>What has been added since version 0.4.1, each with the section that explains it: first what 0.9.1 adds, then
+  0.9.0, 0.8.3, 0.8.2, 0.8.1, 0.8.0, 0.7.2, 0.7.1, 0.7.0, 0.6.0, 0.5.3, 0.5.2, 0.5.1 and 0.5.0.</p>
+<table class="wrapfirst">
+  <tr><th>New in 0.9.1</th><th>What it is</th></tr>
+  <tr><td><a href="#import-map">Importing a map</a></td><td>A map package from outside your install (a map pack's
+    map, a converted Enemy Unknown map, one you built) brought in with Import… in the Open window, then opened, built
+    and played like a game map.</td></tr>
+  <tr><td><a href="#add-all">Imported maps lend their pieces</a></td><td>An imported map's pieces in All maps, tagged
+    Imported, to place in any map.</td></tr>
+  <tr><td><a href="#exalt">Hold areas by whole tiles</a></td><td>A data recovery's hold areas placed and sized on the
+    tile lines whatever the Snap setting says, their filled tiles the ones the game counts, and the capture point moved
+    by itself within its area.</td></tr>
+</table>
 <table class="wrapfirst">
   <tr><th>New in 0.9.0</th><th>What it is</th></tr>
   <tr><td><a href="#size">Size</a></td><td>A piece made longer, wider, taller or smaller with white handles on its
@@ -4428,6 +4474,7 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
   <tr><td>Prefabs</td><td>Beside the projects by default, or the folder chosen in <code>settings.json</code> (one <code>.json</code> file each)</td></tr>
   <tr><td>Builds</td><td><code>&lt;editor folder&gt;\builds\</code></td></tr>
   <tr><td>Map packs</td><td><code>&lt;editor folder&gt;\builds\Map packs\</code> (the zips); what the editor remembers of each pack in <code>&lt;editor folder&gt;\projects\packs\</code></td></tr>
+  <tr><td>Imported maps</td><td>Beside the projects by default, in <code>Imported maps\</code> (one folder a map; a removed map is kept in its <code>.workshop\deleted\</code>)</td></tr>
   <tr><td>Map pictures</td><td>With the projects, in their <code>.workshop</code> folder</td></tr>
   <tr><td>Opened maps</td><td><code>Documents\XCOM Map Workshop\cache\</code> (safe to delete: maps are read again when opened)</td></tr>
   <tr><td>Build logs</td><td><code>&lt;editor folder&gt;\builds\.work\&lt;variant&gt;-&lt;time&gt;\logs\</code></td></tr>
