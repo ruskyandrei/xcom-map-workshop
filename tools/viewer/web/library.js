@@ -345,7 +345,7 @@ export function createLibraryBrowser({ els, mapName, pixelRatio, template, paint
     remember(VIEW, JSON.stringify({ sort: els.sort.value, placeable: els.placeable.checked, elsewhere: els.elsewhere.checked }));
     shown = filtered();
     draw();
-    const stale = status?.stale ? ` · the game's maps have changed since they were read`
+    const stale = status?.stale ? ` · the game's maps or your imported maps have changed since they were read`
       : index && !index.floorKinds ? ' · read the maps again to list their floors' : '';
     const mapCount = shown.filter(e => e.library || e.missing).length, recipeCount = shown.length - mapCount;
     const counts = [];

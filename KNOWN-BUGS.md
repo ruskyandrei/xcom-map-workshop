@@ -371,6 +371,18 @@ line, and its finding in the [findings register](research/findings-register.md) 
   Build's own tile model counts it as filling its tiles.
 - **Finding.** F-357.
 
+### KB-68: A map imported while All maps is reading the maps lends nothing until they are read again
+
+- **What happens.** A map imported while the Add panel's All maps is reading the maps (its first reading, or Read
+  them again) is not listed there when the reading ends: its pieces don't show, and the panel's foot says the maps
+  have changed since they were read.
+- **Since.** The version after 0.9.0, where imported maps lend their pieces.
+- **Workaround.** Click **Read them again** in All maps' foot once the reading has ended.
+- **Cause.** An import lists the new map's pieces by a scan of it alone, started only when no scan runs
+  (`library.LibraryRunner.merge`); the scan running took the maps it reads when it began.
+- **Finding.** None: the import map lending plan's L1, where an import that meets a running scan leaves the index to
+  say it is out of date, the plan's fallback.
+
 ### KB-67: A baked Build can leave one piece near an edit with its old light
 
 - **What happens.** The Build's log says `skipped <piece>: ValueError: zero-size array to reduction operation maximum

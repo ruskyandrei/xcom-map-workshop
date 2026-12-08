@@ -81,12 +81,27 @@ game's own), what was found beside it (records, landing, textures, streamed leve
 into the library of imported maps (the `imported` setting, by default `Imported maps` beside the projects; one folder
 a map with its `map.json`), its own texture caches put inside it and its own copies (a landing copy, a build's stream
 copies) named for it, and listed at once under the **Imported** chip with an `imported` tag; it is prepared on its
-first open like any map. **Remove…** asks first, naming the projects on the map, and keeps the folder in the
-library's `.workshop\deleted`. A project on an imported map builds and plays as one on a game map does: its Build makes
+first open like any map. **Remove…** asks first, naming the projects on the map and the projects and prefabs that
+place pieces of it (`GET /maps/<id>/uses.json`), and keeps the folder in the library's `.workshop\deleted`. A project on an imported map builds and plays as one on a game map does: its Build makes
 its landing copy from the map's own and ships the streams the install lacks under the variant's names, its records go
 after the game's map records (always beside: there is nothing of the game's to replace), and **Play in game** with no
-project open plays the imported map itself under play names, taken out again when the game closes. An imported map
-lends no pieces to other maps (the Add panel's All maps lists the install's).
+project open plays the imported map itself under play names, taken out again when the game closes.
+
+**Imported maps lend their pieces** ([`library.py`](library.py) `donors`, `merge_donor`, `drop_donor`; the import map
+lending plan). A map of the library is a donor of the Add panel's All maps after the install's maps: one of Enemy
+Within's format, or of Enemy Unknown's that was converted for Enemy Within (one the import found unconverted, which
+would draw wrong, lends nothing: its `map.json` says `unconverted`). A map of Enemy Unknown's format is read with the
+base game's script packages, and a piece of it that saves what Enemy Within's classes lack is listed as one that can't
+be placed (`transplant.undeclared`; the floor component's old list, which Enemy Within's loader skips, is let through).
+A game map's copy of a piece is always the one it is brought from; a piece only imported maps place is tagged
+**Imported** in All maps, its map named by its label. An import scans the new map alone and merges it into the index
+in the background (the panel follows it as it follows a scan); a removal takes the map and the pieces only it placed
+out of the index at once (each imported map's scan is kept beside the index for that, in `library\imported\`). A
+project placing a piece of a map that was removed still opens and shows it; its Build leaves the piece out
+(`donor-missing`: "neither the game install nor your imported maps have a map ...") until the map is imported again,
+and a different file under the name is `donor-changed`. The Build gives the compiler's library and the transplanter
+the library of imported maps (`build.py`, `transplant.py --imported`), and so do a prefab's test and the cache filled
+ahead.
 
 **Export on first open.** A map not exported yet is exported the first time it is opened ([`exports.py`](exports.py)):
 the server runs `viewer.py export <package> --scope map` in the background into the cache it serves, one map at a

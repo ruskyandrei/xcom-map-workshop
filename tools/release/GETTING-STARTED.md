@@ -198,7 +198,8 @@ recipes in your install and warns about any it can't load. After scanning **All 
    type. The first time you open a map, the editor reads it from the game, which takes about half a minute.
    A map from elsewhere (a converted map, a map pack's, one you built) comes in with **Import…** at the foot of the
    map browser: it is copied into your imported maps, listed under **Imported**, and then opened, built and played
-   like a map of the game. Nothing goes into the game until a project on it is built or played.
+   like a map of the game. Its pieces join the Add panel's **All maps**, tagged **Imported**, to place in any map.
+   Nothing goes into the game until a project on it is built or played.
 2. **Edit:**
    - **Select:** click a piece (Ctrl or Shift+click adds to the selection).
    - **Move or turn:** G moves, R rotates; drag the arrows or rings. With Snap at 96, cars, doors, ladders, vans
@@ -310,8 +311,10 @@ records are out of rotation.
   or changed light's old pool stays on the floor and walls, and a new light has no pool of its own.
 - **The test squad on plain Enemy Within** holds soldiers only (no MECs or SHIVs).
 - **Projects may not open in the next version.** Keep your builds: those play regardless.
-- **An imported map lends no pieces.** The Add panel's All maps lists your install's maps; copy a piece of an
-  imported map within that map.
+- **Removing an imported map leaves its pieces out of builds.** Projects and prefabs that place its pieces still
+  open and show them, but a Build leaves each one out with a message until the map is imported again. Remove… names
+  them first. Importing the same file again brings everything back.
+- **A map of Enemy Unknown that was not converted for Enemy Within lends no pieces.** Its import says so.
 
 ## Where things are
 
