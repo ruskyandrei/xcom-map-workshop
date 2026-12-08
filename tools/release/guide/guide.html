@@ -3141,8 +3141,8 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
   <li data-n="3"><b>A side's white handle:</b> drag it to move that side in the Snap setting's steps. Each side has
     one.</li>
   <li data-n="4"><b>The floor tiles it takes in,</b> filled: as many as the Build counts.</li>
-  <li data-n="5"><b>Its capture point,</b> the transmitter the area holds: it moves with the area, and picked by
-    itself its arrows move it within the area.</li>
+  <li data-n="5"><b>Its capture point,</b> the transmitter the area holds, drawn as the game shows it: it moves with
+    the area, and picked by itself its arrows move it within the area.</li>
   <li data-n="6"><b>A reinforcement point</b>, where a wave of EXALT comes in, in its stage's colour: amber for the
     first, with the second's red ring where both stages use it.</li>
   <li data-n="7"><b class="ui">Turns to capture</b>, 1 to 9: the turns EXALT must stand in the area unblocked to take
@@ -3157,8 +3157,9 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
     with no XCOM unit there; a soldier standing in it blocks the hack. Click inside the box to pick it. A hold area
     goes by whole tiles only, whatever the Snap setting says, since the game draws its border on whole tiles: its
     arrows move it with its group by whole tiles and levels, and its white handles move a side to the tile lines (its
-    top and bottom to the levels). Its capture point (the encoder or the transmitter) picked by itself moves within
-    the area, with its camera point, by whole tiles and levels; it stays inside the box, and a side stops at it.
+    top and bottom to the levels). Its capture point (the encoder or the transmitter) is drawn as its model, where the
+    game shows it: a click on the model picks it, and its arrows then move it within the area, with its camera point,
+    in the Snap setting's steps; the model stays inside the box, and a side stops at it.
     A unit counts once its body touches the box: the filled tiles take in a tile whose middle is up to 14 units
     outside a side, and a floor up to 128 under the box's bottom. The game draws the area's border 16 units inside
     the box, so on an area whose sides are still part way across tiles (the map's own, or one placed by an older
@@ -3176,7 +3177,8 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
   <li data-n="1"><b>The EXALT row</b> in the <a href="#views">Views list</a>, kept open by a click on its button.</li>
   <li data-n="2"><b>Its waves</b>, Wave 1 at the top, each with when it comes and how many points it has. A click on
     one picks its points and rings them; <kbd>Shift</kbd>+click adds another's.</li>
-  <li data-n="3"><b>The picked radar array</b> with its arrows: they move it by whole tiles and levels.</li>
+  <li data-n="3"><b>The picked radar array</b> with its arrows: they move it in the Snap setting's steps. An array
+    is drawn as the game shows it, and a click on the model picks it.</li>
   <li data-n="4"><b>Another array</b> (a violet gem).</li>
   <li data-n="5"><b>One of the points</b> of the wave it calls, in that wave's colour.</li>
   <li data-n="6"><b class="ui">Array</b>: its number to the mission's script, and so the wave it calls (here 4, Wave
@@ -3949,7 +3951,7 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
   <tr><td>Floor boxes</td><td><a href="#buildings">Buildings</a>, yours and the map's</td><td>Whole tiles and levels, never turned alone</td><td>Yes</td></tr>
   <tr><td>Landing zones</td><td><a href="#landingzones">Where the squad lands</a></td><td>Freely; in the snap's steps with snap on; quarter turns</td><td>Yes</td></tr>
   <tr><td>Spawn points</td><td><a href="#spawns">Pods, Meld points, drop-in points</a>, <a href="#nospawn">no-spawn volumes</a></td><td>One at a time, whole tiles and levels, quarter turns (drop-in points); a no-spawn volume freely, its sides by its handles</td><td>Yes</td></tr>
-  <tr><td>A mission's objects</td><td><a href="#mission-objects">The bomb and its power nodes</a>, <a href="#exalt">hold areas and radar arrays</a></td><td>With their group, whole tiles and levels; a hold area's sides by its handles, to the tile lines, and its capture point within it</td><td>Yes</td></tr>
+  <tr><td>A mission's objects</td><td><a href="#mission-objects">The bomb and its power nodes</a>, <a href="#exalt">hold areas and radar arrays</a></td><td>With their group, whole tiles and levels; a hold area's sides by its handles, to the tile lines, and its capture point within it; a capture point and a radar array in the Snap setting's steps</td><td>Yes</td></tr>
   <tr><td>Diagonal cover marks</td><td><a href="#diagonal">A tile's cover toward its corners</a></td><td>Whole tiles and levels, quarter turns; a map's mark with its wall</td><td>Yes</td></tr>
   <tr><td>Patch helpers</td><td>Long War Rebalance's invisible cover and blockers</td><td>Not at all</td><td>Left as they are, but a hidden cover block goes with the pieces it stands in</td></tr>
 </table>
@@ -4004,7 +4006,8 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
   Click one: its panel says what it is, the group it belongs to and
   what lists it. With it picked, drag its arrows to move it <b>with its group</b> (a hold area with its capture point, a
   power node with its button, effects and rebuild volume) by whole tiles and levels; a hold area's capture point
-  picked by itself moves within its area; <kbd>Esc</kbd> during a drag puts
+  picked by itself moves within its area, and it and a radar array, both drawn as their models, in the Snap setting's
+  steps; <kbd>Esc</kbd> during a drag puts
   it back, and <kbd>Ctrl</kbd>+<kbd>Z</kbd> undoes. The Build moves them in its own copy of the mission's stream, which
   only that mission's record uses, so every reference the mission's script has to them still holds. It warns when an
   edit leaves an objective or a squad's, operative's or VIP's place with no floor, or inside a piece, mission by

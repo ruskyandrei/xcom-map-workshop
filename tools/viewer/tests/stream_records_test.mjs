@@ -148,26 +148,40 @@ assert.deepEqual(past([40, 0, 16, 192, 192, 160]), ['0,0,1']);     // 48 inside 
 assert.deepEqual(pastBorder(null, [], grid), []);
 
 // ---- a hold area by whole tiles only (8 December 2026): a side dragged goes to the tile lines (its top and bottom to
-// the levels), a tile from the other side and never past its capture point; the capture point moves within its area
-const hb = [0, 0, 16, 288, 192, 272], pt = [144, 48, 16];
+// the levels), a tile from the other side and never past its capture point's model; the capture point moves within its
+// area in the Snap setting's steps, its model's footprint kept inside
+const hb = [0, 0, 16, 288, 192, 272], pt = [144, 48, 16], spot = [144, 48, 16, 144, 48, 16];
 assert.equal(holdFace(hb, 0, 1, 330, grid), 288);
 assert.equal(holdFace(hb, 0, 1, 340, grid), 384);
 assert.equal(holdFace(hb, 0, 1, 50, grid), 96);                 // a tile from x0
 assert.equal(holdFace(hb, 0, -1, 250, grid), 192);              // a tile from x1
-assert.equal(holdFace(hb, 0, -1, 250, grid, pt), 96);           // not past the point at 144
-assert.equal(holdFace(hb, 0, 1, 50, grid, pt), 192);
+assert.equal(holdFace(hb, 0, -1, 250, grid, spot), 96);         // not past the point at 144
+assert.equal(holdFace(hb, 0, 1, 50, grid, spot), 192);
 assert.equal(holdFace(hb, 2, -1, 200, grid), 208);              // the levels: -48 + 64k
-assert.equal(holdFace(hb, 2, -1, 200, grid, pt), 80);           // the point's floor at most a level under the bottom
-assert.equal(holdFace(hb, 2, 1, 0, grid, pt), 80);              // a level over the bottom
+assert.equal(holdFace(hb, 2, -1, 200, grid, spot), 80);         // the point's floor at most a level under the bottom
+assert.equal(holdFace(hb, 2, 1, 0, grid, spot), 80);            // a level over the bottom
 assert.equal(holdFace([0, 0, 16, 250, 192, 272], 0, -1, 230, grid), 96);    // a tile line a tile from an off-line side
+const model = [102, 6, 16, 186, 90, 16];                        // a model filling the tile from (96, 0): x 102 to 186
+assert.equal(holdFace(hb, 0, -1, 250, grid, model), 96);        // the west side stops at its west edge's tile line
+assert.equal(holdFace(hb, 0, 1, 50, grid, model), 192);         // the east side at its east edge's
+assert.equal(holdFace(hb, 1, 1, 0, grid, model), 96);
 assert.ok(isCapturePoint({ role: 'captured', group: 'capture:XComCapturePointVolume_1' }));
 assert.ok(!isCapturePoint({ role: 'volume', group: 'capture:XComCapturePointVolume_1' }) && !isCapturePoint({ role: 'captured', group: 'bomb' }));
-assert.deepEqual(heldMove(pt, hb, [96, 0, 0]), [96, 0, 0]);
-assert.deepEqual(heldMove(pt, hb, [192, 96, 0]), [96, 96, 0]);    // 144 + 192 is past 288; 48 + 96 inside
-assert.deepEqual(heldMove(pt, hb, [-288, -96, -128]), [-96, 0, -64]);   // to 0, y has no room down, z a level under
-assert.deepEqual(heldMove(pt, null, [500, 0, 0]), [500, 0, 0]);
-assert.deepEqual(heldMove([400, 48, 16], hb, [96, 0, 0]), [-192, 0, 0]);   // outside: back in
-assert.deepEqual(heldMove(pt, [100, 0, 16, 180, 192, 272], [96, 0, 0]), [0, 0, 0]);
+const tiles = { step: [96, 96, 64] };
+assert.deepEqual(heldMove(pt, hb, [96, 0, 0], tiles), [96, 0, 0]);
+assert.deepEqual(heldMove(pt, hb, [192, 96, 0], tiles), [96, 96, 0]);    // 144 + 192 is past 288; 48 + 96 inside
+assert.deepEqual(heldMove(pt, hb, [-288, -96, -128], tiles), [-96, 0, -64]);   // to 0, y has no room down, z a level under
+assert.deepEqual(heldMove(pt, null, [500, 0, 0], tiles), [500, 0, 0]);
+assert.deepEqual(heldMove([400, 48, 16], hb, [96, 0, 0], tiles), [-192, 0, 0]);   // outside: back in
+assert.deepEqual(heldMove(pt, [100, 0, 16, 180, 192, 272], [96, 0, 0], tiles), [0, 0, 0]);
+// smoothly with snap off; a model's footprint about its place kept inside
+assert.deepEqual(heldMove(pt, hb, [30.5, -10, 0]), [30.5, -10, 0]);
+assert.deepEqual(heldMove(pt, hb, [500, -500, -500]), [144, -48, -64]);         // to the east side, the south side, a level under
+const foot = [6, 2, 90, 92];                                                     // (a capture point's mesh from its corner)
+assert.deepEqual(heldMove(pt, hb, [500, -500, 0], { foot }), [54, -50, 0]);      // its east edge 288, its south edge 0
+assert.deepEqual(heldMove(pt, hb, [-500, 500, 0], { foot }), [-150, 52, 0]);     // its west edge 0, its north edge 192
+assert.deepEqual(heldMove(pt, hb, [-500, 0, 0], { foot, step: [96, 96, 64] }), [-96, 0, 0]);   // whole tiles: 48 to 54, not 0
+assert.deepEqual(heldMove(pt, [0, 0, 16, 80, 192, 272], [10, 0, 0], { foot }), [0, 0, 0]);    // narrower than the model: stays
 // ...of which those a unit can stand on: none with another of its column less than a unit's height (128) over it
 // (KB-57; a platform's top at 128 over the ground at 64, F-362)
 const raised = [{ tile: [0, 0, 1], location: [48, 48, 64] }, { tile: [0, 0, 2], location: [48, 48, 80] },

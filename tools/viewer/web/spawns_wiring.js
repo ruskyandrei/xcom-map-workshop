@@ -58,8 +58,10 @@ import { plural, short, text } from './dom_words.js';
 import { isStream } from './piece_records.js';
 import { gameToView } from './handles.js';
 import { createViewGizmo } from './view_gizmo.js';
+import { createExaltModels } from './exalt_models.js';
+import { stepsOf } from './snap_steps.js';
 
-export function createSpawnsWiring({ $, boxEdgeAt, camera, controls, copyPicks, exaltHidden, exaltPlace, exaltSection, flashHint, floorStays, gizmo,
+export function createSpawnsWiring({ $, boxEdgeAt, buildRoot, camera, controls, copyPicks, exaltHidden, exaltPlace, exaltSection, flashHint, floorStays, gizmo,
                                     groundAt, groundHeight, headerMission, headerMissions, lightButton, markersDrawn,
                                     mirrorPicks, movedMatrix, numberField, pick, picksClip, picksPanel, pickZone, pointColours,
                                     projectsAvailable, rayAt, renderer, restingHint, select, setEffectsShown,
@@ -153,16 +155,22 @@ export function createSpawnsWiring({ $, boxEdgeAt, camera, controls, copyPicks, 
     if (!b || m?.box || !m) return m?.box ?? b;
     return b.map((val, k) => val + m.location[k % 3] - v.location[k % 3]);
   }
-  // where a hold area's capture point stands now (the drag's, the project's, else the level's), for its sides' drags
-  // (buildings_wiring.js: a side stops at it); null for a box that holds none
+  // what a hold area's capture point takes up now (the drag's, the project's, else the level's place; its model's box
+  // across, else its place), [x0, y0, z, x1, y1, z], for its sides' drags (buildings_wiring.js: a side stops at it);
+  // null for a box that holds none
   function capturePointAt(e) {
     const o = e?.record.group ? streamObjects(e.stream).find(x => x.group === e.record.group && isCapturePoint(x)) : null;
-    return o ? missionAt(e.stream, o) : null;
+    if (!o) return null;
+    const at = missionAt(e.stream, o), point = spawnEntry(missionKey(e.stream, o.actor)), b = point ? modelBox(point, at) : null;
+    return b ? [b[0], b[1], at[2], b[2], b[3], at[2]] : [at[0], at[1], at[2], at[0], at[1], at[2]];
   }
-  // The moves with capture point `o` moved by `delta` held inside its area (heldMove), with its group but the volume.
+  // The moves with capture point `o` moved by `delta` held inside its area by its model's footprint (heldMove), in the
+  // Snap setting's steps, with its group but the volume.
   function movedCapture(stream, o, delta, from = missionMoves) {
-    const at = from.get(missionKey(stream, o.actor))?.location ?? o.location;
-    const d = heldMove(at, holdBoxOf(stream, o, from), delta, [TILE, TILE, LEVEL]), next = new Map(from);
+    const k0 = missionKey(stream, o.actor), at = from.get(k0)?.location ?? o.location, e = spawnEntry(k0);
+    const s = stepsOf(snapMode), foot = e && modelled(e) ? exaltModels.footprint(e, rotationNow(e)) : null;
+    const d = heldMove(at, holdBoxOf(stream, o, from), delta, { step: s.across ? [s.across, s.across, s.up] : null, foot, level: LEVEL });
+    const next = new Map(from);
     for (const m of missionMembers(stream, o)) {
       if (m.role === 'volume') continue;
       const k = missionKey(stream, m.actor), entry = streamEntry(stream, m, from.get(k) ?? null, { delta: d });
@@ -603,6 +611,22 @@ export function createSpawnsWiring({ $, boxEdgeAt, camera, controls, copyPicks, 
   // (the evac's: where the landing its mission uses puts it: evacAt)
   const spawnAt = e => ((e.record.kind === 'noSpawn' && (e.record.box || missionMoveOf(e.stream, e.record.actor)?.box)) || sizedByBox(e.record)
     ? boxMiddle(spawnBoxNow(e)) : e.record.kind === 'evac' ? evacAt(e) : missionAt(e.stream, e.record));
+  // The EXALT parts drawn as their models (exalt_models.js, 8 December 2026): a capture point and a radar array show
+  // their model in place of their marker, and their marker (still what a click near it picks), gizmo and box select go
+  // by the model's middle: a capture point's mesh has its origin at a corner of the tile it fills.
+  const exaltModels = createExaltModels({ buildRoot, world, redraw: () => refreshSpawnMarkers() });
+  const rotationNow = e => missionMoveOf(e.stream, e.record.actor)?.rotation ?? e.record.rotation ?? [0, 0, 0];
+  const modelled = e => e?.record.kind === 'radar' || isCapturePoint(e?.record);
+  // an entry's model's box across now ([x0, y0, x1, y1], game units), or null with no model drawn
+  function modelBox(e, at = spawnAt(e)) {
+    const f = modelled(e) ? exaltModels.footprint(e, rotationNow(e)) : null;
+    return f && [at[0] + f[0], at[1] + f[1], at[0] + f[2], at[1] + f[3]];
+  }
+  /** Where an entry's marker and gizmo stand: its model's middle across at its place's height, else its place. */
+  function markerAt(e) {
+    const at = spawnAt(e), b = modelBox(e, at);
+    return b ? [(b[0] + b[2]) / 2, (b[1] + b[3]) / 2, at[2]] : at;
+  }
   // The evac's marker (B1, B2): its floor marker turned about the frame of the landing its mission uses as that
   // landing's zone moves it (spawns.js landingUsed and follow, the twins of stream_edits.py landing_used and
   // spawns.py follow): the level's own landing where it brings one, else the map's landing the first zone marked
@@ -710,6 +734,9 @@ export function createSpawnsWiring({ $, boxEdgeAt, camera, controls, copyPicks, 
     const keep = spawnPicks.filter(k => shown.some(e => e.key === k));
     if (keep.length !== spawnPicks.length) { setSpawnPicks(keep); setPickedSpawnValue(keep.includes(pickedSpawn) ? pickedSpawn : keep.at(-1) ?? null); }
     spawnLayer.visible = spawnsShown();
+    // (the EXALT parts' models first: their markers stand at the models' middles, hidden where a model draws)
+    exaltModels.placeModels(shown.filter(e => modelled(e) && !spawnDeleted(e)).map(e => ({ e, at: spawnAt(e), rotation: rotationNow(e) })),
+                            spawnLayer.visible);
     const picked = new Set(spawnPicks), ringed = ringedPoints();
     for (const e of shown) {
       const on = picked.has(e.key), pale = e.readOnly || spawnDeleted(e);
@@ -719,8 +746,9 @@ export function createSpawnsWiring({ $, boxEdgeAt, camera, controls, copyPicks, 
         const tints = pointColours(e);
         const marker = makeSpawnMarker(THREE, e.record.kind, pale, tints?.[0] ?? null);
         if (tints?.length > 1) ringSpawnMarker(THREE, marker, tints[1], 3.4);
-        marker.position.copy(gameToView(spawnAt(e)));
+        marker.position.copy(gameToView(markerAt(e)));
         marker.userData.spawn = e.key;
+        if (!spawnDeleted(e) && exaltModels.hasModel(e)) marker.visible = false;
         // (the picked pod or drop-in point shows the way it faces)
         const yaw = e.key === pickedSpawn ? spawnFacing(e) : null;
         if (yaw !== null) addFacingPointer(THREE, marker, yaw);
@@ -835,7 +863,8 @@ export function createSpawnsWiring({ $, boxEdgeAt, camera, controls, copyPicks, 
     }
     // (a hold area moves and sizes by whole tiles only, its capture point within it: 8 December 2026)
     if (movable && projectsAvailable() && spawnMovable(e)) {
-      line('', capturePointIn(e.stream, o) ? `Drag the arrows to move it within its hold area${withWords(e.stream, o)}, by whole tiles and levels; the hold area's own arrows (click inside its box) move the whole area; Ctrl+Z undoes.`
+      line('', capturePointIn(e.stream, o) ? `Drag the arrows to move it within its hold area${withWords(e.stream, o)}, in the Snap setting's steps; the hold area's own arrows (click inside its box) move the whole area; Ctrl+Z undoes.`
+        : levelArray(e) ? 'Drag the arrows to move it in the Snap setting\'s steps; Ctrl+Z undoes.'
         : `Drag the arrows to move it${n > 1 ? ` with its group (${n} parts)` : ''} by whole tiles and levels${sizedByBox(o) ? ', and its white handles to move a side to the tile lines (its top and bottom to the levels)' : ''}; Ctrl+Z undoes.`).className = 'how';
     }
     // (an EXALT level's part: its section, exalt_wiring.js: a hold area's values, an array's number and set, a point's
@@ -996,14 +1025,20 @@ export function createSpawnsWiring({ $, boxEdgeAt, camera, controls, copyPicks, 
   const pickedTurns = () => { const e = spawnEntry(pickedSpawn); return Boolean(e) && ['base', 'copy'].includes(e.layer) && TURNED_KINDS.includes(e.record.kind) && spawnMovable(e); };
   // (the no-spawn volumes alone go in the Snap setting's steps; anything else picked, a hold area with its group among
   // them, by whole tiles and levels)
-  const pickedVolume = () => (spawnPicks.length ? spawnPicks : [pickedSpawn]).every(k => spawnEntry(k)?.record.kind === 'noSpawn');
+  // (and a radar array, and a capture point picked alone, which the game keeps by their models, not their tiles: 8
+  // December 2026)
+  const pickedFree = () => {
+    const keys = spawnPicks.length ? spawnPicks : [pickedSpawn], one = keys.length === 1 ? spawnEntry(keys[0]) : null;
+    return keys.every(k => { const e = spawnEntry(k); return e?.record.kind === 'noSpawn' || levelArray(e); }) || capturePointIn(one?.stream, one?.record);
+  };
   const several = () => spawnPicks.length > 1;
   const missionView = createViewGizmo({ camera, dom: renderer.domElement, world, orbit: controls, flashHint,
-    leastSnap: () => (pickedVolume() ? null : 'tile'),
-    at: () => { const e = missionGizmoWanted() ? spawnEntry(pickedSpawn) : null; return e ? gameToView(spawnAt(e)) : null; },
+    leastSnap: () => (pickedFree() ? null : 'tile'),
+    at: () => { const e = missionGizmoWanted() ? spawnEntry(pickedSpawn) : null; return e ? gameToView(markerAt(e)) : null; },
     modes: () => (pickedTurns() && !several() ? ['translate', 'rotate'] : ['translate']),
     what: () => (several() ? 'the markers picked move as one by whole tiles'
-      : capturePointIn(spawnEntry(pickedSpawn)?.stream, spawnEntry(pickedSpawn)?.record) ? 'a capture point moves within its hold area by whole tiles'
+      : capturePointIn(spawnEntry(pickedSpawn)?.stream, spawnEntry(pickedSpawn)?.record) ? 'a capture point moves within its hold area in the Snap setting\'s steps'
+        : levelArray(spawnEntry(pickedSpawn)) ? 'a radar array moves in the Snap setting\'s steps'
         : ['stream', 'donor'].includes(spawnEntry(pickedSpawn)?.layer) ? 'a mission object moves with its group by whole tiles' : 'a spawn point stands on a tile'),
     noTurn: 'A pod\'s or Meld point\'s facing aims nothing, and a mission\'s object isn\'t turned: only a drop-in point turns ([ and ] turn the picked drop-in points)',
     noCopy: () => {
@@ -1039,6 +1074,9 @@ export function createSpawnsWiring({ $, boxEdgeAt, camera, controls, copyPicks, 
   function spawnMarkersAt(clientX, clientY) {
     if (!spawnLayer.visible || !spawnLayer.children.length) return [];
     const rect = renderer.domElement.getBoundingClientRect(), out = [];
+    // (an EXALT part's model under the pointer: its entry, nearest of all)
+    const onModel = exaltModels.modelHit(rayAt(clientX, clientY).ray, shownNow.filter(modelled));
+    if (onModel) out.push({ key: onModel, d: 0, distance: 0 });
     for (const marker of spawnLayer.children) {
       if (!marker.userData.spawn) continue;       // (a volume's box: its marker is picked)
       marker.updateWorldMatrix(true, false);
@@ -1113,7 +1151,7 @@ export function createSpawnsWiring({ $, boxEdgeAt, camera, controls, copyPicks, 
     }
     refreshSpawnMarkers();
     setPickedSpawn(entry.key);
-    const at = gameToView(spawnAt(entry));
+    const at = gameToView(markerAt(entry));
     camera.position.add(at.clone().sub(controls.target)); controls.target.copy(at); controls.update();
   }
   function scaleSpawnMarkers() {
@@ -1268,7 +1306,8 @@ export function createSpawnsWiring({ $, boxEdgeAt, camera, controls, copyPicks, 
     const moved = movedMissions(stream, actor, delta, from);
     return box ? editedLevel(stream, actor, { box }, moved) : moved;
   }
-  return { addedTemplateOf, arrayTemplate, baseSpawnOf, bombHelperFix, boxEdit, boxEdited, capturePointAt, copySpawn, spawnClip, deleteSpawn,
+  return { addedTemplateOf, arrayTemplate, baseSpawnOf, bombHelperFix, boxEdit, boxEdited, capturePointAt, copySpawn, markerAt, modelled,
+           modelShown: e => exaltModels.hasModel(e), spawnClip, deleteSpawn,
            deletedMoves, editBaseSpawn, editedCopies, editLevel, levelArray, levelPoint, mirrorSpawn, movedPicks, movePicks, pickSpawns,
            placedLevel, placeHit,
            placeClips, sequenceNow, shownSpawns, stateKeyOf,

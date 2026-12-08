@@ -779,6 +779,25 @@ class GameTests(unittest.TestCase):
                 library.piece(self.cache, self.game, bad)
             self.assertEqual(refused.exception.status, status, bad)
 
+    def test_a_content_model_is_exported_once(self):
+        # the radar array's mesh, which the game gives it from RadarArrayResources (exalt_models.js, 8 December 2026)
+        record = library.content_model(self.cache, self.game, 'radarArray')
+        self.assertEqual((record['source']['package'], record['source']['mesh']), library.CONTENT_MODELS['radarArray'])
+        folder = self.cache / 'library' / 'pieces' / 'RadarArrayResources_SF'
+        (generation,) = [p.name for p in folder.iterdir()]
+        self.assertEqual(record['base'], f'/cache-library/RadarArrayResources_SF/{generation}/')
+        (obj,) = record['objects']
+        self.assertEqual((obj['location'], obj['rotation'], obj['matrix']), ([0.0, 0.0, 0.0], [0, 0, 0], library.IDENTITY))
+        self.assertEqual(record['meshes'][obj['mesh']]['name'], 'ExaltTriArray.Meshes.ExaltTriArray')
+        self.assertTrue((folder / generation / record['meshes'][obj['mesh']]['url']).is_file())
+        self.assertTrue(obj['materials'] and all(m in record['materials'] for m in obj['materials']))
+        stamp = (folder / generation / 'model-radarArray.json').stat().st_mtime_ns
+        self.assertEqual(library.content_model(self.cache, self.game, 'radarArray'), record)
+        self.assertEqual((folder / generation / 'model-radarArray.json').stat().st_mtime_ns, stamp)
+        with self.assertRaises(ProjectError) as refused:
+            library.content_model(self.cache, self.game, 'ExaltTriArray')
+        self.assertEqual(refused.exception.status, 404)
+
 
 if __name__ == '__main__':
     unittest.main()

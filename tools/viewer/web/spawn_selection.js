@@ -40,8 +40,8 @@ export function picksWords(records) {
   return parts.length > 1 ? `${parts.slice(0, -1).join(', ')} and ${parts.at(-1)}` : parts[0] ?? 'nothing';
 }
 
-export function createSpawnSelection({ $, deletedMoves, editedCopies, editedSpawns, flashHint, gizmo, pickSpawns, placeClips,
-                                       projectsAvailable, setMissionMoves, shownSpawns, spawnAt, spawnClip, spawnDeleted,
+export function createSpawnSelection({ $, deletedMoves, editedCopies, editedSpawns, flashHint, gizmo, markerAt, pickSpawns, placeClips,
+                                       projectsAvailable, setMissionMoves, shownSpawns, spawnClip, spawnDeleted,
                                        spawnEntry, spawnFacing, spawnMovable, stateKeyOf, TURNED_KINDS,
                                        unmirroredWhy }) {
   const picked = () => spawnPicks.map(spawnEntry).filter(Boolean);
@@ -141,7 +141,7 @@ export function createSpawnSelection({ $, deletedMoves, editedCopies, editedSpaw
    *  marker, or a volume's own). */
   function boxCandidates() {
     return shownSpawns().map(e => {
-      const at = spawnAt(e);
+      const at = markerAt(e);      // (an EXALT part's model's middle: spawns_wiring.js)
       return { kind: 'spawn', id: e.key, key: e.key, record: e.record, at, box: [at[0] - 14, at[0] + 14, at[1] - 14, at[1] + 14, at[2] - 14, at[2] + 14] };
     });
   }

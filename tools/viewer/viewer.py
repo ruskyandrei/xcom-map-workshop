@@ -1049,6 +1049,8 @@ class Handler(SimpleHTTPRequestHandler):
     # answers the records themselves, {pieces: [{record} or {error}]}; GET and PUT /library/thumbs/<key>.png keep the thumbnails the page draws,
     # and /library/pictures/<key>.png the look picker's larger pictures (GET /library/pictures.json: their keys); GET and PUT
     # /library/state.json ({expectedRevision, document}) are the user's favourites and recently used pieces.
+    # GET /library/model.json?name= is a model the game gives an actor from a content package (library.content_model: a
+    # radar array's), as a template.
     # GET /library/effect.json?package=&actor= is one effect or ambient sound of another map as a template (library.effect:
     # its export 28 record, its particle system or waves), POST /library/effects.json {sources} (at most 200) many,
     # {effects: [{record} or {error}]} (a project's opening). POST /library/materials.json {package, names} is a map's
@@ -1092,6 +1094,9 @@ class Handler(SimpleHTTPRequestHandler):
                 if not isinstance(sources, list) or len(sources) > 200 or not all(isinstance(s, dict) for s in sources):
                     raise ProjectError(400, 'Send {sources: [{package, level, actor}]}, at most 200.')
                 self.send_json(200, dict(pieces=self.library.records(sources)))
+            elif parts == ['library', 'model.json'] and method == 'GET':
+                # a model the game gives an actor from a content package, by its name (library.CONTENT_MODELS)
+                self.send_json(200, self.library.model((parse_qs(split.query).get('name') or [''])[0]))
             elif parts == ['library', 'effect.json'] and method == 'GET':
                 query = parse_qs(split.query)
                 self.send_json(200, self.library.effect({k: (query.get(k) or [''])[0] for k in ('package', 'level', 'actor')}))

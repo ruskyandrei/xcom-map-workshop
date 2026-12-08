@@ -55,7 +55,7 @@ export function createTestApi({ $, showOpen, precachePictures, pageTables, addVo
                                 setNormalSpawns, setNormalView, setNormalZones, setPickedSpawn, setPickTool, setSnapMode, setSolo,
                                 setSpawnRule, setSpawnsShown, setVolumeBox, setVolumesShown, setVolumeTool, setZones,
                                 setZonesShown, showClearMap, showMapSettings, showMissions, showPieces, showPrepare, showSpawn, snapshot,
-                                textureHandleScreens, textureSurfaceAt, spawnAddEntries, spawnAt, spawnBoxesAt, spawnBoxNow, spawnDeleted, spawnEntry, spawnLayer, spawnMarkersAt,
+                                textureHandleScreens, textureSurfaceAt, markerAt, modelShown, spawnAddEntries, spawnAt, spawnBoxesAt, spawnBoxNow, spawnDeleted, spawnEntry, spawnLayer, spawnMarkersAt,
                                 spawnVolumeHandle, startBuild, startLookPick, startSpawnPlacing, startWallDrawing,
                                 stopWallDrawing, stopWave, storedLook, storeysNow, streamObjects, sun, syncSpawnFilters,
                                 takePickBox, updateTileGrid, volumeBox, wallHandlePoint, wallHandlesNow,
@@ -253,7 +253,8 @@ export function createTestApi({ $, showOpen, precachePictures, pageTables, addVo
     projectSpawnRules: () => projectSpawnRules, setSpawnRule,
     spawns: () => { const project = projector(), shown = new Set(spawnLayer.children.map(m => m.userData.spawn ?? m.userData.spawnBox));
       return spawnEntriesNow.map(e => ({ key: e.key, layer: e.layer, stream: e.stream, kind: e.record.kind, role: e.record.role ?? null,
-        group: e.record.group ?? null, actor: e.record.actor, marked: shown.has(e.key), at: spawnAt(e), screen: project(gameToView(spawnAt(e))),
+        group: e.record.group ?? null, actor: e.record.actor, marked: shown.has(e.key), at: spawnAt(e), screen: project(gameToView(markerAt(e))),
+        marker: markerAt(e), model: modelShown(e),
         deleted: spawnDeleted(e), box: e.record.kind === 'noSpawn' || sizedByBox(e.record) ? spawnBoxNow(e) : null })); },
     // a no-spawn volume's face handles (the Buildings view's six): where each is on screen, null when none show
     spawnVolumeHandles: () => { const e = spawnVolumeHandle(), b = e && spawnBoxNow(e), project = projector();

@@ -1323,6 +1323,73 @@ def _make_piece(cache, actor, shared, path, digest, generation, folder, record):
     return out
 
 
+# ---------------------------------------------------------------------------------------------------- content models
+MODEL_VERSION = 1       # a content model's record as content_model() keeps it
+# The models the game gives an actor when a battle starts, from a content package of the install, saved in no map:
+# name -> (package, mesh). A radar array's (XComRadarArrayActor.PostBeginPlay sets its collision component's mesh to
+# ExaltTriArray from RadarArrayResources, with no offset of its own, F-342): the EXALT view draws arrays with it
+# (exalt_models.js, 8 December 2026).
+CONTENT_MODELS = {'radarArray': ('RadarArrayResources_SF', 'ExaltTriArray.Meshes.ExaltTriArray')}
+IDENTITY = [1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0]
+
+
+def content_model(cache, game, name, shared=None):
+    """The model `name` of CONTENT_MODELS as a piece's template is kept (piece()): dict(version, name, source, base,
+    objects (one: the mesh at the origin, unturned, with its own materials), meshes, materials, textures, diagnostics).
+    Written on first request in the pieces folder of its package, read back after."""
+    if name not in CONTENT_MODELS:
+        raise ProjectError(404, 'There is no model called %s.' % str(name)[:80], code='model-missing')
+    package, mesh = CONTENT_MODELS[name]
+    shared = share(game, None, shared)
+    path = Path(shared['caches']) / (package + '.upk')
+    if not path.is_file():
+        raise ProjectError(404, 'The game install has no %s, which the model comes from.' % path.name, code='donor-missing')
+    digest = digest_of(path)
+    generation, folder = piece_folder(cache, path, digest)
+    record = folder / ('model-%s.json' % name)
+    kept = _kept_model(record)
+    if kept is not None:
+        return kept
+    with donor_lock(cache, path.stem):
+        return _kept_model(record) or _make_model(cache, shared, path, digest, generation, folder, record, name, mesh)
+
+
+def _kept_model(record):
+    try:
+        kept = json.loads(record.read_text(encoding='utf-8'))
+    except (OSError, ValueError):
+        return None
+    from export import EXPORT_VERSION
+    return kept if kept.get('version') == MODEL_VERSION and kept.get('exporterVersion') == EXPORT_VERSION else None
+
+
+def _make_model(cache, shared, path, digest, generation, folder, record, name, mesh):
+    """content_model()'s export of a model not kept yet, with its package's lock held."""
+    from export import EXPORT_VERSION, Exporter
+    p = _open(shared, path)
+    index = p.by_name.get(mesh)
+    if not index or p.cls(index) != 'StaticMesh':
+        raise ProjectError(422, '%s has no mesh called %s.' % (path.stem, mesh), code='model-unreadable')
+    folder.mkdir(parents=True, exist_ok=True)
+    exporter = Exporter(p, folder, namespace='lib-' + path.stem, programs=programs(cache, shared))
+    key = exporter.static_mesh(index, 'Model')
+    if key is None:
+        raise ProjectError(422, 'The mesh %s of %s could not be read.' % (mesh, path.stem), code='model-unreadable')
+    materials = [exporter.section_material(s['material'], index) for s in exporter.meshes[key]['sections'] if s['count']]
+    obj = dict(id='model-%s' % name, actor=name, component=name, mesh=key, materials=materials, location=[0.0, 0.0, 0.0],
+               rotation=[0, 0, 0], scale=[1, 1, 1], matrix=list(IDENTITY),
+               componentTransform=[[1.0, 0.0, 0.0, 0], [0.0, 1.0, 0.0, 0], [0.0, 0.0, 1.0, 0], [0, 0, 0, 1]],
+               tint=[1, 1, 1, 1], hidden=False, environment=False)
+    out = dict(version=MODEL_VERSION, exporterVersion=EXPORT_VERSION, name=name,
+               source=dict(kind='content', package=path.stem, mesh=mesh, sha256=digest),
+               base='/cache-library/%s/%s/' % (path.stem, generation), objects=[obj], meshes=exporter.meshes,
+               materials=exporter.materials, textures={k: v for k, v in exporter.textures.items() if v},
+               diagnostics=exporter.diagnostics)
+    text = json.dumps(out)
+    atomic_files.write_text(record, text + '\n', temp=part_of(record))
+    return json.loads(text)
+
+
 # ---------------------------------------------------------------------------------------------------- materials
 MATERIAL_VERSION = 1    # a material's record as materials() keeps it
 MATERIALS_MOST = 64     # materials asked of a map at once (web/made_shells.js asks no more: tests/twin_constants.json)
@@ -1947,6 +2014,11 @@ class LibraryRunner:
         with self.piece_lock:
             game = self.install()
             return effect(self.cache, game, source, self.shared())
+
+    def model(self, name):
+        """A model the game gives an actor from a content package (content_model(): a radar array's)."""
+        with self.piece_lock:
+            return content_model(self.cache, self.install(), name, self.shared())
 
     def effects(self, sources):
         """Many effects' and sounds' templates in one answer (a project's opening): [{record} or {error}]."""

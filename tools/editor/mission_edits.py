@@ -53,6 +53,9 @@ STAGE_LEVELS_MAX = 30
 # a unit's body as a hold area touches it (XComUnitPawn's collision cylinder: 14 round, from its floor to 128 over it;
 # F-362), stream_records.js PAWN_RADIUS and PAWN_HEIGHT
 PAWN_RADIUS, PAWN_HEIGHT = 14, 128
+# how far a hold area's capture point's place may stand outside its box: the place is a corner of its mesh, a few units
+# off it, and the editor keeps the mesh inside (exalt_models.js footprint)
+CAPTURE_SLACK = 16
 
 
 def stage_max(own):
@@ -773,11 +776,13 @@ class MissionEdits:
                                      "and the squad can't block it" % (label, what, short)),
                                     stream=name, actor=o.get('actor'), **where)
                     # the actor it captures, across its box: the game captures by who stands in the volume, and the
-                    # objective's marker and the hack stand at the actor (mission-capture-outside)
+                    # objective's marker and the hack stand at the actor (mission-capture-outside). Its place is a corner
+                    # of its mesh, a few units off it (the encoder's 6, the transmitter's 2): the editor keeps the mesh in
+                    # the box, so its place may stand that far out (CAPTURE_SLACK, 8 December 2026)
                     target = next((x for x in objects if x.get('group') == o.get('group') and x.get('role') == 'captured'), None)
                     if target is not None:
-                        at = self.c.moved_object(name, target)[0]
-                        if not (b['min'][0] - 1 <= at[0] <= b['max'][0] + 1 and b['min'][1] - 1 <= at[1] <= b['max'][1] + 1):
+                        at, s = self.c.moved_object(name, target)[0], CAPTURE_SLACK
+                        if not (b['min'][0] - s <= at[0] <= b['max'][0] + s and b['min'][1] - s <= at[1] <= b['max'][1] + s):
                             self.c.warn('mission-capture-outside', '%s: %s (%s) stands outside its hold area\'s box: the '
                                         'area is held by standing in its box, away from what the objective marks' % (
                                             label, missions.object_words(target), str(target.get('actor') or '').rsplit('.', 1)[-1]),

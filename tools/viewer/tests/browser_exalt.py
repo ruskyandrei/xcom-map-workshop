@@ -71,6 +71,15 @@ def entry(page, key):
     return next(s for s in spawns(page) if s['key'] == key)
 
 
+def model_drawn(page, key, seconds=60):
+    """The entry `key` once its model is drawn (exalt_models.js: read from the server, built), waiting for it."""
+    for _ in range(seconds * 4):
+        e = entry(page, key)
+        if e['model']: return e
+        page.wait_for_timeout(250)
+    raise AssertionError(f'no model drawn for {key}')
+
+
 def stream_overrides(page):
     return page.evaluate("viewer.editState().overrides.filter(o => o.target.level === 'stream')")
 
@@ -215,16 +224,21 @@ def police_station(browser, base, open_viewer, errors):
     assert abs(entry(page, point['key'])['at'][0] - point['at'][0] + 96) < 1e-3
     assert entry(page, vol['key'])['box'] == b0, entry(page, vol['key'])['box']
     if camera: assert abs(entry(page, camera['key'])['at'][0] - camera['at'][0] + 96) < 1e-3
+    # (snap off now: smoothly, its model's west edge held at the west side; the model, its stream's piece, drawn in
+    # place of its marker, the marker at the model's middle: the transmitter's mesh fills the tile its corner begins)
+    shown_point = model_drawn(page, point['key'])
+    off = [shown_point['marker'][k] - shown_point['at'][k] for k in range(2)]
+    assert all(40 < v < 56 for v in off), shown_point
     page.evaluate('p => viewer.moveMissionGroup(p.stream, p.actor, [-96 * 40, 0, 0])', point)
     at = entry(page, point['key'])['at']
-    assert b0[0] - 1e-3 <= at[0] < b0[0] + 96, (b0, at)       # held at the west side
+    assert b0[0] - 8 <= at[0] < b0[0] and at[0] - b0[0] != -96, (b0, at)       # held at the west side by its model
     page.evaluate('k => viewer.pickSpawn(k)', vol['key'])
     page.wait_for_timeout(100)
     h = page.evaluate('viewer.spawnVolumeHandles()')['x0']
     a = page.evaluate('p => viewer.screenOf(p)', [b0[0], *mid])
     b = page.evaluate('p => viewer.screenOf(p)', [b0[0] + 300, *mid])
     page.mouse.move(*h); page.mouse.down(); page.mouse.move(h[0] + b[0] - a[0], h[1] + b[1] - a[1], steps=12); page.mouse.up()
-    assert entry(page, vol['key'])['box'][0] <= at[0] + 1e-3, (entry(page, vol['key'])['box'], at)
+    assert abs(entry(page, vol['key'])['box'][0] - b0[0]) < 1e-3, (entry(page, vol['key'])['box'], at)       # stopped at its model
     while page.evaluate(DEPTH) > depth:
         keys(page, 'Control+z')
     assert not page.evaluate('viewer.spawnEdits()'), page.evaluate('viewer.spawnEdits()')
@@ -375,6 +389,19 @@ def liquor_store(browser, base, open_viewer, errors):
     assert [o['values'] for o in stream_overrides(page)] == [{'array': int(other)}], stream_overrides(page)
     keys(page, 'Control+z')
     assert not stream_overrides(page)
+    # its model drawn in place of its marker (the game's ExaltTriArray, from its content package), its marker at its
+    # middle; with snap off its arrows move it smoothly (8 December 2026)
+    shown_arr = model_drawn(page, arr['key'])
+    assert all(abs(shown_arr['marker'][k] - shown_arr['at'][k]) < 8 for k in range(2)), shown_arr
+    snap0 = page.evaluate('viewer.gizmo.snap')
+    page.evaluate("viewer.setSnapMode('off')")
+    page.evaluate('k => viewer.pickSpawn(k)', arr['key'])
+    assert 'Snap setting' in page.evaluate('viewer.spawnPanelText()')['info'], page.evaluate('viewer.spawnPanelText()')
+    assert page.evaluate('a => viewer.moveMissionGroup(a.stream, a.actor, [30.5, 0, 0])', arr)
+    assert abs(entry(page, arr['key'])['at'][0] - arr['at'][0] - 30.5) < 1e-3, entry(page, arr['key'])
+    keys(page, 'Control+z')
+    assert not stream_overrides(page)
+    page.evaluate('s => viewer.setSnapMode(s)', snap0)
     # Ctrl+D: a copy a tile east, an added record; Delete takes the copy away
     page.evaluate('k => viewer.pickSpawn(k)', arr['key'])
     keys(page, 'Control+d')
@@ -659,6 +686,10 @@ def added_holds(browser, base, open_viewer, errors):
         return s, point
     for n, part in enumerate(p for p in listed['parts'] if p['id'].startswith('hold:')):
         s, point = place(part, spots[n * 3])
+        # its capture point drawn as its model (the donor's piece, from the library), its marker in the middle of the
+        # tile the model fills
+        shown_point = model_drawn(page, point['key'])
+        assert all(abs((shown_point['marker'][k] - origin[k]) % 96 - 48) < 6 for k in range(2)), shown_point
         sizes[part['id']] = [round((s['box'][3] - s['box'][0]) / 96, 2), round((s['box'][4] - s['box'][1]) / 96, 2), round(s['box'][5] - s['box'][2])]
     assert sizes == {'hold:1': [7.0, 6.0, 256], 'hold:2': [4.0, 6.0, 256]}, sizes
     # the last one's capture point moved within it, the area placed again: the point back where the level has it in it

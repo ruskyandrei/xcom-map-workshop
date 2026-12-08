@@ -528,6 +528,26 @@ Statuses:
 **Verified** (EXP-05 run 5).
 - Fix: set `TintColor` and call `UpdateTintColor()` on both the car and its glass.
 
+### F-363: A capture point's mesh fills the tile beside its place; a radar array's mesh comes from a content package
+**Fixed** (8 December 2026; read from the export's meshes and the decompiled `XComRadarArrayActor`; reported from a
+tester's play, not played since the fix).
+- **Reported.** The editor drew a data recovery's encoder and transmitter at a tile corner where the game shows them
+  in the middle of a tile.
+- **Why.** Their meshes (`InfiltratorGear.Meshes.InfiltratorEncoder`, `InfiltratorTransmitter`, through the
+  archetypes `ARC_Encoder_CapturePoint` and `ARC_Transmitter_CapturePoint`) have their origin at a corner: the
+  encoder's spans 6 to 89 by 1 to 90 units from its place, the transmitter's 2 to 94 both ways (159 high). The
+  levels put that place on a tile corner (Police Station's both), so the model fills the tile beside it. The editor's
+  marker stood at the place.
+- **The array.** `XComRadarArrayActor` saves no mesh: `PostBeginPlay` sets its collision component's mesh to
+  `ExaltTriArray.Meshes.ExaltTriArray` from the content manager (RadarArrayResources, loaded by `?RadarArrays=1`,
+  F-342), with no offset of its own. The mesh is centred on the array's place, about 139 by 120 across and 224 high.
+- **Fix.** The EXALT parts are drawn as their models (`exalt_models.js`): a capture point of the map's own level is
+  its stream's piece, one of an added mission's is the donor's piece from the library, an array is the content mesh
+  (`library.content_model`, GET /library/model.json). The marker, gizmo and box select stand at the model's middle, a
+  click on the model picks it, and a capture point's move keeps its model inside its hold area. Both move in the Snap
+  setting's steps (the game reads them where they stand). The compiler's mission-capture-outside allows the place 16
+  units outside the box (`CAPTURE_SLACK`).
+
 ### F-362: A hold area counts a unit whose tile's middle is up to 14 units outside its box; the editor counted middles inside only
 **Fixed** (8 December 2026; the rule read from the decompiled `XComUnitPawn` and `XComCapturePointVolume`, the
 counts taken offline on a tester's project; not played since the fix).

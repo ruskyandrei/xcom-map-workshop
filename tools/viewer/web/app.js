@@ -750,7 +750,7 @@ const landingLayer = new THREE.Group(); world.add(landingLayer);
 // The Spawns view and the mission moves (spawns_wiring.js): the markers, the view (and the EXALT view, its other
 // mode), the picked ones' panel and gizmo, the project's moves and edits of spawn points and mission objects, and the
 // spawn rule.
-const { addedTemplateOf, arrayTemplate, boxEdit, boxEdited, capturePointAt, deletedMoves, editLevel, levelArray, movedPicks, movePicks,
+const { addedTemplateOf, arrayTemplate, boxEdit, boxEdited, capturePointAt, deletedMoves, markerAt, modelShown, editLevel, levelArray, movedPicks, movePicks,
         pickSpawns, placeClips, placedLevel, placeHit, sequenceNow, shownSpawns, spawnDeletable, spawnDonor, spawnFacing, stateKeyOf, togglePick,
         unmirroredWhy,
         spawnClip, baseSpawnOf, bombHelperFix, copySpawn, deleteSpawn, editBaseSpawn, editedCopies,
@@ -761,7 +761,7 @@ const { addedTemplateOf, arrayTemplate, boxEdit, boxEdited, capturePointAt, dele
         spawnClick, spawnCopyRecords, spawnDeleted, spawnEntry, spawnFamilyBuilds, spawnLayer, spawnMovable,
         spawnPanel, spawnsAvailable, spawnsShown, startSpawnPlacing, stopSpawnPlacing, streamObjects, syncSpawnFilters,
         syncSpawnRule, TURNED_KINDS, mirrorSpawn } = createSpawnsWiring({
-  $, boxEdgeAt, camera, controls, flashHint, floorStays, gizmo, groundHeight, headerMission, headerMissions,
+  $, boxEdgeAt, buildRoot, camera, controls, flashHint, floorStays, gizmo, groundHeight, headerMission, headerMissions,
   movedMatrix, pick, projectsAvailable, rayAt, renderer, restingHint, setLightsShown, tileCorner, world,
   // (made further down: called through, since they are not made yet while this runs)
   select: (id, add, keep) => select(id, add, keep), lightButton: () => lightButton(),
@@ -780,8 +780,8 @@ const { addedTemplateOf, arrayTemplate, boxEdit, boxEdited, capturePointAt, dele
 // given (nothing of it runs as the page loads).
 const { boxCandidates: spawnBoxCandidates, copyPicks, deletePicks, mirrorPicks, picksClip, picksPanel, takeBox: takeSpawnBox,
         turnPicks } = createSpawnSelection({
-  $, deletedMoves, editedCopies, editedSpawns, flashHint, gizmo, pickSpawns, placeClips, projectsAvailable, setMissionMoves,
-  shownSpawns, spawnAt, spawnClip, spawnDeleted, spawnEntry, spawnFacing, spawnMovable, stateKeyOf, TURNED_KINDS, unmirroredWhy });
+  $, deletedMoves, editedCopies, editedSpawns, flashHint, gizmo, markerAt, pickSpawns, placeClips, projectsAvailable, setMissionMoves,
+  shownSpawns, spawnClip, spawnDeleted, spawnEntry, spawnFacing, spawnMovable, stateKeyOf, TURNED_KINDS, unmirroredWhy });
 // The EXALT view (exalt_wiring.js; the EXALT missions plan and its stages plan): its switch and row, its list (what
 // the mission needs and its reinforcements' stages), the list's place modes, an added mission's parts drawn once
 // placed, a point's stage colours, its parts' panel sections and a hold area's floor tiles; after the Spawns view and
@@ -1150,7 +1150,7 @@ async function startScene({ parameters, familiesAsked, mapName, opening }) {
     setLightsShown, setLikeness, setMadeLook, setWallFace, matchFace, setNormalEffects, setNormalLights, setNormalSpawns, setNormalView, setNormalZones,
     setPickedSpawn, setPickTool, setSnapMode, setSolo, setSpawnRule, setSpawnsShown, setVolumeBox, setVolumesShown,
     setVolumeTool, setZones, setZonesShown, showClearMap, showMapSettings, showMissions, showPieces, showPrepare, showSpawn, snapshot,
-    textureHandleScreens, textureSurfaceAt, spawnAddEntries, spawnAt, spawnBoxesAt, spawnBoxNow, spawnDeleted, spawnEntry, spawnLayer, spawnMarkersAt, spawnVolumeHandle, startBuild,
+    textureHandleScreens, textureSurfaceAt, markerAt, modelShown, spawnAddEntries, spawnAt, spawnBoxesAt, spawnBoxNow, spawnDeleted, spawnEntry, spawnLayer, spawnMarkersAt, spawnVolumeHandle, startBuild,
     startLookPick, startSpawnPlacing, startWallDrawing, stopWallDrawing, stopWave, storedLook, storeysNow, streamObjects,
     sun, syncSpawnFilters, takePickBox, updateTileGrid, volumeBox, wallHandlePoint, wallHandlesNow, wallState,
     world, zoneGizmo, zoneGizmoHelper, zoneHit, zoneProxy, zonesNow,

@@ -246,6 +246,14 @@ class CompilerTests(MissionScenes, unittest.TestCase):
                   dict(target=stream('XComCapturePointVolume_0'), box=[c[0] - 48, c[1] - 48, 0, c[0] + 144, c[1] + 48, 128])]
         _, report = compile_project(document(within), s)
         self.assertEqual(warned(report, 'mission-group-split') + warned(report, 'mission-capture-outside'), [])
+        # its place a few units out of the box, its mesh in it (its origin a corner of its mesh): no warning; well out, one
+        near = [dict(within[0], location=[c[0] + 50, c[1], c[2]]), dict(within[1], location=[c[0] + 98, c[1] - 48, c[2] + 160]),
+                dict(within[2], box=[c[0] - 48, c[1] - 48, 0, c[0] + 40, c[1] + 48, 128])]
+        _, report = compile_project(document(near), s)
+        self.assertEqual(warned(report, 'mission-capture-outside'), [])
+        near[2] = dict(within[2], box=[c[0] - 48, c[1] - 48, 0, c[0] + 30, c[1] + 48, 128])
+        _, report = compile_project(document(near), s)
+        self.assertEqual(warned(report, 'mission-capture-outside'), ['mission-capture-outside'])
         # moved over no floor: the floor where it stands now is checked
         s['tactical']['floorTiles'] = [f for f in s['tactical']['floorTiles'] if f['tile'][:2] != [21, 20]]
         _, report = compile_project(document([dict(target=target('XComLevelActor_2'), deleted=True)] + moves), s)
