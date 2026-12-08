@@ -196,6 +196,9 @@ recipes in your install and warns about any it can't load. After scanning **All 
 
 1. **Choose a base map** (the Map button, or M). The map browser lists every map your install plays, by mission
    type. The first time you open a map, the editor reads it from the game, which takes about half a minute.
+   A map from elsewhere (a converted map, a map pack's, one you built) comes in with **Import…** at the foot of the
+   map browser: it is copied into your imported maps, listed under **Imported**, and then opened, built and played
+   like a map of the game. Nothing goes into the game until a project on it is built or played.
 2. **Edit:**
    - **Select:** click a piece (Ctrl or Shift+click adds to the selection).
    - **Move or turn:** G moves, R rotates; drag the arrows or rings. With Snap at 96, cars, doors, ladders, vans
@@ -307,6 +310,8 @@ records are out of rotation.
   or changed light's old pool stays on the floor and walls, and a new light has no pool of its own.
 - **The test squad on plain Enemy Within** holds soldiers only (no MECs or SHIVs).
 - **Projects may not open in the next version.** Keep your builds: those play regardless.
+- **An imported map lends no pieces.** The Add panel's All maps lists your install's maps; copy a piece of an
+  imported map within that map.
 
 ## Where things are
 
@@ -316,6 +321,7 @@ records are out of rotation.
 | Projects | `<editor folder>\projects\` (one `.json` file each: share a project by sending it) |
 | Prefabs | Beside projects by default (one `.json` file each) |
 | Builds | `<editor folder>\builds\` |
+| Imported maps | Beside projects by default (`Imported maps\`, one folder a map; a map removed is kept in its `.workshop\deleted\`) |
 | Opened maps | `Documents\XCOM Map Workshop\cache\` (safe to delete; maps are read again when opened) |
 | Build logs | `<editor folder>\builds\.work\<variant>-<time>\logs\` |
 | What Play in game installed | `<game folder>\XCOM Map Workshop\` (records and backups) |
@@ -326,7 +332,7 @@ Upgrading keeps your projects, builds and prefabs. The exceptions use `Documents
 - projects, builds or a prefab library left in Documents by an earlier version.
 
 `python\python.exe tools\viewer\viewer.py settings --prefabs <folder>`, run in the editor folder, sets a custom
-prefab folder. Use `--projects` for projects or `--output` for builds. With the zip, unpack a new version over the
+prefab folder. Use `--projects` for projects, `--output` for builds or `--imported` for imported maps. With the zip, unpack a new version over the
 old folder, or move `projects`, `builds` and `prefabs` into the new one.
 
 ## Reporting a problem

@@ -71,6 +71,23 @@ map by its name, package or mission; **Prepared only** hides maps not exported y
 in its head, **Maps** and **Prefabs** with their counts, shows the window's Prefabs side in its place (see Prefab
 builder).
 
+**Imported maps** ([`map_import.py`](map_import.py), [`map_sources.py`](map_sources.py), the page's
+[`map_import.js`](web/map_import.js)). **Import…** at the foot of the Maps side brings in a map package from anywhere
+on the computer: a converted map, a map pack's, a map this editor built (its build folder's manifest gives its records)
+or one of Enemy Unknown's format (licensee 59). The import step shows what the server read before anything is copied:
+the file, its name (another where the package's is taken by the game, the library, a project or a build), its label,
+its missions (ticked from the records found beside it, or by hand where none were: records are then made from the
+game's own), what was found beside it (records, landing, textures, streamed levels) and its notes. The map is copied
+into the library of imported maps (the `imported` setting, by default `Imported maps` beside the projects; one folder
+a map with its `map.json`), its own texture caches put inside it and its own copies (a landing copy, a build's stream
+copies) named for it, and listed at once under the **Imported** chip with an `imported` tag; it is prepared on its
+first open like any map. **Remove…** asks first, naming the projects on the map, and keeps the folder in the
+library's `.workshop\deleted`. A project on an imported map builds and plays as one on a game map does: its Build makes
+its landing copy from the map's own and ships the streams the install lacks under the variant's names, its records go
+after the game's map records (always beside: there is nothing of the game's to replace), and **Play in game** with no
+project open plays the imported map itself under play names, taken out again when the game closes. An imported map
+lends no pieces to other maps (the Add panel's All maps lists the install's).
+
 **Export on first open.** A map not exported yet is exported the first time it is opened ([`exports.py`](exports.py)):
 the server runs `viewer.py export <package> --scope map` in the background into the cache it serves, one map at a
 time (about 20-30 s and 120 MB a map), the browser shows the time so far, and the page opens the map when it is done,
