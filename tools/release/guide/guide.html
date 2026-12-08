@@ -3113,7 +3113,10 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
   <li><b>A hold area</b> (a data recovery's) is drawn as its box. EXALT takes an area by standing in it for its turns
     with no XCOM unit there; a soldier standing in it blocks the hack. Click inside the box to pick it. Its white
     handles stretch a side in the Snap setting's steps, since the game reads the area as it stands; its arrows move it
-    with its group by whole tiles and levels. A data recovery keeps its two hold areas, in their order: they are moved
+    with its group by whole tiles and levels. A unit counts once its body touches the box: the filled tiles take in
+    a tile whose middle is up to 14 units outside a side, and a floor up to 128 under the box's bottom. The game draws
+    the area's border 16 units inside the box, so with a side part way across tiles a unit just outside the border can
+    count; sides on tile lines (Snap at Tile, before the list's Place too) make the border and the filled tiles agree. A data recovery keeps its two hold areas, in their order: they are moved
     and sized, not copied, deleted or put in the other order (the mission's script ties its events to each area, so
     with the order swapped the mission is lost when EXALT takes the first). Tiles under a roof or a floor show faintly
     through it.</li>

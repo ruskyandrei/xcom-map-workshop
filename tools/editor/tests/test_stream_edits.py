@@ -87,6 +87,13 @@ class StreamEdits(unittest.TestCase, MissionScenes):
         box = [c[0] - 150, c[1] - 90, 0, c[0] + 150, c[1] + 90, 160]
         _, report = compile_project(self.doc([dict(target=stream('XComCapturePointVolume_0'), box=box)]), s)
         self.assertEqual(warned(report, 'mission-capture'), [])
+        # past the floor's last column by less than a unit's radius (14) from its middle: a unit there touches it, so
+        # the game counts it (F-362); by 15, not
+        edge = self.at(29, 10, 0.0)
+        for gap, warns in ((14, False), (15, True)):
+            box = [edge[0] + gap, edge[1] - 90, 0, edge[0] + gap + 180, edge[1] + 90, 160]
+            _, report = compile_project(self.doc([dict(target=stream('XComCapturePointVolume_0'), box=box)]), s)
+            self.assertEqual('mission-capture' in warned(report), warns, gap)
 
     def test_a_hold_areas_values(self):
         rec = dict(target=stream('XComCapturePointVolume_0'), values=dict(turnsToCapture=4, sequence=1))

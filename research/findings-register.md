@@ -528,6 +528,33 @@ Statuses:
 **Verified** (EXP-05 run 5).
 - Fix: set `TintColor` and call `UpdateTintColor()` on both the car and its glass.
 
+### F-362: A hold area counts a unit whose tile's middle is up to 14 units outside its box; the editor counted middles inside only
+**Fixed** (8 December 2026; the rule read from the decompiled `XComUnitPawn` and `XComCapturePointVolume`, the
+counts taken offline on a tester's project; not played since the fix).
+- **Reported.** A data recovery added to URB_SmallCemetery, its first hold area placed with Snap off and its sides
+  stretched by hand (box x -1678.05 to -1110.45, y 1494.36 to 2150.82, z 128 to 384) round a tomb on a platform
+  at 128. The editor filled 30 floor tiles (5 by 6, the platform). In the game the area's border ran over the steps
+  and the walk below the platform, and a unit a tile out on each side still counted.
+- **Why.** The area counts the pawns touching its brush (F-334). A pawn's collision cylinder is 14 round
+  (`UnitCollisionCylinder`, `CollisionRadius` 14) and 64 half high, its middle 64 over the unit's floor (the mesh set
+  down by `CollisionHeight`; `XGUnit` puts a unit's location `CollisionHeight` over the tile's floor), so it reaches
+  from the floor to 128 over it. A face 14 units or less outside a tile's middle takes in the units on that tile, and
+  a floor less than 128 under the box's bottom reaches up into it. That box's faces stood 2 to 9 units short of the
+  next tiles' middles all round, so the game counted 56 tiles: the platform's 30, the walk at 64 and the steps at 106
+  and 107. The border the game draws is the box less 16 on each side, so it ran over that ring too.
+- **Also.** The ground's floor surface at 64 under the platform's top at 128 is a saved floor tile with no room for
+  a unit; the page's filter of such tiles (KB-57's) left out only those less than one level under another and so
+  counted 18 of them (48 shown before the fix).
+- **Fix.** The page's count (`stream_records.js holdTiles`) takes a tile whose middle is within 14 of the box across
+  and whose floor is under its top and less than 128 under its bottom, and leaves out a tile with another of its
+  column less than 128 over it (`standingTiles`); the compiler's empty-area warning (`mission_edits.mission_objects`)
+  uses the same reach by levels. The panel says how many counted tiles lie outside the border the game draws, and
+  that sides on tile lines make the two agree. On the tester's project the page now fills the 56.
+- **Left (KB-69).** The list's Place puts the hold area by the Snap setting and moves its group by the box's shift,
+  while the group's arrows go by whole tiles: placed with Snap off, the capture point and camera point stand off the
+  tile grid for good (the reported encoder stood 3.5 units off a tile line one way and 41 the other, where Police
+  Station has it on a tile corner), and the capture point can't be moved apart from its area.
+
 ### F-361: A burst off the end of a fracturing wall breaks only the columns its narrowed box meets
 **Explained** (8 December 2026: EXP-133, runs d and e, on a made wall 768 long lent to URB_Bar; the rule read from
 the decompiled `XComFracLevelActor.RecordDamageEvent` and the game's damage code).
@@ -1018,7 +1045,8 @@ missions plan's A-R4; read from the ten data recovery levels' Kismet and the exp
 - **Long War** tests the volume by `EncompassesPoint` (its pod check and its AI, F-336).
 - **Stretched volumes.** Each of these goes through the brush as the actor holds it, and the game reads and touches a
   volume stretched by `DrawScale3D` at its stretched size (F-125, F-170). Nothing counts tile by tile; which tiles'
-  units count depends on where a face falls within the tiles (the pawn's radius not read). The game's own hold areas
+  units count depends on where a face falls within the tiles (the pawn's reach, 14 across and 128 up from its floor,
+  read since: F-362). The game's own hold areas
   are plain boxes with no saved turn or scale, 3 to 14 tiles a side, some by halves.
 - **For the plan** (D7, Part C): a hold area's faces can follow the Snap setting, and a stretched scale is enough.
 - **Seen** ([EXP-55](experiments/EXP-55-moved-capture-point.md), LWR 2.x, a hold area moved): EXALT takes a hold area

@@ -50,6 +50,9 @@ STAGE_GRID_MAX = 256
 # levels: the game's own maps go to 18 (1,152 units, the tallest of its 96: prefab plan 5.6b; prefab_bounds.PLAYED_LEVELS,
 # the test stage's least height); the editor makes up to 30 (1,920 units; 14 November 2026)
 STAGE_LEVELS_MAX = 30
+# a unit's body as a hold area touches it (XComUnitPawn's collision cylinder: 14 round, from its floor to 128 over it;
+# F-362), stream_records.js PAWN_RADIUS and PAWN_HEIGHT
+PAWN_RADIUS, PAWN_HEIGHT = 14, 128
 
 
 def stage_max(own):
@@ -753,9 +756,12 @@ class MissionEdits:
                     sized = any(m.get('box') for m in self.c.stream_moves.get(name) or [] if m['actor'] == short)
                     if donor and offset is None and not sized:
                         continue        # (a donor's hold area where the donor's map has it: its actor is warned of)
-                    inside = lambda t: (b['min'][0] <= origin[0] + (t[0] + 0.5) * size[0] <= b['max'][0]  # noqa: E731
-                                        and b['min'][1] <= origin[1] + (t[1] + 0.5) * size[1] <= b['max'][1]
-                                        and b['min'][2] - size[2] <= origin[2] + t[2] * size[2] <= b['max'][2])
+                    # a floor tile a unit's body touches the box from (F-362: 14 round its tile's middle, from its
+                    # floor to 128 over it), by levels: any floor of the level under the top and less than 128 under
+                    # the bottom (stream_records.js holdTiles, by the floor's own height)
+                    inside = lambda t: (b['min'][0] - PAWN_RADIUS <= origin[0] + (t[0] + 0.5) * size[0] <= b['max'][0] + PAWN_RADIUS  # noqa: E731
+                                        and b['min'][1] - PAWN_RADIUS <= origin[1] + (t[1] + 0.5) * size[1] <= b['max'][1] + PAWN_RADIUS
+                                        and b['min'][2] - PAWN_HEIGHT - size[2] < origin[2] + t[2] * size[2] < b['max'][2])
                     had = [t for t in before if inside(t)] if offset is None and not sized else [None]
                     if had and not any(inside(t) for t in now):
                         # (EXALT takes a hold area by standing in it with no XCOM there; the squad blocks it so:

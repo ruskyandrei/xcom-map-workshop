@@ -6,7 +6,7 @@
 import assert from 'node:assert/strict';
 import { validAdded, validOverride } from '../web/project.js';
 import { addedArray, addedArrayEntryOf, addedPoint, addedPointEntryOf, addedRecord, arrayNumbers, arraySet, deletable, entryPlaces, holdTiles,
-         standingTiles, movedAdded, ownValue, sizedByBox, streamEntry, streamEntryOf, streamOverride, valueKeys,
+         pastBorder, standingTiles, movedAdded, ownValue, sizedByBox, streamEntry, streamEntryOf, streamOverride, valueKeys,
          valueOk } from '../web/stream_records.js';
 
 const L = 'TheWorld.PersistentLevel.', S = 'URB_PoliceStation_CNH';
@@ -124,20 +124,34 @@ for (const bad of [{ ...addedRecord(added), kind: 'pod' }, { ...addedRecord(adde
 }
 assert.equal(addedArrayEntryOf(volume, addedRecord(added)), null);
 
-// ---- the floor tiles a hold area takes in (the compiler's rule): middles inside across, levels from one under its
-// bottom up to its top, a tile once, none whose piece is gone
+// ---- the floor tiles a hold area takes in (the game's count, F-362): middles inside across or within a unit's radius
+// (14) outside, floors under its top and less than a unit's height (128) under its bottom, a tile once, none whose
+// piece is gone; those past the border the game draws 16 inside the box
 const grid = { origin: [0, 0, -48], size: [96, 96, 64] };
 const tile = (x, y, z, actor = 'A') => ({ tile: [x, y, z], location: [(x + 0.5) * 96, (y + 0.5) * 96, -48 + z * 64 + 2], actor });
 const floor = [tile(0, 0, 1), tile(1, 0, 1), tile(2, 0, 1), tile(1, 0, 1, 'B'), tile(1, 1, 3), tile(1, 0, 4), tile(5, 5, 1, 'C')];
-assert.deepEqual(holdTiles([0, 0, 16, 192, 192, 160], floor, grid).map(f => f.tile.join(',')), ['0,0,1', '1,0,1', '1,1,3']);
-assert.deepEqual(holdTiles([0, 0, 80, 192, 192, 160], floor, grid).map(f => f.tile.join(',')), ['0,0,1', '1,0,1', '1,1,3']);     // level 1's bottom 16 is 80 - 64
-assert.deepEqual(holdTiles([0, 0, 96, 192, 192, 160], floor, grid).map(f => f.tile.join(',')), ['1,1,3']);     // and under 96 - 64
-assert.deepEqual(holdTiles([400, 400, 0, 600, 600, 100], floor, grid, a => a === 'C'), []);
+const held = (box, gone) => holdTiles(box, floor, grid, gone).map(f => f.tile.join(','));
+assert.deepEqual(held([0, 0, 16, 192, 192, 160]), ['0,0,1', '1,0,1', '1,1,3']);
+assert.deepEqual(held([0, 0, 96, 192, 192, 160]), ['0,0,1', '1,0,1', '1,1,3']);     // a floor at 16 reaches 144, over 96
+assert.deepEqual(held([0, 0, 150, 192, 192, 300]), ['1,1,3', '1,0,4']);     // but not 150; 210 is under 300
+assert.deepEqual(held([0, 0, 16, 192, 192, 146]), ['0,0,1', '1,0,1']);      // a floor at the top is over the box
+assert.deepEqual(held([0, 0, 16, 226, 192, 160]), ['0,0,1', '1,0,1', '2,0,1', '1,1,3']);   // 240 is 14 past 226
+assert.deepEqual(held([0, 0, 16, 225, 192, 160]), ['0,0,1', '1,0,1', '1,1,3']);            // and 15 past 225
+assert.deepEqual(held([62, 0, 16, 192, 192, 160]), ['0,0,1', '1,0,1', '1,1,3']);           // 48 is 14 short of 62
+assert.deepEqual(held([63, 0, 16, 192, 192, 160]), ['1,0,1', '1,1,3']);
+assert.deepEqual(held([400, 400, 0, 600, 600, 100], a => a === 'C'), []);
 assert.deepEqual(holdTiles(null, floor, grid), []);
-// ...of which those a unit can stand on: none with another of its column less than a level over it (KB-57)
+const past = box => pastBorder(box, holdTiles(box, floor, grid), grid).map(f => f.tile.join(','));
+assert.deepEqual(past([0, 0, 16, 226, 192, 160]), ['2,0,1']);      // its middle 240 is past 226 - 16
+assert.deepEqual(past([0, 0, 16, 192, 192, 160]), []);             // sides on tile lines: none
+assert.deepEqual(past([40, 0, 16, 192, 192, 160]), ['0,0,1']);     // 48 inside 40 by less than 16
+assert.deepEqual(pastBorder(null, [], grid), []);
+// ...of which those a unit can stand on: none with another of its column less than a unit's height (128) over it
+// (KB-57; a platform's top at 128 over the ground at 64, F-362)
 const raised = [{ tile: [0, 0, 1], location: [48, 48, 64] }, { tile: [0, 0, 2], location: [48, 48, 80] },
-                { tile: [1, 0, 1], location: [144, 48, 16] }, { tile: [1, 0, 3], location: [144, 48, 144] }];
-assert.deepEqual(standingTiles(raised).map(f => f.tile.join(',')), ['0,0,2', '1,0,1', '1,0,3']);
+                { tile: [1, 0, 1], location: [144, 48, 16] }, { tile: [1, 0, 3], location: [144, 48, 144] },
+                { tile: [2, 0, 2], location: [240, 48, 64] }, { tile: [2, 0, 3], location: [240, 48, 128] }];
+assert.deepEqual(standingTiles(raised).map(f => f.tile.join(',')), ['0,0,2', '1,0,1', '1,0,3', '2,0,3']);
 
 // ---- a reinforcement point added to a stage (the EXALT stages plan, A2): its edit, record, move, stage and its saved
 // record read back; a level's point deleted by itself as an array is (D8)

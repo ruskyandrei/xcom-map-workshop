@@ -179,30 +179,50 @@ export function addedPointEntryOf(template, record, sets = []) {
 }
 
 // ---------------------------------------------------------------- hold areas (Part C, F3)
-/** The floor tiles a hold area's box takes in, as the compiler counts them (mission_edits.mission_objects): each
- * floor tile whose middle is inside the box across, and whose level's bottom is from a level under the box's bottom
- * up to its top; the map's saved floor tiles (export: tactical.floorTiles, {tile, location, actor}) whose piece
- * stays (`gone(actor)`: deleted or moved), each tile once. grid: {origin, size} (the tile grid's box corner). */
+// A unit's body as a hold area touches it: XComUnitPawn's collision cylinder, 14 round, its middle 64 over the unit's
+// floor and 64 half high, so from its floor to 128 over it (F-362); the border the game draws 16 in from each side of
+// the box (XComCapturePointVolume.InitVisualizationComponent, F-334).
+export const PAWN_RADIUS = 14, PAWN_HEIGHT = 128, BORDER_INSET = 16;
+/** The floor tiles a hold area's box takes in, as the game counts the units standing on them (the pawns touching the
+ * volume: F-334, F-362): each floor tile whose middle is inside the box across or within a unit's radius (14) outside
+ * it, and whose floor is under the box's top and less than a unit's height (128) under its bottom; the map's saved
+ * floor tiles (export: tactical.floorTiles, {tile, location, actor}) whose piece stays (`gone(actor)`: deleted or
+ * moved), each tile once. grid: {origin, size} (the tile grid's box corner). The compiler's test of a hold area with
+ * no floor tile is the same rule, by levels (mission_edits.mission_objects). */
 export function holdTiles(box, floorTiles, grid, gone = () => false) {
   if (!box || !grid?.origin) return [];
   const [ox, oy, oz] = grid.origin, [sx, sy, sz] = grid.size ?? [96, 96, 64], seen = new Set(), out = [];
+  const r = PAWN_RADIUS;
   for (const f of floorTiles ?? []) {
     const [tx, ty, tz] = f.tile, key = `${tx},${ty},${tz}`;
     if (seen.has(key) || (f.actor && gone(f.actor))) continue;
-    const x = ox + (tx + 0.5) * sx, y = oy + (ty + 0.5) * sy, z = oz + tz * sz;
-    if (box[0] <= x && x <= box[3] && box[1] <= y && y <= box[4] && box[2] - sz <= z && z <= box[5]) { seen.add(key); out.push(f); }
+    const x = ox + (tx + 0.5) * sx, y = oy + (ty + 0.5) * sy, z = f.location?.[2] ?? oz + tz * sz;
+    if (box[0] - r <= x && x <= box[3] + r && box[1] - r <= y && y <= box[4] + r && box[2] - PAWN_HEIGHT < z && z < box[5]) {
+      seen.add(key); out.push(f);
+    }
   }
   return out;
 }
-/** Of those floor tiles, the ones a unit can stand on: a tile with another of its column less than a level (`sz`) over it
- * is a slab under a raised floor (Police Station's first hold area has the room's floor at 80 over one at 64: KB-57), so
- * it is left out. The compiler's test of a hold area with no floor tile left is the same either way (a column's top
- * tile is never covered). */
-export function standingTiles(tiles, sz = 64) {
+/** Of those floor tiles, the ones whose middle is outside the border the game draws (16 in from the box's sides):
+ * a unit there counts though it stands outside the border. None when the box's sides are on tile lines. */
+export function pastBorder(box, tiles, grid) {
+  if (!box || !grid?.origin) return [];
+  const [ox, oy] = grid.origin, [sx, sy] = grid.size ?? [96, 96, 64], d = BORDER_INSET;
+  return tiles.filter(f => {
+    const x = ox + (f.tile[0] + 0.5) * sx, y = oy + (f.tile[1] + 0.5) * sy;
+    return x < box[0] + d || x > box[3] - d || y < box[1] + d || y > box[4] - d;
+  });
+}
+/** Of those floor tiles, the ones a unit can stand on: a tile with another of its column less than a unit's height
+ * (128) over it is a surface under a raised floor, with no room for a unit (Police Station's first hold area has the
+ * room's floor at 80 over one at 64: KB-57; URB_SmallCemetery's tomb platform its top at 128 over the ground's at 64:
+ * F-362), so it is left out. The compiler's test of a hold area with no floor tile left is the same either way (a
+ * column's top tile is never covered). */
+export function standingTiles(tiles, room = PAWN_HEIGHT) {
   const tops = new Map();
   for (const f of tiles) {
     const k = `${f.tile[0]},${f.tile[1]}`;
     (tops.get(k) ?? tops.set(k, []).get(k)).push(f.location[2]);
   }
-  return tiles.filter(f => !tops.get(`${f.tile[0]},${f.tile[1]}`).some(z => z > f.location[2] && z - f.location[2] < sz));
+  return tiles.filter(f => !tops.get(`${f.tile[0]},${f.tile[1]}`).some(z => z > f.location[2] && z - f.location[2] < room));
 }

@@ -31,7 +31,7 @@ import { data, missionMoves, missionPickValue, nextCopySerial, pickedSpawn, pick
 import { EARLY_CAPTURE, EXALT_KINDS, exaltKind, kindKey, servesExalt, stageColour, stageOrder, stagePlain, stageUnits, stageWhen,
          stageWords } from './missions.js';
 import { addPlace, boxMiddle, boxWords, donorTemplate, EXALT_PART_KINDS, exaltStreams, HOLD_TINTS, levelOf, spawnKey, volumePlace } from './spawns_view.js';
-import { addedPoint, arrayNumbers, arraySet, entryPlaces, holdTiles, sizedByBox, standingTiles, TURNS_RANGE } from './stream_records.js';
+import { addedPoint, arrayNumbers, arraySet, entryPlaces, holdTiles, pastBorder, sizedByBox, standingTiles, TURNS_RANGE } from './stream_records.js';
 import { exaltList, holdAreas, holdTemplate, pointStages, setDestinations } from './exalt_list.js';
 import { uuid, zoneLevels } from './project.js';
 import { plural, short, text } from './dom_words.js';
@@ -375,6 +375,9 @@ export function createExaltWiring({ $, arrayTemplate, copySpawn, deleteSpawn, ed
     $('spawnTitle').textContent = `Hold area ${seq + 1} of ${all.length}`;
     const z = tiles.length ? [...new Set(tiles.map(f => Math.round(f.location[2])))] : [];
     line('Box', `${boxWords(b)}, from ${Math.round(b[2])} to ${Math.round(b[5])} up; it takes in ${plural(tiles.length, 'floor tile')}${tiles.length ? ` (filled), ${z.length === 1 ? `all at ${z[0]}` : `at ${z.join(', ')}`} up` : ': no unit can stand in it, so EXALT can\'t take it and the squad can\'t block it'}.`);
+    // (a unit counts once its body touches the box, and the game draws the border 16 in from its sides: F-362)
+    const past = pastBorder(b, tiles, tileGridOf(data)).length;
+    if (past) line('', `${past === tiles.length ? 'All' : past} of them lie outside the border the game draws, 16 units inside the box, yet count: a unit counts once its body, 14 units round its tile's middle, touches the box. Sides on tile lines (Snap: Tile) make the border and the tiles agree.`);
     const order = all.length === 2 ? (seq === 0 ? 'first, the other hold area second' : 'second, after the other hold area') : seq === 0 ? 'first' : 'second';
     // (what EXALT does in it is the In the game line's: spawn_rules.js)
     line('', `The mission opens it ${order}.`);
@@ -456,7 +459,7 @@ export function createExaltWiring({ $, arrayTemplate, copySpawn, deleteSpawn, ed
     const grid = data?.tileGrid;
     if (!grid?.origin) return [];
     const gone = goneActors(), size = grid.size ?? [TILE, TILE, LEVEL];
-    return standingTiles(holdTiles(box, data.tactical?.floorTiles ?? [], { origin: grid.origin, size }, a => gone.has(a)), size[2]);
+    return standingTiles(holdTiles(box, data.tactical?.floorTiles ?? [], { origin: grid.origin, size }, a => gone.has(a)));
   }
   /** What a face handle's drag of a hold area says: its size and the floor tiles it takes in. */
   function holdBoxWords(e, box) {
