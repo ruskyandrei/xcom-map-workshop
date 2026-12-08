@@ -1115,9 +1115,16 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
     says so when there are some). It turns it on where some have it off, and off when all have it on. It is one undo
     step, and the edit count says how many pieces have flags changed. <b class="ui">Reset flags</b> puts the map's
     back.</li>
-  <li><b>What a row says.</b> Each row shows on, off, partly on or mixed (picked pieces that differ), and what limits
+  <li><b>What a row says.</b> Each row shows on, off, partly on, "off, closes its tile" (Floor only) or mixed (picked pieces that differ), and what limits
     it (in the line under the rows, for the row the pointer is on). A row is greyed, with the reason there, where the game never reads that flag for such a piece: a plain static mesh
     has only Floor, a door's mouse is its own, a ladder gives no cover by the game's usual test.</li>
+  <li><b>Floor: off, closes its tile.</b> Some pieces are made so that no one stands where they are: the game's no-walk
+    rocks, railing posts, lamp posts, a barge's mooring hooks. Such a piece is no floor, and the tile whose middle is
+    under it has no floor either, so units can't enter that tile even with Blocks walking off. The Floor row shows a
+    dash for it. Click it once and Floor is plainly off: the tile is open again. A unit that moves there stands on top of a
+    low piece (a mooring hook, 42 units up), since the piece still collides; to keep the ground level, stand the
+    piece on the line between two tiles instead, where it closes none. Click again and the piece is a floor. The Build warns of a piece with Blocks walking off that
+    still closes a tile.</li>
   <li><b>Partly on</b> is a prop the map set to be skipped by the pathing sweep: its tiles are still blocked where it
     stands, but walking and sight through it are not tested. Turning Gives cover or Blocks sight on opens that, and
     can change another row; the group then asks what that row should be before it changes anything.</li>

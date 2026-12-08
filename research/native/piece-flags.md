@@ -74,7 +74,10 @@ role is half on and opening the gate would change it, it asks for an explicit va
   is not `bFragile`, whatever their cover flag says; so does the climb test;
 - the cover step adds a lateral pathing bit toward each cover direction, so a piece with walking off and cover on
   can still block an edge;
-- a floor hit on an actor with `bPathColliding` but without `bCanStepUpOn` ends the floor search with no floor;
+- a floor hit on an actor with `bPathColliding` but without `bCanStepUpOn` ends the floor search with no floor: the
+  tile whose middle is under such a piece is closed, whatever its walking flag (F-363; 6,373 pieces of the listed
+  maps are saved so, the no-walk rocks first). The editor shows it as a Floor state of its own, `closed`, so that
+  Floor off (which writes `bPathColliding` off) is a change it saves;
 - `bIsValidDestination` decides whether a unit may end its move on the floor;
 - the filtered traces need the mesh's BodySetup (simple collision); the floor line and the mouse use other traces;
 - **a low piece stops no one** (EXP-62): the occupancy step's upper box starts 60 over the bottom of the level, so a

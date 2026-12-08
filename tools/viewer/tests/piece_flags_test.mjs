@@ -6,7 +6,7 @@ import { readFileSync } from 'node:fs';
 import { ROLES, lowScenery, made, normalize, plan, roles, sceneryFloor, validFlags } from '../web/piece_flags.js';
 
 const { contract, groups, made: madeCases, scenery: sceneryCases } = JSON.parse(readFileSync(new URL('./piece_flag_cases.json', import.meta.url), 'utf8'));
-const CODES = { on: 'o', off: 'x', partial: 'p', unknown: 'u', 'n/a': '-' };
+const CODES = { on: 'o', off: 'x', partial: 'p', closed: 'c', unknown: 'u', 'n/a': '-' };
 const code = states => ROLES.map(r => CODES[states[r]]).join('');
 let planned = 0, described = 0;
 for (const [cls, raw, assumed, collides, facts, expected, plans] of groups) {

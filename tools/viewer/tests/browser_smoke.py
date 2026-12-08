@@ -7451,6 +7451,8 @@ CHECKS = (
     Check('car-part-delete', editing('car_part_delete'), "a car's door deleted alone with Linked pieces off, the project compiled "
           'with one delete and no warning; the whole car with it on (Bar)', needs=('projects',), full=False),
     Check('flags-gate', editing('flags_gate'), 'the Flags group asks before opening a prop\'s pathing gate', when=ON_MAP, full=False),
+    Check('flags-closes-tile', editing('flags_closes_tile'), 'a piece that closes its tile: its Floor row says so, and a '
+          'click saves Floor off (F-363)', when=ON_MAP, full=False),
     Check('floor-listing', editing('floor_listing'), 'Hides with its building\'s floor: a piece that collides with nothing ticked, '
           'its record, one undo step, the cutaway\'s listing; a colliding one ticked and greyed (F-148)', when=ON_MAP, full=False),
     Check('flags-scenery-floor', editing('flags_scenery_floor'), 'low scenery that collides with nothing, moved in the grid: '
@@ -7605,7 +7607,7 @@ ALL_RUNS = (
     dict(name='editing', map='URB_Bar', smoke=['--projects', '--only', 'made-prefab,modals,reset-all,draw-errors,look-undo,failed-reads,'
                                                                         'let-go,paste-buildings,squad-read,ladder-floor,small-defects,'
                                                                         'grid-panel,made-break,made-openings,rock-corner,select-kind,diagonal,'
-                                                                        'flags-gate,prepare-routes,car-part-delete,ladders,ladder-prefab']),
+                                                                        'flags-gate,flags-closes-tile,prepare-routes,car-part-delete,ladders,ladder-prefab']),
     dict(name='documents', map='URB_Bar', smoke=['--projects', '--only', 'documents']),
     dict(name='controls', map='URB_Bar', smoke=['--projects', '--only', 'step-pick,step-views,carried-copy,same-controls,rail-lists,'
                                                                          'open-window,precache-pictures,car-parts,exalt']),

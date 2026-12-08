@@ -51,6 +51,9 @@ pieces will do (the pieces made here use it as their donor).
 - flags-gate (item 4.7; a map with a prop whose pathing gate is open and a role half on, as the Bar's): a Flags row
   that would open the gate asks first and changes nothing; Cancel closes the question; an answer makes the change,
   the half-on role set as answered, one undo step; picking another piece closes an open question.
+- flags-closes-tile (F-363; a map with a level piece saved with bPathColliding on and bCanStepUpOn off, as the Bar's):
+  its Floor row is neither on nor plainly off and says it closes its tile; one click saves Floor off (one undo step),
+  the next Floor on, the one after Floor off again; undone, it is as the map has it.
 - car-part-delete (the broken props and car parts plan, S22; on Bar, needs --projects): with Linked pieces off, the
   sedan's driver's door picked and deleted alone, the rest of the car standing, one undo step; the project saved and
   compiled has one delete, of no assembly, and no warning; with Linked pieces on, Delete on the door takes the whole
@@ -922,6 +925,60 @@ def check_flags_scenery_floor(browser, url, open_viewer):
     for _ in range(3):
         page.keyboard.press('Control+z')
     assert page.evaluate(MOVED_FLAGS, found['actor']) is None and floor() is True
+    page.close()
+    assert not errors, errors
+    return dict(piece=found['actor'])
+
+
+# A piece that closes its tile (F-363): one of the map's own that collides, drawn once, saved with bPathColliding on and
+# bCanStepUpOn off, of a class that has every role. {id, actor} or null.
+CLOSES_TILE = """() => {
+  for (const r of viewer.roots.values()) {
+    const o = r.userData.source, raw = o.pieceFlags?.raw;
+    if (!r.visible || r.userData.deleted || !raw || o.added || o.hidden || o.environment || o.cover || o.layer !== 'base') continue;
+    if (o.actorClass !== 'XComLevelActor' || o.pieceFlags.collides === false) continue;
+    if (raw.bPathColliding?.[0] !== true || raw.bCanStepUpOn?.[0] !== false) continue;
+    if ([...viewer.roots.values()].filter(x => x.userData.source.actor === o.actor).length !== 1) continue;
+    return { id: o.id, actor: o.actor };
+  }
+  return null;
+}"""
+FLAG_STATE = """label => [...document.querySelectorAll('#flagsRows .flagrow')].find(l => l.dataset.name === label)?.querySelector('.flagstate')?.textContent ?? null"""
+
+
+def check_flags_closes_tile(browser, url, open_viewer):
+    errors = []
+    page = open_viewer(browser, url, errors)
+    found = page.evaluate(CLOSES_TILE)
+    assert found, 'no level piece of this map is saved with bPathColliding on and bCanStepUpOn off'
+    page.evaluate('id => viewer.select(id)', found['id'])
+    page.evaluate("document.getElementById('flagsBox').open = true")
+    row = lambda: {r[0]: r for r in page.evaluate(FLAG_ROWS)}['Floor']           # noqa: E731
+    state = lambda: page.evaluate(FLAG_STATE, 'Floor')                           # noqa: E731
+    why = lambda: page.evaluate(FLAG_WHY, 'Floor') or ''                         # noqa: E731
+    saved = lambda: page.evaluate(MOVED_FLAGS, found['actor'])                   # noqa: E731
+    # as the map has it: neither on nor plainly off, and the row says what it does to its tile
+    assert row()[1:3] == [False, True] and state() == 'off, closes its tile', (row(), state())
+    assert "units can't enter that tile" in why() and 'Turn Floor off' in why(), why()
+    assert saved() is None
+    depth = page.evaluate('viewer.gizmo.undoDepth()')
+    # one click opens the tile: Floor off is saved (it was dropped as the state shown already), plainly off, one undo step
+    flag_row(page, 'Floor').click()
+    assert saved() == dict(floor=False), saved()
+    assert row()[1:3] == [False, False] and state() == 'off' and 'enter that tile' not in why(), (row(), state(), why())
+    assert page.evaluate('viewer.gizmo.undoDepth()') == depth + 1
+    # the next makes it a floor, the one after takes that away again and keeps the tile open
+    flag_row(page, 'Floor').click()
+    assert saved() == dict(floor=True) and row()[1:3] == [True, False], (saved(), row())
+    flag_row(page, 'Floor').click()
+    assert saved() == dict(floor=False) and state() == 'off', (saved(), state())
+    # with its walking off as well, both are kept
+    flag_row(page, 'Blocks walking').click() if {r[0]: r for r in page.evaluate(FLAG_ROWS)}['Blocks walking'][1] else None
+    assert saved().get('floor') is False, saved()
+    page.evaluate('document.activeElement?.blur?.()')
+    for _ in range(4):
+        page.keyboard.press('Control+z')
+    assert saved() is None and state() == 'off, closes its tile', (saved(), state())
     page.close()
     assert not errors, errors
     return dict(piece=found['actor'])

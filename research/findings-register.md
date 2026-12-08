@@ -12,10 +12,6 @@ Statuses:
 
 ## Open now
 
-- F-363 (8 December, a player's report of copied barge hooks closing ship deck tiles; read from the floor line and
-  worked out offline): a piece saved with `bCanStepUpOn` off and `bPathColliding` on takes the floor from the tile
-  whose middle is under it, while the editor shows its Floor off and can't save a Floor off for it (KB-70). Not
-  fixed; got round by placing such a piece off every tile's middle.
 - F-359 (8 December, two baked Builds read offline): with URB_FastFood's `StaticMeshActor_0` moved, the relight
   fails on `StaticMeshActor_134.StaticMeshComponent_607` (numpy's zero-size maximum) and leaves it with its bake; the
   Build goes on (KB-67). Not traced.
@@ -2732,9 +2728,10 @@ What was read afterwards:
 ## Tiles, cover and placement
 
 ### F-363: A piece whose Floor the editor shows off can take the floor from the tile under it: it saves `bCanStepUpOn` off with `bPathColliding` on
-**Open** (8 December 2026: a player's report; the cause read from the tile build's floor line,
-[research/native/cover-build.md](native/cover-build.md) section 2, item 6, and worked out offline on URB_PierA with
-the repository's model of that line; not played).
+**Verified** (8 December 2026: a player's report; the cause read from the tile build's floor line,
+[research/native/cover-build.md](native/cover-build.md) section 2, item 6, worked out offline on URB_PierA with the
+repository's model of that line, fixed the same day and played in
+[EXP-134](experiments/EXP-134-floor-that-closes-its-tile.md)).
 - **Reported.** Copies of the pier maps' barge hook (`DeckBarge.Materials.DeckBargeHook`, an `XComLevelActor`
   128 long, 31 wide and 40 high) on a ship deck, every flag off but Mouse picks it: one pair left their tiles open,
   another closed them (no move onto them, the move range drawn round them). Copies of the open pair moved along one
@@ -2761,9 +2758,17 @@ the repository's model of that line; not played).
   made for no one to stand on), metal railing posts and spans, alien columns, alien consoles, energy field debris, the
   grounded Skyranger and fog pods; `DeckBargeHook` 16 in the four pier maps. The maps use it on purpose to close
   tiles.
-- **What the editor could do.** Show it on the Floor row as a state of its own (the tile under it is closed), so that
-  Floor off is saved and writes `bPathColliding` off; and note at the compile a copy in that state whose footprint
-  covers a tile's middle. Not built.
+- **Fix.** The Floor has a state of its own for it, `closed` (`piece_flags.roles`, its twin in
+  `web/piece_flags.js`): the row shows "off, closes its tile" with a dash, a click asks Floor off, which is a change
+  now and is saved, and the Build writes `bPathColliding` off. The compiler warns (`flags-closes-tile`) of a piece
+  with Blocks walking off that still closes a tile (a tile's middle under its box). The exports' summary of a
+  piece's roles keeps `off` for it (`piece_flags.describe`), so no export is made again.
+- **Played** (EXP-134, three copies of the hook on URB_PierA's pier, walking and sight off on each): over a tile's
+  middle with no Floor request the tile was closed (the move refused, no path at the cursor); over a tile's middle
+  with Floor off the tile had a path and the soldier walked onto it, and stood on the hook's top, 42.5 over the pier
+  (the piece still collides, and a pawn stands on what holds it up); on the line between two tiles both tiles were
+  walked onto at the pier's height. So Floor off opens the tile, and a low piece is then stood on; a piece meant to
+  be walked past at ground level stands on a tile line.
 
 ### F-358: The game's translucent snow pieces are not dimmed by the fog of war: they stay fully lit in explored fog and past the edge of sight
 **Verified** as the game's own behaviour (7 December 2026: a play of a baked build of a generated snow map on the

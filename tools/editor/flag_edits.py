@@ -136,6 +136,17 @@ class FlagEdits:
             self.c.warn('flags-low', '%s is too low for Blocks walking to stop anyone: it reaches %d over the bottom of its '
                       'level, under the %d the game\'s tiles need, so its tiles are only partly occupied and units still '
                       'walk into them' % (name, round(reach), piece_flags.STOPS_FROM), **where)
+        # a piece units are meant to walk through that still takes the floor from the tiles under it (F-363: bPathColliding
+        # on with bCanStepUpOn off ends the game's floor line, which runs down each tile's middle)
+        if plan['after']['floor'] == 'closed' and plan['after']['walking'] == 'off' and record.get('collides') is not False:
+            under = self.middles_under(box)
+            if under:
+                self.c.warn('flags-closes-tile', '%s has Blocks walking off but still closes %s: it saves bCanStepUpOn off, '
+                            'so the game finds no floor for a tile whose middle is under it and units can\'t enter it. '
+                            'Turn its Floor off to open %s (units then stand on its top if it is low), or stand it clear of the '
+                            'tiles\' middles'
+                            % (name, 'the tile under it' if under == 1 else 'up to %d tiles under it' % under,
+                               'it' if under == 1 else 'them'), tiles=under, **where)
         if box and any(plan['after'][r] == 'off' and plan['before'][r] != 'off' for r in ('walking', 'cover', 'sight')) \
                 and (cls in ('XComFracLevelActor', 'XComDecoFracLevelActor') or max(box[1] - box[0], box[3] - box[2], box[5] - box[4]) > FLAGS_WALL):
             self.c.note('flags-wall', '%s is a large piece (or a fracturing wall) that no longer blocks %s: units may walk or see '
@@ -146,6 +157,21 @@ class FlagEdits:
         for r in changed:
             self.counts['roles'][r] += 1
         return applied, plan
+
+    def middles_under(self, box):
+        """How many tiles of the grid have their middle under a piece's world box [x0, x1, y0, y1, z0, z1] (across
+        only; a turned piece's box is wider than the piece, so this is the most it covers); 0 without a box or a
+        grid's corner."""
+        grid = self.c.scene.get('tileGrid') or {}
+        corner, dims = tile_corner(grid), grid.get('dimensions')
+        if not box or not corner:
+            return 0
+        count = 1
+        for k in (0, 1):
+            first = max(0, math.ceil((box[2 * k] - corner[k] - 48.0) / 96.0))
+            last = min(dims[k] - 1 if dims else math.inf, math.floor((box[2 * k + 1] - corner[k] - 48.0) / 96.0))
+            count *= max(0, last - first + 1)
+        return count
 
     def stationary_flags(self, target, parts, flags, where):
         """An original's flags changed where it stands (no move): the spec's `pieceFlags` entry, written in the map by
@@ -205,6 +231,7 @@ class FlagEdits:
             collides = piece_flags.shell_collides((copy.get('generated') or {}).get('shell'))
         else:
             collides = kind == 'ground' or plan['scenery'] == 'on' or src.get('pieceFlags', {}).get('collides') is not False
-        copy['floorAfter'] = plan['after']['floor'] if collides else None
+        # (a piece that closes its tile is no floor: 'off' to the floor checks)
+        copy['floorAfter'] = ('off' if plan['after']['floor'] == 'closed' else plan['after']['floor']) if collides else None
         copy['flagPlan'] = dict(before=plan['before'], after=plan['after'], companions=plan['companions'],
                                 writes=[list(w) for w in plan['writes']])

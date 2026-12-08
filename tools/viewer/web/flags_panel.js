@@ -34,7 +34,8 @@ export function createFlagsPanel({ $, allBuildings, boxOf, gizmo, ownSize, selec
   // what the map doesn't have already, and what keeps a prop's other roles as they were); the export's pieceFlags
   // (export 27) are the map's own settings, an added piece's its template's. These are the settings the game's filters
   // read, not a prediction of the finished tiles.
-  const FLAG_WORDS = { on: 'on', off: 'off', partial: 'partly on', unknown: 'unknown', 'n/a': '' };
+  // ('closed' is the Floor's alone: no floor, and the tile whose middle is under the piece has none either; F-363)
+  const FLAG_WORDS = { on: 'on', off: 'off', partial: 'partly on', closed: 'off, closes its tile', unknown: 'unknown', 'n/a': '' };
   const flagContract = () => families?.pieceFlags ?? null;
   const flagKey = o => (o.added ? `added|${o.actor}` : `orig|${sourceKey(o)}`);
   const flagSentences = list => list.filter(Boolean).map(s => sentence(s).replace(/\.?$/, '.')).join(' ');
@@ -108,7 +109,7 @@ export function createFlagsPanel({ $, allBuildings, boxOf, gizmo, ownSize, selec
     const o = root.userData.source;
     if (flagBlock(o)) return;
     const v = flagView({ key: flagKey(o), source: o, roots: [root] }), c = flagContract();
-    const off = FLAG_ROLES.filter(r => ['off', 'partial'].includes(v.plan.after[r]));
+    const off = FLAG_ROLES.filter(r => ['off', 'partial', 'closed'].includes(v.plan.after[r]));
     const changed = Object.keys(v.request).length > 0;
     if (!off.length && !changed) return;
     const chip = text(chips, 'span', changed ? 'Flags · changed' : 'Flags', 'chip');
@@ -154,7 +155,7 @@ export function createFlagsPanel({ $, allBuildings, boxOf, gizmo, ownSize, selec
       const why = { textContent: '' };
       const same = states.length > 0 && states.every(x => x === states[0]);
       input.checked = states.length > 0 && states.every(x => x === 'on');
-      input.indeterminate = states.length > 0 && (!same || states.some(x => x === 'partial' || x === 'unknown'));
+      input.indeterminate = states.length > 0 && (!same || states.some(x => x === 'partial' || x === 'closed' || x === 'unknown'));
       input.disabled = !eligible.length;
       label.classList.toggle('off', !eligible.length);
       label.classList.toggle('changed', eligible.some(t => role in views.get(t.key).request));
@@ -168,7 +169,7 @@ export function createFlagsPanel({ $, allBuildings, boxOf, gizmo, ownSize, selec
         if (eligible.length > 1 && states.includes('partial')) notes.push('partly on: a prop\'s pathing gate passes it by in the sweeps, not in the occupancy step');
         why.textContent = flagSentences(notes);
       }
-      input.title = `${c?.labels[role] ?? role}: click to turn it ${states.length && states.every(x => x === 'on') ? 'off' : 'on'} for ${eligible.length === 1 ? 'this piece' : `these ${eligible.length} pieces`}`;
+      input.title = `${c?.labels[role] ?? role}: click to turn it ${flagWant(states) ? 'on' : 'off'} for ${eligible.length === 1 ? 'this piece' : `these ${eligible.length} pieces`}`;
       input.onchange = () => flagClick(role);
       // what limits the row, or why it is greyed: said in the one line under the rows while the pointer or the focus is on it
       label.dataset.name = c?.labels[role] ?? role;
@@ -257,13 +258,17 @@ export function createFlagsPanel({ $, allBuildings, boxOf, gizmo, ownSize, selec
     const set = value => { for (const t of eligible) for (const r of t.roots) r.userData.hidesWithFloor = value(t); };
     gizmo.record({ label: 'Change flags', redo: () => { set(() => on); flagsChanged(); }, undo: () => { set(t => before.get(t.key)); flagsChanged(); } });
   }
-  // A click on a row: every picked piece that has the role turned on, or off when all of them have it on.
+  // What a click on a row asks for, from the picked pieces' states: on, or off when all of them have it on; and off
+  // when all of them close their tile (a Floor that is off already and takes the tile's floor too: the click opens the
+  // tile, the next one makes the piece a floor).
+  const flagWant = states => !(states.length > 0 && (states.every(x => x === 'on') || states.every(x => x === 'closed')));
+  // A click on a row: every picked piece that has the role set to what the click asks for (flagWant).
   function flagClick(role) {
     const usable = flagTargets().filter(t => !flagBlock(t.source));
     const views = new Map(usable.map(t => [t.key, flagView(t)]));
     const eligible = usable.filter(t => views.get(t.key).plan.after[role] !== 'n/a');
     if (!eligible.length) { flagsPanel(); return; }
-    applyFlags(eligible, { [role]: !eligible.every(t => views.get(t.key).plan.after[role] === 'on') });
+    applyFlags(eligible, { [role]: flagWant(eligible.map(t => views.get(t.key).plan.after[role])) });
   }
   // A change ({role: on}) made to these actors as one undo step, after asking where a prop's pathing gate would change a
   // half-on role (`resolve`: the answer, {actor key: {role: on}}).

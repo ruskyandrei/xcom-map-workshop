@@ -52,7 +52,9 @@ export function roles(contract, cls, raw, facts = {}) {
     }
     out.sight = v === 'partial' ? { state: 'partial', value: null } : { state: stateOf(v), value: v };
   }
-  out.floor = { state: stateOf(floor), value: floor };
+  // (bPathColliding on with bCanStepUpOn off is no floor, and takes the floor from the tile whose middle is under the
+  // piece: a state of its own, 'closed', so that Floor off is a change and is saved; F-363)
+  out.floor = { state: floorFlag && step === false ? 'closed' : stateOf(floor), value: floor };
   if (!out.mouse) {
     const ignore = asBool(raw, 'bIgnoreFor3DCursorCollision');
     const v = ignore === null ? null : !ignore;
@@ -128,7 +130,7 @@ function primaryWrites(role, want) {
   throw Error(`no role ${role}`);
 }
 
-const roleWords = (contract, role, state) => `${contract.labels[role]} is ${state === 'partial' ? 'partly on' : state}`;
+const roleWords = (contract, role, state) => `${contract.labels[role]} is ${state === 'partial' ? 'partly on' : state === 'closed' ? 'closing its tile' : state}`;
 
 /** What a sparse request ({role: bool}) does, as piece_flags.plan gives it (writes as [[property, value]]). */
 export function plan(contract, cls, raw, request, assumed = []) {

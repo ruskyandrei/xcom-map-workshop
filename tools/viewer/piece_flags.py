@@ -161,7 +161,10 @@ LIMITS = {
     'ladder-occupancy': 'a ladder never occupies a tile: this sets only whether the pathing sweep meets it',
     'door-state': 'an open door never blocks; with this off it doesn\'t block when shut either',
     'height-test': 'the cover height test still counts a door or a sturdy prop whatever this says',
-    'stops-floor': 'it saves bCanStepUpOn off: the floor search stops at it and finds no floor there',
+    'stops-floor': 'it saves bCanStepUpOn off with bPathColliding on: the game finds no floor for a tile whose middle '
+                   'is under it, so units can\'t enter that tile whatever Blocks walking says. Turn Floor off to open '
+                   'the tile: units then enter it, and stand on the piece\'s top where it is low enough to step '
+                   'onto',
     'sight-floor': 'on a tile it is the floor of, the floor\'s own flag still blocks sight upward',
     'interactive': 'an interactive prop is never cover by the game\'s normal test (it saves bInteractive)',
     'gate': 'it saves bIgnoreForPathing: every pathing, cover and sight sweep passes it by; the occupancy step does not',
@@ -244,8 +247,9 @@ def _bool(raw, prop):
 def roles(cls, raw, facts=None):
     """{role: dict(state, value, why?, limits?)} for a class and its settings `raw` ({property: True/False/None}, None
     unknown). state is 'on', 'off', 'partial' (the routes a role has disagree: a prop's occupancy on and its pathing
-    sweep off), 'unknown' (an input is unknown) or 'n/a' (the class has no such setting: `why` says so). value is
-    True/False, None for partial, unknown and n/a. `facts` (optional): dict(collides, bodySetup, assumed: [property])
+    sweep off), 'closed' (the Floor's alone: bPathColliding on with bCanStepUpOn off, which is no floor and takes the
+    floor from the tile whose middle is under the piece, F-363), 'unknown' (an input is unknown) or 'n/a' (the class
+    has no such setting: `why` says so). value is True/False (False for closed), None for partial, unknown and n/a. `facts` (optional): dict(collides, bodySetup, assumed: [property])
     adds the limits that geometry and provenance put on a role, low (low_piece) the low piece's on walking, and
     sceneryFloor (scenery_floor's state: 'on', 'off') the Build's floor for low scenery's on Floor."""
     family = family_of(cls)
@@ -295,7 +299,7 @@ def roles(cls, raw, facts=None):
                 # the world trace passes it; the floor route (its own tile's upward bit) still reads the flag
                 v = None if floor is None else ('partial' if floor else False)
         out['sight'] = dict(state='partial', value=None) if v == 'partial' else dict(state=state(v), value=v)
-    out['floor'] = dict(state=state(floor), value=floor)
+    out['floor'] = dict(state='closed' if floor_flag and step is False else state(floor), value=floor)
     if 'mouse' not in out:
         ignore = _bool(raw, 'bIgnoreFor3DCursorCollision')
         out['mouse'] = dict(state=state(None if ignore is None else not ignore),
@@ -725,7 +729,9 @@ def body_setup(p, actor):
 def describe(p, actor):
     """What the export carries of an actor's flags (each of its components carries the same): dict(family, raw:
     {property: [value, source]}, roles: {role: state}, collides, bodySetup), or None for a class the flags don't apply
-    to. Only the family's properties are listed."""
+    to. Only the family's properties are listed. The record's roles are a summary in on, off, partial, unknown and n/a,
+    as the exports made so far hold them: a Floor that closes its tile (roles' 'closed', F-363) is 'off' there, and
+    whoever plans a piece's flags reads `raw`."""
     r = resolve(p, actor)
     if r['family'] is None:
         return None
@@ -733,7 +739,8 @@ def describe(p, actor):
                  assumed=[k for k, v in r['source'].items() if v == 'assumed'])
     rs = roles(r['cls'], r['raw'], facts)
     return dict(family=r['family'], raw={k: [r['raw'][k], r['source'][k]] for k in FAMILY_PROPS[r['family']]},
-                roles={k: v['state'] for k, v in rs.items()}, collides=facts['collides'], bodySetup=facts['bodySetup'])
+                roles={k: 'off' if v['state'] == 'closed' else v['state'] for k, v in rs.items()},
+                collides=facts['collides'], bodySetup=facts['bodySetup'])
 
 
 def raw_of(record):

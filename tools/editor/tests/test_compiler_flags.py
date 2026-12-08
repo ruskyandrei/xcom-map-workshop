@@ -168,6 +168,28 @@ class FlagsInPlaceTests(unittest.TestCase):
         self.assertEqual(noted(report, 'flags'), ['flags-limited'])
 
 
+    def test_a_piece_walked_through_that_still_closes_its_tile_is_warned_of(self):
+        # (F-363: the pier maps' barge hook saves bCanStepUpOn off with bPathColliding on, which ends the game's floor
+        # line; the fixture's tile middles are at 47 + 96k, so the piece at the origin, 96 across, covers one)
+        s = scene()
+        s['meshes']['thin'] = dict(bounds=[0, 0, 20, 10, 10, 20, 30])
+        s['objects'].append(part('XComLevelActor_50', at=(96, 400, 0), mesh='thin'))
+        s = flagged(s, XComLevelActor_1=dict(bCanStepUpOn=False), XComLevelActor_50=dict(bCanStepUpOn=False))
+        spec, report = compiled([dict(target=target('XComLevelActor_1'), flags=dict(walking=False, sight=False)),
+                                 dict(target=target('XComLevelActor_50'), flags=dict(walking=False))], s=s)
+        self.assertEqual(warned(report, 'flags-closes'), ['flags-closes-tile'])
+        w = next(w for w in report['warnings'] if w['code'] == 'flags-closes-tile')
+        self.assertIn('XComLevelActor_1 has Blocks walking off but still closes the tile under it', w['message'])
+        self.assertEqual(w['tiles'], 1)
+        # Floor off is built (bPathColliding off) and nothing is warned of; with walking left on it is the map's own way
+        spec, report = compiled([dict(target=target('XComLevelActor_1'), flags=dict(walking=False, floor=False))], s=s)
+        self.assertEqual(warned(report, 'flags-closes'), [])
+        (entity,) = report['entities']
+        self.assertEqual((entity['before']['floor'], entity['after']['floor']), ('closed', 'off'))
+        self.assertIn(['bPathColliding', False], entity['writes'])
+        _, report = compiled([dict(target=target('XComLevelActor_1'), flags=dict(mouse=False))], s=s)
+        self.assertEqual(warned(report, 'flags-closes'), [])
+
     def test_blocks_walking_on_a_low_piece_is_warned_of(self):
         # (EXP-62's hedge: a piece reaching less than 60 over its level's bottom stops no one with walking on)
         s = scene()

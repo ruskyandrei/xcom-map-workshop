@@ -360,7 +360,9 @@ export function createSelection({ $, actorPose, allBuildings, AREA_SHOWN, areaOw
     if (!c || !r.userData.flags || !s.pieceFlags) return own;
     const [cls, pf] = flagSource(s), { raw, assumed } = flagRaw(pf), p = planFlags(c, cls, raw, r.userData.flags, assumed);
     if (Object.keys(p.conflicts).length) return own;
-    return { before: p.before.floor, after: p.after.floor,
+    // (a piece that closes its tile, piece_flags.js 'closed', is no floor: 'off' here)
+    const plain = v => (v === 'closed' ? 'off' : v);
+    return { before: plain(p.before.floor), after: plain(p.after.floor),
              collides: kind === 'ground' || (kind === 'shell' ? shellCollides(shell) : s.pieceFlags.collides !== false) };
   }
   const LADDER_NOTE = 'The game makes a ladder\'s climb between floors: its foot tile, and its top tile or the one below '

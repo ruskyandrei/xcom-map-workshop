@@ -28,11 +28,11 @@ def default_raw(cls):
     return {k: pf.CLASS_DEFAULTS.get(cls, {}).get(k, False) for k in pf.FAMILY_PROPS.get(family, ())}
 
 
-CODES = {'on': 'o', 'off': 'x', 'partial': 'p', 'unknown': 'u', 'n/a': '-'}
+CODES = {'on': 'o', 'off': 'x', 'partial': 'p', 'closed': 'c', 'unknown': 'u', 'n/a': '-'}
 
 
 def code(states):
-    """Five states as five letters (o on, x off, p partial, u unknown, - n/a), in ROLES order."""
+    """Five states as five letters (o on, x off, p partial, c closed, u unknown, - n/a), in ROLES order."""
     return ''.join(CODES[states[r]] for r in pf.ROLES)
 
 
@@ -143,8 +143,22 @@ class Roles(unittest.TestCase):
     def test_floor_needs_step_up(self):
         raw = dict(default_raw('XComLevelActor'), bCanStepUpOn=False)
         r = pf.roles('XComLevelActor', raw)
-        self.assertEqual(r['floor']['state'], 'off')
+        self.assertEqual((r['floor']['state'], r['floor']['value']), ('closed', False))
         self.assertIn('stops-floor', r['floor']['limits'])
+
+    def test_floor_off_on_a_piece_that_closes_its_tile_is_kept_and_written(self):
+        # (F-363: the pier maps' barge hook; Floor off was dropped as the state it showed already)
+        raw = dict(default_raw('XComLevelActor'), bCanStepUpOn=False, bIgnoreForCover=True)
+        request = dict(walking=False, cover=False, sight=False, floor=False, mouse=True)
+        kept = pf.normalize('XComLevelActor', raw, request)
+        self.assertEqual(kept, dict(walking=False, sight=False, floor=False))
+        p = pf.plan('XComLevelActor', raw, kept)
+        self.assertIn(('bPathColliding', False), p['writes'])
+        self.assertEqual((p['before']['floor'], p['after']['floor'], p['tiles']), ('closed', 'off', True))
+        on = pf.plan('XComLevelActor', raw, dict(floor=True))
+        self.assertEqual((on['writes'], on['after']['floor']), ([('bCanStepUpOn', True)], 'on'))
+        # a fracturing piece's class has both off: plain off, nothing to keep
+        self.assertEqual(pf.states('XComFracLevelActor', default_raw('XComFracLevelActor'))['floor'], 'off')
 
     def test_interactive_prop_never_gives_cover(self):
         r = pf.roles('XComDestructibleActor', dict(default_raw('XComDestructibleActor'), bInteractive=True))
