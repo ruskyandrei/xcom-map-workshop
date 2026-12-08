@@ -174,7 +174,7 @@ class Reading(Scratch):
                          dict(source='My_Build/manifest.json', count=2, landingZones=2, miniMods=1))
         self.assertEqual([(s['name'], s['state']) for s in found['streams']],
                          [('CIN_DropshipIntros_My_Build', 'beside'), ('URB_Shop_Stream_My_Build', 'beside'), ('patch_shop', 'game')])
-        self.assertEqual(found['caches'], [dict(name='My_Build_Lighting', textures=1, state='beside')])
+        self.assertEqual(found['caches'], [dict(name='My_Build_Lighting', textures=1, state='beside', inside=True)])
         self.assertEqual(found['notes'], [])
         # its records in rotation as a campaign install puts them: as Bar's record is, the added bomb mission out
         beside = map_import.records_beside(self.build(), 'My_Build', self.game)['records']
@@ -233,11 +233,10 @@ class Reading(Scratch):
     def test_texture_caches_found_or_not(self):
         folder = self.root / 'loose'
         lost = map_import.read(self.put(folder, 'Lost_Map', cache='Lost_Textures', tfc=False), self.game, self.library)
-        self.assertEqual(lost['caches'], [dict(name='Lost_Textures', textures=1, state='missing')])
+        self.assertEqual(lost['caches'], [dict(name='Lost_Textures', textures=1, state='missing', inside=True)])
         self.assertIn('Lost_Textures.tfc, which is not beside it', ' '.join(lost['notes']))
         eu = map_import.read(self.put(folder, 'EU_Cached', licensee=59, cache='EU_Textures'), self.game, self.library)
-        self.assertEqual(eu['caches'], [dict(name='EU_Textures', textures=1, state='beside')])
-        self.assertIn("can't be put inside a map of Enemy Unknown's format yet", ' '.join(eu['notes']))
+        self.assertEqual(eu['caches'], [dict(name='EU_Textures', textures=1, state='beside', inside=True)])
         # a cache the game has is no cache of its own
         (self.game / 'XEW/XComGame/CookedPCConsole/Shared_Textures.tfc').write_bytes(b'tfc')
         shared = map_import.read(self.put(folder, 'Shared_Map', cache='Shared_Textures', tfc=False), self.game, self.library)
@@ -363,11 +362,17 @@ class Importing(Scratch):
         entry = map_import.import_map(lost, {}, self.game, self.library)
         self.assertEqual((self.library / 'Lost_Map' / 'Lost_Map.upk').read_bytes(), lost.read_bytes())
         self.assertEqual((entry['caches'], 'inside' in entry), ([], False))
-        # Enemy Unknown's format: the cache kept beside it, for the editor
+        # Enemy Unknown's format: its cache moved inside as EW's is, but where an unconverted map's textures keep an
+        # empty mip entry, which can't be written inline: then the cache is kept beside it, for the editor
         eu = self.put(folder, 'EU_Cached', licensee=59, cache='EU_Textures')
         entry = map_import.import_map(eu, {}, self.game, self.library)
-        self.assertEqual(entry['caches'], ['EU_Textures.tfc'])
-        self.assertTrue((self.library / 'EU_Cached' / 'EU_Textures.tfc').is_file())
+        self.assertEqual((entry['caches'], entry['inside']), ([], [dict(cache='EU_Textures', textures=1, mips=2, bytes=20)]))
+        self.assertFalse((self.library / 'EU_Cached' / 'EU_Textures.tfc').exists())
+        raw = self.put(folder, 'EU_Raw', licensee=59, cache='EU_Raw_Textures', mips=(None, b'B' * 4))
+        entry = map_import.import_map(raw, {}, self.game, self.library)
+        self.assertEqual((entry['caches'], 'inside' in entry), (['EU_Raw_Textures.tfc'], False))
+        self.assertTrue((self.library / 'EU_Raw' / 'EU_Raw_Textures.tfc').is_file())
+        self.assertIn('EU_Raw_Textures.tfc could not be put inside the map', ' '.join(entry['notes']))
 
     def test_a_failed_import_leaves_nothing(self):
         path = self.build()

@@ -44,13 +44,15 @@ assert.deepEqual(foundRows(read({ gameCaches: false })).slice(0, 3), [
 const short = read({
   format: 'eu', records: { source: 'DefaultMaps.ini', count: 1, landingZones: 0, miniMods: 0, missions: [] },
   landing: { stream: 'CIN_DropshipIntros', state: 'game', own: false, names: false },
-  caches: [{ name: 'Lost', textures: 3, state: 'missing' }, { name: 'Kept', textures: 1, state: 'beside' }],
+  caches: [{ name: 'Lost', textures: 3, state: 'missing' }, { name: 'Kept', textures: 1, state: 'beside', inside: false },
+           { name: 'Moved', textures: 2, state: 'beside', inside: true }],
   streams: [{ name: 'CIN_DropshipIntros', state: 'game', landing: true }, { name: 'patch_gone', state: 'missing', patch: true }] });
 assert.deepEqual(foundRows(short), [
   ['ok', 'Records', 'DefaultMaps.ini: 1 record'],
   ['warn', 'Landing', 'CIN_DropshipIntros: no case for this map (no fly-in)'],
   ['warn', 'Textures', 'Lost.tfc not found (3 textures)'],
   ['warn', 'Textures', 'Kept.tfc beside it: kept beside the map'],
+  ['ok', 'Textures', 'Moved.tfc beside it: put inside the map'],
   ['warn', 'Streamed levels', 'patch_gone not found: taken out of its records']]);
 // records found but no intro streamed at all
 assert.deepEqual(foundRows(read({ records: { source: 'x.ini', count: 1, landingZones: 0, miniMods: 0, missions: [] } }))[1],

@@ -62,6 +62,7 @@ from package import Package, link_caches  # noqa: E402
 WORLD = 'TheWorld'
 LEVEL = 'TheWorld.PersistentLevel'
 NAME, OBJECT, BULK = 'name', 'object', 'bulk'
+EU = 59             # Enemy Unknown's cook (an imported map of its format): its fragments end before EW's last index
 # a level's baked textures lie at the package's top, not under the level; a staged actor's come with it
 BAKED_TEXTURES = ('LightMapTexture2D', 'ShadowMapTexture2D')
 # arrays the script packages don't type, in objects that are never brought (an editor-only actor's list)
@@ -156,10 +157,12 @@ class Donor:
         return [r for r in refs if r]
 
 
-def remap(donor, index, name_of, object_of, place, net_index=None):
+def remap(donor, index, name_of, object_of, place, net_index=None, licensee=None):
     """The data of the donor's export `index` in another package's numbering: `name_of(text)` the name-table index
     there, `object_of(reference)` the object index there, `place` the absolute offset the data will lie at.
-    `net_index` replaces its net index when given. Returns a bytearray."""
+    `net_index` replaces its net index when given. `licensee`: the other package's, where a fracturing mesh's
+    fragments end otherwise than the donor's (Enemy Within's 64 and Enemy Unknown's 59: each fragment's last index
+    dropped, or added as -1; native_fields.FRAGMENT_END). Returns a bytearray."""
     data = bytearray(donor.data(index))
     names = donor.p.names
     found, net_at = donor.fields(index)
@@ -174,6 +177,21 @@ def remap(donor, index, name_of, object_of, place, net_index=None):
             struct.pack_into('<i', data, at + 12, place + at + 16)
     if net_index is not None:
         struct.pack_into('<i', data, net_at, net_index)
+    return refragmented(data, found, donor.p.header['lic'], licensee)
+
+
+def refragmented(data, found, have, want):
+    """An export's data (`found` its fields) with its fragments' last index as a package of licensee `want` saves
+    them, the data being of licensee `have`: dropped going to Enemy Unknown's (59), added as -1 coming from it. The
+    fragments lie after every other field of a fracturing mesh but its last numbers, so nothing else moves."""
+    ends = [at for at, kind in found if kind == native_fields.FRAGMENT_END]
+    if not ends or want is None or (have == EU) == (want == EU):
+        return data
+    for at in reversed(ends):
+        if have == EU:
+            data[at:at] = struct.pack('<i', -1)
+        else:
+            del data[at:at + 4]
     return data
 
 
@@ -326,7 +344,7 @@ def bring(g, dest, donor, roots, shared=None, assets=False):
             if struct.unpack_from('<i', donor.data(d), net_at)[0] > 0:
                 net = g.net_objects
                 g.net_objects += 1
-        data = remap(donor, d, g.name, object_of, g.next_offset(), net)
+        data = remap(donor, d, g.name, object_of, g.next_offset(), net, licensee=g.h['lic'])
         entry = package_grow.Entry(donor.entry(d).data)
         outer = dest.level if staged and e['outer'] == donor.level else object_of(e['outer']) if e['outer'] else 0
         name_index = g.name(p.names[entry.name_index])

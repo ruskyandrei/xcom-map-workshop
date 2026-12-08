@@ -131,7 +131,8 @@ def inline(src, dst, cache=None, tfc=None, echo=print, classes=None):
     cache = cache or f'{src.stem}_Lighting'
     tfc = Path(tfc) if tfc else src.parent / f'{cache}.tfc'
     p = lighting.Package(src)
-    if p.header['lic'] != 64: raise InlineError('EW licensee-64 maps only')
+    if p.header['lic'] not in (59, 64):     # Enemy Within's and Enemy Unknown's cooks: a texture is laid out alike
+        raise InlineError('maps of Enemy Within (licensee 64) and Enemy Unknown (59) only')
     chosen = []
     for k in range(1, len(p.exports) + 1):
         if p.cls(k) not in (classes or lightmap_fields.TEXTURE_CLASSES): continue

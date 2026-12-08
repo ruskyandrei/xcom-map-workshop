@@ -26,7 +26,10 @@ properties end (typed_props.fields(...).end). A kind is 'name' (8 bytes: index, 
 the offset is the payload's absolute place in the package and must move with the export). Two more kinds mark what one
 cook of a package writes differently from another and no renumbering explains, 'cook4' and 'cook16' (COOK: their
 lengths): the last value of a material's compiled resource, and a 2D texture's cache GUID (a cubemap's faces, kept
-whole in each package, get a new one in each). They stay as they are when an export is copied. A class with native bytes
+whole in each package, get a new one in each). They stay as they are when an export is copied. A fracturing mesh's
+fragment ends with one more index in Enemy Within's cook than in Enemy Unknown's (licensee 59): FRAGMENT_END marks
+where a fragment of either ends before that index (Enemy Within's 4 bytes follow it), so a copy into a package of the
+other cook drops or adds it (tools/bake/transplant.py). A class with native bytes
 that is neither mapped nor known to be plain raises Unmapped: there is no silent third case. `p` is a viewer Package.
 """
 from pathlib import Path
@@ -41,6 +44,7 @@ import decal_records  # noqa: E402  (beside this file)
 
 NAME, OBJECT, BULK = 'name', 'object', 'bulk'
 COOK = {'cook4': 4, 'cook16': 16}
+FRAGMENT_END = 'fragmentEnd'        # where a fracturing mesh's fragment ends but for Enemy Within's last index
 STORED_ELSEWHERE = 0x1          # a bulk record whose payload is in a texture cache (or nowhere): nothing to move
 
 
@@ -405,6 +409,7 @@ def _fragment(o, fragments):
     if r.count() != neighbours:                 # each shared face's size
         raise NativeError('a fragment with other counts of neighbours and shared faces')
     r.take(4 * neighbours)
+    o.fields.append((o.at(), FRAGMENT_END))
     if o.p.header['lic'] == 59:                 # Enemy Unknown's fragment ends here: EW added the index below
         return
     if not -1 <= r.i32() < fragments:           # EW's own: a fragment of this mesh, or -1

@@ -253,3 +253,26 @@ class DiagonalCoverTests(unittest.TestCase):
         marks = [m for m in mark_walls.marks(p) if m['wall'].endswith('.XComLevelActor_3')]
         self.assertEqual([(m['at'], m['toward']) for m in marks], [([1295.0, -2353.0, -97.0], [[-1, -1]]),
                                                                     ([1487.0, -2545.0, -97.0], [[-1, -1]])])
+
+
+class EnemyUnknownMaterials(unittest.TestCase):
+    """A material of Enemy Unknown's cook (licensee 59: a map imported in its format) ends its resource as Enemy
+    Within's does: its ID and its textures read as the copier's reader reads them (native_fields)."""
+
+    def test_a_materials_id_and_textures(self):
+        sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'lab'))
+        import labpaths
+        import materials
+        from package import Package
+        bar, _ = labpaths.install_map('URB_Bar')
+        path = (bar.parents[3] if len(bar.parents) > 3 else bar.parent) / 'XComGame' / 'CookedPCConsole' / 'URB_GasStation.upk'
+        if not path.exists():
+            self.skipTest('the install has no Enemy Unknown URB_GasStation.upk')
+        p = Package(path)
+        self.assertEqual(p.header['lic'], 59)
+        i = p.by_name['GEN_MaterialParents.Master_Materials.BLDG_Floors']
+        self.assertEqual(len(materials.resource_id(p, i)), 16)
+        textures = materials.resource_textures(p, i)
+        self.assertTrue(textures)
+        for ref in textures:
+            self.assertIn('Texture', p.cls(ref) if ref > 0 else p.imports[-ref - 1]['cls'])

@@ -22,7 +22,7 @@ def _resource(p, r, textures=None):
     if textures is not None: textures.extend(refs)
     r.take(24)  # five flags and coordinate-transform usage
     r.take(r.count()*16); r.u32()  # texture lookups and fallback flags
-    if p.header['lic'] == 64:
+    if p.header['lic'] in (59, 64):  # Firaxis's cooks, EW's and Enemy Unknown's (native_fields._material_resource)
         r.take(16); r.take(r.count()*16); r.i32()  # FXComMaterialData
     return bytes(material_id)
 

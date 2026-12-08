@@ -22,6 +22,8 @@ BAR, NO_BAR = labpaths.test_file('XCOM_BAR_UPK', labpaths.lwr_cooked('URB_Bar.up
 POLICE, NO_POLICE = labpaths.test_file('XCOM_POLICE_UPK', labpaths.lwr_cooked('URB_PoliceStation.upk'),
                                        'URB_PoliceStation.upk')
 MESHES = ('StaticMesh', 'FracturedStaticMesh')
+# Enemy Unknown's own cook of a map, in the base game's folder beside the EW one's
+EU_GAS = (BAR.parents[3] if len(BAR.parents) > 3 else BAR.parent) / 'XComGame' / 'CookedPCConsole' / 'URB_GasStation.upk'
 
 
 def meshes(path):
@@ -50,6 +52,21 @@ class Oracle(unittest.TestCase):
     @unittest.skipUnless(POLICE.exists(), NO_POLICE)
     def test_every_mesh_of_the_police_station_is_written_back_byte_for_byte(self):
         self.check(POLICE)
+
+    @unittest.skipUnless(EU_GAS.exists(), 'the install has no Enemy Unknown URB_GasStation.upk')
+    def test_every_mesh_of_an_enemy_unknown_map_is_written_back_byte_for_byte(self):
+        """Enemy Unknown's cook (licensee 59: a map imported in its format) saves no fragment's last index."""
+        p, found = meshes(EU_GAS)
+        self.assertEqual(p.header['lic'], 59)
+        fractured = 0
+        for i in found:
+            m = gen_mesh.read(p, i)
+            e = p.exports[i - 1]
+            self.assertEqual(gen_mesh.write(m, m['at'], licensee=59), bytes(p.data[m['at']:e['off'] + e['size']]), p.name(i))
+            if m['kind'] == 'fractured':
+                fractured += 1
+                self.assertTrue(all(f['extra'] == -1 for f in m['fractured']['fragments']))
+        self.assertGreater(fractured, 10)
 
     @unittest.skipUnless(BAR.exists(), NO_BAR)
     def test_a_mesh_written_elsewhere_points_its_raw_triangles_past_their_record(self):

@@ -123,8 +123,8 @@ def main():
     if len(sys.argv) < 3:
         raise SystemExit(__doc__)
     p = lighting.Package(sys.argv[1])
-    if p.header['lic'] != 64:
-        raise SystemExit('This tool reads EW licensee-64 records')
+    if p.header['lic'] not in (59, 64):
+        raise SystemExit('This tool reads the records of Enemy Within (licensee 64) and Enemy Unknown (59)')
     for path in sys.argv[2:]:
         print(json.dumps(fields(p, path), indent=1))
 

@@ -281,7 +281,7 @@ class NativeFields(unittest.TestCase):
                     refs = [(at, struct.unpack_from('<i', p.data, e['off'] + at)[0]) for at, k in found if k == 'object']
                     m = mesh.read_mesh(p, i)
                     self.assertEqual(len([k for _, k in found if k == 'bulk']), m['lods'], p.name(i))
-                    self.assertEqual({k for _, k in found}, {'object', 'bulk'})
+                    self.assertEqual({k for _, k in found}, {'object', 'bulk', native_fields.FRAGMENT_END})
                     self.assertEqual(refs[-1][1], 0, p.name(i))                 # the source mesh: cooked out
                     self.assertGreater(refs[-1][0], m['lod0End'] - e['off'])
                     if m['lods'] == 1:

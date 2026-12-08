@@ -22,7 +22,9 @@ The layout is the one tools/viewer/mesh.py and tools/upk/native_fields.py read; 
 
 and a fracturing mesh's own after it (fractured): the mesh it was sliced from (a reference, 0 in cooked data), its
 fragments, the core fragment, the interior section, the core mesh's scale, offset, rotation and plane bias, and two
-build versions.
+build versions. A fragment of Enemy Within's ends with one more index (`extra`: a fragment of the mesh, or -1), which
+Enemy Unknown's cook (licensee 59: a map imported in its format) does not save: read from such a package it is -1, and
+written for one (write's `licensee`) it is left out (native_fields.py reads both).
 
 A section: material (an object reference, 0 in the game's fracturing meshes: their component's Materials bind them),
 collision, oldCollision, shadow (UBOOLs), first (its first index), triangles, minVertex, maxVertex, slot (the material
@@ -41,6 +43,7 @@ import struct
 
 HULL_ARRAYS = 6     # a fragment's convex hull: vertices, permuted vertices, face triangles, edge directions, face
 #                     normals, face planes (all empty in the game's cooked meshes, native_fields._fragment)
+EU = 59             # Enemy Unknown's cook: its fragments end before Enemy Within's last index (the module notes)
 
 
 class MeshError(ValueError):
@@ -144,7 +147,7 @@ def _fstring(r):
     return n, r.take(n if n >= 0 else -2 * n)
 
 
-def _fragment(r, fragments):
+def _fragment(r, fragments, licensee=64):
     centre = r.unpack('3f')
     for _ in range(HULL_ARRAYS):
         if r.count():
@@ -158,16 +161,17 @@ def _fragment(r, fragments):
     if n != len(neighbours):
         raise MeshError('a fragment with other counts of neighbours and shared faces')
     dims = list(r.unpack('%df' % n))
-    extra = r.i32()
+    extra = -1 if licensee == EU else r.i32()
     if not all(-1 <= x < fragments for x in neighbours) or not -1 <= extra < fragments:
         raise MeshError('a fragment index out of range')
     return dict(centre=centre, box=box, bounds=bounds, neighbours=neighbours, destroyable=destroyable, root=root,
                 neverSpawn=never_spawn, normal=normal, dims=dims, extra=extra)
 
 
-def read_native(data, pos, end, fractured=False):
+def read_native(data, pos, end, fractured=False, licensee=64):
     """The native data data[pos:end] of a static (or, with `fractured`, a fracturing) mesh as numbers; `pos` is the
-    logical offset of its first byte (the package's data being the uncompressed package)."""
+    logical offset of its first byte (the package's data being the uncompressed package). `licensee`: the package's
+    (a fragment's end, see the module notes)."""
     r = _R(data, pos, end)
     m = dict(kind='fractured' if fractured else 'static')
     m['bounds'] = r.unpack('7f')
@@ -203,7 +207,7 @@ def read_native(data, pos, end, fractured=False):
     if fractured:
         f = dict(sourceMesh=r.i32())
         count = r.count()
-        f['fragments'] = [_fragment(r, count) for _ in range(count)]
+        f['fragments'] = [_fragment(r, count, licensee) for _ in range(count)]
         f['core'] = r.i32()
         f['interior'] = r.i32()
         f['coreScale'] = r.unpack('3f')
@@ -225,7 +229,7 @@ def read(p, index):
         raise MeshError('%s is a %s' % (p.name(index), cls))
     e = p.exports[index - 1]
     pos = p.properties(index)[1]
-    m = read_native(p.data, pos, e['off'] + e['size'], fractured=cls == 'FracturedStaticMesh')
+    m = read_native(p.data, pos, e['off'] + e['size'], fractured=cls == 'FracturedStaticMesh', licensee=p.header['lic'])
     m['at'], m['start'] = pos, pos - e['off']
     return m
 
@@ -263,8 +267,9 @@ def lod_write(lod, at):
     return bytes(out)
 
 
-def write(m, at):
-    """The native data of mesh `m` (read()'s form), its first byte at logical offset `at`."""
+def write(m, at, licensee=64):
+    """The native data of mesh `m` (read()'s form), its first byte at logical offset `at`, for a package of
+    `licensee` (Enemy Unknown's, 59, saves no fragment's `extra`)."""
     out = bytearray(struct.pack('<7f', *m['bounds']))
     out += struct.pack('<i', m['bodySetup'])
     k = m['kdop']
@@ -296,7 +301,8 @@ def write(m, at):
             out += struct.pack('<3i', g['destroyable'], g['root'], g['neverSpawn'])
             out += struct.pack('<3f', *g['normal'])
             out += struct.pack('<i', len(g['dims'])) + struct.pack('<%df' % len(g['dims']), *g['dims'])
-            out += struct.pack('<i', g['extra'])
+            if licensee != EU:
+                out += struct.pack('<i', g['extra'])
         out += struct.pack('<ii', f['core'], f['interior'])
         out += struct.pack('<3f', *f['coreScale']) + struct.pack('<3f', *f['coreOffset'])
         out += struct.pack('<3i', *f['coreRotation']) + struct.pack('<3f', *f['planeBias'])

@@ -119,14 +119,19 @@ def parse_cache_name(p, cache):
     return p.names.index(text), number
 
 
+# the cooks whose lighting records and textures this writes: Enemy Within's (64) and Enemy Unknown's (59), laid out
+# alike (native_fields.py reads both; an imported map of Enemy Unknown's format keeps 59: the import map plan, 4.6)
+FIRAXIS = (59, 64)
+
+
 class Fixture:
     def __init__(self, src, cache, tfc=None):
         """`tfc`: the Lighting.tfc to read cached mips from (default: the source map's, beside it or where its
         tfc-folder.txt points)."""
         self.p = lighting.Package(src)
         self.tfc = Path(tfc) if tfc else lighting.cache_file(self.p.path.parent, 'Lighting')
-        if self.p.header['lic'] != 64:
-            raise ValueError('EW licensee-64 maps only')
+        if self.p.header['lic'] not in FIRAXIS:
+            raise ValueError('maps of Enemy Within (licensee 64) and Enemy Unknown (59) only')
         self.cache = cache
         self.cache_name = parse_cache_name(self.p, cache) if cache else None
         self.edits = {}            # logical offset -> bytes

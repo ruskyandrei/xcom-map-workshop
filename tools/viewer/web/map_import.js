@@ -26,8 +26,8 @@ export function foundRows(read) {
   if (!own.length) rows.push(['ok', 'Textures', read.gameCaches ? 'inside the package, and the game\'s own caches' : 'inside the package']);
   for (const c of own) {
     const words = c.state === 'missing' ? `${c.name}.tfc not found (${plural(c.textures, 'texture')})`
-      : read.format === 'eu' ? `${c.name}.tfc beside it: kept beside the map` : `${c.name}.tfc beside it: put inside the map`;
-    rows.push([c.state === 'missing' || read.format === 'eu' ? 'warn' : 'ok', 'Textures', words]);
+      : c.inside === false ? `${c.name}.tfc beside it: kept beside the map` : `${c.name}.tfc beside it: put inside the map`;
+    rows.push([c.state === 'missing' || c.inside === false ? 'warn' : 'ok', 'Textures', words]);
   }
   const levels = read.streams.filter(s => !s.landing);
   const beside = levels.filter(s => s.state === 'beside'), missing = levels.filter(s => s.state === 'missing');

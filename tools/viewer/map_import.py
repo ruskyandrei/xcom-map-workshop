@@ -30,8 +30,8 @@ landing's case for the map, a moved mission level's switches), and a copy with n
 records name that neither the game nor the folder has is taken out of them, with a note (Long War's patch levels on an
 install without them among them). A texture cache the map names that the game lacks is moved inside the map where it lies
 beside it (inline_lighting.py, the plain textures too; a build's <Name>_Lighting.tfc among them), and the map
-compressed as a build's is; one not found is a note. A map of Enemy Unknown's format keeps its cache beside it, with a
-note (inline_lighting.py writes EW's licensee-64 packages only).
+compressed as a build's is; one not found is a note. A cache of a map of Enemy Unknown's format whose textures can't
+be written inline (an unconverted map's textures keep empty mip entries) is kept beside it, with a note.
 
 A name is refused where the game has a package of that name, the library holds it, or a project's output or a build
 holds it (outputnames.Claims), and so are the names of the map's own copies under it: a build imported from the builds
@@ -408,7 +408,10 @@ def read(file, game, imported, taken=None):
     heads = copy_heads([s['name'] for s in streams if s['state'] == 'beside'], stem)
     why = name_taken(stem, game, imported, taken, heads)
     have = game_caches(game)
-    caches = [dict(name=c, textures=n, state='beside' if (path.parent / f'{c}.tfc').is_file() else 'missing')
+    # (inside: whether the import can put a cache beside it inside the map: not where an unconverted Enemy Unknown
+    # map's textures keep empty mip entries, which can't be written inline)
+    caches = [dict(name=c, textures=n, state='beside' if (path.parent / f'{c}.tfc').is_file() else 'missing',
+                   inside=not facts['emptyTop'])
               for c, n in sorted(facts['caches'].items()) if c.casefold() not in have]
     notes = []
     for s in streams:
@@ -420,9 +423,6 @@ def read(file, game, imported, taken=None):
         if c['state'] == 'missing':
             notes.append(f"{c['textures']} of its textures lie in {c['name']}.tfc, which is not beside it: the editor "
                          "draws them grey, and the game shows them only where that cache is in its own folder.")
-        elif facts['licensee'] != 64:
-            notes.append(f"{c['name']}.tfc can't be put inside a map of Enemy Unknown's format yet: it is kept beside "
-                         "the map for the editor, and builds on the map lack those textures in the game.")
     empty = facts['emptyTop']
     if len(empty) >= UNCONVERTED or facts['floorsUnlisted']:
         notes.append("It looks like a map of Enemy Unknown that was not converted for Enemy Within ("
@@ -504,20 +504,27 @@ def made_records(game, name, picked):
     return out
 
 
-def _move_inside(src, dst, caches, folder, work):
+def _move_inside(src, dst, caches, folder, work, keep=False):
     """The package `src` with its own texture caches (`caches`: names, each <name>.tfc in `folder`) moved inside it
     (inline_lighting.inline, the plain textures too), then compressed as a build's packages are
-    (package_edit.compress_package): written to `dst`. {moved: [{cache, textures, mips, bytes}]}."""
+    (package_edit.compress_package): written to `dst`. `keep`: a cache whose textures can't be written inline is left
+    out (a map of Enemy Unknown's format), else that is an error. {moved: [{cache, textures, mips, bytes}], kept:
+    [{cache, why}]}."""
     paths.use('bake')
     import inline_lighting
     import package_edit
-    current, moved = Path(src), []
+    current, moved, kept = Path(src), [], []
     for k, cache in enumerate(caches):
         out = Path(work) / f'inside-{k}.upk'
         try:
             done = inline_lighting.inline(current, out, cache=cache, tfc=Path(folder) / f'{cache}.tfc', echo=lambda *_: None,
                                           classes=INLINED)
         except inline_lighting.NotNamed:
+            continue
+        except ValueError as error:          # (inline_lighting's refusals, the package reader's FormatError)
+            if not keep:
+                raise
+            kept.append(dict(cache=cache, why=str(error)))
             continue
         moved.append({key: done[key] for key in ('cache', 'textures', 'mips', 'bytes')})
         current = out
@@ -527,7 +534,7 @@ def _move_inside(src, dst, caches, folder, work):
         package_edit.compress_package(str(current), str(dst))
         if not Path(dst).is_file():
             shutil.copyfile(current, dst)
-    return dict(moved=moved)
+    return dict(moved=moved, kept=kept)
 
 
 def import_map(file, request, game, imported, taken=None):
@@ -578,8 +585,12 @@ def import_map(file, request, game, imported, taken=None):
             work = scratch / '.work'
             work.mkdir()
             target = scratch / f'{name}.upk'
-            inside = [c['name'] for c in found['caches'] if c['state'] == 'beside' and found['licensee'] == 64]
-            moved = _move_inside(path, target, inside, path.parent, work)['moved'] if inside else []
+            inside = [c['name'] for c in found['caches'] if c['state'] == 'beside']
+            done = _move_inside(path, target, inside, path.parent, work, keep=found['licensee'] == 59) if inside else {}
+            moved = done.get('moved') or []
+            for k in done.get('kept') or []:
+                notes.append(f"{k['cache']}.tfc could not be put inside the map ({k['why']}): it is kept beside it for "
+                             "the editor, and builds and plays on the map lack those textures in the game.")
             if not inside:
                 shutil.copyfile(path, target)
             kept_caches = []

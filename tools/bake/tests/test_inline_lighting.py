@@ -21,6 +21,10 @@ import labpaths  # noqa: E402
 BAR, NO_BAR = labpaths.test_file('XCOM_BAR_UPK', labpaths.lwr_cooked('URB_Bar.upk'), 'URB_Bar.upk')
 EAST_FLOOR = 'TheWorld.PersistentLevel.XComLevelActor_302.StaticMeshComponent_7'
 CACHE = 'Lighting_7004'
+# Enemy Unknown's own cook of a map (licensee 59: a map imported in its format), in the base game's folder beside the
+# EW one's, with its own Lighting.tfc: a floor of its diner and one of its lightmap textures
+EU_GAS = (BAR.parents[3] if len(BAR.parents) > 3 else BAR.parent) / 'XComGame' / 'CookedPCConsole' / 'URB_GasStation.upk'
+EU_FLOOR = 'TheWorld.PersistentLevel.XComLevelActor_0.StaticMeshComponent_108'
 
 
 def quiet(*_):
@@ -32,15 +36,17 @@ class Inline(unittest.TestCase):
     """URB_Bar relit by the fixture writer into a cache of its own (two textures: one painted, one moved there as it
     was), then that cache put inside the map."""
 
+    SOURCE, VARIANT, TEXTURE, FLOOR = BAR, 'URB_BarInline', 'NormalizedAverageColor0_5', EAST_FLOOR
+
     @classmethod
     def setUpClass(cls):
         cls.dir = tempfile.TemporaryDirectory()
         d = Path(cls.dir.name)
-        fx.run(BAR, d / 'built', 'URB_BarInline', [dict(op='redirect', texture='NormalizedAverageColor0_5'),
-                                                   dict(op='paint', component=EAST_FLOOR, slot=1, rgb=[1, 0, 0])], cache=CACHE)
-        cls.built = d / 'built' / 'URB_BarInline.upk'
+        fx.run(cls.SOURCE, d / 'built', cls.VARIANT, [dict(op='redirect', texture=cls.TEXTURE),
+                                                      dict(op='paint', component=cls.FLOOR, slot=1, rgb=[1, 0, 0])], cache=CACHE)
+        cls.built = d / 'built' / f'{cls.VARIANT}.upk'
         cls.tfc = d / 'built' / f'{CACHE}.tfc'
-        cls.out = d / 'inline' / 'URB_BarInline.upk'
+        cls.out = d / 'inline' / f'{cls.VARIANT}.upk'
         cls.result = inline_lighting.inline(cls.built, cls.out, CACHE, echo=quiet)
         cls.src, cls.dst = lighting.Package(cls.built), lighting.Package(cls.out)
         cls.chosen = [cls.src.name(k) for k in range(1, len(cls.src.exports) + 1)
@@ -106,6 +112,16 @@ class Inline(unittest.TestCase):
                 self.assertEqual(inline_lighting.main(), 0)
             self.assertEqual((Path(d) / 'b.upk').read_bytes(), self.out.read_bytes())
             self.assertIn(f'moved inside from {CACHE}.tfc', out.getvalue())
+
+
+@unittest.skipUnless(EU_GAS.exists(), 'the install has no Enemy Unknown URB_GasStation.upk')
+class InlineEnemyUnknown(Inline):
+    """The same on Enemy Unknown's cook of a map (licensee 59): the fixture writer relights it into a cache of its own,
+    and that cache goes inside it, as the Build does on a map imported in its format (the import map plan, 4.6)."""
+    SOURCE, VARIANT, TEXTURE, FLOOR = EU_GAS, 'URB_GasInline', 'NormalizedAverageColor1_15', EU_FLOOR
+
+    def test_the_map_is_enemy_unknowns(self):
+        self.assertEqual((self.src.header['lic'], self.dst.header['lic']), (59, 59))
 
 
 if __name__ == '__main__':

@@ -526,6 +526,70 @@ class FracturingPiece(unittest.TestCase):
 OUTPOST, NO_OUTPOST = labpaths.install_map('URB_ResearchOutpost_EWI')
 
 
+# Enemy Unknown's own cook of a map (licensee 59), in the base game's folder beside the EW one's: a map imported in its
+# format is one (the import map plan, 4.6); its fractured meshes' fragments end before the index EW added
+EU_GAS = (BAR.parents[3] if len(BAR.parents) > 3 else BAR.parent) / 'XComGame' / 'CookedPCConsole' / 'URB_GasStation.upk'
+EU_COUNTER, EU_COUNTER_MESH = 'XComFracLevelActor_10', 'DinerCounter.MeshRevFRAC.DinerCounterx3Str_FRACTURED'
+
+
+@unittest.skipUnless(POLICE.exists() and EU_GAS.exists(),
+                     'the install has no URB_PoliceStation or no Enemy Unknown URB_GasStation')
+class FracturingPieceAcrossTheCooks(unittest.TestCase):
+    """A fracturing piece brought between the two cooks: the police station's museum column into Enemy Unknown's gas
+    station, and the gas station's diner counter into the bar. Each fractured mesh comes in its new package's form,
+    each fragment's last index dropped (into 59) or added as -1 (into 64), and reads to its end there."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.tmp = tempfile.TemporaryDirectory()
+        cls.runs = {}
+        eu_schema = schema_module.Schema(schema_module.build(EU_GAS.parent))
+        for key, (donor_path, schema, dest_path, actor) in dict(
+                into_eu=(POLICE, game_schema(), EU_GAS, COLUMN), into_ew=(EU_GAS, eu_schema, BAR, EU_COUNTER)).items():
+            donor = transplant.Donor(donor_path, schema)
+            dest = transplant.Destination(dest_path)
+            report = transplant.bring(dest.g, dest, donor, [donor.p.by_name[PL + actor]])
+            out = Path(cls.tmp.name) / key / dest_path.name
+            out.parent.mkdir()
+            dest.g.write(str(out))
+            cls.runs[key] = (donor, report, Package(out))
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.tmp.cleanup()
+
+    def check(self, key, mesh_path, have, want):
+        import gen_mesh
+        donor, report, q = self.runs[key]
+        self.assertEqual((donor.p.header['lic'], q.header['lic']), (have, want))
+        old = donor.p.by_name[mesh_path]
+        new = report['mapping'][old]
+        self.assertEqual(q.cls(new), 'FracturedStaticMesh')
+        a, b = gen_mesh.read(donor.p, old), gen_mesh.read(q, new)
+        fragments = len(a['fractured']['fragments'])
+        self.assertGreater(fragments, 1)
+        step = 4 if want == 64 else -4
+        self.assertEqual(q.exports[new - 1]['size'], donor.p.exports[old - 1]['size'] + step * fragments)
+        # every number as it was but each fragment's last index: -1 where it is added (and none is saved in 59)
+        self.assertEqual([dict(f, extra=None) for f in a['fractured']['fragments']],
+                         [dict(f, extra=None) for f in b['fractured']['fragments']])
+        self.assertTrue(all(f['extra'] == -1 for f in b['fractured']['fragments']))
+        self.assertEqual({k: v for k, v in a['fractured'].items() if k != 'fragments'},
+                         {k: v for k, v in b['fractured'].items() if k != 'fragments'})
+        # and the reader the copier and the walker use reads it to its last byte in its new package's form
+        found = native_fields.fields(q, new, q.properties(new)[1] - q.exports[new - 1]['off'])
+        self.assertEqual(len([k for _, k in found if k == native_fields.FRAGMENT_END]), fragments)
+        # the mesh written back from its numbers in its new form is its bytes
+        e = q.exports[new - 1]
+        self.assertEqual(gen_mesh.write(b, b['at'], licensee=want), bytes(q.data[b['at']:e['off'] + e['size']]))
+
+    def test_a_fractured_mesh_brought_into_enemy_unknowns_cook_drops_each_fragments_last_index(self):
+        self.check('into_eu', COLUMN_MESH, 64, 59)
+
+    def test_a_fractured_mesh_brought_from_enemy_unknowns_cook_adds_each_fragments_last_index(self):
+        self.check('into_ew', EU_COUNTER_MESH, 59, 64)
+
+
 @unittest.skipUnless(BAR and BAR.exists() and OUTPOST and OUTPOST.exists(), NO_BAR if not (BAR and BAR.exists()) else NO_OUTPOST)
 class StagedVan(unittest.TestCase):
     """A van of another map (URB_ResearchOutpost_EWI's moving van) staged with the building it takes along, and

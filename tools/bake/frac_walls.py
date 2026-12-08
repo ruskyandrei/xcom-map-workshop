@@ -1069,7 +1069,7 @@ def cut_copy(g, p, mesh, gone):
     body = index + 1 if body_old > 0 else 0
     if at is not None:
         struct.pack_into('<i', head, at, body)
-    data = bytes(head) + gen_mesh.write(dict(cut, bodySetup=body), g.next_offset() + len(head))
+    data = bytes(head) + gen_mesh.write(dict(cut, bodySetup=body), g.next_offset() + len(head), licensee=g.h['lic'])
     if g.add_export(mesh, data, number=0, name_index=g.name(name)) != index:
         raise RuntimeError('the cut mesh did not get the planned index')
     g.entries[index - 1].put('<i', 8, state['package'])
@@ -1513,7 +1513,8 @@ def add_walls(g, p, items, grid, bake=True):
         mesh = dict(out['mesh'], bodySetup=index + 1)
         simple = item['generated'].get('kind') == 'shell' and made_shell.collision_mode(item['generated']['shell']) != 'none'
         head = struct.pack('<i', net) + mesh_properties(g, p, donor_mesh, index + 1, simple=simple)
-        data = head + gen_mesh.write(mesh, g.next_offset() + len(head))
+        # (its fragments as the map's own cook saves them: an imported map of Enemy Unknown's format is licensee 59)
+        data = head + gen_mesh.write(mesh, g.next_offset() + len(head), licensee=g.h['lic'])
         if g.add_export(donor_mesh, data, number=0, name_index=g.name(name)) != index:
             raise RuntimeError('the generated mesh did not get the planned index')
         g.entries[index - 1].put('<i', 8, package)
