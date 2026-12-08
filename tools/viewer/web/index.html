@@ -795,7 +795,29 @@
       <div id="mapList" class="maplist" role="listbox" aria-label="Maps"></div>
       <div id="mapMessage" class="filemessage" role="status" hidden></div>
       <div id="mapBar" class="loadbar mapbar" hidden><span></span></div>
-      <div class="mapfoot"><span id="mapCount"></span><button id="mapOk" class="primary" type="submit">Open</button><button id="mapCancel" type="button">Cancel</button></div>
+      <div id="mapConfirm" class="fileconfirm" role="alert" hidden></div>
+      <div class="mapfoot"><button id="mapImport" type="button" title="Add a map package from anywhere on this computer to your library of imported maps">Import…</button><button id="mapRemove" type="button" title="Take the chosen imported map out of your library" disabled>Remove…</button><span id="mapCount"></span><button id="mapOk" class="primary" type="submit">Open</button><button id="mapCancel" type="button">Cancel</button></div>
+    </form>
+  </div>
+  <div id="importDialog" class="modal" hidden>
+    <form id="importForm" class="panel filedialog importdialog" role="dialog" aria-modal="true" aria-labelledby="importTitle" novalidate>
+      <div class="dialoghead"><h2 id="importTitle">Import a map</h2><button id="importClose" class="icon" type="button" title="Cancel (Esc)" aria-label="Cancel"><svg class="i"><use href="#i-close"/></svg></button></div>
+      <div class="importfile"><b id="importFile"></b><span id="importSize"></span><span id="importFormat" class="chip" title="A package of Enemy Unknown's format (licensee 59), which Enemy Within reads by its own number" hidden>Enemy Unknown's format</span></div>
+      <div class="importgrid">
+        <label for="importName">Name</label>
+        <div><input id="importName" autocomplete="off" spellcheck="false" maxlength="24"><small id="importNameNote"></small></div>
+        <label for="importLabel">Shown as</label>
+        <div><input id="importLabel" autocomplete="off" spellcheck="false" maxlength="80" title="Its name in the map lists"></div>
+        <span>Missions</span>
+        <div><div id="importMissions" class="importticks" role="group" aria-label="Missions"></div><small id="importMissionsNote"></small></div>
+      </div>
+      <small class="setuplabel">Found beside it</small>
+      <div id="importFound" class="importfound" role="list" aria-label="Found beside it"></div>
+      <div id="importNotes" hidden></div>
+      <p id="importWhere" class="lightnote"></p>
+      <div id="importMessage" class="filemessage" role="status" hidden></div>
+      <div id="importBar" class="buildbar indeterminate" role="presentation" hidden><span></span></div>
+      <div class="mapfoot"><span></span><button id="importOk" class="primary" type="submit">Import</button><button id="importCancel" type="button">Cancel</button></div>
     </form>
   </div>
   <div id="openPrefabDialog" class="modal" hidden>

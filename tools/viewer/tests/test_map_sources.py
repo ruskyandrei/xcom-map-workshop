@@ -116,6 +116,23 @@ class Sources(unittest.TestCase):
         self.assertEqual(command[command.index('--game') + 1], str(self.game))
         self.assertNotIn('--records', runner.export_command('URB_Bar'))
 
+    def test_a_map_taken_out_is_not_listed_again(self):
+        """Its exports stay in the cache; the server's list, made at its start, leaves them out (map_import.remove keeps
+        the map's folder under .workshop/deleted)."""
+        import viewer
+        kept = self.library.joinpath(*map_sources.REMOVED)
+        for folder in ('Gone 2026-12-08 010101', 'Gone 2026-12-08 020202 (2)', 'EU_Place 2026-12-07 101010', 'not a map!'):
+            (kept / folder).mkdir(parents=True)
+        self.assertEqual(map_sources.removed_names(self.library), ['EU_Place', 'Gone'])
+        self.assertEqual(map_sources.removed_names(None), [])
+        exported = lambda name: dict(id=name, name=name, label=name, root=self.library.parent, scope='map', ready=True,  # noqa: E731
+                                    sha256='0' * 64)
+        listed, _ = viewer.install_catalogue(dict(defaultMap='Gone', maps=dict(Gone=exported('Gone'), EU_Place=exported('EU_Place'))),
+                                             self.library.parent / 'cache', dict(game=self.game), imported=self.library)
+        self.assertNotIn('Gone', listed['maps'])
+        self.assertIn('EU_Place', listed['maps'])         # imported again since: listed
+        self.assertNotEqual(listed['defaultMap'], 'Gone')
+
     def test_records_from_a_file(self):
         lines = self.library.parent / 'lines.txt'
         lines.write_text('; a comment\n+Maps=( Name="A" )\n;Maps=( Name="Off" )\n  Maps=( Name="B" )\n', encoding='latin-1')

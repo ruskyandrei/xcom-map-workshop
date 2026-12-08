@@ -6,8 +6,15 @@
 // no more ready than one never exported: it reads Re-export, Prepared only leaves it out, and Open exports it again
 // here before opening it. It is the Open window's Maps side: its head carries the window's switch (map_menu.js draws
 // it; prefab_browser.js openSwitch).
+//
+// The library of imported maps (the import map plan, M3): a map of it is listed as a game map is, with an `imported`
+// tag by its name, and the Imported chip after the mission chips shows them alone (each under its missions). Import…
+// at the left of the foot brings one in (map_import.js, given as onImport); Remove…, for a chosen imported map, asks
+// first, naming the projects on it, then takes it out of the library (POST /maps/<id>/remove: its folder kept aside,
+// its exports left).
 import { nextStop, tabOrder } from './modal.js';
-import { call as callServer } from './api.js';
+import { ask, call as callServer } from './api.js';
+import { plural } from './dom_words.js';
 import { rememberSession } from './storage.js';
 
 const GROUPS = [['abduction', 'Abduction'], ['ufo', 'UFO'], ['terror', 'Terror'], ['council', 'Council'],
@@ -19,10 +26,11 @@ const call = (url, body) => callServer(body ? 'POST' : 'GET', url, body === true
 const opensNow = m => m.ready && (!m.outdated || m.keepOld);
 
 /**
- * els: the dialog's elements (root, form, search, prepared, groups, list, count, message, bar, ok, cancel, close).
- * maps: /maps.json's maps. current: the open map's id (or null). onOpen(id): open that map (it is exported).
+ * els: the dialog's elements (root, form, search, prepared, groups, list, count, message, bar, ok, cancel, close,
+ * importButton, removeButton, confirm). maps: /maps.json's maps. current: the open map's id (or null). onOpen(id): open
+ * that map (it is exported). onImport(): Import… clicked. onRemoved(id): a map taken out of the library.
  */
-export function createMapBrowser({ els, maps, current, onOpen }) {
+export function createMapBrowser({ els, maps, current, onOpen, onImport = null, onRemoved = () => {} }) {
   maps = [...maps];
   let group = 'all', chosen = null, chosenRow = null, lastFocus = null, preparing = null, timer = null;
   const byId = new Map(maps.map(m => [m.id, m]));
@@ -31,6 +39,8 @@ export function createMapBrowser({ els, maps, current, onOpen }) {
     const typed = els.search.value.trim().toLowerCase();
     return (!els.prepared.checked || opensNow(m)) && (!typed || typed.split(/\s+/).every(w => words(m).includes(w)));
   };
+  // (the Imported chip: the library's maps alone, each under its missions)
+  const inChip = m => group !== 'imported' || m.imported;
   const rows = () => [...els.list.querySelectorAll('.maprow')];
   const element = (tag, className, textContent = '') => Object.assign(document.createElement(tag), { className, textContent });
 
@@ -58,6 +68,11 @@ export function createMapBrowser({ els, maps, current, onOpen }) {
     const m = byId.get(chosen);
     els.ok.disabled = !m || preparing?.id === m.id || (m.id === current && opensNow(m));
     els.ok.textContent = !m || opensNow(m) ? 'Open' : m.ready ? 'Re-export and open' : 'Prepare and open';
+    if (!els.removeButton) return;
+    els.removeButton.disabled = !m?.imported || m.id === current || preparing?.id === m.id;
+    els.removeButton.title = !m?.imported ? 'Take an imported map out of your library: choose one first (a map of the game stays)'
+      : m.id === current ? 'This map is open: open another before taking it out of your library'
+      : `Take ${m.label} out of your library of imported maps`;
   }
   // A map can have a row in several sections: all of them show it chosen; `at` is the one the arrow keys move from.
   function choose(id, at = null, focus = false) {
@@ -73,8 +88,10 @@ export function createMapBrowser({ els, maps, current, onOpen }) {
   }
   function renderChips() {
     const shown = maps.filter(matches);
-    const chips = [['all', 'All', shown.length], ...GROUPS.map(([g, label]) => [g, label, shown.filter(m => m.groups.includes(g)).length])];
-    els.groups.replaceChildren(...chips.filter(([g, , n]) => g === 'all' || g === group || maps.some(m => m.groups.includes(g))).map(([g, label, n]) => {
+    const chips = [['all', 'All', shown.length], ...GROUPS.map(([g, label]) => [g, label, shown.filter(m => m.groups.includes(g)).length]),
+      ['imported', 'Imported', shown.filter(m => m.imported).length]];
+    const has = g => g === 'imported' ? maps.some(m => m.imported) : maps.some(m => m.groups.includes(g));
+    els.groups.replaceChildren(...chips.filter(([g]) => g === 'all' || g === group || has(g)).map(([g, label, n]) => {
       const chip = element('button', 'mapchip', label);
       chip.type = 'button'; chip.dataset.group = g; chip.setAttribute('aria-pressed', g === group);
       chip.append(element('span', 'n', String(n)));
@@ -86,6 +103,7 @@ export function createMapBrowser({ els, maps, current, onOpen }) {
     const button = element('button', 'maprow');
     button.type = 'button'; button.dataset.id = m.id; button.setAttribute('role', 'option');
     const name = element('span', 'mname', m.label);
+    if (m.imported) name.append(element('small', '', 'imported'));
     if (m.id === current) name.append(element('small', '', 'open'));
     const missions = [...new Set(m.missions.map(x => x.label))];
     const [state, kind] = status(m);
@@ -98,11 +116,11 @@ export function createMapBrowser({ els, maps, current, onOpen }) {
   }
   function render() {
     renderChips();
-    const sections = group === 'all' ? GROUPS : GROUPS.filter(([g]) => g === group);
+    const sections = group === 'all' || group === 'imported' ? GROUPS : GROUPS.filter(([g]) => g === group);
     const parts = [];
     let listed = new Set();
     for (const [g, label] of sections) {
-      const items = maps.filter(m => m.groups.includes(g) && matches(m));
+      const items = maps.filter(m => m.groups.includes(g) && matches(m) && inChip(m));
       if (!items.length) continue;
       const head = element('div', 'mapgroup', label);
       head.append(element('span', 'n', String(items.length)));
@@ -181,6 +199,51 @@ export function createMapBrowser({ els, maps, current, onOpen }) {
       say(`${m.label} could not be prepared: ${state.error ?? 'the export failed'}. The server's log has more.`, true);
     }
   }
+  // A map brought into the library (map_import.js): listed at once, chosen, ready to be prepared on its first open.
+  function add(entry, words = null) {
+    const at = maps.findIndex(m => m.id === entry.id);
+    if (at >= 0) maps.splice(at, 1);
+    maps.push(entry);
+    maps.sort((a, b) => a.label.localeCompare(b.label, undefined, { sensitivity: 'base' }));
+    byId.set(entry.id, entry);
+    if (group !== 'all' && group !== 'imported' && !entry.groups.includes(group)) group = 'all';
+    els.search.value = '';
+    chosen = entry.id;
+    render();
+    chosenRow?.focus();
+    say(words);
+  }
+  function hideConfirm() { els.confirm.hidden = true; els.confirm.replaceChildren(); }
+  // Remove…: asked first, naming the projects on the map (the server's list), then taken out of the library.
+  async function confirmRemove() {
+    const m = byId.get(chosen);
+    if (!m?.imported || m.id === current) return;
+    const projects = ((await ask('/projects.json'))?.projects ?? []).filter(p => String(p.map ?? '').toLowerCase() === m.id.toLowerCase());
+    if (chosen !== m.id || els.root.hidden) return;
+    const message = element('div', '', `Take ${m.label} (${m.name}) out of your imported maps? Its folder is kept aside in the `
+      + `library, and its export stays.${projects.length ? ` ${plural(projects.length, 'project')} on it (${projects.map(p => p.name ?? p.id).join(', ')}) `
+      + 'open only once it is imported again.' : ''}`);
+    const yes = element('button', 'primary', 'Remove'), no = element('button', '', 'Keep it');
+    yes.type = no.type = 'button';
+    yes.onclick = () => { hideConfirm(); remove(m); };
+    no.onclick = () => { hideConfirm(); chosenRow?.focus(); };
+    els.confirm.replaceChildren(message, yes, no);
+    els.confirm.hidden = false;
+    no.focus();
+  }
+  async function remove(m) {
+    let done;
+    try { done = await call(`/maps/${encodeURIComponent(m.id)}/remove`, {}); }
+    catch (e) { say(`${m.label} was not taken out: ${e.message}`, true); return; }
+    const at = maps.indexOf(m);
+    if (at >= 0) maps.splice(at, 1);
+    byId.delete(m.id);
+    if (group === 'imported' && !maps.some(x => x.imported)) group = 'all';
+    render();
+    const on = done.projects?.length ? ` ${plural(done.projects.length, 'project')} on it open again once it is imported again.` : '';
+    say(`${m.label} is out of your imported maps: its folder is kept in ${done.kept}.${on}`);
+    onRemoved(m.id);
+  }
   function submit() {
     const m = byId.get(chosen);
     if (!m) { say('Choose a map.', true); return; }
@@ -203,11 +266,16 @@ export function createMapBrowser({ els, maps, current, onOpen }) {
   els.prepared.addEventListener('change', render);
   els.cancel.onclick = () => close();
   els.close.onclick = () => close();
+  if (els.importButton) {
+    els.importButton.hidden = !onImport;
+    els.importButton.onclick = () => { hideConfirm(); onImport?.(); };
+    els.removeButton.onclick = () => confirmRemove();
+  }
   // The dialog keeps its keys: nothing reaches the editor's shortcuts behind it while it is open.
   els.root.addEventListener('keydown', e => {
     const key = e.key;
     if ((e.ctrlKey || e.metaKey) && ['s', 'o', 'f', 'b'].includes(key.toLowerCase())) { e.preventDefault(); if (key.toLowerCase() === 'f') els.search.focus(); }
-    else if (key === 'Escape') { e.preventDefault(); close(); }
+    else if (key === 'Escape') { e.preventDefault(); if (els.confirm && !els.confirm.hidden) { hideConfirm(); chosenRow?.focus(); } else close(); }
     else if (key === 'ArrowDown' || key === 'ArrowUp') { e.preventDefault(); move(key === 'ArrowDown' ? 1 : -1); }
     else if (key === 'Enter' && e.target.closest('.maprow')) { e.preventDefault(); submit(); }
     e.stopPropagation();
@@ -222,16 +290,17 @@ export function createMapBrowser({ els, maps, current, onOpen }) {
     if (!preparing) say(message, Boolean(message));
     chosen = byId.has(id) ? id : null;
     const m = byId.get(chosen);
-    if (m && !m.groups.includes(group) && group !== 'all') group = 'all';
+    if (m && group !== 'all' && !(group === 'imported' ? m.imported : m.groups.includes(group))) group = 'all';
     render();
     els.search.focus(); els.search.select();
     if (start && m && !m.ready) prepare(m);
   }
   function close() {
     if (els.root.hidden) return;
+    if (els.confirm) hideConfirm();
     els.root.hidden = true;
     if (lastFocus?.isConnected && lastFocus !== document.body) lastFocus.focus({ preventScroll: true });
     else document.activeElement?.blur?.();
   }
-  return { show, close, count: () => maps.length, get open() { return !els.root.hidden; } };
+  return { show, close, add, say, count: () => maps.length, get open() { return !els.root.hidden; } };
 }

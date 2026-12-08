@@ -79,6 +79,21 @@ def library(imported):
     return out
 
 
+REMOVED = ('.workshop', 'deleted')     # where map_import.remove keeps a map taken out: <Name> <date> <time>[ (n)]
+
+
+def removed_names(imported):
+    """The names of the maps taken out of the library (their folders kept under .workshop/deleted), each once."""
+    if imported is None:
+        return []
+    try:
+        folders = sorted(c.name for c in Path(imported).joinpath(*REMOVED).iterdir() if c.is_dir())
+    except OSError:
+        return []
+    kept = [re.fullmatch(r'(\S+) \d{4}-\d\d-\d\d \d{6}(?: \(\d+\))?', f) for f in folders]
+    return list(dict.fromkeys(m.group(1) for m in kept if m and NAME.fullmatch(m.group(1))))
+
+
 def library_entry(imported, name):
     """The library's entry for the map `name` (any case), or None."""
     if imported is None or not isinstance(name, str) or not NAME.fullmatch(name):

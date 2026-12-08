@@ -14,7 +14,8 @@
 // dialog itself), a map's name in the lists (mapLabel), the list brought up to the server's after maps were prepared
 // elsewhere (refreshMapList), and choosing a map opening it (makeMapBrowser, from app.js's open). The map list and the
 // browser (mapCatalogue, mapBrowser) are editor_state.js's: app.js's open sets the list and shows the browser on a map
-// not prepared yet.
+// not prepared yet. The Maps side's Import… opens the import step (map_import.js), made here with the browser: a map
+// imported joins the list and the browser at once, and one removed leaves both.
 //
 // createMapMenu takes what it needs of app.js as one argument object, when app.js makes it, where mapLabel was (the
 // build window, the file dialog and the project manager are given it after): the menu's handlers are set then.
@@ -23,6 +24,7 @@ import { plural, text } from './dom_words.js';
 import { activeMapId, builder, builderMode, mapBrowser, mapCatalogue, placing, prefabLibrary, setLeaving,
          setMapBrowser } from './editor_state.js';
 import { createMapBrowser } from './map_browser.js';
+import { createMapImport } from './map_import.js';
 import { createPrefabBrowserWindow, openSwitch } from './prefab_browser.js';
 import { modalOpen } from './modal.js';
 
@@ -51,9 +53,28 @@ export function createMapMenu({ $, dirty, flashHint, goTo, haveMap, recoverPrefa
       const askedUnprepared = !builderMode && activeMap && !activeMap.ready ? activeMapId : null;
       // On a patch preview the open map counts as not open: choosing it opens its original layout.
       const current = activeMap?.ready && !parameters.get('scene') ? activeMapId : null;
+      // the import step (map_import.js): what the server read of the file, then the map in the list and the browser
+      const importer = createMapImport({
+        els: { root: $('importDialog'), form: $('importForm'), close: $('importClose'), file: $('importFile'), size: $('importSize'),
+               format: $('importFormat'), name: $('importName'), nameNote: $('importNameNote'), label: $('importLabel'),
+               missions: $('importMissions'), missionsNote: $('importMissionsNote'), found: $('importFound'), notes: $('importNotes'),
+               where: $('importWhere'), message: $('importMessage'), bar: $('importBar'), ok: $('importOk'), cancel: $('importCancel') },
+        say: (words, warn) => mapBrowser.say(words, warn),
+        onImported: entry => {
+          const at = mapCatalogue.maps.findIndex(m => m.id === entry.id);
+          if (at >= 0) mapCatalogue.maps.splice(at, 1, entry); else mapCatalogue.maps.push(entry);
+          mapBrowser.add({ ...entry }, `${entry.label} is in your imported maps. Open prepares it on its first open (about half a minute).`);
+          counts();
+        } });
       setMapBrowser(createMapBrowser({ els: { root: $('mapDialog'), form: $('mapForm'), search: $('mapSearch'), prepared: $('mapPrepared'),
         groups: $('mapGroups'), list: $('mapList'), count: $('mapCount'), message: $('mapMessage'), bar: $('mapBar'), ok: $('mapOk'),
-        cancel: $('mapCancel'), close: $('mapClose') }, maps: mapCatalogue.maps, current,
+        cancel: $('mapCancel'), close: $('mapClose'), importButton: $('mapImport'), removeButton: $('mapRemove'), confirm: $('mapConfirm') },
+        maps: mapCatalogue.maps, current, onImport: () => importer.start(),
+        onRemoved: id => {
+          const at = mapCatalogue.maps.findIndex(m => m.id === id);
+          if (at >= 0) mapCatalogue.maps.splice(at, 1);
+          counts();
+        },
         // The map asked for but not prepared yet opens as asked once it is ready: the address as it was, its project,
         // mission and layout too (review finding 7; nothing is open meanwhile). The open map, re-exported in the
         // browser, opens again as it is, as Prepare's re-export does (prepare.js). Any other map chosen is a switch of

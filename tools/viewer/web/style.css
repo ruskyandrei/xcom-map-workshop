@@ -1205,6 +1205,31 @@ canvas { display: block; width: 100%; height: 100%; }
 .mapfoot button:hover:not(:disabled) { background: #31434d; }
 .mapfoot button:disabled { opacity: .4; cursor: default; }
 @media (max-width: 760px) { .maprow { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 96px; } .maprow > .mpackage { display: none; } }
+/* Remove…'s question in the Maps side (the file dialog's confirm), its Remove the accent button */
+#mapConfirm button.primary { background: #23474a; border-color: #3f7c7c; color: #e6fbf7; }
+/* Import a map (map_import.js): the file read, its name and missions asked, what was found beside it, the notes */
+.importdialog { width: 620px; }
+.importfile { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 12px; color: #c8d7df; }
+.importfile b { color: #eef3f6; font-weight: 600; overflow-wrap: anywhere; }
+.importgrid { display: grid; grid-template-columns: 110px minmax(0, 1fr); gap: 8px 10px; align-items: center; font-size: 12px; color: #a9bcc6; }
+.importgrid > div > input { width: 240px; max-width: 100%; background: var(--field); border: 1px solid var(--border); border-radius: 4px; color: #e3eaef; font: inherit; padding: 5px 8px; outline: none; }
+.importgrid > div > input:focus { border-color: #68b6ba; }
+.importgrid > div > input[readonly] { color: #a9bcc6; }
+.importgrid small { display: block; margin-top: 3px; color: var(--muted); font-size: 11px; line-height: 1.45; }
+.importticks { display: flex; flex-wrap: wrap; gap: 4px 14px; }
+.importticks .check { margin: 0; }
+.importticks .check:has(input:disabled) { cursor: default; }
+.importfound { border: 1px solid var(--border); border-radius: 4px; background: var(--field); font-size: 12px; color: #c8d7df; }
+.importrow { display: grid; grid-template-columns: 18px 130px minmax(0, 1fr); gap: 6px; padding: 5px 10px; border-bottom: 1px solid #1f2a32; }
+.importrow:last-child { border-bottom: 0; }
+.importrow .mark { color: #9fd9a8; }
+.importrow.warn .mark { color: var(--warn); }
+.importrow.none .mark { color: var(--muted); }
+.importrow .words { color: #a9bcc6; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#importNotes .lightnote { margin: 0 0 4px; }
+.importdialog .lightnote { margin: 0; }
+.importdialog .filemessage { color: #c8d7df; }
+.importdialog .filemessage.warn { color: var(--warn); }
 /* Prefab workspace: the editor tools, with map-only actions removed. */
 .prefab-builder #projectBuild, .prefab-builder #projectPlay, .prefab-builder #projectMaps,
 .prefab-builder #projectManage, .prefab-builder #projectClose, .prefab-builder #projectSize,

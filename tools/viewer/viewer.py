@@ -78,7 +78,12 @@ def install_catalogue(catalogue, cache_root, settings, prune=False, imported=Non
             path = map_sources.package_of(game, imported, name)
             try: return digests.digest(path) if path else None
             except OSError: return None
-        catalogue = with_install(catalogue, map_sources.maps(game, imported), digest)
+        listed = map_sources.maps(game, imported)
+        # a map taken out of the library leaves its exports in the cache: they are not listed again (map_import.remove)
+        gone = {n.casefold() for n in map_sources.removed_names(imported)} - {n.casefold() for n in listed}
+        if gone:
+            catalogue = dict(catalogue, maps={n: e for n, e in catalogue['maps'].items() if n.casefold() not in gone})
+        catalogue = with_install(catalogue, listed, digest)
         digests.save()
         return catalogue, ExportRunner(catalogue, cache_root, settings['game'], prune=prune, digests=digests,
                                        imported=imported)

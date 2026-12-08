@@ -627,7 +627,7 @@ def remove(imported, name):
     entry = map_sources.library_entry(imported, name)
     if entry is None:
         refuse(404, f'No imported map is called {name}.', 'import-missing')
-    kept = Path(imported) / '.workshop' / 'deleted'
+    kept = Path(imported).joinpath(*map_sources.REMOVED)
     with LOCK:
         kept.mkdir(parents=True, exist_ok=True)
         target = kept / f'{entry["name"]} {time.strftime("%Y-%m-%d %H%M%S")}'
@@ -646,6 +646,7 @@ class Imports:
 
     def __init__(self, live, imported, projects=None, pick=browse):
         self.live, self.imported, self.projects, self.pick = live, Path(imported) if imported else None, projects, pick
+        self.removed = {}       # name (folded) -> the catalogue entry of a map taken out: its exports, for an import again
 
     def game(self):
         player = self.live.player
@@ -703,7 +704,8 @@ class Imports:
         with lock:
             maps = self.live.catalogue['maps']
             known = next((n for n in maps if n.casefold() == entry['name'].casefold()), None)
-            base = dict(defaultMap=None, maps={known: maps[known]} if known else {})
+            was = maps[known] if known else self.removed.pop(entry['name'].casefold(), None)
+            base = dict(defaultMap=None, maps={(known or was['id']): was} if was else {})
             fresh = catalogue.with_install(base, {entry['name']: info}, digest if digests is not None else None)['maps'][entry['name']]
             if known and known != entry['name']:
                 maps.pop(known)
@@ -731,7 +733,7 @@ class Imports:
             catalogue = self.live.catalogue
             gone = next((n for n in catalogue['maps'] if n.casefold() == done['name'].casefold()), None)
             if gone and catalogue['maps'][gone].get('imported'):
-                catalogue['maps'].pop(gone)
+                self.removed[gone.casefold()] = catalogue['maps'].pop(gone)
                 if catalogue.get('defaultMap') == gone:
                     catalogue['defaultMap'] = next((n for n, e in catalogue['maps'].items() if e.get('root')), None)
         return dict(done, projects=self.projects_on(done['name']))

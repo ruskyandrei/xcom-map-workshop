@@ -422,10 +422,15 @@ class Routes(Scratch):
         self.assertFalse(listed['EU_Place']['ready'])
         self.assertEqual([m['id'] for m in catalogue['maps']], ['URB_Bar', 'EU_Place'])
         # taken out: the projects on it named
+        # (exported meanwhile, as its first open does)
+        self.catalogue['maps']['EU_Place'].update(root=self.root, ready=True)
         status, removed = self.call('/maps/EU_Place/remove', {})
         self.assertEqual((status, removed['name'], removed['projects']), (200, 'EU_Place', [dict(id='p1', name='On it')]))
         self.assertNotIn('EU_Place', self.catalogue['maps'])
         self.assertEqual(self.catalogue['defaultMap'], 'URB_Bar')
+        # imported again: its export opens it at once
+        status, done = self.call('/maps/import', dict(file=str(self.file)))
+        self.assertEqual((status, done['map']['ready']), (200, True))
 
     def test_refusals_answer_with_their_code(self):
         status, error = self.call('/maps/import/read', dict(file=str(self.root / 'nowhere.upk')))

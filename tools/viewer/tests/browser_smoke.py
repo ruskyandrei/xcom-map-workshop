@@ -7435,6 +7435,10 @@ CHECKS = (
           'body with its glass; with it on the whole car (Bar)', full=False),
     Check('open-window', lambda c: __import__('browser_open_window').check_open_window(c.browser, c.page.url, open_viewer),
           "the button for the map or the prefab, its menu and the Open window's Maps and Prefabs sides", needs=('projects',), full=False),
+    Check('import-map', lambda c: __import__('browser_import').check_import_map(c.browser, c.page.url, open_viewer, RUN, skip),
+          "Import a map: a copy of the install's Bar read and imported from the Open window's Maps side, listed, filtered, "
+          'taken out and opened (it imports into the server\'s library, beside its scratch projects)', needs=('projects',),
+          full=False),
     Check('rail-lists', lambda c: __import__('browser_controls').check_rail_lists(c.browser, c.page.url, open_viewer),
           'the Views list beside its button and over the dock; the Add panel made large, cards with large pictures', needs=('settings',), full=False),
     Check('diagonal', lambda c: __import__('browser_diagonal').check_diagonal(c.browser, c.page.url, open_viewer),
