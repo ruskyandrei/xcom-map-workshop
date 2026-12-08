@@ -109,6 +109,11 @@ python tools/lab/hidden_game.py --game lab3 --map <Map> --squad tools/viewer/tes
 
 (`--game lab` only when the requester asks for LWR 2.x.)
 
+On `lab3` the console is off until a key turns it on (T-54): send `key 0x91` **after** the battle has loaded (after
+the wait for the intro's end, as a `send`, or as a `--step` behind the `wait 50`). Sent earlier it is undone as the
+battle loads, and console and `shot` steps are then typed into the game as hotkeys. The `waitlog` above matches an
+early line about 12 seconds in; the `wait 50` after it does the real waiting.
+
 Run it in the background; it is ready when `<out>\inbox` exists. Always give `--squad`: the game's own squad for this
 start cannot walk, and a move order then hangs the game. `--no-aliens` gives an empty map; `--play-file` takes a
 commands file of your own instead of `--map`.

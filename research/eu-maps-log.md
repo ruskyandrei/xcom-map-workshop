@@ -181,7 +181,12 @@ no failed load naming map content, its overview matched the earlier run's, and a
 - **Museum Europe:** the park's tree trunks are textured bark; two cars blown up leave embers, dark chunks and
   textured wrecks.
 
-Not played: the packages with the cache inside and under their new names (the pack's form).
+The pack's form (the cache inside, the new names) was played on 8 December through the editor's import:
+`EU_GasStation` alone and a full Build of a project on it (research/experiments/EXP-133-imported-maps-in-game.md).
+
+One thing the conversion left, found by the import's check: Demolition's explosion flip-book
+(`FX_Shared.TFB_RExpl_Explo001`) still has an empty top mip entry (EU-5). EW has no flip-book of that name to take,
+and the trim pass takes plain textures only. The bulldozer's blast drew in run `eu-f2`; not followed further.
 
 ### After the runs: stand-in materials, one file a map, and a pack
 

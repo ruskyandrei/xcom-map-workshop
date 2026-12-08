@@ -528,9 +528,26 @@ Statuses:
 **Verified** (EXP-05 run 5).
 - Fix: set `TintColor` and call `UpdateTintColor()` on both the car and its glass.
 
+### F-361: A burst off the end of a fracturing wall breaks only the columns its narrowed box meets
+**Explained** (8 December 2026: EXP-133, runs d and e, on a made wall 768 long lent to URB_Bar; the rule read from
+the decompiled `XComFracLevelActor.RecordDamageEvent` and the game's damage code).
+- **Seen.** `ExplodeIt 200 100 1000` 49 units before the wall's start and 95 to its side: the log shows the wall
+  taking the 1000, a tile rebuild of 35 tiles follows, and the wall loses its first tile only. The same burst beside
+  the wall's middle opens a hole of about three and a half tiles (a rebuild of 71, then 109 tiles).
+- **Why.** The game tests a fracturing piece's columns against the blast's box drawn in by 96 on each side (a burst
+  of radius 200 has a box of 208), not against the radius. Columns inside the radius and outside that box are
+  left, and once any column was damaged the second pass that would reach them is not run.
+- **For checks.** Aim a test burst beside the middle of a wall, not at its end, and take the pictures before and
+  after from one camera set by hand (`SetOverheadCameraParameters`, `SetCameraYaw`, `ViewLocation`): `aim` leaves
+  the camera turned, and a one-tile break is easily missed between two views.
+- **Also seen there.** A backdrop car whose collision is off (`bCollideActors` off, its component's rigid body
+  disabled), lent from a converted Enemy Unknown map, behaves as F-270 says: its tiles are closed to a move
+  (`PathActionEmpty: True`), and it gives no cover.
+
 ### F-360: A piece of a converted Enemy Unknown map saves one list Enemy Within's classes lack: its floor component's
-**Fixed** (8 December 2026: the import map lending plan's L2, the three converted maps' closures read offline; the
-pieces lent to a map of Enemy Within not played yet).
+**Verified** (8 December 2026: the import map lending plan's L2, the three converted maps' closures read offline;
+played in EXP-133, runs d and e: four pieces of the converted Gas Station lent to URB_Bar draw, break and are
+destroyed with a clean log).
 - **Seen.** Every closure of a piece of the converted Gas Station and the two Museums that holds a floor component
   (246, 146 and 164 recipes) saves `XComFloorComponent.OwnerMeshComponents`, which Enemy Within's script no longer
   declares; nothing else any closure saves is missing from Enemy Within's classes, and no class is.
@@ -7839,6 +7856,10 @@ on URB_Bar).
   `key 0x91` step before the first console step turns the console on for that run, nothing saved. Checked in a
   hidden run: the console answered with 15 unit locations, and `shot` wrote its picture. Long War counts console use,
   so the first command shows its "Consultant" achievement pop-up in the run's pictures.
+- **When to press it** (EXP-133, 8 December 2026). After the battle has loaded: Long War sets the console off as
+  the battle loads (the `LWRSET console off` line, about 5 seconds in), so a `key 0x91` sent as a run's first step is
+  undone, and the console and `shot` steps after it are typed into the game as hotkeys. Send it after the wait for
+  the intro's end.
 - **Left.** GameRemote does not press the key by itself yet, so on beta 24 each run needs the `key 0x91` step until
   it does. A `setbind` in the start file would not last past the map's load.
 
