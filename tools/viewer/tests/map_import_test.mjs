@@ -5,7 +5,7 @@
 // pieces of it.
 // Run: node tools/viewer/tests/map_import_test.mjs
 import assert from 'node:assert/strict';
-import { foundRows, importedWords, removeQuestion, removedWords } from '../web/map_import.js';
+import { asks, foundRows, importedWords, removeQuestion, removedWords, severalWords } from '../web/map_import.js';
 
 const read = more => ({
   format: 'ew', gameCaches: true, caches: [], streams: [], landing: null,
@@ -67,6 +67,18 @@ assert.equal(importedWords(gas, { library: { merging: true } }),
   + "listed in the Add panel's All maps, for placing in other maps.");
 assert.equal(importedWords(gas, { library: { merging: false } }),
   'Gas Station is in your imported maps. Open prepares it on its first open (about half a minute).');
+// several files picked together: the step is shown only for a file it must ask something of
+assert.equal(asks({ name: { free: true }, records: { count: 2 } }), false);
+assert.equal(asks({ name: { free: false }, records: { count: 2 } }), true);
+assert.equal(asks({ name: { free: true }, records: { count: 0 } }), true);
+assert.equal(severalWords([{ fileName: 'EU_GasStation.upk', label: 'EU Gas Station', notes: [] },
+                           { fileName: 'EU_Museum.upk', label: 'EU Museum', notes: [] }]),
+  'Imported 2 maps: EU Gas Station and EU Museum. Open prepares each on its first open (about half a minute).');
+assert.equal(severalWords([{ fileName: 'A.upk', label: 'A', notes: ['It has no landing.'] }, { fileName: 'B.upk', error: 'B.upk is not a map.' },
+                           { fileName: 'C.upk', skipped: true }, { fileName: 'D.upk', label: 'D' }, { fileName: 'E.upk', label: 'E' }]),
+  'Imported 3 maps: A, D and E. Open prepares each on its first open (about half a minute). A: It has no landing. '
+  + 'B.upk was not imported: B.upk is not a map. Left out: C.upk.');
+assert.equal(severalWords([{ fileName: 'C.upk', skipped: true }]), 'Left out: C.upk.');
 // nothing uses it
 assert.equal(removeQuestion(gas, { projects: [], placing: [], prefabs: [] }),
   'Take Gas Station (EU_GasStation) out of your imported maps? Its folder is kept aside in the library, and its export stays.');

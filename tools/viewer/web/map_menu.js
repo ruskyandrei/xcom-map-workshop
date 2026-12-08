@@ -55,7 +55,7 @@ export function createMapMenu({ $, dirty, flashHint, goTo, haveMap, recoverPrefa
       const current = activeMap?.ready && !parameters.get('scene') ? activeMapId : null;
       // the import step (map_import.js): what the server read of the file, then the map in the list and the browser
       const importer = createMapImport({
-        els: { root: $('importDialog'), form: $('importForm'), close: $('importClose'), file: $('importFile'), size: $('importSize'),
+        els: { root: $('importDialog'), form: $('importForm'), title: $('importTitle'), close: $('importClose'), file: $('importFile'), size: $('importSize'),
                format: $('importFormat'), name: $('importName'), nameNote: $('importNameNote'), label: $('importLabel'),
                missions: $('importMissions'), missionsNote: $('importMissionsNote'), found: $('importFound'), notes: $('importNotes'),
                where: $('importWhere'), message: $('importMessage'), bar: $('importBar'), ok: $('importOk'), cancel: $('importCancel') },

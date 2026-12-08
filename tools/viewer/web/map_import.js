@@ -63,6 +63,25 @@ export function importedWords(entry, done = {}) {
     + (done.library?.merging ? ' Its pieces are being listed in the Add panel\'s All maps, for placing in other maps.' : '');
 }
 
+/** Whether the import step has something to ask of a file the server read: a name where the package's is taken, or
+ *  the missions where no record lay beside it. One of several files picked together that asks nothing is imported
+ *  without the step. */
+export const asks = read => !read.name.free || !read.records.count;
+
+/** What the browser says once several files picked together are through: `results`, one a file in the order picked,
+ *  {fileName, label, notes} for a map imported, {fileName, error} for one that failed, {fileName, skipped: true} for
+ *  one whose step was closed. */
+export function severalWords(results) {
+  const list = names => names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names.at(-1)}` : names[0];
+  const done = results.filter(r => r.label), failed = results.filter(r => r.error), skipped = results.filter(r => r.skipped);
+  const parts = [];
+  if (done.length) parts.push(`Imported ${plural(done.length, 'map')}: ${list(done.map(r => r.label))}. Open prepares each on its first open (about half a minute).`);
+  for (const r of done) for (const note of r.notes ?? []) parts.push(`${r.label}: ${note}`);
+  for (const r of failed) parts.push(`${r.fileName} was not imported: ${r.error}`);
+  if (skipped.length) parts.push(`Left out: ${list(skipped.map(r => r.fileName))}.`);
+  return parts.join(' ');
+}
+
 export function foundRows(read) {
   const r = read.records, rows = [];
   const zones = r.landingZones ? `, ${plural(r.landingZones, 'landing zone')}` : '', mods = r.miniMods ? `, ${plural(r.miniMods, 'MiniMods line')}` : '';
@@ -88,12 +107,13 @@ export function foundRows(read) {
 }
 
 /**
- * els: the dialog's elements (root, form, close, file, size, format, name, nameNote, label, missions, missionsNote,
+ * els: the dialog's elements (root, form, title, close, file, size, format, name, nameNote, label, missions, missionsNote,
  * found, notes, where, message, bar, ok, cancel). onImported(entry, read): the map is in the library (entry: as
  * /maps.json lists it). say(message, warn): words in the window the import was started from.
  */
 export function createMapImport({ els, onImported, say }) {
   let read = null, busy = false, picking = false;
+  let settle = null;      // the open step's answer: given POST /maps/import's answer and what was read, or null when closed
   const element = (tag, className, textContent = '') => Object.assign(document.createElement(tag), { className, textContent });
 
   function message(words, warn = true) {
@@ -163,35 +183,71 @@ export function createMapImport({ els, onImported, say }) {
     try { done = await call('POST', '/maps/import', { file: read.file, name: read.name.free ? read.name.value : name, label, missions }); }
     catch (error) { setBusy(false); message(`Not imported: ${error.message}`); return; }
     setBusy(false);
-    const was = read;
-    close();
-    onImported(done.map, was, done);
+    shut({ done, read });
   }
 
-  /** Import…: the file dialog on this computer, then the dialog on what the server read of the file (a test may give
-   *  `file` and skip the dialog). */
-  async function start(file = null) {
-    if (picking || busy) return;
-    picking = true;
-    try {
-      if (!file) {
-        say('Choose a map package in the file dialog (it may open behind this window).');
-        file = (await call('POST', '/maps/import/browse', {})).file;
-        if (!file) { say(null); return; }
-      }
-      say(`Reading ${file.split(/[\\/]/).at(-1)}…`);
-      read = await call('POST', '/maps/import/read', { file });
-    } catch (error) { say(`Not imported: ${error.message}`, true); return; }
-    finally { picking = false; }
-    say(null);
+  // The step on what the server read of one file: resolves with {done, read} once it is imported, null when closed.
+  function ask(of) {
     render();
+    if (els.title) els.title.textContent = `Import a map${of}`;
     setBusy(false);
     els.root.hidden = false;
     (read.name.free ? els.label : els.name).focus();
+    return new Promise(resolve => { settle = resolve; });
+  }
+  function shut(answer) {
+    els.root.hidden = true;
+    const resolve = settle;
+    settle = null;
+    resolve?.(answer);
+  }
+
+  /** Import…: the file dialog on this computer (one file or several), then each file in turn: the server reads it and
+   *  the step asks what it must. Of several picked together, a file the step would ask nothing of (its name free, its
+   *  records beside it) is imported without it, and one closing line tells of them all (severalWords). A test may
+   *  give `given` (a file or a list) and skip the dialog. */
+  async function start(given = null) {
+    if (picking || busy || settle) return;
+    picking = true;
+    try {
+      let files = given ? [given].flat() : null;
+      if (!files) {
+        say('Choose one map package or several in the file dialog.');
+        const picked = await call('POST', '/maps/import/browse', {});
+        files = picked.files ?? (picked.file ? [picked.file] : []);
+        if (!files.length) { say(null); return; }
+      }
+      const many = files.length > 1, results = [];
+      for (const [k, file] of files.entries()) {
+        const fileName = file.split(/[\\/]/).at(-1), of = many ? ` (${k + 1} of ${files.length})` : '';
+        try {
+          say(`Reading ${fileName}${of}…`);
+          read = await call('POST', '/maps/import/read', { file });
+          let answer;
+          if (many && !asks(read)) {
+            say(`Copying ${fileName} into your library${of}…`);
+            const missions = [...new Set(read.records.missions.map(m => m.type))];
+            answer = { done: await call('POST', '/maps/import', { file: read.file, name: read.name.value, label: read.label, missions }), read };
+          } else {
+            say(many ? `${fileName}${of}: the import step asks for its ${read.name.free ? 'missions' : 'name'}.` : null);
+            answer = await ask(of);
+          }
+          if (!answer) { results.push({ fileName, skipped: true }); continue; }
+          onImported(answer.done.map, answer.read, answer.done);
+          results.push({ fileName, label: answer.done.map.label, notes: answer.read.notes });
+        } catch (error) {
+          if (!many) { say(`Not imported: ${error.message}`, true); return; }
+          results.push({ fileName, error: error.message });
+        }
+      }
+      if (many) say(severalWords(results), results.some(r => r.error));
+      else if (results[0]?.skipped) say(null);
+    } catch (error) { say(`Not imported: ${error.message}`, true); }
+    finally { picking = false; }
   }
   function close() {
     if (busy) return;
-    els.root.hidden = true;
+    shut(null);
   }
 
   els.form.addEventListener('submit', e => { e.preventDefault(); submit(); });

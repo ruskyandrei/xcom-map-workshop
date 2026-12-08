@@ -197,7 +197,7 @@ recipes in your install and warns about any it can't load. After scanning **All 
 1. **Choose a base map** (the Map button, or M). The map browser lists every map your install plays, by mission
    type. The first time you open a map, the editor reads it from the game, which takes about half a minute.
    A map from elsewhere (a converted map, a map pack's, one you built) comes in with **Import…** at the foot of the
-   map browser: it is copied into your imported maps, listed under **Imported**, and then opened, built and played
+   map browser (several files can be picked at once): it is copied into your imported maps, listed under **Imported**, and then opened, built and played
    like a map of the game. Its pieces join the Add panel's **All maps**, tagged **Imported**, to place in any map.
    Nothing goes into the game until a project on it is built or played.
 2. **Edit:**

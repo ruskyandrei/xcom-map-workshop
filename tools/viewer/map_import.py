@@ -1,7 +1,7 @@
 """Import a map (the import map plan, 4.3): a package from anywhere on this computer copied into the library of
 imported maps (map_sources.py), from then on listed, opened and built on like a map of the game.
 
-  browse()                 the file dialog on this computer (as the game folder's Browse...): the .upk picked, or None
+  browse()                 the file dialog on this computer (as the game folder's Browse...): the .upk files picked
   read(file, ...)          what the import step shows, changing nothing: the package (its size, its licensee: 64 is
                            Enemy Within's, 59 Enemy Unknown's), its name and whether it is free, the records found beside
                            it, the levels they stream and the texture caches it names that the game lacks (each found
@@ -81,21 +81,31 @@ def refuse(status, message, code):
 
 # ------------------------------------------------------------------------------------------------- the file dialog
 BROWSE = r'''
-Add-Type -AssemblyName System.Windows.Forms
-$owner = New-Object System.Windows.Forms.Form -Property @{ TopMost = $true; ShowInTaskbar = $false }
 $dialog = New-Object System.Windows.Forms.OpenFileDialog
-$dialog.Title = 'Import a map'
+$dialog.Title = 'Import maps'
 $dialog.Filter = 'Map packages (*.upk)|*.upk'
 $dialog.CheckFileExists = $true
+$dialog.Multiselect = $true
 if ($env:WORKSHOP_START -and (Test-Path -LiteralPath $env:WORKSHOP_START)) { $dialog.InitialDirectory = $env:WORKSHOP_START }
-if ($dialog.ShowDialog($owner) -eq [System.Windows.Forms.DialogResult]::OK) { [Console]::Out.Write($dialog.FileName) }
+if ($dialog.ShowDialog($owner) -eq [System.Windows.Forms.DialogResult]::OK) { [Console]::Out.Write(($dialog.FileNames -join "`n")) }
+$owner.Close()
 '''
 
 
+def picked(found):
+    """The files a pick gave, as a list: the dialog's text (a file a line), a list, one path or nothing."""
+    if not found:
+        return []
+    lines = found.splitlines() if isinstance(found, str) else [str(f) for f in found]
+    return [line.strip() for line in lines if line.strip()]
+
+
 def browse(start=None):
-    """A Windows file dialog on this computer for a .upk (gamesetup.windows_dialog): the file chosen, or None."""
+    """A Windows file dialog on this computer for .upk files, one or several (gamesetup.windows_dialog, brought to
+    the front by gamesetup.FRONT): the files chosen, [] for none."""
     import gamesetup
-    return gamesetup.windows_dialog(BROWSE, start, 'The file dialog is Windows only: type the file\'s path instead.')
+    return picked(gamesetup.windows_dialog(gamesetup.FRONT + BROWSE, start,
+                                           'The file dialog is Windows only: type the file\'s path instead.'))
 
 
 # ------------------------------------------------------------------------------------------------- the package
@@ -726,7 +736,9 @@ class Imports:
         return claims.taken
 
     def browse(self):
-        return dict(file=self.pick())
+        """{files: every file picked, file: the first or None}."""
+        files = picked(self.pick())
+        return dict(file=files[0] if files else None, files=files)
 
     def read(self, request):
         file = request.get('file') if isinstance(request, dict) else None

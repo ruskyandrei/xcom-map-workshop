@@ -444,8 +444,25 @@ class Routes(Scratch):
         except HTTPError as error:
             return error.code, json.load(error)
 
+    def test_the_file_dialog_gives_several_files(self):
+        # the dialog writes a file a line; a pick may also give a list, one path or nothing
+        self.assertEqual(map_import.picked('One.upk\r\nTwo.upk\n'), ['One.upk', 'Two.upk'])
+        self.assertEqual(map_import.picked(['x.upk', Path('y.upk')]), ['x.upk', 'y.upk'])
+        self.assertEqual((map_import.picked(None), map_import.picked('')), ([], []))
+        several = map_import.Imports(self.live, self.library, pick=lambda: ['one.upk', 'two.upk'])
+        self.assertEqual(several.browse(), dict(file='one.upk', files=['one.upk', 'two.upk']))
+        self.assertEqual(map_import.Imports(self.live, self.library, pick=lambda: None).browse(), dict(file=None, files=[]))
+        # the dialog takes several files, and both dialogs open owned by the window brought to the front
+        import gamesetup
+        self.assertIn('$dialog.Multiselect = $true', map_import.BROWSE)
+        self.assertIn('$dialog.FileNames', map_import.BROWSE)
+        for script in (gamesetup.FRONT + map_import.BROWSE, gamesetup.BROWSE):
+            self.assertIn('SetForegroundWindow($owner.Handle)', script)
+            self.assertIn('ShowDialog($owner)', script)
+            self.assertLess(script.index('$owner.Show()'), script.index('ShowDialog($owner)'))
+
     def test_browse_read_import_and_remove(self):
-        self.assertEqual(self.call('/maps/import/browse', {}), (200, dict(file=str(self.file))))
+        self.assertEqual(self.call('/maps/import/browse', {}), (200, dict(file=str(self.file), files=[str(self.file)])))
         status, found = self.call('/maps/import/read', dict(file=str(self.file)))
         self.assertEqual((status, found['name']['value'], found['records']['count']), (200, 'EU_Place', 1))
         status, done = self.call('/maps/import', dict(file=str(self.file), name='EU_Place', label='Place'))

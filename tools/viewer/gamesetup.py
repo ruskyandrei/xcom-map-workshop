@@ -75,14 +75,28 @@ def find_installs(steam_dirs=None):
     return sorted(found, key=lambda f: f['lab'])
 
 
-BROWSE = r'''
+# A dialog's owner that brings it to the front: a window shown (unseen: no border, no size, clear) and topmost, so
+# the dialog it owns opens above the browser, and made the foreground window so the dialog has the keyboard too.
+# Windows lets a program take the foreground only if it sent the last input, so one key that means nothing (0xE8,
+# unassigned) is pressed and let go first. The dialogs' scripts start with it and close it when done.
+FRONT = r'''
 Add-Type -AssemblyName System.Windows.Forms
-$owner = New-Object System.Windows.Forms.Form -Property @{ TopMost = $true; ShowInTaskbar = $false }
+Add-Type -Namespace Workshop -Name Front -MemberDefinition '[DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr window); [DllImport("user32.dll")] public static extern void keybd_event(byte key, byte scan, uint flags, UIntPtr extra);'
+$owner = New-Object System.Windows.Forms.Form -Property @{ TopMost = $true; ShowInTaskbar = $false; FormBorderStyle = 'None'; StartPosition = 'CenterScreen'; Width = 1; Height = 1; Opacity = 0 }
+$owner.Show()
+[Workshop.Front]::keybd_event(0xE8, 0, 0, [UIntPtr]::Zero)
+[Workshop.Front]::keybd_event(0xE8, 0, 2, [UIntPtr]::Zero)
+[void][Workshop.Front]::SetForegroundWindow($owner.Handle)
+$owner.Activate()
+'''
+
+BROWSE = FRONT + r'''
 $dialog = New-Object System.Windows.Forms.FolderBrowserDialog
 $dialog.Description = 'Choose the XCOM: Enemy Within game folder (the one holding XEW), with Long War Rebalance or plain'
 $dialog.ShowNewFolderButton = $false
 if ($env:WORKSHOP_START -and (Test-Path -LiteralPath $env:WORKSHOP_START)) { $dialog.SelectedPath = $env:WORKSHOP_START }
 if ($dialog.ShowDialog($owner) -eq [System.Windows.Forms.DialogResult]::OK) { [Console]::Out.Write($dialog.SelectedPath) }
+$owner.Close()
 '''
 
 
