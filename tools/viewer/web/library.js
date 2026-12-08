@@ -9,6 +9,9 @@
 // with the Effects view's spark or speaker for its picture, sorted into the panel's effect and sound kinds; placing
 // one is clipboard.js's (chooseLibraryEffect, with library_templates.js's effectTemplate: /library/effect.json). Their
 // lens flares too (stage FX6b): a row with the view's star.
+// The maps of the library of imported maps lend their pieces too (the import map lending plan): a piece whose source
+// is one is tagged Imported, and an imported map is named by its label (the library's status `labels`); a map just
+// imported is listed by a scan of it alone, whose progress the panel follows as a whole scan's.
 // (The look picker, which was a mode of this list, is a panel of its own: look_picker.js.)
 
 import { pieceKind, inKind, setKindOptions, effectKind, SOFT } from './piece_categories.js';
@@ -111,6 +114,12 @@ export function createLibraryBrowser({ els, mapName, pixelRatio, template, paint
   els.elsewhere.checked = Boolean(view.elsewhere);
 
   // -- the index -----------------------------------------------------------------------------------------------------
+  // a donor's name as the panel shows it: an imported map's label (status.labels), else its package
+  const mapLabel = pkg => status?.labels?.[pkg] ?? pkg;
+  const donorName = n => (index.donors[n].imported ? mapLabel(index.donors[n].package) : index.donors[n].package);
+  const fromName = entry => (entry.source.imported ? mapLabel(entry.source.package) : entry.source.package);
+  const importedTag = entry => el('span', { className: 'tag', textContent: 'Imported',
+    title: `From your imported map ${mapLabel(entry.source.package)} (${entry.source.package}): its pieces are brought from there until it is removed` });
   function take(answer) {
     status = answer.status; index = answer.index;
     kept.clear(); for (const k of answer.thumbs ?? []) kept.add(k);
@@ -133,7 +142,8 @@ export function createLibraryBrowser({ els, mapName, pixelRatio, template, paint
           here: e.placed.in.includes(here), pkg, soundKind: e.soundKind ? effectKind('sound', e.soundKind) : null,
           text: [e.name, e.family === 'effect' ? 'effect particles' : e.family === 'flare' ? 'lens flare glare' : 'sound ambient', e.kind, e.actorClass, e.source.package,
                  e.system ?? '', e.flare ?? '', ...(e.waves ?? []), e.sharedCue ? e.cue : '', e.startsOn === false ? 'starts off' : '',
-                 ...(e.emitters ?? []), ...(sounds.length ? ['sound', e.soundKind, ...sounds.flatMap(s => [s.cue, ...s.waves])] : [])].join(' ').toLowerCase() };
+                 ...(e.emitters ?? []), ...(sounds.length ? ['sound', e.soundKind, ...sounds.flatMap(s => [s.cue, ...s.waves])] : []),
+                 e.source.imported ? `imported ${mapLabel(e.source.package)}` : ''].join(' ').toLowerCase() };
         entries.push(entry); byKey.set(e.key, entry);
         continue;
       }
@@ -141,7 +151,7 @@ export function createLibraryBrowser({ els, mapName, pixelRatio, template, paint
       const entry = { ...e, kind, floor, id: `lib-${e.key}`, library: true, extent: Math.hypot(...e.size), here: e.placed.in.includes(here),
         pkg: e.mesh.split('.')[0],
         text: [e.name, e.mesh, kind, floor ? 'floor' : '', e.actorClass, e.recipe.archetype, e.source.package,
-               ...e.recipe.parts.flatMap(p => p.materials)].join(' ').toLowerCase() };
+               ...e.recipe.parts.flatMap(p => p.materials), e.source.imported ? `imported ${mapLabel(e.source.package)}` : ''].join(' ').toLowerCase() };
       entries.push(entry); byKey.set(e.key, entry);
     }
     const homes = new Map();
@@ -150,7 +160,7 @@ export function createLibraryBrowser({ els, mapName, pixelRatio, template, paint
     }
     const keepValue = (select, options, value) => { select.replaceChildren(...options); if ([...select.options].some(o => o.value === value)) select.value = value; };
     setKindOptions(els.kind, [...entries, ...recipes]);
-    keepValue(els.home, [anyMap(), ...[...homes].map(([n, count]) => [index.donors[n].package, n, count])
+    keepValue(els.home, [anyMap(), ...[...homes].map(([n, count]) => [donorName(n), n, count])
       .sort((a, b) => a[0].localeCompare(b[0])).map(([pkg, n, count]) => new Option(`${pkg} (${count.toLocaleString()})`, String(n)))], els.home.value);
   }
   function load() {
@@ -170,7 +180,8 @@ export function createLibraryBrowser({ els, mapName, pixelRatio, template, paint
       const p = scan.progress, share = p?.total ? p.done / p.total : 0;
       const bar = el('div', { className: 'loadbar' }, el('span'));
       bar.firstChild.style.width = `${(100 * share).toFixed(1)}%`;
-      els.scan.replaceChildren(el('p', { textContent: p?.total ? `Reading the game's maps: ${p.done} of ${p.total}…` : 'Reading the game\'s maps…' }), bar);
+      els.scan.replaceChildren(el('p', { textContent: scan.merge ? `Listing the pieces of ${mapLabel(scan.merge)}, which you imported…`
+        : p?.total ? `Reading the game's maps: ${p.done} of ${p.total}…` : 'Reading the game\'s maps…' }), bar);
       scanTimer = setTimeout(async () => {
         try { status = { ...status, scan: await json('/library/scan.json') }; } catch { /* asked again */ }
         if (status.scan?.state === 'running') offer(); else if (status.scan?.state === 'failed') offer(); else load();
@@ -245,16 +256,17 @@ export function createLibraryBrowser({ els, mapName, pixelRatio, template, paint
       effectRow(entry, item, thumb, star, soft, tag);
     } else {
       const [w, d, h] = entry.size.map(Math.round), maps = entry.placed.maps;
-      const where = maps === 1 ? entry.source.package : `${maps} maps`;
+      const where = maps === 1 ? fromName(entry) : `${maps} maps`;
       const tags = el('span', { className: 'tags' }, star);
       if (entry.here) tags.append(el('span', { className: 'tag', textContent: 'Here', title: 'This map has the piece too' }));
+      if (entry.source.imported) tags.append(importedTag(entry));
       if (tag) tags.append(el('span', { className: 'tag', textContent: tag[0], title: tag[1] }));
       else if (!entry.placeable && !soft) tags.append(el('span', { className: 'tag later', textContent: 'Later', title: entry.reason }));
       item.append(thumb, el('span', {}, el('strong', { textContent: entry.name }),
         el('small', { textContent: `${entry.kind} · ${entry.pkg}` }),
         el('small', { textContent: `${w} × ${d} × ${h} · ${where}` })), tags);
       item.title = [entry.mesh, ...new Set(entry.recipe.parts.flatMap(p => p.materials)).values()].map((t, i) => (i ? `Material: ${t}` : t))
-        .concat(`Placed ${plural(entry.placed.count, 'time')} in ${plural(maps, 'map')} (${entry.placed.in.slice(0, 8).map(n => index.donors[n].package).join(', ')}${maps > 8 ? ', …' : ''}); brought from ${entry.source.package}`,
+        .concat(`Placed ${plural(entry.placed.count, 'time')} in ${plural(maps, 'map')} (${entry.placed.in.slice(0, 8).map(donorName).join(', ')}${maps > 8 ? ', …' : ''}); brought from ${fromName(entry)}`,
                 ...(entry.assembly ? [`${entry.assembly.members} pieces placed as one`] : []),
                 entry.placeable || soft ? `Adds up to ${kb(entry.closure.bytes)} to the map (less where the map has its meshes and textures already)`
                   : `Can't be placed yet: ${entry.reason}`, ...(tag ? [tag[1]] : [])).join('\n');
@@ -272,10 +284,11 @@ export function createLibraryBrowser({ els, mapName, pixelRatio, template, paint
   // An effect's or a sound's row: its picture the Effects view's marker, its lines what it plays (an effect's system
   // and the kinds of its emitters, a sound's wave and length) and where it is placed
   function effectRow(entry, item, thumb, star, soft, tag) {
-    const maps = entry.placed.maps, where = maps === 1 ? entry.source.package : `${maps} maps`;
+    const maps = entry.placed.maps, where = maps === 1 ? fromName(entry) : `${maps} maps`;
     const sound = entry.effect === 'sound', flare = entry.effect === 'flare', label = sound ? 'Sound' : 'Effect';
     const tags = el('span', { className: 'tags' }, star);
     if (entry.here) tags.append(el('span', { className: 'tag', textContent: 'Here', title: 'This map has it too' }));
+    if (entry.source.imported) tags.append(importedTag(entry));
     if (entry.startsOn === false) tags.append(el('span', { className: 'tag', textContent: 'Starts off',
       title: 'It starts off in its map and waits for the map\'s script to switch it on: a copy comes with no script, so it stays off' }));
     // an effect whose particles play a sound in the game (a fire's crackle): the sound named on its third line
@@ -293,7 +306,7 @@ export function createLibraryBrowser({ els, mapName, pixelRatio, template, paint
       ...(sound && entry.sharedCue ? [`Its cue is a game asset others play too: ${entry.cue}`] : []),
       ...heard.map(particleSoundLine),
       ...(entry.scripted ? ['Its map\'s script names it: a copy is an ordinary one, which no script switches'] : []),
-      `Placed ${plural(entry.placed.count, 'time')} in ${plural(maps, 'map')} (${entry.placed.in.slice(0, 8).map(n => index.donors[n].package).join(', ')}${maps > 8 ? ', …' : ''}); brought from ${entry.source.package}`,
+      `Placed ${plural(entry.placed.count, 'time')} in ${plural(maps, 'map')} (${entry.placed.in.slice(0, 8).map(donorName).join(', ')}${maps > 8 ? ', …' : ''}); brought from ${fromName(entry)}`,
       entry.placeable || soft ? `Adds up to ${kb(entry.closure.bytes)} to the map (less where the map has its ${sound ? 'waves' : flare ? 'flare template' : 'particle system'} already)`
         : `Can't be placed: ${entry.reason}`, ...(tag ? [tag[1]] : [])].join('\n');
     const choose = () => {

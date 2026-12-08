@@ -671,13 +671,39 @@ def remove(imported, name):
 
 
 # ------------------------------------------------------------------------------------------------- the server's side
+def pieces_of(document, name):
+    """How many records of a project or prefab `document` name a piece, effect, sound or flare of the map `name` (any
+    case) as where they come from (`from`, a copy's `donor`): the records the Build leaves out while the map is not
+    imported."""
+    key, count = str(name).casefold(), 0
+
+    def walk(value):
+        nonlocal count
+        if isinstance(value, dict):
+            for field in ('from', 'donor'):
+                ref = value.get(field)
+                if isinstance(ref, dict) and str(ref.get('package') or '').casefold() == key:
+                    count += 1
+                    break
+            for v in value.values():
+                if isinstance(v, (dict, list)):
+                    walk(v)
+        elif isinstance(value, list):
+            for v in value:
+                walk(v)
+    walk(document)
+    return count
+
+
 class Imports:
     """The routes' side (viewer.py handle_imports): the library `imported`, the server's live catalogue (`live`: its
     catalogue gains a map at once, and loses a removed one), the projects (the names a project or a build holds, and
-    the projects on a removed map) and how a file dialog is opened (`pick`; tests give their own)."""
+    the projects on a removed map or placing its pieces), the prefab library (the prefabs holding a removed map's
+    pieces) and how a file dialog is opened (`pick`; tests give their own)."""
 
-    def __init__(self, live, imported, projects=None, pick=browse):
+    def __init__(self, live, imported, projects=None, pick=browse, prefabs=None):
         self.live, self.imported, self.projects, self.pick = live, Path(imported) if imported else None, projects, pick
+        self.prefabs = prefabs
         self.removed = {}       # name (folded) -> the catalogue entry of a map taken out: its exports, for an import again
 
     def game(self):
@@ -766,9 +792,37 @@ class Imports:
         except (OSError, ProjectError):
             return []
 
+    def uses(self, name):
+        """What uses the library's map `name` (Remove's question; the import map lending plan, 3.4): dict(projects: the
+        projects on it, placing: the other projects that place pieces of it, prefabs: the prefabs that hold pieces of
+        it), each [{id, name}] with `pieces` (pieces_of) for the last two."""
+        if self.imported is None or map_sources.library_entry(self.imported, name) is None:
+            raise ProjectError(404, f'Your imported maps have no {name}.')
+        out = dict(projects=self.projects_on(name), placing=[], prefabs=[])
+        on = {p['id'] for p in out['projects']}
+        for store, field in ((self.projects, 'placing'), (self.prefabs, 'prefabs')):
+            if store is None:
+                continue
+            try:
+                listed = store.list()
+            except (OSError, ProjectError):
+                continue
+            for p in listed:
+                if p.get('id') in on:
+                    continue
+                try:
+                    document = store.load(p['id'])
+                except (OSError, ProjectError, KeyError):
+                    continue
+                count = pieces_of(document, name)
+                if count:
+                    out[field].append(dict(id=p['id'], name=p.get('name'), pieces=count))
+        return out
+
     def remove(self, name):
         if self.imported is None:
             raise ProjectError(404, 'This editor has no imported maps.')
+        uses = self.uses(name) if map_sources.library_entry(self.imported, name) is not None else None
         done = remove(self.imported, name)
         lock = self.live.player.lock if self.live.player is not None else LOCK
         with lock:
@@ -781,4 +835,5 @@ class Imports:
         # the library of pieces: the map's own entries out of its index at once (library.LibraryRunner.drop)
         runner = getattr(self.live, 'library', None)
         dropped = bool(runner.drop(done['name'])) if runner is not None else False
-        return dict(done, projects=self.projects_on(done['name']), library=dict(dropped=dropped))
+        return dict(done, projects=self.projects_on(done['name']), library=dict(dropped=dropped),
+                    placing=(uses or {}).get('placing') or [], prefabs=(uses or {}).get('prefabs') or [])

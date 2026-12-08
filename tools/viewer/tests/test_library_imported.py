@@ -228,6 +228,18 @@ class ScanTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'only maps of the library'):
             library.scan(self.game, self.cache, jobs=1, only=['URB_One'], imported=self.imported, merge=True)
 
+    def test_the_runners_status_names_a_merge_and_the_imported_maps_labels(self):
+        library_map(self.imported, 'Imp_A', label='Corner shop')
+        runner = library.LibraryRunner(self.cache, self.game, imported=self.imported)
+        runner.install = lambda: self.game
+        self.assertEqual(runner.status()['labels'], {'Imp_A': 'Corner shop'})
+        self.assertEqual(library.LibraryRunner(self.cache, self.game).labels(), {})
+        runner.job = dict(state='running', started=0, seconds=None, progress=None, error=None, lines=[], startedAt='x',
+                          merge=['--only', 'Imp_A', '--merge'])
+        self.assertEqual(runner.status()['scan']['merge'], 'Imp_A')
+        runner.job = dict(runner.job, merge=None)
+        self.assertIsNone(runner.status()['scan']['merge'])
+
     def test_the_runner_merges_an_import_only_into_an_index_there_is(self):
         runner = library.LibraryRunner(self.cache, self.game, imported=self.imported)
         started = []

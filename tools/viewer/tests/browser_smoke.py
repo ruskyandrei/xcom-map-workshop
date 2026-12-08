@@ -7439,6 +7439,10 @@ CHECKS = (
           "Import a map: a copy of the install's Bar read and imported from the Open window's Maps side, listed, filtered, "
           'taken out and opened (it imports into the server\'s library, beside its scratch projects)', needs=('projects',),
           full=False),
+    Check('imported-pieces', lambda c: __import__('browser_lending').check_imported_pieces(c.browser, c.page.url, open_viewer, RUN, skip),
+          "Imported maps' pieces: All maps' Imported tag and labels, Remove…'s question naming what uses a map's pieces, and "
+          'an import merged into the library in the background and taken out again (it imports into the server\'s '
+          'library, beside its scratch projects)', needs=('projects',), full=False),
     Check('rail-lists', lambda c: __import__('browser_controls').check_rail_lists(c.browser, c.page.url, open_viewer),
           'the Views list beside its button and over the dock; the Add panel made large, cards with large pictures', needs=('settings',), full=False),
     Check('diagonal', lambda c: __import__('browser_diagonal').check_diagonal(c.browser, c.page.url, open_viewer),

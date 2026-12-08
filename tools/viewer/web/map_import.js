@@ -13,6 +13,56 @@ import { sizeWords } from './log_rules.js';
 const NAME = /^[A-Za-z_][A-Za-z0-9_-]*$/, NAME_LIMIT = 24;     // map_import.py's NAME and NAME_LIMIT
 
 /** What "Found beside it" says of a read (map_import.py read): [[mark ('ok', 'warn' or 'none'), what, words, title]]. */
+// The names of some projects or prefabs ([{id, name}]) in a sentence: the first three, then how many more.
+function someNames(list) {
+  const names = list.map(p => p.name ?? p.id);
+  return names.length > 3 ? `${names.slice(0, 3).join(', ')} and ${names.length - 3} more` : names.join(', ');
+}
+
+// What Remove… says of the projects and prefabs that use pieces of a map (the import map lending plan, 3.4): those
+// projects still open and show the pieces, and a Build leaves each one out until the map is imported again.
+function usesWords({ placing = [], prefabs = [] } = {}, done = false) {
+  const out = [];
+  if (placing.length) {
+    const one = placing.length === 1;
+    out.push(done ? `The pieces of it that ${plural(placing.length, 'project')} place${one ? 's' : ''} (${someNames(placing)}) are left out of `
+      + `${one ? 'its' : 'their'} Builds until it is imported again: ${one ? 'it opens' : 'they open'} and show${one ? 's' : ''} them as before.`
+      : `${plural(placing.length, 'project')} (${someNames(placing)}) place${one ? 's' : ''} pieces of it: ${one ? 'it still opens' : 'they still open'} `
+      + `and show${one ? 's' : ''} them, and ${one ? 'its' : 'their'} next Build leaves each one out with a message until the map is imported again.`);
+  }
+  if (prefabs.length) {
+    const one = prefabs.length === 1;
+    out.push(`${plural(prefabs.length, 'prefab')} (${someNames(prefabs)}) hold${one ? 's' : ''} pieces of it: placed in a map they show them, `
+      + `and the Build leaves them out ${done ? 'until it is imported again' : 'likewise'}.`);
+  }
+  return out;
+}
+
+/** Remove…'s question for a map of the library (`m`: {label, name}), from what uses it (GET /maps/<id>/uses.json:
+ *  {projects: on it, placing: the projects that place pieces of it, prefabs: the prefabs that hold pieces of it}). */
+export function removeQuestion(m, uses = {}) {
+  const projects = uses.projects ?? [];
+  return [`Take ${m.label} (${m.name}) out of your imported maps? Its folder is kept aside in the library, and its export stays.`,
+    ...(projects.length ? [`${plural(projects.length, 'project')} on it (${someNames(projects)}) open only once it is imported again.`] : []),
+    ...usesWords(uses)].join(' ');
+}
+
+/** What the browser says once the map `m` is out of the library (POST /maps/<id>/remove's answer: {kept, projects,
+ *  placing, prefabs}). */
+export function removedWords(m, done = {}) {
+  const projects = done.projects ?? [];
+  return [`${m.label} is out of your imported maps: its folder is kept in ${done.kept}.`,
+    ...(projects.length ? [`${plural(projects.length, 'project')} on it open again once it is imported again.`] : []),
+    ...usesWords(done, true)].join(' ');
+}
+
+/** What the browser says of a map just imported (`entry` as /maps.json lists it; `done`: POST /maps/import's answer,
+ *  whose `library.merging` says its pieces are being listed for other maps in the background). */
+export function importedWords(entry, done = {}) {
+  return `${entry.label} is in your imported maps. Open prepares it on its first open (about half a minute).`
+    + (done.library?.merging ? ' Its pieces are being listed in the Add panel\'s All maps, for placing in other maps.' : '');
+}
+
 export function foundRows(read) {
   const r = read.records, rows = [];
   const zones = r.landingZones ? `, ${plural(r.landingZones, 'landing zone')}` : '', mods = r.miniMods ? `, ${plural(r.miniMods, 'MiniMods line')}` : '';

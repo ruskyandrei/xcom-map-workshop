@@ -1,9 +1,11 @@
 // The import step's "Found beside it" (web/map_import.js foundRows), from reads shaped as the server gives them
 // (tools/viewer/map_import.py read): a map pack's converted map, a build, a map with nothing beside it, and the things
-// found missing or kept beside.
+// found missing or kept beside. Then the words of an import's answer and of Remove… (importedWords, removeQuestion,
+// removedWords; the import map lending plan, 3.4): the projects on the map, and the projects and prefabs that use
+// pieces of it.
 // Run: node tools/viewer/tests/map_import_test.mjs
 import assert from 'node:assert/strict';
-import { foundRows } from '../web/map_import.js';
+import { foundRows, importedWords, removeQuestion, removedWords } from '../web/map_import.js';
 
 const read = more => ({
   format: 'ew', gameCaches: true, caches: [], streams: [], landing: null,
@@ -57,4 +59,35 @@ assert.deepEqual(foundRows(short), [
 // records found but no intro streamed at all
 assert.deepEqual(foundRows(read({ records: { source: 'x.ini', count: 1, landingZones: 0, miniMods: 0, missions: [] } }))[1],
                  ['none', 'Landing', 'none its records stream']);
+
+// -- an import's answer, and Remove… ---------------------------------------------------------------------------------
+const gas = { label: 'Gas Station', name: 'EU_GasStation' };
+assert.equal(importedWords(gas, { library: { merging: true } }),
+  "Gas Station is in your imported maps. Open prepares it on its first open (about half a minute). Its pieces are being "
+  + "listed in the Add panel's All maps, for placing in other maps.");
+assert.equal(importedWords(gas, { library: { merging: false } }),
+  'Gas Station is in your imported maps. Open prepares it on its first open (about half a minute).');
+// nothing uses it
+assert.equal(removeQuestion(gas, { projects: [], placing: [], prefabs: [] }),
+  'Take Gas Station (EU_GasStation) out of your imported maps? Its folder is kept aside in the library, and its export stays.');
+// a project on it, a project placing pieces of it, two prefabs holding pieces of it
+const uses = { projects: [{ id: 'a', name: 'Diner night' }], placing: [{ id: 'b', name: 'Bar with a diner', pieces: 3 }],
+               prefabs: [{ id: 'c', name: 'Pumps', pieces: 2 }, { id: 'd', name: 'Counter', pieces: 1 }] };
+assert.equal(removeQuestion(gas, uses),
+  'Take Gas Station (EU_GasStation) out of your imported maps? Its folder is kept aside in the library, and its export stays. '
+  + '1 project on it (Diner night) open only once it is imported again. '
+  + '1 project (Bar with a diner) places pieces of it: it still opens and shows them, and its next Build leaves each one out '
+  + 'with a message until the map is imported again. '
+  + '2 prefabs (Pumps, Counter) hold pieces of it: placed in a map they show them, and the Build leaves them out likewise.');
+// many projects placing pieces: three named, then how many more
+const many = { placing: ['A', 'B', 'C', 'D', 'E'].map(n => ({ id: n, name: n, pieces: 1 })) };
+assert.match(removeQuestion(gas, many), /5 projects \(A, B, C and 2 more\) place pieces of it: they still open and show them, and their next Build/);
+// once removed
+assert.equal(removedWords(gas, { kept: '<library>/.workshop/deleted/EU_GasStation 2026-12-08 120000', ...uses }),
+  'Gas Station is out of your imported maps: its folder is kept in <library>/.workshop/deleted/EU_GasStation 2026-12-08 120000. '
+  + '1 project on it open again once it is imported again. '
+  + 'The pieces of it that 1 project places (Bar with a diner) are left out of its Builds until it is imported again: it opens '
+  + 'and shows them as before. '
+  + '2 prefabs (Pumps, Counter) hold pieces of it: placed in a map they show them, and the Build leaves them out until it is imported again.');
+assert.equal(removedWords(gas, { kept: 'x' }), 'Gas Station is out of your imported maps: its folder is kept in x.');
 console.log('map_import_test: ok');

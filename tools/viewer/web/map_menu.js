@@ -24,7 +24,7 @@ import { plural, text } from './dom_words.js';
 import { activeMapId, builder, builderMode, mapBrowser, mapCatalogue, placing, prefabLibrary, setLeaving,
          setMapBrowser } from './editor_state.js';
 import { createMapBrowser } from './map_browser.js';
-import { createMapImport } from './map_import.js';
+import { createMapImport, importedWords } from './map_import.js';
 import { createPrefabBrowserWindow, openSwitch } from './prefab_browser.js';
 import { modalOpen } from './modal.js';
 
@@ -60,10 +60,10 @@ export function createMapMenu({ $, dirty, flashHint, goTo, haveMap, recoverPrefa
                missions: $('importMissions'), missionsNote: $('importMissionsNote'), found: $('importFound'), notes: $('importNotes'),
                where: $('importWhere'), message: $('importMessage'), bar: $('importBar'), ok: $('importOk'), cancel: $('importCancel') },
         say: (words, warn) => mapBrowser.say(words, warn),
-        onImported: entry => {
+        onImported: (entry, read, done) => {
           const at = mapCatalogue.maps.findIndex(m => m.id === entry.id);
           if (at >= 0) mapCatalogue.maps.splice(at, 1, entry); else mapCatalogue.maps.push(entry);
-          mapBrowser.add({ ...entry }, `${entry.label} is in your imported maps. Open prepares it on its first open (about half a minute).`);
+          mapBrowser.add({ ...entry }, importedWords(entry, done));
           counts();
         } });
       setMapBrowser(createMapBrowser({ els: { root: $('mapDialog'), form: $('mapForm'), search: $('mapSearch'), prepared: $('mapPrepared'),

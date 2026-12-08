@@ -602,16 +602,21 @@ class Handler(SimpleHTTPRequestHandler):
 
     # Import a map (map_import.py): POST /maps/import/browse opens a file dialog on this computer ({file} or {file:
     # null}); POST /maps/import/read {file} says what the import step shows, changing nothing; POST /maps/import {file,
-    # name, label, missions} copies the map into the library of imported maps and lists it ({map, notes, folder});
-    # POST /maps/<id>/remove takes a library map out ({name, kept, projects: the projects on it}).
+    # name, label, missions} copies the map into the library of imported maps and lists it ({map, notes, folder,
+    # library: {merging}}); GET /maps/<id>/uses.json says what uses a library map ({projects, placing, prefabs}:
+    # Remove's question); POST /maps/<id>/remove takes it out ({name, kept, projects, placing, prefabs, library}).
     def handle_imports(self, method):
         parts = urlsplit(self.path).path.strip('/').split('/')
         if not (parts == ['maps', 'import'] or (len(parts) == 3 and parts[:2] == ['maps', 'import'] and parts[2] in ('browse', 'read'))
-                or (len(parts) == 3 and parts[0] == 'maps' and parts[2] == 'remove')):
+                or (len(parts) == 3 and parts[0] == 'maps' and parts[2] in ('remove', 'uses.json'))):
             return False
         self.body_read = False
         try:
             if self.imports is None: raise ProjectError(404, 'This server imports no maps.')
+            if parts[-1] == 'uses.json':
+                if method != 'GET': raise ProjectError(405, 'Not allowed.')
+                self.send_json(200, self.imports.uses(unquote(parts[1])))
+                return True
             if method != 'POST': raise ProjectError(405, 'Not allowed.')
             if not self.same_origin(): raise ProjectError(403, 'Changes are only accepted from the viewer itself.')
             if parts[-1] == 'browse': self.send_json(200, self.imports.browse())
@@ -1204,7 +1209,7 @@ class Handler(SimpleHTTPRequestHandler):
         elif urlsplit(self.path).path.endswith('.swatch.png'): self.dds_png(swatch=True)
         elif urlsplit(self.path).path.endswith('.dds.png'): self.dds_png()
         elif urlsplit(self.path).path == '/guide.html': self.user_guide()
-        elif not any(handle('GET') for handle in (self.handle_map, self.handle_families, self.handle_collision, self.handle_wave, self.handle_background_sound, self.handle_atmospheres, self.handle_sun_curve, self.handle_flights, self.handle_generated, self.handle_looks, self.handle_play, self.handle_squad, self.handle_manager, self.handle_queue, self.handle_setup, self.handle_precache, self.handle_library, self.handle_prefabs, self.handle_prefab_tests, self.handle_log, self.handle_project)):
+        elif not any(handle('GET') for handle in (self.handle_imports, self.handle_map, self.handle_families, self.handle_collision, self.handle_wave, self.handle_background_sound, self.handle_atmospheres, self.handle_sun_curve, self.handle_flights, self.handle_generated, self.handle_looks, self.handle_play, self.handle_squad, self.handle_manager, self.handle_queue, self.handle_setup, self.handle_precache, self.handle_library, self.handle_prefabs, self.handle_prefab_tests, self.handle_log, self.handle_project)):
             super().do_GET()
 
     def do_PUT(self): self.answer('PUT', self.route_PUT)
@@ -1519,7 +1524,7 @@ def serve_cache(args, ap, server, exact):
         (live.player.target()[0], 'the install Play in game uses')], imported=imported)
     # Import a map (map_import.py): into the library, the map listed at once in the live catalogue
     import map_import
-    imports = None if exact else map_import.Imports(live, imported, projects)
+    imports = None if exact else map_import.Imports(live, imported, projects, prefabs=prefabs)
 
     def configure(new_settings):
         """Another game install chosen in the page: its maps listed (the exported ones kept), Play in game

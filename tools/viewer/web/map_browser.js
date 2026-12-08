@@ -10,11 +10,12 @@
 // The library of imported maps (the import map plan, M3): a map of it is listed as a game map is, with an `imported`
 // tag by its name, and the Imported chip after the mission chips shows them alone (each under its missions). Import…
 // at the left of the foot brings one in (map_import.js, given as onImport); Remove…, for a chosen imported map, asks
-// first, naming the projects on it, then takes it out of the library (POST /maps/<id>/remove: its folder kept aside,
-// its exports left).
+// first, naming the projects on it and those and the prefabs that use pieces of it (GET /maps/<id>/uses.json; the
+// import map lending plan), then takes it out of the library (POST /maps/<id>/remove: its folder kept aside, its
+// exports left; the library of pieces drops it at once). The words are map_import.js's (removeQuestion, removedWords).
 import { nextStop, tabOrder } from './modal.js';
 import { ask, call as callServer } from './api.js';
-import { plural } from './dom_words.js';
+import { removeQuestion, removedWords } from './map_import.js';
 import { rememberSession } from './storage.js';
 
 const GROUPS = [['abduction', 'Abduction'], ['ufo', 'UFO'], ['terror', 'Terror'], ['council', 'Council'],
@@ -214,15 +215,14 @@ export function createMapBrowser({ els, maps, current, onOpen, onImport = null, 
     say(words);
   }
   function hideConfirm() { els.confirm.hidden = true; els.confirm.replaceChildren(); }
-  // Remove…: asked first, naming the projects on the map (the server's list), then taken out of the library.
+  // Remove…: asked first, naming what uses the map (the server's list: the projects on it, and the projects and
+  // prefabs that use pieces of it), then taken out of the library.
   async function confirmRemove() {
     const m = byId.get(chosen);
     if (!m?.imported || m.id === current) return;
-    const projects = ((await ask('/projects.json'))?.projects ?? []).filter(p => String(p.map ?? '').toLowerCase() === m.id.toLowerCase());
+    const uses = (await ask(`/maps/${encodeURIComponent(m.id)}/uses.json`)) ?? {};
     if (chosen !== m.id || els.root.hidden) return;
-    const message = element('div', '', `Take ${m.label} (${m.name}) out of your imported maps? Its folder is kept aside in the `
-      + `library, and its export stays.${projects.length ? ` ${plural(projects.length, 'project')} on it (${projects.map(p => p.name ?? p.id).join(', ')}) `
-      + 'open only once it is imported again.' : ''}`);
+    const message = element('div', '', removeQuestion(m, uses));
     const yes = element('button', 'primary', 'Remove'), no = element('button', '', 'Keep it');
     yes.type = no.type = 'button';
     yes.onclick = () => { hideConfirm(); remove(m); };
@@ -240,8 +240,7 @@ export function createMapBrowser({ els, maps, current, onOpen, onImport = null, 
     byId.delete(m.id);
     if (group === 'imported' && !maps.some(x => x.imported)) group = 'all';
     render();
-    const on = done.projects?.length ? ` ${plural(done.projects.length, 'project')} on it open again once it is imported again.` : '';
-    say(`${m.label} is out of your imported maps: its folder is kept in ${done.kept}.${on}`);
+    say(removedWords(m, done));
     onRemoved(m.id);
   }
   function submit() {

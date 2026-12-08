@@ -1810,13 +1810,17 @@ class LibraryRunner:
         if not job:
             return dict(state='idle', seconds=None, progress=None, error=None, lines=[])
         seconds = round(time.monotonic() - job['started'], 1) if job['state'] == 'running' else job['seconds']
+        # (`merge`: the map of the library of imported maps a merge lists, for the page's words)
+        merge = job.get('merge') or []
         return dict(state=job['state'], seconds=seconds, progress=job['progress'], error=job['error'],
-                    lines=job['lines'][-20:], startedAt=job['startedAt'])
+                    lines=job['lines'][-20:], startedAt=job['startedAt'],
+                    merge=merge[merge.index('--only') + 1] if '--only' in merge else None)
 
     def status(self):
-        """The scan's state and the index's summary: dict(scan, ready, summary, stale {changed, missing} | None)."""
+        """The scan's state and the index's summary: dict(scan, ready, summary, stale {changed, missing} | None,
+        labels: the library of imported maps' labels by map name, which the page names an imported donor by)."""
         index, _ = self.index()
-        out = dict(ready=index is not None, summary=summary(index) if index else None, stale=None)
+        out = dict(ready=index is not None, summary=summary(index) if index else None, stale=None, labels=self.labels())
         if index:
             try:
                 changed, missing = stale(index, self.install(), self.imported)
@@ -1876,6 +1880,16 @@ class LibraryRunner:
             with contextlib.suppress(OSError):
                 (kept_scans_path(self.cache) / (name + '.json')).unlink()
             return True
+
+    def labels(self):
+        """{name: label} of the maps of the library of imported maps."""
+        if self.imported is None:
+            return {}
+        import map_sources
+        try:
+            return {name: entry['label'] for name, entry in map_sources.library(self.imported).items()}
+        except OSError:
+            return {}
 
     def shared(self):
         """A reader's `shared` (share()) for the install and the library of imported maps."""

@@ -397,6 +397,18 @@ class Importing(Scratch):
         self.assertTrue(map_import.read(self.pack(), self.game, self.library)['name']['free'])
 
 
+class Uses(unittest.TestCase):
+    def test_the_records_that_name_a_maps_pieces_are_counted(self):
+        # (the import map lending plan, 3.4) a copied piece's `from`, a copy's `donor`, an effect's record, at any depth
+        piece = lambda package: dict(actor='A_copy1', **{'from': dict(package=package, level='base', actor='A')})  # noqa: E731
+        document = dict(added=[piece('EU_Place'), piece('eu_place'), piece('URB_Bar')],
+                        effects=dict(copies=[dict(source='Emitter_1', donor=dict(package='EU_PLACE', sha256='0' * 64))]),
+                        groups=[dict(members=[dict(added='A_copy1')])])
+        self.assertEqual(map_import.pieces_of(document, 'EU_Place'), 3)
+        self.assertEqual(map_import.pieces_of(document, 'URB_Bar'), 1)
+        self.assertEqual(map_import.pieces_of(document, 'Other'), 0)
+
+
 class Routes(Scratch):
     """The routes through a server with the library, its catalogue gaining the map at once, and a file dialog that
     answers with the pack's map."""
@@ -408,8 +420,16 @@ class Routes(Scratch):
                                                                           ready=True, scope='map', groups=['abduction'], missions=[])))
         player = SimpleNamespace(settings=dict(game=self.game), lock=threading.Lock())
         self.live = Live(self.catalogue, None, player)
-        projects = SimpleNamespace(list=lambda: [dict(id='p1', name='On it', map='EU_Place'), dict(id='p2', name='Bar', map='URB_Bar')])
-        imports = map_import.Imports(self.live, self.library, projects, pick=lambda: str(self.file))
+        placed = lambda package, k: dict(actor=f'A_copy{k}', **{'from': dict(package=package, level='base', actor='A')})  # noqa: E731
+        documents = dict(p1=dict(added=[placed('EU_Place', 1)]), p2=dict(added=[placed('URB_Bar', 1)]),
+                         p3=dict(added=[placed('EU_Place', 1), placed('URB_Bar', 2), placed('EU_Place', 3)]),
+                         f1=dict(pieces=[placed('EU_Place', 1)]), f2=dict(pieces=[placed('URB_Bar', 1)]))
+        projects = SimpleNamespace(list=lambda: [dict(id='p1', name='On it', map='EU_Place'), dict(id='p2', name='Bar', map='URB_Bar'),
+                                                 dict(id='p3', name='Bar with its pieces', map='URB_Bar')],
+                                   load=lambda pid: documents[pid])
+        prefabs = SimpleNamespace(list=lambda: [dict(id='f1', name='Its pumps'), dict(id='f2', name='Bar stools')],
+                                  load=lambda pid: documents[pid])
+        imports = map_import.Imports(self.live, self.library, projects, pick=lambda: str(self.file), prefabs=prefabs)
         self.server = LocalServer(('127.0.0.1', 0), partial(Handler, live=self.live, imported=self.library, imports=imports))
         thread = threading.Thread(target=self.server.serve_forever, daemon=True)
         thread.start()
@@ -442,11 +462,19 @@ class Routes(Scratch):
         self.assertTrue(listed['EU_Place']['imported'])
         self.assertFalse(listed['EU_Place']['ready'])
         self.assertEqual([m['id'] for m in catalogue['maps']], ['URB_Bar', 'EU_Place'])
-        # taken out: the projects on it named
+        # what uses it, asked before it is removed: the project on it, the other projects and the prefabs that hold
+        # pieces of it (the import map lending plan, 3.4)
+        uses = dict(projects=[dict(id='p1', name='On it')], placing=[dict(id='p3', name='Bar with its pieces', pieces=2)],
+                    prefabs=[dict(id='f1', name='Its pumps', pieces=1)])
+        self.assertEqual(self.call('/maps/EU_Place/uses.json', method='GET'), (200, uses))
+        self.assertEqual(self.call('/maps/Nothing/uses.json', method='GET')[0], 404)
+        self.assertEqual(self.call('/maps/EU_Place/uses.json', {})[0], 405)
+        # taken out: the projects on it named, and what used its pieces
         # (exported meanwhile, as its first open does)
         self.catalogue['maps']['EU_Place'].update(root=self.root, ready=True)
         status, removed = self.call('/maps/EU_Place/remove', {})
         self.assertEqual((status, removed['name'], removed['projects']), (200, 'EU_Place', [dict(id='p1', name='On it')]))
+        self.assertEqual((removed['placing'], removed['prefabs']), (uses['placing'], uses['prefabs']))
         self.assertNotIn('EU_Place', self.catalogue['maps'])
         self.assertEqual(self.catalogue['defaultMap'], 'URB_Bar')
         # imported again: its export opens it at once
