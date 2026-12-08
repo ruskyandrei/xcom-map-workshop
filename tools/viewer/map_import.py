@@ -713,7 +713,17 @@ class Imports:
         import catalogue
         fresh = self.listed(entry)
         shown = catalogue.public_catalogue(dict(defaultMap=None, maps={entry['name']: fresh}))['maps'][0]
-        return dict(map=shown, notes=entry['notes'], folder=str(entry['folder']))
+        return dict(map=shown, notes=entry['notes'], folder=str(entry['folder']), library=self.lend(entry))
+
+    def lend(self, entry):
+        """The library of pieces told of a map just imported (library.LibraryRunner.merge: scanned alone and merged
+        into its index in the background, so its pieces are listed): dict(merging) for the answer."""
+        import library as pieces_library
+        runner = getattr(self.live, 'library', None)
+        if runner is None or not pieces_library.lends(entry):
+            return dict(merging=False)
+        job = runner.merge(entry['name'])
+        return dict(merging=bool(job))
 
     def listed(self, entry):
         """The library's new map put into the live catalogue (catalogue.with_install, as the server lists a map of the
@@ -765,4 +775,7 @@ class Imports:
                 self.removed[gone.casefold()] = catalogue['maps'].pop(gone)
                 if catalogue.get('defaultMap') == gone:
                     catalogue['defaultMap'] = next((n for n, e in catalogue['maps'].items() if e.get('root')), None)
-        return dict(done, projects=self.projects_on(done['name']))
+        # the library of pieces: the map's own entries out of its index at once (library.LibraryRunner.drop)
+        runner = getattr(self.live, 'library', None)
+        dropped = bool(runner.drop(done['name'])) if runner is not None else False
+        return dict(done, projects=self.projects_on(done['name']), library=dict(dropped=dropped))

@@ -1253,7 +1253,7 @@ class Build:
     def compile(self):
         # pieces of other maps come from the library in the cache, read from this install
         spec, report = compiler.compile_project(self.doc, self.scene, self.enable,
-                                                compiler.Library(self.cache, self.lwr), self.foreign)
+                                                compiler.Library(self.cache, self.lwr, self.imported), self.foreign)
         report['export'] = str(self.export)
         if self.quick:
             # a quick Build that turns the sun or moon keeps the map's shadows of it (light_edits.stale_sun)
@@ -1683,7 +1683,8 @@ class Build:
             return
         out = self.work / 'transplant'
         self.tool(None, [sys.executable, '-B', '-u', TRANSPLANT, self.base, out, '--edit', self.copies, '--cooked',
-                         self.install_cooked], self.work / 'logs' / 'transplant.log')
+                         self.install_cooked] + (['--imported', self.imported] if self.imported else []),
+                  self.work / 'logs' / 'transplant.log')
         try:
             report = json.loads((out / 'transplant.json').read_text(encoding='utf-8'))
             self.source, self.copies = Path(report['staged']), out / 'native-edit.staged.json'

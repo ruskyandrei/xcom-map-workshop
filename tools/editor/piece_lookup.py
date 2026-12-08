@@ -16,10 +16,12 @@ class Library:
     """The library of other maps' pieces as the compiler asks it (tools/viewer/library.py): the scan's index in the
     cache, and a piece's record, exported from the install on first request."""
 
-    def __init__(self, cache, game):
-        self.cache, self.game = cache, game
+    def __init__(self, cache, game, imported=None):
+        """`imported`: the library of imported maps' folder, whose maps lend their pieces too (library.shared_for)."""
+        self.cache, self.game, self.imported = cache, game, imported
         self.index = None
-        self.shared = {}        # library.piece's: the install's maps listed once, each map opened once
+        # library.piece's: the install's maps (and the imported ones) listed once, each map opened once
+        self.shared = {} if imported is None else dict(imported=imported)
 
     def record(self, target, sky=False):
         """(the piece record, its index entry) of a target {package, level, actor}; LibraryError otherwise. `sky`: a sky
@@ -34,8 +36,7 @@ class Library:
         except ProjectError as error:
             code = error.extra.get('code')
             if code == 'donor-missing':
-                raise LibraryError('donor-missing', 'the game install has no map %s, which %s comes from'
-                                   % (target['package'], short(target['actor'])))
+                raise LibraryError('donor-missing', self.missing(target))
             if code == 'piece-missing':
                 raise LibraryError('donor-changed', 'the map %s has no piece %s any more'
                                    % (target['package'], short(target['actor'])))
@@ -52,6 +53,13 @@ class Library:
             raise LibraryError('not-placeable', '%s of %s is not a piece the library lists'
                                % (short(target['actor']), record['source']['package']))
         return record, entry
+
+    def missing(self, target):
+        """The donor-missing words for a piece or effect of `target`'s map."""
+        if self.imported is not None:
+            return 'neither the game install nor your imported maps have a map %s, which %s comes from' % (
+                target['package'], short(target['actor']))
+        return 'the game install has no map %s, which %s comes from' % (target['package'], short(target['actor']))
 
     def load(self):
         """(index, {key: entry}, {package folded: donor}), read once; LibraryError when it was never scanned."""
@@ -78,8 +86,7 @@ class Library:
         except ProjectError as error:
             code = error.extra.get('code')
             if code == 'donor-missing':
-                raise LibraryError('donor-missing', 'the game install has no map %s, which %s comes from'
-                                   % (target['package'], short(target['actor'])))
+                raise LibraryError('donor-missing', self.missing(target))
             if code == 'effect-missing':
                 raise LibraryError('donor-changed', 'the map %s has no effect, ambient sound or lens flare %s any more'
                                    % (target['package'], short(target['actor'])))

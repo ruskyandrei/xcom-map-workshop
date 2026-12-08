@@ -107,7 +107,7 @@ def validate_snapshot(snapshot):
         refuse([issue('snapshot-empty', 'Add a piece, light or building floor box before testing.')])
 
 
-def match_changed_donors(snapshot, cache, game):
+def match_changed_donors(snapshot, cache, game, imported=None):
     """(snapshot, notes): a prefab whose donor map is not the file its pieces were saved from (another SHA-256) has
     those pieces matched by their recipes, as placing does (prefabs.recover_sources), with a warning naming the map.
     A piece with no match is left out."""
@@ -117,14 +117,14 @@ def match_changed_donors(snapshot, cache, game):
         return snapshot, []
     changed = []
     for package in sorted(packages):
-        path = next((p for name, _, p in piece_library.donors(game) if name.casefold() == package.casefold()), None)
+        path = next((p for name, _, p in piece_library.donors(game, imported) if name.casefold() == package.casefold()), None)
         if path is not None and expected.get(package.casefold()) not in (None, digest_of(path)):
             changed.append(package)
     if not changed:
         return snapshot, []
     notes = [issue('donor-changed', f'{package} is not the file this prefab was saved from: its pieces were matched '
                    'by their recipes.', package=package) for package in changed]
-    index, shared = piece_library.load_index(cache), {}
+    index, shared = piece_library.load_index(cache), piece_library.shared_for(imported)
 
     def read(source):
         return piece_library.piece(cache, game, source, shared)
@@ -139,18 +139,18 @@ def match_changed_donors(snapshot, cache, game):
     return without(result['document'], gone), notes
 
 
-def resolve_sources(snapshot, cache, game):
-    """(snapshot, records, targets, donors, notes): the pieces of other maps read. A piece whose source can't be
-    had is left out of the snapshot and named in `notes`."""
-    snapshot, notes = match_changed_donors(snapshot, cache, game)
+def resolve_sources(snapshot, cache, game, imported=None):
+    """(snapshot, records, targets, donors, notes): the pieces of other maps read (the library of imported maps'
+    among them, `imported`). A piece whose source can't be had is left out of the snapshot and named in `notes`."""
+    snapshot, notes = match_changed_donors(snapshot, cache, game, imported)
     sources = {}
     for piece in snapshot['pieces']:
         source = piece.get('from')
         if source and 'kind' not in piece:
             key = source['package'], source['actor']
             sources[key] = dict(source, actor=compiler.short(source['actor']))
-    resolved = dict(zip(sources, read_pieces(cache, game, sources.values())))
-    shared = {}
+    resolved = dict(zip(sources, read_pieces(cache, game, sources.values(), imported)))
+    shared = piece_library.shared_for(imported)
     expected = {donor['package'].casefold(): donor['sha256']
                 for donor in snapshot.get('donors', []) if 'sha256' in donor}
     donors, records, targets, gone = {}, {}, {}, []
@@ -409,8 +409,9 @@ def compile_stage(project, scene, library, ids, donors):
     return report, errors, gone + warnings
 
 
-def prepare(snapshot, test_id, cache, game):
-    """Return the project, placement and real compiler report, or a structured ProjectError."""
+def prepare(snapshot, test_id, cache, game, imported=None):
+    """Return the project, placement and real compiler report, or a structured ProjectError. `imported`: the library
+    of imported maps, whose maps lend the prefab's pieces too."""
     validate_snapshot(snapshot)
     base = lwr_file(game, 'CookedPCConsole', MAP + '.upk')
     if not base.is_file():
@@ -424,8 +425,8 @@ def prepare(snapshot, test_id, cache, game):
     grid = scene.get('tileGrid') or {}
     if grid.get('size') != [TILE, TILE, 64] or grid.get('dimensions') != OWN_GRID:
         refuse([issue('stage-grid', 'The blank map does not have the expected tile grid.')])
-    snapshot, records, targets, donors, notes = resolve_sources(snapshot, cache, game)
-    library = compiler.Library(cache, game)
+    snapshot, records, targets, donors, notes = resolve_sources(snapshot, cache, game, imported)
+    library = compiler.Library(cache, game, imported)
     size = measure(snapshot, library, resolved=records)
     if size['unknown']:
         notes.extend(left('piece-geometry', f'The geometry of {actor} could not be read.', actor=actor)

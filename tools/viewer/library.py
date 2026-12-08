@@ -1,7 +1,10 @@
 """The library of pieces across the game's maps (private/plans/done/cross-map-assets-implementation-plan.md, X5).
 
 Every Firaxis-cooked base map and stream the install's DefaultMaps.ini names is a donor: a piece any of them has
-placed can be placed in another map (tools/bake/transplant.py brings it and what it depends on).
+placed can be placed in another map (tools/bake/transplant.py brings it and what it depends on). So is each map of the
+library of imported maps (map_sources.py; the import map lending plan): its pieces are listed, and a project's Build
+brings them, as a game map's are. Every function that reads a donor's file finds it in the donors list (`donors`,
+kept in `shared` by the readers of many: share()), with the install's cooked folder for the game's texture caches.
 
   scan(game, cache)            read every donor's placed pieces and write <cache>/library/index.json
   load_index(cache)            the index, or None
@@ -16,8 +19,9 @@ placed can be placed in another map (tools/bake/transplant.py brings it and what
   load_state(), save_state()   the user's favourites and recently used pieces: library.json beside settings.json
   LibraryRunner                the scan as the server runs it: one at a time, with its progress
 
-  python tools/viewer/viewer.py library scan [--cache <cache>] [--game <install>] [--jobs 6] [--only MAP ...]
-  python tools/viewer/viewer.py library piece <donor map> <actor> [--cache <cache>] [--game <install>]
+  python tools/viewer/viewer.py library scan [--cache <cache>] [--game <install>] [--imported <library>] [--jobs 6]
+                                             [--only MAP ... [--merge]]
+  python tools/viewer/viewer.py library piece <donor map> <actor> [--cache <cache>] [--game <install>] [--imported <library>]
 
 The index (version 1):
 
@@ -31,7 +35,13 @@ The index (version 1):
 - An entry is one recipe: a placed actor's class, archetype, tint and, per mesh component, its mesh and the
   materials it overrides, all by object path, so the same piece in two maps is one entry. `key` is the recipe's hash.
 - `source` is the exemplar to bring it from: of the maps that place it, the one whose copy brings the fewest bytes
-  into a map that has none of it (`closure`), the map's and the actor's names breaking ties.
+  into a map that has none of it (`closure`), the map's and the actor's names breaking ties; but a game map always
+  before an imported one, so a piece the game places never depends on an imported map. An entry whose source is an
+  imported map says so (`source.imported`), and so does a donor (`imported`). What the entry says of the piece that
+  can differ between copies (its size, whether it is hidden, an effect's fields) is its exemplar's.
+- An imported map scanned after the index was made is merged into it alone (merge_donor), and one removed is taken
+  out alone (drop_donor): each imported donor's scan is kept beside the index (library/imported/<map>.json), so its
+  counts can be taken out and another imported map's copy made the source again without scanning anything.
 - `placeable` is the first release's scope: plain scenery (the compiler's scenery family) that is drawn in its map,
   has no partner, and whose closure the transplanter can bring. Anything else is listed with the `reason`.
 - An entry is one actor, or one assembly (the compiler's: a car's body, glass and parts; a door's leaf and frame; a
@@ -142,10 +152,12 @@ cooked_of = game_cooked
 
 
 # ---------------------------------------------------------------------------------------------------- the donors
-def donors(game):
+def donors(game, imported=None):
     """[(name, role, path)] of the install's donor maps: the base maps and streams the map records the editor lists
     name (maplist.records), less what
-    the editor installed there, that Firaxis cooked (licensee 64: Long War's own packages are another format's)."""
+    the editor installed there, that Firaxis cooked (licensee 64: Long War's own packages are another format's); then
+    each map of the library of imported maps `imported` that lends its pieces (lends), role 'base', after the
+    install's (a name the install has stays the install's)."""
     import installs
     import maplist
     # kept for the install as it stands (the maps list's text and the cooked folder's listing): a prefab's pieces ask
@@ -157,13 +169,83 @@ def donors(game):
                                    if e.name.lower().endswith('.upk')))
     except OSError:
         listing = ()
-    key = (str(game), hashlib.sha256(text.encode('utf-8', 'replace')).hexdigest(), hash(listing))
-    kept = _DONORS.get(str(game))
+    library_listing = _library_listing(imported)
+    key = (str(game), hashlib.sha256(text.encode('utf-8', 'replace')).hexdigest(), hash(listing), hash(library_listing))
+    kept = _DONORS.get((str(game), str(imported)))
     if kept and kept[0] == key:
         return list(kept[1])
     out = _list_donors(game, text)
-    _DONORS[str(game)] = (key, out)
+    taken = {name.lower() for name, _, _ in out}
+    out += [(name, 'base', path) for name, path in imported_donors(imported) if name.lower() not in taken]
+    _DONORS[(str(game), str(imported))] = (key, out)
     return list(out)
+
+
+def _library_listing(imported):
+    """What the library of imported maps looks like (its folders, each map's package and map.json by size and
+    time): a change makes donors() list again."""
+    if imported is None:
+        return ()
+    out = []
+    try:
+        for child in sorted(Path(imported).iterdir()):
+            if child.is_dir() and not child.name.startswith('.'):
+                for f in (child / (child.name + '.upk'), child / 'map.json'):
+                    try:
+                        stat = f.stat()
+                        out.append((f.name, stat.st_size, stat.st_mtime_ns))
+                    except OSError:
+                        out.append((f.name, None, None))
+    except OSError:
+        return ()
+    return tuple(out)
+
+
+def lends(entry):
+    """Whether a map of the library of imported maps lends its pieces: a map of Enemy Within's format (licensee
+    64)."""
+    return entry.get('licensee') == 64
+
+
+def imported_donors(imported):
+    """[(name, path)] of the maps of the library of imported maps that lend their pieces (lends), by name."""
+    import map_sources
+    return [(name, Path(entry['package'])) for name, entry in map_sources.library(imported).items() if lends(entry)]
+
+
+def shared_for(imported=None):
+    """A reader's `shared` (share()) before its first piece: the library of imported maps named, the donors listed
+    when a piece is first read."""
+    return {} if imported is None else dict(imported=imported)
+
+
+def share(game, imported=None, shared=None):
+    """`shared` (a reader's of many pieces: piece(), effect(), ...) given the donors of the install and of the library
+    of imported maps (`imported`, else the one shared_for named), and the install's cooked folder, where a donor of
+    the library finds the game's texture caches."""
+    shared = {} if shared is None else shared
+    if imported is not None:
+        shared.setdefault('imported', imported)
+    if 'donors' not in shared:
+        shared['donors'] = donors(game, shared.get('imported'))
+    shared.setdefault('caches', cooked_of(game))
+    return shared
+
+
+def _open(shared, path):
+    """The donor package `path`, opened once for the reader (`shared`), finding the game's texture caches in the
+    install's cooked folder where none is beside it (a map of the library of imported maps)."""
+    from package import Package
+    p = shared.setdefault('packages', {}).get(str(path))
+    if p is None:
+        p = shared['packages'][str(path)] = Package(path, caches=shared.get('caches'))
+    return p
+
+
+def _missing(package, what, shared):
+    return ProjectError(404, 'The map %s, which %s from, is in neither the game install nor your imported maps.'
+                        % (package, what) if shared.get('imported') else
+                        'The map %s, which %s from, is not in the game install.' % (package, what), code='donor-missing')
 
 
 def _list_donors(game, text):
@@ -352,14 +434,16 @@ def cut_links(p, plan):
 def scan_donor(job):
     """One donor's placed pieces: dict(package, role, sha256, size, mtime, pieces [dict(actor, key, recipe, name,
     actorClass, size, hidden, partner, closure, refused, cuts)]) or dict(package, error)."""
-    name, role, path = job
+    name, role, path = job[:3]
     path = Path(path)
     try:
         import schema as schema_module
         import transplant
-        folder = str(path.parent)
+        # (the script packages the schema is read from: the donor's own folder, or for a map of the library of
+        # imported maps the install's cooked folder, the job's fourth value)
+        folder = str(job[3]) if len(job) > 3 and job[3] else str(path.parent)
         if folder not in _SCHEMAS:
-            _SCHEMAS[folder] = schema_module.Schema(schema_module.build(path.parent))
+            _SCHEMAS[folder] = schema_module.Schema(schema_module.build(Path(folder)))
         donor = transplant.Donor(path, _SCHEMAS[folder])
         p = donor.p
         stat = path.stat()
@@ -549,82 +633,281 @@ def build_index(results, seconds=None):
     listed, failed, entries = [], [], {}
     for r in sorted(results, key=lambda r: r['package'].lower()):
         if 'error' in r:
-            failed.append(dict(package=r['package'], role=r['role'], error=r['error']))
+            failed.append(dict(package=r['package'], role=r['role'], error=r['error'],
+                               **({'imported': True} if r.get('imported') else {})))
             continue
         number = len(listed)
-        listed.append(dict(package=r['package'], role=r['role'], sha256=r['sha256'], size=r['size'],
-                           mtime=r['mtime'], pieces=len(r['pieces']), effects=len(r.get('effects') or [])))
-        for piece in r['pieces']:
-            whole = piece.get('assembly')
-            family = whole['family'] if whole else compiler.CLASS_FAMILY.get(piece['actorClass'], 'other')
-            blocked, reason = reason_of(piece, family, compiler.FAMILIES)
-            e = entries.setdefault(piece['key'], dict(
-                key=piece['key'], name=piece['name'], family=family,
-                kind={'car': 'Car', 'van': 'Van', 'door': 'Door'}[family] if whole
-                else KINDS.get(piece['actorClass'], 'Other'), **({'assembly': whole} if whole else {}),
-                actorClass=piece['actorClass'], mesh=piece['recipe']['parts'][0]['mesh'], recipe=piece['recipe'],
-                size=piece['size'], hidden=piece['hidden'], count=0, donors=set(), floorMaps=set(), best=None))
+        listed.append(_listed(r))
+        # each piece, effect, sound and flare (scan_effects): one entry per recipe
+        for piece, family, blocked, reason, is_effect in _rows(r):
+            e = entries.setdefault(piece['key'], dict(count=0, donors=set(), floorMaps=set(), best=None))
             e['count'] += 1
             e['donors'].add(number)
-            if piece.get('floor'):
+            if piece.get('floor') and not is_effect:
                 e['floorMaps'].add(number)
-            # the exemplar: a placeable one before any other (then one only the family gate holds back), then the
-            # fewest bytes brought, then by name
-            closure = piece['closure']
-            rank = ((None, 'family').index(blocked) if blocked in (None, 'family') else 2,
-                    closure['bytes'] if closure else 1 << 62, r['package'].lower(), piece['actor'])
+            # the exemplar (_rank): a game map's before an imported map's, then a placeable one before any other (then
+            # one only the family gate holds back), then the fewest bytes brought, then by name
+            rank = _rank(r, piece, blocked)
             if e['best'] is None or rank < e['best'][0]:
-                e['best'] = (rank, r['package'], piece, reason, blocked)
-        for piece in r.get('effects') or []:
-            # an effect, sound or flare (scan_effects): one entry per recipe, its exemplar ranked as a piece's is
-            blocked, reason = effect_reason(piece, compiler.FAMILIES)
-            e = entries.setdefault(piece['key'], dict(
-                key=piece['key'], name=piece['name'], family=piece['kind'], kind=piece['group'],
-                actorClass=piece['actorClass'], recipe=piece['recipe'], **{k: piece.get(k) for k in EFFECT_FIELDS},
-                count=0, donors=set(), floorMaps=set(), best=None))
-            e['count'] += 1
-            e['donors'].add(number)
-            closure = piece['closure']
-            rank = ((None, 'family').index(blocked) if blocked in (None, 'family') else 2,
-                    closure['bytes'] if closure else 1 << 62, r['package'].lower(), piece['actor'])
-            if e['best'] is None or rank < e['best'][0]:
-                e['best'] = (rank, r['package'], piece, reason, blocked)
+                e['best'] = (rank, r['package'], piece, family, reason, blocked, is_effect)
     out = []
     for e in entries.values():
-        _, package, piece, reason, blocked = e.pop('best')
-        count, where = e.pop('count'), sorted(e.pop('donors'))
-        floor_maps = sorted(e.pop('floorMaps'))
-        out.append(dict(e, source=dict(kind='map', package=package, level='base', actor=piece['actor']),
-                        placed={'maps': len(where), 'count': count, 'in': where},
-                        placeable=reason is None, reason=reason, blocked=blocked, cuts=piece['cuts'],
+        rank, package, piece, family, reason, blocked, is_effect = e['best']
+        where, floor_maps = sorted(e['donors']), sorted(e['floorMaps'])
+        out.append(dict(_described(piece, family, is_effect), placed={'maps': len(where), 'count': e['count'], 'in': where},
                         **({'floorMaps': floor_maps} if floor_maps else {}),
-                        **({'held': held_by(piece, e['family'])} if held_by(piece, e['family']) else {}),
-                        closure=piece['closure']))
+                        **_sourced(family, package, piece, reason, blocked, rank[0])))
     out.sort(key=lambda e: (e['name'].lower(), e['key']))
     return dict(version=INDEX_VERSION, exporterVersion=EXPORT_VERSION, scannedAt=now(), seconds=seconds, floorKinds=1,
                 donors=listed, failed=failed, entries=out)
+
+
+def _listed(r):
+    """A scanned donor as the index lists it."""
+    return dict(package=r['package'], role=r['role'], sha256=r['sha256'], size=r['size'], mtime=r['mtime'],
+                pieces=len(r['pieces']), effects=len(r.get('effects') or []), **({'imported': True} if r.get('imported') else {}))
+
+
+def _rank(r, piece, blocked):
+    """A copy's rank as its entry's exemplar (the lowest wins): a game map's before an imported map's, a placeable
+    one before any other (then one only the family gate holds back), the fewest bytes brought, then by name."""
+    closure = piece['closure']
+    return (bool(r.get('imported')), (None, 'family').index(blocked) if blocked in (None, 'family') else 2,
+            closure['bytes'] if closure else 1 << 62, r['package'].lower(), piece['actor'])
+
+
+def _described(piece, family, is_effect):
+    """An entry's fields that describe its recipe, from its exemplar `piece` (its size and whether it is hidden, an
+    effect's fields, are the exemplar copy's)."""
+    if is_effect:
+        return dict(key=piece['key'], name=piece['name'], family=piece['kind'], kind=piece['group'],
+                    actorClass=piece['actorClass'], recipe=piece['recipe'], **{k: piece.get(k) for k in EFFECT_FIELDS})
+    whole = piece.get('assembly')
+    return dict(key=piece['key'], name=piece['name'], family=family,
+                kind={'car': 'Car', 'van': 'Van', 'door': 'Door'}[family] if whole
+                else KINDS.get(piece['actorClass'], 'Other'), **({'assembly': whole} if whole else {}),
+                actorClass=piece['actorClass'], mesh=piece['recipe']['parts'][0]['mesh'], recipe=piece['recipe'],
+                size=piece['size'], hidden=piece['hidden'])
+
+
+def _sourced(family, package, piece, reason, blocked, imported):
+    """An entry's fields that come from its exemplar `piece` of the map `package`."""
+    held = held_by(piece, family)
+    return dict(source=dict(kind='map', package=package, level='base', actor=piece['actor'],
+                            **({'imported': True} if imported else {})),
+                placeable=reason is None, reason=reason, blocked=blocked, cuts=piece['cuts'],
+                **({'held': held} if held else {}), closure=piece['closure'])
+
+
+def _entry_rank(entry):
+    """The rank (_rank's) of an entry's present exemplar, from what the entry says of it."""
+    source, blocked, closure = entry['source'], entry.get('blocked'), entry.get('closure')
+    return (bool(source.get('imported')), (None, 'family').index(blocked) if blocked in (None, 'family') else 2,
+            closure['bytes'] if closure else 1 << 62, source['package'].lower(), source['actor'])
+
+
+def _rows(r):
+    """A scanned donor's pieces and effects, each with its entry's family, blocked and reason, as build_index takes
+    them: [(piece, family, blocked, reason, is an effect)]."""
+    import compiler
+    out = []
+    for piece in r.get('pieces') or []:
+        whole = piece.get('assembly')
+        family = whole['family'] if whole else compiler.CLASS_FAMILY.get(piece['actorClass'], 'other')
+        blocked, reason = reason_of(piece, family, compiler.FAMILIES)
+        out.append((piece, family, blocked, reason, False))
+    for piece in r.get('effects') or []:
+        blocked, reason = effect_reason(piece, compiler.FAMILIES)
+        out.append((piece, piece['kind'], blocked, reason, True))
+    return out
+
+
+def _renumbered(index, donors_after):
+    """The index's donor numbers (placed.in, floorMaps) moved to the donor list `donors_after` (by package); a donor
+    gone leaves its number out."""
+    where = {d['package'].lower(): k for k, d in enumerate(donors_after)}
+    move = {k: where.get(d['package'].lower()) for k, d in enumerate(index['donors'])}
+    for e in index['entries']:
+        e['placed']['in'] = sorted(move[k] for k in e['placed']['in'] if move.get(k) is not None)
+        if e.get('floorMaps'):
+            floors = sorted(move[k] for k in e['floorMaps'] if move.get(k) is not None)
+            if floors:
+                e['floorMaps'] = floors
+            else:
+                e.pop('floorMaps')
+    index['donors'] = donors_after
+
+
+def merge_donor(index, r):
+    """The index with one imported map's scan `r` (scan_donor's) merged in, as build_index over every donor would make
+    it: its placings counted, its new recipes added, and its copy the exemplar only where no game map places the piece
+    and it ranks before the imported copy that was (_rank). A donor of that name in the index already is a ValueError
+    (drop_donor it first). Returns the index (changed in place)."""
+    package = r['package']
+    if any(d['package'].lower() == package.lower() for d in index['donors']):
+        raise ValueError('%s is in the index already: drop it first' % package)
+    index['failed'] = [f for f in index.get('failed') or [] if f['package'].lower() != package.lower()]
+    if 'error' in r:
+        index['failed'].append(dict(package=package, role=r['role'], error=r['error'], imported=True))
+        return index
+    after = sorted(index['donors'] + [_listed(dict(r, imported=True))], key=lambda d: d['package'].lower())
+    _renumbered(index, after)
+    number = next(k for k, d in enumerate(after) if d['package'].lower() == package.lower())
+    entries = {e['key']: e for e in index['entries']}
+    r = dict(r, imported=True)
+    for piece, family, blocked, reason, is_effect in _rows(r):
+        e = entries.get(piece['key'])
+        if e is None:
+            e = dict(_described(piece, family, is_effect), placed={'maps': 0, 'count': 0, 'in': []},
+                     **_sourced(family, package, piece, reason, blocked, True))
+            entries[piece['key']] = e
+            index['entries'].append(e)
+        elif _rank(r, piece, blocked) < _entry_rank(e):
+            _resourced(e, package, piece, family, reason, blocked, is_effect)
+        placed = e['placed']
+        placed['count'] += 1
+        if number not in placed['in']:
+            placed['in'] = sorted(placed['in'] + [number])
+            placed['maps'] = len(placed['in'])
+        if piece.get('floor') and not is_effect and number not in (e.get('floorMaps') or []):
+            e['floorMaps'] = sorted((e.get('floorMaps') or []) + [number])
+    index['entries'].sort(key=lambda e: (e['name'].lower(), e['key']))
+    return index
+
+
+def drop_donor(index, package, scans):
+    """The index without the imported map `package`: its placings taken out of each entry's counts (by `scans`:
+    {package folded: scan_donor's result} of the imported donors, its own among them), an entry it alone placed gone,
+    and an entry whose exemplar it was given the best copy of the other imported maps that place it (no game map
+    does, or it would be the exemplar). A ValueError when its scan, or another's that is needed, is not in `scans`
+    (then the index needs a scan, and is left as it was). Returns the index (changed in place)."""
+    key = package.lower()
+    number = next((k for k, d in enumerate(index['donors']) if d['package'].lower() == key), None)
+    if number is None:
+        index['failed'] = [f for f in index.get('failed') or [] if f['package'].lower() != key]
+        return index
+    if not index['donors'][number].get('imported'):
+        raise ValueError('%s is a game map: the index is scanned again for it' % package)
+    own = scans.get(key)
+    if own is None or own.get('sha256') != index['donors'][number]['sha256']:
+        raise ValueError('the scan of %s is not kept: scan the library again' % package)
+    counts = {}
+    for piece, *_ in _rows(own):
+        counts[piece['key']] = counts.get(piece['key'], 0) + 1
+    # first what becomes of each entry it places (nothing changed yet: a scan that is needed and not kept leaves the
+    # index as it was), then the changes
+    plan = {}
+    for e in index['entries']:
+        left = [k for k in e['placed']['in'] if k != number]
+        if len(left) == len(e['placed']['in']) or not left or e['source']['package'].lower() != key:
+            continue
+        best = None
+        for k in left:
+            d = index['donors'][k]
+            scan = scans.get(d['package'].lower())
+            if not d.get('imported') or scan is None or scan.get('sha256') != d['sha256']:
+                raise ValueError('the scan of %s is not kept: scan the library again' % d['package'])
+            for piece, family, blocked, reason, is_effect in _rows(dict(scan, imported=True)):
+                if piece['key'] == e['key']:
+                    rank = _rank(dict(scan, imported=True), piece, blocked)
+                    if best is None or rank < best[0]:
+                        best = (rank, d['package'], piece, family, reason, blocked, is_effect)
+        if best is None:
+            raise ValueError('no other map is known to place %s: scan the library again' % e['name'])
+        plan[e['key']] = best[1:]
+    out = []
+    for e in index['entries']:
+        if number in e['placed']['in']:
+            if len(e['placed']['in']) == 1:
+                continue                    # it alone placed it
+            e['placed']['count'] -= counts.get(e['key'], 0)
+            if e['key'] in plan:
+                _resourced(e, *plan[e['key']])
+        out.append(e)
+    index['entries'] = out
+    index['failed'] = [f for f in index.get('failed') or [] if f['package'].lower() != key]
+    _renumbered(index, [d for k, d in enumerate(index['donors']) if k != number])
+    for e in index['entries']:
+        e['placed']['maps'] = len(e['placed']['in'])
+    return index
+
+
+def _resourced(e, package, piece, family, reason, blocked, is_effect):
+    """The entry `e` given the imported map `package`'s copy `piece` as its exemplar (merge_donor, drop_donor): its
+    source and its description, its placings kept."""
+    placed, floors = e['placed'], e.get('floorMaps')
+    e.clear()
+    e.update(_described(piece, family, is_effect), placed=placed, **({'floorMaps': floors} if floors else {}),
+             **_sourced(family, package, piece, reason, blocked, True))
+
+
+def kept_scans_path(cache):
+    """Where each imported donor's scan is kept beside the index (merge_donor, drop_donor)."""
+    return Path(cache) / 'library' / 'imported'
+
+
+def keep_scan(cache, r):
+    """An imported donor's scan kept (kept_scans_path): <map>.json."""
+    folder = kept_scans_path(cache)
+    folder.mkdir(parents=True, exist_ok=True)
+    path = folder / (r['package'] + '.json')
+    atomic_files.write_text(path, json.dumps(r, separators=(',', ':')) + '\n', temp=part_of(path))
+
+
+def kept_scans(cache):
+    """{package folded: its kept scan} of the imported donors."""
+    out = {}
+    try:
+        files = sorted(kept_scans_path(cache).glob('*.json'))
+    except OSError:
+        return out
+    for f in files:
+        try:
+            r = json.loads(f.read_text(encoding='utf-8'))
+        except (OSError, ValueError):
+            continue
+        if isinstance(r, dict) and isinstance(r.get('package'), str):
+            out[r['package'].lower()] = r
+    return out
+
+
+def write_index(cache, index):
+    path = index_path(cache)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    # (a temporary file of its own: two scans, the server's and the cache job's, never share one)
+    atomic_files.write_text(path, json.dumps(index, separators=(',', ':')) + '\n', temp=part_of(path))
 
 
 def index_path(cache):
     return Path(cache) / 'library' / 'index.json'
 
 
-def scan(game, cache, jobs=None, progress=None, only=None):
-    """Scan the install's donors (`only`: these map names) and write the index. progress(done, total, name).
-    Returns the index."""
+def scan(game, cache, jobs=None, progress=None, only=None, imported=None, merge=False):
+    """Scan the install's donors and the library of imported maps' (`imported`; `only`: these map names) and write
+    the index. progress(done, total, name). `merge`: the maps of `only` (imported ones) scanned alone and merged into
+    the index there is (merge_donor), the others' entries left as they were. Each imported donor's scan is kept
+    beside the index (keep_scan). Returns the index."""
     import multiprocessing
     started = time.monotonic()
-    wanted = donors(game)
+    wanted = donors(game, imported)
     if only:
         names = {n.lower() for n in only}
         wanted = [d for d in wanted if d[0].lower() in names]
     if not wanted:
         raise ValueError('no donor maps were found in %s' % game)
+    lent = {name.lower() for name, _ in imported_donors(imported)}
+    if merge:
+        index = load_index(cache)
+        if index is None:
+            raise ValueError('there is no index to merge into: scan the library first')
+        if any(name.lower() not in lent for name, _, _ in wanted):
+            raise ValueError('only maps of the library of imported maps are merged into the index alone')
     results = []
     if progress:
         progress(0, len(wanted), '')
     jobs = max(1, min(jobs or 6, os.cpu_count() or 1, len(wanted)))
-    work = [(name, role, str(path)) for name, role, path in wanted]
+    # (a map of the library reads the install's script packages)
+    work = [(name, role, str(path), str(cooked_of(game)) if name.lower() in lent else None) for name, role, path in wanted]
     if jobs == 1:
         stream = map(scan_donor, work)
         pool = None
@@ -640,11 +923,22 @@ def scan(game, cache, jobs=None, progress=None, only=None):
         if pool:
             pool.terminate()
             pool.join()
-    index = build_index(results, round(time.monotonic() - started, 1))
-    path = index_path(cache)
-    path.parent.mkdir(parents=True, exist_ok=True)
-    # (a temporary file of its own: two scans, the server's and the cache job's, never share one)
-    atomic_files.write_text(path, json.dumps(index, separators=(',', ':')) + '\n', temp=part_of(path))
+    for r in results:
+        if r['package'].lower() in lent:
+            r['imported'] = True
+    if merge:
+        earlier = kept_scans(cache)         # (read before the new scans are kept over them)
+        for r in sorted(results, key=lambda r: r['package'].lower()):
+            if any(d['package'].lower() == r['package'].lower() for d in index['donors']):
+                drop_donor(index, r['package'], earlier)
+            merge_donor(index, r)
+        index['scannedAt'] = now()
+    else:
+        index = build_index(results, round(time.monotonic() - started, 1))
+    for r in results:
+        if r.get('imported') and 'error' not in r:
+            keep_scan(cache, r)
+    write_index(cache, index)
     return index
 
 
@@ -679,10 +973,10 @@ def summary(index):
                 pieces=sum(d['pieces'] for d in index['donors']), exporterVersion=index['exporterVersion'])
 
 
-def stale(index, game):
-    """The donors of the index that the install no longer has as scanned (by size and time), and the install's
-    donors the index lacks: (changed, missing)."""
-    have = {name.lower(): path for name, _, path in donors(game)}
+def stale(index, game, imported=None):
+    """The donors of the index that the install, or the library of imported maps (`imported`), no longer has as
+    scanned (by size and time), and the donors the index lacks: (changed, missing)."""
+    have = {name.lower(): path for name, _, path in donors(game, imported)}
     changed = []
     for d in index['donors']:
         path = have.pop(d['package'].lower(), None)
@@ -739,15 +1033,15 @@ def digest_of(path):
     return _DIGESTS[key]
 
 
-def pieces(cache, game, sources):
+def pieces(cache, game, sources, imported=None):
     """Many pieces exported at once (a prefab's first use): each as piece() does it, with the install's maps listed
     once and each map opened once. Gives, for each source, None or why it could not be had."""
-    return [error.message if error else None for _, error in read_pieces(cache, game, sources)]
+    return [error.message if error else None for _, error in read_pieces(cache, game, sources, imported)]
 
 
-def read_pieces(cache, game, sources):
+def read_pieces(cache, game, sources, imported=None):
     """Yield (record, error) for each requested source, sharing the donor packages across the batch."""
-    shared = {}
+    shared = shared_for(imported)
     for source in sources:
         try:
             yield piece(cache, game, source, shared), None
@@ -809,13 +1103,10 @@ def piece(cache, game, source, shared=None):
         raise ProjectError(400, 'A piece is named by its map and its actor.')
     if (source.get('level') or 'base') != 'base':
         raise ProjectError(400, 'Only pieces of a map\'s own level can be taken.')
-    shared = {} if shared is None else shared
-    if 'donors' not in shared:
-        shared['donors'] = donors(game)
+    shared = share(game, None, shared)
     path = next((p for name, _, p in shared['donors'] if name.lower() == package.lower()), None)
     if path is None:
-        raise ProjectError(404, 'The map %s, which the piece comes from, is not in the game install.' % package,
-                           code='donor-missing')
+        raise _missing(package, 'the piece comes', shared)
     digest = digest_of(path)
     generation, folder = piece_folder(cache, path, digest)
     record = folder / (actor + '.json')
@@ -889,10 +1180,7 @@ def programs(cache, shared):
 def _make_piece(cache, actor, shared, path, digest, generation, folder, record):
     """piece()'s export of a piece not kept yet, with its donor's lock held."""
     from export import EXPORT_VERSION, Exporter
-    from package import Package
-    p = shared.setdefault('packages', {}).get(str(path))
-    if p is None:
-        p = shared['packages'][str(path)] = Package(path)
+    p = _open(shared, path)
     index = p.by_name.get(LEVEL + '.' + actor)
     if index is None:
         raise ProjectError(404, '%s has no piece called %s.' % (path.stem, actor), code='piece-missing')
@@ -1062,10 +1350,7 @@ def _make_material(cache, shared, path, folder, name, record):
     """materials()'s export of one material not kept yet, with its donor's lock held: its record (key None where the
     map has no material of that path: one it only imports is not in it to read)."""
     from export import EXPORT_VERSION, Exporter
-    from package import Package
-    p = shared.setdefault('packages', {}).get(str(path))
-    if p is None:
-        p = shared['packages'][str(path)] = Package(path)
+    p = _open(shared, path)
     index = p.by_name.get(name)
     if index is None:
         lower = shared.setdefault('names_lower', {})
@@ -1091,14 +1376,13 @@ def _make_material(cache, shared, path, folder, name, record):
 
 # ---------------------------------------------------------------------------------------------------- effects and sounds
 def donor_path(game, package, shared, what='the effect comes'):
-    """The install's file of the donor map `package` (ProjectError 404 donor-missing when it has none, saying `what`
-    comes from it)."""
-    if 'donors' not in shared:
-        shared['donors'] = donors(game)
+    """The file of the donor map `package`, the install's or the library of imported maps' (share(): `shared` given
+    its donors first where the library counts), ProjectError 404 donor-missing when there is none, saying `what`
+    comes from it."""
+    share(game, None, shared)
     path = next((p for name, _, p in shared['donors'] if name.lower() == str(package).lower()), None)
     if path is None:
-        raise ProjectError(404, 'The map %s, which %s from, is not in the game install.' % (package, what),
-                           code='donor-missing')
+        raise _missing(package, what, shared)
     return path
 
 
@@ -1126,9 +1410,7 @@ def effect_records(cache, game, package, shared=None):
                 return kept
         except (ValueError, KeyError, TypeError):
             pass
-    p = shared.setdefault('packages', {}).get(str(path))
-    if p is None:
-        p = shared['packages'][str(path)] = Package(path)
+    p = _open(shared, path)
     out = dict(version=EFFECTS_VERSION, metadata=effects_metadata.METADATA_VERSION,
                source=dict(kind='map', package=path.stem, level='base', sha256=digest), **effects_metadata.describe(p))
     with donor_lock(cache, path.stem):
@@ -1161,9 +1443,7 @@ def effect_draw(cache, game, package, system, shared=None):
                 return kept
         except ValueError:
             pass
-    p = shared.setdefault('packages', {}).get(str(path))
-    if p is None:
-        p = shared['packages'][str(path)] = Package(path)
+    p = _open(shared, path)
     defaults = shared.setdefault('effect_defaults', {}).get(str(path))
     if defaults is None:
         defaults = shared['effect_defaults'][str(path)] = effects_metadata.Defaults(p)
@@ -1215,9 +1495,9 @@ def effect(cache, game, source, shared=None):
                 waves={w: waves[w] for w in record.get('waves') or [] if w in waves})
 
 
-def read_effects(cache, game, sources):
+def read_effects(cache, game, sources, imported=None):
     """Yield (template, error) for each requested effect or sound, the donors read once for the batch."""
-    shared = {}
+    shared = shared_for(imported)
     for source in sources:
         try:
             yield effect(cache, game, source, shared), None
@@ -1244,11 +1524,11 @@ def record_kept(record):
     return bool(m) and int(m.group(1)) == PIECE_VERSION
 
 
-def piece_plan(cache, game, index):
-    """What of the index's pieces the cache holds, by donor map as the install has it now:
-    [dict(package, path, folder, actors, missing)], `actors` the index's pieces of the map and `missing` those with
-    no record in the map's current generation. A donor the install lacks is left out."""
-    have = {name.lower(): path for name, _, path in donors(game)}
+def piece_plan(cache, game, index, imported=None):
+    """What of the index's pieces the cache holds, by donor map as the install (and the library of imported maps,
+    `imported`) has it now: [dict(package, path, folder, actors, missing)], `actors` the index's pieces of the map and
+    `missing` those with no record in the map's current generation. A donor neither has is left out."""
+    have = {name.lower(): path for name, _, path in donors(game, imported)}
     scanned = {d['package'].lower(): d for d in index['donors']}
     by = {}
     for entry in index['entries']:
@@ -1278,8 +1558,8 @@ def _precache_queue(queue):
 
 def precache_donor(job):
     """A worker's: one donor's missing pieces written to the cache. (package, [(actor, why it failed)])."""
-    cache, game, package, actors, stop = job
-    shared, failed = {}, []
+    cache, game, package, actors, stop = job[:5]
+    shared, failed = shared_for(job[5] if len(job) > 5 else None), []
     for actor in actors:
         if stop and os.path.exists(stop):
             break       # asked to stop: between pieces, so no file of the cache is left half written
@@ -1294,7 +1574,7 @@ def precache_donor(job):
     return package, failed
 
 
-def precache(game, cache, jobs=None, progress=None, stop=None):
+def precache(game, cache, jobs=None, progress=None, stop=None, imported=None):
     """Every piece of the index not in the cache yet, written to it; then each donor's older generations of the same
     file (an older piece version's, or a folder named by the exporter as they were before) deleted. progress(done, total). Returns dict(pieces, kept, made, failed
     [{package, actor, error}], pruned, seconds, stopped). The index must be there (scan()). `stop`: a file whose
@@ -1306,8 +1586,9 @@ def precache(game, cache, jobs=None, progress=None, stop=None):
     index = load_index(cache)
     if index is None:
         raise ValueError('the library has not been scanned')
-    plan = piece_plan(cache, game, index)
-    work = sorted(((str(cache), str(game), d['package'], d['missing'], str(stop) if stop else None)
+    plan = piece_plan(cache, game, index, imported)
+    work = sorted(((str(cache), str(game), d['package'], d['missing'], str(stop) if stop else None,
+                    str(imported) if imported else None)
                    for d in plan if d['missing']), key=lambda job: -len(job[3]))
     total, done, failed = sum(len(job[3]) for job in work), 0, []
     if progress:
@@ -1444,12 +1725,16 @@ class LibraryRunner:
     """The library as the server serves it: the index, one scan at a time (`viewer.py library scan` in the
     background), pieces exported on request, the page's thumbnails."""
 
-    def __init__(self, cache, game, command=None, state=None):
+    def __init__(self, cache, game, command=None, state=None, imported=None):
         """cache: the cache root; game: the game setting (a game folder or one holding it, or None); command(game)
-        gives the scan's command line and state the favourites file (tests give both)."""
+        gives the scan's command line and state the favourites file (tests give both); imported: the library of
+        imported maps' folder (map_sources.py), whose maps lend their pieces too, or None."""
         self.cache, self.game, self.state_file = Path(cache), game, state
-        self.command = command or (lambda game: [sys.executable, '-B', '-u', str(HERE / 'viewer.py'), 'library',
-                                                 'scan', '--cache', str(self.cache), '--game', str(game)])
+        self.imported = Path(imported) if imported else None
+        more = ['--imported', str(self.imported)] if self.imported else []
+        self.command = command or (lambda game, *extra: [sys.executable, '-B', '-u', str(HERE / 'viewer.py'), 'library',
+                                                         'scan', '--cache', str(self.cache), '--game', str(game)]
+                                   + more + list(extra))
         self.lock = threading.Lock()
         self.piece_lock = threading.Lock()
         self.job = None
@@ -1490,7 +1775,7 @@ class LibraryRunner:
         out = dict(ready=index is not None, summary=summary(index) if index else None, stale=None)
         if index:
             try:
-                changed, missing = stale(index, self.install())
+                changed, missing = stale(index, self.install(), self.imported)
                 out['stale'] = dict(changed=changed, missing=missing) if changed or missing else None
             except (ProjectError, OSError, ValueError):
                 pass
@@ -1498,18 +1783,19 @@ class LibraryRunner:
             out['scan'] = self._job()
         return out
 
-    def start(self):
+    def start(self, *extra):
+        """A scan started (`extra`: more of its command line: merge()'s), or the one running."""
         game = self.install()
         with self.lock:
             if self.job and self.job['state'] == 'running':
                 return self._job()
             job = dict(state='running', startedAt=now(), started=time.monotonic(), seconds=0, lines=[], error=None,
-                       progress=None)
+                       progress=None, **({'merge': list(extra)} if extra else {}))
             # a contained process tree, as a build is (procs.py; review finding 48): the scan's workers end with it,
             # and it ends with the server
             import procs
             try:
-                tree = procs.launch(self.command(game), stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
+                tree = procs.launch(self.command(game, *extra), stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
                                     encoding='utf-8', errors='replace', creationflags=procs.CREATE_NO_WINDOW)
             except OSError as error:
                 raise ProjectError(500, 'The scan of the game\'s maps did not start (%s).' % error)
@@ -1517,6 +1803,39 @@ class LibraryRunner:
             editor_log.write('job', job='library scan', state='started')
             threading.Thread(target=self._follow, args=(job, tree), daemon=True).start()
             return self._job()
+
+    def merge(self, name):
+        """A map just imported into the library scanned alone and merged into the index in the background (scan's
+        merge), with the scan's own progress; nothing where the library was never scanned (its first scan takes
+        it). A scan running already is left to end: the map is then merged by the next (the index says it is
+        missing). Returns the job, or None."""
+        index, _ = self.index()
+        if index is None or self.imported is None:
+            return None
+        if self.running():
+            return None
+        return self.start('--only', name, '--merge')
+
+    def drop(self, name):
+        """A map taken out of the library taken out of the index at once (drop_donor): its own entries gone, the rest
+        as they were. Where that can't be done exactly (no kept scan of it), the index is left to say it is out of
+        date (stale). Returns True when the index changed."""
+        with self.lock:
+            index = load_index(self.cache)
+            if index is None or not any(d['package'].lower() == name.lower() for d in index['donors']):
+                return False
+            try:
+                drop_donor(index, name, kept_scans(self.cache))
+            except ValueError:
+                return False
+            write_index(self.cache, index)
+            with contextlib.suppress(OSError):
+                (kept_scans_path(self.cache) / (name + '.json')).unlink()
+            return True
+
+    def shared(self):
+        """A reader's `shared` (share()) for the install and the library of imported maps."""
+        return shared_for(self.imported)
 
     def running(self):
         """Whether a scan runs."""
@@ -1553,38 +1872,42 @@ class LibraryRunner:
 
     def piece(self, source):
         with self.piece_lock:       # one export at a time: two requests for one donor would write the same files
-            return with_core(piece(self.cache, self.install(), source))
+            game = self.install()
+            return with_core(piece(self.cache, game, source, self.shared()))
 
     def pieces(self, sources):
         with self.piece_lock:
-            return pieces(self.cache, self.install(), sources)
+            return pieces(self.cache, self.install(), sources, self.imported)
 
     def records(self, sources):
         """Many pieces' records in one answer (a prefab's opening): [{record} or {error}], in the order asked."""
         with self.piece_lock:
             return [dict(error=error.message) if error else dict(record=with_core(record))
-                    for record, error in read_pieces(self.cache, self.install(), sources)]
+                    for record, error in read_pieces(self.cache, self.install(), sources, self.imported)]
 
     def effect(self, source):
         with self.piece_lock:
-            return effect(self.cache, self.install(), source)
+            game = self.install()
+            return effect(self.cache, game, source, self.shared())
 
     def effects(self, sources):
         """Many effects' and sounds' templates in one answer (a project's opening): [{record} or {error}]."""
         with self.piece_lock:
             return [dict(error=error.message) if error else dict(record=record)
-                    for record, error in read_effects(self.cache, self.install(), sources)]
+                    for record, error in read_effects(self.cache, self.install(), sources, self.imported)]
 
     def materials(self, package, names):
         """A map's materials by their paths (materials())."""
         with self.piece_lock:
-            return materials(self.cache, self.install(), package, names)
+            game = self.install()
+            return materials(self.cache, game, package, names, self.shared())
 
     def wave_scene(self, package):
         """(the donor's file, its records as an export's: what viewer.py's WaveCache reads a wave by) for the Wave
         preview of an effect or sound from the map `package`."""
         with self.piece_lock:
-            game, shared = self.install(), {}
+            game = self.install()
+            shared = self.shared()
             records = effect_records(self.cache, game, package, shared)
             path = donor_path(game, package, shared)
         return path, dict(name=records['source']['package'], soundWaves=records.get('waves') or {}, streams={},
@@ -1594,7 +1917,8 @@ class LibraryRunner:
         from prefabs import recover_sources
         index, _ = self.index()
         with self.piece_lock:
-            game, shared = self.install(), {}
+            game = self.install()
+            shared = self.shared()
             return recover_sources(document, index, lambda source: piece(self.cache, game, source, shared))
 
     def thumb(self, key, folder='thumbs'):

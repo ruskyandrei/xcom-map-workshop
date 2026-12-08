@@ -41,7 +41,7 @@ class Plans(unittest.TestCase):
                                   dict(package='URB_Two', sha256='b' * 64, size=1, mtime=1)],
                           entries=[entry('URB_One', 'Crate_1'), entry('URB_One', 'Crate_2'), entry('URB_Two', 'Wall_1'),
                                    entry('URB_Gone', 'Lamp_1')])
-        patches = [mock.patch('library.donors', lambda game: [(n, 'base', p) for n, p in self.maps.items()]),
+        patches = [mock.patch('library.donors', lambda game, imported=None: [(n, 'base', p) for n, p in self.maps.items()]),
                    mock.patch('library.load_index', lambda cache: self.index),
                    mock.patch('library.piece', self.fake_piece)]
         for p in patches:

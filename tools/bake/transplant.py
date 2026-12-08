@@ -396,13 +396,20 @@ class DonorError(ValueError):
         self.code = code
 
 
-def donor_file(cooked, package):
-    """The donor map `package` (a name, any case) in the folder `cooked`."""
+def donor_file(cooked, package, imported=None):
+    """The donor map `package` (a name, any case) in the folder `cooked`, else a map of the library of imported maps
+    `imported` (map_sources.library_entry: <imported>/<map>/<map>.upk)."""
     wanted = package.lower() + '.upk'
     for path in Path(cooked).iterdir():
         if path.name.lower() == wanted:
             return path
-    raise DonorError('no-donor', 'the map %s, which a piece comes from, is not in %s' % (package, cooked))
+    if imported is not None:
+        import map_sources
+        entry = map_sources.library_entry(imported, package)
+        if entry is not None:
+            return Path(entry['package'])
+    raise DonorError('no-donor', 'the map %s, which a piece comes from, is not in %s%s'
+                     % (package, cooked, ' nor among the imported maps' if imported is not None else ''))
 
 
 def sha256(path):
@@ -415,7 +422,7 @@ def sha256(path):
 LANES = ('effects', 'sounds', 'flares')
 
 
-def stage_edit(map_path, out, edit, cooked=None, schema=None):
+def stage_edit(map_path, out, edit, cooked=None, schema=None, imported=None):
     """The foreign copies of the native edit `edit` ({copies: [...]}, or the list itself) staged in a copy of the map.
     Returns (map to give native_copy.py, the edit for it, report). With no foreign copy nothing is written: the map
     and the edit come back as they are, the report with no donors. Otherwise <out>/staged/<map>.upk is written (it
@@ -466,7 +473,7 @@ def stage_edit(map_path, out, edit, cooked=None, schema=None):
     names, area_names = {}, {}
     for key in sorted(set(wanted) | set(effects_wanted)):
         group, effect_group = wanted.get(key, []), effects_wanted.get(key, [])
-        path = donor_file(cooked, (group or effect_group)[0]['donor']['package'])
+        path = donor_file(cooked, (group or effect_group)[0]['donor']['package'], imported)
         digest = sha256(path)
         for c in group + effect_group:
             if c['donor'].get('sha256') and c['donor']['sha256'].lower() != digest:
@@ -552,7 +559,7 @@ def stage_edit(map_path, out, edit, cooked=None, schema=None):
         report['donors'].append(row)
         report['foreignPieces'] += len(actors) + len(effect_actors)
     if sound:
-        path = donor_file(cooked, sound['donor']['package'])
+        path = donor_file(cooked, sound['donor']['package'], imported)
         if sound['donor'].get('sha256') and sound['donor']['sha256'].lower() != sha256(path):
             raise DonorError('donor-changed', 'the map %s is not the file the background sound was taken from' % path.name)
         donor = Donor(path, schema)
@@ -568,7 +575,8 @@ def stage_edit(map_path, out, edit, cooked=None, schema=None):
                                              already=True)
     face_files = {}
     if face_donors:
-        report['faceMaterials'], face_files = wall_faces.stage(dest, face_donors, cooked, schema, Donor, donor_file)
+        report['faceMaterials'], face_files = wall_faces.stage(dest, face_donors, cooked, schema, Donor,
+                                                               lambda folder, package: donor_file(folder, package, imported))
     target = out / 'staged' / map_path.name
     target.parent.mkdir(parents=True, exist_ok=True)
     report['writer'] = dest.g.write(str(target))
@@ -611,13 +619,14 @@ def main():
     a.add_argument('--stage', action='append', nargs=2, default=[], metavar=('DONOR', 'ACTOR'),
                    help='an actor of a donor map\'s level to stage, by the map\'s and the actor\'s names')
     a.add_argument('--cooked', type=Path, help='where the donor maps are (default: the folder of the map)')
+    a.add_argument('--imported', type=Path, help='the library of imported maps, where a donor the install lacks is looked for')
     args = a.parse_args()
     if bool(args.edit) == bool(args.stage):
         a.error('give --edit or --stage')
     edit = json.loads(args.edit.read_text(encoding='utf-8')) if args.edit else \
         [dict(actor=actor, donor=dict(package=donor)) for donor, actor in args.stage]
     try:
-        staged, new_edit, report = stage_edit(args.map, args.out, edit, args.cooked)
+        staged, new_edit, report = stage_edit(args.map, args.out, edit, args.cooked, imported=args.imported)
     except (DonorError, Refused) as error:
         sys.exit(str(error))
     if args.edit:

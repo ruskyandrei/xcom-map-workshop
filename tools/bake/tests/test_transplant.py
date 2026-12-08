@@ -1001,6 +1001,39 @@ class StagedCopy(unittest.TestCase):
             self.assertEqual(raised.exception.code, code)
 
 
+@unittest.skipUnless(BAR and BAR.exists() and POLICE and POLICE.exists(),
+                     NO_BAR if not (BAR and BAR.exists()) else NO_POLICE)
+class StagedFromAnImportedMap(unittest.TestCase):
+    """(the import map lending plan, L1) A piece of a map of the library of imported maps is staged as a game map's
+    is, from its folder there: the police station, copied into a scratch library under another name, lends its lamp."""
+
+    def test_its_lamp_is_staged_from_the_library(self):
+        import map_sources
+        import shutil
+        with tempfile.TemporaryDirectory() as d:
+            library = Path(d) / 'Imported maps'
+            own = library / 'Imp_Police'
+            own.mkdir(parents=True)
+            shutil.copyfile(POLICE, own / 'Imp_Police.upk')
+            (own / map_sources.MAP_FILE).write_text(json.dumps(dict(schema=map_sources.SCHEMA, schemaVersion=1,
+                                                                    name='Imp_Police', licensee=64)), encoding='utf-8')
+            edit = dict(copies=[dict(actor=LAMP, donor=dict(package='imp_police', sha256=transplant.sha256(POLICE)),
+                                     location=StagedCopy.SPOT, rotation=[0, 0, 0], label='lamp')])
+            staged, new_edit, report = transplant.stage_edit(BAR, Path(d) / 'out', edit, schema=game_schema(),
+                                                             imported=library)
+            donor, = report['donors']
+            self.assertEqual((donor['map'], donor['file'], donor['pieces'], donor['cut']),
+                             ('Imp_Police', str(own / 'Imp_Police.upk'), 1, []))
+            lamp, = new_edit['copies']
+            q = Package(staged)
+            self.assertEqual(q.name(q.own(next(i for i in q.children[q.by_name[PL + lamp['actor']]]
+                                               if q.cls(i) == 'StaticMeshComponent'), 'StaticMesh')), LAMP_MESH)
+            # without the library the install has no such map
+            with self.assertRaises(transplant.DonorError) as raised:
+                transplant.stage_edit(BAR, Path(d) / 'again', edit, schema=game_schema())
+            self.assertEqual(raised.exception.code, 'no-donor')
+
+
 ROAD, NO_ROAD = labpaths.install_map('CSmallScout_DirtRoad')
 # pieces with a skeletal mesh the bar lacks: the small scout's door (an alien door: its mesh with sockets, physics
 # asset, animation set and tree, sounds, materials that change over time) and a corpse of the police station (a

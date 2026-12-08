@@ -1344,6 +1344,8 @@ def main():
     lib.add_argument("--game",type=Path,help="The game install (default: the game setting)")
     lib.add_argument("--jobs",type=int,default=6)
     lib.add_argument("--only",nargs="+",help="scan: these maps only")
+    lib.add_argument("--imported",type=Path,help="The library of imported maps, whose maps lend their pieces too (default: the imported setting)")
+    lib.add_argument("--merge",action="store_true",help="scan: the --only maps (imported ones) merged into the index alone")
     lib.add_argument("--stop-file",type=Path,help="precache: stop after the pieces in hand once this file appears")
     doc = sub.add_parser("doctor",help="Check the editor's prerequisites")
     doc.add_argument("--cache",type=Path,help="Also check the game install's maps against this cache's exports")
@@ -1356,28 +1358,32 @@ def main():
     if args.command == "library":
         import library
         try:
-            settings = load_settings() if args.cache is None or args.game is None else {}
+            settings = load_settings() if args.cache is None or args.game is None or args.imported is None else {}
             cache = args.cache or settings['cache']
             game, note = resolve_game(args.game or settings['game']) if (args.game or settings.get('game')) else (None, 'the game install is not set')
+            imported = args.imported or settings.get('imported')
         except (OSError, ValueError) as error: ap.error(f"Settings: {error}")
         if game is None: ap.error(note)
         if args.action == "scan":
-            index = library.scan(game, cache, args.jobs, only=args.only,
-                                 progress=lambda done, total, name: print(f"progress: scanning the maps {done}/{total}", flush=True))
+            if args.merge and not args.only: ap.error("--merge takes the maps to merge (--only)")
+            try:
+                index = library.scan(game, cache, args.jobs, only=args.only, imported=imported, merge=args.merge,
+                                     progress=lambda done, total, name: print(f"progress: scanning the maps {done}/{total}", flush=True))
+            except ValueError as error: ap.error(str(error))
             print(json.dumps(library.summary(index), indent=2))
         elif args.action == "precache":
             # every piece the library lists, written to the cache ahead of use (the page's Settings menu: precache.py);
             # the library is read first when it is not there or the install's maps changed since
             index = library.load_index(cache)
-            if index is None or any(library.stale(index, game)):
-                library.scan(game, cache, args.jobs,
+            if index is None or any(library.stale(index, game, imported)):
+                library.scan(game, cache, args.jobs, imported=imported,
                              progress=lambda done, total, name: print(f"progress: reading the game's maps {done}/{total}", flush=True))
-            result = library.precache(game, cache, args.jobs, stop=args.stop_file,
+            result = library.precache(game, cache, args.jobs, stop=args.stop_file, imported=imported,
                                       progress=lambda done, total: print(f"progress: caching the pieces {done}/{total}", flush=True))
             print("result: " + json.dumps(result), flush=True)
         else:
             if len(args.names) != 2: ap.error("library piece takes the donor map and the actor")
-            try: record = library.piece(cache, game, dict(package=args.names[0], actor=args.names[1]))
+            try: record = library.piece(cache, game, dict(package=args.names[0], actor=args.names[1]), library.shared_for(imported))
             except ProjectError as error: ap.error(error.message)
             print(json.dumps(dict(base=record['base'], objects=len(record['objects']), meshes=len(record['meshes']),
                                   materials=len(record['materials']), textures=len(record['textures']),
@@ -1497,7 +1503,7 @@ def serve_cache(args, ap, server, exact):
     dry = dict(start=lambda argv, cwd=None, how='steam': None, command=lambda game, name, steam: ([], None, 'dry'), appear=0, cleanup=False) if args.dry_play else {}
     live = Live(catalogue, exports, Player(settings, builds, catalogue, projects, install=args.install, try_lines=args.try_mission_lines,
                                            imported=imported, **dry),
-                None if exact else LibraryRunner(cache_root, settings['game']))
+                None if exact else LibraryRunner(cache_root, settings['game'], imported=imported))
     # the test squad (squads.py): its file beside the settings, checked against the install Play in game uses
     from squads import SquadService, SquadStore, store_path
     live.player.squads = SquadService(SquadStore(args.squad or store_path()), lambda: live.player.target(),
@@ -1523,7 +1529,7 @@ def serve_cache(args, ap, server, exact):
         with live.player.lock:
             live.catalogue, live.exports = catalogue, exports
             live.player.settings, live.player.catalogue = new_settings, catalogue
-            if live.library: live.library = LibraryRunner(cache_root, new_settings['game'])
+            if live.library: live.library = LibraryRunner(cache_root, new_settings['game'], imported=imported)
         editor_log.set_roots(log_roots(new_settings))
         editor_log.write('job', job='settings', state='changed',
                          game=game_kind(new_settings['game']) if new_settings.get('game') else None)

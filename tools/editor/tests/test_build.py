@@ -1448,6 +1448,28 @@ class Builds(unittest.TestCase):
             self.make('111000', quick=True).run()
         self.assertIn('staged no map', str(raised.exception))
 
+    def test_pieces_of_imported_maps_are_staged_with_the_library_named(self):
+        """(the import map lending plan, L1) A piece of a map of the library of imported maps on a game map: the
+        compiler's library and the transplanter are both given the library, where they find that map."""
+        library = Path(self.tmp.name) / 'Imported maps'
+        lamp = dict(COPY, labels=['XComLevelActor_15_copy1'], donors=[dict(package='Imp_Police', sha256='d' * 64)],
+                    **{'from': ['XComLevelActor_15']})
+        self.spec['objects'] = [COPY, lamp]
+        made = []
+        real = build.compiler.Library
+        with mock.patch.object(build.compiler, 'Library', lambda *given: made.append(given) or real(*given)):
+            build.Build(build.BuildInputs(self.project, self.tmp.name, self.output, self.lwr, None, patch_work=self.work,
+                                          run=self.run_tool, seed=self.seed, echo=self.said.append, quick=True,
+                                          named=self.name_copy, picture=self.picture_copy, imported=library)).run()
+        self.assertEqual([given[2] for given in made], [library])
+        staging, = self.tool('transplant.py')
+        self.assertEqual(staging[-2:], ['--imported', str(library)])
+        # without the library, neither is told of one
+        self.ran.clear()
+        self.make('110500', quick=True).run()
+        staging, = self.tool('transplant.py')
+        self.assertNotIn('--imported', staging)
+
     def test_effects_of_other_maps_alone_are_staged_and_keep_the_lighting(self):
         """An effect of another map (the effects and sounds plan, stage FX4), the project's only change: staged in the
         map first, then made by native_copy.py from the staged map in both kinds of build, with the lighting kept."""

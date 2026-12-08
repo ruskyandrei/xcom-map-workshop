@@ -64,12 +64,18 @@ class PrecacheRunner:
         self.stop_file = self.cache / 'library' / 'precache.stop'
         self.command = command or (lambda game: [sys.executable, '-B', '-u', str(VIEWER), 'library', 'precache',
                                                  '--cache', str(self.cache), '--game', str(game),
-                                                 '--stop-file', str(self.stop_file)])
+                                                 '--stop-file', str(self.stop_file)] + self.imported_args())
         self.export_version = export_version
         self.lock = threading.Lock()
         self.job = None
 
+    def imported_args(self):
+        """The library of imported maps for the pieces' command line, as the server's library runner names it."""
+        imported = getattr(self.live.library, 'imported', None)
+        return ['--imported', str(imported)] if imported else []
+
     # ------------------------------------------------------------------------------------------------ what there is
+
     def version(self):
         if self.export_version is None:
             from export import EXPORT_VERSION
@@ -99,10 +105,10 @@ class PrecacheRunner:
                 game = runner.install()
                 index, _ = runner.index()
                 if index is not None:
-                    donors = library.piece_plan(self.cache, game, index)
+                    donors = library.piece_plan(self.cache, game, index, runner.imported)
                     total = sum(len(d['actors']) for d in donors)
                     missing = sum(len(d['missing']) for d in donors)
-                    pieces = dict(ready=True, stale=any(library.stale(index, game)), total=total, kept=total - missing,
+                    pieces = dict(ready=True, stale=any(library.stale(index, game, runner.imported)), total=total, kept=total - missing,
                                   missing=missing, maps=len(donors))
             except (ProjectError, OSError, ValueError) as error:
                 pieces['error'] = getattr(error, 'message', None) or str(error)
