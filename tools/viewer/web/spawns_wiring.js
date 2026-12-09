@@ -21,7 +21,10 @@
 //   markers, gizmo and panel, showing an EXALT level's parts alone (spawns_view.js exaltPart) where the Spawns view
 //   shows the rest (the normal view's switch shows both): a hold area drawn as its box tinted by its order and sized by the Buildings view's face handles
 //   (boxEdit), its values, an array's number, an array deleted or added (stream_records.js the records); several
-//   markers picked (spawnPicks; spawn_selection.js the selection's controls) moved as one by the gizmo (movedPicks).
+//   markers picked (spawnPicks; spawn_selection.js the selection's controls) moved as one by the gizmo (movedPicks);
+// - the EXALT parts drawn as their models (exalt_models.js): a capture point and an array, in every view once they
+//   stand in the map, a click on one in the normal view picking it as a piece (exaltModelAt), the tile grid round the
+//   picked ones (exaltPickedRoots).
 //
 // createSpawnsWiring takes what it needs of app.js as one argument object, when app.js makes it: the camera, the
 // renderer and the scene, the Landing zones view's functions (its layer's rule among them), the other views' switches,
@@ -92,6 +95,12 @@ export function createSpawnsWiring({ $, boxEdgeAt, buildRoot, camera, controls, 
   // (spawnRecords' entries for the mission the header shows, spawnEntriesNow: editor_state.js)
   const spawnsAvailable = () => Boolean(data) && data.scope === 'map' && !data.preview && !builderMode;
   const spawnsShown = () => spawnsAvailable() && (spawnsOn || (normalSpawns && !volumesOn && !lightsOn && !zonesOn && !effectsOn));
+  // the normal view: no view of its own on
+  const normalView = () => spawnsAvailable() && !spawnsOn && !volumesOn && !lightsOn && !zonesOn && !effectsOn;
+  // whether the picked marker shows: where the markers do, or in the normal view an EXALT part drawn as its model, which
+  // a click picks there as a piece (9 December 2026: exaltModelAt; modelsNow, the EXALT parts drawn as models)
+  let modelsNow = [];
+  const pickShown = () => spawnsShown() || (normalView() && Boolean(pickedSpawn) && modelsNow.some(e => e.key === pickedSpawn));
   // A mission's objects moved in their streams (mission types plan, Part E): `${stream}|${actor}` -> {stream, actor,
   // location, rotation}, saved as overrides of `level: "stream"` (the stream as the package). The Build moves each in
   // place in the variant's copy of the stream. An object moves with its group (a capture point with its volume, a bomb
@@ -614,6 +623,9 @@ export function createSpawnsWiring({ $, boxEdgeAt, buildRoot, camera, controls, 
   // The EXALT parts drawn as their models (exalt_models.js, 8 December 2026): a capture point and a radar array show
   // their model in place of their marker, and their marker (still what a click near it picks), gizmo and box select go
   // by the model's middle: a capture point's mesh has its origin at a corner of the tile it fills.
+  // (9 December: drawn in every view once they stand in the map, as pieces are: modelsNow, the EXALT parts of the
+  // header's mission placed and not deleted, whatever the markers show; a click in the normal view picks one,
+  // exaltModelAt, and the tile grid goes round the picked ones, exaltPickedRoots)
   const exaltModels = createExaltModels({ buildRoot, world, redraw: () => refreshSpawnMarkers() });
   const rotationNow = e => missionMoveOf(e.stream, e.record.actor)?.rotation ?? e.record.rotation ?? [0, 0, 0];
   const modelled = e => e?.record.kind === 'radar' || isCapturePoint(e?.record);
@@ -730,13 +742,15 @@ export function createSpawnsWiring({ $, boxEdgeAt, buildRoot, camera, controls, 
     const shown = (spawnsOn && spawnsMode === 'exalt' ? shownEntries(spawnEntriesNow, { deleted: true }).filter(e => exaltPart(e, exalt))
       : shownEntries(spawnEntriesNow, spawnFilters, spawnDeleted).filter(e => !spawnsOn || !exaltPart(e, exalt))).filter(e => !exaltHidden(e));
     shownNow = shown;
-    // (another mission's, or a family hidden, or the other view's: let go)
-    const keep = spawnPicks.filter(k => shown.some(e => e.key === k));
+    modelsNow = spawnEntriesNow.filter(e => modelled(e) && exaltPart(e, exalt) && !exaltHidden(e) && !spawnDeleted(e));
+    // (another mission's, or a family hidden, or the other view's: let go; an EXALT part's model stays picked in the
+    // normal view)
+    const keep = spawnPicks.filter(k => shown.some(e => e.key === k) || (normalView() && modelsNow.some(e => e.key === k)));
     if (keep.length !== spawnPicks.length) { setSpawnPicks(keep); setPickedSpawnValue(keep.includes(pickedSpawn) ? pickedSpawn : keep.at(-1) ?? null); }
     spawnLayer.visible = spawnsShown();
-    // (the EXALT parts' models first: their markers stand at the models' middles, hidden where a model draws)
-    exaltModels.placeModels(shown.filter(e => modelled(e) && !spawnDeleted(e)).map(e => ({ e, at: spawnAt(e), rotation: rotationNow(e) })),
-                            spawnLayer.visible);
+    // (the EXALT parts' models first, in every view: their markers stand at the models' middles, hidden where a model
+    // draws)
+    exaltModels.placeModels(modelsNow.map(e => ({ e, at: spawnAt(e), rotation: rotationNow(e) })), spawnsAvailable());
     const picked = new Set(spawnPicks), ringed = ringedPoints();
     for (const e of shown) {
       const on = picked.has(e.key), pale = e.readOnly || spawnDeleted(e);
@@ -779,7 +793,7 @@ export function createSpawnsWiring({ $, boxEdgeAt, buildRoot, camera, controls, 
   }
   // The picked marker's panel (or the picked zone's, in the Spawns view)
   function spawnPanel() {
-    const e = spawnEntry(pickedSpawn), shown = spawnsShown();
+    const e = spawnEntry(pickedSpawn), shown = pickShown();
     const zones = spawnsOn && spawnZonePick && !e ? zoneState() : null, k = zones ? zones.zones.findIndex(z => z.id === spawnZonePick) : -1;
     $('spawnPanel').hidden = !shown || (!e && k < 0);
     $('spawnZoneEdit').hidden = k < 0;
@@ -1019,7 +1033,7 @@ export function createSpawnsWiring({ $, boxEdgeAt, buildRoot, camera, controls, 
   // the Snap setting's steps, as a box's: the game reads it as it stands (F-125), not by its tile. A drop-in
   // point turns by quarters on its ring (R) as by [ and ]. Escape during a drag puts it back; Shift on an arrow drags off
   // a copy of one of the map's pods, Meld points and no-spawn volumes, or of a copy.
-  const missionGizmoWanted = () => Boolean(spawnMovable(spawnEntry(pickedSpawn)) && spawnsShown() && projectsAvailable() && !placing
+  const missionGizmoWanted = () => Boolean(spawnMovable(spawnEntry(pickedSpawn)) && pickShown() && projectsAvailable() && !placing
     && !spawnPlacing && !volumesOn && !lightsOn && !zonesOn && !effectsOn);
   // (a drop-in point of the map, or a copy, turns: a pod's facing aims nothing, 18 November 2026)
   const pickedTurns = () => { const e = spawnEntry(pickedSpawn); return Boolean(e) && ['base', 'copy'].includes(e.layer) && TURNED_KINDS.includes(e.record.kind) && spawnMovable(e); };
@@ -1076,7 +1090,7 @@ export function createSpawnsWiring({ $, boxEdgeAt, buildRoot, camera, controls, 
     const rect = renderer.domElement.getBoundingClientRect(), out = [];
     // (an EXALT part's model under the pointer: its entry, nearest of all)
     const onModel = exaltModels.modelHit(rayAt(clientX, clientY).ray, shownNow.filter(modelled));
-    if (onModel) out.push({ key: onModel, d: 0, distance: 0 });
+    if (onModel) out.push({ key: onModel.key, d: 0, distance: 0 });
     for (const marker of spawnLayer.children) {
       if (!marker.userData.spawn) continue;       // (a volume's box: its marker is picked)
       marker.updateWorldMatrix(true, false);
@@ -1088,6 +1102,20 @@ export function createSpawnsWiring({ $, boxEdgeAt, buildRoot, camera, controls, 
     return out.sort((a, b) => a.distance - b.distance);
   }
   const pickSpawnMarker = (clientX, clientY) => spawnMarkersAt(clientX, clientY).reduce((best, c) => (!best || c.d < best.d ? c : best), null)?.key ?? null;
+  // The normal view's click on an EXALT part's model (9 December 2026): its key, picked as a piece is, unless a piece
+  // stands in front of it (a capture point of the map's own level is its stream's piece: that piece is its model);
+  // null elsewhere.
+  function exaltModelAt(clientX, clientY) {
+    if (!normalView() || !modelsNow.length) return null;
+    const on = exaltModels.modelHit(rayAt(clientX, clientY).ray, modelsNow);
+    if (!on) return null;
+    const front = pick(clientX, clientY), root = front ? roots.get(front.object.userData.objectId) : null;
+    return !front || front.distance >= on.distance - 1 || root === exaltModels.rootOf(spawnEntry(on.key)) ? on.key : null;
+  }
+  // The objects that draw the picked EXALT parts' models, where the picked markers show: the tile grid goes round them
+  // as round a piece selected (cutaway.js tileTargets)
+  const exaltPickedRoots = () => (pickShown() ? (spawnPicks.length ? spawnPicks : [pickedSpawn]).map(spawnEntry)
+    .filter(e => modelled(e) && !spawnDeleted(e)).map(e => exaltModels.rootOf(e)).filter(r => r?.visible) : []);
   // The no-spawn volumes' boxes under a screen point, a box picked where it is drawn as the other boxes are: in the
   // Spawns view a box the pointer's ray goes into, as the Buildings view picks its boxes (not one the camera is in); in
   // the normal view a box's edge within 6 pixels, as the Floor boxes switch's are, so the pieces inside stay pickable.
@@ -1197,7 +1225,7 @@ export function createSpawnsWiring({ $, boxEdgeAt, buildRoot, camera, controls, 
   function setNormalSpawns(on) {
     setNormalSpawnsValue(Boolean(on));
     remember(NORMAL_SPAWNS, normalSpawns ? '1' : '0');
-    if (!spawnsShown() && pickedSpawn) setPickedSpawn(null);
+    if (!pickShown() && pickedSpawn) setPickedSpawn(null);
     refreshSpawnMarkers(); lightButton(); placeMissionGizmo();
   }
   function syncSpawnFilters() {
@@ -1306,7 +1334,8 @@ export function createSpawnsWiring({ $, boxEdgeAt, buildRoot, camera, controls, 
     const moved = movedMissions(stream, actor, delta, from);
     return box ? editedLevel(stream, actor, { box }, moved) : moved;
   }
-  return { addedTemplateOf, arrayTemplate, baseSpawnOf, bombHelperFix, boxEdit, boxEdited, capturePointAt, copySpawn, markerAt, modelled,
+  return { addedTemplateOf, arrayTemplate, baseSpawnOf, bombHelperFix, boxEdit, boxEdited, capturePointAt, copySpawn, exaltModelAt,
+           exaltPickedRoots, markerAt, modelled,
            modelShown: e => exaltModels.hasModel(e), spawnClip, deleteSpawn,
            deletedMoves, editBaseSpawn, editedCopies, editLevel, levelArray, levelPoint, mirrorSpawn, movedPicks, movePicks, pickSpawns,
            placedLevel, placeHit,

@@ -1,5 +1,6 @@
 // The EXALT parts' own models (8 December 2026): a hold area's capture point (the encoder, the transmitter) and a radar
-// array drawn as the game shows them, in place of their markers, wherever their markers show.
+// array drawn as the game shows them, in place of their markers, in every view once they stand in the map (9 December:
+// as pieces are).
 // - A capture point of the map's own level is its stream's piece, drawn already (spawns_wiring.js placeStreamRoots
 //   moves it); one of an added mission's level stands on its donor's map, so it is read from the piece library (GET
 //   /library/piece.json: its donor stream's piece).
@@ -9,8 +10,9 @@
 //   the middle of that tile: its marker, gizmo and the room it needs in its hold area go by its model's footprint
 //   about its place (footprint), not by its place itself.
 // Here, for spawns_wiring.js: the models drawn at the shown entries' places (placeModels), the footprint of an entry's
-// model (footprint), the entry whose model is under the pointer (modelHit), and whether an entry is drawn by a model
-// (hasModel). A model not read (an install without the package, a piece the library can't give) keeps its marker.
+// model (footprint), the entry whose model is under the pointer (modelHit), whether an entry is drawn by a model
+// (hasModel) and the object that draws it (rootOf: the tile grid goes round it). A model not read (an install without
+// the package, a piece the library can't give) keeps its marker.
 import * as THREE from 'three';
 import { ask } from './api.js';
 import { data, roots } from './editor_state.js';
@@ -60,8 +62,10 @@ export function createExaltModels({ buildRoot, world, redraw }) {
   }
   /** Whether an entry is drawn by a model now (its marker then hidden): its stream's piece, or a model read and built. */
   const hasModel = e => Boolean(streamRoot(e)?.visible) || Boolean(drawn.get(e?.key)?.root);
+  /** The object that draws an entry's model (its own, or its stream's piece), or null. */
+  const rootOf = e => drawn.get(e?.key)?.root ?? streamRoot(e);
   /** The models of `shown` ([{e, at, rotation}]: an entry, its place and turn now) drawn there, the others taken away;
-   *  `visible`: whether the markers' layer shows. */
+   *  `visible`: whether they show. */
   function placeModels(shown, visible) {
     layer.visible = visible;
     const keep = new Set();
@@ -118,7 +122,8 @@ export function createExaltModels({ buildRoot, world, redraw }) {
     feet.set(e.key, { id, turn, offsets });
     return offsets;
   }
-  /** The key of the entry among `entries` (those shown) whose model `ray` (a THREE.Ray) meets first, or null. */
+  /** The entry among `entries` (those shown) whose model `ray` (a THREE.Ray) meets first, as {key, distance (from the
+   *  ray's origin)}, or null. */
   function modelHit(ray, entries) {
     if (!layer.visible) return null;
     const owner = new Map();
@@ -128,8 +133,8 @@ export function createExaltModels({ buildRoot, world, redraw }) {
     }
     if (!owner.size) return null;
     const hit = new THREE.Raycaster(ray.origin, ray.direction).intersectObjects([...owner.keys()], true)[0];
-    for (let node = hit?.object; node; node = node.parent) if (owner.has(node)) return owner.get(node);
+    for (let node = hit?.object; node; node = node.parent) if (owner.has(node)) return { key: owner.get(node), distance: hit.distance };
     return null;
   }
-  return { footprint, hasModel, modelHit, placeModels };
+  return { footprint, hasModel, modelHit, placeModels, rootOf };
 }

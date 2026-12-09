@@ -314,6 +314,29 @@ def police_station(browser, base, open_viewer, errors):
     page.evaluate('viewer.pickSpawn(null)')
     keys(page, 'Shift+T')
     assert not page.evaluate('viewer.exaltOn()') and not page.evaluate('viewer.spawnsOn()')
+    # in the normal view a click on a level's capture point, its stream's piece, picks the hold area's capture point
+    # (its arrows, the tile grid round it), not the stream's piece; one under a roof or a piece in front of it isn't
+    # (the floors cut to the first storey: the encoder stands indoors) (9 December 2026)
+    page.evaluate('viewer.setNormalSpawns(false)')
+    page.locator('#floor button[data-value="1"]').click()
+    spot = None
+    for cp in (s for s in spawns(page) if s['role'] == 'captured'):
+        bw.look_at(page, cp['at'])
+        for up in (40, 70, 100, 20):
+            p = page.evaluate('p => viewer.screenOf(p)', [*cp['marker'][:2], cp['at'][2] + up])
+            if p and page.evaluate('([x, y]) => viewer.exaltModelAt(x, y)', p) == cp['key']:
+                spot, point = p, cp
+                break
+        if spot: break
+    assert spot, "no point on a capture point's model picks it"
+    page.mouse.click(*spot)
+    assert page.evaluate('viewer.pickedSpawn()') == point['key'] and not page.evaluate('viewer.gizmo.selection().length'), page.evaluate('viewer.pickedSpawn()')
+    assert page.evaluate('viewer.missionGizmo().enabled')
+    grid = page.evaluate('viewer.tileGrid()')
+    assert grid and len(grid['tiles']) == 1, grid       # (the encoder's or transmitter's mesh fills one tile)
+    keys(page, 'Escape')
+    assert page.evaluate('viewer.pickedSpawn()') is None
+    page.locator('#floor button[data-value="all"]').click()
     page.close()
     return out
 
@@ -440,6 +463,35 @@ def liquor_store(browser, base, open_viewer, errors):
     added = page.evaluate('viewer.editState().added')
     assert sorted(a['kind'] for a in added) == ['dropIn', 'radar'] and next(a for a in added if a['kind'] == 'dropIn')['stage'], added
     keys(page, 'Control+z')
+    # the tile grid round the picked array's model, as round a piece selected; out of the EXALT view its model stays
+    # drawn, as a piece is, and a click on it in the normal view picks it, its arrows and panel shown, the grid round
+    # it; a click beside it lets it go (9 December 2026)
+    page.evaluate('k => viewer.pickSpawn(k)', arr['key'])
+    grid = page.evaluate('viewer.tileGrid()')
+    assert grid and grid['tiles'], grid
+    page.evaluate('viewer.pickSpawn(null)')
+    page.evaluate('viewer.setExaltShown(false)')
+    page.evaluate('viewer.setNormalSpawns(false)')
+    assert not page.evaluate('viewer.exaltOn()') and not page.evaluate('viewer.spawnLayer.visible')
+    assert model_drawn(page, arr['key'])['model']
+    assert page.evaluate('viewer.tileGrid()') is None
+    spot = None
+    for a in arrays:        # (one under a roof or a piece in front of it isn't picked)
+        bw.look_at(page, a['at'])
+        for up in (80, 120, 160, 40):
+            p = page.evaluate('p => viewer.screenOf(p)', [*entry(page, a['key'])['marker'][:2], a['at'][2] + up])
+            if p and page.evaluate('([x, y]) => viewer.exaltModelAt(x, y)', p) == a['key']:
+                spot, arr = p, a
+                break
+        if spot: break
+    assert spot, "no point on an array's model picks it"
+    page.mouse.click(*spot)
+    assert page.evaluate('viewer.pickedSpawn()') == arr['key'], page.evaluate('viewer.pickedSpawn()')
+    assert page.evaluate('viewer.missionGizmo().enabled') and page.locator('#spawnPanel').is_visible()
+    grid = page.evaluate('viewer.tileGrid()')
+    assert grid and grid['tiles'], grid
+    page.mouse.click(*page.evaluate('p => viewer.screenOf(p)', [arr['at'][0] + 250, arr['at'][1] - 250, arr['at'][2]]))
+    assert page.evaluate('viewer.pickedSpawn()') is None
     out['arrays'] = len(arrays)
     page.close()
     return out

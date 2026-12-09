@@ -62,7 +62,7 @@ export function createTestApi({ $, showOpen, precachePictures, pageTables, addVo
                                 wallState, world, zoneGizmo, zoneGizmoHelper, zoneHit, zoneProxy, zonesNow,
                                 skyrangerGizmo, skyrangerHidden, skyrangerPlaceNow, skyrangerProxy, skyrangerFlights,
                                 skyrangerZoneFlight, skyrangerZoneShip,
-                                copyPicks, deletePicks, editLevel, exaltListNow, exaltOn, exaltServed, holdTilesOf, mirrorPicks,
+                                copyPicks, deletePicks, editLevel, exaltListNow, exaltModelAt, exaltOn, exaltServed, holdTilesOf, mirrorPicks,
                                 pickSpawns, pickWaveSet, setExaltShown, startExaltPlacing, togglePick, turnPicks, zoneState }) {
   // Where a game point is drawn in the view's canvas, in client pixels (clientAt and screenOf). Not the handles'
   // projector, which gives null for a point outside the camera's depth range: a check clicks at, or reads, the point
@@ -269,6 +269,8 @@ export function createTestApi({ $, showOpen, precachePictures, pageTables, addVo
     // D-1), a stage's points picked, a hold area's floor tiles (Part C), its values, an array's edits, the list's model
     // (exalt_list.js) and its rows, its place modes
     exaltOn: () => exaltOn(), exaltServed: () => exaltServed(), setExaltShown, exaltRowShown: () => !$('editExalt').hidden,
+    // (the EXALT part whose model a click there picks in the normal view, or null: spawns_wiring.js exaltModelAt)
+    exaltModelAt: (x, y) => exaltModelAt(x, y),
     spawnPicks: () => [...spawnPicks], pickSpawns, togglePick, pickWaveSet, pickedWaveSet: () => pickedWaveSet,
     editLevel, holdTiles: key => holdTilesOf(spawnEntry(key)).map(f => f.tile), copyPicks, deletePicks, mirrorPicks, turnPicks,
     exaltList: () => { const l = exaltListNow(); return l && { stream: l.stream, kind: l.kind, added: l.added, missing: l.missing,

@@ -27,7 +27,7 @@ import { plural, short, text } from './dom_words.js';
 import { isStream } from './piece_records.js';
 import { patchesDropped } from './clear_parts.js';
 
-export function createCutaway({ $, allBuildings, cutMaterials, editedKey, flashHint, gizmo, grid, helperMaterial,
+export function createCutaway({ $, allBuildings, cutMaterials, editedKey, exaltPickedRoots, flashHint, gizmo, grid, helperMaterial,
                                 listingsNow, movedLandingActors, rayAt, refreshPickBox, segButton, select,
                                 slabTilesOf, touchShadows, viewport, world, zoneFootprint }) {
   const WHOLE_OVERHANG = 4 * TILE;    // four tiles
@@ -123,14 +123,16 @@ export function createCutaway({ $, allBuildings, cutMaterials, editedKey, flashH
     if (pickBox && !pickDrag) refreshPickBox(true);
   }
   // The tile grid (first-editor plan, section 2): only the tiles around the selection, or around the piece being placed,
-  // with the tiles its bounds cover filled (view_layout.js tileGridAround); with none, around the landing zone picked,
-  // the tiles its six soldiers stand on filled (zones_wiring.js zoneFootprint). It is drawn again whenever what it
-  // follows moves or turns, or the cutaway changes.
+  // with the tiles its bounds cover filled (view_layout.js tileGridAround); with none, around the EXALT parts picked
+  // that are drawn as their models (a capture point, a radar array: spawns_wiring.js exaltPickedRoots, 9 December
+  // 2026), as round a piece; else around the landing zone picked, the tiles its six soldiers stand on filled
+  // (zones_wiring.js zoneFootprint). It is drawn again whenever what it follows moves or turns, or the cutaway changes.
   let floorActors = null;     // (tileKey: editor_state.js)
   function tileTargets() {
     if (!$('grid').checked || !data) return [];
     if (placing) return placing.ghost.visible ? [placing.ghost.children[1]] : [];
-    return gizmo.selection().filter(root => root.visible && !root.userData.light && !root.userData.volume && !root.userData.effect);
+    const picked = gizmo.selection().filter(root => root.visible && !root.userData.light && !root.userData.volume && !root.userData.effect);
+    return picked.length ? picked : exaltPickedRoots();
   }
   function updateTileGrid() {
     const targets = tileTargets();

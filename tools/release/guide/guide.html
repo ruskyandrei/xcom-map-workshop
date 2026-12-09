@@ -852,8 +852,8 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
 </table>
 <ul>
   <li><b>The handles' colours:</b> red is the game's X, blue is its Y, and green is up (Z). The piece panel uses the same letters.</li>
-  <li><b>The tile grid</b> shows only around the selected piece, or the piece being placed. The game's tiles are 96
-    units across and 64 up.
+  <li><b>The tile grid</b> shows only around the selected piece, or the piece being placed (and around a picked
+    EXALT capture point or radar array). The game's tiles are 96 units across and 64 up.
     <ul>
       <li>Filled tiles are the ones the piece reaches well into; outlined ones it only touches at the edge.</li>
       <li>Tiles turn blue when the piece floats above the floor under it. A floating piece may give no cover.</li>
@@ -905,7 +905,8 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
       the sky, the fog and the colour are set.</li>
     <li data-n="9"><b>Play area</b> (<kbd>B</kbd>): faint amber walls round the area the game plays on, its level volume:
       units can't leave it.</li>
-    <li data-n="10"><b>Tile grid</b> around the selection, or under a picked landing zone's soldiers.</li>
+    <li data-n="10"><b>Tile grid</b> around the selection or a picked EXALT capture point or radar array, or under a
+      picked landing zone's soldiers.</li>
     <li data-n="11"><b>Floor tiles:</b> where the game has floor, coloured by the piece that carries each tile. Hover a
       tile to name its piece; click to select it.</li>
     <li data-n="12" id="diagonal-cover"><b>Diagonal cover:</b> the diagonal cover marks drawn in the normal view too,
@@ -3198,6 +3199,11 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
     clones it in its copy of the mission's level with its components. A deleted array is drawn pale, with
     <b class="ui">Restore</b> in its panel; a covert extraction switches some arrays on as its objectives, and the
     Build refuses one with fewer than three.</li>
+  <li><b>The capture points and the arrays are drawn as pieces are,</b> in every view, once they stand in the map (an
+    added mission's once you place them). In the normal view a click on one picks it, as a click on a piece does, with
+    its arrows and its panel as here; a roof or a piece in front of it takes the click instead, so cut the floors to
+    reach one indoors. Picked, in this view or the normal one, it has the tile grid round it as a piece has, its tiles
+    filled.</li>
   <li><b>A reinforcement point</b>'s panel says its stage, when its waves come and what they bring. One you placed
     has a <b class="ui">Stage</b> list that moves it to another stage. Points are copied (<kbd>Ctrl</kbd>+<kbd>D</kbd>,
     a point of the same stage) and deleted like arrays; the Build writes each stage's waves anew with the points left.</li>
@@ -4007,7 +4013,8 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
   what lists it. With it picked, drag its arrows to move it <b>with its group</b> (a hold area with its capture point, a
   power node with its button, effects and rebuild volume) by whole tiles and levels; a hold area's capture point
   picked by itself moves within its area, and it and a radar array, both drawn as their models, in the Snap setting's
-  steps; <kbd>Esc</kbd> during a drag puts
+  steps (those two are drawn in every view, and a click on one in the normal view picks it, switch or not);
+  <kbd>Esc</kbd> during a drag puts
   it back, and <kbd>Ctrl</kbd>+<kbd>Z</kbd> undoes. The Build moves them in its own copy of the mission's stream, which
   only that mission's record uses, so every reference the mission's script has to them still holds. It warns when an
   edit leaves an objective or a squad's, operative's or VIP's place with no floor, or inside a piece, mission by

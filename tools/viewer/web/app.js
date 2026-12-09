@@ -750,7 +750,8 @@ const landingLayer = new THREE.Group(); world.add(landingLayer);
 // The Spawns view and the mission moves (spawns_wiring.js): the markers, the view (and the EXALT view, its other
 // mode), the picked ones' panel and gizmo, the project's moves and edits of spawn points and mission objects, and the
 // spawn rule.
-const { addedTemplateOf, arrayTemplate, boxEdit, boxEdited, capturePointAt, deletedMoves, markerAt, modelShown, editLevel, levelArray, movedPicks, movePicks,
+const { addedTemplateOf, arrayTemplate, boxEdit, boxEdited, capturePointAt, deletedMoves, exaltModelAt, exaltPickedRoots, markerAt, modelShown, editLevel,
+        levelArray, movedPicks, movePicks,
         pickSpawns, placeClips, placedLevel, placeHit, sequenceNow, shownSpawns, spawnDeletable, spawnDonor, spawnFacing, stateKeyOf, togglePick,
         unmirroredWhy,
         spawnClip, baseSpawnOf, bombHelperFix, copySpawn, deleteSpawn, editBaseSpawn, editedCopies,
@@ -1005,7 +1006,7 @@ $('playAreaToggle').onchange = e => { setPlayArea(e.target.checked); e.target.bl
 const { cutaway, drawFloorTiles, floorOptions, floorTileSelect, floorTip, sceneViewOptions,
         updateTileGrid } = createCutaway({
   $, allBuildings, cutMaterials, editedKey, flashHint, gizmo, grid, helperMaterial, listingsNow, movedLandingActors,
-  rayAt, refreshPickBox, segButton, select, slabTilesOf, touchShadows, viewport, world, zoneFootprint });
+  exaltPickedRoots, rayAt, refreshPickBox, segButton, select, slabTilesOf, touchShadows, viewport, world, zoneFootprint });
 async function open() {
   stopPickBox();
   setBoxesShownValue(false); setNormalLightsValue(false); setLightsOn(false); setLightsShownValue(false); setZonesOn(false);
@@ -1156,7 +1157,7 @@ async function startScene({ parameters, familiesAsked, mapName, opening }) {
     world, zoneGizmo, zoneGizmoHelper, zoneHit, zoneProxy, zonesNow,
     skyrangerGizmo, skyrangerHidden, skyrangerPlaceNow, skyrangerProxy, skyrangerFlights, skyrangerZoneFlight, skyrangerZoneShip,
     // (the EXALT view and several markers picked: the EXALT missions plan)
-    copyPicks, deletePicks, editLevel, exaltListNow, exaltOn, exaltServed, holdTilesOf, mirrorPicks, pickSpawns, pickWaveSet,
+    copyPicks, deletePicks, editLevel, exaltListNow, exaltModelAt, exaltOn, exaltServed, holdTilesOf, mirrorPicks, pickSpawns, pickWaveSet,
     setExaltShown, startExaltPlacing, togglePick, turnPicks, zoneState });
   // every refresh the edit hub's runs list is registered by now (edit_hub.js): a lost one fails here, not silently
   checkHub();
@@ -1337,7 +1338,9 @@ renderer.domElement.addEventListener('pointerup', e => {
   if (lightsOn) return;
   // with the Normal button's Spawn points switch, a marker ahead of the piece behind it, or a no-spawn volume's box by
   // its edge (as a floor box's); a click elsewhere lets the picked one go
-  const spawnHit = spawnsShown() ? pickSpawnMarker(e.clientX, e.clientY) ?? pickSpawnBox(e.clientX, e.clientY) : null;
+  // (and an EXALT part's model, switch or not, picked as a piece is: spawns_wiring.js exaltModelAt)
+  const spawnHit = (spawnsShown() ? pickSpawnMarker(e.clientX, e.clientY) ?? pickSpawnBox(e.clientX, e.clientY) : null)
+    ?? exaltModelAt(e.clientX, e.clientY);
   if (spawnHit) { setPickedSpawn(spawnHit); return; }
   if (pickedSpawn) setPickedSpawn(null);
   // with the Normal button's Landing zones switch, a zone's number (drawn over everything) picks it, and one of its
