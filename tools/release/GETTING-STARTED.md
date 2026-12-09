@@ -61,6 +61,12 @@ checks, if something seems wrong.
 
 Each of these has its own section in the user guide, most with pictures.
 
+New in 0.9.2:
+- **EXALT's capture points and radar arrays drawn as their models,** where the game shows them, in every view,
+  picked with a click in the normal view too, and moved in the Snap setting's steps.
+- **Floor: off, closes its tile** in the Flags group, for a piece that closes the tile under it (a no-walk rock, a
+  mooring hook): a click turns its Floor off and opens the tile.
+
 New in 0.9.1:
 - **Import a map** (Import… at the foot of the Open window's Maps side): a map pack's map, a converted Enemy Unknown
   map or a map you built, copied into your imported maps and then opened, built and played like a map of the game.
