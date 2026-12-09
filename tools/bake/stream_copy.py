@@ -27,7 +27,8 @@ the sight points and trigger volumes out of the level's list. The mission's own 
 The EXALT missions plan (private/plans/todo/exalt-missions-plan.md, Parts C and F) adds, in the same copy:
 - a move with a `box` ([x0, y0, z0, x1, y1, z1], the editor's): a volume (a hold area's capture volume, a trigger
   volume) stretched over the box, its brush scaled (Location and DrawScale3D, unturned: native_copy.volume_pose), as a
-  no-spawn volume's is;
+  no-spawn volume's is; a capture volume's scale goes on its brush component, so the border the game draws is the
+  box's (native_copy.stretch_brush, F-365);
 - `--values`: a JSON list of {actor, values}: a hold area's turns to capture and place in the order, an array's
   hacked and nearby events (STREAM_VALUES), each property set on the actor;
 - `--adds`: a JSON list of {name, source, location, rotation, values?}: an array cloned from one of the level's
@@ -127,7 +128,9 @@ def move_actors(g, p, moves, src):
 
 def box_volume(walker, g, p, i, m, old, src):
     """A volume (BOX_CLASSES) stretched over the move's box [x0, y0, z0, x1, y1, z1], unturned: its Location and
-    DrawScale3D (native_copy.volume_pose, its own DrawScale kept), as a no-spawn volume's. The report's row."""
+    DrawScale3D (native_copy.volume_pose, its own DrawScale kept), as a no-spawn volume's; a hold area's capture
+    volume with the stretch on its brush component's Scale3D instead, its actor unscaled, so the border the game draws
+    from the brush's bounds is the box's (native_copy.stretch_brush, F-365). The report's row."""
     import native_spawns
     if p.cls(i) not in BOX_CLASSES:
         raise ValueError(f"{m['actor']} is {p.cls(i)}: only a capture volume or a trigger volume is sized by a box")
@@ -136,7 +139,10 @@ def box_volume(walker, g, p, i, m, old, src):
         raise ValueError(f"{m['actor']} has an empty box {box}")
     location, scale = native_copy.volume_pose(p, i, native_spawns.pairs(box))
     native_copy.set_pose(walker, g, p, i, location, [0, 0, 0] if any(old[1]) else None)
-    native_spawns._set_scale(walker, g, p, i, scale)
+    if p.cls(i) == 'XComCapturePointVolume':
+        native_copy.stretch_brush(walker, g, p, i, scale)
+    else:
+        native_spawns._set_scale(walker, g, p, i, scale)
     return dict(actor=m['actor'], export=i, old=dict(location=list(old[0]), rotation=list(old[1]),
                                                      scale=list(p.own(i, 'DrawScale3D', [1.0, 1.0, 1.0]))),
                 new=dict(location=location, rotation=[0, 0, 0], scale=scale), box=box)

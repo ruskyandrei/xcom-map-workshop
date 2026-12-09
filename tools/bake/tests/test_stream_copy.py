@@ -329,8 +329,17 @@ class ExaltLevels(unittest.TestCase):
                                                                  rotation=[0, 0, 0], box=box)],
                                       values=[dict(actor='XComCapturePointVolume_1', values=dict(turnsToCapture=5, sequence=1)),
                                               dict(actor='XComCapturePointVolume_0', values=dict(sequence=0))])
-            holds = {o['actor'].rsplit('.', 1)[-1]: o for o in mission_metadata.mission_objects(lighting.Package(dst))
+            q = lighting.Package(dst)
+            holds = {o['actor'].rsplit('.', 1)[-1]: o for o in mission_metadata.mission_objects(q)
                      if o['actorClass'] == 'XComCapturePointVolume'}
+            i = q.by_name[PL + 'XComCapturePointVolume_1']
+            comp = q.own(i, 'BrushComponent', 0)
+            # (the stretch on its brush component, its actor unscaled: F-365)
+            self.assertIn(q.own(i, 'DrawScale3D'), (None, [1.0, 1.0, 1.0]))
+            self.assertEqual([round(v, 4) for v in q.own(comp, 'Scale3D')], [round(v, 4) for v in report['moved'][0]['new']['scale']])
+            self.assertEqual(native_copy.volume_scale(q, i), q.own(comp, 'Scale3D'))
+            # the border the game draws is the box less 16 on each side
+            self.assertEqual([round(v, 2) for v in game_border(q, i)], [-464, -1808, 272, -1264])
         got = holds['XComCapturePointVolume_1']
         self.assertEqual([round(v, 2) for v in got['box']['min'] + got['box']['max']], [-480, -1824, 100, 288, -1248, 300])
         self.assertEqual({k: v['value'] for k, v in got['values'].items()},
@@ -340,6 +349,20 @@ class ExaltLevels(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d, self.assertRaises(ValueError):
             stream_copy.make(HOLD, Path(d) / 'x.upk', [], moves=[dict(actor='XComSpawnPoint_0', location=[0, 0, 0],
                                                                       rotation=[0, 0, 0], box=box)])
+
+
+def game_border(q, i):
+    """The border the game draws round capture volume `i` of the written stream `q`, across ([x0, y0, x1, y1]), as
+    XComCapturePointVolume.InitVisualizationComponent works it out (F-334, F-365): its border effect, a component of
+    the actor (so placed and scaled with the actor's own DrawScale and DrawScale3D), takes the brush component's world
+    bounds less 16 on each side as its size and their middle less the actor's place as its offset."""
+    origin, extent = native_copy.brush_bounds(q, i)
+    loc, scale = q.own(i, 'Location', [0, 0, 0]), native_copy.volume_scale(q, i)
+    middle = [loc[k] + scale[k] * origin[k] for k in range(2)]
+    half = [abs(scale[k]) * extent[k] - 16 for k in range(2)]
+    actor = [float(v) * float(q.own(i, 'DrawScale', 1.0) or 1.0) for v in q.own(i, 'DrawScale3D', [1.0, 1.0, 1.0])]
+    at = [loc[k] + actor[k] * (middle[k] - loc[k]) for k in range(2)]
+    return [at[0] - actor[0] * half[0], at[1] - actor[1] * half[1], at[0] + actor[0] * half[0], at[1] + actor[1] * half[1]]
 
 
 # the EXALT stages plan (Part D): a wave set's reinforcement points rewritten (wave_lists.py, stream_copy --waves), on

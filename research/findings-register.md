@@ -528,9 +528,37 @@ Statuses:
 **Verified** (EXP-05 run 5).
 - Fix: set `TintColor` and call `UpdateTintColor()` on both the car and its glass.
 
-### F-363: A capture point's mesh fills the tile beside its place; a radar array's mesh comes from a content package
+### F-365: A stretched hold area's border is drawn at the stretch times its size and off its box: the border takes the volume's DrawScale3D again
+**Verified** (9 December 2026; read from the decompiled `XComCapturePointVolume`, worked out offline on a tester's
+project; played in [EXP-135](experiments/EXP-135-stretched-hold-area-border.md): a hold area stretched from 7 by 6
+tiles to 9 by 4 drew its border on the box less 16 and counted the units on its new tiles, not on the old ones).
+- **Reported.** A data recovery added to the converted Enemy Unknown museum, both of Police Station's hold areas resized
+  by whole tiles (one to 8 by 21 tiles, the other to 14 by 4). In the game the active area's border ran far past the
+  box the editor showed, along the building and deep into it. An earlier report (F-362's) had a border that stuck out.
+- **Why.** `InitVisualizationComponent` takes `BrushComponent.Bounds` (the brush in the world, the volume's stretch
+  in it), less 16 on each side, and gives the border effect `m_kVisualizerEffect` that size (its `Size` parameter) and
+  the bounds' middle less the component's own as its translation (F-334). The effect is a component of the volume's
+  actor, so it is placed and scaled with the actor: its size and its offset are multiplied by the actor's DrawScale3D.
+  The game's own hold areas are unscaled, so that is right for them. The Build stretched a resized area by its actor's
+  DrawScale3D (`stream_copy.box_volume`), so the border took the stretch twice, about the actor's place (which stands
+  off the box's middle where the brush is off the actor's origin: Police Station's second brush by 448 along y). On the
+  reported boxes the stretches were 2 by 3.5 and 2 by 0.67: the first area's border would run along y from -1936 to
+  5008 for a box from -1152 to 864, the second's along x from -192 to 2432 for 480 to 1824. The count was right
+  (EXP-125 point 5): touching goes through the brush as stretched.
+- **Fix.** A capture volume's stretch goes on its brush component's `Scale3D`, its actor left unscaled
+  (`native_copy.stretch_brush`): the brush's bounds and collision take a component's scale as they take the actor's
+  (the component's LocalToWorld), and the border's component no longer takes it. A trigger volume and a no-spawn
+  volume keep the stretch on DrawScale3D (they draw nothing). The readers of a volume's box take the component's scale
+  too (`native_copy.volume_scale`, `scene_metadata.volume_bounds`). The test models the game's code
+  (`test_stream_copy.game_border`): the border is the box less 16. Maps built before need building again.
+- **Also.** EXP-135's project, a data recovery whose only edit is a hold area's box, failed to build: the map's own
+  edit there is the Skyranger hidden after the landing, which the copy tool's "nothing to do" check left out
+  (`native_copy.BuildState.has_edit` takes it now).
+
+### F-364: A capture point's mesh fills the tile beside its place; a radar array's mesh comes from a content package
 **Fixed** (8 December 2026; read from the export's meshes and the decompiled `XComRadarArrayActor`; reported from a
-tester's play, not played since the fix).
+tester's play, not played since the fix). First committed as F-363 (1045affb and its ledger entry), a number the
+finding on a piece that closes its tile already held.
 - **Reported.** The editor drew a data recovery's encoder and transmitter at a tile corner where the game shows them
   in the middle of a tile.
 - **Why.** Their meshes (`InfiltratorGear.Meshes.InfiltratorEncoder`, `InfiltratorTransmitter`, through the
@@ -1066,7 +1094,8 @@ missions plan's A-R4; read from the ten data recovery levels' Kismet and the exp
   `XComUnitPawn`), aliens and XCOM apart, battle scanners left out; `Touch` and `UnTouch` call it again. The hack
   advances at the alien turn's start while aliens and no XCOM are in it.
 - **The border.** `InitVisualizationComponent` sizes the zone effect by `BrushComponent.Bounds`, an axis-aligned box,
-  less 16 units on each side. The arrow points at the captured actor, 192 units up.
+  less 16 units on each side. The arrow points at the captured actor, 192 units up. The effect is a component of the
+  actor, so a stretch on the actor's DrawScale3D stretches it again (F-365).
 - **Long War** tests the volume by `EncompassesPoint` (its pod check and its AI, F-336).
 - **Stretched volumes.** Each of these goes through the brush as the actor holds it, and the game reads and touches a
   volume stretched by `DrawScale3D` at its stretched size (F-125, F-170). Nothing counts tile by tile; which tiles'

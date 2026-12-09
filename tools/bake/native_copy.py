@@ -1095,14 +1095,14 @@ def brush_sphere(p, volume):
 
 
 def brush_box(p, volume, location=None, scale=None):
-    """A volume's world box (lo, hi): its brush's bounds moved by its Location and scaled by its DrawScale3D (an
-    unturned volume only)."""
+    """A volume's world box (lo, hi): its brush's bounds moved by its Location and scaled by its DrawScale3D and its
+    brush component's Scale3D (volume_scale; an unturned volume only)."""
     if any(p.own(volume, 'Rotation', [0, 0, 0])):
         raise ValueError(f'{p.name(volume)} is turned')
     origin, extent = brush_bounds(p, volume)
     loc = location if location is not None else p.own(volume, 'Location', [0, 0, 0])
     if scale is None:
-        scale = [v * p.own(volume, 'DrawScale', 1.0) for v in p.own(volume, 'DrawScale3D', [1.0, 1.0, 1.0])]
+        scale = volume_scale(p, volume)
     lo = [loc[k] + scale[k] * (origin[k] - extent[k]) for k in range(3)]
     hi = [loc[k] + scale[k] * (origin[k] + extent[k]) for k in range(3)]
     return lo, hi
@@ -1275,9 +1275,46 @@ def rebuild_template(p):
     raise ValueError('the map has no plain volume with a brush to clone a rebuild volume from')
 
 
+def volume_scale(p, volume):
+    """A volume's brush's scale in the world (x, y, z): its actor's DrawScale and DrawScale3D times its brush
+    component's Scale and Scale3D (a capture volume the Build stretches keeps its stretch on its component:
+    stretch_brush)."""
+    scale = [float(v) * float(p.own(volume, 'DrawScale', 1.0) or 1.0) for v in p.own(volume, 'DrawScale3D', [1.0, 1.0, 1.0])]
+    comp = p.own(volume, 'BrushComponent', 0)
+    if isinstance(comp, int) and comp > 0:
+        own = float(p.own(comp, 'Scale', 1.0) or 1.0)
+        scale = [scale[k] * own * float(v) for k, v in enumerate(p.own(comp, 'Scale3D', [1.0, 1.0, 1.0]))]
+    return scale
+
+
+def stretch_brush(walker, g, p, volume, scale):
+    """Volume `volume`'s brush stretched by `scale` (x, y, z: the DrawScale3D volume_pose gives) on its brush
+    component's Scale3D, where the map `g` grows, its actor left unscaled (a DrawScale3D it saves put back to 1). For
+    a hold area's capture volume (findings register F-365): the game draws its border with a component of the actor
+    (`XComCapturePointVolume.InitVisualizationComponent`) sized and placed from the brush's bounds in the world, so a
+    stretch on the actor's DrawScale3D stretches the border a second time and moves it off the box. The brush's
+    collision and bounds take the component's scale as they take the actor's (a component's LocalToWorld)."""
+    comp = p.own(volume, 'BrushComponent', 0)
+    if not (isinstance(comp, int) and comp > 0):
+        raise ValueError(f'{p.name(volume)} saves no brush component of its own')
+    own = p.own(volume, 'DrawScale3D')
+    if own is not None and any(abs(float(v) - 1.0) > 1e-6 for v in own):
+        e = p.exports[volume - 1]
+        data = bytearray(g.export_data(volume))
+        data = set_vector(walker, g, data, legacy_props.props_start(p.data, e, p.names) - e['off'], 'DrawScale3D', [1.0, 1.0, 1.0])
+        g.relocate(volume, bytes(data))
+    uniform = float(p.own(comp, 'Scale', 1.0) or 1.0)
+    e = p.exports[comp - 1]
+    data = bytearray(g.export_data(comp))
+    data = set_vector(walker, g, data, legacy_props.props_start(p.data, e, p.names) - e['off'], 'Scale3D',
+                      [float(v) / uniform for v in scale])
+    g.relocate(comp, bytes(data))
+
+
 def volume_pose(p, volume, box):
     """(location, scale): the Location and DrawScale3D that stretch volume `volume`'s brush over `box` (world [x0, x1,
-    y0, y1, z0, z1]), unturned, its own DrawScale kept."""
+    y0, y1, z0, z1]), unturned, its own DrawScale kept (a capture volume takes the scale on its brush component
+    instead: stretch_brush)."""
     origin, extent = brush_bounds(p, volume)
     uniform = float(p.own(volume, 'DrawScale', 1.0) or 1.0)
     centre = [(box[2 * k] + box[2 * k + 1]) / 2 for k in range(3)]
@@ -3294,6 +3331,21 @@ class BuildState:
         and no other edit makes one of its own."""
         return bool(self.cleared) and 'pieces' in (self.cleared.get('parts') or {})
 
+    def has_edit(self):
+        """Whether the native edit asks anything of the map itself: a copy, a hidden piece, a building, light or effect
+        edit, flags, the clear, landing lines, tiles under a mission's moved objects, the Skyranger taken out or put
+        somewhere (as build.py's skyranger_edit asks it: a project whose only edit of the map is its Skyranger hidden
+        after the landing), and the rest. main refuses an edit with none."""
+        import native_lights
+        sky = self.skyranger or {}
+        return bool(self.copies or self.hides or self.covers or self.buildings or self.building_edits or self.cleared
+                    or self.landing_zones or self.stream_tiles or self.piece_flags or not native_lights.is_empty(self.lights)
+                    or self.effects or self.sounds or self.flares or self.spawns or self.background_sound or self.piece_blasts
+                    or self.piece_states or self.atmosphere or self.sun
+                    or (self.diagonal_cover or {}).get('marks') or (self.diagonal_cover or {}).get('removed')
+                    or self.sun_turned or self.floor_listings
+                    or sky.get('takenOut') or (sky.get('shown') and sky.get('place')))
+
     def gone(self):
         """Every actor (export index) the edit has taken out so far."""
         out = ({h['export'] for h in self.hidden} | self.edit_slots | self.lights_gone | set(self.effects_gone)
@@ -4741,13 +4793,7 @@ def main():
             a.error('--actor needs --at')
         st.copies.append(copy_record(dict(actor=args.actor, location=args.at, yaw=args.yaw)))
     import native_lights
-    if not st.copies and not st.hides and not st.covers and not st.buildings and not st.building_edits \
-            and not st.cleared and not st.landing_zones and not st.stream_tiles and not st.piece_flags \
-            and native_lights.is_empty(st.lights) and not st.effects and not st.sounds and not st.flares \
-            and not st.spawns and not st.background_sound and not st.piece_blasts and not st.piece_states \
-            and not st.atmosphere \
-            and not st.sun and not ((st.diagonal_cover or {}).get('marks') or (st.diagonal_cover or {}).get('removed')) \
-            and not st.sun_turned and not st.floor_listings:
+    if not st.has_edit():
         a.error('give --copy, --copies (or --actor with --at)')
     if args.edit_spec and not args.bake:
         a.error('--edit-spec needs --bake')

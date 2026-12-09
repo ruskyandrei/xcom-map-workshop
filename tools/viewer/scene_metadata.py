@@ -326,10 +326,16 @@ def tactical_metadata(p, objects, meshes, grid, warn):
 
 
 def volume_bounds(p, actor):
+    """A volume's world box {min, max}: its brush's bounds moved, turned and scaled with the actor, its brush
+    component's Scale and Scale3D too (a capture volume the Build stretches keeps its stretch there, F-365)."""
     brush = p.effective(actor,"Brush",0)
     if brush <= 0: return None
     bounds = p.native(brush).unpack("7f")
     scale = [v*p.effective(actor,"DrawScale",1) for v in p.effective(actor,"DrawScale3D",[1,1,1])]
+    comp = p.effective(actor,"BrushComponent",0)
+    if isinstance(comp,int) and comp > 0:
+        own = p.effective(comp,"Scale",1) or 1
+        scale = [scale[k]*own*v for k,v in enumerate(p.effective(comp,"Scale3D",[1,1,1]))]
     matrix = transform(p.effective(actor,"Location",[0,0,0]),p.effective(actor,"Rotation",[0,0,0]),scale)
     corners = []
     for signs in product((-1,1),repeat=3):

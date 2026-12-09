@@ -59,6 +59,20 @@ def relight_args(path, variant, **lanes):
 
 
 @unittest.skipUnless(BAR and BAR.exists(), NO_BAR)
+class SkyrangerAlone(unittest.TestCase):
+    """The copy tool takes an edit whose only change to the map itself is its Skyranger (hidden after the landing, or put
+    somewhere), as the Build's skyranger_edit sends it: a data recovery with one hold area resized (EXP-135's project)
+    failed to build before (native_copy main's "give --copy, --copies")."""
+
+    def test_the_skyranger_alone_is_an_edit_of_the_map(self):
+        state = lambda **kw: native_copy.BuildState('src.upk', 'out', 'V', [], **kw)  # noqa: E731
+        self.assertFalse(state().has_edit())
+        self.assertFalse(state(skyranger=dict(shown=True, takenOut=[])).has_edit())
+        self.assertTrue(state(skyranger=dict(shown=False, takenOut=['XComLevelActor_5'])).has_edit())
+        self.assertTrue(state(skyranger=dict(shown=True, takenOut=[], place=dict(location=[0, 0, 0], yaw=0))).has_edit())
+        self.assertTrue(native_copy.BuildState('src.upk', 'out', 'V', [dict(actor='x')]).has_edit())
+
+
 class BarSkyranger(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
