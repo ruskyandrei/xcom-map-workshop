@@ -528,6 +528,130 @@ Statuses:
 **Verified** (EXP-05 run 5).
 - Fix: set `TintColor` and call `UpdateTintColor()` on both the car and its glass.
 
+### F-371: A patch level's blocks, ladders and rework areas moved, sized or deleted in the variant's copy play as placed
+**Verified** (10 December 2026, [EXP-136](experiments/EXP-136-patch-level-edits.md), URB_Bar with a copy of
+`patch_bar` edited through the Build's own stream stages).
+- **A hidden cover block moved** to open ground gives high cover at its new tiles (soldiers beside it read cover
+  value 50 toward it; a move onto its tile is refused), with the base map's tiles seeded and rebuilt there as for a
+  moved mission object.
+- **A block deleted** (its slot emptied) is out of the level: its component reads not attached. Nothing warns.
+- **Where a block stands inside tiles its map piece already fills** (this map's vans and dumpsters), moving it away
+  or deleting it changes nothing a soldier can see: the piece's own baked tiles give the same cover and refuse the
+  same moves.
+- **A hidden ladder moved one tile** along a wall with floor at both ends is climbed at its new place for the roof
+  tile at its top; the map's own ladder climbs without the hidden one beside it.
+- **A rework area moved, or sized down by a uniform scale,** no longer reworks the tiles it left: diagonal cover
+  marks there keep the flags the Build wrote, while a mark in an area left alone loses them (KB-22's cause, and
+  the way round it).
+- **A light moved** reads at its new place in the game and changes nothing that can be seen (F-372).
+
+### F-372: A patch level's point light lights nothing in the game: a static light in a level with no baked lighting
+**Seen for one light** (10 December 2026, [EXP-136](experiments/EXP-136-patch-level-edits.md), `patch_bar`'s
+`PointLight_4` on URB_Bar; the rest told from the files).
+- With the light at its shipped place in one variant and 480 away in the other (radius 1024, brightness 1,
+  enabled in both), three pairs of pictures taken with the same cameras and the fog lifted are the same but for
+  an animated glow and a lamp's flicker: no surface is brighter near the light in either.
+- The light is a `PointLight` (the static class) with default values, baked into no piece and with no shadow map
+  (`bakedInto` and `shadowMapped` empty in the export), in a level built without lighting. `patch_bar`'s three
+  stand by the two ladders and a van the patch works on: they read as the author's working lights.
+- The 90 patch levels hold 240 actors of that class and no other light class. That none of them lights anything
+  is told from the class and the levels' lack of baked lighting, not seen; whether one lights a unit standing by
+  it was not looked at.
+- For the editor: a patch level's lights are not parts to move or delete; the Patches view can name them as
+  working lights or leave them out.
+
+### F-370: Plain Enemy Within streams no patch level; every `patch_*` is Long War's
+**Read, not played** (10 December 2026: Long War's installer keeps the game's own `DefaultMaps.ini` beside its files,
+`<install>/XEW/Long War Files/(LW Backup) DefaultMaps.ini`, the same bytes in every copy looked at; that it is the
+plain file is told from where it lies and what it holds, no plain install was run).
+- It has 134 records and 45 stream names, none starting `patch_`.
+- All 90 `patch_*.upk` of an LWR install are version 845, licensee 0 (UDK builds); the game's own packages are
+  licensee 64.
+- So a view of patch levels is Long War's alone, and has no row on a plain install.
+
+### F-369: A patch script's volume choosers are reproduced by the volume's brush box, not by the cube the battle reworks
+**Read, not played** (10 December 2026: the two known cases and a sweep of 40 volume choosers over the cached
+exports, against the patch packages' brushes; the natives of `IsOverlapping` and `Encompasses` not read).
+- **The two cases.** On URB_Bar, `patch_bar`'s two choosers (ARC_Dumpster_A touching rebuild volumes 0 and 11) give
+  `XComDestructibleActor_62` and `_61`, 2 of the map's 6 dumpsters; on CSmallScout_Farm, `patch_farm`'s chooser of
+  an `XComInteractiveLevelActor` in volume 0 gives `XComInteractiveLevelActor_0` alone. A piece's box (its
+  components' boxes united) against the brush's world box (`scene_metadata.volume_bounds`) gives exactly these.
+- **The cube is too large.** The cube centre ± radius of `rebuildSpheres` (what the battle reworks, F-150) holds
+  the brush box and took more pieces in 20 of the 34 choosers that could be compared: on URB_Trainyard 231 pieces
+  against 72.
+- **`Encompasses` tests a point.** The engine's script declares it as the actor's centre being inside the volume;
+  three choosers of that kind give other sets by box overlap than by the actor's location (10 against 1, 12 against
+  7, 3 against 1).
+- **What boxes can't tell.** A class filter takes subclasses; a tag filter needs the pieces' tags (six choosers in
+  four levels, and the map's pieces often carry a tag that is not their class); a piece that collides with nothing
+  is probably not taken by the game though its box overlaps; a chooser read through Access Object List at First
+  takes one actor of those found, the first in the world's order (`patch_bar`'s two).
+
+### F-368: A Kismet link whose `LinkedOp` is None is passed over by the game; an output's `bDisabled` is no cut
+**Verified** (10 December 2026: read in the game's exe, [research/native/kismet-links.md](native/kismet-links.md),
+then played in [EXP-136](experiments/EXP-136-patch-level-edits.md)).
+- `USequence::ExecuteActiveOps` (0xABF030) skips an output whose `Links` array is empty and tests each link's
+  `LinkedOp` before anything else: a link removed from the array and a link kept with `LinkedOp` None both do
+  nothing. The second is four bytes written in place.
+- An output's `bDisabled` is read only where an impulse is set through `ActivateOutputLink` and the automatic
+  outputs; four engine actions patch levels use (`SeqAct_AddInt`, `SeqAct_AddFloat`, the two vector helpers) and
+  some game actions set the impulse themselves, past it. It also switches off every link of that output.
+- An `InputLinkIdx` past the linked op's inputs hits the engine's array assertion; index 0 into an op with no
+  inputs reads through a null pointer. A re-pointed link must name an op of the same sequence with a valid input.
+- None of the engine's own actions that patch levels use reads through a None target; `SeqAct_AccessObjectList`
+  reads its Object List link's first variable with no count check, so that link must never be left empty.
+- **Played.** In a copy of `patch_bar` with one link re-pointed past a change, the changes before and after it
+  ran and the skipped one did not (no destroy-actor action on the dumpsters; ladders rescaled; fences let sight
+  through). In a copy with the link into the last change written None, the game loaded without a crash or a
+  warning, the earlier changes ran and the cut one did not (the fences block sight as built).
+
+### F-367: What Long War's patch scripts' actions do, read from their sources; some do not do what their name says
+**Read, not played** (10 December 2026: the 50 `Seq*.uc` of the patch author's XComUDK and XComMapCleaner
+packages, the game's own `SeqAct_RemoveActor` and `SeqAct_WaitForBattleRunning`, and the 14 engine classes the
+patches use; tabled in [patch_actions.json](../tools/viewer/patch_actions.json): 66 classes, 34 actions, 13 flow,
+9 choosers, 4 latent, 3 conditions, 3 events).
+- `SeqAct_SetLOSBlocking` sets `bBlockUnitVisibility` to its own member, false where the op saves none; on a
+  fracturing actor it also clears always-consider and ignore-for-cover.
+- `SeqAct_SetCover` writes `bCanClimbOver` only under its test of `bCanClimbOnto`.
+- `SeqAct_ClearDestructibleActorEvents` switches events off, it does not remove them, and never tests its
+  `DamageOverTime` member though 6 ops save it.
+- `SeqAct_AddDestructibleActorEvent`: 37 of the 122 ops save no trigger and so add to the damaged events (the
+  default); four of its event types make no action (none is used).
+- `SeqAct_RemoveActor` with no target removes every actor of its `Tag`; a chooser that found nothing hands it none.
+- `SeqAct_GetActorByName` and `SeqAct_GetActorByArchetype` stop at the first match over every level loaded and keep
+  their last result when nothing matches.
+- `SeqAct_SetLocation` sets the rotation too unless the op saves `bSetRotation` false: 4 of the 17 ops turn their
+  target to zero (told from the class's defaults; the native not read).
+- A filter by class takes subclasses (`IsA`), by archetype the archetype's name, by layer or tag an exact name.
+
+### F-366: Long War's patch scripts taken apart: 75 of 80 split into changes, by a rule that allows forks
+**Read, not played** (10 December 2026: `tools/upk/audit_patches.py` over the 90 `patch_*.upk` of an LWR install,
+`patch_bar`, `patch_farm`, `patch_truckstop_door`, `patch_clean_overseer_barrens` and
+`patch_hide_randomized_objects` checked by hand against `kismet_links.py`).
+- **The levels.** 80 have a script, 10 hold pieces and volumes only. An LWR install's records stream 87 of the 90
+  (322 references in 171 of 187 records, 0 to 4 a record); `patch_hide_randomized_objects` is in 118 records. LWR
+  3's files are byte for byte LWR 2's. The other streams are Firaxis's: 47 mission levels and 7 cinematics.
+- **The flow is a tree.** Every script that runs has one Level Loaded event whose three outputs link one op.
+  Choosers fill object lists; a For Loop over an action ends its branch; an action's output often forks.
+- **A change** is one action (or a loop over one, with every action of its body) and the choosers that write what
+  it reads. By a rule that lets a change have one op after it, 59 scripts come apart (342 changes) and 21 stay
+  whole (flow 16, latent 4, events 1). With a change allowed several ops after it, the like branches of one fork
+  taken as one change, and a loop's change taking the actions on its way back, 75 come apart into 227 changes
+  (189 end their branch, 38 have something after) and 5 stay whole: `patch_abductor_farm` (its Level Loaded links
+  nothing; it runs from a remote event) and the four with `SeqAct_WaitForBattleRunning` (`patch_deepwoods`,
+  `patch_forest_trench`, `patch_marshlands`, `patch_hide_randomized_objects`, which also branches on a Second Wave
+  option).
+- **What the changes name.** 13 name one of the level's own actors (a block the script destroys with a dumpster);
+  42 choose by one of the level's own volumes. Choosers: by archetype 155, by name 116, by class or archetype in a
+  volume 49, by class 9, by tag 4, by layer 2.
+- **Scripts that do less than they look.** Four levels' events link nothing, so their scripts never run; 11
+  volume choosers name no volume and choose nothing; 5 loops never lead back, so their action runs for the first
+  actor found; `SeqAct_MultiLevelStreaming`, `SeqAct_CommitMapChange` and `SeqCond_CompareBool` are reached by
+  nothing. On `patch_bar` each dumpster area is read at First: one dumpster an area gets its block's event.
+- **`patch_bar`**: three changes. The ladders (Set Scale 3D (1, 1, 1.001) on two ladder kinds, ending its branch);
+  the two dumpster blocks (a destroyed dumpster destroys the level's own block; the fences come after it); the
+  fences (Set LOS Blocking off on three fence kinds, ending the other branch).
+
 ### F-365: A stretched hold area's border is drawn at the stretch times its size and off its box: the border takes the volume's DrawScale3D again
 **Verified** (9 December 2026; read from the decompiled `XComCapturePointVolume`, worked out offline on a tester's
 project; played in [EXP-135](experiments/EXP-135-stretched-hold-area-border.md): a hold area stretched from 7 by 6
@@ -7963,6 +8087,20 @@ and `test_a_packs_scripts_leave_the_records_its_maps_have_none_for_in_use`; not 
   read back after the load). Before it every load with aliens had crashed (six of six).
 - **Known gap**: with the budget off the game's textures all stay mapped in its 32-bit address space; a long
   session might run out of it. Not seen in runs of a few minutes.
+
+### T-56: The console's `getall` lists an actor a level's copy no longer spawns
+**Open, got round** (10 December 2026, EXP-136). An actor taken out of a streamed level's actor list keeps its
+export in the copy, and `getall <Class> Location` walks every loaded object: the actor is listed with its old
+place as if it stood. What tells that it is out of the level: `getall StaticMeshComponent bAttached` reads False
+for its component (True for the level's standing pieces). A run's brief should ask for that, not for the name
+missing from the list.
+
+### T-55: An experiment script's build reads the settings' game, which need not be the lab copy the run plays
+**Open** (10 December 2026, EXP-136's preparation). `tools/editor/examples/exalt_runs.py` `Run` takes the install
+from the settings (`resolve_game`), and the settings never resolve to a lab copy. A build made that way copies its
+map and levels from one copy and is then staged into another; where the two copies' files differ (another Long War
+beta) the run plays a mixed install. It only reads there. `exp136_project.py` asks for `--game` and never looks
+the install up; the earlier scripts (EXP-125 on) still use the settings.
 
 ### T-54: From LWR v3 beta 24 the console is a Long War setting, off by default, and hidden runs can't open it
 **Worked around in the LWR v3 lab copy** (6 December 2026: beta 24 laid over both LWR v3 copies; three hidden runs

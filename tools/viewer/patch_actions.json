@@ -1,0 +1,1348 @@
+{
+  "about": [
+    "What each sequence op class of Long War's patch levels does, read from its UnrealScript: the 50 Seq classes of the patch levels' own UDK packages (XComUDK, XComMapCleaner, cooked into every patch package), the game's own classes they use (XComGame, read from decompiled stubs) and the engine's (Engine, UDK 2011-09's script; a native body is not in it, marked native: what it does is Epic's).",
+    "role: flow (moves the run or a value on, changes nothing in the world), chooser (fills a variable with actors), action (changes the world), latent (waits or streams), condition (takes one output of several by a test), event (starts a run).",
+    "source: the script package. title: the op's ObjName. inputs, outputs: the link names by index (an output link's InputLinkIdx counts in the target's inputs).",
+    "links: the variable links by LinkDesc: type (object, objects for an object list, int, float, vector, bool, string), member (the property a linked variable is copied to and from), writes (the op writes the variable). A saved op's own VariableLinks row (its PropertyName, bWriteable) wins: an exposed property adds a link.",
+    "members: the members that matter: type, default (what an op that saves none has), enum (its names in order: a saved enum is its name; one not saved is the default). Member names compare without case, as names do.",
+    "A chooser: by (a kind: name, archetype, class, layer, tag, all, prefab, children; or {member: the enum member, <enum name>: kind}; or {fields: {member: kind}, none: all}, where every field not empty must match and none set takes every actor), filter (the members that hold the filter), volume (the member naming the volume), touch (encompasses or overlaps, or {member, <enum name>: touch}), over (the class searched), result (the link that receives what it finds), count (the link that receives how many), appends (it adds to the list without emptying it), first (it stops at the first actor found), keeps (it leaves the variable as it was when it finds none).",
+    "An action: acts (link and member: the actor it changes, the linked variable's or else the member's own; self: it chooses its own actors by the chooser's fields beside it; location: a place; else: what it does when the link and member hold none), classes (the classes it changes; others are left), values (the settings compared to tell one action from another), valueLinks (links whose variables give values), names (members that may name one of the level's own actors), knownEnd (whether what it leaves can be told without playing the battle), words (a key for what it does), wordsBy ({member, <value>: key} where the key follows a member).",
+    "A flow op: access (an object list's pick: its links and inputs), loop (a For Loop's body and done outputs and links). reads: what a value comes from outside the script. random: its value is random."
+  ],
+  "classes": {
+    "SeqAct_AccessObjectList": {
+      "role": "flow",
+      "source": "Engine",
+      "native": true,
+      "title": "Access ObjectList",
+      "inputs": ["Random", "First", "Last", "At Index"],
+      "outputs": ["Out"],
+      "links": {
+        "Object List": {"type": "objects"},
+        "Index": {"type": "int", "member": "ObjectIndex"},
+        "Output Object": {"type": "object", "member": "OutputObject", "writes": true}
+      },
+      "members": {
+        "ObjectIndex": {"type": "int", "default": 0}
+      },
+      "access": {"list": "Object List", "index": "Index", "output": "Output Object", "random": 0, "first": 1, "last": 2, "at": 3},
+      "words": "pick-from-list"
+    },
+    "SeqAct_AddDestructibleActorEvent": {
+      "role": "action",
+      "source": "XComUDK",
+      "title": "Add Destructible Actor Event",
+      "inputs": ["In"],
+      "outputs": ["Out"],
+      "links": {
+        "Actor": {"type": "object", "member": "Target"}
+      },
+      "members": {
+        "EventType": {"type": "enum", "default": "DamageOverTime", "enum": ["DamageOverTime", "DestroyActor", "Hide", "PlayEffectCue", "PlaySoundCue", "RadialDamage", "RemoteEvent", "SwapMaterial", "SwapStaticMesh", "SwapSkeletalMesh", "ToggleEffect", "ToggleLight", "ToggleSoundCue"]},
+        "EventTrigger": {"type": "enum", "default": "Damaged", "enum": ["Damaged", "Destroyed"]},
+        "bEnabled": {"type": "bool", "default": true},
+        "Time": {"type": "float", "default": 0.0},
+        "Turns": {"type": "int", "default": 0},
+        "Target": {"type": "object", "default": null, "class": "XComDestructibleActor"},
+        "Sound": {"type": "object", "default": null, "class": "SoundCue"},
+        "EffectCue": {"type": "object", "default": null, "class": "EffectCue"},
+        "PositionAdjustment": {"type": "vector", "default": [0.0, 0.0, 0.0]},
+        "RotationAdjustment": {"type": "rotator", "default": [0, 0, 0]},
+        "Scale": {"type": "vector", "default": [0.0, 0.0, 0.0]},
+        "DamageRadius": {"type": "float", "default": 0.0},
+        "DamageAmount": {"type": "float", "default": 0.0},
+        "DamageType": {"type": "class", "default": null},
+        "Momentum": {"type": "float", "default": 0.0},
+        "Offset": {"type": "vector", "default": [0.0, 0.0, 0.0]},
+        "bLocalSpace": {"type": "bool", "default": false},
+        "DamageOverTime_DamageAmount": {"type": "int", "default": 0},
+        "DamageOverTime_DamageType": {"type": "class", "default": null},
+        "RemoteEvent": {"type": "name", "default": ""},
+        "MeshCue": {"type": "object", "default": null, "class": "StaticMeshCue"},
+        "bDisableCollision": {"type": "bool", "default": false},
+        "bRemoveLightmap": {"type": "bool", "default": false},
+        "MaterialOverrideMode": {"type": "enum", "default": "OVERRIDE_Keep", "enum": ["OVERRIDE_Keep", "OVERRIDE_Remove"]},
+        "TargetActor": {"type": "object", "default": null, "class": "Actor"},
+        "Emitter": {"type": "object", "default": null, "class": "Emitter"}
+      },
+      "acts": {"link": "Actor", "member": "Target", "classes": ["XComDestructibleActor"]},
+      "values": ["EventType", "EventTrigger", "bEnabled", "Time", "Turns", "Sound", "EffectCue", "PositionAdjustment", "RotationAdjustment", "Scale", "DamageRadius", "DamageAmount", "DamageType", "Momentum", "Offset", "bLocalSpace", "DamageOverTime_DamageAmount", "DamageOverTime_DamageType", "RemoteEvent", "MeshCue", "bDisableCollision", "bRemoveLightmap", "MaterialOverrideMode"],
+      "names": ["TargetActor", "Emitter"],
+      "knownEnd": true,
+      "words": "destruction-event",
+      "wordsBy": {"member": "EventType", "Hide": "hide-with", "DestroyActor": "destroy-with", "PlaySoundCue": "sound-with", "PlayEffectCue": "effect-with", "RadialDamage": "explode-with", "DamageOverTime": "burn-with", "RemoteEvent": "event-with", "SwapStaticMesh": "swap-mesh-with", "ToggleEffect": "toggle-effect-with", "SwapMaterial": "nothing", "SwapSkeletalMesh": "nothing", "ToggleLight": "nothing", "ToggleSoundCue": "nothing"}
+    },
+    "SeqAct_AddFloat": {
+      "role": "flow",
+      "source": "Engine",
+      "native": true,
+      "title": "Add Float",
+      "inputs": ["In"],
+      "outputs": ["Out"],
+      "links": {
+        "A": {"type": "float", "member": "ValueA"},
+        "B": {"type": "float", "member": "ValueB"},
+        "FloatResult": {"type": "float", "member": "FloatResult", "writes": true},
+        "IntResult": {"type": "int", "member": "IntResult", "writes": true}
+      },
+      "members": {
+        "ValueA": {"type": "float", "default": 0.0},
+        "ValueB": {"type": "float", "default": 0.0}
+      },
+      "words": "add"
+    },
+    "SeqAct_AddInt": {
+      "role": "flow",
+      "source": "Engine",
+      "native": true,
+      "title": "Add Int",
+      "inputs": ["In"],
+      "outputs": ["Out"],
+      "links": {
+        "A": {"type": "int", "member": "ValueA"},
+        "B": {"type": "int", "member": "ValueB"},
+        "IntResult": {"type": "int", "member": "IntResult", "writes": true},
+        "FloatResult": {"type": "float", "member": "FloatResult", "writes": true}
+      },
+      "members": {
+        "ValueA": {"type": "int", "default": 0},
+        "ValueB": {"type": "int", "default": 0}
+      },
+      "words": "add"
+    },
+    "SeqAct_AttachChild": {
+      "role": "action",
+      "source": "XComUDK",
+      "title": "Attach Child",
+      "inputs": ["In"],
+      "outputs": ["Out"],
+      "links": {
+        "Child": {"type": "object", "member": "Child"},
+        "Target": {"type": "object", "member": "Target"}
+      },
+      "members": {
+        "Target": {"type": "object", "default": null, "class": "XComDestructibleActor"},
+        "Child": {"type": "object", "default": null, "class": "XComDestructibleActor"}
+      },
+      "acts": {"link": "Target", "member": "Target", "classes": ["XComDestructibleActor"]},
+      "values": [],
+      "names": ["Child"],
+      "knownEnd": true,
+      "words": "attach-child"
+    },
+    "SeqAct_BuildWorldData": {
+      "role": "action",
+      "source": "XComUDK",
+      "title": "Build World Data",
+      "inputs": ["In"],
+      "outputs": ["Out"],
+      "links": {
+        "XComLevelVolume": {"type": "object", "member": "LevelVolume"}
+      },
+      "members": {
+        "LevelVolume": {"type": "object", "default": null, "class": "XComLevelVolume"}
+      },
+      "acts": {"link": "XComLevelVolume", "member": "LevelVolume"},
+      "values": [],
+      "names": [],
+      "knownEnd": false,
+      "words": "rebuild-tiles"
+    },
+    "SeqAct_ChangeActorToughness": {
+      "role": "action",
+      "source": "XComUDK",
+      "title": "Change Actor Toughness",
+      "inputs": ["In"],
+      "outputs": ["Out"],
+      "links": {
+        "Target": {"type": "object", "member": "Target"}
+      },
+      "members": {
+        "Toughness": {"type": "object", "default": null, "class": "XComDestructibleActor_Toughness"},
+        "Target": {"type": "object", "default": null, "class": "XComDestructibleActor"}
+      },
+      "acts": {"link": "Target", "member": "Target", "classes": ["XComDestructibleActor"]},
+      "values": ["Toughness"],
+      "names": [],
+      "knownEnd": true,
+      "words": "toughness"
+    },
+    "SeqAct_ChangeCollision": {
+      "role": "action",
+      "source": "Engine",
+      "native": true,
+      "title": "Change Collision",
+      "inputs": ["In"],
+      "outputs": ["Out"],
+      "links": {
+        "Target": {"type": "object", "member": "Targets"}
+      },
+      "members": {
+        "CollisionType": {"type": "enum", "default": "COLLIDE_CustomDefault", "enum": ["COLLIDE_CustomDefault", "COLLIDE_NoCollision", "COLLIDE_BlockAll", "COLLIDE_BlockWeapons", "COLLIDE_TouchAll", "COLLIDE_TouchWeapons", "COLLIDE_BlockAllButWeapons", "COLLIDE_TouchAllButWeapons", "COLLIDE_BlockWeaponsKickable"]},
+        "bCollideActors": {"type": "bool", "default": false},
+        "bBlockActors": {"type": "bool", "default": false},
+        "bIgnoreEncroachers": {"type": "bool", "default": false}
+      },
+      "acts": {"link": "Target", "member": "Targets"},
+      "values": ["CollisionType"],
+      "names": [],
+      "knownEnd": true,
+      "handler": "Actor.OnChangeCollision",
+      "words": "collision"
+    },
+    "SeqAct_CleanFiresTouchingVolume": {
+      "role": "action",
+      "source": "XComMapCleaner",
+      "title": "Clean Fires Touching Volume",
+      "inputs": ["In"],
+      "outputs": ["Out"],
+      "links": {
+        "Target Volume": {"type": "object", "member": "Target"}
+      },
+      "members": {
+        "Target": {"type": "object", "default": null, "class": "Volume"}
+      },
+      "by": "class",
+      "classes": ["Emitter", "Light"],
+      "volume": "Target",
+      "volumeLink": "Target Volume",
+      "touch": "encompasses",
+      "over": "Actor",
+      "acts": {"self": true},
+      "values": [],
+      "names": [],
+      "knownEnd": true,
+      "words": "clean-fires"
+    },
+    "SeqAct_ClearDestructibleActorEvents": {
+      "role": "action",
+      "source": "XComUDK",
+      "title": "Clear Destructible Actor Events",
+      "inputs": ["In"],
+      "outputs": ["Out"],
+      "links": {
+        "Actor": {"type": "object", "member": "Target"}
+      },
+      "members": {
+        "EventTrigger": {"type": "enum", "default": "Damaged", "enum": ["Damaged", "Destroyed"]},
+        "DamageOverTime": {"type": "bool", "default": false},
+        "PlayEffectCue": {"type": "bool", "default": false},
+        "PlaySoundCue": {"type": "bool", "default": false},
+        "RadialDamage": {"type": "bool", "default": false},
+        "SwapStaticMesh": {"type": "bool", "default": false},
+        "ToggleEffect": {"type": "bool", "default": false},
+        "Target": {"type": "object", "default": null, "class": "XComDestructibleActor"}
+      },
+      "acts": {"link": "Actor", "member": "Target", "classes": ["XComDestructibleActor"]},
+      "values": ["EventTrigger", "DamageOverTime", "PlayEffectCue", "PlaySoundCue", "RadialDamage", "SwapStaticMesh", "ToggleEffect"],
+      "names": [],
+      "knownEnd": true,
+      "words": "clear-destruction-events"
+    },
+    "SeqAct_CommitMapChange": {
+      "role": "latent",
+      "source": "Engine",
+      "native": true,
+      "title": "Commit Map Change",
+      "inputs": ["Commit"],
+      "outputs": ["Out"],
+      "links": {},
+      "members": {},
+      "words": "commit-map-change"
+    },
+    "SeqAct_Copy": {
+      "role": "flow",
+      "source": "XComUDK",
+      "title": "Copy",
+      "inputs": ["In"],
+      "outputs": ["Out"],
+      "links": {
+        "Source": {"type": "object", "member": "Source"},
+        "Destination": {"type": "object", "member": "Destination", "writes": true}
+      },
+      "members": {
+        "Source": {"type": "object", "default": null, "class": "Actor"}
+      },
+      "words": "copy"
+    },
+    "SeqAct_DetachFromFracLevelActors": {
+      "role": "action",
+      "source": "XComMapCleaner",
+      "title": "Detach From FracLevelActors",
+      "inputs": ["In"],
+      "outputs": ["Out"],
+      "links": {
+        "Target": {"type": "object", "member": "Target"}
+      },
+      "members": {
+        "Target": {"type": "object", "default": null, "class": "XComDestructibleActor"}
+      },
+      "acts": {"link": "Target", "member": "Target", "classes": ["XComDestructibleActor"]},
+      "values": [],
+      "names": [],
+      "knownEnd": true,
+      "words": "unlink-from-walls"
+    },
+    "SeqAct_DetatchChildren": {
+      "role": "action",
+      "source": "XComUDK",
+      "title": "Detatch Children",
+      "inputs": ["In"],
+      "outputs": ["Out"],
+      "links": {
+        "XCom Destructible Actor": {"type": "object", "member": "Target"}
+      },
+      "members": {
+        "Target": {"type": "object", "default": null, "class": "XComDestructibleActor"}
+      },
+      "acts": {"link": "XCom Destructible Actor", "member": "Target", "classes": ["XComDestructibleActor"]},
+      "values": [],
+      "names": [],
+      "knownEnd": true,
+      "words": "detach-children"
+    },
+    "SeqAct_DisableNarrative": {
+      "role": "action",
+      "source": "XComMapCleaner",
+      "title": "Remove Narrative",
+      "inputs": ["In"],
+      "outputs": ["Out"],
+      "links": {
+        "Target": {"type": "object", "member": "Targets"}
+      },
+      "members": {
+        "XComSquadVisiblePointFilter": {"type": "name", "default": ""}
+      },
+      "by": "narrative",
+      "filter": ["XComSquadVisiblePointFilter"],
+      "over": "XComSquadVisiblePoint",
+      "acts": {"self": true},
+      "values": [],
+      "names": [],
+      "knownEnd": true,
+      "words": "remove-narrative"
+    },
+    "SeqAct_ExplodeIt": {
+      "role": "action",
+      "source": "XComUDK",
+      "title": "Explode It!",
+      "inputs": ["In"],
+      "outputs": ["Out"],
+      "links": {
+        "Location": {"type": "vector", "member": "Location"}
+      },
+      "members": {
+        "Location": {"type": "vector", "default": [0.0, 0.0, 0.0]},
+        "Radius": {"type": "int", "default": 0},
+        "Damage": {"type": "int", "default": 0},
+        "WorldDamage": {"type": "int", "default": 0},
+        "DamageTypeClass": {"type": "class", "default": "XComDamageType_Explosion"}
+      },
+      "acts": {"location": "Location"},
+      "values": ["Location", "Radius", "Damage", "WorldDamage", "DamageTypeClass"],
+      "valueLinks": ["Location"],
+      "names": [],
+      "knownEnd": false,
+      "words": "explode"
+    },
+    "SeqAct_FixGasLeakBug": {
+      "role": "action",
+      "source": "XComMapCleaner",
+      "title": "Fix Gasleak Bug",
+      "inputs": ["In"],
+      "outputs": ["Out"],
+      "links": {
+        "Target": {"type": "object", "member": "Targets"}
+      },
+      "members": {
+        "ArchetypeName": {"type": "name", "default": ""}
+      },
+      "by": "archetype",
+      "filter": ["ArchetypeName"],
+      "over": "XComDestructibleActor",
+      "acts": {"self": true},
+      "values": [],
+      "names": [],
+      "knownEnd": true,
+      "words": "unlink-from-walls"
+    },
+    "SeqAct_ForLoop": {
+      "role": "flow",
+      "source": "XComUDK",
+      "title": "For Loop",
+      "inputs": ["In"],
+      "outputs": ["Out", "Done"],
+      "links": {
+        "Start": {"type": "int", "member": "Start"},
+        "End": {"type": "int", "member": "End"},
+        "Increment": {"type": "int", "member": "Increment"},
+        "Index": {"type": "int", "member": "Index", "writes": true}
+      },
+      "members": {
+        "Start": {"type": "int", "default": 0},
+        "End": {"type": "int", "default": 0},
+        "Increment": {"type": "int", "default": 1},
+        "IncludeEnd": {"type": "bool", "default": false}
+      },
+      "loop": {"body": 0, "done": 1, "index": "Index", "start": "Start", "end": "End"},
+      "words": "loop"
+    },
+    "SeqAct_GetActorByArchetype": {
+      "role": "chooser",
+      "source": "XComUDK",
+      "title": "GetActorByArchetype",
+      "inputs": ["In"],
+      "outputs": ["Out"],
+      "links": {
+        "Target": {"type": "object", "member": "Targets"},
+        "Actor": {"type": "object", "member": "foundActor", "writes": true}
+      },
+      "members": {
+        "ArchetypeName": {"type": "name", "default": ""},
+        "foundActor": {"type": "object", "default": null, "class": "Actor"}
+      },
+      "by": "archetype",
+      "filter": ["ArchetypeName"],
+      "over": "Actor",
+      "result": "Actor",
+      "first": true,
+      "keeps": true,
+      "words": "choose"
+    },
+    "SeqAct_GetActorByName": {
+      "role": "chooser",
+      "source": "XComUDK",
+      "title": "GetActorByName",
+      "inputs": ["In"],
+      "outputs": ["Out"],
+      "links": {
+        "Target": {"type": "object", "member": "Targets"},
+        "Actor": {"type": "object", "member": "foundActor", "writes": true}
+      },
+      "members": {
+        "ActorName": {"type": "name", "default": ""},
+        "foundActor": {"type": "object", "default": null, "class": "Actor"}
+      },
+      "by": "name",
+      "filter": ["ActorName"],
+      "over": "Actor",
+      "result": "Actor",
+      "first": true,
+      "keeps": true,
+      "words": "choose"
+    },
+    "SeqAct_GetActorNames": {
+      "role": "flow",
+      "source": "XComUDK",
+      "title": "Get Actor Names",
+      "inputs": ["In"],
+      "outputs": ["Out"],
+      "links": {
+        "TargetActor": {"type": "object", "member": "TargetActor"},
+        "Name": {"type": "string", "member": "Name", "writes": true},
+        "ClassName": {"type": "string", "member": "ClassName", "writes": true},
+        "Archetype": {"type": "string", "member": "Archetype", "writes": true},
+        "Tag": {"type": "string", "member": "Tag", "writes": true},
+        "Layer": {"type": "string", "member": "Layer", "writes": true}
+      },
+      "members": {
+        "TargetActor": {"type": "object", "default": null, "class": "Actor"}
+      },
+      "words": "read-names"
+    },
+    "SeqAct_GetActorTint": {
+      "role": "flow",
+      "source": "XComUDK",
+      "title": "Get Actor Tint Color",
+      "inputs": ["In"],
+      "outputs": ["Out"],
+      "links": {
+        "R": {"type": "float", "member": "R", "writes": true},
+        "G": {"type": "float", "member": "G", "writes": true},
+        "B": {"type": "float", "member": "B", "writes": true},
+        "Target": {"type": "object", "member": "Target"}
+      },
+      "members": {
+        "Target": {"type": "object", "default": null, "class": "XComLevelActor"}
+      },
+      "words": "read-tint"
+    },
+    "SeqAct_GetActorsByFilter": {
+      "role": "chooser",
+      "source": "XComUDK",
+      "title": "Get Actors By Filter",
+      "inputs": ["In"],
+      "outputs": ["Out"],
+      "links": {
+        "Out Objects": {"type": "objects", "writes": true},
+        "Object Count": {"type": "int", "member": "ObjectsFound", "writes": true}
+      },
+      "members": {
+        "ClassFilter": {"type": "name", "default": ""},
+        "ArchetypeFilter": {"type": "name", "default": ""},
+        "LayerFilter": {"type": "name", "default": ""},
+        "TagFilter": {"type": "name", "default": ""}
+      },
+      "by": {"fields": {"ClassFilter": "class", "ArchetypeFilter": "archetype", "LayerFilter": "layer", "TagFilter": "tag"}, "none": "all"},
+      "filter": ["ClassFilter", "ArchetypeFilter", "LayerFilter", "TagFilter"],
+      "over": "Actor",
+      "result": "Out Objects",
+      "count": "Object Count",
+      "appends": true,
+      "words": "choose"
+    },
+    "SeqAct_GetActorsTouchingVolume": {
+      "role": "chooser",
+      "source": "XComUDK",
+      "title": "All Actors in Volume",
+      "inputs": ["In"],
+      "outputs": ["Out"],
+      "links": {
+        "Out Objects": {"type": "objects", "writes": true},
+        "Object Count": {"type": "int", "member": "ObjectsFound", "writes": true}
+      },
+      "members": {
+        "VolumeName": {"type": "object", "default": null, "class": "Volume"},
+        "ActorFilter": {"type": "name", "default": ""},
+        "VolumeCollisionType": {"type": "enum", "default": "Encompasses", "enum": ["Encompasses", "Overlaps"]},
+        "ActorFilterType": {"type": "enum", "default": "FilterByClass", "enum": ["FilterByClass", "FilterByArchetype", "FilterByLayer", "FilterByTag"]}
+      },
+      "by": {"member": "ActorFilterType", "FilterByClass": "class", "FilterByArchetype": "archetype", "FilterByLayer": "layer", "FilterByTag": "tag"},
+      "filter": ["ActorFilter"],
+      "volume": "VolumeName",
+      "touch": {"member": "VolumeCollisionType", "Encompasses": "encompasses", "Overlaps": "overlaps"},
+      "over": "Actor",
+      "result": "Out Objects",
+      "count": "Object Count",
+      "appends": true,
+      "words": "choose"
+    },
+    "SeqAct_GetActorsTouchingVolumeByFilter": {
+      "role": "chooser",
+      "source": "XComUDK",
+      "title": "Get Actors in Volume By Filter",
+      "inputs": ["In"],
+      "outputs": ["Out"],
+      "links": {
+        "Out Objects": {"type": "objects", "writes": true},
+        "Object Count": {"type": "int", "member": "ObjectsFound", "writes": true}
+      },
+      "members": {
+        "VolumeName": {"type": "object", "default": null, "class": "Volume"},
+        "ClassFilter": {"type": "name", "default": ""},
+        "ArchetypeFilter": {"type": "name", "default": ""},
+        "LayerFilter": {"type": "name", "default": ""},
+        "TagFilter": {"type": "name", "default": ""},
+        "VolumeCollisionType": {"type": "enum", "default": "Encompasses", "enum": ["Encompasses", "Overlaps"]}
+      },
+      "by": {"fields": {"ClassFilter": "class", "ArchetypeFilter": "archetype", "LayerFilter": "layer", "TagFilter": "tag"}, "none": "all"},
+      "filter": ["ClassFilter", "ArchetypeFilter", "LayerFilter", "TagFilter"],
+      "volume": "VolumeName",
+      "touch": {"member": "VolumeCollisionType", "Encompasses": "encompasses", "Overlaps": "overlaps"},
+      "over": "Actor",
+      "result": "Out Objects",
+      "count": "Object Count",
+      "appends": true,
+      "words": "choose"
+    },
+    "SeqAct_GetAllActors": {
+      "role": "chooser",
+      "source": "XComUDK",
+      "title": "All Actors",
+      "inputs": ["In"],
+      "outputs": ["Out"],
+      "links": {
+        "Out Objects": {"type": "objects", "writes": true},
+        "Object Count": {"type": "int", "member": "ObjectsFound", "writes": true}
+      },
+      "members": {
+        "ActorFilter": {"type": "name", "default": ""},
+        "ActorFilterType": {"type": "enum", "default": "FilterByClass", "enum": ["FilterByClass", "FilterByArchetype", "FilterByLayer", "FilterByTag"]}
+      },
+      "by": {"member": "ActorFilterType", "FilterByClass": "class", "FilterByArchetype": "archetype", "FilterByLayer": "layer", "FilterByTag": "tag"},
+      "filter": ["ActorFilter"],
+      "over": "Actor",
+      "result": "Out Objects",
+      "count": "Object Count",
+      "appends": true,
+      "words": "choose"
+    },
+    "SeqAct_GetDestructibleActorChildren": {
+      "role": "chooser",
+      "source": "XComUDK",
+      "title": "Get Destructible Actor Children",
+      "inputs": ["In"],
+      "outputs": ["Out"],
+      "links": {
+        "Out Objects": {"type": "objects", "writes": true},
+        "Object Count": {"type": "int", "member": "ObjectsFound", "writes": true},
+        "Target": {"type": "object", "member": "Target"}
+      },
+      "members": {
+        "Target": {"type": "object", "default": null, "class": "XComDestructibleActor"}
+      },
+      "by": "children",
+      "filter": ["Target"],
+      "over": "XComDestructibleActor",
+      "result": "Out Objects",
+      "count": "Object Count",
+      "appends": true,
+      "words": "choose"
+    },
+    "SeqAct_GetLocationAndRotation": {
+      "role": "flow",
+      "source": "Engine",
+      "native": true,
+      "title": "Get Location and Rotation",
+      "inputs": ["In"],
+      "outputs": ["Out"],
+      "links": {
+        "Target": {"type": "object", "member": "Targets"},
+        "Location": {"type": "vector", "member": "Location", "writes": true},
+        "Rotation Vector": {"type": "vector", "member": "RotationVector", "writes": true},
+        "Rotation": {"type": "vector", "member": "Rotation", "writes": true}
+      },
+      "members": {
+        "SocketOrBoneName": {"type": "name", "default": ""}
+      },
+      "words": "read-place"
+    },
+    "SeqAct_GetPrefabs": {
+      "role": "chooser",
+      "source": "XComUDK",
+      "title": "Get Prefabs",
+      "inputs": ["In"],
+      "outputs": ["Out"],
+      "links": {
+        "Out Objects": {"type": "objects", "writes": true},
+        "Object Count": {"type": "int", "member": "ObjectsFound", "writes": true}
+      },
+      "members": {
+        "PrefabFilter": {"type": "name", "default": ""}
+      },
+      "by": "prefab",
+      "filter": ["PrefabFilter"],
+      "over": "PrefabInstance",
+      "result": "Out Objects",
+      "count": "Object Count",
+      "appends": true,
+      "words": "choose"
+    },
+    "SeqAct_GetRandomTint": {
+      "role": "flow",
+      "source": "XComUDK",
+      "title": "Get Random Tint Color",
+      "inputs": ["In"],
+      "outputs": ["Out"],
+      "links": {
+        "Target": {"type": "object", "member": "Targets"},
+        "R": {"type": "float", "member": "R", "writes": true},
+        "G": {"type": "float", "member": "G", "writes": true},
+        "B": {"type": "float", "member": "B", "writes": true}
+      },
+      "members": {
+        "TintGroup": {"type": "enum", "default": "Car", "enum": ["Car", "Truck", "TaxiUS", "PoliceUS", "DeliveryVan", "Bus"]}
+      },
+      "random": true,
+      "words": "random-tint"
+    },
+    "SeqAct_GetVectorComponents": {
+      "role": "flow",
+      "source": "Engine",
+      "native": true,
+      "title": "Get Vector Components",
+      "inputs": ["In"],
+      "outputs": ["Out"],
+      "links": {
+        "Input Vector": {"type": "vector", "member": "InVector"},
+        "X": {"type": "float", "member": "X", "writes": true},
+        "Y": {"type": "float", "member": "Y", "writes": true},
+        "Z": {"type": "float", "member": "Z", "writes": true}
+      },
+      "members": {},
+      "words": "vector-split"
+    },
+    "SeqAct_GetVolumesContainingActor": {
+      "role": "chooser",
+      "source": "XComUDK",
+      "title": "Get Volumes Containing Actor",
+      "inputs": ["In"],
+      "outputs": ["Out"],
+      "links": {
+        "Out Objects": {"type": "objects", "writes": true},
+        "Object Count": {"type": "int", "member": "ObjectsFound", "writes": true}
+      },
+      "members": {
+        "TargetActor": {"type": "object", "default": null, "class": "Actor"},
+        "ClassFilter": {"type": "name", "default": ""},
+        "ArchetypeFilter": {"type": "name", "default": ""},
+        "LayerFilter": {"type": "name", "default": ""},
+        "TagFilter": {"type": "name", "default": ""},
+        "VolumeCollisionType": {"type": "enum", "default": "Encompasses", "enum": ["Encompasses", "Overlaps"]}
+      },
+      "by": {"fields": {"ClassFilter": "class", "ArchetypeFilter": "archetype", "LayerFilter": "layer", "TagFilter": "tag"}, "none": "all"},
+      "filter": ["ClassFilter", "ArchetypeFilter", "LayerFilter", "TagFilter"],
+      "around": "TargetActor",
+      "touch": {"member": "VolumeCollisionType", "Encompasses": "encompasses", "Overlaps": "overlaps"},
+      "over": "Volume",
+      "result": "Out Objects",
+      "count": "Object Count",
+      "appends": true,
+      "words": "choose-volumes"
+    },
+    "SeqAct_HidePodAbductees": {
+      "role": "action",
+      "source": "XComMapCleaner",
+      "title": "Hide Pod Abductees",
+      "inputs": ["In"],
+      "outputs": ["Out"],
+      "links": {},
+      "members": {},
+      "by": "all",
+      "filter": [],
+      "over": "XComAlienPod",
+      "acts": {"self": true},
+      "values": [],
+      "names": [],
+      "knownEnd": true,
+      "words": "hide-pod-abductees"
+    },
+    "SeqAct_KillAllLights": {
+      "role": "action",
+      "source": "XComMapCleaner",
+      "title": "Kill All Lights",
+      "inputs": ["In"],
+      "outputs": ["Out"],
+      "links": {},
+      "members": {
+        "ActorFilter": {"type": "name", "default": ""}
+      },
+      "by": "all",
+      "filter": [],
+      "over": "Light",
+      "acts": {"self": true},
+      "values": [],
+      "names": [],
+      "knownEnd": true,
+      "words": "lights-off"
+    },
+    "SeqAct_KillAllSounds": {
+      "role": "action",
+      "source": "XComMapCleaner",
+      "title": "Kill All Sounds",
+      "inputs": ["In"],
+      "outputs": ["Out"],
+      "links": {},
+      "members": {
+        "ActorFilter": {"type": "name", "default": ""},
+        "ActorFilterType": {"type": "enum", "default": "FilterByClass", "enum": ["FilterByClass", "FilterByArchetype", "FilterByLayer"]}
+      },
+      "by": {"member": "ActorFilterType", "FilterByClass": "class", "FilterByArchetype": "archetype", "FilterByLayer": "layer"},
+      "filter": ["ActorFilter"],
+      "over": "AmbientSound",
+      "acts": {"self": true},
+      "values": [],
+      "names": [],
+      "knownEnd": true,
+      "words": "sounds-off"
+    },
+    "SeqAct_KillLightsTouchingVolume": {
+      "role": "action",
+      "source": "XComMapCleaner",
+      "title": "Kill Lights Touching Volume",
+      "inputs": ["In"],
+      "outputs": ["Out"],
+      "links": {
+        "Target": {"type": "object", "member": "Targets"}
+      },
+      "members": {
+        "VolumeName": {"type": "object", "default": null, "class": "Volume"},
+        "ActorFilter": {"type": "name", "default": ""},
+        "VolumeCollisionType": {"type": "enum", "default": "Encompasses", "enum": ["Encompasses", "Overlaps"]},
+        "ActorFilterType": {"type": "enum", "default": "FilterByClass", "enum": ["FilterByClass", "FilterByArchetype"]}
+      },
+      "by": {"member": "ActorFilterType", "FilterByClass": "class", "FilterByArchetype": "archetype"},
+      "filter": ["ActorFilter"],
+      "volume": "VolumeName",
+      "touch": {"member": "VolumeCollisionType", "Encompasses": "encompasses", "Overlaps": "overlaps"},
+      "over": "Light",
+      "acts": {"self": true},
+      "values": [],
+      "names": [],
+      "knownEnd": true,
+      "words": "lights-off"
+    },
+    "SeqAct_LoadContent": {
+      "role": "latent",
+      "source": "XComUDK",
+      "title": "Load Content",
+      "inputs": ["In"],
+      "outputs": ["Out"],
+      "links": {
+        "Target": {"type": "object", "member": "Targets"},
+        "LoadedObject": {"type": "object", "member": "RetLoadedObject", "writes": true}
+      },
+      "members": {
+        "ContentName": {"type": "string", "default": ""}
+      },
+      "words": "load-content"
+    },
+    "SeqAct_LoadDynamicObjectSettings": {
+      "role": "flow",
+      "source": "XComUDK",
+      "title": "Load Dynamic Object Settings",
+      "inputs": ["In"],
+      "outputs": ["Out"],
+      "links": {
+        "HideMeld": {"type": "bool", "member": "bHideMeld", "writes": true},
+        "HideBomb": {"type": "bool", "member": "bHideBomb", "writes": true},
+        "HideBombNodes": {"type": "bool", "member": "bHideBombNodes", "writes": true}
+      },
+      "members": {},
+      "reads": "config DynamicObjects: bHideMeld, bHideBomb, bHideBombNodes (each true by default)",
+      "words": "read-config"
+    },
+    "SeqAct_Log": {
+      "role": "flow",
+      "source": "Engine",
+      "native": true,
+      "title": "Log",
+      "inputs": ["In"],
+      "outputs": ["Out"],
+      "links": {
+        "String": {"type": "string"},
+        "Float": {"type": "float"},
+        "Bool": {"type": "bool"},
+        "Object": {"type": "object"},
+        "Int": {"type": "int"},
+        "Target": {"type": "object", "member": "Targets"},
+        "Obj List": {"type": "objects"}
+      },
+      "members": {
+        "bOutputToScreen": {"type": "bool", "default": true},
+        "bIncludeObjComment": {"type": "bool", "default": true},
+        "TargetDuration": {"type": "float", "default": -1.0}
+      },
+      "words": "log"
+    },
+    "SeqAct_MultiLevelStreaming": {
+      "role": "latent",
+      "source": "Engine",
+      "native": true,
+      "title": "Stream Levels",
+      "inputs": ["Load", "Unload"],
+      "outputs": ["Finished"],
+      "links": {},
+      "members": {
+        "bUnloadAllOtherLevels": {"type": "bool", "default": false},
+        "bMakeVisibleAfterLoad": {"type": "bool", "default": true},
+        "bShouldBlockOnLoad": {"type": "bool", "default": false}
+      },
+      "words": "stream-levels"
+    },
+    "SeqAct_PropagateTintToChildren": {
+      "role": "action",
+      "source": "XComUDK",
+      "title": "Propagate Tint To Children",
+      "inputs": ["In"],
+      "outputs": ["Out"],
+      "links": {
+        "Target": {"type": "object", "member": "Targets"}
+      },
+      "members": {},
+      "by": "all",
+      "filter": [],
+      "over": "XComDestructibleActor",
+      "acts": {"self": true},
+      "values": [],
+      "names": [],
+      "knownEnd": true,
+      "words": "tint-children"
+    },
+    "SeqAct_RemoveActor": {
+      "role": "action",
+      "source": "XComGame",
+      "title": "Remove Actor",
+      "inputs": ["In"],
+      "outputs": ["Out"],
+      "links": {
+        "Target Actor": {"type": "object", "member": "TargetActor"}
+      },
+      "members": {
+        "TargetActor": {"type": "object", "default": null, "class": "Actor"},
+        "Tag": {"type": "name", "default": ""}
+      },
+      "acts": {"link": "Target Actor", "member": "TargetActor", "else": {"by": "tag", "filter": ["Tag"], "over": "Actor"}},
+      "values": ["Tag"],
+      "names": [],
+      "knownEnd": true,
+      "words": "remove"
+    },
+    "SeqAct_RemoveActorsByArchetype": {
+      "role": "action",
+      "source": "XComMapCleaner",
+      "title": "RemoveActorsByArchetype",
+      "inputs": ["In"],
+      "outputs": ["Out"],
+      "links": {
+        "Target": {"type": "object", "member": "Targets"}
+      },
+      "members": {
+        "ArchetypeName": {"type": "name", "default": ""}
+      },
+      "by": "archetype",
+      "filter": ["ArchetypeName"],
+      "over": "Actor",
+      "acts": {"self": true},
+      "values": [],
+      "names": [],
+      "knownEnd": true,
+      "words": "remove"
+    },
+    "SeqAct_RemoveActorsTouchingVolume": {
+      "role": "action",
+      "source": "XComMapCleaner",
+      "title": "RemoveActorsTouchingVolume",
+      "inputs": ["In"],
+      "outputs": ["Out"],
+      "links": {
+        "Target": {"type": "object", "member": "Targets"}
+      },
+      "members": {
+        "VolumeName": {"type": "object", "default": null, "class": "Volume"},
+        "ActorFilter": {"type": "name", "default": ""},
+        "VolumeCollisionType": {"type": "enum", "default": "Encompasses", "enum": ["Encompasses", "Overlaps"]},
+        "ActorFilterType": {"type": "enum", "default": "FilterByClass", "enum": ["FilterByClass", "FilterByArchetype"]}
+      },
+      "by": {"member": "ActorFilterType", "FilterByClass": "class", "FilterByArchetype": "archetype"},
+      "filter": ["ActorFilter"],
+      "volume": "VolumeName",
+      "touch": {"member": "VolumeCollisionType", "Encompasses": "encompasses", "Overlaps": "overlaps"},
+      "over": "Actor",
+      "acts": {"self": true},
+      "values": [],
+      "names": [],
+      "knownEnd": true,
+      "words": "remove"
+    },
+    "SeqAct_RemoveAllActors": {
+      "role": "action",
+      "source": "XComMapCleaner",
+      "title": "Remove All Actors",
+      "inputs": ["In"],
+      "outputs": ["Out"],
+      "links": {},
+      "members": {
+        "ActorFilter": {"type": "name", "default": ""},
+        "ActorFilterType": {"type": "enum", "default": "FilterByClass", "enum": ["FilterByClass", "FilterByArchetype", "FilterByLayer", "FilterByTag"]}
+      },
+      "by": {"member": "ActorFilterType", "FilterByClass": "class", "FilterByArchetype": "archetype", "FilterByLayer": "layer", "FilterByTag": "tag"},
+      "filter": ["ActorFilter"],
+      "over": "Actor",
+      "acts": {"self": true},
+      "values": [],
+      "names": [],
+      "knownEnd": true,
+      "words": "remove"
+    },
+    "SeqAct_RemoveCollectables": {
+      "role": "action",
+      "source": "XComMapCleaner",
+      "title": "RemoveCollectables",
+      "inputs": ["In"],
+      "outputs": ["Out"],
+      "links": {
+        "Target": {"type": "object", "member": "Targets"}
+      },
+      "members": {
+        "CollectibleType": {"type": "enum", "default": "eItem_NONE"}
+      },
+      "by": "collectible",
+      "filter": ["CollectibleType"],
+      "over": "XComCollectible",
+      "acts": {"self": true},
+      "values": [],
+      "names": [],
+      "knownEnd": true,
+      "words": "remove"
+    },
+    "SeqAct_RepairFracturedMesh": {
+      "role": "action",
+      "source": "XComMapCleaner",
+      "title": "Repair Fractured Mesh",
+      "inputs": ["In"],
+      "outputs": ["Out"],
+      "links": {
+        "Target": {"type": "object", "member": "Target"}
+      },
+      "members": {
+        "Target": {"type": "object", "default": null, "class": "XComFracLevelActor"}
+      },
+      "acts": {"link": "Target", "member": "Target", "classes": ["XComFracLevelActor"]},
+      "values": [],
+      "names": [],
+      "knownEnd": true,
+      "words": "repair"
+    },
+    "SeqAct_ReplaceActorMesh": {
+      "role": "action",
+      "source": "XComUDK",
+      "title": "Replace Actor Mesh",
+      "inputs": ["In"],
+      "outputs": ["Out"],
+      "links": {
+        "Actor": {"type": "object", "member": "Target"}
+      },
+      "members": {
+        "Target": {"type": "object", "default": null, "class": "XComDestructibleActor"},
+        "PathToMesh": {"type": "string", "default": ""}
+      },
+      "acts": {"link": "Actor", "member": "Target", "classes": ["XComDestructibleActor"]},
+      "values": ["PathToMesh"],
+      "names": [],
+      "knownEnd": true,
+      "words": "swap-mesh"
+    },
+    "SeqAct_ReplaceMesh": {
+      "role": "action",
+      "source": "XComMapCleaner",
+      "title": "ReplaceMeshAll",
+      "inputs": ["In"],
+      "outputs": ["Out"],
+      "links": {
+        "Target": {"type": "object", "member": "Targets"}
+      },
+      "members": {
+        "ArchetypeName": {"type": "string", "default": ""},
+        "PathToMesh": {"type": "string", "default": ""}
+      },
+      "by": "archetype",
+      "filter": ["ArchetypeName"],
+      "over": "XComDestructibleActor",
+      "acts": {"self": true},
+      "values": ["PathToMesh"],
+      "names": [],
+      "knownEnd": true,
+      "words": "swap-mesh"
+    },
+    "SeqAct_SetCollision": {
+      "role": "action",
+      "source": "XComUDK",
+      "title": "Set Collision",
+      "inputs": ["In"],
+      "outputs": ["Out"],
+      "links": {
+        "Target": {"type": "object", "member": "Target"}
+      },
+      "members": {
+        "bCanStepUpOn": {"type": "enum", "default": "UNCHANGED", "enum": ["UNCHANGED", "SET_FALSE", "SET_TRUE"]},
+        "bCollideComplex": {"type": "enum", "default": "UNCHANGED", "enum": ["UNCHANGED", "SET_FALSE", "SET_TRUE"]},
+        "bNoEncroachCheck": {"type": "enum", "default": "UNCHANGED", "enum": ["UNCHANGED", "SET_FALSE", "SET_TRUE"]},
+        "bPhysRigidBodyOutOfWorldCheck": {"type": "enum", "default": "UNCHANGED", "enum": ["UNCHANGED", "SET_FALSE", "SET_TRUE"]},
+        "bPathColliding": {"type": "enum", "default": "UNCHANGED", "enum": ["UNCHANGED", "SET_FALSE", "SET_TRUE"]},
+        "Target": {"type": "object", "default": null, "class": "Actor"}
+      },
+      "acts": {"link": "Target", "member": "Target"},
+      "values": ["bCanStepUpOn", "bCollideComplex", "bNoEncroachCheck", "bPhysRigidBodyOutOfWorldCheck", "bPathColliding"],
+      "names": [],
+      "knownEnd": true,
+      "words": "collision-flags"
+    },
+    "SeqAct_SetCover": {
+      "role": "action",
+      "source": "XComUDK",
+      "title": "Set Cover",
+      "inputs": ["In"],
+      "outputs": ["Out"],
+      "links": {
+        "Target": {"type": "object", "member": "Target"}
+      },
+      "members": {
+        "CoverForceFlag": {"type": "enum", "default": "UNCHANGED", "enum": ["UNCHANGED", "SET_DEFAULT", "SET_HIGH", "SET_LOW"]},
+        "CoverIgnoreFlag": {"type": "enum", "default": "UNCHANGED", "enum": ["UNCHANGED", "SET_DEFAULT", "SET_HIGH", "SET_LOW"]},
+        "bAlwaysConsiderForCover": {"type": "enum", "default": "UNCHANGED", "enum": ["UNCHANGED", "SET_FALSE", "SET_TRUE"]},
+        "bIgnoreForCover": {"type": "enum", "default": "UNCHANGED", "enum": ["UNCHANGED", "SET_FALSE", "SET_TRUE"]},
+        "bCanClimbOver": {"type": "enum", "default": "UNCHANGED", "enum": ["UNCHANGED", "SET_FALSE", "SET_TRUE"]},
+        "bCanClimbOnto": {"type": "enum", "default": "UNCHANGED", "enum": ["UNCHANGED", "SET_FALSE", "SET_TRUE"]},
+        "bCanStepUpOn": {"type": "enum", "default": "UNCHANGED", "enum": ["UNCHANGED", "SET_FALSE", "SET_TRUE"]},
+        "bBlockUnitVisibility": {"type": "enum", "default": "UNCHANGED", "enum": ["UNCHANGED", "SET_FALSE", "SET_TRUE"]},
+        "bPathColliding": {"type": "enum", "default": "UNCHANGED", "enum": ["UNCHANGED", "SET_FALSE", "SET_TRUE"]},
+        "Target": {"type": "object", "default": null, "class": "Actor"}
+      },
+      "acts": {"link": "Target", "member": "Target", "classes": ["XComLevelActor", "XComFracLevelActor"]},
+      "values": ["CoverForceFlag", "CoverIgnoreFlag", "bAlwaysConsiderForCover", "bIgnoreForCover", "bCanClimbOver", "bCanClimbOnto", "bCanStepUpOn", "bBlockUnitVisibility", "bPathColliding"],
+      "names": [],
+      "knownEnd": true,
+      "words": "cover-flags"
+    },
+    "SeqAct_SetCursorHide": {
+      "role": "action",
+      "source": "XComUDK",
+      "title": "Set HideableWhenBlockingObjectOfInterest",
+      "inputs": ["In"],
+      "outputs": ["Out"],
+      "links": {
+        "Target": {"type": "object", "member": "Target"},
+        "Hiding Partner": {"type": "object", "member": "HidingPartner"}
+      },
+      "members": {
+        "HideableWhenBlockingObjectOfInterest": {"type": "enum", "default": "UNCHANGED", "enum": ["UNCHANGED", "SET_FALSE", "SET_TRUE"]},
+        "bIgnoreFor3DCursorCollision": {"type": "enum", "default": "UNCHANGED", "enum": ["UNCHANGED", "SET_FALSE", "SET_TRUE"]},
+        "bChangeHidingPartner": {"type": "bool", "default": false},
+        "HidingPartner": {"type": "object", "default": null, "class": "Actor"},
+        "Target": {"type": "object", "default": null, "class": "Actor"}
+      },
+      "acts": {"link": "Target", "member": "Target", "classes": ["XComLevelActor", "XComFracLevelActor"]},
+      "values": ["HideableWhenBlockingObjectOfInterest", "bIgnoreFor3DCursorCollision", "bChangeHidingPartner", "HidingPartner"],
+      "names": ["HidingPartner"],
+      "knownEnd": true,
+      "words": "cutaway-flags"
+    },
+    "SeqAct_SetLOSBlocking": {
+      "role": "action",
+      "source": "XComUDK",
+      "title": "Set LOS Blocking",
+      "inputs": ["In"],
+      "outputs": ["Out"],
+      "links": {
+        "XComLevelActor": {"type": "object", "member": "Target"}
+      },
+      "members": {
+        "Target": {"type": "object", "default": null, "class": "Actor"},
+        "bBlockUnitVisibility": {"type": "bool", "default": false}
+      },
+      "acts": {"link": "XComLevelActor", "member": "Target", "classes": ["XComLevelActor", "XComFracLevelActor"]},
+      "values": ["bBlockUnitVisibility"],
+      "names": [],
+      "knownEnd": true,
+      "words": "sight-off",
+      "wordsBy": {"member": "bBlockUnitVisibility", "true": "sight-on", "false": "sight-off"}
+    },
+    "SeqAct_SetLocation": {
+      "role": "action",
+      "source": "Engine",
+      "native": true,
+      "title": "Set Actor Location",
+      "inputs": ["In"],
+      "outputs": ["Out"],
+      "links": {
+        "Location": {"type": "vector"},
+        "Rotation": {"type": "vector"},
+        "Target": {"type": "object", "member": "Target"}
+      },
+      "members": {
+        "bSetLocation": {"type": "bool", "default": true},
+        "LocationValue": {"type": "vector", "default": [0.0, 0.0, 0.0]},
+        "bSetRotation": {"type": "bool", "default": true},
+        "RotationValue": {"type": "rotator", "default": [0, 0, 0]},
+        "Target": {"type": "object", "default": null}
+      },
+      "acts": {"link": "Target", "member": "Target"},
+      "values": ["bSetLocation", "LocationValue", "bSetRotation", "RotationValue"],
+      "valueLinks": ["Location", "Rotation"],
+      "names": [],
+      "knownEnd": true,
+      "words": "move"
+    },
+    "SeqAct_SetScale3D": {
+      "role": "action",
+      "source": "XComUDK",
+      "title": "Set Scale3D",
+      "inputs": ["In"],
+      "outputs": ["Out"],
+      "links": {
+        "Actor": {"type": "object", "member": "Target"}
+      },
+      "members": {
+        "Target": {"type": "object", "default": null, "class": "Actor"},
+        "DrawScale3D": {"type": "vector", "default": [0.0, 0.0, 0.0]}
+      },
+      "acts": {"link": "Actor", "member": "Target"},
+      "values": ["DrawScale3D"],
+      "names": [],
+      "knownEnd": true,
+      "words": "scale"
+    },
+    "SeqAct_SetTint": {
+      "role": "action",
+      "source": "XComUDK",
+      "title": "Set Tint Color",
+      "inputs": ["In"],
+      "outputs": ["Out"],
+      "links": {
+        "Target": {"type": "object", "member": "Target"},
+        "R": {"type": "float", "member": "R"},
+        "G": {"type": "float", "member": "G"},
+        "B": {"type": "float", "member": "B"}
+      },
+      "members": {
+        "Target": {"type": "object", "default": null, "class": "Actor"},
+        "R": {"type": "float", "default": 0.0},
+        "G": {"type": "float", "default": 0.0},
+        "B": {"type": "float", "default": 0.0}
+      },
+      "acts": {"link": "Target", "member": "Target", "classes": ["XComLevelActor", "XComFracLevelActor"]},
+      "values": ["R", "G", "B"],
+      "valueLinks": ["R", "G", "B"],
+      "names": [],
+      "knownEnd": true,
+      "words": "tint"
+    },
+    "SeqAct_SetVectorComponents": {
+      "role": "flow",
+      "source": "Engine",
+      "native": true,
+      "title": "Set Vector Components",
+      "inputs": ["In"],
+      "outputs": ["Out"],
+      "links": {
+        "Output Vector": {"type": "vector", "member": "OutVector", "writes": true},
+        "X": {"type": "float", "member": "X"},
+        "Y": {"type": "float", "member": "Y"},
+        "Z": {"type": "float", "member": "Z"}
+      },
+      "members": {},
+      "words": "vector-join"
+    },
+    "SeqAct_SetXComLevelActorOptions": {
+      "role": "action",
+      "source": "XComUDK",
+      "title": "Set XComLevelActor Options",
+      "inputs": ["In"],
+      "outputs": ["Out"],
+      "links": {
+        "Target": {"type": "object", "member": "Target"}
+      },
+      "members": {
+        "HideableWhenBlockingObjectOfInterest": {"type": "enum", "default": "UNCHANGED", "enum": ["UNCHANGED", "SET_FALSE", "SET_TRUE"]},
+        "bIgnoreFor3DCursorCollision": {"type": "enum", "default": "UNCHANGED", "enum": ["UNCHANGED", "SET_FALSE", "SET_TRUE"]},
+        "TintColor": {"type": "color", "default": [0.0, 0.0, 0.0, 1.0]},
+        "Target": {"type": "object", "default": null, "class": "XComLevelActor"}
+      },
+      "acts": {"link": "Target", "member": "Target", "classes": ["XComLevelActor"]},
+      "values": ["HideableWhenBlockingObjectOfInterest", "bIgnoreFor3DCursorCollision", "TintColor"],
+      "names": [],
+      "knownEnd": true,
+      "words": "cutaway-flags-tint"
+    },
+    "SeqAct_ToggleHide": {
+      "role": "action",
+      "source": "XComUDK",
+      "title": "Toggle Hidden",
+      "inputs": ["In"],
+      "outputs": ["Out"],
+      "links": {
+        "Actor": {"type": "object", "member": "Target"}
+      },
+      "members": {
+        "Hidden": {"type": "bool", "default": false},
+        "Target": {"type": "object", "default": null, "class": "Actor"}
+      },
+      "acts": {"link": "Actor", "member": "Target"},
+      "values": ["Hidden"],
+      "names": [],
+      "knownEnd": true,
+      "words": "hide",
+      "wordsBy": {"member": "Hidden", "true": "hide", "false": "show"}
+    },
+    "SeqAct_WaitForBattleRunning": {
+      "role": "latent",
+      "source": "XComGame",
+      "title": "Wait for Battle Running",
+      "inputs": ["Wait", "Abort"],
+      "outputs": ["Finished", "Aborted"],
+      "links": {},
+      "members": {
+        "bNot": {"type": "bool", "default": false}
+      },
+      "words": "wait-for-battle"
+    },
+    "SeqCond_ActorFilter": {
+      "role": "condition",
+      "source": "XComUDK",
+      "title": "Actor Filter",
+      "inputs": ["In"],
+      "outputs": ["True", "False"],
+      "links": {
+        "Actor": {"type": "object", "member": "curActor"}
+      },
+      "members": {
+        "VolumeName": {"type": "object", "default": null, "class": "Volume"},
+        "ClassFilter": {"type": "name", "default": ""},
+        "ArchetypeFilter": {"type": "name", "default": ""},
+        "LayerFilter": {"type": "name", "default": ""},
+        "TagFilter": {"type": "name", "default": ""},
+        "VolumeCollisionType": {"type": "enum", "default": "Encompasses", "enum": ["Encompasses", "Overlaps"]}
+      },
+      "words": "test-actor"
+    },
+    "SeqCond_CompareBool": {
+      "role": "condition",
+      "source": "Engine",
+      "native": true,
+      "title": "Compare Bool",
+      "inputs": ["In"],
+      "outputs": ["True", "False"],
+      "links": {
+        "Bool": {"type": "bool"},
+        "Result": {"type": "bool", "member": "bResult", "writes": true}
+      },
+      "members": {},
+      "words": "compare"
+    },
+    "SeqCond_SWOption": {
+      "role": "condition",
+      "source": "XComUDK",
+      "title": "Second Wave Option",
+      "inputs": ["In"],
+      "outputs": ["True", "False"],
+      "links": {
+        "Target": {"type": "object", "member": "Targets"}
+      },
+      "members": {
+        "OptionIndex": {"type": "int", "default": 0}
+      },
+      "reads": "the campaign's second wave option OptionIndex",
+      "words": "second-wave-option"
+    },
+    "SeqEvent_LevelLoaded": {
+      "role": "event",
+      "source": "Engine",
+      "native": true,
+      "title": "Level Loaded",
+      "inputs": [],
+      "outputs": ["Loaded and Visible", "Beginning of Level", "Level Reset"],
+      "links": {},
+      "members": {},
+      "words": "level-loaded"
+    },
+    "SeqEvent_RemoteEvent": {
+      "role": "event",
+      "source": "Engine",
+      "native": true,
+      "title": "Remote Event",
+      "inputs": [],
+      "outputs": ["Out"],
+      "links": {
+        "Instigator": {"type": "object", "writes": true}
+      },
+      "members": {
+        "EventName": {"type": "name", "default": "DefaultEvent"}
+      },
+      "words": "remote-event"
+    },
+    "SeqEvent_VisiblePointSighted": {
+      "role": "event",
+      "source": "XComUDK",
+      "title": "VisiblePointSighted",
+      "inputs": [],
+      "outputs": ["Out"],
+      "links": {
+        "Instigator": {"type": "object", "writes": true},
+        "VisiblePoint": {"type": "object", "member": "VisiblePoint", "writes": true}
+      },
+      "members": {},
+      "words": "sight-point-seen"
+    }
+  }
+}
