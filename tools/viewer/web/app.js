@@ -98,7 +98,7 @@ import { createPieceStatus } from './piece_status.js';
 import { holdModals, releaseAfterChange } from './modal.js';
 import { ask, call, sendPng } from './api.js';
 import { isFree } from './made_free.js';
-import { postedMeshes } from './made_shells.js';
+import { postedMeshes, waitingWords } from './made_shells.js';
 import { moveWords, typedStep } from './snap_steps.js';
 import { recall, remember } from './storage.js';
 import { segButton, segmented } from './dom_words.js';
@@ -201,7 +201,8 @@ const cutMaterials = new Map();
 const helperMaterial = new THREE.MeshBasicMaterial({color:0x59d5df,wireframe:true,transparent:true,opacity:0.65,depthWrite:false});
 const textureLoader = new THREE.TextureLoader();
 // (a made shape's mesh is asked for by POST, its numbers the body: made_shells.js)
-const gltfLoader = postedMeshes(new GLTFLoader(), () => data.meshes);
+// (made shapes the server is making are said on the loading overlay: they hold an opening's count of pieces still)
+const gltfLoader = postedMeshes(new GLTFLoader(), () => data.meshes, (...now) => loadingWait(waitingWords(...now)));
 // (A streamed piece, isStream, the original a piece is, fromOf, and a map's own piece's key in a project, sourceKey:
 // piece_records.js.)
 // The looks made walls, slabs and ground shapes can take (custom geometry plan, M4: looks.js), read once; a project
@@ -266,7 +267,7 @@ const { assemblyOf, foreignAssemblies, useMapFamilies } = createMapFamilies({
 // The loading overlay (loading.js): its message, bar and detail line, an opening document's steps on it, and a
 // JSON file read with its progress; made early, since the document session, the prefab builder's and the scene's
 // pieces show it (nothing of it runs as the page loads).
-const { fetchJson, loadingState, openingProgress } = createLoading({
+const { fetchJson, loadingState, loadingWait, openingProgress } = createLoading({
   $ });
 // The selection's group as a chip beside its name; groupPanel keeps it up to date. (The selection, selection.js,
 // puts it in the piece panel; both it and the groups are given it.)

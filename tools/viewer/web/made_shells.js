@@ -209,12 +209,30 @@ export function shellWords(shell) {
 
 /** The page's glTF loader with made shapes' meshes loaded by POST: a mesh record whose address is a made shape's
  * (`post` its body) is fetched with its numbers as the request's body, its bytes parsed by the loader, and its record's
- * bounds made its mesh's own. `meshes`: () => the scene's meshes. Returns the loader. */
-export function postedMeshes(loader, meshes) {
+ * bounds made its mesh's own. `meshes`: () => the scene's meshes. `waiting` (optional) is told what is waited for,
+ * (left, total, seconds): the shapes asked for and not yet come, of how many asked for since none was waited for, and
+ * the seconds since then; at each one asked for or come, once a second between, and (0, total, seconds) when the last
+ * has come. Returns the loader. */
+export function postedMeshes(loader, meshes, waiting = null) {
   const load = loader.loadAsync.bind(loader);
+  let left = 0, total = 0, since = 0, tick = null;
+  const tell = () => waiting?.(left, total, Math.round((Date.now() - since) / 1000));
+  const asked = () => {
+    if (!left) { total = 0; since = Date.now(); if (waiting) tick = setInterval(tell, 1000); }
+    left++; total++; tell();
+  };
+  const come = () => {
+    left--;
+    if (!left) { clearInterval(tick); tick = null; }
+    tell();
+  };
   loader.loadAsync = async (url, ...rest) => {
     const path = String(url);
     if (!path.includes(`${SHELL_URL}#`)) return load(url, ...rest);
+    asked();
+    try { return await posted(path); } finally { come(); }
+  };
+  async function posted(path) {
     const record = Object.values(meshes() ?? {}).find(m => m?.post && path.endsWith(m.url));
     if (!record) throw new Error('a made shape\'s mesh with no numbers to ask for');
     const response = await fetch(SHELL_URL, { method: 'POST', headers: { 'Content-Type': 'application/json' },
@@ -239,6 +257,14 @@ export function postedMeshes(loader, meshes) {
       if (Number.isFinite(box.lo[0])) record.bounds = boundsOf([box.lo[0], box.hi[0], box.lo[1], box.hi[1], box.lo[2], box.hi[2]]);
     } catch { /* (the drawn box stays) */ }
     return gltf;
-  };
+  }
   return loader;
+}
+
+/** What the loading overlay says while made shapes' meshes are waited for (postedMeshes' `waiting`), '' for none. */
+export function waitingWords(left, total, seconds) {
+  if (!left) return '';
+  const which = total === 1 ? 'a made shape' : left === total ? `${total} made shapes` : `${left} of ${total} made shapes`;
+  return `Waiting for the editor to make ${which} from ${left === 1 ? 'its' : 'their'} numbers · ${seconds} s`
+    + (seconds >= 5 ? ' · a shape is made once, then kept' : '');
 }

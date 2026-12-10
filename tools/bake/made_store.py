@@ -8,6 +8,8 @@ a folder too, so a second build of an unchanged shape, or the server after a bui
   facts    [the whole's box, its meshes' boxes or None]: what the compile reads (made_shell._facts)
   faces    (the polygons, their charts, the meshes they are shared out into or None): made_shell._made
   solids   its collision elements: made_shell._solids
+  page     the mesh file the editor's server gives the page for it (tools/viewer/generated.py Meshes.shell, which
+           adds the digest of its own code to the numbers): a server started again reads it and makes no mesh
 
 The faces are kept rather than the built meshes: a mesh is built on its donor's template, which the numbers do not
 name, and the three readers (compile, map edit, server) all start from the faces.
@@ -40,7 +42,7 @@ ENV = 'XCOM_MADE_SHAPES'
 FOLDER = '.made-shapes'     # the store's folder in the viewer cache, as the Build and the editor's server name it
 CAP = 1 << 30               # the folder's most bytes (1 GiB): past it the entries read longest ago go, to CAP * 3/4
 FORMAT = 1
-KINDS = ('facts', 'faces', 'solids')
+KINDS = ('facts', 'faces', 'solids', 'page')
 MAGIC = b'XMSHAPE1'
 HEADER = struct.Struct('<8s8s32sQI')    # magic, kind, name, payload length, payload CRC-32
 STALE_TEMP = 3600.0         # a temporary file this many seconds old is a writer's that stopped: prune removes it

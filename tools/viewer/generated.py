@@ -52,6 +52,7 @@ import ground as ground_shapes  # noqa: E402
 import looks  # noqa: E402
 import made_blasts  # noqa: E402
 import made_shell  # noqa: E402
+import made_store  # noqa: E402
 import made_split  # noqa: E402
 from mesh import write_glb  # noqa: E402
 import wall_profile  # noqa: E402
@@ -396,6 +397,17 @@ class _Bytes:
         self.data = data
 
 
+# The files that decide a made shape's mesh file beyond its generator's (made_store.SOURCES): this module (the meshes
+# joined, the fragments left out) and the mesh writer. Relative to tools.
+PAGE_SOURCES = ('viewer/generated.py', 'viewer/mesh.py')
+
+
+def page_key(key):
+    """What a made shape's mesh file is kept under in the store (made_store 'page'): the digest of PAGE_SOURCES and
+    the mesh's key, so a change to this module or the writer never serves an old file."""
+    return made_store.code_digest(HERE.parent, PAGE_SOURCES).hex() + '|' + key
+
+
 class Meshes:
     """The made walls' and slabs' mesh files, by their numbers."""
 
@@ -406,6 +418,7 @@ class Meshes:
         self.slow_kept = OrderedDict()      # the meshes that took SLOW or more to make (made)
         self.piece_kept = OrderedDict()     # (maker, a piece's numbers) -> its build (piece)
         self.lock = threading.Lock()
+        self.shell_turn = threading.Lock()  # one made shape made at a time (shell)
 
     def kept_mesh(self, key):
         """The mesh kept under `key` (quick or slow), now the most lately used of its kind; None where none is."""
@@ -415,6 +428,12 @@ class Meshes:
                     store.move_to_end(key)
                     return store[key]
         return None
+
+    def keep_slow(self, key, data):
+        """`data` kept among the slow meshes, the most lately used SLOW_BYTES of them (the lock held)."""
+        self.slow_kept[key] = data
+        while len(self.slow_kept) > 1 and sum(len(d) for d in self.slow_kept.values()) > self.slow_bytes:
+            self.slow_kept.popitem(last=False)
 
     def piece(self, build, numbers):
         """build(numbers), kept (PIECES_KEPT): a long or tall made wall is cut into pieces, and the page asks for the
@@ -499,9 +518,27 @@ class Meshes:
         kept = self.kept_mesh(key)
         if kept is not None:
             return kept
-        # (a shape too large for one mesh is drawn as all the meshes the Build makes of it: made_shell.build_all)
-        return self.made(key, lambda: [(out, (0.0, 0.0, 0.0), []) for out in made_shell.build_all(numbers)],
-                         len(numbers['skins']), 'made shape')
+        # Its mesh file as this code made it before, kept on disk (made_store 'page'; with no store folder nothing is
+        # read or written): a server started again reads it rather than build the shape's meshes from its kept faces
+        # (a ground shape of 56,000 faces: 3 s to build, 0.1 s to read).
+        stored = page_key(key)
+        kept = made_store.read('page', stored)
+        if isinstance(kept, bytes):
+            with self.lock:
+                self.keep_slow(key, kept)
+            return kept
+        # One shape is made at a time: a page asks for a project's every shape at once, each request on a thread of
+        # its own, and pure Python made together takes turns at every step (a project's twelve shapes, three of them
+        # ground of 50,000 faces: 88 s one after another, 200 s together).
+        with self.shell_turn:
+            kept = self.kept_mesh(key)      # (asked for twice: made by the request before this one)
+            if kept is not None:
+                return kept
+            # (a shape too large for one mesh is drawn as all the meshes the Build makes of it: made_shell.build_all)
+            data = self.made(key, lambda: [(out, (0.0, 0.0, 0.0), []) for out in made_shell.build_all(numbers)],
+                             len(numbers['skins']), 'made shape')
+        made_store.write('page', stored, data)
+        return data
 
     def ground_corners(self, text):
         """A rock's points and corners (ground.rock_corners) for the editor's blue dots: {points: [[x, y, z]],
@@ -532,9 +569,7 @@ class Meshes:
             if took >= self.slow:
                 # (a long made shape took half a minute to make: a project of 83 made pieces, ten of them such
                 # shapes, pushed every one out of the last CACHE_SIZE and made them all again at each opening)
-                self.slow_kept[key] = sink.data
-                while len(self.slow_kept) > 1 and sum(len(d) for d in self.slow_kept.values()) > self.slow_bytes:
-                    self.slow_kept.popitem(last=False)
+                self.keep_slow(key, sink.data)
             else:
                 self.kept[key] = sink.data
                 while len(self.kept) > self.size:

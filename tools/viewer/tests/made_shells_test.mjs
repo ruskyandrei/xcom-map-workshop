@@ -2,7 +2,7 @@
 // lacks of them, its words, and the loader that asks for its mesh by POST.
 import assert from 'node:assert/strict';
 import { boundsOf, inChunks, isShellDeck, madeShellShape, MATERIALS_MOST, postedMeshes, shellBox, shellKey, shellUrl,
-         shellWords, skinMaterials, skinsWanted, stableJson } from '../web/made_shells.js';
+         shellWords, skinMaterials, skinsWanted, stableJson, waitingWords } from '../web/made_shells.js';
 
 const skin = material => ({ look: { mesh: 'Pkg.Donor', material }, map: { repeat: 256 } });
 const shell = {
@@ -136,5 +136,33 @@ await loader.loadAsync(meshes[shape.mesh].url);
 assert.deepEqual(asked, [['/generated/shell.glb', 'POST', { shell }]]);
 // (its bounds become its mesh's own: the page's x, z and y are the game's x, y and z)
 assert.deepEqual(meshes[shape.mesh].bounds, boundsOf([0, 10, 0, 20, 0, 30]));
+
+// what is waited for is told: at each shape asked for and come, none left when the last has come (a failed one too),
+// and a mesh that is no made shape's is not counted
+const told = [], gates = [];
+globalThis.fetch = async () => { const nth = gates.length; await new Promise(go => gates.push(go)); return { ok: nth !== 1, status: 400, json: async () => ({ error: 'no' }), arrayBuffer: async () => new ArrayBuffer(4) }; };
+const watched = { loadAsync: async url => `loaded ${url}`, parseAsync: async () => ({ scene: { traverse: () => {} } }) };
+postedMeshes(watched, () => meshes, (left, total) => told.push([left, total]));
+await watched.loadAsync('/cache/mesh-1.glb');
+assert.deepEqual(told, []);
+const both = [watched.loadAsync(meshes[shape.mesh].url), watched.loadAsync(meshes[shape.mesh].url).catch(e => e.message)];
+await new Promise(go => setTimeout(go, 0));
+assert.deepEqual(told, [[1, 1], [2, 2]]);
+gates[0]();
+await both[0];
+assert.deepEqual(told.at(-1), [1, 2]);
+gates[1]();
+assert.equal(await both[1], 'no');
+assert.deepEqual(told.at(-1), [0, 2]);
+// (the next one asked for starts a new count)
+const again = watched.loadAsync(meshes[shape.mesh].url);
+await new Promise(go => setTimeout(go, 0));
+assert.deepEqual(told.at(-1), [1, 1]);
+gates[2](); await again;
+assert.deepEqual(told.at(-1), [0, 1]);
+assert.equal(waitingWords(0, 12, 40), '');
+assert.equal(waitingWords(1, 1, 2), 'Waiting for the editor to make a made shape from its numbers · 2 s');
+assert.equal(waitingWords(12, 12, 0), 'Waiting for the editor to make 12 made shapes from their numbers · 0 s');
+assert.equal(waitingWords(3, 12, 41), 'Waiting for the editor to make 3 of 12 made shapes from their numbers · 41 s · a shape is made once, then kept');
 
 console.log('made shells: keys, boxes, materials, words and the POST loader agree');

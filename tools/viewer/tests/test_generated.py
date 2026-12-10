@@ -410,6 +410,28 @@ class Shells(unittest.TestCase):
         # (the same numbers in another order are one file)
         self.assertIs(meshes.shell(dict(parts=SHELL['parts'], skins=SHELL['skins'])), meshes.shell(SHELL))
 
+    def test_a_made_shapes_mesh_file_is_kept_on_disk(self):
+        # (a server started again reads the file it made before: nothing is built)
+        import os
+        import tempfile
+        from unittest import mock
+        with tempfile.TemporaryDirectory() as store, mock.patch.dict(os.environ, {generated.made_store.ENV: store}):
+            first = generated.Meshes().shell(SHELL)
+            self.assertEqual(sum(n.endswith('.page') for n in os.listdir(store)), 1)
+            with mock.patch.object(generated.made_shell, 'build_all', side_effect=AssertionError('built again')):
+                again = generated.Meshes()
+                self.assertEqual(again.shell(SHELL), first)
+                # (and kept in memory from then on)
+                self.assertIs(again.shell(SHELL), again.shell(SHELL))
+                # a file of other code (this module or the mesh writer changed) is not served
+                with mock.patch.object(generated, 'PAGE_SOURCES', ('viewer/mesh.py',)):
+                    with self.assertRaises(generated.GeneratedError):
+                        generated.Meshes().shell(SHELL)
+        # with no store folder nothing is read or written
+        with mock.patch.dict(os.environ):
+            os.environ.pop(generated.made_store.ENV, None)
+            self.assertEqual(generated.Meshes().shell(SHELL), first)
+
     def test_malformed_numbers_are_refused_with_their_code(self):
         for bad in (None, {}, dict(SHELL, skins=[]), dict(SHELL, parts=[dict(kind='dome')])):
             with self.assertRaises(generated.GeneratedError, msg=bad):

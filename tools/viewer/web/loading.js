@@ -4,7 +4,9 @@
 // layout as a map opens).
 //
 // createLoading takes app.js's `$` when app.js makes it (early: nothing of it runs as the page loads, and the
-// document session, the prefab builder's and the scene's pieces show it); it keeps no state.
+// document session, the prefab builder's and the scene's pieces show it); it keeps what is waited for (loadingWait:
+// made shapes the server is making, which hold the count of pieces still), shown on the detail line while a step has
+// no detail of its own.
 import { plural } from './dom_words.js';
 
 export function createLoading({ $ }) {
@@ -16,11 +18,18 @@ export function createLoading({ $ }) {
     const [from, share, word] = OPENING[phase];
     loadingState(`Opening ${name}: ${word} ${done} of ${plural(total, 'piece')}…`, from + share * (total ? done / total : 1));
   };
+  let wait = '', said = '';
   function loadingState(message, fraction = null, detail = '') {
     $('loadingText').textContent = message;
     $('loadingBar').hidden = fraction == null;
     if (fraction != null) $('loadingBar').firstElementChild.style.width = `${Math.round(100 * Math.min(1, Math.max(0, fraction)))}%`;
-    $('loadingDetail').textContent = detail;
+    said = detail;
+    $('loadingDetail').textContent = [said, wait].filter(Boolean).join(' · ');
+  }
+  // What the opening waits for beside its steps ('' for nothing): said on the detail line until it is taken back.
+  function loadingWait(words) {
+    wait = words;
+    $('loadingDetail').textContent = [said, wait].filter(Boolean).join(' · ');
   }
   // A JSON file read with its progress (onProgress(share) as it arrives; the server sends its length).
   async function fetchJson(url, onProgress) {
@@ -39,5 +48,5 @@ export function createLoading({ $ }) {
     return JSON.parse(new TextDecoder().decode(await new Blob(chunks).arrayBuffer()));
   }
 
-  return { fetchJson, loadingState, openingProgress };
+  return { fetchJson, loadingState, loadingWait, openingProgress };
 }
