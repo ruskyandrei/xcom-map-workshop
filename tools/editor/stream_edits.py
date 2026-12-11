@@ -572,7 +572,8 @@ class StreamEdits:
         the project moves; the map's own landings and their grounded Skyrangers tagged `deleteme` in the variant
         (self.retag, the spec's `retag`), which every EXALT level's script removes as it loads, so that the donor's
         landing is the one that plays (F-328: a note, mission-donor-landing); the map's other actors so tagged (its
-        terror dressing, its fog pods: DONOR_REMOVES) tagged KEPT_TAG, so that they stand as the map has them (the
+        terror dressing, its fog pods: DONOR_REMOVES), and the project's copies of such pieces, which have their
+        source's tag (F-373), tagged KEPT_TAG, so that they stand as the map has them and the project places them (the
         spec's retag's `keep`, F-343: a note, mission-donor-kept); a warning (mission-donor-landing) for a
         kept EXALT mission whose level brings no landing, which would then have none. (A donor's landing with no zone
         is short of the minimum: exalt_needs.)"""
@@ -613,9 +614,10 @@ class StreamEdits:
                     paths.append(a['path'])
         self.retag = sorted(paths)
         self.keep_skip = sorted(landings)
-        self.c.note('mission-donor-kept', "%s: the map's other actors tagged %s (its terror dressing, its fog pods) are "
-                    "tagged %s in the variant, so they stand as the map has them: every EXALT level removes what is "
-                    "tagged so as it loads, the effects placed beside them apart" % (
+        self.c.note('mission-donor-kept', "%s: the map's other actors tagged %s (its terror dressing, its fog pods), "
+                    "and the copies placed of them, are tagged %s in the variant, so they stand as the map has them and "
+                    "as they are placed: every EXALT level removes what is tagged so as it loads, the effects placed "
+                    "beside them apart" % (
                         ', '.join(l for l, _ in brought), ' or '.join(DONOR_REMOVES), KEPT_TAG))
         if self.retag:
             self.c.note('mission-donor-landing', "%s: the map's own landings are tagged deleteme in the variant (%d actors), "

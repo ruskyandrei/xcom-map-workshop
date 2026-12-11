@@ -4120,6 +4120,13 @@ def edits_in_place(st):
             kept = native_spawns.kept(g, p, keep['tags'], keep['tag'], set(keep.get('skip') or ()) | set(st.retag['actors']), st.gone())
             st.retag_record = st.retag_record + [dict(r, tag=keep['tag']) for r in kept]
             print("    the map's actors an EXALT level would remove kept, tagged %s: %d actors" % (keep['tag'], len(kept)))
+            # and the actors the edit adds so tagged: a copy has its source's tag (a copied fog pod, F-373)
+            added = native_spawns.kept_added(g, p, list(st.firsts) + list(st.actors) + list(st.effect_clones)
+                                             + list(st.building_actors) + list((light_result or {}).get('actors') or ()),
+                                             keep['tags'], keep['tag'])
+            st.retag_record = st.retag_record + [dict(r, tag=keep['tag'], added=True) for r in added]
+            if added:
+                print("    the copies an EXALT level would remove kept, tagged %s: %d actors" % (keep['tag'], len(added)))
     # the map's own pieces whose flags change where they stand: after every copy is made from them and the clear
     # has run, so neither a copy nor a piece the clear takes out gets them
     if piece_flags:

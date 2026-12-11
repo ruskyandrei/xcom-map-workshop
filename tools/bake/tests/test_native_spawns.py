@@ -307,6 +307,27 @@ class BarRetagged(unittest.TestCase):
             self.assertFalse(tags & {'deleteme', 'fogpod'})
             self.assertEqual({str(q.effective(q.by_name[x], 'Tag')) for x in paths}, {'deleteme'})
 
+    def test_a_copy_an_exalt_level_would_remove_is_kept(self):
+        """F-373: copies of URB_Bar's fog pod (FogPod from its archetype, FogPod.Archetypes.ARC_FogPod) and of a piece
+        of its terror dressing (an emitter that saves deleteme) tagged anew, as the map's own are; a copied lamp post
+        keeps its tag, and the map's own actors are left to kept."""
+        p = Package(BAR)
+        g = package_grow.Grower(str(BAR))
+        names = ('XComLevelActor_10', 'Emitter_42', 'XComLevelActor_37')
+        clones = [native_copy.clone_actor(g, p, p.by_name[native_copy.PL + n], (0.0, 0.0, 0.0), (0, 0, 0))['actor'] for n in names]
+        self.assertEqual([str(native_spawns.grown_tag(g, p, c)) for c in clones], ['FogPod', 'deleteme', 'XComLevelActor'])
+        own = p.by_name[native_copy.PL + 'XComLevelActor_15']
+        report = native_spawns.kept_added(g, p, clones + [own], ['deleteme', 'FogPod'], 'MapWorkshopKept')
+        self.assertEqual([r['old'] for r in report], ['FogPod', 'deleteme'])
+        native_copy.add_to_level(g, p, clones)
+        with tempfile.TemporaryDirectory() as d:
+            out = Path(d) / Path(BAR).name
+            g.write(str(out))
+            q = Package(out)
+            self.assertEqual([str(q.effective(c, 'Tag')) for c in clones], ['MapWorkshopKept', 'MapWorkshopKept', 'XComLevelActor'])
+            self.assertEqual([r['actor'] for r in report], [q.name(c).split('.')[-1] for c in clones[:2]])
+            self.assertEqual(str(q.effective(own, 'Tag')), 'FogPod')
+
 
 class SpawnValueBytes(unittest.TestCase):
     """The spawns lane's values as bytes (the editor spawns plan, SP6): a bool one byte, a whole number four, the Meld
