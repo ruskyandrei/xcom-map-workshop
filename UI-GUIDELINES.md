@@ -134,8 +134,10 @@ for controls, a new style) writes the pattern here in the same commit.
     it to any angle with Snap off, by the Snap setting's angle with it on (`view_gizmo.js` freeTurn).
   - A part of a Long War patch level (in the Patches view, since 11 December 2026): a hidden cover block or ladder
     takes the pieces' gizmo, Delete and Ctrl+Z, and is never copied, grouped, sized or mirrored, each refusal one
-    sentence in the hint (`patch_rules.js` PATCH_HINTS); a rework area takes a view gizmo that moves it, R and the
-    brackets saying the game reads it unturned, and its white reach handle in place of Size.
+    sentence in the hint (`patch_rules.js` PATCH_HINTS); the buttons that would do it (the rail's Size, the piece
+    panel's Mirror and Save as prefab) are dimmed with that sentence as their tip, still saying it when clicked
+    (`.dim`), so no button that does nothing looks like one that does; a rework area takes a view gizmo that moves it,
+    R and the brackets saying the game reads it unturned, and its white reach handle in place of Size.
   - A thing with no place (a change of a patch level's script, the script as a whole) is switched, never moved: a tick
     in the list and On and Off in its panel, Delete on it picked meaning Off and Ctrl+Z On; G, R and the brackets say
     in the hint that it has no place of its own, and the copy keys that it isn't copied. Nothing is drawn for it but

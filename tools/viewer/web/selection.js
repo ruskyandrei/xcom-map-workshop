@@ -147,8 +147,11 @@ export function createSelection({ $, actorPose, allBuildings, AREA_SHOWN, areaOw
     if (obj.added) text(chips, 'span', 'Added copy', 'chip').title = `A copy of ${short(obj.added.from.actor)}`;
     // a piece of another map (library.js): the Build brings it from its home map
     if (obj.foreign) text(chips, 'span', `From ${obj.foreign.package}`, 'chip').title = foreignNote(obj);
-    // export 15: the map's Kismet names the piece (the compiler's mission-linked: a warning when it is moved or deleted)
-    if (obj.referencedBy?.length && !obj.added) text(chips, 'span', 'Mission script', 'chip warn').title =
+    // export 15: the map's Kismet names the piece (the compiler's mission-linked: a warning when it is moved or deleted).
+    // Not a Long War patch level's part, which its level's own script names: its Long War patch section says which
+    // change does (patches_wiring.js patchBox)
+    const patchPart = isStream(obj) && data.streams?.[obj.stream]?.kind === 'lwr';
+    if (obj.referencedBy?.length && !obj.added && !patchPart) text(chips, 'span', 'Mission script', 'chip warn').title =
       `Named by the map's Kismet (${obj.referencedBy.join('; ')}). Copied, it is an ordinary piece; moved, its `
       + 'mission script acts on the hidden original, not on the copy (the Build warns of it); deleted, the Build takes it '
       + 'out of the script';

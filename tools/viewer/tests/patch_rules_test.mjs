@@ -5,9 +5,9 @@
 // Run: node tools/viewer/tests/patch_rules_test.mjs
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { actorsOf, addedActor, areaAs, areaKey, areaName, areaNeeded, PATCH_HINTS, changeSwitch, changeWords, changesNaming, chooserTargets, commonWords, coverKind, levelOff, levelWords,
-         needs, needWords, nounOf, OFF_WORDS, offWords, partAdds, partChip, partsAs, partsOf, patchEditable, patchLevels, piecesIn, reworkCubes, reworkedBox, stepWords, switchedPatches,
-         targetsOf, tilesUnder, tilesWords, unreworked, WORDS, whoOf, wordsOf } from '../web/patch_rules.js';
+import { actorsOf, addedActor, areaAs, areaKey, areaName, areaNeeded, PATCH_HINTS, changeSwitch, changeWords, changesNaming, chooserAreas, chooserTargets, commonWords, coverKind,
+         footStorey, keptWords, kindsWords, levelOff, levelWords, lowBlock, needs, needWords, nounOf, OFF_WORDS, offWords, partAdds, partChip, partsAs, partsOf, patchEditable,
+         patchLevels, piecesIn, reworkCubes, reworkedBox, stepWords, switchedPatches, targetsOf, tilesUnder, tilesWords, unreworked, WORDS, whoOf, wordsOf } from '../web/patch_rules.js';
 
 const read = path => JSON.parse(readFileSync(new URL(path, import.meta.url), 'utf8'));
 const PL = 'TheWorld.PersistentLevel.';
@@ -174,6 +174,27 @@ adds = partAdds(parts.pieces[0], { full: null, grid }, ['dumpster']);
 assert.deepEqual([adds.kind, adds.words], ['unknown', 'A hidden cover block, 2 × 2 tiles: it gives high cover where it stands.']);
 // no rework area holds it: the game keeps the map's tiles there
 assert.match(partAdds(parts.pieces[1], tiles, [], false).words, /No rework area holds it/);
+// a low block (EXP-137: Police Station's Cover2x4 over a flipped sedan, 96 tall from 12 under the floor) reaches into the
+// storey over its foot; a column counts only where the map leaves the tile at its foot open. The sedan fills its front
+// columns at both storeys and its rear ones at the foot's alone: inside it, as played
+const low = { kind: 'block', cover: null, box: [960, 0, 37, 1344, 96, 133] };      // (four tiles in a row; its foot in storey 0, its middle in 1)
+assert.equal(lowBlock(low), true);
+assert.equal(lowBlock(parts.pieces[0]), false);
+assert.equal(lowBlock({ ...low, cover: 'high' }), false);
+assert.equal(footStorey(low.box, grid), 0);
+assert.deepEqual(tilesUnder(low.box, grid).map(t => t.split(',')[2]), ['1', '1', '1', '1']);
+const sedan = new Set(['10,0,0', '10,0,1', '11,0,0', '11,0,1', '12,0,0', '13,0,0']);
+adds = partAdds(low, { full: sedan, grid }, ['sedan']);
+assert.deepEqual([adds.kind, adds.open, adds.total, adds.words], ['inside', 0, 4, 'Inside the sedan: it adds nothing the sedan does not give.']);
+sedan.delete('13,0,0');
+adds = partAdds(low, { full: sedan, grid }, ['sedan']);
+assert.deepEqual([adds.kind, adds.open, adds.total, adds.words], ['partly', 1, 4, 'Adds cover on 1 of its 4 tiles; the sedan fills the rest.']);
+adds = partAdds({ ...low, cover: 'low' }, { full: new Set(), grid }, []);
+assert.deepEqual([adds.kind, adds.open, adds.words], ['adds', 4, 'Adds low cover on 4 tiles the map leaves open.']);
+// a high block of the same reach is read by every tile under it, as before: one open over the sedan's rear counts
+const over = [10, 11, 12, 13].flatMap(x => [`${x},0,2`, `${x},0,3`]);
+adds = partAdds({ ...low, cover: 'high', box: [960, 0, 37, 1344, 96, 229] }, { full: new Set([...sedan, ...over]), grid }, ['sedan']);
+assert.deepEqual([adds.kind, adds.open, adds.total], ['partly', 2, 4]);
 const cubes = reworkCubes(data, data.missions[0].streams);
 assert.deepEqual(cubes.map(c => c.label), ['area 0', 'area 11', 'area 1']);
 assert.equal(reworkedBox(parts.pieces[0].box, cubes), true);
@@ -255,6 +276,18 @@ assert.equal(words.how, 'Chosen by kind: a copy the project makes of one is chan
 assert.deepEqual(stepWords(stretch, table).map(s => s.title), ['All Actors', 'Add Int', 'For Loop', 'Access ObjectList', 'Set Scale3D']);
 assert.equal(stepWords(stretch, table)[0].words, 'finds every ARC_LadderVehicleA_256');
 assert.equal(stepWords(stretch, null)[0].title, 'Get All Actors');
+// with an area it chooses by deleted, or a block it names deleted, the change (off with it, rules 1 and 2) still says
+// what it did: the area's box as Long War made it, the block named by its kind
+const areaGone = partsAs(parts, 'patch_test', new Map([[areaKey('patch_test', `${PL}XComRebuildWorldDataVolume_0`), { deleted: true }]]));
+assert.deepEqual(Object.keys(chooserAreas(areaGone)).sort(), Object.keys(options.areas).sort());
+assert.deepEqual(chooserAreas(areaGone).XComRebuildWorldDataVolume_0, level.rebuildSpheres[0].box);
+let gone0 = targetsOf(destroyWith, actors, { ...options, areas: chooserAreas(areaGone) });
+assert.equal(changeWords(destroyWith, gone0, { parts: areaGone, cubes }).sentence,
+             'When one dumpster piece in each of 2 rework areas is destroyed, its hidden cover block goes with it');
+const blockGone = { ...parts, pieces: parts.pieces.filter(p => p.name !== 'XComLevelActor_5'), piecesGone: parts.pieces.filter(p => p.name === 'XComLevelActor_5') };
+gone0 = targetsOf(destroyWith, actors, options);
+assert.equal(changeWords(destroyWith, gone0, { parts: blockGone, cubes }).sentence,
+             'When one dumpster piece in each of 2 rework areas is destroyed, its hidden cover block goes with it');
 
 // ---- more sentences: by name, removing, a known end not known, the level's own actor named
 const byName = { action: 'RemoveActor', words: 'remove', knownEnd: true, values: {},
@@ -285,7 +318,13 @@ const cleared = { action: 'ClearDestructibleActorEvents', words: 'clear-destruct
 assert.equal(said(cleared)[1].sentence, 'Stops every dumpster piece exploding or taking another mesh when destroyed');
 const move = { action: 'SetLocation', words: 'move', knownEnd: true, values: { 'link Location': [0, 0, -1000] },
                selects: [{ by: 'class', value: 'XComLadder', pick: 'all' }] };
-assert.equal(said(move)[1].sentence, 'Moves every ladder to 0, 0, -1000, under the map, out of play, and sets its turn to none');
+// (out of play its turn says nothing of use; in play a turn the op saves none of is 0, 0, 0: square to the map)
+assert.equal(said(move)[1].sentence, 'Moves every ladder to 0, 0, -1000, under the map, out of play');
+const moveTo = values => said({ ...move, values })[1].sentence;
+assert.equal(moveTo({ 'link Location': 'computed' }), 'Moves every ladder to a place the script works out, and turns it square to the map (rotation 0, 0, 0)');
+assert.equal(moveTo({ 'link Location': 'computed', bSetRotation: false }), 'Moves every ladder to a place the script works out');
+assert.equal(moveTo({ LocationValue: [96, 0, 0], RotationValue: [0, 16384, 0] }), 'Moves every ladder to 96, 0, 0, and sets its turn');
+assert.ok(!Object.values(WORDS).some(f => /turn to none/.test(f({ change: { names: [] }, values: { 'link Location': 'computed' }, who: anyone, parts: { pieces: [] }, op: 'Op_0', select: null }))));
 // an action that chooses its own actors looks at its class's only (the action table's `over`: Kill All Lights' Light)
 const killAll = { action: 'KillAllLights', words: 'lights-off', knownEnd: true, values: {}, selects: [{ by: 'all', pick: 'all', self: true }] };
 assert.deepEqual(targetsOf(killAll, actors, { ...options, actions: table }).targets.map(a => a.name), ['PointLight_9', 'PointLight_1', 'PointLight_2']);
@@ -352,6 +391,30 @@ assert.equal(needWords(needs(script, new Set(['XComLevelActor_3']), new Set(['XC
              'Off with what it needs: it acts on XComLevelActor_3, which the project deletes; it chooses by area 0, which the project '
              + 'deletes. Reset on them in the project\'s edits brings the change back too');
 assert.ok(!/script warning/.test(needWords(needs(script, new Set(['XComLevelActor_3']))[0])));
+// rule 1's cost: the other parts a cut change names, which the project keeps, are named; with every part it names
+// deleted, or none but the deleted one, none
+let need = needs(script, new Set(['XComLevelActor_3']))[0];
+assert.deepEqual(need.kept, ['XComLevelActor_1']);
+assert.equal(needWords(need, { kept: true }), 'Off with what it needs: it acts on XComLevelActor_3, which the project deletes, so it no '
+             + 'longer runs for the kept XComLevelActor_1 either. Reset on it in the project\'s edits brings the change back too');
+assert.deepEqual(needs(script, new Set(['XComLevelActor_3', 'XComLevelActor_1']))[0].kept, []);
+assert.deepEqual(needs(script, new Set(['XComLevelActor_3']), new Set(), null, new Set(['XComLevelActor_7']))[0].kept, []);   // (no part of the level)
+assert.deepEqual(needs(script, new Set(), new Set(['XComRebuildWorldDataVolume_0']))[0].kept, ['XComLevelActor_1', 'XComLevelActor_3']);
+const bars = { whole: false, changes: [destroyWith] };
+need = needs(bars, new Set(['XComLevelActor_5']), new Set(), null, new Set(parts.pieces.map(p => p.name).filter(n => n !== 'XComLevelActor_5')))[0];
+assert.equal(keptWords(need, targetsOf(destroyWith, actors, options), { parts: blockGone }),
+             'It also names XComLevelActor_1, which the project keeps: it stays when one dumpster piece in each of 2 rework areas is destroyed.');
+need = needs(bars, new Set(), new Set(['XComRebuildWorldDataVolume_0']))[0];
+assert.equal(keptWords(need, targetsOf(destroyWith, actors, options), { parts }),
+             'It also names XComLevelActor_1 and XComLevelActor_5, which the project keeps: they stay when one dumpster piece in each of 2 '
+             + 'rework areas is destroyed.');
+assert.equal(keptWords({ change: { ...destroyWith, words: 'rebuild-tiles' }, parts: [], areas: ['X'], kept: ['XComLevelActor_1'] }),
+             'It also names XComLevelActor_1, which the project keeps: the change no longer runs for it either.');
+assert.equal(keptWords(needs(bars, new Set(['XComLevelActor_5', 'XComLevelActor_1']))[0]), null);
+// what a rework area holds, counted by kind
+assert.equal(kindsWords(parts.pieces.filter(p => p.kind === 'block')), '3 hidden cover blocks');
+assert.equal(kindsWords(parts.pieces), '3 hidden cover blocks, 1 hidden floor and 1 hidden ladder');
+assert.equal(kindsWords([parts.pieces[0]]), '1 hidden cover block');
 
 // ---- a change off (the patch levels plan, Part E): what the game then does, one sentence from its words key
 [result] = said(fences);

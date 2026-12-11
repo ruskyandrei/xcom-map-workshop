@@ -11,7 +11,8 @@
 //   and those of them no rework area holds (unreworked, rule 9);
 // - the words: one table of templates keyed by the action table's words keys (WORDS: a change's sentence, or an
 //   op's step), a change's sentence and what it touches (changeWords), its steps (stepWords), a level's summary
-//   (levelWords), a part's (partWords).
+//   (levelWords), a part's (partWords), the parts an area holds by kind (kindsWords), and what a change cut with a
+//   deleted part no longer does for the parts it keeps (keptWords, rule 1's cost).
 import { LEVEL, TILE } from './constants.js';
 import { plural, sentence, short } from './dom_words.js';
 import { worldBox } from './floors.js';
@@ -146,6 +147,20 @@ const kindWords = (kind, n, hidden = false) => {
 };
 /** A part's name in words (Hidden cover block; Hidden ladder; Rework area 11). */
 export const partTitle = p => (p.centre ? sentence(`rework ${p.label}`) : sentence(kindWords(p.kind, 1, p.hidden)));
+// A level's pieces counted by kind, in the list's order (a hidden ladder apart from a ladder): [[words, n]]
+function kindCounts(pieces) {
+  const out = [];
+  for (const kind of ['block', 'floor', 'ladder', 'hidden', 'piece']) {
+    for (const hidden of kind === 'ladder' ? [true, false] : [null]) {
+      const n = pieces.filter(p => p.kind === kind && (hidden === null || p.hidden === hidden)).length;
+      if (n) out.push([kindWords(kind, n, hidden === true), n]);
+    }
+  }
+  return out;
+}
+/** Pieces of a level counted by kind, in words ("6 hidden cover blocks", "4 hidden cover blocks and 2 hidden
+ *  ladders"): what a rework area holds. */
+export const kindsWords = pieces => joined(kindCounts(pieces).map(([words, n]) => `${n} ${words}`));
 /** A block's reach in tiles, as cover_helpers.words has it: "2 × 2 tiles", "1 tile", "2 tiles wide". */
 export function tilesWords(box) {
   if (!box) return '';
@@ -174,12 +189,27 @@ export function tilesUnder(box, grid) {
   for (let i = x[0]; i <= x[1]; i++) for (let j = y[0]; j <= y[1]; j++) for (let k = z[0]; k <= z[1]; k++) out.push(`${i},${j},${k}`);
   return out;
 }
+/** Whether a hidden cover block is a low one: by its mesh's name (HalfCover), else by its height where the name says
+ *  nothing, less than two storeys (LWR's Cover2x4 and CoverSmallCar blocks stand a storey and a half, their actors
+ *  forcing low cover: EXP-31; its high ones, highcover, High2x2 and High3, two storeys). */
+export const lowBlock = part => part.cover === 'low' || (part.cover !== 'high' && Boolean(part.box) && part.box[5] - part.box[2] < 2 * LEVEL);
+/** The storey a block's foot stands in, on the grid (tilesUnder's): a block reaches 12 units below the floor it stands
+ *  on (EXP-31), so its foot is read a quarter storey above its bottom. */
+export function footStorey(box, grid) {
+  const c = grid?.corner, dims = grid?.dims, size = grid?.size ?? [TILE, TILE, LEVEL];
+  if (!box || !c || !dims) return null;
+  return Math.min(dims[2] - 1, Math.max(0, Math.floor((box[2] + LEVEL / 4 - c[2]) / size[2])));
+}
 /** What a hidden cover block adds over the map's baked tiles (rule 8: where it stands inside tiles its map piece
- *  already fills, it adds nothing that piece does not give; EXP-136, F-371). `tiles`: { full (a Set of the map's fully
- *  occupied 'x,y,z' tiles the project leaves as they are, ladders.js fullTiles; null where the export has none),
+ *  already fills, it adds nothing that piece does not give; EXP-136, F-371), counted by the columns of tiles it stands
+ *  on: a low block's where the map leaves the tile at its foot open (EXP-137: a low block, 96 tall, always reaches into
+ *  the storey over its foot, and what it fills there alone is not the cover a unit beside it reads), a high block's
+ *  where the map leaves any tile under it open (it raises a low piece's cover). `tiles`: { full (a Set of the map's
+ *  fully occupied 'x,y,z' tiles the project leaves as they are, ladders.js fullTiles; null where the export has none),
  *  grid (tilesUnder's) }; `inside`: the words of the map's pieces it stands in (cover_helpers.py stands_in, the
  *  families' coverHelpers), [] for none; `reworked`: whether a rework area of its streamed levels holds it (null:
- *  not asked). Returns { kind ('inside', 'adds', 'partly' or 'unknown'), open (the tiles it adds to), total, words }. */
+ *  not asked). Returns { kind ('inside', 'adds', 'partly' or 'unknown'), open (the columns it adds cover on), total
+ *  (its columns), words }. */
 export function partAdds(part, tiles, inside = [], reworked = null) {
   const cover = part.cover ? `${part.cover} cover` : 'cover', reach = tilesWords(part.box);
   const under = tiles?.full ? tilesUnder(part.box, tiles.grid) : [];
@@ -187,11 +217,18 @@ export function partAdds(part, tiles, inside = [], reworked = null) {
   let out;
   if (!under.length) out = { kind: 'unknown', open: null, total: null, words: `A hidden cover block, ${reach}: it gives ${cover} where it stands.` };
   else {
-    const open = under.filter(t => !tiles.full.has(t)), columns = new Set(open.map(t => t.split(',').slice(0, 2).join(','))).size;
-    const all = new Set(under.map(t => t.split(',').slice(0, 2).join(','))).size;
-    if (!open.length) out = { kind: 'inside', open: 0, total: all, words: piece ? `Inside ${piece}: it adds nothing ${piece} does not give.`
+    const column = t => t.split(',').slice(0, 2).join(','), all = new Set(under.map(column)).size;
+    let columns, every;
+    if (lowBlock(part)) {
+      const foot = footStorey(part.box, tiles.grid), open = [...new Set(under.map(column))].filter(c => !tiles.full.has(`${c},${foot}`));
+      columns = open.length; every = columns === all;
+    } else {
+      const open = under.filter(t => !tiles.full.has(t));
+      columns = new Set(open.map(column)).size; every = open.length === under.length;
+    }
+    if (!columns) out = { kind: 'inside', open: 0, total: all, words: piece ? `Inside ${piece}: it adds nothing ${piece} does not give.`
       : 'Inside tiles the map already fills: it adds nothing to them.' };
-    else if (open.length === under.length) out = { kind: 'adds', open: columns, total: all, words: `Adds ${cover} on ${plural(columns, 'tile')} the map leaves open.` };
+    else if (every) out = { kind: 'adds', open: columns, total: all, words: `Adds ${cover} on ${plural(columns, 'tile')} the map leaves open.` };
     else out = { kind: 'partly', open: columns, total: all, words: `Adds ${cover} on ${columns} of its ${plural(all, 'tile')}; ${piece ?? 'the map'} fills the rest.` };
   }
   if (reworked === false) out.words += ' No rework area holds it, so the game keeps the map\'s tiles there.';
@@ -476,9 +513,10 @@ export function whoOf(change, result) {
 const TRIGGERS = { Destroyed: 'destroyed', Damaged: 'damaged' };
 const triggerOf = values => TRIGGERS[values?.EventTrigger ?? 'Damaged'] ?? 'damaged';
 // the level's own actors an op names, in words, and whether they take a singular verb: each destruction event's
-// block ("its hidden cover block", where a change merged of several names one each), one named, several
+// block ("its hidden cover block", where a change merged of several names one each), one named, several. A part the
+// project deletes (partsNow's piecesGone) is named as Long War made it: the change's sentence says what it did.
 function namesOf(change, parts) {
-  const names = change?.names ?? [], pieces = parts?.pieces ?? [];
+  const names = change?.names ?? [], pieces = [...(parts?.pieces ?? []), ...(parts?.piecesGone ?? [])];
   if (!names.length) return { words: 'an actor of the level', one: true };
   const kinds = names.map(n => pieces.find(p => lower(p.name) === lower(n))).filter(Boolean).map(p => kindWords(p.kind, 1, p.hidden));
   const kind = kinds.length === names.length && new Set(kinds).size === 1 ? kinds[0] : null;
@@ -517,13 +555,16 @@ const COLLISIONS = { COLLIDE_NoCollision: ['collides with nothing', 'collide wit
 const verb = (one, a, b) => (one ? a : b);
 const place = v => (Array.isArray(v) ? v.map(n => Math.round(n)).join(', ') : null);
 // where Set Actor Location puts its targets, and whether it turns them (F-367: with no bSetRotation saved false, its
-// turn is set too, to none where the op saves none)
+// turn is set too: to its RotationValue, which is 0, 0, 0 where the op saves none, so the target stands square to the
+// map; said only where the target stays in play, a turn under the map being of no use to anyone)
 function moveWords(values = {}, one = true) {
   const to = values['link Location'] ?? (values.bSetLocation === false ? null : values.LocationValue ?? [0, 0, 0]);
+  const away = Array.isArray(to) && to[0] === 0 && to[1] === 0 && to[2] < 0;
   const where = to === 'computed' ? 'to a place the script works out'
-    : Array.isArray(to) ? `to ${place(to)}${to[0] === 0 && to[1] === 0 && to[2] < 0 ? ', under the map, out of play' : ''}` : 'where it is';
-  const its = one ? 'its' : 'their';
-  const turn = values.bSetRotation === false ? '' : values.RotationValue || values['link Rotation'] ? `, and sets ${its} turn` : `, and sets ${its} turn to none`;
+    : Array.isArray(to) ? `to ${place(to)}${away ? ', under the map, out of play' : ''}` : 'where it is';
+  const turn = values.bSetRotation === false || away ? ''
+    : values.RotationValue || values['link Rotation'] ? `, and sets ${one ? 'its' : 'their'} turn`
+      : `, and turns ${one ? 'it' : 'them'} square to the map (rotation 0, 0, 0)`;
   return `${where}${turn}`;
 }
 const nearOne = s => Array.isArray(s) && s.every(x => Math.abs(x - 1) < 0.01);
@@ -671,8 +712,9 @@ function theOf(w) {
   return { words: `the ${nounsOfKind(w.noun)}${w.where ?? ''}`, one: false };
 }
 /** What the game then does where a change is off, by the action table's words keys (OFF_WORDS[key] of { the (theOf's),
- *  who (whoOf's), values, change, parts }): what stays as Firaxis built it, a clause after "Off: ". A key with none
- *  says the map is left as it was there. */
+ *  who (whoOf's), values, change, parts, named (the words of the level's actors its ops name, where the caller gives
+ *  them: keptWords) }): what stays as Firaxis built it, a clause after "Off: ". A key with none says the map is left as
+ *  it was there. */
 export const OFF_WORDS = {
   'sight-off': ({ the: t }) => `${t.words} ${verb(t.one, 'blocks', 'block')} sight as Firaxis built ${t.one ? 'it' : 'them'}`,
   'sight-on': ({ the: t }) => `${t.words} ${verb(t.one, 'lets', 'let')} sight through as Firaxis built ${t.one ? 'it' : 'them'}`,
@@ -701,20 +743,21 @@ export const OFF_WORDS = {
   'lights-off': ({ the: t }) => `${t.words} ${verb(t.one, 'stays', 'stay')} on`,
   'sounds-off': ({ the: t }) => `${t.words} ${verb(t.one, 'keeps', 'keep')} playing`,
   explode: () => 'no explosion is set off there',
-  'destroy-with': ({ who: w, values, change, parts }) => { const n = namesOf(change, parts); return `${n.words} ${verb(n.one, 'stays', 'stay')} when ${w.any} ${verb(w.anyOne, 'is', 'are')} ${triggerOf(values)}`; },
-  'hide-with': ({ who: w, values, change, parts }) => { const n = namesOf(change, parts); return `${n.words} ${verb(n.one, 'stays', 'stay')} in sight when ${w.any} ${verb(w.anyOne, 'is', 'are')} ${triggerOf(values)}`; },
+  'destroy-with': ({ who: w, values, change, parts, named }) => { const n = named ?? namesOf(change, parts); return `${n.words} ${verb(n.one, 'stays', 'stay')} when ${w.any} ${verb(w.anyOne, 'is', 'are')} ${triggerOf(values)}`; },
+  'hide-with': ({ who: w, values, change, parts, named }) => { const n = named ?? namesOf(change, parts); return `${n.words} ${verb(n.one, 'stays', 'stay')} in sight when ${w.any} ${verb(w.anyOne, 'is', 'are')} ${triggerOf(values)}`; },
 };
 for (const key of ['destruction-event', 'sound-with', 'effect-with', 'explode-with', 'burn-with', 'event-with', 'swap-mesh-with', 'toggle-effect-with']) {
   OFF_WORDS[key] = ({ the: t, values }) => `${t.words} ${verb(t.one, 'does', 'do')} only what Firaxis made ${t.one ? 'it' : 'them'} do when ${triggerOf(values)}`;
 }
 /** The one sentence a change off says, what the game then does ("Off: the metal fence pieces block sight as Firaxis
  *  built them."), from its words key (OFF_WORDS), else "Off: the map is left as it was here."; a script off as a whole
- *  (`change` null) says that none of it runs. `result`: targetsOf's; `parts`: partsOf's of its level. */
-export function offWords(change, result, { parts = null } = {}) {
+ *  (`change` null) says that none of it runs. `result`: targetsOf's; `parts`: partsOf's of its level; `named`: the
+ *  words for the level's actors its ops name ({ words, one }), in place of their names. */
+export function offWords(change, result, { parts = null, named = null } = {}) {
   if (!change) return 'Off: none of its script runs as the map loads, and the level brings its parts alone.';
   const template = OFF_WORDS[change.words];
   const who = whoOf(change, result);
-  const text = template ? template({ the: theOf(who), who, values: change.values ?? {}, change, parts }) : 'the map is left as it was here';
+  const text = template ? template({ the: theOf(who), who, values: change.values ?? {}, change, parts, named }) : 'the map is left as it was here';
   return `Off: ${text}.`;
 }
 /** What a change's tick and its panel's On and Off show (Part E): { off (whether the variant runs it no more), can
@@ -772,13 +815,7 @@ export const whyWords = why => WHY_WHOLE[why] ?? WHY_WHOLE.flow;
 /** A level in words: { counts ([[words, n]]: its parts by kind), total, line (the list's: "25 parts · 3 changes"),
  *  script (its script's line), lights (the folded line of its lights, or null) }. `parts`: partsOf's. */
 export function levelWords(entry, parts) {
-  const counts = [];
-  for (const kind of ['block', 'floor', 'ladder', 'hidden', 'piece']) {
-    for (const hidden of kind === 'ladder' ? [true, false] : [null]) {
-      const n = parts.pieces.filter(p => p.kind === kind && (hidden === null || p.hidden === hidden)).length;
-      if (n) counts.push([sentence(kindWords(kind, n, hidden === true)), n]);
-    }
-  }
+  const counts = kindCounts(parts.pieces).map(([words, n]) => [sentence(words), n]);
   if (parts.areas.length) counts.push([sentence(kindWords('area', parts.areas.length)), parts.areas.length]);
   const total = parts.pieces.length + parts.areas.length, s = entry?.script, changes = s?.changes?.length ?? 0;
   const script = entry?.error ? `Not read: ${entry.error}.` : !s ? 'It has no script: its parts are all it brings.'
@@ -830,19 +867,27 @@ export function partsAs(parts, level, areas = new Map()) {
   }
   return { ...parts, areas: kept, areasGone };
 }
+/** The volumes a level's choosers look in, by their short names, with the brush box a volume chooser takes actors by
+ *  (targetsOf's `areas`): its areas as the project has them (partsAs'), and one it deletes as Long War made it, so a
+ *  change that chooses by it, which goes off with it (rule 2), still says what it did. */
+export const chooserAreas = parts => Object.fromEntries([...(parts?.areasGone ?? []), ...(parts?.areas ?? [])]
+  .filter(a => a.box).map(a => [a.name, a.box]));
 /** Rules 1 and 2: the changes of a level's script that go with what the project deletes, each with why: one whose ops
  *  name a part it deletes (its `names`: a destruction event's block) or whose chooser looks in an area it deletes (its
- *  `areas`): [{ change, parts, areas }] (the short names). `gone`, `areasGone`: Sets of the short names deleted; `own`:
- *  the level's record of the project's `patches` (a change it switches off, or its script off, needs nothing). A script
- *  read as one tells no names. The compiler's twin: patch_edits.py needs. */
-export function needs(script, gone = new Set(), areasGone = new Set(), own = null) {
+ *  `areas`): [{ change, parts, areas, kept }] (the short names; `kept`: the other parts of the level its ops name, which
+ *  the project keeps and the change, cut whole, no longer runs for either). `gone`, `areasGone`: Sets of the short
+ *  names deleted; `own`: the level's record of the project's `patches` (a change it switches off, or its script off,
+ *  needs nothing); `pieces`: a Set of the short names of the level's pieces the project keeps (null: every name not
+ *  deleted counts as kept). A script read as one tells no names. The compiler's twin: patch_edits.py needs. */
+export function needs(script, gone = new Set(), areasGone = new Set(), own = null, pieces = null) {
   if (!script || script.whole || own?.script === false) return [];
   const skip = new Set(own?.skip ?? []), lowered = s => new Set([...s].map(lower));
-  const g = lowered(gone), a = lowered(areasGone), out = [];
+  const g = lowered(gone), a = lowered(areasGone), here = pieces ? lowered(pieces) : null, out = [];
   for (const change of script.changes ?? []) {
     if (skip.has(change.id)) continue;
     const parts = (change.names ?? []).filter(n => g.has(lower(n))), areas = (change.areas ?? []).filter(n => a.has(lower(n)));
-    if (parts.length || areas.length) out.push({ change, parts, areas });
+    const kept = (change.names ?? []).filter(n => !g.has(lower(n)) && (!here || here.has(lower(n))));
+    if (parts.length || areas.length) out.push({ change, parts, areas, kept });
   }
   return out;
 }
@@ -863,10 +908,28 @@ export const PATCH_HINTS = Object.freeze({
   change: 'A change has no place of its own: it acts where its choosers find their targets',
 });
 /** A need in words, for the list and the panel (rules 1 and 2; Part E cuts such a change out of the level's copy):
- *  "Off with what it needs: it acts on XComLevelActor_3, which the project deletes. Its Reset brings both back". */
-export function needWords(need) {
+ *  "Off with what it needs: it acts on XComLevelActor_3, which the project deletes. Reset on it in the project's edits
+ *  brings the change back too". With `kept`, its first sentence names the parts the change also names that the project
+ *  keeps (", so it no longer runs for the kept XComLevelActor_1 either": the level's panel). */
+export function needWords(need, { kept = false } = {}) {
   const why = [need.parts.length ? `it acts on ${joined(need.parts)}, which the project deletes` : '',
                need.areas.length ? `it chooses by ${joined(need.areas.map(areaName))}, which the project deletes` : ''].filter(Boolean);
   const what = need.parts.length && need.areas.length ? 'them' : need.parts.length + need.areas.length === 1 ? 'it' : 'them';
-  return `Off with what it needs: ${why.join('; ')}. Reset on ${what} in the project's edits brings the change back too`;
+  const also = kept && need.kept?.length ? `, so it no longer runs for the kept ${joined(need.kept)} either` : '';
+  return `Off with what it needs: ${why.join('; ')}${also}. Reset on ${what} in the project's edits brings the change back too`;
+}
+/** Rule 1's cost said (and rule 2's): a change cut whole with what it needs (needs' record) no longer runs for the
+ *  parts of its level it also names that the project keeps (`need.kept`) either. One sentence naming them and what the
+ *  game then does there, from the change's off words where its words key has them ("It also names XComLevelActor_1,
+ *  which the project keeps: it stays when one dumpster piece in each of 2 rework areas is destroyed."), else that the
+ *  change no longer runs for them; null where it names none the project keeps. `result`: targetsOf's of the change;
+ *  `parts`: partsOf's of its level (partsNow's). */
+export function keptWords(need, result = null, { parts = null } = {}) {
+  const kept = need?.kept ?? [];
+  if (!kept.length) return null;
+  const one = kept.length === 1, change = { ...need.change, names: kept, merged: kept.length };
+  const clause = OFF_WORDS[change.words]
+    ? offWords(change, result, { parts, named: { words: one ? 'it' : 'they', one } }).replace(/^Off: /, '').replace(/\.$/, '')
+    : `the change no longer runs for ${one ? 'it' : 'them'} either`;
+  return `It also names ${joined(kept)}, which the project keeps: ${clause}.`;
 }

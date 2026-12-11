@@ -26,7 +26,8 @@ tools/viewer/patch_script.py, research/editor-contracts.md section 21). The proj
 The model's rules (the plan's section 4):
 - rule 1 and 2 (needs): a change whose ops name a part the project deletes (its `names`), or whose chooser names an
   area it deletes (its `areas`), goes with it: a note `patch-needs`, and the change cut out of the level's copy with
-  the project's own skips (script_mark);
+  the project's own skips (script_mark); where its `names` hold other parts of the level the project keeps, the cut
+  change no longer runs for them either, a warning `patch-needs-kept` (kept_words);
 - rule 3 (area_needed): a kept piece of a level that some area of a streamed level covered as the export reads them,
   and that the project's areas as it has them cover no more, is warned of (`patch-area-needed`), with its tiles: the
   battle no longer reworks them, so what the piece gives counts there no more. (A change's targets, which only the
@@ -56,6 +57,19 @@ TILES_SAID = 6          # the tiles a warning names, the first of them
 def joined(names):
     names = list(names)
     return ', '.join(names[:-1]) + ' and ' + names[-1] if len(names) > 1 else (names[0] if names else '')
+
+
+def kept_words(change, kept):
+    """What the game does with the kept parts a cut change names (patch-needs-kept), by its words key: ': in the game
+    XComLevelActor_1 stays when the piece the change ties it to is destroyed', or '' where the key says nothing more
+    than that the change no longer runs for them (the page's twin: patch_rules.js keptWords)."""
+    one, trigger = len(kept) == 1, 'destroyed' if (change.get('values') or {}).get('EventTrigger') == 'Destroyed' else 'damaged'
+    them = 'it' if one else 'them'
+    what = {'destroy-with': '%s %s when the piece the change ties %s to is %s' % (joined(kept), 'stays' if one else 'stay', them, trigger),
+            'hide-with': '%s %s in sight when the piece the change ties %s to is %s' % (joined(kept), 'stays' if one else 'stay', them, trigger),
+            'attach-child': '%s no longer %s with the piece the change fixes %s to' % (joined(kept), 'breaks' if one else 'break', them)
+            }.get(change.get('words'))
+    return ': in the game %s' % what if what else ''
 
 
 def fold(changes, skipped):
@@ -368,7 +382,10 @@ class PatchEdits:
 
     def needs(self):
         """Rules 1 and 2: each change of a level that is on whose ops name a part the project deletes, or whose chooser
-        names an area it deletes, goes with it (a note, and a change cut: script_mark)."""
+        names an area it deletes, goes with it (a note, and a change cut: script_mark). Cut whole, it no longer runs for
+        the other parts of the level its ops name either, which the project keeps: a warning (`patch-needs-kept`). As
+        played (EXP-137): with one of patch_bar's dumpster blocks deleted, the other block stayed after its dumpster was
+        destroyed, the soldier beside it kept high cover and the tile could not be entered."""
         for level, info in self.levels().items():
             if self.level_off(level):
                 continue
@@ -377,6 +394,8 @@ class PatchEdits:
             own = self.carried.get(level) or {}
             if not (gone or areas) or not script or script.get('whole') or own.get('script') is False:
                 continue
+            # (the level's parts the project keeps: none it or the compiler takes out of the level's copy)
+            kept_parts = {short(str(o.get('actor'))) for o in info.get('objects') or []} - (self.c.stream_hides.get(level) or set())
             for change in script.get('changes') or []:
                 if change.get('id') in (own.get('skip') or []):
                     continue
@@ -391,6 +410,13 @@ class PatchEdits:
                 self.c.note('patch-needs', '%s\'s change %s (%s) goes with what it needs: %s. Its steps are cut out of the '
                             'level\'s copy' % (level, change['id'], change.get('action') or 'a change', what),
                             stream=level, change=change['id'], parts=named, areas=filters)
+                kept = sorted(n for n in {short(str(n)) for n in change.get('names') or []} if n in kept_parts)
+                if kept:
+                    self.c.warn('patch-needs-kept', '%s\'s change %s (%s), cut whole with %s, which the project deletes, no '
+                                'longer runs for %s either, which the project keeps%s. Delete %s too, or reset %s to bring '
+                                'the change back' % (level, change['id'], change.get('action') or 'a change', joined(named + filters),
+                                                     joined(kept), kept_words(change, kept), joined(kept), joined(named + filters)),
+                                stream=level, change=change['id'], parts=kept, gone=named, areas=filters)
 
     def spheres(self, exported):
         """[(level, short name, centre, radius)] of the patch levels' areas that are on: as the export reads them

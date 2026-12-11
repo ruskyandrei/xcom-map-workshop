@@ -12,14 +12,18 @@ colours, its areas drawn); a click on a dumpster's hidden cover block picks it t
 panel's Long War patch section saying it adds nothing the dumpster does not give, and Ctrl and the wheel's list there
 holding the block and the areas around it; a click beside the parts lets it go; the fences' change picked in the list
 outlines its nine fences, the panel saying its sentence, what it looks for and the rule 9 line; Escape lets it go; a
-rework area picked; Ctrl+C says a part isn't copied and Delete takes the block out, Ctrl+Z bringing it back; the whole
-script of patch_hide_randomized_objects as one row;
-a piece of the map picked another way takes the view off, and so does Shift+P. Out of the view, a picked block's
-section has Show in the Patches view, which opens the view with its level picked and the block kept. On the Barrens:
-a change that removes 13 pieces by name draws them as ghosts.
+rework area picked (what it holds counted by kind); Ctrl+C says a part isn't copied and Delete takes the block out,
+Ctrl+Z bringing it back; the whole script of patch_hide_randomized_objects as one row, its moves out of play saying no
+turn; a piece of the map picked another way takes the view off, and so does Shift+P. Out of the view, a picked block's
+section has Show in the Patches view, which opens the view with its level picked and the block kept; it carries no
+Mission script chip, and Save as prefab and Mirror are dimmed with their refusals. On the Barrens: a change that
+removes 13 pieces by name draws them as ghosts. On the Police Station: the low cover block over the flipped sedan adds
+nothing the sedan does not give (rule 8 for a low block).
 
 Part D (check_patch_edits): on the Bar a hidden cover block picked in the view takes the pieces' gizmo (its chip's
-tip says it is edited in the Patches view; Size dimmed with the reason, Mirror and Ctrl+C refused with their hints);
+tip says it is edited in the Patches view; Size, Save as prefab and Mirror dimmed with the reason, Mirror and Ctrl+C
+refused with their hints; with area 11 deleted the dumpsters' change says what it did and names the blocks it no
+longer runs for);
 its X arrow dragged moves it freely with Snap off (undone) and in steps of 24 with Snap fine; Delete takes it out (the
 list's edit row, its record), Ctrl+Z brings it back; a rework area picked takes its view gizmo and its white reach
 handle: the handle dragged sizes its reach in Snap's steps, the arrow moves it, R and ] say it isn't turned, Reach
@@ -28,6 +32,7 @@ in the view or out of it with Hide patch helpers unticked, and ticked again draw
 levels part and dims the ticks, Ctrl+Z puts it back; the project saved with patch_hide_randomized_objects off and
 reopened has the same state."""
 
+import re
 import time
 
 PL = 'TheWorld.PersistentLevel.'
@@ -157,10 +162,17 @@ def check_patches(browser, url, open_viewer):
     page.keyboard.press('Escape')
     s = page.evaluate('viewer.patches()')
     assert s['change'] is None and s['outlined'] == 0 and s['panel']['title'] == 'patch_bar', s
-    # a rework area picked: its panel
+    # a rework area picked: its panel, what it holds counted by kind
     page.evaluate("viewer.pickPatchArea('TheWorld.PersistentLevel.XComRebuildWorldDataVolume_11')")
     panel = page.evaluate('viewer.patches().panel')
     assert panel['title'] == 'Rework area 11' and 'Its script chooses by it:' in panel['text'], panel
+    page.evaluate("viewer.pickPatchArea('TheWorld.PersistentLevel.XComRebuildWorldDataVolume_12')")
+    held = re.search(r'It holds (\d+) parts? of the level: ([^.]*)\.', page.evaluate('viewer.patches().panel.text'))
+    assert held and re.fullmatch(r'\d+ [a-z ]+(, \d+ [a-z ]+)*( and \d+ [a-z ]+)?', held.group(2)), page.evaluate('viewer.patches().panel.text')
+    assert sum(int(n) for n in re.findall(r'(\d+) ', held.group(2))) == int(held.group(1)), held.group(0)
+    for n, kind in re.findall(r'(\d+) ([a-z ]+?)(?=, | and |$)', held.group(2)):
+        assert (n == '1') != kind.endswith('s'), held.group(0)          # (each kind counted and made plural)
+    out['held'] = held.group(0)
     page.keyboard.press('Escape')
     assert page.evaluate('viewer.patches().area') is None
     # the whole script of patch_hide_randomized_objects: one row, what could be read of it under it
@@ -170,18 +182,34 @@ def check_patches(browser, url, open_viewer):
     assert whole['text'] == 'Its script', whole
     assert sum(1 for x in rows if x['change'] and x['change'] != 'script') == 11
     assert page.evaluate('viewer.patches().looks').get('dim', 0) > 500
+    # its moves out of play say no turn (a turn under the map is of no use)
+    moves = [x['text'] for x in rows if x['text'].startswith('Moves ')]
+    assert moves and all(t.endswith('under the map, out of play') for t in moves), moves
+    assert not any('turn' in x['text'] for x in rows), [x['text'] for x in rows]
     page.evaluate("viewer.pickPatchLevel('patch_bar')")
     # a piece of the map picked another way takes the view off
     piece = page.evaluate("viewer.data.objects.find(o => o.actorClass === 'XComDestructibleActor').id")
     page.evaluate('id => viewer.select(id)', piece)
     assert not page.evaluate('viewer.patches().on')
     assert 'dim' not in page.evaluate('viewer.patches().looks')
-    # out of the view: a picked block's section opens the view with its level picked, the block kept
+    # (a piece of the map: Save as prefab and Mirror as they are)
+    refused = page.evaluate('viewer.patches().refused')
+    assert not any(b['dim'] for b in refused.values()) and refused['mirrorX']['title'].startswith('Mirror X (Alt+X)'), refused
+    # out of the view: a picked block's section opens the view with its level picked, the block kept; Save as prefab
+    # and Mirror dimmed on it there too, and no Mission script chip (its section names the change of its own script)
     page.evaluate('viewer.select(null)')
     helpers(page, False)
     page.evaluate('id => viewer.select(id)', block['id'])
     chip = page.locator('#details .chip.warn').first.text_content()
     assert chip.startswith('Long War patch'), chip
+    assert page.evaluate("viewer.data.streams.patch_bar.objects.find(x => x.actor.endsWith('.XComLevelActor_3')).referencedBy.length") > 0
+    assert 'Mission script' not in page.locator('#details').inner_text()
+    refused = page.evaluate('viewer.patches().refused')
+    assert refused['selectionPrefab'] == dict(dim=True, title=NOT_COPIED) and refused['mirrorZ'] == dict(dim=True, title=NOT_MIRRORED), refused
+    page.evaluate("document.querySelector('#selectionPrefab').click()")
+    assert _hint(page) == NOT_COPIED and page.locator('#prefabDialog').is_hidden(), _hint(page)
+    page.evaluate("document.querySelector('#mirrorY').click()")
+    assert _hint(page) == NOT_MIRRORED, _hint(page)
     box = page.evaluate('viewer.patches().box')
     assert box and box['show'], box
     page.locator('#patchShow').click()
@@ -207,6 +235,20 @@ def check_patches(browser, url, open_viewer):
         out['ghosts'] = s['looks']['gone']
     assert not errors, errors
     page.close()
+
+    # ---- the Police Station: a low cover block over the flipped sedan, which fills the tiles at its foot, adds nothing
+    # (rule 8 for a low block, EXP-137: its columns counted by the tile at its foot, not the storey over it)
+    page = open_viewer(browser, base + '?map=URB_PoliceStation', errors)
+    if page.evaluate('viewer.data.name').lower() == 'urb_policestation' and page.evaluate("Boolean(viewer.data.streams?.patch_policestation)"):
+        page.evaluate("viewer.setPatchesShown(true, 'patch_policestation')")
+        page.wait_for_function('viewer.patches().on', timeout=20000)
+        sedan = page.evaluate("viewer.data.streams.patch_policestation.objects.find(x => x.actor.endsWith('.XComLevelActor_2')).id")
+        page.evaluate('id => viewer.select(id)', sedan)
+        box = page.evaluate('viewer.patches().box')
+        assert box and 'it adds nothing' in box['text'] and 'Adds cover' not in box['text'], box
+        out['low block'] = box['text']
+    assert not errors, errors
+    page.close()
     out.update(check_patch_edits(browser, base, open_viewer))
     out.update(check_patch_switches(browser, base, open_viewer))
     return out
@@ -217,6 +259,10 @@ def _hint(page):
 
 
 DUMPSTERS = 'SeqAct_AddDestructibleActorEvent_2'
+DUMPSTERS_WORDS = 'When one dumpster piece in each of 2 rework areas is destroyed, its hidden cover block goes with it'
+KEPT_1 = 'It also names XComLevelActor_1, which the project keeps: it stays when one dumpster piece in each of 2 rework areas is destroyed.'
+KEPT_BOTH = ('It also names XComLevelActor_1 and XComLevelActor_3, which the project keeps: they stay when one dumpster piece in each '
+             'of 2 rework areas is destroyed.')
 FENCES_OFF = 'Off: the metal fence pieces block sight as Firaxis built them.'
 SCRIPT_OFF = 'Off: none of its script runs as the map loads, and the level brings its parts alone.'
 
@@ -225,8 +271,9 @@ def check_patch_switches(browser, base, open_viewer):
     """Part E: on the Bar the fences' change switched off by its tick (dimmed, the script's tick a dash, the level's
     line "2 of 3 changes", the hint's sentence), picked off (nothing outlined, no ghost, what it would take standing in
     its own look, the panel's Off and sentence) and on by the panel's On, off by Delete on it picked and back by Ctrl+Z;
-    the dumpster blocks' change off with its block deleted (its tick dimmed with the reason, the panel saying it), and on
-    again with the delete undone; the whole script off by its tick (every change's tick dimmed with the reason) and on;
+    the dumpster blocks' change off with its block deleted (its tick dimmed with the reason, the panel saying it; rule
+    1's cost: the other block, which it no longer runs for, named in the hint, its row's warning triangle, its panel and
+    the level's), and on again with the delete undone; the whole script off by its tick (every change's tick dimmed with the reason) and on;
     the ticks under the level off, and under a cleared map with Clear map's reason in the hint; saved with the fences'
     change and patch_hide_randomized_objects' script off and reopened: the same state."""
     errors = []
@@ -271,14 +318,21 @@ def check_patch_switches(browser, base, open_viewer):
     block = page.evaluate("viewer.data.streams.patch_bar.objects.find(x => x.actor.endsWith('.XComLevelActor_3')).id")
     page.evaluate('id => viewer.select(id)', block)
     page.keyboard.press('Delete')
-    assert 'goes off with it' in _hint(page), _hint(page)
+    assert _hint(page).endswith(' · the change that acts on it goes off too, and no longer runs for XComLevelActor_1'), _hint(page)
     page.evaluate('viewer.select(null)')
     r = row(DUMPSTERS)
     assert r['dim'] and (r['tick']['checked'], r['tick']['disabled']) == (False, True), r
     assert r['tick']['title'].startswith('Off with what it needs: it acts on XComLevelActor_3, which the project deletes'), r['tick']
+    # rule 1's cost: cut whole, it no longer runs for the other dumpster's block, which the project keeps: the row's
+    # warning triangle, the change's panel and the level's panel say so; its sentence says what it did
+    assert r['warn'] and r['text'] == DUMPSTERS_WORDS, r
+    assert page.evaluate(f"document.querySelector('#patchesFlyout [data-change=\"{DUMPSTERS}\"] .tickval').title") == KEPT_1
+    assert 'so it no longer runs for the kept XComLevelActor_1 either' in patches()['panel']['text'], patches()['panel']
     page.evaluate('id => viewer.pickPatchChange(id)', DUMPSTERS)
-    sw = patches()['panel']['switch']
-    assert (sw['off'], sw['can']) == (True, False) and sw['note'].startswith('Off with what it needs'), sw
+    panel = patches()['panel']
+    sw = panel['switch']
+    assert (sw['off'], sw['can']) == (True, False) and sw['note'].startswith('Off with what it needs') and sw['note'].endswith(KEPT_1), sw
+    assert panel['text'].startswith(DUMPSTERS_WORDS), panel['text']
     assert saved() is None          # (it goes with the block: no switch of the project's own)
     page.keyboard.press('Control+z')
     assert (row(DUMPSTERS)['tick']['checked'], row(DUMPSTERS)['tick']['disabled']) == (True, False)
@@ -376,8 +430,14 @@ def check_patch_edits(browser, base, open_viewer):
     chip = page.locator('#details .chip.warn').first
     assert patches()['editable'] and chip.text_content() == 'Long War patch · hidden in game', chip.text_content()
     assert 'In the Patches view (Shift+P) it is moved, turned and deleted' in chip.get_attribute('title'), chip.get_attribute('title')
+    assert 'Mission script' not in page.locator('#details').inner_text()           # (its own level's script names it)
     assert not page.evaluate("document.querySelector('#editDelete').disabled")
     assert page.evaluate('viewer.sizeWhy()') == NOT_SIZED
+    # Save as prefab and Mirror dimmed, as Size is, their tips the refusals' sentences; the keys keep their hints
+    refused = patches()['refused']
+    assert refused == {'selectionPrefab': dict(dim=True, title=NOT_COPIED), 'mirrorX': dict(dim=True, title=NOT_MIRRORED),
+                       'mirrorY': dict(dim=True, title=NOT_MIRRORED), 'mirrorZ': dict(dim=True, title=NOT_MIRRORED)}, refused
+    assert page.locator('#selectionPrefab').evaluate('b => getComputedStyle(b).opacity') == '0.4'
     page.keyboard.press('Alt+x')
     assert _hint(page) == NOT_MIRRORED, _hint(page)
     page.keyboard.press('Control+c')
@@ -440,6 +500,12 @@ def check_patch_edits(browser, base, open_viewer):
     page.locator('#patchDelete').click()           # (the panel's Delete; the key's below, on the block)
     assert patches()['areaEdits'][f'patch_bar|{area}'] == {'deleted': True} and patches()['area'] is None
     assert ('XComRebuildWorldDataVolume_11', 'deleted') in [(r['edit'], r['value']) for r in patches()['rows'] if r['edit']]
+    # the dumpsters' change goes off with it (rule 2) and still says what it did; cut whole, it no longer runs for
+    # either block, which the project keeps: the hint and its row's warning triangle say so
+    assert _hint(page).endswith(' · the change that chooses by it goes off too, and no longer runs for XComLevelActor_1 and XComLevelActor_3'), _hint(page)
+    r = next(x for x in patches()['rows'] if x['change'] == DUMPSTERS)
+    assert r['text'] == DUMPSTERS_WORDS and r['dim'] and r['warn'], r
+    assert page.evaluate(f"document.querySelector('#patchesFlyout [data-change=\"{DUMPSTERS}\"] .tickval').title") == KEPT_BOTH
     page.keyboard.press('Control+z')
     assert patches()['picked'] == sized, patches()['picked']
     page.keyboard.press('Escape')

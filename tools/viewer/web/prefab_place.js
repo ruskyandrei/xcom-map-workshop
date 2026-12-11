@@ -17,7 +17,7 @@ import { PL, TILE } from './constants.js';
 import { COVER_KIND } from './cover.js';
 import { LADDER_KIND, LADDER_VERSION } from './ladder_path.js';
 import { builder, builderMode, chooseToken, data, donorHashes, effectIndex, effectTemplates, families, foreignEffects,
-         geometryCache, library, libraryRecords, nextChooseToken, patchesOn, pieces, prefabPictures, prefabTab, roots, selected,
+         geometryCache, library, libraryRecords, nextChooseToken, pieces, prefabPictures, prefabTab, roots, selected,
          setClipboard } from './editor_state.js';
 import { PATCH_HINTS } from './patch_rules.js';
 import { recordName, savedValues } from './effects_rules.js';
@@ -372,8 +372,10 @@ export function createPrefabPlace({ $, BUSY_PIECES, actorPose, assetUrl, banner,
     if (!data) return;
     const records = prefabRecords({ complete: whole });
     if (!records || (!records.pieces.length && !records.buildings.length)) {
-      // (a Long War level's part, picked in the Patches view, is never copied: patch_rules.js PATCH_HINTS)
-      if (patchesOn && isStream(roots.get(selected)?.userData.source)) { flashHint(PATCH_HINTS.copy); return; }
+      // (a Long War level's part, picked in the Patches view or out of it to look at, is never copied: patch_rules.js
+      // PATCH_HINTS; its button is dimmed with that sentence, patches_wiring.js refusedButtons)
+      const part = roots.get(selected)?.userData.source;
+      if (isStream(part) && data.streams?.[part.stream]?.kind === 'lwr') { flashHint(PATCH_HINTS.copy); return; }
       flashHint('Select what should be the prefab first (Box select, T, takes a whole building)');
       return;
     }

@@ -1416,8 +1416,11 @@ the overrides of a Long War level before the lights (an effect's record goes to 
 checks the project's `patches` against the export (a level or change it lacks: note `patch-unknown`); a move is a
 `streamMoves` row of `kind: "patch"`, a delete a `streamHides` name, an area a `streamAreas` row; the rules of the
 plan's section 4: a deleted part a change names, or an area a change chooses by, hands that change on as a skip
-(`streamScripts`) with a note (`patch-needs`) (rules 1, 2); a kept piece that an area covered as exported and none
-covers now is warned of with its tiles (`patch-area-needed`, rule 3); a level off leaves its edits out with a note
+(`streamScripts`) with a note (`patch-needs`) (rules 1, 2), and where the change's `names` hold other parts of the
+level the project keeps, a warning (`patch-needs-kept`: cut whole, the change no longer runs for them either, so a
+block its dumpster's destruction took stays, EXP-137; delete them too, or reset what was deleted); a kept piece that an
+area covered as exported and none covers now is warned of with its tiles (`patch-area-needed`, rule 3); a level off
+leaves its edits out with a note
 (`patch-off`) and is named in `dropStreams` (rule 5); `cleared.pieces` or `cleared.patches` (`dropPatches`) wins over
 every level's own switch (rule 6); the helpers the compiler takes out by itself (a hidden ladder beside a moved map
 ladder, a cover block whose map pieces are gone) are left alone where the project has a record of its own for them
@@ -1462,7 +1465,10 @@ Part E: each change's tick in the list, the script's tick on its head (a dash wh
 and Off in the picked change's panel and Delete on it picked switch `skip` and `script`, each one undo step
 (`patch_rules.js switchedPatches`); what a tick shows and why it is dimmed (its script, level or the map's clear off,
 a change that goes with a deleted part or area, a script read as one) is `patch_rules.js changeSwitch`, and a change
-off says in one sentence what the game then does (`offWords`, from the table's words key).
+off says in one sentence what the game then does (`offWords`, from the table's words key). A change that goes with a
+deleted part or area and names other parts the project keeps says in its panel, and in its row's warning triangle,
+that it no longer runs for them and what the game then does there (`keptWords`); its sentence still says what it did,
+the deleted area's box and the deleted part's kind as Long War made them (`chooserAreas`).
 
 ## What E0 still lacks
 

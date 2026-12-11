@@ -3418,10 +3418,11 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
     its new tiles, and a ladder moved climbs at its new place where its foot and its top meet floor. A block that stood
     inside tiles its map piece fills (most dumpsters' and vans') leaves nothing missing where it was: the piece still
     gives that cover.</li>
-  <li><b>It is not copied, sized, mirrored or grouped:</b> <b class="ui">Size</b> is dimmed (a part keeps its own
-    size), and Mirror, a copy (<kbd>Ctrl</kbd>+<kbd>C</kbd>, <kbd>X</kbd>, <kbd>V</kbd>, <kbd>D</kbd>, a
-    <kbd>Shift</kbd>+drag, Save as prefab) and <kbd>Ctrl</kbd>+<kbd>G</kbd> say in the hint line why not. For cover of
-    your own, place a <a href="#cover">cover block</a> from the Add panel.</li>
+  <li><b>It is not copied, sized, mirrored or grouped:</b> <b class="ui">Size</b>, the Mirror buttons and
+    <b class="ui">Save as prefab</b> are dimmed, each tip saying why, and <kbd>Alt</kbd>+<kbd>X</kbd>, <kbd>Y</kbd>
+    or <kbd>Z</kbd>, a copy (<kbd>Ctrl</kbd>+<kbd>C</kbd>, <kbd>X</kbd>, <kbd>V</kbd>, <kbd>D</kbd>, a
+    <kbd>Shift</kbd>+drag) and <kbd>Ctrl</kbd>+<kbd>G</kbd> say it in the hint line. For cover of your own, place a
+    <a href="#cover">cover block</a> from the Add panel.</li>
   <li><b>A block or ladder you moved is yours:</b> the Build leaves it where you put it, even when the map's pieces it
     stood in are moved or deleted. A block you leave alone goes with them (the <b class="ui">Long War cover block</b>
     chip), and so does a hidden ladder beside a map ladder you move or delete.</li>
@@ -3444,8 +3445,8 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
     steps (smoothly with Snap off).</li>
   <li data-n="4"><b>Its chips:</b> Long War's, and how many tiles across it is.</li>
   <li data-n="5"><b>What it does</b> in the battle.</li>
-  <li data-n="6"><b>What it holds</b> of the level. An area the script chooses by also lists the changes that look in
-    it.</li>
+  <li data-n="6"><b>What it holds</b> of the level, counted by kind. An area the script chooses by also lists the
+    changes that look in it.</li>
   <li data-n="7"><b>Reach:</b> how far the cube reaches from its middle, to type in the Snap setting's steps.</li>
   <li data-n="8"><b class="ui">Delete</b> takes it out of this map's copy of the level; <b class="ui">Reset</b> puts it
     back where Long War placed it, at its own reach.</li>
@@ -3471,7 +3472,8 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
   <li data-n="3"><b>The project's edits</b> of the level, each with <b class="ui">Reset</b>: here the deleted block.</li>
   <li data-n="4"><b>The script's tick,</b> a dash while some of its changes are off.</li>
   <li data-n="5"><b>A change off with what it needs:</b> the dumpsters' change names the deleted block, so it goes off
-    with it. Its tick is dimmed, and its tip says why.</li>
+    with it. Its tick is dimmed, and its tip says why; its warning triangle names the other block, which it no longer
+    runs for.</li>
   <li data-n="6"><b>A change ticked off:</b> dimmed in the list. Picked, it outlines nothing.</li>
   <li data-n="7"><b>The level's panel</b> says how many of its changes are off in this map,</li>
   <li data-n="8"><b>and which went off with what the project deletes,</b> and how to bring them back.</li>
@@ -3480,8 +3482,8 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
   <li><b>A level's tick</b> switches it off for this map: the variant's records stream none of it, so its parts, its
     script and its areas go, and no view draws it (its pieces, lights and spawn points). Your edits of it are kept for
     when you tick it again.</li>
-  <li><b class="ui">All off</b> switches every level off at once: it is Clear map's
-    <a href="#clearmap">Long War's patch levels</a> part, set from here. <b class="ui">All on</b> takes that part off
+  <li><b class="ui">All off</b> switches every level off at once: it is the part <b class="ui">Long War's patch
+    levels</b> of <a href="#clearmap">Clear map</a>, set from here. <b class="ui">All on</b> takes that part off
     again and ticks every level. With the map's pieces cleared, or that part, every level is off and the ticks are
     dimmed with the reason.</li>
   <li><b>The script's tick</b> (<i>What its script does</i>) switches the whole script off: the level brings its parts
@@ -3495,7 +3497,10 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
     them.</i>), and the level's line counts what runs (<i>25 parts · 2 of 3 changes</i>, <i>script off</i>).</li>
   <li><b>A change goes off with what it needs.</b> One that acts on a part you delete, or chooses by an area you
     delete, would look for something the level no longer has, so it goes off with it: its tick is dimmed with the
-    reason, and Reset on the part or the area brings both back. Under a level off, or on a map whose pieces or patch
+    reason, and Reset on the part or the area brings both back. Cut whole, it no longer runs for the other parts it
+    names either, the ones you keep: with one dumpster's block deleted, the other dumpster's block stays when that
+    dumpster is destroyed, still giving its cover, so its row carries a warning triangle, and its panel and the Build
+    say so (delete those parts too, or reset the one deleted). Under a level off, or on a map whose pieces or patch
     levels are cleared, every tick is dimmed with that reason.</li>
   <li><b>Every edit is made in your map's own copy of the level</b> (<code>&lt;level&gt;_&lt;variant&gt;.upk</code>),
     which the Build ships with the variant: the game's own file, and the other maps that stream the level, are not

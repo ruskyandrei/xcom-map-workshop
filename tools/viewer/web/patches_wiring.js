@@ -26,7 +26,8 @@
 //   Reset puts it back; a rework area takes a view gizmo that moves it (view_gizmo.js, no turn) and one white handle on
 //   a stem out of its top that sizes its reach in Snap's steps (continuously with Snap off), the panel's Reach field
 //   beside it, Delete and Reset; the controls a part refuses (a copy, Mirror, Size, an area's turn) say so in one
-//   sentence (patch_rules.js PATCH_HINTS);
+//   sentence (patch_rules.js PATCH_HINTS), and the piece panel's Save as prefab and Mirror buttons are dimmed with it
+//   on a part picked alone (refusedButtons), as the rail's Size is;
 // - a change picked in the list: the pieces and actors it takes outlined in the accent colour (a removed or hidden one
 //   drawn as a ghost), and the panel says it: its sentence, its author's comment, what each of its choosers finds,
 //   how it chooses, the targets no rework area holds (rule 9) and its steps, folded;
@@ -55,9 +56,9 @@ import { onHub } from './edit_hub.js';
 import { areaPicked, changePicked, clearedParts, data, diagonalOn, effectsOn, families, lightsOn, missionPickValue, patchAreas, patchesOn,
          patchPicked, projectPatches, roots, selected, setAreaPicked, setChangePicked, setClearedParts, setPatchAreas, setPatchesOnValue,
          setPatchPicked, setProjectPatches, snapMode, spawnsOn, volumesOn, zonesOn } from './editor_state.js';
-import { actorsOf, addedActor, areaAs, areaKey, areaName, areaNeeded, changesNaming, changeSwitch, changeWords, commonWords, joined, levelOff,
-         levelWords, needs, needWords, offWords, partAdds, partChip, partsAs, partsOf, partTitle, PATCH_HINTS, patchEditable, patchLevels, piecesIn,
-         reworkCubes, reworkedBox, stepWords, switchedPatches, targetsOf, whyWords, wordsOf } from './patch_rules.js';
+import { actorsOf, addedActor, areaAs, areaKey, areaName, areaNeeded, changesNaming, changeSwitch, changeWords, chooserAreas, commonWords, joined,
+         keptWords, kindsWords, levelOff, levelWords, needs, needWords, offWords, partAdds, partChip, partsAs, partsOf, partTitle, PATCH_HINTS,
+         patchEditable, patchLevels, piecesIn, reworkCubes, reworkedBox, stepWords, switchedPatches, targetsOf, whyWords, wordsOf } from './patch_rules.js';
 import { labelTexture, reworkLines } from './rework_draw.js';
 import { boxLines, scaleMarker } from './lights_view.js';
 import { fullTiles } from './ladders.js';
@@ -190,9 +191,10 @@ export function createPatchesWiring({ $, alongLine, boxEdgeAt, camera, clearedCh
     actorsKey = key;
     return actorsCache;
   }
-  // The level's areas by their short names, with the brush box a volume chooser takes actors by (as the project has
-  // them: one it deletes chooses nothing)
-  const areasOf = name => Object.fromEntries(partsNow(name).areas.filter(a => a.box).map(a => [a.name, a.box]));
+  // The level's areas by their short names, with the brush box a volume chooser takes actors by, as the project has
+  // them; one it deletes as Long War made it, so the change that chooses by it (off with it, rule 2) still says what it
+  // did (patch_rules.js chooserAreas)
+  const areasOf = name => chooserAreas(partsNow(name));
   // What a level's choosers are matched with (patch_rules.js targetsOf): its class tree, its areas, its name, the actions
   const optionsOf = name => ({ classParents: entryOf(name)?.classParents ?? {}, areas: areasOf(name), level: name, actions });
   // A change of a level, its targets and its words (patch_rules.js targetsOf and changeWords)
@@ -208,8 +210,26 @@ export function createPatchesWiring({ $, alongLine, boxEdgeAt, camera, clearedCh
     return { change, script, results, words, targets: [...new Map(results.flatMap(r => r.targets).map(a => [a.key, a])).values()],
              gone: list.some(c => GONE.has(c.words)) };
   }
-  // Rules 1 and 2: the changes of a level's script that go with what the project deletes (patch_rules.js needs)
-  const needsOf = name => { const p = partsNow(name); return needs(entryOf(name)?.script, new Set(p.piecesGone.map(x => x.name)), new Set(p.areasGone.map(a => a.name)), projectPatches?.[name]); };
+  // Rules 1 and 2: the changes of a level's script that go with what the project deletes, with the parts of the level
+  // each also names that the project keeps (patch_rules.js needs)
+  const needsOf = name => {
+    const p = partsNow(name);
+    return needs(entryOf(name)?.script, new Set(p.piecesGone.map(x => x.name)), new Set(p.areasGone.map(a => a.name)), projectPatches?.[name],
+                 new Set(p.pieces.map(x => x.name)));
+  };
+  // Rule 1's cost: what a change cut with what it needs no longer does for the parts it also names that the project
+  // keeps, one sentence (patch_rules.js keptWords), or null
+  const keptOf = (name, need) => (need?.kept?.length ? keptWords(need, targetsOf(need.change, actorsNow(), optionsOf(name)), { parts: partsNow(name) }) : null);
+  // The kept parts the changes `named` (needs' records) cut with what was just deleted also name, for its hint
+  const keptAfter = (name, named) => [...new Set(needsOf(name).filter(n => named.some(m => m.change.id === n.change.id)).flatMap(n => n.kept))];
+  // A Delete's hint about the `n` changes that go with what it deleted (`verb`: [one, several], 'acts on' or 'chooses
+  // by'; `it`: what was deleted, 'it' or 'them'), with the kept parts they no longer run for (rule 1's cost) said in
+  // the same few words, the hint being one line
+  function goneHint(n, [one, several], it, kept) {
+    const single = n === 1, verb = single ? one : several;
+    return kept.length ? ` · ${single ? 'the change' : `${n} changes`} that ${verb} ${it} ${single ? 'goes' : 'go'} off too, and no longer ${single ? 'runs' : 'run'} for ${joined(kept)}`
+      : ` · ${plural(n, 'change')} of its script that ${verb} ${it} ${single ? 'goes' : 'go'} off with ${it}`;
+  }
   // Rule 3: the level's kept pieces no area reworks any more
   const lostOf = name => (offNow(name) ? [] : areaNeeded(partsNow(name).pieces, cubesExported(), cubesNow()));
   const lostWords = lost => `${joined(lost.map(p => p.name))}: ${lost.length === 1 ? 'its' : 'their'} cover will not count, `
@@ -413,11 +433,32 @@ export function createPatchesWiring({ $, alongLine, boxEdgeAt, camera, clearedCh
     if (changePicked && !selected && !areaPicked && ['g', 'r', '[', ']'].includes(key)) { flashHint(PATCH_HINTS.change); return true; }
     return false;
   }
-  /** Mirror (mirror.js asks first): what the view picks isn't mirrored, the hint says so; false outside it. */
+  /** Whether what is picked is a Long War level's part and nothing else the pieces' commands take: a part the pieces'
+   *  gizmo holds in the view, or one picked out of it to look at (no selection takes it in there). Mirror and Save as
+   *  prefab refuse it in one sentence (PATCH_HINTS), and their buttons are dimmed with it (refusedButtons). */
+  function partAlone() {
+    const o = roots.get(selected)?.userData.source;
+    return Boolean(o && isStream(o) && entryOf(o.stream)?.kind === 'lwr') && gizmo.selection().every(r => isStream(r.userData.source));
+  }
+  /** Mirror (mirror.js asks first): a part or an area isn't mirrored, the hint says so; false for anything else. */
   function patchMirror() {
-    if (!patchesOn || !(areaPicked || gizmo.selection().some(r => isStream(r.userData.source)))) return false;
+    if (!(patchesOn && areaPicked && !selected) && !partAlone()) return false;
     flashHint(PATCH_HINTS.mirror);
     return true;
+  }
+  // The piece panel's Save as prefab and its Place fold's Mirror buttons on a part picked alone: dimmed, each tip the
+  // sentence its click and keys give, as the rail's Size is (navigation.js); their own tips back on anything else
+  const REFUSED = [['selectionPrefab', PATCH_HINTS.copy], ['mirrorX', PATCH_HINTS.mirror], ['mirrorY', PATCH_HINTS.mirror],
+                   ['mirrorZ', PATCH_HINTS.mirror]];
+  const ownTitles = new Map(REFUSED.map(([id]) => [id, $(id)?.title ?? '']));
+  function refusedButtons() {
+    const alone = partAlone();
+    for (const [id, words] of REFUSED) {
+      const b = $(id);
+      if (!b) continue;
+      b.classList.toggle('dim', alone);
+      b.title = alone ? words : ownTitles.get(id);
+    }
   }
   function hint() {
     if (!patchesOn) return;
@@ -448,7 +489,7 @@ export function createPatchesWiring({ $, alongLine, boxEdgeAt, camera, clearedCh
       undo: () => { for (const r of rs) r.userData.deleted = false; gizmo.setSelection(before.ids, before.active, before.loose); sceneChanged(); refresh(); } });
     const named = needs(entryOf(level)?.script, new Set(names), new Set(), projectPatches?.[level]);
     flashHint(`Deleted ${joined(names)} from this map's copy of ${level} · Ctrl+Z brings ${names.length === 1 ? 'it' : 'them'} back`
-      + (named.length ? ` · ${plural(named.length, 'change')} of its script that ${named.length === 1 ? 'acts' : 'act'} on ${names.length === 1 ? 'it' : 'them'} ${named.length === 1 ? 'goes' : 'go'} off with ${names.length === 1 ? 'it' : 'them'}` : ''));
+      + (named.length ? goneHint(named.length, ['acts on', 'act on'], names.length === 1 ? 'it' : 'them', keptAfter(level, named)) : ''));
     return true;
   }
   // An area of `level` set to `next` ({ centre, radius }, { deleted: true }, or null: as Long War made it), as one
@@ -481,7 +522,7 @@ export function createPatchesWiring({ $, alongLine, boxEdgeAt, camera, clearedCh
     const lost = lostOf(level), named = needsOf(level).filter(n => n.areas.includes(a.name));
     flashHint(`Deleted ${a.label} from this map's copy of ${level} · Ctrl+Z brings it back`
       + (lost.length ? ` · ${lostWords(lost)}` : '')
-      + (named.length ? ` · ${plural(named.length, 'change')} of its script that ${named.length === 1 ? 'chooses' : 'choose'} by it ${named.length === 1 ? 'goes' : 'go'} off with it` : ''));
+      + (named.length ? goneHint(named.length, ['chooses by', 'choose by'], 'it', [...new Set(named.flatMap(n => n.kept))]) : ''));
   }
   // A part of `level` put back as Long War placed it: brought back if deleted, moved home if moved; one undo step
   function resetPart(p) {
@@ -824,8 +865,11 @@ export function createPatchesWiring({ $, alongLine, boxEdgeAt, camera, clearedCh
                            [w.comment ? `"${w.comment}"` : '', s.off ? s.why ?? offOf(l.name, c.id) : w.outside ?? ''].filter(Boolean).join('\n'));
       r.dataset.change = c.id;
       if (!script.whole) changeTick(r, l.name, c.id, s);
-      // (rule 9's line on a change that is on: some of its targets lie in no rework area)
-      if (w.outside && !s.off) { const v = r.querySelector('.tickval'); v.classList.add('warn'); v.title = w.outside; v.prepend(icon('i-warn')); }
+      // (rule 9's line on a change that is on: some of its targets lie in no rework area; rule 1's cost on a change cut
+      // with what it needs: the parts it also names that the project keeps, which it no longer runs for either)
+      const kept = s.by === 'needs' ? keptOf(l.name, needsOf(l.name).find(x => x.change.id === c.id)) : null;
+      const warn = kept ?? (w.outside && !s.off ? w.outside : null);
+      if (warn) { const v = r.querySelector('.tickval'); v.classList.add('warn'); v.title = warn; v.prepend(icon('i-warn')); }
       if (w.comment) text(n, 'span', `"${w.comment}"`, 'exaltwhen');
       r.onclick = () => pickChange(c.id);
     }
@@ -873,7 +917,9 @@ export function createPatchesWiring({ $, alongLine, boxEdgeAt, camera, clearedCh
     const own = projectPatches?.[patchPicked];
     if (own?.script === false) text(els.body, 'div', offWords(null), 'lightnote');
     else if (own?.skip?.length) text(els.body, 'div', `${plural(own.skip.length, 'change')} of its script ${own.skip.length === 1 ? 'is' : 'are'} off in this map.`, 'lightnote');
-    for (const need of needsOf(patchPicked)) text(els.body, 'div', `${needWords(need).replace(/^Off with what it needs/, 'A change of its script is off with what it needs')}.`, 'lightnote');
+    for (const need of needsOf(patchPicked)) {
+      text(els.body, 'div', `${needWords(need, { kept: true }).replace(/^Off with what it needs/, 'A change of its script is off with what it needs')}.`, 'lightnote');
+    }
     text(els.body, 'div', 'Click one of its parts in the view, or a change in its list (in the Views list).', 'lightnote');
   }
   function areaPanel(area) {
@@ -884,7 +930,7 @@ export function createPatchesWiring({ $, alongLine, boxEdgeAt, camera, clearedCh
     if (area.edited) chip('Edited', 'chip', 'Placed and sized in this map\'s own copy of the level');
     text(els.body, 'div', 'As the battle starts, the game works out the tiles in this cube again from what stands there then: a piece a script re-flags counts here, and a hidden cover block here gives its cover.');
     if (area.edited && raw) text(els.body, 'div', `Long War placed it at ${raw.centre.map(v => Math.round(v)).join(', ')}, reach ${fmt(raw.radius)}: this map's copy has it at ${area.centre.map(v => Math.round(v)).join(', ')}, reach ${fmt(area.radius)}.`, 'lightnote');
-    if (held.length) text(els.body, 'div', `It holds ${plural(held.length, 'part')} of the level: ${[...new Set(held.map(p => partTitle(p).toLowerCase()))].join(', ')}.`);
+    if (held.length) text(els.body, 'div', `It holds ${plural(held.length, 'part')} of the level: ${kindsWords(held)}.`);
     const naming = changesNaming(entryOf(patchPicked)?.script, short(area.actor));
     if (naming.length) {
       text(els.body, 'div', 'Its script chooses by it:', 'lightnote');
@@ -907,7 +953,9 @@ export function createPatchesWiring({ $, alongLine, boxEdgeAt, camera, clearedCh
     els.on.title = s.can ? (id === 'script' ? 'Its script runs as the map loads' : 'It runs as the map loads') : s.why;
     els.off.title = s.can ? `Cut out of this map's copy of ${patchPicked} by the Build (Delete): the game's file and the other maps are not changed` : s.why;
     const why = s.why ? (s.why.endsWith('.') ? s.why : `${s.why}.`) : '';
-    els.switchNote.textContent = s.by === 'skip' || (id === 'script' && s.by === 'script') ? offOf(patchPicked, id) : why;
+    // (a change cut with what it needs: the parts it also names that the project keeps, rule 1's cost)
+    const kept = s.by === 'needs' ? keptOf(patchPicked, needsOf(patchPicked).find(x => x.change.id === id)) : null;
+    els.switchNote.textContent = s.by === 'skip' || (id === 'script' && s.by === 'script') ? offOf(patchPicked, id) : kept ? `${why} ${kept}` : why;
     els.switchNote.hidden = !els.switchNote.textContent;
     if (s.off) chip('Off', 'chip warn', els.switchNote.textContent);
   }
@@ -1044,6 +1092,7 @@ export function createPatchesWiring({ $, alongLine, boxEdgeAt, camera, clearedCh
   // a change of the header's mission
   onHub('edit', 'patches', () => {
     if (!data) return;
+    refusedButtons();
     $('editPatches').hidden = !patchesServed();
     if (!asked && !$('editPatches').hidden) askActions();
     // (only when the edits changed: the cutaway's select runs this again)
@@ -1055,7 +1104,7 @@ export function createPatchesWiring({ $, alongLine, boxEdgeAt, camera, clearedCh
     if (patchesServed()) askActions();
     syncPatchesRow();
   });
-  onHub('select-sections', 'patches', root => { patchBox(root); panel(); hint(); });
+  onHub('select-sections', 'patches', root => { patchBox(root); refusedButtons(); panel(); hint(); });
 
   // (for the test hooks: the view as it is now)
   function patchesState() {
@@ -1079,6 +1128,7 @@ export function createPatchesWiring({ $, alongLine, boxEdgeAt, camera, clearedCh
              picked: area ? { actor: area.actor, centre: area.centre, radius: area.radius, edited: Boolean(area.edited) } : null,
              handle: s ? [s[0], s[1]] : null, areaGizmo: { enabled: areaGizmo.enabled, shown: areaGizmo.helper.visible, dragging: areaGizmo.dragging, axis: areaGizmo.controls.axis },
              editable: selected ? partEditable(roots.get(selected)?.userData.source) : false,
+             refused: Object.fromEntries(REFUSED.map(([id]) => [id, { dim: $(id).classList.contains('dim'), title: $(id).title }])),
              panel: els.panel.hidden ? null : { title: els.title.textContent, sub: els.sub.textContent, text: els.body.textContent,
                                                  chips: [...els.chips.children].map(c => c.textContent),
                                                  reach: els.reachRow.hidden ? null : els.reach.value, reset: els.editRow.hidden ? null : !els.reset.disabled,
