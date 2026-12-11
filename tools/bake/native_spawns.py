@@ -261,6 +261,59 @@ def kept(g, p, tags, tag, skip=(), gone=()):
     return retag(g, p, paths, tag, gone)
 
 
+def grown_tag(g, p, index, walker=None):
+    """The Tag of export `index` of the growing package `g` over the map `p`, an actor the edit adds or one of the
+    map's: the tag its bytes save, else its archetype's (one of the map's, read from `p`, or one the edit adds, read
+    from `g`), else None (its class's default, the class's name). A copy saves its source's bytes and archetype, so it
+    has its source's tag."""
+    import native_copy
+    walker = walker or native_copy.Walker(p, g)
+    seen = set()
+    while index and index > 0 and index not in seen:
+        seen.add(index)
+        if index <= len(p.exports):
+            return p.effective(index, 'Tag')
+        data = g.export_data(index)
+        at = walker.value(data, grown_props_start(g, index, data), len(data), 'Tag[0]')
+        if at is not None:
+            return walker.name_at(data, at)
+        index = g.entries[index - 1].get('<i', 20)      # (the entry's archetype)
+    return None
+
+
+def grown_props_start(g, index, data):
+    """Where the tagged properties of export `index` of the growing package `g` start in its bytes `data`: as
+    props.props_start finds them, from the entry's object flags (a copy's are its source's) and the grower's names."""
+    flags = g.entries[index - 1].get('<Q', 24)
+    return legacy_props.props_start(bytes(data), dict(off=0, size=len(data), flags=flags), g.names)
+
+
+def kept_added(g, p, actors, tags, tag):
+    """The actors the edit adds (`actors`, export indices of the growing package `g` over the map `p`: the copies and
+    prefab pieces, the effects they carry and those the lanes copy) whose tag is one of `tags`, in any case, tagged
+    `tag` in place, as kept tags the map's own (F-343). A copy has its source's tag (grown_tag), so a copied fog pod
+    or piece of terror dressing went as an added EXALT kind's level loaded, the effects copied beside it left standing
+    (F-373). The map's own actors among `actors` are left to kept. Returns retag's report, `actor` the copy's name."""
+    import native_copy
+    import native_lights
+    want = {t.lower() for t in tags}
+    walker = native_copy.Walker(p, g)
+    out = []
+    for i in dict.fromkeys(actors):
+        if not i or i <= len(p.exports):
+            continue
+        old = grown_tag(g, p, i, walker)
+        if not old or str(old).lower() not in want:
+            continue
+        data = bytearray(g.export_data(i))
+        data = native_lights.set_property(walker, g, data, grown_props_start(g, i, data), 'Tag', 'NameProperty', None,
+                                          struct.pack('<ii', g.name(tag), 0))
+        g.relocate(i, bytes(data))
+        e = g.entries[i - 1]
+        out.append(dict(actor=g.name_of(e.name_index, e.name_number), old=str(old)))
+    return out
+
+
 def unheld_actors(p, zones):
     """The actors (export indices) of the landings the compiler names to take out (`zones['takenOut']`, prefab
     instances by name): each prefab instance and the placed actors of its ArchetypeToInstanceMap, and the grounded

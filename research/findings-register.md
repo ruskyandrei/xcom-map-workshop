@@ -528,6 +528,27 @@ Statuses:
 **Verified** (EXP-05 run 5).
 - Fix: set `TintColor` and call `UpdateTintColor()` on both the car and its glass.
 
+### F-373: An added EXALT kind's level still removed a copied fog pod or piece of terror dressing, and left the effects copied beside it
+**Fixed** (11 December 2026). Reported of variants of the converted Enemy Unknown maps with an EXALT mission added:
+their fog pods were gone and some of their effects stood where they had been. Read offline from such a project, a
+variant of EU_Museum_Euro with a data recovery added; the map's own pods and dressing are kept on those maps as on
+the game's (84 actors of EU_GasStation retagged by a quick build).
+- **Cause.** F-343's fix tags anew the actors of the map's own level that the EXALT level would remove, read from the
+  map as it was before the edit (`native_spawns.kept`). The project's copies are new actors of the variant, and a copy
+  has its source's tag: the one its bytes save, or its archetype's (URB_Bar's five fog pods save none and take
+  `FogPod` from `FogPod.Archetypes.ARC_FogPod`). This project copies the map's two fog pods (`XComLevelActor_30`,
+  `_32`, both `FogPod`) with 28 of its emitters, which are tagged `Emitter`, and a body (a KAsset tagged `deleteme`):
+  the level's `SeqAct_RemoveActor` (F-328) took the pods and the body and left the emitters. Any map does this, the
+  game's own too, for a fog pod or piece of terror dressing copied, placed from a prefab or carried as an effect.
+- **Fix.** The Build tags those copies `MapWorkshopKept` too, after every copy is made: each new actor's tag read from
+  its own bytes, else its archetype's ([native_spawns.py](../tools/bake/native_spawns.py) `kept_added`,
+  `grown_tag`; called beside `kept` in [native_copy.py](../tools/bake/native_copy.py) `edits_in_place`); the record's
+  `retagged` lists them with `added`. The compile's note (mission-donor-kept) names the copies.
+- **Checked** offline: the bake suite's `test_a_copy_an_exalt_level_would_remove_is_kept` (copies of URB_Bar's fog
+  pod and a dressing emitter tagged anew, a copied lamp post not); the project quick-built again, three copies kept
+  (the two pods and the body), and no actor of the built map tagged `FogPod`, nor `deleteme` but the map's own
+  landing. Not yet seen in the game.
+
 ### F-365: A stretched hold area's border is drawn at the stretch times its size and off its box: the border takes the volume's DrawScale3D again
 **Verified** (9 December 2026; read from the decompiled `XComCapturePointVolume`, worked out offline on a tester's
 project; played in [EXP-135](experiments/EXP-135-stretched-hold-area-border.md): a hold area stretched from 7 by 6
@@ -915,6 +936,7 @@ LWR v3: the map's fog pods were gone and their green smoke still rose where they
   map would remove them.
 - **Checked** offline: Bar's 55 retagged and its landing left `deleteme` (the bake suite's
   `test_what_an_exalt_level_would_remove_is_kept`). Not yet seen in the game.
+- **Copies** of such pieces kept their tag and still went: F-373.
 
 ### F-342: A battle started by Play in game loaded no content of its mission kind: no hold area border, no array mesh, no Meld canister
 **Fixed** (6 December 2026). Seen in a play of a data recovery added to URB_FastFood, LWR v3: the hold areas had no
