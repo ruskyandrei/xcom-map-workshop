@@ -528,6 +528,15 @@ Statuses:
 **Verified** (EXP-05 run 5).
 - Fix: set `TintColor` and call `UpdateTintColor()` on both the car and its glass.
 
+### F-379. A mission level can select six actors by tag in a shared map's files while leaving the map's stored tiles unchanged
+**Read offline** (11 December 2026, [EXP-138](experiments/EXP-138-mission-map-edits.md), quick Builds on the
+LWR v3 lab copy). On URB_FastFood a private tag given to the three fog pods, their three vapour emitters and
+the copied data recovery level's `FogPod` removal action matched those six actors for data recovery alone.
+Both EXALT levels kept their `deleteme` action (F-328). The map's tile container stayed the same. An ordinary
+Build with those six actors deleted and the same three missions changed 44 tiles' static flags, even ignoring
+the seed bit, and gained two floor entries. The battle can place units before it rebuilds the tiles (F-157).
+The tag edit was made by hand on copies. Its effect on play and on loading a save is untested.
+
 ### F-378: What `patch_hide_randomized_objects` does in a battle, and what a map is without it
 **Verified** (11 December 2026, [EXP-137](experiments/EXP-137-patch-levels-editor-builds.md): URB_Bar with the
 level's script off, URB_Trainyard with the level off, the game's own URB_Bar as the control).
