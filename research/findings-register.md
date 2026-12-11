@@ -528,9 +528,70 @@ Statuses:
 **Verified** (EXP-05 run 5).
 - Fix: set `TintColor` and call `UpdateTintColor()` on both the car and its glass.
 
+### F-378: What `patch_hide_randomized_objects` does in a battle, and what a map is without it
+**Verified** (11 December 2026, [EXP-137](experiments/EXP-137-patch-levels-editor-builds.md): URB_Bar with the
+level's script off, URB_Trainyard with the level off, the game's own URB_Bar as the control).
+- **As shipped:** Long War streams the level into many maps' abduction records. It holds 26 DynamicVolumes, 26
+  SquadVisiblePoints and 10 rework areas, and a script the reader takes as one change (it waits for the battle and
+  branches on a Second Wave option). At load the script moves all of them to (0, 0, -1000); once the battle runs it
+  hides each meld container and puts one volume, one point and one area on it, which show the container when a
+  soldier sees the point. On the control 25 of 26 volumes, 25 of 26 points and 9 of 10 areas read (0, 0, -1000),
+  one of each stood on the map's one container, and the container read hidden. The container still read
+  `bBlockUnitVisibility=True`.
+- **Its script off** (the Patches view's script tick): every volume, point and area stays where the level saves
+  it (the points on the map's ground, the volumes and areas north of the grid), and the meld containers are not
+  hidden and block sight as their class does. No script warning came of it in the run.
+- **The level off:** none of it is loaded (`getall` does not know the classes), and the containers stand as the
+  game makes them.
+
+### F-377: A low cover block adds its cover at its base storey; over a piece that fills that storey it adds nothing
+**Verified for one block** (11 December 2026, [EXP-137](experiments/EXP-137-patch-levels-editor-builds.md), variant
+c). `patch_policestation`'s `XComLevelActor_2`, a low block (96 tall) over a flipped sedan, was deleted. The map's
+saved tiles fill the sedan's front columns at two storeys and its rear columns at the lower one only; the block
+alone fills the rear at the storey above. With the block gone, soldiers east of the rear, south of the rear and
+south of the front all read low cover toward the sedan (value 30; the east one's flags as the map saves them),
+and moves onto the front and the rear tiles were refused.
+- **For the view** (`patch_rules.js` `partAdds`, rule 8): a tile is 64 tall and a low block 96, so a low block
+  always reaches into the storey above its base. Counting those upper tiles made the view say the block adds
+  cover on 4 of its 8 tiles. A low block's columns are counted by their lowest tile under the block.
+- **The Build's start tiles are wrong there** ([start_tiles.py](../tools/bake/start_tiles.py), `coverTaken 8`):
+  its tile build takes the cover off eight road tiles round the sedan once the block is out, where the battle
+  keeps it. The tiles are seeded, so the battle's rework writes them again as it starts; until then the built
+  map's tiles have no cover there (KNOWN-BUGS.md KB-71). Why the tile build reads the flipped sedan as giving no
+  cover is not traced.
+
+### F-376: Rule 1's cost: a change cut with one part it names no longer runs for the parts kept
+**Verified** (11 December 2026, [EXP-137](experiments/EXP-137-patch-levels-editor-builds.md), variant a).
+`patch_bar`'s dumpster change gives each of two dumpsters a destroy action for its hidden cover block. With one
+block deleted in the project the compiler cuts the change (the plan's rule 1): no destroy action exists in the
+battle. The other dumpster destroyed, its block stayed: the soldier beside it kept high cover (flags 8194, value
+50), the tile could not be entered, and the block read hidden and attached.
+- **In the editor:** the cut change's panel and the compile (a warning, `patch-needs-kept`) name the parts kept
+  and what becomes of them; deleting those too, or resetting the deleted part, are the ways out.
+- **Not built:** keeping such a change running for the parts left. Its ops would then act for a block the copy
+  no longer spawns; a deleted block's missing dumpster only logged `Accessed None` (EXP-132), a kept dumpster
+  whose block is deleted has not been played.
+
+### F-375: The editor's own Build of a patch level's script edits plays as the editor says
+**Verified** (11 December 2026, [EXP-137](experiments/EXP-137-patch-levels-editor-builds.md), variants a and b, on
+the LWR v3 lab copy). It verifies F-374 in the game.
+- **A change off, and two changes cut by one edit** (`patch_bar`: the fences' change switched off, the dumpster
+  change cut with a deleted block; one link written None, the second link of an output whose first still runs):
+  the fences block sight again, no destroy action exists, the ladders' change on the other link ran, and no log
+  line names a sequence op.
+- **A change before a fork off** (`patch_trainyard`: the link into it led to the first op after it, two links
+  added after the output's own): the change did not run, and each of the three ops after it did (Set Cover in two
+  areas, the vehicle ladders), with the box stacks' change on the same output unchanged. The ops start in another
+  order than as shipped; nothing of theirs is shared, so the order shows in nothing.
+- **A script off and a level off:** F-378.
+- **An area sized by the Build** (`stream_copy.py --areas`, the volume's proportions kept): the copy's volume
+  reads the centre and scale written, a diagonal cover mark outside the new cube kept its cover (flags 65540,
+  value 50), and the ladder inside it still climbed.
+
 ### F-374: A patch level's script switched off, or a change of it cut out, in the variant's copy reads back as asked for every change the install's levels hold
-**Read offline** (11 December 2026, the census `tools/upk/audit_patches.py --cut` over the LWR v3 lab copy's 90 patch
-levels, the Build's own copies of `patch_bar` left out; the patch levels plan, Part E). Not yet played.
+**Read offline, then played** (11 December 2026, the census `tools/upk/audit_patches.py --cut` over the LWR v3 lab
+copy's 90 patch levels, the Build's own copies of `patch_bar` left out; the patch levels plan, Part E). Played for
+one change of each kind in EXP-137 (F-375).
 - **How it is cut** ([kismet_skip.py](../tools/bake/kismet_skip.py)): each link into the change is led to where the
   change leads out. A change that ends its branch has the link's LinkedOp written None, its InputLinkIdx kept (the
   engine passes over a None link, F-368); a change with one next has the link pointed at it in place; a change before
@@ -544,9 +605,8 @@ levels, the Build's own copies of `patch_bar` left out; the patch levels plan, P
 - **Two changes in a row are one cut:** cut one after the other, the later change's way in is a link of an op the
   first cut leaves unreached, and the read back refuses it (the copy still reaches the later change). The compiler
   folds them into one edit, the head's ways in led to the last one's next.
-- **Not known:** whether the game runs the next ops of a fork as the source does, their order on the output being
-  changed (the first pointed in place, the others after the output's own links), and whether a level with its
-  script off or a change cut plays as the editor says. Part F plays one of each.
+- **Played since** (F-375): a change cut, two cut by one edit, a change before a fork (every op after it ran; the
+  order of their start differs from the source's and showed in nothing), a script off and a level off.
 
 ### F-373: An added EXALT kind's level still removed a copied fog pod or piece of terror dressing, and left the effects copied beside it
 **Fixed** (11 December 2026). Reported of variants of the converted Enemy Unknown maps with an EXALT mission added:
@@ -8130,12 +8190,24 @@ and `test_a_packs_scripts_leave_the_records_its_maps_have_none_for_in_use`; not 
 - **Known gap**: with the budget off the game's textures all stay mapped in its 32-bit address space; a long
   session might run out of it. Not seen in runs of a few minutes.
 
+### T-57: A hidden run of URB_PoliceStation's abduction record never ends the battle's intro
+**Open** (11 December 2026, [EXP-137](experiments/EXP-137-patch-levels-editor-builds.md), the LWR v3 lab copy,
+beta 27). Three starts by `--map` hung the same way: two of a variant built on that record and one of the game's
+own map with nothing changed. `m_bTacticalIntroDone` never came (300 s waited on the control); a run with
+`--crash-log` recorded no fault. The log's last lines before the repeating ones: `Failed to submit visibility
+update for viewer index` 0 to 25, then Long War's `LWRDOORVIS tile rebuild (15.0 s), 26 new sight maps`, a line
+URB_Bar's and URB_Trainyard's starts do not log; after it only the achievements line (`why=PostLevelLoaded`) and
+the mutator's lookup line repeat, as in T-53. The map's data recovery, staged by Play in game and started with
+`--play-file`, ended its intro in 12.7 s the same day (and in EXP-135). So a check on this map goes on its data
+recovery record. The cause is not traced; the same record has not been tried in a game played by hand.
+
 ### T-56: The console's `getall` lists an actor a level's copy no longer spawns
 **Open, got round** (10 December 2026, EXP-136). An actor taken out of a streamed level's actor list keeps its
 export in the copy, and `getall <Class> Location` walks every loaded object: the actor is listed with its old
 place as if it stood. What tells that it is out of the level: `getall StaticMeshComponent bAttached` reads False
 for its component (True for the level's standing pieces). A run's brief should ask for that, not for the name
-missing from the list.
+missing from the list. An actor nothing else in the copy names is not loaded at all and is listed by nothing
+(EXP-137's deleted block of `patch_policestation`, which no script op names).
 
 ### T-55: An experiment script's build reads the settings' game, which need not be the lab copy the run plays
 **Open** (10 December 2026, EXP-136's preparation). `tools/editor/examples/exalt_runs.py` `Run` takes the install

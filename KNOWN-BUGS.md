@@ -400,3 +400,18 @@ line, and its finding in the [findings register](research/findings-register.md) 
 - **Workaround.** None in the editor.
 - **Cause.** Not traced: numpy reduces an empty array inside the relight's work on that one piece.
 - **Finding.** [F-359](research/findings-register.md).
+
+### KB-71: The built map's tiles round a deleted patch block have no cover until the battle works them out
+
+- **What happens.** A project deletes a Long War hidden cover block that stands over a map piece (in the Patches
+  view). The Build writes the tiles round where the block stood, and for some pieces it writes them without the
+  cover the piece itself gives: met on URB_PoliceStation, eight road tiles round the flipped sedan under
+  `patch_policestation`'s low block. The battle works those tiles out again as it starts and the cover is there
+  for every soldier (played); only what the game reads before that, where it places a pod's aliens or a terror
+  site's civilians, sees the tiles without cover.
+- **Since.** The Patches view's part editing (not released).
+- **Workaround.** None needed in a battle. Leave the block where it is: over a piece that fills its tiles it adds
+  nothing a soldier reads.
+- **Cause.** The Build's tile build (`start_tiles.py`) reads that sedan as giving no cover once the block is out,
+  where the game's own rebuild gives it; why is not traced.
+- **Finding.** [F-377](research/findings-register.md).
