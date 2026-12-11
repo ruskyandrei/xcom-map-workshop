@@ -161,6 +161,7 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
           <li><a href="#spawns">Spawn points</a></li>
           <li><a href="#exalt">The EXALT view</a></li>
           <li><a href="#diagonal">Diagonal cover</a></li>
+          <li><a href="#patches">The Patches view</a></li>
           <li><a href="#missions">Missions</a></li>
           <li><a href="#map-settings">Map settings</a></li>
           <li><a href="#map-picture">Map picture</a></li>
@@ -200,7 +201,7 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
 <h2 id="what">What it does</h2>
 <ul class="cards">
   <li><b>Opens any map your game plays</b><span>Every map in your install's rotation (96 with Long War Rebalance, the tutorial's map included), in a 3D view you can orbit, cut open floor by floor and search, in even light for building or as the game draws it.</span></li>
-  <li><b>Rearranges what is there</b><span>Move, turn, size, mirror, copy and delete the map's pieces: props, cars, walls, floors, doors, ladders. Add more of any piece the map has, or pieces from the game's other maps. Draw walls, rooms, floors, roofs and ground to your own size, in the look of any of the game's. Edit its lights, and its effects and sounds: fires, smoke, steam, a car's idle engine. Set its time of day, its sky, its fog and its colour. Move where the aliens' pods and the Meld start. Save a set of pieces, or a whole building, as a prefab and place it in any map.</span></li>
+  <li><b>Rearranges what is there</b><span>Move, turn, size, mirror, copy and delete the map's pieces: props, cars, walls, floors, doors, ladders. Add more of any piece the map has, or pieces from the game's other maps. Draw walls, rooms, floors, roofs and ground to your own size, in the look of any of the game's. Edit its lights, and its effects and sounds: fires, smoke, steam, a car's idle engine. Set its time of day, its sky, its fog and its colour. Move where the aliens' pods and the Meld start. Move or delete the hidden cover and ladders Long War Rebalance's patch levels add, size the areas they rework, or switch a level, its script or one change of it off. Save a set of pieces, or a whole building, as a prefab and place it in any map.</span></li>
   <li><b>Makes room for a map of your own</b><span>Clear a map down to its light and its landing, set the size of its tile grid, give your buildings their cutaway, and say where the squad lands.</span></li>
   <li><b>Builds a new map</b><span>Your edits are saved as a project and built into a <i>variant</i>: a copy of the map with the changes made in it, cover and pathing included, its lighting baked on request. Several builds go into the game for campaigns, or out as a map pack.</span></li>
   <li><b>Starts the game on it</b><span><b class="ui">Play</b> starts XCOM straight in a battle on your variant, with a test squad: no campaign to start, and nothing of the game's own changed. The variant is taken back out when the game closes.</span></li>
@@ -634,7 +635,7 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
 </figure>
 <ol class="legend">
   <li data-n="A"><b>Header:</b> the logo, the project, and the map (or the prefab) that is open, with their menus, and on the right what has changed, undo, Build, Play, Settings and the view's menus. <a href="#header">More</a></li>
-  <li data-n="B"><b>Tool strip:</b> select, move, rotate, size, add and draw, the Views list (buildings, lights, landing zones, effects, spawn points, diagonal cover, the map grid), and how pieces snap. <a href="#tools">More</a></li>
+  <li data-n="B"><b>Tool strip:</b> select, move, rotate, size, add and draw, the Views list (buildings, lights, landing zones, effects, spawn points, diagonal cover, Long War's patch levels, the map grid), and how pieces snap. <a href="#tools">More</a></li>
   <li data-n="C"><b>The view:</b> the map. The coloured arrows on the selected piece are the Move tool's handles. <a href="#view">More</a></li>
   <li data-n="D"><b>Piece panel:</b> what is selected, with Copy, Delete and its exact position. <a href="#piece">More</a></li>
   <li data-n="E"><b>Bottom bar:</b> frame the view, play area or everything, and which floor to cut down to. <a href="#bottom">More</a></li>
@@ -659,8 +660,8 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
 <figure><img src="shots/header-right.webp" width="712" height="78" alt="The right of the header: the edit count, Undo, Redo, Reset all, Build, Play with its arrow, Settings, Import notes, View options and help"></figure>
 <ol class="legend">
   <li data-n="3"><b>What has changed:</b> how many pieces are moved, added and deleted, how many lights, buildings,
-    and effects or sounds are edited, a resized grid and changed landing zones, a time of day set and fog and colour
-    changed, and whether that is saved: "not saved" with no project, then "unsaved" or "saved".</li>
+    and effects or sounds are edited, a resized grid and changed landing zones, Long War level edits, a time of day set
+    and fog and colour changed, and whether that is saved: "not saved" with no project, then "unsaved" or "saved".</li>
   <li data-n="4"><b>Undo</b> (<kbd>Ctrl</kbd>+<kbd>Z</kbd>).</li>
   <li data-n="5"><b>Redo</b> (<kbd>Ctrl</kbd>+<kbd>Y</kbd>).</li>
   <li data-n="6"><b>Reset all</b> puts the whole map back to the original: added pieces go, deleted ones return,
@@ -763,7 +764,7 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
   it open until you click elsewhere. A click on a row, or the row's key, turns that view on; pressing the key of the view that is on, or
   <kbd>Shift</kbd>+<kbd>N</kbd>, goes back to the normal view.</p>
 <div class="split">
-  <figure><img src="shots/views-list.webp" width="352" height="609" alt="The Views list beside its button on the tool strip: Normal on with its four switches under it, then Buildings, Lights, Landing zones, Effects, Spawns, Diagonal cover and Map grid"></figure>
+  <figure><img src="shots/views-list.webp" width="352" height="698" alt="The Views list beside its button on the tool strip: Normal on with its five switches under it, then Buildings, Lights, Landing zones, Effects, Spawns, Diagonal cover, Patches and Map grid"></figure>
   <ol class="legend">
     <li data-n="1"><b>Normal</b> (<kbd>Shift</kbd>+<kbd>N</kbd>): pieces are selected.</li>
     <li data-n="2"><b>The switches of the view that is on</b> stand under its row: here the Normal view's,
@@ -784,7 +785,10 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
       <a href="#exalt">More</a></li>
     <li data-n="8"><b>Diagonal cover</b> (<kbd>Shift</kbd>+<kbd>C</kbd>): the map's diagonal cover marks, drawn over
       everything. While it is on, only marks are picked. <a href="#diagonal">More</a></li>
-    <li data-n="9"><b>Map grid</b>: the play area's handles, to make the map's tile grid larger. It is not a view: it
+    <li data-n="9"><b>Patches</b> (<kbd>Shift</kbd>+<kbd>P</kbd>): Long War's patch levels of the header's mission, a
+      level's parts drawn bright over the dimmed map. While it is on, only that level's parts are picked. Shown while
+      the mission streams one, on Long War Rebalance. <a href="#patches">More</a></li>
+    <li data-n="10"><b>Map grid</b>: the play area's handles, to make the map's tile grid larger. It is not a view: it
       leaves the view on as it is. <a href="#mapgrid">More</a></li>
   </ol>
 </div>
@@ -834,7 +838,8 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
 </ul>
 <p>Lights, Floor boxes and Effects and sounds are off whenever a map opens. Spawn points and objectives and Landing
   zones stay as you leave them; Landing zones is on at first. The Lights, Effects, Spawns and Diagonal cover views have switches of their
-  own under their rows, shown while they are on: each is in that view's section.</p>
+  own under their rows, and the EXALT and Patches views a list, shown while they are on: each is in that view's
+  section.</p>
 
 <h3 id="view">The view and the camera</h3>
 <table>
@@ -886,7 +891,7 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
 
 <h3 id="viewoptions">View options</h3>
 <div class="split">
-  <figure><img src="shots/view-options.webp" width="332" height="649" alt="The View options menu in the Game look, its sixteen items numbered, the line of the project's last baked Build first"></figure>
+  <figure><img src="shots/view-options.webp" width="332" height="626" alt="The View options menu in the Game look, its sixteen items numbered, the line of the project's last baked Build first"></figure>
   <ol class="legend">
     <li data-n="1"><b>Lit by the Build of…:</b> in the Game look, with a project open whose last build was baked: when
       that build was made, and how many pieces changed since. <a href="#build-light">More</a></li>
@@ -916,7 +921,8 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
       slow computer; the markers and the editing stay. <a href="#effects-look">More</a></li>
     <li data-n="14"><b>Wireframe.</b></li>
     <li data-n="15"><b>Hide patch helpers:</b> untick to see Long War Rebalance's invisible cover and blockers, as a
-      wireframe. Shown only on maps that have them.</li>
+      wireframe. Shown only on maps that have them. The <a href="#patches">Patches view</a> draws a level's parts
+      whatever it says.</li>
     <li data-n="16"><b>Performance stats:</b> a line of counts (pieces, triangles, draw calls).</li>
   </ol>
 </div>
@@ -1078,8 +1084,9 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
   <tr><td>Mission loot</td><td>A collectible such as a UFO power core: the game counts it as loot at the mission's end, a damaged one as the damaged item. A copy counts too, and breaks like the original. A moved one still counts once; a deleted one no longer counts.</td></tr>
   <tr><td>Mission script</td><td>The map's mission script uses this piece. Moved, the script still acts on the original, not on the copy: the Build warns. Deleted, the Build takes it out of the script, and warns only where the script waits on it.</td></tr>
   <tr><td>Landing zone</td><td>One of the pieces Long War spawns the dropship's landing from. Moved or deleted, the landing breaks: the Build warns. A copy is an ordinary piece.</td></tr>
-  <tr><td>Long War cover block</td><td>Long War backs the piece with a hidden cover block in its patch level (Bar's dumpsters and moving vans have them): its tooltip says what cover and how many tiles. Deleted or moved, with every other piece the block stands in (a van's cab and base), the Build takes the block out too, so no cover is left where nothing is drawn. A copy gets none.</td></tr>
-  <tr><td>A package's name</td><td>The piece comes from a mission or from Long War Rebalance's patch, not from the map. It can be looked at, not edited.</td></tr>
+  <tr><td>Long War cover block</td><td>Long War backs the piece with a hidden cover block in its patch level (Bar's dumpsters and moving vans have them): its tooltip says what cover and how many tiles. Deleted or moved, with every other piece the block stands in (a van's cab and base), the Build takes the block out too, so no cover is left where nothing is drawn. A copy gets none. The block itself is moved or deleted in the <a href="#patches-parts">Patches view</a>.</td></tr>
+  <tr><td>Long War patch</td><td>The piece is a part of one of Long War Rebalance's patch levels, not of the map (<i>· hidden in game</i>: a hidden cover block or ladder). Its Long War patch section says what it is and what it adds over the map; it is moved, turned and deleted in the <a href="#patches">Patches view</a>.</td></tr>
+  <tr><td>Mission stream · not editable</td><td>The piece comes from a level a mission streams in, not from the map. It can be looked at, not edited; the mission's own points and objects are moved in the <a href="#spawns">Spawns</a> or <a href="#exalt">EXALT</a> view.</td></tr>
   <tr><td>Flags</td><td>One of its <a href="#flags">flags</a> is off, or you changed one.</td></tr>
 </table>
 
@@ -1088,7 +1095,7 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
   walk and see through, a sign the mouse never picks, a fence that gives no cover. It is folded until you click its
   name; its line says <i>as the map has them</i>, or how many you changed.</p>
 <div class="split">
-  <figure><img src="shots/flags.webp" width="353" height="608" alt="The Flags group for the Bar's six dumpsters, Blocks sight turned off for all of them, and under the five flags Hides with its building's floor, ticked and greyed"></figure>
+  <figure><img src="shots/flags.webp" width="353" height="706" alt="The piece panel for the Bar's six dumpsters, its Long War cover block and Flags chips, and the Flags group: Blocks sight turned off for all of them, and under the five flags Hides with its building's floor, ticked and greyed"></figure>
   <ol class="legend">
     <li data-n="1"><b>The Flags chip:</b> one of the piece's flags is off, or <i>changed</i> by you.</li>
     <li data-n="2"><b>Select all of a kind</b> picked every dumpster of the map: six.</li>
@@ -1175,8 +1182,8 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
     the whole group again, the piece where you moved it. What always goes together still does: an actor's parts and
     a car's body and glass, and linked pieces with that switch on.</li>
   <li><b>With <kbd>Shift</kbd> as well</b>, what was selected stays selected and the piece stopped on is added to it.</li>
-  <li><b>In a view of its own</b> (Lights, Effects, Buildings, Landing zones, Spawns) the wheel steps through that
-    view's things.</li>
+  <li><b>In a view of its own</b> (Lights, Effects, Buildings, Landing zones, Spawns, Patches) the wheel steps through
+    that view's things.</li>
   <li><b>Over a panel</b>, <kbd>Ctrl</kbd> and the wheel are the browser's zoom, and a touchpad's pinch still zooms
     the view.</li>
 </ul>
@@ -1194,7 +1201,10 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
   a building's box isn't turned, a pod's facing aims nothing, a light is sized by its reach, Rotate or Size is
   dimmed. A spawn point, a mission's object and a
   diagonal cover mark stand on a tile, so they move by whole tiles whatever <a href="#snap">Snap</a> says: while one is
-  picked the Snap button shows 96 and its tip says why, and your own setting is back when it is let go.</p>
+  picked the Snap button shows 96 and its tip says why, and your own setting is back when it is let go. A part of one of
+  Long War's patch levels, picked in the <a href="#patches">Patches view</a>, takes the gizmo, <kbd>Delete</kbd> and
+  <kbd>Ctrl</kbd>+<kbd>Z</kbd>, and the hint says why it isn't copied, sized or mirrored; a change of its script has no
+  place, so <kbd>Delete</kbd> on it switches it off.</p>
 
 <h3 id="boxselect">Box select</h3>
 <p>To select many pieces at once, a whole house for one, draw a box around them.</p>
@@ -2355,7 +2365,7 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
   <li><b>A build of effects alone</b> needs no baked lighting: a quick build makes them.</li>
 </ul>
 <div class="split">
-  <figure><img src="shots/effects-switches.webp" width="316" height="586" alt="The Views list with the Effects view on: Effects, Sounds and Lens flares under its row"></figure>
+  <figure><img src="shots/effects-switches.webp" width="316" height="652" alt="The Views list with the Effects view on: Effects, Sounds and Lens flares under its row"></figure>
   <div>
     <p>While the Effects view is on, its row in the Views list has a switch for each kind: untick <b>Effects</b>,
       <b>Sounds</b> or <b>Lens flares</b> to hide its markers while you work on the others.</p>
@@ -2749,7 +2759,7 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
   Cleared whole, the map is the start of a new one built with pieces and prefabs on an old map's light and landing.
   Cleared in part, it keeps what you want of the old map: its lights and sounds round pieces of your own, or its pieces
   without its narration. It works on any map, at any point, a changed one too.</p>
-<figure><img src="shots/clear-map.webp" width="484" height="440" alt="The Clear map window on the Bar: a tick for each part with its count, and the tick to keep the scenery outside the play area"></figure>
+<figure><img src="shots/clear-map.webp" width="484" height="471" alt="The Clear map window on the Bar: a tick for each part with its count, Long War's patch levels last, and the tick to keep the scenery outside the play area"></figure>
 <ul>
   <li><b>A tick for each part</b>, with a short count of what it takes on this map. On a map with nothing cleared
     every part is ticked: that is the whole clear. Untick what you want to keep; the button says what it does
@@ -2790,7 +2800,9 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
         them for a piece you delete or move: the Build takes its hidden ladder or cover block out with it (the
         <b class="ui">Long War cover block</b> chip marks such a piece). Clear this part to take all of Long War's
         changes: the map's pieces then stand as the original made them. The missions' own levels stay. Plain Enemy
-        Within has none, and a clear of the pieces takes them too.</li>
+        Within has none, and a clear of the pieces takes them too. For one level, one script or one change of it, use
+        the <a href="#patches">Patches view</a> instead: a level's tick there switches that level alone off, and its
+        <b class="ui">All off</b> is this part.</li>
     </ul></li>
   <li><b>A part already cleared</b> says so (<b class="ui">Cleared</b>) and counts only what stands since: clear it
     again to take that too. A part with nothing to take says none. The window then opens with the parts not yet
@@ -3003,7 +3015,7 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
     <b class="ui">Use</b>; a Meld point has its difficulty, the turn it is destroyed on and its spawn group.</li>
 </ol>
 <div class="split">
-  <figure><img src="shots/spawns-switches.webp" width="395" height="729" alt="The Views list with the Spawns view on: a switch for each kind of point, Deleted points, and Scripted drop-ins land where placed under its row"></figure>
+  <figure><img src="shots/spawns-switches.webp" width="395" height="795" alt="The Views list with the Spawns view on: a switch for each kind of point, Deleted points, and Scripted drop-ins land where placed under its row"></figure>
   <div>
     <p>While the Spawns view is on, its row in the Views list has a switch for each kind: pods, Meld, drop-in points,
       soldier and start points, objectives, other points and no-spawn volumes (the covert operative's, the VIP's and loot places, and the
@@ -3277,8 +3289,10 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
   <li id="diagonal-rework"><b>A yellow warning triangle on a mark</b> means the game takes its cover away: the map's
     streamed levels, Long War's patch levels or a mission's own, work some areas of the map out again as every battle
     starts, and that never gives diagonal cover back. Pick the mark to see the area drawn dashed with the level's name;
-    the panel says why, and so does the triangle when you point at it. Move the mark off the area. The Build warns of it
-    too. Only the missions your project keeps count, with an added bomb mission's bomb and power nodes, and a bomb or a
+    the panel says why, and so does the triangle when you point at it. Move the mark off the area. An area of one of
+    Long War's patch levels can instead be moved off the mark, shrunk or deleted in the
+    <a href="#patches-areas">Patches view</a>, or its level switched off there: the warning goes with the area. The
+    Build warns of it too. Only the missions your project keeps count, with an added bomb mission's bomb and power nodes, and a bomb or a
     node you move in the <a href="#spawns">Spawns view</a>, or a hold area in the <a href="#exalt">EXALT view</a>, takes
     its area with it. Under Long War
     the bomb mutator places the bomb and its nodes itself, so theirs may land elsewhere. A cleared map streams no patch
@@ -3311,6 +3325,182 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
   <li><b>Anything else gets diagonal cover only where you mark it:</b> a wall you draw, a cover block, a piece standing
     at 45°. A project saved with version 0.7.0, whose Build found such corners by itself, builds without them until
     they are marked.</li>
+</ul>
+
+<h3 id="patches">The Patches view: Long War's patch levels</h3>
+<p>Long War Rebalance streams a small level, a <b>patch level</b>, into most maps' missions as they load: hidden cover
+  blocks and ladders that stand in or beside the map's own pieces, <b>rework areas</b> (the cubes of tiles the battle
+  works out again as it starts), a few working lights, and a script that changes some of the map's pieces (a fence that
+  stops blocking sight, a ladder stretched so the game links it). The <b class="ui">Patches view</b>
+  (<kbd>Shift</kbd>+<kbd>P</kbd>, or its row in the tool strip's <a href="#views">Views list</a>) shows what each
+  patch level brings to the mission the header shows, and edits it for your map. Its row is there only while the
+  header's <a href="#header">Mission</a> streams one, so on Long War Rebalance only: plain Enemy Within streams none.</p>
+<p>While it is on, the map is dimmed and can't be picked: the picked level's own parts are drawn bright in their
+  colours whatever <b class="ui">Hide patch helpers</b> says, its hidden cover blocks in sand and its hidden ladders
+  in light blue, and its rework areas as dashed cubes. A click picks one of them, and <kbd>Ctrl</kbd> and the wheel
+  step through those under the cursor. A piece of the map picked another way takes the view off. Its list stands under
+  its row, as the EXALT view's does:</p>
+<div class="split">
+  <figure><img src="shots/patches-list.webp" width="531" height="846" alt="The Patches view's list under its row in the Views list on the Bar: patch_bar picked with its parts counted, its working lights in a line, its script's tick and three changes, the fences' change with a warning, patch_hide_randomized_objects folded, and the landing intro at the foot"></figure>
+  <ol class="legend">
+    <li data-n="1"><b>Patches</b> (<kbd>Shift</kbd>+<kbd>P</kbd>): shown while the header's mission streams a Long War
+      patch level.</li>
+    <li data-n="2"><b>The list's head:</b> how many Long War levels the mission streams, <b class="ui">All on</b> and
+      <b class="ui">All off</b> (<a href="#patches-off">below</a>), and the mission they are of.</li>
+    <li data-n="3"><b>A level, picked:</b> its tick (streamed in this map or not) and what of it runs, its parts and
+      how many of its script's changes. A click on another level's row picks that one.</li>
+    <li data-n="4"><b>Its parts, counted:</b> hidden cover blocks, hidden ladders and rework areas, each picked in the
+      view.</li>
+    <li data-n="5"><b>Its working lights</b>, in one line: the level's maker placed them, and they light nothing in the
+      game, so they are neither drawn nor edited.</li>
+    <li data-n="6"><b>What its script does:</b> the script's own tick, for all its changes at once.</li>
+    <li data-n="7"><b>A change of its script</b> in one sentence, with how many things it takes on this map, and its
+      tick. A click on the row picks it.</li>
+    <li data-n="8"><b>A warning triangle:</b> some of what the change takes lies in no rework area, where the game keeps
+      the map as it was baked, so the change makes no difference there.</li>
+    <li data-n="9"><b>Another level of the mission</b>, folded, its line saying what it holds:
+      <code>patch_hide_randomized_objects</code>, which Long War streams into many maps' missions. Its script is read as one
+      change, so the list gives it one row, <i>Its script</i>, with the reason under it.</li>
+    <li data-n="10"><b>The Firaxis levels</b> at the foot, read only: the landing intro, and a mission's own level with
+      a button to the <a href="#spawns">Spawns</a> or <a href="#exalt">EXALT</a> view, where its points are moved.</li>
+  </ol>
+</div>
+<h4 id="patches-change">A change of a level's script</h4>
+<p>A click on a change's row picks it: what it takes is outlined in the view, and the panel says what it does.</p>
+<figure class="zoom">
+  <img src="shots/patches-change.webp" width="1080" height="675" alt="The Patches view on the Bar's south street: the fences' change picked in the list, the fence along the street outlined in teal, the dumpsters' hidden cover blocks in sand, rework areas dashed, and the change's panel">
+  <figcaption>The fences' change of <code>patch_bar</code> picked: six of its nine fences stand along the street.</figcaption>
+</figure>
+<ol class="legend">
+  <li data-n="1"><b>The picked change,</b> lit in the list.</li>
+  <li data-n="2"><b>A fence it takes,</b> outlined in the accent colour. A change that removes or hides what it takes
+    draws it as a pale red ghost instead.</li>
+  <li data-n="3"><b>A hidden cover block</b> of the level, in sand: one of the dumpsters'.</li>
+  <li data-n="4"><b>A rework area,</b> dashed: the cube of tiles the battle works out again as it starts.</li>
+  <li data-n="5"><b>What the change does,</b> in a sentence. Where the script's author left a note on it, the note
+    stands under it in quotes.</li>
+  <li data-n="6"><b>What it looks for</b> (here three kinds of fence; elsewhere pieces by name, by class or in an
+    area), and how many of each this map has.</li>
+  <li data-n="7"><b>How it chooses,</b> and what that means for your edits: chosen by kind, so a copy you make of a
+    fence is changed too.</li>
+  <li data-n="8"><b>The warning:</b> 3 of the 9 lie in no rework area. The game keeps the map's baked tiles there, so
+    those fences block sight as before.</li>
+  <li data-n="9"><b>Script steps,</b> folded: the script's own steps for this change, one a line.</li>
+  <li data-n="10"><b>In this map:</b> <b class="ui">On</b> and <b class="ui">Off</b> (<a href="#patches-off">below</a>).</li>
+</ol>
+<p>A change whose effect can only be seen in the battle (an explosion) is listed and switched, its targets not counted.
+  A rework area picked says which of the script's changes look in it.</p>
+<h4 id="patches-parts">A hidden cover block or ladder: moved, turned or deleted</h4>
+<p>A click on a part of the picked level picks it, through the dimmed piece it stands in, and the piece panel shows it
+  with its <b>Long War patch</b> section.</p>
+<figure class="zoom">
+  <img src="shots/patches-block.webp" width="1080" height="675" alt="A dumpster's hidden cover block picked in the Patches view with the Move tool's arrows, and the piece panel's Long War patch section saying it adds nothing the dumpster does not give">
+  <figcaption>The hidden cover block in one of the street's dumpsters, picked.</figcaption>
+</figure>
+<ol class="legend">
+  <li data-n="1"><b>The picked block,</b> with the pieces' gizmo.</li>
+  <li data-n="2"><b>Its chip,</b> <i>Long War patch · hidden in game</i>: its tip names the level and the missions that
+    stream it.</li>
+  <li data-n="3"><b>Its Long War patch section,</b> with its level's name.</li>
+  <li data-n="4"><b>What it is:</b> a hidden cover block, its cover and its size in tiles.</li>
+  <li data-n="5"><b>What it adds over the map,</b> by the tiles the map has saved: inside the dumpster it adds
+    nothing the dumpster does not give. Elsewhere it says on how many tiles it adds cover the map leaves open, and
+    whether a rework area holds it.</li>
+  <li data-n="6"><b>The change of its script</b> that names it: here, the dumpster destroyed takes the block with it.</li>
+  <li data-n="7"><b>Its place,</b> as any piece's.</li>
+</ol>
+<ul>
+  <li><b>A hidden cover block or ladder takes the pieces' gizmo:</b> <kbd>G</kbd> moves and <kbd>R</kbd> turns it, in
+    the <a href="#snap">Snap setting's</a> steps or freely with Snap off. <kbd>Delete</kbd> takes it out of this map's
+    copy of the level, and <kbd>Ctrl</kbd>+<kbd>Z</kbd> or <b class="ui">Reset</b> (its row in the list's
+    <i>The project's edits</i>) brings it back. Each edit is one undo step.</li>
+  <li><b>The Build works its tiles out again</b> where it stood and where it stands: a block moved gives its cover at
+    its new tiles, and a ladder moved climbs at its new place where its foot and its top meet floor. A block that stood
+    inside tiles its map piece fills (most dumpsters' and vans') leaves nothing missing where it was: the piece still
+    gives that cover.</li>
+  <li><b>It is not copied, sized, mirrored or grouped:</b> <b class="ui">Size</b> is dimmed (a part keeps its own
+    size), and Mirror, a copy (<kbd>Ctrl</kbd>+<kbd>C</kbd>, <kbd>X</kbd>, <kbd>V</kbd>, <kbd>D</kbd>, a
+    <kbd>Shift</kbd>+drag, Save as prefab) and <kbd>Ctrl</kbd>+<kbd>G</kbd> say in the hint line why not. For cover of
+    your own, place a <a href="#cover">cover block</a> from the Add panel.</li>
+  <li><b>A block or ladder you moved is yours:</b> the Build leaves it where you put it, even when the map's pieces it
+    stood in are moved or deleted. A block you leave alone goes with them (the <b class="ui">Long War cover block</b>
+    chip), and so does a hidden ladder beside a map ladder you move or delete.</li>
+  <li><b>Outside the view</b>, with Hide patch helpers unticked, a part is picked like any piece a level streams in,
+    and its section's <b class="ui">Show in the Patches view</b> opens the view with its level picked.</li>
+</ul>
+<h4 id="patches-areas">Rework areas</h4>
+<p>As a battle starts, the game works out the tiles inside each rework area again from what stands there then. That is
+  what makes a hidden cover block's cover, and a change that re-flags the map's pieces, count in the game: outside every
+  area the map's baked tiles stay as they are. A click on an area's edge, or through its cube, picks it.</p>
+<figure class="zoom">
+  <img src="shots/patches-area.webp" width="1080" height="675" alt="Rework area 12 of patch_bar picked round the delivery van: its cube outlined with its name, its arrows, its white handle on a stem out of its top, and its panel with Reach, Delete and Reset">
+  <figcaption>Rework area 12 picked round the delivery van's hidden cover blocks.</figcaption>
+</figure>
+<ol class="legend">
+  <li data-n="1"><b>The picked area's cube,</b> outlined, with its name over it.</li>
+  <li data-n="2"><b>Its arrows</b> move it in the Snap setting's steps. <kbd>R</kbd>, <kbd>[</kbd> and <kbd>]</kbd>
+    say it isn't turned: the game reads it unturned.</li>
+  <li data-n="3"><b>Its white handle,</b> on a stem out of its top: drag it to size its reach, in the Snap setting's
+    steps (smoothly with Snap off).</li>
+  <li data-n="4"><b>Its chips:</b> Long War's, and how many tiles across it is.</li>
+  <li data-n="5"><b>What it does</b> in the battle.</li>
+  <li data-n="6"><b>What it holds</b> of the level. An area the script chooses by also lists the changes that look in
+    it.</li>
+  <li data-n="7"><b>Reach:</b> how far the cube reaches from its middle, to type in the Snap setting's steps.</li>
+  <li data-n="8"><b class="ui">Delete</b> takes it out of this map's copy of the level; <b class="ui">Reset</b> puts it
+    back where Long War placed it, at its own reach.</li>
+</ol>
+<ul>
+  <li><b>The Build places and sizes the level's area</b> in its copy, so the battle reworks the cube you see.</li>
+  <li><b>An area the script chooses by is that choice too:</b> a change that looks in it takes what it holds where you
+    move or size it, and the change's count follows as you drag.</li>
+  <li><b>A kept block no area holds any more is warned of:</b> the level's panel names it (<i>its cover will not count,
+    no area reworks its tiles</i>), and so does the Build. Move or size an area over it again, or move the block.</li>
+  <li><b>A <a href="#diagonal-rework">diagonal cover mark</a> inside an area</b> loses its cover in the game. Moving the
+    area off it, shrinking it or deleting it gives the mark its cover back, and the mark's warning goes with the
+    area.</li>
+</ul>
+<h4 id="patches-off">A level, its script or a change off</h4>
+<figure class="zoom">
+  <img src="shots/patches-switches.webp" width="1080" height="675" alt="The Patches view's list with a dumpster's hidden cover block deleted and the fences' change ticked off: the level's line counting 1 of 3 changes, the deleted block's row with Reset, the script's tick a dash, the dumpsters' change off with the block, and the level's panel saying so">
+  <figcaption>A dumpster's block deleted and the fences' change ticked off.</figcaption>
+</figure>
+<ol class="legend">
+  <li data-n="1"><b class="ui">All on</b> and <b class="ui">All off</b>.</li>
+  <li data-n="2"><b>The level's tick and line:</b> one of its script's three changes runs.</li>
+  <li data-n="3"><b>The project's edits</b> of the level, each with <b class="ui">Reset</b>: here the deleted block.</li>
+  <li data-n="4"><b>The script's tick,</b> a dash while some of its changes are off.</li>
+  <li data-n="5"><b>A change off with what it needs:</b> the dumpsters' change names the deleted block, so it goes off
+    with it. Its tick is dimmed, and its tip says why.</li>
+  <li data-n="6"><b>A change ticked off:</b> dimmed in the list. Picked, it outlines nothing.</li>
+  <li data-n="7"><b>The level's panel</b> says how many of its changes are off in this map,</li>
+  <li data-n="8"><b>and which went off with what the project deletes,</b> and how to bring them back.</li>
+</ol>
+<ul>
+  <li><b>A level's tick</b> switches it off for this map: the variant's records stream none of it, so its parts, its
+    script and its areas go, and no view draws it (its pieces, lights and spawn points). Your edits of it are kept for
+    when you tick it again.</li>
+  <li><b class="ui">All off</b> switches every level off at once: it is Clear map's
+    <a href="#clearmap">Long War's patch levels</a> part, set from here. <b class="ui">All on</b> takes that part off
+    again and ticks every level. With the map's pieces cleared, or that part, every level is off and the ticks are
+    dimmed with the reason.</li>
+  <li><b>The script's tick</b> (<i>What its script does</i>) switches the whole script off: the level brings its parts
+    and nothing runs. A script read as one change has that tick alone.</li>
+  <li><b>A change's tick,</b> <b class="ui">On</b> and <b class="ui">Off</b> in its panel, or <kbd>Delete</kbd> on it
+    picked, switch one change: the Build cuts it out of the level's copy and the rest of the script runs as before.
+    <kbd>Ctrl</kbd>+<kbd>Z</kbd> brings it back. A change has no place of its own: <kbd>G</kbd>, <kbd>R</kbd>,
+    <kbd>[</kbd> and <kbd>]</kbd> say so in the hint line, and the copy keys that it isn't copied.</li>
+  <li><b>A change off</b> outlines nothing and draws no ghost: what it would take stands as the map has it. Its panel
+    says in one sentence what the game then does (<i>Off: the metal fence pieces block sight as Firaxis built
+    them.</i>), and the level's line counts what runs (<i>25 parts · 2 of 3 changes</i>, <i>script off</i>).</li>
+  <li><b>A change goes off with what it needs.</b> One that acts on a part you delete, or chooses by an area you
+    delete, would look for something the level no longer has, so it goes off with it: its tick is dimmed with the
+    reason, and Reset on the part or the area brings both back. Under a level off, or on a map whose pieces or patch
+    levels are cleared, every tick is dimmed with that reason.</li>
+  <li><b>Every edit is made in your map's own copy of the level</b> (<code>&lt;level&gt;_&lt;variant&gt;.upk</code>),
+    which the Build ships with the variant: the game's own file, and the other maps that stream the level, are not
+    changed. The Build warns when the install's file of a level is not the one the editor read (a project carried to
+    another install, say): the edits are then made on the install's file.</li>
 </ul>
 
 <h3 id="missions">Missions</h3>
@@ -3959,7 +4149,7 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
   <tr><td>Spawn points</td><td><a href="#spawns">Pods, Meld points, drop-in points</a>, <a href="#nospawn">no-spawn volumes</a></td><td>One at a time, whole tiles and levels, quarter turns (drop-in points); a no-spawn volume freely, its sides by its handles</td><td>Yes</td></tr>
   <tr><td>A mission's objects</td><td><a href="#mission-objects">The bomb and its power nodes</a>, <a href="#exalt">hold areas and radar arrays</a></td><td>With their group, whole tiles and levels; a hold area's sides by its handles, to the tile lines, and its capture point within it; a capture point and a radar array in the Snap setting's steps</td><td>Yes</td></tr>
   <tr><td>Diagonal cover marks</td><td><a href="#diagonal">A tile's cover toward its corners</a></td><td>Whole tiles and levels, quarter turns; a map's mark with its wall</td><td>Yes</td></tr>
-  <tr><td>Patch helpers</td><td>Long War Rebalance's invisible cover and blockers</td><td>Not at all</td><td>Left as they are, but a hidden cover block goes with the pieces it stands in</td></tr>
+  <tr><td>Long War's patch levels' parts</td><td><a href="#patches">Hidden cover blocks and ladders, rework areas</a></td><td>In the Patches view: a block or ladder freely, turned on any axis; a rework area moved, and sized by its handle, never turned</td><td>Yes, in the variant's own copy of the level; a block you leave alone goes with the pieces it stands in</td></tr>
 </table>
 <p>"Freely" means in the <a href="#snap">snap setting's steps</a>, which govern every move and turn: with snap off,
   anywhere. The game's pieces, the first eight rows, are also <a href="#size">sized</a> and mirrored; the rest keep
@@ -4002,9 +4192,12 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
   nearest, so a sidewalk set down next to another sits at the same height instead of on top of it.</p>
 <h3 id="mission-objects">What a mission adds</h3>
 <p>The game loads more than the map: each mission that uses a map adds its own objects, and Long War Rebalance adds
-  a patch to most maps, mostly invisible cover blocks and blockers. The editor shows the patch so you can plan around
-  it, but it isn't part of your project. So if you move a wrecked car that Long War Rebalance has put invisible
-  cover over, the cover stays where it was. Untick <b class="ui">Hide patch helpers</b> in View options to see it.</p>
+  a patch level to most maps, mostly invisible cover blocks and blockers and a script that changes some of the map's
+  pieces as it loads. Untick <b class="ui">Hide patch helpers</b> in View options to see its blocks in the normal view.
+  A block whose map pieces you all move or delete goes with them in the Build (the <b class="ui">Long War cover
+  block</b> chip marks such a piece); to have its cover somewhere else, move it yourself in the
+  <a href="#patches">Patches view</a>, which also moves its ladders, sizes its rework areas and switches the level, its
+  script or a change of it off for your map.</p>
 <p><b>A mission's own objects</b> (the bomb and its power nodes, a data recovery's hold areas, radar arrays,
   the operative's and the VIP's places, the waves' drop-in points) show as markers with the mission the header picks,
   in the <a href="#spawns">Spawns view</a> (a data recovery's and a covert extraction's in the
@@ -4042,7 +4235,7 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
 <h2 id="keys">Keyboard and mouse</h2>
 <table>
   <tr><th>Key</th><th>Does</th></tr>
-  <tr><td><kbd>V</kbd> · <kbd>G</kbd> · <kbd>R</kbd></td><td>Select · Move · Rotate, on whatever is picked: a piece, a light, an effect, a box, a landing zone, a spawn point or a diagonal cover mark (<a href="#same-controls">the same controls</a>)</td></tr>
+  <tr><td><kbd>V</kbd> · <kbd>G</kbd> · <kbd>R</kbd></td><td>Select · Move · Rotate, on whatever is picked: a piece, a light, an effect, a box, a landing zone, a spawn point, a diagonal cover mark or a part of a Long War patch level (<a href="#same-controls">the same controls</a>)</td></tr>
   <tr><td><kbd>H</kbd></td><td><a href="#size">Size</a>: white handles on the faces of the selected pieces</td></tr>
   <tr><td><kbd>[</kbd> <kbd>]</kbd></td><td>A quarter turn left or right of what is picked, where it turns</td></tr>
   <tr><td><kbd>Alt</kbd>+<kbd>X</kbd> · <kbd>Alt</kbd>+<kbd>Y</kbd> · <kbd>Alt</kbd>+<kbd>Z</kbd></td><td><a href="#mirror">Mirror</a> what is picked across the plane through the pivot; with <kbd>Shift</kbd>, a mirrored copy</td></tr>
@@ -4064,6 +4257,8 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
   <tr><td><kbd>Ctrl</kbd>+<kbd>D</kbd> · <kbd>Del</kbd></td><td>A picked spawn point: a copy a tile east at once (a pod or a Meld point) · delete it</td></tr>
   <tr><td><kbd>Shift</kbd>+<kbd>T</kbd></td><td>The <a href="#exalt">EXALT view</a> on or off, while the project serves a data recovery or a covert extraction (only that mission's parts are picked)</td></tr>
   <tr><td><kbd>Shift</kbd>+<kbd>C</kbd></td><td>The <a href="#diagonal">Diagonal cover view</a> on or off (only diagonal cover marks are picked)</td></tr>
+  <tr><td><kbd>Shift</kbd>+<kbd>P</kbd></td><td>The <a href="#patches">Patches view</a> on or off, while the header's mission streams a Long War patch level (only the picked level's parts are picked)</td></tr>
+  <tr><td><kbd>Del</kbd></td><td>A change picked in the Patches view: switch it off (<kbd>Ctrl</kbd>+<kbd>Z</kbd>: on)</td></tr>
   <tr><td><kbd>Shift</kbd>+drag a move handle</td><td>Drag a copy of what is picked (a box: into its own building, on its floor); the original stays</td></tr>
   <tr><td><kbd>Ctrl</kbd>+wheel</td><td><a href="#step-pick">Step through what is under the cursor</a>, nearest first</td></tr>
   <tr><td><kbd>N</kbd></td><td>In the Buildings view: New box</td></tr>
@@ -4122,13 +4317,19 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
         <a href="#landingzones">landing zones</a>, the aliens' pods, the Meld and the drop-in points in the
         <a href="#spawns">Spawns view</a>, and a data recovery's or covert extraction's parts in the
         <a href="#exalt">EXALT view</a>, with a hold area's turns and an array's number. A drop-in point can
-        be moved, not added, except an EXALT mission's reinforcement points, which are added to its stages.</li>
+        be moved, not added, except an EXALT mission's reinforcement points, which are added to its stages. Long War's
+        patch levels' scripts can be switched off, whole or a change at a time, in the
+        <a href="#patches-off">Patches view</a>.</li>
       <li><b>Pieces the mission script uses are best left where they are.</b> A piece marked
         <b class="ui">Mission script</b>, moved, builds, but the script goes on acting on the original; deleted, the
         Build takes it out of the script, and what the script waited on it for never comes. One of the landing's own
         pieces, moved or deleted as a piece, breaks Long War's landing. The Build warns of these.
         Move the landing zone instead.</li>
-      <li><b>Long War Rebalance's invisible cover and blockers can't be edited.</b> They show for reference. A
+      <li><b>Long War Rebalance's patch levels are edited part by part, not rewritten.</b> In the
+        <a href="#patches">Patches view</a> their hidden cover blocks and ladders are moved, turned or deleted, their
+        rework areas moved and sized, and a level, its script or one change of it switched off; a part isn't copied,
+        sized or mirrored, a change's choice of pieces and the values it sets stay as Long War wrote them, and a level's
+        working lights aren't edited. A
         mission's own objects (a bomb and its power nodes, a data recovery's hold areas, the operative's and the
         reinforcement points) can be moved, but not copied or deleted; a radar array and an EXALT mission's
         reinforcement point can be copied and deleted too:
@@ -4208,7 +4409,9 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
 <h2 id="ingame">In the game: known limits</h2>
 <ul>
   <li><b>Start a fresh mission after installing.</b> A tactical save from before the install ignores the new pieces' cover.</li>
-  <li><b>Long War Rebalance's invisible cover stays put.</b> It doesn't follow the piece it covers.</li>
+  <li><b>Long War Rebalance's hidden cover doesn't follow the piece it backs.</b> A block whose map pieces are all
+    moved or deleted goes with them; for its cover where the piece now stands, move the block in the
+    <a href="#patches-parts">Patches view</a>.</li>
   <li><b>Under Long War, the aliens' pods and the Meld go where its rules put them</b> when it finds room, and its
     drop-in rules bring scripted reinforcements in near the squad: <a href="#spawns-game">what the game does with
     spawn points</a>.</li>

@@ -6,8 +6,8 @@
 //   other views step aside (and it steps aside for them: views.js lightButton), and a piece picked that is no part of
 //   the picked level takes the view off (selection.js asks patchesAside);
 // - its list (renderList): each Long War level of the header's mission's record with its tick (on or off for this map:
-//   the project's `patches`, rule 5) and All on and All off in its head (Clear map's Long War's patch levels part, one
-//   home with Clear map's row; with the map's pieces or that part cleared every level is off and the ticks are dimmed
+//   the project's `patches`, rule 5) and All on and All off in its head (Clear map's part for Long War's patch levels,
+//   one home with its row; with the map's pieces or that part cleared every level is off and the ticks are dimmed
 //   with the reason, rule 6), its parts counted and the changes its script makes, one sentence each with the number it
 //   takes (patch_rules.js changeWords); the project's edits of the picked level, each with Reset; a script read as one
 //   is one row, what could be read of it dimmed under it; the level's lights in one line that picks nothing (they light
@@ -112,7 +112,7 @@ export function createPatchesWiring({ $, alongLine, boxEdgeAt, camera, clearedCh
   const droppedNow = () => patchesDropped(clearedParts);
   const offNow = name => levelOff(name, projectPatches, droppedNow());
   const dropWords = () => (partCleared(clearedParts, 'pieces') ? 'The map\'s pieces are cleared (Clear map): every Long War level goes with them'
-    : 'All off (Clear map\'s Long War\'s patch levels): every level is off · All on streams them again');
+    : 'All off (Clear map, Long War\'s patch levels): every level is off · All on streams them again');
   /** Whether a piece (its source) is a part the pieces' gizmo takes now: a piece or ladder of the level picked, the view
    *  on and the level on (app.js's gizmo asks; every other test of a streamed piece stays shut). */
   const partEditable = o => patchEditable(o, { on: patchesOn, level: patchPicked, off: patchPicked ? offNow(patchPicked) : false });
@@ -512,7 +512,7 @@ export function createPatchesWiring({ $, alongLine, boxEdgeAt, camera, clearedCh
     flashHint(off ? `${level} off: this map streams none of it, its parts, script and areas · the project's edits of it are kept for when it is on again · Ctrl+Z undoes`
       : `${level} on: this map streams it again, with the project's edits of it`);
   }
-  /** All on and All off: Clear map's Long War's patch levels part set or taken off (one home with Clear map's row), All
+  /** All on and All off: Clear map's part for Long War's patch levels set or taken off (one home with its row), All
    *  on with every level's own switch on again; one undo step. */
   function allLevels(on) {
     const parts = clearedParts, patches = projectPatches;
@@ -524,7 +524,7 @@ export function createPatchesWiring({ $, alongLine, boxEdgeAt, camera, clearedCh
                    undo: () => { setClearedParts(parts); setProjectPatches(patches); levelSwitched(); } };
     if (on) gizmo.record({ label: 'All Long War levels on', ...step });
     else gizmo.record({ label: 'All Long War levels off', ...step });
-    flashHint(on ? 'Every Long War level on: this map streams them again' : 'Every Long War level off: this map streams none of them (Clear map\'s Long War\'s patch levels) · Ctrl+Z undoes');
+    flashHint(on ? 'Every Long War level on: this map streams them again' : 'Every Long War level off: this map streams none of them (Clear map, Long War\'s patch levels) · Ctrl+Z undoes');
   }
 
   // ---------------------------------------------------------------- the script and its changes on and off (Part E)
@@ -732,9 +732,9 @@ export function createPatchesWiring({ $, alongLine, boxEdgeAt, camera, clearedCh
     const allOn = text(head, 'button', 'All on'), allOff = text(head, 'button', 'All off');
     allOn.type = allOff.type = 'button'; allOn.dataset.all = 'on'; allOff.dataset.all = 'off';
     allOn.disabled = partCleared(clearedParts, 'pieces') || !anyOff;
-    allOn.title = partCleared(clearedParts, 'pieces') ? dropWords() : anyOff ? 'Every Long War level streamed in this map again (Clear map\'s Long War\'s patch levels part taken off)' : 'Every level is on';
+    allOn.title = partCleared(clearedParts, 'pieces') ? dropWords() : anyOff ? 'Every Long War level streamed in this map again (Clear map, Long War\'s patch levels, taken off)' : 'Every level is on';
     allOff.disabled = dropped;
-    allOff.title = dropped ? 'Every level is off' : 'This map streams none of Long War\'s levels: Clear map\'s Long War\'s patch levels part (the project\'s edits of them are kept)';
+    allOff.title = dropped ? 'Every level is off' : 'This map streams none of Long War\'s levels: Clear map, Long War\'s patch levels (the project\'s edits of them are kept)';
     allOn.onclick = () => allLevels(true); allOff.onclick = () => allLevels(false);
     text(head, 'span', missionLabel(), 'exaltcount').title = 'The mission the header shows: the levels its record streams into the map';
     const list = text(box, 'div', '', 'exaltlist patchlist');

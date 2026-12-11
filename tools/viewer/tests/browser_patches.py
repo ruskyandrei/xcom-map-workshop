@@ -304,15 +304,20 @@ def check_patch_switches(browser, base, open_viewer):
         assert row(c)['tick']['disabled'] and row(c)['tick']['title'].startswith('The level is off'), row(c)
     page.mouse.click(1000, 22)
     page.keyboard.press('Control+z')
-    # a cleared map (All off): the ticks dimmed with Clear map's reason, and the hint gives it, never the level's tick
+    # a cleared map (All off): the ticks dimmed with Clear map's reason, and the hint gives it, never the level's tick;
+    # the words name Clear map's part plainly ("Clear map, Long War's patch levels")
     page.click('#viewsButton')
     page.locator('#patchesFlyout .exalthead button[data-all="off"]').click()
+    assert _hint(page).startswith("Every Long War level off: this map streams none of them (Clear map, Long War's patch levels)"), _hint(page)
     for c in ('script', FENCES):
         t = row(c)['tick']
-        assert t['disabled'] and t['title'].startswith("All off (Clear map's Long War's patch levels)"), t
+        assert t['disabled'] and t['title'].startswith("All off (Clear map, Long War's patch levels)"), t
     page.evaluate('id => viewer.pickPatchChange(id)', FENCES)         # (the view's own hint, after the switch's notice)
-    assert _hint(page).startswith("All off (Clear map's Long War's patch levels)") and 'its tick in the list' not in _hint(page), _hint(page)
-    assert patches()['panel']['switch']['note'].startswith("All off (Clear map's"), patches()['panel']
+    assert _hint(page).startswith("All off (Clear map, Long War's patch levels)") and 'its tick in the list' not in _hint(page), _hint(page)
+    assert patches()['panel']['switch']['note'].startswith("All off (Clear map, Long War's patch levels)"), patches()['panel']
+    titles = page.evaluate("[...document.querySelectorAll('#patchesFlyout .exalthead button')].map(b => b.title)")
+    assert titles[0].startswith('Every Long War level streamed in this map again (Clear map, Long War') and titles[1] == 'Every level is off', titles
+    assert not any("Clear map's Long War's" in t for t in titles), titles
     page.keyboard.press('Escape')
     page.mouse.click(1000, 22)
     page.keyboard.press('Control+z')

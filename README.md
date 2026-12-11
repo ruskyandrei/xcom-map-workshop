@@ -8,6 +8,9 @@ Nothing of the game's own files is changed.
 - **Shape the map:** prefabs you save and reuse, buildings whose floors cut away, invisible cover blocks, floors
   and ladders, landing zones, a larger grid, or a cleared map to build on.
 - **Pick the missions** a map is used for and place their objects.
+- **Edit Long War's patch levels for your map:** see what each one adds and what its script changes, move or delete
+  its hidden cover blocks and ladders, move and size the areas it reworks, or switch a level, its script or one change
+  of it off, all in your variant's own copy of the level.
 - **Build** bakes the lighting for where things now stand. **Play in game** starts a battle on your variant straight
   away, with no campaign to start.
 

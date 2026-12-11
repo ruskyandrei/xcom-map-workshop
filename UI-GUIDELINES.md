@@ -12,7 +12,7 @@ for controls, a new style) writes the pattern here in the same commit.
 
 - **What has a place, a size, a direction or a reach in the map is edited in the 3D view:** with the gizmo, with drag
   handles on the thing itself, or in a view of its own (Lights, Effects, Spawns, Landing zones, Buildings, Diagonal
-  cover, the Map grid). Number fields stand beside the visual control for an exact value; they are never the only way, and a dialog
+  cover, Patches, the Map grid). Number fields stand beside the visual control for an exact value; they are never the only way, and a dialog
   of fields is not how a thing in the map is placed or sized.
 - **Show a value where it is.** A light's reach is a shape round the light, a piece's tiles are marked on the ground,
   a building's floor is a box, a landing zone is drawn on the map. A number in a panel that could be drawn in the view
@@ -66,9 +66,17 @@ for controls, a new style) writes the pattern here in the same commit.
     alternate); the ship's place behind the zone is drawn faintly with its path in while the zone is picked, not
     edited (the game's own layout), and the panel's notes say where it lands in pieces. Zone 1's panel says its flight
     lands at the Skyranger, whose panel picks it.
+  - A view that isolates a streamed level (the Patches view, since 11 December 2026, for Long War's patch levels): the
+    map dimmed and unpickable, the picked level's own parts drawn bright in colours of their own (hidden cover blocks in
+    sand, hidden ladders in light blue) whatever the map's other switches hide, and they alone picked, by a click or
+    Ctrl and the wheel; its areas drawn dashed as the Diagonal cover view draws them (`rework_draw.js`), the picked one
+    outlined with its name, a view gizmo that moves it and one white handle on a stem out of its top that sizes its
+    reach. What a thing with no place takes (a change of the level's script) is outlined in the accent colour, and what
+    it removes drawn as a ghost; the level's list (each level with its tick, its parts counted, its changes) stands
+    under the view's row, as the EXALT view's does. A piece of the map picked another way takes the view off.
   - A view that applies to some projects only (the EXALT view, while the project serves a data recovery or covert
-    extraction) has its row in the Views list and its key only while it applies; when it stops, the view goes back to
-    Normal.
+    extraction; the Patches view, while the header's mission streams a Long War patch level) has its row in the Views
+    list and its key only while it applies; when it stops, the view goes back to Normal.
 - A check that a new handle or marker can be seen and clicked is made with other things around it (a busy map, several
   things picked), not on an empty one.
 
@@ -124,6 +132,14 @@ for controls, a new style) writes the pattern here in the same commit.
   - The map's one Skyranger (in the Landing zones view, since 6 December 2026) takes them all but the copies and
     Delete: Ctrl+C, Ctrl+X, Ctrl+D, Shift+drag and Delete say in the hint that a map has one Skyranger. Its ring turns
     it to any angle with Snap off, by the Snap setting's angle with it on (`view_gizmo.js` freeTurn).
+  - A part of a Long War patch level (in the Patches view, since 11 December 2026): a hidden cover block or ladder
+    takes the pieces' gizmo, Delete and Ctrl+Z, and is never copied, grouped, sized or mirrored, each refusal one
+    sentence in the hint (`patch_rules.js` PATCH_HINTS); a rework area takes a view gizmo that moves it, R and the
+    brackets saying the game reads it unturned, and its white reach handle in place of Size.
+  - A thing with no place (a change of a patch level's script, the script as a whole) is switched, never moved: a tick
+    in the list and On and Off in its panel, Delete on it picked meaning Off and Ctrl+Z On; G, R and the brackets say
+    in the hint that it has no place of its own, and the copy keys that it isn't copied. Nothing is drawn for it but
+    the outline of what it touches.
   - A view's gizmo is made by [`view_gizmo.js`](tools/viewer/web/view_gizmo.js), so the rail's buttons, G, R and V,
     Shift+drag, Esc, the press's busy test and the Snap button's step come with it. A `TransformControls` made by
     hand in a view is a fault.

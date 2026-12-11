@@ -21,7 +21,8 @@ installed Edge) and Pillow. The whole run takes about five minutes, most of it t
 window's shot adds a covert extraction to the demo project and places its landing, and the EXALT list's shot a data
 recovery with its landing, a hold area and two points (both undone after), so the Bar's export must carry the EXALT
 kinds' donors and their waves' units (export 56 or later). The Skyranger's shot (skyranger) needs the Bar's export to
-carry its intro's flight places (export 57 or later).
+carry its intro's flight places (export 57 or later), and the Patches view's (patches) its Long War patch levels'
+scripts (export 59 or later): it edits patch_bar and switches its changes, all undone after.
 
 The Game look's shots (looks, map-sun, sun-marker, view-options) need the Bar's export to carry its baked light (export
 44 or later) and the library read (the time of day's skies are pieces of other maps). view-options opens the demo
@@ -33,8 +34,9 @@ diagonal also the Add panel's new mark (diagonal-add), prefab-builder the Prefab
 This prefab tab (prefab-menu, this-prefab), looks the Bar in the Neutral look, the Game look and the Game look at noon
 (look-neutral, look-game, look-noon), map-sun the Map settings window's Fog and colour section too (fog-colour), mirror
 a car before and after Mirror X (mirror-before, mirror-after), exalt the data recovery's landing moved, a zone ticked
-for it, and picked (exalt-landing), and made-walls also the look picker (look-picker), whose
-cards' pictures the page draws and the server keeps, so a first run on a cache without them waits until every wall
+for it, and picked (exalt-landing), patches the Patches view's list, a change, a part, a rework area and the switches
+(patches-list, patches-change, patches-block, patches-area, patches-switches), and made-walls also the look picker
+(look-picker), whose cards' pictures the page draws and the server keeps, so a first run on a cache without them waits until every wall
 look's picture is drawn (some hundreds: minutes), and the picture shows the picker without its "Drawing pictures"
 count. made-walls and texture-mapping each draw the same two
 walls under fine snap, meeting in a mitred corner (made_corner), and undo them after.
@@ -125,6 +127,19 @@ ARRAY_VIEW = ([1500, -300, 0], [900, -1700, 1600])
 # ship's own frame, and the point of flight 03's path in that its mark goes on, over the car park (by index)
 SKY_VIEW = ([440, 770, 200], [300, -3400, 2600])
 SKY_SIDE, SKY_PATH = [518, 700, 0], 11
+# the Patches view's shots: the Bar's abduction streams Long War's patch_bar. On its south street two dumpsters each
+# stand round a hidden cover block of the level (PATCH_BLOCK and PATCH_OTHER), which its dumpsters' change names; the
+# fence along the street is six of the nine fence pieces its fences' change takes (PATCH_FENCE one of them), inside
+# rework area 1; rework area 12 holds the delivery van's six blocks east of them. By game point: the camera's target
+# and offset for each shot
+PATCH_LEVEL, PATCH_SHARED = 'patch_bar', 'patch_hide_randomized_objects'
+PATCH_BLOCK, PATCH_OTHER = ACTOR % 'XComLevelActor_3', ACTOR % 'XComLevelActor_1'
+PATCH_FENCES, PATCH_DUMPSTERS = 'SeqAct_SetLOSBlocking_0', 'SeqAct_AddDestructibleActorEvent_2'
+PATCH_FENCE = ACTOR % 'XComDestructibleActor_89'
+PATCH_AREA, PATCH_WIDE_AREA = ACTOR % 'XComRebuildWorldDataVolume_12', ACTOR % 'XComRebuildWorldDataVolume_1'
+PATCH_VIEW = ([-2420, -1380, 0], [520, -1250, 1000])
+BLOCK_VIEW = ([-2304, -1344, 4], [360, -820, 660])
+AREA_VIEW = ([-2150, -1250, 16], [650, -1350, 1150])
 PROJECTS_FOLDER = r'C:\Users\you\AppData\Local\Programs\XCOM Map Workshop\projects'
 GAME_FOLDER = r'C:\Program Files (x86)\Steam\steamapps\common\XCom-Enemy-Unknown'
 
@@ -364,13 +379,13 @@ class Shots:
         page.wait_for_selector('#viewsFlyout', state='hidden')
 
     def views_list(self):
-        """The Views button's list, kept open by a click: a row for each view, the Normal view on with its four switches
-        under its row, and Map grid."""
+        """The Views button's list, kept open by a click: a row for each view (Patches among them, as the Bar's
+        abduction streams Long War's patch levels), the Normal view on with its switches under its row, and Map grid."""
         page = self.page
         page.evaluate('viewer.select(null)')
         self.open_views()
         rows = [(1, '#editNormal'), (2, '#normalFlyout'), (3, '#editBuildings'), (4, '#editLights'), (5, '#editZones'),
-                (6, '#editEffects'), (7, '#editSpawns'), (8, '#editDiagonal'), (9, '#editGrid')]
+                (6, '#editEffects'), (7, '#editSpawns'), (8, '#editDiagonal'), (9, '#editPatches'), (10, '#editGrid')]
         self.shot('views-list', self.panel_rows('#viewsFlyout', rows, side='right'),
                   clip=self.around('#rail', '#viewsFlyout', pad=(8, 8, 44, 8)))
         self.close_views()
@@ -1766,6 +1781,122 @@ class Shots:
         page.evaluate('on => { viewer.landingLayer.visible = on; viewer.setZonesShown(false); viewer.setSpawnsShown(false); viewer.select(null); }', zones)
         if page.evaluate('viewer.exaltServed()'): raise SystemExit('the data recovery was not undone')
 
+    # --- the Patches view: Long War's patch levels of the header's mission (the Bar's abduction: patch_bar)
+    def patch_point(self, p, r=14):
+        """A mark's rect round a game point's place in the window."""
+        x, y = self.page.evaluate('p => viewer.clientAt(p)', p)
+        return [x - r, y - r, 2 * r, 2 * r]
+
+    def patch_piece(self, actor, level=None):
+        """A piece of the map (level None) or of a level it streams, by actor: its id and its drawn box in game axes
+        [x0, x1, y0, y1, z0, z1] (actor names repeat between a map and its levels)."""
+        found = self.page.evaluate("""([a, l]) => { const o = (l ? viewer.data.streams[l].objects : viewer.data.objects).find(o => o.actor === a);
+          return o ? { id: o.id, box: viewer.pieceBox(o.id) } : null; }""", [actor, level])
+        if not found or not found['box']: raise SystemExit('%s is not drawn in %s' % (actor, level or MAP))
+        return found
+
+    def patches(self):
+        """The Patches view on the Bar, patch_bar picked: its list in the Views list kept open, nothing picked
+        (patches-list); the fences' change picked in the list, its fences outlined on the south street beside the
+        dumpsters' hidden cover blocks and the dashed rework areas, its panel (patches-change); a dumpster's hidden cover
+        block picked in the view with the pieces' gizmo, the piece panel's Long War patch section (patches-block); rework
+        area 12 picked round the van's blocks, with its arrows, its white reach handle and its panel (patches-area); then
+        the block deleted and the fences' change ticked off, the dumpsters' change off with the block, the project's
+        edits in the list and the level's panel (patches-switches). Undone after."""
+        page = self.page
+        f = '#patchesFlyout '
+        page.evaluate('viewer.select(null)')
+        steps = page.evaluate('viewer.gizmo.undoDepth()')
+        page.evaluate('l => viewer.setPatchesShown(true, l)', PATCH_LEVEL)
+        page.wait_for_function('viewer.patches().on && viewer.patches().actions', timeout=20000)
+        state = page.evaluate('viewer.patches()')
+        if state['level'] != PATCH_LEVEL or not any(r['change'] == PATCH_FENCES for r in state['rows']):
+            raise SystemExit('the Patches view on %s has not %s and its fences\' change: %s' % (MAP, PATCH_LEVEL, state['level']))
+        # the list
+        self.camera(*PATCH_VIEW)
+        self.open_views()
+        page.wait_for_selector(f + '.patchfiraxis')
+        self.settle(1500)
+        rows = [(1, '#editPatches'), (2, f + '.exalthead'), (3, f + '[data-level="%s"]' % PATCH_LEVEL), (4, f + '.patchpart'),
+                (5, f + '.patchpart.patchdim'), (6, f + '[data-change="script"]'), (7, f + '[data-change="%s"]' % PATCH_DUMPSTERS),
+                (8, f + '[data-change="%s"] .tickval' % PATCH_FENCES), (9, f + '[data-level="%s"]' % PATCH_SHARED), (10, f + '.patchfiraxis')]
+        self.shot('patches-list', self.panel_rows('#viewsFlyout', rows, side='right'),
+                  clip=self.around('#rail', '#viewsFlyout', pad=(8, 8, 44, 8)))
+        # the fences' change picked in the list: its fences outlined, its panel
+        page.locator(f + '[data-change="%s"] .exaltname' % PATCH_FENCES).click()
+        page.wait_for_function('viewer.patches().outlined >= 9')
+        page.mouse.move(WIDTH / 2, HEIGHT - 120)
+        self.settle(2000)
+        fence = self.patch_piece(PATCH_FENCE)['box']
+        other = self.patch_piece(PATCH_OTHER, PATCH_LEVEL)['box']
+        area = next(a for a in page.evaluate("viewer.data.streams[%r].rebuildSpheres" % PATCH_LEVEL) if a['actor'] == PATCH_WIDE_AREA)
+        c, r = area['centre'], area['radius']
+        marks = [dict(n=1, sel=f + '[data-change="%s"]' % PATCH_FENCES, side='right', gap=40),
+                 dict(n=2, rect=self.patch_point([(fence[0] + fence[1]) / 2, fence[2], (fence[4] + fence[5]) / 2]), side='bottom', gap=90, inset=3),
+                 dict(n=3, rect=self.patch_point([(other[0] + other[1]) / 2, (other[2] + other[3]) / 2, other[5]]), side='top', gap=80, inset=3),
+                 dict(n=4, rect=self.patch_point([c[0], c[1] - r, c[2] + r], 6), side='top', gap=50, inset=3)]
+        marks += self.panel_rows('#patchPanel', [(5, '#patchBody .patchsentence'), (6, '#patchBody dl'), (7, '#patchBody dl + .lightnote'),
+                                                 (8, '#patchBody .flagsask'), (9, '#patchBody details'), (10, '#patchSwitchRow .seg')])
+        self.shot('patches-change', marks, resize=0.75)
+        self.close_views()
+        page.keyboard.press('Escape')
+        # a dumpster's hidden cover block picked in the view: the pieces' gizmo, the piece panel's Long War patch section
+        page.keyboard.press('g')
+        block = self.patch_piece(PATCH_BLOCK, PATCH_LEVEL)
+        page.evaluate('id => viewer.select(id)', block['id'])
+        if not page.evaluate('viewer.patches().editable'): raise SystemExit('%s is not editable in the Patches view' % PATCH_BLOCK)
+        self.camera(*BLOCK_VIEW)
+        page.mouse.move(WIDTH / 2, HEIGHT - 60)
+        self.settle(2000)
+        b = block['box']
+        marks = [dict(n=1, rect=self.patch_point([(b[0] + b[1]) / 2, b[2], (b[4] + b[5]) / 2], 8), side='left', gap=160, dy=60, inset=3)]
+        marks += self.panel_rows('#inspector', [(2, '#details .chip.warn'), (3, '#patchBox .posehead'), (4, '#patchBoxText .patchsentence'),
+                                                (5, '#patchBoxText .patchsentence + div'), (6, '#patchBoxText .lightnote'), (7, '#posX')])
+        self.shot('patches-block', marks, resize=0.75)
+        page.evaluate('viewer.select(null)')
+        # rework area 12 picked: its arrows, its white reach handle, its panel
+        page.evaluate('a => viewer.pickPatchArea(a)', PATCH_AREA)
+        self.camera(*AREA_VIEW)
+        page.mouse.move(WIDTH / 2, HEIGHT - 60)
+        self.settle(2000)
+        picked = page.evaluate('viewer.patches()')
+        if not (picked['area'] and picked['handle'] and picked['areaGizmo']['shown']): raise SystemExit('%s shows no gizmo or handle' % PATCH_AREA)
+        c, r = picked['picked']['centre'], picked['picked']['radius']
+        marks = [dict(n=1, rect=self.patch_point([c[0] - r, c[1] - r, c[2] + r], 6), side='left', gap=50, inset=3),
+                 dict(n=2, rect=self.patch_point([c[0] + 70, c[1], c[2]], 8), side='bottom', gap=90, dx=60, inset=3),
+                 dict(n=3, rect=[picked['handle'][0] - 9, picked['handle'][1] - 9, 18, 18], side='right', gap=60, inset=3)]
+        marks += self.panel_rows('#patchPanel', [(4, '#patchChips'), (5, '#patchBody div'), (6, '#patchBody div + div'),
+                                                 (7, '#patchReachRow'), (8, '#patchEditRow')])
+        self.shot('patches-area', marks, resize=0.75)
+        page.keyboard.press('Escape')
+        # the block deleted (its dumpsters' change goes off with it) and the fences' change ticked off: the list's
+        # edits and ticks, the level's panel
+        page.evaluate('id => viewer.select(id)', block['id'])
+        page.keyboard.press('Delete')
+        page.evaluate('viewer.select(null)')
+        self.camera(*PATCH_VIEW)
+        self.open_views()
+        page.locator(f + '[data-change="%s"] .patchtick' % PATCH_FENCES).click()
+        page.evaluate('l => viewer.pickPatchLevel(l)', PATCH_LEVEL)
+        page.mouse.move(WIDTH / 2, HEIGHT - 120)
+        self.settle(1500)
+        state = page.evaluate('viewer.patches()')
+        dumpsters = next(x for x in state['rows'] if x['change'] == PATCH_DUMPSTERS)
+        if state['patches'] != {PATCH_LEVEL: {'skip': [PATCH_FENCES]}} or not dumpsters['tick']['disabled']:
+            raise SystemExit('the switches did not take: %s, %s' % (state['patches'], dumpsters['tick']))
+        marks = self.panel_rows('#viewsFlyout', [(1, f + '.exalthead'), (2, f + '[data-level="%s"]' % PATCH_LEVEL), (3, f + '.patchedit'),
+                                                 (4, f + '[data-change="script"]'), (5, f + '[data-change="%s"]' % PATCH_DUMPSTERS),
+                                                 (6, f + '[data-change="%s"]' % PATCH_FENCES)], side='right', gap=40)
+        lines = page.evaluate("[...document.querySelectorAll('#patchBody > *')].map(e => e.textContent)")
+        k = next(i for i, t in enumerate(lines) if 'is off in this map' in t)
+        marks += self.panel_rows('#patchPanel', [(7, '#patchBody > :nth-child(%d)' % (k + 1)), (8, '#patchBody > :nth-child(%d)' % (k + 2))])
+        self.shot('patches-switches', marks, resize=0.75)
+        self.close_views()
+        while page.evaluate('viewer.gizmo.undoDepth()') > steps: page.keyboard.press('Control+z')
+        page.evaluate('viewer.setPatchesShown(false); viewer.select(null)')
+        if page.evaluate('viewer.editState().patches') or page.evaluate("viewer.patches().areaEdits") != {}:
+            raise SystemExit('the Patches view\'s edits were not undone')
+
     def squad(self):
         """The Game menu's Test squad setup: the default six, the first unit open. Cancelled: nothing is saved."""
         page = self.page
@@ -2260,10 +2391,10 @@ def prefab_test_shot(browser, server, out):
 # last (project-menu also takes map-menu and game-menu; made-walls also takes look-picker; looks takes look-neutral,
 # look-game and look-noon; map-sun also takes fog-colour; mirror takes mirror-before and mirror-after; prefab-builder
 # also takes this-prefab, its first picture being prefab-menu; diagonal also takes diagonal-add; exalt also takes
-# exalt-landing)
+# exalt-landing; patches takes patches-list, patches-change, patches-block, patches-area and patches-switches)
 ORDER = ('window', 'header', 'rail', 'views-list', 'build-menu', 'dock', 'project-menu', 'map-browser', 'piece-panel', 'flags', 'prop-broken', 'box-select', 'group-align', 'size-tool', 'mirror', 'add', 'add-large', 'add-all', 'prefabs', 'open-prefabs', 'prefab-test', 'lights',
          'landing-zones', 'skyranger', 'effects', 'effects-switches', 'effect-values', 'add-effects', 'spawns', 'spawns-volume', 'spawns-switches', 'map-grid', 'looks', 'map-sun', 'sun-marker', 'build', 'play', 'floors', 'buildings', 'cover-blocks', 'invisible-ladder',
-         'made-walls', 'texture-mapping', 'made-ground', 'clear-map', 'missions', 'exalt-list', 'map-picture', 'squad',
+         'made-walls', 'texture-mapping', 'made-ground', 'clear-map', 'missions', 'exalt-list', 'patches', 'map-picture', 'squad',
          'manager', 'save-as', 'view-options', 'prefab-builder', 'mission-objects', 'diagonal', 'exalt', 'exalt-arrays')
 
 

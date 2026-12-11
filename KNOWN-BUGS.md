@@ -71,13 +71,17 @@ line, and its finding in the [findings register](research/findings-register.md) 
   (their makers kept the patch volumes off them).
 - **Workaround.** Move a mark with the warning triangle off the area its panel names (drawn dashed when it is
   picked). A cleared map is free of it: its build streams none of the map's patch levels. Since the Patches view edits
-  them (the patch levels plan, Part D), the other way round works too: move, shrink or delete that rework area in the
-  Patches view (its panel says what else it reworks), or switch its level off with its tick; the mark's warning goes
-  with the area.
+  them (the patch levels plan, Parts D and E; Shift+P, while the header's mission streams the level), the other way
+  round works too: move that rework area off the mark, shrink it past the mark or delete it in the Patches view (its
+  panel says which of the level's parts it holds and which of its script's changes choose by it), or switch its level
+  off with its tick; the mark's warning goes with the area, and the mark keeps the cover the Build wrote (EXP-136, G5).
+  Mind what else the area reworks: a hidden cover block it alone held no longer counts (the view and the Build warn).
 - **Cause.** The Build's reading of the battle's rebuild (`native_copy.rebuild_order`) takes the base level's volumes
-  only, and the export counts a patch level's volumes without their places; with them added, the rule matches every
-  tile EXP-95's save shows reworked bar one, a meld container's.
-- **Finding.** [F-162](research/findings-register.md) (EXP-95's save read tile by tile).
+  only, not the streamed levels' (the export has had their places since export 41, which the warning and the view's
+  areas read); with them added, the rule matches every tile EXP-95's save shows reworked bar one, a meld container's.
+- **Finding.** [F-162](research/findings-register.md) (EXP-95's save read tile by tile); the way round,
+  [F-371](research/findings-register.md) (EXP-136: an area moved off a mark, or sized down past it, leaves the mark its
+  cover).
 
 ### KB-27: An LWR 3 campaign's UFO crash site can crash at its start; a built map with a large start-up rebuild makes it certain
 
