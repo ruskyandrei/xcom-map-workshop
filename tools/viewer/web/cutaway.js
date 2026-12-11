@@ -1,7 +1,8 @@
 // The cutaway, the tile grid and the Floor tiles overlay (refactor stage P8; first-editor plan, section 2). Here:
 // - the cutaway (cutaway): which pieces are drawn, and how each is cut, by the Floor picker (every building at once:
 //   chosen 7 November), Interior's planes, the streams of the mission shown, Hide patch helpers, the clear
-//   and the landing a moved zone takes along; the status line's count;
+//   and the landing a moved zone takes along; in the Patches view the map dimmed and the picked level's parts drawn in
+//   their look whatever Hide patch helpers says (patches_wiring.js patchLook and patchFill); the status line's count;
 // - the tile grid round the selection, the piece being placed or the landing zone picked (tileTargets,
 //   updateTileGrid);
 // - View options' Floor tiles: the map's saved floor tiles coloured by the piece that carries each (drawFloorTiles),
@@ -28,9 +29,23 @@ import { isStream } from './piece_records.js';
 import { patchesDropped } from './clear_parts.js';
 
 export function createCutaway({ $, allBuildings, cutMaterials, editedKey, exaltPickedRoots, flashHint, gizmo, grid, helperMaterial,
-                                listingsNow, movedLandingActors, rayAt, refreshPickBox, segButton, select,
+                                listingsNow, movedLandingActors, patchFill, patchLook, rayAt, refreshPickBox, segButton, select,
                                 slabTilesOf, touchShadows, viewport, world, zoneFootprint }) {
   const WHOLE_OVERHANG = 4 * TILE;    // four tiles
+  // The Patches view's dimmed map: each material drawn plain and dark (its texture kept under a grey, its cut-outs and
+  // see-through as they were, the materials a program draws flat), cut as the cutaway cuts it (kept with the cut ones)
+  const DIM = 0x56616b;
+  function dimmed(base, planes, cut) {
+    const key = `dim:${base.uuid}:${cut}`;
+    if (!cutMaterials.has(key)) {
+      const mat = new THREE.MeshLambertMaterial({ color: DIM, map: base.userData.program ? null : base.map ?? null, alphaTest: base.alphaTest ?? 0,
+                                                  transparent: Boolean(base.transparent), opacity: base.opacity ?? 1, side: base.side,
+                                                  depthWrite: base.depthWrite });
+      if (planes.length) { mat.clippingPlanes = planes; mat.clipShadows = true; }
+      cutMaterials.set(key, mat);
+    }
+    return cutMaterials.get(key);
+  }
   // the pieces' edits the cutaway last followed (floor_listings.js's editedKey), so the edit hub runs it again only
   // when they changed
   let cutKey = '';
@@ -53,6 +68,8 @@ export function createCutaway({ $, allBuildings, cutMaterials, editedKey, exaltP
     const movedLanding = !builderMode ? movedLandingActors() : null;
     for (const root of roots.values()) {
       const obj = root.userData.source;
+      // (in the Patches view: 'dim', a part's kind, or what the picked change takes; null outside it)
+      const look = patchLook(root), own = look && !['dim', 'target', 'gone'].includes(look);
       // a streamed package's pieces show with the chosen mission's streams
       const shownStream = !isStream(obj) || streamSet.has(obj.stream);
       const helper = (obj.layer === 'inherited' || isStream(obj)) && shownStream && obj.hidden && obj.hiddenBy == null && !$('hideHelpers').checked;
@@ -62,6 +79,8 @@ export function createCutaway({ $, allBuildings, cutMaterials, editedKey, exaltP
         && !root.userData.deleted && shownStream
         && !(patchesDropped(clearedParts) && isStream(obj) && data.streams?.[obj.stream]?.kind === 'lwr') && !(movedLanding?.has(obj.actor));
       // Pieces the user added always count as part of the playable scene, whatever their source's layer.
+      // (the Patches view draws the picked level's parts whatever Hide patch helpers, the streams shown and the clear say)
+      if (own) root.visible = !root.userData.deleted;
       root.userData.tacticalExcluded=interior && !obj.provenance && !obj.added && ['backdrop','roof','helper'].includes(obj.sceneryRole);
       root.visible &&= !root.userData.tacticalExcluded;
       let height = Infinity;
@@ -101,8 +120,10 @@ export function createCutaway({ $, allBuildings, cutMaterials, editedKey, exaltP
       actors.set(obj.actor,actor);
       root.traverse(part => {
         if (!part.isMesh || !part.userData.baseMaterial) return;
-        const base = part.userData.baseMaterial;
-        if (helper) {part.material=helperMaterial;part.castShadow=false;}
+        const base = part.userData.baseMaterial, fill = look ? patchFill(look) : null;
+        if (fill) { part.material = fill; part.castShadow = false; }
+        else if (helper) {part.material=helperMaterial;part.castShadow=false;}
+        else if (look === 'dim') part.material = dimmed(base, planes, `${height}:${interior}:${whole}`);
         else if (planes.length) {
           const key = `${base.uuid}:${height}:${interior}:${whole}`;
           if (!cutMaterials.has(key)) {

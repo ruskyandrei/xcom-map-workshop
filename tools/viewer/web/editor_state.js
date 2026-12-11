@@ -109,6 +109,17 @@ export function setDiagonalCarriedOver(next) { diagonalCarriedOver = next; }
 // Whether the Diagonal cover view is on (diagonal_wiring.js setDiagonalShown; one view at a time, as the others)
 export let diagonalOn = false;
 export function setDiagonalOnValue(next) { diagonalOn = next; }
+// The Patches view (patches_wiring.js setPatchesShown; the patch levels plan, Part C): whether it is on, the Long War
+// level picked in it (its stream's name, or null), the change picked in its list ({ level, id }: the level's name and
+// the change's id, 'script' for a script read as one; or null), and the rework area picked ({ level, actor }, or null)
+export let patchesOn = false;
+export function setPatchesOnValue(next) { patchesOn = next; }
+export let patchPicked = null;
+export function setPatchPicked(next) { patchPicked = next; }
+export let changePicked = null;
+export function setChangePicked(next) { changePicked = next; }
+export let areaPicked = null;
+export function setAreaPicked(next) { areaPicked = next; }
 
 // The buildings drawn as boxes and edited (project.js validBuilding; buildings_wiring.js's setBuildings draws them):
 // the project's, made from nothing by the Build, and the map's own that can be edited, each as the project's are (map

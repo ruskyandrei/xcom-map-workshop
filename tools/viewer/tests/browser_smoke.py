@@ -7447,6 +7447,12 @@ CHECKS = (
           'the Views list beside its button and over the dock; the Add panel made large, cards with large pictures', needs=('settings',), full=False),
     Check('diagonal', lambda c: __import__('browser_diagonal').check_diagonal(c.browser, c.page.url, open_viewer),
           'the Diagonal cover view on the farm: corners switched, a mark moved, deleted, reset and added', full=False),
+    Check('patches', lambda c: __import__('browser_patches').check_patches(c.browser, c.page.url, open_viewer),
+          "the Patches view (the blank map, the Bar and the Barrens): no row where no patch level is streamed; the Bar's list "
+          '(its levels, parts, lights line, changes in words and counts, the landing intro), the level isolated, a hidden '
+          "cover block picked through its dumpster with its section's words, the fences' change outlining nine fences with "
+          'its panel, an area, the whole script as one row, the view left for a map piece; Show in the Patches view; the '
+          "Barrens' removed pieces as ghosts", full=False),
     Check('select-kind', editing('select_kind'), 'Select all of a kind on pieces, and their flags set together', when=ON_MAP, full=False),
     Check('car-part-delete', editing('car_part_delete'), "a car's door deleted alone with Linked pieces off, the project compiled "
           'with one delete and no warning; the whole car with it on (Bar)', needs=('projects',), full=False),

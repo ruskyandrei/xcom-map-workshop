@@ -1,0 +1,306 @@
+// The Patches view's rules (patch_rules.js; the patch levels plan, Part C): a record's levels, a level's parts, what
+// a hidden cover block adds over the map (rule 8), the actors each kind of chooser takes (the contract's section 21),
+// the targets no rework area holds (rule 9), and the words: a template for every words key of the action table, the
+// Bar's three changes in a map made like it, the kinds the page can't count, a level's summary.
+// Run: node tools/viewer/tests/patch_rules_test.mjs
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { actorsOf, addedActor, areaName, changeWords, changesNaming, chooserTargets, commonWords, coverKind, levelWords, nounOf, partAdds, partChip,
+         partsOf, patchLevels, piecesIn, reworkCubes, reworkedBox, stepWords, targetsOf, tilesUnder, tilesWords, unreworked, WORDS, whoOf,
+         wordsOf } from '../web/patch_rules.js';
+
+const read = path => JSON.parse(readFileSync(new URL(path, import.meta.url), 'utf8'));
+const PL = 'TheWorld.PersistentLevel.';
+
+// ---- the words key of every class of the action table has a template, and each template gives words
+const table = read('../patch_actions.json').classes;
+const keys = new Set(Object.values(table).flatMap(c => [c.words, ...Object.entries(c.wordsBy ?? {}).filter(([k]) => k !== 'member').map(([, v]) => v)]));
+const missing = [...keys].filter(k => typeof WORDS[k] !== 'function');
+assert.deepEqual(missing, [], `words keys with no template: ${missing.join(', ')}`);
+const anyone = { object: 'every barrel', one: true, pron: 'it', any: 'a barrel', counted: '3 barrels', countedOne: false, countedPron: 'them', noun: 'barrel', where: '', how: 'by kind' };
+for (const k of Object.keys(WORDS)) {
+  const out = WORDS[k]({ change: { names: [] }, values: {}, who: anyone, parts: { pieces: [] }, op: 'Op_0', select: null });
+  assert.ok(typeof out === 'string' && out.length > 2 && !/undefined|null|NaN|\[object/.test(out), `${k}: ${out}`);
+}
+
+// ---- Long War's cover meshes as cover_helpers.py reads them (the cases test_cover_helpers.py reads too)
+for (const c of read('./patch_part_cases.json').cases) assert.deepEqual(coverKind(c.mesh), { block: c.block, cover: c.cover }, c.mesh);
+
+// ---- names in words
+assert.deepEqual(wordsOf('ARC_MetalFence192Cap_Destro'), ['metal', 'fence', 'cap']);
+assert.deepEqual(wordsOf('Dumpster_A.Archetypes.ARC_Dumpster_A'), ['dumpster']);
+assert.deepEqual(commonWords(['ARC_MetalFence192Cap_Destro', 'ARC_MetalFence', 'ARC_MetalFence192_DESTRO']), ['metal', 'fence']);
+assert.deepEqual(commonWords(['ARC_LadderMetalA_448', 'ARC_LadderVehicleA_256']), ['ladder']);
+assert.equal(nounOf('XComLadder'), 'ladder');
+assert.equal(nounOf('PointLight'), 'light');
+assert.equal(nounOf('XComDestructibleActor'), 'piece');
+assert.equal(nounOf('XComSquadVisiblePoint'), 'sight point');
+assert.equal(areaName(`${PL}XComRebuildWorldDataVolume_11`), 'area 11');
+assert.equal(areaName('XComNoSpawnVolume_0'), 'XComNoSpawnVolume_0');
+
+// ---- a map made like the Bar: corner at the origin, tiles 96 across and 64 up
+const meshes = {
+  fence: { name: 'Fences.Meshes.MetalFence', bounds: [0, 0, 64, 96, 8, 64, 120] },
+  dumpster: { name: 'Dumpster_A.Meshes.Dumpster_A', bounds: [0, 0, 66, 98, 66, 66, 140] },
+  ladder: { name: 'Ladders.Meshes.LadderMetalA', bounds: [0, 0, 128, 16, 16, 128, 130] },
+  van: { name: 'VEH_MovingVan.Meshes.MovingVanCab', bounds: [0, 0, 100, 140, 90, 100, 200] },
+  high: { name: 'CoverPatch.High2x2', bounds: [0, 0, 0, 96, 96, 96, 166] },
+  tile: { name: 'CoverPatch.highcover', bounds: [0, 0, 96, 48, 48, 96, 117] },
+  floor: { name: 'CoverPatch.Floor', bounds: [0, 0, 0, 48, 48, 1, 68] },
+};
+let ids = 0;
+const piece = (name, mesh, at, extra = {}) => ({ id: `o${ids++}`, actor: PL + name, actorClass: 'XComDestructibleActor', sourcePackage: 'URB_Test', layer: 'base',
+                                                editorLayers: [], archetype: 'None', mesh, location: at, rotation: [0, 0, 0], scale: [1, 1, 1], ...extra });
+const arc = name => `Pkg.Archetypes.${name}`;
+const sphere = (n, min, max, centre, radius) => ({ actor: `${PL}XComRebuildWorldDataVolume_${n}`, centre, radius, box: { min, max } });
+const destroyWith = {
+  id: 'SeqAct_AddDestructibleActorEvent_2', action: 'AddDestructibleActorEvent', values: { EventType: 'DestroyActor', EventTrigger: 'Destroyed' },
+  selects: [{ op: 'SeqAct_GetActorsTouchingVolume_1', by: 'archetype', value: 'ARC_Dumpster_A', area: 'XComRebuildWorldDataVolume_0', touch: 'overlaps', pick: 'first' },
+            { op: 'SeqAct_GetActorsTouchingVolume_0', by: 'archetype', value: 'ARC_Dumpster_A', area: 'XComRebuildWorldDataVolume_11', touch: 'overlaps', pick: 'first' }],
+  names: ['XComLevelActor_1', 'XComLevelActor_5'], areas: ['XComRebuildWorldDataVolume_0', 'XComRebuildWorldDataVolume_11'],
+  ops: ['SeqAct_GetActorsTouchingVolume_1', 'SeqAct_AccessObjectList_3', 'SeqAct_AddDestructibleActorEvent_2', 'SeqAct_GetActorsTouchingVolume_0',
+        'SeqAct_AccessObjectList_0', 'SeqAct_AddDestructibleActorEvent_1'], comment: null, knownEnd: true, words: 'destroy-with', merged: 2 };
+const stretch = {
+  id: 'SeqAct_SetScale3D_1', action: 'SetScale3D', values: { DrawScale3D: [1, 1, 1.001] },
+  selects: [{ op: 'SeqAct_GetAllActors_2', by: 'archetype', value: 'ARC_LadderMetalA_448', pick: 'all' },
+            { op: 'SeqAct_GetAllActors_3', by: 'archetype', value: 'ARC_LadderVehicleA_256', pick: 'all' }],
+  names: [], areas: [], ops: ['SeqAct_GetAllActors_3', 'SeqAct_AddInt_1', 'SeqAct_ForLoop_0', 'SeqAct_AccessObjectList_1', 'SeqAct_SetScale3D_1'],
+  comment: 'the ladders lose their link', knownEnd: true, words: 'scale', merged: 1 };
+const fences = {
+  id: 'SeqAct_SetLOSBlocking_0', action: 'SetLOSBlocking', values: { bBlockUnitVisibility: false },
+  selects: [{ op: 'SeqAct_GetAllActors_0', by: 'archetype', value: 'ARC_MetalFence192Cap_Destro', pick: 'all' },
+            { op: 'SeqAct_GetAllActors_1', by: 'archetype', value: 'ARC_MetalFence', pick: 'all' },
+            { op: 'SeqAct_GetAllActors_4', by: 'archetype', value: 'ARC_MetalFence192_DESTRO', pick: 'all' }],
+  names: [], areas: [], ops: ['SeqAct_GetAllActors_1', 'SeqAct_SetLOSBlocking_0'], comment: null, knownEnd: true, words: 'sight-off', merged: 1 };
+const data = {
+  name: 'URB_Test', meshes,
+  tileGrid: { origin: [0, 0, 0], tiles: [0, 0, 0], dimensions: [24, 24, 4], size: [96, 96, 64] },
+  objects: [
+    piece('XComDestructibleActor_61', 'dumpster', [480, 480, 0], { archetype: arc('ARC_Dumpster_A') }),
+    piece('XComDestructibleActor_62', 'dumpster', [1440, 480, 0], { archetype: arc('ARC_Dumpster_A') }),
+    piece('XComDestructibleActor_63', 'dumpster', [480, 1440, 0], { archetype: arc('ARC_Dumpster_A') }),
+    piece('XComDestructibleActor_18', 'fence', [200, 1900, 0], { archetype: arc('ARC_MetalFence192Cap_Destro') }),
+    piece('XComDestructibleActor_39', 'fence', [400, 1900, 0], { archetype: arc('ARC_MetalFence') }),
+    piece('XComDestructibleActor_89', 'fence', [600, 1900, 0], { archetype: arc('ARC_MetalFence192_DESTRO') }),
+    piece('XComDestructibleActor_168', 'fence', [1700, 200, 0], { archetype: arc('ARC_MetalFence') }),
+    piece('XComDestructibleActor_177', 'fence', [1800, 200, 0], { archetype: arc('ARC_MetalFence192Cap_Destro') }),
+    piece('XComDestructibleActor_200', 'fence', [300, 300, 0], { archetype: arc('ARC_MetalFence') }),
+    piece('XComLadder_3', 'ladder', [960, 960, 0], { actorClass: 'XComLadder', archetype: arc('ARC_LadderMetalA_448') }),
+    piece('XComLadder_4', 'ladder', [1200, 960, 0], { actorClass: 'XComLadder', archetype: arc('ARC_LadderVehicleA_256') }),
+    piece('XComDestructibleActor_101', 'van', [960, 1440, 0], { archetype: 'VEH_MovingVan.Prefab.PRE_MovingVanA.PRE_MovingVanA_10Arc0' }),
+    piece('XComLevelActor_50', 'fence', [1900, 1900, 0], { actorClass: 'XComLevelActor', editorLayers: ['Overseer Narrative Moments'] }),
+    piece('XComLevelActor_51', 'fence', [1900, 1700, 0], { actorClass: 'XComLevelActor', tag: 'Overseer', editorLayers: ['A', 'B'] }),
+  ],
+  lights: [{ id: 'light:1', actor: `${PL}PointLight_9`, actorClass: 'PointLight', layer: 'base', location: [480, 480, 30] }],
+  effects: [{ id: 'effect:1', actor: `${PL}Emitter_0`, actorClass: 'Emitter', layer: 'base', location: [1440, 480, 20] }],
+  missions: [{ name: 'Abduction', streams: ['patch_test', 'patch_hide_randomized_objects'] },
+             { name: 'Council bomb', streams: ['URB_Test_Stream', 'patch_test'] }],
+  intro: { stream: 'CIN_DropshipIntros' },
+  streams: {
+    patch_test: {
+      kind: 'lwr', package: 'patch_test',
+      objects: [
+        { ...piece('XComLevelActor_1', 'high', [480, 480, 0], { actorClass: 'XComLevelActor', hidden: true }), sourcePackage: 'patch_test', layer: 'stream' },
+        { ...piece('XComLevelActor_3', 'tile', [1680, 1680, 0], { actorClass: 'XComLevelActor', hidden: true }), sourcePackage: 'patch_test', layer: 'stream' },
+        { ...piece('XComLevelActor_5', 'high', [1440, 480, 0], { actorClass: 'XComLevelActor', hidden: true }), sourcePackage: 'patch_test', layer: 'stream' },
+        { ...piece('XComLevelActor_7', 'floor', [960, 480, 60], { actorClass: 'XComLevelActor', hidden: true }), sourcePackage: 'patch_test', layer: 'stream' },
+        { ...piece('XComLadder_11', 'ladder', [1440, 1440, 0], { actorClass: 'XComLadder', hidden: true }), sourcePackage: 'patch_test', layer: 'stream' },
+      ],
+      lights: [{ id: 'l1', actor: `${PL}PointLight_1`, actorClass: 'PointLight', location: [0, 0, 80] }, { id: 'l2', actor: `${PL}PointLight_2`, actorClass: 'PointLight', location: [96, 0, 80] },
+               { id: 'l3', actor: `${PL}PointLight_2`, location: [96, 0, 80] }],
+      rebuildSpheres: [sphere(0, [400, 400, -20], [560, 560, 40], [480, 480, 10], 100),
+                       sphere(11, [1400, 400, -20], [1480, 560, 40], [1440, 480, 10], 100),
+                       sphere(1, [0, 1700, 0], [800, 2000, 300], [400, 1850, 100], 450)],
+      classParents: { Actor: ['XComDestructibleActor', 'XComLevelActor', 'XComLadder', 'PointLight', 'Emitter'], Light: ['PointLight'] },
+      script: { whole: false, why: null, changes: [destroyWith, stretch, fences] },
+    },
+    patch_hide_randomized_objects: { kind: 'lwr', objects: [], rebuildSpheres: [], script: { whole: true, why: 'latent', changes: [{ id: 'SeqAct_HidePodAbductees_0' }] } },
+    URB_Test_Stream: { kind: 'mission', objects: [] },
+  },
+};
+
+// ---- the levels a record streams
+const abduction = patchLevels(data, data.missions[0]);
+assert.deepEqual(abduction.lwr.map(l => [l.name, l.missions]), [['patch_test', 2], ['patch_hide_randomized_objects', 1]]);
+assert.deepEqual(abduction.firaxis.map(l => [l.name, l.kind]), [['CIN_DropshipIntros', 'intro']]);
+const bomb = patchLevels(data, data.missions[1]);
+assert.deepEqual(bomb.lwr.map(l => l.name), ['patch_test']);
+assert.deepEqual(bomb.firaxis.map(l => [l.name, l.kind]), [['URB_Test_Stream', 'mission'], ['CIN_DropshipIntros', 'intro']]);
+assert.deepEqual(patchLevels(data, null), { lwr: [], firaxis: [{ name: 'CIN_DropshipIntros', kind: 'intro', entry: null }] });
+assert.deepEqual(patchLevels({ ...data, preview: true }, data.missions[0]).lwr.map(l => l.missions), [0, 0]);
+
+// ---- a level's parts: its pieces by kind, its rework areas, its lights apart (each actor once)
+const parts = partsOf(data.streams.patch_test, meshes);
+assert.deepEqual(parts.pieces.map(p => [p.name, p.kind, p.cover]),
+                 [['XComLevelActor_1', 'block', 'high'], ['XComLevelActor_3', 'block', 'high'], ['XComLevelActor_5', 'block', 'high'],
+                  ['XComLevelActor_7', 'floor', null], ['XComLadder_11', 'ladder', null]]);
+assert.deepEqual(parts.pieces[0].box, [384, 384, -96, 576, 576, 96]);
+assert.deepEqual(parts.areas.map(a => [a.label, a.radius]), [['area 0', 100], ['area 11', 100], ['area 1', 450]]);
+assert.deepEqual(parts.lights.map(l => l.name), ['PointLight_1', 'PointLight_2']);
+assert.equal(partChip(parts.pieces[0]), 'High cover · 2 × 2 tiles');
+assert.equal(partChip(parts.pieces[1]), 'High cover · 1 tile');
+assert.equal(partChip(parts.pieces[4]), 'Hidden ladder');
+assert.equal(tilesWords([0, 0, 0, 96, 2, 64]), '1 tile wide');
+assert.deepEqual(changesNaming(data.streams.patch_test.script, 'XComLevelActor_5').map(c => c.id), ['SeqAct_AddDestructibleActorEvent_2']);
+assert.deepEqual(changesNaming(data.streams.patch_test.script, 'XComRebuildWorldDataVolume_11').map(c => c.id), ['SeqAct_AddDestructibleActorEvent_2']);
+assert.deepEqual(piecesIn(parts.areas[0], parts).map(p => p.name), ['XComLevelActor_1']);
+
+// ---- a level in words; its lights in one folded line
+const summary = levelWords(data.streams.patch_test, parts);
+assert.deepEqual(summary.counts, [['Hidden cover blocks', 3], ['Hidden floor', 1], ['Hidden ladder', 1], ['Rework areas', 3]]);
+assert.equal(summary.line, '8 parts · 3 changes');
+assert.equal(summary.script, 'Its script makes 3 changes as the map loads.');
+assert.equal(summary.lights, '2 working lights: they light nothing in the game');
+const whole = levelWords(data.streams.patch_hide_randomized_objects, partsOf(data.streams.patch_hide_randomized_objects, meshes));
+assert.deepEqual([whole.line, whole.script, whole.lights], ['0 parts · its script', 'Its script is read as one change: it waits for the battle to start.', null]);
+assert.equal(levelWords({ kind: 'lwr' }, { pieces: [], areas: [], lights: [] }).script, 'It has no script: its parts are all it brings.');
+
+// ---- rule 8: what a block adds over the map's baked tiles
+const grid = { corner: data.tileGrid.tiles, dims: data.tileGrid.dimensions, size: data.tileGrid.size };
+assert.deepEqual(tilesUnder(parts.pieces[0].box, grid).sort(), ['4,4,0', '4,4,1', '4,5,0', '4,5,1', '5,4,0', '5,4,1', '5,5,0', '5,5,1']);
+assert.deepEqual(tilesUnder([-500, -500, -500, -400, -400, -400], grid), []);
+const full = new Set(['4,4,0', '4,4,1', '4,5,0', '4,5,1', '5,4,0', '5,4,1', '5,5,0', '5,5,1', '14,4,0', '14,4,1', '14,5,0', '14,5,1']);
+const tiles = { full, grid };
+let adds = partAdds(parts.pieces[0], tiles, ['dumpster']);
+assert.deepEqual([adds.kind, adds.words], ['inside', 'Inside the dumpster: it adds nothing the dumpster does not give.']);
+adds = partAdds(parts.pieces[1], tiles, []);
+assert.deepEqual([adds.kind, adds.open, adds.words], ['adds', 1, 'Adds high cover on 1 tile the map leaves open.']);
+adds = partAdds(parts.pieces[2], tiles, ['dumpster']);
+assert.deepEqual([adds.kind, adds.open, adds.total, adds.words], ['partly', 2, 4, 'Adds high cover on 2 of its 4 tiles; the dumpster fills the rest.']);
+adds = partAdds(parts.pieces[0], tiles, []);
+assert.equal(adds.words, 'Inside tiles the map already fills: it adds nothing to them.');
+// no tile data (an older export): neutral words, no claim
+adds = partAdds(parts.pieces[0], { full: null, grid }, ['dumpster']);
+assert.deepEqual([adds.kind, adds.words], ['unknown', 'A hidden cover block, 2 × 2 tiles: it gives high cover where it stands.']);
+// no rework area holds it: the game keeps the map's tiles there
+assert.match(partAdds(parts.pieces[1], tiles, [], false).words, /No rework area holds it/);
+const cubes = reworkCubes(data, data.missions[0].streams);
+assert.deepEqual(cubes.map(c => c.label), ['area 0', 'area 11', 'area 1']);
+assert.equal(reworkedBox(parts.pieces[0].box, cubes), true);
+assert.equal(reworkedBox(parts.pieces[1].box, cubes), false);
+
+// ---- the actors a chooser can take: the map's (a deleted one left out, a moved one where it is now), the project's
+// copies, and the streamed levels' (their rework areas among them)
+const gone = new Set([`map|${PL}XComDestructibleActor_200`]);
+const moved = new Map([[`map|${PL}XComDestructibleActor_63`, { location: [3000, 3000, 0], box: [2900, 2900, 0, 3100, 3100, 130] }]]);
+const copy = addedActor(piece('XComDestructibleActor_39', 'fence', [0, 0, 0], { archetype: arc('ARC_MetalFence') }), [1000, 2000, 0], [904, 1992, 0, 1096, 2008, 128]);
+const actors = actorsOf(data, data.missions[0].streams, { gone, moved, added: [copy] });
+const keyOf = name => actors.find(a => a.name === name);
+assert.equal(keyOf('XComDestructibleActor_200'), undefined);
+assert.deepEqual(keyOf('XComDestructibleActor_63').location, [3000, 3000, 0]);
+assert.equal(keyOf('XComDestructibleActor_61').archetype, 'ARC_Dumpster_A');
+assert.equal(keyOf('XComDestructibleActor_101').archetype, 'PRE_MovingVanA_10Arc0');
+assert.equal(keyOf('XComLevelActor_1').archetype, null);
+assert.equal(keyOf('XComLevelActor_51').layers, 'A,B');
+assert.deepEqual(keyOf('PointLight_9').box, [480, 480, 30, 480, 480, 30]);
+assert.deepEqual(keyOf('XComRebuildWorldDataVolume_11').box, [1400, 400, -20, 1480, 560, 40]);
+assert.equal(actors.filter(a => a.name === 'PointLight_2').length, 1);
+assert.equal(actors[0].level, 'map');
+assert.ok(actors.findIndex(a => a.added) < actors.findIndex(a => a.level === 'patch_test'));
+
+// ---- choosers by each field
+const level = data.streams.patch_test, options = { classParents: level.classParents, level: 'patch_test',
+  areas: Object.fromEntries(level.rebuildSpheres.map(s => [s.actor.split('.').pop(), s.box])) };
+const names = (s, list = actors) => chooserTargets(s, list, options).matches.map(a => a.name);
+assert.deepEqual(names({ by: 'name', value: 'xcomladder_4', pick: 'one' }), ['XComLadder_4']);
+assert.deepEqual(names({ by: 'archetype', value: 'Pkg.Archetypes.ARC_Dumpster_A', pick: 'all' }), ['XComDestructibleActor_61', 'XComDestructibleActor_62', 'XComDestructibleActor_63']);
+assert.deepEqual(names({ by: 'archetype', value: 'None', pick: 'all' }), []);
+assert.deepEqual(names({ by: 'class', value: 'XComLadder', pick: 'all' }), ['XComLadder_3', 'XComLadder_4', 'XComLadder_11']);
+assert.deepEqual(names({ by: 'class', value: 'Light', pick: 'all' }), ['PointLight_9', 'PointLight_1', 'PointLight_2']);
+assert.deepEqual(names({ by: 'layer', value: 'Overseer Narrative Moments', pick: 'all' }), ['XComLevelActor_50']);
+assert.deepEqual(names({ by: 'layer', value: 'A', pick: 'all' }), []);
+assert.deepEqual(names({ by: 'tag', value: 'Overseer', pick: 'all' }), ['XComLevelActor_51']);
+assert.equal(names({ by: 'tag', value: 'XComLadder', pick: 'all' }).length, 3);                // (no tag: its class)
+assert.equal(names({ by: 'all', pick: 'all' }).length, actors.length);
+assert.deepEqual(names({ by: 'filter', fields: { class: 'XComLevelActor', layer: 'Overseer Narrative Moments', tag: '' }, pick: 'all' }), ['XComLevelActor_50']);
+// by volume: a piece's box against the area's brush box (overlaps), its place (encompasses); none named: nothing
+assert.deepEqual(names({ by: 'archetype', value: 'ARC_Dumpster_A', area: 'XComRebuildWorldDataVolume_0', touch: 'overlaps', pick: 'first' }), ['XComDestructibleActor_61']);
+assert.deepEqual(names({ by: 'class', value: ['Emitter', 'Light'], area: 'XComRebuildWorldDataVolume_0', touch: 'encompasses', pick: 'all', self: true }), ['PointLight_9']);
+assert.deepEqual(names({ by: 'class', value: 'Actor', area: 'XComRebuildWorldDataVolume_11', touch: 'encompasses', pick: 'all' }), ['XComDestructibleActor_62', 'Emitter_0', 'XComLevelActor_5']);
+assert.deepEqual(names({ by: 'class', value: 'Actor', area: null, touch: 'overlaps', pick: 'all' }), []);
+// what the page can't follow: no count
+for (const [s, why] of [[{ by: 'collectible', value: 'eItem_PsiLink', pick: 'all', self: true }, 'collectible'],
+                        [{ by: 'narrative', value: 'PsiLinkSighting', pick: 'all', self: true }, 'narrative'],
+                        [{ by: 'class', value: 'Emitter', area: 'chosen', touch: 'encompasses', pick: 'all' }, 'chosen'],
+                        [{ by: 'tag', value: 'XComLevelActor', area: 'XComNoSpawnVolume_0', touch: 'overlaps', pick: 'all' }, 'area']]) {
+  const found = chooserTargets(s, actors, options);
+  assert.deepEqual([found.unknown, found.matches], [why, []], why);
+  const result = targetsOf({ action: 'RemoveActor', selects: [s], knownEnd: true, words: 'remove' }, actors, options);
+  assert.deepEqual([result.counted, result.count], [false, null], why);
+  assert.equal(changeWords({ action: 'RemoveActor', selects: [s], knownEnd: true, words: 'remove' }, result).countWords, '', why);
+}
+
+// ---- the Bar's three changes, in words
+const said = (change, list = actors) => { const r = targetsOf(change, list, options); return [r, changeWords(change, r, { parts, cubes })]; };
+let [result, words] = said(destroyWith);
+assert.deepEqual(result.targets.map(a => a.name), ['XComDestructibleActor_61', 'XComDestructibleActor_62']);
+assert.deepEqual([result.count, words.countWords], [2, '2']);
+assert.equal(words.sentence, 'When one dumpster piece in each of 2 rework areas is destroyed, its hidden cover block goes with it');
+assert.equal(words.how, 'The game takes the first it finds, which the editor can\'t tell: each it could be is outlined.');
+assert.equal(words.outside, null);
+[result, words] = said(stretch);
+assert.deepEqual(result.targets.map(a => a.name), ['XComLadder_3', 'XComLadder_4']);
+assert.equal(words.sentence, 'Stretches 2 ladders a little so the game links them again');
+assert.equal(words.comment, 'the ladders lose their link');
+[result, words] = said(fences);
+assert.deepEqual(result.targets.map(a => a.name).sort(), ['XComDestructibleActor_168', 'XComDestructibleActor_177', 'XComDestructibleActor_18',
+                                                           'XComDestructibleActor_39', 'XComDestructibleActor_39', 'XComDestructibleActor_89']);
+assert.equal(result.count, 6);                                  // (the project's copy of a fence among them)
+assert.equal(words.sentence, 'Every metal fence piece stops blocking sight');
+assert.deepEqual(words.touches.map(t => t.count), [2, 3, 1]);
+assert.equal(words.outside, '3 of 6 lie in no rework area: unchanged in the game, which keeps the map\'s baked tiles there.');
+assert.deepEqual(unreworked(result.targets, cubes).map(a => a.name).sort(), ['XComDestructibleActor_168', 'XComDestructibleActor_177', 'XComDestructibleActor_39']);
+assert.equal(words.how, 'Chosen by kind: a copy the project makes of one is changed too.');
+// steps, with the action table's titles
+assert.deepEqual(stepWords(stretch, table).map(s => s.title), ['All Actors', 'Add Int', 'For Loop', 'Access ObjectList', 'Set Scale3D']);
+assert.equal(stepWords(stretch, table)[0].words, 'finds every ARC_LadderVehicleA_256');
+assert.equal(stepWords(stretch, null)[0].title, 'Get All Actors');
+
+// ---- more sentences: by name, removing, a known end not known, the level's own actor named
+const byName = { action: 'RemoveActor', words: 'remove', knownEnd: true, values: {},
+                 selects: [{ by: 'name', value: 'XComLadder_3', pick: 'one' }, { by: 'name', value: 'XComLadder_4', pick: 'one' }] };
+[result, words] = said(byName);
+assert.deepEqual([words.sentence, words.countWords], ['Removes 2 ladders by name', '2']);
+assert.equal(words.how, 'Chosen by name: a copy the project makes is not.');
+const explode = { action: 'Explosion', words: 'explode', knownEnd: false, values: { Location: [-2640, 480, 48], Radius: 48 }, selects: [] };
+[result, words] = said(explode);
+assert.deepEqual([result.counted, words.count, words.countWords], [false, null, '']);
+assert.equal(words.sentence, 'Sets off an explosion at -2640, 480, 48, 48 across: what it breaks is seen only in the battle');
+const show = { action: 'ToggleHidden', words: 'show', knownEnd: true, values: { Hidden: false }, selects: [], names: ['XComLadder_11'] };
+[result, words] = said(show);
+assert.deepEqual(result.targets.map(a => a.key), [`patch_test|${PL}XComLadder_11`]);
+assert.equal(words.sentence, 'Shows the level\'s own ladder XComLadder_11');
+const climb = { action: 'SetCover', words: 'cover-flags', knownEnd: true, values: { bCanClimbOnto: 'SET_FALSE', bCanClimbOver: 'UNCHANGED', CoverForceFlag: 'SET_LOW' },
+                selects: [{ by: 'class', value: 'XComLevelActor', area: 'XComRebuildWorldDataVolume_1', touch: 'overlaps', pick: 'all' }] };
+[result, words] = said(climb);
+assert.equal(words.sentence, 'Every piece in area 1 gives low cover, can\'t be climbed onto and can\'t be climbed over');
+const narrative = { action: 'DisableNarrative', words: 'remove-narrative', knownEnd: true, values: {}, selects: [{ by: 'narrative', value: 'PsiLinkSighting', pick: 'all', self: true }] };
+assert.equal(said(narrative)[1].sentence, 'Removes the narrative sight points named PsiLinkSighting: nothing is said when they are seen');
+const clean = { action: 'CleanFiresTouchingVolume', words: 'clean-fires', knownEnd: true, values: {},
+                selects: [{ by: 'class', value: ['Emitter', 'Light'], area: 'XComRebuildWorldDataVolume_0', touch: 'encompasses', pick: 'all', self: true }] };
+assert.deepEqual([said(clean)[1].sentence, said(clean)[1].countWords], ['Puts out the fires and their lights in area 0', '1']);
+const cleared = { action: 'ClearDestructibleActorEvents', words: 'clear-destruction-events', knownEnd: true,
+                  values: { EventTrigger: 'Destroyed', RadialDamage: true, SwapStaticMesh: true },
+                  selects: [{ by: 'archetype', value: 'ARC_Dumpster_A', pick: 'all' }] };
+assert.equal(said(cleared)[1].sentence, 'Stops every dumpster piece exploding or taking another mesh when destroyed');
+const move = { action: 'SetLocation', words: 'move', knownEnd: true, values: { 'link Location': [0, 0, -1000] },
+               selects: [{ by: 'class', value: 'XComLadder', pick: 'all' }] };
+assert.equal(said(move)[1].sentence, 'Moves every ladder to 0, 0, -1000, under the map, out of play, and sets its turn to none');
+// an action that chooses its own actors looks at its class's only (the action table's `over`: Kill All Lights' Light)
+const killAll = { action: 'KillAllLights', words: 'lights-off', knownEnd: true, values: {}, selects: [{ by: 'all', pick: 'all', self: true }] };
+assert.deepEqual(targetsOf(killAll, actors, { ...options, actions: table }).targets.map(a => a.name), ['PointLight_9', 'PointLight_1', 'PointLight_2']);
+assert.equal(targetsOf(killAll, actors, options).targets.length, actors.length);        // (without the table: every actor)
+// one that acts on others than those its chooser gives: no count, nothing outlined
+const abductees = { action: 'HidePodAbductees', words: 'hide-pod-abductees', knownEnd: true, values: {}, selects: [{ by: 'all', pick: 'all', self: true }] };
+result = targetsOf(abductees, actors, { ...options, actions: table });
+assert.deepEqual([result.counted, result.count, result.targets], [false, null, []]);
+words = changeWords(abductees, result);
+assert.deepEqual([words.sentence, words.countWords, words.how], ['Hides the abductees the alien pods stand with', '',
+                                                                 'What it acts on is found as the battle runs: the editor counts nothing.']);
+// kinds that share no words: up to three named, more counted
+const mixed = { action: 'SetLOSBlocking', words: 'sight-off', knownEnd: true, values: {},
+                selects: [{ by: 'archetype', value: 'ARC_Dumpster_A', pick: 'all' }, { by: 'class', value: 'XComLadder', pick: 'all' }] };
+assert.equal(said(mixed)[1].sentence, 'Every dumpster piece and every ladder stop blocking sight');
+// whoOf with no chooser at all
+assert.equal(whoOf({}, { groups: [], targets: [] }).object, 'it');
+console.log('patch rules: ok');

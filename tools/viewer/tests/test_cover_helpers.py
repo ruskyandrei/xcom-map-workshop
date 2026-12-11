@@ -1,4 +1,5 @@
 """Long War's hidden cover blocks and the map pieces they stand in (cover_helpers.py; KNOWN-BUGS.md KB-39, F-265)."""
+import json
 import os
 from pathlib import Path
 import sys
@@ -86,6 +87,13 @@ class RuleTests(unittest.TestCase):
         found = cover_helpers.blocks(scene([dumpster], [block('XComLevelActor_4', (-2736, -1344, 10), mesh='wall')]))
         self.assertEqual(len(found), 1)
         self.assertEqual((found[0]['tiles'], cover_helpers.words(found[0])), ([0, 1], 'cover, 1 tile wide'))
+
+    def test_the_meshes_kinds_as_the_page_reads_them(self):
+        # the cases patch_rules.js coverKind meets too (patch_rules_test.mjs)
+        cases = json.loads((HERE / 'patch_part_cases.json').read_text(encoding='utf-8'))['cases']
+        for case in cases:
+            with self.subTest(case['mesh']):
+                self.assertEqual(cover_helpers.kind_of(case['mesh']), (case['block'], case['cover']))
 
     def test_stale_blocks_go_with_their_last_piece(self):
         van = [PL + 'XComDestructibleActor_101', PL + 'XComLevelActor_1']

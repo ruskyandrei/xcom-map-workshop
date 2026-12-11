@@ -31,7 +31,7 @@ import * as THREE from 'three';
 import { LEVEL, QUARTER, TILE } from './constants.js';
 import { projectsAvailable } from './document_session.js';
 import { onHub, runHub } from './edit_hub.js';
-import { builderMode, cleared, data, diagonalOn, effectsOn, landingZones, lightsOn, missionPickValue, normalZones,
+import { builderMode, cleared, data, diagonalOn, effectsOn, landingZones, lightsOn, missionPickValue, normalZones, patchesOn,
          pickedSpawn, pickedZone, pieces, placing, project, roots, selected, setEffectsDirty, setLandingZones,
          setMergedBuildings, setNormalZonesValue, setPickedZone, setPlaceBanner, setZonePlacing, setZonesOn, snapMode, spawnsOn, stage,
          streamSet, volumesOn, zonePlacing, zonesOn } from './editor_state.js';
@@ -63,11 +63,12 @@ export function createZonesWiring({ $, banner, camera, controls, copyThing, edit
   // the Landing zones view (13 November 2026): the zones over everything, and only they are picked
   // (zonesOn, and the Normal button's switch, normalZones: editor_state.js)
   // The zones' layer shows in the Landing zones view, in the Spawns view (a click on a zone there describes it) and
-  // wherever the Normal button's Landing zones switch is on.
-  function showLandingLayer() { landingLayer.visible = zonesOn || spawnsOn || normalZones; }
+  // wherever the Normal button's Landing zones switch is on, but in the Patches view (which shows a level over the dimmed
+  // map alone).
+  function showLandingLayer() { landingLayer.visible = zonesOn || spawnsOn || (normalZones && !patchesOn); }
   // The normal view with the switch on: a zone is picked there with the pieces, by its number or a soldier point
   const zonesInNormal = () => normalZones && Boolean(data) && data.scope === 'map' && !data.preview && !builderMode
-    && !zonesOn && !volumesOn && !lightsOn && !effectsOn && !spawnsOn && !diagonalOn;
+    && !zonesOn && !volumesOn && !lightsOn && !effectsOn && !spawnsOn && !diagonalOn && !patchesOn;
   // Whether a zone can be picked in the view that is on (a zone left picked in another is let go: views.js lightButton)
   const zonesPickedHere = () => zonesOn || zonesInNormal();
   // The Landing zones view (Shift+Z): the zones shown and drawn over everything (under a floor, inside a piece), and a

@@ -50,7 +50,8 @@ export function createTestApi({ $, showOpen, precachePictures, pageTables, addVo
                                 recipeOf, recordVolumes, refreshEffects, refreshPickBox, refreshSpawnMarkers, renderer,
                                 resetBaseSpawn, restoreMapBuildings, rockCorners, roomOfSelection, saveBuilder,
                                 savedBuildings, savePrefab, saveProject, select, SESSION, setBinding, setBoxesShown,
-                                setCover, setLadder, setDiagonalShown, pickedMarks, pickMarks, diagonalGizmo, diagonalWarnings, setEffectsShown, setEffectStays, setGridTool, setLibraryScope,
+                                setCover, setLadder, setDiagonalShown, pickedMarks, pickMarks, diagonalGizmo, diagonalWarnings,
+                                setPatchesShown, patchesState, patchPartsAt, pickLevel, pickChange, pickArea, setEffectsShown, setEffectStays, setGridTool, setLibraryScope,
                                 setLightsShown, setLikeness, setMadeLook, setWallFace, matchFace, setNormalEffects, setNormalLights,
                                 setNormalSpawns, setNormalView, setNormalZones, setPickedSpawn, setPickTool, setSnapMode, setSolo,
                                 setSpawnRule, setSpawnsShown, setVolumeBox, setVolumesShown, setVolumeTool, setZones,
@@ -232,6 +233,11 @@ export function createTestApi({ $, showOpen, precachePictures, pageTables, addVo
       const m = middleOf(tile, tileCorner()), c = corner === null ? [0, 0] : CORNERS[corner];
       return [m[0] + c[0] * 0.42 * 96, m[1] + c[1] * 0.42 * 96, z + 3];
     },
+    // the Patches view (patches_wiring.js): on or off (a level to pick with it), the view as it is (its row, list rows,
+    // pieces' looks, outlines, panel and the piece panel's section), what a click at a screen point could pick, and a
+    // level, change ({ level, id }'s id) or rework area picked as the list and a click pick them
+    setPatchesShown, patches: () => patchesState(), patchPartsAt, pickPatchLevel: pickLevel, pickPatchChange: pickChange,
+    pickPatchArea: pickArea,
     backgroundSound: () => projectBackgroundSound, lwrMapInfo: () => projectMapInfo, showMapSettings, mapSettings: () => mapSettingsState(),
     // the time of day (T-S1): the record, the map's own, what the view draws, the marker; a drag of the bar in one step
     timeOfDay: () => { const s = sunState(), r = renderer.domElement.getBoundingClientRect(), p = s.marker && new THREE.Vector3(...s.marker).project(camera);

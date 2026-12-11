@@ -47,6 +47,8 @@ export const RUNS = {
                      // the added ones, lit live (B4)
     'exalt',         // exalt_wiring.js: the EXALT view's row, shown while the project serves a data recovery or covert
                      // extraction (its missions set, a project opened), the view back to Normal when it stops
+    'patches',       // patches_wiring.js: the Patches view's row; a picked change's targets worked out again where the
+                     // project's pieces changed (a copy, a move or a delete changes what a chooser takes)
   ],
   // While a gizmo handle is held, what is seen to move besides the pieces, the highlight and the pose fields
   // (piece_status.js's piece-status runs it, then ends the edit's run: the rest waits for the drag's end).
@@ -111,6 +113,7 @@ export const RUNS = {
     'spawns',        // spawns_wiring.js: the markers, and the picked marker's gizmo
     'cutaway',       // cutaway.js: the streams shown
     'exalt',         // exalt_wiring.js: the EXALT view's row (the header's missions changed with the project's)
+    'patches',       // patches_wiring.js: the Patches view's row and list (the header's mission streams other levels)
   ],
   // The snap setting changed (navigation.js's setSnapMode, given the selected piece's root).
   snap: [
@@ -123,6 +126,7 @@ export const RUNS = {
     'cover',         // cover_wiring.js: the cover section and the invisible ladder's
     'made',          // made_panel.js: the Wall, Floor and Ground sections
     'break',         // made_breaking.js: the Break row of one of the map's fracturing pieces
+    'patches',       // patches_wiring.js: the Long War patch section of a patch level's piece, and the view's panel
   ],
   // nothing, a building's box or an effect picked (given the root, or nothing)
   'select-none': [

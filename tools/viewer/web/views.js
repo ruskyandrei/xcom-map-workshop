@@ -1,5 +1,5 @@
 // Switching the views (refactor stage P9): the views (Buildings, Lights, Landing zones, Effects, Spawns, EXALT, Diagonal
-// cover) are on one at
+// cover, Patches) are on one at
 // a time, or none (the normal view: setNormalView). After a view or one of the Normal view's switches changed:
 // whether lights are drawn, what stays selected and the panel for it (syncLights), and the views' list, the Normal
 // view's switches and the Lights view's Area lights and reach outlines as they now are (lightButton). Each view's own
@@ -9,20 +9,20 @@
 // 2): one Views button on the rail, showing the icon of the view that is on, and its list, a row for each view with its
 // key and, under the row of the view that is on, that view's switches. VIEWS is the one table of them: the list's on
 // marks, the button's icon and words and the views' keys (viewByKey, navigation.js) come from it. A view with a `shown`
-// test (the EXALT view: while the project serves a data recovery or a covert extraction) has its row and its key only
-// while that holds.
+// test (the EXALT view: while the project serves a data recovery or a covert extraction; the Patches view: while the
+// header's mission streams a Long War patch level) has its row and its key only while that holds.
 //
 // createViews takes what it needs of app.js as one argument object, when app.js makes it, after the selection: the
 // gizmo, the views' switches and refreshes, the Spawns view's layer and its panel (made before it: follow-up 3.24), and
 // whether a landing zone can be picked in the view that is on. It keeps no state: which view is on and the switches are editor_state.js's.
 import { areaShown, boxesShown, data, diagonalOn, effectsOn, lightRoots, lightsOn, lightsShown, normalEffects, normalLights,
-         normalSpawns, normalZones, ownSet, pickBox, pickedZone, reachShown, setLightsShownValue, setOwnPickedValue,
+         normalSpawns, normalZones, ownSet, patchesOn, pickBox, pickedZone, reachShown, setLightsShownValue, setOwnPickedValue,
          spawnsMode, spawnsOn, volumeRoots, volumesOn, zonesOn } from './editor_state.js';
 
 // The views, in the list's order: the row's id, its name, its icon, its key (with Shift), whether it is on, and the
 // name of its switch among createViews' arguments (the normal view's: setNormalView).
 export const VIEWS = [
-  { id: 'editNormal', name: 'Normal', icon: 'i-normal', key: 'n', on: () => !volumesOn && !lightsOn && !zonesOn && !effectsOn && !spawnsOn && !diagonalOn,
+  { id: 'editNormal', name: 'Normal', icon: 'i-normal', key: 'n', on: () => !volumesOn && !lightsOn && !zonesOn && !effectsOn && !spawnsOn && !diagonalOn && !patchesOn,
     switch: null },
   { id: 'editBuildings', name: 'Buildings', icon: 'i-building', key: 'b', on: () => volumesOn, switch: 'setVolumesShown' },
   { id: 'editLights', name: 'Lights', icon: 'i-light', key: 'l', on: () => lightsOn, switch: 'setLightsShown' },
@@ -34,6 +34,8 @@ export const VIEWS = [
     shown: 'exaltServed' },
   // (C for cover: Shift+D is the camera's fast pan right)
   { id: 'editDiagonal', name: 'Diagonal cover', icon: 'i-diag', key: 'c', on: () => diagonalOn, switch: 'setDiagonalShown' },
+  // (shown while the header's mission streams a Long War patch level: patches_wiring.js)
+  { id: 'editPatches', name: 'Patches', icon: 'i-patch', key: 'p', on: () => patchesOn, switch: 'setPatchesShown', shown: 'patchesServed' },
 ];
 
 /** The words of the Views button's tooltip: the view that is on and the keys (`views`: those shown). */
@@ -42,12 +44,13 @@ export function viewsTitle(view, views = VIEWS) {
   return `Views: the ${view.name} view is on. Shift+${keys.slice(0, -1).join(', ')} and ${keys.at(-1)} switch them`;
 }
 
-export function createViews({ $, exaltServed, gizmo, pickZone, refreshLightShapes, refreshLightVisibility, refreshPickBox,
+export function createViews({ $, exaltServed, gizmo, patchesServed, pickZone, refreshLightShapes, refreshLightVisibility, refreshPickBox,
                               refreshVolumes, select, setDiagonalShown, setEffectsShown, setExaltShown, setLightsShown,
-                              setSpawnsShown, setVolumesShown, setZonesShown, spawnLayer, spawnPanel, spawnsShown,
+                              setPatchesShown, setSpawnsShown, setVolumesShown, setZonesShown, spawnLayer, spawnPanel, spawnsShown,
                               zonesPickedHere }) {
-  const switches = { setDiagonalShown, setEffectsShown, setExaltShown, setLightsShown, setSpawnsShown, setVolumesShown, setZonesShown };
-  const tests = { exaltServed };
+  const switches = { setDiagonalShown, setEffectsShown, setExaltShown, setLightsShown, setPatchesShown, setSpawnsShown, setVolumesShown,
+                     setZonesShown };
+  const tests = { exaltServed, patchesServed };
   const viewShown = v => !v.shown || Boolean(tests[v.shown]());
   // The normal view: out of the Buildings view, the Lights view, the Landing zones view and the Effects view.
   function setNormalView() {
@@ -78,6 +81,8 @@ export function createViews({ $, exaltServed, gizmo, pickZone, refreshLightShape
     // (the Diagonal cover view steps aside for another view turned on, which comes here once it is: its switch turns
     // the others off itself)
     if (diagonalOn && (volumesOn || lightsOn || zonesOn || effectsOn || spawnsOn)) { setDiagonalShown(false); return; }
+    // (and so does the Patches view)
+    if (patchesOn && (volumesOn || lightsOn || zonesOn || effectsOn || spawnsOn || diagonalOn)) { setPatchesShown(false); return; }
     for (const v of VIEWS) {
       const on = v.on();
       $(v.id).classList.toggle('on', on); $(v.id).setAttribute('aria-pressed', on);

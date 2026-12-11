@@ -35,7 +35,7 @@ import { activeMapId, allRoots, areaShown, assigning, breaking, builderMode, cac
          setPickedEffect, setPickedSpawnValue, setPieces, setPointer, setPrefabLibrary, setPrefabTab, setReachKey, setReachShown,
          setSpawnRulesData, setSpawnsOn, setSpawnZonePick, setTileKey, setTipDirty, setZonesOn, soloOn, spawnPlacing,
          spawnsOn, streamSet, textureDrag, tipDirty, volumeDrag, volumesOn, wallDrag, wallDrawing, zonePlacing, sizeDrag,
-         zonesOn, diagonalOn } from './editor_state.js';
+         zonesOn, diagonalOn, patchesOn } from './editor_state.js';
 import { createDocumentSession, projectsAvailable } from './document_session.js';
 import { createDocumentState } from './document_state.js';
 import { createBuildPlay } from './build_play.js';
@@ -82,6 +82,7 @@ import { createEditorLog, frameDrawn, openTimer } from './editor_log.js';
 import { createBugReport } from './bug_report.js';
 import { kindCounts } from './log_rules.js';
 import { createDiagonalWiring } from './diagonal_wiring.js';
+import { createPatchesWiring } from './patches_wiring.js';
 import { createHandles, HANDLE_PICK } from './handles.js';
 import { showImportNotes, showLinked, showSceneMenus, showSceneTitle } from './scene_start.js';
 import { createTestApi } from './test_api.js';
@@ -872,8 +873,8 @@ const { copyable, copyablePieces, gridNow, groupables, ladderNow, refreshHighlig
   flashHint, foreignCost, foreignNote, gizmo, gridOrigin, groupChip, highlight, isLanding, ladderMarks, lightViewOnly,
   listingsNow, missionName, ownSize, pickEffect, pickZone, recipeOf, setEffectsShown, setLightsShown, setPickedSpawn,
   setVolumesShown, setZonesShown, tileCorner,
-  // (the Diagonal cover view is made after the views: called through)
-  setDiagonalShown: on => setDiagonalShown(on),
+  // (the Diagonal cover view and the Patches view are made after the views: called through)
+  setDiagonalShown: on => setDiagonalShown(on), patchesAside: id => patchesAside(id),
   // (made with the camera, further down: called through, since it is not made yet while this runs)
   frame: root => frame(root) });
 // Switching the views (views.js): the normal view, whether lights are drawn and what stays selected after a view or a
@@ -882,7 +883,8 @@ const { copyable, copyablePieces, gridNow, groupables, ladderNow, refreshHighlig
 const { lightButton, setNormalView, syncLights, viewByKey } = createViews({
   $, exaltServed, gizmo, pickZone, refreshLightShapes, refreshLightVisibility, refreshPickBox, refreshVolumes, select,
   setEffectsShown, setExaltShown, setLightsShown, setSpawnsShown, setVolumesShown, setZonesShown, spawnLayer, spawnPanel, spawnsShown,
-  zonesPickedHere, setDiagonalShown: on => setDiagonalShown(on) });
+  zonesPickedHere, setDiagonalShown: on => setDiagonalShown(on), patchesServed: () => patchesServed(),
+  setPatchesShown: on => setPatchesShown(on) });
 // The Diagonal cover view (diagonal_wiring.js): the marks drawn, picked, switched, turned, moved with its gizmo and
 // deleted, the Add panel's Diagonal cover entry and its placing, its panel; after
 // the views, whose switches it calls.
@@ -891,6 +893,16 @@ const { deletePicked, markClip, diagonalClick, diagonalEntries, diagonalGizmo, d
   $, camera, controls, flashHint, gizmo, groundAt: (x, y, fromZ) => groundAt(x, y, fromZ), lightButton, pickables, projector,
   projectsAvailable, rayAt, renderer, restingHint: () => restingHint(), select, setEffectsShown,
   setLightsShown, setSpawnsShown, setVolumesShown, setZonesShown, stopPickBox, world });
+// The Patches view (patches_wiring.js; the patch levels plan, Part C): the Long War levels the header's mission streams,
+// its list, a level isolated, its parts picked, a change's targets outlined, its panel and the piece panel's Long War
+// patch section; after the views and the Diagonal cover view, whose switches it calls.
+const { areaNameOf, chooseArea, patchClick, patchesAside, patchesServed, patchesState, patchFill, patchKey, patchLook, patchPartsAt,
+        pickArea, pickChange, pickLevel, setPatchesShown } = createPatchesWiring({
+  $, boxEdgeAt, camera, editedKey, flashHint, headerMission, headerMissions, lightButton, pickAll, rayAt, renderer,
+  restingHint: () => restingHint(), select, setDiagonalShown, setEffectsShown, setExaltShown, setLightsShown, setSpawnsShown,
+  setVolumesShown, setZonesShown, showLandingLayer, stopPickBox, world,
+  // (made further down: called through)
+  cutaway: () => cutaway() });
 // Select all of a kind (select_kind.js): every drawn piece or effect of a picked one's kind, the button and the
 // selection made; after the Buildings view, whose box select's slack it reads.
 const { kindButton, selectKind } = createSelectKind({
@@ -1007,7 +1019,8 @@ $('playAreaToggle').onchange = e => { setPlayArea(e.target.checked); e.target.bl
 const { cutaway, drawFloorTiles, floorOptions, floorTileSelect, floorTip, sceneViewOptions,
         updateTileGrid } = createCutaway({
   $, allBuildings, cutMaterials, editedKey, flashHint, gizmo, grid, helperMaterial, listingsNow, movedLandingActors,
-  exaltPickedRoots, rayAt, refreshPickBox, segButton, select, slabTilesOf, touchShadows, viewport, world, zoneFootprint });
+  exaltPickedRoots, patchFill, patchLook, rayAt, refreshPickBox, segButton, select, slabTilesOf, touchShadows, viewport, world,
+  zoneFootprint });
 async function open() {
   stopPickBox();
   setBoxesShownValue(false); setNormalLightsValue(false); setLightsOn(false); setLightsShownValue(false); setZonesOn(false);
@@ -1130,6 +1143,7 @@ async function startScene({ parameters, familiesAsked, mapName, opening }) {
   announceCarried();
   window.viewer = createTestApi({
     setDiagonalShown, pickedMarks, pickMarks, diagonalGizmo, diagonalWarnings, showOpen, precachePictures,
+    setPatchesShown, patchesState, patchPartsAt, pickLevel, pickChange, pickArea,
     pageTables: () => ({ meshes: geometryCache.size, materials: materialCache.size, textures: texturePromises.size, records: libraryRecords.size }),
     $, addVolumes, addWallOpening, allBuildings, applyPrefabDocument, applyState, bombHelperFix, boxOf, BUILD_TOOLS, pickAll, sizeHandleScreens, typedSize, resetSize, sizeWhy,
     builderDocument, builderRecords, buildingsFromVolumes, camera, changes, choosePrefab, chosenStorey, clearMap,
@@ -1327,6 +1341,8 @@ renderer.domElement.addEventListener('pointerup', e => {
   // the Diagonal cover view: only its marks are picked (a picked mark's corner dot switches its corner), and a mark
   // asked for from the Add panel is put down
   if (diagonalOn) { if (e.button === 0) diagonalClick(e); return; }
+  // the Patches view: only the picked level's parts are picked (a piece, or a rework area)
+  if (patchesOn) { if (e.button === 0) patchClick(e); return; }
   // a made piece's Texture mapping fold open: a click on it picks the surface it falls on
   if (e.button === 0 && pickSurface(e)) return;
   // with the Normal button's Effects switch, a marker is picked ahead of the light or piece behind it
@@ -1548,8 +1564,8 @@ $('reachToggle').onchange = e => {
 // navigation, whose wheel asks it first (it sets its Ctrl key's listeners up as the page loads; nothing else listens to
 // that key).
 const { wheel: stepWheel } = createPickStep({
-  boxEdgesAt, camera, effectsAt, effectsShown, flashHint, gizmo, lightsAt, pickAll, pickOwn, pickZone, select,
-  selectStepped, setOwnPicked, setPickedSpawn, spawnBoxesAt, spawnEntry, spawnMarkersAt, spawnsShown, volumesAt, zonesAt });
+  areaNameOf, boxEdgesAt, camera, chooseArea, effectsAt, effectsShown, flashHint, gizmo, lightsAt, patchPartsAt, pickAll, pickOwn, pickZone,
+  select, selectStepped, setOwnPicked, setPickedSpawn, spawnBoxesAt, spawnEntry, spawnMarkersAt, spawnsShown, volumesAt, zonesAt });
 // The camera, snap and keys (navigation.js): the framing, the camera's keys, look-drag, wheel and speeds, the gizmo's
 // buttons with the pivot and snap (and the edit hub's tools refresh), and the editor's keys; made where the camera's
 // keys were, the last of its runs, after every factory whose functions the keys call.
@@ -1565,7 +1581,8 @@ const { frame, panCamera, setSnapMode, syncTools } = createNavigation({
   setSolo, setSpawnsShown, setVolumesShown, setVolumeTool, setZonesShown, showFileDialog, stepWheel, addLarge, setAddLarge,
   showOpen, showPieces, showPop, spawnDeletable, spawnDeleted, spawnEntry, spawnMovable, startBreak, startLookPick, stepSurface, stopBreak,
   stopLookPick, stopPickBox, stopPlacing, stopSpawnPlacing, stopWallDrawing, stopZonePlacing, sun, takePickBox,
-  TURNED_KINDS, turnPicks, turnZone, undoStep, viewByKey, volumePanel, wallGhost, wallHint, diagonalKey, mirror, sizeWhy, cancelSizeDrag,
+  TURNED_KINDS, turnPicks, turnZone, undoStep, viewByKey, volumePanel, wallGhost, wallHint, diagonalKey, patchKey, mirror, sizeWhy,
+  cancelSizeDrag,
   // (a let startScene sets: called through)
   applyLighting: () => applyLighting() });
 window.addEventListener('beforeunload', e => { if (!leaving && unsavedDocument()) e.preventDefault(); });

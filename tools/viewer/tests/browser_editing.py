@@ -1064,7 +1064,8 @@ def check_grid_panel(browser, url, open_viewer):
     page = open_viewer(browser, url, errors)
     things = dict(piece=page.evaluate(DRAWN_PIECE), zone=page.evaluate('viewer.zones()[0]?.id ?? null'),
                   spawn=page.evaluate('viewer.spawns().find(e => !e.readOnly)?.key ?? viewer.spawns()[0]?.key ?? null'),
-                  effect=page.evaluate('[...viewer.effectRoots.keys()][0] ?? null'))
+                  # (an effect the Effects view draws: a landing's dust is drawn in the Landing zones view only)
+                  effect=page.evaluate('[...viewer.effectRoots.values()].find(r => !r.userData.source.landingRole)?.userData.source.id ?? null'))
     assert all(things.values()) and page.evaluate("viewer.data.scope === 'map' && !viewer.data.preview"), \
         ('needs a map with a piece, a landing zone, a spawn point and an effect of its own', things)
     out = {}

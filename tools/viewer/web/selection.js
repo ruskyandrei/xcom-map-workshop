@@ -64,7 +64,7 @@ export const rootName = r => (r.userData.volume ? `Floor box of ${buildingMeta.g
 export function createSelection({ $, actorPose, allBuildings, AREA_SHOWN, areaOwner, boxOf, editChanged,
                                   effectViewOnly, flagContract, flagSource, flashHint, foreignCost, foreignNote, frame,
                                   gizmo, gridOrigin, groupChip, highlight, isLanding, ladderMarks, lightViewOnly,
-                                  listingsNow, missionName, ownSize, pickEffect, pickZone, recipeOf,
+                                  listingsNow, missionName, ownSize, patchesAside, pickEffect, pickZone, recipeOf,
                                   setDiagonalShown, setEffectsShown, setLightsShown, setPickedSpawn, setVolumesShown,
                                   setZonesShown, tileCorner }) {
   // The floor boxes selected with pieces in the normal view (View options' Floor boxes): each building's, whole.
@@ -94,6 +94,7 @@ export function createSelection({ $, actorPose, allBuildings, AREA_SHOWN, areaOw
     if (pickedSpawn && id) setPickedSpawn(null);
     // (the Diagonal cover view picks its marks only: anything selected another way leaves it)
     if (diagonalOn && id) setDiagonalShown(false);
+    patchesAside(id);       // (the Patches view picks its level's parts only: anything else picked leaves it)
     // (the Effects view picks its markers only; an effect selected another way, a paste or an undo, opens it unless the
     // normal view draws effects)
     if (effectsOn && id && !effectRoots.has(id)) setEffectsShown(false);
@@ -134,9 +135,11 @@ export function createSelection({ $, actorPose, allBuildings, AREA_SHOWN, areaOw
     if (isStream(obj)) {
       const stream = data.streams?.[obj.stream], lwr = stream?.kind === 'lwr';
       const missions = (data.missions || []).filter(m => m.streams.includes(obj.stream)).map(missionName);
-      text(chips, 'span', `${lwr ? 'LWR patch' : 'Mission stream'}${obj.hidden ? ' · hidden in game' : ''} · not editable`, 'chip warn').title =
+      // (a Long War patch level's: its section, patches_wiring.js patchBox, says what it is and opens the Patches view)
+      text(chips, 'span', `${lwr ? 'Long War patch' : 'Mission stream'}${obj.hidden ? ' · hidden in game' : ''} · not editable`, 'chip warn').title =
         `From ${obj.stream}, which ${missions.length ? `the ${missions.join(', ')} mission${missions.length > 1 ? 's stream' : ' streams'}` : 'the map streams'} into the map. `
-        + `It is shown for reference: a project edits the map's own pieces, and the Build leaves this package as it is.`;
+        + `It is shown for reference: a project edits the map's own pieces, and the Build leaves this package as it is.`
+        + (lwr ? ' The Patches view (Shift+P) shows its level and what its script changes.' : '');
     }
     if (obj.provenance) text(chips, 'span', `Patch ${obj.provenance.type}`, 'chip');
     if (obj.added) text(chips, 'span', 'Added copy', 'chip').title = `A copy of ${short(obj.added.from.actor)}`;

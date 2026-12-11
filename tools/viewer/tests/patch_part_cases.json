@@ -1,0 +1,14 @@
+{
+  "about": "Long War's CoverPatch meshes as a cover block or a floor, and the cover each one's name says: cover_helpers.py kind_of (test_cover_helpers.py) and patch_rules.js coverKind (patch_rules_test.mjs) read these cases alike.",
+  "cases": [
+    {"mesh": "CoverPatch.High2x2", "block": true, "cover": "high"},
+    {"mesh": "CoverPatch.highcover", "block": true, "cover": "high"},
+    {"mesh": "CoverPatch.High3", "block": true, "cover": "high"},
+    {"mesh": "CoverPatch.HalfCover", "block": true, "cover": "low"},
+    {"mesh": "CoverPatch.Wall", "block": true, "cover": null},
+    {"mesh": "CoverPatch.Floor", "block": false, "cover": null},
+    {"mesh": "CoverPatch.FloorLarge", "block": false, "cover": null},
+    {"mesh": "Dumpster_A.Meshes.Dumpster_A", "block": false, "cover": null},
+    {"mesh": "", "block": false, "cover": null}
+  ]
+}

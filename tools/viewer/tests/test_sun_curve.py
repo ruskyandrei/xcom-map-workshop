@@ -130,6 +130,21 @@ class Curve(unittest.TestCase):
         self.assertEqual([f['id'] for f in flights][:8], ['01', '02', '03', '04', '05', '06', '07', '08'])
         self.assertTrue(all(f['name'] and f['line'] and len(f['path']) >= 2 for f in flights))
 
+    def test_the_patch_actions_route(self):
+        # the patch scripts' actions for the Patches view's steps (the patch levels plan, Part C)
+        from viewer import Handler, LocalServer
+        server = LocalServer(('127.0.0.1', 0), partial(Handler, catalogue=dict(defaultMap=None, maps={})))
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        try:
+            with urlopen(f'http://127.0.0.1:{server.server_port}/patch-actions.json') as r:
+                self.assertEqual(r.status, 200)
+                classes = json.loads(r.read())['classes']
+        finally:
+            server.shutdown()
+            server.server_close()
+        self.assertEqual(classes['SeqAct_SetLOSBlocking']['title'], 'Set LOS Blocking')
+        self.assertTrue(all(c['role'] and c['words'] for c in classes.values()))
+
 
 if __name__ == '__main__':
     unittest.main()

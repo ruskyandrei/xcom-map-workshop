@@ -269,18 +269,18 @@ canvas { display: block; width: 100%; height: 100%; }
 .libfoot { padding: 6px 12px; color: #7f95a1; font-size: 11px; border-top: 1px solid var(--line); }
 
 /* Selected piece. */
-#inspector, #volumePanel, #landingPanel, #skyrangerPanel, #spawnPanel, #effectPanel, #diagonalPanel, #gridPanel { right: 12px; top: 12px; width: 300px; max-height: calc(100% - 84px); overflow: auto; padding: 12px 14px; }
+#inspector, #volumePanel, #landingPanel, #skyrangerPanel, #spawnPanel, #effectPanel, #diagonalPanel, #patchPanel, #gridPanel { right: 12px; top: 12px; width: 300px; max-height: calc(100% - 84px); overflow: auto; padding: 12px 14px; }
 #landingPanel, #skyrangerPanel, #gridPanel { display: grid; gap: 8px; }
 #gridPanel .row { margin: 0; }
 /* While a right-hand panel is shown (the Selected piece, the Buildings view's, a landing zone's, a spawn point's or an
    effect's), the Map grid's panel stands to its left: the tool keeps what is picked, and a panel opened while it is on
    stands beside the grid's, never over its Done or under it. */
-#viewport:has(:is(#inspector, #volumePanel, #landingPanel, #skyrangerPanel, #spawnPanel, #effectPanel, #diagonalPanel):not([hidden])) #gridPanel { right: 324px; }
+#viewport:has(:is(#inspector, #volumePanel, #landingPanel, #skyrangerPanel, #spawnPanel, #effectPanel, #diagonalPanel, #patchPanel):not([hidden])) #gridPanel { right: 324px; }
 .buildmissions li.mission { margin-top: 4px; font-weight: 600; color: #e3eaef; }
 #spawnPanel { display: grid; gap: 8px; }
 /* The Diagonal cover view's panel (diagonal_wiring.js): its picked mark's corners as four buttons laid out as the view
    shows them (a .seg's buttons, two by two) */
-#diagonalPanel { display: grid; gap: 8px; }
+#diagonalPanel, #patchPanel { display: grid; gap: 8px; }
 .diagcorners { display: grid; grid-template-columns: repeat(2, 38px); gap: 3px; }
 /* a mark a streamed level reworks at the battle's start (KB-22): the view's triangle's yellow */
 .flagsask.diagrework { display: flex; align-items: flex-start; gap: 6px; margin: 6px 0; }
@@ -528,11 +528,11 @@ canvas { display: block; width: 100%; height: 100%; }
 #sourceDetails[open] > #sourceFields { margin-top: 0; }
 /* The effect panel the same way: its controls first, the sentences about it folded under About; value rows on one
    grid (name, slider, number), so a slider's field and a colour's three fields line up. */
-#effectPanel, #spawnPanel, #diagonalPanel, #volumePanel, #landingPanel, #skyrangerPanel, #gridPanel { scrollbar-gutter: stable; scrollbar-width: thin; padding-right: 6px; gap: 7px; overflow-x: hidden; }
+#effectPanel, #spawnPanel, #diagonalPanel, #patchPanel, #volumePanel, #landingPanel, #skyrangerPanel, #gridPanel { scrollbar-gutter: stable; scrollbar-width: thin; padding-right: 6px; gap: 7px; overflow-x: hidden; }
 /* One column no wider than the panel: an implicit grid column is as wide as its widest unwrapped line, and an About
    fold's one-line summary (a copy's "A copy of Emitter_74: …") made the rows wider than the panel, cutting off their
    number fields (Discord B6). */
-:is(#effectPanel, #spawnPanel, #diagonalPanel, #volumePanel, #landingPanel, #skyrangerPanel, #gridPanel) { grid-template-columns: minmax(0, 1fr); }
+:is(#effectPanel, #spawnPanel, #diagonalPanel, #patchPanel, #volumePanel, #landingPanel, #skyrangerPanel, #gridPanel) { grid-template-columns: minmax(0, 1fr); }
 :is(#effectPanel, #spawnPanel, #diagonalPanel, #volumePanel, #landingPanel, #skyrangerPanel, #gridPanel) .row { margin: 0; flex-wrap: wrap; }
 /* the Skyranger panel's chip (Beside zone 1, Placed by hand) and its Put back button on one line */
 #skyrangerPanel .chiprow { align-items: center; gap: 8px; }
@@ -1129,6 +1129,22 @@ canvas { display: block; width: 100%; height: 100%; }
 .rail .exaltrow > button { display: inline-block; width: auto; min-width: 24px; height: 20px; flex: none; padding: 0 8px; border: 1px solid var(--border);
   border-radius: 4px; background: #1b252e; color: #d3e2e8; font: inherit; font-size: 11px; line-height: 18px; }
 .rail .exaltrow > button:hover:not(:disabled) { border-color: var(--accent); background: #1d2a32; }
+/* The Patches view (patches_wiring.js; the patch levels plan, Part C): its list under its row in the EXALT list's parts
+   (a level's row, then under the picked level its parts counted and its script's changes, one sentence each, the
+   number each takes at the right; a script read as one dimmed under its row; its lights in one line that picks
+   nothing), and the words of its panel and of the piece panel's Long War patch section: a change's sentence, its
+   author's comment in quotes, what it touches, and the warning of rule 9. */
+#patchesFlyout { width: 380px; white-space: normal; }
+.exaltrow.patchsub { padding-left: 26px; }
+.exaltrow.patchpart { padding-top: 2px; padding-bottom: 2px; color: #9eb0bb; }
+.exaltrow.patchdim, .exaltrow.patchdim .tickval { color: #7f95a1; }
+.patchbody { display: grid; gap: 6px; font-size: 12px; color: #c7d9e2; line-height: 1.4; }
+.patchbody .patchsentence { color: #dbe7ec; font-weight: 600; }
+.patchbody .patchquote { padding-left: 8px; border-left: 2px solid var(--line); color: var(--muted); font-style: italic; }
+.patchbody dl { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 3px 10px; margin: 0; }
+.patchbody dt { color: #c7d9e2; overflow-wrap: anywhere; }
+.patchbody dd { margin: 0; color: #7f95a1; text-align: right; white-space: nowrap; }
+.patchbody ol { margin: 0; padding-left: 18px; color: var(--muted); }
 .slider { display: flex; align-items: center; gap: 10px; font-size: 12px; color: #c7d9e2; margin-top: 9px; }
 .slider input { flex: 1; accent-color: var(--accent); }
 /* View options' camera speeds: names of one width, so the sliders line up, and each factor after its slider. */

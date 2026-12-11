@@ -49,7 +49,7 @@ export function createNavigation({ $, applyLighting, breakable, builderRecords, 
                                    spawnDeletable, spawnDeleted, spawnEntry, spawnMovable, startBreak, startLookPick, stepSurface, stopBreak,
                                    stopLookPick, stopPickBox, stopPlacing, stopSpawnPlacing, stopWallDrawing,
                                    stopZonePlacing, sun, takePickBox, TURNED_KINDS, turnPicks, turnZone, undoStep, viewByKey, volumePanel,
-                                   wallGhost, wallHint, diagonalKey, mirror, sizeWhy, cancelSizeDrag }) {
+                                   wallGhost, wallHint, diagonalKey, patchKey, mirror, sizeWhy, cancelSizeDrag }) {
   // The gizmo's buttons by the gizmo that is up: its mode lit, Rotate dimmed (its click and R saying why) where what is
   // picked doesn't turn, and the snap button's step in force
   const ROTATE_TITLE = $('editRotate').title, SIZE_TITLE = $('editSize').title;
@@ -383,6 +383,8 @@ export function createNavigation({ $, applyLighting, breakable, builderRecords, 
     }
     // the Diagonal cover view: Delete deletes the picked marks, Escape lets them go or puts a drag back
     if (!e.ctrlKey && !e.metaKey && !e.altKey && !placing && diagonalKey(key)) { e.preventDefault(); return; }
+    // the Patches view: Escape lets the picked change or area go; the keys that would edit say it changes nothing
+    if (!e.altKey && !placing && patchKey(key, e.ctrlKey || e.metaKey)) { e.preventDefault(); return; }
     // the Effects view: Escape lets the picked marker go (a drag or a placing first gives way)
     if (effectsOn && pickedEffect && key === 'escape' && !e.ctrlKey && !e.metaKey && !e.altKey && !gizmo.busy() && !placing) { pickEffect(null); e.preventDefault(); return; }
     // a picked spawn marker (or a zone the Spawns view describes): Escape lets it go
