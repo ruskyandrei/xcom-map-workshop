@@ -25,9 +25,10 @@ export function createPieceStatus({ $, changes, gizmo, lightPose, lightViewOnly,
     // grid chip. The status, the save state, the panels, the size line and the warnings wait for the drag's end, which
     // runs this again in full (the gizmo's dragging-changed).
     if (gizmo.controls.dragging) { runHub('drag'); return STOP; }
-    // a streamed piece, or a view-only light, is shown, not edited: its place, read only
+    // a streamed piece, or a view-only light, is shown, not edited: its place, read only (a Long War level's part the
+    // Patches view lets the gizmo take is edited: the patch levels plan, Part D)
     const pickedRoot = allRoots.get(selected), pickedSource = pickedRoot?.userData.source;
-    const fixedPick = isStream(pickedSource) || Boolean(pickedRoot?.userData.light && lightViewOnly(pickedSource));
+    const fixedPick = (isStream(pickedSource) && !gizmo.selection().includes(pickedRoot)) || Boolean(pickedRoot?.userData.light && lightViewOnly(pickedSource));
     if (fixedPick && !pose) {
       const at = pickedRoot.userData.light ? lightPose(pickedRoot) : pickedSource;
       [...at.location, ...at.rotation.map(r => r * 360 / 65536)].forEach((v, i) => { poseInputs[i].value = (Math.abs(v) < 0.005 ? 0 : v).toFixed(2); });
@@ -46,7 +47,7 @@ export function createPieceStatus({ $, changes, gizmo, lightPose, lightViewOnly,
       count.effects && plural(count.effects, 'effect or sound edit'),
       count.grid && `grid ${data.tileGrid.dimensions[0]} × ${data.tileGrid.dimensions[1]}${cleared ? ` × ${data.tileGrid.dimensions[2]}` : ''}`,
       count.zones && 'landing zones changed', count.sound && 'background sound changed', count.info && 'Long War Rebalance map info set', count.atmosphere && 'fog and colour changed', count.sun && 'time of day set', count.skyranger && 'Skyranger set', count.buildings && plural(count.buildings, 'building'),
-      count.missions && `${plural(count.missions, 'mission object')} moved`, count.spawns && plural(count.spawns, 'spawn point edit'), count.flags && `${plural(count.flags, 'piece')} with flags changed`, count.broken && `${plural(count.broken, 'piece')} broken`,
+      count.missions && `${plural(count.missions, 'mission object')} moved`, count.patches && plural(count.patches, 'Long War level edit'), count.spawns && plural(count.spawns, 'spawn point edit'), count.flags && `${plural(count.flags, 'piece')} with flags changed`, count.broken && `${plural(count.broken, 'piece')} broken`,
       saveState()].filter(Boolean).join(' · ');
     $('editCount').title = $('editCount').textContent;        // (whole, where a narrow header cuts the chip's words)
     $('editCount').classList.toggle('warn', saveState() !== 'saved');

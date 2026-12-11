@@ -37,13 +37,14 @@
 import * as THREE from 'three';
 import { onHub } from './edit_hub.js';
 import { clearedParts, data, diagonalCarried, diagonalOn, effectsOn, foreignTemplates, lastBuild, lightsOn, lineCollision, missionMoves,
-         pieces, projectDiagonal, projectMissions, roots, setDiagonalCarried, setDiagonalOnValue, setProjectDiagonal, spawnsOn,
+         patchAreas, pieces, projectDiagonal, projectMissions, projectPatches, roots, setDiagonalCarried, setDiagonalOnValue, setProjectDiagonal, spawnsOn,
          volumesOn, zonesOn } from './editor_state.js';
 import { CORNERS, KIND_WORDS, TILE_SIZE, addMark, areaWords, builtWords, carryMark, cornerKey, cornerNear, deleteMark,
          marksNow, heightOf, middleOf, moveMark, moveMarks, ownMarks, resetMark, reworkAreas, reworkWords, reworkedBy, setCorners,
          setHalf, tileKey, tileOf, toggleCorner, turnedCorners } from './diagonal_marks.js';
 import { fromOf, isStream } from './piece_records.js';
 import { patchesDropped } from './clear_parts.js';
+import { areaKey, levelOff } from './patch_rules.js';
 import { ADDED_KINDS } from './missions.js';
 import { spawnKey } from './spawns_view.js';
 import { targetKey } from './project.js';
@@ -208,10 +209,13 @@ export function createDiagonalWiring({ $, camera, controls, flashHint, gizmo, gr
   // wherever the marks are (badges keeps where each stands, for the tooltip); picked in the view, the areas that take
   // the picked marks dashed at their floor's height, clipped to the grid, each level's name at the corner of its areas
   // lowest on the screen.
-  // (the variant's missions' streams, a mission object's volume where the project's move puts it)
+  // (the variant's missions' streams, a mission object's volume where the project's move puts it, a Long War level's
+  // areas as the project has them and a level it switches off: the patch levels plan, D5)
   const areas = () => reworkAreas(data, corner(), { cleared: patchesDropped(clearedParts), missions: projectMissions,
                                                     moved: (stream, actor) => missionMoves.get(spawnKey(stream, actor)),
-                                                    label: kind => ADDED_KINDS[kind]?.label ?? kind });
+                                                    label: kind => ADDED_KINDS[kind]?.label ?? kind,
+                                                    off: stream => levelOff(stream, projectPatches),
+                                                    area: (stream, actor) => patchAreas.get(areaKey(stream, actor)) ?? null });
   // a sprite's scale for `px` pixels high whatever its distance (sizeAttenuation off: scale times the distance)
   const screenScale = px => px / Math.max(1, renderer.domElement.clientHeight) * 2 * Math.tan(THREE.MathUtils.degToRad(camera.fov ?? 50) / 2);
   function sprite(material, px, point, centre = [0.5, 0.5]) {

@@ -120,6 +120,14 @@ export let changePicked = null;
 export function setChangePicked(next) { changePicked = next; }
 export let areaPicked = null;
 export function setAreaPicked(next) { areaPicked = next; }
+// What the project does to Long War's patch levels (schema 19; the patch levels plan, Part D): its `patches` ({ level:
+// { off?, script?, skip? } }, project.js validPatches; null: every level as the map streams it), and its rework areas
+// placed, sized or deleted (a Map `${level}|${actor path}` -> { centre, radius } or { deleted: true }). The levels'
+// pieces and ladders moved or deleted are their roots' own edits, as the map's pieces' are.
+export let projectPatches = null;
+export function setProjectPatches(next) { projectPatches = next; }
+export let patchAreas = new Map();
+export function setPatchAreas(next) { patchAreas = next; }
 
 // The buildings drawn as boxes and edited (project.js validBuilding; buildings_wiring.js's setBuildings draws them):
 // the project's, made from nothing by the Build, and the map's own that can be edited, each as the project's are (map

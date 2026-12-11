@@ -17,7 +17,9 @@ import { PL, TILE } from './constants.js';
 import { COVER_KIND } from './cover.js';
 import { LADDER_KIND, LADDER_VERSION } from './ladder_path.js';
 import { builder, builderMode, chooseToken, data, donorHashes, effectIndex, effectTemplates, families, foreignEffects,
-         geometryCache, library, libraryRecords, nextChooseToken, pieces, prefabPictures, prefabTab, setClipboard } from './editor_state.js';
+         geometryCache, library, libraryRecords, nextChooseToken, patchesOn, pieces, prefabPictures, prefabTab, roots, selected,
+         setClipboard } from './editor_state.js';
+import { PATCH_HINTS } from './patch_rules.js';
 import { recordName, savedValues } from './effects_rules.js';
 import { SOFT } from './library.js';
 import { fromOf, isStream, optionsOf, recordOf, stateOf, stateOfRoot } from './piece_records.js';
@@ -370,6 +372,8 @@ export function createPrefabPlace({ $, BUSY_PIECES, actorPose, assetUrl, banner,
     if (!data) return;
     const records = prefabRecords({ complete: whole });
     if (!records || (!records.pieces.length && !records.buildings.length)) {
+      // (a Long War level's part, picked in the Patches view, is never copied: patch_rules.js PATCH_HINTS)
+      if (patchesOn && isStream(roots.get(selected)?.userData.source)) { flashHint(PATCH_HINTS.copy); return; }
       flashHint('Select what should be the prefab first (Box select, T, takes a whole building)');
       return;
     }

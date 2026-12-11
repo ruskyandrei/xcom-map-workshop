@@ -25,6 +25,8 @@ import { HANDLE_PICK } from './handles.js';
 import { scaleMarker } from './lights_view.js';
 import { mirrorKind } from './mirror.js';
 import { sizeOrNull } from './project.js';
+import { isStream } from './piece_records.js';
+import { PATCH_HINTS } from './patch_rules.js';
 import { FLAT, draggedLength, factorText, lengthText, ownFactors, resized, typedLength, unsizedKeepingMirror } from './size_rules.js';
 import { stepsOf, stepWords } from './snap_steps.js';
 import { text } from './dom_words.js';
@@ -49,6 +51,8 @@ export function createSizeTool({ $, alongLine, camera, editChanged, flashHint, g
   /** Why what is picked can't be sized by the tool (words for the dimmed button's tip and the hint), or null. */
   function sizeWhy(list = targetsNow()) {
     if (!list.length) return 'pick a piece to size';
+    // (a Long War level's part, moved in the Patches view: never sized, the patch levels plan's decision D7)
+    if (list.some(r => isStream(r.userData.source))) return PATCH_HINTS.size;
     const other = list.find(r => !SIZED.has(mirrorKind(r.userData.source)));
     // (a made shape has no handles: the script that makes it sizes it, made_shells.js)
     if (other?.userData.source.added?.generated?.kind === 'shell') return 'a made shape is sized by the script that makes it';

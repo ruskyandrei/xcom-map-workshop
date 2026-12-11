@@ -36,9 +36,9 @@ import * as THREE from 'three';
 import { ask } from './api.js';
 import { LEVEL, PL, QUARTER, TILE } from './constants.js';
 import { onHub } from './edit_hub.js';
-import { activeMapId, builderMode, data, effectsOn, families, lightsOn, missionDragView, missionIndex, missionMoves,
+import { activeMapId, builderMode, clearedParts, data, effectsOn, families, lightsOn, missionDragView, missionIndex, missionMoves,
          missionPickValue, nextCopySerial, normalSpawns, pickedSpawn, pickedWaveSet, pickedZone, pieces, placing,
-         projectSpawnRules, roots, selected, setMissionDragView, setMissionMovesValue, setNormalSpawnsValue,
+         projectPatches, projectSpawnRules, roots, selected, setMissionDragView, setMissionMovesValue, setNormalSpawnsValue,
          setPickedSpawnValue, setPickedWaveSet, setPlaceBanner, setProjectSpawnRules, setSpawnEntriesNow, setSpawnFilters, setSpawnPicks,
          setSpawnPlacing, setSpawnRulesData, setSpawnsModeValue, setSpawnsOn, setSpawnZonePick, snapMode, spawnEntriesNow,
          spawnFilters, spawnPicks, spawnPlacing, spawnRulesData, spawnsMode, spawnsOn, spawnZonePick, streamSet, volumesOn,
@@ -59,6 +59,8 @@ import { follow, landingUsed } from './spawns.js';
 import { forget, recall, remember } from './storage.js';
 import { plural, short, text } from './dom_words.js';
 import { isStream } from './piece_records.js';
+import { patchesDropped } from './clear_parts.js';
+import { levelOff } from './patch_rules.js';
 import { gameToView } from './handles.js';
 import { createViewGizmo } from './view_gizmo.js';
 import { createExaltModels } from './exalt_models.js';
@@ -725,6 +727,8 @@ export function createSpawnsWiring({ $, boxEdgeAt, buildRoot, camera, controls, 
   }
   // (a base point the project deletes, or an array of a level)
   const spawnDeleted = e => ['base', 'stream', 'donor'].includes(e?.layer) && Boolean(missionMoves.get(e.key)?.deleted);
+  // a Long War level the variant streams none of (the patch levels plan, rule 5): its spawn points not drawn
+  const patchOff = name => levelOff(name, projectPatches, patchesDropped(clearedParts));
   // the markers drawn now (refreshSpawnMarkers): the view's entries, families and switch applied
   let shownNow = [];
   const shownSpawns = () => shownNow;
@@ -733,7 +737,7 @@ export function createSpawnsWiring({ $, boxEdgeAt, buildRoot, camera, controls, 
   function refreshSpawnMarkers() {
     // (a halo's geometry is three.js's one for every sprite: only its material is the marker's own)
     for (const child of [...spawnLayer.children]) { child.traverse(o => (o.isSprite ? o.material.dispose() : o.geometry?.dispose())); spawnLayer.remove(child); }
-    setSpawnEntriesNow(spawnsAvailable() ? [...spawnRecords(data, streamSet, spawnDonor()), ...copyEntries()] : []);
+    setSpawnEntriesNow(spawnsAvailable() ? [...spawnRecords(data, streamSet, spawnDonor(), patchOff), ...copyEntries()] : []);
     // (the EXALT view shows an EXALT level's parts alone, a deleted array pale among them; the Spawns view the rest,
     // and the normal view's switch both views' markers, a deleted base point only with the flyout's Deleted points
     // switch on)
@@ -1327,6 +1331,8 @@ export function createSpawnsWiring({ $, boxEdgeAt, buildRoot, camera, controls, 
   onHub('spawn-box', 'spawns', () => { refreshSpawnMarkers(); });
   // (the zones changed: the evac follows the landing its mission uses)
   onHub('zone-edit', 'spawns', () => { refreshSpawnMarkers(); });
+  // (the cleared mark or a Long War level switched: a level off shows none of its spawn points)
+  onHub('cleared', 'spawns', () => { if (data) refreshSpawnMarkers(); });
 
   // An added mission's part placed by the EXALT view's list (exalt_wiring.js exaltPlace): its group moved by `delta`, a
   // hold area's volume then given `box`; the moves, for one undo step.

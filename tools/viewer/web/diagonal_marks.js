@@ -308,8 +308,11 @@ export function movedCentre(centre, from, move) {
  *  patch levels (a cleared map, KB-23, or a clear of the patch levels' part, clear_parts.js patchesDropped). `missions`: the project's missions (editor state projectMissions: null, every record; else
  *  the records it keeps and the kinds it adds, an added kind's donor stream with them). `moved(stream, actor)`: the
  *  project's move of a mission object ({ location, rotation } or { deleted: true }), or none. `label(kind)`: an added
- *  kind's words (missions.js ADDED_KINDS'). */
-export function reworkAreas(scene, corner, { cleared = false, missions = null, moved = null, label = k => k.split('/').pop() } = {}) {
+ *  kind's words (missions.js ADDED_KINDS'). With the project's edits of Long War's levels (the patch levels plan, D5):
+ *  `off(stream)` a level the project switches off (none of its areas), `area(stream, actor)` a level's area placed and
+ *  sized ({ centre, radius }) or deleted ({ deleted: true }), or none (editor_state patchAreas). */
+export function reworkAreas(scene, corner, { cleared = false, missions = null, moved = null, label = k => k.split('/').pop(),
+                                             off = () => false, area = () => null } = {}) {
   if (!corner || !scene || scene.preview) return [];
   const records = scene.missions ?? [];
   const kept = Array.isArray(missions) ? missions.filter(e => Number.isInteger(e?.record)).map(e => records[e.record]).filter(Boolean) : records;
@@ -326,14 +329,15 @@ export function reworkAreas(scene, corner, { cleared = false, missions = null, m
   }
   const out = [];
   for (const [stream, { entry, labels }] of streams) {
-    if (!entry || (cleared && entry.kind === 'lwr')) continue;
+    const lwr = entry?.kind === 'lwr';
+    if (!entry || (lwr && (cleared || off(stream)))) continue;
     const objects = new Map((entry.missionObjects ?? []).map(o => [o.actor, o]));
     for (const v of entry.rebuildSpheres ?? []) {
-      const o = objects.get(v.actor), move = o ? moved?.(stream, v.actor) : null;
-      if (move?.deleted) continue;
-      const centre = move?.location ? movedCentre(v.centre, o, move) : v.centre;
-      const lo = [0, 1, 2].map(k => Math.floor((centre[k] - v.radius - corner[k]) / TILE_SIZE[k]));
-      const hi = [0, 1, 2].map(k => Math.floor((centre[k] + v.radius - corner[k]) / TILE_SIZE[k]));
+      const o = objects.get(v.actor), move = o ? moved?.(stream, v.actor) : null, own = lwr ? area(stream, v.actor) : null;
+      if (move?.deleted || own?.deleted) continue;
+      const centre = own ? own.centre : move?.location ? movedCentre(v.centre, o, move) : v.centre, radius = own ? own.radius : v.radius;
+      const lo = [0, 1, 2].map(k => Math.floor((centre[k] - radius - corner[k]) / TILE_SIZE[k]));
+      const hi = [0, 1, 2].map(k => Math.floor((centre[k] + radius - corner[k]) / TILE_SIZE[k]));
       out.push({ stream, kind: entry.kind, actor: v.actor, lo, hi, missions: [...new Set(labels)],
                  mutator: o?.group === 'bomb' || String(o?.group ?? '').startsWith('node:') });
     }

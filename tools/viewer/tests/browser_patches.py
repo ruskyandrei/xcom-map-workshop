@@ -1,6 +1,7 @@
-"""The Patches view in the browser (the patch levels plan, Part C: read only), on a test server: run through
-browser_smoke.py --only patches (it opens the blank multiplayer map, URB_Bar and, where the install has it,
-COverseer_TheBarrens, each on a page of its own: the server exports a map the first time).
+"""The Patches view in the browser (the patch levels plan, Parts C and D), on a test server: run through
+browser_smoke.py --only patches (it opens the blank multiplayer map, URB_Bar twice and, where the install has it,
+COverseer_TheBarrens, each on a page of its own: the server exports a map the first time; the test server's
+--projects is a scratch folder, where Part D's project is saved).
 
 On a map whose missions stream no Long War patch level (CB2_MP_Blank) the Views list has no Patches row and Shift+P
 does nothing. On the Bar: the row (Shift+P) and its list, the header's mission's two Long War levels (patch_bar
@@ -11,10 +12,30 @@ colours, its areas drawn); a click on a dumpster's hidden cover block picks it t
 panel's Long War patch section saying it adds nothing the dumpster does not give, and Ctrl and the wheel's list there
 holding the block and the areas around it; a click beside the parts lets it go; the fences' change picked in the list
 outlines its nine fences, the panel saying its sentence, what it looks for and the rule 9 line; Escape lets it go; a
-rework area picked; Delete and Ctrl+C change nothing; the whole script of patch_hide_randomized_objects as one row;
+rework area picked; Ctrl+C says a part isn't copied and Delete takes the block out, Ctrl+Z bringing it back; the whole
+script of patch_hide_randomized_objects as one row;
 a piece of the map picked another way takes the view off, and so does Shift+P. Out of the view, a picked block's
 section has Show in the Patches view, which opens the view with its level picked and the block kept. On the Barrens:
-a change that removes 13 pieces by name draws them as ghosts."""
+a change that removes 13 pieces by name draws them as ghosts.
+
+Part D (check_patch_edits): on the Bar a hidden cover block picked in the view takes the pieces' gizmo (its chip's
+tip says it is edited in the Patches view; Size dimmed with the reason, Mirror and Ctrl+C refused with their hints);
+its X arrow dragged moves it freely with Snap off (undone) and in steps of 24 with Snap fine; Delete takes it out (the
+list's edit row, its record), Ctrl+Z brings it back; a rework area picked takes its view gizmo and its white reach
+handle: the handle dragged sizes its reach in Snap's steps, the arrow moves it, R and ] say it isn't turned, Reach
+typed sizes it, the panel's Delete takes it out and Ctrl+Z brings it back; patch_bar unticked draws none of its parts,
+in the view or out of it with Hide patch helpers unticked, and ticked again draws them; All off sets Clear map's patch
+levels part and dims the ticks, Ctrl+Z puts it back; the project saved with patch_hide_randomized_objects off and
+reopened has the same state."""
+
+import time
+
+PL = 'TheWorld.PersistentLevel.'
+# the hints of the controls a part refuses (patch_rules.js PATCH_HINTS)
+NOT_COPIED = "A Long War level's part isn't copied: add your own from the Add panel"
+NOT_MIRRORED = "Not mirrored: a Long War level's part is moved, turned or deleted, never mirrored"
+NOT_SIZED = "a Long War level's part keeps its own size"
+NOT_TURNED = "A rework area isn't turned: the game reads it unturned"
 
 FENCES = 'SeqAct_SetLOSBlocking_0'
 
@@ -96,9 +117,14 @@ def check_patches(browser, url, open_viewer):
     assert box and box['level'] == 'patch_bar' and not box['show'], box
     assert 'Hidden cover block · High cover · 2 × 2 tiles' in box['text'] and 'Inside the dumpster: it adds nothing the dumpster does not give.' in box['text'], box
     assert page.evaluate('viewer.patches().panel') is None          # (the piece panel shows it)
-    # the keys that would edit change nothing
-    page.keyboard.press('Delete'); page.keyboard.press('Control+c')
+    # Ctrl+C says a part isn't copied; Delete takes it out of this map's copy of the level, Ctrl+Z brings it back
+    page.keyboard.press('Control+c')
+    assert page.evaluate('viewer.changes().total') == 0 and page.locator('#dragHint').inner_text() == NOT_COPIED
+    page.keyboard.press('Delete')
+    assert page.evaluate('viewer.changes().deleted') == 1
+    page.keyboard.press('Control+z')
     assert page.evaluate('viewer.changes().total') == 0
+    page.evaluate('id => viewer.select(id)', block['id'])
     # a click beside the parts (the sky over the map) lets it go
     page.evaluate("""p => { viewer.camera.position.set(p[0] + 300, p[2] + 400, p[1] + 420); viewer.controls.target.set(p[0] + 300, p[2] + 900, p[1] + 3000);
                             viewer.controls.update(); viewer.camera.updateMatrixWorld(); }""", block['at'])
@@ -177,4 +203,157 @@ def check_patches(browser, url, open_viewer):
         out['ghosts'] = s['looks']['gone']
     assert not errors, errors
     page.close()
+    out.update(check_patch_edits(browser, base, open_viewer))
     return out
+
+
+def _hint(page):
+    return page.locator('#dragHint').inner_text()
+
+
+def check_patch_edits(browser, base, open_viewer):
+    """Part D: a Long War level's parts moved and deleted, an area moved and sized, a level off, saved and reopened."""
+    from browser_controls import arrow
+    errors = []
+    page = open_viewer(browser, base + '?map=URB_Bar', errors)
+    page.evaluate('viewer.setPatchesShown(true)')
+    page.wait_for_function('viewer.patches().on && viewer.patches().actions', timeout=20000)
+    patches = lambda: page.evaluate('viewer.patches()')
+    actor = PL + 'XComLevelActor_3'
+    block = page.evaluate("""a => { const o = viewer.data.streams.patch_bar.objects.find(x => x.actor === a); return { id: o.id, at: o.location }; }""", actor)
+
+    def override(name=actor):
+        return next((o for o in page.evaluate('viewer.editState().overrides')
+                     if o['target']['package'] == 'patch_bar' and o['target']['actor'] == name), None)
+    # the block picked in the view takes the pieces' gizmo; Size dimmed with the reason, Mirror and Ctrl+C refused
+    page.evaluate("""p => { viewer.controls.target.set(p[0], p[2], p[1]); viewer.camera.position.set(p[0] + 300, p[2] + 700, p[1] + 420);
+                            viewer.controls.update(); viewer.camera.updateMatrixWorld(); }""", block['at'])
+    page.wait_for_timeout(300)
+    x, y = page.evaluate('p => viewer.clientAt(p)', [block['at'][0], block['at'][1], block['at'][2] + 40])
+    page.mouse.click(x, y)
+    page.wait_for_timeout(300)
+    assert page.evaluate('viewer.gizmo.active') == block['id'] and page.evaluate('viewer.gizmo.selection().length') == 1
+    chip = page.locator('#details .chip.warn').first
+    assert patches()['editable'] and chip.text_content() == 'Long War patch · hidden in game', chip.text_content()
+    assert 'In the Patches view (Shift+P) it is moved, turned and deleted' in chip.get_attribute('title'), chip.get_attribute('title')
+    assert not page.evaluate("document.querySelector('#editDelete').disabled")
+    assert page.evaluate('viewer.sizeWhy()') == NOT_SIZED
+    page.keyboard.press('Alt+x')
+    assert _hint(page) == NOT_MIRRORED, _hint(page)
+    page.keyboard.press('Control+c')
+    assert _hint(page) == NOT_COPIED and page.evaluate('viewer.changes().total') == 0
+    # its X arrow dragged: freely with Snap off (undone), in steps of 24 with Snap fine
+    pivot = '(p => [p.x, p.z, p.y])(viewer.gizmo.controls.object.position)'
+
+    def drag(handle, pixels=70):
+        hx, hy, ux, uy = handle
+        page.mouse.move(hx, hy); page.mouse.down(); page.mouse.move(hx + ux * pixels, hy + uy * pixels, steps=8); page.mouse.up()
+        page.wait_for_timeout(250)
+    page.evaluate("viewer.setSnapMode('off')")
+    drag(arrow(page, page.evaluate(pivot), 'viewer.gizmo.controls.axis'))
+    moved = override()['location'][0] - block['at'][0]
+    assert abs(moved) > 1 and min(abs(moved % 24), 24 - abs(moved % 24)) > 0.01, moved
+    page.keyboard.press('Control+z')
+    assert override() is None
+    page.evaluate("viewer.setSnapMode('fine')")
+    drag(arrow(page, page.evaluate(pivot), 'viewer.gizmo.controls.axis'))
+    o = override()
+    moved = o['location'][0] - block['at'][0]
+    assert abs(moved) > 1 and abs(moved / 24 - round(moved / 24)) < 1e-3 and all(abs(o['location'][k] - block['at'][k]) < 1e-3 for k in (1, 2)), (moved, o)
+    edits = [(r['edit'], r['value']) for r in patches()['rows'] if r['edit']]
+    assert edits == [('XComLevelActor_3', 'moved')], edits
+    # Delete takes it out: its record, the list's row; Ctrl+Z brings it back where it was moved
+    page.keyboard.press('Delete')
+    assert override() == {'target': {'package': 'patch_bar', 'level': 'stream', 'actor': actor}, 'deleted': True}, override()
+    assert [(r['edit'], r['value']) for r in patches()['rows'] if r['edit']] == [('XComLevelActor_3', 'deleted')]
+    assert not page.evaluate('id => viewer.roots.get(id).visible', block['id'])
+    page.keyboard.press('Control+z')
+    assert override() == o and page.evaluate('id => viewer.roots.get(id).visible', block['id'])
+    # a rework area: its white handle sizes its reach in Snap's steps, its arrow moves it, R and ] say it isn't
+    # turned, Reach typed sizes it, Delete takes it out and Ctrl+Z brings it back
+    area = PL + 'XComRebuildWorldDataVolume_11'
+    page.evaluate('a => viewer.pickPatchArea(a)', area)
+    page.wait_for_timeout(200)
+    s = patches()
+    assert s['area']['actor'] == area and s['handle'] and s['areaGizmo']['enabled'] and s['areaGizmo']['shown'], s
+    r0, c0 = s['picked']['radius'], s['picked']['centre']
+    assert s['panel']['reach'] == f'{round(r0 * 100) / 100:g}' and s['panel']['reset'] is False, s['panel']
+    hx, hy = s['handle']
+    page.mouse.move(hx, hy); page.mouse.down(); page.mouse.move(hx, hy - 80, steps=10); page.mouse.up()
+    page.wait_for_timeout(250)
+    edit = patches()['areaEdits'].get(f'patch_bar|{area}')
+    assert edit and edit['centre'] == c0 and edit['radius'] > r0 and abs((edit['radius'] - r0) / 24 - round((edit['radius'] - r0) / 24)) < 1e-6, edit
+    sized = next(x for x in page.evaluate('viewer.editState().overrides') if x['target']['actor'] == area)
+    assert set(sized) == {'target', 'area'} and sized['area']['radius'] == edit['radius'], sized
+    drag(arrow(page, patches()['picked']['centre'], 'viewer.patches().areaGizmo.axis'), 60)
+    edit = patches()['areaEdits'][f'patch_bar|{area}']
+    shift = edit['centre'][0] - c0[0]
+    assert abs(shift) > 1 and abs(shift / 24 - round(shift / 24)) < 1e-6 and edit['centre'][1:] == c0[1:], edit
+    page.keyboard.press('r')
+    assert _hint(page) == NOT_TURNED, _hint(page)
+    page.keyboard.press('g'); page.keyboard.press(']')
+    assert _hint(page) == NOT_TURNED, _hint(page)
+    reach = page.evaluate('viewer.patches().picked.radius')
+    page.locator('#patchReach').fill(str(reach + 50)); page.locator('#patchReach').press('Enter')
+    assert patches()['picked']['radius'] == reach + 48, patches()['picked']           # (in Snap's steps from the reach it had)
+    sized = patches()['picked']
+    page.locator('#patchDelete').click()           # (the panel's Delete; the key's below, on the block)
+    assert patches()['areaEdits'][f'patch_bar|{area}'] == {'deleted': True} and patches()['area'] is None
+    assert ('XComRebuildWorldDataVolume_11', 'deleted') in [(r['edit'], r['value']) for r in patches()['rows'] if r['edit']]
+    page.keyboard.press('Control+z')
+    assert patches()['picked'] == sized, patches()['picked']
+    page.keyboard.press('Escape')
+    page.evaluate("viewer.setSnapMode('off')")
+    # patch_bar unticked: none of its parts drawn, in the view or out of it with Hide patch helpers unticked; ticked again
+    page.click('#viewsButton')
+    page.locator('#patchesFlyout [data-level="patch_bar"] .patchtick').click()
+    s = patches()
+    assert s['off'] == ['patch_bar'] and page.evaluate('viewer.editState().patches') == {'patch_bar': {'off': True}}, (s['off'], s['patches'])
+    assert 'block' not in s['looks'] and 'ladder' not in s['looks'] and not s['areas'], s['looks']
+    bar = "[...viewer.roots.values()].filter(r => r.userData.source.stream === 'patch_bar' && r.visible).length"
+    page.mouse.click(1000, 22)
+    page.keyboard.press('Shift+P')
+    helpers(page, False)
+    assert page.evaluate(bar) == 0
+    helpers(page, True)
+    page.keyboard.press('Shift+P')
+    page.wait_for_function('viewer.patches().on')
+    page.click('#viewsButton')
+    page.locator('#patchesFlyout [data-level="patch_bar"] .patchtick').click()
+    s = patches()
+    assert s['off'] == [] and s['looks'].get('block') == 15 and page.evaluate('viewer.editState().patches') is None, (s['off'], s['looks'])
+    # All off: Clear map's patch levels part, every tick dimmed; Ctrl+Z puts it back
+    page.locator('#patchesFlyout .exalthead button[data-all="off"]').click()
+    s = patches()
+    assert page.evaluate('viewer.clearedParts()') == {'patches': {}} and len(s['off']) == 2, s['off']
+    assert all(r['tick'] == {'checked': False, 'disabled': True} for r in s['rows'] if r['tick']), [r['tick'] for r in s['rows']]
+    assert [a['disabled'] for a in s['all']] == [False, True], s['all']
+    page.mouse.click(1000, 22)
+    page.keyboard.press('Control+z')
+    assert page.evaluate('viewer.clearedParts()') is None and patches()['off'] == []
+    # saved with patch_hide_randomized_objects off, and reopened: the same state
+    page.evaluate("viewer.pickPatchLevel('patch_hide_randomized_objects')")
+    page.click('#viewsButton')
+    page.locator('#patchesFlyout [data-level="patch_hide_randomized_objects"] .patchtick').click()
+    page.mouse.click(1000, 22)
+    state = page.evaluate('viewer.projectState()')
+    saved = page.evaluate('viewer.editState()')
+    assert saved['patches'] == {'patch_hide_randomized_objects': {'off': True}}, saved['patches']
+    page.keyboard.press('Control+s')
+    page.wait_for_selector('#fileDialog:not([hidden])')
+    page.locator('#fileName').fill(f'Patch edits {int(time.time()) % 100000}')      # (a name of its own each run)
+    page.wait_for_function("() => !document.getElementById('fileOk').disabled")
+    page.locator('#fileName').press('Enter')
+    page.wait_for_function('viewer.project()?.revision === 1')
+    page.reload(); page.wait_for_function("window.viewer && document.querySelector('#loading').hidden && viewer.project()", timeout=120000)
+    assert page.evaluate('viewer.projectState()') == state
+    page.evaluate('viewer.setPatchesShown(true)')
+    page.wait_for_function('viewer.patches().on')
+    s = patches()
+    kept = s['areaEdits'].get(f'patch_bar|{area}')      # (saved to four places, as every place of a project)
+    assert s['off'] == ['patch_hide_randomized_objects'] and list(s['areaEdits']) == [f'patch_bar|{area}'], s
+    assert kept['centre'] == sized['centre'] and abs(kept['radius'] - sized['radius']) < 1e-4, (kept, sized)
+    assert override() == o and page.evaluate('viewer.project().carried.overrides') == [], override()
+    assert not errors, errors
+    page.close()
+    return dict(edits=len(saved['overrides']), off=s['off'])

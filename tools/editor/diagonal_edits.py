@@ -163,7 +163,9 @@ class DiagonalEdits:
         42's donors[].rebuildSpheres; KNOWN-BUGS.md KB-22), as tile boxes [(stream, kind, lo, hi, missions, mutator)]:
         each volume's centre ± its sphere's radius on every axis, floored from the game's tile corner as the game counts
         tiles (findings register F-150). The streams of the missions the variant keeps, and an added kind's donor stream
-        (the added bomb's Slaughterhouse stream); a cleared map streams none of Long War's patch levels (KB-23). A
+        (the added bomb's Slaughterhouse stream); a map whose pieces or patch levels are cleared streams none of Long
+        War's patch levels (KB-23), nor a variant the level the project switches off, and a patch level's area stands
+        where the project puts it, with its reach, and goes with its delete (patch_edits.area_now). A
         mission object's volume (a bomb's, a power node's, a capture point's) stands where the project's move puts it, as
         the Build moves it in the stream's copy, its offset from the actor turned with it, and goes with its delete;
         `mutator` for a bomb's or node's, which Long War's bomb mutator places with them. The page works the same out
@@ -183,7 +185,9 @@ class DiagonalEdits:
                 streams[donor['stream']] = [dict(donor, kind='mission'), ['%s (added)' % missions.label(kind)]]
         size, out = (TILE, TILE, LEVEL), []
         for stream, (s, labels) in sorted(streams.items()):
-            if not isinstance(s, dict) or (me.pieces_cleared and s.get('kind') == 'lwr'):
+            # (a patch level a clear or the project switches off streams none of its areas: patch_edits.level_off)
+            lwr = isinstance(s, dict) and s.get('kind') == 'lwr'
+            if not isinstance(s, dict) or (lwr and self.c.patch_edits.level_off(stream)):
                 continue
             objects = {o.get('actor'): o for o in s.get('missionObjects') or [] if isinstance(o, dict)}
             hidden = self.c.stream_hides.get(stream) or set()
@@ -192,6 +196,12 @@ class DiagonalEdits:
                 if o is not None and name in hidden:
                     continue        # (a mission object the project deletes: out of the stream's copy)
                 c, r = list(v['centre']), v['radius']
+                if lwr:
+                    # (a patch level's area as the project has it: moved, sized or deleted, the patch levels plan, D5)
+                    now = self.c.patch_edits.area_now(stream, name)
+                    if now is None:
+                        continue
+                    c, r = now
                 move = next((x for x in self.c.stream_moves.get(stream) or [] if x['actor'] == name), None) if o else None
                 if move:
                     off = [c[k] - o['location'][k] for k in range(3)]

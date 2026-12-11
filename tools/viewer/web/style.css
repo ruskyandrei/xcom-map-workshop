@@ -1126,9 +1126,10 @@ canvas { display: block; width: 100%; height: 100%; }
 .exaltbar > span { display: block; height: 100%; border-radius: 2px; }
 .exaltrow .tickval { margin-left: auto; color: #7f95a1; font-size: 11px; white-space: nowrap; }
 .exaltrow .tickval.warn { color: var(--warn); }
-.rail .exaltrow > button { display: inline-block; width: auto; min-width: 24px; height: 20px; flex: none; padding: 0 8px; border: 1px solid var(--border);
+.rail :is(.exaltrow, .exalthead) > button { display: inline-block; width: auto; min-width: 24px; height: 20px; flex: none; padding: 0 8px; border: 1px solid var(--border);
   border-radius: 4px; background: #1b252e; color: #d3e2e8; font: inherit; font-size: 11px; line-height: 18px; }
-.rail .exaltrow > button:hover:not(:disabled) { border-color: var(--accent); background: #1d2a32; }
+.rail :is(.exaltrow, .exalthead) > button:hover:not(:disabled) { border-color: var(--accent); background: #1d2a32; }
+.rail .exalthead > button:disabled { opacity: 0.5; cursor: default; }
 /* The Patches view (patches_wiring.js; the patch levels plan, Part C): its list under its row in the EXALT list's parts
    (a level's row, then under the picked level its parts counted and its script's changes, one sentence each, the
    number each takes at the right; a script read as one dimmed under its row; its lights in one line that picks
@@ -1138,6 +1139,11 @@ canvas { display: block; width: 100%; height: 100%; }
 .exaltrow.patchsub { padding-left: 26px; }
 .exaltrow.patchpart { padding-top: 2px; padding-bottom: 2px; color: #9eb0bb; }
 .exaltrow.patchdim, .exaltrow.patchdim .tickval { color: #7f95a1; }
+/* (Part D: a level's tick in its row's first place, dimmed while a clear takes every level; the project's edits of the
+   picked level, each with its Reset) */
+.exaltmark .patchtick { width: 13px; height: 13px; margin: 0; accent-color: var(--accent); cursor: pointer; }
+.exaltmark .patchtick:disabled { cursor: default; opacity: 0.55; }
+.exaltrow.patchedit { padding-top: 2px; padding-bottom: 2px; }
 .patchbody { display: grid; gap: 6px; font-size: 12px; color: #c7d9e2; line-height: 1.4; }
 .patchbody .patchsentence { color: #dbe7ec; font-weight: 600; }
 .patchbody .patchquote { padding-left: 8px; border-left: 2px solid var(--line); color: var(--muted); font-style: italic; }

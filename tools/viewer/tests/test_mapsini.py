@@ -110,5 +110,28 @@ class StreamsByName(unittest.TestCase):
                          [(0, 'CIN_FastropeIntros'), (1, 'patch_hide_randomized_objects')])
 
 
+class DropFor(unittest.TestCase):
+    """drop_for: what a build's manifest says its records stream none of (the patch levels plan, Part D): every patch
+    level with dropPatches, which wins, else the levels dropStreams names; an old build's manifest drops nothing."""
+
+    def test_a_level_off_goes_by_name_and_the_rest_close_up(self):
+        line = record('bar')
+        new, gone = mapsini.drop_for(line, dict(dropStreams=['patch_bar']))
+        self.assertEqual(gone, ['patch_bar'])
+        self.assertEqual(list(zip(mapsini.stream_slots(new), mapsini.slot_streams(new))),
+                         [(0, 'CIN_DropshipIntros'), (1, 'patch_hide_randomized_objects')])
+        self.assertEqual(new.split(b'StreamingMaps')[0], line.split(b'StreamingMaps')[0])
+        # dropPatches wins over dropStreams; with neither (a build from before them, or None) nothing goes
+        self.assertEqual(mapsini.drop_for(line, dict(dropPatches=True, dropStreams=['patch_bar'])), mapsini.drop_patches(line))
+        for old in (None, {}, dict(variant='URB_Bar_x'), dict(dropPatches=False, dropStreams=[])):
+            self.assertEqual(mapsini.drop_for(line, old), (line, []), old)
+        # a name the record doesn't stream: as it is; a line of text likewise
+        self.assertEqual(mapsini.drop_for(line, dict(dropStreams=['patch_farm'])), (line, []))
+        self.assertEqual(mapsini.drop_for(line.decode('latin-1'), dict(dropStreams=['PATCH_BAR'])),
+                         (new.decode('latin-1'), gone))
+        self.assertEqual(mapsini.drops_of(dict(variant='x', dropStreams=['patch_bar'], dropPatches=False)),
+                         dict(dropStreams=['patch_bar']))
+
+
 if __name__ == '__main__':
     unittest.main()

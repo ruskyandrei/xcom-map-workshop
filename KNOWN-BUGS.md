@@ -70,7 +70,10 @@ line, and its finding in the [findings register](research/findings-register.md) 
 - **Since.** The branch that places diagonal cover by hand (23 November 2026); the map's own marks are not affected
   (their makers kept the patch volumes off them).
 - **Workaround.** Move a mark with the warning triangle off the area its panel names (drawn dashed when it is
-  picked). A cleared map is free of it: its build streams none of the map's patch levels.
+  picked). A cleared map is free of it: its build streams none of the map's patch levels. Since the Patches view edits
+  them (the patch levels plan, Part D), the other way round works too: move, shrink or delete that rework area in the
+  Patches view (its panel says what else it reworks), or switch its level off with its tick; the mark's warning goes
+  with the area.
 - **Cause.** The Build's reading of the battle's rebuild (`native_copy.rebuild_order`) takes the base level's volumes
   only, and the export counts a patch level's volumes without their places; with them added, the rule matches every
   tile EXP-95's save shows reworked bar one, a meld container's.

@@ -64,7 +64,7 @@ import installs  # noqa: E402
 # the game's config lines (tools/viewer/mapsini.py: the editor's installer reads and writes them the same way)
 from mapsini import (EOL, FIRST_MISSION, add_stream, check_change, field, is_record, lines_of, plan_lz,  # noqa: E402,F401
                      set_field, slot_record, slot_streams, stream_slots, unquoted, write_checked)
-from mapsini import drop_patches as drop_patch_streams  # noqa: E402
+from mapsini import drop_for  # noqa: E402
 import seed_map  # noqa: E402
 import seed_tiles  # noqa: E402
 
@@ -116,13 +116,14 @@ def test_slot(game, slot_name=TEST_SLOT):
     return lines[slot_index(lines, slot_name)]
 
 
-def plan_maps(lines, base, variant, slot_name=TEST_SLOT, streams=(), replace=None, drop_patches=False,
+def plan_maps(lines, base, variant, slot_name=TEST_SLOT, streams=(), replace=None, drops=None,
               time_of_day=None):
     """The test slot's line made one of the base map's records (slot_record) under the variant's name, streaming
     `streams` in free slots, and with each stream in `replace` (old name -> new) streamed under its new name: a
     variant's own copy of the landing intro (tools/bake/intro_copy.py, F-45). A replacement the record doesn't stream
     is left out (another record of the map lands by the other intro); a `replace` the record streams none of is an
-    error. drop_patches (a cleared map's package): none of LWR's patch levels streamed (mapsini.drop_patches, KB-23).
+    error. drops (a package's manifest, or its dropPatches and dropStreams): none of LWR's patch levels streamed for a
+    cleared map's package (KB-23), none of the levels its project switches off (mapsini.drop_for).
     time_of_day (a package whose project sets the time of day: its manifest's config.timeOfDay, eMissionTime_Day or
     eMissionTime_Night): the record's TimeOfDay, as the package's own records have it (game-likeness plan, T-S2)."""
     slot = slot_index(lines, slot_name)
@@ -144,8 +145,7 @@ def plan_maps(lines, base, variant, slot_name=TEST_SLOT, streams=(), replace=Non
         family = field(old, 'MapFamily')
         if family:
             new = set_field(new, 'MapFamily', family)
-    if drop_patches:
-        new, _ = drop_patch_streams(new)
+    new, _ = drop_for(new, drops)
     if time_of_day and unquoted(new, 'TimeOfDay') is not None:
         new = set_field(new, 'TimeOfDay', time_of_day, quoted=False)
     for patch in streams:
@@ -231,10 +231,10 @@ def previous_record(work, slot_at, old_slot):
 
 
 def deploy(manifest_path, game=None, work=None, dry=False, now=None, streams=(), seed_plans=(), patchtool=None,
-           replace_streams=None, drop_patches=False, time_of_day=None, package=None):
+           replace_streams=None, drops=None, time_of_day=None, package=None):
     """Deploy a fixture manifest (a path, or the manifest itself: variant, source, outputs). `replace_streams` (old
-    name -> new) streams the variant's own copy of a stream in its place (plan_maps); `drop_patches` (a cleared map's
-    package) streams none of LWR's patch levels; `time_of_day` sets the record's TimeOfDay (plan_maps). `package`, the
+    name -> new) streams the variant's own copy of a stream in its place (plan_maps); `drops` (the package's manifest:
+    its dropPatches and dropStreams, mapsini.drop_for) leaves out the patch levels its records stream none of; `time_of_day` sets the record's TimeOfDay (plan_maps). `package`, the
     editor's variant package's manifest: its project's own landing-zone lines where the project set them, as the
     editor's install writes them (installs.plan_variant_lz); else, and for a fixture, a copy of the base map's."""
     game = default_game() if game is None else Path(game)
@@ -276,7 +276,7 @@ def deploy(manifest_path, game=None, work=None, dry=False, now=None, streams=(),
     maps = lines_of(maps_path.read_bytes())
     lz = lines_of(lz_path.read_bytes())
     slot_at, old_slot, new_slot = plan_maps(maps, base, variant, streams=streams, replace=replace_streams,
-                                             drop_patches=drop_patches, time_of_day=time_of_day)
+                                             drops=drops, time_of_day=time_of_day)
     note = f'bake fixture, {stamp[:8]}'
     lz_at, lz_new = installs.plan_variant_lz(lz, package, note) if package else plan_lz(lz, base, variant, note)
     previous = previous_record(work, slot_at, old_slot)

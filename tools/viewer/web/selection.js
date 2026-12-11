@@ -69,11 +69,12 @@ export function createSelection({ $, actorPose, allBuildings, AREA_SHOWN, areaOw
                                   setZonesShown, tileCorner }) {
   // The floor boxes selected with pieces in the normal view (View options' Floor boxes): each building's, whole.
   const selectedBoxes = () => (volumesOn ? [] : gizmo.selection().filter(r => r.userData.volume && !r.userData.deleted));
-  // The selection's pieces that can be copied or deleted: hidden helpers shown for inspection are left out.
+  // The selection's pieces that can be copied or deleted: hidden helpers shown for inspection are left out, and a Long
+  // War level's parts (the Patches view deletes them itself: patches_wiring.js patchDelete; they are never copied).
   function copyable() {
     return gizmo.selection().filter(r => !r.userData.volume).filter(r => (r.userData.light ? !lightViewOnly(r.userData.source)
       : r.userData.effect ? !effectViewOnly(r.userData.source, 'copy') || !effectViewOnly(r.userData.source, 'delete')
-      : !r.userData.source.hidden && !r.userData.source.environment));
+      : !r.userData.source.hidden && !r.userData.source.environment && !isStream(r.userData.source)));
   }
   // (Align lines up pieces only: lights and effects have no box of their own to line up)
   const copyablePieces = () => copyable().filter(r => !r.userData.light && !r.userData.effect);
@@ -135,11 +136,12 @@ export function createSelection({ $, actorPose, allBuildings, AREA_SHOWN, areaOw
     if (isStream(obj)) {
       const stream = data.streams?.[obj.stream], lwr = stream?.kind === 'lwr';
       const missions = (data.missions || []).filter(m => m.streams.includes(obj.stream)).map(missionName);
-      // (a Long War patch level's: its section, patches_wiring.js patchBox, says what it is and opens the Patches view)
-      text(chips, 'span', `${lwr ? 'Long War patch' : 'Mission stream'}${obj.hidden ? ' · hidden in game' : ''} · not editable`, 'chip warn').title =
-        `From ${obj.stream}, which ${missions.length ? `the ${missions.join(', ')} mission${missions.length > 1 ? 's stream' : ' streams'}` : 'the map streams'} into the map. `
-        + `It is shown for reference: a project edits the map's own pieces, and the Build leaves this package as it is.`
-        + (lwr ? ' The Patches view (Shift+P) shows its level and what its script changes.' : '');
+      // (a Long War patch level's: its section, patches_wiring.js patchBox, says what it is and opens the Patches view,
+      // where it is moved, turned and deleted in the variant's own copy of its level: the patch levels plan, Part D)
+      const from = `From ${obj.stream}, which ${missions.length ? `the ${missions.join(', ')} mission${missions.length > 1 ? 's stream' : ' streams'}` : 'the map streams'} into the map. `;
+      text(chips, 'span', `${lwr ? 'Long War patch' : 'Mission stream'}${obj.hidden ? ' · hidden in game' : ''}${lwr ? '' : ' · not editable'}`, 'chip warn').title = lwr
+        ? `${from}In the Patches view (Shift+P) it is moved, turned and deleted in this map's own copy of the level; the game's file and the other maps that stream it are not changed.`
+        : `${from}It is shown for reference: a project edits the map's own pieces, and the Build leaves this package as it is.`;
     }
     if (obj.provenance) text(chips, 'span', `Patch ${obj.provenance.type}`, 'chip');
     if (obj.added) text(chips, 'span', 'Added copy', 'chip').title = `A copy of ${short(obj.added.from.actor)}`;

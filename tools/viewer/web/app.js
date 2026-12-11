@@ -243,7 +243,9 @@ const gizmo = createGizmo({ world, camera, dom: renderer.domElement, orbit: cont
                               const g = groupIndex.get(memberOf(o));
                               return g ? topLocked(g)?.id ?? null : o.isVolume ? memberOf(o) : null;
                             },
-                            fixed: o => isStream(o) || Boolean(o.isLight && lightViewOnly(o)) || Boolean(o.isEffect && effectViewOnly(o, 'move')),
+                            // (a Long War level's piece or ladder, in the Patches view with its level picked, is moved,
+                            // turned and deleted there: patches_wiring.js partEditable, called through)
+                            fixed: o => (isStream(o) && !partEditable(o)) || Boolean(o.isLight && lightViewOnly(o)) || Boolean(o.isEffect && effectViewOnly(o, 'move')),
                             // (its place in its assembly: the core always goes with it, the other parts with linked
                             // pieces on, link_rule.js)
                             assemblyOf: o => (o.isLight || o.isVolume || o.isEffect ? null : assemblyPlace(assemblyOf(o), fromOf(o).actor)),
@@ -893,14 +895,15 @@ const { deletePicked, markClip, diagonalClick, diagonalEntries, diagonalGizmo, d
   $, camera, controls, flashHint, gizmo, groundAt: (x, y, fromZ) => groundAt(x, y, fromZ), lightButton, pickables, projector,
   projectsAvailable, rayAt, renderer, restingHint: () => restingHint(), select, setEffectsShown,
   setLightsShown, setSpawnsShown, setVolumesShown, setZonesShown, stopPickBox, world });
-// The Patches view (patches_wiring.js; the patch levels plan, Part C): the Long War levels the header's mission streams,
-// its list, a level isolated, its parts picked, a change's targets outlined, its panel and the piece panel's Long War
-// patch section; after the views and the Diagonal cover view, whose switches it calls.
-const { areaNameOf, chooseArea, patchClick, patchesAside, patchesServed, patchesState, patchFill, patchKey, patchLook, patchPartsAt,
-        pickArea, pickChange, pickLevel, setPatchesShown } = createPatchesWiring({
-  $, boxEdgeAt, camera, editedKey, flashHint, headerMission, headerMissions, lightButton, pickAll, rayAt, renderer,
-  restingHint: () => restingHint(), select, setDiagonalShown, setEffectsShown, setExaltShown, setLightsShown, setSpawnsShown,
-  setVolumesShown, setZonesShown, showLandingLayer, stopPickBox, world,
+// The Patches view (patches_wiring.js; the patch levels plan, Parts C and D): the Long War levels the header's mission
+// streams, its list with each level's tick, a level isolated, its parts picked, moved and deleted, its areas' gizmo and
+// reach handle, a change's targets outlined, its panel and the piece panel's Long War patch section; after the views and
+// the Diagonal cover view, whose switches it calls.
+const { areaNameOf, chooseArea, partEditable, patchClick, patchDelete, patchesAside, patchesServed, patchesState, patchFill, patchKey, patchLook,
+        patchMirror, patchPartsAt, pickArea, pickChange, pickLevel, setPatchesShown, updatePatchHandle } = createPatchesWiring({
+  $, alongLine, boxEdgeAt, camera, clearedChanged, controls, editedKey, flashHint, gizmo, headerMission, headerMissions, lightButton, pickAll,
+  projector, rayAt, renderer, restingHint: () => restingHint(), sceneChanged, select, setDiagonalShown, setEffectsShown, setExaltShown,
+  setLightsShown, setSpawnsShown, setVolumesShown, setZonesShown, showLandingLayer, stopPickBox, world,
   // (made further down: called through)
   cutaway: () => cutaway() });
 // Select all of a kind (select_kind.js): every drawn piece or effect of a picked one's kind, the button and the
@@ -982,7 +985,8 @@ const { mirror } = createMirror({
   // (what the game keeps per tile, picked in its own view: the marks, a landing zone, a spawn point mirror themselves,
   // or with Shift make their mirrored copies, `copy`, each saying what it did or why it did nothing; one thing is picked
   // at a time, selection.js, and the Diagonal cover view picks its marks alone)
-  perTile: (axis, copy) => (selected && gizmo.selection().length ? null
+  // (the Patches view's parts and areas are not mirrored: the hint says so)
+  perTile: (axis, copy) => patchMirror() || (selected && gizmo.selection().length ? null
     : diagonalOn ? (pickedMarks().length ? mirrorPicked(axis, copy) : null)
     : (pickedZone && mirrorZone(axis, copy)) || (pickedSpawn && mirrorSpawn(pickedSpawn, axis, copy)) || null) });
 for (const [k, axis] of [['mirrorX', 0], ['mirrorY', 1], ['mirrorZ', 2], ['volumeMirrorX', 0], ['volumeMirrorY', 1]])
@@ -1010,7 +1014,7 @@ const { breakAt, breakRow, drawBroken, mapBreakable, propBreakable, redrawStates
 // the page loads).
 const { deleteNow, deleteSelection, resetAll, resetSelected, undoStep } = createDeleteReset({
   addEffectRoots, addLightRoots, addRoots, baseMatrix, busy, BUSY_PIECES, clearedChanged, copyable, deleteVolumes,
-  drawBroken, effectViewOnly, flashHint, gizmo, liveVolumes, mapEdits, mapRestoreChange, nextFrame, redrawStates, removeEffectRoots,
+  drawBroken, effectViewOnly, flashHint, gizmo, liveVolumes, mapEdits, mapRestoreChange, nextFrame, patchDelete, redrawStates, removeEffectRoots,
   removeLightRoots, removeRoots, restingHint, sceneChanged, selectedBoxes, setLightValues, setMissionMoves, setStage,
   syncSpawnRule, valuesEdited });
 $('playAreaToggle').onchange = e => { setPlayArea(e.target.checked); e.target.blur(); };
@@ -1611,6 +1615,7 @@ renderer.setAnimationLoop(() => {
   updateLightHandles();
   updateVolumeHandles();
   updateCoverHandles();
+  updatePatchHandle();
   updateWallHandles();
   updateSizeHandles();
   updateTextureHandles();

@@ -38,9 +38,14 @@ def native_split(spec):
     carries its `ladder` ends
     ({foot, top} tiles), and `streamHides` ({stream: [actor]}) the streamed patches' pieces to take out of the
     variant's copies of them (a moved or deleted ladder's helpers, and Long War's hidden cover blocks
-    whose pieces are all deleted or moved: cover_helpers.py), `dropPatches` (a cleared map, or its patch levels'
+    whose pieces are all deleted or moved: cover_helpers.py, and the parts and rework areas of Long War's patch levels
+    the project deletes), `dropPatches` (a cleared map, or its patch levels'
     part cleared) that the variant's
-    records stream none of LWR's patch levels, `streamValues` ({stream: [{actor, values}]}) and `streamAdds` ({stream:
+    records stream none of LWR's patch levels, `dropStreams` ([level]) the patch levels the project switches off, which
+    they stream none of by name, `streamAreas` ({level: [{actor, centre, radius}]}) a patch level's rework areas placed
+    and sized (tools/bake/stream_copy.py --areas), `streamScripts` ({level: {skip: [{id, entry, next}]}}) the changes of
+    a patch level's script that go with a part the project deletes (the patch levels plan, rules 1 and 2; Part E
+    writes them into the copy), `streamValues` ({stream: [{actor, values}]}) and `streamAdds` ({stream:
     [{name, source, location, rotation, values?}]}) a mission level's hold areas' and arrays' values and its arrays
     and reinforcement points added (the EXALT missions plan, Part F, and the EXALT stages plan: tools/bake/stream_copy.py
     --values, --adds), `streamWaves` ({stream: [{system, set, points}]}) the wave sets whose points' lists are written
@@ -83,6 +88,9 @@ def native_split(spec):
     level_landings = out.pop('levelLandings', None)
     retag = out.pop('retag', None)
     drop_patches = out.pop('dropPatches', None)
+    stream_areas = out.pop('streamAreas', None)
+    stream_scripts = out.pop('streamScripts', None)
+    drop_streams = out.pop('dropStreams', None)
     stream_clears = out.pop('streamClears', None)
     cleared, zones = out.pop('cleared', None), out.pop('landingZones', None)
     skyranger = out.pop('skyranger', None)
@@ -242,6 +250,12 @@ def native_split(spec):
         native['retag'] = retag
     if drop_patches:
         native['dropPatches'] = True
+    if stream_areas:
+        native['streamAreas'] = stream_areas
+    if stream_scripts:
+        native['streamScripts'] = stream_scripts
+    if drop_streams:
+        native['dropStreams'] = list(drop_streams)
     if stream_clears:
         native['streamClears'] = stream_clears
     if cleared:

@@ -51,6 +51,9 @@ entries = spawnRecords(data, ['URB_Test_Bomb', 'patch_test']);
 const stream = entries.filter(e => e.layer === 'stream'), patch = entries.filter(e => e.layer === 'patch');
 assert.equal(stream.length, 6);
 assert.deepEqual(patch.map(e => [e.readOnly, e.stream]), [[true, 'patch_test']]);
+// (a Long War level switched off, or taken by the clear: none of its points; a mission level's stay)
+const off = spawnRecords(data, ['URB_Test_Bomb', 'patch_test'], null, name => name === 'patch_test' || name === 'URB_Test_Bomb');
+assert.deepEqual([off.filter(e => e.layer === 'patch').length, off.filter(e => e.layer === 'stream').length], [0, 6]);
 const markedKinds = shownEntries(entries).filter(e => e.layer === 'stream').map(e => `${e.record.kind}:${e.record.role ?? ''}`);
 assert.deepEqual(markedKinds, ['bomb:bomb', 'use:button', 'powerNode:node', 'pod:']);     // the emitter and the helper point aren't marked
 assert.ok(!marked({ kind: 'part', role: 'point' }));

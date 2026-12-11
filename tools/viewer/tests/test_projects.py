@@ -208,7 +208,7 @@ class StoreTests(unittest.TestCase):
         self.assertIn('older than the editor', error.exception.message)
         self.assertTrue(error.exception.extra.get('stale'))
         self.store.save(ID, dict(old, schemaVersion=SCHEMA_VERSION), old['revision'])
-        self.assertEqual(self.store.load(ID)['schemaVersion'], 18)
+        self.assertEqual(self.store.load(ID)['schemaVersion'], 19)
         # schema 3 adds effects' and sounds' records (the effects and sounds plan): a schema 2 project opens, and a
         # page that saves schema 2 is as stale
         with self.assertRaises(ProjectError) as error:
@@ -296,9 +296,9 @@ class StoreTests(unittest.TestCase):
         self.assertEqual((self.store.load(ID)['overrides'], self.store.load(ID)['added']), (broken['overrides'], broken['added']))
 
     def test_other_schema_versions_and_bad_documents_are_refused(self):
-        with self.assertRaises(ProjectError) as error: self.store.save(ID, document(schemaVersion=19), 0)
+        with self.assertRaises(ProjectError) as error: self.store.save(ID, document(schemaVersion=20), 0)
         self.assertEqual(error.exception.status, 409)
-        self.assertIn('schema 19', error.exception.message)
+        self.assertIn('schema 20', error.exception.message)
         self.root.mkdir(parents=True)
         (self.root / 'Bar remix.json').write_text(json.dumps(document(schemaVersion=0)), encoding='utf8', newline='\n')
         with self.assertRaises(ProjectError) as error: self.store.load(ID)
@@ -405,6 +405,40 @@ class StoreTests(unittest.TestCase):
             with self.assertRaises(ProjectError): self.store.drop_recovery(ID, bad)
         with self.assertRaises(ProjectError): self.store.save(ID, document(), 2, owner='../x')
         self.assertEqual(self.store.load(ID)['revision'], 2)
+
+
+class PatchCases(unittest.TestCase):
+    """A project's Long War patch level records (schema 19; the patch levels plan, Part D): valid_patches, patch_problem
+    and valid_area on project_patches_cases.json, the cases the page's project.js passes too (project_patches_test.mjs),
+    and the store saving and refusing them."""
+    CASES = json.loads((Path(__file__).with_name('project_patches_cases.json')).read_text(encoding='utf-8'))
+
+    def test_the_cases(self):
+        import projects
+        self.assertGreaterEqual(len(self.CASES['patches']), 15)
+        for c in self.CASES['patches']:
+            self.assertEqual(projects.valid_patches(c['value']), c['valid'], c['value'])
+        for c in self.CASES['levels']:
+            self.assertEqual(projects.patch_problem(c['name'], c['record']) is None, c['valid'], c)
+        for c in self.CASES['overrides']:
+            if 'area' in c['record']:
+                ok = projects.valid_area(c['record']['area']) and set(c['record']) == {'target', 'area'} \
+                    and c['record']['target'].get('level') == 'stream'
+                self.assertEqual(ok, c['valid'], c['record'])
+
+    def test_the_store_keeps_them_and_refuses_another_shape(self):
+        with tempfile.TemporaryDirectory() as temp:
+            store = ProjectStore(Path(temp) / 'projects')
+            patches = dict(patch_bar=dict(off=True), patch_hide_randomized_objects=dict(skip=['SeqAct_ToggleHide_3']))
+            store.save(ID, document(patches=patches), 0)
+            self.assertEqual(store.load(ID)['patches'], patches)
+            for c in self.CASES['patches']:
+                if c['valid']:
+                    continue
+                with self.assertRaises(ProjectError) as error:
+                    store.save(ID, document(patches=c['value']), store.load(ID)['revision'])
+                self.assertEqual(error.exception.status, 422, c['value'])
+                self.assertIn('"patches"', error.exception.message)
 
 
 class RouteTests(unittest.TestCase):

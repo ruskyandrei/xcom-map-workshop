@@ -28,8 +28,11 @@ import { validLadder } from './ladder_path.js';
 // level's objects edited further (a stream override's `box` and `values`, an added record of `kind` 'radar' copying a
 // level's array, a landing zone's `mission` naming the mission level whose own landing it stands for; the EXALT
 // missions plan); 17: a reinforcement point added to one of an EXALT level's wave sets (an added record of `kind`
-// 'dropIn' with its `stage` { system, set }; the EXALT stages plan). A project of schema 1 to 16 opens, and saves as 17.
-export const SCHEMA = 'xcom-map-workshop/project', SCHEMA_VERSION = 18;
+// 'dropIn' with its `stage` { system, set }; the EXALT stages plan); 18: a landing zone's `mission` a list of the mission
+// levels that land at it (the Skyranger place plan, E1); 19: Long War's patch levels switched and their parts edited
+// (`patches`: { level: { off?, script?, skip? } }, validPatches; an override of a level's rework area, `area`: { centre,
+// radius }; the patch levels plan, Part D). A project of schema 1 to 18 opens, and saves as 19.
+export const SCHEMA = 'xcom-map-workshop/project', SCHEMA_VERSION = 19;
 
 // Poses as saved: game units to 1/10000, rotators in native units (65536 a turn), whole where they are within 1/1000.
 export const tidyLocation = v => Number(v.toFixed(4)) + 0;
@@ -85,7 +88,40 @@ export const stateKey = state => JSON.stringify([state.overrides, state.added, s
                                                  state.missions ?? null, state.spawnRules ?? null, state.picture?.sha256 ?? null,
                                                  state.backgroundSound ?? null,
                                                  state.lwrMapInfo ?? null, state.diagonalCover ?? null, state.atmosphere ?? null,
-                                                 state.sun ?? null, state.skyranger ?? null]);
+                                                 state.sun ?? null, state.skyranger ?? null, tidyPatches(state.patches)]);
+// Long War's patch levels as the project switches them (schema 19; the patch levels plan, Part D): { <level>: { off?:
+// true (the level off: its records stream it no more), script?: false (its script off, Part E), skip?: [change ids]
+// (changes off, Part E) } }, only the levels the project changes; projects.py valid_patches and patch_problem are the
+// twins, tests/project_patches_cases.json the cases both pass. `off` stands alone in what it means (a level off takes
+// everything of it: rule 5), and `script` and `skip` beside it are kept for when it is switched back on.
+const LEVEL_NAME = /^[A-Za-z][A-Za-z0-9_]{0,63}$/, OP_NAME = /^[A-Za-z][A-Za-z0-9_]{0,127}$/;
+export const PATCH_KEYS = ['off', 'script', 'skip'];
+export const validPatchRecord = r => Boolean(r) && typeof r === 'object' && !Array.isArray(r) && Object.keys(r).length > 0
+  && Object.keys(r).every(k => PATCH_KEYS.includes(k)) && (r.off === undefined || r.off === true) && (r.script === undefined || r.script === false)
+  && (r.skip === undefined || (Array.isArray(r.skip) && r.skip.length > 0 && r.skip.every(s => typeof s === 'string' && OP_NAME.test(s))
+                               && new Set(r.skip).size === r.skip.length));
+/** Whether a project's `patches` has the shape the server takes: absent or null, or levels by name, each a record. */
+export const validPatches = p => p == null || (typeof p === 'object' && !Array.isArray(p)
+  && Object.entries(p).every(([name, r]) => LEVEL_NAME.test(name) && validPatchRecord(r)));
+/** What a project saves of its `patches`: the levels sorted, each record's keys in PATCH_KEYS' order and its skips sorted,
+ *  a malformed level's record left out (the server would refuse the save); null for nothing. */
+export function tidyPatches(p) {
+  if (!p || typeof p !== 'object' || Array.isArray(p)) return null;
+  const out = {};
+  for (const name of Object.keys(p).sort()) {
+    const r = p[name];
+    if (!LEVEL_NAME.test(name) || !validPatchRecord(r)) continue;
+    out[name] = { ...(r.off ? { off: true } : {}), ...(r.script === false ? { script: false } : {}), ...(r.skip ? { skip: [...r.skip].sort() } : {}) };
+  }
+  return Object.keys(out).length ? out : null;
+}
+// A rework area of a Long War patch level as the project has it (schema 19): the cube the battle reworks, its centre and
+// its reach (`radius`: centre ± radius on every axis; projects.py valid_area is the twin). The Build gives the level's
+// volume a Location and a scale that make it so, its proportions kept (tools/bake/stream_copy.py --areas).
+export const AREA_RADIUS_MAX = 65536;
+export const validArea = a => Boolean(a) && typeof a === 'object' && !Array.isArray(a) && Object.keys(a).length === 2
+  && finite3(a.centre) && typeof a.radius === 'number' && Number.isFinite(a.radius) && a.radius > 0 && a.radius <= AREA_RADIUS_MAX;
+export const tidyArea = a => ({ centre: a.centre.map(tidyLocation), radius: Number(a.radius.toFixed(4)) + 0 });
 // The project's map picture (LWR map packs plan, 4.3): null, or { sha256 }, the SHA-256 of the 512 x 256 picture the
 // server keeps with the project (tools/viewer/pictures.py); the Build writes it into the map.
 export const validPicture = p => Boolean(p) && typeof p === 'object' && !Array.isArray(p) && Object.keys(p).length === 1
@@ -270,6 +306,8 @@ export function sortState(state) {
            // the diagonal cover the project marks (schema 7): diagonal_marks.js savedDiagonal made it, its marks and places
            // in order; a record the page can't read is carried in it as saved, for the compiler to leave out
            diagonalCover: diagonalShape(state.diagonalCover) ? { marks: state.diagonalCover.marks ?? [], removed: state.diagonalCover.removed ?? [] } : null,
+           // Long War's patch levels switched (schema 19): a level's record the server would refuse is left out
+           patches: tidyPatches(state.patches),
            // the map picture: a malformed one is dropped (the server would refuse the save)
            picture: validPicture(state.picture) ? { sha256: state.picture.sha256 } : null };
 }
@@ -323,7 +361,13 @@ const validSizeOf = (r, others) => r.sizeBy === undefined || (validSize(r.sizeBy
 // (a mission level's object may be given its values alone, its place as the level has it: a hold area's turns, an
 // array's number; stream_records.js streamEntryOf reads each key, and carries what it can't take)
 const validLevelValues = v => Boolean(v) && typeof v === 'object' && !Array.isArray(v) && Object.keys(v).length > 0;
-export const validOverride = r => isTarget(r?.target) && validLight(r.light) && (r.flags === undefined || validFlags(r.flags))
+// (area: a Long War patch level's rework area as the project has it, schema 19: alone with its target in a stream, never
+// with a pose, a delete or values; validArea)
+const AREA_ALONE = ['target', 'area'];
+export const validOverride = r => (r?.area !== undefined
+  ? isTarget(r.target) && r.target.level === 'stream' && validArea(r.area) && Object.keys(r).every(k => AREA_ALONE.includes(k))
+  : validPieceOverride(r));
+const validPieceOverride = r => isTarget(r?.target) && validLight(r.light) && (r.flags === undefined || validFlags(r.flags))
   && validState(r, ['light', 'effect', 'sound', 'spawn', 'box', 'blasts'])
   && validSizeOf(r, ['light', 'effect', 'sound', 'spawn', 'box', 'deleted'])
   && (r.hidesWithFloor === undefined || (r.hidesWithFloor === true && r.light === undefined && r.effect === undefined

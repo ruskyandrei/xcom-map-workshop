@@ -78,8 +78,8 @@ export const RUNS = {
     'lights',        // lights_wiring.js: which lights are drawn (those deleted, or brought back)
   ],
   // The cleared mark set (zones_wiring.js's clearedChanged: a clear or Reset all done or undone, a project opened or
-  // closed), after it shows the Map menu's items, lets the merged buildings go and asks for the Effects view's redraw
-  // (whose mark none of these reads).
+  // closed, a Long War level switched in the Patches view), after it shows the Map menu's items, lets the merged
+  // buildings go and asks for the Effects view's redraw (whose mark none of these reads).
   cleared: [
     'mission-picker', // clear_map.js: the header's Mission picker (a project's missions, or none)
     'lights',        // lights_wiring.js: which lights are drawn (a cleared map draws no view-only light: the Build
@@ -88,6 +88,8 @@ export const RUNS = {
     'ground-grid',   // clear_map.js: the ground grid, drawn again
     'zones',         // zones_wiring.js: the zones drawn
     'buildings',     // buildings_wiring.js: the map's grey buildings drawn again (a cleared map's are none)
+    'spawns',        // spawns_wiring.js: the markers (a Long War level off, by the clear or its tick, shows none of its
+                     // spawn points)
   ],
   // The project's missions set again (delete_reset.js: Reset all done or undone, after the landing-zones run).
   'project-missions': [

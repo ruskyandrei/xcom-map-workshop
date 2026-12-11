@@ -189,6 +189,18 @@ class DeployRestore(unittest.TestCase):
             dep.plan_maps([record('templeship'), slot], 'TempleShip', 'TempleShip_X_1',
                           replace={'CIN_DropshipIntros': 'CIN_DropshipIntros_TempleShip_X_1'})
 
+    def test_the_slot_streams_none_of_the_patch_levels_a_package_leaves_out(self):
+        # a cleared map's package (dropPatches, KB-23) streams none of Long War's patch levels; one whose project
+        # switches a level off (dropStreams, the patch levels plan, Part D) none of that one (mapsini.drop_for)
+        slot = dep.set_field(record('bar'), 'DisplayName', dep.TEST_SLOT)
+        for drops, kept in ((dict(dropPatches=True), ['CIN_DropshipIntros', 'patch_x']),
+                            (dict(dropStreams=['patch_bar']), ['CIN_DropshipIntros', 'patch_hide_randomized_objects', 'patch_x']),
+                            (None, ['CIN_DropshipIntros', 'patch_bar', 'patch_hide_randomized_objects', 'patch_x'])):
+            _, _, new = dep.plan_maps([record('bar'), slot], 'URB_Bar', 'URB_Bar_X_1', streams=['patch_x'], drops=drops)
+            self.assertEqual(dep.slot_streams(new), kept, drops)
+            if drops:       # (a level taken out leaves no gap before a stream: T-08)
+                self.assertEqual(sorted(dep.stream_slots(new)), list(range(len(kept))), drops)
+
     def test_a_map_with_several_records_plays_its_abduction(self):
         slot = dep.set_field(record('bar'), 'DisplayName', dep.TEST_SLOT)
         bar = record('bar')

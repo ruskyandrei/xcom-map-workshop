@@ -107,6 +107,26 @@ def drop_patches(line):
     return drop_streams(line, is_patch)
 
 
+def drop_for(line, manifest):
+    """(the record line without the streams a build's records stream none of, the names taken out in order): every one
+    of Long War's patch levels where the manifest says `dropPatches` (a cleared map, or its patch levels' part cleared:
+    KB-23, KB-39), else the levels its `dropStreams` names (the patch levels plan, Part D: levels the project switches
+    off). `manifest` is a build's manifest, or any record with those two fields; a build from before either (or None)
+    drops nothing. The one test of every place that makes a record of a build (installs.py, lab_install.py,
+    deploy_fixture.py)."""
+    m = manifest or {}
+    if m.get('dropPatches'):
+        return drop_patches(line)
+    names = [n for n in m.get('dropStreams') or [] if isinstance(n, str)]
+    return drop_streams(line, names) if names else (line, [])
+
+
+def drops_of(manifest):
+    """The fields of a build's manifest drop_for reads ({dropPatches?, dropStreams?}), for a caller that hands them on."""
+    m = manifest or {}
+    return {k: m[k] for k in ('dropPatches', 'dropStreams') if m.get(k)}
+
+
 def drop_streams(line, names):
     """(the record line without the streams `names` names, the names taken out in order). `names`: stream names,
     matched whatever their case as the game matches a map's name, or a test of a stream's name (drop_patches gives

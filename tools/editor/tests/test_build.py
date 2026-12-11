@@ -501,6 +501,7 @@ class DonorTileBoxes(unittest.TestCase):
         b = SimpleNamespace(native=dict(streamAdds={}), lwr='lwr', map='URB_Bar',
                             stream_moves={'URB_PoliceStation_CNH': [dict(actor='XComSpawnPoint_7')], 'URB_Bar_CNH': [dict(actor='X')]},
                             deleted_arrays=lambda: {'URB_PoliceStation_CNH': ['XComRadarArrayActor_0']},
+                            deleted_patch_parts=lambda: {},
                             maps_lines=lambda: [''], stream_file=lambda stream: Path(stream + '.upk'))
         boxes = lambda src, moves, adds, hides: ([dict(actor=m['actor'], old=[0] * 6, new=[1] * 6) for m in moves]  # noqa: E731
                                                  + [dict(actor=h, old=[0] * 6, new=None) for h in hides])
@@ -1660,6 +1661,78 @@ class Builds(unittest.TestCase):
         self.assertEqual(m['streamCopies'], [])
         text = (self.output / VARIANT / 'README.txt').read_text(encoding='utf-8')
         self.assertIn('streams none of patch_bar, patch_hide_randomized_objects', text)
+
+    def test_a_level_switched_off_is_streamed_by_no_record_and_the_others_stay(self):
+        # the patch levels plan, Part D: the compiler's dropStreams; the records leave patch_bar out, keep the intro and
+        # patch_hide_randomized_objects in their order with no gap before a stream (T-08), and the manifest says so for
+        # the installs (mapsini.drop_for); a level off alone is work for the Build
+        self.spec = dict(self.spec, objects=[], dropStreams=['patch_bar'])
+        m = self.make().run()
+        self.assertEqual((m.get('dropPatches'), m['dropStreams']), (None, ['patch_bar']))
+        self.assertEqual(m['config']['droppedStreams'], ['patch_bar'])
+        line, = m['config']['maps']
+        self.assertEqual(mapsini.slot_streams(line), [INTRO, 'patch_hide_randomized_objects'])
+        self.assertEqual(mapsini.stream_slots(line), [0, 1])
+        self.assertEqual(m['streamCopies'], [])
+        self.assertIn('records: stream none of the patch levels the project switches off: patch_bar', self.said)
+        text = (self.output / VARIANT / 'README.txt').read_text(encoding='utf-8')
+        self.assertIn('streams none of patch_bar, the patch levels Long War made for the map that the project switches off', text)
+        # dropPatches wins: the manifest names no level of its own
+        self.spec = dict(self.spec, dropPatches=True)
+        m = self.make(stamp='110100').run()
+        self.assertTrue(m['dropPatches'])
+        self.assertNotIn('dropStreams', m)
+
+    def test_a_patch_levels_parts_moved_and_its_area_sized_ship_in_its_copy(self):
+        # the patch levels plan, Part D: a block moved (streamMoves, kind patch), a block deleted (streamHides, the
+        # project's own record), an area sized (streamAreas, --areas), the change that names the deleted block (the
+        # compiler's streamScripts) said to be left in; the copy is streamed in patch_bar's place in every record, the
+        # deleted block's old tiles rebuilt (stream_tile_boxes: deleted_patch_parts), the level's file checked against
+        # the export's
+        (self.lwr / 'XEW/XComGame/CookedPCConsole/patch_bar.upk').write_bytes(b'the bar patch')
+        target = lambda n: dict(package='patch_bar', level='stream', actor='TheWorld.PersistentLevel.' + n)  # noqa: E731
+        self.doc['overrides'] = [dict(target=target('XComLevelActor_3'), deleted=True),
+                                 dict(target=target('XComLevelActor_31'), location=[1824.0, 948.0, 100.0], rotation=[0, 0, 0])]
+        self.project.write_text(json.dumps(self.doc), encoding='utf-8')
+        scene = dict(name='URB_Bar', streams=dict(patch_bar=dict(kind='lwr', sha256='0' * 64)))
+        compiler.find_export = lambda cache, doc, minimum=None: (Path(self.tmp.name) / 'scene.json', scene)
+        move = dict(actor='XComLevelActor_31', location=[1824.0, 948.0, 100.0], rotation=[0, 0, 0],
+                    old=dict(location=[1824.0, 1332.0, 100.0], rotation=[0, 0, 0]), kind='patch', group=None)
+        area = dict(actor='XComRebuildWorldDataVolume_7', centre=[-1604.0, 336.0, 244.0], radius=190.0)
+        skip = dict(id='SeqAct_AddDestructibleActorEvent_2', entry=[{'from': 'SeqAct_GetAllActors_2', 'output': 0, 'link': 1}],
+                    next=[dict(op='SeqAct_GetAllActors_1', input=0)])
+        self.spec = dict(self.spec, objects=[COPY], streamMoves={'patch_bar': [move]}, streamHides={'patch_bar': ['XComLevelActor_3']},
+                         streamAreas={'patch_bar': [area]}, streamScripts={'patch_bar': dict(skip=[skip])})
+        seen = []
+
+        def boxes(src, moves, adds=(), hides=()):
+            seen.append(dict(moves=[m['actor'] for m in moves], hides=list(hides)))
+            return [dict(actor=m['actor'], old=[0, 1, 0, 1, 0, 1], new=[0, 1, -384, -383, 0, 1]) for m in moves] + \
+                [dict(actor=h, old=[0, 1, 0, 1, 0, 1], new=None) for h in hides]
+        sys.path.insert(0, str(build.TOOLS / 'bake'))
+        import stream_copy
+        with mock.patch.object(stream_copy, 'tile_boxes', boxes):
+            m = self.make().run()
+        copy = 'patch_bar_%s' % VARIANT
+        self.assertEqual(m['streamCopies'], [dict(stream='patch_bar', copy=copy, hidden=['XComLevelActor_3'],
+                                                  moved=['XComLevelActor_31'], areas=['XComRebuildWorldDataVolume_7'])])
+        self.assertEqual(m['replaceStreams'], {'CIN_DropshipIntros': INTRO, 'patch_bar': copy})
+        self.assertIn('CookedPCConsole/%s.upk' % copy, m['files'])
+        line, = m['config']['maps']
+        self.assertIn('MapName="%s"' % copy, line)
+        self.assertNotIn('MapName="patch_bar"', line)
+        run, = self.tool('stream_copy.py')
+        self.assertEqual(json.loads(Path(run[run.index('--areas') + 1]).read_text(encoding='utf-8')), [area])
+        self.assertEqual(json.loads(Path(run[run.index('--moves') + 1]).read_text(encoding='utf-8')),
+                         [dict(actor='XComLevelActor_31', location=[1824.0, 948.0, 100.0], rotation=[0, 0, 0])])
+        self.assertEqual(run[run.index('--hide') + 1], 'XComLevelActor_3')
+        # the moved block's tiles and the deleted one's (the project's own delete), handed to native_copy.py
+        self.assertEqual(seen, [dict(moves=['XComLevelActor_31'], hides=['XComLevelActor_3'])])
+        native = json.loads(next((self.output / '.work').glob('%s-*/native-edit.json' % VARIANT)).read_text(encoding='utf-8'))
+        self.assertEqual([t['actor'] for t in native['streamTiles']], ['XComLevelActor_31', 'XComLevelActor_3'])
+        # the change left in, and the install's file not the export's: said
+        self.assertTrue(any(s.startswith('note: patch_bar: SeqAct_AddDestructibleActorEvent_2 left in the copy') for s in self.said))
+        self.assertTrue(any(s.startswith('warning: patch_bar in the game install is not the file') for s in self.said))
 
     def test_a_missions_moved_objects_ship_in_a_copy_of_its_stream_for_that_mission_only(self):
         # mission types plan, Part E: the compiler's streamMoves; the Build copies the stream with the moves (and the map

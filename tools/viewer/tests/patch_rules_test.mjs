@@ -5,9 +5,9 @@
 // Run: node tools/viewer/tests/patch_rules_test.mjs
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { actorsOf, addedActor, areaName, changeWords, changesNaming, chooserTargets, commonWords, coverKind, levelWords, nounOf, partAdds, partChip,
-         partsOf, patchLevels, piecesIn, reworkCubes, reworkedBox, stepWords, targetsOf, tilesUnder, tilesWords, unreworked, WORDS, whoOf,
-         wordsOf } from '../web/patch_rules.js';
+import { actorsOf, addedActor, areaAs, areaKey, areaName, areaNeeded, PATCH_HINTS, changeWords, changesNaming, chooserTargets, commonWords, coverKind, levelOff, levelWords,
+         needs, needWords, nounOf, partAdds, partChip, partsAs, partsOf, patchEditable, patchLevels, piecesIn, reworkCubes, reworkedBox, stepWords,
+         targetsOf, tilesUnder, tilesWords, unreworked, WORDS, whoOf, wordsOf } from '../web/patch_rules.js';
 
 const read = path => JSON.parse(readFileSync(new URL(path, import.meta.url), 'utf8'));
 const PL = 'TheWorld.PersistentLevel.';
@@ -303,4 +303,61 @@ const mixed = { action: 'SetLOSBlocking', words: 'sight-off', knownEnd: true, va
 assert.equal(said(mixed)[1].sentence, 'Every dumpster piece and every ladder stop blocking sight');
 // whoOf with no chooser at all
 assert.equal(whoOf({}, { groups: [], targets: [] }).object, 'it');
+
+// ---- the project's edits (the patch levels plan, Part D)
+// a level off: every level with the map's pieces or patch levels cleared (rule 6), else the project's own (rule 5)
+assert.equal(levelOff('patch_bar', { patch_bar: { off: true } }), true);
+assert.equal(levelOff('patch_bar', { patch_bar: { skip: ['X'] } }), false);
+assert.equal(levelOff('patch_bar', null, true), true);
+assert.equal(levelOff('patch_bar', null), false);
+// what the gizmo lets go of: a piece or ladder of the level picked, in the view, while that level is on
+const block = { layer: 'stream', stream: 'patch_bar', actor: PL + 'XComLevelActor_3', hidden: true };
+assert.equal(patchEditable(block, { on: true, level: 'patch_bar' }), true);
+assert.equal(patchEditable(block, { on: false, level: 'patch_bar' }), false);
+assert.equal(patchEditable(block, { on: true, level: 'patch_hide_randomized_objects' }), false);
+assert.equal(patchEditable(block, { on: true, level: 'patch_bar', off: true }), false);
+assert.equal(patchEditable({ ...block, isLight: true }, { on: true, level: 'patch_bar' }), false);
+assert.equal(patchEditable({ ...block, layer: 'base', stream: undefined }, { on: true, level: 'patch_bar' }), false);
+// an area placed and sized: its cube and its brush's box about the new centre, by the ratio of the reaches; deleted: gone
+const area = { actor: PL + 'XComRebuildWorldDataVolume_0', name: 'XComRebuildWorldDataVolume_0', label: 'area 0', centre: [0, 0, 0], radius: 40,
+               box: { min: [-20, -10, -5], max: [20, 10, 5] } };
+const sized = areaAs(area, { centre: [100, 0, 0], radius: 80 });
+assert.deepEqual([sized.centre, sized.radius, sized.box, sized.edited], [[100, 0, 0], 80, { min: [60, -20, -10], max: [140, 20, 10] }, true]);
+assert.equal(areaAs(area, { deleted: true }), null);
+assert.equal(areaAs(area, null), area);
+const edits = new Map([[areaKey('patch_bar', area.actor), { deleted: true }]]);
+const now = partsAs({ pieces: [], areas: [area], lights: [] }, 'patch_bar', edits);
+assert.deepEqual([now.areas.length, now.areasGone.map(a => a.name)], [0, ['XComRebuildWorldDataVolume_0']]);
+// the cubes the battle reworks follow the areas as the project has them and leave a level that is off out
+const scene = { streams: { patch_bar: { kind: 'lwr', rebuildSpheres: [{ actor: area.actor, centre: [0, 0, 0], radius: 40 }] },
+                           URB_Bar_CNH: { kind: 'mission', rebuildSpheres: [{ actor: PL + 'XComRebuildWorldDataVolume_9', centre: [5, 5, 5], radius: 9 }] } } };
+assert.deepEqual(reworkCubes(scene, ['patch_bar', 'URB_Bar_CNH']).map(c => c.radius), [40, 9]);
+assert.deepEqual(reworkCubes(scene, ['patch_bar'], { areas: new Map([[areaKey('patch_bar', area.actor), { centre: [1, 2, 3], radius: 7 }]]) })
+  .map(c => [c.centre, c.radius]), [[[1, 2, 3], 7]]);
+assert.deepEqual(reworkCubes(scene, ['patch_bar', 'URB_Bar_CNH'], { areas: edits }).map(c => c.stream), ['URB_Bar_CNH']);
+assert.deepEqual(reworkCubes(scene, ['patch_bar', 'URB_Bar_CNH'], { off: n => n === 'patch_bar' || n === 'URB_Bar_CNH' }).map(c => c.stream),
+                 ['URB_Bar_CNH']);      // (a mission level is never off)
+// rules 1 and 2: the change that names a deleted block, or chooses by a deleted area, goes with it
+const script = { whole: false, changes: [
+  { id: 'SeqAct_AddDestructibleActorEvent_2', names: ['XComLevelActor_1', 'XComLevelActor_3'], areas: ['XComRebuildWorldDataVolume_0', 'XComRebuildWorldDataVolume_11'] },
+  { id: 'SeqAct_SetLOSBlocking_0', names: [], areas: [] }] };
+assert.deepEqual(needs(script, new Set(['XComLevelActor_3'])).map(n => [n.change.id, n.parts, n.areas]),
+                 [['SeqAct_AddDestructibleActorEvent_2', ['XComLevelActor_3'], []]]);
+assert.deepEqual(needs(script, new Set(), new Set(['XComRebuildWorldDataVolume_11'])).map(n => n.areas), [['XComRebuildWorldDataVolume_11']]);
+assert.deepEqual(needs(script, new Set(['XComLevelActor_3']), new Set(), { skip: ['SeqAct_AddDestructibleActorEvent_2'] }), []);
+assert.deepEqual(needs(script, new Set(['XComLevelActor_3']), new Set(), { script: false }), []);
+assert.deepEqual(needs({ ...script, whole: true }, new Set(['XComLevelActor_3'])), []);
+assert.deepEqual(needs(script, new Set(['XComLevelActor_9'])), []);
+assert.equal(needWords(needs(script, new Set(['XComLevelActor_3']), new Set(['XComRebuildWorldDataVolume_0']))[0]),
+             'It acts on XComLevelActor_3, which the project deletes; it chooses by area 0, which the project deletes: it finds nothing '
+             + 'to act on, and the game logs a script warning as the level loads');
+// rule 3: a kept block an area covered as exported and none covers now; a moved one, a ladder, a gone one never
+const cube = { centre: [0, 0, 0], radius: 100 }, far = { centre: [1000, 0, 0], radius: 100 };
+const pieceAt = (extra = {}) => ({ actor: 'B', kind: 'block', box: [-48, -48, 0, 48, 48, 64], ...extra });
+assert.equal(areaNeeded([pieceAt()], [cube], [far]).length, 1);
+assert.equal(areaNeeded([pieceAt()], [cube], [cube]).length, 0);
+assert.equal(areaNeeded([pieceAt()], [far], []).length, 0);
+for (const extra of [{ kind: 'ladder' }, { moved: true }, { gone: true }]) assert.equal(areaNeeded([pieceAt(extra)], [cube], []).length, 0);
+assert.equal(areaNeeded([pieceAt({ box: [-48, -48, 0, 148, 48, 64] })], [cube], []).length, 0);      // (never whole in it across)
+for (const [k, v] of Object.entries(PATCH_HINTS)) assert.ok(typeof v === 'string' && !/untried|not played/i.test(v), k);
 console.log('patch rules: ok');

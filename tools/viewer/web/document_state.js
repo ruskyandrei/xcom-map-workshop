@@ -18,15 +18,18 @@ import { COVER_KIND } from './cover.js';
 import { LADDER_KIND } from './ladder_path.js';
 import { areaBindings, builder, builderMode, clearedParts, copySerial, data, effectRoots,
          diagonalCarried, diagonalCarriedOver, eventMemo, landingZones, library, lightIndex, lightRoots, loadErrorCount,
-         missionMoves, projectAtmosphere, projectBackgroundSound, projectSun, projectSkyranger, projectDiagonal, projectMapInfo, projectMissions, projectPicture, projectSpawnRules, roots,
+         missionMoves, patchAreas, projectAtmosphere, projectBackgroundSound, projectPatches, projectSun, projectSkyranger, projectDiagonal, projectMapInfo, projectMissions,
+         projectPicture, projectSpawnRules, roots,
          setClearedParts, setCopySerial, setDiagonalCarriedOver, setGroups, setLandingZones,
-         setLiveCache, setLoadErrorCount, setMergedBuildings, setProjectAtmosphere, setProjectBackgroundSound, setProjectSun, setProjectSkyranger, setProjectDiagonal, setProjectMapInfo,
+         setLiveCache, setLoadErrorCount, setMergedBuildings, setPatchAreas, setProjectAtmosphere, setProjectBackgroundSound, setProjectPatches, setProjectSun,
+         setProjectSkyranger, setProjectDiagonal, setProjectMapInfo,
          setProjectMissions, setProjectPicture, setProjectSpawnRules, stage, volumeRoots } from './editor_state.js';
 import { handFromSaved, savedDiagonal } from './diagonal_marks.js';
 import { cloneBlasts, isStream, optionsOf, recordOf, sourceKey, stateOfRoot } from './piece_records.js';
 import { offered } from './prop_breaking.js';
-import { memberKey, pruneGroups, sizeOrNull, sortState, targetKey, tidyLandingZone, validBuilding, validLandingZone, validPicture, validPrefabMark,
-         validStage } from './project.js';
+import { memberKey, pruneGroups, sizeOrNull, sortState, targetKey, tidyArea, tidyLandingZone, tidyPatches, validArea, validBuilding, validLandingZone,
+         validPicture, validPrefabMark, validStage } from './project.js';
+import { areaKey } from './patch_rules.js';
 import { NEW_VOLUME, SPAWN_COPY_KINDS, copyEntryOf, levelOf, spawnEntryOf, spawnKey } from './spawns_view.js';
 import { addedArrayEntryOf, addedPointEntryOf, arrayNumbers, streamEntryOf } from './stream_records.js';
 import { plural, short, text } from './dom_words.js';
@@ -88,11 +91,21 @@ export function createDocumentState({ $, actorPose, addedEffectOf, addedLightOf,
       && !(builderMode && builder.kept.some(p => memberKey({ added: p.actor }) === k))) g.members.delete(k);
     const kept = [...pruneGroups(saved).values()].map(g => ({ id: g.id, locked: g.locked, breakTogether: g.breakTogether, members: [...g.members.values()],
                                                                ...(g.prefab ? { prefab: g.prefab } : {}) }));
-    return sortState({ overrides: [...overrides.values(), ...missionOverrides()], added: [...added.values(), ...spawnCopyRecords()], groups: kept, areaLightBindings, stage,
+    return sortState({ overrides: [...overrides.values(), ...missionOverrides(), ...patchAreaOverrides()], added: [...added.values(), ...spawnCopyRecords()], groups: kept, areaLightBindings, stage,
                       buildings: savedBuildings(), cleared: clearedParts, landingZones, missions: projectMissions,
                       spawnRules: projectSpawnRules, picture: projectPicture, backgroundSound: projectBackgroundSound,
                       lwrMapInfo: projectMapInfo, atmosphere: projectAtmosphere, sun: projectSun, skyranger: projectSkyranger,
-                      diagonalCover: savedDiagonal(projectDiagonal, diagonalCarried, diagonalCarriedOver) });
+                      diagonalCover: savedDiagonal(projectDiagonal, diagonalCarried, diagonalCarriedOver), patches: projectPatches });
+  }
+  // A Long War patch level's rework areas the project places, sizes or deletes (the patch levels plan, Part D:
+  // editor_state patchAreas), as its overrides: { target, area } or { target, deleted }.
+  function patchAreaOverrides() {
+    const out = [];
+    for (const [key, edit] of patchAreas) {
+      const at = key.indexOf('|'), target = { package: key.slice(0, at), level: 'stream', actor: key.slice(at + 1) };
+      out.push(edit.deleted ? { target, deleted: true } : { target, area: tidyArea(edit) });
+    }
+    return out;
   }
   // Put a project state on the map: originals moved or deleted, copies added. Records naming pieces this export does
   // not have are returned, to be kept and saved back unchanged; nothing is matched by short name.
@@ -108,6 +121,8 @@ export function createDocumentState({ $, actorPose, addedEffectOf, addedLightOf,
     setProjectAtmosphere(state.atmosphere ?? null);
     setProjectSun(state.sun ?? null);
     setProjectSkyranger(state.skyranger ?? null);
+    // Long War's patch levels switched (schema 19): a level's record the server would refuse is left out
+    setProjectPatches(tidyPatches(state.patches));
     // the diagonal cover marks (schema 7): the project's own; the carried ones are worked out again from the pieces
     { const read = handFromSaved(state.diagonalCover); setProjectDiagonal(read.hand); setDiagonalCarriedOver(read.carriedOver); }
     // (a zone saved before schema 18 read as schema 18 has it, so an edit of it stays valid: the Codex review)
@@ -126,16 +141,28 @@ export function createDocumentState({ $, actorPose, addedEffectOf, addedLightOf,
       if (!actors.has(key)) actors.set(key, []);
       actors.get(key).push(r);
     }
-    const streamMoves = new Map(), stated = [];
+    const streamMoves = new Map(), stated = [], areas = new Map();
     for (const record of state.overrides) {
       if (record.target?.level === 'stream') {
         // a mission object moved in its stream (Part E), a hold area sized or valued, an array numbered or deleted (the
         // EXALT missions plan, Parts C and F: stream_records.js): one of this export's, else carried unchanged
         const stream = record.target.package, o = streamObjects(stream).find(x => x.actor === record.target.actor);
         const entry = o ? streamEntryOf(stream, o, record, arrayNumbers(levelOf(data, stream)?.waveSets)) : null;
-        if (entry) streamMoves.set(missionKey(stream, o.actor), entry);
-        else carried.overrides.push(record);
-        continue;
+        if (entry) { streamMoves.set(missionKey(stream, o.actor), entry); continue; }
+        // a part of a Long War patch level (the patch levels plan, Part D): a rework area placed, sized or deleted, into
+        // patchAreas; a piece or ladder moved or deleted, its roots' own edit below; anything else carried unchanged
+        if (data.streams?.[stream]?.kind !== 'lwr') { carried.overrides.push(record); continue; }
+        const sphere = (data.streams[stream].rebuildSpheres ?? []).find(v => v.actor === record.target.actor);
+        if (sphere) {
+          if (record.deleted === true && record.area === undefined) areas.set(areaKey(stream, sphere.actor), { deleted: true });
+          else if (validArea(record.area) && Object.keys(record).every(k => k === 'target' || k === 'area'))
+            areas.set(areaKey(stream, sphere.actor), { centre: [...record.area.centre], radius: record.area.radius });
+          else carried.overrides.push(record);
+          continue;
+        }
+        if (!actors.has(targetKey(record.target)) || Object.keys(record).some(k => !['target', 'location', 'rotation', 'deleted'].includes(k))) {
+          carried.overrides.push(record); continue;
+        }
       }
       // a base pod, Meld point or drop-in point moved, turned or given values (SP6); one the page doesn't take is
       // carried unchanged (below: no piece has its actor)
@@ -147,7 +174,8 @@ export function createDocumentState({ $, actorPose, addedEffectOf, addedLightOf,
       if (applyEffectRecord(record)) continue;
       const list = actors.get(targetKey(record.target));
       if (!list) { carried.overrides.push(record); continue; }
-      if (record.deleted) { for (const r of list) if (!r.userData.source.hidden && !r.userData.source.environment) r.userData.deleted = true; }
+      // (a patch level's hidden block or ladder is deleted as any of its parts: the patch levels plan, Part D)
+      if (record.deleted) { for (const r of list) if (isStream(r.userData.source) || (!r.userData.source.hidden && !r.userData.source.environment)) r.userData.deleted = true; }
       else {
         // (its pose, its size or both: a size alone keeps the piece where the map has it; the size tool plan)
         if (record.location !== undefined || record.sizeBy !== undefined) {
@@ -250,6 +278,7 @@ export function createDocumentState({ $, actorPose, addedEffectOf, addedLightOf,
     addLightRoots(lights);
     addEffectRoots(effects);
     setMissionMoves(streamMoves);
+    setPatchAreas(areas);
     // Area lights' glowing pieces as the project sets them; one naming a light this export lacks is carried.
     for (const b of state.areaLightBindings ?? []) {
       const root = lightIndex.get(targetKey(b.target));
@@ -311,6 +340,7 @@ export function createDocumentState({ $, actorPose, addedEffectOf, addedLightOf,
     setProjectPicture(null);
     setProjectSpawnRules(null); syncSpawnRule();
     setMissionMoves(new Map());
+    setProjectPatches(null); setPatchAreas(new Map());
     setStage(null);
     setBuildings([]);
     clearedChanged();
@@ -351,9 +381,13 @@ export function createDocumentState({ $, actorPose, addedEffectOf, addedLightOf,
     const skyranger = projectSkyranger ? 1 : 0;
     // the diagonal cover marks the project adds, changes or deletes (schema 7): each of its own records once
     const diagonal = (projectDiagonal?.marks?.length ?? 0) + (projectDiagonal?.removed?.length ?? 0);
-    return { moved, added, deleted, lights, effects, grid, zones, buildings: built, missions, spawns, sound, info, atmosphere, sun, skyranger, diagonal, flags: flagged.size, broken: broken.size,
+    // Long War's patch levels: each rework area placed, sized or deleted, and each level switched off (schema 19; its
+    // pieces moved or deleted count with the pieces)
+    const patches = patchAreas.size + Object.values(projectPatches ?? {}).filter(r => r.off).length;
+    return { moved, added, deleted, lights, effects, grid, zones, buildings: built, missions, spawns, sound, info, atmosphere, sun, skyranger, diagonal, patches,
+             flags: flagged.size, broken: broken.size,
              total: moved + added + deleted + lights + effects + areaBindings.size + grid + zones + built + missions + spawns + sound + info + atmosphere + sun + skyranger + diagonal
-               + flagged.size + broken.size };
+               + patches + flagged.size + broken.size };
   }
 
   return { applyState, changes, editState, editStateNow, projectNote };

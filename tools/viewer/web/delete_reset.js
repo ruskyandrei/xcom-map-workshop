@@ -11,8 +11,10 @@
 // broken piece drawn and the hints. What the other areas draw after a step follows the edit hub's runs (clear,
 // landing-zones, project-missions: edit_hub.js). It keeps no state of its own.
 import { areaBindings, buildingMeta, clearedParts, effectRoots, groups, hintTimer, landingZones,
-         lightRoots, missionMoves, ownSet, pickedEffect, projectAtmosphere, projectBackgroundSound, projectSun, projectSkyranger, projectDiagonal, projectMapInfo, projectMissions, projectSpawnRules, roots,
-         setAreaBindings, setProjectAtmosphere, setProjectBackgroundSound, setProjectSun, setProjectSkyranger, setProjectDiagonal, setProjectMapInfo,
+         lightRoots, missionMoves, ownSet, patchAreas, pickedEffect, projectAtmosphere, projectBackgroundSound, projectPatches, projectSun, projectSkyranger,
+         projectDiagonal, projectMapInfo, projectMissions, projectSpawnRules, roots,
+         setAreaBindings, setPatchAreas, setProjectAtmosphere, setProjectBackgroundSound, setProjectPatches, setProjectSun, setProjectSkyranger,
+         setProjectDiagonal, setProjectMapInfo,
          setClearedParts, setGroups, setLandingZones, setLightsDirty, setMergedBuildings, setPickedZone,
          setProjectMissions, setProjectSpawnRules, stage, volumesOn } from './editor_state.js';
 import { runHub } from './edit_hub.js';
@@ -23,7 +25,7 @@ import { plural } from './dom_words.js';
 
 export function createDeleteReset({ addEffectRoots, addLightRoots, addRoots, baseMatrix, busy, BUSY_PIECES,
                                     clearedChanged, copyable, deleteVolumes, drawBroken, effectViewOnly, flashHint, redrawStates,
-                                    gizmo, liveVolumes, mapEdits, mapRestoreChange, nextFrame, removeEffectRoots,
+                                    gizmo, liveVolumes, mapEdits, mapRestoreChange, nextFrame, patchDelete, removeEffectRoots,
                                     removeLightRoots, removeRoots, restingHint, sceneChanged, selectedBoxes,
                                     setLightValues, setMissionMoves, setStage, syncSpawnRule, valuesEdited }) {
   // Delete: an added piece goes; an original is hidden (and returns with undo or Reset all).
@@ -44,6 +46,9 @@ export function createDeleteReset({ addEffectRoots, addLightRoots, addRoots, bas
   }
   function deleteSelection(quiet = false) {
     if (volumesOn) { deleteVolumes(); return; }
+    // (a Long War patch level's part picked in the Patches view: deleted from the variant's copy of its level there,
+    // patches_wiring.js)
+    if (patchDelete()) return;
     const count = copyable().length;
     heavy(`Deleting ${plural(count, 'piece')}…`, count, () => deleteNow(quiet));
   }
@@ -124,7 +129,8 @@ export function createDeleteReset({ addEffectRoots, addLightRoots, addRoots, bas
     if (!added.length && !deleted.length && !moved.length && !flagged.length && !listed.length && !broken.length && !groups.size && !addedLights.length && !changed.length && !areaBindings.size && !restore.count
         && !addedEffects.length && !stays.length && !valued.length
         && !ownBoxes.length && !stage && !landingZones && !clearedParts && !projectMissions && !missionMoves.size && !projectSpawnRules
-        && !projectBackgroundSound && !projectMapInfo && !projectAtmosphere && !projectSun && !projectSkyranger && !projectDiagonal) return;
+        && !projectBackgroundSound && !projectMapInfo && !projectAtmosphere && !projectSun && !projectSkyranger && !projectDiagonal
+        && !projectPatches && !patchAreas.size) return;
     // (the map's pieces sized go back to their own size too: the size tool plan)
     const before = moved.map(r => r.matrix.clone()), home = moved.map(r => baseMatrix(r)), picks = gizmo.picks();
     const sizesBefore = moved.map(r => r.userData.sizeBy ?? null), unsized = moved.map(() => null);
@@ -132,7 +138,9 @@ export function createDeleteReset({ addEffectRoots, addLightRoots, addRoots, bas
     const map = { stage, zones: landingZones ? landingZones.map(z => ({ ...z })) : null, parts: clearedParts,
                   missions: projectMissions ? projectMissions.map(e => ({ ...e })) : null, moves: new Map(missionMoves),
                   rules: projectSpawnRules, sound: projectBackgroundSound, info: projectMapInfo, atmosphere: projectAtmosphere, sun: projectSun,
-                  skyranger: projectSkyranger, diagonal: projectDiagonal };
+                  skyranger: projectSkyranger, diagonal: projectDiagonal,
+                  // (Long War's patch levels as the map streams them, their areas as the levels have them)
+                  patches: projectPatches, areas: new Map(patchAreas) };
     const mapState = m => {
       setClearedParts(m.parts ?? null); setLandingZones(m.zones ? m.zones.map(z => ({ ...z })) : null);
       setProjectBackgroundSound(m.sound ?? null);
@@ -141,6 +149,7 @@ export function createDeleteReset({ addEffectRoots, addLightRoots, addRoots, bas
       setProjectSun(m.sun ?? null);
       setProjectSkyranger(m.skyranger ?? null);
       setProjectDiagonal(m.diagonal ?? null);
+      setProjectPatches(m.patches ?? null); setPatchAreas(new Map(m.areas ?? []));
       setProjectMissions(m.missions ? m.missions.map(e => ({ ...e })) : null);
       setMissionMoves(new Map(m.moves ?? []));
       setProjectSpawnRules(m.rules ?? null); syncSpawnRule();

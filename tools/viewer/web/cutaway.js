@@ -20,13 +20,14 @@ import * as THREE from 'three';
 import { TILE } from './constants.js';
 import { onHub, STOP } from './edit_hub.js';
 import { builderMode, cleared, clearedParts, data, floorTileLayer, loadErrorCount, pickBox, pickDrag, placing, pointer,
-         roots, selected, setFloorTileLayer, setTileKey, setTipDirty, streamSet, tileKey } from './editor_state.js';
+         projectPatches, roots, selected, setFloorTileLayer, setTileKey, setTipDirty, streamSet, tileKey } from './editor_state.js';
 import { stampSignature } from './floors.js';
 import { withLocalLights } from './lighting.js';
 import { floorTilesOverlay, focusBounds, footprintOf, interiorPlanes, tileGridAround } from './view_layout.js';
 import { plural, short, text } from './dom_words.js';
 import { isStream } from './piece_records.js';
 import { patchesDropped } from './clear_parts.js';
+import { levelOff } from './patch_rules.js';
 
 export function createCutaway({ $, allBuildings, cutMaterials, editedKey, exaltPickedRoots, flashHint, gizmo, grid, helperMaterial,
                                 listingsNow, movedLandingActors, patchFill, patchLook, rayAt, refreshPickBox, segButton, select,
@@ -63,6 +64,10 @@ export function createCutaway({ $, allBuildings, cutMaterials, editedKey, exaltP
     // doesn't come back with them. (interiorPlanes: x min/max, then the height's two, then z min/max.)
     const focus=interior ? focusBounds(data) : null, heightPlanes=scenePlanes.slice(2, 4);
     const actors=new Map();
+    // (a Long War level the variant streams none of: every one with the map or its patch levels cleared, else one the
+    // project switches off; drawn in no view: the patch levels plan, rule 5)
+    const dropped = patchesDropped(clearedParts);
+    const offLevel = obj => isStream(obj) && data.streams?.[obj.stream]?.kind === 'lwr' && levelOff(obj.stream, projectPatches, dropped);
     // (the map's own landing pieces a moved zone takes along, and the grounded Skyrangers the Build takes out or the
     // Skyranger's place moves: zones_wiring.js movedLandingActors, skyranger_wiring.js hiddenActors)
     const movedLanding = !builderMode ? movedLandingActors() : null;
@@ -77,10 +82,11 @@ export function createCutaway({ $, allBuildings, cutMaterials, editedKey, exaltP
       // place (T-S6: sun_wiring.js draws the chosen dome)
       root.visible = (!obj.hidden || helper) && (!obj.environment || ($('lighting').value === 'game' && !root.userData.skyReplaced))
         && !root.userData.deleted && shownStream
-        && !(patchesDropped(clearedParts) && isStream(obj) && data.streams?.[obj.stream]?.kind === 'lwr') && !(movedLanding?.has(obj.actor));
+        && !offLevel(obj) && !(movedLanding?.has(obj.actor));
       // Pieces the user added always count as part of the playable scene, whatever their source's layer.
-      // (the Patches view draws the picked level's parts whatever Hide patch helpers, the streams shown and the clear say)
-      if (own) root.visible = !root.userData.deleted;
+      // (the Patches view draws the picked level's parts whatever Hide patch helpers and the streams shown say, unless
+      // the level is off)
+      if (own) root.visible = !root.userData.deleted && !offLevel(obj);
       root.userData.tacticalExcluded=interior && !obj.provenance && !obj.added && ['backdrop','roof','helper'].includes(obj.sceneryRole);
       root.visible &&= !root.userData.tacticalExcluded;
       let height = Infinity;

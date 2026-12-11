@@ -77,15 +77,16 @@ export const spawnKey = (stream, actor) => `${stream ?? 'base'}|${actor}`;
 
 /** The records both controls draw, as entries {key, layer: 'base' | 'stream' | 'donor' | 'patch', stream, record,
  * readOnly}. data: the export; streams: the header mission's streams (a Set or an array); donor: an added kind's
- * donor ({kind, stream, missionObjects}: data.donors[kind] with its kind) or null. */
-export function spawnRecords(data, streams, donor = null) {
+ * donor ({kind, stream, missionObjects}: data.donors[kind] with its kind) or null; patchOff(name): a Long War level the
+ * variant streams none of (patch_rules.js levelOff: its spawn points left out). */
+export function spawnRecords(data, streams, donor = null, patchOff = () => false) {
   const out = [], set = new Set(streams ?? []);
   for (const r of data?.spawns ?? []) if (!r.landing) out.push({ key: spawnKey(null, r.actor), layer: 'base', stream: null, record: r, readOnly: false });
   for (const name of set) {
     const s = data?.streams?.[name];
     if (!s) continue;
     for (const o of levelRecords(s)) out.push({ key: spawnKey(name, o.actor), layer: 'stream', stream: name, record: o, readOnly: false });
-    if (s.kind === 'lwr') for (const r of s.spawns ?? []) out.push({ key: spawnKey(name, r.actor), layer: 'patch', stream: name, record: r, readOnly: true });
+    if (s.kind === 'lwr' && !patchOff(name)) for (const r of s.spawns ?? []) out.push({ key: spawnKey(name, r.actor), layer: 'patch', stream: name, record: r, readOnly: true });
   }
   if (donor?.stream && !set.has(donor.stream))
     for (const o of levelRecords(donor)) out.push({ key: spawnKey(donor.stream, o.actor), layer: 'donor', stream: donor.stream, record: o, readOnly: false, donor: donor.kind });

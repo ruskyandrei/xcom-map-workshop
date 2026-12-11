@@ -295,7 +295,11 @@
       <div id="patchSub" class="lightnote"></div>
       <div id="patchChips" class="chips"></div>
       <div id="patchBody" class="patchbody"></div>
-      <div class="lightnote how">The Patches view shows what Long War's patch levels bring to the mission the header shows: their parts, picked in the view (Ctrl and the wheel step through those under the cursor), and what their scripts change as the map loads, picked in the list. It shows them; it changes nothing in the project.</div>
+      <div id="patchReachRow" class="lightfields" hidden>
+        <label title="The area's reach: its centre ± this on every axis is the cube the battle works out again. Typed in the Snap setting's steps from the reach it has, as its white handle drags it">Reach<input id="patchReach" type="number" step="any" min="1"></label>
+      </div>
+      <div id="patchEditRow" class="row" hidden><button id="patchDelete" type="button" title="Delete the picked rework area from this map's copy of its level (Delete): Ctrl+Z or Reset brings it back">Delete</button><button id="patchReset" type="button" title="The area back as Long War placed it: where it was, its reach as it was">Reset</button></div>
+      <div class="lightnote how">The Patches view shows what Long War's patch levels bring to the mission the header shows: their parts, picked in the view (Ctrl and the wheel step through those under the cursor), and what their scripts change as the map loads, picked in the list. A picked piece or ladder takes the gizmo and Delete; a picked rework area takes its arrows, its white handle or Reach for its reach, and Delete; each level's tick in the list switches it off for this map. Every edit is made in this map's own copy of the level: the game's file and the other maps that stream it are not changed. Ctrl+Z undoes.</div>
     </section>
     <section id="effectPanel" class="panel" aria-label="Effect, sound or lens flare" hidden>
       <div class="posehead" id="effectTitle">Effect</div>

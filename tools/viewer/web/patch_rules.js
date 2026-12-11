@@ -73,7 +73,7 @@ export function nounOf(cls) {
 /** A noun's plural (a box: boxes; a sight point: sight points). */
 export const nounsOf = noun => (/(s|x|z|ch|sh)$/.test(noun) ? `${noun}es` : /[^aeiou]y$/.test(noun) ? `${noun.slice(0, -1)}ies` : `${noun}s`);
 const counted = (n, noun) => `${n} ${n === 1 ? noun : nounsOfKind(noun)}`;
-const joined = list => (list.length > 1 ? `${list.slice(0, -1).join(', ')} and ${list.at(-1)}` : list[0] ?? '');
+export const joined = list => (list.length > 1 ? `${list.slice(0, -1).join(', ')} and ${list.at(-1)}` : list[0] ?? '');
 
 // ---------------------------------------------------------------- the levels and their parts
 /** The levels a mission's record (`record`, an entry of the export's `missions`) streams: { lwr: [{ name, entry,
@@ -245,7 +245,7 @@ export function actorsOf(data, streams = [], edits = {}) {
     take(name, (entry.rebuildSpheres ?? []).map(s => ({ actor: s.actor, actorClass: 'XComRebuildWorldDataVolume', location: s.centre })), 'volume');
     for (const s of entry.rebuildSpheres ?? []) {
       const a = out.find(x => x.key === `${name}|${s.actor}`);
-      if (a && s.box) a.box = [...s.box.min, ...s.box.max];
+      if (a && s.box && !edits.moved?.has(a.key)) a.box = [...s.box.min, ...s.box.max];      // (an area the project moves or sizes: its box as it has it)
     }
   }
   return out;
@@ -349,10 +349,19 @@ export function targetsOf(change, actors, options = {}) {
 // The actions whose change is in the tiles the battle works out: a piece's sight, cover or collision flags count only
 // where a rework area of some streamed level reworks its tiles (F-367; the Bar's three north-west fences, EXP-136).
 export const TILE_ACTIONS = new Set(['SetLOSBlocking', 'SetCover', 'SetCollision']);
-/** The rework areas of the levels `streams` names, as the battle reads them: [{ stream, actor, label, centre, radius }]. */
-export function reworkCubes(data, streams = []) {
-  return streams.flatMap(name => (data?.streams?.[name]?.rebuildSpheres ?? [])
-    .map(s => ({ stream: name, actor: s.actor, label: areaName(s.actor), centre: s.centre, radius: s.radius })));
+/** The rework areas of the levels `streams` names, as the battle reads them: [{ stream, actor, label, centre, radius }].
+ *  With the project's edits (the patch levels plan, Part D): `areas` (editor_state patchAreas) a Long War level's areas
+ *  moved, sized or deleted, `off(name)` a Long War level the variant streams no more (levelOff: none of its areas). */
+export function reworkCubes(data, streams = [], { areas = null, off = () => false } = {}) {
+  return streams.flatMap(name => {
+    const entry = data?.streams?.[name], lwr = entry?.kind === 'lwr';
+    if (lwr && off(name)) return [];
+    return (entry?.rebuildSpheres ?? []).map(s => {
+      const edit = lwr ? areas?.get(areaKey(name, s.actor)) : null;
+      if (edit?.deleted) return null;
+      return { stream: name, actor: s.actor, label: areaName(s.actor), centre: edit ? edit.centre : s.centre, radius: edit ? edit.radius : s.radius };
+    }).filter(Boolean);
+  });
 }
 const inCube = (b, c) => [0, 1, 2].every(k => b[k] <= c.centre[k] + c.radius && b[k + 3] >= c.centre[k] - c.radius);
 /** The targets whose box meets no rework area's cube (centre ± radius on every axis): unchanged in the game where
@@ -698,3 +707,78 @@ export function changesNaming(script, name) {
 }
 /** The pieces of a level a rework area's cube holds a part of (rule 3: their tiles are reworked there): [piece]. */
 export const piecesIn = (area, parts) => parts.pieces.filter(p => p.box && inCube(p.box, area));
+
+// ---------------------------------------------------------------- the project's edits (the patch levels plan, Part D)
+/** Whether a Long War level is off for the variant: every one with the map's pieces or its patch levels cleared
+ *  (`dropped`: clear_parts.js patchesDropped, rule 6), else one the project switches off (`patches`: the project's
+ *  `patches`, editor_state projectPatches; rule 5). */
+export const levelOff = (name, patches = null, dropped = false) => Boolean(dropped) || patches?.[name]?.off === true;
+/** Whether a piece of a level is the project's to move, turn and delete: a piece or ladder (no light, no effect) of the
+ *  Long War level picked in the Patches view (`level`), while the view is `on` and the level is not `off`. `o`: its
+ *  source. Every other test of a streamed piece stays shut (it is never copied, grouped, flagged, broken or sized). */
+export function patchEditable(o, { on = false, level = null, off = false } = {}) {
+  return Boolean(on && level && !off && o && o.layer === 'stream' && o.stream === level && !o.isLight && !o.isEffect && !o.added);
+}
+/** A level's area's key in the project's edits (editor_state patchAreas). */
+export const areaKey = (level, actor) => `${level}|${actor}`;
+/** A rework area as the project has it: `area` (partsOf's) placed and sized by `edit` ({ centre, radius }), its brush's
+ *  box (what a volume chooser takes actors by) grown or shrunk about the centre by the same ratio, as the Build's copy
+ *  makes it (stream_copy.py area_pose: its own proportions kept); null where the project deletes it ({ deleted: true });
+ *  the area itself with no edit. An edited one says `edited`. */
+export function areaAs(area, edit) {
+  if (!edit) return area;
+  if (edit.deleted) return null;
+  const k = area.radius > 0 ? edit.radius / area.radius : 1;
+  const at = (v, i) => edit.centre[i] + k * (v - area.centre[i]);
+  const box = area.box ? { min: area.box.min.map(at), max: area.box.max.map(at) } : null;
+  return { ...area, centre: [...edit.centre], radius: edit.radius, box, edited: true };
+}
+/** A level's parts as the project has them (partsOf's): its areas placed, sized and deleted by `areas` (editor_state
+ *  patchAreas), the deleted ones in `areasGone`. */
+export function partsAs(parts, level, areas = new Map()) {
+  const kept = [], areasGone = [];
+  for (const a of parts.areas) {
+    const now = areaAs(a, areas.get(areaKey(level, a.actor)));
+    if (now) kept.push(now); else areasGone.push(a);
+  }
+  return { ...parts, areas: kept, areasGone };
+}
+/** Rules 1 and 2: the changes of a level's script that go with what the project deletes, each with why: one whose ops
+ *  name a part it deletes (its `names`: a destruction event's block) or whose chooser looks in an area it deletes (its
+ *  `areas`): [{ change, parts, areas }] (the short names). `gone`, `areasGone`: Sets of the short names deleted; `own`:
+ *  the level's record of the project's `patches` (a change it switches off, or its script off, needs nothing). A script
+ *  read as one tells no names. The compiler's twin: patch_edits.py needs. */
+export function needs(script, gone = new Set(), areasGone = new Set(), own = null) {
+  if (!script || script.whole || own?.script === false) return [];
+  const skip = new Set(own?.skip ?? []), lowered = s => new Set([...s].map(lower));
+  const g = lowered(gone), a = lowered(areasGone), out = [];
+  for (const change of script.changes ?? []) {
+    if (skip.has(change.id)) continue;
+    const parts = (change.names ?? []).filter(n => g.has(lower(n))), areas = (change.areas ?? []).filter(n => a.has(lower(n)));
+    if (parts.length || areas.length) out.push({ change, parts, areas });
+  }
+  return out;
+}
+/** Rule 3: the pieces of a level (partsNow's: `moved` and `gone` marked) that a rework cube covered as exported
+ *  (`before`) and none covers as the project has them (`after`): kept, neither ladders nor moved (the Build reworks a
+ *  moved piece's tiles itself). A cube covers a box that lies in it across (x and y, within a unit), as the compiler's
+ *  twin has it (patch_edits.py area_needed). */
+const holdsAcross = (b, c) => [0, 1].every(k => c.centre[k] - c.radius <= b[k] + 1 && b[k + 3] - 1 <= c.centre[k] + c.radius);
+export const areaNeeded = (pieces, before, after) => pieces.filter(p => p.box && p.kind !== 'ladder' && !p.moved && !p.gone
+  && before.some(c => holdsAcross(p.box, c)) && !after.some(c => holdsAcross(p.box, c)));
+/** The hints of the controls a Long War level's part refuses (the plan's section 7), one sentence each. */
+export const PATCH_HINTS = Object.freeze({
+  copy: 'A Long War level\'s part isn\'t copied: add your own from the Add panel',
+  mirror: 'Not mirrored: a Long War level\'s part is moved, turned or deleted, never mirrored',
+  size: 'a Long War level\'s part keeps its own size',
+  group: 'A Long War level\'s part isn\'t grouped: it stays a part of its level',
+  turnArea: 'A rework area isn\'t turned: the game reads it unturned',
+  change: 'A change has no place of its own: it acts where its choosers find their targets',
+});
+/** A need in words, for the list and the panel: "It acts on XComLevelActor_3, which the project deletes: it finds
+ *  nothing to act on there". */
+export function needWords(need) {
+  const why = [need.parts.length ? `it acts on ${joined(need.parts)}, which the project deletes` : '',
+               need.areas.length ? `it chooses by ${joined(need.areas.map(areaName))}, which the project deletes` : ''].filter(Boolean);
+  return `${sentence(why.join('; '))}: it finds nothing to act on, and the game logs a script warning as the level loads`;
+}

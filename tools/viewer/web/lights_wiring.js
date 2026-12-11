@@ -21,14 +21,14 @@
 // AREA_SHOWN, REACH_SHOWN) are plain exports at the top, before the factory: app.js reads the
 // switches from them as the page loads and its View options' handlers write them.
 import * as THREE from 'three';
-import { partCleared } from './clear_parts.js';
+import { partCleared, patchesDropped } from './clear_parts.js';
 import { PL, QUARTER } from './constants.js';
 import { copyText, field, plural, sentence, short, text } from './dom_words.js';
 import { onHub } from './edit_hub.js';
 import { areaBindings, areaShown, assigning, clearedParts, copySerial, data, derivedCopies, effectRoots,
          effectsOn, families, handleDefs, hintTimer, lightDrag, lightIndex, lighting, lightRadius, lightRoots,
          lightsDirty, lightsOn, lightsShown, lightsSinceBuild, nextCopySerial, pickedEffect, placing, reachKey, reachNow,
-         reachShown, roots, selected, setAreaBindings, setAssigning, setCopySerial, setDerivedCopies, setHandleDefs,
+         projectPatches, reachShown, roots, selected, setAreaBindings, setAssigning, setCopySerial, setDerivedCopies, setHandleDefs,
          setLastLightSync, setLightDrag, setLightsDirty, setLightsOn, setNormalLightsValue, setReachKey, setReachNow,
          setSoloOn, soloOn, spawnsOn, streamSet, volumesOn, zonesOn } from './editor_state.js';
 import { soundReach, VALUE_LIMITS } from './effects_rules.js';
@@ -37,6 +37,7 @@ import { effectiveConeDegrees, LIGHT_LIMITS, lightChange, MIXED, sharedLightValu
 import { boxInReach, boxLines, createSolo, emissionShape, HANDLE_COLOURS, lightHandles, makeHandle, makeMarker,
          nearestValue, paintMarker, recordNow, scaleMarker, SOLO_MAX, valuesOf } from './lights_view.js';
 import { isStream, optionsOf, recordOf } from './piece_records.js';
+import { levelOff } from './patch_rules.js';
 import { targetKey, uuid } from './project.js';
 
 // The Lights view's storage keys.
@@ -169,9 +170,11 @@ export function createLightsWiring({ $, actorPose, applyLighting, banner, baseMa
       const o = root.userData.source;
       root.visible = !root.userData.deleted && !root.userData.derivedGone && (o.role !== 'area' || areaShown)
         && (!isStream(o) || streamSet.has(o.stream)) && (!play || root.userData.source.added || reachesPlay(root))
-        && !takenByClear(root);
+        && !takenByClear(root) && !patchLightOff(o);
     }
   }
+  // A light of a Long War level the variant streams none of (the patch levels plan, rule 5: its clear, or its tick)
+  const patchLightOff = o => isStream(o) && data?.streams?.[o.stream]?.kind === 'lwr' && levelOff(o.stream, projectPatches, patchesDropped(clearedParts));
   // Whether a clear has taken the map's light at `root` (the Build's clear_level): with the pieces, a patch level's light
   // and a glowing piece's area light; with the lights, a light the editor only shows (it deletes the others by records);
   // never the sun, moon or sky light, nor one standing outside the play area of a part that kept the outside.

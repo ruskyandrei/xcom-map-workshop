@@ -36,7 +36,8 @@ import { recordName } from './effects_rules.js';
 import { makeEffectMarker } from './effects_view.js';
 import { actorMatrix, placedPose } from './gizmo.js';
 import { makeMarker, paintMarker, valuesOf } from './lights_view.js';
-import { fromOf, MADE_KINDS, optionsOf, stateOfRoot } from './piece_records.js';
+import { fromOf, isStream, MADE_KINDS, optionsOf, stateOfRoot } from './piece_records.js';
+import { PATCH_HINTS } from './patch_rules.js';
 import { collectPieces } from './pieces.js';
 import { buildingKey, groupKey, memberKey, pruneGroups, targetKey, uuid } from './project.js';
 import { droppedAcross, stepped, stepsOf } from './snap_steps.js';
@@ -65,7 +66,7 @@ export function createClipboard({ $, actorPose, addedEffect, addedLight, addedOb
   function snapshot(selection = gizmo.selection(), own = ownSet) {
     let list = selection.filter(r => !r.userData.deleted && !r.userData.volume && (r.userData.light ? !lightViewOnly(r.userData.source)
       : r.userData.effect ? !effectViewOnly(r.userData.source, 'copy') && !r.userData.derivedGone
-      : !r.userData.source.hidden && !r.userData.source.environment));
+      : !r.userData.source.hidden && !r.userData.source.environment && !isStream(r.userData.source)));
     // an effect its piece carries, copied with the piece: the piece's copy carries a copy of it (the Build's carrying),
     // so it isn't copied a second time (effects and sounds plan, Part C)
     list = list.filter(r => !(r.userData.effect && effectFollows(r) && list.includes(ownerRoot(r.userData.source.carriedBy))));
@@ -590,7 +591,8 @@ export function createClipboard({ $, actorPose, addedEffect, addedLight, addedOb
     if (placing) return null;
     if (volumesOn) return boxCopyBegin();
     const clip = snapshot();
-    if (!clip) return null;
+    // (a Long War level's part, in the Patches view: not copied, the drag moves it)
+    if (!clip) { if (gizmo.selection().some(r => isStream(r.userData.source))) flashHint(PATCH_HINTS.copy); return null; }
     const stand = new THREE.Group(), here = new THREE.Matrix4();
     stand.add(previewGroup(clip.entries, null, here));
     addBoxOutlines(stand, clip);

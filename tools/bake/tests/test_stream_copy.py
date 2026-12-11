@@ -67,6 +67,84 @@ class StreamCopy(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d, self.assertRaises(ValueError):
             stream_copy.make(PATCH, Path(d) / 'x.upk', ['XComLadder_999'])
 
+    def test_rework_areas_placed_and_sized_read_back_as_asked(self):
+        # the patch levels plan, D3: an area sized down about its centre and one moved seven tiles south (EXP-136's G5
+        # pair, which the game played) read back (volume_sphere) as asked; the brush box a chooser tests scales about
+        # the centre as the editor draws it; nothing else of the level changes
+        p = lighting.Package(PATCH)
+        sized, moved = 'XComRebuildWorldDataVolume_7', 'XComRebuildWorldDataVolume_9'
+        c7, r7 = native_copy.volume_sphere(p, p.by_name[PL + sized])
+        c9, r9 = native_copy.volume_sphere(p, p.by_name[PL + moved])
+        areas = [dict(actor=sized, centre=list(c7), radius=190.0), dict(actor=moved, centre=[c9[0], c9[1] - 672, c9[2]], radius=r9)]
+        with tempfile.TemporaryDirectory() as d:
+            dst = Path(d) / 'patch_bar_URB_Bar_Test_1234.upk'
+            report = stream_copy.make(PATCH, dst, [], areas=areas)
+            q = lighting.Package(dst)
+            self.assertEqual(native_copy.level_actors(q), native_copy.level_actors(p))
+            for a in areas:
+                c, r = native_copy.volume_sphere(q, q.by_name[PL + a['actor']])
+                self.assertAlmostEqual(r, a['radius'], delta=1.0)
+                self.assertTrue(all(abs(c[k] - a['centre'][k]) <= 1.0 for k in range(3)), (a, c))
+            self.assertEqual([r['actor'] for r in report['areas']], [sized, moved])
+            self.assertAlmostEqual(report['areas'][0]['readBack']['radius'], 190.0, delta=1.0)
+            # the sized area's brush box: its centre's offsets times 190 / its own reach
+            i = p.by_name[PL + sized]
+            if not any(p.own(i, 'Rotation', [0, 0, 0])):
+                k = 190.0 / r7
+                lo0, hi0 = native_copy.brush_box(p, i)
+                lo1, hi1 = native_copy.brush_box(q, q.by_name[PL + sized])
+                for j in range(3):
+                    self.assertAlmostEqual(lo1[j], c7[j] + k * (lo0[j] - c7[j]), delta=0.5)
+                    self.assertAlmostEqual(hi1[j], c7[j] + k * (hi0[j] - c7[j]), delta=0.5)
+            # the moved one keeps its scale: only its Location is written
+            self.assertEqual(q.own(q.by_name[PL + moved], 'DrawScale3D'), p.own(p.by_name[PL + moved], 'DrawScale3D'))
+            # an actor that is no rework area, and an area both placed and taken out, are refused
+            with self.assertRaises(ValueError):
+                stream_copy.make(PATCH, Path(d) / 'x.upk', [], areas=[dict(actor='XComLevelActor_3', centre=[0, 0, 0], radius=96)])
+            with self.assertRaises(ValueError):
+                stream_copy.make(PATCH, Path(d) / 'y.upk', [moved], areas=areas[1:])
+
+    def test_a_block_and_a_ladder_moved_in_place_keep_every_reference_of_the_script(self):
+        # the patch levels plan, D3 (EXP-136's G1 and G4): the dumpster block the script names moved four tiles south and
+        # a hidden ladder one tile along its wall, in place: every object the script points at reads the same, and the
+        # block's tiles are rebuilt where it stood and seeded where it stands (tile_boxes)
+        p = lighting.Package(PATCH)
+        at = {n: p.own(p.by_name[PL + n], 'Location', [0.0, 0.0, 0.0]) for n in ('XComLevelActor_3', 'XComLadder_15')}
+        moves = [dict(actor='XComLevelActor_3', location=[at['XComLevelActor_3'][0], at['XComLevelActor_3'][1] - 384,
+                                                          at['XComLevelActor_3'][2]], rotation=[0, 0, 0]),
+                 dict(actor='XComLadder_15', location=[at['XComLadder_15'][0] + 96, at['XComLadder_15'][1], at['XComLadder_15'][2]],
+                      rotation=list(p.own(p.by_name[PL + 'XComLadder_15'], 'Rotation') or [0, 0, 0]))]
+        with tempfile.TemporaryDirectory() as d:
+            dst = Path(d) / 'patch_bar_URB_Bar_Test_1234.upk'
+            report = stream_copy.make(PATCH, dst, [], moves)
+            q = lighting.Package(dst)
+            self.assertEqual([q.name(i) for i in range(1, len(q.exports) + 1)], [p.name(i) for i in range(1, len(p.exports) + 1)])
+            self.assertEqual(native_copy.level_actors(q), native_copy.level_actors(p))
+            for m in moves:
+                self.assertEqual([round(v, 3) for v in q.own(q.by_name[PL + m['actor']], 'Location')], [round(v, 3) for v in m['location']])
+            named = 0
+            for i in range(1, len(p.exports) + 1):
+                if p.cls(i).startswith('SeqVar_Object'):
+                    self.assertEqual(q.own(i, 'ObjValue'), p.own(i, 'ObjValue'))
+                if p.cls(i).startswith('SeqAct'):
+                    self.assertEqual(q.own(i, 'TargetActor'), p.own(i, 'TargetActor'))
+                    named += p.own(i, 'TargetActor') == p.by_name[PL + 'XComLevelActor_3']
+            self.assertGreaterEqual(named, 1)       # (the change that gives the dumpster its destroy event names it)
+            self.assertEqual([m['actor'] for m in report['moved']], ['XComLevelActor_3', 'XComLadder_15'])
+        boxes = {b['actor']: b for b in stream_copy.tile_boxes(PATCH, moves[:1])}
+        b = boxes['XComLevelActor_3']
+        self.assertEqual([round(b['new'][k] - b['old'][k], 2) for k in range(6)], [0, 0, -384, -384, 0, 0])
+
+    def test_a_deleted_block_gives_its_old_tiles_to_rebuild(self):
+        # the patch levels plan, D3: a hidden actor of a patch level with a mesh that touches the tiles, deleted, gives its
+        # old box (the tiles rebuilt without it); a rework area deleted gives none (it has no mesh)
+        p = lighting.Package(PATCH)
+        i = p.by_name[PL + 'XComLevelActor_3']
+        rows = stream_copy.tile_boxes(PATCH, [], [], ['XComLevelActor_3', 'XComRebuildWorldDataVolume_0'])
+        self.assertEqual([(r['actor'], r['new']) for r in rows], [('XComLevelActor_3', None)])
+        at = native_copy.placed_pose(p, i)
+        self.assertEqual(rows[0]['old'], native_copy.piece_box(p, i, list(at[0]), list(at[1])))
+
 
 # the bomb stream LWR gives Slaughterhouse, Boulevard, Fast Food and Street Hurricane (mission types plan, Part E)
 BOMB, NO_BOMB = labpaths.test_file('XCOM_BOMB_STREAM_UPK', labpaths.lwr_cooked('URB_Slaughterhouse_Stream.upk'),

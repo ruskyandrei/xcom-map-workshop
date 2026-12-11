@@ -1183,13 +1183,28 @@ class Launch(unittest.TestCase):
         # patch_hide_randomized_objects, the package's own patch streamed in their place, as its Build's records have it
         lines = [b'[XComGame.XComMapManager]', record('bar'), b'']
         _, (_, new) = installs.plan_record(lines, 'URB_Bar', 'URB_Bar_x', streams=['patch_urb_bar_x'], note='a test',
-                                           drop_patches=True)
+                                           drops=dict(dropPatches=True))
         self.assertEqual(dep.slot_streams(new), ['CIN_DropshipIntros', 'patch_urb_bar_x'])
         m = dict(variant='URB_Bar_x', source=dict(map='URB_Bar'), streams=[], dropPatches=True)
         found, _, _, own = installs.build_record(m, lines)
         self.assertEqual((dep.slot_streams(found), own), (['CIN_DropshipIntros'], False))
         _, (_, kept) = installs.plan_record(lines, 'URB_Bar', 'URB_Bar_x', note='a test')
         self.assertIn('patch_bar', dep.slot_streams(kept))
+
+    def test_a_record_made_from_the_games_streams_none_of_the_levels_its_project_switches_off(self):
+        # the patch levels plan, Part D: a manifest's dropStreams names the levels its records stream none of; the
+        # others stay in their order, numbered with no gap (T-08); dropPatches wins; an old build drops nothing
+        lines = [b'[XComGame.XComMapManager]', record('bar'), b'']
+        m = dict(variant='URB_Bar_x', source=dict(map='URB_Bar'), streams=['patch_urb_bar_x'], dropStreams=['patch_bar'])
+        _, (_, new) = installs.plan_record(lines, 'URB_Bar', 'URB_Bar_x', streams=m['streams'], note='a test', drops=m)
+        self.assertEqual(dep.slot_streams(new), ['CIN_DropshipIntros', 'patch_hide_randomized_objects', 'patch_urb_bar_x'])
+        self.assertEqual(sorted(dep.stream_slots(new)), [0, 1, 2])
+        found, _, _, own = installs.build_record(dict(m, streams=[]), lines)
+        self.assertEqual((dep.slot_streams(found), own), (['CIN_DropshipIntros', 'patch_hide_randomized_objects'], False))
+        _, (_, both) = installs.plan_record(lines, 'URB_Bar', 'URB_Bar_x', note='a test', drops=dict(m, dropPatches=True))
+        self.assertEqual(dep.slot_streams(both), ['CIN_DropshipIntros'])
+        _, (_, old) = installs.plan_record(lines, 'URB_Bar', 'URB_Bar_x', note='a test', drops=dict(variant='URB_Bar_x'))
+        self.assertEqual(dep.slot_streams(old), dep.slot_streams(record('bar')))
 
     def test_the_base_map_is_found_whatever_the_case_of_its_name(self):
         # the farm's file is CsmallScout_Farm.upk and its records name CSmallScout_Farm: the game matches names whatever

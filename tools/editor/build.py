@@ -608,7 +608,7 @@ def mission_level(name):
 
 
 def config_lines(maps, lz, minimods, base, variant, patch, display, intros=None, zones=None, missions_list=None,
-                 drop_patches=False, time_of_day=None, leave_out=()):
+                 drop_patches=False, time_of_day=None, leave_out=(), drop_streams=()):
     """The variant's config lines from the game install's (lists of lines): one DefaultMaps.ini record per record of
     the base map (its missions), each under the variant's name and out of rotation, streaming `patch` unless it is
     None and the variant's own intro copies in place of the originals (`intros`, {original: copy}); landing zones and
@@ -628,7 +628,9 @@ def config_lines(maps, lz, minimods, base, variant, patch, display, intros=None,
     alone, an added kind's made from the base map's abduction record (missions.added_record); then the result says
     missionsFromProject. drop_patches (a cleared map, KNOWN-BUGS.md KB-23, or the patch levels' part of a clear, KB-39):
     each record streams none of LWR's patch
-    levels (mapsini.drop_patches), and the result lists those it took out in droppedStreams. time_of_day (the project's
+    levels (mapsini.drop_patches), and the result lists those it took out in droppedStreams; drop_streams (the
+    patch levels the project switches off, the native edit's dropStreams: the patch levels plan, Part D), without
+    drop_patches: each record streams none of those (mapsini.drop_streams), listed the same. time_of_day (the project's
     time of day: the compiler's report `sun`, eMissionTime_Day or eMissionTime_Night): each record's TimeOfDay (every
     record of the game's has one), which a campaign draws the map for missions of that time by; the result then says
     timeOfDay. leave_out (the fixes batch plan, C1): levels of the template an added kind's record streams none of
@@ -685,8 +687,8 @@ def config_lines(maps, lz, minimods, base, variant, patch, display, intros=None,
                 record = mapsini.set_field(record, 'bInRotation', 'False', quoted=False)
             if time_of_day and mapsini.unquoted(record, 'TimeOfDay') is not None:
                 record = mapsini.set_field(record, 'TimeOfDay', time_of_day, quoted=False)
-            if drop_patches:
-                record, gone = mapsini.drop_patches(record)
+            if drop_patches or drop_streams:
+                record, gone = mapsini.drop_for(record, dict(dropPatches=drop_patches, dropStreams=list(drop_streams)))
                 dropped += [s for s in gone if s not in dropped]
             for original, copy in (intros or {}).items():
                 record = record.replace('MapName="%s"' % original, 'MapName="%s"' % copy)
@@ -727,7 +729,7 @@ def config_lines(maps, lz, minimods, base, variant, patch, display, intros=None,
                                            if rule.search(l) and not l.lstrip().startswith(';')]
     return dict(maps=records, missions=missions, recordMissions=stands, matchedNames=matched, streamSlots=slots,
                 landingZones=zones, miniMods=rules, **({'missionsFromProject': True} if isinstance(missions_list, list) else {}),
-                **({'droppedStreams': dropped} if drop_patches else {}),
+                **({'droppedStreams': dropped} if drop_patches or drop_streams else {}),
                 **({'leftOutStreams': left_out} if left_out else {}),
                 **({'timeOfDay': time_of_day} if time_of_day else {}),
                 **({'landingZonesFromProject': True, 'landingZoneIds': ids} if own is not None and lz is not None else {}))
@@ -806,8 +808,9 @@ def readme(m):
         'DefaultMaps.ini, in the [XComGame.XComMapManager] list (out of rotation%s%s)%s:'
         % ('; streams %s in slot %s' % (m['patch'], ' or '.join(map(str, slots))) if m['patch'] else '',
            ''.join('; streams %s in place of %s' % (i['copy'], i['stream']) for i in intros)
-           + ('; streams none of %s, the patch levels Long War made for the map the project clears'
-              % ', '.join(c['droppedStreams']) if c.get('droppedStreams') else '')
+           + ('; streams none of %s, the patch levels Long War made for the map %s'
+              % (', '.join(c['droppedStreams']), 'the project clears' if m.get('dropPatches') else 'that the project switches off')
+              if c.get('droppedStreams') else '')
            + ('; the added missions stream none of %s, which holds nothing the battle needs' % ', '.join(c['leftOutStreams'])
               if c.get('leftOutStreams') else ''),
            ('; one record for each mission the project is for (%s): keep the ones you want' % ', '.join(c['missions'])
@@ -1349,7 +1352,7 @@ class Build:
         # a mission's objects moved in their streams (mission types plan, Part E): moved in place in the variant's
         # copies of the streams (stream_copies), and the base map's tiles under a moved solid piece rebuilt
         self.stream_moves = self.native.get('streamMoves') or {}
-        if self.stream_moves or self.native.get('streamAdds') or self.deleted_arrays():
+        if self.stream_moves or self.native.get('streamAdds') or self.deleted_arrays() or self.deleted_patch_parts():
             self.native['streamTiles'] = self.stream_tile_boxes()
         self.stream_tiles = bool(self.native.get('streamTiles'))
         # a clear of the triggers takes what only speaks in the map's own level by the talk rule (the fixes batch plan,
@@ -1422,7 +1425,7 @@ class Build:
         drop_untried asks again after it drops copies."""
         return bool(self.natives or self.native['hides'] or self.hidden_pieces or self.has_patch or self.has_lights
                     or self.resizes or self.any_buildings or self.cleared or self.landing_zones is not None
-                    or self.native.get('dropPatches')
+                    or self.native.get('dropPatches') or self.native.get('dropStreams') or self.native.get('streamAreas')
                     or self.stream_moves or self.native.get('streamHides') or self.native.get('streamValues')
                     or self.native.get('streamAdds') or self.native.get('streamWaves') or self.flags_edit or self.effects_edit
                     or self.states_edit or self.marks_edit or self.spawn_rules or self.map_info or self.missions_listed is not None or pictures.named(self.doc)
@@ -1446,6 +1449,7 @@ class Build:
         names += [self.copy_name(s) for s in intro_streams(records, self.own())]
         streams = set(self.native.get('streamHides') or {}) | set(self.native.get('streamMoves') or {}) | set(self.talk_clears()) \
             | set(self.native.get('streamValues') or {}) | set(self.native.get('streamAdds') or {}) \
+            | set(self.native.get('streamAreas') or {}) \
             | set(self.native.get('streamWaves') or {}) | set(self.library_streams(records))
         names += [self.copy_name(s) for s in sorted(streams)]
         return list(dict.fromkeys(names))
@@ -2180,7 +2184,9 @@ class Build:
         import stream_copy
         out = []
         adds = self.native.get('streamAdds') or {}
-        hides = self.deleted_arrays()
+        hides = dict(self.deleted_arrays())
+        for level, names in self.deleted_patch_parts().items():
+            hides[level] = sorted(set(hides.get(level) or []) | set(names))
         # an added kind's donor level that none of the base map's records streams (the EXALT missions plan, Part E):
         # its objects' old places are on the donor's own map, so nothing of this map is rebuilt there
         own = {s for r in base_records(self.maps_lines(), self.map) for s in mapsini.slot_streams(r)}
@@ -2214,6 +2220,25 @@ class Build:
             if found:
                 out[stream] = found
         return out
+
+    def deleted_patch_parts(self):
+        """{level: [actor]}: the parts of Long War's patch levels the project deletes by records of its own (the native
+        edit's streamHides of a level of kind `lwr` that one of the project's overrides deletes: the patch levels plan,
+        D4), whose tiles the base map rebuilds without them (stream_copy.tile_boxes: those with a mesh that touches the
+        tiles). The helpers the compiler takes out by itself (a ladder's, a cover block's) are left to their level's
+        areas, as before."""
+        levels = {k for k, v in ((self.scene or {}).get('streams') or {}).items() if isinstance(v, dict) and v.get('kind') == 'lwr'}
+        hidden = {k: set(v) for k, v in (self.native.get('streamHides') or {}).items() if k in levels}
+        out = {}
+        for rec in self.doc.get('overrides') or []:
+            t = rec.get('target') if isinstance(rec, dict) else None
+            if not (isinstance(t, dict) and rec.get('deleted') is True and t.get('level') == 'stream'
+                    and t.get('package') in hidden and isinstance(t.get('actor'), str)):
+                continue
+            name = t['actor'].rsplit('.', 1)[-1]
+            if name in hidden[t['package']]:
+                out.setdefault(t['package'], []).append(name)
+        return {k: sorted(set(v)) for k, v in sorted(out.items())}
 
     def talk_plan(self):
         """The talk rule over the base map and every level loaded with it (kismet_talk.read_world: the map's own level,
@@ -2266,6 +2291,7 @@ class Build:
         hides, moves = self.native.get('streamHides') or {}, dict(self.native.get('streamMoves') or {})
         values, adds = self.native.get('streamValues') or {}, self.native.get('streamAdds') or {}
         waves = self.native.get('streamWaves') or {}
+        areas = self.native.get('streamAreas') or {}
         clears = self.talk_clears()
         for stream, plan in clears.items():
             # (an evac's trigger volume the clear takes out goes, rather than following its landing: B1)
@@ -2274,9 +2300,10 @@ class Build:
                 self.echo('note: %s: %s taken out by the clear of the triggers, not moved' % (
                     stream, ', '.join(sorted(gone & {m['actor'] for m in moves[stream]}))))
                 moves[stream] = [m for m in moves[stream] if m['actor'] not in gone]
-        for stream in sorted(set(hides) | set(moves) | set(clears) | set(values) | set(adds) | set(waves)):
+        for stream in sorted(set(hides) | set(moves) | set(clears) | set(values) | set(adds) | set(waves) | set(areas)):
             src = self.stream_file(stream)
             copy = self.copy_name(stream)
+            self.same_level(stream, src)
             extra = []
             if moves.get(stream):
                 listed = self.work / ('stream-moves-%s.json' % stream)
@@ -2286,7 +2313,9 @@ class Build:
                 extra = ['--moves', listed]
             # a mission level's values and added arrays (the EXALT missions plan, Part F), its added drop-in points and
             # the wave sets whose points the project gives (the EXALT stages plan, Part D)
-            for key, rows in (('values', values.get(stream)), ('adds', adds.get(stream)), ('waves', waves.get(stream))):
+            # (and a patch level's rework areas placed and sized: the patch levels plan, D3)
+            for key, rows in (('values', values.get(stream)), ('adds', adds.get(stream)), ('waves', waves.get(stream)),
+                              ('areas', areas.get(stream))):
                 if rows:
                     listed = self.work / ('stream-%s-%s.json' % (key, stream))
                     listed.write_text(json.dumps(rows, indent=1) + '\n', encoding='utf-8', newline='\n')
@@ -2306,11 +2335,29 @@ class Build:
             if not (cooked_dir / ('%s.upk' % copy)).is_file():
                 raise BuildError('stream_copy.py made no %s' % copy)
             copies[stream] = copy
+        # the changes of a patch level's script that go with a part the project deletes (the compiler's streamScripts,
+        # rules 1 and 2): Part E writes them into the copy; until then each stays in it, where it finds nothing
+        for stream, script in sorted((self.native.get('streamScripts') or {}).items()):
+            skipped = [s['id'] for s in (script or {}).get('skip') or []]
+            if skipped and stream in copies:
+                self.echo('note: %s: %s left in the copy, where %s on a part the project deletes and the game logs a '
+                          'script warning as the level loads' % (stream, ', '.join(skipped), 'it acts' if len(skipped) == 1 else 'they act'))
         if copies:
             self.stage('streams', copies=copies, hidden=hides, **({'moved': {s: len(v) for s, v in moves.items()}} if moves else {}),
+                       **({'areas': {s: len(v) for s, v in areas.items()}} if areas else {}),
                        **({'tiles': len(self.native.get('streamTiles') or [])} if moves else {}),
                        **({'cleared': {s: kismet_talk.counts(v) for s, v in clears.items()}} if clears else {}))
         return copies
+
+    def same_level(self, stream, src):
+        """A warning where the install's file of a level the Build copies is not the one the export read (export 59's
+        streams[].sha256; the patch levels plan, section 9): a project carried to another install edits the level its
+        export read, and an actor or a change the file lacks fails its copy by name."""
+        want = (((self.scene or {}).get('streams') or {}).get(stream) or {}).get('sha256')
+        if want and sha256(src) != want:
+            self.echo('warning: %s in the game install is not the file the map\'s export read (SHA-256 %s..., the export '
+                      'read %s...): the edits of it are made on the install\'s file; export the map again to see that one'
+                      % (stream, sha256(src)[:12], want[:12]))
 
     def library_stream_copies(self, cooked_dir, records, replaced):
         """The streams of an imported base's records that the install lacks (library_streams) and no other copy
@@ -2471,10 +2518,11 @@ class Build:
                              patch, display, intros=replace, missions_list=listed,
                              zones=(self.native.get('landingZones') or {}).get('zones') if 'landingZones' in self.native else None,
                              drop_patches=bool(self.native.get('dropPatches')), time_of_day=self.time_of_day,
-                             leave_out=leave)
+                             leave_out=leave, drop_streams=self.native.get('dropStreams') or ())
         if lines.get('droppedStreams'):
-            self.echo('records: stream none of the map\'s patch levels (its pieces or its patch levels cleared): %s'
-                      % ', '.join(lines['droppedStreams']))
+            self.echo('records: stream none of %s: %s' % (
+                'the map\'s patch levels (its pieces or its patch levels cleared)' if self.native.get('dropPatches')
+                else 'the patch levels the project switches off', ', '.join(lines['droppedStreams'])))
         if lines.get('leftOutStreams'):
             self.echo('records: the added missions stream none of %s, which holds nothing the battle needs'
                       % ', '.join(lines['leftOutStreams']))
@@ -2520,6 +2568,10 @@ class Build:
                  # a cleared map: its records stream none of LWR's patch levels (config.droppedStreams names them), and
                  # a record an install makes from the game's own (installs.plan_record) leaves them out too
                  **({'dropPatches': True} if self.native.get('dropPatches') else {}),
+                 # the patch levels the project switches off (the patch levels plan, Part D): its records stream none of
+                 # them, and a record an install makes from the game's own leaves them out too (mapsini.drop_for)
+                 **({'dropStreams': list(self.native['dropStreams'])}
+                    if self.native.get('dropStreams') and not self.native.get('dropPatches') else {}),
                  intros=[dict(stream=s, copy=c) for s, c in intros.items()], replaceStreams=replace,
                  streamCopies=[dict(stream=s, copy=c, hidden=(self.native.get('streamHides') or {}).get(s) or [],
                                     # (less what the clear takes out rather than moves: stream_copies)
@@ -2531,6 +2583,9 @@ class Build:
                                        if (self.native.get('streamValues') or {}).get(s) else {}),
                                     **({'added': [a['name'] for a in (self.native.get('streamAdds') or {})[s]]}
                                        if (self.native.get('streamAdds') or {}).get(s) else {}),
+                                    # a patch level's rework areas placed and sized (the patch levels plan, D3)
+                                    **({'areas': [a['actor'] for a in (self.native.get('streamAreas') or {})[s]]}
+                                       if (self.native.get('streamAreas') or {}).get(s) else {}),
                                     # the wave sets whose points it rewrote, and how many points each got
                                     **({'waves': [dict(system=w['system'], set=w['set'], points=len(w['points']))
                                                   for w in (self.native.get('streamWaves') or {})[s]]}

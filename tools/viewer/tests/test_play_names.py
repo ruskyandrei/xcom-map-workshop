@@ -69,6 +69,11 @@ class Names(unittest.TestCase):
         self.assertEqual(out['config']['landingZones'], ['LZArray=(MapName="Map_Play",StartLoc=(X=1,Y=2,Z=3))'])
         self.assertEqual(m['variant'], 'Map')                   # the build's own manifest is left as it was
         self.assertEqual(m['config']['maps'], [line])
+        # (the patch levels plan, Part D) the levels the build's records stream none of are the game's, named as the
+        # game has them: the play's record made from the install's own (installs.plan_record) leaves them out alike
+        out = play_names.manifest(dict(m, dropStreams=['patch_bar']), names)
+        self.assertEqual(out['dropStreams'], ['patch_bar'])
+        self.assertEqual(mapsini.drop_for(record('bar'), out)[1], ['patch_bar'])
 
     def test_each_package_gets_the_suffix(self):
         with tempfile.TemporaryDirectory() as d:

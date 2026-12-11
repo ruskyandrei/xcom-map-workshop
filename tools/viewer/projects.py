@@ -21,6 +21,7 @@ is refused with a clear message.
 from datetime import datetime, timezone
 import itertools
 import json
+import math
 import os
 from pathlib import Path
 import re
@@ -45,10 +46,12 @@ SCHEMA = 'xcom-map-workshop/project'
 # height}; the invisible ladder plan); 16: a mission level's objects edited further (the EXALT missions plan); 17: a
 # reinforcement point added to one of an EXALT level's wave sets (an added record of kind `dropIn` with its `stage`
 # {system, set}; the EXALT stages plan); 18: a landing zone's `mission` a list of the mission levels that land at it,
-# beside its other marks (a string naming one level, before; the Skyranger place plan, E1). 1 to 17 are read too, and
-# saved as 18.
-SCHEMA_VERSION = 18
-READ_VERSIONS = (1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18)
+# beside its other marks (a string naming one level, before; the Skyranger place plan, E1); 19: Long War's patch levels
+# switched and their parts edited (`patches`: {level: {off?, script?, skip?}}, valid_patches; an override of a level's
+# rework area, `area`: {centre, radius}, valid_area; the patch levels plan, Part D). 1 to 18 are read too, and saved as
+# 19.
+SCHEMA_VERSION = 19
+READ_VERSIONS = (1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19)
 # the parts a clear marks (the compiler's mission_edits.CLEAR_PARTS; the page's clear_parts.js CLEAR_PARTS)
 CLEAR_PARTS = ('pieces', 'lights', 'effects', 'triggers', 'patches')
 MAX_BYTES = 32 << 20
@@ -119,6 +122,52 @@ def shape_problem(document):
     revision = document.get('revision', 0)
     if not isinstance(revision, int) or isinstance(revision, bool) or revision < 0: return 'its revision is not a whole number'
     return None
+
+
+# Long War's patch levels as a project switches them (schema 19; the patch levels plan, Part D): {level: {off?: true,
+# script?: false, skip?: [change id]}}, only the levels the project changes. The page's project.js validPatches,
+# validPatchRecord and validArea are the twins: tests/project_patches_cases.json holds the cases both pass.
+LEVEL_NAME = re.compile(r'[A-Za-z][A-Za-z0-9_]{0,63}')
+OP_NAME = re.compile(r'[A-Za-z][A-Za-z0-9_]{0,127}')
+PATCH_KEYS = ('off', 'script', 'skip')
+AREA_RADIUS_MAX = 65536
+
+
+def patch_problem(name, record):
+    """What keeps one level's record of a project's `patches` from being read, in words, or None: its name a package's,
+    its record {off?: true, script?: false, skip?: [change ids]} with at least one of them, skip's ids distinct."""
+    if not isinstance(name, str) or not LEVEL_NAME.fullmatch(name):
+        return 'its level %s is not a package\'s name' % json.dumps(name)[:80]
+    if not isinstance(record, dict) or not record:
+        return '%s\'s record must be {"off": true}, {"script": false} or {"skip": [...]}' % name
+    extra = sorted(set(record) - set(PATCH_KEYS))
+    if extra:
+        return '%s\'s record has %s, which is none of off, script and skip' % (name, ', '.join(extra))
+    if 'off' in record and record['off'] is not True:
+        return '%s\'s off must be true (a level on is not named)' % name
+    if 'script' in record and record['script'] is not False:
+        return '%s\'s script must be false (a script on is not named)' % name
+    skip = record.get('skip')
+    if 'skip' in record and not (isinstance(skip, list) and skip and all(isinstance(s, str) and OP_NAME.fullmatch(s) for s in skip)
+                                 and len(set(skip)) == len(skip)):
+        return '%s\'s skip must be a list of the changes\' ids, each once' % name
+    return None
+
+
+def valid_patches(value):
+    """Whether a project's `patches` has the shape the server takes (patch_problem for each level): absent or null, or
+    a record of levels."""
+    return value is None or (isinstance(value, dict) and all(patch_problem(k, v) is None for k, v in value.items()))
+
+
+def valid_area(value):
+    """Whether an override's `area` (a Long War patch level's rework area as the project has it, schema 19) is {centre:
+    [x, y, z], radius}: three finite numbers and a reach over 0 and at most AREA_RADIUS_MAX."""
+    def number(v):
+        return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+    return (isinstance(value, dict) and set(value) == {'centre', 'radius'} and isinstance(value['centre'], list)
+            and len(value['centre']) == 3 and all(number(v) for v in value['centre']) and number(value['radius'])
+            and 0 < value['radius'] <= AREA_RADIUS_MAX)
 
 
 def validate(document, project_id):
@@ -199,6 +248,13 @@ def validate(document, project_id):
     listed = document.get('missions', [])
     if not isinstance(listed, list) or not all(isinstance(item, dict) for item in listed):
         raise ProjectError(422, '"missions" must be a list of records.')
+    # Long War's patch levels switched (schema 19; the patch levels plan, Part D): optional, each level's record of its
+    # shape (patch_problem); the compiler checks the levels and changes against the map's export.
+    patches = document.get('patches')
+    if not valid_patches(patches):
+        problem = next((patch_problem(k, v) for k, v in patches.items() if patch_problem(k, v)), None) if isinstance(patches, dict) else None
+        raise ProjectError(422, '"patches" must be Long War\'s patch levels the project switches, each {off, script, skip}'
+                                + (': %s.' % problem if problem else '.'))
     # Its map picture (LWR map packs plan, 4.3; pictures.py keeps the file): optional, named by the file's SHA-256.
     picture = document.get('picture')
     if picture is not None and not (isinstance(picture, dict) and set(picture) == {'sha256'}

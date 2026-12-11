@@ -209,6 +209,14 @@ assert.deepEqual(reworkedBy(areas, [20, 20, 0]).map(a => a.actor), ['V_0']);
 assert.deepEqual(reworkedBy(areas, [22, 22, 4]).map(a => a.actor), ['V_0']);        // (its far edge's tiles too)
 assert.deepEqual(reworkedBy(areas, [23, 20, 0]), []);
 assert.deepEqual(reworkedBy(areas, [20, 20, 5]), []);
+// a Long War level's area as the project has it (the patch levels plan, D5): moved and sized, deleted, or its level off;
+// a mission level's areas never take a patch area's edit
+const ownArea = { centre: [-1001 + 96 * 30.5, -2001 + 96 * 30.5, -65 + 100], radius: 40 };
+const edited = reworkAreas(streamed, corner, { area: (stream, actor) => (actor === 'V_0' || actor === 'V_1' ? ownArea : null) });
+assert.deepEqual(edited.map(a => [a.actor, a.lo, a.hi]), [['V_0', [30, 30, 0], [30, 30, 2]], ['V_1', [39, 39, -1], [40, 40, 0]]]);
+assert.deepEqual(reworkedBy(edited, [20, 20, 0]), []);           // (the mark's warning goes with its area)
+assert.deepEqual(reworkAreas(streamed, corner, { area: () => ({ deleted: true }) }).map(a => a.actor), ['V_1']);
+assert.deepEqual(reworkAreas(streamed, corner, { off: s => s === 'patch_map' || s === 'Map_CNH' }).map(a => a.actor), ['V_1']);
 // the words: the panel's, the tooltip's, several marks', a mission's stream's, none
 const hit = reworkedBy(areas, [20, 20, 0]);
 assert.equal(reworkWords(hit), "Long War's patch_map reworks this tile at every battle's start, and the game never writes diagonal "

@@ -49,10 +49,17 @@ The EXALT stages plan (private/plans/todo/exalt-stages-plan.md, Part D) adds:
 A copy with moves, adds or rewritten waves is the variant's alone, so its Switch String entries naming `base` name
 `variant` (the mission levels read so far have none).
 
+The patch levels plan (private/plans/todo/patch-levels-plan.md, Part D) copies Long War's patch levels the same way:
+its pieces and ladders moved (`--moves`) and deleted (`--hide`), each set in place so every reference of the level's
+script holds; and `--areas`: a JSON list of {actor, centre, radius}, each rework area (an XComRebuildWorldDataVolume)
+given the sphere the battle reads about that centre with that radius (area_pose: its Location, and its DrawScale3D
+times the ratio of the reach asked to its own, its proportions and turn kept), read back with
+native_copy.volume_sphere. A deleted part that touches the tiles gives tile_boxes its old box, as a deleted array does.
+
   python -B tools/bake/stream_copy.py <stream.upk> <copy.upk> [--hide XComLadder_11 ...] [--moves moves.json]
                                       [--base <map> --variant <variant>] [--clear-talk talk.json]
                                       [--values values.json] [--adds adds.json] [--waves waves.json]
-                                      [--report report.json]
+                                      [--areas areas.json] [--report report.json]
 """
 import argparse
 import json
@@ -312,6 +319,55 @@ def check_waves(q, waved):
         row['waves'] = want
 
 
+AREA_CLASS = 'XComRebuildWorldDataVolume'
+AREA_SLACK = 1.0            # how near the copy's area must read back to the centre and reach asked (units)
+
+
+def area_pose(p, i, centre, radius):
+    """(location, DrawScale3D) that give the rework area `i` (a rebuild volume) the sphere the battle reads (its
+    centre, its radius: native_copy.volume_sphere) about `centre` with `radius`: its own scale times the ratio of the
+    radius asked to its own, so its proportions and its turn are kept and its brush's box (what a chooser of the
+    level's script tests) grows or shrinks about the centre as the editor draws it (the patch levels plan, D3). A
+    turned volume about an off-centre brush is a ValueError, as volume_sphere's."""
+    _, old = native_copy.volume_sphere(p, i)
+    if not old > 0:
+        raise ValueError(f'{p.name(i)} has no reach to scale')
+    k = float(radius) / old
+    own = [float(v) for v in p.own(i, 'DrawScale3D', [1.0, 1.0, 1.0])]
+    scale = [v * k for v in own]
+    origin, _ = native_copy.brush_bounds(p, i)
+    uniform = float(p.own(i, 'DrawScale', 1.0) or 1.0)
+    if any(p.own(i, 'Rotation', [0, 0, 0])):
+        location = [float(v) for v in centre]
+    else:
+        location = [float(centre[j]) - scale[j] * uniform * origin[j] for j in range(3)]
+    return location, scale
+
+
+def place_areas(walker, g, p, areas, src):
+    """Each `--areas` row ({actor, centre, radius}, the editor's: the cube the battle reworks, centre ± radius) set in
+    place on its rebuild volume: its Location, and its DrawScale3D where its reach changes (area_pose). Returns the
+    report's rows."""
+    import native_spawns
+    rows = []
+    for a in areas:
+        i = level_actor(p, a['actor'], src)
+        if p.cls(i) != AREA_CLASS:
+            raise ValueError(f"{a['actor']} is {p.cls(i)}, not a rework area ({AREA_CLASS})")
+        centre, radius = [float(v) for v in a['centre']], float(a['radius'])
+        if not radius > 0:
+            raise ValueError(f"{a['actor']} is given no reach ({radius})")
+        old = native_copy.volume_sphere(p, i)
+        location, scale = area_pose(p, i, centre, radius)
+        native_copy.set_pose(walker, g, p, i, location, None)
+        if abs(radius - old[1]) > 1e-6:
+            native_spawns._set_scale(walker, g, p, i, scale)
+        rows.append(dict(actor=a['actor'], export=i, old=dict(centre=[round(v, 3) for v in old[0]], radius=round(old[1], 3)),
+                         new=dict(centre=centre, radius=radius), location=[round(v, 4) for v in location],
+                         scale=[round(v, 6) for v in scale]))
+    return rows
+
+
 def footprint_box(p, i, location):
     """The tiles a class whose meshes its defaults give fills (CLASS_FOOTPRINTS), as a world box [x0, x1, y0, y1, z0,
     z1] about `location`; None for another class."""
@@ -328,8 +384,9 @@ def tile_boxes(src, moves, adds=(), hides=()):
     a power node, the bomb, an objective's mesh, or one that fills its tiles by its walking though it collides with
     nothing): [{actor, old, new}], each a world box [x0, x1, y0, y1, z0, z1] at the actor's old and new
     pose. The base map's tiles are rebuilt under the old box and seeded and rebuilt under the new one. An added array
-    (`adds`) has no old box; a hidden actor (`hides`, names) whose class fills tiles by its footprint (a deleted array)
-    has no new one: the tiles where it stood are rebuilt without it."""
+    (`adds`) has no old box; a hidden actor (`hides`, names) whose class fills tiles by its footprint (a deleted array),
+    or that has a mesh and touches the tiles (a part of a Long War patch level the project deletes: the patch levels
+    plan, D3), has no new one: the tiles where it stood are rebuilt without it."""
     p = lighting.Package(src)
     out = []
     for m in moves:
@@ -352,7 +409,10 @@ def tile_boxes(src, moves, adds=(), hides=()):
     # a deleted array leaves the tiles the base map saved as filled under it (new None: nothing stands there now)
     for name in hides:
         i = level_actor(p, name, src)
-        box = footprint_box(p, i, list(native_copy.placed_pose(p, i)[0]))
+        at = native_copy.placed_pose(p, i)
+        box = footprint_box(p, i, list(at[0]))
+        if box is None and native_copy.has_mesh(p, i) and native_copy.touches_tiles(p, i):
+            box = native_copy.piece_box(p, i, list(at[0]), list(at[1]))
         if box is not None:
             out.append(dict(actor=name, old=box, new=None))
     return out
@@ -370,16 +430,18 @@ def talk_events(p, paths, src):
     return out
 
 
-def make(src, dst, hides, moves=(), base=None, variant=None, clear_talk=None, values=(), adds=(), waves=()):
+def make(src, dst, hides, moves=(), base=None, variant=None, clear_talk=None, values=(), adds=(), waves=(), areas=()):
     """<dst>: <src> with the actors `hides` (names in its persistent level, as XComLadder_11) out of its level's actor
     list, the actors `moves` names moved in place, and, with `base` and `variant` and moves, adds or waves, the Switch
     String entries naming `base` naming `variant`. `clear_talk` ({events, sight, volumes}, kismet_talk's plan of the
     level): what only speaks taken, the events switched off and the sight points and trigger volumes out of the level's
     list. `values` ([{actor, values}]) set on the level's actors, `adds` ([{name, source, location, rotation, values?}])
     arrays and drop-in points cloned into its list, `waves` ([{system, set, points}]) sets' points rewritten
-    (rewrite_waves, after the adds, whose names they may give). Returns the report: source, copy, hidden [{name,
-    export}], moved, renamed, talk ({events, sight, volumes} as taken), valued, added, waves ([{system, set, points,
-    waves: [[name] per group] per wave}]), the list's length."""
+    (rewrite_waves, after the adds, whose names they may give). `areas` ([{actor, centre, radius}]) a patch level's
+    rework areas placed and sized (place_areas), each read back (native_copy.volume_sphere) to its centre and reach
+    within AREA_SLACK. Returns the report: source, copy, hidden [{name, export}], moved, renamed, talk ({events, sight,
+    volumes} as taken), valued, added, waves ([{system, set, points, waves: [[name] per group] per wave}]), areas
+    ([{actor, export, old, new, location, scale, readBack}]), the list's length."""
     src, dst = Path(src), Path(dst)
     p = lighting.Package(src)
     talk = dict(dict(events=[], sight=[], volumes=[]), **(clear_talk or {}))
@@ -388,6 +450,9 @@ def make(src, dst, hides, moves=(), base=None, variant=None, clear_talk=None, va
         raise ValueError('an actor is both moved and taken out: %s' % sorted(set(gone) & {m['actor'] for m in moves}))
     if set(gone) & {v['actor'] for v in values}:
         raise ValueError('an actor is both given values and taken out: %s' % sorted(set(gone) & {v['actor'] for v in values}))
+    if set(gone) & {a['actor'] for a in areas} or {m['actor'] for m in moves} & {a['actor'] for a in areas}:
+        raise ValueError('an area is both placed and moved or taken out: %s' % sorted(
+            (set(gone) | {m['actor'] for m in moves}) & {a['actor'] for a in areas}))
     events = talk_events(p, talk['events'], src)
     g = package_grow.Grower(str(src))
     if gone:
@@ -395,7 +460,8 @@ def make(src, dst, hides, moves=(), base=None, variant=None, clear_talk=None, va
     if events:
         native_copy.switch_off(g, p, events.values())
     moved = move_actors(g, p, moves, src) if moves else []
-    walker = native_copy.Walker(p, g) if values or adds or waves else None
+    walker = native_copy.Walker(p, g) if values or adds or waves or areas else None
+    placed = place_areas(walker, g, p, areas, src) if areas else []
     valued = [dict(actor=v['actor'], values=set_values(walker, g, p, level_actor(p, v['actor'], src), v['values']))
               for v in values]
     clones, added = add_actors(walker, g, p, adds, src) if adds else ([], [])
@@ -431,10 +497,16 @@ def make(src, dst, hides, moves=(), base=None, variant=None, clear_talk=None, va
             raise ValueError(f"the copy does not list {row['name']}")
         row['actor'] = q.name(row['export']).rsplit('.', 1)[-1]
     check_waves(q, waved)
+    for row in placed:
+        c, r = native_copy.volume_sphere(q, q.by_name[PL + row['actor']])
+        if abs(r - row['new']['radius']) > AREA_SLACK or any(abs(c[k] - row['new']['centre'][k]) > AREA_SLACK for k in range(3)):
+            raise ValueError(f"the copy's {row['actor']} reworks {[round(v, 3) for v in c]} ± {r:.3f}, not "
+                             f"{row['new']['centre']} ± {row['new']['radius']}")
+        row['readBack'] = dict(centre=[round(v, 3) for v in c], radius=round(r, 3))
     return dict(source=str(src), sourceSha256=lighting.digest(src), copy=str(dst), copySha256=lighting.digest(dst),
                 hidden=[dict(name=n, export=i) for n, i in sorted(gone.items()) if n in hides], moved=moved, renamed=renamed,
                 talk=dict(events=sorted(events), sight=sorted(talk['sight']), volumes=sorted(talk['volumes'])),
-                valued=valued, added=added, waves=waved, actors=len(native_copy.level_actors(q)),
+                valued=valued, added=added, waves=waved, areas=placed, actors=len(native_copy.level_actors(q)),
                 writer=writer, tool=dict(path='tools/bake/stream_copy.py', sha256=lighting.digest(__file__)))
 
 
@@ -452,6 +524,8 @@ def main(argv=None):
     a.add_argument('--adds', type=Path, help='a JSON list of {name, source, location, rotation, values?}: arrays and '
                    'drop-in points added')
     a.add_argument('--waves', type=Path, help='a JSON list of {system, set, points}: a wave set\'s points rewritten')
+    a.add_argument('--areas', type=Path, help='a JSON list of {actor, centre, radius}: a patch level\'s rework areas placed '
+                   'and sized')
     a.add_argument('--report', type=Path, help='write the report here too')
     args = a.parse_args(argv)
     moves = json.loads(args.moves.read_text(encoding='utf-8')) if args.moves else []
@@ -459,16 +533,18 @@ def main(argv=None):
     values = json.loads(args.values.read_text(encoding='utf-8')) if args.values else []
     adds = json.loads(args.adds.read_text(encoding='utf-8')) if args.adds else []
     waves = json.loads(args.waves.read_text(encoding='utf-8')) if args.waves else []
-    if not args.hide and not moves and not talk and not values and not adds and not waves:
-        a.error('nothing to do: give --hide, --moves, --clear-talk, --values, --adds or --waves')
+    areas = json.loads(args.areas.read_text(encoding='utf-8')) if args.areas else []
+    if not args.hide and not moves and not talk and not values and not adds and not waves and not areas:
+        a.error('nothing to do: give --hide, --moves, --clear-talk, --values, --adds, --waves or --areas')
     report = make(args.src, args.dst, args.hide, moves, args.base, args.variant, clear_talk=talk, values=values, adds=adds,
-                  waves=waves)
+                  waves=waves, areas=areas)
     if args.report:
         args.report.write_text(json.dumps(report, indent=1) + '\n', encoding='utf-8', newline='\n')
     said = report['talk']
     print(f"{args.dst.name}: {', '.join(h['name'] for h in report['hidden']) or 'nothing'} out of its level, "
           f"{len(report['moved'])} moved, {len(report['valued'])} given values, {len(report['added'])} added, "
-          f"{len(report['waves'])} wave sets' points rewritten, {len(report['renamed'])} switches renamed"
+          f"{len(report['waves'])} wave sets' points rewritten, {len(report['areas'])} rework areas placed, "
+          f"{len(report['renamed'])} switches renamed"
           + (f", {len(said['events'])} events that only speak switched off, {len(said['sight'])} sight points and "
              f"{len(said['volumes'])} trigger volumes out" if talk else '') + f" ({report['actors']} slots)")
 

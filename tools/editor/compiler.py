@@ -153,6 +153,8 @@ from building_edits import BUILDING_FLOORS_MAX, BuildingEdits, moved_whole, sour
 from mission_edits import CLEAR_PARTS, STAGE_GRID_MAX, STAGE_LEVELS_MAX, MissionEdits, stage_max  # noqa: E402,F401
 # a mission level's volumes sized, its objects' values, its arrays added and counted (the EXALT missions plan)
 from stream_edits import StreamEdits  # noqa: E402
+# Long War's patch levels switched off and their parts edited (the patch levels plan, Part D): their own module
+from patch_edits import PatchEdits  # noqa: E402
 # the user's groups (which of them break together), and its helper others read through the compiler (the tests)
 from group_edits import GroupEdits, member_key  # noqa: E402,F401
 # the floors (the cursor's, the floor the copies give, ladders' climbs, building floors, the map's floor tiles
@@ -250,9 +252,11 @@ SCHEMA = 'xcom-map-workshop/project'
 # record of kind `dropIn` with its `stage`: stream_edits.py, the EXALT stages plan; the native edit's `streamWaves` lane);
 # a project of schema 16 builds as it did. 18: a landing zone's `mission` a list of the mission levels that land at it,
 # beside its other marks (spawns.py ticked reads a zone of before, one level's name, as that tick alone; the Skyranger
-# place plan, E1); a project of schema 17 builds as it did.
-SCHEMA_VERSION = 18
-READ_VERSIONS = (1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18)
+# place plan, E1); a project of schema 17 builds as it did. 19: Long War's patch levels switched and their parts edited
+# (`patches` and an override's `area`: patch_edits.py, the native edit's `streamAreas`, `streamScripts` and
+# `dropStreams` lanes; the patch levels plan, Part D); a project of schema 18 builds as it did.
+SCHEMA_VERSION = 19
+READ_VERSIONS = (1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19)
 # The families whose pieces can come from another map (private/plans/done/cross-map-assets-implementation-plan.md): plain
 # scenery since EXP-37; destructible props, collectibles, fracturing pieces, doors (one actor: a leaf, or a door
 # without a frame) and physics props since EXP-39 (11 November 2026); ladders since EXP-40 run 2 the same day; effects
@@ -786,6 +790,8 @@ class Compiler:
         self.package = ''
         self.mission_edits = MissionEdits(self)
         self.stream_edits = StreamEdits(self)
+        # Long War's patch levels the project switches off, and their parts it moves, deletes and sizes (schema 19)
+        self.patch_edits = PatchEdits(self)
 
     # ---------------------------------------------------------------- diagnostics
     def error(self, code, message, **where):
@@ -1135,8 +1141,18 @@ class Compiler:
     def hide_helpers(self, actor, where):
         """The streamed patches' hidden ladders that stand in for a map ladder moved or deleted (ladders.helpers): each
         goes into its stream's hides, so the old place doesn't climb. A near one (not at the ladder's own ends) is a
-        warning, so a wrong match shows."""
-        found = self.ladder_helpers.get(actor) or []
+        warning, so a wrong match shows. A helper the project moves or deletes by a record of its own is the project's,
+        and one of a level the project switches off goes with its level (the patch levels plan, rule 7): left alone."""
+        found = []
+        for h in self.ladder_helpers.get(actor) or []:
+            own = self.patch_edits.owned_by_project(h['stream'], h['actor'])
+            if own or h['stream'] in self.patch_edits.off:
+                if own == 'moved':
+                    self.note('patch-helper-kept', "%s's helper %s in Long War's %s is moved by the project, so it stays where "
+                              "it was put: the map's ladder no longer takes it along" % (
+                                  short(actor), short(h['actor']), h['stream']), stream=h['stream'], **where)
+                continue
+            found.append(h)
         for h in found:
             self.stream_hides.setdefault(h['stream'], set()).add(short(h['actor']))
             if h['match'] == 'near':
@@ -1152,10 +1168,26 @@ class Compiler:
         start, as they always were. A block only part of whose pieces go stays, its cover with the pieces left (a note
         saying which). A moved piece's block goes too (the plan's D1): the piece gives the cover its own collision
         gives where it stands, as its copies do. Nothing when the records stream none of Long War's patch levels: those
-        hides would go with them (spec, drop)."""
+        hides would go with them (spec, drop). A block the project moves or deletes by a record of its own is the
+        project's, and one of a level it switches off goes with its level (the patch levels plan, rule 7): left alone,
+        a moved one with a note that it stays where it was put."""
         if not self.originals_gone or self.mission_edits.drop_patches:
             return
-        out, held = cover_helpers.stale(self.cover_blocks, self.originals_gone)
+        blocks = []
+        for b in self.cover_blocks:
+            own = self.patch_edits.owned_by_project(b['stream'], b['actor'])
+            if own or b['stream'] in self.patch_edits.off:
+                gone = [a for a in b['pieces'] if a in self.originals_gone]
+                if own == 'moved' and gone:
+                    self.note('patch-helper-kept', "Long War's hidden cover block %s in %s stands in %s, which %s %s; the "
+                              "project moves the block, so it stays where it was put" % (
+                                  short(b['actor']), b['stream'], ', '.join(short(a) for a in gone),
+                                  'is' if len(gone) == 1 else 'are',
+                                  ' or '.join(sorted({self.originals_gone[a] for a in gone}, key=('deleted', 'moved').index))),
+                              stream=b['stream'], blocks=[short(b['actor'])])
+                continue
+            blocks.append(b)
+        out, held = cover_helpers.stale(blocks, self.originals_gone)
         done = lambda actors: ' or '.join(sorted({self.originals_gone[a] for a in actors}, key=('deleted', 'moved').index))  # noqa: E731
         joined = lambda names: ', '.join(names[:-1]) + ' and ' + names[-1] if len(names) > 1 else names[0]  # noqa: E731
         sets = {}
@@ -1202,6 +1234,11 @@ class Compiler:
             target = rec.get('target')
             if isinstance(target, dict) and isinstance(target.get('actor'), str):
                 where['target'] = target['actor']
+            # a part of one of Long War's patch levels (the patch levels plan, Part D): its own family, before the lights'
+            # (its working lights are none of the map's: D10); its effects and sounds stay the effects' (view only)
+            if self.patch_edits.owns(target) and self.effect_edits.effect_of(target) is None:
+                self.patch_edits.override(target, rec, where)
+                continue
             # (a size is a piece's: never a light's, an effect's, a sound's, a spawn point's or a mission object's)
             kind = ('an effect, a sound or a lens flare' if self.effect_edits.effect_of(target) is not None
                     else 'a light' if self.light_edits.light_of(target) is not None
@@ -2294,18 +2331,28 @@ class Compiler:
         drop = self.mission_edits.drop_patches
         if drop:
             self.stream_hides = {k: v for k, v in self.stream_hides.items() if not mapsini.is_patch(k)}
+        # (and the levels the project switches off, the spec's dropStreams: none of their edits are built, rule 5)
+        off = set(self.patch_edits.dropped()) | ({k for k in self.patch_edits.levels()} if drop else set())
+        if off:
+            self.stream_hides = {k: v for k, v in self.stream_hides.items() if k not in off}
+        moves = {k: v for k, v in self.stream_moves.items() if k not in off}
         # The streamed patches' pieces the Build takes out of its copies of them ({stream: [actor]}): a moved or
-        # deleted ladder's helpers (G6), Long War's hidden cover blocks whose pieces are all deleted or moved (KB-39).
+        # deleted ladder's helpers (G6), Long War's hidden cover blocks whose pieces are all deleted or moved (KB-39),
+        # and the patch levels' parts and areas the project deletes (the patch levels plan, Part D).
         extra = dict(streamHides={k: sorted(v) for k, v in sorted(self.stream_hides.items())}) if self.stream_hides else {}
         if drop:
             extra['dropPatches'] = True
+        # Long War's patch levels' areas placed and sized, the changes that go with a part, the levels switched off
+        # (patch_edits.spec: streamAreas, streamScripts, dropStreams)
+        extra.update(self.patch_edits.spec())
         # the missions' levels in which a clear of the triggers takes what only speaks (the fixes batch plan, C2): the
         # Build copies each with it taken
         if self.mission_edits.stream_clears:
             extra['streamClears'] = list(self.mission_edits.stream_clears)
-        # a mission's objects moved in their streams (Part E): {stream: [move]}, moved in place in the stream's copy
-        if self.stream_moves:
-            extra['streamMoves'] = {k: sorted(v, key=lambda m: m['actor']) for k, v in sorted(self.stream_moves.items())}
+        # a mission's objects moved in their streams (Part E): {stream: [move]}, moved in place in the stream's copy; and
+        # a patch level's pieces and ladders (kind 'patch')
+        if moves:
+            extra['streamMoves'] = {k: sorted(v, key=lambda m: m['actor']) for k, v in sorted(moves.items())}
         # a mission level's objects given values and its arrays added (the EXALT missions plan, Part F): set and cloned
         # in the level's copy
         extra.update(self.stream_edits.spec())
@@ -2371,7 +2418,7 @@ class Compiler:
     def has_edits(self):
         return any(self.doc.get(k) for k in ('overrides', 'added', 'areaLightBindings', 'buildings', 'cleared',
                                              'landingZones', 'stage', 'spawnRules', 'backgroundSound', 'lwrMapInfo',
-                                             'diagonalCover', 'atmosphere', 'sun', 'skyranger'))
+                                             'diagonalCover', 'atmosphere', 'sun', 'skyranger', 'patches'))
 
     # ---------------------------------------------------------------- the mission family's, by name
     def stage(self):
@@ -2412,6 +2459,7 @@ class Compiler:
         if not self.errors and self.map is not None:
             self.index_export()
             self.mission_edits.cleared_mark()
+            self.patch_edits.patches_mark()
             self.mission_edits.spawn_rules_mark()
             self.mission_edits.map_info_mark()
             self.effect_edits.background_sound_mark()
@@ -2419,6 +2467,7 @@ class Compiler:
             self.light_edits.sun_mark()
             self.overrides()
             self.hide_cover_helpers()
+            self.patch_edits.finish()
             self.added()
             self.floor_edits.mark_listed_copies()
             self.made_edits.join_made_walls()
@@ -2487,6 +2536,9 @@ class Compiler:
                       # the map's one Skyranger: where it stands and how that is reckoned, its flight and the base
                       # map's, whether it stays, the grounded Skyrangers taken out
                       **({'skyranger': dict(self.skyranger_edits.report)} if self.skyranger_edits.report else {}),
+                      # Long War's patch levels: the levels off, the parts and areas edited, the changes that go with a
+                      # part (patch_edits.report)
+                      **({'patches': self.patch_edits.report()} if self.map is not None and self.patch_edits.report() else {}),
                       missions=self.mission_edits.missions_kept()[0] if self.map is not None else None,
                       buildings=[dict(id=b['id'], name=b['name'], kind=b['kind'], floors=len(b['floors']),
                                       **({'cursorFloors': True} if b.get('cursorFloors') else {}))
