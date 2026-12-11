@@ -51,12 +51,13 @@ import { mirroredToward } from './mirror_rules.js';
 import { HANDLE_PICK, gameToView } from './handles.js';
 import { tileCorner } from './map_grid.js';
 import { createViewGizmo } from './view_gizmo.js';
+import { labelTexture, reworkLines } from './rework_draw.js';
 
 const MAP = 0xf0b84a, PROJECT = 0x82d5ce, DELETED = 0x6f7f88, PICKED = 0xffffff, HOVER = 0xb4f0e7, SKEWED = 0xe7c594;
 const INSET = 0.06, ARROW = 40, DOT = 0.42;       // the outline's inset and the arrows' length (of a tile), the dots' place
 // a mark the battle's rework takes (KB-22): its warning triangle (its size on the screen, its place from the tile's
 // middle toward a corner the mark has no arrow to, the pointer's reach for its tooltip) and the areas' labels
-const WARN = 0xf2c94c, WARN_PX = 20, WARN_AT = 0.24, AREA_LABEL_PX = 18, TIP_PX = 13;
+const WARN_PX = 20, WARN_AT = 0.24, AREA_LABEL_PX = 18, TIP_PX = 13;
 let warnTexture = null;
 function warnMap() {
   if (warnTexture) return warnTexture;
@@ -225,14 +226,7 @@ export function createDiagonalWiring({ $, camera, controls, flashHint, gizmo, gr
     return at(m.tile, 0.5 + free[0] * WARN_AT, 0.5 + free[1] * WARN_AT, z);
   }
   function areaLabel(text, point) {
-    const font = '600 26px system-ui, Segoe UI, sans-serif', probe = document.createElement('canvas').getContext('2d');
-    probe.font = font;
-    const w = Math.ceil(probe.measureText(text).width) + 24, canvas = Object.assign(document.createElement('canvas'), { width: w, height: 40 });
-    const c = canvas.getContext('2d');
-    c.fillStyle = 'rgba(28, 26, 20, 0.88)'; c.beginPath(); c.roundRect(1, 1, w - 2, 38, 7); c.fill();
-    c.strokeStyle = '#6f5a35'; c.lineWidth = 2; c.stroke();
-    c.fillStyle = '#f2c94c'; c.font = font; c.textBaseline = 'middle'; c.fillText(text, 12, 21);
-    const map = new THREE.CanvasTexture(canvas);
+    const map = labelTexture(text);
     const s = sprite(new THREE.SpriteMaterial({ map, depthTest: false, transparent: true, sizeAttenuation: false }),
                      AREA_LABEL_PX, point, [0.5, -0.25]);
     s.userData.ownMap = true;
@@ -271,10 +265,7 @@ export function createDiagonalWiring({ $, camera, controls, flashHint, gizmo, gr
       }
     }
     if (!dashed.length) return;
-    const seg = new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(dashed),
-                                       new THREE.LineDashedMaterial({ color: WARN, dashSize: 10, gapSize: 7, depthTest: false, transparent: true }));
-    seg.computeLineDistances(); seg.renderOrder = 8; seg.raycast = () => {}; seg.userData.reworkArea = true;
-    layer.add(seg);
+    layer.add(reworkLines(dashed));
     for (const [stream, { q }] of named) areaLabel(areaWords({ stream }), q);
   }
   // The tooltip of a picked mark's triangle under the pointer (the canvas's title), or none.
