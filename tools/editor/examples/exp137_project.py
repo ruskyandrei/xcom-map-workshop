@@ -346,7 +346,9 @@ def plan_bar(run):
         diagonalCover=dict(marks=[dict(at=places.middle(t), toward=[list(MARK_TOWARD)])], removed=[]))
     view = dict(camera=[-1500.0, 2600.0, -2600.0], target=[-1200.0, 0.0, 0.0])
     return dict(key='a', sha=sha256, scene=scene, src=src, doc=doc, view=view, plan=plan, places=places,
-                expect=dict(notes={'patch-change-off', 'patch-needs', 'patch-script-off'}, warnings=set()),
+                # (patch-needs-kept: the dumpster change cut with XComLevelActor_3 names the kept XComLevelActor_1 too,
+                # F-376; the warning came after the run was played)
+                expect=dict(notes={'patch-change-off', 'patch-needs', 'patch-script-off'}, warnings={'patch-needs-kept'}),
                 copies={BAR: dict(hidden=[BLOCK], areas={AREA: (list(centre), AREA_RADIUS)}, edges=copy_edges,
                                   reached=copy_reached),
                         SHARED: dict(hidden=[], areas={}, off=True)},
