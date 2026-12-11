@@ -528,6 +528,15 @@ Statuses:
 **Verified** (EXP-05 run 5).
 - Fix: set `TintColor` and call `UpdateTintColor()` on both the car and its glass.
 
+### F-380. The original EXALT removal actions can match both a pod and its vapour on one shared map
+**Read offline** (11 December 2026, [EXP-139](experiments/EXP-139-original-exalt-cleanup.md)).
+Enemy Within's `SeqAct_RemoveActor.Activated` matches the LWR 2.x and v3 copies byte for byte. A level's
+`FogPod` action also shuts down emitters carrying that tag. The separate battle-start pass only looks
+for level actors. Fast Food's vapour carries `Emitter`. With the original tags allowed through the Build
+and its three vapour emitters tagged `FogPod`, the unmodified removal actions selected the pods, vapour,
+other tagged dressing and the map's landing for both EXALT missions. Abduction selected none. Actual
+play, including cover on the vacated tiles, remains untested.
+
 ### F-379. A mission level can select six actors by tag in a shared map's files while leaving the map's stored tiles unchanged
 **Read offline** (11 December 2026, [EXP-138](experiments/EXP-138-mission-map-edits.md), quick Builds on the
 LWR v3 lab copy). On URB_FastFood a private tag given to the three fog pods, their three vapour emitters and
