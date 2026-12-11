@@ -4,6 +4,7 @@
 // the user's groups of pieces, with their lock and options. The viewer's server stores it (tools/viewer/projects.py). Nothing here touches the game.
 import { validFlags } from './piece_flags.js';
 import { clearedPartsOf } from './clear_parts.js';
+import { tidyCleanup } from './exalt_cleanup.js';
 import { carriedMapInfo, tidyMapInfo, validMapInfo } from './missions.js';
 import { validAtmosphere } from './atmosphere_rules.js';
 import { call } from './api.js';
@@ -31,8 +32,8 @@ import { validLadder } from './ladder_path.js';
 // 'dropIn' with its `stage` { system, set }; the EXALT stages plan); 18: a landing zone's `mission` a list of the mission
 // levels that land at it (the Skyranger place plan, E1); 19: Long War's patch levels switched and their parts edited
 // (`patches`: { level: { off?, script?, skip? } }, validPatches; an override of a level's rework area, `area`: { centre,
-// radius }; the patch levels plan, Part D). A project of schema 1 to 18 opens, and saves as 19.
-export const SCHEMA = 'xcom-map-workshop/project', SCHEMA_VERSION = 19;
+// radius }; the patch levels plan, Part D). 20 adds EXALT cleanup. A project of schema 1 to 19 opens, and saves as 20.
+export const SCHEMA = 'xcom-map-workshop/project', SCHEMA_VERSION = 20;
 
 // Poses as saved: game units to 1/10000, rotators in native units (65536 a turn), whole where they are within 1/1000.
 export const tidyLocation = v => Number(v.toFixed(4)) + 0;
@@ -88,7 +89,7 @@ export const stateKey = state => JSON.stringify([state.overrides, state.added, s
                                                  state.missions ?? null, state.spawnRules ?? null, state.picture?.sha256 ?? null,
                                                  state.backgroundSound ?? null,
                                                  state.lwrMapInfo ?? null, state.diagonalCover ?? null, state.atmosphere ?? null,
-                                                 state.sun ?? null, state.skyranger ?? null, tidyPatches(state.patches)]);
+                                                 state.sun ?? null, state.skyranger ?? null, tidyPatches(state.patches), tidyCleanup(state.exaltCleanup)]);
 // Long War's patch levels as the project switches them (schema 19; the patch levels plan, Part D): { <level>: { off?:
 // true (the level off: its records stream it no more), script?: false (its script off, Part E), skip?: [change ids]
 // (changes off, Part E) } }, only the levels the project changes; projects.py valid_patches and patch_problem are the
@@ -307,7 +308,7 @@ export function sortState(state) {
            // in order; a record the page can't read is carried in it as saved, for the compiler to leave out
            diagonalCover: diagonalShape(state.diagonalCover) ? { marks: state.diagonalCover.marks ?? [], removed: state.diagonalCover.removed ?? [] } : null,
            // Long War's patch levels switched (schema 19): a level's record the server would refuse is left out
-           patches: tidyPatches(state.patches),
+           patches: tidyPatches(state.patches), exaltCleanup: tidyCleanup(state.exaltCleanup),
            // the map picture: a malformed one is dropped (the server would refuse the save)
            picture: validPicture(state.picture) ? { sha256: state.picture.sha256 } : null };
 }

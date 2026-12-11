@@ -507,6 +507,24 @@ class AddedExalt(unittest.TestCase, MissionScenes):
         for lane in ('streamAdds', 'streamMoves', 'streamWaves', 'streamHides'):
             self.assertNotIn('URB_PoliceStation_CNH', native.get(lane) or {}, lane)
 
+    def test_exalt_cleanup_keeps_the_landing_separate(self):
+        doc = self.doc([self.zone], overrides=self.placed, added=self.points)
+        doc['schemaVersion'] = 20
+        for choice in (None, dict(mode='keep'), dict(mode='game', actors={PL + 'Emitter_98': 'keep'})):
+            spec, report = compile_project(dict(doc, exaltCleanup=choice), self.s)
+            self.assertTrue(report['ok'], report['errors'])
+            native = native_split(stream_only(spec))[1]
+            retag = native['retag']
+            self.assertNotIn('keep', retag)
+            self.assertEqual(retag['actors'], sorted(PL + n for n in MAP_NAMES))
+            self.assertEqual(retag['cleanup'], dict(choice or dict(mode='game'), skip=retag['actors'],
+                                                     tags=['FogPod', 'deleteme']))
+            self.assertNotIn('mission-donor-kept', noted(report))
+        invalid = dict(doc, exaltCleanup=dict(mode='game', actors={'not-an-actor': 'remove'}))
+        spec, report = compile_project(invalid, self.s)
+        self.assertIsNone(spec)
+        self.assertIn('exalt-cleanup', [e['code'] for e in report['errors']])
+
     def test_a_data_recovery_added_and_placed(self):
         spec, report = compile_project(self.doc([self.zone], overrides=self.placed, added=self.points), self.s)
         self.assertTrue(report['ok'], report['errors'])

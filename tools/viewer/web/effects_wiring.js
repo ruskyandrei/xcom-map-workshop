@@ -42,7 +42,7 @@ import { follow, landingUnmoved, unheldActors, yawOf } from './spawns.js';
 import { recall, remember } from './storage.js';
 import { plural, short, text } from './dom_words.js';
 
-export function createEffectsWiring({ $, actorPose, allBuildings, assetUrl, baseMatrix, camera, carried, controls, effectTemplate,
+export function createEffectsWiring({ $, cleanup, actorPose, allBuildings, assetUrl, baseMatrix, camera, carried, controls, effectTemplate,
                                      flashHint, gizmo, gltfLoader, isForeignTarget, lightButton, ownerRoot,
                                      pointOutside, renderer, sceneChanged, select, setLightsShown, setPickedSpawn,
                                      setSpawnsShown, setVolumesShown, setZonesShown, skyrangerShifts = () => new Map(), stopPickBox, texture, track,
@@ -197,7 +197,7 @@ export function createEffectsWiring({ $, actorPose, allBuildings, assetUrl, base
     setEffectsDirty(false); setPickCentres(null);
     if (!effectsAvailable()) { setEffectMarkers([]); effectLayer.visible = false; refreshLikenesses(); return; }
     deriveEffects();
-    const shown = effectsShown();
+    const shown = effectsShown(), removed = cleanup.hidden();
     effectLayer.visible = shown;
     // Interior shows what stands in the play area (view basis, as playableBounds)
     const play = $('scenery').value === 'interior' ? data.playableBounds : null;
@@ -208,6 +208,7 @@ export function createEffectsWiring({ $, actorPose, allBuildings, assetUrl, base
       at.setFromMatrixPosition(root.matrix);
       // (the Build will have it, and the view shows where it stands: what its likeness needs too)
       root.userData.there = !root.userData.deleted && !root.userData.derivedGone
+        && !(removed?.has(o.actor) && !isStream(o))
         && (!isStream(o) || streamSet.has(o.stream))
         && (Boolean(o.added) || survivesClear(o, { cleared: partCleared(clearedParts, 'effects'), outside: (x, y) => pointOutside(x, y, 'effects'),
                                                    carrierMoved: root.userData.carrierMoved, moved: Boolean(root.userData.edit) }))

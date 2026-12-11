@@ -4115,6 +4115,9 @@ def edits_in_place(st):
         print("    the map's own landings tagged %s: %d actors" % (st.retag['tag'], len(st.retag_record)))
         # and the map's other actors that level would remove (its terror dressing, its fog pods) kept as they stand,
         # tagged anew (F-343); the landings just tagged left to it
+        if st.retag.get('cleanup'):
+            import exalt_cleanup
+            st.retag_record += exalt_cleanup.apply(st, st.retag['cleanup'])
         keep = st.retag.get('keep')
         if keep:
             kept = native_spawns.kept(g, p, keep['tags'], keep['tag'], set(keep.get('skip') or ()) | set(st.retag['actors']), st.gone())
@@ -4371,6 +4374,9 @@ def write_and_verify(st):
     for m in made:
         check_vertex_lightmaps(q, m['info']['mapping'])
     check_sizes(q, made)
+    if st.retag and st.retag.get('cleanup'):
+        import exalt_cleanup
+        exalt_cleanup.verify(q, st.retag_record)
     if st.ladder_records:
         import hidden_ladders
         hidden_ladders.read_back(q, st.ladder_records)

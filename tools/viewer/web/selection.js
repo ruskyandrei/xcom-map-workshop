@@ -61,7 +61,7 @@ export const rootName = r => (r.userData.volume ? `Floor box of ${buildingMeta.g
   : r.userData.light ? short(r.userData.source.actor) : r.userData.effect ? recordName(r.userData.source, data)
   : short(data.meshes[r.userData.source.mesh].name));
 
-export function createSelection({ $, actorPose, allBuildings, AREA_SHOWN, areaOwner, boxOf, editChanged,
+export function createSelection({ $, cleanup, actorPose, allBuildings, AREA_SHOWN, areaOwner, boxOf, editChanged,
                                   effectViewOnly, flagContract, flagSource, flashHint, foreignCost, foreignNote, frame,
                                   gizmo, gridOrigin, groupChip, highlight, isLanding, ladderMarks, lightViewOnly,
                                   listingsNow, missionName, ownSize, patchesAside, pickEffect, pickZone, recipeOf,
@@ -107,6 +107,7 @@ export function createSelection({ $, actorPose, allBuildings, AREA_SHOWN, areaOw
     setSelected(id);
     { const was = pickedEffect; setPickedEffect(effectRoots.has(id) ? id : null); if (was !== pickedEffect) setEffectsDirty(true); }     // (one that starts off is drawn while it is picked)
     const root = roots.get(id) ?? lightRoots.get(id) ?? volumeRoots.get(id) ?? effectRoots.get(id);
+    cleanup.inspector(root);
     $('inspector').hidden = !root || Boolean(root.userData.volume);
     $('rail').classList.toggle('idle', !root);
     runHub('select-sections', root);     // each area's section of the piece panel shown or hidden (edit_hub.js)

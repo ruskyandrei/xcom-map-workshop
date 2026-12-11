@@ -3103,6 +3103,25 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
   the operative's point, the reinforcement points and the evac. While it is on, only they are picked. The mission's
   pods stay in the <a href="#spawns">Spawns view</a>, and the mission lands at a
   <a href="#level-landing">landing zone ticked for it</a>.</p>
+<h4>What disappears in EXALT missions</h4>
+<p>Pick <b>Data recovery</b> or <b>Covert extraction</b> in the header to see the map without the pieces and
+  effects that EXALT removes. Switch back to <b>Abduction</b> to compare. All three can use one map file.</p>
+<p>In the EXALT view, <b class="ui">EXALT cleanup</b> starts on <b>Game rules</b> for new projects. The game
+  takes out tagged scenery such as fog pods, bodies, webbing and stains. The Build also pairs known alien vapour
+  effects with the nearest fog pod within two tiles. Nearby steam and other unrelated effects keep their own
+  settings. <b>Keep dressing</b> protects the tagged scenery. Older projects that added an EXALT mission start
+  on Keep dressing, so switch to Game rules to use the cleanup on those maps. The landing is handled separately.</p>
+<ol>
+  <li>Tick <b class="ui">Show removed objects</b> in the EXALT view to see them while editing. This preview
+    setting lasts until you switch missions or close the map.</li>
+  <li>Return to <b>Normal</b> to pick a piece or use <b>Effects</b> to pick a particle effect.</li>
+  <li>Set <b class="ui">In EXALT missions</b> to <b>Keep</b> or <b>Remove</b>. This changes that actor on
+    both EXALT missions. <b>Auto</b> follows the map setting. Vapour follows its pod unless you give the
+    emitter its own choice. Untick Show removed objects to see the result.</li>
+</ol>
+<p>The count covers pieces and effects in the editor. The game also handles tags on objects such as decals.
+  Check movement, cover and lighting in the game after removing solid objects. The missions share the map's
+  starting tiles and baked lighting.</p>
 <p>Under the row, while the view is on, its <b>list</b> says what the mission needs and what reinforcements it has
   (the Views list widens for it). Each part and each stage has a button that places it: click it, then click the map.
   The banner at the top says what the next click places while you do; <kbd>Esc</kbd> stops.</p>

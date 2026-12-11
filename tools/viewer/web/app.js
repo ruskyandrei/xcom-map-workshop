@@ -45,6 +45,7 @@ import { AREA_SHOWN, createLightsWiring, REACH_SHOWN } from './lights_wiring.js'
 import { createEffectsWiring } from './effects_wiring.js';
 import { createSpawnsWiring } from './spawns_wiring.js';
 import { createSpawnSelection } from './spawn_selection.js';
+import { createCleanupWiring } from './exalt_cleanup_wiring.js';
 import { createExaltWiring } from './exalt_wiring.js';
 import { createZonesWiring } from './zones_wiring.js';
 import { createSkyrangerWiring } from './skyranger_wiring.js';
@@ -791,9 +792,10 @@ const { boxCandidates: spawnBoxCandidates, copyPicks, deletePicks, mirrorPicks, 
 // the mission needs and its reinforcements' stages), the list's place modes, an added mission's parts drawn once
 // placed, a point's stage colours, its parts' panel sections and a hold area's floor tiles; after the Spawns view and
 // the selection, whose functions it is given (its hold tiles' layer is made as the page loads, after the spawn markers').
+const cleanup = createCleanupWiring({ $, actorPose, flashHint, gizmo, headerMission, headerMissions, isLanding, pointOutside, sceneChanged });
 const { exaltHidden, exaltOn, exaltPlace, exaltSection, exaltServed, holdBoxWords, holdTilesOf, listNow: exaltListNow, markersDrawn,
         pickWaveSet, pointColours, setExaltShown, startExaltPlacing, syncExaltRow } = createExaltWiring({
-  $, arrayTemplate, copySpawn, deleteSpawn, editLevel, flashHint, gizmo, headerMissions, pickSpawns, placedLevel, placeHit,
+  $, cleanup, arrayTemplate, copySpawn, deleteSpawn, editLevel, flashHint, gizmo, headerMissions, pickSpawns, placedLevel, placeHit,
   placeMissionGizmo, projectsAvailable, renderer, restingHint, sequenceNow, setMissionMoves, setPickedSpawn, setSpawnsShown, shownSpawns,
   spawnAt, spawnBoxNow, spawnDeleted, spawnDonor, spawnEntry, startSpawnPlacing, stopSpawnPlacing, streamObjects, world,
   // (made further down: called through)
@@ -811,7 +813,7 @@ const { addedEffect, addedEffectOf, addEffectRoots, applyEffectRecord, buildEffe
         numberField, pickEffect, pickEffectAt, playWave, refreshEffects, removeEffectRoots,
         setEffectsShown, setEffectStays, setEffectValues, setLikeness, setNormalEffects, stepGhostLikenesses,
         stepLikenesses, stopWave } = createEffectsWiring({
-  $, actorPose, assetUrl, baseMatrix, camera, controls, effectTemplate, flashHint, gizmo, gltfLoader, isForeignTarget,
+  $, cleanup, actorPose, assetUrl, baseMatrix, camera, controls, effectTemplate, flashHint, gizmo, gltfLoader, isForeignTarget,
   ownerRoot, pointOutside, renderer, sceneChanged, setLightsShown, setPickedSpawn, setSpawnsShown, texture, track,
   viewport, world,
   // (made further down: called through, since they are not made yet while this runs)
@@ -871,7 +873,7 @@ const { addVolumes, allBuildings, buildingsFromVolumes, copyVolumes, deleteVolum
 // grouped; after the Buildings view, the last factory whose functions it calls (nothing of it runs as the page loads).
 const { copyable, copyablePieces, gridNow, groupables, ladderNow, refreshHighlight, select, selectActors,
         selectedBoxes, selectStepped } = createSelection({
-  $, actorPose, allBuildings, AREA_SHOWN, areaOwner, boxOf, editChanged, effectViewOnly, flagContract, flagSource,
+  $, cleanup, actorPose, allBuildings, AREA_SHOWN, areaOwner, boxOf, editChanged, effectViewOnly, flagContract, flagSource,
   flashHint, foreignCost, foreignNote, gizmo, gridOrigin, groupChip, highlight, isLanding, ladderMarks, lightViewOnly,
   listingsNow, missionName, ownSize, pickEffect, pickZone, recipeOf, setEffectsShown, setLightsShown, setPickedSpawn,
   setVolumesShown, setZonesShown, tileCorner,
@@ -1022,7 +1024,7 @@ $('playAreaToggle').onchange = e => { setPlayArea(e.target.checked); e.target.bl
 // the tile grid round the selection, the saved floor tiles overlay, and the Floor picker's buttons.
 const { cutaway, drawFloorTiles, floorOptions, floorTileSelect, floorTip, sceneViewOptions,
         updateTileGrid } = createCutaway({
-  $, allBuildings, cutMaterials, editedKey, flashHint, gizmo, grid, helperMaterial, listingsNow, movedLandingActors,
+  $, cleanup, allBuildings, cutMaterials, editedKey, flashHint, gizmo, grid, helperMaterial, listingsNow, movedLandingActors,
   exaltPickedRoots, patchFill, patchLook, rayAt, refreshPickBox, segButton, select, slabTilesOf, touchShadows, viewport, world,
   zoneFootprint });
 async function open() {

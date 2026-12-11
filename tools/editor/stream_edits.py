@@ -571,10 +571,9 @@ class StreamEdits:
         is placed, and a rebuild volume where the donor's map had it would rework the tiles under it, KB-22), but one
         the project moves; the map's own landings and their grounded Skyrangers tagged `deleteme` in the variant
         (self.retag, the spec's `retag`), which every EXALT level's script removes as it loads, so that the donor's
-        landing is the one that plays (F-328: a note, mission-donor-landing); the map's other actors so tagged (its
-        terror dressing, its fog pods: DONOR_REMOVES), and the project's copies of such pieces, which have their
-        source's tag (F-373), tagged KEPT_TAG, so that they stand as the map has them and the project places them (the
-        spec's retag's `keep`, F-343: a note, mission-donor-kept); a warning (mission-donor-landing) for a
+        landing is the one that plays (F-328). Before schema 20 the Build protected the map's other tagged
+        dressing and copies (F-343, F-373). New projects and upgraded saves use cleanup() for those actors.
+        A warning (mission-donor-landing) for a
         kept EXALT mission whose level brings no landing, which would then have none. (A donor's landing with no zone
         is short of the minimum: exalt_needs.)"""
         kinds = sorted(k for k in self.c.added_kinds() if (missions.ADDED_KINDS.get(k) or {}).get('landing'))
@@ -614,17 +613,30 @@ class StreamEdits:
                     paths.append(a['path'])
         self.retag = sorted(paths)
         self.keep_skip = sorted(landings)
-        self.c.note('mission-donor-kept', "%s: the map's other actors tagged %s (its terror dressing, its fog pods), "
-                    "and the copies placed of them, are tagged %s in the variant, so they stand as the map has them and "
-                    "as they are placed: every EXALT level removes what is tagged so as it loads, the effects placed "
-                    "beside them apart" % (
-                        ', '.join(l for l, _ in brought), ' or '.join(DONOR_REMOVES), KEPT_TAG))
+        if self.legacy_keep():
+            self.kept_note(brought)
+        else:
+            self.c.note('mission-cleanup', 'EXALT cleanup uses the map\'s tags and the chosen exceptions. '
+                        'The original landing is handled separately.')
         if self.retag:
             self.c.note('mission-donor-landing', "%s: the map's own landings are tagged deleteme in the variant (%d actors), "
                         "so %s's landing is the one that plays: every EXALT level removes what is tagged so as it loads"
                         % (', '.join(l for l, _ in brought), len(self.retag), ' and '.join(s for _, s in brought)),
                         actors=len(self.retag))
-        # a kept EXALT mission whose level brings no landing lands at the map's: tagged so, it would have none
+        self.warn_landing(me, brought)
+
+    def legacy_keep(self):
+        return self.c.doc.get('schemaVersion', 1) < 20 and self.c.doc.get('exaltCleanup') is None
+
+    def kept_note(self, brought):
+        self.c.note('mission-donor-kept', "%s: the map's other actors tagged %s (its terror dressing, its fog pods), "
+                    "and the copies placed of them, are tagged %s in the variant, so they stand as the map has them and "
+                    "as they are placed: every EXALT level removes what is tagged so as it loads, the effects placed "
+                    "beside them apart" % (
+                        ', '.join(l for l, _ in brought), ' or '.join(DONOR_REMOVES), KEPT_TAG))
+
+    def warn_landing(self, me, brought):
+        # A kept EXALT mission with no landing of its own would lose the map's landing.
         for index, mission in me.kept_missions():
             kind = mission.get('kind') or mission.get('type')
             if kind in EXALT_KINDS and not any(self.level_landings(s) for s in mission.get('streams') or []):
@@ -683,6 +695,27 @@ class StreamEdits:
         d = [m['location'][k] - old[k] for k in range(3)]
         return dict(min=[box['min'][k] + d[k] for k in range(3)], max=[box['max'][k] + d[k] for k in range(3)])
 
+    def cleanup(self):
+        """Shared across the EXALT records. A legacy added mission keeps its dressing until switched."""
+        choice = self.c.doc.get('exaltCleanup')
+        kept = [m for _, m in self.c.mission_edits.kept_missions() if (m.get('kind') or m.get('type')) in EXALT_KINDS]
+        if self.legacy_keep() or (self.keep_skip is None and not kept):
+            return None
+        protected = set(self.keep_skip or [])
+        for o in self.c.mission_edits.own_landings_found or []:
+            landing = o.get('landing') or {}
+            for part in (landing, landing.get('skyranger') or {}):
+                protected.update(a['path'] for a in part.get('actors') or [])
+        names = {s.lower() for m in kept for s in m.get('streams') or []}
+        tags = ['FogPod']
+        if self.keep_skip is not None or any('portent' not in s for s in names if 'covext' in s or 'cnh' in s):
+            tags.append('deleteme')
+        if any('portent' in s for s in names):
+            tags.append('EXT_deleteme')
+        if 'urb_gasstation_cnh' in names:
+            tags.append('XComAlienPod_Abduction')
+        return dict(choice or {'mode': 'game'}, skip=sorted(protected), tags=tags)
+
     def spec(self):
         """The spec's streamValues, streamAdds, streamWaves (exalt_needs) and levelLandings, where there are any. levelLandings: {level: dict(zone
         (the zone's id) or None, frame (its landing's move) or None)} for every level of a kept record that brings its own
@@ -696,10 +729,13 @@ class StreamEdits:
                 levels[name] = dict(zone=(self.levels.get(name) or {}).get('zone'), frame=(self.levels.get(name) or {}).get('frame'))
         if levels:
             out['levelLandings'] = dict(sorted(levels.items()))
-        if self.retag or self.keep_skip is not None:
-            out['retag'] = dict(tag='deleteme', actors=self.retag,
-                                **({'keep': dict(tags=list(DONOR_REMOVES), tag=KEPT_TAG, skip=self.keep_skip)}
-                                   if self.keep_skip is not None else {}))
+        cleanup = self.cleanup()
+        if self.retag or self.keep_skip is not None or cleanup:
+            out['retag'] = dict(tag='deleteme', actors=self.retag)
+            if cleanup:
+                out['retag']['cleanup'] = cleanup
+            elif self.keep_skip is not None:
+                out['retag']['keep'] = dict(tags=list(DONOR_REMOVES), tag=KEPT_TAG, skip=self.keep_skip)
         if self.values:
             out['streamValues'] = {s: [dict(actor=a, values=dict(sorted(v.items()))) for a, v in sorted(vs.items())]
                                    for s, vs in sorted(self.values.items())}

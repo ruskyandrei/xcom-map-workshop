@@ -594,6 +594,46 @@ ROW_OF = """label => { const row = [...document.querySelectorAll('#missionsList 
   return row && { chip: row.querySelector('.chip')?.textContent ?? null, words: row.querySelector('small').textContent, ticked: row.querySelector('input').checked }; }"""
 
 
+def cleanup_choices(page):
+    """The Bar's fog pod and vapour follow the mission, the preview switch and individual edits."""
+    state = page.evaluate('viewer.projectState()')
+    visible = """() => {
+      const actor = (roots, name) => [...roots.values()].find(r => r.userData.source.actor.endsWith('.' + name));
+      return [actor(viewer.roots, 'XComLevelActor_349').visible, actor(viewer.effectRoots, 'Emitter_21').userData.there];
+    }"""
+    def expect(pod, vapour):
+        page.wait_for_function('want => JSON.stringify((' + visible + ')()) === JSON.stringify(want)', arg=[pod, vapour])
+    expect(False, False)
+    open_views(page)
+    page.locator('.cleanupSettings select').select_option('keep')
+    expect(True, True)
+    page.locator('.cleanupSettings select').select_option('game')
+    expect(False, False)
+    page.locator('.cleanupSettings input').check()
+    page.mouse.move(700, 500)
+    page.evaluate('viewer.setExaltShown(false)')
+    expect(True, True)
+    assert page.evaluate('viewer.projectState()') == state
+    page.evaluate("""viewer.select([...viewer.roots.values()].find(r =>
+        r.userData.source.actor.endsWith('.XComLevelActor_349')).userData.source.id)""")
+    page.locator('#cleanupPiece select').select_option('keep')
+    page.locator('#mission').select_option('0')
+    page.locator('#mission').select_option('kind:CovertOpsExtraction')
+    expect(True, True)
+    page.evaluate('viewer.setEffectsShown(true)')
+    page.wait_for_function("viewer.effectsOn()")
+    page.evaluate("""viewer.select([...viewer.effectRoots.values()].find(r =>
+        r.userData.source.actor.endsWith('.Emitter_21')).userData.source.id)""")
+    page.locator('#cleanupEffect select').select_option('remove')
+    expect(True, False)
+    page.keyboard.press('Control+z')
+    expect(True, True)
+    page.keyboard.press('Control+z')
+    expect(False, False)
+    assert page.evaluate('viewer.projectState()') == state
+    page.evaluate('viewer.setExaltShown(true)')
+
+
 def added_kind(browser, base, open_viewer, errors):
     """A covert extraction added to Bar (the EXALT stages plan; Parts E4 and E5): the Missions panel's chip, the list's
     rows, nothing drawn till placed, the landing's Place, the operative's start, three arrays and a point a stage placed
@@ -612,6 +652,7 @@ def added_kind(browser, base, open_viewer, errors):
     assert page.evaluate('viewer.exaltServed()') and page.evaluate('viewer.exaltRowShown()')
     page.evaluate('viewer.setExaltShown(true)')
     assert page.evaluate("document.querySelector('#mission').value") == 'kind:CovertOpsExtraction'
+    cleanup_choices(page)
     flyout = lambda: page.evaluate('viewer.exaltFlyout()')      # noqa: E731
     listed = page.evaluate('viewer.exaltList()')
     stream = listed['stream']

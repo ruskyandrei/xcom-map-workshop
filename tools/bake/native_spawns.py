@@ -294,16 +294,20 @@ def kept_added(g, p, actors, tags, tag):
     `tag` in place, as kept tags the map's own (F-343). A copy has its source's tag (grown_tag), so a copied fog pod
     or piece of terror dressing went as an added EXALT kind's level loaded, the effects copied beside it left standing
     (F-373). The map's own actors among `actors` are left to kept. Returns retag's report, `actor` the copy's name."""
+    return tag_added(g, p, actors, tag, {t.lower() for t in tags})
+
+
+def tag_added(g, p, actors, tag, want=None):
+    """Change a clone's tag without touching its archetype. Optionally filter by its old tag."""
     import native_copy
     import native_lights
-    want = {t.lower() for t in tags}
     walker = native_copy.Walker(p, g)
     out = []
     for i in dict.fromkeys(actors):
         if not i or i <= len(p.exports):
             continue
         old = grown_tag(g, p, i, walker)
-        if not old or str(old).lower() not in want:
+        if want is not None and (not old or str(old).lower() not in want):
             continue
         data = bytearray(g.export_data(i))
         data = native_lights.set_property(walker, g, data, grown_props_start(g, i, data), 'Tag', 'NameProperty', None,

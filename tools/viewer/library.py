@@ -93,11 +93,12 @@ INDEX_VERSION = 11      # 2: an entry says what blocks it (`blocked`), and the f
                         # number itself stayed 8 until FX6b); 10: the base maps' lens flares (FX6b); 11: what an
                         # effect's particles play in the game (`sounds`, `soundKind`: the fires that crackle are
                         # listed under Sounds too)
-PIECE_VERSION = 14      # 8: recipe identity for each member of a piece or assembly; 9: each member's own piece flags;
+PIECE_VERSION = 15      # 8: recipe identity for each member of a piece or assembly; 9: each member's own piece flags;
                         # 11: the diagonal cover marks the piece gives in its home map (`diagonal`: mark_walls.marks);
                         # 12: each of those marks' half-cover corners (`low`); 13: its materials' programs and their
                         # textures, its painted colours, its block-compressed textures as DDS (export 43); 14: a prop's
                         # looks in its damaged and destroyed states and their meshes (export 52, prop_looks.py)
+                        # 15: tags on pieces and copies for EXALT cleanup (effects version 2 for emitters)
                         # (export 27's pieceFlags) and its meshes' collision facts; 10: those flags really written (the
                         # exporter had left them out of every prefixed export, the library's too, 19 November 2026)
 # A donor's pieces folder is named by PIECE_VERSION (piece_folder), not by the exporter's version (24 November
@@ -135,7 +136,7 @@ EFFECT_FAMILIES = ('effect', 'sound', 'flare')
 # what an effect, sound or flare entry says of itself beside the mesh entries' fields
 EFFECT_FIELDS = ('system', 'emitters', 'lit', 'startsOn', 'scripted', 'waves', 'seconds', 'cue', 'sharedCue', 'flare',
                  'colour', 'sounds', 'soundKind')
-EFFECTS_VERSION = 1     # a donor's effects record (effect_records)
+EFFECTS_VERSION = 2     # a donor's effects record (effect_records)
 THUMB_LIMIT = 512 << 10
 PICTURE_LIMIT = 2 << 20     # a look picker's picture (the look picker plan, P0): a PNG of up to 512 by 384
 PNG = b'\x89PNG\r\n\x1a\n'
@@ -1310,6 +1311,8 @@ def _make_piece(cache, actor, shared, path, digest, generation, folder, record):
         diagonal = [m for m in known[str(path)] if m['wall'] in names]
     except Exception as error:  # noqa: BLE001 (a donor the tile world can't read: the piece brings no marks)
         exporter.warn(actor, 'diagonal cover marks unavailable: %s' % error)
+    from export import chooser_fields
+    chooser_fields(p, objects)  # v15: the original tag of a copy, for the EXALT preview
     out = dict(version=PIECE_VERSION, exporterVersion=EXPORT_VERSION, key=what.get('key'), recipes=recipes,
                grid=grid_origin(p),
                **({'assembly': dict(family=assembly['family'], members=assembly['members'], pivot=assembly['pivot'],
@@ -1524,6 +1527,8 @@ def effect_records(cache, game, package, shared=None):
     p = _open(shared, path)
     out = dict(version=EFFECTS_VERSION, metadata=effects_metadata.METADATA_VERSION,
                source=dict(kind='map', package=path.stem, level='base', sha256=digest), **effects_metadata.describe(p))
+    from export import chooser_fields
+    chooser_fields(p, out['effects'])  # v2: a vapour emitter may already be tagged FogPod
     with donor_lock(cache, path.stem):
         folder.mkdir(parents=True, exist_ok=True)
         atomic_files.write_text(record, json.dumps(out) + '\n', temp=part_of(record))

@@ -254,9 +254,9 @@ SCHEMA = 'xcom-map-workshop/project'
 # beside its other marks (spawns.py ticked reads a zone of before, one level's name, as that tick alone; the Skyranger
 # place plan, E1); a project of schema 17 builds as it did. 19: Long War's patch levels switched and their parts edited
 # (`patches` and an override's `area`: patch_edits.py, the native edit's `streamAreas`, `streamScripts` and
-# `dropStreams` lanes; the patch levels plan, Part D); a project of schema 18 builds as it did.
-SCHEMA_VERSION = 19
-READ_VERSIONS = (1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19)
+# `dropStreams` lanes; the patch levels plan, Part D). 20 adds EXALT cleanup (stream_edits.py).
+SCHEMA_VERSION = 20
+READ_VERSIONS = (1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20)
 # The families whose pieces can come from another map (private/plans/done/cross-map-assets-implementation-plan.md): plain
 # scenery since EXP-37; destructible props, collectibles, fracturing pieces, doors (one actor: a leaf, or a door
 # without a frame) and physics props since EXP-39 (11 November 2026); ladders since EXP-40 run 2 the same day; effects
@@ -830,6 +830,9 @@ class Compiler:
             self.error('schema', 'not a project of schema %s version %s (it says %r version %r)'
                        % (SCHEMA, ' or '.join(map(str, READ_VERSIONS)), d.get('schema'), d.get('schemaVersion')))
             return False
+        import projects
+        if not projects.valid_cleanup(d.get('exaltCleanup')):
+            self.error('exalt-cleanup', 'Invalid EXALT cleanup mode or actor choices.')
         if d.get('mode') != 'edit':
             self.error('mode', 'only edit projects build (mode %r)' % d.get('mode'))
         src, out = d.get('source') or {}, d.get('output') or {}
@@ -2418,7 +2421,7 @@ class Compiler:
     def has_edits(self):
         return any(self.doc.get(k) for k in ('overrides', 'added', 'areaLightBindings', 'buildings', 'cleared',
                                              'landingZones', 'stage', 'spawnRules', 'backgroundSound', 'lwrMapInfo',
-                                             'diagonalCover', 'atmosphere', 'sun', 'skyranger', 'patches'))
+                                             'diagonalCover', 'atmosphere', 'sun', 'skyranger', 'patches', 'exaltCleanup'))
 
     # ---------------------------------------------------------------- the mission family's, by name
     def stage(self):

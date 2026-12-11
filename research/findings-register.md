@@ -528,6 +528,14 @@ Statuses:
 **Verified** (EXP-05 run 5).
 - Fix: set `TintColor` and call `UpdateTintColor()` on both the car and its glass.
 
+### F-381. Both EXALT missions remove the pods and vapour on a shared Fast Food build and respect individual choices
+**Verified** (11 December 2026, [EXP-140](experiments/EXP-140-exalt-cleanup.md), LWR v3).
+The original EXALT actions (F-380) took the map's three fog pods and shut down their vapour in both
+mission kinds. Abduction kept all three. Nearby steam and a protected body and webbing stayed. A data
+recovery save loaded with the same result. On a second Build, Keep on one pod kept its vapour too.
+The operative walked onto the tile of another pod that the mission had taken out.
+Older projects with added EXALT missions open on Keep dressing to preserve F-343 and F-373.
+
 ### F-380. The original EXALT removal actions can match both a pod and its vapour on one shared map
 **Read offline** (11 December 2026, [EXP-139](experiments/EXP-139-original-exalt-cleanup.md)).
 Enemy Within's `SeqAct_RemoveActor.Activated` matches the LWR 2.x and v3 copies byte for byte. A level's

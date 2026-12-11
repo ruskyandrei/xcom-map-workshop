@@ -1105,6 +1105,10 @@ canvas { display: block; width: 100%; height: 100%; }
    of what the Build needs and a stage with no point marked with the warning; a stage's bar fills toward the points the
    game's own levels usually give it. */
 .viewrows.wide { min-width: 368px; }
+.cleanupSettings { display: grid; gap: 5px; padding: 6px 0; margin: 4px 0; border-block: 1px solid var(--line); }
+.cleanupChoice { display: flex; align-items: center; justify-content: space-between; gap: 6px; font-size: 12px; }
+.cleanupChoice select { min-width: 0; font: inherit; color: inherit; border: 1px solid var(--border); border-radius: 4px; padding: 4px; background: var(--field); }
+.cleanupSettings .check { margin: 0; }
 .exalthead { display: flex; align-items: center; gap: 6px; padding: 2px 0; color: #dbe7ec; font-size: 12px; }
 .exaltcount { display: inline-flex; align-items: center; gap: 4px; margin-left: auto; color: #7f95a1; font-size: 11px; white-space: nowrap; }
 .exaltcount.warn { color: var(--warn); }

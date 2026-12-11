@@ -1,0 +1,22 @@
+{
+  "description": "EXP-139. A moved pod, a foreign copy, unrelated steam, two vapour systems, a body, webbing and a far emitter. Expected final EXALT matches by placed name.",
+  "rows": [
+    ["XComLevelActor_0","XComLevelActor","FogPod",null,[0,0,0]],
+    ["XComLevelActor_0_copy1","XComLevelActor","FogPod",null,[500,0,0]],
+    ["Emitter_1","Emitter","Emitter","P_Alien_Vapor_Constant_Unlit",[0,0,100]],
+    ["Emitter_1_copy2","Emitter","Emitter","P_Alien_Vapor_Constant",[500,0,100]],
+    ["Emitter_2","Emitter","Emitter","Steam_Small",[0,0,10]],
+    ["Emitter_3","Emitter","Emitter","P_Alien_Vapor_Constant",[0,0,193]],
+    ["Emitter_4","Emitter","FogPod","P_Alien_Vapor_Constant",[0,0,192]],
+    ["KAsset_1","KAsset","deleteme",null,[300,0,0]],
+    ["Emitter_5","Emitter","deleteme","P_Fogged_Body_Webbing",[300,0,0]]
+  ],
+  "cases": [
+    [null,[0,1,2,3,6,7,8]],
+    [{"mode":"keep"},[]],
+    [{"mode":"keep","actors":{"TheWorld.PersistentLevel.XComLevelActor_0_copy1":"remove"}},[1,3]],
+    [{"mode":"game","actors":{"TheWorld.PersistentLevel.XComLevelActor_0":"keep","TheWorld.PersistentLevel.Emitter_2":"remove","TheWorld.PersistentLevel.KAsset_1":"keep"}},[1,3,4,8]],
+    [{"mode":"game","actors":{"TheWorld.PersistentLevel.Emitter_1_copy2":"keep","TheWorld.PersistentLevel.Emitter_3":"remove"}},[0,1,2,5,6,7,8]]
+  ],
+  "bad": [{"mode":"none"},true,{},[],{"mode":"game","actors":[]},{"mode":"keep","extra":1},{"mode":"game","actors":{"Emitter_2":"remove"}},{"mode":"game","actors":{"TheWorld.PersistentLevel.Emitter_2":"hide"}}]
+}

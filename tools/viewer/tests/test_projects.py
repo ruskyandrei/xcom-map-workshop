@@ -208,7 +208,7 @@ class StoreTests(unittest.TestCase):
         self.assertIn('older than the editor', error.exception.message)
         self.assertTrue(error.exception.extra.get('stale'))
         self.store.save(ID, dict(old, schemaVersion=SCHEMA_VERSION), old['revision'])
-        self.assertEqual(self.store.load(ID)['schemaVersion'], 19)
+        self.assertEqual(self.store.load(ID)['schemaVersion'], 20)
         # schema 3 adds effects' and sounds' records (the effects and sounds plan): a schema 2 project opens, and a
         # page that saves schema 2 is as stale
         with self.assertRaises(ProjectError) as error:
@@ -295,10 +295,23 @@ class StoreTests(unittest.TestCase):
         self.store.save(ID, document(**broken), self.store.load(ID)['revision'])
         self.assertEqual((self.store.load(ID)['overrides'], self.store.load(ID)['added']), (broken['overrides'], broken['added']))
 
+    def test_exalt_cleanup_round_trip_and_validation(self):
+        cases = json.loads(Path(__file__).with_name('exalt_cleanup_cases.json').read_bytes())
+        rev = 0
+        for value, _ in cases['cases']:
+            self.store.save(ID, document(exaltCleanup=value), rev)
+            saved = self.store.load(ID)
+            self.assertEqual(saved.get('exaltCleanup'), value)
+            rev = saved['revision']
+        for value in cases['bad']:
+            with self.assertRaises(ProjectError) as error:
+                self.store.save(ID, document(exaltCleanup=value), rev)
+            self.assertEqual(error.exception.status, 422)
+
     def test_other_schema_versions_and_bad_documents_are_refused(self):
-        with self.assertRaises(ProjectError) as error: self.store.save(ID, document(schemaVersion=20), 0)
+        with self.assertRaises(ProjectError) as error: self.store.save(ID, document(schemaVersion=21), 0)
         self.assertEqual(error.exception.status, 409)
-        self.assertIn('schema 20', error.exception.message)
+        self.assertIn('schema 21', error.exception.message)
         self.root.mkdir(parents=True)
         (self.root / 'Bar remix.json').write_text(json.dumps(document(schemaVersion=0)), encoding='utf8', newline='\n')
         with self.assertRaises(ProjectError) as error: self.store.load(ID)

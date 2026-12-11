@@ -29,7 +29,7 @@ import { isStream } from './piece_records.js';
 import { patchesDropped } from './clear_parts.js';
 import { levelOff } from './patch_rules.js';
 
-export function createCutaway({ $, allBuildings, cutMaterials, editedKey, exaltPickedRoots, flashHint, gizmo, grid, helperMaterial,
+export function createCutaway({ $, cleanup, allBuildings, cutMaterials, editedKey, exaltPickedRoots, flashHint, gizmo, grid, helperMaterial,
                                 listingsNow, movedLandingActors, patchFill, patchLook, rayAt, refreshPickBox, segButton, select,
                                 slabTilesOf, touchShadows, viewport, world, zoneFootprint }) {
   const WHOLE_OVERHANG = 4 * TILE;    // four tiles
@@ -63,6 +63,7 @@ export function createCutaway({ $, allBuildings, cutMaterials, editedKey, exaltP
     // reaches more than WHOLE_OVERHANG past the area's sides: big ground and long walls stay cut there, so the outside
     // doesn't come back with them. (interiorPlanes: x min/max, then the height's two, then z min/max.)
     const focus=interior ? focusBounds(data) : null, heightPlanes=scenePlanes.slice(2, 4);
+    const removed = cleanup.hidden();
     const actors=new Map();
     // (a Long War level the variant streams none of: every one with the map or its patch levels cleared, else one the
     // project switches off; drawn in no view: the patch levels plan, rule 5)
@@ -82,6 +83,7 @@ export function createCutaway({ $, allBuildings, cutMaterials, editedKey, exaltP
       // place (T-S6: sun_wiring.js draws the chosen dome)
       root.visible = (!obj.hidden || helper) && (!obj.environment || ($('lighting').value === 'game' && !root.userData.skyReplaced))
         && !root.userData.deleted && shownStream
+        && !(removed?.has(obj.actor) && !isStream(obj))
         && !offLevel(obj) && !(movedLanding?.has(obj.actor));
       // Pieces the user added always count as part of the playable scene, whatever their source's layer.
       // (the Patches view draws the picked level's parts whatever Hide patch helpers and the streams shown say, unless
@@ -144,7 +146,8 @@ export function createCutaway({ $, allBuildings, cutMaterials, editedKey, exaltP
     // The tile grid follows the saved floors whose actors are shown: draw it again; and the Floor tiles overlay.
     floorActors=actors;setTileKey(null);
     drawFloorTiles();
-    if (selected) select(selected, false, true);
+    if (removed?.size && gizmo.selection().some(r => !isStream(r.userData.source) && removed.has(r.userData.source?.actor))) select(null);
+    else if (selected) select(selected, false, true);
     const count=[...roots.values()].filter(r=>r.visible).length;
     $('status').textContent=`${count} visible pieces · ${data.counts.meshes} meshes · ${data.counts.textures} textures${loadErrorCount ? ` · ${loadErrorCount} display errors` : ''}`;
     if (pickBox && !pickDrag) refreshPickBox(true);

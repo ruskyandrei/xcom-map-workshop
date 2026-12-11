@@ -40,7 +40,7 @@ import { floorQuad, tileGridOf } from './view_layout.js';
 
 const SVG = 'http://www.w3.org/2000/svg';
 
-export function createExaltWiring({ $, arrayTemplate, copySpawn, deleteSpawn, editLevel, flashHint, gizmo, groundAt, headerMissions,
+export function createExaltWiring({ $, cleanup, arrayTemplate, copySpawn, deleteSpawn, editLevel, flashHint, gizmo, groundAt, headerMissions,
                                     lightButton, numberField, pickSpawns, pickZone, placedLevel, placeHit, placeLevelLanding,
                                     placeMissionGizmo, projectsAvailable, renderer, restingHint, sequenceNow, setMissionMoves,
                                     setPickedSpawn, setSpawnsShown, setZonesShown, shownSpawns, spawnBoxNow, spawnAt,
@@ -127,6 +127,7 @@ export function createExaltWiring({ $, arrayTemplate, copySpawn, deleteSpawn, ed
     if (now.missing) count.prepend(icon('i-warn'));
     count.title = now.missing ? 'The Build needs every part placed and a point in each stage: it refuses the project until they are'
       : 'Every part it needs is placed, and each stage has a point';
+    if (edit) cleanup.flyout(box);
     text(box, 'div', 'Needed', 'exaltsect');
     const parts = text(box, 'div', '', 'exaltlist');
     parts.setAttribute('role', 'list');

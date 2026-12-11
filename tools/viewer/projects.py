@@ -48,10 +48,9 @@ SCHEMA = 'xcom-map-workshop/project'
 # {system, set}; the EXALT stages plan); 18: a landing zone's `mission` a list of the mission levels that land at it,
 # beside its other marks (a string naming one level, before; the Skyranger place plan, E1); 19: Long War's patch levels
 # switched and their parts edited (`patches`: {level: {off?, script?, skip?}}, valid_patches; an override of a level's
-# rework area, `area`: {centre, radius}, valid_area; the patch levels plan, Part D). 1 to 18 are read too, and saved as
-# 19.
-SCHEMA_VERSION = 19
-READ_VERSIONS = (1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19)
+# rework area, `area`: {centre, radius}, valid_area; the patch levels plan, Part D). 20 adds EXALT cleanup choices.
+SCHEMA_VERSION = 20
+READ_VERSIONS = (1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20)
 # the parts a clear marks (the compiler's mission_edits.CLEAR_PARTS; the page's clear_parts.js CLEAR_PARTS)
 CLEAR_PARTS = ('pieces', 'lights', 'effects', 'triggers', 'patches')
 MAX_BYTES = 32 << 20
@@ -154,6 +153,14 @@ def patch_problem(name, record):
     return None
 
 
+def valid_cleanup(value):
+    """The map's EXALT cleanup preference and exceptions keyed by placed actor path (web/exalt_cleanup.js)."""
+    return value is None or (isinstance(value, dict) and set(value) <= {'mode', 'actors'}
+        and value.get('mode') in ('game', 'keep') and isinstance(value.get('actors', {}), dict)
+        and all(isinstance(name, str) and re.fullmatch(r'TheWorld\.PersistentLevel\.[A-Za-z0-9_]+', name)
+                and choice in ('keep', 'remove') for name, choice in value.get('actors', {}).items()))
+
+
 def valid_patches(value):
     """Whether a project's `patches` has the shape the server takes (patch_problem for each level): absent or null, or
     a record of levels."""
@@ -250,6 +257,8 @@ def validate(document, project_id):
         raise ProjectError(422, '"missions" must be a list of records.')
     # Long War's patch levels switched (schema 19; the patch levels plan, Part D): optional, each level's record of its
     # shape (patch_problem); the compiler checks the levels and changes against the map's export.
+    if not valid_cleanup(document.get('exaltCleanup')):
+        raise ProjectError(422, 'EXALT cleanup needs a mode and a Keep or Remove choice for each named actor.')
     patches = document.get('patches')
     if not valid_patches(patches):
         problem = next((patch_problem(k, v) for k, v in patches.items() if patch_problem(k, v)), None) if isinstance(patches, dict) else None
