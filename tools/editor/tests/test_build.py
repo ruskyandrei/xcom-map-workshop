@@ -673,7 +673,13 @@ class Builds(unittest.TestCase):
                 (out / ('%s.udk' % PATCH)).write_bytes(b'cooked patch')
         elif any(a.endswith('stream_copy.py') for a in args):
             k = next(i for i, a in enumerate(args) if a.endswith('stream_copy.py'))
-            Path(args[k + 2]).write_bytes(b'stream copy of ' + Path(args[k + 1]).read_bytes())
+            if getattr(self, 'real_stream_copy', False):
+                # (the copy tool itself, on a real level: tools/bake/stream_copy.py, its read-backs among it)
+                sys.path.insert(0, str(build.TOOLS / 'bake'))
+                import stream_copy
+                stream_copy.main(args[k + 1:])
+            else:
+                Path(args[k + 2]).write_bytes(b'stream copy of ' + Path(args[k + 1]).read_bytes())
         elif any(a.endswith('shell.py') for a in args):
             # the equipped map (tools/bake/shell.py): a grown grid, with the pieces kept off named
             k = next(i for i, a in enumerate(args) if a.endswith('shell.py'))
@@ -1699,8 +1705,9 @@ class Builds(unittest.TestCase):
         move = dict(actor='XComLevelActor_31', location=[1824.0, 948.0, 100.0], rotation=[0, 0, 0],
                     old=dict(location=[1824.0, 1332.0, 100.0], rotation=[0, 0, 0]), kind='patch', group=None)
         area = dict(actor='XComRebuildWorldDataVolume_7', centre=[-1604.0, 336.0, 244.0], radius=190.0)
-        skip = dict(id='SeqAct_AddDestructibleActorEvent_2', entry=[{'from': 'SeqAct_GetAllActors_2', 'output': 0, 'link': 1}],
-                    next=[dict(op='SeqAct_GetAllActors_1', input=0)])
+        skip = dict(id='SeqAct_AddDestructibleActorEvent_2', folds=[], next=[dict(op='SeqAct_GetAllActors_1', input=0)],
+                    entry=[{'from': 'SeqAct_GetAllActors_2', 'output': 0, 'link': 1, 'to': 'SeqAct_GetActorsTouchingVolume_1'}],
+                    ops=['SeqAct_AddDestructibleActorEvent_2'])
         self.spec = dict(self.spec, objects=[COPY], streamMoves={'patch_bar': [move]}, streamHides={'patch_bar': ['XComLevelActor_3']},
                          streamAreas={'patch_bar': [area]}, streamScripts={'patch_bar': dict(skip=[skip])})
         seen = []
@@ -1715,7 +1722,8 @@ class Builds(unittest.TestCase):
             m = self.make().run()
         copy = 'patch_bar_%s' % VARIANT
         self.assertEqual(m['streamCopies'], [dict(stream='patch_bar', copy=copy, hidden=['XComLevelActor_3'],
-                                                  moved=['XComLevelActor_31'], areas=['XComRebuildWorldDataVolume_7'])])
+                                                  moved=['XComLevelActor_31'], areas=['XComRebuildWorldDataVolume_7'],
+                                                  skipped=['SeqAct_AddDestructibleActorEvent_2'])])
         self.assertEqual(m['replaceStreams'], {'CIN_DropshipIntros': INTRO, 'patch_bar': copy})
         self.assertIn('CookedPCConsole/%s.upk' % copy, m['files'])
         line, = m['config']['maps']
@@ -1726,13 +1734,61 @@ class Builds(unittest.TestCase):
         self.assertEqual(json.loads(Path(run[run.index('--moves') + 1]).read_text(encoding='utf-8')),
                          [dict(actor='XComLevelActor_31', location=[1824.0, 948.0, 100.0], rotation=[0, 0, 0])])
         self.assertEqual(run[run.index('--hide') + 1], 'XComLevelActor_3')
+        # the change that names the deleted block cut in the same copy (Part E: --script)
+        self.assertEqual(json.loads(Path(run[run.index('--script') + 1]).read_text(encoding='utf-8')), dict(skip=[skip]))
         # the moved block's tiles and the deleted one's (the project's own delete), handed to native_copy.py
         self.assertEqual(seen, [dict(moves=['XComLevelActor_31'], hides=['XComLevelActor_3'])])
         native = json.loads(next((self.output / '.work').glob('%s-*/native-edit.json' % VARIANT)).read_text(encoding='utf-8'))
         self.assertEqual([t['actor'] for t in native['streamTiles']], ['XComLevelActor_31', 'XComLevelActor_3'])
-        # the change left in, and the install's file not the export's: said
-        self.assertTrue(any(s.startswith('note: patch_bar: SeqAct_AddDestructibleActorEvent_2 left in the copy') for s in self.said))
+        # the install's file not the export's: said; nothing is left in the copy any more
+        self.assertFalse(any('left in the copy' in s for s in self.said))
         self.assertTrue(any(s.startswith('warning: patch_bar in the game install is not the file') for s in self.said))
+
+    def test_a_change_off_alone_ships_its_level_cut_with_the_helpers_hidden_beside(self):
+        # the patch levels plan, Part E: the compiler's streamScripts alone is work for the Build, and the level's copy
+        # takes it with what else the compiler hides there by itself (a moved map ladder's helper, G6); on the install's
+        # patch_bar the copy tool itself runs, and the shipped copy reads back with the fences' change cut out and the
+        # ladder's helper out of its level; a script off ships its events off
+        import shutil
+        sys.path.insert(0, str(HERE.parents[1] / 'lab'))
+        import labpaths
+        patch, why = labpaths.install_map('patch_bar')
+        if not (patch and patch.exists()):
+            self.skipTest(why)
+        sys.path.insert(0, str(build.TOOLS / 'bake'))
+        import kismet_skip
+        import lighting_records
+        import native_copy
+        import patch_script
+        shutil.copyfile(patch, self.lwr / 'XEW/XComGame/CookedPCConsole/patch_bar.upk')
+        scene = dict(name='URB_Bar', streams=dict(patch_bar=dict(kind='lwr', sha256=hashlib.sha256(patch.read_bytes()).hexdigest())))
+        compiler.find_export = lambda cache, doc, minimum=None: (Path(self.tmp.name) / 'scene.json', scene)
+        record = patch_script.read(lighting_records.Package(patch), patch_script.load_actions())
+        fences = next(c for c in record['changes'] if c['id'] == 'SeqAct_SetLOSBlocking_0')
+        skip = dict(id=fences['id'], folds=[], entry=fences['entry'], next=fences['next'], ops=fences['ops'])
+        self.spec = dict(self.spec, objects=[], streamScripts={'patch_bar': dict(skip=[skip])},
+                         streamHides={'patch_bar': ['XComLadder_11']})
+        self.real_stream_copy = True
+        m = self.make(quick=True).run()
+        copy = 'patch_bar_%s' % VARIANT
+        self.assertEqual(m['streamCopies'], [dict(stream='patch_bar', copy=copy, hidden=['XComLadder_11'],
+                                                  skipped=['SeqAct_SetLOSBlocking_0'])])
+        self.assertEqual(m['replaceStreams']['patch_bar'], copy)
+        shipped = self.output / VARIANT / 'CookedPCConsole' / ('%s.upk' % copy)
+        q = lighting_records.Package(shipped)
+        again = patch_script.read(q, patch_script.load_actions())
+        self.assertEqual(sorted(c['id'] for c in again['changes']), ['SeqAct_AddDestructibleActorEvent_2', 'SeqAct_SetScale3D_1'])
+        edges, events = kismet_skip.flow(q)
+        self.assertFalse(kismet_skip.reached(edges, events) & set(fences['ops']))
+        self.assertNotIn(q.by_name['TheWorld.PersistentLevel.XComLadder_11'], native_copy.level_actors(q))
+        report = json.loads(next((self.output / '.work').glob('%s-*/stream-copy-patch_bar.json' % VARIANT)).read_text(encoding='utf-8'))
+        self.assertEqual(sorted(report['script']['unreached']), sorted(fences['ops']))
+        # the script off: its one event saved off in the copy
+        self.spec = dict(self.spec, streamScripts={'patch_bar': dict(off=True, events=record['events'])}, streamHides={})
+        m = self.make(stamp='110100', quick=True).run()
+        self.assertEqual(m['streamCopies'], [dict(stream='patch_bar', copy=copy, hidden=[], script='off')])
+        q = lighting_records.Package(self.output / VARIANT / 'CookedPCConsole' / ('%s.upk' % copy))
+        self.assertFalse(q.effective(q.by_name['TheWorld.PersistentLevel.' + record['event']], 'bEnabled', True))
 
     def test_a_missions_moved_objects_ship_in_a_copy_of_its_stream_for_that_mission_only(self):
         # mission types plan, Part E: the compiler's streamMoves; the Build copies the stream with the moves (and the map

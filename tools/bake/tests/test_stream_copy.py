@@ -145,6 +145,30 @@ class StreamCopy(unittest.TestCase):
         at = native_copy.placed_pose(p, i)
         self.assertEqual(rows[0]['old'], native_copy.piece_box(p, i, list(at[0]), list(at[1])))
 
+    def test_the_script_cut_lands_in_one_copy_with_the_helpers_hidden_and_an_area_placed(self):
+        # the patch levels plan, Part E: a level's copy takes its script's edits (--script: the fences' change cut) beside
+        # the helpers the compiler hides by itself (a moved map ladder's hidden ladder, KB-39's dumpster block) and an
+        # area the project sizes: every edit read back in the one copy
+        import patch_script
+        p = lighting.Package(PATCH)
+        fences = next(c for c in patch_script.read(p, patch_script.load_actions())['changes'] if c['id'] == 'SeqAct_SetLOSBlocking_0')
+        script = dict(skip=[dict(id=fences['id'], folds=[], entry=fences['entry'], next=fences['next'], ops=fences['ops'])])
+        centre, radius = native_copy.volume_sphere(p, p.by_name[PL + 'XComRebuildWorldDataVolume_7'])
+        areas = [dict(actor='XComRebuildWorldDataVolume_7', centre=list(centre), radius=radius / 2)]
+        with tempfile.TemporaryDirectory() as d:
+            dst = Path(d) / 'patch_bar_URB_Bar_Test_1234.upk'
+            report = stream_copy.make(PATCH, dst, ['XComLadder_11', 'XComLevelActor_1'], areas=areas, script=script)
+            q = lighting.Package(dst)
+            listed = native_copy.level_actors(q)
+            self.assertFalse({q.by_name[PL + 'XComLadder_11'], q.by_name[PL + 'XComLevelActor_1']} & set(listed))
+            self.assertEqual(report['areas'][0]['readBack']['radius'], round(radius / 2, 3))
+            self.assertEqual(sorted(report['script']['unreached']), sorted(fences['ops']))
+            again = patch_script.read(q, patch_script.load_actions())
+            self.assertEqual(sorted(c['id'] for c in again['changes']), ['SeqAct_AddDestructibleActorEvent_2', 'SeqAct_SetScale3D_1'])
+            # the whole script off in the same way
+            report = stream_copy.make(PATCH, dst, ['XComLadder_11'], script=dict(off=True, events=['Main_Sequence.SeqEvent_LevelLoaded_0']))
+            self.assertEqual(report['script']['reached']['copy'], 0)
+
 
 # the bomb stream LWR gives Slaughterhouse, Boulevard, Fast Food and Street Hurricane (mission types plan, Part E)
 BOMB, NO_BOMB = labpaths.test_file('XCOM_BOMB_STREAM_UPK', labpaths.lwr_cooked('URB_Slaughterhouse_Stream.upk'),

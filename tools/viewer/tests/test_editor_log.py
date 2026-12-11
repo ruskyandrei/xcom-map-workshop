@@ -239,8 +239,14 @@ class Routes(unittest.TestCase):
 
     def test_a_failing_route_writes_its_traceback(self):
         self.assertEqual(self.call('GET', '/projects.json')[0], 500)
-        self.log.flush()
-        events = lines(self.log.path)
+        # the server's thread writes the request's line after the answer has gone: wait for it (up to 5 s), never
+        # read the log before it is there
+        deadline = time.monotonic() + 5
+        while True:
+            self.log.flush()
+            events = lines(self.log.path)
+            if any(e['kind'] == 'request' for e in events) or time.monotonic() > deadline: break
+            time.sleep(0.02)
         failed = next(e for e in events if e['kind'] == 'error')
         self.assertEqual((failed['where'], failed['route'], failed['words']), ('server', 'GET /projects.json', 'the disk is on fire'))
         self.assertIn('RuntimeError', failed['stack'])

@@ -55,11 +55,16 @@ script holds; and `--areas`: a JSON list of {actor, centre, radius}, each rework
 given the sphere the battle reads about that centre with that radius (area_pose: its Location, and its DrawScale3D
 times the ratio of the reach asked to its own, its proportions and turn kept), read back with
 native_copy.volume_sphere. A deleted part that touches the tiles gives tile_boxes its old box, as a deleted array does.
+Part E adds `--script script.json`: the level's script switched off ({off: true, events}) or some of its changes cut
+out of its flow ({skip: [edit]}), the native edit's streamScripts[level] as the compiler wrote it
+(tools/bake/kismet_skip.py: skip, then verify on the copy read back). The same copy takes the helpers the compiler
+hides by itself, and the parts and areas the project edits, beside the script's edits; a mission level's copy is made
+as before (its clear of what only speaks is kismet_talk's, never this).
 
   python -B tools/bake/stream_copy.py <stream.upk> <copy.upk> [--hide XComLadder_11 ...] [--moves moves.json]
                                       [--base <map> --variant <variant>] [--clear-talk talk.json]
                                       [--values values.json] [--adds adds.json] [--waves waves.json]
-                                      [--areas areas.json] [--report report.json]
+                                      [--areas areas.json] [--script script.json] [--report report.json]
 """
 import argparse
 import json
@@ -430,7 +435,8 @@ def talk_events(p, paths, src):
     return out
 
 
-def make(src, dst, hides, moves=(), base=None, variant=None, clear_talk=None, values=(), adds=(), waves=(), areas=()):
+def make(src, dst, hides, moves=(), base=None, variant=None, clear_talk=None, values=(), adds=(), waves=(), areas=(),
+         script=None):
     """<dst>: <src> with the actors `hides` (names in its persistent level, as XComLadder_11) out of its level's actor
     list, the actors `moves` names moved in place, and, with `base` and `variant` and moves, adds or waves, the Switch
     String entries naming `base` naming `variant`. `clear_talk` ({events, sight, volumes}, kismet_talk's plan of the
@@ -439,9 +445,11 @@ def make(src, dst, hides, moves=(), base=None, variant=None, clear_talk=None, va
     arrays and drop-in points cloned into its list, `waves` ([{system, set, points}]) sets' points rewritten
     (rewrite_waves, after the adds, whose names they may give). `areas` ([{actor, centre, radius}]) a patch level's
     rework areas placed and sized (place_areas), each read back (native_copy.volume_sphere) to its centre and reach
-    within AREA_SLACK. Returns the report: source, copy, hidden [{name, export}], moved, renamed, talk ({events, sight,
-    volumes} as taken), valued, added, waves ([{system, set, points, waves: [[name] per group] per wave}]), areas
-    ([{actor, export, old, new, location, scale, readBack}]), the list's length."""
+    within AREA_SLACK. `script` ({off, events} or {skip: [edit]}, the compiler's streamScripts[level]) a patch level's
+    script switched off or its changes cut (kismet_skip.skip), read back (kismet_skip.verify). Returns the report:
+    source, copy, hidden [{name, export}], moved, renamed, talk ({events, sight, volumes} as taken), valued, added, waves
+    ([{system, set, points, waves: [[name] per group] per wave}]), areas ([{actor, export, old, new, location, scale,
+    readBack}]), script (kismet_skip's record as read back, or None), the list's length."""
     src, dst = Path(src), Path(dst)
     p = lighting.Package(src)
     talk = dict(dict(events=[], sight=[], volumes=[]), **(clear_talk or {}))
@@ -472,6 +480,10 @@ def make(src, dst, hides, moves=(), base=None, variant=None, clear_talk=None, va
     if (moves or adds or waves) and base and variant:
         import intro_copy
         renamed = intro_copy.rename_switches(g, p, base, variant)
+    cut = None
+    if script:
+        import kismet_skip
+        cut = kismet_skip.skip(g, p, script)
     dst.parent.mkdir(parents=True, exist_ok=True)
     writer = g.write(str(dst))
     q = lighting.Package(dst)
@@ -503,10 +515,13 @@ def make(src, dst, hides, moves=(), base=None, variant=None, clear_talk=None, va
             raise ValueError(f"the copy's {row['actor']} reworks {[round(v, 3) for v in c]} ± {r:.3f}, not "
                              f"{row['new']['centre']} ± {row['new']['radius']}")
         row['readBack'] = dict(centre=[round(v, 3) for v in c], radius=round(r, 3))
+    if cut is not None:
+        import kismet_skip
+        cut = kismet_skip.verify(q, p, cut)
     return dict(source=str(src), sourceSha256=lighting.digest(src), copy=str(dst), copySha256=lighting.digest(dst),
                 hidden=[dict(name=n, export=i) for n, i in sorted(gone.items()) if n in hides], moved=moved, renamed=renamed,
                 talk=dict(events=sorted(events), sight=sorted(talk['sight']), volumes=sorted(talk['volumes'])),
-                valued=valued, added=added, waves=waved, areas=placed, actors=len(native_copy.level_actors(q)),
+                valued=valued, added=added, waves=waved, areas=placed, script=cut, actors=len(native_copy.level_actors(q)),
                 writer=writer, tool=dict(path='tools/bake/stream_copy.py', sha256=lighting.digest(__file__)))
 
 
@@ -526,6 +541,8 @@ def main(argv=None):
     a.add_argument('--waves', type=Path, help='a JSON list of {system, set, points}: a wave set\'s points rewritten')
     a.add_argument('--areas', type=Path, help='a JSON list of {actor, centre, radius}: a patch level\'s rework areas placed '
                    'and sized')
+    a.add_argument('--script', type=Path, help='a JSON record {off, events} or {skip: [edit]}: a patch level\'s script '
+                   'switched off or some of its changes cut (tools/bake/kismet_skip.py)')
     a.add_argument('--report', type=Path, help='write the report here too')
     args = a.parse_args(argv)
     moves = json.loads(args.moves.read_text(encoding='utf-8')) if args.moves else []
@@ -534,19 +551,23 @@ def main(argv=None):
     adds = json.loads(args.adds.read_text(encoding='utf-8')) if args.adds else []
     waves = json.loads(args.waves.read_text(encoding='utf-8')) if args.waves else []
     areas = json.loads(args.areas.read_text(encoding='utf-8')) if args.areas else []
-    if not args.hide and not moves and not talk and not values and not adds and not waves and not areas:
-        a.error('nothing to do: give --hide, --moves, --clear-talk, --values, --adds, --waves or --areas')
+    script = json.loads(args.script.read_text(encoding='utf-8')) if args.script else None
+    if not args.hide and not moves and not talk and not values and not adds and not waves and not areas and not script:
+        a.error('nothing to do: give --hide, --moves, --clear-talk, --values, --adds, --waves, --areas or --script')
     report = make(args.src, args.dst, args.hide, moves, args.base, args.variant, clear_talk=talk, values=values, adds=adds,
-                  waves=waves, areas=areas)
+                  waves=waves, areas=areas, script=script)
     if args.report:
         args.report.write_text(json.dumps(report, indent=1) + '\n', encoding='utf-8', newline='\n')
-    said = report['talk']
+    said, cut = report['talk'], report['script']
     print(f"{args.dst.name}: {', '.join(h['name'] for h in report['hidden']) or 'nothing'} out of its level, "
           f"{len(report['moved'])} moved, {len(report['valued'])} given values, {len(report['added'])} added, "
           f"{len(report['waves'])} wave sets' points rewritten, {len(report['areas'])} rework areas placed, "
           f"{len(report['renamed'])} switches renamed"
           + (f", {len(said['events'])} events that only speak switched off, {len(said['sight'])} sight points and "
-             f"{len(said['volumes'])} trigger volumes out" if talk else '') + f" ({report['actors']} slots)")
+             f"{len(said['volumes'])} trigger volumes out" if talk else '')
+          + ((f", its script off ({len(cut['off'])} events)" if cut.get('off') is not None else
+              f", {len(cut['cut'])} script changes cut ({len(cut['links'])} links), {len(cut['unreached'])} ops no longer run")
+             if cut else '') + f" ({report['actors']} slots)")
 
 
 if __name__ == '__main__':

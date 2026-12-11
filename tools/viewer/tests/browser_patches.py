@@ -90,10 +90,12 @@ def check_patches(browser, url, open_viewer):
     counts = {x['text']: x['value'] for x in rows if not x['level'] and not x['change']}
     assert counts.get('Hidden cover blocks') == '15' and counts.get('Hidden ladders') == '2' and counts.get('Rework areas') == '8', counts
     assert '3 working lights: they light nothing in the game' in counts, counts
-    changes = [(x['text'], x['value'], x['warn']) for x in rows if x['change']]
-    assert changes == [('When one dumpster piece in each of 2 rework areas is destroyed, its hidden cover block goes with it', '2', False),
-                       ('Stretches 2 ladders a little so the game links them again', '2', False),
-                       ('Every metal fence piece stops blocking sight', '9', True)], changes
+    changes = [(x['text'], x['value'], x['warn'], x['tick']['checked']) for x in rows if x['change'] and x['change'] != 'script']
+    assert changes == [('When one dumpster piece in each of 2 rework areas is destroyed, its hidden cover block goes with it', '2', False, True),
+                       ('Stretches 2 ladders a little so the game links them again', '2', False, True),
+                       ('Every metal fence piece stops blocking sight', '9', True, True)], changes
+    head = next(x for x in rows if x['change'] == 'script')         # (the script's own tick, Part E)
+    assert head['text'] == 'What its script does' and head['tick'] == dict(head['tick'], checked=True, disabled=False, mixed=False), head
     assert rows[0]['value'].startswith('25 parts') and rows[0]['on'], rows[0]
     intro = next(x for x in rows if x['level'] == 'CIN_DropshipIntros')
     assert intro['button'] is None, intro
@@ -116,6 +118,8 @@ def check_patches(browser, url, open_viewer):
     box = page.evaluate('viewer.patches().box')
     assert box and box['level'] == 'patch_bar' and not box['show'], box
     assert 'Hidden cover block · High cover · 2 × 2 tiles' in box['text'] and 'Inside the dumpster: it adds nothing the dumpster does not give.' in box['text'], box
+    # (Part E's polish: what the part is, its edit and its script; the standing explanation is the section's how-to note)
+    assert 'not changed' not in box['text'] and 'other maps that stream it' in page.locator('#patchBoxHow').text_content(), box
     assert page.evaluate('viewer.patches().panel') is None          # (the piece panel shows it)
     # Ctrl+C says a part isn't copied; Delete takes it out of this map's copy of the level, Ctrl+Z brings it back
     page.keyboard.press('Control+c')
@@ -204,11 +208,142 @@ def check_patches(browser, url, open_viewer):
     assert not errors, errors
     page.close()
     out.update(check_patch_edits(browser, base, open_viewer))
+    out.update(check_patch_switches(browser, base, open_viewer))
     return out
 
 
 def _hint(page):
     return page.locator('#dragHint').inner_text()
+
+
+DUMPSTERS = 'SeqAct_AddDestructibleActorEvent_2'
+FENCES_OFF = 'Off: the metal fence pieces block sight as Firaxis built them.'
+SCRIPT_OFF = 'Off: none of its script runs as the map loads, and the level brings its parts alone.'
+
+
+def check_patch_switches(browser, base, open_viewer):
+    """Part E: on the Bar the fences' change switched off by its tick (dimmed, the script's tick a dash, the level's
+    line "2 of 3 changes", the hint's sentence), picked off (nothing outlined, no ghost, what it would take standing in
+    its own look, the panel's Off and sentence) and on by the panel's On, off by Delete on it picked and back by Ctrl+Z;
+    the dumpster blocks' change off with its block deleted (its tick dimmed with the reason, the panel saying it), and on
+    again with the delete undone; the whole script off by its tick (every change's tick dimmed with the reason) and on;
+    the ticks under the level off, and under a cleared map with Clear map's reason in the hint; saved with the fences'
+    change and patch_hide_randomized_objects' script off and reopened: the same state."""
+    errors = []
+    page = open_viewer(browser, base + '?map=URB_Bar', errors)
+    page.evaluate('viewer.setPatchesShown(true)')
+    page.wait_for_function('viewer.patches().on && viewer.patches().actions', timeout=20000)
+    patches = lambda: page.evaluate('viewer.patches()')
+    rows = lambda: patches()['rows']
+    row = lambda change: next(r for r in rows() if r['change'] == change)
+    level = lambda name='patch_bar': next(r for r in rows() if r['level'] == name)
+    tick = lambda change: page.locator(f'#patchesFlyout [data-change="{change}"] .patchtick')
+    saved = lambda: page.evaluate('viewer.editState().patches')
+    page.click('#viewsButton')
+    # the fences' tick: off; its row dimmed, the script's tick a dash, the level's line counts what runs
+    tick(FENCES).click()
+    assert saved() == {'patch_bar': {'skip': [FENCES]}}, saved()
+    r = row(FENCES)
+    assert r['dim'] and not r['warn'] and (r['tick']['checked'], r['tick']['disabled']) == (False, False), r
+    assert row('script')['tick']['mixed'] and level()['value'] == '25 parts · 2 of 3 changes', (row('script'), level())
+    assert _hint(page) == FENCES_OFF + ' · Ctrl+Z brings it back', _hint(page)
+    assert page.evaluate('viewer.changes().patches') == 1
+    # picked while off: nothing outlined and no ghost, its fences standing in their own look; the panel's Off
+    page.locator(f'#patchesFlyout [data-change="{FENCES}"]').click()
+    s = patches()
+    assert s['change'] == dict(level='patch_bar', id=FENCES) and s['outlined'] == 0 and s['targets'] == [], (s['outlined'], s['targets'])
+    assert s['looks'].get('target', 0) >= 9 and 'gone' not in s['looks'], s['looks']
+    assert s['panel']['switch'] == dict(off=True, can=True, note=FENCES_OFF) and 'Off' in s['panel']['chips'], s['panel']
+    # On in the panel: on, outlined again
+    page.locator('#patchOn').click()
+    s = patches()
+    assert saved() is None and s['outlined'] >= 9 and s['panel']['switch']['off'] is False and s['panel']['switch']['note'] == '', s['panel']
+    # Delete on it picked: off, said; Delete again says so; Ctrl+Z: on
+    page.mouse.click(1000, 22)
+    page.keyboard.press('Delete')
+    assert saved() == {'patch_bar': {'skip': [FENCES]}} and _hint(page).startswith(FENCES_OFF), (saved(), _hint(page))
+    page.keyboard.press('Delete')
+    assert _hint(page).startswith('This change is off already'), _hint(page)
+    page.keyboard.press('Control+z')
+    assert saved() is None and patches()['outlined'] >= 9
+    page.keyboard.press('Escape')
+    # the dumpster blocks' change goes off with its block deleted: its tick dimmed with the reason, its panel says it
+    block = page.evaluate("viewer.data.streams.patch_bar.objects.find(x => x.actor.endsWith('.XComLevelActor_3')).id")
+    page.evaluate('id => viewer.select(id)', block)
+    page.keyboard.press('Delete')
+    assert 'goes off with it' in _hint(page), _hint(page)
+    page.evaluate('viewer.select(null)')
+    r = row(DUMPSTERS)
+    assert r['dim'] and (r['tick']['checked'], r['tick']['disabled']) == (False, True), r
+    assert r['tick']['title'].startswith('Off with what it needs: it acts on XComLevelActor_3, which the project deletes'), r['tick']
+    page.evaluate('id => viewer.pickPatchChange(id)', DUMPSTERS)
+    sw = patches()['panel']['switch']
+    assert (sw['off'], sw['can']) == (True, False) and sw['note'].startswith('Off with what it needs'), sw
+    assert saved() is None          # (it goes with the block: no switch of the project's own)
+    page.keyboard.press('Control+z')
+    assert (row(DUMPSTERS)['tick']['checked'], row(DUMPSTERS)['tick']['disabled']) == (True, False)
+    page.keyboard.press('Escape')
+    # the whole script off by its tick: every change's tick dimmed with the reason; picked, its panel's sentence
+    page.click('#viewsButton')
+    tick('script').click()
+    assert saved() == {'patch_bar': {'script': False}} and level()['value'] == '25 parts · script off', (saved(), level())
+    for c in (DUMPSTERS, FENCES):
+        r = row(c)
+        assert r['dim'] and r['tick']['disabled'] and not r['tick']['checked'] and r['tick']['title'].startswith('Its script is off'), r
+    page.locator('#patchesFlyout [data-change="script"]').click()
+    s = patches()
+    assert s['panel']['title'] == "patch_bar's script" and s['panel']['switch'] == dict(off=True, can=True, note=SCRIPT_OFF), s['panel']
+    page.mouse.click(1000, 22)
+    page.keyboard.press('Control+z')
+    assert saved() is None
+    page.keyboard.press('Escape')
+    # the level off: every tick under it dimmed with the reason
+    page.click('#viewsButton')
+    page.locator('#patchesFlyout [data-level="patch_bar"] .patchtick').click()
+    for c in ('script', FENCES):
+        assert row(c)['tick']['disabled'] and row(c)['tick']['title'].startswith('The level is off'), row(c)
+    page.mouse.click(1000, 22)
+    page.keyboard.press('Control+z')
+    # a cleared map (All off): the ticks dimmed with Clear map's reason, and the hint gives it, never the level's tick
+    page.click('#viewsButton')
+    page.locator('#patchesFlyout .exalthead button[data-all="off"]').click()
+    for c in ('script', FENCES):
+        t = row(c)['tick']
+        assert t['disabled'] and t['title'].startswith("All off (Clear map's Long War's patch levels)"), t
+    page.evaluate('id => viewer.pickPatchChange(id)', FENCES)         # (the view's own hint, after the switch's notice)
+    assert _hint(page).startswith("All off (Clear map's Long War's patch levels)") and 'its tick in the list' not in _hint(page), _hint(page)
+    assert patches()['panel']['switch']['note'].startswith("All off (Clear map's"), patches()['panel']
+    page.keyboard.press('Escape')
+    page.mouse.click(1000, 22)
+    page.keyboard.press('Control+z')
+    assert page.evaluate('viewer.clearedParts()') is None
+    # saved with the fences' change and patch_hide_randomized_objects' script off, and reopened: the same state
+    page.click('#viewsButton')
+    tick(FENCES).click()
+    page.evaluate("viewer.pickPatchLevel('patch_hide_randomized_objects')")
+    whole = row('script')
+    assert whole['text'] == 'Its script' and whole['tick'] and not whole['tick']['disabled'], whole
+    tick('script').click()
+    assert row('script')['value'] == 'off' and all(r['dim'] for r in rows() if r['change'] and r['change'] != 'script')
+    page.mouse.click(1000, 22)
+    want = {'patch_bar': {'skip': [FENCES]}, 'patch_hide_randomized_objects': {'script': False}}
+    assert saved() == want, saved()
+    state = page.evaluate('viewer.projectState()')
+    page.keyboard.press('Control+s')
+    page.wait_for_selector('#fileDialog:not([hidden])')
+    page.locator('#fileName').fill(f'Patch switches {int(time.time()) % 100000}')
+    page.wait_for_function("() => !document.getElementById('fileOk').disabled")
+    page.locator('#fileName').press('Enter')
+    page.wait_for_function('viewer.project()?.revision === 1')
+    page.reload(); page.wait_for_function("window.viewer && document.querySelector('#loading').hidden && viewer.project()", timeout=120000)
+    assert page.evaluate('viewer.projectState()') == state
+    assert saved() == want and page.evaluate('viewer.project().carried.overrides') == []
+    page.evaluate('viewer.setPatchesShown(true)')
+    page.wait_for_function('viewer.patches().on && viewer.patches().actions', timeout=20000)
+    assert level()['value'] == '25 parts · 2 of 3 changes' and row(FENCES)['dim'] and not row(FENCES)['tick']['checked']
+    assert not errors, errors
+    page.close()
+    return dict(switches=want)
 
 
 def check_patch_edits(browser, base, open_viewer):
@@ -326,7 +461,7 @@ def check_patch_edits(browser, base, open_viewer):
     page.locator('#patchesFlyout .exalthead button[data-all="off"]').click()
     s = patches()
     assert page.evaluate('viewer.clearedParts()') == {'patches': {}} and len(s['off']) == 2, s['off']
-    assert all(r['tick'] == {'checked': False, 'disabled': True} for r in s['rows'] if r['tick']), [r['tick'] for r in s['rows']]
+    assert all((r['tick']['checked'], r['tick']['disabled']) == (False, True) for r in s['rows'] if r['tick']), [r['tick'] for r in s['rows']]
     assert [a['disabled'] for a in s['all']] == [False, True], s['all']
     page.mouse.click(1000, 22)
     page.keyboard.press('Control+z')

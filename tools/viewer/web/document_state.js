@@ -381,9 +381,10 @@ export function createDocumentState({ $, actorPose, addedEffectOf, addedLightOf,
     const skyranger = projectSkyranger ? 1 : 0;
     // the diagonal cover marks the project adds, changes or deletes (schema 7): each of its own records once
     const diagonal = (projectDiagonal?.marks?.length ?? 0) + (projectDiagonal?.removed?.length ?? 0);
-    // Long War's patch levels: each rework area placed, sized or deleted, and each level switched off (schema 19; its
-    // pieces moved or deleted count with the pieces)
-    const patches = patchAreas.size + Object.values(projectPatches ?? {}).filter(r => r.off).length;
+    // Long War's patch levels: each rework area placed, sized or deleted, each level switched off, each script switched
+    // off and each change of one switched off (schema 19; its pieces moved or deleted count with the pieces)
+    const patches = patchAreas.size + Object.values(projectPatches ?? {})
+      .reduce((n, r) => n + (r.off ? 1 : 0) + (r.script === false ? 1 : 0) + (r.skip?.length ?? 0), 0);
     return { moved, added, deleted, lights, effects, grid, zones, buildings: built, missions, spawns, sound, info, atmosphere, sun, skyranger, diagonal, patches,
              flags: flagged.size, broken: broken.size,
              total: moved + added + deleted + lights + effects + areaBindings.size + grid + zones + built + missions + spawns + sound + info + atmosphere + sun + skyranger + diagonal

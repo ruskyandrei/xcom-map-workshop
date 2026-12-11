@@ -607,6 +607,12 @@ def mission_level(name):
     return not (name.upper().startswith('CIN_') or mapsini.is_patch(name))
 
 
+def script_cut(script):
+    """The ids of the changes a patch level's streamScripts record cuts ({skip: [edit]}: each edit's own and those
+    folded into it), sorted: the stage's and the manifest's words for it."""
+    return sorted({s['id'] for s in script.get('skip') or []} | {f for s in script.get('skip') or [] for f in s.get('folds') or []})
+
+
 def config_lines(maps, lz, minimods, base, variant, patch, display, intros=None, zones=None, missions_list=None,
                  drop_patches=False, time_of_day=None, leave_out=(), drop_streams=()):
     """The variant's config lines from the game install's (lists of lines): one DefaultMaps.ini record per record of
@@ -1426,6 +1432,7 @@ class Build:
         return bool(self.natives or self.native['hides'] or self.hidden_pieces or self.has_patch or self.has_lights
                     or self.resizes or self.any_buildings or self.cleared or self.landing_zones is not None
                     or self.native.get('dropPatches') or self.native.get('dropStreams') or self.native.get('streamAreas')
+                    or self.native.get('streamScripts')
                     or self.stream_moves or self.native.get('streamHides') or self.native.get('streamValues')
                     or self.native.get('streamAdds') or self.native.get('streamWaves') or self.flags_edit or self.effects_edit
                     or self.states_edit or self.marks_edit or self.spawn_rules or self.map_info or self.missions_listed is not None or pictures.named(self.doc)
@@ -1449,7 +1456,7 @@ class Build:
         names += [self.copy_name(s) for s in intro_streams(records, self.own())]
         streams = set(self.native.get('streamHides') or {}) | set(self.native.get('streamMoves') or {}) | set(self.talk_clears()) \
             | set(self.native.get('streamValues') or {}) | set(self.native.get('streamAdds') or {}) \
-            | set(self.native.get('streamAreas') or {}) \
+            | set(self.native.get('streamAreas') or {}) | set(self.native.get('streamScripts') or {}) \
             | set(self.native.get('streamWaves') or {}) | set(self.library_streams(records))
         names += [self.copy_name(s) for s in sorted(streams)]
         return list(dict.fromkeys(names))
@@ -2284,14 +2291,17 @@ class Build:
         helpers, Long War's hidden cover blocks whose pieces are all deleted or moved), the mission streams whose objects the project moves (streamMoves, Part E: moved in place, the
         map switches naming the variant), the mission levels whose hold areas and arrays get values, whose arrays and
         drop-in points are added and whose wave sets get the project's points (streamValues, streamAdds, streamWaves:
-        the EXALT plans), and the missions' levels a clear of the triggers takes what only speaks from (talk_clears:
-        its events off, its sight points and touch triggers out), each copied under the variant's name
-        (tools/bake/stream_copy.py): {stream: copy}."""
+        the EXALT plans), the missions' levels a clear of the triggers takes what only speaks from (talk_clears:
+        its events off, its sight points and touch triggers out), and Long War's patch levels whose parts and areas the
+        project edits (streamMoves of kind patch, streamHides, streamAreas) and whose script or changes it switches
+        off (streamScripts: --script, tools/bake/kismet_skip.py; the patch levels plan, Parts D and E), each copied under
+        the variant's name (tools/bake/stream_copy.py): {stream: copy}."""
         copies = {}
         hides, moves = self.native.get('streamHides') or {}, dict(self.native.get('streamMoves') or {})
         values, adds = self.native.get('streamValues') or {}, self.native.get('streamAdds') or {}
         waves = self.native.get('streamWaves') or {}
         areas = self.native.get('streamAreas') or {}
+        scripts = self.native.get('streamScripts') or {}
         clears = self.talk_clears()
         for stream, plan in clears.items():
             # (an evac's trigger volume the clear takes out goes, rather than following its landing: B1)
@@ -2300,7 +2310,8 @@ class Build:
                 self.echo('note: %s: %s taken out by the clear of the triggers, not moved' % (
                     stream, ', '.join(sorted(gone & {m['actor'] for m in moves[stream]}))))
                 moves[stream] = [m for m in moves[stream] if m['actor'] not in gone]
-        for stream in sorted(set(hides) | set(moves) | set(clears) | set(values) | set(adds) | set(waves) | set(areas)):
+        for stream in sorted(set(hides) | set(moves) | set(clears) | set(values) | set(adds) | set(waves) | set(areas)
+                             | set(scripts)):
             src = self.stream_file(stream)
             copy = self.copy_name(stream)
             self.same_level(stream, src)
@@ -2313,9 +2324,10 @@ class Build:
                 extra = ['--moves', listed]
             # a mission level's values and added arrays (the EXALT missions plan, Part F), its added drop-in points and
             # the wave sets whose points the project gives (the EXALT stages plan, Part D)
-            # (and a patch level's rework areas placed and sized: the patch levels plan, D3)
+            # (and a patch level's rework areas placed and sized: the patch levels plan, D3; and its script switched off
+            # or its changes cut: E3)
             for key, rows in (('values', values.get(stream)), ('adds', adds.get(stream)), ('waves', waves.get(stream)),
-                              ('areas', areas.get(stream))):
+                              ('areas', areas.get(stream)), ('script', scripts.get(stream))):
                 if rows:
                     listed = self.work / ('stream-%s-%s.json' % (key, stream))
                     listed.write_text(json.dumps(rows, indent=1) + '\n', encoding='utf-8', newline='\n')
@@ -2335,16 +2347,10 @@ class Build:
             if not (cooked_dir / ('%s.upk' % copy)).is_file():
                 raise BuildError('stream_copy.py made no %s' % copy)
             copies[stream] = copy
-        # the changes of a patch level's script that go with a part the project deletes (the compiler's streamScripts,
-        # rules 1 and 2): Part E writes them into the copy; until then each stays in it, where it finds nothing
-        for stream, script in sorted((self.native.get('streamScripts') or {}).items()):
-            skipped = [s['id'] for s in (script or {}).get('skip') or []]
-            if skipped and stream in copies:
-                self.echo('note: %s: %s left in the copy, where %s on a part the project deletes and the game logs a '
-                          'script warning as the level loads' % (stream, ', '.join(skipped), 'it acts' if len(skipped) == 1 else 'they act'))
         if copies:
             self.stage('streams', copies=copies, hidden=hides, **({'moved': {s: len(v) for s, v in moves.items()}} if moves else {}),
                        **({'areas': {s: len(v) for s, v in areas.items()}} if areas else {}),
+                       **({'scripts': {s: 'off' if v.get('off') else script_cut(v) for s, v in scripts.items()}} if scripts else {}),
                        **({'tiles': len(self.native.get('streamTiles') or [])} if moves else {}),
                        **({'cleared': {s: kismet_talk.counts(v) for s, v in clears.items()}} if clears else {}))
         return copies
@@ -2586,6 +2592,10 @@ class Build:
                                     # a patch level's rework areas placed and sized (the patch levels plan, D3)
                                     **({'areas': [a['actor'] for a in (self.native.get('streamAreas') or {})[s]]}
                                        if (self.native.get('streamAreas') or {}).get(s) else {}),
+                                    # its script switched off, or the changes cut out of it (E3)
+                                    **({'script': 'off'} if ((self.native.get('streamScripts') or {}).get(s) or {}).get('off') else
+                                       {'skipped': script_cut((self.native.get('streamScripts') or {})[s])}
+                                       if (self.native.get('streamScripts') or {}).get(s) else {}),
                                     # the wave sets whose points it rewrote, and how many points each got
                                     **({'waves': [dict(system=w['system'], set=w['set'], points=len(w['points']))
                                                   for w in (self.native.get('streamWaves') or {})[s]]}

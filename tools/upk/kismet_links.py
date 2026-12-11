@@ -4,7 +4,9 @@ its variable links (link name -> variables, with a named variable's FindVarName 
   python tools/upk/kismet_links.py <map.upk or .udk> [op name prefix ...]
 
 Reads tagged properties of a v845 package (compressed or not: tools/upk/upkinfo.py's load decodes it) with
-tools/upk/props.py's bounded walk (props.tags). Written for
+tools/upk/props.py's bounded walk (props.tags). A link whose LinkedOp is None is no link, as the game reads it (F-368:
+a patch level's change cut by the editor's copy, tools/bake/kismet_skip.py), so it is left out of every list here.
+Written for
 EXP-08 F-45, the dropship intro in CIN_DropshipIntros; intro_anchors, where that intro puts its flight for each map, is
 what every Build that makes an intro copy reads (tools/bake/intro_copy.py).
 """
@@ -68,6 +70,11 @@ class P:
     def int_(s, val):
         return struct.unpack_from('<i', s.b, val[1])[0]
 
+    def linked(s, ol):
+        """The ops an output's struct `ol` links, by name, a link with no LinkedOp (or a None one) left out."""
+        return [t for t in (s.objp(l['LinkedOp']) for l in s.array_of_structs(ol['Links']) if 'LinkedOp' in l)
+                if t is not None] if 'Links' in ol else []
+
 
 # a Compare Int's outputs as tests of A against B
 COMPARE = {'A < B': lambda a, b: a < b, 'A <= B': lambda a, b: a <= b, 'A == B': lambda a, b: a == b,
@@ -96,9 +103,7 @@ def intro_anchors(intro_path):
         if 'OutputLinks' in d:
             for ol in kp.array_of_structs(d['OutputLinks']):
                 desc = kp.str_(ol['LinkDesc']) if 'LinkDesc' in ol else ''
-                links = [kp.objp(l['LinkedOp']) for l in kp.array_of_structs(ol['Links'])
-                         if 'LinkedOp' in l] if 'Links' in ol else []
-                out.append((desc, links))
+                out.append((desc, kp.linked(ol)))
         return out
 
     def setloc(op):
@@ -200,7 +205,7 @@ def intro_chains(intro_path):
         out = []
         for k, ol in enumerate(kp.array_of_structs(d['OutputLinks']) if 'OutputLinks' in d else []):
             desc = kp.str_(ol['LinkDesc']) if 'LinkDesc' in ol else str(k)
-            out.append((desc, [kp.objp(l['LinkedOp']) for l in kp.array_of_structs(ol['Links']) if 'LinkedOp' in l] if 'Links' in ol else []))
+            out.append((desc, kp.linked(ol)))
         return out
 
     def outputs(d):
@@ -347,6 +352,8 @@ def main():
                 if 'Links' in ol:
                     for l in p.array_of_structs(ol['Links']):
                         tgt = p.objp(l['LinkedOp']) if 'LinkedOp' in l else None
+                        if tgt is None:
+                            continue        # (no link: the game passes it over)
                         idx = p.int_(l['InputLinkIdx']) if 'InputLinkIdx' in l else 0
                         links.append('%s[%d]' % (tgt, idx))
                 if links:

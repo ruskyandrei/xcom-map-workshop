@@ -17,6 +17,14 @@ from editor_fixtures import PL, codes, document, noted, part, refused, scene, ta
 LEVEL, OTHER = 'patch_bar', 'patch_hide_randomized_objects'
 CHANGE = 'SeqAct_AddDestructibleActorEvent_2'
 FENCES = 'SeqAct_SetLOSBlocking_0'
+LADDERS = 'SeqAct_SetScale3D_1'
+# patch_bar's three changes' runs, as the export reads them (the dumpsters' change leads on to the fences')
+CHANGE_OPS = ['SeqAct_GetActorsTouchingVolume_1', 'SeqAct_AccessObjectList_3', CHANGE, 'SeqAct_GetActorsTouchingVolume_0',
+              'SeqAct_AccessObjectList_0', 'SeqAct_AddDestructibleActorEvent_1']
+FENCE_OPS = ['SeqAct_GetAllActors_1', 'SeqAct_GetAllActors_4', 'SeqAct_GetAllActors_0', 'SeqAct_AddInt_3', 'SeqAct_AddInt_4',
+             'SeqAct_AddInt_2', 'SeqAct_ForLoop_1', 'SeqAct_AccessObjectList_2', FENCES]
+LADDER_OPS = ['SeqAct_GetAllActors_3', 'SeqAct_AddInt_1', 'SeqAct_AddInt_0', 'SeqAct_ForLoop_0', 'SeqAct_AccessObjectList_1', LADDERS]
+CHANGE_ENTRY = {'from': 'SeqAct_GetAllActors_2', 'output': 0, 'link': 1, 'to': 'SeqAct_GetActorsTouchingVolume_1'}
 
 
 def stream(name, level=LEVEL):
@@ -41,10 +49,12 @@ def patch_scene():
     script = dict(event='Main_Sequence.SeqEvent_LevelLoaded_0', enabled=True, events=['Main_Sequence.SeqEvent_LevelLoaded_0'],
                   whole=False, why=None, left=[], changes=[
                       dict(id=CHANGE, action='AddDestructibleActorEvent', names=['XComLevelActor_40'],
-                           areas=['XComRebuildWorldDataVolume_1'], selects=[], uses=[], outside=[], ops=[CHANGE],
-                           entry=[{'from': 'SeqAct_GetAllActors_2', 'output': 0, 'link': 1, 'to': 'SeqAct_GetActorsTouchingVolume_1'}],
-                           next=[dict(op='SeqAct_GetAllActors_1', input=0)]),
-                      dict(id=FENCES, action='SetLOSBlocking', names=[], areas=[], selects=[], uses=[], outside=[], ops=[FENCES],
+                           areas=['XComRebuildWorldDataVolume_1'], selects=[], uses=[], outside=[], ops=CHANGE_OPS,
+                           entry=[CHANGE_ENTRY], next=[dict(op='SeqAct_GetAllActors_1', input=0)]),
+                      dict(id=LADDERS, action='SetScale3D', names=[], areas=[], selects=[], uses=[], outside=['SeqAct_GetAllActors_2'],
+                           ops=LADDER_OPS, next=[],
+                           entry=[{'from': 'SeqAct_GetAllActors_2', 'output': 0, 'link': 0, 'to': 'SeqAct_GetAllActors_3'}]),
+                      dict(id=FENCES, action='SetLOSBlocking', names=[], areas=[], selects=[], uses=[], outside=[], ops=FENCE_OPS,
                            entry=[{'from': 'SeqAct_AddDestructibleActorEvent_1', 'output': 0, 'link': 0, 'to': 'SeqAct_GetAllActors_1'}],
                            next=[])])
     s['streams'] = {
@@ -94,22 +104,22 @@ class PatchEditsTests(unittest.TestCase):
     def test_a_block_deleted_takes_the_change_that_names_it_off_rule_1(self):
         spec, report = self.compile([dict(target=stream('XComLevelActor_40'), deleted=True)])
         self.assertEqual(spec['streamHides'], {LEVEL: ['XComLevelActor_40']})
+        # the change cut out of the level's copy (Part E): the link into it pointed at what comes after it
         self.assertEqual(spec['streamScripts'], {LEVEL: dict(skip=[dict(
-            id=CHANGE, entry=[{'from': 'SeqAct_GetAllActors_2', 'output': 0, 'link': 1}],
-            next=[dict(op='SeqAct_GetAllActors_1', input=0)])])})
+            id=CHANGE, folds=[], entry=[CHANGE_ENTRY], next=[dict(op='SeqAct_GetAllActors_1', input=0)], ops=CHANGE_OPS)])})
         need, = [n for n in report['notes'] if n['code'] == 'patch-needs']
         self.assertEqual((need['change'], need['parts'], need['areas']), (CHANGE, ['XComLevelActor_40'], []))
         self.assertIn('acts on XComLevelActor_40, which the project deletes', need['message'])
-        self.assertIn('the game logs a script warning', need['message'])
-        self.assertEqual(report['patches']['skips'], {LEVEL: [CHANGE]})
+        self.assertIn('cut out of the level\'s copy', need['message'])
+        self.assertEqual((report['patches']['skips'], report['patches']['needs']), ({LEVEL: [CHANGE]}, {LEVEL: [CHANGE]}))
         patch, native = native_split(spec)
         self.assertEqual((native['streamHides'], native['streamScripts']), (spec['streamHides'], spec['streamScripts']))
         self.assertFalse({'streamHides', 'streamScripts'} & set(patch))
-        # a change the project already switches off (Part E's skip, carried) is not said again
+        # a change the project already switches off is not said again, and cut once
         spec, report = self.compile([dict(target=stream('XComLevelActor_40'), deleted=True)], patches={LEVEL: dict(skip=[CHANGE])})
-        self.assertNotIn('streamScripts', spec)
+        self.assertEqual([s['id'] for s in spec['streamScripts'][LEVEL]['skip']], [CHANGE])
         self.assertEqual(noted(report, 'patch-needs'), [])
-        self.assertEqual(report['patches']['carried'], {LEVEL: dict(skip=[CHANGE])})
+        self.assertEqual(report['patches']['switched'], {LEVEL: dict(skip=[CHANGE])})
 
     def test_an_area_placed_and_sized_and_one_deleted(self):
         spec, report = self.compile([dict(target=stream('XComRebuildWorldDataVolume_0'), area=dict(centre=[960, 96, 0], radius=240))])
@@ -166,10 +176,15 @@ class PatchEditsTests(unittest.TestCase):
         spec, report = self.compile([dict(target=target('XComLevelActor_1'), deleted=True)], patches={LEVEL: dict(off=True)})
         self.assertNotIn('streamHides', spec)
         self.assertEqual(noted(report, 'cover-helper'), [])
-        # the other level, off, leaves this one's edits as they are; script and skip alone are carried, not built
+        # the other level, off, leaves this one's edits as they are, its script switched off among them
         spec, report = self.compile(edits[:1], patches={OTHER: dict(off=True), LEVEL: dict(script=False)})
         self.assertEqual((spec['dropStreams'], list(spec['streamMoves'])), ([OTHER], [LEVEL]))
-        self.assertEqual(report['patches']['carried'], {LEVEL: dict(script=False)})
+        self.assertEqual(spec['streamScripts'], {LEVEL: dict(off=True, events=['Main_Sequence.SeqEvent_LevelLoaded_0'])})
+        self.assertEqual(report['patches']['switched'], {LEVEL: dict(script=False)})
+        # a level off keeps its script's switches for when it is on again, and builds none of them
+        spec, report = self.compile(patches={LEVEL: dict(off=True, script=False, skip=[FENCES])})
+        self.assertNotIn('streamScripts', spec)
+        self.assertEqual(noted(report, 'patch-script-off') + noted(report, 'patch-change-off'), [])
         # a level the export streams none of: noted, left out; a record of another shape: left out
         spec, report = self.compile(patches={'patch_farm': dict(off=True)})
         self.assertNotIn('dropStreams', spec)
@@ -178,6 +193,88 @@ class PatchEditsTests(unittest.TestCase):
         self.assertEqual(codes(report), ['patch-shape'])
         _, report = compile_project(doc(patches=[LEVEL]), patch_scene())
         self.assertEqual(codes(report), ['patch-shape'])
+
+    def test_a_change_switched_off_is_cut_and_the_script_off_is_its_events_part_e(self):
+        # the fences' change off: its one link in written None (it ends its branch), its runs' ops named for the read-back
+        spec, report = self.compile(patches={LEVEL: dict(skip=[FENCES])})
+        self.assertEqual(spec['streamScripts'], {LEVEL: dict(skip=[dict(
+            id=FENCES, folds=[], entry=[{'from': 'SeqAct_AddDestructibleActorEvent_1', 'output': 0, 'link': 0, 'to': 'SeqAct_GetAllActors_1'}],
+            next=[], ops=FENCE_OPS)])})
+        self.assertEqual(noted(report, 'patch-change-off'), ['patch-change-off'])
+        self.assertEqual(native_split(spec)[1]['streamScripts'], spec['streamScripts'])
+        self.assertNotIn('streamScripts', native_split(spec)[0])
+        self.assertTrue(report['ok'] and not warned(report))
+        # the whole script off: every event it runs from
+        spec, report = self.compile(patches={LEVEL: dict(script=False, skip=[FENCES])})
+        self.assertEqual(spec['streamScripts'], {LEVEL: dict(off=True, events=['Main_Sequence.SeqEvent_LevelLoaded_0'])})
+        self.assertEqual((noted(report, 'patch-script-off'), report['patches']['scriptsOff']), (['patch-script-off'], [LEVEL]))
+        # a change the export lacks, a script the export reads as one, a level with no script: noted, left out
+        spec, report = self.compile(patches={LEVEL: dict(skip=['SeqAct_Nothing_9', FENCES])})
+        self.assertEqual([s['id'] for s in spec['streamScripts'][LEVEL]['skip']], [FENCES])
+        self.assertEqual(noted(report, 'patch-unknown'), ['patch-unknown'])
+        s = patch_scene()
+        s['streams'][OTHER]['script'] = dict(event='Main_Sequence.SeqEvent_LevelLoaded_0', enabled=True, whole=True, why='latent',
+                                             events=['Main_Sequence.SeqEvent_LevelLoaded_0'], changes=[dict(id=FENCES)], left=[])
+        spec, report = self.compile(s=s, patches={OTHER: dict(skip=[FENCES])})
+        self.assertNotIn('streamScripts', spec)
+        self.assertIn('read as one change (latent)', next(n['message'] for n in report['notes'] if n['code'] == 'patch-whole'))
+        spec, report = self.compile(s=s, patches={OTHER: dict(script=False)})
+        self.assertEqual(spec['streamScripts'], {OTHER: dict(off=True, events=['Main_Sequence.SeqEvent_LevelLoaded_0'])})
+        spec, report = self.compile(patches={OTHER: dict(script=False)})
+        self.assertNotIn('streamScripts', spec)
+        self.assertIn('the export reads none of', next(n['message'] for n in report['notes'] if n['code'] == 'patch-unknown'))
+        # cleared, nothing of it is built
+        spec, report = self.compile(cleared={'patches': {}}, patches={LEVEL: dict(skip=[FENCES])})
+        self.assertNotIn('streamScripts', spec)
+
+    def test_two_changes_in_a_row_are_one_edit_folded(self):
+        # the dumpsters' change and the fences' after it: the dumpsters' way in leads where the fences' leads (nowhere),
+        # and the fences' own link, in an op the cut leaves unreached, is no edit of its own
+        spec, report = self.compile(patches={LEVEL: dict(skip=[CHANGE, FENCES])})
+        self.assertEqual(spec['streamScripts'], {LEVEL: dict(skip=[dict(
+            id=CHANGE, folds=[FENCES], entry=[CHANGE_ENTRY], next=[], ops=CHANGE_OPS + FENCE_OPS)])})
+        self.assertEqual(report['patches']['skips'], {LEVEL: sorted([CHANGE, FENCES])})
+        # the fences' block deleted (rule 1) with the fences switched off by hand: the same one edit
+        spec, report = self.compile([dict(target=stream('XComLevelActor_40'), deleted=True)], patches={LEVEL: dict(skip=[FENCES])})
+        self.assertEqual([(s['id'], s['folds']) for s in spec['streamScripts'][LEVEL]['skip']], [(CHANGE, [FENCES])])
+        # and the ladders', on the other branch, beside them: an edit of its own
+        spec, report = self.compile(patches={LEVEL: dict(skip=[LADDERS, CHANGE, FENCES])})
+        self.assertEqual([(s['id'], s['folds'], s['next']) for s in spec['streamScripts'][LEVEL]['skip']],
+                         [(CHANGE, [FENCES], []), (LADDERS, [], [])])
+
+    def test_the_folding_of_chains_forks_and_branches(self):
+        from patch_edits import fold
+
+        def change(cid, src, to, nexts, ops, link=0, output=0):
+            return dict(id=cid, entry=[{'from': src, 'output': output, 'link': link, 'to': to}],
+                        next=[dict(op=o, input=0) for o in nexts], ops=ops)
+        # a line: event -> A (a1 a2) -> B (b1) -> C (c1) -> d; A and C cut alone, then B and C together, then all three
+        a, b, c = (change('A', 'Event', 'a1', ['b1'], ['a1', 'a2']), change('B', 'a2', 'b1', ['c1'], ['b1']),
+                   change('C', 'b1', 'c1', ['d'], ['c1']))
+        line = [a, b, c]
+        self.assertEqual([(e['id'], e['next'], e['folds']) for e in fold(line, ['A', 'C'])],
+                         [('A', [dict(op='b1', input=0)], []), ('C', [dict(op='d', input=0)], [])])
+        self.assertEqual([(e['id'], e['next'], e['folds'], e['ops']) for e in fold(line, ['B', 'C'])],
+                         [('B', [dict(op='d', input=0)], ['C'], ['b1', 'c1'])])
+        self.assertEqual([(e['id'], e['next'], e['folds']) for e in fold(line, ['C', 'B', 'A'])],
+                         [('A', [dict(op='d', input=0)], ['B', 'C'])])
+        # a fork after A (to b1 and x1), B ending its branch: A's way in to x1 alone with B cut too; to both without
+        fork = [change('A', 'Event', 'a1', ['b1', 'x1'], ['a1']), change('B', 'a1', 'b1', [], ['b1']),
+                change('X', 'a1', 'x1', ['y'], ['x1'])]
+        self.assertEqual(fold(fork, ['A', 'B'])[0]['next'], [dict(op='x1', input=0)])
+        self.assertEqual(fold(fork, ['A'])[0]['next'], [dict(op='b1', input=0), dict(op='x1', input=0)])
+        self.assertEqual(fold(fork, ['A', 'B', 'X'])[0]['next'], [dict(op='y', input=0)])
+        # like branches of one fork (one change, its entry a link to each), after A: cut with A, nothing is left
+        sib = dict(id='S', entry=[{'from': 'a1', 'output': 0, 'link': 0, 'to': 's1'}, {'from': 'a1', 'output': 0, 'link': 1, 'to': 's2'}],
+                   next=[], ops=['s1', 's2'])
+        self.assertEqual([(e['id'], e['next'], e['folds']) for e in fold([change('A', 'Event', 'a1', ['s1', 's2'], ['a1']), sib], ['A', 'S'])],
+                         [('A', [], ['S'])])
+        # a change cut alone after a kept one: its own edit, entered from the kept one's op
+        self.assertEqual([e['id'] for e in fold(fork, ['B'])], ['B'])
+        # changes that lead into each other: refused
+        loop = [change('A', 'b1', 'a1', ['b1'], ['a1']), change('B', 'a1', 'b1', ['a1'], ['b1'])]
+        with self.assertRaises(ValueError):
+            fold(loop + [change('C', 'Event', 'c1', ['a1'], ['c1'])], ['C', 'A', 'B'])
 
     def test_clear_map_wins_rule_6(self):
         edits = [dict(target=stream('XComLevelActor_41'), location=[960, -384, 0], rotation=[0, 0, 0]),

@@ -662,6 +662,93 @@ export function changeWords(change, result, { parts = null, cubes = [] } = {}) {
   const none = n === 0 ? 'Nothing the editor shows of this map matches it.' : null;
   return { sentence: sentence(text.trim()), comment: change?.comment ?? null, count: n, countWords, touches, how, none, outside, unreworked: left };
 }
+// ---------------------------------------------------------------- a change off (the patch levels plan, Part E)
+// What a change's targets are, said as what stays when it is off: "the metal fence pieces" (a plural that names them),
+// "the ladder it names", or "what it acts on" where the editor can't name them; `one` whether it takes a singular verb.
+function theOf(w) {
+  if (w.how === 'as it runs' || !w.noun) return { words: 'what it acts on', one: true };
+  if (w.how === 'by name') return w.one ? { words: `the ${w.noun} it names`, one: true } : { words: `the ${nounsOfKind(w.noun)} it names`, one: false };
+  return { words: `the ${nounsOfKind(w.noun)}${w.where ?? ''}`, one: false };
+}
+/** What the game then does where a change is off, by the action table's words keys (OFF_WORDS[key] of { the (theOf's),
+ *  who (whoOf's), values, change, parts }): what stays as Firaxis built it, a clause after "Off: ". A key with none
+ *  says the map is left as it was there. */
+export const OFF_WORDS = {
+  'sight-off': ({ the: t }) => `${t.words} ${verb(t.one, 'blocks', 'block')} sight as Firaxis built ${t.one ? 'it' : 'them'}`,
+  'sight-on': ({ the: t }) => `${t.words} ${verb(t.one, 'lets', 'let')} sight through as Firaxis built ${t.one ? 'it' : 'them'}`,
+  'cover-flags': ({ the: t }) => `${t.words} ${verb(t.one, 'gives', 'give')} the cover Firaxis gave ${t.one ? 'it' : 'them'}`,
+  'collision-flags': ({ the: t }) => `${t.words} ${verb(t.one, 'collides', 'collide')} as Firaxis built ${t.one ? 'it' : 'them'}`,
+  collision: ({ the: t }) => `${t.words} ${verb(t.one, 'collides', 'collide')} as Firaxis built ${t.one ? 'it' : 'them'}`,
+  'cutaway-flags': ({ the: t }) => `${t.words} ${verb(t.one, 'fades', 'fade')} in the camera's way as Firaxis made ${t.one ? 'it' : 'them'}`,
+  'cutaway-flags-tint': ({ the: t }) => `${t.words} ${verb(t.one, 'looks', 'look')} as Firaxis made ${t.one ? 'it' : 'them'}`,
+  remove: ({ the: t }) => `${t.words} ${verb(t.one, 'stays', 'stay')} in the battle`,
+  hide: ({ the: t }) => `${t.words} ${verb(t.one, 'stays', 'stay')} in sight`,
+  show: ({ the: t }) => `${t.words} ${verb(t.one, 'stays', 'stay')} hidden`,
+  scale: ({ the: t }) => `${t.words} ${verb(t.one, 'keeps', 'keep')} the size the map gives ${t.one ? 'it' : 'them'}`,
+  move: ({ the: t }) => `${t.words} ${verb(t.one, 'stays', 'stay')} where the map has ${t.one ? 'it' : 'them'}`,
+  tint: ({ the: t }) => `${t.words} ${verb(t.one, 'keeps', 'keep')} ${t.one ? 'its' : 'their'} own colour`,
+  'tint-children': ({ the: t }) => `the pieces fixed to ${t.words} keep their own colour`,
+  'swap-mesh': ({ the: t }) => `${t.words} ${verb(t.one, 'keeps', 'keep')} ${t.one ? 'its' : 'their'} own mesh`,
+  repair: ({ the: t }) => `${t.words} ${verb(t.one, 'stays', 'stay')} as the map has ${t.one ? 'it' : 'them'}`,
+  toughness: ({ the: t }) => `${t.words} ${verb(t.one, 'takes', 'take')} damage as Firaxis made ${t.one ? 'it' : 'them'}`,
+  'attach-child': () => 'the pieces it fixes together break on their own, as Firaxis built them',
+  'detach-children': ({ the: t }) => `the pieces fixed to ${t.words} stay fixed`,
+  'unlink-from-walls': ({ the: t }) => `${t.words} ${verb(t.one, 'breaks', 'break')} when a wall or window beside ${t.one ? 'it' : 'them'} breaks, as Firaxis built ${t.one ? 'it' : 'them'}`,
+  'clean-fires': () => 'the fires there keep burning, with their lights',
+  'clear-destruction-events': ({ the: t, values }) => `${t.words} ${verb(t.one, 'does', 'do')} what Firaxis made ${t.one ? 'it' : 'them'} do when ${triggerOf(values)}`,
+  'remove-narrative': () => 'the narrative sight points stay, and what they say is said when they are seen',
+  'hide-pod-abductees': () => 'the abductees stand with the alien pods',
+  'lights-off': ({ the: t }) => `${t.words} ${verb(t.one, 'stays', 'stay')} on`,
+  'sounds-off': ({ the: t }) => `${t.words} ${verb(t.one, 'keeps', 'keep')} playing`,
+  explode: () => 'no explosion is set off there',
+  'destroy-with': ({ who: w, values, change, parts }) => { const n = namesOf(change, parts); return `${n.words} ${verb(n.one, 'stays', 'stay')} when ${w.any} ${verb(w.anyOne, 'is', 'are')} ${triggerOf(values)}`; },
+  'hide-with': ({ who: w, values, change, parts }) => { const n = namesOf(change, parts); return `${n.words} ${verb(n.one, 'stays', 'stay')} in sight when ${w.any} ${verb(w.anyOne, 'is', 'are')} ${triggerOf(values)}`; },
+};
+for (const key of ['destruction-event', 'sound-with', 'effect-with', 'explode-with', 'burn-with', 'event-with', 'swap-mesh-with', 'toggle-effect-with']) {
+  OFF_WORDS[key] = ({ the: t, values }) => `${t.words} ${verb(t.one, 'does', 'do')} only what Firaxis made ${t.one ? 'it' : 'them'} do when ${triggerOf(values)}`;
+}
+/** The one sentence a change off says, what the game then does ("Off: the metal fence pieces block sight as Firaxis
+ *  built them."), from its words key (OFF_WORDS), else "Off: the map is left as it was here."; a script off as a whole
+ *  (`change` null) says that none of it runs. `result`: targetsOf's; `parts`: partsOf's of its level. */
+export function offWords(change, result, { parts = null } = {}) {
+  if (!change) return 'Off: none of its script runs as the map loads, and the level brings its parts alone.';
+  const template = OFF_WORDS[change.words];
+  const who = whoOf(change, result);
+  const text = template ? template({ the: theOf(who), who, values: change.values ?? {}, change, parts }) : 'the map is left as it was here';
+  return `Off: ${text}.`;
+}
+/** What a change's tick and its panel's On and Off show (Part E): { off (whether the variant runs it no more), can
+ *  (whether its tick switches it), why (one sentence where something else than its own switch takes it off or keeps
+ *  its tick dimmed, else null), by ('cleared', 'level', 'script', 'whole', 'needs', 'skip' or null: what takes it off
+ *  or holds it) }. `id`: a change's id, or 'script' for the script as a whole (a script read as one has that tick only:
+ *  rule 4). `own`: the level's record of the project's `patches`; `cleared`: Clear map's reason, in words, while every
+ *  level is off (rule 6), else null; `need`: needs' record of it (rules 1 and 2: it goes with a part or area the
+ *  project deletes), else null. */
+export function changeSwitch(script, id, own = null, { cleared = null, need = null } = {}) {
+  const scriptOff = own?.script === false;
+  if (cleared) return { off: true, can: false, why: cleared, by: 'cleared' };
+  if (own?.off) return { off: true, can: false, why: 'The level is off: its tick streams it again, its script as the project switches it', by: 'level' };
+  if (id === 'script') return { off: scriptOff, can: true, why: null, by: scriptOff ? 'script' : null };
+  if (scriptOff) return { off: true, can: false, why: 'Its script is off: the script\'s tick switches it on again', by: 'script' };
+  if (script?.whole) return { off: false, can: false, why: `Its script is read as one (${whyWords(script.why)}): it is switched with the script`, by: 'whole' };
+  if ((own?.skip ?? []).includes(id)) return { off: true, can: true, why: null, by: 'skip' };
+  if (need) return { off: true, can: false, why: needWords(need), by: 'needs' };
+  return { off: false, can: true, why: null, by: null };
+}
+/** The project's `patches` with one switch of `level` set (`what`: 'level' for its tick, 'script' for its script's, or
+ *  a change's id; `off` whether it is switched off), its other switches kept: an empty record and an empty skip go
+ *  (project.js tidyPatches makes the saved form). */
+export function switchedPatches(patches, level, what, off) {
+  const next = { ...(patches ?? {}) }, own = { ...(next[level] ?? {}) };
+  if (what === 'level') { if (off) own.off = true; else delete own.off; } else if (what === 'script') { if (off) own.script = false; else delete own.script; } else {
+    const skip = new Set(own.skip ?? []);
+    if (off) skip.add(what); else skip.delete(what);
+    if (skip.size) own.skip = [...skip].sort(); else delete own.skip;
+  }
+  if (Object.keys(own).length) next[level] = own; else delete next[level];
+  return next;
+}
+
 /** A change's steps (its ops, in the order the script reaches them) in words: [{ op, title, words }]. `actions`: the
  *  action table's classes (its titles and words keys), or null (the titles from the classes' names, no words). */
 export function stepWords(change, actions = null) {
@@ -775,10 +862,11 @@ export const PATCH_HINTS = Object.freeze({
   turnArea: 'A rework area isn\'t turned: the game reads it unturned',
   change: 'A change has no place of its own: it acts where its choosers find their targets',
 });
-/** A need in words, for the list and the panel: "It acts on XComLevelActor_3, which the project deletes: it finds
- *  nothing to act on there". */
+/** A need in words, for the list and the panel (rules 1 and 2; Part E cuts such a change out of the level's copy):
+ *  "Off with what it needs: it acts on XComLevelActor_3, which the project deletes. Its Reset brings both back". */
 export function needWords(need) {
   const why = [need.parts.length ? `it acts on ${joined(need.parts)}, which the project deletes` : '',
                need.areas.length ? `it chooses by ${joined(need.areas.map(areaName))}, which the project deletes` : ''].filter(Boolean);
-  return `${sentence(why.join('; '))}: it finds nothing to act on, and the game logs a script warning as the level loads`;
+  const what = need.parts.length && need.areas.length ? 'them' : need.parts.length + need.areas.length === 1 ? 'it' : 'them';
+  return `Off with what it needs: ${why.join('; ')}. Reset on ${what} in the project's edits brings the change back too`;
 }

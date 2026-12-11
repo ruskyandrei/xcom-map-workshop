@@ -13,6 +13,16 @@ written is gone with this tool's own walk (Part A's counts of it are in the plan
 It prints a line a level and the totals; --level prints one level's changes in full; --json writes every record, the
 reader's record with the census's own fields beside it (whys, unknown, events, each change's flow and its names'
 classes).
+
+--cut <scratch folder> is the cut's census (the patch levels plan, Part E4): every change of every script that comes
+apart is cut alone, and every script is switched off, each in a copy of its level written to the scratch folder by the
+Build's copy tool (tools/bake/kismet_skip.py skip, as the compiler's edit for that change alone would make it) and read
+back (kismet_skip.verify: no op of the change reached from any event, every other op the level reached still
+reached, nothing else of the sequence changed), then read again by the export's reader (patch_script.read: the copy's
+script must read, with that change gone). It prints a line per failure and the counts. --skip names a level to leave
+out (a Build's copy of a level that sits in the folder: a variant's `patch_bar_<variant>.upk`).
+
+  python -B tools/upk/audit_patches.py <CookedPCConsole> --cut <scratch> [--skip patch_bar_Patch136a ...] [--json out.json]
 """
 import argparse
 import collections
@@ -149,6 +159,77 @@ def show(r):
     print('\nleft:', json.dumps(s['left']))
 
 
+def cut_census(files, table, scratch):
+    """The cut's census (the module's --cut): {counts, failures: [{level, change, why}], levels: [{level, changes,
+    cut, off}]}, every change of a script that comes apart cut alone and every script switched off in a copy written
+    to `scratch` and read back."""
+    paths.use('bake')
+    import kismet_skip
+    import lighting_records
+    import package_grow
+    scratch.mkdir(parents=True, exist_ok=True)
+    dst = scratch / 'cut.upk'
+    t, failures, levels = collections.Counter(), [], []
+
+    def attempt(src, p, edits, level, change):
+        try:
+            g = package_grow.Grower(str(src))
+            record = kismet_skip.skip(g, p, edits)
+            g.write(str(dst))
+            q = lighting_records.Package(dst)
+            record = kismet_skip.verify(q, p, record)
+            again = patch_script.read(q, table)
+            gone = {c['id'] for c in (again or {}).get('changes') or []}
+            if change and change in gone:
+                raise ValueError('the copy read again still has the change')
+            if again and again.get('why') == 'unread':
+                raise ValueError('the copy read again does not read')
+            return record
+        except (ValueError, FormatError, OSError, struct.error, KeyError, IndexError) as error:
+            failures.append(dict(level=level, change=change or 'script off', why=str(error)[:300]))
+            return None
+    for f in files:
+        p = lighting_records.Package(f)
+        s = patch_script.read(p, table)
+        if s is None:
+            continue
+        row = dict(level=f.stem, changes=len(s['changes']), cut=0, off=False, whole=s['whole'])
+        t['scripts'] += 1
+        if s['events']:
+            t['scripts off tried'] += 1
+            row['off'] = attempt(f, p, dict(off=True, events=s['events']), f.stem, None) is not None
+            t['scripts off passed'] += row['off']
+        for c in s['changes']:
+            kind = 'fork after' if len(c['next']) > 1 else 'next' if c['next'] else 'ends its branch'
+            edits = dict(skip=[dict(id=c['id'], folds=[], entry=c['entry'], next=c['next'], ops=c['ops'])])
+            if s['whole']:
+                # (a change of a script read as one is switched with its script only, rule 4: cut alone here for the
+                # count, its failures said apart; one with no one way in is not tried)
+                t['whole-script changes'] += 1
+                if not c['entry']:
+                    t['whole-script changes with no way in'] += 1
+                    continue
+                t['whole-script changes tried'] += 1
+                before = len(failures)
+                done = attempt(f, p, edits, f.stem, c['id'])
+                t['whole-script changes passed'] += done is not None
+                for x in failures[before:]:
+                    x['whole'] = s['why']
+                continue
+            t['changes tried'] += 1
+            t['tried: ' + kind] += 1
+            done = attempt(f, p, edits, f.stem, c['id'])
+            if done is not None:
+                row['cut'] += 1
+                t['changes passed'] += 1
+                t['passed: ' + kind] += 1
+        levels.append(row)
+        print('%-36s %s' % (f.stem, 'no change to cut' if s['whole'] else '%d of %d changes cut' % (row['cut'], row['changes']))
+              + ('; script off' if row['off'] else '; script off FAILED' if s['events'] else ''))
+    dst.unlink(missing_ok=True)
+    return dict(counts=dict(t), failures=failures, levels=levels)
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__.split('\n\n')[0])
     parser.add_argument('folder', type=Path, help='the CookedPCConsole folder of a Long War install')
@@ -157,9 +238,24 @@ def main(argv=None):
     parser.add_argument('--proposed', action='store_true',
                         help='taken for the command lines of Part A, and does nothing: the reader\'s rule is the '
                              'proposed one')
+    parser.add_argument('--cut', type=Path, help='the cut\'s census: copies written to this scratch folder')
+    parser.add_argument('--skip', action='append', default=[], help='a level left out (a Build\'s copy in the folder)')
     args = parser.parse_args(argv)
     table = patch_script.load_actions()
-    files = sorted(args.folder.glob('patch_*.upk'))
+    files = sorted(f for f in args.folder.glob('patch_*.upk') if f.stem.lower() not in {s.lower() for s in args.skip})
+    if args.cut:
+        if args.level:
+            files = [f for f in files if f.stem.lower() == args.level.lower()]
+        result = cut_census(files, table, args.cut)
+        print()
+        for x in result['failures']:
+            print('%s %s %s: %s' % ('NOT ALONE (its script is read as one: %s)' % x['whole'] if x.get('whole') else 'FAILED',
+                                    x['level'], x['change'], x['why']))
+        print('levels: %d (%s left out)' % (len(files), ', '.join(args.skip) or 'none'))
+        print('counts: %s' % json.dumps(result['counts']))
+        if args.json:
+            args.json.write_text(json.dumps(result, indent=1) + '\n', encoding='utf-8', newline='\n')
+        return 1 if any(not x.get('whole') for x in result['failures']) else 0
     if args.level:
         files = [f for f in files if f.stem.lower() == args.level.lower()]
         if not files:

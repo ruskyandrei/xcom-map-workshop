@@ -1,15 +1,21 @@
-"""Long War's patch levels switched off and their parts moved, deleted and sized in a project (the patch levels plan,
-private/plans/todo/patch-levels-plan.md, Part D), for the compiler.
+"""Long War's patch levels switched off, their scripts and their scripts' changes switched off, and their parts moved,
+deleted and sized in a project (the patch levels plan, private/plans/todo/patch-levels-plan.md, Parts D and E), for the
+compiler.
 
 A patch level (a `patch_*` package a record of the map streams, the export's streams[<level>] of kind `lwr`) has parts:
 its pieces (a hidden cover block, a visible piece), its ladders, its rework areas (its XComRebuildWorldDataVolumes,
 drawn as the cube the battle reworks) and its working lights, which light nothing in the game (F-372) and are no part
-to edit (decision D10). The project says what it does to them:
+to edit (decision D10); and at most one script, taken apart into changes by the export (streams[<level>].script:
+tools/viewer/patch_script.py, research/editor-contracts.md section 21). The project says what it does to them:
 - `patches` (schema 19): {level: {off?, script?, skip?}}, the levels it switches (patches_mark). A level off is
   streamed by none of the variant's records (the spec's `dropStreams`; rule 5: everything of it goes, and the
-  project's edits of it are kept and left out, a note `patch-off`). `script` and `skip` (Part E) are carried as
-  the project has them and not built yet. Clear map's pieces or patch levels' part (mission_edits.drop_patches,
-  `dropPatches`) switches every level off and wins (rule 6);
+  project's edits of it are kept and left out, a note `patch-off`). Clear map's pieces or patch levels' part
+  (mission_edits.drop_patches, `dropPatches`) switches every level off and wins (rule 6). `script: false` switches the
+  level's script off (every event it runs from, the export's `events`), `skip` the changes it names (script_mark); a
+  change the export lacks, or one of a script read as one (rule 4: switched with the script only), is left out with a
+  note. Both are the spec's `streamScripts` ({level: {off: true, events} | {skip: [edit]}}), each skipped change's
+  edit worked out here from the export (fold: two that follow each other on a branch are one edit), so the copy tool
+  (tools/bake/kismet_skip.py) applies plain edits;
 - overrides whose target is {package: <level>, level: "stream", actor} (override): a piece or ladder moved
   (`location`, `rotation`: set in place in the variant's copy of the level, as a mission object is: the spec's
   `streamMoves` with kind `patch`) or deleted (`deleted`: its slot emptied, `streamHides`); a rework area given its
@@ -19,10 +25,8 @@ to edit (decision D10). The project says what it does to them:
 
 The model's rules (the plan's section 4):
 - rule 1 and 2 (needs): a change whose ops name a part the project deletes (its `names`), or whose chooser names an
-  area it deletes (its `areas`), goes with it: a note `patch-needs`, and the change in the spec's `streamScripts` as a
-  skip ({level: {skip: [{id, entry, next}]}}, entry and next copied from the export). Part E writes such skips into
-  the level's copy; until then the Build leaves the change's ops in, where they act on an actor the copy no longer
-  spawns, which the game passes over with a script warning (EXP-132, EXP-136);
+  area it deletes (its `areas`), goes with it: a note `patch-needs`, and the change cut out of the level's copy with
+  the project's own skips (script_mark);
 - rule 3 (area_needed): a kept piece of a level that some area of a streamed level covered as the export reads them,
   and that the project's areas as it has them cover no more, is warned of (`patch-area-needed`), with its tiles: the
   battle no longer reworks them, so what the piece gives counts there no more. (A change's targets, which only the
@@ -54,17 +58,69 @@ def joined(names):
     return ', '.join(names[:-1]) + ' and ' + names[-1] if len(names) > 1 else (names[0] if names else '')
 
 
+def fold(changes, skipped):
+    """The copy tool's edits that cut the changes `skipped` (ids) of a script whose changes the export reads as
+    `changes` (its records: id, entry [{from, output, link, to}], next [{op, input}], ops): [{id, folds, entry, next,
+    ops}], by id. Each skipped change is cut by pointing the links into it at what comes after it; where what comes
+    after it is the way into another skipped change (that one's entry leads from one of this one's ops to one of its
+    next), that one's next is taken in its place, and so on along the branch (two in a row, or a fork whose branches
+    are skipped too), and that one goes with this one's edit (`folds`, its ops among `ops`): its own links lie in ops
+    the cut leaves unreached, and a cut of them alone would leave it running (the entry `from` of the second is an op
+    of the first). A skipped change entered only from another skipped change is folded into that one; any other is an
+    edit of its own. `next` keeps the export's order, each op and input once. ValueError for a loop of changes that
+    lead into each other, which the export's rule never reads apart."""
+    by_id = {c['id']: c for c in changes}
+    cut = [by_id[i] for i in sorted(set(skipped)) if i in by_id]
+    owner = {o: c['id'] for c in cut for o in c.get('ops') or []}
+    entered = {(e['from'], e.get('to')): c['id'] for c in cut for e in c.get('entry') or []}
+
+    def ahead(c, seen):
+        """(c's next as folded, the ids folded in)"""
+        out, folded = [], []
+        for n in c.get('next') or []:
+            d = next((entered[(o, n['op'])] for o in c.get('ops') or [] if (o, n['op']) in entered), None)
+            if d is None or d == c['id']:
+                out.append((n['op'], n['input']))
+                continue
+            if d in seen:
+                raise ValueError('the changes %s lead into each other' % ', '.join(sorted(seen | {d})))
+            if d in folded:
+                continue
+            more, inner = ahead(by_id[d], seen | {d})
+            out += more
+            folded += [d] + inner
+        return list(dict.fromkeys(out)), folded
+
+    def inside(c):
+        froms = {owner.get(e['from']) for e in c.get('entry') or []}
+        return len(froms) == 1 and None not in froms and c['id'] not in froms
+    heads = [c for c in cut if not inside(c)]
+    edits, taken = [], set()
+    for c in heads + [c for c in cut if inside(c)]:
+        if c['id'] in taken:
+            continue
+        nexts, folded = ahead(c, {c['id']})
+        taken |= {c['id'], *folded}
+        ops = list(c.get('ops') or []) + [o for d in folded for o in by_id[d].get('ops') or []]
+        edits.append(dict(id=c['id'], folds=folded,
+                          entry=[{k: e.get(k) for k in ('from', 'output', 'link', 'to')} for e in c.get('entry') or []],
+                          next=[dict(op=op, input=way) for op, way in nexts], ops=list(dict.fromkeys(ops))))
+    return sorted(edits, key=lambda e: e['id'])
+
+
 class PatchEdits:
     def __init__(self, c):
         self.c = c
         self.off = set()            # the levels the project switches off (patches[level].off)
-        self.carried = {}           # {level: its record of `patches`} as the project has it (script, skip: Part E)
+        self.carried = {}           # {level: its record of `patches`} as the project has it (off, script, skip)
         self.owned = {}             # {(level, short name): 'moved', 'deleted' or 'area'}: the project's own records
         self.areas = {}             # {level: {short name: {centre, radius}}}: areas the project places and sizes
         self.areas_gone = {}        # {level: set(short names)}: areas the project deletes
         self.parts_gone = {}        # {level: set(short names)}: pieces and ladders the project deletes
         self.parts_moved = {}       # {level: {short name: (location, rotation)}}
-        self.skips = {}             # {level: [change record]}: changes that go with a part (rules 1 and 2)
+        self.needed = {}            # {level: [change id]}: changes that go with a part (rules 1 and 2)
+        self.scripts = {}           # {level: {off, events} | {skip: [edit]}}: the spec's streamScripts (script_mark)
+        self.cut = {}               # {level: [change id]}: every change cut, the project's own and rules 1 and 2's
         self.left_off = {}          # {level: [where]}: edits of a level that is off, left out (rule 5)
 
     # ---------------------------------------------------------------- the export's levels
@@ -248,18 +304,71 @@ class PatchEdits:
     # ---------------------------------------------------------------- the rules, once every record is read
     def finish(self):
         """After the overrides and the helpers that go by themselves: the edits of levels that are off noted (rule 5),
-        the changes that go with a part (rules 1 and 2), and the kept pieces no area reworks now (rule 3)."""
+        the changes that go with a part (rules 1 and 2), the scripts and changes switched off, and the kept pieces no
+        area reworks now (rule 3)."""
         for level, wheres in sorted(self.left_off.items()):
             self.c.note('patch-off', '%s %s of Long War\'s %s %s kept and left out: the variant streams the level no more%s'
                         % (len(wheres), 'edit' if len(wheres) == 1 else 'edits', level, 'is' if len(wheres) == 1 else 'are',
                            ' (the map\'s pieces or patch levels are cleared)' if self.c.mission_edits.drop_patches else ''),
                         stream=level, records=[w.get('record') for w in wheres])
         self.needs()
+        self.script_mark()
         self.area_needed()
+
+    def script_mark(self):
+        """The scripts and changes of the levels that are on, switched off as the project's `patches` and rules 1 and 2
+        say (the spec's streamScripts): a script off is every event it runs from off (the export's `events`); a change
+        off, with those that go with a part, is cut by the edits fold works out. What the project switches that the
+        export lacks, a level with no script among it, is left out with a note (patch-unknown), and so is a change of a
+        script read as one (patch-whole: rule 4, switched with its script only)."""
+        for level, info in self.levels().items():
+            if self.level_off(level):
+                continue
+            own, script = self.carried.get(level) or {}, info.get('script') or None
+            if own.get('script') is False:
+                if not script or not script.get('events'):
+                    self.c.note('patch-unknown', 'The project switches off %s\'s script, which %s: nothing to switch off'
+                                % (level, 'the export reads none of' if not script else 'runs from no event'),
+                                record='patches', level=level)
+                    continue
+                self.scripts[level] = dict(off=True, events=list(script['events']))
+                self.c.note('patch-script-off', 'The variant runs none of %s\'s script: %s switched off in the level\'s '
+                            'copy, its parts kept' % (level, 'its event is' if len(script['events']) == 1 else
+                                                      'its %d events are' % len(script['events'])), stream=level)
+                continue
+            known = {c['id'] for c in (script or {}).get('changes') or []}
+            wanted = list(own.get('skip') or [])
+            if wanted and script and script.get('whole'):
+                self.c.note('patch-whole', '%s\'s script is read as one change (%s): it is switched on or off whole, so the '
+                            'project\'s %s of %s %s left out' % (level, script.get('why') or 'flow', 'switch' if len(wanted) == 1
+                                                                  else 'switches', joined(wanted), 'is' if len(wanted) == 1 else 'are'),
+                            record='patches', level=level, changes=wanted)
+                wanted = []
+            ids = []
+            for cid in wanted:
+                if cid not in known:
+                    self.c.note('patch-unknown', 'The project switches off %s of %s\'s script, a change the export lacks: it '
+                                'is left out' % (cid, level), record='patches', level=level, change=cid)
+                    continue
+                ids.append(cid)
+            if ids:
+                self.c.note('patch-change-off', 'The variant runs %s\'s script without %s (%s): %s cut out of the level\'s '
+                            'copy, the rest of the script left to run' % (level, 'a change' if len(ids) == 1 else '%d changes' % len(ids),
+                                                                         joined(ids), 'its steps are' if len(ids) == 1 else 'their steps are'),
+                            stream=level, changes=ids)
+            ids += [cid for cid in self.needed.get(level) or [] if cid not in ids]
+            if not ids:
+                continue
+            try:
+                self.scripts[level] = dict(skip=fold(script['changes'], ids))
+            except ValueError as error:
+                self.c.error('patch-script', '%s\'s changes %s can\'t be cut: %s' % (level, joined(ids), error), stream=level)
+                continue
+            self.cut[level] = sorted(ids)
 
     def needs(self):
         """Rules 1 and 2: each change of a level that is on whose ops name a part the project deletes, or whose chooser
-        names an area it deletes, goes with it (a note, and a skip in streamScripts)."""
+        names an area it deletes, goes with it (a note, and a change cut: script_mark)."""
         for level, info in self.levels().items():
             if self.level_off(level):
                 continue
@@ -275,15 +384,12 @@ class PatchEdits:
                 filters = sorted(areas & set(change.get('areas') or []))
                 if not (named or filters):
                     continue
-                self.skips.setdefault(level, []).append(dict(
-                    id=change['id'], entry=[{k: e.get(k) for k in ('from', 'output', 'link')} for e in change.get('entry') or []],
-                    next=[{k: n.get(k) for k in ('op', 'input')} for n in change.get('next') or []]))
+                self.needed.setdefault(level, []).append(change['id'])
                 what = '; '.join(x for x in (
                     ('it acts on %s, which the project deletes' % joined(named)) if named else '',
                     ('it chooses what it acts on by %s, which the project deletes' % joined(filters)) if filters else '') if x)
-                self.c.note('patch-needs', '%s\'s change %s (%s) goes with what it needs: %s. Its steps stay in the level\'s '
-                            'copy, where they find nothing to act on and the game logs a script warning as the level loads'
-                            % (level, change['id'], change.get('action') or 'a change', what),
+                self.c.note('patch-needs', '%s\'s change %s (%s) goes with what it needs: %s. Its steps are cut out of the '
+                            'level\'s copy' % (level, change['id'], change.get('action') or 'a change', what),
                             stream=level, change=change['id'], parts=named, areas=filters)
 
     def spheres(self, exported):
@@ -368,15 +474,16 @@ class PatchEdits:
 
     # ---------------------------------------------------------------- the spec and the report
     def spec(self):
-        """The spec's lanes: streamAreas ({level: [{actor, centre, radius}]}), streamScripts ({level: {skip: [{id, entry,
-        next}]}}: the changes that go with a part, rules 1 and 2) and dropStreams ([level]), each only where it holds
-        something. The moves and hides of a level that is off are kept out by Compiler.spec."""
+        """The spec's lanes: streamAreas ({level: [{actor, centre, radius}]}), streamScripts ({level: {off: true,
+        events: [path]} | {skip: [{id, folds, entry: [{from, output, link, to}], next: [{op, input}], ops}]}}: a script
+        off, the changes cut; script_mark) and dropStreams ([level]), each only where it holds something. The moves and
+        hides of a level that is off are kept out by Compiler.spec."""
         out = {}
         areas = {k: [dict(actor=n, **v) for n, v in sorted(a.items())] for k, a in sorted(self.areas.items())
                  if a and not self.level_off(k)}
         if areas:
             out['streamAreas'] = areas
-        scripts = {k: dict(skip=sorted(v, key=lambda s: s['id'])) for k, v in sorted(self.skips.items()) if v}
+        scripts = {k: v for k, v in sorted(self.scripts.items()) if not self.level_off(k)}
         if scripts:
             out['streamScripts'] = scripts
         if self.dropped():
@@ -385,7 +492,9 @@ class PatchEdits:
 
     def report(self):
         """The report's `patches`: the levels off, the parts moved and deleted and the areas placed or deleted, the
-        changes that go with a part, the switches carried for Part E; None for a project that edits no patch level."""
+        scripts switched off and the changes cut (skips: the project's own and those that go with a part; needs: the
+        latter), the project's switches of the levels that are on as it has them (switched); None for a project that
+        edits no patch level."""
         if not (self.off or self.carried or self.owned):
             return None
         return dict(off=sorted(self.off), dropped=self.dropped(),
@@ -393,5 +502,7 @@ class PatchEdits:
                     deleted={k: sorted(v) for k, v in sorted(self.parts_gone.items()) if v},
                     areas={k: sorted(v) for k, v in sorted(self.areas.items()) if v},
                     areasDeleted={k: sorted(v) for k, v in sorted(self.areas_gone.items()) if v},
-                    skips={k: [s['id'] for s in v] for k, v in sorted(self.skips.items()) if v},
-                    carried={k: v for k, v in sorted(self.carried.items()) if set(v) - {'off'}})
+                    scriptsOff=sorted(k for k, v in self.scripts.items() if v.get('off')),
+                    skips={k: v for k, v in sorted(self.cut.items()) if v},
+                    needs={k: v for k, v in sorted(self.needed.items()) if v},
+                    switched={k: v for k, v in sorted(self.carried.items()) if set(v) - {'off'}})

@@ -5,8 +5,8 @@
 // Run: node tools/viewer/tests/patch_rules_test.mjs
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { actorsOf, addedActor, areaAs, areaKey, areaName, areaNeeded, PATCH_HINTS, changeWords, changesNaming, chooserTargets, commonWords, coverKind, levelOff, levelWords,
-         needs, needWords, nounOf, partAdds, partChip, partsAs, partsOf, patchEditable, patchLevels, piecesIn, reworkCubes, reworkedBox, stepWords,
+import { actorsOf, addedActor, areaAs, areaKey, areaName, areaNeeded, PATCH_HINTS, changeSwitch, changeWords, changesNaming, chooserTargets, commonWords, coverKind, levelOff, levelWords,
+         needs, needWords, nounOf, OFF_WORDS, offWords, partAdds, partChip, partsAs, partsOf, patchEditable, patchLevels, piecesIn, reworkCubes, reworkedBox, stepWords, switchedPatches,
          targetsOf, tilesUnder, tilesWords, unreworked, WORDS, whoOf, wordsOf } from '../web/patch_rules.js';
 
 const read = path => JSON.parse(readFileSync(new URL(path, import.meta.url), 'utf8'));
@@ -349,8 +349,58 @@ assert.deepEqual(needs(script, new Set(['XComLevelActor_3']), new Set(), { scrip
 assert.deepEqual(needs({ ...script, whole: true }, new Set(['XComLevelActor_3'])), []);
 assert.deepEqual(needs(script, new Set(['XComLevelActor_9'])), []);
 assert.equal(needWords(needs(script, new Set(['XComLevelActor_3']), new Set(['XComRebuildWorldDataVolume_0']))[0]),
-             'It acts on XComLevelActor_3, which the project deletes; it chooses by area 0, which the project deletes: it finds nothing '
-             + 'to act on, and the game logs a script warning as the level loads');
+             'Off with what it needs: it acts on XComLevelActor_3, which the project deletes; it chooses by area 0, which the project '
+             + 'deletes. Reset on them in the project\'s edits brings the change back too');
+assert.ok(!/script warning/.test(needWords(needs(script, new Set(['XComLevelActor_3']))[0])));
+
+// ---- a change off (the patch levels plan, Part E): what the game then does, one sentence from its words key
+[result] = said(fences);
+assert.equal(offWords(fences, result, { parts }), 'Off: the metal fence pieces block sight as Firaxis built them.');
+[result] = said(destroyWith);
+assert.equal(offWords(destroyWith, result, { parts }), 'Off: its hidden cover block stays when one dumpster piece in each of 2 rework areas is destroyed.');
+[result] = said(stretch);
+assert.equal(offWords(stretch, result, { parts }), 'Off: the ladders keep the size the map gives them.');
+assert.equal(offWords(byName, said(byName)[0]), 'Off: the ladders it names stay in the battle.');
+assert.equal(offWords(explode, said(explode)[0]), 'Off: no explosion is set off there.');
+assert.equal(offWords(abductees, targetsOf(abductees, actors, { ...options, actions: table })), 'Off: the abductees stand with the alien pods.');
+assert.equal(offWords({ words: 'rebuild-tiles', values: {}, selects: [] }, { groups: [], targets: [] }), 'Off: the map is left as it was here.');
+assert.equal(offWords(null), 'Off: none of its script runs as the map loads, and the level brings its parts alone.');
+for (const key of keys) {
+  if (!OFF_WORDS[key]) continue;
+  const said = offWords({ words: key, values: {}, selects: [{ by: 'archetype', value: 'ARC_Barrel', pick: 'all' }], names: ['XComLevelActor_3'] },
+                        { groups: [], targets: [] }, { parts });
+  assert.ok(/^Off: [a-z].*\.$/.test(said) && !/undefined|untried|not played/.test(said), `${key}: ${said}`);
+}
+// a change's tick and its panel's On and Off: switched by its own skip, held off by its script, its level, a clear or
+// what it needs; a change of a script read as one switched with the script only
+const bar = { whole: false, events: ['Main_Sequence.SeqEvent_LevelLoaded_0'], changes: script.changes };
+const fence = 'SeqAct_SetLOSBlocking_0', dumpster = 'SeqAct_AddDestructibleActorEvent_2';
+assert.deepEqual(changeSwitch(bar, fence, null), { off: false, can: true, why: null, by: null });
+assert.deepEqual(changeSwitch(bar, fence, { skip: [fence] }), { off: true, can: true, why: null, by: 'skip' });
+assert.deepEqual(changeSwitch(bar, 'script', { script: false }).off, true);
+assert.deepEqual(changeSwitch(bar, 'script', { skip: [fence] }), { off: false, can: true, why: null, by: null });
+for (const [own, options_, by] of [[{ script: false, skip: [fence] }, {}, 'script'], [{ off: true }, {}, 'level'],
+                                   [null, { cleared: 'Every level is off' }, 'cleared'],
+                                   [null, { need: needs(script, new Set(['XComLevelActor_3']))[0] }, 'needs']]) {
+  const s = changeSwitch(bar, dumpster, own, options_);
+  assert.deepEqual([s.off, s.can, s.by], [true, false, by], by);
+  assert.ok(s.why && !/untried/.test(s.why), by);
+}
+assert.equal(changeSwitch(bar, dumpster, null, { cleared: 'The map\'s pieces are cleared' }).why, 'The map\'s pieces are cleared');
+assert.deepEqual(changeSwitch(bar, 'script', null, { cleared: 'x' }).can, false);
+assert.deepEqual(changeSwitch({ ...bar, whole: true, why: 'latent' }, fence, null).can, false);
+assert.match(changeSwitch({ ...bar, whole: true, why: 'latent' }, fence, null).why, /read as one \(it waits for the battle to start\)/);
+assert.equal(changeSwitch({ ...bar, whole: true, why: 'latent' }, 'script', null).can, true);
+// the project's patches with one switch set, its others kept; an empty record goes
+let p = switchedPatches(null, 'patch_bar', fence, true);
+assert.deepEqual(p, { patch_bar: { skip: [fence] } });
+p = switchedPatches(p, 'patch_bar', dumpster, true);
+assert.deepEqual(p.patch_bar.skip, [dumpster, fence]);
+p = switchedPatches(p, 'patch_bar', 'script', true);
+p = switchedPatches(p, 'patch_bar', 'level', true);
+assert.deepEqual(p, { patch_bar: { skip: [dumpster, fence], script: false, off: true } });
+for (const what of ['level', 'script', fence, dumpster]) p = switchedPatches(p, 'patch_bar', what, false);
+assert.deepEqual(p, {});
 // rule 3: a kept block an area covered as exported and none covers now; a moved one, a ladder, a gone one never
 const cube = { centre: [0, 0, 0], radius: 100 }, far = { centre: [1000, 0, 0], radius: 100 };
 const pieceAt = (extra = {}) => ({ actor: 'B', kind: 'block', box: [-48, -48, 0, 48, 48, 64], ...extra });

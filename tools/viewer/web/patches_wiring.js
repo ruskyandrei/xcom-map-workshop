@@ -30,6 +30,13 @@
 // - a change picked in the list: the pieces and actors it takes outlined in the accent colour (a removed or hidden one
 //   drawn as a ghost), and the panel says it: its sentence, its author's comment, what each of its choosers finds,
 //   how it chooses, the targets no rework area holds (rule 9) and its steps, folded;
+// - the script and its changes switched (Part E), each one undo step with its label, cut out of the variant's own copy
+//   of the level by the Build: each change's tick in its row, the script's tick on its head (a dash while some of its
+//   changes are off; a script read as one has that tick alone, rule 4), On and Off in the picked change's panel, Delete
+//   on a picked change; a change off is dimmed, outlines nothing and draws no ghost (what it would take stands in its
+//   own look), and its panel says in one sentence what the game then does (patch_rules.js offWords); a change that goes
+//   with a part or area the project deletes (rules 1 and 2), and every change of a script, level or map that is off,
+//   shows off with the reason and its tick dimmed (patch_rules.js changeSwitch);
 // - the panel (#patchPanel): the picked change's, the picked area's, or the level's summary with nothing picked (its
 //   state, the changes that go with what the project deletes, rules 1 and 2, and the kept pieces no area reworks any
 //   more, rule 3); the piece panel's Long War patch section for a picked part (patchBox): what it is, what a block
@@ -48,9 +55,9 @@ import { onHub } from './edit_hub.js';
 import { areaPicked, changePicked, clearedParts, data, diagonalOn, effectsOn, families, lightsOn, missionPickValue, patchAreas, patchesOn,
          patchPicked, projectPatches, roots, selected, setAreaPicked, setChangePicked, setClearedParts, setPatchAreas, setPatchesOnValue,
          setPatchPicked, setProjectPatches, snapMode, spawnsOn, volumesOn, zonesOn } from './editor_state.js';
-import { actorsOf, addedActor, areaAs, areaKey, areaName, areaNeeded, changesNaming, changeWords, commonWords, joined, levelOff, levelWords,
-         needs, partAdds, partChip, partsAs, partsOf, partTitle, PATCH_HINTS, patchEditable, patchLevels, piecesIn, reworkCubes, reworkedBox,
-         stepWords, targetsOf, whyWords, wordsOf } from './patch_rules.js';
+import { actorsOf, addedActor, areaAs, areaKey, areaName, areaNeeded, changesNaming, changeSwitch, changeWords, commonWords, joined, levelOff,
+         levelWords, needs, needWords, offWords, partAdds, partChip, partsAs, partsOf, partTitle, PATCH_HINTS, patchEditable, patchLevels, piecesIn,
+         reworkCubes, reworkedBox, stepWords, switchedPatches, targetsOf, whyWords, wordsOf } from './patch_rules.js';
 import { labelTexture, reworkLines } from './rework_draw.js';
 import { boxLines, scaleMarker } from './lights_view.js';
 import { fullTiles } from './ladders.js';
@@ -268,14 +275,17 @@ export function createPatchesWiring({ $, alongLine, boxEdgeAt, camera, clearedCh
     refresh();
   }
   // After the view's state changed: the pieces' looks, the layer, the list and the panel, the hint
-  let targetsNow = null;          // { ids (the export records of what the picked change takes), gone }
+  // { ids (the export records of what the picked change takes), gone, targets (outlined), off }: a change that is off
+  // outlines nothing and draws no ghost, what it would take standing in its own look over the dimmed map (Part E)
+  let targetsNow = null;
   // the edits the view last drew (the edit hub's run draws it again when they changed)
   let shownKey = null;
   const viewKey = () => `${editedKey()}#${JSON.stringify([...patchAreas])}#${JSON.stringify(projectPatches)}#${JSON.stringify(clearedParts)}`;
   function refresh() {
     shownKey = viewKey();
     const c = patchesOn && changePicked ? changeNow(changePicked.level, changePicked.id) : null;
-    targetsNow = c ? { ids: new Set(c.targets.flatMap(a => a.ids ?? [])), gone: c.gone, targets: c.targets } : null;
+    const off = c ? switchOf(changePicked.level, changePicked.id).off : false;
+    targetsNow = c ? { ids: new Set(c.targets.flatMap(a => a.ids ?? [])), gone: c.gone && !off, targets: off ? [] : c.targets, off } : null;
     cutaway(); draw(); renderList(); panel(); hint();
   }
 
@@ -412,7 +422,10 @@ export function createPatchesWiring({ $, alongLine, boxEdgeAt, camera, clearedCh
   function hint() {
     if (!patchesOn) return;
     const area = pickedAreaNow(), part = selected && isPart(selected);
-    const words = changePicked ? 'The outlined pieces are those the picked change acts on · Esc lets it go · Shift+P leaves the view'
+    const s = changePicked ? switchOf(changePicked.level, changePicked.id) : null;
+    const words = droppedNow() ? `${dropWords()} · Shift+P leaves the view`
+      : s?.off ? `The picked ${changePicked.id === 'script' ? 'script' : 'change'} is off: the map stands as it does without it · ${s.can ? 'its tick or On switches it on again' : 'its panel says why'} · Esc lets it go`
+      : changePicked ? `The outlined pieces are those the picked ${changePicked.id === 'script' ? 'script' : 'change'} acts on · Delete switches it off · Esc lets it go`
       : area ? `${sentence(area.label)} of ${patchPicked}: its arrows move it, its white handle sizes its reach (${snapWords(snapMode)}) · Delete takes it out of this map's copy · Esc lets it go`
       : part && gizmo.selection().length ? `A part of ${patchPicked}: the gizmo moves and turns it in this map's copy of the level · Delete takes it out · Shift+P leaves the view`
       : offNow(patchPicked) ? `${patchPicked} is off: this map streams none of it · its tick in the list streams it again · Shift+P leaves the view`
@@ -426,6 +439,7 @@ export function createPatchesWiring({ $, alongLine, boxEdgeAt, camera, clearedCh
   function patchDelete() {
     if (!patchesOn || !patchPicked) return false;
     if (areaPicked && !selected) { deleteArea(); return true; }
+    if (changePicked?.level === patchPicked && !selected) return deleteChange();
     const rs = gizmo.selection().filter(r => isStream(r.userData.source) && !r.userData.deleted);
     if (!rs.length) return false;
     const level = patchPicked, names = [...new Set(rs.map(r => short(r.userData.source.actor)))], before = gizmo.picks();
@@ -434,7 +448,7 @@ export function createPatchesWiring({ $, alongLine, boxEdgeAt, camera, clearedCh
       undo: () => { for (const r of rs) r.userData.deleted = false; gizmo.setSelection(before.ids, before.active, before.loose); sceneChanged(); refresh(); } });
     const named = needs(entryOf(level)?.script, new Set(names), new Set(), projectPatches?.[level]);
     flashHint(`Deleted ${joined(names)} from this map's copy of ${level} · Ctrl+Z brings ${names.length === 1 ? 'it' : 'them'} back`
-      + (named.length ? ` · ${plural(named.length, 'change')} of its script ${named.length === 1 ? 'acts' : 'act'} on ${names.length === 1 ? 'it' : 'them'}: see the list` : ''));
+      + (named.length ? ` · ${plural(named.length, 'change')} of its script that ${named.length === 1 ? 'acts' : 'act'} on ${names.length === 1 ? 'it' : 'them'} ${named.length === 1 ? 'goes' : 'go'} off with ${names.length === 1 ? 'it' : 'them'}` : ''));
     return true;
   }
   // An area of `level` set to `next` ({ centre, radius }, { deleted: true }, or null: as Long War made it), as one
@@ -467,7 +481,7 @@ export function createPatchesWiring({ $, alongLine, boxEdgeAt, camera, clearedCh
     const lost = lostOf(level), named = needsOf(level).filter(n => n.areas.includes(a.name));
     flashHint(`Deleted ${a.label} from this map's copy of ${level} · Ctrl+Z brings it back`
       + (lost.length ? ` · ${lostWords(lost)}` : '')
-      + (named.length ? ` · ${plural(named.length, 'change')} of its script ${named.length === 1 ? 'chooses' : 'choose'} by it: see the list` : ''));
+      + (named.length ? ` · ${plural(named.length, 'change')} of its script that ${named.length === 1 ? 'chooses' : 'choose'} by it ${named.length === 1 ? 'goes' : 'go'} off with it` : ''));
   }
   // A part of `level` put back as Long War placed it: brought back if deleted, moved home if moved; one undo step
   function resetPart(p) {
@@ -479,13 +493,8 @@ export function createPatchesWiring({ $, alongLine, boxEdgeAt, camera, clearedCh
       undo: () => { for (const r of deleted) r.userData.deleted = true; gizmo.applyMatrices(moved, before); sceneChanged(); refresh(); } });
     flashHint(`${p.name} back where Long War placed it in ${p.level ?? patchPicked} · Ctrl+Z undoes`);
   }
-  // The project's `patches` with `level` on or off (its other switches kept: Part E's)
-  function patchesWith(level, off) {
-    const next = { ...(projectPatches ?? {}) }, own = { ...(next[level] ?? {}) };
-    if (off) own.off = true; else delete own.off;
-    next[level] = own;
-    return tidyPatches(next);
-  }
+  // The project's `patches` with `level` on or off (its script's switches kept)
+  const patchesWith = (level, off) => tidyPatches(switchedPatches(projectPatches, level, 'level', off));
   // After a level is switched: a part or area of a level now off let go, and what the clear's mark draws drawn again
   // (the cutaway, the lights, the spawn points: the edit hub's cleared run)
   function levelSwitched() {
@@ -516,6 +525,45 @@ export function createPatchesWiring({ $, alongLine, boxEdgeAt, camera, clearedCh
     if (on) gizmo.record({ label: 'All Long War levels on', ...step });
     else gizmo.record({ label: 'All Long War levels off', ...step });
     flashHint(on ? 'Every Long War level on: this map streams them again' : 'Every Long War level off: this map streams none of them (Clear map\'s Long War\'s patch levels) · Ctrl+Z undoes');
+  }
+
+  // ---------------------------------------------------------------- the script and its changes on and off (Part E)
+  /** A change's switch as the project has it, or the script's as a whole (`id` 'script'): patch_rules.js changeSwitch,
+   *  with Clear map's reason while every level is off and what the change goes with (rules 1 and 2). */
+  function switchOf(level, id) {
+    const need = id === 'script' || offNow(level) ? null : needsOf(level).find(x => x.change.id === id) ?? null;
+    return changeSwitch(entryOf(level)?.script, id, projectPatches?.[level] ?? null, { cleared: droppedNow() ? dropWords() : null, need });
+  }
+  /** What the game does with a change off, one sentence ("Off: the metal fence pieces block sight as Firaxis built
+   *  them."), or with the script off (`id` 'script'). */
+  function offOf(level, id) {
+    if (id === 'script') return offWords(null);
+    const c = changeNow(level, id);
+    return c ? offWords(c.change, c.results[0], { parts: partsNow(level) }) : 'Off: the map is left as it was here.';
+  }
+  /** A change's tick, its panel's On and Off, Delete on it picked, or the script's tick (`id` 'script'): on or off for
+   *  this map, cut out of this map's copy of the level by the Build, one undo step. False where nothing changes. */
+  function switchChange(level, id, off) {
+    const s = switchOf(level, id);
+    if (!s.can) { flashHint(s.why ?? 'It is switched with its script'); renderList(); panel(); return false; }
+    if (s.off === off) { renderList(); panel(); return false; }
+    const before = projectPatches, next = tidyPatches(switchedPatches(projectPatches, level, id, off));
+    const step = { redo: () => { setProjectPatches(next); refresh(); }, undo: () => { setProjectPatches(before); refresh(); } };
+    if (id === 'script' && off) gizmo.record({ label: 'Long War script off', ...step });
+    else if (id === 'script') gizmo.record({ label: 'Long War script on', ...step });
+    else if (off) gizmo.record({ label: 'Long War change off', ...step });
+    else gizmo.record({ label: 'Long War change on', ...step });
+    const on = id === 'script' ? `${level}'s script runs as the map loads` : (changeNow(level, id)?.words[0]?.sentence ?? 'it runs as the map loads');
+    flashHint(off ? `${offOf(level, id)} · Ctrl+Z brings it back` : `On: ${on.charAt(0).toLowerCase()}${on.slice(1)} · Ctrl+Z undoes`);
+    return true;
+  }
+  /** Delete on the picked change (or the picked script): switched off, as its tick does; said where it can't be. */
+  function deleteChange() {
+    const { level, id } = changePicked, s = switchOf(level, id);
+    if (!s.can) flashHint(s.why ?? 'It is switched with its script');
+    else if (s.off) flashHint(`${id === 'script' ? 'Its script' : 'This change'} is off already: its tick, or On in its panel, switches it on again`);
+    else switchChange(level, id, true);
+    return true;
   }
 
   // ---------------------------------------------------------------- an area's gizmo and its reach handle
@@ -650,6 +698,28 @@ export function createPatchesWiring({ $, alongLine, boxEdgeAt, camera, clearedCh
     box.onchange = () => switchLevel(level, !box.checked);
     mark.append(box);
   }
+  // A change's tick in its row's first place, or the script's (`id` 'script'; Part E): on or off for this map, dimmed
+  // with the reason where its script, its level, a clear or what it needs holds it (patch_rules.js changeSwitch)
+  function changeTick(r, level, id, s) {
+    const mark = r.querySelector('.exaltmark'), box = document.createElement('input');
+    box.type = 'checkbox'; box.className = 'patchtick'; box.checked = !s.off; box.disabled = !s.can;
+    box.setAttribute('aria-label', id === 'script' ? `${level}'s script runs in this map` : 'This change runs in this map');
+    mark.title = box.title = s.why ?? (s.off ? `Off: this map's copy of ${level} runs without ${id === 'script' ? 'its script' : 'it'}. Tick it to run ${id === 'script' ? 'the script' : 'it'} again`
+      : id === 'script' ? `On: its script runs as the map loads. Untick it to switch the whole script off in this map's copy of ${level}`
+        : `On: it runs as the map loads. Untick it (or Delete on it picked) to cut it out of this map's copy of ${level}`);
+    box.onclick = e => e.stopPropagation();
+    box.onchange = () => switchChange(level, id, !box.checked);
+    mark.append(box);
+    return box;
+  }
+  // The level's line in the list: its parts and changes counted, "2 of 3 changes" with some off, "script off"
+  function levelLine(l, words) {
+    const s = l.entry?.script, own = projectPatches?.[l.name];
+    if (!s) return words.line;
+    if (own?.script === false) return `${plural(words.total, 'part')} · script off`;
+    const n = s.whole ? 0 : s.changes?.length ?? 0, off = n ? s.changes.filter(c => switchOf(l.name, c.id).off).length : 0;
+    return off ? `${plural(words.total, 'part')} · ${n - off} of ${plural(n, 'change')}` : words.line;
+  }
   function renderList() {
     const box = $('patchesFlyout');
     if (!box) return;
@@ -671,7 +741,7 @@ export function createPatchesWiring({ $, alongLine, boxEdgeAt, camera, clearedCh
     list.setAttribute('role', 'list');
     for (const l of lwr) {
       const parts = rawParts(l.name), words = levelWords(l.entry, parts), on = l.name === patchPicked, off = offNow(l.name);
-      const { r, n } = row(list, `pick patchlevel${on && !changePicked ? ' on' : ''}${off ? ' patchdim' : ''}`, l.name, off ? 'off' : words.line,
+      const { r, n } = row(list, `pick patchlevel${on && !changePicked ? ' on' : ''}${off ? ' patchdim' : ''}`, l.name, off ? 'off' : levelLine(l, words),
                            `${words.script}${l.missions > 1 ? ` Streamed by ${l.missions} of the map's missions.` : ''}`);
       r.dataset.level = l.name;
       tick(r, l.name, off);
@@ -732,33 +802,39 @@ export function createPatchesWiring({ $, alongLine, boxEdgeAt, camera, clearedCh
     }
     const script = l.entry?.script;
     if (!script) return;
-    const live = changePicked?.level === l.name ? changePicked.id : null;
-    if (script.whole) {
-      const { r, n } = row(list, `patchsub pick${live === 'script' ? ' on' : ''}`, 'Its script', '', `Read as one change: ${whyWords(script.why)}`);
-      text(n, 'span', `read as one: ${whyWords(script.why)}`, 'exaltwhen');
+    const live = changePicked?.level === l.name ? changePicked.id : null, off = offNow(l.name);
+    // the script's own row and tick (Part E): a script read as one is its one row (rule 4); else the head of its changes,
+    // whose tick switches the whole script and shows a dash while some of its changes are off
+    const whole = switchOf(l.name, 'script');
+    if (script.whole || script.changes?.length) {
+      const { r, n } = row(list, `patchsub pick${script.whole ? '' : ' patchpart'}${whole.off ? ' patchdim' : ''}${live === 'script' ? ' on' : ''}`,
+                           script.whole ? 'Its script' : 'What its script does', script.whole ? (whole.off ? 'off' : '') : null,
+                           script.whole ? `Read as one change: ${whyWords(script.why)}` : 'The script as a whole: its tick switches all of it off or on');
+      if (script.whole) text(n, 'span', `read as one: ${whyWords(script.why)}`, 'exaltwhen');
       r.dataset.change = 'script';
       r.onclick = () => pickChange('script');
-    } else if (script.changes?.length) row(list, 'patchsub patchpart', 'What its script does', null);
-    const options = optionsOf(l.name), cubes = cubesNow(), off = offNow(l.name);
-    const needed = new Map((off ? [] : needsOf(l.name)).map(x => [x.change.id, x])), actors = actorsNow(off ? l.name : null);
+      const box = changeTick(r, l.name, 'script', whole);
+      box.indeterminate = !whole.off && !script.whole && script.changes.some(c => switchOf(l.name, c.id).off);
+    }
+    const options = optionsOf(l.name), cubes = cubesNow(), actors = actorsNow(off ? l.name : null);
     for (const c of script.changes ?? []) {
-      const result = targetsOf(c, actors, options), w = changeWords(c, result, { parts, cubes }), need = needed.get(c.id);
-      const goes = need ? needLine(need) : '';
-      const { r, n } = row(list, `patchsub pick${script.whole || off ? ' patchdim' : ''}${live === c.id ? ' on' : ''}`, w.sentence, w.countWords,
-                           [w.comment ? `"${w.comment}"` : '', w.outside ?? '', goes].filter(Boolean).join('\n'));
+      const result = targetsOf(c, actors, options), w = changeWords(c, result, { parts, cubes }), s = switchOf(l.name, c.id);
+      const dim = script.whole || off || s.off;
+      const { r, n } = row(list, `patchsub pick${dim ? ' patchdim' : ''}${live === c.id ? ' on' : ''}`, w.sentence, w.countWords,
+                           [w.comment ? `"${w.comment}"` : '', s.off ? s.why ?? offOf(l.name, c.id) : w.outside ?? ''].filter(Boolean).join('\n'));
       r.dataset.change = c.id;
-      if (w.outside || goes) { const m = r.querySelector('.exaltmark'); m.classList.add('warn'); m.append(icon('i-warn', [w.outside, goes].filter(Boolean).join('\n'))); }
+      if (!script.whole) changeTick(r, l.name, c.id, s);
+      // (rule 9's line on a change that is on: some of its targets lie in no rework area)
+      if (w.outside && !s.off) { const v = r.querySelector('.tickval'); v.classList.add('warn'); v.title = w.outside; v.prepend(icon('i-warn')); }
       if (w.comment) text(n, 'span', `"${w.comment}"`, 'exaltwhen');
       r.onclick = () => pickChange(c.id);
     }
   }
-  // Rules 1 and 2 in words: what the project deletes that a change acts on or chooses by
-  const needLine = need => `${sentence([need.parts.length ? `it acts on ${joined(need.parts)}` : '', need.areas.length ? `it chooses by ${joined(need.areas.map(areaName))}` : '']
-    .filter(Boolean).join(' and '))}, which the project deletes: it finds nothing there, and the game logs a script warning as the level loads`;
 
   // ---------------------------------------------------------------- the panel
   const els = { panel: $('patchPanel'), title: $('patchTitle'), sub: $('patchSub'), chips: $('patchChips'), body: $('patchBody'),
-                reachRow: $('patchReachRow'), reach: $('patchReach'), editRow: $('patchEditRow'), del: $('patchDelete'), reset: $('patchReset') };
+                reachRow: $('patchReachRow'), reach: $('patchReach'), editRow: $('patchEditRow'), del: $('patchDelete'), reset: $('patchReset'),
+                switchRow: $('patchSwitchRow'), on: $('patchOn'), off: $('patchOff'), switchNote: $('patchSwitchNote') };
   function chip(words, cls = 'chip', title = '') { const c = text(els.chips, 'span', words, cls); if (title) c.title = title; return c; }
   function terms(parent, pairs) {
     const dl = text(parent, 'dl', '');
@@ -775,7 +851,7 @@ export function createPatchesWiring({ $, alongLine, boxEdgeAt, camera, clearedCh
     els.panel.hidden = !patchesOn || !patchPicked || Boolean(selected && roots.get(selected));
     if (els.panel.hidden) return;
     els.chips.replaceChildren(); els.body.replaceChildren();
-    els.reachRow.hidden = els.editRow.hidden = true;
+    els.reachRow.hidden = els.editRow.hidden = els.switchRow.hidden = true;
     const area = pickedAreaNow();
     if (changePicked?.level === patchPicked) changePanel(changeNow(patchPicked, changePicked.id));
     else if (area) areaPanel(area);
@@ -794,7 +870,10 @@ export function createPatchesWiring({ $, alongLine, boxEdgeAt, camera, clearedCh
     if (off) return;
     const lost = lostOf(patchPicked);
     if (lost.length) warning(els.body, `${sentence(lostWords(lost))}.`);
-    for (const need of needsOf(patchPicked)) text(els.body, 'div', `${needLine(need)}.`, 'lightnote');
+    const own = projectPatches?.[patchPicked];
+    if (own?.script === false) text(els.body, 'div', offWords(null), 'lightnote');
+    else if (own?.skip?.length) text(els.body, 'div', `${plural(own.skip.length, 'change')} of its script ${own.skip.length === 1 ? 'is' : 'are'} off in this map.`, 'lightnote');
+    for (const need of needsOf(patchPicked)) text(els.body, 'div', `${needWords(need).replace(/^Off with what it needs/, 'A change of its script is off with what it needs')}.`, 'lightnote');
     text(els.body, 'div', 'Click one of its parts in the view, or a change in its list (in the Views list).', 'lightnote');
   }
   function areaPanel(area) {
@@ -819,6 +898,19 @@ export function createPatchesWiring({ $, alongLine, boxEdgeAt, camera, clearedCh
     if (document.activeElement !== els.reach) els.reach.value = fmt(area.radius);
     els.reset.disabled = !area.edited;
   }
+  // The picked change's or script's On and Off (Part E): the one sentence of what the game then does, or why it is held
+  function switchPanel(id) {
+    const s = switchOf(patchPicked, id);
+    els.switchRow.hidden = false;
+    els.on.classList.toggle('on', !s.off); els.off.classList.toggle('on', s.off);
+    els.on.disabled = els.off.disabled = !s.can;
+    els.on.title = s.can ? (id === 'script' ? 'Its script runs as the map loads' : 'It runs as the map loads') : s.why;
+    els.off.title = s.can ? `Cut out of this map's copy of ${patchPicked} by the Build (Delete): the game's file and the other maps are not changed` : s.why;
+    const why = s.why ? (s.why.endsWith('.') ? s.why : `${s.why}.`) : '';
+    els.switchNote.textContent = s.by === 'skip' || (id === 'script' && s.by === 'script') ? offOf(patchPicked, id) : why;
+    els.switchNote.hidden = !els.switchNote.textContent;
+    if (s.off) chip('Off', 'chip warn', els.switchNote.textContent);
+  }
   function changePanel(c) {
     if (!c) { levelPanel(); return; }
     const script = c.script, whole = !c.change;
@@ -826,10 +918,14 @@ export function createPatchesWiring({ $, alongLine, boxEdgeAt, camera, clearedCh
     els.sub.textContent = script.whole ? `Read as one: ${whyWords(script.why)}` : 'Runs as the map loads';
     chip('Long War');
     if (whole) {
-      text(els.body, 'div', `What could be read of it: ${plural(c.words.length, 'change')}, each in its list.`);
+      text(els.body, 'div', script.whole ? `What could be read of it: ${plural(c.words.length, 'change')}, each in its list.`
+        : `It makes ${plural(c.words.length, 'change')} as the map loads, each in its list.`);
       const ol = text(els.body, 'ol', '');
       for (const w of c.words) text(ol, 'li', w.sentence);
-      text(els.body, 'div', `${plural(c.targets.length, 'actor')} of what the editor shows ${c.targets.length === 1 ? 'is' : 'are'} outlined.`, 'lightnote');
+      if (!switchOf(patchPicked, 'script').off) {
+        text(els.body, 'div', `${plural(c.targets.length, 'actor')} of what the editor shows ${c.targets.length === 1 ? 'is' : 'are'} outlined.`, 'lightnote');
+      }
+      switchPanel('script');
       return;
     }
     const w = c.words[0];
@@ -841,9 +937,10 @@ export function createPatchesWiring({ $, alongLine, boxEdgeAt, camera, clearedCh
     }
     if (w.how) text(els.body, 'div', w.how, 'lightnote');
     if (w.none) text(els.body, 'div', w.none, 'lightnote');
-    if (w.outside) warning(els.body, w.outside);
-    const need = needsOf(patchPicked).find(x => x.change.id === c.change.id);
-    if (need) warning(els.body, `${needLine(need)}.`);
+    const s = switchOf(patchPicked, c.change.id);
+    if (w.outside && !s.off) warning(els.body, w.outside);
+    if (!script.whole) switchPanel(c.change.id);
+    else text(els.body, 'div', s.why, 'lightnote');
     const steps = stepWords(c.change, actions);
     if (steps.length) {
       const fold = text(els.body, 'details', '', 'fold');
@@ -862,6 +959,9 @@ export function createPatchesWiring({ $, alongLine, boxEdgeAt, camera, clearedCh
   };
   els.del.onclick = () => deleteArea();
   els.reset.onclick = () => { const a = pickedAreaNow(); if (a) setArea(patchPicked, a.actor, null, 'reset'); };
+  // the picked change's (or script's) On and Off, as its tick
+  els.on.onclick = () => { if (changePicked) switchChange(changePicked.level, changePicked.id, false); };
+  els.off.onclick = () => { if (changePicked) switchChange(changePicked.level, changePicked.id, true); };
 
   // ---------------------------------------------------------------- the piece panel's Long War patch section
   // What a picked piece of a Long War level is (selection.js runs the edit hub's select-sections with its root)
@@ -878,17 +978,22 @@ export function createPatchesWiring({ $, alongLine, boxEdgeAt, camera, clearedCh
       if (part.kind === 'block') text(body, 'div', blockWords(o.stream, part));
       else if (part.kind === 'ladder') text(body, 'div', part.hidden ? 'A ladder hidden in the game: units climb where it stands, as Long War placed it.' : 'A ladder Long War adds to the map.');
       else if (part.kind === 'floor') text(body, 'div', 'A hidden floor: units stand on it in the game where it lies.');
-      if (part.moved) text(body, 'div', 'Moved in this map\'s copy of the level: the Build reworks the tiles where it stands now.', 'lightnote');
+      if (part.moved) text(body, 'div', 'Moved: its tiles are worked out again where it stands.', 'lightnote');
     }
     const named = changesNaming(entryOf(o.stream)?.script, short(o.actor));
     if (named.length) {
       const options = optionsOf(o.stream);
       for (const c of named) {
         const w = changeWords(c, targetsOf(c, actorsNow(), options), { parts: partsNow(o.stream), cubes: cubesNow() });
-        text(body, 'div', `Its script: ${w.sentence.charAt(0).toLowerCase()}${w.sentence.slice(1)}.`, 'lightnote');
+        const off = switchOf(o.stream, c.id).off;
+        text(body, 'div', `Its script${off ? ', off here' : ''}: ${w.sentence.charAt(0).toLowerCase()}${w.sentence.slice(1)}.`, 'lightnote');
       }
     }
-    if (partEditable(o)) text(body, 'div', `Moved, turned and deleted in this map's own copy of ${o.stream}: the game's file and the other maps that stream it are not changed.`, 'lightnote');
+    // (the standing explanation is the section's how-to note, behind its info button: the panel keeps what the part is,
+    // its edit and its script)
+    $('patchBoxHow').textContent = partEditable(o)
+      ? `Moved, turned and deleted in this map's own copy of ${o.stream}: the game's file and the other maps that stream it are not changed. Ctrl+Z undoes.`
+      : `A part of Long War's ${o.stream}, which the mission streams in: the Patches view (Shift+P) edits it in this map's own copy of the level.`;
     $('patchShow').hidden = patchesOn && patchPicked === o.stream;
   }
   // Rule 8: what a hidden cover block adds over the map's baked tiles, with the map's pieces it stands in (families'
@@ -950,15 +1055,17 @@ export function createPatchesWiring({ $, alongLine, boxEdgeAt, camera, clearedCh
     if (patchesServed()) askActions();
     syncPatchesRow();
   });
-  onHub('select-sections', 'patches', root => { patchBox(root); panel(); });
+  onHub('select-sections', 'patches', root => { patchBox(root); panel(); hint(); });
 
   // (for the test hooks: the view as it is now)
   function patchesState() {
     const rows = [...($('patchesFlyout')?.querySelectorAll('.exaltrow') ?? [])].map(r => ({
       level: r.dataset.level ?? null, change: r.dataset.change ?? null, edit: r.dataset.edit ?? null,
       text: r.querySelector('.exaltname > span')?.textContent ?? '',
-      value: r.querySelector('.tickval')?.textContent ?? null, on: r.classList.contains('on'), warn: r.querySelector('.exaltmark.warn') !== null,
-      tick: r.querySelector('.patchtick') ? { checked: r.querySelector('.patchtick').checked, disabled: r.querySelector('.patchtick').disabled } : null,
+      value: r.querySelector('.tickval')?.textContent ?? null, on: r.classList.contains('on'), warn: r.querySelector('.exaltmark.warn, .tickval.warn') !== null,
+      dim: r.classList.contains('patchdim'),
+      tick: r.querySelector('.patchtick') ? { checked: r.querySelector('.patchtick').checked, disabled: r.querySelector('.patchtick').disabled,
+                                              mixed: r.querySelector('.patchtick').indeterminate, title: r.querySelector('.patchtick').title } : null,
       button: r.querySelector('button')?.textContent ?? null }));
     const looks = {};
     for (const r of roots.values()) { const l = patchLook(r); if (l && r.visible) looks[l] = (looks[l] ?? 0) + 1; }
@@ -974,7 +1081,9 @@ export function createPatchesWiring({ $, alongLine, boxEdgeAt, camera, clearedCh
              editable: selected ? partEditable(roots.get(selected)?.userData.source) : false,
              panel: els.panel.hidden ? null : { title: els.title.textContent, sub: els.sub.textContent, text: els.body.textContent,
                                                  chips: [...els.chips.children].map(c => c.textContent),
-                                                 reach: els.reachRow.hidden ? null : els.reach.value, reset: els.editRow.hidden ? null : !els.reset.disabled },
+                                                 reach: els.reachRow.hidden ? null : els.reach.value, reset: els.editRow.hidden ? null : !els.reset.disabled,
+                                                 switch: els.switchRow.hidden ? null : { off: els.off.classList.contains('on'), can: !els.off.disabled,
+                                                                                         note: els.switchNote.hidden ? '' : els.switchNote.textContent } },
              box: $('patchBox').hidden ? null : { level: $('patchBoxLevel').textContent, text: $('patchBoxText').textContent, show: !$('patchShow').hidden } };
   }
 

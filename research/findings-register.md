@@ -528,6 +528,26 @@ Statuses:
 **Verified** (EXP-05 run 5).
 - Fix: set `TintColor` and call `UpdateTintColor()` on both the car and its glass.
 
+### F-374: A patch level's script switched off, or a change of it cut out, in the variant's copy reads back as asked for every change the install's levels hold
+**Read offline** (11 December 2026, the census `tools/upk/audit_patches.py --cut` over the LWR v3 lab copy's 90 patch
+levels, the Build's own copies of `patch_bar` left out; the patch levels plan, Part E). Not yet played.
+- **How it is cut** ([kismet_skip.py](../tools/bake/kismet_skip.py)): each link into the change is led to where the
+  change leads out. A change that ends its branch has the link's LinkedOp written None, its InputLinkIdx kept (the
+  engine passes over a None link, F-368); a change with one next has the link pointed at it in place; a change before
+  a fork has its first link pointed on and a link more on the same output for each other next. A script off is its
+  enabled events switched off. No op is `bDisabled` and no object list link is emptied.
+- **The census:** 80 scripts off, nothing reached from their events; 206 changes cut alone (169 ending their branch,
+  21 with one next, 16 before a fork), each copy read back (what the events reach: every op of the change gone,
+  every op the source reached otherwise still reached, the same events, every other op and property unchanged) and
+  its script read again without error. Of the 21 changes listed under the five scripts read as one, 20 cut alone read
+  back too (they are not switched one by one: the plan's rule 4) and one has no single way in.
+- **Two changes in a row are one cut:** cut one after the other, the later change's way in is a link of an op the
+  first cut leaves unreached, and the read back refuses it (the copy still reaches the later change). The compiler
+  folds them into one edit, the head's ways in led to the last one's next.
+- **Not known:** whether the game runs the next ops of a fork as the source does, their order on the output being
+  changed (the first pointed in place, the others after the output's own links), and whether a level with its
+  script off or a change cut plays as the editor says. Part F plays one of each.
+
 ### F-373: An added EXALT kind's level still removed a copied fog pod or piece of terror dressing, and left the effects copied beside it
 **Fixed** (11 December 2026). Reported of variants of the converted Enemy Unknown maps with an EXALT mission added:
 their fog pods were gone and some of their effects stood where they had been. Read offline from such a project, a
