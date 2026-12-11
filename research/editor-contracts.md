@@ -629,6 +629,27 @@ used). It now warns when the stream it replaces is not a patch (T-08).
 **Choosing the base record.** The editor must choose the base record by `DisplayName`, not just by `Name`: 65 map
 names have several records, and for 38 of them the free slot differs.
 
+**The streams in the export.** The scene's `streams` holds, by name, each package one of the map's records streams
+(`missions[].streams`; the landing intros and other cinematics, `CIN_`, left out): [export.py](../tools/viewer/export.py)
+`stream_layers`. Every entry has:
+
+- `kind`: `"lwr"` for Long War's patch levels (a name starting `patch_`, any case), else `"mission"`;
+- `package`: its file's name, null where the install has none (`error: "not in the install"`); `error` also says why
+  a package that is there could not be read;
+- `sha256` (export 59): the SHA-256 of the file the export read, null where there is none, so a Build can tell when
+  the install's file is not the one the export read (the export is kept by the map's own digest only);
+- `objects`, `lights`, `effects`, `sounds`, `flares`, `decals`: its records, each `layer: "stream"`, `stream: <name>`
+  (pieces have `floors: []`, `sceneryRole: null`), `hiddenComponents`, `rebuildVolumes` (a count);
+- `rebuildSpheres` (export 41): `[{actor, centre, radius, box}]`, each `XComRebuildWorldDataVolume` of the level as
+  the battle reads it at its start, the tiles of `centre` ± `radius` on every axis worked out again (findings register
+  F-150, KB-22); `box` (export 59) is the brush's own box in the world, `{min, max}` (`scene_metadata.volume_bounds`),
+  which a patch script's volume chooser tests actors against (F-369; section 21);
+- `talk`, `talkOnly` (export 51): what of its script only speaks.
+
+A `mission` entry also has `missionObjects`, `waveSets` and `landings` (exports 24, 54). An `lwr` entry also has
+`spawns` (read only), `destructionArchetypes` (export 52; section 16), and since export 59 `script` and `classParents`
+(section 21). The bomb and the EXALT kinds' donor levels are in `donors`, not `streams` (exports 42, 55).
+
 ## 8. Effects, sounds and lens flares in the export (export 28; draw data: export 29)
 
 **The background sound and the triggers counted (export 39).** The scene's `backgroundSound` is the map's sound bed
@@ -1250,6 +1271,112 @@ get-off over one), looked for in the written map without its backdrops
 ([hidden_ladders.py](../tools/bake/hidden_ladders.py); native_copy.py `ladder_parapets`; the manifest's
 `hiddenLadders` and `ladderParapets`). The game's own ladders fit that count best
 ([ladder-census-2026-12-05.md](evidence/ladder-census-2026-12-05.md)).
+
+## 21. A patch level's script in the export (export 59)
+
+Each Long War patch level's script, taken apart into the changes it makes, so the Patches view can list, explain and
+switch them without a reader of packages (the patch levels plan, Part B; findings register F-366 to F-372). The one
+reader is [patch_script.py](../tools/viewer/patch_script.py) (`read`), which the export calls for every stream of
+kind `lwr` and the census tool [audit_patches.py](../tools/upk/audit_patches.py) runs over an install.
+
+**The action table.** [patch_actions.json](../tools/viewer/patch_actions.json) says what each sequence op class of the
+patch levels does, read from its UnrealScript (Part A's A1): `{about: [lines], classes: {<class>: entry}}`, 66
+classes. An entry has `role` (`event`: starts a run; `flow`: moves the run or a value on and changes nothing in the
+world; `chooser`: fills a variable with actors; `action`: changes the world; `latent`: waits or streams;
+`condition`: takes one output of several by a test), `source` (the script package), `native` (its body is the
+engine's), `title`, `inputs` and `outputs` (the link names by index), `links` (by LinkDesc: `type`, the `member`
+it is copied to and from, `writes`), `members` (`type`, `default`, `enum` names in order). A chooser also has `by` (a
+kind; or `{member, <enum name>: kind}`; or `{fields: {member: kind}, none}`), `filter`, `volume`, `volumeLink`,
+`touch`, `over`, `result`, `count`, `appends`, `first`, `keeps`; an action `acts` (`link` and `member`, or `self`: it
+chooses its own actors by a chooser's fields beside it, or `location`; `else`: what it takes when both are empty),
+`classes`, `values`, `valueLinks`, `names`, `knownEnd`, `words`, `wordsBy` (`{member, <value>: words}`); a flow op
+`access` (an Access Object List's links and inputs: `random` 0, `first` 1, `last` 2, `at` 3), `loop` (a For Loop's
+`body` and `done` outputs and its links), `reads`, `random`. Its `about` lines say each field in full.
+
+**The record.** `streams[<name>].script` is `null` for a level with no sequence op (ten of the install's 90), else:
+
+| Field | What it is |
+| --- | --- |
+| `event` | The path under the persistent level (`Main_Sequence.SeqEvent_LevelLoaded_0`) of the event the script runs from: the one enabled event, else its Level Loaded event, else its first; null with none. |
+| `enabled` | That event's `bEnabled` as saved. |
+| `events` | The paths of every enabled event: the script off is each of them switched off (two in `patch_abductor_farm`, one elsewhere). |
+| `whole` | True where the script is not taken apart: one change, on or off as a whole. |
+| `why` | Why it is whole, the first of `unread`, `events`, `unknown-op`, `latent`, `condition`, `flow`; null where it comes apart. |
+| `changes` | The changes, in the order the script reaches their first op (its links from the event, then the package's order). Listed under a whole script too, for what they say. |
+| `left` | `[{op, class, reached}]`: the ops in no change (the events left out): logs, latent ops and conditions, ops nothing reaches (`reached: false`), an op of a class the table lacks. |
+
+A change:
+
+| Field | What it is |
+| --- | --- |
+| `id` | Its action op's short name (`SeqAct_SetLOSBlocking_0`), the same in every export of the file: what a project names it by. |
+| `action` | Its action's class less `SeqAct_` (the table's row is `SeqAct_<action>`). |
+| `values` | The action's own settings as it saves them, and the member its words follow (`wordsBy`) where it saves none (the table's default): objects by their last name, `"level actor"` for one of the level's own; `"link <desc>"` for a value link (a constant, or `"computed"` where an op writes it); `also`: `[{action, values}]` for the other actions of the change. |
+| `selects` | The choosers that fill what it acts on: `{op, by, value | fields, area, touch, self, pick}` (below). |
+| `uses` | Choosers among its ops that feed something other than its target (a volume chosen as the script runs). |
+| `names` | The level's own actors (not volumes) its ops name, short names: a block a destruction event destroys (rule 1 of the plan's section 4). |
+| `areas` | The level's own volumes its ops name, short names: a chooser's volume (rule 2). |
+| `ops` | Every op of its run, in the order the script reaches them: the panel's steps. |
+| `outside` | The choosers that feed it but stand before a fork or on another branch, so stay in the script when it is cut (`patch_bar`'s first Get All Actors). |
+| `entry` | `[{from, output, link, to}]`: every link into it, `from` the op, `output` the index of its output, `link` the index in that output's saved Links (a link with no LinkedOp counts), `to` the op entered. A change the event starts has three (the event's three outputs); like branches of one fork taken as one change have one a branch, each with its own `to`. `[]` where it has no one way in (only under a whole script). |
+| `next` | `[{op, input}]`: where it leads out to, sorted; `[]` where it ends its branch; several where its last op forks. |
+| `comment` | The author's ObjComment of its first op that has one, else null. |
+| `knownEnd` | False where what an action leaves can't be told without playing (Explode It): the change is listed and switched, its targets not counted. |
+| `words` | The table's key for what it does (its `words`, or `wordsBy`'s for the value): the page's sentence. |
+| `merged` | How many changes it was made of (1: one). |
+
+A select's `by` is `name`, `archetype`, `class`, `layer`, `tag`, `all` (every actor), `filter` (several at once:
+`fields` `{class?, archetype?, layer?, tag?}`, each to match), or an action's own kind (`collectible`, `narrative`,
+`prefab`, `children`); `value` is the name it takes (`class` with fixed classes: a list), compared without case as the
+game compares names. A volume chooser has `area` (the volume's short name, `"chosen"` where an op hands it the volume
+as the script runs, null where it names none: it chooses nothing) and `touch` (`encompasses`: the actor's location
+inside the volume's brush box, `rebuildSpheres[].box`; `overlaps`: the actor's box meeting it; F-369). `self: true`
+marks an action that chooses its own actors. `pick` says how much of what it finds the change acts on: `all` (the
+list handed to the action, or a For Loop over it), `one` (a chooser that keeps its first match: by name, by one
+archetype), or one actor of the list by an Access Object List: `first` and `last` (the first or last in the game's
+order of actors, which the export can't tell: "one of N"), `random`, `index` (a fixed index), and `mixed` where the
+list is read more than one way. A chooser looks at every actor of every level loaded: the map's, each stream's, a
+mission's level's.
+
+**The rule** (the plan's B1 with Part A's amendments, F-366 to F-368). The walk takes the ops of the persistent
+level's Main_Sequence, each output's and each link's index kept, and starts at the one enabled event. A change is one
+action with the flow ops and choosers that fill the variables it reads, followed back by their variable links; actions
+whose such ops meet are one change, and an action on the way from a For Loop's body back to the loop is the loop's.
+Its run is the ops that lead to its actions through those alone (a log standing on the way among them), less a chooser
+at its start that also leads out of it. Changes that follow each other on a branch, of one action class with equal
+values, are one; so are changes entered by links of one output of one op that each end their branch and do the same.
+The script is whole where it can't be cut by that rule: an op that doesn't read (`unread`), more or fewer than one
+enabled event (`events`), an op class the table lacks (`unknown-op`), a latent op or a condition reached
+(`latent`, `condition`), and `flow`: an op outside Main_Sequence, a link to no op of it or to an input its op lacks,
+an output switched off or delayed, a change entered from two ops or left from two of its ops, an op in two changes'
+runs. Over the install's 90 patch levels: 80 scripts, 75 taken apart into 227 changes (189 ending their branch, 38
+with a next), 5 whole (latent 4: `patch_deepwoods`, `patch_forest_trench`, `patch_hide_randomized_objects`,
+`patch_marshlands`; events 1: `patch_abductor_farm`).
+
+Cutting a change (Part E) takes each `entry` link to the change's `next`: written None where `next` is empty, pointed
+at the first where there is one, one link more for each of the others. Where two cut changes follow each other, the
+later one's entry `from` is an op of the earlier: it is worked out after the earlier cut.
+
+**What a chooser matches on the page.** `classParents` (export 59) is `{class: [actor class]}` for each class a
+`by: class` select or a filter's `class` field names (`patch_script.chooser_classes`), the classes of the export's
+actors that are it or descend from it, as the script's IsA takes them: the actors of the map's and every stream's
+records (`objects`, `lights`, `effects`, `sounds`, `flares`, `spawns`, `decals`, `missionObjects`) and the rebuild
+volumes. The class tree is the install's script packages' (the supers their export tables give: tools/upk/schema.py),
+read once an export where some level chooses by class; a class they don't declare is only itself. `{}` for a level
+with no such chooser. Every record of those lists carries what a chooser filters by (`export.chooser_fields`):
+
+- `actor` (its path; a `name` chooser compares its last part) and `actorClass`, as before;
+- `archetype`: its archetype's path (a piece's always, `"None"` for none; a light's, effect's, sound's, flare's or
+  decal's since export 59, only where it has one; a spawn point's and mission object's, the short name or null); an
+  `archetype` chooser compares its last part;
+- `editorLayers`: its Layer's names, split at commas (a piece's always; a light's, effect's, sound's, flare's, decal's,
+  spawn point's or mission object's since export 59, only where it has one); a `layer` chooser compares the whole
+  Layer, which is the names joined with `,` (so over the install's 209 maps);
+- `tag` (export 59): its Tag (its own, else its archetype's) where that is not its class's name (an actor that saves
+  none has its class's name, as `native_spawns.grown_tag` reads it); a spawn point's and mission object's keep their
+  own reading (the effective Tag or null). A `tag` chooser compares `tag`, or the class's name where it is absent.
+
+Absent before export 59.
 
 ## What E0 still lacks
 

@@ -347,11 +347,13 @@ def volume_bounds(p, actor):
 
 def rebuild_spheres(p, warn=None):
     """The level's XComRebuildWorldDataVolumes as the battle reads them at its start (export 41; KNOWN-BUGS.md KB-22):
-    [dict(actor, centre, radius)], each the box of its brush's bounds moved and scaled with the actor and the radius
-    of its brush's sphere times the actor's largest scale on any axis (UE3's FBoxSphereBounds::TransformBy, findings
-    register F-150; tools/bake/native_copy.py volume_sphere reads it the same way). The battle reworks the tiles of
-    centre ± radius on every axis (XGBattle.DoWorldDataRebuild), and the game never writes diagonal cover back. A volume
-    turned about an off-centre brush, or one that can't be read, is left out and said to `warn`."""
+    [dict(actor, centre, radius, box)], each the box of its brush's bounds moved and scaled with the actor and the
+    radius of its brush's sphere times the actor's largest scale on any axis (UE3's FBoxSphereBounds::TransformBy,
+    findings register F-150; tools/bake/native_copy.py volume_sphere reads it the same way). The battle reworks the
+    tiles of centre ± radius on every axis (XGBattle.DoWorldDataRebuild), and the game never writes diagonal cover back.
+    `box` (export 59): the brush's own box in the world (volume_bounds: min, max), which a patch level's script tests
+    an actor against when it chooses by the volume (F-369), smaller than the cube the battle reworks. A volume turned
+    about an off-centre brush, or one that can't be read, is left out and said to `warn`."""
     level = p.by_name.get("TheWorld.PersistentLevel")
     out = []
     for index, name in enumerate(p.paths, 1):
@@ -374,10 +376,14 @@ def rebuild_spheres(p, warn=None):
                 centre = [location[k] + scale[k] * float(bounds[k]) for k in range(3)]
             if not (math.isfinite(radius) and all(math.isfinite(v) for v in centre)):
                 raise ValueError("its bounds are not numbers")
+            box = volume_bounds(p, index)
+            if box is None or not all(math.isfinite(v) for v in box["min"] + box["max"]):
+                raise ValueError("its brush's box is not numbers")
         except (ValueError, struct.error, TypeError) as error:
             if warn: warn(name, f"rebuild volume not read: {error}")
             continue
-        out.append(dict(actor=name, centre=[round(v, 3) for v in centre], radius=round(radius, 3)))
+        out.append(dict(actor=name, centre=[round(v, 3) for v in centre], radius=round(radius, 3),
+                        box=dict(min=[round(v, 3) for v in box["min"]], max=[round(v, 3) for v in box["max"]])))
     return out
 
 

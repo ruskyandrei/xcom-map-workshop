@@ -72,14 +72,14 @@ ENTRIES = ('viewer/viewer.py', 'viewer/gamesetup.py', 'viewer/setup_vendor.py', 
 # run by path as subprocesses, which reading imports doesn't find
 # and the data the modules read from beside themselves: the looks of made walls, floors and ground, the made shapes'
 # paint catalogue, the game's background sounds, the atmosphere's defaults and member kinds, the game's maps' looks, the
-# time of day's curve and the landing intro's eight flights (test_release.py finds every data file a shipped module
-# names beside itself, or in a folder beside it that it names, and checks it is here). The band catalogue
-# (bake/looks/bands.json) is read by tools/shapes alone, which doesn't ship.
+# time of day's curve, the landing intro's eight flights and the patch levels' action table (test_release.py finds
+# every data file a shipped module names beside itself, or in a folder beside it that it names, and checks it is
+# here). The band catalogue (bake/looks/bands.json) is read by tools/shapes alone, which doesn't ship.
 EXTRAS = ('viewer/requirements.txt', 'viewer/version.py',
           'bake/wall_looks.json', 'bake/slab_looks.json', 'bake/ground_looks.json',
           'bake/looks/walls.json', 'bake/looks/slabs.json', 'bake/looks/ground.json', 'bake/looks/paint.json',
           'viewer/background_sounds.json', 'viewer/atmosphere_defaults.json', 'viewer/atmospheres.json',
-          'viewer/sun_curve.json', 'viewer/dropship_flights.json')
+          'viewer/sun_curve.json', 'viewer/dropship_flights.json', 'viewer/patch_actions.json')
 TEMPLATES = {'XCOM Map Workshop.cmd': 'XCOM Map Workshop.cmd', 'README.md': 'GETTING-STARTED.md'}
 INSTALLER = HERE / 'installer.iss'
 ISCC_PLACES = ('Inno Setup 7', 'Inno Setup 6')

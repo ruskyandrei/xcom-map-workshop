@@ -88,6 +88,37 @@ class Streams(unittest.TestCase):
         self.assertEqual(streams['patch_gone']['error'], 'not in the install')
         self.assertEqual(seen[-1], ('reading patch_policestation', 6, 6))
 
+    def test_a_patch_levels_script_and_what_its_choosers_take_by(self):
+        # export 59 (the patch levels plan, Part B): each stream's file's digest, a patch level's script taken apart,
+        # the export's classes its by-class choosers take, each rebuild volume's brush box inside its cube
+        import patch_script
+        with tempfile.TemporaryDirectory() as d:
+            result = dict(meshes={}, materials={}, textures={}, diagnostics=[],
+                          objects=[dict(actorClass='XComDestructibleActor'), dict(actorClass='XComLevelActor')])
+            streams = export.stream_layers(self.p, result, Path(d), [dict(streams=['URB_PoliceStation_CNH',
+                                                                                   'patch_policestation'])])
+        patch, mission = streams['patch_policestation'], streams['URB_PoliceStation_CNH']
+        for entry, name in ((patch, 'patch_policestation'), (mission, 'URB_PoliceStation_CNH')):
+            self.assertEqual(entry['sha256'], export.sha256(export.stream_package(POLICE, name)))
+        self.assertNotIn('script', mission)
+        script = patch['script']
+        self.assertEqual(script, patch_script.read(Package(export.stream_package(POLICE, 'patch_policestation')),
+                                                   patch_script.load_actions()))
+        self.assertEqual((script['whole'], [c['action'] for c in script['changes']]),
+                         (False, ['AddDestructibleActorEvent']))
+        # its choosers take destructibles by class: the map's and the data recovery's capture point and arrays (which
+        # descend from them), not the pieces they descend from (XComLevelActor)
+        self.assertEqual(patch['classParents'], {'XComDestructibleActor': ['XComCapturePointActor', 'XComDestructibleActor',
+                                                                           'XComRadarArrayActor']})
+        for s in patch['rebuildSpheres']:
+            for k in range(3):
+                self.assertLessEqual(s['box']['min'][k], s['box']['max'][k])
+                self.assertLessEqual(s['centre'][k] - s['radius'], s['box']['min'][k] + 0.01)
+                self.assertGreaterEqual(s['centre'][k] + s['radius'], s['box']['max'][k] - 0.01)
+        self.assertEqual(sorted(s['actor'].rsplit('.', 1)[-1] for s in patch['rebuildSpheres']
+                                if s['actor'].rsplit('.', 1)[-1] in script['changes'][0]['areas']),
+                         script['changes'][0]['areas'])
+
     def test_a_mission_streams_objects_with_what_lists_them_and_their_groups(self):
         # export 24 (mission types plan, C1): Police Station's data recovery stream
         with tempfile.TemporaryDirectory() as d:
@@ -162,6 +193,90 @@ class Streams(unittest.TestCase):
             info = exporter.materials[exporter.material(pipes)]
             self.assertEqual(info['render']['diffuseParameter'], 'Diffsue_Map')
             self.assertIsNotNone(info['diffuse'])
+
+
+class Actors:
+    """Made-up actors read through chooser_fields' calls (by_name, exports' arch, name, effective): {path: {arch:
+    the path of its archetype, or a property's value}}."""
+
+    def __init__(self, actors):
+        self.paths = list(actors)
+        self.by_name = {p: i for i, p in enumerate(self.paths, 1)}
+        self.props = [dict(actors[p]) for p in self.paths]
+        for props in self.props:
+            props['arch'] = self.by_name.get(props.get('arch'), 0)
+
+    @property
+    def exports(self):
+        return [dict(arch=props['arch']) for props in self.props]
+
+    def name(self, i):
+        return self.paths[i - 1]
+
+    def effective(self, i, key, default=None):
+        while i > 0:
+            if self.props[i - 1].get(key) is not None:
+                return self.props[i - 1][key]
+            i = self.props[i - 1]['arch']
+        return default
+
+
+class PatchFields(unittest.TestCase):
+    """Export 59's fields for a patch level's choosers, on made-up actors and a made-up class tree."""
+
+    def test_what_a_chooser_takes_an_actor_by_is_on_every_record(self):
+        L = 'TheWorld.PersistentLevel.'
+        p = Actors({'Props.ARC_Fence': dict(Tag='XComLevelActor', Layer='Fences'),
+                    L + 'XComDestructibleActor_0': dict(arch='Props.ARC_Fence'),
+                    L + 'XComDestructibleActor_1': dict(arch='Props.ARC_Fence', Tag='xcomdestructibleactor'),
+                    L + 'PointLight_0': dict(Layer='Lights, Street'),
+                    L + 'PointLight_1': dict(Tag='Lamp'),
+                    L + 'Emitter_0': dict(arch='Props.ARC_Fence'),
+                    L + 'PlayerStart_0': dict(Layer='Start')})
+        piece = lambda actor: dict(actor=L + actor, actorClass='XComDestructibleActor', archetype='Props.ARC_Fence',  # noqa: E731
+                                   editorLayers=['Fences'])
+        records = [piece('XComDestructibleActor_0'), piece('XComDestructibleActor_1'),
+                   dict(actor=L + 'PointLight_0', actorClass='PointLight'),
+                   dict(actor=L + 'PointLight_1', actorClass='PointLight'),
+                   dict(actor=L + 'Emitter_0', actorClass='Emitter'),
+                   dict(actor=L + 'PlayerStart_0', actorClass='PlayerStart', archetype=None, tag=None),
+                   dict(actor=L + 'Elsewhere_0', actorClass='Note')]
+        export.chooser_fields(p, records)
+        # a piece's tag from its archetype; one that is its class's name (in any case) is not written
+        self.assertEqual(records[0], dict(piece('XComDestructibleActor_0'), tag='XComLevelActor'))
+        self.assertEqual(records[1], piece('XComDestructibleActor_1'))
+        # a light's layers, as a piece's; its own tag; no archetype where it has none
+        self.assertEqual(records[2], dict(actor=L + 'PointLight_0', actorClass='PointLight',
+                                          editorLayers=['Lights', 'Street']))
+        self.assertEqual(records[3], dict(actor=L + 'PointLight_1', actorClass='PointLight', tag='Lamp'))
+        # an effect's archetype by its path, and what it takes from it
+        self.assertEqual(records[4], dict(actor=L + 'Emitter_0', actorClass='Emitter', archetype='Props.ARC_Fence',
+                                          tag='XComLevelActor', editorLayers=['Fences']))
+        # a spawn point keeps its own reading of its tag and archetype, and gains its layers
+        self.assertEqual(records[5], dict(actor=L + 'PlayerStart_0', actorClass='PlayerStart', archetype=None,
+                                          tag=None, editorLayers=['Start']))
+        self.assertEqual(records[6], dict(actor=L + 'Elsewhere_0', actorClass='Note'))
+
+    def test_a_class_takes_the_export_classes_that_descend_from_it(self):
+        sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'upk'))
+        import schema
+        supers = {'Core.Object': None, 'Engine.Actor': 'Core.Object', 'Engine.StaticMeshActor': 'Engine.Actor',
+                  'XComGame.XComLevelActor': 'Engine.StaticMeshActor',
+                  'XComGame.XComDestructibleActor': 'XComGame.XComLevelActor', 'Engine.Light': 'Engine.Actor',
+                  'Engine.PointLight': 'Engine.Light'}
+        structs = {path: dict(kind='Class', super=up, props={}, order=[]) for path, up in supers.items()}
+        structs['Engine.Actor.TraceHitInfo'] = dict(kind='ScriptStruct', super=None, props={}, order=[])
+        tree = schema.Schema(dict(structs=structs, raw=[]))
+        classes = {'XComDestructibleActor', 'XComLevelActor', 'PointLight', 'Emitter'}
+        self.assertEqual(export.parents_of(['XComLevelActor', 'Actor', 'light', 'Emitter', 'TraceHitInfo'], classes,
+                                           tree),
+                         {'XComLevelActor': ['XComDestructibleActor', 'XComLevelActor'],
+                          # (Emitter's class is not in this tree: it is only itself)
+                          'Actor': ['PointLight', 'XComDestructibleActor', 'XComLevelActor'],
+                          'light': ['PointLight'], 'Emitter': ['Emitter'], 'TraceHitInfo': []})
+        # with no class tree read, each class takes only itself
+        self.assertEqual(export.parents_of(['XComLevelActor', 'Actor'], classes, None),
+                         {'XComLevelActor': ['XComLevelActor'], 'Actor': []})
 
 
 if __name__ == '__main__':

@@ -34,6 +34,7 @@ from lights import light_metadata, light_records
 import collision
 import effects_draw
 import effects_metadata
+import patch_script
 import piece_flags
 import prop_looks
 import settings
@@ -172,10 +173,16 @@ import settings
 #     CSmallScout_Roadhouse's landing 1 had none), and every grounded Skyranger of the map (`skyrangers`:
 #     scene_metadata.skyranger_metadata, those by no landing too), which a Skyranger hidden after the landing takes out
 #     (the Codex review of the Skyranger place plan)
+# 59: Long War's patch levels read for the Patches view (the patch levels plan, Part B): each stream's file's `sha256`;
+#     each patch level's `script` taken apart into changes (patch_script.py, research/editor-contracts.md section
+#     21) and its `classParents` (the export's actor classes each class its choosers name takes: class_parents); each
+#     rebuild volume's brush `box` beside its cube (scene_metadata.rebuild_spheres); what a chooser takes an actor by
+#     on every actor's record (chooser_fields: `tag` where it is not the class's name, and a light's, effect's,
+#     sound's, flare's or decal's `archetype` and `editorLayers`)
 # The library's pieces are not kept by this version (since 24 November 2026: library.piece_folder): a change here to
 # what a piece of another map carries (its meshes, materials or textures as written, or a field of its record) raises
 # library.PIECE_VERSION as well, and tests/test_piece_version.py's fingerprints are written again.
-EXPORT_VERSION = 58
+EXPORT_VERSION = 59
 LIGHT_METADATA_VERSION = 1
 # What reading one piece, texture, record or streamed package of a damaged or modded package can raise, caught alike by
 # every per-piece guard of the export so one unreadable actor never ends the whole map's (review finding 50): the
@@ -782,7 +789,7 @@ class Exporter:
                        p.effective(component,"Rotation",[0,0,0]), component_scale)
         return dict(id=f"{self.prefix}{actor}:{component}", actor=p.name(actor), component=p.name(component),
                     sourcePackage=p.path.stem,layer='inherited' if self.prefix else 'base',
-                    editorLayers=[v.strip() for v in p.effective(actor,'Layer','').split(',') if v.strip()],
+                    editorLayers=layer_names(p, actor),
                     actorClass=p.cls(actor), archetype=p.name(p.exports[actor-1]["arch"]),
                     mesh=mesh_key, materials=mats, location=location, rotation=rotation, scale=scale,
                     matrix=view_matrix(multiply(am,cm)), tint=p.effective(actor,"TintColor",[1,1,1,1]),
@@ -889,6 +896,10 @@ class Exporter:
         # its placed decals (export 47): the map's and a stream's, none for the patch a preview builds on
         decals = ([] if self.prefix and not stream
                   else self.guarded('decals', lambda: decal_export.records(self, objects), []))
+        # what a patch level's chooser takes an actor by (export 59): its tag, and a light's or effect's archetype
+        # and layers
+        chooser_fields(p, objects + lights + effects['effects'] + effects['sounds'] + effects['flares'] + decals
+                       + spawns.get('spawns', []))
         return dict(schemaVersion=1, exporterVersion=EXPORT_VERSION, name=p.path.stem, scope=scope, **air,
                     playableBounds=bounds[1] if bounds else None,
                     tileGrid=grid, tactical=tactical,
@@ -1000,12 +1011,15 @@ def stream_layers(p, result, stage, records, progress=None, base=None, game=None
     as pieces among them. `game`: the install whose cooked folders a map of the library of imported maps finds its
     streams in (stream_package)."""
     streams = {}
+    actions = None
     for name in dict.fromkeys(s for r in records for s in r['streams']):
         kind = 'lwr' if name.lower().startswith('patch_') else 'mission'
         path = stream_package(p.path, name, game)
         entry = streams[name] = dict(kind=kind, package=path.name if path else None, objects=[], lights=[],
-                                     error=None if path else 'not in the install')
+                                     error=None if path else 'not in the install', sha256=None)
         if not path: continue
+        # the file read (export 59), so the Build can say when the install's file is not the one this export read
+        entry['sha256'] = sha256(path)
         try:
             report = (lambda done, total, name=name: progress(f'reading {name}', done, total)) if progress else None
             package = Package(path)
@@ -1018,15 +1032,20 @@ def stream_layers(p, result, stage, records, progress=None, base=None, game=None
         if kind == 'mission':
             from mission_metadata import mission_objects, wave_sets
             entry['missionObjects'] = mission_objects(package, report_to)
+            chooser_fields(package, entry['missionObjects'])
             entry['waveSets'] = wave_sets(package, report_to)
             # (a landing prefab whose actors were all deleted is no landing: Police Station's level has one)
             entry['landings'] = [l for l in landing_metadata(package, report_to) if l['actors']]
         else:
             # an LWR patch's spawn points (export 33), shown read only with the layer named
             entry['spawns'] = spawn_metadata(package, [], report_to)
+            chooser_fields(package, entry['spawns'])
             # the archetypes its script adds destruction events to at load (export 52): a piece built broken of one
             # of them gets events again (the broken props plan, 2.7)
             entry['destructionArchetypes'] = prop_looks.patch_archetypes(package)
+            # its script taken apart into changes (export 59; patch_script.py, research/editor-contracts.md section 21)
+            actions = actions or patch_script.load_actions()
+            entry['script'] = patch_script.read(package, actions, report_to)
         for key in ('meshes','materials','textures'):
             if set(result[key]) & set(layer[key]): raise ValueError(f'Asset identity collision in {name}')
             result[key].update(layer[key])
@@ -1048,7 +1067,86 @@ def stream_layers(p, result, stage, records, progress=None, base=None, game=None
         from scene_metadata import rebuild_spheres
         entry['rebuildSpheres'] = rebuild_spheres(package, report_to)
         result['diagnostics'].extend(dict(d, source=f'{name}: {d["source"]}') for d in layer['diagnostics'])
+    class_parents(p, result, streams, game)
     return streams
+
+
+# the lists of a scene or a stream whose records are actors a patch level's chooser can take (export 59)
+ACTOR_LISTS = ('objects', 'lights', 'effects', 'sounds', 'flares', 'spawns', 'decals', 'missionObjects')
+
+
+def layer_names(p, index):
+    """An actor's Layer as the export lists it (`editorLayers`): its names, split at commas."""
+    return [v.strip() for v in str(p.effective(index, 'Layer', '') or '').split(',') if v.strip()]
+
+
+def chooser_fields(p, records):
+    """What a patch level's chooser filters an actor by (export 59; research/editor-contracts.md section 21), put on
+    each record of `records` (of package `p`'s actors) that lacks it: `tag`, the actor's Tag (its own, else its
+    archetype's), only where that is not its class's name (an actor that saves none has its class's name, as
+    tools/bake/native_spawns.py grown_tag reads it); and on a record that has none (a light, an effect, a sound, a
+    flare, a decal), `archetype` (its archetype's path, as a piece's) and `editorLayers` (its Layer's names, as a
+    piece's), each only where it has one. Its name and class are every record's `actor` and `actorClass`. An actor
+    whose properties don't read is left as it is."""
+    for r in records:
+        index = p.by_name.get(r.get('actor'))
+        if not index:
+            continue
+        try:
+            if 'tag' not in r:
+                tag = p.effective(index, 'Tag')
+                if tag not in (None, 'None') and str(tag).casefold() != str(r.get('actorClass', '')).casefold():
+                    r['tag'] = str(tag)
+            if 'archetype' not in r and p.exports[index - 1]['arch']:
+                r['archetype'] = p.name(p.exports[index - 1]['arch'])
+            if 'editorLayers' not in r:
+                layers = layer_names(p, index)
+                if layers:
+                    r['editorLayers'] = layers
+        except UNREADABLE:
+            continue
+
+
+def class_parents(p, result, streams, game=None):
+    """Each patch level's `classParents` (export 59): for each class its choosers take by (patch_script
+    .chooser_classes), the classes of the export's actors (the map's and every stream's, ACTOR_LISTS, and the
+    rebuild volumes) that are it or descend from it, as the script's IsA takes them: {class: [actor class]}, the
+    names as written, compared without case. The class tree is the install's script packages' (tools/upk/schema.py,
+    each class's super in their export tables: the map's own CookedPCConsole, or `game`'s for a map of the library
+    of imported maps), read only where some level chooses by class; a class they don't declare is only itself."""
+    wanted = {name: patch_script.chooser_classes(entry.get('script')) for name, entry in streams.items()
+              if entry['kind'] == 'lwr' and 'script' in entry}
+    for name in wanted:
+        streams[name]['classParents'] = {}
+    if not any(wanted.values()):
+        return
+    classes = set()
+    for scene in [result] + list(streams.values()):
+        for key in ACTOR_LISTS:
+            classes |= {r['actorClass'] for r in scene.get(key) or () if r.get('actorClass')}
+        if scene.get('rebuildSpheres'):
+            classes.add('XComRebuildWorldDataVolume')
+    paths.use('upk')
+    import schema
+    cooked = settings.game_cooked(game) if game is not None else p.path.parent
+    try:
+        tree = schema.Schema(schema.build(cooked))
+    except UNREADABLE as error:
+        result['diagnostics'].append(dict(source='classParents', message=f'The script packages not read: {error}'))
+        tree = None
+    for name, chosen in wanted.items():
+        streams[name]['classParents'] = parents_of(chosen, classes, tree)
+
+
+def parents_of(chosen, classes, tree):
+    """{class of `chosen`: the classes of `classes` that are it or descend from it}, by `tree` (a schema.Schema: its
+    classes by path, each one's chain of supers), names compared without case; a class `tree` doesn't declare (or with
+    no tree) is only itself."""
+    declared = {path.rsplit('.', 1)[-1].casefold(): path for path, entry in (tree.structs if tree else {}).items()
+                if entry['kind'] == 'Class'}
+    lines = {c: {a.rsplit('.', 1)[-1].casefold() for a in tree.chain(declared[c.casefold()])}
+             if c.casefold() in declared else {c.casefold()} for c in classes}
+    return {c: sorted(a for a in classes if c.casefold() in lines[a]) for c in chosen}
 
 
 def talk_counts(p, result, report, records=None, game=None):
