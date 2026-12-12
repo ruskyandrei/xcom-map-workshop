@@ -42,7 +42,7 @@ import { follow, landingUnmoved, unheldActors, yawOf } from './spawns.js';
 import { recall, remember } from './storage.js';
 import { plural, short, text } from './dom_words.js';
 
-export function createEffectsWiring({ $, cleanup, actorPose, allBuildings, assetUrl, baseMatrix, camera, carried, controls, effectTemplate,
+export function createEffectsWiring({ $, cleanupHidden, actorPose, allBuildings, assetUrl, baseMatrix, camera, carried, controls, effectTemplate,
                                      flashHint, gizmo, gltfLoader, isForeignTarget, lightButton, ownerRoot,
                                      pointOutside, renderer, sceneChanged, select, setLightsShown, setPickedSpawn,
                                      setSpawnsShown, setVolumesShown, setZonesShown, skyrangerShifts = () => new Map(), stopPickBox, texture, track,
@@ -197,7 +197,7 @@ export function createEffectsWiring({ $, cleanup, actorPose, allBuildings, asset
     setEffectsDirty(false); setPickCentres(null);
     if (!effectsAvailable()) { setEffectMarkers([]); effectLayer.visible = false; refreshLikenesses(); return; }
     deriveEffects();
-    const shown = effectsShown(), removed = cleanup.hidden();
+    const shown = effectsShown(), removed = cleanupHidden();
     effectLayer.visible = shown;
     // Interior shows what stands in the play area (view basis, as playableBounds)
     const play = $('scenery').value === 'interior' ? data.playableBounds : null;

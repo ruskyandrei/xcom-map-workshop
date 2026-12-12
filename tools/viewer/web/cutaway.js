@@ -29,7 +29,7 @@ import { isStream } from './piece_records.js';
 import { patchesDropped } from './clear_parts.js';
 import { levelOff } from './patch_rules.js';
 
-export function createCutaway({ $, cleanup, allBuildings, cutMaterials, editedKey, exaltPickedRoots, flashHint, gizmo, grid, helperMaterial,
+export function createCutaway({ $, cleanupHidden, allBuildings, cutMaterials, editedKey, exaltPickedRoots, flashHint, gizmo, grid, helperMaterial,
                                 listingsNow, movedLandingActors, patchFill, patchLook, rayAt, refreshPickBox, segButton, select,
                                 slabTilesOf, touchShadows, viewport, world, zoneFootprint }) {
   const WHOLE_OVERHANG = 4 * TILE;    // four tiles
@@ -63,7 +63,7 @@ export function createCutaway({ $, cleanup, allBuildings, cutMaterials, editedKe
     // reaches more than WHOLE_OVERHANG past the area's sides: big ground and long walls stay cut there, so the outside
     // doesn't come back with them. (interiorPlanes: x min/max, then the height's two, then z min/max.)
     const focus=interior ? focusBounds(data) : null, heightPlanes=scenePlanes.slice(2, 4);
-    const removed = cleanup.hidden();
+    const removed = cleanupHidden();
     const actors=new Map();
     // (a Long War level the variant streams none of: every one with the map or its patch levels cleared, else one the
     // project switches off; drawn in no view: the patch levels plan, rule 5)

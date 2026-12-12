@@ -788,14 +788,19 @@ const { boxCandidates: spawnBoxCandidates, copyPicks, deletePicks, mirrorPicks, 
         turnPicks } = createSpawnSelection({
   $, deletedMoves, editedCopies, editedSpawns, flashHint, gizmo, markerAt, pickSpawns, placeClips, projectsAvailable, setMissionMoves,
   shownSpawns, spawnClip, spawnDeleted, spawnEntry, spawnFacing, spawnMovable, stateKeyOf, TURNED_KINDS, unmirroredWhy });
+// The EXALT cleanup (exalt_cleanup_wiring.js): the EXALT view's cleanup settings, what its missions take out drawn as
+// gone, and the piece panel's In EXALT missions row (registered with the hub's select-sections run). Before the
+// EXALT view, the Effects view and the cutaway, which are given its functions; as the page loads it only registers that
+// row, which the hub calls in its run's order.
+const { cleanupFlyout, cleanupHidden } = createCleanupWiring({ $, actorPose, flashHint, gizmo, headerMission, headerMissions,
+                                                              isLanding, pointOutside, sceneChanged });
 // The EXALT view (exalt_wiring.js; the EXALT missions plan and its stages plan): its switch and row, its list (what
 // the mission needs and its reinforcements' stages), the list's place modes, an added mission's parts drawn once
 // placed, a point's stage colours, its parts' panel sections and a hold area's floor tiles; after the Spawns view and
 // the selection, whose functions it is given (its hold tiles' layer is made as the page loads, after the spawn markers').
-const cleanup = createCleanupWiring({ $, actorPose, flashHint, gizmo, headerMission, headerMissions, isLanding, pointOutside, sceneChanged });
 const { exaltHidden, exaltOn, exaltPlace, exaltSection, exaltServed, holdBoxWords, holdTilesOf, listNow: exaltListNow, markersDrawn,
         pickWaveSet, pointColours, setExaltShown, startExaltPlacing, syncExaltRow } = createExaltWiring({
-  $, cleanup, arrayTemplate, copySpawn, deleteSpawn, editLevel, flashHint, gizmo, headerMissions, pickSpawns, placedLevel, placeHit,
+  $, cleanupFlyout, arrayTemplate, copySpawn, deleteSpawn, editLevel, flashHint, gizmo, headerMissions, pickSpawns, placedLevel, placeHit,
   placeMissionGizmo, projectsAvailable, renderer, restingHint, sequenceNow, setMissionMoves, setPickedSpawn, setSpawnsShown, shownSpawns,
   spawnAt, spawnBoxNow, spawnDeleted, spawnDonor, spawnEntry, startSpawnPlacing, stopSpawnPlacing, streamObjects, world,
   // (made further down: called through)
@@ -813,7 +818,7 @@ const { addedEffect, addedEffectOf, addEffectRoots, applyEffectRecord, buildEffe
         numberField, pickEffect, pickEffectAt, playWave, refreshEffects, removeEffectRoots,
         setEffectsShown, setEffectStays, setEffectValues, setLikeness, setNormalEffects, stepGhostLikenesses,
         stepLikenesses, stopWave } = createEffectsWiring({
-  $, cleanup, actorPose, assetUrl, baseMatrix, camera, controls, effectTemplate, flashHint, gizmo, gltfLoader, isForeignTarget,
+  $, cleanupHidden, actorPose, assetUrl, baseMatrix, camera, controls, effectTemplate, flashHint, gizmo, gltfLoader, isForeignTarget,
   ownerRoot, pointOutside, renderer, sceneChanged, setLightsShown, setPickedSpawn, setSpawnsShown, texture, track,
   viewport, world,
   // (made further down: called through, since they are not made yet while this runs)
@@ -873,7 +878,7 @@ const { addVolumes, allBuildings, buildingsFromVolumes, copyVolumes, deleteVolum
 // grouped; after the Buildings view, the last factory whose functions it calls (nothing of it runs as the page loads).
 const { copyable, copyablePieces, gridNow, groupables, ladderNow, refreshHighlight, select, selectActors,
         selectedBoxes, selectStepped } = createSelection({
-  $, cleanup, actorPose, allBuildings, AREA_SHOWN, areaOwner, boxOf, editChanged, effectViewOnly, flagContract, flagSource,
+  $, actorPose, allBuildings, AREA_SHOWN, areaOwner, boxOf, editChanged, effectViewOnly, flagContract, flagSource,
   flashHint, foreignCost, foreignNote, gizmo, gridOrigin, groupChip, highlight, isLanding, ladderMarks, lightViewOnly,
   listingsNow, missionName, ownSize, pickEffect, pickZone, recipeOf, setEffectsShown, setLightsShown, setPickedSpawn,
   setVolumesShown, setZonesShown, tileCorner,
@@ -1024,7 +1029,7 @@ $('playAreaToggle').onchange = e => { setPlayArea(e.target.checked); e.target.bl
 // the tile grid round the selection, the saved floor tiles overlay, and the Floor picker's buttons.
 const { cutaway, drawFloorTiles, floorOptions, floorTileSelect, floorTip, sceneViewOptions,
         updateTileGrid } = createCutaway({
-  $, cleanup, allBuildings, cutMaterials, editedKey, flashHint, gizmo, grid, helperMaterial, listingsNow, movedLandingActors,
+  $, cleanupHidden, allBuildings, cutMaterials, editedKey, flashHint, gizmo, grid, helperMaterial, listingsNow, movedLandingActors,
   exaltPickedRoots, patchFill, patchLook, rayAt, refreshPickBox, segButton, select, slabTilesOf, touchShadows, viewport, world,
   zoneFootprint });
 async function open() {

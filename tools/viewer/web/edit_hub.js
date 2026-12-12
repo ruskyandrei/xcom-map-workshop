@@ -124,6 +124,7 @@ export const RUNS = {
   // select's (selection.js), each where it fills the piece panel for what is picked. Each area's section of the panel
   // shown or hidden for it (given the root picked, or nothing):
   'select-sections': [
+    'cleanup',       // exalt_cleanup_wiring.js: the In EXALT missions row of a piece or an effect
     'lights',        // lights_wiring.js: the light section
     'cover',         // cover_wiring.js: the cover section and the invisible ladder's
     'made',          // made_panel.js: the Wall, Floor and Ground sections

@@ -4,6 +4,7 @@ import { partCleared } from './clear_parts.js';
 import { survivesClear } from './effects_rules.js';
 import { builderMode, clearedParts, data, effectRoots, projectCleanup, revealCleanup, roots, setProjectCleanup,
          setRevealCleanup } from './editor_state.js';
+import { onHub } from './edit_hub.js';
 import { exaltKind, kindKey, servesExalt } from './missions.js';
 import { canTag, cleanupTags, isPod, removedActors, tidyCleanup, vapour, withChoice } from './exalt_cleanup.js';
 import { plural, text } from './dom_words.js';
@@ -30,7 +31,7 @@ export function createCleanupWiring({ $, actorPose, flashHint, gizmo, headerMiss
     return [...actors.values()];
   }
 
-  function hidden() {
+  function cleanupHidden() {
     if (!data || builderMode || revealCleanup || !exaltKind(kindKey(headerMission()))) return null;
     return removedActors(placed(), projectCleanup, cleanupTags(headerMission()?.streams));
   }
@@ -50,7 +51,7 @@ export function createCleanupWiring({ $, actorPose, flashHint, gizmo, headerMiss
     return select;
   }
 
-  function flyout(box) {
+  function cleanupFlyout(box) {
     const mode = projectCleanup?.mode ?? 'game';
     const section = text(box, 'div', '', 'cleanupSettings');
     menu(section, 'EXALT cleanup', [['game', 'Game rules'], ['keep', 'Keep dressing']], mode,
@@ -89,5 +90,7 @@ export function createCleanupWiring({ $, actorPose, flashHint, gizmo, headerMiss
     text(parent, 'div', hint, 'lightnote');
   }
 
-  return { flyout, hidden, inspector };
+  // (the piece panel's In EXALT missions row, for what is picked: edit_hub.js)
+  onHub('select-sections', 'cleanup', root => inspector(root));
+  return { cleanupFlyout, cleanupHidden };
 }
