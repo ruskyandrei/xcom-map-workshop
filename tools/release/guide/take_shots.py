@@ -16,7 +16,7 @@ The scratch projects folder must be empty (the demo project is saved under a fix
 folder beside it (the Map menu's shot saves two, which the Prefabs tab and the Open window's Prefabs side show, and the
 prefab builder's shot a third, which it opens). It needs the Bar exported in the server's cache (the mission objects' shot opens
 URB_SlaughterhouseA, the diagonal cover shot CSmallScout_Farm and the EXALT view's shots URB_PoliceStation and
-URB_LiquorStore, each read from the game on its first open), Playwright (pip install playwright; it drives the
+URB_LiquorStore (the EXALT cleanup's shot too), each read from the game on its first open), Playwright (pip install playwright; it drives the
 installed Edge) and Pillow. The whole run takes about five minutes, most of it the manager's builds. The Missions
 window's shot adds a covert extraction to the demo project and places its landing, and the EXALT list's shot a data
 recovery with its landing, a hold area and two points (both undone after), so the Bar's export must carry the EXALT
@@ -122,6 +122,10 @@ FLOOR_NEAR = """p => { const g = viewer.data.tileGrid, f = viewer.data.tactical.
 LIQUOR, LIQUOR_LEVEL = 'URB_LiquorStore', 'URB_LiquorStore_CovExt'
 LIQUOR_ARRAY = '%s|%s' % (LIQUOR_LEVEL, ACTOR % 'XComRadarArrayActor_2')
 ARRAY_VIEW = ([1500, -300, 0], [900, -1700, 1600])
+# the EXALT cleanup's shot: the Liquor Store's covert extraction, the fog pod by the store's east side with its alien
+# vapour (which the mission takes out), shown for editing, seen from the south-west past the Views list
+CLEANUP_POD = ACTOR % 'XComLevelActor_57'
+CLEANUP_VIEW = ([1120, -40, 0], [480, -900, 850])
 # the Skyranger's shot: the Bar's Skyranger (beside zone 1, on the street south of it) seen from the south, the
 # camera's target from where it stands; a point on its box's east side (on the left: the view looks north), in the
 # ship's own frame, and the point of flight 03's path in that its mark goes on, over the car park (by index)
@@ -2371,6 +2375,37 @@ class Shots:
         page.evaluate('viewer.pickSpawn(null); viewer.setExaltShown(false)')
         page.evaluate('on => { viewer.landingLayer.visible = on; }', zones)
 
+    def exalt_cleanup(self):
+        """The EXALT view on the Liquor Store's covert extraction with the Views list kept open on its EXALT cleanup: the
+        header's mission, Game rules, Show removed objects ticked and the count of what the mission removes; one of the
+        map's fog pods with its alien vapour, which the mission takes out, drawn for editing. Undone after (the tick
+        unticked, the view off)."""
+        page = self.page
+        self.open_map(LIQUOR)
+        page.evaluate('viewer.setExaltShown(true)')
+        page.wait_for_function('viewer.exaltOn()')
+        zones = page.evaluate('viewer.landingLayer.visible')
+        page.evaluate('viewer.landingLayer.visible = false')
+        self.camera(*CLEANUP_VIEW)
+        self.open_views()
+        page.wait_for_selector('#exaltFlyout .cleanupSettings')
+        if page.locator('.cleanupSettings select').input_value() != 'game':
+            raise SystemExit('%s\'s EXALT cleanup is not on Game rules' % LIQUOR)
+        page.locator('.cleanupSettings input').check()
+        self.settle(3000)
+        pod = page.evaluate("a => viewer.data.objects.find(o => o.actor === a).location", CLEANUP_POD)
+        x, y = page.evaluate('p => viewer.screenOf(p)', [pod[0], pod[1], pod[2] + 60])
+        marks = [dict(n=1, sel='#missionPick', side='bottom', gap=20),
+                 dict(n=2, sel='.cleanupSettings select', side='right', gap=18),
+                 dict(n=3, sel='.cleanupSettings label.check', side='right', gap=18),
+                 dict(n=4, sel='.cleanupSettings .lightnote', side='right', gap=18),
+                 dict(n=5, rect=[x - 70, y - 90, 140, 150], side='right', gap=40, frame=True)]
+        self.shot('exalt-cleanup', marks, resize=0.75)
+        page.locator('.cleanupSettings input').uncheck()
+        self.close_views()
+        page.evaluate('viewer.setExaltShown(false)')
+        page.evaluate('on => { viewer.landingLayer.visible = on; }', zones)
+
 def prefab_test_shot(browser, server, out):
     from PIL import Image
     page = browser.new_page(viewport=dict(width=WIDTH, height=HEIGHT), device_scale_factor=SCALE)
@@ -2391,11 +2426,13 @@ def prefab_test_shot(browser, server, out):
 # last (project-menu also takes map-menu and game-menu; made-walls also takes look-picker; looks takes look-neutral,
 # look-game and look-noon; map-sun also takes fog-colour; mirror takes mirror-before and mirror-after; prefab-builder
 # also takes this-prefab, its first picture being prefab-menu; diagonal also takes diagonal-add; exalt also takes
-# exalt-landing; patches takes patches-list, patches-change, patches-block, patches-area and patches-switches)
+# exalt-landing; patches takes patches-list, patches-change, patches-block, patches-area and patches-switches;
+# exalt-cleanup opens the Liquor Store again)
 ORDER = ('window', 'header', 'rail', 'views-list', 'build-menu', 'dock', 'project-menu', 'map-browser', 'piece-panel', 'flags', 'prop-broken', 'box-select', 'group-align', 'size-tool', 'mirror', 'add', 'add-large', 'add-all', 'prefabs', 'open-prefabs', 'prefab-test', 'lights',
          'landing-zones', 'skyranger', 'effects', 'effects-switches', 'effect-values', 'add-effects', 'spawns', 'spawns-volume', 'spawns-switches', 'map-grid', 'looks', 'map-sun', 'sun-marker', 'build', 'play', 'floors', 'buildings', 'cover-blocks', 'invisible-ladder',
          'made-walls', 'texture-mapping', 'made-ground', 'clear-map', 'missions', 'exalt-list', 'patches', 'map-picture', 'squad',
-         'manager', 'save-as', 'view-options', 'prefab-builder', 'mission-objects', 'diagonal', 'exalt', 'exalt-arrays')
+         'manager', 'save-as', 'view-options', 'prefab-builder', 'mission-objects', 'diagonal', 'exalt', 'exalt-arrays',
+         'exalt-cleanup')
 
 
 def main():
