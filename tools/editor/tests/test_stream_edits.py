@@ -13,7 +13,7 @@ import unittest
 HERE = Path(__file__).resolve().parent
 sys.path[:0] = [str(HERE), str(HERE.parent)]
 from compiler import compile_project, native_split, stream_only  # noqa: E402
-from editor_fixtures import PL, MissionScenes, codes, document, noted  # noqa: E402
+from editor_fixtures import PL, MissionScenes, add, codes, document, noted, part, target  # noqa: E402
 import spawns  # noqa: E402
 
 
@@ -597,6 +597,93 @@ class AddedExalt(unittest.TestCase, MissionScenes):
         doc['skyranger'] = dict(location=self.at(31, 21, 0.0), yaw=0)
         _, report = compile_project(doc, self.s)
         self.assertIn('landing-exalt-intro', noted(report))
+
+
+VAPOUR = 'FX_AlienEnvironment_B.P_Alien_Vapor_Constant'
+
+
+def emitter(name, at, template=VAPOUR, **extra):
+    """An effect of the export (28 on) as the effects family reads one."""
+    return dict(dict(kind='effect', id='effect:' + name, actor=PL + name, actorClass='Emitter', sourcePackage='URB_Bar',
+                     layer='base', stream=None, location=[float(v) for v in at], rotation=[0, 0, 0], listed=True,
+                     referencedBy=[], attachedTo=None, landingRole=None, carriedBy=None, floors=[], startsOn=True,
+                     template=template, can=dict(move=True, copy=True, delete=True, values=False), why={}), **extra)
+
+
+class CleanupNote(unittest.TestCase, MissionScenes):
+    """The note (mission-cleanup) a Build whose EXALT cleanup changes tags gets: its EXALT missions take the alien vapour
+    by a fog pod with it (Game rules, the default for a project of schema 20 on a map with its own EXALT records), the
+    dressing stands (Keep dressing), and the project's own choices; counted as the Build decides
+    (exalt_choices.choices) over the pods and vapour as the project leaves them."""
+    def setUp(self):
+        self.s, self.at = self.mission_scene()
+        self.s['exporterVersion'] = 59
+        self.pod = self.at(20, 5, 0.0)
+        near = lambda dx, dz=0.0: [self.pod[0] + dx, self.pod[1], self.pod[2] + dz]  # noqa: E731
+        self.s['objects'] = self.s['objects'] + [part('XComLevelActor_70', at=self.pod, tag='FogPod')]
+        self.s['effects'] = [
+            emitter('Emitter_71', near(100)),
+            emitter('Emitter_72', near(192), template=VAPOUR + '_Unlit'),       # at the reach: follows
+            emitter('Emitter_73', near(193)),                                    # past it: stays
+            emitter('Emitter_74', near(50), tag='FogPod'),                       # the game takes it already
+            emitter('Emitter_75', near(60), template='FX_Steam.Steam_Small'),   # no vapour
+            emitter('Emitter_76', near(0, 40), carriedBy=PL + 'XComLevelActor_70')]
+        self.doc = lambda overrides=(), added=(), missions=None, **more: document(
+            list(overrides), list(added), missions=missions or [dict(record=0), dict(record=1)], schemaVersion=20, **more)
+
+    def note(self, doc):
+        spec, report = compile_project(doc, self.s)
+        self.assertTrue(report['ok'], report['errors'])
+        found = [d for d in report['notes'] if d['code'] == 'mission-cleanup']
+        self.assertLessEqual(len(found), 1)
+        return found[0] if found else None
+
+    def test_an_untouched_project_says_its_vapour_follows_the_pods(self):
+        n = self.note(self.doc())
+        self.assertEqual((n['mode'], n['vapour'], n['kept'], n['removed']), ('game', 3, 0, 0))
+        self.assertIn('EXALT cleanup (Game rules): 3 alien vapour effects within two tiles of a fog pod are tagged '
+                      'FogPod, so they go with their pods in the EXALT missions', n['message'])
+        self.assertIn('set In EXALT missions to Keep on it in the Effects view', n['message'])
+        self.assertIn('choose Keep dressing in the EXALT view', n['message'])
+        # a variant with no EXALT mission has no cleanup, and no note
+        self.assertIsNone(self.note(self.doc(missions=[dict(record=0)])))
+
+    def test_choices_and_keep_dressing(self):
+        n = self.note(self.doc(exaltCleanup=dict(mode='game', actors={PL + 'Emitter_71': 'keep'})))
+        self.assertEqual((n['vapour'], n['kept'], n['removed']), (2, 1, 0))
+        self.assertIn('2 alien vapour effects', n['message'])
+        self.assertIn("the project's own choices keep 1", n['message'])
+        self.assertNotIn('remove 0', n['message'])
+        # the pod kept: its vapour stays with it, and only the choice is said
+        n = self.note(self.doc(exaltCleanup=dict(mode='game', actors={PL + 'XComLevelActor_70': 'keep'})))
+        self.assertEqual((n['vapour'], n['kept']), (0, 1))
+        self.assertNotIn('vapour', n['message'])
+        n = self.note(self.doc(exaltCleanup=dict(mode='keep')))
+        self.assertEqual((n['mode'], n['vapour']), ('keep', 0))
+        self.assertIn('EXALT cleanup (Keep dressing): the fog pods, bodies, webbing and stains', n['message'])
+        n = self.note(self.doc(exaltCleanup=dict(mode='keep', actors={PL + 'XComLevelActor_70': 'remove'})))
+        self.assertEqual((n['vapour'], n['removed']), (3, 1))
+        self.assertIn('within two tiles of a fog pod set to Remove are tagged FogPod', n['message'])
+        self.assertNotIn('choose Keep dressing', n['message'])
+
+    def test_the_pod_and_vapour_as_the_project_leaves_them(self):
+        pod = target('XComLevelActor_70')
+        # the pod deleted: its carried vapour goes with it, and no vapour is by a pod
+        self.assertIsNone(self.note(self.doc([dict(target=pod, deleted=True)])))
+        # moved ten tiles: only the vapour it carries follows it; a copy of Emitter_73 put by it follows too
+        there = [self.pod[0] + 960, self.pod[1], self.pod[2]]
+        mist = dict(id='m1', actor=PL + 'Emitter_73_copy1', kind='effect', **{'from': target('Emitter_73')},
+                    location=[there[0] + 96, there[1], there[2]], rotation=[0, 0, 0])
+        n = self.note(self.doc([dict(target=pod, location=there, rotation=[0, 0, 0])], [mist], nextSerial=2))
+        self.assertEqual(n['vapour'], 2)
+        # copied twenty tiles off: the copy is a pod, and the vapour it carries is copied with it
+        copy = dict(add('XComLevelActor_70', 1, [self.pod[0] + 1920, self.pod[1], self.pod[2]]))
+        self.assertEqual(self.note(self.doc(added=[copy])).get('vapour'), 4)
+        # an effect of its own moved out of reach, another deleted
+        moved = dict(target=target('Emitter_71'), location=[self.pod[0] + 500, self.pod[1], self.pod[2]], rotation=[0, 0, 0])
+        self.assertEqual(self.note(self.doc([moved, dict(target=target('Emitter_72'), deleted=True)]))['vapour'], 1)
+        # the map's effects cleared: the vapour goes with them, the carried one too (its pod stays where it is)
+        self.assertIsNone(self.note(self.doc(cleared=dict(effects={}))))
 
 
 if __name__ == '__main__':

@@ -73,6 +73,9 @@ class EffectEdits:
         self.ops = {k: dict(moves=[], deletes=[], copies=[], values=[]) for k in EFFECT_KINDS}
         self.members = set()
         self.own = set()
+        # {a copy's short name: its source's particle system and tag (a copy keeps both)}, filled by effect_add, for the
+        # EXALT cleanup's rows (stream_edits.cleanup_rows); a copy of another map's has no record of the export to read
+        self.copied_from = {}
         # the spec's `backgroundSound` ({op, cue, volume?, donor?}), or None (background_sound_mark)
         self.background = None
 
@@ -471,6 +474,7 @@ class EffectEdits:
             if short(src['actor']) not in row['pieces']:
                 row['pieces'].append(short(src['actor']))
         self.ops[kind]['copies'].append(copy)
+        self.copied_from[name] = dict(template=source.get('template'), tag=source.get('tag'))
         self.c.entities.append(dict(kind=kind, op='add', entity=out, id=rec['id'], actorClass=source['actorClass'],
                                   template=src['actor'], location=loc, rotation=rot,
                                   rotationRounding=tidy(rounding, 6), **({'donor': donor} if donor else {})))

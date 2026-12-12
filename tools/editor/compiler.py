@@ -1970,9 +1970,10 @@ class Compiler:
                                             family=extra.get('family'))
             self.light_edits.owner_edits.append(('copy', rec['from']['actor'], out,
                                      full_move(src['location'], src['rotation'], loc, rot, size), where))
+        # (`tag`: its source's, which a copy keeps; the EXALT cleanup's rows read it, stream_edits.cleanup_rows)
         self.copies.append(dict(order=(1, out), source=name, label=short(out), location=loc, rotation=rot, box=new,
                                 member=member or 'added|' + out, actorClass=src['actorClass'], ladder=None,
-                                **({'sizeBy': size} if size else {}), **extra))
+                                tag=src.get('tag'), **({'sizeBy': size} if size else {}), **extra))
         if short(out) in self.pending_listed:
             # (listed with the floor it stands in, F-148: marked once every copy is made, mark_listed_copies)
             self.floor_edits.listed_copy(short(out), short(out), new, src, self.pending_listed.pop(short(out)))
@@ -2493,6 +2494,7 @@ class Compiler:
             self.mission_edits.missions_check()
             self.stream_edits.exalt_check()
             self.stream_edits.donors()
+            self.stream_edits.cleanup_note()
             self.mission_edits.stage_outside()
             self.floor_edits.diagonal_cover()
             self.diagonal_edits.marks()
