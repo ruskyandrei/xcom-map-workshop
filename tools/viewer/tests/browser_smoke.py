@@ -7145,15 +7145,22 @@ def check_footprints(ctx):
 
 
 def check_temple_look(ctx):
-    """TempleShip's alien materials: emissive maps and glowing energy, and no alpha test where the material isn't
-    masked."""
+    """TempleShip's alien materials: their glow from the emissive texture the export names and glowing energy, and no
+    alpha test where the material isn't masked. A material drawn by its program (export 43, the game-likeness plan's
+    A6) glows by the program's glow output, which reads that texture, and has no emissive map of its own; one drawn
+    without a program (?programs=off, or a program that can't be drawn) by its emissive map."""
     appearance=ctx.page.evaluate("""() => {
       let emissive=0,energy=0,wrongMasks=0;
       for(const root of viewer.roots.values()) root.traverse(part=>{
         if(!part.isMesh)return;
         const material=part.userData.baseMaterial;
         const info=viewer.data.materials[root.userData.source.materials[0]];
-        if(info?.render.family==='alien' && material.emissiveMap)emissive++;
+        const texture=String(info?.emissive ?? '').split('-')[0];      // (a channel of it: '<key>-G')
+        const glows=material.userData.program
+          ? Boolean(info?.program?.outputs?.glow) && material.userData.programTextures?.length > 0
+            && Object.values(info.program.textures ?? {}).some(t => t.texture === texture)
+          : Boolean(material.emissiveMap);
+        if(info?.render.family==='alien' && glows)emissive++;
         if(info?.render.family==='alien-energy' && material.emissiveIntensity>0)energy++;
         if(info?.render.family==='alien' && !info.staticSwitches.OpacityMasked && material.alphaTest!==0)wrongMasks++;
       });
