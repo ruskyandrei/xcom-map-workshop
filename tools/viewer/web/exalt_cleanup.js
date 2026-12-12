@@ -1,4 +1,4 @@
-// EXALT cleanup on the shared map (EXP-139). The writer's twin is tools/bake/exalt_cleanup.py.
+// EXALT cleanup on the shared map (EXP-139). The writer's twin is tools/bake/exalt_choices.py (exalt_cleanup.py writes).
 // Actor choices follow a placed object, including a moved original and each independent copy.
 export function validCleanup(value) {
   if (value == null) return true;
@@ -38,7 +38,7 @@ export const vapour = o => o.actorClass === 'Emitter' && ['P_Alien_Vapor_Constan
 
 // What Keep dressing protects with no choice of the actor's own: dressing removed by a tag the map saves. A level
 // that removes by class (the gas station's own abduction pods, XComAlienPod_Abduction) still does under Keep
-// dressing. The Build's twin is exalt_cleanup.py DRESSING, which says why.
+// dressing. The Build's twin is exalt_choices.py DRESSING, which says why.
 const DRESSING = new Set(['fogpod', 'deleteme', 'ext_deleteme']);
 
 export function cleanupTags(streams) {
