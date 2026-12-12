@@ -3,7 +3,7 @@
   python tools/viewer/tests/browser_smoke.py --url http://127.0.0.1:<port>/?map=URB_Bar --screenshot <png>
          [--projects] [--squad] [--play [--play-project <id>]] [--only <checks>]
   python tools/viewer/tests/browser_smoke.py --all [--scratch <folder>] [--cache <scratch cache>] [--play-install <a scratch game folder>]
-         [--ports a,b,c,d]
+         [--ports a,b,c,d] [--runs <names>]
   python tools/viewer/tests/browser_smoke.py --url http://127.0.0.1:<port>/ --write-api-names
 
 The checks are one table (CHECKS, listed by --help): each one's name, what it does, what the server must be started
@@ -15,8 +15,9 @@ failure prints them too). A check --only asked for that did nothing (skipped who
 it) fails the run; a part of a check that skipped is listed and fails nothing. What the checks save is named after
 the run, so a check runs again against the same projects folder. --all runs every check on fresh test servers of its
 own (ports 8795-8798, or --ports, scratch folders, a scratch cache and a scratch settings file, --dry-play), one after
-another, each stopped after its run, and reports each run's lists. --write-api-names writes the test hooks' names
-that the check api-names compares (api_names.py).
+another, each stopped after its run, and reports each run's lists; --runs names some of its runs (ALL_RUNS), to run
+again those a change reaches. --write-api-names writes the test hooks' names that the check api-names compares
+(api_names.py).
 
 --all's Play run (and --play on a server of your own) installs into a scratch game folder, never a real install
 (--play-install, the server's --install; without it --all makes one in its scratch folder, copying these files of the
@@ -7620,6 +7621,16 @@ ALL_RUNS = (
     dict(name='police', map='URB_PoliceStation', smoke=['--projects', '--only', 'walls,looks,room-buttons,light-bar,free-handles,texture-mapping,'
                                                                           'floor-listing,wall-faces,flags-scenery-floor']),
     dict(name='temple', map='TempleShip', smoke=['--only', 'temple-interior,temple-look']),
+    # (the size tool plan's: mirror-builder saves in the builder, mirror-tiles opens the Police Station too)
+    dict(name='size', map='URB_Bar', smoke=['--projects', '--only', 'sized-pieces,mirror,mirror-made,mirror-building,mirror-builder,'
+                                                                     'mirror-tiles,size-tool']),
+    # (they import a copy of the install's Bar into the server's library of imported maps, kept beside its scratch
+    # projects: a run of their own, so no other check meets the imported map)
+    dict(name='imports', map='URB_Bar', smoke=['--projects', '--only', 'import-map,imported-pieces']),
+    # (patches opens the blank map, the Barrens and the Police Station too, and saves Part D's project; skyranger saves)
+    dict(name='patches', map='URB_Bar', smoke=['--projects', '--only', 'patches,skyranger']),
+    # (it writes the session's log and a bug report's zip beside the run's scratch settings file)
+    dict(name='editor-log', map='URB_Bar', smoke=['--only', 'editor-log']),
     dict(name='map-picture', map='URB_Bar', script='browser_map_picture.py'),
     dict(name='maps', map='URB_Bar', script='browser_maps_smoke.py'),
     dict(name='play', map='URB_Bar', smoke=['--play', '--only', 'play'], play=True),
@@ -7742,11 +7753,22 @@ def stop_server(proc, log, port):
     log.close()
 
 
+def chosen_runs(names):
+    """ALL_RUNS, or those `names` (--runs: comma-separated) names, in their order; a name it lacks is refused."""
+    if not names: return ALL_RUNS
+    asked = [n.strip() for n in names.split(',') if n.strip()]
+    unknown = [n for n in asked if n not in {run['name'] for run in ALL_RUNS}]
+    if unknown or not asked:
+        raise SystemExit('--runs: no run called %s (they are %s)' % (', '.join(unknown) or "''", ', '.join(r['name'] for r in ALL_RUNS)))
+    return tuple(run for run in ALL_RUNS if run['name'] in asked)
+
+
 def run_all(args):
-    """Each of ALL_RUNS on a fresh test server, one after another, each stopped after; the report lists each run's
-    checks ran and skipped, with why, and its errors (all.json in the scratch folder)."""
+    """Each of ALL_RUNS (or those --runs names) on a fresh test server, one after another, each stopped after; the
+    report lists each run's checks ran and skipped, with why, and its errors (all.json in the scratch folder)."""
     left = all_covered()
     assert not left, f'--all runs no check called {", ".join(left)}: add it to ALL_RUNS'
+    runs = chosen_runs(args.runs)
     # (a run's last line may hold any character, a failed check's words: printed into a file, Windows' code page stopped
     # the whole of --all at the first one it lacked)
     if hasattr(sys.stdout, 'reconfigure'): sys.stdout.reconfigure(encoding='utf-8', errors='replace')
@@ -7757,7 +7779,7 @@ def run_all(args):
     cache = scratch_cache(root, args.cache)
     report, failed = [], False
     play_install = args.play_install
-    for k, run in enumerate(ALL_RUNS):
+    for k, run in enumerate(runs):
         port, folder = args.ports[k % len(args.ports)], root / run['name']
         if run.get('play') and not play_install:
             play_install, why = scratch_play_install(root, run['map'])
@@ -7820,6 +7842,7 @@ def main():
                     "for working on them")
     ap.add_argument("--all",action="store_true",help="Run every check on fresh test servers of its own (ports 8795-8798), one after another")
     ap.add_argument("--ports",type=ports,default=ALL_PORTS,help="With --all: the test servers' ports instead, as a,b,c,d (8790-8799)")
+    ap.add_argument("--runs",help="With --all: only these of its runs, by name, comma-separated (%s)" % ', '.join(r['name'] for r in ALL_RUNS))
     ap.add_argument("--write-api-names",action="store_true",help="Write window.viewer's names on the Bar, the blank map and in the "
                     "builder, read from the test server --url names, into viewer_api_names.json (what api-names compares), and stop")
     ap.add_argument("--scratch",help="With --all: the folder for the servers' scratch folders and the report (default: a new temporary one)")
@@ -7839,6 +7862,7 @@ def main():
         if args.url or args.only: ap.error('--all starts its own servers and runs every check: no --url or --only with it')
         return run_all(args)
     if args.ports != ALL_PORTS: ap.error('--ports is for --all (with --url, the server is the one it names)')
+    if args.runs: ap.error('--runs is for --all')
     if not args.url or not args.screenshot: ap.error('--url and --screenshot are needed (or --all)')
     refuse_main_server(args.url)
     if args.only:
