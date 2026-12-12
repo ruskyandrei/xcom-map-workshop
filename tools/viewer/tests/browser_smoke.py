@@ -4895,8 +4895,15 @@ def check_likeness(page):
     page.evaluate('viewer.frame()')
     page.wait_for_timeout(1500)     # (the likenesses drawn a while, their textures read, before the frame time)
     like = lambda: page.evaluate('viewer.likenessState()')
-    can = page.evaluate("""[...viewer.effectRoots.values()].filter(r => r.userData.source.kind === 'effect' && !r.userData.source.stream
-        && r.userData.source.startsOn !== false && viewer.data.effectSystems[r.userData.source.system]?.emitters.some(e => e.draw)).map(r => r.userData.source.id)""")
+    # (the map's own, but those the Build takes out with their landing or Skyranger, as the effects check counts them:
+    # the Skyranger leaves after the landing by default, its idle emitters with it, drawn as gone; neither has a likeness)
+    drawable = """(r => r.userData.source.kind === 'effect' && !r.userData.source.stream && r.userData.source.startsOn !== false
+        && viewer.data.effectSystems[r.userData.source.system]?.emitters.some(e => e.draw))"""
+    can = page.evaluate(f"""(() => {{ const gone = new Set(viewer.movedLandingActors());
+        return [...viewer.effectRoots.values()].filter({drawable}).filter(r => !gone.has(r.userData.source.actor)).map(r => r.userData.source.id); }})()""")
+    taken = page.evaluate(f"""(() => {{ const gone = new Set(viewer.movedLandingActors());
+        return [...viewer.effectRoots.values()].filter({drawable}).filter(r => gone.has(r.userData.source.actor)).map(r => r.userData.source.id); }})()""")
+    assert not [i for i in taken if page.evaluate('id => viewer.likenessOf(id)', i)], taken
     now = like()
     assert now['on'] and not page.evaluate('viewer.effectMarkers().length')
     if not can:
