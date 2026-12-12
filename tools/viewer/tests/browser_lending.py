@@ -37,10 +37,15 @@ def check_imported_pieces(browser, url, open_viewer, run, skip):
     answer = library(page)
     index, labels = answer.get('index'), (answer.get('status') or {}).get('labels') or {}
     lent = [e for e in (index or {}).get('entries', []) if e['source'].get('imported') and e['placeable'] and e.get('size')]
+    # (only the maps this server's own imported maps hold, as /maps.json lists them: a cache whose library was read
+    # with another folder of imported maps, the user's, lists maps the server has not got, whose uses.json is a 404)
+    held = {m['id'].lower() for m in page.evaluate("fetch('/maps.json').then(r => r.json())")['maps'] if m.get('imported')}
+    foreign = sorted({e['source']['package'] for e in lent if e['source']['package'].lower() not in held})
+    lent = [e for e in lent if e['source']['package'].lower() in held]
+    uses_of = {m: page.evaluate("n => fetch(`/maps/${n}/uses.json`).then(r => r.json())", m)
+               for m in sorted({e['source']['package'] for e in lent})}
     if lent:
         # (the lending map whose pieces most projects and prefabs use, for Remove's question below)
-        uses_of = {m: page.evaluate("n => fetch(`/maps/${n}/uses.json`).then(r => r.json())", m)
-                   for m in sorted({e['source']['package'] for e in lent})}
         package = max(uses_of, key=lambda m: len(uses_of[m]['placing']) + len(uses_of[m]['prefabs']))
         entry = next(e for e in lent if e['source']['package'] == package)
         label = labels.get(package, package)
@@ -84,8 +89,10 @@ def check_imported_pieces(browser, url, open_viewer, run, skip):
         page.keyboard.press('Escape')
         page.close()
     else:
-        skip('imported-pieces', 'All maps lists no piece of an imported map that no game map places: its tag and Remove\'s '
-             'question were not looked at')
+        skip('imported-pieces', 'All maps lists no piece of an imported map that no game map places'
+             + (f' and this server holds (it lists {", ".join(foreign)}, which the server\'s imported maps don\'t have: its '
+                'cache\'s library was read with another folder of imported maps)' if foreign else '')
+             + ': its tag and Remove\'s question were not looked at')
         page.close()
     # an import merged in the background, then removed
     page = open_viewer(browser, base + '?map=URB_Bar', errors)

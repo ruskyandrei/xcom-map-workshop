@@ -7718,7 +7718,12 @@ def scratch_cache(root, cache):
         print(f'exporting {name} into {cache}', flush=True)
         subprocess.run([*viewer, 'export', str(folder / f'{name}.upk'), '--cache', str(cache)], cwd=REPO, check=True, capture_output=True)
     print(f'scanning the library into {cache}', flush=True)
-    subprocess.run([*viewer, 'library', 'scan', '--cache', str(cache)], cwd=REPO, check=True, capture_output=True)
+    # (the game's maps alone, none of the user's imported maps: each test server's imported maps are a scratch folder
+    # of its own, empty until a check imports one, and a library listing others names maps the server hasn't got)
+    no_imports = root / 'no-imported-maps'
+    no_imports.mkdir(parents=True, exist_ok=True)
+    subprocess.run([*viewer, 'library', 'scan', '--cache', str(cache), '--imported', str(no_imports)], cwd=REPO, check=True,
+                   capture_output=True)
     return cache
 
 
