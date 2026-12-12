@@ -15,6 +15,13 @@ VAPOUR = ('P_Alien_Vapor_Constant', 'P_Alien_Vapor_Constant_Unlit')
 REACH = 192  # two tiles in world units, only for the two known alien vapour systems
 PIECES = {'XComLevelActor', 'XComOpacityFadeLevelActor', 'StaticMeshActor', 'XComDestructibleActor',
           'XComFracLevelActor', 'XComDecoFracLevelActor', 'KAsset'}
+# The tags Keep dressing protects with no choice of the actor's own: the dressing a level removes by a tag the map
+# saves (its fog pods, bodies, webbing and stains), as the Build kept it before schema 20 (native_spawns.kept with
+# stream_edits.DONOR_REMOVES, and Portent's EXT_deleteme). The cleanup's `tags` also hold what a level removes by
+# class, which `targets` reads as the tag of an actor that saves none: URB_GasStation_CNH removes the gas station's
+# own alien pods (XComAlienPod_Abduction). That is the mission's, not dressing: the page shows no such actor, the
+# older path never touched it, and Keep dressing leaves it to the game. web/exalt_cleanup.js DRESSING is the twin.
+DRESSING = {'fogpod', 'deleteme', 'ext_deleteme'}
 
 
 def choices(rows, cleanup):
@@ -34,7 +41,7 @@ def choices(rows, cleanup):
         if choice == 'remove':
             if old != 'fogpod':
                 changes[row['index']] = 'FogPod'
-        elif (choice == 'keep' or not game) and old in wanted:
+        elif old in wanted and (choice == 'keep' or not game and old in DRESSING):
             changes[row['index']] = KEPT
     return changes
 

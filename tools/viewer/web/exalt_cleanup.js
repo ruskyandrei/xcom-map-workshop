@@ -36,6 +36,11 @@ export const isPod = o => o.actorClass === 'XComLevelActor' && o.tag?.toLowerCas
 export const vapour = o => o.actorClass === 'Emitter' && ['P_Alien_Vapor_Constant', 'P_Alien_Vapor_Constant_Unlit']
   .includes((o.template ?? o.system ?? '').split('.').at(-1));
 
+// What Keep dressing protects with no choice of the actor's own: dressing removed by a tag the map saves. A level
+// that removes by class (the gas station's own abduction pods, XComAlienPod_Abduction) still does under Keep
+// dressing. The Build's twin is exalt_cleanup.py DRESSING, which says why.
+const DRESSING = new Set(['fogpod', 'deleteme', 'ext_deleteme']);
+
 export function cleanupTags(streams) {
   const names = (streams ?? []).map(s => s.toLowerCase());
   const out = new Set(['fogpod', names.some(s => s.includes('portent')) ? 'ext_deleteme' : 'deleteme']);
@@ -59,7 +64,8 @@ export function removedActors(rows, value, tags, autoFor = null) {
       }
       if (nearest) choice = value?.actors?.[nearest] ?? (game ? 'remove' : 'keep');
     }
-    if (choice ? choice === 'remove' : game && tags.has((row.tag ?? row.actorClass).toLowerCase())) gone.add(row.actor);
+    const tag = (row.tag ?? row.actorClass).toLowerCase();
+    if (choice ? choice === 'remove' : tags.has(tag) && (game || !DRESSING.has(tag))) gone.add(row.actor);
   }
   return gone;
 }

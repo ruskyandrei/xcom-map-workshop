@@ -22,13 +22,19 @@ TAGS = ['FogPod', 'deleteme']
 class Cleanup(unittest.TestCase):
     def test_shared_cases(self):
         cases = json.loads((TOOLS / 'viewer/tests/exalt_cleanup_cases.json').read_bytes())
-        rows = [dict(index=i, name=cleanup.PL + name, tag=tag, location=loc, editable=True,
-                     pod=cls == 'XComLevelActor' and tag == 'FogPod', vapour=template in cleanup.VAPOUR)
-                for i, (name, cls, tag, template, loc) in enumerate(cases['rows'])]
-        for choice, expected in cases['cases']:
-            self.assertTrue(projects.valid_cleanup(choice))
-            changes = cleanup.choices(rows, dict(choice or {'mode': 'game'}, tags=TAGS))
-            self.assertEqual([i for i, r in enumerate(rows) if changes.get(i, r['tag']) in TAGS], expected, choice)
+        for case_set in cases['sets']:
+            tags = case_set['tags']
+            # (as targets reads a placed actor: one that saves no tag has its class's name)
+            rows = [dict(index=i, name=cleanup.PL + name, tag=tag or cls, location=loc,
+                         editable=cls in cleanup.PIECES or cls == 'Emitter',
+                         pod=cls == 'XComLevelActor' and tag == 'FogPod', vapour=template in cleanup.VAPOUR)
+                    for i, (name, cls, tag, template, loc) in enumerate(case_set['rows'])]
+            for choice, expected in case_set['cases']:
+                with self.subTest(set=case_set['streams'], choice=choice):
+                    self.assertTrue(projects.valid_cleanup(choice))
+                    changes = cleanup.choices(rows, dict(choice or {'mode': 'game'}, tags=tags))
+                    self.assertEqual([i for i, r in enumerate(rows) if changes.get(i, r['tag']) in tags], expected)
+                    self.assertEqual([i for i in case_set['untouched'] if i in changes], [])
         for bad in cases['bad']:
             self.assertFalse(projects.valid_cleanup(bad))
 

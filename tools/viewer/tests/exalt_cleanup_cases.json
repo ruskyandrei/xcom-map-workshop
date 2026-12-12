@@ -1,22 +1,47 @@
 {
-  "description": "EXP-139. A moved pod, a foreign copy, unrelated steam, two vapour systems, a body, webbing and a far emitter. Expected final EXALT matches by placed name.",
-  "rows": [
-    ["XComLevelActor_0","XComLevelActor","FogPod",null,[0,0,0]],
-    ["XComLevelActor_0_copy1","XComLevelActor","FogPod",null,[500,0,0]],
-    ["Emitter_1","Emitter","Emitter","P_Alien_Vapor_Constant_Unlit",[0,0,100]],
-    ["Emitter_1_copy2","Emitter","Emitter","P_Alien_Vapor_Constant",[500,0,100]],
-    ["Emitter_2","Emitter","Emitter","Steam_Small",[0,0,10]],
-    ["Emitter_3","Emitter","Emitter","P_Alien_Vapor_Constant",[0,0,193]],
-    ["Emitter_4","Emitter","FogPod","P_Alien_Vapor_Constant",[0,0,192]],
-    ["KAsset_1","KAsset","deleteme",null,[300,0,0]],
-    ["Emitter_5","Emitter","deleteme","P_Fogged_Body_Webbing",[300,0,0]]
-  ],
-  "cases": [
-    [null,[0,1,2,3,6,7,8]],
-    [{"mode":"keep"},[]],
-    [{"mode":"keep","actors":{"TheWorld.PersistentLevel.XComLevelActor_0_copy1":"remove"}},[1,3]],
-    [{"mode":"game","actors":{"TheWorld.PersistentLevel.XComLevelActor_0":"keep","TheWorld.PersistentLevel.Emitter_2":"remove","TheWorld.PersistentLevel.KAsset_1":"keep"}},[1,3,4,8]],
-    [{"mode":"game","actors":{"TheWorld.PersistentLevel.Emitter_1_copy2":"keep","TheWorld.PersistentLevel.Emitter_3":"remove"}},[0,1,2,5,6,7,8]]
+  "description": "EXALT cleanup's decisions, read by the page (exalt_cleanup_test.mjs) and the Build (test_exalt_cleanup.py). Each set is one map's rows: [placed name, class, saved tag or null (an actor that saves none has its class's name as its tag), template, location]; the tags its EXALT level removes, the streams that give them (cleanupTags), and its cases: [the project's exaltCleanup, the rows the level still removes in the game]. A set's untouched rows are ones whose tag the Build changes in none of its cases.",
+  "sets": [
+    {
+      "description": "EXP-139. A moved pod, a foreign copy, unrelated steam, two vapour systems, a body, webbing and a far emitter.",
+      "streams": ["URB_PoliceStation_CNH"],
+      "tags": ["FogPod", "deleteme"],
+      "rows": [
+        ["XComLevelActor_0","XComLevelActor","FogPod",null,[0,0,0]],
+        ["XComLevelActor_0_copy1","XComLevelActor","FogPod",null,[500,0,0]],
+        ["Emitter_1","Emitter","Emitter","P_Alien_Vapor_Constant_Unlit",[0,0,100]],
+        ["Emitter_1_copy2","Emitter","Emitter","P_Alien_Vapor_Constant",[500,0,100]],
+        ["Emitter_2","Emitter","Emitter","Steam_Small",[0,0,10]],
+        ["Emitter_3","Emitter","Emitter","P_Alien_Vapor_Constant",[0,0,193]],
+        ["Emitter_4","Emitter","FogPod","P_Alien_Vapor_Constant",[0,0,192]],
+        ["KAsset_1","KAsset","deleteme",null,[300,0,0]],
+        ["Emitter_5","Emitter","deleteme","P_Fogged_Body_Webbing",[300,0,0]]
+      ],
+      "cases": [
+        [null,[0,1,2,3,6,7,8]],
+        [{"mode":"keep"},[]],
+        [{"mode":"keep","actors":{"TheWorld.PersistentLevel.XComLevelActor_0_copy1":"remove"}},[1,3]],
+        [{"mode":"game","actors":{"TheWorld.PersistentLevel.XComLevelActor_0":"keep","TheWorld.PersistentLevel.Emitter_2":"remove","TheWorld.PersistentLevel.KAsset_1":"keep"}},[1,3,4,8]],
+        [{"mode":"game","actors":{"TheWorld.PersistentLevel.Emitter_1_copy2":"keep","TheWorld.PersistentLevel.Emitter_3":"remove"}},[0,1,2,5,6,7,8]]
+      ],
+      "untouched": []
+    },
+    {
+      "description": "The gas station's data recovery level (URB_GasStation_CNH) also removes the map's own alien pods by their class (XComAlienPod_Abduction, saving no tag). Keep dressing keeps the fog pod, its vapour and the stain, and leaves the alien pods to the game; Game rules changes nothing about them either.",
+      "streams": ["URB_GasStation_CNH"],
+      "tags": ["FogPod", "deleteme", "XComAlienPod_Abduction"],
+      "rows": [
+        ["XComAlienPod_Abduction_0","XComAlienPod_Abduction",null,null,[0,0,0]],
+        ["XComLevelActor_54","XComLevelActor","FogPod",null,[-1296,1200,16]],
+        ["Emitter_7","Emitter",null,"P_Alien_Vapor_Constant",[-1296,1200,100]],
+        ["DecalActor_3","DecalActor","deleteme",null,[-1200,1200,0]]
+      ],
+      "cases": [
+        [null,[0,1,2,3]],
+        [{"mode":"keep"},[0]],
+        [{"mode":"keep","actors":{"TheWorld.PersistentLevel.XComLevelActor_54":"remove"}},[0,1,2]]
+      ],
+      "untouched": [0]
+    }
   ],
   "bad": [{"mode":"none"},true,{},[],{"mode":"game","actors":[]},{"mode":"keep","extra":1},{"mode":"game","actors":{"Emitter_2":"remove"}},{"mode":"game","actors":{"TheWorld.PersistentLevel.Emitter_2":"hide"}}]
 }

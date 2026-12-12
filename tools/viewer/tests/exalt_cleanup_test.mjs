@@ -5,14 +5,18 @@ import { cleanupOf, cleanupTags, removedActors, tidyCleanup, validCleanup, withC
 import { sortState, stateKey } from '../web/project.js';
 
 const cases = JSON.parse(readFileSync(new URL('./exalt_cleanup_cases.json', import.meta.url)));
-const rows = cases.rows.map(([name, actorClass, tag, template, location]) =>
+const toRows = set => set.rows.map(([name, actorClass, tag, template, location]) =>
   ({ actor: 'TheWorld.PersistentLevel.' + name, actorClass, tag, template, location }));
-const tags = cleanupTags(['URB_PoliceStation_CNH']);
-for (const [doc, expected] of cases.cases) {
-  assert.ok(validCleanup(doc));
-  const gone = removedActors(rows, tidyCleanup(doc), tags);
-  assert.deepEqual([...gone], expected.map(i => rows[i].actor));
+for (const set of cases.sets) {
+  const rows = toRows(set), tags = cleanupTags(set.streams);
+  assert.deepEqual([...tags].sort(), set.tags.map(t => t.toLowerCase()).sort(), set.description);
+  for (const [doc, expected] of set.cases) {
+    assert.ok(validCleanup(doc));
+    const gone = removedActors(rows, tidyCleanup(doc), tags);
+    assert.deepEqual([...gone], expected.map(i => rows[i].actor), `${set.streams}: ${JSON.stringify(doc)}`);
+  }
 }
+const rows = toRows(cases.sets[0]);
 for (const bad of cases.bad) assert.equal(validCleanup(bad), false);
 assert.ok(cleanupTags(['DLC2_1_Portent_CovExt']).has('ext_deleteme'));
 assert.ok(!cleanupTags(['DLC2_1_Portent_CovExt']).has('deleteme'));
