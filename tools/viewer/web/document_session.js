@@ -12,7 +12,7 @@
 // changes counted, the builder's key, and the page session's id (SESSION). Its own state is inside it (navigating, the banner's timer); what other areas share
 // with it (leaving, saving, the drafts' timer, owner and trouble, the build status, the copies' serial) is
 // editor_state.js's.
-import { cleanupOf } from './exalt_cleanup.js';
+import { cleanupOf, savedCleanup } from './exalt_cleanup.js';
 import { clearedPartsOf } from './clear_parts.js';
 import { onHub } from './edit_hub.js';
 import { logEvent, openTimer } from './editor_log.js';
@@ -360,7 +360,9 @@ export function createDocumentSession({ $, applyState, bombHelperFix, builderDoc
                                                  landingZones: state.landingZones, missions: state.missions, spawnRules: state.spawnRules,
                                                  picture: state.picture, backgroundSound: state.backgroundSound,
                                                  lwrMapInfo: state.lwrMapInfo, atmosphere: state.atmosphere, sun: state.sun,
-                                                 skyranger: state.skyranger, diagonalCover: state.diagonalCover, patches: state.patches, exaltCleanup: state.exaltCleanup }),
+                                                 skyranger: state.skyranger, diagonalCover: state.diagonalCover, patches: state.patches,
+                                                 // (a choice naming a copy no longer held left out: savedCleanup)
+                                                 exaltCleanup: savedCleanup(state.exaltCleanup, [...state.added, ...carried.added]) }),
                          nextSerial: copySerial, view: { camera: camera.position.toArray(), target: controls.target.toArray() } };
       if (project && !replace && !fresh) document.source = source;     // a newer export of the same package binds it
       if (!document.stage) delete document.stage;     // the map's own size is said by saying nothing

@@ -715,16 +715,20 @@ class StreamEdits:
         return dict(choice or {'mode': 'game'}, skip=sorted(protected), tags=tags)
 
     def cleanup_rows(self):
-        """The fog pods and alien vapour effects of the variant as the project leaves them, as rows of
-        exalt_choices.choices: the compiler's twin of the Build's exalt_cleanup.targets, which reads them from the map it
-        grows. The map's own where they stand or are moved to, those deleted left out; an effect a piece carries
-        moved, copied or deleted with it (native_effects.carry: a carried copy has no name, as in the Build), one the
-        clear of the effects takes left out (web/effects_rules.js survivesClear); the project's copies, which keep their
-        source's tag. A pod is an XComLevelActor tagged FogPod, a vapour an Emitter of exalt_choices.VAPOUR."""
+        """(rows, placed): the fog pods and alien vapour effects of the variant as the project leaves them, as rows of
+        exalt_choices.choices, and the names of every piece and effect it places that a choice can name (a mesh piece of
+        exalt_choices.PIECES or an Emitter): the compiler's twin of the Build's exalt_cleanup.targets, which reads them
+        from the map it grows. The map's own where they stand or are moved to, those deleted left out; an effect a
+        piece carries moved, copied or deleted with it (native_effects.carry: a carried copy has no name, as in the
+        Build), one the clear of the effects takes left out (web/effects_rules.js survivesClear); the project's copies,
+        which keep their source's tag. A pod is an XComLevelActor tagged FogPod, a vapour an Emitter of
+        exalt_choices.VAPOUR."""
         c = self.c
-        rows = []
+        rows, placed = [], set()
 
         def row(name, cls, tag, location, template=None):
+            if name and (cls in exalt_choices.PIECES or cls == 'Emitter'):
+                placed.add(name)
             pod = cls == 'XComLevelActor' and (tag or '').lower() == 'fogpod'
             vapour = cls == 'Emitter' and (template or '').split('.')[-1] in exalt_choices.VAPOUR
             if pod or vapour:
@@ -773,24 +777,27 @@ class StreamEdits:
         for cp in ops['copies']:
             source = c.effect_edits.copied_from.get(cp['name']) or {}
             row(PL + cp['name'], 'Emitter', source.get('tag'), cp['location'], source.get('template'))
-        return rows
+        return rows, placed
 
     def cleanup_note(self):
         """The note (mission-cleanup) for a variant whose EXALT cleanup changes tags in the Build (cleanup: a kept or
         added EXALT mission, schema 20, or an older project saved with a choice), so that a Build that differs from the
         game's own map says so: with Game rules (the default) the alien vapour effects within two tiles of a fog pod
         are tagged FogPod and go with it, which the game alone does not do; with Keep dressing the dressing stands; and
-        the project's own choices. How many effects follow their pods is exalt_choices.choices over cleanup_rows, as
-        the Build decides. None where nothing changes (Game rules, no vapour by a pod, no choice)."""
+        the project's own choices, those that name no piece or effect the variant places (deleted, a copy the project
+        no longer has, or another export's actor) said apart: the Build passes over them. How many effects follow
+        their pods is exalt_choices.choices over cleanup_rows, as the Build decides. None where nothing changes (Game
+        rules, no vapour by a pod, no choice)."""
         cleanup = self.cleanup()
         if not cleanup:
             return
-        rows = self.cleanup_rows()
+        rows, placed = self.cleanup_rows()
         changes = exalt_choices.choices(rows, cleanup)
         actors = cleanup.get('actors') or {}
+        idle = sorted(short(a) for a in actors if a not in placed)
         follow = sum(1 for r in rows if r['vapour'] and r['name'] not in actors and changes.get(r['index']) == 'FogPod')
-        kept = sum(1 for v in actors.values() if v == 'keep')
-        removed = len(actors) - kept
+        kept = sum(1 for a, v in actors.items() if a in placed and v == 'keep')
+        removed = sum(1 for a, v in actors.items() if a in placed and v == 'remove')
         game = cleanup['mode'] == 'game'
         if game and not follow and not actors:
             return
@@ -807,11 +814,15 @@ class StreamEdits:
                              'it goes' if one else 'they go', 'its pod' if one else 'their pods', 'it' if one else 'them',
                              '; to keep every pod with its vapour and the rest of the dressing, choose Keep dressing in '
                              'the EXALT view' if game else ''))
-        if actors:
+        if kept or removed:
             words.append("the project's own choices %s" % ' and '.join(
                 w % n for w, n in (('keep %d', kept), ('remove %d', removed)) if n))
+        if idle:
+            words.append('%d choice%s name%s no piece or effect the variant places (%s%s), so %s nothing' % (
+                len(idle), '' if len(idle) == 1 else 's', 's' if len(idle) == 1 else '', ', '.join(idle[:3]),
+                ' and %d more' % (len(idle) - 3) if len(idle) > 3 else '', 'it changes' if len(idle) == 1 else 'they change'))
         self.c.note('mission-cleanup', 'EXALT cleanup (%s): %s' % ('Game rules' if game else 'Keep dressing', '; '.join(words)),
-                    mode=cleanup['mode'], vapour=follow, kept=kept, removed=removed)
+                    mode=cleanup['mode'], vapour=follow, kept=kept, removed=removed, idle=len(idle))
 
     def spec(self):
         """The spec's streamValues, streamAdds, streamWaves (exalt_needs) and levelLandings, where there are any. levelLandings: {level: dict(zone

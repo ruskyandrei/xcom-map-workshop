@@ -41,6 +41,32 @@
         [{"mode":"keep","actors":{"TheWorld.PersistentLevel.XComLevelActor_54":"remove"}},[0,1,2]]
       ],
       "untouched": [0]
+    },
+    {
+      "description": "The vapour rule's edges: two pods, vapour at the reach (192 units) and one unit past it, a vapour with a choice of its own; a stain no choice can name (a decal: the Build and the page ignore its choice, as for any class but a piece's or an Emitter's); and choices naming actors the map no longer has, which change nothing.",
+      "streams": ["URB_Bar_CNH"],
+      "tags": ["FogPod", "deleteme"],
+      "rows": [
+        ["XComLevelActor_10","XComLevelActor","FogPod",null,[0,0,0]],
+        ["XComLevelActor_11","XComLevelActor","FogPod",null,[1000,0,0]],
+        ["Emitter_20","Emitter",null,"FX_AlienEnvironment_B.P_Alien_Vapor_Constant",[0,0,192]],
+        ["Emitter_21","Emitter",null,"FX_AlienEnvironment_B.P_Alien_Vapor_Constant_Unlit",[0,0,193]],
+        ["Emitter_22","Emitter",null,"FX_AlienEnvironment_B.P_Alien_Vapor_Constant",[1000,0,100]],
+        ["Emitter_23","Emitter",null,"FX_AlienEnvironment_B.P_Alien_Vapor_Constant",[1000,0,150]],
+        ["DecalActor_9","DecalActor","deleteme",null,[500,0,0]]
+      ],
+      "cases": [
+        [null,[0,1,2,4,5,6]],
+        [{"mode":"game","actors":{"TheWorld.PersistentLevel.XComLevelActor_10":"keep"}},[1,4,5,6]],
+        [{"mode":"keep","actors":{"TheWorld.PersistentLevel.XComLevelActor_11":"remove"}},[1,4,5]],
+        [{"mode":"keep"},[]],
+        [{"mode":"game","actors":{"TheWorld.PersistentLevel.Emitter_23":"keep"}},[0,1,2,4,6]],
+        [{"mode":"keep","actors":{"TheWorld.PersistentLevel.XComLevelActor_11":"remove","TheWorld.PersistentLevel.Emitter_22":"keep"}},[1,5]],
+        [{"mode":"game","actors":{"TheWorld.PersistentLevel.DecalActor_9":"keep"}},[0,1,2,4,5,6]],
+        [{"mode":"keep","actors":{"TheWorld.PersistentLevel.DecalActor_9":"remove"}},[]],
+        [{"mode":"game","actors":{"TheWorld.PersistentLevel.XComLevelActor_99":"keep","TheWorld.PersistentLevel.Emitter_99_copy3":"remove"}},[0,1,2,4,5,6]]
+      ],
+      "untouched": [3]
     }
   ],
   "bad": [{"mode":"none"},true,{},[],{"mode":"game","actors":[]},{"mode":"keep","extra":1},{"mode":"game","actors":{"Emitter_2":"remove"}},{"mode":"game","actors":{"TheWorld.PersistentLevel.Emitter_2":"hide"}}]

@@ -27,7 +27,8 @@ class Cleanup(unittest.TestCase):
             # (as targets reads a placed actor: one that saves no tag has its class's name)
             rows = [dict(index=i, name=cleanup.PL + name, tag=tag or cls, location=loc,
                          editable=cls in cleanup.PIECES or cls == 'Emitter',
-                         pod=cls == 'XComLevelActor' and tag == 'FogPod', vapour=template in cleanup.VAPOUR)
+                         pod=cls == 'XComLevelActor' and tag == 'FogPod',
+                         vapour=cls == 'Emitter' and (template or '').split('.')[-1] in cleanup.VAPOUR)
                     for i, (name, cls, tag, template, loc) in enumerate(case_set['rows'])]
             for choice, expected in case_set['cases']:
                 with self.subTest(set=case_set['streams'], choice=choice):
@@ -52,9 +53,12 @@ class Cleanup(unittest.TestCase):
                                    dict(info=keep, actor='XComLevelActor_15', label='Pod_copy1', location=far)],
                              lane_effects=[dict(how='copied', export=vapour['actor'], actor='Mist_copy2', source='Emitter_15',
                                                 location=pos)])
+        # (and choices naming actors the map no longer has: a deleted copy's, an original of another export's)
+        stale = {cleanup.PL + 'Pod_copy9': 'remove', cleanup.PL + 'XComLevelActor_99999': 'keep'}
         config = dict(tags=TAGS, mode='game', skip=[], actors={cleanup.PL + 'Pod_copy1': 'keep',
-                                                                cleanup.PL + 'XComLevelActor_37': 'remove'})
+                                                                cleanup.PL + 'XComLevelActor_37': 'remove', **stale})
         report = cleanup.apply(st, config)
+        self.assertEqual([r for r in report if r['actor'] in stale], [])
         native_copy.add_to_level(g, p, [c['actor'] for c in (pod, vapour, keep)])
         with tempfile.TemporaryDirectory() as d:
             out = Path(d) / BAR.name

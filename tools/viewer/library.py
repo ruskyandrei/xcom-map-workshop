@@ -93,14 +93,14 @@ INDEX_VERSION = 11      # 2: an entry says what blocks it (`blocked`), and the f
                         # number itself stayed 8 until FX6b); 10: the base maps' lens flares (FX6b); 11: what an
                         # effect's particles play in the game (`sounds`, `soundKind`: the fires that crackle are
                         # listed under Sounds too)
-PIECE_VERSION = 15      # 8: recipe identity for each member of a piece or assembly; 9: each member's own piece flags;
+PIECE_VERSION = 15      # 8: recipe identity for each member of a piece or assembly; 9: each member's own piece flags
+                        # (export 27's pieceFlags) and its meshes' collision facts; 10: those flags really written (the
+                        # exporter had left them out of every prefixed export, the library's too, 19 November 2026);
                         # 11: the diagonal cover marks the piece gives in its home map (`diagonal`: mark_walls.marks);
                         # 12: each of those marks' half-cover corners (`low`); 13: its materials' programs and their
                         # textures, its painted colours, its block-compressed textures as DDS (export 43); 14: a prop's
-                        # looks in its damaged and destroyed states and their meshes (export 52, prop_looks.py)
+                        # looks in its damaged and destroyed states and their meshes (export 52, prop_looks.py);
                         # 15: tags on pieces and copies for EXALT cleanup (effects version 2 for emitters)
-                        # (export 27's pieceFlags) and its meshes' collision facts; 10: those flags really written (the
-                        # exporter had left them out of every prefixed export, the library's too, 19 November 2026)
 # A donor's pieces folder is named by PIECE_VERSION (piece_folder), not by the exporter's version (24 November
 # 2026: most exporter changes are about maps, and each had every piece read again). So raise PIECE_VERSION for any
 # change to what a piece carries: its record's fields, or the meshes, materials or textures the exporter writes for it

@@ -666,6 +666,21 @@ class CleanupNote(unittest.TestCase, MissionScenes):
         self.assertIn('within two tiles of a fog pod set to Remove are tagged FogPod', n['message'])
         self.assertNotIn('choose Keep dressing', n['message'])
 
+    def test_choices_that_name_nothing_placed(self):
+        # an actor of another export, a copy the project no longer has, the pod it deletes: the Build passes over them,
+        # and the note says so apart from the choices that work
+        stale = {PL + 'XComLevelActor_99': 'keep', PL + 'XComLevelActor_70_copy4': 'remove', PL + 'XComLevelActor_70': 'keep',
+                 PL + 'Emitter_73': 'remove'}
+        n = self.note(self.doc([dict(target=target('XComLevelActor_70'), deleted=True)],
+                               exaltCleanup=dict(mode='game', actors=stale)))
+        self.assertEqual((n['vapour'], n['kept'], n['removed'], n['idle']), (0, 0, 1, 3))
+        self.assertIn("the project's own choices remove 1; 3 choices name no piece or effect the variant places "
+                      '(XComLevelActor_70, XComLevelActor_70_copy4, XComLevelActor_99), so they change nothing', n['message'])
+        n = self.note(self.doc(exaltCleanup=dict(mode='game', actors={PL + 'XComLevelActor_99': 'keep'})))
+        self.assertEqual((n['kept'], n['idle']), (0, 1))
+        self.assertIn('1 choice names no piece or effect the variant places (XComLevelActor_99), so it changes nothing',
+                      n['message'])
+
     def test_the_pod_and_vapour_as_the_project_leaves_them(self):
         pod = target('XComLevelActor_70')
         # the pod deleted: its carried vapour goes with it, and no vapour is by a pod

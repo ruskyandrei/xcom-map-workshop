@@ -21,6 +21,18 @@ export function cleanupOf(doc) {
   return tidyCleanup(doc.exaltCleanup);
 }
 
+// The choices as a project is saved: one naming a copy the project no longer has (deleted; a copy's name,
+// <actor>_copy<n>, is never given again) is dropped. One naming the map's own actor is kept, deleted or not: a
+// record naming a piece the export lacks is kept and saved back too (document_state.js applyState), and the
+// Build ignores a choice that names no actor it places (exalt_choices.py). `added`: the saved document's added
+// records, those carried unread among them.
+export function savedCleanup(value, added) {
+  if (!value?.actors) return tidyCleanup(value);
+  const held = new Set((added ?? []).map(r => r?.actor));
+  const actors = Object.entries(value.actors).filter(([name]) => !/_copy\d+$/.test(name) || held.has(name));
+  return tidyCleanup({ ...value, actors: Object.fromEntries(actors) });
+}
+
 export function withChoice(value, name, choice) {
   const actors = { ...value?.actors };
   if (choice === 'auto') delete actors[name];
@@ -28,10 +40,13 @@ export function withChoice(value, name, choice) {
   return tidyCleanup({ mode: value?.mode ?? 'game', actors });
 }
 
+// The classes whose actors take a choice of their own (exalt_choices.py PIECES and Emitter): the Build ignores a
+// choice that names any other actor, and so does removedActors.
 const PIECES = new Set(['XComLevelActor', 'XComOpacityFadeLevelActor', 'StaticMeshActor', 'XComDestructibleActor',
                         'XComFracLevelActor', 'XComDecoFracLevelActor', 'KAsset']);
+const taggable = o => PIECES.has(o.actorClass) || o.actorClass === 'Emitter';
 export const canTag = o => Boolean(o && (o.added || o.layer === 'base') && !o.landingActor && !o.landingRole
-  && !o.environment && !o.cover && !o.ladder && !o.added?.generated && (PIECES.has(o.actorClass) || o.actorClass === 'Emitter'));
+  && !o.environment && !o.cover && !o.ladder && !o.added?.generated && taggable(o));
 export const isPod = o => o.actorClass === 'XComLevelActor' && o.tag?.toLowerCase() === 'fogpod';
 export const vapour = o => o.actorClass === 'Emitter' && ['P_Alien_Vapor_Constant', 'P_Alien_Vapor_Constant_Unlit']
   .includes((o.template ?? o.system ?? '').split('.').at(-1));
@@ -53,7 +68,7 @@ export function removedActors(rows, value, tags, autoFor = null) {
   const pods = rows.filter(r => isPod(r) && r.location);
   const gone = new Set(), game = value?.mode !== 'keep';
   for (const row of rows) {
-    let choice = row.actor === autoFor ? null : value?.actors?.[row.actor];
+    let choice = row.actor === autoFor || !taggable(row) ? null : value?.actors?.[row.actor];
     if (!choice && vapour(row) && row.location) {
       let distance = 192, nearest = null;
       for (const pod of pods) {
