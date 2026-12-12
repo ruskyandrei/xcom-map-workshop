@@ -6151,6 +6151,14 @@ def check_play(browser, url, project_id=None, screenshot=None):
     assert not errors, errors
 
 
+def buildable(entry):
+    """Whether a map of /maps.json is one to place a prefab in and build: exported and current, and the install's (each
+    of its maps has a mission) or an imported one. A cache an earlier run's import-map wrote into keeps the export of
+    the map it imported and took out (map_import.remove keeps exports); a server whose imported maps are another
+    folder lists it, ready, though no Build can find its package."""
+    return bool(entry.get('ready') and not entry.get('outdated') and (entry.get('missions') or entry.get('imported')))
+
+
 def check_prefabs(browser, url):
     """The prefab library check (prefab_library), then the prefabs it made deleted, whether it passed or not, so that
     it runs again on the same folder (review finding 59): those the folder lists that it didn't list before."""
@@ -6499,7 +6507,7 @@ def prefab_library(browser, url):
     page.keyboard.press('p')
     # ---- in another map: a prefab of the car and the prop alone, read from their home map, saved and built
     maps = page.evaluate("fetch('/maps.json').then(r => r.json())")['maps']
-    ready = [m['id'] for m in maps if m.get('ready') and not m.get('outdated') and m['id'] != page.evaluate('viewer.mapId')]
+    ready = [m['id'] for m in maps if buildable(m) and m['id'] != page.evaluate('viewer.mapId')]
     other = next((m for m in ('URB_PoliceStation', 'URB_Bar') if m in ready), ready[0] if ready else None)
     plain = dict(schema=doc['schema'], schemaVersion=1, id='1a2b3c4d-5e6f-4a1b-8c2d-3e4f5a6b7c8d', name='Car and prop',
                  floor=doc['floor'], pieces=[p for p in doc['pieces'] if p.get('from')], groups=doc['groups'], buildings=[],
@@ -6662,7 +6670,7 @@ def prefab_effects(browser, url):
     page.wait_for_function("![...viewer.effectRoots.values()].some(r => r.userData.source.added && !r.userData.deleted && r.parent)")
     assert not errors, errors
     maps = page.evaluate("fetch('/maps.json').then(r => r.json())")['maps']
-    ready = [m['id'] for m in maps if m.get('ready') and not m.get('outdated') and m['id'] != page.evaluate('viewer.mapId')]
+    ready = [m['id'] for m in maps if buildable(m) and m['id'] != page.evaluate('viewer.mapId')]
     page.close()
     other = ready[0] if ready else None
     if other:
