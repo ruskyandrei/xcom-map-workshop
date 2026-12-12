@@ -3727,6 +3727,10 @@ def check_floor_on_no_collision(page, count):
     page.wait_for_function('viewer.placing()?.ghost.visible')
     page.mouse.click(*at)
     page.wait_for_function('n => viewer.roots.size === n + 1', arg=count)
+    # (the Add panel closed again, as the cover check closes it after each placing: P toggles it, and floor-placing's P
+    # after this check closed it)
+    page.keyboard.press('p')
+    assert page.locator('#library').is_hidden()
     top = page.evaluate('viewer.editState().added[0].location[2]')      # (a floor's location is its top)
     assert piece['ground'] + 32 < top <= piece['top'] + 1.5, (top, piece)
     page.evaluate('document.activeElement?.blur?.()')
