@@ -12,6 +12,22 @@ import { effectiveCone } from './light_rules.js';
 
 const BLOCK = 4, BLOCK_BYTES = 8;      // DXT1: 4 by 4 texels in 8 bytes
 
+// A large Build can have thousands of files. Asking for all at once makes the browser drop reads.
+// Keep the results in key order even when a later read finishes first. A missing Build atlas can be null.
+export async function readAtlases(keys, read) {
+  const records = new Array(keys.length);
+  let next = 0;
+  async function lane() {
+    while (next < keys.length) {
+      const i = next++;
+      try { records[i] = await read(keys[i]); }
+      catch (error) { next = keys.length; throw error; }
+    }
+  }
+  await Promise.all(Array.from({ length: Math.min(32, keys.length) }, lane));
+  return new Map(records.filter(Boolean).map(a => [a.key, a]));
+}
+
 /** Where each atlas goes in the packed one: { width, height, places: { key: { x, y } } } for atlases [{ key, width,
  *  height }] (each a multiple of 4 across and down), packed in rows, the tallest first, in an atlas `width` across
  *  (the smallest power of two from 1024 that the widest fits in and that keeps it no taller than wide, at most `max`),

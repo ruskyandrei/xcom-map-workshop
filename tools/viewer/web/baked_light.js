@@ -27,7 +27,7 @@
 import * as THREE from 'three';
 import { bakedShared } from './lighting.js';
 import { SHADOW_SHAPE, bakedLightAt, copyBlocks, copyRows, dxt1Texel, liveFactor, liveLightAt, luminance, packAtlases,
-         packedBytes, packedUvs, scaleValues, srgbToLinear } from './baked_rules.js';
+         packedBytes, packedUvs, readAtlases, scaleValues, srgbToLinear } from './baked_rules.js';
 import { canTake, readDds } from './texture_file.js';
 
 /** Off where the page's address says ?baked=off (the checks and the perf probe compare); ?baked=sum draws the three
@@ -219,7 +219,7 @@ export function createBakedLight({ data, roots, assetUrl, hasExtension }) {
     if (!pieces.length) { why = 'this export has no lightmaps (export 44 or newer has them)'; return; }
     if (!canTake('DXT1', true, hasExtension)) { why = 'this GPU can\'t read the lightmaps\' compressed atlases'; return; }
     const keys = [...new Set(all.flatMap(x => [x.lm.colour, x.lm.directions]))];
-    const atlases = new Map((await Promise.all(keys.map(k => atlas(k).catch(error => spare(k, error))))).filter(Boolean).map(a => [a.key, a]));
+    const atlases = await readAtlases(keys, k => atlas(k).catch(error => spare(k, error)));
     // the colour atlases and the direction atlases each packed the same way (a piece's two are the same size)
     const colours = [...new Set(all.map(x => x.lm.colour))].map(k => atlases.get(k)).filter(Boolean);
     packed = packAtlases(colours.map(a => ({ key: a.key, width: a.width, height: a.height })));
@@ -227,9 +227,9 @@ export function createBakedLight({ data, roots, assetUrl, hasExtension }) {
     const colourBytes = packedBytes(packed.width, packed.height), directionBytes = packedBytes(packed.width, packed.height);
     // the sun's shadow maps of the lightmapped pieces, packed into one single-channel atlas (a failure keeps the live shadow)
     const shadowKeys = [...new Set(all.filter(x => x.sun).map(x => x.sun.texture))];
-    const shadowAtlases = new Map();
+    let shadowAtlases;
     try {
-      for (const a of await Promise.all(shadowKeys.map(k => shadowAtlas(k).catch(error => spare(k, error))))) if (a) shadowAtlases.set(a.key, a);
+      shadowAtlases = await readAtlases(shadowKeys, k => shadowAtlas(k).catch(error => spare(k, error)));
       shadowPacked = shadowAtlases.size ? packAtlases([...shadowAtlases.values()].map(a => ({ key: a.key, width: a.width, height: a.height }))) : null;
     } catch (error) { shadowPacked = null; console.warn(`the sun's baked shadows: ${error.message}`); }
     const shadowBytes = shadowPacked ? new Uint8Array(shadowPacked.width * shadowPacked.height) : null;

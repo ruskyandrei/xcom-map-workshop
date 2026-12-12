@@ -11,7 +11,7 @@
 // Build made for it (a moved original's copy, an added piece), named by the built actor and the component's own name:
 // a copy keeps its components' names under its new actor (tools/bake/native_copy.py clone_assembly, transplant.py).
 
-import { memberKey } from './project.js';
+import { memberKey, sizeOrNull } from './project.js';
 
 // What of a record makes no difference to a piece's light: its flags (settings the game reads), the prefab and partner
 // it was placed with, the prefab builder's recipe.
@@ -40,6 +40,8 @@ export function sameRecord(a, b, top = true) {
     const keys = new Set([...Object.keys(a), ...Object.keys(b)]);
     for (const k of keys) {
       if (top && UNLIT.has(k)) continue;
+      // The editor omits a unit size when it reads the piece back, even if the Build recorded [1, 1, 1].
+      if (top && k === 'sizeBy' && !sizeOrNull(a[k]) && !sizeOrNull(b[k])) continue;
       if (a[k] === undefined && b[k] === undefined) continue;
       if (!sameRecord(a[k], b[k], false)) return false;
     }

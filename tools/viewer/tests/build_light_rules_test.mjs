@@ -28,6 +28,11 @@ assert.ok(!sameRecord({ location: [1, 2, 3] }, { location: [1.01, 2, 3] }));
 assert.ok(sameRecord({ location: [1, 2, 3], flags: { cover: true }, prefab: 'x' }, { location: [1, 2, 3], partner: null }));
 assert.ok(sameRecord({ location: [1, 2, 3], tinted: undefined }, { location: [1, 2, 3] }));
 assert.ok(!sameRecord({ deleted: true }, { location: [1, 2, 3] }));
+assert.ok(sameRecord({}, { sizeBy: [1, 1, 1] }));
+assert.ok(sameRecord({ sizeBy: [1, 1, 1] }, {}));
+assert.ok(!sameRecord({}, { sizeBy: [1, 1.001, 1] }));
+assert.ok(!sameRecord({ sizeBy: [-1, 1, 1] }, { sizeBy: [1, 1, 1] }));
+assert.ok(!sameRecord({ generated: {} }, { generated: { sizeBy: [1, 1, 1] } }));
 // (a nested `flags` is a value like any other: only the record's own are its settings)
 assert.ok(!sameRecord({ generated: { flags: 1 } }, { generated: { flags: 2 } }));
 assert.ok(!sameRecord({ components: ['a', 'b'] }, { components: ['a'] }));

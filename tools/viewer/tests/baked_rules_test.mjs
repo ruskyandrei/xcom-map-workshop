@@ -1,7 +1,27 @@
 // The map's baked light packed for the page (baked_rules.js; game-likeness plan, B2). Run:
 // node tools/viewer/tests/baked_rules_test.mjs
 import assert from 'node:assert/strict';
-import { bakedLightAt, copyBlocks, packAtlases, packedBytes, packedUvs, scaleValues } from '../web/baked_rules.js';
+import { bakedLightAt, copyBlocks, packAtlases, packedBytes, packedUvs, readAtlases, scaleValues } from '../web/baked_rules.js';
+
+// Large Builds used to exhaust browser requests. Read every key once, retaining order and skipping a spare.
+{
+  const keys = Array.from({ length: 3000 }, (_, i) => i);
+  let active = 0, peak = 0, calls = 0;
+  const files = await readAtlases(keys, async key => {
+    calls++;
+    peak = Math.max(peak, ++active);
+    if (key % 5 === 0) await Promise.resolve();
+    await Promise.resolve();
+    active--;
+    return key === 17 ? null : { key };
+  });
+  assert.equal(calls, keys.length);
+  assert.ok(peak > 1 && peak <= 32, peak);
+  assert.deepEqual([...files.keys()], keys.filter(k => k !== 17));
+  assert.deepEqual(files.get(0), { key: 0 });
+  assert.equal((await readAtlases([], assert.fail)).size, 0);
+  await assert.rejects(readAtlases(keys, async () => { throw new Error('missing map atlas'); }), /missing map atlas/);
+}
 
 // URB_Bar's atlases by size (export 44): nine 1024 by 1024 a channel, five 1024 by 512, and many small ones
 const bar = [...Array(9)].map((_, k) => ({ key: `big${k}`, width: 1024, height: 1024 }))
