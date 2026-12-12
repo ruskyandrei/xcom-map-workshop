@@ -447,11 +447,12 @@ class World:
             out.append(dict(time=t, location=start + (end - start) * t, normal=normal, piece=piece, inside=inside))
         return out
 
-    def trace(self, start, end, extent=(0.0, 0.0, 0.0), kind='cover', ignore=None, skip=None):
+    def trace(self, start, end, extent=(0.0, 0.0, 0.0), kind='cover', ignore=None, skip=None, inside_box=False):
         """The nearest hit of a sweep from `start` to `end` (a box of half-size `extent`; zeros: a line) among the
         pieces check `kind` takes ('cover', 'height', 'engine'), or None: dict(time (0 to 1), location (the box's
         centre at contact), normal (unit, against the sweep), piece, inside (it started inside)). `ignore`: a piece
-        skipped; `skip(piece)`: True for pieces to pass by as well."""
+        skipped; `skip(piece)`: True for pieces to pass by as well. `inside_box`: a line that starts inside a box
+        element meets it at once, as it meets a convex one (_line; else it passes through)."""
         start, end, ext = np.asarray(start, float), np.asarray(end, float), np.asarray(extent, float)
         box = bool(ext.any())
         lo, hi = np.minimum(start, end) - ext - 0.01, np.maximum(start, end) + ext + 0.01
@@ -460,7 +461,7 @@ class World:
             piece = el.piece
             if piece is ignore or not _takes(piece, el, kind, box) or (skip and skip(piece)):
                 continue
-            hit = _sweep(el, start, end - start, ext) if box else _line(el, start, end - start)
+            hit = _sweep(el, start, end - start, ext) if box else _line(el, start, end - start, inside_box)
             if hit is not None and (best is None or hit[0] < best[0]):
                 best = hit + (piece,)
         if best is None:
@@ -661,8 +662,10 @@ def _sweep(el, start, move, ext):
     return float(enter), n, False
 
 
-def _line(el, start, move):
-    """(time, normal, inside) of a line's first contact with element `el`, or None."""
+def _line(el, start, move, inside_box=False):
+    """(time, normal, inside) of a line's first contact with element `el`, or None. A line that starts inside a box
+    element (KBoxElem) passes through it unless `inside_box` (F-152: the floor search's lines, most maps; the
+    cover step's floor under its location meets it at once, F-382)."""
     if isinstance(el, Triangles):
         return _sweep_tris(el, start, move, np.zeros(3))
     got = _sat(el.verts, el.faces, start, move, np.zeros(3))
@@ -672,7 +675,7 @@ def _line(el, start, move):
     if enter > leave or enter > 1.0 or leave < 0.0:
         return None
     if enter < 0.0:
-        return None if el.box else (0.0, -move / max(np.linalg.norm(move), EPS), True)
+        return None if el.box and not inside_box else (0.0, -move / max(np.linalg.norm(move), EPS), True)
     n = el.faces[k] if el.faces[k] @ move < 0 else -el.faces[k]
     return float(enter), n, False
 

@@ -101,6 +101,20 @@ class Sweeps(unittest.TestCase):
         self.assertEqual([pc.name for pc, _ in self.world.overlaps((150, 0, 50), (48, 48, 32), 'occupancy')], ['cube'])
         self.assertEqual(self.world.overlaps((0, 0, 50), (48, 48, 32), 'occupancy'), [])
 
+    def test_a_line_starting_inside_a_box_element_passes_through_it_unless_asked(self):
+        # (F-152, F-382) a KBoxElem: the floor search's lines pass through one they start in, the cover step's floor
+        # under its location meets it at once; a convex element is met at once either way
+        w = tile_world.World.empty()
+        slab = w.add(tile_world.solid_piece('slab', 'XComLevelActor', [(box((-100, -100, -21), (100, 100, 0)), None, None)]))
+        slab.line_solids[0].box = True
+        self.assertIsNone(w.trace((0, 0, -17), (0, 0, -53), kind='engine'))
+        h = w.trace((0, 0, -17), (0, 0, -53), kind='engine', inside_box=True)
+        self.assertIs(h['piece'], slab)
+        self.assertEqual(h['time'], 0.0)
+        self.assertTrue(h['inside'])
+        slab.line_solids[0].box = False
+        self.assertEqual(w.trace((0, 0, -17), (0, 0, -53), kind='engine')['time'], 0.0)
+
 
 def mesh_piece(name, tris):
     """A piece met by its triangles (a mesh with no simple collision): `tris` (t by 3 by 3), each one's corners
@@ -221,6 +235,47 @@ class Corner(unittest.TestCase):
         self.tiles.flags[(2, 1, 0)] &= ~tile_rule.FLOOR
         self.assertTrue(self.tiles.floor_when((2, 1, 0), (1, 1, 0)))
         self.assertFalse(self.tiles.floor_when((2, 1, 0), (3, 1, 0)))
+
+
+class FloorUnderTheLocation(unittest.TestCase):
+    """Step 6, the floor under the cover location, on a road whose tile centres stand inside its collision box (one
+    box element 21 deep, the tiles' centres 17 under its top), as on URB_PoliceStation (F-382, KNOWN-BUGS.md KB-71):
+    the line down from the tile's centre height starts inside the road and meets it at once, so a car north of the
+    tile gives low cover there, its location at the tile's centre height as the game stores it. A line that passed
+    through the road found no floor, and the tile no cover."""
+
+    def setUp(self):
+        self.world = tile_world.World.empty()
+        road = self.world.add(tile_world.solid_piece('road', 'XComLevelActor', [(box((-500, -500, -21), (500, 500, 0)),
+                                                                                 None, None)]))
+        road.line_solids[0].box = True          # (one element in every list: a KBoxElem, as the road's)
+        self.world.add(tile_world.solid_piece('car', 'XComDestructibleActor', [(box((48, 220, 1), (240, 300, 85)), None,
+                                                                                None)], force=2))
+        flags, floor = {}, {}
+        for x in range(4):
+            for y in range(4):
+                flags[(x, y, 0)] = tile_rule.FLOOR | 0x20 | 0x20000
+                floor[(x, y, 0)] = dict(loc=(96 * x + 48, 96 * y + 48, 0.0), actor=1)
+                flags[(x, y, 1)] = 0x20000
+        flags[(1, 2, 0)] = tile_rule.OCCUPIED | 0x20000         # the car's tile: the north is tried
+        del floor[(1, 2, 0)]
+        self.tiles = tile_rule.Tiles((0, 0, -49), (4, 4, 2), flags, floor)
+
+    def test_the_road_under_the_location_is_met_at_the_lines_start(self):
+        r = tile_rule.cover(self.world, self.tiles, (1, 1, 0), False)
+        self.assertEqual(r['flags'] & 0xFF, 0x11)           # N, low
+        self.assertEqual(r['parts']['N']['point'][2], -17.0)
+        self.assertEqual(r['location'][2], -17.0)
+
+    def test_a_line_passing_through_the_road_found_no_floor(self):
+        notes = {}
+        old, tile_rule.FLOOR_UNDER_BOX = tile_rule.FLOOR_UNDER_BOX, False
+        try:
+            r = tile_rule.cover(self.world, self.tiles, (1, 1, 0), False, notes=notes)
+        finally:
+            tile_rule.FLOOR_UNDER_BOX = old
+        self.assertEqual(r['flags'], 0)
+        self.assertEqual(notes['N'], 'no floor under the location')
 
 
 @unittest.skipUnless(FARM and FARM.exists(), NO_FARM)

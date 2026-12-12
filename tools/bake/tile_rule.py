@@ -33,6 +33,7 @@ EXTENT = (1.0, 1.0, 8.0)        # the sweep's box (half-size)
 FACING = 0.71
 BACK = 40.0                     # the cover location stands this far back from the wall
 FLOOR_DOWN = 36.0
+FLOOR_UNDER_BOX = True          # step 6's line meets a box element it starts inside (F-382)
 DIAGONAL = 0x10000
 FLOOR, RAMP, OCCUPIED, PARTLY = 0x2000, 0x4000, 0x8000, 0x10000
 LEVEL_FAMILY = ('XComLevelActor', 'XComOpacityFadeLevelActor', 'XComDestructibleActor', 'XComCollectible',
@@ -122,7 +123,8 @@ def direction(world, tiles, tile, i, diagonal, why=None):
     if not (abs(q[0] - p0[0]) < 48.0 and abs(q[1] - p0[1]) < 48.0):
         return no('location outside the tile')
     # 6. the floor under it
-    fl = world.trace(np.array([q[0], q[1], p0[2]]), np.array([q[0], q[1], p0[2] - FLOOR_DOWN]), kind='engine')
+    fl = world.trace(np.array([q[0], q[1], p0[2]]), np.array([q[0], q[1], p0[2] - FLOOR_DOWN]), kind='engine',
+                     inside_box=FLOOR_UNDER_BOX)
     if fl is None:
         return no('no floor under the location')
     fp = fl['piece']

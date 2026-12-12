@@ -528,6 +528,32 @@ Statuses:
 **Verified** (EXP-05 run 5).
 - Fix: set `TintColor` and call `UpdateTintColor()` on both the car and its glass.
 
+### F-382: The cover step's floor under its location meets a box element the line starts inside
+**Fixed, read offline** (12 December 2026; [floor-under-check.py](evidence/floor-under-check.py) over the LWR v3
+lab copy's base maps, the record in [floor-under-check-2026-12-12.json](evidence/floor-under-check-2026-12-12.json)).
+- **What**: the cover step's floor under its location (step 6 of [cover-build.md](native/cover-build.md) section 4:
+  a line from the location at the tile's centre height down 36) on a map whose tile centres stand inside a floor's
+  collision box. URB_PoliceStation's road is one box element (KBoxElem) from 21 under its top to its top, and the
+  map's tile centres stand 17 under the road's top, so the line starts inside it. The tile build let a line pass
+  through a box element it starts in (F-152's reading for the floor search), found no floor and gave the tile no
+  cover; the map's bake has the cover, its location at the tile's centre height, where a hit at the line's start
+  puts it.
+- **Seen**: every candidate tile of 91 base maps (295,132 tiles; Act2_Pier, DEMO_SonOfFacemelt, DLC2_2_Deluge,
+  EWI_HQAssault_MP and URB_Trainyard passed the check's memory limit, Command1 has no level volume), the bake's own
+  flags and floors as the inputs. With step 6's line meeting such a box element at once, 915 more tiles have the
+  bake's straight cover flags bit for bit (292,850 to 293,765) and 1,060 more its location too; none that had them
+  lost them. 28 maps gain, most of them the city maps: URB_LiquorStore 181 tiles, the Commercial Alley and Street
+  maps 77 to 101 each, URB_PoliceStation 59.
+- **Cause of KB-71** (F-377): the Build's start tiles ([start_tiles.py](../tools/bake/start_tiles.py)) worked out
+  the road tiles round the police station's flipped sedan with that rule and wrote them with no cover. Any Build's
+  start tiles near a change on such a map lost their cover the same way.
+- **Fix**: [tile_rule.py](../tools/bake/tile_rule.py)'s step 6 asks the line check to meet a box element it starts
+  inside (`FLOOR_UNDER_BOX`, [tile_world.py](../tools/bake/tile_world.py) `trace(..., inside_box)`); the floor
+  search keeps F-152's reading. Tests: test_tile_rule.py `FloorUnderTheLocation`, a line in `Sweeps`, and
+  test_start_tiles.py `PoliceStationRoad` (the eight road tiles left as baked).
+- **Not read**: the exe. Why the floor search's line (a MultiLineCheck) passes through a box element it starts in on
+  most maps while this one (a SingleLineCheck) meets it is not known.
+
 ### F-381. Both EXALT missions remove the pods and vapour on a shared Fast Food build and respect individual choices
 **Verified** (11 December 2026, [EXP-140](experiments/EXP-140-exalt-cleanup.md), LWR v3).
 The original EXALT actions (F-380) took the map's three fog pods and shut down their vapour in both
@@ -580,11 +606,12 @@ and moves onto the front and the rear tiles were refused.
 - **For the view** (`patch_rules.js` `partAdds`, rule 8): a tile is 64 tall and a low block 96, so a low block
   always reaches into the storey above its base. Counting those upper tiles made the view say the block adds
   cover on 4 of its 8 tiles. A low block's columns are counted by their lowest tile under the block.
-- **The Build's start tiles are wrong there** ([start_tiles.py](../tools/bake/start_tiles.py), `coverTaken 8`):
-  its tile build takes the cover off eight road tiles round the sedan once the block is out, where the battle
+- **The Build's start tiles were wrong there** ([start_tiles.py](../tools/bake/start_tiles.py), `coverTaken 8`):
+  its tile build took the cover off eight road tiles round the sedan once the block was out, where the battle
   keeps it. The tiles are seeded, so the battle's rework writes them again as it starts; until then the built
-  map's tiles have no cover there (KNOWN-BUGS.md KB-71). Why the tile build reads the flipped sedan as giving no
-  cover is not traced.
+  map's tiles had no cover there (KNOWN-BUGS.md KB-71). Traced and fixed (F-382): the cover step's floor under its
+  location starts inside the road's collision box, and the tile build let that line pass through; the sedan was
+  never the cause.
 
 ### F-376: Rule 1's cost: a change cut with one part it names no longer runs for the parts kept
 **Verified** (11 December 2026, [EXP-137](experiments/EXP-137-patch-levels-editor-builds.md), variant a).
@@ -4082,7 +4109,8 @@ round the marked tiles and three sampled boxes a map, the record in
     through it on most maps; taking it as a hit there too put the highway maps right (URB_Highway1 from 78% to
     100%) and the rest wrong (all maps from 98.3% to 95.4%, 3,772 floors the bake lacks). Over four maps, of the
     floor lines starting inside a box element, 1,490 have the bake's floor at their start and 12,544 have none,
-    with no split by which face is nearer: not read.
+    with no split by which face is nearer: not read. The cover step's floor under its location meets a box
+    element it starts inside (F-382).
   - **"Something near" (0x20000) is on every tile** but a PathBlockingVolume's: the octree query always meets the
     level's volumes that span the grid (the level volume, the cursor volumes). All of URB_Bar's 24,336 tiles have
     it but the 4 under its two PathBlockingVolumes, whose flags are 0x803F and nothing else.

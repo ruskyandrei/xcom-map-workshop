@@ -136,7 +136,8 @@ E = S + d · length.
    Q = S + 20 · d, `0xA0AF47`.) Q's x and y must lie strictly inside P0 ± 48, else no cover: the wall point must be
    within 88 of the tile position.
 6. **Floor under Q** (`0xA0AD99`): `SingleLineCheck`, zero extent, flags `0x860C0`, from (Q.x, Q.y, P0.z) down
-   36 (to 4 under the level's bottom). No hit → no cover. A hit on an XComLevelActor without `bIsValidDestination`,
+   36 (to 4 under the level's bottom). No hit → no cover. A line that starts inside a floor's box element meets it
+   at its start, zQ = P0.z (read off the bakes, not the exe: findings register F-382). A hit on an XComLevelActor without `bIsValidDestination`,
    or an XComFracLevelActor without its own → no cover. zQ = the hit's z.
 7. **High or low.** f = H's actor's `GetCoverForceFlag()` (slot +0x1C; 0 default, 1 high, 2 low):
    - f = 2 → low; f = 1 → high;

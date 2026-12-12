@@ -19,6 +19,7 @@ import labpaths  # noqa: E402
 import fixtures  # noqa: E402
 
 BAR, NO_BAR = labpaths.test_file('XCOM_BAR_UPK', labpaths.lwr_cooked('URB_Bar.upk'), 'URB_Bar.upk')
+POLICE, NO_POLICE = labpaths.install_map('URB_PoliceStation')
 STRIP = 'XComFracLevelActor_17'     # the upstairs floor strip: ten floor tiles on level 3, each with a cover point
 DUMPSTER = 'XComDestructibleActor_61'
 OPEN = (32, 4, 0)                   # a tile of open street: floor, no cover, nothing blocking two tiles round it
@@ -102,6 +103,29 @@ class StartTiles(unittest.TestCase):
         self.assertGreaterEqual(rec['coverTaken'], 10)
         self.assertGreaterEqual(rec['coverMade'], 1)
         self.assertGreater(rec['considered'], rec['written'])
+
+
+
+@unittest.skipUnless(POLICE and POLICE.exists(), NO_POLICE)
+class PoliceStationRoad(unittest.TestCase):
+    """KNOWN-BUGS.md KB-71 (F-382): the eight road tiles round URB_PoliceStation's flipped sedan, where a Build that
+    deleted patch_policestation's low block over it took their cover off. The start tiles' passes over them give the
+    bake's cover, so none is written: the road's tile centres stand inside its collision box, and the cover step's
+    floor under its location meets it at the line's start."""
+    ROAD = [(31, 6, 0), (32, 6, 0), (33, 6, 0), (34, 6, 0), (33, 9, 0), (34, 9, 0), (35, 7, 0), (35, 8, 0)]
+    SEDAN = [(x, y, 0) for x in range(31, 35) for y in (7, 8)]
+
+    @classmethod
+    def setUpClass(cls):
+        import diagonal_keep
+        cls.ld = diagonal_keep.Loaded(lighting.Package(POLICE))
+
+    def test_the_road_round_the_sedan_keeps_its_cover(self):
+        planned = start_tiles.plan(self.ld, set(self.ROAD + self.SEDAN))
+        for t in self.ROAD:
+            with self.subTest(tile=t):
+                self.assertTrue(self.ld.cover.get(t))          # low cover toward the sedan, as baked
+                self.assertNotIn(t, planned, planned.get(t))
 
 
 if __name__ == '__main__':
