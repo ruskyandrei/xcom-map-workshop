@@ -595,29 +595,42 @@ ROW_OF = """label => { const row = [...document.querySelectorAll('#missionsList 
 
 
 def cleanup_choices(page):
-    """The Bar's fog pod and vapour follow the mission, the preview switch and individual edits."""
+    """The Bar's fog pod and vapour follow the mission, View options' ghosts tick and individual edits: what the
+    mission takes out is not drawn, or drawn as ghosts (the pod faint and picked as a piece, the vapour a faint
+    marker with no likeness)."""
     state = page.evaluate('viewer.projectState()')
     visible = """() => {
       const actor = (roots, name) => [...roots.values()].find(r => r.userData.source.actor.endsWith('.' + name));
-      return [actor(viewer.roots, 'XComLevelActor_349').visible, actor(viewer.effectRoots, 'Emitter_21').userData.there];
+      const pod = actor(viewer.roots, 'XComLevelActor_349'), vapour = actor(viewer.effectRoots, 'Emitter_21');
+      let faint = false;
+      pod.traverse(part => { if (part.isMesh && part.material.transparent && part.material.opacity < 0.5 && !part.castShadow) faint = true; });
+      return [pod.visible, vapour.userData.there, pod.visible && faint, Boolean(vapour.userData.marker.userData.exaltGhost)];
     }"""
-    def expect(pod, vapour):
-        page.wait_for_function('want => JSON.stringify((' + visible + ')()) === JSON.stringify(want)', arg=[pod, vapour])
+    def expect(pod, vapour, pod_ghost=False, vapour_ghost=False):
+        page.wait_for_function('want => JSON.stringify((' + visible + ')()) === JSON.stringify(want)', arg=[pod, vapour, pod_ghost, vapour_ghost])
+    ghosts = lambda on: page.evaluate("""on => { const tick = document.getElementById('exaltGhosts');
+      if (tick.checked !== on) tick.click(); return !document.getElementById('exaltGhostsRow').hidden; }""", on)
+    assert not page.evaluate("document.getElementById('exaltGhosts').checked")
     expect(False, False)
     open_views(page)
+    assert page.locator('.cleanupSettings input').count() == 0     # (the tick is View options')
     page.locator('.cleanupSettings select').select_option('keep')
     expect(True, True)
     page.locator('.cleanupSettings select').select_option('game')
     expect(False, False)
-    page.locator('.cleanupSettings input').check()
+    # ghosts: the pod drawn faint, the vapour's marker a ghost with no likeness; the project unchanged
+    assert ghosts(True), 'the ghosts tick is hidden on a map with an EXALT mission'
+    assert 'drawn as ghosts' in hint_of(page), hint_of(page)
     page.mouse.move(700, 500)
     page.evaluate('viewer.setExaltShown(false)')
-    expect(True, True)
+    expect(True, False, True, True)
     assert page.evaluate('viewer.projectState()') == state
+    # a ghost is picked as a piece, and kept: solid again, its vapour with it
     page.evaluate("""viewer.select([...viewer.roots.values()].find(r =>
         r.userData.source.actor.endsWith('.XComLevelActor_349')).userData.source.id)""")
     page.locator('#cleanupPiece select').select_option('keep')
     page.locator('#mission').select_option('0')
+    expect(True, True)
     page.locator('#mission').select_option('kind:CovertOpsExtraction')
     expect(True, True)
     page.evaluate('viewer.setEffectsShown(true)')
@@ -625,10 +638,15 @@ def cleanup_choices(page):
     page.evaluate("""viewer.select([...viewer.effectRoots.values()].find(r =>
         r.userData.source.actor.endsWith('.Emitter_21')).userData.source.id)""")
     page.locator('#cleanupEffect select').select_option('remove')
-    expect(True, False)
+    # (its marker stays, a ghost, and stays picked)
+    expect(True, False, False, True)
+    assert page.evaluate("""[...viewer.effectRoots.values()].find(r => r.userData.source.actor.endsWith('.Emitter_21')).visible""")
     page.keyboard.press('Control+z')
     expect(True, True)
     page.keyboard.press('Control+z')
+    expect(True, False, True, True)
+    # the tick off: neither is drawn
+    assert ghosts(False)
     expect(False, False)
     assert page.evaluate('viewer.projectState()') == state
     page.evaluate('viewer.setExaltShown(true)')

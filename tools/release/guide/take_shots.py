@@ -2377,9 +2377,9 @@ class Shots:
 
     def exalt_cleanup(self):
         """The EXALT view on the Liquor Store's covert extraction with the Views list kept open on its EXALT cleanup: the
-        header's mission, Game rules, Show removed objects ticked and the count of what the mission removes; one of the
-        map's fog pods with its alien vapour, which the mission takes out, drawn for editing. Undone after (the tick
-        unticked, the view off)."""
+        header's mission, Game rules and the count of what the mission removes; one of the map's fog pods, which the
+        mission takes out, drawn as a ghost (View options' EXALT removals as ghosts ticked). Undone after (the tick
+        as it was, the view off)."""
         page = self.page
         self.open_map(LIQUOR)
         page.evaluate('viewer.setExaltShown(true)')
@@ -2391,17 +2391,17 @@ class Shots:
         page.wait_for_selector('#exaltFlyout .cleanupSettings')
         if page.locator('.cleanupSettings select').input_value() != 'game':
             raise SystemExit('%s\'s EXALT cleanup is not on Game rules' % LIQUOR)
-        page.locator('.cleanupSettings input').check()
+        ghosts = page.evaluate("document.getElementById('exaltGhosts').checked")
+        if not ghosts: page.evaluate("document.getElementById('exaltGhosts').click()")
         self.settle(3000)
         pod = page.evaluate("a => viewer.data.objects.find(o => o.actor === a).location", CLEANUP_POD)
         x, y = page.evaluate('p => viewer.screenOf(p)', [pod[0], pod[1], pod[2] + 60])
         marks = [dict(n=1, sel='#missionPick', side='bottom', gap=20),
                  dict(n=2, sel='.cleanupSettings select', side='right', gap=18),
-                 dict(n=3, sel='.cleanupSettings label.check', side='right', gap=18),
-                 dict(n=4, sel='.cleanupSettings .lightnote', side='right', gap=18),
-                 dict(n=5, rect=[x - 70, y - 90, 140, 150], side='right', gap=40, frame=True)]
+                 dict(n=3, sel='.cleanupSettings .lightnote', side='right', gap=18),
+                 dict(n=4, rect=[x - 70, y - 90, 140, 150], side='right', gap=40, frame=True)]
         self.shot('exalt-cleanup', marks, resize=0.75)
-        page.locator('.cleanupSettings input').uncheck()
+        if not ghosts: page.evaluate("document.getElementById('exaltGhosts').click()")
         self.close_views()
         page.evaluate('viewer.setExaltShown(false)')
         page.evaluate('on => { viewer.landingLayer.visible = on; }', zones)

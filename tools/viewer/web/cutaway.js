@@ -29,7 +29,7 @@ import { isStream } from './piece_records.js';
 import { patchesDropped } from './clear_parts.js';
 import { levelOff } from './patch_rules.js';
 
-export function createCutaway({ $, cleanupHidden, allBuildings, cutMaterials, editedKey, exaltPickedRoots, flashHint, gizmo, grid, helperMaterial,
+export function createCutaway({ $, cleanupGhostly, cleanupHidden, allBuildings, cutMaterials, editedKey, exaltPickedRoots, flashHint, gizmo, grid, helperMaterial,
                                 listingsNow, movedLandingActors, patchFill, patchLook, rayAt, refreshPickBox, segButton, select,
                                 slabTilesOf, touchShadows, viewport, world, zoneFootprint }) {
   const WHOLE_OVERHANG = 4 * TILE;    // four tiles
@@ -43,6 +43,19 @@ export function createCutaway({ $, cleanupHidden, allBuildings, cutMaterials, ed
                                                   transparent: Boolean(base.transparent), opacity: base.opacity ?? 1, side: base.side,
                                                   depthWrite: base.depthWrite });
       if (planes.length) { mat.clippingPlanes = planes; mat.clipShadows = true; }
+      cutMaterials.set(key, mat);
+    }
+    return cutMaterials.get(key);
+  }
+  // What an EXALT mission takes out, drawn as a ghost (View options' EXALT removals as ghosts): each material faint
+  // and flat, its cut-outs kept, writing no depth and casting no shadow, cut as the cutaway cuts it
+  const GHOST = 0xa9c4dc, GHOST_OPACITY = 0.2;
+  function ghostly(base, planes, cut) {
+    const key = `ghost:${base.uuid}:${cut}`;
+    if (!cutMaterials.has(key)) {
+      const mat = new THREE.MeshBasicMaterial({ color: GHOST, map: base.userData.program ? null : base.map ?? null, alphaTest: base.alphaTest ?? 0,
+                                                transparent: true, opacity: GHOST_OPACITY, side: base.side, depthWrite: false });
+      if (planes.length) mat.clippingPlanes = planes;
       cutMaterials.set(key, mat);
     }
     return cutMaterials.get(key);
@@ -63,7 +76,8 @@ export function createCutaway({ $, cleanupHidden, allBuildings, cutMaterials, ed
     // reaches more than WHOLE_OVERHANG past the area's sides: big ground and long walls stay cut there, so the outside
     // doesn't come back with them. (interiorPlanes: x min/max, then the height's two, then z min/max.)
     const focus=interior ? focusBounds(data) : null, heightPlanes=scenePlanes.slice(2, 4);
-    const removed = cleanupHidden();
+    // (what the header's EXALT mission takes out: not drawn, or drawn as ghosts)
+    const removed = cleanupHidden(), ghosts = cleanupGhostly();
     const actors=new Map();
     // (a Long War level the variant streams none of: every one with the map or its patch levels cleared, else one the
     // project switches off; drawn in no view: the patch levels plan, rule 5)
@@ -81,9 +95,10 @@ export function createCutaway({ $, cleanupHidden, allBuildings, cutMaterials, ed
       const helper = (obj.layer === 'inherited' || isStream(obj)) && shownStream && obj.hidden && obj.hiddenBy == null && !$('hideHelpers').checked;
       // a sky dome shows in the Game look only, uncut (A6), and the map's own not where the project's sky stands in its
       // place (T-S6: sun_wiring.js draws the chosen dome)
+      const gone = Boolean(removed?.has(obj.actor)) && !isStream(obj);
       root.visible = (!obj.hidden || helper) && (!obj.environment || ($('lighting').value === 'game' && !root.userData.skyReplaced))
         && !root.userData.deleted && shownStream
-        && !(removed?.has(obj.actor) && !isStream(obj))
+        && !(gone && !ghosts)
         && !offLevel(obj) && !(movedLanding?.has(obj.actor));
       // Pieces the user added always count as part of the playable scene, whatever their source's layer.
       // (the Patches view draws the picked level's parts whatever Hide patch helpers and the streams shown say, unless
@@ -124,11 +139,20 @@ export function createCutaway({ $, cleanupHidden, allBuildings, cutMaterials, ed
       if(Number.isFinite(height))planes.push(new THREE.Plane(new THREE.Vector3(0,-1,0),height));
       root.userData.clippingPlanes=planes;
       const actor=actors.get(obj.actor) || {visible:false,ceiling:-Infinity};
-      actor.visible ||= root.visible;if(root.visible)actor.ceiling=Math.max(actor.ceiling,height);
+      // (a ghost's saved floor tiles are not the mission's)
+      const stands = root.visible && !gone;
+      actor.visible ||= stands;if(stands)actor.ceiling=Math.max(actor.ceiling,height);
       actors.set(obj.actor,actor);
       root.traverse(part => {
         if (!part.isMesh || !part.userData.baseMaterial) return;
         const base = part.userData.baseMaterial, fill = look ? patchFill(look) : null;
+        // (a ghost casts no shadow; the part's own shadow is put back once it is drawn solid again)
+        if (gone && !fill) {
+          if (part.userData.shadowBeforeGhost === undefined) part.userData.shadowBeforeGhost = part.castShadow;
+          part.material = ghostly(base, planes, `${height}:${interior}:${whole}`); part.castShadow = false;
+          return;
+        }
+        if (part.userData.shadowBeforeGhost !== undefined) { part.castShadow = part.userData.shadowBeforeGhost; delete part.userData.shadowBeforeGhost; }
         if (fill) { part.material = fill; part.castShadow = false; }
         else if (helper) {part.material=helperMaterial;part.castShadow=false;}
         else if (look === 'dim') part.material = dimmed(base, planes, `${height}:${interior}:${whole}`);
@@ -146,7 +170,7 @@ export function createCutaway({ $, cleanupHidden, allBuildings, cutMaterials, ed
     // The tile grid follows the saved floors whose actors are shown: draw it again; and the Floor tiles overlay.
     floorActors=actors;setTileKey(null);
     drawFloorTiles();
-    if (removed?.size && gizmo.selection().some(r => !isStream(r.userData.source) && removed.has(r.userData.source?.actor))) select(null);
+    if (removed?.size && !ghosts && gizmo.selection().some(r => !isStream(r.userData.source) && removed.has(r.userData.source?.actor))) select(null);
     else if (selected) select(selected, false, true);
     const count=[...roots.values()].filter(r=>r.visible).length;
     $('status').textContent=`${count} visible pieces · ${data.counts.meshes} meshes · ${data.counts.textures} textures${loadErrorCount ? ` · ${loadErrorCount} display errors` : ''}`;

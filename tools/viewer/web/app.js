@@ -792,7 +792,7 @@ const { boxCandidates: spawnBoxCandidates, copyPicks, deletePicks, mirrorPicks, 
 // gone, and the piece panel's In EXALT missions row (registered with the hub's select-sections run). Before the
 // EXALT view, the Effects view and the cutaway, which are given its functions; as the page loads it only registers that
 // row, which the hub calls in its run's order.
-const { cleanupFlyout, cleanupHidden } = createCleanupWiring({ $, actorPose, flashHint, gizmo, headerMission, headerMissions,
+const { cleanupFlyout, cleanupGhostly, cleanupHidden } = createCleanupWiring({ $, actorPose, flashHint, gizmo, headerMission, headerMissions,
                                                               isLanding, pointOutside, sceneChanged });
 // The EXALT view (exalt_wiring.js; the EXALT missions plan and its stages plan): its switch and row, its list (what
 // the mission needs and its reinforcements' stages), the list's place modes, an added mission's parts drawn once
@@ -818,7 +818,7 @@ const { addedEffect, addedEffectOf, addEffectRoots, applyEffectRecord, buildEffe
         numberField, pickEffect, pickEffectAt, playWave, refreshEffects, removeEffectRoots,
         setEffectsShown, setEffectStays, setEffectValues, setLikeness, setNormalEffects, stepGhostLikenesses,
         stepLikenesses, stopWave } = createEffectsWiring({
-  $, cleanupHidden, actorPose, assetUrl, baseMatrix, camera, controls, effectTemplate, flashHint, gizmo, gltfLoader, isForeignTarget,
+  $, cleanupGhostly, cleanupHidden, actorPose, assetUrl, baseMatrix, camera, controls, effectTemplate, flashHint, gizmo, gltfLoader, isForeignTarget,
   ownerRoot, pointOutside, renderer, sceneChanged, setLightsShown, setPickedSpawn, setSpawnsShown, texture, track,
   viewport, world,
   // (made further down: called through, since they are not made yet while this runs)
@@ -1029,7 +1029,7 @@ $('playAreaToggle').onchange = e => { setPlayArea(e.target.checked); e.target.bl
 // the tile grid round the selection, the saved floor tiles overlay, and the Floor picker's buttons.
 const { cutaway, drawFloorTiles, floorOptions, floorTileSelect, floorTip, sceneViewOptions,
         updateTileGrid } = createCutaway({
-  $, cleanupHidden, allBuildings, cutMaterials, editedKey, flashHint, gizmo, grid, helperMaterial, listingsNow, movedLandingActors,
+  $, cleanupGhostly, cleanupHidden, allBuildings, cutMaterials, editedKey, flashHint, gizmo, grid, helperMaterial, listingsNow, movedLandingActors,
   exaltPickedRoots, patchFill, patchLook, rayAt, refreshPickBox, segButton, select, slabTilesOf, touchShadows, viewport, world,
   zoneFootprint });
 async function open() {

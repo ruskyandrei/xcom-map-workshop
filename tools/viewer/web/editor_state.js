@@ -120,10 +120,11 @@ export let changePicked = null;
 export function setChangePicked(next) { changePicked = next; }
 export let areaPicked = null;
 export function setAreaPicked(next) { areaPicked = next; }
-// A map's choices for both EXALT missions. Showing removed actors is a preview setting only.
-export let projectCleanup = null, revealCleanup = false;
+// A map's choices for both EXALT missions. What they take out is not drawn while one is the header's mission, or
+// drawn as faint ghosts (View options' tick, a setting of the view kept by the browser: exalt_cleanup_wiring.js).
+export let projectCleanup = null, cleanupGhosts = false;
 export function setProjectCleanup(value) { projectCleanup = value; }
-export function setRevealCleanup(value) { revealCleanup = value; }
+export function setCleanupGhosts(value) { cleanupGhosts = value; }
 // What the project does to Long War's patch levels (schema 19; the patch levels plan, Part D): its `patches` ({ level:
 // { off?, script?, skip? } }, project.js validPatches; null: every level as the map streams it), and its rework areas
 // placed, sized or deleted (a Map `${level}|${actor path}` -> { centre, radius } or { deleted: true }). The levels'

@@ -1,13 +1,15 @@
-// EXALT view preferences and the selected piece or effect's exception. Showing removed things is
-// temporary, so authors can leave the EXALT view and pick them in Normal or Effects.
+// EXALT view preferences and the selected piece or effect's exception. What an EXALT mission takes out is not
+// drawn while it is the header's mission; View options' tick draws it as faint ghosts instead, which are picked as
+// any piece (in the normal view) or effect (in the Effects view) to change their EXALT setting.
 import { partCleared } from './clear_parts.js';
 import { survivesClear } from './effects_rules.js';
-import { builderMode, clearedParts, data, effectRoots, projectCleanup, revealCleanup, roots, setProjectCleanup,
-         setRevealCleanup } from './editor_state.js';
+import { builderMode, cleanupGhosts, clearedParts, data, effectRoots, projectCleanup, roots, setCleanupGhosts,
+         setProjectCleanup } from './editor_state.js';
 import { onHub } from './edit_hub.js';
 import { exaltKind, kindKey, servesExalt } from './missions.js';
 import { canTag, cleanupTags, isPod, removedActors, tidyCleanup, vapour, withChoice } from './exalt_cleanup.js';
 import { plural, text } from './dom_words.js';
+import { recall, remember } from './storage.js';
 
 export function createCleanupWiring({ $, actorPose, flashHint, gizmo, headerMission, headerMissions, isLanding, pointOutside, sceneChanged }) {
   function editable(o) {
@@ -31,10 +33,13 @@ export function createCleanupWiring({ $, actorPose, flashHint, gizmo, headerMiss
     return [...actors.values()];
   }
 
+  // The actors the header's EXALT mission takes out (null with another mission, or none): not drawn, or drawn as
+  // ghosts (cleanupGhostly)
   function cleanupHidden() {
-    if (!data || builderMode || revealCleanup || !exaltKind(kindKey(headerMission()))) return null;
+    if (!data || builderMode || !exaltKind(kindKey(headerMission()))) return null;
     return removedActors(placed(), projectCleanup, cleanupTags(headerMission()?.streams));
   }
+  const cleanupGhostly = () => cleanupGhosts;
 
   function save(next) {
     const before = projectCleanup;
@@ -57,20 +62,27 @@ export function createCleanupWiring({ $, actorPose, flashHint, gizmo, headerMiss
     menu(section, 'EXALT cleanup', [['game', 'Game rules'], ['keep', 'Keep dressing']], mode,
          value => save(tidyCleanup({ ...projectCleanup, mode: value }))).title =
       'Use the game’s cleanup tags and remove nearby alien vapour, or keep the dressing. Individual choices take priority. Both EXALT missions share these settings. The landing is separate.';
-    const line = text(section, 'label', '', 'check');
-    const tick = text(line, 'input', '');
-    tick.type = 'checkbox'; tick.checked = revealCleanup;
-    line.append('Show removed objects');
-    tick.onchange = () => {
-      setRevealCleanup(tick.checked); sceneChanged();
-      if (revealCleanup) flashHint('Removed objects shown for editing · Pick a piece in Normal or an emitter in Effects to change its EXALT setting');
-    };
     const rows = placed(), gone = removedActors(rows, projectCleanup, cleanupTags(headerMission()?.streams));
     const count = test => rows.filter(row => gone.has(row.actor) && test(row)).length;
     const pods = count(isPod), effects = count(o => o.actorClass === 'Emitter');
     text(section, 'div', 'Removed · ' + [plural(pods, 'pod'), plural(effects, 'effect'),
-      plural(gone.size - pods - effects, 'other piece')].join(' · '), 'lightnote');
+      plural(gone.size - pods - effects, 'other piece')].join(' · '), 'lightnote').title =
+      'What the EXALT missions take out of the map. It is not drawn while one of them is the header’s mission; '
+      + 'View options’ EXALT removals as ghosts draws it faintly, to pick and keep';
   }
+
+  // View options' tick: what the header's EXALT mission takes out drawn as ghosts (kept by the browser), shown
+  // where the map has an EXALT mission
+  setCleanupGhosts(recall('workshop.exaltGhosts') === '1');
+  $('exaltGhosts').checked = cleanupGhosts;
+  $('exaltGhosts').onchange = e => {
+    setCleanupGhosts(e.target.checked); remember('workshop.exaltGhosts', cleanupGhosts ? '1' : '0');
+    e.target.blur(); sceneChanged();
+    if (cleanupGhosts && cleanupHidden()?.size) {
+      flashHint('What the mission removes is drawn as ghosts · Pick a piece in Normal or an emitter in Effects to change its EXALT setting');
+    }
+  };
+  const ghostsRow = () => { $('exaltGhostsRow').hidden = builderMode || !data || !servesExalt(headerMissions()); };
 
   function inspector(root) {
     const piece = $('cleanupPiece'), effect = $('cleanupEffect');
@@ -92,5 +104,7 @@ export function createCleanupWiring({ $, actorPose, flashHint, gizmo, headerMiss
 
   // (the piece panel's In EXALT missions row, for what is picked: edit_hub.js)
   onHub('select-sections', 'cleanup', root => inspector(root));
-  return { cleanupFlyout, cleanupHidden };
+  onHub('scene', 'cleanup', ghostsRow);
+  onHub('mission', 'cleanup', ghostsRow);
+  return { cleanupFlyout, cleanupGhostly, cleanupHidden };
 }

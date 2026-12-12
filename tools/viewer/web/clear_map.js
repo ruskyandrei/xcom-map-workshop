@@ -31,7 +31,7 @@ import { activeMapId, areaBindings, askedPick, builderMode, cleared, clearedPart
          landingActors, landingLines, landingZones, lightRoots, missionIndex, missionMoves, missionPickValue,
          playStatus, project, projectMissions, projectPicture, roots, setAreaBindings, setAskedPick, setClearedParts,
          setGroups, setLandingLines, setLandingRead, setLandingZones, setLastClearMs,
-         setLightsDirty, setMergedBuildings, setRevealCleanup, setEffectsDirty, setMissionIndex, setMissionPickValue, setPickedZone, setProjectMissions,
+         setLightsDirty, setMergedBuildings, setEffectsDirty, setMissionIndex, setMissionPickValue, setPickedZone, setProjectMissions,
          setProjectPicture, setStartingCache, setStreamSet, stage, startingCache, streamSet } from './editor_state.js';
 import { survivesClear } from './effects_rules.js';
 import { createMapPicture } from './map_picture.js';
@@ -645,7 +645,7 @@ export function createClearMap({ $, addEffectRoots, addLightRoots, addRoots, all
   function chooseMission(value) {
     const missions = data?.preview ? [] : data?.missions ?? [];
     const v = String(value ?? '0');
-    if (v !== missionPickValue) { setRevealCleanup(false); setEffectsDirty(true); }
+    if (v !== missionPickValue) setEffectsDirty(true);
     if (v.startsWith('kind:')) { setMissionPickValue(v); setMissionIndex(-1); setStreamSet(new Set()); return; }
     const index = Number(v);
     setMissionIndex(Number.isInteger(index) && missions[index] ? index : 0);

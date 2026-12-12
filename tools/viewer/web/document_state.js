@@ -21,7 +21,7 @@ import { areaBindings, builder, builderMode, clearedParts, copySerial, data, eff
          missionMoves, patchAreas, projectAtmosphere, projectBackgroundSound, projectPatches, projectCleanup, projectSun, projectSkyranger, projectDiagonal, projectMapInfo, projectMissions,
          projectPicture, projectSpawnRules, roots,
          setClearedParts, setCopySerial, setDiagonalCarriedOver, setGroups, setLandingZones,
-         setLiveCache, setLoadErrorCount, setMergedBuildings, setPatchAreas, setProjectAtmosphere, setProjectBackgroundSound, setProjectPatches, setProjectCleanup, setRevealCleanup, setProjectSun,
+         setLiveCache, setLoadErrorCount, setMergedBuildings, setPatchAreas, setProjectAtmosphere, setProjectBackgroundSound, setProjectPatches, setProjectCleanup, setProjectSun,
          setProjectSkyranger, setProjectDiagonal, setProjectMapInfo,
          setProjectMissions, setProjectPicture, setProjectSpawnRules, stage, volumeRoots } from './editor_state.js';
 import { handFromSaved, savedDiagonal } from './diagonal_marks.js';
@@ -340,7 +340,7 @@ export function createDocumentState({ $, actorPose, addedEffectOf, addedLightOf,
     setProjectPicture(null);
     setProjectSpawnRules(null); syncSpawnRule();
     setMissionMoves(new Map());
-    setProjectPatches(null); setProjectCleanup(null); setRevealCleanup(false); setPatchAreas(new Map());
+    setProjectPatches(null); setProjectCleanup(null); setPatchAreas(new Map());
     setStage(null);
     setBuildings([]);
     clearedChanged();

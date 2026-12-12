@@ -42,7 +42,7 @@ import { follow, landingUnmoved, unheldActors, yawOf } from './spawns.js';
 import { recall, remember } from './storage.js';
 import { plural, short, text } from './dom_words.js';
 
-export function createEffectsWiring({ $, cleanupHidden, actorPose, allBuildings, assetUrl, baseMatrix, camera, carried, controls, effectTemplate,
+export function createEffectsWiring({ $, cleanupGhostly, cleanupHidden, actorPose, allBuildings, assetUrl, baseMatrix, camera, carried, controls, effectTemplate,
                                      flashHint, gizmo, gltfLoader, isForeignTarget, lightButton, ownerRoot,
                                      pointOutside, renderer, sceneChanged, select, setLightsShown, setPickedSpawn,
                                      setSpawnsShown, setVolumesShown, setZonesShown, skyrangerShifts = () => new Map(), stopPickBox, texture, track,
@@ -188,7 +188,8 @@ export function createEffectsWiring({ $, cleanupHidden, actorPose, allBuildings,
     const picks = new Set(gizmo.picks().ids);
     for (const m of effectMarkers) {
       const o = m.userData.record;
-      paintEffectMarker(m, { picked: !m.userData.derived && picks.has(o.id), dim: m.userData.derived || isStream(o) || Boolean(effectViewOnly(o, 'move') && effectViewOnly(o, 'copy')) });
+      paintEffectMarker(m, { picked: !m.userData.derived && picks.has(o.id), ghost: Boolean(m.userData.exaltGhost),
+                             dim: m.userData.derived || isStream(o) || Boolean(effectViewOnly(o, 'move') && effectViewOnly(o, 'copy')) });
     }
   }
   // What is drawn now: each root shown or not (its kind ticked, not deleted or taken by its piece's delete, its stream's
@@ -197,7 +198,9 @@ export function createEffectsWiring({ $, cleanupHidden, actorPose, allBuildings,
     setEffectsDirty(false); setPickCentres(null);
     if (!effectsAvailable()) { setEffectMarkers([]); effectLayer.visible = false; refreshLikenesses(); return; }
     deriveEffects();
-    const shown = effectsShown(), removed = cleanupHidden();
+    // (what the header's EXALT mission takes out: no marker and no likeness, or a ghost of a marker to pick, with
+    // View options' EXALT removals as ghosts)
+    const shown = effectsShown(), removed = cleanupHidden(), ghosts = cleanupGhostly();
     effectLayer.visible = shown;
     // Interior shows what stands in the play area (view basis, as playableBounds)
     const play = $('scenery').value === 'interior' ? data.playableBounds : null;
@@ -207,13 +210,15 @@ export function createEffectsWiring({ $, cleanupHidden, actorPose, allBuildings,
       const o = root.userData.source;
       at.setFromMatrixPosition(root.matrix);
       // (the Build will have it, and the view shows where it stands: what its likeness needs too)
-      root.userData.there = !root.userData.deleted && !root.userData.derivedGone
-        && !(removed?.has(o.actor) && !isStream(o))
+      const gone = Boolean(removed?.has(o.actor)) && !isStream(o);
+      const stands = !root.userData.deleted && !root.userData.derivedGone
         && (!isStream(o) || streamSet.has(o.stream))
         && (Boolean(o.added) || survivesClear(o, { cleared: partCleared(clearedParts, 'effects'), outside: (x, y) => pointOutside(x, y, 'effects'),
                                                    carrierMoved: root.userData.carrierMoved, moved: Boolean(root.userData.edit) }))
         && inAnyPlay(at);
-      root.visible = shown && effectFilters[o.kind] !== false && root.userData.there;
+      root.userData.there = stands && !gone;
+      root.userData.marker.userData.exaltGhost = stands && gone && ghosts;
+      root.visible = shown && effectFilters[o.kind] !== false && (root.userData.there || root.userData.marker.userData.exaltGhost);
       if (root.visible) effectMarkers.push(root.userData.marker);
     }
     for (const m of derivedEffects.children) {

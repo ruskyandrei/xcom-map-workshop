@@ -73,13 +73,13 @@ export function makeEffectMarker(record) {
 }
 
 /** A marker's look: brighter and larger while picked; greyed for a streamed level's (view only) or a copy the Build
- *  makes with a piece (`derived`). */
-export function paintEffectMarker(sprite, { picked = false, dim = false } = {}) {
+ *  makes with a piece (`derived`); faint for one the header's EXALT mission takes out (`ghost`). */
+export function paintEffectMarker(sprite, { picked = false, dim = false, ghost = false } = {}) {
   const c = sprite.userData.colour.clone();
-  if (dim) c.lerp(DIM, 0.55);
+  if (dim || ghost) c.lerp(DIM, 0.55);
   if (picked) c.lerp(PICKED, 0.5);
   sprite.material.color.copy(c);
-  sprite.material.opacity = dim && !picked ? 0.7 : 1;
+  sprite.material.opacity = ghost ? (picked ? 0.7 : 0.3) : dim && !picked ? 0.7 : 1;
   sprite.scale.setScalar(picked ? PICKED_SIZE : SIZE);
 }
 

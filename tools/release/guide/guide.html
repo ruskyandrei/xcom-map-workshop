@@ -926,6 +926,9 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
     <li data-n="16"><b>Performance stats:</b> a line of counts (pieces, triangles, draw calls).</li>
   </ol>
 </div>
+<p>Above Wireframe, on a map with an EXALT mission: <b class="ui">EXALT removals as ghosts</b>, which draws what
+  the header's EXALT mission takes out of the map as faint ghosts instead of not at all
+  (<a href="#exalt-removals">more</a>).</p>
 <p>Above Play area, on a whole map: <b class="ui">Ground grid</b> (<a href="#clearmap">more</a>). The landing
   zones are shown or hidden by the Normal view's <a href="#normal-view">Landing zones</a> switch. The Lights view's own switches, <b class="ui">Area lights</b> (their markers) and
   <b class="ui">Outline the pieces a light reaches</b>, are under its row in the <a href="#views">Views list</a>:
@@ -3103,7 +3106,7 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
   the operative's point, the reinforcement points and the evac. While it is on, only they are picked. The mission's
   pods stay in the <a href="#spawns">Spawns view</a>, and the mission lands at a
   <a href="#level-landing">landing zone ticked for it</a>.</p>
-<h4>What disappears in EXALT missions</h4>
+<h4 id="exalt-removals">What disappears in EXALT missions</h4>
 <p>Pick <b>Data recovery</b> or <b>Covert extraction</b> in the header to see the map without the pieces and
   effects that EXALT removes. Switch back to <b>Abduction</b> to compare. All three can use one map file.</p>
 <p>In the EXALT view, <b class="ui">EXALT cleanup</b> starts on <b>Game rules</b> for new projects. The game
@@ -3112,27 +3115,27 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
   settings. <b>Keep dressing</b> protects the tagged scenery. Older projects that added an EXALT mission start
   on Keep dressing, so switch to Game rules to use the cleanup on those maps. The landing is handled separately.</p>
 <ol>
-  <li>Tick <b class="ui">Show removed objects</b> in the EXALT view to see them while editing. This preview
-    setting lasts until you switch missions or close the map.</li>
-  <li>Return to <b>Normal</b> to pick a piece or use <b>Effects</b> to pick a particle effect.</li>
+  <li>Tick <b class="ui">EXALT removals as ghosts</b> in <a href="#viewoptions">View options</a> to draw what the
+    mission removes as faint ghosts. Your browser remembers the tick.</li>
+  <li>Pick a ghost in <b>Normal</b>, or a removed effect's faint marker in <b>Effects</b>.</li>
   <li>Set <b class="ui">In EXALT missions</b> to <b>Keep</b> or <b>Remove</b>. This changes that actor on
     both EXALT missions. <b>Auto</b> follows the map setting. Vapour follows its pod unless you give the
-    emitter its own choice. Untick Show removed objects to see the result.</li>
+    emitter its own choice. A kept piece is drawn solid again. Untick the option to see the map as the mission
+    has it.</li>
 </ol>
 <figure class="zoom">
-  <img src="shots/exalt-cleanup.webp" width="1080" height="675" alt="The EXALT view on the Liquor Store's covert extraction, the Views list open on its EXALT cleanup: Game rules, Show removed objects ticked, Removed 2 pods, 33 effects and 27 other pieces, and a fog pod with its green alien vapour in the car park, drawn for editing">
-  <figcaption>The Liquor Store's covert extraction with Show removed objects ticked: one of the fog pods the mission
-    takes out, with its alien vapour.</figcaption>
+  <img src="shots/exalt-cleanup.webp" width="1080" height="675" alt="The EXALT view on the Liquor Store's covert extraction, the Views list open on its EXALT cleanup: Game rules, Removed 2 pods, 33 effects and 27 other pieces, and a fog pod in the car park drawn as a faint ghost">
+  <figcaption>The Liquor Store's covert extraction with EXALT removals as ghosts ticked: one of the fog pods the
+    mission takes out, drawn as a ghost.</figcaption>
 </figure>
 <ol class="legend">
   <li data-n="1"><b>The header's mission</b>: a data recovery or a covert extraction shows the map as that mission
     leaves it.</li>
   <li data-n="2"><b class="ui">EXALT cleanup</b>: <b>Game rules</b> or <b>Keep dressing</b>, for both EXALT
     missions.</li>
-  <li data-n="3"><b class="ui">Show removed objects</b>: draws what the mission takes out, so you can pick it.</li>
-  <li data-n="4"><b>What the mission removes</b>, counted: pods, effects and other pieces.</li>
-  <li data-n="5"><b>A fog pod</b> the mission takes out, drawn while Show removed objects is ticked, with the alien
-    vapour that goes with it.</li>
+  <li data-n="3"><b>What the mission removes</b>, counted: pods, effects and other pieces.</li>
+  <li data-n="4"><b>A fog pod</b> the mission takes out, a ghost while EXALT removals as ghosts is ticked. Its
+    alien vapour goes with it: a faint marker in the Effects view.</li>
 </ol>
 <p>The count covers pieces and effects in the editor. The game also handles tags on objects such as decals.
   Check movement, cover and lighting in the game after removing solid objects. The missions share the map's

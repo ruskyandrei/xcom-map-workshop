@@ -65,6 +65,7 @@ export const RUNS = {
                      // from where it stands
     'diagonal',      // diagonal_wiring.js: the diagonal cover marks (a mark follows its piece) and the view's panel
     'baked-light',   // app.js: the baked light (baked_light.js): pieces added or put back lit live or by their lightmaps
+    'cleanup',       // exalt_cleanup_wiring.js: View options' ghosts tick, shown where the map has an EXALT mission
   ],
   // The project's landing zones changed or were read (clear_map.js: the install's landing lines read as a map opens,
   // a clear done or undone; delete_reset.js: Reset all done or undone, after the cleared run).
@@ -116,6 +117,7 @@ export const RUNS = {
     'cutaway',       // cutaway.js: the streams shown
     'exalt',         // exalt_wiring.js: the EXALT view's row (the header's missions changed with the project's)
     'patches',       // patches_wiring.js: the Patches view's row and list (the header's mission streams other levels)
+    'cleanup',       // exalt_cleanup_wiring.js: View options' ghosts tick (the header's missions changed)
   ],
   // The snap setting changed (navigation.js's setSnapMode, given the selected piece's root).
   snap: [
