@@ -298,7 +298,7 @@ class StoreTests(unittest.TestCase):
     def test_exalt_cleanup_round_trip_and_validation(self):
         cases = json.loads(Path(__file__).with_name('exalt_cleanup_cases.json').read_bytes())
         rev = 0
-        for value, _ in cases['cases']:
+        for value, _ in (case for case_set in cases['sets'] for case in case_set['cases']):
             self.store.save(ID, document(exaltCleanup=value), rev)
             saved = self.store.load(ID)
             self.assertEqual(saved.get('exaltCleanup'), value)
