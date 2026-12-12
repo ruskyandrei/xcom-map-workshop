@@ -3243,11 +3243,13 @@ def check_library_effects(browser, url):
     page.mouse.move(900, 500)
     page.wait_for_function('viewer.likenessPane().hidden')
     page.evaluate("document.getElementById('libAllList').scrollTop = 0")
-    # (sounds keep their marker: no likeness, no pane)
+    # (sounds keep their marker: no likeness, no pane. The Sounds kinds list the effects that play a sound too, since
+    # effects that play a sound are listed under Sounds (58c38c2b), and those keep their likeness: a sound's rows asked)
     page.locator('#libAllKind').select_option('sounds')
-    page.wait_for_function("document.querySelector('#libAllList .libitem canvas')?.dataset.drawn")
-    assert page.evaluate("![...document.querySelectorAll('#libAllList .libitem canvas')].some(c => c.dataset.likeness)")
-    first = page.locator('#libAllList .libitem').first
+    sound_rows = "[...document.querySelectorAll('#libAllList .libitem')].filter(r => viewer.library.entry(r.dataset.key)?.effect === 'sound')"
+    page.wait_for_function(f"{sound_rows}.length > 0 && {sound_rows}.every(r => r.querySelector('canvas').dataset.drawn)")
+    assert page.evaluate(f"!{sound_rows}.some(r => r.querySelector('canvas').dataset.likeness)")
+    first = page.locator(f'#libAllList .libitem[data-key="{page.evaluate(f"{sound_rows}[0].dataset.key")}"]')
     first.hover()
     # (a row whose likeness the pane is to show takes the row's tip at once, on the pointer's arrival, the pane coming
     # after: a sound's row has taken none)
