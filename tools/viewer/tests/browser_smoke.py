@@ -2974,10 +2974,12 @@ def check_library_all(browser, url):
     effect_kinds = "id => [...document.getElementById(id).options].filter(o => /^(effects|sounds|fx:|snd:)/.test(o.value)).length"
     assert page.evaluate(kinds, 'libAllKind')[:len(page.evaluate(kinds, 'libKind'))] == page.evaluate(kinds, 'libKind')
     assert page.evaluate(effect_kinds, 'libAllKind') > 2 and page.evaluate(effect_kinds, 'libKind') == 0
+    # (the made pieces of This map's kinds, the same in All maps: Invisible's cover block, floor and, since the invisible
+    # ladders plan's L3, ladder; the lights)
     for kind in ('Invisible', 'lights'):
         page.locator('#libAllKind').select_option(kind)
-        assert page.locator('#libAllList .libitem strong').all_inner_texts() == page.evaluate(
-            "kind => viewer.pieces.entries().filter(e => kind === 'lights' ? e.light : e.cover).map(e => e.name).sort()", kind)
+        want = page.evaluate("kind => viewer.pieces.entries().filter(e => kind === 'lights' ? e.light : e.kind === kind).map(e => e.name).sort()", kind)
+        assert want and page.locator('#libAllList .libitem strong').all_inner_texts() == want, (kind, want)
     if page.evaluate('viewer.library.entries().some(e => e.floor && e.placeable)'):
         page.locator('#libAllKind').select_option('floors')
         assert page.evaluate('viewer.library.shown().length > 0 && viewer.library.shown().every(e => e.floor)')
