@@ -1910,6 +1910,9 @@ def check_clear_map(page):
         page.evaluate('id => viewer.pickZone(id)', marked[0])
         page.locator('#landingEw').click()           # (the last mark stays: a list with none goes by order)
         assert page.locator('#landingEw').is_checked() and 'tick Plain EW on the zone it should land at' in page.locator('#projectBanner').inner_text()
+        # (closed, as a user would: the banner stays eight seconds, over the view's top, where the later checks press)
+        page.locator('#projectBanner .close').click()
+        assert page.locator('#projectBanner').is_hidden()
     page.evaluate('id => viewer.pickZone(id)', z0['id'])
     lwr = page.locator('#landingLwr').is_checked()
     page.locator('#landingLwr').click()
@@ -2249,9 +2252,17 @@ def check_time_of_day(page):
     # the marker is off the view)
     page.evaluate('viewer.setLightsShown(true); viewer.frame()')
     page.wait_for_function('viewer.timeOfDay().marker !== null', timeout=5000)
+    # (a frame drawn first: the marker drawn while the window was open stands where the framing had the sun before, until
+    # the next frame places it)
+    page.evaluate('() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))')
     point, size = page.evaluate('viewer.timeOfDay().markerAt'), page.viewport_size
     assert point, 'the marker is behind the camera'
     assert 0 <= point[0] < size['width'] and 0 <= point[1] < size['height'], f'the marker is off the view at {point}'
+    # (the press must reach the view: a banner or panel over the marker takes it, as clear-map's eight-second banner did
+    # on a run fast enough to come here within those seconds)
+    over = page.evaluate("([x, y]) => { const e = document.elementFromPoint(x, y); return e === viewer.renderer.domElement ? null "
+                         ": e ? e.id || e.className || e.tagName : 'nothing'; }", point)
+    assert over is None, f'the marker at {point} is under {over}, not the view'
     page.mouse.move(*point); page.mouse.down()
     page.mouse.move(point[0] + 60, point[1] + 120, steps=6)
     assert page.evaluate('viewer.timeOfDay().dragging')
