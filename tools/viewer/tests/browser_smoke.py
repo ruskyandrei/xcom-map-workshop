@@ -3222,13 +3222,20 @@ def check_library_effects(browser, url):
     # (the cause, whatever a browser then does about the hover: every row was taken out and put back each time the list
     # was drawn again; a scroll that keeps the rows in view now leaves them where they are, so the browser keeps the
     # pointer's hover on its row. This browser gives the row put back its mouseleave; the app's and others don't)
+    # (the list settled first: no picture being read. A read puts the busy row up under the list, which makes the list
+    # shorter and drops the farthest of the rows kept past its foot until the read is done; the scroll to 400 above
+    # left reads going on a fresh cache, whose server keeps no pictures yet)
+    page.wait_for_function("!viewer.library.busy() && document.querySelector('#libAll .busyrow').hidden"
+                           " && [...document.querySelectorAll('#libAllList .libitem canvas')].every(c => c.dataset.drawn)", timeout=120000)
+    height = page.evaluate("document.getElementById('libAllList').clientHeight")
     page.evaluate("""() => { window.__rowsOut = []; window.__rowsWatch = new MutationObserver(ms => { for (const m of ms)
       for (const n of m.removedNodes) window.__rowsOut.push(n.dataset?.key ?? null); });
       window.__rowsWatch.observe(document.querySelector('#libAllList .libwindow'), { childList: true }); }""")
     page.evaluate("document.getElementById('libAllList').scrollTop = 8")
     page.wait_for_timeout(300)
     rows_out = page.evaluate('window.__rowsWatch.disconnect(), window.__rowsOut')
-    assert rows_out == [], rows_out
+    now = page.evaluate("document.getElementById('libAllList').clientHeight")
+    assert rows_out == [], (rows_out, 'the list resized meanwhile' if now != height else 'the scroll took them out')
     page.evaluate("document.getElementById('libAllList').scrollTop = 0")
     row.hover(); page.mouse.wheel(0, 400)                  # (well within the 300 ms the pane waits)
     page.wait_for_timeout(2000)
