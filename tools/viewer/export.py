@@ -1,5 +1,6 @@
 """Export an original EW map into an external, disposable viewer cache."""
 import hashlib
+import io
 import json
 from pathlib import Path
 import sys
@@ -12,7 +13,8 @@ import struct
 import tempfile
 import zlib
 from package import Package, FormatError
-from mesh import read_mesh, write_glb
+import atomic_files
+from mesh import glb_bytes, read_mesh
 import material_programs
 import atmosphere as atmosphere_records
 import baked_light
@@ -300,12 +302,16 @@ def area_lights(p, objects, lights, meshes, materials, warn):
 
 
 class Exporter:
-    def __init__(self, package, folder,namespace='',progress=None,base=None,digest=None,programs=None,lightmaps=None):
+    def __init__(self, package, folder,namespace='',progress=None,base=None,digest=None,programs=None,lightmaps=None,
+                 shared_folder=False):
         """progress(done, total): called as the pieces are read (the export's slow part). base: the map's own
         Exporter, for a package streamed into it (its stub and imported materials are the map's). lightmaps: whether
         each piece's baked light is written (export 44: the map's export and its streams; never a piece of another
-        map's, which is lit where it is put); a stream follows its map."""
+        map's, which is lit where it is put); a stream follows its map. shared_folder: `folder` is one every export
+        of the package fills with the same files while they may be read (a donor map's library pieces): a file there
+        is kept as it is and one written is written whole (put)."""
         self.p, self.folder = package, folder
+        self.shared_folder = shared_folder
         self.base = base
         self.lightmaps = lightmaps if lightmaps is not None else bool(getattr(base, 'lightmaps', False))
         self._dominant = ...        # the dominant light's LightGuid (baked_light.dominant_guid), read once
@@ -367,6 +373,13 @@ class Exporter:
                                                                     effects_draw.RULES, self.warn), None)
         return found
 
+    def put(self, name, make):
+        """The file `name` of the export's folder given make()'s bytes; in a shared folder (a donor map's library
+        pieces) kept as it is when it is there, else written whole (atomic_files.write_once): written again in place,
+        a file the page was reading for a piece already given could be read cut short."""
+        if self.shared_folder: atomic_files.write_once(self.folder / name, make)
+        else: (self.folder / name).write_bytes(make())
+
     def static_mesh(self, mi, what):
         """The key of a whole static mesh written as the export keeps a piece's (mesh-<key>.glb and its record in
         `meshes`, once), or None where it doesn't read (a warning: `what` not read)."""
@@ -375,7 +388,7 @@ class Exporter:
         if mesh_key not in self.meshes:
             try:
                 mesh = read_mesh(p, mi)
-                write_glb(mesh, self.folder / f"mesh-{mesh_key}.glb")
+                self.put(f"mesh-{mesh_key}.glb", lambda: glb_bytes(mesh))
             except UNREADABLE as error:
                 self.warn(p.name(mi), f'{what} not read: {error}')
                 return None
@@ -477,7 +490,7 @@ class Exporter:
         if key not in self.textures:
             self.textures[key] = None
             try:
-                info = export_texture(self.p, index, self.folder / f"texture-{key}.png", self.texture_container)
+                info = export_texture(self.p, index, self.folder / f"texture-{key}.png", self.texture_container, keep=self.shared_folder)
                 info["url"] = info.pop("output")
                 self.textures[key] = info
             except UNREADABLE as error:
@@ -702,9 +715,13 @@ class Exporter:
         key = f'{source}-{channel}'
         if key not in self.textures:
             filename = f'texture-{key}.png'
-            with Image.open(self.folder / self.textures[source]['url']) as image:
-                pixels = image.convert('RGB') if channel == 'RGB' else image.getchannel(channel).convert('RGB')
-                pixels.save(self.folder / filename)
+            def png():
+                with Image.open(self.folder / self.textures[source]['url']) as image:
+                    pixels = image.convert('RGB') if channel == 'RGB' else image.getchannel(channel).convert('RGB')
+                    buffer = io.BytesIO()
+                    pixels.save(buffer, 'PNG')
+                    return buffer.getvalue()
+            self.put(filename, png)
             kept = {k: v for k, v in self.textures[source].items() if k not in ('container', 'levels')}   # a PNG
             self.textures[key] = dict(kept, url=filename, derivedFrom=source,
                                       channel=channel, srgb=self.textures[source]['srgb'] if channel == 'RGB' else False)
@@ -743,7 +760,7 @@ class Exporter:
                         if enabled: indices.extend(mesh["indices"][first:first+triangles*3])
                     sections.append({**s, "first": start, "count": len(indices)-start})
                 mesh["indices"], mesh["sections"] = indices, sections
-            write_glb(mesh, self.folder / f"mesh-{mesh_key}.glb")
+            self.put(f"mesh-{mesh_key}.glb", lambda: glb_bytes(mesh))
             self.meshes[mesh_key] = dict(name=p.name(mi), url=f"mesh-{mesh_key}.glb",
                 vertices=len(mesh["positions"])//3, triangles=len(mesh["indices"])//3,
                 sections=mesh["sections"], bounds=mesh["bounds"], fragmentMask=mask,
@@ -758,7 +775,7 @@ class Exporter:
             colours = material_programs.painted_colours(p, component, mesh['vertices'])
             if colours:
                 paint = f"paint-{self.prefix}{actor}-{component}.bin"
-                (self.folder / paint).write_bytes(colours)
+                self.put(paint, lambda: colours)
         material_refs = p.refs(p.effective(component, "Materials"))
         mats = []
         for s in mesh["sections"]:

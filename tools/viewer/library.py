@@ -105,7 +105,9 @@ PIECE_VERSION = 15      # 8: recipe identity for each member of a piece or assem
 # 2026: most exporter changes are about maps, and each had every piece read again). So raise PIECE_VERSION for any
 # change to what a piece carries: its record's fields, or the meshes, materials or textures the exporter writes for it
 # (export.py's version notes say so too); tests/test_piece_version.py fails when a sample piece's export changes and it
-# was not raised.
+# was not raised. A file written into that folder is kept as it is from then on (Exporter's shared_folder), so a
+# change to the bytes written under a name there, an effect drawing's or a material's textures and meshes too, shows
+# only in a new folder: raise PIECE_VERSION with it.
 # The exporter whose folders (<sha16>-v<exporter>, the naming until then) hold a piece version's records and files as
 # they are: such a folder is taken as that version's where its own is not there yet, rather than read again.
 ADOPTED_EXPORT = {12: 42}
@@ -1230,7 +1232,7 @@ def _make_piece(cache, actor, shared, path, digest, generation, folder, record):
     if index is None:
         raise ProjectError(404, '%s has no piece called %s.' % (path.stem, actor), code='piece-missing')
     folder.mkdir(parents=True, exist_ok=True)
-    exporter = Exporter(p, folder, namespace='lib-' + path.stem, programs=programs(cache, shared))
+    exporter = Exporter(p, folder, namespace='lib-' + path.stem, programs=programs(cache, shared), shared_folder=True)
     # an assembly's part gives the whole assembly: every part's components, with the links the page and the compiler
     # keep them together by (prefab, partner, what the glass's columns break)
     try:
@@ -1374,7 +1376,7 @@ def _make_model(cache, shared, path, digest, generation, folder, record, name, m
     if not index or p.cls(index) != 'StaticMesh':
         raise ProjectError(422, '%s has no mesh called %s.' % (path.stem, mesh), code='model-unreadable')
     folder.mkdir(parents=True, exist_ok=True)
-    exporter = Exporter(p, folder, namespace='lib-' + path.stem, programs=programs(cache, shared))
+    exporter = Exporter(p, folder, namespace='lib-' + path.stem, programs=programs(cache, shared), shared_folder=True)
     key = exporter.static_mesh(index, 'Model')
     if key is None:
         raise ProjectError(422, 'The mesh %s of %s could not be read.' % (mesh, path.stem), code='model-unreadable')
@@ -1474,7 +1476,7 @@ def _make_material(cache, shared, path, folder, name, record):
     out = dict(version=MATERIAL_VERSION, exporterVersion=EXPORT_VERSION, name=name, key=None, materials={}, textures={})
     if index and index > 0 and _is_material(p.cls(index)):
         folder.mkdir(parents=True, exist_ok=True)
-        exporter = Exporter(p, folder, namespace='lib-' + path.stem, programs=programs(cache, shared))
+        exporter = Exporter(p, folder, namespace='lib-' + path.stem, programs=programs(cache, shared), shared_folder=True)
         try:
             key = exporter.material(index)
         except (ValueError, OSError, KeyError, struct.error) as error:
@@ -1565,7 +1567,7 @@ def effect_draw(cache, game, package, system, shared=None):
         defaults = shared['effect_defaults'][str(path)] = effects_metadata.Defaults(p)
     with donor_lock(cache, path.stem):      # its textures and meshes go into the donor's piece folder
         folder.mkdir(parents=True, exist_ok=True)
-        exporter = Exporter(p, folder, namespace='lib-' + path.stem, programs=programs(cache, shared))
+        exporter = Exporter(p, folder, namespace='lib-' + path.stem, programs=programs(cache, shared), shared_folder=True)
         drawn = copy.deepcopy(system)
         effects_draw.attach(p, defaults, {'one': drawn}, exporter, compiled_textures, effects_draw.RULES, exporter.warn)
         out = dict(version=effects_draw.DRAW_VERSION, system=drawn, base='/cache-library/%s/%s/' % (path.stem, generation),

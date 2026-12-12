@@ -11,6 +11,7 @@ import struct
 import zlib
 from PIL import Image
 from package import FormatError, cache_file      # package puts tools/upk on the path: decomp, lzo1x
+import atomic_files
 from mesh import bulk
 import decomp
 import lzo1x
@@ -81,10 +82,24 @@ def _mip_data(p, index, mip, cache_name):
     return decompress_payload(data, mip["flags"]), cache_path, source_hash
 
 
-def export_texture(p, index, out, container="png"):
+def _png(image):
+    buffer = io.BytesIO()
+    image.save(buffer, "PNG")
+    return buffer.getvalue()
+
+
+def _write(out, make, keep):
+    """`out` given make()'s bytes; with `keep`, as atomic_files.write_once writes a shared folder's file."""
+    if keep: atomic_files.write_once(out, make)
+    else: out.write_bytes(make())
+
+
+def export_texture(p, index, out, container="png", keep=False):
     """Writes texture `index` beside `out` and gives its record. `container` "auto" writes a block-compressed
     texture as `out` with the suffix .dds (every live mip from the largest down, as long as each halves the one
-    before), anything else as a PNG of the largest mip; "png" writes the PNG whatever the format."""
+    before), anything else as a PNG of the largest mip; "png" writes the PNG whatever the format. `keep`: a file
+    already where it would go is kept, and one written is written whole (atomic_files.write_once: a library piece's
+    folder, which each piece of its donor fills with the same files while the page may be reading them)."""
     r = p.native(index)
     bulk(r)  # source art
     mips = []
@@ -120,7 +135,9 @@ def export_texture(p, index, out, container="png"):
                 pw, ph = m["width"], m["height"]
             levels = len(chain)
             out = out.with_suffix(".dds")
-            out.write_bytes(dds_header(w, h, fourcc, len(data), levels) + b"".join(chain))
+            _write(out, lambda: dds_header(w, h, fourcc, len(data), levels) + b"".join(chain), keep)
+        elif keep:
+            _write(out, lambda: _png(Image.open(io.BytesIO(dds_header(w, h, fourcc, len(data)) + data)).convert("RGBA")), keep)
         else:
             image = Image.open(io.BytesIO(dds_header(w, h, fourcc, len(data)) + data)).convert("RGBA")
             image.save(out)
@@ -129,7 +146,8 @@ def export_texture(p, index, out, container="png"):
         elif fmt == "PF_G8": image = Image.frombytes("L", (w, h), data).convert("RGBA")
         else: raise FormatError(f"Unsupported pixel format {fmt}")
         out = out.with_suffix(".png")
-        image.save(out)
+        if keep: _write(out, lambda: _png(image), keep)
+        else: image.save(out)
     info = dict(name=p.name(index), format=fmt, width=w, height=h,
                 srgb=p.effective(index, "SRGB", True), compression=p.effective(index, "CompressionSettings"),
                 cache=cache_path.name if cache_path else None, offset=mip["offset"], bytes=mip["size"],

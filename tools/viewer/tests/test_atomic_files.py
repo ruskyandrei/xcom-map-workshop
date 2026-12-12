@@ -125,6 +125,18 @@ class Replace(unittest.TestCase):
             atomic_files.write_bytes(self.root / 'gone' / 'kept.json', b'new')
         self.assertEqual((self.path.read_bytes(), self.files()), (b'old', ['kept.json']))
 
+    def test_once_keeps_a_file_there_and_writes_a_missing_one_whole(self):
+        # (a donor map's library pieces: a file another piece wrote stays as it is, not written again while the page
+        # may be reading it; one not there yet is written through a temporary file and a replace)
+        self.new.unlink()
+        made = mock.Mock(return_value=b'again')
+        self.assertFalse(atomic_files.write_once(self.path, made))
+        self.assertEqual((self.path.read_bytes(), made.call_count), (b'old', 0))
+        texture = self.root / 'texture-1.dds'
+        with Refusing(2) as refusing:
+            self.assertTrue(atomic_files.write_once(texture, lambda: b'DDS whole'))
+        self.assertEqual((texture.read_bytes(), refusing.count(texture), self.files()), (b'DDS whole', 2, ['kept.json', 'texture-1.dds']))
+
 
 class Writers(unittest.TestCase):
     """Each writer of a file the server replaces whole completes when Windows refuses each of its replaces twice
@@ -243,6 +255,17 @@ class Writers(unittest.TestCase):
         runner.save_thumb('0123456789abcdef', png((64, 64)))
         return [runner.thumb('0123456789abcdef')]
 
+    def write_library_piece_files(self, root):
+        # (a donor map's piece folder, which every piece of the map fills: its meshes, textures and painted colours)
+        import export
+        import texture
+        from test_texture_dds import FakePackage, chain
+        exporter = export.Exporter(None, root, namespace='lib-URB_Bar', shared_folder=True)
+        exporter.put('mesh-lib-URB_Bar-7.glb', lambda: b'glTF')
+        exporter.put('paint-lib-URB_Bar-a-b.bin', lambda: b'\x00' * 8)
+        info = texture.export_texture(FakePackage('PF_DXT1', chain(8, 8)), 1, root / 'texture-lib-URB_Bar-9.png', 'auto', keep=True)
+        return [root / 'mesh-lib-URB_Bar-7.glb', root / 'paint-lib-URB_Bar-a-b.bin', root / info['output']]
+
     # ------------------------------------------------------------------ the settings, the squad, the packs
     def write_settings(self, root):
         path = root / 'settings.json'
@@ -341,6 +364,16 @@ class Scan(unittest.TestCase):
         self.assertEqual(left, {}, 'these replace or rename a file without atomic_files (KB-10): use '
                                    'atomic_files.replace, write_bytes or write_text, or list the module with its reason')
         self.assertEqual([name for name in ALLOWED if not found.get(name)], [], 'listed, and no longer moving a file')
+
+    def test_the_librarys_exports_keep_their_folders_files(self):
+        # every export of library.py writes into a donor map's piece folder, which its other pieces share and the page
+        # reads from: each is made with shared_folder=True (Exporter.put, texture.export_texture's keep)
+        calls = [node for node in ast.walk(ast.parse((VIEWER / 'library.py').read_text(encoding='utf-8')))
+                 if isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.func.id == 'Exporter']
+        self.assertTrue(calls)
+        shared = [any(k.arg == 'shared_folder' and isinstance(k.value, ast.Constant) and k.value.value is True for k in c.keywords)
+                  for c in calls]
+        self.assertEqual([c.lineno for c, s in zip(calls, shared) if not s], [], 'an Exporter of library.py without shared_folder=True')
 
     def test_the_scan_sees_each_form(self):
         sample = self.sample_file('import os\nos.replace(a, b)\nos.rename(a, b)\np.replace(q)\np.rename(q)\n'

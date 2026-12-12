@@ -101,6 +101,28 @@ class Dds(unittest.TestCase):
         with Image.open(self.folder / 'f.png') as image:
             self.assertEqual(image.format, 'PNG')
 
+    def test_a_shared_folders_file_is_kept_and_a_missing_one_written(self):
+        # (a donor map's library pieces share one folder the page reads from: keep leaves a file another piece wrote
+        # as it is, where writing it again in place let a read meanwhile meet it empty, "not a DDS file"; the record is
+        # the same whichever)
+        made = texture.export_texture(FakePackage('PF_DXT5', chain(32, 32)), 1, self.folder / 'k.png', 'auto', keep=True)
+        whole = (self.folder / 'k.dds').read_bytes()
+        self.assertEqual((made['output'], whole[:4], len(whole)), ('k.dds', b'DDS ', 128 + sum(texture.block_bytes('PF_DXT5', w, h) for w, h in chain(32, 32))))
+        (self.folder / 'k.dds').write_bytes(b'another writer\'s')
+        kept = texture.export_texture(FakePackage('PF_DXT5', chain(32, 32)), 1, self.folder / 'k.png', 'auto', keep=True)
+        self.assertEqual((kept, (self.folder / 'k.dds').read_bytes()), (made, b'another writer\'s'))
+        texture.export_texture(FakePackage('PF_DXT5', chain(32, 32)), 1, self.folder / 'k.png', 'auto')     # (a map's export)
+        self.assertEqual((self.folder / 'k.dds').read_bytes(), whole)
+        for fmt, container in (('PF_A8R8G8B8', 'auto'), ('PF_DXT1', 'png')):      # the PNGs alike
+            name = f'{fmt}-{container}.png'
+            texture.export_texture(FakePackage(fmt, chain(8, 8)), 1, self.folder / name, container, keep=True)
+            with Image.open(self.folder / name) as image:
+                self.assertEqual((image.format, image.size), ('PNG', (8, 8)))
+            (self.folder / name).write_bytes(b'kept')
+            texture.export_texture(FakePackage(fmt, chain(8, 8)), 1, self.folder / name, container, keep=True)
+            self.assertEqual((self.folder / name).read_bytes(), b'kept')
+        self.assertEqual(sorted(p.suffix for p in self.folder.iterdir()), ['.dds', '.png', '.png'])
+
     def test_the_servers_png_of_a_dds(self):
         texture.export_texture(FakePackage('PF_DXT5', chain(32, 32)), 1, self.folder / 'g.png', 'auto')
         import io

@@ -10,6 +10,9 @@ did, and a project's Save could fail with "could not be written" where a second 
   write_bytes(path, data)   the bytes written to a temporary file beside `path`, then replace; the temporary file
                             removed on a failure
   write_text(path, text)    the same for text, its line ends as they are in `text`
+  write_once(path, make)    a file of a folder several writers fill with the same files: kept as it is when it is
+                            there, else make()'s bytes written as write_bytes writes them (a donor map's library
+                            pieces, whose files the page may be reading while another piece of that map is written)
 
 A writer keeps what is its own around these: its lock, whether it flushes to the disk (`sync`), a read-back before
 the replace (mapsini.write_checked), the temporary file's name where something else looks for it (the install's
@@ -17,6 +20,7 @@ change journal), and its error's words."""
 import os
 from pathlib import Path
 import time
+import uuid
 
 # a replace that Windows refuses is tried this many times in all, PAUSE seconds apart (about a second): what the game
 # install's ledger and config writers always waited
@@ -63,3 +67,15 @@ def write_text(path, text, temp=None, sync=False, encoding='utf-8'):
     """`path` given `text` whole, as write_bytes gives bytes: encoded with `encoding`, its line ends as they are in
     `text` (Windows' '\\r\\n' is never added)."""
     write_bytes(path, text.encode(encoding), temp=temp, sync=sync)
+
+
+def write_once(path, make):
+    """`path` kept as it is when a file is there, else given the bytes `make()` gives, whole (write_bytes, through a
+    temporary file of its own name). For a folder that several writers fill with the same files while they may be
+    read: written again in place, a file a reader had been given could be read cut short (a library piece's texture
+    read by the page while another piece of its map was exported: "not a DDS file"). Gives whether it wrote."""
+    path = Path(path)
+    if path.is_file():
+        return False
+    write_bytes(path, make(), temp=path.with_name('%s.%s.part' % (path.name, uuid.uuid4().hex[:8])))
+    return True

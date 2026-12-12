@@ -95,6 +95,11 @@ def read_mesh(p, index):
 
 def write_glb(mesh, path):
     """Geometry only: effective UE materials are bound by the viewport."""
+    path.write_bytes(glb_bytes(mesh))
+
+
+def glb_bytes(mesh):
+    """The bytes write_glb writes."""
     import json
     blob = bytearray()
     views, accessors = [], []
@@ -151,6 +156,6 @@ def write_glb(mesh, path):
     js = json.dumps(doc, separators=(",", ":")).encode()
     js += b" " * (-len(js) % 4)
     blob += b"\0" * (-len(blob) % 4)
-    path.write_bytes(struct.pack("<III", 0x46546C67, 2, 28+len(js)+len(blob)) +
-                     struct.pack("<I4s", len(js), b"JSON") + js +
-                     struct.pack("<I4s", len(blob), b"BIN\0") + blob)
+    return (struct.pack("<III", 0x46546C67, 2, 28+len(js)+len(blob)) +
+            struct.pack("<I4s", len(js), b"JSON") + js +
+            struct.pack("<I4s", len(blob), b"BIN\0") + blob)
