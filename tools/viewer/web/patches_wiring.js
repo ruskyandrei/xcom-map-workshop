@@ -57,7 +57,7 @@ import { areaPicked, changePicked, clearedParts, data, diagonalOn, effectsOn, fa
          patchPicked, projectPatches, roots, selected, setAreaPicked, setChangePicked, setClearedParts, setPatchAreas, setPatchesOnValue,
          setPatchPicked, setProjectPatches, snapMode, spawnsOn, volumesOn, zonesOn } from './editor_state.js';
 import { actorsOf, addedActor, areaAs, areaKey, areaName, areaNeeded, changesNaming, changeSwitch, changeWords, chooserAreas, commonWords, joined,
-         keptWords, kindsWords, levelOff, levelWords, needs, needWords, offWords, partAdds, partChip, partsAs, partsOf, partTitle, PATCH_HINTS,
+         keptWords, kindsWords, levelOff, levelWords, needs, needWords, offWords, partAdds, partChip, partsAs, partsOf, partTitle, PATCH_HINTS, runsFor, runsWords,
          patchEditable, patchLevels, piecesIn, reworkCubes, reworkedBox, stepWords, switchedPatches, targetsOf, whyWords, wordsOf } from './patch_rules.js';
 import { labelTexture, reworkLines } from './rework_draw.js';
 import { boxLines, scaleMarker } from './lights_view.js';
@@ -212,11 +212,14 @@ export function createPatchesWiring({ $, alongLine, boxEdgeAt, camera, clearedCh
   }
   // Rules 1 and 2: the changes of a level's script that go with what the project deletes, with the parts of the level
   // each also names that the project keeps (patch_rules.js needs)
-  const needsOf = name => {
+  const namingOf = (rule, name) => {
     const p = partsNow(name);
-    return needs(entryOf(name)?.script, new Set(p.piecesGone.map(x => x.name)), new Set(p.areasGone.map(a => a.name)), projectPatches?.[name],
-                 new Set(p.pieces.map(x => x.name)));
+    return rule(entryOf(name)?.script, new Set(p.piecesGone.map(x => x.name)), new Set(p.areasGone.map(a => a.name)), projectPatches?.[name],
+                new Set(p.pieces.map(x => x.name)));
   };
+  const needsOf = name => namingOf(needs, name);
+  // Rule 1's other side: the changes that keep running for the parts kept, a part they name deleted (patch_rules.js runsFor)
+  const runsOf = name => namingOf(runsFor, name);
   // Rule 1's cost: what a change cut with what it needs no longer does for the parts it also names that the project
   // keeps, one sentence (patch_rules.js keptWords), or null
   const keptOf = (name, need) => (need?.kept?.length ? keptWords(need, targetsOf(need.change, actorsNow(), optionsOf(name)), { parts: partsNow(name) }) : null);
@@ -487,9 +490,12 @@ export function createPatchesWiring({ $, alongLine, boxEdgeAt, camera, clearedCh
     gizmo.record({ label: 'Delete Long War part', size: rs.length,
       redo: () => { for (const r of rs) r.userData.deleted = true; gizmo.setSelection([]); sceneChanged(); refresh(); },
       undo: () => { for (const r of rs) r.userData.deleted = false; gizmo.setSelection(before.ids, before.active, before.loose); sceneChanged(); refresh(); } });
-    const named = needs(entryOf(level)?.script, new Set(names), new Set(), projectPatches?.[level]);
-    flashHint(`Deleted ${joined(names)} from this map's copy of ${level} · Ctrl+Z brings ${names.length === 1 ? 'it' : 'them'} back`
-      + (named.length ? goneHint(named.length, ['acts on', 'act on'], names.length === 1 ? 'it' : 'them', keptAfter(level, named)) : ''));
+    const it = names.length === 1 ? 'it' : 'them', mine = n => n.parts.some(p => names.some(m => m.toLowerCase() === p.toLowerCase()));
+    const named = needsOf(level).filter(mine), running = runsOf(level).filter(mine);
+    flashHint(`Deleted ${joined(names)} from this map's copy of ${level} · Ctrl+Z brings ${it} back`
+      + (named.length ? goneHint(named.length, ['acts on', 'act on'], it, keptAfter(level, named)) : '')
+      + (running.length ? ` · ${running.length === 1 ? 'the change' : `${running.length} changes`} that ${running.length === 1 ? 'acts' : 'act'} on ${it} `
+         + `${running.length === 1 ? 'keeps' : 'keep'} running for ${joined([...new Set(running.flatMap(n => n.kept))])}` : ''));
     return true;
   }
   // An area of `level` set to `next` ({ centre, radius }, { deleted: true }, or null: as Long War made it), as one
@@ -861,8 +867,10 @@ export function createPatchesWiring({ $, alongLine, boxEdgeAt, camera, clearedCh
     for (const c of script.changes ?? []) {
       const result = targetsOf(c, actors, options), w = changeWords(c, result, { parts, cubes }), s = switchOf(l.name, c.id);
       const dim = script.whole || off || s.off;
+      const runs = s.off ? null : runsOf(l.name).find(x => x.change.id === c.id);
       const { r, n } = row(list, `patchsub pick${dim ? ' patchdim' : ''}${live === c.id ? ' on' : ''}`, w.sentence, w.countWords,
-                           [w.comment ? `"${w.comment}"` : '', s.off ? s.why ?? offOf(l.name, c.id) : w.outside ?? ''].filter(Boolean).join('\n'));
+                           [w.comment ? `"${w.comment}"` : '', s.off ? s.why ?? offOf(l.name, c.id) : w.outside ?? '',
+                            runs ? runsWords(runs) : ''].filter(Boolean).join('\n'));
       r.dataset.change = c.id;
       if (!script.whole) changeTick(r, l.name, c.id, s);
       // (rule 9's line on a change that is on: some of its targets lie in no rework area; rule 1's cost on a change cut
@@ -920,6 +928,7 @@ export function createPatchesWiring({ $, alongLine, boxEdgeAt, camera, clearedCh
     for (const need of needsOf(patchPicked)) {
       text(els.body, 'div', `${needWords(need, { kept: true }).replace(/^Off with what it needs/, 'A change of its script is off with what it needs')}.`, 'lightnote');
     }
+    for (const run of runsOf(patchPicked)) text(els.body, 'div', runsWords(run, { level: true }), 'lightnote');
     text(els.body, 'div', 'Click one of its parts in the view, or a change in its list (in the Views list).', 'lightnote');
   }
   function areaPanel(area) {
@@ -955,7 +964,10 @@ export function createPatchesWiring({ $, alongLine, boxEdgeAt, camera, clearedCh
     const why = s.why ? (s.why.endsWith('.') ? s.why : `${s.why}.`) : '';
     // (a change cut with what it needs: the parts it also names that the project keeps, rule 1's cost)
     const kept = s.by === 'needs' ? keptOf(patchPicked, needsOf(patchPicked).find(x => x.change.id === id)) : null;
-    els.switchNote.textContent = s.by === 'skip' || (id === 'script' && s.by === 'script') ? offOf(patchPicked, id) : kept ? `${why} ${kept}` : why;
+    // (a change that keeps running for the parts kept, a part it names deleted: rule 1 as played, EXP-141)
+    const runs = !s.off && id !== 'script' ? runsOf(patchPicked).find(x => x.change.id === id) : null;
+    els.switchNote.textContent = s.by === 'skip' || (id === 'script' && s.by === 'script') ? offOf(patchPicked, id) : kept ? `${why} ${kept}`
+      : runs ? runsWords(runs) : why;
     els.switchNote.hidden = !els.switchNote.textContent;
     if (s.off) chip('Off', 'chip warn', els.switchNote.textContent);
   }

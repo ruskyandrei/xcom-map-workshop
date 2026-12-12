@@ -26,8 +26,10 @@ tools/viewer/patch_script.py, research/editor-contracts.md section 21). The proj
 The model's rules (the plan's section 4):
 - rule 1 and 2 (needs): a change whose ops name a part the project deletes (its `names`), or whose chooser names an
   area it deletes (its `areas`), goes with it: a note `patch-needs`, and the change cut out of the level's copy with
-  the project's own skips (script_mark); where its `names` hold other parts of the level the project keeps, the cut
-  change no longer runs for them either, a warning `patch-needs-kept` (kept_words);
+  the project's own skips (script_mark). Where every part it would act for and no longer finds is one the project
+  deletes and its `names` hold others it keeps, it keeps running for those instead and does nothing for the deleted
+  ones (as played, EXP-141: a note `patch-needs-kept`); where a deleted area cuts it with kept parts, it no longer runs
+  for them either, a warning `patch-needs-kept` (kept_words);
 - rule 3 (area_needed): a kept piece of a level that some area of a streamed level covered as the export reads them,
   and that the project's areas as it has them cover no more, is warned of (`patch-area-needed`), with its tiles: the
   battle no longer reworks them, so what the piece gives counts there no more. (A change's targets, which only the
@@ -59,16 +61,23 @@ def joined(names):
     return ', '.join(names[:-1]) + ' and ' + names[-1] if len(names) > 1 else (names[0] if names else '')
 
 
-def kept_words(change, kept):
-    """What the game does with the kept parts a cut change names (patch-needs-kept), by its words key: ': in the game
-    XComLevelActor_1 stays when the piece the change ties it to is destroyed', or '' where the key says nothing more
-    than that the change no longer runs for them (the page's twin: patch_rules.js keptWords)."""
+def kept_words(change, kept, running=False):
+    """What the game does with the kept parts a change names (patch-needs-kept), by its words key: cut (`running`
+    False), ': in the game XComLevelActor_1 stays when the piece the change ties it to is destroyed'; still running,
+    ': in the game XComLevelActor_1 goes when ...'; or '' where the key says nothing more (the page's twin:
+    patch_rules.js keptWords)."""
     one, trigger = len(kept) == 1, 'destroyed' if (change.get('values') or {}).get('EventTrigger') == 'Destroyed' else 'damaged'
     them = 'it' if one else 'them'
-    what = {'destroy-with': '%s %s when the piece the change ties %s to is %s' % (joined(kept), 'stays' if one else 'stay', them, trigger),
-            'hide-with': '%s %s in sight when the piece the change ties %s to is %s' % (joined(kept), 'stays' if one else 'stay', them, trigger),
-            'attach-child': '%s no longer %s with the piece the change fixes %s to' % (joined(kept), 'breaks' if one else 'break', them)
-            }.get(change.get('words'))
+    if running:
+        what = {'destroy-with': '%s %s when the piece the change ties %s to is %s' % (joined(kept), 'goes' if one else 'go', them, trigger),
+                'hide-with': '%s %s out of sight when the piece the change ties %s to is %s' % (joined(kept), 'goes' if one else 'go', them, trigger),
+                'attach-child': '%s still %s with the piece the change fixes %s to' % (joined(kept), 'breaks' if one else 'break', them)
+                }.get(change.get('words'))
+    else:
+        what = {'destroy-with': '%s %s when the piece the change ties %s to is %s' % (joined(kept), 'stays' if one else 'stay', them, trigger),
+                'hide-with': '%s %s in sight when the piece the change ties %s to is %s' % (joined(kept), 'stays' if one else 'stay', them, trigger),
+                'attach-child': '%s no longer %s with the piece the change fixes %s to' % (joined(kept), 'breaks' if one else 'break', them)
+                }.get(change.get('words'))
     return ': in the game %s' % what if what else ''
 
 
@@ -382,10 +391,12 @@ class PatchEdits:
 
     def needs(self):
         """Rules 1 and 2: each change of a level that is on whose ops name a part the project deletes, or whose chooser
-        names an area it deletes, goes with it (a note, and a change cut: script_mark). Cut whole, it no longer runs for
-        the other parts of the level its ops name either, which the project keeps: a warning (`patch-needs-kept`). As
-        played (EXP-137): with one of patch_bar's dumpster blocks deleted, the other block stayed after its dumpster was
-        destroyed, the soldier beside it kept high cover and the tile could not be entered."""
+        names an area it deletes, goes with it (a note, and a change cut: script_mark), but one whose losses are all
+        parts the project deletes and that names others it keeps runs on for those (a note `patch-needs-kept`): as played
+        (EXP-141), with one of patch_bar's dumpster blocks deleted, the other block went with its dumpster and the deleted
+        one's dumpster destroyed brought no warning (cut whole, EXP-137, the other block outlived its dumpster). One cut
+        by a deleted area no longer runs for the parts of the level its ops name that the project keeps: a warning
+        (`patch-needs-kept`)."""
         for level, info in self.levels().items():
             if self.level_off(level):
                 continue
@@ -403,6 +414,17 @@ class PatchEdits:
                 filters = sorted(areas & set(change.get('areas') or []))
                 if not (named or filters):
                     continue
+                kept = sorted(n for n in {short(str(n)) for n in change.get('names') or []} if n in kept_parts)
+                if kept and not filters:
+                    # (rule 1 as played, EXP-141, F-376) every part it would act for and no longer finds is one the
+                    # project deletes, and it has others: the change stays and runs for them; for a deleted one it does
+                    # nothing (the game destroyed the copy's unplaced block with no warning)
+                    self.c.note('patch-needs-kept', '%s\'s change %s (%s) keeps running for %s, which the project keeps%s. '
+                                'For %s, which the project deletes, it does nothing' % (
+                                    level, change['id'], change.get('action') or 'a change', joined(kept),
+                                    kept_words(change, kept, running=True), joined(named)),
+                                stream=level, change=change['id'], parts=kept, gone=named, areas=[])
+                    continue
                 self.needed.setdefault(level, []).append(change['id'])
                 what = '; '.join(x for x in (
                     ('it acts on %s, which the project deletes' % joined(named)) if named else '',
@@ -410,7 +432,6 @@ class PatchEdits:
                 self.c.note('patch-needs', '%s\'s change %s (%s) goes with what it needs: %s. Its steps are cut out of the '
                             'level\'s copy' % (level, change['id'], change.get('action') or 'a change', what),
                             stream=level, change=change['id'], parts=named, areas=filters)
-                kept = sorted(n for n in {short(str(n)) for n in change.get('names') or []} if n in kept_parts)
                 if kept:
                     self.c.warn('patch-needs-kept', '%s\'s change %s (%s), cut whole with %s, which the project deletes, no '
                                 'longer runs for %s either, which the project keeps%s. Delete %s too, or reset %s to bring '

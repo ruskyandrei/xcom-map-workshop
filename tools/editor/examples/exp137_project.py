@@ -41,7 +41,10 @@ some projects (--only) replaces their entries and keeps the others'. --game is t
 purpose (the LWR v3 lab copy the run is played on, never the settings' game: T-55); --projects and --builds are the
 project store and builds folder (default <out>/projects and <out>/builds); --cache the viewer cache (default the
 settings'). --compile stops after the compile; --only builds some projects.
-Run again at will: the projects are saved as their next revision and each build replaces the project's last."""
+Run again at will: the projects are saved as their next revision and each build replaces the project's last.
+Since EXP-141 (rule 1 as played) the compiler keeps project a's dumpster change running for the block it keeps, so a
+run now builds a's patch_bar with the fences' change alone cut and fails a's compile expectations: what EXP-137
+played came from the compiler before that."""
 import hashlib
 import json
 import math

@@ -121,41 +121,55 @@ class PatchEditsTests(unittest.TestCase):
         self.assertEqual(noted(report, 'patch-needs'), [])
         self.assertEqual(report['patches']['switched'], {LEVEL: dict(skip=[CHANGE])})
 
-    def test_a_cut_change_that_names_a_kept_part_is_warned_of_rule_1s_cost(self):
-        # the change names two blocks (as patch_bar's dumpsters' does): one deleted, the change is cut whole, so it no
-        # longer runs for the other, which the project keeps (EXP-137: that block stayed after its dumpster was
-        # destroyed); warned of in the patch's words, with the two ways out
+    def test_a_change_that_names_a_kept_part_keeps_running_for_it_rule_1(self):
+        # the change names two blocks (as patch_bar's dumpsters' does): with one deleted it keeps running for the other,
+        # which the project keeps, and does nothing for the deleted one (rule 1 as played, EXP-141: the kept block went
+        # with its dumpster, the deleted one's dumpster destroyed brought no warning); a note in the patch's words
         s = patch_scene()
         change = s['streams'][LEVEL]['script']['changes'][0]
         change.update(names=['XComLevelActor_40', 'XComLevelActor_41'], words='destroy-with',
                       values=dict(EventType='DestroyActor', EventTrigger='Destroyed'))
         spec, report = self.compile([dict(target=stream('XComLevelActor_40'), deleted=True)], s=copy.deepcopy(s))
+        self.assertEqual(spec['streamHides'], {LEVEL: ['XComLevelActor_40']})
+        self.assertNotIn('streamScripts', spec)
+        self.assertEqual((noted(report, 'patch-needs'), warned(report), report['patches']['needs']), (['patch-needs-kept'], [], {}))
+        note, = [n for n in report['notes'] if n['code'] == 'patch-needs-kept']
+        self.assertEqual((note['change'], note['parts'], note['gone'], note['areas']),
+                         (CHANGE, ['XComLevelActor_41'], ['XComLevelActor_40'], []))
+        for words in ('keeps running for XComLevelActor_41, which the project keeps',
+                      'in the game XComLevelActor_41 goes when the piece the change ties it to is destroyed',
+                      'For XComLevelActor_40, which the project deletes, it does nothing'):
+            self.assertIn(words, note['message'])
+        # every part it names deleted: it acts for nothing, so it is cut, with no warning
+        spec, report = self.compile([dict(target=stream('XComLevelActor_40'), deleted=True),
+                                     dict(target=stream('XComLevelActor_41'), deleted=True)], s=copy.deepcopy(s))
         self.assertEqual([x['id'] for x in spec['streamScripts'][LEVEL]['skip']], [CHANGE])
         self.assertEqual(noted(report, 'patch-needs'), ['patch-needs'])
-        warning, = [w for w in report['warnings'] if w['code'] == 'patch-needs-kept']
-        self.assertEqual((warning['change'], warning['parts'], warning['gone'], warning['areas']),
-                         (CHANGE, ['XComLevelActor_41'], ['XComLevelActor_40'], []))
-        for words in ('cut whole with XComLevelActor_40, which the project deletes', 'no longer runs for XComLevelActor_41 either',
-                      'XComLevelActor_41 stays when the piece the change ties it to is destroyed',
-                      'Delete XComLevelActor_41 too, or reset XComLevelActor_40'):
-            self.assertIn(words, warning['message'])
-        # every part it names deleted: nothing kept, no warning
-        _, report = self.compile([dict(target=stream('XComLevelActor_40'), deleted=True),
-                                  dict(target=stream('XComLevelActor_41'), deleted=True)], s=copy.deepcopy(s))
-        self.assertEqual(noted(report, 'patch-needs'), ['patch-needs'])
-        self.assertNotIn('patch-needs-kept', warned(report))
-        # it names none but the deleted one (the scene's own change): no warning
+        self.assertNotIn('patch-needs-kept', warned(report) + noted(report, 'patch-needs-kept'))
+        # it names none but the deleted one (the scene's own change): cut, no warning
         _, report = self.compile([dict(target=stream('XComLevelActor_40'), deleted=True)])
         self.assertEqual((noted(report, 'patch-needs'), warned(report)), (['patch-needs'], []))
-        # the area it chooses by deleted (rule 2): cut whole, it no longer runs for either block
+        # the area it chooses by deleted (rule 2): cut whole, it no longer runs for either block: warned of, with the
+        # two ways out, whether or not a block is deleted too
         _, report = self.compile([dict(target=stream('XComRebuildWorldDataVolume_1'), deleted=True)], s=copy.deepcopy(s))
         warning, = [w for w in report['warnings'] if w['code'] == 'patch-needs-kept']
         self.assertEqual((warning['parts'], warning['areas']), (['XComLevelActor_40', 'XComLevelActor_41'], ['XComRebuildWorldDataVolume_1']))
         self.assertIn('reset XComRebuildWorldDataVolume_1 to bring the change back', warning['message'])
-        # a block the compiler takes out by itself (its map piece deleted: rule 7's helper) is none the project keeps
+        self.assertIn('XComLevelActor_40 and XComLevelActor_41 stay when the piece the change ties them to is destroyed', warning['message'])
+        spec, report = self.compile([dict(target=stream('XComRebuildWorldDataVolume_1'), deleted=True),
+                                     dict(target=stream('XComLevelActor_40'), deleted=True)], s=copy.deepcopy(s))
+        self.assertEqual([x['id'] for x in spec['streamScripts'][LEVEL]['skip']], [CHANGE])
+        warning, = [w for w in report['warnings'] if w['code'] == 'patch-needs-kept']
+        self.assertEqual((warning['parts'], warning['gone'], warning['areas']),
+                         (['XComLevelActor_41'], ['XComLevelActor_40'], ['XComRebuildWorldDataVolume_1']))
+        for words in ('cut whole with XComLevelActor_40 and XComRebuildWorldDataVolume_1, which the project deletes',
+                      'no longer runs for XComLevelActor_41 either', 'Delete XComLevelActor_41 too'):
+            self.assertIn(words, warning['message'])
+        # a block the compiler takes out by itself (its map piece deleted: rule 7's helper) is none the project keeps:
+        # the change acts for nothing, cut with no warning
         _, report = self.compile([dict(target=stream('XComLevelActor_41'), deleted=True), dict(target=target('XComLevelActor_1'), deleted=True)],
                                  s=copy.deepcopy(s))
-        self.assertNotIn('patch-needs-kept', warned(report))
+        self.assertNotIn('patch-needs-kept', warned(report) + noted(report, 'patch-needs-kept'))
 
     def test_an_area_placed_and_sized_and_one_deleted(self):
         spec, report = self.compile([dict(target=stream('XComRebuildWorldDataVolume_0'), area=dict(centre=[960, 96, 0], radius=240))])

@@ -260,7 +260,7 @@ def _hint(page):
 
 DUMPSTERS = 'SeqAct_AddDestructibleActorEvent_2'
 DUMPSTERS_WORDS = 'When one dumpster piece in each of 2 rework areas is destroyed, its hidden cover block goes with it'
-KEPT_1 = 'It also names XComLevelActor_1, which the project keeps: it stays when one dumpster piece in each of 2 rework areas is destroyed.'
+RUNS_1 = 'It runs for XComLevelActor_1, which the project keeps; for XComLevelActor_3, which the project deletes, it does nothing.'
 KEPT_BOTH = ('It also names XComLevelActor_1 and XComLevelActor_3, which the project keeps: they stay when one dumpster piece in each '
              'of 2 rework areas is destroyed.')
 FENCES_OFF = 'Off: the metal fence pieces block sight as Firaxis built them.'
@@ -271,9 +271,9 @@ def check_patch_switches(browser, base, open_viewer):
     """Part E: on the Bar the fences' change switched off by its tick (dimmed, the script's tick a dash, the level's
     line "2 of 3 changes", the hint's sentence), picked off (nothing outlined, no ghost, what it would take standing in
     its own look, the panel's Off and sentence) and on by the panel's On, off by Delete on it picked and back by Ctrl+Z;
-    the dumpster blocks' change off with its block deleted (its tick dimmed with the reason, the panel saying it; rule
-    1's cost: the other block, which it no longer runs for, named in the hint, its row's warning triangle, its panel and
-    the level's), and on again with the delete undone; the whole script off by its tick (every change's tick dimmed with the reason) and on;
+    the dumpster blocks' change kept running with one block deleted (rule 1 as played, EXP-141: its tick on, no
+    warning; the hint, its row's title, its panel and the level's say it runs for the other block and does nothing for
+    the deleted one), and the same with the delete undone; the whole script off by its tick (every change's tick dimmed with the reason) and on;
     the ticks under the level off, and under a cleared map with Clear map's reason in the hint; saved with the fences'
     change and patch_hide_randomized_objects' script off and reopened: the same state."""
     errors = []
@@ -314,28 +314,29 @@ def check_patch_switches(browser, base, open_viewer):
     page.keyboard.press('Control+z')
     assert saved() is None and patches()['outlined'] >= 9
     page.keyboard.press('Escape')
-    # the dumpster blocks' change goes off with its block deleted: its tick dimmed with the reason, its panel says it
+    # the dumpster blocks' change keeps running with one of its blocks deleted (rule 1 as played, EXP-141): its tick
+    # on, no warning; the hint, its row's title, its panel and the level's panel say it runs for the other dumpster's
+    # block and does nothing for the deleted one
     block = page.evaluate("viewer.data.streams.patch_bar.objects.find(x => x.actor.endsWith('.XComLevelActor_3')).id")
     page.evaluate('id => viewer.select(id)', block)
     page.keyboard.press('Delete')
-    assert _hint(page).endswith(' · the change that acts on it goes off too, and no longer runs for XComLevelActor_1'), _hint(page)
+    assert _hint(page).endswith(' · the change that acts on it keeps running for XComLevelActor_1'), _hint(page)
     page.evaluate('viewer.select(null)')
     r = row(DUMPSTERS)
-    assert r['dim'] and (r['tick']['checked'], r['tick']['disabled']) == (False, True), r
-    assert r['tick']['title'].startswith('Off with what it needs: it acts on XComLevelActor_3, which the project deletes'), r['tick']
-    # rule 1's cost: cut whole, it no longer runs for the other dumpster's block, which the project keeps: the row's
-    # warning triangle, the change's panel and the level's panel say so; its sentence says what it did
-    assert r['warn'] and r['text'] == DUMPSTERS_WORDS, r
-    assert page.evaluate(f"document.querySelector('#patchesFlyout [data-change=\"{DUMPSTERS}\"] .tickval').title") == KEPT_1
-    assert 'so it no longer runs for the kept XComLevelActor_1 either' in patches()['panel']['text'], patches()['panel']
+    assert not r['dim'] and not r['warn'] and (r['tick']['checked'], r['tick']['disabled']) == (True, False), r
+    assert r['text'] == DUMPSTERS_WORDS, r
+    assert page.evaluate(f"document.querySelector('#patchesFlyout [data-change=\"{DUMPSTERS}\"]').title").endswith(RUNS_1)
+    assert ('A change of its script acts on XComLevelActor_3, which the project deletes: it still runs for XComLevelActor_1, '
+            'which the project keeps, and does nothing for it.') in patches()['panel']['text'], patches()['panel']
     page.evaluate('id => viewer.pickPatchChange(id)', DUMPSTERS)
     panel = patches()['panel']
     sw = panel['switch']
-    assert (sw['off'], sw['can']) == (True, False) and sw['note'].startswith('Off with what it needs') and sw['note'].endswith(KEPT_1), sw
+    assert sw == dict(off=False, can=True, note=RUNS_1) and 'Off' not in panel['chips'], panel
     assert panel['text'].startswith(DUMPSTERS_WORDS), panel['text']
-    assert saved() is None          # (it goes with the block: no switch of the project's own)
+    assert saved() is None          # (no switch of the project's own)
     page.keyboard.press('Control+z')
     assert (row(DUMPSTERS)['tick']['checked'], row(DUMPSTERS)['tick']['disabled']) == (True, False)
+    assert RUNS_1 not in page.evaluate(f"document.querySelector('#patchesFlyout [data-change=\"{DUMPSTERS}\"]').title")
     page.keyboard.press('Escape')
     # the whole script off by its tick: every change's tick dimmed with the reason; picked, its panel's sentence
     page.click('#viewsButton')

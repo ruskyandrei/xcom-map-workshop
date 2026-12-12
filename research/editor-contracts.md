@@ -1420,9 +1420,12 @@ the overrides of a Long War level before the lights (an effect's record goes to 
 checks the project's `patches` against the export (a level or change it lacks: note `patch-unknown`); a move is a
 `streamMoves` row of `kind: "patch"`, a delete a `streamHides` name, an area a `streamAreas` row; the rules of the
 plan's section 4: a deleted part a change names, or an area a change chooses by, hands that change on as a skip
-(`streamScripts`) with a note (`patch-needs`) (rules 1, 2), and where the change's `names` hold other parts of the
-level the project keeps, a warning (`patch-needs-kept`: cut whole, the change no longer runs for them either, so a
-block its dumpster's destruction took stays, EXP-137; delete them too, or reset what was deleted); a kept piece that an
+(`streamScripts`) with a note (`patch-needs`) (rules 1, 2), but a change whose `names` hold other parts of the level
+the project keeps, and that loses no area, keeps running for them and does nothing for the deleted ones (a note
+`patch-needs-kept`: as played in EXP-141, the kept block went with its dumpster and the deleted block's dumpster
+destroyed brought no warning); a change cut by a deleted area with parts kept is warned of (`patch-needs-kept`: cut
+whole, it no longer runs for them either, so a block its dumpster's destruction took stays, EXP-137; delete them too,
+or reset what was deleted); the page's twin is `patch_rules.js` `needs` and `runsFor`; a kept piece that an
 area covered as exported and none covers now is warned of with its tiles (`patch-area-needed`, rule 3); a level off
 leaves its edits out with a note
 (`patch-off`) and is named in `dropStreams` (rule 5); `cleared.pieces` or `cleared.patches` (`dropPatches`) wins over

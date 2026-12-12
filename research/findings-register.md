@@ -613,17 +613,28 @@ and moves onto the front and the rear tiles were refused.
   location starts inside the road's collision box, and the tile build let that line pass through; the sedan was
   never the cause.
 
-### F-376: Rule 1's cost: a change cut with one part it names no longer runs for the parts kept
-**Verified** (11 December 2026, [EXP-137](experiments/EXP-137-patch-levels-editor-builds.md), variant a).
-`patch_bar`'s dumpster change gives each of two dumpsters a destroy action for its hidden cover block. With one
-block deleted in the project the compiler cuts the change (the plan's rule 1): no destroy action exists in the
-battle. The other dumpster destroyed, its block stayed: the soldier beside it kept high cover (flags 8194, value
-50), the tile could not be entered, and the block read hidden and attached.
-- **In the editor:** the cut change's panel and the compile (a warning, `patch-needs-kept`) name the parts kept
-  and what becomes of them; deleting those too, or resetting the deleted part, are the ways out.
-- **Not built:** keeping such a change running for the parts left. Its ops would then act for a block the copy
-  no longer spawns; a deleted block's missing dumpster only logged `Accessed None` (EXP-132), a kept dumpster
-  whose block is deleted has not been played.
+### F-376: A change that names a deleted part keeps running for the parts kept (rule 1 as played)
+**Verified** (12 December 2026, [EXP-141](experiments/EXP-141-rule-1-kept-change.md), on the LWR v3 lab copy; the
+cut it replaced, 11 December 2026, [EXP-137](experiments/EXP-137-patch-levels-editor-builds.md), variant a).
+`patch_bar`'s dumpster change gives each of two dumpsters a destroy action for its hidden cover block.
+- **Cut whole (rule 1 as first built, EXP-137):** with one block deleted the compiler cut the change; no destroy
+  action existed in the battle, and the other dumpster destroyed left its block: the soldier beside it kept high
+  cover (flags 8194, value 50), the tile could not be entered, and the block read hidden and attached.
+- **Kept (EXP-141):** with `XComLevelActor_3` deleted and the change left in, both dumpsters had their destroy
+  action, `_62`'s still naming the copy's `XComLevelActor_3`, which the copy keeps as an object but places in no
+  level. The kept block's dumpster (`_61`) destroyed, its action's target read None (the block destroyed); after a
+  round the soldier north of it read no cover (flags 0, value 0) and walked onto the dumpster's tile. The deleted
+  block's dumpster (`_62`) destroyed, its action's target read None too, with no script warning of it; nothing
+  crashed or hung, and the game played on. The only script warnings after load were the blast's own (`Accessed None
+  'EventInstigator'` in `ApplyDamageToMe`, a blast with no instigator).
+- **In the editor:** a change whose losses are all parts the project deletes, and that names others it keeps, now
+  keeps running for them ([patch_edits.py](../tools/editor/patch_edits.py) `needs`, the page's
+  [patch_rules.js](../tools/viewer/web/patch_rules.js) `runsFor`): the compile notes it (`patch-needs-kept`, a note),
+  and the Patches view's row, panels and Delete hint say it runs for the kept parts and does nothing for the deleted
+  ones. A change with every part it names deleted is still cut (a note `patch-needs`), and one cut by a deleted area
+  it chooses by still warns of the parts kept (`patch-needs-kept`, a warning).
+- **Played for one kind of change only:** a destroy action (`destroy-with`). The rule takes every change the same way;
+  a change that hides or attaches its parts with one of them gone is not played.
 
 ### F-375: The editor's own Build of a patch level's script edits plays as the editor says
 **Verified** (11 December 2026, [EXP-137](experiments/EXP-137-patch-levels-editor-builds.md), variants a and b, on

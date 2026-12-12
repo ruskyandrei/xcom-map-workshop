@@ -872,14 +872,15 @@ export function partsAs(parts, level, areas = new Map()) {
  *  change that chooses by it, which goes off with it (rule 2), still says what it did. */
 export const chooserAreas = parts => Object.fromEntries([...(parts?.areasGone ?? []), ...(parts?.areas ?? [])]
   .filter(a => a.box).map(a => [a.name, a.box]));
-/** Rules 1 and 2: the changes of a level's script that go with what the project deletes, each with why: one whose ops
- *  name a part it deletes (its `names`: a destruction event's block) or whose chooser looks in an area it deletes (its
- *  `areas`): [{ change, parts, areas, kept }] (the short names; `kept`: the other parts of the level its ops name, which
- *  the project keeps and the change, cut whole, no longer runs for either). `gone`, `areasGone`: Sets of the short
+/** The changes of a level's script that name what the project deletes: one whose ops name a part it deletes (its
+ *  `names`: a destruction event's block) or whose chooser looks in an area it deletes (its `areas`): [{ change, parts,
+ *  areas, kept, running }] (the short names; `kept`: the other parts of the level its ops name, which the project
+ *  keeps). `running`: it keeps running, for its kept parts (rule 1 as played in EXP-141, F-376: every part it no longer
+ *  finds is one the project deletes, and it has others), else it goes (needs). `gone`, `areasGone`: Sets of the short
  *  names deleted; `own`: the level's record of the project's `patches` (a change it switches off, or its script off,
- *  needs nothing); `pieces`: a Set of the short names of the level's pieces the project keeps (null: every name not
+ *  names nothing); `pieces`: a Set of the short names of the level's pieces the project keeps (null: every name not
  *  deleted counts as kept). A script read as one tells no names. The compiler's twin: patch_edits.py needs. */
-export function needs(script, gone = new Set(), areasGone = new Set(), own = null, pieces = null) {
+function naming(script, gone, areasGone, own, pieces) {
   if (!script || script.whole || own?.script === false) return [];
   const skip = new Set(own?.skip ?? []), lowered = s => new Set([...s].map(lower));
   const g = lowered(gone), a = lowered(areasGone), here = pieces ? lowered(pieces) : null, out = [];
@@ -887,10 +888,19 @@ export function needs(script, gone = new Set(), areasGone = new Set(), own = nul
     if (skip.has(change.id)) continue;
     const parts = (change.names ?? []).filter(n => g.has(lower(n))), areas = (change.areas ?? []).filter(n => a.has(lower(n)));
     const kept = (change.names ?? []).filter(n => !g.has(lower(n)) && (!here || here.has(lower(n))));
-    if (parts.length || areas.length) out.push({ change, parts, areas, kept });
+    if (parts.length || areas.length) out.push({ change, parts, areas, kept, running: Boolean(parts.length && !areas.length && kept.length) });
   }
   return out;
 }
+/** Rules 1 and 2: the changes of a level's script that go with what the project deletes, each with why (naming's
+ *  records): every part its ops name deleted, or an area its chooser looks in; with `kept`, the other parts of the
+ *  level it names, which the project keeps and the change, cut whole, no longer runs for either (an area deleted). */
+export const needs = (script, gone = new Set(), areasGone = new Set(), own = null, pieces = null) =>
+  naming(script, gone, areasGone, own, pieces).filter(n => !n.running);
+/** Rule 1's other side: the changes of a level's script whose ops name a part the project deletes and still have parts
+ *  it keeps to act for (naming's records with `running`): they keep running, and do nothing for the deleted ones. */
+export const runsFor = (script, gone = new Set(), areasGone = new Set(), own = null, pieces = null) =>
+  naming(script, gone, areasGone, own, pieces).filter(n => n.running);
 /** Rule 3: the pieces of a level (partsNow's: `moved` and `gone` marked) that a rework cube covered as exported
  *  (`before`) and none covers as the project has them (`after`): kept, neither ladders nor moved (the Build reworks a
  *  moved piece's tiles itself). A cube covers a box that lies in it across (x and y, within a unit), as the compiler's
@@ -917,6 +927,15 @@ export function needWords(need, { kept = false } = {}) {
   const what = need.parts.length && need.areas.length ? 'them' : need.parts.length + need.areas.length === 1 ? 'it' : 'them';
   const also = kept && need.kept?.length ? `, so it no longer runs for the kept ${joined(need.kept)} either` : '';
   return `Off with what it needs: ${why.join('; ')}${also}. Reset on ${what} in the project's edits brings the change back too`;
+}
+/** A change that keeps running with some of the parts it names deleted (runsFor's record), one sentence: "It runs for
+ *  XComLevelActor_1, which the project keeps; for XComLevelActor_3, which the project deletes, it does nothing." With
+ *  `level`, it is named as one of the level's ("A change of its script acts on XComLevelActor_3, ..."). */
+export function runsWords(run, { level = false } = {}) {
+  const gone = joined(run.parts), kept = joined(run.kept);
+  return level
+    ? `A change of its script acts on ${gone}, which the project deletes: it still runs for ${kept}, which the project keeps, and does nothing for ${run.parts.length === 1 ? 'it' : 'them'}.`
+    : `It runs for ${kept}, which the project keeps; for ${gone}, which the project deletes, it does nothing.`;
 }
 /** Rule 1's cost said (and rule 2's): a change cut whole with what it needs (needs' record) no longer runs for the
  *  parts of its level it also names that the project keeps (`need.kept`) either. One sentence naming them and what the

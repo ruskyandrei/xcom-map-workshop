@@ -7,6 +7,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { actorsOf, addedActor, areaAs, areaKey, areaName, areaNeeded, PATCH_HINTS, changeSwitch, changeWords, changesNaming, chooserAreas, chooserTargets, commonWords, coverKind,
          footStorey, keptWords, kindsWords, levelOff, levelWords, lowBlock, needs, needWords, nounOf, OFF_WORDS, offWords, partAdds, partChip, partsAs, partsOf, patchEditable,
+         runsFor, runsWords,
          patchLevels, piecesIn, reworkCubes, reworkedBox, stepWords, switchedPatches, targetsOf, tilesUnder, tilesWords, unreworked, WORDS, whoOf, wordsOf } from '../web/patch_rules.js';
 
 const read = path => JSON.parse(readFileSync(new URL(path, import.meta.url), 'utf8'));
@@ -376,32 +377,47 @@ assert.deepEqual(reworkCubes(scene, ['patch_bar'], { areas: new Map([[areaKey('p
 assert.deepEqual(reworkCubes(scene, ['patch_bar', 'URB_Bar_CNH'], { areas: edits }).map(c => c.stream), ['URB_Bar_CNH']);
 assert.deepEqual(reworkCubes(scene, ['patch_bar', 'URB_Bar_CNH'], { off: n => n === 'patch_bar' || n === 'URB_Bar_CNH' }).map(c => c.stream),
                  ['URB_Bar_CNH']);      // (a mission level is never off)
-// rules 1 and 2: the change that names a deleted block, or chooses by a deleted area, goes with it
+// rules 1 and 2: the change that names a deleted block, or chooses by a deleted area, goes with it; one that names a
+// block the project keeps as well keeps running for it (rule 1 as played, EXP-141)
 const script = { whole: false, changes: [
   { id: 'SeqAct_AddDestructibleActorEvent_2', names: ['XComLevelActor_1', 'XComLevelActor_3'], areas: ['XComRebuildWorldDataVolume_0', 'XComRebuildWorldDataVolume_11'] },
   { id: 'SeqAct_SetLOSBlocking_0', names: [], areas: [] }] };
-assert.deepEqual(needs(script, new Set(['XComLevelActor_3'])).map(n => [n.change.id, n.parts, n.areas]),
-                 [['SeqAct_AddDestructibleActorEvent_2', ['XComLevelActor_3'], []]]);
+assert.deepEqual(needs(script, new Set(['XComLevelActor_3'])), []);
+assert.deepEqual(runsFor(script, new Set(['XComLevelActor_3'])).map(n => [n.change.id, n.parts, n.areas, n.kept]),
+                 [['SeqAct_AddDestructibleActorEvent_2', ['XComLevelActor_3'], [], ['XComLevelActor_1']]]);
+assert.equal(runsWords(runsFor(script, new Set(['XComLevelActor_3']))[0]),
+             'It runs for XComLevelActor_1, which the project keeps; for XComLevelActor_3, which the project deletes, it does nothing.');
+assert.equal(runsWords(runsFor(script, new Set(['XComLevelActor_3']))[0], { level: true }),
+             'A change of its script acts on XComLevelActor_3, which the project deletes: it still runs for XComLevelActor_1, which the '
+             + 'project keeps, and does nothing for it.');
+assert.deepEqual(needs(script, new Set(['XComLevelActor_3', 'XComLevelActor_1'])).map(n => [n.change.id, n.parts, n.areas]),
+                 [['SeqAct_AddDestructibleActorEvent_2', ['XComLevelActor_1', 'XComLevelActor_3'], []]]);
+assert.deepEqual(runsFor(script, new Set(['XComLevelActor_3', 'XComLevelActor_1'])), []);
+assert.deepEqual(runsFor(script, new Set(['XComLevelActor_3']), new Set(['XComRebuildWorldDataVolume_0'])), []);   // (an area: cut)
+assert.deepEqual(runsFor(script, new Set(['XComLevelActor_3']), new Set(), { skip: ['SeqAct_AddDestructibleActorEvent_2'] }), []);
+assert.deepEqual(runsFor(script, new Set(['XComLevelActor_3']), new Set(), null, new Set(['XComLevelActor_7'])), []);   // (none kept)
+assert.deepEqual(needs(script, new Set(['XComLevelActor_3']), new Set(), null, new Set(['XComLevelActor_7'])).map(n => n.kept), [[]]);
 assert.deepEqual(needs(script, new Set(), new Set(['XComRebuildWorldDataVolume_11'])).map(n => n.areas), [['XComRebuildWorldDataVolume_11']]);
-assert.deepEqual(needs(script, new Set(['XComLevelActor_3']), new Set(), { skip: ['SeqAct_AddDestructibleActorEvent_2'] }), []);
-assert.deepEqual(needs(script, new Set(['XComLevelActor_3']), new Set(), { script: false }), []);
-assert.deepEqual(needs({ ...script, whole: true }, new Set(['XComLevelActor_3'])), []);
+assert.deepEqual(needs(script, new Set(['XComLevelActor_3']), new Set(['XComRebuildWorldDataVolume_0']), { skip: ['SeqAct_AddDestructibleActorEvent_2'] }), []);
+assert.deepEqual(needs(script, new Set(['XComLevelActor_3']), new Set(['XComRebuildWorldDataVolume_0']), { script: false }), []);
+assert.deepEqual(needs({ ...script, whole: true }, new Set(['XComLevelActor_3']), new Set(['XComRebuildWorldDataVolume_0'])), []);
 assert.deepEqual(needs(script, new Set(['XComLevelActor_9'])), []);
 assert.equal(needWords(needs(script, new Set(['XComLevelActor_3']), new Set(['XComRebuildWorldDataVolume_0']))[0]),
              'Off with what it needs: it acts on XComLevelActor_3, which the project deletes; it chooses by area 0, which the project '
              + 'deletes. Reset on them in the project\'s edits brings the change back too');
-assert.ok(!/script warning/.test(needWords(needs(script, new Set(['XComLevelActor_3']))[0])));
-// rule 1's cost: the other parts a cut change names, which the project keeps, are named; with every part it names
-// deleted, or none but the deleted one, none
-let need = needs(script, new Set(['XComLevelActor_3']))[0];
+assert.ok(!/script warning/.test(needWords(needs(script, new Set(['XComLevelActor_3']), new Set(), null, new Set(['XComLevelActor_7']))[0])));
+// rule 1's cost (a change cut by an area it chooses by): the other parts it names, which the project keeps, are named;
+// with every part it names deleted, none
+let need = needs(script, new Set(['XComLevelActor_3']), new Set(['XComRebuildWorldDataVolume_0']))[0];
 assert.deepEqual(need.kept, ['XComLevelActor_1']);
-assert.equal(needWords(need, { kept: true }), 'Off with what it needs: it acts on XComLevelActor_3, which the project deletes, so it no '
-             + 'longer runs for the kept XComLevelActor_1 either. Reset on it in the project\'s edits brings the change back too');
+assert.equal(needWords(need, { kept: true }), 'Off with what it needs: it acts on XComLevelActor_3, which the project deletes; it chooses '
+             + 'by area 0, which the project deletes, so it no longer runs for the kept XComLevelActor_1 either. Reset on them in the '
+             + 'project\'s edits brings the change back too');
 assert.deepEqual(needs(script, new Set(['XComLevelActor_3', 'XComLevelActor_1']))[0].kept, []);
-assert.deepEqual(needs(script, new Set(['XComLevelActor_3']), new Set(), null, new Set(['XComLevelActor_7']))[0].kept, []);   // (no part of the level)
 assert.deepEqual(needs(script, new Set(), new Set(['XComRebuildWorldDataVolume_0']))[0].kept, ['XComLevelActor_1', 'XComLevelActor_3']);
 const bars = { whole: false, changes: [destroyWith] };
-need = needs(bars, new Set(['XComLevelActor_5']), new Set(), null, new Set(parts.pieces.map(p => p.name).filter(n => n !== 'XComLevelActor_5')))[0];
+need = needs(bars, new Set(['XComLevelActor_5']), new Set(['XComRebuildWorldDataVolume_0']), null,
+             new Set(parts.pieces.map(p => p.name).filter(n => n !== 'XComLevelActor_5')))[0];
 assert.equal(keptWords(need, targetsOf(destroyWith, actors, options), { parts: blockGone }),
              'It also names XComLevelActor_1, which the project keeps: it stays when one dumpster piece in each of 2 rework areas is destroyed.');
 need = needs(bars, new Set(), new Set(['XComRebuildWorldDataVolume_0']))[0];
@@ -444,7 +460,7 @@ assert.deepEqual(changeSwitch(bar, 'script', { script: false }).off, true);
 assert.deepEqual(changeSwitch(bar, 'script', { skip: [fence] }), { off: false, can: true, why: null, by: null });
 for (const [own, options_, by] of [[{ script: false, skip: [fence] }, {}, 'script'], [{ off: true }, {}, 'level'],
                                    [null, { cleared: 'Every level is off' }, 'cleared'],
-                                   [null, { need: needs(script, new Set(['XComLevelActor_3']))[0] }, 'needs']]) {
+                                   [null, { need: needs(script, new Set(['XComLevelActor_3', 'XComLevelActor_1']))[0] }, 'needs']]) {
   const s = changeSwitch(bar, dumpster, own, options_);
   assert.deepEqual([s.off, s.can, s.by], [true, false, by], by);
   assert.ok(s.why && !/untried/.test(s.why), by);
