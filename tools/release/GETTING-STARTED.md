@@ -61,6 +61,13 @@ checks, if something seems wrong.
 
 Each of these has its own section in the user guide, most with pictures.
 
+New in 0.9.3:
+- **The Patches view** (Shift+P): Long War's patch levels of the header's mission listed with what their scripts
+  change; their hidden cover blocks and ladders moved or deleted, their rework areas moved and sized, and a level,
+  its script or one change of it switched off for your map.
+- **EXALT cleanup** in the EXALT view: Game rules or Keep dressing for the scenery a data recovery or covert
+  extraction takes out of the map, shown as ghosts (View options) and kept or removed one piece or effect at a time.
+
 New in 0.9.2:
 - **EXALT's capture points and radar arrays drawn as their models,** where the game shows them, in every view,
   picked with a click in the normal view too, and moved in the Snap setting's steps.
