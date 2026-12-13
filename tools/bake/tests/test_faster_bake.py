@@ -92,6 +92,22 @@ class Reach(unittest.TestCase):
         box = relight.box_of(world)
         self.assertEqual(relight.texel_reach(world, box, [self.CRATE], []).tolist(), [True, True, False, False])
 
+    def test_a_strip_with_no_nearby_gather_points_samples_its_own_bounce(self):
+        # F-359: two strips of road paint share a lightmap. Only the distant strip falls on the stride.
+        x = np.array([0., 1., 2., 1000., 1001., 1002.])
+        geo = dict(world=np.column_stack((x, np.zeros((6, 2)))), frames=np.tile(np.eye(3), (6, 1, 1)),
+                   px=np.array([1, 2, 3, 1, 2, 3]), py=np.array([1, 1, 1, 2, 2, 2]))
+        near = np.flatnonzero(relight.texel_reach(geo['world'], relight.box_of(geo['world']), [self.CRATE], []))
+        self.assertEqual(near.tolist(), [0, 1, 2])
+        self.assertEqual(relight.gather_indices(geo, 2).tolist(), [4])
+        self.assertEqual(relight.gather_indices(geo, 2, np.array([3])).tolist(), [4])
+        self.assertEqual(relight.gather_indices(geo, 2, near[:0]).tolist(), [])
+        points = relight.gather_indices(geo, 2, near)
+        self.assertEqual(points.tolist(), near.tolist())
+        values = np.full((len(points), 3, 3), 0.25)
+        indirect, _ = relight.smooth_indirect(mock.Mock(stride=2), geo, points, values, near)
+        np.testing.assert_allclose(indirect, values)
+
     def test_a_texel_in_the_shadow_the_edit_casts_or_lifts_is_in_reach_however_far(self):
         low = dict(self.LAMP, location=[-400, 25, 60], lightSourceRadius=10)
         # along the line from the lamp through the crate; off that line; beyond the lamp's radius

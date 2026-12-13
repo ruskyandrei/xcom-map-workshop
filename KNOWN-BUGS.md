@@ -401,14 +401,3 @@ line, and its finding in the [findings register](research/findings-register.md) 
   (`library.LibraryRunner.merge`); the scan running took the maps it reads when it began.
 - **Finding.** None: the import map lending plan's L1, where an import that meets a running scan leaves the index to
   say it is out of date, the plan's fallback.
-
-### KB-67: A baked Build can leave one piece near an edit with its old light
-
-- **What happens.** The Build's log says `skipped <piece>: ValueError: zero-size array to reduction operation maximum
-  which has no identity` in its light stage, and the Build goes on. That piece keeps the light the map had: a shadow
-  the edit should add to it or take from it is not there. Met on URB_FastFood with `StaticMeshActor_0` moved
-  (`StaticMeshActor_134`'s component), on the game's map and on a built Fast Food imported alike.
-- **Since.** Seen on 8 December 2026; how long it has been so is not known.
-- **Workaround.** None in the editor.
-- **Cause.** Not traced: numpy reduces an empty array inside the relight's work on that one piece.
-- **Finding.** [F-359](research/findings-register.md).

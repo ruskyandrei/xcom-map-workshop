@@ -669,6 +669,23 @@ def texel_size(geo):
     return float(np.median(steps)) if len(steps) else 1.0      # one texel: no spacing, nothing to blur across
 
 
+def gather_indices(geo, stride, tidx=None):
+    """Bounce samples for a whole piece or just the texels in reach of an edit, including a smoothing margin."""
+    if tidx is not None and not len(tidx):
+        return tidx
+    world = geo['world']
+    gidx = np.flatnonzero(bounce.gather_points(geo['px'], geo['py'], stride))
+    if tidx is None or len(tidx) == len(world):
+        return gidx
+    from scipy.spatial import cKDTree
+    margin = 3.0 * stride * texel_size(geo)
+    d, _ = cKDTree(world[tidx]).query(world[gidx], k=1, distance_upper_bound=margin)
+    nearby = gidx[np.isfinite(d)]
+    # The stride can miss an isolated strip of road paint (F-359). As in bounce.gather_points, sample
+    # every texel of the part being lit when none qualify. Both scenes use the same points.
+    return nearby if len(nearby) else tidx
+
+
 def smooth_indirect(scene, geo, gidx, gathered, idx=None):
     """The gathered bounce spread to the texels `idx` of `geo` (all by default): (n, 3, 3), and the filter's width."""
     world, frames = geo['world'], geo['frames']
@@ -685,7 +702,7 @@ def model_coefficients(scene, lights, geo):
     coef = direct_coefficients(scene, lights, geo)
     if not gathers(scene):
         return coef, {}
-    gidx = np.nonzero(bounce.gather_points(geo['px'], geo['py'], scene.stride))[0]
+    gidx = gather_indices(geo, scene.stride)
     indirect, sigma = smooth_indirect(scene, geo, gidx, gather_coefficients(scene, geo, gidx))
     return coef + indirect, gather_stats(scene, gidx, sigma, indirect, coef + indirect)
 
@@ -869,20 +886,12 @@ def prepare_component(p, path, scene=None, checker=None, after=None, source=None
     main = after if fresh else scene            # the scene the first (or only) light is worked out in
     n = len(geo['world'])
     tidx = np.arange(n)
-    gidx = np.nonzero(bounce.gather_points(geo['px'], geo['py'], main.stride))[0] if gathers(main) else np.zeros(0, int)
     if reach is not None and mode == 'delta' and source is None and scene is not None and n:
-        # only the texels the edit can change, and the gather points the smoothing of those reads
         world = geo['world']
         can = texel_reach(world, box_of(world), reach['edit_boxes'], scene.lights, reach.get('edited') or ())
         if not can.all():
             tidx = np.nonzero(can)[0]
-            if len(gidx) and len(tidx):
-                from scipy.spatial import cKDTree
-                margin = 3.0 * main.stride * texel_size(geo)
-                d, _ = cKDTree(world[tidx]).query(world[gidx], k=1, distance_upper_bound=margin)
-                gidx = gidx[np.isfinite(d)]
-            elif not len(tidx):
-                gidx = gidx[:0]
+    gidx = gather_indices(geo, main.stride, tidx) if gathers(main) else np.zeros(0, int)
     return dict(path=path, source=source, fresh=bool(fresh), mode=mode, checker=checker, ci=ci, lm=lm, fields=fields,
                 textures=(nac_tex, dmc_tex), size=size, lights=lights, unmatched=unmatched, active=active,
                 active_before=active_before, mesh=dict(mesh=mesh['mesh'], channel=mesh['channel']), geo=geo,
