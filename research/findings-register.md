@@ -12,6 +12,10 @@ Statuses:
 
 ## Open now
 
+- F-394 (13 December, [EXP-150](experiments/EXP-150-quarry-heights.md)). A battle on an 86 × 80 × 21
+  grid failed during unit creation. Removing three unused height levels let the squad deploy (KB-76).
+- F-393 (13 December, [EXP-150](experiments/EXP-150-quarry-heights.md)). A drawn top with no thickness
+  exactly on a level boundary can leave the initial movement graph without a floor (KB-75).
 - F-392 (13 December, [EXP-148](experiments/EXP-148-river-scout-cover.md)). A kept floor can still
   list a step to a neighbour's old level after a terrain edit. Seen in two built packages before the
   battle rebuild. Its effect on the initial spawn check is unknown (KB-74).
@@ -527,6 +531,18 @@ Statuses:
 ### F-03: Paint per object
 **Verified** (EXP-05 run 5).
 - Fix: set `TintColor` and call `UpdateTintColor()` on both the car and its glass.
+
+### F-394 · A tall grid can fail before the first soldier takes a turn
+**Open** (13 December 2026, [EXP-150](experiments/EXP-150-quarry-heights.md), KB-76).
+An 86 × 80 × 21 quarry failed twice with a landed Scout and once with a crashed Scout. All three
+launches passed the spawn searches. On the landed layout changing only the height to 18 preserved the
+extracted movement and cover data and reached player control. The exact limit and cause are unknown.
+
+### F-393 · A flat top on a level boundary can be absent from the initial floor data
+**Open** (13 December 2026, [EXP-150](experiments/EXP-150-quarry-heights.md), KB-75).
+The drawn box of a top-only plate at Z 832 on a grid starting at 192 gives `changed_tiles` a first
+level of 10 and a last level of 9. The floor trace hit its solid under the landing, yet all six
+starts lacked stored floors. At 832.5 the box includes level 10 and all six starts worked.
 
 ### F-392 · A kept floor can still link to a neighbour's old level
 **Open** (13 December 2026, [EXP-148](experiments/EXP-148-river-scout-cover.md), KB-74).

@@ -9,6 +9,27 @@ line, and its finding in the [findings register](research/findings-register.md) 
 
 ## Open
 
+### KB-76 · A battle on a tall grid can stop before the first turn
+
+- **What happens.** On one 86 × 80 × 21 site both Scout missions closed during startup. The landed
+  version reported that virtual memory had run out. The crash-site version reported a fatal error.
+- **Since.** Seen on 13 December 2026 in direct Long War Rebalance battles. Earlier builds are untested.
+- **Workaround.** Remove unused height levels. At 18 levels the landed version reached player control
+  with the same terrain and movement graph. Keep space above the highest walkable roof.
+- **Cause.** The failure depends on the grid dimensions in this example. The engine limit is unknown.
+- **Finding.** [F-394](research/findings-register.md), [EXP-150](research/experiments/EXP-150-quarry-heights.md).
+
+### KB-75 · A made plate can have no initial floor under a landing
+
+- **What happens.** A top-only plate can look continuous and pass the landing check while the built
+  map lacks the floor used by the initial route searches. Patches near other pieces can still work.
+- **Since.** Seen on 13 December 2026 on a cleared map with a resized grid. Earlier builds are untested.
+- **Workaround.** Move the surface and connecting slopes half a unit off the exact 64-unit height boundary.
+  Check the saved movement links at the landing.
+- **Cause.** At a level boundary the drawn box of a flat face selects an empty height interval for the
+  initial tile pass, even when the plate has a solid below it.
+- **Finding.** [F-393](research/findings-register.md), [EXP-150](research/experiments/EXP-150-quarry-heights.md).
+
 ### KB-74 · Moving a floor to another level can leave an old route in the initial spawn check
 
 - **What happens.** Before the battle rebuilds movement, a route to a raised floor can be missing in
