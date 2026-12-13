@@ -764,6 +764,48 @@ def overlap_area(a, b):
     return abs(area) / 2
 
 
+def _flicker_batches(tri, lo, hi):
+    """Pairs of triangle lists for G6. lo and hi include the gap and are in whole cells."""
+    small = np.prod(hi - lo + 1, axis=1) <= 64
+    cells = {}
+    for t, a, b in zip(tri[small], lo[small], hi[small]):
+        for x in range(a[0], b[0] + 1):
+            for y in range(a[1], b[1] + 1):
+                for z in range(a[2], b[2] + 1):
+                    cells.setdefault((x, y, z), []).append(t)
+    for members in cells.values():
+        if len(members) > 1:
+            group = np.array(members)
+            # Visit the rows in order, including in crowded cells where both sides need
+            # splitting. The first visit decides which face is the projection plane.
+            for row in range(0, len(group), 256):
+                for first in range(0, len(group), 1024):
+                    yield group[row:row + 256], group[first:first + 1024]
+    del cells
+    if small.all():
+        return
+
+    # A broad face can span thousands of cells. Group nearby boxes once, then test just the
+    # groups each broad face touches. Keeping a copy of all the other indices per face took
+    # more memory than the map itself by orders of magnitude on a quarry with a distant skyline.
+    width = 128
+    middle = (lo + hi) // 2
+    order = np.lexsort((middle[:, 2], middle[:, 1], middle[:, 0] // 8))
+    starts = np.arange(0, len(order), width)
+    low = np.minimum.reduceat(lo[order], starts, axis=0)
+    high = np.maximum.reduceat(hi[order], starts, axis=0)
+    offsets = np.arange(width)
+    for i in np.flatnonzero(~small):
+        touched = ((low <= hi[i]) & (high >= lo[i])).all(axis=1)
+        indices = (starts[touched, None] + offsets).ravel()
+        nearby = order[indices[indices < len(order)]]
+        keep = ((lo[nearby] <= hi[i]) & (hi[nearby] >= lo[i])).all(axis=1) & (tri[nearby] != tri[i])
+        # Keep the original order for the accumulated area and representative point.
+        candidates = tri[np.sort(nearby[keep])]
+        for first in range(0, len(candidates), 1024):
+            yield tri[i:i + 1], candidates[first:first + 1024]
+
+
 def flicker(scene, pieces, angle=FLICKER['angle'], gap=FLICKER['gap'], area=FLICKER['area'], cell=64.0):
     """G6: [Finding], one a pair of pieces (or one piece's two materials) with faces in one plane over one another
     for more than `area` square units, facing the same way."""
@@ -773,20 +815,8 @@ def flicker(scene, pieces, angle=FLICKER['angle'], gap=FLICKER['gap'], area=FLIC
     if not len(tri):
         return []
     cos = math.cos(math.radians(angle))
-    # each triangle goes in every cell its box (grown by the gap) touches; one touching more than 64 cells is
-    # set against all the others instead
     lo = np.floor((scene.tris[tri].min(1) - gap) / cell).astype(np.int64)
     hi = np.floor((scene.tris[tri].max(1) + gap) / cell).astype(np.int64)
-    small = np.prod(hi - lo + 1, axis=1) <= 64
-    cells = {}
-    for t, a, b in zip(tri[small], lo[small], hi[small]):
-        for x in range(a[0], b[0] + 1):
-            for y in range(a[1], b[1] + 1):
-                for z in range(a[2], b[2] + 1):
-                    cells.setdefault((x, y, z), []).append(t)
-    sets = [(np.array(m), np.array(m)) for m in cells.values() if len(m) > 1]
-    for t in tri[~small]:
-        sets.append((np.array([t]), tri[tri != t]))
     pairs = {}
     seen = set()
     def add(ta, tb):
@@ -811,20 +841,18 @@ def flicker(scene, pieces, angle=FLICKER['angle'], gap=FLICKER['gap'], area=FLIC
         got[1].append((scene.centroid[ta] + scene.centroid[tb]) / 2)
         got[2] += 1
 
-    for a_all, b in sets:
+    for a, b in _flicker_batches(tri, lo, hi):
         nb = scene.normal[b]
         lo_b, hi_b = scene.tris[b].min(1), scene.tris[b].max(1)
-        for start in range(0, len(a_all), 256):
-            a = a_all[start:start + 256]
-            na = scene.normal[a]
-            par = (na @ nb.T) > cos
-            off = np.abs((scene.centroid[b][None, :, :] - scene.centroid[a][:, None, :]) * na[:, None, :]).sum(2) <= gap
-            other = (scene.owner[a][:, None] != scene.owner[b][None, :]) | \
-                    (scene.material[a][:, None] != scene.material[b][None, :])
-            lo_a, hi_a = scene.tris[a].min(1), scene.tris[a].max(1)
-            boxes = ((lo_a[:, None] <= hi_b[None] + gap) & (hi_a[:, None] >= lo_b[None] - gap)).all(2)
-            for i, j in np.argwhere(par & off & other & boxes):
-                add(int(a[i]), int(b[j]))
+        na = scene.normal[a]
+        par = (na @ nb.T) > cos
+        off = np.abs((scene.centroid[b][None, :, :] - scene.centroid[a][:, None, :]) * na[:, None, :]).sum(2) <= gap
+        other = (scene.owner[a][:, None] != scene.owner[b][None, :]) | \
+                (scene.material[a][:, None] != scene.material[b][None, :])
+        lo_a, hi_a = scene.tris[a].min(1), scene.tris[a].max(1)
+        boxes = ((lo_a[:, None] <= hi_b[None] + gap) & (hi_a[:, None] >= lo_b[None] - gap)).all(2)
+        for i, j in np.argwhere(par & off & other & boxes):
+            add(int(a[i]), int(b[j]))
     out = []
     for (ka, kb), (shared, pts, count, normal) in sorted(pairs.items(), key=lambda kv: -kv[1][0]):
         if shared < area:

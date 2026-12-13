@@ -245,12 +245,39 @@ class Flicker(unittest.TestCase):
         self.assertEqual([f.list for f in check.flicker(two, [0, 1])], [check.MUST])
 
     def test_a_large_face_over_small_ones_is_found(self):
-        # a big triangle's box spans many cells: it is set against all the others
+        # A large face and a small face take different paths through the spatial search.
         big = fx.rect(2, 0.0, -2000, 2000, -2000, 2000, 1)
         small = fx.rect(2, 0.1, 0, 20, 0, 20, 1)
         got = check.flicker(scene_of({'big': big, 'small': small}), [0, 1])
         self.assertEqual(len(got), 1)
         self.assertAlmostEqual(got[0].extra['area'], 400.0, delta=0.5)
+
+    def test_flicker_batches_match_the_box_pairs_with_sparse_triangle_numbers(self):
+        rng = np.random.default_rng(371)
+        lo = rng.integers(-20, 20, size=(271, 3))
+        hi = lo + rng.integers(0, 7, size=lo.shape)
+        hi[::5, 1] += 80
+        ids = rng.permutation(3 * len(lo))[:len(lo)]
+        # Include broad faces meeting at their last cell and a final, partly filled group.
+        lo[-2:], hi[-2:] = [[40, 40, 40], [120, 40, 40]], [[120, 40, 40], [200, 40, 40]]
+        overlaps = ((lo[:, None] <= hi) & (hi[:, None] >= lo)).all(axis=2)
+        expected = {tuple(sorted((ids[i], ids[j]))) for i, j in np.argwhere(np.triu(overlaps, 1))}
+        actual = {tuple(sorted((i, j))) for a, b in check._flicker_batches(ids, lo, hi)
+                  for i in a for j in b if i != j}
+        self.assertEqual(actual, expected)
+
+    def test_flicker_splits_dense_cells_and_broad_faces_without_losing_the_last_group(self):
+        ids = np.arange(1050)
+        lo = np.zeros((len(ids), 3), np.int64)
+        hi = lo.copy()
+        hi[-1, 0] = 100
+        batches = list(check._flicker_batches(ids, lo, hi))
+        self.assertTrue(all(len(a) <= 256 and len(b) <= 1024 for a, b in batches))
+        rows = [i for i in (0, 256, 512, 768, 1024, 1049) for _ in range(2)]
+        self.assertEqual([a[0] for a, _ in batches], rows)
+        for row in ids:
+            found = np.concatenate([b for a, b in batches if row in a])
+            np.testing.assert_array_equal(found, ids[:-1])
 
 
 class BadTriangles(unittest.TestCase):
