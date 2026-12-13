@@ -528,6 +528,25 @@ Statuses:
 **Verified** (EXP-05 run 5).
 - Fix: set `TintColor` and call `UpdateTintColor()` on both the car and its glass.
 
+### F-388: The game's own meshes are under 9,000 triangles, and it shows no world texture above 1,024
+**Read** (13 December 2026: eight install maps and the LWR v3 copy's settings, by a throwaway script; not played.
+A first read for the asset library plan; its audit A8 redoes the meshes over the whole install.)
+- **Meshes.** URB_Bar, URB_CommercialAlley, CSmallScout_Roadhouse, LAbductor_FarmOutskirts, EWI_HQAssault,
+  AlienBase01, URB_PierA and CLrgScout_DeepWoods hold 1,832 distinct static and fracturing meshes:
+  - triangles: median 312, nine in ten under 1,505, 99 in 100 under 4,539, the most 8,814
+    (`HQAsltWall9x1_DoorGroupA_FRC`); the Skyranger on the ground 8,674, the background mountains 8,704;
+  - vertices about as many as triangles (the most 8,707); every index buffer is 16-bit; eight meshes have more
+    than one level of detail;
+  - a map's placed mesh components come to 217,000 triangles (URB_Bar, 505 components) to 655,000
+    (LAbductor_FarmOutskirts, 936), hidden and backdrop pieces counted.
+- **Textures.** `DefaultEngine.ini` gives `TEXTUREGROUP_World`, `WorldNormalMap` and `WorldSpecular`
+  `MaxLODSize=1024` (`WorldHIGH` 2048), so a world texture's mips above 1,024 are never shown (EU-5 met the same
+  rule). Streaming is on (`bUseTextureStreaming`, `UseTextureFileCache`).
+- **The program.** `XComEW.exe` is 32-bit and large-address-aware. EXP-86 read its private memory in a battle at
+  1.23 to 1.39 GB and all textures at 256 to 320 MB.
+- **What follows.** EXP-146's model (21,020 triangles) is more than twice the game's largest mesh and a tenth of
+  URB_Bar's whole. A texture of a model's own larger than 1,024 a side is weight only.
+
 ### F-387: The game draws a material instance and textures the Build wrote, on a mesh read from a Blender file
 **Verified** (13 December 2026, [EXP-146](experiments/EXP-146-a-blender-model-in-the-game.md): one hidden run on the
 LWR v3 lab copy of a baked prefab test build; a proof of concept on a branch, not in a release.)
