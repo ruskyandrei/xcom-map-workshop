@@ -49,7 +49,9 @@ def native_split(spec):
     [{name, source, location, rotation, values?}]}) a mission level's hold areas' and arrays' values and its arrays
     and reinforcement points added (the EXALT missions plan, Part F, and the EXALT stages plan: tools/bake/stream_copy.py
     --values, --adds), `streamWaves` ({stream: [{system, set, points}]}) the wave sets whose points' lists are written
-    anew (the EXALT stages plan: stream_copy.py --waves), `streamClears` ([stream]) the
+    anew (the EXALT stages plan: stream_copy.py --waves), `streamRemoves` ({stream: [tag]}) the tags an added EXALT
+    kind's level removes as it loads besides its own, the map's own landings' (KB-72: stream_copy.py --removes),
+    `streamClears` ([stream]) the
     missions' levels the variant streams in
     which a clear of the triggers takes what only speaks (the Build copies each with it taken: kismet_talk, the fixes
     batch plan C2), `lights` the light edits (plan 9.5: deletes,
@@ -85,6 +87,7 @@ def native_split(spec):
     stream_values = out.pop('streamValues', None)
     stream_adds = out.pop('streamAdds', None)
     stream_waves = out.pop('streamWaves', None)
+    stream_removes = out.pop('streamRemoves', None)
     level_landings = out.pop('levelLandings', None)
     retag = out.pop('retag', None)
     drop_patches = out.pop('dropPatches', None)
@@ -244,6 +247,8 @@ def native_split(spec):
         native['streamAdds'] = stream_adds
     if stream_waves:
         native['streamWaves'] = stream_waves
+    if stream_removes:
+        native['streamRemoves'] = stream_removes
     if level_landings:
         native['levelLandings'] = level_landings
     if retag:

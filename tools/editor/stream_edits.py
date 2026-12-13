@@ -26,8 +26,9 @@ And, from the compiler's landing zones (Part B), a mission level's landing:
   CIN_FastropeIntros, F-328).
 
 And for an added data recovery or covert extraction (Part E, donors): the donor level's rebuild volumes out of its copy,
-the map's own landings tagged `deleteme` (the spec's `retag`) so that the donor's landing plays, and a warning where a
-kept EXALT mission would lose its landing.
+and the map's own landings tagged with tags of the editor's own (landing_tag: the spec's `retag`), which the variant's
+copy of the donor level removes as it loads (the spec's `streamRemoves`, tools/bake/landing_removals.py), so that the
+donor's landing plays there and the map's own in every other mission (KNOWN-BUGS.md KB-72, F-383).
 
 And the EXALT stages plan (private/plans/todo/exalt-stages-plan.md, Part C): a reinforcement point added to one of an
 EXALT level's wave sets (stream_add: an added record of kind `dropIn` copying one of the level's drop-in points, with
@@ -74,8 +75,27 @@ PL = 'TheWorld.PersistentLevel.'
 # them (its terror dressing, its fog pods): F-343
 DONOR_REMOVES = ('deleteme', 'FogPod')
 KEPT_TAG = 'MapWorkshopKept'
+# the tags the map's own landings and their grounded Skyrangers get where an EXALT kind is added (landing_tag), which
+# the added kind's level removes as it loads and no level of the game does (KB-72, F-383)
+LANDING_TAG = 'MapWorkshopLanding'
+# the tags the game's mission levels remove as they load (F-383's census: every EXALT level deleteme or Portent's
+# covert extraction EXT_deleteme, and FogPod; GasStation's data recovery XComAlienPod_Abduction; 20 others deleteme): a
+# landing the map tags with one keeps it, so the game's levels take it as they did
+GAME_REMOVES = ('deleteme', 'EXT_deleteme', 'FogPod', 'XComAlienPod_Abduction')
 # an added kind's landing this far (units, across) from the map's own landing 1 lands away from where the intro flies
 INTRO_APART = 8 * 96.0
+
+
+def landing_tag(group):
+    """The tag a landing of the map's gets where an EXALT kind is added, from `group`, its soldier points' tag (None:
+    they save none, and the game keys them by their class's name): the group and LANDING_TAG after it, so the game
+    still keys the landings apart and in the same order as before, among themselves and beside a landing a mission
+    level brings (F-96: its groups are the points' tags sorted as text; a tag's end added changes no comparison of two
+    tags of which neither begins the other); the group itself for a landing the map tags
+    with one of GAME_REMOVES (deleteme, EXT_deleteme), which the game's mission levels remove already."""
+    group = str(group) if group else 'XComSpawnPoint'
+    own = next((t for t in GAME_REMOVES if t.lower() == group.lower()), None)
+    return own or '%s_%s' % (group, LANDING_TAG)
 
 
 def array_sets(info):
@@ -103,10 +123,12 @@ class StreamEdits:
         # {(level, actor)}: the actors a zone or the evac's following moves, which the mission checks leave to the
         # zone checks
         self.zone_moved = set()
-        # the map's actors tagged `deleteme` for an added EXALT kind's level to remove (donors): the spec's retag; and
-        # its landings' actors, which the Build leaves out when it tags the map's other actors that level would
-        # remove (keep_skip; None where no EXALT kind is added)
-        self.retag = []
+        # the map's actors tagged for an added EXALT kind's level to remove (donors), {path: tag} (landing_tag): the
+        # spec's retag; the tags each such level's copy removes ({level: [tag]}: the spec's streamRemoves); and its
+        # landings' actors, which the Build leaves out when it tags the map's other actors that level would remove
+        # (keep_skip; None where no EXALT kind is added)
+        self.retag = {}
+        self.removes = {}
         self.keep_skip = None
         # {stream: [dict(name, stage: (system, set))]}: the reinforcement points added to a level's wave sets
         self.points = {}
@@ -570,13 +592,14 @@ class StreamEdits:
         """For each added kind whose donor brings its own landing (missions.ADDED_KINDS' `landing`: the two EXALT kinds,
         D1): its level's rebuild volumes out of the variant's copy (E3: the Build seeds and rebuilds the tiles of what
         is placed, and a rebuild volume where the donor's map had it would rework the tiles under it, KB-22), but one
-        the project moves; the map's own landings and their grounded Skyrangers tagged `deleteme` in the variant
-        (self.retag, the spec's `retag`), which every EXALT level's script removes as it loads, so that the donor's
-        landing is the one that plays (F-328). Before schema 20 the Build protected the map's other tagged
-        dressing and copies (F-343, F-373). New projects and upgraded saves use cleanup() for those actors.
-        A warning (mission-donor-landing) for a
-        kept EXALT mission whose level brings no landing, which would then have none. (A donor's landing with no zone
-        is short of the minimum: exalt_needs.)"""
+        the project moves; the map's own landings and their grounded Skyrangers tagged in the variant with a tag of
+        the editor's own for each landing (landing_tag; self.retag, the spec's `retag`), which the variant's copy of
+        the donor level removes as it loads (self.removes, the spec's `streamRemoves`), so that the donor's landing is
+        the one that plays there (F-328) and the map's own plays in the variant's other missions, which a tag the
+        game's levels remove (`deleteme`, before) took from a council bomb's, an assault's and others too (KB-72,
+        F-383). Before schema 20 the Build protected the map's other tagged dressing and copies (F-343, F-373). New
+        projects and upgraded saves use cleanup() for those actors. (A donor's landing with no zone is short of the
+        minimum: exalt_needs.)"""
         kinds = sorted(k for k in self.c.added_kinds() if (missions.ADDED_KINDS.get(k) or {}).get('landing'))
         donors = self.c.scene.get('donors') or {}
         brought = []
@@ -604,24 +627,35 @@ class StreamEdits:
         me = self.c.mission_edits
         gone = me.unheld_paths()
         deleted = {e['target'] for e in self.c.entities if e['kind'] == 'delete' and e.get('op') != 'stream'}
-        paths, landings = [], set()
+        retag, landings, tags = {}, set(), set()
         for o in me.own_landings_found or []:
             landing = o.get('landing') or {}
+            tag = landing_tag(landing.get('group'))
             for a in (landing.get('actors') or []) + ((landing.get('skyranger') or {}).get('actors') or []):
                 landings.add(a['path'])
-                if (a.get('tag') or '').lower() != 'deleteme' and a['path'] not in gone and a['path'] not in deleted \
-                        and a['path'] not in paths:
-                    paths.append(a['path'])
-        self.retag = sorted(paths)
+                if a['path'] in gone or a['path'] in deleted:
+                    continue
+                # (an actor the map tags deleteme goes as the game's levels take it; one tagged so already keeps it)
+                old = (a.get('tag') or '').lower()
+                if old == 'deleteme' or old == tag.lower():
+                    tags.add(tag)
+                elif a['path'] not in retag:
+                    retag[a['path']] = tag
+                    tags.add(tag)
+        self.retag = dict(sorted(retag.items()))
+        # (the donor level removes deleteme as it is; the landings' other tags it removes in its copy)
+        tags = sorted(tags - {'deleteme'})
+        self.removes = {stream: tags for _, stream in brought} if tags else {}
         self.keep_skip = sorted(landings)
         if self.legacy_keep():
             self.kept_note(brought)
         if self.retag:
-            self.c.note('mission-donor-landing', "%s: the map's own landings are tagged deleteme in the variant (%d actors), "
-                        "so %s's landing is the one that plays: every EXALT level removes what is tagged so as it loads"
-                        % (', '.join(l for l, _ in brought), len(self.retag), ' and '.join(s for _, s in brought)),
-                        actors=len(self.retag))
-        self.warn_landing(me, brought)
+            self.c.note('mission-donor-landing', "%s: the map's own landings are tagged %s in the variant (%d actors), "
+                        "which %s removes as it loads, so its landing is the one that plays there; the variant's other "
+                        "missions keep the map's landings"
+                        % (', '.join(l for l, _ in brought), ', '.join(sorted(set(retag.values()))), len(self.retag),
+                           ' and '.join(s for _, s in brought)),
+                        actors=len(self.retag), tags=sorted(set(retag.values())))
 
     def legacy_keep(self):
         return self.c.doc.get('schemaVersion', 1) < 20 and self.c.doc.get('exaltCleanup') is None
@@ -632,16 +666,6 @@ class StreamEdits:
                     "as they are placed: every EXALT level removes what is tagged so as it loads, the effects placed "
                     "beside them apart" % (
                         ', '.join(l for l, _ in brought), ' or '.join(DONOR_REMOVES), KEPT_TAG))
-
-    def warn_landing(self, me, brought):
-        # A kept EXALT mission with no landing of its own would lose the map's landing.
-        for index, mission in me.kept_missions():
-            kind = mission.get('kind') or mission.get('type')
-            if kind in EXALT_KINDS and not any(self.level_landings(s) for s in mission.get('streams') or []):
-                self.c.warn('mission-donor-landing', "%s: its level brings no landing, and with %s added the map's own "
-                            "landings are tagged for the EXALT levels to remove: this mission would have none to land at"
-                            % (mission.get('label') or 'mission %d' % (index + 1), ' and '.join(l for l, _ in brought)),
-                            missionIndex=index)
 
     def intro_apart(self, label, stream, kind):
         """A note (landing-exalt-intro) for an added kind whose landing's zone stands more than INTRO_APART from where the
@@ -827,7 +851,8 @@ class StreamEdits:
     def spec(self):
         """The spec's streamValues, streamAdds, streamWaves (exalt_needs) and levelLandings, where there are any. levelLandings: {level: dict(zone
         (the zone's id) or None, frame (its landing's move) or None)} for every level of a kept record that brings its own
-        landing, which the Build's fast-rope intro copy follows in place of the map's landing (F-328); retag (donors)."""
+        landing, which the Build's fast-rope intro copy follows in place of the map's landing (F-328); retag
+        ({actors, tags: {path: tag}}) and streamRemoves ({level: [tag]}) (donors)."""
         out = {}
         levels = {}
         # (a kept record's level: an added kind's donor lands on a map whose own fast-rope place, if any, is the
@@ -839,7 +864,7 @@ class StreamEdits:
             out['levelLandings'] = dict(sorted(levels.items()))
         cleanup = self.cleanup()
         if self.retag or self.keep_skip is not None or cleanup:
-            out['retag'] = dict(tag='deleteme', actors=self.retag)
+            out['retag'] = dict(actors=sorted(self.retag), tags=dict(self.retag))
             if cleanup:
                 out['retag']['cleanup'] = cleanup
             elif self.keep_skip is not None:
@@ -851,4 +876,6 @@ class StreamEdits:
             out['streamAdds'] = {s: sorted(v, key=lambda a: a['name']) for s, v in sorted(self.adds.items())}
         if self.waves:
             out['streamWaves'] = {s: v for s, v in sorted(self.waves.items())}
+        if self.removes:
+            out['streamRemoves'] = {s: list(v) for s, v in sorted(self.removes.items())}
         return out

@@ -453,6 +453,53 @@ class ExaltLevels(unittest.TestCase):
                                                                       rotation=[0, 0, 0], box=box)])
 
 
+# KB-72: an added EXALT kind's donor levels (stream_edits.donors): the data recovery's (HOLD) and the covert extraction's
+DONOR_COVERT, NO_DONOR_COVERT = labpaths.test_file('XCOM_COVERT_DONOR_UPK', labpaths.lwr_cooked('URB_ResearchOutpost_CovExt.upk'),
+                                                   'URB_ResearchOutpost_CovExt.upk')
+TAGS = ['Group0_MapWorkshopLanding', 'XComSpawnPoint_MapWorkshopLanding']
+
+
+class LandingRemovals(unittest.TestCase):
+    """KB-72, F-383: the variant's own landings removed by an added EXALT kind's level alone: the tags of the map's
+    landings (stream_edits.landing_tag), each removed by a clone of the level's own removal of deleteme chained behind
+    it as the level loads (landing_removals.py)."""
+
+    def check(self, src):
+        import landing_removals
+        import patch_script
+        before = landing_removals.chain_tags(lighting.Package(src))
+        with tempfile.TemporaryDirectory() as d:
+            dst = Path(d) / 'Donor_Test.upk'
+            report = stream_copy.make(src, dst, [], removes=TAGS)
+            q = lighting.Package(dst)
+            self.assertEqual(landing_removals.chain_tags(q), sorted(before + TAGS))
+            rows = report['removals']['removals']
+            self.assertEqual([r['tag'] for r in rows], TAGS)
+            # behind the level's own removal of deleteme, one after the other, the last on to what followed it
+            ops = patch_script.walk(q).ops
+            template = report['removals']['template']
+            self.assertEqual(str(ops[template].props['tag']['value']).lower(), 'deleteme')
+            chain = [template] + [r['export'] for r in rows]
+            for a, b in zip(chain, chain[1:]):
+                self.assertEqual([x for _, x, _ in ops[a].outputs[0]], [b])
+            self.assertEqual([x for _, x, _ in ops[rows[-1]['export']].outputs[0]], report['removals']['follows'])
+            # nothing else of the level changed: its actors and the original's other removals
+            self.assertEqual(report['actors'], len(native_copy.level_actors(lighting.Package(src))))
+
+    @unittest.skipUnless(HOLD and HOLD.exists(), NO_HOLD)
+    def test_the_data_recovery_donor_removes_the_landings(self):
+        self.check(HOLD)
+
+    @unittest.skipUnless(DONOR_COVERT and DONOR_COVERT.exists(), NO_DONOR_COVERT)
+    def test_the_covert_extraction_donor_removes_the_landings(self):
+        self.check(DONOR_COVERT)
+
+    @unittest.skipUnless(PATCH and PATCH.exists(), NO_PATCH)
+    def test_a_level_that_removes_nothing_as_it_loads_is_refused(self):
+        with tempfile.TemporaryDirectory() as d, self.assertRaisesRegex(ValueError, 'no Remove Actor of deleteme'):
+            stream_copy.make(PATCH, Path(d) / 'x.upk', [], removes=TAGS)
+
+
 def game_border(q, i):
     """The border the game draws round capture volume `i` of the written stream `q`, across ([x0, y0, x1, y1]), as
     XComCapturePointVolume.InitVisualizationComponent works it out (F-334, F-365): its border effect, a component of

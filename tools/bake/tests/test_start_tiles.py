@@ -20,6 +20,7 @@ import fixtures  # noqa: E402
 
 BAR, NO_BAR = labpaths.test_file('XCOM_BAR_UPK', labpaths.lwr_cooked('URB_Bar.upk'), 'URB_Bar.upk')
 POLICE, NO_POLICE = labpaths.install_map('URB_PoliceStation')
+INTRO, NO_INTRO = labpaths.install_map('Act1_IntroLevel')
 STRIP = 'XComFracLevelActor_17'     # the upstairs floor strip: ten floor tiles on level 3, each with a cover point
 DUMPSTER = 'XComDestructibleActor_61'
 OPEN = (32, 4, 0)                   # a tile of open street: floor, no cover, nothing blocking two tiles round it
@@ -126,6 +127,30 @@ class PoliceStationRoad(unittest.TestCase):
             with self.subTest(tile=t):
                 self.assertTrue(self.ld.cover.get(t))          # low cover toward the sedan, as baked
                 self.assertNotIn(t, planned, planned.get(t))
+
+
+@unittest.skipUnless(INTRO and INTRO.exists(), NO_INTRO)
+class IntroSkyDome(unittest.TestCase):
+    """KNOWN-BUGS.md KB-73 (F-384): Act1_IntroLevel's sky dome keeps Blocks walking on, and its one collision element
+    holds every tile of the map; the game's bake gives the tiles under it their floors all the same, so the occupancy
+    step leaves the sky's backdrop out, and the start tiles' passes keep the floors the bake has."""
+
+    @classmethod
+    def setUpClass(cls):
+        import diagonal_keep
+        cls.ld = diagonal_keep.Loaded(lighting.Package(INTRO))
+
+    def test_the_dome_fills_no_tile(self):
+        sky = [pc for pc in self.ld.world.pieces if pc.sky]
+        self.assertIn('XComLevelActor_127', [pc.name for pc in sky])
+        self.assertTrue(all(not pc.occupancy for pc in sky))
+
+    def test_the_floors_round_a_change_stay_floors(self):
+        import diagonal_keep
+        floors = [t for t in sorted(self.ld.flags, key=diagonal_keep._order) if self.ld.flags[t] & FLOOR][::25][:40]
+        planned = start_tiles.plan(self.ld, set(floors))
+        lost = [t for t in floors if t in planned and not planned[t]['static'] & FLOOR]
+        self.assertEqual(lost, [])
 
 
 if __name__ == '__main__':

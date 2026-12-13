@@ -296,6 +296,8 @@ def landing_record(prefab, zone, names):
 
 LEVEL_NAMES = ['XComLevelActor_5', 'XComBuildingVolume_3', 'PlayerStart_3', 'PointInSpace_6'] + [
     'XComSpawnPoint_%d' % n for n in range(19, 25)]
+# the tag the map's landing gets where an EXALT kind is added (stream_edits.landing_tag: its points save none)
+LANDING = 'XComSpawnPoint_MapWorkshopLanding'
 MAP_NAMES = ['XComLevelActor_60', 'XComBuildingVolume_1', 'PlayerStart_0', 'PointInSpace_0'] + [
     'XComSpawnPoint_%d' % n for n in range(1, 7)]
 
@@ -517,6 +519,7 @@ class AddedExalt(unittest.TestCase, MissionScenes):
             retag = native['retag']
             self.assertNotIn('keep', retag)
             self.assertEqual(retag['actors'], sorted(PL + n for n in MAP_NAMES))
+            self.assertEqual(set(retag['tags'].values()), {LANDING})
             self.assertEqual(retag['cleanup'], dict(choice or dict(mode='game'), skip=retag['actors'],
                                                      tags=['FogPod', 'deleteme']))
             self.assertNotIn('mission-donor-kept', noted(report))
@@ -539,11 +542,14 @@ class AddedExalt(unittest.TestCase, MissionScenes):
             dict(system='XComWaveSystem_0', set=2, points=['XComSpawnPoint_Alien_3_copy2'])]})
         self.assertEqual([a['name'] for a in native['streamAdds']['URB_PoliceStation_CNH']],
                          ['XComSpawnPoint_Alien_3_copy1', 'XComSpawnPoint_Alien_3_copy2'])
-        # the map's landing tagged for the donor's level to remove, so the donor's plays
-        # and the map's other actors that level would remove kept (F-343), its landing left to it
-        self.assertEqual(native['retag'], dict(tag='deleteme', actors=sorted(PL + n for n in MAP_NAMES),
+        # the map's landing tagged for the donor's level to remove, a tag of the editor's own which the donor's copy
+        # removes as it loads (KB-72), so the donor's plays there and the map's in every other mission; and the map's
+        # other actors that level would remove kept (F-343), its landing left to it
+        self.assertEqual(native['retag'], dict(actors=sorted(PL + n for n in MAP_NAMES),
+                                               tags={PL + n: LANDING for n in MAP_NAMES},
                                                keep=dict(tags=['deleteme', 'FogPod'], tag='MapWorkshopKept',
                                                          skip=sorted(PL + n for n in MAP_NAMES))))
+        self.assertEqual(native['streamRemoves'], {'URB_PoliceStation_CNH': [LANDING]})
         self.assertIn('mission-donor-landing', noted(report))
         self.assertIn('mission-donor-kept', noted(report))
         self.assertNotIn('levelLandings', native)        # (a donor's landing never moves the map's fast-rope place)
@@ -556,10 +562,13 @@ class AddedExalt(unittest.TestCase, MissionScenes):
             dict(system='XComWaveSystem_0', set=1, points=['XComSpawnPoint_Alien_4', 'XComSpawnPoint_Alien_3_copy1']),
             dict(system='XComWaveSystem_0', set=2, points=['XComSpawnPoint_Alien_4'])])
         self.assertNotIn('XComSpawnPoint_Alien_4', native['streamHides']['URB_PoliceStation_CNH'])
-        # the kept data recovery's level brings no landing: tagged so, the map's landing is gone for it too
+        # the kept data recovery's level brings no landing: it keeps the map's, which only the added kind's level
+        # removes (before KB-72's fix a warning said it would have none)
         spec, report = compile_project(self.doc([self.zone], missions=[dict(record=1), dict(kind='CaptureAndHold')],
                                                 overrides=self.placed, added=self.points), self.s)
-        self.assertIn('mission-donor-landing', warned(report))
+        self.assertTrue(report['ok'], report['errors'])
+        self.assertNotIn('mission-donor-landing', warned(report))
+        self.assertEqual(list(native_split(stream_only(spec))[1]['streamRemoves']), ['URB_PoliceStation_CNH'])
 
     def test_an_export_with_no_donor_for_the_kind(self):
         # an export before 55 has the bomb's donor alone: the kind can't be placed, and the map wants exporting anew
@@ -608,6 +617,35 @@ def emitter(name, at, template=VAPOUR, **extra):
                      layer='base', stream=None, location=[float(v) for v in at], rotation=[0, 0, 0], listed=True,
                      referencedBy=[], attachedTo=None, landingRole=None, carriedBy=None, floors=[], startsOn=True,
                      template=template, can=dict(move=True, copy=True, delete=True, values=False), why={}), **extra)
+
+
+class LandingTag(unittest.TestCase):
+    """KB-72: the tag a map's own landing gets where an EXALT kind is added (stream_edits.landing_tag)."""
+
+    def test_a_tag_of_the_editors_own_by_the_landings_group(self):
+        import stream_edits
+        self.assertEqual(stream_edits.landing_tag('Group1'), 'Group1_MapWorkshopLanding')
+        # (points that save no tag: the game keys them by their class's name)
+        self.assertEqual(stream_edits.landing_tag(None), 'XComSpawnPoint_MapWorkshopLanding')
+        # (a landing the map tags so that the game's levels remove it: they remove it as they did, KB-72)
+        self.assertEqual(stream_edits.landing_tag('DeleteMe'), 'deleteme')
+        self.assertEqual(stream_edits.landing_tag('EXT_deleteme'), 'EXT_deleteme')
+
+    def test_the_game_numbers_the_landings_as_before(self):
+        # F-96: the groups are the soldier points' tags sorted as text (whether the sort folds case is not read), beside
+        # those a mission level brings (every level that brings a landing tags it Group0 or XComSpawnPoint); the
+        # install's maps tag theirs Group0 to Group2, XComSpawnPoint, Prefab1, EXT_deleteme, nodeleteme or none
+        import stream_edits
+        tag = stream_edits.landing_tag
+        maps = ['Group0', 'Group1', 'Group2', 'XComSpawnPoint', 'Prefab1', 'EXT_deleteme', 'nodeleteme']
+        for fold in (str, str.lower):
+            for a in maps:
+                for b in maps:
+                    self.assertEqual(fold(a) < fold(b), fold(tag(a)) < fold(tag(b)), (a, b))
+                # (beside a landing a mission level brings, or one of the map's the game's levels remove)
+                for level in ('Group0', 'XComSpawnPoint', 'deleteme'):
+                    if a != level:
+                        self.assertEqual(fold(a) < fold(level), fold(tag(a)) < fold(level), (a, level))
 
 
 class CleanupNote(unittest.TestCase, MissionScenes):

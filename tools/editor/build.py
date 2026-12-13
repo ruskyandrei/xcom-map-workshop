@@ -1434,7 +1434,8 @@ class Build:
                     or self.native.get('dropPatches') or self.native.get('dropStreams') or self.native.get('streamAreas')
                     or self.native.get('streamScripts')
                     or self.stream_moves or self.native.get('streamHides') or self.native.get('streamValues')
-                    or self.native.get('streamAdds') or self.native.get('streamWaves') or self.flags_edit or self.effects_edit
+                    or self.native.get('streamAdds') or self.native.get('streamWaves') or self.native.get('streamRemoves')
+                    or self.flags_edit or self.effects_edit
                     or self.states_edit or self.marks_edit or self.spawn_rules or self.map_info or self.missions_listed is not None or pictures.named(self.doc)
                     or bool(self.doc.get('skyranger')))
 
@@ -1457,7 +1458,8 @@ class Build:
         streams = set(self.native.get('streamHides') or {}) | set(self.native.get('streamMoves') or {}) | set(self.talk_clears()) \
             | set(self.native.get('streamValues') or {}) | set(self.native.get('streamAdds') or {}) \
             | set(self.native.get('streamAreas') or {}) | set(self.native.get('streamScripts') or {}) \
-            | set(self.native.get('streamWaves') or {}) | set(self.library_streams(records))
+            | set(self.native.get('streamWaves') or {}) | set(self.native.get('streamRemoves') or {}) \
+            | set(self.library_streams(records))
         names += [self.copy_name(s) for s in sorted(streams)]
         return list(dict.fromkeys(names))
 
@@ -2291,7 +2293,8 @@ class Build:
         helpers, Long War's hidden cover blocks whose pieces are all deleted or moved), the mission streams whose objects the project moves (streamMoves, Part E: moved in place, the
         map switches naming the variant), the mission levels whose hold areas and arrays get values, whose arrays and
         drop-in points are added and whose wave sets get the project's points (streamValues, streamAdds, streamWaves:
-        the EXALT plans), the missions' levels a clear of the triggers takes what only speaks from (talk_clears:
+        the EXALT plans), an added EXALT kind's level that removes the map's own landings as it loads (streamRemoves:
+        KB-72, tools/bake/landing_removals.py), the missions' levels a clear of the triggers takes what only speaks from (talk_clears:
         its events off, its sight points and touch triggers out), and Long War's patch levels whose parts and areas the
         project edits (streamMoves of kind patch, streamHides, streamAreas) and whose script or changes it switches
         off (streamScripts: --script, tools/bake/kismet_skip.py; the patch levels plan, Parts D and E), each copied under
@@ -2300,6 +2303,7 @@ class Build:
         hides, moves = self.native.get('streamHides') or {}, dict(self.native.get('streamMoves') or {})
         values, adds = self.native.get('streamValues') or {}, self.native.get('streamAdds') or {}
         waves = self.native.get('streamWaves') or {}
+        removes = self.native.get('streamRemoves') or {}
         areas = self.native.get('streamAreas') or {}
         scripts = self.native.get('streamScripts') or {}
         clears = self.talk_clears()
@@ -2311,7 +2315,7 @@ class Build:
                     stream, ', '.join(sorted(gone & {m['actor'] for m in moves[stream]}))))
                 moves[stream] = [m for m in moves[stream] if m['actor'] not in gone]
         for stream in sorted(set(hides) | set(moves) | set(clears) | set(values) | set(adds) | set(waves) | set(areas)
-                             | set(scripts)):
+                             | set(scripts) | set(removes)):
             src = self.stream_file(stream)
             copy = self.copy_name(stream)
             self.same_level(stream, src)
@@ -2326,8 +2330,9 @@ class Build:
             # the wave sets whose points the project gives (the EXALT stages plan, Part D)
             # (and a patch level's rework areas placed and sized: the patch levels plan, D3; and its script switched off
             # or its changes cut: E3)
+            # (and an added EXALT kind's level the tags of the map's own landings it removes: KB-72)
             for key, rows in (('values', values.get(stream)), ('adds', adds.get(stream)), ('waves', waves.get(stream)),
-                              ('areas', areas.get(stream)), ('script', scripts.get(stream))):
+                              ('areas', areas.get(stream)), ('script', scripts.get(stream)), ('removes', removes.get(stream))):
                 if rows:
                     listed = self.work / ('stream-%s-%s.json' % (key, stream))
                     listed.write_text(json.dumps(rows, indent=1) + '\n', encoding='utf-8', newline='\n')
@@ -2596,6 +2601,9 @@ class Build:
                                     **({'script': 'off'} if ((self.native.get('streamScripts') or {}).get(s) or {}).get('off') else
                                        {'skipped': script_cut((self.native.get('streamScripts') or {})[s])}
                                        if (self.native.get('streamScripts') or {}).get(s) else {}),
+                                    # the tags of the map's own landings it removes as it loads (KB-72)
+                                    **({'removes': list((self.native.get('streamRemoves') or {})[s])}
+                                       if (self.native.get('streamRemoves') or {}).get(s) else {}),
                                     # the wave sets whose points it rewrote, and how many points each got
                                     **({'waves': [dict(system=w['system'], set=w['set'], points=len(w['points']))
                                                   for w in (self.native.get('streamWaves') or {})[s]]}

@@ -1764,8 +1764,9 @@ def touches_tiles(p, actor, walking=None):
     """Whether a piece can touch the game's tiles: it collides, or the tile build's occupancy fills tiles with it though
     it collides with nothing (piece_flags.fills_tiles; `walking`, a copy's request, in place of its own setting:
     KB-43's corn closed its tiles on a cleared map, where every tile is rebuilt). A piece that does neither (a sky dome,
-    walking off) changes no tile, so its copy seeds none and its delete rebuilds none (F-93, F-201)."""
-    return collides(p, actor) or piece_flags.fills_tiles(p, actor, walking)
+    walking off) changes no tile, so its copy seeds none and its delete rebuilds none (F-93, F-201). Nor does the sky's
+    backdrop with walking on (Act1_IntroLevel's dome), which the occupancy step passes by (sky_dome; tile_world, F-384)."""
+    return collides(p, actor) or (piece_flags.fills_tiles(p, actor, walking) and not sky_dome(p, actor))
 
 
 # Scenery the map shows but the game ignores (F-100): the ground planes and pavements a map is seen against beyond
@@ -3214,8 +3215,9 @@ class BuildState:
     landing_zones: object = None    # landingZones
     skyranger: object = None        # skyranger ({shown, takenOut, keep?, place?, flight?}: the map's one Skyranger, the
                                     # compiler's skyranger_edits.py)
-    retag: object = None            # retag ({tag, actors, keep?}: the map's own landings an added EXALT kind's level
-                                    # removes; keep {tags, tag, skip}: its other actors that level would remove, kept)
+    retag: object = None            # retag ({actors, tags: {actor: tag}, keep?}: the map's own landings an added EXALT
+                                    # kind's level removes, KB-72; keep {tags, tag, skip}: its other actors that level
+                                    # would remove, kept)
     carried_effects: object = None  # carriedEffects
     piece_cache: object = None      # with bake: the folder of the project's last baked pieces (--piece-cache)
     base: object = None             # with piece_cache: the SHA-256 of the map before any of the edit (--base)
@@ -4108,11 +4110,16 @@ def edits_in_place(st):
             print("    the map's Skyranger joins the group lists %s" % ', '.join(shared))
     elif own_move:
         st.skyranger_record = dict(moved=True, groupLists=[])
-    # the map's own landings tagged for an added EXALT kind's level to remove (the EXALT missions plan, D1; F-328)
+    # the map's own landings tagged for an added EXALT kind's level to remove, a tag a landing which that level's copy
+    # removes as it loads (the EXALT missions plan, D1; F-328; KB-72, F-383)
     if st.retag:
         import native_spawns
-        st.retag_record = native_spawns.retag(g, p, st.retag['actors'], st.retag['tag'], st.gone())
-        print("    the map's own landings tagged %s: %d actors" % (st.retag['tag'], len(st.retag_record)))
+        st.retag_record = []
+        tags = st.retag.get('tags') or {}
+        for tag in sorted(set(tags.values())):
+            done = native_spawns.retag(g, p, [a for a in st.retag['actors'] if tags.get(a) == tag], tag, st.gone())
+            st.retag_record += [dict(r, tag=tag) for r in done]
+            print("    the map's own landings tagged %s: %d actors" % (tag, len(done)))
         # and the map's other actors that level would remove (its terror dressing, its fog pods) kept as they stand,
         # tagged anew (F-343); the landings just tagged left to it
         if st.retag.get('cleanup'):

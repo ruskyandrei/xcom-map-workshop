@@ -130,14 +130,84 @@ class Tags:
         return self.structs('InputLinks', [self.struct(self.str('LinkDesc', d)) for d in descs])
 
 
-class Nodes:
+class Graph:
+    """Nodes of one sequence `seq` of package `p` (its grower `g`) cloned and relinked: clone() a node made from
+    another, links_of() an output's links written anew, list_new() every node made listed in the sequence's
+    SequenceObjects. The intro chain's Nodes and a mission level copy's landing removals (landing_removals.py) are
+    made with it."""
+
+    def __init__(self, g, p, seq):
+        self.g, self.p, self.t, self.seq = g, p, Tags(g), seq
+        self.walker = native_copy.Walker(p, g)
+        self.new = []
+
+    def clone(self, template, change):
+        """A clone of export `template` (its entry and data, a net index of its own), `change(data, start)` making
+        its data what it is to be (a bytearray, changed in place or given back)."""
+        data = bytearray(self.g.export_data(template))
+        self.g.fresh_net_index(template, data, at=0)
+        e = self.p.exports[template - 1]
+        start = legacy_props.props_start(self.p.data, e, self.p.names) - e['off']
+        data = change(data, start) or data
+        i = self.g.add_export(template, bytes(data))
+        self.new.append(i)
+        return i
+
+    def relinked(self, data, start, mapping):
+        """`data` (an op's) with every output's links to an op of `mapping` ({op: op}) sent to that op's image."""
+        w = native_copy.Walker(self.p, self.g)
+        o_at, o_size = array_at(w, data, start, 'OutputLinks')
+        for k in range(len(elements(w, data, o_at, o_size))):
+            targets = output_targets(w, data, start, k)
+            if any(op in mapping for op, _ in targets):
+                data = self.links_of(data, start, k, [(mapping.get(op, op), j) for op, j in targets])
+        return data
+
+    def relink(self, template, mapping):
+        """A clone of op `template`, its links sent where `mapping` ({op: op}) sends them, the others kept."""
+        return self.clone(template, lambda data, start: self.relinked(data, start, mapping))
+
+    def links_of(self, data, start, index, targets):
+        """`data` (an op's) with output `index`'s Links made `targets` ([(op, input index)]); the OutputLinks array,
+        and the output's own struct, rewritten with every other property of it kept."""
+        w = native_copy.Walker(self.p, self.g)
+        o_at, o_size = array_at(w, data, start, 'OutputLinks')
+        parts = elements(w, data, o_at, o_size)
+        a, b = parts[index]
+        kept = b''
+        for prop, kind, _, at, size in w.walk(bytes(data), a, b):
+            if prop == 'Links[0]':
+                continue
+            tag_start = at - 24 - (8 if kind in ('StructProperty', 'ByteProperty') else 0)
+            kept += bytes(data[tag_start:at + size])
+        element = (self.t.links(targets) if targets else b'') + kept + self.t.end()
+        out = bytearray(data[:a]) + element + data[b:]
+        struct.pack_into('<i', out, o_at - 8, o_size - (b - a) + len(element))
+        return out
+
+    def list_new(self):
+        """Every node made, listed in the sequence's SequenceObjects."""
+        if not self.new:
+            return
+        data = bytearray(self.g.export_data(self.seq))
+        e = self.p.exports[self.seq - 1]
+        start = legacy_props.props_start(self.p.data, e, self.p.names) - e['off']
+        at, size = array_at(self.walker, data, start, 'SequenceObjects')
+        count = struct.unpack_from('<i', data, at)[0]
+        data[at + size:at + size] = struct.pack('<%di' % len(self.new), *self.new)
+        struct.pack_into('<i', data, at, count + len(self.new))
+        struct.pack_into('<i', data, at - 8, size + 4 * len(self.new))
+        self.g.relocate(self.seq, bytes(data))
+        self.new = []
+
+
+class Nodes(Graph):
     """The new nodes' makers for package `p` (its grower `g`): the classes imported once, every node under
     Main_Sequence; made() lists the exports made, for SequenceObjects."""
 
     def __init__(self, g, p):
-        self.g, self.p, self.t = g, p, Tags(g)
-        self.walker = native_copy.Walker(p, g)
-        self.seq = next(i for n, i in p.by_name.items() if n.endswith('.Main_Sequence') and p.cls(i) == 'Sequence')
+        seq = next(i for n, i in p.by_name.items() if n.endswith('.Main_Sequence') and p.cls(i) == 'Sequence')
+        super().__init__(g, p, seq)
         engine = g.find_import('Package', 'Engine')
         if engine is None:
             raise ValueError('%s imports no Engine package' % Path(p.path).name)
@@ -150,25 +220,12 @@ class Nodes:
             self.cls[c] = g.find_import('Class', c)
             if self.cls[c] is None:
                 raise ValueError('%s imports no class %s' % (Path(p.path).name, c))
-        self.new = []
 
     def make(self, cls, name, body):
         """A new export of class `cls` (a class name above) named `name`: its net index, then `body` (tagged
         properties with their closing None)."""
         net = self.g.next_net_index(self.seq)
         i = self.g.new_export(self.cls[cls], self.seq, name, struct.pack('<i', net) + body, flags=KISMET_FLAGS)
-        self.new.append(i)
-        return i
-
-    def clone(self, template, change):
-        """A clone of export `template` (its entry and data, a net index of its own), `change(data, start)` making
-        its data what it is to be (a bytearray, changed in place or given back)."""
-        data = bytearray(self.g.export_data(template))
-        self.g.fresh_net_index(template, data, at=0)
-        e = self.p.exports[template - 1]
-        start = legacy_props.props_start(self.p.data, e, self.p.names) - e['off']
-        data = change(data, start) or data
-        i = self.g.add_export(template, bytes(data))
         self.new.append(i)
         return i
 
@@ -258,20 +315,6 @@ class Nodes:
                                               struct.pack('<3i', int(rot[0]), int(round(rot[1])), int(rot[2])))
         return self.clone(template, change)
 
-    def relinked(self, data, start, mapping):
-        """`data` (an op's) with every output's links to an op of `mapping` ({op: op}) sent to that op's image."""
-        w = native_copy.Walker(self.p, self.g)
-        o_at, o_size = array_at(w, data, start, 'OutputLinks')
-        for k in range(len(elements(w, data, o_at, o_size))):
-            targets = output_targets(w, data, start, k)
-            if any(op in mapping for op, _ in targets):
-                data = self.links_of(data, start, k, [(mapping.get(op, op), j) for op, j in targets])
-        return data
-
-    def relink(self, template, mapping):
-        """A clone of op `template`, its links sent where `mapping` ({op: op}) sends them, the others kept."""
-        return self.clone(template, lambda data, start: self.relinked(data, start, mapping))
-
     def remote_event(self, template, event):
         """A clone of Activate Remote Event `template` firing remote event `event`."""
         def change(data, start):
@@ -283,38 +326,6 @@ class Nodes:
             raise ValueError('%s saves no EventName' % self.p.name(template))
         return self.clone(template, change)
 
-    def links_of(self, data, start, index, targets):
-        """`data` (an op's) with output `index`'s Links made `targets` ([(op, input index)]); the OutputLinks array,
-        and the output's own struct, rewritten with every other property of it kept."""
-        w = native_copy.Walker(self.p, self.g)
-        o_at, o_size = array_at(w, data, start, 'OutputLinks')
-        parts = elements(w, data, o_at, o_size)
-        a, b = parts[index]
-        kept = b''
-        for prop, kind, _, at, size in w.walk(bytes(data), a, b):
-            if prop == 'Links[0]':
-                continue
-            tag_start = at - 24 - (8 if kind in ('StructProperty', 'ByteProperty') else 0)
-            kept += bytes(data[tag_start:at + size])
-        element = (self.t.links(targets) if targets else b'') + kept + self.t.end()
-        out = bytearray(data[:a]) + element + data[b:]
-        struct.pack_into('<i', out, o_at - 8, o_size - (b - a) + len(element))
-        return out
-
-    def list_new(self):
-        """Every node made, listed in Main_Sequence's SequenceObjects."""
-        if not self.new:
-            return
-        data = bytearray(self.g.export_data(self.seq))
-        e = self.p.exports[self.seq - 1]
-        start = legacy_props.props_start(self.p.data, e, self.p.names) - e['off']
-        at, size = array_at(self.walker, data, start, 'SequenceObjects')
-        count = struct.unpack_from('<i', data, at)[0]
-        data[at + size:at + size] = struct.pack('<%di' % len(self.new), *self.new)
-        struct.pack_into('<i', data, at, count + len(self.new))
-        struct.pack_into('<i', data, at - 8, size + 4 * len(self.new))
-        self.g.relocate(self.seq, bytes(data))
-        self.new = []
 
 
 def array_at(w, data, start, name):

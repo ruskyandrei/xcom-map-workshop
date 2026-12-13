@@ -30,6 +30,12 @@ box from either side and by a line from its front only (_sweep_tris). A sweep th
 at time 0 (`inside` on the hit): the exe's answer there is not read (cover-build.md section 9, item 1); a box that
 starts touching a triangle passes it by.
 
+The sky's backdrop (a piece whose every mesh is one of the Skybox package's: native_copy.sky_dome) is left out of the
+occupancy step: Act1_IntroLevel's dome keeps Blocks walking on, and its one simple collision element, 128,000 units
+across, holds every tile of the map, yet the game's bake stores 11,360 of the 14,136 tiles it holds with no occupancy
+(findings register F-384, KNOWN-BUGS.md KB-73). The game's own reason is not read; every other map's dome has Blocks
+walking off, and the black ground planes under the sky reach no tile.
+
 Not read here (named where they would matter): pieces of streamed levels, pawns, PathBlockingVolumes, terrain and
 BSP, fragments a fracturing piece has lost."""
 import math
@@ -178,7 +184,7 @@ class Resolver:
 class Piece:
     """A placed actor's part in the traces: its class and flags, and per check kind the elements it is met by."""
     __slots__ = ('actor', 'name', 'cls', 'flags', 'force', 'ignore_flag', 'box_solids', 'line_solids', 'engine_box',
-                 'engine_line', 'traced', 'skipped', 'bounds', 'occupancy')
+                 'engine_line', 'traced', 'skipped', 'bounds', 'occupancy', 'sky')
 
     def __init__(self, actor, name, cls):
         self.actor, self.name, self.cls = actor, name, cls
@@ -190,6 +196,7 @@ class Piece:
         self.skipped = 0
         self.bounds = []        # each colliding component's world box (lo, hi), for the octree query
         self.occupancy = []     # the components the occupancy step's PointCheck tests, as element lists
+        self.sky = False        # the sky's backdrop, which the occupancy step leaves out (F-384)
 
 
 # ---------------------------------------------------------------- reading a mesh's collision (local space)
@@ -330,6 +337,8 @@ class World:
             # (an archetype in another package: taken as not fragile)
             piece.flags['fragile'] = bool(tough > 0 and rv.value(tough, 'bFragile', False))
         piece.traced = cls in COVER_CLASSES
+        import native_copy
+        piece.sky = native_copy.sky_dome(p, a)
         return piece
 
     def _mesh(self, mi):
@@ -383,9 +392,9 @@ class World:
         lo, hi = corners.min(0), corners.max(0)
         piece.bounds.append((lo, hi))
         # the occupancy step's PointCheck (section 2): a cover piece but a ladder, with a BodySetup, whose bounds'
-        # half-sizes are all 2 or more (or 192 or more in x or y)
+        # half-sizes are all 2 or more (or 192 or more in x or y); not the sky's backdrop (F-384)
         half = (hi - lo) / 2
-        if piece.traced and piece.cls != 'XComLadder' and mc.body_setup and                 ((half >= 2.0).all() or half[0] >= 192.0 or half[1] >= 192.0):
+        if piece.traced and not piece.sky and piece.cls != 'XComLadder' and mc.body_setup and                 ((half >= 2.0).all() or half[0] >= 192.0 or half[1] >= 192.0):
             piece.occupancy += solids if mc.simple_box else [triangles()]
         if not colliding:
             return

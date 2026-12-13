@@ -12,13 +12,6 @@ Statuses:
 
 ## Open now
 
-- F-384 (13 December, a player's report on a pack's intro map, EXP-142): the Build's start tiles write every tile
-  near a change on Act1_IntroLevel with no floor, its tile model counting the map's sky dome (Blocks walking on) as
-  filling the whole map; Long War's pod, Meld and bomb placement, run before the battle's rebuild, then puts them in
-  the air (KB-73). Not fixed.
-- F-383 (13 December, a player's report on a pack's Slaughterhouse, EXP-142): with an added EXALT mission the map's
-  own landing is tagged `deleteme`, which the levels of 20 other missions remove as well; a kept council bomb started
-  the squad on one tile with no landing (KB-72). Not fixed.
 - F-359 (8 December, two baked Builds read offline): with URB_FastFood's `StaticMeshActor_0` moved, the relight
   fails on `StaticMeshActor_134.StaticMeshComponent_607` (numpy's zero-size maximum) and leaves it with its bake; the
   Build goes on (KB-67). Not traced.
@@ -536,8 +529,9 @@ Statuses:
 - Fix: set `TintColor` and call `UpdateTintColor()` on both the car and its glass.
 
 ### F-384: The Build's start tiles count Act1_IntroLevel's sky dome as filling every tile, and write them with no floor
-**Open** (13 December 2026, [EXP-142](experiments/EXP-142-pack-landings-and-air-spawns.md) runs B to E, LWR v3; the
-built maps' tile data read offline). KB-73.
+**Fixed and played** (13 December 2026, [EXP-142](experiments/EXP-142-pack-landings-and-air-spawns.md) runs B to E,
+LWR v3; the built maps' tile data read offline; the fix played in
+[EXP-143](experiments/EXP-143-landing-tags-and-intro-sky-fixed.md) run B). KB-73, out with the fix.
 - **Seen.** A pack's intro variant (a project on Act1_IntroLevel grown to 62 by 35 tiles, 589 copies, 522 hidden
   pieces, 42 cover blocks): every alien, the Meld canister, the bomb and its power nodes started in the air, at the
   middle level of the world (z 415) or stacked over it. The log has 712 (abduction) and 1,622 (council bomb)
@@ -562,13 +556,22 @@ built maps' tile data read offline). KB-73.
   pieces on URB_CommercialStreet and URB_OfficePaper_EWI keep it on (not looked at further). On Act1_IntroLevel every
   Build that changes something writes the tiles round its changes with no floor until the battle's rebuild; the
   game itself places the terror civilians and pods' other aliens from the stored tiles too (F-157).
-- **Fix to make.** The tile model leaves out a piece the game's bake shows it does not count: a sky dome (or any piece
-  whose collision holds the whole level volume) as a first rule, the game's own reason read in the exe after. A check
-  over the stock maps' bakes as F-382's (the occupancy step against the stored flags) would find any other such piece.
+- **The bakes say so.** Over the stock bakes of the three maps whose sky pieces keep Blocks walking on: Act1_IntroLevel's
+  dome holds every one of the map's 14,136 stored tiles in the occupancy step's box, and 11,360 of them are stored
+  not occupied; its second dome (`XComLevelActor_168`, under the map) and the black ground planes of
+  URB_CommercialStreet and URB_OfficePaper_EWI reach no tile.
+- **Fix.** [tile_world.py](../tools/bake/tile_world.py) leaves the sky's backdrop (a piece whose every mesh is one of
+  the Skybox package's: native_copy.sky_dome) out of the occupancy step, and
+  [native_copy.py](../tools/bake/native_copy.py) `touches_tiles` counts it as touching no tile, so a copy or delete
+  of one seeds or rebuilds none. The game's own reason is still not read. Tests: test_start_tiles.py `IntroSkyDome`
+  (on the install's Act1_IntroLevel: the dome fills no tile; 40 of its stored floors, worked out again, stay floors;
+  all 40 lost them with the rule off). The report's project, built again, stores 1,841 floor tiles (none before);
+  played, Long War placed every pod and Meld spot at z 31 with no failed search (EXP-143 run B).
 
 ### F-383: A mission level that removes `deleteme` takes the variant's own landing when an EXALT kind is added
-**Verified** (13 December 2026, [EXP-142](experiments/EXP-142-pack-landings-and-air-spawns.md) runs A and A1, LWR v3;
-the install's mission levels read offline). KB-72.
+**Fixed and played** (13 December 2026, [EXP-142](experiments/EXP-142-pack-landings-and-air-spawns.md) runs A and
+A1, LWR v3; the install's mission levels read offline; the fix played in
+[EXP-143](experiments/EXP-143-landing-tags-and-intro-sky-fixed.md) runs A and A2). KB-72, out with the fix.
 - **Seen.** A Slaughterhouse variant keeping its abduction and council bomb and adding a data recovery: the bomb
   mission put all six soldiers on one tile inside the slaughterhouse, beside two active Sectoids, with
   `XComLZMutator: Error! Can't find LZ objects!`, `XComSpawnMutator: Error! No player spawn points found!` and
@@ -587,14 +590,26 @@ the install's mission levels read offline). KB-72.
   bring none (EWI_HQAssault_Stream's 24 points are loot points; Portent's, Street Hurricane's and Train Station's
   levels place one soldier-type point each, not a landing), so on them the squad has no landing to start at. Long War's landing mutator, run for a bomb while its bomb mutator is active,
   finds no landing actors once the level has removed them; had it found them, it spawns the new ones with their tag.
-- **The compiler says nothing**: its `mission-donor-landing` warning covers a kept EXALT mission alone.
-- **Fix to make.** Tag the landings for the EXALT levels with a tag only they remove: every EXALT level removes
-  `FogPod` after `deleteme`, and none of the 20 others removes it (the game's covert extraction also destroys
-  `XComLevelActor`s tagged `FogPod` as it starts, which is EXALT's kind too). To check with it: the EXALT cleanup
-  (schema 20) reads `XComLevelActor`s tagged `FogPod` as fog pods, so the landing's frame and grounded Skyranger
-  must stay out of its rows; a landing so tagged on a kind with no remover (an abduction) is one group named
-  `FogPod`, as it is one named `deleteme` today. Until then the compiler can warn of a kept or added mission whose
-  level removes `deleteme` and brings no landing.
+- **The compiler said nothing** (before the fix): its `mission-donor-landing` warning covered a kept EXALT mission alone.
+- **Fix.** Not `FogPod`, which the game's levels remove for their own reasons and the EXALT cleanup reads as fog
+  pods: a tag no level of the game removes, one for each landing, and a removal of it in the one level that is to
+  take the landing.
+  - [stream_edits.py](../tools/editor/stream_edits.py) `donors` tags each of the map's own landings and its grounded
+    Skyranger `<group>_MapWorkshopLanding` (`landing_tag`: its soldier points' tag first, so the game keys the landings
+    apart and in the same order, F-96, beside a landing a mission level brings, which is tagged `Group0` or
+    `XComSpawnPoint`); a landing the map tags `deleteme` or `EXT_deleteme` keeps its tag. The spec's `retag` gives
+    each actor its tag, and `streamRemoves` the tags each added kind's level removes.
+  - [landing_removals.py](../tools/bake/landing_removals.py), run by [stream_copy.py](../tools/bake/stream_copy.py)
+    `--removes`, adds to the variant's copy of the donor level a Remove Actor for each tag: a clone of the level's own
+    removal of `deleteme`, chained behind it on the level's load, read back.
+  - The compiler's warning for a kept EXALT mission whose level brings no landing is gone: the map's landing stays
+    for it, as in the game. Two landings, one of the map and one a kept level brings, that the game keyed as one
+    group by a shared tag are two groups now (a variant of an EXALT base map that keeps its EXALT mission and adds
+    the other kind); either is a landing.
+  - Tests: test_stream_edits.py `LandingTag` (the order beside every tag the install's maps and levels give their
+    landings) and `AddedExalt`; test_stream_copy.py `LandingRemovals` (both donor levels; a level that removes
+    nothing as it loads is refused). Played: the report's variant built again landed its council bomb at Long War's
+    line and its data recovery at the level's own landing, the map's removed (EXP-143 runs A and A2).
 
 ### F-382: The cover step's floor under its location meets a box element the line starts inside
 **Fixed, read offline** (12 December 2026; [floor-under-check.py](evidence/floor-under-check.py) over the LWR v3

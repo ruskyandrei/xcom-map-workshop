@@ -473,8 +473,8 @@ def object_risk(o):
 # alone gives a map (decision 6), made from the base map's abduction record (or its first that is no council mission).
 BOMB_STREAM = 'URB_Slaughterhouse_Stream'     # LWR gives Boulevard, Fast Food and Street Hurricane their bomb with it
 # The EXALT kinds' donors (the EXALT missions plan, D1): levels that bring their own landing with their evac and helpers,
-# which the Build makes the one that plays (the variant's own landings tagged `deleteme`, which every EXALT level's
-# script removes as it loads: F-328)
+# which the Build makes the one that plays (the variant's own landings tagged with tags of the editor's own, which the
+# variant's copy of the donor level removes as it loads: F-328, KB-72; tools/editor/stream_edits.py donors)
 CAPTURE_DONOR = 'URB_PoliceStation_CNH'       # data recovery: 24 reinforcement points, played (EXP-72)
 COVERT_DONOR = 'URB_ResearchOutpost_CovExt'   # covert extraction: 19 reinforcement points
 def group_words(group):

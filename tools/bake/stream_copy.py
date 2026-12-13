@@ -49,6 +49,11 @@ The EXALT stages plan (private/plans/todo/exalt-stages-plan.md, Part D) adds:
 A copy with moves, adds or rewritten waves is the variant's alone, so its Switch String entries naming `base` name
 `variant` (the mission levels read so far have none).
 
+An added EXALT kind's level (KNOWN-BUGS.md KB-72, F-383) gets `--removes`: a JSON list of tags, the variant's own
+landings' (stream_edits.landing_tag), each removed by a Remove Actor chained behind the level's own removal of
+`deleteme` as it loads (landing_removals.add, read back by landing_removals.verify), so that level, and no other,
+takes the map's landings and its own plays.
+
 The patch levels plan (private/plans/todo/patch-levels-plan.md, Part D) copies Long War's patch levels the same way:
 its pieces and ladders moved (`--moves`) and deleted (`--hide`), each set in place so every reference of the level's
 script holds; and `--areas`: a JSON list of {actor, centre, radius}, each rework area (an XComRebuildWorldDataVolume)
@@ -436,7 +441,7 @@ def talk_events(p, paths, src):
 
 
 def make(src, dst, hides, moves=(), base=None, variant=None, clear_talk=None, values=(), adds=(), waves=(), areas=(),
-         script=None):
+         script=None, removes=()):
     """<dst>: <src> with the actors `hides` (names in its persistent level, as XComLadder_11) out of its level's actor
     list, the actors `moves` names moved in place, and, with `base` and `variant` and moves, adds or waves, the Switch
     String entries naming `base` naming `variant`. `clear_talk` ({events, sight, volumes}, kismet_talk's plan of the
@@ -446,10 +451,12 @@ def make(src, dst, hides, moves=(), base=None, variant=None, clear_talk=None, va
     (rewrite_waves, after the adds, whose names they may give). `areas` ([{actor, centre, radius}]) a patch level's
     rework areas placed and sized (place_areas), each read back (native_copy.volume_sphere) to its centre and reach
     within AREA_SLACK. `script` ({off, events} or {skip: [edit]}, the compiler's streamScripts[level]) a patch level's
-    script switched off or its changes cut (kismet_skip.skip), read back (kismet_skip.verify). Returns the report:
+    script switched off or its changes cut (kismet_skip.skip), read back (kismet_skip.verify). `removes` ([tag]) the
+    tags the level removes as it loads besides its own (landing_removals.add, read back). Returns the report:
     source, copy, hidden [{name, export}], moved, renamed, talk ({events, sight, volumes} as taken), valued, added, waves
     ([{system, set, points, waves: [[name] per group] per wave}]), areas ([{actor, export, old, new, location, scale,
-    readBack}]), script (kismet_skip's record as read back, or None), the list's length."""
+    readBack}]), script (kismet_skip's record as read back, or None), removals (landing_removals' record as read back,
+    or None), the list's length."""
     src, dst = Path(src), Path(dst)
     p = lighting.Package(src)
     talk = dict(dict(events=[], sight=[], volumes=[]), **(clear_talk or {}))
@@ -484,6 +491,10 @@ def make(src, dst, hides, moves=(), base=None, variant=None, clear_talk=None, va
     if script:
         import kismet_skip
         cut = kismet_skip.skip(g, p, script)
+    removals = None
+    if removes:
+        import landing_removals
+        removals = landing_removals.add(g, p, removes)
     dst.parent.mkdir(parents=True, exist_ok=True)
     writer = g.write(str(dst))
     q = lighting.Package(dst)
@@ -518,10 +529,14 @@ def make(src, dst, hides, moves=(), base=None, variant=None, clear_talk=None, va
     if cut is not None:
         import kismet_skip
         cut = kismet_skip.verify(q, p, cut)
+    if removals is not None:
+        import landing_removals
+        removals = landing_removals.verify(q, removals)
     return dict(source=str(src), sourceSha256=lighting.digest(src), copy=str(dst), copySha256=lighting.digest(dst),
                 hidden=[dict(name=n, export=i) for n, i in sorted(gone.items()) if n in hides], moved=moved, renamed=renamed,
                 talk=dict(events=sorted(events), sight=sorted(talk['sight']), volumes=sorted(talk['volumes'])),
-                valued=valued, added=added, waves=waved, areas=placed, script=cut, actors=len(native_copy.level_actors(q)),
+                valued=valued, added=added, waves=waved, areas=placed, script=cut, removals=removals,
+                actors=len(native_copy.level_actors(q)),
                 writer=writer, tool=dict(path='tools/bake/stream_copy.py', sha256=lighting.digest(__file__)))
 
 
@@ -543,6 +558,8 @@ def main(argv=None):
                    'and sized')
     a.add_argument('--script', type=Path, help='a JSON record {off, events} or {skip: [edit]}: a patch level\'s script '
                    'switched off or some of its changes cut (tools/bake/kismet_skip.py)')
+    a.add_argument('--removes', type=Path, help='a JSON list of tags the level removes as it loads besides its own: the '
+                   'variant\'s own landings\' (tools/bake/landing_removals.py)')
     a.add_argument('--report', type=Path, help='write the report here too')
     args = a.parse_args(argv)
     moves = json.loads(args.moves.read_text(encoding='utf-8')) if args.moves else []
@@ -552,10 +569,13 @@ def main(argv=None):
     waves = json.loads(args.waves.read_text(encoding='utf-8')) if args.waves else []
     areas = json.loads(args.areas.read_text(encoding='utf-8')) if args.areas else []
     script = json.loads(args.script.read_text(encoding='utf-8')) if args.script else None
-    if not args.hide and not moves and not talk and not values and not adds and not waves and not areas and not script:
-        a.error('nothing to do: give --hide, --moves, --clear-talk, --values, --adds, --waves, --areas or --script')
+    removes = json.loads(args.removes.read_text(encoding='utf-8')) if args.removes else []
+    if not args.hide and not moves and not talk and not values and not adds and not waves and not areas and not script \
+            and not removes:
+        a.error('nothing to do: give --hide, --moves, --clear-talk, --values, --adds, --waves, --areas, --script or '
+                '--removes')
     report = make(args.src, args.dst, args.hide, moves, args.base, args.variant, clear_talk=talk, values=values, adds=adds,
-                  waves=waves, areas=areas, script=script)
+                  waves=waves, areas=areas, script=script, removes=removes)
     if args.report:
         args.report.write_text(json.dumps(report, indent=1) + '\n', encoding='utf-8', newline='\n')
     said, cut = report['talk'], report['script']
