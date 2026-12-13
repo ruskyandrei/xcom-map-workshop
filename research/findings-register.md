@@ -528,6 +528,18 @@ Statuses:
 **Verified** (EXP-05 run 5).
 - Fix: set `TintColor` and call `UpdateTintColor()` on both the car and its glass.
 
+### F-389: 24 copies of a 21,000-triangle model cost the game under a tenth of a map's own frame
+**Measured** (13 December 2026, [EXP-147](experiments/EXP-147-many-copies-of-a-heavy-model.md): two hidden runs on
+the LWR v3 lab copy, `stat unit` read off the game's pictures; one PC, a quick build.)
+- **Seen.** With all 24 in view (504,000 triangles, 48 actors, one material) the render thread's Draw read 0.92 to
+  1.09 ms and the graphics card 0.41 to 0.48 ms, against 0.69 to 0.75 and 0.20 to 0.22 ms with nothing in view.
+  URB_Bar pulled back read 3.48 to 3.60 and 2.42 to 2.44 ms. The game thread read 5 to 6 ms on both.
+- **Memory and loading.** The block's game held 1,031 MB of private memory, URB_Bar's 1,212 MB. Bringing the level
+  up took 0.47 and 0.52 s. The log has one "Cooking Convex" line a mesh, not one an actor.
+- **What follows.** Triangles in few meshes are cheap; the game's own maps pay for their hundreds of pieces. A
+  heavy model warrants a note for its file size and for weak graphics cards, not a refusal. Not read: turn
+  processing, a baked build, a weaker PC.
+
 ### F-388: The game's own meshes are under 9,000 triangles, and it shows no world texture above 1,024
 **Read** (13 December 2026: eight install maps and the LWR v3 copy's settings, by a throwaway script; not played.
 A first read for the asset library plan; its audit A8 redoes the meshes over the whole install.)
