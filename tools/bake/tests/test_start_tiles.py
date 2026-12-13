@@ -151,6 +151,20 @@ class ClearedGround(unittest.TestCase):
         self.assertIn(kept, moves)
         self.assertEqual(patch[kept]['floor']['links'], original)
 
+    def test_a_floor_flag_without_a_record_is_not_a_destination(self):
+        import diagonal_keep
+        ld = diagonal_keep.Loaded(lighting.Package(BAR))
+        x, y, z = OPEN
+        missing = {(x + 1, y, z), (x - 1, y + 1, z), (x, y - 1, z + 1)}
+        patch = {t: dict(static=FLOOR, floor=None, cover=0, location=None) for t in missing}
+        floor = dict(ld.floors[OPEN]['record'], links=[])
+        patch[OPEN] = dict(static=ld.flags[OPEN], floor=floor, cover=0, location=None)
+        start_tiles.link_new_floors(ld, patch)
+        moves = {a['to'] for a in floor['links']}
+        self.assertTrue(moves.isdisjoint(missing))
+        self.assertIn((x + 1, y + 1, z), moves)
+        self.assertTrue(all(patch[t]['static'] == FLOOR for t in missing))
+
 
 @unittest.skipUnless(POLICE and POLICE.exists(), NO_POLICE)
 class PoliceStationRoad(unittest.TestCase):

@@ -12,6 +12,9 @@ Statuses:
 
 ## Open now
 
+- F-392 (13 December, [EXP-148](experiments/EXP-148-river-scout-cover.md)). A kept floor can still
+  list a step to a neighbour's old level after a terrain edit. Seen in two built packages before the
+  battle rebuild. Its effect on the initial spawn check is unknown (KB-74).
 - F-359 (8 December, two baked Builds read offline): with URB_FastFood's `StaticMeshActor_0` moved, the relight
   fails on `StaticMeshActor_134.StaticMeshComponent_607` (numpy's zero-size maximum) and leaves it with its bake; the
   Build goes on (KB-67). Not traced.
@@ -527,6 +530,27 @@ Statuses:
 ### F-03: Paint per object
 **Verified** (EXP-05 run 5).
 - Fix: set `TintColor` and call `UpdateTintColor()` on both the car and its glass.
+
+### F-392 · A kept floor can still link to a neighbour's old level
+**Open** (13 December 2026, [EXP-148](experiments/EXP-148-river-scout-cover.md), KB-74).
+After a rock shelf moved up six units, the standing tile at (40,5) moved from level 0 to 1. The package
+still lists a plain step from (40,4,1) to (40,5,0), which no longer has the floor flag. Its new neighbour
+at (40,5,1) has the correct step back. The initial link pass (F-386) fills empty lists and keeps existing
+lists on floors that stay in place. This matters for checks made before the battle rebuilds movement.
+
+### F-391 · A floor bit without a height stopped builds on a grown grid
+**Fixed** (13 December 2026, [EXP-148](experiments/EXP-148-river-scout-cover.md)).
+The new strip of a grown `LSmallScout_River` inherited floor flags from the common tiles on each level.
+Some had no floor record. The initial movement pass (F-386) tried to sweep a diagonal to one and failed
+adding 24 to the missing height. The [link pass](../tools/bake/start_tiles.py) now masks those floor bits
+in the predictor's copy after applying the edits. Both unchanged variants and both terrain tests built.
+
+### F-390 · A riverbank can cost a Scout wall its cover or its step-out
+**Verified in battle** (13 December 2026, [EXP-148](experiments/EXP-148-river-scout-cover.md)).
+At the outer end of the wing the soldier had full cover but no step-out. The stored cover point lay
+37 units below the ground to the side. Raising the rock shelf put the cover point at the surface and
+restored the step-out. At the other wall a ramp less than a unit above the flat floor cost two tiles
+all their cover (F-81). Extending the flat bank four units over the ramp restored it.
 
 ### F-386: New floors had no movement links when Long War picked spawn locations
 **Fixed and played** (13 December 2026, [EXP-145](experiments/EXP-145-starting-links.md)).

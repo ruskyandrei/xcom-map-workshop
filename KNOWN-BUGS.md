@@ -9,6 +9,18 @@ line, and its finding in the [findings register](research/findings-register.md) 
 
 ## Open
 
+### KB-74 · Moving a floor to another level can leave an old route in the initial spawn check
+
+- **What happens.** Before the battle rebuilds movement, a route to a raised floor can be missing in
+  one direction. Seen in the stored movement data. No failed spawn has been traced to it.
+- **Since.** Seen on 13 December 2026 on two cleared maps with the initial movement links added after
+  0.9.3. Earlier builds have not been checked for this case.
+- **Workaround.** None verified. Check the startup log for rejected routes if a spawn is affected.
+- **Cause.** An unchanged floor keeps its existing links even when a neighbour's floor changes level.
+  The new floor gets a link back to it, but the old step still points to the former level.
+- **Finding.** [F-392](research/findings-register.md), seen in
+  [EXP-148](research/experiments/EXP-148-river-scout-cover.md#build-check).
+
 ### KB-1: A cover block grouped with a made wall keeps its cover when the wall is destroyed
 
 - **What happens.** A made wall and an invisible cover block in one group (Break together), with no prop in the
