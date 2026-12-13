@@ -528,6 +528,31 @@ Statuses:
 **Verified** (EXP-05 run 5).
 - Fix: set `TintColor` and call `UpdateTintColor()` on both the car and its glass.
 
+### F-387: The game draws a material instance and textures the Build wrote, on a mesh read from a Blender file
+**Verified** (13 December 2026, [EXP-146](experiments/EXP-146-a-blender-model-in-the-game.md): one hidden run on the
+LWR v3 lab copy of a baked prefab test build; a proof of concept on a branch, not in a release.)
+- **Asked.** Whether a material and textures written by our tools, not the game's cook, are drawn (the material
+  library plan's first game run), and whether a model made outside the game can stand in a map as a piece.
+- **Built.** A model of 21,020 triangles read from a `.glb` (glTF 2.0, Blender's export) as a made shape's part of
+  kind `mesh`; three new `Texture2D` exports with every mip in the map (DXT1, `NeverStream`, laid out as the game's
+  own of each role); a new `MaterialInstanceConstant`, a copy of a game instance of `PROP_Objects` that has no
+  shader permutation of its own, its texture parameters pointed at the new textures; all top-level objects of the
+  map.
+- **Seen.** The model is drawn in its own textures, glows where its emission is, is lit by the bake, stays clean
+  far off, blocks walking and sight, gives cover 50 to a soldier against it, and is whole after a blast. The log has
+  no line about a missing or incomplete shader map.
+- **What follows.**
+  - A new material is an instance of a game material: the game's shader cache already has the parent's shaders, and
+    an instance without a permutation needs nothing compiled (EU-3 says what a material without them draws as).
+  - Textures need no texture cache: every mip inside the map is enough, as F-140's lightmaps are.
+  - glTF's frame is (x, y up, z) in metres, right-handed; the game's is the file's (x, z, y) times 64. The change
+    mirrors, so each face is wound by its normal again. A normal map's green channel is turned round.
+  - On `PROP_Objects` the glow showed with the emission's colour written into the colour texture and its mask into
+    the packed texture's green channel (how the shader joins them was not read). At the arcade machine's `EmsValue`
+    of 3 a bright emission burns out to white.
+- **Not tried.** Instances with a permutation of their own as the base, other master materials, alpha, save and
+  load, plain Enemy Within.
+
 ### F-386: New floors had no movement links when Long War picked spawn locations
 **Fixed and played** (13 December 2026, [EXP-145](experiments/EXP-145-starting-links.md)).
 - **Seen.** On a cleared map, Long War Rebalance rejected the first eight candidates for a route to XCOM
