@@ -15,9 +15,6 @@ Statuses:
 - F-392 (13 December, [EXP-148](experiments/EXP-148-river-scout-cover.md)). A kept floor can still
   list a step to a neighbour's old level after a terrain edit. Seen in two built packages before the
   battle rebuild. Its effect on the initial spawn check is unknown (KB-74).
-- F-359 (8 December, two baked Builds read offline): with URB_FastFood's `StaticMeshActor_0` moved, the relight
-  fails on `StaticMeshActor_134.StaticMeshComponent_607` (numpy's zero-size maximum) and leaves it with its bake; the
-  Build goes on (KB-67). Not traced.
 - F-357 (7 December, a play of a quick build of a generated map, then its tiles read offline and a hidden run): a
   backdrop fence copied onto a ledge with Blocks walking on let soldiers stand in it and walk across it. Its mesh has
   a BodySetup with no collision element, so no sweep of the game's meets it, while the Build's own tile model calls
@@ -1053,20 +1050,18 @@ destroyed with a clean log).
   `m_aCachedActors`) is let through as `SKIPPED_AT_LOAD`. A built map with lent pieces reads back whole with Enemy
   Within's schema, the floor components' list untyped, as it is in the converted maps.
 
-### F-359: A baked Build's relight fails on one URB_FastFood piece near a moved piece, which keeps its bake
-**Open** (8 December 2026: the import map plan's checks on a test server, two baked Builds read offline; not played,
-the cause not traced).
-- **Seen.** A project on URB_FastFood with `StaticMeshActor_0` moved 96 units east, built with its lighting: the
-  relight relit 23 pieces, kept 94 as they were, and skipped 3. Two of the skipped are the moved piece's own old
-  components ("the edit removes it"); the third, `StaticMeshActor_134.StaticMeshComponent_607`, is marked failed with
-  numpy's "zero-size array to reduction operation maximum which has no identity". The Build goes on and that piece
-  keeps the map's own bake.
-- **Not the import.** The same project on a built Fast Food imported into the library of imported maps (its
-  lightmaps already inside it) gives the same report, piece for piece.
-- **Not F-292.** That one was a minimum in the copy step's `extra_lights`, for a copy covering no texel of its
-  lightmap, which the relight already leaves out as `Excluded`; this is a maximum inside the relight's worker for a
-  piece of the map itself.
-- **Reach.** What it costs is that piece's light: a shadow the moved piece cast on it, or now casts, stays as it was.
+### F-359 · A thin strip of road paint could lose every bounce sample in a baked Build
+**Fixed** (KB-67, seen 8 December 2026, traced and checked offline 13 December in
+[EXP-149](experiments/EXP-149-road-paint-relight.md)).
+- **Seen.** Moving `StaticMeshActor_0` 96 units east on URB_FastFood and its imported copy also removed the
+  grounded Skyranger. Removing the ship alone reproduces the failure on `StaticMeshActor_134.StaticMeshComponent_607`.
+  The atrium mall on URB_OfficePaper_EWI hit it on `XComMergedLevelActor_21.StaticMeshComponent_381`.
+- **Cause.** The edit reached texels on one strip while the sampling grid landed on other strips. Filtering out
+  distant samples left `bounce.smooth` asking SciPy for zero neighbours. NumPy raised a zero-size maximum error.
+  F-292 concerns a copy covering no texel at all, which remains an exclusion.
+- **Fix.** When the smoothing margin contains no samples, `relight.gather_indices` samples each reached texel
+  before and after the edit. Both recorded edits fell below the write threshold. A test light over the paint
+  changed all six reached texels in the written Fast Food map.
 
 ### F-252: A grown grid reached into the map's camera blocking volumes, and the camera turned straight down in them
 **Verified** (28 November 2026, a report on Act1_IntroLevel: the battle's camera often turned to look straight down,
