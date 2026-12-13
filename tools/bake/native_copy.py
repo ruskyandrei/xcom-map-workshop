@@ -4267,11 +4267,12 @@ def taken_out(p):
     return {i for i in range(1, len(p.exports) + 1) if p.exports[i - 1]['outer'] == level and i not in listed}
 
 
-def rewrite_tiles(path, boxes):
+def rewrite_tiles(path, boxes, *, pieces_cleared=False):
     """The written map at `path` with its tile data rewritten once (written in place when anything changed):
     - the tiles near its changes (`boxes`: the grower's change_boxes) and round the floors of the pieces taken out of
       the level as the battle's rebuild will leave them (start_tiles.apply): the game places the terror civilians and
-      the pods' other aliens from the stored tiles before that rebuild runs (F-157);
+      the pods' other aliens from the stored tiles before that rebuild runs (F-157). With pieces cleared, new floors
+      get their links for Long War Rebalance's spawn checks too.
     - then no tile naming an actor the Build took out of the level (world_grid.forget): the game frees such an actor
       once the map has loaded, and a tile that still named it made saving the battle crash (F-156: a deleted
       building's floor volumes, deleted floor pieces, outside every rebuild volume).
@@ -4284,7 +4285,7 @@ def rewrite_tiles(path, boxes):
     if not any(p.cls(i) == 'XComWorldDataContainer' for i in range(1, len(p.exports) + 1)):
         return {}, {}
     index, blob = world_grid.container_of(p)
-    model, start = start_tiles.apply(p, boxes)
+    model, start = start_tiles.apply(p, boxes, pieces_cleared=pieces_cleared)
     if model is None:
         model = world_grid.decode(blob)
     counts = world_grid.forget(model, taken_out(p))
@@ -4400,7 +4401,7 @@ def write_and_verify(st):
     # the tile data rewritten once: the tiles near the changes as the battle's rebuild will leave them (the game
     # places the terror civilians and the pods' other aliens from the stored tiles before it runs that rebuild,
     # F-157), and no tile naming an actor taken out of the level (the game frees those, and saving crashed, F-156)
-    st.start_tiles, st.forgot = rewrite_tiles(dst, getattr(g, 'change_boxes', []))
+    st.start_tiles, st.forgot = rewrite_tiles(dst, getattr(g, 'change_boxes', []), pieces_cleared=st.pieces_cleared)
     # the climbs over a parapet: the game's line at each top looked for in the written map, and an invisible ladder's
     # or a sized copy's loops set again where it changes them (ladder_parapets)
     st.parapets = ladder_parapets(st, dst)

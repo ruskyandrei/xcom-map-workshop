@@ -528,6 +528,15 @@ Statuses:
 **Verified** (EXP-05 run 5).
 - Fix: set `TintColor` and call `UpdateTintColor()` on both the car and its glass.
 
+### F-386: New floors had no movement links when Long War picked spawn locations
+**Fixed and played** (13 December 2026, [EXP-145](experiments/EXP-145-starting-links.md)).
+- **Seen.** On a cleared map, Long War Rebalance rejected the first eight candidates for a route to XCOM
+  and switched off the walk test. The soldiers could use the routes by turn one.
+- **Cause.** The spawn picker uses the stored movement links before the battle rebuilds them. The starting
+  tiles had floors, blocking and cover but no links on the new ground.
+- **Fix.** After a piece clear, fill empty link lists on the newly written floors against the complete set
+  of changes. All 24 positions rejected across two mission types had walking routes in the new package.
+
 ### F-385: Clearing the poles left the original wires across a new map
 **Fixed and played** (13 December 2026, [EXP-144](experiments/EXP-144-cleared-cables.md)).
 - **Seen.** Three black wires crossed an entrance in a rebuilt Trainyard. The editor showed none. Both the

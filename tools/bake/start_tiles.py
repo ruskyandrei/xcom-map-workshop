@@ -20,11 +20,11 @@ flags and place); the others keep their bytes. The diagonal tiles and the two ti
 volume's reach (native_copy.rebuild_spares) and are never written here: diagonal_keep writes those it must.
 
 A written tile keeps the static bits no pass makes (the seed, the edge bits, water; the 2-by-2 and drop bits while
-it has a floor), and its floor's links, ramp byte and floor volume while its floor stays where it was (the rebuild
-works its links out again; nothing reads them before it). No cover and no floor take the bake's form: no element.
+it has a floor), and its floor's links, ramp byte and floor volume while its floor stays where it was. A cleared map's
+new floors also need links at load. Long War Rebalance checks routes to the landing while picking spawns,
+before the battle works the links out again. No cover and no floor take the bake's form: no element.
 
-  apply(p, boxes)   the container's model with them written, and the record (native_copy.rewrite_tiles
-                    writes the map)
+  apply(p, boxes, pieces_cleared=False)   the updated container model and record for native_copy.rewrite_tiles
 """
 import struct
 import sys
@@ -46,7 +46,7 @@ import world_links  # noqa: E402
 STATIC, COVER, FLOOR_STORE, LOCATION = 0, 1, 2, 3
 SEED = world_grid.SEED
 KEPT_BITS = diagonal_keep.KEPT_BITS
-LINK_BITS = tile_links.STAND2X2 | tile_links.DROP2      # made by the link step, which does not run here
+LINK_BITS = tile_links.STAND2X2 | tile_links.DROP2      # kept as stored even when adding links for startup
 AROUND = (1, 1, 2)          # the tiles round a change: this many each way in x and y, a level under, two over
 SAME = 0.5                  # a floor or cover place moved less than this is the same place
 
@@ -117,6 +117,33 @@ def plan(ld, tiles):
     return out
 
 
+def link_new_floors(ld, planned):
+    """On a cleared map, join the new floors in time for the spawn check. Keep existing links intact.
+    Overlay all the changes before predicting any link, including both ends of stairs and ladders."""
+    fresh = {t: r['floor'] for t, r in planned.items()
+             if r['static'] & tile_rule.FLOOR and r['floor'] is not None and not r['floor']['links']}
+    if not fresh:
+        return 0
+    m = tile_links.Map(ld.p)
+    for t, r in planned.items():
+        m.static[t] = r['static']
+        m.cover[t] = r['cover']
+        if r['floor'] is None:
+            m.floor.pop(t, None)
+        else:
+            m.floor[t] = r['floor']
+        if r['location'] is None:
+            m.coverloc.pop(t, None)
+        else:
+            m.coverloc[t] = r['location']
+    predictor = tile_links.Predictor(m, ld.world, ld.p)
+    links = {t: predictor.tile(t) for t in fresh}
+    predictor.ladders(links)
+    for t, floor in fresh.items():
+        floor['links'] = [a for a in links[t] if a['to'] in m.floor and m.flag(a['to']) & tile_rule.FLOOR]
+    return sum(len(f['links']) for f in fresh.values())
+
+
 def _store(model, planned):
     """The planned tiles into the container's model; a tile with no cover or floor loses that element where the store
     has it (none is added for it)."""
@@ -152,7 +179,7 @@ def count(planned, queued):
     return {k: v for k, v in out.items() if v or k == 'written'}
 
 
-def apply(p, boxes):
+def apply(p, boxes, *, pieces_cleared=False):
     """The tile data of the package `p` (as the Build wrote it) with the tiles near its changes (`boxes`: world [x0,
     x1, y0, y1, z0, z1], the grower's change_boxes) and round its taken-out pieces' floors as the battle's rebuild
     will leave them (see the module's notes): (the container's model with them stored, the record), or (None, {})
@@ -174,5 +201,10 @@ def apply(p, boxes):
     if not planned:
         return None, {}
     queued = set(native_copy.rebuild_order(p))
+    record = count(planned, queued)
+    if pieces_cleared:
+        links = link_new_floors(ld, planned)
+        if links:
+            record['linksMade'] = links
     _store(ld.model, planned)
-    return ld.model, dict(count(planned, queued), considered=len(tiles), seconds=round(time.time() - start, 1))
+    return ld.model, dict(record, considered=len(tiles), seconds=round(time.time() - start, 1))

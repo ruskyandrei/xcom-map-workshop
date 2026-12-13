@@ -11,6 +11,7 @@ sys.path.insert(0, str(HERE.parent))
 import native_copy  # noqa: E402
 import lighting_records as lighting  # noqa: E402
 import start_tiles  # noqa: E402
+import tile_links  # noqa: E402
 import world_grid  # noqa: E402
 import world_links  # noqa: E402
 
@@ -104,7 +105,51 @@ class StartTiles(unittest.TestCase):
         self.assertGreaterEqual(rec['coverTaken'], 10)
         self.assertGreaterEqual(rec['coverMade'], 1)
         self.assertGreater(rec['considered'], rec['written'])
+        self.assertNotIn('linksMade', rec)
 
+
+@unittest.skipUnless(BAR and BAR.exists(), NO_BAR)
+class ClearedGround(unittest.TestCase):
+    """LWR checks a route to the landing before the battle has rebuilt any of the made ground."""
+
+    def test_a_new_deck_has_its_walk_links_at_load(self):
+        grid = native_copy.level_grid(lighting.Package(BAR))
+        x, y, _ = OPEN
+        at = [grid['ox'] + 96 * (x - 1), grid['oy'] + 96 * (y - 1), grid['oz'] + 208.0]
+        patch = dict(kind='ground', version=1, ground=dict(shape='patch', x0=0.0, x1=288.0, y0=0.0, y1=288.0))
+        copies = [dict(actor='XComLevelActor_131', label='Deck', location=at, rotation=[0, 0, 0], generated=patch)]
+        cleared = dict(grid=[grid[k] for k in ('nx', 'ny', 'nz')], parts={'pieces': {}})
+        with tempfile.TemporaryDirectory() as d:
+            record = native_copy.build(native_copy.BuildState(BAR, d, 'StartDeck', copies, cleared=cleared))
+            m = tile_links.Map(lighting.Package(Path(d) / 'StartDeck.upk'))
+        centre = (x, y, 3)
+        deck = {(x + i, y + j, 3) for i in range(-1, 2) for j in range(-1, 2)}
+        self.assertTrue(all(m.flag(t) & FLOOR for t in deck))
+        links = [r for r in m.floor[centre]['links'] if not r['types']]
+        self.assertEqual({r['to'] for r in links}, deck - {centre})
+        self.assertEqual(len(links), 8)
+        for r in links:
+            t = r['to']
+            self.assertAlmostEqual(r['cost'], 1.414 if t[0] != x and t[1] != y else 1.0, places=3)
+            self.assertTrue(any(a['to'] == centre for a in m.floor[t]['links']))
+        self.assertGreaterEqual(record['nativeCopies']['startTiles']['linksMade'], 40)
+
+    def test_new_links_see_a_floor_taken_out_and_preserve_a_neighbours_baked_links(self):
+        import diagonal_keep
+        ld = diagonal_keep.Loaded(lighting.Package(BAR))
+        x, y, z = OPEN
+        removed, kept = (x + 1, y, z), (x - 1, y, z)
+        patch = {t: dict(static=ld.flags[t], floor=dict(ld.floors[t]['record']), cover=0, location=None)
+                 for t in (OPEN, kept)}
+        patch[OPEN]['floor']['links'] = []
+        patch[removed] = dict(static=start_tiles.SEED, floor=None, cover=0, location=None)
+        original = list(patch[kept]['floor']['links'])
+        self.assertTrue(original)
+        start_tiles.link_new_floors(ld, patch)
+        moves = {a['to'] for a in patch[OPEN]['floor']['links']}
+        self.assertNotIn(removed, moves)
+        self.assertIn(kept, moves)
+        self.assertEqual(patch[kept]['floor']['links'], original)
 
 
 @unittest.skipUnless(POLICE and POLICE.exists(), NO_POLICE)
