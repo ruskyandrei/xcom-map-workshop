@@ -2021,10 +2021,10 @@ CLEAR_PARTS = dict(
     # their old places; the map's cursor volumes are the shell stage's, which takes them out and brings even storeys
     # over the grid: shell.py --clear); path-blocking, camera-blocking and damage volumes (EXP-08 switched Bar's off
     # for the same reason); cover seeds, the cover the old geometry gave (the C0 survey's proposal; their native side
-    # is not read); the stains on them (F-50); and the area lights the bake made for glowing pieces
+    # is not read); the stains on them (F-50), the wires between poles and the area lights the bake made for glowing pieces
     pieces=('XComBuildingVolume', 'XComFloorVolume', 'PathBlockingVolume', 'GameCameraBlockingVolume', 'BlockingVolume',
             'XComDamageVolume', 'DynamicBlockingVolume', 'XComCameraVolume', 'XComHideVolume', 'XComCoverSeed',
-            'DecalActor', 'DecalActorMovable', 'GeneratedMeshAreaLight'),
+            'DecalActor', 'DecalActorMovable', 'XComCable', 'XComCablePoint', 'GeneratedMeshAreaLight'),
     # the placed lights the editor cannot edit (it deletes the others by records); the directional lights and the sky
     # light stay
     lights=('PointLight', 'PointLightMovable', 'PointLightToggleable', 'SpotLight', 'SpotLightMovable',
@@ -2050,7 +2050,7 @@ CLEAR_PARTS = dict(
 CLEAR_OUT = tuple(c for classes in CLEAR_PARTS.values() for c in classes)
 # What of CLEAR_OUT a part that keeps the scenery outside the play area leaves when it stands outside (the compiler's
 # `keepOutside` box): the lights, smoke, stains, glints, sounds and triggers of the pieces kept there. Volumes go
-# wherever they stand.
+# wherever they stand. Wires use the span between their ends (outside_cables), not the actor's pivot.
 KEEP_OUTSIDE = ('Emitter', 'DecalActor', 'DecalActorMovable', 'LensFlareSource', 'PointLight', 'PointLightMovable',
                 'AmbientSound', 'AmbientSoundSimple', 'AmbientSoundSimpleToggleable', 'AmbientSoundNonLoop', 'AmbientSoundMovable',
                 'PointLightToggleable', 'SpotLight', 'SpotLightMovable', 'SpotLightToggleable', 'GeneratedMeshAreaLight',
@@ -2084,6 +2084,36 @@ def landing_actor(p, i):
     the landing from them, a plain install plays them), the evac volume among them, which is a building volume, and
     the grounded Skyranger's dust, an emitter placed beside its prefab (the C0 survey: 17 landing actors on Bar)."""
     return scene_metadata.landing_archetype(archetype_path(p, i))
+
+
+def cable_outside(a, b, box):
+    """Is the whole span outside? Clip the interval along the wire to the play area's x and y ranges."""
+    start, end = 0.0, 1.0
+    for axis in (0, 1):
+        low, high = box[axis], box[axis + 2]
+        step = b[axis] - a[axis]
+        if not step:
+            if not low <= a[axis] <= high:
+                return True
+        else:
+            u, v = sorted(((low - a[axis]) / step, (high - a[axis]) / step))
+            start, end = max(start, u), min(end, v)
+    return start > end
+
+
+def outside_cables(p, listed, box, keep):
+    """Wires left by a clear that keeps outside scenery. Trainyard shares end points between cables and a point's
+    Owner can be a different wire. Keep each point used by a surviving span, even if another span loses it."""
+    outside = set()
+    for i in listed:
+        if i <= 0 or p.cls(i) != 'XComCable':
+            continue
+        ends = [p.effective(i, key, 0) for key in ('PointA', 'PointB')]
+        points = [j if j > 0 and p.cls(j) == 'XComCablePoint' else i for j in ends]
+        a, b = (placed_pose(p, j)[0] for j in points)
+        if i in keep or cable_outside(a, b, box):
+            outside.update((i, *points))
+    return outside
 
 
 def clear_level(g, p, gone=(), keep=(), parts=None, talk=None):
@@ -2120,6 +2150,7 @@ def clear_level(g, p, gone=(), keep=(), parts=None, talk=None):
     sight_kept = []
     # the actor list as the edit has left it so far (a van's or an emptied building's volumes may be out already)
     level, _, listed = actor_list(p, g.export_data(p.by_name['TheWorld.PersistentLevel']))
+    wires = outside_cables(p, listed, parts['pieces'], keep) if parts.get('pieces') else set()
     for i in listed:
         if i <= 0 or i in gone or p.exports[i - 1]['outer'] != level:
             continue
@@ -2137,6 +2168,9 @@ def clear_level(g, p, gone=(), keep=(), parts=None, talk=None):
             kept[cls] = kept.get(cls, 0) + 1
             continue
         box = parts.get(part)
+        if i in wires:
+            beyond[cls] = beyond.get(cls, 0) + 1
+            continue
         if box and cls in KEEP_OUTSIDE:
             x, y = placed_pose(p, i)[0][:2]
             if x < box[0] or x > box[2] or y < box[1] or y > box[3]:

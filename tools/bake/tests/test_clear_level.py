@@ -25,6 +25,7 @@ ROADHOUSE, NO_ROADHOUSE = labpaths.install_map('CSmallScout_Roadhouse')
 SLAUGHTERHOUSE, NO_SLAUGHTERHOUSE = labpaths.install_map('URB_SlaughterhouseA')
 ALIEN_BASE, NO_ALIEN_BASE = labpaths.install_map('AlienBase01')
 MELD, NO_MELD = labpaths.install_map('EWI_MeldTutorial')
+TRAINYARD, NO_TRAINYARD = labpaths.install_map('URB_Trainyard')
 
 
 def talk_plan(path):
@@ -296,6 +297,64 @@ class PartsAlone(unittest.TestCase):
             self.assertEqual(sorted(e for part in native_copy.CLEAR_PARTS for e in self.built[name, part][1]['eventsOff']),
                              whole['eventsOff'], name)
             self.assertEqual(whole['parts'], list(native_copy.CLEAR_PARTS))
+
+
+class CableSpan(unittest.TestCase):
+    def test_only_a_wire_that_misses_the_whole_play_area_stays(self):
+        box = [1, 2, 5, 4]
+        for a, b, stays in [((0, 5), (6, 3), False), ((3, 1), (3, 6), False),
+                            ((3, 2), (3, 2), False), ((-1, 0), (1, 2), False),
+                            ((0, 3), (3, 7), True), ((2, 1), (6, 1), True), ((3, 7), (3, 7), True)]:
+            with self.subTest(a=a, b=b):
+                self.assertEqual(native_copy.cable_outside(a, b, box), stays)
+                self.assertEqual(native_copy.cable_outside(b, a, box), stays)
+
+
+@unittest.skipUnless(TRAINYARD and TRAINYARD.exists(), NO_TRAINYARD)
+class ClearedCables(unittest.TestCase):
+    """The editor never lists the wires strung between Trainyard's poles. Read the level slots after a clear."""
+    @classmethod
+    def setUpClass(cls):
+        cls.p = Package(TRAINYARD)
+        listed = native_copy.level_actors(cls.p)
+        cls.wires = {i for i in listed if i > 0 and cls.p.cls(i) == 'XComCable'}
+        cls.points = {i for i in listed if i > 0 and cls.p.cls(i) == 'XComCablePoint'}
+        cls.ends = {i: {cls.p.own(i, key) for key in ('PointA', 'PointB')} for i in cls.wires}
+
+    def clear(self, parts):
+        g = package_grow.Grower(str(TRAINYARD))
+        report, _ = native_copy.clear_level(g, self.p, parts=parts)
+        data = g.export_data(self.p.by_name['TheWorld.PersistentLevel'])
+        return report, set(native_copy.actor_list(self.p, data)[2])
+
+    def test_pieces_take_the_wires_and_their_ends(self):
+        self.assertTrue(self.wires and self.points)
+        report, live = self.clear({'pieces': None})
+        self.assertFalse(live & (self.wires | self.points))
+        self.assertEqual(report['out']['XComCable'], len(self.wires))
+        self.assertEqual(report['out']['XComCablePoint'], len(self.points))
+
+    def test_effects_leave_the_wires_in_place(self):
+        _, live = self.clear({'effects': None})
+        self.assertLessEqual(self.wires | self.points, live)
+
+    def test_keep_outside_tests_the_span_and_keeps_the_ends_of_surviving_cables(self):
+        # A short strip across the south wires. The pivots and both ends are outside it.
+        box = [1500, -1760, 2000, -1600]
+        report, live = self.clear({'pieces': box})
+        cut = self.wires - live
+        self.assertTrue(cut and self.wires & live)
+        for i, ends in self.ends.items():
+            a, b = sorted(native_copy.placed_pose(self.p, k)[0][:2] for k in ends)
+            crossing = a[0] > 1500 and min(a[1], b[1]) < -1760 and max(a[1], b[1]) > -1600
+            self.assertEqual(i in cut, crossing, self.p.name(i))
+            if i in cut:
+                self.assertLess(native_copy.placed_pose(self.p, i)[0][1], box[1])
+            else:
+                self.assertLessEqual(ends, live)
+        remaining = set().union(*(self.ends[i] for i in self.wires & live))
+        self.assertEqual(self.points & live, remaining)
+        self.assertEqual(report['outside']['XComCable'], len(self.wires & live))
 
 
 @unittest.skipUnless(SLAUGHTERHOUSE and SLAUGHTERHOUSE.exists(), NO_SLAUGHTERHOUSE)

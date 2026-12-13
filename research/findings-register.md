@@ -528,6 +528,15 @@ Statuses:
 **Verified** (EXP-05 run 5).
 - Fix: set `TintColor` and call `UpdateTintColor()` on both the car and its glass.
 
+### F-385: Clearing the poles left the original wires across a new map
+**Fixed and played** (13 December 2026, [EXP-144](experiments/EXP-144-cleared-cables.md)).
+- **Seen.** Three black wires crossed an entrance in a rebuilt Trainyard. The editor showed none. Both the
+  built level and the running battle retained 18 `XComCable` and 30 `XComCablePoint` actors.
+- **Cause.** The wires have their own level slots. Deleting the poles leaves those slots live. The cable
+  names its ends through `PointA` and `PointB`. A point can serve several wires and its owner can differ.
+- **Fix.** A clear of the pieces takes the wires too. With outside scenery kept, the whole span must miss
+  the play area to stay. A check of the pivot or both ends alone misses a crossing.
+
 ### F-384: The Build's start tiles count Act1_IntroLevel's sky dome as filling every tile, and write them with no floor
 **Fixed and played** (13 December 2026, [EXP-142](experiments/EXP-142-pack-landings-and-air-spawns.md) runs B to E,
 LWR v3; the built maps' tile data read offline; the fix played in
