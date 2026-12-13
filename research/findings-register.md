@@ -12,6 +12,13 @@ Statuses:
 
 ## Open now
 
+- F-384 (13 December, a player's report on a pack's intro map, EXP-142): the Build's start tiles write every tile
+  near a change on Act1_IntroLevel with no floor, its tile model counting the map's sky dome (Blocks walking on) as
+  filling the whole map; Long War's pod, Meld and bomb placement, run before the battle's rebuild, then puts them in
+  the air (KB-73). Not fixed.
+- F-383 (13 December, a player's report on a pack's Slaughterhouse, EXP-142): with an added EXALT mission the map's
+  own landing is tagged `deleteme`, which the levels of 20 other missions remove as well; a kept council bomb started
+  the squad on one tile with no landing (KB-72). Not fixed.
 - F-359 (8 December, two baked Builds read offline): with URB_FastFood's `StaticMeshActor_0` moved, the relight
   fails on `StaticMeshActor_134.StaticMeshComponent_607` (numpy's zero-size maximum) and leaves it with its bake; the
   Build goes on (KB-67). Not traced.
@@ -527,6 +534,67 @@ Statuses:
 ### F-03: Paint per object
 **Verified** (EXP-05 run 5).
 - Fix: set `TintColor` and call `UpdateTintColor()` on both the car and its glass.
+
+### F-384: The Build's start tiles count Act1_IntroLevel's sky dome as filling every tile, and write them with no floor
+**Open** (13 December 2026, [EXP-142](experiments/EXP-142-pack-landings-and-air-spawns.md) runs B to E, LWR v3; the
+built maps' tile data read offline). KB-73.
+- **Seen.** A pack's intro variant (a project on Act1_IntroLevel grown to 62 by 35 tiles, 589 copies, 522 hidden
+  pieces, 42 cover blocks): every alien, the Meld canister, the bomb and its power nodes started in the air, at the
+  middle level of the world (z 415) or stacked over it. The log has 712 (abduction) and 1,622 (council bomb)
+  `FindClosestValidLocation FAILED! Returning original location.` lines, then `XComSpawnMutator: Failed to find
+  random location, using section center!` for every section of the Meld, pod and bomb mutators.
+- **Cause.** The built map stores no tile with the floor flag: 24,692 of its 26,040 tiles are occupied (`0x8000`),
+  seeded, with no floor. The Build's start tiles ([start_tiles.py](../tools/bake/start_tiles.py), F-157) wrote them:
+  `tiles: 24686 near the changes written as the battle's rebuild will leave them`. Its tile model
+  ([tile_world.py](../tools/bake/tile_world.py)) counts the map's sky dome `XComLevelActor_127`
+  (`Skybox.Meshes.SkyDome`, one simple collision element 128,000 units across) as occupying, because the dome keeps
+  Blocks walking on (`bAlwaysConsiderForCover` true) and the occupancy step reads no collision switch (F-270), so
+  every tile it works out is inside a piece and finds no floor. Long War's mutators place everything at
+  `PostLevelLoaded`, before the battle's rebuild works those tiles out again (logged after them: `Restarting work
+  queue (was 28, now 24693 tiles)`), so they meet no floor anywhere.
+- **The game does not count it.** The stock map's own tile data has 1,232 floor tiles under that dome, and the same
+  mutators found every spot on its floors at z 31 (run D). A project that only grows the map (run E, no change to
+  write tiles near) found them too. Why the game's tile build passes the dome is not read: it collides with nothing
+  (`bCollideActors` false), but F-270's corn, which collided with nothing too, filled its tiles.
+- **Which maps.** Act1_IntroLevel's two domes (`XComLevelActor_127`, `_168`) are the only ones found with Blocks
+  walking on; URB_Bar, URB_TrainStation, URB_FastFood, URB_PierA, DLC1_1_LowFriends, TempleShip, CSmallScout_DirtRoad,
+  LSupplyShip_ForestGrove, EWI_ChryssalidHive and URB_StreetHurricane switch it off on theirs. GroundPlaneBlack
+  pieces on URB_CommercialStreet and URB_OfficePaper_EWI keep it on (not looked at further). On Act1_IntroLevel every
+  Build that changes something writes the tiles round its changes with no floor until the battle's rebuild; the
+  game itself places the terror civilians and pods' other aliens from the stored tiles too (F-157).
+- **Fix to make.** The tile model leaves out a piece the game's bake shows it does not count: a sky dome (or any piece
+  whose collision holds the whole level volume) as a first rule, the game's own reason read in the exe after. A check
+  over the stock maps' bakes as F-382's (the occupancy step against the stored flags) would find any other such piece.
+
+### F-383: A mission level that removes `deleteme` takes the variant's own landing when an EXALT kind is added
+**Verified** (13 December 2026, [EXP-142](experiments/EXP-142-pack-landings-and-air-spawns.md) runs A and A1, LWR v3;
+the install's mission levels read offline). KB-72.
+- **Seen.** A Slaughterhouse variant keeping its abduction and council bomb and adding a data recovery: the bomb
+  mission put all six soldiers on one tile inside the slaughterhouse, beside two active Sectoids, with
+  `XComLZMutator: Error! Can't find LZ objects!`, `XComSpawnMutator: Error! No player spawn points found!` and
+  `XGPlayer.LoadSquad`'s `Accessed None 'kSpawn'` (F-90's fallback). Its abduction landed normally.
+- **Cause.** With an added data recovery or covert extraction the Build tags the map's own landings `deleteme` in the
+  variant ([stream_edits.py](../tools/editor/stream_edits.py) `donors`, the spec's `retag`), for every EXALT level
+  removes that tag as it loads (F-328). The tag is in the map, so every mission of the variant has it. The 20 other
+  mission levels of the install with a `SeqAct_RemoveActor` remove `deleteme` on `LevelLoaded` as well:
+  `URB_Slaughterhouse_Stream` (the bomb on Slaughterhouse, Boulevard, Fast Food and Street Hurricane),
+  `URB_CemeteryGrand_Bomb`, `URB_HighwayBomb_Stream`, `URB_TrainStation_Stream`, `URB_Trainyard_Stream`,
+  `URB_CemeteryGrand_Stream`, `URB_IndustrialOffice_Stream`, `URB_StreetOverpass_Stream`, `URB_Truckstop_Stream`,
+  `URB_HighwayFallen_Stream`, `URB_StreetHurricane_Stream`, `URB_CommercialAlley_Stream`, `URB_PierA_Stream`,
+  `URB_PierA_StreamB`, `URB_ResearchOutpost_Rescue`, `URB_ResearchOutpost_Stream`, `DLC1_1_LowFriends_Stream`,
+  `DLC2_1_Portent_Stream`, `EWI_HQAssault_Stream` and `EWI_ChryssalidHive_Stream`. Six bring a landing of their own
+  (Commercial Alley's, the Pier's two, Research Outpost's two, Low Friends'), which the removal leaves; the others
+  bring none (EWI_HQAssault_Stream's 24 points are loot points; Portent's, Street Hurricane's and Train Station's
+  levels place one soldier-type point each, not a landing), so on them the squad has no landing to start at. Long War's landing mutator, run for a bomb while its bomb mutator is active,
+  finds no landing actors once the level has removed them; had it found them, it spawns the new ones with their tag.
+- **The compiler says nothing**: its `mission-donor-landing` warning covers a kept EXALT mission alone.
+- **Fix to make.** Tag the landings for the EXALT levels with a tag only they remove: every EXALT level removes
+  `FogPod` after `deleteme`, and none of the 20 others removes it (the game's covert extraction also destroys
+  `XComLevelActor`s tagged `FogPod` as it starts, which is EXALT's kind too). To check with it: the EXALT cleanup
+  (schema 20) reads `XComLevelActor`s tagged `FogPod` as fog pods, so the landing's frame and grounded Skyranger
+  must stay out of its rows; a landing so tagged on a kind with no remover (an abduction) is one group named
+  `FogPod`, as it is one named `deleteme` today. Until then the compiler can warn of a kept or added mission whose
+  level removes `deleteme` and brings no landing.
 
 ### F-382: The cover step's floor under its location meets a box element the line starts inside
 **Fixed, read offline** (12 December 2026; [floor-under-check.py](evidence/floor-under-check.py) over the LWR v3
