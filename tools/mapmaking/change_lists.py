@@ -194,6 +194,11 @@ OPERATIONS = {
                        [('ref', 'ref', 'a name for it'), ('donor', 'text', 'the plain piece: a library name or <map>:<actor>'),
                         ('shell', 'object', 'its numbers'), ('at', 'xyz', 'its frame\'s place'), ('deg', 'degrees', 'its turn')],
                        required=('donor', 'shell', 'at')),
+    'shell-collision': Operation('7b', 'Replace only a made shape\'s collision in its local coordinates. Keeps the drawing, '
+                                 'place, flags, id and groups. Check cover and routes on a new build.',
+                                 [TARGET_FIELD, ('collision', 'object', 'the complete collision record, e.g. mode given with '
+                                                 'solids, each a box [x0,x1,y0,y1,z0,z1] or a hull of [x,y,z] points'), WAS],
+                                 required=('target', 'collision')),
     'made': Operation('7b', 'Set numbers of a made wall, floor or ground in the free form (x0..z1, tall, openings, holes, '
                       'sides, mapping, shape, look, points); null takes one out. Held to the compiler\'s free form.',
                       [TARGET_FIELD, ('set', 'object', '{number: value or null}'), WAS], required=('target', 'set')),

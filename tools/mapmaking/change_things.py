@@ -227,6 +227,21 @@ class ThingChanges:
             raise PatchError(str(error), 'shell-refused')
         self.made_piece(c, d, actor)
 
+    def op_shell_collision(self, c):
+        """Keep a made shape's drawing and identity. Check the complete shape as Doc.shell does on creation."""
+        entry = self.target(c['target'], c.get('was'))
+        g = entry.record.get('generated') if entry.part == 'added' else None
+        if not isinstance(g, dict) or g.get('kind') != 'shell' or not isinstance(g.get('shell'), dict):
+            raise PatchError('%s is not a made shape (shell)' % entry.target, 'not-shell')
+        paths.use('shapes')
+        import make
+        candidate = dict(g, shell=dict(g['shell'], collision=copy.deepcopy(c['collision'])))
+        report = make.check_record(dict(generated=candidate))
+        if not report['ok']:
+            raise PatchError('%s: %s' % (entry.target, '; '.join('%s: %s' % e for e in report['errors'])), 'shell-refused')
+        entry.record['generated'] = candidate
+        self.say('%s collision set (%d solids)' % (entry.target, report['solids']))
+
     def made_piece(self, c, d, actor):
         record = [r for r in d.added if r['actor'] == actor][0]
         g = record['generated']

@@ -60,9 +60,9 @@ What the editor does is what a change does:
 - A light is made from the editor's recipe (`light`, point or spot); `values` sets a light's, an effect's or a sound's
   values, the project's or the map's own (a map light the editor shows as view only is refused with why); `effect`
   copies one of a prepared map's effects or ambient sounds.
-- Made pieces: `wall`, `slab`, `ground` (a look from `mapmaker looks wall brick` and the like) and `shell` (the
-  shape tools' numbers) make them as a generator does; `made` sets a made piece's numbers and `opening` moves a wall's
-  opening or a floor's hole, each held to the compiler's own rule.
+- Made pieces use `wall`, `slab`, `ground` (a look from `mapmaker looks wall brick` and the like) and `shell`
+  (the shape tools' numbers). Use `made` for the numbers of a wall, slab or ground, `opening` for a wall's
+  opening or a floor's hole, and `shell-collision` for a made shape's collision.
 - Buildings: `building` adds one from its floor boxes, `floors` sets them (the cutaway's floors), `merge-buildings`
   makes two one.
 - `paste` places a prefab of the workspace's library (`mapmaker prefab list`) by the editor's own paste: the page
@@ -78,6 +78,28 @@ What the editor does is what a change does:
   turn is taken in the setting's steps from where the thing stood, and every value a step changed is said. A spawn
   point is kept per tile by the game: it moves by whole tiles (96) and levels (64), and an amount that is not is
   refused with the reason. A building turns by quarter turns only. `sizeBy` is a multiplier, kept exactly.
+
+### Changing a made shape's collision
+
+Read the whole shape with `mapmaker inspect <key> --target <target>`. Copy its
+`generated.shell.collision` and edit the solids in the shape's local coordinates. The change replaces
+the complete collision record. Keep every solid you still need, including those on other faces.
+The drawing, id, groups, flags and placement stay as they were. Check the flags too if cover is off.
+
+For a two-tile shape with a tall face beside a low shelf, the first box here reaches 120 and the
+second 76. Each box gives the low and high limits of x, then y, then z. Use the actual dimensions,
+target and copy from the project. Build and run the [directional cover checks](cover-audit.md).
+
+<!-- changes -->
+```json
+{"format": "mapmaker-changes", "version": 1,
+ "project": "6f2b8c1e-4d7a-4e3b-9c5f-2a1d8e7b6c40",
+ "copy": {"sha256": "4f55762b22365320fe97efb22ec755804f365d1e23dc339dbe9a517de5c3abc5", "revision": 7},
+ "operation": "fit-rock-face", "snap": "off",
+ "changes": [{"op": "shell-collision", "target": "added:00000000-0000-4000-8000-000000000005",
+              "collision": {"mode": "given", "solids": [
+                {"box": [0, 96, 0, 96, -8, 120]}, {"box": [96, 192, 0, 96, -8, 76]}]}}]}
+```
 
 ## 3. Apply
 

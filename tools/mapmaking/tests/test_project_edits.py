@@ -447,6 +447,9 @@ class EachOperation(Editing):
          dict(op='ground', look='Dirt Ground', shape='cube', at=[0, 3300, -32], size=[96, 96]), 'bad-made'),
         ('shell', dict(op='shell', donor='CrateA', shell=ef.SHELL, at=[0, 3400, -32]),
          dict(op='shell', donor='CrateA', shell=dict(ef.SHELL, parts=[]), at=[0, 3400, -32]), 'shell-refused'),
+        ('shell-collision', [dict(op='shell', ref='ledge', donor='CrateA', shell=ef.SHELL, at=[0, 3400, -32]),
+                             {'op': 'shell-collision', 'target': 'ref:ledge', 'collision': {'mode': 'none'}}],
+         dict(op='shell-collision', target='added:' + WALL, collision=dict(mode='none')), 'not-shell'),
         ('made', dict(op='made', target='added:' + WALL, set=dict(z1=300, tall='stretch')),
          dict(op='made', target='added:' + WALL, set=dict(x1=-10)), 'bad-made'),
         ('opening', dict(op='opening', target='added:' + WALL, index=0, by=[96, 0]),
@@ -486,6 +489,22 @@ class EachOperation(Editing):
                 self.assertTrue(answer['data']['diff']['changes'])
                 self.assertEqual(ef.unrelated(after, self.KEYS), ef.unrelated(before, self.KEYS))
                 self.assertEqual(after['futureField'], dict(kept=[1, 2.5, 'three']))
+
+    def test_shell_collision_preserves_the_drawing_and_rejects_a_bad_solid_before_saving(self):
+        code, answer = self.apply([dict(op='shell', donor='CrateA', shell=ef.SHELL, at=[9, 3456, -32], deg=23)], 'make-ledge')
+        self.assertEqual(code, 0, answer)
+        before, data, _ = self.now()
+        shape, = [r for r in before['added'] if r.get('generated', {}).get('kind') == 'shell']
+        target = 'added:' + shape['id']
+        bad = dict(mode='given', solids=[dict(box=[0, 96, 0, 96, 8, 0])])
+        code, answer = self.apply([dict(op='shell-collision', target=target, collision=bad)], 'bad-solid')
+        self.assertEqual((code, answer['data'].get('code')), (1, 'shell-refused'), answer)
+        self.assertEqual(self.now()[1], data)
+        collision = dict(mode='given', solids=[dict(box=[0, 96, 0, 96, 0, 7.25])])
+        code, answer = self.apply([dict(op='shell-collision', target=target, collision=collision)], 'fit-ledge')
+        self.assertEqual(code, 0, answer)
+        shape['generated']['shell']['collision'] = collision
+        self.assertTrue(patch_ops.same_content(before, self.now()[0]))
 
     def test_a_wrong_list_is_a_usage_error_naming_its_place(self):
         for name, change, words in (

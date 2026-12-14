@@ -76,6 +76,20 @@ side? It also covers cover blocks, Blockers and invisible floors, groups that br
   before and after with `mapmaker check play <key>`. A tile can stay a destination and lose its only
   approach when a corner blocks the diagonal step. A clear sweep alone is insufficient if the cover
   itself blocks the step. Leave a walkable approach and check the route in both directions.
+- **Check the grade along each continuous face.** A row can give cover everywhere yet alternate
+  between half and full. Read `mapmaker cover why <key> <i> <j> <level>` on adjacent stops facing
+  the same way. For ordinary collision the game checks height again about 96 units above the floor.
+  A low collision cap on one tile can give half cover beside a visibly tall rock.
+  - Judge the drawn face across a soldier's width. A useful check is to look straight toward the rock
+    at standing eye height from the tile centre and 20 units either side. Look only as far as the rock
+    in the next tile. These three samples are a placement aid. Verify the result on the build.
+  - Where most of that width meets tall stone, carry full cover across the face. Review a lone half
+    shield against its neighbours. Keep half cover on a visible shelf or tapered end. Check the other
+    sides of the same solid before raising it. A whole high box over a low ledge can block a clear view.
+  - Keep the footprint and drawing where they already fit. On an existing made shape use
+    [shell-collision](editing-a-project.md#changing-a-made-shapes-collision). After building, compare
+    the shield in each direction, the leans at the ends, standing and crouched sight, and the reachable
+    stops. Check both the original and each mission variant.
 - **Check the lean separately at an exposed corner.** Run `mapmaker cover why <key> <i> <j> <level>` on the
   soldier's tile. Read the first line's hexadecimal `cover` value. For straight walls, N, S, E and W have
   direction bits 1, 2, 4 and 8. Look for the same bit in the third hexadecimal digit from the right
