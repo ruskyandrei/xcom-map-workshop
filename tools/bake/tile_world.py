@@ -580,7 +580,10 @@ def _overlap(el, centre, ext):
                 return True
         return False
     axes, bounds = el.projection(True)
-    return _sat(el.verts, axes, centre, np.zeros(3), ext, bounds) is not None
+    # No motion. Only the separating axes can reject a still box.
+    radius = np.abs(axes) @ ext
+    point = axes @ centre
+    return not ((bounds[0] - radius > point) | (bounds[1] + radius < point)).any()
 
 
 def solid_piece(name, cls, solids, flags=None, force=0, ignore_flag=0, world_geometry=True):

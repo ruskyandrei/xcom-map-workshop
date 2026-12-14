@@ -77,17 +77,26 @@ def plan(ld, tiles):
     that changes."""
     view = ld.view()
     order = sorted(tiles, key=diagonal_keep._order)
+    import tile_batch
+    batch = len(order) >= tile_batch.MIN_TILES and not tile_world.COUNT_SWEEPS
     bt.phase('floors')
+    if batch:
+        occupied = tile_batch.occupancy(ld.world, view, order)
+        floors = tile_batch.floors(ld.world, view, order)
     for i, t in enumerate(order):
         bt.progress('Checking floors', i, len(order))
-        tile_build.first_pass(ld.world, view, t)
+        if batch:
+            tile_build.first_pass(ld.world, view, t, occupied[i], floors[i])
+        else:
+            tile_build.first_pass(ld.world, view, t)
     bt.progress('Checking floors', len(order), len(order))
     near = {t: bool(view.flag(t) & tile_build.NEAR) for t in order}
     bt.phase('blocking')
+    swept = tile_batch.blocking(ld.world, view, order) if batch else None
     covers = {}
     for i, t in enumerate(order):
         bt.progress('Checking cover and sight', i, len(order))
-        covers[t] = tile_build.second_pass(ld.world, view, t, near[t])
+        covers[t] = tile_build.second_pass(ld.world, view, t, near[t], swept[i] if batch else None)
     bt.progress('Checking cover and sight', len(order), len(order))
     bt.phase('tileChanges', 'Comparing tile records')
     out = {}

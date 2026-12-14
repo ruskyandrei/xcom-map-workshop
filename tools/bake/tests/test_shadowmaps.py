@@ -181,6 +181,18 @@ class SearchAsBefore(unittest.TestCase):
             self.assertSame(sm.signed_distance(g, light, transition, only),
                             old_signed_distance(g, light, transition, only), 'case %d' % case)
 
+    def test_large_edges_with_out_of_window_nearest_points_and_equal_distances(self):
+        py, px = np.mgrid[0:49, 0:68]
+        light = (px + py) % 2 == 0
+        covered = (py % 7 != 0) | (px % 5 != 0)
+        # The second island folds back over the first. Its samples are
+        # closest in space but most lie outside the permitted grid window.
+        world = np.stack([px % 34, py, px // 34 * 0.1], axis=-1)
+        world[~covered] = np.nan
+        g = dict(covered=covered, world=world, shape=light.shape, spacing=[1., 1.])
+        for only in (None, px < 36):
+            self.assertSame(sm.signed_distance(g, light, 3., only), old_signed_distance(g, light, 3., only))
+
     def test_of_equal_distances_the_first_offset_in_raster_order_gives_the_steps(self):
         # a lit sub-sample with two shadowed ones 5 units away: at (+3, +4), 4 steps, and at (+5, 0), 5 steps; the
         # first in raster order (dy first) is (+3, +4), so the distance is 5 less half of a fourth: 4.375

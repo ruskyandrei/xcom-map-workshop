@@ -771,9 +771,13 @@ def texel_reach(world, box, edit_boxes, lights, edited=(), near=REACH_NEAR, budg
     for e in edit_boxes:
         if boxes_meet(box, e, near):
             reach |= axis_gap(world, e) <= near
+            if reach.all():
+                return reach
     for l in edited:
         if emits(l) and boxes_meet(box, light_box(l), near):
             reach |= axis_gap(world, light_box(l)) <= near
+            if reach.all():
+                return reach
     if reach.all():
         return reach
     lit = [l for l in lights if light_reaches(l, box)]

@@ -168,83 +168,83 @@ def signed_distance(g, light, transition=TRANSITION, only=None):
     best = np.full(len(ty), np.inf)
     best_steps = np.ones(len(ty))
     if len(ty):
-        nearest_across(g, reach, (lit_, shadowed), (lit_ & near_shadow, shadowed & near_light), only, (ty, tx), best,
-                       best_steps)
+        for side, edge in ((lit_, shadowed & near_light), (shadowed, lit_ & near_shadow)):
+            rows = np.flatnonzero(side[ty, tx])
+            if len(rows):
+                best[rows], best_steps[rows] = nearest_across(g['world'], reach, ty[rows], tx[rows], *np.nonzero(edge))
     d = np.full((H, W), 2 * transition)
     d[ty, tx] = np.minimum(best * (1 - 1 / (2 * best_steps)), 2 * transition)
     return np.where(light, d, -d)
 
 
-def nearest_across(g, reach, sides, edges, only, todo, best, best_steps):
-    """signed_distance's search: for each to-do sub-sample (`todo`, its (ty, tx); `best` and `best_steps` in their
-    order, filled in place) the world distance to the nearest covered sub-sample on the other side of the edge within
-    the window (every offset (dy, dx) up to `reach` each way), and that offset's step count max(|dy|, |dx|).
+def nearest_across(world, reach, y, x, ey, ex):
+    """Closest opposite edge sample inside the square search window, in world units.
 
-    The answer is the one of a search from every to-do sub-sample through the window's offsets in raster order (dy,
-    then dx), a strictly shorter distance replacing the best so far: the shortest distance, and of equal ones the
-    first offset in that order. Each (lit, shadowed) pair within the window is met once here, from the side with
-    fewer sub-samples near the edge (`edges`: the lit sub-samples with a shadowed one within the window, and the
-    shadowed with a lit one; `sides`: all lit and all shadowed), and its distance goes to both ends. The side
-    searched from meets its offsets in raster order, so a strictly shorter distance wins there; the other end of
-    each pair sees the reverse offset, so it meets its offsets in reverse raster order, and a distance as short as
-    its best wins there (the last of equal ones is the first in raster order). A distance is worked out as numpy's
-    norm works out one row, sqrt((x * x + y * y) + z * z), on the same difference (or its negation, which squares
-    the same), so each pair's distance is the same number from either end."""
-    covered, world = g['covered'], g['world']
-    ty, tx = todo
-    pad = reach
-    Hp, Wp = covered.shape[0] + 2 * pad, covered.shape[1] + 2 * pad
-    lit_edge, shadowed_edge = edges
-    if only is not None:
-        # a pair counts when one of its ends is to do: the end searched from lies within the window of `only`
-        within = near(only, reach)
-        lit_edge, shadowed_edge = lit_edge & within, shadowed_edge & within
-    if np.count_nonzero(lit_edge) <= np.count_nonzero(shadowed_edge):
-        searched, found = lit_edge, sides[1]
-    else:
-        searched, found = shadowed_edge, sides[0]
-    sy, sx = np.nonzero(searched)
-    # by padded linear index: each to-do sub-sample's place in best (-1: not to do), and the sub-samples findable
-    slot = np.full(Hp * Wp, -1, np.int32)
-    slot[(ty + pad) * Wp + (tx + pad)] = np.arange(len(ty))
-    found = np.pad(found, pad).ravel()
-    axes = [np.pad(world[:, :, a], pad, constant_values=np.nan).ravel() for a in range(3)]
-    base = (sy + pad) * Wp + (sx + pad)
-    own = [world[sy, sx, a] for a in range(3)]
-    own_slot = slot[base]
-    for dy in range(-reach, reach + 1):
-        for dx in range(-reach, reach + 1):
-            if not dy and not dx:
-                continue
-            at = base + (dy * Wp + dx)
-            k = np.nonzero(found[at])[0]
-            if not len(k):
-                continue
-            other = at[k]
-            dist = axes[0][other]
-            dist -= own[0][k]
-            dist *= dist
-            for a in (1, 2):
-                e = axes[a][other]
-                e -= own[a][k]
-                e *= e
-                dist += e
-            np.sqrt(dist, out=dist)
-            steps = max(abs(dy), abs(dx))
-            mine, theirs = own_slot[k], slot[other]
-            if only is None:            # every end of a pair is to do
-                mine_dist = their_dist = dist
-            else:
-                keep = mine >= 0
-                mine, mine_dist = mine[keep], dist[keep]
-                keep = theirs >= 0
-                theirs, their_dist = theirs[keep], dist[keep]
-            closer = mine_dist < best[mine]
-            best[mine[closer]] = mine_dist[closer]
-            best_steps[mine[closer]] = steps
-            closer = their_dist <= best[theirs]
-            best[theirs[closer]] = their_dist[closer]
-            best_steps[theirs[closer]] = steps
+    Every eligible neighbour is itself an edge sample. On large grids a unique
+    nearest neighbour of the entire opposite edge is also the answer in the
+    window if it falls inside. Recompute distances in the original order. Use
+    the bounded raster search for ties (including round-off), UV seams and
+    small grids where building a tree costs more than comparing the pairs.
+    """
+    best = np.empty(len(y))
+    steps = np.empty(len(y))
+    pending = np.arange(len(y))
+    if len(ey) * len(y) > 32768 and len(ey) >= 2:
+        from scipy.spatial import cKDTree
+        edge = world[ey, ex]
+        own = world[y, x]
+        if np.isfinite(edge).all() and np.isfinite(own).all():
+            d, indices = cKDTree(edge).query(own, k=2)
+            other = indices[:, 0]
+            span = np.maximum(abs(ey[other] - y), abs(ex[other] - x))
+            unique = d[:, 1] > d[:, 0] * (1 + 1e-12) + 1e-12
+            take = unique & (span <= reach)
+            steps[take] = span[take]
+            best[take] = np.linalg.norm(own[take] - edge[other[take]], axis=1)
+            pending = np.flatnonzero(~take)
+    if len(pending):
+        best[pending], steps[pending] = _window_distances(world, reach, y[pending], x[pending], ey, ex)
+    return best, steps
+
+
+def _window_distances(world, reach, y, x, ey, ex):
+    """Compare either all opposite samples or all cells of the window,
+    whichever is smaller. argmin keeps the first equal distance in raster
+    order (including the half-step correction for stretched texels).
+    """
+    best = np.empty(len(y))
+    steps = np.empty(len(y))
+    width = 2 * reach + 1
+    grid = len(ey) > width * width
+    if grid:
+        allowed = np.zeros(world.shape[:2], bool)
+        allowed[ey, ex] = True
+        offsets = np.arange(-reach, reach + 1)
+        dy, dx = np.repeat(offsets, width), np.tile(offsets, width)
+        span = np.maximum(abs(dy), abs(dx))
+    batch = max(1, 131072 // min(len(ey), width * width))
+    for start in range(0, len(y), batch):
+        block = slice(start, start + batch)
+        by, bx = y[block, None], x[block, None]
+        if grid:
+            yy, xx = by + dy, bx + dx
+            inside = (yy >= 0) & (yy < world.shape[0]) & (xx >= 0) & (xx < world.shape[1])
+            yy[~inside] = 0
+            xx[~inside] = 0
+            valid = inside & allowed[yy, xx]
+        else:
+            span = np.maximum(abs(ey - by), abs(ex - bx))
+            valid = span <= reach
+        row, col = np.nonzero(valid)
+        sy, sx = (yy[row, col], xx[row, col]) if grid else (ey[col], ex[col])
+        delta = world[y[block][row], x[block][row]] - world[sy, sx]
+        dist = np.full(valid.shape, np.inf)
+        dist[row, col] = np.linalg.norm(delta, axis=1)
+        first = np.argmin(dist, axis=1)
+        r = np.arange(len(by))
+        best[block] = dist[r, first]
+        steps[block] = span[first] if grid else span[r, first]
+    return best, steps
 
 
 def encode(d, transition=TRANSITION):

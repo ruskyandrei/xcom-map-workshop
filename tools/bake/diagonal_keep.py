@@ -260,13 +260,25 @@ def plan_whole(ld, tiles, diagonal, rebuilt, marks=None, *, pieces_cleared=False
         tiles.update({(x, y, z + n) for x, y, z in tiles & diagonal
                       for n in range(1, STANDING_ROOM + 1)
                       if z + n < ld.dims[2] and (x, y, z + n) not in rebuilt})
+    # A first pass reads only immutable geometry and tile coordinates.
+    # Neighbouring marks share most of their region. Only pass two needs
+    # a fresh view and its own ordering for each mark.
+    first = {}
     for t in sorted(tiles, key=_order):
         view = ld.view()
         cover, location = dict(ld.cover), dict(ld.location)
         built = sorted((u for u in _region(view, t, LINK_LEVELS, LINK_LEVELS) if u in rebuilt or u in tiles),
                        key=_order)
         for u in built:
-            tile_build.first_pass(ld.world, view, u)
+            if u not in first:
+                tile_build.first_pass(ld.world, view, u)
+                first[u] = view.flag(u), view.floor.get(u)
+            else:
+                view.flags[u], floor = first[u]
+                if floor is None:
+                    view.floor.pop(u, None)
+                else:
+                    view.floor[u] = floor
         near = {u: bool(view.flag(u) & tile_build.NEAR) for u in built}
         for u in built:
             if u == t:
@@ -301,7 +313,7 @@ def plan_whole(ld, tiles, diagonal, rebuilt, marks=None, *, pieces_cleared=False
         m = tile_links.Map.__new__(tile_links.Map)
         m.p, m.corner, m.dims = ld.p, view.corner, view.dims
         m.static, m.cover, m.coverloc, m.interact = view.flags, cover, location, ld.interact
-        m.floor = {u: dict(loc=f['loc'], normal=f['normal']) for u, f in view.floor.items()}
+        m.floor = view.floor  # the link predictor only reads location and normal
         pr = tile_links.Predictor(m, ld.world, ld.p)
         links = pr.tile(t)
         if pr.stand2x2(t):

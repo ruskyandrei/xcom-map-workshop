@@ -33,7 +33,7 @@ def _occupies(piece):
     return piece.traced and piece.flags.get('bAlwaysConsiderForCover', True) and piece.cls != 'XComLadder'
 
 
-def first_pass(world, tiles, tile):
+def first_pass(world, tiles, tile, occupancy=None, found=None):
     """Pass 1 for one tile (section 2): its static flags and floor record ({loc, normal, actor} or None), written into
     `tiles`. Returns the flags."""
     p = tiles.position(tile)
@@ -47,23 +47,20 @@ def first_pass(world, tiles, tile):
     # something near: the octree query always finds the level's volumes that span the grid (the level volume, the
     # cursor volumes), so every tile has it (the bake's: every tile but those of PathBlockingVolumes)
     flags = NEAR
-    near = True
-    big = [pc for pc, _ in world.overlaps(centre, BIG, 'occupancy') if _occupies(pc)]
-    if big:
+    if occupancy is not None:
+        flags |= occupancy
+    elif any(_occupies(pc) for pc, _ in world.overlaps(centre, BIG, 'occupancy')):
         flags |= OCCUPIED
-        small = [pc for pc, _ in world.overlaps(p + (0, 0, 16.0 + LIFT), SMALL, 'occupancy') if _occupies(pc)]
-        if not small:
+        if not any(_occupies(pc) for pc, _ in world.overlaps(p + (0, 0, 16.0 + LIFT), SMALL, 'occupancy')):
             flags |= PARTLY
-    floor = None
-    if near:
-        floor = find_floor(world, p)
-        if floor is not None:
-            flags |= FLOOR | DOWN_PATH
-            if floor['normal'][2] < 0.9848:
-                flags |= RAMP
-            pc = floor['piece']
-            if (pc.cls in LEVEL_FAMILY or pc.cls in FRAC_FAMILY) and pc.flags.get('bIsValidDestination'):
-                flags |= VALID
+    floor = find_floor(world, p) if occupancy is None else found
+    if floor is not None:
+        flags |= FLOOR | DOWN_PATH
+        if floor['normal'][2] < 0.9848:
+            flags |= RAMP
+        pc = floor['piece']
+        if (pc.cls in LEVEL_FAMILY or pc.cls in FRAC_FAMILY) and pc.flags.get('bIsValidDestination'):
+            flags |= VALID
     tiles.flags[tuple(tile)] = flags
     if floor is not None:
         tiles.floor[tuple(tile)] = dict(loc=tuple(float(v) for v in floor['loc']),
@@ -102,16 +99,32 @@ def standing_room(tiles, tile):
         if tiles.inside(up):
             tiles.flags[up] = tiles.flag(up) | ROOM
     above = tiles.flag((tile[0], tile[1], tile[2] + 1))
-    full = lambda v: v & OCCUPIED and not v & PARTLY  # noqa: E731
-    if (full(f) and not f & RAMP) or full(above):
+    if loses_floor(f, above):
         tiles.flags[tuple(tile)] = f & ~(FLOOR | RAMP | DOWN_PATH)
 
 
-def blocking(world, tiles, tile):
+def loses_floor(f, above):
+    """Pass two never changes occupancy, so it can predict the start of a sweep."""
+    full = lambda v: v & OCCUPIED and not v & PARTLY  # noqa: E731
+    return (full(f) and not f & RAMP) or full(above)
+
+
+def blocking(world, tiles, tile, swept=None):
     """The blocking bits (section 5) for a tile that had NEAR: pathing (world trace type 3) and sight (type 4), six
     ways from 64 over its floor (a ramp: 32, its floor's piece passed by) or its position. Returns the bits."""
     f = tiles.flag(tile)
     floor = tiles.floor.get(tuple(tile)) if f & FLOOR else None
+    bits = _blocking_traces(world, tiles, tile, f, floor) if swept is None else swept
+    if f & FLOOR:
+        bits |= DOWN_PATH
+        pc = floor.get('actor') if floor else None
+        if isinstance(pc, tile_world.Piece) and (pc.cls in LEVEL_FAMILY or pc.cls in FRAC_FAMILY) \
+                and pc.flags.get('bBlockUnitVisibility'):
+            bits |= DOWN_SIGHT
+    return bits
+
+
+def _blocking_traces(world, tiles, tile, f, floor):
     p = tiles.position(tile)
     ramp_piece = None
     if floor is not None:
@@ -140,12 +153,6 @@ def blocking(world, tiles, tile):
             break
         if blocked:
             bits |= sight
-    if f & FLOOR:
-        bits |= DOWN_PATH
-        pc = floor.get('actor') if floor else None
-        if isinstance(pc, tile_world.Piece) and (pc.cls in LEVEL_FAMILY or pc.cls in FRAC_FAMILY) \
-                and pc.flags.get('bBlockUnitVisibility'):
-            bits |= DOWN_SIGHT
     return bits
 
 
@@ -158,7 +165,7 @@ def _ramp_of(tiles, hit):
     return f is not None and f.get('actor') is hit['piece']
 
 
-def second_pass(world, tiles, tile, near_at_start):
+def second_pass(world, tiles, tile, near_at_start, swept=None):
     """Pass 2 for one tile: standing room, the cover step (tile_rule.cover; its static bits), the blocking bits for a
     tile that had NEAR at the start of the pass (`near_at_start`). Returns (the tile's cover result or None)."""
     standing_room(tiles, tile)
@@ -167,5 +174,5 @@ def second_pass(world, tiles, tile, near_at_start):
         result = tile_rule.cover(world, tiles, tile, False)
         tiles.flags[tuple(tile)] = tiles.flag(tile) | result['static']
     if near_at_start:
-        tiles.flags[tuple(tile)] = tiles.flag(tile) | blocking(world, tiles, tile)
+        tiles.flags[tuple(tile)] = tiles.flag(tile) | blocking(world, tiles, tile, swept)
     return result
