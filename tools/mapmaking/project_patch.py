@@ -1,0 +1,1196 @@
+"""A project of the user's editor taken into a workspace, changed there and handed back, without losing what the user
+did meanwhile.
+
+    mapmaker fetch <project> --editor [<url>] [--key <key>]    the user's project as a baseline and a working copy
+    mapmaker diff <old> <new>                                  two documents compared whole
+    mapmaker upgrade <key>                                     an older schema saved anew by the page (workspace only)
+    mapmaker patch <operation> <key> ...                       a reviewable change of the working copy
+    mapmaker publish <key> --editor [<url>] [--apply] [--name <name>] [--output <map name>]
+                                                               the working copy made a new project in the editor
+    mapmaker put <key> --editor [<url>] [--apply] [--picture]  an existing project updated from the working copy
+    mapmaker prefab import <prefab> --editor [<url>] [--apply] [--replace]
+
+Only fetch, publish, put and prefab import reach the user's editor, and only the address --editor gives (the main
+editor's port when none is given), on this computer: each first checks that it is XCOM Map Workshop, reads the same
+game as the workspace and is not the workspace's own server. Nothing is written there without --apply; without it a
+command says what it would do. No headless page is ever opened there.
+
+What a map folder keeps (map_runs.py):
+
+    maps/<key>/map.json            the project's id, name and base map, and `copy`: the hash of the working copy's
+                                   file as it was put there from a baseline (`sha256`: a copy changed here since no
+                                   longer has it) and the editor's revision it derives from (`base`)
+    maps/<key>/published/          the editor's project as last fetched or written, never changed afterwards:
+      baseline.json                  the document exactly as the editor sent it, revision and all
+      picture.png                    its map picture, the bytes the document names
+      record.json                    which editor, the revision, the SHA-256 of the fetched bytes, when, the picture,
+                                     and whether the editor kept an unsaved draft
+      baseline-<revision>.json ...   the ones before, kept when the editor's revision moved
+    maps/<key>/runs/<run>/         an upgrade's or a patch's before.json, the saved project.json and its diff
+
+The working copy lives in the workspace's own projects folder. A fetch puts it there as a project file, its picture
+beside it, as a project file sent from elsewhere is taken in: a save through the server would be refused for the
+fixed output names of a project the user's game install holds or that was renamed, and a tool's save of an older
+schema is refused outright. Patches and upgrades then save it through the workspace's server, with its revision.
+
+An update keeps the user's work: put sends the baseline's own revision as expectedRevision, so a save made in the
+editor since stops it; it reads the whole project again first, waits while the editor keeps an unsaved draft, and
+keeps the project's id, creation time, output names and (unless --picture) picture. An answer lost on the way may
+hide a write that was made: the project is read back before anything is sent again. What a transfer cut short made is
+left as it is, never taken back by a delete or a write over it; the command says what is there and how to go on.
+"""
+import json
+import os
+from pathlib import Path
+import re
+from urllib.parse import quote
+
+import paths
+paths.use('viewer', 'editor')
+import atomic_files  # noqa: E402
+import pictures  # noqa: E402
+from prefabs import PrefabStore  # noqa: E402
+from projects import ID, READ_VERSIONS, SCHEMA_VERSION, ProjectError, ProjectStore, file_stem, valid_output  # noqa: E402
+import settings as editor_settings  # noqa: E402
+from version import NAME, VERSION  # noqa: E402
+
+from command_results import CONFLICT, FAILED, UNAVAILABLE, USAGE, Result, Stop
+from editor_client import MAIN, EditorClient, EditorError
+from map_runs import MapFolder, map_of, now, read_json, sha256, write_json
+import patch_ops
+from patch_ops import SERVER_KEYS
+import workspace
+import workspace_server
+
+PREVIEW_CHANGES = 40        # the most changes a preview lists in words (--json gives them all)
+
+
+def answering(command):
+    """A command whose Result is made before its work (`work(args, result)`), so a Stop or an editor's refusal met on
+    the way ends it with what it found so far still said: the diff that explains a conflict, the names an editor
+    offered."""
+    def wrap(work):
+        def run(args):
+            result = Result(command, getattr(args, 'key', None))
+            try:
+                return work(args, result) or result
+            except Stop as stop:
+                result.stop(stop.status, stop.message, stop.next, stop.code)
+                result.data.update(stop.data)
+                return result
+            except EditorError as error:
+                status = CONFLICT if error.conflict else UNAVAILABLE if error.unanswered else FAILED
+                return result.stop(status, error.message if error.unanswered else 'the editor refused %s %s: %s'
+                                   % (error.method, error.path, error.message), code='no-answer' if error.unanswered else 'editor-refused')
+        run.__name__ = getattr(work, '__name__', command)
+        return run
+    return wrap
+
+
+def _same(a, b):
+    return a is not None and b is not None and os.path.normcase(os.path.abspath(str(a))) == os.path.normcase(os.path.abspath(str(b)))
+
+
+def _q(text):
+    return quote(text, safe='')
+
+
+def _content(document):
+    """A document as a write sends it: the server's own keys left out."""
+    return {k: v for k, v in document.items() if k not in SERVER_KEYS}
+
+
+# ---- the user's editor ----------------------------------------------------------------------------------------------
+
+def connect(ws, url, result):
+    """The editor at `url`, checked: XCOM Map Workshop, reading the workspace's game, not the workspace's own server.
+    Gives (client, identity)."""
+    try:
+        client = EditorClient(url)
+    except ValueError as error:
+        raise Stop(USAGE, str(error))
+    try:
+        identity = client.identity()
+    except EditorError as error:
+        if error.unanswered:
+            raise Stop(UNAVAILABLE, 'no editor answers at %s: start XCOM Map Workshop (xcom_editor.cmd), or give its address '
+                       'with --editor' % client.base, code='no-editor')
+        raise Stop(FAILED, 'the server at %s did not say what it is (%s)' % (client.base, error.message), code='not-editor')
+    if identity.get('name') != NAME:
+        raise Stop(UNAVAILABLE, 'the server at %s is not %s (it says %r)' % (client.base, NAME, identity.get('name')), code='not-editor')
+    if _same(identity.get('projects'), ws.projects) or _same(identity.get('settingsFile'), ws.settings_file):
+        raise Stop(USAGE, '%s is this workspace\'s own test server, not the user\'s editor' % client.base, code='own-server',
+                   next='give the user\'s editor with --editor (by default %s)' % MAIN)
+    game, _ = editor_settings.game_install(ws.settings())
+    if not _same(identity.get('game'), game):
+        raise Stop(CONFLICT, 'the editor at %s reads the game at %s; this workspace reads %s: its maps would not match'
+                   % (client.base, identity.get('game'), game), code='other-game')
+    if identity.get('version') != VERSION:
+        result.warn('other-version', 'the editor at %s is %s %s; this mapmaker is %s: a document of a schema it does not '
+                    'read is refused by it' % (client.base, NAME, identity.get('version'), VERSION))
+    return client, identity
+
+
+def _editor_record(client, identity):
+    return dict(url=client.base, name=identity.get('name'), version=identity.get('version'), game=identity.get('game'),
+                projects=identity.get('projects'))
+
+
+def read_project(client, project_id):
+    """The editor's saved project: (the bytes it sent, the document)."""
+    data, _ = client.request('GET', '/projects/%s/project.json' % _q(project_id))
+    try:
+        document = json.loads(data)
+    except ValueError:
+        raise Stop(FAILED, 'the editor sent something that is not a project for %s' % project_id)
+    if not isinstance(document, dict) or document.get('id') != project_id:
+        raise Stop(FAILED, 'the editor sent another project than %s' % project_id)
+    return data, document
+
+
+def read_project_or_none(client, project_id):
+    """read_project, or None when the editor says it has no such project (only a 404 is absence: an editor that does
+    not answer, or a project it cannot read, says nothing about it)."""
+    try:
+        return read_project(client, project_id)
+    except EditorError as error:
+        if error.missing: return None
+        raise
+
+
+def read_picture(client, document):
+    """The picture the document names, by its hash: (bytes or None, status). Status: none, present, missing."""
+    named = pictures.named(document)
+    if not named: return None, 'none'
+    try:
+        data = client.bytes('/projects/%s/picture.png' % _q(document['id']), query={'sha256': named})
+    except EditorError as error:
+        if error.missing: return None, 'missing'
+        raise
+    if sha256(data) != named:
+        raise Stop(FAILED, 'the picture the editor sent for %s is not the one the project names (%s, not %s)'
+                   % (document['id'], sha256(data)[:12], named[:12]), code='picture-hash')
+    return data, 'present'
+
+
+def read_draft(client, project_id):
+    """What the editor keeps unsaved for the project: a record of its draft (not the draft itself), or None."""
+    draft = client.get('/projects/%s/recovery.json' % _q(project_id))
+    if not isinstance(draft, dict): return None
+    return dict(owner=draft.get('owner'), savedAt=draft.get('savedAt'), baseRevision=draft.get('baseRevision'),
+                others=draft.get('others', 0))
+
+
+def save_reconciled(client, project_id, document, expected, result):
+    """A save of `document` on `expected`; an answer lost on the way is reconciled by reading the project back before
+    anything is sent again: a save that was made is taken as made, one that was not is sent once more."""
+    try:
+        return client.save_project(project_id, document, expected)
+    except EditorError as error:
+        if not error.unanswered: raise
+    result.warn('lost-answer', 'the editor did not answer the save on revision %d: the project is read back before anything '
+                'is sent again' % expected)
+    there = read_project_or_none(client, project_id)
+    if there is not None and there[1].get('revision') == expected + 1 and patch_ops.same_content(there[1], document):
+        result.note('reconciled', 'the save was made (revision %d)' % there[1]['revision'])
+        return dict(revision=there[1]['revision'], savedAt=there[1].get('savedAt'), reconciled=True)
+    if (there is None and expected == 0) or (there is not None and there[1].get('revision') == expected):
+        result.note('resent', 'the save was not made: sent once more')
+        return client.save_project(project_id, document, expected)
+    raise Stop(CONFLICT, 'the project %s is at revision %s now, not %d nor the save sent: another save came between'
+               % (project_id, there[1].get('revision') if there else 'none', expected), code='moved')
+
+
+def upload_picture(client, project_id, data, result):
+    """The picture kept with the project; the hash the editor answers must be the file's. An answer lost on the way is
+    reconciled by asking for the picture by its hash before it is sent again."""
+    digest = sha256(data)
+    path = '/projects/%s/picture.png' % _q(project_id)
+    try:
+        answer = client.put_bytes(path, data)
+    except EditorError as error:
+        if not error.unanswered: raise
+        result.warn('lost-answer', 'the editor did not answer the picture\'s upload: asked for it by its hash first')
+        try:
+            kept = client.bytes(path, query={'sha256': digest})
+            answer = dict(sha256=sha256(kept))
+        except EditorError as again:
+            if not again.missing: raise
+            answer = client.put_bytes(path, data)
+    if answer.get('sha256') != digest:
+        raise Stop(FAILED, 'the editor keeps the picture as %s, not as the file sent (%s): a map picture is sent as an editor '
+                   'wrote it' % (str(answer.get('sha256'))[:12], digest[:12]), code='picture-hash')
+    return digest
+
+
+# ---- the workspace's side -------------------------------------------------------------------------------------------
+
+class Copy:
+    """The working copy as the workspace's projects folder holds it: the document, the file's bytes and their hash,
+    its file and its picture's bytes (None when it names none or the store lacks it)."""
+
+    def __init__(self, ws, project_id):
+        try:
+            self.document, self.data, self.sha256, self.path = ProjectStore(ws.projects).capture(project_id)
+        except ProjectError as error:
+            if error.status == 404:
+                raise Stop(UNAVAILABLE, 'the workspace holds no copy of the project %s' % project_id, code='no-copy')
+            raise Stop(FAILED, 'the workspace\'s copy of %s can\'t be read: %s' % (project_id, error.message), code='copy-unreadable')
+        found = pictures.project_picture(ws.projects, self.document)
+        self.picture = found.read_bytes() if found is not None else None
+
+
+def copy_or_none(ws, project_id):
+    try:
+        return Copy(ws, project_id)
+    except Stop as stop:
+        if stop.code == 'no-copy': return None
+        raise
+
+
+def place_copy(ws, data, picture=None):
+    """The document's bytes put in the workspace's projects folder as the project's file, its picture beside it (as
+    the editor takes in a project file sent with its picture), any other file of the project there taken away."""
+    document = json.loads(data)
+    root = ws.projects
+    root.mkdir(parents=True, exist_ok=True)
+
+    def id_of(path):
+        try: return json.loads(path.read_text(encoding='utf-8')).get('id')
+        except (OSError, ValueError, AttributeError): return None
+    holders = [p for p in root.glob('*.json') if id_of(p) == document['id']]
+    stem = file_stem(document.get('name'))
+    for n in range(1, 1000):
+        target = root / ('%s%s.json' % (stem, ' (%d)' % n if n > 1 else ''))
+        if not target.exists() or any(_same(target, h) for h in holders): break
+    if picture is not None:
+        # (beside the file only when the store does not keep that picture already: a picture it keeps is never taken
+        # in again, so one put beside it would stay there)
+        kept = pictures.picture_file(root, document['id'], sha256(picture))
+        if kept is None or kept.parent.name != document['id']:
+            atomic_files.write_bytes(pictures.beside(target), picture)
+    atomic_files.write_bytes(target, data)
+    for path in holders:
+        if not _same(path, target):
+            path.unlink(missing_ok=True)
+            if not _same(pictures.beside(path), pictures.beside(target)): pictures.beside(path).unlink(missing_ok=True)
+    return target
+
+
+def key_for(ws, given, project_id, name):
+    """The map folder's key: the one given, the one that holds the project already, or one made of its name."""
+    if given: return workspace.check_key(given)
+    for record_file in sorted(ws.maps.glob('*/map.json')):
+        try:
+            if read_json(record_file).get('id') == project_id: return record_file.parent.name
+        except (OSError, ValueError):
+            continue
+    stem = re.sub(r'[^a-z0-9]+', '-', str(name).lower()).strip('-')[:48] or 'project'
+    for n in range(1, 1000):
+        key = stem if n == 1 else '%s-%d' % (stem, n)
+        if not MapFolder(ws, key).exists(): return key
+    raise Stop(CONFLICT, 'no free key for %r: give one with --key' % name)
+
+
+def other_key(ws, project_id, key):
+    """Another map folder of the workspace that holds the project, or None."""
+    for record_file in sorted(ws.maps.glob('*/map.json')):
+        if record_file.parent.name == key: continue
+        try:
+            if read_json(record_file).get('id') == project_id: return record_file.parent.name
+        except (OSError, ValueError):
+            continue
+    return None
+
+
+# ---- the baseline ---------------------------------------------------------------------------------------------------
+
+def baseline_of(folder, revision=None):
+    """(document, record, picture bytes or None) of the baseline (of `revision`, one kept from before), or None."""
+    name = 'baseline.json' if revision is None else 'baseline-%s.json' % revision
+    path = folder.published / name
+    if not path.is_file(): return None
+    document = read_json(path)
+    record_file = folder.published / ('record.json' if revision is None else 'record-%s.json' % revision)
+    record = read_json(record_file) if record_file.is_file() else {}
+    picture_file = folder.published / ('picture.png' if revision is None else 'picture-%s.png' % revision)
+    picture = picture_file.read_bytes() if picture_file.is_file() else None
+    if revision is None and record.get('revision') is not None and document.get('revision') != record['revision']:
+        raise Stop(FAILED, 'maps/%s/published is torn (its baseline is revision %s, its record %s)'
+                   % (folder.key, document.get('revision'), record['revision']), code='torn-baseline')
+    return document, record, picture
+
+
+def keep_baseline(folder, data, document, picture, record):
+    """A new baseline: the one before kept under its revision when the revision moved, then the picture, the document
+    and its record written (the record last: a baseline cut short reads as torn, never as whole)."""
+    published = folder.published
+    published.mkdir(parents=True, exist_ok=True)
+    before = baseline_of(folder)
+    if before is not None and before[0].get('revision') != document.get('revision'):
+        old = before[0].get('revision')
+        for name, kept in (('baseline.json', 'baseline-%s.json' % old), ('picture.png', 'picture-%s.png' % old),
+                           ('record.json', 'record-%s.json' % old)):
+            if (published / name).is_file() and not (published / kept).exists():
+                atomic_files.replace(published / name, published / kept)
+    if picture is not None: atomic_files.write_bytes(published / 'picture.png', picture)
+    else: (published / 'picture.png').unlink(missing_ok=True)
+    atomic_files.write_bytes(published / 'baseline.json', data)
+    write_json(published / 'record.json', record)
+    return published / 'baseline.json'
+
+
+def _record(client, identity, data, document, picture_status, draft, how):
+    return dict(how=how, editor=_editor_record(client, identity), id=document['id'], name=document.get('name'),
+                revision=document.get('revision'), schemaVersion=document.get('schemaVersion'), sha256=sha256(data), at=now(),
+                picture=dict(sha256=pictures.named(document), status=picture_status), draft=draft)
+
+
+def take_saved(ws, folder, client, identity, data, document, picture, picture_status, how, result):
+    """After a write: the editor's saved project kept as the new baseline, and put in the workspace as its working
+    copy, which then derives from it."""
+    keep_baseline(folder, data, document, picture, _record(client, identity, data, document, picture_status, None, how))
+    place_copy(ws, data, picture)
+    placed = Copy(ws, document['id'])
+    folder.write_record(id=document['id'], name=document.get('name'), map=(document.get('source') or {}).get('map'),
+                        sha256=(document.get('source') or {}).get('sha256'), editor=client.base,
+                        copy=dict(sha256=placed.sha256, base=document.get('revision'), at=now()), publishing=None)
+    result.keep(folder.published / 'baseline.json', 'baseline (the editor\'s saved project)')
+
+
+# ---- findings -------------------------------------------------------------------------------------------------------
+
+def report_diff(result, found, prefix='', limit=None):
+    """A diff's changes as notes (code: the part), and the server's own keys apart."""
+    for k, change in enumerate(found['changes']):
+        if limit is not None and k >= limit:
+            result.note(prefix + 'more', '%d more changes (--json lists them all)' % (len(found['changes']) - limit))
+            break
+        result.note(prefix + change['part'], change['text'], where=change['id'])
+    if found['metadata']:
+        result.note(prefix + 'server-keys', 'written by the server alone, not a difference: %s' % ', '.join(
+            '%s %s -> %s' % (k, a, b) for k, (a, b) in found['metadata'].items()))
+
+
+def _apply_hint(args, command, key):
+    editor = '' if getattr(args, 'editor', MAIN) == MAIN else ' %s' % args.editor
+    return 'mapmaker %s %s --editor%s --apply' % (command, key, editor)
+
+
+# ---- fetch ----------------------------------------------------------------------------------------------------------
+
+def find_project(client, wanted):
+    """The id of the editor's project `wanted` names: an id, or a name exactly as the project has it."""
+    if ID.fullmatch(wanted): return wanted
+    listing = client.get('/projects.json').get('projects') or []
+    hits = [p for p in listing if not p.get('error') and p.get('name') == wanted]
+    if not hits:
+        raise Stop(UNAVAILABLE, 'the editor has no project named %r (names are matched exactly)' % wanted, code='no-project',
+                   next='give the project\'s id, or its name as the editor\'s project list shows it')
+    if len(hits) > 1:
+        raise Stop(USAGE, '%d projects are named %r: give the id of one (%s)' % (len(hits), wanted, ', '.join(p['id'] for p in hits)),
+                   code='ambiguous')
+    return hits[0]['id']
+
+
+@answering('fetch')
+def run_fetch(args, result):
+    ws = workspace.current(args)
+    client, identity = connect(ws, args.editor, result)
+    project_id = find_project(client, args.project)
+    there = read_project_or_none(client, project_id)
+    if there is None:
+        raise Stop(UNAVAILABLE, 'the editor has no project %s' % project_id, code='no-project')
+    data, document = there
+    version = document.get('schemaVersion')
+    if version not in READ_VERSIONS:
+        raise Stop(UNAVAILABLE, 'the project is of schema %s; this mapmaker reads %d to %d: the editor is newer than it'
+                   % (version, READ_VERSIONS[0], READ_VERSIONS[-1]), code='newer-schema',
+                   next='install the editor\'s own version, then run mapmaker init on this workspace again')
+    picture, picture_status = read_picture(client, document)
+    draft = read_draft(client, project_id)
+    key = key_for(ws, args.key, project_id, document.get('name'))
+    folder = MapFolder(ws, key)
+    record = folder.record() if folder.exists() else {}
+    if record and record.get('id') != project_id:
+        raise Stop(CONFLICT, 'maps/%s holds another project (%s)' % (key, record.get('id')), code='key-taken',
+                   next='give another --key')
+    elsewhere = other_key(ws, project_id, key)
+    if elsewhere:
+        raise Stop(CONFLICT, 'maps/%s holds this project already' % elsewhere, code='key-taken', next='--key %s' % elsewhere)
+    result.target, result.revision = key, document.get('revision')
+    result.data.update(id=project_id, name=document.get('name'), key=key, revision=document.get('revision'),
+                       schemaVersion=version, picture=picture_status, draft=draft, editor=client.base)
+    if picture_status == 'missing':
+        result.warn('picture-missing', 'the project names a map picture (%s) the editor does not keep: it is fetched without one'
+                    % pictures.named(document)[:12])
+    if draft:
+        result.warn('draft', 'the editor keeps unsaved changes of this project (a draft of %s, on revision %s): the user saves '
+                    'or discards them there; put waits while one is kept' % (draft.get('savedAt'), draft.get('baseRevision')))
+    entry = dict(record=_record(client, identity, data, document, picture_status, draft, 'fetch'))
+    before = baseline_of(folder)
+    current = copy_or_none(ws, project_id)
+    placed = (record.get('copy') or {}).get('sha256')
+    untouched = current is None or current.sha256 == placed
+    if before is not None and before[0].get('revision') == document.get('revision') and before[1].get('sha256') == sha256(data):
+        if current is None:
+            place_copy(ws, data, picture)
+            _note_copy(ws, folder, document, project_id, client)
+            result.summary = 'The baseline was current (revision %s); the working copy was gone and is put back.' % document.get('revision')
+        else:
+            result.summary = 'The baseline is current (revision %s)%s.' % (document.get('revision'), '' if untouched else
+                                                                         '; the working copy holds changes made here since')
+        return _fetched(result, folder, key, version)
+    if before is not None:
+        moved = patch_ops.diff(before[0], document)
+        result.note('moved', 'the editor\'s project moved from revision %s to %s: %s' % (before[0].get('revision'), document.get('revision'),
+                                                                                        patch_ops.summary(moved)))
+        report_diff(result, moved, prefix='editor-')
+    elif current is not None and not (record.get('publishing') or {}).get('id') == project_id:
+        raise Stop(CONFLICT, 'the workspace holds a copy of this project that no fetch or publish of maps/%s made: it is left '
+                   'as it is' % key, code='untracked-copy', next='look at it with mapmaker diff, or fetch into another workspace')
+    keep_baseline(folder, data, document, picture, entry['record'])
+    result.keep(folder.published / 'baseline.json', 'baseline')
+    if before is None and current is not None:
+        # a publish of this very copy was cut short: the editor's project is what it made, the copy what it was to be
+        folder.write_record(copy=dict(record.get('copy') or {}, sha256=current.sha256, base=document.get('revision'), at=now()),
+                            publishing=None)
+        result.summary = ('The editor\'s project (revision %s) is the baseline; the working copy it was published from is kept: '
+                          'put sends what the editor lacks.' % document.get('revision'))
+        result.next = 'mapmaker put %s --editor --picture' % key
+        return _fetched(result, folder, key, version)
+    if untouched:
+        place_copy(ws, data, picture)
+        _note_copy(ws, folder, document, project_id, client)
+        result.summary = ('Fetched %r, revision %s, as maps/%s: a baseline and a working copy in the workspace.'
+                          % (document.get('name'), document.get('revision'), key))
+        return _fetched(result, folder, key, version)
+    result.summary = ('The baseline is now revision %s; the working copy holds changes made here on revision %s and is kept.'
+                      % (document.get('revision'), (record.get('copy') or {}).get('base')))
+    return result.stop(CONFLICT, result.summary + ' The user\'s edits are carried onto it by patch carry-edits.',
+                       next='mapmaker patch carry-edits %s, then mapmaker diff %s@baseline %s' % (key, key, key), code='copy-changed')
+
+
+def _note_copy(ws, folder, document, project_id, client):
+    placed = Copy(ws, project_id)
+    folder.write_record(id=project_id, name=document.get('name'), map=(document.get('source') or {}).get('map'),
+                        sha256=(document.get('source') or {}).get('sha256'), editor=client.base,
+                        copy=dict(sha256=placed.sha256, base=document.get('revision'), at=now()), publishing=None)
+
+
+def _fetched(result, folder, key, version):
+    if version != SCHEMA_VERSION:
+        result.warn('older-schema', 'the project is of schema %s; the editor writes %d: the page saves it anew in the workspace '
+                    'before it is changed' % (version, SCHEMA_VERSION))
+        result.next = result.next or 'mapmaker upgrade %s' % key
+    result.next = result.next or 'change it (mapmaker patch ... %s), then mapmaker diff %s@baseline %s' % (key, key, key)
+    return result
+
+
+# ---- diff -----------------------------------------------------------------------------------------------------------
+
+def load_side(ws, text):
+    """A document a diff compares: a file, `<key>` (the working copy as saved now), `<key>@baseline`,
+    `<key>@baseline:<revision>`, `<key>@run:<run>` (the project a run saved) or `<key>@run:<run>:<name>` (its
+    <name>.json, such as before). Gives (label, document)."""
+    key, at, what = text.partition('@')
+    if not at:
+        path = Path(text)
+        if path.suffix.lower() == '.json' or path.is_file():
+            if not path.is_file(): raise Stop(UNAVAILABLE, 'no file %s' % path, code='no-input')
+            try: return str(path), read_json(path)
+            except ValueError as error: raise Stop(FAILED, '%s is not JSON (%s)' % (path, error), code='not-json')
+        folder = map_of(ws, text)
+        return '%s (working copy)' % text, Copy(ws, folder.record()['id']).document
+    folder = map_of(ws, key)
+    if what == 'baseline' or what.startswith('baseline:'):
+        found = baseline_of(folder, what.split(':', 1)[1] if ':' in what else None)
+        if found is None:
+            raise Stop(UNAVAILABLE, 'maps/%s has no baseline%s' % (key, ' of revision ' + what.split(':', 1)[1] if ':' in what else ''),
+                       code='no-baseline', next='mapmaker fetch <project> --editor --key %s' % key)
+        return text, found[0]
+    if what.startswith('run:'):
+        name, _, part = what[4:].partition(':')
+        run = folder.run(name)
+        if not part: return text, run.project()
+        path = run.path(part + '.json')
+        if not path.is_file(): raise Stop(UNAVAILABLE, 'the run %s keeps no %s.json' % (name, part), code='no-input')
+        return text, read_json(path)
+    raise Stop(USAGE, 'a side is a file, <key>, <key>@baseline, <key>@baseline:<revision>, <key>@run:<run> or '
+               '<key>@run:<run>:<name>, not %r' % text)
+
+
+@answering('diff')
+def run_diff(args, result):
+    ws = workspace.current(args)
+    (old_label, old), (new_label, new) = load_side(ws, args.old), load_side(ws, args.new)
+    for label, document in ((old_label, old), (new_label, new)):
+        if not isinstance(document, dict):
+            raise Stop(FAILED, '%s is not a project document' % label, code='not-project')
+    found = patch_ops.diff(old, new)
+    result.target = '%s -> %s' % (old_label, new_label)
+    report_diff(result, found)
+    result.summary = patch_ops.summary(found)
+    result.data.update(diff=found, counts=patch_ops.counts(found))
+    return result
+
+
+# ---- upgrade --------------------------------------------------------------------------------------------------------
+
+def save_on_page(client, map_id, project_id):
+    """The workspace's copy opened and saved by the editor's page, headless, on the workspace's server."""
+    import page_runner
+    import page_steps
+    with page_runner.PageSession(client) as page:
+        return page_steps.save_in_current_schema(page, map_id, project_id)
+
+
+@answering('upgrade')
+def run_upgrade(args, result):
+    ws = workspace.current(args)
+    folder = map_of(ws, args.key)
+    record = folder.record()
+    before = Copy(ws, record['id'])
+    version = before.document.get('schemaVersion')
+    if version == SCHEMA_VERSION:
+        result.summary = 'The working copy is of schema %d already: nothing to do.' % SCHEMA_VERSION
+        return result
+    run = folder.new_run()
+    run.record.update(command='upgrade', schemaVersion=[version, None])
+    atomic_files.write_bytes(run.path('before.json'), before.data)
+    map_id = (before.document.get('source') or {}).get('map')
+    with workspace_server.session(ws) as client:
+        saved = save_on_page(client, map_id, record['id'])
+    after = Copy(ws, record['id'])
+    if after.document.get('schemaVersion') != SCHEMA_VERSION:
+        raise Stop(FAILED, 'the page saved schema %s, not %d' % (after.document.get('schemaVersion'), SCHEMA_VERSION), code='not-upgraded')
+    run.record['schemaVersion'][1] = SCHEMA_VERSION
+    run.keep_project(after.document, after.data)
+    found = patch_ops.diff(before.document, after.document)
+    run.keep_json('migration.json', found)
+    report_diff(result, found, prefix='migration-')
+    result.revision, result.run = after.document.get('revision'), run.name
+    result.summary = ('The page saved the working copy in schema %d (from %s), revision %s. What the migration changed is '
+                      'listed apart from any edit: %s.' % (SCHEMA_VERSION, version, saved.get('revision'), patch_ops.summary(found)))
+    result.keep(run.path('before.json'), 'the copy before'); result.keep(run.path('project.json'), 'the copy after')
+    result.keep(run.path('migration.json'), 'what the migration changed')
+    result.next = 'look at the migration\'s changes, then change the copy (mapmaker patch ...) or compile it'
+    return result
+
+
+# ---- publish --------------------------------------------------------------------------------------------------------
+
+def picture_words(document, data):
+    named = pictures.named(document)
+    if not named: return 'none'
+    if data is None: return 'named (%s) but not in the workspace' % named[:12]
+    return '%s, %d bytes' % (named[:12], len(data))
+
+
+@answering('publish')
+def run_publish(args, result):
+    ws = workspace.current(args)
+    folder = map_of(ws, args.key)
+    record = folder.record()
+    if baseline_of(folder) is not None:
+        raise Stop(CONFLICT, 'maps/%s is in the editor already (it has a baseline): an update is a put' % args.key,
+                   code='published', next='mapmaker put %s --editor' % args.key)
+    work = Copy(ws, record['id'])
+    doc = work.document
+    if doc.get('schemaVersion') != SCHEMA_VERSION:
+        raise Stop(UNAVAILABLE, 'the working copy is of schema %s: the editor takes %d' % (doc.get('schemaVersion'), SCHEMA_VERSION),
+                   code='older-schema', next='mapmaker upgrade %s' % args.key)
+    if pictures.named(doc) and work.picture is None:
+        raise Stop(UNAVAILABLE, 'the working copy names a map picture (%s) the workspace does not keep' % pictures.named(doc)[:12],
+                   code='picture-missing', next='set the picture again on the workspace\'s server')
+    client, identity = connect(ws, args.editor, result)
+    name = args.name or doc.get('name')
+    offer = client.post('/projects/output-names', dict(name=name, map=(doc.get('source') or {}).get('map'), target=None))
+    offered = offer.get('output')
+    result.data.update(id=doc['id'], name=name, output=doc.get('output'), offered=offered, reason=offer.get('reason'),
+                       picture=picture_words(doc, work.picture), editor=client.base)
+    if offer.get('conflicts') or not valid_output(offered):
+        raise Stop(CONFLICT, 'the editor has no map name for %r: %s' % (name, '; '.join(offer.get('conflicts') or []) or offer.get('reason')),
+                   code='names', next='publish it under another name: --name "<name>"')
+    output = doc.get('output')
+    if offered != output:
+        if args.output != offered['shipAs']:
+            raise Stop(CONFLICT, 'in the editor %r would build as %s (%s), not as %s as the working copy does'
+                       % (name, offered['shipAs'], offer.get('reason') or 'its own name', (output or {}).get('shipAs')), code='names',
+                       next='take that name with --output %s, or choose another with --name "<name>"' % offered['shipAs'])
+        output = offered
+    if client.project_or_none(doc['id']) is not None:
+        raise Stop(CONFLICT, 'the editor has a project %s already' % doc['id'], code='present',
+                   next='mapmaker fetch %s --editor --key %s' % (doc['id'], args.key))
+    intended = dict(_content(doc), name=name, output=output)
+    result.target = '%s (%s)' % (args.key, doc['id'])
+    result.note('id', 'project %s, %r, builds as %s (%s)' % (doc['id'], name, output['shipAs'], output['patch']))
+    result.note('picture', 'map picture: %s' % picture_words(doc, work.picture))
+    if not args.apply:
+        result.summary = 'Would make a new project in the editor at %s. Nothing was written.' % client.base
+        result.next = _apply_hint(args, 'publish', args.key) + (' --name "%s"' % name if args.name else '') + \
+            (' --output %s' % output['shipAs'] if output != doc.get('output') else '')
+        return result
+    folder.write_record(publishing=dict(id=doc['id'], editor=client.base, at=now()))
+    made, lacking = None, None      # the last save made, and what the editor's project lacks after it
+    try:
+        if work.picture is not None:
+            # the first save makes the project (its picture's folder is its id's), the picture goes in, and a second
+            # save on the revision just made names it
+            first = {k: v for k, v in intended.items() if k != 'picture'}
+            made, lacking = save_reconciled(client, doc['id'], first, 0, result), 'its picture'
+            upload_picture(client, doc['id'], work.picture, result)
+            lacking = 'its picture\'s name (the picture itself is kept there)'
+            made = save_reconciled(client, doc['id'], intended, made['revision'], result)
+        else:
+            made = save_reconciled(client, doc['id'], intended, 0, result)
+        lacking = 'nothing, but it could not be read back to check it'
+        data, saved = read_project(client, doc['id'])
+        picture, status = read_picture(client, saved)
+    except (EditorError, Stop) as error:
+        stop = error if isinstance(error, Stop) else None
+        status = stop.status if stop else CONFLICT if error.conflict else UNAVAILABLE if error.unanswered else FAILED
+        words = stop.message if stop else error.message
+        if made is None:
+            folder.write_record(publishing=None)
+            raise Stop(status, 'nothing was published: %s' % words, code=getattr(stop, 'code', None) or 'not-published')
+        raise Stop(status, 'published in part: the editor holds the project %s at revision %s, lacking %s (%s). Nothing there '
+                   'is taken back.' % (doc['id'], made['revision'], lacking, words), code='partial',
+                   next='mapmaker fetch %s --editor --key %s (the working copy is kept), then mapmaker put %s --editor --picture'
+                        % (doc['id'], args.key, args.key))
+    if not patch_ops.same_content(intended, saved) or (work.picture is not None and picture != work.picture):
+        found = patch_ops.diff(intended, saved)
+        report_diff(result, found, prefix='saved-')
+        raise Stop(FAILED, 'the editor saved revision %s, but not as it was sent: %s' % (saved.get('revision'), patch_ops.summary(found)),
+                   code='not-as-sent', next='mapmaker fetch %s --editor --key %s and compare' % (doc['id'], args.key))
+    take_saved(ws, folder, client, identity, data, saved, picture, status, 'publish', result)
+    result.revision = saved.get('revision')
+    result.summary = ('Published %r to the editor as a new project (revision %s), building as %s. In the editor: open it from '
+                      'the project list; no Build was started.' % (name, saved.get('revision'), output['shipAs']))
+    return result
+
+
+# ---- put ------------------------------------------------------------------------------------------------------------
+
+def conflict_evidence(folder, result, baseline, there, why, key):
+    """The editor's project as it is now, kept beside a diff from the baseline, and a conflict that says so."""
+    run = folder.new_run()
+    run.record.update(command='put', conflict=why)
+    run.keep_json('editor.json', there)
+    found = patch_ops.diff(baseline, there)
+    run.keep_json('diff.json', found)
+    run.save()
+    report_diff(result, found, prefix='editor-')
+    result.keep(run.path('editor.json'), 'the editor\'s project now')
+    return Stop(CONFLICT, '%s: %s. Nothing was written.' % (why, patch_ops.summary(found)), code='moved',
+                next='mapmaker fetch %s --editor (the baseline moves on), then make the change again on the fresh copy '
+                     '(mapmaker patch carry-edits %s when the copy has changes)' % (key, key))
+
+
+@answering('put')
+def run_put(args, result):
+    ws = workspace.current(args)
+    folder = map_of(ws, args.key)
+    record = folder.record()
+    found = baseline_of(folder)
+    if found is None:
+        raise Stop(UNAVAILABLE, 'maps/%s has no baseline: the project was never fetched from or published to the editor' % args.key,
+                   code='no-baseline', next='mapmaker fetch <project> --editor --key %s, or mapmaker publish %s --editor' % (args.key, args.key))
+    baseline, base_record, base_picture = found
+    work = Copy(ws, record['id'])
+    doc = work.document
+    blockers = []
+    based = (record.get('copy') or {}).get('base')
+    if based != baseline.get('revision'):
+        blockers.append((CONFLICT, 'copy-behind', 'the working copy derives from revision %s, the baseline is revision %s: the '
+                         'user\'s edits since are not in it' % (based, baseline.get('revision')),
+                         'mapmaker patch carry-edits %s' % args.key))
+    if doc.get('schemaVersion') != SCHEMA_VERSION:
+        blockers.append((UNAVAILABLE, 'older-schema', 'the working copy is of schema %s' % doc.get('schemaVersion'),
+                         'mapmaker upgrade %s' % args.key))
+    client, identity = connect(ws, args.editor, result)
+    if not _same(identity.get('projects'), (base_record.get('editor') or {}).get('projects')):
+        raise Stop(CONFLICT, 'the baseline was taken from the editor whose projects are in %s; this one keeps them in %s'
+                   % ((base_record.get('editor') or {}).get('projects'), identity.get('projects')), code='other-editor')
+    there = read_project_or_none(client, record['id'])
+    if there is None:
+        raise Stop(UNAVAILABLE, 'the editor no longer has the project %s' % record['id'], code='no-project',
+                   next='mapmaker publish %s --editor (it is made anew)' % args.key)
+    if there[1] != baseline:
+        raise conflict_evidence(folder, result, baseline, there[1], 'the editor\'s project changed since the baseline (revision %s '
+                                '-> %s)' % (baseline.get('revision'), there[1].get('revision')), args.key)
+    draft = read_draft(client, record['id'])
+    if draft:
+        blockers.append((CONFLICT, 'draft', 'the editor keeps unsaved changes of the project (a draft of %s): the write waits '
+                         'until the user saves or discards them there' % draft.get('savedAt'), 'ask the user, then put again'))
+    sent = dict(_content(doc), id=baseline['id'])
+    if 'created' in baseline: sent['created'] = baseline['created']
+    if valid_output(baseline.get('output')): sent['output'] = baseline['output']
+    theirs, ours = pictures.named(baseline), pictures.named(doc)
+    if theirs and read_picture(client, there[1])[0] != base_picture:
+        result.warn('picture-gone', 'the editor no longer keeps the map picture its project names (%s), or keeps another: '
+                    'the user sets it again there, or --picture sends the working copy\'s' % theirs[:12])
+    upload = None
+    if ours != theirs and args.picture:
+        # the copy's picture (or none) in place of the editor's: sent before the save, which then names it
+        if ours and work.picture is None:
+            blockers.append((UNAVAILABLE, 'picture-missing', 'the working copy names a picture the workspace does not keep',
+                             'set the picture again on the workspace\'s server'))
+        upload = work.picture if ours else None
+        picture_note = 'the picture replaced: %s -> %s' % ((theirs or 'none')[:12], (ours or 'none')[:12])
+    else:
+        # the editor's picture kept, whatever the copy names
+        if 'picture' in baseline: sent['picture'] = baseline['picture']
+        else: sent.pop('picture', None)
+        picture_note = 'the editor\'s picture kept (%s)' % (theirs or 'none')[:12]
+        if ours != theirs:
+            result.note('picture-kept', 'the working copy names another map picture (%s): the editor\'s is kept; --picture '
+                        'replaces it' % (ours or 'none')[:12])
+    proposed = patch_ops.diff(baseline, sent)
+    result.target, result.revision = '%s (%s)' % (args.key, record['id']), baseline.get('revision')
+    result.data.update(id=record['id'], name=sent.get('name'), baseline=baseline.get('revision'), diff=proposed,
+                       picture=picture_note, editor=client.base)
+    result.note('id', 'project %s, %r, on the editor\'s revision %s' % (record['id'], sent.get('name'), baseline.get('revision')))
+    result.note('picture', picture_note)
+    report_diff(result, proposed, prefix='', limit=PREVIEW_CHANGES)
+    if blockers:
+        status, code, message, next_step = blockers[0]
+        for _, other, words, _ in blockers[1:]: result.error(other, words)
+        return result.stop(status, message + '. Nothing was written.', next=next_step, code=code)
+    if not proposed['changes']:
+        result.summary = 'The working copy holds nothing the editor\'s project lacks: nothing to send.'
+        return result
+    if not args.apply:
+        result.summary = 'Would update the project in the editor at %s: %s. Nothing was written.' % (client.base, patch_ops.summary(proposed))
+        result.next = _apply_hint(args, 'put', args.key) + (' --picture' if args.picture else '')
+        return result
+    if upload is not None:
+        upload_picture(client, record['id'], upload, result)
+    try:
+        save_reconciled(client, record['id'], sent, baseline['revision'], result)
+    except EditorError as error:
+        if not error.conflict: raise
+        now_there = read_project_or_none(client, record['id'])
+        raise conflict_evidence(folder, result, baseline, now_there[1] if now_there else {}, 'the editor refused the save (%s)'
+                                % error.message, args.key)
+    data, saved = read_project(client, record['id'])
+    picture, status = read_picture(client, saved)
+    if not patch_ops.same_content(sent, saved):
+        found_now = patch_ops.diff(sent, saved)
+        report_diff(result, found_now, prefix='saved-')
+        raise Stop(FAILED, 'the editor saved revision %s, but not as it was sent: %s' % (saved.get('revision'), patch_ops.summary(found_now)),
+                   code='not-as-sent', next='mapmaker fetch %s --editor and compare' % args.key)
+    take_saved(ws, folder, client, identity, data, saved, picture, status, 'put', result)
+    build = [c for c in proposed['changes'] if c['part'] not in ('view', 'name')]
+    result.revision = saved.get('revision')
+    result.summary = ('Updated the project in the editor to revision %s. The user reloads it there (after saving any work in '
+                      'its tab) to see it.%s No build was started.' % (saved.get('revision'), ' Its map changed: Build it again '
+                                                                       'before playing.' if build else ''))
+    result.data['needsBuild'] = bool(build)
+    return result
+
+
+# ---- prefab import --------------------------------------------------------------------------------------------------
+
+PREFAB_SERVER_KEYS = ('revision', 'savedAt', 'created', 'schemaVersion')
+
+
+def _prefab_content(document):
+    return {k: v for k, v in document.items() if k not in PREFAB_SERVER_KEYS}
+
+
+@answering('prefab import')
+def run_prefab_import(args, result):
+    ws = workspace.current(args)
+    store = PrefabStore(ws.prefabs)
+    listing = [p for p in store.list() if not p.get('error')]
+    hits = [p for p in listing if p.get('id') == args.prefab] or [p for p in listing if p.get('name') == args.prefab]
+    if len(hits) != 1:
+        raise Stop(UNAVAILABLE if not hits else USAGE, 'the workspace\'s prefab library has %s %r' % (
+            'no prefab' if not hits else '%d prefabs named' % len(hits), args.prefab), code='no-prefab' if not hits else 'ambiguous')
+    try:
+        document = store.load(hits[0]['id'])
+    except ProjectError as error:
+        raise Stop(FAILED, 'the prefab %s can\'t be sent: %s' % (args.prefab, error.message), code='prefab-unreadable')
+    prefab_id, name = document['id'], document['name']
+    picture_file = store.picture_path(prefab_id)
+    picture = picture_file.read_bytes() if picture_file.is_file() else None
+    client, identity = connect(ws, args.editor, result)
+    theirs = [p for p in client.get('/prefabs.json').get('prefabs') or [] if not p.get('error')]
+    same_id = next((p for p in theirs if p.get('id') == prefab_id), None)
+    same_name = [p for p in theirs if str(p.get('name')).lower() == name.lower() and p.get('id') != prefab_id]
+    result.target = '%s (%s)' % (name, prefab_id)
+    result.data.update(id=prefab_id, name=name, picture=bool(picture), editor=client.base,
+                       idClash=same_id and dict(name=same_id.get('name'), revision=same_id.get('revision')),
+                       nameClash=[dict(id=p['id'], revision=p.get('revision')) for p in same_name])
+    if same_id:
+        (result.note if args.replace else result.warn)('id-clash', 'the editor\'s library has this prefab already, as %r '
+                                                       '(revision %s)%s' % (same_id.get('name'), same_id.get('revision'),
+                                                                            ': --replace replaces it' if not args.replace else ''))
+    for p in same_name:
+        result.warn('name-clash', 'the editor\'s library has another prefab named %r (%s): the two are told apart by their '
+                    'files\' names' % (p.get('name'), p['id']))
+    result.note('picture', 'its preview picture: %s' % ('%d bytes' % len(picture) if picture else 'none in the workspace'))
+    if same_id and not args.replace:
+        return result.stop(CONFLICT, 'the editor\'s library has this prefab (revision %s): nothing was written' % same_id.get('revision'),
+                           next='mapmaker prefab import %s --editor --replace%s' % (prefab_id, ' --apply' if args.apply else ''),
+                           code='id-clash')
+    if not args.apply:
+        result.summary = 'Would %s %r in the editor\'s library at %s. Nothing was written.' % (
+            'replace' if same_id else 'add', name, client.base)
+        result.next = 'mapmaker prefab import %s --editor%s --apply' % (prefab_id, ' --replace' if same_id else '')
+        return result
+    expected = same_id.get('revision') if same_id else None
+    request = dict(document=document, clash='replace' if same_id else None, expectedRevision=expected)
+    try:
+        answer = client.post('/prefabs/import', request)
+    except EditorError as error:
+        if error.conflict:
+            raise Stop(CONFLICT, 'the editor refused the import: %s' % error.message, code='id-clash',
+                       next='mapmaker prefab import %s --editor (to see the library as it is now)' % prefab_id)
+        if not error.unanswered: raise
+        result.warn('lost-answer', 'the editor did not answer the import: the prefab is read back before it is sent again')
+        answer = _reconcile_prefab(client, document, expected, request, result)
+    if answer.get('id') != prefab_id:
+        raise Stop(FAILED, 'the editor stored the prefab as %s, not %s' % (answer.get('id'), prefab_id), code='not-as-sent')
+    saved = client.get('/prefabs/%s/prefab.json' % _q(prefab_id))
+    if _prefab_content(saved) != _prefab_content(dict(document, created=saved.get('created'))):
+        raise Stop(FAILED, 'the editor\'s library holds the prefab, but not as it was sent', code='not-as-sent')
+    if picture is not None:
+        try:
+            _send_prefab_picture(client, prefab_id, picture, result)
+        except (EditorError, Stop) as error:
+            raise Stop(FAILED, 'the prefab is in the editor\'s library (revision %s), its preview picture not: %s' % (
+                saved.get('revision'), getattr(error, 'message', error)), code='partial',
+                next='mapmaker prefab import %s --editor --replace --apply' % prefab_id)
+    write_json(ws.state / 'published-prefabs' / ('%s.json' % prefab_id), dict(
+        id=prefab_id, name=name, revision=saved.get('revision'), editor=_editor_record(client, identity), at=now(),
+        picture=sha256(picture) if picture else None))
+    result.revision = saved.get('revision')
+    result.summary = ('%s %r in the editor\'s library (revision %s)%s. The user finds it in the Add panel\'s prefabs after '
+                      'a reload.' % ('Replaced' if same_id else 'Added', name, saved.get('revision'),
+                                     ' with its preview picture' if picture else ''))
+    return result
+
+
+def _reconcile_prefab(client, document, expected, request, result):
+    try:
+        there = client.get('/prefabs/%s/prefab.json' % _q(document['id']))
+    except EditorError as error:
+        if not error.missing: raise
+        there = None
+    if there is not None and _prefab_content(there) == _prefab_content(dict(document, created=there.get('created'))) \
+            and (expected is None or there.get('revision') == expected + 1):
+        result.note('reconciled', 'the import was made (revision %s)' % there.get('revision'))
+        return dict(id=there['id'], revision=there.get('revision'))
+    if (there is None and expected is None) or (there is not None and there.get('revision') == expected):
+        result.note('resent', 'the import was not made: sent once more')
+        return client.post('/prefabs/import', request)
+    raise Stop(CONFLICT, 'the editor\'s library changed while the import was under way (revision %s)'
+               % (there.get('revision') if there else 'none'), code='moved')
+
+
+def _send_prefab_picture(client, prefab_id, picture, result):
+    path = '/prefabs/%s/picture.png' % _q(prefab_id)
+    try:
+        client.put_bytes(path, picture)
+    except EditorError as error:
+        if not error.unanswered: raise
+        result.warn('lost-answer', 'the editor did not answer the preview\'s upload: it is read back')
+    try:
+        kept = client.bytes(path)
+    except EditorError as error:
+        if not error.missing: raise
+        result.note('resent', 'the preview picture was not kept: sent once more')
+        client.put_bytes(path, picture)
+        kept = client.bytes(path)
+    if sha256(kept) != sha256(picture):
+        raise Stop(FAILED, 'the editor keeps another preview picture than the one sent', code='picture-hash')
+
+
+# ---- patches --------------------------------------------------------------------------------------------------------
+
+def run_patch(args, result, operation, make):
+    """A patch: `make(document)` gives an Outcome (patch_ops); the candidate is saved on the workspace's server with
+    the copy's own revision, the copy before it kept in a new run with the diff. Gives the Outcome."""
+    ws = workspace.current(args)
+    folder = map_of(ws, args.key)
+    record = folder.record()
+    work = Copy(ws, record['id'])
+    if work.document.get('schemaVersion') != SCHEMA_VERSION:
+        raise Stop(UNAVAILABLE, 'the working copy is of schema %s: the page saves it anew first' % work.document.get('schemaVersion'),
+                   code='older-schema', next='mapmaker upgrade %s' % args.key)
+    try:
+        outcome = make(work.document)
+    except patch_ops.PatchError as error:
+        raise Stop(USAGE if error.code == 'usage' else FAILED, str(error), code=error.code)
+    for line in outcome.done: result.note('done', line)
+    for line in outcome.warnings: result.warn('check', line)
+    for line in outcome.left: result.warn('left', line)
+    found = patch_ops.diff(work.document, outcome.doc)
+    result.data.update(diff=found, left=outcome.left)
+    if not found['changes']:
+        result.summary = 'Nothing to change: the working copy is as asked already.'
+        return outcome
+    run = folder.new_run()
+    run.record.update(command='patch ' + operation, before=dict(revision=work.document.get('revision'), sha256=work.sha256))
+    run.save()
+    atomic_files.write_bytes(run.path('before.json'), work.data)
+    result.run = run.name
+    result.keep(run.path('before.json'), 'the copy before')
+    intended = _content(outcome.doc)
+    with workspace_server.session(ws) as client:
+        if outcome.picture:
+            data = _published_picture(folder, outcome.picture)
+            if data is None:
+                raise Stop(UNAVAILABLE, 'the picture chosen by hand (%s) is not kept in maps/%s/published' % (outcome.picture[:12], args.key),
+                           code='picture-missing', next='mapmaker fetch %s --editor' % args.key)
+            upload_picture(client, record['id'], data, result)
+        save_reconciled(client, record['id'], intended, work.document['revision'], result)
+    after = Copy(ws, record['id'])
+    if not patch_ops.same_content(intended, after.document):
+        raise Stop(FAILED, 'the workspace\'s server saved the candidate otherwise: %s' % patch_ops.summary(patch_ops.diff(intended, after.document)),
+                   code='not-as-sent')
+    run.keep_project(after.document, after.data)
+    run.keep_json('diff.json', found)
+    report_diff(result, found)
+    result.revision = after.document.get('revision')
+    result.summary = 'A candidate saved in the workspace (revision %s): %s.' % (after.document.get('revision'), patch_ops.summary(found))
+    result.keep(run.path('project.json'), 'the candidate')
+    result.next = ('review it (mapmaker diff %s@baseline %s), check it, then mapmaker put %s --editor' % (args.key, args.key, args.key)
+                   if baseline_of(folder) else 'review it (mapmaker diff %s@run:%s:before %s) and check it' % (args.key, run.name, args.key))
+    return outcome
+
+
+def _published_picture(folder, digest):
+    """The bytes of a picture kept with a baseline (the newest or one before) that has that SHA-256, or None."""
+    for path in sorted(folder.published.glob('picture*.png')):
+        data = path.read_bytes()
+        if sha256(data) == digest: return data
+    return None
+
+
+@answering('patch pair-cover')
+def run_pair_cover(args, result):
+    run_patch(args, result, 'pair-cover', lambda d: patch_ops.pair_cover(d, args.block, args.pieces))
+
+
+@answering('patch faces')
+def run_faces(args, result):
+    run_patch(args, result, 'faces', lambda d: patch_ops.faces(d, args.walls, args.look, args.a, args.b))
+
+
+@answering('patch move')
+def run_move(args, result):
+    moves = {}
+    for spec in args.moves:
+        name, eq, delta = spec.partition('=')
+        if not eq or not name:
+            raise Stop(USAGE, 'a move is <piece>=<dx>,<dy>,<dz>: %r' % spec)
+        try:
+            moves[name] = patch_ops.parse_delta(delta)
+        except patch_ops.PatchError as error:
+            raise Stop(USAGE, str(error))
+    run_patch(args, result, 'move', lambda d: patch_ops.move(d, moves))
+
+
+@answering('patch delete-base')
+def run_delete_base(args, result):
+    run_patch(args, result, 'delete-base', lambda d: patch_ops.delete_base(d, args.actors))
+
+
+@answering('patch merge-buildings')
+def run_merge_buildings(args, result):
+    run_patch(args, result, 'merge-buildings', lambda d: patch_ops.merge_buildings(d, args.keep, args.fold, args.name))
+
+
+def grid_origin(ws, document, given):
+    """The tile grid's origin: the one given (x,y[,z]), else the export's of the copy's base map in the workspace's
+    cache (`tileGrid.origin`, the corner the editor places by)."""
+    if given:
+        try:
+            values = [float(v) for v in given.split(',')]
+        except ValueError:
+            values = []
+        if len(values) not in (2, 3):
+            raise Stop(USAGE, 'an origin is x,y or x,y,z in units: %r' % given)
+        return values
+    import compiler
+    try:
+        _, scene = compiler.find_export(ws.cache, document)
+    except compiler.ExportMissing as error:
+        raise Stop(UNAVAILABLE, 'the base map\'s export is not in the workspace\'s cache (%s)' % str(error).split(':')[0],
+                   code='no-export', next='prepare the map on the workspace\'s server, or give the grid\'s corner with --origin x,y')
+    origin = (scene.get('tileGrid') or {}).get('origin')
+    if not (isinstance(origin, list) and len(origin) >= 3):
+        raise Stop(UNAVAILABLE, 'the base map\'s export names no tile grid', code='no-grid', next='give --origin x,y')
+    return [float(v) for v in origin[:3]]
+
+
+@answering('patch to-grid')
+def run_to_grid(args, result):
+    ws = workspace.current(args)
+
+    def make(document):
+        origin = grid_origin(ws, document, args.origin)
+        result.note('grid', 'the grid\'s corner: (%s)' % ', '.join('%g' % v for v in origin))
+        return patch_ops.to_grid(document, args.pieces, origin, step=args.step, offset=args.offset, z_step=args.z_step,
+                                 yaw_step=args.yaw_step)
+    run_patch(args, result, 'to-grid', make)
+
+
+@answering('patch carry-edits')
+def run_carry_edits(args, result):
+    ws = workspace.current(args)
+    folder = map_of(ws, args.key)
+    record = folder.record()
+    current = baseline_of(folder)
+    based = (record.get('copy') or {}).get('base')
+    if args.base:
+        base_label, base = load_side(ws, args.base)
+    elif current is not None and based is not None and based != current[0].get('revision'):
+        found = baseline_of(folder, based)
+        if found is None:
+            raise Stop(UNAVAILABLE, 'maps/%s keeps no baseline of revision %s, the one the copy derives from' % (args.key, based),
+                       code='no-baseline', next='give the document the copy was made from with --base')
+        base_label, base = '%s@baseline:%s' % (args.key, based), found[0]
+    else:
+        result.summary = ('The working copy derives from the newest baseline already: no edit to carry.' if current is not None else
+                          'maps/%s has no baseline: say what to carry with --base and --edited.' % args.key)
+        return result
+    if args.edited:
+        edited_label, edited = load_side(ws, args.edited)
+    elif current is not None:
+        edited_label, edited = '%s@baseline' % args.key, current[0]
+    else:
+        raise Stop(USAGE, 'say whose edits to carry with --edited <side>')
+    result.data.update(base=base_label, edited=edited_label)
+    outcome = run_patch(args, result, 'carry-edits', lambda d: patch_ops.carry_edits(base, edited, d))
+    newest = current is not None and edited == current[0]
+    if newest and (not outcome.left or args.resolved):
+        folder.write_record(copy=dict(folder.record().get('copy') or {}, base=current[0].get('revision'), at=now()))
+        result.note('based', 'the working copy now derives from revision %s, the newest baseline' % current[0].get('revision'))
+    elif newest:
+        result.next = ('settle what was left in the working copy, then mapmaker patch carry-edits %s again (with --resolved when the '
+                       'copy keeps its own on purpose)' % args.key)
+    return result
+
+
+# ---- the commands ---------------------------------------------------------------------------------------------------
+
+def editor_option(parser):
+    parser.add_argument('--editor', nargs='?', const=MAIN, required=True, metavar='<url>',
+                        help='the user\'s editor, on this computer (alone: %s, the editor the user keeps open)' % MAIN)
+
+
+def add_commands(commands):
+    p = commands.leaf('fetch', run_fetch, 'Take a project from the user\'s editor as a baseline and a working copy', description=(
+        'Read a project from the user\'s editor (only reading there): the whole saved document, its map picture by the hash '
+        'the document names, and whether the editor keeps an unsaved draft of it. It is kept as maps/<key>/published '
+        '(the baseline a later put is checked against) and put into the workspace as the working copy. Fetched again after '
+        'the user saved in the editor, the older baseline is kept under its revision, and a working copy changed here is '
+        'kept: patch carry-edits then brings the user\'s edits onto it.'))
+    p.add_argument('project', help='the project\'s id, or its name exactly as the editor\'s project list shows it')
+    editor_option(p)
+    p.add_argument('--key', metavar='<key>', help='the map folder to keep it in (default: the one holding it, else one made of its name)')
+
+    p = commands.leaf('diff', run_diff, 'Compare two project documents whole', description=(
+        'Say every difference between two project documents: added pieces, overrides, groups, buildings, lights, effects '
+        'and sounds, landing zones, spawns, missions, the map settings field by field, the picture, and any other key. What '
+        'only the server writes as it saves (revision, savedAt, created) is said apart. A side is a file, <key> (the '
+        'working copy as saved now), <key>@baseline, <key>@baseline:<revision>, <key>@run:<run> or <key>@run:<run>:before. '
+        'It always ends with 0 when both sides can be read.'))
+    p.add_argument('old', help='the side before')
+    p.add_argument('new', help='the side after')
+
+    p = commands.leaf('upgrade', run_upgrade, 'Save a fetched project of an older schema in the editor\'s own', description=(
+        'Let the editor\'s page, headless on the workspace\'s own server, open the working copy and save it, so a project '
+        'of an older schema is written in the one the editor writes now. Its changes are listed apart, and the copy before '
+        'and after are kept in a new run. The schema number is never changed by hand.'))
+    p.add_argument('key', help='the map folder')
+
+    p = commands.leaf('publish', run_publish, 'Make the working copy a new project in the user\'s editor', description=(
+        'Make the working copy a new project in the user\'s editor. Without --apply it only checks and says what it would '
+        'do: the id, the name, the map name the editor would build it as, and the picture. The editor\'s map name must be the '
+        'working copy\'s, or one taken on purpose with --output; the id must be absent there. The picture is sent after the '
+        'first save and checked by its hash, and the result is read back and kept as the baseline.'))
+    p.add_argument('key', help='the map folder')
+    editor_option(p)
+    p.add_argument('--apply', action='store_true', help='write it (without: only say what would be done)')
+    p.add_argument('--name', metavar='<name>', help='publish it under this name (checked again in the editor)')
+    p.add_argument('--output', metavar='<map name>', help='take the map name the editor gives, when it is not the copy\'s')
+
+    p = commands.leaf('put', run_put, 'Update the user\'s project from the working copy', description=(
+        'Update a project in the user\'s editor from the working copy, on the revision it was fetched at. Without --apply '
+        'it only says what it would send: the id, the name, the baseline\'s revision, every change and the picture. The '
+        'editor\'s project must still be the baseline, whole, with no unsaved draft; a save made there since stops it (no '
+        'force). The id, creation time and map name stay the editor\'s, and so does its picture unless --picture. No build '
+        'is started.'))
+    p.add_argument('key', help='the map folder')
+    editor_option(p)
+    p.add_argument('--apply', action='store_true', help='write it (without: only say what would be sent)')
+    p.add_argument('--picture', action='store_true', help='send the working copy\'s map picture in place of the editor\'s')
+
+    commands.group('prefab', 'Prefabs')
+    p = commands.leaf('import', run_prefab_import, 'Send a prefab of the workspace\'s library to the user\'s', group='prefab',
+                      description=('Put a prefab of the workspace\'s library into the user\'s editor\'s library, and its preview '
+                                   'picture after it. A prefab of that id there is replaced only with --replace, on the '
+                                   'revision read just before; another of the same name is said. Without --apply it only '
+                                   'says what it would do.'))
+    p.add_argument('prefab', help='the prefab\'s id, or its exact name, in the workspace\'s library')
+    editor_option(p)
+    p.add_argument('--apply', action='store_true', help='write it (without: only say what would be done)')
+    p.add_argument('--replace', action='store_true', help='replace the editor\'s prefab of the same id')
+
+    commands.group('patch', 'Reviewable changes of a working copy, saved in the workspace only')
+    words = ' The candidate is saved on the workspace\'s own server with the copy\'s revision; the copy before it and the diff are kept in a new run. Nothing reaches the user\'s editor.'
+    p = commands.leaf('pair-cover', run_pair_cover, 'Make a cover block break together with the pieces it stands for',
+                      group='patch', description='Make a cover block and the breakable piece or pieces it gives cover for a group '
+                      'of their own that breaks together, so the block goes when they break. Each leaves the group it was in.' + words)
+    p.add_argument('key', help='the map folder')
+    p.add_argument('block', help='the cover block (its added name, or the last part of it)')
+    p.add_argument('pieces', nargs='+', help='the breakable pieces: added names, or base:<actor> for the map\'s own')
+    p = commands.leaf('faces', run_faces, 'Set what each face of made walls shows', group='patch',
+                      description='Set which side of its own look each face of made walls shows (A or B). Name the walls, or '
+                      'pick every made wall whose look\'s mesh holds a text.' + words)
+    p.add_argument('key', help='the map folder')
+    p.add_argument('walls', nargs='*', help='the made walls (added names)')
+    p.add_argument('--look', metavar='<text>', help='every made wall whose look\'s mesh holds this text')
+    p.add_argument('--a', choices=('A', 'B'), help='what face A shows')
+    p.add_argument('--b', choices=('A', 'B'), help='what face B shows')
+    p = commands.leaf('move', run_move, 'Move added pieces by exact amounts', group='patch',
+                      description='Move added pieces by the amounts given, in units, kept exactly (never put on a tile or a '
+                      'step: to-grid does that on purpose). The parts of one copied assembly move together.' + words)
+    p.add_argument('key', help='the map folder')
+    p.add_argument('moves', nargs='+', metavar='<piece>=<dx>,<dy>,<dz>', help='a piece and how far it moves')
+    p = commands.leaf('delete-base', run_delete_base, 'Delete pieces, effects or sounds of the base map', group='patch',
+                      description='Delete pieces, effects, sounds or lights of the base map by their actor\'s name, as the '
+                      'editor deletes them; they leave their groups.' + words)
+    p.add_argument('key', help='the map folder')
+    p.add_argument('actors', nargs='+', help='the actors (Emitter_77, or their whole path)')
+    p = commands.leaf('merge-buildings', run_merge_buildings, 'Make two of the project\'s buildings one', group='patch',
+                      description='Make two of the project\'s own buildings one: each floor of the kept one takes the boxes of '
+                      'the same floor of the other, and a group naming the other names the kept one.' + words)
+    p.add_argument('key', help='the map folder')
+    p.add_argument('keep', help='the building kept (its name or id)')
+    p.add_argument('fold', help='the building folded into it')
+    p.add_argument('--name', metavar='<name>', help='the merged building\'s name')
+    p = commands.leaf('to-grid', run_to_grid, 'Put named pieces on the tile grid, on purpose', group='patch',
+                      description='Move named added pieces so their places stand on the tile grid (or a step of it), each move '
+                      'said. The grid is the base map\'s, from its export in the workspace\'s cache, or --origin.' + words)
+    p.add_argument('key', help='the map folder')
+    p.add_argument('pieces', nargs='+', help='the pieces (added names)')
+    p.add_argument('--step', type=float, default=96.0, metavar='<units>', help='the step across (default 96, a tile)')
+    p.add_argument('--offset', type=float, default=0.0, metavar='<units>', help='from the grid\'s corner (48: a tile\'s middle)')
+    p.add_argument('--origin', metavar='<x,y[,z]>', help='the grid\'s corner, when the map\'s export is not in the cache')
+    p.add_argument('--z-step', type=float, metavar='<units>', help='also put heights on this step (64: a level)')
+    p.add_argument('--yaw-step', type=float, metavar='<degrees>', help='also turn to a whole number of this step (90: a quarter turn)')
+    p = commands.leaf('carry-edits', run_carry_edits, 'Carry the user\'s edits onto the working copy', group='patch',
+                      description='Make again on the working copy the edits the user saved in the editor since the copy\'s '
+                      'baseline (by default: from the baseline the copy derives from to the newest one fetched), so a copy '
+                      'made or regenerated here keeps them. Pieces are matched by id, else by source and place. An edit the '
+                      'copy has otherwise is left and said.' + words)
+    p.add_argument('key', help='the map folder')
+    p.add_argument('--base', metavar='<side>', help='the document the edits start from (a diff side)')
+    p.add_argument('--edited', metavar='<side>', help='the document with the edits (a diff side)')
+    p.add_argument('--resolved', action='store_true', help='take what was left as settled: the copy then derives from the newest baseline')
