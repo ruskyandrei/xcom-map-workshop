@@ -1088,6 +1088,7 @@ class Build:
         # what made shapes' numbers come to, for the compile in this process, the map edit after it, the next build
         # and the editor's server (tools/bake/made_store.py)
         os.environ[made_store.ENV] = str(self.cache / made_store.FOLDER)
+        os.environ[made_store.WORK_ENV] = str(self.unpacked_work / 'shapes')
         try:
             decomp.keep(str(self.base), str(keep))
         except (OSError, ValueError, KeyError, struct.error):
@@ -1314,7 +1315,9 @@ class Build:
         # pieces of other maps come from the library in the cache, read from this install
         library = compiler.Library(self.cache, self.lwr, self.imported)
         if preparing is not None:
+            import build_shapes
             preparing.enter_context(decomp.warming(self.donor_hints(library)))
+            build_shapes.prepare(self.doc.get('added'))
         spec, report = compiler.compile_project(self.doc, self.scene, self.enable, library, self.foreign)
         report['export'] = str(self.export)
         if self.quick:

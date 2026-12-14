@@ -91,6 +91,21 @@ class SharedPart(fixtures.SharedPart):
     BUILDS = BUILDS
 
 
+class ShellMeshes(unittest.TestCase):
+    def test_share_the_mesh_only_on_the_same_template_with_the_same_numbers(self):
+        from unittest.mock import patch
+        a, b = {'n': 1}, {'n': 2}
+        def item(shell, donor):
+            return (dict(resolved=dict(shell=shell)), 1, donor, 'donor%d' % donor, None, 'mesh')
+
+        built = [item(a, 4), item(b, 4), item(dict(a), 4), item(a, 5)]
+        with patch.object(frac_walls, '_shell_meshes', return_value=['first', 'second', 'other']) as assemble:
+            frac_walls._assemble_shells(built)
+        assemble.assert_called_once_with([(a, 'donor4'), (b, 'donor4'), (a, 'donor5')])
+        self.assertEqual([row[4] for row in built], ['first', 'second', 'first', 'other'])
+        self.assertIsNot(built[0][0], built[2][0])
+
+
 class Columns(unittest.TestCase):
     GRID = dict(tx=-1.0, ty=-1.0, tz=-1.0)
 

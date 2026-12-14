@@ -93,6 +93,7 @@ passes a break on one step in the game (the damaged column's damage, up to its h
 joined made walls, a made wall against one of the map's walls, and a wall on a storey floor break together where they
 meet, as the game's do."""
 import hashlib
+import os
 import struct
 import sys
 from pathlib import Path
@@ -1444,6 +1445,50 @@ def overlaps_by(a, b, least):
     return over[along] > least and over[2] > least and over[1 - along] > 0
 
 
+def _shell_meshes(requests):
+    """Checked shell numbers and their decoded templates only. The caller
+    owns the package and is the only process that assigns export numbers.
+    """
+    import decomp
+    if len(requests) >= 24 and os.environ.get(decomp.WORK_ENV) and (os.cpu_count() or 1) >= 4:
+        from concurrent.futures import ProcessPoolExecutor
+        from concurrent.futures.process import BrokenProcessPool
+        import multiprocessing
+        jobs = min(4, os.cpu_count() // 2)
+        try:
+            with ProcessPoolExecutor(jobs, mp_context=multiprocessing.get_context('spawn')) as pool:
+                # Keep templates shared inside each group and balance large
+                # and small shapes. Return results in the original order.
+                groups = [requests[k::jobs] for k in range(jobs)]
+                parts = list(pool.map(_build_group, groups))
+            return [parts[k % jobs][k // jobs] for k in range(len(requests))]
+        except (BrokenProcessPool, OSError):
+            pass  # no map writes yet, retry locally
+    return _build_group(requests)
+
+
+def _build_group(requests):
+    return [made_shell.build_checked(shell, template) for shell, template in requests]
+
+
+def _assemble_shells(built):
+    # The same shape on the same template produces one mesh. Its copies
+    # still need their own placement, material, light and component data.
+    unique, requests, rows = {}, [], []
+    for k, (item, _, donor, template, out, _) in enumerate(built):
+        if out is not None:
+            continue
+        shell = item['resolved']['shell']
+        key = donor, made_shell.canonical(shell)
+        if key not in unique:
+            unique[key] = len(requests)
+            requests.append((shell, template))
+        rows.append((k, unique[key]))
+    meshes = _shell_meshes(requests)
+    for k, index in rows:
+        built[k] = (*built[k][:4], meshes[index], built[k][5])
+
+
 def add_walls(g, p, items, grid, bake=True):
     """The generated copies `items` ([dict(original: the donor actor's export, info: clone_assembly's dict for the
     copy, generated, location, rotation, label)]) made in the map being grown: returns a record for each (dict(kind,
@@ -1455,6 +1500,7 @@ def add_walls(g, p, items, grid, bake=True):
     built, records = [], []
     dominant = None
     opened = {}         # (the maps of faces' looks, read once: wall_faces.face_inputs)
+    templates = {}
     for i, item in enumerate(items):
         bt.progress('Building shapes', i, len(items))
         original = item['original']
@@ -1474,7 +1520,12 @@ def add_walls(g, p, items, grid, bake=True):
         if gen['kind'] == 'relit':
             records.append(dict(kind='relit', copy=item['info']['actor'], label=item.get('label')))
             continue
-        template = gen_mesh.read(p, donor_mesh)
+        if gen['kind'] == 'shell':
+            if donor_mesh not in templates:
+                templates[donor_mesh] = gen_mesh.read(p, donor_mesh)
+            template = templates[donor_mesh]
+        else:
+            template = gen_mesh.read(p, donor_mesh)
         if gen['kind'] == 'ground':
             # (its vertices take the colour the donor's paint mostly gives, by area: the ground's blend materials
             # read them)
@@ -1487,8 +1538,7 @@ def add_walls(g, p, items, grid, bake=True):
             # (a made shape: its skins' materials found before anything is written, so a missing one stops nothing
             # half made)
             item['skinMaterials'] = shell_materials(p, gen['shell'])
-            out = made_shell.build_checked(gen['shell'], template)
-            built.append((item, comp_old, donor_mesh, template, out, made_shell.mesh_name(gen['shell'])))
+            built.append((item, comp_old, donor_mesh, template, None, made_shell.mesh_name(gen['shell'])))
             continue
         if gen['kind'] == 'fracSlab':
             # (one that holds in battle saves its fragments not destroyable, a mesh of its own name: B1's L2)
@@ -1497,6 +1547,8 @@ def add_walls(g, p, items, grid, bake=True):
         else:
             out, name = frac_wall.build(gen['wall'], template), frac_wall.mesh_name(gen['wall'])
         built.append((item, comp_old, donor_mesh, template, *broken_made(item, p, comp_old, out, name)))
+    if templates:
+        _assemble_shells(built)
     if items:
         bt.progress('Building shapes', len(items), len(items))
     if not built:

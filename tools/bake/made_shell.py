@@ -159,7 +159,18 @@ def limits_problem(shell):
     """The first limit `shell` (its numbers, as a record holds them under generated.shell) is over: (name, its number,
     what it has), or None. The prefab's check and the compiler's ask the same: its counts, then its size (what its
     numbers come to: size)."""
-    return _counts_problem(shell) or (size_problem(shell) if isinstance(shell, dict) else None)
+    return measured_limits(shell)[0]
+
+
+def measured_limits(shell):
+    """Return the first problem and the measurement needed by check_fields.
+    Never evaluate the size of an oversized input record.
+    """
+    problem = _counts_problem(shell)
+    if problem or not isinstance(shell, dict):
+        return problem, None
+    sized = size(shell)
+    return _over(sized), sized
 
 
 def _counts_problem(shell):
@@ -321,11 +332,16 @@ def check(shell):
     if not isinstance(shell, dict):
         raise ShellError('shell', 'a shell is its numbers, {skins, parts, ...}')
     # (limits_problem's: its counts, then its size, before anything below cuts a line or fills an outline)
-    problem = _counts_problem(shell)
-    sized = size(shell) if not problem else None
-    problem = problem or _over(sized)
+    problem, sized = measured_limits(shell)
     if problem:
         raise ShellError(problem[0], 'a shape over its limits: %s' % limit_words(problem))
+    return check_fields(shell, sized)
+
+
+def check_fields(shell, sized):
+    """Check the fields after measured_limits has accepted these numbers."""
+    if not isinstance(shell, dict):
+        raise ShellError('shell', 'a shell is its numbers, {skins, parts, ...}')
     unknown = sorted(set(shell) - {'role', 'skins', 'parts', 'collision', 'light', 'tolerance', 'cut'})
     if unknown:
         raise ShellError('field', 'a shape has fields this editor does not know: %s' % ', '.join(unknown))
