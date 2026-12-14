@@ -8,6 +8,7 @@ import math
 from pathlib import Path
 import sys
 import unittest
+from unittest.mock import patch
 
 import numpy as np
 
@@ -100,6 +101,72 @@ class Sweeps(unittest.TestCase):
     def test_a_still_box_overlaps(self):
         self.assertEqual([pc.name for pc, _ in self.world.overlaps((150, 0, 50), (48, 48, 32), 'occupancy')], ['cube'])
         self.assertEqual(self.world.overlaps((0, 0, 50), (48, 48, 32), 'occupancy'), [])
+
+    def test_projections_are_per_transformed_element_and_match_fresh_axes(self):
+        verts = np.array(turned_box((156, 3, 81), (60, 40, 30), .33))
+        for scale in (1., -1.5):
+            hull = verts * [scale, .5, 2.]
+            hull[:, 2] += hull[:, 0] / 3
+            el = tile_world.solid_piece('ramp', 'XComLevelActor', [(hull, None, None)]).box_solids[0]
+            mid = hull.mean(0)
+            with patch.object(tile_world, '_axes', wraps=tile_world._axes) as axes:
+                for box_query in (True, False, True, False):
+                    prepared = el.projection(box_query)
+                    self.assertIs(prepared, el.projection(box_query))
+                self.assertEqual(axes.call_count, 2)
+            for start in (mid, hull[0], mid + (200, 0, 0), mid - (0, 80, 0)):
+                for end in (start, mid, mid + (0, 0, 100)):
+                    for wide in (True, False):
+                        ext = np.array((1., 1., .5)) if wide else np.zeros(3)
+                        fresh = tile_world._axes(el, wide)
+                        prepared, bounds = el.projection(wide)
+                        self.assertEqual(tile_world._sat(el.verts, prepared, start, end - start, ext, bounds),
+                                         tile_world._sat(el.verts, fresh, start, end - start, ext))
+
+    def test_paired_sweeps_keep_both_channels_and_stable_order(self):
+        w = tile_world.World.empty()
+        for name, x, flags in [('path', 10, dict(bBlockUnitVisibility=False)),
+                               ('sight', 45, dict(bAlwaysConsiderForCover=False)),
+                               ('both', 95, {}), ('tied', 95, {})]:
+            # Further solid first. The nearest contact for each piece still decides.
+            w.add(tile_world.solid_piece(name, 'XComLevelActor',
+                                         [(box((i, -9, 0), (i + 8, 9, 260)), None, None) for i in (x + 170, x)],
+                                         flags=flags))
+        ext = (1., 1., .5)
+        for ignore in [None] + w.pieces:
+            for x0, x1 in [(0, 35), (35, 66), (0, 300), (300, 0), (66, 94)]:
+                start, end = np.array([x0, 0., 145.]), np.array([x1, 0., 145.])
+                path = [h for h in w.trace_all(start, end, ext, 'pathing') if h['piece'] is not ignore]
+                sight = w.trace(start, end, ext, 'sight', ignore=ignore)
+                actual, blocked = w.blocking_hits(start, end, ext, ignore)
+                self.assertEqual(blocked, sight is not None)
+                self.assertEqual([h['piece'] for h in actual], [h['piece'] for h in path])
+                for got, expected in zip(actual, path):
+                    np.testing.assert_array_equal(got['location'], expected['location'])
+
+    def test_vertical_filter_includes_touching_bounds_once_in_cell_order(self):
+        w = tile_world.World.empty()
+        for z in (-60, 0, 60, 120):
+            w.add(tile_world.solid_piece(str(z), 'XComLevelActor',
+                                         [(box((-200, -200, z), (200, 200, z+60)), None, None)]))
+        hits = w.near(np.array([-128., -128., 60.]), np.array([128., 128., 60.]))
+        self.assertEqual([el.piece.name for el in hits], ['0', '60'])
+
+    def test_blocking_looks_past_a_ramp_for_the_second_piece(self):
+        import tile_build
+        w = tile_world.World.empty()
+
+        def add(x):
+            return w.add(tile_world.solid_piece(str(x), 'XComLevelActor',
+                                                [(box((x, 44, 0), (x + 5, 52, 64)), None, None)],
+                                                flags=dict(bBlockUnitVisibility=False)))
+
+        ramp = add(103)
+        t = (1, 0, 0)
+        view = tile_rule.Tiles((0, 0, 0), (2, 1, 1), {t: tile_rule.RAMP}, {t: dict(actor=ramp)})
+        self.assertEqual(tile_build.blocking(w, view, (0, 0, 0)), 0)
+        add(122)
+        self.assertEqual(tile_build.blocking(w, view, (0, 0, 0)), 0x4)
 
     def test_a_line_starting_inside_a_box_element_passes_through_it_unless_asked(self):
         # (F-152, F-382) a KBoxElem: the floor search's lines pass through one they start in, the cover step's floor
