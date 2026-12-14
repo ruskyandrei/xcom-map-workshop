@@ -3,11 +3,14 @@ anything is published. Nothing is installed in the game and nothing outside dist
 
   python tools/release/smoke_release.py [--version <v>] [--dist dist/release] [--port 8795] [--map URB_Bar]
                                         [--cache <scratch cache>] [--only <browser smoke checks>] [--no-browser] [--keep]
+                                        [--generator <file>]
 
 1. The files: XCOM-Map-Workshop-<v>.zip and -Setup.exe are there; their sizes and SHA-256s are printed.
 2. The zip read back: one folder XCOM-Map-Workshop-<v>; VERSION.txt names the version; README.md is
-   tools/release/GETTING-STARTED.md; "User Guide.html" has the version's "New in <v>" table; the launcher, the licence
-   files and the bundled Python are there; every file of ours under tools/ (compiled .pyc aside) equals the repository's.
+   tools/release/GETTING-STARTED.md; "User Guide.html" has the version's "New in <v>" table; the launchers (CRLF), the
+   licence files, the bundled Python and the map maker with its skill are there; nothing a release must never hold (a
+   game package, a workspace's or editor's stores, the private folder: make_release.refused); every file of ours under
+   tools/ (compiled .pyc aside) equals the repository's.
 3. The zip unpacked to dist/smoke-<v> (a short path: the bundled Python's paths pass Windows' 260 characters in the
    scratchpad) and started with its own Python, as its launcher does, on a test port (8790-8799), with scratch
    projects and builds folders, --dry-play and a scratch settings file (XCOM_MAP_WORKSHOP_SETTINGS) naming a scratch
@@ -19,7 +22,16 @@ anything is published. Nothing is installed in the game and nothing outside dist
 4. In a headless browser (Playwright, Edge, as the browser smoke): the map opens, the help names
    "XCOM Map Workshop <v> (preview)", and the page logs no errors; then tools/viewer/tests/browser_smoke.py --only
    <checks> (read-only checks: light-grid and text-select by default) against the same server.
-5. The server stopped and the unpacked folder deleted (--keep leaves it).
+5. The map maker, as an agent runs it: the unpacked mapmaker.cmd, from folders outside the release, in an
+   environment with no development Python (no PYTHON* variables, no folder holding a Python on PATH) and the scratch
+   settings file, in a workspace at dist/smoke-<v>/ws é (a short path with a space and a letter outside ASCII). Its
+   exit statuses (--help 0, a wrong command 2, outside a workspace 4) and then, each with its --json answer's status
+   checked: init <workspace> --game <the game the user's settings name>, doctor (its browser probe too, unless
+   --no-browser), skill update (nothing to do), server start and status, maps; unless --no-browser, prepare <map>,
+   new <map> "Smoke Yard" --key yard, generate yard <generator> (--generator, else a small one written here that
+   imports a helper beside it), compile yard and build yard --quick; the workspace's own launcher; server stop.
+   The workspace's server picks a free test port itself.
+6. The servers stopped and the unpacked folder (with the workspace) deleted (--keep leaves it).
 
 Prints PASS or FAIL for each step, and exits 1 if any failed. The installer itself isn't run: it writes the editor's
 settings and shortcuts on this computer.
@@ -39,10 +51,29 @@ import zipfile
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parent.parent
 sys.path.insert(0, str(REPO / 'tools' / 'viewer'))
+sys.path.insert(0, str(HERE))
 from version import NAME, VERSION  # noqa: E402
+from make_release import refused  # noqa: E402
 
-NEEDED = ('VERSION.txt', 'README.md', 'User Guide.html', 'XCOM Map Workshop.cmd', 'LICENSE.txt',
-          'THIRD-PARTY-NOTICES.txt', 'python/python.exe', 'tools/viewer/viewer.py')
+NEEDED = ('VERSION.txt', 'README.md', 'User Guide.html', 'XCOM Map Workshop.cmd', 'mapmaker.cmd', 'LICENSE.txt',
+          'THIRD-PARTY-NOTICES.txt', 'python/python.exe', 'tools/viewer/viewer.py', 'tools/mapmaking/mapmaker.py',
+          'tools/mapmaking/skill/SKILL.md')
+# the generator the map maker step runs when --generator names none: a cover block and a lamp in the middle of the
+# cleared base, laid out by a helper beside it, which it imports as a user's generator would (the release's Python
+# puts no script folder on the path; the map maker puts the generator's own)
+SMOKE_GENERATOR = '''"""The release smoke test's yard: laid out by the helper beside this file."""
+import smoke_yard_parts
+
+
+def generate(ctx):
+    smoke_yard_parts.lay_out(ctx.doc)
+'''
+SMOKE_PARTS = '''def lay_out(d):
+    i, j = d.dimensions[0] // 2, d.dimensions[1] // 2
+    d.cover('low', d.x(i), d.y(j), d.z(0), 96, 96, tag='smoke cover')
+    d.light(d.x(i) + 48, d.y(j) + 48, d.z(0) + 192, [255, 214, 170], 1.0, 640, tag='smoke lamp')
+'''
+PYTHONS = ('python.exe', 'python3.exe', 'py.exe')
 
 
 def sha256(path):
@@ -78,6 +109,12 @@ def check_zip(zip_path, version, repo=REPO):
             problems.append('the user guide has no "New in %s" table' % version)
         for name in names:
             rel = name[len(root):]
+            if '/' not in rel and rel.endswith('.cmd'):
+                data = z.read(name)
+                if data.count(b'\n') != data.count(b'\r\n') or any(b > 127 for b in data):
+                    problems.append('%s is not ASCII with CRLF line ends' % rel)
+            if not rel.startswith('python/') and refused(rel):
+                problems.append('must never ship: %s (%s)' % (rel, refused(rel)))
             if not rel.startswith('tools/') or rel.endswith('.pyc') or '/__pycache__/' in rel:
                 continue
             ours = repo / rel
@@ -125,6 +162,116 @@ def browser_check(url, version):
     return help_ok, status, errors
 
 
+def cmd_line(script, args):
+    """The command line that runs the command file `script` with `args` as a user's shell would: cmd.exe /s with the
+    whole in one more pair of quotes, so a path and arguments with spaces keep their own."""
+    return 'cmd /d /s /c "%s"' % subprocess.list2cmdline([str(script)] + [str(a) for a in args])
+
+
+def scrubbed_env(base, settings=None):
+    """The environment of a computer with no development Python: `base` without its PYTHON* variables (and a virtual
+    environment's), and its PATH without any folder that holds a Python, so only the release's own can run. With
+    `settings`, the editor's settings file the release reads (a scratch one: nothing reads or writes the user's)."""
+    env = {k: v for k, v in base.items() if not k.upper().startswith('PYTHON') and k.upper() not in ('VIRTUAL_ENV', 'CONDA_PREFIX')}
+    key = next((k for k in env if k.upper() == 'PATH'), 'PATH')
+
+    def has_python(folder):
+        try:
+            return any((Path(folder) / exe).is_file() for exe in PYTHONS)
+        except (OSError, ValueError):
+            return False
+    env[key] = os.pathsep.join(p for p in env.get(key, '').split(os.pathsep) if p and not has_python(p))
+    if settings is not None:
+        env['XCOM_MAP_WORKSHOP_SETTINGS'] = str(settings)
+    return env
+
+
+def run_mapmaker(script, cwd, env, args, timeout=600):
+    """`script` (a mapmaker.cmd) run with `args` from `cwd`: (exit status, its --json answer or None, the last lines
+    it wrote)."""
+    try:
+        done = subprocess.run(cmd_line(script, args), cwd=str(cwd), env=env, capture_output=True, timeout=timeout)
+    except subprocess.TimeoutExpired:
+        return None, None, 'no answer in %d seconds' % timeout
+    out, err = done.stdout.decode('utf-8', 'replace'), done.stderr.decode('utf-8', 'replace')
+    answer = None
+    if '--json' in args and out.strip():
+        try:
+            answer = json.loads(out.strip().splitlines()[-1])
+        except ValueError:
+            pass
+    tail = ' | '.join((err.strip().splitlines() or out.strip().splitlines() or [''])[-3:])
+    return done.returncode, answer, tail
+
+
+def mapmaker_steps(app, trial, env, game, map_id, generator, browser, step):
+    """The map maker, unpacked, as an agent runs it (the module's step 5); `step(name, ok, detail)` records each."""
+    launcher = app / 'mapmaker.cmd'
+    ws = trial / 'ws \u00e9'
+    python = [shutil.which(name, path=env.get('PATH', '')) for name in ('python', 'python3', 'py')]
+    step('map maker: no development Python on the path', not any(python), ', '.join(p for p in python if p) or
+         'python, python3 and py are not found; no PYTHON* variable')
+
+    def run(name, args, cwd=ws, expect=0, timeout=600, want=None):
+        """One command: its exit status `expect`, and with --json, its answer's status and `want(answer)`."""
+        code, answer, tail = run_mapmaker(launcher, cwd, env, args, timeout)
+        status = {0: 'ok', 1: 'failed', 2: 'usage', 3: 'conflict', 4: 'unavailable'}.get(expect)
+        ok = code == expect and ('--json' not in args or (answer or {}).get('status') == status)
+        extra = ''
+        if ok and want is not None:
+            extra = want(answer)
+            ok = extra is True or isinstance(extra, str) and not extra.startswith('not ')
+            extra = '' if extra is True else extra
+        detail = 'exit %s' % code + (', %s' % (answer or {}).get('summary', '').splitlines()[0][:120]
+                                      if answer and answer.get('summary') else '')
+        step('map maker: %s' % name, ok, detail + ('; ' + extra if extra else '') + ('' if ok else '; ' + tail))
+        return answer if ok else None
+
+    run('--help', ['--help'], cwd=trial)
+    run('a wrong command ends with 2', ['no-such-command'], cwd=trial, expect=2)
+    run('outside a workspace ends with 4', ['doctor', '--no-browser', '--json'], cwd=trial, expect=4,
+        want=lambda a: (a.get('data') or {}).get('code') == 'no-workspace' or 'not no-workspace: %s' % a.get('data'))
+    if game is None:
+        step('map maker: init', False, 'the settings name no game install: init needs one')
+        return
+    if not run('init "%s" --game <the game>' % ws.name, ['init', ws, '--game', game, '--json'], cwd=trial):
+        return
+    run('doctor' + ('' if browser else ' --no-browser'), ['doctor', '--json'] + ([] if browser else ['--no-browser']),
+        want=None if not browser else lambda a: next(
+            (True for f in a.get('findings') or [] if f.get('code') == 'browser' and f.get('level') == 'note'),
+            'not the browser: %s' % '; '.join(f.get('message', '') for f in a.get('findings') or [] if f.get('level') != 'note')[:300]))
+    run('skill update (nothing to do)', ['skill', 'update', '--json'],
+        want=lambda a: set((a.get('data') or {}).get('actions') or {}) <= {'current'} or 'not up to date: %s' % (a.get('data') or {}).get('actions'))
+    started = run('server start', ['server', 'start', '--json'], timeout=420,
+                  want=lambda a: (a.get('data') or {}).get('url', 'not a url'))
+    try:
+        run('server status', ['server', 'status', '--json'],
+            want=lambda a: (a.get('data') or {}).get('state') == 'running' or 'not running: %s' % (a.get('data') or {}).get('state'))
+        run('maps', ['maps', '--json'], want=lambda a: any(m.get('id') == map_id for m in (a.get('data') or {}).get('maps') or [])
+            or 'not listing %s' % map_id)
+        if browser:
+            if not generator:
+                generator = trial / 'gen \u00e9' / 'smoke_yard.py'
+                generator.parent.mkdir(parents=True, exist_ok=True)
+                generator.write_text(SMOKE_GENERATOR, encoding='utf-8', newline='\n')
+                (generator.parent / 'smoke_yard_parts.py').write_text(SMOKE_PARTS, encoding='utf-8', newline='\n')
+            done = (run('prepare %s' % map_id, ['prepare', map_id, '--json'], timeout=1800)
+                    and run('new %s "Smoke Yard" --key yard' % map_id, ['new', map_id, 'Smoke Yard', '--key', 'yard', '--json'], timeout=1200)
+                    and run('generate yard %s' % Path(generator).name, ['generate', 'yard', Path(generator).resolve(), '--json'], timeout=1200)
+                    and run('compile yard', ['compile', 'yard', '--json'], timeout=900))
+            if done:
+                run('build yard --quick', ['build', 'yard', '--quick', '--json'], timeout=2400)
+        # the workspace's own launcher, run from another folder: it names its workspace itself
+        code, answer, tail = run_mapmaker(ws / 'mapmaker.cmd', trial, env, ['server', 'status', '--json'])
+        step('map maker: the workspace\'s own launcher', code == 0 and answer is not None and Path(answer.get('target', '')) == ws.resolve(),
+             'exit %s, %s' % (code, (answer or {}).get('target')) if code == 0 else tail)
+    finally:
+        if started is not None or (ws / '.mapmaker' / 'server.json').is_file():
+            run('server stop', ['server', 'stop', '--wait', '120', '--json'], timeout=300)
+            run('server stopped', ['server', 'status', '--json'],
+                want=lambda a: (a.get('data') or {}).get('state') == 'stopped' or 'not stopped: %s' % (a.get('data') or {}).get('state'))
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.split('\n\n')[0])
     ap.add_argument('--version', default=VERSION, help='the release to check (default tools/viewer/version.py\'s)')
@@ -134,8 +281,10 @@ def main(argv=None):
     ap.add_argument('--cache', type=Path, help='a scratch cache holding the map exported by this version (default: made in '
                     'dist/smoke-<v>/cache); never the user\'s own, which a test server writes into')
     ap.add_argument('--only', default='light-grid,text-select', help='browser_smoke.py --only checks to run')
-    ap.add_argument('--no-browser', action='store_true', help='skip the browser checks')
-    ap.add_argument('--keep', action='store_true', help='leave the unpacked folder')
+    ap.add_argument('--no-browser', action='store_true', help='skip the browser checks (and the map maker\'s, which need the page)')
+    ap.add_argument('--keep', action='store_true', help='leave the unpacked folder (and the map maker\'s workspace in it)')
+    ap.add_argument('--generator', type=Path, help='the generator the map maker step runs on its yard (a file with '
+                    'def generate(ctx); helpers beside it may be imported). Default: a small one written by this test')
     args = ap.parse_args(argv)
     if not 8790 <= args.port <= 8799:
         raise SystemExit('use a test port, 8790-8799')
@@ -233,8 +382,15 @@ def main(argv=None):
         if not all(results):
             print('server log: %s' % (trial / 'server.log') if args.keep else
                   'server log (last lines):\n' + '\n'.join((trial / 'server.log').read_text('utf-8', 'replace').splitlines()[-15:]))
+    try:
+        mapmaker_steps(app, trial, scrubbed_env(os.environ, settings), game, args.map, args.generator, not args.no_browser, step)
+    except Exception as e:  # noqa: BLE001 - reported as a failed step
+        step('map maker', False, '%s: %s' % (type(e).__name__, str(e).splitlines()[0] if str(e) else ''))
+    finally:
         if not args.keep:
             shutil.rmtree(trial, ignore_errors=True)
+            if trial.exists():
+                print('note: %s could not be deleted whole (a file still held open)' % trial)
     print('%s: %d of %d steps passed' % ('PASS' if all(results) else 'FAIL', sum(results), len(results)))
     return 0 if all(results) else 1
 

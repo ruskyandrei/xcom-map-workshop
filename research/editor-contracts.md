@@ -1477,6 +1477,42 @@ deleted part or area and names other parts the project keeps says in its panel, 
 that it no longer runs for them and what the game then does there (`keptWords`); its sentence still says what it did,
 the deleted area's box and the deleted part's kind as Long War made them (`chooserAreas`).
 
+## 23. What the map maker holds the editor to (server stop route; map maker results version 1)
+
+The map maker ([tools/mapmaking](../tools/mapmaking), the `mapmaker` command) is a client of the editor's server, its
+page and its compiler, as an agent's scripts were before it. What it relies on is listed here so a change to one of
+them is seen as a change to it.
+
+- **A server it started is stopped by its own word.** `serve --stop-token <token>` (refused on the main editor's
+  port) makes the server take `POST /server/stop {token}` from its own origin: it answers `{stopping: true}` and
+  shuts down. Without the argument the route is a 404; a wrong token is a 403. A workspace's server record
+  (`.mapmaker/server.json`: port, process id and its creation time, token, settings file, projects folder) is the
+  only thing that lets the map maker stop a process, and it stops one only when the listener on that port is that
+  process and reports that settings file and projects folder ([workspace_server.py](../tools/mapmaking/workspace_server.py)
+  `owns`). It never stops a process by port or by name.
+- **The workspace's stores are a settings file.** The server and every tool the map maker starts get
+  `XCOM_MAP_WORKSHOP_SETTINGS` naming `.mapmaker/settings.json`, whose cache, projects, builds, prefabs, imported
+  maps and logs folders are the workspace's; the game folder is the only thing read from the user's own settings.
+  Its test server runs with `--dry-play` and an install folder of the workspace's, so nothing reaches the game.
+- **Routes it reads and writes** on its own server: the map catalogue and a map's export, `/library.json?index=1`
+  and `/library/piece.json`, `/looks/{walls,slabs,ground}.json`, `POST /prefabs/size`, the project routes (a save
+  carries `expectedRevision`; a 409 is a conflict it reports and never retries over), the prefab and prefab test
+  routes, `POST /projects/<id>/build` with `build.json`, and the build queue. On the user's editor it uses only the
+  project, picture and prefab routes, read only unless a command is given `--apply`
+  ([project_patch.py](../tools/mapmaking/project_patch.py)).
+- **Page steps** run headless on the workspace's server through the page's test hooks, the names held by
+  `tools/viewer/tests/viewer_api_names.json`: clearing a map, saving in the current schema, pasting prefabs, making
+  a prefab from a building, the time of day, pictures ([page_steps.py](../tools/mapmaking/page_steps.py),
+  [page_runner.py](../tools/mapmaking/page_runner.py)). A page step is the editor's own code doing what its user
+  would: the map maker writes no record the page computes (a pasted prefab's buildings, the sun's numbers).
+- **Records a generator writes** are the project document's own (sections 4, 15 to 20): copies, made pieces, cover
+  blocks, invisible floors and ladders, lights, effects, groups ([map_doc.py](../tools/mapmaking/map_doc.py)). The
+  document starts from the cleared base as the server saved it, so its schema is the server's.
+- **A result** is one object with `--json`: `{mapmaker: 1, command, status, target, revision, run, summary, counts,
+  findings: [{level, code, message, ...}], evidence, data, next}`, and the exit code is 0 (ok), 1 (failed), 2
+  (usage), 3 (conflict) or 4 (unavailable) ([command_results.py](../tools/mapmaking/command_results.py)). The number
+  rises when a field changes its meaning.
+
 ## What E0 still lacks
 
 - **Resolver discrepancy fixtures.** Test cases capturing the known differences between the preview resolver and the

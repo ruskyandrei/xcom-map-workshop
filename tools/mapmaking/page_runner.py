@@ -48,7 +48,7 @@ def driver():
         from playwright.sync_api import sync_playwright
     except ImportError as error:
         raise Stop(UNAVAILABLE, 'the browser driver (Playwright) is not installed with this editor (%s)' % error, code='no-driver',
-                   next='install the editor again; in a checkout, python -m pip install -r tools/requirements-dev.txt')
+                   next='install the editor again; in a checkout, python -m pip install -r tools/viewer/requirements.txt')
     return sync_playwright
 
 

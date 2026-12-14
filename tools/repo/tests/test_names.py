@@ -13,7 +13,7 @@ sys.path.insert(0, str(TOOLS))
 import paths  # noqa: E402
 
 # the import names of tools/viewer/requirements.txt's and tools/requirements-dev.txt's packages
-INSTALLED = {'numpy', 'scipy', 'PIL', 'embreex', 'playwright'}
+INSTALLED = {'numpy', 'scipy', 'PIL', 'embreex', 'playwright', 'greenlet', 'pyee', 'typing_extensions'}
 
 
 def tracked_modules():

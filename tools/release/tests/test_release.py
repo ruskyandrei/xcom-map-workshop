@@ -1,10 +1,17 @@
-"""The release tooling (tools/release): what the zip takes of ours, its launcher and installer files, and the README
-hand install's reading of a build's README.txt."""
+"""The release tooling (tools/release): what the zip takes of ours (the editor, the map maker and its data, the shape
+tools), its launchers and installer files, its notices, the checks it makes of the staged folder, and the README hand
+install's reading of a build's README.txt."""
+import ast
+import json
+import os
 from pathlib import Path
 import re
+import shutil
+import subprocess
 import sys
 import tempfile
 import unittest
+import zipfile
 
 HERE = Path(__file__).resolve().parent
 RELEASE = HERE.parent
@@ -29,7 +36,12 @@ class ReleaseTests(unittest.TestCase):
                        'upk/native_fields.py', 'bake/shadowmaps.py', 'viewer/prefabs.py', 'viewer/prefab_bounds.py',
                        'viewer/prefab_tests.py', 'viewer/area_light_bindings.py', 'editor/prefab_stage.py',
                        # what the modules reach the other folders by (review finding 54)
-                       'paths.py'):
+                       'paths.py',
+                       # the Kismet links a Build reads, which the map maker's checks read too
+                       'upk/kismet_links.py',
+                       # the map maker: its command, its generator's process, its workspace, server and page
+                       'mapmaking/mapmaker.py', 'mapmaking/map_generator.py', 'mapmaking/workspace.py',
+                       'mapmaking/workspace_server.py', 'mapmaking/page_runner.py', 'mapmaking/map_doc.py'):
             self.assertIn(needed, names)
         # nothing shipped imports the lab's tools since the config lines left deploy_fixture (review finding 53)
         self.assertFalse([n for n in names if n.startswith(('patch/', 'udk/', 're/', 'lab/')) or '/tests/' in n])
@@ -42,18 +54,25 @@ class ReleaseTests(unittest.TestCase):
         # a JSON, text or ini file a shipped module names beside itself goes into the release with it (releases 0.7.0 to
         # 0.7.2 left background_sounds.json out, so the Map settings window could not list the game's sounds)
         # or in a folder beside it that it names (HERE / 'looks' / 'paint.json': the made shapes' paint catalogue was
-        # left out, so every shape's compile failed in a release)
-        import re
+        # left out, so every shape's compile failed in a release), or in a folder it names from tools/ (the shape
+        # tools' band catalogue, tools/ / 'bake' / 'looks' / 'bands.json'); the map maker's data ships whole (DATA)
         missing = set()
         for path in make_release.modules():
             text = path.read_text(encoding='utf-8')
-            folders = [path.parent] + [path.parent / name for name in set(re.findall(r"""['"]([\w-]+)['"]""", text))
-                                       if (path.parent / name).is_dir()]
+            names = set(re.findall(r"""['"]([\w-]+)['"]""", text))
+            folders = {path.parent}
+            for start in (path.parent, make_release.TOOLS):
+                reached = {start}
+                for _ in range(3):
+                    reached = {f / n for f in reached for n in names if (f / n).is_dir()}
+                    folders |= reached
             for name in re.findall(r"""['"]([\w./-]+\.(?:json|txt|csv|ini))['"]""", text):
                 for folder in folders:
                     if (folder / name).is_file():
                         missing.add((folder / name).relative_to(make_release.TOOLS).as_posix())
-        self.assertEqual(sorted(missing - set(make_release.EXTRAS)), [])
+        data = {p.relative_to(make_release.TOOLS).as_posix() for p in make_release.data_files()}
+        self.assertIn('bake/looks/bands.json', missing)     # (the search reaches the shape tools' data)
+        self.assertEqual(sorted(missing - set(make_release.EXTRAS) - data), [])
 
     def test_the_path_file_names_only_folders_that_ship(self):
         # follow-up 3.7: the release's ._pth named tools/lab, which holds nothing the release ships
@@ -89,12 +108,23 @@ class ReleaseTests(unittest.TestCase):
 
     def test_the_launcher_and_installer_files(self):
         for name in make_release.TEMPLATES.values():
-            data = (RELEASE / name).read_bytes()
+            data = make_release.template_bytes(RELEASE / name)
             if name.endswith(('.cmd', '.ps1')):
                 data.decode('ascii')    # Windows PowerShell 5.1 reads a BOM-less script as the ANSI code page
             if name.endswith('.cmd'):
+                # staged with CRLF, whatever the source's (the editor's launcher is kept with CRLF, the map maker's
+                # with LF as a new file is): cmd.exe misreads a file of bare LFs
                 self.assertEqual(data.count(b'\n'), data.count(b'\r\n'), name)
-        self.assertIn(b'serve --reuse', (RELEASE / 'XCOM Map Workshop.cmd').read_bytes())
+                self.assertEqual(data.replace(b'\r\n', b'\n'), (RELEASE / name).read_bytes().replace(b'\r\n', b'\n'), name)
+        launcher = RELEASE / 'XCOM Map Workshop.cmd'
+        self.assertEqual(make_release.template_bytes(launcher), launcher.read_bytes())     # CRLF already: as it is
+        self.assertIn(b'serve --reuse', launcher.read_bytes())
+        mapmaker = (RELEASE / 'mapmaker.cmd').read_bytes()
+        self.assertEqual(mapmaker.count(b'\r'), 0)          # a new file, LF in the repository
+        # the editor's own Python and command, the arguments and status passed on, the caller's folder kept (no cd)
+        self.assertIn(b'"%~dp0python\\python.exe" -B "%~dp0tools\\mapmaking\\mapmaker.py" %*\nexit /b %ERRORLEVEL%', mapmaker)
+        self.assertNotRegex(mapmaker.decode('ascii'), r'(?im)^\s*(cd|chdir|pushd)\b')
+        self.assertEqual(make_release.TEMPLATES['mapmaker.cmd'], 'mapmaker.cmd')
         self.assertTrue((make_release.REPO / 'LICENSE').read_text(encoding='utf-8').startswith('MIT License'))
         self.assertRegex(make_release.PYTHON_SHA256 or '', r'^[0-9a-f]{64}$')
 
@@ -232,6 +262,9 @@ class ReleaseTests(unittest.TestCase):
             (repo / 'tools/release/GETTING-STARTED.md').write_bytes(b'readme\n')
             (repo / 'tools/viewer/viewer.py').write_bytes(b'print(1)\n')
             (repo / 'tools/viewer/a.py').write_bytes(b'a\n')
+            (repo / 'tools/mapmaking/skill').mkdir(parents=True)
+            (repo / 'tools/mapmaking/mapmaker.py').write_bytes(b'm\n')
+            (repo / 'tools/mapmaking/skill/SKILL.md').write_bytes(b's\n')
 
             def make(v, files):
                 path = Path(tmp) / ('%s.zip' % len(list(Path(tmp).glob('*.zip'))))
@@ -242,18 +275,336 @@ class ReleaseTests(unittest.TestCase):
             good = {'VERSION.txt': '%s 9.9.9\r\n' % smoke_release.NAME, 'README.md': b'readme\n',
                     'User Guide.html': b'<th>New in 9.9.9</th>', 'XCOM Map Workshop.cmd': b'', 'LICENSE.txt': b'',
                     'THIRD-PARTY-NOTICES.txt': b'', 'python/python.exe': b'', 'tools/viewer/viewer.py': b'print(1)\n',
-                    'tools/viewer/a.py': b'a\n', 'tools/viewer/__pycache__/a.cpython-312.pyc': b'compiled'}
-            self.assertEqual(smoke_release.check_zip(make('9.9.9', good), '9.9.9', repo), ([], 2))
+                    'tools/viewer/a.py': b'a\n', 'tools/viewer/__pycache__/a.cpython-312.pyc': b'compiled',
+                    'mapmaker.cmd': b'@echo off\r\nexit /b 0\r\n', 'tools/mapmaking/mapmaker.py': b'm\n',
+                    'tools/mapmaking/skill/SKILL.md': b's\n',
+                    # pip's own folders inside the bundled Python are not ours to judge
+                    'python/Lib/site-packages/x/cache/y.txt': b''}
+            self.assertEqual(smoke_release.check_zip(make('9.9.9', good), '9.9.9', repo), ([], 4))
             bad = dict(good, **{'tools/viewer/a.py': b'changed\n', 'tools/viewer/extra.py': b'',
-                                'User Guide.html': b'<th>New in 9.9.8</th>', 'VERSION.txt': 'XCOM Map Workshop 9.9.8'})
+                                'User Guide.html': b'<th>New in 9.9.8</th>', 'VERSION.txt': 'XCOM Map Workshop 9.9.8',
+                                'mapmaker.cmd': b'@echo off\nexit /b 0\n', 'tools/mapmaking/skill/shots/a.png': b''})
             del bad['python/python.exe']
             problems, _ = smoke_release.check_zip(make('9.9.9', bad), '9.9.9', repo)
             self.assertEqual(sorted(problems), sorted([
                 'missing: python/python.exe', "VERSION.txt says 'XCOM Map Workshop 9.9.8'",
                 'the user guide has no "New in 9.9.9" table', 'differs from the repository: tools/viewer/a.py',
-                'not in the repository: tools/viewer/extra.py']))
+                'not in the repository: tools/viewer/extra.py', 'mapmaker.cmd is not ASCII with CRLF line ends',
+                'not in the repository: tools/mapmaking/skill/shots/a.png',
+                'must never ship: tools/mapmaking/skill/shots/a.png (%s)' % smoke_release.refused('tools/mapmaking/skill/shots/a.png')]))
             # a zip made for another version: its folder isn't the version's
             self.assertIn('missing: VERSION.txt', smoke_release.check_zip(make('9.9.8', good), '9.9.9', repo)[0])
+
+
+def names_of(paths):
+    return {p.relative_to(make_release.TOOLS).as_posix() for p in paths}
+
+
+def git(root, *args):
+    subprocess.run(['git', *args], cwd=root, check=True, capture_output=True)
+
+
+class MapMakerShips(unittest.TestCase):
+    """The map maker and the shape tools in the release: their modules, data, launcher, browser driver and notices."""
+
+    def test_the_command_families_ship_and_a_missing_one_stops_the_release(self):
+        # the command imports its families by name (importlib), which reading imports doesn't find
+        sys.path.insert(0, str(make_release.TOOLS))
+        import paths
+        paths.use('mapmaking', 'viewer')
+        import mapmaker
+        names = names_of(make_release.modules())
+        self.assertEqual([n for n in mapmaker.FAMILIES if 'mapmaking/%s.py' % n not in names], [])
+        self.assertEqual([p.stem for p in make_release.families()], list(mapmaker.FAMILIES))
+        with tempfile.TemporaryDirectory() as folder:
+            command = Path(folder) / 'mapmaker.py'
+            (Path(folder) / 'one.py').write_text('x = 1\n', encoding='utf-8')
+            command.write_text("FAMILIES = ('one', 'gone')\n", encoding='utf-8')
+            with self.assertRaises(SystemExit) as stop:
+                make_release.families(command)
+            self.assertIn('gone', str(stop.exception))
+            command.write_text("FAMILIES = ()\n", encoding='utf-8')
+            with self.assertRaises(SystemExit):
+                make_release.families(command)
+
+    def test_every_module_of_the_map_maker_ships(self):
+        # a module of the command that nothing ships (a family not in FAMILIES) would be missing from the release
+        names = names_of(make_release.modules())
+        here = sorted('mapmaking/%s' % p.name for p in (make_release.TOOLS / 'mapmaking').glob('*.py'))
+        self.assertEqual([n for n in here if n not in names], [], 'not shipped: a module of the map maker ships when '
+                         'it is a family in mapmaker.FAMILIES or a shipped module imports it')
+
+    def test_the_shape_tools_ship_whole(self):
+        # their 14 modules: the three run by path (check, kit, kit_land), the making libraries a generator imports
+        # (make, fit, land) and what those import
+        names = names_of(make_release.modules())
+        shapes = ('bands', 'belong', 'check', 'fit', 'geometry', 'ground_checks', 'kit', 'kit_family', 'kit_land', 'land',
+                  'make', 'play_checks', 'sheets', 'texture_checks')
+        self.assertEqual([s for s in shapes if 'shapes/%s.py' % s not in names], [])
+        self.assertEqual(sorted(p.stem for p in (make_release.TOOLS / 'shapes').glob('*.py')), sorted(shapes))
+        self.assertIn('shapes', make_release.FOLDERS)
+        self.assertIn('mapmaking', make_release.FOLDERS)
+
+    def test_an_import_of_mark_shots_takes_it_into_the_release(self):
+        # the pictures module draws its marks with the viewer's mark_shots: reading imports takes it in by itself
+        with tempfile.TemporaryDirectory() as folder:
+            entry = Path(folder) / 'pictures_probe.py'
+            entry.write_text('def shoot():\n    import mark_shots\n', encoding='utf-8')
+            saved = make_release.ENTRIES
+            make_release.ENTRIES = (str(entry),)
+            try:
+                names = names_of(p for p in make_release.modules() if p != entry)
+            finally:
+                make_release.ENTRIES = saved
+        self.assertIn('viewer/mark_shots.py', names)
+
+    def test_mark_shots_ships_once_the_pictures_module_imports_it(self):
+        pictures = make_release.TOOLS / 'mapmaking' / 'map_pictures.py'
+        if not pictures.is_file():
+            self.skipTest('tools/mapmaking/map_pictures.py is not there yet')
+        imports = {a.name for n in ast.walk(ast.parse(pictures.read_text(encoding='utf-8'))) if isinstance(n, ast.Import)
+                   for a in n.names} | {n.module for n in ast.walk(ast.parse(pictures.read_text(encoding='utf-8')))
+                                       if isinstance(n, ast.ImportFrom) and n.module}
+        if 'mark_shots' not in imports:
+            self.skipTest('map_pictures.py does not import mark_shots')
+        names = names_of(make_release.modules())
+        self.assertTrue('mapmaking/map_pictures.py' in names, 'map_pictures.py ships only once a command family imports '
+                        'it, or it is a family in mapmaker.FAMILIES')
+        self.assertTrue('viewer/mark_shots.py' in names, 'mark_shots.py is not in the release')
+
+    def test_examples_and_data_stay_out_of_the_import_graph(self):
+        names = names_of(make_release.modules())
+        self.assertEqual([n for n in names if n.startswith(('mapmaking/examples/', 'mapmaking/skill/', 'mapmaking/templates/'))], [])
+        # the structure test refuses a shipped module that imports an example
+        structure = json.loads((make_release.REPO / 'tools/repo/structure.json').read_text(encoding='utf-8'))
+        self.assertIn('tools/mapmaking/examples/*', [p for ps in structure['not shipped'].values() for p in ps])
+        self.assertFalse([p for ps in structure['not shipped'].values() for p in ps if p.startswith('tools/shapes/')])
+        # and nothing compiled is written into the data folders, which a workspace copies as they are
+        pattern = re.compile(make_release.not_compiled())
+        for path in (r'C:\x\tools\mapmaking\skill\a.py', r'C:\x\tools\mapmaking\templates\b.py', 'C:/x/tools/mapmaking/examples/y/g.py'):
+            self.assertTrue(pattern.search(path), path)
+        for path in (r'C:\x\tools\mapmaking\mapmaker.py', r'C:\x\tools\shapes\make.py', r'C:\x\python\Lib\site-packages\skill\a.py'):
+            self.assertFalse(pattern.search(path), path)
+
+    def test_the_data_is_what_git_tracks_and_examples_only_as_listed(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            base = root / 'tools' / 'mapmaking'
+            files = {'skill/SKILL.md': 'x', 'skill/references/a.md': 'a', 'templates/AGENTS.md': 'g',
+                     'examples/yard/generator.py': 'def generate(ctx): pass\n', 'examples/yard/yard_parts.py': 'p = 1\n',
+                     'examples/other/generator.py': 'o = 1\n'}
+            for rel, text in files.items():
+                (base / rel).parent.mkdir(parents=True, exist_ok=True)
+                (base / rel).write_text(text, encoding='utf-8')
+            git(root, 'init', '-q')
+            git(root, 'add', '.')
+            (base / 'skill' / 'scratch.md').write_text('not tracked', encoding='utf-8')
+            (base / 'examples' / 'yard' / 'notes.txt').write_text('not tracked', encoding='utf-8')
+            rel = lambda ps: sorted(p.relative_to(base).as_posix() for p in ps)  # noqa: E731
+            # no list: no example ships; an untracked file never does
+            self.assertEqual(rel(make_release.data_files(root)), ['skill/SKILL.md', 'skill/references/a.md', 'templates/AGENTS.md'])
+            listed = base / 'examples' / make_release.EXAMPLES_LIST
+            listed.write_text('# the examples that ship\nyard   # the tutorial\n', encoding='utf-8')
+            self.assertNotIn('examples/yard/generator.py', rel(make_release.data_files(root)))     # (the list is untracked)
+            git(root, 'add', str(listed))
+            self.assertEqual(rel(make_release.data_files(root)), [
+                'examples/EXAMPLES.txt', 'examples/yard/generator.py', 'examples/yard/yard_parts.py',
+                'skill/SKILL.md', 'skill/references/a.md', 'templates/AGENTS.md'])
+            # a path that leaves the examples, or names nothing Git tracks, stops the release
+            for wrong in ('../skill', 'missing'):
+                listed.write_text(wrong + '\n', encoding='utf-8')
+                with self.assertRaises(SystemExit):
+                    make_release.data_files(root)
+        # in this checkout: the skill and the templates, nothing from elsewhere
+        data = names_of(make_release.data_files())
+        self.assertIn('mapmaking/skill/SKILL.md', data)
+        self.assertTrue({'mapmaking/templates/%s' % n for n in ('AGENTS.md', 'CLAUDE.md', 'LESSONS.md', 'README.md')} <= data)
+        self.assertEqual([n for n in data if not n.startswith(('mapmaking/skill/', 'mapmaking/templates/', 'mapmaking/examples/'))], [])
+
+    def test_the_staged_tools_hold_what_ships_and_nothing_refused(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            stage = Path(tmp) / 'stage'
+            files = make_release.copy_tools(stage)
+            expected = {p.relative_to(make_release.REPO).as_posix() for p in files}
+            self.assertEqual(make_release.staged_problems(stage, expected), [])
+            for needed in ('mapmaking/mapmaker.py', 'mapmaking/map_generator.py', 'mapmaking/skill/SKILL.md',
+                           'mapmaking/templates/AGENTS.md', 'shapes/make.py', 'shapes/fit.py', 'shapes/land.py',
+                           'shapes/check.py', 'shapes/kit.py', 'shapes/kit_land.py', 'upk/kismet_links.py',
+                           'bake/looks/bands.json', 'bake/looks/walls.json', 'viewer/requirements.txt'):
+                self.assertTrue((stage / 'tools' / needed).is_file(), needed)
+            # what must never ship, planted: each is named
+            planted = {'tools/viewer/stray.py': 'not named by any list here',
+                       'tools/mapmaking/skill/shots/check.png': 'shots folder',
+                       'tools/mapmaking/templates/.mapmaker/workspace.json': '.mapmaker folder',
+                       'tools/bake/looks/URB_Bar.upk': 'game package',
+                       'private/plan.md': 'private folder',
+                       'tools/mapmaking/maps/yard/base.json': 'maps folder',
+                       'tools/viewer/__pycache__/viewer.cpython-312.pyc': None}
+            for rel in planted:
+                (stage / rel).parent.mkdir(parents=True, exist_ok=True)
+                (stage / rel).write_bytes(b'x')
+            problems = make_release.staged_problems(stage, expected)
+            for rel, words in planted.items():
+                said = [p for p in problems if rel in p]
+                if words is None:
+                    self.assertEqual(said, [], rel)          # a compiled module is the release's own
+                else:
+                    self.assertTrue(any(words in p for p in said), (rel, said))
+        self.assertIsNone(make_release.refused('tools/viewer/web/prefabs.js'))
+        self.assertIsNone(make_release.refused('tools/mapmaking/skill/references/missions.md'))
+        self.assertIsNotNone(make_release.refused('tools/upk/x/Lighting_1.tfc'))
+
+    def test_the_band_catalogue_ships_as_names_and_numbers(self):
+        # the shape tools' band catalogue is the same kind of table as the looks' catalogues the release has shipped:
+        # names of the game's pieces and maps, and numbers measured on them; no encoded bytes of a game file
+        self.assertIn('bake/looks/bands.json', make_release.EXTRAS)
+        sys.path.insert(0, str(make_release.TOOLS))
+        import paths
+        paths.use('shapes', 'bake', 'viewer', 'upk')
+        import bands
+        self.assertEqual(bands.CATALOGUE.relative_to(make_release.TOOLS).as_posix(), 'bake/looks/bands.json')
+        encoded = re.compile(r'^[A-Za-z0-9+/=]{120,}$')
+        for name in ('bands', 'walls', 'slabs', 'ground', 'paint'):
+            with self.subTest(catalogue=name):
+                self.assertIn('bake/looks/%s.json' % name, make_release.EXTRAS)
+                data = json.loads((make_release.TOOLS / 'bake' / 'looks' / ('%s.json' % name)).read_text(encoding='utf-8'))
+                leaves = []
+
+                def walk(value):
+                    if isinstance(value, dict):
+                        for v in value.values(): walk(v)
+                    elif isinstance(value, list):
+                        for v in value: walk(v)
+                    else:
+                        leaves.append(value)
+                walk(data)
+                self.assertTrue(all(v is None or isinstance(v, (str, int, float, bool)) for v in leaves))
+                self.assertEqual([v[:40] for v in leaves if isinstance(v, str) and encoded.match(v)], [])
+                self.assertEqual([v[:40] for v in leaves if isinstance(v, str) and len(v) > 3000], [])
+
+    def test_the_browser_driver_is_the_releases_own_requirement(self):
+        def pins(path):
+            out = {}
+            for line in path.read_text(encoding='utf-8').splitlines():
+                line = line.split('#', 1)[0].strip()
+                if line and not line.startswith('-'):
+                    name, _, version = line.partition('==')
+                    out[name.strip().lower().replace('_', '-')] = version.strip()
+            return out
+        release = pins(make_release.TOOLS / 'viewer' / 'requirements.txt')
+        self.assertEqual(release.get('playwright'), '1.64.1')
+        for name in ('greenlet', 'pyee', 'typing-extensions'):
+            self.assertRegex(release.get(name) or '', r'^\d+(\.\d+)+$', name)
+        self.assertTrue(all(release.values()), release)     # every package pinned exactly
+        dev = make_release.TOOLS / 'requirements-dev.txt'
+        self.assertIn('-r viewer/requirements.txt', dev.read_text(encoding='utf-8').splitlines())
+        self.assertEqual(set(pins(dev)) & set(release), set())      # pinned once, in the release's file
+
+    def test_the_notices_take_the_licences_inside_a_package(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            site = Path(tmp)
+            info = site / 'driverpkg-1.0.dist-info'
+            info.mkdir()
+            (info / 'METADATA').write_text('Name: driverpkg\nVersion: 1.0\nLicense: Apache-2.0\n', encoding='utf-8')
+            (info / 'LICENSE').write_text('the wheel licence', encoding='utf-8')
+            inside = {'driverpkg/driver/LICENSE': 'node licence', 'driverpkg/driver/package/NOTICE': 'notice text',
+                      'driverpkg/driver/package/ThirdPartyNotices.txt': 'third parties',
+                      'driverpkg/driver/package/lib/bundle.js.LICENSE': 'bundle licence',
+                      'driverpkg/driver/package/lib/bundle.js': 'code', 'driverpkg/licence_check.py': 'code',
+                      'driverpkg/vendored/COPYING_LIB.txt': 'copying'}
+            for rel, text in inside.items():
+                (site / rel).parent.mkdir(parents=True, exist_ok=True)
+                (site / rel).write_text(text, encoding='utf-8')
+            (info / 'RECORD').write_text('\n'.join('%s,sha256=x,1' % r for r in list(inside) + ['driverpkg-1.0.dist-info/LICENSE',
+                                                                                              '../../bin/tool.exe']) + '\n', encoding='utf-8')
+            self.assertEqual(make_release.nested_licences(site, info), [
+                'driverpkg/driver/LICENSE', 'driverpkg/driver/package/NOTICE', 'driverpkg/driver/package/ThirdPartyNotices.txt',
+                'driverpkg/driver/package/lib/bundle.js.LICENSE', 'driverpkg/vendored/COPYING_LIB.txt'])
+            (title, text), = make_release.package_notices(site)
+            self.assertEqual(title, 'driverpkg 1.0 - Apache-2.0 (PyPI)')
+            for words in ('the wheel licence', 'node licence', 'notice text', 'third parties', 'bundle licence', 'copying',
+                          '[driverpkg/driver/package/ThirdPartyNotices.txt]'):
+                self.assertIn(words, text)
+            self.assertNotIn('code', text)
+
+    def test_the_notices_find_the_browser_drivers_own_licences(self):
+        # on Playwright's own wheel as installed here (tools/viewer/requirements.txt): the driver's Node.js licence and
+        # its package's NOTICE and ThirdPartyNotices.txt are inside the package, not in its .dist-info
+        try:
+            from importlib import metadata
+            dist = metadata.distribution('playwright')
+        except Exception:   # noqa: BLE001 (not installed)
+            self.skipTest('Playwright is not installed here (python -m pip install -r tools/viewer/requirements.txt)')
+        site = Path(dist.locate_file(''))
+        info = next(site.glob('playwright-%s.dist-info' % dist.version))
+        found = make_release.nested_licences(site, info)
+        for needed in ('playwright/driver/LICENSE', 'playwright/driver/package/NOTICE',
+                       'playwright/driver/package/ThirdPartyNotices.txt', 'playwright/driver/package/LICENSE'):
+            self.assertIn(needed, found)
+
+    def test_the_browser_probe_stops_the_release_only_for_what_it_ships(self):
+        ok = dict(ok=True, code='browser', detail='Edge 140, WebGL2')
+        self.assertEqual(make_release.browser_verdict(ok, Path('msedge.exe'))[0], False)
+        stop, words = make_release.browser_verdict(dict(ok=False, code='no-driver', detail='No module named playwright'), Path('msedge.exe'))
+        self.assertTrue(stop)
+        self.assertIn('driver', words)
+        # Edge absent from the computer that makes the release: a note, saying what was not proved
+        stop, words = make_release.browser_verdict(dict(ok=False, code='no-browser', detail='not found'), None)
+        self.assertFalse(stop)
+        self.assertTrue(words.startswith('note: Microsoft Edge is not installed'))
+        for code in ('no-browser', 'no-webgl2'):
+            self.assertTrue(make_release.browser_verdict(dict(ok=False, code=code, detail='x'), Path('msedge.exe'))[0], code)
+        self.assertEqual(make_release.staged_env({'PYTHONPATH': 'a', 'PythonHome': 'b', 'PATH': 'p', 'ISCC': 'i'}),
+                         {'PATH': 'p', 'ISCC': 'i'})
+
+
+@unittest.skipUnless(sys.platform == 'win32', 'the launcher is a Windows command file')
+class MapMakerLauncher(unittest.TestCase):
+    """The release's mapmaker.cmd as staged, run by the release's own embeddable Python (the copy make_release.py
+    keeps in dist/.downloads), in a folder whose path holds spaces and a letter outside ASCII, with a stand-in
+    mapmaker.py that says what it was given."""
+    STAND_IN = ('import json, os, sys\n'
+                'print(json.dumps(dict(args=sys.argv[1:], cwd=os.getcwd(), exe=sys.executable)))\n'
+                'sys.exit(int(sys.argv[1][5:]) if sys.argv[1:] and sys.argv[1].startswith("exit=") else 0)\n')
+
+    def setUp(self):
+        embed = make_release.REPO / 'dist' / '.downloads' / make_release.PYTHON_ZIP.rsplit('/', 1)[1]
+        if not embed.is_file():
+            self.skipTest('no embeddable Python in dist/.downloads (make_release.py downloads it on its first run)')
+        self.tmp = tempfile.TemporaryDirectory()
+        self.app = Path(self.tmp.name) / 'XCOM Map Workshop \u00e9'
+        zipfile.ZipFile(embed).extractall(self.app / 'python')
+        (self.app / 'mapmaker.cmd').write_bytes(make_release.template_bytes(RELEASE / 'mapmaker.cmd'))
+        (self.app / 'tools' / 'mapmaking').mkdir(parents=True)
+        (self.app / 'tools' / 'mapmaking' / 'mapmaker.py').write_text(self.STAND_IN, encoding='utf-8')
+        self.caller = Path(self.tmp.name) / 'caller folder \u00fc'
+        self.caller.mkdir()
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def run_launcher(self, *args):
+        import smoke_release
+        env = {k: v for k, v in os.environ.items() if not k.upper().startswith('PYTHON')}
+        return subprocess.run(smoke_release.cmd_line(self.app / 'mapmaker.cmd', args), cwd=str(self.caller), env=env,
+                              capture_output=True)
+
+    def test_arguments_folder_and_status_pass_through(self):
+        done = self.run_launcher('init', str(self.caller / 'a workspace \u00e9'), '--game', 'the game folder', '--json')
+        self.assertEqual(done.returncode, 0, done.stderr)
+        said = json.loads(done.stdout.decode('ascii'))
+        self.assertEqual(said['args'], ['init', str(self.caller / 'a workspace \u00e9'), '--game', 'the game folder', '--json'])
+        self.assertEqual(Path(said['cwd']), self.caller)                    # the caller's folder, not the launcher's
+        self.assertEqual(Path(said['exe']), self.app / 'python' / 'python.exe')
+        for code in (2, 4, 0):
+            self.assertEqual(self.run_launcher('exit=%d' % code).returncode, code)
+
+    def test_a_missing_python_is_said_with_status_4(self):
+        shutil.rmtree(self.app / 'python')
+        done = self.run_launcher('doctor')
+        self.assertEqual(done.returncode, 4)
+        self.assertIn(b"The editor's Python is missing", done.stderr)
+        self.assertEqual(done.stdout, b'')
 
 
 if __name__ == '__main__': unittest.main()

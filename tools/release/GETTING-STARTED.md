@@ -204,6 +204,44 @@ New in 0.5.0:
 - **Warnings, not refusals:** the Build now warns about most things that may behave oddly in the game and builds
   the map all the same. A ladder that isn't expected to climb no longer stops a build.
 
+## Making a map with an AI agent
+
+An AI coding agent (Codex, Claude Code) can make a map for you from a few lines of description, with the editor's
+own tools. It works in a folder of its own, a workspace, and shows you pictures and a report. It saves a project into
+your editor only when you tell it to.
+
+1. Make a workspace: in the editor's folder run `mapmaker.cmd init "<a new folder>"`. The folder gets the
+   instructions the agent reads, the `map-making` skill and a `mapmaker.cmd` of its own.
+2. Open your agent in that folder and describe the place and the mission, for example:
+
+   > Make a small freight yard at dusk with a workshop and a loading apron.
+   > Give the squad a sheltered route through the building and a faster exposed route outside.
+   > Show me the view from the landing and both approaches before you publish anything.
+
+3. The agent chooses a base map, writes a generator, checks the result and builds it, all inside the workspace and
+   on a test server of the workspace's own. Your editor, projects, prefabs and game are not touched.
+4. When you say so, it saves the project into your editor (`publish`). Open it there, edit it, build it and play it
+   as any project. For a later change, ask the agent again: it reads your saved project first and changes only what
+   you asked for, keeping your edits. If you saved in between, it stops and reads again.
+
+What to know:
+
+- **What it can't do.** It doesn't start the game: you play the map and say what you saw. A check in the workspace
+  is not a check in the game, and its report says which checks ran.
+- **A generator is a Python script** the agent writes and the map maker runs on your computer, as any script you
+  run. It lives in the workspace (`maps/<name>/generator.py`), where you can read it.
+- **Pictures and the steps the editor's page does** (clearing a map, pasting a prefab) need Microsoft Edge.
+  `mapmaker.cmd doctor` in the workspace says what is missing.
+- **After an upgrade** of the editor, run `mapmaker.cmd skill update` in the workspace to see what would change in
+  the instructions and the skill, and again with `--apply`. `LESSONS.md` and everything under `maps` are yours and
+  are never changed.
+- **If the editor was moved**, run the new editor's `mapmaker.cmd init "<the workspace>"` once.
+- **If something stops half way** (the computer restarts, a build fails), nothing of yours is lost: the workspace
+  keeps every run in `maps/<name>/runs`, and `mapmaker.cmd server status` and `server stop` deal with a test server
+  left running.
+- **If the agent doesn't find the skill**, tell it: "Read AGENTS.md in this folder and follow the map-making skill
+  it names."
+
 ## Using prefabs
 
 Open **Add a piece → Prefabs → New** for a blank prefab workspace, or save a selection from a map. Prefabs can
@@ -382,5 +420,5 @@ The log itself is kept in `Documents\XCOM Map Workshop\logs`, one file per start
 
 ## Licence
 
-The editor is under the MIT licence (`LICENSE.txt`). It bundles Python, numpy, SciPy, Pillow, embreex and three.js,
-each under its own licence (`THIRD-PARTY-NOTICES.txt`). It contains nothing from the game: it reads your own install.
+The editor is under the MIT licence (`LICENSE.txt`). It bundles Python, numpy, SciPy, Pillow, embreex, Playwright
+(with its Node.js driver, greenlet, pyee and typing_extensions) and three.js, each under its own licence (`THIRD-PARTY-NOTICES.txt`). It contains nothing from the game: it reads your own install.

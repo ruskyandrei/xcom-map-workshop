@@ -41,8 +41,8 @@
       "*/test_*.py",
       "test_*.py"
     ],
-    "an agent's tool": [
-      "tools/shapes/*"
+    "an example": [
+      "tools/mapmaking/examples/*"
     ],
     "the lab": [
       "tools/bake/*_fixture.py",
@@ -56,6 +56,7 @@
   "page cycles": [],
   "path changes": {
     "tools/bake/looks.py::measurer": "puts its own folder on the path, if it is not there, before importing a look's measurer by name (importlib), for a look the catalogue does not hold",
+    "tools/mapmaking/map_generator.py::load": "puts the user's generator's own folder first on the path, in the generator's own process, so the generator can import the helpers beside it: the release's embedded Python adds no script folder by itself",
     "tools/paths.py::use": "paths.use() itself: the one function made to put a tool folder on the path, once"
   },
   "shipped imports": {}
