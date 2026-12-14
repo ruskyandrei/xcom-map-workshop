@@ -215,3 +215,231 @@ def package_of(run, builds=None):
                    'run found about it is stale' % (build['variant'], run.name), code='stale-build',
                    next='mapmaker build %s%s, then the checks again' % (run.map.key, ' --quick' if build['mode'] == 'quick' else ''))
     return folder, manifest
+
+
+# ---- compile and build: the saved project, exactly --------------------------------------------------------------------
+
+def saved_file(ws, client, project_id):
+    """The saved project as the server keeps it: (the document read from the file's own bytes, the bytes). A build
+    captures these bytes, so they are what a run is about, not a document read back and written again."""
+    listed = next((p for p in client.get('/projects.json').get('projects') or [] if p.get('id') == project_id), None)
+    if listed is None or not listed.get('file'):
+        raise Stop(UNAVAILABLE, 'the workspace\'s server has no project %s' % project_id)
+    data = (ws.projects / listed['file']).read_bytes()
+    return json.loads(data.decode('utf-8')), data
+
+
+def run_for(folder, document, data):
+    """The newest run when it is about this very saved file, else a new run that keeps it."""
+    digest = sha256(data)
+    try:
+        run = folder.run()
+        if (run.record.get('project') or {}).get('sha256') == digest: return run
+    except Stop:
+        pass
+    return folder.new_run().keep_project(document, data)
+
+
+def compile_saved(ws, key, client):
+    """`mapmaker compile`: the saved project compiled by the editor's own compiler, with the same export, game and
+    library a Build takes. The report is kept with the run; an error fails the command."""
+    import compiler
+    import settings as editor_settings
+    from command_results import Result
+    import game_scene
+    folder = map_of(ws, key)
+    document, data = saved_file(ws, client, folder.record()['id'])
+    run = run_for(folder, document, data)
+    result = Result('compile', key)
+    result.revision, result.run = document.get('revision'), run.name
+    scene = game_scene.scene_of(ws, document)
+    game, note = editor_settings.game_install(ws.settings())
+    if game is None:
+        raise Stop(UNAVAILABLE, 'the game install: %s' % note, code='no-game')
+    spec, report = compiler.compile_project(document, scene.s, [], compiler.Library(ws.cache, game, ws.imported), [])
+    report['export'] = str(scene.path)
+    kept = run.keep_json('compile-report.json', report)
+    for level, items in (('error', report.get('errors') or []), ('warning', report.get('warnings') or [])):
+        for item in items:
+            result.find(level, item.get('code') or level, item.get('message') or '',
+                        item.get('entity') or item.get('target') or item.get('record'))
+    for item in report.get('leftOut') or []:
+        result.warn(item.get('code') or 'left-out', 'left out of the build: %s' % item.get('message'), item.get('entity') or item.get('target'))
+    notes = {}
+    for item in report.get('notes') or []:
+        notes[item.get('code')] = notes.get(item.get('code'), 0) + 1
+    counts = report.get('counts') or {}
+    run.record['compile'] = dict(report=kept.name, errors=len(report.get('errors') or []), warnings=len(report.get('warnings') or []),
+                                 compiled=spec is not None, at=now())
+    run.save()
+    result.data.update(counts=counts, notes=notes)
+    result.keep(kept, 'the compile report')
+    result.summary = ('Compiled: %s added, %s moved, %s deleted; %d note(s).' % (counts.get('added'), counts.get('moved'), counts.get('deleted'),
+                                                                               sum(notes.values()))
+                      if spec is not None else 'Not compiled: its errors stop a Build.')
+    if spec is not None: result.next = 'mapmaker build %s --quick' % key
+    return result
+
+
+def build_saved(ws, key, client, quick=True, wait=None):
+    """`mapmaker build`: a quick Build through the project's own Build route, or a baked one through the build queue.
+    It waits for the build (always a bounded wait), then reads the package under its guard and records it on the run
+    only when it is that very attempt's, of that revision and those bytes."""
+    from command_results import FAILED, Result, progress
+    from editor_client import EditorError
+    import uuid
+    folder = map_of(ws, key)
+    project_id = folder.record()['id']
+    document, data = saved_file(ws, client, project_id)
+    run = run_for(folder, document, data)
+    result = Result('build', key)
+    result.revision, result.run = document.get('revision'), run.name
+    wait = wait or (1800 if quick else 4 * 3600)
+    seen = [0]
+
+    def lines(job):
+        for line in (job.get('lines') or [])[seen[0] - len(job.get('lines') or []):] if seen[0] else (job.get('lines') or [])[-3:]:
+            progress('  ' + str(line)[:200])
+        seen[0] = 1
+    if quick:
+        try:
+            started = client.post('/projects/%s/build' % project_id, {'quick': True})
+        except EditorError as error:
+            if error.conflict:
+                raise Stop(CONFLICT, 'not built: %s' % error.message, next='wait for the build that is running, then build again')
+            raise
+        attempt = (started.get('job') or {}).get('attempt')
+        progress('a quick build of revision %s started' % document.get('revision'))
+
+        def done(answer):
+            job = answer.get('job') or {}
+            if job.get('attempt') != attempt:
+                raise Stop(CONFLICT, 'another build of the project took this one\'s place', next='mapmaker build %s --quick' % key)
+            return job.get('state') != 'running' and job
+        try:
+            job, _ = client.follow('/projects/%s/build.json' % project_id, done, wait, every=2,
+                                   progress=lambda a: (a.get('job') or {}).get('stage') and progress('  %s' % a['job']['stage']))
+        except TimeoutError:
+            raise Stop(FAILED, 'the build did not end in %d seconds; it may still be running' % wait,
+                       next='mapmaker server status, then mapmaker build %s --quick again once it has ended' % key)
+        state, error, revision = job.get('state'), job.get('error'), job.get('revision')
+        tail = job.get('lines') or []
+    else:
+        view = client.get('/manager/queue.json')
+        if not view.get('available', True):
+            raise Stop(UNAVAILABLE, 'the build queue: %s' % (view.get('reason') or view.get('error') or 'unavailable'))
+        if view.get('state') == 'stopped':
+            raise Stop(CONFLICT, 'the workspace\'s build queue is stopped (%s)' % (view.get('notice') or view.get('fault') or 'it needs attention'),
+                       next='open the server\'s page (mapmaker server start) and resume or clear the queue in the project manager')
+        request = dict(projects=[project_id], queueId=view.get('queueId'), expectedRevision=view.get('revision'), requestId=str(uuid.uuid4()))
+        try:
+            client.post('/manager/queue', request)
+        except EditorError as error:
+            if error.unanswered:
+                # the answer was lost, not the request: the same request again is taken once
+                client.post('/manager/queue', request)
+            elif error.conflict:
+                raise Stop(CONFLICT, 'not queued: %s' % error.message, next='mapmaker build %s again' % key)
+            else:
+                raise
+        progress('a full build of revision %s is queued (the lighting bake takes minutes to an hour)' % document.get('revision'))
+
+        def done(answer):
+            row = next((i for i in answer.get('items') or [] if i.get('project') == project_id), None)
+            if row is None:
+                raise Stop(CONFLICT, 'the project left the build queue before it was built', next='mapmaker build %s' % key)
+            if answer.get('state') == 'stopped' and row.get('state') in ('waiting', 'starting'):
+                raise Stop(CONFLICT, 'the build queue stopped before this build (%s)' % (answer.get('notice') or answer.get('fault') or ''),
+                           next='resume the queue in the project manager of the server\'s page')
+            return row.get('state') in ('built', 'failed') and row
+        try:
+            row, _ = client.follow('/manager/queue.json', done, wait, every=5)
+        except TimeoutError:
+            raise Stop(FAILED, 'the build did not end in %d seconds; it may still be running' % wait,
+                       next='mapmaker server status; build again once the queue has ended')
+        state, error, revision, attempt = row.get('state'), row.get('error'), row.get('revision'), row.get('attempt')
+        tail = []
+    if state != 'built':
+        log = run.path('build-failed.txt')
+        log.write_text('\n'.join(str(l) for l in tail) + '\n', encoding='utf-8', newline='\n')
+        result.keep(log, 'what the build printed last')
+        raise Stop(FAILED, 'the %s build %s: %s' % ('quick' if quick else 'full', state, error or (tail[-1] if tail else 'no reason given')),
+                   next='mapmaker compile %s shows a project\'s own errors' % key)
+    variant = (document.get('output') or {}).get('shipAs')
+    manifest, files, package = read_package(ws.builds, variant)
+    project = manifest.get('project') or {}
+    if (manifest.get('attempt') != attempt or project.get('id') != project_id or project.get('revision') != document.get('revision')
+            or revision != document.get('revision') or bool(manifest.get('quick')) != bool(quick)):
+        raise Stop(CONFLICT, 'the package in the builds folder is not this build\'s (attempt %s of revision %s; the package is '
+                   'attempt %s of revision %s): the project was saved or built again meanwhile' % (
+                       attempt, document.get('revision'), manifest.get('attempt'), project.get('revision')),
+                   code='stale-build', next='mapmaker build %s%s' % (key, ' --quick' if quick else ''))
+    run.record['build'] = build_record(manifest, files, package, sha256(data))
+    kept = run.keep_json('manifest.json', manifest)
+    run.save()
+    result.data.update(mode=run.record['build']['mode'], attempt=attempt, variant=variant, folder=str(package),
+                       megabytes=round(sum(f.stat().st_size for f in package.rglob('*') if f.is_file()) / 1e6, 1))
+    for item in manifest.get('leftOut') or []:
+        result.warn(item.get('code') or 'left-out', 'left out of the build: %s' % item.get('message'), item.get('actor'))
+    result.keep(kept, 'the package\'s manifest')
+    result.summary = 'A %s build of revision %s: %s, %.1f MB%s.' % (
+        'quick' if quick else 'full (lit)', document.get('revision'), variant, result.data['megabytes'],
+        ' (unlit: its lighting is the base map\'s; a full build bakes its own)' if quick else '')
+    result.next = 'mapmaker check build %s, then mapmaker check cover %s' % (key, key)
+    return result
+
+
+def run_compile(args):
+    import workspace
+    import workspace_server
+    ws = workspace.current(args)
+    with workspace_server.session(ws, timeout=600) as client:
+        return compile_saved(ws, args.key, client)
+
+
+def run_build(args):
+    import workspace
+    import workspace_server
+    ws = workspace.current(args)
+    with workspace_server.session(ws, timeout=600) as client:
+        return build_saved(ws, args.key, client, quick=args.quick, wait=args.wait)
+
+
+def run_runs(args):
+    import workspace
+    from command_results import Result
+    ws = workspace.current(args)
+    folder = map_of(ws, args.key)
+    result = Result('runs', args.key)
+    rows = []
+    for path in sorted(folder.runs.glob('*/run.json'), reverse=True)[:args.limit]:
+        record = read_json(path)
+        project, build = record.get('project') or {}, record.get('build') or {}
+        rows.append(dict(run=record.get('run'), revision=project.get('revision'), compile=(record.get('compile') or {}).get('errors'),
+                         build=build.get('mode'), checks={k: v.get('status') for k, v in (record.get('checks') or {}).items()}))
+    result.data['runs'] = rows
+    result.summary = '\n'.join('%-18s revision %-4s %-22s %-12s %s' % (
+        r['run'], r['revision'], 'compiled, %d error(s)' % r['compile'] if r['compile'] is not None else 'not compiled',
+        (r['build'] + ' build') if r['build'] else 'no build', ', '.join('%s: %s' % kv for kv in r['checks'].items()))
+        for r in rows) or 'No runs yet.'
+    return result
+
+
+def add_commands(commands):
+    p = commands.leaf('compile', run_compile, 'Compile the saved project with the editor\'s compiler and keep the report',
+                      description='Compile the project as it is saved on the workspace\'s server now (after any pasted prefabs), with '
+                      'the same export, game and piece library a Build takes. Errors stop a Build; warnings say what the game '
+                      'may show or play wrong and are resolved or explained.')
+    p.add_argument('key', help='the map\'s key')
+    p = commands.leaf('build', run_build, 'Build the saved project in the workspace: quick, or full with its lighting baked',
+                      description='Build the saved project into the workspace\'s own builds folder and wait for it. --quick makes '
+                      'the edit without baking its lighting (a minute or two): enough for the build, cover and play checks. '
+                      'Without it the build queue makes a full build with the lighting baked (minutes to an hour): what '
+                      'the final pictures and a game check need. The package is recorded on the run only when it is '
+                      'proven to be that build\'s.')
+    p.add_argument('key', help='the map\'s key')
+    p.add_argument('--quick', action='store_true', help='without baking the lighting')
+    p.add_argument('--wait', type=int, metavar='<seconds>', help='how long to wait for it (default: 1800 quick, 14400 full)')
+    p = commands.leaf('runs', run_runs, 'List a map\'s runs: what each compiled, built and checked')
+    p.add_argument('key', help='the map\'s key')
+    p.add_argument('--limit', type=int, default=20)

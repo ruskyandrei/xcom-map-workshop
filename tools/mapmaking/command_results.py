@@ -134,3 +134,10 @@ class Result:
             out.append('%s: %s' % (e['what'], e['path']))
         if self.next: out.append('Next: %s' % self.next)
         return out
+
+
+def progress(text):
+    """A line of progress, on the error stream: the answer alone goes to standard output."""
+    import sys
+    sys.stderr.write(str(text).rstrip() + '\n')
+    sys.stderr.flush()

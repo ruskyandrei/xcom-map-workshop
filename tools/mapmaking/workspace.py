@@ -113,6 +113,18 @@ def find(start=None):
     return None
 
 
+def current(args=None):
+    """The workspace a command works in: its --workspace, else the one the current folder is in. Stop when there is
+    none."""
+    given = getattr(args, 'workspace', None)
+    ws = Workspace(given) if given is not None else find()
+    if ws is None or not ws.exists():
+        raise Stop(UNAVAILABLE, '%s is not in a workspace' % (given or Path.cwd()), code='no-workspace',
+                   next='mapmaker init <a new folder>, then run commands there (or pass --workspace <folder>)')
+    ws.load()
+    return ws
+
+
 # ---- what the editor manages in a workspace ------------------------------------------------------------------------
 
 def launcher_command(python=None, script=None):

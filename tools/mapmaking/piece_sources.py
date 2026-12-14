@@ -1,0 +1,327 @@
+"""The pieces a map copies from, resolved and measured (the agent map making plan, section 5.2).
+
+A generator names what it wants; this finds one placing of it in the game's maps to copy from (a *source*) and
+measures the box a copy of it takes:
+
+    crate = sources.name('CrateA')                              # a piece of the library, by its name
+    truck = sources.name('TruckA', prefer='URB_Trainyard')      # ... from that map where it has one
+    door = sources.actor('URB_Bar', 'XComLevelActor_158')       # one exact placing
+    kerb = sources.mesh('URB_Trainyard', '1_Curb')              # a placing of a mesh in a map
+    stack = sources.set('PalletStack', [('URB_Bar', 'XComLevelActor_3'), ...])   # several placings kept together
+    brick = sources.look('wall', 'warehouse brick')             # a look for a made wall, floor or ground
+
+A source's `box` is [x0, x1, y0, y1, z0, z1] about its first part's pivot, standing upright and unturned, measured by
+the editor's own prefab measure from the meshes the page draws (not from a mesh's rough bounds). Each source is kept
+in the map's sources.json with the package's SHA-256, the exporter's version and this tool's: an entry made from
+another package or by another version is resolved again. A piece that can't be found or measured is an error that
+names it; a similarly named one is never taken in its place.
+
+Resolution asks the workspace's server (its library exports a piece the first time it is asked for), so a generator
+can name any piece of any map of the install without preparing that map whole.
+"""
+import uuid
+
+import paths
+paths.use('viewer')
+
+from command_results import FAILED, UNAVAILABLE, USAGE, Result, Stop
+from editor_client import EditorError
+import game_scene
+import map_runs
+import workspace
+import workspace_server
+
+VERSION = 1             # raised when what a source records, or how it is measured, changes
+P = 'TheWorld.PersistentLevel.'
+LOOK_KINDS = {'wall': 'walls', 'slab': 'slabs', 'ground': 'ground'}
+
+
+def yaw(deg):
+    """Degrees as the game's turn units (65536 to the full turn), to the nearest unit."""
+    return int(round(deg * 65536 / 360))
+
+
+def part_of(o, package):
+    """What a copy needs of one placed object of a library record."""
+    return dict(actor=o['actor'], component=o['component'], cls=o.get('actorClass'), loc=list(o['location']),
+                rot=list(o['rotation']), scale=list(o.get('scale') or [1, 1, 1]), package=package,
+                prefab=o.get('prefab'), partner=o.get('partner'))
+
+
+def copy_records(parts, x, y, z, deg, name, pitch=0, roll=0):
+    """The added-piece records of one copy of a source: each part where it stands about the first part's pivot,
+    turned `deg` about the vertical. `name(base)` gives each record's actor name. The one rule a project's pieces and
+    a source's measure are both made by."""
+    import math
+    first = parts[0]
+    r = math.radians(deg - first['rot'][1] * 360 / 65536)
+    records, names = [], {}
+    for s in parts:
+        dx, dy, dz = (s['loc'][i] - first['loc'][i] for i in range(3))
+        ox, oy = dx * math.cos(r) - dy * math.sin(r), dx * math.sin(r) + dy * math.cos(r)
+        actor = name(s['actor'])
+        records.append((s, {'actor': actor,
+                            'from': {'package': s['package'], 'level': 'base', 'actor': s['actor']},
+                            'components': [s['component']],
+                            'location': [round(x + ox, 4), round(y + oy, 4), round(z + dz, 4)],
+                            'rotation': [yaw(pitch), yaw(deg) + (s['rot'][1] - first['rot'][1]), yaw(roll)],
+                            'prefab': None, 'partner': None}))
+        names[s['actor']] = actor
+    for s, record in records:                    # (a car's body names its glass)
+        if s.get('partner') in names: record['partner'] = names[s['partner']]
+    return [record for _, record in records]
+
+
+class Sources:
+    """A map's sources: kept in its sources.json, resolved through the workspace's server when not there."""
+
+    def __init__(self, path, client=None):
+        self.path, self.client = path, client
+        self.kept = {'version': VERSION, 'sources': {}, 'lighter': {}}
+        self.donors = self.entries = self.looks = None
+        self.used = set()
+        if path is not None and path.is_file():
+            kept = map_runs.read_json(path)
+            if kept.get('version') == VERSION: self.kept = kept
+
+    def save(self):
+        if self.path is not None: map_runs.write_json(self.path, self.kept)
+
+    # ---- the server's library --------------------------------------------------------------------------------------
+    def _server(self):
+        if self.client is None:
+            raise Stop(UNAVAILABLE, 'a piece is not resolved yet and no server is at hand to resolve it', code='no-server')
+        return self.client
+
+    def _index(self):
+        if self.entries is None:
+            index = game_scene.library_index(self._server())
+            self.entries = index['entries']
+            self.donors = {d['package'].lower(): d for d in index['donors']}
+        return self.entries
+
+    def _current(self, source):
+        """Whether a kept source is still good: made by this tool's version, from the package as the install has it."""
+        if source.get('tool') != VERSION: return False
+        if self.client is None: return True         # (offline: taken as kept; a build checks the packages again)
+        self._index()
+        return all((self.donors.get(package.lower()) or {}).get('sha256') == digest for package, digest in source['packages'].items())
+
+    # ---- resolving -------------------------------------------------------------------------------------------------
+    def _record(self, package, actor):
+        try:
+            return self._server().get('/library/piece.json', query={'package': package, 'level': 'base', 'actor': game_scene.short(actor)}, timeout=600)
+        except EditorError as error:
+            if error.unanswered: raise
+            raise Stop(FAILED, 'the piece %s:%s can\'t be read from the game\'s maps: %s' % (package, actor, error.message), code='no-piece')
+
+    def _made(self, name, kind, members, extra=None):
+        """A source from [(package, actor)]: every object of the first member's record (an assembly keeps its parts),
+        then the one object of each further member."""
+        parts, packages = [], {}
+        for k, (package, actor) in enumerate(members):
+            record = self._record(package, actor)
+            packages[record['source']['package']] = record['source']['sha256']
+            objects = record['objects'] if k == 0 and len(members) == 1 else [
+                o for o in record['objects'] if game_scene.short(o['actor']) == game_scene.short(actor)][:1]
+            if not objects:
+                raise Stop(FAILED, 'the piece %s:%s has no placed object in its record' % (package, actor), code='no-piece')
+            parts += [part_of(o, record['source']['package']) for o in objects]
+        source = dict(name=name, kind=kind, parts=parts, packages=packages, tool=VERSION, **(extra or {}))
+        source['box'] = self.measure(source)
+        source['size'] = [round(source['box'][1] - source['box'][0], 1), round(source['box'][3] - source['box'][2], 1),
+                          round(source['box'][5] - source['box'][4], 1)]
+        self.kept['sources'][name] = source
+        return source
+
+    def _get(self, name, make):
+        self.used.add(name)
+        kept = self.kept['sources'].get(name)
+        if kept and self._current(kept): return kept
+        return make()
+
+    def name(self, name, prefer=None):
+        """A library piece by its exact name: the entry of the map `prefer` where it has one, else the one the game
+        places most."""
+        key = name if prefer is None else '%s@%s' % (name, prefer)
+
+        def make():
+            found = [e for e in self._index() if e['name'] == name and e.get('placeable') and e.get('mesh')]
+            if not found:
+                near = sorted({e['name'] for e in game_scene.search({'entries': self._index()}, name)})[:8]
+                raise Stop(FAILED, 'the library has no placeable piece called %r%s' % (name, ' (near it: %s)' % ', '.join(near) if near else ''),
+                           code='no-piece', next='mapmaker library %s' % name)
+            if prefer is not None:
+                found = [e for e in found if e['source']['package'].lower() == prefer.lower()] or found
+            entry = max(found, key=lambda e: (e['placed']['count'], e['key']))
+            return self._made(key, 'piece', [(entry['source']['package'], entry['source']['actor'])],
+                              dict(library=dict(key=entry['key'], name=entry['name'], kind=entry.get('kind'))))
+        return self._get(key, make)
+
+    def actor(self, package, actor):
+        """One exact placing: the map and the actor's short name (XComLevelActor_158)."""
+        key = '%s:%s' % (package, game_scene.short(actor))
+        return self._get(key, lambda: self._made(key, 'piece', [(package, actor)]))
+
+    def mesh(self, package, mesh, cls=None):
+        """A placing of a mesh in a map that is prepared here (game_scene.Scene.first chooses which)."""
+        key = '%s/%s%s' % (package, mesh, '' if cls is None else '/' + cls)
+
+        def make():
+            scene = game_scene.open_scene(workspace_of(self), package) if self.path is not None else None
+            placed = scene.first(mesh, cls) if scene else None
+            if placed is None:
+                raise Stop(FAILED, 'the map %s places no mesh called %r' % (package, mesh), code='no-piece',
+                           next='mapmaker scene pieces %s' % package)
+            return self._made(key, 'piece', [(scene.map, placed['actor'])])
+        return self._get(key, make)
+
+    def set(self, name, members):
+        """Several placings kept as they stand to one another, about the first one's pivot: [(map, actor), ...]."""
+        key = 'set:%s' % name
+        members = [(m[0], game_scene.short(m[1])) for m in members]
+        kept = self.kept['sources'].get(key)
+        if kept and kept.get('members') != [list(m) for m in members]: self.kept['sources'].pop(key)
+        return self._get(key, lambda: self._made(key, 'set', members, dict(members=[list(m) for m in members])))
+
+    def get(self, ref):
+        """A source from what a generator passes: a source itself, 'Map:Actor', or a library name."""
+        if isinstance(ref, dict) and ref.get('parts'): return ref
+        if not isinstance(ref, str):
+            raise Stop(USAGE, 'not a piece: %r (a library name, "Map:Actor", or a source)' % (ref,))
+        if ref in self.kept['sources'] and self._current(self.kept['sources'][ref]):
+            self.used.add(ref)
+            return self.kept['sources'][ref]
+        if ':' in ref and not ref.startswith('set:'):
+            return self.actor(*ref.split(':', 1))
+        return self.name(ref)
+
+    def lighter(self, part):
+        """The placing to copy in place of a part, where `sources lightest` found one that copies lighter."""
+        return self.kept['lighter'].get('%s:%s' % (part['package'], game_scene.short(part['actor'])))
+
+    # ---- measuring -------------------------------------------------------------------------------------------------
+    def measure(self, source):
+        """The source's box about its pivot, upright and unturned: [x0, x1, y0, y1, z0, z1]. The editor's own prefab
+        measure, of a prefab holding one copy at the origin."""
+        serial = iter(range(1, 10 ** 6))
+        records = copy_records(source['parts'], 0, 0, 0, 0, lambda base: '%s%s_copy%d' % (P, game_scene.short(base), next(serial)))
+        import prefabs
+        document = {'schema': 'xcom-map-workshop/prefab', 'schemaVersion': prefabs.SCHEMA_VERSION, 'id': str(uuid.uuid4()),
+                    'name': 'measure', 'floor': {'tiles': [1, 1]}, 'pieces': records, 'groups': [], 'buildings': [],
+                    'donors': [{'package': p, 'sha256': d} for p, d in sorted(source['packages'].items())], 'mission': None}
+        try:
+            size = self._server().post('/prefabs/size', {'document': document}, timeout=600)
+        except EditorError as error:
+            if error.unanswered: raise
+            raise Stop(FAILED, 'the piece %s can\'t be measured: %s' % (source['name'], error.message), code='no-measure')
+        if size.get('unknown'):
+            raise Stop(FAILED, 'the piece %s can\'t be measured: its mesh is not at hand (%s)' % (source['name'], ', '.join(size['unknown'])),
+                       code='no-measure')
+        b = size['bounds']
+        return [round(b[0], 2), round(b[3], 2), round(b[1], 2), round(b[4], 2), round(b[2], 2), round(b[5], 2)]
+
+    # ---- looks for made pieces -------------------------------------------------------------------------------------
+    def look(self, kind, words):
+        """A look for a made wall ('wall'), floor or roof ('slab') or ground ('ground'): the one catalogue entry whose
+        name holds every word of `words` (or whose mesh is exactly `words`). Gives {kind, name, donor, mesh, material}:
+        `donor` is the source a made piece of the look is cloned from."""
+        if kind not in LOOK_KINDS:
+            raise Stop(USAGE, 'a look is of a wall, a slab or ground, not %r' % (kind,))
+        key = 'look:%s:%s' % (kind, words)
+        kept = self.kept['sources'].get(key)
+        if kept and self._current(kept):
+            self.used.add(key)
+            return kept
+        if self.looks is None: self.looks = {}
+        if kind not in self.looks:
+            self.looks[kind] = self._server().get('/looks/%s.json' % LOOK_KINDS[kind])['looks']
+        found = [e for e in self.looks[kind] if e.get('mesh') == words] or \
+                [e for e in self.looks[kind] if game_scene.matches(words, e.get('name') or '')]
+        exact = [e for e in found if (e.get('name') or '').lower() == words.lower()]
+        found = exact or found
+        if len(found) != 1:
+            raise Stop(FAILED, ('no %s look matches %r' % (kind, words)) if not found else
+                       ('%d %s looks match %r: %s' % (len(found), kind, words, ', '.join(sorted(e['name'] for e in found)[:10]))),
+                       code='no-look', next='mapmaker looks %s %s' % (kind, words))
+        entry = found[0]
+        donor = self.actor(entry['map'], entry['actor'])
+        look = dict(name=key, kind='look', of=kind, look=entry['name'], donor=donor['name'], mesh=entry['mesh'],
+                    material=(entry.get('facts') or {}).get('material'), parts=donor['parts'], packages=donor['packages'],
+                    tool=VERSION, box=donor['box'], size=donor['size'])
+        self.kept['sources'][key] = look
+        self.used.add(key)
+        return look
+
+
+def workspace_of(sources):
+    """The workspace a map's sources.json lies in (maps/<key>/sources.json)."""
+    return workspace.Workspace(sources.path.parents[2])
+
+
+# ---- commands ------------------------------------------------------------------------------------------------------
+
+def source_line(source):
+    b = source['box']
+    return '%-44s %6.0f x %6.0f x %5.0f   x %.0f..%.0f  y %.0f..%.0f  z %.0f..%.0f  (%d part%s, %s)' % (
+        source['name'][:44], *source['size'], *b, len(source['parts']), '' if len(source['parts']) == 1 else 's',
+        ', '.join(sorted(source['packages'])))
+
+
+def run_resolve(args):
+    ws = workspace.current(args)
+    folder = map_runs.map_of(ws, args.key)
+    result = Result('sources resolve', args.key)
+    resolved = {}
+    with workspace_server.session(ws, timeout=600) as client:
+        sources = Sources(folder.sources_file, client)
+        for ref in args.piece:
+            try:
+                source = resolved[ref] = sources.get(ref)
+                result.note('resolved', source_line(source), ref)
+            except Stop as stop:
+                result.error(stop.code or 'no-piece', stop.message, ref)
+        if not args.piece:
+            for name, source in sorted(sources.kept['sources'].items()):
+                if sources._current(source): result.note('kept', source_line(source), name)
+                else: result.warn('stale', '%s was resolved from another version of its map: it is resolved again when next used' % name, name)
+        sources.save()
+    result.data['sources'] = resolved
+    result.summary = 'Each box is about the piece\'s pivot, upright and unturned, in game units (a tile is 96, a level 64).'
+    return result
+
+
+def run_looks(args):
+    ws = workspace.current(args)
+    result = Result('looks', args.kind)
+    with workspace_server.session(ws) as client:
+        looks = client.get('/looks/%s.json' % LOOK_KINDS[args.kind])['looks']
+    found = [e for e in looks if game_scene.matches(' '.join(args.words), '%s %s' % (e.get('name') or '', e.get('setting') or ''))]
+    lines = []
+    for e in sorted(found, key=lambda e: (e.get('setting') or '', e.get('name') or ''))[:args.limit]:
+        size = (e.get('facts') or {}).get('size')
+        size = ('%.0f long, %.0f high, %.0f thick' % (size['length'], size['height'], size['thickness']) if isinstance(size, dict)
+                else ' x '.join('%.0f' % v for v in size) if size else '')
+        lines.append('%-46s %-26s %s%s' % ((e.get('name') or '')[:46], (e.get('setting') or '')[:26], size, '  LWR only' if e.get('lwrOnly') else ''))
+    if len(found) > args.limit: lines.append('... and %d more (add a word, or --limit)' % (len(found) - args.limit))
+    result.data['looks'] = [dict(name=e.get('name'), setting=e.get('setting'), mesh=e.get('mesh'), map=e.get('map'),
+                                 lwrOnly=e.get('lwrOnly')) for e in found[:args.limit]]
+    result.summary = '\n'.join(lines) if lines else 'No look matches.'
+    return result
+
+
+def add_commands(commands):
+    commands.group('sources', 'The pieces a map copies from: resolved and measured')
+    p = commands.leaf('resolve', run_resolve, 'Resolve pieces for a map and print each one\'s measured box', group='sources',
+                      description='Find a placing to copy for each named piece and measure the box a copy takes, keeping both in '
+                      'maps/<key>/sources.json. A piece is a library name (as mapmaker library prints it) or Map:Actor. With no '
+                      'piece, list what the map has resolved. A generator resolves what it names by itself; this is for '
+                      'reading sizes while laying a map out.')
+    p.add_argument('key', help='the map\'s key')
+    p.add_argument('piece', nargs='*', help='library names, or Map:Actor')
+    p = commands.leaf('looks', run_looks, 'List the looks a made wall, floor or ground can take',
+                      description='List the catalogue of looks for pieces made from numbers: each one\'s name (what a generator '
+                      'asks for), its setting and its size.')
+    p.add_argument('kind', choices=sorted(LOOK_KINDS), help='wall, slab (floors and roofs) or ground')
+    p.add_argument('words', nargs='*', help='words the name or setting must hold (any case)')
+    p.add_argument('--limit', type=int, default=60)

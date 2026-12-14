@@ -1,0 +1,251 @@
+"""A project written as a document: what a generator builds a map with (the agent map making plan, section 5.2).
+
+A generator starts from the cleared base (`mapmaker new`) and adds records in the shapes the editor itself saves
+(research/editor-contracts.md): copies of the game's pieces, walls, floors and ground made from numbers, cover
+blocks, lights, effects, groups. Places are game units (x, y across, z up; a tile is 96 by 96, a level 64); `d.x(i)`,
+`d.y(j)` and `d.z(level)` give a tile's low corner from the map's own grid origin, and nothing is rounded: a place
+between tiles stays where the generator put it.
+
+    d = ctx.doc
+    crate = ctx.sources.name('AlienCrate')
+    d.at_tile(crate, 12, 7, deg=90, tag='crate')                 # its box's middle on the tile's middle, on the ground
+    d.piece('URB_Bar:XComLevelActor_158', d.x(4), d.y(9), 0)     # its pivot at a place
+    brick = ctx.sources.look('wall', 'Core 256 Facade')
+    d.wall(brick, d.x(4), d.y(4), 0, 0, 8 * 96, height=256, openings=[dict(x0=96, x1=192, z0=0, z1=200)])
+    d.cover('low', d.x(12), d.y(8), 0, 96, 96, on=crates)        # a cover block that breaks with its crates
+
+Everything a document needs to stay the same from run to run is kept on it: its ids come from the project's id and
+the order the records were made in, its actor names from the project's own counter, so the same generator on the
+same base writes the same document, and two documents made in one process cannot change each other.
+"""
+import copy
+import json
+import math
+import uuid
+
+from piece_sources import P, copy_records, yaw
+import game_scene
+
+TILE, LEVEL = game_scene.TILE, game_scene.LEVEL
+NAMESPACE = uuid.UUID('6f1d2c1e-0000-4000-8000-00000000fa20')
+SERVER_KEYS = ('revision', 'savedAt', 'created', 'file')     # what the server writes of a saved project
+COVER_HEIGHTS = {'low': [-12.0, 84.0], 'high': [-12.0, 96.0], 'block': [-12.0, 96.0]}    # the editor's cover recipe's
+
+
+def turned_box(box, x, y, z, deg):
+    """A box [x0, x1, y0, y1, z0, z1] about a pivot, turned `deg` about the vertical and moved to (x, y, z)."""
+    c, s = math.cos(math.radians(deg)), math.sin(math.radians(deg))
+    xs, ys = [], []
+    for a in box[0:2]:
+        for b in box[2:4]:
+            xs.append(x + a * c - b * s)
+            ys.append(y + a * s + b * c)
+    return [min(xs), max(xs), min(ys), max(ys), z + box[4], z + box[5]]
+
+
+class Doc:
+    def __init__(self, base, scene, sources):
+        """`base`: the cleared base document; `scene`: its map's export (game_scene.Scene); `sources`: the map's
+        piece_sources.Sources."""
+        self.d = {k: copy.deepcopy(v) for k, v in base.items() if k not in SERVER_KEYS}
+        self.scene, self.sources = scene, sources
+        self.origin = list(scene.origin)
+        stage = (self.d.get('stage') or {}).get('grid')
+        self.dimensions = (list(stage) + scene.dimensions[len(stage):]) if stage else list(scene.dimensions)
+        self.namespace = uuid.uuid5(NAMESPACE, str(self.d['id']))
+        self.serial = self.d.get('nextSerial', 0)
+        self.n = 0
+        self.added = list(self.d.get('added') or [])
+        self.groups = list(self.d.get('groups') or [])
+        self.pairs = []         # a cover block with the breakable pieces it stands for: groups of their own
+        self.tags = {}          # actor -> what it is, for the checks
+        self.boxes = {}         # actor -> its box in the world, where the document knows it
+
+    # ---- the grid --------------------------------------------------------------------------------------------------
+    def x(self, i): return self.origin[0] + TILE * i
+    def y(self, j): return self.origin[1] + TILE * j
+    def z(self, level): return self.origin[2] + LEVEL * level
+
+    def tile(self, x, y):
+        """A place's tile coordinates, fractions kept."""
+        return (x - self.origin[0]) / TILE, (y - self.origin[1]) / TILE
+
+    # ---- names ------------------------------------------------------------------------------------------------------
+    def _id(self):
+        self.n += 1
+        return str(uuid.uuid5(self.namespace, str(self.n)))
+
+    def _actor(self, base):
+        self.serial += 1
+        return '%s_copy%d' % (base, self.serial)
+
+    # ---- copies of the game's pieces ---------------------------------------------------------------------------------
+    def piece(self, source, x, y, z=0, deg=0, tag=None, flags=None, state=None, pitch=0, roll=0, extra=None):
+        """A copy of a piece, its pivot at (x, y, z), turned `deg` about the vertical. `source`: a source of
+        ctx.sources, a library name or 'Map:Actor'. An assembly's parts (a car's doors and glass, a set's members)
+        keep their places about the first part. `flags`, `state` (a prop built already broken) and `extra` go on
+        each record as given. Gives the actors made."""
+        source = self.sources.get(source)
+        parts = source['parts']
+        if len(parts) == 1:
+            lighter = self.sources.lighter(parts[0])
+            if lighter: parts = [lighter]
+        link = [None]
+        made = []
+        records = copy_records(parts, x, y, z, deg, self._actor, pitch, roll)
+        if len(parts) > 1 and source.get('kind') != 'set':
+            # (as the editor tags a copied assembly: its map prefab's name where it has one, a car's)
+            link[0] = 'copy%d:%s' % (self.serial, parts[0].get('prefab') or game_scene.short(parts[-1]['actor']))
+        box = turned_box(source['box'], x, y, z, deg) if source.get('box') else None
+        for record in records:
+            record = {'id': self._id(), **record, 'prefab': link[0]}
+            if flags: record['flags'] = dict(flags)
+            if state: record['state'] = state
+            if extra: record.update(copy.deepcopy(extra))
+            self.added.append(record)
+            made.append(record['actor'])
+            self.tags[record['actor']] = tag or source['name']
+            if box: self.boxes[record['actor']] = box
+        return made
+
+    def local_box(self, source, deg=0):
+        """The source's measured box about its pivot at a turn: ([x0, y0, z0], [x1, y1, z1])."""
+        b = turned_box(self.sources.get(source)['box'], 0, 0, 0, deg)
+        return [b[0], b[2], b[4]], [b[1], b[3], b[5]]
+
+    def at_tile(self, source, i, j, z=0, deg=0, **more):
+        """A copy with the middle of its box (at this turn) on the middle of tile (i, j) and its bottom at z. Halves
+        and other fractions of a tile say where between tiles."""
+        lo, hi = self.local_box(source, deg)
+        return self.piece(source, self.x(i) + TILE / 2 - (lo[0] + hi[0]) / 2, self.y(j) + TILE / 2 - (lo[1] + hi[1]) / 2,
+                          z - lo[2], deg, **more)
+
+    # ---- pieces made from numbers ------------------------------------------------------------------------------------
+    def _made(self, look, generated, x, y, z, deg, tag, flags=None, blasts=None, further=None, pitch=0, roll=0, box=None):
+        part = self.sources.get(look['donor'] if isinstance(look, dict) and look.get('donor') else look)['parts'][0]
+        actor = self._actor(part['actor'])
+        record = {'id': self._id(), 'actor': actor, 'from': {'package': part['package'], 'level': 'base', 'actor': part['actor']},
+                  'components': [part['component']], 'location': [x, y, z], 'rotation': [yaw(pitch), yaw(deg), yaw(roll)],
+                  'prefab': None, 'partner': None, 'generated': generated}
+        if flags: record['flags'] = dict(flags)
+        if blasts: generated['blasts'] = blasts         # (a made piece's blasts are part of what it is made from)
+        if further is not None and blasts: generated['breaksFurther'] = further
+        self.added.append(record)
+        self.tags[actor] = tag
+        if box: self.boxes[actor] = turned_box(box, x, y, z, deg)
+        return actor
+
+    def wall(self, look, x, y, z, deg, length, height=256, openings=(), blasts=None, tag='wall', thick=8, x0=0, bottom=-16,
+             tall='repeat', sides=None):
+        """A wall made from numbers in a wall look, drawn from (x, y, z) toward `deg` for `length`, `thick` to each
+        side of that line, from `bottom` to `height` about z. `openings`: [{x0, x1, z0, z1}] along it. `sides`: what
+        each face shows ({'A': ..., 'B': ...}); face A is the one toward +y of a wall drawn toward +x."""
+        g = {'kind': 'fracWall', 'version': 5,
+             'wall': {'x0': x0, 'x1': length, 'openings': [dict(o) for o in openings], 'seed': 100000 + self.serial + 1, 'free': 1,
+                      'y0': -thick, 'y1': thick, 'z0': bottom, 'z1': height, 'tall': tall, 'look': {'mesh': look['mesh'], 'measure': 1}}}
+        if sides: g['wall']['sides'] = dict(sides)
+        return self._made(look, g, x, y, z, deg, tag, blasts=blasts, box=[x0, length, -thick, thick, bottom, height])
+
+    def slab(self, look, x, y, z, sx, sy, holes=(), blasts=None, tag='slab', z0=-2, z1=2, further=None, mapping=None):
+        """A floor or roof made from numbers in a slab look: sx by sy from its corner (x, y), from z + z0 to z + z1.
+        `holes`: [{x0, x1, y0, y1}] in it."""
+        s = {'x0': 0, 'x1': sx, 'y0': 0, 'y1': sy, 'holes': [dict(h) for h in holes], 'seed': 200000 + self.serial + 1, 'free': 1,
+             'z0': z0, 'z1': z1, 'look': {'mesh': look['mesh'], 'measure': 1}}
+        if mapping: s['mapping'] = mapping
+        return self._made(look, {'kind': 'fracSlab', 'version': 4, 'slab': s}, x, y, z, 0, tag, blasts=blasts, further=further,
+                          box=[0, sx, 0, sy, z0, z1])
+
+    def ground(self, look, shape, x, y, z, sx, sy, z0=-5, z1=3, tag='ground', mapping=None, deg=0, extra=None, flags=None):
+        """Ground made from numbers in a ground look: a `shape` ('patch' is a flat one) sx by sy from its corner."""
+        g = {'shape': shape, 'x0': 0, 'x1': sx, 'y0': 0, 'y1': sy, 'free': 1, 'z0': z0, 'z1': z1,
+             'look': {'mesh': look['mesh'], 'material': look.get('material'), 'measure': 1}}
+        if mapping: g['mapping'] = mapping
+        if extra: g.update(extra)
+        return self._made(look, {'kind': 'ground', 'version': 5, 'ground': g}, x, y, z, deg, tag, flags=flags,
+                          box=[0, sx, 0, sy, z0, z1])
+
+    def shell(self, donor, shell, x, y, z, deg=0, tag='shell', flags=None, check=True):
+        """A made shape: its numbers `shell` (tools/shapes/make.py's shell(...)) cloned from `donor`, a plain piece of
+        a map, its frame at (x, y, z) turned `deg`. Checked first by the compiler's own rule, as the Build builds it:
+        ValueError with its reasons where it is refused, unless check is False."""
+        g = {'kind': 'shell', 'version': 1, 'shell': shell}
+        box = None
+        if check:
+            import paths
+            paths.use('shapes')
+            import make
+            report = make.check_record({'generated': g})
+            if not report['ok']:
+                raise ValueError('%s: the made shape is refused: %s' % (tag, '; '.join('%s: %s' % e for e in report['errors'])))
+            box = report.get('box')
+        return self._made(donor, g, x, y, z, deg, tag, flags=flags, box=box)
+
+    # ---- pieces from recipes -----------------------------------------------------------------------------------------
+    def cover(self, kind, x, y, z, sx, sy, heights=None, tag='cover', on=None):
+        """A cover block ('low', 'high' or 'block'), its low corner at (x, y, z), sx by sy. `heights` is [its bottom,
+        its top] about its floor (default: the editor's own, COVER_HEIGHTS: a low block [-12, 84]). `on`: the
+        breakable pieces it gives cover for (a crate, a hedge): a block is invisible and stays when its piece is shot
+        away, so the block and those pieces become a group of their own that breaks together. Keep them out of every
+        other group."""
+        heights = list(heights if heights is not None else COVER_HEIGHTS[kind])
+        actor = self._actor(P + ('Blocker' if kind == 'block' else 'CoverBlock'))
+        if on: self.pairs.append([actor] + [a for a in on if isinstance(a, str)])
+        self.added.append({'id': self._id(), 'actor': actor, 'template': {'kind': 'cover', 'version': 2},
+                           'cover': {'type': kind, 'size': [sx, sy], 'heights': heights},
+                           'location': [x, y, z], 'rotation': [0, 0, 0]})
+        self.tags[actor] = tag
+        self.boxes[actor] = [x, x + sx, y, y + sy, z + heights[0], z + heights[1]]
+        return actor
+
+    def light(self, x, y, z, color, brightness, radius, falloff=2, tag='light'):
+        """A point light."""
+        actor = self._actor(P + 'PointLight')
+        self.added.append({'id': self._id(), 'actor': actor, 'template': {'kind': 'point', 'version': 1},
+                           'location': [x, y, z], 'rotation': [0, 0, 0],
+                           'light': {'color': list(color), 'brightness': brightness, 'radius': radius, 'falloffExponent': falloff,
+                                     'enabled': True}})
+        self.tags[actor] = tag
+        return actor
+
+    def effect(self, package, emitter, x, y, z, deg=0, scale=None, tag='effect', kind='effect'):
+        """A copy of a map's effect ('effect') or ambient sound ('sound'): `emitter` is its actor's short name."""
+        actor = self._actor(P + emitter)
+        record = {'id': self._id(), 'actor': actor, 'kind': kind, 'from': {'package': package, 'level': 'base', 'actor': P + emitter},
+                  'location': [x, y, z], 'rotation': [0, yaw(deg), 0]}
+        if scale and kind == 'effect': record['effect'] = {'scale': scale}
+        self.added.append(record)
+        self.tags[actor] = tag
+        return actor
+
+    def group(self, actors, locked=True, together=False, extra=()):
+        """A group of added pieces. `together`: they break together. Group only what must break together or move as
+        one thing, never a zone of the map."""
+        members = sorted([{'added': a} for a in actors] + list(extra), key=lambda m: json.dumps(m, sort_keys=True))
+        group = {'id': self._id(), 'locked': locked, 'breakTogether': together, 'members': members}
+        self.groups.append(group)
+        return group['id']
+
+    # ---- the document's own fields -----------------------------------------------------------------------------------
+    def set(self, key, value):
+        """A top-level field of the project (landingZones, missions, sun, atmosphere, ...), as the editor writes it."""
+        self.d[key] = copy.deepcopy(value)
+
+    def look_at(self, i, j, distance=4200, height=3000):
+        """The view the project opens with: from the south-west above, looking at tile (i, j)."""
+        tx, ty = self.x(i), self.y(j)
+        self.d['view'] = {'camera': [tx - distance * 0.6, height, ty - distance * 0.8], 'target': [tx, 0, ty]}
+
+    # ---- out ---------------------------------------------------------------------------------------------------------
+    def document(self):
+        """The project document as the editor saves it, records in a fixed order."""
+        d = self.d
+        grouped = {m.get('added') for g in self.groups for m in g['members']}
+        for pair in self.pairs:     # last, so no other record's id moves
+            if grouped & set(pair):
+                raise ValueError('a cover block or its piece is in another group: %s' % (pair,))
+            self.group(pair, locked=True, together=True)
+        self.pairs = []
+        d['added'] = sorted(self.added, key=lambda a: a['actor'])
+        d['groups'] = sorted(self.groups, key=lambda g: g['id'])
+        d['nextSerial'] = self.serial
+        return d

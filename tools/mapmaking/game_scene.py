@@ -1,0 +1,327 @@
+"""A game map's export as data, the library of pieces across the game's maps, and the commands that get both ready
+and search them (the agent map making plan, sections 4 and 5.2).
+
+    scene = open_scene(ws, 'URB_Bar')           # the newest usable export in the workspace's cache
+    scene = scene_of(ws, project_document)      # the export a project was made on, by its map's SHA-256
+    for o in scene.by_mesh['1_Curb']: scene.box(o)
+
+`prepare` makes a cold start work: a map not exported yet is exported by the workspace's server, and the piece
+library is read when it is not there or the install changed. Every wait is bounded, and a map the install does not
+have is named and the step stopped: a similar map is never taken in its place.
+
+Places are in game units (x, y across, z up); a tile is 96 by 96 and a level 64 high, and tile (0, 0)'s low corner is
+the map's `tileGrid.origin`.
+"""
+import json
+import math
+from pathlib import Path
+
+import paths
+paths.use('viewer', 'editor')
+
+from command_results import FAILED, UNAVAILABLE, Result, Stop, progress
+from editor_client import EditorError
+import workspace
+import workspace_server
+
+TILE, LEVEL = 96, 64
+EXPORT_SECONDS = 1800       # a large map's first export
+SCAN_SECONDS = 3600         # the library's first reading of every map of the install
+
+
+def short(actor):
+    return (actor or '?').split('.')[-1]
+
+
+class Scene:
+    """A map's scene.json with the lookups a generator and the checks use."""
+
+    def __init__(self, data, path=None):
+        self.s, self.path = data, path
+        self.map = data.get('name')
+        self.sha256 = (data.get('source') or {}).get('sha256')
+        self.exporter = data.get('exporterVersion')
+        self.mesh_names = {key: short(mesh.get('name')) for key, mesh in data['meshes'].items()}
+        self.objs = [o for o in data['objects'] if not o.get('hidden')]
+        self.by = {short(o['actor']): o for o in data['objects']}
+        self.by_mesh = {}
+        for o in self.objs:
+            self.by_mesh.setdefault(self.mesh_names.get(o['mesh'], '?'), []).append(o)
+        grid = data['tileGrid']
+        self.origin = list(grid['origin'])
+        self.dimensions = list(grid['dimensions'])
+
+    def mesh(self, o):
+        return self.mesh_names.get(o['mesh'], '?')
+
+    def tile(self, x, y):
+        """The tile coordinates of a place, fractions kept: (i, j)."""
+        return (x - self.origin[0]) / TILE, (y - self.origin[1]) / TILE
+
+    def place(self, i, j, level=0):
+        """The low corner of tile (i, j) at a level, in game units."""
+        return self.origin[0] + TILE * i, self.origin[1] + TILE * j, self.origin[2] + LEVEL * level
+
+    def local(self, o, deg=None):
+        """The piece's box about its pivot from its mesh's bounds, [x0, x1, y0, y1, z0, z1], at its own turn about
+        the vertical (or at `deg`); None for a mesh without bounds. A quick estimate for studying a map: a source's
+        measured box (piece_sources.py) is the one a generator places by."""
+        b = self.s['meshes'][o['mesh']].get('bounds')
+        if not b: return None
+        c, e = b[:3], b[3:6]
+        sx, sy, sz = o['scale']
+        yaw = math.radians(o['rotation'][1] * 360 / 65536 if deg is None else deg)
+        pts = [((c[0] + a * e[0]) * sx, (c[1] + bb * e[1]) * sy) for a in (-1, 1) for bb in (-1, 1)]
+        xs = [p[0] * math.cos(yaw) - p[1] * math.sin(yaw) for p in pts]
+        ys = [p[0] * math.sin(yaw) + p[1] * math.cos(yaw) for p in pts]
+        zs = sorted(((c[2] - e[2]) * sz, (c[2] + e[2]) * sz))
+        return [min(xs), max(xs), min(ys), max(ys), zs[0], zs[1]]
+
+    def box(self, o):
+        """The piece's box in the world, or None."""
+        box = self.local(o)
+        if not box: return None
+        x, y, z = o['location']
+        return [x + box[0], x + box[1], y + box[2], y + box[3], z + box[4], z + box[5]]
+
+    def first(self, mesh, cls=None, unscaled=True):
+        """One placing of a mesh to copy from: of class `cls` when given, else the class most of its placings in the
+        play area have; an unscaled one where there is one."""
+        found = [o for o in self.by_mesh.get(mesh, []) if cls is None or o['actorClass'] == cls]
+        if not found: return None
+        if cls is None:
+            counts = {}
+            for o in found:
+                if o.get('sceneryRole') != 'backdrop': counts[o['actorClass']] = counts.get(o['actorClass'], 0) + 1
+            if counts:
+                best = max(sorted(counts), key=counts.get)
+                found = [o for o in found if o['actorClass'] == best]
+        plain = [o for o in found if all(abs(v - 1) < 1e-3 for v in o['scale'])]
+        return (plain if unscaled and plain else found)[0]
+
+
+def open_scene(ws, map_id):
+    """The newest usable export of a map in the workspace's cache. Stop (unavailable) when it has none."""
+    import catalogue
+    try:
+        maps = catalogue.load_catalogue(ws.cache, allow_empty=True)['maps']
+    except (OSError, ValueError) as error:
+        raise Stop(UNAVAILABLE, 'the workspace\'s cache can\'t be read (%s)' % error)
+    entry = next((e for name, e in maps.items() if name.lower() == str(map_id).lower()), None)
+    if entry is None or not entry.get('root'):
+        raise Stop(UNAVAILABLE, 'the map %s is not prepared in this workspace' % map_id, code='not-prepared',
+                   next='mapmaker prepare %s' % map_id)
+    path = Path(entry['root']) / 'scene.json'
+    return Scene(json.loads(path.read_text(encoding='utf-8')), path)
+
+
+def scene_of(ws, document):
+    """The export a project edits: its source map's, by the SHA-256 the project names (as the Build finds it)."""
+    import compiler
+    try:
+        path, data = compiler.find_export(ws.cache, document)
+    except compiler.ExportMissing as error:
+        raise Stop(UNAVAILABLE, str(error).split(':')[0] + ' in this workspace\'s cache', code='not-prepared',
+                   next='mapmaker prepare %s' % (document.get('source') or {}).get('map'))
+    return Scene(data, path)
+
+
+# ---- getting ready -------------------------------------------------------------------------------------------------
+
+def listed(client, map_id):
+    """The map's entry in the server's list, by its id in any case. Stop when the install has no such map."""
+    maps = client.get('/maps.json').get('maps') or []
+    entry = next((m for m in maps if m['id'].lower() == str(map_id).lower()), None)
+    if entry is None:
+        close = sorted(m['id'] for m in maps if str(map_id).lower()[:4] in m['id'].lower())[:8]
+        raise Stop(UNAVAILABLE, 'the game install has no map %r%s' % (map_id, ' (near it: %s)' % ', '.join(close) if close else ''),
+                   code='no-map', next='mapmaker maps lists the install\'s maps; an imported map is imported in the editor first')
+    return entry
+
+
+def ensure_export(client, map_id, wait=EXPORT_SECONDS):
+    """The map exported by the server if it is not yet, or its export is an older exporter's. Gives its entry."""
+    entry = listed(client, map_id)
+    if entry.get('ready') and not entry.get('outdated'):
+        return entry
+    progress('preparing %s (its first export takes a minute or more)' % entry['id'])
+    path = '/maps/%s/export' % entry['id']
+    try:
+        client.post(path, {'prepare': True} if entry.get('ready') else {})
+    except EditorError as error:
+        if not error.conflict: raise
+        # (one map at a time: another is being prepared; its end is waited for, then this one asked again)
+        other = (error.body or {}).get('exporting') if isinstance(error.body, dict) else None
+        progress('waiting for %s, which is being prepared' % (other or 'another map'))
+        client.follow('/maps/%s/export.json' % (other or entry['id']), lambda a: not a.get('exporting'), wait, every=3)
+        client.post(path, {'prepare': True} if entry.get('ready') else {})
+
+    def done(answer):
+        if answer.get('state') == 'failed' or answer.get('error'):
+            raise Stop(FAILED, '%s could not be prepared: %s' % (entry['id'], answer.get('error') or 'its export failed'))
+        return answer.get('state') == 'ready' and not answer.get('busy')
+    try:
+        client.follow('/maps/%s/export.json' % entry['id'], done, wait, every=3,
+                      progress=lambda a: a.get('progress') and progress('  %s' % (a['progress'],)))
+    except TimeoutError as error:
+        raise Stop(FAILED, str(error), next='mapmaker prepare %s again: the export goes on in the server' % entry['id'])
+    return listed(client, map_id)
+
+
+def ensure_library(client, wait=SCAN_SECONDS):
+    """The piece library read when there is none, or the install changed since it was read. Gives its summary."""
+    status = client.get('/library.json')['status']
+    if status.get('ready') and not status.get('stale') and status['scan'].get('state') != 'running':
+        return status['summary']
+    progress('reading the pieces of every map of the install (some minutes, once)')
+    if status['scan'].get('state') != 'running':
+        client.post('/library/scan')
+
+    def done(answer):
+        if answer.get('state') == 'failed' or answer.get('error'):
+            raise Stop(FAILED, 'the piece library could not be read: %s' % (answer.get('error') or 'the scan failed'))
+        return answer.get('state') != 'running'
+    try:
+        client.follow('/library/scan.json', done, wait, every=5, progress=lambda a: a.get('progress') and progress('  %s' % (a['progress'],)))
+    except TimeoutError as error:
+        raise Stop(FAILED, str(error), next='mapmaker prepare again: the reading goes on in the server')
+    status = client.get('/library.json')['status']
+    if not status.get('ready'):
+        raise Stop(FAILED, 'the piece library is still not there after its scan')
+    return status['summary']
+
+
+def library_index(client):
+    """The library's index ({entries, donors, ...}), read after making sure it is there."""
+    ensure_library(client)
+    answer = client.get('/library.json', query={'index': 1}, timeout=300)
+    if not answer.get('index'):
+        raise Stop(FAILED, 'the server gave no piece library')
+    return answer['index']
+
+
+# ---- searching the library -----------------------------------------------------------------------------------------
+
+def matches(words, text):
+    """Whether every word of `words` (split at spaces) is in `text`, in any case. Plain words, no pattern signs: a
+    command line through a .cmd launcher mangles |, ^, & and %."""
+    text = text.lower()
+    return all(word in text for word in str(words).lower().split())
+
+
+def search(index, words, kind=None, placeable=True):
+    """The library's entries whose name, mesh, particle system or sound holds every word of `words`, of a kind holding
+    `kind`; only those that can be placed unless `placeable` is False."""
+    out = []
+    for e in index['entries']:
+        if placeable and not e.get('placeable'): continue
+        if kind and not matches(kind, e.get('kind') or ''): continue
+        if matches(words, '%s %s' % (e['name'], e.get('mesh') or e.get('system') or e.get('cue') or '')):
+            out.append(e)
+    return sorted(out, key=lambda e: (e['name'].lower(), -e['placed']['count']))
+
+
+def entry_line(e):
+    size, source = e.get('size'), e['source']
+    return '%-14s %-40s %-16s %s:%s  placed %d in %d map(s)%s%s' % (
+        (e.get('kind') or '')[:14], e['name'][:40], ('%.0fx%.0fx%.0f' % tuple(size)) if size else '',
+        source['package'], source['actor'], e['placed']['count'], e['placed']['maps'],
+        '' if e.get('placeable') else '  NOT PLACEABLE: %s' % str(e.get('reason'))[:60],
+        '  (assembly of %d)' % e['assembly']['members'] if e.get('assembly') else '')
+
+
+# ---- commands ------------------------------------------------------------------------------------------------------
+
+def run_maps(args):
+    ws = workspace.current(args)
+    result = Result('maps')
+    with workspace_server.session(ws) as client:
+        maps = client.get('/maps.json').get('maps') or []
+    rows = [m for m in maps if not args.words or matches(' '.join(args.words), '%s %s' % (m['id'], m.get('label') or ''))]
+    result.data['maps'] = [dict(id=m['id'], label=m.get('label'), prepared=bool(m.get('ready') and not m.get('outdated')),
+                                missions=[x.get('type') for x in m.get('missions') or []]) for m in rows]
+    result.summary = '\n'.join('%-34s %-28s %s%s' % (m['id'], (m.get('label') or '')[:28], 'prepared' if m.get('ready') and not m.get('outdated') else '-',
+                                                     '  ' + ', '.join(x.get('type') or '?' for x in m.get('missions') or []))
+                               for m in rows) or 'No map matches.'
+    return result
+
+
+def run_prepare(args):
+    ws = workspace.current(args)
+    result = Result('prepare', ', '.join(args.map) or 'the piece library')
+    with workspace_server.session(ws) as client:
+        for map_id in args.map:
+            entry = ensure_export(client, map_id)
+            scene = open_scene(ws, entry['id'])
+            result.note('prepared', '%s (%s): %d by %d tiles, %d levels, %d pieces' % (
+                entry['id'], entry.get('label') or '', *scene.dimensions, len(scene.objs)), entry['id'])
+        if not args.no_library:
+            summary = ensure_library(client)
+            result.note('library', 'the piece library: %d kinds of piece from %d maps' % (summary['entries'], summary['donors']))
+    result.summary = 'Ready.'
+    return result
+
+
+def run_library(args):
+    ws = workspace.current(args)
+    result = Result('library', ' '.join(args.words))
+    with workspace_server.session(ws) as client:
+        found = search(library_index(client), ' '.join(args.words), args.kind, placeable=not args.all)
+    result.data['entries'] = [dict(key=e['key'], name=e['name'], kind=e.get('kind'), size=e.get('size'), source=e['source'],
+                                   placeable=e.get('placeable'), placed=e['placed']['count'], maps=e['placed']['maps'],
+                                   assembly=bool(e.get('assembly'))) for e in found[:args.limit]]
+    lines = [entry_line(e) for e in found[:args.limit]]
+    if len(found) > args.limit: lines.append('... and %d more (add a word, or --limit)' % (len(found) - args.limit))
+    result.summary = '\n'.join(lines) if lines else 'No piece matches.'
+    return result
+
+
+def building_rows(scene):
+    """Each building of a map: its volume's short name, its floors' boxes and what stands in them."""
+    rows = []
+    for b in scene.s.get('buildings') or []:
+        boxes = [box for f in b['floors'] for box in f['boxes']]
+        if not boxes: continue
+        lo = [min(box['min'][k] for box in boxes) for k in range(3)]
+        hi = [max(box['max'][k] for box in boxes) for k in range(3)]
+        inside = [o for o in scene.objs if all(lo[k] - (10 if k < 2 else 70) <= o['location'][k] <= hi[k] + 10 for k in range(3))]
+        i0, j0 = scene.tile(lo[0], lo[1])
+        rows.append(dict(volume=short(b.get('actor') or b.get('name')), ufo=bool(b.get('isUfo')), floors=len(b['floors']),
+                         low=[round(v, 1) for v in lo], high=[round(v, 1) for v in hi], pieces=len(inside),
+                         tiles=[round((hi[0] - lo[0]) / TILE, 1), round((hi[1] - lo[1]) / TILE, 1)], at=[round(i0, 1), round(j0, 1)],
+                         levels=[round((f.get('bottom', lo[2]) - scene.origin[2]) / LEVEL, 1) for f in b['floors']]))
+    return rows
+
+
+def run_scene_buildings(args):
+    ws = workspace.current(args)
+    scene = open_scene(ws, args.map)
+    result = Result('scene buildings', scene.map)
+    rows = building_rows(scene)
+    result.data['buildings'] = rows
+    result.summary = '\n'.join('%-26s %5.1f x %-5.1f tiles at tile (%.1f, %.1f), %d floor(s) at levels %s, %d pieces%s' % (
+        r['volume'], *r['tiles'], *r['at'], r['floors'], ', '.join('%g' % v for v in r['levels']), r['pieces'], '  (UFO)' if r['ufo'] else '')
+        for r in rows) or 'This map has no buildings.'
+    return result
+
+
+def add_commands(commands):
+    p = commands.leaf('maps', run_maps, 'List the maps of the game install, and which are prepared here')
+    p.add_argument('words', nargs='*', help='only maps whose id or label holds every word (any case)')
+    p = commands.leaf('prepare', run_prepare, 'Export a map into the workspace and read the piece library, if not done',
+                      description='Make sure each named map is exported into this workspace\'s cache by the current exporter '
+                      'and that the library of pieces across the game\'s maps is read. Both are slow the first time and '
+                      'quick afterwards. A map the install does not have is named, and nothing is prepared in its place.')
+    p.add_argument('map', nargs='*', help='map ids as mapmaker maps lists them (the base map, and maps to study or copy from)')
+    p.add_argument('--no-library', action='store_true', help='leave the piece library as it is')
+    p = commands.leaf('library', run_library, 'Search the pieces of every map of the game by name and kind',
+                      description='Search the library of pieces across the game\'s maps. Each line gives the kind, the name, the '
+                      'size in game units (x by y by z), a source to copy from (map:actor) and how often the game places it.')
+    p.add_argument('words', nargs='+', help='words the name, mesh, particle system or sound must all hold (any case)')
+    p.add_argument('--kind', help='only kinds holding this word (scenery, cover, car, effect, sound, ...)')
+    p.add_argument('--all', action='store_true', help='also pieces that cannot be placed, with why')
+    p.add_argument('--limit', type=int, default=60, help='how many to list (default 60)')
+    commands.group('scene', 'Study a prepared map: its pieces, buildings and plan')
+    p = commands.leaf('buildings', run_scene_buildings, 'List a map\'s buildings: size, place, floors and how much stands in each',
+                      group='scene')
+    p.add_argument('map', help='a prepared map')

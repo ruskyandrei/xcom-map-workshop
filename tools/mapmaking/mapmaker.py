@@ -34,7 +34,7 @@ import workspace  # noqa: E402
 import workspace_server  # noqa: E402
 
 # the modules whose commands this one offers, in the order --help lists them
-FAMILIES = ()
+FAMILIES = ('game_scene', 'page_steps', 'piece_sources', 'map_generator', 'map_runs')
 
 
 class Commands:
@@ -62,19 +62,11 @@ class Commands:
         parent = self.group(group, help) if group and group not in self.groups else self.groups[group] if group else self.top
         parser = parent.add_parser(name, help=help, description=description or help, parents=[self.common],
                                    formatter_class=argparse.RawDescriptionHelpFormatter)
-        parser.set_defaults(run=run, name=('%s %s' % (group, name)) if group else name)
+        parser.set_defaults(run=run, command_name=('%s %s' % (group, name)) if group else name)
         return parser
 
 
-def the_workspace(args):
-    """The workspace a command works in: --workspace, else the one the current folder is in. Stop when there is none."""
-    given = getattr(args, 'workspace', None)
-    ws = workspace.Workspace(given) if given is not None else workspace.find()
-    if ws is None or not ws.exists():
-        raise Stop(UNAVAILABLE, '%s is not in a workspace' % (given or Path.cwd()), code='no-workspace',
-                   next='mapmaker init <a new folder>, then run commands there (or pass --workspace <folder>)')
-    ws.load()
-    return ws
+the_workspace = workspace.current
 
 
 # ---- the workspace's own commands ----------------------------------------------------------------------------------
@@ -165,17 +157,17 @@ def main(argv=None):
     try:
         result = args.run(args)
     except Stop as stop:
-        result = Result(args.name).stop(stop.status, stop.message, stop.next, stop.code)
+        result = Result(args.command_name).stop(stop.status, stop.message, stop.next, stop.code)
         result.data.update(stop.data)
     except EditorError as error:
         status = CONFLICT if error.conflict else UNAVAILABLE if error.unanswered else FAILED
-        result = Result(args.name).stop(status, 'the editor refused %s %s: %s' % (error.method, error.path, error.message)
+        result = Result(args.command_name).stop(status, 'the editor refused %s %s: %s' % (error.method, error.path, error.message)
                                         if not error.unanswered else error.message)
     except KeyboardInterrupt:
-        result = Result(args.name).stop(FAILED, 'interrupted')
+        result = Result(args.command_name).stop(FAILED, 'interrupted')
     except Exception as error:      # noqa: BLE001 (a fault of the tool itself: said as one, never as a clean check)
         traceback.print_exc(file=sys.stderr)
-        result = Result(args.name).stop(FAILED, 'mapmaker itself failed (%s: %s); the trace is on the error stream'
+        result = Result(args.command_name).stop(FAILED, 'mapmaker itself failed (%s: %s); the trace is on the error stream'
                                         % (type(error).__name__, error), code='internal')
     return answer(result, as_json)
 
