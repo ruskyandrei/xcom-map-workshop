@@ -770,7 +770,8 @@ class PrefabBuild:
                        next='mapmaker prefab test %s --quick' % ('"%s"' % prefab if ' ' in prefab else prefab))
         self.name, self.test = entry.get('name'), record['test']
         self.folder = prefab_commands.tests_folder(ws, entry['id'])
-        self.upk = folder / 'CookedPCConsole' / ('%s.upk' % (self.manifest.get('variant') or folder.name))
+        import settings as editor_settings
+        self.upk = folder / editor_settings.COOKED / ('%s.upk' % (self.manifest.get('variant') or folder.name))
         if not self.upk.is_file():
             raise Stop(UNAVAILABLE, 'the test %s has no map package (%s)' % (self.test, self.upk), code='no-package')
         self.document = map_runs.read_json(record['project'])

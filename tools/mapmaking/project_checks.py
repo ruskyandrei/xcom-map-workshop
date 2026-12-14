@@ -994,7 +994,8 @@ class BuiltRun:
             raise Stop(UNAVAILABLE, 'the run %s has no build' % run, next='mapmaker build %s --quick' % key)
         self.package, self.manifest = map_runs.package_of(self.run)
         variant = self.manifest.get('variant') or self.package.name
-        self.upk = self.package / 'CookedPCConsole' / ('%s.upk' % variant)
+        import settings as editor_settings
+        self.upk = self.package / editor_settings.COOKED / ('%s.upk' % variant)
         if not self.upk.is_file():
             raise Stop(UNAVAILABLE, 'the build of run %s has no map package (%s)' % (self.run.name, self.upk), code='no-package',
                        next='mapmaker build %s --quick' % key)
