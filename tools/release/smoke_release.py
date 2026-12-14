@@ -36,6 +36,16 @@ anything is published. Nothing is installed in the game and nothing outside dist
    new <map> "Smoke Yard" --key yard, generate yard <generator> (--generator, else a small one written here that
    imports a helper beside it), compile yard and build yard --quick; the workspace's own launcher; server stop.
    The workspace's server picks a free test port itself.
+5b. A change to a project the user already has (existing_project_steps), from the unpacked release with its own
+   Python and no development Python, on a stand-in game folder (so it needs no game install and no browser): a
+   stand-in for the user's editor started by the release on a free test port (8790-8799, never the main editor's),
+   with empty stores of its own, and a project made in it as a user makes one (saved, a picture set); a fresh
+   workspace, which must hold every worked example EXAMPLES.txt lists, file for file; there projects --editor <url>
+   finds the project, fetch <id> --key depot takes it, inspect gives the copy's hash (the base map's export stood in
+   for by a small made-up one, as prepare would leave it), a change list adding a lamp is applied, put previews it
+   (the editor's project unchanged) and puts it; the editor's save is read back: the next
+   revision, the lamp alone added, every other field and the picture's bytes as the user saved them. The stand-in
+   editor is stopped whatever happened. About 15 seconds.
 6. The servers stopped and the unpacked folder (with the workspace) deleted (--keep leaves it).
 
 Prints PASS or FAIL for each step, and exits 1 if any failed. The installer itself isn't run: it writes the editor's
@@ -338,6 +348,195 @@ def mapmaker_steps(app, trial, env, game, map_id, generator, browser, step):
                 want=lambda a: (a.get('data') or {}).get('state') == 'stopped' or 'not stopped: %s' % (a.get('data') or {}).get('state'))
 
 
+def free_test_port(taken=()):
+    """A test port (8790-8799) that nothing listens on and this computer lets a server take, or None."""
+    import socket
+    for port in range(8790, 8800):
+        if port in taken:
+            continue
+        try:
+            socket.create_connection(('127.0.0.1', port), timeout=0.5).close()
+            continue                    # (something answers there)
+        except OSError:
+            pass
+        with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
+            try:
+                s.bind(('127.0.0.1', port))
+            except OSError:
+                continue
+        return port
+    return None
+
+
+def send(base, method, path, body=None, data=None, timeout=30):
+    """A request to an editor at `base` (http://127.0.0.1:<port>/): a JSON `body` or raw PNG `data`; gives its
+    answer's JSON, or the bytes when it is no JSON."""
+    payload = data if data is not None else (json.dumps(body).encode('utf-8') if body is not None else None)
+    kind = 'image/png' if data is not None else 'application/json'
+    request = urllib.request.Request(base + path.lstrip('/'), data=payload, method=method,
+                                     headers={'Content-Type': kind} if payload is not None else {})
+    with urllib.request.urlopen(request, timeout=timeout) as r:
+        raw = r.read()
+    try:
+        return json.loads(raw)
+    except ValueError:
+        return raw
+
+
+def users_project(base):
+    """A project made in the stand-in editor as a user makes one: saved, then a map picture set and a save naming it.
+    It names a deleted piece of its map and a mission: the user's own, which a change must keep. Gives (the saved
+    document, the picture's bytes as the editor keeps them)."""
+    import io
+    import uuid
+    from PIL import Image
+    import projects
+    project_id = str(uuid.uuid4())
+    output = send(base, 'POST', '/projects/output-names', dict(name='Smoke Depot', map='URB_Bar', target=None))['output']
+    document = dict(schema=projects.SCHEMA, schemaVersion=projects.SCHEMA_VERSION, id=project_id, name='Smoke Depot', mode='edit',
+                    source=dict(map='URB_Bar', sha256=hashlib.sha256(b'URB_Bar').hexdigest(), exporterVersion=60),
+                    overrides=[dict(target=dict(package='URB_Bar', level='base', actor='TheWorld.PersistentLevel.StaticMeshActor_105'),
+                                    deleted=True)],
+                    added=[], groups=[], cleared=dict(pieces={}, lights={}, effects={}, triggers={}), landingZones=[],
+                    missions=[dict(record=0), dict(kind='TerrorSite')], output=output,
+                    view=dict(camera=[0, 3000, 0], target=[0, 0, 0]), nextSerial=0)
+    made = send(base, 'PUT', '/projects/%s/project.json' % project_id, dict(document=document, expectedRevision=0))
+    picture = io.BytesIO()
+    Image.new('RGB', (512, 256), (60, 110, 150)).save(picture, 'PNG')
+    digest = send(base, 'PUT', '/projects/%s/picture.png' % project_id, data=picture.getvalue())['sha256']
+    send(base, 'PUT', '/projects/%s/project.json' % project_id, dict(document=dict(document, picture=dict(sha256=digest)),
+                                                                     expectedRevision=made['revision']))
+    saved = send(base, 'GET', '/projects/%s/project.json' % project_id)
+    return saved, send(base, 'GET', '/projects/%s/picture.png?sha256=%s' % (project_id, digest))
+
+
+def stand_in_export(ws, document):
+    """What `mapmaker prepare` leaves of the project's base map, made up (a stand-in game has no maps): a small export
+    of an empty 30 x 30 tile grid in the workspace's cache (the one its settings name), by the SHA-256 the project
+    names, as the exporter publishes one."""
+    settings = ws / '.mapmaker' / 'settings.json'
+    cache = Path(json.loads(settings.read_text(encoding='utf-8')).get('cache') or ws / '.mapmaker' / 'cache')
+    source = document['source']
+    scene = dict(schemaVersion=1, exporterVersion=source['exporterVersion'], name=source['map'], scope='map',
+                 source=dict(file='<game>/%s.upk' % source['map'], sha256=source['sha256']),
+                 tileGrid=dict(origin=[0.0, 0.0, 0.0], dimensions=[30, 30, 4], size=[96, 96, 64]),
+                 meshes={}, objects=[], buildings=[])
+    folder = cache / source['map'] / ('%s-v%d-map' % (source['sha256'][:16], source['exporterVersion']))
+    folder.mkdir(parents=True, exist_ok=True)
+    (folder / 'scene.json').write_text(json.dumps(scene), encoding='utf-8', newline='\n')
+
+
+EXAMPLES_FILE = 'tools/mapmaking/examples/EXAMPLES.txt'
+
+
+def existing_project_steps(app, trial, env, taken, step):
+    """A change to a project the user already has, from the unpacked release as an agent makes it (the module's step
+    5b): a stand-in for the user's editor started by the release's own Python on a free test port, with stores of its
+    own and a stand-in game folder (never the main editor's port; stopped at the end, whatever happened); a project
+    made in it; then in a fresh workspace (which must hold every worked example the release lists) the release's
+    mapmaker.cmd: projects --editor <url> finds the project, fetch takes it, inspect gives the copy's hash (on a
+    made-up export of its map: stand_in_export), one change list (a lamp) is applied, put previews it (nothing
+    written) and puts it; the editor's save is read back: the lamp there, the user's own fields and picture as they
+    were."""
+    launcher, home = app / 'mapmaker.cmd', trial / 'edit'
+    game = stand_in_game(home / 'stand-in game')
+    port = free_test_port(taken)
+    if port is None:
+        step('existing project: a free test port for the stand-in editor', False, 'none of 8790-8799 is free')
+        return
+    stores = {name: home / ('editor %s' % name) for name in ('projects', 'builds', 'cache')}
+    for folder in stores.values():
+        folder.mkdir(parents=True, exist_ok=True)
+    settings = home / 'editor settings.json'
+    settings.write_text(json.dumps(dict(game=str(game), cache=str(stores['cache']))), encoding='utf-8', newline='\n')
+    base = 'http://127.0.0.1:%d/' % port
+    url = base.rstrip('/')
+    log = open(home / 'editor.log', 'wb')
+    proc = subprocess.Popen([str(app / 'python' / 'python.exe'), '-B', r'tools\viewer\viewer.py', 'serve', '--port', str(port), '--no-open',
+                             '--projects', str(stores['projects']), '--builds', str(stores['builds']), '--dry-play'],
+                            cwd=app, env=dict(env, XCOM_MAP_WORKSHOP_SETTINGS=str(settings)), stdout=log, stderr=subprocess.STDOUT)
+    ws = home / 'fresh ws'
+    try:
+        up = wait_up(base, proc)
+        step('existing project: a stand-in editor from the release, port %d, empty stores' % port, up,
+             '' if up else 'no answer on %s' % base)
+        if not up:
+            return
+        saved, picture = users_project(base)
+        project_id = saved['id']
+
+        def run(name, args, want=None, timeout=600):
+            """One command in the fresh workspace, its --json answer held to exit 0 and `want(answer)` (True, or what
+            is wrong); gives the answer, or None."""
+            code, answer, tail = run_mapmaker(launcher, ws, env, list(args) + ['--json'], timeout)
+            problem = None
+            if code != 0 or answer is None:
+                problem = (answer or {}).get('summary') or tail
+            elif want is not None and want(answer) is not True:
+                problem = want(answer)
+            step('existing project: %s' % name, problem is None, 'exit %s%s' % (code, '; %s' % problem if problem else ''))
+            return answer if problem is None else None
+        code, answer, tail = run_mapmaker(launcher, home, env, ['init', ws, '--game', game, '--json'], timeout=300)
+        step('existing project: init "%s"' % ws.name, code == 0, 'exit %s%s' % (code, '' if code == 0 else '; %s' % tail))
+        if code != 0:
+            return
+        listed = [l.split('#', 1)[0].strip() for l in (app / EXAMPLES_FILE).read_text(encoding='utf-8').splitlines()]
+        listed = [n for n in listed if n]
+        shipped = {n: sorted(p.relative_to(app / 'tools/mapmaking/examples' / n).as_posix()
+                             for p in (app / 'tools/mapmaking/examples' / n).rglob('*') if p.is_file()) for n in listed}
+        held = {n: sorted(p.relative_to(ws / 'examples' / n).as_posix() for p in (ws / 'examples' / n).rglob('*') if p.is_file())
+                for n in listed}
+        step('existing project: the workspace holds the examples (%s)' % ', '.join(listed),
+             len(listed) >= 2 and all(shipped[n] and held[n] == shipped[n] for n in listed),
+             '; '.join('%s: %d files' % (n, len(held[n])) for n in listed))
+        found = run('projects --editor <url>', ['projects', '--editor', url],
+                    want=lambda a: any(p.get('id') == project_id for p in a['data']['projects']) or 'not listing %s' % project_id)
+        if not found or not run('fetch <id> --editor <url> --key depot', ['fetch', project_id, '--editor', url, '--key', 'depot'],
+                                want=lambda a: a['data'].get('revision') == saved['revision'] or 'not revision %s' % saved['revision']):
+            return
+        stand_in_export(ws, saved)
+        seen = run('inspect depot', ['inspect', 'depot'], want=lambda a: bool(a['data'].get('copy', {}).get('sha256')) or 'no copy')
+        if not seen:
+            return
+        at = [480.0, 672.5, 224.0]
+        changes = dict(format='mapmaker-changes', version=1, project=project_id, copy=dict(sha256=seen['data']['copy']['sha256'],
+                       revision=seen['data']['copy']['revision']), operation='smoke-lamp', snap='off',
+                       changes=[dict(op='light', ref='lamp', at=at, color=[255, 214, 170], brightness=1.5, radius=512)])
+        listed_changes = home / 'smoke-lamp.json'
+        listed_changes.write_text(json.dumps(changes), encoding='utf-8', newline='\n')
+        if not run('patch apply depot <changes.json>', ['patch', 'apply', 'depot', listed_changes],
+                   want=lambda a: [c['part'] for c in a['data']['diff']['changes']] == ['added', 'nextSerial'] or
+                   'not the lamp alone: %s' % [c['part'] for c in a['data']['diff']['changes']]):
+            return
+        if not run('put depot --editor <url> (the preview)', ['put', 'depot', '--editor', url],
+                   want=lambda a: (send(base, 'GET', '/projects/%s/project.json' % project_id) == saved and 'Nothing was written'
+                                   in a.get('summary', '')) or 'the editor\'s project changed'):
+            return
+        if not run('put depot --editor <url> --apply', ['put', 'depot', '--editor', url, '--apply'],
+                   want=lambda a: a.get('revision') == saved['revision'] + 1 or 'revision %s' % a.get('revision')):
+            return
+        final = send(base, 'GET', '/projects/%s/project.json' % project_id)
+        lamps = [r for r in final.get('added') or [] if (r.get('template') or {}).get('kind') == 'point']
+        changed = [k for k in sorted(set(saved) | set(final)) if k not in ('added', 'nextSerial', 'revision', 'savedAt')
+                   and final.get(k) != saved.get(k)]
+        now = send(base, 'GET', '/projects/%s/picture.png?sha256=%s' % (project_id, saved['picture']['sha256']))
+        ok = (final.get('revision') == saved['revision'] + 1 and [r['location'] for r in lamps] == [at] and len(final['added']) == 1
+              and not changed and now == picture)
+        step('existing project: the editor\'s save read back', ok, 'revision %s, the lamp at %s, the user\'s own fields and '
+             'picture kept' % (final.get('revision'), at) if ok else 'revision %s, lamps %s, changed: %s, picture %s'
+             % (final.get('revision'), [r['location'] for r in lamps], changed, 'kept' if now == picture else 'changed'))
+    finally:
+        if (ws / '.mapmaker' / 'server.json').is_file():
+            run_mapmaker(launcher, ws, env, ['server', 'stop', '--wait', '60', '--json'], timeout=180)
+        proc.terminate()
+        try:
+            proc.wait(10)
+        except subprocess.TimeoutExpired:
+            proc.kill()
+        log.close()
+        step('existing project: the stand-in editor stopped', proc.poll() is not None, 'port %d' % port)
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.split('\n\n')[0])
     ap.add_argument('--version', default=VERSION, help='the release to check (default tools/viewer/version.py\'s)')
@@ -453,9 +652,14 @@ def main(argv=None):
             print('server log: %s' % (trial / 'server.log') if args.keep else
                   'server log (last lines):\n' + '\n'.join((trial / 'server.log').read_text('utf-8', 'replace').splitlines()[-15:]))
     try:
-        mapmaker_steps(app, trial, scrubbed_env(os.environ, settings), game, args.map, args.generator, not args.no_browser, step)
-    except Exception as e:  # noqa: BLE001 - reported as a failed step
-        step('map maker', False, '%s: %s' % (type(e).__name__, str(e).splitlines()[0] if str(e) else ''))
+        for name, steps in (('map maker', lambda: mapmaker_steps(app, trial, scrubbed_env(os.environ, settings), game, args.map,
+                                                                 args.generator, not args.no_browser, step)),
+                            ('existing project', lambda: existing_project_steps(app, trial, scrubbed_env(os.environ, settings),
+                                                                                {args.port}, step))):
+            try:
+                steps()
+            except Exception as e:  # noqa: BLE001 - reported as a failed step
+                step(name, False, '%s: %s' % (type(e).__name__, str(e).splitlines()[0] if str(e) else ''))
     finally:
         if not args.keep:
             shutil.rmtree(trial, ignore_errors=True)
