@@ -41,7 +41,7 @@ def spellings(words):
     without_optional = re.sub(r'\[[^\]]*\]', ' ', line)
     out = []
     for one in dict.fromkeys((with_optional, without_optional)):
-        parts = [w.strip('.,;:') for w in one.split()]
+        parts = [w.strip('.,;:') for w in re.findall(r'"[^"]*"|\S+', one)]     # a quoted name is one word
         parts = [w for w in parts if w]
         choices = [w.split('|') if '|' in w else [w] for w in parts]
         out += [list(c) for c in itertools.product(*choices)]
@@ -93,6 +93,8 @@ class Commands(unittest.TestCase):
         self.assertEqual(spellings(['new', '<map>', '"<name>"', '[w', 'h', 'levels]']),
                          [['new', 'WORD', 'WORD', 'WORD', 'WORD', 'WORD'], ['new', 'WORD', 'WORD']])
         self.assertEqual(spellings(['patch', '...']), [['patch']])
+        self.assertEqual(spellings(['prefab', 'test', '"Freight', 'Car"', '--quick']),
+                         [['prefab', 'test', '"Freight Car"', '--quick']])
 
 
 SAMPLE = re.compile(r'<!-- api -->\s*\n```\w*\n(.*?)```', re.S)

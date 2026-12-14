@@ -104,6 +104,31 @@ class TheRule(unittest.TestCase):
         self.assertEqual(codes(r, 'error'), [])
         self.assertEqual(r.data['coverage']['rule']['blocks'], 1)
 
+    def test_a_piece_past_the_grid_is_passed_over(self):
+        # (a fence just past an edge marks it: the edge's tiles beside it are not the fence's to cover)
+        def past(d):
+            d.piece('picture', d.x(5), d.y(0) - 10, 0, tag='edge fence')       # wholly past the low-y edge
+            d.at_tile('crate', 5, 5)
+        document, built, d = made(past)
+        r = audit(document, built, d)
+        self.assertEqual(codes(r, 'error'), [])
+        rule = r.data['coverage']['rule']
+        self.assertEqual((rule['judged'], rule['passedOver']), (1, {'past the grid': 1}))
+        # one that reaches over the edge is judged as before
+        document, built, d = made(lambda d: d.piece('picture', d.x(5), d.y(0) + 2, 0, tag='edge fence'))
+        self.assertEqual(audit(document, built, d).data['coverage']['rule']['judged'], 1)
+
+        # scenery past the grid that collides with nothing is not listed for a look either
+        def ghost(b, document):
+            fence = next(a for a in document['added'] if pc.kind_of(a) == 'copy')
+            pc_ = b.crate(fence, box=[-40, 40, -4, 4, 0, 60])
+            pc_.box_solids, pc_.line_solids, pc_.engine_box, pc_.engine_line, pc_.occupancy = [], [], [], [], []
+            return [fence['actor']]
+        document, built, d = made(lambda d: d.piece('picture', d.x(5), d.y(0) - 10, 0, tag='edge fence'), ghost)
+        r = audit(document, built, d)
+        self.assertEqual(codes(r, 'judge'), [])
+        self.assertEqual(r.data['coverage']['rule']['passedOver'], {'past the grid': 1})
+
     def test_what_the_build_lacks_is_counted(self):
         document, built, d = made(lambda d: d.at_tile('crate', 5, 5), lambda b, doc: [a['actor'] for a in doc['added'] if pc.kind_of(a) == 'copy'])
         r = audit(document, built, d)

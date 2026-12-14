@@ -16,9 +16,10 @@ traces, tile_build's passes, tile_rule's cover step). Its three lists:
 3. every cover block against the breakable piece under it (project_checks.check_breakables).
 
 A piece is judged when it is a copy of the cover family's classes, 40 or more high by its collision in the build, not
-a door or a window, not part of an assembly or a pasted prefab, its cover not switched off. Which built piece a
-record became is found by its place and turn in the build. A copy that collides with nothing the cover sweep meets
-is listed for a look (it gives no cover and stops nobody) unless a cover block stands over it.
+a door or a window, not part of an assembly or a pasted prefab, its cover not switched off, its collision not wholly
+past the grid (a fence or a post just past an edge marks the edge; the edge's tiles are to have no cover from it).
+Which built piece a record became is found by its place and turn in the build. A copy that collides with nothing the
+cover sweep meets is listed for a look (it gives no cover and stops nobody) unless a cover block stands over it.
 """
 import collections
 import math
@@ -158,7 +159,9 @@ def judged(built, pieces):
         box = collision_box(mine)
         if box is None:
             drawn = p['box']
-            if drawn is not None and drawn[5] - drawn[4] >= JUDGED_HEIGHT and not any(
+            if drawn is not None and past_the_grid(drawn, built):
+                passed['past the grid'].append(p['label'])
+            elif drawn is not None and drawn[5] - drawn[4] >= JUDGED_HEIGHT and not any(
                     min(overlap(drawn, b)[:2]) > 8 for b in block_boxes):
                 passed['collides with nothing'].append(p['label'])
             else:
@@ -167,8 +170,18 @@ def judged(built, pieces):
         if box[5] - box[4] < JUDGED_HEIGHT:
             passed['under %d high' % JUDGED_HEIGHT].append(p['label'])
             continue
+        if past_the_grid(box, built):
+            passed['past the grid'].append(p['label'])
+            continue
         out.append(dict(item=p, built=mine, box=box, block=None))
     return out, passed
+
+
+def past_the_grid(box, built):
+    """Whether a box [x0, x1, y0, y1, z0, z1] lies wholly outside the built grid's tiles across or deep."""
+    x0, y0 = built.corner[0], built.corner[1]
+    x1, y1 = x0 + 96 * built.dims[0], y0 + 96 * built.dims[1]
+    return box[1] <= x0 or box[0] >= x1 or box[3] <= y0 or box[2] >= y1
 
 
 def prepare_tiles(built, tiles):
