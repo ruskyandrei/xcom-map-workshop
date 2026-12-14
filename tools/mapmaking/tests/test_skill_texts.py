@@ -182,6 +182,33 @@ class Samples(unittest.TestCase):
         self.assertGreater(seen, 8)         # (those indented in a list item among them)
 
 
+# (a change list shown in a text: mapmaker patch apply's own parser takes it)
+CHANGES = re.compile(r'<!-- changes -->[ \t]*\n[ \t]*```\w*\n(.*?)```', re.S)
+
+
+class ChangeListSamples(unittest.TestCase):
+    """Every change list a text shows (marked `changes`) is one `mapmaker patch apply` takes: its form, each
+    operation and each field, read by the command's own parser (change_lists.parse)."""
+
+    def test_samples_are_lists_the_command_takes(self):
+        import json
+        import change_lists
+        from patch_ops import PatchError
+        wrong, seen = [], 0
+        for path in TEXTS:
+            for m in CHANGES.finditer(path.read_text(encoding='utf-8')):
+                seen += 1
+                try:
+                    parsed = change_lists.parse(json.loads(m.group(1)))
+                except (ValueError, PatchError) as error:
+                    wrong.append('%s: %s' % (path.name, error))
+                    continue
+                if not parsed.changes:
+                    wrong.append('%s: an empty list' % path.name)
+        self.assertEqual(wrong, [])
+        self.assertGreaterEqual(seen, 1)
+
+
 class Pages(unittest.TestCase):
     def test_the_two_agent_files_say_the_same(self):
         self.assertEqual((ROOT / 'templates' / 'CLAUDE.md').read_text(encoding='utf-8').strip(), '@AGENTS.md')

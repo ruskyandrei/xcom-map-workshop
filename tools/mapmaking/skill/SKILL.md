@@ -160,6 +160,9 @@ a fetched or published key, and one with a transfer under way, before the genera
 (`mapmaker fetch <key> --editor`), change a copy with `mapmaker patch ...`, compile it, read the whole difference
 (`mapmaker diff <key>@baseline <key>`), and put it back with `mapmaker put <key> --editor --apply` on their word. It stops if they saved in
 between: fetch again. All of it is in [published-projects.md](references/published-projects.md).
+Any other change (pieces added, moved, turned, deleted or replaced, groups, cover blocks) is a change list: find the
+targets with `mapmaker inspect <key>`, make the list with `mapmaker patch apply <key> <changes.json>`, and read the
+compile of both sides with `mapmaker review <key>` ([editing-a-project.md](references/editing-a-project.md)).
 
 ## The report
 

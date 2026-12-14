@@ -1,0 +1,315 @@
+"""A change list: what `mapmaker patch apply` makes of a project's working copy, written as data (JSON) by an agent.
+
+    {"format": "mapmaker-changes", "version": 1,
+     "project": "<the project's id>",
+     "copy": {"sha256": "<the working copy's file, as mapmaker inspect gives it>", "revision": 7},
+     "operation": "west-gate",
+     "snap": "off",
+     "changes": [
+       {"op": "delete", "target": "added:2b0c...", "keepCover": true},
+       {"op": "add", "ref": "gate", "piece": "FenceGate", "as": "base:XComLevelActor_311"},
+       {"op": "move", "target": "group:a1b2c3d4", "by": [96, 0, 0]}]}
+
+The list is tied to the project by its id and to the working copy it was written against by the copy's SHA-256 (and
+its revision, when given): a copy changed since is a conflict, never a guess. `operation` names the list once and for
+all: the same operation given again returns what it did and changes nothing, and the same name with other contents is
+a conflict. Each change is one operation of OPERATIONS, its fields as the table says; a field no operation knows is
+refused, so a misspelt one is never passed over. Places are game units (x, y across, z up; a tile is 96, a level 64),
+turns degrees from +x toward +y unless a field says native units.
+
+Targets name what a change acts on, as `mapmaker inspect` lists them: `added:<id>` (an added record by its id, or by its
+output name), `base:<actor>` or `base:<map>:<actor>` (one of the base map's own things), `stream:<level>:<actor>`
+(a mission level's object), `group:<id>`, `building:<id>`, `zone:<id>` (a landing zone), `mission:<n>` (an entry of
+the missions list) and `ref:<name>` (what an earlier change of the same list made, by its `ref`). A target must name
+exactly one thing; `was` ({field: value}, as inspect shows the fields) says what the change expects to find there, and
+a target found otherwise is a conflict.
+
+Snap is the editor's setting, for the whole list: `off` (the default: every value as given, to 1/10,000 unit), `fine`
+(moves in steps of 24 units, turns of 15 degrees) or `tile` (whole tiles across, levels up, quarter turns). A step is
+taken on the amount moved or turned from where the thing stood, as the editor's drag and typed values take it, and
+every value a step changed is said. A thing the game keeps per tile (a spawn point, a diagonal cover mark) moves by
+whole tiles and levels whatever the snap: an amount that is not whole tiles is refused with the reason.
+
+Nothing here reads a file or asks a server: `parse` checks a list's form and gives a ChangeList; the operations
+themselves are change_ops.py's.
+"""
+import hashlib
+import json
+import math
+import re
+
+from patch_ops import PatchError
+
+FORMAT, VERSION = 'mapmaker-changes', 1
+OPERATION_ID = re.compile(r'[A-Za-z0-9][A-Za-z0-9._-]{0,63}')       # (a file's name in the map's edits folder)
+PROJECT_ID = re.compile(r'[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}')
+SHA256 = re.compile(r'[0-9a-f]{64}')
+REF = re.compile(r'[A-Za-z][A-Za-z0-9_.-]{0,47}')
+TOP = ('format', 'version', 'project', 'copy', 'operation', 'snap', 'changes', 'note')
+
+# The editor's snap settings (tools/viewer/web/snap_steps.js SNAP_STEPS: the steps across, up and of a turn; 0 is
+# continuous); a test reads the page's table and holds this one to it.
+SNAP_STEPS = {'off': dict(across=0, up=0, turn=0), 'fine': dict(across=24, up=24, turn=15), 'tile': dict(across=96, up=64, turn=90)}
+TILE_STEPS = SNAP_STEPS['tile']       # the least step of a thing the game keeps per tile (snap_steps.js snapInForce)
+
+
+# ---- the operations: their fields, read by the parser and said by the help ----------------------------------------
+
+# a field's kind: what the parser takes for it
+KINDS = {
+    'target': 'a target (added:<id>, base:<actor>, group:<id>, building:<id>, zone:<id>, mission:<n>, ref:<name>)',
+    'targets': 'a list of targets',
+    'xyz': '[x, y, z]: three numbers',
+    'size': '[x, y, z] or null',
+    'number': 'a number',
+    'degrees': 'degrees, from +x toward +y',
+    'bool': 'true or false',
+    'text': 'text',
+    'ref': 'a name (a letter, then letters, digits and _ . -), which later changes target as ref:<name>',
+    'object': 'a record',
+    'list': 'a list',
+    'tile': '[i, j] or [i, j, level]: a tile of the map\'s grid, fractions kept',
+}
+
+TARGET_FIELD = ('target', 'target', 'what the change acts on')
+WAS = ('was', 'object', 'the values the target is expected to have now ({field: value}, as inspect shows them): found '
+       'otherwise, the list is a conflict')
+
+
+class Operation:
+    """One operation's form: its increment of the plan, what it does, its fields [(name, kind, words)], those it
+    needs, and the groups of fields of which exactly one is given."""
+
+    def __init__(self, stage, does, fields, required=(), one_of=()):
+        self.stage, self.does, self.fields = stage, does, list(fields)
+        self.required, self.one_of = tuple(required), [tuple(g) for g in one_of]
+        self.kinds = {name: kind for name, kind, _ in self.fields}
+
+
+OPERATIONS = {
+    'move': Operation('7a', 'Move a thing to a place or by an amount: an added piece (with the parts of its copied '
+                      'assembly), one of the map\'s own pieces (with the rest of the map\'s assembly it is in), a group '
+                      '(every member, buildings among them), a building (its floor boxes). A piece in a group moves with '
+                      'its group: target the group, or ungroup it first.',
+                      [TARGET_FIELD, ('to', 'xyz', 'where the target\'s place goes (a group\'s or building\'s: its first '
+                                      'member\'s place, as inspect gives it)'),
+                       ('by', 'xyz', 'how far it moves'), WAS],
+                      required=('target',), one_of=[('to', 'by')]),
+    'rotate': Operation('7a', 'Turn a thing about the vertical: a piece (an assembly about its pivot part), or a group about '
+                        '`about` (default: the middle of its members\' places; a group holding a building turns by '
+                        'quarter turns only).',
+                        [TARGET_FIELD, ('yaw', 'degrees', 'its turn after (a piece\'s own yaw)'),
+                         ('by', 'degrees', 'how far it turns'), ('about', 'xyz', 'the point a group turns about'), WAS],
+                        required=('target',), one_of=[('yaw', 'by')]),
+    'resize': Operation('7a', 'Size or mirror a copy of a piece or one of the map\'s pieces: `sizeBy` [x, y, z] over the '
+                        'actor\'s own scale in its own axes, none zero, a negative one mirroring (exact: Snap steps '
+                        'lengths, not this multiplier); null takes the size back to the piece\'s own.',
+                        [TARGET_FIELD, ('sizeBy', 'size', 'the multiplier, or null'), WAS], required=('target', 'sizeBy')),
+    'delete': Operation('7a', 'Delete a thing as the editor deletes it: an added piece with the parts of its copied '
+                        'assembly, one of the map\'s pieces (the core of a map\'s assembly takes the whole assembly), a '
+                        'group with its members, a building. It leaves its groups. A breakable piece a cover block stands '
+                        'for may not leave the block standing alone unless `keepCover` says so (or the list deletes the '
+                        'block too, or pairs it again).',
+                        [TARGET_FIELD, ('keepCover', 'bool', 'leave a cover block that stood for it as it is'), WAS],
+                        required=('target',)),
+    'add': Operation('7a', 'Add a copy of a game piece, resolved as a generator resolves it (a library name, or '
+                     '"<map>:<actor>"), placed by its pivot (`at`), by its box\'s middle on a tile (`tile`, as '
+                     'd.at_tile), or where a target stands (`as`: its place and turn, so a replacement takes the place '
+                     'of what it replaces).',
+                     [('ref', 'ref', 'a name for what is made'), ('piece', 'text', 'the piece: a library name or <map>:<actor>'),
+                      ('prefer', 'text', 'a map whose own placing of the piece to take (as ctx.sources.name(..., prefer=))'),
+                      ('at', 'xyz', 'its pivot\'s place'), ('tile', 'tile', 'the tile its box\'s middle stands on'),
+                      ('z', 'number', 'with tile: its box\'s bottom (default: the grid\'s bottom)'),
+                      ('as', 'target', 'take this target\'s place and turn'),
+                      ('deg', 'degrees', 'its turn (default 0, or the `as` target\'s)'),
+                      ('flags', 'object', 'its flags {walking, cover, sight, floor, mouse: true or false}'),
+                      ('state', 'text', 'damaged or destroyed: a prop built already broken'),
+                      ('sizeBy', 'size', 'its size over its actor\'s own scale')],
+                     required=('piece',), one_of=[('at', 'tile', 'as')]),
+    'replace': Operation('7a', 'Delete the targets and add the pieces of `with` (each an add change without `op`) as one '
+                         'change: an `as` in them may name a target being replaced.',
+                         [('targets', 'targets', 'what is replaced'), ('with', 'list', 'the add changes that take its place'),
+                          ('keepCover', 'bool', 'as delete\'s')],
+                         required=('targets', 'with')),
+    'flags': Operation('7a', 'Set a piece\'s flags as the editor\'s Flags panel does: each of walking, cover, sight, floor, '
+                       'mouse true or false, or null to take it back to the piece\'s own.',
+                       [TARGET_FIELD, ('flags', 'object', '{role: true, false or null}'), WAS], required=('target', 'flags')),
+    'group': Operation('7a', 'Group two or more things (pieces, lights, buildings, groups), as Ctrl+G does: each leaves '
+                       'the group it was in. `together`: they break together.',
+                       [('ref', 'ref', 'a name for the group'), ('members', 'targets', 'what the group holds'),
+                        ('together', 'bool', 'break together (default false)')], required=('members',)),
+    'ungroup': Operation('7a', 'End a group, as Ungroup does: its members take its place in the group that held it.',
+                         [TARGET_FIELD, WAS], required=('target',)),
+    'pair-cover': Operation('7a', 'Make a cover block and the breakable pieces it gives cover for a group of their own that '
+                            'breaks together, so the block goes when they break.',
+                            [('block', 'target', 'the cover block'), ('pieces', 'targets', 'the breakable pieces')],
+                            required=('block', 'pieces')),
+}
+
+
+def described(name):
+    """An operation's help: its line and its fields."""
+    op = OPERATIONS[name]
+    lines = ['%s: %s' % (name, op.does)]
+    for field, kind, words in op.fields:
+        need = ' (needed)' if field in op.required else ''
+        lines.append('    %s: %s%s; %s' % (field, KINDS[kind].split(':')[0] if kind != 'target' else 'a target', need, words))
+    for group in op.one_of:
+        lines.append('    one of: %s' % ', '.join(group))
+    return lines
+
+
+def help_text():
+    """The change list's form and every operation, made from OPERATIONS, for `mapmaker patch apply --help`."""
+    out = ['A change list is one JSON object:',
+           '  {"format": "%s", "version": %d, "project": <id>, "copy": {"sha256": <hash>, "revision": <n>},' % (FORMAT, VERSION),
+           '   "operation": <a name of this list>, "snap": "off" | "fine" | "tile", "changes": [{"op": <operation>, ...}, ...]}',
+           'mapmaker inspect <key> gives the project id, the copy\'s sha256 and revision, and every target.',
+           'Targets: added:<id>, base:<actor>, stream:<level>:<actor>, group:<id>, building:<id>, zone:<id>, mission:<n>, '
+           'ref:<name> (made earlier in the list). Places in game units, turns in degrees. Each change may carry "note".',
+           'Operations:']
+    for name in OPERATIONS:
+        out += ['  ' + line for line in described(name)]
+    return '\n'.join(out)
+
+
+# ---- the parser ---------------------------------------------------------------------------------------------------
+
+class ChangeList:
+    """A change list read and checked for its form: `project`, `sha256` and `revision` of the copy it expects (revision
+    None when not given), `operation`, `snap` (its steps: SNAP_STEPS's), `changes` (the operations' records) and
+    `digest`, the SHA-256 of the list's canonical JSON (what tells a retry from another list under the same name)."""
+
+    def __init__(self, value):
+        self.value = value
+        self.project, self.operation = value['project'], value['operation']
+        self.sha256, self.revision = value['copy']['sha256'], value['copy'].get('revision')
+        self.snap_name = value.get('snap', 'off')
+        self.snap = SNAP_STEPS[self.snap_name]
+        self.changes = value['changes']
+        self.digest = canonical_digest(value)
+
+
+def canonical_digest(value):
+    return hashlib.sha256(json.dumps(value, sort_keys=True, separators=(',', ':'), ensure_ascii=False).encode('utf-8')).hexdigest()
+
+
+def _refuse(where, words):
+    raise PatchError('%s: %s' % (where, words), 'usage')
+
+
+def _number(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+
+def check_field(where, kind, value):
+    """A field's value held to its kind (KINDS); a refusal names the field's place in the list."""
+    if kind == 'target':
+        if not isinstance(value, str) or ':' not in value:
+            _refuse(where, 'a target is <kind>:<name> (%s), not %s' % (KINDS['target'], json.dumps(value)[:80]))
+    elif kind == 'targets':
+        if not isinstance(value, list) or not value:
+            _refuse(where, 'a list of one or more targets')
+        for k, v in enumerate(value):
+            check_field('%s[%d]' % (where, k), 'target', v)
+    elif kind in ('xyz', 'size'):
+        if (value is not None or kind == 'xyz') and not (isinstance(value, list) and len(value) == 3 and all(_number(v) for v in value)):
+            _refuse(where, '[x, y, z]: three finite numbers' + (', or null' if kind == 'size' else ''))
+    elif kind in ('number', 'degrees'):
+        if not _number(value):
+            _refuse(where, 'a finite number')
+    elif kind == 'bool':
+        if not isinstance(value, bool):
+            _refuse(where, 'true or false')
+    elif kind == 'text':
+        if not isinstance(value, str) or not value.strip():
+            _refuse(where, 'text')
+    elif kind == 'ref':
+        if not isinstance(value, str) or not REF.fullmatch(value):
+            _refuse(where, KINDS['ref'])
+    elif kind == 'object':
+        if not isinstance(value, dict):
+            _refuse(where, 'a record ({...})')
+    elif kind == 'list':
+        if not isinstance(value, list) or not value:
+            _refuse(where, 'a list of one or more records')
+    elif kind == 'tile':
+        if not (isinstance(value, list) and len(value) in (2, 3) and all(_number(v) for v in value)):
+            _refuse(where, KINDS['tile'])
+
+
+def check_change(where, change, op_name=None):
+    """One change held to its operation's form: a known `op`, known fields of the right kinds, the fields it needs, one
+    of each group of alternatives. Gives the operation's name."""
+    if not isinstance(change, dict):
+        _refuse(where, 'a change is a record {"op": ..., ...}')
+    name = op_name or change.get('op')
+    if name not in OPERATIONS:
+        _refuse(where, 'no operation %s (they are: %s)' % (json.dumps(name), ', '.join(OPERATIONS)))
+    op = OPERATIONS[name]
+    for key, value in change.items():
+        if key in ('op', 'note'):
+            continue
+        if key not in op.kinds:
+            _refuse('%s.%s' % (where, key), '%s takes no field %r (it takes: %s)' % (name, key, ', '.join(op.kinds)))
+        check_field('%s.%s' % (where, key), op.kinds[key], value)
+    for key in op.required:
+        if key not in change:
+            _refuse(where, '%s needs %s' % (name, key))
+    for group in op.one_of:
+        given = [k for k in group if k in change]
+        if len(given) != 1:
+            _refuse(where, '%s takes exactly one of %s (given: %s)' % (name, ', '.join(group), ', '.join(given) or 'none'))
+    if name == 'replace':
+        for k, part in enumerate(change['with']):
+            if isinstance(part, dict) and part.get('op', 'add') != 'add':
+                _refuse('%s.with[%d]' % (where, k), 'what replaces is added: an add change (its op may be left out)')
+            check_change('%s.with[%d]' % (where, k), {k2: v for k2, v in part.items() if k2 != 'op'} if isinstance(part, dict) else part, 'add')
+    return name
+
+
+def parse(value):
+    """A change list (the JSON object) checked for its form: a ChangeList, or PatchError (code 'usage') naming the place
+    of the first fault (`changes[2].to`)."""
+    if not isinstance(value, dict):
+        _refuse('the list', 'a change list is one JSON object')
+    for key in value:
+        if key not in TOP:
+            _refuse(key, 'a change list has no field %r (it has: %s)' % (key, ', '.join(TOP)))
+    if value.get('format') != FORMAT:
+        _refuse('format', 'must be %s' % json.dumps(FORMAT))
+    if value.get('version') != VERSION:
+        _refuse('version', 'this mapmaker reads version %d of the change list, not %s' % (VERSION, json.dumps(value.get('version'))))
+    if not isinstance(value.get('project'), str) or not PROJECT_ID.fullmatch(value['project']):
+        _refuse('project', 'the project\'s id (mapmaker inspect <key> gives it)')
+    copy = value.get('copy')
+    if not isinstance(copy, dict) or set(copy) - {'sha256', 'revision'} or not SHA256.fullmatch(str(copy.get('sha256'))):
+        _refuse('copy', '{"sha256": <the working copy\'s>, "revision": <n>}, as mapmaker inspect <key> gives them')
+    if 'revision' in copy and not (isinstance(copy['revision'], int) and not isinstance(copy['revision'], bool)):
+        _refuse('copy.revision', 'a whole number')
+    if not isinstance(value.get('operation'), str) or not OPERATION_ID.fullmatch(value['operation']):
+        _refuse('operation', 'a name for this list: a letter or digit, then letters, digits and . _ - (64 at most)')
+    if value.get('snap', 'off') not in SNAP_STEPS:
+        _refuse('snap', 'off, fine or tile (the editor\'s snap settings)')
+    changes = value.get('changes')
+    if not isinstance(changes, list) or not changes:
+        _refuse('changes', 'a list of one or more changes')
+    refs = set()
+    for k, change in enumerate(changes):
+        check_change('changes[%d]' % k, change)
+        for part in [change] + (change.get('with') or [] if change.get('op') == 'replace' else []):
+            ref = part.get('ref') if isinstance(part, dict) else None
+            if ref is not None:
+                if ref in refs:
+                    _refuse('changes[%d].ref' % k, 'ref %s is given twice' % ref)
+                refs.add(ref)
+    return ChangeList(value)
+
+
+def load(text):
+    """A change list from its JSON text: ChangeList, or PatchError (usage)."""
+    try:
+        value = json.loads(text)
+    except ValueError as error:
+        raise PatchError('the change list is not JSON: %s' % error, 'usage')
+    return parse(value)
