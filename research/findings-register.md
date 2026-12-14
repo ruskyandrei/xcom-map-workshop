@@ -12,8 +12,6 @@ Statuses:
 
 ## Open now
 
-- F-397 (14 December, [EXP-153](experiments/EXP-153-corner-scan.md)). Four wall ends each in
-  Atrium Mall and Whiteout Office Park give full cover with no lean into an open lane (KB-88).
 - F-394 (13 December, [EXP-150](experiments/EXP-150-quarry-heights.md)). A battle on an 86 × 80 × 21
   grid failed during unit creation. Removing three unused height levels let the squad deploy (KB-76).
 - F-393 (13 December, [EXP-150](experiments/EXP-150-quarry-heights.md)). A drawn top with no thickness
@@ -535,10 +533,12 @@ Statuses:
 - Fix: set `TintColor` and call `UpdateTintColor()` on both the car and its glass.
 
 ### F-397 · Eight more wall ends block the lean
-**Open** (14 December 2026, [EXP-153](experiments/EXP-153-corner-scan.md), KB-88).
-In Atrium Mall and Whiteout Office Park the wall itself stops the forward line at offset 68.
-It clears at 72 or 74. Giving just the missing step-out in the offline sight model opens five
-or six new target positions per side. These projects have not been changed.
+**Fixed in the active projects** (14 December 2026, [EXP-153](experiments/EXP-153-corner-scan.md)
+and [EXP-154](experiments/EXP-154-corner-fixes.md), formerly KB-88).
+The forward check at offset 68 caught the ends of eight walls at Atrium Mall and Whiteout
+Office Park. Trimming those ends by six or eight units restored the leans. Adjusting Scout
+panels restored seven more in Forest Railway, its crash variant and landed Red Cut Quarry.
+All 15 sides worked in the offline sight check. No other cover flags changed.
 
 ### F-396 · The Snow Outpost garage blocks the lean at both ends
 **Fixed in the active projects** (14 December 2026, [EXP-152](experiments/EXP-152-snow-outpost-lean.md),
