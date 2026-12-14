@@ -612,11 +612,37 @@ def _nearest(donor, pos, slot_of, which, out, whole, sides, frame):
         pos = copied_halves(pos, sides, whole)
     if frame:
         dpos, pos = in_frame(dpos, pos, frame, whole, span)
-    for k in which:
-        same = dslot == slot_of[k]
-        cand = np.flatnonzero(same) if same.any() else np.arange(len(dpos))
-        j = cand[np.argmin(((dpos[cand] - pos[k]) ** 2).sum(1))]
-        out[k] = donor['colours'][j]
+    for slot in np.unique(slot_of[which]):
+        rows = which[slot_of[which] == slot]
+        cand = np.flatnonzero(dslot == slot)
+        if not len(cand):
+            cand = np.arange(len(dpos))
+        closest = _closest(dpos[cand], pos[rows])
+        for k, j in zip(rows, cand[closest]):
+            out[k] = donor['colours'][j]
+
+
+def _closest(source, points):
+    """Indices of nearest vertices. The first vertex in donor order wins
+    a tie, including coincident vertices with different painted colours.
+    """
+    result = np.empty(len(points), dtype=np.intp)
+    unresolved = np.arange(len(points))
+    if len(source) * len(points) > 32768 and len(source) > 1 and np.isfinite(source).all() and np.isfinite(points).all():
+        from scipy.spatial import cKDTree
+        unique, first = np.unique(source, axis=0, return_index=True)
+        if len(unique) == 1:
+            return np.full(len(points), first[0], np.intp)
+        distance, nearest = cKDTree(unique).query(points, k=2)
+        clear = distance[:, 1] > distance[:, 0] * (1 + 1e-12) + 1e-12
+        result[clear] = first[nearest[clear, 0]]
+        unresolved = np.flatnonzero(~clear)
+    step = max(1, 65536 // max(1, len(source)))
+    for start in range(0, len(unresolved), step):
+        ids = unresolved[start:start + step]
+        squared = (source - points[ids, None, :]) ** 2
+        result[ids] = squared.sum(2).argmin(1)
+    return result
 
 
 def made_span(p, whole=None):
@@ -798,15 +824,25 @@ def even_light(p, box, skip=(), near=1500.0):
     import native_copy
     from lightmap_textures import top_mip_rect
     centre = np.array([(box[0] + box[1]) / 2, (box[2] + box[3]) / 2, (box[4] + box[5]) / 2])
-    found = []
-    for actor in native_copy.level_actors(p):
-        if actor in skip:
-            continue
-        location = np.array(native_copy.placed_pose(p, actor)[0], float)
-        d = float(np.linalg.norm(location - centre))
-        if d <= near:
-            found.append((d, actor))
-    for _, actor in sorted(found):
+    if not hasattr(p, '_even_sources'):
+        p._even_sources = {}
+        p._even_samples = {}
+    excluded = frozenset(skip)
+    if excluded not in p._even_sources:
+        actors = [a for a in native_copy.level_actors(p) if a not in excluded]
+        locations = np.array([native_copy.placed_pose(p, actor)[0] for actor in actors], float).reshape(-1, 3)
+        p._even_sources[excluded] = actors, locations
+    actors, positions = p._even_sources[excluded]
+    delta = positions - centre
+    # Restrict the search first, then use the original distance (including
+    # actor number as tie breaker) on the remaining positions.
+    possible = np.flatnonzero((abs(delta) <= near).all(1))
+    found = [(float(np.linalg.norm(delta[i])), actors[i]) for i in possible]
+    for distance, actor in sorted(found):
+        if distance > near:
+            break
+        if actor in p._even_samples:
+            return p._even_samples[actor]
         for ci in p.children.get(actor, []):
             if not p.cls(ci).endswith('StaticMeshComponent'):
                 continue
@@ -837,9 +873,11 @@ def even_light(p, box, skip=(), near=1500.0):
                 continue
             median = float(np.median(flat[lit]))
             ty, tx = np.unravel_index(int(np.argmin(np.where(lit, np.abs(flat - median), np.inf))), flat.shape)
-            return dict(kind='even', textures=[s['index'] for s in lm['slots']], scales=[s['scale'] for s in lm['slots']],
-                        bias=((x0 + tx + 0.5) / w, (y0 + ty + 0.5) / h), piece=p.name(ci), light=median,
-                        texel=(int(tx), int(ty), int(flat.shape[1]), int(flat.shape[0])))
+            p._even_samples[actor] = dict(
+                kind='even', textures=[s['index'] for s in lm['slots']], scales=[s['scale'] for s in lm['slots']],
+                bias=((x0 + tx + 0.5) / w, (y0 + ty + 0.5) / h), piece=p.name(ci), light=median,
+                texel=(int(tx), int(ty), int(flat.shape[1]), int(flat.shape[0])))
+            return p._even_samples[actor]
     return None
 
 

@@ -3006,7 +3006,13 @@ def set_roles(g, p, source, index, request, known=None, label=None, made=None, s
     role takes them too). Returns the manifest's record."""
     import native_lights
     import piece_flags
-    r = piece_flags.resolve(p, source)
+    # Resolve one immutable source per grower. Build-specific settings
+    # are overlaid on copies below, including a shell's own role flags.
+    if not hasattr(g, '_roles_by_source'):
+        g._roles_by_source = {}
+    if source not in g._roles_by_source:
+        g._roles_by_source[source] = piece_flags.resolve(p, source)
+    r = g._roles_by_source[source]
     cls, raw, sources = piece_flags.made_settings(r['cls'], r['raw'], r['source'], made, shell) if made else \
         (r['cls'], dict(r['raw']), dict(r['source']))
     for k, v in (known or {}).items():
