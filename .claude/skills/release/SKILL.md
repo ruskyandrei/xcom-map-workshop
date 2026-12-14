@@ -46,6 +46,9 @@ sits on the commit it was built from, so main is pushed before the release is cr
      before them; `python tools/release/gather_changelog.py --list` prints them newest first), the
      "### Release <last> published" entry among them, and
      `git log --oneline origin/main..<branch>`.
+   - For each change and fix check the [agent support requirements](../../../ARCHITECTURE.md#support-for-agents-in-the-installed-editor).
+     Use the ledger and the diff to identify affected tasks, their installed help or API, skill guidance and
+     behaviour tests. Resolve missing agent support or discovery before merging.
 2. **Run every suite on the branch being released**, in the background (about eleven minutes):
    `python tools/run_tests.py`. With every suite it also checks the tile grid of every map the editor lists
    (`tools/upk/tests/test_game_grid.py`, two of those minutes), so a new install or DLC is covered.
@@ -85,7 +88,11 @@ sits on the commit it was built from, so main is pushed before the release is cr
      projects and builds and `--dry-play`. It checks `/setup.json`, the page and the map list.
    - In headless Edge it opens URB_Bar, checks that the help names the version and that the page logs no errors, and
      runs `browser_smoke.py --only light-grid,text-select`.
-   - Finally it stops the server and deletes the folder.
+   - Check the map maker steps too. The unpacked `mapmaker.cmd` creates a workspace and runs with the bundled
+     Python. Verify each changed task from its shipped help or `mapmaker api` and the workspace skill. Use
+     `--keep` for any cases the smoke script does not exercise, including fixes on existing projects. Use only
+     scratch copies and test servers. Record the command and observed outcome or any missing evidence.
+   - The script stops its servers and deletes the folder unless kept. Stop any extra test servers you started.
    - `--map <id>` opens another map, ready in the cache: use it for a map whose fix is in this release. `--only`
      changes the browser checks. `--keep` keeps the folder and its `server.log` when something fails.
    - Put the SHA-256s it prints into the notes' Checksums, and confirm them with `sha256sum dist/release/*<version>*`.

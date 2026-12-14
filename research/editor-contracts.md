@@ -1513,6 +1513,22 @@ them is seen as a change to it.
   (usage), 3 (conflict) or 4 (unavailable) ([command_results.py](../tools/mapmaking/command_results.py)). The number
   rises when a field changes its meaning.
 
+### Keeping agent use discoverable
+
+Every change to an editor capability, including a fix, must keep the corresponding task available to an agent
+using the installed tools. Follow the [architecture checklist](../ARCHITECTURE.md#6-a-checklist-for-a-change).
+When a contract changes, update the producer, all affected consumers and the shipped instructions together.
+
+- **Discovery.** Give the operation a route from launcher help or `mapmaker api` and the
+  [skill](../tools/mapmaking/skill/SKILL.md). Describe accepted identifiers, units, defaults, prerequisites and
+  side effects. Keep examples usable in a workspace created or updated by the installed launcher.
+- **Behaviour.** Test the public command or API against the same case as the editor. Compare the saved result,
+  build evidence or reported finding. Exercise invalid inputs and verify that unrelated user work survives.
+  A changed page hook needs a behaviour test even if its name stays the same.
+- **Compatibility.** Preserve existing scripts and result meanings where possible. Document migrations, version
+  changed formats and give a clear next step for unsupported versions. Report skips, conflicts and failures
+  distinctly. Keep user-only actions explicit and respect the write boundaries above.
+
 ## What E0 still lacks
 
 - **Resolver discrepancy fixtures.** Test cases capturing the known differences between the preview resolver and the

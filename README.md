@@ -83,6 +83,11 @@ after 0.5.2; the tags up to v0.5.2 mark releases made before it was public.
 shape. [UI-GUIDELINES.md](UI-GUIDELINES.md) says how the editor should look and be used: editing in the 3D view, one
 way to do a thing, short panels, and mock designs before a larger change.
 
+Every change, fix and feature must also work for agents using the installed editor. Follow the
+[agent support requirements](ARCHITECTURE.md#support-for-agents-in-the-installed-editor) and
+[checklist](ARCHITECTURE.md#6-a-checklist-for-a-change). Include discovery through the shipped help and skill,
+and test what an agent can do through that interface in the same change.
+
 | Folder | What it holds |
 | --- | --- |
 | `tools/viewer/` | The editor: the server, the exporter that reads the game's maps, the three.js page (`web/`), projects, prefabs and settings ([README](tools/viewer/README.md)). |

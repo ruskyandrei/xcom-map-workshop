@@ -282,6 +282,33 @@ whose commands it offers). It never imports the page and never starts the game.
   `tile_links`, the shape tools), never a copy of them. What reaches the user's editor goes through
   [`project_patch.py`](tools/mapmaking/project_patch.py) alone, read only unless told to write.
 
+### Support for agents in the installed editor
+
+Every change, bug fix and feature must support the same task through the installed map maker. Plan the agent's
+path when designing the change. Ship it together with its discovery instructions and checks. A fresh agent
+with only the installation and workspace must be able to find the operation, understand its inputs and limits,
+perform the permitted steps and verify the result without source files from a checkout or private instructions.
+
+| When changing | What the agent needs in the same change |
+| --- | --- |
+| A tool, control or workflow | A named operation through `mapmaker` or its documented API. Use the page's own step where the page computes the result. Let an agent inspect the outcome through data, a report or a picture. |
+| A project or prefab field, asset, setting or format | A way to discover valid choices and units, read the value, set it where editable and preserve it across creation, edits to existing work, save, reopen and build wherever applicable. |
+| A rule, fix, check or warning | The same corrected behaviour on the agent path. Include actionable findings and test the original failure through that path. An existing command is enough when it already covers the task. |
+| A release dependency, installation step or prerequisite | Include the required files, explain setup and recovery in shipped help, and test discovery and execution with the bundled tools. |
+| An action reserved to the user | Expose the permitted preparation and verification steps. Say what remains for the user and what could not be verified. Preserve the existing consent, isolation and game boundaries. |
+
+Keep each rule in its existing home. Share validation, Snap, transforms, records and build logic. Use shared cases
+when Python and the page need separate implementations. An agent should never need to guess at a private page
+function or hand-edit a project file to use a feature. For purely visual changes, keep the corresponding
+inspection or picture path working. For internal work with no observable change, identify the existing path that
+still covers it or explain why it has no effect on agent use.
+
+Make the operation findable from `mapmaker --help` and command help, or `mapmaker api` with signatures and
+descriptions. Link the relevant [skill](tools/mapmaking/skill/SKILL.md) topic and give a working example for
+a new task. Keep setup, templates, examples, [editor contracts](research/editor-contracts.md) section 23 and
+release contents in sync where affected. Test what the example does, including a refusal or failure case.
+Parsing the text alone cannot establish that a command selects the intended project or saves the right value.
+
 ## 2. Where new code goes
 
 On the page, the first module named in a row is the area's wiring, with its factory; the rest are the pure modules
@@ -847,6 +874,17 @@ The tools that show a move changed nothing:
   suite faster.
 
 ## 6. A checklist for a change
+
+For every change, including fixes, answer these questions during design and before committing.
+
+1. How does a fresh agent [find and use the changed behaviour](#support-for-agents-in-the-installed-editor)
+   through the shipped launcher, help or API and skill?
+2. Does it work on new and existing maps and prefabs wherever relevant, with the same rules, diagnostics,
+   permissions and protection for unrelated edits?
+3. Which test exercises the result through the agent interface? For a fix, does it catch the original failure?
+   Check the affected shipped examples, workspace updates and release files too.
+4. Does the ledger entry give the discovery path and evidence, or explain why there is no agent impact?
+   Missing support for a changed task leaves the work unfinished.
 
 Before a commit that adds a module, a function longer than a screen, or a reader or writer of a format:
 

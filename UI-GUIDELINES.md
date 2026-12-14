@@ -203,3 +203,6 @@ Before a commit that changes what a user sees:
 5. Can anything in the panel go: a sentence, a repeated value, a section (section 3)? Do its buttons look like buttons?
 6. Is it a larger change? Then were the mock designs shown and one chosen (section 4)?
 7. Does the thing take the controls every other thing takes (section 2), and say why where it can't?
+8. How does an agent using the installed editor discover the same task, perform the permitted steps and inspect
+   the result? Check [agent support](ARCHITECTURE.md#support-for-agents-in-the-installed-editor) for new controls
+   and fixes alike. Keep the rules shared and test the agent path alongside the interaction.
