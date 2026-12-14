@@ -136,6 +136,7 @@ the tools read, what it does and what skips without it; these are the ones for r
 | `XCOM_VIEWER_CACHE` | Another viewer cache, for the compiler tests on the export of URB_Bar they pin. | The cache setting's folder; those tests skip without the export. |
 | `XCOM_<MAP>_UPK` (22 of them, `--help` names each with its file) | One package of the install at a path of its own. | The file in the folder `XCOM_COOKED` names, or the configured install's; the tests that read it skip without the file. |
 | `XCOM_INSTALL_TESTS` | The checks over every map of the install: `run_tests.py` sets it with `--install`, and when every suite runs. | Those checks skip. |
+| `XCOM_PRE_RELEASE_TESTS` | The map maker's whole runs on a real map (minutes apiece): `run_tests.py` sets it with `--pre-release`, which the release's test run gives. | Those tests skip. |
 | `XCOM_TRANSPLANT_RING` | Set to 1: the transplant oracle over every base map. | That test skips. |
 
 The rest belong to the tools' own runs, which set them: the Build's decoded maps, a prefab test's folder, and the

@@ -24,7 +24,7 @@ sys.path.insert(0, str(REPO / 'tools' / 'lab'))
 import labpaths  # noqa: E402
 
 TRAINYARD, NO_TRAINYARD = labpaths.install_map('URB_Trainyard')
-LONGER = os.environ.get('XCOM_INSTALL_TESTS')
+LONGER = os.environ.get('XCOM_PRE_RELEASE_TESTS')
 
 
 def shed(closed=False, crates=True):
@@ -322,7 +322,7 @@ class RealMap(unittest.TestCase):
 
 
 @unittest.skipUnless(LONGER, 'the whole run on a real quick build (a workspace, an export, a page, a build: minutes) is '
-                     'one of the longer checks: set XCOM_INSTALL_TESTS')
+                     'a pre-release check: run_tests.py --pre-release sets XCOM_PRE_RELEASE_TESTS')
 @unittest.skipUnless(TRAINYARD and TRAINYARD.exists(), NO_TRAINYARD)
 class RealBuild(unittest.TestCase):
     """A yard made in a scratch workspace, built quick and checked by every command, and broken on purpose."""

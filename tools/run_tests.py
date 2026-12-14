@@ -15,12 +15,17 @@ counted by reason under their suite, so a run on a computer with no game install
   python -B tools/run_tests.py bake -k shell -k relight   the tests whose names hold either
   python -B tools/run_tests.py --log <folder>      where the logs go (default .scratch/tests/<date-time>)
   python -B tools/run_tests.py upk --install       with the checks over every map of the install too
+  python -B tools/run_tests.py --pre-release       every suite, with the map maker's whole runs on a real map too
   python -B tools/run_tests.py editor --times      and then the twenty slowest tests and classes of each suite
   python -B tools/run_tests.py --times --log <folder>   the slowest of logs already there, running nothing
 
 The checks over every map of the install (tools/upk/tests/test_game_grid.py and tools/viewer/tests/test_kismet_talk.py:
 two minutes each, most of it opening the maps) run when every suite runs, as the release does, or with --install; they skip otherwise (XCOM_INSTALL_TESTS is how
 the suites are told).
+
+The map maker's whole runs on a real map (five test classes of the mapmaking suite, each a scratch workspace, an
+export, a headless page and a quick build: minutes apiece) run only with --pre-release, which the release's test run
+gives; they skip otherwise, in a run of every suite too (XCOM_PRE_RELEASE_TESTS is how the suite is told).
 
 Each line of a log starts with two times in seconds since its suite started, `[begun ended] `: when the line's first
 character came and when its end did. unittest writes a test's name when the test starts and its verdict when it
@@ -105,6 +110,12 @@ ENVIRONMENT = (
             'tools/viewer/tests/test_kismet_talk.py, about two minutes each). This '
             'runner sets it when every suite runs, as the release does, or with --install.',
             'those checks skip.'),
+        Var('XCOM_PRE_RELEASE_TESTS',
+            "Runs the map maker's whole runs on a real map (tools/mapmaking/tests: test_page_steps.py OnTheGame, "
+            'test_play_checks_map.py RealBuild, test_map_pictures.py RealPictures, test_prefab_commands.py and '
+            "test_project_edit_missions.py RealGame; minutes apiece). This runner sets it with --pre-release, as the "
+            "release's test run does, and never by itself.",
+            'those tests skip.'),
         Var('XCOM_TRANSPLANT_RING',
             "Set to 1: test_transplant.py runs its oracle over every Firaxis-cooked base map, not three pairs of maps.",
             'that test skips; the three pairs run.'),
@@ -433,6 +444,9 @@ def main(argv=None):
     ap.add_argument('--log', type=Path, help='folder for the logs (default .scratch/tests/<date-time>)')
     ap.add_argument('--install', action='store_true',
                     help='run the checks over every map of the install too (on when every suite runs)')
+    ap.add_argument('--pre-release', action='store_true',
+                    help="run the map maker's whole runs on a real map too (minutes apiece; the release's test run "
+                         'gives it, and nothing else switches them on)')
     ap.add_argument('--times', action='store_true',
                     help='then print the twenty slowest tests and classes of each suite; with --log naming a folder '
                          'that already holds logs, read those and run nothing')
@@ -448,6 +462,8 @@ def main(argv=None):
     suites = args.suites or list(SUITES)
     if args.install or not args.suites:
         os.environ['XCOM_INSTALL_TESTS'] = '1'
+    if args.pre_release:
+        os.environ['XCOM_PRE_RELEASE_TESTS'] = '1'
     logs = args.log or REPO / '.scratch' / 'tests' / datetime.now().strftime('%Y%m%d-%H%M%S')
     logs.mkdir(parents=True, exist_ok=True)
     print(f'logs: {logs}', flush=True)

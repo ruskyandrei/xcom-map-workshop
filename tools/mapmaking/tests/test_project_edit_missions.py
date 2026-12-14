@@ -4,7 +4,7 @@ values by the compiler's own rule, no-spawn volumes placed and sized freely, lan
 quarter turns and deleted by the editor's rule for a zone (spawns.valid_zone, the page's twin), and the missions the
 map serves; an unrelated mission and every other record kept byte for byte on the saved file. Through mapmaker.main on
 the made-up depot (edit_fixtures.py) with its spawn kit: a Meld point and a no-spawn volume beside the two pods. No game
-install is read; RealGame (XCOM_INSTALL_TESTS) moves pods of a real map, builds it quick and checks its play."""
+install is read; RealGame (XCOM_PRE_RELEASE_TESTS) moves pods of a real map, builds it quick and checks its play."""
 import json
 import os
 from pathlib import Path
@@ -174,9 +174,9 @@ class RealGame(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
-        if not os.environ.get('XCOM_INSTALL_TESTS'):
-            raise unittest.SkipTest('one of the longer checks on the game: run_tests.py --install, or every suite, '
-                                    'sets XCOM_INSTALL_TESTS')
+        if not os.environ.get('XCOM_PRE_RELEASE_TESTS'):
+            raise unittest.SkipTest('a whole run of the map maker on a real map (minutes): a pre-release check, '
+                                    'run_tests.py --pre-release sets XCOM_PRE_RELEASE_TESTS')
         import page_runner
         import settings as editor_settings
         import workspace

@@ -1,6 +1,6 @@
 """The suite runner (tools/run_tests.py): a selection that runs nothing fails, -k given again adds to the selection,
-skips are counted by reason, the logs' lines carry their times and --times reads them, and --help lists every
-environment variable the tools read."""
+skips are counted by reason, the logs' lines carry their times and --times reads them, --help lists every
+environment variable the tools read, and the map maker's whole runs are switched on by --pre-release alone."""
 import contextlib
 import io
 from pathlib import Path
@@ -9,6 +9,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 import run_tests  # noqa: E402
@@ -168,6 +169,41 @@ class Environment(unittest.TestCase):
             run_tests.main(['--help'])
         for name in run_tests.environment_names():
             self.assertIn(name, out.getvalue())
+
+
+class LongerChecks(unittest.TestCase):
+    """What switches the longer checks on: the checks over every map of the install with --install or a run of every
+    suite, the map maker's whole runs on a real map (minutes apiece) with --pre-release and nothing else."""
+    NAMES = ('XCOM_INSTALL_TESTS', 'XCOM_PRE_RELEASE_TESTS')
+
+    def told(self, argv):
+        """The two variables as the suites of a run with these arguments would find them (no suite is run)."""
+        seen = []
+
+        def suite(name, *rest):
+            seen.append({n: run_tests.os.environ.get(n) for n in self.NAMES})
+            return dict(name=name, passed=True, line='OK', count=0, took=0, failures=[], skips=[], log=None)
+
+        clean = {k: v for k, v in run_tests.os.environ.items() if k not in self.NAMES}
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.dict(run_tests.os.environ, clean, clear=True), \
+                mock.patch.object(run_tests, 'python_suite', suite), \
+                mock.patch.object(run_tests, 'node_suite', lambda *rest: suite('node')), \
+                contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(run_tests.main(argv + ['--log', tmp]), 0)
+        self.assertTrue(seen)
+        self.assertEqual(len({tuple(sorted(s.items())) for s in seen}), 1, 'every suite of a run is told the same')
+        return tuple(seen[0][n] for n in self.NAMES)
+
+    def test_a_run_of_every_suite_leaves_the_map_makers_whole_runs_out(self):
+        self.assertEqual(self.told([]), ('1', None))
+
+    def test_named_suites_run_neither(self):
+        self.assertEqual(self.told(['mapmaking']), (None, None))
+        self.assertEqual(self.told(['mapmaking', '--install']), ('1', None))
+
+    def test_pre_release_switches_the_whole_runs_on(self):
+        self.assertEqual(self.told(['--pre-release']), ('1', '1'))
+        self.assertEqual(self.told(['mapmaking', '--pre-release']), (None, '1'))
 
 
 if __name__ == '__main__':

@@ -420,9 +420,9 @@ class RealPictures(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
-        if not os.environ.get('XCOM_INSTALL_TESTS'):
-            raise unittest.SkipTest('one of the longer checks on the game: run_tests.py --install, or every suite, '
-                                    'sets XCOM_INSTALL_TESTS')
+        if not os.environ.get('XCOM_PRE_RELEASE_TESTS'):
+            raise unittest.SkipTest('a whole run of the map maker on a real map (minutes): a pre-release check, '
+                                    'run_tests.py --pre-release sets XCOM_PRE_RELEASE_TESTS')
         probe = page_runner.probe()
         if not probe['ok']:
             raise unittest.SkipTest('no headless page here: %s' % probe['detail'])

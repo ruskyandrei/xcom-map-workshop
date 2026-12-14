@@ -49,9 +49,12 @@ sits on the commit it was built from, so main is pushed before the release is cr
    - For each change and fix check the [agent support requirements](../../../ARCHITECTURE.md#support-for-agents-in-the-installed-editor).
      Use the ledger and the diff to identify affected tasks, their installed help or API, skill guidance and
      behaviour tests. Resolve missing agent support or discovery before merging.
-2. **Run every suite on the branch being released**, in the background (about eleven minutes):
-   `python tools/run_tests.py`. With every suite it also checks the tile grid of every map the editor lists
-   (`tools/upk/tests/test_game_grid.py`, two of those minutes), so a new install or DLC is covered.
+2. **Run every suite on the branch being released**, in the background: `python tools/run_tests.py --pre-release`.
+   - With every suite it also checks the tile grid of every map the editor lists
+     (`tools/upk/tests/test_game_grid.py`, about two minutes), so a new install or DLC is covered.
+   - `--pre-release` adds the map maker's five whole runs on a real map (a scratch workspace, an export, a headless
+     page and a quick build each: minutes apiece). Only this step runs them; a run of every suite without the option
+     skips them and says so.
    - All must pass. If one fails, stop and report it with its traceback; its logs folder is printed.
    - When they pass: `git checkout main`, then `git merge --ff-only <branch>`.
 3. **Raise the version** in [version.py](../../../tools/viewer/version.py). Then search `tools` for the old version
