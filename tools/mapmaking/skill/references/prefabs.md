@@ -18,6 +18,8 @@ in the saved project after the paste.
   stands over the level. `d.z(0)` is right only where the map's ground is its grid's bottom; on a base whose ground
   is two levels up (`mapmaker scene plan <map>` gives each level's z), `d.z(0)` buries the building.
   `--keep-height` keeps the editor's height 0.
+- **The answer says where it stood:** the tile of its corner on the map's grid and the level of its height 0 (in
+  `data.corner`, with the world point), and the paste that puts it back there on a map of the same base.
 - **A capture is saved twice:** the page's Save as prefab saves it, then the command saves its building and height
   into it, so a new prefab is at revision 2 (a `--replace` adds two).
 - **`--skip` takes whole mesh names in any case;** a name that leaves nothing out is warned of. The answer names each
@@ -177,7 +179,9 @@ invisible ladder is a piece of the prefab like any other; group it with what it 
 ## A prefab of the user's library, and putting one into it
 
 The two go opposite ways. `mapmaker prefab fetch <id> --editor <url>` takes one of the user's prefabs into the
-workspace (it only reads their editor; `mapmaker prefab list --editor <url>` lists their library), after which a
-generator pastes it by its name like any prefab of the workspace. `mapmaker prefab import <prefab> --editor <url>` sends
+workspace (it only reads their editor; `mapmaker prefab list --editor <url>` lists their library), after which it is
+pasted by its name like any prefab of the workspace: by a generator (`ctx.paste`) on a map made here, by a change
+list's `paste` operation on a map fetched from or published to the user's editor, which no generator runs over
+([editing-a-project.md](editing-a-project.md)). `mapmaker prefab import <prefab> --editor <url>` sends
 one of the workspace's to the user's library, on their word. A prefab made in the workspace stays there until the user
 asks for it to be published. How both work safely is in [published-projects.md](published-projects.md).

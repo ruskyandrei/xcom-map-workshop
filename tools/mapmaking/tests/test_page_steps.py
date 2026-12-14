@@ -420,10 +420,19 @@ class StepCommands(fx.Computer):
         self.assertIn('3 pieces, 1 building(s), 3 by 1 tiles', answer['summary'])
         # (the made-up map has no floor tiles round the shed: its ground is not found, and that is said)
         self.assertIn('as the editor\'s Save as prefab has it (no floor tile of the map is round it', answer['summary'])
-        # the paste's height is the map's ground where it stands, not the grid's bottom flatly
-        self.assertIn("ctx.paste('Spine Shed', d.x(i), d.y(j), z), z: the top of the map's ground where it stands", answer['next'])
+        # the paste's height is the map's ground where it stands, not the grid's bottom flatly; a generator pastes it on
+        # a map made here, a change list's paste on a map fetched or published
+        self.assertIn("in a generator (a map made here): ctx.paste('Spine Shed', d.x(i), d.y(j), z); on a map fetched or "
+                      'published (no generator runs over it): a change list\'s paste, {"op": "paste", "prefab": "Spine Shed", '
+                      '"tile": [i, j], "z": z} (mapmaker patch apply --help), z: the top of the map\'s ground where it stands',
+                      answer['next'])
         self.assertIn('d.z(0) only where the ground is the grid\'s bottom', answer['next'])
         self.assertIn('mapmaker prefab test "Spine Shed" --quick', answer['next'])
+        # where it stood in its map: its corner's tile and level, and the paste that puts it back there
+        self.assertEqual(answer['data']['corner'], dict(at=[192, 2544, -32], tile=[13.5, 2], level=0, words='13.5, 2', height='level 0'))
+        self.assertIn('It was taken from URB_Spine with its corner at tile 13.5, 2, its height 0 at level 0 (z -32)', answer['summary'])
+        self.assertIn('back where the game has it, on a map of URB_Spine: ctx.paste(\'Spine Shed\', 192, 2544, -32), or '
+                      '{"op": "paste", "prefab": "Spine Shed", "at": [192, 2544, -32]}', answer['next'])
         self.assertIn('It is at revision 2: the page\'s Save as prefab saves it, then this command saves', answer['summary'])
         # a --skip name that left nothing out is a warning (Pipe did; Wire matched nothing)
         warned = [f for f in answer['findings'] if f['code'] == 'skip-unmatched']
@@ -458,6 +467,7 @@ class StepCommands(fx.Computer):
         self.assertIn('with its floors the cursor\'s', answer['summary'])
         self.assertIn("ctx.paste('Yard Shed', d.x(i), d.y(j), z)", answer['next'])
         self.assertIn('its height 0 is URB_Spine\'s grid bottom, as the editor\'s Save as prefab has it', answer['summary'])
+        self.assertEqual(answer['data']['corner']['at'], [192, 2544, -32])
         self.assertTrue(self.shelf.docs[shed['id']]['buildings'][0]['cursorFloors'])
         with self.stand.serving():
             code, answer, _ = sf.run_main('prefab', 'list', '--workspace', self.ws.root)

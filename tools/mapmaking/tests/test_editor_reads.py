@@ -217,6 +217,10 @@ class UsersLibrary(pf.Steps, pf.TwoEditors):
         [need] = answer['data']['needs']
         self.assertEqual((need['package'], need['state'], need['next']), (depot, 'missing', 'mapmaker prepare'))
         self.assertEqual(self.stores(), before)
+        # the next step names both ways it is pasted, each for its case
+        self.assertIn('mapmaker prefab check %s; then in a generator (a map made here): ctx.paste(%r, d.x(i), d.y(j), z); on a map '
+                      'fetched or published (no generator runs over it): a change list\'s paste, {"op": "paste", "prefab": %s, '
+                      '"tile": [i, j], "z": z}' % (made['id'], made['name'], json.dumps(made['name'])), answer['next'])
         # the workspace's server lists it as a prefab of its library, by its name
         listed = {p['id']: p for p in self.work.get('/prefabs.json')['prefabs']}
         self.assertEqual((listed[made['id']]['name'], listed[made['id']]['revision']), (made['name'], 1))

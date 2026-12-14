@@ -437,7 +437,8 @@ def run_prefab_fetch(args, result):
                       'user\'s editor.' % ('The workspace holds' if state == 'current' else 'Copied', name, revision,
                                            prefab_id, 'in' if state == 'current' else 'into',
                                            'its preview' if preview else 'no preview (the user\'s library keeps none)', words))
-    paste = 'in a generator: ctx.paste(%r, d.x(i), d.y(j), z); mapmaker prefab check %s' % (name, prefab_id)
+    import page_steps
+    paste = 'mapmaker prefab check %s; then %s' % (prefab_id, page_steps.paste_words(name))
     result.next = '%s; then %s' % ('; '.join(nexts), paste) if nexts else paste
     return result
 
@@ -616,7 +617,9 @@ def add_commands(commands):
                           'each matched by its hash against the workspace (present, missing with the step that makes it, or '
                           'another file: a changed donor). Nothing of the workspace\'s is written over: a prefab of that id '
                           'that is not an unchanged earlier fetch of it, another of its name (any case) or an earlier fetch '
-                          'the user has saved again since stops it. A generator then pastes it by its name (ctx.paste).'))
+                          'the user has saved again since stops it. A generator then pastes it by its name (ctx.paste); on a '
+                          'map fetched from or published to the user\'s editor, a change list\'s paste operation does '
+                          '(mapmaker patch apply).'))
     p.add_argument('prefab', help='the prefab\'s id, or its name exactly as the user\'s library lists it (mapmaker prefab list '
                                   '--editor)')
     editor_option(p)

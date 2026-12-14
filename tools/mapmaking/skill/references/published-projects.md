@@ -80,7 +80,8 @@ and nothing is written to their editor without their word.
   lists their library (id, exact name, revision, tiles, unsaved changes, how many share a name, what this workspace
   holds of it; a file the editor can't read is said apart). `mapmaker prefab fetch <id> --editor <url>` copies one
   into the workspace's own library exactly as the editor sends it, with its preview, and records its revision and
-  hash in `.mapmaker/fetched-prefabs/<id>`; a generator then pastes it by its name (`ctx.paste`). Its answer lists the
+  hash in `.mapmaker/fetched-prefabs/<id>`; it is then pasted by its name, by a generator (`ctx.paste`) on a map made
+  here or by a change list's `paste` on a fetched or published map. Its answer lists the
   maps its pieces come from, matched by hash against the workspace (present, missing with the step that makes it, or
   another file: a changed donor). It never writes over the workspace's own: a prefab of that id made here or changed
   since its fetch, another of its name (any case), or an earlier fetch the user has saved again since stops it, and

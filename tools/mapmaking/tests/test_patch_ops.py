@@ -51,6 +51,20 @@ class Diff(unittest.TestCase):
         self.assertTrue(ops.same_content(old, dict(old, revision=9, savedAt='x')))
         self.assertFalse(ops.same_content(old, new))
 
+    def test_each_line_of_the_projects_own_things_says_once_what_happened(self):
+        old = doc()
+        new = copy.deepcopy(old)
+        actor(new, 'XComDestructibleActor_20_copy1')['location'] = [109.37, 189.5, 0]
+        new['added'].append(pf.piece(7, 'XComDestructibleActor_40', [0, 0, 0]))
+        gone = actor(old, '_copy6')
+        new['added'] = [r for r in new['added'] if r is not actor(new, '_copy6')]
+        said = {c['change']: c['text'] for c in ops.diff(old, new)['changes'] if c['part'] == 'added'}
+        self.assertEqual(said['removed'], 'the project\'s piece %s removed (was at %s)' % (gone['actor'].rsplit('.', 1)[-1], ops._place(gone)))
+        self.assertTrue(said['added'].startswith('a new piece XComDestructibleActor_40_copy7 at (0, 0, 0)'), said['added'])
+        self.assertTrue(said['moved'].startswith('the project\'s piece XComDestructibleActor_20_copy1 moved by ('), said['moved'])
+        # (before, the project's `added` list's name was said as a verb: "added piece X removed")
+        self.assertFalse([t for t in said.values() if t.startswith('added ')])
+
     def test_a_record_of_another_shape_is_still_compared(self):
         old, new = doc(), doc(added='not a list')
         found = ops.diff(old, new)

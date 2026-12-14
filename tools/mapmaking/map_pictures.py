@@ -214,12 +214,14 @@ def overhead(name, box, ground, aspect, what, margin=1.5 * TILE, floor='all'):
                 fov=TOP_FOV, near=max(10, d * 0.25), far=d * 3, floor=floor, grid=True, markers=True, what=what, area=list(box[:4]))
 
 
-def top_shots(origin, dims, ground, aspect, section=SECTION):
+def top_shots(origin, dims, ground, aspect, section=SECTION, base=None):
     """The whole grid from above; for a grid wider or deeper than `section` tiles, also each section of it (at most
-    `section` tiles a side, a tile shared with the next), so its pieces stay large enough to read."""
+    `section` tiles a side, a tile shared with the next), so its pieces stay large enough to read. `base`: the base
+    map's grid (origin, dimensions), said beside a project's own where the project's differs."""
     box = grid_box(origin, dims)
-    shots = [overhead('top', box, ground, aspect, 'the whole grid (%d by %d tiles) from straight above: +x right, +y down, '
-                      'the numbers count tiles' % tuple(dims[:2]))]
+    shots = [overhead('top', box, ground, aspect, '%s (%d by %d tiles%s) from straight above: +x right, +y down, the numbers '
+                      'count tiles' % (('the project\'s whole grid',) + tuple(dims[:2]) + (other_grid(origin, dims, base),)
+                                       if base is not None else ('the whole grid',) + tuple(dims[:2]) + ('',)))]
     if dims[0] <= section and dims[1] <= section:
         return shots
     across, deep = math.ceil(dims[0] / section), math.ceil(dims[1] / section)
@@ -232,6 +234,17 @@ def top_shots(origin, dims, ground, aspect, section=SECTION):
             shots.append(overhead('top-%d-%d' % (a, b), part, ground, aspect, 'tiles %d to %d across, %d to %d down, from '
                                   'straight above' % (i0, i1 - 1, j0, j1 - 1), margin=TILE))
     return shots
+
+
+def other_grid(origin, dims, base):
+    """What a project's grid is beside its base map's: '' where they are one; else the base map's size, and where the
+    project's tile 0, 0 stands on it."""
+    base_origin, base_dims = base
+    if list(dims[:2]) == list(base_dims[:2]) and all(abs(a - b) < 0.01 for a, b in zip(origin[:2], base_origin[:2])):
+        return ''
+    shift = [(a - b) / TILE for a, b in zip(origin[:2], base_origin[:2])]
+    return ('; its base map\'s is %d by %d%s' % (base_dims[0], base_dims[1], '' if not any(abs(s) > 0.01 for s in shift) else
+                                                 ', the project\'s tile 0, 0 its %g, %g' % tuple(round(s, 2) for s in shift)))
 
 
 EDGES = (('y0', (0, 1), 'the low-y edge (the top of the overhead)'), ('x1', (-1, 0), 'the high-x edge (the right of the overhead)'),
@@ -777,8 +790,9 @@ def plan_set(kind, page, subject, pictures, args):
     """The shots of one set for a project."""
     aspect = pictures.aspect
     if kind == 'top':
-        return with_grid(top_shots(subject.origin, subject.dims, subject.ground, aspect), subject.origin, subject.dims,
-                         spawn_moves(subject.scene, subject.document)), 'neutral'
+        return with_grid(top_shots(subject.origin, subject.dims, subject.ground, aspect,
+                                   base=(list(subject.scene.origin), list(subject.scene.dimensions))),
+                         subject.origin, subject.dims, spawn_moves(subject.scene, subject.document)), 'neutral'
     if kind == 'sides':
         return side_shots(subject.origin, subject.dims, subject.ground, aspect), 'game'
     if kind == 'floors':

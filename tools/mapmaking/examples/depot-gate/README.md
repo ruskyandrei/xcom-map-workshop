@@ -123,9 +123,9 @@ user's editor. Given again, the same list answers what it did and changes nothin
   diff: ok (depot@baseline -> depot (working copy))
   added 3 added; overrides 1 deleted; groups 1 added, 1 removed; nextSerial 1 changed (the server's own: revision 3 -> 4, savedAt 2026-12-14T12:07:01Z -> 2026-12-14T12:07:02Z)
   Notes (8):
-    [added] added light PointLight_copy6 at (-864, 3312, 192) @ TheWorld.PersistentLevel.PointLight_copy6
-    [added] added light PointLight_copy7 at (-672, 3312, 192) @ TheWorld.PersistentLevel.PointLight_copy7
-    [added] added piece XComDestructibleActor_80_copy5 at (-768, 3360, -32) (from <map> XComDestructibleActor_80) @ TheWorld.PersistentLevel.XComDestructibleActor_80_copy5
+    [added] a new light PointLight_copy6 at (-864, 3312, 192) @ TheWorld.PersistentLevel.PointLight_copy6
+    [added] a new light PointLight_copy7 at (-672, 3312, 192) @ TheWorld.PersistentLevel.PointLight_copy7
+    [added] a new piece XComDestructibleActor_80_copy5 at (-768, 3360, -32) (from <map> XComDestructibleActor_80) @ TheWorld.PersistentLevel.XComDestructibleActor_80_copy5
     [overrides] the map's own piece XComDestructibleActor_71 deleted @ <map>|base|TheWorld.PersistentLevel.XComDestructibleActor_71
     [groups] group c0000000 removed (it held XComDestructibleActor_71, XComDestructibleActor_72, CoverBlock_copy3) @ c0000000-0000-4000-8000-000000000002
     [groups] group 32ac111f added, breaks together: CoverBlock_copy3, XComDestructibleActor_80_copy5, XComDestructibleActor_72 @ 32ac111f-d746-5187-b4e7-218e4f9b9147
@@ -144,9 +144,9 @@ user's editor. Given again, the same list answers what it did and changes nothin
   Notes (9):
     [id] project 6f2b8c1e-4d7a-4e3b-9c5f-2a1d8e7b6c40, 'Depot', on the editor's revision 3
     [picture] the editor's picture kept (7fb5b4b45f2d)
-    [added] added light PointLight_copy6 at (-864, 3312, 192) @ TheWorld.PersistentLevel.PointLight_copy6
-    [added] added light PointLight_copy7 at (-672, 3312, 192) @ TheWorld.PersistentLevel.PointLight_copy7
-    [added] added piece XComDestructibleActor_80_copy5 at (-768, 3360, -32) (from <map> XComDestructibleActor_80) @ TheWorld.PersistentLevel.XComDestructibleActor_80_copy5
+    [added] a new light PointLight_copy6 at (-864, 3312, 192) @ TheWorld.PersistentLevel.PointLight_copy6
+    [added] a new light PointLight_copy7 at (-672, 3312, 192) @ TheWorld.PersistentLevel.PointLight_copy7
+    [added] a new piece XComDestructibleActor_80_copy5 at (-768, 3360, -32) (from <map> XComDestructibleActor_80) @ TheWorld.PersistentLevel.XComDestructibleActor_80_copy5
     [overrides] the map's own piece XComDestructibleActor_71 deleted @ <map>|base|TheWorld.PersistentLevel.XComDestructibleActor_71
     [groups] group c0000000 removed (it held XComDestructibleActor_71, XComDestructibleActor_72, CoverBlock_copy3) @ c0000000-0000-4000-8000-000000000002
     [groups] group 32ac111f added, breaks together: CoverBlock_copy3, XComDestructibleActor_80_copy5, XComDestructibleActor_72 @ 32ac111f-d746-5187-b4e7-218e4f9b9147

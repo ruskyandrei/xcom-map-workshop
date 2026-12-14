@@ -142,28 +142,35 @@ def _override_words(r):
     return '; '.join(words) or 'listed with no change'
 
 
+# how a line names a record of a list whose name is itself a verb: the project's `added` list holds the things the
+# project added to the map, so one taken out is "the project's piece X removed", never "added piece X removed"
+RECORD_WORDS = {'added': dict(removed='the project\'s', added='a new', changed='the project\'s')}
+
+
 def _record_changes(part, a, b, ident, word, override=False):
-    """Added, removed, moved and changed records of one list (`ident` gives a record's key)."""
+    """Added, removed, moved and changed records of one list (`ident` gives a record's key); each line says once what
+    happened to it (RECORD_WORDS)."""
     A, B = _keyed(a, ident), _keyed(b, ident)
+    said = RECORD_WORDS.get(part) or dict(removed=word, added=word, changed=word)
     out = []
     for key in A:
         if key not in B:
             text = ('the map\'s own %s %s as the map has it again (its override taken out)' % (kind_of(A[key], True), short(key))
-                    if override else '%s %s %s removed (was at %s)' % (word, kind_of(A[key]), short(key), _place(A[key])))
+                    if override else '%s %s %s removed (was at %s)' % (said['removed'], kind_of(A[key]), short(key), _place(A[key])))
             out.append(_change(part, 'removed', key, text, kind=kind_of(A[key], override)))
     for key in B:
         if key not in A:
             r = B[key]
             source = r.get('from') if isinstance(r.get('from'), dict) else None
             text = ('the map\'s own %s %s %s' % (kind_of(r, True), short(key), _override_words(r)) if override else
-                    '%s %s %s at %s%s' % (word, kind_of(r), short(key), _place(r), ' (from %s %s)' % (
+                    '%s %s %s at %s%s' % (said['added'], kind_of(r), short(key), _place(r), ' (from %s %s)' % (
                         source.get('package'), short(source.get('actor'))) if source else ''))
             out.append(_change(part, 'deleted' if override and r.get('deleted') else 'added', key, text, kind=kind_of(r, override)))
     for key in A:
         if key not in B or A[key] == B[key]: continue
         old, new = A[key], B[key]
         if not (isinstance(old, dict) and isinstance(new, dict)):
-            out.append(_change(part, 'changed', key, '%s %s changed: %s -> %s' % (word, short(key), _shown(old), _shown(new))))
+            out.append(_change(part, 'changed', key, '%s %s changed: %s -> %s' % (said['changed'], short(key), _shown(old), _shown(new))))
             continue
         fields = _fields(old, new)
         details = {f: [_small(old.get(f)), _small(new.get(f))] for f in fields}
@@ -177,7 +184,7 @@ def _record_changes(part, a, b, ident, word, override=False):
         rest = [f for f in fields if f not in ('location', 'rotation', 'deleted')]
         words += ['%s %s -> %s' % (f, _shown(old.get(f), 60), _shown(new.get(f), 60)) for f in rest]
         change = 'moved' if set(fields) <= {'location', 'rotation'} else 'deleted' if fields == ['deleted'] and new.get('deleted') else 'changed'
-        out.append(_change(part, change, key, '%s %s %s %s' % (word, kind_of(new, override), short(key), '; '.join(words)),
+        out.append(_change(part, change, key, '%s %s %s %s' % (said['changed'], kind_of(new, override), short(key), '; '.join(words)),
                            kind=kind_of(new, override), fields=details, delta=delta))
     return out
 

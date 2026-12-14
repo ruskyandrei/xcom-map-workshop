@@ -307,6 +307,23 @@ class Commands(fx.Computer):
             self.assertEqual(session.sessions, 1)           # the overhead of this very saved project is reused
             self.assertTrue((run / 'sheet-top.png').is_file())
 
+    def test_the_overhead_says_the_projects_grid_and_its_base_maps_where_they_differ(self):
+        with self.serving():
+            code, a = self.shots('top', 'study')
+        self.assertEqual(code, 0, a)
+        [top] = [s for s in a['data']['shots'] if s['out'] == 'top.png']
+        self.assertTrue(top['what'].startswith('the project\'s whole grid (12 by 10 tiles) from straight above'), top['what'])
+        # a project whose own grid is smaller than its base map's (a stage's grid): both are said
+        smaller = sf.cleared_project(self.ws, key='smaller', name='Smaller Yard', stage=dict(grid=[8, 6]))
+        self.editor.routes[('GET', '/projects/%s/build.json' % smaller['id'])] = lambda body: dict(job=None)
+        with self.serving():
+            code, a = self.shots('top', 'smaller')
+        self.assertEqual(code, 0, a)
+        [top] = [s for s in a['data']['shots'] if s['out'] == 'top.png']
+        self.assertTrue(top['what'].startswith('the project\'s whole grid (8 by 6 tiles; its base map\'s is 12 by 10) from '
+                                               'straight above'), top['what'])
+        self.assertEqual(top['gridDims'], [8, 6])
+
     def test_one_browser_for_all_a_commands_pictures(self):
         with self.serving() as session:
             code, a = self.shots('sheet', 'study')

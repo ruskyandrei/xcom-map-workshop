@@ -7,6 +7,7 @@ asked for, never for a length of time, and fails on a missing anchor, a piece le
 not arrive or a save the server refused. No step runs a script of the caller's in the page.
 """
 import collections
+import json
 import math
 import uuid
 
@@ -356,6 +357,15 @@ PASTE_Z = ('z', 'z: the top of the map\'s ground where it stands, d.z(<that grou
            'over it (d.z(0) only where the ground is the grid\'s bottom; mapmaker scene plan <map> gives each level\'s z)')
 
 
+def paste_words(name):
+    """How a prefab of the workspace's library is pasted, each way for its own case: by a generator, on a map the
+    workspace makes; by a change list's paste operation, on a map fetched from or published to the user's editor
+    (which no generator runs over). `z` in both is the height of the ground where its corner goes."""
+    return ('in a generator (a map made here): ctx.paste(%r, d.x(i), d.y(j), z); on a map fetched or published (no '
+            'generator runs over it): a change list\'s paste, {"op": "paste", "prefab": %s, "tile": [i, j], "z": z} '
+            '(mapmaker patch apply --help)' % (name, json.dumps(name)))
+
+
 def run_from_building(args):
     ws = workspace.current(args)
     result = Result('prefab from-building', args.name)
@@ -375,9 +385,10 @@ def run_from_building(args):
             # (the revision it is saved over: read from the prefab itself, now)
             replace = dict(id=same[0]['id'], revision=client.get('/prefabs/%s/prefab.json' % same[0]['id']).get('revision'))
         try:
-            ground = building_ground(game_scene.open_scene(ws, entry['id']), args.volume)
+            scene = game_scene.open_scene(ws, entry['id'])
         except Stop:
-            ground = None       # (no export at hand: height 0 stays the grid bottom, and that is said)
+            scene = None        # (no export at hand: height 0 stays the grid bottom, and that is said)
+        ground = building_ground(scene, args.volume)
         with PageSession(client) as page:
             out = prefab_from_building(page, entry['id'], args.volume, args.name, skip_names(args.skip), args.pad,
                                        args.dry, replace=replace, keep_height=args.keep_height, cursor=args.cursor, ground=ground)
@@ -408,14 +419,39 @@ def run_from_building(args):
     else:
         where = ('its height 0 is its own ground, the level the map\'s floor tiles round it are on: %g over %s\'s grid bottom '
                  '(its lowest floor box starts %g over height 0)' % (height['step'], entry['id'], round(floor_at, 2)))
+    corner = taken_from(out['base'], height['step'], scene.origin if scene is not None else None)
+    if corner is not None:
+        result.data['corner'] = corner
     result.summary = ('The prefab %s%s: %s, %d building(s)%s, %s by %s tiles (%s); %s. It is at revision %s: the page\'s '
-                      'Save as prefab saves it, then this command saves its building and height into it.' % (
+                      'Save as prefab saves it, then this command saves its building and height into it.%s' % (
                           saved['name'], ' (replacing the one of that name)' if replace else '',
                           counts_words(saved), saved['buildings'], ' with its floors the cursor\'s' if args.cursor else '',
-                          *(saved.get('tiles') or ['?', '?']), kinds, where, saved.get('revision')))
-    result.next = ('mapmaker prefab check %s, mapmaker prefab test %s --quick; in a generator: ctx.paste(%r, d.x(i), d.y(j), '
-                   '%s), %s' % (quoted(saved['name']), quoted(saved['name']), saved['name'], PASTE_Z[0], PASTE_Z[1]))
+                          *(saved.get('tiles') or ['?', '?']), kinds, where, saved.get('revision'),
+                          (' It was taken from %s with its corner at tile %s, its height 0 at %s (z %g): pasted there on a map '
+                           'of %s, it stands where the game has it.' % (entry['id'], corner['words'], corner['height'],
+                                                                          corner['at'][2], entry['id'])) if corner else ''))
+    result.next = ('mapmaker prefab check %s, mapmaker prefab test %s --quick; %s, %s%s' % (
+        quoted(saved['name']), quoted(saved['name']), paste_words(saved['name']), PASTE_Z[1],
+        ('; back where the game has it, on a map of %s: ctx.paste(%r, %g, %g, %g), or {"op": "paste", "prefab": %s, "at": %s}'
+         % (entry['id'], saved['name'], *corner['at'], json.dumps(saved['name']), json.dumps(corner['at'])))
+        if corner else ''))
     return result
+
+
+def taken_from(base, step, origin):
+    """Where a prefab from a building stood in its map: {at (the world point of its corner, height 0 at its ground:
+    where a paste puts it back), tile [i, j] of the map's grid (fractions kept), level (of height 0, or a fraction),
+    words, height}, or None when the map's grid is not at hand (no export)."""
+    if origin is None or not (isinstance(base, list) and len(base) == 3):
+        return None
+    at = [int(v) if float(v).is_integer() else v for v in (round(base[0], 4), round(base[1], 4), round(base[2] + step, 4))]
+    tile = [round((at[0] - origin[0]) / game_scene.TILE, 4) + 0, round((at[1] - origin[1]) / game_scene.TILE, 4) + 0]
+    level = round((at[2] - origin[2]) / game_scene.LEVEL, 4) + 0
+    tile = [int(v) if float(v).is_integer() else v for v in tile]
+    whole = float(level).is_integer()
+    level = int(level) if whole else level
+    return dict(at=at, tile=tile, level=level, words='%g, %g' % tuple(tile),
+                height='level %g' % level if whole else 'height %g over the grid\'s bottom' % (at[2] - origin[2]))
 
 
 def run_prefab_list(args):
