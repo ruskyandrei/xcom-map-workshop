@@ -71,6 +71,7 @@ KINDS = {
     'tile': '[i, j] or [i, j, level]: a tile of the map\'s grid, fractions kept',
     'pair': '[a, b]: two numbers',
     'array': 'a list (it may be empty)',
+    'entries': 'a list (it may be empty), or null',
 }
 
 TARGET_FIELD = ('target', 'target', 'what the change acts on')
@@ -91,15 +92,17 @@ class Operation:
 OPERATIONS = {
     'move': Operation('7a', 'Move a thing to a place or by an amount: an added piece (with the parts of its copied '
                       'assembly), one of the map\'s own pieces (with the rest of the map\'s assembly it is in), a group '
-                      '(every member, buildings among them), a building (its floor boxes). A piece in a group moves with '
-                      'its group: target the group, or ungroup it first.',
+                      '(every member, buildings among them), a building (its floor boxes), a spawn point (by whole tiles '
+                      'across and levels up: the game keeps it per tile), a no-spawn volume (its box), a landing zone. A '
+                      'piece in a group moves with its group: target the group, or ungroup it first.',
                       [TARGET_FIELD, ('to', 'xyz', 'where the target\'s place goes (a group\'s or building\'s: its first '
                                       'member\'s place, as inspect gives it)'),
                        ('by', 'xyz', 'how far it moves'), WAS],
                       required=('target',), one_of=[('to', 'by')]),
     'rotate': Operation('7a', 'Turn a thing about the vertical: a piece (an assembly about its pivot part), or a group about '
                         '`about` (default: the middle of its members\' places; a group holding a building turns by '
-                        'quarter turns only).',
+                        'quarter turns only), a spawn point, a landing zone (by quarter turns: it faces north, east, south '
+                        'or west).',
                         [TARGET_FIELD, ('yaw', 'degrees', 'its turn after (a piece\'s own yaw)'),
                          ('by', 'degrees', 'how far it turns'), ('about', 'xyz', 'the point a group turns about'), WAS],
                         required=('target',), one_of=[('yaw', 'by')]),
@@ -109,7 +112,7 @@ OPERATIONS = {
                         [TARGET_FIELD, ('sizeBy', 'size', 'the multiplier, or null'), WAS], required=('target', 'sizeBy')),
     'delete': Operation('7a', 'Delete a thing as the editor deletes it: an added piece with the parts of its copied '
                         'assembly, one of the map\'s pieces (the core of a map\'s assembly takes the whole assembly), a '
-                        'group with its members, a building. It leaves its groups. A breakable piece a cover block stands '
+                        'group with its members, a building, a spawn point, a landing zone. It leaves its groups. A breakable piece a cover block stands '
                         'for may not leave the block standing alone unless `keepCover` says so (or the list deletes the '
                         'block too, or pairs it again).',
                         [TARGET_FIELD, ('keepCover', 'bool', 'leave a cover block that stood for it as it is'), WAS],
@@ -157,10 +160,12 @@ OPERATIONS = {
                        required=('at',)),
     'values': Operation('7b', 'Set a light\'s values (color, brightness, radius, falloffExponent, cone angles, enabled), an '
                         'effect\'s (scale, startsOn, parameters, follow) or a sound\'s (radiusMin, radiusMax, volume, pitch, '
-                        'startsOn), the project\'s or the map\'s own; null takes a value back to its own. A map\'s light the '
+                        'startsOn) or a spawn point\'s (a pod\'s commander, secondary, use; a Meld point\'s difficulty, '
+                        'destroyedOnTurn, spawnGroup; a no-spawn volume\'s aliens, civilians), the project\'s or the map\'s '
+                        'own; null takes a value back to its own. A map\'s light the '
                         'editor shows as view only (the sun, a baked area light, one Kismet names) is refused with why.',
                         [TARGET_FIELD, ('values', 'object', '{name: value or null}'), WAS], required=('target', 'values')),
-    'effect': Operation('7b', 'Add a copy of a map\'s effect, ambient sound or lens flare (the map prepared here), as the '
+    'effect': Operation('7b', 'Add a copy of a map\'s effect or ambient sound (the map prepared here), as the '
                         'editor copies one.',
                         [('ref', 'ref', 'a name for the copy'), ('from', 'text', '<map>:<actor> (Emitter_77, AmbientSound_3)'),
                          ('at', 'xyz', 'its place'), ('deg', 'degrees', 'its turn'), ('scale', 'number', 'an effect\'s size')],
@@ -217,6 +222,37 @@ OPERATIONS = {
                         ('z', 'number', 'with tile: the height of the ground there'), ('deg', 'degrees', 'its turn'),
                         ('corner', 'bool', 'turned about its footprint\'s corner (default true)')],
                        required=('prefab',), one_of=[('at', 'tile')]),
+    'spawn': Operation('7c', 'Add a copy of one of the map\'s pods or Meld points, as the Spawns view copies one: on the '
+                       'tile asked, by whole tiles from its template, at its height above its own floor. A pod is copied '
+                       'only when plain (not the commander\'s, a secondary pod, of a forced type or linked).',
+                       [('ref', 'ref', 'a name for the copy'), ('from', 'target', 'the pod or Meld point copied (base:<actor>)'),
+                        ('tile', 'tile', 'its tile, whole numbers (and level)'), ('deg', 'degrees', 'its turn (default: its template\'s)'),
+                        ('spawn', 'object', 'its own values')],
+                       required=('from', 'tile')),
+    'volume': Operation('7c', 'Add a no-spawn volume over a box, a copy of one of the map\'s (`from`) or a new one; placed '
+                        'freely, as the editor places one.',
+                        [('ref', 'ref', 'a name for it'), ('box', 'list', '[x0, y0, z0, x1, y1, z1]'),
+                         ('from', 'target', 'the map\'s volume copied'), ('spawn', 'object', '{aliens, civilians: true or false}')],
+                        required=('box',)),
+    'box': Operation('7c', 'Set a no-spawn volume\'s box, the project\'s or one of the map\'s.',
+                     [TARGET_FIELD, ('box', 'list', '[x0, y0, z0, x1, y1, z1]'), WAS], required=('target', 'box')),
+    'zone': Operation('7c', 'Add a landing zone, held to the editor\'s rule for one (spawns.valid_zone, the page\'s twin): '
+                      'a mission level is ticked on one zone at most.',
+                      [('ref', 'ref', 'a name for it'), ('at', 'xyz', 'its place'), ('direction', 'text', 'north (default), east, south or west'),
+                       ('kind', 'text', 'normal (default), inside, alternate, noEvac or default'),
+                       ('missionType', 'text', 'a mission type it is for'), ('councilType', 'text', 'a council type it is for'),
+                       ('mission', 'list', 'the mission levels that land at it'), ('flight', 'text', '01 to 08'),
+                       ('alternate', 'object', '{location, direction}: an alternate zone\'s second place')],
+                      required=('at',)),
+    'zone-set': Operation('7c', 'Set a landing zone\'s fields (direction, kind, missionType, councilType, mission, flight, '
+                          'alternate, other, lwr, ew); null takes one out. move and rotate place it.',
+                          [TARGET_FIELD, ('set', 'object', '{field: value or null}'), WAS], required=('target', 'set')),
+    'missions': Operation('7c', 'The missions the map serves, as the Missions window lists them: `set` the whole list (null: '
+                          'every one of the base map\'s), or `add` entries and `drop` positions of the list as it is. An '
+                          'entry is one of the base map\'s missions, {"record": n}, or an added kind, {"kind": ...} (with '
+                          '"ship" for a UFO kind).',
+                          [('set', 'entries', 'the whole list, or null'), ('add', 'list', 'entries to add'),
+                           ('drop', 'list', 'positions of the list to take out (from 0)')]),
 }
 
 
@@ -312,6 +348,9 @@ def check_field(where, kind, value):
     elif kind == 'array':
         if not isinstance(value, list):
             _refuse(where, 'a list')
+    elif kind == 'entries':
+        if value is not None and not isinstance(value, list):
+            _refuse(where, 'a list, or null')
     elif kind == 'tile':
         if not (isinstance(value, list) and len(value) in (2, 3) and all(_number(v) for v in value)):
             _refuse(where, KINDS['tile'])

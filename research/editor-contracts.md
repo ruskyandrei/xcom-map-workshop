@@ -1528,7 +1528,12 @@ them is seen as a change to it.
   by the generator's own helpers (`map_doc.Doc`). It is saved with `expectedRevision` and the copy's `created`, so the
   server keeps the project's creation time; the compiler's report on the copy before and the candidate is compared,
   and an error or a record left out that the change brings refuses it ([change_ops.py](../tools/mapmaking/change_ops.py),
-  [project_edits.py](../tools/mapmaking/project_edits.py)).
+  [project_edits.py](../tools/mapmaking/project_edits.py)). A prefab is pasted by the page into a disposable copy of
+  the candidate, saved on the same workspace server under an id the operation gives, a name and map names of its own,
+  and taken out of the workspace's store after (its file and its `.workshop/<id>` folder: the server has no route that
+  deletes a project); only the records the paste made are taken from it. Spawn points, no-spawn volumes, landing zones
+  and the missions list are written as the Spawns and Missions views write them
+  ([change_missions.py](../tools/mapmaking/change_missions.py)).
 - **A result** is one object with `--json`: `{mapmaker: 1, command, status, target, revision, run, summary, counts,
   findings: [{level, code, message, ...}], evidence, data, next}`, and the exit code is 0 (ok), 1 (failed), 2
   (usage), 3 (conflict) or 4 (unavailable) ([command_results.py](../tools/mapmaking/command_results.py)). The number

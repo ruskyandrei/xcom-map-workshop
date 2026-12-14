@@ -29,6 +29,7 @@ from compiler_tables import valid_size  # noqa: E402
 import piece_flags  # noqa: E402
 
 import change_lists
+from change_missions import MissionChanges
 from change_things import ThingChanges
 from command_results import UNAVAILABLE, Stop
 import map_doc
@@ -39,7 +40,7 @@ import project_view
 NAMESPACE = uuid.UUID('9b8f3f2e-6a51-4c7e-8e0d-5b7f4d2a1c30')     # the ids a change list makes
 PRECISION = patch_ops.PRECISION
 TURN = 65536.0
-SPAWN_KINDS = ('pod', 'meld', 'dropIn', 'noSpawn')      # an added spawn point's kinds: kept per tile by the game
+SPAWN_KINDS = ('pod', 'meld', 'dropIn')     # the spawn points the game keeps per tile (a no-spawn volume is placed by its box)
 SLACK = 1e-6
 
 
@@ -72,7 +73,7 @@ def stepped(value, step):
     return math.floor(value / step + 0.5) * step + 0 if step else value
 
 
-class Edit(ThingChanges):
+class Edit(ThingChanges, MissionChanges):
     """A change list made on a candidate: `doc` (the candidate), `done` (what each change did, in words), `warnings`,
     `snapped` (each value a snap step changed), `refs` ({ref: the target it names now}) and `made` (the targets the
     list made). `scene`: the base map's export (game_scene.Scene, or None); `sources()`: a piece_sources.Sources for the
@@ -184,8 +185,8 @@ class Edit(ThingChanges):
             return [('base', dict(entry.key, actor=m)) for m in members]
         if entry.part == 'stream':
             return [('stream', entry.key)]
-        if entry.part == 'building':
-            return [('building', entry.key)]
+        if entry.part in ('building', 'zone'):
+            return [(entry.part, entry.key)]
         if entry.part == 'group':
             out, seen = [], set()
             for m in self.view().leaves(entry.key):
@@ -216,7 +217,7 @@ class Edit(ThingChanges):
             if kind == 'added' and self.added_record(key).get('kind') in SPAWN_KINDS:
                 return True
             if kind == 'base' and self.scene is not None and any(
-                    short(sp.get('actor')) == short(key['actor']) for sp in self.scene.s.get('spawns') or []):
+                    short(sp.get('actor')) == short(key['actor']) and sp.get('kind') in SPAWN_KINDS for sp in self.scene.s.get('spawns') or []):
                 return True
         return False
 
@@ -263,12 +264,19 @@ class Edit(ThingChanges):
                     raise PatchError('%s has no place to move' % short(key), 'malformed')
                 r['location'] = [tidy(o, o + d) if d else o for o, d in zip(r['location'], delta)]
             elif kind in ('base', 'stream'):
+                volume = self.base_volume(key) if kind == 'base' else None
+                if volume is not None:
+                    self.shift_volume(key, volume, delta)
+                    continue
                 _, location, rotation = self.base_pose(key)
                 self.set_base_pose(key, [tidy(o, o + d) if d else o for o, d in zip(location, delta)], rotation)
             elif kind == 'building':
                 b = next(b for b in self.doc['buildings'] if b.get('id') == key)
                 for floor in b.get('floors') or []:
                     floor['boxes'] = [[tidy(v, v + delta[k % 3]) for k, v in enumerate(box)] for box in floor.get('boxes') or []]
+            elif kind == 'zone':
+                z = self.doc['landingZones'][key]
+                z['location'] = [tidy(o, o + d) if d else o for o, d in zip(z['location'], delta)]
 
     # ---- 7a: pieces -----------------------------------------------------------------------------------------------------
     def no_lone_member(self, entry):
@@ -298,7 +306,7 @@ class Edit(ThingChanges):
     def op_rotate(self, c):
         entry = self.target(c['target'], c.get('was'))
         self.no_lone_member(entry)
-        if entry.rotation is None and entry.part not in ('group', 'building'):
+        if entry.rotation is None and entry.part not in ('group', 'building', 'zone'):
             raise PatchError('%s has no turn of its own' % entry.target, 'no-turn')
         current = project_view.degrees(entry.rotation) if entry.rotation is not None else 0.0
         turn = c['by'] if 'by' in c else c['yaw'] - current
@@ -347,10 +355,14 @@ class Edit(ThingChanges):
                 rot = list(r.get('rotation') or [0, 0, 0])
                 r['rotation'] = [rot[0], tidy_turn(rot[1] + units), rot[2]]
             elif kind in ('base', 'stream'):
+                if kind == 'base' and self.base_volume(key) is not None:
+                    raise PatchError('%s is a no-spawn volume: it is placed by its box, which does not turn' % short(key['actor']), 'no-turn')
                 _, location, rotation = self.base_pose(key)
                 if len(items) > 1:
                     location = [tidy(o, n) for o, n in zip(location, about_point(location))]
                 self.set_base_pose(key, location, [rotation[0], tidy_turn(rotation[1] + units), rotation[2]])
+            elif kind == 'zone':
+                self.zone_turn(self.doc['landingZones'][key], degrees)
             elif kind == 'building':
                 b = next(b for b in self.doc['buildings'] if b.get('id') == key)
                 for floor in b.get('floors') or []:
@@ -442,6 +454,10 @@ class Edit(ThingChanges):
                     items = [('base', dict(entry.key, actor=m)) for m in assembly['members']]
         elif entry.part in ('building', 'stream'):
             items = [(entry.part, entry.key)]
+        elif entry.part == 'zone':
+            self.doc['landingZones'] = [z for k, z in enumerate(self.doc['landingZones']) if k != entry.key]
+            self.say('%s deleted' % entry.target)
+            return
         else:
             raise PatchError('%s is a %s: delete takes pieces, lights, effects, sounds, spawn points, groups and buildings'
                              % (entry.target, entry.kind), 'not-deletable')

@@ -23,9 +23,13 @@ def tile_x(i):
     return ORIGIN[0] + 96 * i + 48
 
 
-def scene_data():
+VOLUME = [ORIGIN[0] + 96 * 12, ORIGIN[1] + 96 * 18, ORIGIN[2] - 16, ORIGIN[0] + 96 * 15, ORIGIN[1] + 96 * 21, ORIGIN[2] + 240]
+
+
+def scene_data(spawn_kit=False):
     """The spine's export with a fence of three sections along row 10 (tiles 2 to 4), a car (its body naming its glass:
-    one of the map's assemblies), a light, an effect and two alien pods."""
+    one of the map's assemblies), a light, an effect and two alien pods. `spawn_kit`: the pods with the values export
+    33 reads (the second the commander's place), a Meld point and a no-spawn volume."""
     data = sf.scene_data()
     z = ORIGIN[2]
     data['meshes']['13'] = dict(name='Fences.Meshes.FenceSection', bounds=[0, 0, 60, 48, 4, 60, 80])
@@ -49,6 +53,17 @@ def scene_data():
     data['spawns'] = [dict(actor=P + 'XComAlienPod_0', kind='pod', location=list(SPAWN), rotation=[0, 0, 0]),
                       dict(actor=P + 'XComAlienPod_1', kind='pod', location=[SPAWN[0] + 96 * 4, SPAWN[1], SPAWN[2]], rotation=[0, 16384, 0])]
     data['missions'] = [dict(type='Abduction', label='Abduction'), dict(type='TerrorSite', label='Terror')]
+    if spawn_kit:
+        value = lambda v: dict(value=v, **{'from': 'map'})      # noqa: E731
+        data['spawns'][0].update(actorClass='XComAlienPod', listed=True, values=dict(commander=value(False), secondary=value(False), use=value(True)))
+        data['spawns'][1].update(actorClass='XComAlienPod', listed=True, values=dict(commander=value(True), secondary=value(False), use=value(True)))
+        data['spawns'] += [
+            dict(actor=P + 'XComMeldContainerSpawnPoint_2', kind='meld', actorClass='XComMeldContainerSpawnPoint', listed=True,
+                 location=[SPAWN[0] - 96 * 3, SPAWN[1], SPAWN[2]], rotation=[0, 0, 0],
+                 values=dict(difficulty=value('Easy'), destroyedOnTurn=value(5), spawnGroup=value(1))),
+            dict(actor=P + 'XComNoSpawnVolume_3', kind='noSpawn', actorClass='XComNoSpawnVolume', listed=True,
+                 location=[(VOLUME[0] + VOLUME[3]) / 2, (VOLUME[1] + VOLUME[4]) / 2, VOLUME[2]], rotation=[0, 0, 0],
+                 box=dict(min=VOLUME[:3], max=VOLUME[3:]), values=dict(aliens=value(True), civilians=value(True)))]
     return data
 
 
@@ -108,11 +123,11 @@ def project_document(project_id, name='Depot'):
     return sort_records(doc)
 
 
-def fetched(ws, stand, key='depot'):
+def fetched(ws, stand, key='depot', spawn_kit=False):
     """The user's project as a fetch leaves it in the workspace: the export in the cache, the working copy saved in the
     workspace's store (a project file), the baseline in maps/<key>/published and map.json's copy record; no cleared
     base. Gives (folder, the saved copy)."""
-    sf.write_scene(ws.cache, scene_data())
+    sf.write_scene(ws.cache, scene_data(spawn_kit))
     document = project_document(str(uuid.uuid4()))
     saved = stand.projects.add(document)
     data = ws_file(ws, saved['id']).read_bytes()
@@ -216,12 +231,14 @@ class PastingPage:
     """A page_runner.PageSession stand-in whose paste is the editor's in what it saves (prefab_fixtures.PastingPage's
     rule, the prefab's corner at the target): each piece copied to the target plus its place in the prefab, named
     <its source>_copy<n> from the project's counter, its made numbers and links kept, its buildings anew and one group
-    of them all marked with the prefab, saved through the projects store. `left` pieces of a prefab are not placed."""
+    of them all marked with the prefab, saved through the projects store. `left` pieces of a prefab are not placed;
+    `tidies`: the save writes the project's other pieces' places in whole units, as a page that tidies what it loads."""
 
-    def __init__(self, ws, left=0):
+    def __init__(self, ws, left=0, tidies=False):
         import projects
         import prefabs
         self.projects, self.prefabs, self.left = projects.ProjectStore(ws.projects), prefabs.PrefabStore(ws.prefabs), left
+        self.tidies = tidies
         self.opened = []
 
     def __call__(self, client):
@@ -243,6 +260,10 @@ class PastingPage:
             return list(ORIGIN)
         pastes, _ = arg
         doc = self.projects.load(self.project)
+        if self.tidies:
+            for r in doc['added']:
+                if isinstance(r.get('location'), list):
+                    r['location'] = [round(v) for v in r['location']]
         out = []
         for p in pastes:
             prefab = self.prefabs.load(p['prefab'])

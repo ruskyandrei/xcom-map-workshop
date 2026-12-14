@@ -241,6 +241,14 @@ class Acceptance7b(Editing):
         self.assertEqual({e['target']: e.get('group') for e in seen['data']['entries']},
                          {'building:shed': None, 'building:%s' % building['id']: group['id']})
 
+    def test_records_the_pages_save_tidies_are_kept_as_they_were_and_said(self):
+        with mock.patch.object(project_edits, 'page_session', ef.PastingPage(self.ws, tidies=True)):
+            code, answer = self.apply([self.CHANGES[3]], 'dock')
+        self.assertEqual(code, 0, answer)
+        self.assertEqual(ef.by_actor(self.now()[0], 'XComLevelActor_7_copy1')['location'], [109.37, 2789.5, -32.0])
+        said = [f['message'] for f in answer['findings'] if f['level'] == 'warning']
+        self.assertTrue(any('XComLevelActor_7_copy1 (location)' in m and 'keeps them as they were' in m for m in said), said)
+
     def test_a_paste_the_page_leaves_short_keeps_nothing_and_no_copy(self):
         _, data, _ = self.now()
         with mock.patch.object(project_edits, 'page_session', ef.PastingPage(self.ws, left=1)):
@@ -456,7 +464,7 @@ class EachOperation(Editing):
     LEFT = {'paste': 1}         # (the page of the invalid paste leaves this many of the prefab's pieces out)
 
     def test_each_operation_valid_and_invalid(self):
-        names = set(change_lists.OPERATIONS)
+        names = {n for n, op in change_lists.OPERATIONS.items() if op.stage in ('7a', '7b')}     # (7c's: test_project_edit_missions)
         self.assertEqual({c[0] for c in self.CASES}, names)
         for name, good, bad, finding in self.CASES:
             with self.subTest(name):

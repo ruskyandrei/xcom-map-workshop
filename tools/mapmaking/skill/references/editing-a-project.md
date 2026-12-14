@@ -60,14 +60,20 @@ What the editor does is what a change does:
 - A light is made from the editor's recipe (`light`, point or spot); `values` sets a light's, an effect's or a sound's
   values, the project's or the map's own (a map light the editor shows as view only is refused with why); `effect`
   copies one of a prepared map's effects or ambient sounds.
-- Made pieces: `wall`, `slab`, `ground` (a look from `mapmaker looks wall brick` and the like) and `shell` (the shape tools'
-  numbers) make them as a generator does; `made` sets a made piece's numbers and `opening` moves a wall's opening or a
-  floor's hole, each held to the compiler's own rule.
+- Made pieces: `wall`, `slab`, `ground` (a look from `mapmaker looks wall brick` and the like) and `shell` (the
+  shape tools' numbers) make them as a generator does; `made` sets a made piece's numbers and `opening` moves a wall's
+  opening or a floor's hole, each held to the compiler's own rule.
 - Buildings: `building` adds one from its floor boxes, `floors` sets them (the cutaway's floors), `merge-buildings`
   makes two one.
 - `paste` places a prefab of the workspace's library (`mapmaker prefab list`) by the editor's own paste: the page
   pastes it into a disposable copy of the project, and what it made (pieces, links, buildings, the prefab's group) is
   taken in only when every piece was placed.
+- What a mission plays on: `spawn` copies one of the map's plain pods or Meld points onto a tile, `volume` adds a
+  no-spawn volume over a box and `box` sets one's box; `values` sets a spawn point's values (a pod's commander,
+  secondary, use; a Meld point's difficulty, destroyedOnTurn, spawnGroup; a volume's aliens, civilians), held to the
+  compiler's own rule. `zone` adds a landing zone and `zone-set` sets its fields (a mission level lands at one zone at
+  most); move, rotate (quarter turns) and delete take zones too. `missions` sets the missions the map serves, or adds
+  and drops entries.
 - Snap is the list's (`off`, `fine` or `tile`, the editor's settings). Off, every value stays as given; on, a move or
   turn is taken in the setting's steps from where the thing stood, and every value a step changed is said. A spawn
   point is kept per tile by the game: it moves by whole tiles (96) and levels (64), and an amount that is not is

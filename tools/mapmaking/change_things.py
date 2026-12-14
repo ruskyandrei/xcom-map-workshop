@@ -93,8 +93,11 @@ class ThingChanges:
             self.light_values(entry, values)
         elif entry.kind in ('effect', 'sound'):
             self.effect_values(entry, values)
+        elif entry.kind.startswith('spawn'):
+            self.spawn_values(entry, values)
         else:
-            raise PatchError('%s is a %s: values are a light\'s, an effect\'s or a sound\'s' % (entry.target, entry.kind), 'no-values')
+            raise PatchError('%s is a %s: values are a light\'s, an effect\'s, a sound\'s or a spawn point\'s' % (entry.target, entry.kind),
+                             'no-values')
         self.say('%s values %s' % (entry.target, ', '.join('%s %s' % (k, v) for k, v in sorted(values.items()))))
 
     def light_values(self, entry, values):
@@ -367,10 +370,16 @@ class ThingChanges:
         if len(mine) != 1 or missing:
             raise PatchError('the paste of %s did not leave one group of the prefab holding all it made%s' % (
                 prefab['name'], ' (%s outside it)' % ', '.join(missing[:4]) if missing else ''), 'paste-group')
-        unchanged = [r for r in after.get('added') or [] if r['actor'] in had]
-        if unchanged != [r for r in before.get('added') or []] or [g for g in after.get('groups') or [] if g.get('id') in old_groups] != \
-                [g for g in before.get('groups') or []]:
-            raise PatchError('the page changed the project\'s other records with the paste', 'paste-other-pieces')
+        # (only what the paste made is taken: the page's save writes the copy's other records as it tidies them, which
+        # the candidate keeps as they were; a record the page wrote otherwise is said, so a paste that touched one shows)
+        was = {r['actor']: r for r in before.get('added') or []}
+        rewritten = ['%s (%s)' % (short(r['actor']), ', '.join(sorted(k for k in set(r) | set(was[r['actor']]) if r.get(k) != was[r['actor']].get(k))))
+                     for r in after.get('added') or [] if r['actor'] in was and r != was[r['actor']]]
+        if len(after.get('added') or []) - len(made) != len(was):
+            raise PatchError('the page\'s save after the paste lost records of the project', 'paste-other-pieces')
+        if rewritten:
+            self.warn('the page\'s save after the paste wrote %d of the project\'s records otherwise (%s%s): the candidate keeps them as '
+                      'they were' % (len(rewritten), '; '.join(rewritten[:4]), '; ...' if len(rewritten) > 4 else ''))
         ids = {r.get('id') for r in before.get('added') or []} | old_groups
         if any(r.get('id') in ids for r in made):
             raise PatchError('the page gave a pasted piece an id the project has', 'id-twice')
