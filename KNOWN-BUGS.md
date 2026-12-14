@@ -9,52 +9,6 @@ line, and its finding in the [findings register](research/findings-register.md) 
 
 ## Open
 
-### KB-78 · Finishing a partial publish can undo edits made in the editor
-
-- **What happens.** If the first save succeeds and the picture fails, the suggested fetch and
-  `put --picture --apply` can revert changes saved before the fetch. A moved crate went back to its
-  old coordinates and a mission disappeared. The command reported success.
-- **Since.** Map maker project transfer, after 0.9.3.
-- **Workaround.** Keep the editor's latest save. Set the picture there. Avoid sending the original
-  working copy back. For further changes fetch the project by id into a fresh workspace.
-- **Cause.** [Fetch](tools/mapmaking/project_patch.py) marks the original copy as based on the newest
-  editor revision without checking what changed since the partial save. Put sends the whole copy.
-- **Finding.** [Transfer review](changelog/entries/2026-12-14-mapmaker-review.md), failed picture upload.
-
-### KB-79 · Retrying a prefab preview can replace a newer prefab
-
-- **What happens.** After an import saves the prefab but fails to upload its preview, the suggested
-  repeat with `--replace --apply` can undo an intervening save. A replacement previewed before the
-  save and applied after it has the same risk.
-- **Since.** Map maker prefab import, after 0.9.3.
-- **Workaround.** Keep the saved prefab and refresh its preview in the editor. Avoid retrying a
-  whole import to repair a preview.
-- **Cause.** [Import](tools/mapmaking/project_patch.py) takes the editor revision at apply time.
-  The revision seen at preview or saved by the partial import does not constrain the replacement.
-- **Finding.** [Transfer review](changelog/entries/2026-12-14-mapmaker-review.md), failed prefab preview.
-
-### KB-82 · Following the skill's fetch instruction can select a different project
-
-- **What happens.** Fetching by workspace key can fail or fetch another project whose editor name
-  happens to equal the key. The fetched copy may then have a suffixed key.
-- **Since.** Map-making skill, after 0.9.3.
-- **Workaround.** Fetch by the project's id from `maps/<key>/map.json` or the exact, unique editor
-  name. Check the returned id and key before editing.
-- **Cause.** The [skill](tools/mapmaking/skill/SKILL.md) and some recovery hints give a key where
-  [fetch](tools/mapmaking/project_patch.py) accepts only an editor name or id.
-- **Finding.** [Transfer review](changelog/entries/2026-12-14-mapmaker-review.md), name and key collision.
-
-### KB-84 · A lost publish response can leave a saved project that fetch refuses
-
-- **What happens.** Publish can report that nothing was saved even though the editor holds the
-  new project. Fetch into the same workspace then refuses the untracked copy.
-- **Since.** Map maker project transfer, after 0.9.3.
-- **Workaround.** Check the editor by project id and fetch into a fresh workspace. Compare with
-  the original before completing the transfer.
-- **Cause.** [Publish](tools/mapmaking/project_patch.py) clears its pending record when the retry's
-  result is unknown, even if that retry reached the editor.
-- **Finding.** [Transfer review](changelog/entries/2026-12-14-mapmaker-review.md), two lost responses.
-
 ### KB-76 · A battle on a tall grid can stop before the first turn
 
 - **What happens.** On one 86 × 80 × 21 site both Scout missions closed during startup. The landed

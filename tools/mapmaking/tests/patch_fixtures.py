@@ -1,18 +1,21 @@
 """What the tests of project_patch.py and patch_ops.py share: project and prefab documents the editor's server
 takes, a map picture, two real editor servers on a made-up game (a workspace's own and one standing for the user's
-editor), and a loopback proxy in front of a server that passes requests on, or loses, refuses or drops the ones a
-rule names. No game install is read, and nothing talks to the main editor's port."""
+editor), the steps an agent and a user take through them (`Steps`), and a loopback proxy in front of a server that
+passes requests on, or loses, refuses or drops the ones a rule names, or runs a change just before passing one on. No
+game install is read, and nothing talks to the main editor's port."""
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import io
 import json
 import os
 from pathlib import Path
 import shutil
+import sys
 import tempfile
 import threading
 import unittest
 import urllib.error
 import urllib.request
+import uuid
 
 import mapmaking_fixtures as fx      # (puts tools/ and the suite's folders on the path)
 from editor_client import EditorClient
@@ -186,13 +189,80 @@ class TwoEditors(unittest.TestCase):
         return out
 
 
+def changed(before, after):
+    """The files of two `editor_files` that differ, by path: (added, changed, removed), each sorted."""
+    return (sorted(set(after) - set(before)), sorted(p for p in set(before) & set(after) if before[p] != after[p]),
+            sorted(set(before) - set(after)))
+
+
+class Steps:
+    """What the transfer tests do as an agent and a user would, for a TwoEditors class (a mixin, no TestCase): run
+    mapmaker, make a project in the workspace, publish it, edit it by hand in the user's editor, put a proxy in front
+    of the user's editor."""
+
+    def mm(self, *argv):
+        """mapmaker run as an agent runs it: (exit status, its JSON answer)."""
+        import mapmaker
+        out, err, real = io.StringIO(), io.StringIO(), (sys.stdout, sys.stderr)
+        sys.stdout, sys.stderr = out, err
+        try: code = mapmaker.main(['--json', '--workspace', str(self.ws.root)] + [str(a) for a in argv])
+        finally: sys.stdout, sys.stderr = real
+        answer = json.loads(out.getvalue())
+        self.assertNotEqual(answer.get('data', {}).get('code'), 'internal', err.getvalue())
+        return code, answer
+
+    def codes(self, answer):
+        return [f['code'] for f in answer['findings']]
+
+    def made_here(self, name, picture=True, **changes):
+        """A project made in the workspace (as `new` and `generate` make one): saved on the workspace's server with
+        its picture, its map folder recording it. Gives (key, id)."""
+        import project_patch
+        from map_runs import MapFolder
+        project_id = str(uuid.uuid4())
+        self.save_new(self.work, project(project_id, name, **changes), png() if picture else None)
+        key = 'k' + project_id[:8]
+        MapFolder(self.ws, key).write_record(id=project_id, name=name, map='URB_Bar',
+                                             copy=dict(sha256=project_patch.Copy(self.ws, project_id).sha256, base=None))
+        return key, project_id
+
+    def published(self, name):
+        key, project_id = self.made_here(name)
+        code, answer = self.mm('publish', key, '--editor', self.editor_url, '--apply')
+        self.assertEqual(code, 0, answer)
+        return key, project_id
+
+    def by_hand(self, project_id, client=None):
+        """The user's edits in the editor: a crate moved off the grid with Snap off, and a mission added."""
+        def change(doc):
+            crate = next(r for r in doc['added'] if r['actor'].endswith('XComDestructibleActor_20_copy1'))
+            crate['location'] = [109.37, 189.5, 0]
+            doc['missions'] = [dict(record=0), dict(kind='TerrorSite')]
+        return self.edit(client or self.editor, project_id, change)
+
+    def crate(self, doc, short='XComDestructibleActor_20_copy1'):
+        return next(r for r in doc['added'] if r['actor'].endswith(short))
+
+    def proxy(self, target=None):
+        proxy = Proxy(target or self.editor_url)
+        self.addCleanup(proxy.close)
+        return proxy
+
+    def draft(self, project_id, base_revision, client=None):
+        """A page's unsaved changes of the project, kept by the user's editor (as its autosave keeps them)."""
+        (client or self.editor).put('/projects/%s/recovery.json' % project_id,
+                                    dict(owner=str(uuid.uuid4()), baseRevision=base_revision, document={}))
+
+
 # ---- a proxy that loses what it is told to ---------------------------------------------------------------------------
 
 class Proxy:
     """A loopback server passing each request on to `target` and its answer back, except where a rule says otherwise
     (`rule`): 'refuse' answers with a status of its own, 'drop-before' closes the connection without passing the
     request on, 'drop-after' passes it on and closes the connection without passing the answer back (a write made
-    whose answer was lost). `calls` lists [(method, path, what was done)]."""
+    whose answer was lost), 'pass' passes it on (a rule that only counts, or holds a `before`). A rule's `before`, a
+    function, runs just before the request is passed on: the user's save, a draft or a changed working copy landing
+    between a command's read and its write. `calls` lists [(method, path, what was done)]."""
 
     def __init__(self, target):
         self.target, self.rules, self.calls = target, [], []
@@ -216,6 +286,7 @@ class Proxy:
                     return
                 if action == 'refuse':
                     return self.send(rule['status'], json.dumps(dict(error=rule['words'])).encode(), 'application/json')
+                if rule and rule.get('before'): rule['before']()
                 status, kind, payload = outer.forward(self.command, self.path, body, self.headers.get('Content-Type'))
                 if action == 'drop-after':
                     self.close_connection = True
@@ -237,8 +308,8 @@ class Proxy:
         self.thread = threading.Thread(target=self.server.serve_forever, daemon=True)
         self.thread.start()
 
-    def rule(self, method, path, action, times=1, status=500, words='refused by the test'):
-        self.rules.append(dict(method=method, path=path, action=action, times=times, status=status, words=words))
+    def rule(self, method, path, action, times=1, status=500, words='refused by the test', before=None):
+        self.rules.append(dict(method=method, path=path, action=action, times=times, status=status, words=words, before=before))
 
     def forward(self, method, path, body, kind):
         request = urllib.request.Request(self.target + path, data=body, method=method,
@@ -251,8 +322,8 @@ class Proxy:
             return error.code, error.headers.get('Content-Type'), error.read()
 
     def writes(self):
-        """The requests that change something, as passed on: [(method, path)]."""
-        return [(m, p) for m, p, action in self.calls if m in ('PUT', 'DELETE', 'POST') and action in ('pass', 'drop-after')
+        """The requests that change something, as passed on: [(method, path without its query)]."""
+        return [(m, p.split('?')[0]) for m, p, action in self.calls if m in ('PUT', 'DELETE', 'POST') and action in ('pass', 'drop-after')
                 and p.split('?')[0] != '/projects/output-names']
 
     def close(self):

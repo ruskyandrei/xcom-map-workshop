@@ -70,7 +70,19 @@ class Requests(unittest.TestCase):
                                                                        game=dict(folder='g', kind='lwr'))
         self.editor.routes[('GET', '/projects.json')] = lambda body: dict(folder='p', projects=[])
         self.assertEqual(self.client.identity(), dict(name='XCOM Map Workshop', version='9.9.9', settingsFile='s.json', game='g',
-                                                      gameKind='lwr', projects='p'))
+                                                      gameKind='lwr', projects='p', conditions=[]))
+        # an editor that checks a write's conditions says which (an older one says none)
+        self.editor.routes[('GET', '/projects.json')] = lambda body: dict(folder='p', projects=[], conditions=['revision', 'drafts'])
+        self.assertEqual(self.client.identity()['conditions'], ['revision', 'drafts'])
+
+    def test_a_conditional_write_carries_its_conditions(self):
+        self.editor.routes[('PUT', '/projects/p1/project.json')] = lambda body: dict(revision=2, required=body.get('require'))
+        self.editor.routes[('PUT', '/projects/p1/picture.png')] = lambda body: dict(sha256='ab')
+        self.assertEqual(self.client.save_project('p1', dict(id='p1'), 1, require=dict(drafts='none'))['required'], dict(drafts='none'))
+        self.assertNotIn('require', self.client.save_project('p1', dict(id='p1'), 1) or {})
+        self.assertNotIn('require', self.editor.calls[-1][2])           # a save with none sends none
+        self.client.put_bytes('/projects/p1/picture.png', b'\x89PNG', require=dict(revision=1, picture=None))
+        self.assertEqual(self.editor.calls[-1][1], '/projects/p1/picture.png?require=%7B%22picture%22%3A+null%2C+%22revision%22%3A+1%7D')
 
     def test_a_wait_ends(self):
         states = iter(['running', 'running', 'built'])

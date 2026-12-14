@@ -3,7 +3,8 @@
 A prefab is one JSON file in the prefabs folder (the `prefabs` setting; by default a `prefabs` folder beside the
 projects), named after the prefab and kept as projects are (projects.py): atomic saves, a revision check, the
 revision before in `.workshop\\<id>\\prefab.prev.json`. Beside it there the page keeps the prefab's picture
-(`picture.png`). A deleted prefab is moved to `.workshop\\deleted\\`, not erased.
+(`picture.png`). A deleted prefab is moved to `.workshop\\deleted\\`, not erased. A tool's import or picture can name
+what the library's prefab must be as it is written (`require`, projects.conditions), checked in the store's lock.
 
 The file holds references, places and numbers only, never game data, so it can be passed on. A file from elsewhere
 is not trusted: `validate` checks the whole document (schema and version, every key known, counts capped, every name
@@ -29,6 +30,7 @@ only. Every later editor reads schema 1 (plan D11).
 
 Prefab space is the tile grid: the origin is a tile corner at ground level, x and y across, z up, game units.
 """
+import hashlib
 import math
 from pathlib import Path
 import re
@@ -41,7 +43,7 @@ if str(Path(__file__).resolve().parents[1]) not in sys.path:
     sys.path.append(str(Path(__file__).resolve().parents[1]))     # tools/paths.py (review finding 54)
 import paths  # noqa: E402
 import atomic_files  # noqa: E402
-from projects import ID, SHA256, ProjectError, ProjectStore, file_stem  # noqa: E402
+from projects import ID, SHA256, ProjectError, ProjectStore, conditions, file_stem  # noqa: E402
 
 paths.use('editor')
 # the values an effect's or a sound's record carries, and a light's: the compiler's families' own tables, which the
@@ -662,13 +664,19 @@ class PrefabStore(ProjectStore):
     def picture_path(self, prefab_id):
         return self.state(prefab_id) / 'picture.png'
 
-    def save_picture(self, prefab_id, data):
+    def save_picture(self, prefab_id, data, require=None):
+        """The picture the page drew of the prefab, kept as it is sent. `require` (a tool's conditional write,
+        projects.conditions): the prefab's revision, the picture kept before it and its drafts, checked in the lock
+        before it is written and said back as `required`."""
         if not data.startswith(PNG) or len(data) > MAX_PICTURE: raise ProjectError(422, 'A prefab\'s picture is a PNG of up to 1 MB.')
+        if require is not None: conditions(require)
         with self.lock:
-            if self._find(prefab_id) is None: raise ProjectError(404, 'No such prefab.')
-            path = self._state_folder(prefab_id) / 'picture.png'
-            atomic_files.write_bytes(path, data)
-        return dict(ok=True)
+            path = self._find(prefab_id)
+            if path is None: raise ProjectError(404, 'No such prefab.')
+            required = self.require(prefab_id, require, self._read(path)) if require is not None else None
+            atomic_files.write_bytes(self._state_folder(prefab_id) / 'picture.png', data)
+        if required is None: return dict(ok=True)
+        return dict(ok=True, sha256=hashlib.sha256(data).hexdigest(), required=required)
 
     # ------------------------------------------------------------------ deleting, and files from elsewhere
     def delete(self, prefab_id):
@@ -692,12 +700,15 @@ class PrefabStore(ProjectStore):
             self.paths.pop(prefab_id, None)
             return dict(ok=True, kept=str(target))
 
-    def import_file(self, document, clash=None, expected=None):
+    def import_file(self, document, clash=None, expected=None, require=None):
         """A prefab file from elsewhere, checked whole and stored. One whose id the library has already is refused
         (409, with `clash`: the one here) unless `clash` says what to do: 'replace' saves it over that one as its
         next revision, 'copy' stores it as a new prefab with an id of its own. A replace names the revision it
         replaces (`expected`, the one the user was shown: review finding 4); one saved since is refused as a clash
-        again, with its revision now."""
+        again, with its revision now. `require` (a tool's conditional write, projects.conditions): what the library's
+        prefab of that id must be as the file is stored (its revision, 0 when there must be none; its kept picture;
+        no drafts), checked in the lock before anything else and said back as `required`, so a replace never lands on
+        a prefab that went or was saved, drawn or drafted since it was reviewed."""
         if clash == 'replace' and (not isinstance(expected, int) or isinstance(expected, bool) or expected < 0):
             raise ProjectError(400, 'Say which revision of the prefab the file replaces (expectedRevision).')
         if not isinstance(document, dict): raise ProjectError(422, 'This is not an XCOM Map Workshop prefab.')
@@ -705,22 +716,24 @@ class PrefabStore(ProjectStore):
         prefab_id = document.get('id')
         if not isinstance(prefab_id, str) or not ID.fullmatch(prefab_id): raise bad('it has no valid id.')
         validate(document, prefab_id)
+        if require is not None: conditions(require)
         # (an older schema's file is a newer one's too: stored as the schema this editor writes)
         document = {k: v for k, v in document.items() if k not in ('revision', 'savedAt')}
         document['schemaVersion'] = SCHEMA_VERSION
         with self.lock:
             path = self._find(prefab_id)
             here = self._read(path) if path else None
+            checked = dict(required=self.require(prefab_id, require, here)) if require is not None else {}
             here_clash = dict(id=prefab_id, name=here.get('name'), revision=here.get('revision'), savedAt=here.get('savedAt')) \
                 if isinstance(here, dict) else None
             if here is None:
-                return dict(self.save(prefab_id, document, 0), id=prefab_id, name=document['name'])
+                return dict(self.save(prefab_id, document, 0), id=prefab_id, name=document['name'], **checked)
             if clash == 'replace':
                 if here.get('revision', 0) != expected:
                     raise ProjectError(409, f'The library\'s “{here.get("name")}” was saved again since (revision '
                                             f'{here.get("revision")}).', clash=here_clash, changed=True)
                 document['created'] = here.get('created') or document.get('created')
-                return dict(self.save(prefab_id, document, expected), id=prefab_id, name=document['name'], replaced=True)
+                return dict(self.save(prefab_id, document, expected), id=prefab_id, name=document['name'], replaced=True, **checked)
             if clash == 'copy':
                 new_id = str(uuid.uuid4())
                 names = {str(p.get('name')).lower() for p in self.list()}
@@ -730,7 +743,7 @@ class PrefabStore(ProjectStore):
                     name = f'{base} {n}'
                 document = dict(document, id=new_id, name=name)
                 document.pop('created', None)
-                return dict(self.save(new_id, document, 0), id=new_id, name=name, copied=True)
+                return dict(self.save(new_id, document, 0), id=new_id, name=name, copied=True, **checked)
             raise ProjectError(409, f'The library already has this prefab, as “{here.get("name")}” (revision {here.get("revision")}).',
                                clash=here_clash)
 

@@ -1512,6 +1512,34 @@ them is seen as a change to it.
   under the variant's guard (`publication.guard`), every file checked (`installs.read_package`), and a check reads a
   copy taken under that guard. A manifest that drops one of these fields is unverified to it
   ([map_runs.py](../tools/mapmaking/map_runs.py)).
+- **A write to the user's editor names what must hold as it is made.** A project's save and a prefab's
+  `POST /prefabs/import` carry `require` in their body, and a map picture's or a prefab preview's `PUT` carries
+  `?require=<the same object as JSON>`: `{revision, picture, drafts}`, each optional, where `revision` is the saved
+  revision (0: none, so a replace whose prefab went is refused rather than made anew), `picture` the SHA-256 of the
+  picture the store keeps as the project's current one or the prefab's preview (null: none, and a page's choice not
+  saved yet counts) and `drafts: "none"` that no page keeps unsaved changes of it. The server checks them in its
+  store's lock as it writes ([projects.py](../tools/viewer/projects.py) `ProjectStore.require`,
+  [pictures.py](../tools/viewer/pictures.py) `save_picture_if`, [prefabs.py](../tools/viewer/prefabs.py)
+  `import_file` and `save_picture`); one that does not hold is a 409 naming the `failed` conditions and what was
+  `found`, a condition it does not know is a 400, and the answer says back what it checked as `required`.
+  `GET /projects.json` and `GET /prefabs.json` list the conditions the server checks (`conditions`); the map maker
+  writes nothing to an editor whose list lacks one, and checks `required` in every answer. A page's save, import and
+  picture name none and are unchanged.
+- **A write it makes there is kept until it is read back as made.** Before its first request, publish and put keep
+  what they send in the map's folder (`maps/<key>/published/pending.json` and `transfers/<operation>/`), and every
+  answer lost or refused is followed by reading the project before anything is sent again. `mapmaker recover <key>`
+  decides from what the editor holds ([transfer_decisions.py](../tools/mapmaking/transfer_decisions.py)): the same
+  create, the rest on the very revision made, nothing (the baseline taken), or a stop with the difference. A prefab's
+  import is written only with the reference its preview gave the proposal (what is sent and what the library held),
+  keeps its transfer in `.mapmaker/published-prefabs/<id>/`, records the verified revision before it sends the
+  preview, and `mapmaker prefab recover` sends the preview alone: it never posts `/prefabs/import`.
+- **A project it reads there is named exactly.** `GET /projects.json` gives each project's id, exact name, base map,
+  revision and whether drafts are kept (`recovery`), and a file the server can't read as an entry with `error`, named
+  by its file: `mapmaker projects` lists both, apart. `mapmaker fetch` takes an id or an exact name; with
+  `--from-key <key>` it takes the id and the editor's projects folder and game the map's folder recorded (its
+  baseline's `record.json`, a transfer under way, or an older publishing record's address), asks the editor for that
+  id alone and stops when the store is another or the id is gone: it never searches by name and never takes another
+  key.
 - **Page steps** run headless on the workspace's server through the page's test hooks, the names held by
   `tools/viewer/tests/viewer_api_names.json`: clearing a map, saving in the current schema, pasting prefabs, making
   a prefab from a building, the time of day, pictures ([page_steps.py](../tools/mapmaking/page_steps.py),
