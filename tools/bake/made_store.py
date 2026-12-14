@@ -39,6 +39,7 @@ import zlib
 from pathlib import Path
 
 ENV = 'XCOM_MADE_SHAPES'
+WORK_ENV = 'XCOM_BUILD_SHAPES'  # temporary fallback when the shared store is read-only
 FOLDER = '.made-shapes'     # the store's folder in the viewer cache, as the Build and the editor's server name it
 CAP = 1 << 30               # the folder's most bytes (1 GiB): past it the entries read longest ago go, to CAP * 3/4
 FORMAT = 1
@@ -122,7 +123,15 @@ def read(kind, numbers):
     if not where:
         return None
     name = entry_name(numbers)
-    path = _path(where, kind, name)
+    for root in (where, os.environ.get(WORK_ENV)):
+        if root:
+            got = _read_entry(_path(root, kind, name), kind, name)
+            if got is not None:
+                return got
+    return None
+
+
+def _read_entry(path, kind, name):
     try:
         with open(path, 'rb') as f:
             data = f.read()
@@ -144,10 +153,19 @@ def write(kind, numbers, value, cap=None):
     if not where:
         return
     name = entry_name(numbers)
-    path = _path(where, kind, name)
-    temp = '%s.%d.%d.tmp' % (path, os.getpid(), threading.get_ident())
     try:
         data = encode(kind, name, value)
+    except (OSError, ValueError):
+        return
+    for root in (where, os.environ.get(WORK_ENV)):
+        if root and _write_entry(root, _path(root, kind, name), data):
+            prune(root, CAP if cap is None else cap)
+            return
+
+
+def _write_entry(where, path, data):
+    temp = '%s.%d.%d.tmp' % (path, os.getpid(), threading.get_ident())
+    try:
         os.makedirs(where, exist_ok=True)
         with open(temp, 'wb') as f:
             f.write(data)
@@ -158,8 +176,8 @@ def write(kind, numbers, value, cap=None):
             os.remove(temp)
         except OSError:
             pass
-        return
-    prune(where, CAP if cap is None else cap)
+        return False
+    return True
 
 
 def prune(where, cap=CAP):
@@ -168,14 +186,18 @@ def prune(where, cap=CAP):
     import time
     entries, total, removed = [], 0, 0
     now = time.time()
+    # On Windows the directory scan already contains the size and time.
+    # Asking for them again by path costs a file lookup per existing shape
+    # on every new write.
     try:
-        names = os.listdir(where)
+        with os.scandir(where) as listing:
+            entries_here = list(listing)
     except OSError:
         return 0
-    for n in names:
-        p = os.path.join(where, n)
+    for entry in entries_here:
+        n, p = entry.name, entry.path
         try:
-            st = os.stat(p)
+            st = entry.stat()
         except OSError:
             continue
         if n.endswith('.tmp'):

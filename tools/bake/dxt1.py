@@ -35,12 +35,27 @@ def decode_blocks(data):
     c0, c1 = raw[:, 0] & 0xFFFF, raw[:, 0] >> 16
     idx = (raw[:, 1:2] >> (2 * np.arange(16, dtype=np.uint32))) & 3
     pal = palettes(c0, c1)
-    return np.take_along_axis(pal, idx[..., None].astype(np.int64).repeat(3, -1), 1)
+    return pal[np.arange(len(raw))[:, None], idx]
 
 
 def encode_blocks(texels, refine=2):
     """Pack (n, 16, 3) texels in [0, 1] into n DXT1 blocks (bytes)."""
     x = np.clip(np.asarray(texels, np.float64), 0, 1)
+    n = len(x)
+    # Black padding and unlit interiors have both endpoints and every
+    # index zero. Avoid fitting a principal axis to those constant blocks.
+    if n >= 128:
+        nonzero = x.any(axis=(1, 2))
+        if np.count_nonzero(nonzero) < n * .9:
+            packed = np.zeros((n, 8), np.uint8)
+            if nonzero.any():
+                data = _fit_blocks(x[nonzero], refine)
+                packed[nonzero] = np.frombuffer(data, np.uint8).reshape(-1, 8)
+            return packed.tobytes()
+    return _fit_blocks(x, refine)
+
+
+def _fit_blocks(x, refine):
     n = len(x)
     mean = x.mean(1)
     centred = x - mean[:, None]
@@ -51,11 +66,10 @@ def encode_blocks(texels, refine=2):
     lo = mean + t.min(1)[:, None] * axis
     hi = mean + t.max(1)[:, None] * axis
     c0, c1 = _endpoints(hi, lo)
-    idx = _indices(x, c0, c1)
+    idx, error = _indices(x, c0, c1)
     for _ in range(refine):
         # least squares for the two endpoints given the indices (weights along c0 .. c1)
-        w = np.choose(idx, [np.ones_like(idx, float), np.zeros_like(idx, float),
-                            np.full(idx.shape, 2 / 3), np.full(idx.shape, 1 / 3)])
+        w = np.array([1., 0., 2 / 3, 1 / 3])[idx]
         aa, bb, ab = (w * w).sum(1), ((1 - w) ** 2).sum(1), (w * (1 - w)).sum(1)
         ax = np.einsum('nk,nki->ni', w, x)
         bx = np.einsum('nk,nki->ni', 1 - w, x)
@@ -65,8 +79,9 @@ def encode_blocks(texels, refine=2):
         new_hi = np.where(ok[:, None], (bb[:, None] * ax - ab[:, None] * bx) / safe, _expand565(c0))
         new_lo = np.where(ok[:, None], (aa[:, None] * bx - ab[:, None] * ax) / safe, _expand565(c1))
         n0, n1 = _endpoints(new_hi, new_lo)
-        nidx = _indices(x, n0, n1)
-        better = _error(x, n0, n1, nidx) < _error(x, c0, c1, idx)
+        nidx, candidate = _indices(x, n0, n1)
+        better = candidate < error
+        error = np.where(better, candidate, error)
         c0, c1 = np.where(better, n0, c0), np.where(better, n1, c1)
         idx = np.where(better[:, None], nidx, idx)
     solid = c0 == c1
@@ -87,15 +102,37 @@ def _endpoints(hi, lo):
 
 def _indices(x, c0, c1):
     pal = palettes(c0, c1)
-    d = ((x[:, :, None, :] - pal[:, None, :, :]) ** 2).sum(-1)
-    four = (c0 > c1)[:, None, None]
-    d = np.where(four | (np.arange(4) < 2), d, np.inf)   # equal endpoints: keep to the two endpoints
-    return d.argmin(-1)
+    squared = (x[:, :, None, :] - pal[:, None, :, :]) ** 2
+    d = squared[..., 0] + squared[..., 1] + squared[..., 2]
+    d[c0 <= c1, :, 2:] = np.inf  # equal endpoints: keep to the two endpoints
+    idx = d.argmin(-1)
+    # Preserve the original sum over 16 RGB triples. Summing the rounded distances
+    # instead can change which endpoint pair wins a very close comparison.
+    chosen = squared[np.arange(len(x))[:, None], np.arange(16), idx]
+    return idx, chosen.sum((1, 2))
 
 
-def _error(x, c0, c1, idx):
-    pal = palettes(c0, c1)
-    return ((x - np.take_along_axis(pal, idx[..., None].repeat(3, -1), 1)) ** 2).sum((1, 2))
+def encode_mips(images, pool=None):
+    """Combine small mip rectangles of one edit in block order. Each block fits independently."""
+    if not images:
+        return []
+    blocks = [image_blocks(image).reshape(-1, 16, 3) for image in images]
+    sizes = [len(b) for b in blocks]
+    joined = np.concatenate(blocks) if len(blocks) > 1 else blocks[0]
+    # Bound the much larger palette and error arrays for large atlases.
+    if pool is not None and len(joined) > 2048:
+        # NumPy releases the GIL for the expensive fits. The input slices
+        # are read-only here, and map returns blocks in submission order.
+        chunks = np.array_split(joined, max(4, -(-len(joined) // 1536)))
+        data = b''.join(pool.map(encode_blocks, chunks))
+    else:
+        data = b''.join(encode_blocks(joined[i:i + 2048]) for i in range(0, len(joined), 2048))
+    out, start = [], 0
+    for size in sizes:
+        stop = start + 8 * size
+        out.append(data[start:stop])
+        start = stop
+    return out
 
 
 def image_blocks(image):

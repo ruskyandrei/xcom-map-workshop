@@ -181,6 +181,22 @@ class SearchAsBefore(unittest.TestCase):
             self.assertSame(sm.signed_distance(g, light, transition, only),
                             old_signed_distance(g, light, transition, only), 'case %d' % case)
 
+    def test_large_edges_with_out_of_window_nearest_points_and_equal_distances(self):
+        py, px = np.mgrid[0:49, 0:68]
+        light = (px + py) % 2 == 0
+        covered = (py % 7 != 0) | (px % 5 != 0)
+        # The second island folds back over the first. Its samples are
+        # closest in space but most lie outside the permitted grid window.
+        world = np.stack([px % 34, py, px // 34 * 0.1], axis=-1)
+        world[~covered] = np.nan
+        g = dict(covered=covered, world=world, shape=light.shape, spacing=[1., 1.])
+        # Both narrow stencil lookups and wide, row-limited searches,
+        # including samples on the last row of the allowed window.
+        for transition in (3., 9.):
+            for only in (None, px < 36):
+                self.assertSame(sm.signed_distance(g, light, transition, only),
+                                old_signed_distance(g, light, transition, only))
+
     def test_of_equal_distances_the_first_offset_in_raster_order_gives_the_steps(self):
         # a lit sub-sample with two shadowed ones 5 units away: at (+3, +4), 4 steps, and at (+5, 0), 5 steps; the
         # first in raster order (dy first) is (+3, +4), so the distance is 5 less half of a fourth: 4.375
@@ -229,6 +245,10 @@ class BarShadowMaps(unittest.TestCase):
         top, t = sm.texture_top(self.p, m['texture'])
         self.assertEqual(top.shape, (1024, 1024))
         self.assertEqual(t['format'], 'PF_G8')
+        geo = sm.sub_samples(self.p, ci, m, [1024, 1024], upsample=1)
+        lean = sm.sub_samples(self.p, ci, m, [1024, 1024], upsample=1, normals_only=True)
+        np.testing.assert_array_equal(geo['world'], lean['world'])
+        np.testing.assert_array_equal(geo['frames'][:, 2], lean['normals'])
 
     def test_gray_writes_the_top_mip_and_rebuilds_the_lower_ones(self):
         name = 'ShadowMapTexture2D_322'

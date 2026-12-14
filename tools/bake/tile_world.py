@@ -106,7 +106,7 @@ class Element:
 class Triangles:
     """A mesh's triangles in world space (t by 3 by 3) with their normals and bounds (a line meets them from their
     front, a box from either side: _sweep_tris)."""
-    __slots__ = ('tri', 'normal', 'lo', 'hi', 'piece')
+    __slots__ = ('tri', 'normal', 'lo', 'hi', 'piece', 'lower', 'upper', '_projections')
 
     def __init__(self, tri, piece):
         self.tri = tri
@@ -115,8 +115,35 @@ class Triangles:
         keep = length > EPS
         self.tri, n, length = tri[keep], n[keep], length[keep]
         self.normal = n / length[:, None]
-        self.lo, self.hi = self.tri.reshape(-1, 3).min(0), self.tri.reshape(-1, 3).max(0)
+        self.lower, self.upper = self.tri.min(1), self.tri.max(1)
+        self.lo, self.hi = self.lower.min(0), self.upper.max(0)
         self.piece = piece
+        self._projections = {}
+
+    def projection(self, i, box):
+        """Adjacent floor, cover and link traces revisit the same faces.
+        Cache a bounded set of projections per mesh, separately by trace type.
+        """
+        key = i, box
+        prepared = self._projections.get(key)
+        if prepared is None:
+            v = self.tri[i]
+            edges = np.diff(np.vstack([v, v[:1]]), axis=0)
+            axes = [self.normal[i][None, :]]
+            if box:
+                c = np.cross(edges[:, None, :], _WORLD[None, :, :]).reshape(-1, 3)
+                n = np.linalg.norm(c, axis=1)
+                axes += [_WORLD, c[n > 1e-6] / n[n > 1e-6][:, None]]
+            else:
+                # In-plane edge normals keep a line inside the triangle.
+                c = np.cross(edges, self.normal[i])
+                axes.append(c / np.maximum(np.linalg.norm(c, axis=1), EPS)[:, None])
+            a = np.vstack(axes)
+            prepared = a, _bounds(v, a)
+            if len(self._projections) >= 128:
+                self._projections.clear()
+            self._projections[key] = prepared
+        return prepared
 
 
 def script_defaults(p, folder=None):
@@ -569,18 +596,19 @@ def _overlap(el, centre, ext):
     """Whether a still box overlaps element `el` (a separating-axis test; a triangle mesh: any of its triangles)."""
     if isinstance(el, Triangles):
         lo, hi = centre - ext, centre + ext
-        tlo, thi = el.tri.min(1), el.tri.max(1)
-        for i in np.nonzero((tlo <= hi).all(1) & (thi >= lo).all(1))[0]:
-            v = el.tri[i]
-            e = np.diff(np.vstack([v, v[:1]]), axis=0)
-            c = np.cross(e[:, None, :], _WORLD[None, :, :]).reshape(-1, 3)
-            n = np.linalg.norm(c, axis=1)
-            a = np.vstack([el.normal[i][None, :], _WORLD, c[n > 1e-6] / n[n > 1e-6][:, None]])
-            if _sat(v, a, centre, np.zeros(3), ext) is not None:
+        for i in np.nonzero((el.lower <= hi).all(1) & (el.upper >= lo).all(1))[0]:
+            axes, bounds = el.projection(i, True)
+            if _still(axes, bounds, centre, ext):
                 return True
         return False
-    axes, bounds = el.projection(True)
-    return _sat(el.verts, axes, centre, np.zeros(3), ext, bounds) is not None
+    return _still(*el.projection(True), centre, ext)
+
+
+def _still(axes, bounds, centre, ext):
+    # No motion. Only the separating axes can reject a still box.
+    radius = np.abs(axes) @ ext
+    point = axes @ centre
+    return not ((bounds[0] - radius > point) | (bounds[1] + radius < point)).any()
 
 
 def solid_piece(name, cls, solids, flags=None, force=0, ignore_flag=0, world_geometry=True):
@@ -766,25 +794,13 @@ def _sweep_tris(tr, start, move, ext):
     box = bool(ext.any())
     lo = np.minimum(start, start + move) - ext - 0.01
     hi = np.maximum(start, start + move) + ext + 0.01
-    tlo, thi = tr.tri.min(1), tr.tri.max(1)
-    near = (tlo <= hi).all(1) & (thi >= lo).all(1)
+    near = (tr.lower <= hi).all(1) & (tr.upper >= lo).all(1)
     if not box:
         near &= tr.normal @ move < 0
     best = None
     for i in np.nonzero(near)[0]:
-        v = tr.tri[i]
-        e = np.diff(np.vstack([v, v[:1]]), axis=0)
-        axes = [tr.normal[i][None, :]]
-        if box:
-            c = np.cross(e[:, None, :], _WORLD[None, :, :]).reshape(-1, 3)
-            n = np.linalg.norm(c, axis=1)
-            axes += [_WORLD, c[n > 1e-6] / n[n > 1e-6][:, None]]
-        else:
-            # a line against a triangle: the in-plane edge normals keep it inside
-            c = np.cross(e, tr.normal[i])
-            axes.append(c / np.maximum(np.linalg.norm(c, axis=1), EPS)[:, None])
-        a = np.vstack(axes)
-        got = _sat(v, a, start, move, ext)
+        a, bounds = tr.projection(i, box)
+        got = _sat(tr.tri[i], a, start, move, ext, bounds)
         if got is None:
             continue
         enter, leave, k = got

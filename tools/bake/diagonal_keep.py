@@ -95,7 +95,7 @@ class Loaded:
     static}, `cover`, `location`, `interact`, `floors` {tile: dict(loc, normal, actor (a tile_world.Piece where the
     world has it), record)}, `world`, `corner`, `dims`."""
 
-    def __init__(self, p):
+    def __init__(self, p, world=None):
         import native_copy
         self.p = p
         grid = native_copy.level_grid(p)
@@ -111,7 +111,7 @@ class Loaded:
         self.interact = {t: world_links.parse_element('interact', raw, 0)[0]
                          for t, (raw, present) in stores[INTERACT].items() if present}
         with bt.measure('world'):
-            self.world = tile_world.World(p)
+            self.world = world if world is not None else tile_world.World(p)
         pieces = {pc.actor: pc for pc in self.world.pieces}
         self.floors = {}
         for t, (raw, present) in stores[FLOOR_STORE].items():
@@ -260,13 +260,25 @@ def plan_whole(ld, tiles, diagonal, rebuilt, marks=None, *, pieces_cleared=False
         tiles.update({(x, y, z + n) for x, y, z in tiles & diagonal
                       for n in range(1, STANDING_ROOM + 1)
                       if z + n < ld.dims[2] and (x, y, z + n) not in rebuilt})
+    # A first pass reads only immutable geometry and tile coordinates.
+    # Neighbouring marks share most of their region. Only pass two needs
+    # a fresh view and its own ordering for each mark.
+    first = {}
     for t in sorted(tiles, key=_order):
         view = ld.view()
         cover, location = dict(ld.cover), dict(ld.location)
         built = sorted((u for u in _region(view, t, LINK_LEVELS, LINK_LEVELS) if u in rebuilt or u in tiles),
                        key=_order)
         for u in built:
-            tile_build.first_pass(ld.world, view, u)
+            if u not in first:
+                tile_build.first_pass(ld.world, view, u)
+                first[u] = view.flag(u), view.floor.get(u)
+            else:
+                view.flags[u], floor = first[u]
+                if floor is None:
+                    view.floor.pop(u, None)
+                else:
+                    view.floor[u] = floor
         near = {u: bool(view.flag(u) & tile_build.NEAR) for u in built}
         for u in built:
             if u == t:
@@ -301,7 +313,7 @@ def plan_whole(ld, tiles, diagonal, rebuilt, marks=None, *, pieces_cleared=False
         m = tile_links.Map.__new__(tile_links.Map)
         m.p, m.corner, m.dims = ld.p, view.corner, view.dims
         m.static, m.cover, m.coverloc, m.interact = view.flags, cover, location, ld.interact
-        m.floor = {u: dict(loc=f['loc'], normal=f['normal']) for u, f in view.floor.items()}
+        m.floor = view.floor  # the link predictor only reads location and normal
         pr = tile_links.Predictor(m, ld.world, ld.p)
         links = pr.tile(t)
         if pr.stand2x2(t):
@@ -396,7 +408,7 @@ def _store(model, hybrid, whole):
                                   else (bytes(world_grid.SIZES['floor']), 0))
 
 
-def write(path, tiles, whole=(), candidates=(), edit=None, *, pieces_cleared=False):
+def write(path, tiles, whole=(), candidates=(), edit=None, *, pieces_cleared=False, for_rebuild=False):
     """The package at `path` with its diagonal tiles next to a change (`tiles`) and under one (`whole`) written, the
     carried corners among `candidates` ({tile: 'carried'}: find_new) written whole, and the project's diagonal cover
     (`edit`, native_copy.diagonal_edit: its marks written whole along their corners, the map's marked tiles it
@@ -406,7 +418,9 @@ def write(path, tiles, whole=(), candidates=(), edit=None, *, pieces_cleared=Fal
     a mark's with mark (its corners, as (sx, sy)), and noWall (those with no wall) and noFloor where so; a removed
     one's with removed), refitted [{volume, into}], left (tiles next to a change with no floor of their own: their
     seed's flag alone, as the bake has it), rebuilt (tiles a volume told nothing of the change still takes), outside
-    (marks off the grid, left out); {} for nothing written."""
+    (marks off the grid, left out); {} for nothing written. With for_rebuild return (record, Loaded) for the
+    immediately following tile pass. A volume refit always loads a new world. A grid-only write reuses geometry
+    but reads all the tile data back from the updated package."""
     import lighting_records as lighting
     import native_copy
     import package_grow
@@ -450,8 +464,11 @@ def write(path, tiles, whole=(), candidates=(), edit=None, *, pieces_cleared=Fal
         g.relocate(index, encoded)
         tmp = Path(str(path) + '.diagonal')
         g.write(str(tmp))
+        world = ld.world if for_rebuild else None
         del g, p, ld
         os.replace(tmp, path)
+        if for_rebuild:
+            ld = Loaded(lighting.Package(Path(path)), world=world)
 
     def hexed(v, width):
         return None if v is None else '%0*x' % (width, v)
@@ -497,4 +514,4 @@ def write(path, tiles, whole=(), candidates=(), edit=None, *, pieces_cleared=Fal
         out['rebuilt'] = taken
     if edit and edit.get('outside'):
         out['outside'] = edit['outside']
-    return out
+    return (out, ld) if for_rebuild else out

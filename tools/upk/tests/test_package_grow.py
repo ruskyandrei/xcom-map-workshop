@@ -64,6 +64,20 @@ class Edits(unittest.TestCase):
         self.assertLess(time.perf_counter() - started, 10.0)
 
 
+class NameNumbers(unittest.TestCase):
+    def test_interleaved_explicit_names_and_lookups_do_not_consume_numbers(self):
+        g = package_grow.Grower.__new__(package_grow.Grower)
+        g._numbered, g._numbers, g.entries = 0, {}, []
+        for name, num in [(4, 8), (9, 1), (4, 3), (9, 42), (4, 10)]:
+            entry = package_grow.Entry(bytes(68))
+            entry.put('<i', 12, name)
+            entry.put('<i', 16, num)
+            g.entries.append(entry)
+            for key in (4, 9, 44, 4):
+                old = max([0] + [e.name_number for e in g.entries if e.name_index == key])
+                self.assertEqual(g.unused_number(key), old + 1)
+
+
 class ChunkCuts(unittest.TestCase):
     """Where a growing write cuts its chunks: no game file needed (review finding 58: it sat behind the bar's gate)."""
 

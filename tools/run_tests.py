@@ -172,6 +172,10 @@ ENVIRONMENT = (
             "A folder of kept decoded images of the install's maps, which decomp.py reads (and writes only in its keep "
             'step), so a later Build opens them without decoding; the Build sets it.',
             'nothing is read from it.'),
+        Var('XCOM_BUILD_SHAPES',
+            'The temporary folder a Build uses for generated shapes if its shared cache cannot be written. '
+            'The Build removes it with its decoded packages.',
+            'only the shared shape store is used.'),
         Var('XCOM_MADE_SHAPES',
             "The folder where tools/bake/made_store.py keeps what made shapes' numbers come to (their faces, their "
             "meshes' boxes, their collision), read and written: the Build and the editor's server set it to the "

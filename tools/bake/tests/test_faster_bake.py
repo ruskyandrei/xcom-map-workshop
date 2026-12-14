@@ -1,6 +1,7 @@
 """The faster-bake plan's parts (private/plans/done/faster-bake-plan.md): packages decoded once, the writer's
 changed blocks, the reach test for each texel, pieces relit in bands, the worker pool, the pieces kept for the next
 build. The tests on the bar itself run when the map is here."""
+import hashlib
 import os
 from pathlib import Path
 import sys
@@ -13,6 +14,8 @@ import numpy as np
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent))
 import lightmap_writer  # noqa: E402
+import lightmap_texels  # noqa: E402
+import dxt1  # noqa: E402
 import relight  # noqa: E402
 import lighting_records as lighting  # noqa: E402
 import decomp  # noqa: E402
@@ -27,6 +30,87 @@ PL = 'TheWorld.PersistentLevel.'
 FLOOR = PL + 'XComLevelActor_302.StaticMeshComponent_7'
 SMALL = PL + 'XComLevelActor_95.StaticMeshComponent_156'        # 5,740 texels, beside the pool table
 TABLE = 'XComDestructibleActor_491'      # the pool table
+
+
+class BatchGeometry(unittest.TestCase):
+    def test_black_blocks_preserve_encoded_bytes_and_block_order(self):
+        x = np.random.default_rng(454).random((345, 16, 3))
+        x[::2] = 0
+        self.assertEqual(dxt1.encode_blocks(x), b''.join(dxt1.encode_blocks(b) for b in np.array_split(x, 5)))
+        self.assertEqual(dxt1.encode_blocks(x * 0), bytes(345 * 8))
+
+    def test_translated_extrema_match_all_vertices_at_each_rotation_and_scale(self):
+        from types import SimpleNamespace
+        package = SimpleNamespace()
+        rng = np.random.default_rng(4908)
+        points = rng.normal(size=(912, 3))
+        for scale in (1., -1., .182):
+            m = np.eye(4)
+            m[:3, :3] = rng.normal(size=(3, 3)) * scale
+            for offset in (0., -104.15, 999912.163):
+                m[:3, 3] = [offset, 30., offset / 3]
+                old = points @ m[:3, :3].T + m[:3, 3]
+                got = lightmap_texels.placed_bounds(package, 15, points, m)
+                np.testing.assert_array_equal(got, np.stack([old.min(0), old.max(0)]))
+        self.assertEqual(len(package._mesh_extrema), 3)
+
+    def test_shared_edge_overwrite_and_clipping_across_small_batches(self):
+        uv = np.array([[0., 0.], [5., 0.], [0., 5.], [5., 5.], [99., 99.]])
+        triangles = np.array([[0, 1, 2], [4, 4, 4], [2, 3, 1]])
+        with mock.patch.object(lightmap_texels, 'RASTER_BATCH', 3):
+            owner, weights = lightmap_texels._raster_triangles(uv, triangles, (1, 0, 5, 5))
+        y, x = np.mgrid[0:5, 1:5]
+        np.testing.assert_array_equal(owner, np.where(x + y >= 5, 2, 0))
+        points = np.einsum('nk,nkd->nd', weights, uv[triangles[owner.ravel()]])
+        np.testing.assert_allclose(points, np.column_stack((x.ravel(), y.ravel())), atol=1e-12)
+
+    def test_mip_batch_bytes_keep_order_across_chunk_boundary(self):
+        rng = np.random.default_rng(731)
+        images = [rng.random((128, 256, 3)), np.ones((4, 4, 3)), rng.random((16, 8, 3))]
+        expected = [dxt1.encode_blocks(dxt1.image_blocks(image).reshape(-1, 16, 3)) for image in images]
+        self.assertEqual(dxt1.encode_mips(images), expected)
+        from concurrent.futures import ThreadPoolExecutor
+        with ThreadPoolExecutor(4) as pool:
+            self.assertEqual(dxt1.encode_mips(images, pool), expected)
+            for image in (rng.random((336, 464, 3)), np.zeros((320, 256, 3))):
+                self.assertEqual(dxt1.encode_mips([image], pool), dxt1.encode_mips([image]))
+
+    def test_edit_hashes_keep_order_even_with_interleaved_owners(self):
+        owners = np.array([5, 2, 3, 2, 5])
+        tris = np.arange(45, dtype=np.float32).reshape(-1, 3, 3)
+        boxes, keys = relight.removed_geometry(tris, owners, [5, 2])
+        groups = [tris[owners == n] for n in (5, 2)]
+        self.assertEqual(boxes, [relight.box_of(t) for t in groups])
+        self.assertEqual(keys, [hashlib.sha1(t.tobytes()).hexdigest() for t in groups])
+
+    def test_directional_filter_matches_both_ray_directions_and_grazing_hits(self):
+        rng = np.random.default_rng(33)
+        box = [-10., 10., 30., 50., 50., 100.]
+        for direction in [[0, 0, 1], [1, 0, 0], [-1, 1e-13, 2], [.3, .8, -.8]]:
+            sun = dict(toLight=direction, lightSourceAngle=0.)
+            for _ in range(30):
+                edits = np.sort(rng.uniform(-500, 500, (8, 3, 2)), axis=2).reshape(-1, 6)
+                expected = any(relight.shadow_meets(sun, e, box) for e in edits)
+                self.assertEqual(relight.sun_shadow_reaches(sun, edits, box), expected)
+        for x in (18., 18.000001, 17.999999):
+            sun = dict(toLight=[0., 0., 1.], lightSourceAngle=0.)
+            slab = np.array([[x, 60., 22., 25., 900., 901.]])
+            self.assertEqual(relight.sun_shadow_reaches(sun, slab, box), relight.shadow_meets(sun, slab[0], box))
+
+    def test_worker_reuses_arrays_but_owns_ray_tracer_and_lazy_source(self):
+        scene = relight.Scene.__new__(relight.Scene)
+        scene.triangles = np.arange(18, dtype=np.float32).reshape(2, 3, 3)[:, ::-1]
+        scene.owners = scene.materials = np.array([1, 2])
+        scene.albedo_per_triangle = np.zeros((2, 3))
+        scene.occluder = scene._source = object()
+        with mock.patch.object(relight.shadows, 'Occluder', side_effect=lambda t: object()):
+            snapshot = relight.shared_scene(scene)
+            a, b = relight.worker_scene(snapshot), relight.worker_scene(snapshot)
+        self.assertIsNot(a.occluder, b.occluder)
+        self.assertIsNone(a._source)
+        np.testing.assert_array_equal(a.triangles, scene.triangles)
+        self.assertTrue(np.shares_memory(a.triangles, b.triangles))
+        self.assertFalse(a.triangles.flags.writeable)
 
 
 class Lzo(unittest.TestCase):
@@ -182,6 +266,25 @@ class Jobs(unittest.TestCase):
         queue, jobs = relight.plan_jobs([('small', None, False, 500)], shadow, 8, 20000)
         self.assertEqual((queue[0], len(queue), jobs), (shadow[0], 2, 2))
         self.assertEqual(relight.plan_jobs([], [], 8, 20000), ([], 1))
+
+    def test_a_busy_queue_reuses_preparation_but_visits_every_band_in_order(self):
+        pieces = [('wide', None, False, 177000)] + [(str(i), None, True, 59000) for i in range(40)]
+        jobs = relight.piece_jobs(pieces, 4, band_texels=20000)
+        seen = {}
+        def part(work, scene, after, band):
+            return {'data': np.array([band[0]])}
+
+        with mock.patch.dict(relight._WORKER, p=None, scene=None, after=None, exact=False), \
+                mock.patch.object(relight, '_prepared', return_value={}), \
+                mock.patch.object(relight, 'compute_component', side_effect=part), \
+                mock.patch.object(relight, 'assemble_component', side_effect=lambda p, w, v, *a, **k: v):
+            for job in jobs:
+                out = relight._worker_job(job)
+                self.assertIsNone(out['error'])
+                seen.setdefault(job[1], []).extend((out.get('part') or out.get('result'))['data'].tolist())
+        self.assertEqual(seen['wide'], list(range(9)))
+        self.assertEqual(seen['1'], list(range(3)))
+        self.assertEqual(len(jobs), 43)
 
     def test_bands_are_put_together_and_a_failed_band_fails_its_piece_once(self):
         done = []

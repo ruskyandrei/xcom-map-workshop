@@ -91,6 +91,44 @@ class SharedPart(fixtures.SharedPart):
     BUILDS = BUILDS
 
 
+class PaintQueries(unittest.TestCase):
+    def test_match_each_slot_and_keep_the_first_donor_in_a_tie(self):
+        import numpy as np
+        rng = np.random.default_rng(1709)
+        source = rng.integers(-20, 21, size=(750, 3)).astype(float)
+        source[:3] = [[1., 0., 0.], [-1., 0., 0.], [1., 0., 0.]]
+        slots = np.arange(len(source)) % 2
+        slots[:3] = 0
+        pos = rng.integers(-25, 26, size=(600, 3)).astype(float)
+        pos[:2] = [[0., 0., 0.], [1., 0., 0.]]
+        targets = np.arange(len(pos)) % 3
+        targets[:2] = 0
+        out = [None] * len(pos)
+        frac_walls._nearest(dict(positions=source, slots=slots, colours=list(range(len(slots)))),
+                            pos, targets, np.arange(len(pos)), out, None, None, None)
+        expected = []
+        for point, slot in zip(pos, targets):
+            ids = np.flatnonzero(slots == slot) if slot < 2 else np.arange(len(source))
+            expected.append(ids[np.argmin(((source[ids] - point) ** 2).sum(1))])
+        self.assertEqual(out, expected)
+        self.assertEqual(out[:2], [0, 0])
+
+
+class ShellMeshes(unittest.TestCase):
+    def test_share_the_mesh_only_on_the_same_template_with_the_same_numbers(self):
+        from unittest.mock import patch
+        a, b = {'n': 1}, {'n': 2}
+        def item(shell, donor):
+            return (dict(resolved=dict(shell=shell)), 1, donor, 'donor%d' % donor, None, 'mesh')
+
+        built = [item(a, 4), item(b, 4), item(dict(a), 4), item(a, 5)]
+        with patch.object(frac_walls, '_shell_meshes', return_value=['first', 'second', 'other']) as assemble:
+            frac_walls._assemble_shells(built)
+        assemble.assert_called_once_with([(a, 'donor4'), (b, 'donor4'), (a, 'donor5')])
+        self.assertEqual([row[4] for row in built], ['first', 'second', 'first', 'other'])
+        self.assertIsNot(built[0][0], built[2][0])
+
+
 class Columns(unittest.TestCase):
     GRID = dict(tx=-1.0, ty=-1.0, tz=-1.0)
 

@@ -830,7 +830,7 @@ def mesh_box(p, ci, meshes, location=None, rotation=None, size=None):
     if mi not in meshes:
         meshes[mi] = lightmap_texels.component_mesh(p, ci)['positions']
     m = lightmap_texels.world_matrix(p, ci, location, rotation, size)
-    pts = meshes[mi] @ m[:3, :3].T + m[:3, 3]
+    pts = lightmap_texels.placed_bounds(p, mi, meshes[mi], m)
     return [float(v) for k in range(3) for v in (pts[:, k].min(), pts[:, k].max())]
 
 

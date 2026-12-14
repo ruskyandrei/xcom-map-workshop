@@ -53,9 +53,14 @@ def same_move(a, b, slack=1.0):
     """Whether two pieces were carried by one move: `a` and `b` are each (before, after), a pose (location, rotation)
     each, `after` with the copy's sizeBy where it has one (native_copy.carried: a piece sized about its own place is
     carried otherwise than one beside it). The same linear part, and translations within `slack` units."""
+    return bool(matching_moves(carried(*a), carried(*b), slack))
+
+
+def matching_moves(move, candidates, slack=1.0):
+    """same_move's rule for a matrix or a batch in the original copy order."""
     import numpy as np
-    ma, mb = carried(*a), carried(*b)
-    return bool(np.abs(ma[:3, :3] - mb[:3, :3]).max() < 1e-3 and np.abs(ma[:3, 3] - mb[:3, 3]).max() <= slack)
+    delta = np.abs(move[:3] - candidates[..., :3, :])
+    return (delta[..., :3].max(axis=(-1, -2)) < 1e-3) & (delta[..., 3].max(axis=-1) <= slack)
 
 
 def overlap(a, b):

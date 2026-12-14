@@ -65,6 +65,16 @@ class StartTiles(unittest.TestCase):
         cls.strip_tiles = sorted(t for t, (raw, present) in cls.before[2].items()
                                  if present and world_links.parse_element('floor', raw, 0)[0]['actor'] == strip)
 
+    def test_rebuild_uses_the_same_geometry_after_an_unchanged_diagonal_pass(self):
+        import diagonal_keep
+        from unittest.mock import patch
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / BAR.name
+            path.write_bytes(BAR.read_bytes())
+            _, loaded = diagonal_keep.write(path, (), for_rebuild=True)
+            with patch.object(diagonal_keep.tile_world, 'World', side_effect=AssertionError('world loaded twice')):
+                self.assertEqual(start_tiles.apply(loaded.p, [], loaded=loaded), (None, {}))
+
     def test_a_deleted_upstairs_floor_leaves_no_floor_or_cover_point_to_start_on(self):
         # (F-157) before: the strip's tiles kept their floors and cover points in the built map until the battle's
         # rebuild, and the game had placed the terror civilians on those by then

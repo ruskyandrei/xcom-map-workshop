@@ -671,7 +671,7 @@ def shell_problem(g):
         return ('malformed', "a made shape's request is version %s (it has %r)"
                 % (' or '.join(map(str, GENERATED_VERSIONS['shell'])), g.get('version')), {})
     n = g.get('shell')
-    problem = made_shell.limits_problem(n) if isinstance(n, dict) else None
+    problem, sized = made_shell.measured_limits(n) if isinstance(n, dict) else (None, None)
     if problem:
         return 'shell-limit', made_shell.limit_words(problem), dict(limit=problem[0])
     longest = longest_text(n)
@@ -683,7 +683,7 @@ def shell_problem(g):
         return ('malformed', "a made shape's cut is the compiler's own (it makes one where the shape needs more than one "
                 'mesh), not written in a record', dict(shape='cut'))
     try:
-        made_shell.check(n)
+        made_shell.check_fields(n, sized)
     except made_shell.ShellError as error:
         return 'malformed', "its numbers are not a made shape's (%s: %s)" % (error.code, error), dict(shape=error.code)
     return None

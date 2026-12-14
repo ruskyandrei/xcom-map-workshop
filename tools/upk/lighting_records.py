@@ -298,12 +298,14 @@ def texture_record(p, index):
     cache_guid = r.take(16).hex()
     cache = p.effective(index, 'TextureFileCacheName')
     live = [m for m in mips if m['bytes'] and not m['flags'] & 32]
+    cache_size = None
     for m in live:
         if not m['inline']:
             if not cache or not cache.replace('_', '').isalnum():
                 raise FormatError('Invalid cache name')
-            file = cache_file(p.path.parent, cache)
-            if m['offset'] < 0 or m['offset']+m['bytes'] > file.stat().st_size:
+            if cache_size is None:
+                cache_size = cache_file(p.path.parent, cache).stat().st_size
+            if m['offset'] < 0 or m['offset']+m['bytes'] > cache_size:
                 raise FormatError('Texture mip range outside cache')
     return dict(path=p.name(index), cls=p.cls(index), format=p.effective(index, 'Format'), cache=cache,
                 cacheGuid=cache_guid, largestMip=max(live, key=lambda m:m['width']*m['height']) if live else None,

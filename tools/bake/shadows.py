@@ -118,8 +118,12 @@ class Occluder:
         if not self.count:
             return out
         ok = length > 1e-6
-        dirs = np.zeros_like(d)
-        dirs[ok] = d[ok] / length[ok, None]
+        if ok.all():
+            dirs = d
+            dirs /= length[:, None]
+        else:
+            dirs = np.zeros_like(d)
+            dirs[ok] = d[ok] / length[ok, None]
         for k in range(0, len(origins), chunk):
             s = slice(k, k + chunk)
             res = self.scene.run(origins[s].astype(np.float32), dirs[s].astype(np.float32),
@@ -225,12 +229,24 @@ def light_visibility(occluder, light, world, normals, samples=16, seed=0, level_
     u, v = c * u + s * v, -s * u + c * v
     seen = np.zeros(n)
     sphere = light['kind'] != 'directional'
-    for dx, dy in disk:
-        # point and spot lights: the point on the sphere's near half above this disk point (Lightmass samples the
-        # light's surface; for a lamp in a shade the near side faces the opening); directional: the cone's disk
-        lift = -math.sqrt(max(0.0, 1 - dx * dx - dy * dy)) if sphere else 0.0
+    # A single call can trace several disk positions. Keep the ray order
+    # and the scalar lifts of the original disk, and cap temporary arrays.
+    size = max(1, 32768 // n)
+    for i in range(0, k, size):
+        points = disk[i:i + size]
+        dx, dy = points[:, 0, None, None], points[:, 1, None, None]
+        # Point and spot lights sample the sphere's near half. Directional
+        # lights sample the disk of the cone.
+        lift = (np.array([-math.sqrt(max(0.0, 1 - x * x - y * y)) for x, y in points])[:, None, None]
+                if sphere else 0.)
         target = centre + radius[:, None] * (dx * u + dy * v + lift * axis)
         d = target - origin
-        start = origin + RAY_OFFSET * level_scale * d / np.maximum(np.linalg.norm(d, axis=1, keepdims=True), 1e-9)
-        seen += ~occluder.blocked(start, target)
+        offset = RAY_OFFSET * level_scale * d
+        # Bounce visibility starts at the surface. A zero offset divided
+        # by a positive length is the same zero, including its sign.
+        if level_scale:
+            offset /= np.maximum(np.linalg.norm(d, axis=2, keepdims=True), 1e-9)
+        start = origin + offset
+        blocked = occluder.blocked(start.reshape(-1, 3), target.reshape(-1, 3))
+        seen += (~blocked).reshape(-1, n).sum(axis=0)
     return seen / k

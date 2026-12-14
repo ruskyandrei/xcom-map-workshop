@@ -322,7 +322,7 @@ def component_box(p, i, meshes=None):
     if mi not in meshes:
         meshes[mi] = lightmap_texels.component_mesh(p, i)['positions']
     m3 = lightmap_texels.world_matrix(p, i)
-    return box_of(meshes[mi] @ m3[:3, :3].T + m3[:3, 3])
+    return box_of(lightmap_texels.placed_bounds(p, mi, meshes[mi], m3))
 
 
 def receivers_near(p, boxes, radius):
@@ -330,6 +330,10 @@ def receivers_near(p, boxes, radius):
     any of `boxes`, in export order: the receivers an edit can reach. Their world boxes are their meshes' vertices
     through their world matrices."""
     found, meshes = [], {}
+    if not len(boxes):
+        return found
+    bounds = np.asarray(boxes, dtype=np.float64)
+    lows, highs = bounds[:, ::2] - radius, bounds[:, 1::2]
     for i in range(1, len(p.exports) + 1):
         if not p.cls(i).endswith('StaticMeshComponent') or not p.name(i).startswith('TheWorld.PersistentLevel.'):
             continue
@@ -341,7 +345,8 @@ def receivers_near(p, boxes, radius):
             continue
         if not f['lods'] or f['lods'][0]['lightmap']['type'] != 2:
             continue
-        if any(boxes_meet(component_box(p, i, meshes), b, radius) for b in boxes):
+        box = component_box(p, i, meshes)
+        if np.any(((np.asarray(box[::2]) - radius <= highs) & (lows <= box[1::2])).all(axis=1)):
             found.append(p.name(i))
     return found
 
@@ -446,6 +451,8 @@ def names_match(path, names):
     """Whether an export path (TheWorld.PersistentLevel.Actor.Component) is one of `names`: a full path or an actor."""
     parts = path.split('.')
     actor = parts[2] if len(parts) > 3 else None
+    if isinstance(names, (set, frozenset)):
+        return path in names or actor in names
     return any(n == path or n == actor for n in names)
 
 
@@ -461,12 +468,28 @@ def unlisted_casters(p, removed=()):
     if listed is None:
         return []
     out = set()
+    removed = set(removed)
     for i in range(1, len(p.exports) + 1):
         if p.exports[i - 1]['outer'] in listed or not shadows.is_caster(p, i):
             continue
         if not names_match(p.name(i), removed):
             out.add(short_name(p.name(i)))
     return sorted(out)
+
+
+def removed_geometry(tris, owners, removed):
+    """Group each removed caster once, keeping triangle order for its exact piece cache key."""
+    ids = np.flatnonzero(np.isin(owners, removed))
+    if len(ids) and (np.diff(owners[ids]) < 0).any():
+        ids = ids[np.argsort(owners[ids], kind='stable')]
+    starts = np.searchsorted(owners[ids], removed)
+    stops = np.searchsorted(owners[ids], removed, side='right')
+    boxes, keys = [], []
+    for start, stop in zip(starts, stops):
+        mesh = tris[ids[start:stop]]
+        boxes.append(box_of(mesh))
+        keys.append(hashlib.sha1(np.ascontiguousarray(mesh).tobytes()).hexdigest())
+    return boxes, keys
 
 
 class Scene:
@@ -490,7 +513,7 @@ class Scene:
 
     def __init__(self, p, samples=64, bounce_rays=64, stride=2, emissive=True, source_radius=None, remove_casters=(),
                  remove_lights=(), add_casters=(), source_estimate='mean', source_per_disc=40, source_bounces=1,
-                 source_box=None, lights=None, registered=None, note=None, ignore_casters=()):
+                 source_box=None, lights=None, registered=None, note=None, ignore_casters=(), geometry=None):
         import albedo as albedo_module
         self.samples, self.bounce_rays, self.stride, self.emissive = samples, bounce_rays, stride, emissive
         self.source_radius, self._source = source_radius, None
@@ -513,25 +536,25 @@ class Scene:
         self.environment = bounce.environment_radiance([colour['R'], colour['G'], colour['B']], intensity)
         if int(settings.get('NumIndirectLightingBounces', 3)) < 1:
             self.bounce_rays = 0
-        tris, owners, mats = shadows.caster_triangles(p, materials=True)
+        tris, owners, mats = geometry if geometry is not None else shadows.caster_triangles(p, materials=True)
         if ignore_casters:
-            staged = [o for o in np.unique(owners) if names_match(p.name(int(o)), ignore_casters)]
+            ignored = set(ignore_casters)
+            staged = [o for o in np.unique(owners) if names_match(p.name(int(o)), ignored)]
             ours = ~np.isin(owners, staged)
             tris, owners, mats = tris[ours], owners[ours], mats[ours]
         casters = np.unique(owners)
         actors = {p.name(i) for i in range(1, len(p.exports) + 1)}
-        removed = [o for o in casters if names_match(p.name(int(o)), remove_casters)]
+        names = set(remove_casters)
+        removed = [o for o in casters if names_match(p.name(int(o)), names)]
         # a piece of the map that casts no shadow (CastShadow off, as some of URB_PoliceStation's are) removes nothing;
         # a name the map doesn't have is a mistake
-        missing = [n for n in remove_casters if not any(names_match(p.name(int(o)), [n]) for o in removed)
-                   and n not in actors and 'TheWorld.PersistentLevel.' + n not in actors]
+        missing = [n for n in remove_casters if n not in actors and 'TheWorld.PersistentLevel.' + n not in actors
+                   and not any(names_match(p.name(int(o)), [n]) for o in removed)]
         if missing:
             raise ValueError(f'no actor or component named {missing}')
         keep = ~np.isin(owners, removed)
         # where the edit changes the geometry: each removed caster where it stood, each copy at its pose
-        self.edit_boxes = [box_of(tris[owners == o]) for o in removed]
-        # what each edit box is, for the kept pieces of the last build (PieceCache): its triangles where they stand
-        self.edit_keys = [hashlib.sha1(np.ascontiguousarray(tris[owners == o]).tobytes()).hexdigest() for o in removed]
+        self.edit_boxes, self.edit_keys = removed_geometry(tris, owners, removed)
         tris, owners, mats = [tris[keep]], [owners[keep]], [mats[keep]]
         self.copies = []
         for k, add in enumerate(self.edit['addCasters']):
@@ -748,9 +771,13 @@ def texel_reach(world, box, edit_boxes, lights, edited=(), near=REACH_NEAR, budg
     for e in edit_boxes:
         if boxes_meet(box, e, near):
             reach |= axis_gap(world, e) <= near
+            if reach.all():
+                return reach
     for l in edited:
         if emits(l) and boxes_meet(box, light_box(l), near):
             reach |= axis_gap(world, light_box(l)) <= near
+            if reach.all():
+                return reach
     if reach.all():
         return reach
     lit = [l for l in lights if light_reaches(l, box)]
@@ -953,6 +980,8 @@ def reaching_boxes(box, edit_boxes, lights, near=REACH_NEAR, first=False):
 def shadows_meet(lights, edit, box):
     """Whether any of `lights` (each reaching the box), shining through the edit box, can land on the box: shadow_meets
     for each, with the point and spot lights of one source size tested together."""
+    if not lights:
+        return False
     far = 1e6
     groups = {}
     for l in lights:
@@ -1192,6 +1221,27 @@ def preview(before, after, covered, path):
     Image.fromarray((np.concatenate([tiles[0], gap, tiles[1]], 1) * 255).astype(np.uint8)).save(path)
 
 
+def sun_shadow_reaches(light, edits, box):
+    """The hard directional shadow test used by shadow_map_jobs.
+
+    A hit in either direction needs a translation of the receiver towards the light
+    which overlaps the edit (grown by 8 for zero source angle). Reject only when the
+    intervals for that translation are disjoint. Test survivors with the usual rays.
+    """
+    if not len(edits):
+        return False
+    direction = np.asarray(light['toLight'], dtype=np.float64)
+    lo = edits[:, 0::2] - (8.0 + 1e-6) - box[1::2]
+    hi = edits[:, 1::2] + (8.0 + 1e-6) - box[0::2]
+    moving = direction != 0
+    safe = np.where(moving, direction, 1.)
+    a, b = lo / safe, hi / safe
+    start = np.where(moving, np.minimum(a, b), 0.).max(axis=1)
+    end = np.where(moving, np.maximum(a, b), np.inf).min(axis=1)
+    keep = (end >= np.maximum(0., start)) & (moving | ((lo <= 0) & (hi >= 0))).all(axis=1)
+    return any(shadow_meets(light, edit, box) for edit in edits[keep])
+
+
 def shadow_map_jobs(p, after, args, meshes, edit_boxes, copies=None, fresh=()):
     """The dominant light's shadow maps to trace after the edit (shadowmaps.py): one job for each component with
     one that the edit's shadow can reach. A native copy's component (a key of `copies`, path -> its source's path) is
@@ -1202,9 +1252,11 @@ def shadow_map_jobs(p, after, args, meshes, edit_boxes, copies=None, fresh=()):
     import shadowmaps
     copies = copies or {}
     lights = shadowmaps.dominant_lights(p)
+    edits = np.asarray(edit_boxes, dtype=np.float64)
+    removed = set(after.edit['removeCasters'])
     jobs = []
     for path, ci, sm, light in shadowmaps.dominant_receivers(p, {g: l for g, l in lights.items() if l['enabled']}):
-        if names_match(path, after.edit['removeCasters']):
+        if names_match(path, removed):
             continue            # the edit hides it
         source = None
         if path in copies:
@@ -1215,9 +1267,9 @@ def shadow_map_jobs(p, after, args, meshes, edit_boxes, copies=None, fresh=()):
                 continue
             source = (si, same[0])
         quick = dict(kind='directional', toLight=light['toLight'], lightSourceAngle=0.0)
-        if path not in fresh and source is None and not args.no_quick and not any(
-                shadow_meets(quick, e, component_box(p, ci, meshes)) for e in edit_boxes):
-            continue
+        if path not in fresh and source is None and not args.no_quick:
+            if not len(edits) or not sun_shadow_reaches(quick, edits, component_box(p, ci, meshes)):
+                continue
         jobs.append(dict(path=path, ci=ci, sm=sm, light=light, source=source, fresh=path in fresh))
     return jobs
 
@@ -1286,14 +1338,52 @@ def edit_from_spec(spec):
     return sorted(set(remove)), add
 
 
-# Worker processes (--jobs): each opens the map and builds the scenes once, then does the jobs it is given: a whole
+# Worker processes (--jobs): each opens the map and constructs its own ray tracer, then does jobs: a whole
 # piece, one band of a large piece, or the putting together of a large piece's bands.
 _WORKER = {}
 MAX_BANDS = 16
 
 
-def _worker_start(src, scene_args, before_args, after_args, checker, options=None):
+def shared_scene(scene):
+    """Give the spawn pool the prepared scene. Only numeric arrays share storage.
+
+    Handles belong to this pool's initialiser arguments, with no named files or
+    cross-build state. Each worker still owns its Embree scene and lazy bounce source.
+    """
+    if scene is None:
+        return None
+    fields = vars(scene).copy()
+    del fields['occluder']
+    fields['_source'] = None
+    buffers = {}
+    for key in ('triangles', 'owners', 'materials', 'albedo_per_triangle'):
+        array = fields.pop(key)
+        raw = multiprocessing.RawArray('B', max(array.nbytes, 1))
+        np.ndarray(array.shape, dtype=array.dtype, buffer=raw)[:] = array
+        buffers[key] = raw, array.shape, array.dtype
+    return fields, buffers
+
+
+def worker_scene(snapshot):
+    if snapshot is None:
+        return None
+    fields, buffers = snapshot
+    scene = Scene.__new__(Scene)
+    vars(scene).update(fields)
+    for key, (raw, shape, dtype) in buffers.items():
+        view = np.ndarray(shape, dtype=dtype, buffer=raw)
+        view.flags.writeable = False
+        setattr(scene, key, view)
+    scene.occluder = shadows.Occluder(scene.triangles)
+    return scene
+
+
+def _worker_start(src, scene_args, before_args, after_args, checker, options=None, prepared=None):
     p = lighting.Package(Path(src))
+    if prepared is not None:
+        scene, after = map(worker_scene, prepared)
+        _worker_set(p, scene, after, checker, options)
+        return
     scene = Scene(p, **scene_args, **before_args) if scene_args is not None else None
     after = Scene(p, **scene_args, **after_args) if after_args is not None else None
     _worker_set(p, scene, after, checker, options)
@@ -1372,7 +1462,7 @@ def _prepared(path, source, fresh):
 
 def _worker_job(job):
     """One job: ('whole', path, source, fresh), ('band', path, source, fresh, k, count), ('assemble', path,
-    source, fresh, parts), or ('shadow', ('shadow', index), None, False, a shadow_map_jobs job). Returns dict(kind,
+    source, fresh, parts), grouped bands (one group: 'local', assembled here), or ('shadow', ('shadow', index), None, False, a shadow_map_jobs job). Returns dict(kind,
     path, result or part, error, failed: whether the error is a failure rather than a valid exclusion, seconds,
     peakMemory)."""
     kind, path, source, fresh = job[:4]
@@ -1392,9 +1482,18 @@ def _worker_job(job):
                                               source=source, **extra)
         elif kind == 'shadow':
             out['result'] = shadow_map_job(w['p'], w['scene'], w['after'], job[4], w.setdefault('tops', {}))
-        elif kind == 'band':
-            out['band'] = job[4]
-            out['part'] = compute_component(_prepared(path, source, fresh), w['scene'], w['after'], band=job[4:6])
+        elif kind in ('band', 'local'):
+            work = _prepared(path, source, fresh)
+            group, groups = job[4:6]
+            count = job[6] if len(job) > 6 else groups
+            parts = [compute_component(work, w['scene'], w['after'], band=(k, count))
+                     for k in range(group * count // groups, (group + 1) * count // groups)]
+            part = parts[0] if len(parts) == 1 else join_parts(parts)
+            if kind == 'local':
+                out['result'] = assemble_component(w['p'], work, part, w['scene'], w['after'], exact=w['exact'])
+                w['work'] = None
+            else:
+                out.update(band=group, part=part)
         else:
             out['result'] = assemble_component(w['p'], _prepared(path, source, fresh), join_parts(job[4]),
                                                w['scene'], w['after'], exact=w['exact'])
@@ -1408,11 +1507,20 @@ def _worker_job(job):
 def piece_jobs(pieces, jobs, band_texels=BAND_TEXELS):
     """The jobs for `pieces` ((path, source, fresh, rectangle texels)), largest first: a piece of more than twice
     `band_texels` (with more than one worker) as bands, each a job; the others whole."""
+    # With enough other surfaces to occupy the pool, reuse the expensive
+    # rasterisation and inside tests for several consecutive bands on one
+    # worker. Keep each gather at its original size and join in band order.
+    pieces = list(pieces)
+    busy = band_texels and len(pieces) >= jobs * 4 and sum(p[3] for p in pieces) >= jobs * 8 * band_texels
     out = []
     for path, source, fresh, area in pieces:
         count = min(MAX_BANDS, -(-area // band_texels)) if jobs > 1 and band_texels and area > 2 * band_texels else 1
         if count == 1:
             out.append((area, ('whole', path, source, fresh)))
+        elif busy:
+            groups = (count + 3) // 4
+            kind = 'local' if groups == 1 else 'band'
+            out += [(area / groups, (kind, path, source, fresh, k, groups, count)) for k in range(groups)]
         else:
             out += [(area / count, ('band', path, source, fresh, k, count)) for k in range(count)]
     return [job for _, job in sorted(out, key=lambda x: -x[0])]
@@ -1814,7 +1922,8 @@ def edit_scenes(a, args, p, add_casters, natives, foreign, moved, ignore):
         before_args.update(ignore_casters=ignore)
     if states:
         before_args.update(lights=states['before'], registered=states['registered'])
-    scene = None if scene_args is None else Scene(p, **scene_args, **before_args)
+    geometry = shadows.caster_triangles(p, materials=True) if scene_args is not None else None
+    scene = None if scene_args is None else Scene(p, geometry=geometry, **scene_args, **before_args)
     if scene is not None:
         print('scene:', json.dumps(scene.counts), 'level scale', scene.level_scale, 'environment',
               np.round(scene.environment, 4).tolist())
@@ -1831,7 +1940,7 @@ def edit_scenes(a, args, p, add_casters, natives, foreign, moved, ignore):
             after_args['note'] = dict(after_args.get('note') or {}, movedInPlace=[
                 dict(actor=m['source'], oldLocation=m['location'], oldRotation=m['rotation'],
                      **({'oldMesh': m['mesh']} if m.get('mesh') else {})) for m in moved])
-        after = Scene(p, **scene_args, **after_args)
+        after = Scene(p, geometry=geometry, **scene_args, **after_args)
         print('edit:', json.dumps(after.edit), 'casters', after.counts['casters'], 'of', scene.counts['casters'],
               'lights', len(after.lights), 'of', len(scene.lights),
               'copies', [(c['source'], c['triangles']) for c in after.copies])
@@ -1890,11 +1999,13 @@ def select_components(args, p, scene, after, components, copies, fresh, moved, e
         print('pieces are not kept for the next build: ' + ('no --base' if not args.base else
                                                             f'{len(edit_boxes)} edit boxes'))
     edit_keys = (getattr(after, 'edit_keys', []) + getattr(scene, 'edit_keys', [])) if after is not None else []
+    removed, moved_names = set(args.remove_caster), {m['source'] for m in moved}
+    fresh = set(fresh)
     for n, path in enumerate(components):
-        if names_match(path, args.remove_caster):
+        if names_match(path, removed):
             skipped.append(dict(component=path, reason='the edit removes it'))
             continue
-        if names_match(path, [m['source'] for m in moved]):
+        if names_match(path, moved_names):
             skipped.append(dict(component=path, reason='moved in place: it keeps its bake'))
             continue
         try:
@@ -1921,6 +2032,7 @@ def select_components(args, p, scene, after, components, copies, fresh, moved, e
                                   [{k: v for k, v in l.items() if k not in ('guid', 'guids')} for l in lit]]
             else:
                 reached = (any(emits(l) and boxes_meet(box, light_box(l), REACH_NEAR) for l in edited)
+                           or any(boxes_meet(box, e, REACH_NEAR) for e in edit_boxes)
                            or bool(reaching_boxes(box, edit_boxes, scene.lights, first=True)))
             if not reached:
                 unreached.append(path)      # the quick test: the edit's light can't reach it; it keeps its bake
@@ -2015,10 +2127,17 @@ def run_pieces(args, p, scene, after, scene_args, before_args, after_args, optio
 
     shadow_seconds = []
     pieces_started = time.perf_counter()
+    prepared = None
     if jobs <= 1:
         _worker_set(p, scene, after, args.checker, options)
-    peak_memory = run_jobs(queue, jobs, (str(args.src), scene_args, before_args, after_args, args.checker, options),
-                           on_piece)
+    elif scene is not None:
+        try:
+            prepared = shared_scene(scene), shared_scene(after)
+        except (OSError, MemoryError):
+            # If the platform cannot allocate shared storage, initialise from the package.
+            bt.count('privateScenes')
+    start_args = (None, None, None) if prepared is not None else (scene_args, before_args, after_args)
+    peak_memory = run_jobs(queue, jobs, (str(args.src), *start_args, args.checker, options, prepared), on_piece)
     for path in taken:      # a kept piece's preview
         r = results[path][0]
         if not r.get('unchanged'):
@@ -2088,10 +2207,16 @@ def write_record(args, p, states, after, edit_boxes, light_boxes, natives, forei
         print('progress: writing the map (lighting unchanged)')
         manifest = unchanged_fixture(args.src, args.out, args.variant)
     else:
-        bt.phase('saveArrays', 'Packing lighting arrays')
-        np.savez_compressed(npz, **arrays)
-        bt.phase('writer', 'Opening lighting textures')
-        manifest = lightmap_writer.run(args.src, args.out, args.variant, ops, args.cache, edits=sun_edits)
+        # Pack the diagnostic archive alongside encoding the textures. Both
+        # read the same arrays. A failed archive write still fails the build.
+        from concurrent.futures import ThreadPoolExecutor
+        with ThreadPoolExecutor(1) as pool:
+            packing = pool.submit(np.savez_compressed, npz, **arrays)
+            bt.phase('writer', 'Opening lighting textures')
+            manifest = lightmap_writer.run(args.src, args.out, args.variant, ops, args.cache, edits=sun_edits,
+                                           arrays=arrays)
+            bt.phase('saveArrays', 'Finishing lighting archive')
+            packing.result()
         if sun is not None:
             bt.phase('sunCheck', 'Verifying sunlight')
             sun_bake.verify(args.out / f'{args.variant}.upk', sun)

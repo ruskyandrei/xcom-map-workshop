@@ -165,6 +165,16 @@ class Store(unittest.TestCase):
         for cut in (0, 10, made_store.HEADER.size, len(data) - 1):
             self.assertIsNone(made_store.decode('faces', name, data[:cut]))
 
+    def test_an_unwritable_store_still_shares_new_shapes_inside_a_build(self):
+        from unittest.mock import patch
+        work = self.folder.parent / 'work'
+        self.folder.write_bytes(b'a file, not a folder')
+        with patch.dict(os.environ, {made_store.ENV: str(self.folder), made_store.WORK_ENV: str(work)}):
+            made_store.write('facts', 'one', [1, 2])
+            self.assertEqual(made_store.read('facts', 'one'), [1, 2])
+            self.assertIsNone(made_store.read('facts', 'two'))
+            self.assertEqual(len(list(work.glob('*.facts'))), 1)
+
     def test_the_cap_lets_the_entries_read_longest_ago_go(self):
         self.folder.mkdir()
         name = [made_store.entry_name(str(k)) for k in range(8)]

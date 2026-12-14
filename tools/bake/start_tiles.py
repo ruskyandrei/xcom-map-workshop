@@ -77,17 +77,26 @@ def plan(ld, tiles):
     that changes."""
     view = ld.view()
     order = sorted(tiles, key=diagonal_keep._order)
+    import tile_batch
+    batch = len(order) >= tile_batch.MIN_TILES and not tile_world.COUNT_SWEEPS
     bt.phase('floors')
+    if batch:
+        occupied = tile_batch.occupancy(ld.world, view, order)
+        floors = tile_batch.floors(ld.world, view, order)
     for i, t in enumerate(order):
         bt.progress('Checking floors', i, len(order))
-        tile_build.first_pass(ld.world, view, t)
+        if batch:
+            tile_build.first_pass(ld.world, view, t, occupied[i], floors[i])
+        else:
+            tile_build.first_pass(ld.world, view, t)
     bt.progress('Checking floors', len(order), len(order))
     near = {t: bool(view.flag(t) & tile_build.NEAR) for t in order}
     bt.phase('blocking')
+    swept = tile_batch.blocking(ld.world, view, order) if batch else None
     covers = {}
     for i, t in enumerate(order):
         bt.progress('Checking cover and sight', i, len(order))
-        covers[t] = tile_build.second_pass(ld.world, view, t, near[t])
+        covers[t] = tile_build.second_pass(ld.world, view, t, near[t], swept[i] if batch else None)
     bt.progress('Checking cover and sight', len(order), len(order))
     bt.phase('tileChanges', 'Comparing tile records')
     out = {}
@@ -199,7 +208,7 @@ def count(planned, queued):
     return {k: v for k, v in out.items() if v or k == 'written'}
 
 
-def apply(p, boxes, *, pieces_cleared=False):
+def apply(p, boxes, *, pieces_cleared=False, loaded=None):
     """The tile data of the package `p` (as the Build wrote it) with the tiles near its changes (`boxes`: world [x0,
     x1, y0, y1, z0, z1], the grower's change_boxes) and round its taken-out pieces' floors as the battle's rebuild
     will leave them (see the module's notes): (the container's model with them stored, the record), or (None, {})
@@ -213,7 +222,7 @@ def apply(p, boxes, *, pieces_cleared=False):
     if not reach:
         return None, {}
     bt.phase('tileLoad', 'Loading collision geometry')
-    ld = diagonal_keep.Loaded(p)
+    ld = loaded or diagonal_keep.Loaded(p)
     bt.phase('tileSelection')
     gone = native_copy.taken_out(p)
     stale = {t for t, f in ld.floors.items() if f['record']['actor'] in gone}
@@ -225,7 +234,9 @@ def apply(p, boxes, *, pieces_cleared=False):
     if not planned:
         return None, {}
     bt.phase('tileQueue')
-    queued = set(native_copy.rebuild_order(p))
+    # Every planned tile is already in reach. The queue only adds the stored
+    # low-bit test. Read it from the original flags, before _store changes them.
+    queued = {t for t in planned if ld.flags.get(t, 0) & 0xFFF}
     record = count(planned, queued)
     if pieces_cleared:
         bt.phase('links', 'Connecting floors')

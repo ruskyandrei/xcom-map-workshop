@@ -194,6 +194,70 @@ def mesh_piece(name, tris):
     return piece
 
 
+class GroupedTiles(unittest.TestCase):
+    def test_both_passes_match_the_ordered_queries(self):
+        import tile_batch
+        import tile_build
+        scene = tile_world.World.empty()
+        def solid(name, points, **flags):
+            return scene.add(tile_world.solid_piece(name, 'XComLevelActor', [(points, None, None)], flags=flags))
+
+        solid('slab', box((-200, -120, -32), (770, 690, 14)))
+        solid('wall', turned_box((410, 168, 70), (94, 12, 90), 0.7), bBlockUnitVisibility=False)
+        solid('same height', box((0, 0, -28), (270, 260, 14)))
+        solid('inside', box((10, 450, 12), (330, 680, 195)), bCanStepUpOn=False)
+        solid('fence', box((500, 100, 33), (575, 287, 175)), bAlwaysConsiderForCover=False)
+        slope = np.asarray(box((18, 36, 0), (165, 166, 15)), float)
+        slope[:, 2] += slope[:, 0] * .35
+        solid('slope', slope)
+        scene.add(mesh_piece('triangle', [[[392, 170, 34], [421, 350, 34], [589, 201, 34]]]))
+        scene.blocking_volumes = [(np.array([100, 0, 0]), np.array([210, 84, 133]))]
+        dims = (8, 7, 4)
+        order = [(x, y, z) for z in range(4) for y in range(7) for x in range(8)]
+        a, b = [tile_rule.Tiles((0., 0., 0.), dims, {}, {}) for _ in range(2)]
+        occupied = tile_batch.occupancy(scene, a, order)
+        floors = tile_batch.floors(scene, a, order)
+        for i, tile in enumerate(order):
+            tile_build.first_pass(scene, a, tile)
+            tile_build.first_pass(scene, b, tile, occupied[i], floors[i])
+        self.assertEqual(a.flags, b.flags)
+        self.assertEqual(a.floor, b.floor)
+        for tile in a.floor:
+            self.assertEqual(np.asarray(a.floor[tile]['normal']).tobytes(),
+                             np.asarray(b.floor[tile]['normal']).tobytes(), tile)
+        swept = tile_batch.blocking(scene, b, order)
+        self.assertIn(None, swept)
+        for tile, hits in zip(order, swept):
+            near = bool(a.flag(tile) & tile_build.NEAR)
+            tile_build.second_pass(scene, a, tile, near)
+            tile_build.second_pass(scene, b, tile, near, hits)
+            self.assertEqual(a.flag(tile), b.flag(tile), tile)
+
+    def test_start_inside_a_convex_piece_preserves_the_signed_zero_normal(self):
+        import tile_batch
+        import tile_build
+        scene = tile_world.World.empty()
+        scene.add(tile_world.solid_piece('deep', 'XComLevelActor', [(box((0, 0, 0), (96, 96, 111)), None, None)]))
+        view = tile_rule.Tiles((0., 0., 0.), (1, 1, 1), {}, {})
+        tile = (0, 0, 0)
+        ordered = tile_build.find_floor(scene, view.position(tile))
+        batched, = tile_batch.floors(scene, view, [tile])
+        self.assertEqual(ordered['normal'].tobytes(), batched['normal'].tobytes())
+
+    def test_sweep_times_match_scalar_including_touching_faces(self):
+        import tile_batch
+        rng = np.random.default_rng(149)
+        ext = np.array([1., 1., .5])
+        for yaw in (0., .7):
+            pc = tile_world.solid_piece('wall', 'XComLevelActor',
+                                        [(turned_box((3., 2., 4.), (7., 16., 2.), yaw), None, None)])
+            el = pc.box_solids[0]
+            starts = rng.integers(-25, 26, (800, 3)).astype(float)
+            moves = np.vstack([np.eye(3), -np.eye(3)])[rng.integers(6, size=len(starts))] * 96
+            want = [got[0] if (got := tile_world._sweep(el, s, m, ext)) else np.inf for s, m in zip(starts, moves)]
+            np.testing.assert_array_equal(tile_batch._times(el, starts, moves, ext), want)
+
+
 class TriangleSweeps(unittest.TestCase):
     """A box against a mesh's triangles (F-288): met from either side, its normal the way the contact came; a line
     from the front only, its normal the triangle's."""
@@ -204,6 +268,19 @@ class TriangleSweeps(unittest.TestCase):
         w = tile_world.World.empty()
         w.add(mesh_piece('mesh', [tri]))
         return w
+
+    def test_triangle_bounds_and_projections_are_shared_across_queries(self):
+        w = self.world(self.FRONT)
+        el = w.pieces[0].box_solids[0]
+        start, end = (0, 0, 50), (300, 0, 50)
+        with patch.object(tile_world, '_bounds', wraps=tile_world._bounds) as compute:
+            for _ in range(3):
+                self.assertTrue(w.overlaps((100, 0, 50), (1, 1, 8), 'occupancy'))
+                self.assertIsNotNone(w.trace(start, end, (1, 1, 8)))
+                self.assertIsNotNone(w.trace(start, end))
+            self.assertEqual(compute.call_count, 2)
+        np.testing.assert_array_equal(el.lower, el.tri.min(1))
+        np.testing.assert_array_equal(el.upper, el.tri.max(1))
 
     def test_a_triangles_front_is_where_its_corners_run_clockwise(self):
         piece = mesh_piece('mesh', [self.FRONT])

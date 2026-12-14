@@ -971,6 +971,26 @@ VAULT = dict(kind='sweep', path=dict(closed=False, points=[[0, 0, 0], [480, 0, 0
 SHELL = dict(kind='shell', version=1, shell=dict(skins=[SKIN], parts=[VAULT]))
 
 
+class ShapePreparation(unittest.TestCase):
+    def test_prepares_only_unique_missing_shapes_and_refuses_bad_records_in_order(self):
+        import os
+        import tempfile
+        from unittest import mock
+        import build_shapes
+        import made_store
+        entries = []
+        for k in range(8):
+            request = json.loads(json.dumps(SHELL))
+            request['shell']['parts'][0]['path']['points'][1][0] += k
+            entries.append(dict(generated=request))
+        with tempfile.TemporaryDirectory() as folder, mock.patch.dict(os.environ, {made_store.ENV: folder}), \
+                mock.patch('os.cpu_count', return_value=8):
+            self.assertEqual(len(list(build_shapes._missing(entries * 2))), 8)
+            build_shapes.prepare(entries + [dict(generated=dict(SHELL, version=-1, shell={}))])
+            self.assertFalse(list(build_shapes._missing(entries)))
+            self.assertEqual(len(list(Path(folder).glob('*.facts'))), 8)
+
+
 class MadeShapes(unittest.TestCase):
     def test_a_made_shape_copies_a_plain_piece_in_its_own_box(self):
         spec, report = compiled([made(SHELL, name='XComLevelActor_1', at=(10, 20, 30))])

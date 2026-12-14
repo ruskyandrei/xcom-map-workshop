@@ -147,17 +147,6 @@ def _decompress(src):
     dst = bytearray()
     ip = 0
     n = len(src)
-    def copy_match(dist, length):
-        start = len(dst) - dist
-        if start < 0: raise ValueError('lookbehind overrun')
-        # slices, not a byte at a time (1.8 times faster on a map package); a match that overlaps what it writes
-        # repeats its last `dist` bytes
-        if dist >= length:
-            dst.extend(dst[start:start + length])
-        elif dist == 1:
-            dst.extend(dst[start:] * length)
-        else:
-            dst.extend((bytes(dst[start:]) * (length // dist + 1))[:length])
     t = src[ip]
     state = 0
     if t > 17:
@@ -184,16 +173,15 @@ def _decompress(src):
             elif state < 4:
                 # short match, 2 bytes
                 dist = (t >> 2) + (src[ip] << 2) + 1; ip += 1
-                copy_match(dist, 2)
+                length = 2
                 s = t & 3
             else:
                 dist = (t >> 2) + (src[ip] << 2) + 2049; ip += 1
-                copy_match(dist, 3)
+                length = 3
                 s = t & 3
         elif t >= 64:
             dist = ((t >> 2) & 7) + (src[ip] << 3) + 1; ip += 1
-            length = (t >> 5) - 1 + 2
-            copy_match(dist, length)
+            length = (t >> 5) + 1
             s = t & 3
         elif t >= 32:
             length = t & 31
@@ -204,7 +192,6 @@ def _decompress(src):
             length += 2
             v = src[ip] | (src[ip+1] << 8); ip += 2
             dist = (v >> 2) + 1
-            copy_match(dist, length)
             s = v & 3
         else:  # 16..31
             length = t & 7
@@ -218,8 +205,18 @@ def _decompress(src):
             if dist == 0:
                 break  # end of stream
             dist += 16384
-            copy_match(dist, length)
             s = v & 3
+        # All match instructions end here. Copy one slice, repeating
+        # the last dist bytes when the match overlaps its own output.
+        start = len(dst) - dist
+        if start < 0:
+            raise ValueError('lookbehind overrun')
+        if dist >= length:
+            dst += dst[start:start + length]
+        elif dist == 1:
+            dst += dst[start:] * length
+        else:
+            dst += (dst[start:] * (length // dist + 1))[:length]
         if s:
             dst += src[ip:ip+s]; ip += s
         state = s

@@ -231,6 +231,16 @@ def lighting_textures(p, tree):
     return list(dict.fromkeys(out))
 
 
+def _atlas_size(p, index):
+    """Only the dimensions are needed for placing a copy. The source package stays immutable."""
+    if not hasattr(p, '_atlas_sizes'):
+        p._atlas_sizes = {}
+    if index not in p._atlas_sizes:
+        top = lightmap_fields.texture_fields(p, index)['mips'][0]
+        p._atlas_sizes[index] = top['width'], top['height']
+    return p._atlas_sizes[index]
+
+
 def lighting_boxes(p, tree, made=()):
     """The texture of its own a copy gets for each lighting texture the exports of `tree` read (lighting_textures):
     the box of the texture its records read (lightmap_textures.crop_box over their rectangles), so the copy carries
@@ -248,8 +258,7 @@ def lighting_boxes(p, tree, made=()):
 
     def size(t):
         if t not in sizes:
-            top = lightmap_fields.texture_fields(p, t)['mips'][0]
-            sizes[t], fmts[t] = (top['width'], top['height']), p.effective(t, 'Format')
+            sizes[t], fmts[t] = _atlas_size(p, t), p.effective(t, 'Format')
         return sizes[t]
 
     def find(t):
@@ -459,8 +468,7 @@ def extra_lights(p, ci, location, rotation, threshold=EXTRA_LIGHT_MIN, lights=No
     listed = set() if fresh else set(lighting.component_record(p, ci)['lods'][0]['lightmap']['lightGuids'])
     world = frames = None
     if box is None:
-        t = lightmap_fields.texture_fields(p, lm['slots'][1]['index'])
-        atlas = [t['mips'][0]['width'], t['mips'][0]['height']]
+        atlas = _atlas_size(p, lm['slots'][1]['index'])
         mesh = lightmap_texels.component_mesh(p, ci)
         geo = lightmap_texels.rasterise(mesh, lightmap_texels.world_matrix(p, ci, location, rotation, size), lm, atlas)
         world, frames = geo['world'], geo['frames']
@@ -498,8 +506,11 @@ def extra_lights(p, ci, location, rotation, threshold=EXTRA_LIGHT_MIN, lights=No
     # light its own pieces' lightmaps hold), which reach everywhere; the registry holds point and spot lights only
     # (EXP-79 run D: a piece of another map, or a ground shape made from one, on the blank map had no light listed
     # and came out black)
-    for light in relight.map_lights(p, roles=('static',)):
-        if light['kind'] != 'directional' or not light['enabled'] or set(light['guids']) & listed:
+    if not hasattr(p, '_copy_directionals'):
+        p._copy_directionals = [light for light in relight.map_lights(p, roles=('static',))
+                                if light['kind'] == 'directional' and light['enabled']]
+    for light in p._copy_directionals:
+        if set(light['guids']) & listed:
             continue
         guid = p.effective(p.by_name[light['component']], field)
         if not isinstance(guid, (bytes, bytearray)) or len(guid) != 16:
@@ -511,6 +522,12 @@ def extra_lights(p, ci, location, rotation, threshold=EXTRA_LIGHT_MIN, lights=No
 def dominant_guid(p):
     """The 16 bytes of the LightGuid of the map's dominant directional light (the first enabled one), or None: what a
     shadow map of this map names."""
+    if not hasattr(p, '_dominant_guid'):
+        p._dominant_guid = _find_dominant_guid(p)
+    return p._dominant_guid
+
+
+def _find_dominant_guid(p):
     import shadowmaps
     for i in range(1, len(p.exports) + 1):
         if p.cls(i) in shadowmaps.DOMINANT and p.name(i).startswith(PL) and p.effective(i, 'bEnabled', True):
@@ -1180,7 +1197,7 @@ def piece_box(p, actor, location, rotation, size=None):
         if mi > 0:
             positions = mesh_points(p, ci, mi)
             m = lightmap_texels.world_matrix(p, ci, location, rotation, size)
-            pts.append(positions @ m[:3, :3].T + m[:3, 3])
+            pts.append(lightmap_texels.placed_bounds(p, mi, positions, m))
         elif skeletal_mesh(p, ci) > 0:
             pts.append(skeletal_points(p, ci, location, rotation, size))
     if not pts:
@@ -1262,6 +1279,8 @@ def rebuild_template(p):
     turned one would do as well: add_volume saves the clone unturned, its brush's own box stretched over the tiles."""
     if PL + REBUILD_TEMPLATE in p.by_name:
         return REBUILD_TEMPLATE
+    if hasattr(p, '_rebuild_template'):
+        return p._rebuild_template
     found = {}
     for path, index in p.by_name.items():
         cls = p.cls(index)
@@ -1272,7 +1291,8 @@ def rebuild_template(p):
         found[cls] = path[len(PL):]
     for cls in REBUILD_FALLBACKS:
         if cls in found:
-            return found[cls]
+            p._rebuild_template = found[cls]
+            return p._rebuild_template
     raise ValueError('the map has no plain volume with a brush to clone a rebuild volume from')
 
 
@@ -1703,17 +1723,33 @@ def rebuild_order(p, queued=True):
         return value if present else 0
 
     order = {}
+    # Overlapping rebuild spheres can cover the same column thousands of times.
+    # Visit each Z once, including tiles whose flags keep them out of the queue.
+    visited = {}
     for a in level_actors(p):
         if a <= 0 or p.cls(a) != 'XComRebuildWorldDataVolume':
             continue
         c, r = volume_sphere(p, a)
         span = [(max(0, math.floor((c[k] - r - lo_of[k]) / size[k])), min(dims[k] - 1, math.floor((c[k] + r - lo_of[k]) / size[k])))
                 for k in range(3)]
+        low, high = span[2]
+        if low > high:
+            continue
+        mask = (1 << (high + 1)) - (1 << low)
         for x in range(span[0][0], span[0][1] + 1):
             for y in range(span[1][0], span[1][1] + 1):
-                for z in range(span[2][0], span[2][1] + 1):
-                    if (x, y, z) not in order and (not queued or flags((x, y, z)) & 0xFFF):
-                        order[(x, y, z)] = len(order)
+                column = x, y
+                old = visited.get(column, 0)
+                todo = mask & ~old
+                if not todo:
+                    continue
+                visited[column] = old | mask
+                while todo:
+                    bit = todo & -todo
+                    tile = x, y, bit.bit_length() - 1
+                    if not queued or flags(tile) & 0xFFF:
+                        order[tile] = len(order)
+                    todo ^= bit
     return order
 
 
@@ -2970,7 +3006,13 @@ def set_roles(g, p, source, index, request, known=None, label=None, made=None, s
     role takes them too). Returns the manifest's record."""
     import native_lights
     import piece_flags
-    r = piece_flags.resolve(p, source)
+    # Resolve one immutable source per grower. Build-specific settings
+    # are overlaid on copies below, including a shell's own role flags.
+    if not hasattr(g, '_roles_by_source'):
+        g._roles_by_source = {}
+    if source not in g._roles_by_source:
+        g._roles_by_source[source] = piece_flags.resolve(p, source)
+    r = g._roles_by_source[source]
     cls, raw, sources = piece_flags.made_settings(r['cls'], r['raw'], r['source'], made, shell) if made else \
         (r['cls'], dict(r['raw']), dict(r['source']))
     for k, v in (known or {}).items():
@@ -3867,14 +3909,19 @@ def fracturing_copies(st):
     # a fracturing copy (a car's glass, a wall, a storey floor): its columns go with it, still listing the pieces
     # copied with it, its assembly's and those carried by the same move (move_columns)
     fracturing = []
-    for m, (original, copy, before, after, _) in zip(made, poses):
+    moves = None
+    for i, (m, (original, copy, before, after, _)) in enumerate(zip(made, poses)):
         own = m['info'].pop('own')
         if p.cls(original) not in FRACTURING:
             continue
+        if moves is None:
+            import numpy as np
+            moves = np.asarray([carried(b0, a0) for _, _, b0, a0, _ in poses])
         partners = {}
-        for o, c, b0, a0, _ in poses:
-            if c not in own and o not in partners and frac_columns.same_move((before, after), (b0, a0)):
-                partners[o] = c
+        for k in np.flatnonzero(frac_columns.matching_moves(moves[i], moves)):
+            o, c = poses[k][:2]
+            if c not in own:
+                partners.setdefault(o, c)
         m['info']['columns'] = frac_columns.move_columns(g, p, original, copy, before, after, own, partners)
         # the fragments' saved world heights go up or down with a storey move (and stretch with a size)
         frac_columns.shift_fragment_heights(g, p, m['info']['mapping'], *reversed(height_carry(before, after)))
@@ -4279,7 +4326,7 @@ def taken_out(p):
     return {i for i in range(1, len(p.exports) + 1) if p.exports[i - 1]['outer'] == level and i not in listed}
 
 
-def rewrite_tiles(path, boxes, *, pieces_cleared=False):
+def rewrite_tiles(path, boxes, *, pieces_cleared=False, loaded=None):
     """The written map at `path` with its tile data rewritten once (written in place when anything changed):
     - the tiles near its changes (`boxes`: the grower's change_boxes) and round the floors of the pieces taken out of
       the level as the battle's rebuild will leave them (start_tiles.apply): the game places the terror civilians and
@@ -4293,13 +4340,13 @@ def rewrite_tiles(path, boxes, *, pieces_cleared=False):
     import package_grow
     import start_tiles
     import world_grid
-    p = lighting.Package(Path(path))
+    p = loaded.p if loaded is not None else lighting.Package(Path(path))
     if not any(p.cls(i) == 'XComWorldDataContainer' for i in range(1, len(p.exports) + 1)):
         return {}, {}
     index, blob = world_grid.container_of(p)
-    model, start = start_tiles.apply(p, boxes, pieces_cleared=pieces_cleared)
+    model, start = start_tiles.apply(p, boxes, pieces_cleared=pieces_cleared, loaded=loaded)
     if model is None:
-        model = world_grid.decode(blob)
+        model = loaded.model if loaded is not None else world_grid.decode(blob)
     bt.phase('tileCleanup')
     counts = world_grid.forget(model, taken_out(p))
     counts = {k: v for k, v in counts.items() if v}
@@ -4408,18 +4455,22 @@ def write_and_verify(st):
     report = g.write(str(dst))
     # the diagonal cover tiles next to a change, left out of the rebuild: written now, against the built map
     # (diagonal_keep.py; findings register F-149)
+    loaded = None
     if getattr(g, 'diagonal_writes', None) or getattr(g, 'diagonal_whole', None) or \
             getattr(g, 'diagonal_candidates', None) or g.diagonal_edit:
         import diagonal_keep
         bt.phase('diagonal', 'Checking diagonal cover')
-        st.diagonal = diagonal_keep.write(dst, getattr(g, 'diagonal_writes', set()), getattr(g, 'diagonal_whole', set()),
-                                          getattr(g, 'diagonal_candidates', set()), g.diagonal_edit,
-                                          pieces_cleared=st.pieces_cleared)
+        st.diagonal, loaded = diagonal_keep.write(
+            dst, getattr(g, 'diagonal_writes', set()), getattr(g, 'diagonal_whole', set()),
+            getattr(g, 'diagonal_candidates', set()), g.diagonal_edit,
+            pieces_cleared=st.pieces_cleared, for_rebuild=True)
     # the tile data rewritten once: the tiles near the changes as the battle's rebuild will leave them (the game
     # places the terror civilians and the pods' other aliens from the stored tiles before it runs that rebuild,
     # F-157), and no tile naming an actor taken out of the level (the game frees those, and saving crashed, F-156)
     bt.phase('tileRead', 'Reading gameplay tiles')
-    st.start_tiles, st.forgot = rewrite_tiles(dst, getattr(g, 'change_boxes', []), pieces_cleared=st.pieces_cleared)
+    st.start_tiles, st.forgot = rewrite_tiles(dst, getattr(g, 'change_boxes', []),
+                                              pieces_cleared=st.pieces_cleared, loaded=loaded)
+    del loaded
     # the climbs over a parapet: the game's line at each top looked for in the written map, and an invisible ladder's
     # or a sized copy's loops set again where it changes them (ladder_parapets)
     bt.phase('ladders', 'Checking ladder exits')

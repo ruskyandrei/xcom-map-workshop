@@ -97,19 +97,20 @@ def texture_top(p, index):
     return np.frombuffer(raw, np.uint8).reshape(m['height'], m['width']), t
 
 
-def sub_samples(p, ci, sm, size, upsample=UPSAMPLE, mesh=None):
+def sub_samples(p, ci, sm, size, upsample=UPSAMPLE, mesh=None, *, normals_only=False):
     """The component's surface at `upsample` x `upsample` points per shadow-map texel: lightmap_texels.rasterise on
     the atlas at that many times its size."""
     mesh = mesh or lightmap_texels.component_mesh(p, ci)
     record = dict(coordinateScale=sm['scale'], coordinateBias=sm['bias'])
     geo = lightmap_texels.rasterise(mesh, lightmap_texels.world_matrix(p, ci), record,
-                                    [size[0] * upsample, size[1] * upsample])
+                                    [size[0] * upsample, size[1] * upsample], normals_only=normals_only)
     return geo
 
 
 def lit(occluder, to_light, geo, level_scale=1.0):
     """True where a sub-sample sees the light: one ray from just off the surface toward it."""
-    world, normals = geo['world'], geo['frames'][:, 2]
+    world = geo['world']
+    normals = geo['normals'] if 'normals' in geo else geo['frames'][:, 2]
     origin = world + shadows.NORMAL_OFFSET * level_scale * normals
     to = np.asarray(to_light, float)
     start = origin + shadows.RAY_OFFSET * level_scale * to
@@ -168,83 +169,104 @@ def signed_distance(g, light, transition=TRANSITION, only=None):
     best = np.full(len(ty), np.inf)
     best_steps = np.ones(len(ty))
     if len(ty):
-        nearest_across(g, reach, (lit_, shadowed), (lit_ & near_shadow, shadowed & near_light), only, (ty, tx), best,
-                       best_steps)
+        for side, edge in ((lit_, shadowed & near_light), (shadowed, lit_ & near_shadow)):
+            rows = np.flatnonzero(side[ty, tx])
+            if len(rows):
+                best[rows], best_steps[rows] = nearest_across(g['world'], reach, ty[rows], tx[rows], *np.nonzero(edge))
     d = np.full((H, W), 2 * transition)
     d[ty, tx] = np.minimum(best * (1 - 1 / (2 * best_steps)), 2 * transition)
     return np.where(light, d, -d)
 
 
-def nearest_across(g, reach, sides, edges, only, todo, best, best_steps):
-    """signed_distance's search: for each to-do sub-sample (`todo`, its (ty, tx); `best` and `best_steps` in their
-    order, filled in place) the world distance to the nearest covered sub-sample on the other side of the edge within
-    the window (every offset (dy, dx) up to `reach` each way), and that offset's step count max(|dy|, |dx|).
+def nearest_across(world, reach, y, x, ey, ex):
+    """Closest opposite edge sample inside the square search window, in world units.
 
-    The answer is the one of a search from every to-do sub-sample through the window's offsets in raster order (dy,
-    then dx), a strictly shorter distance replacing the best so far: the shortest distance, and of equal ones the
-    first offset in that order. Each (lit, shadowed) pair within the window is met once here, from the side with
-    fewer sub-samples near the edge (`edges`: the lit sub-samples with a shadowed one within the window, and the
-    shadowed with a lit one; `sides`: all lit and all shadowed), and its distance goes to both ends. The side
-    searched from meets its offsets in raster order, so a strictly shorter distance wins there; the other end of
-    each pair sees the reverse offset, so it meets its offsets in reverse raster order, and a distance as short as
-    its best wins there (the last of equal ones is the first in raster order). A distance is worked out as numpy's
-    norm works out one row, sqrt((x * x + y * y) + z * z), on the same difference (or its negation, which squares
-    the same), so each pair's distance is the same number from either end."""
-    covered, world = g['covered'], g['world']
-    ty, tx = todo
-    pad = reach
-    Hp, Wp = covered.shape[0] + 2 * pad, covered.shape[1] + 2 * pad
-    lit_edge, shadowed_edge = edges
-    if only is not None:
-        # a pair counts when one of its ends is to do: the end searched from lies within the window of `only`
-        within = near(only, reach)
-        lit_edge, shadowed_edge = lit_edge & within, shadowed_edge & within
-    if np.count_nonzero(lit_edge) <= np.count_nonzero(shadowed_edge):
-        searched, found = lit_edge, sides[1]
+    Every eligible neighbour is itself an edge sample. On large grids a unique
+    nearest neighbour of the entire opposite edge is also the answer in the
+    window if it falls inside. Recompute distances in the original order. Use
+    the bounded raster search for ties (including round-off), UV seams and
+    small grids where building a tree costs more than comparing the pairs.
+    """
+    best = np.empty(len(y))
+    steps = np.empty(len(y))
+    pending = np.arange(len(y))
+    if len(ey) * len(y) > 32768 and len(ey) >= 2:
+        from scipy.spatial import cKDTree
+        edge = world[ey, ex]
+        own = world[y, x]
+        if np.isfinite(edge).all() and np.isfinite(own).all():
+            d, indices = cKDTree(edge).query(own, k=2)
+            other = indices[:, 0]
+            span = np.maximum(abs(ey[other] - y), abs(ex[other] - x))
+            unique = d[:, 1] > d[:, 0] * (1 + 1e-12) + 1e-12
+            take = unique & (span <= reach)
+            steps[take] = span[take]
+            best[take] = np.linalg.norm(own[take] - edge[other[take]], axis=1)
+            pending = np.flatnonzero(~take)
+    if len(pending):
+        best[pending], steps[pending] = _window_distances(world, reach, y[pending], x[pending], ey, ex)
+    return best, steps
+
+
+def _window_distances(world, reach, y, x, ey, ex):
+    """Search only legal raster neighbours of ties and seam samples.
+
+    For a narrow window gather directly from the grid. For a wide window
+    group adjacent searches, take the opposite edge within reach of the
+    group and compare a bounded batch at a time. Filtering preserves raster
+    order, so argmin resolves ties as in the individual search.
+    """
+    best = np.empty(len(y))
+    steps = np.empty(len(y))
+    width = 2 * reach + 1
+    if reach <= 6 and len(ey) > width * width:
+        allowed = np.zeros(world.shape[:2], bool)
+        allowed[ey, ex] = True
+        windows = np.lib.stride_tricks.sliding_window_view(np.pad(allowed, reach), (width, width))
+        batch = max(1, 131072 // (width * width))
+        for start in range(0, len(y), batch):
+            block = slice(start, start + batch)
+            by, bx = y[block], x[block]
+            valid = windows[by, bx]
+            row, j, k = np.nonzero(valid)
+            source = world[by[row] + j - reach, bx[row] + k - reach]
+            distances = np.full(valid.shape, np.inf)
+            distances[row, j, k] = np.linalg.norm(source - world[by[row], bx[row]], axis=1)
+            flat = distances.reshape(len(by), -1)
+            first = flat.argmin(1)
+            best[block] = flat[np.arange(len(by)), first]
+            steps[block] = np.maximum(abs(first // width - reach), abs(first % width - reach))
+        return best, steps
+
+    from scipy.spatial.distance import cdist
+    points, edge = world[y, x], world[ey, ex]
+    if len(y) * len(ey) <= 32768:
+        groups = [np.arange(len(y))]
     else:
-        searched, found = shadowed_edge, sides[0]
-    sy, sx = np.nonzero(searched)
-    # by padded linear index: each to-do sub-sample's place in best (-1: not to do), and the sub-samples findable
-    slot = np.full(Hp * Wp, -1, np.int32)
-    slot[(ty + pad) * Wp + (tx + pad)] = np.arange(len(ty))
-    found = np.pad(found, pad).ravel()
-    axes = [np.pad(world[:, :, a], pad, constant_values=np.nan).ravel() for a in range(3)]
-    base = (sy + pad) * Wp + (sx + pad)
-    own = [world[sy, sx, a] for a in range(3)]
-    own_slot = slot[base]
-    for dy in range(-reach, reach + 1):
-        for dx in range(-reach, reach + 1):
-            if not dy and not dx:
-                continue
-            at = base + (dy * Wp + dx)
-            k = np.nonzero(found[at])[0]
-            if not len(k):
-                continue
-            other = at[k]
-            dist = axes[0][other]
-            dist -= own[0][k]
-            dist *= dist
-            for a in (1, 2):
-                e = axes[a][other]
-                e -= own[a][k]
-                e *= e
-                dist += e
-            np.sqrt(dist, out=dist)
-            steps = max(abs(dy), abs(dx))
-            mine, theirs = own_slot[k], slot[other]
-            if only is None:            # every end of a pair is to do
-                mine_dist = their_dist = dist
-            else:
-                keep = mine >= 0
-                mine, mine_dist = mine[keep], dist[keep]
-                keep = theirs >= 0
-                theirs, their_dist = theirs[keep], dist[keep]
-            closer = mine_dist < best[mine]
-            best[mine[closer]] = mine_dist[closer]
-            best_steps[mine[closer]] = steps
-            closer = their_dist <= best[theirs]
-            best[theirs[closer]] = their_dist[closer]
-            best_steps[theirs[closer]] = steps
+        size = max(12, reach)
+        region = (y // size) * (world.shape[1] + 1) + x // size
+        order = region.argsort()
+        groups = np.split(order, np.flatnonzero(np.diff(region[order])) + 1)
+    for group in groups:
+        gy, gx = y[group], x[group]
+        # The opposite edge came from nonzero in raster order. On a
+        # large receiver it can contain a million samples. Narrow to the
+        # group's rows before filtering columns, keeping that same order.
+        lo, hi = np.searchsorted(ey, (gy.min() - reach, gy.max() + reach + 1))
+        columns = ex[lo:hi]
+        keep = (columns >= gx.min() - reach) & (columns <= gx.max() + reach)
+        sy, sx = ey[lo:hi][keep].astype(np.int32), columns[keep].astype(np.int32)
+        candidates = edge[lo:hi][keep]
+        batch = max(1, 131072 // len(sy))
+        for start in range(0, len(group), batch):
+            ids = group[start:start + batch]
+            distances = cdist(points[ids], candidates)
+            distances[abs(sy - y[ids, None].astype(np.int32)) > reach] = np.inf
+            distances[abs(sx - x[ids, None].astype(np.int32)) > reach] = np.inf
+            first = distances.argmin(1)
+            best[ids] = distances[np.arange(len(ids)), first]
+            steps[ids] = np.maximum(abs(sy[first] - y[ids]), abs(sx[first] - x[ids]))
+    return best, steps
 
 
 def encode(d, transition=TRANSITION):
@@ -338,7 +360,7 @@ def relight_shadow_map(p, ci, sm, light, before, after, level_scale=1.0, transit
         tops[sm['texture']] = texture_top(p, sm['texture'])
     top, t = tops[sm['texture']]
     size = [t['mips'][0]['width'], t['mips'][0]['height']]
-    geo = sub_samples(p, ci, sm, size)
+    geo = sub_samples(p, ci, sm, size, normals_only=True)
     geo_b = geo
     if source is not None:
         si, ssm = source
@@ -349,7 +371,7 @@ def relight_shadow_map(p, ci, sm, light, before, after, level_scale=1.0, transit
                                           [source_top['width'], source_top['height']],
                                           dict(coordinateScale=sm['scale'], coordinateBias=sm['bias']), size):
             raise ValueError(f'{p.name(ci)}: its shadow map is not laid out as its source\'s')
-        geo_b = sub_samples(p, si, sm, size)
+        geo_b = sub_samples(p, si, sm, size, normals_only=True)
         if not (np.array_equal(geo_b['px'], geo['px']) and np.array_equal(geo_b['py'], geo['py'])):
             raise ValueError(f'{p.name(ci)}: its sub-samples are not its source\'s')
     seen_b = lit(before, light['toLight'], geo_b, level_scale)
@@ -393,7 +415,7 @@ def fresh_shadow_map(p, ci, sm, light, after, level_scale=1.0, transition=TRANSI
         tops[sm['texture']] = texture_top(p, sm['texture'])
     top, t = tops[sm['texture']]
     size = [t['mips'][0]['width'], t['mips'][0]['height']]
-    geo = sub_samples(p, ci, sm, size)
+    geo = sub_samples(p, ci, sm, size, normals_only=True)
     seen = lit(after, light['toLight'], geo, level_scale)
     values, covered, _ = field(geo, seen, size, transition=transition)
     x0, y0 = geo['rect'][0] // UPSAMPLE, geo['rect'][1] // UPSAMPLE
@@ -431,7 +453,7 @@ def gate(src, components, out=None, transitions=(25.0, 50.0, 75.0, 100.0)):
                 continue
             top, t = texture_top(p, sm['texture'])
             size = [t['mips'][0]['width'], t['mips'][0]['height']]
-            geo = sub_samples(p, ci, sm, size)
+            geo = sub_samples(p, ci, sm, size, normals_only=True)
             seen = lit(scene.occluder, light['toLight'], geo, scene.level_scale)
             x0, y0 = int(math.floor(sm['bias'][0] * size[0] + 1e-6)), int(math.floor(sm['bias'][1] * size[1] + 1e-6))
             row = dict(component=path, shadowMap=sm['path'], texture=t['path'], rect=geo['rect'],

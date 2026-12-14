@@ -295,7 +295,58 @@ def _met(edits, starts, a, b):
     return out
 
 
-def compress_written(src, dst, unread=None):
+def _compress_blocks(parts, parallel):
+    """Encode changed blocks independently, preserving their source order.
+
+    Only a Build asks for workers. Small packages (including most intros) take
+    less time to encode locally than starting another interpreter would take.
+    """
+    if parallel and sum(map(len, parts)) >= 2 << 20 and (os.cpu_count() or 1) >= 4:
+        from concurrent.futures import ProcessPoolExecutor
+        from concurrent.futures.process import BrokenProcessPool
+        import multiprocessing
+        try:
+            jobs = min(6, os.cpu_count() // 2, len(parts))
+            with ProcessPoolExecutor(jobs, mp_context=multiprocessing.get_context('spawn')) as pool:
+                return list(pool.map(lzo1x.compress, parts, chunksize=2))
+        except (BrokenProcessPool, OSError):
+            pass  # resources unavailable, no package bytes written yet
+    return list(map(lzo1x.compress, parts))
+
+
+def _changed_blocks(raw, chunks, edits):
+    """Read each candidate once. Keep its source offset, replacement and unread byte count."""
+    starts = [off for off, _ in edits]
+    changed = {}
+    found = 0
+    for i, (pos, us, co, _) in enumerate(chunks):
+        _, _, usum, blocks, p = read_chunk(raw, co)
+        if usum != us:
+            raise ValueError(f'chunk {i}: header size {usum} != table size {us}')
+        for c, u in blocks:
+            met = _met(edits, starts, pos, pos + u)
+            found += c >= u
+            if c >= u or met:
+                part = lzo1x.decompress(raw[p:p + c], u)
+                count = 0
+                if met:
+                    new = bytearray(part)
+                    for off, data in met:
+                        a, b = max(off, pos), min(off + len(data), pos + u)
+                        new[a - pos:b - pos] = data[a - off:b - off]
+                        count += b - a
+                    if new != part:
+                        part = bytes(new)
+                    else:
+                        count = 0
+                if c >= u or count:
+                    changed[pos] = part, count
+            p += c
+            pos += u
+    return found, changed
+
+
+def compress_written(src, dst, unread=None, parallel=False):
     """dst: the package `src` with every literal block compressed (lzo1x.compress; F-266, the compressed builds plan).
 
     A block is literal when its packed size is not below its unpacked size: every block an edit re-encodes, and every
@@ -331,33 +382,23 @@ def compress_written(src, dst, unread=None):
     check_layout(raw, chunks)
     table = chunk_table_offset(raw, chunks)
     edits = normalise_edits(unread or (), chunks[0][0], chunks[-1][0] + chunks[-1][1])
-    starts = [off for off, _ in edits]
+    found, candidates = _changed_blocks(raw, chunks, edits)
+    encoded = iter(_compress_blocks([part for part, _ in candidates.values()], parallel))
     bodies, entries, plain = [], [], {}
-    found = written_unread = 0
+    written_unread = 0
     at = chunks[0][2]
-    for i, (uo, us, co, cs) in enumerate(chunks):
+    for uo, us, co, cs in chunks:
         tag, bsz, usum, blocks, p = read_chunk(raw, co)
-        if usum != us:
-            raise ValueError(f'chunk {i}: header size {usum} != table size {us}')
         sizes, payload, pos, changed = [], [], uo, False
         for c, u in blocks:
             enc = raw[p:p + c]
             p += c
-            met = _met(edits, starts, pos, pos + u)
-            found += c >= u
-            if c >= u or met:
-                part = lzo1x.decompress(enc, u)
-                if met:
-                    new = bytearray(part)
-                    for off, data in met:
-                        a, b = max(off, pos), min(off + len(data), pos + u)
-                        new[a - pos:b - pos] = data[a - off:b - off]
-                    met, part = (met, bytes(new)) if new != part else ([], part)
-                packed = lzo1x.compress(part) if c >= u or met else enc
+            if pos in candidates:
+                packed = next(encoded)
                 if len(packed) < c:
                     enc, changed = packed, True
-                    plain[pos] = part
-                    written_unread += sum(min(off + len(data), pos + u) - max(off, pos) for off, data in met)
+                    plain[pos], count = candidates[pos]
+                    written_unread += count
             sizes.append((len(enc), u))
             payload.append(enc)
             pos += u
@@ -437,7 +478,7 @@ def unread_spans(full, h):
     return out
 
 
-def compress_package(src, dst, texels=()):
+def compress_package(src, dst, texels=(), parallel=False):
     """The Build's last pass on one package (F-266, F-274): every literal block compressed, with the bytes nothing
     reads set to zero first (compress_written's `unread`): the bytes no export or table covers (unread_spans) and
     `texels`, the lighting texels no record reads as tools/bake/unread_texels.py gives them ([(offset, bytes)]).
@@ -453,7 +494,7 @@ def compress_package(src, dst, texels=()):
     if spans is None and note is None:
         note = 'it has import or export GUIDs or a thumbnail table, which this does not read'
     edits = [(a, bytes(b - a)) for a, b in spans or ()] + list(texels)
-    done = compress_written(src, dst, unread=edits)
+    done = compress_written(src, dst, unread=edits, parallel=parallel)
     return dict(done, zeroable=sum(b - a for a, b in spans or ()), **({'unreadNote': note} if note else {}))
 
 

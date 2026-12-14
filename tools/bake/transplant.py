@@ -55,6 +55,7 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent / 'upk'))
 sys.path.insert(0, str(HERE.parent / 'viewer'))
 sys.path.insert(0, str(HERE))
+import decomp  # noqa: E402
 import native_fields  # noqa: E402
 import package_grow  # noqa: E402
 import schema as schema_module  # noqa: E402
@@ -278,6 +279,7 @@ class Destination:
         if self.level is None:
             raise ValueError('%s has no persistent level' % self.path.name)
         self._imports = {}
+        self._donor_paths = {}
 
     def import_of(self, donor, ref, object_of):
         """The import of this map for the donor's import `ref` (negative): found by class, name and outer, else
@@ -285,7 +287,9 @@ class Destination:
         # kept by the donor's file, or by the donor itself (held, so alive): never by id(), which a later donor takes
         # once an earlier one is freed, and would then be given that map's imports for its own (F-121)
         path = getattr(donor, 'path', None)
-        known = self._imports.setdefault(str(Path(path).resolve()).casefold() if path else donor, {})
+        if path and path not in self._donor_paths:
+            self._donor_paths[path] = str(Path(path).resolve()).casefold()
+        known = self._imports.setdefault(self._donor_paths[path] if path else donor, {})
         if ref not in known:
             i = donor.p.imports[-ref - 1]
             outer = object_of(i['outer']) if i['outer'] else 0
@@ -487,6 +491,28 @@ def sha256(path):
 LANES = ('effects', 'sounds', 'flares')
 
 
+def donor_paths(cooked, wanted, effects):
+    """Scan the install once, preserving donor_file's first match. Only ask
+    for speculative decodes of the exact files named by the edit.
+    """
+    requests = {key + '.upk': key for key in wanted.keys() | effects.keys()}
+    paths = {}
+    for path in Path(cooked).iterdir():
+        key = requests.get(path.name.lower())
+        if key is not None:
+            paths.setdefault(key, path)
+    warm = []
+    for key, path in paths.items():
+        digest = (wanted.get(key) or effects[key])[0]['donor'].get('sha256')
+        try:
+            if digest and not decomp.in_work(digest.lower()) and digest.lower() == sha256(path):
+                warm.append((path.stat().st_size, path))
+        except OSError:
+            pass  # let the ordered reader give the error
+    decomp.predecode([path for _, path in sorted(warm, reverse=True)])
+    return paths
+
+
 def stage_edit(map_path, out, edit, cooked=None, schema=None, imported=None):
     """The foreign copies of the native edit `edit` ({copies: [...]}, or the list itself) staged in a copy of the map.
     Returns (map to give native_copy.py, the edit for it, report). With no foreign copy nothing is written: the map
@@ -536,9 +562,10 @@ def stage_edit(map_path, out, edit, cooked=None, schema=None, imported=None):
         schema = schema_module.Schema(schema_module.build(cooked))
     dest = Destination(map_path)
     names, area_names = {}, {}
+    paths = donor_paths(cooked, wanted, effects_wanted) if len(wanted.keys() | effects_wanted.keys()) >= 3 else {}
     for key in sorted(set(wanted) | set(effects_wanted)):
         group, effect_group = wanted.get(key, []), effects_wanted.get(key, [])
-        path = donor_file(cooked, (group or effect_group)[0]['donor']['package'], imported)
+        path = paths.get(key) or donor_file(cooked, (group or effect_group)[0]['donor']['package'], imported)
         digest = sha256(path)
         for c in group + effect_group:
             if c['donor'].get('sha256') and c['donor']['sha256'].lower() != digest:

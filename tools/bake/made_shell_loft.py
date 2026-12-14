@@ -442,6 +442,7 @@ class Curve:
             if self.T[k + 1] - self.T[k] < 1e-6:
                 raise prof.ProfileError('sections', 'sections %d and %d of the loft are in one place' % (k, k + 1))
         self.tangents = []
+        self.deviations = {}
         for k in range(m - 1):
             h = self.T[k + 1] - self.T[k]
             chord = [_mul(_sub(b, a), 1.0 / h) for a, b in zip(pts[k], pts[k + 1])]
@@ -468,14 +469,20 @@ class Curve:
         return [_add(_add(_mul(a, h00), _mul(ma, h10 * h)), _add(_mul(b, h01), _mul(mb, h11 * h)))
                 for a, b, ma, mb in zip(self.pts[k], self.pts[k + 1], ms, me)]
 
-    def steps(self, k, tolerance, max_run=None):
-        """How many rows the curve from section k to k + 1 takes so that no row strays more than `tolerance` from it."""
+    def _deviation(self, k):
         dev = 0.0
         a, b = self.pts[k], self.pts[k + 1]
         for q in range(1, 16):
             f = q / 16.0
             for p, pa, pb in zip(self.at(k, f), a, b):
                 dev = max(dev, math.dist(p, _add(pa, _mul(_sub(pb, pa), f))))
+        return dev
+
+    def steps(self, k, tolerance, max_run=None):
+        """The drawn and collision rows use the same curve with different tolerances."""
+        if k not in self.deviations:
+            self.deviations[k] = self._deviation(k)
+        dev = self.deviations[k]
         n = max(1, int(math.ceil(math.sqrt(dev / tolerance) - 1e-9)))
         if max_run:
             n = max(n, int(math.ceil((self.T[k + 1] - self.T[k]) / max_run - 1e-9)))
