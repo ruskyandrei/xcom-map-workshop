@@ -322,7 +322,7 @@ def component_box(p, i, meshes=None):
     if mi not in meshes:
         meshes[mi] = lightmap_texels.component_mesh(p, i)['positions']
     m3 = lightmap_texels.world_matrix(p, i)
-    return box_of(meshes[mi] @ m3[:3, :3].T + m3[:3, 3])
+    return box_of(lightmap_texels.placed_bounds(p, mi, meshes[mi], m3))
 
 
 def receivers_near(p, boxes, radius):

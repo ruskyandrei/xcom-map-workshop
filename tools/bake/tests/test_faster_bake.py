@@ -39,6 +39,20 @@ class BatchGeometry(unittest.TestCase):
         self.assertEqual(dxt1.encode_blocks(x), b''.join(dxt1.encode_blocks(b) for b in np.array_split(x, 5)))
         self.assertEqual(dxt1.encode_blocks(x * 0), bytes(345 * 8))
 
+    def test_translated_extrema_match_all_vertices_at_each_rotation_and_scale(self):
+        from types import SimpleNamespace
+        package = SimpleNamespace()
+        rng = np.random.default_rng(4908)
+        points = rng.normal(size=(912, 3))
+        for scale in (1., -1., .182):
+            m = np.eye(4)
+            m[:3, :3] = rng.normal(size=(3, 3)) * scale
+            for offset in (0., -104.15, 999912.163):
+                m[:3, 3] = [offset, 30., offset / 3]
+                old = points @ m[:3, :3].T + m[:3, 3]
+                got = lightmap_texels.placed_bounds(package, 15, points, m)
+                np.testing.assert_array_equal(got, np.stack([old.min(0), old.max(0)]))
+        self.assertEqual(len(package._mesh_extrema), 3)
 
     def test_shared_edge_overwrite_and_clipping_across_small_batches(self):
         uv = np.array([[0., 0.], [5., 0.], [0., 5.], [5., 5.], [99., 99.]])
@@ -55,6 +69,11 @@ class BatchGeometry(unittest.TestCase):
         images = [rng.random((128, 256, 3)), np.ones((4, 4, 3)), rng.random((16, 8, 3))]
         expected = [dxt1.encode_blocks(dxt1.image_blocks(image).reshape(-1, 16, 3)) for image in images]
         self.assertEqual(dxt1.encode_mips(images), expected)
+        from concurrent.futures import ThreadPoolExecutor
+        with ThreadPoolExecutor(4) as pool:
+            self.assertEqual(dxt1.encode_mips(images, pool), expected)
+            for image in (rng.random((336, 464, 3)), np.zeros((320, 256, 3))):
+                self.assertEqual(dxt1.encode_mips([image], pool), dxt1.encode_mips([image]))
 
     def test_edit_hashes_keep_order_even_with_interleaved_owners(self):
         owners = np.array([5, 2, 3, 2, 5])

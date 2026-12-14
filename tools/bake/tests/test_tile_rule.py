@@ -269,6 +269,19 @@ class TriangleSweeps(unittest.TestCase):
         w.add(mesh_piece('mesh', [tri]))
         return w
 
+    def test_triangle_bounds_and_projections_are_shared_across_queries(self):
+        w = self.world(self.FRONT)
+        el = w.pieces[0].box_solids[0]
+        start, end = (0, 0, 50), (300, 0, 50)
+        with patch.object(tile_world, '_bounds', wraps=tile_world._bounds) as compute:
+            for _ in range(3):
+                self.assertTrue(w.overlaps((100, 0, 50), (1, 1, 8), 'occupancy'))
+                self.assertIsNotNone(w.trace(start, end, (1, 1, 8)))
+                self.assertIsNotNone(w.trace(start, end))
+            self.assertEqual(compute.call_count, 2)
+        np.testing.assert_array_equal(el.lower, el.tri.min(1))
+        np.testing.assert_array_equal(el.upper, el.tri.max(1))
+
     def test_a_triangles_front_is_where_its_corners_run_clockwise(self):
         piece = mesh_piece('mesh', [self.FRONT])
         self.assertTrue(np.allclose(piece.box_solids[0].normal[0], (-1, 0, 0)))

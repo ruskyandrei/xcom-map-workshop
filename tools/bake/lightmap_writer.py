@@ -36,6 +36,7 @@ from contextlib import ExitStack
 import hashlib
 import json
 import math
+import os
 import re
 import struct
 import sys
@@ -231,7 +232,7 @@ class Fixture:
                                                                      m['payloadOffset'] + m['bytes']])), 'inline'
         return None, None
 
-    def image(self, path, slot, texels, mask, min_mip_size=None, only_changed=False, ring=False):
+    def image(self, path, slot, texels, mask, min_mip_size=None, only_changed=False, ring=False, pool=None):
         """Write per-texel values into the component's atlas rectangle: `texels` (h, w, 3) stored values (0-1) at the
         top mip, covering the rectangle's texel bounds (x0, y0, x1, y1) as `lightmap_texels.rasterise` gives them,
         and `mask` (h, w) the texels to set. Blocks the rectangle only partly covers are decoded, merged and
@@ -316,7 +317,7 @@ class Fixture:
             src = edited[ys, xs]
             img = src if k == 0 else src.reshape(src.shape[0] // f, f, src.shape[1] // f, f, 3).mean((1, 3))
             regions[k] = (ys, xs, img)
-        encoded = iter(dxt1.encode_mips([img for _, _, img in regions.values()]))
+        encoded = iter(dxt1.encode_mips([img for _, _, img in regions.values()], pool))
         counts = []
         outside_change = unmasked_change = 0.0
         for k, m in enumerate(mips):
@@ -539,12 +540,12 @@ def _reader(stack):
     return read
 
 
-def apply(fx, op, read=None):
+def apply(fx, op, read=None, pool=None):
     """One operation of `ops` (the module's list) made on the Fixture `fx`."""
     kind = op['op']
     if read is None and kind in ('image', 'gray'):
         with ExitStack() as stack:
-            return apply(fx, op, _reader(stack))
+            return apply(fx, op, _reader(stack), pool)
     if kind == 'redirect':
         index = fx.p.by_name.get(op['texture'])
         if index is None:
@@ -556,7 +557,7 @@ def apply(fx, op, read=None):
         values, mask = read(op)
         with bt.measure('lightImages'):
             fx.image(op['component'], op['slot'], values, mask,
-                     only_changed=bool(op.get('onlyChanged')), ring=bool(op.get('ring')))
+                     only_changed=bool(op.get('onlyChanged')), ring=bool(op.get('ring')), pool=pool)
     elif kind == 'gray':
         index = fx.p.by_name.get(op['texture'])
         if index is None:
@@ -576,6 +577,11 @@ def run(src, out_dir, variant, ops, cache=None, tfc=None, fixture=None, edits=()
     read-only arrays directly while it writes that archive."""
     fx = fixture or Fixture(src, cache, tfc)
     with ExitStack() as stack:
+        # Reuse the threads for every large texture in this write. All
+        # texture accesses, edits and package writes remain in map order.
+        from concurrent.futures import ThreadPoolExecutor
+        workers = min(4, (os.cpu_count() or 1) // 2)
+        pool = stack.enter_context(ThreadPoolExecutor(workers)) if workers > 1 else None
         if arrays is None:
             read = _reader(stack)
         else:
@@ -586,7 +592,7 @@ def run(src, out_dir, variant, ops, cache=None, tfc=None, fixture=None, edits=()
         done = 0
         bt.progress('Writing lighting', done, total)
         for op in ops:
-            apply(fx, op, read)
+            apply(fx, op, read, pool)
             if op['op'] in ('image', 'gray'):
                 bt.count(op['op'])
                 done += 1

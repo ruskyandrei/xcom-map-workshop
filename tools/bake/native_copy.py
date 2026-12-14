@@ -1197,7 +1197,7 @@ def piece_box(p, actor, location, rotation, size=None):
         if mi > 0:
             positions = mesh_points(p, ci, mi)
             m = lightmap_texels.world_matrix(p, ci, location, rotation, size)
-            pts.append(positions @ m[:3, :3].T + m[:3, 3])
+            pts.append(lightmap_texels.placed_bounds(p, mi, positions, m))
         elif skeletal_mesh(p, ci) > 0:
             pts.append(skeletal_points(p, ci, location, rotation, size))
     if not pts:

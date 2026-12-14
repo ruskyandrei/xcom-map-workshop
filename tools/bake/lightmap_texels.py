@@ -40,6 +40,26 @@ def world_matrix(p, component, location=None, rotation=None, size=None):
     return np.array(multiply(am, cm), float)
 
 
+def placed_bounds(p, mesh, positions, matrix):
+    """Two extrema of the actual transformed vertices, not the corners of
+    the local box. Moving a mesh translates its extrema by exactly the same
+    amount as its vertices. Cache only the linear transform on this package.
+    """
+    linear = matrix[:3, :3]
+    if not hasattr(p, '_mesh_extrema'):
+        p._mesh_extrema = {}
+    cache = p._mesh_extrema
+    key = mesh, linear.tobytes()
+    if key not in cache:
+        rotated = positions @ linear.T
+        if not len(rotated):
+            return rotated
+        if len(cache) >= 8192:
+            cache.clear()
+        cache[key] = np.array([[column.min(), column.max()] for column in rotated.T]).T
+    return cache[key] + matrix[:3, 3]
+
+
 def component_mesh(p, component, mesh=None):
     """Game-space vertex arrays of the component's static mesh (or of the mesh export `mesh` in its place): positions,
     normals, tangents, binormal signs, lightmap UVs, triangle indices. `uv` is None for a mesh without the UV channel its LightMapCoordinateIndex names

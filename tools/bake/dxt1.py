@@ -112,7 +112,7 @@ def _indices(x, c0, c1):
     return idx, chosen.sum((1, 2))
 
 
-def encode_mips(images):
+def encode_mips(images, pool=None):
     """Combine small mip rectangles of one edit in block order. Each block fits independently."""
     if not images:
         return []
@@ -120,7 +120,13 @@ def encode_mips(images):
     sizes = [len(b) for b in blocks]
     joined = np.concatenate(blocks) if len(blocks) > 1 else blocks[0]
     # Bound the much larger palette and error arrays for large atlases.
-    data = b''.join(encode_blocks(joined[i:i + 2048]) for i in range(0, len(joined), 2048))
+    if pool is not None and len(joined) > 2048:
+        # NumPy releases the GIL for the expensive fits. The input slices
+        # are read-only here, and map returns blocks in submission order.
+        chunks = np.array_split(joined, max(4, -(-len(joined) // 1536)))
+        data = b''.join(pool.map(encode_blocks, chunks))
+    else:
+        data = b''.join(encode_blocks(joined[i:i + 2048]) for i in range(0, len(joined), 2048))
     out, start = [], 0
     for size in sizes:
         stop = start + 8 * size

@@ -241,7 +241,12 @@ def light_visibility(occluder, light, world, normals, samples=16, seed=0, level_
                 if sphere else 0.)
         target = centre + radius[:, None] * (dx * u + dy * v + lift * axis)
         d = target - origin
-        start = origin + RAY_OFFSET * level_scale * d / np.maximum(np.linalg.norm(d, axis=2, keepdims=True), 1e-9)
+        offset = RAY_OFFSET * level_scale * d
+        # Bounce visibility starts at the surface. A zero offset divided
+        # by a positive length is the same zero, including its sign.
+        if level_scale:
+            offset /= np.maximum(np.linalg.norm(d, axis=2, keepdims=True), 1e-9)
+        start = origin + offset
         blocked = occluder.blocked(start.reshape(-1, 3), target.reshape(-1, 3))
         seen += (~blocked).reshape(-1, n).sum(axis=0)
     return seen / k
