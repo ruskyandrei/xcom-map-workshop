@@ -25,11 +25,16 @@ seed and sources gives the same layout: each generation starts from the base, ne
 
 It never generates over work it did not make (map_ownership.py, the rule `new --replace` and the settings commands
 share): a map that is the user's (fetched, published, a transfer pending), one whose records disagree, and a saved
-project that is not as the last generation, settings command or `new` left it (changed by hand, put there from elsewhere, or with an unsaved
-draft in the workspace's page) stop it before the script is loaded. `--into <key>` generates into a candidate of its
-own instead: a new map made from the same cleared base, with its own key, project and map names, its parent left as
-it is. map.json's `generated` records the saved file's SHA-256 as the generation left it and whether it is `complete`
-(a paste that failed leaves it incomplete, the state its own all the same).
+project that is not as the last generation, settings command or `new` left it (changed by hand, put there from
+elsewhere, or with an unsaved draft in the workspace's page) stop it before the script is loaded. `--into <key>`
+generates into a candidate of its own instead: a new map made from the same cleared base, with its own key, project
+and map names, its parent left as it is. map.json's `generated` records the saved file's SHA-256 as the generation
+left it and whether it is `complete` (a paste that failed leaves it incomplete, the state its own all the same).
+
+Whether a generation laid out the same map as the last one (`sameAsLast`) is told by a versioned name of the layout
+(layout_of): the pieces, and how they relate (groups and what they hold, their flags and break, partners, assemblies,
+nested groups, buildings), with nothing the page allocates afresh (ids, copy serials, link serials). Where the pieces
+can't all be told apart, or the last name is of another version or none, the answer is unknown, with its reason.
 """
 import argparse
 import copy
@@ -38,6 +43,7 @@ import importlib.util
 import json
 from pathlib import Path
 import random
+import re
 import subprocess
 import sys
 import uuid
@@ -120,19 +126,166 @@ def load(script):
     return module
 
 
-def layout_digest(document):
-    """One name for a layout whatever its ids: the hash of every added record's source, place, turn and numbers, and
-    of the rest of the document. Two runs with the same digest laid out the same map."""
-    def what(a):
-        return {k: v for k, v in a.items() if k not in ('id', 'actor', 'prefab', 'partner', 'recipe')}
-    added = sorted(json.dumps(what(a), sort_keys=True) for a in document.get('added') or [])
-    rest = {k: v for k, v in document.items()
-            if k not in ('added', 'groups', 'buildings', 'nextSerial', 'view', 'picture') + map_doc.SERVER_KEYS}
-    groups = sorted(len(g.get('members') or []) for g in document.get('groups') or [])
-    # (a building the page pasted has an id of the page's making; one of the map keeps its own)
-    buildings = sorted(json.dumps({k: v for k, v in b.items() if k != 'id' or str(v).startswith('map:')}, sort_keys=True)
-                       for b in document.get('buildings') or [])
-    return hashlib.sha256(json.dumps([added, rest, groups, buildings], sort_keys=True).encode('utf-8')).hexdigest()
+# ---- the layout's name -----------------------------------------------------------------------------------------------
+
+LAYOUT_VERSION = 2              # raised when what the layout's name holds changes: an older name is compared with none
+LAYOUT = 'layout/%d:' % LAYOUT_VERSION
+COPY_TAG = re.compile(r'^copy\d+:')     # a link tag's serial: the page's (or the generator's) own, made afresh each time
+# (not the layout: what a page or a server allocates, what names the project, and how it is viewed)
+NOT_LAYOUT = ('added', 'groups', 'buildings', 'nextSerial', 'view', 'picture', 'id', 'name', 'output', 'created') + map_doc.SERVER_KEYS
+RECORD_LINKS = ('id', 'actor', 'prefab', 'partner')     # an added record's own names and links (the graph's edges)
+
+
+def _hash(value):
+    return hashlib.sha256(json.dumps(value, sort_keys=True, separators=(',', ':')).encode('utf-8')).hexdigest()
+
+
+class Layout:
+    """A layout's name (layout_of): `digest` ('layout/2:<hex>'), or None and the `reason` it can't be named, and the
+    `findings` reading it gave ([(code, words)]: a reference to nothing)."""
+
+    def __init__(self, digest=None, reason=None, findings=()):
+        self.digest, self.reason, self.findings = digest, reason, list(findings)
+
+
+def layout_graph(document):
+    """The layout as a graph holding no id the page allocates: ({node: what it is}, [(node, link, node)], {an allocated
+    id or name: its node}, findings). A node is an added actor (its records, less their ids, names and links), an
+    assembly (the records sharing a link tag, by the tag less its serial), a group (its flags, its break and the prefab
+    it marks), a building (one the page made, less its id), a piece of the base map a group holds, or a reference to
+    nothing, which is a finding too."""
+    nodes, edges, names, findings = {}, [], {}, []
+    actors = {}
+    for record in document.get('added') or []:
+        if isinstance(record, dict): actors.setdefault(str(record.get('actor')), []).append(record)
+
+    def missing(kind, words):
+        node = ('missing', len(findings))
+        nodes[node] = ['missing', kind]
+        findings.append(('broken-reference', words))
+        return node
+    for actor, records in actors.items():
+        nodes[('added', actor)] = ['added', sorted(_hash({k: v for k, v in r.items() if k not in RECORD_LINKS}) for r in records)]
+        names[actor] = ('added', actor)
+        names.update((r['id'], ('added', actor)) for r in records if isinstance(r.get('id'), str))
+    for actor, records in actors.items():
+        for link in sorted({r['prefab'] for r in records if isinstance(r.get('prefab'), str) and r['prefab']}):
+            nodes.setdefault(('assembly', link), ['assembly', COPY_TAG.sub('', link)])
+            edges.append((('added', actor), 'assembly', ('assembly', link)))
+        for partner in sorted({r['partner'] for r in records if isinstance(r.get('partner'), str) and r['partner']}):
+            edges.append((('added', actor), 'partner', ('added', partner) if partner in actors else missing(
+                'partner', '%s names %s as its partner, which the project does not add' % (game_scene.short(actor), game_scene.short(partner)))))
+    buildings, groups = {}, {}
+    for k, b in enumerate(r for r in document.get('buildings') or [] if isinstance(r, dict)):
+        # (one of the map's keeps its own id, which names the map's building; one the page made has an id of its making)
+        own = 'replaces' in b or str(b.get('id', '')).startswith('map:')
+        nodes[('building', k)] = ['building', b if own else {key: v for key, v in b.items() if key != 'id'}]
+        if isinstance(b.get('id'), str):
+            buildings[b['id']] = ('building', k)
+            if not own: names[b['id']] = ('building', k)
+    listed = [g for g in document.get('groups') or [] if isinstance(g, dict)]
+    for k, g in enumerate(listed):
+        nodes[('group', k)] = ['group', {key: v for key, v in g.items() if key not in ('id', 'members')}]
+        if isinstance(g.get('id'), str): groups[g['id']] = names[g['id']] = ('group', k)
+    for k, g in enumerate(listed):
+        for m in g.get('members') if isinstance(g.get('members'), list) else []:
+            if not isinstance(m, dict):
+                continue
+            ref = next((m[kind] for kind in ('group', 'building', 'added') if kind in m), None)
+            ref = ref if isinstance(ref, str) else None
+            if 'group' in m:
+                target = groups.get(ref) or missing('group', 'a group holds a group the project does not have')
+            elif 'building' in m:
+                target = buildings.get(ref) or missing('building', 'a group holds a building the project does not have')
+            elif 'added' in m:
+                target = ('added', ref) if ref in actors else missing(
+                    'added', 'a group holds %s, which the project does not add' % game_scene.short(str(m['added'])))
+            else:
+                target = ('base', _hash(m))         # (one of the base map's own pieces: its name is the map's)
+                nodes.setdefault(target, ['base', m])
+            edges.append((('group', k), 'member', target))
+    return nodes, edges, names, findings
+
+
+def canonical(nodes, edges):
+    """Labels that tell the nodes apart by what each is and how it relates, the same whatever the order and the ids:
+    ({node: label}, the rows the layout's name is made of, None), or (None, None, the nodes no label tells apart).
+    Twins (alike in what they are and in every link, node for node) take one label and their count: either is the
+    other. The rest are told apart by refining each label by its neighbours' until nothing more splits; a layout whose
+    labels then all differ is named exactly, as each row lists a node's label with every link's."""
+    links = {n: [] for n in nodes}
+    for a, link, b in edges:
+        links[a].append((link, 'out', b))
+        links[b].append((link, 'in', a))
+    what = {n: _hash(nodes[n]) for n in nodes}
+    twins = {}
+    for n in sorted(nodes, key=repr):
+        twins.setdefault((what[n], tuple(sorted(repr(x) for x in links[n]))), []).append(n)
+    one = {n: alike[0] for alike in twins.values() for n in alike}
+    count = {alike[0]: len(alike) for alike in twins.values()}
+    near = {q: sorted({(link, way, one[m]) for link, way, m in links[q]}, key=repr) for q in count}
+    label = {q: _hash([what[q], count[q]]) for q in count}
+    kinds = len(set(label.values()))
+    for _ in range(len(count) + 1):
+        label = {q: _hash([label[q], sorted([link, way, label[m]] for link, way, m in near[q])]) for q in count}
+        if len(set(label.values())) == kinds:
+            break
+        kinds = len(set(label.values()))
+    if kinds < len(count):
+        same = {}
+        for q in sorted(count, key=repr): same.setdefault(label[q], []).append(q)
+        return None, None, [alike for alike in same.values() if len(alike) > 1]
+    rows = sorted([label[q], count[q], sorted([link, way, label[m]] for link, way, m in near[q])] for q in count)
+    return {n: label[one[n]] for n in nodes}, rows, None
+
+
+def relabelled(value, labels):
+    """`value` with every string that is an id or name the page allocates in its place by its node's label."""
+    if isinstance(value, str):
+        return '@' + labels[value] if value in labels else value
+    if isinstance(value, list):
+        return [relabelled(v, labels) for v in value]
+    if isinstance(value, dict):
+        return {k: relabelled(v, labels) for k, v in value.items()}
+    return value
+
+
+def layout_of(document):
+    """The layout's name, version 2: the pieces and how they relate (layout_graph), named the same whatever ids the
+    page allocates and in whatever order it lists things (canonical), with the rest of the document (its fields that
+    are not the project's name or view), where it names an allocated id, by that id's label. Two generations with the
+    same name laid out the same map; a layout whose pieces can't all be told apart has no name, and says why."""
+    nodes, edges, names, findings = layout_graph(document)
+    labels, rows, alike = canonical(nodes, edges)
+    if labels is None:
+        def said(node):
+            return game_scene.short(node[1]) if node[0] == 'added' else 'a %s' % node[0]
+        sets = '; '.join(', '.join(said(n) for n in a[:4]) + (' and %d more' % (len(a) - 4) if len(a) > 4 else '') for a in alike[:3])
+        return Layout(None, 'some pieces or groups stand alike in what they are and in every link, yet are not plain copies '
+                            'of one another (%s): which is which in another generation can\'t be proved' % sets, findings)
+    rest = relabelled({k: v for k, v in document.items() if k not in NOT_LAYOUT}, {name: labels[n] for name, n in names.items()})
+    return Layout(LAYOUT + _hash([rows, rest]), None, findings)
+
+
+def compare_layout(last, now):
+    """(sameAsLast: True, False or None, {version, result, reason}) of this generation's layout `now` (a Layout)
+    against the last generation's record `last` (map.json's `generated`, or {}): unknown, never the same, when either
+    has no name or the last one's is of another version."""
+    def unknown(reason):
+        return None, dict(version=LAYOUT_VERSION, result='unknown', reason=reason)
+    if now.digest is None:
+        return unknown(now.reason)
+    if not last:
+        return None, dict(version=LAYOUT_VERSION, result='first', reason=None)
+    before = last.get('layout')
+    if not isinstance(before, str) or not before:
+        return unknown('the last generation\'s layout has no name: %s' % (
+            last.get('layoutUnknown') or ('it did not finish' if last.get('complete') is False else 'none was kept')))
+    if not before.startswith(LAYOUT):
+        return unknown('the last generation\'s layout was named by an earlier map maker, which compared less: this one is '
+                       'named anew, and the next generation is compared with it')
+    same = before == now.digest
+    return same, dict(version=LAYOUT_VERSION, result='same' if same else 'different', reason=None)
 
 
 def run_script(ws, folder, script, seed, out, server):
@@ -326,28 +479,35 @@ def run_generation(ws, client, folder, owner, script, seed, python, result):
             raise
     final, data, final_sha = map_ownership.saved_file(ws, record['id'])
     run.keep_project(final, data)
-    digest = layout_digest(final)
-    same = digest == last.get('layout')
-    run.record.update(seed=seed, script=str(script), layout=digest, pastes=pasted, sources=made['sources'])
+    layout = layout_of(final)
+    same, comparison = compare_layout(last, layout)
+    run.record.update(seed=seed, script=str(script), layout=layout.digest, pastes=pasted, sources=made['sources'])
+    if layout.digest is None: run.record['layoutUnknown'] = layout.reason
     run.keep_json('tags.json', made['tags'])
     run.keep_json('boxes.json', made['boxes'])
     if made['intent']: run.keep_json('intent.json', made['intent'])
     run.save()
-    folder.write_record(seed=seed, generated=dict(revision=final.get('revision'), run=run.name, layout=digest, sha256=final_sha, complete=True))
+    generated = dict(revision=final.get('revision'), run=run.name, layout=layout.digest, sha256=final_sha, complete=True)
+    if layout.digest is None: generated['layoutUnknown'] = layout.reason
+    folder.write_record(seed=seed, generated=generated)
     result.revision = final.get('revision')
     for words in made.get('fallbacks') or []:
         result.note('other-map', 'a piece from another map than the one the generator preferred: %s' % words)
     for words in made.get('dropped') or []:
         result.warn('lighter-dropped', words)
+    for code, words in layout.findings:
+        result.warn(code, 'the saved project: %s' % words)
+    if comparison['result'] == 'unknown':
+        result.note('layout-unknown', 'whether this is the last generation\'s layout is not known: %s' % comparison['reason'])
     counts = {}
     for tag in made['tags'].values(): counts[tag] = counts.get(tag, 0) + 1
     result.data.update(added=len(final.get('added') or []), groups=len(final.get('groups') or []), pasted=pasted,
-                       layout=digest, sameAsLast=same if last.get('layout') else None, saved=saved.get('revision'),
+                       layout=layout.digest, sameAsLast=same, layoutComparison=comparison, saved=saved.get('revision'),
                        byTag=dict(sorted(counts.items(), key=lambda kv: -kv[1])[:40]))
     result.summary = '%d added pieces, %d groups%s%s.' % (
         len(final.get('added') or []), len(final.get('groups') or []),
         ', %d prefab(s) pasted' % len(pasted) if pasted else '',
-        '; the same layout as the last generation' if same and last.get('layout') else '')
+        '; the same layout as the last generation' if same else '; another layout than the last generation' if same is False else '')
     result.keep(run.folder / 'project.json', 'the saved project')
     result.next = 'mapmaker shots top %s, then mapmaker compile %s' % (key, key)
     return result
@@ -364,7 +524,10 @@ def add_commands(commands):
                       description='Run maps/<key>/generator.py (or the script named) with the editor\'s Python: its generate(ctx) '
                       'lays the map out on the cleared base. The document is saved on the workspace\'s server, the prefabs it '
                       'asked for are pasted by the page, and the saved project is read back and kept in a new run. The same '
-                      'base, seed and sources give the same layout. It never generates over work it did not make, and stops '
+                      'base, seed and sources give the same layout. The answer\'s sameAsLast says whether the layout is the '
+                      'last generation\'s, its pieces and how they relate (groups, their flags and break, partners, '
+                      'assemblies, buildings) whatever ids the page gave them; null with data.layoutComparison.reason where '
+                      'that can\'t be proved, and on a first generation. It never generates over work it did not make, and stops '
                       'before the script runs: on a map that is the user\'s too (fetched, published, a transfer pending: change '
                       'it by fetch, patch, diff and put), on a map whose records disagree, and on a saved project changed by '
                       'hand since the last generation, settings command or mapmaker new (or with an unsaved draft in the '

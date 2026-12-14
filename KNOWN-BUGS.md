@@ -68,14 +68,6 @@ line, and its finding in the [findings register](research/findings-register.md) 
   result is unknown, even if that retry reached the editor.
 - **Finding.** [Transfer review](changelog/entries/2026-12-14-mapmaker-review.md), two lost responses.
 
-### KB-86 · The generator can call different groups the same layout
-
-- **What happens.** Changing which pieces break together can still produce `sameAsLast`.
-- **Since.** Map maker generation, after 0.9.3.
-- **Workaround.** Diff the saved runs and check group membership and break settings explicitly.
-- **Cause.** The [layout digest](tools/mapmaking/map_generator.py) includes group sizes alone.
-- **Finding.** [Generator review](changelog/entries/2026-12-14-mapmaker-review.md), equal-sized groups.
-
 ### KB-76 · A battle on a tall grid can stop before the first turn
 
 - **What happens.** On one 86 × 80 × 21 site both Scout missions closed during startup. The landed

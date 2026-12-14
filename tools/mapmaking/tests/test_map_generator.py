@@ -6,6 +6,7 @@ generator run by nothing but `generate`. A map that is the user's, whose records
 by hand is never generated over (map_ownership.py): the script is not loaded and the projects folder keeps every byte,
 and a candidate of its own is generated beside it on asking. No game install is read."""
 import contextlib
+import copy
 import json
 from pathlib import Path
 import shutil
@@ -65,35 +66,159 @@ class Loading(unittest.TestCase):
         self.assertTrue(callable(module.generate))
 
 
-class LayoutDigest(unittest.TestCase):
-    def document(self, k=0, dx=0.0):
-        added = [dict(id='id-%d-%d' % (k, n), actor='TheWorld.PersistentLevel.Crate_copy%d' % (10 * k + n), prefab='copy%d:Car' % k,
-                      partner=None, recipe=dict(key='r%d' % k), **{'from': dict(package='URB_Spine', level='base', actor='Crate_1')},
-                      components=['C'], location=[96.0 * n + (dx if n == 1 else 0), 10.0, 0.0], rotation=[0, 16384 * n, 0])
-                 for n in range(3)]
-        return dict(id='p', name='Yard', revision=4 + k, savedAt='t%d' % k, created='c', nextSerial=30 + k, view=dict(camera=[k, 0, 0]),
-                    picture=dict(sha256=str(k) * 64), added=added,
-                    groups=[dict(id='g-%d' % k, locked=True, breakTogether=True, members=[{'added': added[0]['actor']}, {'added': added[1]['actor']}])],
-                    buildings=[dict(id='made-%d' % k, name='Shed', floors=[dict(boxes=[[0, 0, 0, 96, 96, 192]])]),
-                               dict(id='map:XComBuildingVolume_3', name='Hall', floors=[])],
-                    landingZones=[dict(id='a')])
+P = 'TheWorld.PersistentLevel.'
 
-    def test_the_same_layout_whatever_its_ids(self):
-        self.assertEqual(map_generator.layout_digest(self.document(0)), map_generator.layout_digest(self.document(1)))
+
+class LayoutName(unittest.TestCase):
+    """The layout's name (layout_of, version 2): the same whatever ids, copy serials and link serials a page paste gives
+    and in whatever order it lists things; another for any piece moved, any member swapped between groups of one size,
+    a break flag, a partner, a nested group, a building held or an assembly's links; none, with its reason, where pieces
+    can't be told apart; and a reference to nothing said (KB-86)."""
+
+    def document(self, k=0, dx=0.0, shuffle=False):
+        """A layout as a page paste leaves it, every id and serial of the paste's making taken from `k`: three crates,
+        a car (its body naming its glass, both sharing a link tag), a cover block; a group of two crates breaking
+        together, one of a crate and the block, and one marking a pasted prefab that holds the first, the car's body,
+        a building the paste made and a piece of the base map."""
+        n = iter(range(100))
+
+        def piece(name, x, link=None, partner=None, **more):
+            return dict(id='id-%d-%d' % (k, next(n)), actor='%s%s_copy%d' % (P, name, 10 * k + len(more) + int(x)),
+                        prefab=link, partner=partner, components=['C'], location=[x, 10.0, 0.0], rotation=[0, 0, 0],
+                        **{'from': dict(package='URB_Spine', level='base', actor=P + name)}, **more)
+        crates = [piece('Crate_1', 96.0 * c + (dx if c == 1 else 0), recipe=dict(key='crate', name='CrateA')) for c in range(3)]
+        glass = piece('Glass_2', 501.0, link='copy%d:Car' % k)
+        body = piece('Body_1', 500.0, link='copy%d:Car' % k, partner=glass['actor'])
+        block = dict(id='id-%d-b' % k, actor='%sCoverBlock_copy%d' % (P, 77 + k), template=dict(kind='cover', version=2),
+                     cover=dict(type='low', size=[96, 96], heights=[-12, 84]), location=[192.0, 10.0, 0.0], rotation=[0, 0, 0])
+        added = crates + [glass, body, block]
+        shed = dict(id='made-%d' % k, name='Shed', kind='building', floors=[dict(boxes=[[0, 0, 0, 96, 96, 192]])])
+        groups = [dict(id='g-%d-1' % k, locked=True, breakTogether=True, members=[{'added': crates[0]['actor']}, {'added': crates[1]['actor']}]),
+                  dict(id='g-%d-2' % k, locked=True, breakTogether=True, members=[{'added': crates[2]['actor']}, {'added': block['actor']}])]
+        groups.append(dict(id='g-%d-3' % k, locked=True, breakTogether=False, prefab=dict(id='pf', name='Shed', revision=3),
+                           members=[{'group': groups[0]['id']}, {'added': body['actor']}, {'building': shed['id']},
+                                    dict(package='URB_Spine', level='base', actor=P + 'Fence_4')]))
+        document = dict(id='p%d' % k, name='Yard', revision=4 + k, savedAt='t%d' % k, created='c', nextSerial=30 + k,
+                        view=dict(camera=[k, 0, 0]), picture=dict(sha256=str(k) * 64), added=added, groups=groups,
+                        buildings=[shed, dict(id='map:XComBuildingVolume_3', name='Hall', replaces=dict(package='URB_Spine', level='base',
+                                                                                                        actor=P + 'XComBuildingVolume_3'),
+                                              floors=[dict(boxes=[[0, 0, 0, 96, 96, 192]], volumes=['V'])])],
+                        landingZones=[dict(id='a')], diagonalCover=dict(marks=[dict(tile=[1, 1], by=block['actor'])]))
+        if shuffle:
+            for key in ('added', 'groups', 'buildings'):
+                document[key].reverse()
+            for g in document['groups']:
+                g['members'].reverse()
+        return document
+
+    def name(self, document):
+        layout = map_generator.layout_of(document)
+        self.assertIsNotNone(layout.digest, layout.reason)
+        return layout.digest
+
+    def actors(self, document):
+        return {r['actor'].split('.')[-1].split('_copy')[0]: r['actor'] for r in document['added']}
+
+    def test_the_same_layout_whatever_ids_serials_and_order(self):
+        first = map_generator.layout_of(self.document(0))
+        self.assertTrue(first.digest.startswith('layout/2:'), first.digest)
+        self.assertEqual(first.findings, [])
+        self.assertEqual(self.name(self.document(1, shuffle=True)), first.digest)
+        self.assertEqual(self.name(self.document(7)), first.digest)
 
     def test_a_piece_moved_by_any_amount_is_another_layout(self):
-        same = map_generator.layout_digest(self.document(0))
+        same = self.name(self.document(0))
         for dx in (0.001, -0.5, 96):
-            self.assertNotEqual(map_generator.layout_digest(self.document(0, dx=dx)), same, dx)
+            self.assertNotEqual(self.name(self.document(0, dx=dx)), same, dx)
         moved = self.document(0)
         moved['buildings'][1]['id'] = 'map:XComBuildingVolume_4'      # a building of the map keeps its own id
-        self.assertNotEqual(map_generator.layout_digest(moved), same)
-        regrouped = self.document(0)
-        regrouped['groups'][0]['members'].append({'added': regrouped['added'][2]['actor']})
-        self.assertNotEqual(map_generator.layout_digest(regrouped), same)
+        self.assertNotEqual(self.name(moved), same)
         zones = self.document(0)
         zones['landingZones'] = []
-        self.assertNotEqual(map_generator.layout_digest(zones), same)
+        self.assertNotEqual(self.name(zones), same)
+        recipe = self.document(0)
+        recipe['added'][0]['recipe'] = dict(key='crate-b', name='CrateA')
+        self.assertNotEqual(self.name(recipe), same)
+        marked = self.document(0)                   # (the rest names a piece by its label: another piece is another layout)
+        marked['diagonalCover']['marks'][0]['by'] = marked['added'][0]['actor']
+        self.assertNotEqual(self.name(marked), same)
+
+    def test_each_relationship_changed_alone_is_another_layout(self):
+        same = self.name(self.document(0))
+        changes = {}
+
+        def change(what, edit):
+            doc = self.document(0)
+            edit(doc, self.actors(doc), doc['groups'])
+            changes[what] = self.name(doc)
+
+        # members swapped between the two groups of two (the review's case: the sizes stay)
+        change('swap', lambda d, a, g: (g[0]['members'].__setitem__(1, {'added': d['added'][2]['actor']}),
+                                         g[1]['members'].__setitem__(0, {'added': d['added'][1]['actor']})))
+        change('break flag', lambda d, a, g: g[0].__setitem__('breakTogether', False))
+        change('locked', lambda d, a, g: g[1].__setitem__('locked', False))
+        change('prefab mark', lambda d, a, g: g[2]['prefab'].__setitem__('revision', 4))
+        change('partner', lambda d, a, g: [r.__setitem__('partner', d['added'][0]['actor']) for r in d['added'] if r['actor'] == a['Body_1']])
+        change('no partner', lambda d, a, g: [r.__setitem__('partner', None) for r in d['added'] if r['actor'] == a['Body_1']])
+        change('nested', lambda d, a, g: g[2]['members'].__setitem__(0, {'group': g[1]['id']}))
+        change('building held', lambda d, a, g: g[2]['members'].pop(2))
+        change('assembly', lambda d, a, g: [r.__setitem__('prefab', 'copy99:Car') for r in d['added'] if r['actor'] == a['Glass_2']])
+        change('assembly tag', lambda d, a, g: [r.__setitem__('prefab', r['prefab'].replace('Car', 'Van')) for r in d['added'] if r.get('prefab')])
+        change('base member', lambda d, a, g: g[2]['members'][3].__setitem__('actor', P + 'Fence_5'))
+        for what, name in changes.items():
+            self.assertNotEqual(name, same, what)
+        self.assertEqual(len(set(changes.values())), len(changes))
+
+    def test_duplicates_told_apart_by_their_links_or_said_unknown(self):
+        def twins(k, grouped):
+            doc = self.document(k)
+            extra = [dict(copy.deepcopy(doc['added'][0]), id='dup-%d-%d' % (k, c), actor='%sCrate_1_copy%d' % (P, 900 + 10 * k + c),
+                          location=[700.0, 10.0, 0.0]) for c in range(2)]
+            doc['added'] += extra
+            if grouped:     # (both in one group: still plain copies of one another)
+                doc['groups'].append(dict(id='g-%d-9' % k, locked=True, breakTogether=True, members=[{'added': e['actor']} for e in extra]))
+            return doc, extra
+        for grouped in (False, True):
+            self.assertEqual(self.name(twins(0, grouped)[0]), self.name(twins(1, grouped)[0]), grouped)
+            self.assertNotEqual(self.name(twins(0, grouped)[0]), self.name(self.document(0)), grouped)
+        # alike, each with a cover block of its own alike too, in groups of their own alike: which is which is not proved
+        doc, extra = twins(0, False)
+        for c, e in enumerate(extra):
+            block = dict(copy.deepcopy(doc['added'][5]), id='blk-%d' % c, actor='%sCoverBlock_copy%d' % (P, 950 + c), location=[700.0, 10.0, 0.0])
+            doc['added'].append(block)
+            doc['groups'].append(dict(id='pair-%d' % c, locked=True, breakTogether=True, members=[{'added': e['actor']}, {'added': block['actor']}]))
+        layout = map_generator.layout_of(doc)
+        self.assertIsNone(layout.digest)
+        self.assertIn('Crate_1_copy900', layout.reason)
+        self.assertIn('can\'t be proved', layout.reason)
+
+    def test_a_reference_to_nothing_is_a_finding(self):
+        doc = self.document(0)
+        doc['groups'][0]['members'].append({'added': P + 'Gone_copy5'})
+        doc['groups'][1]['members'].append({'group': 'no-such-group'})
+        for r in doc['added']:
+            if r.get('prefab'): r['partner'] = P + 'Lost_copy6'
+        layout = map_generator.layout_of(doc)
+        self.assertIsNotNone(layout.digest)
+        self.assertEqual([code for code, _ in layout.findings], ['broken-reference'] * 4)
+        words = ' '.join(w for _, w in layout.findings)
+        for said in ('Gone_copy5', 'a group the project does not have', 'Lost_copy6'):
+            self.assertIn(said, words)
+
+    def test_compared_only_with_a_name_of_its_own_version(self):
+        now = map_generator.layout_of(self.document(0))
+        other = map_generator.layout_of(self.document(0, dx=1))
+        compare = map_generator.compare_layout
+        self.assertEqual(compare({}, now), (None, dict(version=2, result='first', reason=None)))
+        self.assertEqual(compare(dict(layout=now.digest), now), (True, dict(version=2, result='same', reason=None)))
+        self.assertEqual(compare(dict(layout=other.digest), now), (False, dict(version=2, result='different', reason=None)))
+        for last, said in ((dict(layout='0' * 64), 'earlier map maker'), (dict(layout=None, complete=False), 'did not finish'),
+                           (dict(layout=None, layoutUnknown='some pieces stand alike'), 'some pieces stand alike')):
+            same, comparison = compare(last, now)
+            self.assertEqual((same, comparison['result']), (None, 'unknown'), last)
+            self.assertIn(said, comparison['reason'])
+        unnamed = map_generator.Layout(None, 'two crates alike')
+        self.assertEqual(compare(dict(layout=now.digest), unnamed), (None, dict(version=2, result='unknown', reason='two crates alike')))
 
 
 class ChildProcess(fx.Computer):
@@ -176,6 +301,20 @@ class Generate(fx.Computer):
                                                                  sha256=run.record['project']['sha256']))
         saved = self.store.load(self.base['id'])
         self.assertEqual((len(saved['added']), len(saved['groups']), saved['created']), (5, 1, self.base['created']))
+
+    def test_a_layout_named_by_an_earlier_version_is_compared_with_none(self):
+        first = self.generate()
+        self.assertEqual(first.data['layoutComparison'], dict(version=2, result='first', reason=None))
+        record = self.folder.record()
+        self.folder.write_record(generated=dict(record['generated'], layout='0' * 64))      # (as an earlier map maker named it)
+        again = self.generate()
+        self.assertEqual((again.data['sameAsLast'], again.data['layoutComparison']['result']), (None, 'unknown'))
+        self.assertIn('earlier map maker', again.data['layoutComparison']['reason'])
+        self.assertIn('layout-unknown', [f['code'] for f in again.findings])
+        self.assertNotIn('the same layout', again.summary)
+        third = self.generate()
+        self.assertEqual((third.data['sameAsLast'], third.data['layoutComparison']['result']), (True, 'same'))
+        self.assertEqual(third.data['layout'], first.data['layout'])
 
     def test_a_piece_from_another_map_than_the_one_preferred_is_said(self):
         write(self.folder.generator, 'def generate(ctx):\n    ctx.doc.at_tile(ctx.sources.name("CrateA", prefer="URB_Nowhere"), 1, 1)\n'
