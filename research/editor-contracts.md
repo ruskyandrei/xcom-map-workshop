@@ -1511,7 +1511,12 @@ them is seen as a change to it.
   store reads a file put there as any of its own: `PrefabStore` lists, loads and pastes it), and refuses to write over
   a prefab of that id or name there. A prefab's `donors` (`{package, sha256}`) name the files its pieces come from,
   which the map maker matches against the workspace's piece library (`library/index.json`'s `donors`) and the game's
-  files ([project_needs.py](../tools/mapmaking/project_needs.py)).
+  files ([project_needs.py](../tools/mapmaking/project_needs.py)). A fetched project's needs are read the same way:
+  its base map from `source` (`map`, `sha256`), matched against the workspace's cache by the export's folder digest
+  and `scene.json`'s `source.sha256` (`compiler.find_export`); the maps its records take pieces from, from every
+  `from` and `donor` `{package}` and its sun's `dome.map`; their hashes from the `donors` of the prefabs its groups'
+  `prefab` labels name, read by `GET /prefabs/<id>/prefab.json`. A map is present only when what the workspace read
+  of it and the file a build reads (the game's, or the workspace's imported map's) are both the file named.
 - **The page's address of a project** is `/?map=<map>&project=<id>` on the server that keeps it: the headless page
   opens projects by it, and `mapmaker open <key>` gives it to the user as the way back to a draft
   ([workspace_server.py](../tools/mapmaking/workspace_server.py) `project_address`).

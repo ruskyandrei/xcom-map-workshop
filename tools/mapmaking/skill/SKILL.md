@@ -162,7 +162,8 @@ def generate(ctx):
 A project the user has opened, edited or made is theirs. Never run a generator over it: `mapmaker generate` refuses
 a fetched or published key, and one with a transfer under way, before the generator runs. Fetch it by its key
 (`mapmaker fetch --from-key <key> --editor`), or one the workspace does not hold yet by its id
-(`mapmaker projects --editor` lists them), change a copy with `mapmaker patch ...`, compile it, read the whole difference
+(`mapmaker projects --editor` lists them), make what its answer says it needs (`mapmaker prepare <map>`), change a
+copy with `mapmaker patch ...`, compile it, read the whole difference
 (`mapmaker diff <key>@baseline <key>`), and put it back with `mapmaker put <key> --editor --apply` on their word. It stops if they saved in
 between: fetch again. All of it is in [published-projects.md](references/published-projects.md).
 

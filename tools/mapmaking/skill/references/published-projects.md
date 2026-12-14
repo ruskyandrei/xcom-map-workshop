@@ -18,6 +18,13 @@ and nothing is written to their editor without their word.
   workspace does not hold yet is named by its id: `mapmaker projects --editor <url>` lists the editor's projects (id,
   exact name, base map, revision, unsaved changes, the key here), and `mapmaker fetch <id> --editor <url> --key <key>`
   takes one into the folder you name. A key is never given where a project is asked for.
+- **A fetch says what the project needs** of the maps it is made of: its base map, and every map its pieces come
+  from (the hashes the prefabs it pasted name, read from the user's library). Each is matched by its SHA-256 against
+  this workspace: present; missing, with the step that makes it (`mapmaker prepare <map>` for a base the game has,
+  `mapmaker prepare` for the piece library), which the answer's next step lists first; changed (another file: the
+  game's base map or a donor changed since the project took its pieces, which no step here undoes); or unavailable
+  (no one supplies it). Compile, build and the checks need the base present, and a donor not present leaves its
+  pieces out of the build: report a changed or unavailable map to the user, never work round it.
 - **The time of day and the background sound** of a fetched project are set as on any map
   (`mapmaker settings time <key> <hours>`, `mapmaker settings sound <key> <words>`): they change the working copy
   alone, keep the save in a run, and go back with the rest by diff and put.

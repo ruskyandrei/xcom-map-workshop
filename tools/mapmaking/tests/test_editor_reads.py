@@ -295,6 +295,67 @@ class UsersLibrary(pf.Steps, pf.TwoEditors):
             row = next(r for r in answer['data']['needs'] if r['package'] == same)
             self.assertEqual((row['state'], row['next']), (state, step))
 
+    # ---- what a fetched project needs ------------------------------------------------------------------------------------
+    def users_project(self, name, **changes):
+        """A project the user made in the editor (never in a workspace): patch_fixtures' project with `changes` over it,
+        under the map names the editor offers its name. Its id."""
+        project_id = str(uuid.uuid4())
+        source = changes.get('source') or pf.SOURCE
+        output = self.editor.post('/projects/output-names', dict(name=name, map=source['map'], target=None))['output']
+        self.save_new(self.editor, pf.project(project_id, name, output=output, **changes))
+        return project_id
+
+    def test_a_fetch_lists_what_the_project_needs(self):
+        tag = uuid.uuid4().hex[:6]
+        base, donor, changed, gone = ('URB_Base_%s' % tag, 'URB_Donor_%s' % tag, 'URB_Changed_%s' % tag, 'URB_Gone_%s' % tag)
+        base_sha = self.game_map(base, b'the base ' + tag.encode())
+        self.game_map(donor, b'a donor ' + tag.encode())
+        self.game_map(changed, b'the game\'s file now ' + tag.encode())
+        kit = self.users_prefab('Kit %s' % tag, {changed: sha(b'the file the kit was saved from')})
+
+        def copied(serial, package, actor):
+            return dict(pf.piece(serial, actor, [96 * serial, 192, 0]), **{'from': dict(package=package, level='base', actor=P + actor)})
+        added = [copied(1, base, 'XComDestructibleActor_20'), copied(2, donor, 'Crate_1'), copied(3, changed, 'Crate_2'),
+                 copied(4, gone, 'Crate_3')]
+        groups = [dict(id=str(uuid.uuid4()), locked=True, breakTogether=False,
+                       members=[dict(added=added[2]['actor']), dict(added=added[3]['actor'])],
+                       prefab=dict(id=kit['id'], name=kit['name'], revision=kit['revision']))]
+        project_id = self.users_project('Needs %s' % tag, source=dict(pf.SOURCE, map=base, package=base + '.upk', sha256=base_sha),
+                                        added=added, groups=groups, nextSerial=4)
+        ws, before = self.fresh(), self.stores()
+        code, answer = self.run_in(ws, 'fetch', project_id, '--editor', self.editor_url, '--key', 'needs')
+        self.assertEqual(code, 0, answer)
+        rows = {r['package']: r for r in answer['data']['needs']}
+        self.assertEqual(list(rows), [base, changed, donor, gone])
+        self.assertEqual((rows[base]['role'], rows[base]['state'], rows[base]['next'], rows[base]['origin']),
+                         ('base', 'missing', 'mapmaker prepare %s' % base, 'game'))
+        self.assertEqual((rows[donor]['role'], rows[donor]['state'], rows[donor]['next']), ('donor', 'missing', 'mapmaker prepare'))
+        self.assertEqual((rows[changed]['state'], rows[changed]['next'], rows[changed]['prefabs']), ('changed', None, [kit['name']]))
+        self.assertIn('a changed donor', rows[changed]['why'])
+        self.assertEqual((rows[gone]['state'], rows[gone]['next'], rows[gone]['have']), ('unavailable', None, None))
+        self.assertTrue(answer['next'].startswith('make what it needs first: mapmaker prepare %s; mapmaker prepare; then change it'
+                                                  % base), answer['next'])
+        self.assertIn('needs 4 map(s): 2 missing, 1 changed, 1 unavailable', answer['summary'])
+        self.assertEqual(self.stores(), before)
+        # its base prepared (an export of the project's file in the cache): present, said again on a fetch by its key
+        sf.write_scene(ws.cache, sf.scene_data(name=base, sha=base_sha))
+        code, answer = self.run_in(ws, 'fetch', '--from-key', 'needs', '--editor', self.editor_url)
+        self.assertEqual(code, 0, answer)
+        row = next(r for r in answer['data']['needs'] if r['package'] == base)
+        self.assertEqual((row['state'], row['have']), ('present', base_sha))
+        # the game's file of the base changed since: the export compiles, a build would read another file
+        self.game_map(base, b'the base, patched since ' + tag.encode())
+        code, answer = self.run_in(ws, 'fetch', '--from-key', 'needs', '--editor', self.editor_url)
+        row = next(r for r in answer['data']['needs'] if r['package'] == base)
+        self.assertEqual((row['state'], row['next']), ('changed', None))
+        self.assertIn('the base map changed', row['why'])
+        # a prefab the project pasted that the user's library no longer has is said; its pieces keep their maps
+        self.files_of(self.user_ws, kit['id'])[0].unlink()
+        code, answer = self.run_in(ws, 'fetch', '--from-key', 'needs', '--editor', self.editor_url)
+        self.assertIn('prefab-gone', self.codes(answer))
+        row = next(r for r in answer['data']['needs'] if r['package'] == changed)
+        self.assertEqual((row['state'], row['prefabs']), ('missing', []))
+
     # ---- a generator pastes a fetched prefab -----------------------------------------------------------------------------
     def test_a_generator_pastes_a_fetched_prefab(self):
         tag = uuid.uuid4().hex[:6]

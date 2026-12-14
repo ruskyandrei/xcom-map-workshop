@@ -936,7 +936,7 @@ def run_fetch(args, result):
         else:
             result.summary = 'The baseline is current (revision %s)%s.' % (document.get('revision'), '' if untouched else
                                                                          '; the working copy holds changes made here since')
-        return _fetched(result, folder, key, version)
+        return _fetched(result, folder, key, version, _needs(ws, client, document, result))
     if before is not None:
         moved = patch_ops.diff(before[0], document)
         result.note('moved', 'the editor\'s project moved from revision %s to %s: %s' % (before[0].get('revision'), document.get('revision'),
@@ -952,9 +952,10 @@ def run_fetch(args, result):
         _note_copy(ws, folder, document, project_id, client)
         result.summary = ('Fetched %r, revision %s, as maps/%s: a baseline and a working copy in the workspace.'
                           % (document.get('name'), document.get('revision'), key))
-        return _fetched(result, folder, key, version)
+        return _fetched(result, folder, key, version, _needs(ws, client, document, result))
     result.summary = ('The baseline is now revision %s; the working copy holds changes made here on revision %s and is kept.'
                       % (document.get('revision'), (record.get('copy') or {}).get('base')))
+    _needs(ws, client, document, result)
     return result.stop(CONFLICT, result.summary + ' The user\'s edits are carried onto it by patch carry-edits.',
                        next='mapmaker patch carry-edits %s, then mapmaker diff %s@baseline %s' % (key, key, key), code='copy-changed')
 
@@ -966,12 +967,21 @@ def _note_copy(ws, folder, document, project_id, client):
                         copy=dict(sha256=placed.sha256, base=document.get('revision'), at=now()), publishing=None)
 
 
-def _fetched(result, folder, key, version):
+def _needs(ws, client, document, result):
+    """What the saved project needs of the maps it is made of, said in the fetch's answer (editor_reads.py, read only):
+    the steps that make what the workspace lacks."""
+    import editor_reads
+    return editor_reads.needs_after_fetch(ws, client, document, result)
+
+
+def _fetched(result, folder, key, version, nexts=()):
     if version != SCHEMA_VERSION:
         result.warn('older-schema', 'the project is of schema %s; the editor writes %d: the page saves it anew in the workspace '
                     'before it is changed' % (version, SCHEMA_VERSION))
         result.next = result.next or 'mapmaker upgrade %s' % key
     result.next = result.next or 'change it (mapmaker patch ... %s), then mapmaker diff %s@baseline %s' % (key, key, key)
+    if nexts:
+        result.next = 'make what it needs first: %s; then %s' % ('; '.join(nexts), result.next)
     return result
 
 
@@ -1959,7 +1969,10 @@ def add_commands(commands):
         'the user saved in the editor, the older baseline is kept under its revision, and a working copy changed here is '
         'kept: patch carry-edits then brings the user\'s edits onto it. A project is named by its id or its exact name '
         '(mapmaker projects lists them); a map of the workspace is fetched again with --from-key <key>, which takes the '
-        'project id and the editor the map is tied to and never looks a project up by name.'))
+        'project id and the editor the map is tied to and never looks a project up by name. The answer lists what the saved '
+        'project needs of the maps it is made of (its base map, and every map its pieces come from, by the hashes the '
+        'prefabs it pasted name in the user\'s library), each matched by its SHA-256 against this workspace: present, '
+        'missing (with the step that makes it), changed (another file: a changed base map or donor) or unavailable.'))
     which = p.add_mutually_exclusive_group()
     which.add_argument('project', nargs='?', help='the project\'s id, or its name exactly as the editor\'s project list shows it')
     which.add_argument('--from-key', metavar='<key>', help='a map of this workspace: its own project, from the editor it was '

@@ -4,7 +4,9 @@ against the workspace's own stores.
 
     mapmaker prefab list --editor [<url>]             the user's prefab library, read only
     mapmaker prefab fetch <prefab> --editor [<url>]   one of its prefabs copied into the workspace's library
-    mapmaker fetch ...                                its answer lists the saved project's needs (needs_after_fetch)
+    mapmaker fetch ...                                its answer lists the saved project's needs (needs_after_fetch):
+                                                      its base map and every map its pieces come from, the hashes the
+                                                      prefabs it pasted name read from the user's library
 
 Every request these send to the user's editor is a read (GET): its prefab list, a prefab, its preview, whether a page
 keeps unsaved changes of it. What they write is the workspace's own: a fetched prefab goes into the workspace's prefab
@@ -122,6 +124,40 @@ def needs(ws, client, document, url, prefabs=()):
     rows = project_needs.requirements(document, prefabs)
     seen = observe(ws, rows, client)
     return [project_needs.judge(row, seen[row['package'].casefold()], editor_arg(url)) for row in rows]
+
+
+def pasted_prefabs(client, document, result):
+    """The documents of the prefabs the project's groups name as pasted (their `prefab` label), as the user's library
+    holds them now; one it no longer has is said, the project's pieces of it then matched by their maps alone."""
+    out, seen = [], set()
+    for group in document.get('groups') or []:
+        label = group.get('prefab') if isinstance(group, dict) else None
+        if not isinstance(label, dict) or not isinstance(label.get('id'), str) or label['id'] in seen or not ID.fullmatch(label['id']):
+            continue
+        seen.add(label['id'])
+        try:
+            out.append(client.get('/prefabs/%s/prefab.json' % _q(label['id'])))
+        except EditorError as error:
+            if not error.missing: raise
+            result.note('prefab-gone', 'the user\'s library no longer has the prefab %r (%s) the project pasted: the project\'s '
+                        'pieces of it are matched by their maps alone' % (label.get('name'), label['id']))
+    return out
+
+
+def needs_after_fetch(ws, client, document, result):
+    """A fetch's answer given what the saved project needs (data.needs, a finding each, the summary's last words).
+    Gives the next steps that make what is missing, in order. What could not be worked out is said, and none of it
+    is taken as there."""
+    try:
+        judged = needs(ws, client, document, client.base, pasted_prefabs(client, document, result))
+    except (EditorError, OSError, ValueError) as error:
+        result.data['needs'] = None
+        result.warn('needs-unknown', 'what the project needs of the maps it is made of could not be worked out (%s): none '
+                    'of it is taken as present here' % getattr(error, 'message', error))
+        return []
+    words, nexts = report_needs(result, judged, 'The project')
+    result.summary = ('%s %s' % (result.summary or '', words)).strip()
+    return nexts
 
 
 def report_needs(result, judged, what):
