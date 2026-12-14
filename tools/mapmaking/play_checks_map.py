@@ -20,8 +20,11 @@ ctx.intent(...) beside the run (intent.json). Tiles are [i, j, level] in the bui
      "doors": [{"name": "shed door", "a": [30, 14, 0], "b": [30, 15, 0]}],
          a link from a to b and one back; a missing link is said apart from drawn geometry standing in a soldier's way
          across the opening (which does not stop him, and is to judge)
-     "routes": [{"name": "landing to the shed", "from": <place>, "to": <place>, "oneWay": false}],
-         a way from a tile of `from` to a tile of `to`, and back unless oneWay; across levels; its moves are given
+     "routes": [{"name": "landing to the shed", "from": <place>, "to": <place>, "via": [<place>, ...], "oneWay": false}],
+         a way from a tile of `from` to a tile of `to`, and back unless oneWay; across levels. `via`: places it
+         passes in turn, which is how two routes between the same ends are told apart (one through the building,
+         one round it): each stretch is the shortest way. Its moves are given, and how many of its tiles have full
+         cover, low cover or none; the answer's data (coverage.routes.ways) lists each way's tiles
      "sight": [{"name": "...", "from": [i, j, l], "to": [i, j, l], "sees": true, "eye": "standing"}],
          a line from one tile's eye to the other's, at the floors' own heights ("standing" 99 over the floor,
          "crouching" 52, the cover rule's sweep, which low cover stands across), against what blocks sight
@@ -297,6 +300,8 @@ def entry_problem(kind, e):
     elif kind == 'routes':
         if 'from' not in e or 'to' not in e:
             return 'a route needs from and to'
+        if 'via' in e and not isinstance(e['via'], list):
+            return 'a route\'s via is a list of places, in the order they are passed'
     elif kind == 'sight':
         if not (is_tile(e.get('from')) and is_tile(e.get('to')) and isinstance(e.get('sees'), bool)):
             return 'a sight pair needs from and to as [i, j, level] and sees (true or false)'
@@ -362,6 +367,34 @@ def way_words(play, reached, tile):
             kinds[play_checks.LINK_NAMES.get(k, str(k))] += 1
         t = prev
     return steps, kinds
+
+
+def way_tiles(reached, tile):
+    """The tiles of the way to `tile`, from its start: [(i, j, level), ...]."""
+    out, t = [], tuple(tile)
+    while t is not None and t in reached:
+        out.append(t)
+        t = reached[t][0]
+    return out[::-1]
+
+
+def trace(play, stops):
+    """A way through `stops` ([(tiles, words), ...]) in turn, each stretch the shortest from where the last one
+    ended: (its tiles, the kinds of its links other than plain steps, None), or (None, None, (from words, to words,
+    the reached tile nearest the stop not reached and how far from it it is))."""
+    tiles, kinds = [], collections.Counter()
+    at, said = stops[0]
+    for goal, words in stops[1:]:
+        out = play.walk(at)
+        got = [t for t in goal if t in out]
+        if not got:
+            return None, None, (said, words, nearest(out, goal))
+        steps, more, end = min((way_words(play, out, t) + (t,) for t in got), key=lambda s: s[0])
+        stretch = way_tiles(out, end)
+        tiles += stretch if not tiles else stretch[1:]
+        kinds.update(more)
+        at, said = [end], words
+    return tiles, kinds, None
 
 
 def nearest(reached, targets):
@@ -433,39 +466,56 @@ def check_doors(result, play, doors):
     return dict(declared=len(doors), drawn=play.drawn() is not None)
 
 
-def check_routes(result, play, places, routes):
+COVER_WORDS = (('H', 'full cover'), ('l', 'low cover'), ('.', 'no cover'))
+
+
+def check_routes(result, play, places, routes, cover=None):
+    """Each route's way there, and back unless one way, through its `via` places in turn. `cover`: a function giving
+    a floor tile's cover by the game's rule ('H', 'l' or '.'; cover_checks.tile_cover), counted along each way."""
     if not routes:
         return dict(declared=0)
-    checked = 0
+    checked, ways = 0, []
     for n, route in enumerate(routes):
         name = name_of('routes', route, n)
         try:
-            a, wa = places.tiles(route['from'])
-            b, wb = places.tiles(route['to'])
+            stops = [places.tiles(p) for p in [route['from']] + list(route.get('via') or []) + [route['to']]]
         except ValueError as error:
             result.skip('route-place', '%s: %s' % (name, error))
             continue
-        lost = [t for t in a + b if t not in play.stops]
-        a, b = [t for t in a if t in play.stops], [t for t in b if t in play.stops]
-        if not a or not b:
-            result.error('route-empty', '%s: %s has no tile a soldier can stand on%s' % (
-                name, wa if not a else wb, ' (%s: %s)' % (', '.join(str(list(t)) for t in lost[:4]), 'no floor, filled or not a '
-                                                           'valid destination') if lost else ''), list(lost[0]) if lost else None)
+        empty = False
+        for k, (tiles, words) in enumerate(stops):
+            lost = [t for t in tiles if t not in play.stops]
+            stops[k] = ([t for t in tiles if t in play.stops], words)
+            if not stops[k][0]:
+                result.error('route-empty', '%s: %s has no tile a soldier can stand on%s' % (
+                    name, words, ' (%s: %s)' % (', '.join(str(list(t)) for t in lost[:4]), 'no floor, filled or not a '
+                                                'valid destination') if lost else ''), list(lost[0]) if lost else None)
+                empty = True
+                break
+        if empty:
             continue
         checked += 1
-        legs = [(a, b, wa, wb)] + ([] if route.get('oneWay') else [(b, a, wb, wa)])
-        for x, y, wx, wy in legs:
-            out = play.walk(x)
-            got = [t for t in y if t in out]
-            if not got:
-                near = nearest(out, y)
+        for back, order in ((False, stops),) + (() if route.get('oneWay') else ((True, stops[::-1]),)):
+            tiles, kinds, short = trace(play, order)
+            passing = ' by way of %s' % ', '.join(words for _, words in order[1:-1]) if len(order) > 2 else ''
+            if tiles is None:
+                wx, wy, near = short
                 result.error('route-none', '%s: no way from %s to %s%s' % (
-                    name, wx, wy, '; it gets as far as %s, %d tiles short' % (list(near[0]), near[1]) if near else ''), list(y[0]))
+                    name, wx, wy, '; it gets as far as %s, %d tiles short' % (list(near[0]), near[1]) if near else ''),
+                    list(next(t for t, w in order if w == wy)[0]))
                 continue
-            steps, kinds = min((way_words(play, out, t) for t in got), key=lambda s: s[0])
-            result.note('route', '%s: from %s to %s in %d moves%s' % (
-                name, wx, wy, steps, ', by %s' % ', '.join('%s x%d' % kv for kv in sorted(kinds.items())) if kinds else ''))
-    return dict(declared=len(routes), checked=checked)
+            way = dict(name=name, back=back, moves=len(tiles) - 1, tiles=[list(t) for t in tiles])
+            counted = ''
+            if cover is not None:
+                marks = collections.Counter(cover(t) for t in tiles)
+                way['cover'] = {words: marks.get(mark, 0) for mark, words in COVER_WORDS}
+                counted = '; its %d tiles: %s' % (len(tiles), ', '.join('%d %s' % (marks.get(mark, 0), words)
+                                                                       for mark, words in COVER_WORDS))
+            ways.append(way)
+            result.note('route', '%s: from %s to %s%s in %d moves%s%s' % (
+                name, order[0][1], order[-1][1], passing, len(tiles) - 1,
+                ', by %s' % ', '.join('%s x%d' % kv for kv in sorted(kinds.items())) if kinds else '', counted))
+    return dict(declared=len(routes), checked=checked, ways=ways)
 
 
 def eye(play, t, height):
@@ -527,9 +577,9 @@ def check_clearances(result, play, clearances):
     return dict(declared=len(clearances), drawn=play.drawn() is not None)
 
 
-def check_play(result, play, document, scene, intent=None):
+def check_play(result, play, document, scene, intent=None, cover=None):
     """The landing's check and each assertion of the intent; coverage in result.data['coverage']. A part that fails to
-    run is an error of its own."""
+    run is an error of its own. `cover`: a tile's cover by the game's rule (check_routes counts it along each way)."""
     coverage = result.data.setdefault('coverage', {})
     assertions, start, bad, unknown = read_intent(intent if intent is not None else {})
     if intent is None:
@@ -543,7 +593,7 @@ def check_play(result, play, document, scene, intent=None):
     parts = (('landing', lambda: check_landing(result, play, document, scene)),
              ('rooms', lambda: check_rooms(result, play, places, assertions.get('rooms') or [], start)),
              ('doors', lambda: check_doors(result, play, assertions.get('doors') or [])),
-             ('routes', lambda: check_routes(result, play, places, assertions.get('routes') or [])),
+             ('routes', lambda: check_routes(result, play, places, assertions.get('routes') or [], cover)),
              ('sight', lambda: check_sight(result, play, assertions.get('sight') or [])),
              ('clearances', lambda: check_clearances(result, play, assertions.get('clearances') or [])))
     for part, run in parts:
@@ -590,7 +640,8 @@ def run_check_play(args):
         progress('reading the build\'s drawn geometry')
         return geometry.read_scene(built.p)
     play = PlayMap(tile_links.Map(built.p), built.world, built.p, drawn, names)
-    c = check_play(result, play, run.document, run.scene, intent)
+    view = built.view()
+    c = check_play(result, play, run.document, run.scene, intent, cover=lambda tile: cover_checks.tile_cover(built, view, tile))
     land = c.get('landing') or {}
 
     def declared(part):

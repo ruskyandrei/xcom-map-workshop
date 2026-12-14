@@ -34,7 +34,7 @@ import paths
 paths.use('viewer')
 import mark_shots  # noqa: E402
 
-from command_results import FAILED, UNAVAILABLE, USAGE, Result, Stop, progress
+from command_results import CONFLICT, FAILED, UNAVAILABLE, USAGE, Result, Stop, progress
 import game_scene
 from game_scene import LEVEL, TILE
 import map_runs
@@ -638,6 +638,7 @@ class Subject:
 
     def __init__(self, ws, key, client):
         import map_doc
+        self.client = client
         self.folder = map_runs.map_of(ws, key)
         self.record = self.folder.record()
         self.document, data = map_runs.saved_file(ws, client, self.record['id'])
@@ -749,7 +750,26 @@ def clear_eye(page, shot):
 
 # ---- commands ------------------------------------------------------------------------------------------------------
 
+BUILD_SECONDS = 1800        # how long a picture waits for a build of its project that is running
+BUILD_EVERY = 3
+
+
 def open_project(page, subject):
+    """The project open in the page. A build of it that is running is waited for first: the page shows the build's
+    window over the view for as long as it runs, and a picture would be of that window."""
+    path = '/projects/%s/build.json' % subject.record['id']
+    said = []
+
+    def waiting(answer):
+        if not said:
+            progress('waiting for the build of %s that is running: its window would cover the pictures' % subject.record.get('name'))
+            said.append(1)
+    try:
+        subject.client.follow(path, lambda a: (a.get('job') or a).get('state') != 'running' or None, BUILD_SECONDS, every=BUILD_EVERY,
+                              progress=waiting)
+    except TimeoutError:
+        raise Stop(CONFLICT, 'a build of %s is still running after %d seconds: no picture was taken'
+                   % (subject.record.get('name'), BUILD_SECONDS), next='take the pictures when the build has ended')
     page.open(subject.map, project=subject.record['id'])
 
 

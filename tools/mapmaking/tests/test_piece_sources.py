@@ -84,9 +84,10 @@ class Resolving(fx.Computer):
             self.sources.name('CrateA', prefer='URB_Nowhere')           # (said once)
         finally:
             sys.stderr = real
-        self.assertEqual(self.sources.fallbacks, {'CrateA@URB_Nowhere': 'CrateA: URB_Nowhere places none, so it is URB_Other\'s '
+        self.assertEqual(self.sources.fallbacks, {'CrateA@URB_Nowhere': 'CrateA: URB_Nowhere is not prepared here (mapmaker prepare '
+                                                                         'URB_Nowhere, for its own placing), so it is URB_Other\'s '
                                                                          'XComLevelActor_7 (the map that places it most)'})
-        self.assertEqual(err.getvalue().count('URB_Nowhere places none'), 1)
+        self.assertEqual(err.getvalue().count('URB_Nowhere is not prepared here'), 1)
         self.assertEqual(self.sources.used, {'CrateA', 'CrateA@URB_Spine', 'CrateA@URB_Nowhere'})
         # kept in sources.json and read again: still said
         self.sources.save()
@@ -127,6 +128,26 @@ class Resolving(fx.Computer):
         again = self.sources.set('Pair', [(sf.MAP, 'XComLevelActor_2'), (sf.MAP, 'XComDestructibleActor_1')])
         self.assertEqual(game_short(again['parts'][1]['actor']), 'XComDestructibleActor_1')
         self.assertGreater(len(self.asked('/library/piece.json')), asked)
+
+    def test_the_preferred_maps_own_placing_when_the_library_names_another_maps(self):
+        # the library keeps one placing a piece, in the map that places it most: the preferred map's own placing of
+        # the entry's mesh is read from its prepared scene
+        self.library.entries.append(sf.entry('crate-far', 'CrateFar', sf.OTHER, 'XComLevelActor_7', 4, mesh='Pack.Meshes.CrateA'))
+        self.library.entries.append(sf.entry('rail-far', 'RailFar', sf.OTHER, 'XComLevelActor_7', 4, mesh='Pack.Meshes.NoSuchMesh'))
+        sf.write_scene(self.ws.cache)
+        here = self.sources.name('CrateFar', prefer=sf.MAP)
+        self.assertEqual((here['name'], game_short(here['parts'][0]['actor']), here['packages']),
+                         ('CrateFar@URB_Spine', 'XComDestructibleActor_3', {sf.MAP: sf.SHA}))
+        self.assertEqual(here['library']['key'], 'crate-far')
+        self.assertEqual(self.sources.fallbacks, {})
+        # a prepared map that places none: said as that
+        err, real = io.StringIO(), sys.stderr
+        sys.stderr = err
+        try:
+            self.sources.name('RailFar', prefer=sf.MAP)
+        finally:
+            sys.stderr = real
+        self.assertIn('RailFar: URB_Spine places none, so it is URB_Other\'s XComLevelActor_7', self.sources.fallbacks['RailFar@URB_Spine'])
 
     def test_by_mesh_of_a_prepared_map(self):
         sf.write_scene(self.ws.cache)
@@ -252,7 +273,8 @@ class ResolveCommand(fx.Computer):
         self.assertEqual(answer['data']['sources']['CrateA']['name'], 'CrateA@URB_Other')
         [other] = [f for f in answer['findings'] if f['code'] == 'other-map']
         self.assertEqual(other['level'], 'warning')
-        self.assertIn('RailLong: URB_Other places none, so it is URB_Spine\'s XComLevelActor_9', other['message'])
+        self.assertIn('RailLong: URB_Other is not prepared here (mapmaker prepare URB_Other, for its own placing), so it is '
+                      'URB_Spine\'s XComLevelActor_9', other['message'])
 
 
 def game_short(actor):

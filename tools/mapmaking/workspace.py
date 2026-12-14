@@ -64,6 +64,7 @@ class Workspace:
         self.settings_file = self.state / 'settings.json'
         self.server_record = self.state / 'server.json'
         self.server_lock = self.state / 'server.lock'
+        self.server_users = self.state / 'server-users'
         self.squad = self.state / 'squad.json'
         self.maps = self.root / 'maps'
         for name in STORES:
@@ -422,5 +423,7 @@ def doctor(ws, browser=None, server=None):
         state = server(ws)
         (result.note if state['state'] in ('running', 'stopped') else result.warn)(
             'server-' + state['state'], state['detail'], next=state.get('next'))
-    result.summary = 'The workspace is ready.' if not result.count('error') else 'The workspace needs attention.'
+    result.summary = ('The workspace needs attention.' if result.count('error') else
+                      'The workspace can be used; see the warning%s below.' % ('' if result.count('warning') == 1 else 's')
+                      if result.count('warning') else 'The workspace is ready.')
     return result

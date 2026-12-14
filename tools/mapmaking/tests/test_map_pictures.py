@@ -268,6 +268,9 @@ class Commands(fx.Computer):
         self.editor = fx.FakeEditor()
         self.addCleanup(self.editor.close)
         sf.serve_projects(self.editor, self.ws)
+        self.builds = [dict(job=None)]          # what build.json answers, in turn (the last one from then on)
+        self.editor.routes[('GET', '/projects/%s/build.json' % self.document['id'])] = (
+            lambda body: self.builds.pop(0) if len(self.builds) > 1 else self.builds[0])
         self.editor.routes[('GET', '/maps.json')] = lambda body: dict(maps=[dict(id=sf.MAP, ready=True)])
         self.editor.routes[('GET', '/prefabs.json')] = lambda body: dict(prefabs=[dict(id='p1', name='Shed Prefab', revision=2)])
         self.client = EditorClient(self.editor.url, timeout=20)
@@ -335,6 +338,15 @@ class Commands(fx.Computer):
         with self.serving(sf.FakePage(plain_picture=True)):
             code, a = self.shots('top', 'study')
         self.assertIn('blank-picture', [f['code'] for f in a['findings']])
+
+    def test_a_picture_waits_for_a_build_of_its_project(self):
+        # the page shows the build's window over the view while a build runs: the picture is taken after it
+        self.builds[:] = [dict(job=dict(state='running')), dict(job=dict(state='running')), dict(job=dict(state='done'))]
+        with self.serving(), mock.patch.object(mp, 'BUILD_EVERY', 0.01):
+            code, a = self.shots('top', 'study')
+        self.assertEqual(code, 0, a)
+        self.assertEqual(self.builds, [dict(job=dict(state='done'))])
+        self.assertEqual(len(self.page.opened), 1)
 
     def test_marked_shots_from_a_file(self):
         plan = self.home / 'marks.json'

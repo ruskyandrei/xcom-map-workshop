@@ -342,6 +342,22 @@ class Documents(unittest.TestCase):
         ids_b = {r['id'] for r in alone[1]['added']} | {g['id'] for g in alone[1]['groups']}
         self.assertFalse(ids_a & ids_b)
 
+    def test_fog_and_colour_members_over_what_the_document_has(self):
+        given = base(atmosphere=dict(fog=dict(FogDensity=0.05, FogHeight=300)))
+        d = Doc(given, self.scene, sf.kept_sources())
+        self.assertEqual(d.fog(FogDensity=0.03, StartDistance=290, LightInscatteringColor=[0.6, 0.5, 0.45, 1]),
+                         dict(FogDensity=0.03, FogHeight=300, StartDistance=290, LightInscatteringColor=[0.6, 0.5, 0.45, 1]))
+        d.colour(Scene_Desaturation=0.2)
+        document = d.document()
+        self.assertEqual(document['atmosphere']['postProcess'], dict(Scene_Desaturation=0.2))
+        self.assertEqual(document['atmosphere']['fog']['FogHeight'], 300)
+        self.assertEqual(given['atmosphere'], dict(fog=dict(FogDensity=0.05, FogHeight=300)))      # the base is not changed
+        projects.validate(dict(document, revision=3), ID)
+        # a member given as None is the map's own again; nothing left is no record
+        d.fog(FogDensity=None, FogHeight=None, StartDistance=None, LightInscatteringColor=None)
+        d.colour(Scene_Desaturation=None)
+        self.assertNotIn('atmosphere', d.document())
+
     def test_the_document(self):
         given = base(added=[dict(id='kept-1', actor=P + 'Kept_copy1', location=[0, 0, 0])], groups=[dict(id='zz', members=[])])
         before = copy.deepcopy(given)

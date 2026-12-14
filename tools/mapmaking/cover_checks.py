@@ -376,10 +376,23 @@ def quoted(name):
 
 # ---- the cover plan ---------------------------------------------------------------------------------------------------
 
+def tile_cover(built, view, tile):
+    """A floor tile by the game's cover rule as the build stores it: 'H' (full cover on a side), 'l' (low on a side)
+    or '.' (none)."""
+    import tile_rule
+    best = '.'
+    for d in range(len(tile_rule.TABLE)):
+        r = tile_rule.direction(built.world, view, tile, d, False, [])
+        if r:
+            best = 'H' if not r['low'] else ('l' if best == '.' else best)
+        if best == 'H':
+            break
+    return best
+
+
 def cover_plan(built, levels=None, box=None):
     """Each level's floor tiles by the game's cover rule as the build stores them: {level: {(i, j): '.' (no cover),
     'l' (low on a side), 'H' (full on a side), '#' (no floor)}}, over the grid or `box` (i0, j0, i1, j1)."""
-    import tile_rule
     view = built.view()
     i0, j0, i1, j1 = box or (0, 0, built.dims[0] - 1, built.dims[1] - 1)
     floors = {t for t in view.floor if view.flag(t) & FLOOR}
@@ -394,14 +407,7 @@ def cover_plan(built, levels=None, box=None):
                 if t not in floors:
                     plan[(i, j)] = '#'
                     continue
-                best = '.'
-                for d in range(len(tile_rule.TABLE)):
-                    r = tile_rule.direction(built.world, view, t, d, False, [])
-                    if r:
-                        best = 'H' if not r['low'] else ('l' if best == '.' else best)
-                    if best == 'H':
-                        break
-                plan[(i, j)] = best
+                plan[(i, j)] = tile_cover(built, view, t)
         out[level] = plan
     return out
 

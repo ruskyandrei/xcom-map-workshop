@@ -9,6 +9,11 @@ does reaches the user's editor or game.
     with session(ws) as client:        # the running server, or one started for this command and stopped after it
         client.get('/maps.json')
 
+Commands run side by side share one server: a second command waits while the first starts it, then uses it, and the
+server a command started for itself is stopped by the last command still using it (each session leaves a file
+naming its process in the workspace's server-users folder for as long as it runs). A server started with
+`mapmaker server start` stays until `mapmaker server stop`.
+
 A server is this workspace's only when three things agree: the process the record names is still that process (its
 id and creation time), the listener on the record's port says its settings file is the workspace's, and its projects
 folder is the workspace's. A record whose process is gone is stale and is dropped; a listener that answers as another
@@ -32,11 +37,12 @@ import atomic_files  # noqa: E402
 import procs  # noqa: E402
 import settings as editor_settings  # noqa: E402
 
-from command_results import CONFLICT, FAILED, UNAVAILABLE, Result, Stop
+from command_results import CONFLICT, FAILED, UNAVAILABLE, Result, Stop, progress
 from editor_client import TEST_PORTS, EditorClient, EditorError
 
 VIEWER = paths.TOOLS / 'viewer' / 'viewer.py'
 START_SECONDS = 240         # a first start hashes the install's maps before it serves
+LOCK_SECONDS = 300          # how long a command waits for another that is starting or stopping the server
 BUSY_STATES = ('running', 'starting', 'building')
 
 
@@ -102,24 +108,50 @@ def status(ws):
 
 # ---- the lock: one starter or stopper at a time ---------------------------------------------------------------------
 
+def _alive(holder):
+    """Whether the process a lock or a user file names ({pid, created}) is still that process."""
+    return isinstance(holder, dict) and isinstance(holder.get('pid'), int) and procs.identity(holder['pid']) == holder.get('created')
+
+
+def _read(path):
+    try: return json.loads(Path(path).read_text(encoding='ascii'))
+    except (OSError, ValueError): return {}
+
+
 @contextmanager
-def locked(ws):
+def locked(ws, wait=0):
     """The workspace's server lock held: a file made anew, naming this process. A lock whose process is gone is
-    taken over; one held by a live process is a conflict."""
+    taken over; one held by a live process is waited for, for `wait` seconds, and is a conflict after that."""
     ws.state.mkdir(parents=True, exist_ok=True)
     mine = json.dumps(dict(pid=os.getpid(), created=procs.identity(os.getpid()))).encode('ascii')
-    for attempt in range(2):
+    end = time.monotonic() + wait
+    said = False
+    while True:
         try:
             handle = os.open(ws.server_lock, os.O_CREAT | os.O_EXCL | os.O_WRONLY)
         except FileExistsError:
-            try: holder = json.loads(ws.server_lock.read_text(encoding='ascii'))
-            except (OSError, ValueError): holder = {}
-            if attempt == 0 and (not isinstance(holder.get('pid'), int) or procs.identity(holder['pid']) != holder.get('created')):
-                try: ws.server_lock.unlink()
-                except OSError: pass
+            holder = _read(ws.server_lock)
+            if not _alive(holder):
+                # (gone, or read while its holder was writing it: looked at once more before it is taken over)
+                time.sleep(0.2)
+                if _read(ws.server_lock) == holder:
+                    try: ws.server_lock.unlink()
+                    except OSError: pass
                 continue
-            raise Stop(CONFLICT, 'another mapmaker command is starting or stopping this workspace\'s test server',
-                       next='wait for it, then run the command again')
+            if time.monotonic() >= end:
+                raise Stop(CONFLICT, 'another mapmaker command is starting or stopping this workspace\'s test server',
+                           next='wait for it, then run the command again')
+            if not said:
+                progress('waiting for another mapmaker command that is starting or stopping the test server')
+                said = True
+            time.sleep(0.5)
+            continue
+        except PermissionError:
+            # (Windows, while the holder deletes it)
+            if time.monotonic() >= end + 5:
+                raise
+            time.sleep(0.2)
+            continue
         os.write(handle, mine)
         os.close(handle)
         break
@@ -148,59 +180,71 @@ def _tail(log, lines=12):
         return ''
 
 
-def start(ws, python=None, ports=TEST_PORTS, wait=START_SECONDS, spawn=_spawn):
-    """Start the workspace's server, or say the one already running. Gives a Result whose data names its url."""
+def start(ws, python=None, ports=TEST_PORTS, wait=START_SECONDS, spawn=_spawn, lock=LOCK_SECONDS):
+    """Start the workspace's server, or say the one already running, which then stays until it is stopped by
+    `server stop` (a command that started it for itself no longer stops it). Gives a Result whose data names its
+    url."""
+    with locked(ws, lock):
+        return _start(ws, python, ports, wait, spawn)
+
+
+def _start(ws, python=None, ports=TEST_PORTS, wait=START_SECONDS, spawn=_spawn, own=False):
+    """start, with the lock held. `own`: started by a command for itself (session), to be stopped by the last
+    command using it."""
     result = Result('server start', str(ws.root))
     ws.load()
     game, note = editor_settings.game_install(ws.settings())
     if game is None:
         raise Stop(UNAVAILABLE, 'the game install: %s' % note, code='no-game', next='mapmaker init "%s" --game <the game folder>' % ws.root)
-    with locked(ws):
-        now = status(ws)
-        if now['state'] == 'running':
-            result.summary = now['detail']
-            result.data.update(url=now['url'], port=now['port'], started=False)
+    now = status(ws)
+    if now['state'] == 'running':
+        record = read_record(ws)
+        if not own and record and record.get('session'):
+            # (asked for by name: it stays, whichever command started it)
+            atomic_files.write_text(ws.server_record, json.dumps(dict(record, session=False), indent=2) + '\n')
+        result.summary = now['detail']
+        result.data.update(url=now['url'], port=now['port'], started=False)
+        return result
+    if now['state'] in ('unanswering', 'foreign'):
+        raise Stop(CONFLICT, now['detail'], next=now.get('next'))
+    if now['state'] == 'stale':
+        ws.server_record.unlink(missing_ok=True)
+    for name in ('cache', 'projects', 'builds', 'prefabs', 'imported', 'install', 'logs'):
+        getattr(ws, name).mkdir(parents=True, exist_ok=True)
+    log = ws.logs / 'server.out.txt'
+    last = None
+    for port in ports:
+        if port_taken(port): continue
+        token = secrets.token_hex(16)
+        child = spawn(command(ws, port, token, python), ws.environment(), log)
+        created = procs.identity(child.pid)
+        client = EditorClient('http://127.0.0.1:%d' % port, timeout=10)
+        end = time.monotonic() + wait
+        ready = False
+        while time.monotonic() < end:
+            if child.poll() is not None: break         # it lost the port to another listener, or failed
+            if owns(ws, client):
+                ready = True
+                break
+            time.sleep(0.5)
+        if ready:
+            record = dict(pid=child.pid, created=created, port=port, url=client.base, token=token,
+                          started=time.strftime('%Y-%m-%dT%H:%M:%S'), settingsFile=str(ws.settings_file),
+                          projects=str(ws.projects), log=str(log), session=bool(own))
+            atomic_files.write_text(ws.server_record, json.dumps(record, indent=2) + '\n')
+            result.summary = 'The test server runs at %s (process %d).' % (client.base, child.pid)
+            result.data.update(url=client.base, port=port, started=True)
+            result.keep(log, 'server output')
             return result
-        if now['state'] in ('unanswering', 'foreign'):
-            raise Stop(CONFLICT, now['detail'], next=now.get('next'))
-        if now['state'] == 'stale':
-            ws.server_record.unlink(missing_ok=True)
-        for name in ('cache', 'projects', 'builds', 'prefabs', 'imported', 'install', 'logs'):
-            getattr(ws, name).mkdir(parents=True, exist_ok=True)
-        log = ws.logs / 'server.out.txt'
-        last = None
-        for port in ports:
-            if port_taken(port): continue
-            token = secrets.token_hex(16)
-            child = spawn(command(ws, port, token, python), ws.environment(), log)
-            created = procs.identity(child.pid)
-            client = EditorClient('http://127.0.0.1:%d' % port, timeout=10)
-            end = time.monotonic() + wait
-            ready = False
-            while time.monotonic() < end:
-                if child.poll() is not None: break         # it lost the port to another listener, or failed
-                if owns(ws, client):
-                    ready = True
-                    break
-                time.sleep(0.5)
-            if ready:
-                record = dict(pid=child.pid, created=created, port=port, url=client.base, token=token,
-                              started=time.strftime('%Y-%m-%dT%H:%M:%S'), settingsFile=str(ws.settings_file),
-                              projects=str(ws.projects), log=str(log))
-                atomic_files.write_text(ws.server_record, json.dumps(record, indent=2) + '\n')
-                result.summary = 'The test server runs at %s (process %d).' % (client.base, child.pid)
-                result.data.update(url=client.base, port=port, started=True)
-                result.keep(log, 'server output')
-                return result
-            if child.poll() is None:            # it runs but never answered as ours: ended, since nothing else knows it
-                child.kill()
-                child.wait(timeout=30)
-                raise Stop(FAILED, 'the test server did not answer within %d seconds:\n%s' % (wait, _tail(log)))
-            last = _tail(log)
-            if 'already in use' not in last:
-                raise Stop(FAILED, 'the test server stopped as it started:\n%s' % last)
-        raise Stop(UNAVAILABLE, 'no test port is free (%d-%d)%s' % (ports[0], ports[-1], ': ' + last.splitlines()[-1] if last else ''),
-                   next='stop a test server that is no longer needed (mapmaker server stop in its workspace)')
+        if child.poll() is None:            # it runs but never answered as ours: ended, since nothing else knows it
+            child.kill()
+            child.wait(timeout=30)
+            raise Stop(FAILED, 'the test server did not answer within %d seconds:\n%s' % (wait, _tail(log)))
+        last = _tail(log)
+        if 'already in use' not in last:
+            raise Stop(FAILED, 'the test server stopped as it started:\n%s' % last)
+    raise Stop(UNAVAILABLE, 'no test port is free (%d-%d)%s' % (ports[0], ports[-1], ': ' + last.splitlines()[-1] if last else ''),
+               next='stop a test server that is no longer needed (mapmaker server stop in its workspace)')
 
 
 # ---- stop ----------------------------------------------------------------------------------------------------------
@@ -228,48 +272,53 @@ def busy(client):
     return doing
 
 
-def stop(ws, wait=0):
+def stop(ws, wait=0, lock=LOCK_SECONDS):
     """Stop the workspace's server once its jobs have ended (`wait`: for how many seconds to wait for them)."""
+    with locked(ws, lock):
+        return _stop(ws, wait)
+
+
+def _stop(ws, wait=0):
+    """stop, with the lock held."""
     result = Result('server stop', str(ws.root))
-    with locked(ws):
-        now = status(ws)
-        record = read_record(ws)
-        if now['state'] == 'stopped':
-            result.summary = now['detail']
-            return result
-        if now['state'] == 'stale':
-            ws.server_record.unlink(missing_ok=True)
-            result.summary = 'The test server was gone already; its record is cleared.'
-            return result
-        if now['state'] == 'foreign':
-            ws.server_record.unlink(missing_ok=True)
-            raise Stop(CONFLICT, 'port %s answers as another editor, which is left alone; this workspace\'s record of '
-                       'it is cleared' % now['port'], next='mapmaker server start')
-        if now['state'] == 'running':
-            client = EditorClient(record['url'], timeout=20)
-            end = time.monotonic() + wait
-            while True:
-                doing = busy(client)
-                if not doing: break
-                if time.monotonic() >= end:
-                    raise Stop(CONFLICT, 'the test server is still working (%s): not stopped' % '; '.join(doing),
-                               next='wait for it, or mapmaker server stop --wait <seconds>')
-                time.sleep(2)
-            try:
-                client.post('/server/stop', {'token': record.get('token')})
-            except EditorError as error:
-                if not error.unanswered:
-                    raise Stop(FAILED, 'the test server refused to stop: %s' % error.message)
-        end = time.monotonic() + 30
-        while time.monotonic() < end and procs.identity(record['pid']) == record.get('created'):
-            time.sleep(0.2)
-        if procs.identity(record['pid']) == record.get('created'):
-            # it did not answer, or did not end: the one process the record names (asked again just now) is ended
-            _end_process(record['pid'], record.get('created'))
-            result.warn('ended', 'the test server did not stop when asked and was ended as a process')
-        ws.server_record.unlink(missing_ok=True)
-        result.summary = 'The test server on port %s is stopped.' % record.get('port')
+    now = status(ws)
+    record = read_record(ws)
+    if now['state'] == 'stopped':
+        result.summary = now['detail']
         return result
+    if now['state'] == 'stale':
+        ws.server_record.unlink(missing_ok=True)
+        result.summary = 'The test server was gone already; its record is cleared.'
+        return result
+    if now['state'] == 'foreign':
+        ws.server_record.unlink(missing_ok=True)
+        raise Stop(CONFLICT, 'port %s answers as another editor, which is left alone; this workspace\'s record of '
+                   'it is cleared' % now['port'], next='mapmaker server start')
+    if now['state'] == 'running':
+        client = EditorClient(record['url'], timeout=20)
+        end = time.monotonic() + wait
+        while True:
+            doing = busy(client)
+            if not doing: break
+            if time.monotonic() >= end:
+                raise Stop(CONFLICT, 'the test server is still working (%s): not stopped' % '; '.join(doing),
+                           next='wait for it, or mapmaker server stop --wait <seconds>')
+            time.sleep(2)
+        try:
+            client.post('/server/stop', {'token': record.get('token')})
+        except EditorError as error:
+            if not error.unanswered:
+                raise Stop(FAILED, 'the test server refused to stop: %s' % error.message)
+    end = time.monotonic() + 30
+    while time.monotonic() < end and procs.identity(record['pid']) == record.get('created'):
+        time.sleep(0.2)
+    if procs.identity(record['pid']) == record.get('created'):
+        # it did not answer, or did not end: the one process the record names (asked again just now) is ended
+        _end_process(record['pid'], record.get('created'))
+        result.warn('ended', 'the test server did not stop when asked and was ended as a process')
+    ws.server_record.unlink(missing_ok=True)
+    result.summary = 'The test server on port %s is stopped.' % record.get('port')
+    return result
 
 
 def _end_process(pid, created):
@@ -294,22 +343,41 @@ def client_of(ws, timeout=60):
     return EditorClient(now['url'], timeout=timeout)
 
 
+def users(ws):
+    """The commands using the workspace's server now: the user files whose process still lives ([path]); a file
+    whose process is gone is taken away."""
+    live = []
+    for path in sorted(ws.server_users.glob('*.json')) if ws.server_users.is_dir() else []:
+        if _alive(_read(path)):
+            live.append(path)
+        else:
+            try: path.unlink()
+            except OSError: pass
+    return live
+
+
 @contextmanager
-def session(ws, timeout=60):
-    """The workspace's server for one command: the running one, or one started here and stopped when the command
-    ends, however it ends."""
-    now = status(ws)
-    started = False
-    if now['state'] != 'running':
-        if now['state'] in ('unanswering', 'foreign'):
-            raise Stop(CONFLICT, now['detail'], next=now.get('next'))
-        start(ws)
-        started = True
+def session(ws, timeout=60, lock=LOCK_SECONDS):
+    """The workspace's server for one command: the running one, or one started here. A server a command started
+    for itself is stopped when the last command using it ends, however it ends; commands run side by side share it
+    (one starts it while the others wait)."""
+    mine = ws.server_users / ('%d-%s.json' % (os.getpid(), secrets.token_hex(4)))
+    with locked(ws, lock):
+        now = status(ws)
+        if now['state'] != 'running':
+            if now['state'] in ('unanswering', 'foreign'):
+                raise Stop(CONFLICT, now['detail'], next=now.get('next'))
+            _start(ws, own=True)
+        ws.server_users.mkdir(parents=True, exist_ok=True)
+        mine.write_text(json.dumps(dict(pid=os.getpid(), created=procs.identity(os.getpid()))), encoding='ascii')
     try:
         yield client_of(ws, timeout)
     finally:
-        if started:
-            try:
-                stop(ws, wait=600)
-            except Stop:
-                pass        # (left running with its record: `server status` says so, `server stop` ends it)
+        try:
+            with locked(ws, lock):
+                try: mine.unlink()
+                except OSError: pass
+                if (read_record(ws) or {}).get('session') and not users(ws):
+                    _stop(ws, wait=600)
+        except Stop:
+            pass        # (left running with its record: `server status` says so, `server stop` ends it)

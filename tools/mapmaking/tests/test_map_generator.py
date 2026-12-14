@@ -178,8 +178,9 @@ class Generate(fx.Computer):
         result = self.generate()
         notes = [f for f in result.findings if f['code'] == 'other-map']
         self.assertEqual([f['level'] for f in notes], ['note'])
-        self.assertIn('CrateA: URB_Nowhere places none, so it is URB_Other\'s XComLevelActor_7', notes[0]['message'])
-        self.assertIn('URB_Nowhere places none', self.folder.run().path('generator.log').read_text(encoding='utf-8'))
+        self.assertIn('CrateA: URB_Nowhere is not prepared here', notes[0]['message'])
+        self.assertIn('so it is URB_Other\'s XComLevelActor_7', notes[0]['message'])
+        self.assertIn('URB_Nowhere is not prepared here', self.folder.run().path('generator.log').read_text(encoding='utf-8'))
 
     def test_another_seed_another_layout(self):
         one = self.generate(seed=1)

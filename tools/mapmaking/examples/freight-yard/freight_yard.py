@@ -187,12 +187,15 @@ def generate(ctx):
         doors=[{'name': 'front door', 'a': [18, 19, 0], 'b': [18, 18, 0]},
                {'name': 'office door', 'a': [21, 14, 0], 'b': [21, 13, 0]},
                {'name': 'back door', 'a': [21, 10, 0], 'b': [21, 9, 0]}],
+        # the two ways the brief asks for, each told by what it passes: the check gives each one's moves and cover
         routes=[{'name': 'landing to the workshop', 'from': 'landing', 'to': 'room:workshop'},
-                {'name': 'through the office to the apron', 'from': 'room:office', 'to': {'tiles': [17, 2, 27, 8, 0]}},
-                {'name': 'landing up the lane to the apron', 'from': 'landing', 'to': {'tiles': [24, 2, 27, 8, 0]}}],
+                {'name': 'the sheltered way, through the workshop and the office', 'from': 'landing',
+                 'via': [[18, 19, 0], [21, 13, 0], [21, 9, 0]], 'to': {'tiles': [17, 2, 27, 8, 0]}},
+                {'name': 'the exposed way, up the lane', 'from': 'landing', 'via': [[25, 15, 0]],
+                 'to': {'tiles': [17, 2, 27, 8, 0]}}],
         sight=[{'name': 'the lane is seen from the apron', 'from': [25, 5, 0], 'to': [26, 17, 0], 'sees': True},
                {'name': 'the workshop is not', 'from': [25, 5, 0], 'to': [21, 17, 0], 'sees': False}],
-        # the two ways the brief asks for, tile by tile: each tile a destination, each next one linked both ways
+        # the same two ways tile by tile: each tile a destination, each next one linked both ways, nothing drawn in it
         clearances=[{'name': 'the sheltered way: front door, workshop, office, back door',
                      'tiles': [[18, 19, 0], [18, 18, 0], [18, 17, 0], [18, 16, 0], [18, 15, 0], [19, 15, 0], [20, 15, 0],
                                [21, 15, 0], [21, 14, 0], [21, 13, 0], [21, 12, 0], [21, 11, 0], [21, 10, 0], [21, 9, 0]]},

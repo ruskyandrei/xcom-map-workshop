@@ -300,6 +300,37 @@ class Doc:
         """A top-level field of the project (landingZones, missions, sun, atmosphere, ...), as the editor writes it."""
         self.d[key] = copy.deepcopy(value)
 
+    def fog(self, **members):
+        """The map's height fog as the project changes it: members by the game's own names, written over what the
+        document has (FogDensity, about 0.012 for a thin haze to 0.05 for a thick one; FogHeight and FogHeightFalloff;
+        FogMaxOpacity from 0 to 1; StartDistance, how far from the camera it starts; LightInscatteringColor and
+        OppositeLightColor as [r, g, b, 1] from 0 to 1, OppositeLightBrightness). `mapmaker settings show <key>` lists
+        the values the base map has. A member given as None is taken out: the map's own again. Gives the fog record."""
+        return self._atmosphere('fog', members)
+
+    def colour(self, **members):
+        """The map's colour grade as the project changes it, as `fog` does the fog: post-process members by the
+        game's names (Scene_Desaturation from 0 to 1, Bloom_Scale, Scene_Colorize and Scene_Shadows as [r, g, b])."""
+        return self._atmosphere('postProcess', members)
+
+    def _atmosphere(self, section, members):
+        record = copy.deepcopy(self.d.get('atmosphere')) if isinstance(self.d.get('atmosphere'), dict) else {}
+        part = dict(record.get(section) or {})
+        for name, value in members.items():
+            if value is None:
+                part.pop(name, None)
+            else:
+                part[name] = copy.deepcopy(value)
+        if part:
+            record[section] = part
+        else:
+            record.pop(section, None)
+        if record:
+            self.d['atmosphere'] = record
+        else:
+            self.d.pop('atmosphere', None)
+        return part
+
     def look_at(self, i, j, distance=4200, height=3000):
         """The view the project opens with: from the south-west above, looking at tile (i, j)."""
         tx, ty = self.x(i), self.y(j)

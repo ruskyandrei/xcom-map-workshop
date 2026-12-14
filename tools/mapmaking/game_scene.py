@@ -121,7 +121,7 @@ def scene_of(ws, document):
     try:
         path, data = compiler.find_export(ws.cache, document)
     except compiler.ExportMissing as error:
-        raise Stop(UNAVAILABLE, str(error).split(':')[0] + ' in this workspace\'s cache', code='not-prepared',
+        raise Stop(UNAVAILABLE, str(error).split(': prepare')[0] + ' (this workspace\'s cache)', code='not-prepared',
                    next='mapmaker prepare %s' % (document.get('source') or {}).get('map'))
     return Scene(data, path)
 
@@ -246,7 +246,9 @@ def run_maps(args):
                                 missions=[x.get('type') for x in m.get('missions') or []]) for m in rows]
     result.summary = '\n'.join('%-34s %-28s %s%s' % (m['id'], (m.get('label') or '')[:28], 'prepared' if m.get('ready') and not m.get('outdated') else '-',
                                                      '  ' + ', '.join(x.get('type') or '?' for x in m.get('missions') or []))
-                               for m in rows) or 'No map matches.'
+                               for m in rows) or (
+        'No map\'s name or title has %r: the words are matched against each map\'s file name and its title in the game '
+        '(a pier, not "docks"). mapmaker maps alone lists all %d.' % (' '.join(args.words), len(maps)))
     return result
 
 

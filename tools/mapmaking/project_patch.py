@@ -1019,7 +1019,7 @@ def grid_origin(ws, document, given):
     try:
         _, scene = compiler.find_export(ws.cache, document)
     except compiler.ExportMissing as error:
-        raise Stop(UNAVAILABLE, 'the base map\'s export is not in the workspace\'s cache (%s)' % str(error).split(':')[0],
+        raise Stop(UNAVAILABLE, 'the base map\'s export is not in the workspace\'s cache (%s)' % str(error).split(': prepare')[0],
                    code='no-export', next='prepare the map on the workspace\'s server, or give the grid\'s corner with --origin x,y')
     origin = (scene.get('tileGrid') or {}).get('origin')
     if not (isinstance(origin, list) and len(origin) >= 3):

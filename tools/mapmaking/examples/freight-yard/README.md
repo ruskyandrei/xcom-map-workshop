@@ -24,7 +24,9 @@ in-game list [marks.json](marks.json).
   boxcar building saved whole as the prefab "Freight Car".
 - **The two ways the brief asks for:** the squad lands at the bottom right. The sheltered way goes in at the
   workshop's front door, through the workshop and the office and out of the back door onto the apron; the exposed
-  way is the open lane up the right, between the workshop's wall and the fence: 15 moves to the apron, the quicker.
+  way is the open lane up the right, between the workshop's wall and the fence: 15 moves to the apron against 18
+  through the building. The generator declares both as routes with the places each passes (`via`), so the play
+  check measures them.
 - **Dusk:** 19:30, the sun low and warm; floodlight posts past the edges, wall lamps and ceiling lights on the
   workshop.
 - **Edges:** a chain fence just past the top and right edges, shipping containers behind it, wagons on the sidings
@@ -133,7 +135,9 @@ it was followed except where said.
   the two pastes it leaves to their prefabs' own audits (step 5 and 8).
 - `mapmaker check play yard`: ok against the generator's intent: 3 rooms reached from the landing and back, 3
   doors linked both ways, 3 routes, 2 sight lines (the lane is seen from the apron, the workshop's inside is not),
-  and the two ways tile by tile as clearances. To judge: 16 unreached tiles, the boxcar's roof (aliens may jump
+  and the two ways tile by tile as clearances. Each route's note gives its moves and its tiles' cover: the
+  sheltered way is 18 moves, the lane 15; indoors the walls hide the squad, which a tile's cover does not count,
+  so the sight lines are what prove the shelter. To judge: 16 unreached tiles, the boxcar's roof (aliens may jump
   onto it; soldiers have no way up, as in the train yard), and the door leaves in the doorways.
 - `mapmaker shapes check yard --quick --only P1 P5 --deck XComFracLevelActor_183_copy123`: the shape checks the
   checklist asks for, the workshop's roof named as a deck by its name in the project (the answer gives its name in

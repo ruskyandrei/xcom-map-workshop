@@ -128,6 +128,37 @@ class Routes(unittest.TestCase):
         self.assertEqual(len(notes), 2)
         self.assertIn('in 8 moves', notes[0])
 
+    def test_by_way_of_places_and_the_cover_along_the_way(self):
+        # two routes between the same ends are told apart by what they pass: the straight one, and one round by the
+        # crates; each says its moves and the cover of its tiles, and lists its tiles in the answer's data
+        import cover_checks
+        b = shed()
+        loaded = b.bake()
+        built = cover_checks.Built(loaded=loaded, poses={})
+        play = pm.PlayMap(fx.tiles_map(loaded), loaded.world, None, None, {})
+        view = built.view()
+        result = Result('check play', 'made')
+        intent = {'routes': [{'name': 'straight', 'from': [2, 2, 0], 'to': [2, 14, 0], 'oneWay': True},
+                             {'name': 'by the crates', 'from': [2, 2, 0], 'via': [[5, 12, 0]], 'to': [2, 14, 0], 'oneWay': True}]}
+        coverage = pm.check_play(result, play, {'landingZones': []}, fx.scene(dims=(16, 16, 2)), intent,
+                                 cover=lambda tile: cover_checks.tile_cover(built, view, tile))
+        self.assertEqual(codes(result, 'error'), [])
+        straight, round_ = coverage['routes']['ways']
+        self.assertEqual((straight['moves'], straight['tiles'][0], straight['tiles'][-1]), (12, [2, 2, 0], [2, 14, 0]))
+        self.assertGreater(round_['moves'], straight['moves'])
+        self.assertIn([5, 12, 0], round_['tiles'])
+        self.assertEqual(sum(round_['cover'].values()), len(round_['tiles']))
+        self.assertGreater(round_['cover']['full cover'], 0)          # (beside the tall crate)
+        self.assertEqual(straight['cover']['full cover'], 0)
+        notes = [f['message'] for f in result.findings if f['code'] == 'route']
+        self.assertIn('by way of tile [5, 12, 0] in 15 moves; its 16 tiles: 1 full cover, 2 low cover, 13 no cover', notes[1])
+        # a place it passes that can't be reached fails the route, and names the stretch
+        r = run(play_of(shed(closed=True)), {'routes': [{'name': 'through', 'from': [2, 2, 0], 'via': [[9, 9, 0]], 'to': [2, 14, 0],
+                                                         'oneWay': True}]})
+        self.assertEqual(codes(r, 'error'), ['route-none'])
+        self.assertEqual(pm.entry_problem('routes', {'from': 'landing', 'to': [1, 1, 0], 'via': 'landing'}),
+                         'a route\'s via is a list of places, in the order they are passed')
+
     def test_no_way_and_one_way(self):
         play = play_of(shed(closed=True))
         r = run(play, {'routes': [{'name': 'in', 'from': [2, 2, 0], 'to': [9, 9, 0]}]})

@@ -142,9 +142,11 @@ class Sources:
         return make()
 
     def name(self, name, prefer=None):
-        """A library piece by its exact name: the entry of the map `prefer` where it has one, else the one the game
-        places most. A piece `prefer` does not have is taken from another map, and that is said: a progress line, and
-        a note in `fallbacks` ({key: words}) that the generate command's answer lists."""
+        """A library piece by its exact name: the map `prefer`'s own placing where it has one (the library's entry
+        when it is from that map, else the placing the map's prepared scene has of the entry's mesh: the library
+        keeps one placing a piece, in the map that places it most), else the one the game places most. A piece
+        `prefer` does not have is taken from another map, and that is said: a progress line, and a note in
+        `fallbacks` ({key: words}) that the generate command's answer lists."""
         key = name if prefer is None else '%s@%s' % (name, prefer)
 
         def make():
@@ -154,18 +156,42 @@ class Sources:
                 raise Stop(FAILED, 'the library has no placeable piece called %r%s' % (name, ' (near it: %s)' % ', '.join(near) if near else ''),
                            code='no-piece', next='mapmaker library %s' % name)
             if prefer is not None:
-                found = [e for e in found if e['source']['package'].lower() == prefer.lower()] or found
+                mine = [e for e in found if e['source']['package'].lower() == prefer.lower()]
+                if not mine:
+                    best = max(found, key=lambda e: (e['placed']['count'], e['key']))
+                    placed = self._placed_in(prefer, game_scene.short(best['mesh']))
+                    if placed is not None:
+                        return self._made(key, 'piece', [placed], dict(library=dict(key=best['key'], name=best['name'], kind=best.get('kind'))))
+                found = mine or found
             entry = max(found, key=lambda e: (e['placed']['count'], e['key']))
             return self._made(key, 'piece', [(entry['source']['package'], entry['source']['actor'])],
                               dict(library=dict(key=entry['key'], name=entry['name'], kind=entry.get('kind'))))
         source = self._get(key, make)
         if prefer is not None and not any(p.lower() == str(prefer).lower() for p in source.get('packages') or {}) \
                 and key not in self.fallbacks:
-            words = '%s: %s places none, so it is %s\'s %s (the map that places it most)' % (
-                name, prefer, ', '.join(sorted(source.get('packages') or {})) or '?', game_scene.short(source['parts'][0]['actor']))
+            why = 'places none' if self._scene(prefer) is not None else \
+                'is not prepared here (mapmaker prepare %s, for its own placing)' % prefer
+            words = '%s: %s %s, so it is %s\'s %s (the map that places it most)' % (
+                name, prefer, why, ', '.join(sorted(source.get('packages') or {})) or '?', game_scene.short(source['parts'][0]['actor']))
             self.fallbacks[key] = words
             progress('a piece from another map than the one preferred: %s' % words)
         return source
+
+    def _placed_in(self, package, mesh):
+        """(the map, the actor) of a map's own placing of a mesh, read from its prepared scene; None when the map is
+        not prepared here or places none."""
+        scene = self._scene(package)
+        placed = scene.first(mesh) if scene is not None else None
+        return (scene.map, placed['actor']) if placed else None
+
+    def _scene(self, package):
+        """A map's prepared scene, or None when it is not prepared in this workspace."""
+        if self.path is None:
+            return None
+        try:
+            return game_scene.open_scene(workspace_of(self), package)
+        except Stop:
+            return None
 
     def actor(self, package, actor):
         """One exact placing: the map and the actor's short name (XComLevelActor_158)."""

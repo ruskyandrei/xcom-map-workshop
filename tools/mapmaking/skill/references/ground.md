@@ -34,6 +34,11 @@ the game shows.
   skid marks draw pale blue in the editor and right in the game. A quick build lights made ground with one flat light
   taken from the nearest lit piece (even a deleted one, which turned a large patch olive green); judge colour only on
   a baked build.
+- **A deck is a thin plate.** A made floor or ground patch counts as floor for the compile's checks (a landing, a
+  pod place, a ladder's foot) only while it is flat, no more than 40 units thick. A quay or platform made as one block 200
+  deep reads as a solid thing with no floor on it: the compile warns `landing-floor` and loses the spawn places
+  over it, though the built map may still let a soldier walk there. Make the walking top a thin patch and the
+  face below it a separate piece.
 - **Measure floor levels on both sides of each change of material.** A garage finish from another kit left a second
   standing surface under the bank top. Compare the built floor heights and links against the levels you meant.
 - **Keep ground surfaces off the exact 64-unit level boundaries.** A top-only plate exactly on a level boundary can

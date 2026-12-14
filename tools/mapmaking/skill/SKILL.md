@@ -15,6 +15,12 @@ Run every command from the workspace folder as `.\mapmaker.cmd <command>` (writt
 A result ends with what to do next. An exit code of 0 is a pass, 1 a failed check, 2 a wrong command, 3 a conflict
 (something changed under you: read, don't force), 4 a thing this computer lacks.
 
+The commands share the workspace's test server. Start it once when you begin, `mapmaker server start`, and stop it
+when you are done, `mapmaker server stop`: without it each command starts and stops one for itself, which works
+and is slower. Commands that only read (`maps`, `library`, `looks`, `scene`, `sources resolve`) may run side by
+side. Run one at a time the commands that change or build a map (`generate`, `settings`, `prefab`, `build`), and
+take its pictures and run its checks after the build they are of has ended.
+
 ## Three places, and which one you are in
 
 - **The workspace** (this folder): its own maps, prefabs, builds and test server. Everything you make and try lives
@@ -94,16 +100,20 @@ def generate(ctx):
   editor's move writes it: `d.move_base('XComAlienPod_0', x, y, z)`; `d.spawns()` and `mapmaker scene left <key>`
   list the base's spawn points and where they stand) and `set` for the project's own fields. `d.x(i)`, `d.y(j)` and
   `d.z(level)` give a tile's low corner in the game's units (a tile is 96 across, a storey 96 or more high; a
-  building's storeys are read off its prefab).
+  building's storeys are read off its prefab). `d.fog(...)` and `d.colour(...)` change the map's fog and colour
+  grade ([light-weather.md](references/light-weather.md)).
 - `ctx.sources` gives pieces and looks by name, resolving each on first use (and keeping it in the map's
-  sources.json); `ctx.sources.name(name, prefer=<map>)` takes that map's placing where it has one, and one taken
-  from another map is said in the generate answer. A name it does not know stops the run with the near names.
+  sources.json); `ctx.sources.name(name, prefer=<map>)` takes that map's own placing where the map is prepared
+  here and has the piece, and one taken from another map is said in the generate answer. A name it does not know
+  stops the run with the near names.
 - `ctx.prefab(name, tiles)` starts a prefab the generator makes itself ([prefabs.md](references/prefabs.md));
   `ctx.paste` places a prefab; the editor's own paste runs it after the save, so a prefab's buildings, floors and
   groups arrive as the editor makes them.
 - `ctx.rng` is the only randomness to use (seeded: `mapmaker generate <key> --seed <n>`), so a run repeats.
 - `ctx.intent` says what the play checks should prove: rooms, doors, routes, sight lines, clearances
-  (`mapmaker check play --help` gives each one's form).
+  (`mapmaker check play --help` gives each one's form). When the brief asks for two ways to a place, declare each
+  as a route with the places it passes (`'via': [[i, j, level], ...]`): the check then gives each way's moves and
+  how many of its tiles have full cover, low cover or none, which is what the report should say of them.
 - Keep a tile map of what is taken while generating, and add new pieces at the end of the generator: names and ids
   come from a counter, so a piece added in the middle renames every later one.
 - Group only what must break together or move as one thing. Never group a zone of the map.

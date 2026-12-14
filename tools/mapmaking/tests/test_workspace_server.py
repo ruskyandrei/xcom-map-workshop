@@ -4,6 +4,8 @@ start are left as they were. No game install is read."""
 import json
 import os
 import socket
+import threading
+import time
 import unittest
 
 import mapmaking_fixtures as fx
@@ -74,6 +76,30 @@ class RealServer(fx.Computer):
         self.assertEqual(workspace_server.status(self.ws)['state'], 'stopped')
         self.assertFalse(workspace_server.port_taken(port))
 
+    def test_commands_side_by_side_share_one_server_and_the_last_stops_it(self):
+        with workspace_server.session(self.ws) as first:
+            with workspace_server.session(self.ws) as second:
+                self.assertEqual(second.port, first.port)
+                self.assertEqual(len(workspace_server.users(self.ws)), 2)
+            # the second ended while the first still uses it: left running
+            self.assertEqual(workspace_server.status(self.ws)['state'], 'running')
+            self.assertEqual(first.get('/projects.json')['projects'], [])
+        self.assertEqual(workspace_server.status(self.ws)['state'], 'stopped')
+        self.assertEqual(workspace_server.users(self.ws), [])
+
+    def test_a_server_started_by_name_outlives_the_commands_that_use_it(self):
+        workspace_server.start(self.ws, ports=PORTS)
+        with workspace_server.session(self.ws):
+            pass
+        self.assertEqual(workspace_server.status(self.ws)['state'], 'running')
+        workspace_server.stop(self.ws)
+        # and one a command started for itself stays once it is asked for by name
+        with workspace_server.session(self.ws):
+            self.assertFalse(workspace_server.start(self.ws, ports=PORTS).data['started'])
+        self.assertEqual(workspace_server.status(self.ws)['state'], 'running')
+        self.assertEqual(workspace_server.stop(self.ws).outcome(), 'ok')
+        self.assertEqual(workspace_server.status(self.ws)['state'], 'stopped')
+
     def test_a_foreign_listener_is_passed_over_and_left_alone(self):
         ports = free_ports()
         if len(ports) < 2: self.skipTest('two free test ports are needed')
@@ -143,6 +169,21 @@ class Records(fx.Computer):
             with self.assertRaises(Stop) as stop:
                 with workspace_server.locked(ws): pass
             self.assertEqual(stop.exception.status, CONFLICT)
+        self.assertFalse(ws.server_lock.exists())
+        # a holder is waited for when asked: the second takes the lock when the first lets go
+        held, taken = threading.Event(), []
+        def hold():
+            with workspace_server.locked(ws):
+                held.set()
+                time.sleep(1.0)
+        holder = threading.Thread(target=hold)
+        holder.start()
+        held.wait(10)
+        began = time.monotonic()
+        with workspace_server.locked(ws, wait=30):
+            taken.append(time.monotonic() - began)
+        holder.join()
+        self.assertGreater(taken[0], 0.4)
         self.assertFalse(ws.server_lock.exists())
         # a lock left by a process that is gone is taken over
         ws.server_lock.write_text(json.dumps(dict(pid=os.getpid(), created=1)), encoding='ascii')

@@ -9,14 +9,27 @@ a baked build or the game.
 
 - **Start from a base whose light already fits** (see [base map](base-map.md)); far scenery keeps its baked light
   whatever the new time.
-- **Set the time in Map settings (Sun, moon and sky),** then fog and colour (Fog and colour) on top. The time bar
-  writes the project's `sun` record (the sun or moon's direction, colour and brightness, the sky light and the sky
-  dome that follows the time) and the fog and grade members it sets; the project's `atmosphere` holds only the fog and
-  post-process values that differ from the map's own. Take a `sun` record from a project the page saved rather than
-  inventing its numbers; Fog and colour can also take another map's look as a starting point.
-- **Set it once, by command:** `mapmaker settings time <key> <hours>` drives the page's own time bar and saves. It
-  writes what it changed into the map's base too, so every later `mapmaker generate` keeps it; set it again only to
-  change it.
+- **Set the time first, by command:** `mapmaker settings time <key> <hours>` drives the editor's own time bar
+  (Map settings, Sun, moon and sky) and saves. The time bar writes the project's `sun` record (the sun or moon's
+  direction, colour and brightness, the sky light and the sky dome that follows the time) and the fog and grade
+  members that go with the hour. It writes what it changed into the map's base too, so every later
+  `mapmaker generate` keeps it; set it again only to change it. Never invent a `sun` record's numbers.
+- **Then fog and colour on top, in the generator.** The project's `atmosphere` holds only the fog and post-process
+  values that differ from the base map's own; `mapmaker settings show <key>` lists what the project sets beside
+  the base's values, which is where to start from. `d.fog` and `d.colour` write members over what the time bar
+  set, by the game's own names:
+
+  <!-- api -->
+  ```python
+  def generate(ctx):
+      d = ctx.doc
+      d.fog(FogDensity=0.032, FogHeight=535, FogHeightFalloff=5, FogMaxOpacity=0.70, StartDistance=720)
+      d.colour(Scene_Desaturation=0.15)
+  ```
+
+  `FogDensity` runs from about 0.012 (a thin haze) to 0.05 (thick); `StartDistance` is how far from the camera
+  the fog begins; `LightInscatteringColor` and `OppositeLightColor` are the fog's two colours, `[r, g, b, 1]` from
+  0 to 1. A member given as `None` is the map's own again.
 - **Read the base's fog when choosing.** A warm sun under a thick dark blue fog (density 0.05) reads as dusk; a thin
   pale haze (about 0.012) reads as day.
 - **Check a morning or evening from both heights,** the battle camera and low over the ground. A morning that worked:
