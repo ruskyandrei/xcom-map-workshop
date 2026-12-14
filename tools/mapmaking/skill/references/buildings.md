@@ -156,10 +156,12 @@ for k, z in enumerate((16, 208, 400)):                # the storeys of a three-s
   (`StandardDoubleC` two tiles, `SingleC` one, `TripleC` three) or 16 to 170 (`LongDoubleC`).
 - **A door is its frame and leaf** copied from one that stands the way the wall runs, whole tiles and storeys from
   its place, the two linked; a double door is two, mirrored.
-- **Check:** `mapmaker check project <key>` walks every storey as tiles (tiles a piece fills are closed; walls close
-  their edges but for doors): from the stair hall every open tile must be reached, no door has a closed tile beside
-  it, no door can be walked round, no window stands at a corner. It also needs the pieces' boxes as placed: a turned
-  group must be checked at its new turn. Then look at every door straight on from both sides.
+- **Check:** `mapmaker check project <key>` finds a door with a closed tile beside it, pieces on one tile, pieces
+  that float and pieces off the grid, from the saved project alone (it needs the pieces' boxes as placed: a turned
+  group is checked at its new turn). Whether every room is reached is asked of the build: declare the rooms and
+  doors in the generator (`ctx.intent`) and run `mapmaker check play <key>` on a quick build; a door with no link
+  through it and a room not reached are errors there. A door that can be walked round and a window at a corner are
+  yours to see: look at every door straight on from both sides.
 
 ### Wall faces and materials
 

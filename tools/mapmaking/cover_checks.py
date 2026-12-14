@@ -1,0 +1,501 @@
+"""The cover audit of a built map (a quick build is enough), and the cover plan and the reasons of one tile.
+
+    mapmaker check cover <key>                      the three lists of the audit
+    mapmaker cover map <key> [--level N ...]        each level's tiles as no cover, low or full cover
+    mapmaker cover why <key> <i> <j> <level>        a tile's cover worked out, each way with what stopped it
+
+The audit reads the built map, never the project's boxes: cover is what the game's rule finds between two tiles'
+middles, against the pieces, cover blocks, flags and collision as the Build wrote them (tools/bake: tile_world's
+traces, tile_build's passes, tile_rule's cover step). Its three lists:
+
+1. the game's cover rule over the tiles beside every piece that looks like cover and every cover block: each one
+   with a side tile that reads none, and the step that stopped it (`no hit`: nothing the cover sweep meets stands
+   between the tiles; `location outside the tile`: the face is too far and the hit lies in another tile; `facing`:
+   the face is turned away), and each high block whose sides read low;
+2. every cover block against the tile lines (project_checks.check_blocks);
+3. every cover block against the breakable piece under it (project_checks.check_breakables).
+
+A piece is judged when it is a copy of the cover family's classes, 40 or more high by its collision in the build, not
+a door or a window, not part of an assembly or a pasted prefab, its cover not switched off. Which built piece a
+record became is found by its place and turn in the build. A copy that collides with nothing the cover sweep meets
+is listed for a look (it gives no cover and stops nobody) unless a cover block stands over it.
+"""
+import collections
+import math
+import sys
+import traceback
+
+import paths
+paths.use('bake', 'upk', 'viewer', 'editor')
+
+from command_results import USAGE, Result, Stop, progress
+import project_checks
+from project_checks import COVER_FAMILY, DOOR_CLASSES, JUDGED_HEIGHT, overlap
+import workspace
+
+FLOOR, RAMP, OCCUPIED, PARTLY = 0x2000, 0x4000, 0x8000, 0x10000
+TOWARD = {(-1, 0): 2, (1, 0): 3, (0, -1): 1, (0, 1): 0}     # the tile_rule.TABLE index of the way toward a neighbour
+SAME = 0.6                  # a built piece within this of a record's place is that record's
+SIDE_IN = 12.0              # a side tile counts where its middle lies this far inside the piece's side
+
+
+class Built:
+    """A built map as the checks read it: `ld` (diagonal_keep.Loaded: its tiles, floors and pieces), `p` its package
+    (None for a map made up in a test), and each piece's place and turn (`poses`: {piece: (location, rotation)};
+    read from the package when not given)."""
+
+    def __init__(self, upk=None, loaded=None, poses=None):
+        if loaded is None:
+            from package import Package
+            import diagonal_keep
+            loaded = diagonal_keep.Loaded(Package(str(upk)))
+        self.ld = loaded
+        self.p = getattr(loaded, 'p', None)
+        self.world, self.corner, self.dims = loaded.world, tuple(loaded.corner), tuple(loaded.dims)
+        self._poses = poses
+        self._index = None
+
+    def poses(self):
+        if self._poses is None:
+            import native_copy
+            self._poses = {}
+            for pc in self.world.pieces:
+                try:
+                    self._poses[pc] = native_copy.placed_pose(self.p, pc.actor)
+                except (ValueError, KeyError, IndexError):
+                    continue
+        return self._poses
+
+    def index(self):
+        if self._index is None:
+            self._index = collections.defaultdict(list)
+            for pc, (loc, rot) in self.poses().items():
+                self._index[(int(math.floor(loc[0] / 32)), int(math.floor(loc[1] / 32)))].append(pc)
+        return self._index
+
+    def pieces_of(self, record):
+        """The built pieces a record became: those standing at its place (within SAME on each axis), those of its turn
+        first."""
+        loc = record.get('location')
+        if not loc:
+            return []
+        found = []
+        cx, cy = int(math.floor(loc[0] / 32)), int(math.floor(loc[1] / 32))
+        for dx in (-1, 0, 1):
+            for dy in (-1, 0, 1):
+                for pc in self.index().get((cx + dx, cy + dy), ()):
+                    at = self.poses()[pc][0]
+                    if all(abs(at[k] - loc[k]) <= SAME for k in range(3)):
+                        found.append(pc)
+        yaw = (record.get('rotation') or [0, 0, 0])[1]
+        turned = [pc for pc in found if abs(((self.poses()[pc][1][1] - yaw) + 32768) % 65536 - 32768) <= 2]
+        return turned or found
+
+    def view(self):
+        return self.ld.view()
+
+
+def collision_box(pieces):
+    """The box [x0, x1, y0, y1, z0, z1] of what the cover sweep meets of these built pieces, or None when nothing."""
+    els = [el for pc in pieces for el in pc.box_solids]
+    if not els:
+        return None
+    lo = [min(float(el.lo[k]) for el in els) for k in range(3)]
+    hi = [max(float(el.hi[k]) for el in els) for k in range(3)]
+    return [lo[0], hi[0], lo[1], hi[1], lo[2], hi[2]]
+
+
+def side_tiles(box, corner):
+    """[(tile, the way from it toward the piece)] of the tiles against the four sides of a box: a tile whose middle
+    lies SIDE_IN or more inside a side's reach along it, the first outside the box that way."""
+    cx, cy, cz = corner
+    level = int((box[4] + 24 - cz) // 64)
+    i0, i1 = int((box[0] - cx) // 96), int((box[1] - cx) // 96)
+    j0, j1 = int((box[2] - cy) // 96), int((box[3] - cy) // 96)
+    mid = lambda k, c: c + 96 * k + 48      # noqa: E731
+    out = []
+    for j in range(j0, j1 + 1):
+        if not box[2] + SIDE_IN <= mid(j, cy) <= box[3] - SIDE_IN:
+            continue
+        iw = max(i for i in range(i0 - 1, i1 + 2) if mid(i, cx) < box[0])
+        ie = min(i for i in range(i0 - 1, i1 + 2) if mid(i, cx) > box[1])
+        out += [((iw, j, level), (1, 0)), ((ie, j, level), (-1, 0))]
+    for i in range(i0, i1 + 1):
+        if not box[0] + SIDE_IN <= mid(i, cx) <= box[1] - SIDE_IN:
+            continue
+        js = max(j for j in range(j0 - 1, j1 + 2) if mid(j, cy) < box[2])
+        jn = min(j for j in range(j0 - 1, j1 + 2) if mid(j, cy) > box[3])
+        out += [((i, js, level), (0, 1)), ((i, jn, level), (0, -1))]
+    return out
+
+
+def judged(built, pieces):
+    """The pieces the audit judges: [dict(item (project_checks' piece), built (its built pieces), box (their
+    collision), block (a cover block's type or None))], with what was passed over: {why: [label]}."""
+    out, passed = [], collections.defaultdict(list)
+    blocks = [p for p in pieces.items if p['kind'] == 'cover' and (p['record'].get('cover') or {}).get('type') in ('high', 'low')]
+    block_boxes = [b['box'] for b in blocks]
+    for p in blocks:
+        mine = built.pieces_of(p['record'])
+        out.append(dict(item=p, built=mine, box=collision_box(mine) or p['box'], block=p['record']['cover']['type']))
+    for p in pieces.items:
+        if p['kind'] != 'copy':
+            continue
+        if p.get('link') or any(g.get('prefab') for g in p['groups']):
+            passed['in an assembly or a pasted prefab'].append(p['label'])
+            continue
+        if (p['record'].get('flags') or {}).get('cover') is False:
+            passed['its cover switched off'].append(p['label'])
+            continue
+        mine = built.pieces_of(p['record'])
+        if not mine:
+            passed['not found in the build'].append(p['label'])
+            continue
+        cls = mine[0].cls
+        if cls not in COVER_FAMILY or cls in DOOR_CLASSES:
+            passed['not of the cover family (%s)' % cls].append(p['label'])
+            continue
+        box = collision_box(mine)
+        if box is None:
+            drawn = p['box']
+            if drawn is not None and drawn[5] - drawn[4] >= JUDGED_HEIGHT and not any(
+                    min(overlap(drawn, b)[:2]) > 8 for b in block_boxes):
+                passed['collides with nothing'].append(p['label'])
+            else:
+                passed['collides with nothing, low or under a block'].append(p['label'])
+            continue
+        if box[5] - box[4] < JUDGED_HEIGHT:
+            passed['under %d high' % JUDGED_HEIGHT].append(p['label'])
+            continue
+        out.append(dict(item=p, built=mine, box=box, block=None))
+    return out, passed
+
+
+def prepare_tiles(built, tiles):
+    """The tiles round `tiles` worked out as the battle's rebuild will (the tile build's first pass and its standing
+    room, in its order) against the built pieces: a fresh view. The stored tiles of a build are not the game's last
+    word."""
+    import diagonal_keep
+    import start_tiles
+    import tile_build
+    view = built.view()
+    order = sorted(start_tiles.around(set(tiles), built.dims), key=diagonal_keep._order)
+    for t in order:
+        tile_build.first_pass(built.world, view, t)
+    for t in order:
+        tile_build.standing_room(view, t)
+    return view
+
+
+def audit(built, pieces):
+    """The game's cover rule over the side tiles of every judged piece and cover block: [dict(label, actor, block,
+    sides (counted side tiles), lacking [(tile, why)], low, high, size, at, box)], and what was passed over."""
+    import tile_rule
+    rows, passed = judged(built, pieces)
+    for r in rows:
+        r['sides_of'] = side_tiles(r['box'], built.corner)
+    view = prepare_tiles(built, {t for r in rows for t, _ in r['sides_of']})
+    out = []
+    for r in rows:
+        got, lacking, kinds = 0, [], []
+        for t, d in r['sides_of']:
+            if not view.inside(t) or not view.flag(t) & FLOOR or not tile_rule.candidate(view, t):
+                continue
+            why = []
+            res = tile_rule.direction(built.world, view, t, TOWARD[d], False, why)
+            if res:
+                got += 1
+                kinds.append('low' if res['low'] else 'high')
+                if r['block'] == 'high' and res['low']:
+                    lacking.append((list(t), 'low cover beside a high block (%s)' % res['hit']))
+            else:
+                lacking.append((list(t), why[0] if why else '?'))
+        p, b = r['item'], r['box']
+        out.append(dict(label=p['label'], actor=p['actor'], block=r['block'], sides=got + sum(1 for _, w in lacking if not w.startswith('low cover')),
+                        lacking=lacking, low=kinds.count('low'), high=kinds.count('high'),
+                        size=[round(b[1] - b[0]), round(b[3] - b[2]), round(b[5] - b[4])],
+                        at=[round((b[0] + b[1]) / 2 - built.corner[0], 1), round((b[2] + b[3]) / 2 - built.corner[1], 1)],
+                        tile=[int(((b[0] + b[1]) / 2 - built.corner[0]) // 96), int(((b[2] + b[3]) / 2 - built.corner[1]) // 96),
+                              int((b[4] + 24 - built.corner[2]) // 64)]))
+    return out, passed
+
+
+def report_audit(result, rows, passed):
+    """The audit's rows as findings: a side tile that reads no cover (or low beside a high block) is an error; a copy
+    that collides with nothing is to judge; what was passed over is counted."""
+    for r in rows:
+        if not r['lacking']:
+            continue
+        what = 'the %s cover block %s' % (r['block'], r['label']) if r['block'] else r['label']
+        result.error('side-no-cover', '%s: %d of %d side tile(s) read %s: %s' % (
+            what, len(r['lacking']), r['sides'], 'no cover' if not r['block'] else 'no cover or low cover',
+            '; '.join('%s %s' % (t, w) for t, w in r['lacking'][:6])), r['tile'], actor=r['actor'],
+            lacking=r['lacking'])
+    for label in passed.get('collides with nothing', []):
+        result.judge('no-collision', '%s stands 40 or more high and collides with nothing the cover sweep meets: it gives no '
+                     'cover and stops nobody; give it a cover block (grouped with it, breaking together, where it can break) '
+                     'if it should' % label, label.split(' ')[0])
+    return dict(judged=sum(1 for r in rows if not r['block']), blocks=sum(1 for r in rows if r['block']),
+                sideTiles=sum(r['sides'] for r in rows), lacking=sum(1 for r in rows if r['lacking']),
+                passedOver={why: len(v) for why, v in sorted(passed.items())})
+
+
+def check_cover(result, built, document, scene, sources=None, tags=None, donor=None):
+    """The three lists on a built map and the document it was built from; counts in result.data['coverage']."""
+    pieces = project_checks.Pieces(document, scene, sources, tags, None, donor)
+    labels = {p['actor']: p['label'] for p in pieces.items}
+    coverage = result.data.setdefault('coverage', {})
+    origin = list(scene.origin)
+    for part, run in (('rule', lambda: report_audit(result, *audit(built, pieces))),
+                      ('blocks', lambda: project_checks.check_blocks(result, document, origin, labels)),
+                      ('breakables', lambda: project_checks.check_breakables(result, pieces, origin))):
+        try:
+            coverage[part] = run()
+        except Exception as error:      # noqa: BLE001 (a part that could not run fails the audit, said)
+            traceback.print_exc(file=sys.stderr)
+            coverage[part] = None
+            result.error('part-failed', 'the %s part of the cover audit could not run (%s: %s): nothing it checks is known'
+                         % (part, type(error).__name__, error))
+    if pieces.unknown:
+        result.skip('no-box', '%d copied piece(s) have no measured box: the block-over-piece list could not weigh them (%s)'
+                    % (sum(pieces.unknown.values()), ', '.join('%s: %d' % kv for kv in sorted(pieces.unknown.items()))))
+    result.skip('not-audited', 'what the audit leaves out, checked elsewhere: a pasted prefab\'s members (its own test), doors '
+                'and windows, made walls and shapes (the compile\'s notes, the shape checks), diagonal cover, pieces under '
+                '%d high and pieces past the grid' % JUDGED_HEIGHT)
+    return pieces
+
+
+# ---- the cover plan ---------------------------------------------------------------------------------------------------
+
+def cover_plan(built, levels=None, box=None):
+    """Each level's floor tiles by the game's cover rule as the build stores them: {level: {(i, j): '.' (no cover),
+    'l' (low on a side), 'H' (full on a side), '#' (no floor)}}, over the grid or `box` (i0, j0, i1, j1)."""
+    import tile_rule
+    view = built.view()
+    i0, j0, i1, j1 = box or (0, 0, built.dims[0] - 1, built.dims[1] - 1)
+    floors = {t for t in view.floor if view.flag(t) & FLOOR}
+    if levels is None:
+        levels = sorted({t[2] for t in floors})
+    out = {}
+    for level in levels:
+        plan = {}
+        for j in range(j0, j1 + 1):
+            for i in range(i0, i1 + 1):
+                t = (i, j, level)
+                if t not in floors:
+                    plan[(i, j)] = '#'
+                    continue
+                best = '.'
+                for d in range(len(tile_rule.TABLE)):
+                    r = tile_rule.direction(built.world, view, t, d, False, [])
+                    if r:
+                        best = 'H' if not r['low'] else ('l' if best == '.' else best)
+                    if best == 'H':
+                        break
+                plan[(i, j)] = best
+        out[level] = plan
+    return out
+
+
+def far_from_cover(plan):
+    """How far (in steps between floor tiles side by side or corner to corner) each open tile of a level's plan is from
+    a tile with cover: {(i, j): steps}; a tile no covered one reaches is left out."""
+    from collections import deque
+    dist = {t: 0 for t, c in plan.items() if c in 'lH'}
+    queue = deque(dist)
+    while queue:
+        i, j = queue.popleft()
+        for di in (-1, 0, 1):
+            for dj in (-1, 0, 1):
+                n = (i + di, j + dj)
+                if n in dist or plan.get(n) not in ('.',):
+                    continue
+                dist[n] = dist[(i, j)] + 1
+                queue.append(n)
+    return {t: d for t, d in dist.items() if plan[t] == '.'}
+
+
+def plan_lines(plan, box):
+    i0, j0, i1, j1 = box
+    lines = ['      ' + ''.join(str(i % 10) for i in range(i0, i1 + 1))]
+    for j in range(j1, j0 - 1, -1):
+        lines.append('%5d ' % j + ''.join(plan.get((i, j), ' ') for i in range(i0, i1 + 1)))
+    return lines
+
+
+# ---- one tile's reasons ---------------------------------------------------------------------------------------------
+
+def why_tile(built, tile, hits=False, diagonal=False, names=None):
+    """A tile's cover worked out against the built map: its stored flags and floor, each way's result or the step that
+    stopped it, what stands in it; with `hits`, every piece the main sweep of each way meets; with `diagonal`, the four
+    diagonals. Lines of text."""
+    import numpy as np
+    import tile_rule
+    names = names or {}
+    name = lambda pc: '%s%s' % (pc.name, ' = %s' % names[pc] if pc in names else '')      # noqa: E731
+    ld = built.ld
+    view = built.view()
+    t = tuple(tile)
+    lines = []
+    floor = view.floor.get(t)
+    lines.append('tile %s: flags %07x, cover %07x, floor %s' % (
+        t, view.flag(t), (getattr(ld, 'cover', {}) or {}).get(t, 0),
+        'none' if not floor else 'at %.1f on %s' % (floor['loc'][2], name(floor['actor']) if hasattr(floor.get('actor'), 'name') else floor.get('actor'))))
+    if not view.inside(t):
+        return lines + ['  outside the grid (%d by %d by %d tiles)' % built.dims]
+    if t not in view.floor or not view.flag(t) & FLOOR:
+        inside = sorted({name(pc) for pc, _ in built.world.overlaps(view.position(t) + (0, 0, 28.0), (48.0, 48.0, 32.0), 'occupancy')})
+        return lines + ['  no floor%s: no cover is worked out on it' % (' (filled by %s)' % ', '.join(inside) if inside else '')]
+    for diag in ((False, True) if diagonal else (False,)):
+        for i, e in enumerate(tile_rule.TABLE):
+            why = []
+            r = tile_rule.direction(built.world, view, t, i, diag, why)
+            way = '%s%s toward %s' % ('diagonal ' if diag else '', e['name'], tuple(e['dd'] if diag else e['d']))
+            if r:
+                hit = next((pc for pc in built.world.pieces if pc.name == r['hit']), None)
+                lines.append('  %s: %s cover from %s (face at %s, facing %.2f)' % (
+                    way, 'low' if r['low'] else 'full', name(hit) if hit else r['hit'], [round(v, 1) for v in r['wall']], r['facing']))
+            else:
+                lines.append('  %s: none (%s)' % (way, why[0] if why else '?'))
+            if hits and not diag:
+                start = np.array([view.position(t)[0], view.position(t)[1], floor['loc'][2] + tile_rule.UP])
+                end = start + np.array(e['d'] + (0,), float) * tile_rule.LENGTH
+                for kind in ('cover', 'pathing', 'engine'):
+                    met = built.world.trace_all(start, end, tile_rule.EXTENT, kind)
+                    lines.append('    the %s sweep meets %s' % (kind, ', '.join('%s at %.0f' % (name(h['piece']), float(h['time']) * tile_rule.LENGTH)
+                                                                             for h in met[:5]) or 'nothing'))
+    inside = [pc for pc, _ in built.world.overlaps(view.position(t) + (0, 0, 28.0), (48.0, 48.0, 32.0), 'occupancy')]
+    lines.append('  in the tile: %s' % (', '.join(sorted({name(pc) for pc in inside})) or 'nothing that fills tiles'))
+    return lines
+
+
+def built_names(built, pieces):
+    """{built piece: the project's label of the record it became}."""
+    out = {}
+    for p in pieces.items:
+        for pc in built.pieces_of(p['record']):
+            out[pc] = p['label']
+    return out
+
+
+# ---- the commands ---------------------------------------------------------------------------------------------------
+
+def open_build(args):
+    ws = workspace.current(args)
+    run = project_checks.BuiltRun(ws, args.key, getattr(args, 'build_run', None))
+    progress('reading the build of run %s (%s)' % (run.run.name, run.upk.name))
+    return ws, run, Built(run.upk)
+
+
+def run_check_cover(args):
+    ws, run, built = open_build(args)
+    result = Result('check cover', args.key)
+    result.revision, result.run = run.document.get('revision'), run.run.name
+    run.stale_note(result)
+    check_cover(result, built, run.document, run.scene, run.sources, run.tags, project_checks.donor_scenes(ws))
+    c = result.data['coverage']
+    rule, blocks, breaks = c.get('rule') or {}, c.get('blocks') or {}, c.get('breakables') or {}
+    result.summary = project_checks.summary_line([
+        ('pieces judged', rule.get('judged')), ('cover blocks', rule.get('blocks')), ('side tiles read', rule.get('sideTiles')),
+        ('with a side reading none', rule.get('lacking')), ('blocks off the lines', blocks.get('offLines')),
+        ('blocks not grouped with their piece', breaks.get('fault'))], result)
+    project_checks.keep_report(run.run, 'cover-check-report.json', result, 'cover')
+    result.next = ('read each fault\'s step: mapmaker cover why %s <i> <j> <level> --hits; fix, build again and check again'
+                   % args.key if result.count('error') else 'mapmaker check play %s' % args.key)
+    return result
+
+
+def run_cover_map(args):
+    ws, run, built = open_build(args)
+    result = Result('cover map', args.key)
+    result.revision, result.run = run.document.get('revision'), run.run.name
+    run.stale_note(result)
+    box = tuple(args.tiles) if args.tiles else (0, 0, built.dims[0] - 1, built.dims[1] - 1)
+    if args.tiles and not (0 <= box[0] <= box[2] < built.dims[0] and 0 <= box[1] <= box[3] < built.dims[1]):
+        raise Stop(USAGE, 'the tiles %s are not a box of the grid (%d by %d tiles)' % (list(box), built.dims[0], built.dims[1]))
+    plans = cover_plan(built, args.level, box)
+    lines, levels = [], {}
+    for level, plan in sorted(plans.items()):
+        counts = collections.Counter(plan.values())
+        far = far_from_cover(plan)
+        worst = max(far.items(), key=lambda kv: kv[1]) if far else None
+        levels[level] = dict(open=counts['.'], low=counts['l'], high=counts['H'], noFloor=counts['#'],
+                             farthest=dict(tile=[*worst[0], level], steps=worst[1]) if worst else None,
+                             unreachedByCover=sum(1 for t, c in plan.items() if c == '.' and t not in far))
+        lines.append('level %d: %d open, %d low, %d full, %d no floor%s' % (
+            level, counts['.'], counts['l'], counts['H'], counts['#'],
+            '; the farthest open tile is %d steps from cover, at %s' % (worst[1], [*worst[0], level]) if worst else ''))
+        lines += plan_lines(plan, box)
+    path = run.run.path('cover-map.txt')
+    path.write_text('\n'.join(lines) + '\n', encoding='utf-8', newline='\n')
+    result.keep(path, 'the cover plan')
+    result.data.update(levels=levels, box=list(box))
+    result.summary = ('Each level\'s floor tiles by the game\'s cover rule, as the build stores them (x rises to the right, '
+                      'y upward): . no cover, l low, H full, # no floor.\n' + '\n'.join(lines))
+    run.run.note_check('cover map', result, path)
+    return result
+
+
+def run_cover_why(args):
+    ws, run, built = open_build(args)
+    result = Result('cover why', args.key)
+    result.revision, result.run = run.document.get('revision'), run.run.name
+    run.stale_note(result)
+    three_ints(args.tile)
+    pieces = project_checks.Pieces(run.document, run.scene, run.sources, run.tags)
+    names = built_names(built, pieces)
+    lines = []
+    for n in range(0, len(args.tile), 3):
+        lines += why_tile(built, args.tile[n:n + 3], hits=args.hits, diagonal=args.diagonal, names=names)
+    result.summary = '\n'.join(lines)
+    result.data['lines'] = lines
+    return result
+
+
+def three_ints(values):
+    if len(values) % 3:
+        raise Stop(USAGE, 'tiles are given as i j level, three numbers each: %s' % ' '.join(map(str, values)))
+    return values
+
+
+def add_commands(commands):
+    commands.group('check', 'Check a map: its saved project, or its build')
+    commands.group('cover', 'The cover of a built map: its plan, and why a tile has the cover it has')
+    p = commands.leaf('cover', run_check_cover, 'The cover audit on the newest build: each piece and cover block against '
+                      'the game\'s cover rule, blocks against the tile lines and their pieces', group='check', description=(
+                          'The cover audit of the newest build (mapmaker build <key> --quick is enough): will each thing that '
+                          'looks like cover give the cover a player expects, on every side? Three lists:\n'
+                          '  1. the game\'s cover rule over the tiles beside every piece that looks like cover (a copy of the\n'
+                          '     cover family, 40 or more high by its collision, no door, not in an assembly or pasted prefab)\n'
+                          '     and every cover block: each side tile that reads none, with the step that stopped it\n'
+                          '     (no hit: nothing the sweep meets stands between the tiles; location outside the tile: the\n'
+                          '     face is too far; facing: the face is turned), and a high block whose side reads low;\n'
+                          '  2. every cover block against the tile lines;\n'
+                          '  3. every cover block against the breakable piece under it (not grouped to break with it: a fault).\n'
+                          'A copy that collides with nothing is listed to judge. A build that a later one replaced is refused '
+                          'as stale. The report is kept in the run (cover-check-report.json). Takes seconds to a minute on a '
+                          'large map. mapmaker cover why <key> <i> <j> <level> --hits explains a tile.'))
+    p.add_argument('key', help='the map\'s key')
+    p.add_argument('--build-run', metavar='<run>', help='a run of the map other than the newest with a build')
+    p = commands.leaf('map', run_cover_map, 'Each level\'s tiles of the newest build as no cover, low or full cover',
+                      group='cover', description=(
+                          'Draw each level of the newest build\'s floor tiles by the game\'s cover rule as the build stores '
+                          'them: . a floor tile with no cover, l low cover on at least one side, H full cover on at least '
+                          'one side, # no floor. Runs of . are open ground, nowhere to stop: each area (yard, lane, room, '
+                          'roof) should have places to stop. Says for each level how far the farthest open tile is from '
+                          'cover. The plan is kept in the run (cover-map.txt). A 60 by 60 map takes up to a minute.'))
+    p.add_argument('key', help='the map\'s key')
+    p.add_argument('--level', type=int, nargs='+', metavar='N', help='only these levels (default: every level with a floor)')
+    p.add_argument('--tiles', type=int, nargs=4, metavar=('I0', 'J0', 'I1', 'J1'), help='only this box of tiles (ends included)')
+    p.add_argument('--build-run', metavar='<run>', help='a run of the map other than the newest with a build')
+    p = commands.leaf('why', run_cover_why, 'Why a tile of the newest build has the cover it has, each way', group='cover',
+                      description=(
+                          'Work out the game\'s cover rule for tiles of the newest build: the tile\'s stored flags and floor, '
+                          'each of the four ways with its cover (low or full, from which piece) or the step that stopped it, '
+                          'and what fills the tile. Pieces are named as the project names them where the build\'s piece is '
+                          'one of its records. --hits lists what each way\'s sweep meets; --diagonal adds the diagonals.'))
+    p.add_argument('key', help='the map\'s key')
+    p.add_argument('tile', type=int, nargs='+', metavar='i j level', help='a tile\'s numbers (several tiles: three numbers each)')
+    p.add_argument('--hits', action='store_true', help='every piece each way\'s sweep meets')
+    p.add_argument('--diagonal', action='store_true', help='the diagonals too')
+    p.add_argument('--build-run', metavar='<run>', help='a run of the map other than the newest with a build')
