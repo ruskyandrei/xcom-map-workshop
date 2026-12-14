@@ -74,8 +74,13 @@ you chose and why. Ask only what you cannot choose: which of two readings of the
    Fix in the generator, generate, build and check again. `mapmaker check size <key>` weighs the build, and
    `mapmaker sources lightest <key>` says which pieces have a lighter placing to copy from in the maps prepared here
    (it counts the install's maps that are not); its `--apply` acts on the next generation, so apply,
-   `mapmaker generate <key>`, then build and check again.
-8. **Baked build**: `mapmaker build <key>` (minutes; lit as the game will show it).
+   `mapmaker generate <key>`, then build and check again. Every build is an attempt with its own checks, and a
+   check reads only a build of the project as it is saved now: after any save (a generation, a setting, a paste, a
+   fetch, a change in the page) a check answers a conflict until you build again. Each check's answer names the
+   run, attempt, mode and revision it read; `mapmaker runs <key>` lists the quick and baked attempts apart, each
+   with its own checks.
+8. **Baked build**: `mapmaker build <key>` (minutes; lit as the game will show it). It starts unchecked: run the
+   checks again on it, as the quick build's do not carry over.
 9. **Report** (below) with pictures, and the short list of what to look at in the game
    ([in-the-game.md](references/in-the-game.md)). Run [checklist.md](references/checklist.md) before calling it done.
 10. **Publish only on the user's word**: `mapmaker publish <key> --editor` shows what would be saved to their editor;
@@ -151,13 +156,14 @@ between: fetch again. All of it is in [published-projects.md](references/publish
 
 ## The report
 
-Say, in this order: what was built and where it is (the project's name, its key, the checked revision and build);
-what you chose where the brief left room; what was checked and how, each pass by itself (saved project, quick build,
-cover, routes and sight, baked build); what was not checked or was skipped, and why; the pictures; open questions;
-and the short list of things to look at in the game. A check that could not run is a failure to report, never a
-clean check. A thing not seen in the game is said so. A draft (not published) ends with how to open it again, as
-`mapmaker open <key>` gives it: the workspace's path, the key, the project's name and id, the command that starts the
-workspace's test server, the address to open and when to stop the server.
+Say, in this order: what was built and where it is (the project's name, its key, the checked revision and build
+attempt, as each check's answer names them); what you chose where the brief left room; what was checked and how,
+each pass by itself (saved project, quick build, cover, routes and sight, baked build); what was not checked or was
+skipped, and why; the pictures; open questions; and the short list of things to look at in the game. A check that
+could not run, or that answered a conflict, is a failure to report, never a clean check; one that ran with things
+skipped did not cover everything. A thing not seen in the game is said so. A draft (not published) ends with how to
+open it again, as `mapmaker open <key>` gives it: the workspace's path, the key, the project's name and id, the
+command that starts the workspace's test server, the address to open and when to stop the server.
 
 ## Lessons
 

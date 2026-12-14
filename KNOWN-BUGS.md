@@ -46,19 +46,6 @@ line, and its finding in the [findings register](research/findings-register.md) 
   a change. Different numbers trigger a backup and replacement of the working copy.
 - **Finding.** [Transfer review](changelog/entries/2026-12-14-mapmaker-review.md), moved light.
 
-### KB-81 · Build checks can refer to an earlier save or build
-
-- **What happens.** A default check after a settings save can report success for the earlier build
-  with no warning. A baked build of the same save can inherit the quick build's check results in
-  `runs`. A package with different source and project hashes can also be accepted.
-- **Since.** Map maker build and checks, after 0.9.3.
-- **Workaround.** After each save compile and rebuild, then repeat the checks. Match the revision,
-  attempt and hashes in the manifest to the intended inputs. Keep the quick reports separately.
-- **Cause.** [Checks](tools/mapmaking/project_checks.py) look for a newer run instead of reading the
-  current save. [Build recording](tools/mapmaking/map_runs.py) reuses the run and its checks, and
-  records hashes without matching both against the inputs.
-- **Finding.** [Build review](changelog/entries/2026-12-14-mapmaker-review.md), three checks of build identity.
-
 ### KB-82 · Following the skill's fetch instruction can select a different project
 
 - **What happens.** Fetching by workspace key can fail or fetch another project whose editor name

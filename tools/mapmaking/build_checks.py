@@ -5,9 +5,11 @@ them, and what fills the tiles.
     mapmaker check build <key> [--only <part> ...] [--build-run <run>]
     mapmaker check build --prefab <name> [--only <part> ...]
 
-The package is the one the map's newest build made, read again under its guard (map_runs.package_of: a build a later
-one replaced is refused as stale), or a prefab's newest ready test build (mapmaker prefab test; refused when the prefab
-was saved again since). Its parts:
+The package is the newest build attempt's, of the project as it is saved now (a build of an earlier save is refused;
+--build-run reads a named attempt, one of an earlier save as historical, while its package is still in place),
+copied under its guard and proven to be that attempt's build (project_checks.BuiltRun: a build a later one replaced is
+refused as stale, and a save or a build while the check runs leaves no pass), or a prefab's newest ready test build
+(mapmaker prefab test; refused when the prefab was saved again since). Its parts:
 
     floors        what each building's floors list, as the Build wrote them: a large piece on two floors' lists (a roof
                   or deck on both stays drawn while the cursor is on the lower one), a piece standing in a floor's
@@ -754,13 +756,16 @@ def check_build(result, built, parts=PARTS):
 
 class PrefabBuild:
     """A prefab's newest ready test build, as the parts read it (prefab_commands.test_build: refused when the prefab was
-    saved again since, or the package changed): the stage's package and project, the stage map's export when the
-    workspace has it, the stage's names of the prefab's pieces, and the translation from the prefab's space to the
-    stage's (add it)."""
+    saved again since, or the package is no longer the test's): the stage's package and project, the stage map's
+    export when the workspace has it, the stage's names of the prefab's pieces, and the translation from the prefab's
+    space to the stage's (add it). A prefab test is told by its own identity, apart from a map's build attempts: the
+    test's id, the prefab's id and revision, the snapshot it built, quick or full, the build's id and the translation;
+    `label` says them in the answer and `finish` proves the test again as the check ends."""
 
     def __init__(self, ws, prefab):
         import prefab_commands
         import prefabs
+        self.ws, self.prefab = ws, prefab
         folder, self.manifest, self.shift = prefab_commands.test_build(ws, prefab)
         entry = prefab_commands.find_prefab(prefabs.PrefabStore(ws.prefabs).list(), prefab)
         record = next((r for r in prefab_commands.test_records(ws, entry['id'])
@@ -768,6 +773,7 @@ class PrefabBuild:
         if record is None or not record.get('project'):
             raise Stop(UNAVAILABLE, 'the prefab %r\'s test keeps no stage project to read its pieces by' % prefab, code='no-test',
                        next='mapmaker prefab test %s --quick' % ('"%s"' % prefab if ' ' in prefab else prefab))
+        self.record, self.package = record, folder
         self.name, self.test = entry.get('name'), record['test']
         self.folder = prefab_commands.tests_folder(ws, entry['id'])
         import settings as editor_settings
@@ -787,6 +793,29 @@ class PrefabBuild:
         """How the test's places and tiles turn into the prefab's own (prefab_commands.stage_words)."""
         import prefab_commands
         return prefab_commands.stage_words(self.shift, self.tile)
+
+    def label(self, result):
+        """The answer named for the test it reads (data.inspected)."""
+        prefab = self.record.get('prefab') or {}
+        result.run, result.revision = self.test, prefab.get('revision')
+        result.data['inspected'] = dict(test=self.test, prefab=prefab.get('id'), prefabRevision=prefab.get('revision'),
+                                        snapshotHash=self.record.get('snapshotHash'), mode='quick' if self.record.get('quick') else 'full',
+                                        buildId=self.manifest.get('buildId'), variant=self.manifest.get('variant'),
+                                        translation=self.shift, tile=self.tile, files=self.record.get('files'))
+
+    def finish(self, result):
+        """The test proven again as the check ends: when the prefab was saved or the test's package changed meanwhile,
+        the answer is a conflict, never a pass."""
+        import prefab_commands
+        stale = None
+        try:
+            folder, manifest, shift = prefab_commands.test_build(self.ws, self.prefab)
+            if (str(folder), manifest.get('buildId'), shift) != (str(self.package), self.manifest.get('buildId'), self.shift):
+                stale = ('stale-test', 'the prefab %r has another ready test now' % self.name)
+        except Stop as stop:
+            stale = (stop.code or 'stale-test', stop.message)
+        return project_checks.ended(result, stale, 'mapmaker prefab test %s --quick, then the checks again' % (
+            '"%s"' % self.prefab if ' ' in self.prefab else self.prefab))
 
 
 def building_rows(built):
@@ -845,7 +874,7 @@ def run_check_build(args):
     if args.prefab:
         build = PrefabBuild(ws, args.prefab)
         result = Result('check build', build.name)
-        result.run = build.test
+        build.label(result)
         progress('reading the test build %s of %s (%s)' % (build.test, build.name, build.upk.name))
         built = BuiltMap(build, rename=build.names)
         check_build(result, built, parts)
@@ -853,19 +882,18 @@ def run_check_build(args):
         result.note('stage', build.stage_words())
         build.folder.mkdir(parents=True, exist_ok=True)
         finish(result, built, parts, build.folder, None)
+        build.finish(result)
         path = map_runs.write_json(build.folder / ('build-check-%s.json' % build.test), result.as_dict())
         result.keep(path, 'the build check\'s report')
         return result
-    run = project_checks.BuiltRun(ws, args.key, getattr(args, 'build_run', None))
-    result = Result('check build', args.key)
-    result.revision, result.run = run.document.get('revision'), run.run.name
-    run.stale_note(result)
-    progress('reading the build of run %s (%s)' % (run.run.name, run.upk.name))
-    built = BuiltMap(run)
-    check_build(result, built, parts)
-    finish(result, built, parts, run.run.folder, args.key)
-    project_checks.keep_report(run.run, 'build-check-report.json', result, 'build')
-    return result
+    with project_checks.BuiltRun(ws, args.key, getattr(args, 'build_run', None)) as run:
+        result = Result('check build', args.key)
+        run.label(result)
+        progress('reading the build of run %s (%s)' % (run.run.name, run.upk.name))
+        built = BuiltMap(run)
+        check_build(result, built, parts)
+        finish(result, built, parts, run.run.folder, args.key)
+        return run.finish(result, 'build', 'build-check-report.json')
 
 
 def add_commands(commands):
@@ -878,4 +906,4 @@ def add_commands(commands):
     p.add_argument('--prefab', metavar='<name>', help='a prefab\'s newest ready test build instead of a map\'s '
                    '(mapmaker prefab test <name> --quick)')
     p.add_argument('--only', nargs='+', choices=PARTS, metavar='<part>', help='only these parts (%s)' % ', '.join(PARTS))
-    p.add_argument('--build-run', metavar='<run>', help='a run of the map other than the newest with a build')
+    p.add_argument('--build-run', metavar='<run>', help=project_checks.BUILD_RUN_HELP)

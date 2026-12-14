@@ -344,6 +344,23 @@ class Testing(fx.Computer):
             prefab_commands.test_build(self.ws, 'Loading Dock')
         self.assertEqual((caught.exception.status, caught.exception.code), (CONFLICT, 'stale-test'))
 
+    def test_a_package_that_names_another_test_is_stale(self):
+        # a test is told by its own identity: the test's id as its stage project's, quick or full, the snapshot it built
+        self.run_test()
+        folder, manifest, _ = prefab_commands.test_build(self.ws, 'Loading Dock')
+        for field, change in (('test', lambda m: m['project'].update(id='00000000-0000-4000-8000-00000000beef')),
+                              ('mode', lambda m: m.update(quick=not m['quick'])),
+                              ('snapshot', lambda m: m['prefabTest'].update(snapshotHash='0' * 64))):
+            with self.subTest(field):
+                changed = copy.deepcopy(manifest)
+                change(changed)
+                map_runs.write_json(folder / 'manifest.json', changed)
+                with self.assertRaises(Stop) as caught:
+                    prefab_commands.test_build(self.ws, 'Loading Dock')
+                self.assertEqual((caught.exception.status, caught.exception.code), (CONFLICT, 'stale-test'))
+        map_runs.write_json(folder / 'manifest.json', manifest)
+        self.assertEqual(prefab_commands.test_build(self.ws, 'Loading Dock')[0], folder)
+
     def test_a_test_that_does_not_end_in_time_says_how_to_follow_it(self):
         self.stand.tests.polls = 10 ** 6
         with self.assertRaises(Stop) as caught:

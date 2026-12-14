@@ -634,7 +634,11 @@ def test_build(ws, prefab, client=None):
     except (OSError, ValueError, installs.InstallError) as error:
         raise Stop(UNAVAILABLE, 'the test %s\'s package is gone (%s): the editor keeps tests seven days, the newest 20'
                    % (record['test'], error), code='no-package', next='mapmaker prefab test %s --quick' % page_steps.quoted(prefab))
-    if manifest.get('buildId') != record.get('buildId') or {src.name: sha for src, _, sha in files} != record.get('files'):
+    # (a test is told by its own identity, never a map build's: the test's id as the stage project's, its snapshot, quick
+    # or full, its build's id and files)
+    if (manifest.get('buildId') != record.get('buildId') or {src.name: sha for src, _, sha in files} != record.get('files')
+            or (manifest.get('project') or {}).get('id') != record['test'] or bool(manifest.get('quick')) != bool(record.get('quick'))
+            or (manifest.get('prefabTest') or {}).get('snapshotHash') != record.get('snapshotHash')):
         raise Stop(CONFLICT, 'the package of test %s is no longer the one it built' % record['test'], code='stale-test',
                    next='mapmaker prefab test %s --quick' % page_steps.quoted(prefab))
     return folder, manifest, list(record['translation'])

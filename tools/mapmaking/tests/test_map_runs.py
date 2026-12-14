@@ -120,7 +120,22 @@ class Folders(fx.Computer):
         check.skip('breakables', 'no group')
         run.note_check('cover', check, run.path('cover-report.json'))
         self.assertEqual({k: v for k, v in self.folder.run(run.name).record['checks']['cover'].items() if k != 'at'},
-                         dict(status=OK, report='cover-report.json', counts=dict(warning=1, skipped=1)))
+                         dict(status=OK, complete=False, report='cover-report.json', counts=dict(warning=1, skipped=1)))
+        # what ran with nothing skipped covered all it was asked to; a check whose save or package changed meanwhile
+        # is no pass, whatever it found
+        run.note_check('build', Result('check build'), historical=True)
+        run.note_check('play', Result('check play'), stale=True)
+        checks = self.folder.run(run.name).record['checks']
+        self.assertEqual((checks['build']['status'], checks['build']['complete'], checks['build']['historical']), (OK, True, True))
+        self.assertEqual(checks['play']['status'], 'stale')
+
+    def test_a_snapshot_is_the_saved_bytes_themselves(self):
+        data = json.dumps(self.base, indent=1).encode('utf-8') + b'\n'
+        run = self.folder.new_run().keep_saved(data)
+        self.assertEqual(run.path('project.json').read_bytes(), data)
+        self.assertEqual(run.record['project'], dict(id=self.base['id'], revision=1, file='project.json', sha256=sf.sha256(data), raw=True))
+        self.assertEqual((run.saved_bytes(), run.project()), (data, self.base))
+        self.assertIsNone(self.folder.new_run().keep_project(self.base, data).saved_bytes())    # (a document written again)
 
     def test_run_for_takes_the_newest_run_only_for_the_same_bytes(self):
         data = b'{"id": "p", "revision": 1}'
@@ -134,6 +149,13 @@ class Folders(fx.Computer):
         with clock(2099, 1, 1, 0, 0, 1):
             again = map_runs.run_for(self.folder, dict(id='p', revision=1), data)
         self.assertNotIn(again.name, (first.name, other.name))
+        # a build attempt's run, newer still, is never a save's: the save's own run is found past it
+        with clock(2099, 1, 1, 0, 0, 2):
+            attempt = map_runs.attempt_run(self.folder, again, data, quick=True)
+        self.assertEqual((attempt.record['input'], attempt.saved_bytes()), (again.name, data))
+        self.assertEqual(map_runs.run_for(self.folder, dict(id='p', revision=1), data).name, again.name)
+        self.assertEqual(self.folder.newest_save().name, again.name)
+        self.assertEqual([(r.name, r.record['build']['state']) for r in self.folder.attempts()], [(attempt.name, 'requested')])
 
 
 class Packages(fx.Computer):
@@ -141,12 +163,17 @@ class Packages(fx.Computer):
         super().setUp()
         self.ws = self.workspace()
         self.folder, self.base = sf.make_map(self.ws)
-        self.run = self.folder.new_run()
+        self.data = json.dumps(self.base, indent=1).encode('utf-8')
+        self.sha = sf.sha256(self.data)
+        self.run = map_runs.attempt_run(self.folder, self.folder.new_run().keep_saved(self.data), self.data, quick=True)
 
     def built(self, attempt='a-1', revision=1, quick=True):
-        sf.write_package(self.ws.builds, self.base['id'], revision, attempt, quick=quick)
+        """The run's attempt recorded as built of the package written for it, as build_saved records one it proved."""
+        sf.write_package(self.ws.builds, self.base['id'], revision, attempt, quick=quick, project_sha=self.sha)
         manifest, files, folder = map_runs.read_package(self.ws.builds, sf.VARIANT)
-        self.run.record['build'] = map_runs.build_record(manifest, files, folder, 'abc')
+        expected = map_runs.expected_identity(self.data, attempt, quick, manifest['buildId'])
+        self.assertEqual(map_runs.identity_problems(expected, manifest), [])
+        self.run.record['build'] = dict(state='built', **map_runs.build_record(manifest, files, folder, self.sha, expected))
         self.run.save()
         return manifest, files
 
@@ -162,10 +189,32 @@ class Packages(fx.Computer):
         self.assertEqual(files, {'Spine_Yard.upk': manifest['files']['CookedPCConsole/Spine_Yard.upk']})
         build = self.run.record['build']
         self.assertEqual({k: build[k] for k in ('mode', 'attempt', 'buildId', 'variant', 'revision', 'sha256', 'sourceDigest')},
-                         dict(mode='quick', attempt='a-1', buildId=manifest['buildId'], variant=sf.VARIANT, revision=1, sha256='abc',
+                         dict(mode='quick', attempt='a-1', buildId=manifest['buildId'], variant=sf.VARIANT, revision=1, sha256=self.sha,
                               sourceDigest=sf.SHA))
+        self.assertEqual(build['identity'], dict(project=self.base['id'], revision=1, sha256=self.sha, map=sf.MAP, sourceSha256=sf.SHA,
+                                                 variant=sf.VARIANT, attempt='a-1', mode='quick', buildId=manifest['buildId'], picture=None))
         folder, again = map_runs.package_of(self.folder.run(self.run.name))
         self.assertEqual((folder.name, again), (sf.VARIANT, manifest))
+
+    def test_a_build_recorded_before_builds_were_proven_is_unverified(self):
+        # (a run.json from before: the build on the save's run, with no identity; its reports stay readable)
+        self.built()
+        legacy = self.folder.new_run().keep_project(self.base, self.data)
+        legacy.record['build'] = {k: v for k, v in self.run.record['build'].items() if k not in ('identity', 'state')}
+        legacy.record['checks'] = dict(cover=dict(status=OK, report='cover-check-report.json'))
+        legacy.save()
+        with self.assertRaises(Stop) as stop:
+            map_runs.package_of(self.folder.run(legacy.name))
+        self.assertEqual((stop.exception.status, stop.exception.code, stop.exception.next),
+                         (UNAVAILABLE, 'unverified-build', 'mapmaker build yard --quick'))
+        self.assertEqual(self.folder.run(legacy.name).record['checks']['cover']['status'], OK)
+        # an attempt that did not end built has no package to read
+        self.run.record['build'].update(state='failed', error='patchtool stopped')
+        self.run.save()
+        with self.assertRaises(Stop) as stop:
+            map_runs.package_of(self.run)
+        self.assertEqual(stop.exception.code, 'no-package')
+        self.assertIn('did not end built (failed: patchtool stopped)', stop.exception.message)
 
     def test_a_file_changed_after_its_manifest_is_no_package(self):
         self.built()
@@ -179,20 +228,37 @@ class Packages(fx.Computer):
 
     def test_a_later_build_makes_the_runs_evidence_stale(self):
         self.built()
-        sf.write_package(self.ws.builds, self.base['id'], 1, 'a-2')        # another attempt of the same revision
+        sf.write_package(self.ws.builds, self.base['id'], 1, 'a-2', project_sha=self.sha)       # another attempt of the same bytes
         self.stale()
         self.built()
-        sf.write_package(self.ws.builds, self.base['id'], 2, 'a-1')        # the same attempt's name, another revision
+        sf.write_package(self.ws.builds, self.base['id'], 2, 'a-1', project_sha=self.sha)       # the same attempt's name, another revision
         self.stale()
         self.built()
-        sf.write_package(self.ws.builds, self.base['id'], 1, 'a-1', quick=False, data=(self.ws.builds / sf.VARIANT / 'CookedPCConsole' / 'Spine_Yard.upk').read_bytes())
+        sf.write_package(self.ws.builds, self.base['id'], 1, 'a-1', quick=False, project_sha=self.sha,
+                         data=(self.ws.builds / sf.VARIANT / 'CookedPCConsole' / 'Spine_Yard.upk').read_bytes())
         self.stale()            # a full build where the quick one was, its files alike
         self.built(quick=False)
         self.assertEqual(self.run.record['build']['mode'], 'baked')
-        sf.write_package(self.ws.builds, self.base['id'], 1, 'a-1', quick=False, data=b'baked again')
+        sf.write_package(self.ws.builds, self.base['id'], 1, 'a-1', quick=False, project_sha=self.sha, data=b'baked again')
         with self.assertRaises(Stop) as stop:
             map_runs.package_of(self.run)
         self.assertEqual((stop.exception.code, stop.exception.next), ('stale-build', 'mapmaker build yard, then the checks again'))
+
+    def test_a_timed_out_attempt_is_settled_from_its_package(self):
+        self.run.record['build'].update(state='timed-out', attempt='a-7')
+        self.run.save()
+        self.assertFalse(map_runs.settle(self.run))                         # (no package yet)
+        sf.write_package(self.ws.builds, self.base['id'], 1, 'a-8', project_sha=self.sha)
+        self.assertFalse(map_runs.settle(self.run))                         # another attempt's
+        sf.write_package(self.ws.builds, self.base['id'], 1, 'a-7', project_sha='0' * 64)
+        self.assertFalse(map_runs.settle(self.run))                         # its attempt's name, other bytes
+        self.assertEqual(self.run.record['build']['state'], 'timed-out')
+        _, manifest = sf.write_package(self.ws.builds, self.base['id'], 1, 'a-7', project_sha=self.sha)
+        self.assertTrue(map_runs.settle(self.run))
+        build = self.folder.run(self.run.name).record['build']
+        self.assertEqual((build['state'], build['identity']['attempt'], build['buildId']), ('built', 'a-7', manifest['buildId']))
+        self.assertEqual(map_runs.package_of(self.run)[1], manifest)
+        self.assertFalse(map_runs.settle(self.run))                         # (once built, nothing to settle)
 
     def test_a_run_with_no_build(self):
         with self.assertRaises(Stop) as stop:
@@ -219,11 +285,15 @@ class Building(fx.Computer):
         with self.stand.serving():
             return map_runs.build_saved(self.ws, 'yard', self.stand.client, quick=quick, **more)
 
+    def package(self, revision, attempt, quick=True):
+        """The package a build of the saved file writes: its manifest names the SHA-256 of the bytes it captured."""
+        return sf.write_package(self.ws.builds, self.id, revision, attempt, quick=quick, project_sha=sf.sha256(self.project_bytes()))
+
     # ---- quick ----------------------------------------------------------------------------------------------------
     def quick(self, states, attempt='att-1', package=True, post=None):
         def start(body):
             if package:
-                sf.write_package(self.ws.builds, self.id, 1, attempt)
+                self.package(1, attempt)
             return 202, dict(state='running', job=dict(attempt=attempt, state='running', revision=1, lines=[]))
         self.routes[('POST', '/projects/%s/build' % self.id)] = post or start
         self.routes[('GET', '/projects/%s/build.json' % self.id)] = sf.scripted(
@@ -237,23 +307,34 @@ class Building(fx.Computer):
         self.assertEqual(self.stand.asked('POST', '/projects/%s/build' % self.id)[0][2], dict(quick=True))
         run = self.folder.run(result.run)
         build = run.record['build']
-        self.assertEqual((build['mode'], build['attempt'], build['revision'], build['sha256']), ('quick', 'att-1', 1, sf.sha256(self.project_bytes())))
-        self.assertEqual(run.record['project']['sha256'], sf.sha256(self.project_bytes()))
+        sha = sf.sha256(self.project_bytes())
+        self.assertEqual((build['state'], build['mode'], build['attempt'], build['revision'], build['sha256']), ('built', 'quick', 'att-1', 1, sha))
+        self.assertEqual((run.record['project']['sha256'], run.saved_bytes()), (sha, self.project_bytes()))
         self.assertEqual(map_runs.read_json(run.path('manifest.json'))['attempt'], 'att-1')
         self.assertEqual(map_runs.package_of(run)[1]['attempt'], 'att-1')
+        self.assertEqual(result.data['input'], run.record['input'])
+        self.assertEqual(self.folder.run(run.record['input']).record['project']['sha256'], sha)     # (the save's run)
         self.assertIn('unlit', result.summary)
-        # the same saved file built again: the same run takes the new build
+        # the same saved file built again: a run of its own, of the same input; the first keeps its manifest and build
         self.quick([dict(state='built')], attempt='att-2')
         again = self.build()
-        self.assertEqual(again.run, result.run)
-        self.assertEqual(self.folder.run(result.run).record['build']['attempt'], 'att-2')
+        self.assertNotEqual(again.run, result.run)
+        self.assertEqual(self.folder.run(again.run).record['input'], run.record['input'])
+        self.assertEqual((self.folder.run(again.run).record['build']['attempt'], self.folder.run(result.run).record['build']['attempt']),
+                         ('att-2', 'att-1'))
+        self.assertEqual(map_runs.read_json(run.path('manifest.json'))['attempt'], 'att-1')
+        with self.assertRaises(Stop) as stop:
+            map_runs.package_of(self.folder.run(result.run))       # (its package is the second's now)
+        self.assertEqual(stop.exception.code, 'stale-build')
 
     def test_another_builds_attempt_in_its_place_is_a_conflict(self):
         self.quick([dict(), dict(attempt='someone-elses')])
         with self.assertRaises(Stop) as stop:
             self.build()
         self.assertEqual(stop.exception.status, CONFLICT)
-        self.assertNotIn('build', self.folder.run().record)
+        build = self.folder.run().record['build']
+        self.assertEqual((build['state'], build['attempt']), ('replaced', 'att-1'))
+        self.assertNotIn('identity', build)
 
     def test_a_failed_build_keeps_its_last_lines(self):
         self.quick([dict(), dict(state='failed', error='patchtool stopped', lines=['reading', 'copying', 'patchtool stopped'])], package=False)
@@ -263,18 +344,40 @@ class Building(fx.Computer):
         self.assertIn('the quick build failed: patchtool stopped', stop.exception.message)
         run = self.folder.run()
         self.assertEqual(run.path('build-failed.txt').read_text(encoding='utf-8'), 'reading\ncopying\npatchtool stopped\n')
-        self.assertNotIn('build', run.record)
+        self.assertEqual((run.record['build']['state'], run.record['build']['error']), ('failed', 'patchtool stopped'))
+        self.assertNotIn('identity', run.record['build'])
 
     def test_a_package_of_another_attempt_or_revision_is_stale(self):
         for attempt, revision in (('att-9', 1), ('att-1', 2)):
             def start(body, attempt=attempt, revision=revision):
-                sf.write_package(self.ws.builds, self.id, revision, attempt)
+                self.package(revision, attempt)
                 return 202, dict(job=dict(attempt='att-1', state='running'))
             self.quick([dict(state='built')], post=start)
             with self.assertRaises(Stop, msg=(attempt, revision)) as stop:
                 self.build()
             self.assertEqual((stop.exception.status, stop.exception.code), (CONFLICT, 'stale-build'))
-            self.assertNotIn('build', self.folder.run().record)
+            build = self.folder.run().record['build']
+            self.assertEqual(build['state'], 'mismatch')
+            self.assertEqual([p['field'] for p in build['problems']], ['revision'] if revision == 2 else ['attempt'])
+
+    def test_a_build_of_bytes_saved_after_the_command_read_them_is_stale(self):
+        # the job says what it captured: another save came between this command's read and the build's capture
+        self.quick([dict(state='built', digest='0' * 64)])
+        with self.assertRaises(Stop) as stop:
+            self.build()
+        self.assertEqual((stop.exception.status, stop.exception.code), (CONFLICT, 'stale-build'))
+        self.assertEqual(self.folder.run().record['build']['state'], 'mismatch')
+
+    def test_a_package_that_names_no_hash_is_unverified(self):
+        def start(body):
+            sf.write_package(self.ws.builds, self.id, 1, 'att-1')        # (a manifest of no SHA-256 of the project)
+            return 202, dict(job=dict(attempt='att-1', state='running'))
+        self.quick([dict(state='built')], post=start)
+        with self.assertRaises(Stop) as stop:
+            self.build()
+        self.assertEqual((stop.exception.status, stop.exception.code), (UNAVAILABLE, 'unverified-build'))
+        self.assertIn('does not name the SHA-256 of the project file\'s bytes', stop.exception.message)
+        self.assertEqual(self.folder.run().record['build']['state'], 'unverified')
 
     def test_a_busy_server_is_a_conflict(self):
         self.routes[('POST', '/projects/%s/build' % self.id)] = lambda body: (409, dict(error='Not built: URB_Bar is building.', building='p2'))
@@ -293,7 +396,7 @@ class Building(fx.Computer):
     # ---- baked, through the queue ---------------------------------------------------------------------------------
     def queue(self, views, attempt='att-q', revision=1, post=None):
         def add(body):
-            sf.write_package(self.ws.builds, self.id, revision, attempt, quick=False)
+            self.package(revision, attempt, quick=False)
             return 202, dict(appended=body['projects'], alreadyQueued=[], reset=[])
         self.routes[('POST', '/manager/queue')] = post or add
         self.routes[('GET', '/manager/queue.json')] = sf.scripted(views)
@@ -313,7 +416,10 @@ class Building(fx.Computer):
         [request] = [c[2] for c in self.stand.asked('POST', '/manager/queue')]
         self.assertEqual({k: request[k] for k in ('projects', 'queueId', 'expectedRevision')}, dict(projects=[self.id], queueId=None, expectedRevision=4))
         self.assertTrue(re.fullmatch(r'[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}', request['requestId']))
-        self.assertEqual(self.folder.run(result.run).record['build']['mode'], 'baked')
+        build = self.folder.run(result.run).record['build']
+        self.assertEqual((build['mode'], build['attempt']), ('baked', 'att-q'))
+        # the request, the queue it went to and the row it was given are kept with the attempt
+        self.assertEqual(build['request'], dict(requestId=request['requestId'], queueId=None, expectedRevision=4, itemId='i-1'))
         self.assertNotIn('unlit', result.summary)
         # a second build asks with a fresh request id
         self.queue([self.idle(), dict(state='finished', queueId='q-2', revision=9, items=[self.row('built', attempt='att-r', revision=1)])],
@@ -355,6 +461,24 @@ class Building(fx.Computer):
         with self.assertRaises(Stop) as stop:
             self.build(quick=False)
         self.assertEqual(stop.exception.status, CONFLICT)
+
+    def test_a_row_put_in_its_place_or_started_again(self):
+        # another row of the project put where the one this request was given stood: another build, not this one's
+        self.queue([self.idle(), dict(state='running', queueId='q', revision=5, items=[self.row('waiting')]),
+                    dict(state='running', queueId='q', revision=6, items=[dict(self.row('building', attempt='att-x', revision=1), itemId='i-2')])])
+        with self.assertRaises(Stop) as stop:
+            self.build(quick=False)
+        self.assertEqual(stop.exception.status, CONFLICT)
+        self.assertIn('item i-1, now i-2', stop.exception.message)
+        self.assertEqual(self.folder.run().record['build']['state'], 'replaced')
+        # the queue started the row again (its first attempt was interrupted): the build is its last attempt's, proven
+        # by that attempt's package
+        self.queue([self.idle(), dict(state='running', queueId='q', revision=5, items=[self.row('building', attempt='att-1st', revision=1)]),
+                    dict(state='finished', queueId='q', revision=7, items=[self.row('built', attempt='att-2nd', revision=1)])],
+                   attempt='att-2nd')
+        result = self.build(quick=False)
+        build = self.folder.run(result.run).record['build']
+        self.assertEqual((build['state'], build['attempt'], build['earlier']), ('built', 'att-2nd', ['att-1st']))
 
     def test_a_queue_row_that_fails_or_a_queue_not_there(self):
         self.queue([self.idle(), dict(state='finished', queueId='q', revision=5, items=[self.row('failed', error='the bake stopped', attempt='att-q')])])
@@ -411,13 +535,21 @@ class Building(fx.Computer):
                                             'effects: 1 moved; lights: 2 added; 2 note(s).')
         self.assertEqual(answer['next'], 'mapmaker build yard --quick')
         self.assertEqual(answer['run'], run.name)          # the same saved file: the same run
-        # the runs command lists what each run did
+        # the runs command lists what each run did: the save's run, and the build attempt made from it
         self.quick([dict(state='built')])
-        self.build()
+        built = self.build()
         code, answer, _ = sf.run_main('runs', 'yard', '--workspace', self.ws.root)
         self.assertEqual(code, 0)
-        self.assertEqual(answer['data']['runs'], [dict(run=run.name, revision=1, compile=0, build='quick', checks={})])
+        keys = ('run', 'kind', 'revision', 'compile', 'build', 'state', 'attempt', 'input', 'current', 'checks')
+        self.assertEqual([{k: r[k] for k in keys} for r in answer['data']['runs']],
+                         [dict(run=built.run, kind='attempt', revision=1, compile=0, build='quick', state='built', attempt='att-1',
+                               input=run.name, current=True, checks={}),
+                          dict(run=run.name, kind='save', revision=1, compile=0, build=None, state=None, attempt=None, input=None,
+                               current=True, checks={})])
+        self.assertEqual(answer['data']['newest'], dict(quick=built.run))
         self.assertIn('compiled, 0 error(s)', answer['summary'])
+        self.assertIn('Newest quick build: %s, built, current; unchecked.' % built.run, answer['summary'])
+        self.assertIn('Newest baked build: none.', answer['summary'])
 
 
 def game_scene_path(ws):

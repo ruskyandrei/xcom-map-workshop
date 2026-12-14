@@ -317,9 +317,12 @@ def make_map(ws, key='yard', name='Spine Yard', store=None, scene=None, **more):
 
 # ---- a built package -----------------------------------------------------------------------------------------------
 
-def write_package(builds, project_id, revision, attempt, quick=True, variant=VARIANT, data=None):
+def write_package(builds, project_id, revision, attempt, quick=True, variant=VARIANT, data=None, project_sha=None, picture=None,
+                  edit=None):
     """A variant package as a Build leaves it in the builds folder (installs.read_package takes it): the map's file in
-    CookedPCConsole and a manifest naming its SHA-256, the attempt, the project's revision and whether it is quick."""
+    CookedPCConsole and a manifest naming its SHA-256, the attempt, the project's revision, the SHA-256 of the project
+    file's bytes the build captured (`project_sha`), the base map and its digest, the map picture's SHA-256 when the
+    project names one, and whether it is quick. `edit(manifest)` changes the manifest before it is written."""
     folder = Path(builds) / variant
     cooked = folder / 'CookedPCConsole'
     cooked.mkdir(parents=True, exist_ok=True)
@@ -328,9 +331,29 @@ def write_package(builds, project_id, revision, attempt, quick=True, variant=VAR
     blob = data if data is not None else ('a %s build of revision %s, attempt %s' % ('quick' if quick else 'full', revision, attempt)).encode()
     (cooked / (variant + '.upk')).write_bytes(blob)
     manifest = dict(schema=installs.PACKAGE_SCHEMA, schemaVersion=1, buildId='%s-%s' % (variant, attempt[:8]), quick=quick, attempt=attempt,
-                    project=dict(id=project_id, revision=revision, sha256=None), source=dict(map=MAP, sha256=SHA), variant=variant,
+                    project=dict(id=project_id, revision=revision, sha256=project_sha), source=dict(map=MAP, sha256=SHA), variant=variant,
                     files={'CookedPCConsole/%s.upk' % variant: sha256(blob)}, leftOut=[])
+    if picture:
+        manifest['picture'] = dict(sha256=picture, format='DXT1')
+    if edit is not None:
+        edit(manifest)
     (folder / 'manifest.json').write_text(json.dumps(manifest, indent=1), encoding='utf-8', newline='\n')
+    return folder, manifest
+
+
+def built_attempt(run, builds, attempt='att-1', quick=True):
+    """The build attempt `run` (map_runs.attempt_run) recorded as built of a package written for its snapshot, as
+    build_saved records one it proved: the package names the snapshot's project, revision, bytes, base map and
+    variant. Gives (the package's folder, its manifest)."""
+    data = run.saved_bytes()
+    document = json.loads(data)
+    source, variant = document.get('source') or {}, document['output']['shipAs']
+    write_package(builds, document['id'], document.get('revision'), attempt, quick=quick, variant=variant, project_sha=sha256(data),
+                  edit=lambda m: m['source'].update(map=source.get('map'), sha256=source.get('sha256')))
+    manifest, files, folder = map_runs.read_package(builds, variant)
+    expected = map_runs.expected_identity(data, attempt, quick, manifest['buildId'])
+    run.record['build'] = dict(run.record.get('build') or {}, state='built', **map_runs.build_record(manifest, files, folder, expected['sha256'], expected))
+    run.save()
     return folder, manifest
 
 

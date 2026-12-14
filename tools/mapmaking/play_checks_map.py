@@ -614,46 +614,47 @@ def check_play(result, play, document, scene, intent=None, cover=None):
 
 def run_check_play(args):
     ws = workspace.current(args)
-    run = project_checks.BuiltRun(ws, args.key, getattr(args, 'build_run', None))
-    result = Result('check play', args.key)
-    result.revision, result.run = run.document.get('revision'), run.run.name
-    run.stale_note(result)
-    intent = run.intent
+    given = None
     if args.intent:
         path = Path(args.intent)
         try:
-            intent = json.loads(path.read_text(encoding='utf-8'))
+            given = json.loads(path.read_text(encoding='utf-8'))
         except (OSError, ValueError) as error:
             raise Stop(USAGE, 'the intent %s can\'t be read (%s)' % (path, error))
-        result.keep(path, 'the intent checked')
-    elif intent is not None:
-        result.keep(run.folder.runs / run.intent_from / 'intent.json', 'the intent checked (the generator\'s%s)' % (
-            '' if run.intent_from == run.run.name else ', from run %s: the generation this build stands on' % run.intent_from))
-    progress('reading the build of run %s and the game\'s links (%s)' % (run.run.name, run.upk.name))
-    import tile_links
-    built = cover_checks.Built(run.upk)
-    pieces = project_checks.Pieces(run.document, run.scene, run.sources, run.tags)
-    names = {pc.actor: label for pc, label in cover_checks.built_names(built, pieces).items()}
+    with project_checks.BuiltRun(ws, args.key, getattr(args, 'build_run', None)) as run:
+        result = Result('check play', args.key)
+        run.label(result)
+        intent = run.intent
+        if given is not None:
+            intent = given
+            result.keep(path, 'the intent checked')
+        elif intent is not None:
+            result.keep(run.folder.runs / run.intent_from / 'intent.json', 'the intent checked (the generator\'s%s)' % (
+                '' if run.intent_from == run.run.name else ', from run %s: the generation this build stands on' % run.intent_from))
+        progress('reading the build of run %s and the game\'s links (%s)' % (run.run.name, run.upk.name))
+        import tile_links
+        built = cover_checks.Built(run.upk)
+        pieces = project_checks.Pieces(run.document, run.scene, run.sources, run.tags)
+        names = {pc.actor: label for pc, label in cover_checks.built_names(built, pieces).items()}
 
-    def drawn():
-        import geometry
-        progress('reading the build\'s drawn geometry')
-        return geometry.read_scene(built.p)
-    play = PlayMap(tile_links.Map(built.p), built.world, built.p, drawn, names)
-    view = built.view()
-    c = check_play(result, play, run.document, run.scene, intent, cover=lambda tile: cover_checks.tile_cover(built, view, tile))
-    land = c.get('landing') or {}
+        def drawn():
+            import geometry
+            progress('reading the build\'s drawn geometry')
+            return geometry.read_scene(built.p)
+        play = PlayMap(tile_links.Map(built.p), built.world, built.p, drawn, names)
+        view = built.view()
+        c = check_play(result, play, run.document, run.scene, intent, cover=lambda tile: cover_checks.tile_cover(built, view, tile))
+        land = c.get('landing') or {}
 
-    def declared(part):
-        return (c.get(part) or {}).get('declared', 0)
-    result.summary = project_checks.summary_line([
-        ('destinations', land.get('destinations')), ('reached from the landing and back', land.get('reached')),
-        ('rooms', declared('rooms')), ('doors', declared('doors')), ('routes', declared('routes')),
-        ('sight pairs', declared('sight')), ('clearances', declared('clearances'))], result)
-    project_checks.keep_report(run.run, 'play-check-report.json', result, 'play')
-    if result.count('error'):
-        result.next = 'mapmaker cover why %s <i> <j> <level> --hits names what stands at a tile; fix, build again and check again' % args.key
-    return result
+        def declared(part):
+            return (c.get(part) or {}).get('declared', 0)
+        result.summary = project_checks.summary_line([
+            ('destinations', land.get('destinations')), ('reached from the landing and back', land.get('reached')),
+            ('rooms', declared('rooms')), ('doors', declared('doors')), ('routes', declared('routes')),
+            ('sight pairs', declared('sight')), ('clearances', declared('clearances'))], result)
+        if result.count('error'):
+            result.next = 'mapmaker cover why %s <i> <j> <level> --hits names what stands at a tile; fix, build again and check again' % args.key
+        return run.finish(result, 'play', 'play-check-report.json')
 
 
 def add_commands(commands):
@@ -663,4 +664,4 @@ def add_commands(commands):
     p.add_argument('key', help='the map\'s key')
     p.add_argument('--intent', metavar='<file>', help='an intent file (default: the generator\'s intent.json beside the run, '
                    'else beside the generation the run stands on)')
-    p.add_argument('--build-run', metavar='<run>', help='a run of the map other than the newest with a build')
+    p.add_argument('--build-run', metavar='<run>', help=project_checks.BUILD_RUN_HELP)

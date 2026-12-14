@@ -253,7 +253,6 @@ def deck_names(names, document, actors=None, tags=None, stage=None, donor=None, 
 
 
 def run_shapes_check(args):
-    import check
     ws = workspace.current(args)
     if bool(args.key) == bool(args.prefab):
         raise Stop(USAGE, 'shapes check takes a map\'s key, or --prefab with a prefab\'s name, not both')
@@ -261,23 +260,30 @@ def run_shapes_check(args):
         from build_checks import PrefabBuild
         build = PrefabBuild(ws, args.prefab)
         result = Result('shapes check', build.name)
-        result.run = build.test
+        build.label(result)
         # (check.py finds the test's project and its translation beside the package, in the test's build folder)
-        built, source, where = build.upk, None, build.folder / ('shapes-check-%s' % build.test)
-        kind = 'test %s\'s %s' % (build.test, 'quick' if build.manifest.get('quick') else 'full')
-    else:
-        run = project_checks.BuiltRun(ws, args.key, getattr(args, 'build_run', None))
+        shapes_check(ws, args, result, build.upk, None, build.folder / ('shapes-check-%s' % build.test),
+                     'test %s\'s %s' % (build.test, 'quick' if build.manifest.get('quick') else 'full'), build=build)
+        return build.finish(result)
+    with project_checks.BuiltRun(ws, args.key, getattr(args, 'build_run', None)) as run:
         result = Result('shapes check', args.key)
-        result.revision, result.run = run.document.get('revision'), run.run.name
-        run.stale_note(result)
-        built = run.upk
+        run.label(result)
         source = run.run.folder / ((run.run.record.get('project') or {}).get('file') or 'project.json')
-        where = run.run.path('shapes-check')
-        kind = 'run %s\'s %s' % (run.run.name, 'quick' if run.manifest.get('quick') else 'full')
+        shapes_check(ws, args, result, run.upk, source, run.run.path('shapes-check'),
+                     'run %s\'s %s' % (run.run.name, 'quick' if run.manifest.get('quick') else 'full'), run=run)
+        # (check.py's report.json beside its pictures; this answer, with what it inspected, is the run's report)
+        return run.finish(result, 'shapes', 'shapes-check-report.json')
+
+
+def shapes_check(ws, args, result, built, source, where, kind, run=None, build=None):
+    """check.py on the package `built` (a map's build, read from its copy, with the project `source`; or a prefab
+    test's), its pictures and report in `where` unless --shots and --out say otherwise; its findings into `result`.
+    Gives the report's file."""
+    import check
     found = None
     if args.deck:
         # (the project's names, or the prefab's, for the pieces meant as floors: check.py reads the build's)
-        if args.prefab:
+        if build is not None:
             stage = {k: v for k, v in (build.names or {}).items()}
             document, tags, scene = build.document, {}, build.scene
         else:
@@ -298,7 +304,7 @@ def run_shapes_check(args):
          ws, 'check.py')
     report = read_json(report_file, 'check.py')
     pasted = {}
-    if not args.prefab and run.pasted and report.get('mustBeNone'):
+    if run is not None and run.pasted and report.get('mustBeNone'):
         # (the build's names of the pieces pastes made, so a finding between a pasted prefab's own pieces is told)
         pasted = pasted_names(run.document, run.pasted, found or built_of(built_actors(built)), run.scene,
                               project_checks.donor_scenes(ws))
@@ -314,11 +320,9 @@ def run_shapes_check(args):
         '; %d of check.py\'s must-be-none lie wholly between pieces of a pasted prefab and are to judge' % moved if moved else '')
     if result.count('error'):
         result.next = ('each finding names its place and picture: fix the shape (or its record), build again, check again'
-                       if not args.prefab else 'each finding names its place (and the prefab\'s own) and picture: fix '
+                       if build is None else 'each finding names its place (and the prefab\'s own) and picture: fix '
                        'the prefab, mapmaker prefab test %s --quick, check again' % ('"%s"' % args.prefab if ' ' in args.prefab else args.prefab))
-    if not args.prefab:
-        run.run.note_check('shapes', result, report_file)
-    return result
+    return report_file
 
 
 # ---- shapes kit, shapes kit-land ---------------------------------------------------------------------------------------
@@ -398,7 +402,7 @@ def add_commands(commands):
                    'JSON) for F6')
     p.add_argument('--shots', metavar='<folder>', help='the pictures\' folder (default: the run\'s shapes-check/)')
     p.add_argument('--out', metavar='<folder>', help='report.json and report.md\'s folder (default: the pictures\')')
-    p.add_argument('--build-run', metavar='<run>', help='a run of the map other than the newest with a build')
+    p.add_argument('--build-run', metavar='<run>', help=project_checks.BUILD_RUN_HELP)
 
     p = commands.leaf('kit', run_kit, 'The game\'s kit pieces read as shapes (tools/shapes/kit.py)', group='shapes',
                       description=(

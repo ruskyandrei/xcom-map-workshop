@@ -11,6 +11,7 @@ from unittest import mock
 
 import checks_fixtures as fx
 import mapmaking_fixtures as mfx
+import spine_fixtures as sf
 from command_results import Result
 import cover_checks as cc
 import map_runs
@@ -383,13 +384,17 @@ class Command(mfx.Computer):
     def setUp(self):
         super().setUp()
         self.ws = self.workspace()
-        self.d = fx.doc()
+        self.d = fx.doc(output=dict(shipAs='MadeYard', patch='MadeYard_patch'))
         fx.ground(self.d, self.d.sources)
         self.d.at_tile('crate', 5, 5.45)
-        self.document = self.d.document()
+        self.document = dict(self.d.document(), revision=1)
         self.folder = map_runs.MapFolder(self.ws, 'made')
         self.folder.write_record(id=self.document['id'], name='Made Yard', map='MadeMap')
-        self.run = self.folder.new_run().keep_project(self.document, json.dumps(self.document).encode('utf-8'))
+        # the project as the workspace's store keeps it, and a quick build attempt of it
+        data = json.dumps(self.document, indent=1).encode('utf-8')
+        self.ws.projects.mkdir(parents=True, exist_ok=True)
+        (self.ws.projects / 'Made Yard.json').write_bytes(data)
+        self.run = map_runs.attempt_run(self.folder, self.folder.new_run().keep_saved(data), data, quick=True)
 
     def main(self, *argv):
         out, real, err, real_err = io.StringIO(), sys.stdout, io.StringIO(), sys.stderr
@@ -406,26 +411,19 @@ class Command(mfx.Computer):
         self.assertEqual(answer['next'], 'mapmaker build made --quick')
 
     def test_a_replaced_build_is_stale(self):
-        self.run.record['build'] = dict(mode='quick', attempt=1, variant='MadeYard', revision=None, files={'MadeYard.upk': 'a'})
-        self.run.save()
-        replaced = ({'attempt': 2, 'quick': True, 'project': {}}, {'MadeYard.upk': 'b'}, self.ws.builds / 'MadeYard')
-        with mock.patch.object(map_runs, 'read_package', return_value=replaced):
-            code, answer = self.main('check', 'cover', 'made')
+        sf.built_attempt(self.run, self.ws.builds, 'att-1')
+        sf.write_package(self.ws.builds, self.document['id'], 1, 'att-2', variant='MadeYard')        # a later build's
+        code, answer = self.main('check', 'cover', 'made')
         self.assertEqual((code, answer['status'], answer['data']['code']), (3, 'conflict', 'stale-build'))
 
     def test_the_audit_and_the_plan_are_kept_with_the_run(self):
-        package = self.ws.builds / 'MadeYard'
-        (package / 'CookedPCConsole').mkdir(parents=True)
-        (package / 'CookedPCConsole' / 'MadeYard.upk').write_bytes(b'')
-        self.run.record['build'] = dict(mode='quick', attempt=1, variant='MadeYard')
-        self.run.save()
+        sf.built_attempt(self.run, self.ws.builds, 'att-1')
         b = fx.Build()
         b.ground()
         crate = next(a for a in self.document['added'] if pc.kind_of(a) == 'copy')
         b.crate(crate)
         built = cc.Built(loaded=b.bake(), poses=b.poses)
-        with mock.patch.object(map_runs, 'package_of', return_value=(package, {'variant': 'MadeYard'})), \
-                mock.patch.object(pc.game_scene, 'scene_of', return_value=self.d.scene), \
+        with mock.patch.object(pc.game_scene, 'scene_of', return_value=self.d.scene), \
                 mock.patch.object(cc, 'Built', return_value=built):
             code, answer = self.main('check', 'cover', 'made')
             self.assertEqual((code, [f['code'] for f in answer['findings'] if f['level'] == 'error']), (1, ['side-no-cover']))
