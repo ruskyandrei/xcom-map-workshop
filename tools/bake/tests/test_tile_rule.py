@@ -441,6 +441,36 @@ class FarmBales(unittest.TestCase):
                 self.assertLessEqual(max(abs(r['location'][k] - self.locs[t][k]) for k in range(3)), 0.15)
 
 
+class ClearedDiagonal(unittest.TestCase):
+    def test_mark_uses_new_headroom_after_clearing_pieces(self):
+        from unittest.mock import patch
+        import diagonal_keep
+        import tile_build
+        ld = diagonal_keep.Loaded.__new__(diagonal_keep.Loaded)
+        ld.p, ld.corner, ld.dims = None, (0, 0, 0), (5, 5, 3)
+        t, above, top = (2, 2, 0), (2, 2, 1), (2, 2, 2)
+        ld.flags = {above: tile_build.OCCUPIED, top: tile_rule.FLOOR}
+        ld.cover, ld.location, ld.interact, ld.floors = {}, {}, {}, {}
+        ld.world = tile_world.World.empty()
+        ld.world.add(tile_world.solid_piece('ground', 'XComLevelActor',
+                                            [(box((0, 0, -24), (480, 480, 0)), None, None)]))
+
+        def plan(cleared, rebuilt=()):
+            with patch('native_copy.level_actors', return_value=[]):
+                return diagonal_keep.plan_whole(ld, {t}, {t}, set(rebuilt), {t: 1}, pieces_cleared=cleared)
+
+        self.assertTrue(plan(False)[t]['noFloor'])
+        written = plan(True)
+        self.assertTrue(written[t]['static'] & tile_rule.FLOOR)
+        self.assertEqual(written[t]['cover'] & 0x100ff, tile_rule.DIAGONAL | 1)
+        self.assertFalse(written[above]['static'] & tile_build.OCCUPIED)
+        self.assertFalse(written[top]['static'] & tile_rule.FLOOR)
+        self.assertEqual(set(plan(True, [top])), {t, above})
+        ld.world.add(tile_world.solid_piece('ceiling', 'XComLevelActor',
+                                            [(box((192, 192, 70), (288, 288, 126)), None, None)]))
+        self.assertTrue(plan(True)[t]['noFloor'])
+
+
 @unittest.skipUnless(FARM and FARM.exists(), NO_FARM)
 class FarmWholeTiles(unittest.TestCase):
     """The Build's whole-tile writer (diagonal_keep.plan_whole) on CsmallScout_Farm as it is: each marked tile, and a

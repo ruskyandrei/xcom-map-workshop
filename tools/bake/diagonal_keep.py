@@ -237,7 +237,7 @@ def mark_cover(world, view, t, bits):
     return dict(c, flags=flags, location=location, noWall=no_wall)
 
 
-def plan_whole(ld, tiles, diagonal, rebuilt, marks=None):
+def plan_whole(ld, tiles, diagonal, rebuilt, marks=None, *, pieces_cleared=False):
     """Tiles a change stands on worked out whole (passes 1 and 2, F-152 and F-153; the link step and the ladders,
     F-154), against the built map, the tiles round each as the battle will have them: worked out where its rebuild
     takes them (`rebuilt`, rebuild_order's set), the bake's where it leaves them. A tile of `diagonal` (a seed's, a
@@ -250,6 +250,13 @@ def plan_whole(ld, tiles, diagonal, rebuilt, marks=None):
     out = {}
     tiles = set(tiles)
     marks = marks or {}
+    if pieces_cleared:
+        # The grid-wide rebuild spares the two tiles over a diagonal too. With the base pieces
+        # gone, their old occupancy can erase the new floor below, or leave a floor in mid-air.
+        # Recompute and store those tiles with the mark, before testing its standing room.
+        tiles.update({(x, y, z + n) for x, y, z in tiles & diagonal
+                      for n in range(1, STANDING_ROOM + 1)
+                      if z + n < ld.dims[2] and (x, y, z + n) not in rebuilt})
     for t in sorted(tiles, key=_order):
         view = ld.view()
         cover, location = dict(ld.cover), dict(ld.location)
@@ -386,7 +393,7 @@ def _store(model, hybrid, whole):
                                   else (bytes(world_grid.SIZES['floor']), 0))
 
 
-def write(path, tiles, whole=(), candidates=(), edit=None):
+def write(path, tiles, whole=(), candidates=(), edit=None, *, pieces_cleared=False):
     """The package at `path` with its diagonal tiles next to a change (`tiles`) and under one (`whole`) written, the
     carried corners among `candidates` ({tile: 'carried'}: find_new) written whole, and the project's diagonal cover
     (`edit`, native_copy.diagonal_edit: its marks written whole along their corners, the map's marked tiles it
@@ -428,7 +435,8 @@ def write(path, tiles, whole=(), candidates=(), edit=None):
     hybrid, model = plan(p, set(tiles) - under - rebuilt - removed, ld)
     for t, r in hybrid.items():           # the tiles round a whole tile see these as written
         ld.flags[t], ld.cover[t] = r['static'], r['cover']
-    planned = plan_whole(ld, under, marked | set(new) | set(marks), rebuilt, marks)
+    planned = plan_whole(ld, under, marked | set(new) | set(marks), rebuilt, marks,
+                         pieces_cleared=pieces_cleared)
     if hybrid or planned:
         _store(model, hybrid, planned)
         index, blob = world_grid.container_of(p)

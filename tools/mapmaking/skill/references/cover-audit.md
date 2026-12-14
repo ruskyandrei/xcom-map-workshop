@@ -225,6 +225,10 @@ d.cover('high', x2, y2, z, 2 * 96, 96, [-12, 192])      # a high block over two 
 
 ## Standing on vehicles and decks
 
+- **Compare like cabs from the front and both sides.** A vehicle can have separate cover blocks for
+  the body and bonnet. A low block forces half cover even when it reaches above the height check.
+  Compare the block's type and height with the collision of a matching cab. Check each adjacent stop
+  with `mapmaker cover why <key> <i> <j> <level>` and test standing sight across the bonnet.
 - **No cover block on a piece a soldier stands on.** A block's top becomes the tile's floor: a low block laid along a
   flat car put the deck's floor at 84 over the ground and nobody could climb it.
 - **The train yard's flat car** (`flatCar`) collides, gives its own low cover and is stepped onto; its walkable deck
@@ -263,8 +267,18 @@ d.cover('high', x2, y2, z, 2 * 96, 96, [-12, 192])      # a high block over two 
   battle's rebuild never gives diagonal cover back; the compiler notes `diagonal-cover-rewritten`. Mark the base's own
   diagonal cover in the project (the Diagonal cover view; each mark on a tile's middle, toward one to four corners,
   low or full) and check every marked tile's cover on a build against the base map's.
-- **Read where a ship's pillars really stand.** `LSmallScout_River`'s four column pieces are not alike: six of its
-  eight pillars stand 14 to 20 units east of the nearest tile corner, and no mark can sit on them.
+- **Compare a ship with the same layout in the game.** The same hull can have different cover across
+  maps. `LSmallScout_Rivervalley` has eight full diagonal shields at the pillars. `CSmallScout_DirtRoad`
+  has four on the intact corners. `LSmallScout_River` and `CSmallScout_Badlands` have none. Count the
+  directions with cover, since a tile can have the diagonal flag alone.
+- **Check where the pillars stand.** Turn both the tile offsets from the ship's centre and the directions
+  with the ship. Inspect each target with `mapmaker cover why <key> <i> <j> <level> --diagonal`. Check
+  the stored direction, height, hit on the pillar and available leans. A mark can give a shield without
+  a wall hit. Give each marked tile its own route from the landing in the play intent. That checks
+  the way there and back. A room check can miss a lost stop because it only counts destinations that
+  still exist. If a mark has no floor, check the space above it for an obstruction. A diagonal mark
+  replaces straight cover on the tile, so check the door jambs separately and walk through the door
+  both ways.
 - **A crashed version drops the marks whose wall it breaks or takes out.**
 - **A mark inside the rework area of one of Long War's patch levels gets no cover** in the game (the Diagonal cover
   view shows a warning triangle on it). Move the mark off the area, or move, shrink or switch off that area in the

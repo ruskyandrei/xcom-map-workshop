@@ -4397,7 +4397,8 @@ def write_and_verify(st):
             getattr(g, 'diagonal_candidates', None) or g.diagonal_edit:
         import diagonal_keep
         st.diagonal = diagonal_keep.write(dst, getattr(g, 'diagonal_writes', set()), getattr(g, 'diagonal_whole', set()),
-                                          getattr(g, 'diagonal_candidates', set()), g.diagonal_edit)
+                                          getattr(g, 'diagonal_candidates', set()), g.diagonal_edit,
+                                          pieces_cleared=st.pieces_cleared)
     # the tile data rewritten once: the tiles near the changes as the battle's rebuild will leave them (the game
     # places the terror civilians and the pods' other aliens from the stored tiles before it runs that rebuild,
     # F-157), and no tile naming an actor taken out of the level (the game frees those, and saving crashed, F-156)
