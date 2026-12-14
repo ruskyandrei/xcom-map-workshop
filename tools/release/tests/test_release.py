@@ -301,6 +301,19 @@ class ReleaseTests(unittest.TestCase):
             # a zip made for another version: its folder isn't the version's
             self.assertIn('missing: VERSION.txt', smoke_release.check_zip(make('9.9.8', good), '9.9.9', repo)[0])
 
+    def test_the_smoke_tests_stand_in_editor_takes_a_free_test_port(self):
+        import socket
+        import smoke_release
+        port = smoke_release.free_test_port()
+        if port is None:
+            self.skipTest('no test port of 8790-8799 is free')
+        self.assertTrue(8790 <= port <= 8799)               # (never the main editor's)
+        self.assertNotEqual(smoke_release.free_test_port({port}), port)
+        with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as held:
+            held.bind(('127.0.0.1', port))
+            held.listen()
+            self.assertNotEqual(smoke_release.free_test_port(), port)
+
 
 def names_of(paths):
     return {p.relative_to(make_release.TOOLS).as_posix() for p in paths}
@@ -421,8 +434,16 @@ class MapMakerShips(unittest.TestCase):
                 listed.write_text(wrong + '\n', encoding='utf-8')
                 with self.assertRaises(SystemExit):
                     make_release.data_files(root)
-        # in this checkout: the skill and the templates, nothing from elsewhere
+        # in this checkout: the skill and the templates, nothing from elsewhere; and both worked examples whole (making
+        # a new map, and changing a project the user has), every file Git tracks of each
         data = names_of(make_release.data_files())
+        examples = make_release.TOOLS / make_release.EXAMPLES
+        listed = [l.split('#', 1)[0].strip() for l in (examples / make_release.EXAMPLES_LIST).read_text(encoding='utf-8').splitlines()]
+        self.assertLessEqual({'freight-yard', 'depot-gate'}, set(listed))
+        for name in filter(None, listed):
+            files = names_of(p for p in make_release.tracked(examples / name) or [])
+            self.assertTrue(files, name)
+            self.assertLessEqual(files, data, name)
         self.assertIn('mapmaking/skill/SKILL.md', data)
         self.assertTrue({'mapmaking/templates/%s' % n for n in ('AGENTS.md', 'CLAUDE.md', 'LESSONS.md', 'README.md')} <= data)
         self.assertEqual([n for n in data if not n.startswith(('mapmaking/skill/', 'mapmaking/templates/', 'mapmaking/examples/'))], [])
@@ -434,7 +455,9 @@ class MapMakerShips(unittest.TestCase):
             expected = {p.relative_to(make_release.REPO).as_posix() for p in files}
             self.assertEqual(make_release.staged_problems(stage, expected), [])
             for needed in ('mapmaking/mapmaker.py', 'mapmaking/map_generator.py', 'mapmaking/skill/SKILL.md',
-                           'mapmaking/templates/AGENTS.md', 'shapes/make.py', 'shapes/fit.py', 'shapes/land.py',
+                           'mapmaking/templates/AGENTS.md', 'mapmaking/examples/EXAMPLES.txt',
+                           'mapmaking/examples/freight-yard/README.md', 'mapmaking/examples/depot-gate/README.md',
+                           'mapmaking/examples/depot-gate/changes.json', 'shapes/make.py', 'shapes/fit.py', 'shapes/land.py',
                            'shapes/check.py', 'shapes/kit.py', 'shapes/kit_land.py', 'upk/kismet_links.py',
                            'bake/looks/bands.json', 'bake/looks/walls.json', 'viewer/requirements.txt'):
                 self.assertTrue((stage / 'tools' / needed).is_file(), needed)

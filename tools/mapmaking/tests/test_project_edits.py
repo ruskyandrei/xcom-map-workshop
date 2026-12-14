@@ -153,7 +153,8 @@ class Acceptance(Editing):
         self.assertEqual(map_runs.read_json(run.path('diff.json'))['changes'], patch_ops.diff(before, after)['changes'])
         kept = map_runs.read_json(self.folder.folder / 'edits' / 'west-gate.json')
         self.assertEqual((kept['state'], kept['before']['sha256'], kept['after']['sha256']), ('done', before_sha, after_sha))
-        self.assertIn('mapmaker put depot --editor', answer['next'])
+        # (the put it names asks the editor the map came from, never the main one in its place)
+        self.assertIn('mapmaker put depot --editor http://127.0.0.1:8797 ', answer['next'])
         self.assertIn('mapmaker review depot', answer['next'])
 
     def test_the_skills_worked_list_does_what_it_says(self):
@@ -542,7 +543,7 @@ class Review(Editing):
         self.assertEqual((answer['data']['against'], answer['data']['old'], answer['data']['gone']), ('depot@baseline', 1, 1))
         self.assertEqual([c['part'] for c in answer['data']['diff']['changes']], ['added'])
         self.assertTrue(Path(answer['evidence'][0]['path']).is_file())
-        self.assertIn('mapmaker put depot --editor', answer['next'])
+        self.assertIn('mapmaker put depot --editor http://127.0.0.1:8797 ', answer['next'])
 
     def test_a_map_with_no_baseline_needs_a_side_to_compare_with(self):
         import shutil

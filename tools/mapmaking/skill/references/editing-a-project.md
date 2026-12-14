@@ -4,6 +4,8 @@ A project the user has (fetched from their editor, or published from here) is ch
 that says what to change, which `mapmaker patch apply` makes on the working copy whole or not at all. Use it for any
 change the focused `mapmaker patch ...` commands don't make: pieces added, moved, turned, sized, flagged, deleted or
 replaced, groups made or ended, cover blocks paired. Never a generator: `mapmaker generate` refuses such a map.
+The workspace's `examples/depot-gate` is every step below on a user's project, with its change list, the whole diff,
+the put's preview, a save of the user's that stops the put, and a put cut short and recovered.
 
 ## 1. Inspect
 
@@ -130,7 +132,7 @@ conflict too: inspect again and write the list against the copy as it is.
 ## 5. Return
 
 `mapmaker put <key> --editor` shows what would be sent, and `mapmaker put <key> --editor --apply` sends it on the
-user's word ([published-projects.md](published-projects.md)). If the user saved in between it stops: fetch again
-(`mapmaker fetch <project> --editor --key <key>`), bring the change onto the fresh copy (`mapmaker patch carry-edits
-<key>`, or the same change list under a new operation name, written against the new copy), and review and preview
-again. After a put the user reloads the project in their editor; a Build is theirs to start.
+user's word ([published-projects.md](published-projects.md)). If the user saved in between it stops: fetch again by
+the key (`mapmaker fetch --from-key <key> --editor`: the baseline becomes their save, and the working copy, which holds
+the change, is kept), carry their edits onto it (`mapmaker patch carry-edits <key>`), and review and preview again.
+After a put the user reloads the project in their editor; a Build is theirs to start.

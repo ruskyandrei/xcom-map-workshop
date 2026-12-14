@@ -328,9 +328,16 @@ def summary(found):
     """One line: how many changes of each part, and the server's keys that moved."""
     parts = ['%s %s' % (part, ', '.join('%d %s' % (n, change) for change, n in sorted(v.items()))) for part, v in counts(found).items()]
     line = '; '.join(parts) if parts else 'no difference of content'
-    if found['metadata']:
-        line += ' (the server\'s own: %s)' % ', '.join('%s %s -> %s' % (k, a, b) for k, (a, b) in found['metadata'].items())
+    moved = server_keys(found)
+    if moved:
+        line += ' (the server\'s own: %s)' % ', '.join(moved)
     return line
+
+
+def server_keys(found):
+    """The server's own keys that moved between two saved sides, as words. A side not saved yet (a candidate about to
+    be sent) has none of them, and nothing is said of a key it lacks."""
+    return ['%s %s -> %s' % (k, a, b) for k, (a, b) in found['metadata'].items() if a is not None and b is not None]
 
 
 # ---- what the operations share -------------------------------------------------------------------------------------

@@ -752,9 +752,9 @@ def report_diff(result, found, prefix='', limit=None):
             result.note(prefix + 'more', '%d more changes (--json lists them all)' % (len(found['changes']) - limit))
             break
         result.note(prefix + change['part'], change['text'], where=change['id'])
-    if found['metadata']:
-        result.note(prefix + 'server-keys', 'written by the server alone, not a difference: %s' % ', '.join(
-            '%s %s -> %s' % (k, a, b) for k, (a, b) in found['metadata'].items()))
+    written = patch_ops.server_keys(found)
+    if written:
+        result.note(prefix + 'server-keys', 'written by the server alone, not a difference: %s' % ', '.join(written))
 
 
 def _apply_hint(args, command, key):
@@ -1816,6 +1816,9 @@ def run_patch(args, result, operation, make):
     result.run = run.name
     result.keep(run.path('before.json'), 'the copy before')
     intended = _content(outcome.doc)
+    if work.document.get('created'):
+        # (sent, the server keeps it: a save without it would date the project's making from this save)
+        intended['created'] = work.document['created']
     with workspace_server.session(ws) as client:
         if outcome.picture:
             data = _published_picture(folder, outcome.picture)

@@ -105,8 +105,11 @@ class Transfers(pf.Steps, pf.TwoEditors):
 
     def test_a_copy_changed_here_takes_the_users_edits_by_carry_edits(self):
         key, project_id = self.published('Carry %s' % uuid.uuid4().hex[:6])
+        made = project_patch.Copy(self.ws, project_id).document['created']
         code, answer = self.mm('patch', 'move', key, 'XComDestructibleActor_22_copy6=0,96,0')
         self.assertEqual(code, 0, answer)
+        # (a patch's save keeps the day the project was made)
+        self.assertEqual(project_patch.Copy(self.ws, project_id).document['created'], made)
         self.by_hand(project_id)
         code, answer = self.mm('fetch', project_id, '--editor', self.editor_url)
         self.assertEqual((code, answer['data']['code']), (3, 'copy-changed'), answer)

@@ -208,6 +208,25 @@ class ChangeListSamples(unittest.TestCase):
         self.assertEqual(wrong, [])
         self.assertGreaterEqual(seen, 1)
 
+    def test_the_examples_change_lists_are_lists_the_command_takes(self):
+        """A change list an example ships as a file (a JSON file under examples whose format is mapmaker-changes)."""
+        import json
+        import change_lists
+        from patch_ops import PatchError
+        wrong, seen = [], 0
+        for path in sorted((ROOT / 'examples').rglob('*.json')):
+            value = json.loads(path.read_text(encoding='utf-8'))
+            if not isinstance(value, dict) or value.get('format') != change_lists.FORMAT:
+                continue
+            seen += 1
+            try:
+                if not change_lists.parse(value).changes:
+                    wrong.append('%s: an empty list' % path.name)
+            except (ValueError, PatchError) as error:
+                wrong.append('%s: %s' % (path.name, error))
+        self.assertEqual(wrong, [])
+        self.assertGreaterEqual(seen, 1)
+
 
 CONTRACTS = ROOT.parents[1] / 'research' / 'editor-contracts.md'
 LISTED = r'((?:`[^`]+`(?:,\s*|\s+and\s+)?)+)'

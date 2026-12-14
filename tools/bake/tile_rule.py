@@ -3,6 +3,7 @@
 exe this follows: its sections 3 (which directions) and 4 (one direction, steps 1 to 13), cited by step.
 
   cover(world, tile, ...)     a tile's cover flags, static bits and cover location, straight or diagonal
+  step_out(...)               one side of a direction's step-out test (step 11), with what decided it when asked
 
 The diagonal cover finder that once stood here (F-153) is research/evidence/diagonal-finder.py's now: the Build no
 longer finds diagonal cover by itself, the project marks it (private/plans/done/diagonal-cover-by-hand-and-views-
@@ -40,6 +41,16 @@ LEVEL_FAMILY = ('XComLevelActor', 'XComOpacityFadeLevelActor', 'XComDestructible
                 'XComInteractiveLevelActor', 'XComLadder', 'XComMergedLevelActor')
 FRAC_FAMILY = ('XComFracLevelActor', 'XComDecoFracLevelActor')
 TILE = (96.0, 96.0, 64.0)
+# step 11, a step-out's side: two lateral lines from the cover location (96 and 60 over its floor, in that order), a
+# forward probe 68 to the side at 96 over the floor, then the ground under the probe, down to 20 under the floor
+SIDE_OUT, SIDE_REACH = 68.0, 96.0
+LATERAL_UP = (96.0, 60.0)
+EYE = 96.0
+GROUND_DOWN, STEP = 20.0, 20.0      # the ground under the probe is met no lower than this, and stands less than STEP off
+# what decided a side, in the order the game tests: the first that fails, else clear (step_out's notes)
+CLEAR, LATERAL, FORWARD = 'clear', 'lateral obstruction', 'forward hit'
+NO_GROUND, ORDER, HEIGHT = 'missing ground', 'floor rejected in visiting order', 'height difference'
+SIDES = (('left', -1.0, 'left'), ('right', 1.0, 'right'))       # (the side, its sign along R, its TABLE bit's key)
 
 
 class Tiles:
@@ -89,9 +100,11 @@ def straight_directions(tiles, tile):
     return out
 
 
-def direction(world, tiles, tile, i, diagonal, why=None):
+def direction(world, tiles, tile, i, diagonal, why=None, sides=None):
     """One direction's part of a tile's cover (section 4, steps 1 to 13): dict(flags, static, point (Q.x, Q.y, zQ),
-    wall (W), hit (the piece), low), or None with `why` (a list) told the step that stopped it."""
+    wall (W), hit (the piece), low), or None with `why` (a list) told the step that stopped it. `sides` (a dict) gets
+    each step-out side's notes (step_out's) under 'left' and 'right' when the direction reaches step 11; asking for
+    them changes nothing the direction gives."""
     e = TABLE[i]
     d = np.array((e['dd'] if diagonal else e['d']) + (0,), float)
     R = np.array((e['RR'] if diagonal else e['R']) + (0,), float)
@@ -152,27 +165,12 @@ def direction(world, tiles, tile, i, diagonal, why=None):
         return no('ignore flag')
     flags = e['cover'] | (e['low'] if low else 0)
     # 11. the step-outs
-    for side, sign, bit in ((0, -1.0, e['left']), (1, 1.0, e['right'])):
-        q2 = np.array([q[0], q[1], 0.0])
-        side_v = sign * R
-        clear = True
-        for z in (zq + 96.0, zq + 60.0):
-            a = q2 + (0, 0, z)
-            if world.trace(a, a + side_v * 96.0, kind='cover') is not None:
-                clear = False
-                break
-        if not clear:
-            continue
-        a = q2 + side_v * 68.0 + (0, 0, zq + 96.0)
-        if world.trace(a, a + d * 96.0, kind='cover') is not None:
-            continue
-        g = world.trace(a, np.array([a[0], a[1], zq - 20.0]), kind='engine')
-        if g is None:
-            continue
-        holder = tiles.at(g['location'] + (0, 0, 4.0))
-        if not tiles.floor_when(holder, tile) or abs(float(g['location'][2]) - zq) >= 20.0:
-            continue
-        flags |= bit
+    for side, sign, key in SIDES:
+        notes = {} if sides is not None else None
+        if step_out(world, tiles, tile, q, zq, d, sign * R, notes):
+            flags |= e[key]
+        if sides is not None:
+            sides[side] = notes
     # 12. climbing, over low cover only
     if low:
         onto_ok = piece.cls in FRAC_FAMILY or piece.cls == 'XComDestructibleActor' or piece.flags.get('bCanClimbOnto')
@@ -189,6 +187,81 @@ def direction(world, tiles, tile, i, diagonal, why=None):
     return dict(flags=flags, static=e['static'], point=(float(q[0]), float(q[1]), zq),
                 wall=tuple(float(v) for v in wall), hit=piece.name, low=low, inside=h['inside'],
                 facing=round(abs(float(h['normal'] @ d)), 4), normal=tuple(round(float(v), 4) for v in h['normal']))
+
+
+def forward_probe(world, q, zq, d, side_v, out=SIDE_OUT):
+    """A step-out's forward probe (step 11): the line from `out` to the side (`side_v`) of the cover location `q`, at
+    eye height over its floor `zq`, SIDE_REACH along the direction `d`: (its start, its nearest hit or None)."""
+    a = np.array([q[0], q[1], 0.0]) + side_v * out + (0, 0, zq + EYE)
+    return a, world.trace(a, a + d * SIDE_REACH, kind='cover')
+
+
+def clears_at(world, q, zq, d, side_v, first=int(SIDE_OUT) + 1, last=int(SIDE_REACH)):
+    """The first whole offset from `first` to `last` at which the forward probe meets nothing, or None: how far past
+    the game's 68 a corner reaches. A measurement only: the game probes at 68 alone, and an authored place is never
+    moved by it (a clearance of two says the probe still met the corner at 69, not that a wall should move two)."""
+    for out in range(first, last + 1):
+        if forward_probe(world, q, zq, d, side_v, float(out))[1] is None:
+            return out
+    return None
+
+
+def step_out(world, tiles, tile, q, zq, d, side_v, notes=None):
+    """One side of step 11: whether a soldier at the cover location `q` (its floor at `zq`) of `tile` may step out
+    along `side_v` (left is -R, right R) when covered along `d`. The game's tests in its order: two lateral lines
+    from the location, 96 and 60 over its floor, SIDE_REACH along the side; the forward probe (forward_probe); the
+    ground under the probe, which must lie in a tile with a floor as the build's visiting order leaves it
+    (Tiles.floor_when) and less than STEP off the floor. The first test that fails decides.
+
+    `notes` (a dict), when given, gets what decided it and what each test met, every test run whatever an earlier one
+    found (the answer is the game's all the same): reason (CLEAR, LATERAL, FORWARD, NO_GROUND, ORDER or HEIGHT),
+    side (the way stepped), lateral [dict(up, piece, at, distance)] (what each line met), probe (the forward probe's
+    start and end), forward (dict(piece, at, distance, normal) or None), ground (dict(z, piece) or None), holder (the
+    tile holding that ground) and holderFloor, floor (zq) and difference (the ground's height less zq)."""
+    q2 = np.array([q[0], q[1], 0.0])
+    failed = []
+    lateral = []
+    for up in LATERAL_UP:
+        a = q2 + (0, 0, zq + up)
+        h = world.trace(a, a + side_v * SIDE_REACH, kind='cover')
+        if h is not None:
+            if notes is None:
+                return False
+            lateral.append(dict(up=up, piece=h['piece'], at=_point(h['location']), distance=round(float(h['time']) * SIDE_REACH, 2)))
+    if lateral:
+        failed.append(LATERAL)
+    a, fwd = forward_probe(world, q, zq, d, side_v)
+    if fwd is not None:
+        if notes is None:
+            return False
+        failed.append(FORWARD)
+    g = world.trace(a, np.array([a[0], a[1], zq - GROUND_DOWN]), kind='engine')
+    holder = order_ok = None
+    if g is None:
+        if notes is None:
+            return False
+        failed.append(NO_GROUND)
+    else:
+        holder = tiles.at(g['location'] + (0, 0, 4.0))
+        order_ok = tiles.floor_when(holder, tile)
+        if not order_ok:
+            failed.append(ORDER)
+        if abs(float(g['location'][2]) - zq) >= STEP:
+            failed.append(HEIGHT)
+    if notes is not None:
+        notes.update(reason=failed[0] if failed else CLEAR, failed=failed, side=_point(side_v), lateral=lateral,
+                     probe=dict(start=_point(a), end=_point(a + d * SIDE_REACH)),
+                     forward=None if fwd is None else dict(piece=fwd['piece'], at=_point(fwd['location']),
+                                                           distance=round(float(fwd['time']) * SIDE_REACH, 2),
+                                                           normal=_point(fwd['normal'], 4)),
+                     ground=None if g is None else dict(z=round(float(g['location'][2]), 2), piece=g['piece']),
+                     holder=holder, holderFloor=order_ok, floor=round(float(zq), 2),
+                     difference=None if g is None else round(float(g['location'][2]) - float(zq), 2))
+    return not failed
+
+
+def _point(v, places=2):
+    return tuple(round(float(x), places) for x in v)
 
 
 def cover(world, tiles, tile, diagonal, directions=None, notes=None):
