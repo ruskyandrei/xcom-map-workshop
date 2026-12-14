@@ -23,9 +23,9 @@ the path so it can import helpers lying beside it (an embedded Python adds no sc
 page paste the prefabs, reads the saved project back and keeps it in a new run. Generating again from the same base,
 seed and sources gives the same layout: each generation starts from the base, never from the last result.
 
-It never generates over work it did not make (map_ownership.py, the rule `new --replace` shares): a map that is the
-user's (fetched, published, a transfer pending), one whose records disagree, and a saved project that is not as the
-last generation, settings command or `new` left it (changed by hand, put there from elsewhere, or with an unsaved
+It never generates over work it did not make (map_ownership.py, the rule `new --replace` and the settings commands
+share): a map that is the user's (fetched, published, a transfer pending), one whose records disagree, and a saved
+project that is not as the last generation, settings command or `new` left it (changed by hand, put there from elsewhere, or with an unsaved
 draft in the workspace's page) stop it before the script is loaded. `--into <key>` generates into a candidate of its
 own instead: a new map made from the same cleared base, with its own key, project and map names, its parent left as
 it is. map.json's `generated` records the saved file's SHA-256 as the generation left it and whether it is `complete`

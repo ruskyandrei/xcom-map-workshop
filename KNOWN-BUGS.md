@@ -57,17 +57,6 @@ line, and its finding in the [findings register](research/findings-register.md) 
   [fetch](tools/mapmaking/project_patch.py) accepts only an editor name or id.
 - **Finding.** [Transfer review](changelog/entries/2026-12-14-mapmaker-review.md), name and key collision.
 
-### KB-83 · Settings can report failure after saving a fetched project
-
-- **What happens.** Changing the background sound of a project fetched into a new workspace can
-  return exit code 4 after saving the change locally. Time of day uses the same final step.
-- **Since.** Map maker settings, after 0.9.3.
-- **Workaround.** Inspect `settings show` and the diff against the baseline before retrying or
-  sending anything. Keep the fetched project and its id.
-- **Cause.** [Settings](tools/mapmaking/map_settings.py) saves first and then tries to update the
-  cleared base. Only maps created by `new` have that file.
-- **Finding.** [Transfer review](changelog/entries/2026-12-14-mapmaker-review.md), saved sound change.
-
 ### KB-84 · A lost publish response can leave a saved project that fetch refuses
 
 - **What happens.** Publish can report that nothing was saved even though the editor holds the

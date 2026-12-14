@@ -6,11 +6,14 @@ editor; no game install is read."""
 import copy
 import math
 import unittest
+import uuid
 
 import mapmaking_fixtures as fx
 import prefab_fixtures as pfx
+import spine_fixtures as sf
 from command_results import CONFLICT, FAILED, UNAVAILABLE, USAGE, Result, Stop
 import game_scene
+import map_runs
 import map_settings
 
 
@@ -170,21 +173,6 @@ class Sound(fx.Computer):
         self.assertNotIn('backgroundSound', self.folder.base())
         self.assertNotIn('backgroundSound', self.generated())
 
-    def test_a_revision_moved_since_the_read_is_a_conflict(self):
-        self.make()
-        real = self.stand.client.project
-
-        def saved_meanwhile(project_id):
-            doc = real(project_id)
-            self.stand.projects.save(project_id, {k: v for k, v in doc.items() if k not in ('revision', 'savedAt')}, doc['revision'])
-            return doc
-        self.stand.client.project = saved_meanwhile
-        with self.assertRaises(Stop) as caught:
-            self.sound('Rooftop wind')
-        self.assertEqual(caught.exception.status, CONFLICT)
-        self.stand.client.project = real
-        self.assertNotIn('backgroundSound', self.stand.projects.load(self.base['id']))
-
     def test_a_map_with_no_sound_and_an_old_export(self):
         self.make(scene=pfx.scene_data(sound=False))
         with self.assertRaises(Stop) as caught:
@@ -212,18 +200,21 @@ class TimeKept(fx.Computer):
         self.stand = pfx.Stand(self, self.ws)
         self.folder, self.base = pfx.make_map(self.ws, self.stand)
 
-    def test_only_the_fields_the_change_wrote_never_the_pieces(self):
+    def test_only_the_commands_own_fields_never_the_pieces(self):
         before = self.stand.projects.load(self.base['id'])
         after = dict(copy.deepcopy(before), sun=sun(19.5), atmosphere=dict(fog=dict(FogDensity=0.02)), view=dict(camera=[1, 2, 3], target=[0, 0, 0]),
-                     added=[dict(actor=pfx.P + 'PointLight_copy1')], nextSerial=1, revision=before['revision'] + 1)
-        after.pop('spawnRules')                                       # (a field the change took out goes from the base too)
-        self.assertEqual(map_settings.keep_in_base(self.folder, before, after), ['atmosphere', 'spawnRules', 'sun'])
+                     added=[dict(actor=pfx.P + 'PointLight_copy1')], nextSerial=1, revision=before['revision'] + 1,
+                     missions=[dict(record=1)])
+        self.assertEqual(map_settings.keep_in_base(self.folder, self.folder.base(), after, map_settings.TIME_FIELDS), ['atmosphere', 'sun'])
         base = self.folder.base()
         self.assertEqual((base['sun'], base['atmosphere']), (sun(19.5), dict(fog=dict(FogDensity=0.02))))
-        self.assertNotIn('spawnRules', base)
-        self.assertEqual((base['added'], base['view'], base['nextSerial'], base['revision']),
-                         ([], self.base['view'], 0, self.base['revision']))
-        self.assertEqual(map_settings.keep_in_base(self.folder, after, after), [])
+        self.assertEqual((base['added'], base['view'], base['nextSerial'], base['revision'], base['missions']),
+                         ([], self.base['view'], 0, self.base['revision'], self.base['missions']))
+        self.assertEqual(map_settings.keep_in_base(self.folder, base, after, map_settings.TIME_FIELDS), [])
+        # a field the save took out goes from the base too
+        self.assertEqual(map_settings.keep_in_base(self.folder, base, {k: v for k, v in after.items() if k != 'sun'}, map_settings.TIME_FIELDS),
+                         ['sun'])
+        self.assertNotIn('sun', self.folder.base())
 
     def test_the_time_set_is_kept_by_the_next_generation(self):
         import argparse
@@ -249,6 +240,189 @@ class TimeKept(fx.Computer):
         script.write_text('def generate(ctx):\n    pass\n', encoding='utf-8', newline='\n')
         document = map_generator.run_script(self.ws, self.folder, script, 0, self.home, None)['document']
         self.assertEqual((document['sun']['time'], document['atmosphere']), (19.5, dict(fog=dict(LightInscatteringColor=[0.31, 0.27, 0.31, 1]))))
+
+
+class Classified(fx.Computer):
+    """A settings command classifies the map before it changes it (map_ownership.py): a project fetched or published
+    takes the setting in its working copy alone, whatever base lies there; a map `new` made has its base checked
+    before the save and keeps the setting in it. The actual save is read back and kept in a run, and a local step that
+    fails after the save is reported as partial and finished by the same command again (KB-83)."""
+
+    def setUp(self):
+        super().setUp()
+        self.ws = self.workspace()
+        self.stand = pfx.Stand(self, self.ws)
+        self.folder, self.base = pfx.make_map(self.ws, self.stand)
+        self.file = self.ws.projects / ('%s.json' % self.base['name'])
+
+    def mm(self, *argv):
+        with self.stand.serving():
+            return sf.run_main(*argv, '--workspace', self.ws.root)
+
+    def fetched(self, keep_base=False):
+        """The map as a fetch leaves it: the editor's save as the baseline and the working copy, map.json's record of
+        the copy, no base (`keep_base`: as a publish of a map `new` made leaves it, its old base still there)."""
+        data = self.file.read_bytes()
+        self.folder.published.mkdir()
+        (self.folder.published / 'baseline.json').write_bytes(data)
+        self.folder.write_record(copy=dict(sha256=pfx.sha256(data), base=1), editor='http://127.0.0.1:8795')
+        if not keep_base:
+            self.folder.base_file.unlink()
+
+    def saved(self):
+        return self.stand.projects.load(self.base['id'])
+
+    def test_a_fetched_project_takes_a_sound_in_its_working_copy_alone(self):
+        # the review's case: a cold fetch, then the sound from the map's own to another bed
+        self.fetched()
+        code, answer, _ = self.mm('settings', 'sound', 'plaza', 'Rooftop', 'wind')
+        self.assertEqual((code, answer['status']), (0, 'ok'), answer)
+        self.assertEqual((answer['revision'], answer['data']['saved'], answer['data']['keptInBase']), (2, 2, []))
+        self.assertEqual(self.saved()['backgroundSound'], dict(cue='SoundAmbience.RooftopWind01Cue'))
+        self.assertFalse(self.folder.base_file.exists())
+        self.assertIn('working-copy', [f['code'] for f in answer['findings']])
+        self.assertNotIn('settingsSaved', self.folder.record())
+        # the save is kept in a run: the project before and the very file after
+        run = self.folder.run(answer['run'])
+        self.assertEqual(run.record['command'], 'settings sound')
+        self.assertEqual(run.record['project']['sha256'], pfx.sha256(self.file.read_bytes()))
+        self.assertEqual(map_runs.read_json(run.path('before.json'))['revision'], 1)
+        # the whole difference from the baseline is the sound
+        code, diff, _ = self.mm('diff', 'plaza@baseline', 'plaza')
+        self.assertEqual([c['part'] for c in diff['data']['diff']['changes']], ['backgroundSound'])
+
+    def test_sound_and_time_on_fetched_published_and_new_maps(self):
+        for how in ('fetched', 'published', 'new'):
+            with self.subTest(how):
+                self.tearDown_map()
+                if how != 'new': self.fetched(keep_base=how == 'published')
+                base = self.folder.base_file.read_bytes() if self.folder.base_file.exists() else None
+                code, sound, _ = self.mm('settings', 'sound', 'plaza', 'Rooftop', 'wind', '--volume', '90')
+                self.assertEqual(code, 0, sound)
+                code, time, _ = self.run_time('19:30')
+                self.assertEqual(code, 0, time)
+                self.assertEqual((sound['revision'], time['revision']), (2, 3))
+                if how == 'new':
+                    self.assertEqual((sound['data']['keptInBase'], time['data']['keptInBase']), (['backgroundSound'], ['atmosphere', 'sun']))
+                    kept = self.folder.base()
+                    self.assertEqual((kept['backgroundSound'], kept['sun']['time']), (dict(cue='SoundAmbience.RooftopWind01Cue', volume=0.9), 19.5))
+                    self.assertEqual(self.folder.record()['settingsSaved']['sha256'], pfx.sha256(self.file.read_bytes()))
+                else:
+                    self.assertEqual((sound['data']['keptInBase'], time['data']['keptInBase']), ([], []))
+                    self.assertEqual(self.folder.base_file.read_bytes() if self.folder.base_file.exists() else None, base)
+                saved = self.saved()
+                self.assertEqual((saved['backgroundSound']['volume'], saved['sun']['time']), (0.9, 19.5))
+
+    def tearDown_map(self):
+        """The map made anew under its key (each subtest starts from a map `new` made)."""
+        import shutil
+        shutil.rmtree(self.folder.folder, True)
+        for path in self.ws.projects.glob('*.json'):
+            path.unlink()
+        self.folder, self.base = pfx.make_map(self.ws, self.stand)
+        self.file = self.ws.projects / ('%s.json' % self.base['name'])
+
+    def run_time(self, hours):
+        """`mapmaker settings time`, its page step as the page's own save makes it (the hour's sun and fog)."""
+        from unittest import mock
+        import contextlib
+
+        def set_time(page, map_id, project_id, hours, heading=None, time_of_day=None):
+            doc = self.stand.projects.load(project_id)
+            body = {k: v for k, v in doc.items() if k not in ('revision', 'savedAt', 'file')}
+            body.update(sun=sun(19.5), atmosphere=dict(fog=dict(LightInscatteringColor=[0.31, 0.27, 0.31, 1])), view=dict(camera=[9, 9, 9], target=[0, 0, 0]))
+            saved = self.stand.projects.save(project_id, body, doc['revision'])
+            return dict(time=19.5, heading=265.0, record=None, words='19:30, dusk', light='the sun low', hour='', gameTime='auto',
+                        revision=saved['revision'], before=doc['revision'], minutes=1170)
+        with mock.patch.object(map_settings, 'set_time', set_time), \
+                mock.patch.object(map_settings, 'PageSession', lambda client: contextlib.nullcontext(None)):
+            return self.mm('settings', 'time', 'plaza', hours)
+
+    def test_nothing_to_change_saves_nothing(self):
+        code, first, _ = self.mm('settings', 'sound', 'plaza', 'Rooftop', 'wind')
+        self.assertEqual(code, 0, first)
+        before, runs = self.file.read_bytes(), sorted(p.name for p in self.folder.runs.iterdir())
+        code, again, _ = self.mm('settings', 'sound', 'plaza', 'Rooftop', 'wind')
+        self.assertEqual((code, again['revision'], again['data']['keptInBase']), (0, 2, []), again)
+        self.assertIn('nothing changed', again['summary'])
+        self.assertEqual((self.file.read_bytes(), sorted(p.name for p in self.folder.runs.iterdir())), (before, runs))
+        code, time, _ = self.run_time('19:30')
+        self.assertEqual(code, 0, time)
+        code, again, _ = self.run_time('19:30')       # (the project is at that hour: the page is not opened)
+        self.assertEqual((code, again['revision']), (0, 3), again)
+        self.assertIn('nothing changed', again['summary'])
+
+    def test_a_missing_or_broken_base_saves_nothing(self):
+        base = self.folder.base_file.read_bytes()
+        for name, make in (('missing', lambda: self.folder.base_file.unlink()),
+                           ('unreadable', lambda: self.folder.base_file.write_text('{', encoding='utf-8')),
+                           ('another project\'s', lambda: map_runs.write_json(self.folder.base_file, dict(self.base, id=str(uuid.uuid4()))))):
+            with self.subTest(name):
+                self.folder.base_file.write_bytes(base)
+                make()
+                before = self.file.read_bytes()
+                code, answer, _ = self.mm('settings', 'sound', 'plaza', 'Rooftop', 'wind')
+                self.assertEqual((code, answer['data']['code']), (3, 'owner-unknown'), answer)
+                self.assertIn('mapmaker settings show plaza', answer['next'])
+                self.assertEqual(self.file.read_bytes(), before)
+                self.assertEqual(self.stand.asked('PUT', '/projects/'), [])
+
+    def test_a_revision_moved_since_the_read_saves_nothing(self):
+        import map_ownership
+        from unittest import mock
+        read = map_ownership.saved_file
+
+        def saved_meanwhile(ws, project_id):
+            got = read(ws, project_id)
+            doc = self.stand.projects.load(project_id)
+            self.stand.projects.save(project_id, {k: v for k, v in doc.items() if k not in ('revision', 'savedAt')}, doc['revision'])
+            return got
+        with mock.patch.object(map_ownership, 'saved_file', saved_meanwhile):
+            code, answer, _ = self.mm('settings', 'sound', 'plaza', 'Rooftop', 'wind')
+        self.assertEqual((code, answer['data']['code']), (3, 'project-moved'), answer)
+        self.assertNotIn('backgroundSound', self.saved())
+        self.assertNotIn('backgroundSound', self.folder.base())
+        self.assertNotIn('settingsSaved', self.folder.record())
+
+    def test_a_failed_local_step_after_the_save_is_partial_and_the_same_command_finishes_it(self):
+        from unittest import mock
+        real = map_runs.write_json
+
+        def disk_full(path, value):
+            if path == self.folder.base_file:
+                raise OSError(28, 'No space left on device')
+            return real(path, value)
+        with mock.patch.object(map_runs, 'write_json', disk_full):
+            code, answer, _ = self.mm('settings', 'sound', 'plaza', 'Rooftop', 'wind')
+        self.assertEqual((code, answer['status']), (1, 'failed'), answer)
+        self.assertEqual((answer['revision'], answer['data']['saved'], answer['data']['keptInBase']), (2, 2, []))
+        self.assertEqual(answer['data']['partial']['notDone'], ['base'])
+        self.assertIn('No space left', ' '.join(f['message'] for f in answer['findings'] if f['level'] == 'error'))
+        self.assertEqual(answer['next'].split(' (')[0], 'mapmaker settings sound plaza Rooftop wind')
+        self.assertEqual(self.saved()['backgroundSound'], dict(cue='SoundAmbience.RooftopWind01Cue'))
+        self.assertNotIn('backgroundSound', self.folder.base())
+        # the same command again: nothing saved again, the base brought up to the save
+        code, again, _ = self.mm('settings', 'sound', 'plaza', 'Rooftop', 'wind')
+        self.assertEqual((code, again['revision'], again['data']['keptInBase']), (0, 2, ['backgroundSound']), again)
+        self.assertEqual(self.folder.base()['backgroundSound'], dict(cue='SoundAmbience.RooftopWind01Cue'))
+        self.assertEqual(len(self.stand.asked('PUT', '/projects/')), 1)
+        self.assertEqual(self.folder.record()['settingsSaved']['sha256'], pfx.sha256(self.file.read_bytes()))
+        # the record of the save failing instead: finished the same way, the save proved its own by its run
+        self.mm('settings', 'sound', 'plaza', '--none')
+        record = self.folder.record()
+        real_record = map_runs.MapFolder.write_record
+
+        def no_record(folder, **fields):
+            if 'settingsSaved' in fields:
+                raise OSError(5, 'Access is denied')
+            return real_record(folder, **fields)
+        with mock.patch.object(map_runs.MapFolder, 'write_record', no_record):
+            code, answer, _ = self.mm('settings', 'sound', 'plaza', 'Rooftop', 'wind', '2')
+        self.assertEqual((code, answer['data']['partial']['notDone']), (1, ['record']), answer)
+        self.assertEqual(self.folder.record()['settingsSaved'], record['settingsSaved'])
+        code, again, _ = self.mm('settings', 'sound', 'plaza', 'Rooftop', 'wind', '2')
+        self.assertEqual(code, 0, again)
+        self.assertEqual(self.folder.record()['settingsSaved']['sha256'], pfx.sha256(self.file.read_bytes()))
 
 
 class Shown(fx.Computer):

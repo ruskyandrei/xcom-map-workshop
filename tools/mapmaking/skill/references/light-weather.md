@@ -12,8 +12,11 @@ a baked build or the game.
 - **Set the time first, by command:** `mapmaker settings time <key> <hours>` drives the editor's own time bar
   (Map settings, Sun, moon and sky) and saves. The time bar writes the project's `sun` record (the sun or moon's
   direction, colour and brightness, the sky light and the sky dome that follows the time) and the fog and grade
-  members that go with the hour. It writes what it changed into the map's base too, so every later
-  `mapmaker generate` keeps it; set it again only to change it. Never invent a `sun` record's numbers.
+  members that go with the hour. On a map `mapmaker new` made it writes them into the map's base too, so every
+  later `mapmaker generate` keeps it; set it again only to change it. On a project the user already has (fetched or
+  published) it changes the working copy alone, which `mapmaker put <key> --editor` sends on their word. Never invent
+  a `sun` record's numbers. An answer that says partial saved the project and left a step of its own undone: run the
+  same command again, which saves nothing twice.
 - **Then fog and colour on top, in the generator.** The project's `atmosphere` holds only the fog and post-process
   values that differ from the base map's own; `mapmaker settings show <key>` lists what the project sets beside
   the base's values, which is where to start from. `d.fog` and `d.colour` write members over what the time bar

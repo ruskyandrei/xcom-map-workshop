@@ -197,7 +197,8 @@ The map's one Skyranger is a record of the project, `skyranger: {location, yaw, 
   seconds, to every wave: light wind includes night insects, rocky gorge includes a stream, the train yard has metal
   squeals. The base map's bed can stay if it fits; make the choice deliberately and say it in the report.
   `mapmaker settings sounds` lists the beds and `mapmaker settings sound <key> <words>` sets one as the window does;
-  it is written into the map's base too, so later generations keep it.
+  on a map `mapmaker new` made it is written into the map's base too, so later generations keep it, and on a project
+  the user already has it changes the working copy alone.
 - **The record:** `backgroundSound: {cue, volume}` (volume 0 to 4); the base's own cue at its own volume is the
   absent record. Leave room for nearby machines, voices and effects, and keep the bed separate from placed sounds.
 - **Check the compile report and the build manifest** for the bed actually used (and `leftOut`). A base map that

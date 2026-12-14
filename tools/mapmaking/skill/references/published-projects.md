@@ -12,6 +12,9 @@ and nothing is written to their editor without their word.
   --editor`) as the baseline, change a copy with a patch (`mapmaker patch ...`), compile it, review the whole diff
   (`mapmaker diff <old> <new>`), and put it back with the revision it was fetched at (`mapmaker put <key> --editor`).
   Tell the user to reload the editor page: an open page holds the old revision.
+- **The time of day and the background sound** of a fetched project are set as on any map
+  (`mapmaker settings time <key> <hours>`, `mapmaker settings sound <key> <words>`): they change the working copy
+  alone, keep the save in a run, and go back with the rest by diff and put.
 - **Carrying edits into the generator** works for a handful of edits: find each by place, apply it after everything is
   made (so no random choice moves), and prove the generator's output equals the published project piece for piece
   before changing it: `mapmaker generate <key> --into <new key>` generates into a map of its own beside the published

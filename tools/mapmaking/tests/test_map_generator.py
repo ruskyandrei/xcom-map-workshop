@@ -212,26 +212,26 @@ class Generate(fx.Computer):
         self.assertEqual(sorted(p.name for p in self.folder.runs.iterdir()), runs)      # no run begun
 
     def test_a_settings_save_is_no_change_by_hand(self):
-        # what a settings command saved is in the base too: the next generation replaces the save without calling it
-        # changed by hand, and keeps the setting
-        import map_settings
+        # what a settings command saved is a state of the workspace's own (map.json notes its file's hash) and is in the
+        # base too: the next generation saves over it without calling it changed by hand, and keeps the setting
+        sf.write_scene(self.ws.cache, dict(sf.scene_data(), backgroundSound=dict(cue='SoundSpine.SpineAmbienceCue', volume=None)))
         self.generate()
-        before = self.store.load(self.base['id'])
-        after = dict(before, sun=dict(time=19.5))
-        saved = self.stand.client.save_project(self.base['id'], {k: v for k, v in after.items() if k not in ('revision', 'savedAt', 'file')}, 2)
-        after['revision'] = saved['revision']
-        self.assertEqual(map_settings.keep_in_base(self.folder, before, after), ['sun'])
+
+        def sound(*words):
+            with self.stand.serving():
+                return sf.run_main('settings', 'sound', 'yard', *words, '--workspace', self.ws.root)
+        code, answer, _ = sound('Rooftop', 'wind')
+        self.assertEqual((code, answer['data']['keptInBase']), (0, ['backgroundSound']), answer)
         again = self.generate()
         self.assertNotIn('changed-by-hand', [f['code'] for f in again.findings])
-        self.assertEqual(self.store.load(self.base['id'])['sun'], dict(time=19.5))
-        # a change by hand before the setting is still a change by hand
+        self.assertEqual(self.store.load(self.base['id'])['backgroundSound'], dict(cue='SoundAmbience.RooftopWind01Cue'))
+        # a change by hand before the setting is still a change by hand: the setting's save is not the workspace's own
         changed = self.store.load(self.base['id'])
         changed['added'][0]['location'][0] += 0.5
-        by_hand = self.stand.client.save_project(self.base['id'], changed, changed['revision'])['revision']
-        changed['revision'] = by_hand
-        later = dict(changed, sun=dict(time=7.5))
-        later['revision'] = self.stand.client.save_project(self.base['id'], {k: v for k, v in later.items() if k != 'revision'}, by_hand)['revision']
-        map_settings.keep_in_base(self.folder, changed, later)
+        self.stand.client.save_project(self.base['id'], changed, changed['revision'])
+        code, answer, _ = sound('--none')
+        self.assertEqual(code, 0, answer)
+        self.assertIn('not-generated-state', [f['code'] for f in answer['findings']])
         with self.assertRaises(Stop) as stop:
             self.generate()
         self.assertEqual(stop.exception.code, 'changed-by-hand')
@@ -507,11 +507,12 @@ class KeepsTheUsersWork(fx.Computer):
         old = dict(record, generated={k: v for k, v in record['generated'].items() if k not in ('sha256', 'complete')})
         map_runs.write_json(self.folder.record_file, old)
         self.generated_once()
-        import map_settings
+        # a settings save an older map maker noted: its revision and fields alone, the setting in the base
         before = self.store.load(self.base['id'])
-        after = dict(before, sun=dict(time=19.5))
-        saved = self.stand.client.save_project(self.base['id'], {k: v for k, v in after.items() if k not in ('revision', 'savedAt')}, before['revision'])
-        map_settings.keep_in_base(self.folder, before, dict(after, revision=saved['revision']))
+        saved = self.stand.client.save_project(self.base['id'], {k: v for k, v in dict(before, sun=dict(time=19.5)).items()
+                                                                  if k not in ('revision', 'savedAt')}, before['revision'])
+        map_runs.write_json(self.folder.base_file, dict(self.folder.base(), sun=dict(time=19.5)))
+        self.folder.write_record(settingsSaved=dict(revision=saved['revision'], fields=['sun']))
         answer = self.generated_once()
         self.assertEqual(self.store.load(self.base['id'])['sun'], dict(time=19.5))
         self.assertNotIn('changed-by-hand', [f['code'] for f in answer['findings']])

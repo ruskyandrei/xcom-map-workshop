@@ -64,7 +64,7 @@ you chose and why. Ask only what you cannot choose: which of two readings of the
    project and map names, from the same cleared base), and `mapmaker diff <key> <new key>` compares the two. The
    time of day and the background sound are set by command (`mapmaker settings time <key> <hours>`,
    `mapmaker settings sound <key> <sound>`) whenever the brief makes them plain, once: each writes into the base
-   too, so every later generation keeps it.
+   too, so every later generation keeps it (on a project the user already has, into its working copy alone).
 5. **Look.** `mapmaker shots top <key>`, `mapmaker shots floors <key>`, `mapmaker shots eye <key>` and
    `mapmaker shots sides <key>`. Open every picture. Most faults of a first layout show here: a piece facing the
    wrong way, a roof over nothing, an empty quarter ([placement.md](references/placement.md)).

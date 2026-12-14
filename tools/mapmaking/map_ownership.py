@@ -1,5 +1,5 @@
 """Whose a map of the workspace is, and whether its saved project is still a state this workspace's own commands left:
-the one rule `mapmaker generate` and `mapmaker new --replace` share before they change a map.
+the one rule `mapmaker generate`, `mapmaker new --replace` and the settings commands share before they change a map.
 
 The map's folder (map_runs.py) says it, and nothing else is asked:
 
