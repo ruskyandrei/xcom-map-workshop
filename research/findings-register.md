@@ -12,6 +12,9 @@ Statuses:
 
 ## Open now
 
+- F-400 to F-404 (14 December, [EXP-157](experiments/EXP-157-mapmaker-review.md)). Map maker
+  review of shared project revisions, preview approval, unsaved drafts, landing routes and
+  incomplete checks in run history (KB-91 to KB-95). See [Map making](#map-making).
 - F-394 (13 December, [EXP-150](experiments/EXP-150-quarry-heights.md)). A battle on an 86 × 80 × 21
   grid failed during unit creation. Removing three unused height levels let the squad deploy (KB-76).
 - F-393 (13 December, [EXP-150](experiments/EXP-150-quarry-heights.md)). A drawn top with no thickness
@@ -511,6 +514,44 @@ Statuses:
 - F-111: cover, step-outs, flanking and sight inside sight radius come from the tiles' data alone (read 15
   November, checked against baked data). Not compared with a battle yet: one short run of a soldier on a known
   tile would settle the sight walk.
+
+## Map making
+
+### F-400 · Two files can be different baselines at the same revision
+
+**Open** (KB-91, [EXP-157](experiments/EXP-157-mapmaker-review.md)). In
+[project transfers](../tools/mapmaking/project_patch.py), `run_fetch` spots a change in the hash
+but `keep_baseline` archives by revision. Both `run_carry_edits` and `run_put` accept the new
+revision number as proof of the working copy's ancestry. Store and compare the baseline's hash
+alongside the revision, keeping both files until the changes are reconciled.
+
+### F-401 · Project approval does not identify the reviewed copy
+
+**Open** (KB-92, [EXP-157](experiments/EXP-157-mapmaker-review.md)). Each invocation of
+[`publish` or `put`](../tools/mapmaking/project_patch.py) reads the current workspace file.
+Bind approval to the editor, project, baseline, proposed content, output names and picture.
+The same module's prefab import already checks a proposal reference.
+
+### F-402 · Two ways to move a piece disagree about an open workspace draft
+
+**Open** (KB-93, [EXP-157](experiments/EXP-157-mapmaker-review.md)).
+[`patch apply`](../tools/mapmaking/project_edits.py) checks for a local draft.
+[`run_patch`](../tools/mapmaking/project_patch.py) saves against the revision alone.
+Use a common draft check and require no drafts at the point of saving.
+
+### F-403 · Pooled starts hide a disconnected landing zone
+
+**Open** (KB-94, [EXP-157](experiments/EXP-157-mapmaker-review.md)).
+[The play checker](../tools/mapmaking/play_checks_map.py) combines the zones in both
+`check_landing` and `Places`. The result describes their union. Report reach per zone and
+let a route specify one zone or require all relevant zones to reach the destination.
+
+### F-404 · The run listing drops coverage information
+
+**Open** (KB-95, [EXP-157](experiments/EXP-157-mapmaker-review.md)).
+[Run records](../tools/mapmaking/map_runs.py) keep `complete` and finding counts in
+`Run.note_check`. The listing's `run_row` reduces each check to its status. Retain the counts
+and completion flag in JSON and label incomplete checks in the human summary.
 
 ## Rendering
 
