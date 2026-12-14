@@ -170,6 +170,31 @@ class Overlay(unittest.TestCase):
         self.assertEqual([(letter, p[:2]) for p, letter, _ in spots], [('P', [100, 100]), ('a', [200, 100]), ('O', [300, 300])])
         self.assertEqual(areas, [[[0, 0, 0], [96, 0, 0], [96, 192, 0], [0, 192, 0]]])
 
+    def test_the_markers_follow_the_projects_moves_of_the_base(self):
+        # the base's pods and Meld points as the project moves or deletes them, though the page drew them where the map
+        # has them (a move the page did not take): the Build puts them at the project's places
+        import game_scene
+        P = 'TheWorld.PersistentLevel.'
+        scene = game_scene.Scene(dict(name='MadeMap', meshes={}, objects=[], buildings=[], source=dict(sha256='made'),
+                                      tileGrid=dict(origin=list(ORIGIN), dimensions=list(DIMS), size=[96, 96, 64]),
+                                      spawns=[dict(actor=P + 'XComAlienPod_Abduction_0', kind='pod', location=[0, 0, 1], rotation=[0, 0, 0]),
+                                              dict(actor=P + 'XComAlienPod_Abduction_1', kind='pod', location=[96, 0, 1], rotation=[0, 0, 0]),
+                                              dict(actor=P + 'XComMeldContainerSpawnPoint_0', kind='meld', location=[192, 0, 1], rotation=[0, 0, 0])]))
+        target = lambda name: dict(package='MadeMap', level='base', actor=P + name)     # noqa: E731
+        document = dict(source=dict(map='MadeMap'), overrides=[dict(target=target('XComAlienPod_Abduction_0'), location=[500, 600, 28]),
+                                                               dict(target=target('XComMeldContainerSpawnPoint_0'), deleted=True)])
+        moves = mp.spawn_moves(scene, document)
+        self.assertEqual(moves, {'XComAlienPod_Abduction_0': [500, 600, 28], 'XComMeldContainerSpawnPoint_0': None})
+        drawn = [dict(kind='pod', at=[0, 0, 1], actor=P + 'XComAlienPod_Abduction_0', layer='base'),
+                 dict(kind='pod', at=[96, 0, 1], actor=P + 'XComAlienPod_Abduction_1', layer='base'),
+                 dict(kind='meld', at=[192, 0, 1], actor=P + 'XComMeldContainerSpawnPoint_0', layer='base'),
+                 dict(kind='pod', at=[0, 0, 1], actor=P + 'XComAlienPod_Abduction_0', layer='stream')]
+        self.assertEqual([(s['actor'][-6:], s['at'], s['layer']) for s in mp.moved_spawns(drawn, moves)],
+                         [('tion_0', [500, 600, 28], 'base'), ('tion_1', [96, 0, 1], 'base'), ('tion_0', [0, 0, 1], 'stream')])
+        # each overhead that draws the markers carries the moves
+        shots = mp.with_grid(mp.top_shots(ORIGIN, [20, 16, 4], 0.0, ASPECT), ORIGIN, [20, 16], moves)
+        self.assertEqual(shots[0]['spawnMoves'], moves)
+
     def test_places_on_the_command_line(self):
         p = mp.parse_place('3,4', ORIGIN)
         self.assertEqual(p['at'], [ORIGIN[0] + 336, ORIGIN[1] + 432, 0])

@@ -881,9 +881,55 @@ def run_left(args):
     if kept:
         result.judge('base-effects-in-play', '%d effect(s) or sound(s) of %s stay in the play area (%s): do they belong to the new map?' % (
             len(kept), scene.map, ', '.join(sorted({r['name'] for r in kept}))[:200]))
+    play = play_points(scene, document)
+    result.data.update(play)
     result.summary = '\n'.join(['What %s (revision %s) still has of %s:' % (document.get('name'), document.get('revision'), scene.map)]
-                               + left_lines(left, args.limit))
+                               + left_lines(left, args.limit) + play_lines(play))
     return result
+
+
+LAYOUT_SPAWNS = ('pod', 'meld', 'dropIn', 'noSpawn')     # the spawn kinds the editor moves (spawns_view.js)
+
+
+def play_points(scene, document):
+    """What of the base map's play a layout must deal with, wherever the clear left it: its spawn points (the alien
+    pods, the Meld canisters, the drop-in and no-spawn places; map_doc.base_spawns: each kept, moved or deleted by
+    the project, where it stands now) and its landing places (its soldiers' start points, and the project's own
+    landing zones when it sets them)."""
+    import map_doc
+    landing = []
+    for zone in scene.s.get('landings') or []:
+        for a in zone.get('actors') or []:
+            if str(a.get('role') or '').startswith('soldier') and a.get('location'):
+                at = a['location']
+                landing.append(dict(actor=short(a.get('path')), at=[round(v, 1) for v in at], tile=[round(v, 2) for v in tile_of(scene, at)[:2]]))
+    zones = document.get('landingZones')
+    return dict(spawnPoints=map_doc.base_spawns(scene, document, scene.origin), landingPoints=landing,
+                landingZones=None if zones is None else [dict(id=z.get('id'), kind=z.get('kind'), box=z.get('box') or z.get('tiles'))
+                                                         for z in zones if isinstance(z, dict)])
+
+
+def play_lines(play):
+    """play_points in lines: each spawn point with its state and tile, the landing's soldier places as a tile box."""
+    lines = []
+    spawns = [r for r in play['spawnPoints'] if r['kind'] in LAYOUT_SPAWNS]
+    others = collections.Counter(r['kind'] for r in play['spawnPoints'] if r['kind'] not in LAYOUT_SPAWNS)
+    if spawns:
+        states = collections.Counter(r['state'] for r in spawns)
+        lines.append('The base\'s alien pods, Meld, drop-in and no-spawn places: %s (put them where the layout wants them: '
+                     'd.move_base moves one):' % ', '.join('%d %s' % (states[s], s) for s in ('kept', 'moved', 'deleted') if states[s]))
+        for r in spawns:
+            lines.append('  %-8s %-36s %-7s tile (%g, %g)%s' % (r['kind'], r['actor'][:36], r['state'], r['tile'][0], r['tile'][1],
+                                                              ', z %g' % r['now'][2] if r['now'] else ''))
+    if others:
+        lines.append('Other spawn points of the map: %s (--json lists them).' % ', '.join('%d %s' % (n, k) for k, n in sorted(others.items())))
+    if play['landingPoints']:
+        tiles = [r['tile'] for r in play['landingPoints']]
+        lines.append('The base\'s landing: %d soldier start point(s) about tiles (%g, %g) to (%g, %g)%s.' % (
+            len(tiles), min(t[0] for t in tiles), min(t[1] for t in tiles), max(t[0] for t in tiles), max(t[1] for t in tiles),
+            '; the project sets its own landing zones (%d)' % len(play['landingZones']) if play['landingZones'] else
+            ': the project sets no landing zones of its own, so the squad starts there'))
+    return lines
 
 
 # ---- commands ------------------------------------------------------------------------------------------------------
@@ -937,7 +983,9 @@ def add_commands(commands):
     p = commands.leaf('left', run_left, 'What a cleared project still has of its base map, on the grid and outside it',
                       group='scene', description='List what the saved project of a map of the workspace keeps of its base map: '
                       'its pieces, effects and sounds, lights and decals, on the grid, in the play area off it and outside '
-                      'it, the landing\'s own, the triggers, the background sound and Long War\'s patch levels. So what stays '
-                      'is a choice, not a surprise in the game.')
+                      'it, the landing\'s own, the triggers, the background sound and Long War\'s patch levels; and what of '
+                      'its play a layout must deal with: each spawn point (alien pod, Meld, drop-in, no-spawn) kept, moved or '
+                      'deleted and the tile it stands on now, and where its landing puts the squad. So what stays is a choice, '
+                      'not a surprise in the game.')
     p.add_argument('key', help='the map\'s key')
     p.add_argument('--limit', type=int, default=12, help='how many kinds of each (default 12)')

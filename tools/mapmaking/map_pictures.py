@@ -154,7 +154,8 @@ GRID = """([lines, labels, spots, areas]) => {
 SPAWN_SPOTS = {'pod': ('P', '#ff5a5a'), 'point': ('a', '#ffb14a'), 'meld': ('M', '#c77dff'), 'start': ('S', '#5ad1ff'),
                'soldier': ('S', '#5ad1ff'), 'dropIn': ('D', '#ff8ad8')}
 SPAWNS = """
-return (viewer.spawns() || []).filter(s => !s.deleted).map(s => ({kind: s.kind, at: s.at, box: s.box ?? null}));
+return (viewer.spawns() || []).filter(s => !s.deleted).map(s => ({kind: s.kind, at: s.at, box: s.box ?? null, actor: s.actor ?? null,
+                                                                  layer: s.layer ?? null}));
 """
 
 CLEAR_OVERLAYS = "() => { document.getElementById('mapmakerGrid')?.remove(); document.getElementById('markLayer')?.remove(); }"
@@ -509,6 +510,31 @@ def grid_lines(origin, dims, area, z):
     return lines, labels
 
 
+def spawn_moves(scene, document):
+    """What the project does to the base map's spawn points, as the overhead's markers follow it: {short actor name:
+    where it stands now, or None when the project deletes it} for each one the project moves or deletes."""
+    import map_doc
+    return {r['actor']: r['now'] for r in map_doc.base_spawns(scene, document, scene.origin) if r['state'] != 'kept'}
+
+
+def moved_spawns(spawns, moves):
+    """The page's spawn markers with the project's own moves and deletions of the base map's points over them: a
+    record the page carries without taking it (a move written with no turn) still says where the Build puts the
+    point."""
+    if not moves:
+        return list(spawns)
+    out = []
+    for s in spawns:
+        name = str(s.get('actor') or '').split('.')[-1]
+        if s.get('layer') in (None, 'base') and name in moves:
+            if moves[name] is None:
+                continue
+            if s.get('kind') != 'noSpawn':
+                s = dict(s, at=list(moves[name]))
+        out.append(s)
+    return out
+
+
 def spawn_spots(spawns, area, margin=TILE):
     """The spawn markers in an overhead's area [x0, y0, x1, y1]: (spots [(point, letter, colour)], areas [corners]),
     in game units; a no-spawn volume's four corners at its bottom."""
@@ -530,7 +556,7 @@ def grid_overlay(page, shot):
     labels, spots, areas] in page pixels, as GRID draws them."""
     area = shot.get('area') or grid_box(shot['gridOrigin'], shot['gridDims'])
     lines, labels = grid_lines(shot['gridOrigin'], shot['gridDims'], area, shot['target'][2])
-    spots, areas = spawn_spots(page.run(SPAWNS) or [], area) if shot.get('markers') else ([], [])
+    spots, areas = spawn_spots(moved_spawns(page.run(SPAWNS) or [], shot.get('spawnMoves')), area) if shot.get('markers') else ([], [])
     points = [p for a, b, _ in lines for p in (a, b)] + [p for p, _ in labels] + [p for p, _, _ in spots] + [c for a in areas for c in a]
     projected = page.run('return await (%s)(arg);' % mark_shots.PROJECT, [points])
     n = 2 * len(lines)
@@ -640,10 +666,14 @@ def ground_of(scene):
     return max(counts, key=counts.get) if counts else scene.origin[2]
 
 
-def with_grid(shots, origin, dims):
+def with_grid(shots, origin, dims, moves=None):
+    """The shots with the grid's corner and size, and (`moves`: spawn_moves) the project's moves of the base map's
+    spawn points for those that draw the markers."""
     for s in shots:
         if s.get('grid'):
             s.update(gridOrigin=list(origin), gridDims=list(dims[:2]))
+        if s.get('markers') and moves:
+            s['spawnMoves'] = dict(moves)
     return shots
 
 
@@ -688,7 +718,8 @@ def eye_places(page, subject, froms, tos, buildings):
             if word == 'landing':
                 out += zones_of(subject)
             elif word == 'spawns':
-                pods = [s for s in page.run('return viewer.spawns();') or [] if s.get('kind') == 'pod' and not s.get('deleted')]
+                pods = [s for s in moved_spawns(page.run('return viewer.spawns();') or [], spawn_moves(subject.scene, subject.document))
+                        if s.get('kind') == 'pod' and not s.get('deleted')]
                 out += [dict(name='pod%d' % (n + 1), words='alien pod %d' % (n + 1), at=list(s['at'])) for n, s in enumerate(pods)]
             elif word == 'middle':
                 x0, y0, x1, y1 = grid_box(subject.origin, subject.dims)
@@ -726,11 +757,13 @@ def plan_set(kind, page, subject, pictures, args):
     """The shots of one set for a project."""
     aspect = pictures.aspect
     if kind == 'top':
-        return with_grid(top_shots(subject.origin, subject.dims, subject.ground, aspect), subject.origin, subject.dims), 'neutral'
+        return with_grid(top_shots(subject.origin, subject.dims, subject.ground, aspect), subject.origin, subject.dims,
+                         spawn_moves(subject.scene, subject.document)), 'neutral'
     if kind == 'sides':
         return side_shots(subject.origin, subject.dims, subject.ground, aspect), 'game'
     if kind == 'floors':
-        return with_grid(floor_shots(buildings_of(page), page.run(FLOORS) or [], aspect), subject.origin, subject.dims), 'neutral'
+        return with_grid(floor_shots(buildings_of(page), page.run(FLOORS) or [], aspect), subject.origin, subject.dims,
+                         spawn_moves(subject.scene, subject.document)), 'neutral'
     if kind == 'eye':
         buildings = buildings_of(page)
         froms, tos = eye_places(page, subject, getattr(args, 'from_', None) or ['landing'],

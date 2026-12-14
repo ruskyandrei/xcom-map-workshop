@@ -179,6 +179,33 @@ class Run:
         return self.save()
 
 
+# ---- what the generator wrote beside a run ------------------------------------------------------------------------------
+
+GENERATED = ('tags.json', 'boxes.json', 'intent.json')     # a generation's files: tags.json and boxes.json always
+
+
+def generator_run(run):
+    """The run whose generator files stand for `run`'s: the run itself when a generation wrote it, else the newest
+    earlier run of the same map that a generation wrote (a run made by settings, a paste, an unpaste or a by-hand save
+    keeps the saved project alone, and its pieces keep the names the generation gave them). None when no run has them."""
+    if run.path('tags.json').is_file():
+        return run
+    mine = run_order(run.name)
+    earlier = [p.parent for p in run.map.runs.glob('*/tags.json') if run_order(p.parent.name) < mine]
+    if not earlier:
+        return None
+    return Run(run.map, max(earlier, key=lambda p: run_order(p.name)).name).load()
+
+
+def generator_file(run, name):
+    """A file the generator wrote beside a run (tags.json, boxes.json, intent.json), read from generator_run(run):
+    (its value, the run it came from), or (None, None) when that run has none (a generator that declared no intent)."""
+    source = generator_run(run)
+    if source is None or not source.path(name).is_file():
+        return None, None
+    return read_json(source.path(name)), source.name
+
+
 # ---- a built package, proven to be a run's -------------------------------------------------------------------------
 
 def read_package(builds, variant):
@@ -246,6 +273,20 @@ def run_for(folder, document, data):
     return folder.new_run().keep_project(document, data)
 
 
+def count_words(counts):
+    """A compile's counts in words: the pieces added, moved and deleted, then each kind of the base map's own records
+    the project changes (its spawn points, effects, sounds, flares, lights), where it changes any."""
+    out = ['%s added, %s moved, %s deleted' % (counts.get('added'), counts.get('moved'), counts.get('deleted'))]
+    for key, words in (('spawns', 'the base\'s spawn points'), ('effects', 'effects'), ('sounds', 'sounds'),
+                       ('flares', 'lens flares'), ('lights', 'lights')):
+        part = counts.get(key)
+        if isinstance(part, dict):
+            said = ', '.join('%d %s' % (n, k) for k, n in part.items() if isinstance(n, int) and not isinstance(n, bool) and n)
+            if said:
+                out.append('%s: %s' % (words, said))
+    return '; '.join(out)
+
+
 def compile_saved(ws, key, client):
     """`mapmaker compile`: the saved project compiled by the editor's own compiler, with the same export, game and
     library a Build takes. The report is kept with the run; an error fails the command."""
@@ -280,8 +321,7 @@ def compile_saved(ws, key, client):
     run.save()
     result.data.update(counts=counts, notes=notes)
     result.keep(kept, 'the compile report')
-    result.summary = ('Compiled: %s added, %s moved, %s deleted; %d note(s).' % (counts.get('added'), counts.get('moved'), counts.get('deleted'),
-                                                                               sum(notes.values()))
+    result.summary = ('Compiled: %s; %d note(s).' % (count_words(counts), sum(notes.values()))
                       if spec is not None else 'Not compiled: its errors stop a Build.')
     if spec is not None: result.next = 'mapmaker build %s --quick' % key
     return result

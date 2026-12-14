@@ -10,6 +10,8 @@ between tiles stays where the generator put it.
     crate = ctx.sources.name('AlienCrate')
     d.at_tile(crate, 12, 7, deg=90, tag='crate')                 # its box's middle on the tile's middle, on the ground
     d.piece('URB_Bar:XComLevelActor_158', d.x(4), d.y(9), 0)     # its pivot at a place
+    d.like('URB_Trainyard:XComLevelActor_187', dy=32 * 96)      # as its map has it, moved 32 tiles
+    d.move_base('XComAlienPod_Abduction_0', d.x(15) + 47, d.y(3) + 47, 28)      # the base's own pod moved, not deleted
     brick = ctx.sources.look('wall', 'Core 256 Facade')
     d.wall(brick, d.x(4), d.y(4), 0, 0, 8 * 96, height=256, openings=[dict(x0=96, x1=192, z0=0, z1=200)])
     d.cover('low', d.x(12), d.y(8), 0, 96, 96, on=crates)        # a cover block that breaks with its crates
@@ -108,6 +110,19 @@ class Doc:
             self.tags[record['actor']] = tag or source['name']
             if box: self.boxes[record['actor']] = box
         return made
+
+    def like(self, source, dx=0, dy=0, dz=0, tag=None, **more):
+        """A copy standing as its map has it: its own place, turn and tilt, moved (dx, dy, dz) game units, any amount
+        (whole tiles, 96 across, keep a door, a ladder or a fracturing wall on the grid, and pieces that stand together
+        in the map together; nothing is rounded). `source`: 'Map:Actor' or a source. An assembly's parts keep their
+        places about the first part, as `piece` keeps them; `more` is `piece`'s (flags, state, extra). Gives the
+        actors made."""
+        source = self.sources.get(source)
+        first = source['parts'][0]
+        x, y, z = first['loc']
+        unit = 360.0 / 65536
+        return self.piece(source, x + dx, y + dy, z + dz, deg=first['rot'][1] * unit, pitch=first['rot'][0] * unit,
+                          roll=first['rot'][2] * unit, tag=tag, **more)
 
     def local_box(self, source, deg=0):
         """The source's measured box about its pivot at a turn: ([x0, y0, z0], [x1, y1, z1])."""
@@ -242,6 +257,44 @@ class Doc:
         self.groups.append(group)
         return group['id']
 
+    # ---- the base map's own things --------------------------------------------------------------------------------------
+    def spawns(self, kinds=None):
+        """The base map's spawn points as this document has them (base_spawns): its alien pods ('pod'), alien points
+        ('point'), Meld points ('meld'), drop-ins, no-spawn volumes and the landing's places, each with where the map has
+        it, its state ('kept', 'deleted' by the clear, or 'moved') and where it stands now. `kinds`: a kind or kinds."""
+        return base_spawns(self.scene, self.d, self.origin, kinds)
+
+    def move_base(self, actor, x, y, z, deg=None):
+        """One of the base map's own things (an alien pod, a Meld point, a drop-in point, a piece, an effect) moved to
+        (x, y, z) in game units, keeping its turn (or turned to `deg` about the vertical), instead of deleted or left
+        where it is: the record the editor's own move writes, {target, location, rotation} (a spawn point's values
+        kept), in place of the one the project had, the clear's deletion among them. `actor`: its short name. Gives the
+        record. A no-spawn volume moves by its box, which this does not write."""
+        thing = base_thing(self.scene, actor)
+        if thing['kind'] == 'noSpawn':
+            raise ValueError('%s is a no-spawn volume: it moves by its box, not by a place' % actor)
+        overrides = self.d.setdefault('overrides', [])
+        mine = [k for k, o in enumerate(overrides) if same_target(o.get('target'), thing['actor'], self.scene.map)]
+        if len(mine) > 1:
+            raise ValueError('the project has %d records of %s: one is the editor\'s rule' % (len(mine), actor))
+        old = overrides[mine[0]] if mine else {}
+        turn = [int(round(v)) for v in (thing['rotation'] or [0, 0, 0])]
+        if deg is not None:
+            # (a turn within half a turn of the map's own, as the page keeps a spawn point's)
+            turn[1] = turn[1] + ((yaw(deg) - turn[1] + 32768) % 65536 - 32768)
+        spawn = thing['kind'] not in ('piece', 'effect', 'sound', 'light')
+        target = copy.deepcopy(old.get('target')) or {'package': self.scene.map, 'level': 'base', 'actor': thing['actor']}
+        record = {'target': target, 'location': [round(float(v), 3) for v in (x, y, z)], 'rotation': turn}
+        for key, value in old.items():
+            # (a spawn point's record holds its values beside its pose and nothing else, as the page reads it)
+            if key not in ('target', 'location', 'rotation', 'deleted') and (not spawn or key == 'spawn'):
+                record[key] = copy.deepcopy(value)
+        if mine:
+            overrides[mine[0]] = record
+        else:
+            overrides.append(record)
+        return record
+
     # ---- the document's own fields -----------------------------------------------------------------------------------
     def set(self, key, value):
         """A top-level field of the project (landingZones, missions, sun, atmosphere, ...), as the editor writes it."""
@@ -273,3 +326,63 @@ class Doc:
         d['groups'] = sorted(self.groups, key=lambda g: g['id'])
         d['nextSerial'] = self.serial
         return d
+
+
+# ---- the base map's own things, in a document ------------------------------------------------------------------------
+
+def same_target(target, actor, package):
+    """Whether an override's target is this base map's actor (`actor` its whole name)."""
+    target = target or {}
+    return (target.get('level', 'base') == 'base' and game_scene.short(target.get('actor')) == game_scene.short(actor)
+            and str(target.get('package', package)).lower() == str(package).lower())
+
+
+def base_thing(scene, actor):
+    """One of a map's own things by its short name: {actor (its whole name), kind (a spawn point's kind, or 'piece',
+    'effect', 'sound', 'light'), location, rotation}. ValueError when the map has none of that name."""
+    name = game_scene.short(actor)
+    for sp in scene.s.get('spawns') or []:
+        if game_scene.short(sp.get('actor')) == name:
+            return dict(actor=sp['actor'], kind=sp.get('kind'), location=sp.get('location'), rotation=sp.get('rotation'))
+    o = scene.by.get(name)
+    if o is not None:
+        return dict(actor=o['actor'], kind='piece', location=o['location'], rotation=o.get('rotation'))
+    for key, kind in (('effects', 'effect'), ('sounds', 'sound'), ('lights', 'light')):
+        for e in scene.s.get(key) or []:
+            if game_scene.short(e.get('actor')) == name:
+                return dict(actor=e['actor'], kind=kind, location=e.get('location'), rotation=e.get('rotation'))
+    raise ValueError('the base map %s has no %r (mapmaker scene left lists what its clear kept and deleted)' % (scene.map, actor))
+
+
+def base_spawns(scene, document, origin, kinds=None):
+    """The base map's spawn points as a project has them: [{actor (short name), kind, at (where the map has it), state
+    ('kept', 'deleted' or 'moved'), now (where it stands now; None when deleted), tile ([i, j] of `now`, else of `at`,
+    on the grid from `origin`)}], by kind and name. A no-spawn volume's place is its box's middle."""
+    if isinstance(kinds, str):
+        kinds = (kinds,)
+    package = str((document.get('source') or {}).get('map') or scene.map)
+    records = {}
+    for o in document.get('overrides') or []:
+        t = o.get('target') or {}
+        if t.get('level', 'base') == 'base' and str(t.get('package', package)).lower() in (package.lower(), str(scene.map).lower()):
+            records[game_scene.short(t.get('actor'))] = o
+    out = []
+    for sp in scene.s.get('spawns') or []:
+        if kinds is not None and sp.get('kind') not in kinds:
+            continue
+        name = game_scene.short(sp.get('actor'))
+        box = sp.get('box')
+        at = [(box['min'][k] + box['max'][k]) / 2 for k in range(3)] if isinstance(box, dict) else list(sp.get('location') or [0, 0, 0])
+        o = records.get(name) or {}
+        if o.get('deleted'):
+            state, now = 'deleted', None
+        elif isinstance(o.get('location'), list) or isinstance(o.get('box'), list):
+            state = 'moved'
+            now = list(o['location']) if isinstance(o.get('location'), list) else [(o['box'][k] + o['box'][k + 3]) / 2 for k in range(3)]
+        else:
+            state, now = 'kept', list(at)
+        where = now or at
+        out.append(dict(actor=name, kind=sp.get('kind'), at=[round(v, 1) for v in at], state=state,
+                        now=[round(v, 1) for v in now] if now else None,
+                        tile=[round((where[0] - origin[0]) / TILE, 2), round((where[1] - origin[1]) / TILE, 2)]))
+    return sorted(out, key=lambda r: (str(r['kind']), r['actor']))

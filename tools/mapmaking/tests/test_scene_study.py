@@ -227,6 +227,20 @@ class Left(Study):
         self.assertEqual(d['sound']['cue'], 'SoundAmb.StudyAmbienceCue')
         self.assertIn('base-pieces-on-grid', [f['code'] for f in a['findings']])
 
+    def test_the_play_a_layout_must_deal_with(self):
+        # each spawn point kept, moved or deleted and where it stands now, and where the landing puts the squad
+        moved = dict(target=dict(package=sf.MAP, level='base', actor=sf.P + 'XComAlienPod_1'), location=sf.at(3, 4, 64), rotation=[0, 0, 0])
+        sf.cleared_project(self.ws, overrides=[moved, sf.deleted('XComSpawnPoint_7')])
+        a = self.ok('left', 'study')
+        spawns = {r['actor']: (r['kind'], r['state'], r['tile']) for r in a['data']['spawnPoints']}
+        self.assertEqual(spawns, {'XComAlienPod_1': ('pod', 'moved', [3.5, 4.5]), 'XComSpawnPoint_7': ('point', 'deleted', [10.5, 1.5]),
+                                  'XComNoSpawnVolume_1': ('noSpawn', 'kept', [1.0, 9.0])})
+        self.assertEqual([r['tile'] for r in a['data']['landingPoints']], [[10.5, 8.5], [11.5, 8.5]])
+        self.assertIn('The base\'s alien pods, Meld, drop-in and no-spawn places: 1 kept, 1 moved', a['summary'])
+        self.assertIn('pod      XComAlienPod_1', a['summary'])
+        self.assertIn('Other spawn points of the map: 1 point (--json lists them).', a['summary'])
+        self.assertIn('2 soldier start point(s) about tiles (10.5, 8.5) to (11.5, 8.5): the project sets no landing zones', a['summary'])
+
     def test_a_project_that_keeps_everything(self):
         sf.cleared_project(self.ws, cleared={})
         a = self.ok('left', 'study')

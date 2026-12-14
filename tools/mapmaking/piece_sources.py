@@ -24,7 +24,7 @@ import uuid
 import paths
 paths.use('viewer')
 
-from command_results import FAILED, UNAVAILABLE, USAGE, Result, Stop
+from command_results import FAILED, UNAVAILABLE, USAGE, Result, Stop, progress
 from editor_client import EditorError
 import game_scene
 import map_runs
@@ -80,6 +80,7 @@ class Sources:
         self.kept = {'version': VERSION, 'sources': {}, 'lighter': {}}
         self.donors = self.entries = self.looks = None
         self.used = set()
+        self.fallbacks = {}     # a piece of another map than the one preferred: {key: words} (name)
         if path is not None and path.is_file():
             kept = map_runs.read_json(path)
             if kept.get('version') == VERSION: self.kept = kept
@@ -142,7 +143,8 @@ class Sources:
 
     def name(self, name, prefer=None):
         """A library piece by its exact name: the entry of the map `prefer` where it has one, else the one the game
-        places most."""
+        places most. A piece `prefer` does not have is taken from another map, and that is said: a progress line, and
+        a note in `fallbacks` ({key: words}) that the generate command's answer lists."""
         key = name if prefer is None else '%s@%s' % (name, prefer)
 
         def make():
@@ -156,7 +158,14 @@ class Sources:
             entry = max(found, key=lambda e: (e['placed']['count'], e['key']))
             return self._made(key, 'piece', [(entry['source']['package'], entry['source']['actor'])],
                               dict(library=dict(key=entry['key'], name=entry['name'], kind=entry.get('kind'))))
-        return self._get(key, make)
+        source = self._get(key, make)
+        if prefer is not None and not any(p.lower() == str(prefer).lower() for p in source.get('packages') or {}) \
+                and key not in self.fallbacks:
+            words = '%s: %s places none, so it is %s\'s %s (the map that places it most)' % (
+                name, prefer, ', '.join(sorted(source.get('packages') or {})) or '?', game_scene.short(source['parts'][0]['actor']))
+            self.fallbacks[key] = words
+            progress('a piece from another map than the one preferred: %s' % words)
+        return source
 
     def actor(self, package, actor):
         """One exact placing: the map and the actor's short name (XComLevelActor_158)."""
@@ -277,10 +286,14 @@ def run_resolve(args):
         sources = Sources(folder.sources_file, client)
         for ref in args.piece:
             try:
-                source = resolved[ref] = sources.get(ref)
+                # (a library name with --prefer: that map's placing where it has one, as ctx.sources.name(ref, prefer=...))
+                plain = args.prefer and ':' not in ref and not ref.startswith('set:') and not ref.startswith('look:')
+                source = resolved[ref] = sources.name(ref, prefer=args.prefer) if plain else sources.get(ref)
                 result.note('resolved', source_line(source), ref)
             except Stop as stop:
                 result.error(stop.code or 'no-piece', stop.message, ref)
+        for words in sources.fallbacks.values():
+            result.warn('other-map', words)
         if not args.piece:
             for name, source in sorted(sources.kept['sources'].items()):
                 if sources._current(source): result.note('kept', source_line(source), name)
@@ -319,6 +332,9 @@ def add_commands(commands):
                       'reading sizes while laying a map out.')
     p.add_argument('key', help='the map\'s key')
     p.add_argument('piece', nargs='*', help='library names, or Map:Actor')
+    p.add_argument('--prefer', metavar='<map>', help='take each library name\'s placing in this map where it has one (as a '
+                   'generator\'s ctx.sources.name(name, prefer=map)); a name it does not place is taken from another map, '
+                   'and that is said')
     p = commands.leaf('looks', run_looks, 'List the looks a made wall, floor or ground can take',
                       description='List the catalogue of looks for pieces made from numbers: each one\'s name (what a generator '
                       'asks for), its setting and its size.')

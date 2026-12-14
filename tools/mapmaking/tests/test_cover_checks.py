@@ -17,6 +17,8 @@ import map_runs
 import mapmaker
 import project_checks as pc
 
+P = fx.P
+
 
 def made(place, broken=None):
     """(document, Built, Doc) of a yard: made ground, what `place(d)` lays, each copy and block built as its record
@@ -204,6 +206,135 @@ class Tiles(unittest.TestCase):
         self.assertEqual(sorted(p.name for p in built.pieces_of({'location': [100, 100, 0], 'rotation': [0, 8000, 0]})), ['A', 'B'])
         self.assertEqual(built.pieces_of({'location': [100.8, 100, 0], 'rotation': [0, 0, 0]}), [two])
         self.assertIs(built.pieces_of({'location': [100, 100, 0], 'rotation': [0, 0, 0]})[0], one)
+
+
+class OnePivot(unittest.TestCase):
+    """A game building's fractured walls and floors share one pivot: each record is the built piece of its own mesh,
+    never the pieces together (whose box is the building's, its sides the tiles in its rooms and doors)."""
+
+    PIVOT = [4 * 96.0, 4 * 96.0, 0.0]
+
+    def made(self, donor_map='MadeMap', twins=False):
+        walls = [dict(actor='WallN', mesh='WallNorthMesh', cls='XComDecoFracLevelActor', size=(288, 16, 256), at=self.PIVOT),
+                 dict(actor='WallE', mesh='WallEastMesh', cls='XComDecoFracLevelActor', size=(16, 288, 256), at=self.PIVOT)]
+        donor = fx.scene(walls, name=donor_map)
+        here = donor if donor_map == 'MadeMap' else fx.scene()
+        d = fx.doc(here)
+        fx.ground(d, d.sources)
+        document = d.document()
+        for n, w in enumerate(walls + ([dict(walls[0], actor='WallN')] if twins else [])):
+            document['added'].append({'actor': P + 'Copy_%d' % n, 'from': {'package': donor_map, 'level': 'base', 'actor': P + w['actor']},
+                                      'location': list(self.PIVOT), 'rotation': [0, 0, 0]})
+        if twins:
+            document['added'][-1]['location'] = [10 * 96.0, 10 * 96.0, 0.0]
+            for n, (at, turn) in enumerate((([1152.0, 1152.0, 0.0], [0, 0, 0]), ([480.0, 1344.0, 0.0], [0, 0, 32768]))):
+                document['added'].append({'actor': P + 'More_%d' % n, 'from': {'package': 'MadeMap', 'level': 'base', 'actor': P + 'WallN'},
+                                          'location': at, 'rotation': turn})
+        b = fx.Build()
+        b.ground()
+        x, y, z = self.PIVOT
+        north = b.box('WallN_built', 'XComDecoFracLevelActor', [x, y - 8, z], [x + 288, y + 8, z + 256], at=self.PIVOT)
+        east = b.box('WallE_built', 'XComDecoFracLevelActor', [x + 288 - 8, y, z], [x + 288 + 8, y + 288, z + 256], at=self.PIVOT)
+        meshes = {north: {'WallNorthMesh'}, east: {'WallEastMesh'}}
+        if twins:       # (two pieces of one mesh at one place, not the same: their collision differs)
+            for k in range(2):
+                pc = b.box('Twin_%d' % k, 'XComDecoFracLevelActor', [960, 952, 0], [1248 - 96 * k, 968, 256], at=[960.0, 960.0, 0.0])
+                meshes[pc] = {'WallNorthMesh'}
+            # the same piece twice at one place (the game has some): either is the record's, so it is audited
+            for k in range(2):
+                pc = b.box('Double_%d' % k, 'XComDecoFracLevelActor', [1152, 1144, 0], [1440, 1160, 256], at=[1152.0, 1152.0, 0.0])
+                meshes[pc] = {'WallNorthMesh'}
+            # a piece and its copy flipped over: told apart by their whole turn
+            for k in range(2):
+                pc = b.box('Flip_%d' % k, 'XComDecoFracLevelActor', [480 + 96 * k, 1336, 0], [672 + 96 * k, 1352, 256], at=[480.0, 1344.0, 0.0])
+                b.poses[pc][1][2] = 32768 * k
+                meshes[pc] = {'WallNorthMesh'}
+        built = cc.Built(loaded=b.bake(), poses=b.poses, meshes=meshes)
+        return document, built, d, donor
+
+    def test_each_record_is_the_piece_of_its_mesh(self):
+        document, built, d, _ = self.made()
+        r = Result('check cover', 'made')
+        cc.check_cover(r, built, document, d.scene)
+        self.assertEqual(codes(r, 'error'), [], r.lines())
+        rule = r.data['coverage']['rule']
+        self.assertEqual((rule['judged'], rule['lacking']), (2, 0))
+        self.assertEqual(rule['sideTiles'], 12)          # (each wall's own sides: three tiles to each side)
+        # without the meshes the two are one box the size of the building, its sides tiles that read no cover
+        pieces = pc.Pieces(document, d.scene)
+        merged = cc.Built(loaded=built.ld, poses=built.poses())
+        self.assertEqual(len(merged.pieces_of(document['added'][-1])), 2)
+        self.assertEqual([p.name for p in built.pieces_of(document['added'][-1], lambda: pieces.mesh_of(pieces.items[-1]))], ['WallE_built'])
+
+    def test_a_copy_of_another_maps_piece_by_that_maps_export(self):
+        # a prefab's test stage: its pieces are copies of the donor map's, its scene the stage's
+        document, built, d, donor = self.made(donor_map='URB_Donor')
+        r = Result('check cover', 'Workshop')
+        cc.check_cover(r, built, document, d.scene, donor=lambda package: donor if package == 'URB_Donor' else None)
+        self.assertEqual(codes(r, 'error'), [], r.lines())
+        self.assertEqual(r.data['coverage']['rule']['judged'], 2)
+
+    def test_a_piece_not_told_apart_is_judged_once(self):
+        document, built, d, _ = self.made(twins=True)
+        r = Result('check cover', 'made')
+        cc.check_cover(r, built, document, d.scene)
+        self.assertEqual(codes(r, 'error'), [])
+        [apart] = [f for f in r.findings if f['code'] == 'not-told-apart']
+        self.assertEqual(apart['level'], 'judge')
+        self.assertIn('1 piece(s)', apart['message'])
+        self.assertIn('Copy_2', apart['message'])
+        self.assertEqual(r.data['coverage']['rule']['passedOver'][cc.APART], 1)
+        self.assertEqual(r.data['coverage']['rule']['judged'], 4)        # (the two walls, the double, the flipped one)
+        flipped = built.pieces_of(document['added'][-1], 'WallNorthMesh')
+        self.assertEqual([pc.name for pc in flipped], ['Flip_1'])
+
+    def test_a_doorway_in_a_wall_is_no_side_of_it(self):
+        # one wall piece, four tiles long, with a doorway in its third tile: its collision is two parts and a lintel;
+        # the tiles before the doorway are no sides of the wall, those before the wall itself still are
+        import tile_world
+        x, y = 4 * 96.0, 6 * 96.0
+        b = fx.Build()
+        b.ground()
+        parts = [([x, y - 8, -16], [x + 2 * 96 + 8, y + 8, 256]), ([x + 3 * 96 - 8, y - 8, -16], [x + 4 * 96, y + 8, 256]),
+                 ([x + 2 * 96, y - 8, 200], [x + 3 * 96, y + 8, 256])]
+        wall = tile_world.solid_piece('Wall_built', 'XComDecoFracLevelActor', [(fx.corners(lo, hi), None, None) for lo, hi in parts])
+        b.n += 1
+        wall.actor = b.n
+        b.world.add(wall)
+        b.poses[wall] = ([x, y, 0.0], [0, 0, 0])
+        donor = fx.scene([dict(actor='WallWithDoor', mesh='WallDoorMesh', cls='XComDecoFracLevelActor', size=(384, 16, 272), at=[x, y, 0])])
+        d = fx.doc(donor)
+        fx.ground(d, d.sources)
+        document = d.document()
+        document['added'].append({'actor': P + 'Copy_9', 'from': {'package': 'MadeMap', 'level': 'base', 'actor': P + 'WallWithDoor'},
+                                  'location': [x, y, 0.0], 'rotation': [0, 0, 0]})
+        built = cc.Built(loaded=b.bake(), poses=b.poses, meshes={wall: {'WallDoorMesh'}})
+        r = Result('check cover', 'made')
+        cc.check_cover(r, built, document, d.scene)
+        self.assertEqual(codes(r, 'error'), [], r.lines())
+        self.assertEqual(r.data['coverage']['rule']['sideTiles'], 6)     # (three tiles each side; the doorway's two are none)
+        self.assertFalse(cc.stands_before([wall], (6, 5, 0), (0, 1), built.corner))
+        self.assertTrue(cc.stands_before([wall], (5, 5, 0), (0, 1), built.corner))
+
+    def test_a_door_is_not_its_frame(self):
+        # the door's record stands at its frame's place, turned the other way: the frame draws another mesh, so the
+        # door is not found in the build (doors are not judged), and never audited as its frame
+        b = fx.Build()
+        frame = b.box('Frame_built', 'XComDestructibleActor', [480, 476, 0], [576, 484, 160], at=[528.0, 480.0, 0.0], yaw=32768)
+        built = cc.Built(loaded=b.bake(), poses=b.poses, meshes={frame: {'DoorFrameMesh'}})
+        door = {'location': [528.0, 480.0, 0.0], 'rotation': [0, 0, 0]}
+        self.assertEqual(built.pieces_of(door, 'DoorLeafMesh'), [])
+        self.assertEqual(built.pieces_of(door), [frame])                # (no mesh known: by place alone)
+        self.assertEqual(built.pieces_of(door, 'DoorFrameMesh'), [frame])
+
+    def test_pasted_pieces_are_left_to_their_prefabs_audit(self):
+        document, built, d, _ = self.made()
+        r = Result('check cover', 'made')
+        cc.check_cover(r, built, document, d.scene, pasted={P + 'Copy_0': 'Yard Workshop', P + 'Copy_1': 'Yard Workshop'})
+        self.assertEqual(r.data['coverage']['rule']['judged'], 0)
+        [note] = [f for f in r.findings if f['code'] == 'pasted-left-out']
+        self.assertIn('2 piece(s) pasted from Yard Workshop (2)', note['message'])
+        self.assertIn('mapmaker check cover --prefab "Yard Workshop"', note['message'])
 
 
 class Command(mfx.Computer):

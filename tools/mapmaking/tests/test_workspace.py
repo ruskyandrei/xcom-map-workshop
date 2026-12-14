@@ -206,6 +206,78 @@ class Update(fx.Computer):
         self.assertFalse((ws.state / 'staged').exists())
 
 
+class Examples(fx.Computer):
+    """The worked examples a workspace gets: what the examples folder's EXAMPLES.txt lists, copied by init and kept
+    by skill update as its other managed files; and the shipped example itself, a generator that runs."""
+
+    def examples(self, listed, files):
+        folder = self.home / 'examples'
+        for name, text in files.items():
+            (folder / name).parent.mkdir(parents=True, exist_ok=True)
+            (folder / name).write_text(text, encoding='utf-8', newline='\n')
+        (folder / 'EXAMPLES.txt').write_text(listed, encoding='utf-8', newline='\n')
+        return folder
+
+    def test_init_copies_what_the_list_names_and_update_keeps_it(self):
+        from unittest import mock
+        folder = self.examples('# made up\nyard   # a folder\nnotes.md\n',
+                              {'yard/yard.py': 'def generate(ctx):\n    pass\n', 'yard/README.md': '# Yard\n', 'notes.md': 'notes\n',
+                               'unlisted/other.py': 'x = 1\n', 'yard/__pycache__/yard.cpython-312.pyc': 'compiled'})
+        with mock.patch.object(workspace, 'EXAMPLES', folder):
+            ws = self.workspace()
+            got = sorted(p.relative_to(ws.root / 'examples').as_posix() for p in (ws.root / 'examples').rglob('*') if p.is_file())
+            self.assertEqual(got, ['notes.md', 'yard/README.md', 'yard/yard.py'])
+            self.assertIn('examples/yard/yard.py', ws.load()['managed'])
+            # a newer editor's example replaces it; one it no longer lists leaves; one changed by hand is kept
+            (folder / 'yard' / 'yard.py').write_text('def generate(ctx):\n    ctx.doc\n', encoding='utf-8', newline='\n')
+            (folder / 'EXAMPLES.txt').write_text('yard\n', encoding='utf-8', newline='\n')
+            (ws.root / 'examples' / 'yard' / 'README.md').write_text('# My yard\n', encoding='utf-8')
+            (folder / 'yard' / 'README.md').write_text('# Yard, newer\n', encoding='utf-8', newline='\n')
+            result = workspace.update(ws, apply=True)
+            self.assertEqual((ws.root / 'examples' / 'yard' / 'yard.py').read_text(encoding='utf-8'), 'def generate(ctx):\n    ctx.doc\n')
+            self.assertFalse((ws.root / 'examples' / 'notes.md').exists())
+            self.assertEqual((ws.root / 'examples' / 'yard' / 'README.md').read_text(encoding='utf-8'), '# My yard\n')
+            self.assertIn('changed-by-hand', [f['code'] for f in result.findings])
+
+    def test_a_listed_path_missing_or_outside_is_refused(self):
+        for listed in ('gone\n', '../outside\n', '..\n'):
+            folder = self.examples(listed, {'yard/yard.py': 'x = 1\n'})
+            (self.home / 'outside').mkdir(exist_ok=True)
+            with self.assertRaises(Stop) as stop:
+                workspace.example_files(folder)
+            self.assertEqual(stop.exception.status, UNAVAILABLE, listed)
+        self.assertEqual(workspace.example_files(self.home / 'nowhere'), {})       # (no list: no examples)
+
+    def test_the_shipped_example_compiles_and_its_kit_is_beside_it(self):
+        import ast
+        import importlib.util
+        import sys
+        files = workspace.example_files()
+        sources = {name: data for name, data in files.items() if name.endswith('.py')}
+        self.assertTrue(sources)
+        for name, data in sources.items():
+            compile(data, name, 'exec')                    # (a SyntaxError fails the test)
+        tree = ast.parse(files['freight-yard/freight_yard.py'])
+        generate = [n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name == 'generate']
+        self.assertEqual([a.arg for a in generate[0].args.args], ['ctx'])
+        # copied as a workspace has it, the generator imports its kit lying beside it
+        copy = self.home / 'example'
+        for name, data in files.items():
+            (copy / name).parent.mkdir(parents=True, exist_ok=True)
+            (copy / name).write_bytes(data)
+        saved = list(sys.path)
+        sys.path.insert(0, str(copy / 'freight-yard'))
+        try:
+            spec = importlib.util.spec_from_file_location('freight_yard_example', copy / 'freight-yard' / 'freight_yard.py')
+            module = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(module)
+            self.assertTrue(callable(module.generate))
+            self.assertTrue(Path(sys.modules['freight_yard_kit'].__file__).resolve().is_relative_to((copy / 'freight-yard').resolve()))
+        finally:
+            sys.path[:] = saved
+            sys.modules.pop('freight_yard_kit', None)
+
+
 class Launcher(unittest.TestCase):
     def test_it_passes_folder_arguments_and_status(self):
         text = workspace.launcher_text(dict(python=r'C:\Program Files\Editor\python\python.exe',

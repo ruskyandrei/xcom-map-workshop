@@ -88,7 +88,18 @@ class Support(unittest.TestCase):
         self.assertEqual(codes(r, 'error'), ['floats'])
         self.assertIn('floating crate', r.findings[0]['message'])
         self.assertIn('77 units', r.findings[0]['message'])
-        self.assertEqual(r.data['coverage']['support'], dict(standing=2, floating=1))
+        self.assertEqual(r.data['coverage']['support'], dict(standing=2, floating=1, pastedFloating=0))
+
+    def test_a_pasted_piece_stands_as_its_prefab_has_it(self):
+        # (a game building's crates on a floor of the building's own, which no box here stands for: to judge)
+        d = fx.doc()
+        fx.ground(d, d.sources)
+        [crate] = d.at_tile('crate', 5, 3, z=80, tag='boxcar crate')
+        r = check(d, ('support',), pasted={crate: 'Freight Car'})
+        self.assertEqual((codes(r, 'error'), codes(r, 'judge')), ([], ['floats-pasted']))
+        self.assertIn('as its prefab Freight Car has it', r.findings[0]['message'])
+        self.assertIn('check build --prefab "Freight Car"', r.findings[0]['message'])
+        self.assertEqual(r.data['coverage']['support'], dict(standing=1, floating=0, pastedFloating=1))
 
     def test_nothing_under_it_at_all(self):
         d = fx.doc()
@@ -237,7 +248,32 @@ class Groups(unittest.TestCase):
         r = check(d, ('groups',))
         self.assertEqual(codes(r), ['group'])
         self.assertIn('a group of 3 (yard crate x3)', r.findings[0]['message'])
-        self.assertEqual(r.data['coverage']['groups'], dict(groups=2, pair=1, prefab=0, other=1))
+        self.assertEqual(r.data['coverage']['groups'], dict(groups=2, pair=1, prefab=0, light=0, ladder=0, load=0, site=0, other=1))
+
+    def test_one_thing_at_one_place_stays_out(self):
+        # the skill's rule: a post with its light, a load on its pallet, a pod with its own site, a ladder with what it
+        # climbs are each one thing; a zone and a row of lights are not
+        d = fx.doc()
+        [post] = d.at_tile('rock', 3, 3, tag='light post')
+        d.group([post, d.light(d.x(3) + 48, d.y(3) + 48, 400, (255, 200, 150), 2, 600)])
+        [pallet] = d.at_tile('crate', 6, 3, tag='pallet')
+        [load] = d.at_tile('crate', 6, 3, z=60, tag='load')
+        d.group([pallet, load], together=True)
+        site = d.at_tile('tall crate', 10, 3, tag='fog pod') + d.at_tile('crate', 11, 3, tag='rubble')
+        site += [d.effect('MadeMap', 'Emitter_3', d.x(10), d.y(3), 0, tag='vapour'), d.light(d.x(10), d.y(3), 170, (90, 255, 130), 1, 320)]
+        d.group(site)
+        [roof] = d.at_tile('tall crate', 3, 9, tag='shed')
+        d.group([roof, d.ladder(d.x(3), d.y(10), 0, 130)])
+        far = [d.light(d.x(i), d.y(12), 300, (255, 255, 255), 1, 400) for i in (1, 7, 13)]
+        [lamp] = d.at_tile('rock', 1, 12)
+        d.group([lamp] + far)                                                   # a row of lights along an edge
+        r = check(d, ('groups',))
+        self.assertEqual(codes(r), ['group'])
+        self.assertEqual(r.data['coverage']['groups'], dict(groups=5, pair=0, prefab=0, light=1, ladder=1, load=1, site=1, other=1))
+        # a load group of what does not break together is no load
+        d = fx.doc()
+        d.group(d.at_tile('crate', 6, 3) + d.at_tile('crate', 6, 3, z=60))
+        self.assertEqual(codes(check(d, ('groups',))), ['group'])
 
     def test_a_pasted_prefab(self):
         d = fx.doc()
@@ -347,6 +383,7 @@ class Command(mfx.Computer):
             def __init__(self, ws_, key, client=None):
                 self.ws, self.folder, self.run, self.document = ws_, folder, run, document
                 self.scene, self.sources, self.tags, self.tags_from, self.boxes = d.scene, d.sources.kept, d.tags, run.name, None
+                self.pasted = {}
         out, real = io.StringIO(), sys.stdout
         with mock.patch.object(pc, 'SavedProject', Saved), mock.patch.object(pc, 'donor_scenes', lambda ws_: None):
             sys.stdout = out

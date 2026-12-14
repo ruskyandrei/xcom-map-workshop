@@ -98,17 +98,20 @@ class Prefabs:
         return prefab_id
 
 
-def building(prefab_id, left=()):
+def building(prefab_id, left=(), deck=0.0):
     """What the page's step answers for a building of the made-up export: its floors' boxes, what stands in them and,
-    unless only asked, the prefab it saved (`left`: what the page could not put into it)."""
+    unless only asked, the prefab it saved (`left`: what the page could not put into it). `deck`: how far over the
+    map's grid bottom (-32) its lowest floor box starts."""
     def answer(arg):
-        volume, name, skip, pad, dry = arg
-        out = dict(building=volume, floors=[[[250, 2550, -32, 550, 2650, 160]], [[250, 2550, 160, 550, 2650, 352]]],
-                   low=[250, 2550, -32], high=[550, 2650, 352], pieces=3, kinds=dict(XComLevelActor=2, XComDestructibleActor=1),
+        volume, name, skip, pad, dry, replace = arg
+        z = -32 + deck
+        out = dict(building=volume, floors=[[[250, 2550, z, 550, 2650, z + 192]], [[250, 2550, z + 192, 550, 2650, z + 384]]],
+                   low=[250, 2550, z], high=[550, 2650, z + 384], pieces=3, kinds=dict(XComLevelActor=2, XComDestructibleActor=1),
                    skipped={'Pipe': 1} if skip else {})
         if dry:
             return out
-        out.update(base=[192.0, 2544.0, -32.0], left=list(left), saved=dict(id=prefab_id, revision=1, name=name))
+        out.update(base=[192.0, 2544.0, -32.0], left=list(left),
+                   saved=dict(id=replace['id'] if replace else prefab_id, revision=1, name=name))
         return out
     return answer
 
@@ -224,14 +227,16 @@ class Steps(fx.Computer):
         prefab_id = shelf.add('Yard Shed')
         page = sf.FakePage(self.stand.client, [building(prefab_id)])
         out = page_steps.prefab_from_building(page, sf.MAP, 'XComBuildingVolume_3', 'Yard Shed', skip=['Pipe'], pad=12)
-        self.assertEqual(page.ran[0][1], ['XComBuildingVolume_3', 'Yard Shed', ['Pipe'], 12, False])
+        self.assertEqual(page.ran[0][1], ['XComBuildingVolume_3', 'Yard Shed', ['Pipe'], 12, False, None])
         [put] = shelf.puts
         self.assertEqual(put['expectedRevision'], 1)
         [record] = put['document']['buildings']
         self.assertEqual(record, dict(id=str(uuid.uuid5(uuid.UUID(prefab_id), 'XComBuildingVolume_3')), name='Yard Shed', kind='building',
                                         floors=[dict(boxes=[[58.0, 6.0, 0.0, 358.0, 106.0, 192.0]]), dict(boxes=[[58.0, 6.0, 192.0, 358.0, 106.0, 384.0]])]))
         self.assertNotIn('revision', put['document'])
-        self.assertEqual(out['saved'], dict(id=prefab_id, revision=2, name='Yard Shed', tiles=[3, 1], pieces=3, buildings=1))
+        self.assertEqual(out['saved'], dict(id=prefab_id, revision=2, name='Yard Shed', tiles=[3, 1], pieces=3, lights=0, effects=0,
+                                            sounds=0, flares=0, buildings=1))
+        self.assertEqual(out['height'], dict(step=0.0, gridBottom=-32.0, lowestFloor=-32, kept=False, found=False))
         # a piece that can't go into a prefab: none is kept out silently
         with self.assertRaises(Stop) as stop:
             page_steps.prefab_from_building(sf.FakePage(self.stand.client, [building(prefab_id, left=['a ladder of a stream'])]),
@@ -247,6 +252,62 @@ class Steps(fx.Computer):
             page_steps.prefab_from_building(sf.FakePage(self.stand.client, [dict(refused='0 buildings of this map are called X')]),
                                             sf.MAP, 'X', 'Yard Shed')
         self.assertIn('no prefab was made of X', stop.exception.message)
+
+    def test_a_building_on_a_deck_has_its_floor_at_height_0(self):
+        # the pier's site office: its floor a level over the map's grid bottom (its box a unit over that); the page's
+        # own save puts height 0 at the grid bottom, so its floor would stand a level over any ground it is pasted on
+        shelf = Prefabs(self.stand.editor)
+        prefab_id = shelf.add('Site Office')
+        out = page_steps.prefab_from_building(sf.FakePage(self.stand.client, [building(prefab_id, deck=65)]), sf.MAP,
+                                              'XComBuildingVolume_3', 'Site Office', cursor=True, ground=64.0)
+        [put] = shelf.puts
+        self.assertEqual(out['height'], dict(step=64.0, gridBottom=-32.0, lowestFloor=33, kept=False, found=True))
+        self.assertEqual([p['location'][2] for p in put['document']['pieces']], [-64.0] * 3)      # (every piece down a level)
+        [record] = put['document']['buildings']
+        self.assertEqual(record['floors'][0]['boxes'], [[58.0, 6.0, 1.0, 358.0, 106.0, 193.0]])
+        self.assertIs(record['cursorFloors'], True)
+        # kept where the editor's Save as prefab puts it, on asking
+        shelf = Prefabs(self.stand.editor)
+        prefab_id = shelf.add('Site Office')
+        out = page_steps.prefab_from_building(sf.FakePage(self.stand.client, [building(prefab_id, deck=65)]), sf.MAP,
+                                              'XComBuildingVolume_3', 'Site Office', keep_height=True, ground=64.0)
+        [put] = shelf.puts
+        self.assertEqual((out['height']['step'], put['document']['pieces'][0]['location'][2]), (0.0, 0.0))
+        self.assertEqual(put['document']['buildings'][0]['floors'][0]['boxes'][0][2], 65.0)
+        self.assertNotIn('cursorFloors', put['document']['buildings'][0])
+
+    def test_a_buildings_ground_is_where_the_floor_tiles_round_it_are(self):
+        # the floor tiles in the ring round its boxes, the most of them: a deck's office stands a level up, a boxcar on
+        # its wheels on the ground though its floor box starts most of a level up
+        import types
+
+        def scene(floor_z, ring):
+            boxes = [dict(min=[96, 96, floor_z], max=[288, 288, floor_z + 192])]
+            tiles = [dict(tile=[i, j, k], location=[0, 0, 0]) for (i, j), k in ring.items()]
+            tiles += [dict(tile=[2, 2, 1], location=[0, 0, 0])]                 # (inside: not counted)
+            return types.SimpleNamespace(s=dict(buildings=[dict(actor='XComBuildingVolume_1', floors=[dict(boxes=boxes)])],
+                                                tactical=dict(floorTiles=tiles)), origin=[0.0, 0.0, -64.0])
+        ring = [(0, j) for j in range(5)] + [(4, j) for j in range(5)] + [(i, 0) for i in range(1, 4)] + [(i, 4) for i in range(1, 4)]
+        office = scene(65, {t: 1 for t in ring})
+        self.assertEqual(page_steps.building_ground(office, 'XComBuildingVolume_1'), 64.0)
+        boxcar = scene(61, {**{t: 0 for t in ring}, (0, 2): 1, (4, 2): 1})      # (its open doors' deck tiles)
+        self.assertEqual(page_steps.building_ground(boxcar, 'XComBuildingVolume_1'), 0.0)
+        self.assertIsNone(page_steps.building_ground(scene(0, {}), 'XComBuildingVolume_1'))
+        self.assertIsNone(page_steps.building_ground(office, 'XComBuildingVolume_9'))
+        self.assertIsNone(page_steps.building_ground(None, 'XComBuildingVolume_1'))
+
+    def test_a_prefab_saved_over_its_own_name(self):
+        shelf = Prefabs(self.stand.editor)
+        prefab_id = shelf.add('Yard Shed')
+        page = sf.FakePage(self.stand.client, [building('another-id')])
+        out = page_steps.prefab_from_building(page, sf.MAP, 'XComBuildingVolume_3', 'Yard Shed', replace=dict(id=prefab_id, revision=1))
+        self.assertEqual(page.ran[0][1][5], dict(id=prefab_id, revision=1))     # (the page saves over it)
+        self.assertEqual((out['saved']['id'], shelf.puts[0]['expectedRevision']), (prefab_id, 1))
+        # a page that saved a new one in its place is refused
+        page = sf.FakePage(self.stand.client, [lambda arg: dict(building('another-id')(arg[:5] + [None]))])
+        with self.assertRaises(Stop) as stop:
+            page_steps.prefab_from_building(page, sf.MAP, 'XComBuildingVolume_3', 'Yard Shed', replace=dict(id=prefab_id, revision=2))
+        self.assertIn('not over', stop.exception.message)
 
 
 class StepCommands(fx.Computer):
@@ -304,19 +365,36 @@ class StepCommands(fx.Computer):
             code, answer, _ = sf.run_main('prefab', 'from-building', sf.MAP, 'XComBuildingVolume_3', 'Spine Shed', '--skip', 'Pipe,Wire',
                                           '--pad', '4', '--workspace', self.ws.root)
         self.assertEqual(code, 0, answer)
-        self.assertEqual(self.pages[0].ran[0][1], ['XComBuildingVolume_3', 'Spine Shed', ['Pipe', 'Wire'], 4.0, False])
+        self.assertEqual(self.pages[0].ran[0][1], ['XComBuildingVolume_3', 'Spine Shed', ['Pipe', 'Wire'], 4.0, False, None])
         self.assertIn('3 pieces, 1 building(s), 3 by 1 tiles', answer['summary'])
-        self.assertIn("ctx.paste('Spine Shed'", answer['next'])
+        # (the made-up map has no floor tiles round the shed: its ground is not found, and that is said)
+        self.assertIn('as the editor\'s Save as prefab has it (no floor tile of the map is round it', answer['summary'])
+        self.assertIn("ctx.paste('Spine Shed', d.x(i), d.y(j), d.z(0))", answer['next'])
+        self.assertIn('mapmaker prefab test "Spine Shed" --quick', answer['next'])
         with self.page([made]):
             code, answer, _ = sf.run_main('prefab', 'from-building', sf.MAP, 'XComBuildingVolume_3', 'Spine Shed', '--dry',
                                           '--workspace', self.ws.root)
         self.assertEqual(code, 0, answer)
         self.assertIn('nothing was saved', answer['summary'])
-        # a name the library has already: nothing is opened
+        # a name the library has already: nothing is opened, and the way out is said
         with self.page([made]):
             code, answer, _ = sf.run_main('prefab', 'from-building', sf.MAP, 'XComBuildingVolume_3', 'Yard Shed', '--workspace', self.ws.root)
         self.assertEqual((code, answer['status']), (3, CONFLICT))
+        self.assertIn('--replace', answer['next'])
+        self.assertIn('mapmaker prefab delete "Yard Shed"', answer['next'])
         self.assertEqual(len(self.pages), 2)
+        # --replace: saved over it as its next revision, with its floors the cursor's, at the grid's height on asking
+        shed = next(p for p in self.shelf.docs.values() if p['name'] == 'Yard Shed')
+        with self.page([building(shed['id'], deck=65)]):
+            code, answer, _ = sf.run_main('prefab', 'from-building', sf.MAP, 'XComBuildingVolume_3', 'Yard Shed', '--replace', '--cursor',
+                                          '--keep-height', '--workspace', self.ws.root)
+        self.assertEqual(code, 0, answer)
+        self.assertEqual(self.pages[2].ran[0][1][5], dict(id=shed['id'], revision=2))      # (its revision now, read from it)
+        self.assertIn('replacing the one of that name', answer['summary'])
+        self.assertIn('with its floors the cursor\'s', answer['summary'])
+        self.assertIn("ctx.paste('Yard Shed', d.x(i), d.y(j), d.z(0))", answer['next'])
+        self.assertIn('its height 0 is URB_Spine\'s grid bottom, as the editor\'s Save as prefab has it', answer['summary'])
+        self.assertTrue(self.shelf.docs[shed['id']]['buildings'][0]['cursorFloors'])
         with self.stand.serving():
             code, answer, _ = sf.run_main('prefab', 'list', '--workspace', self.ws.root)
         self.assertEqual(code, 0)

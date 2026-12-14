@@ -8,7 +8,20 @@ in the saved project after the paste.
 ## Pasting a game building
 
 - **Capture a whole building:** `mapmaker prefab from-building <map> <building> "<name>"` saves everything standing in a game
-  building's volume as a prefab, with its floors.
+  building's volume as a prefab, with its floors. `mapmaker scene buildings <map>` lists a map's buildings.
+- **Its height 0 is the building's own ground:** the level most of the map's floor tiles round it are on. The
+  editor's own Save as prefab puts height 0 at the map's grid bottom, and a building on a deck a level over that (the
+  pier office of `URB_PierA`) then stood a level over any ground it was pasted on, its roof unreached. Its own floor
+  is not always its ground: a boxcar's floor box starts on the car's deck, most of a level over the yard. The answer
+  says how far over the grid bottom the ground was (or that no floor tile was round it, leaving the grid bottom);
+  paste on a map's ground at `d.z(0)`. `--keep-height` keeps the editor's height 0.
+- **Give it the cursor's floors** with `--cursor` (the building's floors stop the mouse wheel where it is pasted,
+  as the editor's Buildings view sets them). A building whose floors start between the cursor's storeys (a boxcar's
+  deck at 61, an office roof at 239) otherwise draws the compile's `building-cursor` warning on every paste, and in
+  the prefab's own check and test.
+- **The same name again:** `--replace` saves over the library's prefab of that name as its next revision (a second
+  capture of a name is refused without it), and `mapmaker prefab delete "<name>"` takes one out of the workspace's
+  library (a name two prefabs share is refused: name one by its id from `mapmaker prefab list`).
 - **Paste it:** `mapmaker prefab paste <key> <prefab> <x> <y>` has the page paste the prefab into the saved project (as the
   editor's Place does) and records the placement; `mapmaker prefab unpaste <key> <prefab>` takes a recorded
   placement out again. The page gives pasted pieces fresh ids and puts them in a group of their own, which is right:
@@ -30,11 +43,13 @@ in the saved project after the paste.
   floor piece 2 over its ground; on a terrace of snow 3 over the level it was buried and the inside showed snow. Lay
   a copy of its floor piece over the ground's top at the prefab's own offset (its top half a unit over the snow); do
   not lift the building. Give a pasted building with no floor piece of its own a made concrete patch.
-- **A building's outside ladder is left behind.** A ladder on an outside wall stands a tile outside the building's
-  volume, so the capture misses it; the wall then shows only the ladder's baked shadow. After pasting, list the source
-  map's ladders (class `XComLadder`) near the building and copy each one that belongs to it by the paste's offset
-  (copy location minus source location, the turn too). Check its ends in the compile (`ladder-new-floor`,
-  `ladder-climb`) and its links in `mapmaker check build <key>`.
+- **A building's outside ladder is left behind unless `--pad` reaches it.** A ladder on an outside wall stands a tile
+  outside the building's volume, so a capture with the default pad of 10 misses it and the wall shows only the
+  ladder's baked shadow. A pad of about a tile (`--pad 100`) takes it, and whatever else stands against the outside
+  walls: read the answer's kinds (or `--dry` first) and `--skip` the meshes that are the street's, not the
+  building's. Otherwise, after pasting, list the source map's ladders (class `XComLadder`) near the building and copy
+  each one that belongs to it by the paste's offset (copy location minus source location, the turn too). Check its
+  ends in the compile (`ladder-new-floor`, `ladder-climb`) and its links in `mapmaker check build <key>`.
 - **The map's cover audit leaves a pasted building's own members out;** they are judged in the prefab's own test
   (below). Run it once per prefab, not once per map.
 
@@ -72,7 +87,9 @@ p.save()                                               # into the workspace's li
 
 Run these in order, and fix before going on:
 
-1. `mapmaker prefab check <prefab>`: what the editor's Test in game would warn of, with nothing built.
+1. `mapmaker prefab check <prefab>`: what the editor's Test in game would warn of, with nothing built. A part
+   reaching out of the grid's heights is listed to judge; a piece whose foot goes no more than 17 under height 0 (the
+   game's walls stand 16 under their floor, a crate's box a few units) is only noted, in one line.
 2. `mapmaker prefab test <prefab>`: a quick test build on the blank stage (seconds; a full bake on request). Keep
    its test id and the stage's translation (below).
 3. On that build: the floor tiles and links (which tiles are taken, whether every floor tile is reached by the game's

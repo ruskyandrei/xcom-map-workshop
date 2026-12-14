@@ -766,7 +766,7 @@ class PrefabBuild:
                        if r.get('phase') == 'ready' and str(r.get('folder')) == str(folder)), None)
         if record is None or not record.get('project'):
             raise Stop(UNAVAILABLE, 'the prefab %r\'s test keeps no stage project to read its pieces by' % prefab, code='no-test',
-                       next='mapmaker prefab test %s --quick' % prefab)
+                       next='mapmaker prefab test %s --quick' % ('"%s"' % prefab if ' ' in prefab else prefab))
         self.name, self.test = entry.get('name'), record['test']
         self.folder = prefab_commands.tests_folder(ws, entry['id'])
         self.upk = folder / 'CookedPCConsole' / ('%s.upk' % (self.manifest.get('variant') or folder.name))

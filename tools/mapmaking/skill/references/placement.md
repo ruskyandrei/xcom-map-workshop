@@ -66,8 +66,12 @@ cover on some sides and can close tiles it only touches.
 
 ## Facing
 
-- **A turn of 0 is not the same direction for every mesh.** Find each piece's front once with
-  `mapmaker shots fronts <key>` (it pictures pieces at no turn from both sides) and place by "faces toward".
+- **A turn of 0 is not the same direction for every mesh.** Find each piece's front once and place by "faces
+  toward": lay a row of the pieces at no turn in a generator, each with a tag, and look at them from above with
+  `mapmaker shots top <key>` (+x right, +y down) and, indoors, `mapmaker shots floors <key>` (each storey from above
+  and at an angle); or look at the piece where its own map places it, `mapmaker shots map <map> --at <i,j>`, and read
+  how what stands round it is turned against it with `mapmaker scene near <map> <actor>`. (`mapmaker shots fronts
+  <key>` pictures each building's four fronts square on: a building's faces, not a piece's front.)
   - Most pieces checked face +y at no turn (turn 0 faces +y, 90 faces -x, 180 faces -y, 270 faces +x).
   - The office chair faces -y; the vending machine +x; the `SedanB` saloon -x; the removal van's cab +x.
   - EXALT's long wooden desk (`HQExalt_WoodenDesk_A`, one tile by three, its pivot at a corner) has its front toward

@@ -129,7 +129,7 @@ def run_script(ws, folder, script, seed, out, server):
         ctx.doc.look_at(ctx.doc.dimensions[0] / 2, ctx.doc.dimensions[1] / 2)     # (the base's view is the headless page's)
     sources.save()
     return dict(document=document, pastes=ctx.pastes, intent=ctx.intents, tags=ctx.doc.tags, boxes=ctx.doc.boxes,
-                sources=sorted(sources.used))
+                sources=sorted(sources.used), fallbacks=sorted(sources.fallbacks.values()))
 
 
 def child_main(argv=None):
@@ -172,7 +172,9 @@ def generate(ws, key, script=None, seed=None, python=None):
             raise Stop(CONFLICT, 'the workspace\'s server no longer has the project %s of this map' % record['id'],
                        next='mapmaker new again under another key (the base is kept in maps/%s/base.json)' % key)
         last = record.get('generated') or {}
-        if current.get('revision') not in (last.get('revision'), folder.base().get('revision')):
+        # (a settings command's save is no change by hand: what it set is in the base too, map_settings.keep_in_base)
+        if current.get('revision') not in (last.get('revision'), folder.base().get('revision'),
+                                           (record.get('settingsSaved') or {}).get('revision')):
             # the workspace's copy was saved by hand (in the page) since the last generation: kept before it is replaced
             kept = run.keep_json('before-by-hand.json', current)
             result.warn('changed-by-hand', 'the project was changed in the page since the last generation (revision %s): that state '
@@ -220,6 +222,8 @@ def generate(ws, key, script=None, seed=None, python=None):
     run.save()
     folder.write_record(seed=seed, generated=dict(revision=final.get('revision'), run=run.name, layout=digest))
     result.revision = final.get('revision')
+    for words in made.get('fallbacks') or []:
+        result.note('other-map', 'a piece from another map than the one the generator preferred: %s' % words)
     counts = {}
     for tag in made['tags'].values(): counts[tag] = counts.get(tag, 0) + 1
     result.data.update(added=len(final.get('added') or []), groups=len(final.get('groups') or []), pasted=pasted,

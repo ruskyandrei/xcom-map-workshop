@@ -8,8 +8,9 @@ The audit reads the built map, never the project's boxes: cover is what the game
 middles, against the pieces, cover blocks, flags and collision as the Build wrote them (tools/bake: tile_world's
 traces, tile_build's passes, tile_rule's cover step). Its three lists:
 
-1. the game's cover rule over the tiles beside every piece that looks like cover and every cover block: each one
-   with a side tile that reads none, and the step that stopped it (`no hit`: nothing the cover sweep meets stands
+1. the game's cover rule over the tiles beside every piece that looks like cover and every cover block (a piece's side
+   tile is one its collision stands before: a doorway in a wall is none): each one with a side tile that reads none,
+   and the step that stopped it (`no hit`: nothing the cover sweep meets stands
    between the tiles; `location outside the tile`: the face is too far and the hit lies in another tile; `facing`:
    the face is turned away), and each high block whose sides read low;
 2. every cover block against the tile lines (project_checks.check_blocks);
@@ -18,8 +19,11 @@ traces, tile_build's passes, tile_rule's cover step). Its three lists:
 A piece is judged when it is a copy of the cover family's classes, 40 or more high by its collision in the build, not
 a door or a window, not part of an assembly or a pasted prefab, its cover not switched off, its collision not wholly
 past the grid (a fence or a post just past an edge marks the edge; the edge's tiles are to have no cover from it).
-Which built piece a record became is found by its place and turn in the build. A copy that collides with nothing the
-cover sweep meets is listed for a look (it gives no cover and stops nobody) unless a cover block stands over it.
+Which built piece a record became is found by its place and turn in the build, and by its mesh where several built
+pieces stand there (a game building's fractured walls and floors share one pivot); a copy that still can't be told
+apart from another piece is listed once to judge, never audited as the pieces together. A copy that collides with
+nothing the cover sweep meets is listed for a look (it gives no cover and stops nobody) unless a cover block stands over
+it.
 """
 import collections
 import math
@@ -38,6 +42,8 @@ FLOOR, RAMP, OCCUPIED, PARTLY = 0x2000, 0x4000, 0x8000, 0x10000
 TOWARD = {(-1, 0): 2, (1, 0): 3, (0, -1): 1, (0, 1): 0}     # the tile_rule.TABLE index of the way toward a neighbour
 SAME = 0.6                  # a built piece within this of a record's place is that record's
 SIDE_IN = 12.0              # a side tile counts where its middle lies this far inside the piece's side
+APART = 'not told apart from another piece at its place, turn and mesh'
+PASTED = 'pasted from a prefab (its own audit)'
 
 
 class Built:
@@ -45,7 +51,7 @@ class Built:
     (None for a map made up in a test), and each piece's place and turn (`poses`: {piece: (location, rotation)};
     read from the package when not given)."""
 
-    def __init__(self, upk=None, loaded=None, poses=None):
+    def __init__(self, upk=None, loaded=None, poses=None, meshes=None):
         if loaded is None:
             from package import Package
             import diagonal_keep
@@ -54,6 +60,7 @@ class Built:
         self.p = getattr(loaded, 'p', None)
         self.world, self.corner, self.dims = loaded.world, tuple(loaded.corner), tuple(loaded.dims)
         self._poses = poses
+        self._meshes = dict(meshes or {})      # {piece: the short names of the meshes it draws} (read from the package)
         self._index = None
 
     def poses(self):
@@ -74,9 +81,28 @@ class Built:
                 self._index[(int(math.floor(loc[0] / 32)), int(math.floor(loc[1] / 32)))].append(pc)
         return self._index
 
-    def pieces_of(self, record):
+    def meshes_of(self, pc):
+        """The short names of the meshes a built piece draws (each of its mesh components'); empty when unknown."""
+        if pc not in self._meshes:
+            self._meshes[pc] = mesh_names(self.p, pc.actor) if self.p is not None else frozenset()
+        return self._meshes[pc]
+
+    def pieces_of(self, record, mesh=None):
         """The built pieces a record became: those standing at its place (within SAME on each axis), those of its turn
-        first."""
+        first, and of those the ones drawing `mesh` (when given and known): none when every piece there draws another
+        mesh. `mesh` may be a function giving the mesh, asked only when a piece stands there."""
+        found = self._at_place(record)
+        if found and mesh is not None:
+            name = mesh() if callable(mesh) else mesh
+            if name:
+                same = [pc for pc in found if name in self.meshes_of(pc)]
+                if same:
+                    return same
+                if all(self.meshes_of(pc) for pc in found):
+                    return []       # (each piece there draws another mesh: a door's frame is not its door)
+        return found
+
+    def _at_place(self, record):
         loc = record.get('location')
         if not loc:
             return []
@@ -88,12 +114,32 @@ class Built:
                     at = self.poses()[pc][0]
                     if all(abs(at[k] - loc[k]) <= SAME for k in range(3)):
                         found.append(pc)
-        yaw = (record.get('rotation') or [0, 0, 0])[1]
-        turned = [pc for pc in found if abs(((self.poses()[pc][1][1] - yaw) + 32768) % 65536 - 32768) <= 2]
-        return turned or found
+        turn = list(record.get('rotation') or [0, 0, 0]) + [0, 0, 0]
+
+        def near(pc, axes):
+            return all(abs(((self.poses()[pc][1][k] - turn[k]) + 32768) % 65536 - 32768) <= 2 for k in axes)
+        # (its whole turn first: a piece and its copy flipped over share a place and a yaw)
+        return [pc for pc in found if near(pc, (0, 1, 2))] or [pc for pc in found if near(pc, (1,))] or found
 
     def view(self):
         return self.ld.view()
+
+
+def mesh_names(p, actor):
+    """The short names of the static meshes an actor of package `p` draws: those of its mesh components."""
+    out, stack = set(), list(p.children.get(actor, []))
+    while stack:
+        c = stack.pop()
+        stack.extend(p.children.get(c, []))
+        if 'MeshComponent' not in p.cls(c):
+            continue
+        mi = p.effective(c, 'StaticMesh', 0) or 0
+        if mi:
+            try:
+                out.add(p.name(mi).split('.')[-1])
+            except (KeyError, IndexError, ValueError):
+                continue
+    return frozenset(out)
 
 
 def collision_box(pieces):
@@ -130,10 +176,32 @@ def side_tiles(box, corner):
     return out
 
 
-def judged(built, pieces):
+def stands_before(pieces, tile, way, corner):
+    """Whether what the cover sweep meets of these built pieces stands before a side tile, the way toward them: an
+    element of their collision across the middle of the tile's side (SIDE_IN in from each end), from the side's line to
+    the next tile's far side, and up from the tile's floor into cover height. A doorway or a window in a wall has
+    nothing there, and its tiles are no side tiles of the wall."""
+    a = 0 if way[0] else 1
+    b = 1 - a
+    line = corner[a] + 96 * (tile[a] + (1 if way[a] > 0 else 0))
+    lo_a, hi_a = (line - 16, line + 96) if way[a] > 0 else (line - 96, line + 16)
+    mid = corner[b] + 96 * tile[b] + 48
+    lo_b, hi_b = mid - (48 - SIDE_IN), mid + (48 - SIDE_IN)
+    floor = corner[2] + 64 * tile[2]
+    lo_z, hi_z = floor + 8, floor + JUDGED_HEIGHT
+    for el in (el for pc in pieces for el in pc.box_solids):
+        lo, hi = [float(v) for v in el.lo], [float(v) for v in el.hi]
+        if lo[a] < hi_a and hi[a] > lo_a and lo[b] < hi_b and hi[b] > lo_b and lo[2] < hi_z and hi[2] > lo_z:
+            return True
+    return False
+
+
+def judged(built, pieces, pasted=None):
     """The pieces the audit judges: [dict(item (project_checks' piece), built (its built pieces), box (their
-    collision), block (a cover block's type or None))], with what was passed over: {why: [label]}."""
+    collision), block (a cover block's type or None))], with what was passed over: {why: [label]}. `pasted`: the
+    pieces pastes made ({actor: prefab name}, project_checks.pasted_pieces), left to their prefab's own audit."""
     out, passed = [], collections.defaultdict(list)
+    pasted = pasted or {}
     blocks = [p for p in pieces.items if p['kind'] == 'cover' and (p['record'].get('cover') or {}).get('type') in ('high', 'low')]
     block_boxes = [b['box'] for b in blocks]
     for p in blocks:
@@ -142,16 +210,27 @@ def judged(built, pieces):
     for p in pieces.items:
         if p['kind'] != 'copy':
             continue
-        if p.get('link') or any(g.get('prefab') for g in p['groups']):
-            passed['in an assembly or a pasted prefab'].append(p['label'])
+        if p['actor'] in pasted or any(g.get('prefab') for g in p['groups']):
+            passed[PASTED].append(p['label'])
+            continue
+        if p.get('link'):
+            passed['in an assembly'].append(p['label'])
             continue
         if (p['record'].get('flags') or {}).get('cover') is False:
             passed['its cover switched off'].append(p['label'])
             continue
-        mine = built.pieces_of(p['record'])
+        mine = built.pieces_of(p['record'], lambda p=p: pieces.mesh_of(p))
         if not mine:
             passed['not found in the build'].append(p['label'])
             continue
+        if len(mine) > 1:
+            boxes = [collision_box([pc]) for pc in mine]
+            if all(b is not None and boxes[0] is not None and max(abs(b[k] - boxes[0][k]) for k in range(6)) <= 1 for b in boxes):
+                mine = mine[:1]         # (the same piece twice: either is this record's, and both give the same cover)
+            else:
+                # (a copy becomes one built piece: several at its place, turn and mesh are another piece's too)
+                passed[APART].append(p['label'])
+                continue
         cls = mine[0].cls
         if cls not in COVER_FAMILY or cls in DOOR_CLASSES:
             passed['not of the cover family (%s)' % cls].append(p['label'])
@@ -200,13 +279,14 @@ def prepare_tiles(built, tiles):
     return view
 
 
-def audit(built, pieces):
+def audit(built, pieces, pasted=None):
     """The game's cover rule over the side tiles of every judged piece and cover block: [dict(label, actor, block,
     sides (counted side tiles), lacking [(tile, why)], low, high, size, at, box)], and what was passed over."""
     import tile_rule
-    rows, passed = judged(built, pieces)
+    rows, passed = judged(built, pieces, pasted)
     for r in rows:
-        r['sides_of'] = side_tiles(r['box'], built.corner)
+        r['sides_of'] = [(t, d) for t, d in side_tiles(r['box'], built.corner)
+                         if r['block'] or not r['built'] or stands_before(r['built'], t, d, built.corner)]
     view = prepare_tiles(built, {t for r in rows for t, _ in r['sides_of']})
     out = []
     for r in rows:
@@ -244,6 +324,12 @@ def report_audit(result, rows, passed):
             what, len(r['lacking']), r['sides'], 'no cover' if not r['block'] else 'no cover or low cover',
             '; '.join('%s %s' % (t, w) for t, w in r['lacking'][:6])), r['tile'], actor=r['actor'],
             lacking=r['lacking'])
+    apart = passed.get(APART) or []
+    if apart:
+        result.judge('not-told-apart', '%d piece(s) stand where another built piece of their turn and mesh stands, so the '
+                     'audit can\'t tell which is theirs and leaves them out: look at their cover in the pictures, or a tile '
+                     'beside them with mapmaker cover why (%s%s)' % (len(apart), ', '.join(apart[:12]),
+                                                                     ', ...' if len(apart) > 12 else ''))
     for label in passed.get('collides with nothing', []):
         result.judge('no-collision', '%s stands 40 or more high and collides with nothing the cover sweep meets: it gives no '
                      'cover and stops nobody; give it a cover block (grouped with it, breaking together, where it can break) '
@@ -253,13 +339,14 @@ def report_audit(result, rows, passed):
                 passedOver={why: len(v) for why, v in sorted(passed.items())})
 
 
-def check_cover(result, built, document, scene, sources=None, tags=None, donor=None):
-    """The three lists on a built map and the document it was built from; counts in result.data['coverage']."""
+def check_cover(result, built, document, scene, sources=None, tags=None, donor=None, pasted=None):
+    """The three lists on a built map and the document it was built from; counts in result.data['coverage'].
+    `pasted`: the pieces pastes made ({actor: prefab name}), left out and named with the command that audits them."""
     pieces = project_checks.Pieces(document, scene, sources, tags, None, donor)
     labels = {p['actor']: p['label'] for p in pieces.items}
     coverage = result.data.setdefault('coverage', {})
     origin = list(scene.origin)
-    for part, run in (('rule', lambda: report_audit(result, *audit(built, pieces))),
+    for part, run in (('rule', lambda: report_audit(result, *audit(built, pieces, pasted))),
                       ('blocks', lambda: project_checks.check_blocks(result, document, origin, labels)),
                       ('breakables', lambda: project_checks.check_breakables(result, pieces, origin))):
         try:
@@ -272,10 +359,19 @@ def check_cover(result, built, document, scene, sources=None, tags=None, donor=N
     if pieces.unknown:
         result.skip('no-box', '%d copied piece(s) have no measured box: the block-over-piece list could not weigh them (%s)'
                     % (sum(pieces.unknown.values()), ', '.join('%s: %d' % kv for kv in sorted(pieces.unknown.items()))))
+    prefabs = collections.Counter((pasted or {}).values())
+    if prefabs:
+        result.note('pasted-left-out', '%d piece(s) pasted from %s are left out of this audit: each prefab\'s own test build '
+                    'audits them, %s' % (sum(prefabs.values()), ', '.join('%s (%d)' % kv for kv in sorted(prefabs.items())),
+                                         '; '.join('mapmaker check cover --prefab %s' % quoted(name) for name in sorted(prefabs))))
     result.skip('not-audited', 'what the audit leaves out, checked elsewhere: a pasted prefab\'s members (its own test), doors '
                 'and windows, made walls and shapes (the compile\'s notes, the shape checks), diagonal cover, pieces under '
                 '%d high and pieces past the grid' % JUDGED_HEIGHT)
     return pieces
+
+
+def quoted(name):
+    return '"%s"' % name if ' ' in name else name
 
 
 # ---- the cover plan ---------------------------------------------------------------------------------------------------
@@ -386,7 +482,7 @@ def built_names(built, pieces):
     """{built piece: the project's label of the record it became}."""
     out = {}
     for p in pieces.items:
-        for pc in built.pieces_of(p['record']):
+        for pc in built.pieces_of(p['record'], lambda p=p: pieces.mesh_of(p)):
             out[pc] = p['label']
     return out
 
@@ -413,7 +509,13 @@ def check_prefab_cover(ws, prefab):
     progress('reading the test build %s of %s (%s)' % (build.test, build.name, build.upk.name))
     result = Result('check cover', build.name)
     result.run = build.test
-    check_cover(result, Built(build.upk), build.document, build.scene)
+    # the prefab's own pieces, each labelled with its name in the prefab (the stage's own, its sky, are not audited);
+    # they are copies of other maps' pieces: those maps' exports, where prepared, give their meshes
+    document, tags = build.document, None
+    if build.names:
+        document = dict(document, added=[a for a in document.get('added') or [] if project_checks.short(a.get('actor')) in build.names])
+        tags = {a['actor']: build.names[project_checks.short(a['actor'])] for a in document['added']}
+    check_cover(result, Built(build.upk), document, build.scene, tags=tags, donor=project_checks.donor_scenes(ws))
     result.data['translation'] = build.shift
     result.note('stage', 'a prefab test: tiles are the stage\'s and places the stage map\'s; less %s they are the prefab\'s own'
                 % [round(v, 2) for v in build.shift])
@@ -437,14 +539,14 @@ def run_check_cover(args):
     if args.prefab:
         result = check_prefab_cover(workspace.current(args), args.prefab)
         cover_summary(result)
-        result.next = ('fix the prefab, then mapmaker prefab test %s --quick and check again' % args.prefab
+        result.next = ('fix the prefab, then mapmaker prefab test %s --quick and check again' % quoted(args.prefab)
                        if result.count('error') else None)
         return result
     ws, run, built = open_build(args)
     result = Result('check cover', args.key)
     result.revision, result.run = run.document.get('revision'), run.run.name
     run.stale_note(result)
-    check_cover(result, built, run.document, run.scene, run.sources, run.tags, project_checks.donor_scenes(ws))
+    check_cover(result, built, run.document, run.scene, run.sources, run.tags, project_checks.donor_scenes(ws), run.pasted)
     cover_summary(result)
     project_checks.keep_report(run.run, 'cover-check-report.json', result, 'cover')
     result.next = ('read each fault\'s step: mapmaker cover why %s <i> <j> <level> --hits; fix, build again and check again'
@@ -513,7 +615,8 @@ def add_commands(commands):
                           'The cover audit of the newest build (mapmaker build <key> --quick is enough): will each thing that '
                           'looks like cover give the cover a player expects, on every side? Three lists:\n'
                           '  1. the game\'s cover rule over the tiles beside every piece that looks like cover (a copy of the\n'
-                          '     cover family, 40 or more high by its collision, no door, not in an assembly or pasted prefab)\n'
+                          '     cover family, 40 or more high by its collision, no door, not in an assembly or pasted prefab:\n'
+                          '     the answer names each pasted prefab and its own audit, check cover --prefab <name>)\n'
                           '     and every cover block: each side tile that reads none, with the step that stopped it\n'
                           '     (no hit: nothing the sweep meets stands between the tiles; location outside the tile: the\n'
                           '     face is too far; facing: the face is turned), and a high block whose side reads low;\n'

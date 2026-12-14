@@ -1,7 +1,7 @@
 """The shape tools (tools/shapes) as map maker commands: the shape checks on a map's build, and the readings of the
 game's kit and ground that a made shape is fitted to.
 
-    mapmaker shapes check <key> [--quick] [--deck <actor> ...] [...]      check.py on the newest build of the map
+    mapmaker shapes check <key> [--quick] [--deck <name> ...] [...]       check.py on the newest build of the map
     mapmaker shapes check --prefab <name> [...]                           or on a prefab's newest ready test build
     mapmaker shapes kit <what> <map> [<more> ...] [...]                   kit.py: section, outline, edges, sockets,
                                                                           density, kit, bands
@@ -20,11 +20,13 @@ import json
 import os
 from pathlib import Path
 import sys
+import types
 
 import paths
 paths.use('shapes', 'bake', 'upk', 'viewer')
 
 from command_results import FAILED, UNAVAILABLE, USAGE, Result, Stop, progress
+import game_scene
 import project_checks
 import workspace
 
@@ -122,6 +124,64 @@ def report_findings(result, report):
         result.note('shape-note', str(note))
 
 
+class _Actor:
+    """A built actor as deck_names matches it: its export and its short name."""
+    __slots__ = ('actor', 'name')
+
+    def __init__(self, actor, name):
+        self.actor, self.name = actor, name
+
+
+def built_actors(upk):
+    """(package, [_Actor]) of a built map's level actors."""
+    from package import Package
+    import native_copy
+    p = Package(str(upk))
+    return p, [_Actor(a, p.name(a).split('.')[-1]) for a in native_copy.level_actors(p) if a]
+
+
+def deck_names(names, document, actors=None, tags=None, stage=None, donor=None, scene=None, built=None):
+    """--deck's names as check.py reads them, the build's own actor names. A name the project gives an added piece
+    becomes the built actor that record became (at its place and turn, by its mesh where several stand there:
+    cover_checks.Built.pieces_of): the record's actor short name (as the checks and mapmaker scene name it), its tag
+    (`tags`: every piece of that tag) or, on a prefab's test, the prefab's own name of a piece (`stage`: {stage name:
+    prefab name}). Any other name is passed as given (the build's own name, as check.py's report shows it). `built`:
+    a cover_checks.Built (made from `actors`, (package, [_Actor]), when not given). Gives ([names], {given: [built
+    names]})."""
+    import cover_checks
+    import project_checks
+    records = {}
+    for r in document.get('added') or []:
+        records.setdefault(game_scene.short(r.get('actor')), []).append(r)
+    for actor, tag in (tags or {}).items():
+        records.setdefault(tag, []).extend(r for r in document.get('added') or [] if r.get('actor') == actor)
+    for stage_name, own in (stage or {}).items():
+        records.setdefault(own, []).extend(records.get(stage_name) or [])
+    out, said = [], {}
+    pieces = None
+    for name in names:
+        mine = records.get(name) or []
+        if not mine:
+            out.append(name)
+            continue
+        if built is None:
+            p, found = actors
+            built = cover_checks.Built(loaded=types.SimpleNamespace(world=types.SimpleNamespace(pieces=found), corner=(0, 0, 0),
+                                                                    dims=(0, 0, 0), p=p))
+        if pieces is None:
+            pieces = project_checks.Pieces(document, scene, donor=donor)
+            items = {p['actor']: p for p in pieces.items}
+        got = []
+        for r in mine:
+            item = items.get(r.get('actor'))
+            for pc in built.pieces_of(r, (lambda item=item: pieces.mesh_of(item)) if item else None):
+                if pc.name not in got:
+                    got.append(pc.name)
+        said[name] = got
+        out += got or [name]
+    return out, said
+
+
 def run_shapes_check(args):
     import check
     ws = workspace.current(args)
@@ -144,6 +204,19 @@ def run_shapes_check(args):
         source = run.run.folder / ((run.run.record.get('project') or {}).get('file') or 'project.json')
         where = run.run.path('shapes-check')
         kind = 'run %s\'s %s' % (run.run.name, 'quick' if run.manifest.get('quick') else 'full')
+    if args.deck:
+        # (the project's names, or the prefab's, for the pieces meant as floors: check.py reads the build's)
+        if args.prefab:
+            stage = {k: v for k, v in (build.names or {}).items()}
+            document, tags, scene = build.document, {}, build.scene
+        else:
+            stage, document, tags, scene = None, run.document, run.tags, run.scene
+        args.deck, said = deck_names(args.deck, document, built_actors(built), tags, stage, project_checks.donor_scenes(ws), scene)
+        for given, names in said.items():
+            if names:
+                result.note('deck-names', '--deck %s: the build\'s %s' % (given, ', '.join(names)))
+            else:
+                result.warn('deck-names', '--deck %s: no built piece stands where that piece is; passed as given' % given)
     shots = Path(args.shots) if args.shots else where
     out = Path(args.out) if args.out else shots
     report_file = out / 'report.json'
@@ -163,7 +236,7 @@ def run_shapes_check(args):
     if report.get('mustBeNone'):
         result.next = ('each finding names its place and picture: fix the shape (or its record), build again, check again'
                        if not args.prefab else 'each finding names its place (and the prefab\'s own) and picture: fix '
-                       'the prefab, mapmaker prefab test %s --quick, check again' % args.prefab)
+                       'the prefab, mapmaker prefab test %s --quick, check again' % ('"%s"' % args.prefab if ' ' in args.prefab else args.prefab))
     if not args.prefab:
         run.run.note_check('shapes', result, report_file)
     return result
@@ -235,7 +308,10 @@ def add_commands(commands):
     p.add_argument('--directions', type=int, metavar='N', help='G1\'s directions a seed (default: check.py\'s 2000)')
     p.add_argument('--only', nargs='+', metavar='<code>', help='only these checks (G1 ... G8, P1 ... P12, T1 ... T5, L1 ... L4, '
                    'F1, F4, F5, F6)')
-    p.add_argument('--deck', nargs='+', metavar='<actor>', help='actors whose tops are meant as floors (P1)')
+    p.add_argument('--deck', nargs='+', metavar='<name>', help='pieces whose tops are meant as floors (P1): the project\'s '
+                   'names of added pieces (an actor\'s short name, or a generator\'s tag for every piece of it; with --prefab, '
+                   'the prefab\'s own names), each made the build\'s actor at its place, or the build\'s own actor names '
+                   'as the report shows them')
     p.add_argument('--bands', metavar='<file>', help='a band catalogue (JSON) for T3')
     p.add_argument('--quick', action='store_true', help='take the build as unbaked (no L1 to L3), whatever it says')
     p.add_argument('--family', metavar='<file>', help='a family\'s numbers (mapmaker shapes kit kit ... JSON) for F1')

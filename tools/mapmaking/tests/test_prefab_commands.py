@@ -155,7 +155,7 @@ class Checking(fx.Computer):
 
     def test_findings_by_level_with_the_prefabs_own_names(self):
         self.stand.tests.check['issues'] += [dict(code='donor-changed', message='URB_Depot is not the file this prefab was saved from')]
-        self.stand.size = dict(self.stand.measure(self.dock), outside=[pfx.P + 'PointLight_copy3'])
+        self.stand.size = dict(self.stand.measure(self.dock), outside=[pfx.P + 'PointLight_copy3'], bounds=[0, 0, -40, 288, 192, 200])
         result = prefab_commands.check(self.ws, self.stand.client, 'Loading Dock')
         self.assertEqual(result.outcome(), 'ok', result.lines())
         by = {f['code']: f for f in result.findings}
@@ -165,6 +165,32 @@ class Checking(fx.Computer):
         self.assertEqual((by['donor-changed']['level'], by['outside-grid']['level']), ('judge', 'judge'))
         sent = self.stand.asked('POST', '/prefab-tests/check')[0][2]['snapshot']
         self.assertEqual((sent['id'], sent['revision']), (self.dock['id'], 1))
+
+    def test_a_foot_under_the_grid_reaches_none(self):
+        # the server names what reaches out of the grid's heights by more than half a unit; a piece's foot under
+        # height 0 as the game's walls have it (16 under) is no part out of the grid, a piece deeper is to judge, and
+        # so is a building's floor box under it
+        bottoms = {pfx.P + 'XComDestructibleActor_7_copy1': -0.62, pfx.P + 'XComDestructibleActor_7_copy2': -16.4,
+                   pfx.P + 'PointLight_copy3': -30.0}
+
+        def size(body):
+            pieces = body['document']['pieces']
+            if len(pieces) == 1 and not body['document']['buildings']:
+                z = bottoms[pieces[0]['actor']]
+                return dict(bounds=[0, 0, z, 96, 96, z + 80], tiles=[1, 1], unknown=[], outside=[], warnings=[])
+            return dict(bounds=[0, 0, -30, 288, 192, 204], tiles=[3, 2], unknown=[], warnings=[],
+                        outside=[pfx.P + 'XComDestructibleActor_7_copy1', pfx.P + 'XComDestructibleActor_7_copy2',
+                                 pfx.P + 'PointLight_copy3', 'Dock'])
+        self.stand.editor.routes[('POST', '/prefabs/size')] = size
+        result = prefab_commands.check(self.ws, self.stand.client, 'Loading Dock')
+        judged = sorted(f['where'] for f in result.findings if f['code'] == 'outside-grid')
+        self.assertEqual(judged, ['Dock', 'PointLight_copy3'])          # (the building's floor box from -10)
+        self.assertIn('from -10.0 to 204.0', ' '.join(f['message'] for f in result.findings if f.get('where') == 'Dock'))
+        [edge] = [f for f in result.findings if f['code'] == 'grid-edge']
+        self.assertEqual(edge['level'], 'note')
+        self.assertIn('XComDestructibleActor_7_copy1 from -0.62', edge['message'])
+        self.assertIn('XComDestructibleActor_7_copy2 from -16.40', edge['message'])
+        self.assertTrue(edge['message'].startswith('2 part(s)'), edge['message'])
 
     def test_a_piece_left_out_fails_and_a_refusal_is_said(self):
         self.stand.tests.check = dict(ready=True, refused='The 300 by 300 tile prefab is too large to test', leftOut=1, stage=None,
@@ -187,6 +213,41 @@ class Checking(fx.Computer):
         self.stand.editor.routes[('POST', '/prefab-tests/check')] = lambda body: dict(ready=False, message='not yet')
         result = prefab_commands.check(self.ws, self.stand.client, 'Loading Dock')
         self.assertEqual([f['level'] for f in result.findings], ['skipped'])
+
+
+class Deleting(fx.Computer):
+    def setUp(self):
+        super().setUp()
+        self.ws = self.workspace()
+        self.stand = pfx.Stand(self, self.ws)
+        self.dock = self.stand.add_prefab(pfx.prefab_document(name='Loading Dock'))
+        self.shed = self.stand.add_prefab(pfx.prefab_document(name='Shed'))
+        for prefab_id in (self.dock['id'], self.shed['id']):
+            self.stand.editor.routes[('DELETE', prefab_doc.prefab_path(prefab_id))] = \
+                lambda body, prefab_id=prefab_id: pfx.answer_of(lambda: self.stand.prefabs.delete(prefab_id))
+
+    def test_a_prefab_out_of_the_workspaces_library_by_name_or_id(self):
+        result = prefab_commands.delete(self.stand.client, 'Shed')
+        self.assertEqual(result.outcome(), 'ok', result.lines())
+        self.assertEqual([p['name'] for p in self.stand.prefabs.list()], ['Loading Dock'])
+        self.assertTrue(Path(result.data['kept']).is_file())         # (the server keeps its file aside)
+        self.assertIn('out of the workspace\'s library', result.summary)
+        prefab_commands.delete(self.stand.client, self.dock['id'])
+        self.assertEqual(self.stand.prefabs.list(), [])
+        with self.assertRaises(Stop) as caught:
+            prefab_commands.delete(self.stand.client, 'Shed')
+        self.assertEqual(caught.exception.status, UNAVAILABLE)
+
+    def test_a_name_two_prefabs_have_is_refused(self):
+        twin = self.stand.add_prefab(pfx.prefab_document(name='Shed'))
+        with self.assertRaises(Stop) as caught:
+            prefab_commands.delete(self.stand.client, 'Shed')
+        self.assertEqual((caught.exception.status, caught.exception.code), (CONFLICT, 'prefab-name'))
+        self.assertEqual(len(self.stand.prefabs.list()), 3)
+        self.stand.editor.routes[('DELETE', prefab_doc.prefab_path(twin['id']))] = \
+            lambda body: pfx.answer_of(lambda: self.stand.prefabs.delete(twin['id']))
+        prefab_commands.delete(self.stand.client, twin['id'])         # (by its id)
+        self.assertEqual(sorted(p['name'] for p in self.stand.prefabs.list()), ['Loading Dock', 'Shed'])
 
 
 class Testing(fx.Computer):
@@ -216,6 +277,8 @@ class Testing(fx.Computer):
         self.assertEqual(len(posted), 1)
         self.assertEqual(set(posted[0][2]), {'snapshot', 'requestId', 'quick'})
         self.assertFalse(self.stand.asked('POST', '/prefab-tests/%s/play' % record['test']))       # (never played)
+        # its next steps are the commands that read this build
+        self.assertIn('mapmaker check build --prefab "Loading Dock", then mapmaker check cover --prefab "Loading Dock"', result.next)
 
     def test_a_lost_answer_is_the_same_request_again_and_one_test(self):
         self.stand.client.lose[('POST', '/prefab-tests')] = 1

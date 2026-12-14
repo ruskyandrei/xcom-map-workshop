@@ -577,7 +577,8 @@ def run_check_play(args):
             raise Stop(USAGE, 'the intent %s can\'t be read (%s)' % (path, error))
         result.keep(path, 'the intent checked')
     elif intent is not None:
-        result.keep(run.run.path('intent.json'), 'the intent checked (the generator\'s)')
+        result.keep(run.folder.runs / run.intent_from / 'intent.json', 'the intent checked (the generator\'s%s)' % (
+            '' if run.intent_from == run.run.name else ', from run %s: the generation this build stands on' % run.intent_from))
     progress('reading the build of run %s and the game\'s links (%s)' % (run.run.name, run.upk.name))
     import tile_links
     built = cover_checks.Built(run.upk)
@@ -609,5 +610,6 @@ def add_commands(commands):
     p = commands.leaf('play', run_check_play, 'Routes, doors, rooms, sight and clearance on the newest build, by the game\'s '
                       'own links', group='check', description=__doc__.split('\n\n', 1)[1].replace('    mapmaker check play <key> [--intent <file>]\n\n', ''))
     p.add_argument('key', help='the map\'s key')
-    p.add_argument('--intent', metavar='<file>', help='an intent file (default: the generator\'s intent.json beside the run)')
+    p.add_argument('--intent', metavar='<file>', help='an intent file (default: the generator\'s intent.json beside the run, '
+                   'else beside the generation the run stands on)')
     p.add_argument('--build-run', metavar='<run>', help='a run of the map other than the newest with a build')

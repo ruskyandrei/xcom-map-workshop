@@ -192,6 +192,115 @@ class Placing(unittest.TestCase):
         self.assertEqual((g['locked'], g['breakTogether']), (False, False))
 
 
+class AsItsMapHasIt(unittest.TestCase):
+    def setUp(self):
+        self.scene = game_scene.Scene(sf.scene_data())
+        self.doc = Doc(base(), self.scene, sf.kept_sources())
+
+    def record(self, actor):
+        return next(a for a in self.doc.added if a['actor'] == actor)
+
+    def test_a_copy_where_its_map_has_it_moved_any_amount(self):
+        # (CrateA: its map's XComLevelActor_7 at (10, 20, 0), turned an eighth)
+        [actor] = self.doc.like('CrateA', dx=96 * 3, dy=-96 * 2, dz=1.5, tag='crate as its map has it')
+        record = self.record(actor)
+        self.assertEqual((record['location'], record['rotation']), ([10 + 288, 20 - 192, 1.5], [0, 8192, 0]))
+        self.assertEqual(self.doc.tags[actor], 'crate as its map has it')
+        # a move between tiles stays between them
+        [actor] = self.doc.like('CrateA', dx=33.25)
+        self.assertEqual(self.record(actor)['location'][0], 43.25)
+        # an assembly keeps its parts and its link, as piece does: the body where its map has it, the door beside it
+        body, door, glass = (self.record(a) for a in self.doc.like('SedanA', dy=96))
+        z = sf.ORIGIN[2]
+        self.assertEqual((body['location'], body['rotation'][1]), ([1000, 3096, z], 16384))
+        self.assertEqual((door['location'], door['rotation'][1]), ([1000, 3156, z + 10], 16384 + 8192))
+        self.assertTrue(body['prefab'] and body['prefab'] == door['prefab'] == glass['prefab'])
+        self.assertEqual(body['partner'], glass['actor'])
+
+    def test_a_tilted_piece_keeps_its_tilt(self):
+        sources = sf.kept_sources()
+        tilted = dict(sources.get('CrateA'), name='tilted')
+        tilted['parts'] = [dict(tilted['parts'][0], rot=[1820, 4000, -910])]
+        sources.kept['sources']['tilted'] = tilted
+        d = Doc(base(), self.scene, sources)
+        [actor] = d.like('tilted', dz=64)
+        record = next(a for a in d.added if a['actor'] == actor)
+        self.assertEqual(record['rotation'], [1820, 4000, -910])
+
+
+SPAWNS = [dict(actor=P + 'XComAlienPod_Abduction_0', actorClass='XComAlienPod_Abduction', kind='pod', location=[100.0, 2600.0, 1.0],
+               rotation=[0, 33400, 0], listed=True, values={}, links=[], uses=[], referencedBy=[], other=[]),
+          dict(actor=P + 'XComMeldContainerSpawnPoint_0', actorClass='XComMeldContainerSpawnPoint', kind='meld',
+               location=[300.0, 2700.0, 1.0], rotation=[0, 0, 32], listed=True, values={}, links=[], uses=[], referencedBy=[], other=[]),
+          dict(actor=P + 'XComNoSpawnVolume_0', actorClass='XComNoSpawnVolume', kind='noSpawn', location=[0, 0, 0], rotation=[0, 0, 0],
+               listed=True, box=dict(min=[-200, 2500, -32], max=[0, 2700, 200]), values={}, links=[], uses=[], referencedBy=[], other=[])]
+
+
+def spawn_scene():
+    """The made-up export with an alien pod, a Meld point and a no-spawn volume, and what the compiler reads of it."""
+    data = sf.scene_data()
+    data.update(spawns=copy.deepcopy(SPAWNS), lights=[], lightMetadata=dict(version=1, areaMatcher=1), diagnostics=[],
+                exporterVersion=59)
+    return game_scene.Scene(data)
+
+
+class TheBasesOwn(unittest.TestCase):
+    """The base map's own spawn points: listed with what the project does to them, and moved as the editor's own move
+    writes them, a clear's deletion becoming the move."""
+
+    def setUp(self):
+        self.scene = spawn_scene()
+        cleared = [dict(target=dict(package=sf.MAP, level='base', actor=P + 'XComAlienPod_Abduction_0'), deleted=True),
+                   dict(target=dict(package=sf.MAP, level='base', actor=P + 'XComLevelActor_2'), deleted=True)]
+        self.doc = Doc(base(overrides=cleared), self.scene, sf.kept_sources())
+
+    def test_the_spawn_points_and_what_the_project_does_to_them(self):
+        rows = {r['actor']: r for r in self.doc.spawns()}
+        self.assertEqual(rows['XComAlienPod_Abduction_0'], dict(actor='XComAlienPod_Abduction_0', kind='pod', at=[100.0, 2600.0, 1.0],
+                                                                 state='deleted', now=None, tile=[12.54, 2.58]))
+        self.assertEqual((rows['XComMeldContainerSpawnPoint_0']['state'], rows['XComNoSpawnVolume_0']['at']), ('kept', [-100.0, 2600.0, 84.0]))
+        self.assertEqual([r['actor'] for r in self.doc.spawns('pod')], ['XComAlienPod_Abduction_0'])
+        self.assertEqual(len(self.doc.spawns(('pod', 'meld'))), 2)
+
+    def test_a_deleted_pod_moved_as_the_editor_moves_it(self):
+        d = self.doc
+        record = d.move_base('XComAlienPod_Abduction_0', d.x(5) + 47.5, d.y(6) + 47.25, 28)
+        # the page's own record of a moved spawn point: its target as the clear wrote it, a whole pose, nothing else
+        self.assertEqual(record, dict(target=dict(package=sf.MAP, level='base', actor=P + 'XComAlienPod_Abduction_0'),
+                                      location=[d.x(5) + 47.5, d.y(6) + 47.25, 28.0], rotation=[0, 33400, 0]))
+        self.assertEqual(sum(1 for o in d.d['overrides'] if o['target']['actor'].endswith('Pod_Abduction_0')), 1)
+        moved = next(r for r in d.spawns() if r['actor'] == 'XComAlienPod_Abduction_0')
+        self.assertEqual((moved['state'], moved['tile']), ('moved', [5.49, 6.49]))
+        # a kept one moved and turned: a new record, its turn within half a turn of the map's own, as the page keeps it
+        meld = d.move_base('XComMeldContainerSpawnPoint_0', d.x(7), d.y(7), 1, deg=-90)
+        self.assertEqual(meld['rotation'], [0, -16384, 32])
+        # a spawn point's values stay with its move; a deletion does not
+        d.d['overrides'].append(dict(target=dict(package=sf.MAP, level='base', actor=P + 'XComMeldContainerSpawnPoint_0'),
+                                     spawn=dict(difficulty='Hard')))
+        with self.assertRaises(ValueError):            # (two records of one actor: the editor keeps one)
+            d.move_base('XComMeldContainerSpawnPoint_0', 0, 0, 0)
+        d.d['overrides'].pop()
+        d.d['overrides'][-1]['spawn'] = dict(difficulty='Hard')
+        self.assertEqual(d.move_base('XComMeldContainerSpawnPoint_0', d.x(8), d.y(7), 1)['spawn'], dict(difficulty='Hard'))
+        # the base's own piece moves too
+        self.assertEqual(d.move_base('XComLevelActor_2', 10, 20, 30)['location'], [10.0, 20.0, 30.0])
+        for bad in ('XComNoSpawnVolume_0', 'NoSuchActor_9'):
+            with self.assertRaises(ValueError, msg=bad):
+                d.move_base(bad, 0, 0, 0)
+
+    def test_the_server_and_the_compiler_take_the_moves(self):
+        d = self.doc
+        d.move_base('XComAlienPod_Abduction_0', d.x(5) + 47, d.y(6) + 47, 28)
+        d.move_base('XComMeldContainerSpawnPoint_0', d.x(7) + 47, d.y(9) + 47, 1)
+        document = d.document()
+        projects.validate(dict(document, revision=3), ID)
+        spec, report = compiler.compile_project(document, self.scene.s, [], None, [])
+        self.assertEqual(report['errors'], [])
+        self.assertEqual(report['counts']['spawns'], dict(moved=2, valued=0, added=0, deleted=0))
+        import map_runs
+        self.assertIn('the base\'s spawn points: 2 moved', map_runs.count_words(report['counts']))
+
+
 class Documents(unittest.TestCase):
     def setUp(self):
         self.scene = game_scene.Scene(sf.scene_data())

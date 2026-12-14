@@ -3,6 +3,7 @@ group `prefab` besides `from-building` and `list` (page_steps.py).
 
     mapmaker prefab paste <key> <prefab> <x> <y> [z] [--deg N] [--tile]    the page's own paste, recorded in a run
     mapmaker prefab unpaste <key> <prefab or run>                          exactly what that paste made, taken out
+    mapmaker prefab delete <prefab>                                        out of the workspace's library
     mapmaker prefab check <prefab>                                         what a test would say, nothing built
     mapmaker prefab test <prefab> [--quick]                                built on the editor's test stage
 
@@ -293,6 +294,29 @@ def strip(document):
     return {k: v for k, v in document.items() if k not in SERVER_KEYS + ('created',)}
 
 
+# ---- delete --------------------------------------------------------------------------------------------------------
+
+def delete(client, prefab):
+    """`mapmaker prefab delete`: one prefab taken out of the workspace's own library (the user's library is never
+    touched: the workspace's server holds this one), by its id or its exact name; a name two prefabs have is refused.
+    The server keeps the file in the library's .workshop/deleted folder."""
+    entry = find_prefab(prefab_doc.library(client), prefab)
+    try:
+        answer = client.delete(prefab_doc.prefab_path(entry['id']))
+    except EditorError as error:
+        if error.unanswered: raise
+        raise Stop(FAILED, 'the server did not delete the prefab %r: %s' % (entry.get('name'), error.message), code='not-deleted')
+    if any(p.get('id') == entry['id'] for p in prefab_doc.library(client)):
+        raise Stop(FAILED, 'the server still lists the prefab %r after deleting it' % entry.get('name'), code='not-deleted')
+    result = Result('prefab delete', entry.get('name'))
+    result.revision = entry.get('revision')
+    result.data.update(id=entry['id'], name=entry.get('name'), revision=entry.get('revision'), kept=answer.get('kept'))
+    result.summary = 'The prefab %s (revision %s, id %s) is out of the workspace\'s library; its file is kept in %s.' % (
+        entry.get('name'), entry.get('revision'), entry['id'], answer.get('kept') or 'the library\'s .workshop\\deleted folder')
+    result.next = 'mapmaker prefab list'
+    return result
+
+
 # ---- check ---------------------------------------------------------------------------------------------------------
 
 def stage_map():
@@ -350,13 +374,58 @@ def issue_findings(result, issues):
             result.warn(row.get('code') or 'warning', row.get('message') or '', where)
 
 
-def size_findings(result, size):
+GRID_EDGE = 1.0         # a part reaching no more than this out of the grid's heights reaches none
+FOOT = 17.0             # a piece reaching no more than this under the grid's bottom stands on it as the game's own do:
+                        # its walls' feet go 16 under the floor they stand on, a crate's box a few units
+
+
+def outside_heights(client, snapshot, names):
+    """{name: (bottom, top)} of each piece or building the server's measure names as reaching out of the grid's
+    heights: a piece measured on its own (the server's measure of a prefab holding it alone), a building by its boxes
+    (its bottom, its top, and 'piece' or 'building')."""
+    out = {}
+    for name in names:
+        piece = next((p for p in snapshot.get('pieces') or [] if p.get('actor') == name), None)
+        if piece is not None:
+            alone = dict(snapshot, pieces=[piece], buildings=[], groups=[])
+            try:
+                b = client.post('/prefabs/size', {'document': alone}, timeout=600).get('bounds')
+            except EditorError as error:
+                if error.unanswered: raise
+                continue
+            if isinstance(b, list) and len(b) == 6:
+                out[name] = (b[2], b[5], 'piece')
+            continue
+        boxes = [box for bld in snapshot.get('buildings') or [] if name in (bld.get('name'), bld.get('id'))
+                 for floor in bld.get('floors') or [] for box in floor.get('boxes') or []]
+        if boxes:
+            out[name] = (min(box[2] for box in boxes), max(box[5] for box in boxes), 'building')
+    return out
+
+
+def size_findings(result, size, heights=None):
     """What the server's measure of a prefab says: a piece that can't be measured stops a paste; one reaching out of
-    the grid is to judge (a deck plate a little under the ground is as the game's own ships have it)."""
+    the grid is to judge, but one that reaches no more than GRID_EDGE out, or a piece whose foot goes no more than
+    FOOT under the grid's bottom (`heights`: outside_heights), which is noted in one line: the game's own walls,
+    crates and deck plates stand that way on every map."""
+    from prefab_bounds import GRID_TOP
+    heights = heights or {}
     for actor in size.get('unknown') or []:
         result.error('unmeasured', 'its geometry can\'t be read: the page pastes no prefab with such a piece', game_scene.short(actor))
+    edge = []
     for actor in size.get('outside') or []:
-        result.judge('outside-grid', 'it reaches out of the tile grid\'s heights, where there are no tiles', game_scene.short(actor))
+        z = heights.get(actor)
+        under = FOOT if z is not None and z[2:] == ('piece',) else GRID_EDGE
+        if z is not None and z[0] >= -under and z[1] <= GRID_TOP + GRID_EDGE:
+            edge.append((actor, z))
+            continue
+        result.judge('outside-grid', 'it reaches out of the tile grid\'s heights, where there are no tiles%s'
+                     % (' (from %.1f to %.1f; the grid is 0 to %d)' % (z[0], z[1], GRID_TOP) if z else ''), game_scene.short(actor))
+    if edge:
+        result.note('grid-edge', '%d part(s) reach a little out of the grid\'s heights, as the game\'s own pieces stand (a '
+                    'piece\'s foot up to %g under the bottom, anything up to %g out): %s%s' % (
+                        len(edge), FOOT, GRID_EDGE, ', '.join('%s from %.2f' % (game_scene.short(a), z[0]) for a, z in edge[:6]),
+                        '' if len(edge) <= 6 else ', and %d more' % (len(edge) - 6)))
     for words in size.get('warnings') or []:
         result.warn('size', words)
 
@@ -369,7 +438,7 @@ def check(ws, client, prefab):
     result.revision = document.get('revision')
     game_scene.ensure_library(client)       # (the stage reads the prefab's pieces through the library of the game's maps)
     size = client.post('/prefabs/size', {'document': snapshot}, timeout=600)
-    size_findings(result, size)
+    size_findings(result, size, outside_heights(client, snapshot, size.get('outside') or []))
     answer = client.post('/prefab-tests/check', {'snapshot': snapshot}, timeout=600)
     if not answer.get('ready'):
         progress('preparing the test stage (%s) for the check' % stage_map())
@@ -387,7 +456,7 @@ def check(ws, client, prefab):
     result.summary = '%s by %s tiles; a test would %s%s.' % (
         *(size.get('tiles') or ['?', '?']), 'not start' if answer.get('refused') else 'build it',
         ', leaving %d piece(s) out' % answer['leftOut'] if answer.get('leftOut') else ' whole')
-    result.next = 'mapmaker prefab test %s --quick' % prefab
+    result.next = 'mapmaker prefab test %s --quick' % page_steps.quoted(prefab)
     return result
 
 
@@ -467,7 +536,7 @@ def test(ws, client, prefab, quick=True, wait=None):
                                 every=2, progress=said)
     except TimeoutError:
         raise Stop(FAILED, 'the test did not end in %d seconds; it goes on in the server' % wait, code='timeout',
-                   next='mapmaker prefab test %s%s follows the same test' % (prefab, ' --quick' if quick else ''))
+                   next='mapmaker prefab test %s%s follows the same test' % (page_steps.quoted(prefab), ' --quick' if quick else ''))
     request_file.unlink(missing_ok=True)
     seconds = round(time.monotonic() - began, 1)
     folder = tests_folder(ws, entry['id'])
@@ -487,7 +556,7 @@ def test(ws, client, prefab, quick=True, wait=None):
         map_runs.write_json(folder / ('%s.json' % test_id), record)
         raise Stop(FAILED, 'the test %s: %s' % (view.get('phase'), '; '.join(i.get('message') or '' for i in view.get('issues') or [])[:600]
                                                  or 'no reason given'), code='test-' + str(view.get('phase')),
-                   next='mapmaker prefab check %s names what the stage refuses' % prefab, test=test_id)
+                   next='mapmaker prefab check %s names what the stage refuses' % page_steps.quoted(prefab), test=test_id)
     package = test_folder / 'artifacts' / view['variant']
     try:
         manifest, files = installs.read_package(package)
@@ -507,7 +576,9 @@ def test(ws, client, prefab, quick=True, wait=None):
                       'origin at (%s) of the stage map.' % (
                           'quick' if quick else 'full (lit)', entry.get('name'), document.get('revision'), seconds, view['variant'],
                           megabytes, *(record['grid'] or ['?', '?']), ', '.join('%g' % v for v in record['translation'] or [])))
-    result.next = 'the cover and shape checks read this build (prefab_commands.test_build); Play in game stays the user\'s'
+    name = page_steps.quoted(entry.get('name') or entry['id'])
+    result.next = ('mapmaker check build --prefab %s, then mapmaker check cover --prefab %s (they read this build); Play in '
+                   'game stays the user\'s' % (name, name))
     return result
 
 
@@ -537,21 +608,21 @@ def test_build(ws, prefab, client=None):
     records = [r for r in test_records(ws, entry['id']) if r.get('phase') == 'ready']
     if not records:
         raise Stop(UNAVAILABLE, 'the prefab %r has no ready test build' % entry.get('name'), code='no-test',
-                   next='mapmaker prefab test %s --quick' % prefab)
+                   next='mapmaker prefab test %s --quick' % page_steps.quoted(prefab))
     record = records[0]
     if record['prefab'].get('revision') != entry.get('revision'):
         raise Stop(CONFLICT, 'the prefab %r was saved again since its test (tested revision %s, saved revision %s): what that test '
                    'built is stale' % (entry.get('name'), record['prefab'].get('revision'), entry.get('revision')), code='stale-test',
-                   next='mapmaker prefab test %s --quick' % prefab)
+                   next='mapmaker prefab test %s --quick' % page_steps.quoted(prefab))
     folder = Path(record['folder'])
     try:
         manifest, files = installs.read_package(folder)
     except (OSError, ValueError, installs.InstallError) as error:
         raise Stop(UNAVAILABLE, 'the test %s\'s package is gone (%s): the editor keeps tests seven days, the newest 20'
-                   % (record['test'], error), code='no-package', next='mapmaker prefab test %s --quick' % prefab)
+                   % (record['test'], error), code='no-package', next='mapmaker prefab test %s --quick' % page_steps.quoted(prefab))
     if manifest.get('buildId') != record.get('buildId') or {src.name: sha for src, _, sha in files} != record.get('files'):
         raise Stop(CONFLICT, 'the package of test %s is no longer the one it built' % record['test'], code='stale-test',
-                   next='mapmaker prefab test %s --quick' % prefab)
+                   next='mapmaker prefab test %s --quick' % page_steps.quoted(prefab))
     return folder, manifest, list(record['translation'])
 
 
@@ -573,6 +644,12 @@ def run_check(args):
     ws = workspace.current(args)
     with workspace_server.session(ws, timeout=600) as client:
         return check(ws, client, args.prefab)
+
+
+def run_delete(args):
+    ws = workspace.current(args)
+    with workspace_server.session(ws) as client:
+        return delete(client, args.prefab)
 
 
 def run_test(args):
@@ -606,6 +683,12 @@ def add_commands(commands):
     p.add_argument('key', help='the map\'s key')
     p.add_argument('which', metavar='prefab-or-run', help='the run of the paste (mapmaker runs <key>), or the prefab\'s name or id: '
                    'its newest paste not taken out')
+    p = commands.leaf('delete', run_delete, 'Take a prefab out of the workspace\'s library',
+                      group='prefab', description='Take one prefab out of the workspace\'s own prefab library (the user\'s '
+                      'library is never touched), by its id or its exact name; a name two prefabs have is refused, so name '
+                      'one by its id (mapmaker prefab list). The workspace\'s server keeps the file in the library\'s '
+                      '.workshop\\deleted folder. A map that pasted it keeps what was pasted.')
+    p.add_argument('prefab', help='the prefab\'s name or id')
     p = commands.leaf('check', run_check, 'Say what a test of a prefab would say, without building it',
                       group='prefab', description='Ask the workspace\'s server what Test in game would say of the saved prefab, '
                       'nothing built: the pieces it would leave out (errors), what the game may show or play wrong '

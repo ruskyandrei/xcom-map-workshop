@@ -111,7 +111,7 @@ class ChildProcess(fx.Computer):
         self.assertEqual(done.stdout, '')                   # what the script prints is progress, on the error stream
         self.assertIn('rows [(2, 3), (5.5, 3), (9, 3.25)]', done.stderr)
         made = map_runs.read_json(out / map_generator.OUTPUT)
-        self.assertEqual(sorted(made), ['boxes', 'document', 'intent', 'pastes', 'sources', 'tags'])
+        self.assertEqual(sorted(made), ['boxes', 'document', 'fallbacks', 'intent', 'pastes', 'sources', 'tags'])
         self.assertEqual(len(made['document']['added']), 3)
         self.assertEqual(sorted(made['tags'].values()), ['crate'] * 3)
         self.assertEqual(made['pastes'], [dict(prefab='Yard Shed', target=[sf.ORIGIN[0] + 960, sf.ORIGIN[1] + 960, sf.ORIGIN[2]],
@@ -172,6 +172,15 @@ class Generate(fx.Computer):
         saved = self.store.load(self.base['id'])
         self.assertEqual((len(saved['added']), len(saved['groups']), saved['created']), (5, 1, self.base['created']))
 
+    def test_a_piece_from_another_map_than_the_one_preferred_is_said(self):
+        write(self.folder.generator, 'def generate(ctx):\n    ctx.doc.at_tile(ctx.sources.name("CrateA", prefer="URB_Nowhere"), 1, 1)\n'
+                                     '    ctx.doc.at_tile(ctx.sources.name("CrateA", prefer="URB_Spine"), 3, 1)\n')
+        result = self.generate()
+        notes = [f for f in result.findings if f['code'] == 'other-map']
+        self.assertEqual([f['level'] for f in notes], ['note'])
+        self.assertIn('CrateA: URB_Nowhere places none, so it is URB_Other\'s XComLevelActor_7', notes[0]['message'])
+        self.assertIn('URB_Nowhere places none', self.folder.run().path('generator.log').read_text(encoding='utf-8'))
+
     def test_another_seed_another_layout(self):
         one = self.generate(seed=1)
         two = self.generate(seed=2)
@@ -193,6 +202,29 @@ class Generate(fx.Computer):
         self.assertIn('before-by-hand.json', ' '.join(e['path'] for e in again.evidence))
         self.assertEqual(self.puts()[-1], by_hand)          # saved over the revision it found
         self.assertEqual(again.data['layout'], first.data['layout'])
+
+    def test_a_settings_save_is_no_change_by_hand(self):
+        # what a settings command saved is in the base too: the next generation replaces the save without calling it
+        # changed by hand, and keeps the setting
+        import map_settings
+        self.generate()
+        before = self.store.load(self.base['id'])
+        after = dict(before, sun=dict(time=19.5))
+        saved = self.stand.client.save_project(self.base['id'], {k: v for k, v in after.items() if k not in ('revision', 'savedAt', 'file')}, 2)
+        after['revision'] = saved['revision']
+        self.assertEqual(map_settings.keep_in_base(self.folder, before, after), ['sun'])
+        again = self.generate()
+        self.assertNotIn('changed-by-hand', [f['code'] for f in again.findings])
+        self.assertEqual(self.store.load(self.base['id'])['sun'], dict(time=19.5))
+        # a change by hand before the setting is still a change by hand
+        changed = self.store.load(self.base['id'])
+        changed['added'][0]['location'][0] += 0.5
+        by_hand = self.stand.client.save_project(self.base['id'], changed, changed['revision'])['revision']
+        changed['revision'] = by_hand
+        later = dict(changed, sun=dict(time=7.5))
+        later['revision'] = self.stand.client.save_project(self.base['id'], {k: v for k, v in later.items() if k != 'revision'}, by_hand)['revision']
+        map_settings.keep_in_base(self.folder, changed, later)
+        self.assertIn('changed-by-hand', [f['code'] for f in self.generate().findings])
 
     def test_a_generator_that_fails_saves_nothing(self):
         write(self.folder.generator, 'def generate(ctx):\n    ctx.doc.at_tile("CrateA", 1, 1)\n'

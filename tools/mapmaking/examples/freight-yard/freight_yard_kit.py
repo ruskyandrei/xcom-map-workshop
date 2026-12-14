@@ -1,29 +1,10 @@
 """Helpers of the freight yard's generator (freight_yard.py), kept apart so the generator reads as a plan of the map.
 
-- `lift`: a copy of one of a game map's pieces standing as its map has it, moved by whole tiles.
 - `Plan`: the tile map of what is taken, and the spacing report the skill asks for before the first build.
 - `workshop_prefab`: the yard's workshop, a prefab made by the generator from a game building (the Progress Pier's
-  site office), its floor put on the prefab's own ground.
-- `move_base`: one of the base map's own records (an alien pod, a Meld point) moved to a new place instead of deleted.
+  site office) with a light at each of its lamps.
 """
 TILE, LEVEL = 96, 64
-
-
-def turn_of(o):
-    """A placed object's turn (pitch, yaw, roll) in degrees."""
-    return [v * 360.0 / 65536 for v in o['rotation']]
-
-
-def lift(ctx, actor, di=0, dj=0, dz=0.0, scene=None, tag=None):
-    """A copy of `actor` of a game map (the base map unless `scene` says another) standing as that map has it: its own
-    place, turn and tilt, moved by whole tiles (di, dj) and `dz` up. Whole tiles keep a grid piece (a door, a ladder,
-    a fracturing wall) on the grid, and keep pieces that stand together (a forklift and its pallets) together."""
-    scene = scene or ctx.scene
-    o = scene.by[actor]
-    x, y, z = o['location']
-    pitch, yaw, roll = turn_of(o)
-    return ctx.doc.piece('%s:%s' % (scene.map, actor), x + di * TILE, y + dj * TILE, z + dz, deg=yaw,
-                         pitch=pitch, roll=roll, tag=tag)
 
 
 class Plan:
@@ -78,7 +59,8 @@ class Plan:
 
 # The Progress Pier's site office (URB_PierA, building XComBuildingVolume_1): 8 by 9 tiles, a flat roof with a
 # ladder, a door on each long side and an office room inside. A copy of every piece standing in its floor boxes (a
-# little wider, to take its wall lamps, its roof ladder and the portable toilets beside it), as the pier has them.
+# little wider, to take its wall lamps, its roof ladder and the portable toilets beside it), as the pier has them,
+# and a light at each lamp: a game building's lights stay with its map, so a prefab of one is lit by what it is given.
 PIER, OFFICE = 'URB_PierA', 'XComBuildingVolume_1'
 LEFT_OUT = {'CivFlatA', 'CivFlatC', 'CountryRoadRubble_A'}       # bodies and rubble of the pier's own story
 WARM = (255, 214, 170)
@@ -87,10 +69,11 @@ WARM = (255, 214, 170)
 def workshop_prefab(ctx, name='Yard Workshop'):
     """The workshop as a prefab of the workspace: 10 by 11 tiles, the building one tile in from its corner.
 
-    `mapmaker prefab from-building URB_PierA XComBuildingVolume_1 ...` saves the same pieces, but a prefab's height 0
-    is its map's grid bottom, and the pier's grid starts a level under its deck: the office would stand 64 over any
-    ground it is pasted on. Here every piece is copied about the office's own floor instead (`like`), whole tiles and
-    whole levels from the pier, so its doors and walls stay on the grid and its floor is the prefab's ground."""
+    `mapmaker prefab from-building URB_PierA XComBuildingVolume_1 ... --pad 60 --skip ...` captures the same pieces
+    with the office's floor at the prefab's height 0 too; made here, the prefab also gets a light at each wall lamp
+    and ceiling fitting, which a capture of a game building leaves with its map. Every piece is copied about the
+    office's own floor (`like`), whole tiles and whole levels from the pier, so its doors and walls stay on the grid
+    and its floor is the prefab's ground."""
     pier = ctx.scene_of(PIER)
     building = next(b for b in pier.s['buildings'] if b['actor'] == OFFICE)
     boxes = [box for floor in building['floors'] for box in floor['boxes']]
@@ -136,14 +119,3 @@ def workshop_prefab(ctx, name='Yard Workshop'):
     for problem in saved['problems']:
         print('workshop prefab: %s' % problem)
     return saved
-
-
-def move_base(d, actor, x, y, z):
-    """One of the base map's records that the clear deleted (an alien pod, a Meld point) kept and moved to (x, y, z):
-    its deletion in the project's overrides becomes a move."""
-    overrides = d.d['overrides']
-    found = [o for o in overrides if o['target']['actor'].endswith('.' + actor)]
-    if len(found) != 1:
-        raise ValueError('the base has no single override of %s' % actor)
-    found[0].pop('deleted', None)
-    found[0]['location'] = [x, y, z]

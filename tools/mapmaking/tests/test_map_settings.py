@@ -3,6 +3,7 @@ shows the minute asked, then its arrow keys; the dial dragged round and read bac
 asked, the background sound's record as the Map settings window writes it (the cases checked against the page itself),
 saved with its revision, and what the project sets beside the base map's own. On a scratch computer with a stand-in
 editor; no game install is read."""
+import copy
 import math
 import unittest
 
@@ -151,6 +152,24 @@ class Sound(fx.Computer):
         self.assertIn('nothing changed', again.summary)
         self.assertEqual(self.stand.projects.load(self.base['id'])['revision'], saved['revision'])
 
+    def generated(self):
+        """The document the next generation writes (map_generator.run_script, as `mapmaker generate` runs it)."""
+        import map_generator
+        script = self.home / 'gen.py'
+        script.write_text('def generate(ctx):\n    ctx.doc.light(0, 0, 100, (255, 255, 255), 1, 100)\n', encoding='utf-8', newline='\n')
+        return map_generator.run_script(self.ws, self.folder, script, 0, self.home, None)['document']
+
+    def test_a_sound_set_is_kept_by_the_next_generation(self):
+        self.make()
+        result = self.sound('Rooftop wind', percent=90)
+        self.assertEqual(result.data['keptInBase'], ['backgroundSound'])
+        self.assertIn('kept-for-generate', [f['code'] for f in result.findings])
+        self.assertEqual(self.folder.base()['backgroundSound'], dict(cue='SoundAmbience.RooftopWind01Cue', volume=0.9))
+        self.assertEqual(self.generated()['backgroundSound'], dict(cue='SoundAmbience.RooftopWind01Cue', volume=0.9))
+        self.sound('PlazaAmbience', percent=100)                      # (the map's own again: left out of both)
+        self.assertNotIn('backgroundSound', self.folder.base())
+        self.assertNotIn('backgroundSound', self.generated())
+
     def test_a_revision_moved_since_the_read_is_a_conflict(self):
         self.make()
         real = self.stand.client.project
@@ -182,6 +201,54 @@ class Sound(fx.Computer):
         with self.assertRaises(Stop) as caught:
             self.sound(none=True, percent=50)
         self.assertEqual(caught.exception.status, USAGE)
+
+
+class TimeKept(fx.Computer):
+    """The time of day's change written into the base as the page wrote it into the project: its own fields alone."""
+
+    def setUp(self):
+        super().setUp()
+        self.ws = self.workspace()
+        self.stand = pfx.Stand(self, self.ws)
+        self.folder, self.base = pfx.make_map(self.ws, self.stand)
+
+    def test_only_the_fields_the_change_wrote_never_the_pieces(self):
+        before = self.stand.projects.load(self.base['id'])
+        after = dict(copy.deepcopy(before), sun=sun(19.5), atmosphere=dict(fog=dict(FogDensity=0.02)), view=dict(camera=[1, 2, 3], target=[0, 0, 0]),
+                     added=[dict(actor=pfx.P + 'PointLight_copy1')], nextSerial=1, revision=before['revision'] + 1)
+        after.pop('spawnRules')                                       # (a field the change took out goes from the base too)
+        self.assertEqual(map_settings.keep_in_base(self.folder, before, after), ['atmosphere', 'spawnRules', 'sun'])
+        base = self.folder.base()
+        self.assertEqual((base['sun'], base['atmosphere']), (sun(19.5), dict(fog=dict(FogDensity=0.02))))
+        self.assertNotIn('spawnRules', base)
+        self.assertEqual((base['added'], base['view'], base['nextSerial'], base['revision']),
+                         ([], self.base['view'], 0, self.base['revision']))
+        self.assertEqual(map_settings.keep_in_base(self.folder, after, after), [])
+
+    def test_the_time_set_is_kept_by_the_next_generation(self):
+        import argparse
+        import contextlib
+        import map_generator
+        from unittest import mock
+
+        def set_time(page, map_id, project_id, hours, heading=None, time_of_day=None):
+            # (the page's save of the hour: its sun and the fog and colour that came with it, and the view it was seen in)
+            doc = self.stand.projects.load(project_id)
+            body = {k: v for k, v in doc.items() if k not in ('revision', 'savedAt', 'file')}
+            body.update(sun=sun(19.5), atmosphere=dict(fog=dict(LightInscatteringColor=[0.31, 0.27, 0.31, 1])), view=dict(camera=[9, 9, 9], target=[0, 0, 0]))
+            saved = self.stand.projects.save(project_id, body, doc['revision'])
+            return dict(time=19.5, heading=265.0, record=None, words='19:30, dusk', light='the sun low', hour='', gameTime='auto',
+                        revision=saved['revision'], before=doc['revision'], minutes=1170)
+        args = argparse.Namespace(workspace=str(self.ws.root), key='plaza', hours='19:30', heading=None, time_of_day=None)
+        with mock.patch.object(map_settings, 'set_time', set_time), \
+                mock.patch.object(map_settings, 'PageSession', lambda client: contextlib.nullcontext(None)), self.stand.serving():
+            result = map_settings.run_time(args)
+        self.assertEqual(result.data['keptInBase'], ['atmosphere', 'sun'])
+        self.assertIn('Kept in the base too (atmosphere, sun)', result.summary)
+        script = self.home / 'gen.py'
+        script.write_text('def generate(ctx):\n    pass\n', encoding='utf-8', newline='\n')
+        document = map_generator.run_script(self.ws, self.folder, script, 0, self.home, None)['document']
+        self.assertEqual((document['sun']['time'], document['atmosphere']), (19.5, dict(fog=dict(LightInscatteringColor=[0.31, 0.27, 0.31, 1]))))
 
 
 class Shown(fx.Computer):

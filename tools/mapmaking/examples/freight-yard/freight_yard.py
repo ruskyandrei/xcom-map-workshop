@@ -5,10 +5,10 @@
 
 The base is the game's train yard (URB_Trainyard) cleared to a grid of 30 by 30 tiles: its sky, its backdrop of
 trains, sheds and the roundhouse stay; its play area comes back empty, without even ground. This generator lays the
-rest. The hour is not the generator's: `mapmaker settings time yard 19:30` sets dusk after the last generate (each
-generate starts again from the cleared base, and the time set before it is gone). Places are given in tiles of the map's grid (i across, j down the overhead picture: the grid's corner is
-tile 0, 0 at the top left), and the same tile numbers are the train yard's own, so a piece of the train yard copied
-"as its map has it" stands where the game put it.
+rest. The hour is not the generator's: `mapmaker settings time yard 19:30` sets dusk once, on the cleared base, and
+every generation keeps it. Places are given in tiles of the map's grid (i across, j down the overhead picture: the
+grid's corner is tile 0, 0 at the top left), and the same tile numbers are the train yard's own, so a piece of the
+train yard copied as its map has it (`d.like`) stands where the game put it.
 
     j  0 ......  buffer stops ........ fence ......................
        2 ...  flat car  forklift   fog pod   stockpile   (aliens) ..
@@ -21,7 +21,7 @@ tile 0, 0 at the top left), and the same tile numbers are the train yard's own, 
 Run it with `mapmaker generate yard examples\\freight-yard\\freight_yard.py` on a project made by
 `mapmaker new URB_Trainyard "Freight Yard" 30 30 8 --key yard`, after the Freight Car prefab is saved (README).
 """
-from freight_yard_kit import Plan, lift, move_base, workshop_prefab
+from freight_yard_kit import TILE, Plan, workshop_prefab
 
 GROUND = 1.0        # the yard's laid ground has its top here: off the level line at 0 (the skill: ground.md)
 APRON = 3.0         # the concrete apron's top, 2 over the yard's ground (two surfaces 0.6 or more apart)
@@ -35,6 +35,12 @@ def generate(ctx):
     def mid(i, j):
         """The middle of tile (i, j) in game units."""
         return d.x(i) + 48, d.y(j) + 48
+
+    def yard(actor, di=0, dj=0, dz=0.0, tag=None):
+        """A copy of one of the train yard's own pieces standing as the yard has it (its place, turn and tilt), moved
+        by whole tiles: a grid piece stays on the grid, and pieces that stand together (a forklift and its pallets)
+        stay together."""
+        return d.like('%s:%s' % (YARD, actor), dx=di * TILE, dy=dj * TILE, dz=dz, tag=tag)
 
     def prop(name, i, j, deg=0, z=GROUND, cover='low', tag=None, prefer=YARD):
         """A loose piece of cover by its library name, its box's middle on tile (i, j) (a half tile on a two-tile
@@ -69,28 +75,29 @@ def generate(ctx):
 
     # ---- the rails: two sidings ending at the train yard's buffer stops, a third under the backdrop train ------------
     for actor in ('XComLevelActor_187', 'XComLevelActor_188', 'XComLevelActor_107'):     # tracks at i 5, 11 and -1.5
-        lift(ctx, actor, dz=GROUND, tag='track')
-        lift(ctx, actor, dj=32, dz=GROUND, tag='track')       # and on past the bottom edge
+        yard(actor, dz=GROUND, tag='track')
+        yard(actor, dj=32, dz=GROUND, tag='track')            # and on past the bottom edge
     plan.take('track', 3, 0, 6, 29)
     plan.take('track', 9, 0, 12, 29)
     # a flat car with three tarped loads (the train yard's own, moved by whole tiles), its deck 63 over the ground
     for actor in ('XComLevelActor_15', 'XComDestructibleActor_302', 'XComDestructibleActor_79', 'XComDestructibleActor_304'):
-        lift(ctx, actor, di=-20, dj=-4, dz=-2, tag='flat car')
-    # a boxcar of crates: a game building saved whole with `mapmaker prefab from-building` (README), its doors open
+        yard(actor, di=-20, dj=-4, dz=-2, tag='flat car')
+    # a boxcar of crates: a game building saved whole with `mapmaker prefab from-building` (README), its doors open;
+    # its height 0 is the yard's ground, as the capture found it
     ctx.paste('Freight Car', d.x(3), d.y(12), 0)
 
     # ---- the apron: unloading the flat car -----------------------------------------------------------------------
     # the forklift carrying a pallet of drums away from the flat car, a second pallet behind it (as the train yard has
     # them); the load on the forks is grouped with the forklift to break together: a load never hangs in the air
-    forklift = lift(ctx, 'XComDestructibleActor_104', di=7, dj=-24, dz=APRON, tag='forklift')[0]
-    load = lift(ctx, 'XComDestructibleActor_260', di=7, dj=-24, dz=APRON, tag='forklift')[0]
+    forklift = yard('XComDestructibleActor_104', di=7, dj=-24, dz=APRON, tag='forklift')[0]
+    load = yard('XComDestructibleActor_260', di=7, dj=-24, dz=APRON, tag='forklift')[0]
     d.group([forklift, load], together=True)
-    lift(ctx, 'XComDestructibleActor_129', di=7, dj=-24, dz=APRON, tag='drums by the forklift')
+    yard('XComDestructibleActor_129', di=7, dj=-24, dz=APRON, tag='drums by the forklift')
     plan.take('forklift', 13, 5, 16, 5, cover='high')
     plan.take('drums by the forklift', 13, 6, cover='low')
     # the abduction: a fog pod come down on the stockpile, its rubble, vapour and a victim (one site of the train
     # yard's, moved by whole tiles), and the green glow every pod site has
-    site = [lift(ctx, a, di=-7, dj=-16, dz=APRON, tag='fog pod site')[0] for a in
+    site = [yard(a, di=-7, dj=-16, dz=APRON, tag='fog pod site')[0] for a in
             ('XComLevelActor_138', 'XComLevelActor_391', 'XComLevelActor_392', 'XComLevelActor_393', 'XComLevelActor_396',
              'KAsset_408')]
     for e in ctx.scene.s['effects']:
@@ -140,7 +147,8 @@ def generate(ctx):
                             'kind': 'normal', 'ew': True}])
     plan.keep_free([(22, 26), (22, 24), (24, 25), (24, 23), (26, 26), (26, 24)], 'a soldier of the landing')
 
-    # ---- the base's own alien pods and Meld points, moved into the new layout instead of deleted -------------------
+    # ---- the base's own alien pods and Meld points (the clear deleted them), moved into the new layout ------------
+    # (`mapmaker scene left yard` lists them; d.move_base writes each move as the editor's own move does)
     for actor, (i, j) in (('XComAlienPod_Abduction_0', (15, 3)), ('XComAlienPod_Abduction_11', (22, 4)),
                           ('XComAlienPod_Abduction_2', (26, 8)), ('XComAlienPod_Abduction_23', (8, 5)),
                           ('XComAlienPod_Abduction_25', (8, 17)), ('XComAlienPod_Abduction_3', (22, 17)),
@@ -148,7 +156,7 @@ def generate(ctx):
                           ('XComMeldContainerSpawnPoint_2', (26, 11)), ('XComMeldContainerSpawnPoint_3', (17, 3))):
         x, y = mid(i, j)
         top = APRON if 13 <= i and j <= 9 else GROUND
-        move_base(d, actor, x - 1, y - 1, top + 27)       # a moved pod stands 27 over a flat patch (missions.md)
+        d.move_base(actor, x - 1, y - 1, top + 27)        # a moved pod stands 27 over a flat patch (missions.md)
 
     # ---- light: floodlight posts past the edges, as a yard has them -----------------------------------------------
     post = 'DLC1_2_CnfndLight:XComLevelActor_253'

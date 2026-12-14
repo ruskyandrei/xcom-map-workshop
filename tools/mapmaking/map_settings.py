@@ -19,6 +19,10 @@ The background sound is a document edit, saved with the revision it was read at:
 writes for that choice and volume (background_sound_rules.js `soundRecord`: none for the map's own bed at its own
 volume, else {cue, volume?}), from the editor's own list of the game's beds (tools/viewer/background_sounds.json), and
 the field is left out for the map's own, as the page leaves it out.
+
+Each generation starts again from the map's base.json, so both write what they set into it as well (keep_in_base):
+the top-level fields the change wrote, found by comparing the project before and after it, never the pieces. A setting
+made once is kept by every later generation.
 """
 import copy
 import math
@@ -237,6 +241,48 @@ def hour_members(document):
     return out
 
 
+# ---- kept for the next generation ------------------------------------------------------------------------------------
+
+# what is no setting of the map: who the project is, what the server writes, the page's view, and the pieces and what
+# names them (each generation writes those anew from the base)
+NOT_SETTINGS = SERVER_KEYS + ('created', 'schema', 'schemaVersion', 'id', 'name', 'mode', 'source', 'output', 'view', 'picture',
+                              'added', 'overrides', 'groups', 'buildings', 'nextSerial', 'areaLightBindings', 'diagonalCover',
+                              'exaltCleanup')
+
+
+def keep_in_base(folder, before, after):
+    """What a settings change wrote into the saved project, written into the map's base.json too, so every later
+    generation (which starts from the base) keeps it: exactly the top-level fields that differ between the project
+    before the change and after it (a field the change took out goes from the base too), never the pieces, what names
+    them or the page's view. Gives the fields written."""
+    base = folder.base()
+    missing = object()
+    changed = []
+    for key in sorted(set(before) | set(after)):
+        if key in NOT_SETTINGS or before.get(key, missing) == after.get(key, missing):
+            continue
+        changed.append(key)
+        if key in after:
+            base[key] = copy.deepcopy(after[key])
+        else:
+            base.pop(key, None)
+    if changed:
+        map_runs.write_json(folder.base_file, base)
+        # the save holds nothing a generation would lose: the next generate replaces it without calling it changed by
+        # hand, unless the project was changed by hand before it (then the hand's change is still to keep)
+        record = folder.record()
+        clean = ((record.get('generated') or {}).get('revision'), base.get('revision'), (record.get('settingsSaved') or {}).get('revision'))
+        if before.get('revision') in clean:
+            folder.write_record(settingsSaved=dict(revision=after.get('revision'), fields=changed))
+    return changed
+
+
+def kept_note(result, key, fields):
+    if fields:
+        result.note('kept-for-generate', 'written into maps/%s/base.json too (%s): every later mapmaker generate %s keeps it'
+                    % (key, ', '.join(fields), key))
+
+
 # ---- the background sound --------------------------------------------------------------------------------------------
 
 def beds():
@@ -350,8 +396,12 @@ def set_sound(ws, client, key, words=None, none=False, percent=None):
     if back.get('revision') != saved.get('revision') or back.get('backgroundSound') != after:
         raise Stop(FAILED, 'the server holds %r at revision %s, not what was saved' % (back.get('backgroundSound'), back.get('revision')))
     result.revision = back.get('revision')
-    result.summary = 'The background sound: %s%s (the record %s).' % (
-        label, '' if cue is None else ' at %d%%' % round(volume * 100), 'left out: the map\'s own' if after is None else after)
+    kept = keep_in_base(folder, current, back)
+    kept_note(result, key, kept)
+    result.data['keptInBase'] = kept
+    result.summary = 'The background sound: %s%s (the record %s)%s.' % (
+        label, '' if cue is None else ' at %d%%' % round(volume * 100), 'left out: the map\'s own' if after is None else after,
+        '; kept in the base, so later generations keep it' if kept else '')
     result.next = 'a Build writes it into the map; mapmaker compile %s' % key
     return result
 
@@ -488,10 +538,14 @@ def run_time(args):
         result.warn('opened-other', 'the page opened revision %s, not the %s read before it' % (shown['before'], before.get('revision')))
     time_findings(result, document, asked, heading, args.time_of_day)
     result.revision = document.get('revision')
+    kept = keep_in_base(folder, before, document)
+    kept_note(result, args.key, kept)
     game = game_time(document.get('sun'))
     result.data.update(asked=clock(hours), words=shown['words'], light=shown['light'], hour=shown['hour'], gameTime=game,
-                       sun=document.get('sun'), atmosphere=document.get('atmosphere'))
-    result.summary = 'The page shows "%s" (%s); in the game: %s. %s' % (shown['words'], shown['light'], game, shown['hour'])
+                       sun=document.get('sun'), atmosphere=document.get('atmosphere'), keptInBase=kept)
+    result.summary = 'The page shows "%s" (%s); in the game: %s. %s%s' % (
+        shown['words'], shown['light'], game, shown['hour'],
+        ' Kept in the base too (%s), so later generations keep it.' % ', '.join(kept) if kept else '')
     result.next = 'mapmaker settings show %s; a full build bakes the light of that hour' % args.key
     return result
 
@@ -534,7 +588,8 @@ def add_commands(commands):
                       '(then its arrow keys, five minutes a press): the sun or moon, the sky light and the fog and colour of that '
                       'hour, from the curve of the game\'s own maps. --heading turns the dial (the side the light stands at its '
                       'highest; 0 is the map\'s +x, 90 its +y), --time-of-day picks More\'s "In the game" choice. The page saves, '
-                      'and the saved time is read back and held to what was asked.')
+                      'and the saved time is read back and held to what was asked. What it set is written into the map\'s '
+                      'base.json too, so every later generate keeps it.')
     p.add_argument('key', help='the map\'s key')
     p.add_argument('hours', help='the time of day: hours as 19.5, or 19:30')
     p.add_argument('--heading', type=float, metavar='<degrees>', help='the dial: the side the light stands at its highest')
@@ -549,7 +604,8 @@ def add_commands(commands):
                       group='settings', description='Set the map\'s background sound bed, the sound its script starts as the level '
                       'loads, to one of the game\'s beds the editor offers (mapmaker settings sounds), the map\'s own, or none, '
                       'and save it with the revision the project was read at. The record is the one the Map settings window '
-                      'writes for that choice and volume.')
+                      'writes for that choice and volume, written into the map\'s base.json too, so every later generate '
+                      'keeps it.')
     p.add_argument('key', help='the map\'s key')
     p.add_argument('words', nargs='*', help='the bed\'s label (or words of its label, cue or map), as settings sounds lists them')
     p.add_argument('--none', action='store_true', help='play no background sound')

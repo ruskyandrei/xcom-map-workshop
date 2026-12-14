@@ -76,6 +76,30 @@ class Folders(fx.Computer):
             self.folder.run(having='compile')
         self.assertEqual(stop.exception.next, 'mapmaker compile yard')
 
+    def test_a_runs_generator_files_fall_back_to_the_generation_it_stands_on(self):
+        # a generation writes tags, boxes and its intent; a save made since (settings, a paste) keeps the project alone
+        with clock(2026, 12, 14, 10, 0, 0):
+            old, generation, saved = [self.folder.new_run() for _ in range(3)]
+        old.keep_json('tags.json', {'a': 'old crate'})
+        old.keep_json('intent.json', {'rooms': ['old']})
+        generation.keep_json('tags.json', {'a': 'crate'})
+        generation.keep_json('boxes.json', {'a': [0, 1, 0, 1, 0, 1]})
+        generation.keep_json('intent.json', {'rooms': ['shed']})
+        self.assertEqual(map_runs.generator_file(saved, 'intent.json'), ({'rooms': ['shed']}, generation.name))
+        self.assertEqual(map_runs.generator_file(saved, 'tags.json'), ({'a': 'crate'}, generation.name))
+        self.assertEqual(map_runs.generator_file(generation, 'boxes.json')[1], generation.name)
+        self.assertEqual(map_runs.generator_run(saved).name, generation.name)
+        # an earlier run asks of the generation before it, never of a later one
+        self.assertEqual(map_runs.generator_file(old, 'intent.json'), ({'rooms': ['old']}, old.name))
+        # a generation that declared no intent has none, though an older one had: its own layout is what was built
+        generation.path('intent.json').unlink()
+        self.assertEqual(map_runs.generator_file(saved, 'intent.json'), (None, None))
+        # no generation before a run: nothing
+        with clock(2026, 12, 14, 9, 0, 0):
+            first = self.folder.new_run()
+        self.assertEqual(map_runs.generator_file(first, 'tags.json'), (None, None))
+        self.assertIsNone(map_runs.generator_run(first))
+
     def test_ten_runs_in_one_second_keep_their_order(self):
         with clock(2026, 12, 14, 10, 0, 0):
             runs = [self.folder.new_run() for _ in range(11)]
@@ -378,6 +402,13 @@ class Building(fx.Computer):
             code, answer, _ = sf.run_main('compile', 'yard', '--workspace', self.ws.root)
         self.assertEqual(code, 0)
         self.assertEqual(answer['summary'], 'Compiled: 5 added, 0 moved, 2 deleted; 2 note(s).')
+        # the base's own records the project moves are counted too (a pod moved in place is no piece moved)
+        report['counts'].update(spawns=dict(moved=10, valued=0, added=0, deleted=3), effects=dict(moved=1, deleted=0),
+                                lights=dict(deleted=0, added=2, changed=0, area=0))
+        with mock.patch.object(compiler, 'compile_project', compiled({})), self.stand.serving():
+            code, answer, _ = sf.run_main('compile', 'yard', '--workspace', self.ws.root)
+        self.assertEqual(answer['summary'], 'Compiled: 5 added, 0 moved, 2 deleted; the base\'s spawn points: 10 moved, 3 deleted; '
+                                            'effects: 1 moved; lights: 2 added; 2 note(s).')
         self.assertEqual(answer['next'], 'mapmaker build yard --quick')
         self.assertEqual(answer['run'], run.name)          # the same saved file: the same run
         # the runs command lists what each run did

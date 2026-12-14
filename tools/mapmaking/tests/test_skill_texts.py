@@ -43,9 +43,16 @@ def spellings(words):
     for one in dict.fromkeys((with_optional, without_optional)):
         parts = [w.strip('.,;:') for w in re.findall(r'"[^"]*"|\S+', one)]     # a quoted name is one word
         parts = [w for w in parts if w]
-        choices = [w.split('|') if '|' in w else [w] for w in parts]
+        choices = [w.split('|') if '|' in w and not w.startswith('"') else [w] for w in parts]     # (a quoted word is one)
         out += [list(c) for c in itertools.product(*choices)]
     return out
+
+
+def quoted_bars(words):
+    """The quoted words of a shown line with a | inside: a | outside quotes shows alternatives (`top|sides`), but inside
+    them it is one argument's own character, which no command reads as a choice (mapmaker library needs every word to
+    match and has no alternatives), and a shell that takes the line apart may take it as a pipe."""
+    return [w for w in re.findall(r'"[^"]*"', ' '.join(words)) if '|' in w]
 
 
 def takes(parser, words, named_only=False):
@@ -80,6 +87,9 @@ class Commands(unittest.TestCase):
         wrong = []
         for path in TEXTS:
             for words in shown(path.read_text(encoding='utf-8')):
+                for word in quoted_bars(words):
+                    wrong.append('%s: mapmaker %s (a | inside quotes, %s: show one command for each)'
+                                 % (path.relative_to(ROOT).as_posix(), ' '.join(words), word))
                 named_only = (words[-1:] == ['...'] or not any('<' in w for w in words)) and '--' not in ' '.join(words)
                 for line in spellings(words):
                     if not line or line[0] == 'WORD':       # `mapmaker <command>`
@@ -95,6 +105,10 @@ class Commands(unittest.TestCase):
         self.assertEqual(spellings(['patch', '...']), [['patch']])
         self.assertEqual(spellings(['prefab', 'test', '"Freight', 'Car"', '--quick']),
                          [['prefab', 'test', '"Freight Car"', '--quick']])
+        # a | inside quotes is no choice: the line is one, and it is refused
+        self.assertEqual(spellings(['library', '"ladder|drainpipe"']), [['library', '"ladder|drainpipe"']])
+        self.assertEqual(quoted_bars(['library', '"ladder|drainpipe"']), ['"ladder|drainpipe"'])
+        self.assertEqual(quoted_bars(['shots', 'top|sides', '"Yard', 'Workshop"']), [])
 
 
 SAMPLE = re.compile(r'<!-- api -->\s*\n```\w*\n(.*?)```', re.S)

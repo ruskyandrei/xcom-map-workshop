@@ -6,6 +6,8 @@ Every step takes an open `PageSession` (page_runner.py) on the workspace's test 
 asked for, never for a length of time, and fails on a missing anchor, a piece left out, a part of a paste that did
 not arrive or a save the server refused. No step runs a script of the caller's in the page.
 """
+import collections
+import math
 import uuid
 
 from command_results import CONFLICT, FAILED, Result, Stop
@@ -122,7 +124,7 @@ return {out, revision: project.revision};
 """
 
 FROM_BUILDING = """
-const [volume, name, skip, pad, dry] = arg;
+const [volume, name, skip, pad, dry, replace] = arg;
 const short = n => (n ?? '?').split('.').pop();
 const found = viewer.data.buildings.filter(b => short(b.actor ?? b.name) === volume || (b.name ?? '') === volume);
 if (found.length !== 1) return {refused: `${found.length} buildings of this map are called ${volume}`,
@@ -147,7 +149,9 @@ const records = viewer.prefabRecords();
 if (!records) return {refused: 'the selection gives no prefab', ...out};
 out.base = records.base;        // the map's point the prefab's own corner stands at (game axes)
 out.left = records.left ?? [];
-const saved = await viewer.savePrefab(name, records);
+out.counts = records.counts ?? null;
+// (`replace`: the library's prefab of that name, {id, revision}, saved over as its next revision)
+const saved = await viewer.savePrefab(name, records, replace ?? null);
 if (!saved) return {refused: 'the page did not save the prefab', ...out};
 out.saved = {id: saved.id, revision: saved.revision, name: saved.name};
 return out;
@@ -177,31 +181,97 @@ def paste_prefabs(page, map_id, project_id, pastes, base=None):
     return out['out']
 
 
-def prefab_from_building(page, map_id, volume, name, skip=(), pad=10, dry=False):
+def building_ground(scene, volume):
+    """How far up from its map's grid bottom (the editor's Save as prefab's height 0) a game building stands: the level
+    most of the floor tiles in the ring of tiles just round its floor boxes are on (ties: the lower), in game units.
+    So the pier's site office (URB_PierA) stands on the pier's deck, a level over the grid bottom (the water), and a
+    boxcar of the train yard on the yard's ground, though its floor box starts on the car's deck most of a level up:
+    a building's own floor is not always its ground. None when the map's export is not at hand, or no floor tile is
+    round it."""
+    if scene is None:
+        return None
+    b = next((b for b in scene.s.get('buildings') or [] if volume in (b.get('actor'), game_scene.short(b.get('name')))), None)
+    boxes = [box for floor in (b or {}).get('floors') or [] for box in floor.get('boxes') or []]
+    if not boxes:
+        return None
+    ox, oy = scene.origin[0], scene.origin[1]
+    i0 = math.floor((min(x['min'][0] for x in boxes) - ox) / game_scene.TILE)
+    i1 = math.floor((max(x['max'][0] for x in boxes) - ox - 0.01) / game_scene.TILE)
+    j0 = math.floor((min(x['min'][1] for x in boxes) - oy) / game_scene.TILE)
+    j1 = math.floor((max(x['max'][1] for x in boxes) - oy - 0.01) / game_scene.TILE)
+    levels = collections.Counter()
+    for t in (scene.s.get('tactical') or {}).get('floorTiles') or []:
+        i, j, k = t['tile']
+        if i0 - 1 <= i <= i1 + 1 and j0 - 1 <= j <= j1 + 1 and not (i0 <= i <= i1 and j0 <= j <= j1):
+            levels[k] += 1
+    if not levels:
+        return None
+    level = min(levels, key=lambda k: (-levels[k], k))
+    return float(game_scene.LEVEL * level)
+
+
+def prefab_from_building(page, map_id, volume, name, skip=(), pad=10, dry=False, replace=None, keep_height=False, cursor=False,
+                         ground=None):
     """Everything standing in a building's floor boxes of a game map saved as a prefab by the page's own Save as
     prefab: the pieces whose pivots are inside the boxes (`pad` units wider), but those of the meshes in `skip`.
-    `volume`: the building volume's short name (mapmaker scene buildings lists them). Gives what was selected and,
-    unless `dry`, the saved prefab's {id, revision, name}."""
+    `volume`: the building volume's short name (mapmaker scene buildings lists them). Its height 0 is the building's
+    ground, `ground` over the map's grid bottom (building_ground; the page's own save puts height 0 at the grid
+    bottom, kept with `keep_height` or when `ground` is None), and the building's floor boxes go in with it
+    (`cursor`: the building's floors are the cursor's, cursorFloors). `replace`: the library's prefab to save over
+    ({id, revision}: its next revision). Gives what was selected and, unless `dry`, the saved prefab's {id, revision,
+    name, tiles, pieces, lights, ...} and `height` {step, gridBottom, lowestFloor, kept, found}."""
     page.open(map_id)
-    out = _refused(page.run(FROM_BUILDING, [volume, name, list(skip), pad, bool(dry)]), 'no prefab was made of %s' % volume)
+    out = _refused(page.run(FROM_BUILDING, [volume, name, list(skip), pad, bool(dry), replace]), 'no prefab was made of %s' % volume)
     if dry:
         return out
     if out.get('left'):
         raise Stop(FAILED, '%d piece(s) of %s can\'t go into a prefab (%s): none was kept out silently, so the prefab is not used'
                    % (len(out['left']), volume, out['left'][0]), next='name their meshes in --skip, or copy the building another way')
-    # the building itself goes in too: its floors' boxes in the prefab's own space, so a paste brings its cutaway
+    if replace and out['saved']['id'] != replace['id']:
+        raise Stop(FAILED, 'the page saved a new prefab %s, not over %s' % (out['saved']['id'], replace['id']))
     path = '/prefabs/%s/prefab.json' % out['saved']['id']
     saved = page.client.get(path)
     base = out['base']
-    floors = [{'boxes': [[round(box[k] - base[k % 3], 3) for k in range(6)] for box in floor]} for floor in out['floors']]
+    step = 0.0 if keep_height or ground is None else float(ground)
+    corner = [base[0], base[1], base[2] + step]
     document = {k: v for k, v in saved.items() if k not in ('revision', 'savedAt', 'file')}
-    document['buildings'] = list(document.get('buildings') or []) + [
-        {'id': str(uuid.uuid5(uuid.UUID(out['saved']['id']), volume)), 'name': name, 'kind': 'building', 'floors': floors}]
+    for piece in document.get('pieces') or []:          # (everything down by the step: the floor onto height 0)
+        if isinstance(piece.get('location'), list) and len(piece['location']) == 3:
+            piece['location'] = [piece['location'][0], piece['location'][1], round(piece['location'][2] - step, 4)]
+    for b in document.get('buildings') or []:
+        for floor in b.get('floors') or []:
+            floor['boxes'] = [[round(v - step, 3) if k % 3 == 2 else v for k, v in enumerate(box)] for box in floor.get('boxes') or []]
+    # the building itself goes in too: its floors' boxes in the prefab's own space, so a paste brings its cutaway
+    floors = [{'boxes': [[round(box[k] - corner[k % 3], 3) for k in range(6)] for box in floor]} for floor in out['floors']]
+    building = {'id': str(uuid.uuid5(uuid.UUID(out['saved']['id']), volume)), 'name': name, 'kind': 'building', 'floors': floors}
+    if cursor:
+        building['cursorFloors'] = True
+    document['buildings'] = [b for b in document.get('buildings') or [] if b.get('id') != building['id']] + [building]
     page.client.put(path, {'expectedRevision': saved['revision'], 'document': document})
     saved = page.client.get(path)
     out['saved'].update(revision=saved.get('revision'), tiles=(saved.get('floor') or {}).get('tiles'),
-                        pieces=len(saved.get('pieces') or []), buildings=len(saved.get('buildings') or []))
+                        buildings=len(saved.get('buildings') or []), **piece_counts(saved))
+    out['height'] = dict(step=step, gridBottom=base[2], lowestFloor=out['low'][2], kept=bool(keep_height), found=ground is not None)
     return out
+
+
+def piece_counts(document):
+    """A prefab's pieces counted as the library lists them (prefabs.PrefabStore.summary): {pieces (the copies, made
+    pieces and blocks), lights, effects, sounds, flares}."""
+    pieces = [p for p in document.get('pieces') or [] if isinstance(p, dict)]
+    lights = sum(1 for p in pieces if (p.get('template') or {}).get('kind') in ('point', 'spot'))
+    kinds = {k: sum(1 for p in pieces if 'template' not in p and p.get('kind') == k) for k in ('effect', 'sound', 'flare')}
+    return dict(pieces=len(pieces) - lights - sum(kinds.values()), lights=lights, effects=kinds['effect'], sounds=kinds['sound'],
+                flares=kinds['flare'])
+
+
+def counts_words(p):
+    """A prefab's counts in words, as the library lists them: '63 pieces, 8 lights'."""
+    words = ['%d piece%s' % (p.get('pieces') or 0, '' if p.get('pieces') == 1 else 's')]
+    for key, one in (('lights', 'light'), ('effects', 'effect'), ('sounds', 'sound'), ('flares', 'lens flare')):
+        if p.get(key):
+            words.append('%d %s%s' % (p[key], one, '' if p[key] == 1 else 's'))
+    return ', '.join(words)
 
 
 # ---- commands ------------------------------------------------------------------------------------------------------
@@ -232,25 +302,58 @@ def run_new(args):
     return result
 
 
+def quoted(name):
+    """A name as a command line shows it: in double quotes when it has a space."""
+    return '"%s"' % name if ' ' in name else name
+
+
 def run_from_building(args):
     ws = workspace.current(args)
     result = Result('prefab from-building', args.name)
     with workspace_server.session(ws, timeout=600) as client:
         entry = game_scene.ensure_export(client, args.map)
-        if not args.dry and any(p.get('name') == args.name for p in client.get('/prefabs.json').get('prefabs') or []):
+        replace = None
+        same = [p for p in client.get('/prefabs.json').get('prefabs') or [] if p.get('name') == args.name]
+        if not args.dry and same and not args.replace:
             raise Stop(CONFLICT, 'the workspace\'s prefab library already has a prefab called %r' % args.name,
-                       next='use it (mapmaker prefab list), or choose another name')
+                       next='use it (mapmaker prefab list); --replace saves this over it, mapmaker prefab delete %s takes it out, '
+                       'or choose another name' % quoted(args.name))
+        if not args.dry and same:
+            if len(same) > 1:
+                raise Stop(CONFLICT, '%d prefabs are called %r (%s): --replace replaces one, so it can\'t choose'
+                           % (len(same), args.name, ', '.join(p['id'] for p in same)), code='prefab-name',
+                           next='mapmaker prefab delete takes one out by its id')
+            # (the revision it is saved over: read from the prefab itself, now)
+            replace = dict(id=same[0]['id'], revision=client.get('/prefabs/%s/prefab.json' % same[0]['id']).get('revision'))
+        try:
+            ground = building_ground(game_scene.open_scene(ws, entry['id']), args.volume)
+        except Stop:
+            ground = None       # (no export at hand: height 0 stays the grid bottom, and that is said)
         with PageSession(client) as page:
-            out = prefab_from_building(page, entry['id'], args.volume, args.name, args.skip.split(',') if args.skip else (), args.pad, args.dry)
+            out = prefab_from_building(page, entry['id'], args.volume, args.name, args.skip.split(',') if args.skip else (), args.pad,
+                                       args.dry, replace=replace, keep_height=args.keep_height, cursor=args.cursor, ground=ground)
     result.data.update(out)
     kinds = ', '.join('%d %s' % (n, k) for k, n in sorted(out['kinds'].items(), key=lambda kv: -kv[1]))
     if args.dry:
         result.summary = '%s of %s holds %d pieces (%s) on %d floor(s); nothing was saved.' % (out['building'], entry['id'], out['pieces'], kinds, len(out['floors']))
+        return result
+    saved, height = out['saved'], out['height']
+    result.revision = saved.get('revision')
+    floor_at = height['lowestFloor'] - height['gridBottom'] - height['step']
+    if height['kept'] or not height['found']:
+        where = ('its height 0 is %s\'s grid bottom, as the editor\'s Save as prefab has it%s; its lowest floor box starts %g '
+                 'over it' % (entry['id'], '' if height['kept'] else ' (no floor tile of the map is round it to find its ground)',
+                              round(floor_at, 2)))
     else:
-        saved = out['saved']
-        result.summary = 'The prefab %s: %d pieces, %d building(s), %s by %s tiles (%s).' % (
-            saved['name'], saved['pieces'], saved['buildings'], *(saved.get('tiles') or ['?', '?']), kinds)
-        result.next = 'in a generator: ctx.paste(%r, d.x(i), d.y(j), 0)' % saved['name']
+        where = ('its height 0 is its own ground, the level the map\'s floor tiles round it are on: %g over %s\'s grid bottom '
+                 '(its lowest floor box starts %g over height 0)' % (height['step'], entry['id'], round(floor_at, 2)))
+    result.summary = 'The prefab %s%s: %s, %d building(s)%s, %s by %s tiles (%s); %s.' % (
+        saved['name'], ' (revision %s, replacing the one of that name)' % saved.get('revision') if replace else '',
+        counts_words(saved), saved['buildings'], ' with its floors the cursor\'s' if args.cursor else '',
+        *(saved.get('tiles') or ['?', '?']), kinds, where)
+    paste_z = 'd.z(0)'
+    result.next = ('mapmaker prefab check %s, mapmaker prefab test %s --quick; in a generator, on a map\'s ground: '
+                   'ctx.paste(%r, d.x(i), d.y(j), %s)' % (quoted(saved['name']), quoted(saved['name']), saved['name'], paste_z))
     return result
 
 
@@ -260,8 +363,8 @@ def run_prefab_list(args):
     with workspace_server.session(ws) as client:
         prefabs = client.get('/prefabs.json').get('prefabs') or []
     result.data['prefabs'] = prefabs
-    result.summary = '\n'.join('%-40s %3s x %-3s tiles  %4d pieces  %d building(s)  %s' % (
-        (p.get('name') or '')[:40], *(p.get('tiles') or ['?', '?']), p.get('pieces') or 0, p.get('buildings') or 0, p['id'])
+    result.summary = '\n'.join('%-40s %3s x %-3s tiles  %-38s %d building(s)  revision %-3s %s' % (
+        (p.get('name') or '')[:40], *(p.get('tiles') or ['?', '?']), counts_words(p), p.get('buildings') or 0, p.get('revision'), p['id'])
         for p in prefabs) or 'The workspace\'s prefab library is empty.'
     return result
 
@@ -280,11 +383,21 @@ def add_commands(commands):
     p = commands.leaf('from-building', run_from_building, 'Save a building of a game map as a prefab in the workspace\'s library',
                       group='prefab', description='Open a game map headless, select everything standing in one building\'s floor '
                       'boxes and save it with the editor\'s own Save as prefab: its pieces, lights, floors and groups as the '
-                      'editor records them. mapmaker scene buildings <map> lists a map\'s buildings.')
+                      'editor records them, and the building with its floor boxes. Its height 0 is the building\'s own ground, '
+                      'the level most of the map\'s floor tiles round it are on (the answer says how far over the map\'s grid '
+                      'bottom that is), so a paste on a map\'s ground stands on it. mapmaker scene buildings <map> lists a '
+                      'map\'s buildings.')
     p.add_argument('map', help='the map the building is in')
     p.add_argument('volume', help='the building volume\'s short name, such as XComBuildingVolume_0')
     p.add_argument('name', help='the prefab\'s name')
     p.add_argument('--skip', help='mesh names to leave out, separated by commas')
-    p.add_argument('--pad', type=float, default=10, help='how far outside the boxes a pivot may stand (default 10 units)')
+    p.add_argument('--pad', type=float, default=10, help='how far outside the boxes a pivot may stand (default 10 units; '
+                   'more takes what stands against the outside walls, such as a ladder up to the roof)')
+    p.add_argument('--cursor', action='store_true', help='make the building\'s floors the cursor\'s (cursorFloors): the mouse '
+                   'wheel stops at each of its floors where it is pasted, as the editor\'s Buildings view sets it')
+    p.add_argument('--replace', action='store_true', help='save over the library\'s prefab of that name, as its next revision')
+    p.add_argument('--keep-height', action='store_true', help='keep the editor\'s height 0, the map\'s grid bottom, under '
+                   'the building (a building whose floor is a level over that stands a level over any ground it is pasted on)')
     p.add_argument('--dry', action='store_true', help='only say what would be selected')
-    commands.leaf('list', run_prefab_list, 'List the workspace\'s prefab library', group='prefab')
+    commands.leaf('list', run_prefab_list, 'List the workspace\'s prefab library: each prefab\'s size, pieces, lights, '
+                  'buildings, revision and id', group='prefab')

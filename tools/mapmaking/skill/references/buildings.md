@@ -287,7 +287,8 @@ this way:
   the middle of the tile before the wall, its mesh toward +x at no turn, and is climbed from that tile to the roof
   tile behind the wall. For three storeys (ground to a roof deck at 592): `DrainPipeA_576`
   (`URB_ConvienienceStore_Terror`, pivot 16 over the asphalt) and `LadderMetalB_576` (`EWI_HQAssault_MP`).
-  `mapmaker library "ladder|drainpipe"` lists every height.
+  `mapmaker library ladder` and `mapmaker library drainpipe` list every height (a search holds every word it is given
+  and has no alternatives: one search for each).
 - **A ladder keeps whole levels from its original** (`off-grid` otherwise): the 576 ladder's own map has it at -229,
   so on asphalt at 0 its foot stands 27 over the ground.
 - **Leave the parapet out over the tile a ladder comes up at.**

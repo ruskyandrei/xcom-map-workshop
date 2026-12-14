@@ -2,7 +2,9 @@
 copy is made of, a piece found by its exact name (never a similar one), by its placing, by a mesh of a prepared map, a
 set kept together, a look for a made piece, the editor's measure asked with a valid prefab, and the kept sources.json
 taken again only while it is of the same packages and the same version. No game install is read."""
+import io
 import json
+import sys
 import unittest
 
 import mapmaking_fixtures as fx
@@ -73,9 +75,24 @@ class Resolving(fx.Computer):
         self.assertEqual((crate['box'], crate['size']), ([-10, 70, -30, 50, 5, 85], [80, 80, 80]))
         here = self.sources.name('CrateA', prefer=sf.MAP)
         self.assertEqual((here['name'], here['library']['key']), ('CrateA@URB_Spine', 'crate-spine'))
-        # a map that has none: the most placed all the same
-        self.assertEqual(self.sources.name('CrateA', prefer='URB_Nowhere')['library']['key'], 'crate-other')
+        self.assertEqual(self.sources.fallbacks, {})
+        # a map that has none: the most placed all the same, and that is said (a progress line, a note to list)
+        err, real = io.StringIO(), sys.stderr
+        sys.stderr = err
+        try:
+            self.assertEqual(self.sources.name('CrateA', prefer='URB_Nowhere')['library']['key'], 'crate-other')
+            self.sources.name('CrateA', prefer='URB_Nowhere')           # (said once)
+        finally:
+            sys.stderr = real
+        self.assertEqual(self.sources.fallbacks, {'CrateA@URB_Nowhere': 'CrateA: URB_Nowhere places none, so it is URB_Other\'s '
+                                                                         'XComLevelActor_7 (the map that places it most)'})
+        self.assertEqual(err.getvalue().count('URB_Nowhere places none'), 1)
         self.assertEqual(self.sources.used, {'CrateA', 'CrateA@URB_Spine', 'CrateA@URB_Nowhere'})
+        # kept in sources.json and read again: still said
+        self.sources.save()
+        again = piece_sources.Sources(self.path, self.stand.client)
+        again.name('CrateA', prefer='URB_Nowhere')
+        self.assertEqual(list(again.fallbacks), ['CrateA@URB_Nowhere'])
 
     def test_a_missing_name_stops_with_near_names_and_is_never_substituted(self):
         with self.assertRaises(Stop) as stop:
@@ -226,6 +243,16 @@ class ResolveCommand(fx.Computer):
         self.assertEqual(sorted(answer['data']['sources']), ['CrateA', 'URB_Spine:XComLevelActor_9'])
         self.assertEqual([f['code'] for f in answer['findings'] if f['level'] == 'error'], ['no-piece'])
         self.assertEqual(sorted(json.loads(folder.sources_file.read_text(encoding='utf-8'))['sources']), ['CrateA', 'URB_Spine:XComLevelActor_9'])
+        # --prefer: a library name's placing in that map, as a generator's prefer; one it does not place is said
+        with stand.serving():
+            code, answer, _ = sf.run_main('sources', 'resolve', 'yard', 'CrateA', 'RailLong', 'URB_Spine:XComLevelActor_9', '--prefer', sf.OTHER,
+                                          '--workspace', ws.root)
+        self.assertEqual(code, 0, answer)
+        self.assertEqual(sorted(answer['data']['sources']), ['CrateA', 'RailLong', 'URB_Spine:XComLevelActor_9'])
+        self.assertEqual(answer['data']['sources']['CrateA']['name'], 'CrateA@URB_Other')
+        [other] = [f for f in answer['findings'] if f['code'] == 'other-map']
+        self.assertEqual(other['level'], 'warning')
+        self.assertIn('RailLong: URB_Other places none, so it is URB_Spine\'s XComLevelActor_9', other['message'])
 
 
 def game_short(actor):

@@ -145,6 +145,32 @@ class Commands(fx.Computer):
         self.assertEqual([p.suffix for p in kept], ['.json', '.png'])
         self.assertIn('chains: 2', result.summary)
 
+    def test_deck_names_the_projects_or_the_builds(self):
+        # the project's names of added pieces (its actor's short name, a tag for every piece of it, a prefab's own name
+        # through the stage's) made the build's actors at their places; any other name passed as the build's own
+        import types
+        import checks_fixtures as cfx
+        import cover_checks
+        P = cfx.P
+        scene = cfx.scene([dict(actor='Plate', mesh='PlateMesh', size=(96, 96, 8), at=[0, 0, 0])])
+        document = cfx.base(added=[
+            {'actor': P + 'XComLevelActor_copy1', 'from': {'package': 'MadeMap', 'actor': P + 'Plate'}, 'location': [100, 100, 0], 'rotation': [0, 0, 0]},
+            {'actor': P + 'XComLevelActor_copy2', 'from': {'package': 'MadeMap', 'actor': P + 'Plate'}, 'location': [300, 100, 0], 'rotation': [0, 0, 0]},
+            {'actor': P + 'XComLevelActor_copy3', 'from': {'package': 'MadeMap', 'actor': P + 'Plate'}, 'location': [500, 100, 0], 'rotation': [0, 0, 0]}])
+        actors = [sc._Actor(n, name) for n, name in enumerate(['XComLevelActor_40', 'XComLevelActor_41', 'XComLevelActor_42', 'XComLevelActor_43'])]
+        poses = {actors[0]: ([100, 100, 0], [0, 0, 0]), actors[1]: ([300.2, 100, 0], [0, 0, 0]),
+                 actors[2]: ([500, 100, 0], [0, 0, 0]), actors[3]: ([500, 100, 0], [0, 0, 0])}
+        meshes = {actors[2]: {'FloorMesh'}, actors[3]: {'PlateMesh'}}      # (two at one pivot: told apart by the mesh)
+        built = cover_checks.Built(loaded=types.SimpleNamespace(world=types.SimpleNamespace(pieces=actors), corner=(0, 0, 0), dims=(0, 0, 0), p=None),
+                                   poses=poses, meshes=meshes)
+        tags = {P + 'XComLevelActor_copy1': 'deck', P + 'XComLevelActor_copy2': 'deck'}
+        names, said = sc.deck_names(['deck', 'XComLevelActor_copy3', 'XComLevelActor_7'], document, tags=tags, scene=scene, built=built)
+        self.assertEqual(names, ['XComLevelActor_40', 'XComLevelActor_41', 'XComLevelActor_43', 'XComLevelActor_7'])
+        self.assertEqual(said, {'deck': ['XComLevelActor_40', 'XComLevelActor_41'], 'XComLevelActor_copy3': ['XComLevelActor_43']})
+        # a prefab's own name, through the stage's
+        names, _ = sc.deck_names(['Plate_copy9'], document, stage={'XComLevelActor_copy2': 'Plate_copy9'}, scene=scene, built=built)
+        self.assertEqual(names, ['XComLevelActor_41'])
+
     def test_shapes_check_needs_a_build(self):
         ws = self.workspace()
         (ws.maps / 'yard').mkdir(parents=True)

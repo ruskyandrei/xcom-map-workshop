@@ -308,7 +308,9 @@ def make_project(snapshot, scene, placement, targets, test_id, levels=PLAYED_LEV
               for g in snapshot.get('groups', [])]
     buildings = [dict(id=ids['building'][b['id']],
                       floors=[dict(boxes=[translate(box, shift) for box in f['boxes']]) for f in b['floors']],
-                      **{k: b[k] for k in ('name', 'kind') if k in b})
+                      # (`cursorFloors` with them: the test shows the building with the cursor's floors it has
+                      # where it is pasted)
+                      **{k: b[k] for k in ('name', 'kind', 'cursorFloors') if k in b})
                  for b in snapshot.get('buildings', [])]
     project = dict(schema=SCHEMA, schemaVersion=SCHEMA_VERSION, id=test_id, name=snapshot['name'],
                    revision=1, savedAt=now(), mode='edit', nextSerial=len(added) + 1,

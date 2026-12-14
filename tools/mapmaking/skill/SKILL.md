@@ -44,12 +44,17 @@ you chose and why. Ask only what you cannot choose: which of two readings of the
    `mapmaker shots map <map>` show what the game itself does with such a place ([pieces.md](references/pieces.md)).
 2. **Choose and clear a base** ([base-map.md](references/base-map.md)): `mapmaker new <map> "<name>" --key <key>`.
    The key names the map's folder, `maps/<key>`. `mapmaker scene left <key>` shows what the clear kept.
-3. **Resolve the pieces** you will place: `mapmaker library <words>` finds them, `mapmaker sources resolve <key>
-   <piece>...` measures them and records where each is copied from; `mapmaker looks wall <words>` (or `slab`,
-   `ground`) finds the looks of made walls, floors and ground. Save whole buildings as prefabs:
+3. **Find the pieces** you will place: `mapmaker library <words>` finds them by name; `mapmaker sources resolve
+   <key> <piece>...` shows what a name gives (the map and actor it is copied from) and its measured box, which is
+   worth reading before you lay a piece out (`--prefer <map>` as a generator's `prefer`). A generator resolves a
+   name by itself, so this is for looking, not a step it needs. `mapmaker looks wall <words>` (or `slab`, `ground`)
+   finds the looks of made walls, floors and ground. Save whole buildings as prefabs:
    `mapmaker prefab from-building <map> <building> "<name>"` ([prefabs.md](references/prefabs.md)).
 4. **Write the generator**, `maps/<key>/generator.py` (below), and run it: `mapmaker generate <key>`. Each run
-   starts from the cleared base, so the same generator and seed give the same map.
+   starts from the cleared base, so the same generator and seed give the same map. The time of day and the
+   background sound are set by command (`mapmaker settings time <key> <hours>`, `mapmaker settings sound <key>
+   <sound>`) whenever the brief makes them plain, once: each writes into the base too, so every later generation
+   keeps it.
 5. **Look.** `mapmaker shots top <key>`, `mapmaker shots floors <key>`, `mapmaker shots eye <key>` and
    `mapmaker shots sides <key>`. Open every picture. Most faults of a first layout show here: a piece facing the
    wrong way, a roof over nothing, an empty quarter ([placement.md](references/placement.md)).
@@ -57,8 +62,9 @@ you chose and why. Ask only what you cannot choose: which of two readings of the
    `mapmaker check project <key>`.
 7. **Quick build and its checks**: `mapmaker build <key> --quick`, then `mapmaker check build <key>`,
    `mapmaker check cover <key>` ([cover-audit.md](references/cover-audit.md)) and `mapmaker check play <key>`.
-   Fix in the generator, generate, build and check again. `mapmaker sources lightest <key>` and
-   `mapmaker check size <key>` keep the map light.
+   Fix in the generator, generate, build and check again. `mapmaker check size <key>` weighs the build, and
+   `mapmaker sources lightest <key>` says which pieces have a lighter placing to copy from; its `--apply` acts on the
+   next generation, so apply, `mapmaker generate <key>`, then build and check again.
 8. **Baked build**: `mapmaker build <key>` (minutes; lit as the game will show it).
 9. **Report** (below) with pictures, and the short list of what to look at in the game
    ([in-the-game.md](references/in-the-game.md)). Run [checklist.md](references/checklist.md) before calling it done.
@@ -73,7 +79,7 @@ One function in one file; helpers may lie beside it.
 ```python
 def generate(ctx):
     d = ctx.doc                                   # the project, starting from the cleared base
-    crate = ctx.sources.name('AlienCrate')        # a piece resolved with `mapmaker sources resolve`
+    crate = ctx.sources.name('AlienCrate')        # a library piece by its name, resolved on first use
     made = d.at_tile(crate, 12, 7, deg=ctx.rng.choice([0, 90]), tag='crate')
     d.cover('low', d.x(12), d.y(7), 0, 96, 96, on=made)       # the crate's cover breaks with the crate
     ctx.paste('Yard Office', d.x(20), d.y(10), 0, deg=90)     # a prefab of the workspace
@@ -81,11 +87,17 @@ def generate(ctx):
                routes=[{'name': 'landing to the office', 'from': 'landing', 'to': 'room:office'}])
 ```
 
-- `ctx.doc` writes records: `piece` and `at_tile` (copies of game pieces), `wall`, `slab`, `ground` and `shell`
-  (made from numbers), `cover` (cover blocks, blockers, invisible floors), `ladder`, `light`, `effect`, `group`, and
-  `set` for the project's own fields. `d.x(i)`, `d.y(j)` and `d.z(level)` give a tile's low corner in the game's
-  units (a tile is 96 across, a storey 96 or more high; a building's storeys are read off its prefab).
-- `ctx.sources` gives the pieces and looks you resolved; a name it does not know stops the run with the near names.
+- `ctx.doc` writes records: `piece` and `at_tile` (copies of game pieces), `like` (a copy standing as its own map
+  has it, at its place, turn and tilt, moved by any amount: `d.like('<map>:<actor>', dx=..., dy=...)`), `wall`,
+  `slab`, `ground` and `shell` (made from numbers), `cover` (cover blocks, blockers, invisible floors), `ladder`,
+  `light`, `effect`, `group`, `move_base` (one of the base map's own spawn points, pieces or effects moved, as the
+  editor's move writes it: `d.move_base('XComAlienPod_0', x, y, z)`; `d.spawns()` and `mapmaker scene left <key>`
+  list the base's spawn points and where they stand) and `set` for the project's own fields. `d.x(i)`, `d.y(j)` and
+  `d.z(level)` give a tile's low corner in the game's units (a tile is 96 across, a storey 96 or more high; a
+  building's storeys are read off its prefab).
+- `ctx.sources` gives pieces and looks by name, resolving each on first use (and keeping it in the map's
+  sources.json); `ctx.sources.name(name, prefer=<map>)` takes that map's placing where it has one, and one taken
+  from another map is said in the generate answer. A name it does not know stops the run with the near names.
 - `ctx.prefab(name, tiles)` starts a prefab the generator makes itself ([prefabs.md](references/prefabs.md));
   `ctx.paste` places a prefab; the editor's own paste runs it after the save, so a prefab's buildings, floors and
   groups arrive as the editor makes them.
@@ -103,7 +115,7 @@ def generate(ctx):
 - **A landing, spawns and a mission that fit** the base's missions ([missions.md](references/missions.md)), and a
   chosen background sound.
 - **Light and weather that suit the brief** ([light-weather.md](references/light-weather.md)): `mapmaker settings
-  time <key> <hours>`.
+  time <key> <hours>`, kept by every later generation.
 - **Cover that is cover.** A piece gives the cover the game computes for it, not what it looks like. The cover audit
   on a quick build is part of every map and prefab ([cover-audit.md](references/cover-audit.md)).
 - **Things that make sense where they stand**: seats face tables, cars stand along streets, a roof worth a fight has a

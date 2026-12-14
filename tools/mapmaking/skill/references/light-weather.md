@@ -14,6 +14,9 @@ a baked build or the game.
   dome that follows the time) and the fog and grade members it sets; the project's `atmosphere` holds only the fog and
   post-process values that differ from the map's own. Take a `sun` record from a project the page saved rather than
   inventing its numbers; Fog and colour can also take another map's look as a starting point.
+- **Set it once, by command:** `mapmaker settings time <key> <hours>` drives the page's own time bar and saves. It
+  writes what it changed into the map's base too, so every later `mapmaker generate` keeps it; set it again only to
+  change it.
 - **Read the base's fog when choosing.** A warm sun under a thick dark blue fog (density 0.05) reads as dusk; a thin
   pale haze (about 0.012) reads as day.
 - **Check a morning or evening from both heights,** the battle camera and low over the ground. A morning that worked:

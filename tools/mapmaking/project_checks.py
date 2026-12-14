@@ -7,14 +7,16 @@ Each part is a function of the document and what it knows of the pieces (their b
 its findings to one Result:
 
     overlaps    two solid things in one place: copies, made walls and the base map's pieces left standing
-    support     a thing with nothing under it, beside it or over it to hold it (it floats)
+    support     a thing with nothing under it, beside it or over it to hold it (it floats); one a paste made stands
+                as its prefab has it, and is listed for a look
     doors       a solid thing standing in the way of a made wall's doorway, on either side
     grid        a piece that looks like cover standing off its tiles, turned off the grid or tipped (by its drawn box: a
                 hint, the cover audit on a build is the verdict)
     blocks      a cover block off the tile lines (the game keeps cover per tile)
     breakables  a cover block over a breakable piece, not grouped with it to break together (it would outlive it)
-    groups      every group by what it holds; one that is not a block with its piece, a pasted building or a small
-                assembly is listed for a look
+    groups      every group by what it holds; one that is not what the skill's rule lets a group hold (a block with
+                its piece, a pasted building, a post with its light, a ladder with what it climbs, a load on its
+                pallet, a pod with its own site) is listed for a look
     faces       a made wall's face showing another material than the rest of its room or of the outside
     leftovers   the base map's own pieces left inside the grid of a cleared project
 
@@ -228,6 +230,15 @@ class Pieces:
                 self.unknown[(record.get('from') or {}).get('package', '?')] += 1
         return item
 
+    def mesh_of(self, item):
+        """The short name of the mesh a copy draws, from its donor map's export (that map's or one prepared in the
+        workspace: `donor`), or None when neither is at hand. Read when asked: only a copy that shares its place with
+        another piece needs it."""
+        if 'mesh' not in item:
+            o, scene = self._donor_object(item['record']) if item.get('kind') == 'copy' and item.get('record') else (None, None)
+            item['mesh'] = short(scene.mesh(o)) if o is not None else None
+        return item['mesh']
+
     def _donor_object(self, record):
         f = record.get('from') or {}
         scene = None
@@ -359,17 +370,21 @@ def surfaces(pieces):
     return out
 
 
-def check_support(result, pieces, origin, floors=()):
+def check_support(result, pieces, origin, floors=(), pasted=None):
     """A copy whose box's bottom stands more than SUPPORT_GAP over everything under it, with nothing beside or over it
     within TOUCH to hang from (a picture on a wall, a lamp under a ceiling hang). `floors`: the base map's own floor
-    heights kept [(x, y, z)] (its terrain, which is no piece), each standing for its tile."""
+    heights kept [(x, y, z)] (its terrain, which is no piece), each standing for its tile. `pasted`: {actor: prefab}
+    of the pieces pastes made: one of them that floats stands as its prefab has it (a game building's crates on a floor
+    of the building's own, which no box here stands for), so it is to judge, not an error; its prefab's own test is the
+    verdict."""
+    pasted = pasted or {}
     things = [p for p in pieces.boxed(('copy',)) if p['box'][5] - p['box'][4] >= 4.0 and p['cls'] not in DOOR_CLASSES]
     under = surfaces(pieces)
     index = grid_index([dict(box=b) for b, _ in under]) if under else None
     columns = collections.defaultdict(list)
     for x, y, z in floors:
         columns[(int(math.floor((x - origin[0]) / TILE)), int(math.floor((y - origin[1]) / TILE)))].append(z)
-    floating = 0
+    floating = held_by_prefab = 0
     for p in things:
         b = p['box']
         thin = min(b[1] - b[0], b[3] - b[2]) <= 30.0       # (a picture, a sign, a wall lamp: what hangs on a wall)
@@ -393,11 +408,19 @@ def check_support(result, pieces, origin, floors=()):
             continue
         gap = None if best is None else b[4] - best
         if best is None or gap > SUPPORT_GAP:
+            what = 'nothing under it' if best is None else 'nothing under it for %.0f units (the surface under it is at %.0f)' % (gap, best)
+            if p['actor'] in pasted:
+                held_by_prefab += 1
+                result.judge('floats-pasted', '%s has %s: it stands as its prefab %s has it (on a floor of its own no box '
+                             'here stands for, as a game building\'s contents do): look at it in the pictures; '
+                             'mapmaker check build --prefab "%s" and its test build are the verdict'
+                             % (p['label'], what, pasted[p['actor']], pasted[p['actor']]),
+                             where_of(origin, b, origin[2]), actor=p['actor'])
+                continue
             floating += 1
-            result.error('floats', '%s has %s: its bottom is at %.0f' % (
-                p['label'], 'nothing under it' if best is None else 'nothing under it for %.0f units (the surface under it is at %.0f)' % (gap, best),
-                b[4]), where_of(origin, b, origin[2]), actor=p['actor'])
-    return dict(standing=len(things), floating=floating)
+            result.error('floats', '%s has %s: its bottom is at %.0f' % (p['label'], what, b[4]), where_of(origin, b, origin[2]),
+                         actor=p['actor'])
+    return dict(standing=len(things), floating=floating, pastedFloating=held_by_prefab)
 
 
 def door_openings(record):
@@ -597,9 +620,19 @@ def check_breakables(result, pieces, origin):
     return dict(blocks=len(blocks), **{k: counts[k] for k in ('grouped', 'free', 'frac', 'fault', 'unknown')})
 
 
+GROUP_KINDS = ('pair', 'prefab', 'light', 'ladder', 'load', 'site', 'other')
+ONE_PLACE = 4 * TILE        # a group whose members all stand within this of its middle, across, stands at one place
+LIGHTS, EFFECTS = ('point', 'spot'), ('effect', 'sound', 'flare')
+
+
 def group_kind(g, by_actor):
-    """What a group is: 'pair' (cover blocks with the breakable pieces they stand for, breaking together),
-    'prefab' (a pasted prefab or building), or 'other'."""
+    """What a group is, by the skill's rule of what a group may hold (its references/cover-audit.md, Groups: what
+    must break together, or one thing): 'pair' (cover blocks with the breakable pieces they stand for, breaking
+    together), 'prefab' (a pasted prefab or building), 'light' (a piece or two with their lights: a lamp post and its
+    light), 'ladder' (an invisible ladder with what it climbs onto), 'load' (two or three pieces breaking together: a
+    load on its pallet or its forks, a plant in its tub), 'site' (one place's pieces with their effects: a fog pod with
+    its vapour, rubble and glow), or 'other' (anything else: a zone, a cover site, a row), which is listed for a look.
+    The last four stand at one place (every member within ONE_PLACE of their middle, across)."""
     if g.get('prefab'):
         return 'prefab'
     members = g.get('members') or []
@@ -609,12 +642,32 @@ def group_kind(g, by_actor):
     blocks = [a for a in added if a and kind_of(a) == 'cover']
     if blocks and g.get('breakTogether') and len(blocks) < len(members):
         return 'pair'
+    if len(added) != len(members) or not all(added):
+        return 'other'      # (a group of the map's own pieces, or of groups: a look decides)
+    kinds = collections.Counter('copy' if kind_of(a) == 'copy' else 'light' if kind_of(a) in LIGHTS
+                                else 'effect' if kind_of(a) in EFFECTS else 'ladder' if kind_of(a) == 'ladder' else 'else'
+                                for a in added)
+    places = [a.get('location') for a in added if isinstance(a.get('location'), list) and len(a['location']) == 3]
+    if len(places) != len(added) or kinds['else']:
+        return 'other'
+    mx, my = sum(p[0] for p in places) / len(places), sum(p[1] for p in places) / len(places)
+    if any(math.hypot(p[0] - mx, p[1] - my) > ONE_PLACE for p in places):
+        return 'other'
+    if kinds['ladder'] and kinds['copy'] and not kinds['light'] and not kinds['effect']:
+        return 'ladder'
+    if kinds['copy'] and kinds['effect'] and not kinds['ladder']:
+        return 'site'
+    if kinds['light'] and 1 <= kinds['copy'] <= 2 and not kinds['ladder']:
+        return 'light'
+    if g.get('breakTogether') and 2 <= kinds['copy'] <= 3 and kinds['copy'] == len(added):
+        return 'load'
     return 'other'
 
 
 def check_groups(result, document, labels):
-    """Every group by what it holds. A group holds what must break together or is one thing: a block with its piece,
-    a pasted prefab, a small assembly; any other is listed for a look (a group by zone is dissolved)."""
+    """Every group by what it holds (group_kind). A group holds what must break together or is one thing: a block
+    with its piece, a pasted prefab, a post with its light, a ladder with what it climbs, a load on its pallet, a pod
+    with its own site; any other is listed for a look (a group by zone is dissolved)."""
     by_actor = {a.get('actor'): a for a in document.get('added') or []}
     kinds = collections.Counter()
     for g in document.get('groups') or []:
@@ -630,7 +683,7 @@ def check_groups(result, document, labels):
             result.judge('group', 'a group of %d (%s%s): group only what breaks together or is one thing; explain or dissolve it'
                          % (len(g.get('members') or []), ', '.join('%s x%d' % kv for kv in sorted(what.items())),
                             ', breaking together' if g.get('breakTogether') else ''), g.get('id'))
-    return dict(groups=sum(kinds.values()), **{k: kinds[k] for k in ('pair', 'prefab', 'other')})
+    return dict(groups=sum(kinds.values()), **{k: kinds[k] for k in GROUP_KINDS})
 
 
 # ---- wall faces ----------------------------------------------------------------------------------------------------
@@ -804,9 +857,10 @@ PARTS = ('overlaps', 'support', 'doors', 'grid', 'blocks', 'breakables', 'groups
 
 
 def check_document(result, document, scene, sources=None, tags=None, boxes=None, donor=None, parts=PARTS, key=None,
-                   floors=None):
+                   floors=None, pasted=None):
     """Every part over a document; each part's counts in result.data['coverage'][part]. A part that fails to run is an
-    error of its own (`part-failed`), never a pass. `scene`: the base map's export (game_scene.Scene)."""
+    error of its own (`part-failed`), never a pass. `scene`: the base map's export (game_scene.Scene); `pasted`: the
+    pieces pastes made, {actor: prefab} (pasted_pieces)."""
     origin = list(scene.origin)
     stage = (document.get('stage') or {}).get('grid')
     dims = (list(stage) + scene.dimensions[len(stage):]) if stage else list(scene.dimensions)
@@ -825,7 +879,7 @@ def check_document(result, document, scene, sources=None, tags=None, boxes=None,
                     % (sum(pieces.unknown.values()), key or '<key>', ', '.join('%s: %d' % kv for kv in sorted(pieces.unknown.items()))),
                     next='mapmaker sources resolve %s <Map:Actor> ...' % (key or '<key>'))
     run = dict(overlaps=lambda: check_overlaps(result, pieces, origin),
-               support=lambda: check_support(result, pieces, origin, floors),
+               support=lambda: check_support(result, pieces, origin, floors, pasted),
                doors=lambda: check_doors(result, pieces, origin),
                grid=lambda: check_grid(result, pieces, origin, key),
                blocks=lambda: check_blocks(result, document, origin, labels),
@@ -852,16 +906,44 @@ def base_floors(document, scene):
 
 # ---- what a check of a map reads ------------------------------------------------------------------------------------
 
-def run_files(run, folder, name):
-    """A file the generator wrote beside a run (tags.json, boxes.json, intent.json): this run's, else (for tags, which
-    name actors that keep their names) the newest run's that has one. (value, the run it came from) or (None, None)."""
-    if run.path(name).is_file():
-        return map_runs.read_json(run.path(name)), run.name
-    if name != 'tags.json':
-        return None, None
-    for path in sorted(folder.runs.glob('*/' + name), key=lambda p: p.parent.name, reverse=True):
-        return map_runs.read_json(path), path.parent.name
-    return None, None
+def pasted_pieces(folder, run, document):
+    """The pieces pastes made that the document still has: {actor: the prefab's name}. From the groups the page marks
+    with the prefab they were placed from, the pastes of the generation the run stands on (map_runs.generator_run) and
+    each `prefab paste` since then, up to this run, not taken out (each records the actors it made)."""
+    have = {a.get('actor') for a in document.get('added') or []}
+    groups = {g.get('id'): g for g in document.get('groups') or []}
+    out = {}
+
+    def members(g, seen):
+        for m in g.get('members') or []:
+            if m.get('added'):
+                yield m['added']
+            elif m.get('group') in groups and m['group'] not in seen:
+                seen.add(m['group'])
+                yield from members(groups[m['group']], seen)
+    for g in groups.values():
+        if isinstance(g.get('prefab'), dict):
+            for actor in members(g, {g.get('id')}):
+                out.setdefault(actor, g['prefab'].get('name') or 'its prefab')
+    generation = map_runs.generator_run(run)
+    since, until = map_runs.run_order(generation.name) if generation else None, map_runs.run_order(run.name)
+    for path in folder.runs.glob('*/run.json'):
+        order = map_runs.run_order(path.parent.name)
+        if order > until or (since is not None and order < since):
+            continue
+        try:
+            record = map_runs.read_json(path)
+        except (OSError, ValueError):
+            continue
+        if generation is not None and path.parent.name == generation.name:
+            for p in record.get('pastes') or []:
+                for actor in p.get('actors') or []:
+                    out.setdefault(actor, p.get('prefab') or 'its prefab')
+        paste = record.get('paste')
+        if paste and not paste.get('unpasted'):
+            for actor in paste.get('actors') or []:
+                out.setdefault(actor, (paste.get('prefab') or {}).get('name') or 'its prefab')
+    return {actor: name for actor, name in out.items() if actor in have}
 
 
 def donor_scenes(ws):
@@ -895,8 +977,9 @@ class SavedProject:
         self.run = map_runs.run_for(self.folder, self.document, data)
         self.scene = game_scene.scene_of(ws, self.document)
         self.sources = map_runs.read_json(self.folder.sources_file) if self.folder.sources_file.is_file() else None
-        self.tags, self.tags_from = run_files(self.run, self.folder, 'tags.json')
-        self.boxes, _ = run_files(self.run, self.folder, 'boxes.json')
+        self.tags, self.tags_from = map_runs.generator_file(self.run, 'tags.json')
+        self.boxes, _ = map_runs.generator_file(self.run, 'boxes.json')
+        self.pasted = pasted_pieces(self.folder, self.run, self.document)
 
 
 class BuiltRun:
@@ -917,9 +1000,10 @@ class BuiltRun:
         self.document = self.run.project()
         self.scene = game_scene.scene_of(ws, self.document)
         self.sources = map_runs.read_json(self.folder.sources_file) if self.folder.sources_file.is_file() else None
-        self.tags, self.tags_from = run_files(self.run, self.folder, 'tags.json')
-        self.boxes, _ = run_files(self.run, self.folder, 'boxes.json')
-        self.intent, _ = run_files(self.run, self.folder, 'intent.json')
+        self.tags, self.tags_from = map_runs.generator_file(self.run, 'tags.json')
+        self.boxes, _ = map_runs.generator_file(self.run, 'boxes.json')
+        self.intent, self.intent_from = map_runs.generator_file(self.run, 'intent.json')
+        self.pasted = pasted_pieces(self.folder, self.run, self.document)
         newest = self.folder.run()
         self.newer = newest if newest.name != self.run.name else None
 
@@ -961,11 +1045,11 @@ def run_check_project(args):
     if saved.tags is None:
         result.note('no-tags', 'no tags.json beside a run: pieces are named by their actors alone')
     elif saved.tags_from != saved.run.name:
-        result.note('tags-older', 'the pieces\' names come from run %s\'s tags (an earlier generation)' % saved.tags_from)
+        result.note('tags-older', 'the pieces\' names come from run %s\'s tags (the generation this save stands on)' % saved.tags_from)
     progress('checking the project\'s document (revision %s)' % saved.document.get('revision'))
     parts = PARTS if not args.only else tuple(p for p in PARTS if p in args.only)
     check_document(result, saved.document, saved.scene, saved.sources, saved.tags, saved.boxes if saved.boxes else None,
-                   donor_scenes(ws), parts=parts, key=args.key)
+                   donor_scenes(ws), parts=parts, key=args.key, pasted=saved.pasted)
     c = result.data['coverage']
     result.summary = summary_line([
         ('pieces', c['pieces']['added']), ('boxed', c['pieces']['boxed']),
@@ -986,13 +1070,16 @@ def add_commands(commands):
                       'cover blocks, groups, wall faces, leftovers', group='check', description=(
                           'Check the project as it is saved on the workspace\'s server, without a build. Parts:\n'
                           '  overlaps    two solid things in one place (copies, made walls, the base map\'s pieces left)\n'
-                          '  support     a thing with nothing under, beside or over it (it floats)\n'
+                          '  support     a thing with nothing under, beside or over it (it floats; one a paste made\n'
+                          '              stands as its prefab has it: to judge)\n'
                           '  doors       a solid thing in a made wall\'s doorway or the tile before it, either side\n'
                           '  grid        a piece that looks like cover off its tiles, turned or tipped (to judge: by its\n'
                           '              drawn box; mapmaker check cover on a build is the verdict)\n'
                           '  blocks      a cover block or Blocker off the tile lines\n'
                           '  breakables  a cover block over a breakable piece and not grouped to break with it\n'
-                          '  groups      a group that is not a block with its piece or a pasted prefab (to judge)\n'
+                          '  groups      a group that is not one thing (a block with its piece, a pasted prefab, a post\n'
+                          '              with its light, a ladder with what it climbs, a load on its pallet, a pod\n'
+                          '              with its own site): to judge\n'
                           '  faces       a made wall face in another material than its room\'s or the outside\'s (to judge)\n'
                           '  leftovers   the base map\'s pieces left in the grid of a cleared project\n'
                           'Boxes come from maps/<key>/sources.json (measured), made pieces\' numbers and prepared maps\' '
