@@ -4211,6 +4211,9 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
     script you run. It lives in the workspace (<code>maps\&lt;name&gt;\generator.py</code>), where you can read it.</li>
   <li><b>Pictures and the steps the editor's page does</b> (clearing a map, pasting a prefab, the time of day) need
     Microsoft Edge. <code>mapmaker.cmd doctor</code> in the workspace says what is missing.</li>
+  <li><b>An agent that runs its commands in a sandbox</b> (Codex does) must be allowed to write in the workspace's
+    folder and to reach addresses on this computer: the commands talk to the test server the workspace starts here.
+    In Codex that is the workspace-write sandbox with network access on. Nothing is fetched from the internet.</li>
   <li><b>What is yours in the workspace:</b> <code>LESSONS.md</code> (what your maps taught the agent, read before the
     next one) and everything under <code>maps</code>. The instructions, the skill, the example and the launcher are
     the editor's: after an upgrade run <code>mapmaker.cmd skill update</code> in the workspace to see what would

@@ -228,6 +228,9 @@ What to know:
 
 - **What it can't do.** It doesn't start the game: you play the map and say what you saw. A check in the workspace
   is not a check in the game, and its report says which checks ran.
+- **An agent that runs its commands in a sandbox** (Codex does) must be allowed to write in the workspace's folder
+  and to reach addresses on this computer: the commands talk to the test server the workspace starts here. In
+  Codex that is the workspace-write sandbox with network access on. Nothing is fetched from the internet.
 - **A generator is a Python script** the agent writes and the map maker runs on your computer, as any script you
   run. It lives in the workspace (`maps/<name>/generator.py`), where you can read it.
 - **Pictures and the steps the editor's page does** (clearing a map, pasting a prefab) need Microsoft Edge.
