@@ -4182,9 +4182,11 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
     agent saved it there.</figcaption>
 </figure>
 <ol class="steps">
-  <li><b>Make a workspace.</b> In the editor's folder run <code>mapmaker.cmd init "&lt;a new folder&gt;"</code>. The
+  <li><b>Make a workspace.</b> In the editor's folder run <code>mapmaker.cmd init "&lt;a new folder&gt;"</code>, or
+    <code>mapmaker.cmd init</code> alone for the default one, <code>XCOM map workspace</code> in your Documents. The
     folder gets the instructions the agent reads (<code>AGENTS.md</code>), the <i>map-making</i> skill it follows, a
-    worked example (<code>examples\freight-yard</code>) and a <code>mapmaker.cmd</code> of its own.</li>
+    worked example (<code>examples\freight-yard</code>) and a <code>mapmaker.cmd</code> of its own. Run on a
+    workspace, the same command finds it and brings it up to date, keeping what you changed in it.</li>
   <li><b>Open your agent in that folder and describe the place and the mission</b> in a few lines, for example:
     <i>Make a small freight yard at dusk with a workshop and a loading apron. Give the squad a sheltered route
     through the building and a faster exposed route outside. Show me the view from the landing and both approaches
@@ -4225,6 +4227,18 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
     <code>mapmaker.cmd server status</code> and <code>server stop</code> deal with a test server left running.</li>
   <li><b>If the agent doesn't find the skill,</b> tell it: <i>Read AGENTS.md in this folder and follow the map-making
     skill it names.</i></li>
+  <li><b>Starting from the editor's folder alone.</b> The editor's folder has an <code>AGENTS.md</code> of its own
+    (and a <code>CLAUDE.md</code> pointing to it) for an agent told only where the editor is: it has the agent make
+    or find the workspace with <code>mapmaker.cmd init</code>, never inside the editor's folder, and read the
+    workspace's instructions and skill. An agent opened elsewhere may not find it by itself; start it with: <i>Read
+    AGENTS.md in my XCOM Map Workshop folder, &lt;the editor's folder&gt;, and follow it to make or find my map
+    workspace. Then make me a map: ...</i></li>
+  <li><b>To look at a draft again later,</b> run <code>mapmaker.cmd open &lt;key&gt;</code> in the workspace (the
+    agent's report of a draft ends with the same): it gives the command that starts the workspace's test server, the
+    address of the project on it, and <code>mapmaker.cmd server stop</code> for when you are done looking.</li>
+  <li><b>When <code>mapmaker.cmd doctor</code> can't tell</b> whether a failure is the agent's sandbox (Edge not
+    starting, this computer's address blocked, workspace files another session wrote that this one can't read), it
+    says what it saw and to check the agent's permissions before reinstalling anything.</li>
 </ul>
 
 <h2 id="rules">How pieces move and what builds</h2>

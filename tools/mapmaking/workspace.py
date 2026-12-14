@@ -20,6 +20,11 @@ user to compare. Nothing else in the workspace is ever written by an update: not
 
 The workspace keeps stores of its own, so nothing an agent tries reaches the user's projects, builds or prefabs: only
 the commands that take --editor do, one project at a time (project_patch.py).
+
+`init` makes a workspace or finds one. Given no folder it takes the default, `XCOM map workspace` in the user's
+Documents, so a session that starts from the installed editor alone (its AGENTS.md) finds the same one each time. It
+never writes inside the editor's installation, and makes a workspace only of a folder that is new or empty (or holds
+no more than an agent client leaves in a folder it is opened in), or that an earlier init began and did not finish.
 """
 import hashlib
 import json
@@ -48,6 +53,11 @@ LAUNCHER = 'mapmaker.cmd'
 LESSONS = 'LESSONS.md'
 STORES = ('cache', 'projects', 'builds', 'prefabs', 'imported', 'install', 'logs')
 SETTING_OF = {'cache': 'cache', 'projects': 'projects', 'builds': 'output', 'prefabs': 'prefabs', 'imported': 'imported'}
+DEFAULT_NAME = 'XCOM map workspace'     # the default workspace's folder, in the user's Documents
+# what an agent client or Windows leaves in a folder it is opened in, which leaves the folder empty for init: Claude
+# Code's settings for that folder (its .claude folder holding only them), a folder's desktop.ini and thumbnails
+CLIENT_FILES = {'.claude': ('settings.json', 'settings.local.json')}
+SYSTEM_FILES = ('desktop.ini', 'thumbs.db')
 
 
 def sha256(data):
@@ -76,6 +86,11 @@ class Workspace:
     def load(self):
         try:
             manifest = json.loads(self.manifest_file.read_text(encoding='utf-8'))
+        except PermissionError as error:
+            # (a file another session wrote, closed to this one: a sandbox's, most often; making it again won't help)
+            raise Stop(UNAVAILABLE, 'this session may not read the workspace\'s record (%s)' % error, code='unreadable',
+                       next='check that this session may read and write %s (an agent\'s sandbox can keep it from files '
+                       'another session or its server wrote), then mapmaker doctor' % self.root)
         except (OSError, ValueError) as error:
             raise Stop(UNAVAILABLE, '%s is not a workspace this mapmaker can read (%s)' % (self.root, error),
                        next='mapmaker init "%s"' % self.root)
@@ -115,14 +130,21 @@ def find(start=None):
     return None
 
 
-def current(args=None):
-    """The workspace a command works in: its --workspace, else the one the current folder is in. Stop when there is
-    none."""
+def located(args=None):
+    """The workspace a command works in, its record not read yet: its --workspace, else the one the current folder is
+    in. Stop when there is none."""
     given = getattr(args, 'workspace', None)
     ws = Workspace(given) if given is not None else find()
     if ws is None or not ws.exists():
         raise Stop(UNAVAILABLE, '%s is not in a workspace' % (given or Path.cwd()), code='no-workspace',
-                   next='mapmaker init <a new folder>, then run commands there (or pass --workspace <folder>)')
+                   next='mapmaker init [<folder>] makes or finds one (with no folder: %s in Documents); then read its '
+                   'AGENTS.md and run its own mapmaker.cmd there (or pass --workspace <folder>)' % DEFAULT_NAME)
+    return ws
+
+
+def current(args=None):
+    """The workspace a command works in (located), its record read. Stop when there is none or it can't be read."""
+    ws = located(args)
     ws.load()
     return ws
 
@@ -210,10 +232,64 @@ def _inside(path, folder):
         return False
 
 
+def installation():
+    """The editor's own folder: a release's installed folder (the one holding mapmaker.cmd and python), or a
+    checkout. Nothing is written inside it: an update of the editor replaces it."""
+    return HERE.parents[1]
+
+
+def default_folder():
+    """The folder `init` takes when it is given none: DEFAULT_NAME in the user's Documents (as Windows names that
+    folder), outside the editor and its stores."""
+    return editor_settings.documents() / DEFAULT_NAME
+
+
+def check_outside_installation(root, install=None):
+    """Stop unless `root` is clear of the editor's installation: neither inside it nor holding it."""
+    install = installation() if install is None else Path(install)
+    if _inside(root, install) or _inside(install, root):
+        raise Stop(USAGE, '%s is in, or holds, the editor\'s installation (%s), where nothing is written: an update of '
+                   'the editor replaces that folder. A workspace is a folder of the user\'s own, outside it' % (root, install),
+                   code='inside-installation', next='mapmaker init "%s" (the default workspace), or name another folder '
+                   'outside %s' % (default_folder(), install))
+
+
+def client_only(entry):
+    """Whether a folder's entry is one that an agent client or Windows leaves in any folder it is opened in."""
+    if entry.name.lower() in SYSTEM_FILES and entry.is_file():
+        return True
+    allowed = CLIENT_FILES.get(entry.name)
+    if allowed is None or not entry.is_dir():
+        return False
+    return all(p.is_file() and p.name in allowed for p in entry.iterdir())
+
+
+def unfinished(root):
+    """Whether `root` is a workspace an earlier init began and did not finish: its settings written, its record not
+    yet, no map in it, and nothing beside what init writes."""
+    if not (root / STATE / 'settings.json').is_file() or (root / STATE / 'workspace.json').exists():
+        return False
+    ours = {STATE, 'maps', 'examples', '.agents', '.claude', LESSONS, LAUNCHER, *INSTRUCTIONS}
+    if (root / 'maps').is_dir() and any((root / 'maps').iterdir()):
+        return False
+    return all(entry.name in ours or client_only(entry) for entry in root.iterdir())
+
+
+def folder_state(root):
+    """What `root` is to init: 'workspace', 'new' (not there), 'empty' (nothing in it but what client_only allows),
+    'unfinished' (an init cut short) or 'other' (anything else: never made a workspace)."""
+    ws = Workspace(root)
+    if ws.exists(): return 'workspace'
+    if not ws.root.exists(): return 'new'
+    if not ws.root.is_dir(): return 'other'
+    if all(client_only(entry) for entry in ws.root.iterdir()): return 'empty'
+    return 'unfinished' if unfinished(ws.root) else 'other'
+
+
 def user_stores():
     """The user's own folders a workspace must stay clear of, {what: folder}: the editor's stores as the user's
     settings name them, and the editor's own folder. Unreadable settings name none."""
-    out = {'the editor\'s own folder': HERE.parents[1]}
+    out = {'the editor\'s own folder': installation()}
     try:
         settings = editor_settings.load_settings()
     except (OSError, ValueError):
@@ -249,13 +325,32 @@ def game_setting(given=None):
     return Path(given).resolve(), game
 
 
-def init(folder, game=None, command=None, stores=None):
-    """Make `folder` a workspace, or bring a workspace up to date with this editor (its launcher bound to it again).
-    Gives a Result. A folder that holds anything else is left alone."""
-    ws = Workspace(folder)
+def where_to_read(ws):
+    """What an agent reads and runs once a workspace is made or found, {name: path}: its instructions, its skill (one
+    copy for each agent) and its launcher."""
+    return dict(workspace=str(ws.root), instructions=str(ws.root / 'AGENTS.md'),
+                skills=[str(ws.root / home / 'SKILL.md') for home in SKILL_HOMES], launcher=str(ws.root / LAUNCHER))
+
+
+def init(folder=None, game=None, command=None, stores=None, install=None):
+    """Make `folder` (default: default_folder()) a workspace, or find the workspace that is there and bring it up to
+    date with this editor (its launcher bound to it again). Gives a Result whose data says what to read next. Never
+    writes inside the editor's installation (`install`: installation()); a folder that holds anything else is left
+    alone."""
+    ws = Workspace(default_folder() if folder is None else folder)
     result = Result('init', str(ws.root))
     command = command or launcher_command()
-    if ws.exists():
+    check_outside_installation(ws.root, install)
+    try:
+        state = folder_state(ws.root)
+    except OSError as error:
+        raise Stop(UNAVAILABLE, '%s can\'t be read by this session (%s): nothing was written there' % (ws.root, error),
+                   code='unreadable', next='check that this session may read and write there (an agent\'s sandbox '
+                   'may keep it out), or name another folder')
+    result.data.update(where_to_read(ws), found=state)
+    read_next = ('read %s and the skill it names (%s) in this session, then run the workspace\'s own %s from that '
+                 'folder' % (ws.root / 'AGENTS.md', ws.root / SKILL_HOMES[1] / 'SKILL.md', LAUNCHER))
+    if state == 'workspace':
         manifest = ws.load()
         if game is not None:
             setting, _ = game_setting(game)
@@ -265,12 +360,17 @@ def init(folder, game=None, command=None, stores=None):
         result.summary = 'The workspace was there already: brought up to date with %s %s.' % (NAME, VERSION)
         if manifest.get('launcher') != command:
             result.note('rebound', 'the launcher now runs %s' % command['script'])
+        result.next = read_next
         return result
-    if ws.root.exists() and (not ws.root.is_dir() or any(ws.root.iterdir())):
+    if state == 'other':
         raise Stop(CONFLICT, '%s is not empty and is not a workspace: nothing was written there' % ws.root,
-                   next='name a new or empty folder')
+                   code='not-empty', next='name a new or empty folder%s' % (
+                       ', such as "%s"' % default_folder() if ws.root != default_folder().resolve() else ' (this is the '
+                       'default workspace\'s place, taken by something else)'))
     check_place(ws.root, stores)
     setting, found = game_setting(game)
+    if state == 'unfinished':
+        result.note('finished', 'an earlier init of this folder stopped before it ended: it is finished now')
     for name in STORES:
         getattr(ws, name).mkdir(parents=True, exist_ok=True)
     ws.maps.mkdir(exist_ok=True)
@@ -282,7 +382,7 @@ def init(folder, game=None, command=None, stores=None):
     report = update(ws, apply=True, command=command, fresh=True)
     result.merge(report)
     result.summary = 'A workspace for %s %s, reading the game at %s.' % (NAME, VERSION, found)
-    result.next = 'open an agent in %s and describe the map you want' % ws.root
+    result.next = '%s (a person: open an agent in %s and describe the map you want)' % (read_next, ws.root)
     return result
 
 
@@ -375,55 +475,3 @@ def update(ws, apply=False, command=None, skill=SKILL, templates=TEMPLATES, fres
 def _now():
     import datetime
     return datetime.datetime.now(datetime.timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ')
-
-
-# ---- doctor --------------------------------------------------------------------------------------------------------
-
-def doctor(ws, browser=None, server=None):
-    """What a workspace needs, checked: its record and files, the editor it is bound to, the game, the browser (the
-    `browser` probe: page_runner.probe) and its test server (`server`: workspace_server.status). Says which commands
-    each missing thing takes away."""
-    result = Result('doctor', str(ws.root))
-    manifest = ws.load()
-    command = manifest.get('launcher') or {}
-    here = launcher_command()
-    if not Path(command.get('script', '')).is_file() or not Path(command.get('python', '')).is_file():
-        result.error('editor-moved', 'the launcher runs an editor that is no longer there (%s)' % command.get('script'),
-                     next='run the new editor\'s mapmaker.cmd init "%s"' % ws.root)
-    elif command != here:
-        result.note('other-editor', 'this workspace\'s launcher runs %s; this command ran from %s' % (command.get('script'), here['script']))
-    plan = plan_update(ws, managed_files(command if command else here), dict(manifest.get('managed') or {}))
-    stale = [n for n, a in plan.items() if a in ('add', 'update', 'restore', 'remove')]
-    if manifest.get('editor') != VERSION or stale:
-        result.warn('skill-outdated', 'the skill and instructions here are from %s %s; this is %s (%d file(s) differ)'
-                    % (NAME, manifest.get('editor'), VERSION, len(stale)), next='mapmaker skill update')
-    for name in (n for n, a in plan.items() if a in ('kept', 'conflict')):
-        result.note('changed-by-hand', '%s was changed here (kept by updates)' % name, name)
-    try:
-        settings = ws.settings()
-        game, note = editor_settings.game_install(settings)
-        if game is None:
-            result.error('no-game', 'the game install: %s. Every command that reads a map needs it' % note,
-                         next='mapmaker init "%s" --game <the game folder>' % ws.root)
-        else:
-            result.note('game', 'the game: %s' % note)
-        for name, key in SETTING_OF.items():
-            if not _inside(settings[key], ws.state):
-                result.error('stores', 'the %s setting leaves the workspace (%s): its server would write there' % (key, settings[key]))
-    except (OSError, ValueError) as error:
-        result.error('settings', 'the workspace\'s settings can\'t be read (%s)' % error)
-    if browser is not None:
-        probe = browser()
-        if probe['ok']:
-            result.note('browser', 'the headless browser works (%s)' % probe['detail'])
-        else:
-            result.warn(probe['code'], '%s. Without it: new, generate with pasted buildings, prefab from-building and '
-                        'paste, shots and upgrade can\'t run; the other commands can' % probe['detail'], next=probe.get('next'))
-    if server is not None:
-        state = server(ws)
-        (result.note if state['state'] in ('running', 'stopped') else result.warn)(
-            'server-' + state['state'], state['detail'], next=state.get('next'))
-    result.summary = ('The workspace needs attention.' if result.count('error') else
-                      'The workspace can be used; see the warning%s below.' % ('' if result.count('warning') == 1 else 's')
-                      if result.count('warning') else 'The workspace is ready.')
-    return result

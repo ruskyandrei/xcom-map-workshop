@@ -3,8 +3,9 @@
     mapmaker.cmd <command> ...                        in an installed editor, and in a workspace (its own launcher)
     python -B tools/mapmaking/mapmaker.py <command>   in a checkout
 
-    mapmaker init <folder> [--game <folder>]    make a workspace: a folder of the user's own where an agent works
+    mapmaker init [<folder>] [--game <folder>]  make or find a workspace: a folder of the user's own where an agent works
     mapmaker doctor                             what the workspace needs, checked
+    mapmaker open <key>                         how to open a map of the workspace again (the reopening recipe)
     mapmaker <command> --help                   each command's own help
 
 A command works in the workspace the current folder is in (or --workspace <folder>), on that workspace's own test
@@ -72,7 +73,7 @@ the_workspace = workspace.current
 # ---- the workspace's own commands ----------------------------------------------------------------------------------
 
 def run_init(args):
-    return workspace.init(args.folder, game=args.game)
+    return workspace.init(args.folder, game=args.game)      # (no folder: the default workspace)
 
 
 def run_update(args):
@@ -81,8 +82,10 @@ def run_update(args):
 
 def run_doctor(args):
     import page_runner
-    return workspace.doctor(the_workspace(args), browser=None if args.no_browser else page_runner.probe,
-                            server=workspace_server.status)
+    import workspace_doctor
+    # (its record not read first: the doctor reports a record this session can't read, and still checks the rest)
+    return workspace_doctor.doctor(workspace.located(args), browser=None if args.no_browser else page_runner.probe,
+                                   server=workspace_server.status)
 
 
 def run_server_start(args):
@@ -102,12 +105,21 @@ def run_server_stop(args):
     return workspace_server.stop(the_workspace(args), wait=args.wait)
 
 
+def run_open(args):
+    ws = the_workspace(args)
+    return workspace_server.reopening(ws, args.key, start_server=args.start)
+
+
 def add_commands(commands):
-    p = commands.leaf('init', run_init, 'Make a workspace in a new or empty folder, or bring one up to date',
+    p = commands.leaf('init', run_init, 'Make a workspace in a new or empty folder, or find one and bring it up to date',
                       description='Make <folder> a workspace: the skill and instructions for Codex and Claude Code, a launcher '
-                      '(mapmaker.cmd) and stores of its own. Run again on a workspace, it brings its managed files up to '
-                      'date and binds its launcher to this editor; a folder holding anything else is left alone.')
-    p.add_argument('folder', type=Path, help='a new or empty folder outside the editor and its projects')
+                      '(mapmaker.cmd) and stores of its own. Run on a workspace, it finds it, brings its managed files up '
+                      'to date (keeping those changed by hand, and LESSONS.md and the maps as they are) and binds its '
+                      'launcher to this editor. With no folder it makes or finds the default workspace, "%s" in your '
+                      'Documents. It never writes inside the editor\'s own folder, and a folder holding anything else is '
+                      'left alone. Its answer names the instructions and the skill to read next.' % workspace.DEFAULT_NAME)
+    p.add_argument('folder', type=Path, nargs='?', help='a new or empty folder, or a workspace, outside the editor and its '
+                   'projects (default: "%s" in Documents)' % workspace.DEFAULT_NAME)
     p.add_argument('--game', type=Path, help='the game folder to read (default: the one the editor is set to)')
     commands.group('skill', 'The skill and instructions the editor manages in a workspace')
     p = commands.leaf('update', run_update, 'Say what an update of the skill and instructions would change, or make it',
@@ -126,6 +138,15 @@ def add_commands(commands):
     commands.leaf('status', run_server_status, 'Say whether the workspace\'s test server runs, and where', group='server')
     p = commands.leaf('stop', run_server_stop, 'Stop the workspace\'s test server once its jobs have ended', group='server')
     p.add_argument('--wait', type=int, default=0, metavar='<seconds>', help='wait this long for a running build or export to end (default: don\'t)')
+    p = commands.leaf('open', run_open, 'Say how to open a map of the workspace in a browser, now or in a later session',
+                      description='The reopening recipe for a map of this workspace, a draft above all, to give the user and '
+                      'for a later session to follow: the workspace, the map\'s key, the project\'s name and id, the '
+                      'command that starts the workspace\'s test server, the address that opens the project there, and '
+                      'when to stop the server. It only reads and starts nothing, unless --start: then the test server '
+                      'is started and stays until mapmaker server stop. Neither the user\'s editor nor the game is '
+                      'touched.')
+    p.add_argument('key', help='the map\'s key')
+    p.add_argument('--start', action='store_true', help='start the workspace\'s test server now (it stays until server stop)')
 
 
 # ---- main ----------------------------------------------------------------------------------------------------------

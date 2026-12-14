@@ -7,10 +7,15 @@ anything is published. Nothing is installed in the game and nothing outside dist
 
 1. The files: XCOM-Map-Workshop-<v>.zip and -Setup.exe are there; their sizes and SHA-256s are printed.
 2. The zip read back: one folder XCOM-Map-Workshop-<v>; VERSION.txt names the version; README.md is
-   tools/release/GETTING-STARTED.md; "User Guide.html" has the version's "New in <v>" table; the launchers (CRLF), the
-   licence files, the bundled Python and the map maker with its skill are there; nothing a release must never hold (a
-   game package, a workspace's or editor's stores, the private folder: make_release.refused); every file of ours under
-   tools/ (compiled .pyc aside) equals the repository's.
+   tools/release/GETTING-STARTED.md, and AGENTS.md and CLAUDE.md are the agent's entry point (INSTALLED-AGENTS.md,
+   INSTALLED-CLAUDE.md), never the repository's developer instructions; "User Guide.html" has the version's "New in
+   <v>" table; the launchers (CRLF), the licence files, the bundled Python and the map maker with its skill are there;
+   nothing a release must never hold (a game package, a workspace's or editor's stores, the private folder:
+   make_release.refused); every file of ours under tools/ (compiled .pyc aside) equals the repository's.
+2b. The installed folder as an agent given only its path finds it (install_root_steps), with the bundled Python and
+   no development Python: the entry files name the launcher; the folder's mapmaker.cmd, run there, makes a workspace
+   at dist/smoke-<v>/agent ws é (a stand-in game folder beside it is all init reads) and finds it again; init inside
+   the installation is refused; and no file of the installation changed.
 3. The zip unpacked to dist/smoke-<v> (a short path: the bundled Python's paths pass Windows' 260 characters in the
    scratchpad) and started with its own Python, as its launcher does, on a test port (8790-8799), with scratch
    projects and builds folders, --dry-play and a scratch settings file (XCOM_MAP_WORKSHOP_SETTINGS) naming a scratch
@@ -57,7 +62,9 @@ from make_release import refused  # noqa: E402
 
 NEEDED = ('VERSION.txt', 'README.md', 'User Guide.html', 'XCOM Map Workshop.cmd', 'mapmaker.cmd', 'LICENSE.txt',
           'THIRD-PARTY-NOTICES.txt', 'python/python.exe', 'tools/viewer/viewer.py', 'tools/mapmaking/mapmaker.py',
-          'tools/mapmaking/skill/SKILL.md')
+          'tools/mapmaking/skill/SKILL.md', 'AGENTS.md', 'CLAUDE.md')
+# the installed folder's own files that are a source's bytes as they are: {name in the zip: source in tools/release}
+AS_SOURCE = {'README.md': 'GETTING-STARTED.md', 'AGENTS.md': 'INSTALLED-AGENTS.md', 'CLAUDE.md': 'INSTALLED-CLAUDE.md'}
 # the generator the map maker step runs when --generator names none: a cover block and a lamp in the middle of the
 # cleared base, laid out by a helper beside it, which it imports as a user's generator would (the release's Python
 # puts no script folder on the path; the map maker puts the generator's own)
@@ -103,8 +110,13 @@ def check_zip(zip_path, version, repo=REPO):
             text = z.read(root + 'VERSION.txt').decode('ascii', 'replace').strip()
             if text != '%s %s' % (NAME, version):
                 problems.append('VERSION.txt says %r' % text)
-        if root + 'README.md' in have and z.read(root + 'README.md') != (repo / 'tools/release/GETTING-STARTED.md').read_bytes():
-            problems.append('README.md is not tools/release/GETTING-STARTED.md')
+        for name, source in AS_SOURCE.items():
+            if root + name in have and z.read(root + name) != (repo / 'tools/release' / source).read_bytes():
+                problems.append('%s is not tools/release/%s' % (name, source))
+        # the repository's own instructions are for working on the editor: never the installed folder's (each
+        # CLAUDE.md only imports the AGENTS.md beside it)
+        if root + 'AGENTS.md' in have and (repo / 'AGENTS.md').is_file() and z.read(root + 'AGENTS.md') == (repo / 'AGENTS.md').read_bytes():
+            problems.append('AGENTS.md is the repository\'s developer instructions')
         if root + 'User Guide.html' in have and ('New in %s' % version).encode() not in z.read(root + 'User Guide.html'):
             problems.append('the user guide has no "New in %s" table' % version)
         for name in names:
@@ -202,6 +214,60 @@ def run_mapmaker(script, cwd, env, args, timeout=600):
             pass
     tail = ' | '.join((err.strip().splitlines() or out.strip().splitlines() or [''])[-3:])
     return done.returncode, answer, tail
+
+
+def snapshot(folder):
+    """Every file under `folder`, {path: (size, time)}: what a step that must write nothing there is held to."""
+    out = {}
+    for path in folder.rglob('*'):
+        if path.is_file():
+            st = path.stat()
+            out[path.relative_to(folder).as_posix()] = (st.st_size, st.st_mtime_ns)
+    return out
+
+
+def stand_in_game(folder):
+    """A folder the editor takes for a game install (its cooked and config folders, empty): all init reads of one."""
+    for sub in ('CookedPCConsole', 'Config'):
+        (folder / 'XEW' / 'XComGame' / sub).mkdir(parents=True, exist_ok=True)
+    return folder
+
+
+def install_root_steps(app, trial, env, step):
+    """An agent given only the installed folder, as its AGENTS.md leads one (the module's step 2b): the entry files
+    are there and name the launcher; the installed folder's mapmaker.cmd, run from that folder by the bundled Python,
+    makes a workspace at a path with a space and a letter outside ASCII, and finds it again; init inside the
+    installation is refused; and nothing in the installation changed. A stand-in game folder in `trial` is all init
+    needs, so this runs on a computer without the game."""
+    entry, claude = app / 'AGENTS.md', app / 'CLAUDE.md'
+    text = entry.read_text(encoding='utf-8') if entry.is_file() else ''
+    said = [w for w in ('mapmaker.cmd', 'init', 'AGENTS.md', 'SKILL.md', 'nothing inside') if w not in text]
+    imports = claude.is_file() and claude.read_text(encoding='utf-8').strip() == '@AGENTS.md'
+    step('install root: AGENTS.md, and CLAUDE.md importing it, say how to start', bool(text) and imports and not said,
+         'missing: %s' % ', '.join(said) if said else '' if imports else 'CLAUDE.md does not import AGENTS.md')
+    before = snapshot(app)
+    game = stand_in_game(trial / 'stand-in game')
+    launcher, ws = app / 'mapmaker.cmd', trial / 'agent ws é'
+
+    def init(folder):
+        code, answer, tail = run_mapmaker(launcher, app, env, ['init', folder, '--game', game, '--json'], timeout=300)
+        return code, answer or {}, (answer or {}).get('data') or {}, tail
+    code, answer, data, tail = init(ws)
+    made = (code == 0 and answer.get('status') == 'ok' and data.get('found') == 'new' and Path(data.get('instructions', '')).is_file()
+            and bool(data.get('skills')) and all(Path(p).is_file() for p in data['skills']))
+    step('install root: its mapmaker.cmd init makes a workspace at "%s"' % ws.name, made,
+         'exit %s, %s' % (code, data.get('instructions')) if made else 'exit %s; %s' % (code, answer.get('summary') or tail))
+    if made:
+        code, answer, data, tail = init(ws)
+        step('install root: init again finds the workspace', code == 0 and data.get('found') == 'workspace',
+             'exit %s, %s' % (code, data.get('found') or answer.get('summary') or tail))
+    inside = app / 'agent workspace'
+    code, answer, data, tail = init(inside)
+    step('install root: init inside the installation is refused', code == 2 and data.get('code') == 'inside-installation'
+         and not inside.exists(), 'exit %s, %s' % (code, data.get('code') or tail))
+    after = snapshot(app)
+    changed = sorted({k for k in set(before) | set(after) if before.get(k) != after.get(k)})
+    step('install root: nothing in the installation changed', not changed, ', '.join(changed[:5]))
 
 
 def mapmaker_steps(app, trial, env, game, map_id, generator, browser, step):
@@ -322,6 +388,10 @@ def main(argv=None):
     cache = args.cache or trial / 'cache'
     settings = trial / 'settings.json'
     settings.write_text(json.dumps(dict(cache=str(cache), **({'game': str(game)} if game else {}))), encoding='utf-8', newline='\n')
+    try:
+        install_root_steps(app, trial, scrubbed_env(os.environ, settings), step)
+    except Exception as e:  # noqa: BLE001 - reported as a failed step
+        step('install root', False, '%s: %s' % (type(e).__name__, str(e).splitlines()[0] if str(e) else ''))
     env = dict(os.environ, XCOM_MAP_WORKSHOP_SETTINGS=str(settings))
     if not args.cache and not args.no_browser:
         if game is None:

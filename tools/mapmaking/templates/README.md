@@ -14,7 +14,10 @@ and ask the agent for changes whenever you like; it fetches your saved project f
 - `AGENTS.md`, `CLAUDE.md`, `mapmaker.cmd` and the skill folders (`.agents`, `.claude`) are the editor's: after an
   editor upgrade run `.\mapmaker.cmd skill update` to see what would change, and again with `--apply`.
 - `LESSONS.md` and everything under `maps` are yours.
-- If the editor was moved or installed again elsewhere, run the new editor's `mapmaker.cmd init "<this folder>"`.
+- To look at a map of this folder again, a draft above all: `.\mapmaker.cmd open <key>` says how (the command that
+  starts this folder's test server, the address of the project on it, and `.\mapmaker.cmd server stop` after).
+- If the editor was moved or installed again elsewhere, run the new editor's `mapmaker.cmd init "<this folder>"`:
+  it finds this workspace and keeps what you changed.
 - An agent that runs its commands in a sandbox (Codex does) must be allowed to write in this folder and to reach
   addresses on this computer, where the workspace's test server runs: in Codex, the workspace-write sandbox with
   network access on.

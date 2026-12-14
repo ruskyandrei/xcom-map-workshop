@@ -22,6 +22,9 @@ import mapmaker  # noqa: E402
 ROOT = HERE.parent
 TEXTS = sorted(itertools.chain((ROOT / 'skill').rglob('*.md'), (ROOT / 'templates').glob('*.md'),
                                (ROOT / 'examples').rglob('*.md')))
+# the installed editor's own texts that show map maker commands: the agent's entry point at its top, and the
+# getting-started page (its README)
+INSTALLED = [ROOT.parent / 'release' / 'INSTALLED-AGENTS.md', ROOT.parent / 'release' / 'GETTING-STARTED.md']
 SHOWN = re.compile(r'`(?:\.[\\/])?mapmaker(?:\.cmd)?((?:\s[^`]*)?)`')
 NUMBERS = ('1', '2', '3')
 
@@ -80,23 +83,25 @@ class Commands(unittest.TestCase):
     def test_there_are_texts(self):
         names = {p.name for p in TEXTS}
         self.assertLessEqual({'SKILL.md', 'AGENTS.md', 'README.md', 'checklist.md', 'published-projects.md'}, names)
+        self.assertTrue(all(p.is_file() for p in INSTALLED))
+        self.assertTrue(all(shown(p.read_text(encoding='utf-8')) for p in INSTALLED))
 
     maxDiff = None
 
     def test_every_shown_command_is_one_the_parser_takes(self):
         parser = mapmaker.parser()
         wrong = []
-        for path in TEXTS:
+        for path in TEXTS + INSTALLED:
             for words in shown(path.read_text(encoding='utf-8')):
                 for word in quoted_bars(words):
                     wrong.append('%s: mapmaker %s (a | inside quotes, %s: show one command for each)'
-                                 % (path.relative_to(ROOT).as_posix(), ' '.join(words), word))
+                                 % (path.relative_to(ROOT.parent).as_posix(), ' '.join(words), word))
                 named_only = (words[-1:] == ['...'] or not any('<' in w for w in words)) and '--' not in ' '.join(words)
                 for line in spellings(words):
                     if not line or line[0] == 'WORD':       # `mapmaker <command>`
                         continue
                     if not takes(parser, line, named_only):
-                        wrong.append('%s: mapmaker %s' % (path.relative_to(ROOT).as_posix(), ' '.join(line)))
+                        wrong.append('%s: mapmaker %s' % (path.relative_to(ROOT.parent).as_posix(), ' '.join(line)))
         self.assertEqual(sorted(set(wrong)), [])
 
     def test_the_spellings_of_a_shown_line(self):

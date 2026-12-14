@@ -62,7 +62,9 @@ The editor comes with a map maker for AI coding agents (Codex, Claude Code): run
 in the editor's folder, open your agent in that folder and describe a place and a mission in a few lines. The agent
 works in that folder alone, on a test server of its own, shows pictures and a report, and saves a project into your
 editor only when you tell it to; later changes start from what you saved and keep your edits. It never starts the
-game. The getting-started page and the guide say more; from a clone the command is
+game. An agent told only where the editor is installed reads the `AGENTS.md` there (a release's own, never this
+repository's), which has it make or find the workspace outside the editor's folder and read the workspace's
+instructions. The getting-started page and the guide say more; from a clone the command is
 `python tools/mapmaking/mapmaker.py`, and the skill the agent follows is
 [tools/mapmaking/skill](tools/mapmaking/skill/SKILL.md).
 

@@ -32,7 +32,9 @@ What goes in (dist/release/XCOM-Map-Workshop-<version>/, then the zip and the in
   browser driver the map maker's headless page runs on (its own Node.js driver inside it; no browser: the page runs
   in the installed Microsoft Edge);
 - the launchers and the getting-started README (tools/release/): "XCOM Map Workshop.cmd" and mapmaker.cmd, the map
-  maker's command (both staged with CRLF line ends, whatever their source's); the licence (LICENSE) and
+  maker's command (both staged with CRLF line ends, whatever their source's); the agent's entry point, an AGENTS.md
+  and a CLAUDE.md that imports it (INSTALLED-AGENTS.md, INSTALLED-CLAUDE.md: what the folder is and how an agent
+  makes or finds a workspace outside it; never the repository's own); the licence (LICENSE) and
   THIRD-PARTY-NOTICES.txt (Python's licence, each package's licence files, those of its .dist-info and those inside
   the package itself, such as the browser driver's Node.js and bundled libraries'; three.js's, and a line for Inno
   Setup, which makes the installer);
@@ -121,11 +123,12 @@ EXAMPLES_LIST = 'EXAMPLES.txt'
 # an editor's stores, pictures of checks, the private folder
 REFUSED_SUFFIXES = ('.upk', '.umap', '.u', '.tfc', '.bnk', '.dds', '.tga', '.part')
 REFUSED_FOLDERS = ('private', '.mapmaker', 'maps', 'runs', 'cache', 'projects', 'builds', 'prefabs', 'shots', 'logs', '.git')
-# the launchers and the README, {staged name: source in tools/release}; a .cmd is staged with CRLF (template_bytes)
-TEMPLATES = {'XCOM Map Workshop.cmd': 'XCOM Map Workshop.cmd', 'mapmaker.cmd': 'mapmaker.cmd', 'README.md': 'GETTING-STARTED.md'}
-# where Playwright looks for the installed Edge (its msedge channel), to tell an Edge that is absent from one that
-# fails to start
-EDGE_PLACES = ('LOCALAPPDATA', 'ProgramFiles(x86)', 'ProgramFiles')
+# the launchers, the README and the agent's entry point, {staged name: source in tools/release}; a .cmd is staged with
+# CRLF (template_bytes). The entry point is the installed folder's own AGENTS.md and the CLAUDE.md that imports it,
+# written for an agent given only this folder; their sources are named apart so that an agent working on this
+# repository never reads them as its own, and the repository's developer AGENTS.md and CLAUDE.md never ship.
+TEMPLATES = {'XCOM Map Workshop.cmd': 'XCOM Map Workshop.cmd', 'mapmaker.cmd': 'mapmaker.cmd', 'README.md': 'GETTING-STARTED.md',
+             'AGENTS.md': 'INSTALLED-AGENTS.md', 'CLAUDE.md': 'INSTALLED-CLAUDE.md'}
 INSTALLER = HERE / 'installer.iss'
 ISCC_PLACES = ('Inno Setup 7', 'Inno Setup 6')
 
@@ -361,7 +364,7 @@ def staged_problems(stage, expected):
                 problems.append('not named by any list here: %s' % rel)
         elif rel not in top:
             problems.append('not named by any list here: %s' % rel)
-        why = refused(rel)
+        why = refused(rel) or developer_instructions(rel, path)
         if why:
             problems.append('%s: %s' % (rel, why))
     return problems
@@ -375,6 +378,33 @@ def template_bytes(path):
         data.decode('ascii')
         data = data.replace(b'\r\n', b'\n').replace(b'\n', b'\r\n')
     return data
+
+
+def stage_templates(stage):
+    """The launchers, the README and the agent's entry point (TEMPLATES) written at the stage's top."""
+    for dst, src in TEMPLATES.items():
+        (stage / dst).parent.mkdir(parents=True, exist_ok=True)
+        (stage / dst).write_bytes(template_bytes(HERE / src))
+
+
+# the instructions files agents read by name: one ships at the top (the entry point, TEMPLATES) and the workspace's
+# starter texts ship as data; any other, the repository's own above all, is for working on the editor and never ships
+INSTRUCTION_NAMES = ('agents.md', 'claude.md')
+INSTRUCTIONS_DATA = 'tools/mapmaking/templates/'
+
+
+def developer_instructions(rel, path):
+    """Why the staged file `rel` is instructions that must not ship, or None: an AGENTS.md or CLAUDE.md anywhere but
+    the top (where it must be the entry point's own bytes) and the workspace's templates."""
+    if Path(rel).name.lower() not in INSTRUCTION_NAMES or rel.startswith(INSTRUCTIONS_DATA):
+        return None
+    if '/' not in rel:
+        source = next((HERE / src for dst, src in TEMPLATES.items() if dst.lower() == rel.lower()), None)
+        if source is not None and path.read_bytes() == template_bytes(source):
+            return None
+        return 'not the installed entry point (%s): the repository\'s own instructions are for working on the editor' % (
+            source.name if source else 'none is named')
+    return 'instructions for working on the editor, which never ship'
 
 
 def page_files():
@@ -447,23 +477,22 @@ def staged_env(base=None):
 
 
 def edge_installed(env=None):
-    """The installed Microsoft Edge where Playwright's msedge channel looks for it, or None."""
-    env = os.environ if env is None else env
-    for var in EDGE_PLACES:
-        if env.get(var):
-            path = Path(env[var]) / 'Microsoft' / 'Edge' / 'Application' / 'msedge.exe'
-            if path.is_file(): return path
-    return None
+    """The installed Microsoft Edge where Playwright's msedge channel looks for it, or None: the map maker's own
+    answer (page_runner.installed_edge), which its doctor gives too."""
+    if str(TOOLS / 'mapmaking') not in sys.path:
+        sys.path.insert(0, str(TOOLS / 'mapmaking'))
+    import page_runner
+    return page_runner.installed_edge(env)
 
 
 def browser_verdict(probe, edge):
     """(stop, words) for the staged browser probe's answer (page_runner.probe's dict) on a computer whose Edge is
-    `edge` (a path, or None): a driver that is missing stops the release; an Edge that is installed and fails, or gives
-    no WebGL2, stops it too, since the release is then not proved; an Edge that is absent is a note, the map maker's
-    other commands needing no browser."""
+    `edge` (a path, or None): a driver that is missing or does not start stops the release; an Edge that is installed
+    and fails, or gives no WebGL2, stops it too, since the release is then not proved; an Edge that is absent is a
+    note, the map maker's other commands needing no browser."""
     if probe.get('ok'):
         return False, 'the browser driver starts the installed Edge headless with WebGL2 (%s)' % probe.get('detail')
-    if probe.get('code') == 'no-driver':
+    if probe.get('code') in ('no-driver', 'driver-failed'):
         return True, 'the staged Python has no working browser driver: %s' % probe.get('detail')
     if edge is None:
         return False, ('note: Microsoft Edge is not installed on this computer, so the browser commands (new, generate '
@@ -552,9 +581,7 @@ def main(argv=None):
     pythondir = python(stage, REPO / 'dist' / '.downloads')
     print('packages: %s' % ', '.join(info.name[:-len('.dist-info')].replace('-', ' ', 1)
                                      for info in sorted((pythondir / 'Lib' / 'site-packages').glob('*.dist-info'))))
-    for dst, src in TEMPLATES.items():
-        (stage / dst).parent.mkdir(parents=True, exist_ok=True)
-        (stage / dst).write_bytes(template_bytes(HERE / src))
+    stage_templates(stage)
     (stage / guide.KIT_NAME).write_bytes(guide.inline(version=VERSION))
     shutil.copyfile(REPO / 'LICENSE', stage / 'LICENSE.txt')
     notices(stage, pythondir)

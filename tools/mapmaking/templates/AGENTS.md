@@ -5,7 +5,10 @@ prefab here: `.agents/skills/map-making/SKILL.md` (Codex) or `.claude/skills/map
 same text. Read it before the first command.
 
 - Run the map maker from this folder: `.\mapmaker.cmd <command>` (PowerShell) or `./mapmaker.cmd <command>` (bash).
-  `.\mapmaker.cmd --help` lists the commands and `.\mapmaker.cmd doctor` checks what they need.
+  `.\mapmaker.cmd --help` lists the commands and `.\mapmaker.cmd doctor` checks what they need. Where the doctor
+  says a sandbox may be the cause, check this session's permissions before reinstalling anything.
+- A draft you stop at, unpublished, ends with how to open it again: `.\mapmaker.cmd open <key>` says it (the
+  workspace, the project, the server to start, the address, when to stop it). Give that to the user.
 - Everything is tried in this workspace's own stores and on its own test server. Nothing here reaches the user's
   editor, projects or game.
 - Only `fetch`, `publish`, `put` and `prefab import` talk to the user's editor, and they write only with `--apply`,

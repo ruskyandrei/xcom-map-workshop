@@ -210,8 +210,10 @@ An AI coding agent (Codex, Claude Code) can make a map for you from a few lines 
 own tools. It works in a folder of its own, a workspace, and shows you pictures and a report. It saves a project into
 your editor only when you tell it to.
 
-1. Make a workspace: in the editor's folder run `mapmaker.cmd init "<a new folder>"`. The folder gets the
-   instructions the agent reads, the `map-making` skill and a `mapmaker.cmd` of its own.
+1. Make a workspace: in the editor's folder run `mapmaker.cmd init "<a new folder>"`, or `mapmaker.cmd init` alone
+   for the default one, `XCOM map workspace` in your Documents. The folder gets the instructions the agent reads,
+   the `map-making` skill and a `mapmaker.cmd` of its own. Run on a workspace, the same command finds it and brings
+   it up to date.
 2. Open your agent in that folder and describe the place and the mission, for example:
 
    > Make a small freight yard at dusk with a workshop and a loading apron.
@@ -224,13 +226,29 @@ your editor only when you tell it to.
    as any project. For a later change, ask the agent again: it reads your saved project first and changes only what
    you asked for, keeping your edits. If you saved in between, it stops and reads again.
 
+**Starting from the editor's folder alone.** The editor's folder has an `AGENTS.md` (and a `CLAUDE.md` that points
+to it) for an agent that is only told where the editor is: it says to make or find the workspace with
+`mapmaker.cmd init`, never inside the editor's folder, and to read the workspace's instructions and skill. An agent
+opened in the editor's folder may read it by itself. One opened anywhere else may not, so start it with this,
+putting in your editor's folder and your map:
+
+> Read AGENTS.md in my XCOM Map Workshop folder, `<the editor's folder>`, and follow it to make or find my map
+> workspace. Then make me a map: a small freight yard at dusk with a workshop and a loading apron.
+
+**Looking at a draft again later.** The report of a map not yet saved to your editor ends with how to open it again;
+`mapmaker.cmd open <key>` in the workspace says it at any time: the command that starts the workspace's test server,
+the address of the project there, and `mapmaker.cmd server stop` for when you are done looking.
+
 What to know:
 
 - **What it can't do.** It doesn't start the game: you play the map and say what you saw. A check in the workspace
   is not a check in the game, and its report says which checks ran.
 - **An agent that runs its commands in a sandbox** (Codex does) must be allowed to write in the workspace's folder
   and to reach addresses on this computer: the commands talk to the test server the workspace starts here. In
-  Codex that is the workspace-write sandbox with network access on. Nothing is fetched from the internet.
+  Codex that is the workspace-write sandbox with network access on. Nothing is fetched from the internet. When
+  `mapmaker.cmd doctor` can't tell whether a failure is the sandbox's (Edge not starting, this computer's address
+  blocked, workspace files another session wrote that this one can't read), it says what it saw and to check the
+  agent's permissions before reinstalling anything.
 - **A generator is a Python script** the agent writes and the map maker runs on your computer, as any script you
   run. It lives in the workspace (`maps/<name>/generator.py`), where you can read it.
 - **Pictures and the steps the editor's page does** (clearing a map, pasting a prefab) need Microsoft Edge.
