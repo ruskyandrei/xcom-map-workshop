@@ -67,8 +67,10 @@ KINDS = {
     'text': 'text',
     'ref': 'a name (a letter, then letters, digits and _ . -), which later changes target as ref:<name>',
     'object': 'a record',
-    'list': 'a list',
+    'list': 'a list of one or more',
     'tile': '[i, j] or [i, j, level]: a tile of the map\'s grid, fractions kept',
+    'pair': '[a, b]: two numbers',
+    'array': 'a list (it may be empty)',
 }
 
 TARGET_FIELD = ('target', 'target', 'what the change acts on')
@@ -144,6 +146,77 @@ OPERATIONS = {
                             'breaks together, so the block goes when they break.',
                             [('block', 'target', 'the cover block'), ('pieces', 'targets', 'the breakable pieces')],
                             required=('block', 'pieces')),
+    'light': Operation('7b', 'Add a light made from the editor\'s recipe (point or spot), its values the recipe\'s but those given, '
+                       'held to the compiler\'s ranges. A spot points down unless `pitch` and `deg` turn it.',
+                       [('ref', 'ref', 'a name for the light'), ('kind', 'text', 'point (the default) or spot'),
+                        ('at', 'xyz', 'its place'), ('color', 'list', '[r, g, b], 0 to 255'),
+                        ('brightness', 'number', '0 to 100'), ('radius', 'number', '1 to 16384'),
+                        ('falloffExponent', 'number', '0.1 to 64'), ('innerConeAngle', 'number', 'a spot\'s, 0 to 89'),
+                        ('outerConeAngle', 'number', 'a spot\'s, 0 to 89.99'), ('enabled', 'bool', 'on (default true)'),
+                        ('pitch', 'degrees', 'a spot\'s tilt (-90: straight down)'), ('deg', 'degrees', 'a spot\'s turn')],
+                       required=('at',)),
+    'values': Operation('7b', 'Set a light\'s values (color, brightness, radius, falloffExponent, cone angles, enabled), an '
+                        'effect\'s (scale, startsOn, parameters, follow) or a sound\'s (radiusMin, radiusMax, volume, pitch, '
+                        'startsOn), the project\'s or the map\'s own; null takes a value back to its own. A map\'s light the '
+                        'editor shows as view only (the sun, a baked area light, one Kismet names) is refused with why.',
+                        [TARGET_FIELD, ('values', 'object', '{name: value or null}'), WAS], required=('target', 'values')),
+    'effect': Operation('7b', 'Add a copy of a map\'s effect, ambient sound or lens flare (the map prepared here), as the '
+                        'editor copies one.',
+                        [('ref', 'ref', 'a name for the copy'), ('from', 'text', '<map>:<actor> (Emitter_77, AmbientSound_3)'),
+                         ('at', 'xyz', 'its place'), ('deg', 'degrees', 'its turn'), ('scale', 'number', 'an effect\'s size')],
+                        required=('from', 'at')),
+    'wall': Operation('7b', 'Add a wall made from numbers in a wall look (mapmaker looks wall), drawn from `at` toward `deg` '
+                      'for `length`, as a generator\'s d.wall makes it.',
+                      [('ref', 'ref', 'a name for the wall'), ('look', 'text', 'the look\'s name or words'),
+                       ('at', 'xyz', 'its start'), ('deg', 'degrees', 'the way it runs'), ('length', 'number', 'how long'),
+                       ('height', 'number', 'its top (default 256)'), ('thick', 'number', 'to each side of its line (default 8)'),
+                       ('bottom', 'number', 'its bottom about `at` (default -16)'),
+                       ('openings', 'array', '[{x0, x1, z0, z1}] along it'), ('sides', 'object', 'what each face shows')],
+                      required=('look', 'at', 'length')),
+    'slab': Operation('7b', 'Add a floor or roof made from numbers in a slab look, `size` from its corner `at`.',
+                      [('ref', 'ref', 'a name for the slab'), ('look', 'text', 'the look\'s name or words'),
+                       ('at', 'xyz', 'its corner'), ('size', 'pair', '[sx, sy]'), ('holes', 'array', '[{x0, x1, y0, y1}]'),
+                       ('z0', 'number', 'its plate\'s bottom about `at` (default -2)'), ('z1', 'number', 'its top (default 2)')],
+                      required=('look', 'at', 'size')),
+    'ground': Operation('7b', 'Add ground made from numbers in a ground look, `size` from its corner `at`.',
+                        [('ref', 'ref', 'a name for it'), ('look', 'text', 'the look\'s name or words'),
+                         ('shape', 'text', 'patch (the default), block, ramp or rock'), ('at', 'xyz', 'its corner'),
+                         ('size', 'pair', '[sx, sy]'), ('deg', 'degrees', 'its turn'), ('z0', 'number', 'default -5'),
+                         ('z1', 'number', 'default 3')],
+                        required=('look', 'at', 'size')),
+    'shell': Operation('7b', 'Add a made shape (the shape tools\' numbers) cloned from a plain piece, checked by the '
+                       'compiler\'s own rule.',
+                       [('ref', 'ref', 'a name for it'), ('donor', 'text', 'the plain piece: a library name or <map>:<actor>'),
+                        ('shell', 'object', 'its numbers'), ('at', 'xyz', 'its frame\'s place'), ('deg', 'degrees', 'its turn')],
+                       required=('donor', 'shell', 'at')),
+    'made': Operation('7b', 'Set numbers of a made wall, floor or ground in the free form (x0..z1, tall, openings, holes, '
+                      'sides, mapping, shape, look, points); null takes one out. Held to the compiler\'s free form.',
+                      [TARGET_FIELD, ('set', 'object', '{number: value or null}'), WAS], required=('target', 'set')),
+    'opening': Operation('7b', 'Move an opening of a made wall along it and up (or a hole of a made floor across), or set '
+                         'its edges; the list\'s snap steps a move.',
+                         [TARGET_FIELD, ('index', 'number', 'which opening, from 0'), ('by', 'pair', '[along, up] (a hole: [x, y])'),
+                          ('to', 'object', '{x0, x1, z0, z1} (a hole: {x0, x1, y0, y1})'), WAS],
+                         required=('target', 'index'), one_of=[('by', 'to')]),
+    'building': Operation('7b', 'Add a building the Build makes from nothing: its floors, each a list of boxes [x0, y0, z0, x1, '
+                          'y1, z1] in game units, floor 0 first.',
+                          [('ref', 'ref', 'a name for it'), ('name', 'text', 'its name'), ('kind', 'text', 'building or ufo'),
+                           ('floors', 'list', '[[box, ...], ...]'), ('cursorFloors', 'bool', 'its floors are the cursor\'s')],
+                          required=('floors',)),
+    'floors': Operation('7b', 'Set a building\'s floor boxes: its floors, each a list of boxes, floor 0 first.',
+                        [TARGET_FIELD, ('floors', 'list', '[[box, ...], ...]'), WAS], required=('target', 'floors')),
+    'merge-buildings': Operation('7b', 'Make two of the project\'s buildings one: each floor of `keep` takes the boxes of the '
+                                 'same floor of `fold`.',
+                                 [('keep', 'target', 'the building kept'), ('fold', 'target', 'the building folded into it'),
+                                  ('name', 'text', 'the merged building\'s name')], required=('keep', 'fold')),
+    'paste': Operation('7b', 'Paste a prefab of the workspace\'s library as the editor pastes it: the page pastes it into a '
+                       'disposable copy of the candidate, and what it made (pieces, links, buildings, the prefab\'s group) '
+                       'is taken in only when every piece was placed. `at` is where the prefab\'s own corner goes; with '
+                       '`corner` (default) and whole quarter turns, the turned footprint\'s low corner.',
+                       [('ref', 'ref', 'a name for what the paste made (its group)'), ('prefab', 'text', 'the prefab\'s name or id'),
+                        ('at', 'xyz', 'where its corner goes'), ('tile', 'tile', 'the tile its corner goes on'),
+                        ('z', 'number', 'with tile: the height of the ground there'), ('deg', 'degrees', 'its turn'),
+                        ('corner', 'bool', 'turned about its footprint\'s corner (default true)')],
+                       required=('prefab',), one_of=[('at', 'tile')]),
 }
 
 
@@ -232,7 +305,13 @@ def check_field(where, kind, value):
             _refuse(where, 'a record ({...})')
     elif kind == 'list':
         if not isinstance(value, list) or not value:
-            _refuse(where, 'a list of one or more records')
+            _refuse(where, 'a list of one or more items')
+    elif kind == 'pair':
+        if not (isinstance(value, list) and len(value) == 2 and all(_number(v) for v in value)):
+            _refuse(where, '[a, b]: two finite numbers')
+    elif kind == 'array':
+        if not isinstance(value, list):
+            _refuse(where, 'a list')
     elif kind == 'tile':
         if not (isinstance(value, list) and len(value) in (2, 3) and all(_number(v) for v in value)):
             _refuse(where, KINDS['tile'])

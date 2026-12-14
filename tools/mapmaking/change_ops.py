@@ -29,6 +29,7 @@ from compiler_tables import valid_size  # noqa: E402
 import piece_flags  # noqa: E402
 
 import change_lists
+from change_things import ThingChanges
 from command_results import UNAVAILABLE, Stop
 import map_doc
 import patch_ops
@@ -71,7 +72,7 @@ def stepped(value, step):
     return math.floor(value / step + 0.5) * step + 0 if step else value
 
 
-class Edit:
+class Edit(ThingChanges):
     """A change list made on a candidate: `doc` (the candidate), `done` (what each change did, in words), `warnings`,
     `snapped` (each value a snap step changed), `refs` ({ref: the target it names now}) and `made` (the targets the
     list made). `scene`: the base map's export (game_scene.Scene, or None); `sources()`: a piece_sources.Sources for the
@@ -485,14 +486,15 @@ class Edit:
             self.say('group:%s %d members -> %s' % (gid, was, now if now is not None else 'ended'))
 
     # ---- add --------------------------------------------------------------------------------------------------------------
-    def editing_doc(self):
+    def editing_doc(self, sources=True):
+        """The generator's document helpers on the candidate; `sources`: the change resolves a piece or a look."""
         if self.scene is None:
             raise PatchError('adding a piece places it on the base map\'s grid: the map %s is not prepared in this workspace'
                              % (self.doc.get('source') or {}).get('map'), 'no-export')
-        sources = self.sources_of() if self.sources_of else None
-        if sources is None:
+        found = self.sources_of() if sources and self.sources_of else None
+        if sources and found is None:
             raise PatchError('adding a piece resolves it: no server is at hand', 'no-server')
-        return EditDoc(self, sources)
+        return EditDoc(self, found)
 
     def op_add(self, c):
         made = self.add(c)

@@ -38,9 +38,14 @@ def scene_data():
     car = (tile_x(8), ORIGIN[1] + 96 * 14 + 48, z)
     data['objects'].append(sf.placed('XComDestructibleActor_90', '15', 'XComDestructibleActor', car, yaw=16384, partner=P + 'XComFracLevelActor_91'))
     data['objects'].append(sf.placed('XComFracLevelActor_91', '16', 'XComFracLevelActor', (car[0], car[1], z + 40), yaw=16384))
-    data['lights'] = [dict(actor=P + 'PointLight_3', kind='point', location=[tile_x(5), FENCE_Y + 200, z + 300], rotation=[0, 0, 0],
-                           color=[1, 1, 1, 1], brightness=1.0, radius=512)]
+    # (a light the editor may change, baked into the map; and one made by the bake for a glowing surface, view only)
+    data['lights'] = [dict(actor=P + 'PointLight_3', kind='point', layer='base', role='area', location=[tile_x(5), FENCE_Y + 200, z + 300],
+                           rotation=[0, 0, 0], color=[1, 1, 1, 1], brightness=1.0, radius=512),
+                      dict(actor=P + 'PointLight_5', id='light-5', kind='point', layer='base', role='static', location=[tile_x(7), FENCE_Y + 200, z + 280],
+                           rotation=[0, 0, 0], color=[1, 0.8, 0.6, 1], brightness=2.0, radius=640, falloffExponent=2.0, enabled=True,
+                           lightmapGuid='00000000-0000-0000-0000-000000000005', bakedInto=['Lightmap_1'])]
     data['effects'] = [dict(actor=P + 'Emitter_4', location=[tile_x(9), FENCE_Y + 400, z], rotation=[0, 0, 0], system='FX.Fire.FireSmall')]
+    data['sounds'] = [dict(actor=P + 'AmbientSound_6', location=[tile_x(9), FENCE_Y + 500, z + 64], rotation=[0, 0, 0], cue='Amb.Wind')]
     data['spawns'] = [dict(actor=P + 'XComAlienPod_0', kind='pod', location=list(SPAWN), rotation=[0, 0, 0]),
                       dict(actor=P + 'XComAlienPod_1', kind='pod', location=[SPAWN[0] + 96 * 4, SPAWN[1], SPAWN[2]], rotation=[0, 16384, 0])]
     data['missions'] = [dict(type='Abduction', label='Abduction'), dict(type='TerrorSite', label='Terror')]
@@ -53,6 +58,10 @@ def library():
     lib.entries.append(sf.entry('gate', 'FenceGate', MAP, 'XComDestructibleActor_80', 1, mesh='FenceGate'))
     lib.records[(MAP, 'XComDestructibleActor_80')] = [sf.part('XComDestructibleActor_80', (tile_x(12), ORIGIN[1] + 96 * 25 + 48, ORIGIN[2]))]
     lib.boxes['XComDestructibleActor_80'] = [-48, 48, -6, 6, 0, 120]
+    # (looks name their meshes by path, as the catalogue does and the compiler's free form asks)
+    for kind in ('walls', 'slabs', 'ground'):
+        for look in lib.looks[kind]:
+            look['mesh'] = 'Looks.Meshes.' + look['mesh']
     return lib
 
 
@@ -75,7 +84,7 @@ def project_document(project_id, name='Depot'):
     block = dict(id='00000000-0000-4000-8000-000000000003', actor=P + 'CoverBlock_copy3', template=dict(kind='cover', version=2),
                  cover=dict(type='low', size=[192, 16], heights=[-12, 84]), location=[tile_x(3) - 48, FENCE_Y - 8, z], rotation=[0, 0, 0])
     wall = crate(4, [tile_x(14) - 48, ORIGIN[1] + 96 * 4, z], generated=dict(kind='fracWall', version=5, wall=dict(
-        x0=0, x1=384, y0=-8, y1=8, z0=-16, z1=256, free=1, tall='repeat', seed=100005, look=dict(mesh='BrickWall256', measure=1),
+        x0=0, x1=384, y0=-8, y1=8, z0=-16, z1=256, free=1, tall='repeat', seed=100005, look=dict(mesh='Looks.Meshes.BrickWall256', measure=1),
         openings=[dict(x0=96, x1=192, z0=0, z1=200)])))
     wall['actor'] = P + 'XComLevelActor_31_copy4'
     wall['from'] = dict(package=MAP, level='base', actor=P + 'XComLevelActor_31')
@@ -156,3 +165,108 @@ def override_of(document, short):
 def unrelated(document, keys):
     """The serialised text of each top-level key of a document but `keys`: what must be byte for byte as it was."""
     return {k: json.dumps(v, indent=1, ensure_ascii=False) for k, v in document.items() if k not in set(keys) | {'revision', 'savedAt'}}
+
+
+# ---- prefabs pasted by a page --------------------------------------------------------------------------------------
+
+SHELL = {'skins': [{'look': {'mesh': 'Looks.Meshes.BrickWall256', 'material': 'Bricks.Warehouse'}, 'map': {'mode': 'run'}}],
+         'parts': [{'kind': 'plate', 'outline': [[0, 0], [96, 0], [96, 96], [0, 96]], 'z0': 0, 'z1': 8, 'skin': 0}], 'role': 'structure'}
+
+
+def prefab(ws, name='Loading Dock'):
+    """A prefab of the workspace's library: two crates, a made wall in a look of its own, and a building of one floor
+    (its cutaway). Gives the saved prefab."""
+    import prefabs
+    import prefab_fixtures as pfx
+    document = pfx.prefab_document(name=name)
+    wall = crate(9, [0, 144, 0], generated=dict(kind='fracWall', version=5, wall=dict(
+        x0=0, x1=288, y0=-8, y1=8, z0=-16, z1=200, free=1, tall='repeat', seed=100009, look=dict(mesh='Looks.Meshes.BrickWall256B', measure=1))))
+    wall['actor'] = P + 'XComLevelActor_31_copy9'
+    wall['from'] = dict(package=MAP, level='base', actor=P + 'XComLevelActor_31')
+    wall['components'] = [P + 'XComLevelActor_31.StaticMeshComponent_0']
+    wall.pop('id')
+    document['pieces'] = [p for p in document['pieces'] if 'template' not in p] + [wall]
+    document['donors'].append(dict(package=MAP, sha256=SHA))
+    store = prefabs.PrefabStore(ws.prefabs)
+    store.save(document['id'], document, 0)
+    return store.load(document['id'])
+
+
+def serve_pastes(stand, ws, project_id, operations, count=2):
+    """The routes a paste on a disposable copy asks: the library's prefabs, a map name for the copy (a new one each
+    time), and the copies' project routes (by the ids project_edits.scratch_id gives each operation's pastes)."""
+    import prefabs
+    import project_edits
+    store = prefabs.PrefabStore(ws.prefabs)
+    stand.editor.routes[('GET', '/prefabs.json')] = lambda body: dict(folder=str(ws.prefabs), prefabs=store.list())
+    for p in store.list():
+        stand.editor.routes[('GET', '/prefabs/%s/prefab.json' % p['id'])] = lambda body, pid=p['id']: store.load(pid)
+    offered = iter(range(1, 1000))
+
+    def names(body):
+        n = next(offered)
+        return dict(output=dict(shipAs='Scratch%d' % n, patch='Scratch%d_patch' % n), conflicts=[])
+    stand.editor.routes[('POST', '/projects/output-names')] = names
+    for operation in operations:
+        for n in range(1, count + 1):
+            stand.projects.serve(project_edits.scratch_id(project_id, operation, n))
+
+
+class PastingPage:
+    """A page_runner.PageSession stand-in whose paste is the editor's in what it saves (prefab_fixtures.PastingPage's
+    rule, the prefab's corner at the target): each piece copied to the target plus its place in the prefab, named
+    <its source>_copy<n> from the project's counter, its made numbers and links kept, its buildings anew and one group
+    of them all marked with the prefab, saved through the projects store. `left` pieces of a prefab are not placed."""
+
+    def __init__(self, ws, left=0):
+        import projects
+        import prefabs
+        self.projects, self.prefabs, self.left = projects.ProjectStore(ws.projects), prefabs.PrefabStore(ws.prefabs), left
+        self.opened = []
+
+    def __call__(self, client):
+        self.client = client
+        return self
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        return False
+
+    def open(self, map_id, project=None, prefab=None, mission=None, timeout=None):
+        self.opened.append(dict(map=map_id, project=project))
+        self.project = project
+
+    def run(self, body, arg=None):
+        if body.strip().startswith('return viewer.data.tileGrid.origin'):
+            return list(ORIGIN)
+        pastes, _ = arg
+        doc = self.projects.load(self.project)
+        out = []
+        for p in pastes:
+            prefab = self.prefabs.load(p['prefab'])
+            pieces = prefab['pieces'][:len(prefab['pieces']) - self.left]
+            serial, names, members, actors = doc.get('nextSerial', 0), {}, [], []
+            for piece in pieces:
+                serial += 1
+                names[piece['actor']] = '%s_copy%d' % ((piece.get('from') or {}).get('actor') or piece['actor'].rsplit('_copy', 1)[0], serial)
+            for piece in pieces:
+                record = dict(copy.deepcopy(piece), id=str(uuid.uuid4()), actor=names[piece['actor']],
+                              location=[p['target'][k] + piece['location'][k] for k in range(3)])
+                if record.get('partner'): record['partner'] = names.get(record['partner'])
+                doc['added'].append(record)
+                actors.append(record['actor'])
+                members.append(dict(added=record['actor']))
+            for b in prefab.get('buildings') or []:
+                bid = str(uuid.uuid4())
+                doc.setdefault('buildings', []).append(dict(id=bid, name=b.get('name'), kind=b.get('kind', 'building'), floors=[
+                    dict(boxes=[[v + p['target'][k % 3] for k, v in enumerate(box)] for box in f['boxes']]) for f in b['floors']]))
+                members.append(dict(building=bid))
+            doc['groups'].append(dict(id=str(uuid.uuid4()), locked=True, breakTogether=False,
+                                      prefab=dict(id=prefab['id'], name=prefab['name'], revision=prefab['revision']), members=members))
+            doc['nextSerial'] = serial
+            out.append(dict(prefab=prefab['name'], id=prefab['id'], pasted=len(actors), of=len(prefab['pieces']),
+                            buildings=len(prefab.get('buildings') or []), groups=1, actors=actors, offset=[0, 0]))
+        saved = self.projects.save(self.project, {k: v for k, v in doc.items() if k not in ('revision', 'savedAt', 'file')}, doc['revision'])
+        return dict(out=out, revision=saved['revision'])

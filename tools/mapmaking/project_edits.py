@@ -27,6 +27,7 @@ its bytes) and the whole diff (diff.json).
 import copy
 import json
 from pathlib import Path
+import uuid
 
 import paths
 paths.use('viewer', 'editor')
@@ -348,7 +349,8 @@ def apply(ws, folder, owner, ledger, changes, document, data, digest, scene, why
         if not kept_sources:
             kept_sources.append(piece_sources.Sources(folder.sources_file, client))
         return kept_sources[0]
-    edit = change_ops.Edit(document, changes, scene, sources=sources, scenes=prepared(ws))
+    edit = change_ops.Edit(document, changes, scene, sources=sources, scenes=prepared(ws),
+                           paste=scratch_paste(ws, client, folder, changes))
     try:
         edit.run()
     except patch_ops.PatchError as error:
@@ -390,6 +392,66 @@ def apply(ws, folder, owner, ledger, changes, document, data, digest, scene, why
     if kept_sources:
         kept_sources[0].save()
     return finish(ws, folder, ledger, run, changes, document, candidate, found, edit.refs, edit.made, owner, result)
+
+
+def scratch_id(project_id, operation, n):
+    """The id of the disposable copy the n-th paste of an operation is made on: the same for a retry, so one an
+    interrupted apply left is found and taken away."""
+    return str(uuid.uuid5(change_ops.NAMESPACE, '%s:%s:scratch:%d' % (project_id, operation, n)))
+
+
+def drop_scratch(ws, project_id):
+    """A disposable copy taken out of the workspace's projects folder: its file and what the store keeps of it."""
+    import shutil
+    from projects import ProjectStore
+    store = ProjectStore(ws.projects)
+    try:
+        store.path(project_id).unlink(missing_ok=True)
+    except ProjectError:
+        pass
+    shutil.rmtree(store.state(project_id), ignore_errors=True)
+
+
+def page_session(client):
+    """The editor's page on the workspace's server (a headless browser), for a paste."""
+    import page_runner
+    return page_runner.PageSession(client)
+
+
+def scratch_paste(ws, client, folder, changes):
+    """paste(candidate, asked): the prefab `asked` names ({prefab, target, deg, corner, tag}) pasted by the editor's own
+    page into a disposable copy of the candidate on the workspace's server (its own id, a name and map names of its
+    own, no picture), read back, and the copy taken away whatever happened. Gives {done (the page's answer), document
+    (the copy after the paste), prefab {id, name, revision, pieces, buildings}}."""
+    count = [0]
+
+    def paste(candidate, asked):
+        import page_steps
+        import prefab_commands
+        import prefab_doc
+        entry = prefab_commands.find_prefab(prefab_doc.library(client), asked['prefab'])
+        prefab = client.get(prefab_doc.prefab_path(entry['id']))
+        count[0] += 1
+        copy_id = scratch_id(candidate['id'], changes.operation, count[0])
+        map_id = (candidate.get('source') or {}).get('map')
+        name = ('%s (scratch %s %d)' % (candidate.get('name'), changes.operation, count[0]))[:120]
+        drop_scratch(ws, copy_id)
+        offer = client.post('/projects/output-names', dict(name=name, map=map_id, target=None))
+        if offer.get('conflicts') or not offer.get('output'):
+            raise Stop(CONFLICT, 'the workspace\'s server has no map name for the disposable copy %r' % name, code='names')
+        body = {k: copy.deepcopy(v) for k, v in candidate.items() if k not in SAVED_KEYS + ('picture', 'created')}
+        body.update(id=copy_id, name=name, output=offer['output'])
+        try:
+            client.save_project(copy_id, body, 0)
+            with page_session(client) as page:
+                done, = page_steps.paste_prefabs(page, map_id, copy_id, [dict(prefab=entry['id'], target=asked['target'], deg=asked['deg'],
+                                                                              corner=asked['corner'], tag=asked['tag'])])
+            after = client.project(copy_id)
+        finally:
+            drop_scratch(ws, copy_id)
+        return dict(done=done, document=after, prefab=dict(id=entry['id'], name=entry.get('name'), revision=prefab.get('revision'),
+                                                           pieces=len(prefab.get('pieces') or []), buildings=len(prefab.get('buildings') or [])))
+    return paste
 
 
 def finish(ws, folder, ledger, run, changes, document, candidate, found, refs, made, owner, result):
@@ -555,7 +617,9 @@ def add_commands(commands):
                           'since is a conflict. Its operation\'s name makes it safe to give again: a list applied already '
                           'answers what it did, a list cut short is finished or applied once, and the name given with other '
                           'contents is a conflict. The copy before, the list, the saved file and the whole diff are kept in a new '
-                          'run. Nothing reaches the user\'s editor.\n\n' + change_lists.help_text()))
+                          'run. A paste is the page\'s: it is made on a disposable copy of the project on the same server (a '
+                          'headless browser), which is taken away after. Nothing reaches the user\'s editor.\n\n'
+                          + change_lists.help_text()))
     p.add_argument('key', help='the map\'s key')
     p.add_argument('changes', help='the change list, a JSON file')
 

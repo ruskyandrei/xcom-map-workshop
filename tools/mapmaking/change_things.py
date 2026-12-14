@@ -1,0 +1,393 @@
+"""The change list's operations on lights, effects and sounds, pieces made from numbers, buildings and pasted prefabs
+(a mixin of change_ops.Edit). New records are made by the generator's own document helpers (map_doc.Doc, through
+change_ops.EditDoc) and held to the compiler's own rules where it has one (light_edits' values, ranges and verdicts,
+made_edits' free form, building_edits' shape), so an edit and a creation obey the same rules.
+
+A prefab is pasted by the editor's page, which computes what a paste makes (its pieces' names and links, its groups,
+its buildings): the Edit's `paste_of` (project_edits.scratch_paste) has the page paste it into a disposable copy of the
+candidate and gives back the copy after the paste, and what it added is checked (every piece placed, the prefab's
+buildings and group there, nothing else changed) before it is taken into the candidate.
+"""
+import copy
+import math
+
+import paths
+paths.use('editor', 'viewer')
+from building_edits import BUILDING_SHAPE, building_well_formed  # noqa: E402
+from light_edits import CONE_KEYS, LIGHT_KEYS, LIGHT_RECIPES, RECIPE_ACTOR, RECIPE_ROTATION, light_rule, light_value_problem, light_values  # noqa: E402
+import made_edits  # noqa: E402
+
+from command_results import UNAVAILABLE, Stop
+from patch_ops import LEVEL as PL, PatchError, member_key, short
+
+# An effect's and a sound's values (the page's project.js EFFECT_VALUE_KEYS; follow is none or auto)
+EFFECT_VALUE_KEYS = {'effect': ('scale', 'startsOn', 'parameters', 'follow'),
+                     'sound': ('radiusMin', 'radiusMax', 'volume', 'pitch', 'startsOn')}
+MADE_KINDS = {'fracWall': 'wall', 'fracSlab': 'slab', 'ground': 'ground'}
+MADE_NUMBERS = ('x0', 'x1', 'y0', 'y1', 'z0', 'z1', 'tall', 'openings', 'holes', 'sides', 'mapping', 'shape', 'look', 'points', 'seed')
+TURN = 65536
+
+
+def finite(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+
+def light_problem(values, kind):
+    """Why light values are not ones an edit may write, or None: the compiler's keys, value rules and ranges (a value
+    out of range is refused here, where the Build would clamp it), cones a spot's only and the inner one inside the
+    outer (the page's storableCone)."""
+    for key in sorted(values):
+        if key not in LIGHT_KEYS:
+            return '%s is no light value (they are %s)' % (key, ', '.join(LIGHT_KEYS))
+        if key in CONE_KEYS and kind != 'spot':
+            return '%s is a spot light\'s; this is a %s light' % (key, kind)
+        why = light_value_problem(key, values[key])
+        if why:
+            return why
+    if kind == 'spot' and all(k in values for k in CONE_KEYS) and values['innerConeAngle'] > values['outerConeAngle']:
+        return 'innerConeAngle is no more than outerConeAngle'
+    return None
+
+
+def yaw(degrees):
+    return int(round(degrees * TURN / 360.0))
+
+
+class ThingChanges:
+    """Lights, effects, sounds, made pieces, buildings and prefabs (a mixin of change_ops.Edit)."""
+
+    # ---- lights -----------------------------------------------------------------------------------------------------
+    def op_light(self, c):
+        """A light from the editor's recipe, as the Add panel makes one where the map has none to copy."""
+        kind = c.get('kind', 'point')
+        if kind not in LIGHT_RECIPES:
+            raise PatchError('a light made here is point or spot, not %r' % kind, 'bad-light')
+        if kind == 'point' and ('pitch' in c or 'deg' in c):
+            raise PatchError('a point light has no direction: pitch and deg are a spot\'s', 'bad-light')
+        version = max(LIGHT_RECIPES[kind])
+        values = dict(LIGHT_RECIPES[kind][version])
+        values.update({k: copy.deepcopy(c[k]) for k in LIGHT_KEYS if k in c})
+        problem = light_problem(values, kind)
+        if problem:
+            raise PatchError(problem, 'bad-light')
+        d = self.editing_doc(sources=False)
+        x, y, z = c['at']
+        if kind == 'point':
+            actor = d.light(x, y, z, values['color'], values['brightness'], values['radius'], values['falloffExponent'])
+            record = d.keep([actor])[0]
+            record['light'] = values
+        else:
+            rotation = list(RECIPE_ROTATION[kind])
+            if 'pitch' in c or 'deg' in c:
+                rotation = [yaw(c.get('pitch', -90)), yaw(c.get('deg', 0)), 0]
+            actor = d._actor(PL + RECIPE_ACTOR[kind])
+            d.added.append({'id': d._id(), 'actor': actor, 'template': {'kind': kind, 'version': version},
+                            'location': [x, y, z], 'rotation': rotation, 'light': values})
+            record = d.keep([actor])[0]
+        self.made_one(c, 'added:%s' % record['id'], 'a %s light at (%s)' % (kind, ', '.join('%g' % v for v in c['at'])))
+
+    def op_values(self, c):
+        entry = self.target(c['target'], c.get('was'))
+        values = c['values']
+        if entry.kind == 'light':
+            self.light_values(entry, values)
+        elif entry.kind in ('effect', 'sound'):
+            self.effect_values(entry, values)
+        else:
+            raise PatchError('%s is a %s: values are a light\'s, an effect\'s or a sound\'s' % (entry.target, entry.kind), 'no-values')
+        self.say('%s values %s' % (entry.target, ', '.join('%s %s' % (k, v) for k, v in sorted(values.items()))))
+
+    def light_values(self, entry, values):
+        if entry.part == 'added':
+            kind = (entry.record.get('template') or {}).get('kind') or 'point'
+            held = dict(entry.record.get('light') or {})
+            own = {}
+        elif entry.part == 'base':
+            light = entry.export or {}
+            why = light_rule(light)
+            if why:
+                raise PatchError('%s is view only in the editor: %s' % (entry.target, why), 'light-view-only')
+            kind, own = light.get('kind'), light_values(light)
+            held = dict((entry.record or {}).get('light') or {})
+        else:
+            raise PatchError('%s is no light of the project or the map' % entry.target, 'no-values')
+        for k, v in values.items():
+            if v is None:
+                held.pop(k, None)
+            elif entry.part == 'base' and own.get(k) == v:
+                held.pop(k, None)       # (the map's own value: the editor keeps no override of it)
+            else:
+                held[k] = copy.deepcopy(v)
+        problem = light_problem(dict(own, **held), kind)
+        if problem:
+            raise PatchError(problem, 'bad-light')
+        if entry.part == 'added':
+            if entry.record.get('template') and set(LIGHT_RECIPES.get(kind, {}).get(1, {})) - set(held):
+                raise PatchError('a recipe light keeps every value of its recipe; give a value in place of null', 'bad-light')
+            entry.record['light'] = held
+        else:
+            self.set_override_field(entry.key, 'light', held or None)
+
+    def effect_values(self, entry, values):
+        kind = entry.kind
+        wrong = sorted(k for k in values if k not in EFFECT_VALUE_KEYS[kind])
+        if wrong:
+            raise PatchError('a %s\'s values are %s, not %s' % (kind, ', '.join(EFFECT_VALUE_KEYS[kind]), ', '.join(wrong)), 'bad-values')
+        if values.get('follow') not in (None, 'none', 'auto'):
+            raise PatchError('follow is none or auto', 'bad-values')
+        if 'scale' in values and values['scale'] is not None and not (finite(values['scale']) and values['scale'] > 0):
+            raise PatchError('scale is a number over 0', 'bad-values')
+        if entry.part == 'added':
+            held = dict(entry.record.get(kind) or {})
+        elif entry.part == 'base':
+            held = dict((entry.record or {}).get(kind) or {})
+        else:
+            raise PatchError('%s is no effect or sound of the project or the map' % entry.target, 'no-values')
+        for k, v in values.items():
+            if v is None: held.pop(k, None)
+            else: held[k] = copy.deepcopy(v)
+        if entry.part == 'added':
+            if held: entry.record[kind] = held
+            else: entry.record.pop(kind, None)
+        else:
+            self.set_override_field(entry.key, kind, held or None)
+
+    # ---- effects, sounds ---------------------------------------------------------------------------------------------
+    def op_effect(self, c):
+        """A copy of one of a prepared map's effects or ambient sounds, made as a generator's d.effect makes it."""
+        package, _, emitter = c['from'].partition(':')
+        if not emitter:
+            raise PatchError('from is <map>:<actor>, the effect or sound copied', 'usage')
+        scene = self.scene if self.scene is not None and package.lower() == str(self.scene.map).lower() else \
+            self.scenes(package) if self.scenes else None
+        if scene is None:
+            raise PatchError('the map %s is not prepared in this workspace: its effects and sounds can\'t be read' % package, 'no-export')
+        found = [(kind, e) for key, kind in (('effects', 'effect'), ('sounds', 'sound'))
+                 for e in scene.s.get(key) or [] if isinstance(e, dict) and short(e.get('actor')) == short(emitter)]
+        if len(found) != 1:
+            raise PatchError('%s has %s called %s' % (scene.map, 'no effect or sound' if not found else 'several things', short(emitter)),
+                             'no-effect')
+        kind, e = found[0]
+        if 'scale' in c and kind != 'effect':
+            raise PatchError('scale is an effect\'s; %s is a sound' % short(emitter), 'bad-values')
+        if 'scale' in c and not (finite(c['scale']) and c['scale'] > 0):
+            raise PatchError('scale is a number over 0', 'bad-values')
+        d = self.editing_doc(sources=False)
+        x, y, z = c['at']
+        actor = d.effect(scene.map, short(e['actor']), x, y, z, deg=c.get('deg', 0), scale=c.get('scale'), kind=kind)
+        record = d.keep([actor])[0]
+        self.made_one(c, 'added:%s' % record['id'], 'a copy of %s\'s %s %s' % (scene.map, kind, short(e['actor'])))
+
+    # ---- pieces made from numbers ----------------------------------------------------------------------------------
+    def look_of(self, d, kind, words):
+        try:
+            return d.sources.look(kind, words)
+        except Stop as stop:
+            if stop.status == UNAVAILABLE:
+                raise
+            raise PatchError('the %s look %s: %s' % (kind, words, stop.message), stop.code or 'no-look')
+
+    def op_wall(self, c):
+        d = self.editing_doc()
+        look = self.look_of(d, 'wall', c['look'])
+        x, y, z = c['at']
+        actor = d.wall(look, x, y, z, c.get('deg', 0), c['length'], height=c.get('height', 256), openings=c.get('openings') or (),
+                       thick=c.get('thick', 8), bottom=c.get('bottom', -16), sides=c.get('sides'))
+        self.made_piece(c, d, actor)
+
+    def op_slab(self, c):
+        d = self.editing_doc()
+        look = self.look_of(d, 'slab', c['look'])
+        x, y, z = c['at']
+        actor = d.slab(look, x, y, z, c['size'][0], c['size'][1], holes=c.get('holes') or (), z0=c.get('z0', -2), z1=c.get('z1', 2))
+        self.made_piece(c, d, actor)
+
+    def op_ground(self, c):
+        d = self.editing_doc()
+        look = self.look_of(d, 'ground', c['look'])
+        x, y, z = c['at']
+        actor = d.ground(look, c.get('shape', 'patch'), x, y, z, c['size'][0], c['size'][1], z0=c.get('z0', -5), z1=c.get('z1', 3),
+                         deg=c.get('deg', 0))
+        self.made_piece(c, d, actor)
+
+    def op_shell(self, c):
+        d = self.editing_doc()
+        x, y, z = c['at']
+        try:
+            d.sources.get(c['donor'])          # (a donor the library can't give is said as the source's own refusal)
+            actor = d.shell(c['donor'], copy.deepcopy(c['shell']), x, y, z, deg=c.get('deg', 0))
+        except Stop as stop:
+            if stop.status == UNAVAILABLE:
+                raise
+            raise PatchError('the donor %s: %s' % (c['donor'], stop.message), stop.code or 'no-piece')
+        except ValueError as error:
+            raise PatchError(str(error), 'shell-refused')
+        self.made_piece(c, d, actor)
+
+    def made_piece(self, c, d, actor):
+        record = [r for r in d.added if r['actor'] == actor][0]
+        g = record['generated']
+        if g['kind'] in MADE_KINDS and not made_edits.free_valid(g['kind'], g[MADE_KINDS[g['kind']]], finite):
+            raise PatchError('the made %s\'s numbers are not ones the compiler takes (some size each way, openings or holes inside '
+                             'it, a known look)' % MADE_KINDS[g['kind']], 'bad-made')
+        record = d.keep([actor])[0]
+        self.made_one(c, 'added:%s' % record['id'], 'a made %s' % (MADE_KINDS.get(g['kind']) or 'shape'))
+
+    def made_numbers(self, entry):
+        g = entry.record.get('generated') if entry.part == 'added' else None
+        if not isinstance(g, dict) or g.get('kind') not in MADE_KINDS:
+            raise PatchError('%s is a %s: made numbers are a made wall\'s, floor\'s or ground\'s' % (entry.target, entry.kind), 'not-made')
+        numbers = g.get(MADE_KINDS[g['kind']])
+        if not isinstance(numbers, dict) or numbers.get('free') != 1:
+            raise PatchError('%s is a made %s of an older form, without free numbers: change its size once in the editor (the page '
+                             'writes it anew in the free form), then change it here' % (entry.target, MADE_KINDS[g['kind']]), 'not-free')
+        return g, numbers
+
+    def op_made(self, c):
+        entry = self.target(c['target'], c.get('was'))
+        g, numbers = self.made_numbers(entry)
+        changed = copy.deepcopy(numbers)
+        for key, value in c['set'].items():
+            if key not in MADE_NUMBERS:
+                raise PatchError('%s is not a made piece\'s number (they are %s)' % (key, ', '.join(MADE_NUMBERS)), 'bad-made')
+            if value is None: changed.pop(key, None)
+            else: changed[key] = copy.deepcopy(value)
+        self.set_made(entry, g, changed)
+        self.say('%s numbers %s set' % (entry.target, ', '.join(sorted(c['set']))))
+
+    def set_made(self, entry, g, changed):
+        if not made_edits.free_valid(g['kind'], changed, finite):
+            raise PatchError('%s: the numbers are not ones the compiler takes (each extent with some size, openings or holes inside '
+                             'it, a known look, a wall\'s tall repeat or stretch)' % entry.target, 'bad-made')
+        g[MADE_KINDS[g['kind']]] = changed
+
+    def op_opening(self, c):
+        """An opening of a made wall (along it, up) or a hole of a made floor (across it) moved, or its edges set."""
+        entry = self.target(c['target'], c.get('was'))
+        g, numbers = self.made_numbers(entry)
+        field, axes = {'fracWall': ('openings', 'xz'), 'fracSlab': ('holes', 'xy')}.get(g['kind'], (None, None))
+        if field is None:
+            raise PatchError('%s is made ground: it has no openings' % entry.target, 'not-made')
+        held = [dict(o) for o in numbers.get(field) or []]
+        k = c['index']
+        if not (isinstance(k, int) or (finite(k) and k == int(k))) or not 0 <= int(k) < len(held):
+            raise PatchError('%s has %d %s: %s is none of them' % (entry.target, len(held), field, k), 'no-opening')
+        k = int(k)
+        a, b = axes
+        edges = ['%s0' % a, '%s1' % a, '%s0' % b, '%s1' % b]
+        if 'to' in c:
+            if set(c['to']) != set(edges) or not all(finite(c['to'][e]) for e in edges):
+                raise PatchError('to is {%s}' % ', '.join(edges), 'usage')
+            held[k] = dict(held[k], **c['to'])
+        else:
+            what = '%s %s[%d]' % (entry.target, field, k)
+            # (along a wall is a step across the grid and up one up; a hole moves across both ways)
+            if field == 'openings':
+                along, _, up = self.step_move([c['by'][0], 0, c['by'][1]], False, what)
+            else:
+                along, up, _ = self.step_move([c['by'][0], c['by'][1], 0], False, what)
+            held[k] = dict(held[k], **{edges[0]: held[k][edges[0]] + along, edges[1]: held[k][edges[1]] + along,
+                                       edges[2]: held[k][edges[2]] + up, edges[3]: held[k][edges[3]] + up})
+        self.set_made(entry, g, dict(numbers, **{field: held}))
+        self.say('%s %s[%d] now %s' % (entry.target, field, k, ', '.join('%s %g' % (e, held[k][e]) for e in edges)))
+
+    # ---- buildings --------------------------------------------------------------------------------------------------
+    def building_record(self, c, bid, keep=None):
+        b = dict(keep or {}, id=bid, name=c.get('name', (keep or {}).get('name', 'Building')),
+                 kind=c.get('kind', (keep or {}).get('kind', 'building')),
+                 floors=[{'boxes': [list(box) for box in floor]} for floor in c['floors']])
+        if 'cursorFloors' in c:
+            b['cursorFloors'] = c['cursorFloors']
+        if not all(isinstance(f, list) for f in c['floors']) or not building_well_formed(b):
+            raise PatchError('a building is %s' % BUILDING_SHAPE, 'bad-building')
+        return b
+
+    def op_building(self, c):
+        b = self.building_record(c, self.new_id())
+        self.doc['buildings'] = (self.doc.get('buildings') or []) + [b]
+        self.made_one(c, 'building:%s' % b['id'], 'building %r of %d floor(s)' % (b['name'], len(b['floors'])))
+
+    def op_floors(self, c):
+        entry = self.target(c['target'], c.get('was'))
+        if entry.part != 'building':
+            raise PatchError('%s is no building of the project' % entry.target, 'not-building')
+        if entry.record.get('replaces'):
+            raise PatchError('%s stands for one of the map\'s own buildings: its boxes are its volumes\', changed in the editor\'s '
+                             'Buildings view' % entry.target, 'map-building')
+        new = self.building_record(c, entry.record['id'], keep=entry.record)
+        entry.record['floors'] = new['floors']
+        self.say('%s floors: %s' % (entry.target, '; '.join('%d box(es)' % len(f['boxes']) for f in new['floors'])))
+
+    def op_merge_buildings(self, c):
+        """Two of the project's buildings made one, as `mapmaker patch merge-buildings` makes them (patch_ops)."""
+        import patch_ops
+        keep, fold = self.target(c['keep']), self.target(c['fold'])
+        if keep.part != 'building' or fold.part != 'building':
+            raise PatchError('merge-buildings takes two of the project\'s buildings', 'not-building')
+        outcome = patch_ops.merge_buildings(self.doc, keep.key, fold.key, c.get('name'))
+        self.doc = outcome.doc
+        for line in outcome.done:
+            self.say(line)
+
+    # ---- prefabs ----------------------------------------------------------------------------------------------------
+    def op_paste(self, c):
+        if self.scene is None:
+            raise PatchError('a paste places a prefab on the base map\'s grid: the map is not prepared in this workspace', 'no-export')
+        if self.paste_of is None:
+            raise PatchError('a paste is the page\'s: no page is at hand', 'no-server')
+        origin = self.scene.origin
+        if 'tile' in c:
+            t = c['tile']
+            target = [origin[0] + 96 * t[0], origin[1] + 96 * t[1],
+                      c['z'] if 'z' in c else origin[2] + 64 * (t[2] if len(t) > 2 else 0)]
+        else:
+            target = list(c['at'])
+        asked = dict(prefab=c['prefab'], target=target, deg=c.get('deg', 0), corner=c.get('corner', True), tag=c.get('ref') or c['prefab'])
+        before = self.doc
+        pasted = self.paste_of(before, asked)
+        done, after, prefab = pasted['done'], pasted['document'], pasted['prefab']
+        if done['pasted'] != done['of'] or done['of'] != prefab['pieces']:
+            raise PatchError('the page placed %d of the %d pieces of %s: a paste is whole or not made' % (done['pasted'], prefab['pieces'], prefab['name']),
+                             'paste-left-out')
+        had = {r['actor'] for r in before.get('added') or []}
+        made = [r for r in after.get('added') or [] if r['actor'] not in had]
+        if sorted(r['actor'] for r in made) != sorted(done['actors']):
+            raise PatchError('the copy after the paste holds other new pieces than the page made', 'paste-other-pieces')
+        old_groups = {g.get('id') for g in before.get('groups') or []}
+        old_buildings = {b.get('id') for b in before.get('buildings') or []}
+        groups = [g for g in after.get('groups') or [] if g.get('id') not in old_groups]
+        buildings = [b for b in after.get('buildings') or [] if b.get('id') not in old_buildings]
+        if len(buildings) != prefab['buildings']:
+            raise PatchError('the paste of %s brought %d building(s); the prefab has %d' % (prefab['name'], len(buildings), prefab['buildings']),
+                             'paste-buildings')
+        mine = [g for g in groups if (g.get('prefab') or {}).get('id') == prefab['id']]
+        held = {member_key(m) for g in groups for m in g.get('members') or []}
+        missing = [short(r['actor']) for r in made if 'added|' + r['actor'] not in held] + \
+            ['building %s' % b['id'] for b in buildings if 'building|' + b['id'] not in held]
+        if len(mine) != 1 or missing:
+            raise PatchError('the paste of %s did not leave one group of the prefab holding all it made%s' % (
+                prefab['name'], ' (%s outside it)' % ', '.join(missing[:4]) if missing else ''), 'paste-group')
+        unchanged = [r for r in after.get('added') or [] if r['actor'] in had]
+        if unchanged != [r for r in before.get('added') or []] or [g for g in after.get('groups') or [] if g.get('id') in old_groups] != \
+                [g for g in before.get('groups') or []]:
+            raise PatchError('the page changed the project\'s other records with the paste', 'paste-other-pieces')
+        ids = {r.get('id') for r in before.get('added') or []} | old_groups
+        if any(r.get('id') in ids for r in made):
+            raise PatchError('the page gave a pasted piece an id the project has', 'id-twice')
+        added = self.doc.setdefault('added', [])
+        for r in made:
+            k = next((k for k, o in enumerate(added) if str(o.get('actor')) > r['actor']), len(added))
+            added.insert(k, r)
+        self.doc['groups'] = (self.doc.get('groups') or []) + groups
+        if buildings:
+            self.doc['buildings'] = (self.doc.get('buildings') or []) + buildings
+        self.doc['nextSerial'] = max(self.doc.get('nextSerial') or 0, after.get('nextSerial') or 0)
+        self.made_one(c, 'group:%s' % mine[0]['id'], '%s (revision %s) pasted at (%s) turned %g: %d piece(s), %d building(s)' % (
+            prefab['name'], prefab.get('revision'), ', '.join('%g' % v for v in target), asked['deg'], len(made), len(buildings)))
+
+    # ---- shared -----------------------------------------------------------------------------------------------------
+    def made_one(self, c, target, words):
+        if c.get('ref'):
+            self.refs[c['ref']] = target
+        self.made.append(target)
+        self.say('%s: %s' % (target, words))

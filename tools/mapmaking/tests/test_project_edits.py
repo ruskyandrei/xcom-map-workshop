@@ -178,6 +178,79 @@ class Acceptance(Editing):
         self.assertEqual(code, 0, answer)
 
 
+class Acceptance7b(Editing):
+    """The plan's case for lights, made pieces and prefabs: two lights added, an opening of a made wall moved and a
+    saved prefab pasted, in one list; the copy read again holds each as the editor would."""
+
+    def setUp(self):
+        super().setUp()
+        self.prefab = ef.prefab(self.ws)
+        ef.serve_pastes(self.stand, self.ws, self.id, ['dock', 'dock-again'])
+
+    CHANGES = [dict(op='light', ref='lamp', at=[-480, 2900, 200], color=[255, 210, 160], brightness=2.5, radius=700),
+               dict(op='light', ref='spot', kind='spot', at=[-300, 2900, 320], pitch=-60, deg=90, outerConeAngle=30),
+               dict(op='opening', target='added:' + WALL, index=0, by=[48, 0]),
+               dict(op='paste', ref='dock', prefab='Loading Dock', tile=[20, 20])]
+
+    def test_lights_an_opening_and_a_prefab_reopen_as_made(self):
+        before, data, _ = self.now()
+        page = ef.PastingPage(self.ws)
+        with mock.patch.object(project_edits, 'page_session', page):
+            code, answer = self.apply(self.CHANGES, 'dock')
+        self.assertEqual(code, 0, answer)
+        after, _, _ = self.now()                   # (the copy read again from its file)
+        refs = answer['data']['refs']
+        lamp = next(r for r in after['added'] if 'added:' + r['id'] == refs['lamp'])
+        spot = next(r for r in after['added'] if 'added:' + r['id'] == refs['spot'])
+        self.assertEqual((lamp['template'], lamp['location'], lamp['light']),
+                         (dict(kind='point', version=1), [-480, 2900, 200],
+                          dict(color=[255, 210, 160], brightness=2.5, radius=700, falloffExponent=2.0, enabled=True)))
+        self.assertEqual((spot['template']['kind'], spot['rotation'], spot['light']['outerConeAngle'], spot['light']['innerConeAngle']),
+                         ('spot', [-10923, 16384, 0], 30, 0.0))
+        self.assertTrue(lamp['actor'].endswith('PointLight_copy5') and spot['actor'].endswith('SpotLight_copy6'))
+        # the opening moved along the wall, the rest of the wall as it was
+        wall = ef.by_actor(after, 'XComLevelActor_31_copy4')
+        self.assertEqual(wall['generated']['wall']['openings'], [dict(x0=144, x1=240, z0=0, z1=200)])
+        old_wall = ef.by_actor(before, 'XComLevelActor_31_copy4')
+        self.assertEqual({k: v for k, v in wall['generated']['wall'].items() if k != 'openings'},
+                         {k: v for k, v in old_wall['generated']['wall'].items() if k != 'openings'})
+        # the prefab: every piece where the paste put it, the made wall in its own look (its material), the building
+        # (the cutaway's floors) and all of it in one group of the prefab
+        corner = [ef.ORIGIN[0] + 96 * 20, ef.ORIGIN[1] + 96 * 20, ef.ORIGIN[2]]
+        group = next(g for g in after['groups'] if 'group:' + g['id'] == refs['dock'])
+        self.assertEqual(group['prefab']['id'], self.prefab['id'])
+        pasted = [r for r in after['added'] if dict(added=r['actor']) in group['members']]
+        self.assertEqual(len(pasted), len(self.prefab['pieces']))
+        self.assertEqual(sorted(r['location'] for r in pasted),
+                         sorted([corner[k] + piece['location'][k] for k in range(3)] for piece in self.prefab['pieces']))
+        made_wall = next(r for r in pasted if r.get('generated'))
+        self.assertEqual(made_wall['generated']['wall']['look']['mesh'], 'Looks.Meshes.BrickWall256B')
+        building = next(b for b in after['buildings'] if b['id'] not in {b['id'] for b in before['buildings']})
+        self.assertIn(dict(building=building['id']), group['members'])
+        self.assertEqual(building['floors'][0]['boxes'], [[corner[k % 3] + v for k, v in enumerate(box)]
+                                                         for box in self.prefab['buildings'][0]['floors'][0]['boxes']])
+        self.assertEqual(after['nextSerial'], 9)
+        # the rest of the copy byte for byte, and nothing left of the disposable copy the page pasted into
+        self.assertEqual(ef.unrelated(after, ('added', 'groups', 'buildings', 'nextSerial')), ef.unrelated(before, ('added', 'groups', 'buildings', 'nextSerial')))
+        self.assertEqual([p.name for p in Path(self.ws.projects).glob('*.json')], [ef.ws_file(self.ws, self.id).name])
+        self.assertEqual(page.opened, [dict(map=ef.MAP, project=project_edits.scratch_id(self.id, 'dock', 1))])
+        self.assertFalse((Path(self.ws.projects) / '.workshop' / project_edits.scratch_id(self.id, 'dock', 1)).exists())
+        # inspect reads it back: the building and the pieces in the prefab's group
+        code, seen = self.mm('inspect', 'depot', '--kind', 'building')
+        self.assertEqual(code, 0, seen)
+        self.assertEqual({e['target']: e.get('group') for e in seen['data']['entries']},
+                         {'building:shed': None, 'building:%s' % building['id']: group['id']})
+
+    def test_a_paste_the_page_leaves_short_keeps_nothing_and_no_copy(self):
+        _, data, _ = self.now()
+        with mock.patch.object(project_edits, 'page_session', ef.PastingPage(self.ws, left=1)):
+            code, answer = self.apply(self.CHANGES, 'dock-again')
+        self.assertEqual((code, answer['data']['code']), (1, 'paste-left-out'), answer)
+        self.assertIn('changes[3] paste', answer['summary'])
+        self.assertEqual(self.now()[1], data)
+        self.assertEqual([p.name for p in Path(self.ws.projects).glob('*.json')], [ef.ws_file(self.ws, self.id).name])
+
+
 class Operations(Editing):
     def test_retried_and_reused_operation_names(self):
         changes = [dict(op='move', target='group:' + ef.CRATE_GROUP, by=[12.5, 0, 0])]
@@ -351,23 +424,55 @@ class EachOperation(Editing):
         ('ungroup', dict(op='ungroup', target='group:' + ef.CRATE_GROUP), dict(op='ungroup', target='added:' + CRATE1), 'not-group'),
         ('pair-cover', dict(op='pair-cover', block='added:' + BLOCK, pieces=['base:XComDestructibleActor_70']),
          dict(op='pair-cover', block='added:' + BLOCK, pieces=['added:' + WALL]), 'not-breakable'),
+        # (7b: lights, effects and sounds, made pieces, buildings, prefabs)
+        ('light', dict(op='light', at=[0, 3000, 100], brightness=3, color=[255, 220, 180]),
+         dict(op='light', at=[0, 3000, 100], brightness=500), 'bad-light'),
+        ('values', dict(op='values', target='base:PointLight_5', values=dict(brightness=4, radius=None)),
+         dict(op='values', target='base:PointLight_3', values=dict(brightness=4)), 'light-view-only'),
+        ('effect', dict(op='effect', **{'from': ef.MAP + ':Emitter_4'}, at=[0, 3100, -32], scale=2),
+         dict(op='effect', **{'from': ef.MAP + ':Emitter_99'}, at=[0, 3100, -32]), 'no-effect'),
+        ('wall', dict(op='wall', look='Warehouse Brick', at=[0, 3200, -32], length=192, openings=[dict(x0=48, x1=144, z0=0, z1=200)]),
+         dict(op='wall', look='Warehouse Brick', at=[0, 3200, -32], length=192, openings=[dict(x0=150, x1=250, z0=0, z1=200)]), 'bad-made'),
+        ('slab', dict(op='slab', look='Concrete Floor', at=[0, 3200, 160], size=[192, 96]),
+         dict(op='slab', look='Concrete Floor', at=[0, 3200, 160], size=[192, 96], holes=[dict(x0=0, x1=96, y0=50, y1=150)]), 'bad-made'),
+        ('ground', dict(op='ground', look='Dirt Ground', at=[0, 3300, -32], size=[96, 96]),
+         dict(op='ground', look='Dirt Ground', shape='cube', at=[0, 3300, -32], size=[96, 96]), 'bad-made'),
+        ('shell', dict(op='shell', donor='CrateA', shell=ef.SHELL, at=[0, 3400, -32]),
+         dict(op='shell', donor='CrateA', shell=dict(ef.SHELL, parts=[]), at=[0, 3400, -32]), 'shell-refused'),
+        ('made', dict(op='made', target='added:' + WALL, set=dict(z1=300, tall='stretch')),
+         dict(op='made', target='added:' + WALL, set=dict(x1=-10)), 'bad-made'),
+        ('opening', dict(op='opening', target='added:' + WALL, index=0, by=[96, 0]),
+         dict(op='opening', target='added:' + WALL, index=3, by=[96, 0]), 'no-opening'),
+        ('building', dict(op='building', name='Kiosk', floors=[[[0, 3000, -32, 192, 3192, 160]]]),
+         dict(op='building', name='Kiosk', floors=[[]]), 'bad-building'),
+        ('floors', dict(op='floors', target='building:shed', floors=[[[-1056, 2400, -32, -672, 2784, 160]], [[-1056, 2400, 160, -672, 2784, 352]]]),
+         dict(op='floors', target='building:shed', floors=[[[-1056, 2400, -32, -1056, 2784, 160]]]), 'bad-building'),
+        ('merge-buildings', [dict(op='building', ref='kiosk', floors=[[[0, 3000, -32, 192, 3192, 160]]]),
+                             dict(op='merge-buildings', keep='building:shed', fold='ref:kiosk')],
+         dict(op='merge-buildings', keep='building:shed', fold='added:' + WALL), 'not-building'),
+        ('paste', dict(op='paste', prefab='Loading Dock', tile=[20, 20]), dict(op='paste', prefab='Loading Dock', tile=[20, 20]), 'paste-left-out'),
     ]
     KEYS = ('added', 'overrides', 'groups', 'nextSerial', 'buildings')
+    LEFT = {'paste': 1}         # (the page of the invalid paste leaves this many of the prefab's pieces out)
 
     def test_each_operation_valid_and_invalid(self):
         names = set(change_lists.OPERATIONS)
-        self.assertEqual({c[0] for c in self.CASES}, names - {'replace'} | {'replace'})
+        self.assertEqual({c[0] for c in self.CASES}, names)
         for name, good, bad, finding in self.CASES:
             with self.subTest(name):
                 self.ws = self.workspace('work space %s' % name)        # (each case on a depot of its own)
                 self.stand = sf.Stand(self, self.ws, library=ef.library())
                 self.folder, self.saved = ef.fetched(self.ws, self.stand)
                 self.id = self.saved['id']
+                ef.prefab(self.ws)
+                ef.serve_pastes(self.stand, self.ws, self.id, ['bad-' + name, 'good-' + name])
                 before, data, _ = self.now()
-                code, answer = self.apply(bad if isinstance(bad, list) else [bad], 'bad-' + name)
+                with mock.patch.object(project_edits, 'page_session', ef.PastingPage(self.ws, left=self.LEFT.get(name, 0))):
+                    code, answer = self.apply(bad if isinstance(bad, list) else [bad], 'bad-' + name)
                 self.assertEqual((code, answer['data'].get('code')), (1, finding), answer)
                 self.assertEqual(self.now()[1], data)
-                code, answer = self.apply([good], 'good-' + name)
+                with mock.patch.object(project_edits, 'page_session', ef.PastingPage(self.ws)):
+                    code, answer = self.apply(good if isinstance(good, list) else [good], 'good-' + name)
                 self.assertEqual(code, 0, answer)
                 after = self.now()[0]
                 self.assertTrue(answer['data']['diff']['changes'])
