@@ -166,6 +166,7 @@ between: fetch again. All of it is in [published-projects.md](references/publish
 Any other change (pieces added, moved, turned, deleted or replaced, groups, cover blocks) is a change list: find the
 targets with `mapmaker inspect <key>`, make the list with `mapmaker patch apply <key> <changes.json>`, and read the
 compile of both sides with `mapmaker review <key>` ([editing-a-project.md](references/editing-a-project.md)).
+The worked example `examples/depot-gate` in the workspace does all of it on a project the user made: read it first.
 
 ## The report
 
