@@ -6,7 +6,7 @@
 
 The audit reads the built map, never the project's boxes: cover is what the game's rule finds between two tiles'
 middles, against the pieces, cover blocks, flags and collision as the Build wrote them (tools/bake: tile_world's
-traces, tile_build's passes, tile_rule's cover step). Its three lists:
+traces, tile_build's passes, tile_rule's cover step). Its four lists:
 
 1. the game's cover rule over the tiles beside every piece that looks like cover and every cover block (a piece's side
    tile is one its collision stands before: a doorway in a wall is none): each one with a side tile that reads none,
@@ -14,7 +14,15 @@ traces, tile_build's passes, tile_rule's cover step). Its three lists:
    between the tiles; `location outside the tile`: the face is too far and the hit lies in another tile; `facing`:
    the face is turned away), and each high block whose sides read low;
 2. every cover block against the tile lines (project_checks.check_blocks);
-3. every cover block against the breakable piece under it (project_checks.check_breakables).
+3. every cover block against the breakable piece under it (project_checks.check_breakables);
+4. corner leans (corner_leans.py): over every stored straight high-cover direction of the map, whatever gives it
+   (copies, made walls, groups, the base map's pieces, a ship's hull), each side with no lean whose tile beside it is a
+   floor and whose lane is open, the rule's reason for it, and a side held only by a corner catching the forward probe
+   as an item to review, with what the lean would let the soldier see; its rows in data.leans.
+
+With each audit the build's stored cover is kept beside its report (cover-words.json, a prefab test's
+cover-words-<test>.json), and compared with the one kept for the build before it: what a fix gained and what it cost
+elsewhere (data.coverChanges).
 
 A piece is judged when it is a copy of the cover family's classes, 40 or more high by its collision in the build, not
 a door or a window, not part of a pasted prefab, its cover not switched off (flags={'cover': False}: a piece meant to
@@ -37,7 +45,9 @@ import paths
 paths.use('bake', 'upk', 'viewer', 'editor')
 
 from command_results import UNAVAILABLE, USAGE, Result, Stop, progress
+import corner_leans
 import game_scene
+import map_runs
 import project_checks
 from project_checks import COVER_FAMILY, DOOR_CLASSES, JUDGED_HEIGHT, overlap
 import workspace
@@ -397,16 +407,23 @@ def report_audit(result, rows, passed):
                 passedOver={why: len(v) for why, v in sorted(passed.items())})
 
 
-def check_cover(result, built, document, scene, sources=None, tags=None, donor=None, pasted=None):
-    """The three lists on a built map and the document it was built from; counts in result.data['coverage'].
-    `pasted`: the pieces pastes made ({actor: prefab name}), left out and named with the command that audits them."""
+def check_cover(result, built, document, scene, sources=None, tags=None, donor=None, pasted=None, identity=None, key=None):
+    """The four lists on a built map and the document it was built from; counts in result.data['coverage'], the corner
+    leans' rows in result.data['leans'], each with the build's `identity` (its project, revision, package hash, run).
+    `pasted`: the pieces pastes made ({actor: prefab name}), left out and named with the command that audits them.
+    `key`: the map's, for the commands the answer names."""
     pieces = project_checks.Pieces(document, scene, sources, tags, None, donor)
     labels = {p['actor']: p['label'] for p in pieces.items}
     coverage = result.data.setdefault('coverage', {})
     origin = list(scene.origin)
+
+    def leans():
+        rows, found = corner_leans.scan(built, built_names(built, pieces))
+        return corner_leans.report(result, rows, found, identity, key)
     for part, run in (('rule', lambda: report_audit(result, *audit(built, pieces, pasted))),
                       ('blocks', lambda: project_checks.check_blocks(result, document, origin, labels)),
-                      ('breakables', lambda: project_checks.check_breakables(result, pieces, origin))):
+                      ('breakables', lambda: project_checks.check_breakables(result, pieces, origin)),
+                      ('leans', leans)):
         try:
             coverage[part] = run()
         except Exception as error:      # noqa: BLE001 (a part that could not run fails the audit, said)
@@ -422,10 +439,50 @@ def check_cover(result, built, document, scene, sources=None, tags=None, donor=N
         result.note('pasted-left-out', '%d piece(s) pasted from %s are left out of this audit: each prefab\'s own test build '
                     'audits them, %s' % (sum(prefabs.values()), ', '.join('%s (%d)' % kv for kv in sorted(prefabs.items())),
                                          '; '.join('mapmaker check cover --prefab %s' % quoted(name) for name in sorted(prefabs))))
-    result.skip('not-audited', 'what the audit leaves out, checked elsewhere: a pasted prefab\'s members (its own test), doors '
-                'and windows, made walls and shapes (the compile\'s notes, the shape checks), diagonal cover, pieces under '
-                '%d high and pieces past the grid' % JUDGED_HEIGHT)
+    result.skip('not-audited', 'what the first list leaves out, checked elsewhere: a pasted prefab\'s members (its own test), '
+                'doors and windows, made walls and shapes (the compile\'s notes, the shape checks), diagonal cover, pieces '
+                'under %d high and pieces past the grid (the corner leans read every stored high cover, whatever gives it)'
+                % JUDGED_HEIGHT)
     return pieces
+
+
+def keep_words(result, built, path, earlier, since):
+    """The build's stored cover kept at `path` (corner_leans.words_of), and what changed since the build whose words
+    are at `earlier` (`since`: its run or test, as the answer names it), when one is kept."""
+    words = corner_leans.words_of(built)
+    map_runs.write_json(path, words)
+    result.keep(path, 'the build\'s stored cover, for comparing a later build with it')
+    if earlier is None:
+        result.note('cover-changes', 'no earlier build keeps its stored cover, so nothing is compared')
+        return
+    try:
+        before = map_runs.read_json(earlier)
+    except (OSError, ValueError) as error:
+        result.skip('cover-changes', 'the stored cover kept for %s could not be read (%s), so nothing is compared' % (since, error))
+        return
+    corner_leans.report_changes(result, corner_leans.changes(before, words), since)
+
+
+def earlier_words(run):
+    """The stored cover kept for the newest build attempt of the map before `run`'s (project_checks.BuiltRun): (its
+    path, its run's name), or (None, None)."""
+    order = map_runs.run_order(run.run.name)
+    for other in run.folder.attempts():
+        path = other.path(WORDS)
+        if map_runs.run_order(other.name) < order and path.is_file():
+            return path, other.name
+    return None, None
+
+
+def map_identity(run):
+    """What a map's corner-lean rows say they were read from (project_checks.BuiltRun)."""
+    build = run.build
+    return dict(project=run.project_id, revision=run.document.get('revision'), projectSha256=run.sha256,
+                packageSha256=(build.get('files') or {}).get(run.upk.name), buildRun=run.run.name,
+                attempt=build.get('attempt'), mode=build.get('mode'), current=not run.historical)
+
+
+WORDS = 'cover-words.json'
 
 
 def quoted(name):
@@ -499,10 +556,12 @@ def plan_lines(plan, box):
 
 # ---- one tile's reasons ---------------------------------------------------------------------------------------------
 
-def why_tile(built, tile, hits=False, diagonal=False, names=None):
+def why_tile(built, tile, hits=False, diagonal=False, names=None, data=None):
     """A tile's cover worked out against the built map: its stored flags and floor, each way's result or the step that
-    stopped it, what stands in it; with `hits`, every piece the main sweep of each way meets; with `diagonal`, the four
-    diagonals. Lines of text."""
+    stopped it, and for each straight way with cover both its sides (corner_leans.Leans.side: the lean, or what holds
+    it, against the stored bits, with the lane it would open), what stands in it; with `hits`, every piece the main
+    sweep of each way meets; with `diagonal`, the four diagonals. Lines of text; `data` (a list) gets the tile's
+    machine-readable part."""
     import numpy as np
     import tile_rule
     names = names or {}
@@ -512,18 +571,27 @@ def why_tile(built, tile, hits=False, diagonal=False, names=None):
     t = tuple(tile)
     lines = []
     floor = view.floor.get(t)
+    word = (getattr(ld, 'cover', {}) or {}).get(t, 0)
     lines.append('tile %s: flags %07x, cover %07x, floor %s' % (
-        t, view.flag(t), (getattr(ld, 'cover', {}) or {}).get(t, 0),
+        t, view.flag(t), word,
         'none' if not floor else 'at %.1f on %s' % (floor['loc'][2], name(floor['actor']) if hasattr(floor.get('actor'), 'name') else floor.get('actor'))))
+    record = dict(tile=list(t), flags='0x%07x' % view.flag(t), cover='0x%07x' % word, floor=floor['loc'][2] if floor else None, ways=[])
+    if data is not None:
+        data.append(record)
     if not view.inside(t):
         return lines + ['  outside the grid (%d by %d by %d tiles)' % built.dims]
     if t not in view.floor or not view.flag(t) & FLOOR:
         inside = sorted({name(pc) for pc, _ in built.world.overlaps(view.position(t) + (0, 0, 28.0), (48.0, 48.0, 32.0), 'occupancy')})
         return lines + ['  no floor%s: no cover is worked out on it' % (' (filled by %s)' % ', '.join(inside) if inside else '')]
+    leans = corner_leans.Leans(built, names)
     for diag in ((False, True) if diagonal else (False,)):
         for i, e in enumerate(tile_rule.TABLE):
-            why = []
-            r = tile_rule.direction(built.world, view, t, i, diag, why)
+            if diag:
+                why = []
+                r = tile_rule.direction(built.world, view, t, i, diag, why)
+            else:
+                r, step, _ = leans.rule(t, i)
+                why = [step] if step else []
             way = '%s%s toward %s' % ('diagonal ' if diag else '', e['name'], tuple(e['dd'] if diag else e['d']))
             if r:
                 hit = next((pc for pc in built.world.pieces if pc.name == r['hit']), None)
@@ -531,6 +599,21 @@ def why_tile(built, tile, hits=False, diagonal=False, names=None):
                     way, 'low' if r['low'] else 'full', name(hit) if hit else r['hit'], [round(v, 1) for v in r['wall']], r['facing']))
             else:
                 lines.append('  %s: none (%s)' % (way, why[0] if why else '?'))
+            if not diag:
+                stored = corner_leans.stored_side(word, i)
+                rule = None if r is None else ('low' if r['low'] else 'high')
+                part = dict(face=e['name'], toward=list(e['d']), rule=rule, why=why[0] if why else None, stored=stored['cover'],
+                            piece=r['hit'] if r else None, sides=[])
+                record['ways'].append(part)
+                if stored['cover'] != rule:
+                    lines.append('    stored: %s cover this way, where the rule gives %s: the stored tiles differ' % (
+                        {'high': 'full', 'low': 'low', None: 'no'}[stored['cover']], {'high': 'full', 'low': 'low', None: 'none'}[rule]))
+                for side, _, _ in (tile_rule.SIDES if r else ()):
+                    row = leans.side(t, i, side, word)
+                    part['sides'].append(row)
+                    lines.append('    %s, stepping %s to %s: %s; stored: %s' % (
+                        side, corner_leans.way_words(row['sideToward']), tuple(row['leanTile']), corner_leans.side_words(row),
+                        'lean' if row['stored']['lean'] else 'no lean'))
             if hits and not diag:
                 start = np.array([view.position(t)[0], view.position(t)[1], floor['loc'][2] + tile_rule.UP])
                 end = start + np.array(e['d'] + (0,), float) * tile_rule.LENGTH
@@ -565,10 +648,10 @@ def open_build(args):
 
 
 def check_prefab_cover(ws, prefab):
-    """The audit on a prefab's newest ready test build: the same three lists, the pieces under the prefab's own names
-    and the tiles the test stage's."""
+    """The audit on a prefab's newest ready test build: the same four lists, the pieces under the prefab's own names
+    and the tiles the test stage's; its stored cover compared with the newest earlier test's that keeps one."""
     import build_checks
-    import map_runs
+    import prefab_commands
     build = build_checks.PrefabBuild(ws, prefab)
     if build.scene is None:
         raise Stop(UNAVAILABLE, 'the map the prefab\'s test stands on (%s) is not prepared in this workspace, so the '
@@ -579,16 +662,24 @@ def check_prefab_cover(ws, prefab):
     build.label(result)
     # the prefab's own pieces, each labelled with its name in the prefab (the stage's own, its sky, are not audited);
     # they are copies of other maps' pieces: those maps' exports, where prepared, give their meshes
-    document, tags = build.document, None
-    if build.names:
-        document = dict(document, added=[a for a in document.get('added') or [] if project_checks.short(a.get('actor')) in build.names])
-        tags = {a['actor']: build.names[project_checks.short(a['actor'])] for a in document['added']}
-    check_cover(result, Built(build.upk), document, build.scene, tags=tags, donor=project_checks.donor_scenes(ws))
+    document, tags = prefab_document(build)
+    prefab_record = build.record.get('prefab') or {}
+    identity = dict(project=prefab_record.get('id'), prefab=build.name, revision=prefab_record.get('revision'),
+                    packageSha256=(build.record.get('files') or {}).get(build.upk.name), buildRun=build.test,
+                    mode='quick' if build.record.get('quick') else 'full', translation=build.shift, stageTile=build.tile)
+    built = Built(build.upk)
+    check_cover(result, built, document, build.scene, tags=tags, donor=project_checks.donor_scenes(ws), identity=identity)
     result.data.update(translation=build.shift, tile=build.tile)
     result.note('stage', build.stage_words())
+    earlier = next(((build.folder / ('cover-words-%s.json' % r['test']), r['test'])
+                    for r in prefab_commands.test_records(ws, prefab_record.get('id'))
+                    if r.get('test') and r['test'] != build.test and (r.get('at') or '') <= (build.record.get('at') or '')
+                    and (build.folder / ('cover-words-%s.json' % r['test'])).is_file()), (None, None))
+    build.folder.mkdir(parents=True, exist_ok=True)
+    keep_words(result, built, build.folder / ('cover-words-%s.json' % build.test), *earlier)
     cover_summary(result)
     result.next = ('fix the prefab, then mapmaker prefab test %s --quick and check again' % quoted(prefab)
-                   if result.count('error') else None)
+                   if result.count('error') else leans_next('--prefab %s' % quoted(prefab), result))
     build.finish(result)
     build.folder.mkdir(parents=True, exist_ok=True)
     result.keep(map_runs.write_json(build.folder / ('cover-check-%s.json' % build.test), result.as_dict()), 'the cover check\'s report')
@@ -597,11 +688,21 @@ def check_prefab_cover(ws, prefab):
 
 def cover_summary(result):
     c = result.data['coverage']
-    rule, blocks, breaks = c.get('rule') or {}, c.get('blocks') or {}, c.get('breakables') or {}
+    rule, blocks, breaks, leans = c.get('rule') or {}, c.get('blocks') or {}, c.get('breakables') or {}, c.get('leans') or {}
     result.summary = project_checks.summary_line([
         ('pieces judged', rule.get('judged')), ('cover blocks', rule.get('blocks')), ('side tiles read', rule.get('sideTiles')),
         ('with a side reading none', rule.get('lacking')), ('blocks off the lines', blocks.get('offLines')),
-        ('blocks not grouped with their piece', breaks.get('fault'))], result)
+        ('blocks not grouped with their piece', breaks.get('fault')),
+        ('high-cover directions read for leans', leans.get('highDirections')),
+        ('corner leans to review', leans.get('candidates'))], result)
+
+
+def leans_next(target, result, then=None):
+    """The next step of an audit with no fault: each corner lean read with cover why, when it found any."""
+    leans = sum(1 for f in result.findings if f['code'] in ('corner-lean', 'lean-stored-differs', 'cover-lost'))
+    words = ('mapmaker cover why %s <i> <j> <level> explains both sides of each tile it lists (a corner meant to stay '
+             'is said so in the report, never moved without the user\'s word)' % target) if leans else None
+    return '; '.join(w for w in (words, then) if w) or None
 
 
 def run_check_cover(args):
@@ -612,10 +713,12 @@ def run_check_cover(args):
     with open_build(args) as (ws, run, built):
         result = Result('check cover', args.key)
         run.label(result)
-        check_cover(result, built, run.document, run.scene, run.sources, run.tags, project_checks.donor_scenes(ws), run.pasted)
+        check_cover(result, built, run.document, run.scene, run.sources, run.tags, project_checks.donor_scenes(ws), run.pasted,
+                    identity=map_identity(run), key=args.key)
+        keep_words(result, built, run.run.path(WORDS), *earlier_words(run))
         cover_summary(result)
         result.next = ('read each fault\'s step: mapmaker cover why %s <i> <j> <level> --hits; fix, build again and check again'
-                       % args.key if result.count('error') else 'mapmaker check play %s' % args.key)
+                       % args.key if result.count('error') else leans_next(args.key, result, 'mapmaker check play %s' % args.key))
         return run.finish(result, 'cover', 'cover-check-report.json')
 
 
@@ -650,18 +753,57 @@ def run_cover_map(args):
 
 
 def run_cover_why(args):
+    if args.prefab:
+        if args.key is not None and not str(args.key).lstrip('-').isdigit():
+            raise Stop(USAGE, 'cover why takes a map\'s key, or --prefab with a prefab\'s name, not both')
+        # (with --prefab the first number lands where a map's key would stand)
+        return why_prefab(workspace.current(args), args.prefab, three_ints(([int(args.key)] if args.key is not None else []) + list(args.tile)), args)
+    if args.key is None:
+        raise Stop(USAGE, 'cover why takes a map\'s key, or --prefab with a prefab\'s name, then the tiles')
     three_ints(args.tile)
     with open_build(args) as (ws, run, built):
         result = Result('cover why', args.key)
         run.label(result)
         pieces = project_checks.Pieces(run.document, run.scene, run.sources, run.tags)
-        names = built_names(built, pieces)
-        lines = []
-        for n in range(0, len(args.tile), 3):
-            lines += why_tile(built, args.tile[n:n + 3], hits=args.hits, diagonal=args.diagonal, names=names)
-        result.summary = '\n'.join(lines)
-        result.data['lines'] = lines
+        why_lines(result, built, args.tile, built_names(built, pieces), args)
         return run.finish(result)
+
+
+def why_lines(result, built, tiles, names, args):
+    """cover why's answer: each tile's lines (why_tile) as its summary and data.lines, their parts in data.tiles."""
+    lines, data = [], []
+    for n in range(0, len(tiles), 3):
+        lines += why_tile(built, tiles[n:n + 3], hits=args.hits, diagonal=args.diagonal, names=names, data=data)
+    result.summary = '\n'.join(lines)
+    result.data.update(lines=lines, tiles=data)
+    return result
+
+
+def prefab_document(build):
+    """A prefab test's stage project with only the prefab's own pieces, and their names in the prefab ({actor: name}),
+    or the whole stage and None when the test kept no names (build_checks.PrefabBuild)."""
+    document, tags = build.document, None
+    if build.names:
+        document = dict(document, added=[a for a in document.get('added') or [] if project_checks.short(a.get('actor')) in build.names])
+        tags = {a['actor']: build.names[project_checks.short(a['actor'])] for a in document['added']}
+    return document, tags
+
+
+def why_prefab(ws, prefab, tiles, args):
+    """cover why on a prefab's newest ready test build: the stage's tiles, the prefab's pieces under its own names."""
+    import build_checks
+    build = build_checks.PrefabBuild(ws, prefab)
+    progress('reading the test build %s of %s (%s)' % (build.test, build.name, build.upk.name))
+    result = Result('cover why', build.name)
+    build.label(result)
+    built = Built(build.upk)
+    names = {}
+    if build.scene is not None:
+        document, tags = prefab_document(build)
+        names = built_names(built, project_checks.Pieces(document, build.scene, None, tags))
+    why_lines(result, built, tiles, names, args)
+    result.note('stage', build.stage_words())
+    return build.finish(result)
 
 
 def three_ints(values):
@@ -674,9 +816,9 @@ def add_commands(commands):
     commands.group('check', 'Check a map: its saved project, or its build')
     commands.group('cover', 'The cover of a built map: its plan, and why a tile has the cover it has')
     p = commands.leaf('cover', run_check_cover, 'The cover audit on the newest build: each piece and cover block against '
-                      'the game\'s cover rule, blocks against the tile lines and their pieces', group='check', description=(
+                      'the game\'s cover rule, blocks against the tile lines and their pieces, corner leans', group='check', description=(
                           'The cover audit of the newest build (mapmaker build <key> --quick is enough): will each thing that '
-                          'looks like cover give the cover a player expects, on every side? Three lists:\n'
+                          'looks like cover give the cover a player expects, on every side? Four lists:\n'
                           '  1. the game\'s cover rule over the tiles beside every piece that looks like cover (a copy of the\n'
                           '     cover family, 40 or more high by its collision, no door, not in a pasted prefab, its cover\n'
                           '     not switched off by flags={\'cover\': False}; a copied car with its doors and glass is one\n'
@@ -686,12 +828,33 @@ def add_commands(commands):
                           '     (no hit: nothing the sweep meets stands between the tiles; location outside the tile: the\n'
                           '     face is too far; facing: the face is turned), and a high block whose side reads low;\n'
                           '  2. every cover block against the tile lines;\n'
-                          '  3. every cover block against the breakable piece under it (not grouped to break with it: a fault).\n'
+                          '  3. every cover block against the breakable piece under it (not grouped to break with it: a fault);\n'
+                          '  4. corner leans: every full cover the build stores straight along a side (made walls, groups, the\n'
+                          '     base map\'s pieces and a ship\'s hull too; low and diagonal cover are counted and left out),\n'
+                          '     each side with no step-out whose tile beside it is a floor and whose lane ahead is open, worked\n'
+                          '     out again by the game\'s rule with its reason: a lateral obstruction, a forward hit, missing\n'
+                          '     ground, a floor the visiting order rejects, a height difference. A side held only by a corner\n'
+                          '     catching the forward probe (68 to the side) is an item to review (corner-lean, never a fault:\n'
+                          '     a corner can be meant), with where the probe first clears (up to 96: a measurement, never a\n'
+                          '     move) and of the lane\'s open tiles (up to six) those the soldier sees now and with that lean,\n'
+                          '     by the game\'s tile walk over the stored flags in memory; a side where the stored tiles and the\n'
+                          '     rule differ is listed apart (lean-stored-differs). Each side is a row in data.leans: project,\n'
+                          '     revision, projectSha256, packageSha256, buildRun, attempt, mode, current, tile, face, faceToward,\n'
+                          '     side, sideToward, leanTile, eyeTile, stored (word, cover, lean), rule (cover, why, lean, reason,\n'
+                          '     failed), blocker (piece, cls, record, at, distance, normal), probe, ground, lateral, clearAt,\n'
+                          '     clearance, lane, laneTiles, seen (before, with, newly, of, method), kind (overrun, turned,\n'
+                          '     wide, obstacle, lateral, floor, stored-differs), confidence and review; data.coverage.leans\n'
+                          '     counts the directions read, the sides with and without a lean, and what was left out, by why.\n'
                           'A copy that collides with nothing is listed to judge. A build that a later one replaced is refused '
-                          'as stale. The report is kept in the run (cover-check-report.json). Takes seconds to a minute on a '
-                          'large map. mapmaker cover why <key> <i> <j> <level> --hits explains a tile.\n'
+                          'as stale, and so is one of an earlier save. Nothing is written into a package or the project: the '
+                          'report is kept in the run (cover-check-report.json), with the build\'s stored cover '
+                          '(cover-words.json), compared with the one the build before it kept (data.coverChanges: cover, high '
+                          'cover, leans and floors gained and lost; a loss is an item to review). Takes seconds to a minute on '
+                          'a large map. mapmaker cover why <key> <i> <j> <level> --hits explains a tile, both sides of each '
+                          'way.\n'
                           'With --prefab <name> it audits a prefab\'s newest ready test build instead (mapmaker prefab test '
-                          '<name> --quick): the pieces under the prefab\'s own names, the tiles the test stage\'s.'))
+                          '<name> --quick): the pieces under the prefab\'s own names, the tiles the test stage\'s, compared '
+                          'with the prefab\'s test before it.'))
     p.add_argument('key', nargs='?', help='the map\'s key')
     p.add_argument('--prefab', metavar='<name>', help='a prefab\'s newest ready test build instead of a map\'s')
     p.add_argument('--build-run', metavar='<run>', help=project_checks.BUILD_RUN_HELP)
@@ -708,14 +871,24 @@ def add_commands(commands):
     p.add_argument('--level', type=int, nargs='+', metavar='N', help='only these levels (default: every level with a floor)')
     p.add_argument('--tiles', type=int, nargs=4, metavar=('I0', 'J0', 'I1', 'J1'), help='only this box of tiles (ends included)')
     p.add_argument('--build-run', metavar='<run>', help=project_checks.BUILD_RUN_HELP)
-    p = commands.leaf('why', run_cover_why, 'Why a tile of the newest build has the cover it has, each way', group='cover',
-                      description=(
+    p = commands.leaf('why', run_cover_why, 'Why a tile of the newest build has the cover it has, each way and both its sides',
+                      group='cover', description=(
                           'Work out the game\'s cover rule for tiles of the newest build: the tile\'s stored flags and floor, '
                           'each of the four ways with its cover (low or full, from which piece) or the step that stopped it, '
-                          'and what fills the tile. Pieces are named as the project names them where the build\'s piece is '
-                          'one of its records. --hits lists what each way\'s sweep meets; --diagonal adds the diagonals.'))
-    p.add_argument('key', help='the map\'s key')
+                          'and what fills the tile. For each straight way with cover, both its sides (left and right, the '
+                          'tile each steps to): the lean, or what holds it (a lateral obstruction: what the line 96 or 60 '
+                          'over the floor meets; a forward hit: what the probe 68 to the side meets and where it first '
+                          'clears, up to 96; missing ground; a floor the visiting order rejects; a height difference), '
+                          'against the lean the build stored, and for a side with none the lane ahead and how many of its '
+                          'tiles the soldier sees now and with that lean (the game\'s tile walk over the stored flags, in '
+                          'memory). The same rows as check cover\'s data.leans are in data.tiles (a side that has its '
+                          'lean is kind lean). Pieces are named as the '
+                          'project names them where the build\'s piece is one of its records. --hits lists what each way\'s '
+                          'sweep meets; --diagonal adds the diagonals. With --prefab <name> it reads the prefab\'s newest '
+                          'ready test build, tiles counted on the test stage (check cover --prefab lists them).'))
+    p.add_argument('key', nargs='?', help='the map\'s key')
     p.add_argument('tile', type=int, nargs='+', metavar='i j level', help='a tile\'s numbers (several tiles: three numbers each)')
+    p.add_argument('--prefab', metavar='<name>', help='a prefab\'s newest ready test build instead of a map\'s')
     p.add_argument('--hits', action='store_true', help='every piece each way\'s sweep meets')
     p.add_argument('--diagonal', action='store_true', help='the diagonals too')
     p.add_argument('--build-run', metavar='<run>', help=project_checks.BUILD_RUN_HELP)
